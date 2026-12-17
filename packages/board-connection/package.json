@@ -1,0 +1,35 @@
+{
+  "name": "@steamicc/board-connection",
+  "version": "0.0.0-development",
+  "description": "Talk to the STeaMi board from a web page: WebUSB, DAPLink, MicroPython raw REPL, firmware install.",
+  "license": "GPL-3.0-or-later",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.mjs",
+    "./*": "./src/*.mjs"
+  },
+  "files": [
+    "src",
+    "!src/**/*.test.mjs"
+  ],
+  "engines": {
+    "node": ">=20.18.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/steamicc/micropython-steami-editor.git",
+    "directory": "packages/board-connection"
+  },
+  "homepage": "https://github.com/steamicc/micropython-steami-editor/tree/main/packages/board-connection#readme",
+  "bugs": "https://github.com/steamicc/micropython-steami-editor/issues",
+  "keywords": [
+    "steami",
+    "micropython",
+    "webusb",
+    "daplink"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  }
+}
