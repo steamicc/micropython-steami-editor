@@ -20,16 +20,20 @@ export const TEXTES = {
   renommerProjetTitre: 'Renommer le projet',
   enregistreNavigateur: 'Enregistré dans ce navigateur seulement',
   enregistrementEnCours: 'Enregistrement…',
-  erreurStockage: 'Enregistrement impossible dans ce navigateur',
+  erreurStockage:
+    'Enregistrement impossible dans ce navigateur : le travail sera perdu à la fermeture de l’onglet. L’enregistrer dans un fichier avant de partir.',
   conseilPremierLancement:
-    'Le projet reste dans ce navigateur : en fin de séance, penser à l’enregistrer en fichier ou à le partager par lien.',
+    'Le projet est enregistré dans ce navigateur seulement. Sur un ordinateur partagé, il peut être effacé : en fin de séance, l’enregistrer dans un fichier ou le partager par lien.',
+  conflitEnregistrement:
+    'Ce projet a été modifié ailleurs depuis son ouverture : rien n’est enregistré ici, pour ne pas écraser ce travail. Recharger le projet pour reprendre la version enregistrée (les modifications non enregistrées de cet onglet seront perdues).',
+  rechargerProjet: 'Recharger le projet',
   conseilFermer: 'Compris',
   projetOuvertAilleurs:
-    'Ce projet est ouvert dans un autre onglet : lecture seule ici. Fermer l’autre onglet pour modifier le projet.',
+    'Ce projet est déjà ouvert dans un autre onglet ou une autre fenêtre : il est en lecture seule ici. Pour le modifier ici, fermer l’autre onglet ou l’autre fenêtre ; la modification devient possible dès que l’autre est fermée, sinon recharger cette page.',
   erreurNomVide: 'Le nom du fichier est vide.',
   erreurNomFichier:
-    'Nom de fichier invalide : lettres sans accent, chiffres et _, sans espace, terminé par .py (exemple : capteurs.py).',
-  erreurNomDoublon: 'Un fichier porte déjà ce nom.',
+    'Nom de fichier invalide : utiliser des lettres sans accent, des chiffres et le tiret bas (_), sans espace, sans chiffre au début, et finir par .py (exemple : capteurs.py).',
+  erreurNomDoublon: 'Un fichier porte déjà ce nom (les majuscules ne comptent pas).',
   erreurMainProtege: 'Le fichier main.py ne peut être ni renommé ni supprimé.',
   erreurFichierInconnu: 'Ce fichier n’existe pas.',
   projetActions: 'Projet',

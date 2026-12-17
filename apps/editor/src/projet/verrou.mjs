@@ -1,5 +1,8 @@
-// Lock between tabs: only one tab at a time may edit a given project; the
-// others are read-only. Tabs talk over a BroadcastChannel.
+// Fallback lock between tabs, used only when navigator.locks (Web Locks) does
+// not exist: only one tab at a time may edit a given project; the others are
+// read-only. Tabs talk over a BroadcastChannel. Limits: a tab killed without
+// 'pagehide' never says 'ferme' (the other one stays read-only until reloaded),
+// and a frozen tab does not answer 'ouvre'. Web Locks (verrouWeb.mjs) has neither.
 //
 // Message: { type: 'ouvre' | 'present' | 'ferme', ongletId, projetId, depuis }
 // - 'ouvre'   : a tab announces it holds a project (the others answer 'present');
@@ -62,6 +65,7 @@ export function creerVerrou({
   messages.push({ type: 'ouvre', ...moi });
   canal.onmessage = ({ data }) => {
     if (ferme || !data || data.ongletId === ongletId) return;
+    if (!['ouvre', 'present', 'ferme'].includes(data.type)) return;
     messages.push(data);
     // A newcomer asks who is there: answer, so it hears about this tab.
     if (data.type === 'ouvre') envoyer('present');
