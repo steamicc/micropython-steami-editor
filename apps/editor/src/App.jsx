@@ -2,7 +2,11 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Bandeau } from './disposition/Bandeau.jsx';
 import { Disposition } from './disposition/Disposition.jsx';
 import { basculer, ecrirePreferences, lirePreferences } from './disposition/preferences.mjs';
+import { Editeur } from './code/Editeur.jsx';
+import { ID_VOLET_CODE, Onglets, idOnglet } from './code/Onglets.jsx';
+import { PanneauFichiers } from './code/PanneauFichiers.jsx';
 import { conseilDejaVu, marquerConseilVu } from './projet/conseil.mjs';
+import { FICHIER_PRINCIPAL } from './projet/projet.mjs';
 import { useProjet } from './projet/useProjet.js';
 import { TEXTES } from './textes/fr.mjs';
 
@@ -20,8 +24,25 @@ export function App() {
   const [prefs, setPrefs] = useState(() => lirePreferences());
   const racine = useRef(null);
   // The project lives here, above the layout: a hidden panel is unmounted.
-  const { projet, lectureSeule, etatEnregistrement, renommerProjet, recharger, garderCopie } =
-    useProjet();
+  const {
+    projet,
+    lectureSeule,
+    etatEnregistrement,
+    modifierFichier,
+    ajouterFichier,
+    renommerFichier,
+    supprimerFichier,
+    renommerProjet,
+    recharger,
+    garderCopie,
+  } = useProjet();
+  // The file shown is kept here too: hiding a panel must not change it.
+  const [fichierChoisi, setFichierChoisi] = useState(FICHIER_PRINCIPAL);
+  // Nothing typed would be saved when the project is read-only or in conflict.
+  const figee = lectureSeule || etatEnregistrement === 'conflit';
+  const noms = projet ? projet.fichiers.map((f) => f.nom) : [];
+  const nomActif = noms.includes(fichierChoisi) ? fichierChoisi : FICHIER_PRINCIPAL;
+  const fichierActif = projet?.fichiers.find((f) => f.nom === nomActif);
   const [conseilVisible, setConseilVisible] = useState(() => !conseilDejaVu());
 
   // Before the first paint: a key pressed as soon as the page shows must reach
@@ -48,6 +69,16 @@ export function App() {
     marquerConseilVu();
     setConseilVisible(false);
     racine.current?.focus();
+  }
+
+  function ajouter(nom) {
+    ajouterFichier(nom);
+    setFichierChoisi(nom);
+  }
+
+  function renommer(ancien, nouveau) {
+    renommerFichier(ancien, nouveau);
+    if (ancien === nomActif) setFichierChoisi(nouveau);
   }
 
   function surTouche(e) {
@@ -118,10 +149,44 @@ export function App() {
                 id="volet-fichiers"
                 aria-labelledby="onglet-fichiers"
                 className="volet"
-              />
+              >
+                {projet && (
+                  <PanneauFichiers
+                    noms={noms}
+                    actif={nomActif}
+                    lectureSeule={figee}
+                    onChoisir={setFichierChoisi}
+                    onAjouter={ajouter}
+                    onRenommer={renommer}
+                    onSupprimer={supprimerFichier}
+                  />
+                )}
+              </div>
             </aside>
           }
-          centre={<main className="editeur" aria-label={TEXTES.editeur} />}
+          centre={
+            <main className="editeur" aria-label={TEXTES.editeur}>
+              {fichierActif && (
+                <>
+                  <Onglets noms={noms} actif={nomActif} onChoisir={setFichierChoisi} />
+                  <div
+                    role="tabpanel"
+                    id={ID_VOLET_CODE}
+                    aria-labelledby={idOnglet(nomActif)}
+                    className="volet-code"
+                  >
+                    <Editeur
+                      key={projet.id}
+                      fichier={fichierActif}
+                      lectureSeule={figee}
+                      surModification={(contenu) => modifierFichier(nomActif, contenu)}
+                      ligneEnErreur={null}
+                    />
+                  </div>
+                </>
+              )}
+            </main>
+          }
           bas={
             <section className="console" aria-label={TEXTES.console}>
               <div className="console-entete">

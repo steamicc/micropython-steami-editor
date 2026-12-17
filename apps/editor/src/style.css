@@ -360,7 +360,189 @@ button:focus-visible,
 
 .editeur {
   height: 100%;
+  display: flex;
+  flex-direction: column;
   background: var(--surface);
+}
+
+.onglets-code {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 8px 12px 0;
+  border-bottom: 1px solid var(--bordure);
+  font-family: var(--police-code);
+  font-size: 13px;
+}
+
+.onglet-code {
+  min-height: var(--cible);
+  padding: 0 12px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 6px 6px 0 0;
+  background: none;
+  color: var(--gris);
+  font-family: inherit;
+  font-size: inherit;
+  cursor: pointer;
+}
+
+.onglet-code[aria-selected='true'] {
+  border-bottom-color: var(--accent);
+  color: var(--encre);
+  font-weight: 500;
+}
+
+.volet-code {
+  flex: 1;
+  min-height: 0;
+}
+
+.code {
+  height: 100%;
+}
+
+/* Files panel */
+
+.fichiers-entete {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 6px;
+}
+
+.section-titre {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--gris);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.bouton-petit {
+  height: var(--cible);
+  font-size: 12px;
+}
+
+.fichiers-liste {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-family: var(--police-code);
+  font-size: 13px;
+}
+
+.fichier {
+  display: flex;
+  align-items: center;
+  border-radius: 6px;
+}
+
+.fichier-actif {
+  background: var(--accent-fond);
+}
+
+.fichier-nom {
+  flex: 1;
+  min-height: var(--cible);
+  padding: 0 8px;
+  border: 0;
+  background: none;
+  color: var(--encre);
+  font-family: inherit;
+  font-size: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.fichier-action {
+  min-height: var(--cible);
+  padding: 0 6px;
+  border: 0;
+  background: none;
+  color: var(--gris);
+  font-family: var(--police);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.fichier-action:hover:not(:disabled) {
+  color: var(--accent);
+  text-decoration: underline;
+}
+
+.fichier-action:disabled {
+  cursor: default;
+  opacity: 0.4;
+}
+
+/* Dialogs */
+
+.dialogue {
+  width: min(420px, calc(100vw - 32px));
+  padding: 20px;
+  border: 1px solid var(--bordure);
+  border-radius: 10px;
+  color: var(--encre);
+}
+
+.dialogue::backdrop {
+  background: rgba(21, 23, 28, 0.4);
+}
+
+.dialogue-titre {
+  margin: 0 0 12px;
+  font-size: 16px;
+}
+
+.dialogue-message {
+  margin: 0 0 16px;
+}
+
+.dialogue-etiquette {
+  display: block;
+  margin-bottom: 6px;
+  font-weight: 500;
+}
+
+.dialogue-champ {
+  width: 100%;
+  height: var(--cible);
+  padding: 0 8px;
+  border: 1px solid var(--bordure-champ);
+  border-radius: 6px;
+  font-family: var(--police-code);
+  font-size: 14px;
+}
+
+.dialogue-champ[aria-invalid='true'] {
+  border-color: #8a1c1c;
+}
+
+.dialogue-erreur {
+  margin: 8px 0 0;
+  color: #8a1c1c;
+  font-size: 13px;
+}
+
+.dialogue-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.bouton-principal {
+  border: 1px solid var(--accent);
+  background: var(--accent);
+  color: #ffffff;
+}
+
+.bouton-danger {
+  border: 1px solid #8a1c1c;
+  background: #8a1c1c;
+  color: #ffffff;
 }
 
 .console {
