@@ -21,7 +21,7 @@
       }
     ],
     "@semantic-release/release-notes-generator",
-    ["@semantic-release/npm", { "pkgRoot": "packages/board-connection", "npmPublish": false }],
+    ["@semantic-release/npm", { "pkgRoot": "packages/board-connection", "npmPublish": true }],
     [
       "@semantic-release/github",
       {
