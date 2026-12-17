@@ -16,3 +16,10 @@ export function indentationApres(ligne) {
   if (ligne.trim() === '') return '';
   return /^ */.exec(ligne)[0] + (finitParDeuxPoints(ligne) ? '    ' : '');
 }
+
+// How many spaces Backspace takes away when only spaces are before the cursor, as a
+// code editor does: back to the level before. 0: it does as usual.
+export function reculDeNiveau(avant) {
+  const espaces = /(?:^|\n)( *)$/.exec(avant)?.[1].length ?? 0;
+  return espaces && (espaces % 4 || 4);
+}

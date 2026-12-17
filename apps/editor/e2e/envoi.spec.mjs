@@ -337,6 +337,41 @@ test.describe('the files of the board', () => {
     await expect(sortie(page)).not.toContainText('raw REPL');
   });
 
+  test('not while a program or a line runs: the text says what to do first', async ({ page }) => {
+    await ouvrir(page);
+    await ecrire(page, "while True: print('tour')");
+    await expect(section(page)).toContainText(TEXTES.carteNonLue);
+    const lire = bouton(page, TEXTES.carteLire);
+    const boucler = async () => {
+      await saisie(page).fill('while True: pass');
+      await saisie(page).press('Enter');
+      await expect(page.locator('.saisie-invite')).toHaveText('...');
+      await saisie(page).press('Enter');
+    };
+    await bouton(page, 'Essayer').click();
+    await expect(sortie(page)).toContainText('tour');
+    await expect(lire).toBeDisabled();
+    await expect(section(page)).not.toContainText(TEXTES.carteNonLue);
+    await expect(section(page)).toContainText(TEXTES.carteProgramme);
+    await expect(lire).toHaveAccessibleDescription(TEXTES.carteProgramme);
+    await bouton(page, 'Arrêter').click();
+    await expect(section(page)).toContainText(TEXTES.carteNonLue);
+
+    await boucler();
+    await expect(section(page)).toContainText(TEXTES.carteCommande);
+    await expect(lire).toBeDisabled();
+    await bouton(page, 'Ctrl-C').click();
+    await expect(section(page)).toContainText(TEXTES.carteNonLue);
+    await lire.click();
+    await expect(section(page)).toContainText(TEXTES.carteVide);
+    // With a list too.
+    await boucler();
+    await expect(section(page)).toContainText(TEXTES.carteCommande);
+    await expect(section(page)).not.toContainText(TEXTES.cartePerimee);
+    await bouton(page, 'Ctrl-C').click();
+    await expect(section(page)).toContainText(TEXTES.cartePerimee);
+  });
+
   test('Ouvrir: a new project, the current one unchanged', async ({ page }) => {
     await ouvrir(page, { fichiers: FICHIERS });
     await ecrire(page, "print('à moi')");
@@ -726,6 +761,27 @@ test.describe('typing in the console', () => {
     await page.keyboard.type("print('é')");
     await page.keyboard.press('Enter');
     await expect(sortie(page)).toContainText('é\né\n>>> ');
+  });
+
+  test('Backspace takes a whole level of the indentation', async ({ page }) => {
+    await connecter(page);
+    await taper(page, 'for i in range(2):');
+    await page.keyboard.type('if i:');
+    await page.keyboard.press('Enter');
+    await expect(saisie(page)).toHaveValue('        ');
+    await page.keyboard.press('Backspace');
+    await expect(saisie(page)).toHaveValue('    ');
+    await page.keyboard.type('ab');
+    await page.keyboard.press('Backspace');
+    await expect(saisie(page)).toHaveValue('    a');
+    // The cursor in the indentation, then a selection.
+    await saisie(page).evaluate((e) => e.setSelectionRange(4, 4));
+    await page.keyboard.press('Backspace');
+    await expect(saisie(page)).toHaveValue('a');
+    await saisie(page).fill('    a');
+    await saisie(page).evaluate((e) => e.setSelectionRange(3, 4));
+    await page.keyboard.press('Backspace');
+    await expect(saisie(page)).toHaveValue('   a');
   });
 
   test('input(): an answer with an accent is refused, not cut', async ({ page }) => {

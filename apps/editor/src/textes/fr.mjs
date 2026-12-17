@@ -135,7 +135,7 @@ export const TEXTES = {
   repriseSuspendue:
     'Le programme de la carte redémarre en boucle : la tentative pour l’interrompre attend que cet onglet soit de nouveau visible. Le garder affiché jusqu’à la fin.',
   repriseRalentie:
-    'Le programme de la carte redémarre en boucle et n’a pas pu être interrompu : le navigateur ralentit cette page. Les fichiers de la carte n’ont pas changé. Garder la fenêtre visible, puis réessayer.',
+    'Le programme de la carte redémarre en boucle et n’a pas pu être interrompu : le navigateur ralentit cette page. Les fichiers de la carte n’ont pas changé. Garder la fenêtre visible, fermer les autres onglets et programmes, puis réessayer. Si cela ne suffit pas, recharger la page.',
   repriseDaplink:
     'Le programme de la carte redémarre en boucle et n’a pas pu être interrompu ; ses fichiers n’ont pas changé. L’éditeur n’a fait qu’une tentative, car le logiciel DAPLink de la carte est ancien : appuyer sur le bouton Reset de la carte, puis réessayer.',
   installationBoucle: (version) =>
@@ -166,6 +166,8 @@ export const TEXTES = {
     supprimer: (nom) => `Supprimer ${nom} de la carte`,
   },
   carteProgramme: 'Arrêter d’abord le programme pour accéder aux fichiers de la carte.',
+  carteCommande:
+    'Attendre la fin de la commande de la console, ou l’interrompre (Ctrl-C), pour accéder aux fichiers de la carte.',
   carteDossier: 'dossier',
   carteNomRefuse: 'Nom non pris en charge par l’éditeur (espace, accent…)',
   carteTelechargerTout: 'Tout télécharger',

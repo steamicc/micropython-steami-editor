@@ -540,6 +540,8 @@ test('the console: each line typed again is another attempt', async () => {
 test('a slow page or an old DAPLink: said, and never leads to the install', async () => {
   const { repl, session } = reprises(['ralentie', 'bloquee', 'echec']);
   await assert.rejects(repl.interrompre(), { message: TEXTES.repriseRalentie });
+  // The page may be in sight already: another advice then.
+  assert.match(TEXTES.repriseRalentie, /fenêtre visible.*autres onglets.*recharger la page/i);
   await assert.rejects(repl.interrompre(), { message: TEXTES.repriseDaplink });
   assert.ok(!session.etat.repriseRatee);
   await assert.rejects(repl.interrompre(), { message: TEXTES.repriseEchec });

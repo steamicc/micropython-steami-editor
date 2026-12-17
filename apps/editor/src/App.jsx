@@ -9,7 +9,7 @@ import { Encart } from './carte/Encart.jsx';
 import { MessagesCarte } from './carte/MessagesCarte.jsx';
 import { PanneauCarte } from './carte/PanneauCarte.jsx';
 import { SectionCarte } from './carte/SectionCarte.jsx';
-import { enEchange, etatBoutons, programmeTourne, statutBandeau } from './carte/essai.mjs';
+import { etatBoutons, programmeTourne, statutBandeau } from './carte/essai.mjs';
 import { projetDepuisCarte } from './carte/fichiersCarte.mjs';
 import { URLS, useCarte } from './carte/useCarte.js';
 import { Avis } from './code/Avis.jsx';
@@ -362,7 +362,7 @@ export function App() {
                     flash={etatSession.flash ?? null}
                     possible={boutons.fichiers}
                     programme={programme}
-                    echange={enEchange(etatSession)}
+                    commande={etatSession.saisie === 'commande'}
                     onLire={liaison.fichiers.lister}
                     onOuvrir={ouvrirDeLaCarte}
                     onTelecharger={telechargerDeLaCarte}
