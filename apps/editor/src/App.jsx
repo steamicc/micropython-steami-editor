@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { Bandeau } from './disposition/Bandeau.jsx';
 import { Disposition } from './disposition/Disposition.jsx';
 import { basculer, ecrirePreferences, lirePreferences } from './disposition/preferences.mjs';
+import { conseilDejaVu, marquerConseilVu } from './projet/conseil.mjs';
+import { useProjet } from './projet/useProjet.js';
 import { TEXTES } from './textes/fr.mjs';
 
 // Shortcuts of the layout, matched on the physical key (e.code) so they work
@@ -17,6 +19,9 @@ function panneauDuRaccourci(e) {
 export function App() {
   const [prefs, setPrefs] = useState(() => lirePreferences());
   const racine = useRef(null);
+  // The project lives here, above the layout: a hidden panel is unmounted.
+  const { projet, lectureSeule, etatEnregistrement, renommerProjet } = useProjet();
+  const [conseilVisible, setConseilVisible] = useState(() => !conseilDejaVu());
 
   useEffect(() => {
     racine.current?.focus();
@@ -36,6 +41,12 @@ export function App() {
     ecrirePreferences(suivantes);
   }
 
+  function fermerConseil() {
+    marquerConseilVu();
+    setConseilVisible(false);
+    racine.current?.focus();
+  }
+
   function surTouche(e) {
     const panneau = panneauDuRaccourci(e);
     if (!panneau) return;
@@ -45,8 +56,28 @@ export function App() {
 
   return (
     <div className="application" ref={racine} tabIndex={-1} onKeyDown={surTouche}>
-      <Bandeau prefs={prefs} onBasculer={(p) => changer(basculer(prefs, p))} />
+      <Bandeau
+        prefs={prefs}
+        onBasculer={(p) => changer(basculer(prefs, p))}
+        projet={projet}
+        lectureSeule={lectureSeule}
+        etatEnregistrement={etatEnregistrement}
+        onRenommer={renommerProjet}
+      />
       <p className="preliminaire">{TEXTES.versionPreliminaire}</p>
+      {lectureSeule && (
+        <p className="lecture-seule" role="status">
+          {TEXTES.projetOuvertAilleurs}
+        </p>
+      )}
+      {conseilVisible && (
+        <div className="conseil" role="note">
+          <p>{TEXTES.conseilPremierLancement}</p>
+          <button type="button" className="bouton bouton-bordure" onClick={fermerConseil}>
+            {TEXTES.conseilFermer}
+          </button>
+        </div>
+      )}
       <div className="corps">
         <Disposition
           prefs={prefs}

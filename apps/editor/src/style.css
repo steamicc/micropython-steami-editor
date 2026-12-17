@@ -111,7 +111,32 @@ button:focus-visible,
 }
 
 .projet-nom {
+  height: var(--cible);
+  padding: 0 8px;
+  border-radius: 6px;
+  background: none;
+  color: var(--encre);
   font-weight: 600;
+  cursor: text;
+}
+
+.projet-nom:hover:not(:disabled) {
+  background: var(--surface-douce);
+}
+
+.projet-nom:disabled {
+  cursor: default;
+}
+
+.projet-champ {
+  height: var(--cible);
+  width: 220px;
+  padding: 0 8px;
+  border: 1px solid var(--accent);
+  border-radius: 6px;
+  font: inherit;
+  font-weight: 600;
+  color: var(--encre);
 }
 
 .projet-note {
@@ -200,6 +225,31 @@ button:focus-visible,
   color: var(--alerte-encre);
   font-size: 13px;
   border-bottom: 1px solid var(--bordure);
+}
+
+/* Read-only banner and first-launch tip */
+
+.lecture-seule {
+  margin: 0;
+  padding: 8px 20px;
+  background: var(--alerte-fond);
+  color: var(--alerte-encre);
+  font-size: 13px;
+  border-bottom: 1px solid var(--bordure);
+}
+
+.conseil {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 8px 20px;
+  background: var(--accent-fond);
+  border-bottom: 1px solid var(--bordure);
+}
+
+.conseil p {
+  margin: 0;
 }
 
 /* Layout */
