@@ -1,0 +1,476 @@
+// Envoyer sur la carte, the files of the board, and the typing in the console,
+// over the simulated board.
+import { expect, test } from '@playwright/test';
+import { unzipSync } from 'fflate';
+import { readFile } from 'node:fs/promises';
+import { TEXTES } from '../src/textes/fr.mjs';
+import { installerFausseCarte } from './fausseCarte.mjs';
+
+const bouton = (page, name) => page.getByRole('button', { name, exact: true });
+const sortie = (page) => page.getByRole('region', { name: 'Sortie du programme' });
+const pastille = (page) => page.locator('.etat-carte');
+const messages = (page) => page.locator('.messages-carte');
+const section = (page) => page.getByRole('region', { name: TEXTES.sectionCarte });
+const ligne = (page, nom) => section(page).getByRole('listitem').filter({ hasText: nom });
+const saisie = (page) => page.getByRole('textbox', { name: TEXTES.saisieEtiquette });
+const question = (page) => page.getByRole('dialog', { name: TEXTES.confirmerEnvoiTitre });
+
+const journal = (page) => page.evaluate(() => window.__carte.journal);
+const flash = (page) => page.evaluate(() => window.__carte.fichiers());
+const debrancher = (page) => page.evaluate(() => window.__carte.debrancher());
+const rebrancher = (page) => page.evaluate(() => window.__carte.rebrancher());
+
+async function ouvrir(page, options) {
+  await installerFausseCarte(page, options);
+  await page.goto('/');
+  await expect(page.getByRole('tab', { name: 'main.py' })).toBeVisible();
+}
+
+async function ecrire(page, code) {
+  await page.locator('.cm-content').fill(code);
+}
+
+async function ajouter(page, nom, code) {
+  await bouton(page, '+ Fichier').click();
+  await page.getByRole('textbox', { name: 'Nom du fichier' }).fill(nom);
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('tab', { name: nom })).toHaveAttribute('aria-selected', 'true');
+  await ecrire(page, code);
+}
+
+async function projetDeDeux(page, principal = "print('depuis la carte °')") {
+  await ecrire(page, principal);
+  await ajouter(page, 'capteurs.py', "NOM = 'é'");
+}
+
+const envoyer = (page) => bouton(page, TEXTES.envoyer).click();
+
+// A board must never get a command while a program runs, or the reverse.
+test.afterEach(async ({ page }) => {
+  if (page.isClosed()) return;
+  expect((await page.evaluate(() => window.__carte?.journal.melanges)) ?? []).toEqual([]);
+});
+
+test.describe('Envoyer', () => {
+  test('the project goes to the board, which restarts on it; its files stay', async ({ page }) => {
+    await ouvrir(page, { fichiers: { 'donnees.csv': '1;2' } });
+    await projetDeDeux(page);
+    await envoyer(page);
+    await expect(messages(page)).toContainText('Programme terminé.');
+    await expect(sortie(page)).toHaveText('depuis la carte °\n', { useInnerText: false });
+    expect(await flash(page)).toEqual({
+      'donnees.csv': '1;2',
+      'capteurs.py': "NOM = 'é'",
+      'main.py': "print('depuis la carte °')",
+    });
+    expect((await journal(page)).ecritures).toEqual(['capteurs.py', 'main.py']);
+    expect((await journal(page)).demarrages).toBe(1);
+    await expect(section(page).getByRole('listitem')).toHaveCount(3);
+    await expect(bouton(page, TEXTES.envoyer)).toBeFocused();
+  });
+
+  test('the program sent is followed, and Arrêter stops it', async ({ page }) => {
+    await ouvrir(page);
+    await ecrire(page, "while True: print('tour')");
+    await envoyer(page);
+    await expect(messages(page)).toContainText(TEXTES.envoiTermine);
+    await expect(pastille(page)).toHaveText('Programme en cours');
+    const lignes = async () => (await sortie(page).textContent()).split('\n').length;
+    await expect.poll(lignes).toBeGreaterThan(10);
+    // Its files are out of reach meanwhile, and the list may be out of date.
+    await expect(bouton(page, TEXTES.carteActualiser)).toBeDisabled();
+    await bouton(page, 'Arrêter').click();
+    await expect(messages(page)).toContainText('Programme arrêté.');
+    await expect(pastille(page)).toHaveText('Carte connectée');
+    // Then Essayer works again.
+    await ecrire(page, "print('essai')");
+    await bouton(page, 'Essayer').click();
+    await expect(sortie(page)).toHaveText('essai\n', { useInnerText: false });
+  });
+
+  test('an error of the program sent is shown as one, without the banner', async ({ page }) => {
+    await ouvrir(page);
+    await ecrire(page, "print('avant'); 1/0");
+    await envoyer(page);
+    await expect(messages(page)).toContainText('arrêté sur une erreur');
+    await expect(page.locator('.console-erreur')).toContainText('ZeroDivisionError');
+    await expect(sortie(page)).not.toContainText('help()');
+    expect((await sortie(page).textContent()).match(/Traceback/g)).toHaveLength(1);
+  });
+
+  test('other files replaced: named, downloaded first, then replaced', async ({ page }) => {
+    await ouvrir(page, {
+      fichiers: { 'main.py': 'ancien °', 'Capteurs.py': 'ANCIEN', 'pins.py': 'P' },
+    });
+    await projetDeDeux(page);
+    await envoyer(page);
+    await expect(question(page)).toContainText('Capteurs.py, main.py');
+    await expect(question(page)).not.toContainText('pins.py');
+    await expect(bouton(question(page), TEXTES.annuler)).toBeFocused();
+    await bouton(question(page), TEXTES.annuler).click();
+    await expect(messages(page)).toContainText(TEXTES.envoiAnnule);
+    await expect(bouton(page, TEXTES.envoyer)).toBeFocused();
+    expect((await journal(page)).ecritures).toEqual([]);
+
+    await envoyer(page);
+    const telechargement = page.waitForEvent('download');
+    await bouton(question(page), TEXTES.confirmerEnvoiTelecharger).click();
+    const archive = unzipSync(await readFile(await (await telechargement).path()));
+    expect(
+      Object.fromEntries(Object.entries(archive).map(([n, o]) => [n, new TextDecoder().decode(o)])),
+    ).toEqual({ 'Capteurs.py': 'ANCIEN', 'main.py': 'ancien °' });
+    await bouton(question(page), TEXTES.confirmerEnvoiRemplacer).click();
+    await expect(messages(page)).toContainText('Programme terminé.');
+    expect(Object.keys(await flash(page))).toEqual(['pins.py', 'capteurs.py', 'main.py']);
+  });
+
+  test('sent again after a change, even after a reload: no question', async ({ page }) => {
+    // The simulated board comes back to these files with the page.
+    await ouvrir(page, { fichiers: { 'main.py': "print('un')" } });
+    await ecrire(page, "print('un')");
+    await envoyer(page);
+    await expect(messages(page)).toContainText('Programme terminé.');
+    await page.reload();
+    await expect(page.getByRole('tab', { name: 'main.py' })).toBeVisible();
+    await ecrire(page, "print('deux')");
+    await envoyer(page);
+    await expect(sortie(page)).toContainText('deux');
+    expect((await flash(page))['main.py']).toBe("print('deux')");
+    // What was sent is kept out of the project.
+    const cles = await page.evaluate(() => Object.keys(localStorage));
+    expect(cles).toContain('steami-editeur.envois.v1');
+  });
+
+  test('Arrêter during the send: the file ends, main.py is not written', async ({ page }) => {
+    await ouvrir(page, { dureeEcriture: 800, fichiers: { 'main.py': 'ancien' } });
+    await projetDeDeux(page);
+    await envoyer(page);
+    await bouton(question(page), TEXTES.confirmerEnvoiRemplacer).click();
+    await expect(messages(page)).toContainText(TEXTES.envoiEnCours('capteurs.py', 1, 2));
+    await expect(bouton(page, 'Essayer')).toBeDisabled();
+    await bouton(page, 'Arrêter').click();
+    await expect(messages(page)).toContainText(
+      'Envoi arrêté. Fichiers envoyés : capteurs.py. Non envoyés : main.py.',
+    );
+    expect(await flash(page)).toEqual({ 'main.py': 'ancien', 'capteurs.py': "NOM = 'é'" });
+    expect((await journal(page)).demarrages).toBe(0);
+    await expect(bouton(page, TEXTES.envoyer)).toBeEnabled();
+  });
+
+  test('a full board: said, nothing half written, and the next send works', async ({ page }) => {
+    await ouvrir(page, { placeFlash: 40, fichiers: { 'gros.txt': 'x'.repeat(30) } });
+    await projetDeDeux(page);
+    await envoyer(page);
+    await expect(messages(page)).toContainText('La mémoire de la carte est pleine');
+    expect(Object.keys(await flash(page))).not.toContain('main.py');
+    expect(Object.keys(await flash(page)).join()).not.toContain('steami');
+    await bouton(section(page), TEXTES.carteNom.supprimer('gros.txt')).click();
+    await bouton(page.getByRole('dialog'), TEXTES.supprimer).click();
+    await expect(messages(page)).toContainText(TEXTES.carteSupprime('gros.txt'));
+    await envoyer(page);
+    await expect(sortie(page)).toContainText('depuis la carte');
+  });
+
+  test('unplugged during the send: what was sent is told, and it can start again', async ({
+    page,
+  }) => {
+    await ouvrir(page, { dureeEcriture: 500 });
+    await projetDeDeux(page);
+    await envoyer(page);
+    await expect(messages(page)).toContainText(TEXTES.envoiEnCours('main.py', 2, 2));
+    await debrancher(page);
+    await expect(messages(page)).toContainText('Fichiers envoyés : capteurs.py.');
+    await expect(messages(page)).toContainText('Non envoyés : main.py.');
+    await expect(pastille(page)).toHaveText('Carte non connectée');
+    await expect(section(page).getByRole('listitem')).toHaveCount(0);
+    expect(await flash(page)).not.toHaveProperty(['main.py']);
+    await rebrancher(page);
+    await envoyer(page);
+    await expect(sortie(page)).toContainText('depuis la carte');
+  });
+
+  test('an older MicroPython: installed, then the project is sent', async ({ page }) => {
+    await ouvrir(page, { version: 'v0.1.0', fichiers: { 'main.py': 'ancien' } });
+    await ecrire(page, "print('neuf')");
+    await envoyer(page);
+    const installation = page.getByRole('dialog', { name: 'Installer MicroPython' });
+    await installation.getByRole('button', { name: /^Installer MicroPython/ }).click();
+    await expect(sortie(page)).toContainText('neuf');
+    expect((await journal(page)).flashs).toHaveLength(1);
+    expect(await flash(page)).toEqual({ 'main.py': "print('neuf')" });
+  });
+
+  test('unplugged once the program runs: it is on the board, not an error', async ({ page }) => {
+    await ouvrir(page);
+    await ecrire(page, "while True: print('tour')");
+    await envoyer(page);
+    await expect(sortie(page)).toContainText('tour');
+    await debrancher(page);
+    await expect(messages(page)).toHaveText(TEXTES.envoiDeconnecte);
+  });
+
+  test('closing the tab during the send asks first', async ({ page }) => {
+    await ouvrir(page, { dureeEcriture: 3000 });
+    await envoyer(page);
+    await expect(messages(page)).toContainText('Envoi de main.py');
+    const demande = page.waitForEvent('dialog');
+    await page.close({ runBeforeUnload: true });
+    const dialogue = await demande;
+    expect(dialogue.type()).toBe('beforeunload');
+    await dialogue.dismiss();
+    await expect(messages(page)).toContainText('Programme terminé.', { timeout: 10_000 });
+    expect(await flash(page)).toHaveProperty(['main.py']);
+  });
+});
+
+test.describe('the files of the board', () => {
+  const FICHIERS = {
+    'main.py': "print('°')",
+    'donnees.csv': 'x'.repeat(1234),
+    'jacdac.mpy': 'M\x06',
+    'mes notes.txt': 'n',
+    'main.py.steami-tmp': 'reste',
+  };
+
+  async function lire(page) {
+    await bouton(section(page), TEXTES.carteLire).click();
+    await expect(section(page).getByRole('listitem').first()).toBeVisible();
+  }
+
+  test('the list: names and sizes, without the working files', async ({ page }) => {
+    await ouvrir(page, { fichiers: FICHIERS, dossiers: ['lib'] });
+    await expect(section(page)).toContainText(TEXTES.carteNonLue);
+    await lire(page);
+    await expect(section(page).getByRole('listitem')).toHaveCount(5);
+    await expect(ligne(page, 'donnees.csv')).toContainText('1,2 ko');
+    await expect(ligne(page, 'main.py')).toContainText('11 o');
+    await expect(section(page)).not.toContainText('steami-tmp');
+    // A binary file can be downloaded, not opened; an odd name is only shown.
+    await expect(bouton(page, TEXTES.carteNom.ouvrir('jacdac.mpy'))).toBeDisabled();
+    await expect(bouton(page, TEXTES.carteNom.telecharger('jacdac.mpy'))).toBeEnabled();
+    await expect(ligne(page, 'mes notes.txt').getByRole('button')).toHaveCount(0);
+    await expect(ligne(page, 'lib').getByRole('button')).toHaveCount(0);
+    await expect(bouton(page, TEXTES.carteActualiser)).toBeFocused();
+
+    // It stays when the panel is hidden then shown.
+    await page.keyboard.press('Control+b');
+    await expect(section(page)).toHaveCount(0);
+    await page.keyboard.press('Control+b');
+    await expect(section(page).getByRole('listitem')).toHaveCount(5);
+  });
+
+  test('reading the list stops the program of the board, not the console', async ({ page }) => {
+    await ouvrir(page, { autonome: true, fichiers: { 'main.py': "while True: print('x')" } });
+    await bouton(page, TEXTES.connecter).click();
+    await expect(pastille(page)).toHaveText('Carte connectée');
+    await lire(page);
+    await expect(section(page).getByRole('listitem')).toHaveCount(1);
+    await expect(sortie(page)).not.toContainText('raw REPL');
+  });
+
+  test('Ouvrir: a new project, the current one unchanged', async ({ page }) => {
+    await ouvrir(page, { fichiers: FICHIERS });
+    await ecrire(page, "print('à moi')");
+    await lire(page);
+    await bouton(page, TEXTES.carteNom.ouvrir('main.py')).click();
+    await expect(bouton(page, 'main.py (carte)')).toBeVisible();
+    await expect(page.locator('.cm-content')).toHaveText("print('°')");
+    await bouton(page, TEXTES.carteNom.ouvrir('donnees.csv')).click();
+    await expect(page.getByRole('tab', { name: 'donnees.csv' })).toBeVisible();
+    await page.keyboard.press('Control+b');
+    await expect(section(page)).toHaveCount(0); // the focus was not lost
+    await bouton(page, 'Ouvrir').click();
+    await page
+      .getByRole('dialog')
+      .getByRole('button', { name: /^Sans titre/ })
+      .click();
+    await expect(page.locator('.cm-content')).toHaveText("print('à moi')");
+  });
+
+  test('Télécharger one file, then all of them', async ({ page }) => {
+    await ouvrir(page, { fichiers: FICHIERS });
+    await lire(page);
+    let telechargement = page.waitForEvent('download');
+    await bouton(page, TEXTES.carteNom.telecharger('main.py')).click();
+    let fichier = await telechargement;
+    expect(fichier.suggestedFilename()).toBe('main.py');
+    expect(await readFile(await fichier.path(), 'utf8')).toBe("print('°')");
+    telechargement = page.waitForEvent('download');
+    await bouton(page, TEXTES.carteTelechargerTout).click();
+    fichier = await telechargement;
+    const archive = unzipSync(await readFile(await fichier.path()));
+    expect(Object.keys(archive)).toEqual(['donnees.csv', 'jacdac.mpy', 'main.py']);
+    await expect(page.locator('.avis')).toContainText('Non copiés : mes notes.txt.');
+  });
+
+  test('Supprimer asks, then the list and the focus follow', async ({ page }) => {
+    await ouvrir(page, { fichiers: { 'a.py': 'a', 'b.py': 'b' } });
+    await lire(page);
+    const supprimer = bouton(page, TEXTES.carteNom.supprimer('a.py'));
+    await supprimer.click();
+    const dialogue = page.getByRole('dialog', { name: TEXTES.carteConfirmerTitre });
+    await bouton(dialogue, TEXTES.annuler).click();
+    await expect(supprimer).toBeFocused();
+    expect(Object.keys(await flash(page))).toEqual(['a.py', 'b.py']);
+    await supprimer.click();
+    await bouton(dialogue, TEXTES.supprimer).click();
+    await expect(messages(page)).toContainText(TEXTES.carteSupprime('a.py'));
+    await expect(section(page).getByRole('listitem')).toHaveCount(1);
+    expect(Object.keys(await flash(page))).toEqual(['b.py']);
+    await expect(section(page).getByRole('heading')).toBeFocused();
+  });
+
+  test('the list is marked as old once a program has run', async ({ page }) => {
+    await ouvrir(page, { fichiers: { 'a.py': 'a' } });
+    await lire(page);
+    await expect(section(page)).not.toContainText(TEXTES.cartePerimee);
+    await ecrire(page, "print('x')");
+    await bouton(page, 'Essayer').click();
+    await expect(messages(page)).toContainText('Programme terminé.');
+    await expect(section(page)).toContainText(TEXTES.cartePerimee);
+    await bouton(page, TEXTES.carteActualiser).click();
+    await expect(section(page)).not.toContainText(TEXTES.cartePerimee);
+  });
+
+  test('unplugged during a read: said, the list goes, the focus stays in', async ({ page }) => {
+    await ouvrir(page, { fichiers: { 'a.py': 'a' }, dureeLecture: 2000 });
+    await lire(page);
+    await bouton(page, TEXTES.carteNom.telecharger('a.py')).click();
+    await expect(messages(page)).toContainText('Lecture de a.py');
+    await expect(bouton(page, TEXTES.envoyer)).toBeDisabled();
+    await debrancher(page);
+    await expect(messages(page)).toContainText('déconnectée');
+    await expect(section(page).getByRole('listitem')).toHaveCount(0);
+    await expect(section(page).getByRole('heading')).toBeFocused();
+    await rebrancher(page);
+    await lire(page);
+    await expect(section(page).getByRole('listitem')).toHaveCount(1);
+  });
+
+  test('a board without MicroPython: said, nothing is offered to be erased', async ({ page }) => {
+    test.slow(); // the sequence waits for a board that never answers
+    await ouvrir(page, { muette: true });
+    await bouton(section(page), TEXTES.carteLire).click();
+    await expect(messages(page)).toContainText(TEXTES.carteSansReponse, { timeout: 20_000 });
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+  });
+});
+
+test.describe('typing in the console', () => {
+  async function connecter(page, options) {
+    await ouvrir(page, options);
+    await expect(saisie(page)).not.toBeEditable();
+    await bouton(page, TEXTES.connecter).click();
+    await expect(saisie(page)).toBeEditable();
+  }
+
+  async function taper(page, texte) {
+    await saisie(page).fill(texte);
+    await saisie(page).press('Enter');
+    await expect(saisie(page)).toHaveValue('');
+  }
+
+  test('1+1 gives 2, after the output of a program', async ({ page }) => {
+    await connecter(page);
+    await ecrire(page, "print('essai')");
+    await bouton(page, 'Essayer').click();
+    await expect(messages(page)).toContainText('Programme terminé.');
+    await taper(page, '1+1');
+    await expect(sortie(page)).toHaveText('essai\n>>> 1+1\n2\n>>> ', { useInnerText: false });
+    await expect(saisie(page)).toBeFocused();
+    // Then a run starts as usual, and its console is its own.
+    await bouton(page, 'Essayer').click();
+    await expect(sortie(page)).toHaveText('essai\n', { useInnerText: false });
+  });
+
+  test('the arrows bring the lines back, even after the console was hidden', async ({ page }) => {
+    await connecter(page);
+    await taper(page, '1+1');
+    await taper(page, '2+2');
+    await saisie(page).fill('en cours');
+    await bouton(page, 'Afficher ou masquer la console').click();
+    await expect(saisie(page)).toHaveCount(0);
+    await bouton(page, 'Afficher ou masquer la console').click();
+    await expect(saisie(page)).toHaveValue('en cours');
+    await saisie(page).press('ArrowUp');
+    await expect(saisie(page)).toHaveValue('2+2');
+    await saisie(page).press('ArrowUp');
+    await expect(saisie(page)).toHaveValue('1+1');
+    await saisie(page).press('ArrowDown');
+    await saisie(page).press('ArrowDown');
+    await expect(saisie(page)).toHaveValue('en cours');
+  });
+
+  test('the control keys stay in the field', async ({ page }) => {
+    await connecter(page);
+    await saisie(page).focus();
+    await page.keyboard.press('Control+b');
+    await page.keyboard.press('Control+j');
+    await page.keyboard.press('Control+Alt+b');
+    for (const nom of [
+      'Afficher ou masquer le panneau de gauche',
+      'Afficher ou masquer la console',
+      'Afficher ou masquer le panneau de droite',
+    ]) {
+      await expect(bouton(page, nom)).toHaveAttribute('aria-pressed', 'true');
+    }
+    await expect(saisie(page)).toBeFocused();
+  });
+
+  test('Ctrl-C ends a command that runs, with the button or the key', async ({ page }) => {
+    await connecter(page);
+    for (const interrompre of [
+      () => bouton(page, 'Ctrl-C').click(),
+      () => saisie(page).press('Control+c'),
+    ]) {
+      await taper(page, 'while True: pass');
+      await expect(bouton(section(page), TEXTES.carteLire)).toBeDisabled();
+      await interrompre();
+      await expect(sortie(page)).toContainText(/KeyboardInterrupt: \n>>> $/);
+      await expect(bouton(section(page), TEXTES.carteLire)).toBeEnabled();
+      await bouton(page, 'Effacer').click();
+    }
+  });
+
+  test('Essayer stops the command that runs', async ({ page }) => {
+    await connecter(page);
+    await ecrire(page, "print('essai')");
+    await taper(page, 'while True: pass');
+    await bouton(page, 'Essayer').click();
+    await expect(sortie(page)).toHaveText('essai\n', { useInnerText: false });
+  });
+
+  test('Ctrl-D starts the main.py of the board; the field waits for its end', async ({ page }) => {
+    await connecter(page, { fichiers: { 'main.py': "while True: print('tour')" } });
+    await taper(page, '1+1');
+    await bouton(page, 'Ctrl-D').click();
+    await expect(sortie(page)).toContainText('tour');
+    await expect(saisie(page)).not.toBeEditable();
+    await expect(bouton(page, 'Ctrl-C')).toBeDisabled();
+    await bouton(page, 'Arrêter').click();
+    await expect(messages(page)).toContainText('Programme arrêté.');
+    await expect(saisie(page)).toBeEditable();
+    await taper(page, '2+2');
+    await expect(sortie(page)).toContainText('4');
+  });
+
+  test('the files of the board, then typing again', async ({ page }) => {
+    await connecter(page, { fichiers: { 'a.py': 'a' } });
+    await taper(page, '1+1');
+    await bouton(section(page), TEXTES.carteLire).click();
+    await expect(section(page).getByRole('listitem')).toHaveCount(1);
+    await taper(page, '2+2');
+    await expect(sortie(page)).toHaveText('>>> 1+1\n2\n>>> \n>>> 2+2\n4\n>>> ', {
+      useInnerText: false,
+    });
+  });
+
+  test('unplugged: the field waits for the board, its text stays', async ({ page }) => {
+    await connecter(page);
+    await taper(page, '1+1');
+    await saisie(page).fill('suite');
+    await debrancher(page);
+    await expect(saisie(page)).not.toBeEditable();
+    await expect(saisie(page)).toHaveValue('suite');
+  });
+});

@@ -214,12 +214,14 @@ button:focus-visible,
 }
 
 .etat-carte-connexion,
+.etat-carte-echange,
 .etat-carte-televersement {
   background: var(--alerte-fond);
   color: var(--alerte-encre);
 }
 
 .etat-carte-connexion .etat-carte-point,
+.etat-carte-echange .etat-carte-point,
 .etat-carte-televersement .etat-carte-point {
   background: #d97706;
 }
@@ -620,6 +622,68 @@ button:focus-visible,
   opacity: 0.4;
 }
 
+/* Files of the board: the name and its size, then its actions. */
+
+.section-carte {
+  margin-top: 20px;
+}
+
+h2.section-titre {
+  margin: 0;
+}
+
+.section-carte .fichiers-liste {
+  margin-bottom: 8px;
+}
+
+.fichier-carte {
+  padding: 6px 0 0 8px;
+}
+
+.fichier-carte + .fichier-carte {
+  border-top: 1px solid var(--surface-douce);
+}
+
+.fichier-carte-nom {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  overflow-wrap: anywhere;
+}
+
+/* A folder has no action under it. */
+.fichier-carte-nom:last-child {
+  padding-bottom: 6px;
+}
+
+.fichier-carte-taille {
+  flex: none;
+  color: var(--gris);
+}
+
+.fichier-carte-actions {
+  display: flex;
+  flex-wrap: wrap;
+}
+
+.fichier-carte-actions .fichier-action:first-child {
+  padding-left: 0;
+}
+
+.fichier-action[aria-disabled='true'] {
+  opacity: 0.4;
+  text-decoration: none;
+}
+
+.fichier-carte-note {
+  display: block;
+  margin: 0 0 8px;
+  font-family: var(--police);
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--gris);
+}
+
 /* Dialogs */
 
 .dialogue {
@@ -748,6 +812,54 @@ button:focus-visible,
   font-family: var(--police-code);
   font-size: 13px;
   line-height: 20px;
+}
+
+/* The line typed for the board, under its output */
+
+.saisie {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px 4px 14px;
+  border-top: 1px solid var(--surface-douce);
+  font-family: var(--police-code);
+  font-size: 13px;
+  font-variant-ligatures: none; /* what is typed, as typed: != and >>> */
+}
+
+.saisie-invite {
+  color: var(--gris);
+}
+
+.saisie-champ {
+  flex: 1;
+  min-width: 0;
+  height: var(--cible);
+  padding: 0 8px;
+  border: 1px solid var(--bordure-champ);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--encre);
+  font: inherit;
+}
+
+.saisie-champ:read-only {
+  background: var(--surface-douce);
+}
+
+.saisie-champ::placeholder {
+  color: var(--gris);
+  opacity: 1;
+}
+
+.saisie-champ:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+}
+
+.saisie .bouton[aria-disabled='true'] {
+  color: var(--gris);
 }
 
 /* Footer */

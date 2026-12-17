@@ -52,17 +52,70 @@ export function dependancesEssai({ carte, session, creerRepl, version, urls }) {
   };
 }
 
+// A board that has just restarted (Envoyer, Ctrl-D) misses the Ctrl-C: how long
+// to wait before its program is stopped, by Arrêter or by the next action.
+export const DELAI_DEMARRAGE_MS = 1000;
+
+// false: another action started, or the board left, meanwhile (a double click).
+export async function laisserDemarrer(session, delai = DELAI_DEMARRAGE_MS) {
+  const { jeton } = session;
+  const reste = session.etat.tache.depuis + delai - Date.now();
+  if (reste <= 0) return true;
+  session.changer(jeton, { message: TEXTES.arretEnCours });
+  await new Promise((resoudre) => setTimeout(resoudre, reste));
+  return session.jeton === jeton;
+}
+
+// Waited for only then: a first connection must follow the click at once.
+export const vientDeDemarrer = ({ etape, tache }) =>
+  etape === 'programme' && Boolean(tache?.depuis) && tache.programme;
+
 // Runs the project shown. Possible in read-only or conflict too: a run does
 // not change the project. The project run is kept in the session, as `projet`
 // ({ id, nom }): another one may be on screen when an error arrives.
-export function essayerProjet(projet, dependances, lancer = essayer) {
-  const { session } = dependances;
+export async function essayerProjet(projet, dependances, lancer = essayer) {
+  const { carte, session } = dependances;
+  if (vientDeDemarrer(session.etat)) {
+    const libre = await laisserDemarrer(session, dependances.delais?.programme);
+    if (!libre) return { fin: 'occupe' };
+  }
+  if (carteOccupee({ etatCarte: carte.etat, etatSession: session.etat })) return { fin: 'occupe' };
   const avant = session.jeton;
   const essai = lancer({ id: ID_EDITEUR, ...partiesDuProjet(projet) }, dependances);
   // Unchanged: refused, another run is being prepared.
   if (session.jeton !== avant) session.retenir({ projet: { id: projet.id, nom: projet.nom } });
   return essai;
 }
+
+// Files go to or from the board. The package only knows the stage "programme"
+// there: nothing else may start, and no program runs.
+export const enEchange = ({ etape, tache }) =>
+  etape === 'programme' && Boolean(tache) && !tache.programme;
+
+// A program runs on the board, and its output is followed.
+export const programmeTourne = (etatSession) => peutArreter(etatSession) && !enEchange(etatSession);
+
+// The board is taken: no other action may start, even one that would first
+// stop the program.
+export function carteOccupee({ etatCarte, etatSession }) {
+  return (
+    estOccupee(etatSession) ||
+    etatCarte.occupee ||
+    enEchange(etatSession) ||
+    ['ouverture', 'ecriture'].includes(etatSession.saisie)
+  );
+}
+
+// The files of the board: never at the cost of a program, or of a line typed
+// in the console, that runs.
+export const fichiersPossibles = (etats) =>
+  !carteOccupee(etats) &&
+  !programmeTourne(etats.etatSession) &&
+  etats.etatSession.saisie !== 'commande';
+
+// The line typed in the console: a line that runs may ask for another one.
+export const saisiePossible = (etats) =>
+  etats.etatCarte.connectee && !carteOccupee(etats) && !programmeTourne(etats.etatSession);
 
 // Can the run be cancelled before its program starts? Not during the install
 // (a cut flash leaves the board without firmware), nor while a stop already
@@ -74,6 +127,12 @@ function annulable(session) {
 }
 
 export function peutArreterEssai(session) {
+  const { tache } = session.etat;
+  if (enEchange(session.etat)) {
+    // A deletion is over at once. A send already stopped ends its file.
+    if (tache.type === 'suppression') return false;
+    if (tache.type === 'envoi') return !session.arretDemande(session.jeton);
+  }
   return peutArreter(session.etat) || annulable(session);
 }
 
@@ -121,19 +180,47 @@ export async function deconnecterCarte({ carte, session }) {
   await fin;
 }
 
+// The board left (unplugged, released) during an action. What was sent is told;
+// a project already sent needs no board link any more.
+export function signalerPerte(session) {
+  const { etat } = session;
+  const { tache } = etat;
+  const active = peutArreter(etat) || ['arret', 'question'].includes(etat.etape);
+  signalerDeconnexion(session);
+  if (!tache || !active) return;
+  if (tache.programme) session.retenir({ message: TEXTES.envoiDeconnecte, erreur: null });
+  else if (tache.type === 'envoi' && tache.restants) {
+    session.retenir({ message: null, erreur: `${TEXTES.envoiPerdu} ${TEXTES.envoiBilan(tache)}` });
+  } else session.retenir({ message: null, erreur: TEXTES.actionPerdue });
+}
+
 // Arrêter: stops the program, or cancels a run being prepared, which then
 // sends nothing more to the board. Stopped while its files or its code were
 // on their way, the program never ran: the run is cancelled too.
-export async function arreterEssai(session) {
+// A project being sent is stopped between two files, without Ctrl-C: it could
+// fall between the two renames that put a file in place.
+export async function arreterEssai(session, { delai } = {}) {
+  const { jeton } = session;
+  const { tache } = session.etat;
+  if (!peutArreterEssai(session)) return null;
   if (annulable(session)) {
     abandonnerBloc(session, ID_EDITEUR);
+    if (tache) {
+      const message = tache.type === 'envoi' ? TEXTES.envoiAnnule : TEXTES.actionAnnulee;
+      session.retenir({ message });
+    }
     return true;
   }
-  const { jeton } = session;
+  if (enEchange(session.etat) && tache.type === 'envoi') {
+    session.demanderArret();
+    session.changer(jeton, { message: TEXTES.envoiArretDemande });
+    return true;
+  }
+  if (vientDeDemarrer(session.etat) && !(await laisserDemarrer(session, delai))) return null;
   const arretee = await arreter({ session });
   // Read after the stop: the code may have left meanwhile. Unknown: "stopped".
   if (arretee && session.etat.programmeParti === false) {
-    session.changer(jeton, { message: TEXTES.essaiAnnule });
+    session.changer(jeton, { message: tache ? TEXTES.actionAnnulee : TEXTES.essaiAnnule });
   }
   return arretee;
 }
@@ -141,17 +228,22 @@ export async function arreterEssai(session) {
 // Which board buttons can be used. webusb: the browser can reach the board.
 // arretPossible: peutArreterEssai(session).
 export function etatBoutons({ webusb, etatCarte, etatSession, arretPossible }) {
-  const occupee = estOccupee(etatSession) || etatCarte.occupee;
+  const etats = { etatCarte, etatSession };
+  const occupee = carteOccupee(etats);
   return {
     essayer: webusb && !occupee,
-    arreter: webusb && arretPossible,
+    envoyer: webusb && !occupee,
+    arreter: webusb && Boolean(arretPossible),
     connecter: webusb && !etatCarte.connectee && !occupee,
-    deconnecter: webusb && peutDeconnecter(etatCarte) && !estOccupee(etatSession),
+    deconnecter: webusb && peutDeconnecter(etatCarte) && !occupee,
+    fichiers: webusb && fichiersPossibles(etats),
+    saisie: webusb && saisiePossible(etats),
   };
 }
 
 // Status of the header pill: the board as a whole, not one block.
 export function statutBandeau(etatCarte, etatSession) {
+  if (etatCarte.connectee && enEchange(etatSession)) return 'echange';
   return statutPastille(etatCarte, etatSession, etatSession.actif ?? ID_EDITEUR);
 }
 
@@ -163,10 +255,15 @@ const DISQUE_PLEIN = /^(.*) : le disque en RAM de la carte est plein \((\d+) ko\
 // "Essayer sur la carte" under an example: the same texts, with the words of
 // the editor, and its apostrophes (between two letters only: a quoted name keeps
 // its quotes). For every text of the package that is shown, never for what the
-// board prints.
-export function adapterTexte(texte) {
+// board prints. tache: another action than Essayer, which is not the button to
+// use again.
+export function adapterTexte(texte, tache) {
   if (typeof texte !== 'string') return texte;
-  return texte
+  return (
+    tache
+      ? texte.replace(/cliquer (?:de nouveau )?sur « Essayer sur la carte »/, 'réessayer')
+      : texte
+  )
     .replaceAll('« Essayer sur la carte »', '« Essayer »')
     .replaceAll('cet exemple', 'ce programme')
     .replace(DISQUE_PLEIN, (_, debut, taille) => `${debut} : ${TEXTES.projetTropGrosEssai(taille)}`)

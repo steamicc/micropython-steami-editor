@@ -4,9 +4,16 @@
 //
 // options: version (steami.version, null without it; the pinned one by default),
 // muette (no MicroPython), fichiers ({ name: text } at the root of /flash),
-// flashEchoue, dureeFlash (ms), dureeLecture (ms, to read one file).
-// window.__carte: { journal: { codes, flashs, connexions, lectures }, debrancher(),
-// echouer() (the program that runs ends on a Python error), imprimer(text) }.
+// dossiers (names), flashEchoue, dureeFlash (ms), dureeLecture (ms, to read one
+// file), dureeEcriture (ms, to write one piece of a file), placeFlash (bytes
+// that /flash can hold), autonome (main.py starts when the board is connected).
+// /flash is FAT: the case of the names does not count.
+// window.__carte: { journal: { codes, flashs, connexions, lectures, ecritures,
+// demarrages, melanges }, fichiers() (what /flash holds), debrancher(),
+// rebrancher(), echouer() (the program that runs ends on a Python error),
+// finir() (main.py ends), imprimer(text) }.
+// journal.melanges: bytes received where a board would take them for something
+// else (a file command while a program runs).
 import epinglage from '../epinglage/firmware.json' with { type: 'json' };
 
 export function installerFausseCarte(page, options = {}) {
@@ -15,6 +22,10 @@ export function installerFausseCarte(page, options = {}) {
     epinglee: epinglage.version,
     dureeFlash: 300,
     dureeLecture: 0,
+    dureeEcriture: 0,
+    placeFlash: 200_000,
+    dossiers: [],
+    autonome: false,
     muette: false,
     fichiers: {},
     ...options,
@@ -31,7 +42,15 @@ function simuler(options) {
     'Traceback (most recent call last):\r\n  File "<stdin>", line 1, in <module>\r\nZeroDivisionError: divide by zero\r\n';
   const FENETRE = 128;
   const etat = { ...options };
-  const journal = { codes: [], flashs: [], connexions: 0, lectures: [] };
+  const journal = {
+    codes: [],
+    flashs: [],
+    connexions: 0,
+    lectures: [],
+    ecritures: [],
+    demarrages: 0,
+    melanges: [],
+  };
   const encodeur = new TextEncoder();
   const appareil = {
     vendorId: 0x0d28,
@@ -56,29 +75,124 @@ function simuler(options) {
     emettre(sortie, [4], erreur, [4], '>');
     mode = 'brut';
   };
-  const base64 = (texte) => btoa(String.fromCharCode(...encodeur.encode(texte)));
+  // /flash: name -> text. The case of a name does not count.
+  let flash = new Map(Object.entries(etat.fichiers));
+  const nomReel = (nom) => [...flash.keys()].find((n) => n.toLowerCase() === nom.toLowerCase());
+  const taille = (texte) => encodeur.encode(texte).length;
+  const occupe = () => [...flash.values()].reduce((n, t) => n + taille(t), 0);
+  const depuisBase64 = (b) =>
+    new TextDecoder().decode(Uint8Array.from(atob(b), (c) => c.charCodeAt(0)));
+  const erreurOS = (n) =>
+    `Traceback (most recent call last):\r\n  File "<stdin>", line 1, in <module>\r\nOSError: ${n}\r\n`;
+  const renommer = (de, vers) => {
+    const contenu = flash.get(nomReel(de));
+    flash.delete(nomReel(de));
+    flash.set(vers, contenu);
+  };
+  // Ctrl-C stops what takes time.
+  const plusTard = (fn, duree) => {
+    mode = 'execution';
+    boucle = setTimeout(fn, duree);
+  };
+
+  // The commands of repl.mjs on /flash. false: not one of them.
+  function commandeFlash(code) {
+    const nom = /\/flash\/([^']+)'/.exec(code)?.[1];
+    if (code.includes('_lister()')) {
+      const liste = [
+        ...etat.dossiers.map((d) => ({ nom: d, taille: 0, dossier: true })),
+        ...[...flash].map(([n, t]) => ({ nom: n, taille: taille(t), dossier: false })),
+      ];
+      finir(`${JSON.stringify(liste)}\r\n`);
+    } else if (code.includes('_lire()')) {
+      journal.lectures.push(nom);
+      const debut = Number(/f\.seek\((\d+)\)/.exec(code)[1]);
+      const n = Number(/f\.read\((\d+)\)/.exec(code)[1]);
+      const octets = encodeur.encode(flash.get(nomReel(nom)) ?? '').slice(debut, debut + n);
+      const sortie = btoa(String.fromCharCode(...octets));
+      plusTard(() => finir(`${sortie}\r\n`), etat.dureeLecture);
+    } else if (code.includes('_preparer()')) {
+      const cible = nom.replace(/\.steami-(bak|tmp)$/, '');
+      journal.ecritures.push(cible);
+      if (nomReel(`${cible}.steami-bak`)) {
+        if (nomReel(cible)) flash.delete(nomReel(`${cible}.steami-bak`));
+        else renommer(`${cible}.steami-bak`, cible);
+      }
+      flash.delete(nomReel(`${cible}.steami-tmp`));
+      finir('');
+    } else if (code.includes('_ecrire()')) {
+      const ajoute = depuisBase64(/a2b_base64\('([^']*)'\)/.exec(code)[1]);
+      const avant = code.includes("'ab'") ? (flash.get(nom) ?? '') : '';
+      plusTard(() => {
+        if (occupe() + taille(ajoute) > etat.placeFlash) {
+          finir('', erreurOS(28));
+          return;
+        }
+        flash.set(nom, avant + ajoute);
+        finir('');
+      }, etat.dureeEcriture);
+    } else if (code.includes('_sauvegarder()')) {
+      if (nomReel(nom)) renommer(nom, `${nom}.steami-bak`);
+      finir('');
+    } else if (code.includes('_installer()')) {
+      renommer(nom, nom.replace(/\.steami-tmp$/, ''));
+      finir('');
+    } else if (code.includes('_purger()') || code.includes('_nettoyer()')) {
+      flash.delete(nomReel(nom));
+      finir('');
+    } else if (code.includes('_supprimer()')) {
+      if (!nomReel(nom)) finir('', erreurOS(2));
+      else {
+        flash.delete(nomReel(nom));
+        finir('');
+      }
+    } else return false;
+    return true;
+  }
+
+  const imprime = (code) =>
+    [...code.matchAll(/print\('([^']*)'\)/g)].map((m) => `${m[1]}\r\n`).join('');
+
+  // Back to the prompt of the normal REPL, after main.py.
+  const invite = (erreur = '') => {
+    clearInterval(boucle);
+    mode = 'normal';
+    ligne = [];
+    emettre(erreur, BANNIERE, '>>> ');
+  };
+  // Runs the main.py of the board, as a start or a soft restart does.
+  function demarrer() {
+    journal.demarrages += 1;
+    const code = flash.get(nomReel('main.py') ?? '') ?? '';
+    const sortie = imprime(code);
+    if (code.includes('while True')) {
+      mode = 'main';
+      emettre(sortie);
+      boucle = setInterval(() => emettre(sortie), 20);
+      return;
+    }
+    emettre(sortie);
+    invite(code.includes('1/0') ? ERREUR_PYTHON.replace('<stdin>', 'main.py') : '');
+  }
+
+  // One line typed in the normal REPL.
+  function evaluer(texte) {
+    const somme = /^(\d+) *\+ *(\d+)$/.exec(texte);
+    if (texte.startsWith('while True')) {
+      mode = 'commande';
+      return;
+    }
+    if (somme) emettre(`${Number(somme[1]) + Number(somme[2])}\r\n`);
+    else emettre(imprime(texte));
+    emettre('>>> ');
+  }
 
   function executer(code) {
     if (code.includes('steami.version')) return finir(`${JSON.stringify(etat.version)}\r\n`);
-    if (code.includes('_lister()')) {
-      const liste = Object.entries(etat.fichiers).map(([nom, contenu]) => ({
-        nom,
-        taille: contenu.length,
-        dossier: false,
-      }));
-      return finir(`${JSON.stringify(liste)}\r\n`);
-    }
-    if (code.includes('_lire()')) {
-      const nom = /\/flash\/([^']+)'/.exec(code)[1];
-      journal.lectures.push(nom);
-      mode = 'execution'; // Ctrl-C stops it
-      boucle = setTimeout(() => finir(`${base64(etat.fichiers[nom])}\r\n`), etat.dureeLecture);
-      return undefined;
-    }
+    if (commandeFlash(code)) return undefined;
     if (code.includes('_ram()')) return finir('');
     journal.codes.push(code);
-    const sortie =
-      ajout + [...code.matchAll(/print\('([^']*)'\)/g)].map((m) => `${m[1]}\r\n`).join('');
+    const sortie = ajout + imprime(code);
     if (code.includes('while True')) {
       mode = 'execution';
       const tour = () => emettre(sortie);
@@ -95,12 +209,25 @@ function simuler(options) {
   function traiter(o) {
     if (etat.muette) return;
     if (mode === 'normal') {
-      if (o === 3) emettre('\r\n>>> ');
-      else if (o === 2) emettre('\r\n', BANNIERE, '>>> ');
+      if (o === 3) {
+        ligne = [];
+        emettre('\r\n>>> ');
+      } else if (o === 2) emettre('\r\n', BANNIERE, '>>> ');
       else if (o === 1) {
         mode = 'brut';
         ligne = [];
         emettre(INVITE_BRUT);
+      } else if (o === 4) {
+        emettre('\r\nMPY: sync filesystems\r\nMPY: soft reboot\r\n');
+        demarrer();
+      } else if (o === 13) {
+        const texte = new TextDecoder().decode(Uint8Array.from(ligne));
+        ligne = [];
+        emettre('\r\n');
+        evaluer(texte);
+      } else {
+        ligne.push(o);
+        emettre([o]); // echo
       }
     } else if (mode === 'brut') {
       if (o === 1) {
@@ -135,10 +262,16 @@ function simuler(options) {
         recus += 1;
         if (recus % FENETRE === 0) emettre([1]);
       }
-    } else if (mode === 'execution' && o === 3) {
+    } else if (o === 3) {
       clearInterval(boucle);
-      finir('', 'Traceback (most recent call last):\r\nKeyboardInterrupt: \r\n');
-    }
+      const trace = 'Traceback (most recent call last):\r\nKeyboardInterrupt: \r\n';
+      if (mode === 'execution') finir('', trace);
+      else if (mode === 'main') invite(trace);
+      else {
+        mode = 'normal';
+        emettre('\r\nKeyboardInterrupt: \r\n>>> ');
+      }
+    } else if (o !== 13) journal.melanges.push([mode, o]);
   }
 
   class WebUSB {
@@ -159,7 +292,10 @@ function simuler(options) {
       journal.connexions += 1;
       file = [];
       mode = 'normal';
-      if (!etat.muette) emettre(BANNIERE, '>>> ');
+      clearInterval(boucle);
+      if (etat.muette) return;
+      if (etat.autonome) demarrer();
+      else emettre(BANNIERE, '>>> ');
     }
     async setSerialBaudrate() {}
     async serialRead() {
@@ -178,7 +314,8 @@ function simuler(options) {
         await new Promise((r) => setTimeout(r, etat.dureeFlash / 3));
       }
       journal.flashs.push(donnees.byteLength);
-      Object.assign(etat, { muette: false, version: etat.epinglee, fichiers: {} });
+      Object.assign(etat, { muette: false, version: etat.epinglee });
+      flash = new Map();
       mode = 'normal';
       emettre(BANNIERE, '>>> ');
     }
@@ -204,7 +341,13 @@ function simuler(options) {
       clearInterval(boucle);
       finir('', ERREUR_PYTHON);
     },
+    fichiers: () => Object.fromEntries(flash),
+    finir: () => invite(),
+    rebrancher() {
+      branchee = true;
+    },
     debrancher() {
+      clearInterval(boucle); // unplugged without a battery: it is off
       branchee = false;
       for (const fn of surDeconnexion) fn({ device: appareil });
     },

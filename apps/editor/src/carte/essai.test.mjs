@@ -213,19 +213,27 @@ test('Arrêter stops the program that runs', async () => {
 
 test('without WebUSB, no board button can be used', () => {
   const b = etatBoutons({ webusb: false, etatCarte: ETAT_INITIAL, etatSession: SESSION_INITIALE });
-  assert.deepEqual(b, { essayer: false, arreter: false, connecter: false, deconnecter: false });
+  assert.ok(Object.values(b).every((v) => v === false));
 });
 
 const AU_REPOS = peutArreterEssai(creerSession());
 
-test('at rest, Essayer and Connecter can be used, Arrêter cannot', () => {
+test('at rest, the actions and Connecter can be used, Arrêter cannot', () => {
   const b = etatBoutons({
     webusb: true,
     etatCarte: ETAT_INITIAL,
     etatSession: SESSION_INITIALE,
     arretPossible: AU_REPOS,
   });
-  assert.deepEqual(b, { essayer: true, arreter: false, connecter: true, deconnecter: false });
+  assert.deepEqual(b, {
+    essayer: true,
+    envoyer: true,
+    arreter: false,
+    connecter: true,
+    deconnecter: false,
+    fichiers: true, // reading them connects the board
+    saisie: false,
+  });
 });
 
 test('during an install, nothing can be clicked', () => {
@@ -235,7 +243,7 @@ test('during an install, nothing can be clicked', () => {
     etatSession: { ...SESSION_INITIALE, etape: 'installation' },
     arretPossible: false,
   });
-  assert.deepEqual(b, { essayer: false, arreter: false, connecter: false, deconnecter: false });
+  assert.ok(Object.values(b).every((v) => v === false));
 });
 
 test('the header pill follows the board and the program', () => {

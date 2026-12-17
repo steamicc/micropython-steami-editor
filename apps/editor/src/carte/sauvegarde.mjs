@@ -8,9 +8,16 @@ import { zipSync } from 'fflate';
 const NOM_LISIBLE = /^[A-Za-z0-9_.-]+$/;
 const RESERVES = ['.steami-tmp', '.steami-bak'];
 
+// A working file of ecrireFichier? FAT ignores the case.
+export const estDeTravail = (nom) =>
+  RESERVES.some((suffixe) => nom.toLowerCase().endsWith(suffixe));
+
+// They repair themselves at the next write: the student has nothing to do with
+// them.
+export const visibles = (liste) => liste.filter(({ nom }) => !estDeTravail(nom));
+
 export function lisible(nom) {
-  if (!NOM_LISIBLE.test(nom) || nom === '.' || nom === '..') return false;
-  return !RESERVES.some((suffixe) => nom.toLowerCase().endsWith(suffixe));
+  return NOM_LISIBLE.test(nom) && nom !== '.' && nom !== '..' && !estDeTravail(nom);
 }
 
 // Reads the files at the root of /flash. Returns { fichiers: [{ nom, octets }],
@@ -23,7 +30,7 @@ export async function lireFichiersCarte(repl, { surEtape = () => {}, signal } = 
   const ignores = [];
   for (const { nom, dossier } of await repl.listerFichiers('/flash')) {
     if (dossier || !lisible(nom)) {
-      if (!RESERVES.some((suffixe) => nom.toLowerCase().endsWith(suffixe))) ignores.push(nom);
+      if (!estDeTravail(nom)) ignores.push(nom);
       continue;
     }
     signal?.throwIfAborted();

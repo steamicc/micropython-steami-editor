@@ -22,6 +22,7 @@ function preparer({ recu = CONTENU, reussi = true, connectee = true } = {}) {
   };
   const carte = carteVerifiee(base, {
     sha256: SHA256,
+    avantFlash: () => flashs.push('avant'),
     surCoupure: () => coupures++,
     recuperer: async () => ({ ok: true, arrayBuffer: async () => recu.slice().buffer }),
   });
@@ -31,7 +32,7 @@ function preparer({ recu = CONTENU, reussi = true, connectee = true } = {}) {
 test('the pinned firmware is flashed', async () => {
   const { carte, flashs, coupures } = preparer();
   assert.equal(await carte.flasherFirmware('editeur', URL_BIN), true);
-  assert.deepEqual(flashs, [['editeur', CONTENU]]);
+  assert.deepEqual(flashs, ['avant', ['editeur', CONTENU]]);
   assert.equal(coupures(), 0);
   assert.equal(carte.etat.connectee, true);
 });

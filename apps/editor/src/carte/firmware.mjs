@@ -10,9 +10,13 @@ export async function empreinte(donnees) {
   return Array.from(octets, (o) => o.toString(16).padStart(2, '0')).join('');
 }
 
+// avantFlash(): the file is the right one, the board is about to be erased.
 // surCoupure(): the flash started and did not finish, the board may be left
 // without a valid firmware.
-export function carteVerifiee(carte, { sha256, surCoupure = () => {}, recuperer }) {
+export function carteVerifiee(
+  carte,
+  { sha256, avantFlash = () => {}, surCoupure = () => {}, recuperer },
+) {
   return Object.create(carte, {
     flasherFirmware: {
       async value(id, url) {
@@ -20,6 +24,7 @@ export function carteVerifiee(carte, { sha256, surCoupure = () => {}, recuperer 
         // essayer() shows the message and ends the run.
         if ((await empreinte(donnees)) !== sha256) throw new ErreurLecteur(TEXTES.firmwareAltere);
         const connectee = carte.etat.connectee;
+        avantFlash();
         const reussi = await carte.flasherDonnees(id, donnees);
         if (!reussi && connectee) surCoupure();
         return reussi;

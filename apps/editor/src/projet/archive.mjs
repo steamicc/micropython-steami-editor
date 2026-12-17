@@ -7,6 +7,7 @@ import {
   FICHIER_PRINCIPAL,
   LONGUEUR_MAX_NOM,
   NB_MAX_FICHIERS,
+  nomDeCarteValide,
   nomFichierValide,
 } from './projet.mjs';
 
@@ -90,6 +91,12 @@ function depuisPy(nom, octets) {
   };
 }
 
+function nomAccepte(nom, fichiers, deLEditeur) {
+  if (nomFichierValide(nom, { fichiers }) === null) return true;
+  const pris = fichiers.some((f) => f.nom.toLowerCase() === nom.toLowerCase());
+  return deLEditeur && nomDeCarteValide(nom) && !pris;
+}
+
 const PARASITE = /^__MACOSX\//;
 
 function depuisZip(nom, octets) {
@@ -101,6 +108,7 @@ function depuisZip(nom, octets) {
   let contenus;
   const ignores = [];
   let prefixe = '';
+  let deLEditeur = false;
   try {
     // First pass: the headers only, nothing is unpacked yet.
     unzipSync(octets, {
@@ -121,10 +129,16 @@ function depuisZip(nom, octets) {
       if (dossiers.size !== 1) throw new ErreurArchive(TEXTES.archiveSansPython);
       prefixe = `${[...dossiers][0]}/`;
     }
+    // Saved by this editor: a file opened from the board is taken back too.
+    deLEditeur = noms.includes(prefixe + NOM_METADONNEES);
     const retenu = (n) => {
       if (!n.startsWith(prefixe)) return false;
       const reste = n.slice(prefixe.length);
-      return reste === NOM_METADONNEES || /^[^/]+\.py$/.test(reste);
+      return (
+        reste === NOM_METADONNEES ||
+        /^[^/]+\.py$/.test(reste) ||
+        (deLEditeur && nomDeCarteValide(reste))
+      );
     };
     contenus = unzipSync(octets, {
       filter(f) {
@@ -151,7 +165,7 @@ function depuisZip(nom, octets) {
       } catch {
         // No usable name: the name of the archive stays.
       }
-    } else if (nomFichierValide(nomEntree, { fichiers }) === null) {
+    } else if (nomAccepte(nomEntree, fichiers, deLEditeur)) {
       fichiers.push({ nom: nomEntree, contenu: texte(contenu) });
     } else {
       ignores.push(nomComplet);

@@ -62,6 +62,7 @@ export const TEXTES = {
     connectee: 'Carte connectée',
     televersement: 'Installation de MicroPython…',
     programme: 'Programme en cours',
+    echange: 'Échange avec la carte…',
   },
   actionsCarte: 'Programme',
   essayer: 'Essayer',
@@ -70,7 +71,87 @@ export const TEXTES = {
   // The very message of the package for a run given up before its program.
   essaiAnnule: 'Essai annulé.',
   envoyer: 'Envoyer sur la carte',
-  envoyerBientot: 'Pas encore disponible dans cette version préliminaire',
+  envoyerTitre:
+    'Enregistrer le projet sur la carte : il démarre ensuite avec elle, même débranchée de l’ordinateur',
+  envoiVerification: 'Comparaison avec les fichiers de la carte…',
+  envoiEnCours: (nom, rang, total) => `Envoi de ${nom} (${rang}/${total})…`,
+  envoiTermine: 'Projet envoyé : la carte a redémarré, son programme est en cours.',
+  envoiAnnule: 'Envoi annulé : rien n’a été envoyé.',
+  envoiArretDemande: 'Arrêt de l’envoi dès que le fichier en cours est terminé…',
+  envoiArrete: 'Envoi arrêté.',
+  envoiCompletSansRedemarrage:
+    'Tous les fichiers étaient déjà envoyés : ils sont sur la carte, mais leur programme n’a pas été lancé. Il le sera au prochain démarrage de la carte.',
+  envoiSansRedemarrage:
+    'Tous les fichiers sont sur la carte, mais elle n’a pas redémarré : appuyer sur son bouton Reset pour lancer le programme.',
+  envoiPerdu:
+    'La carte a été déconnectée pendant l’envoi : la rebrancher, puis envoyer de nouveau.',
+  envoiDeconnecte:
+    'Carte déconnectée : la console ne suit plus le programme. Enregistré sur la carte, il démarre avec elle.',
+  // restants: names not sent; the first may be the one that was refused.
+  envoiBilan: ({ envoyes, restants }) =>
+    [
+      envoyes.length
+        ? `Fichiers envoyés : ${envoyes.join(', ')}.`
+        : 'Aucun fichier du projet n’a été envoyé.',
+      envoyes.length && restants.length ? `Non envoyés : ${restants.join(', ')}.` : '',
+    ]
+      .filter(Boolean)
+      .join(' '),
+  envoiDossier: (nom) =>
+    `La carte contient un dossier nommé ${nom}, comme un fichier du projet : renommer ce fichier, puis réessayer.`,
+  confirmerEnvoiTitre: 'Remplacer des fichiers de la carte',
+  confirmerEnvoi: (noms) =>
+    noms.length === 1
+      ? `La carte contient déjà un fichier ${noms[0]} différent de celui du projet. L’envoi le remplacera.`
+      : `La carte contient déjà des fichiers différents de ceux du projet : ${noms.join(', ')}. L’envoi les remplacera.`,
+  confirmerEnvoiVide:
+    'Attention : le fichier main.py du projet est vide. Après l’envoi, la carte n’aura plus de programme à lancer au démarrage.',
+  confirmerEnvoiTelecharger: 'Télécharger d’abord',
+  confirmerEnvoiLance: (nom) =>
+    `Le téléchargement de ${nom} est lancé : vérifier qu’il est bien enregistré avant de remplacer.`,
+  confirmerEnvoiRemplacer: 'Remplacer et envoyer',
+  nomRemplaces: 'fichiers-remplaces.zip',
+  actionAnnulee: 'Action annulée.',
+  actionPerdue: 'La carte a été déconnectée : la rebrancher, puis réessayer.',
+  arretEnCours: 'Arrêt du programme en cours…',
+  // The very messages of the package.
+  programmeTermine: 'Programme terminé.',
+  programmeErreur: 'Le programme s’est arrêté sur une erreur : lire le message dans la console.',
+  carteSansReponse:
+    'MicroPython ne répond pas sur cette carte : appuyer sur son bouton Reset, puis réessayer. S’il n’est pas installé, cliquer sur « Essayer » : l’installation sera proposée.',
+  carteRedemarre: 'La carte a redémarré : son programme est en cours.',
+  sectionCarte: 'Sur la carte · /flash',
+  carteLire: 'Lire les fichiers',
+  carteActualiser: 'Actualiser',
+  carteLecture: 'Lecture de la liste des fichiers…',
+  carteNonLue: 'Liste non lue. La lire arrête le programme de la carte.',
+  carteVide: 'Aucun fichier sur la carte.',
+  cartePerimee: 'La carte a pu changer depuis la lecture de cette liste : l’actualiser.',
+  cartePerimeeProgramme:
+    'La carte a pu changer depuis la lecture de cette liste : l’actualiser une fois le programme arrêté.',
+  carteBinaire: 'Ce type de fichier ne s’ouvre pas dans l’éditeur',
+  // The names of the buttons of a file, for screen readers.
+  carteNom: {
+    ouvrir: (nom) => `Ouvrir ${nom} de la carte`,
+    telecharger: (nom) => `Télécharger ${nom} de la carte`,
+    supprimer: (nom) => `Supprimer ${nom} de la carte`,
+  },
+  carteProgramme: 'Arrêter d’abord le programme pour accéder aux fichiers de la carte.',
+  carteDossier: 'dossier',
+  carteNomRefuse: 'Nom non pris en charge par l’éditeur (espace, accent…)',
+  carteTelechargerTout: 'Tout télécharger',
+  carteTelechargement: (nom) => `Téléchargement de ${nom} lancé.`,
+  carteSuppression: (nom) => `Suppression de ${nom}…`,
+  carteSupprime: (nom) => `${nom} a été supprimé de la carte.`,
+  carteConfirmerTitre: 'Supprimer un fichier de la carte',
+  carteConfirmer: (nom) =>
+    `Supprimer ${nom} de la carte ? Cette action ne peut pas être annulée. Le projet ouvert dans l’éditeur ne change pas.`,
+  carteFichierBinaire: (nom) =>
+    `${nom} n’est pas un fichier texte lisible par l’éditeur : le télécharger à la place.`,
+  carteFichierNom: (nom) =>
+    `L’éditeur ne peut pas ouvrir un fichier nommé ${nom} : le télécharger à la place.`,
+  telecharger: 'Télécharger',
+  suffixeCarte: '(carte)',
   // Keys: why the board is out of reach (etatNavigateur).
   carteInaccessible: {
     absent:
@@ -111,6 +192,16 @@ export const TEXTES = {
   consoleSortie: 'Sortie du programme',
   consoleEffacer: 'Effacer',
   consoleVide: 'La sortie du programme s’affiche ici. Cliquer sur « Essayer » pour le lancer.',
+  saisieEtiquette: 'Commande Python pour la carte',
+  // Keys: what the line waits for.
+  saisieAide: {
+    possible: 'Commande Python, puis Entrée',
+    carte: 'Connecter la carte pour saisir une commande',
+    programme: 'Saisie possible une fois le programme arrêté',
+    occupee: 'Échange en cours avec la carte…',
+  },
+  saisieCtrlC: 'Interrompre la commande en cours',
+  saisieCtrlD: 'Redémarrer la carte et lancer son programme main.py',
   consoleEnPause: 'affichage en pause : revenir en bas pour suivre la sortie',
   consoleProgramme: 'programme en cours',
   disposition: 'Disposition',

@@ -46,6 +46,14 @@ export function projetPartageable(projet) {
 
 const NOM_VALIDE = /^[A-Za-z_][A-Za-z0-9_]*\.py$/;
 
+// Names that only come from a file of the board, opened as a project: more
+// than what can be typed, but still within what a link, an archive and the
+// board take. projet.json is the metadata of an archive.
+const NOM_DE_CARTE = /^[A-Za-z0-9_][A-Za-z0-9_.-]*\.(?:py|txt|json|csv)$/i;
+
+export const nomDeCarteValide = (nom) =>
+  NOM_DE_CARTE.test(nom) && nom.toLowerCase() !== 'projet.json';
+
 export function nouveauProjet(nom = TEXTES.projetSansNom) {
   return {
     id: globalThis.crypto.randomUUID(),

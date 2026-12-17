@@ -106,9 +106,69 @@ function Installation({ donnees, repl, onRepondre }) {
   );
 }
 
-// The question the run waits for (session.demander). The editor pins no
-// DAPLink and runs nothing that needs a confirmation: only the install comes.
+// Sending the project would replace these files of the board by others. They
+// were read already: downloading them needs no exchange with the board.
+function Remplacement({ donnees: { fichiers, principalVide }, onRepondre }) {
+  const [lance, setLance] = useState(null); // name of the download
+
+  function telecharger() {
+    const seul = fichiers.length === 1;
+    const nom = seul ? fichiers[0].nom : TEXTES.nomRemplaces;
+    telechargerOctets({
+      nom,
+      octets: seul ? fichiers[0].octets : zipFichiersCarte(fichiers),
+      type: seul ? 'application/octet-stream' : 'application/zip',
+    });
+    setLance(nom);
+  }
+
+  return (
+    <Modale
+      titre={TEXTES.confirmerEnvoiTitre}
+      onFermer={() => onRepondre('non')}
+      enfants={
+        <>
+          <p className="dialogue-message">{TEXTES.confirmerEnvoi(fichiers.map((f) => f.nom))}</p>
+          {principalVide && (
+            <p className="dialogue-message">
+              <strong>{TEXTES.confirmerEnvoiVide}</strong>
+            </p>
+          )}
+          <button type="button" className="bouton bouton-bordure" onClick={telecharger}>
+            {TEXTES.confirmerEnvoiTelecharger}
+          </button>
+          <p className="dialogue-copie" role="status">
+            {lance && TEXTES.confirmerEnvoiLance(lance)}
+          </p>
+          <div className="dialogue-actions">
+            <button
+              type="button"
+              className="bouton bouton-bordure"
+              data-focus-initial
+              onClick={() => onRepondre('non')}
+            >
+              {TEXTES.annuler}
+            </button>
+            <button
+              type="button"
+              className="bouton bouton-danger"
+              onClick={() => onRepondre('oui')}
+            >
+              {TEXTES.confirmerEnvoiRemplacer}
+            </button>
+          </div>
+        </>
+      }
+    />
+  );
+}
+
+// The question the action waits for (session.demander). The editor pins no
+// DAPLink and runs nothing that needs a confirmation: the others never come.
 export function Encart({ encart, repl, onRepondre }) {
+  if (encart?.type === 'remplacement') {
+    return <Remplacement donnees={encart.donnees} onRepondre={onRepondre} />;
+  }
   if (encart?.type !== 'installation') return null;
   return <Installation donnees={encart.donnees} repl={repl} onRepondre={onRepondre} />;
 }

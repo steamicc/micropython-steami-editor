@@ -12,10 +12,15 @@ const URL_REGLES_UDEV = 'https://wiki.steami.cc/docs/software/preparer/linux-ude
 // What the board is doing, and its errors. Under the code, in the only panel
 // that cannot be hidden. children: shown first (no WebUSB, panel hidden).
 export function MessagesCarte({ etatCarte, etatSession, children }) {
-  const message = adapterTexte(messageSession(etatSession));
-  const erreur = adapterTexte(etatSession.erreur);
-  const brute = erreurCarteAffichee(etatCarte, etatSession, ID_EDITEUR);
-  const erreurCarte = adapterTexte(brute);
+  const { tache } = etatSession;
+  const message = adapterTexte(messageSession(etatSession), tache);
+  const erreur = adapterTexte(etatSession.erreur, tache);
+  // Unplugging a board that has its program is not an error.
+  const brute =
+    etatSession.message === TEXTES.envoiDeconnecte
+      ? null
+      : erreurCarteAffichee(etatCarte, etatSession, ID_EDITEUR);
+  const erreurCarte = adapterTexte(brute, tache);
   const installe = etatSession.etape === 'installation' && etatCarte.occupee;
   const { valeur, texte } = affichageProgression(etatCarte.progression);
   return (

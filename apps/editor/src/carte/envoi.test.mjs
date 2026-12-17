@@ -1,0 +1,327 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { ErreurLecteur } from '@steamicc/board-connection/carte-logique';
+import { TEXTE_FLASH_PLEINE } from '@steamicc/board-connection/repl';
+import { envoyerProjet, envoyerSurCarte } from './envoi.mjs';
+import { arreterEssai, essayerProjet, signalerPerte } from './essai.mjs';
+import { BANNIERE, differee, fauxRepl, jusqua, preparerCarte } from './fauxFlash.mjs';
+import { TEXTES } from '../textes/fr.mjs';
+
+const PROJET = {
+  id: 'p1',
+  nom: 'Distance',
+  fichiers: [
+    { nom: 'main.py', contenu: 'import capteurs' },
+    { nom: 'capteurs.py', contenu: 'SEUIL = "°"' },
+  ],
+};
+const avecMainPy = (contenu) => ({
+  ...PROJET,
+  fichiers: [{ nom: 'main.py', contenu }, PROJET.fichiers[1]],
+});
+const ecritures = (repl) => repl.journal.filter((l) => l.startsWith('ecrire'));
+const fini = { sortie: `${BANNIERE}` };
+
+test('the other files go before main.py, then the board restarts', async () => {
+  const repl = fauxRepl();
+  const etapes = [];
+  assert.equal(await envoyerProjet(PROJET, repl, { surEtape: (n) => etapes.push(n) }), 'envoye');
+  assert.deepEqual(repl.journal, ['ecrire capteurs.py', 'ecrire main.py', 'redemarrer']);
+  assert.deepEqual(etapes, ['capteurs.py', 'main.py']);
+  assert.equal(repl.flash.get('capteurs.py'), 'SEUIL = "°"');
+});
+
+test('a write that fails: main.py is not written, the board does not restart', async () => {
+  const repl = fauxRepl({
+    avant: async (action, nom) => {
+      if (nom === 'capteurs.py') throw new ErreurLecteur('refus');
+    },
+  });
+  const erreurs = [];
+  const r = await envoyerProjet(PROJET, repl, { surErreur: (e) => erreurs.push(e.message) });
+  assert.equal(r, 'echec');
+  assert.deepEqual(repl.journal, []);
+  assert.deepEqual(erreurs, ['refus']);
+});
+
+test('sent: the output of the program restarted is followed until its end', async () => {
+  const { dependances, journal, questions, repl, session } = preparerCarte({
+    fichiers: { 'donnees.csv': '1' },
+    sortie: `bonjour\r\n${BANNIERE}`,
+  });
+  journal.ajouter('avant\n');
+  await envoyerSurCarte(PROJET, dependances);
+  assert.deepEqual(questions, []);
+  assert.deepEqual([...repl.flash.keys()], ['donnees.csv', 'capteurs.py', 'main.py']);
+  // The list is read once the files are there, before the program starts.
+  assert.deepEqual(
+    session.etat.flash.liste.map((f) => f.nom),
+    ['donnees.csv', 'capteurs.py', 'main.py'],
+  );
+  assert.equal(repl.journal.at(-1), 'redemarrer');
+  assert.equal(journal.texte, 'bonjour\n');
+  assert.equal(session.etat.etape, 'fini');
+  assert.equal(session.etat.message, 'Programme terminé.');
+  assert.deepEqual(session.etat.projet, { id: 'p1', nom: 'Distance' });
+});
+
+test('a Python error of the program sent is shown as one', async () => {
+  const trace =
+    'Traceback (most recent call last):\r\n  File "main.py", line 1, in <module>\r\nNameError: x\r\n';
+  const { dependances, journal, session } = preparerCarte({ sortie: `a\r\n${trace}${BANNIERE}` });
+  await envoyerSurCarte(PROJET, dependances);
+  assert.equal(journal.texte, 'a\n');
+  assert.equal(session.etat.traceback, trace);
+});
+
+test('Arrêter stops the program sent', async () => {
+  const { dependances, ecouteurs, repl, session } = preparerCarte({ sortie: 'tour\r\n' });
+  const envoi = envoyerSurCarte(PROJET, dependances);
+  await jusqua(() => repl.journal.includes('redemarrer'));
+  assert.equal(await arreterEssai(session, { delai: 0 }), true);
+  await envoi;
+  assert.equal(session.etat.message, 'Programme arrêté.');
+  assert.equal(ecouteurs.size, 0);
+});
+
+test('just after the restart, the stop waits for the board to listen', async () => {
+  const { dependances, repl, session } = preparerCarte({ sortie: 'tour\r\n' });
+  dependances.delais.programme = 60;
+  const envoi = envoyerSurCarte(PROJET, dependances);
+  await jusqua(() => repl.journal.includes('redemarrer'));
+  const { depuis } = session.etat.tache;
+  let delai = null;
+  const { arreter } = repl;
+  repl.arreter = () => {
+    delai ??= Date.now() - depuis;
+    return arreter();
+  };
+  // Essayer, twice: one run only, after the program was stopped.
+  repl.ecrireFichierRam = async () => {};
+  repl.executer = async () => ({ erreur: null, arrete: false });
+  const fins = await Promise.all([
+    essayerProjet(PROJET, dependances),
+    essayerProjet(PROJET, dependances),
+  ]);
+  await envoi;
+  assert.ok(delai >= 55, `${delai} ms`);
+  assert.deepEqual(
+    fins.map((f) => f.fin),
+    ['lance', 'occupe'],
+  );
+  assert.equal(session.etat.message, 'Programme terminé.');
+});
+
+test('every file that would be replaced is named; refused, nothing is written', async () => {
+  const { dependances, questions, repl, session } = preparerCarte({
+    fichiers: { 'MAIN.py': 'autre', 'Capteurs.py': 'SEUIL = "°"', 'donnees.csv': '1' },
+  });
+  await envoyerSurCarte(PROJET, dependances);
+  assert.equal(questions.length, 1);
+  assert.equal(questions[0].type, 'remplacement');
+  assert.deepEqual(
+    questions[0].donnees.fichiers.map((f) => [f.nom, new TextDecoder().decode(f.octets)]),
+    [['MAIN.py', 'autre']],
+  );
+  assert.deepEqual(ecritures(repl), []);
+  assert.equal(session.etat.message, TEXTES.envoiAnnule);
+});
+
+test('accepted: the files are replaced, the others stay', async () => {
+  const { dependances, questions, repl } = preparerCarte({
+    fichiers: { 'main.py': 'autre', 'CAPTEURS.PY': 'autre', 'donnees.csv': '1' },
+    reponse: 'oui',
+    ...fini,
+  });
+  await envoyerSurCarte(PROJET, dependances);
+  assert.deepEqual(
+    questions[0].donnees.fichiers.map((f) => f.nom),
+    ['CAPTEURS.PY', 'main.py'],
+  );
+  assert.deepEqual(Object.fromEntries(repl.flash), {
+    'donnees.csv': '1',
+    'capteurs.py': 'SEUIL = "°"',
+    'main.py': 'import capteurs',
+  });
+});
+
+test('identical files: no question', async () => {
+  const { dependances, questions, repl } = preparerCarte({
+    fichiers: { 'main.py': 'import capteurs' },
+    ...fini,
+  });
+  await envoyerSurCarte(PROJET, dependances);
+  assert.deepEqual(questions, []);
+  assert.equal(ecritures(repl).length, 2);
+});
+
+test('sent again after a change: no question, unless the board changed meanwhile', async () => {
+  const { carte, dependances, questions, repl } = preparerCarte({ ...fini, reponse: 'oui' });
+  await envoyerSurCarte(PROJET, dependances);
+  await envoyerSurCarte(avecMainPy('v2'), dependances);
+  assert.deepEqual(questions, []);
+
+  // Another project sends its own: each is asked about the files of the other.
+  await envoyerSurCarte({ ...avecMainPy('autre'), id: 'p2' }, dependances);
+  assert.equal(questions.length, 1);
+  await envoyerSurCarte(avecMainPy('v3'), dependances);
+  assert.equal(questions.length, 2);
+
+  // Changed on the board by something else.
+  repl.flash.set('main.py', 'à la main');
+  await envoyerSurCarte(avecMainPy('v4'), dependances);
+  assert.equal(questions.length, 3);
+
+  // What was sent to one board says nothing about another one.
+  carte.numeroSerie = 'B2';
+  await envoyerSurCarte(avecMainPy('v5'), dependances);
+  assert.equal(questions.length, 4);
+});
+
+test('no storage: the question is asked each time', async () => {
+  const { dependances, questions } = preparerCarte({ ...fini, reponse: 'oui' });
+  dependances.stockage = null;
+  await envoyerSurCarte(PROJET, dependances);
+  await envoyerSurCarte(avecMainPy('v2'), dependances);
+  assert.equal(questions.length, 1);
+});
+
+test('an empty main.py over the program of the board is said', async () => {
+  const { dependances, questions } = preparerCarte({ fichiers: { 'main.py': 'programme' } });
+  await envoyerSurCarte(avecMainPy('\n'), dependances);
+  assert.equal(questions[0].donnees.principalVide, true);
+});
+
+test('a folder with the name of a file: refused before any write', async () => {
+  const { dependances, repl, session } = preparerCarte({ dossiers: ['Capteurs.py'] });
+  await envoyerSurCarte(PROJET, dependances);
+  assert.deepEqual(ecritures(repl), []);
+  assert.ok(session.etat.erreur.includes(TEXTES.envoiDossier('Capteurs.py')));
+});
+
+test('an older MicroPython: the install is offered, then the project is sent', async () => {
+  let installe = false;
+  const { dependances, questions, repl } = preparerCarte({ ...fini, reponse: 'oui' });
+  repl.lireVersion = async () => (installe ? 'v0.74.0' : 'v0.73.0');
+  dependances.carte.flasherFirmware = async () => (installe = true);
+  await envoyerSurCarte(PROJET, dependances);
+  assert.deepEqual(
+    questions.map((q) => q.type),
+    ['installation'],
+  );
+  assert.equal(repl.flash.get('main.py'), 'import capteurs');
+});
+
+test('Arrêter during a write: that file ends, main.py is not written, and it is said', async () => {
+  const attente = differee();
+  const { dependances, repl, session } = preparerCarte({
+    avant: (action) => (action === 'ecrire' ? attente.promesse : undefined),
+  });
+  const envoi = envoyerSurCarte(PROJET, dependances);
+  await jusqua(() => session.etat.message === TEXTES.envoiEnCours('capteurs.py', 1, 2));
+  await arreterEssai(session);
+  // No Ctrl-C: it could fall between the two renames of the file.
+  assert.ok(!repl.journal.includes('arreter'));
+  assert.equal(session.etat.message, TEXTES.envoiArretDemande);
+  attente.resoudre();
+  await envoi;
+  assert.deepEqual(ecritures(repl), ['ecrire capteurs.py']);
+  assert.ok(!repl.journal.includes('redemarrer'));
+  assert.equal(
+    session.etat.message,
+    `${TEXTES.envoiArrete} ${TEXTES.envoiBilan({ envoyes: ['capteurs.py'], restants: ['main.py'] })}`,
+  );
+  assert.equal(session.etat.flash.aJour, true);
+});
+
+test('Arrêter during the last file: everything is sent, the board does not restart', async () => {
+  const attente = differee();
+  const { dependances, repl, session } = preparerCarte({
+    avant: (action, nom) =>
+      action === 'ecrire' && nom === 'main.py' ? attente.promesse : undefined,
+  });
+  const envoi = envoyerSurCarte(PROJET, dependances);
+  await jusqua(() => session.etat.message === TEXTES.envoiEnCours('main.py', 2, 2));
+  await arreterEssai(session);
+  attente.resoudre();
+  await envoi;
+  assert.equal(ecritures(repl).length, 2);
+  assert.ok(!repl.journal.includes('redemarrer'));
+  assert.equal(session.etat.message, TEXTES.envoiCompletSansRedemarrage);
+});
+
+test('a full board: the reason, and what was sent or not', async () => {
+  const { dependances, repl, session } = preparerCarte({
+    avant: async (action, nom) => {
+      if (action === 'ecrire' && nom === 'main.py') throw new ErreurLecteur(TEXTE_FLASH_PLEINE);
+    },
+  });
+  await envoyerSurCarte(PROJET, dependances);
+  assert.equal(
+    session.etat.erreur,
+    `${TEXTE_FLASH_PLEINE} ${TEXTES.envoiBilan({ envoyes: ['capteurs.py'], restants: ['main.py'] })}`,
+  );
+  assert.ok(!repl.journal.includes('redemarrer'));
+  // The list shows what is there now, and the board is free again.
+  assert.deepEqual(
+    session.etat.flash.liste.map((f) => f.nom),
+    ['capteurs.py'],
+  );
+  assert.equal(session.etat.etape, 'fini');
+});
+
+test('the board unplugged during a write: what is sent, and what is not known', async () => {
+  const attente = differee();
+  const { carte, dependances, repl, session } = preparerCarte({
+    avant: (action, nom) =>
+      action === 'ecrire' && nom === 'main.py' ? attente.promesse : undefined,
+  });
+  const envoi = envoyerSurCarte(PROJET, dependances);
+  await jusqua(() => session.etat.message === TEXTES.envoiEnCours('main.py', 2, 2));
+  carte.etat = { ...carte.etat, connectee: false };
+  signalerPerte(session);
+  const attendu = `${TEXTES.envoiPerdu} ${TEXTES.envoiBilan({
+    envoyes: ['capteurs.py'],
+    restants: ['main.py'],
+  })}`;
+  assert.equal(session.etat.erreur, attendu);
+  attente.resoudre();
+  await envoi;
+  // The end of the old exchange changes nothing any more.
+  assert.equal(session.etat.erreur, attendu);
+  assert.equal(session.etat.flash, null);
+  assert.ok(!repl.journal.includes('redemarrer'));
+});
+
+test('unplugged after the send: the program is on the board, it is not an error', async () => {
+  const { carte, dependances, repl, session } = preparerCarte({ sortie: 'tour\r\n' });
+  const envoi = envoyerSurCarte(PROJET, dependances);
+  await jusqua(() => repl.journal.includes('redemarrer'));
+  carte.etat = { ...carte.etat, connectee: false };
+  signalerPerte(session);
+  await envoi;
+  assert.equal(session.etat.message, TEXTES.envoiDeconnecte);
+  assert.equal(session.etat.erreur, null);
+});
+
+test('a board that does not restart is said: the files are there', async () => {
+  const { dependances, repl, session } = preparerCarte();
+  repl.redemarrerLogiciel = async () => false;
+  await envoyerSurCarte(PROJET, dependances);
+  assert.equal(session.etat.erreur, TEXTES.envoiSansRedemarrage);
+});
+
+test('Essayer is refused while the files are on their way', async () => {
+  const attente = differee();
+  const { dependances, repl, session } = preparerCarte({
+    avant: (action) => (action === 'ecrire' ? attente.promesse : undefined),
+    ...fini,
+  });
+  const envoi = envoyerSurCarte(PROJET, dependances);
+  await jusqua(() => session.etat.message === TEXTES.envoiEnCours('capteurs.py', 1, 2));
+  assert.equal((await essayerProjet({ ...PROJET, id: 'p2' }, dependances)).fin, 'occupe');
+  assert.equal((await envoyerSurCarte(PROJET, dependances)).fin, 'occupe');
+  attente.resoudre();
+  await envoi;
+  assert.equal(ecritures(repl).length, 2);
+});
