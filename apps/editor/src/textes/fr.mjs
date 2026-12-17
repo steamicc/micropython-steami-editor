@@ -84,17 +84,25 @@ export const TEXTES = {
     'Fichier non reconnu : choisir un fichier .py, ou un fichier .zip enregistré depuis cet éditeur.',
   fichierIllisible: 'Ce fichier n’a pas pu être lu.',
   fichierTropGros: 'Ce fichier est trop volumineux (plus de 1 Mo).',
+  archiveSansPython:
+    'Cette archive ne contient aucun fichier .py à la racine (ni dans un dossier unique) : rien à ouvrir.',
+  fichierPasUtf8:
+    'Ce fichier n’est pas enregistré en UTF-8 : les accents seraient abîmés. L’enregistrer en UTF-8, puis le rouvrir.',
   archiveTropGrosse: 'Cette archive est trop volumineuse : plus de 1 Mo une fois décompressée.',
   archiveTropDeFichiers: 'Cette archive contient trop de fichiers : plus de 50.',
   entreesIgnorees: (noms) =>
     `Entrées ignorées : ${noms.join(', ')}. Seuls les fichiers .py à la racine, au nom valide, sont repris.`,
-  projetOuvert: (nom) => `Projet « ${nom} » ouvert.`,
   operationEchouee: 'L’opération a échoué. Réessayer, ou enregistrer le projet dans un fichier.',
   fermerMessage: 'Fermer le message',
   quitterTitre: 'Modifications non enregistrées',
   quitterMessage:
     'Les dernières modifications de ce projet n’ont pas pu être enregistrées dans ce navigateur. Les enregistrer dans un fichier avant de quitter, sinon elles seront perdues.',
   quitterEnregistrer: 'Enregistrer dans un fichier',
+  quitterApresTelechargement:
+    'Le téléchargement est lancé. Vérifier que le fichier est bien enregistré avant de quitter le projet : sinon, annuler.',
+  quitterContinuer: 'C’est enregistré, continuer',
+  quitterEnregistrerEncore: 'Enregistrer à nouveau',
+  supprimerAfficheSuite: 'Le projet le plus récent qui reste sera ouvert à sa place.',
   quitterSans: 'Quitter sans enregistrer',
   ouvrirTitre: 'Ouvrir un projet',
   projetsNavigateur: 'Projets de ce navigateur',

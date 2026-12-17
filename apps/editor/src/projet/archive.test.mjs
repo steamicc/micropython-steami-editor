@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { strToU8, zipSync } from 'fflate';
-import { PROGRAMME_DEPART, TEXTES } from '../textes/fr.mjs';
+import { TEXTES } from '../textes/fr.mjs';
 import {
   depuisFichier,
   ErreurArchive,
   nomDeTelechargement,
   pourTelechargement,
+  verifierTaille,
   versZip,
 } from './archive.mjs';
 
@@ -61,25 +62,16 @@ function zipEntrees(octets) {
   return noms;
 }
 
-test('a lone .py named main.py becomes the main.py of a new project', () => {
-  const lu = depuisFichier('main.py', strToU8('print(1)\n'));
-  assert.deepEqual(lu.fichiers, [{ nom: 'main.py', contenu: 'print(1)\n' }]);
-  assert.equal(lu.nom, TEXTES.projetSansNom);
-});
-
-test('a lone .py with another valid name keeps it, main.py is the starter program', () => {
+test('a lone .py becomes the main.py of a new project named after the file', () => {
   const lu = depuisFichier('capteurs.py', strToU8('x = 1\n'));
   assert.equal(lu.nom, 'capteurs');
-  assert.deepEqual(lu.fichiers, [
-    { nom: 'main.py', contenu: PROGRAMME_DEPART },
-    { nom: 'capteurs.py', contenu: 'x = 1\n' },
-  ]);
-});
-
-test('a .py whose name the editor refuses goes to main.py: nothing is lost', () => {
-  const lu = depuisFichier('mon programme é.py', strToU8('x = 1\n'));
-  assert.equal(lu.nom, 'mon programme é');
   assert.deepEqual(lu.fichiers, [{ nom: 'main.py', contenu: 'x = 1\n' }]);
+  const main = depuisFichier('main.py', strToU8('print(1)\n'));
+  assert.equal(main.nom, 'main');
+  assert.deepEqual(main.fichiers, [{ nom: 'main.py', contenu: 'print(1)\n' }]);
+  const accents = depuisFichier('mon programme é.py', strToU8('x = 1\n'));
+  assert.equal(accents.nom, 'mon programme é');
+  assert.deepEqual(accents.fichiers, [{ nom: 'main.py', contenu: 'x = 1\n' }]);
 });
 
 test('an unknown extension is refused', () => {
@@ -162,17 +154,74 @@ test('the name of the archive is used when projet.json is missing or broken', ()
   );
 });
 
-test('Enregistrer: a lone main.py is a .py, anything else a named .zip', () => {
+test('Enregistrer: a lone main.py is a .py named after the project, anything else a .zip', () => {
   const seul = pourTelechargement({ ...projet, fichiers: [projet.fichiers[0]] });
-  assert.equal(seul.nom, 'main.py');
+  assert.equal(seul.nom, 'Meteo_du_lycee.py');
   assert.equal(new TextDecoder().decode(seul.octets), projet.fichiers[0].contenu);
+  // Opened again, the file is the program of a project of the same name.
+  const relu = depuisFichier(seul.nom, seul.octets);
+  assert.deepEqual(relu.fichiers, [projet.fichiers[0]]);
+  assert.equal(relu.nom, 'Meteo_du_lycee');
   const plusieurs = pourTelechargement(projet);
   assert.equal(plusieurs.nom, 'Meteo_du_lycee.zip');
   assert.deepEqual(depuisFichier(plusieurs.nom, plusieurs.octets).fichiers, projet.fichiers);
-  // A lone file that is not main.py is also a zip (main.py is always needed).
   assert.equal(
-    pourTelechargement({ ...projet, fichiers: [{ nom: 'a.py', contenu: '' }] }).nom,
-    'Meteo_du_lycee.zip',
+    pourTelechargement({ ...projet, nom: '', fichiers: [projet.fichiers[0]] }).nom,
+    'projet.py',
+  );
+});
+
+test('a zip of a folder (made by the system) is read from that folder', () => {
+  const lu = depuisFichier(
+    'Mon dossier.zip',
+    zip({
+      'dossier/main.py': 'a',
+      'dossier/b.py': 'b',
+      'dossier/sous/c.py': 'c',
+      'dossier/notes.txt': 'n',
+      '__MACOSX/dossier/._main.py': 'parasite',
+    }),
+  );
+  assert.deepEqual(
+    lu.fichiers.map((f) => f.nom),
+    ['main.py', 'b.py'],
+  );
+  assert.deepEqual(lu.ignores.sort(), ['dossier/notes.txt', 'dossier/sous/c.py']);
+});
+
+test('a zip with no .py at the root and not in a single folder is refused, never opened empty', () => {
+  assert.throws(
+    () => depuisFichier('x.zip', zip({ 'notes.txt': 'a' })),
+    refus(TEXTES.archiveSansPython),
+  );
+  assert.throws(
+    () => depuisFichier('x.zip', zip({ 'a/main.py': 'a', 'b/main.py': 'b' })),
+    refus(TEXTES.archiveSansPython),
+  );
+  assert.throws(
+    () => depuisFichier('x.zip', zip({ 'projet.json': '{}' })),
+    refus(TEXTES.archiveSansPython),
+  );
+});
+
+test('a file that is not UTF-8 is refused instead of showing broken accents', () => {
+  assert.throws(
+    () => depuisFichier('x.py', Uint8Array.from([0x63, 0xe9, 0x74, 0xe9])),
+    refus(TEXTES.fichierPasUtf8),
+  );
+});
+
+test('the size of a chosen file is checked before it is read', () => {
+  assert.throws(() => verifierTaille('x.py', 1024 * 1024 + 1), refus(TEXTES.fichierTropGros));
+  assert.throws(() => verifierTaille('x.zip', 3 * 1024 * 1024), refus(TEXTES.archiveTropGrosse));
+  verifierTaille('x.zip', 1024 * 1024);
+});
+
+test('the name of a project from an archive is trimmed and bounded', () => {
+  assert.equal(depuisFichier(`${'n'.repeat(150)}.py`, strToU8('')).nom.length, 100);
+  assert.equal(
+    depuisFichier('a.zip', zip({ 'main.py': '', 'projet.json': '{"nom":"  Mon nom "}' })).nom,
+    'Mon nom',
   );
 });
 

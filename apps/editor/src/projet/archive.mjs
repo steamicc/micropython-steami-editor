@@ -1,11 +1,16 @@
 // Project files: a .zip (one .py per file at the root, plus projet.json with
 // the name) or a single .py.
-import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
-import { PROGRAMME_DEPART, TEXTES } from '../textes/fr.mjs';
-import { avecMain, FICHIER_PRINCIPAL, nomFichierValide } from './projet.mjs';
+import { strToU8, unzipSync, zipSync } from 'fflate';
+import { TEXTES } from '../textes/fr.mjs';
+import {
+  avecMain,
+  FICHIER_PRINCIPAL,
+  LONGUEUR_MAX_NOM,
+  NB_MAX_FICHIERS,
+  nomFichierValide,
+} from './projet.mjs';
 
 export const TAILLE_MAX_ARCHIVE = 1024 * 1024; // once unpacked
-export const NB_MAX_FICHIERS = 50;
 const NOM_METADONNEES = 'projet.json';
 
 export class ErreurArchive extends Error {
@@ -32,13 +37,12 @@ export function nomDeTelechargement(nom, extension) {
   return `${propre || 'projet'}.${extension}`;
 }
 
-// What Enregistrer downloads: { nom, octets, type }.
+// What Enregistrer downloads: { nom, octets, type }. A project made of main.py
+// alone is a .py named after the project, otherwise a .zip.
 export function pourTelechargement(projet) {
   if (projet.fichiers.length === 1 && projet.fichiers[0].nom === FICHIER_PRINCIPAL) {
-    // Always main.py: opened again, the file is the program of a project (a
-    // file with another name would come back next to the starter program).
     return {
-      nom: FICHIER_PRINCIPAL,
+      nom: nomDeTelechargement(projet.nom, 'py'),
       octets: strToU8(projet.fichiers[0].contenu),
       type: 'text/x-python',
     };
@@ -50,58 +54,83 @@ export function pourTelechargement(projet) {
   };
 }
 
-function depuisPy(nom, octets) {
-  if (octets.length > TAILLE_MAX_ARCHIVE) throw new ErreurArchive(TEXTES.fichierTropGros);
-  const contenu = strFromU8(octets);
-  const base = nom.replace(/\.py$/i, '');
-  if (nom === FICHIER_PRINCIPAL) {
-    return {
-      nom: TEXTES.projetSansNom,
-      fichiers: [{ nom: FICHIER_PRINCIPAL, contenu }],
-      ignores: [],
-    };
-  }
-  // Another name that is valid: the file keeps it, main.py is the starter
-  // program. A name the editor refuses (spaces, accents...): nothing is lost,
-  // the content goes to main.py.
-  if (nomFichierValide(nom, null) === null) {
-    return {
-      nom: base,
-      fichiers: [
-        { nom: FICHIER_PRINCIPAL, contenu: PROGRAMME_DEPART },
-        { nom, contenu },
-      ],
-      ignores: [],
-    };
-  }
-  return { nom: base, fichiers: [{ nom: FICHIER_PRINCIPAL, contenu }], ignores: [] };
+// A project name made from a file name: no extension, trimmed, bounded.
+function nomDeProjet(brut) {
+  return brut.trim().slice(0, LONGUEUR_MAX_NOM) || TEXTES.projetSansNom;
 }
 
+// Strict UTF-8: a file in another encoding would show broken accents.
+function texte(octets) {
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(octets);
+  } catch {
+    throw new ErreurArchive(TEXTES.fichierPasUtf8);
+  }
+}
+
+// Checks the size of a chosen file before it is read: `taille` in bytes.
+export function verifierTaille(nom, taille) {
+  if (/\.py$/i.test(nom) && taille > TAILLE_MAX_ARCHIVE) {
+    throw new ErreurArchive(TEXTES.fichierTropGros);
+  }
+  // A zip within the limits (50 files, 1 MB unpacked) is hardly larger packed.
+  if (/\.zip$/i.test(nom) && taille > 2 * TAILLE_MAX_ARCHIVE) {
+    throw new ErreurArchive(TEXTES.archiveTropGrosse);
+  }
+}
+
+// A lone .py is the program of a new project, named after the file.
+function depuisPy(nom, octets) {
+  verifierTaille(nom, octets.length);
+  return {
+    nom: nomDeProjet(nom.replace(/\.py$/i, '')),
+    fichiers: [{ nom: FICHIER_PRINCIPAL, contenu: texte(octets) }],
+    ignores: [],
+  };
+}
+
+const PARASITE = /^__MACOSX\//;
+
 function depuisZip(nom, octets) {
+  verifierTaille(nom, octets.length);
   let entrees = 0;
   let declare = 0;
   let nomProjet = nom.replace(/\.zip$/i, '');
-  const sansDecompresser = {
-    filter(f) {
-      if (f.name.endsWith('/')) return false;
-      entrees += 1;
-      declare += f.originalSize;
-      if (entrees > NB_MAX_FICHIERS) throw new ErreurArchive(TEXTES.archiveTropDeFichiers);
-      if (declare > TAILLE_MAX_ARCHIVE) throw new ErreurArchive(TEXTES.archiveTropGrosse);
-      return false;
-    },
-  };
+  const noms = [];
   let contenus;
   const ignores = [];
+  let prefixe = '';
   try {
     // First pass: the headers only, nothing is unpacked yet.
-    unzipSync(octets, sansDecompresser);
+    unzipSync(octets, {
+      filter(f) {
+        if (f.name.endsWith('/')) return false;
+        entrees += 1;
+        declare += f.originalSize;
+        if (entrees > NB_MAX_FICHIERS) throw new ErreurArchive(TEXTES.archiveTropDeFichiers);
+        if (declare > TAILLE_MAX_ARCHIVE) throw new ErreurArchive(TEXTES.archiveTropGrosse);
+        noms.push(f.name);
+        return false;
+      },
+    });
+    const pys = noms.filter((n) => /\.py$/i.test(n) && !PARASITE.test(n));
+    if (!pys.some((n) => !n.includes('/'))) {
+      // A folder compressed by the system: its files are all in one folder.
+      const dossiers = new Set(pys.filter((n) => n.includes('/')).map((n) => n.split('/')[0]));
+      if (dossiers.size !== 1) throw new ErreurArchive(TEXTES.archiveSansPython);
+      prefixe = `${[...dossiers][0]}/`;
+    }
+    const retenu = (n) => {
+      if (!n.startsWith(prefixe)) return false;
+      const reste = n.slice(prefixe.length);
+      return reste === NOM_METADONNEES || /^[^/]+\.py$/.test(reste);
+    };
     contenus = unzipSync(octets, {
       filter(f) {
         if (f.name.endsWith('/')) return false;
-        const retenu = f.name === NOM_METADONNEES || /^[^/]+\.py$/.test(f.name);
-        if (!retenu) ignores.push(f.name);
-        return retenu;
+        if (retenu(f.name)) return true;
+        if (!PARASITE.test(f.name)) ignores.push(f.name);
+        return false;
       },
     });
   } catch (e) {
@@ -112,21 +141,22 @@ function depuisZip(nom, octets) {
     throw new ErreurArchive(TEXTES.archiveTropGrosse);
   }
   const fichiers = [];
-  for (const [nomEntree, contenu] of Object.entries(contenus)) {
+  for (const [nomComplet, contenu] of Object.entries(contenus)) {
+    const nomEntree = nomComplet.slice(prefixe.length);
     if (nomEntree === NOM_METADONNEES) {
       try {
-        const meta = JSON.parse(strFromU8(contenu));
-        if (typeof meta?.nom === 'string' && meta.nom.trim() !== '') nomProjet = meta.nom.trim();
+        const meta = JSON.parse(texte(contenu));
+        if (typeof meta?.nom === 'string' && meta.nom.trim() !== '') nomProjet = meta.nom;
       } catch {
         // No usable name: the name of the archive stays.
       }
     } else if (nomFichierValide(nomEntree, { fichiers }) === null) {
-      fichiers.push({ nom: nomEntree, contenu: strFromU8(contenu) });
+      fichiers.push({ nom: nomEntree, contenu: texte(contenu) });
     } else {
-      ignores.push(nomEntree);
+      ignores.push(nomComplet);
     }
   }
-  return { nom: nomProjet, fichiers: avecMain(fichiers), ignores };
+  return { nom: nomDeProjet(nomProjet), fichiers: avecMain(fichiers), ignores };
 }
 
 // Reads a chosen file: { nom, fichiers, ignores } (names of the entries left
