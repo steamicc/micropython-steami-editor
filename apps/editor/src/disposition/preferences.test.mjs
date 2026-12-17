@@ -1,0 +1,106 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import {
+  CLE_PREFERENCES,
+  PREFERENCES_DEFAUT,
+  basculer,
+  ecrirePreferences,
+  lirePreferences,
+} from './preferences.mjs';
+
+function stockageFactice(contenu = {}) {
+  const donnees = { ...contenu };
+  return {
+    getItem: (cle) => (cle in donnees ? donnees[cle] : null),
+    setItem: (cle, valeur) => {
+      donnees[cle] = String(valeur);
+    },
+  };
+}
+
+test('empty storage gives the defaults', () => {
+  assert.deepEqual(lirePreferences(stockageFactice()), PREFERENCES_DEFAUT);
+});
+
+test('defaults: three visible panels, sizes 22, 30 and 26', () => {
+  assert.deepEqual(PREFERENCES_DEFAUT, {
+    gauche: true,
+    bas: true,
+    droite: true,
+    tailles: { gauche: 22, bas: 30, droite: 26 },
+  });
+});
+
+test('corrupted JSON gives the defaults', () => {
+  const stockage = stockageFactice({ [CLE_PREFERENCES]: '{pas du json' });
+  assert.deepEqual(lirePreferences(stockage), PREFERENCES_DEFAUT);
+});
+
+test('another version gives the defaults', () => {
+  const stockage = stockageFactice({
+    [CLE_PREFERENCES]: JSON.stringify({ version: 2, gauche: false }),
+  });
+  assert.deepEqual(lirePreferences(stockage), PREFERENCES_DEFAUT);
+});
+
+test('a read that throws gives the defaults', () => {
+  const stockage = {
+    getItem: () => {
+      throw new Error('forbidden');
+    },
+  };
+  assert.deepEqual(lirePreferences(stockage), PREFERENCES_DEFAUT);
+});
+
+test('write then read round-trips', () => {
+  const stockage = stockageFactice();
+  const prefs = {
+    gauche: false,
+    bas: true,
+    droite: false,
+    tailles: { gauche: 30, bas: 40, droite: 15 },
+  };
+  ecrirePreferences(prefs, stockage);
+  assert.deepEqual(lirePreferences(stockage), prefs);
+});
+
+test('basculer flips one panel without touching the original', () => {
+  const avant = structuredClone(PREFERENCES_DEFAUT);
+  const apres = basculer(PREFERENCES_DEFAUT, 'bas');
+  assert.equal(apres.bas, false);
+  assert.equal(apres.gauche, true);
+  assert.equal(PREFERENCES_DEFAUT.bas, true);
+  assert.deepEqual(PREFERENCES_DEFAUT, avant);
+  assert.equal(basculer(apres, 'bas').bas, true);
+});
+
+test('basculer refuses an unknown panel', () => {
+  assert.throws(() => basculer(PREFERENCES_DEFAUT, 'haut'), RangeError);
+});
+
+test('a size outside [10, 60] goes back to its default', () => {
+  const stockage = stockageFactice({
+    [CLE_PREFERENCES]: JSON.stringify({
+      version: 1,
+      gauche: false,
+      tailles: { gauche: 5, bas: 61, droite: 40 },
+    }),
+  });
+  const prefs = lirePreferences(stockage);
+  assert.deepEqual(prefs.tailles, { gauche: 22, bas: 30, droite: 40 });
+  assert.equal(prefs.gauche, false);
+});
+
+test('bounds 10 and 60 are accepted; non-numbers are refused', () => {
+  const stockage = stockageFactice({
+    [CLE_PREFERENCES]: JSON.stringify({
+      version: 1,
+      tailles: { gauche: 10, bas: 60, droite: '40' },
+    }),
+  });
+  assert.deepEqual(lirePreferences(stockage).tailles, {
+    gauche: 10,
+    bas: 60,
+    droite: 26,
+  });
+});

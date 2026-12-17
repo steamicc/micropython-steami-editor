@@ -39,6 +39,15 @@ jobs:
       - name: Test
         run: npm test
 
+      - name: Build the editor
+        run: npm run build -w apps/editor
+
+      - name: Install Chromium for the end-to-end tests
+        run: npx playwright install --with-deps chromium
+
+      - name: End-to-end tests
+        run: npm run test:e2e -w apps/editor
+
       # What npm would publish: the sources, without the tests.
       - name: List the files of the package
         run: npm pack --dry-run -w packages/board-connection

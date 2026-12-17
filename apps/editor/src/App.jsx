@@ -1,0 +1,86 @@
+import { useEffect, useRef, useState } from 'react';
+import { Bandeau } from './disposition/Bandeau.jsx';
+import { Disposition } from './disposition/Disposition.jsx';
+import { basculer, ecrirePreferences, lirePreferences } from './disposition/preferences.mjs';
+import { TEXTES } from './textes/fr.mjs';
+
+// Shortcuts of the layout, matched on the physical key (e.code) so they work
+// whatever the keyboard layout.
+function panneauDuRaccourci(e) {
+  if (!e.ctrlKey || e.metaKey || e.shiftKey) return null;
+  if (e.code === 'KeyB') return e.altKey ? 'droite' : 'gauche';
+  if (e.code === 'KeyJ' && !e.altKey) return 'bas';
+  return null;
+}
+
+export function App() {
+  const [prefs, setPrefs] = useState(() => lirePreferences());
+  const racine = useRef(null);
+
+  useEffect(() => {
+    document.title = TEXTES.titrePage;
+    racine.current?.focus();
+  }, []);
+
+  function changer(suivantes) {
+    setPrefs(suivantes);
+    ecrirePreferences(suivantes);
+  }
+
+  function surTouche(e) {
+    const panneau = panneauDuRaccourci(e);
+    if (!panneau) return;
+    e.preventDefault();
+    changer(basculer(prefs, panneau));
+  }
+
+  return (
+    <div className="application" ref={racine} tabIndex={-1} onKeyDown={surTouche}>
+      <Bandeau prefs={prefs} onBasculer={(p) => changer(basculer(prefs, p))} />
+      <div className="preliminaire" role="status">
+        {TEXTES.versionPreliminaire}
+      </div>
+      <div className="corps">
+        <Disposition
+          prefs={prefs}
+          onTailles={(tailles) => changer({ ...prefs, tailles })}
+          gauche={
+            <aside className="colonne colonne-gauche">
+              <div role="tablist" aria-label={TEXTES.panneaux} className="onglets">
+                <button
+                  type="button"
+                  role="tab"
+                  id="onglet-fichiers"
+                  aria-selected="true"
+                  aria-controls="volet-fichiers"
+                  className="onglet"
+                >
+                  {TEXTES.ongletFichiers}
+                </button>
+              </div>
+              <div
+                role="tabpanel"
+                id="volet-fichiers"
+                aria-labelledby="onglet-fichiers"
+                className="volet"
+              />
+            </aside>
+          }
+          centre={<main className="editeur" aria-label={TEXTES.editeur} />}
+          bas={
+            <section className="console" aria-label={TEXTES.console}>
+              <div className="console-entete">
+                <span className="console-titre">{TEXTES.console}</span>
+              </div>
+              <div className="console-sortie" />
+            </section>
+          }
+          droite={<section className="colonne colonne-droite" aria-label={TEXTES.carte} />}
+        />
+      </div>
+      <footer className="pied">
+        {TEXTES.pied} · {TEXTES.versionEditeur} {__VERSION_EDITEUR__}
+      </footer>
+    </div>
+  );
+}
