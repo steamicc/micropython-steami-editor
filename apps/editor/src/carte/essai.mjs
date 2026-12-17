@@ -46,7 +46,15 @@ export function epinglesEditeur(version) {
 // question says what it is (raison: 'boucle').
 export function dependancesEssai({ carte, session, creerRepl, version, urls }) {
   return {
-    carte,
+    // The package resets a board that does not answer; in a loop, main.py may be
+    // writing a file at that time: only boucle.mjs knows when to do it.
+    carte: Object.create(carte, {
+      redemarrer: {
+        value: async () => {
+          if (!session.etat.boucle) await carte.redemarrer();
+        },
+      },
+    }),
     creerRepl,
     session,
     demander: (type, donnees) =>
@@ -190,7 +198,7 @@ const boucleSeule = ({ etat }) =>
 
 export function peutArreterEssai(session) {
   const { tache, reprise } = session.etat;
-  if (reprise) return reprise === 'encours';
+  if (reprise) return reprise.etat !== 'annulee';
   if (boucleSeule(session)) return true;
   if (enEchange(session.etat)) {
     // A deletion is over at once. A send already stopped ends its file.
@@ -284,7 +292,7 @@ export async function arreterEssai(session, { delai } = {}) {
   if (!peutArreterEssai(session)) return null;
   // The board is being taken back: no more Ctrl-C.
   const { reprise } = session.etat;
-  if (reprise) session.retenir({ reprise: 'annulee' });
+  if (reprise) session.retenir({ reprise: { ...reprise, etat: 'annulee' } });
   if (annulable(session)) {
     abandonnerBloc(session, ID_EDITEUR);
     if (tache) {

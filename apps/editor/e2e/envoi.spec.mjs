@@ -537,6 +537,46 @@ test.describe('a main.py that ends with sys.exit()', () => {
     }
   });
 
+  test('a hidden tab: the attempt waits, then goes on', async ({ page }) => {
+    await ouvrir(page, { autonome: true, dureeBoucle: 0, fichiers: { 'main.py': BOUCLE } });
+    await bouton(page, TEXTES.connecter).click();
+    await expect(messages(page)).toContainText(TEXTES.boucle);
+    const cacher = (oui) =>
+      page.evaluate((hidden) => {
+        Object.defineProperty(document, 'hidden', { configurable: true, get: () => hidden });
+      }, oui);
+    await cacher(true);
+    await lire(page);
+    await expect(messages(page)).toContainText(TEXTES.repriseSuspendue);
+    await page.waitForTimeout(1500);
+    expect((await journal(page)).resets).toBe(0);
+    await cacher(false);
+    await expect(messages(page)).toContainText(TEXTES.repriseEnCours);
+    await expect.poll(async () => (await journal(page)).resets).toBeGreaterThan(0);
+    await cacher(true);
+    await expect(messages(page)).toContainText(TEXTES.repriseSuspendue);
+    await bouton(page, 'Arrêter').click();
+    await expect(messages(page)).not.toContainText(TEXTES.repriseSuspendue);
+  });
+
+  test('an old DAPLink: said at once, and the console can try again', async ({ page }) => {
+    await ouvrir(page, {
+      autonome: true,
+      daplinkAncien: true,
+      dureeBoucle: 0,
+      fichiers: { 'main.py': BOUCLE },
+    });
+    await bouton(page, TEXTES.connecter).click();
+    await expect(messages(page)).toContainText(TEXTES.boucle);
+    for (let i = 0; i < 2; i++) {
+      await saisie(page).fill('1+1');
+      await saisie(page).press('Enter');
+      await expect(messages(page)).toContainText(TEXTES.repriseEnCours);
+      await expect(messages(page)).toContainText(TEXTES.repriseDaplink);
+      await expect(saisie(page)).toHaveValue('1+1');
+    }
+  });
+
   test('never taken back: try again first, the install only after that', async ({ page }) => {
     test.setTimeout(120_000); // two attempts of 30 s
     await ouvrir(page, { autonome: true, dureeBoucle: 0, fichiers: { 'main.py': BOUCLE } });

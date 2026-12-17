@@ -16,6 +16,8 @@
 // Ctrl-C only acts while it runs, for dureeBoucle (ms, 0: never) at each turn of
 // periodeBoucle; elsewhere it stays in the buffer of the port, which a soft
 // restart does not empty and which stops listening once full (uart.c).
+// daplinkAncien: it has neither the reset nor the version command, and says
+// nothing.
 // The normal REPL follows shared/readline/readline.c
 // and shared/runtime/pyexec.c: only the characters from 32 to 126 are kept.
 // window.__carte: { journal: { codes, flashs, connexions, lectures, ecritures,
@@ -39,6 +41,7 @@ export function installerFausseCarte(page, options = {}) {
     autonome: false,
     dureeDemarrage: 300,
     dureeBoucle: 10,
+    daplinkAncien: false,
     periodeBoucle: 150,
     muette: false,
     fichiers: {},
@@ -543,7 +546,16 @@ function simuler(options) {
         } else traiter(c.charCodeAt(0));
       }
     }
+    async send() {
+      if (etat.daplinkAncien) return new DataView(new ArrayBuffer(64));
+      const reponse = new DataView(new ArrayBuffer(64));
+      [0x9f, ...encodeur.encode('STM1')].forEach((o, i) => reponse.setUint8(i, o));
+      reponse.setUint32(5, 5, true);
+      reponse.setUint32(9, 20261129, true);
+      return reponse;
+    }
     async reset() {
+      if (etat.daplinkAncien) return;
       journal.resets += 1;
       if (etat.muette) return;
       fil = [];

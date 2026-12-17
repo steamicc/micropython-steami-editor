@@ -59,7 +59,7 @@ export function surveillerBoucle({ carte, session, attendre = dormir, maintenant
   ecouter(carte, maintenant, ({ type, quand }) => {
     if (type === 'invite') {
       vus = [];
-      if (session.etat.boucle) session.retenir({ boucle: false });
+      if (session.etat.boucle) session.retenir({ boucle: false, repriseRatee: false });
       return;
     }
     // Essayer runs its program in the raw REPL, which never runs main.py.
@@ -103,20 +103,130 @@ const CALME_MS = 150;
 
 export const LIMITE_REPRISE_MS = 30_000;
 
+// The reset is only safe between "soft reboot" and main.py: later, main.py may be
+// writing a file, and a page of /flash being erased. So the page must have read
+// this text at once: not later than this before the reset (ms), and with timers
+// on time for some while before. The browser rounds them up to a second when the
+// tab is hidden, the ones that read the port too: the text may then be old.
+const FRAIS_MS = 30;
+const RETARD_MS = 30;
+const APRES_RETARD_MS = 200;
+
+const pageCachee = () => typeof document !== 'undefined' && document.hidden;
+
+// A DAPLink older than the reset (releases before 2026-11-25) ignores it without
+// an error, and the package does not tell. It has no version command either. The
+// second question: no answer may also be an error on the way.
+const saitRedemarrer = async (carte) =>
+  Boolean((await carte.lireVersionDaplink()) ?? (await carte.lireVersionDaplink()));
+
 // Takes back a board whose program restarts in a loop, without changing its files:
 // 'libre' (at its prompt), 'calme' (it does not restart any more), 'echec' (limit
-// reached), 'annulee' (continuer() says no) or 'perdue' (board unplugged).
+// reached), 'bloquee' (its port is full, and its DAPLink cannot reset it),
+// 'ralentie' (the browser slows the page down too much), 'annulee' (continuer()
+// says no) or 'perdue' (board unplugged). While the page is hidden (cachee()),
+// nothing leaves and the time does not count: surPause(true), then surPause(false).
 export async function reprendre({
   carte,
   continuer = () => true,
   attendre = dormir,
   maintenant = horloge,
   limite = LIMITE_REPRISE_MS,
+  cachee = pageCachee,
+  surPause = () => {},
 }) {
-  const fin = maintenant() + limite;
+  const debut = maintenant();
+  let pause = 0; // time hidden
+  let perdu = 0; // time lost by late timers
+  let retard = debut; // end of the last one
   let redemarrages = [];
   let invite = false;
-  let dernier = maintenant();
+  let dernier = debut;
+  const temps = () => maintenant() - debut - pause - perdu;
+
+  const arret = () => {
+    if (!carte.etat.connectee) return 'perdue';
+    if (!continuer()) return 'annulee';
+    if (invite) return 'libre';
+    return perdu > limite ? 'ralentie' : null;
+  };
+  async function patienter(ms) {
+    const depuis = maintenant();
+    await attendre(ms);
+    if (cachee()) {
+      surPause(true);
+      while (cachee() && !arret()) await attendre(PAS_MS);
+      surPause(false);
+      pause += maintenant() - depuis;
+      retard = maintenant();
+      return;
+    }
+    const trop = maintenant() - depuis - ms;
+    if (trop <= RETARD_MS) return;
+    perdu += trop;
+    retard = maintenant();
+  }
+  // Was this restart read as soon as the board said it?
+  const alHeure = (quand) => quand - retard >= APRES_RETARD_MS;
+  // Waits for one more restart than n: why it must stop, or null.
+  async function attendreSuivant(n) {
+    const jusque = temps() + ISSUE_MS;
+    while (redemarrages.length <= n) {
+      if (arret()) return arret();
+      if (temps() >= jusque) return 'calme';
+      await patienter(PAS_MS);
+    }
+    return arret();
+  }
+  // The Ctrl-C left are read by the prompt: the next action must not get them.
+  async function calmer() {
+    for (const depuis = maintenant(); maintenant() - depuis < ISSUE_MS;) {
+      if (maintenant() - dernier >= CALME_MS) return;
+      await attendre(PAS_MS);
+    }
+  }
+  async function essayer() {
+    const redemarrable = await saitRedemarrer(carte);
+    let tour = null;
+    let vus = redemarrages.length;
+    let plein = false; // a burst is in the buffer of the port
+    for (let n = 0; ;) {
+      const raison = await attendreSuivant(vus);
+      if (raison) return raison;
+      vus = redemarrages.length;
+      let depart = redemarrages.at(-1);
+      const avant = redemarrages.at(-2);
+      if (avant !== undefined && alHeure(avant) && alHeure(depart)) tour = depart - avant;
+      if (temps() >= limite) return 'echec';
+      if (plein) {
+        if (!redemarrable) return 'bloquee';
+        // Just after a restart, or not at all: the next one will do.
+        const frais = alHeure(depart) && dernier === depart && maintenant() - depart <= FRAIS_MS;
+        if (!frais || cachee()) continue;
+        redemarrages = [];
+        try {
+          await carte.redemarrer();
+        } catch (err) {
+          if (!carte.etat.connectee) throw err;
+          return 'bloquee';
+        }
+        plein = false;
+        const suite = await attendreSuivant(0);
+        if (suite) return suite;
+        vus = redemarrages.length;
+        depart = redemarrages.at(-1);
+      }
+      if (tour === null || !alHeure(depart)) continue;
+      const cible = depart + tour - AVANCES_MS[n % AVANCES_MS.length];
+      n += 1;
+      if (cible > maintenant()) await patienter(cible - maintenant());
+      if (arret()) return arret();
+      // Late, it would fill the port for nothing.
+      if (!alHeure(depart) || maintenant() - cible > RETARD_MS || cachee()) continue;
+      await carte.ecrireSerie(SALVE);
+      plein = true;
+    }
+  }
   const desabonner = ecouter(
     carte,
     maintenant,
@@ -128,53 +238,6 @@ export async function reprendre({
       dernier = quand;
     },
   );
-  const arret = () =>
-    !carte.etat.connectee ? 'perdue' : !continuer() ? 'annulee' : invite ? 'libre' : null;
-  // Waits for n restarts: why it must stop, or null.
-  async function attendreRedemarrages(n, delai) {
-    const jusque = maintenant() + delai;
-    while (redemarrages.length < n) {
-      if (arret()) return arret();
-      if (maintenant() >= jusque) return 'calme';
-      await attendre(PAS_MS);
-    }
-    return arret();
-  }
-  // The Ctrl-C left are read by the prompt: the next action must not get them.
-  async function calmer() {
-    for (const debut = maintenant(); maintenant() - debut < ISSUE_MS;) {
-      if (maintenant() - dernier >= CALME_MS) return;
-      await attendre(PAS_MS);
-    }
-  }
-  async function essayer() {
-    let raison = await attendreRedemarrages(2, ISSUE_MS);
-    if (raison) return raison;
-    let tour = redemarrages[1] - redemarrages[0];
-    for (let n = 0; ; n++) {
-      if (maintenant() >= fin) return 'echec';
-      if (n > 0) {
-        // Just after a restart: the files were synced, and main.py does not run yet.
-        redemarrages = [];
-        try {
-          await carte.redemarrer();
-        } catch {
-          // Refused (old DAPLink): the next burst may still do.
-        }
-        raison = await attendreRedemarrages(1, ISSUE_MS);
-        if (raison) return raison;
-      }
-      const depart = redemarrages.at(-1);
-      const reste = depart + tour - AVANCES_MS[n % AVANCES_MS.length] - maintenant();
-      if (reste > 0) await attendre(reste);
-      if (arret()) return arret();
-      const avant = redemarrages.length;
-      await carte.ecrireSerie(SALVE);
-      raison = await attendreRedemarrages(avant + 1, ISSUE_MS);
-      if (raison) return raison;
-      tour = redemarrages[avant] - depart;
-    }
-  }
   try {
     const resultat = await essayer();
     if (resultat === 'libre') await calmer();
@@ -189,7 +252,8 @@ export async function reprendre({
 
 // The REPL of the package, for a board that may restart in a loop: before
 // anything else it is taken back, and the action goes on. session.etat.reprise:
-// 'encours', 'annulee' (asked by the student) or null. An error ends the action
+// null, or { cle, etat }: the attempt, which may end after the next one started,
+// and 'encours', 'suspendue' (hidden page) or 'annulee' (asked by the student). An error ends the action
 // when the board could not be taken back; but after a second failure, interrompre()
 // says "no answer", as for a board without MicroPython: the package then offers
 // to install it (dependancesEssai tells why).
@@ -197,23 +261,32 @@ export function avecReprise(repl, { carte, session, surveillance, reprendre: agi
   let renonce = null; // the action that could not take the board back
   async function liberer() {
     const { jeton, repl: celui } = session;
-    session.retenir({ reprise: 'encours' });
+    const cle = Symbol('reprise');
+    const enCours = () =>
+      session.etat.reprise?.cle === cle && session.etat.reprise.etat !== 'annulee';
+    session.retenir({ reprise: { cle, etat: 'encours' } });
     let resultat;
     try {
       resultat = await agir({
         carte,
-        continuer: () =>
-          session.etat.reprise === 'encours' && session.jeton === jeton && session.repl === celui,
+        continuer: () => enCours() && session.jeton === jeton && session.repl === celui,
+        surPause(oui) {
+          if (enCours()) session.retenir({ reprise: { cle, etat: oui ? 'suspendue' : 'encours' } });
+        },
       });
     } finally {
-      session.retenir({ reprise: null });
+      if (session.etat.reprise?.cle === cle) session.retenir({ reprise: null });
     }
     if (resultat === 'annulee') throw new ErreurLecteur(TEXTES.repriseAnnulee);
+    // Not failures that lead to the install.
+    if (resultat === 'ralentie') throw new ErreurLecteur(TEXTES.repriseRalentie);
+    if (resultat === 'bloquee') throw new ErreurLecteur(TEXTES.repriseDaplink);
     if (resultat === 'echec') {
-      renonce = jeton;
-      const deja = session.etat.repriseRatee;
+      const { repriseRatee: deja, saisie } = session.etat;
       session.retenir({ repriseRatee: true });
-      if (!deja) throw new ErreurLecteur(TEXTES.repriseEchec);
+      // The console never installs, and starts no run of its own.
+      if (!deja || saisie === 'ouverture') throw new ErreurLecteur(TEXTES.repriseEchec);
+      renonce = jeton;
       return false;
     }
     if (resultat === 'perdue') return false;

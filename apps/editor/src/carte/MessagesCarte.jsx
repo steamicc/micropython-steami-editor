@@ -9,14 +9,17 @@ import { ID_EDITEUR, adapterTexte } from './essai.mjs';
 
 const URL_REGLES_UDEV = 'https://wiki.steami.cc/docs/software/preparer/linux-udev';
 
+const TEXTES_REPRISE = {
+  encours: TEXTES.repriseEnCours,
+  suspendue: TEXTES.repriseSuspendue,
+};
+
 // What the board is doing, and its errors. Under the code, in the only panel
 // that cannot be hidden. children: shown first (no WebUSB, panel hidden).
 export function MessagesCarte({ etatCarte, etatSession, children }) {
   const { tache } = etatSession;
   const message =
-    etatSession.reprise === 'encours'
-      ? TEXTES.repriseEnCours
-      : adapterTexte(messageSession(etatSession), tache);
+    TEXTES_REPRISE[etatSession.reprise?.etat] ?? adapterTexte(messageSession(etatSession), tache);
   const boucle =
     etatSession.boucle &&
     !etatSession.erreur &&

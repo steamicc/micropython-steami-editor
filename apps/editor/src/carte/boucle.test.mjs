@@ -21,8 +21,17 @@ function hasard(graine) {
 
 // A board that restarts in a loop, on a virtual clock, after main.c, uart.c and
 // pyexec.c: Ctrl-C acts during `duree` ms out of `tour`; elsewhere it fills the
-// buffer of the port, that only a hardware reset empties.
-function carteEnBoucle({ duree = 1, tour = 400, graine = 1, reset = true, tours = Infinity } = {}) {
+// buffer of the port, that only a hardware reset empties. reset: the DAPLink can
+// reset it; an old one says nothing. lente: [from, to], when the browser rounds
+// the timers of the page up to a second, the ones that read the port too.
+function carteEnBoucle({
+  duree = 1,
+  tour = 400,
+  graine = 1,
+  reset = true,
+  tours = Infinity,
+  lente = [0, 0],
+} = {}) {
   const alea = hasard(graine);
   let t = 0;
   let evenements = [];
@@ -37,11 +46,16 @@ function carteEnBoucle({ duree = 1, tour = 400, graine = 1, reset = true, tours 
     evenements.push({ quand, fn, g });
     evenements.sort((a, b) => a.quand - b.quand);
   };
+  // When a timer of the page really ends.
+  const reveil = (quand) =>
+    quand < lente[0] || quand >= lente[1]
+      ? quand
+      : Math.min(Math.ceil(quand / 1000) * 1000, lente[1]);
   // The page reads the port every few ms.
   const emettre = (texte) => {
     const octets = new TextEncoder().encode(texte);
     prevoir(
-      t + octets.length * OCTET_MS + 1 + alea() * 7,
+      reveil(t + octets.length * OCTET_MS + 1 + alea() * 7),
       () => ecouteurs.forEach((fn) => fn(octets)),
       null,
     );
@@ -78,7 +92,7 @@ function carteEnBoucle({ duree = 1, tour = 400, graine = 1, reset = true, tours 
     } else tampon += 1;
   }
   async function attendre(ms) {
-    const fin = t + ms;
+    const fin = reveil(t + ms);
     // Other promises first, as with real timers.
     for (let i = 0; i < 5; i++) await null;
     while (evenements.length && evenements[0].quand <= fin) {
@@ -102,8 +116,12 @@ function carteEnBoucle({ duree = 1, tour = 400, graine = 1, reset = true, tours 
         prevoir(fil, () => recevoir(o), null);
       }
     },
+    async lireVersionDaplink() {
+      return reset ? { numero: 5, date: 20261129 } : null;
+    },
     async redemarrer() {
-      if (!reset) throw new Error('refused');
+      journal.demandes = (journal.demandes ?? 0) + 1;
+      if (!reset) return;
       journal.resets += 1;
       if (mode === 'main') journal.resetsPendantMain += 1;
       generation += 1;
@@ -173,9 +191,98 @@ test('not taken back: it stops at the limit', async () => {
   assert.ok(b.maintenant() >= 30_000 && b.maintenant() < 35_000, `${b.maintenant()} ms`);
 });
 
-test('a board that cannot be reset by the page still gets its bursts', async () => {
-  const b = carteEnBoucle({ duree: 300, reset: false });
-  assert.equal(await reprendre(b), 'libre');
+test('an old DAPLink cannot reset the board: one burst, then it says so', async () => {
+  assert.equal(await reprendre(carteEnBoucle({ duree: 300, reset: false })), 'libre');
+  const b = carteEnBoucle({ duree: 0, reset: false });
+  assert.equal(await reprendre(b), 'bloquee');
+  // The port is full: the next ones would be of no use.
+  assert.equal(b.journal.ecrits, 248);
+  assert.ok(b.maintenant() < 3000);
+});
+
+// A hidden tab, or a covered window: main.py may be writing a file when the
+// text that came before it is read.
+for (const duree of [1, 100, 300]) {
+  test(`timers of 1 s, ${duree} ms of main.py: never a reset while it runs`, async () => {
+    for (let graine = 1; graine <= 40; graine++) {
+      // All along; then for a while, from any moment.
+      for (const lente of [
+        [0, Infinity],
+        [300 + graine * 37, 4000 + graine * 91],
+        [2500 + graine * 53, 9000 + graine * 17],
+      ]) {
+        const b = carteEnBoucle({ duree, graine, lente });
+        const resultat = await reprendre(b);
+        const texte = `board ${graine}, slow ${lente}: ${resultat} ${JSON.stringify(b.journal)}`;
+        assert.equal(b.journal.resetsPendantMain, 0, texte);
+        // Too slow is not a failure, which would lead to the install.
+        assert.ok(
+          ['libre', lente[1] === Infinity ? 'ralentie' : 'libre'].includes(resultat),
+          texte,
+        );
+      }
+    }
+  });
+}
+
+// The first bursts are lost: a reset is wanted at the very time when the timers
+// become slow, or are on time again with an old text still to read.
+test('timers that change at any moment: never a reset while main.py runs', async () => {
+  let resets = 0;
+  for (const duree of [100, 300]) {
+    for (let de = 800; de < 1700; de += 7) {
+      const b = carteEnBoucle({ duree, graine: de, lente: [de, de + 1500 + ((de * 13) % 900)] });
+      const { ecrireSerie } = b.carte;
+      let n = 0;
+      b.carte.ecrireSerie = async (octets) => (n++ < 3 ? undefined : ecrireSerie(octets));
+      assert.equal(await reprendre(b), 'libre');
+      resets += b.journal.resets;
+      assert.equal(b.journal.resetsPendantMain, 0, `slow from ${de} ms, main.py ${duree} ms`);
+    }
+  }
+  assert.ok(resets >= 3 * 2 * 100);
+});
+
+test('hidden: nothing leaves, the time does not count, then it goes on', async () => {
+  const b = carteEnBoucle({ duree: 100, lente: [1000, 300_000] });
+  const cachee = () => b.maintenant() >= 1000 && b.maintenant() < 300_000;
+  const pauses = [];
+  let envoisCaches = 0;
+  for (const nom of ['ecrireSerie', 'redemarrer']) {
+    const vrai = b.carte[nom];
+    b.carte[nom] = (...args) => {
+      if (cachee()) envoisCaches += 1;
+      return vrai(...args);
+    };
+  }
+  b.journal.interruptions = 0;
+  const options = { ...b, cachee, surPause: (oui) => pauses.push([oui, b.maintenant()]) };
+  // Not taken back by the first burst.
+  const { ecrireSerie } = b.carte;
+  let n = 0;
+  b.carte.ecrireSerie = async (octets) => (n++ ? ecrireSerie(octets) : undefined);
+  assert.equal(await reprendre(options), 'libre');
+  assert.equal(envoisCaches, 0);
+  assert.equal(b.journal.resetsPendantMain, 0);
+  assert.deepEqual(
+    pauses.map(([oui]) => oui),
+    [true, false],
+  );
+  assert.ok(pauses[1][1] >= 300_000 && b.maintenant() < 310_000);
+});
+
+test('hidden, then never taken back: the whole time is given once it is seen', async () => {
+  const b = carteEnBoucle({ duree: 0, lente: [5000, 60_000] });
+  const cachee = () => b.maintenant() >= 5000 && b.maintenant() < 60_000;
+  assert.equal(await reprendre({ ...b, cachee }), 'echec');
+  assert.ok(b.maintenant() >= 84_000 && b.maintenant() < 91_000, `${b.maintenant()} ms`);
+});
+
+test('cancelled while hidden', async () => {
+  const b = carteEnBoucle({ duree: 0 });
+  const fin = reprendre({ ...b, cachee: () => true, continuer: () => b.maintenant() < 2000 });
+  assert.equal(await fin, 'annulee');
+  assert.equal(b.journal.ecrits, 0);
 });
 
 test('cancelled: nothing more leaves', async () => {
@@ -299,10 +406,10 @@ function reprises(resultats, { boucle = true } = {}) {
       surveillance: { confirmer: async () => Boolean(session.etat.boucle) },
       reprendre: async ({ continuer }) => {
         appels.push('reprendre');
-        assert.equal(session.etat.reprise, 'encours');
+        assert.equal(session.etat.reprise.etat, 'encours');
         const resultat = resultats.shift();
         if (resultat === 'annulee') {
-          session.retenir({ reprise: 'annulee' });
+          session.retenir({ reprise: { ...session.etat.reprise, etat: 'annulee' } });
           assert.equal(continuer(), false);
         }
         libre = resultat === 'libre';
@@ -348,4 +455,52 @@ test('Arrêter never advises Reset for a loop; a cancelled attempt says so', asy
   await assert.rejects(annulee.repl.arreter(), { message: TEXTES.repriseAnnulee });
   assert.equal(annulee.session.etat.reprise, null);
   assert.equal(annulee.session.etat.boucle, true);
+});
+
+test('the end of a cancelled attempt does not cancel the next one', async () => {
+  const session = creerSession({ planifier: (fn) => fn() });
+  session.retenir({ boucle: true });
+  const essais = [];
+  const repl = avecReprise(
+    { interrompre: async () => true, arreter: async () => true },
+    {
+      session,
+      carte: {},
+      surveillance: { confirmer: async () => true },
+      reprendre: ({ continuer }) => new Promise((resoudre) => essais.push({ continuer, resoudre })),
+    },
+  );
+  session.commencer('a');
+  const un = repl.interrompre();
+  session.retenir({ reprise: { ...session.etat.reprise, etat: 'annulee' } });
+  session.commencer('a');
+  const deux = repl.interrompre();
+  assert.deepEqual(
+    essais.map((a) => a.continuer()),
+    [false, true],
+  );
+  essais[0].resoudre('annulee');
+  await assert.rejects(un, { message: TEXTES.repriseAnnulee });
+  assert.equal(session.etat.reprise.etat, 'encours');
+  assert.equal(essais[1].continuer(), true);
+  essais[1].resoudre('libre');
+  assert.equal(await deux, true);
+  assert.equal(session.etat.reprise, null);
+});
+
+test('the console: each line typed again is another attempt', async () => {
+  const { appels, repl, session } = reprises(['echec', 'echec', 'echec']);
+  session.retenir({ saisie: 'ouverture' }); // and the same run
+  for (let i = 0; i < 3; i++) {
+    await assert.rejects(repl.interrompre(), { message: TEXTES.repriseEchec });
+  }
+  assert.equal(appels.filter((a) => a === 'reprendre').length, 3);
+});
+
+test('a slow page or an old DAPLink: said, and never leads to the install', async () => {
+  const { repl, session } = reprises(['ralentie', 'bloquee', 'echec']);
+  await assert.rejects(repl.interrompre(), { message: TEXTES.repriseRalentie });
+  await assert.rejects(repl.interrompre(), { message: TEXTES.repriseDaplink });
+  assert.ok(!session.etat.repriseRatee);
+  await assert.rejects(repl.interrompre(), { message: TEXTES.repriseEchec });
 });

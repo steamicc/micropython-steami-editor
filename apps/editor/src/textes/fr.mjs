@@ -132,6 +132,12 @@ export const TEXTES = {
     'Tentative annulée : le programme de la carte redémarre toujours en boucle. Les fichiers de la carte n’ont pas changé.',
   repriseEchec:
     'Le programme de la carte redémarre en boucle et n’a pas pu être interrompu ; ses fichiers n’ont pas changé. Réessayer : en cas de nouvel échec, « Essayer » et « Envoyer sur la carte » proposeront de réinstaller MicroPython.',
+  repriseSuspendue:
+    'Le programme de la carte redémarre en boucle : la tentative pour l’interrompre attend que cet onglet soit de nouveau visible. Le garder affiché jusqu’à la fin.',
+  repriseRalentie:
+    'Le programme de la carte redémarre en boucle et n’a pas pu être interrompu : le navigateur ralentit cette page. Les fichiers de la carte n’ont pas changé. Garder la fenêtre visible, puis réessayer.',
+  repriseDaplink:
+    'Le programme de la carte redémarre en boucle et n’a pas pu être interrompu ; ses fichiers n’ont pas changé. Le logiciel DAPLink de la carte est trop ancien pour que l’éditeur puisse la redémarrer : appuyer sur le bouton Reset de la carte, puis réessayer.',
   installationBoucle: (version) =>
     `MicroPython est présent sur cette carte, mais son programme redémarre en boucle et n’a pas pu être interrompu. Fermer cette fenêtre permet de réessayer. En dernier recours, réinstaller MicroPython ${version} supprime ce programme.`,
   effacementBoucle:
@@ -192,6 +198,8 @@ export const TEXTES = {
   aideEssayerTitre: 'Que fait « Essayer » ?',
   aideEssayer:
     'Essayer lance le programme en mémoire : il disparaît au redémarrage de la carte, et les fichiers de la carte ne changent pas.',
+  aideEssayerDonnees:
+    'Si le projet contient un fichier .txt, .json ou .csv, le programme lit et écrit ses fichiers en mémoire, comme la console ensuite : un fichier écrit ainsi disparaît aussi au redémarrage.',
   reglesUdev: 'Linux : accès à la carte (wiki, nouvel onglet)',
   progressionInstallation: 'Progression de l’installation',
   installationTitre: 'Installer MicroPython',

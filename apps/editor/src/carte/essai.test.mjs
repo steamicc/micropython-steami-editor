@@ -469,3 +469,11 @@ test('stopped between this setting and the program: cancelled, then a reset', as
   // repl.arreter() resets MicroPython, which goes back to /flash.
   assert.equal(p.journal.at(-1), 'arreter');
 });
+
+test('a board in a loop is not reset by the sequence of the package', async () => {
+  const { journal, session, dependances } = preparer();
+  await dependances.carte.redemarrer();
+  session.retenir({ boucle: true });
+  await dependances.carte.redemarrer();
+  assert.deepEqual(journal, ['redemarrer']);
+});
