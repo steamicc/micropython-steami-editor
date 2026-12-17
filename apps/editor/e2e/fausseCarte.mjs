@@ -5,7 +5,8 @@
 // options: version (steami.version, null without it; the pinned one by default),
 // muette (no MicroPython), fichiers ({ name: text } at the root of /flash),
 // flashEchoue, dureeFlash (ms), dureeLecture (ms, to read one file).
-// window.__carte: { journal: { codes, flashs, connexions, lectures }, debrancher() }.
+// window.__carte: { journal: { codes, flashs, connexions, lectures }, debrancher(),
+// echouer() } (the program that runs ends on a Python error).
 import epinglage from '../epinglage/firmware.json' with { type: 'json' };
 
 export function installerFausseCarte(page, options = {}) {
@@ -26,6 +27,8 @@ function simuler(options) {
     'MicroPython v1.29.0 on 2026-12-01; STEAM32-WB55 with STM32WB55RGV6\r\n' +
     'Type "help()" for more information.\r\n';
   const INVITE_BRUT = 'raw REPL; CTRL-B to exit\r\n>';
+  const ERREUR_PYTHON =
+    'Traceback (most recent call last):\r\n  File "<stdin>", line 1, in <module>\r\nZeroDivisionError: divide by zero\r\n';
   const FENETRE = 128;
   const etat = { ...options };
   const journal = { codes: [], flashs: [], connexions: 0, lectures: [] };
@@ -82,10 +85,7 @@ function simuler(options) {
       return undefined;
     }
     if (code.includes('1/0')) {
-      return finir(
-        sortie,
-        'Traceback (most recent call last):\r\n  File "<stdin>", line 1, in <module>\r\nZeroDivisionError: divide by zero\r\n',
-      );
+      return finir(sortie, ERREUR_PYTHON);
     }
     return finir(sortie);
   }
@@ -190,6 +190,10 @@ function simuler(options) {
   });
   window.__carte = {
     journal,
+    echouer() {
+      clearInterval(boucle);
+      finir('', ERREUR_PYTHON);
+    },
     debrancher() {
       branchee = false;
       for (const fn of surDeconnexion) fn({ device: appareil });

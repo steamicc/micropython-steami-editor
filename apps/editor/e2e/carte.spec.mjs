@@ -362,3 +362,66 @@ test('a console that gets smaller keeps following the output', async ({ page }) 
   await expect.poll(lignes).toBeGreaterThan(avant + 10);
   await expect(page.getByText(/affichage en pause/)).toHaveCount(0);
 });
+
+// A program that prints without end, the reader being back at its first lines.
+const PAUSE = /affichage en pause/;
+const hautDeConsole = (page) => sortie(page).evaluate((el) => (el.scrollTop = 0));
+const ecartAuBas = (page) =>
+  sortie(page).evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight);
+const nbLignes = async (page) => (await sortie(page).textContent()).split('\n').length;
+
+async function lancerBoucle(page) {
+  await installerFausseCarte(page);
+  await ouvrir(page);
+  await ecrire(page, "while True: print('tour')");
+  await bouton(page, 'Essayer').click();
+  await expect.poll(() => nbLignes(page)).toBeGreaterThan(40);
+}
+
+test('an error that comes during the pause ends it: the trace is in sight', async ({ page }) => {
+  await lancerBoucle(page);
+  await hautDeConsole(page);
+  await expect(page.getByText(PAUSE)).toBeVisible();
+  await page.evaluate(() => window.__carte.echouer());
+  await expect(page.getByText(/lire le message dans la console/)).toBeVisible();
+  await expect(sortie(page).getByText(/ZeroDivisionError: divide by zero/)).toBeInViewport();
+  await expect.poll(() => ecartAuBas(page)).toBeLessThanOrEqual(1);
+  await expect(page.getByText(PAUSE)).toHaveCount(0);
+});
+
+test('stopped during the pause: it stays, and says so until the reader is back down', async ({
+  page,
+}) => {
+  await lancerBoucle(page);
+  await hautDeConsole(page);
+  await expect(page.getByText(PAUSE)).toBeVisible();
+  const figees = await nbLignes(page);
+  await bouton(page, 'Arrêter').click();
+  await expect(page.getByText('Programme arrêté.')).toBeVisible();
+  await expect(page.getByText(PAUSE)).toBeVisible();
+  expect(await nbLignes(page)).toBe(figees);
+  expect(await sortie(page).evaluate((el) => el.scrollTop)).toBe(0);
+
+  await sortie(page).evaluate((el) => (el.scrollTop = el.scrollHeight));
+  await expect(page.getByText(PAUSE)).toHaveCount(0);
+  await expect.poll(() => nbLignes(page)).toBeGreaterThan(figees);
+  await expect.poll(() => ecartAuBas(page)).toBeLessThanOrEqual(1);
+});
+
+test('after the end, the reader can go up and read again, with no pause shown', async ({
+  page,
+}) => {
+  await lancerBoucle(page);
+  await page.evaluate(() => window.__carte.echouer());
+  const trace = sortie(page).getByText(/ZeroDivisionError/);
+  await expect(trace).toBeInViewport();
+  // Two steps: neither brings the view back to the trace.
+  for (const reste of [60, 0]) {
+    await sortie(page).evaluate((el, y) => (el.scrollTop = y), reste);
+    await page.waitForTimeout(150);
+    expect(await sortie(page).evaluate((el) => el.scrollTop)).toBe(reste);
+  }
+  await expect(trace).not.toBeInViewport();
+  await expect(trace).toHaveCount(1);
+  await expect(page.getByText(PAUSE)).toHaveCount(0);
+});
