@@ -225,7 +225,7 @@ del _version
 `;
 
 const SIGNALER =
-  'Signaler le problème sur le dépôt du wiki : https://github.com/steamicc/wiki_steami/issues.';
+  'Signaler le problème sur https://github.com/steamicc/micropython-steami-editor/issues.';
 
 function derniereLigne(texte) {
   const lignes = texte.trim().split(/\r?\n/);
@@ -511,7 +511,7 @@ export function creerRepl({
       const ligne = derniereLigne(erreur);
       const impossible = /^[aeéiou]/i.test(quoi) ? `Impossible d'${quoi}` : `Impossible de ${quoi}`;
       // Le lecteur n'y peut rien (bloc trop gros pour le disque en RAM,
-      // commande du wiki refusée) : le message dit à qui le signaler.
+      // commande du paquet refusée) : le message dit à qui le signaler.
       if (/OSError: (28|\[Errno 28\])/.test(ligne)) {
         throw new ErreurLecteur(
           `${impossible} : le disque en RAM de la carte est plein (${BLOCS_RAM / 2} ko). ${SIGNALER}`,

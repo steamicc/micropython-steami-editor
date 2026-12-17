@@ -508,7 +508,10 @@ test('ecrireFichierRam : erreur de la carte et nom invalide', async () => {
   });
   const { repl } = replSur(carte);
   // Le lecteur ne peut rien y faire : le message dit à qui le signaler.
-  await assert.rejects(repl.ecrireFichierRam('gros.py', 'x'), /plein.*Signaler le problème/);
+  await assert.rejects(
+    repl.ecrireFichierRam('gros.py', 'x'),
+    /plein.*Signaler le problème sur https:\/\/github\.com\/steamicc\/micropython-steami-editor\/issues\./,
+  );
   await assert.rejects(repl.ecrireFichierRam('../main.py', 'x'), ErreurLecteur);
   await assert.rejects(repl.ecrireFichierRam("a'b.py", 'x'), ErreurLecteur);
 });

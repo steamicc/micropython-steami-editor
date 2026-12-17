@@ -77,7 +77,7 @@ export function texteInstallation(version, raison) {
   const constat =
     raison === 'absent'
       ? 'Cette carte ne semble pas avoir MicroPython.'
-      : 'La version de MicroPython de cette carte est plus ancienne que celle du wiki.';
+      : 'La version de MicroPython de cette carte est plus ancienne que celle attendue.';
   return `${constat} Installer MicroPython ${version} pour essayer cet exemple.`;
 }
 
