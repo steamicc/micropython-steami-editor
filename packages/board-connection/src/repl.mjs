@@ -55,6 +55,10 @@ export const DELAIS = Object.freeze({
   arret: 1000,
 });
 
+// Message quand la flash de la carte (/flash) n'a plus de place.
+export const TEXTE_FLASH_PLEINE =
+  'La mémoire de la carte est pleine : supprimer des fichiers de la carte, puis réessayer.';
+
 const CTRL_A = 0x01;
 const CTRL_B = 0x02;
 const CTRL_D = 0x04;
@@ -66,6 +70,39 @@ const REDEMARRAGE = 'soft reboot';
 // Noms acceptés dans /ram : simples, sans dossier, sans guillemet.
 const NOM_FICHIER = /^[A-Za-z0-9_][A-Za-z0-9_.-]*$/;
 
+// Chemins acceptés pour les fichiers de la carte : absolus, sous /flash,
+// segments simples (pas de « .. », pas de guillemet ni d'espace).
+const CHEMIN_FLASH = /^\/flash(?:\/[A-Za-z0-9_.-]+)*$/;
+const DOSSIERS_RELATIFS = new Set(['.', '..']);
+
+// Tri par point de code (pas par unité UTF-16).
+function comparerNoms(a, b) {
+  const x = Array.from(a, (c) => c.codePointAt(0));
+  const y = Array.from(b, (c) => c.codePointAt(0));
+  for (let i = 0; i < Math.min(x.length, y.length); i++) {
+    if (x[i] !== y[i]) return x[i] - y[i];
+  }
+  return x.length - y.length;
+}
+
+// Suffixes des fichiers de travail d'ecrireFichier : réservés, pour ne jamais
+// toucher un « main.py.bak » ou un « main.py.tmp » de l'élève. Comparés sans
+// tenir compte de la casse : le FAT de la carte l'ignore.
+const SUFFIXE_TEMPORAIRE = '.steami-tmp';
+const SUFFIXE_SAUVEGARDE = '.steami-bak';
+const SUFFIXES_RESERVES = [SUFFIXE_TEMPORAIRE, SUFFIXE_SAUVEGARDE];
+
+function verifierChemin(chemin, { fichier }) {
+  const valide =
+    typeof chemin === 'string' &&
+    CHEMIN_FLASH.test(chemin) &&
+    !chemin.split('/').some((segment) => DOSSIERS_RELATIFS.has(segment)) &&
+    (!fichier || chemin !== '/flash') &&
+    !SUFFIXES_RESERVES.some((suffixe) => chemin.toLowerCase().endsWith(suffixe));
+  if (!valide) throw new ErreurLecteur(`Chemin refusé : « ${chemin} ».`);
+  return chemin;
+}
+
 // Au-delà, les octets les plus anciens du tampon de réception sont oubliés
 // (une carte qui inonde la liaison pendant une attente).
 const LIMITE_TAMPON = 256 * 1024;
@@ -73,6 +110,13 @@ const GARDE_TAMPON = 64 * 1024;
 
 const encodeur = new TextEncoder();
 const octetsDe = (texte) => encodeur.encode(texte);
+// Texte (UTF-8), ArrayBuffer, vue ou suite d'octets.
+const octetsDeContenu = (contenu) =>
+  typeof contenu === 'string'
+    ? octetsDe(contenu)
+    : contenu instanceof ArrayBuffer
+      ? new Uint8Array(contenu)
+      : Uint8Array.from(contenu);
 
 // La bannière de démarrage de MicroPython : « MicroPython v1.29.0 on … » ou,
 // pour un firmware compilé hors release, « MicroPython c0ed7d70da-dirty on … ».
@@ -211,6 +255,110 @@ del _ecrire_ram
 `;
 }
 
+// Fichiers de la carte : le chemin a été vérifié (verifierChemin), il ne
+// contient ni guillemet ni antislash ; le contenu passe toujours en base64.
+const codeListe = (dossier) => `def _lister():
+    import os, json
+    d = '${dossier}'
+    r = []
+    for e in os.ilistdir('${dossier}'):
+        est_dossier = e[1] == 0x4000
+        taille = 0 if est_dossier else os.stat(d + '/' + e[0])[6]
+        r.append({'nom': e[0], 'taille': taille, 'dossier': est_dossier})
+    print(json.dumps(r))
+_lister()
+del _lister
+`;
+
+const codeLecture = (chemin, debut, taille) => `def _lire():
+    import binascii
+    with open('${chemin}', 'rb') as f:
+        f.seek(${debut})
+        print(binascii.b2a_base64(f.read(${taille})).decode().strip())
+_lire()
+del _lire
+`;
+
+const codeEcritureFlash = (chemin, morceau, mode) => `def _ecrire():
+    import binascii
+    with open('${chemin}', '${mode}') as f:
+        f.write(binascii.a2b_base64('${base64(morceau)}'))
+_ecrire()
+del _ecrire
+`;
+
+// Remplacement d'un fichier en quatre commandes, qui laissent toujours une
+// copie complète sur la carte (le FAT de /flash refuse de renommer vers un
+// fichier existant) : « chemin » -> « chemin.steami-bak », « chemin.steami-tmp » ->
+// « chemin », puis « chemin.steami-bak » est supprimé.
+// Avant l'écriture : reprend une coupure survenue entre les deux renommages
+// (« chemin.steami-bak » sans « chemin » : on le remet), retire un « chemin.steami-bak »
+// périmé (« chemin » est alors complet) et un « chemin.steami-tmp » interrompu.
+const codePreparation = (cible) => `def _preparer():
+    import os
+    def existe(p):
+        try:
+            os.stat(p)
+            return True
+        except OSError:
+            return False
+    if existe('${cible}.steami-bak'):
+        if existe('${cible}'):
+            os.remove('${cible}.steami-bak')
+        else:
+            os.rename('${cible}.steami-bak', '${cible}')
+    if existe('${cible}.steami-tmp'):
+        os.remove('${cible}.steami-tmp')
+_preparer()
+del _preparer
+`;
+
+const codeSauvegarde = (cible) => `def _sauvegarder():
+    import os
+    try:
+        os.stat('${cible}')
+    except OSError:
+        return
+    os.rename('${cible}', '${cible}.steami-bak')
+_sauvegarder()
+del _sauvegarder
+`;
+
+const codeInstallation = (cible) => `def _installer():
+    import os
+    os.rename('${cible}.steami-tmp', '${cible}')
+_installer()
+del _installer
+`;
+
+const codePurge = (cible) => `def _purger():
+    import os
+    try:
+        os.remove('${cible}.steami-bak')
+    except OSError:
+        pass
+_purger()
+del _purger
+`;
+
+const codeSuppression = (chemin) => `def _supprimer():
+    import os
+    os.remove('${chemin}')
+_supprimer()
+del _supprimer
+`;
+
+// Nettoyage après un échec d'écriture : le fichier temporaire peut ne pas exister.
+const codeNettoyage = (chemin) => `def _nettoyer():
+    import os
+    try:
+        os.remove('${chemin}')
+    except OSError:
+        pass
+_nettoyer()
+del _nettoyer
+`;
+
 // La version de la release, gravée dans le firmware par micropython-steami-lib
 // (steami/version.py) ; null pour un firmware qui ne l'a pas.
 const CODE_VERSION = `def _version():
@@ -239,6 +387,7 @@ export function creerRepl({
   paquet = PAQUET,
   pause = PAUSE_MS,
   delais = {},
+  morceau = MORCEAU_FICHIER,
 }) {
   const d = { ...DELAIS, ...delais };
   const tampon = new Tampon();
@@ -293,6 +442,20 @@ export function creerRepl({
       }
       cette.verifier();
     });
+  }
+
+  // Attend l'annonce d'un redémarrage logiciel : « soft reboot » (écrit avant
+  // de lancer main.py) ou la bannière de MicroPython.
+  function attendreRedemarrage() {
+    const decodeur = new TextDecoder();
+    return attendreQue(
+      () => {
+        if (tampon.chercher(octetsDe(REDEMARRAGE)) >= 0) return true;
+        return BANNIERE.test(decodeur.decode(tampon.octets)) ? true : undefined;
+      },
+      d.reponse,
+      'le redémarrage',
+    );
   }
 
   function attendreOctets(n, quoi) {
@@ -352,6 +515,19 @@ export function creerRepl({
     op.promesse = promesse;
     file = promesse.catch(() => {});
     return promesse;
+  }
+
+  // Comme enFile, mais un arrêt demandé (KeyboardInterrupt pendant une
+  // commande interne) n'est pas une erreur de la carte : ArretDemande.
+  function enFileArretable(travail) {
+    return enFile(async (op) => {
+      try {
+        return await travail(op);
+      } catch (err) {
+        if (op.arretDemande && err instanceof ErreurLecteur) throw new ArretDemande();
+        throw err;
+      }
+    });
   }
 
   async function entrerBrut(op) {
@@ -497,7 +673,9 @@ export function creerRepl({
   }
 
   // Commande interne : sortie renvoyée, erreur de la carte levée en français.
-  async function commande(op, code, quoi) {
+  // plein : texte levé si la carte répond « OSError 28 » (par défaut, celui du
+  // disque en RAM).
+  async function commande(op, code, quoi, { plein } = {}) {
     let sortie = '';
     const { erreur } = await executerBrut(
       op,
@@ -513,8 +691,14 @@ export function creerRepl({
       // Le lecteur n'y peut rien (bloc trop gros pour le disque en RAM,
       // commande du paquet refusée) : le message dit à qui le signaler.
       if (/OSError: (28|\[Errno 28\])/.test(ligne)) {
+        if (plein) throw new ErreurLecteur(plein);
         throw new ErreurLecteur(
           `${impossible} : le disque en RAM de la carte est plein (${BLOCS_RAM / 2} ko). ${SIGNALER}`,
+        );
+      }
+      if (/OSError: (2|\[Errno 2\])(?!\d)/.test(ligne)) {
+        throw new ErreurLecteur(
+          `${impossible} : le fichier ou le dossier n'existe pas sur la carte.`,
         );
       }
       throw new ErreurLecteur(`${impossible} sur la carte (${ligne}). ${SIGNALER}`);
@@ -567,7 +751,7 @@ export function creerRepl({
         new ErreurLecteur(`Nom de fichier refusé pour le disque en RAM : « ${nom} ».`),
       );
     }
-    const donnees = typeof contenu === 'string' ? octetsDe(contenu) : Uint8Array.from(contenu);
+    const donnees = octetsDeContenu(contenu);
     return enFile(async (op) => {
       try {
         await entrerBrut(op);
@@ -591,10 +775,171 @@ export function creerRepl({
     });
   }
 
+  // Contenu d'un fichier de la carte, lu par morceaux en base64.
+  function lireFichier(chemin) {
+    try {
+      verifierChemin(chemin, { fichier: true });
+    } catch (err) {
+      return Promise.reject(err);
+    }
+    return enFileArretable(async (op) => {
+      await entrerBrut(op);
+      const parties = [];
+      let total = 0;
+      for (;;) {
+        verifierArret(op);
+        const sortie = await commande(op, codeLecture(chemin, total, morceau), `lire ${chemin}`);
+        let octets;
+        try {
+          octets = Uint8Array.from(atob(sortie.trim()), (c) => c.charCodeAt(0));
+        } catch {
+          throw erreurProtocole('contenu du fichier');
+        }
+        parties.push(octets);
+        total += octets.length;
+        if (octets.length < morceau) break;
+      }
+      const tout = new Uint8Array(total);
+      let i = 0;
+      for (const partie of parties) {
+        tout.set(partie, i);
+        i += partie.length;
+      }
+      return tout;
+    });
+  }
+
+  // Remplace un fichier de la carte sans jamais le laisser à moitié écrit ni
+  // sans copie complète : le contenu va dans « <chemin>.steami-tmp » par morceaux,
+  // l'ancien fichier passe en « <chemin>.steami-bak », le .steami-tmp prend sa place, puis
+  // le .steami-bak est supprimé. Une coupure entre les deux renommages est réparée
+  // par l'écriture suivante (voir codePreparation).
+  // contenu : texte (encodé en UTF-8) ou octets.
+  function ecrireFichier(chemin, contenu) {
+    try {
+      verifierChemin(chemin, { fichier: true });
+    } catch (err) {
+      return Promise.reject(err);
+    }
+    const temporaire = `${chemin}.steami-tmp`;
+    const donnees = octetsDeContenu(contenu);
+    const options = { plein: TEXTE_FLASH_PLEINE };
+    return enFile(async (op) => {
+      // Une fois l'ancien fichier renommé, on ne supprime plus rien en cas
+      // d'erreur : le .steami-bak et le .steami-tmp sont tout ce qui reste.
+      let sauvegardeEnvoyee = false;
+      try {
+        await entrerBrut(op);
+        await commande(op, codePreparation(chemin), `écrire ${chemin}`, options);
+        let i = 0;
+        do {
+          verifierArret(op);
+          const tranche = donnees.subarray(i, i + morceau);
+          await commande(
+            op,
+            codeEcritureFlash(temporaire, tranche, i === 0 ? 'wb' : 'ab'),
+            `écrire ${chemin}`,
+            options,
+          );
+          i += morceau;
+        } while (i < donnees.length);
+        verifierArret(op);
+        sauvegardeEnvoyee = true;
+        await commande(op, codeSauvegarde(chemin), `écrire ${chemin}`, options);
+        await commande(op, codeInstallation(chemin), `écrire ${chemin}`, options);
+      } catch (err) {
+        if (op.arretDemande && err instanceof ErreurLecteur) throw new ArretDemande();
+        // Refus de la carte (disque plein…) pendant l'écriture : libère la
+        // place du fichier temporaire, sans masquer l'erreur d'origine.
+        if (!sauvegardeEnvoyee && err instanceof ErreurLecteur && !(err instanceof ErreurDelai)) {
+          try {
+            await commande(op, codeNettoyage(temporaire), `supprimer ${temporaire}`);
+          } catch {
+            // sans effet : l'erreur d'origine est la seule utile
+          }
+        }
+        throw err;
+      }
+      // Le fichier est en place ; un .steami-bak qui reste sera retiré à la prochaine écriture.
+      try {
+        await commande(op, codePurge(chemin), `supprimer ${chemin}.steami-bak`);
+      } catch (err) {
+        // Le fichier est installé : une purge sans réponse ne change pas le résultat.
+        if (!(err instanceof ErreurLecteur)) throw err;
+      }
+    });
+  }
+
+  // Liste un dossier de la carte, triée par nom.
+  function listerFichiers(dossier = '/flash') {
+    try {
+      verifierChemin(dossier, { fichier: false });
+    } catch (err) {
+      return Promise.reject(err);
+    }
+    return enFileArretable(async (op) => {
+      await entrerBrut(op);
+      const sortie = await commande(op, codeListe(dossier), `lister ${dossier}`);
+      let liste;
+      try {
+        liste = JSON.parse(sortie.trim());
+      } catch {
+        throw erreurProtocole('liste des fichiers');
+      }
+      const valide =
+        Array.isArray(liste) &&
+        liste.every(
+          (f) =>
+            f &&
+            typeof f.nom === 'string' &&
+            Number.isFinite(f.taille) &&
+            typeof f.dossier === 'boolean',
+        );
+      if (!valide) throw erreurProtocole('liste des fichiers');
+      return liste
+        .map(({ nom, taille, dossier: estDossier }) => ({ nom, taille, dossier: estDossier }))
+        .sort((a, b) => comparerNoms(a.nom, b.nom));
+    });
+  }
+
+  function supprimerFichier(chemin) {
+    try {
+      verifierChemin(chemin, { fichier: true });
+    } catch (err) {
+      return Promise.reject(err);
+    }
+    return enFileArretable(async (op) => {
+      await entrerBrut(op);
+      await commande(op, codeSuppression(chemin), `supprimer ${chemin}`);
+    });
+  }
+
+  // Redémarrage logiciel en REPL normal (Ctrl-B puis Ctrl-D) : contrairement à
+  // remettreAZero, il relance boot.py puis main.py. La carte doit être au
+  // repos (REPL brut ou normal, sans programme en cours : arreter() d'abord).
+  // true dès que la carte annonce le redémarrage (« soft reboot », écrit avant
+  // de lancer main.py) ou que la bannière revient : un main.py qui ne finit
+  // pas retarde la bannière, pas l'annonce. false si rien n'arrive à temps.
+  function redemarrerLogiciel() {
+    return enFile(async () => {
+      rawPaste = null; // un redémarrage peut suivre une mise à jour du firmware
+      try {
+        await envoyer([CTRL_B]);
+        await attendreMotif(INVITE, d.reponse, 'l’invite >>>');
+        await envoyer([CTRL_D]);
+        await attendreRedemarrage();
+        return true;
+      } catch (err) {
+        if (err instanceof ErreurDelai) return false;
+        throw err;
+      }
+    });
+  }
+
   // Version de la release gravée dans le firmware (« v0.29.0 », « dev »), ou
   // null si le firmware ne la donne pas (antérieur à steami.version).
   function lireVersion() {
-    return enFile(async (op) => {
+    return enFileArretable(async (op) => {
       await entrerBrut(op);
       const sortie = await commande(op, CODE_VERSION, 'lire la version du firmware');
       let version;
@@ -667,5 +1012,16 @@ export function creerRepl({
     return remise;
   }
 
-  return { interrompre, executer, ecrireFichierRam, lireVersion, arreter };
+  return {
+    interrompre,
+    executer,
+    ecrireFichierRam,
+    listerFichiers,
+    lireFichier,
+    ecrireFichier,
+    supprimerFichier,
+    redemarrerLogiciel,
+    lireVersion,
+    arreter,
+  };
 }
