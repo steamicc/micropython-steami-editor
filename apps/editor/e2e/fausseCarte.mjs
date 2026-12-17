@@ -2,12 +2,18 @@
 // the page before the application starts, and everything else is the real code
 // (connection, raw REPL, run). No USB device is ever touched.
 //
-// options: version (steami.version, null without it), muette (no MicroPython),
-// fichiers ({ name: text } at the root of /flash).
-// window.__carte: { journal: { codes, flashs, connexions }, debrancher() }.
+// options: version (steami.version, null without it; the pinned one by default),
+// muette (no MicroPython), fichiers ({ name: text } at the root of /flash),
+// flashEchoue, dureeFlash (ms), dureeLecture (ms, to read one file).
+// window.__carte: { journal: { codes, flashs, connexions, lectures }, debrancher() }.
+import epinglage from '../epinglage/firmware.json' with { type: 'json' };
+
 export function installerFausseCarte(page, options = {}) {
   return page.addInitScript(simuler, {
-    version: 'v0.74.0',
+    version: epinglage.version,
+    epinglee: epinglage.version,
+    dureeFlash: 300,
+    dureeLecture: 0,
     muette: false,
     fichiers: {},
     ...options,
@@ -22,7 +28,7 @@ function simuler(options) {
   const INVITE_BRUT = 'raw REPL; CTRL-B to exit\r\n>';
   const FENETRE = 128;
   const etat = { ...options };
-  const journal = { codes: [], flashs: [], connexions: 0 };
+  const journal = { codes: [], flashs: [], connexions: 0, lectures: [] };
   const encodeur = new TextEncoder();
   const appareil = {
     vendorId: 0x0d28,
@@ -60,7 +66,10 @@ function simuler(options) {
     }
     if (code.includes('_lire()')) {
       const nom = /\/flash\/([^']+)'/.exec(code)[1];
-      return finir(`${base64(etat.fichiers[nom])}\r\n`);
+      journal.lectures.push(nom);
+      mode = 'execution'; // Ctrl-C stops it
+      boucle = setTimeout(() => finir(`${base64(etat.fichiers[nom])}\r\n`), etat.dureeLecture);
+      return undefined;
     }
     if (code.includes('_ram()')) return finir('');
     journal.codes.push(code);
@@ -157,11 +166,13 @@ function simuler(options) {
     async reset() {}
     async flash(donnees) {
       for (const p of [0.25, 0.5, 1]) {
+        if (!branchee) throw new Error('transferOut: the device was disconnected');
+        if (etat.flashEchoue && p > 0.25) throw new Error('Flash error');
         this.progres(p);
-        await new Promise((r) => setTimeout(r, 100));
+        await new Promise((r) => setTimeout(r, etat.dureeFlash / 3));
       }
       journal.flashs.push(donnees.byteLength);
-      Object.assign(etat, { muette: false, version: 'v0.74.0', fichiers: {} });
+      Object.assign(etat, { muette: false, version: etat.epinglee, fichiers: {} });
       mode = 'normal';
       emettre(BANNIERE, '>>> ');
     }

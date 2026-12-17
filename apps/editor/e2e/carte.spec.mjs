@@ -1,12 +1,14 @@
 import { expect, test } from '@playwright/test';
 import { unzipSync } from 'fflate';
-import { readFile } from 'node:fs/promises';
+import { readFile, stat } from 'node:fs/promises';
 import epinglage from '../epinglage/firmware.json' with { type: 'json' };
 import { installerFausseCarte } from './fausseCarte.mjs';
 
 const SANS_WEBUSB =
   "Ce navigateur ne sait pas parler à la carte : utiliser Chrome ou Edge. L'édition, l'enregistrement et le partage restent disponibles.";
 const FICHIER = `steami-micropython-firmware-${epinglage.version}.bin`;
+const FIRMWARE_SERVI = new URL(`../dist/firmware/${FICHIER}`, import.meta.url);
+const ANCIENNE = 'v0.1.0';
 
 const bouton = (page, name) => page.getByRole('button', { name, exact: true });
 const sortie = (page) => page.getByRole('region', { name: 'Sortie du programme' });
@@ -192,8 +194,11 @@ test('no MicroPython: nothing is installed without a yes', async ({ page }) => {
   await bouton(page, 'Essayer').click();
   const question = page.getByRole('dialog', { name: 'Installer MicroPython' });
   await expect(question).toBeVisible({ timeout: 20_000 });
-  await expect(question).toContainText("l'installation efface les fichiers enregistrés");
-  await expect(question).toContainText('ne peut pas copier les fichiers');
+  await expect(question).toContainText(
+    'efface tout ce que contient la carte, le programme présent',
+  );
+  await expect(question).toContainText('L’éditeur ne peut pas les copier');
+  await expect(question).not.toContainText('Les copier avant de continuer');
   await expect(bouton(question, 'Annuler')).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(question).toHaveCount(0);
@@ -205,7 +210,7 @@ test('no MicroPython: nothing is installed without a yes', async ({ page }) => {
 
 test('an older MicroPython: files downloaded, install, then the program runs', async ({ page }) => {
   await installerFausseCarte(page, {
-    version: 'v0.73.0',
+    version: ANCIENNE,
     fichiers: { 'main.py': "print('ancien °')", 'mes notes.txt': 'x' },
   });
   await ouvrir(page);
@@ -213,6 +218,7 @@ test('an older MicroPython: files downloaded, install, then the program runs', a
   await bouton(page, 'Essayer').click();
   const question = page.getByRole('dialog', { name: 'Installer MicroPython' });
   await expect(question).toBeVisible();
+  await expect(bouton(question, 'Annuler')).toBeFocused();
   const telechargement = page.waitForEvent('download');
   await bouton(question, 'Télécharger les fichiers de la carte d’abord').click();
   const archive = unzipSync(await readFile(await (await telechargement).path()));
@@ -224,5 +230,135 @@ test('an older MicroPython: files downloaded, install, then the program runs', a
   await expect(page.getByRole('progressbar')).toBeVisible();
   await expect(sortie(page)).toContainText('installe');
   // The .bin served by the site went to the board, whole.
-  expect((await journal(page)).flashs).toEqual([568020]);
+  expect((await journal(page)).flashs).toEqual([(await stat(FIRMWARE_SERVI)).size]);
+});
+
+// Opens the install question over an older MicroPython.
+async function demanderInstallation(page, options = {}) {
+  await installerFausseCarte(page, { version: ANCIENNE, ...options });
+  await ouvrir(page);
+  await ecrire(page, "print('installe')");
+  await bouton(page, 'Essayer').click();
+  const question = page.getByRole('dialog', { name: 'Installer MicroPython' });
+  await expect(question).toBeVisible();
+  return question;
+}
+
+const installer = (question) =>
+  bouton(question, `Installer MicroPython ${epinglage.version}`).click();
+
+test('Annuler stops the copy of the files', async ({ page }) => {
+  const question = await demanderInstallation(page, {
+    fichiers: { 'a.py': 'a', 'b.py': 'b', 'c.py': 'c' },
+    dureeLecture: 1000,
+  });
+  let telecharge = false;
+  page.on('download', () => (telecharge = true));
+  await bouton(question, 'Télécharger les fichiers de la carte d’abord').click();
+  await expect(question).toContainText('Lecture de a.py');
+  await expect.poll(async () => (await journal(page)).lectures).toEqual(['a.py']);
+  await bouton(question, 'Annuler').click();
+  await expect(question).toHaveCount(0);
+  await page.waitForTimeout(1200);
+  expect((await journal(page)).lectures).toEqual(['a.py']);
+  expect(telecharge).toBe(false);
+  // The board is free again at once.
+  await bouton(page, 'Essayer').click();
+  await expect(question).toBeVisible();
+});
+
+test('a file that is not the pinned firmware is never flashed', async ({ page }) => {
+  await page.route('**/firmware/*.bin', (route) =>
+    route.fulfill({ contentType: 'text/html', body: '<html>filtre</html>' }),
+  );
+  const question = await demanderInstallation(page);
+  await installer(question);
+  await expect(page.getByText(/n’est pas celui attendu .* rien n’a été installé/)).toBeVisible();
+  await expect(bouton(page, 'Essayer')).toBeEnabled();
+  expect((await journal(page)).flashs).toEqual([]);
+});
+
+test('closing the tab during the install asks first', async ({ page }) => {
+  const question = await demanderInstallation(page, { dureeFlash: 3000 });
+  await installer(question);
+  await expect(page.getByRole('progressbar')).toBeVisible();
+  await expect(bouton(page, 'Arrêter')).toBeDisabled();
+  const demande = page.waitForEvent('dialog');
+  await page.close({ runBeforeUnload: true });
+  const dialogue = await demande;
+  expect(dialogue.type()).toBe('beforeunload');
+  await dialogue.dismiss();
+  await expect(sortie(page)).toContainText('installe');
+});
+
+for (const [nom, options, couper] of [
+  ['the flash fails', { flashEchoue: true }, async () => {}],
+  [
+    'the board is unplugged',
+    { dureeFlash: 3000 },
+    (page) => page.evaluate(() => window.__carte.debrancher()),
+  ],
+]) {
+  test(`during the install, ${nom}: the message says how to start again`, async ({ page }) => {
+    const question = await demanderInstallation(page, options);
+    await installer(question);
+    if (!options.flashEchoue) await expect(page.getByRole('progressbar')).toBeVisible();
+    await couper(page);
+    await expect(page.getByText(/n’est pas allée au bout/)).toBeVisible();
+    await expect(bouton(page, 'Essayer')).toBeEnabled();
+    expect((await journal(page)).flashs).toEqual([]);
+    expect((await journal(page)).codes).toEqual([]);
+  });
+}
+
+test('a double click on Essayer runs the program once', async ({ page }) => {
+  await installerFausseCarte(page);
+  await ouvrir(page);
+  await ecrire(page, "print('une fois')");
+  await bouton(page, 'Essayer').dblclick();
+  await expect(page.getByText('Programme terminé.')).toBeVisible();
+  expect((await journal(page)).codes).toHaveLength(1);
+});
+
+test('Arrêter while the board is being looked for cancels the run', async ({ page }) => {
+  await installerFausseCarte(page, { muette: true });
+  await ouvrir(page);
+  await bouton(page, 'Essayer').click();
+  await expect(page.getByText('Recherche de MicroPython sur la carte…')).toBeVisible();
+  await bouton(page, 'Arrêter').click();
+  await expect(page.getByText('Essai annulé.')).toBeVisible();
+  await expect(bouton(page, 'Essayer')).toBeEnabled();
+  await page.waitForTimeout(2500);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+});
+
+test('scrolled up, the output stays still; back down, it follows again', async ({ page }) => {
+  await installerFausseCarte(page);
+  await ouvrir(page);
+  await ecrire(page, "while True: print('tour')");
+  await bouton(page, 'Essayer').click();
+  const lignes = async () => (await sortie(page).textContent()).split('\n').length;
+  await expect.poll(lignes).toBeGreaterThan(40);
+  await sortie(page).evaluate((el) => (el.scrollTop = 0));
+  await expect(page.getByText(/affichage en pause/)).toBeVisible();
+  const avant = await lignes();
+  await page.waitForTimeout(300);
+  expect(await lignes()).toBe(avant);
+  await sortie(page).evaluate((el) => (el.scrollTop = el.scrollHeight));
+  await expect(page.getByText(/affichage en pause/)).toHaveCount(0);
+  await expect.poll(lignes).toBeGreaterThan(avant);
+});
+
+test('a console that gets smaller keeps following the output', async ({ page }) => {
+  await installerFausseCarte(page);
+  await ouvrir(page);
+  await ecrire(page, "while True: print('tour')");
+  await bouton(page, 'Essayer').click();
+  const lignes = async () => (await sortie(page).textContent()).split('\n').length;
+  await expect.poll(lignes).toBeGreaterThan(30);
+  await page.setViewportSize({ width: 1280, height: 560 });
+  await page.waitForTimeout(100);
+  const avant = await lignes();
+  await expect.poll(lignes).toBeGreaterThan(avant + 10);
+  await expect(page.getByText(/affichage en pause/)).toHaveCount(0);
 });
