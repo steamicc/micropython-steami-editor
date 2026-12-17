@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Bandeau } from './disposition/Bandeau.jsx';
 import { Disposition } from './disposition/Disposition.jsx';
 import { basculer, ecrirePreferences, lirePreferences } from './disposition/preferences.mjs';
-import { ActionsProjet } from './code/ActionsProjet.jsx';
+import { ActionsProjet } from './projet/ActionsProjet.jsx';
 import { Avis } from './code/Avis.jsx';
 import { Editeur } from './code/Editeur.jsx';
 import { ID_VOLET_CODE, Onglets, idOnglet } from './code/Onglets.jsx';

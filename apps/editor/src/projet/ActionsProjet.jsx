@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { TEXTES } from '../textes/fr.mjs';
-import { depuisFichier, ErreurArchive, pourTelechargement } from '../projet/archive.mjs';
-import { dateRelative } from '../projet/dateRelative.mjs';
-import { encoderPartage, LIMITE_LIEN } from '../projet/partage.mjs';
-import { Modale } from './Dialogues.jsx';
+import { depuisFichier, ErreurArchive, pourTelechargement } from './archive.mjs';
+import { dateRelative } from './dateRelative.mjs';
+import { encoderPartage, LIMITE_LIEN } from './partage.mjs';
+import { Modale } from '../code/Dialogues.jsx';
 
 // Downloads the project: main.py alone as a .py, otherwise a .zip.
 function telecharger(projet) {
