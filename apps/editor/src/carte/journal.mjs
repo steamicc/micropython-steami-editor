@@ -87,7 +87,7 @@ export function sessionAvecJournal(session, journal) {
       value(id) {
         journal.vider();
         const jeton = session.commencer(id);
-        session.retenir({ installationCoupee: false });
+        session.retenir({ installationCoupee: false, programmeParti: false });
         return jeton;
       },
     },

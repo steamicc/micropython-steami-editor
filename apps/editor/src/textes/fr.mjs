@@ -67,12 +67,14 @@ export const TEXTES = {
   essayer: 'Essayer',
   essayerTitre: 'Lancer le programme en mémoire, sans l’enregistrer sur la carte',
   arreter: 'Arrêter',
+  // The very message of the package for a run given up before its program.
+  essaiAnnule: 'Essai annulé.',
   envoyer: 'Envoyer sur la carte',
   envoyerBientot: 'Pas encore disponible dans cette version préliminaire',
   // Keys: why the board is out of reach (etatNavigateur).
   carteInaccessible: {
     absent:
-      "Ce navigateur ne sait pas parler à la carte : utiliser Chrome ou Edge. L'édition, l'enregistrement et le partage restent disponibles.",
+      'Ce navigateur ne sait pas parler à la carte : utiliser Chrome ou Edge. L’édition, l’enregistrement et le partage restent disponibles.',
     iframe:
       'La page est affichée à l’intérieur d’une autre, où l’accès à la carte est interdit : l’ouvrir dans son propre onglet. L’édition, l’enregistrement et le partage restent disponibles.',
   },

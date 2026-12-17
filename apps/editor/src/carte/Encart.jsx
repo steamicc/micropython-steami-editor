@@ -47,7 +47,7 @@ function Installation({ donnees, repl, onRepondre }) {
       if (ignores.length) phrases.push(TEXTES.copieIgnores(ignores));
       setCopie({ texte: phrases.join(' ') });
     } catch (err) {
-      if (!controleur.signal.aborted) setCopie({ texte: err.message, erreur: true });
+      if (!controleur.signal.aborted) setCopie({ texte: adapterTexte(err.message), erreur: true });
     } finally {
       abandon.current = null;
     }
@@ -62,11 +62,13 @@ function Installation({ donnees, repl, onRepondre }) {
           <p className="dialogue-message">
             {adapterTexte(texteInstallation(donnees.version, donnees.raison))}
           </p>
-          <p className="dialogue-message">{TEXTE_DUREE_INSTALLATION}</p>
+          <p className="dialogue-message">{adapterTexte(TEXTE_DUREE_INSTALLATION)}</p>
           <p className="dialogue-message">
-            <strong>{lisible ? TEXTE_EFFACEMENT : TEXTES.effacementSansCopie}</strong>
+            <strong>{lisible ? adapterTexte(TEXTE_EFFACEMENT) : TEXTES.effacementSansCopie}</strong>
           </p>
-          {donnees.autreCause && <p className="dialogue-message">{TEXTE_AUTRE_CAUSE}</p>}
+          {donnees.autreCause && (
+            <p className="dialogue-message">{adapterTexte(TEXTE_AUTRE_CAUSE)}</p>
+          )}
           {lisible && (
             <button
               type="button"

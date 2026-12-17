@@ -20,8 +20,9 @@ export function Console({ generation, enCours, onEffacer, ...recu }) {
   // Paused on an error already received, the reader may go up and read again.
   const enPause = arret?.generation === generation && arret.traceback === recu.traceback;
   const fige = enPause ? arret : null;
-  // Told only when something is out of sight, the program running or not.
-  const cache = enPause && arret.sortie !== recu.sortie;
+  // Told while the program runs (an output that repeats itself hides new lines
+  // under the same text), then as long as something is out of sight.
+  const cache = enPause && (enCours || arret.sortie !== recu.sortie);
   const { sortie, traceback } = fige ?? recu;
   useLayoutEffect(() => {
     const el = ref.current;

@@ -6,7 +6,7 @@
 // muette (no MicroPython), fichiers ({ name: text } at the root of /flash),
 // flashEchoue, dureeFlash (ms), dureeLecture (ms, to read one file).
 // window.__carte: { journal: { codes, flashs, connexions, lectures }, debrancher(),
-// echouer() } (the program that runs ends on a Python error).
+// echouer() (the program that runs ends on a Python error), imprimer(text) }.
 import epinglage from '../epinglage/firmware.json' with { type: 'json' };
 
 export function installerFausseCarte(page, options = {}) {
@@ -47,6 +47,7 @@ function simuler(options) {
   let entete = [];
   let recus = 0;
   let boucle = null;
+  let ajout = '';
 
   const emettre = (...parties) => {
     for (const p of parties) file.push(...(typeof p === 'string' ? encodeur.encode(p) : p));
@@ -76,7 +77,8 @@ function simuler(options) {
     }
     if (code.includes('_ram()')) return finir('');
     journal.codes.push(code);
-    const sortie = [...code.matchAll(/print\('([^']*)'\)/g)].map((m) => `${m[1]}\r\n`).join('');
+    const sortie =
+      ajout + [...code.matchAll(/print\('([^']*)'\)/g)].map((m) => `${m[1]}\r\n`).join('');
     if (code.includes('while True')) {
       mode = 'execution';
       const tour = () => emettre(sortie);
@@ -124,6 +126,10 @@ function simuler(options) {
       if (o === 4) {
         emettre([4]);
         executer(new TextDecoder().decode(Uint8Array.from(ligne)));
+      } else if (o === 3) {
+        // Like pyexec.c: Ctrl-C ends the paste, the code does not run.
+        emettre([4]);
+        finir('', 'Traceback (most recent call last):\r\nKeyboardInterrupt: \r\n');
       } else {
         ligne.push(o);
         recus += 1;
@@ -190,6 +196,10 @@ function simuler(options) {
   });
   window.__carte = {
     journal,
+    // Added to the output of the next programs.
+    imprimer(texte) {
+      ajout = `${texte}\r\n`;
+    },
     echouer() {
       clearInterval(boucle);
       finir('', ERREUR_PYTHON);

@@ -7,8 +7,10 @@ import {
   essayer,
   estOccupee,
   peutArreter,
+  signalerDeconnexion,
   statutPastille,
 } from '@steamicc/board-connection/deroulement';
+import { creerRepl } from '@steamicc/board-connection/repl';
 import { peutDeconnecter } from '@steamicc/board-connection/carte-logique';
 import { TEXTES } from '../textes/fr.mjs';
 
@@ -75,14 +77,65 @@ export function peutArreterEssai(session) {
   return peutArreter(session.etat) || annulable(session);
 }
 
+const CTRL_D = 4;
+
+// The REPL of the package, which also notes in the session (programmeParti)
+// that the program left. The package says "programme" as soon as it hands the
+// code to the REPL, which still has to enter raw mode and send it: the program
+// only starts with the Ctrl-D that ends the code, a packet of its own.
+export function replSuivi({ ecrire, ecouter }, session) {
+  let lancement = false;
+  const repl = creerRepl({
+    ecrire: (octets) => {
+      if (lancement && octets.length === 1 && octets[0] === CTRL_D) {
+        lancement = false;
+        session.retenir({ programmeParti: true });
+      }
+      return ecrire(octets);
+    },
+    ecouter,
+  });
+  return {
+    ...repl,
+    async executer(code, options) {
+      lancement = true;
+      try {
+        return await repl.executer(code, options);
+      } finally {
+        lancement = false;
+      }
+    },
+  };
+}
+
+// Déconnecter, asked by the student: the status of the last run goes too. A
+// board unplugged keeps its message (useCarte). Refused while the board is
+// reserved: nothing changes.
+export async function deconnecterCarte({ carte, session }) {
+  const fin = carte.deconnecter();
+  // The state of the board changes at once; only its release takes time.
+  if (!carte.etat.connectee) {
+    signalerDeconnexion(session);
+    session.retenir({ message: null, erreur: null });
+  }
+  await fin;
+}
+
 // Arrêter: stops the program, or cancels a run being prepared, which then
-// sends nothing more to the board.
+// sends nothing more to the board. Stopped while its files or its code were
+// on their way, the program never ran: the run is cancelled too.
 export async function arreterEssai(session) {
   if (annulable(session)) {
     abandonnerBloc(session, ID_EDITEUR);
     return true;
   }
-  return arreter({ session });
+  const { jeton } = session;
+  const arretee = await arreter({ session });
+  // Read after the stop: the code may have left meanwhile. Unknown: "stopped".
+  if (arretee && session.etat.programmeParti === false) {
+    session.changer(jeton, { message: TEXTES.essaiAnnule });
+  }
+  return arretee;
 }
 
 // Which board buttons can be used. webusb: the browser can reach the board.
@@ -108,14 +161,14 @@ const DISQUE_PLEIN = /^(.*) : le disque en RAM de la carte est plein \((\d+) ko\
 
 // The texts of the package are written for the wiki, whose button is called
 // "Essayer sur la carte" under an example: the same texts, with the words of
-// the editor.
+// the editor, and its apostrophes (between two letters only: a quoted name keeps
+// its quotes). For every text of the package that is shown, never for what the
+// board prints.
 export function adapterTexte(texte) {
   if (typeof texte !== 'string') return texte;
   return texte
     .replaceAll('« Essayer sur la carte »', '« Essayer »')
     .replaceAll('cet exemple', 'ce programme')
-    .replace(
-      DISQUE_PLEIN,
-      (_, debut, taille) => `${debut} : ${TEXTES.projetTropGrosEssai(taille)}`,
-    );
+    .replace(DISQUE_PLEIN, (_, debut, taille) => `${debut} : ${TEXTES.projetTropGrosEssai(taille)}`)
+    .replace(/(?<=\p{L})'(?=\p{L})/gu, '’');
 }

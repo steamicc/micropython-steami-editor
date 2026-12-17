@@ -5,7 +5,7 @@ import epinglage from '../epinglage/firmware.json' with { type: 'json' };
 import { installerFausseCarte } from './fausseCarte.mjs';
 
 const SANS_WEBUSB =
-  "Ce navigateur ne sait pas parler à la carte : utiliser Chrome ou Edge. L'édition, l'enregistrement et le partage restent disponibles.";
+  'Ce navigateur ne sait pas parler à la carte : utiliser Chrome ou Edge. L’édition, l’enregistrement et le partage restent disponibles.';
 const FICHIER = `steami-micropython-firmware-${epinglage.version}.bin`;
 const FIRMWARE_SERVI = new URL(`../dist/firmware/${FICHIER}`, import.meta.url);
 const ANCIENNE = 'v0.1.0';
@@ -424,4 +424,103 @@ test('after the end, the reader can go up and read again, with no pause shown', 
   await expect(trace).not.toBeInViewport();
   await expect(trace).toHaveCount(1);
   await expect(page.getByText(PAUSE)).toHaveCount(0);
+});
+
+test('paused on an output that never changes, the note stays', async ({ page }) => {
+  await installerFausseCarte(page);
+  await ouvrir(page);
+  await ecrire(page, `while True: ${"print('t');".repeat(100)}`);
+  await bouton(page, 'Essayer').click();
+  // The journal is full: from now on its text is always the same.
+  await expect.poll(() => nbLignes(page), { timeout: 15_000 }).toBeGreaterThanOrEqual(2000);
+  await hautDeConsole(page);
+  await expect(page.getByText(PAUSE)).toBeVisible();
+  const absente = await page.evaluate(async () => {
+    let n = 0;
+    for (let i = 0; i < 60; i++) {
+      await new Promise((r) => requestAnimationFrame(r));
+      if (!document.querySelector('.console-note').textContent.includes('en pause')) n += 1;
+    }
+    return n;
+  });
+  expect(absente).toBe(0);
+});
+
+// Clicks on Arrêter as soon as the page says that the program runs: its code
+// is still on its way to the board.
+const arreterAuDepart = (page) =>
+  page.evaluate(
+    () =>
+      new Promise((resoudre) => {
+        const messages = document.querySelector('.messages-carte');
+        let nouveau = false;
+        const observateur = new MutationObserver(() => {
+          const encours = messages.textContent.includes('Programme en cours.');
+          if (!encours) nouveau = true;
+          if (!encours || !nouveau) return;
+          observateur.disconnect();
+          [...document.querySelectorAll('button')].find((b) => b.textContent === 'Arrêter').click();
+          resoudre();
+        });
+        observateur.observe(messages, { childList: true, subtree: true, characterData: true });
+        [...document.querySelectorAll('button')].find((b) => b.textContent === 'Essayer').click();
+      }),
+  );
+
+for (const precedent of [false, true]) {
+  test(`Arrêter before the program leaves${precedent ? ', after another one' : ''}: cancelled`, async ({
+    page,
+  }) => {
+    if (precedent) await lancerBoucle(page);
+    else {
+      await installerFausseCarte(page);
+      await ouvrir(page);
+    }
+    await ecrire(page, "while True: print('nouveau')");
+    await arreterAuDepart(page);
+    await expect(page.getByText('Essai annulé.')).toBeVisible();
+    await expect(page.getByText('Programme arrêté.')).toHaveCount(0);
+    const { codes } = await journal(page);
+    expect(codes.filter((c) => c.includes('nouveau'))).toEqual([]);
+
+    // The board is at rest: the next run starts.
+    await bouton(page, 'Essayer').click();
+    await expect(sortie(page)).toContainText('nouveau');
+  });
+}
+
+test('Déconnecter clears the status of the last run, the output stays', async ({ page }) => {
+  await installerFausseCarte(page);
+  await ouvrir(page);
+  await ecrire(page, "print('bonjour')");
+  await bouton(page, 'Essayer').click();
+  await expect(page.getByText('Programme terminé.')).toBeVisible();
+  await bouton(page, 'Déconnecter').click();
+  await expect(pastille(page)).toHaveText('Carte non connectée');
+  await expect(page.locator('.message-carte')).toHaveCount(0);
+  await expect(sortie(page)).toContainText('bonjour');
+
+  // During a program too.
+  await ecrire(page, "while True: print('tour')");
+  await bouton(page, 'Essayer').click();
+  await expect(sortie(page)).toContainText('tour');
+  await bouton(page, 'Déconnecter').click();
+  await expect(pastille(page)).toHaveText('Carte non connectée');
+  await expect(page.locator('.message-carte')).toHaveCount(0);
+});
+
+test('one kind of apostrophe in the texts, the output of the program left as it is', async ({
+  page,
+}) => {
+  const droite = /\p{L}'\p{L}/u;
+  const question = await demanderInstallation(page);
+  expect(await question.innerText()).toContain('L’installation dure moins d’une minute');
+  expect(await question.innerText()).not.toMatch(droite);
+  await installer(question);
+  await expect(page.getByText(/Installation de MicroPython \(moins d’une minute\)/)).toBeVisible();
+  await expect(page.getByText('Programme terminé.')).toBeVisible();
+  // "l'ecran" comes from the board.
+  await page.evaluate(() => window.__carte.imprimer("l'ecran"));
+  await bouton(page, 'Essayer').click();
+  await expect(sortie(page)).toContainText("l'ecran");
 });

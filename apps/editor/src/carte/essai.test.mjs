@@ -9,6 +9,7 @@ import {
   SESSION_INITIALE,
   TEXTE_CARTE_PERDUE,
   creerSession,
+  messageSession,
 } from '@steamicc/board-connection/deroulement';
 import { BLOCS_RAM } from '@steamicc/board-connection/repl';
 import { texteInstallation } from '@steamicc/board-connection/micropython-logique';
@@ -16,11 +17,13 @@ import {
   ID_EDITEUR,
   adapterTexte,
   arreterEssai,
+  deconnecterCarte,
   dependancesEssai,
   essayerProjet,
   etatBoutons,
   partiesDuProjet,
   peutArreterEssai,
+  replSuivi,
   statutBandeau,
 } from './essai.mjs';
 
@@ -317,6 +320,88 @@ test('the project run is kept with the session, not one refused meanwhile', asyn
   assert.deepEqual(session.etat.projet, { id: 'p1', nom: 'Distance' });
 });
 
+test('the texts of the package get the apostrophes of the editor, between letters only', () => {
+  assert.equal(
+    adapterTexte("L'installation n'a pas abouti : 'main.py' reste à l'écran."),
+    "L’installation n’a pas abouti : 'main.py' reste à l’écran.",
+  );
+});
+
+// A run whose REPL is the real one, over a board that only records the bytes:
+// after the pasted code, the single Ctrl-D is what starts it.
+test('the start of the program is the Ctrl-D that ends its code', async () => {
+  const session = creerSession();
+  session.retenir({ programmeParti: false });
+  let ecouteur;
+  const ecrits = [];
+  const repl = replSuivi(
+    {
+      ecrire: async (octets) => {
+        ecrits.push([...octets]);
+        const recu = [...octets].join();
+        const repondre = (texte) =>
+          setTimeout(() => ecouteur(Uint8Array.from(texte, (c) => c.charCodeAt(0))));
+        if (recu === '1') repondre('raw REPL; CTRL-B to exit\r\n>');
+        if (recu === '5,65,1') repondre('R\x01\x80\x00');
+        if (recu === '4') repondre('\x04\x04\x04>');
+        // The code itself does not start anything.
+        else assert.equal(session.etat.programmeParti, false);
+      },
+      ecouter: (fn) => {
+        ecouteur = fn;
+        return () => {};
+      },
+    },
+    session,
+  );
+  await repl.executer('x = 1');
+  assert.deepEqual(ecrits.at(-1), [4]);
+  assert.equal(session.etat.programmeParti, true);
+});
+
+test('stopped before the program left: the run is cancelled, not the program stopped', async () => {
+  for (const [programmeParti, message] of [
+    [false, 'Essai annulé.'],
+    [true, 'Programme arrêté.'],
+    [undefined, 'Programme arrêté.'], // unknown
+  ]) {
+    const { session, dependances } = preparer({ repl: { bloquer: true } });
+    const essai = essayerProjet(PROJET, dependances);
+    await etape(session, 'programme');
+    session.retenir({ programmeParti });
+    assert.equal(await arreterEssai(session), true);
+    await essai;
+    assert.equal(session.etat.message, message);
+  }
+});
+
+test('Déconnecter clears the status, even during a program; a board that leaves does not', () => {
+  for (const etat of [
+    { etape: 'fini', message: 'Programme terminé.' },
+    { etape: 'fini', erreur: 'Erreur.' },
+    { etape: 'programme' },
+  ]) {
+    const session = creerSession();
+    session.commencer(ID_EDITEUR);
+    session.retenir(etat);
+    const carte = {
+      etat: { connectee: true },
+      async deconnecter() {
+        carte.etat = { connectee: false };
+      },
+    };
+    deconnecterCarte({ carte, session });
+    assert.equal(messageSession(session.etat), null);
+    assert.equal(session.etat.erreur, null);
+    assert.equal(session.etat.etape, 'fini');
+  }
+  // Refused (a flash under way): nothing changes.
+  const session = creerSession();
+  session.retenir({ etape: 'fini', message: 'Programme terminé.' });
+  deconnecterCarte({ carte: { etat: { connectee: true }, async deconnecter() {} }, session });
+  assert.equal(session.etat.message, 'Programme terminé.');
+});
+
 test('a RAM disk too small is said in the words of the student', async () => {
   // The text of repl.mjs for an OSError 28.
   const source = await readFile(
@@ -327,6 +412,6 @@ test('a RAM disk too small is said in the words of the student', async () => {
   const texte = adapterTexte(
     `Impossible d'écrire a.py : le disque en RAM de la carte est plein (${BLOCS_RAM / 2} ko). Signaler le problème sur https://github.com/x.`,
   );
-  assert.match(texte, /^Impossible d'écrire a\.py : les fichiers du projet .* \(32 ko\)\./);
+  assert.match(texte, /^Impossible d’écrire a\.py : les fichiers du projet .* \(32 ko\)\./);
   assert.ok(!texte.includes('github'));
 });

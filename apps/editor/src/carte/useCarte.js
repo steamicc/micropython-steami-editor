@@ -10,13 +10,14 @@ import {
   sessionMicroPython,
   signalerDeconnexion,
 } from '@steamicc/board-connection/deroulement';
-import { creerRepl } from '@steamicc/board-connection/repl';
 import {
   ID_EDITEUR,
   arreterEssai,
+  deconnecterCarte,
   dependancesEssai,
   essayerProjet,
   peutArreterEssai,
+  replSuivi,
 } from './essai.mjs';
 import { carteVerifiee } from './firmware.mjs';
 import { creerJournal, sessionAvecJournal } from './journal.mjs';
@@ -37,10 +38,13 @@ export const URLS = Object.freeze({
 // One REPL per connection: essayer() creates it through the session, and the
 // later features (files of the board, interactive console) reuse it.
 const nouveauRepl = () =>
-  creerRepl({
-    ecrire: (octets) => carte.ecrireSerie(octets),
-    ecouter: (fn) => carte.ecouterSerie(fn),
-  });
+  replSuivi(
+    {
+      ecrire: (octets) => carte.ecrireSerie(octets),
+      ecouter: (fn) => carte.ecouterSerie(fn),
+    },
+    session,
+  );
 
 const dependances = dependancesEssai({
   carte: carteVerifiee(carte, {
@@ -109,7 +113,7 @@ export function useCarte() {
     session.retenir({ programmeLance: true, message: null, erreur: null });
     await carte.connecter(ID_EDITEUR, URLS.dapjs);
   }, []);
-  const deconnecter = useCallback(() => carte.deconnecter(), []);
+  const deconnecter = useCallback(() => deconnecterCarte({ carte, session }), []);
   const effacerConsole = useCallback(() => {
     journal.vider();
     session.retenir({ traceback: null });
