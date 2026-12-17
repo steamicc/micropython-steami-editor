@@ -8,7 +8,9 @@ import { Console } from './carte/Console.jsx';
 import { Encart } from './carte/Encart.jsx';
 import { MessagesCarte } from './carte/MessagesCarte.jsx';
 import { PanneauCarte } from './carte/PanneauCarte.jsx';
-import { etatBoutons, statutBandeau } from './carte/essai.mjs';
+import { SectionCarte } from './carte/SectionCarte.jsx';
+import { enEchange, etatBoutons, programmeTourne, statutBandeau } from './carte/essai.mjs';
+import { projetDepuisCarte } from './carte/fichiersCarte.mjs';
 import { URLS, useCarte } from './carte/useCarte.js';
 import { Avis } from './code/Avis.jsx';
 import { Editeur } from './code/Editeur.jsx';
@@ -17,6 +19,7 @@ import { PanneauFichiers } from './code/PanneauFichiers.jsx';
 import { conseilDejaVu, marquerConseilVu } from './projet/conseil.mjs';
 import { FICHIER_PRINCIPAL } from './projet/projet.mjs';
 import { useProjet } from './projet/useProjet.js';
+import { telechargerOctets } from './telechargement.mjs';
 import { TEXTES } from './textes/fr.mjs';
 
 // Shortcuts of the layout, matched on the physical key (e.code) so they work
@@ -57,6 +60,19 @@ export function App() {
   const absent = webusb ? null : TEXTES.carteInaccessible[navigateur];
   const boutons = etatBoutons({ webusb, etatCarte, etatSession, arretPossible });
   const statut = statutBandeau(etatCarte, etatSession);
+  const programme = programmeTourne(etatSession);
+  // A line on its way, or the prompt looked for, does not close the field: the
+  // next line can be typed.
+  const etatSaisie = !etatCarte.connectee
+    ? 'carte'
+    : programme
+      ? 'programme'
+      : boutons.saisie || ['ouverture', 'ecriture'].includes(etatSession.saisie)
+        ? etatSession.saisie === 'bloc'
+          ? 'bloc'
+          : 'possible'
+        : 'occupee';
+  const actionsProjet = useRef(null);
   // A short message under the header (link copied, entries ignored...).
   const [avis, setAvis] = useState(null);
   // The file shown is kept here too: hiding a panel must not change it.
@@ -180,6 +196,41 @@ export function App() {
     else document.getElementById(idOnglet(nomActif))?.focus();
   }, [focusDemande]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // The files of the board. Reading gives null when it did not end: the reason
+  // is under the code.
+  async function ouvrirDeLaCarte(nom) {
+    const octets = await liaison.fichiers.lire(nom);
+    if (!octets) return;
+    let nouveau;
+    try {
+      nouveau = projetDepuisCarte(nom, octets);
+    } catch (e) {
+      setAvis({ texte: e.message, erreur: true });
+      return;
+    }
+    actionsProjet.current?.ouvrir(nouveau, () => setFichierChoisi(nom));
+  }
+
+  async function telechargerDeLaCarte(nom) {
+    const octets = await liaison.fichiers.lire(nom);
+    if (!octets) return;
+    telechargerOctets({ nom, octets, type: 'application/octet-stream' });
+    setAvis({ texte: TEXTES.carteTelechargement(nom) });
+  }
+
+  async function toutTelecharger() {
+    const lu = await liaison.fichiers.toutLire();
+    if (!lu) return;
+    const phrases = [];
+    if (lu.zip) {
+      const nom = TEXTES.nomCopieCarte;
+      telechargerOctets({ nom, octets: lu.zip, type: 'application/zip' });
+      phrases.push(TEXTES.carteTelechargement(nom));
+    } else if (!lu.ignores.length) phrases.push(TEXTES.copieVide);
+    if (lu.ignores.length) phrases.push(TEXTES.copieIgnores(lu.ignores));
+    setAvis({ texte: phrases.join(' '), persistant: lu.ignores.length > 0 });
+  }
+
   function surTouche(e) {
     const panneau = panneauDuRaccourci(e);
     if (!panneau) return;
@@ -199,6 +250,7 @@ export function App() {
         statutCarte={statut}
         actions={
           <ActionsProjet
+            ref={actionsProjet}
             projet={projet}
             ouvrirProjet={ouvrirProjet}
             creerEtOuvrir={creerEtOuvrir}
@@ -280,6 +332,19 @@ export function App() {
                     onRendreFocus={rendreFocus}
                   />
                 )}
+                {webusb && (
+                  <SectionCarte
+                    flash={etatSession.flash ?? null}
+                    possible={boutons.fichiers}
+                    programme={programme}
+                    echange={enEchange(etatSession)}
+                    onLire={liaison.fichiers.lister}
+                    onOuvrir={ouvrirDeLaCarte}
+                    onTelecharger={telechargerDeLaCarte}
+                    onToutTelecharger={toutTelecharger}
+                    onSupprimer={liaison.fichiers.supprimer}
+                  />
+                )}
               </div>
             </aside>
           }
@@ -294,6 +359,7 @@ export function App() {
                       boutons={boutons}
                       onEssayer={() => liaison.essayerProjet(projet)}
                       onArreter={liaison.arreter}
+                      onEnvoyer={() => liaison.envoyerProjet(projet)}
                     />
                   </div>
                   <div
@@ -325,8 +391,9 @@ export function App() {
               generation={liaison.generation}
               sortie={liaison.sortie}
               traceback={etatSession.traceback}
-              enCours={etatSession.etape === 'programme'}
+              enCours={programme}
               onEffacer={liaison.effacerConsole}
+              saisie={{ etat: etatSaisie, ...liaison.saisie }}
             />
           }
           droite={

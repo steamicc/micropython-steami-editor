@@ -2,29 +2,41 @@
 // the layout, because hiding a panel unmounts it. Everything that talks to the
 // board comes from @steamicc/board-connection; this hook only wires it to
 // React.
-import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { ETAT_INITIAL, carte } from '@steamicc/board-connection/carte';
 import {
   SESSION_INITIALE,
   peutArreter,
   sessionMicroPython,
-  signalerDeconnexion,
 } from '@steamicc/board-connection/deroulement';
 import {
   ID_EDITEUR,
   arreterEssai,
+  carteOccupee,
   deconnecterCarte,
   dependancesEssai,
+  enEchange,
   essayerProjet,
   peutArreterEssai,
   replSuivi,
+  signalerPerte,
 } from './essai.mjs';
+import { avecReprise, surveillerBoucle } from './boucle.mjs';
+import { envoyerSurCarte } from './envoi.mjs';
+import { lireDeLaCarte, listerCarte, supprimerDeLaCarte, toutLire } from './fichiersCarte.mjs';
 import { carteVerifiee } from './firmware.mjs';
+import { HISTORIQUE_VIDE, ajouter, descendre, monter, proposer } from './historique.mjs';
 import { creerJournal, sessionAvecJournal } from './journal.mjs';
+import { lienSerie } from './lien.mjs';
 import { etatNavigateur } from './navigateur.mjs';
+import { creerSaisie, nettoyer } from './saisie.mjs';
 
 const journal = creerJournal();
-const session = sessionAvecJournal(sessionMicroPython, journal);
+// The serial port of the current connection: cut with it.
+let lien = null;
+const session = sessionAvecJournal(sessionMicroPython, journal, { surOubli: () => lien?.couper() });
+
+const surveillance = surveillerBoucle({ carte, session });
 
 // The firmware pinned in epinglage/firmware.json (vite.config.mjs).
 export const FIRMWARE = __FIRMWARE__;
@@ -35,26 +47,33 @@ export const URLS = Object.freeze({
   firmware: `${base}firmware/${FIRMWARE.fichier}`,
 });
 
-// One REPL per connection: essayer() creates it through the session, and the
-// later features (files of the board, interactive console) reuse it.
-const nouveauRepl = () =>
-  replSuivi(
-    {
-      ecrire: (octets) => carte.ecrireSerie(octets),
-      ecouter: (fn) => carte.ecouterSerie(fn),
-    },
-    session,
-  );
+// One REPL per connection, created through the session by the first action and
+// used by all of them.
+const nouveauRepl = () => {
+  lien = lienSerie(carte);
+  return avecReprise(replSuivi(lien, session), { carte, session, surveillance });
+};
 
 const dependances = dependancesEssai({
   carte: carteVerifiee(carte, {
     sha256: FIRMWARE.sha256,
+    avantFlash: () => session.retenir({ flash: null, boucle: false, repriseRatee: false }),
     surCoupure: () => session.retenir({ installationCoupee: true }),
   }),
   session,
   creerRepl: nouveauRepl,
   version: FIRMWARE.version,
   urls: URLS,
+});
+
+const saisie = creerSaisie({ carte, session, journal, creerRepl: nouveauRepl });
+
+// The files of the board (fichiersCarte.mjs).
+const ACTIONS_FICHIERS = Object.freeze({
+  lister: () => listerCarte(dependances),
+  lire: (nom) => lireDeLaCarte(nom, dependances),
+  toutLire: () => toutLire(dependances),
+  supprimer: (nom) => supprimerDeLaCarte(nom, dependances),
 });
 
 export function useCarte() {
@@ -86,37 +105,58 @@ export function useCarte() {
     connecteeAvant.current = etatCarte.connectee;
     if (etatCarte.connectee) return;
     const attend = peutArreter(etatSession) || ['arret', 'question'].includes(etatSession.etape);
-    if (partie || attend) signalerDeconnexion(session);
+    if (partie || attend) signalerPerte(session);
   }, [etatCarte.connectee, etatSession]);
 
   // Installing: closing or reloading the page would cut the flash and leave
-  // the board without firmware. The browser asks first.
-  const installation = etatSession.etape === 'installation';
+  // the board without firmware. Sending: only a part of the project would be
+  // there. The browser asks first.
+  const aFinir =
+    etatSession.etape === 'installation' ||
+    (enEchange(etatSession) && etatSession.tache.type === 'envoi');
   useEffect(() => {
-    if (!installation) return undefined;
+    if (!aFinir) return undefined;
     const retenir = (evenement) => {
       evenement.preventDefault();
       evenement.returnValue = '';
     };
     window.addEventListener('beforeunload', retenir);
     return () => window.removeEventListener('beforeunload', retenir);
-  }, [installation]);
+  }, [aFinir]);
 
   const essayer = useCallback((projet) => essayerProjet(projet, dependances), []);
+  const envoyer = useCallback((projet) => envoyerSurCarte(projet, dependances), []);
   const arreter = useCallback(() => arreterEssai(session), []);
   const connecter = useCallback(async () => {
-    if (carte.etat.connectee || carte.etat.occupee) return;
+    const etats = { etatCarte: carte.etat, etatSession: session.etat };
+    if (carte.etat.connectee || carteOccupee(etats)) return;
     // A new connection restarts the board: its state is unknown, the next
     // run starts from a reset, with a new REPL. The messages of the last run
     // are over too.
     session.oublierRepl();
-    session.retenir({ programmeLance: true, message: null, erreur: null });
+    session.retenir({ programmeLance: true, message: null, erreur: null, remis: null });
     await carte.connecter(ID_EDITEUR, URLS.dapjs);
   }, []);
   const deconnecter = useCallback(() => deconnecterCarte({ carte, session }), []);
   const effacerConsole = useCallback(() => {
     journal.vider();
     session.retenir({ traceback: null });
+  }, []);
+
+  // The line typed in the console, and the ones before it.
+  const [ligne, setLigne] = useState({
+    historique: HISTORIQUE_VIDE,
+    texte: '',
+    proposition: null,
+  });
+  const proposition = etatSession.saisie === 'bloc' ? (etatSession.proposition ?? null) : null;
+  if (ligne.proposition !== proposition) setLigne(proposer(ligne, proposition));
+  const envoyerLigne = useCallback(async (texte, vue) => {
+    // Emptied at once, not to lose what is typed while it leaves.
+    setLigne((l) => ({ ...l, historique: ajouter(l.historique, texte), texte: '' }));
+    if (await saisie.envoyerLigne(texte, vue)) return;
+    // Refused: it comes back, unless another one was started.
+    setLigne((l) => (l.texte === '' ? { ...l, texte } : l));
   }, []);
 
   return {
@@ -126,12 +166,23 @@ export function useCarte() {
     etatCarte,
     etatSession,
     essayerProjet: essayer,
+    envoyerProjet: envoyer,
     arreter,
     arretPossible: peutArreterEssai(session),
     connecter,
     deconnecter,
     repondre: session.repondre,
     effacerConsole,
+    fichiers: ACTIONS_FICHIERS,
+    saisie: {
+      texte: ligne.texte,
+      onTexte: (texte) => setLigne((l) => ({ ...l, texte: nettoyer(texte) })),
+      onMonter: () => setLigne((l) => ({ ...l, ...monter(l.historique, l.texte) })),
+      onDescendre: () => setLigne((l) => ({ ...l, ...descendre(l.historique, l.texte) })),
+      onEnvoyer: (texte) => envoyerLigne(texte, ligne.proposition),
+      onCtrlC: saisie.interrompre,
+      onCtrlD: saisie.redemarrer,
+    },
     sortie,
     generation: journal.generation,
     repl: etatCarte.connectee ? session.obtenirRepl(nouveauRepl) : null,

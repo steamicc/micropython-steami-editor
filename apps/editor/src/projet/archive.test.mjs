@@ -239,9 +239,46 @@ test('nomDeTelechargement keeps accents and spaces, and removes only what is for
 test('a zip where nothing is kept is refused, never opened as an empty project', () => {
   for (const entrees of [
     { 'dossier/src/main.py': 'a' },
-    { 'mon programme.py': 'a', 'MAIN.PY': 'b' },
+    { 'mon programme.py': 'a', 'AUTRE.PY': 'b' },
     { 'dossier/mon programme.py': 'a' },
   ]) {
     assert.throws(() => depuisFichier('x.zip', zip(entrees)), refus(TEXTES.archiveSansPython));
   }
+});
+
+test('a project of 50 files comes back from its archive', () => {
+  const fichiers = [{ nom: 'main.py', contenu: 'x' }];
+  for (let i = 1; i < 50; i += 1) fichiers.push({ nom: `f${i}.py`, contenu: 'x' });
+  assert.equal(depuisFichier('x.zip', versZip({ nom: 'Gros', fichiers })).fichiers.length, 50);
+  fichiers.push({ nom: 'f50.py', contenu: 'x' });
+  assert.throws(() => depuisFichier('x.zip', versZip({ nom: 'Gros', fichiers })), {
+    message: TEXTES.archiveTropDeFichiers,
+  });
+});
+
+test('Main.py is the program of the archive, not a second file', () => {
+  for (const nom of ['Main.py', 'MAIN.PY']) {
+    const { fichiers, ignores } = depuisFichier(
+      'x.zip',
+      zipSync({ [nom]: strToU8('le vrai'), 'a.py': strToU8('a') }),
+    );
+    assert.deepEqual(fichiers, [
+      { nom: 'main.py', contenu: 'le vrai' },
+      { nom: 'a.py', contenu: 'a' },
+    ]);
+    assert.deepEqual(ignores, []);
+  }
+});
+
+test('only the projet.json of the project is out of the count', () => {
+  const fichiers = { 'projet.json': '{}', 'a/projet.json': '{}' };
+  for (let i = 0; i < 49; i += 1) fichiers[`f${i}.py`] = 'x';
+  assert.equal(depuisFichier('x.zip', zip(fichiers)).fichiers.length, 50);
+  fichiers['b/projet.json'] = '{}';
+  assert.throws(() => depuisFichier('x.zip', zip(fichiers)), refus(TEXTES.archiveTropDeFichiers));
+  // In the folder of an archive made by the system, it is the one that counts.
+  const dossier = { 'p/projet.json': '{}' };
+  for (let i = 0; i < 50; i += 1) dossier[`p/f${i}.py`] = 'x';
+  dossier['p/f0.py'] = 'x';
+  assert.doesNotThrow(() => depuisFichier('x.zip', zip(dossier)));
 });

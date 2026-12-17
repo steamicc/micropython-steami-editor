@@ -9,13 +9,29 @@ import { ID_EDITEUR, adapterTexte } from './essai.mjs';
 
 const URL_REGLES_UDEV = 'https://wiki.steami.cc/docs/software/preparer/linux-udev';
 
+const TEXTES_REPRISE = {
+  encours: TEXTES.repriseEnCours,
+  suspendue: TEXTES.repriseSuspendue,
+};
+
 // What the board is doing, and its errors. Under the code, in the only panel
 // that cannot be hidden. children: shown first (no WebUSB, panel hidden).
 export function MessagesCarte({ etatCarte, etatSession, children }) {
-  const message = adapterTexte(messageSession(etatSession));
-  const erreur = adapterTexte(etatSession.erreur);
-  const brute = erreurCarteAffichee(etatCarte, etatSession, ID_EDITEUR);
-  const erreurCarte = adapterTexte(brute);
+  const { tache } = etatSession;
+  const message =
+    TEXTES_REPRISE[etatSession.reprise?.etat] ?? adapterTexte(messageSession(etatSession), tache);
+  const boucle =
+    etatSession.boucle &&
+    !etatSession.erreur &&
+    !etatSession.reprise &&
+    ['repos', 'fini'].includes(etatSession.etape);
+  const erreur = adapterTexte(etatSession.erreur, tache);
+  // Unplugging a board that has its program is not an error.
+  const brute =
+    etatSession.message === TEXTES.envoiDeconnecte
+      ? null
+      : erreurCarteAffichee(etatCarte, etatSession, ID_EDITEUR);
+  const erreurCarte = adapterTexte(brute, tache);
   const installe = etatSession.etape === 'installation' && etatCarte.occupee;
   const { valeur, texte } = affichageProgression(etatCarte.progression);
   return (
@@ -24,7 +40,14 @@ export function MessagesCarte({ etatCarte, etatSession, children }) {
       {/* Always there: a live region added with its text is not announced. */}
       <div aria-live="polite">
         {message && <p className="message-carte">{message}</p>}
+        {etatSession.remis && (
+          <p className="message-carte">{TEXTES.carteRemis(etatSession.remis)}</p>
+        )}
+        {tache?.principalConserve && (
+          <p className="message-carte">{TEXTES.envoiPrincipalConserve}</p>
+        )}
         {erreur && <p className="message-carte message-carte-erreur">{erreur}</p>}
+        {boucle && <p className="message-carte message-carte-erreur">{TEXTES.boucle}</p>}
         {erreurCarte && <p className="message-carte message-carte-erreur">{erreurCarte}</p>}
         {etatSession.installationCoupee && (
           <p className="message-carte message-carte-erreur">{TEXTES.installationCoupee}</p>

@@ -22,7 +22,7 @@ export function BoutonCarte({ inactif, absent, onClick, className, children, ...
 
 // Essayer, Arrêter and Envoyer, above the code. absent: text that says why the
 // board is out of reach, null when it is not.
-export function BoutonsCarte({ absent, boutons, onEssayer, onArreter }) {
+export function BoutonsCarte({ absent, boutons, onEssayer, onArreter, onEnvoyer }) {
   const titre = (texte) => absent ?? texte;
   return (
     <div className="actions-carte" role="group" aria-label={TEXTES.actionsCarte}>
@@ -50,14 +50,15 @@ export function BoutonsCarte({ absent, boutons, onEssayer, onArreter }) {
         </svg>
         {TEXTES.arreter}
       </BoutonCarte>
-      <button
-        type="button"
-        className="bouton bouton-bordure"
-        disabled
-        title={titre(TEXTES.envoyerBientot)}
+      <BoutonCarte
+        className="bouton-bordure"
+        absent={Boolean(absent)}
+        inactif={!boutons.envoyer}
+        title={titre(TEXTES.envoyerTitre)}
+        onClick={onEnvoyer}
       >
         {TEXTES.envoyer}
-      </button>
+      </BoutonCarte>
     </div>
   );
 }

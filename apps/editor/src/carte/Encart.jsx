@@ -16,6 +16,8 @@ import { lireFichiersCarte, zipFichiersCarte } from './sauvegarde.mjs';
 function Installation({ donnees, repl, onRepondre }) {
   const [copie, setCopie] = useState(null); // { texte, enCours, erreur }
   const lisible = donnees.raison === 'ancien';
+  const boucle = donnees.raison === 'boucle';
+  const effacement = boucle ? TEXTES.effacementBoucle : TEXTES.effacementSansCopie;
 
   // Annuler, Échap or a board that leaves: the dialog goes, the copy stops too.
   // Stopping the REPL ends the file being read; the files are only read.
@@ -60,11 +62,13 @@ function Installation({ donnees, repl, onRepondre }) {
       enfants={
         <>
           <p className="dialogue-message">
-            {adapterTexte(texteInstallation(donnees.version, donnees.raison))}
+            {boucle
+              ? TEXTES.installationBoucle(donnees.version)
+              : adapterTexte(texteInstallation(donnees.version, donnees.raison))}
           </p>
           <p className="dialogue-message">{adapterTexte(TEXTE_DUREE_INSTALLATION)}</p>
           <p className="dialogue-message">
-            <strong>{lisible ? adapterTexte(TEXTE_EFFACEMENT) : TEXTES.effacementSansCopie}</strong>
+            <strong>{lisible ? adapterTexte(TEXTE_EFFACEMENT) : effacement}</strong>
           </p>
           {donnees.autreCause && (
             <p className="dialogue-message">{adapterTexte(TEXTE_AUTRE_CAUSE)}</p>
@@ -106,9 +110,64 @@ function Installation({ donnees, repl, onRepondre }) {
   );
 }
 
-// The question the run waits for (session.demander). The editor pins no
-// DAPLink and runs nothing that needs a confirmation: only the install comes.
+// Sending the project would replace these files of the board by others. They
+// were read already: downloading them needs no exchange with the board.
+function Remplacement({ donnees: { fichiers }, onRepondre }) {
+  const [lance, setLance] = useState(null); // name of the download
+
+  function telecharger() {
+    const seul = fichiers.length === 1;
+    const nom = seul ? fichiers[0].nom : TEXTES.nomRemplaces;
+    telechargerOctets({
+      nom,
+      octets: seul ? fichiers[0].octets : zipFichiersCarte(fichiers),
+      type: seul ? 'application/octet-stream' : 'application/zip',
+    });
+    setLance(nom);
+  }
+
+  return (
+    <Modale
+      titre={TEXTES.confirmerEnvoiTitre}
+      onFermer={() => onRepondre('non')}
+      enfants={
+        <>
+          <p className="dialogue-message">{TEXTES.confirmerEnvoi(fichiers.map((f) => f.nom))}</p>
+          <button type="button" className="bouton bouton-bordure" onClick={telecharger}>
+            {TEXTES.confirmerEnvoiTelecharger}
+          </button>
+          <p className="dialogue-copie" role="status">
+            {lance && TEXTES.confirmerEnvoiLance(lance)}
+          </p>
+          <div className="dialogue-actions">
+            <button
+              type="button"
+              className="bouton bouton-bordure"
+              data-focus-initial
+              onClick={() => onRepondre('non')}
+            >
+              {TEXTES.annuler}
+            </button>
+            <button
+              type="button"
+              className="bouton bouton-danger"
+              onClick={() => onRepondre('oui')}
+            >
+              {TEXTES.confirmerEnvoiRemplacer}
+            </button>
+          </div>
+        </>
+      }
+    />
+  );
+}
+
+// The question the action waits for (session.demander). The editor pins no
+// DAPLink and runs nothing that needs a confirmation: the others never come.
 export function Encart({ encart, repl, onRepondre }) {
+  if (encart?.type === 'remplacement') {
+    return <Remplacement donnees={encart.donnees} onRepondre={onRepondre} />;
+  }
   if (encart?.type !== 'installation') return null;
   return <Installation donnees={encart.donnees} repl={repl} onRepondre={onRepondre} />;
 }

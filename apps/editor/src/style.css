@@ -66,8 +66,21 @@ button:focus-visible,
   border-bottom: 1px solid var(--bordure);
 }
 
-.bandeau-espace {
+.bandeau > * {
+  flex: none;
+}
+
+.bandeau > .bandeau-espace {
   flex: 1;
+}
+
+/* From the width of the screens of the classes, a single line: the project
+   gives way, its name cut and the note under it on two lines. */
+@media (min-width: 1280px) {
+  .bandeau {
+    flex-wrap: nowrap;
+    column-gap: 12px;
+  }
 }
 
 .marque {
@@ -102,7 +115,10 @@ button:focus-visible,
   color: var(--gris);
 }
 
-.projet {
+.bandeau > .projet {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -111,6 +127,10 @@ button:focus-visible,
 }
 
 .projet-nom {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   height: var(--cible);
   padding: 0 8px;
   border-radius: 6px;
@@ -131,6 +151,7 @@ button:focus-visible,
 .projet-champ {
   height: var(--cible);
   width: 220px;
+  min-width: 0;
   padding: 0 8px;
   border: 1px solid var(--accent);
   border-radius: 6px;
@@ -140,7 +161,9 @@ button:focus-visible,
 }
 
 .projet-note {
+  min-width: 124px;
   font-size: 12px;
+  line-height: 16px;
   color: var(--gris);
 }
 
@@ -214,12 +237,14 @@ button:focus-visible,
 }
 
 .etat-carte-connexion,
+.etat-carte-echange,
 .etat-carte-televersement {
   background: var(--alerte-fond);
   color: var(--alerte-encre);
 }
 
 .etat-carte-connexion .etat-carte-point,
+.etat-carte-echange .etat-carte-point,
 .etat-carte-televersement .etat-carte-point {
   background: #d97706;
 }
@@ -452,15 +477,25 @@ button:focus-visible,
   padding-bottom: 8px;
 }
 
+/* One row that scrolls, whatever the number of files: the buttons and the
+   messages keep their place. */
 .onglets-code {
+  flex: 1 1 160px;
+  min-width: 0;
   display: flex;
-  flex-wrap: wrap;
   gap: 2px;
+  overflow: auto hidden;
+  scrollbar-width: thin;
   font-family: var(--police-code);
   font-size: 13px;
 }
 
 .onglet-code {
+  flex: none;
+  max-width: min(240px, 100%);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   min-height: var(--cible);
   padding: 0 12px;
   border: 0;
@@ -477,6 +512,11 @@ button:focus-visible,
   border-bottom-color: var(--accent);
   color: var(--encre);
   font-weight: 500;
+}
+
+/* Inside: the row of tabs cuts what is out of it. */
+.onglet-code:focus-visible {
+  outline-offset: -2px;
 }
 
 .volet-code {
@@ -515,12 +555,25 @@ button:focus-visible,
   visibility: visible;
 }
 
-/* State of the board, under the code */
-
+/* State of the board, under the code. Long messages scroll, so that the code
+   keeps 2 lines (92px, under 57px of tabs); but two lines of message always show,
+   even at the expense of the code: they may say why nothing was sent. */
 .messages-carte {
   flex: none;
-  max-height: 40%;
+  max-height: max(52px, min(40%, 100% - 149px));
   overflow: auto;
+}
+
+/* 5 lines of code, the same limit as in Disposition.jsx. */
+@media (min-height: 700px) {
+  .messages-carte {
+    max-height: max(52px, min(40%, 100% - 221px));
+  }
+}
+
+/* 2 lines in all windows when the buttons go under the tabs (143px for both). */
+.panneau-etroit .messages-carte {
+  max-height: max(52px, min(40%, 100% - 235px));
 }
 
 .message-carte {
@@ -586,8 +639,27 @@ button:focus-visible,
   background: var(--accent-fond);
 }
 
+.nom-court {
+  position: relative;
+  min-width: 0;
+  display: flex;
+  white-space: nowrap;
+}
+
+.nom-court-debut {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.nom-court-fin {
+  flex: none;
+}
+
+/* Room for the end of the name, even in a narrow panel. */
 .fichier-nom {
   flex: 1;
+  min-width: 80px;
   min-height: var(--cible);
   padding: 0 8px;
   border: 0;
@@ -600,6 +672,7 @@ button:focus-visible,
 }
 
 .fichier-action {
+  flex: none;
   min-height: var(--cible);
   padding: 0 6px;
   border: 0;
@@ -618,6 +691,67 @@ button:focus-visible,
 .fichier-action:disabled {
   cursor: default;
   opacity: 0.4;
+}
+
+/* Files of the board: the name and its size, then its actions. */
+
+.section-carte {
+  margin-top: 20px;
+}
+
+h2.section-titre {
+  margin: 0;
+}
+
+.section-carte .fichiers-liste {
+  margin-bottom: 8px;
+}
+
+.fichier-carte {
+  padding: 6px 0 0 8px;
+}
+
+.fichier-carte + .fichier-carte {
+  border-top: 1px solid var(--surface-douce);
+}
+
+.fichier-carte-nom {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+/* A folder has no action under it. */
+.fichier-carte-nom:last-child {
+  padding-bottom: 6px;
+}
+
+.fichier-carte-taille {
+  flex: none;
+  color: var(--gris);
+}
+
+.fichier-carte-actions {
+  display: flex;
+  flex-wrap: wrap;
+}
+
+.fichier-carte-actions .fichier-action:first-child {
+  padding-left: 0;
+}
+
+.fichier-action[aria-disabled='true'] {
+  opacity: 0.4;
+  text-decoration: none;
+}
+
+.fichier-carte-note {
+  display: block;
+  margin: 0 0 8px;
+  font-family: var(--police);
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--gris);
 }
 
 /* Dialogs */
@@ -735,8 +869,9 @@ button:focus-visible,
   color: #fca5a5;
 }
 
+/* 3 lines, before the field below takes more than one. */
 .console-sortie {
-  flex: 1;
+  flex: 1 1 76px;
   min-height: 0;
   margin: 0;
   white-space: pre-wrap;
@@ -748,6 +883,59 @@ button:focus-visible,
   font-family: var(--police-code);
   font-size: 13px;
   line-height: 20px;
+}
+
+/* The line typed for the board, under its output */
+
+.saisie {
+  flex: 0 1000 auto;
+  min-height: 45px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px 4px 14px;
+  border-top: 1px solid var(--surface-douce);
+  font-family: var(--police-code);
+  font-size: 13px;
+  font-variant-ligatures: none; /* what is typed, as typed: != and >>> */
+}
+
+.saisie-invite {
+  color: var(--gris);
+}
+
+.saisie-champ {
+  flex: 1;
+  min-width: 0;
+  min-height: var(--cible);
+  max-height: 100%;
+  padding: 7px 8px;
+  border: 1px solid var(--bordure-champ);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--encre);
+  font: inherit;
+  line-height: 20px;
+  resize: none;
+}
+
+.saisie-champ:read-only {
+  background: var(--surface-douce);
+}
+
+.saisie-champ::placeholder {
+  white-space: nowrap;
+  color: var(--gris);
+  opacity: 1;
+}
+
+.saisie-champ:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+}
+
+.saisie .bouton[aria-disabled='true'] {
+  color: var(--gris);
 }
 
 /* Footer */

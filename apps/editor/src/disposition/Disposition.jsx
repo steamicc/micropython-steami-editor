@@ -1,9 +1,33 @@
+import { useState, useSyncExternalStore } from 'react';
 import { Group, Panel, Separator } from 'react-resizable-panels';
 import { TAILLE_MAX, TAILLE_MIN } from './preferences.mjs';
 import { TEXTES } from '../textes/fr.mjs';
 
 const MIN = `${TAILLE_MIN}%`;
 const MAX = `${TAILLE_MAX}%`;
+
+// In pixels: lines of text, whatever the screen. 3 lines of output, with a field
+// of 6; or 8 with a field of one.
+const CONSOLE = 276;
+// 5 lines of code, with the buttons above and two messages below. Too much for a
+// low window (as in style.css): 2 lines, and a message.
+const EDITEUR = 286;
+const EDITEUR_BAS = 201;
+// Between wide side panels, the buttons go under the tabs: 2 lines of code and a
+// message. 64 % is as much in a window 620px high, and leaves the console its
+// field in a lower one.
+const ETROIT = 560;
+const EDITEUR_ETROIT = 290;
+const EDITEUR_ETROIT_BAS = '64%';
+const ASSEZ_HAUT = '(min-height: 700px)';
+const abonner = (fn) => {
+  const requete = window.matchMedia(ASSEZ_HAUT);
+  requete.addEventListener('change', fn);
+  return () => requete.removeEventListener('change', fn);
+};
+const assezHaut = () => window.matchMedia(ASSEZ_HAUT).matches;
+const tailleConsole = () =>
+  assezHaut() ? Math.max(CONSOLE, Math.round(window.innerHeight / 4)) : '45%';
 
 function Poignee({ orientation }) {
   return (
@@ -18,13 +42,22 @@ function memoriser(prefs, onTailles, ids) {
     if (!meta.isUserInteraction) return;
     const tailles = {};
     for (const id of ids) {
-      if (id in layout) tailles[id] = Math.round(layout[id]);
+      if (id in layout) tailles[id] = Math.round(layout[id] * 10) / 10;
     }
     onTailles({ ...prefs.tailles, ...tailles });
   };
 }
 
 export function Disposition({ prefs, onTailles, gauche, centre, bas, droite }) {
+  const haut = useSyncExternalStore(abonner, assezHaut);
+  const [etroit, setEtroit] = useState(false);
+  const minEditeur = etroit
+    ? haut
+      ? EDITEUR_ETROIT
+      : EDITEUR_ETROIT_BAS
+    : haut
+      ? EDITEUR
+      : EDITEUR_BAS;
   return (
     <Group
       orientation="horizontal"
@@ -45,9 +78,18 @@ export function Disposition({ prefs, onTailles, gauche, centre, bas, droite }) {
           <Poignee orientation="verticale" />
         </>
       )}
-      <Panel id="centre" className="panneau" minSize="20%">
+      <Panel
+        id="centre"
+        className="panneau"
+        minSize="20%"
+        onResize={({ inPixels }) => setEtroit(inPixels < ETROIT)}
+      >
         <Group orientation="vertical" onLayoutChanged={memoriser(prefs, onTailles, ['bas'])}>
-          <Panel id="editeur" className="panneau" minSize="20%">
+          <Panel
+            id="editeur"
+            className={etroit ? 'panneau panneau-etroit' : 'panneau'}
+            minSize={minEditeur}
+          >
             {centre}
           </Panel>
           {prefs.bas && (
@@ -56,7 +98,7 @@ export function Disposition({ prefs, onTailles, gauche, centre, bas, droite }) {
               <Panel
                 id="bas"
                 className="panneau"
-                defaultSize={`${prefs.tailles.bas}%`}
+                defaultSize={prefs.tailles.bas === null ? tailleConsole() : `${prefs.tailles.bas}%`}
                 minSize={MIN}
                 maxSize={MAX}
               >

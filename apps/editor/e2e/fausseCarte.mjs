@@ -4,9 +4,29 @@
 //
 // options: version (steami.version, null without it; the pinned one by default),
 // muette (no MicroPython), fichiers ({ name: text } at the root of /flash),
-// flashEchoue, dureeFlash (ms), dureeLecture (ms, to read one file).
-// window.__carte: { journal: { codes, flashs, connexions, lectures }, debrancher(),
-// echouer() (the program that runs ends on a Python error), imprimer(text) }.
+// dossiers (names), flashEchoue, dureeFlash (ms), dureeLecture (ms, to read one
+// file), dureeEcriture (ms, to write one piece of a file), placeFlash (bytes
+// that /flash can hold), autonome (main.py starts when the board is connected),
+// dureeDemarrage (ms, during which a board that starts hears nothing).
+// /flash is FAT: the case of the names does not count. Stricter than the
+// board on purpose: its FAT lets a file be renamed over another one, which it
+// replaces; here that is refused, for the editor must never count on it.
+// The current directory is /flash after every reset, and the RAM disk is gone.
+// A main.py with sys.exit() or raise SystemExit restarts for ever (boardctrl.c):
+// Ctrl-C only acts while it runs, for dureeBoucle (ms, 0: never) at each turn of
+// periodeBoucle; elsewhere it stays in the buffer of the port, which a soft
+// restart does not empty and which stops listening once full (uart.c).
+// daplinkAncien: it has neither the reset nor the version command, and says
+// nothing.
+// The normal REPL follows shared/readline/readline.c
+// and shared/runtime/pyexec.c: only the characters from 32 to 126 are kept.
+// window.__carte: { journal: { codes, flashs, connexions, lectures, ecritures,
+// demarrages, melanges, commandes, resets }, fichiers() (what /flash holds), dossier()
+// (the current directory), debrancher(),
+// rebrancher(), echouer() (the program that runs ends on a Python error),
+// finir() (main.py ends), imprimer(text) }.
+// journal.commandes: what the normal REPL ran. journal.melanges: bytes received where a board would take them for something
+// else (a file command while a program runs).
 import epinglage from '../epinglage/firmware.json' with { type: 'json' };
 
 export function installerFausseCarte(page, options = {}) {
@@ -15,6 +35,14 @@ export function installerFausseCarte(page, options = {}) {
     epinglee: epinglage.version,
     dureeFlash: 300,
     dureeLecture: 0,
+    dureeEcriture: 0,
+    placeFlash: 200_000,
+    dossiers: [],
+    autonome: false,
+    dureeDemarrage: 300,
+    dureeBoucle: 10,
+    daplinkAncien: false,
+    periodeBoucle: 150,
     muette: false,
     fichiers: {},
     ...options,
@@ -29,9 +57,20 @@ function simuler(options) {
   const INVITE_BRUT = 'raw REPL; CTRL-B to exit\r\n>';
   const ERREUR_PYTHON =
     'Traceback (most recent call last):\r\n  File "<stdin>", line 1, in <module>\r\nZeroDivisionError: divide by zero\r\n';
+  const ERREUR_INTERRUPTION = 'Traceback (most recent call last):\r\nKeyboardInterrupt: \r\n';
   const FENETRE = 128;
   const etat = { ...options };
-  const journal = { codes: [], flashs: [], connexions: 0, lectures: [] };
+  const journal = {
+    codes: [],
+    flashs: [],
+    connexions: 0,
+    lectures: [],
+    ecritures: [],
+    demarrages: 0,
+    melanges: [],
+    commandes: [],
+    resets: 0,
+  };
   const encodeur = new TextEncoder();
   const appareil = {
     vendorId: 0x0d28,
@@ -44,10 +83,26 @@ function simuler(options) {
   let file = [];
   let mode = 'normal';
   let ligne = [];
+  // The line of the normal REPL: the whole block, where its last line starts,
+  // and whether its indentation was just added. collage: the paste mode.
+  let bloc = '';
+  let debutLigne = 0;
+  let indentee = false;
+  let collage = null;
+  let reponse = null; // input(): what to do with the line
+  let enAttente = []; // received while the board flashes its LEDs
   let entete = [];
   let recus = 0;
   let boucle = null;
   let ajout = '';
+  let dossier = '/flash';
+  // A board that restarts in a loop: the bytes on the wire, with the time when
+  // each one arrives, and the ones left in the buffer of the port.
+  const TAILLE_PORT = 259;
+  const OCTET_MS = 10 / 115.2;
+  let fil = [];
+  let port = [];
+  const ram = new Map();
 
   const emettre = (...parties) => {
     for (const p of parties) file.push(...(typeof p === 'string' ? encodeur.encode(p) : p));
@@ -56,29 +111,332 @@ function simuler(options) {
     emettre(sortie, [4], erreur, [4], '>');
     mode = 'brut';
   };
-  const base64 = (texte) => btoa(String.fromCharCode(...encodeur.encode(texte)));
+  // /flash: name -> text. The case of a name does not count.
+  let flash = new Map(Object.entries(etat.fichiers));
+  const nomReel = (nom) => [...flash.keys()].find((n) => n.toLowerCase() === nom.toLowerCase());
+  const taille = (texte) => encodeur.encode(texte).length;
+  const occupe = () => [...flash.values()].reduce((n, t) => n + taille(t), 0);
+  // main.c: every reset mounts /flash again, and goes there.
+  const remettreAZero = () => {
+    dossier = '/flash';
+    ram.clear();
+  };
+  // open(), for a name or a path: the text, or undefined.
+  const contenuDe = (chemin) => {
+    const [, ou, nom] = /^(\/(?:ram|flash))\/(.+)$/.exec(
+      chemin.startsWith('/') ? chemin : `${dossier}/${chemin}`,
+    );
+    return ou === '/ram' ? ram.get(nom) : flash.get(nomReel(nom));
+  };
+  const depuisBase64 = (b) =>
+    new TextDecoder().decode(Uint8Array.from(atob(b), (c) => c.charCodeAt(0)));
+  const erreurOS = (n) =>
+    `Traceback (most recent call last):\r\n  File "<stdin>", line 1, in <module>\r\nOSError: ${n}\r\n`;
+  // os.rename: the error, or ''.
+  const renommer = (de, vers) => {
+    if (!nomReel(de)) return erreurOS(2);
+    if (nomReel(vers)) return erreurOS(17);
+    const contenu = flash.get(nomReel(de));
+    flash.delete(nomReel(de));
+    flash.set(vers, contenu);
+    return '';
+  };
+  // What the editor does before it reads the list (sauvegarde.mjs): the names put back.
+  function reparer() {
+    const remis = [];
+    for (const suffixe of ['.steami-bak', '.steami-tmp']) {
+      for (const nom of [...flash.keys()]) {
+        if (!nom.toLowerCase().endsWith(suffixe)) continue;
+        const cible = nom.slice(0, -suffixe.length);
+        if (suffixe === '.steami-bak' && !nomReel(cible)) {
+          renommer(nom, cible);
+          remis.push(cible);
+        } else flash.delete(nom);
+      }
+    }
+    return remis;
+  }
+  // Ctrl-C stops what takes time.
+  const plusTard = (fn, duree) => {
+    mode = 'execution';
+    boucle = setTimeout(fn, duree);
+  };
+
+  // The commands of repl.mjs on /flash. false: not one of them.
+  function commandeFlash(code) {
+    const nom = /\/flash\/([^']+)'/.exec(code)?.[1];
+    if (code.includes('_lister()')) {
+      const liste = [
+        ...etat.dossiers.map((d) => ({ nom: d, taille: 0, dossier: true })),
+        ...[...flash].map(([n, t]) => ({ nom: n, taille: taille(t), dossier: false })),
+      ];
+      finir(`${JSON.stringify(liste)}\r\n`);
+    } else if (code.includes('_lire()')) {
+      journal.lectures.push(nom);
+      const debut = Number(/f\.seek\((\d+)\)/.exec(code)[1]);
+      const n = Number(/f\.read\((\d+)\)/.exec(code)[1]);
+      if (!nomReel(nom)) {
+        finir('', erreurOS(2));
+        return true;
+      }
+      const octets = encodeur.encode(flash.get(nomReel(nom))).slice(debut, debut + n);
+      const sortie = btoa(String.fromCharCode(...octets));
+      plusTard(() => finir(`${sortie}\r\n`), etat.dureeLecture);
+    } else if (code.includes('_preparer()')) {
+      const cible = nom.replace(/\.steami-(bak|tmp)$/, '');
+      journal.ecritures.push(cible);
+      if (nomReel(`${cible}.steami-bak`)) {
+        if (nomReel(cible)) flash.delete(nomReel(`${cible}.steami-bak`));
+        else renommer(`${cible}.steami-bak`, cible);
+      }
+      flash.delete(nomReel(`${cible}.steami-tmp`));
+      finir('');
+    } else if (code.includes('_ecrire()')) {
+      const ajoute = depuisBase64(/a2b_base64\('([^']*)'\)/.exec(code)[1]);
+      const avant = code.includes("'ab'") ? (flash.get(nom) ?? '') : '';
+      plusTard(() => {
+        if (occupe() + taille(ajoute) > etat.placeFlash) {
+          finir('', erreurOS(28));
+          return;
+        }
+        flash.set(nom, avant + ajoute);
+        finir('');
+      }, etat.dureeEcriture);
+    } else if (code.includes('_sauvegarder()')) {
+      finir('', nomReel(nom) ? renommer(nom, `${nom}.steami-bak`) : '');
+    } else if (code.includes('_installer()')) {
+      finir('', renommer(nom, nom.replace(/\.steami-tmp$/, '')));
+    } else if (code.includes('_reparer()')) {
+      finir(`${JSON.stringify(reparer())}\r\n`);
+    } else if (code.includes('_purger()') || code.includes('_nettoyer()')) {
+      flash.delete(nomReel(nom));
+      finir('');
+    } else if (code.includes('_supprimer()')) {
+      if (!nomReel(nom)) finir('', erreurOS(2));
+      else {
+        flash.delete(nomReel(nom));
+        finir('');
+      }
+    } else return false;
+    return true;
+  }
+
+  const imprime = (code) =>
+    [...code.matchAll(/print\('([^']*)'\)/g)].map((m) => `${m[1]}\r\n`).join('');
+
+  // Back to the prompt of the normal REPL, after main.py.
+  const invite = (erreur = '') => {
+    clearInterval(boucle);
+    const revenir = () => {
+      mode = 'normal';
+      bloc = '';
+      emettre(BANNIERE, '>>> ');
+      for (const o of enAttente.splice(0)) traiter(o);
+    };
+    if (!erreur) {
+      revenir();
+      return;
+    }
+    // boardctrl.c: three flashes of the LEDs between the error and the banner.
+    emettre(erreur);
+    mode = 'erreur';
+    boucle = setTimeout(revenir, 1500);
+  };
+  // Runs the main.py of the board, as a start or a soft restart does.
+  function demarrer() {
+    journal.demarrages += 1;
+    remettreAZero();
+    mode = 'demarrage';
+    clearInterval(boucle);
+    boucle = setTimeout(lancerMain, etat.dureeDemarrage);
+  }
+  // One turn of a main.py that ends with SystemExit.
+  function tourner(sortie) {
+    mode = 'boucle';
+    const debut = performance.now();
+    emettre(sortie);
+    boucle = setTimeout(() => {
+      const fin = etat.dureeBoucle ? performance.now() : debut;
+      while (fil.length && fil[0].quand <= performance.now()) {
+        const { quand, o } = fil.shift();
+        if (port.length >= TAILLE_PORT) continue;
+        if (o === 3 && quand >= debut && quand < fin) {
+          enAttente = [...port, ...fil.map((f) => f.o)];
+          fil = [];
+          port = [];
+          invite(ERREUR_INTERRUPTION);
+          return;
+        }
+        port.push(o);
+      }
+      emettre('MPY: sync filesystems\r\nMPY: soft reboot\r\n');
+      remettreAZero();
+      boucle = setTimeout(lancerMain, etat.periodeBoucle - etat.dureeBoucle);
+    }, etat.dureeBoucle);
+  }
+  function lancerMain() {
+    const code = flash.get(nomReel('main.py') ?? '') ?? '';
+    const sortie = imprime(code);
+    if (/sys\.exit\(|raise SystemExit/.test(code)) {
+      tourner(sortie);
+      return;
+    }
+    if (code.includes('while True')) {
+      mode = 'main';
+      emettre(sortie);
+      boucle = setInterval(() => emettre(sortie), 20);
+      return;
+    }
+    emettre(sortie);
+    const erreur = /raise ValueError\('([^']*)'\)/.exec(code);
+    if (erreur) {
+      const message = erreur[1].replaceAll('\\n', '\r\n');
+      invite(
+        ERREUR_PYTHON.replace('<stdin>', 'main.py').replace(/ZeroDiv.*/, `ValueError: ${message}`),
+      );
+    } else invite(code.includes('1/0') ? ERREUR_PYTHON.replace('<stdin>', 'main.py') : '');
+  }
+
+  const ps1 = () => {
+    bloc = '';
+    debutLigne = 0;
+    indentee = false;
+    emettre('>>> ');
+  };
+  // What was typed (a line or a block) or pasted: only a line shows its value.
+  function evaluer(texte, colle) {
+    journal.commandes.push(texte);
+    bloc = '';
+    debutLigne = 0;
+    mode = 'normal';
+    const somme = /^(\d+) *\+ *(\d+)$/.exec(texte);
+    const demande = /input\('([^']*)'\)/.exec(texte);
+    const tours = Number(/^for \w+ in range\((\d+)\):/.exec(texte)?.[1] ?? 1);
+    if (texte.startsWith('while True')) {
+      mode = 'commande';
+      return;
+    }
+    if (demande) {
+      mode = 'input';
+      emettre(demande[1]);
+      reponse = (lue) => {
+        mode = 'normal';
+        if (texte.startsWith('print')) emettre(`${lue}\r\n`);
+        ps1();
+      };
+      return;
+    }
+    if (somme && !colle) emettre(`${Number(somme[1]) + Number(somme[2])}\r\n`);
+    else if (!/:\n\S/.test(texte)) emettre(imprime(texte).repeat(tours));
+    if (/:\n\S/.test(texte))
+      emettre(ERREUR_PYTHON.replace(/ZeroDiv.*/, 'SyntaxError: invalid syntax'));
+    else if (texte.includes('1/0')) emettre(ERREUR_PYTHON);
+    ps1();
+  }
+
+  // mp_repl_continue_with_input, for the brackets and the compound statements.
+  const continuer = (texte) =>
+    (/^(?:@|(?:if|while|for|try|with|def|class)\b)/.test(texte) && !texte.endsWith('\n')) ||
+    (texte.match(/[([{]/g) ?? []).length > (texte.match(/[)\]}]/g) ?? []).length;
+
+  // readline_auto_indent.
+  function indenter() {
+    const lignes = bloc.split('\n').slice(0, -1);
+    const derniere = lignes.at(-1);
+    const blanche = (l) => /^ *$/.test(l);
+    if (lignes.length > 1 && blanche(derniere) && blanche(lignes.at(-2))) return;
+    let n = Math.floor(/^ */.exec(derniere)[0].length / 4);
+    if (derniere.endsWith(':')) n += 1;
+    bloc += '    '.repeat(n);
+    emettre('    '.repeat(n));
+    indentee = n > 0;
+  }
+
+  // One byte for readline(), then pyexec_friendly_repl().
+  function lireLigne(o) {
+    const vide = bloc.length === debutLigne;
+    const dejaIndentee = indentee;
+    indentee = false;
+    if (o === 3) {
+      emettre('\r\n');
+      if (mode === 'input') emettre(ERREUR_INTERRUPTION);
+      mode = 'normal';
+      ps1();
+    } else if (o === 13 || (vide && o >= 1 && o <= 5 && (debutLigne > 0 || mode === 'input'))) {
+      if (o === 13) emettre('\r\n');
+      if (mode === 'input') {
+        const lue = bloc;
+        bloc = '';
+        reponse(lue);
+      } else if (bloc === '') ps1();
+      else if (o !== 4 && continuer(bloc)) {
+        bloc += '\n';
+        debutLigne = bloc.length;
+        emettre('... ');
+        indenter();
+      } else evaluer(bloc);
+    } else if (vide && o === 2) {
+      emettre('\r\n', BANNIERE);
+      ps1();
+    } else if (vide && o === 1) {
+      mode = 'brut';
+      ligne = [];
+      emettre('\r\n', INVITE_BRUT);
+    } else if (vide && o === 4) {
+      emettre('\r\nMPY: sync filesystems\r\nMPY: soft reboot\r\n');
+      demarrer();
+    } else if (vide && o === 5) {
+      emettre('\r\npaste mode; Ctrl-C to cancel, Ctrl-D to finish\r\n=== ');
+      collage = [];
+    } else if (dejaIndentee && o === 32) {
+      bloc = bloc.slice(0, -3);
+      emettre('\b\b\b\x1b[K');
+    } else if (o === 8 || o === 127) {
+      // Four spaces at once, when there is nothing else on the line.
+      const n = /^ {4,}$/.test(bloc.slice(debutLigne)) ? 4 : 1;
+      if (vide) return;
+      bloc = bloc.slice(0, -n);
+      emettre('\b'.repeat(n), '\x1b[K');
+    } else if (o >= 32 && o <= 126) {
+      bloc += String.fromCharCode(o);
+      emettre([o]); // echo
+    }
+    // Anything else is dropped, without a word: accents included.
+  }
+
+  function coller(o) {
+    if (o === 3 || o === 4) {
+      const texte = new TextDecoder().decode(Uint8Array.from(collage)).replaceAll('\r', '\n');
+      collage = null;
+      emettre('\r\n');
+      if (o === 3) ps1();
+      else evaluer(texte, true);
+      return;
+    }
+    collage.push(o);
+    if (o === 13) emettre('\r\n=== ');
+    else emettre([o]);
+  }
 
   function executer(code) {
     if (code.includes('steami.version')) return finir(`${JSON.stringify(etat.version)}\r\n`);
-    if (code.includes('_lister()')) {
-      const liste = Object.entries(etat.fichiers).map(([nom, contenu]) => ({
-        nom,
-        taille: contenu.length,
-        dossier: false,
-      }));
-      return finir(`${JSON.stringify(liste)}\r\n`);
-    }
-    if (code.includes('_lire()')) {
-      const nom = /\/flash\/([^']+)'/.exec(code)[1];
-      journal.lectures.push(nom);
-      mode = 'execution'; // Ctrl-C stops it
-      boucle = setTimeout(() => finir(`${base64(etat.fichiers[nom])}\r\n`), etat.dureeLecture);
-      return undefined;
+    if (commandeFlash(code)) return undefined;
+    if (code.includes('_ecrire_ram()')) {
+      const [, nom, ouverture] = /open\('\/ram\/([^']+)', '(\w+)'\)/.exec(code);
+      const morceau = depuisBase64(/a2b_base64\('([^']*)'\)/.exec(code)[1]);
+      ram.set(nom, (ouverture === 'ab' ? ram.get(nom) : '') + morceau);
+      return finir('');
     }
     if (code.includes('_ram()')) return finir('');
+    const cible = /^__import__\('os'\)\.chdir\('([^']+)'\)$/.exec(code.trim())?.[1];
+    if (cible) {
+      dossier = cible;
+      return finir('');
+    }
     journal.codes.push(code);
-    const sortie =
-      ajout + [...code.matchAll(/print\('([^']*)'\)/g)].map((m) => `${m[1]}\r\n`).join('');
+    const lu = /print\(open\('([^']+)'\)\.read\(\)\)/.exec(code)?.[1];
+    if (lu && contenuDe(lu) === undefined) return finir('', erreurOS('[Errno 2] ENOENT'));
+    const sortie = ajout + imprime(code) + (lu ? `${contenuDe(lu)}\r\n` : '');
     if (code.includes('while True')) {
       mode = 'execution';
       const tour = () => emettre(sortie);
@@ -94,24 +452,23 @@ function simuler(options) {
 
   function traiter(o) {
     if (etat.muette) return;
-    if (mode === 'normal') {
-      if (o === 3) emettre('\r\n>>> ');
-      else if (o === 2) emettre('\r\n', BANNIERE, '>>> ');
-      else if (o === 1) {
-        mode = 'brut';
-        ligne = [];
-        emettre(INVITE_BRUT);
-      }
-    } else if (mode === 'brut') {
+    if (mode === 'demarrage') return;
+    if (mode === 'erreur') enAttente.push(o);
+    else if (collage) coller(o);
+    else if (mode === 'normal' || mode === 'input') lireLigne(o);
+    else if (mode === 'brut') {
       if (o === 1) {
         ligne = [];
         emettre(INVITE_BRUT);
       } else if (o === 2) {
         mode = 'normal';
-        emettre('\r\n', BANNIERE, '>>> ');
+        emettre('\r\n', BANNIERE);
+        ps1();
       } else if (o === 3) ligne = [];
-      else if (o === 4) emettre('OK\r\nMPY: soft reboot\r\n', INVITE_BRUT);
-      else if (o === 5) {
+      else if (o === 4) {
+        remettreAZero();
+        emettre('OK\r\nMPY: soft reboot\r\n', INVITE_BRUT);
+      } else if (o === 5) {
         mode = 'entete';
         entete = [];
       }
@@ -129,16 +486,22 @@ function simuler(options) {
       } else if (o === 3) {
         // Like pyexec.c: Ctrl-C ends the paste, the code does not run.
         emettre([4]);
-        finir('', 'Traceback (most recent call last):\r\nKeyboardInterrupt: \r\n');
+        finir('', ERREUR_INTERRUPTION);
       } else {
         ligne.push(o);
         recus += 1;
         if (recus % FENETRE === 0) emettre([1]);
       }
-    } else if (mode === 'execution' && o === 3) {
+    } else if (o === 3) {
       clearInterval(boucle);
-      finir('', 'Traceback (most recent call last):\r\nKeyboardInterrupt: \r\n');
-    }
+      if (mode === 'execution') finir('', ERREUR_INTERRUPTION);
+      else if (mode === 'main') invite(ERREUR_INTERRUPTION);
+      else {
+        mode = 'normal';
+        emettre('\r\nKeyboardInterrupt: \r\n');
+        ps1();
+      }
+    } else if (o !== 13) journal.melanges.push([mode, o]);
   }
 
   class WebUSB {
@@ -159,7 +522,16 @@ function simuler(options) {
       journal.connexions += 1;
       file = [];
       mode = 'normal';
-      if (!etat.muette) emettre(BANNIERE, '>>> ');
+      bloc = '';
+      collage = null;
+      enAttente = [];
+      fil = [];
+      port = [];
+      clearInterval(boucle);
+      remettreAZero();
+      if (etat.muette) return;
+      if (etat.autonome) demarrer();
+      else emettre(BANNIERE, '>>> ');
     }
     async setSerialBaudrate() {}
     async serialRead() {
@@ -167,9 +539,32 @@ function simuler(options) {
       return file.length ? Uint8Array.from(file.splice(0, 62)).buffer : undefined;
     }
     async serialWrite(texte) {
-      for (const c of texte) traiter(c.charCodeAt(0));
+      for (const c of texte) {
+        if (mode === 'boucle') {
+          const quand = Math.max(performance.now(), fil.at(-1)?.quand ?? 0) + OCTET_MS;
+          fil.push({ quand, o: c.charCodeAt(0) });
+        } else traiter(c.charCodeAt(0));
+      }
     }
-    async reset() {}
+    async send() {
+      if (etat.daplinkAncien) return new DataView(new ArrayBuffer(64));
+      const reponse = new DataView(new ArrayBuffer(64));
+      [0x9f, ...encodeur.encode('STM1')].forEach((o, i) => reponse.setUint8(i, o));
+      reponse.setUint32(5, 5, true);
+      reponse.setUint32(9, 20261129, true);
+      return reponse;
+    }
+    async reset() {
+      if (etat.daplinkAncien) return;
+      journal.resets += 1;
+      if (etat.muette) return;
+      fil = [];
+      port = [];
+      enAttente = [];
+      bloc = '';
+      collage = null;
+      demarrer();
+    }
     async flash(donnees) {
       for (const p of [0.25, 0.5, 1]) {
         if (!branchee) throw new Error('transferOut: the device was disconnected');
@@ -178,7 +573,12 @@ function simuler(options) {
         await new Promise((r) => setTimeout(r, etat.dureeFlash / 3));
       }
       journal.flashs.push(donnees.byteLength);
-      Object.assign(etat, { muette: false, version: etat.epinglee, fichiers: {} });
+      Object.assign(etat, { muette: false, version: etat.epinglee });
+      flash = new Map();
+      clearInterval(boucle);
+      fil = [];
+      port = [];
+      remettreAZero();
       mode = 'normal';
       emettre(BANNIERE, '>>> ');
     }
@@ -204,7 +604,14 @@ function simuler(options) {
       clearInterval(boucle);
       finir('', ERREUR_PYTHON);
     },
+    fichiers: () => Object.fromEntries(flash),
+    dossier: () => dossier,
+    finir: () => invite(),
+    rebrancher() {
+      branchee = true;
+    },
     debrancher() {
+      clearInterval(boucle); // unplugged without a battery: it is off
       branchee = false;
       for (const fn of surDeconnexion) fn({ device: appareil });
     },

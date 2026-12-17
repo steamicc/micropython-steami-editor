@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { texteConsole } from '@steamicc/board-connection/deroulement';
 import { TEXTES } from '../textes/fr.mjs';
+import { Saisie } from './Saisie.jsx';
 
 // Close enough to the end to keep following the output.
 const MARGE_PX = 8;
@@ -11,7 +12,8 @@ const MARGE_PX = 8;
 // An error that arrives ends this pause: the message under the code says to
 // read it here. generation changes when the console is emptied. The text comes
 // from above the layout (useCarte): hiding the console unmounts this component.
-export function Console({ generation, enCours, onEffacer, ...recu }) {
+// saisie: the properties of the line typed for the board.
+export function Console({ generation, enCours, onEffacer, saisie, ...recu }) {
   const ref = useRef(null);
   // Where the view was: only going up from there pauses it. A panel that gets
   // smaller also leaves the end out of sight, and must not.
@@ -61,6 +63,7 @@ export function Console({ generation, enCours, onEffacer, ...recu }) {
         {vide && !enCours ? <span className="console-vide">{TEXTES.consoleVide}</span> : sortie}
         {traceback && <span className="console-erreur">{texteConsole(traceback)}</span>}
       </pre>
+      <Saisie {...saisie} />
     </section>
   );
 }

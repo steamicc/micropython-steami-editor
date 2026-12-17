@@ -79,7 +79,10 @@ function fausseCarte(journal, { connectee = true, connexionReussie = true } = {}
 // version: what steami.version gives (null: MicroPython without it);
 // muette: MicroPython does not answer (no firmware). bloquer: the program
 // runs until arreter().
-function fauxRepl(journal, { version = 'v0.74.0', muette = false, bloquer = false } = {}) {
+function fauxRepl(
+  journal,
+  { version = 'v0.74.0', muette = false, bloquer = false, pendantInterne } = {},
+) {
   let enCours = null;
   return {
     async interrompre() {
@@ -98,8 +101,9 @@ function fauxRepl(journal, { version = 'v0.74.0', muette = false, bloquer = fals
     async ecrireFichierRam(nom, contenu) {
       journal.push(`ecrireFichierRam ${nom} ${contenu}`);
     },
-    async executer(code, { surSortie }) {
-      journal.push(`executer ${code}`);
+    async executer(code, { surSortie, interne = false }) {
+      journal.push(`${interne ? 'interne' : 'executer'} ${code}`);
+      if (interne) return pendantInterne?.() ?? { erreur: null, arrete: false };
       surSortie('° 3\r\n');
       if (!bloquer) return { erreur: null, arrete: false };
       enCours = differee();
@@ -213,19 +217,27 @@ test('Arrêter stops the program that runs', async () => {
 
 test('without WebUSB, no board button can be used', () => {
   const b = etatBoutons({ webusb: false, etatCarte: ETAT_INITIAL, etatSession: SESSION_INITIALE });
-  assert.deepEqual(b, { essayer: false, arreter: false, connecter: false, deconnecter: false });
+  assert.ok(Object.values(b).every((v) => v === false));
 });
 
 const AU_REPOS = peutArreterEssai(creerSession());
 
-test('at rest, Essayer and Connecter can be used, Arrêter cannot', () => {
+test('at rest, the actions and Connecter can be used, Arrêter cannot', () => {
   const b = etatBoutons({
     webusb: true,
     etatCarte: ETAT_INITIAL,
     etatSession: SESSION_INITIALE,
     arretPossible: AU_REPOS,
   });
-  assert.deepEqual(b, { essayer: true, arreter: false, connecter: true, deconnecter: false });
+  assert.deepEqual(b, {
+    essayer: true,
+    envoyer: true,
+    arreter: false,
+    connecter: true,
+    deconnecter: false,
+    fichiers: true, // reading them connects the board
+    saisie: false,
+  });
 });
 
 test('during an install, nothing can be clicked', () => {
@@ -235,7 +247,7 @@ test('during an install, nothing can be clicked', () => {
     etatSession: { ...SESSION_INITIALE, etape: 'installation' },
     arretPossible: false,
   });
-  assert.deepEqual(b, { essayer: false, arreter: false, connecter: false, deconnecter: false });
+  assert.ok(Object.values(b).every((v) => v === false));
 });
 
 test('the header pill follows the board and the program', () => {
@@ -357,6 +369,11 @@ test('the start of the program is the Ctrl-D that ends its code', async () => {
   await repl.executer('x = 1');
   assert.deepEqual(ecrits.at(-1), [4]);
   assert.equal(session.etat.programmeParti, true);
+
+  // Code of the editor itself is not the program.
+  session.retenir({ programmeParti: false });
+  await repl.executer('x = 1', { interne: true });
+  assert.equal(session.etat.programmeParti, false);
 });
 
 test('stopped before the program left: the run is cancelled, not the program stopped', async () => {
@@ -414,4 +431,49 @@ test('a RAM disk too small is said in the words of the student', async () => {
   );
   assert.match(texte, /^Impossible d’écrire a\.py : les fichiers du projet .* \(32 ko\)\./);
   assert.ok(!texte.includes('github'));
+});
+
+const AVEC_DONNEES = {
+  ...PROJET,
+  fichiers: [...PROJET.fichiers, { nom: 'donnees.csv', contenu: '1;2' }],
+};
+const CHDIR = "interne __import__('os').chdir('/ram')";
+
+test('a data file in the project: the program starts in /ram, its lines unchanged', async () => {
+  const { journal, dependances } = preparer();
+  assert.equal((await essayerProjet(AVEC_DONNEES, dependances)).fin, 'lance');
+  assert.deepEqual(journal.slice(-2), [CHDIR, `executer ${PROJET.fichiers[1].contenu}`]);
+  // Nothing new without one.
+  const sans = preparer();
+  await essayerProjet(PROJET, sans.dependances);
+  assert.ok(!sans.journal.some((l) => l.startsWith('interne')));
+});
+
+test('stopped between this setting and the program: cancelled, then a reset', async () => {
+  let arret;
+  const p = preparer({
+    repl: {
+      // The setting itself ends as usual: the stop came just after it.
+      pendantInterne() {
+        arret = arreterEssai(p.session);
+        return null;
+      },
+    },
+  });
+  p.session.retenir({ programmeParti: false });
+  const { fin } = await essayerProjet(AVEC_DONNEES, p.dependances);
+  await arret;
+  assert.equal(fin, 'arrete');
+  assert.equal(p.session.etat.message, 'Essai annulé.');
+  assert.ok(!p.journal.some((l) => l.startsWith('executer')));
+  // repl.arreter() resets MicroPython, which goes back to /flash.
+  assert.equal(p.journal.at(-1), 'arreter');
+});
+
+test('a board in a loop is not reset by the sequence of the package', async () => {
+  const { journal, session, dependances } = preparer();
+  await dependances.carte.redemarrer();
+  session.retenir({ boucle: true });
+  await dependances.carte.redemarrer();
+  assert.deepEqual(journal, ['redemarrer']);
 });

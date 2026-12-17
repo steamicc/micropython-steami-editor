@@ -2,6 +2,8 @@ import { expect, test } from '@playwright/test';
 import { unzipSync } from 'fflate';
 import { readFile, stat } from 'node:fs/promises';
 import epinglage from '../epinglage/firmware.json' with { type: 'json' };
+import { encoderPartage } from '../src/projet/partage.mjs';
+import { TEXTES } from '../src/textes/fr.mjs';
 import { installerFausseCarte } from './fausseCarte.mjs';
 
 const SANS_WEBUSB =
@@ -523,4 +525,26 @@ test('one kind of apostrophe in the texts, the output of the program left as it 
   await page.evaluate(() => window.__carte.imprimer("l'ecran"));
   await bouton(page, 'Essayer').click();
   await expect(sortie(page)).toContainText("l'ecran");
+});
+
+test('Essayer with a data file reads the one of the project, not the one of the board', async ({
+  page,
+}) => {
+  await installerFausseCarte(page, { fichiers: { 'donnees.csv': 'carte' } });
+  const code = "print(open('donnees.csv').read())";
+  const ouvrir = async (fichiers) =>
+    page.goto(`/?${fichiers.length}#${await encoderPartage({ nom: 'Mesures', fichiers })}`);
+  await ouvrir([
+    { nom: 'main.py', contenu: code },
+    { nom: 'donnees.csv', contenu: 'projet' },
+  ]);
+  await bouton(page, 'Essayer').click();
+  await expect(sortie(page)).toHaveText('projet\n', { useInnerText: false });
+  await bouton(page, TEXTES.carteLire).click();
+  await expect(page.locator('.fichier-carte')).toHaveCount(1);
+  expect(await page.evaluate(() => window.__carte.dossier())).toBe('/flash');
+  // No data file: as before, the one of the board.
+  await ouvrir([{ nom: 'main.py', contenu: code }]);
+  await bouton(page, 'Essayer').click();
+  await expect(sortie(page)).toHaveText('carte\n', { useInnerText: false });
 });

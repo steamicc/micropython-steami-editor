@@ -52,6 +52,7 @@ export function PanneauCarte({
       <div className="carte-bloc">
         <h2 className="carte-titre">{TEXTES.aideEssayerTitre}</h2>
         <p>{TEXTES.aideEssayer}</p>
+        <p>{TEXTES.aideEssayerDonnees}</p>
       </div>
     </section>
   );

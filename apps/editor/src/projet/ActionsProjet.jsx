@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { TEXTES } from '../textes/fr.mjs';
 import { depuisFichier, ErreurArchive, pourTelechargement, verifierTaille } from './archive.mjs';
 import { dateRelative } from './dateRelative.mjs';
@@ -222,7 +222,8 @@ function DialogueQuitter({ onTelecharger, onQuitter, onContinuer, onAnnuler }) {
 // New, Open, Save and Share, with the list of the projects of the browser.
 // A change of project never overwrites the current one: the controller opens
 // another project, and refuses ('bloque') to leave one whose work is not saved
-// until the student has chosen.
+// until the student has chosen. ref.ouvrir({ nom, fichiers }, apres) opens a
+// new project made elsewhere (a file of the board) by the same way.
 export function ActionsProjet({
   projet,
   ouvrirProjet,
@@ -230,6 +231,7 @@ export function ActionsProjet({
   listerProjets,
   supprimerProjet,
   onAvis,
+  ref,
 }) {
   const [liste, setListe] = useState(false);
   const [quitter, setQuitter] = useState(null); // { action, apres }
@@ -255,6 +257,18 @@ export function ActionsProjet({
   useEffect(() => {
     dernier.current = { changer, onAvis, creerEtOuvrir };
   });
+  useImperativeHandle(
+    ref,
+    () => ({
+      ouvrir(nouveau, apres) {
+        const { changer: aller, onAvis: dire, creerEtOuvrir: creer } = dernier.current;
+        return aller((options) => creer(nouveau, options), apres, {
+          siOccupe: () => dire({ texte: TEXTES.operationEchouee, erreur: true }),
+        });
+      },
+    }),
+    [],
+  );
   useEffect(() => {
     async function surLien() {
       const lien = await lireLienDeAdresse();

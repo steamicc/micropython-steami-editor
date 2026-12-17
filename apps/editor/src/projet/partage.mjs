@@ -10,7 +10,7 @@ import {
   avecSuffixe,
   LONGUEUR_MAX_NOM,
   NB_MAX_FICHIERS,
-  nomFichierValide,
+  nomDeCarteValide,
   projetPartageable,
   TAILLE_MAX_PROJET,
 } from './projet.mjs';
@@ -97,9 +97,10 @@ function fichiersValides(fichiers) {
   let total = 0;
   for (const f of fichiers) {
     if (!Array.isArray(f) || typeof f[0] !== 'string' || typeof f[1] !== 'string') return null;
-    // Names come from a link: the same rule as for a name typed in the editor
-    // (duplicates are looked for here, in a Set, case-insensitively).
-    if (nomFichierValide(f[0], null) !== null || vus.has(f[0].toLowerCase())) return null;
+    // Names come from a link: the same rule as for a project of the editor, which
+    // may hold a file opened from the board (duplicates are looked for here, in a
+    // Set, case-insensitively).
+    if (!nomDeCarteValide(f[0]) || vus.has(f[0].toLowerCase())) return null;
     vus.add(f[0].toLowerCase());
     total += f[1].length;
     if (total > TAILLE_MAX_PROJET) return null;

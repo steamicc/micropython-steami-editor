@@ -8,6 +8,7 @@ export const FICHIER_PRINCIPAL = 'main.py';
 export const NB_MAX_FICHIERS = 50;
 export const TAILLE_MAX_PROJET = 1024 * 1024; // characters, all files together
 export const LONGUEUR_MAX_NOM = 100;
+const LONGUEUR_MAX_FICHIER = 100; // with its suffixes, below the 255 of FAT
 const NB_MAX_FICHIERS_OUVERTURE = 1000;
 const TAILLE_MAX_OUVERTURE = 5 * 1024 * 1024;
 
@@ -44,7 +45,19 @@ export function projetPartageable(projet) {
   );
 }
 
-const NOM_VALIDE = /^[A-Za-z_][A-Za-z0-9_]*\.py$/;
+const NOM_VALIDE = /^[A-Za-z_][A-Za-z0-9_]*\.(?:py|txt|json|csv)$/;
+// The metadata of an archive.
+const estReserve = (nom) => nom.toLowerCase() === 'projet.json';
+
+export const estPython = (nom) => /\.py$/i.test(nom);
+
+// Names that only come from a file of the board, opened as a project: more
+// than what can be typed, but still within what a link, an archive and the
+// board take.
+const NOM_DE_CARTE = /^[A-Za-z0-9_][A-Za-z0-9_.-]*\.(?:py|txt|json|csv)$/i;
+
+export const nomDeCarteValide = (nom) =>
+  NOM_DE_CARTE.test(nom) && nom.length <= LONGUEUR_MAX_FICHIER && !estReserve(nom);
 
 export function nouveauProjet(nom = TEXTES.projetSansNom) {
   return {
@@ -59,6 +72,8 @@ export function nouveauProjet(nom = TEXTES.projetSansNom) {
 export function nomFichierValide(nom, projet) {
   if (typeof nom !== 'string' || nom === '') return TEXTES.erreurNomVide;
   if (!NOM_VALIDE.test(nom)) return TEXTES.erreurNomFichier;
+  if (estReserve(nom)) return TEXTES.erreurNomReserve;
+  if (nom.length > LONGUEUR_MAX_FICHIER) return TEXTES.erreurNomFichierLong;
   // Case-insensitive: /flash is FAT, where capteurs.py and Capteurs.py collide.
   const minuscules = nom.toLowerCase();
   if (projet?.fichiers.some((f) => f.nom.toLowerCase() === minuscules))
@@ -121,11 +136,15 @@ export function modifierFichier(projet, nom, contenu) {
   );
 }
 
+// Main.py is main.py: the board makes no difference.
+export const estPrincipal = (nom) => nom.toLowerCase() === FICHIER_PRINCIPAL;
+
 // Files with main.py first: created empty when missing.
 export function avecMain(fichiers) {
-  const main = fichiers.find((f) => f.nom === FICHIER_PRINCIPAL) ?? {
-    nom: FICHIER_PRINCIPAL,
-    contenu: '',
-  };
-  return [main, ...fichiers.filter((f) => f.nom !== FICHIER_PRINCIPAL)];
+  const main =
+    fichiers.find((f) => f.nom === FICHIER_PRINCIPAL) ?? fichiers.find((f) => estPrincipal(f.nom));
+  return [
+    { nom: FICHIER_PRINCIPAL, contenu: main?.contenu ?? '' },
+    ...fichiers.filter((f) => f !== main),
+  ];
 }

@@ -70,6 +70,21 @@ export function creerJournal({
         publier();
       });
     },
+    // Is the next text at the start of a line?
+    get finDeLigne() {
+      return recu === '' || recu.endsWith('\n');
+    },
+    // Takes back the end of the output, when it turns out not to be one.
+    retirerFin(fin) {
+      if (!recu.endsWith(fin)) return;
+      recu = recu.slice(0, recu.length - fin.length);
+      publier();
+    },
+    // Takes back the last characters, whatever they are.
+    effacer(n) {
+      recu = recu.slice(0, Math.max(0, recu.length - n));
+      publier();
+    },
     vider() {
       recu = '';
       generation += 1;
@@ -80,14 +95,34 @@ export function creerJournal({
 
 // The session of the package, whose output also goes to the journal: emptied
 // when a run starts, then fed by that run only. Everything else (state, REPL,
-// questions) is the session itself.
-export function sessionAvecJournal(session, journal) {
+// questions) is the session itself, whose state also holds, for the editor:
+// - tache: null for a run (Essayer), or { type, programme } for another action
+//   (tache.mjs); programme: it is now a program of the board that runs;
+// - flash: { liste, aJour }, the files of the board, null when they are not
+//   known; aJour: false once something may have changed them;
+// - remis: the names of the files of the board put back in place, or null;
+// - boucle, reprise, repriseRatee: the program of the board restarts in a loop
+//   (boucle.mjs);
+// - saisie: what is typed in the console (saisie.mjs).
+// surOubli(): the REPL of a connection is forgotten.
+export function sessionAvecJournal(session, journal, { surOubli = () => {} } = {}) {
   return Object.create(session, {
     commencer: {
-      value(id) {
-        journal.vider();
+      // vider: false keeps the console, with its error, for an action that
+      // prints nothing.
+      value(id, { tache = null, vider = true } = {}) {
+        const { traceback, flash } = session.etat;
+        if (vider) journal.vider();
         const jeton = session.commencer(id);
-        session.retenir({ installationCoupee: false, programmeParti: false });
+        session.retenir({
+          installationCoupee: false,
+          programmeParti: false,
+          tache,
+          saisie: null,
+          remis: null,
+          traceback: vider ? null : traceback,
+          flash: flash && tache?.type !== 'lecture' ? { ...flash, aJour: false } : flash,
+        });
         return jeton;
       },
     },
@@ -95,6 +130,19 @@ export function sessionAvecJournal(session, journal) {
       value(jeton, texte) {
         if (jeton === session.jeton) journal.ajouter(texte);
         session.ajouterSortie(jeton, texte);
+      },
+    },
+    retirerSortie: {
+      value(jeton, fin) {
+        if (jeton === session.jeton) journal.retirerFin(fin);
+      },
+    },
+    // The board left: what was known of it goes too.
+    oublierRepl: {
+      value() {
+        surOubli();
+        session.oublierRepl();
+        session.retenir({ flash: null, saisie: null, boucle: false, repriseRatee: false });
       },
     },
   });

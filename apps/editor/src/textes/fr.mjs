@@ -17,7 +17,7 @@ export const TEXTES = {
   versionPreliminaire: 'Version préliminaire : référence, exemples et simulateur arrivent',
   projetSansNom: 'Sans titre',
   nomDuProjet: 'Nom du projet',
-  renommerProjetTitre: 'Renommer le projet',
+  renommerProjetTitre: (nom) => `Renommer le projet « ${nom} »`,
   enregistreNavigateur: 'Enregistré dans ce navigateur seulement',
   enregistrementEnCours: 'Enregistrement…',
   erreurStockage:
@@ -36,7 +36,9 @@ export const TEXTES = {
     'Ce projet est déjà ouvert dans un autre onglet ou une autre fenêtre : il est en lecture seule ici. Le fermer là-bas permet de le modifier ici aussitôt ; sinon, recharger cette page.',
   erreurNomVide: 'Le nom du fichier est vide.',
   erreurNomFichier:
-    'Nom de fichier invalide : utiliser des lettres sans accent, des chiffres et le tiret bas (_), sans espace, sans chiffre au début, et finir par .py (exemple : capteurs.py).',
+    'Nom de fichier invalide : utiliser des lettres sans accent, des chiffres et le tiret bas (_), sans espace, sans chiffre au début, et finir par .py, ou .txt, .json, .csv pour des données (exemples : capteurs.py, mesures.csv).',
+  erreurNomReserve: 'Le nom projet.json est réservé à l’éditeur : en choisir un autre.',
+  erreurNomFichierLong: 'Nom trop long : 100 caractères au plus.',
   erreurNomDoublon: 'Un fichier porte déjà ce nom (les majuscules ne comptent pas).',
   erreurTropDeFichiers: 'Un projet ne peut pas contenir plus de 50 fichiers.',
   erreurNomProjetLong: 'Le nom du projet ne peut pas dépasser 100 caractères.',
@@ -62,6 +64,7 @@ export const TEXTES = {
     connectee: 'Carte connectée',
     televersement: 'Installation de MicroPython…',
     programme: 'Programme en cours',
+    echange: 'Échange avec la carte…',
   },
   actionsCarte: 'Programme',
   essayer: 'Essayer',
@@ -70,7 +73,114 @@ export const TEXTES = {
   // The very message of the package for a run given up before its program.
   essaiAnnule: 'Essai annulé.',
   envoyer: 'Envoyer sur la carte',
-  envoyerBientot: 'Pas encore disponible dans cette version préliminaire',
+  envoyerTitre:
+    'Enregistrer le projet sur la carte : il démarre ensuite avec elle, même débranchée de l’ordinateur',
+  envoiVerification: 'Comparaison avec les fichiers de la carte…',
+  envoiEnCours: (nom, rang, total) => `Envoi de ${nom} (${rang}/${total})…`,
+  envoiTermine: 'Projet envoyé : la carte a redémarré, son programme est en cours.',
+  envoiAnnule: 'Envoi annulé : rien n’a été envoyé.',
+  envoiArretDemande: 'Arrêt de l’envoi dès que le fichier en cours est terminé…',
+  envoiArrete: 'Envoi arrêté.',
+  envoiCompletSansRedemarrage:
+    'Tous les fichiers étaient déjà envoyés : ils sont sur la carte, mais leur programme n’a pas été lancé. Il le sera au prochain démarrage de la carte.',
+  envoiSansRedemarrage:
+    'Tous les fichiers sont sur la carte, mais elle n’a pas redémarré : appuyer sur son bouton Reset pour lancer le programme.',
+  envoiPerdu:
+    'La carte a été déconnectée pendant l’envoi : la rebrancher, puis envoyer de nouveau.',
+  envoiDeconnecte:
+    'Carte déconnectée : la console ne suit plus le programme. Enregistré sur la carte, il démarre avec elle.',
+  // restants: names not sent; the first may be the one that was refused.
+  envoiBilan: ({ envoyes, restants }) =>
+    [
+      envoyes.length
+        ? `Fichiers envoyés : ${envoyes.join(', ')}.`
+        : 'Aucun fichier du projet n’a été envoyé.',
+      envoyes.length && restants.length ? `Non envoyés : ${restants.join(', ')}.` : '',
+    ]
+      .filter(Boolean)
+      .join(' '),
+  envoiSauvegarde: (nom) =>
+    `La carte garde une ancienne version de ${nom}, qu’elle n’a pas pu remettre en place après une écriture interrompue. Rien n’a été envoyé, pour ne pas la perdre. Télécharger puis supprimer un autre fichier de la carte pour faire de la place, puis réessayer.`,
+  envoiDossier: (nom) =>
+    `La carte contient un dossier nommé ${nom}, comme un fichier du projet : renommer ce fichier, puis réessayer.`,
+  envoiPrincipalConserve: 'Le fichier main.py du projet est vide : celui de la carte est conservé.',
+  envoiDoublon: (a, b) =>
+    `Envoi impossible : les noms ${a} et ${b} désignent le même fichier sur la carte. Renommer ou supprimer l’un des deux, puis réessayer.`,
+  confirmerEnvoiTitre: 'Remplacer des fichiers de la carte',
+  confirmerEnvoi: (noms) =>
+    noms.length === 1
+      ? `La carte contient déjà un fichier ${noms[0]} différent de celui du projet. L’envoi le remplacera.`
+      : `La carte contient déjà des fichiers différents de ceux du projet : ${noms.join(', ')}. L’envoi les remplacera.`,
+  confirmerEnvoiTelecharger: 'Télécharger d’abord',
+  confirmerEnvoiLance: (nom) =>
+    `Le téléchargement de ${nom} est lancé : vérifier qu’il est bien enregistré avant de remplacer.`,
+  confirmerEnvoiRemplacer: 'Remplacer et envoyer',
+  nomRemplaces: 'fichiers-remplaces.zip',
+  actionAnnulee: 'Action annulée.',
+  actionPerdue: 'La carte a été déconnectée : la rebrancher, puis réessayer.',
+  arretEnCours: 'Arrêt du programme en cours…',
+  // The very messages of the package.
+  programmeTermine: 'Programme terminé.',
+  programmeErreur: 'Le programme s’est arrêté sur une erreur : lire le message dans la console.',
+  carteSansReponse:
+    'MicroPython ne répond pas sur cette carte : appuyer sur son bouton Reset, puis réessayer. S’il n’est pas installé, cliquer sur « Essayer » : l’installation sera proposée.',
+  boucle:
+    'Le programme redémarre en boucle : main.py se termine par sys.exit() ou une instruction équivalente. Retirer cette ligne, puis envoyer de nouveau.',
+  repriseEnCours:
+    'Le programme de la carte redémarre en boucle : tentative pour l’interrompre, 30 secondes au plus. « Arrêter » annule.',
+  repriseAnnulee:
+    'Tentative annulée : le programme de la carte redémarre toujours en boucle. Les fichiers de la carte n’ont pas changé.',
+  repriseEchec:
+    'Le programme de la carte redémarre en boucle et n’a pas pu être interrompu ; ses fichiers n’ont pas changé. Réessayer : en cas de nouvel échec, « Essayer » et « Envoyer sur la carte » proposeront de réinstaller MicroPython.',
+  repriseSuspendue:
+    'Le programme de la carte redémarre en boucle : la tentative pour l’interrompre attend que cet onglet soit de nouveau visible. Le garder affiché jusqu’à la fin.',
+  repriseRalentie:
+    'Le programme de la carte redémarre en boucle et n’a pas pu être interrompu : le navigateur ralentit cette page. Les fichiers de la carte n’ont pas changé. Garder la fenêtre visible, puis réessayer.',
+  repriseDaplink:
+    'Le programme de la carte redémarre en boucle et n’a pas pu être interrompu ; ses fichiers n’ont pas changé. L’éditeur n’a fait qu’une tentative, car le logiciel DAPLink de la carte est ancien : appuyer sur le bouton Reset de la carte, puis réessayer.',
+  installationBoucle: (version) =>
+    `MicroPython est présent sur cette carte, mais son programme redémarre en boucle et n’a pas pu être interrompu. Fermer cette fenêtre permet de réessayer. En dernier recours, réinstaller MicroPython ${version} supprime ce programme.`,
+  effacementBoucle:
+    'Attention : l’installation efface tous les fichiers de la carte, et l’éditeur ne peut pas les copier avant.',
+  carteRedemarre: 'La carte a redémarré : son programme est en cours.',
+  sectionCarte: 'Sur la carte · /flash',
+  carteLire: 'Lire les fichiers',
+  carteActualiser: 'Actualiser',
+  carteLecture: 'Lecture de la liste des fichiers…',
+  carteNonLue: 'Liste non lue. La lire arrête le programme de la carte.',
+  carteVide: 'Aucun fichier sur la carte.',
+  cartePerimee: 'La carte a pu changer depuis la lecture de cette liste : l’actualiser.',
+  cartePerimeeProgramme:
+    'La carte a pu changer depuis la lecture de cette liste : l’actualiser une fois le programme arrêté.',
+  carteEchange: 'Échange en cours avec la carte…',
+  carteRemis: (noms) =>
+    noms.length === 1
+      ? `${noms[0]} a été remis en place après un envoi interrompu.`
+      : `${noms.slice(0, -1).join(', ')} et ${noms.at(-1)} ont été remis en place après un envoi interrompu.`,
+  carteSauvegarde: 'Ancienne version d’un fichier, gardée après une écriture interrompue',
+  carteBinaire: 'Ce type de fichier ne s’ouvre pas dans l’éditeur',
+  // The names of the buttons of a file, for screen readers.
+  carteNom: {
+    ouvrir: (nom) => `Ouvrir ${nom} de la carte`,
+    telecharger: (nom) => `Télécharger ${nom} de la carte`,
+    supprimer: (nom) => `Supprimer ${nom} de la carte`,
+  },
+  carteProgramme: 'Arrêter d’abord le programme pour accéder aux fichiers de la carte.',
+  carteDossier: 'dossier',
+  carteNomRefuse: 'Nom non pris en charge par l’éditeur (espace, accent…)',
+  carteTelechargerTout: 'Tout télécharger',
+  carteTelechargement: (nom) => `Téléchargement de ${nom} lancé.`,
+  carteSuppression: (nom) => `Suppression de ${nom}…`,
+  carteSupprime: (nom) => `${nom} a été supprimé de la carte.`,
+  carteConfirmerTitre: 'Supprimer un fichier de la carte',
+  carteConfirmer: (nom) =>
+    `Supprimer ${nom} de la carte ? Cette action ne peut pas être annulée. Le projet ouvert dans l’éditeur ne change pas.`,
+  carteFichierBinaire: (nom) =>
+    `${nom} n’est pas un fichier texte lisible par l’éditeur : le télécharger à la place.`,
+  carteFichierNom: (nom) =>
+    `L’éditeur ne peut pas ouvrir un fichier nommé ${nom} : le télécharger à la place.`,
+  telecharger: 'Télécharger',
+  suffixeCarte: '(carte)',
   // Keys: why the board is out of reach (etatNavigateur).
   carteInaccessible: {
     absent:
@@ -88,6 +198,8 @@ export const TEXTES = {
   aideEssayerTitre: 'Que fait « Essayer » ?',
   aideEssayer:
     'Essayer lance le programme en mémoire : il disparaît au redémarrage de la carte, et les fichiers de la carte ne changent pas.',
+  aideEssayerDonnees:
+    'Si le projet contient un fichier .txt, .json ou .csv, le programme lit et écrit ses fichiers en mémoire, comme la console ensuite : un fichier écrit ainsi disparaît aussi au redémarrage.',
   reglesUdev: 'Linux : accès à la carte (wiki, nouvel onglet)',
   progressionInstallation: 'Progression de l’installation',
   installationTitre: 'Installer MicroPython',
@@ -111,6 +223,25 @@ export const TEXTES = {
   consoleSortie: 'Sortie du programme',
   consoleEffacer: 'Effacer',
   consoleVide: 'La sortie du programme s’affiche ici. Cliquer sur « Essayer » pour le lancer.',
+  saisieEtiquette: 'Commande Python pour la carte',
+  // Keys: what the line waits for.
+  saisieAide: {
+    possible: 'Commande Python (Maj+Entrée : nouvelle ligne)',
+    bloc: 'Suite du bloc, ou Entrée sur une ligne vide pour le terminer',
+    carte: 'Connecter la carte pour saisir une commande',
+    programme: 'Saisie possible une fois le programme arrêté',
+    occupee: 'Échange en cours avec la carte…',
+  },
+  saisieRefusReponse:
+    'La commande en cours n’est pas terminée : la carte n’accepte qu’une ligne sans accent ni caractère spécial. Modifier la ligne, ou attendre la fin de la commande.',
+  saisieRefusBloc:
+    'Un bloc est commencé : la carte n’y accepte qu’une ligne sans accent ni caractère spécial. Pour en utiliser, interrompre ce bloc avec Ctrl-C, puis saisir le bloc entier (Maj+Entrée : nouvelle ligne).',
+  saisieRefusDebut:
+    'Cette ligne commence un bloc et contient un accent ou un caractère spécial : saisir le bloc entier (Maj+Entrée : nouvelle ligne), puis Entrée.',
+  saisieCollageEchec:
+    'La carte n’a pas bien reçu la commande : elle n’a pas été lancée. Réessayer.',
+  saisieCtrlC: 'Interrompre la commande en cours',
+  saisieCtrlD: 'Redémarrer la carte et lancer son programme main.py',
   consoleEnPause: 'affichage en pause : revenir en bas pour suivre la sortie',
   consoleProgramme: 'programme en cours',
   disposition: 'Disposition',

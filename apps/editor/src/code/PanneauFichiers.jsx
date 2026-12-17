@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { FICHIER_PRINCIPAL } from '../projet/projet.mjs';
 import { TEXTES } from '../textes/fr.mjs';
 import { DialogueConfirmation, DialogueNom } from './Dialogues.jsx';
+import { NomCourt } from './NomCourt.jsx';
 
 // "Fichiers" tab of the left panel, "Projet" section: the files of the project.
 export function PanneauFichiers({
@@ -48,7 +49,7 @@ export function PanneauFichiers({
                 aria-current={nom === actif ? 'true' : undefined}
                 onClick={() => onChoisir(nom)}
               >
-                {nom}
+                <NomCourt nom={nom} />
               </button>
               <button
                 type="button"

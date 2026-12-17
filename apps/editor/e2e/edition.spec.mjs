@@ -81,6 +81,34 @@ test.describe('one page', () => {
     );
   });
 
+  test('a data file: accepted, without the colours of Python', async ({ page }) => {
+    const champ = page.getByRole('textbox', { name: 'Nom du fichier' });
+    const couleurs = page.locator('.cm-line span[class]');
+    await page.getByRole('button', { name: '+ Fichier' }).click();
+    await champ.fill('projet.json');
+    await champ.press('Enter');
+    await expect(page.getByRole('dialog')).toContainText(TEXTES.erreurNomReserve);
+    await champ.fill('mesures.csv');
+    await champ.press('Enter');
+    await expect(page.getByRole('tab', { name: 'mesures.csv' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    await page.locator('.cm-content').fill('import 12 "a"');
+    await expect(couleurs).toHaveCount(0);
+    for (const [nom, colore] of [
+      ['mesures.py', true],
+      ['mesures.txt', false],
+    ]) {
+      await page.getByRole('button', { name: /^Renommer mesures/ }).click();
+      await champ.fill(nom);
+      await champ.press('Enter');
+      await expect(page.getByRole('tab', { name: nom })).toBeVisible();
+      if (colore) await expect(couleurs).not.toHaveCount(0);
+      else await expect(couleurs).toHaveCount(0);
+    }
+  });
+
   test('a file can be renamed, and main.py cannot', async ({ page }) => {
     await ajouterFichier(page, 'a.py');
     await page.getByRole('button', { name: 'Renommer a.py' }).click();
