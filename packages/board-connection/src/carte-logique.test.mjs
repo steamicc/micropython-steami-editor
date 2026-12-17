@@ -11,6 +11,7 @@ import {
   TEXTE_PREPARATION,
   TamponLignes,
   activiteASignaler,
+  telechargerBin,
   affichageProgression,
   etatWebUSB,
   messageErreur,
@@ -167,7 +168,7 @@ test('telechargerFirmware : renvoie le .bin revalidé, messages propres au firmw
   const absent = async () => ({ ok: false, status: 404 });
   await assert.rejects(telechargerFirmware('/x.bin', absent), {
     name: 'ErreurLecteur',
-    message: /^Firmware MicroPython introuvable sur le wiki \(erreur 404\) : recharger la page/,
+    message: /^Firmware MicroPython introuvable sur le site \(erreur 404\) : recharger la page/,
   });
 });
 
@@ -333,4 +334,24 @@ test('activiteASignaler : au plus un signal par intervalle', () => {
   assert.equal(activiteASignaler(30, 0, 20), true);
   // Horloge qui recule : on signale plutôt que de laisser le voyant éteint.
   assert.equal(activiteASignaler(1000, 5000), true);
+});
+
+test('telechargerBin : exportée, messages construits avec quoi et introuvable', async () => {
+  const contenu = new ArrayBuffer(4);
+  const vus = [];
+  const ok = async (href, options) => {
+    vus.push([href, options]);
+    return { ok: true, arrayBuffer: async () => contenu };
+  };
+  const textes = { quoi: 'le programme', introuvable: 'Programme introuvable' };
+  assert.equal(await telechargerBin('/p.bin', ok, textes), contenu);
+  assert.deepEqual(vus, [['/p.bin', { cache: 'no-cache' }]]);
+  await assert.rejects(
+    telechargerBin('/p.bin', async () => ({ ok: false, status: 404 }), textes),
+    {
+      name: 'ErreurLecteur',
+      message:
+        'Programme introuvable sur le site (erreur 404) : recharger la page, puis réessayer.',
+    },
+  );
 });

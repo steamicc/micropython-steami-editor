@@ -71,13 +71,13 @@ export const TEXTE_AUTRE_CAUSE =
   "Si MicroPython est déjà installé, un autre outil (Thonny, mpremote) ou un programme en cours tient peut-être la carte : fermer l'outil, ou appuyer sur Reset, puis réessayer au lieu d'installer.";
 
 export const TEXTE_EPINGLAGE_ILLISIBLE =
-  'Impossible de lire la version de MicroPython proposée par le wiki : vérifier la connexion à Internet, puis recharger la page.';
+  'Impossible de lire la version de MicroPython attendue par la page : vérifier la connexion à Internet, puis recharger la page.';
 
 export const TEXTE_CARTE_PERDUE =
   'La carte a été déconnectée : la rebrancher si besoin, puis cliquer de nouveau sur « Essayer sur la carte ».';
 
 export const TEXTE_ACCES_REFUSE_MICROPYTHON =
-  'Accès à la carte refusé par le système. Sous Linux, il manque sans doute la règle udev de la carte (voir la page « Linux : accès à la carte » ci-dessous). Sinon, un autre onglet ou programme utilise la carte (un autre onglet du wiki, un Codespace…) : le fermer, puis réessayer. En attendant, Thonny ou mpremote peuvent lancer le programme.';
+  'Accès à la carte refusé par le système. Sous Linux, il manque sans doute la règle udev de la carte (voir la page « Linux : accès à la carte » ci-dessous). Sinon, un autre onglet ou programme utilise la carte (un autre onglet, un Codespace…) : le fermer, puis réessayer. En attendant, Thonny ou mpremote peuvent lancer le programme.';
 
 // Messages de la connexion partagée (carte.mjs) écrits pour les pages
 // Arduino, qui renvoient à « Connecter la carte », au .bin ou au
@@ -91,7 +91,7 @@ const MESSAGES_MICROPYTHON = new Map([
   [MESSAGE_FLASH_EN_COURS, 'Installation en cours : attendre la fin, puis réessayer.'],
   [
     MESSAGE_DAPJS_INTROUVABLE,
-    'Impossible de charger la bibliothèque USB du wiki : vérifier la connexion à Internet, puis réessayer.',
+    'Impossible de charger la bibliothèque USB : vérifier la connexion à Internet, puis réessayer.',
   ],
 ]);
 

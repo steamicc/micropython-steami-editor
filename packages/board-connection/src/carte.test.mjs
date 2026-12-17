@@ -1358,7 +1358,7 @@ test('flash firmware : téléchargement ou flash en échec, message en français
   servir(t, () => ({ ok: false, status: 404 }));
   journal = [];
   assert.equal(await carte.flasherFirmware('M', URL_FIRMWARE), false);
-  assert.match(carte.etat.erreur, /^Firmware MicroPython introuvable sur le wiki \(erreur 404\)/);
+  assert.match(carte.etat.erreur, /^Firmware MicroPython introuvable sur le site \(erreur 404\)/);
   // Rien n'a été flashé : le programme de A tourne toujours, sa console aussi.
   assert.deepEqual(sansLectures(), []);
   assert.equal(carte.etat.programmeActif, 'A');

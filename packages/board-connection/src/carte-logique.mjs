@@ -93,11 +93,11 @@ export function messageFrancais(err, etape = 'televersement') {
   return `${echec} : ${CONSEIL_REINITIALISATION} (${brut})`;
 }
 
-// Télécharge un .bin du wiki. cache: 'no-cache' revalide auprès du
+// Télécharge un .bin servi par le site. cache: 'no-cache' revalide auprès du
 // serveur : après un changement de version, on n'envoie pas un ancien .bin
 // gardé par le navigateur. quoi / introuvable : ce qui est téléchargé, pour
 // les messages d'erreur.
-async function telechargerBin(href, recuperer, { quoi, introuvable }) {
+export async function telechargerBin(href, recuperer, { quoi, introuvable }) {
   let reponse;
   try {
     reponse = await recuperer(href, { cache: 'no-cache' });
@@ -108,11 +108,11 @@ async function telechargerBin(href, recuperer, { quoi, introuvable }) {
     );
   }
   throw new ErreurLecteur(
-    `${introuvable} sur le wiki (erreur ${reponse.status}) : recharger la page, puis réessayer.`,
+    `${introuvable} sur le site (erreur ${reponse.status}) : recharger la page, puis réessayer.`,
   );
 }
 
-// Télécharge le firmware MicroPython épinglé par le wiki.
+// Télécharge le firmware MicroPython épinglé par le site.
 export function telechargerFirmware(href, recuperer = fetch) {
   return telechargerBin(href, recuperer, {
     quoi: 'MicroPython',

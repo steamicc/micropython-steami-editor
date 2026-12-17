@@ -112,10 +112,10 @@ test('texteInstallation : carte muette, sans doute sans MicroPython (constat pru
   );
 });
 
-test('texteInstallation : MicroPython plus ancien que celui du wiki', () => {
+test('texteInstallation : MicroPython plus ancien que celui attendu', () => {
   assert.equal(
     texteInstallation('v0.29.0', 'ancien'),
-    'La version de MicroPython de cette carte est plus ancienne que celle du wiki. Installer MicroPython v0.29.0 pour essayer cet exemple.',
+    'La version de MicroPython de cette carte est plus ancienne que celle attendue. Installer MicroPython v0.29.0 pour essayer cet exemple.',
   );
 });
 
