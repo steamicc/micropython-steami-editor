@@ -18,7 +18,10 @@ export function nouveauProjet(nom = TEXTES.projetSansNom) {
 export function nomFichierValide(nom, projet) {
   if (typeof nom !== 'string' || nom === '') return TEXTES.erreurNomVide;
   if (!NOM_VALIDE.test(nom)) return TEXTES.erreurNomFichier;
-  if (projet?.fichiers.some((f) => f.nom === nom)) return TEXTES.erreurNomDoublon;
+  // Case-insensitive: /flash is FAT, where capteurs.py and Capteurs.py collide.
+  const minuscules = nom.toLowerCase();
+  if (projet?.fichiers.some((f) => f.nom.toLowerCase() === minuscules))
+    return TEXTES.erreurNomDoublon;
   return null;
 }
 
@@ -48,7 +51,9 @@ export function renommerFichier(projet, ancien, nouveau) {
   existe(projet, ancien);
   if (ancien === FICHIER_PRINCIPAL) throw new Error(TEXTES.erreurMainProtege);
   if (ancien === nouveau) return projet;
-  const erreur = nomFichierValide(nouveau, projet);
+  // The file may change case only (a.py -> A.py): do not count itself.
+  const autres = { ...projet, fichiers: projet.fichiers.filter((f) => f.nom !== ancien) };
+  const erreur = nomFichierValide(nouveau, autres);
   if (erreur) throw new Error(erreur);
   return touche(
     projet,

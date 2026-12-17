@@ -93,3 +93,14 @@ test('renommerProjet trims, and keeps the old name when the new one is empty', (
   assert.equal(renommerProjet(p, '  Météo  ').nom, 'Météo');
   assert.equal(renommerProjet(p, '   ').nom, p.nom);
 });
+
+test('names that differ only by case are duplicates', () => {
+  const p = ajouterFichier(nouveauProjet(), 'capteurs.py');
+  assert.equal(nomFichierValide('Capteurs.py', p), TEXTES.erreurNomDoublon);
+  assert.equal(nomFichierValide('MAIN.py', p), TEXTES.erreurNomDoublon);
+  assert.throws(() => ajouterFichier(p, 'CAPTEURS.py'), /déjà/);
+  const q = ajouterFichier(p, 'autre.py');
+  assert.throws(() => renommerFichier(q, 'autre.py', 'Capteurs.py'), /déjà/);
+  // A file may change its own case.
+  assert.equal(renommerFichier(p, 'capteurs.py', 'Capteurs.py').fichiers[1].nom, 'Capteurs.py');
+});
