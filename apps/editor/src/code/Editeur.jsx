@@ -41,6 +41,10 @@ const RACCOURCIS_APPLICATION = Prec.highest(
 
 export const ID_AIDE = 'code-aide';
 
+// toggleTabFocusMode is Ctrl+M, and Shift+Alt+M on macOS.
+const MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform ?? '');
+const RACCOURCI_SORTIE = MAC ? 'Maj+Alt+M' : 'Ctrl+M';
+
 const reglageLecture = new Compartment();
 // Read-only: the code stays reachable with the keyboard (to read and select it).
 const lecture = (figee) => [
@@ -128,6 +132,8 @@ export function Editeur({
   // cursor.
   const courant = useRef(null);
   const jetonPlace = useRef(null);
+  // Last rename taken into account: it is used once.
+  const renommageUtilise = useRef(null);
   const figee = useRef(lectureSeule);
   const rappel = useRef(surModification);
 
@@ -168,10 +174,16 @@ export function Editeur({
       if (ancien !== null) {
         cartes.set(ancien, view.state);
         // A renamed file keeps its state, and so its undo history.
-        if (renommage && renommage.de === ancien && renommage.vers === nom) {
+        if (
+          renommage &&
+          renommage !== renommageUtilise.current &&
+          renommage.de === ancien &&
+          renommage.vers === nom
+        ) {
           cartes.set(nom, view.state);
         }
       }
+      renommageUtilise.current = renommage;
       const garde = cartes.get(nom);
       let etat = null;
       if (garde && garde.doc.toString() === contenu) {
@@ -222,7 +234,7 @@ export function Editeur({
     <div className="code-conteneur">
       <div className="code" ref={hote} role="group" aria-label={TEXTES.zoneDeCode(nom)} />
       <p id={ID_AIDE} className="code-aide">
-        {TEXTES.aideSortieCode}
+        {lectureSeule ? TEXTES.aideCodeLectureSeule : TEXTES.aideSortieCode(RACCOURCI_SORTIE)}
       </p>
     </div>
   );

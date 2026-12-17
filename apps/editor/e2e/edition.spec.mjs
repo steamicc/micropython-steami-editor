@@ -203,7 +203,7 @@ test.describe('one page', () => {
   test('Escape then Tab leaves the code, and the way out is announced', async ({ page }) => {
     await code(page).click();
     await expect(code(page)).toHaveAttribute('aria-describedby', 'code-aide');
-    await expect(page.locator('#code-aide')).toHaveText(TEXTES.aideSortieCode);
+    await expect(page.locator('#code-aide')).toHaveText(TEXTES.aideSortieCode('Ctrl+M'));
     await expect(code(page)).toBeFocused();
     await page.keyboard.press('Escape');
     await page.keyboard.press('Tab');
@@ -256,6 +256,30 @@ test.describe('one page', () => {
     await ajouterFichier(page, 'b.py');
     await page.keyboard.press('Control+z');
     await expect(code(page)).toHaveText('');
+  });
+
+  test('a rename is used once: a recreated file does not take its history', async ({ page }) => {
+    await ajouterFichier(page, 'a.py');
+    await page.keyboard.type('un');
+    await page.getByRole('button', { name: 'Renommer a.py' }).click();
+    const champ = page.getByRole('textbox', { name: 'Nom du fichier' });
+    await champ.fill('b.py');
+    await champ.press('Enter');
+    await page.keyboard.press('Control+z');
+    await expect(code(page)).toHaveText('');
+    await ajouterFichier(page, 'a.py');
+    await page.getByRole('tab', { name: 'b.py' }).click();
+    await code(page).click();
+    await page.keyboard.press('Control+Shift+z');
+    await expect(code(page)).toHaveText('un');
+  });
+
+  test('the exit hint takes no room when it appears', async ({ page }) => {
+    const avant = await page.locator('.code').boundingBox();
+    await code(page).click();
+    await expect(page.locator('#code-aide')).toBeVisible();
+    const apres = await page.locator('.code').boundingBox();
+    expect(apres.height).toBe(avant.height);
   });
 
   test('the line numbers are dark enough to read', async ({ page }) => {
@@ -317,6 +341,7 @@ test('a second page is read-only: typing changes nothing', async ({ context }) =
   await seconde.keyboard.type('zzz');
   await expect(code(seconde)).toHaveText(avant);
   await expect(code(seconde)).toHaveAttribute('contenteditable', 'false');
+  await expect(seconde.locator('#code-aide')).toHaveText(TEXTES.aideCodeLectureSeule);
   // Still reachable with the keyboard, to read and select the code.
   await expect(code(seconde)).toHaveAttribute('tabindex', '0');
   await expect(seconde.getByRole('button', { name: '+ Fichier' })).toBeDisabled();

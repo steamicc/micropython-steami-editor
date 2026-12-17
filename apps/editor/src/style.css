@@ -410,30 +410,24 @@ button:focus-visible,
   min-height: 0;
 }
 
-/* The way out of the code is told to screen readers, and shown on focus. */
+/* The way out of the code is told to screen readers (aria-describedby works on
+   hidden text) and shown on focus; its place is reserved, so nothing jumps. */
 .code-aide {
+  flex: none;
+  height: 28px;
   margin: 0;
-  padding: 0;
+  padding: 0 12px;
+  display: flex;
+  align-items: center;
   font-size: 12px;
   color: var(--gris);
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
+  border-top: 1px solid var(--bordure);
+  background: var(--fond);
+  visibility: hidden;
 }
 
 .code-conteneur:focus-within .code-aide {
-  position: static;
-  width: auto;
-  height: auto;
-  padding: 4px 12px;
-  overflow: visible;
-  clip-path: none;
-  white-space: normal;
-  border-top: 1px solid var(--bordure);
-  background: var(--fond);
+  visibility: visible;
 }
 
 /* Files panel */
