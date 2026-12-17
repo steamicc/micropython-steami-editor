@@ -255,6 +255,12 @@ button:focus-visible,
   margin: 0;
 }
 
+.alerte-actions {
+  display: flex;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
 .sr-seul {
   position: absolute;
   width: 1px;

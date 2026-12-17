@@ -20,7 +20,8 @@ export function App() {
   const [prefs, setPrefs] = useState(() => lirePreferences());
   const racine = useRef(null);
   // The project lives here, above the layout: a hidden panel is unmounted.
-  const { projet, lectureSeule, etatEnregistrement, renommerProjet, recharger } = useProjet();
+  const { projet, lectureSeule, etatEnregistrement, renommerProjet, recharger, garderCopie } =
+    useProjet();
   const [conseilVisible, setConseilVisible] = useState(() => !conseilDejaVu());
 
   useEffect(() => {
@@ -74,9 +75,14 @@ export function App() {
       {etatEnregistrement === 'conflit' && (
         <div className="alerte" role="alert">
           <p>{TEXTES.conflitEnregistrement}</p>
-          <button type="button" className="bouton bouton-bordure" onClick={recharger}>
-            {TEXTES.rechargerProjet}
-          </button>
+          <div className="alerte-actions">
+            <button type="button" className="bouton bouton-bordure" onClick={recharger}>
+              {TEXTES.rechargerProjet}
+            </button>
+            <button type="button" className="bouton bouton-bordure" onClick={garderCopie}>
+              {TEXTES.garderCopie}
+            </button>
+          </div>
         </div>
       )}
       {conseilVisible && (

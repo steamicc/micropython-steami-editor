@@ -39,6 +39,7 @@ export function creerControleur({
   persistance = () => globalThis.navigator?.storage?.persist?.(),
   fabriqueVerrou = null, // tests: (projetId, surChangement) => { initial, fermer }
   delai = DELAI_ENREGISTREMENT,
+  suffixeCopie = '(copie)',
 } = {}) {
   let etat = { projet: null, lectureSeule: false, etatEnregistrement: 'chargement' };
   const abonnes = new Set();
@@ -120,13 +121,22 @@ export function creerControleur({
   }
 
   function appliquer(fonction, { immediat }) {
-    if (etat.lectureSeule || !courant || etat.etatEnregistrement === 'chargement') return;
+    // Read-only while loading, held by another tab, or in conflict (the editor
+    // must be read-only then too: what is typed would not be saved).
+    if (
+      etat.lectureSeule ||
+      !courant ||
+      etat.etatEnregistrement === 'chargement' ||
+      etat.etatEnregistrement === 'conflit'
+    ) {
+      return;
+    }
     const suivant = fonction(courant);
     if (suivant === courant) return;
     courant = suivant;
     minuteurs.clear(minuteur);
     minuteur = null;
-    if (!base || etat.etatEnregistrement === 'conflit') {
+    if (!base) {
       publier({ projet: suivant });
       return;
     }
@@ -192,7 +202,16 @@ export function creerControleur({
       // Keep the copy we have.
     }
     if (g !== generation || courant?.id !== id) return;
-    publier({ projet: courant, lectureSeule: false, etatEnregistrement: 'enregistre' });
+    // The other tab may have left keystrokes in the emergency copy only.
+    const copie = lireSecours();
+    const repris = copie?.id === id && copie.modifieLe > connu;
+    if (repris) courant = copie.projet;
+    publier({
+      projet: courant,
+      lectureSeule: false,
+      etatEnregistrement: repris ? 'enAttente' : 'enregistre',
+    });
+    if (repris) await sauver();
   }
 
   // `publication` settles once the project is published: a change of lock that
@@ -288,7 +307,7 @@ export function creerControleur({
       // IndexedDB refused (private mode, quota): work in memory.
       if (g !== generation) return;
       base = null;
-      courant = courant ?? creerProjet();
+      courant = lireSecours()?.projet ?? courant ?? creerProjet();
       publier({ projet: courant, lectureSeule: false, etatEnregistrement: 'erreur' });
       return;
     }
@@ -333,6 +352,25 @@ export function creerControleur({
       publier({ projet: null, lectureSeule: false, etatEnregistrement: 'chargement' });
       await ouvrir(autre, g);
       return true;
+    },
+    // After a conflict: keep this tab's version as a new project "<nom> (copie)",
+    // saved and opened; the other version stays untouched in the base.
+    async garderCopie() {
+      if (!courant || !base || etat.etatEnregistrement !== 'conflit') return;
+      minuteurs.clear(minuteur);
+      minuteur = null;
+      const copie = {
+        ...courant,
+        id: globalThis.crypto.randomUUID(),
+        nom: `${courant.nom} ${suffixeCopie}`,
+        modifieLe: Date.now(),
+      };
+      await verrou?.fermer();
+      fermerCanal();
+      const g = ++generation;
+      connu = 0;
+      publier({ projet: null, lectureSeule: false, etatEnregistrement: 'chargement' });
+      await ouvrir(copie, g);
     },
     // After a conflict: drop this tab's copy and take the saved one.
     async recharger() {

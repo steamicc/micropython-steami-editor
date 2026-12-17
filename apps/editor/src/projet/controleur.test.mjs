@@ -156,8 +156,11 @@ test('a project newer in the base is never overwritten (conflict)', async () => 
   assert.equal(b.c.getEtat().etatEnregistrement, 'conflit');
   assert.equal((await lireBase(fabrique, id)).nom, 'Travail de A');
 
-  // Further edits do not write either.
+  // In conflict, edits are refused like in read-only: nothing grows unsaved.
+  const avant = b.c.getEtat().projet;
   b.c.modifierFichier('main.py', 'x');
+  b.c.renommerProjet('encore');
+  assert.equal(b.c.getEtat().projet, avant);
   b.minuteurs.avancer(5000);
   await attendre();
   assert.equal((await lireBase(fabrique, id)).nom, 'Travail de A');
@@ -361,4 +364,81 @@ test('ouvrirProjet waits for the pending write, frees the lock, opens the other 
   assert.ok(!locks.tenus.has('steami-editeur:projet:projet-1'));
   assert.equal(await c.ouvrirProjet('absent'), false);
   await c.arreter();
+});
+
+test('keeping my version after a conflict makes a copy with this tab content', async () => {
+  const fabrique = new IDBFactory();
+  const sansVerrou = () => ({ initial: Promise.resolve(false), fermer: async () => {} });
+  const a = onglet({ fabrique, fabriqueVerrou: sansVerrou });
+  await a.c.demarrer();
+  const b = onglet({ fabrique, fabriqueVerrou: sansVerrou });
+  await b.c.demarrer();
+  const idOrigine = a.c.getEtat().projet.id;
+  a.c.renommerProjet('Travail de A');
+  await attendre();
+  b.c.modifierFichier('main.py', 'contenu de B');
+  b.c.renommerProjet('Mon projet');
+  await attendre();
+  assert.equal(b.c.getEtat().etatEnregistrement, 'conflit');
+
+  await b.c.garderCopie();
+  const e = b.c.getEtat();
+  assert.equal(e.etatEnregistrement, 'enregistre');
+  assert.notEqual(e.projet.id, idOrigine);
+  assert.equal(e.projet.nom, 'Mon projet (copie)');
+  assert.equal(e.projet.fichiers[0].contenu, 'contenu de B');
+  const copie = await lireBase(fabrique, e.projet.id);
+  assert.equal(copie.fichiers[0].contenu, 'contenu de B');
+  const origine = await lireBase(fabrique, idOrigine);
+  assert.equal(origine.nom, 'Travail de A');
+  assert.notEqual(origine.fichiers[0].contenu, 'contenu de B');
+  // The copy can be edited and saved.
+  b.c.renommerProjet('Suite');
+  await attendre();
+  assert.equal((await lireBase(fabrique, e.projet.id)).nom, 'Suite');
+  await a.c.arreter();
+  await b.c.arreter();
+});
+
+test('taking over reads the emergency copy of the project when it is newer', async () => {
+  const fabrique = new IDBFactory();
+  const locks = new FauxLocks();
+  const secours = fauxStockageLocal();
+  const a = onglet({ fabrique, locks, secours });
+  await a.c.demarrer();
+  const id = a.c.getEtat().projet.id;
+  const b = onglet({ fabrique, locks, secours });
+  await b.c.demarrer();
+  assert.equal(b.c.getEtat().lectureSeule, true);
+  // A leaves with keystrokes only in the emergency copy (its write was lost).
+  const p = a.c.getEtat().projet;
+  const perdu = {
+    ...p,
+    fichiers: [{ nom: 'main.py', contenu: 'seulement en secours' }],
+    modifieLe: p.modifieLe + 50,
+  };
+  secours.setItem(CLE_SECOURS, JSON.stringify({ id, modifieLe: perdu.modifieLe, projet: perdu }));
+  await a.c.arreter();
+  await attendre();
+  assert.equal(b.c.getEtat().lectureSeule, false);
+  assert.equal(b.c.getEtat().projet.fichiers[0].contenu, 'seulement en secours');
+  assert.equal((await lireBase(fabrique, id)).fichiers[0].contenu, 'seulement en secours');
+  assert.equal(secours.getItem(CLE_SECOURS), null);
+  await b.c.arreter();
+});
+
+test('with an unusable IndexedDB the emergency copy is still shown, in erreur', async () => {
+  const p = {
+    id: 'secours-1',
+    nom: 'Sauvé',
+    fichiers: [{ nom: 'main.py', contenu: 'a sauver' }],
+    modifieLe: 42,
+  };
+  const secours = fauxStockageLocal({
+    [CLE_SECOURS]: JSON.stringify({ id: p.id, modifieLe: 42, projet: p }),
+  });
+  const { c } = onglet({ secours, ouvrirBase: () => Promise.reject(new Error('SecurityError')) });
+  await c.demarrer();
+  assert.equal(c.getEtat().etatEnregistrement, 'erreur');
+  assert.deepEqual(c.getEtat().projet, p);
 });

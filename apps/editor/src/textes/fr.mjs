@@ -26,10 +26,12 @@ export const TEXTES = {
     'Le projet est enregistré dans ce navigateur seulement. Sur un ordinateur partagé, il peut être effacé : en fin de séance, l’enregistrer dans un fichier ou le partager par lien.',
   conflitEnregistrement:
     'Ce projet a été modifié ailleurs depuis son ouverture : rien n’est enregistré ici, pour ne pas écraser ce travail. Recharger le projet pour reprendre la version enregistrée (les modifications non enregistrées de cet onglet seront perdues).',
+  garderCopie: 'Garder ma version comme copie',
+  suffixeCopie: '(copie)',
   rechargerProjet: 'Recharger le projet',
   conseilFermer: 'Compris',
   projetOuvertAilleurs:
-    'Ce projet est déjà ouvert dans un autre onglet ou une autre fenêtre : il est en lecture seule ici. Pour le modifier ici, fermer l’autre onglet ou l’autre fenêtre ; la modification devient possible dès que l’autre est fermée, sinon recharger cette page.',
+    'Ce projet est déjà ouvert dans un autre onglet ou une autre fenêtre : il est en lecture seule ici. Le fermer là-bas permet de le modifier ici aussitôt ; sinon, recharger cette page.',
   erreurNomVide: 'Le nom du fichier est vide.',
   erreurNomFichier:
     'Nom de fichier invalide : utiliser des lettres sans accent, des chiffres et le tiret bas (_), sans espace, sans chiffre au début, et finir par .py (exemple : capteurs.py).',

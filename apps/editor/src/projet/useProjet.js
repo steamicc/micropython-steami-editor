@@ -1,6 +1,7 @@
 // React hook over the project controller (controleur.mjs): it only plugs the
 // state and the page events in.
 import { useEffect, useState, useSyncExternalStore } from 'react';
+import { TEXTES } from '../textes/fr.mjs';
 import { creerControleur } from './controleur.mjs';
 
 export { DELAI_ENREGISTREMENT } from './controleur.mjs';
@@ -9,7 +10,7 @@ export { DELAI_ENREGISTREMENT } from './controleur.mjs';
 const A_PROTEGER = new Set(['enAttente', 'erreur', 'conflit']);
 
 export function useProjet() {
-  const [controleur] = useState(() => creerControleur());
+  const [controleur] = useState(() => creerControleur({ suffixeCopie: TEXTES.suffixeCopie }));
   const { projet, lectureSeule, etatEnregistrement } = useSyncExternalStore(
     controleur.abonner,
     controleur.getEtat,
@@ -62,5 +63,6 @@ export function useProjet() {
     renommerProjet: controleur.renommerProjet,
     ouvrirProjet: controleur.ouvrirProjet,
     recharger: controleur.recharger,
+    garderCopie: controleur.garderCopie,
   };
 }
