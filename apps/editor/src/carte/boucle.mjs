@@ -114,16 +114,17 @@ const APRES_RETARD_MS = 200;
 
 const pageCachee = () => typeof document !== 'undefined' && document.hidden;
 
-// A DAPLink older than the reset (releases before 2026-11-25) ignores it without
-// an error, and the package does not tell. It has no version command either. The
+// A DAPLink older than the reset (release 2026-11-25) ignores it without an error,
+// and the package does not tell. The version command came one release later
+// (2026-11-25.3): without an answer, the reset is not sure, and not used. The
 // second question: no answer may also be an error on the way.
 const saitRedemarrer = async (carte) =>
   Boolean((await carte.lireVersionDaplink()) ?? (await carte.lireVersionDaplink()));
 
 // Takes back a board whose program restarts in a loop, without changing its files:
 // 'libre' (at its prompt), 'calme' (it does not restart any more), 'echec' (limit
-// reached), 'bloquee' (its port is full, and its DAPLink cannot reset it),
-// 'ralentie' (the browser slows the page down too much), 'annulee' (continuer()
+// reached), 'bloquee' (its port is full, and its DAPLink may not reset it),
+// 'ralentie' (the page is too slow, or too late for any burst), 'annulee' (continuer()
 // says no) or 'perdue' (board unplugged). While the page is hidden (cachee()),
 // nothing leaves and the time does not count: surPause(true), then surPause(false).
 export async function reprendre({
@@ -150,6 +151,11 @@ export async function reprendre({
     if (invite) return 'libre';
     return perdu > limite ? 'ralentie' : null;
   };
+  function noterRetard(trop) {
+    if (trop <= RETARD_MS) return;
+    perdu += trop;
+    retard = maintenant();
+  }
   async function patienter(ms) {
     const depuis = maintenant();
     await attendre(ms);
@@ -161,10 +167,7 @@ export async function reprendre({
       retard = maintenant();
       return;
     }
-    const trop = maintenant() - depuis - ms;
-    if (trop <= RETARD_MS) return;
-    perdu += trop;
-    retard = maintenant();
+    noterRetard(maintenant() - depuis - ms);
   }
   // Was this restart read as soon as the board said it?
   const alHeure = (quand) => quand - retard >= APRES_RETARD_MS;
@@ -190,6 +193,7 @@ export async function reprendre({
     let tour = null;
     let vus = redemarrages.length;
     let plein = false; // a burst is in the buffer of the port
+    let tentee = false; // one left
     for (let n = 0; ;) {
       const raison = await attendreSuivant(vus);
       if (raison) return raison;
@@ -197,7 +201,7 @@ export async function reprendre({
       let depart = redemarrages.at(-1);
       const avant = redemarrages.at(-2);
       if (avant !== undefined && alHeure(avant) && alHeure(depart)) tour = depart - avant;
-      if (temps() >= limite) return 'echec';
+      if (temps() >= limite) return tentee ? 'echec' : 'ralentie';
       if (plein) {
         if (!redemarrable) return 'bloquee';
         // Just after a restart, or not at all: the next one will do.
@@ -223,8 +227,12 @@ export async function reprendre({
       if (arret()) return arret();
       // Late, it would fill the port for nothing.
       if (!alHeure(depart) || maintenant() - cible > RETARD_MS || cachee()) continue;
-      await carte.ecrireSerie(SALVE);
+      const envoi = maintenant();
       plein = true;
+      tentee = true;
+      await carte.ecrireSerie(SALVE);
+      // The page read nothing meanwhile: what comes next may be old.
+      noterRetard(maintenant() - envoi);
     }
   }
   const desabonner = ecouter(
@@ -253,8 +261,8 @@ export async function reprendre({
 // The REPL of the package, for a board that may restart in a loop: before
 // anything else it is taken back, and the action goes on. session.etat.reprise:
 // null, or { cle, etat }: the attempt, which may end after the next one started,
-// and 'encours', 'suspendue' (hidden page) or 'annulee' (asked by the student). An error ends the action
-// when the board could not be taken back; but after a second failure, interrompre()
+// and 'encours', 'suspendue' (hidden page) or 'annulee' (asked by the student).
+// An error ends the action when the board could not be taken back; but after a second failure, interrompre()
 // says "no answer", as for a board without MicroPython: the package then offers
 // to install it (dependancesEssai tells why).
 export function avecReprise(repl, { carte, session, surveillance, reprendre: agir = reprendre }) {
@@ -299,7 +307,8 @@ export function avecReprise(repl, { carte, session, surveillance, reprendre: agi
       if (!(await surveillance.confirmer())) return false;
     }
     // MicroPython may just have been installed, and its prompt be on its way.
-    if (renonce === session.jeton) return action();
+    // The console keeps the run of before: each line is another attempt.
+    if (renonce === session.jeton && session.etat.saisie !== 'ouverture') return action();
     return (await liberer()) && action();
   }
   return {

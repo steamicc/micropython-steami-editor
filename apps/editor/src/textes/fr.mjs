@@ -137,7 +137,7 @@ export const TEXTES = {
   repriseRalentie:
     'Le programme de la carte redémarre en boucle et n’a pas pu être interrompu : le navigateur ralentit cette page. Les fichiers de la carte n’ont pas changé. Garder la fenêtre visible, puis réessayer.',
   repriseDaplink:
-    'Le programme de la carte redémarre en boucle et n’a pas pu être interrompu ; ses fichiers n’ont pas changé. Le logiciel DAPLink de la carte est trop ancien pour que l’éditeur puisse la redémarrer : appuyer sur le bouton Reset de la carte, puis réessayer.',
+    'Le programme de la carte redémarre en boucle et n’a pas pu être interrompu ; ses fichiers n’ont pas changé. L’éditeur n’a fait qu’une tentative, car le logiciel DAPLink de la carte est ancien : appuyer sur le bouton Reset de la carte, puis réessayer.',
   installationBoucle: (version) =>
     `MicroPython est présent sur cette carte, mais son programme redémarre en boucle et n’a pas pu être interrompu. Fermer cette fenêtre permet de réessayer. En dernier recours, réinstaller MicroPython ${version} supprime ce programme.`,
   effacementBoucle:

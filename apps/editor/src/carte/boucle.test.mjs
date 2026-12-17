@@ -23,7 +23,7 @@ function hasard(graine) {
 // pyexec.c: Ctrl-C acts during `duree` ms out of `tour`; elsewhere it fills the
 // buffer of the port, that only a hardware reset empties. reset: the DAPLink can
 // reset it; an old one says nothing. lente: [from, to], when the browser rounds
-// the timers of the page up to a second, the ones that read the port too.
+// the timers of the page up to a second (grain), the ones that read the port too.
 function carteEnBoucle({
   duree = 1,
   tour = 400,
@@ -31,6 +31,7 @@ function carteEnBoucle({
   reset = true,
   tours = Infinity,
   lente = [0, 0],
+  grain = 1000,
 } = {}) {
   const alea = hasard(graine);
   let t = 0;
@@ -50,7 +51,7 @@ function carteEnBoucle({
   const reveil = (quand) =>
     quand < lente[0] || quand >= lente[1]
       ? quand
-      : Math.min(Math.ceil(quand / 1000) * 1000, lente[1]);
+      : Math.min(Math.ceil(quand / grain) * grain, lente[1]);
   // The page reads the port every few ms.
   const emettre = (texte) => {
     const octets = new TextEncoder().encode(texte);
@@ -241,6 +242,45 @@ test('timers that change at any moment: never a reset while main.py runs', async
     }
   }
   assert.ok(resets >= 3 * 2 * 100);
+});
+
+test('the page freezes while a burst leaves: no reset on the old text read after it', async () => {
+  let resets = 0;
+  for (let gel = 330; gel <= 430; gel += 5) {
+    for (let graine = 1; graine <= 10; graine++) {
+      const lente = [0, 0];
+      const b = carteEnBoucle({ duree: 100, graine, lente, grain: 1e9 });
+      const { ecrireSerie } = b.carte;
+      let n = 0;
+      // The first burst is lost, and the page reads nothing before the end of the freeze.
+      b.carte.ecrireSerie = async (octets) => {
+        if (n++) return ecrireSerie(octets);
+        lente[0] = b.maintenant();
+        lente[1] = lente[0] + gel;
+        return b.attendre(gel);
+      };
+      assert.equal(await reprendre(b), 'libre');
+      resets += b.journal.resets;
+      assert.equal(b.journal.resetsPendantMain, 0, `board ${graine}, frozen for ${gel} ms`);
+    }
+  }
+  assert.ok(resets >= 210);
+});
+
+test('late at each turn, so without any burst: slowed down, not a failure', async () => {
+  const b = carteEnBoucle();
+  let recu = false;
+  b.carte.ecouterSerie(() => {
+    recu = true;
+  });
+  const attendre = async (ms) => {
+    await b.attendre(ms);
+    if (!recu) return;
+    recu = false;
+    await b.attendre(40); // a long task after each read
+  };
+  assert.equal(await reprendre({ ...b, attendre }), 'ralentie');
+  assert.equal(b.journal.ecrits, 0);
 });
 
 test('hidden: nothing leaves, the time does not count, then it goes on', async () => {
@@ -503,4 +543,16 @@ test('a slow page or an old DAPLink: said, and never leads to the install', asyn
   await assert.rejects(repl.interrompre(), { message: TEXTES.repriseDaplink });
   assert.ok(!session.etat.repriseRatee);
   await assert.rejects(repl.interrompre(), { message: TEXTES.repriseEchec });
+});
+
+test('the console tries again after two failures of Essayer and no install', async () => {
+  const { appels, repl, session } = reprises(['echec', 'echec', 'echec', 'libre']);
+  session.commencer('a');
+  await assert.rejects(repl.interrompre(), { message: TEXTES.repriseEchec });
+  session.commencer('a');
+  assert.equal(await repl.interrompre(), false);
+  session.retenir({ etape: 'fini', saisie: 'ouverture' }); // the same run
+  await assert.rejects(repl.interrompre(), { message: TEXTES.repriseEchec });
+  assert.equal(await repl.interrompre(), true);
+  assert.equal(appels.filter((a) => a === 'reprendre').length, 4);
 });
