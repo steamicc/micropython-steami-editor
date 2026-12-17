@@ -1,0 +1,509 @@
+import { readFile } from 'node:fs/promises';
+import { expect, test } from '@playwright/test';
+import { strToU8, unzipSync, zipSync } from 'fflate';
+import { encoderPartage } from '../src/projet/partage.mjs';
+import { TEXTES } from '../src/textes/fr.mjs';
+
+const code = (page) => page.locator('.cm-content');
+const nomProjet = (page) => page.locator('header .projet-nom');
+const bouton = (page, nom) =>
+  page.getByRole('navigation', { name: 'Projet' }).getByRole('button', { name: nom, exact: true });
+const liste = (page) => page.getByRole('dialog', { name: TEXTES.ouvrirTitre });
+const avis = (page) => page.locator('.avis');
+const lignes = (page) => liste(page).locator('.projet-ligne');
+
+// The app mounts after the load event, and the project after that: a key
+// pressed sooner would be lost.
+async function attendreEditeur(page) {
+  await expect(page.getByRole('tab', { name: 'main.py' })).toBeVisible();
+  await expect(code(page)).toBeVisible();
+}
+
+async function ouvrirPage(page, adresse = '/') {
+  await page.goto(adresse);
+  await attendreEditeur(page);
+}
+
+async function remplacer(page, texte) {
+  await code(page).click();
+  await page.keyboard.press('Control+a');
+  await page.keyboard.type(texte);
+}
+
+async function ajouterFichier(page, nom) {
+  await page.getByRole('button', { name: '+ Fichier' }).click();
+  await page.getByRole('textbox', { name: 'Nom du fichier' }).fill(nom);
+  await page.getByRole('textbox', { name: 'Nom du fichier' }).press('Enter');
+  await expect(page.getByRole('tab', { name: nom })).toBeVisible();
+}
+
+async function renommer(page, nom) {
+  await nomProjet(page).click();
+  const champ = page.getByRole('textbox', { name: 'Nom du projet' });
+  await champ.fill(nom);
+  await champ.press('Enter');
+  await expect(nomProjet(page)).toHaveText(nom);
+}
+
+async function telecharger(page) {
+  const [telechargement] = await Promise.all([
+    page.waitForEvent('download'),
+    bouton(page, 'Enregistrer').click(),
+  ]);
+  return telechargement;
+}
+
+test('Save downloads main.py as a .py, then a .zip as soon as there are two files', async ({
+  page,
+}) => {
+  await ouvrirPage(page);
+  await remplacer(page, 'print("seul")');
+  const py = await telecharger(page);
+  expect(py.suggestedFilename()).toBe('Sans titre.py');
+  expect(await readFile(await py.path(), 'utf8')).toBe('print("seul")');
+
+  await renommer(page, 'Météo du lycée');
+  await ajouterFichier(page, 'capteurs.py');
+  const zip = await telecharger(page);
+  expect(zip.suggestedFilename()).toBe('Météo du lycée.zip');
+  const contenu = unzipSync(new Uint8Array(await readFile(await zip.path())));
+  expect(Object.keys(contenu).sort()).toEqual(['capteurs.py', 'main.py', 'projet.json']);
+});
+
+test('the downloaded zip opens again with Open, as a new project', async ({ page }, testInfo) => {
+  await ouvrirPage(page);
+  await remplacer(page, 'print("dans le zip")');
+  await renommer(page, 'Aller-retour');
+  await ajouterFichier(page, 'aide.py');
+  const zip = await telecharger(page);
+
+  // The download is stored without its extension: keep it under its name.
+  const chemin = testInfo.outputPath(zip.suggestedFilename());
+  await zip.saveAs(chemin);
+  await bouton(page, 'Ouvrir').click();
+  await liste(page).locator('input[type=file]').setInputFiles(chemin);
+  await expect(liste(page)).toHaveCount(0);
+  await expect(nomProjet(page)).toHaveText('Aller-retour');
+  await expect(page.getByRole('tab', { name: 'aide.py' })).toBeVisible();
+  await page.getByRole('tab', { name: 'main.py' }).click();
+  await expect(code(page)).toContainText('print("dans le zip")');
+
+  // The original is still there: two projects now.
+  await bouton(page, 'Ouvrir').click();
+  await expect(lignes(page)).toHaveCount(2);
+});
+
+test('a keystroke followed at once by New is found in the old project', async ({ page }) => {
+  await ouvrirPage(page);
+  await remplacer(page, 'print(42)');
+  await bouton(page, 'Nouveau').click();
+  await expect(code(page)).toContainText('from steami import Screen');
+  await expect(code(page)).not.toContainText('print(42)');
+
+  await bouton(page, 'Ouvrir').click();
+  await expect(lignes(page)).toHaveCount(2);
+  await lignes(page).filter({ hasNotText: TEXTES.projetAffiche }).locator('.projet-ouvrir').click();
+  await expect(code(page)).toContainText('print(42)');
+});
+
+test('opening a lone .py makes a new project named after the file, with the file as main.py', async ({
+  page,
+}) => {
+  await ouvrirPage(page);
+  await bouton(page, 'Ouvrir').click();
+  await liste(page)
+    .locator('input[type=file]')
+    .setInputFiles({
+      name: 'capteurs.py',
+      mimeType: 'text/x-python',
+      buffer: Buffer.from('x = 1\n'),
+    });
+  await expect(nomProjet(page)).toHaveText('capteurs');
+  await expect(page.getByRole('tab', { name: 'main.py' })).toBeVisible();
+  await expect(page.getByRole('tab', { name: /\.py$/ })).toHaveCount(1);
+  await expect(code(page)).toContainText('x = 1');
+});
+
+test('a zip with ignored entries says which ones; a refused file says why', async ({ page }) => {
+  await ouvrirPage(page);
+  const zip = Buffer.from(
+    zipSync({
+      'main.py': strToU8('a = 1\n'),
+      'notes.txt': strToU8('x'),
+      'dossier/b.py': strToU8('b'),
+    }),
+  );
+  await bouton(page, 'Ouvrir').click();
+  await liste(page)
+    .locator('input[type=file]')
+    .setInputFiles({ name: 'projet.zip', mimeType: 'application/zip', buffer: zip });
+  await expect(avis(page)).toContainText('notes.txt');
+  await expect(avis(page)).toContainText('dossier/b.py');
+
+  await bouton(page, 'Ouvrir').click();
+  await liste(page)
+    .locator('input[type=file]')
+    .setInputFiles({ name: 'image.png', mimeType: 'image/png', buffer: Buffer.from('x') });
+  await expect(page.getByRole('alert')).toContainText(TEXTES.fichierNonReconnu);
+  // The list stays open and usable.
+  await expect(liste(page)).toBeVisible();
+});
+
+test('a zip of more than 50 files is refused with a clear text', async ({ page }) => {
+  await ouvrirPage(page);
+  const entrees = {};
+  for (let i = 0; i < 51; i += 1) entrees[`f${i}.py`] = strToU8('x');
+  await bouton(page, 'Ouvrir').click();
+  await liste(page)
+    .locator('input[type=file]')
+    .setInputFiles({
+      name: 'trop.zip',
+      mimeType: 'application/zip',
+      buffer: Buffer.from(zipSync(entrees)),
+    });
+  await expect(page.getByRole('alert')).toContainText(TEXTES.archiveTropDeFichiers);
+});
+
+test('the list shows the name and a relative date, and deletes after a confirmation', async ({
+  page,
+}) => {
+  await ouvrirPage(page);
+  await renommer(page, 'Premier');
+  await bouton(page, 'Nouveau').click();
+  await expect(nomProjet(page)).toHaveText('Sans titre');
+  await bouton(page, 'Ouvrir').click();
+  await expect(lignes(page)).toHaveCount(2);
+  await expect(lignes(page).filter({ hasText: 'Premier' })).toContainText('Modifié à l’instant');
+
+  await page.getByRole('button', { name: 'Supprimer Premier' }).click();
+  await expect(liste(page)).toContainText(TEXTES.supprimerProjetConfirmer('Premier'));
+  await liste(page).getByRole('button', { name: 'Annuler' }).click();
+  await expect(lignes(page)).toHaveCount(2);
+
+  await page.getByRole('button', { name: 'Supprimer Premier' }).click();
+  await liste(page).getByRole('button', { name: 'Supprimer', exact: true }).click();
+  await expect(lignes(page)).toHaveCount(1);
+  await expect(lignes(page).first()).not.toContainText('Premier');
+});
+
+test('deleting the displayed project opens the one that remains', async ({ page }) => {
+  await ouvrirPage(page);
+  await renommer(page, 'Ancien');
+  await bouton(page, 'Nouveau').click();
+  await renommer(page, 'Courant');
+  await bouton(page, 'Ouvrir').click();
+  await page.getByRole('button', { name: 'Supprimer Courant' }).click();
+  await liste(page).getByRole('button', { name: 'Supprimer', exact: true }).click();
+  await expect(nomProjet(page)).toHaveText('Ancien');
+  await expect(lignes(page)).toHaveCount(1);
+  await expect(lignes(page).first()).toContainText('Ancien');
+});
+
+test('a project open in another tab cannot be deleted', async ({ context }) => {
+  const premiere = await context.newPage();
+  await ouvrirPage(premiere);
+  await renommer(premiere, 'Tenu ici');
+  await expect(premiere.locator('header')).toContainText('Enregistré');
+  await bouton(premiere, 'Nouveau').click();
+  await renommer(premiere, 'Autre');
+  // The first page holds "Autre"; the second page opens it read-only (most recent).
+  const seconde = await context.newPage();
+  await seconde.goto('/');
+  await expect(seconde.getByText(TEXTES.projetOuvertAilleurs)).toBeVisible();
+  await bouton(seconde, 'Ouvrir').click();
+  await seconde.getByRole('button', { name: 'Supprimer Autre' }).click();
+  await liste(seconde).getByRole('button', { name: 'Supprimer', exact: true }).click();
+  await expect(liste(seconde).getByRole('alert')).toContainText(TEXTES.suppressionVerrouillee);
+  await expect(lignes(seconde)).toHaveCount(2);
+  await expect(nomProjet(premiere)).toHaveText('Autre');
+});
+
+test.describe('share link', () => {
+  const projet = {
+    nom: 'Partagé',
+    fichiers: [
+      { nom: 'main.py', contenu: 'print("reçu 🌡")\n' },
+      { nom: 'outils.py', contenu: 'x = 1\n' },
+    ],
+  };
+
+  test('a shared address opens a second project and leaves the first untouched', async ({
+    context,
+  }) => {
+    const premiere = await context.newPage();
+    await ouvrirPage(premiere);
+    await remplacer(premiere, 'print("a moi")');
+    await expect(premiere.locator('header')).toContainText('Enregistré');
+    await expect(premiere.locator('header')).not.toContainText('Enregistrement…');
+
+    const lien = await encoderPartage(projet);
+    const seconde = await context.newPage();
+    await seconde.goto(`/#${lien}`);
+    await expect(nomProjet(seconde)).toHaveText('Partagé (partagé)');
+    expect(new URL(seconde.url()).hash).toBe('');
+    await expect(seconde.getByRole('tab', { name: 'outils.py' })).toBeVisible();
+    await expect(code(seconde)).toContainText('print("reçu 🌡")');
+
+    await bouton(premiere, 'Ouvrir').click();
+    await expect(lignes(premiere)).toHaveCount(2);
+    await expect(lignes(premiere).filter({ hasText: 'Partagé (partagé)' })).toHaveCount(1);
+    await expect(code(premiere)).toContainText('print("a moi")');
+    await expect(nomProjet(premiere)).toHaveText('Sans titre');
+  });
+
+  test('an unreadable link shows a message, opens the last project and clears the address', async ({
+    page,
+  }) => {
+    await ouvrirPage(page);
+    await renommer(page, 'Dernier projet');
+    await expect(page.locator('header')).toContainText('Enregistré');
+    await page.goto('about:blank');
+    await page.goto('/#projet=@@@');
+    await attendreEditeur(page);
+    await expect(page.getByRole('alert')).toContainText(TEXTES.lienIllisible);
+    await expect(page.getByRole('alert')).toContainText(TEXTES.lienSuite);
+    await expect(nomProjet(page)).toHaveText('Dernier projet');
+    expect(new URL(page.url()).hash).toBe('');
+    // Nothing is broken: the editor works.
+    await remplacer(page, 'print(1)');
+    await expect(code(page)).toContainText('print(1)');
+    await page.getByRole('button', { name: TEXTES.fermerMessage }).click();
+    await expect(page.getByRole('alert')).toHaveCount(0);
+  });
+
+  test('Share copies the full address to the clipboard', async ({ context, page }) => {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await ouvrirPage(page);
+    await remplacer(page, 'print("à partager")');
+    await bouton(page, 'Partager le lien').click();
+    await expect(avis(page)).toContainText(TEXTES.lienCopie);
+    const adresse = await page.evaluate(() => navigator.clipboard.readText());
+    expect(adresse).toMatch(/^http:\/\/localhost:4173\/#projet=[A-Za-z0-9_=-]+$/);
+
+    // The copied link opens the same project in a new page.
+    const autre = await context.newPage();
+    await autre.goto(adresse);
+    await attendreEditeur(autre);
+    await expect(code(autre)).toContainText('print("à partager")');
+  });
+
+  test('when the clipboard refuses, the link shows in a selectable field', async ({ page }) => {
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, 'clipboard', {
+        value: { writeText: () => Promise.reject(new DOMException('no', 'NotAllowedError')) },
+      });
+    });
+    await ouvrirPage(page);
+    await bouton(page, 'Partager le lien').click();
+    const champ = page.getByRole('textbox', { name: TEXTES.lienChamp });
+    await expect(champ).toHaveValue(/#projet=/);
+    await expect(avis(page)).toContainText(TEXTES.lienACopier);
+  });
+
+  test('a project too long for a link offers Save instead', async ({ page }) => {
+    await ouvrirPage(page);
+    await page.evaluate(() => {
+      // Not compressible: random text of 20 kB.
+      let texte = '';
+      for (let i = 0; i < 20000; i += 1)
+        texte += String.fromCharCode(33 + Math.floor(Math.random() * 90));
+      window.__long = texte;
+    });
+    // Typing 20 kB would be slow: paste it through the clipboard of the page.
+    await code(page).click();
+    await page.keyboard.press('Control+a');
+    await page.evaluate(() => {
+      const cible = document.querySelector('.cm-content');
+      const donnees = new DataTransfer();
+      donnees.setData('text/plain', window.__long);
+      cible.dispatchEvent(
+        new ClipboardEvent('paste', { clipboardData: donnees, bubbles: true, cancelable: true }),
+      );
+    });
+    // The starter program is gone: the text was pasted.
+    await expect(code(page)).not.toContainText('from steami');
+    await bouton(page, 'Partager le lien').click();
+    const alerte = page.getByRole('alert');
+    await expect(alerte).toContainText(TEXTES.lienTropLong);
+    const [telechargement] = await Promise.all([
+      page.waitForEvent('download'),
+      alerte.getByRole('button', { name: 'Enregistrer' }).click(),
+    ]);
+    expect(telechargement.suggestedFilename()).toBe('Sans titre.py');
+  });
+});
+
+test('leaving a project that could not be saved asks first, and offers a file', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (...args) {
+      if (window.__stockagePlein) throw new DOMException('full', 'QuotaExceededError');
+      return put.apply(this, args);
+    };
+  });
+  await ouvrirPage(page);
+  await expect(page.locator('header')).toContainText('Enregistré');
+  await page.evaluate(() => {
+    window.__stockagePlein = true;
+  });
+  await remplacer(page, 'print("a ne pas perdre")');
+  await expect(page.getByRole('alert')).toContainText('Enregistrement impossible');
+
+  await bouton(page, 'Nouveau').click();
+  const dialogue = page.getByRole('dialog', { name: TEXTES.quitterTitre });
+  await expect(dialogue).toBeVisible();
+  await dialogue.getByRole('button', { name: 'Annuler' }).click();
+  await expect(dialogue).toHaveCount(0);
+  await expect(code(page)).toContainText('print("a ne pas perdre")');
+
+  await bouton(page, 'Nouveau').click();
+  const [telechargement] = await Promise.all([
+    page.waitForEvent('download'),
+    page
+      .getByRole('dialog', { name: TEXTES.quitterTitre })
+      .getByRole('button', { name: TEXTES.quitterEnregistrer })
+      .click(),
+  ]);
+  expect(await readFile(await telechargement.path(), 'utf8')).toBe('print("a ne pas perdre")');
+  // The browser cannot say the file was saved: the project is not left yet.
+  await expect(dialogue).toBeVisible();
+  await expect(dialogue).toContainText(TEXTES.quitterApresTelechargement);
+  await dialogue.getByRole('button', { name: 'Annuler' }).click();
+  await expect(code(page)).toContainText('print("a ne pas perdre")');
+
+  await bouton(page, 'Nouveau').click();
+  await page
+    .getByRole('dialog', { name: TEXTES.quitterTitre })
+    .getByRole('button', { name: TEXTES.quitterEnregistrer })
+    .click();
+  await page.getByRole('button', { name: TEXTES.quitterContinuer }).click();
+  await expect(code(page)).toContainText('from steami import Screen');
+  await expect(dialogue).toHaveCount(0);
+});
+
+test('a link pasted in an open tab opens a new project, and the fragment goes away', async ({
+  page,
+}) => {
+  await ouvrirPage(page);
+  await renommer(page, 'Le mien');
+  await expect(page.locator('header')).toContainText('Enregistré');
+  const lien = await encoderPartage({
+    nom: 'Du professeur',
+    fichiers: [{ nom: 'main.py', contenu: 'print("prof")\n' }],
+  });
+  await page.evaluate((fragment) => {
+    window.location.hash = fragment;
+  }, lien);
+  await expect(nomProjet(page)).toHaveText('Du professeur (partagé)');
+  await expect(code(page)).toContainText('print("prof")');
+  expect(new URL(page.url()).hash).toBe('');
+  await bouton(page, 'Ouvrir').click();
+  await expect(lignes(page)).toHaveCount(2);
+  await expect(lignes(page).filter({ hasText: 'Le mien' })).toHaveCount(1);
+});
+
+test('an unreadable link pasted in an open tab says so and changes nothing', async ({ page }) => {
+  await ouvrirPage(page);
+  await renommer(page, 'Le mien');
+  await page.evaluate(() => {
+    window.location.hash = 'projet=@@@';
+  });
+  await expect(page.getByRole('alert')).toContainText(TEXTES.lienIllisible);
+  await expect(nomProjet(page)).toHaveText('Le mien');
+  expect(new URL(page.url()).hash).toBe('');
+});
+
+test('the shortcuts still work after a change of project started with the keyboard', async ({
+  page,
+}) => {
+  await ouvrirPage(page);
+  await renommer(page, 'Premier');
+  const gauche = page.getByRole('button', { name: 'Afficher ou masquer le panneau de gauche' });
+
+  await bouton(page, 'Nouveau').focus();
+  await page.keyboard.press('Enter');
+  await expect(nomProjet(page)).toHaveText('Sans titre');
+  await page.keyboard.press('Control+b');
+  await expect(gauche).toHaveAttribute('aria-pressed', 'false');
+  await page.keyboard.press('Control+b');
+  await expect(gauche).toHaveAttribute('aria-pressed', 'true');
+
+  // Through the list, with the keyboard too.
+  await bouton(page, 'Ouvrir').focus();
+  await page.keyboard.press('Enter');
+  await liste(page).locator('.projet-ouvrir', { hasText: 'Premier' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(nomProjet(page)).toHaveText('Premier');
+  await page.keyboard.press('Control+b');
+  await expect(gauche).toHaveAttribute('aria-pressed', 'false');
+});
+
+test('in the list, Cancel gives the focus back to the Delete button of the row', async ({
+  page,
+}) => {
+  await ouvrirPage(page);
+  await renommer(page, 'Premier');
+  await bouton(page, 'Nouveau').click();
+  await expect(nomProjet(page)).toHaveText('Sans titre');
+  await bouton(page, 'Ouvrir').click();
+  const supprimer = page.getByRole('button', { name: 'Supprimer Premier' });
+  await supprimer.click();
+  // One confirmation at a time.
+  await page.getByRole('button', { name: 'Supprimer Sans titre' }).click();
+  await expect(liste(page).getByRole('button', { name: 'Annuler' })).toHaveCount(1);
+  await liste(page).getByRole('button', { name: 'Annuler' }).click();
+  await page.getByRole('button', { name: 'Supprimer Premier' }).click();
+  await liste(page).getByRole('button', { name: 'Annuler' }).click();
+  await expect(page.getByRole('button', { name: 'Supprimer Premier' })).toBeFocused();
+});
+
+test('a 51st file is refused with a clear message', async ({ page }) => {
+  await ouvrirPage(page);
+  for (let i = 1; i < 50; i += 1) {
+    await page.getByRole('button', { name: '+ Fichier' }).click();
+    await page.getByRole('textbox', { name: 'Nom du fichier' }).fill(`f${i}.py`);
+    await page.getByRole('textbox', { name: 'Nom du fichier' }).press('Enter');
+  }
+  await page.getByRole('button', { name: '+ Fichier' }).click();
+  await page.getByRole('textbox', { name: 'Nom du fichier' }).fill('trop.py');
+  await page.getByRole('textbox', { name: 'Nom du fichier' }).press('Enter');
+  await expect(page.getByRole('dialog')).toContainText(TEXTES.erreurTropDeFichiers);
+});
+
+test('an unreadable link and a recovered copy at the same load: both messages show, one after the other', async ({
+  page,
+}) => {
+  await ouvrirPage(page);
+  await renommer(page, 'Projet de base');
+  await expect(page.locator('header')).toContainText('Enregistré');
+  // An emergency copy taken from an older base than the one stored now.
+  await page.evaluate(async () => {
+    const base = await new Promise((resolve, reject) => {
+      const r = indexedDB.open('steami-editeur');
+      r.onsuccess = () => resolve(r.result);
+      r.onerror = () => reject(r.error);
+    });
+    const projets = await new Promise((resolve) => {
+      const r = base.transaction('projets').objectStore('projets').getAll();
+      r.onsuccess = () => resolve(r.result);
+    });
+    base.close();
+    const p = projets[0];
+    const copie = { ...p, nom: 'Frappes perdues', modifieLe: p.modifieLe - 50 };
+    localStorage.setItem(
+      `steami-editeur.secours.v1.${p.id}`,
+      JSON.stringify({ id: p.id, modifieLe: copie.modifieLe, base: 0, projet: copie }),
+    );
+  });
+  await page.goto('about:blank');
+  await page.goto('/#projet=@@@');
+  await attendreEditeur(page);
+  const message = page.locator('.avis');
+  await expect(message).toContainText('récupérées');
+  await message.getByRole('button', { name: TEXTES.fermerMessage }).click();
+  await expect(message).toContainText(TEXTES.lienIllisible);
+  await message.getByRole('button', { name: TEXTES.fermerMessage }).click();
+  await expect(message).toHaveCount(0);
+});

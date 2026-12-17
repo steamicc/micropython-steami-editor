@@ -611,3 +611,139 @@ button:focus-visible,
   font-size: 12px;
   color: var(--gris);
 }
+
+/* Short messages under the header */
+
+.avis {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+  padding: 8px 20px;
+  background: var(--accent-fond);
+  color: var(--encre);
+  border-bottom: 1px solid var(--bordure);
+}
+
+.avis-erreur {
+  background: #fde8e8;
+  color: #8a1c1c;
+  font-weight: 500;
+}
+
+.avis p {
+  margin: 0;
+}
+
+.avis-lien {
+  flex: 1;
+  min-width: 0;
+  height: var(--cible);
+  padding: 0 8px;
+  border: 1px solid var(--bordure-champ);
+  border-radius: 6px;
+  font-family: var(--police-code);
+  font-size: 13px;
+}
+
+/* Project list */
+
+.dialogue-sous-titre {
+  margin: 0 0 8px;
+  font-size: 13px;
+  color: var(--gris);
+}
+
+.projets-liste {
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+  max-height: 40vh;
+  overflow-y: auto;
+  border: 1px solid var(--bordure);
+  border-radius: 6px;
+}
+
+.projet-ligne {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px;
+}
+
+.projet-ligne + .projet-ligne {
+  border-top: 1px solid var(--bordure);
+}
+
+.projet-ligne-confirmation {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.projet-ligne-message {
+  margin: 8px 0 0;
+}
+
+.projet-ouvrir {
+  flex: 1;
+  min-width: 0;
+  min-height: var(--cible);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--encre);
+  text-align: left;
+  cursor: pointer;
+}
+
+.projet-ouvrir:hover {
+  background: var(--surface-douce);
+}
+
+.projet-ouvrir-nom {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+}
+
+.projet-ouvrir-date {
+  font-size: 12px;
+  color: var(--gris);
+}
+
+.projet-etiquette {
+  margin-left: 8px;
+  padding: 1px 6px;
+  border-radius: 10px;
+  background: var(--accent-fond);
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.projets-fichier {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.projets-fichier-aide {
+  font-size: 12px;
+  color: var(--gris);
+}
+
+.dialogue-actions-colonne {
+  flex-wrap: wrap;
+}
+
+.projets-fichier .bouton {
+  flex-shrink: 0;
+  white-space: nowrap;
+}

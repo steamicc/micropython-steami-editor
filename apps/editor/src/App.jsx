@@ -1,7 +1,9 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Bandeau } from './disposition/Bandeau.jsx';
 import { Disposition } from './disposition/Disposition.jsx';
 import { basculer, ecrirePreferences, lirePreferences } from './disposition/preferences.mjs';
+import { ActionsProjet } from './projet/ActionsProjet.jsx';
+import { Avis } from './code/Avis.jsx';
 import { Editeur } from './code/Editeur.jsx';
 import { ID_VOLET_CODE, Onglets, idOnglet } from './code/Onglets.jsx';
 import { PanneauFichiers } from './code/PanneauFichiers.jsx';
@@ -35,7 +37,15 @@ export function App() {
     renommerProjet,
     recharger,
     garderCopie,
+    erreurLien,
+    info,
+    ouvrirProjet,
+    creerEtOuvrir,
+    listerProjets,
+    supprimerProjet,
   } = useProjet();
+  // A short message under the header (link copied, entries ignored...).
+  const [avis, setAvis] = useState(null);
   // The file shown is kept here too: hiding a panel must not change it.
   const [fichierChoisi, setFichierChoisi] = useState(FICHIER_PRINCIPAL);
   const [renommage, setRenommage] = useState(null);
@@ -62,6 +72,49 @@ export function App() {
       racineEl.focus();
     }
   }, [prefs]);
+
+  // The message of an unreadable link shows until it is closed or replaced.
+  const [lienVu, setLienVu] = useState(false);
+  const avisLien = useMemo(
+    () => (erreurLien ? { texte: `${erreurLien} ${TEXTES.lienSuite}`, erreur: true } : null),
+    [erreurLien],
+  );
+  // What the controller says about the project it opened (a copy recovered...).
+  const [infoVue, setInfoVue] = useState(null);
+  const avisInfo = useMemo(() => {
+    if (!info) return null;
+    const texte = {
+      projetTropGros: () => TEXTES.infoProjetTropGros(info.nom),
+      copieIgnoree: () => TEXTES.infoCopieIgnoree,
+      copieRecuperee: () => TEXTES.infoCopieRecuperee(info.nom),
+    }[info.type]?.();
+    return texte ? { texte, persistant: true } : null;
+  }, [info]);
+  // One message at a time, in this order; closing one only marks that one as
+  // seen, so the next shows.
+  const quiParle = avis
+    ? 'avis'
+    : info && infoVue !== info && avisInfo
+      ? 'info'
+      : !lienVu && avisLien
+        ? 'lien'
+        : null;
+  const avisAffiche = { avis, info: avisInfo, lien: avisLien }[quiParle] ?? null;
+
+  // Changing project disables the buttons for a moment, and the browser drops
+  // the focus on <body>, outside the container that listens to the shortcuts:
+  // take it back once the new project is shown.
+  const idProjet = projet?.id;
+  useEffect(() => {
+    if (!idProjet) return undefined;
+    const reprendre = () => {
+      const racineEl = racine.current;
+      if (racineEl && !racineEl.contains(document.activeElement)) racineEl.focus();
+    };
+    reprendre();
+    const image = requestAnimationFrame(reprendre);
+    return () => cancelAnimationFrame(image);
+  }, [idProjet]);
 
   function changer(suivantes) {
     setPrefs(suivantes);
@@ -130,6 +183,24 @@ export function App() {
         lectureSeule={lectureSeule}
         etatEnregistrement={etatEnregistrement}
         onRenommer={renommerProjet}
+        actions={
+          <ActionsProjet
+            projet={projet}
+            ouvrirProjet={ouvrirProjet}
+            creerEtOuvrir={creerEtOuvrir}
+            listerProjets={listerProjets}
+            supprimerProjet={supprimerProjet}
+            onAvis={setAvis}
+          />
+        }
+      />
+      <Avis
+        avis={avisAffiche}
+        onFermer={() => {
+          if (quiParle === 'avis') setAvis(null);
+          else if (quiParle === 'info') setInfoVue(info);
+          else setLienVu(true);
+        }}
       />
       <p className="preliminaire">{TEXTES.versionPreliminaire}</p>
       {lectureSeule && <p className="lecture-seule">{TEXTES.projetOuvertAilleurs}</p>}

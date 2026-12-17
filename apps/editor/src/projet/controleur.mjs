@@ -2,10 +2,19 @@
 // it in (useSyncExternalStore). Timers, storage, locks, channel and the
 // emergency storage are injected, so node:test can drive everything.
 //
-// State: { projet, lectureSeule, etatEnregistrement } with
+// State: { projet, lectureSeule, etatEnregistrement, nonEnregistre } with
 // etatEnregistrement = 'chargement' | 'enAttente' | 'enregistre' | 'erreur' | 'conflit'.
+// `nonEnregistre` is true when closing the page would lose typed work.
+//
+// Changing project (ouvrirProjet, creerEtOuvrir, supprimerProjet, recharger)
+// never overwrites the current one: the pending write is waited for, the lock
+// is freed, then the other project is opened. A project that could not be
+// saved ('erreur', 'conflit' with work in it) is not left unless the caller
+// says so: the answer is 'bloque' and the interface asks the student.
 import {
   ajouterFichier,
+  avecSuffixe,
+  projetAcceptable,
   modifierFichier,
   nouveauProjet,
   renommerFichier,
@@ -17,7 +26,11 @@ import { creerVerrou, NOM_CANAL } from './verrou.mjs';
 import { creerVerrouProjet } from './verrouWeb.mjs';
 
 export const DELAI_ENREGISTREMENT = 800;
+// Emergency copies of unsaved keystrokes, one key per project. The first
+// version kept a single copy under CLE_SECOURS alone: it is still read (and
+// moved to its own key).
 export const CLE_SECOURS = 'steami-editeur.secours.v1';
+export const cleSecours = (id) => `${CLE_SECOURS}.${id}`;
 
 function copieValide(brut) {
   return (
@@ -40,8 +53,16 @@ export function creerControleur({
   fabriqueVerrou = null, // tests: (projetId, surChangement) => { initial, fermer }
   delai = DELAI_ENREGISTREMENT,
   suffixeCopie = '(copie)',
+  suffixeRecupere = '(récupéré)',
+  delaiSonde = 300, // ms to hear the other tabs when probing a lock without Web Locks
 } = {}) {
-  let etat = { projet: null, lectureSeule: false, etatEnregistrement: 'chargement' };
+  let etat = {
+    projet: null,
+    lectureSeule: false,
+    etatEnregistrement: 'chargement',
+    nonEnregistre: false,
+    info: null,
+  };
   const abonnes = new Set();
   let base = null;
   let courant = null; // latest project, also between two publications
@@ -52,27 +73,92 @@ export function creerControleur({
   let canal = null;
   let generation = 0;
   let persistanceDemandee = false;
+  let enCours = false; // a change of project is under way
+  let copieARetirer = null; // { nouvelId, ancienId }: a copy opened as a separate project
+  // A notice for the student, published with the next project: { type, nom }.
+  let infoEnAttente = null;
+
+  function calculerNonEnregistre() {
+    const e = etat.etatEnregistrement;
+    if (e === 'enAttente' || e === 'conflit') return true;
+    // Without IndexedDB nothing is saved, but nothing typed means nothing to lose.
+    if (e === 'erreur') return Boolean(courant) && courant.modifieLe !== connu;
+    return false;
+  }
 
   function publier(partie) {
     etat = { ...etat, ...partie };
+    etat.nonEnregistre = calculerNonEnregistre();
     for (const f of abonnes) f();
   }
 
-  function lireSecours() {
+  // --- emergency copies ---
+
+  function lireCle(cle) {
     try {
-      const brut = JSON.parse(secours?.getItem(CLE_SECOURS));
+      const brut = JSON.parse(secours?.getItem(cle));
       return copieValide(brut) ? brut : null;
     } catch {
       return null;
     }
   }
 
-  function effacerSecours(id) {
+  // The single key of the first version: moved to the key of its project.
+  function migrerAncienneCle() {
     try {
-      if (id === undefined || lireSecours()?.id === id) secours?.removeItem(CLE_SECOURS);
+      const brut = secours?.getItem(CLE_SECOURS);
+      if (brut === null || brut === undefined) return;
+      const ancienne = lireCle(CLE_SECOURS);
+      if (ancienne) {
+        const actuelle = lireCle(cleSecours(ancienne.id));
+        if (!actuelle || actuelle.modifieLe < ancienne.modifieLe) {
+          secours.setItem(cleSecours(ancienne.id), brut);
+        }
+      }
+      secours.removeItem(CLE_SECOURS);
     } catch {
       // Nothing to do.
     }
+  }
+
+  function lireSecours(id) {
+    migrerAncienneCle();
+    const copie = lireCle(cleSecours(id));
+    return copie?.id === id ? copie : null;
+  }
+
+  // Every emergency copy, the most recent first.
+  function lireToutesCopies() {
+    migrerAncienneCle();
+    const copies = [];
+    try {
+      const cles = [];
+      for (let i = 0; i < (secours?.length ?? 0); i += 1) {
+        const cle = secours.key(i);
+        if (cle?.startsWith(`${CLE_SECOURS}.`)) cles.push(cle);
+      }
+      for (const cle of cles) {
+        const copie = lireCle(cle);
+        if (copie) copies.push(copie);
+      }
+    } catch {
+      // Nothing to do.
+    }
+    return copies.sort((a, b) => b.modifieLe - a.modifieLe);
+  }
+
+  function effacerSecours(id) {
+    try {
+      secours?.removeItem(cleSecours(id));
+    } catch {
+      // Nothing to do.
+    }
+  }
+
+  // The base can be written with this copy: it was taken from a base that has
+  // not changed since (or from a version of the copy without that note).
+  function baseInchangee(copie, modifieLeEnBase) {
+    return typeof copie.base !== 'number' || modifieLeEnBase <= copie.base;
   }
 
   function demanderPersistance() {
@@ -103,6 +189,10 @@ export function creerControleur({
       }
       connu = p.modifieLe;
       effacerSecours(p.id);
+      if (copieARetirer?.nouvelId === p.id) {
+        effacerSecours(copieARetirer.ancienId);
+        copieARetirer = null;
+      }
       demanderPersistance();
       canal?.postMessage({ type: 'enregistre', projetId: p.id, modifieLe: p.modifieLe });
       publier({ etatEnregistrement: courant === p ? 'enregistre' : 'enAttente' });
@@ -203,8 +293,10 @@ export function creerControleur({
     }
     if (g !== generation || courant?.id !== id) return;
     // The other tab may have left keystrokes in the emergency copy only.
-    const copie = lireSecours();
-    const repris = copie?.id === id && copie.modifieLe > connu;
+    // A base that moved on since the copy was taken keeps its version: the copy
+    // stays in place and is offered as a separate project at the next load.
+    const copie = lireSecours(id);
+    const repris = Boolean(copie) && copie.modifieLe > connu && baseInchangee(copie, connu);
     if (repris) courant = copie.projet;
     publier({
       projet: courant,
@@ -216,7 +308,7 @@ export function creerControleur({
 
   // `publication` settles once the project is published: a change of lock that
   // arrives sooner waits for it, so it is not overwritten by the first state.
-  function verrouPour(projetId, g, publication) {
+  function verrouPour(projetId, g, publication, attente = 0) {
     const changement = (seule) => publication.then(() => changementVerrou(seule, g));
     if (fabriqueVerrou) return fabriqueVerrou(projetId, changement);
     if (locks) {
@@ -232,13 +324,18 @@ export function creerControleur({
       resoudre = resolve;
     });
     let premier = true;
+    let derniere = false;
     const v = creerVerrou({
       projetId,
       CanalImpl,
       surChangement(seule) {
+        derniere = seule;
         if (premier) {
           premier = false;
-          resoudre(seule);
+          // A probe waits for the answers of the other tabs: the first state
+          // (free) is only what is known before anyone answered.
+          if (attente > 0) setTimeout(() => resoudre(derniere), attente);
+          else resoudre(seule);
           return undefined;
         }
         return changement(seule);
@@ -266,52 +363,229 @@ export function creerControleur({
     publier({
       projet,
       lectureSeule: seule,
-      etatEnregistrement: enAttente ? 'enAttente' : 'enregistre',
+      etatEnregistrement: !base ? 'erreur' : enAttente ? 'enAttente' : 'enregistre',
+      info: infoEnAttente,
     });
+    infoEnAttente = null;
     publie();
     if (enAttente) await sauver();
   }
 
+  // --- changing project ---
+
+  // The project to open, with its emergency copy judged by the same rules as at start.
+  async function lireCible(id) {
+    const projet = await base.lire(id);
+    if (!projet) return null;
+    const copie = lireSecours(id);
+    if (copie) {
+      const d = decider(copie, projet);
+      if (d.action === 'effacer') effacerSecours(id);
+      else if (d.action === 'adopter') return { projet: copie.projet, connu: projet.modifieLe };
+      else {
+        const separee = recuperee(copie);
+        return {
+          projet: separee,
+          connu: 0,
+          retirer: { nouvelId: separee.id, ancienId: id },
+          info: { type: 'copieRecuperee', nom: separee.nom },
+        };
+      }
+    }
+    return { projet, connu: projet.modifieLe };
+  }
+
+  // The most recent project other than `sauf`, or a new one.
+  async function lireRecent(sauf) {
+    const autre = (await base.lister()).find((p) => p.id !== sauf);
+    if (autre) return (await lireCible(autre.id)) ?? lireRecent(sauf);
+    const projet = creerProjet();
+    return { projet, connu: 0 };
+  }
+
+  function risque() {
+    const e = etat.etatEnregistrement;
+    return etat.nonEnregistre && (e === 'erreur' || e === 'conflit');
+  }
+
+  // `chercher()` reads the project to open ({ projet, connu } or null);
+  // `apres()` runs once the lock is freed (a deletion).
+  async function basculer({ chercher, apres }, { quitterSansEnregistrer = false } = {}) {
+    if (enCours || !courant || etat.etatEnregistrement === 'chargement') return 'occupe';
+    enCours = true;
+    try {
+      const cible = await chercher();
+      if (!cible) return 'absent';
+      // Includes what was typed while reading. 'chargement' follows at once,
+      // with no wait in between: no keystroke slips between the two.
+      await sauver();
+      if (risque() && !quitterSansEnregistrer) return 'bloque';
+      publier({ projet: null, lectureSeule: false, etatEnregistrement: 'chargement', info: null });
+      // A deletion happens under the lock of the project, before it is freed.
+      await apres?.();
+      await verrou?.fermer();
+      fermerCanal();
+      const g = ++generation;
+      connu = base ? cible.connu : cible.projet.modifieLe;
+      copieARetirer = cible.retirer ?? null;
+      infoEnAttente = cible.info ?? null;
+      await ouvrir(cible.projet, g);
+      return 'ok';
+    } catch (e) {
+      // Do not stay on 'chargement' for ever: show what we still have.
+      if (etat.etatEnregistrement === 'chargement' && courant) {
+        publier({ projet: courant, lectureSeule: false, etatEnregistrement: 'erreur' });
+      }
+      throw e;
+    } finally {
+      enCours = false;
+    }
+  }
+
   // --- life cycle ---
 
-  async function demarrer() {
+  // What to do with the emergency copy of a project, given what the base holds
+  // now (`enBase`, undefined when the project is not there):
+  // - 'effacer': the copy is in the base already (same content or same write),
+  //   or it is older and the base did not move since it was taken;
+  // - 'adopter': the copy is the newest and the base did not move since;
+  // - 'recuperer': the base moved on since the copy was taken and holds
+  //   something else: the copy must not overwrite it, whatever its date.
+  function decider(copie, enBase) {
+    if (!enBase) return { action: 'adopter', connu: 0 };
+    if (memeContenu(copie.projet, enBase) || enBase.modifieLe === copie.modifieLe) {
+      return { action: 'effacer' };
+    }
+    if (baseInchangee(copie, enBase.modifieLe)) {
+      return copie.modifieLe > enBase.modifieLe
+        ? { action: 'adopter', connu: enBase.modifieLe }
+        : { action: 'effacer' };
+    }
+    return { action: 'recuperer' };
+  }
+
+  function memeContenu(a, b) {
+    return a.nom === b.nom && JSON.stringify(a.fichiers) === JSON.stringify(b.fichiers);
+  }
+
+  // The copy as a project of its own: "<nom> (récupéré)", a new id.
+  function recuperee(copie) {
+    return {
+      ...copie.projet,
+      id: globalThis.crypto.randomUUID(),
+      nom: avecSuffixe(copie.projet.nom, suffixeRecupere),
+      modifieLe: Date.now(),
+    };
+  }
+
+  // What the emergency copies give back, given what the base holds now.
+  async function copiesARepartir() {
+    const reprises = [];
+    for (const copie of lireToutesCopies()) {
+      const d = decider(copie, await base.lire(copie.id));
+      if (d.action === 'effacer') effacerSecours(copie.id);
+      else if (d.action === 'adopter') {
+        reprises.push({ projet: copie.projet, connu: d.connu, source: copie.id });
+      } else reprises.push({ projet: recuperee(copie), connu: 0, source: copie.id });
+    }
+    return reprises;
+  }
+
+  // `lien`: promise of { nom, fichiers } from a share link, or null; it opens a
+  // new project and is read before the last one.
+  async function demarrer({ lien = null } = {}) {
     const g = ++generation;
-    etat = { projet: null, lectureSeule: false, etatEnregistrement: 'chargement' };
+    etat = {
+      projet: null,
+      lectureSeule: false,
+      etatEnregistrement: 'chargement',
+      nonEnregistre: false,
+      info: null,
+    };
     for (const f of abonnes) f();
     let depart;
+    let partage = null;
     try {
+      partage = lien ? await lien.catch(() => null) : null;
       base = await ouvrirBase();
       if (g !== generation) return;
       const liste = await base.lister();
       if (g !== generation) return;
-      depart = liste.length > 0 ? await base.lire(liste[0].id) : undefined;
+      const reprises = await copiesARepartir();
       if (g !== generation) return;
-      connu = depart?.modifieLe ?? 0;
-      // Keystrokes saved in localStorage when the last page left too fast.
-      const copie = lireSecours();
-      if (copie) {
-        const enBase = copie.id === depart?.id ? depart : await base.lire(copie.id);
-        if (g !== generation) return;
-        if (copie.modifieLe > (enBase?.modifieLe ?? 0)) {
-          depart = copie.projet;
-          connu = enBase?.modifieLe ?? 0;
-        } else {
-          effacerSecours(copie.id);
+      const plusRecent = liste.length > 0 ? await base.lire(liste[0].id) : undefined;
+      if (g !== generation) return;
+      copieARetirer = null;
+      let info = null;
+      // A copy out of bounds is never opened (it would only give an empty
+      // project at every start): it goes to the base with the others.
+      const dansLesBornes = reprises.filter((r) => projetAcceptable(r.projet));
+      const horsBornes = reprises.filter((r) => !projetAcceptable(r.projet));
+      if (horsBornes.length > 0) info = { type: 'copieIgnoree' };
+      let autres = [...dansLesBornes, ...horsBornes];
+      if (partage) {
+        depart = { ...creerProjet(), nom: partage.nom, fichiers: partage.fichiers };
+        connu = 0;
+      } else if (dansLesBornes.length > 0) {
+        const [choisie, ...reste] = dansLesBornes;
+        autres = [...reste, ...horsBornes];
+        depart = choisie.projet;
+        connu = choisie.connu;
+        if (choisie.projet.id !== choisie.source) {
+          copieARetirer = { nouvelId: choisie.projet.id, ancienId: choisie.source };
+          info = { type: 'copieRecuperee', nom: depart.nom };
         }
-      }
-      if (!depart) {
+      } else if (plusRecent) {
+        depart = plusRecent;
+        connu = plusRecent.modifieLe;
+        // Out of bounds for the screen (not for the editor, which keeps its
+        // projects within them): it stays in the list, and a new one opens.
+        if (!projetAcceptable(depart)) {
+          info = { type: 'projetTropGros', nom: plusRecent.nom };
+          depart = creerProjet();
+          connu = 0;
+        }
+      } else {
         depart = creerProjet();
         connu = 0;
       }
+      // The other copies go to the base now, with the same guard as any write.
+      for (const r of autres) {
+        try {
+          const r2 = await base.enregistrerSiAJour(r.projet, r.connu);
+          if (r2.ok) effacerSecours(r.source);
+        } catch {
+          // The copy stays where it is.
+        }
+      }
+      if (g !== generation) return;
+      infoEnAttente = info;
     } catch {
       // IndexedDB refused (private mode, quota): work in memory.
       if (g !== generation) return;
       base = null;
-      courant = lireSecours()?.projet ?? courant ?? creerProjet();
+      const copie = lireToutesCopies()[0];
+      if (partage) {
+        courant = { ...creerProjet(), nom: partage.nom, fichiers: partage.fichiers };
+        // Held in memory only, and the fragment is gone from the address.
+        connu = 0;
+      } else {
+        courant = copie?.projet ?? creerProjet();
+        // A copy is work that only localStorage holds: keep it protected.
+        connu = copie ? 0 : courant.modifieLe;
+      }
       publier({ projet: courant, lectureSeule: false, etatEnregistrement: 'erreur' });
       return;
     }
-    await ouvrir(depart, g);
+    try {
+      await ouvrir(depart, g);
+    } catch {
+      if (g !== generation) return;
+      // Opening failed (a project the screen cannot take): start from a new one.
+      connu = 0;
+      await verrou?.fermer();
+      await ouvrir(creerProjet(), g);
+    }
   }
 
   async function arreter() {
@@ -339,47 +613,102 @@ export function creerControleur({
     renommerFichier: (a, n) => appliquer((p) => renommerFichier(p, a, n), { immediat: true }),
     supprimerFichier: (nom) => appliquer((p) => supprimerFichier(p, nom), { immediat: true }),
     renommerProjet: (nom) => appliquer((p) => renommerProjet(p, nom), { immediat: true }),
-    // Waits for the pending write, frees the lock, then opens another project.
-    async ouvrirProjet(id) {
-      await sauver();
-      if (!base) return false;
-      const autre = await base.lire(id);
-      if (!autre) return false;
-      await verrou?.fermer();
-      fermerCanal();
-      const g = ++generation;
-      connu = autre.modifieLe;
-      publier({ projet: null, lectureSeule: false, etatEnregistrement: 'chargement' });
-      await ouvrir(autre, g);
-      return true;
+    // The projects saved in this browser, the most recent first.
+    async listerProjets() {
+      return base ? base.lister() : [];
+    },
+    // Waits for the pending write, frees the lock, then opens another project:
+    // 'ok', 'absent' (unknown id), 'bloque' (see above) or 'occupe'.
+    ouvrirProjet(id, options) {
+      if (!base) return Promise.resolve('absent');
+      if (id === courant?.id && etat.etatEnregistrement !== 'chargement') {
+        return Promise.resolve('ok');
+      }
+      return basculer({ chercher: () => lireCible(id) }, options);
+    },
+    // A new project (starter program, or the given name and files), opened
+    // next to the current one.
+    creerEtOuvrir({ nom, fichiers } = {}, options) {
+      return basculer(
+        {
+          chercher: async () => {
+            const p = creerProjet();
+            const projet = { ...p, nom: nom ?? p.nom, fichiers: fichiers ?? p.fichiers };
+            return { projet, connu: base ? 0 : projet.modifieLe };
+          },
+        },
+        options,
+      );
+    },
+    // Deletes a project saved in this browser: 'ok', 'verrouille' (open in
+    // another tab) or 'occupe'. Deleting the displayed one opens the most
+    // recent that remains, or a new project.
+    async supprimerProjet(id) {
+      if (enCours || !courant || !base) return 'occupe';
+      if (id === courant.id) {
+        if (etat.lectureSeule) return 'verrouille';
+        const r = await basculer(
+          {
+            chercher: () => lireRecent(id),
+            apres: async () => {
+              await base.supprimer(id);
+              effacerSecours(id);
+            },
+          },
+          { quitterSansEnregistrer: true },
+        );
+        return r;
+      }
+      enCours = true;
+      // Probe the lock of the project: held elsewhere, it is in use.
+      const sonde = verrouPour(id, -1, Promise.resolve(), delaiSonde);
+      try {
+        if (await sonde.initial) return 'verrouille';
+        await base.supprimer(id);
+        effacerSecours(id);
+        return 'ok';
+      } finally {
+        await sonde.fermer();
+        enCours = false;
+      }
     },
     // After a conflict: keep this tab's version as a new project "<nom> (copie)",
     // saved and opened; the other version stays untouched in the base.
     async garderCopie() {
-      if (!courant || !base || etat.etatEnregistrement !== 'conflit') return;
-      minuteurs.clear(minuteur);
-      minuteur = null;
-      const copie = {
-        ...courant,
-        id: globalThis.crypto.randomUUID(),
-        nom: `${courant.nom} ${suffixeCopie}`,
-        modifieLe: Date.now(),
-      };
-      // Publish 'chargement' first: a page that leaves during the awaits below
-      // must not write the conflicting version as an emergency copy.
-      publier({ projet: null, lectureSeule: false, etatEnregistrement: 'chargement' });
-      await verrou?.fermer();
-      fermerCanal();
-      const g = ++generation;
-      connu = 0;
-      await ouvrir(copie, g);
+      if (!courant || !base || etat.etatEnregistrement !== 'conflit' || enCours) return;
+      enCours = true;
+      try {
+        minuteurs.clear(minuteur);
+        minuteur = null;
+        const copie = {
+          ...courant,
+          id: globalThis.crypto.randomUUID(),
+          nom: avecSuffixe(courant.nom, suffixeCopie),
+          modifieLe: Date.now(),
+        };
+        // Publish 'chargement' first: a page that leaves during the awaits below
+        // must not write the conflicting version as an emergency copy.
+        publier({ projet: null, lectureSeule: false, etatEnregistrement: 'chargement' });
+        await verrou?.fermer();
+        fermerCanal();
+        const g = ++generation;
+        connu = 0;
+        await ouvrir(copie, g);
+      } finally {
+        enCours = false;
+      }
     },
-    // After a conflict: drop this tab's copy and take the saved one.
+    // After a conflict: drop this tab's copy and take the saved one. If the
+    // project was deleted meanwhile, open the most recent one (or a new one).
     async recharger() {
-      if (!courant || !base) return;
+      if (!courant || !base || enCours) return;
       minuteurs.clear(minuteur);
       minuteur = null;
-      if (await relire(courant.id)) publier({ projet: courant, etatEnregistrement: 'enregistre' });
+      if (await relire(courant.id)) {
+        publier({ projet: courant, etatEnregistrement: 'enregistre' });
+        return;
+      }
+      await basculer({ chercher: () => lireRecent(courant.id) }, { quitterSansEnregistrer: true });
     },
     // Synchronous: the page is leaving. Keep pending keystrokes in localStorage
     // (an IndexedDB write may not finish), and try the usual write too.
@@ -390,9 +719,16 @@ export function creerControleur({
       if (etat.lectureSeule || !courant || e === 'conflit' || e === 'chargement') return;
       if (courant.modifieLe === connu) return;
       try {
+        // `base`: the modifieLe of the base this copy starts from, so that a
+        // base that changed meanwhile is not overwritten when the copy is read.
         secours?.setItem(
-          CLE_SECOURS,
-          JSON.stringify({ id: courant.id, modifieLe: courant.modifieLe, projet: courant }),
+          cleSecours(courant.id),
+          JSON.stringify({
+            id: courant.id,
+            modifieLe: courant.modifieLe,
+            base: connu,
+            projet: courant,
+          }),
         );
       } catch {
         // Nothing more to do.

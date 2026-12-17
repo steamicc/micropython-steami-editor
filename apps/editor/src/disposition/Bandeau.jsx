@@ -78,6 +78,7 @@ export function Bandeau({
   lectureSeule,
   etatEnregistrement,
   onRenommer,
+  actions,
 }) {
   return (
     <header className="bandeau">
@@ -103,20 +104,7 @@ export function Bandeau({
             : ''}
         </span>
       </div>
-      <nav className="projet-actions" aria-label={TEXTES.projetActions}>
-        <button type="button" className="bouton bouton-discret" disabled>
-          {TEXTES.nouveau}
-        </button>
-        <button type="button" className="bouton bouton-discret" disabled>
-          {TEXTES.ouvrir}
-        </button>
-        <button type="button" className="bouton bouton-discret" disabled>
-          {TEXTES.enregistrer}
-        </button>
-        <button type="button" className="bouton bouton-bordure" disabled>
-          {TEXTES.partagerLien}
-        </button>
-      </nav>
+      {actions}
       <div className="bandeau-espace" />
       <div className="etat-carte">
         <span className="etat-carte-point" aria-hidden="true" />

@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { PROGRAMME_DEPART, TEXTES } from '../textes/fr.mjs';
 import {
   ajouterFichier,
+  avecSuffixe,
   modifierFichier,
   nomFichierValide,
   nouveauProjet,
@@ -103,4 +104,25 @@ test('names that differ only by case are duplicates', () => {
   assert.throws(() => renommerFichier(q, 'autre.py', 'Capteurs.py'), /déjà/);
   // A file may change its own case.
   assert.equal(renommerFichier(p, 'capteurs.py', 'Capteurs.py').fichiers[1].nom, 'Capteurs.py');
+});
+
+test('a 51st file is refused, and a project name over 100 characters too', () => {
+  let p = nouveauProjet();
+  for (let i = 1; i < 50; i += 1) p = ajouterFichier(p, `f${i}.py`);
+  assert.equal(p.fichiers.length, 50);
+  assert.throws(() => ajouterFichier(p, 'trop.py'), { message: TEXTES.erreurTropDeFichiers });
+  assert.equal(renommerProjet(p, 'n'.repeat(100)).nom.length, 100);
+  assert.throws(() => renommerProjet(p, 'n'.repeat(101)), { message: TEXTES.erreurNomProjetLong });
+});
+
+test('a suffix is added after shortening the name, so the total stays within 100 characters', () => {
+  assert.equal(avecSuffixe('Météo', '(copie)'), 'Météo (copie)');
+  const long = avecSuffixe('n'.repeat(100), '(récupéré)');
+  assert.equal(long.length, 100);
+  assert.ok(long.endsWith(' (récupéré)'));
+  // Copy of a copy of a copy: it never grows.
+  let nom = 'n'.repeat(95);
+  for (let i = 0; i < 5; i += 1) nom = avecSuffixe(nom, '(copie)');
+  assert.ok(nom.length <= 100);
+  assert.ok(nom.endsWith('(copie)'));
 });

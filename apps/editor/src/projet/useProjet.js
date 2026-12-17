@@ -3,21 +3,39 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { TEXTES } from '../textes/fr.mjs';
 import { creerControleur } from './controleur.mjs';
+import { lireLienDeAdresse } from './partage.mjs';
 
 export { DELAI_ENREGISTREMENT } from './controleur.mjs';
 
-// The tab must not close on unsaved work.
-const A_PROTEGER = new Set(['enAttente', 'erreur', 'conflit']);
+// The share link of the address is read once, before anything else: it is
+// removed from the address at once, so it is kept for a second start.
+let lienDepart;
+function lienAuDemarrage() {
+  if (lienDepart === undefined) lienDepart = lireLienDeAdresse();
+  return lienDepart;
+}
 
 export function useProjet() {
-  const [controleur] = useState(() => creerControleur({ suffixeCopie: TEXTES.suffixeCopie }));
-  const { projet, lectureSeule, etatEnregistrement } = useSyncExternalStore(
+  const [controleur] = useState(() =>
+    creerControleur({
+      suffixeCopie: TEXTES.suffixeCopie,
+      suffixeRecupere: TEXTES.suffixeRecupere,
+    }),
+  );
+  const [erreurLien, setErreurLien] = useState(null);
+  const { projet, lectureSeule, etatEnregistrement, nonEnregistre, info } = useSyncExternalStore(
     controleur.abonner,
     controleur.getEtat,
   );
 
   useEffect(() => {
-    controleur.demarrer();
+    // A readable link opens a new project; an unreadable one is told, and the
+    // last project opens as usual.
+    const lien = lienAuDemarrage();
+    controleur.demarrer({ lien: lien.then((r) => r?.projet ?? null) });
+    lien.then((r) => {
+      if (r?.erreur) setErreurLien(r.erreur);
+    });
     return () => {
       controleur.arreter();
     };
@@ -43,25 +61,32 @@ export function useProjet() {
   }, [controleur]);
 
   useEffect(() => {
-    if (!A_PROTEGER.has(etatEnregistrement)) return undefined;
+    // The tab must not close on unsaved work (nothing is asked when nothing was typed).
+    if (!nonEnregistre) return undefined;
     const confirmer = (e) => {
       e.preventDefault();
       e.returnValue = '';
     };
     window.addEventListener('beforeunload', confirmer);
     return () => window.removeEventListener('beforeunload', confirmer);
-  }, [etatEnregistrement]);
+  }, [nonEnregistre]);
 
   return {
     projet,
     lectureSeule,
     etatEnregistrement,
+    nonEnregistre,
+    erreurLien,
+    info,
     modifierFichier: controleur.modifierFichier,
     ajouterFichier: controleur.ajouterFichier,
     renommerFichier: controleur.renommerFichier,
     supprimerFichier: controleur.supprimerFichier,
     renommerProjet: controleur.renommerProjet,
     ouvrirProjet: controleur.ouvrirProjet,
+    creerEtOuvrir: controleur.creerEtOuvrir,
+    listerProjets: controleur.listerProjets,
+    supprimerProjet: controleur.supprimerProjet,
     recharger: controleur.recharger,
     garderCopie: controleur.garderCopie,
   };

@@ -3,7 +3,7 @@ import { TEXTES } from '../textes/fr.mjs';
 
 // Native modal <dialog>, kept inside the application container. The shortcuts
 // of the layout do not apply while it is open.
-function Modale({ titre, onFermer, enfants }) {
+export function Modale({ titre, onFermer, enfants }) {
   const ref = useRef(null);
   useEffect(() => {
     const d = ref.current;
