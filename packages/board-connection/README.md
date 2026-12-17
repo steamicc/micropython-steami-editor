@@ -20,8 +20,9 @@ re-exports all of them.
 - `deroulement`: the "try on the board" sequence for MicroPython (firmware check, install, run, stop).
 - `micropython-logique`: pure decisions for MicroPython (firmware version, update texts).
 
-DAP.js is not bundled: the page must serve `dap.umd.js` itself. The default URL is
-`/vendor/dapjs-2.3.0/dap.umd.js` (`URL_DAPJS`); it can be injected.
+DAP.js is not bundled: the page must serve `dap.umd.js` itself, by default at
+`/vendor/dapjs-2.3.0/dap.umd.js`. Another URL can be given as the optional second argument of
+`carte.connecter(id, urlDapjs)`.
 
 ## License
 
