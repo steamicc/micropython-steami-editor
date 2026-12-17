@@ -162,6 +162,16 @@ button:focus-visible,
   color: var(--gris);
 }
 
+.bouton[aria-disabled='true'] {
+  cursor: default;
+}
+
+.bouton-icone {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
 .bouton-discret {
   border: 1px solid transparent;
   background: none;
@@ -190,6 +200,28 @@ button:focus-visible,
   height: 8px;
   border-radius: 50%;
   background: var(--gris);
+}
+
+.etat-carte-connectee,
+.etat-carte-programme {
+  background: #e8f5ee;
+  color: #0b5a33;
+}
+
+.etat-carte-connectee .etat-carte-point,
+.etat-carte-programme .etat-carte-point {
+  background: #16a34a;
+}
+
+.etat-carte-connexion,
+.etat-carte-televersement {
+  background: var(--alerte-fond);
+  color: var(--alerte-encre);
+}
+
+.etat-carte-connexion .etat-carte-point,
+.etat-carte-televersement .etat-carte-point {
+  background: #d97706;
 }
 
 .disposition-boutons {
@@ -334,6 +366,42 @@ button:focus-visible,
 .colonne-droite {
   background: var(--fond);
   padding: 16px;
+  gap: 14px;
+}
+
+.carte-bloc {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 14px;
+  background: var(--surface);
+  border: 1px solid var(--bordure);
+  border-radius: 8px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.carte-bloc p {
+  margin: 0;
+}
+
+.carte-titre {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.carte-aide {
+  color: var(--gris);
+}
+
+.lien-firmware {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--cible);
+  color: var(--accent);
+  font-weight: 500;
 }
 
 .onglets {
@@ -365,12 +433,29 @@ button:focus-visible,
   background: var(--surface);
 }
 
+.barre-code {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0 8px;
+  padding: 8px 12px 0;
+  border-bottom: 1px solid var(--bordure);
+}
+
+.actions-carte {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-left: auto;
+  padding-bottom: 8px;
+}
+
 .onglets-code {
   display: flex;
   flex-wrap: wrap;
   gap: 2px;
-  padding: 8px 12px 0;
-  border-bottom: 1px solid var(--bordure);
   font-family: var(--police-code);
   font-size: 13px;
 }
@@ -428,6 +513,37 @@ button:focus-visible,
 
 .code-conteneur:focus-within .code-aide {
   visibility: visible;
+}
+
+/* State of the board, under the code */
+
+.messages-carte {
+  flex: none;
+  max-height: 40%;
+  overflow: auto;
+}
+
+.message-carte {
+  margin: 0;
+  padding: 8px 12px;
+  border-top: 1px solid var(--bordure);
+  font-size: 13px;
+}
+
+.message-carte-erreur {
+  background: #fde8e8;
+  color: #8a1c1c;
+}
+
+.progression {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.progression progress {
+  flex: 1;
+  accent-color: var(--accent);
 }
 
 /* Files panel */
@@ -547,6 +663,11 @@ button:focus-visible,
   border-color: #8a1c1c;
 }
 
+.dialogue-copie {
+  margin: 8px 0 0;
+  font-size: 13px;
+}
+
 .dialogue-erreur {
   margin: 8px 0 0;
   color: #8a1c1c;
@@ -564,6 +685,15 @@ button:focus-visible,
   border: 1px solid var(--accent);
   background: var(--accent);
   color: #ffffff;
+}
+
+.bouton-principal:disabled,
+.bouton-principal[aria-disabled='true'],
+.bouton-bordure:disabled,
+.bouton-bordure[aria-disabled='true'] {
+  border-color: var(--bordure);
+  background: var(--surface-douce);
+  color: var(--gris);
 }
 
 .bouton-danger {
@@ -591,8 +721,26 @@ button:focus-visible,
   font-size: 13px;
 }
 
+.console-note {
+  flex: 1;
+  font-size: 12px;
+  color: var(--gris);
+}
+
+.console-vide {
+  color: #9aa1ad;
+}
+
+.console-erreur {
+  color: #fca5a5;
+}
+
 .console-sortie {
   flex: 1;
+  min-height: 0;
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
   overflow: auto;
   padding: 8px 14px;
   background: var(--console-fond);

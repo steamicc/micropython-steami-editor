@@ -20,6 +20,11 @@ npm run lint
 npm run format:check
 ```
 
+`npm run dev -w apps/editor` and `npm run build -w apps/editor` first download the MicroPython
+firmware pinned in `apps/editor/epinglage/firmware.json` from the
+[`micropython-steami-lib`](https://github.com/steamicc/micropython-steami-lib) release, check its
+sha256 and put it in `apps/editor/public/firmware/` (not versioned).
+
 ## Contributing
 
 - One issue, one branch `<type>/<kebab-case>`, one pull request that references the issue.
@@ -49,3 +54,7 @@ starting tags. The versions stay below 1.0.0 for now.
 ## License
 
 GPL-3.0-or-later.
+
+`apps/editor/public/vendor/dap.umd.js` is an unmodified copy of
+[DAP.js](https://github.com/ARMmbed/dapjs) 2.3.0, under the MIT license
+(`apps/editor/public/vendor/LICENSE-dapjs`).

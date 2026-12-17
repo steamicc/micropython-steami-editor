@@ -1,0 +1,49 @@
+import { affichageProgression } from '@steamicc/board-connection/carte-logique';
+import {
+  TEXTE_ACCES_REFUSE_MICROPYTHON,
+  erreurCarteAffichee,
+  messageSession,
+} from '@steamicc/board-connection/deroulement';
+import { TEXTES } from '../textes/fr.mjs';
+import { ID_EDITEUR, adapterTexte } from './essai.mjs';
+
+const URL_REGLES_UDEV = 'https://wiki.steami.cc/docs/software/preparer/linux-udev';
+
+// What the board is doing, and its errors. Under the code, in the only panel
+// that cannot be hidden. children: shown first (no WebUSB, panel hidden).
+export function MessagesCarte({ etatCarte, etatSession, children }) {
+  const message = adapterTexte(messageSession(etatSession));
+  const erreur = adapterTexte(etatSession.erreur);
+  const brute = erreurCarteAffichee(etatCarte, etatSession, ID_EDITEUR);
+  const erreurCarte = adapterTexte(brute);
+  const installe = etatSession.etape === 'installation' && etatCarte.occupee;
+  const { valeur, texte } = affichageProgression(etatCarte.progression);
+  return (
+    <div className="messages-carte">
+      {children}
+      {/* Always there: a live region added with its text is not announced. */}
+      <div aria-live="polite">
+        {message && <p className="message-carte">{message}</p>}
+        {erreur && <p className="message-carte message-carte-erreur">{erreur}</p>}
+        {erreurCarte && <p className="message-carte message-carte-erreur">{erreurCarte}</p>}
+        {brute === TEXTE_ACCES_REFUSE_MICROPYTHON && (
+          <p className="message-carte">
+            <a href={URL_REGLES_UDEV} target="_blank" rel="noopener noreferrer">
+              {TEXTES.reglesUdev}
+            </a>
+          </p>
+        )}
+      </div>
+      {installe && (
+        <div className="message-carte progression">
+          <progress
+            max="100"
+            value={valeur ?? undefined}
+            aria-label={TEXTES.progressionInstallation}
+          />
+          <span>{texte}</span>
+        </div>
+      )}
+    </div>
+  );
+}

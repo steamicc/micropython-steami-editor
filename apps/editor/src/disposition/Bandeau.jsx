@@ -79,6 +79,7 @@ export function Bandeau({
   etatEnregistrement,
   onRenommer,
   actions,
+  statutCarte,
 }) {
   return (
     <header className="bandeau">
@@ -106,9 +107,9 @@ export function Bandeau({
       </div>
       {actions}
       <div className="bandeau-espace" />
-      <div className="etat-carte">
+      <div className={`etat-carte etat-carte-${statutCarte}`}>
         <span className="etat-carte-point" aria-hidden="true" />
-        {TEXTES.carteDeconnectee}
+        {TEXTES.etatsCarte[statutCarte]}
       </div>
       <div className="disposition-boutons" role="group" aria-label={TEXTES.disposition}>
         {BOUTONS.map(({ panneau, label, titre }) => (

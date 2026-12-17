@@ -1,11 +1,15 @@
-import { useEffect, useRef, useState } from 'react';
+import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { TEXTES } from '../textes/fr.mjs';
 
 // Native modal <dialog>, kept inside the application container. The shortcuts
 // of the layout do not apply while it is open.
 export function Modale({ titre, onFermer, enfants }) {
   const ref = useRef(null);
-  useEffect(() => {
+  // Two dialogs can be open at once: a question of the board may come over one.
+  const idTitre = useId();
+  // A layout effect: its cleanup runs while the dialog is still in the page. Once
+  // removed, close() gives the focus back to nobody.
+  useLayoutEffect(() => {
     const d = ref.current;
     if (d && !d.open) d.showModal();
     // Closing before React removes it hands the focus back to the button that
@@ -16,14 +20,14 @@ export function Modale({ titre, onFermer, enfants }) {
     <dialog
       ref={ref}
       className="dialogue"
-      aria-labelledby="dialogue-titre"
+      aria-labelledby={idTitre}
       onCancel={(e) => {
         e.preventDefault();
         onFermer(false);
       }}
       onKeyDown={(e) => e.stopPropagation()}
     >
-      <h2 id="dialogue-titre" className="dialogue-titre">
+      <h2 id={idTitre} className="dialogue-titre">
         {titre}
       </h2>
       {enfants}
