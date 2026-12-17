@@ -194,6 +194,7 @@ button:focus-visible,
 /* Preliminary version banner */
 
 .preliminaire {
+  margin: 0;
   padding: 8px 20px;
   background: var(--alerte-fond);
   color: var(--alerte-encre);

@@ -7,7 +7,8 @@ import { TEXTES } from './textes/fr.mjs';
 // Shortcuts of the layout, matched on the physical key (e.code) so they work
 // whatever the keyboard layout.
 function panneauDuRaccourci(e) {
-  if (!e.ctrlKey || e.metaKey || e.shiftKey) return null;
+  // Cmd on macOS, Ctrl elsewhere.
+  if (!(e.ctrlKey || e.metaKey) || e.shiftKey) return null;
   if (e.code === 'KeyB') return e.altKey ? 'droite' : 'gauche';
   if (e.code === 'KeyJ' && !e.altKey) return 'bas';
   return null;
@@ -18,9 +19,17 @@ export function App() {
   const racine = useRef(null);
 
   useEffect(() => {
-    document.title = TEXTES.titrePage;
     racine.current?.focus();
   }, []);
+
+  // Hiding the panel that holds the focus drops it on <body>, outside the
+  // container that listens to the shortcuts: take it back.
+  useEffect(() => {
+    const racineEl = racine.current;
+    if (racineEl && !racineEl.contains(document.activeElement)) {
+      racineEl.focus();
+    }
+  }, [prefs]);
 
   function changer(suivantes) {
     setPrefs(suivantes);
@@ -37,9 +46,7 @@ export function App() {
   return (
     <div className="application" ref={racine} tabIndex={-1} onKeyDown={surTouche}>
       <Bandeau prefs={prefs} onBasculer={(p) => changer(basculer(prefs, p))} />
-      <div className="preliminaire" role="status">
-        {TEXTES.versionPreliminaire}
-      </div>
+      <p className="preliminaire">{TEXTES.versionPreliminaire}</p>
       <div className="corps">
         <Disposition
           prefs={prefs}

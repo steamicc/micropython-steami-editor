@@ -58,6 +58,20 @@ test('the keyboard shortcuts toggle the panels', async ({ page }) => {
   await expect(gauche).toHaveAttribute('aria-pressed', 'true');
 });
 
+test('the shortcuts still work after hiding the panel that holds the focus', async ({ page }) => {
+  const gauche = page.getByRole('button', { name: BOUTON_GAUCHE });
+  await page.getByRole('tab', { name: 'Fichiers' }).focus();
+  await page.keyboard.press('Control+b');
+  await expect(gauche).toHaveAttribute('aria-pressed', 'false');
+  await page.keyboard.press('Control+b');
+  await expect(gauche).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('tab', { name: 'Fichiers' })).toBeVisible();
+});
+
+test('the page title comes from the interface strings', async ({ page }) => {
+  await expect(page).toHaveTitle('STeaMi Python : éditeur MicroPython');
+});
+
 test('each layout button names its shortcut in its title', async ({ page }) => {
   await expect(page.getByRole('button', { name: BOUTON_GAUCHE })).toHaveAttribute(
     'title',
