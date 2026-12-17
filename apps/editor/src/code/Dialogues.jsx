@@ -11,7 +11,12 @@ export function Modale({ titre, onFermer, enfants }) {
   // removed, close() gives the focus back to nobody.
   useLayoutEffect(() => {
     const d = ref.current;
-    if (d && !d.open) d.showModal();
+    if (d && !d.open) {
+      d.showModal();
+      // React writes no autofocus attribute, and focuses an autoFocus element
+      // before the dialog opens, for nothing.
+      d.querySelector('[data-focus-initial]')?.focus();
+    }
     // Closing before React removes it hands the focus back to the button that
     // opened the dialog (when it still exists).
     return () => d?.close();
@@ -63,7 +68,7 @@ export function DialogueNom({ titre, initial = '', valider, onFermer }) {
           <input
             id="dialogue-nom"
             className="dialogue-champ"
-            autoFocus
+            data-focus-initial
             spellCheck={false}
             autoComplete="off"
             value={nom}
@@ -119,7 +124,7 @@ export function DialogueConfirmation({ titre, message, confirmer, onConfirmer, o
             <button
               type="button"
               className="bouton bouton-bordure"
-              autoFocus
+              data-focus-initial
               onClick={() => onFermer(false)}
             >
               {TEXTES.annuler}

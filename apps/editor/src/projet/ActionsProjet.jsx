@@ -204,7 +204,12 @@ function DialogueQuitter({ onTelecharger, onQuitter, onContinuer, onAnnuler }) {
                 {TEXTES.quitterSans}
               </button>
             )}
-            <button type="button" className="bouton bouton-bordure" autoFocus onClick={onAnnuler}>
+            <button
+              type="button"
+              className="bouton bouton-bordure"
+              data-focus-initial
+              onClick={onAnnuler}
+            >
               {TEXTES.annuler}
             </button>
           </div>

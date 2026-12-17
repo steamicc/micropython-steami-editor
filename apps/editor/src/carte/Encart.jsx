@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   TEXTE_DUREE_INSTALLATION,
   TEXTE_EFFACEMENT,
@@ -17,13 +17,24 @@ function Installation({ donnees, repl, onRepondre }) {
   const [copie, setCopie] = useState(null); // { texte, enCours, erreur }
   const lisible = donnees.raison === 'ancien';
 
+  // Annuler, Échap or a board that leaves: the dialog goes, the copy stops too.
+  // Stopping the REPL ends the file being read; the files are only read.
+  const abandon = useRef(null);
+  useEffect(() => () => abandon.current?.(), []);
+
   async function copier() {
     if (copie?.enCours) return;
+    const controleur = new AbortController();
+    abandon.current = () => {
+      controleur.abort();
+      repl.arreter().catch(() => {});
+    };
     setCopie({ enCours: true, texte: TEXTES.copiePreparation });
     try {
-      const { fichiers, ignores } = await lireFichiersCarte(repl, (nom) =>
-        setCopie({ enCours: true, texte: TEXTES.copieEnCours(nom) }),
-      );
+      const { fichiers, ignores } = await lireFichiersCarte(repl, {
+        surEtape: (nom) => setCopie({ enCours: true, texte: TEXTES.copieEnCours(nom) }),
+        signal: controleur.signal,
+      });
       const phrases = [];
       if (fichiers.length) {
         telechargerOctets({
@@ -36,7 +47,9 @@ function Installation({ donnees, repl, onRepondre }) {
       if (ignores.length) phrases.push(TEXTES.copieIgnores(ignores));
       setCopie({ texte: phrases.join(' ') });
     } catch (err) {
-      setCopie({ texte: err.message, erreur: true });
+      if (!controleur.signal.aborted) setCopie({ texte: err.message, erreur: true });
+    } finally {
+      abandon.current = null;
     }
   }
 
@@ -51,10 +64,10 @@ function Installation({ donnees, repl, onRepondre }) {
           </p>
           <p className="dialogue-message">{TEXTE_DUREE_INSTALLATION}</p>
           <p className="dialogue-message">
-            <strong>{TEXTE_EFFACEMENT}</strong>
+            <strong>{lisible ? TEXTE_EFFACEMENT : TEXTES.effacementSansCopie}</strong>
           </p>
           {donnees.autreCause && <p className="dialogue-message">{TEXTE_AUTRE_CAUSE}</p>}
-          {lisible ? (
+          {lisible && (
             <button
               type="button"
               className="bouton bouton-bordure"
@@ -63,8 +76,6 @@ function Installation({ donnees, repl, onRepondre }) {
             >
               {TEXTES.copierFichiersCarte}
             </button>
-          ) : (
-            <p className="dialogue-message">{TEXTES.copieImpossible}</p>
           )}
           <p className={copie?.erreur ? 'dialogue-erreur' : 'dialogue-copie'} role="status">
             {copie?.texte}
@@ -73,7 +84,7 @@ function Installation({ donnees, repl, onRepondre }) {
             <button
               type="button"
               className="bouton bouton-bordure"
-              autoFocus
+              data-focus-initial
               onClick={() => onRepondre('non')}
             >
               {TEXTES.annuler}

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { webusbDisponible } from './navigateur.mjs';
+import { etatNavigateur, webusbDisponible } from './navigateur.mjs';
 
 test('without navigator.usb, the board is out of reach', () => {
   assert.equal(webusbDisponible({}), false);
@@ -13,4 +13,6 @@ test('with navigator.usb, the board can be reached', () => {
 
 test('in a frame, USB is forbidden', () => {
   assert.equal(webusbDisponible({ usb: {} }, false), false);
+  assert.equal(etatNavigateur({ usb: {} }, false), 'iframe');
+  assert.equal(etatNavigateur({}, false), 'absent');
 });

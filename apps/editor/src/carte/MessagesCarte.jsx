@@ -26,6 +26,9 @@ export function MessagesCarte({ etatCarte, etatSession, children }) {
         {message && <p className="message-carte">{message}</p>}
         {erreur && <p className="message-carte message-carte-erreur">{erreur}</p>}
         {erreurCarte && <p className="message-carte message-carte-erreur">{erreurCarte}</p>}
+        {etatSession.installationCoupee && (
+          <p className="message-carte message-carte-erreur">{TEXTES.installationCoupee}</p>
+        )}
         {brute === TEXTE_ACCES_REFUSE_MICROPYTHON && (
           <p className="message-carte">
             <a href={URL_REGLES_UDEV} target="_blank" rel="noopener noreferrer">

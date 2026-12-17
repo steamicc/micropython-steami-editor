@@ -26,7 +26,7 @@ function firmware() {
   const epinglage = lireEpinglage(
     JSON.parse(readFileSync(new URL('./epinglage/firmware.json', import.meta.url), 'utf8')),
   );
-  return { version: epinglage.version, fichier: nomFirmware(epinglage.version) };
+  return { ...epinglage, fichier: nomFirmware(epinglage.version) };
 }
 
 export default defineConfig({

@@ -6,15 +6,21 @@ import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from 'r
 import { ETAT_INITIAL, carte } from '@steamicc/board-connection/carte';
 import {
   SESSION_INITIALE,
-  arreter as arreterPaquet,
   peutArreter,
   sessionMicroPython,
   signalerDeconnexion,
 } from '@steamicc/board-connection/deroulement';
 import { creerRepl } from '@steamicc/board-connection/repl';
-import { ID_EDITEUR, dependancesEssai, essayerProjet } from './essai.mjs';
+import {
+  ID_EDITEUR,
+  arreterEssai,
+  dependancesEssai,
+  essayerProjet,
+  peutArreterEssai,
+} from './essai.mjs';
+import { carteVerifiee } from './firmware.mjs';
 import { creerJournal, sessionAvecJournal } from './journal.mjs';
-import { webusbDisponible } from './navigateur.mjs';
+import { etatNavigateur } from './navigateur.mjs';
 
 const journal = creerJournal();
 const session = sessionAvecJournal(sessionMicroPython, journal);
@@ -37,7 +43,10 @@ const nouveauRepl = () =>
   });
 
 const dependances = dependancesEssai({
-  carte,
+  carte: carteVerifiee(carte, {
+    sha256: FIRMWARE.sha256,
+    surCoupure: () => session.retenir({ installationCoupee: true }),
+  }),
   session,
   creerRepl: nouveauRepl,
   version: FIRMWARE.version,
@@ -45,7 +54,7 @@ const dependances = dependancesEssai({
 });
 
 export function useCarte() {
-  const webusb = useMemo(() => webusbDisponible(), []);
+  const navigateur = useMemo(() => etatNavigateur(), []);
   // Subscribing to the board also keeps it connected (carte.mjs releases it
   // when nobody listens any more).
   const etatCarte = useSyncExternalStore(
@@ -90,7 +99,7 @@ export function useCarte() {
   }, [installation]);
 
   const essayer = useCallback((projet) => essayerProjet(projet, dependances), []);
-  const arreter = useCallback(() => arreterPaquet({ session }), []);
+  const arreter = useCallback(() => arreterEssai(session), []);
   const connecter = useCallback(async () => {
     if (carte.etat.connectee || carte.etat.occupee) return;
     // A new connection restarts the board: its state is unknown, the next
@@ -107,16 +116,20 @@ export function useCarte() {
   }, []);
 
   return {
-    webusb,
+    // 'ok', 'absent' (no WebUSB) or 'iframe'.
+    navigateur,
+    webusb: navigateur === 'ok',
     etatCarte,
     etatSession,
     essayerProjet: essayer,
     arreter,
+    arretPossible: peutArreterEssai(session),
     connecter,
     deconnecter,
     repondre: session.repondre,
     effacerConsole,
     sortie,
+    generation: journal.generation,
     repl: etatCarte.connectee ? session.obtenirRepl(nouveauRepl) : null,
   };
 }

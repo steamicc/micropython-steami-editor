@@ -17,7 +17,8 @@ export function lisible(nom) {
 // ignores: [names] }: folders and names the REPL refuses (spaces, accents) are
 // left out and named, so that the student knows what the copy lacks.
 // surEtape(name) is called before each file: a full flash takes a while to read.
-export async function lireFichiersCarte(repl, surEtape = () => {}) {
+// signal (AbortSignal): rejects with its reason, without reading the next file.
+export async function lireFichiersCarte(repl, { surEtape = () => {}, signal } = {}) {
   const fichiers = [];
   const ignores = [];
   for (const { nom, dossier } of await repl.listerFichiers('/flash')) {
@@ -25,9 +26,11 @@ export async function lireFichiersCarte(repl, surEtape = () => {}) {
       if (!RESERVES.some((suffixe) => nom.toLowerCase().endsWith(suffixe))) ignores.push(nom);
       continue;
     }
+    signal?.throwIfAborted();
     surEtape(nom);
     fichiers.push({ nom, octets: await repl.lireFichier(`/flash/${nom}`) });
   }
+  signal?.throwIfAborted();
   return { fichiers, ignores };
 }
 

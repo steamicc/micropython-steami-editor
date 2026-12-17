@@ -67,3 +67,14 @@ test('an error of the board goes up to the caller', async () => {
   };
   await assert.rejects(lireFichiersCarte(repl), /carte muette/);
 });
+
+test('cancelled during a file: the next one is not read and nothing is given', async () => {
+  const repl = fauxRepl({ 'a.py': 'a', 'b.py': 'b' });
+  const abandon = new AbortController();
+  const lecture = lireFichiersCarte(repl, {
+    signal: abandon.signal,
+    surEtape: () => abandon.abort(),
+  });
+  await assert.rejects(lecture, { name: 'AbortError' });
+  assert.deepEqual(repl.lus, ['/flash/a.py']);
+});

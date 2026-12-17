@@ -20,14 +20,15 @@ export function BoutonCarte({ inactif, absent, onClick, className, children, ...
   );
 }
 
-// Essayer, Arrêter and Envoyer, above the code. absent: no WebUSB.
-export function BoutonsCarte({ webusb, boutons, onEssayer, onArreter }) {
-  const titre = (texte) => (webusb ? texte : TEXTES.sansWebusb);
+// Essayer, Arrêter and Envoyer, above the code. absent: text that says why the
+// board is out of reach, null when it is not.
+export function BoutonsCarte({ absent, boutons, onEssayer, onArreter }) {
+  const titre = (texte) => absent ?? texte;
   return (
     <div className="actions-carte" role="group" aria-label={TEXTES.actionsCarte}>
       <BoutonCarte
         className="bouton-principal bouton-icone"
-        absent={!webusb}
+        absent={Boolean(absent)}
         inactif={!boutons.essayer}
         title={titre(TEXTES.essayerTitre)}
         onClick={onEssayer}
@@ -39,7 +40,7 @@ export function BoutonsCarte({ webusb, boutons, onEssayer, onArreter }) {
       </BoutonCarte>
       <BoutonCarte
         className="bouton-bordure bouton-icone"
-        absent={!webusb}
+        absent={Boolean(absent)}
         inactif={!boutons.arreter}
         title={titre(undefined)}
         onClick={onArreter}

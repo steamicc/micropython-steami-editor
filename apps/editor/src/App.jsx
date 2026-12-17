@@ -53,8 +53,9 @@ export function App() {
   } = useProjet();
   // So does the board: its link, the run and the output of the console.
   const liaison = useCarte();
-  const { webusb, etatCarte, etatSession } = liaison;
-  const boutons = etatBoutons({ webusb, etatCarte, etatSession });
+  const { navigateur, webusb, etatCarte, etatSession, arretPossible } = liaison;
+  const absent = webusb ? null : TEXTES.carteInaccessible[navigateur];
+  const boutons = etatBoutons({ webusb, etatCarte, etatSession, arretPossible });
   const statut = statutBandeau(etatCarte, etatSession);
   // A short message under the header (link copied, entries ignored...).
   const [avis, setAvis] = useState(null);
@@ -289,7 +290,7 @@ export function App() {
                   <div className="barre-code">
                     <Onglets noms={noms} actif={nomActif} onChoisir={setFichierChoisi} />
                     <BoutonsCarte
-                      webusb={webusb}
+                      absent={absent}
                       boutons={boutons}
                       onEssayer={() => liaison.essayerProjet(projet)}
                       onArreter={liaison.arreter}
@@ -313,9 +314,7 @@ export function App() {
                     />
                   </div>
                   <MessagesCarte etatCarte={etatCarte} etatSession={etatSession}>
-                    {!webusb && !prefs.droite && (
-                      <p className="message-carte">{TEXTES.sansWebusb}</p>
-                    )}
+                    {absent && !prefs.droite && <p className="message-carte">{absent}</p>}
                   </MessagesCarte>
                 </>
               )}
@@ -323,6 +322,7 @@ export function App() {
           }
           bas={
             <Console
+              generation={liaison.generation}
               sortie={liaison.sortie}
               traceback={etatSession.traceback}
               enCours={etatSession.etape === 'programme'}
@@ -331,7 +331,7 @@ export function App() {
           }
           droite={
             <PanneauCarte
-              webusb={webusb}
+              navigateur={navigateur}
               statut={statut}
               boutons={boutons}
               urlFirmware={URLS.firmware}

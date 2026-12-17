@@ -2,22 +2,25 @@
 // (essayer, creerSession) over a fake board and a fake REPL, as in the tests
 // of the package.
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { ETAT_INITIAL } from '@steamicc/board-connection/carte';
 import {
   SESSION_INITIALE,
   TEXTE_CARTE_PERDUE,
-  arreter,
   creerSession,
 } from '@steamicc/board-connection/deroulement';
+import { BLOCS_RAM } from '@steamicc/board-connection/repl';
 import { texteInstallation } from '@steamicc/board-connection/micropython-logique';
 import {
   ID_EDITEUR,
   adapterTexte,
+  arreterEssai,
   dependancesEssai,
   essayerProjet,
   etatBoutons,
   partiesDuProjet,
+  peutArreterEssai,
   statutBandeau,
 } from './essai.mjs';
 
@@ -193,12 +196,13 @@ test('Arrêter stops the program that runs', async () => {
   assert.equal(
     etatBoutons({
       webusb: true,
+      arretPossible: peutArreterEssai(session),
       etatCarte: { ...ETAT_INITIAL, connectee: true },
       etatSession: session.etat,
     }).arreter,
     true,
   );
-  assert.equal(await arreter({ session }), true);
+  assert.equal(await arreterEssai(session), true);
   assert.equal((await essai).fin, 'arrete');
   assert.equal(session.etat.etape, 'fini');
   assert.equal(session.etat.message, 'Programme arrêté.');
@@ -209,8 +213,15 @@ test('without WebUSB, no board button can be used', () => {
   assert.deepEqual(b, { essayer: false, arreter: false, connecter: false, deconnecter: false });
 });
 
+const AU_REPOS = peutArreterEssai(creerSession());
+
 test('at rest, Essayer and Connecter can be used, Arrêter cannot', () => {
-  const b = etatBoutons({ webusb: true, etatCarte: ETAT_INITIAL, etatSession: SESSION_INITIALE });
+  const b = etatBoutons({
+    webusb: true,
+    etatCarte: ETAT_INITIAL,
+    etatSession: SESSION_INITIALE,
+    arretPossible: AU_REPOS,
+  });
   assert.deepEqual(b, { essayer: true, arreter: false, connecter: true, deconnecter: false });
 });
 
@@ -219,6 +230,7 @@ test('during an install, nothing can be clicked', () => {
     webusb: true,
     etatCarte: { ...ETAT_INITIAL, connectee: true, occupee: true },
     etatSession: { ...SESSION_INITIALE, etape: 'installation' },
+    arretPossible: false,
   });
   assert.deepEqual(b, { essayer: false, arreter: false, connecter: false, deconnecter: false });
 });
@@ -242,4 +254,79 @@ test('the texts of the package use the words of the editor', () => {
     /Installer MicroPython v0\.74\.0 pour essayer ce programme\./,
   );
   assert.equal(adapterTexte(null), null);
+});
+
+// Waits for a stage of the run.
+async function etape(session, nom) {
+  while (session.etat.etape !== nom) await new Promise((r) => setTimeout(r, 1));
+}
+
+test('Arrêter before the program starts: it never starts', async () => {
+  const { journal, session, dependances } = preparer({ carte: { connectee: false } });
+  const remise = differee();
+  const repl = dependances.creerRepl();
+  dependances.creerRepl = () => ({
+    ...repl,
+    arreter: async () => {
+      await remise.promesse;
+      return true;
+    },
+  });
+  const essai = essayerProjet(PROJET, dependances);
+  await etape(session, 'arret'); // the reset before the launch
+  assert.equal(peutArreterEssai(session), true);
+  assert.equal(await arreterEssai(session), true);
+  remise.resoudre();
+  assert.equal((await essai).fin, 'abandonne');
+  assert.equal(session.etat.message, 'Essai annulé.');
+  assert.ok(!journal.some((l) => /^(executer|ecrireFichierRam)/.test(l)));
+});
+
+test('Arrêter on a silent board: no install is offered', async () => {
+  const { questions, session, dependances } = preparer({ repl: { muette: true } });
+  const essai = essayerProjet(PROJET, dependances);
+  await etape(session, 'diagnostic');
+  await arreterEssai(session);
+  assert.equal((await essai).fin, 'abandonne');
+  assert.deepEqual(questions, []);
+});
+
+test('the install cannot be cancelled', async () => {
+  const { carte, session, dependances } = preparer({
+    repl: { version: 'v0.73.0' },
+    reponse: 'oui',
+  });
+  const flash = differee();
+  carte.flasherFirmware = () => flash.promesse;
+  const essai = essayerProjet(PROJET, dependances);
+  await etape(session, 'installation');
+  assert.equal(peutArreterEssai(session), false);
+  assert.equal(await arreterEssai(session), null);
+  assert.equal(session.etat.etape, 'installation');
+  flash.resoudre(false);
+  await essai;
+});
+
+test('the project run is kept with the session, not one refused meanwhile', async () => {
+  const { session, dependances } = preparer();
+  const essai = essayerProjet(PROJET, dependances);
+  assert.deepEqual(session.etat.projet, { id: 'p1', nom: 'Distance' });
+  const refuse = await essayerProjet({ ...PROJET, id: 'p2', nom: 'B' }, dependances);
+  assert.equal(refuse.fin, 'occupe');
+  await essai;
+  assert.deepEqual(session.etat.projet, { id: 'p1', nom: 'Distance' });
+});
+
+test('a RAM disk too small is said in the words of the student', async () => {
+  // The text of repl.mjs for an OSError 28.
+  const source = await readFile(
+    new URL('../../../../packages/board-connection/src/repl.mjs', import.meta.url),
+    'utf8',
+  );
+  assert.ok(source.includes(' : le disque en RAM de la carte est plein (${BLOCS_RAM / 2} ko). '));
+  const texte = adapterTexte(
+    `Impossible d'écrire a.py : le disque en RAM de la carte est plein (${BLOCS_RAM / 2} ko). Signaler le problème sur https://github.com/x.`,
+  );
+  assert.match(texte, /^Impossible d'écrire a\.py : les fichiers du projet .* \(32 ko\)\./);
+  assert.ok(!texte.includes('github'));
 });

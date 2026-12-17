@@ -11,7 +11,11 @@ function estFenetrePrincipale() {
   }
 }
 
-// false without navigator.usb, and in a frame (USB is forbidden there).
-export function webusbDisponible(nav = globalThis.navigator, principale = estFenetrePrincipale()) {
-  return etatWebUSB(nav, principale) === 'ok';
+// 'ok', 'absent' (no navigator.usb) or 'iframe' (USB is forbidden in a frame).
+export function etatNavigateur(nav = globalThis.navigator, principale = estFenetrePrincipale()) {
+  return etatWebUSB(nav, principale);
+}
+
+export function webusbDisponible(nav, principale) {
+  return etatNavigateur(nav, principale) === 'ok';
 }
