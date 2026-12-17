@@ -85,12 +85,19 @@ function comparerNoms(a, b) {
   return x.length - y.length;
 }
 
+// Suffixes des fichiers de travail d'ecrireFichier : réservés, pour ne jamais
+// toucher un « main.py.bak » ou un « main.py.tmp » de l'élève.
+const SUFFIXE_TEMPORAIRE = '.steami-tmp';
+const SUFFIXE_SAUVEGARDE = '.steami-bak';
+const SUFFIXES_RESERVES = [SUFFIXE_TEMPORAIRE, SUFFIXE_SAUVEGARDE];
+
 function verifierChemin(chemin, { fichier }) {
   const valide =
     typeof chemin === 'string' &&
     CHEMIN_FLASH.test(chemin) &&
     !chemin.split('/').some((segment) => DOSSIERS_RELATIFS.has(segment)) &&
-    (!fichier || chemin !== '/flash');
+    (!fichier || chemin !== '/flash') &&
+    !SUFFIXES_RESERVES.some((suffixe) => chemin.endsWith(suffixe));
   if (!valide) throw new ErreurLecteur(`Chemin refusé : « ${chemin} ».`);
   return chemin;
 }
@@ -281,11 +288,11 @@ del _ecrire
 
 // Remplacement d'un fichier en quatre commandes, qui laissent toujours une
 // copie complète sur la carte (le FAT de /flash refuse de renommer vers un
-// fichier existant) : « chemin » -> « chemin.bak », « chemin.tmp » ->
-// « chemin », puis « chemin.bak » est supprimé.
+// fichier existant) : « chemin » -> « chemin.steami-bak », « chemin.steami-tmp » ->
+// « chemin », puis « chemin.steami-bak » est supprimé.
 // Avant l'écriture : reprend une coupure survenue entre les deux renommages
-// (« chemin.bak » sans « chemin » : on le remet), retire un « chemin.bak »
-// périmé (« chemin » est alors complet) et un « chemin.tmp » interrompu.
+// (« chemin.steami-bak » sans « chemin » : on le remet), retire un « chemin.steami-bak »
+// périmé (« chemin » est alors complet) et un « chemin.steami-tmp » interrompu.
 const codePreparation = (cible) => `def _preparer():
     import os
     def existe(p):
@@ -294,13 +301,13 @@ const codePreparation = (cible) => `def _preparer():
             return True
         except OSError:
             return False
-    if existe('${cible}.bak'):
+    if existe('${cible}.steami-bak'):
         if existe('${cible}'):
-            os.remove('${cible}.bak')
+            os.remove('${cible}.steami-bak')
         else:
-            os.rename('${cible}.bak', '${cible}')
-    if existe('${cible}.tmp'):
-        os.remove('${cible}.tmp')
+            os.rename('${cible}.steami-bak', '${cible}')
+    if existe('${cible}.steami-tmp'):
+        os.remove('${cible}.steami-tmp')
 _preparer()
 del _preparer
 `;
@@ -311,14 +318,14 @@ const codeSauvegarde = (cible) => `def _sauvegarder():
         os.stat('${cible}')
     except OSError:
         return
-    os.rename('${cible}', '${cible}.bak')
+    os.rename('${cible}', '${cible}.steami-bak')
 _sauvegarder()
 del _sauvegarder
 `;
 
 const codeInstallation = (cible) => `def _installer():
     import os
-    os.rename('${cible}.tmp', '${cible}')
+    os.rename('${cible}.steami-tmp', '${cible}')
 _installer()
 del _installer
 `;
@@ -326,7 +333,7 @@ del _installer
 const codePurge = (cible) => `def _purger():
     import os
     try:
-        os.remove('${cible}.bak')
+        os.remove('${cible}.steami-bak')
     except OSError:
         pass
 _purger()
@@ -802,9 +809,9 @@ export function creerRepl({
   }
 
   // Remplace un fichier de la carte sans jamais le laisser à moitié écrit ni
-  // sans copie complète : le contenu va dans « <chemin>.tmp » par morceaux,
-  // l'ancien fichier passe en « <chemin>.bak », le .tmp prend sa place, puis
-  // le .bak est supprimé. Une coupure entre les deux renommages est réparée
+  // sans copie complète : le contenu va dans « <chemin>.steami-tmp » par morceaux,
+  // l'ancien fichier passe en « <chemin>.steami-bak », le .steami-tmp prend sa place, puis
+  // le .steami-bak est supprimé. Une coupure entre les deux renommages est réparée
   // par l'écriture suivante (voir codePreparation).
   // contenu : texte (encodé en UTF-8) ou octets.
   function ecrireFichier(chemin, contenu) {
@@ -813,12 +820,12 @@ export function creerRepl({
     } catch (err) {
       return Promise.reject(err);
     }
-    const temporaire = `${chemin}.tmp`;
+    const temporaire = `${chemin}.steami-tmp`;
     const donnees = octetsDeContenu(contenu);
     const options = { plein: TEXTE_FLASH_PLEINE };
     return enFile(async (op) => {
       // Une fois l'ancien fichier renommé, on ne supprime plus rien en cas
-      // d'erreur : le .bak et le .tmp sont tout ce qui reste.
+      // d'erreur : le .steami-bak et le .steami-tmp sont tout ce qui reste.
       let sauvegardeEnvoyee = false;
       try {
         await entrerBrut(op);
@@ -852,11 +859,12 @@ export function creerRepl({
         }
         throw err;
       }
-      // Le fichier est en place ; un .bak qui reste sera retiré à la prochaine écriture.
+      // Le fichier est en place ; un .steami-bak qui reste sera retiré à la prochaine écriture.
       try {
-        await commande(op, codePurge(chemin), `supprimer ${chemin}.bak`);
+        await commande(op, codePurge(chemin), `supprimer ${chemin}.steami-bak`);
       } catch (err) {
-        if (!(err instanceof ErreurLecteur) || err instanceof ErreurDelai) throw err;
+        // Le fichier est installé : une purge sans réponse ne change pas le résultat.
+        if (!(err instanceof ErreurLecteur)) throw err;
       }
     });
   }

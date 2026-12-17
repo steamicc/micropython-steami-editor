@@ -35,13 +35,16 @@ is sent.
   every name on the board, including ones the other functions refuse (spaces, accents).
 - `lireFichier(chemin)`: the content as a `Uint8Array` (base64 transfer, in chunks).
 - `ecrireFichier(chemin, contenu)`: `contenu` is a string (UTF-8) or bytes. The data goes into
-  `<chemin>.tmp` first; then the old file is renamed to `<chemin>.bak`, the `.tmp` takes its
-  place and the `.bak` is deleted (the FAT file system of `/flash` cannot rename onto an
+  `<chemin>.steami-tmp` first; then the old file is renamed to `<chemin>.steami-bak`, the `.steami-tmp` takes its
+  place and the `.steami-bak` is deleted (the FAT file system of `/flash` cannot rename onto an
   existing file). The board therefore never keeps a half-written file, and a full copy always
   exists. If the board is unplugged between the two renames, `<chemin>` is briefly missing and
-  the next write restores `<chemin>.bak` first. The old and new files exist together while
+  the next write restores `<chemin>.steami-bak` first. The old and new files exist together while
   writing, so a nearly full flash can refuse a file of the same size. A full flash gives an
-  `ErreurLecteur` with `TEXTE_FLASH_PLEINE`. The parent folder must already exist.
+  `ErreurLecteur` with `TEXTE_FLASH_PLEINE`. The parent folder must already exist. The working files use the reserved suffixes
+  `.steami-tmp` and `.steami-bak`: paths ending with them are refused, and a `main.py.bak` of
+  the user is never touched. Until the next write of that file, a board unplugged between the
+  two renames has no `<chemin>` (only `<chemin>.steami-bak`).
 - `supprimerFichier(chemin)`.
 - `redemarrerLogiciel()`: Ctrl-B then Ctrl-D in the normal REPL, which runs `boot.py` and
   `main.py` again. Resolves to `true` as soon as the board announces the restart (`soft reboot`, printed before

@@ -657,17 +657,17 @@ function disqueFlash(initial = {}) {
     }
     // Le FAT de /flash refuse de renommer vers un fichier existant (EEXIST).
     if (code.includes('def _preparer')) {
-      const cible = /existe\('([^']+)\.bak'\)/.exec(code)[1];
-      if (fichiers.has(`${cible}.bak`)) {
-        if (fichiers.has(cible)) fichiers.delete(`${cible}.bak`);
-        else renommer(`${cible}.bak`, cible);
+      const cible = /existe\('([^']+)\.steami-bak'\)/.exec(code)[1];
+      if (fichiers.has(`${cible}.steami-bak`)) {
+        if (fichiers.has(cible)) fichiers.delete(`${cible}.steami-bak`);
+        else renommer(`${cible}.steami-bak`, cible);
       }
-      fichiers.delete(`${cible}.tmp`);
+      fichiers.delete(`${cible}.steami-tmp`);
       return {};
     }
     if (code.includes('def _sauvegarder')) {
-      const cible = /os\.rename\('([^']+)', '[^']+\.bak'\)/.exec(code)[1];
-      if (fichiers.has(cible)) renommer(cible, `${cible}.bak`);
+      const cible = /os\.rename\('([^']+)', '[^']+\.steami-bak'\)/.exec(code)[1];
+      if (fichiers.has(cible)) renommer(cible, `${cible}.steami-bak`);
       return {};
     }
     if (code.includes('def _installer')) {
@@ -733,7 +733,7 @@ test('lireFichier : fichier vide, fichier multiple du morceau, fichier absent', 
   await assert.rejects(repl.lireFichier('/flash/absent.py'), ErreurLecteur);
 });
 
-test('ecrireFichier : main.py.tmp par morceaux, ancien en .bak, puis renommage', async () => {
+test('ecrireFichier : main.py.steami-tmp par morceaux, ancien en .steami-bak, puis renommage', async () => {
   const ancien = 'print("ancien")\n';
   const texte = 'print("21,5 °C")  # 🌡 é\n';
   const disque = disqueFlash({ '/flash/main.py': ancien });
@@ -748,12 +748,15 @@ test('ecrireFichier : main.py.tmp par morceaux, ancien en .bak, puis renommage',
   assert.ok(defs.slice(1, iSauvegarde).every((d) => d === '_ecrire'));
   assert.deepEqual(defs.slice(iSauvegarde), ['_sauvegarder', '_installer', '_purger']);
   for (const c of codes.filter((c) => c.includes('def _ecrire'))) {
-    assert.match(c, /open\('\/flash\/main\.py\.tmp', '(wb|ab)'\)/);
+    assert.match(c, /open\('\/flash\/main\.py\.steami-tmp', '(wb|ab)'\)/);
   }
-  assert.match(codes[iSauvegarde], /os\.rename\('\/flash\/main\.py', '\/flash\/main\.py\.bak'\)/);
+  assert.match(
+    codes[iSauvegarde],
+    /os\.rename\('\/flash\/main\.py', '\/flash\/main\.py\.steami-bak'\)/,
+  );
   assert.match(
     codes[iSauvegarde + 1],
-    /os\.rename\('\/flash\/main\.py\.tmp', '\/flash\/main\.py'\)/,
+    /os\.rename\('\/flash\/main\.py\.steami-tmp', '\/flash\/main\.py'\)/,
   );
   assert.equal(disque.fichiers.get('/flash/main.py').toString('utf8'), texte);
   assert.deepEqual([...disque.fichiers.keys()], ['/flash/main.py']);
@@ -761,7 +764,7 @@ test('ecrireFichier : main.py.tmp par morceaux, ancien en .bak, puis renommage',
   for (const c of codes) assert.ok(!c.includes('°') && !c.includes('🌡'));
 });
 
-test('ecrireFichier : coupure après le .bak, l’écriture suivante restaure puis aboutit', async () => {
+test('ecrireFichier : coupure après le .steami-bak, l’écriture suivante restaure puis aboutit', async () => {
   const disque = disqueFlash({ '/flash/main.py': 'ancien' });
   let coupee = false;
   const carte = fausseCarte({
@@ -779,8 +782,8 @@ test('ecrireFichier : coupure après le .bak, l’écriture suivante restaure pu
   });
   await assert.rejects(repl.ecrireFichier('/flash/main.py', 'nouveau'), /débranchée/);
   assert.ok(!disque.fichiers.has('/flash/main.py'));
-  assert.equal(disque.fichiers.get('/flash/main.py.bak').toString(), 'ancien');
-  assert.equal(disque.fichiers.get('/flash/main.py.tmp').toString(), 'nouveau');
+  assert.equal(disque.fichiers.get('/flash/main.py.steami-bak').toString(), 'ancien');
+  assert.equal(disque.fichiers.get('/flash/main.py.steami-tmp').toString(), 'nouveau');
 
   const carte2 = fausseCarte({ programme: disque.programme });
   await replSur(carte2).repl.ecrireFichier('/flash/main.py', 'encore plus récent');
@@ -788,15 +791,15 @@ test('ecrireFichier : coupure après le .bak, l’écriture suivante restaure pu
   assert.equal(disque.fichiers.get('/flash/main.py').toString(), 'encore plus récent');
 });
 
-test('ecrireFichier : un .bak périmé (coupure avant la purge) est retiré', async () => {
-  const disque = disqueFlash({ '/flash/main.py': 'récent', '/flash/main.py.bak': 'vieux' });
+test('ecrireFichier : un .steami-bak périmé (coupure avant la purge) est retiré', async () => {
+  const disque = disqueFlash({ '/flash/main.py': 'récent', '/flash/main.py.steami-bak': 'vieux' });
   const carte = fausseCarte({ programme: disque.programme });
   await replSur(carte).repl.ecrireFichier('/flash/main.py', 'suivant');
   assert.deepEqual([...disque.fichiers.keys()], ['/flash/main.py']);
   assert.equal(disque.fichiers.get('/flash/main.py').toString(), 'suivant');
 });
 
-test('ecrireFichier : erreur de la carte pendant l’écriture, .tmp supprimé, ancien intact', async () => {
+test('ecrireFichier : erreur de la carte pendant l’écriture, .steami-tmp supprimé, ancien intact', async () => {
   const disque = disqueFlash({ '/flash/main.py': 'ancien' });
   let n = 0;
   const carte = fausseCarte({
@@ -823,8 +826,8 @@ test('ecrireFichier : échec du dernier renommage, rien n’est supprimé ensuit
   const { repl } = replSur(carte);
   await assert.rejects(repl.ecrireFichier('/flash/main.py', 'nouveau'), ErreurLecteur);
   assert.ok(carte.journal.codes.at(-1).includes('def _installer'), 'rien après l’échec');
-  assert.equal(disque.fichiers.get('/flash/main.py.bak').toString(), 'ancien');
-  assert.equal(disque.fichiers.get('/flash/main.py.tmp').toString(), 'nouveau');
+  assert.equal(disque.fichiers.get('/flash/main.py.steami-bak').toString(), 'ancien');
+  assert.equal(disque.fichiers.get('/flash/main.py.steami-tmp').toString(), 'nouveau');
 });
 
 test('ecrireFichier : ArrayBuffer écrit tel quel', async () => {
@@ -905,7 +908,7 @@ test('ecrireFichier : OSError 28 → mémoire de la carte pleine, fichier tempor
     assert.equal(err.message, TEXTE_FLASH_PLEINE);
     return true;
   });
-  assert.ok(carte.journal.codes.at(-1).includes("os.remove('/flash/main.py.tmp')"));
+  assert.ok(carte.journal.codes.at(-1).includes("os.remove('/flash/main.py.steami-tmp')"));
   assert.ok(!carte.journal.codes.some((c) => c.includes('def _sauvegarder')));
   assert.equal(disque.fichiers.get('/flash/main.py').toString(), 'ancien');
 });
@@ -1001,4 +1004,32 @@ test('lireFichier : fichier absent → message sans renvoi vers les issues', asy
     assert.doesNotMatch(err.message, /Signaler/);
     return true;
   });
+});
+
+test('ecrireFichier : un main.py.bak de l’élève reste intact, avec ou sans main.py', async () => {
+  for (const initial of [
+    { '/flash/main.py': 'a', '/flash/main.py.bak': 'sauvegarde de l’élève' },
+    { '/flash/main.py.bak': 'sauvegarde de l’élève' },
+  ]) {
+    const disque = disqueFlash(initial);
+    const carte = fausseCarte({ programme: disque.programme });
+    await replSur(carte).repl.ecrireFichier('/flash/main.py', 'nouveau');
+    assert.equal(disque.fichiers.get('/flash/main.py').toString(), 'nouveau');
+    assert.equal(disque.fichiers.get('/flash/main.py.bak').toString(), 'sauvegarde de l’élève');
+    assert.equal(disque.fichiers.size, 2);
+    assert.ok(!carte.journal.codes.some((c) => c.includes("'/flash/main.py.bak'")));
+  }
+});
+
+test('chemins finissant par un suffixe réservé : refusés', async () => {
+  const carte = fausseCarte();
+  const { repl } = replSur(carte);
+  for (const chemin of ['/flash/x.py.steami-bak', '/flash/x.py.steami-tmp']) {
+    await assert.rejects(repl.ecrireFichier(chemin, 'a'), {
+      message: `Chemin refusé : « ${chemin} ».`,
+    });
+    await assert.rejects(repl.lireFichier(chemin), ErreurLecteur);
+    await assert.rejects(repl.supprimerFichier(chemin), ErreurLecteur);
+  }
+  assert.equal(carte.journal.ecritures.length, 0);
 });
