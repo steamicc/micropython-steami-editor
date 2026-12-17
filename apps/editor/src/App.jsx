@@ -80,6 +80,21 @@ export function App() {
   );
   const avisAffiche = avis ?? (lienVu ? null : avisLien);
 
+  // Changing project disables the buttons for a moment, and the browser drops
+  // the focus on <body>, outside the container that listens to the shortcuts:
+  // take it back once the new project is shown.
+  const idProjet = projet?.id;
+  useEffect(() => {
+    if (!idProjet) return undefined;
+    const reprendre = () => {
+      const racineEl = racine.current;
+      if (racineEl && !racineEl.contains(document.activeElement)) racineEl.focus();
+    };
+    reprendre();
+    const image = requestAnimationFrame(reprendre);
+    return () => cancelAnimationFrame(image);
+  }, [idProjet]);
+
   function changer(suivantes) {
     setPrefs(suivantes);
     ecrirePreferences(suivantes);

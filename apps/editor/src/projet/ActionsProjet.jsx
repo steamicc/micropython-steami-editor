@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { TEXTES } from '../textes/fr.mjs';
-import { depuisFichier, ErreurArchive, pourTelechargement } from './archive.mjs';
+import { depuisFichier, ErreurArchive, pourTelechargement, verifierTaille } from './archive.mjs';
 import { dateRelative } from './dateRelative.mjs';
-import { encoderPartage, LIMITE_LIEN } from './partage.mjs';
+import { encoderPartage, LIMITE_LIEN, lireLienDeAdresse } from './partage.mjs';
 import { Modale } from '../code/Dialogues.jsx';
 
 // Downloads the project: main.py alone as a .py, otherwise a .zip.
@@ -24,29 +24,21 @@ const REFUS_SUPPRESSION = {
   occupe: TEXTES.operationEchouee,
 };
 
-function LigneProjet({ p, affiche, onOuvrir, onSupprimer }) {
-  const [confirmation, setConfirmation] = useState(false);
+const idSupprimer = (id) => `supprimer-projet-${id}`;
+
+function LigneProjet({ p, affiche, confirmation, onOuvrir, onDemander, onAnnuler, onSupprimer }) {
   if (confirmation) {
     return (
       <li className="projet-ligne projet-ligne-confirmation">
-        <p className="projet-ligne-message">{TEXTES.supprimerProjetConfirmer(p.nom)}</p>
+        <p className="projet-ligne-message">
+          {TEXTES.supprimerProjetConfirmer(p.nom)}
+          {affiche && ` ${TEXTES.supprimerAfficheSuite}`}
+        </p>
         <div className="dialogue-actions">
-          <button
-            type="button"
-            className="bouton bouton-bordure"
-            autoFocus
-            onClick={() => setConfirmation(false)}
-          >
+          <button type="button" className="bouton bouton-bordure" autoFocus onClick={onAnnuler}>
             {TEXTES.annuler}
           </button>
-          <button
-            type="button"
-            className="bouton bouton-danger"
-            onClick={() => {
-              setConfirmation(false);
-              onSupprimer(p.id);
-            }}
-          >
+          <button type="button" className="bouton bouton-danger" onClick={() => onSupprimer(p.id)}>
             {TEXTES.supprimer}
           </button>
         </div>
@@ -64,9 +56,10 @@ function LigneProjet({ p, affiche, onOuvrir, onSupprimer }) {
       </button>
       <button
         type="button"
+        id={idSupprimer(p.id)}
         className="bouton bouton-bordure"
         aria-label={`${TEXTES.supprimer} ${p.nom}`}
-        onClick={() => setConfirmation(true)}
+        onClick={() => onDemander(p.id)}
       >
         {TEXTES.supprimer}
       </button>
@@ -85,7 +78,10 @@ function ListeProjets({
 }) {
   const [projets, setProjets] = useState(null);
   const [refus, setRefus] = useState(null);
+  // One row at a time asks for a confirmation.
+  const [confirmation, setConfirmation] = useState(null);
   const champ = useRef(null);
+  const titre = useRef(null);
 
   useEffect(() => {
     let actif = true;
@@ -95,8 +91,15 @@ function ListeProjets({
     };
   }, [listerProjets]);
 
+  function annuler(id) {
+    setConfirmation(null);
+    // The button that had the focus is gone: give it back to the row.
+    requestAnimationFrame(() => document.getElementById(idSupprimer(id))?.focus());
+  }
+
   async function supprimer(id) {
     setRefus(null);
+    setConfirmation(null);
     let resultat;
     try {
       resultat = await supprimerProjet(id);
@@ -105,6 +108,8 @@ function ListeProjets({
     }
     if (resultat !== 'ok') setRefus(REFUS_SUPPRESSION[resultat] ?? TEXTES.operationEchouee);
     setProjets(await listerProjets());
+    // The row is gone: the focus goes to the heading of the list.
+    titre.current?.focus();
   }
 
   return (
@@ -113,7 +118,9 @@ function ListeProjets({
       onFermer={onFermer}
       enfants={
         <>
-          <h3 className="dialogue-sous-titre">{TEXTES.projetsNavigateur}</h3>
+          <h3 className="dialogue-sous-titre" tabIndex={-1} ref={titre}>
+            {TEXTES.projetsNavigateur}
+          </h3>
           {projets && projets.length === 0 && (
             <p className="dialogue-message">{TEXTES.aucunProjet}</p>
           )}
@@ -124,7 +131,10 @@ function ListeProjets({
                   key={p.id}
                   p={p}
                   affiche={p.id === idAffiche}
+                  confirmation={confirmation === p.id}
                   onOuvrir={onChoisir}
+                  onDemander={setConfirmation}
+                  onAnnuler={() => annuler(p.id)}
                   onSupprimer={supprimer}
                 />
               ))}
@@ -168,22 +178,41 @@ function ListeProjets({
   );
 }
 
-// Asks what to do with work that could not be saved in the browser.
-function DialogueQuitter({ onEnregistrer, onQuitter, onAnnuler }) {
+// Asks what to do with work that could not be saved in the browser. A browser
+// does not say whether a download went through: after it, the student confirms
+// that the file is saved before the project is left.
+function DialogueQuitter({ onTelecharger, onQuitter, onContinuer, onAnnuler }) {
+  const [telecharge, setTelecharge] = useState(false);
   return (
     <Modale
       titre={TEXTES.quitterTitre}
       onFermer={onAnnuler}
       enfants={
         <>
-          <p className="dialogue-message">{TEXTES.quitterMessage}</p>
+          <p className="dialogue-message">
+            {telecharge ? TEXTES.quitterApresTelechargement : TEXTES.quitterMessage}
+          </p>
           <div className="dialogue-actions dialogue-actions-colonne">
-            <button type="button" className="bouton bouton-principal" onClick={onEnregistrer}>
-              {TEXTES.quitterEnregistrer}
+            {telecharge && (
+              <button type="button" className="bouton bouton-principal" onClick={onContinuer}>
+                {TEXTES.quitterContinuer}
+              </button>
+            )}
+            <button
+              type="button"
+              className={telecharge ? 'bouton bouton-bordure' : 'bouton bouton-principal'}
+              onClick={() => {
+                onTelecharger();
+                setTelecharge(true);
+              }}
+            >
+              {telecharge ? TEXTES.quitterEnregistrerEncore : TEXTES.quitterEnregistrer}
             </button>
-            <button type="button" className="bouton bouton-danger" onClick={onQuitter}>
-              {TEXTES.quitterSans}
-            </button>
+            {!telecharge && (
+              <button type="button" className="bouton bouton-danger" onClick={onQuitter}>
+                {TEXTES.quitterSans}
+              </button>
+            )}
             <button type="button" className="bouton bouton-bordure" autoFocus onClick={onAnnuler}>
               {TEXTES.annuler}
             </button>
@@ -223,9 +252,26 @@ export function ActionsProjet({
     }
   }
 
-  async function quitterVraiment(avecFichier) {
+  // A link pasted in the address bar of an open tab only changes the fragment:
+  // it goes the same way as at load, and opens a new project.
+  const dernier = useRef(null);
+  useEffect(() => {
+    dernier.current = { changer, onAvis, creerEtOuvrir };
+  });
+  useEffect(() => {
+    async function surLien() {
+      const lien = await lireLienDeAdresse();
+      if (!lien) return;
+      const { changer: aller, onAvis: dire, creerEtOuvrir: creer } = dernier.current;
+      if (lien.erreur) dire({ texte: lien.erreur, erreur: true });
+      else aller((options) => creer(lien.projet, options));
+    }
+    window.addEventListener('hashchange', surLien);
+    return () => window.removeEventListener('hashchange', surLien);
+  }, []);
+
+  async function quitterVraiment() {
     const { action, apres } = quitter;
-    if (avecFichier) telecharger(projet);
     setQuitter(null);
     try {
       const resultat = await action({ quitterSansEnregistrer: true });
@@ -238,6 +284,7 @@ export function ActionsProjet({
   async function ouvrirDepuisFichier(fichier) {
     let lu;
     try {
+      verifierTaille(fichier.name, fichier.size);
       lu = depuisFichier(fichier.name, new Uint8Array(await fichier.arrayBuffer()));
     } catch (e) {
       onAvis({
@@ -250,7 +297,10 @@ export function ActionsProjet({
     changer(
       (options) => creerEtOuvrir({ nom: lu.nom, fichiers: lu.fichiers }, options),
       () => {
-        if (lu.ignores.length > 0) onAvis({ texte: TEXTES.entreesIgnorees(lu.ignores) });
+        if (lu.ignores.length > 0) {
+          // It says what was left out: it stays until it is closed.
+          onAvis({ texte: TEXTES.entreesIgnorees(lu.ignores), persistant: true });
+        }
       },
     );
   }
@@ -333,8 +383,9 @@ export function ActionsProjet({
       )}
       {quitter && (
         <DialogueQuitter
-          onEnregistrer={() => quitterVraiment(true)}
-          onQuitter={() => quitterVraiment(false)}
+          onTelecharger={() => telecharger(projet)}
+          onContinuer={quitterVraiment}
+          onQuitter={quitterVraiment}
           onAnnuler={() => setQuitter(null)}
         />
       )}

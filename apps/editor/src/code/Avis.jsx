@@ -5,14 +5,18 @@ import { TEXTES } from '../textes/fr.mjs';
 // until it is closed).
 const DUREE = 6000;
 
-// A short message under the header: { texte, erreur?, lien?, action? }.
+// A short message under the header: { texte, erreur?, lien?, action?, persistant? }.
 export function Avis({ avis, onFermer }) {
   const champ = useRef(null);
 
   useEffect(() => {
     if (!avis) return undefined;
-    if (avis.lien) champ.current?.select();
-    if (avis.erreur || avis.lien || avis.action) return undefined;
+    if (avis.lien) {
+      // Focus first: Ctrl+C only copies from a field that has it.
+      champ.current?.focus();
+      champ.current?.select();
+    }
+    if (avis.erreur || avis.lien || avis.action || avis.persistant) return undefined;
     const minuteur = setTimeout(onFermer, DUREE);
     return () => clearTimeout(minuteur);
   }, [avis, onFermer]);
