@@ -399,8 +399,41 @@ button:focus-visible,
   min-height: 0;
 }
 
-.code {
+.code-conteneur {
   height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+.code {
+  flex: 1;
+  min-height: 0;
+}
+
+/* The way out of the code is told to screen readers, and shown on focus. */
+.code-aide {
+  margin: 0;
+  padding: 0;
+  font-size: 12px;
+  color: var(--gris);
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.code-conteneur:focus-within .code-aide {
+  position: static;
+  width: auto;
+  height: auto;
+  padding: 4px 12px;
+  overflow: visible;
+  clip-path: none;
+  white-space: normal;
+  border-top: 1px solid var(--bordure);
+  background: var(--fond);
 }
 
 /* Files panel */

@@ -8,6 +8,9 @@ function Modale({ titre, onFermer, enfants }) {
   useEffect(() => {
     const d = ref.current;
     if (d && !d.open) d.showModal();
+    // Closing before React removes it hands the focus back to the button that
+    // opened the dialog (when it still exists).
+    return () => d?.close();
   }, []);
   return (
     <dialog
@@ -16,7 +19,7 @@ function Modale({ titre, onFermer, enfants }) {
       aria-labelledby="dialogue-titre"
       onCancel={(e) => {
         e.preventDefault();
-        onFermer();
+        onFermer(false);
       }}
       onKeyDown={(e) => e.stopPropagation()}
     >
@@ -38,7 +41,7 @@ export function DialogueNom({ titre, initial = '', valider, onFermer }) {
     e.preventDefault();
     try {
       valider(nom);
-      onFermer();
+      onFermer(true);
     } catch (err) {
       setErreur(err.message);
     }
@@ -73,7 +76,7 @@ export function DialogueNom({ titre, initial = '', valider, onFermer }) {
             </p>
           )}
           <div className="dialogue-actions">
-            <button type="button" className="bouton bouton-bordure" onClick={onFermer}>
+            <button type="button" className="bouton bouton-bordure" onClick={() => onFermer(false)}>
               {TEXTES.annuler}
             </button>
             <button type="submit" className="bouton bouton-principal">
@@ -91,7 +94,7 @@ export function DialogueConfirmation({ titre, message, confirmer, onConfirmer, o
   function valider() {
     try {
       onConfirmer();
-      onFermer();
+      onFermer(true);
     } catch (err) {
       setErreur(err.message);
     }
@@ -109,7 +112,12 @@ export function DialogueConfirmation({ titre, message, confirmer, onConfirmer, o
             </p>
           )}
           <div className="dialogue-actions">
-            <button type="button" className="bouton bouton-bordure" autoFocus onClick={onFermer}>
+            <button
+              type="button"
+              className="bouton bouton-bordure"
+              autoFocus
+              onClick={() => onFermer(false)}
+            >
               {TEXTES.annuler}
             </button>
             <button type="button" className="bouton bouton-danger" onClick={valider}>

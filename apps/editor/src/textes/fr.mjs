@@ -66,6 +66,8 @@ export const TEXTES = {
   annuler: 'Annuler',
   confirmerSuppressionTitre: 'Supprimer le fichier',
   confirmerSuppression: (nom) => `Supprimer ${nom} ? Cette action ne peut pas être annulée.`,
+  aideSortieCode: 'Tab indente. Pour quitter le code au clavier : Échap, puis Tab (ou Ctrl+M).',
+  projetFige: 'Ce projet n’est plus modifiable ici : rien n’a été enregistré.',
   zoneDeCode: (nom) => `Code de ${nom}`,
   console: 'Console',
   carte: 'Carte',

@@ -12,10 +12,17 @@ export function PanneauFichiers({
   onAjouter,
   onRenommer,
   onSupprimer,
+  onRendreFocus,
 }) {
   // { type: 'ajout' } | { type: 'renommage', nom } | { type: 'suppression', nom }
   const [dialogue, setDialogue] = useState(null);
-  const fermer = () => setDialogue(null);
+  // `reussi`: the action was done (not cancelled); the focus then goes to the
+  // editor (add, rename) or to the active tab (delete), as the button is gone.
+  function fermer(reussi) {
+    const type = dialogue?.type;
+    setDialogue(null);
+    if (reussi === true) onRendreFocus(type === 'suppression' ? 'onglet' : 'editeur');
+  }
 
   return (
     <div className="fichiers">

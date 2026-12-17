@@ -38,6 +38,9 @@ export function App() {
   } = useProjet();
   // The file shown is kept here too: hiding a panel must not change it.
   const [fichierChoisi, setFichierChoisi] = useState(FICHIER_PRINCIPAL);
+  const [renommage, setRenommage] = useState(null);
+  const [focusDemande, setFocusDemande] = useState(null);
+  const editeur = useRef(null);
   // Nothing typed would be saved when the project is read-only or in conflict.
   const figee = lectureSeule || etatEnregistrement === 'conflit';
   const noms = projet ? projet.fichiers.map((f) => f.nom) : [];
@@ -71,15 +74,45 @@ export function App() {
     racine.current?.focus();
   }
 
+  // The controller ignores a change when the project is frozen meanwhile (a
+  // conflict found while a dialog was open): say so rather than close silently.
+  function siModifiable() {
+    if (figee) throw new Error(TEXTES.projetFige);
+  }
+
   function ajouter(nom) {
+    siModifiable();
     ajouterFichier(nom);
     setFichierChoisi(nom);
   }
 
   function renommer(ancien, nouveau) {
+    siModifiable();
     renommerFichier(ancien, nouveau);
-    if (ancien === nomActif) setFichierChoisi(nouveau);
+    if (ancien === nomActif) {
+      setFichierChoisi(nouveau);
+      setRenommage({ de: ancien, vers: nouveau });
+    }
   }
+
+  function supprimer(nom) {
+    siModifiable();
+    supprimerFichier(nom);
+    // A name that is gone must not come back on screen if a file takes it again.
+    if (nom === fichierChoisi) setFichierChoisi(FICHIER_PRINCIPAL);
+  }
+
+  // A dialog that closes leaves the focus on <body>, out of the container that
+  // listens to the shortcuts: give it back once the new screen is drawn.
+  function rendreFocus(cible) {
+    setFocusDemande({ cible });
+  }
+
+  useEffect(() => {
+    if (!focusDemande) return;
+    if (focusDemande.cible === 'editeur') editeur.current?.focus();
+    else document.getElementById(idOnglet(nomActif))?.focus();
+  }, [focusDemande]); // eslint-disable-line react-hooks/exhaustive-deps
 
   function surTouche(e) {
     const panneau = panneauDuRaccourci(e);
@@ -158,7 +191,8 @@ export function App() {
                     onChoisir={setFichierChoisi}
                     onAjouter={ajouter}
                     onRenommer={renommer}
-                    onSupprimer={supprimerFichier}
+                    onSupprimer={supprimer}
+                    onRendreFocus={rendreFocus}
                   />
                 )}
               </div>
@@ -177,10 +211,13 @@ export function App() {
                   >
                     <Editeur
                       key={projet.id}
+                      ref={editeur}
                       fichier={fichierActif}
+                      noms={noms}
+                      renommage={renommage}
                       lectureSeule={figee}
                       surModification={(contenu) => modifierFichier(nomActif, contenu)}
-                      ligneEnErreur={null}
+                      erreur={null}
                     />
                   </div>
                 </>
