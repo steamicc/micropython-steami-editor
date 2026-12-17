@@ -1,16 +1,20 @@
 name: Release
 
-# On each push to main, semantic-release computes the next version from the
-# Conventional Commits, creates the tag vX.Y.Z and its GitHub release, and
-# publishes @steamicc/board-connection on npm.
+# On each push to main, semantic-release runs once per released folder, one
+# after the other, each with its own tag series (see README, "Releases"):
+# packages/board-connection tags board-connection-vX.Y.Z, creates its GitHub
+# release and publishes @steamicc/board-connection on npm. The commits are
+# filtered by folder (semantic-release-monorepo). Add a folder to the loop
+# below to give it its own release line.
 #
 # npm trusted publishing: no npm token is stored. npm trusts this workflow
 # file of this repository (declared on npmjs.com for the package) and the
 # job proves who it is with its GitHub OIDC token (id-token: write); the
 # package gets a provenance attestation. Nothing is pushed to main.
 #
-# After a new release, the App dispatches the wiki bot suivre-connexion,
-# which pins the new version in wiki_steami (it also runs daily on a cron).
+# After a new board-connection release, the App dispatches the wiki bot
+# suivre-connexion, which pins the new version in wiki_steami (it also runs
+# daily on a cron). Other release lines do not trigger it.
 
 on:
   push:
@@ -64,20 +68,27 @@ jobs:
 
       - run: npm ci
 
+      # One run per folder, never in parallel: they share the concurrency
+      # group, the tags and the token. The next task adds apps/editor here.
       - name: Run semantic-release
         env:
           GITHUB_TOKEN: ${{ steps.generate_token.outputs.token }}
-        run: npx semantic-release
+        run: |
+          for dir in packages/board-connection; do
+            echo "::group::semantic-release in $dir"
+            (cd "$dir" && npx semantic-release)
+            echo "::endgroup::"
+          done
 
-      # semantic-release tags the released commit: no tag on HEAD means no
-      # new version, and nothing to pin downstream.
-      - name: Detect a new release
+      # semantic-release tags the released commit: no board-connection tag on
+      # HEAD means no new package version, and nothing to pin downstream.
+      - name: Detect a new board-connection release
         id: new_release
         run: |
           git fetch --tags --quiet origin
-          tag=$(git tag --points-at HEAD --list 'v*' | head -n 1)
+          tag=$(git tag --points-at HEAD --list 'board-connection-v*' | head -n 1)
           echo "tag=$tag" >>"$GITHUB_OUTPUT"
-          if [ -n "$tag" ]; then echo "Released $tag."; else echo "No new release."; fi
+          if [ -n "$tag" ]; then echo "Released $tag."; else echo "No new board-connection release."; fi
 
       - name: Token for the downstream bots
         id: downstream_token

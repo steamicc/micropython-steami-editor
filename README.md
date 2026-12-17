@@ -30,13 +30,22 @@ npm run format:check
 
 ## Releases
 
-Each merge on `main` runs semantic-release: `feat` gives a minor version, `fix`, `perf` and
-`refactor` a patch. The release publishes `@steamicc/board-connection` on npm through npm trusted
-publishing (GitHub Actions OIDC, no stored npm token) with a provenance attestation.
+The repository has one release line per released folder, each with its own tag series and its own
+semantic-release configuration (`.releaserc.json` in the folder, extending
+[`semantic-release-monorepo`](https://github.com/pmowrer/semantic-release-monorepo)). Each merge on
+`main` runs them one after the other, and each one only looks at the commits that touch its folder.
+`feat` gives a minor version, `fix`, `perf` and `refactor` a patch.
 
-The tag `v0.0.0` on the tooling commit is the starting point of semantic-release: without any
-previous tag, it would make the first release 1.0.0. Never delete it. The versions stay below
-1.0.0 for now.
+| Folder                      | Tags                      | Publication                                                                                                                    |
+| --------------------------- | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `packages/board-connection` | `board-connection-vX.Y.Z` | `@steamicc/board-connection` on npm through npm trusted publishing (GitHub Actions OIDC, no stored npm token), with provenance |
+
+The editor application will get its own series (`editor-vX.Y.Z`) when it is added.
+
+Starting points: semantic-release needs a previous tag, otherwise the first release would be 1.0.0.
+The tag `board-connection-v0.2.0` sits on the commit of the former tag `v0.2.0` and continues the
+package series; the old tags `v0.0.0`, `v0.1.0` and `v0.2.0` stay as history. Never delete the
+starting tags. The versions stay below 1.0.0 for now.
 
 ## License
 
