@@ -126,8 +126,8 @@ test('a zip with more than 50 files is refused', () => {
   const entrees = {};
   for (let i = 0; i < 51; i += 1) entrees[`f${i}.py`] = 'x';
   assert.throws(() => depuisFichier('x.zip', zip(entrees)), refus(TEXTES.archiveTropDeFichiers));
-  const cinquante = {};
-  for (let i = 0; i < 50; i += 1) cinquante[`f${i}.py`] = 'x';
+  const cinquante = { 'main.py': 'x' };
+  for (let i = 1; i < 50; i += 1) cinquante[`f${i}.py`] = 'x';
   assert.equal(depuisFichier('x.zip', zip(cinquante)).fichiers.length, 50);
 });
 

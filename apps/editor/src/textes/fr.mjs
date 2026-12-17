@@ -72,8 +72,7 @@ export const TEXTES = {
     `Tab indente. Pour quitter le code au clavier : Échap, puis Tab (ou ${raccourci}).`,
   aideCodeLectureSeule: 'Tab sort directement du code.',
   lienIllisible: 'Ce lien de partage est illisible ou incomplet.',
-  lienIllisibleOuverture:
-    'Le lien de partage est illisible ou incomplet : il n’a pas été ouvert. Le dernier projet est affiché à la place.',
+  lienSuite: 'Le dernier projet est affiché à la place.',
   lienVersionInconnue:
     'Ce lien a été créé par une version plus récente de l’éditeur : il ne peut pas être ouvert ici.',
   lienTropLong:

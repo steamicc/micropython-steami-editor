@@ -1,7 +1,9 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Bandeau } from './disposition/Bandeau.jsx';
 import { Disposition } from './disposition/Disposition.jsx';
 import { basculer, ecrirePreferences, lirePreferences } from './disposition/preferences.mjs';
+import { ActionsProjet } from './code/ActionsProjet.jsx';
+import { Avis } from './code/Avis.jsx';
 import { Editeur } from './code/Editeur.jsx';
 import { ID_VOLET_CODE, Onglets, idOnglet } from './code/Onglets.jsx';
 import { PanneauFichiers } from './code/PanneauFichiers.jsx';
@@ -35,7 +37,14 @@ export function App() {
     renommerProjet,
     recharger,
     garderCopie,
+    erreurLien,
+    ouvrirProjet,
+    creerEtOuvrir,
+    listerProjets,
+    supprimerProjet,
   } = useProjet();
+  // A short message under the header (link copied, entries ignored...).
+  const [avis, setAvis] = useState(null);
   // The file shown is kept here too: hiding a panel must not change it.
   const [fichierChoisi, setFichierChoisi] = useState(FICHIER_PRINCIPAL);
   const [renommage, setRenommage] = useState(null);
@@ -62,6 +71,14 @@ export function App() {
       racineEl.focus();
     }
   }, [prefs]);
+
+  // The message of an unreadable link shows until it is closed or replaced.
+  const [lienVu, setLienVu] = useState(false);
+  const avisLien = useMemo(
+    () => (erreurLien ? { texte: `${erreurLien} ${TEXTES.lienSuite}`, erreur: true } : null),
+    [erreurLien],
+  );
+  const avisAffiche = avis ?? (lienVu ? null : avisLien);
 
   function changer(suivantes) {
     setPrefs(suivantes);
@@ -130,6 +147,23 @@ export function App() {
         lectureSeule={lectureSeule}
         etatEnregistrement={etatEnregistrement}
         onRenommer={renommerProjet}
+        actions={
+          <ActionsProjet
+            projet={projet}
+            ouvrirProjet={ouvrirProjet}
+            creerEtOuvrir={creerEtOuvrir}
+            listerProjets={listerProjets}
+            supprimerProjet={supprimerProjet}
+            onAvis={setAvis}
+          />
+        }
+      />
+      <Avis
+        avis={avisAffiche}
+        onFermer={() => {
+          setAvis(null);
+          setLienVu(true);
+        }}
       />
       <p className="preliminaire">{TEXTES.versionPreliminaire}</p>
       {lectureSeule && <p className="lecture-seule">{TEXTES.projetOuvertAilleurs}</p>}
