@@ -38,6 +38,17 @@ export const TEXTES = {
   erreurNomFichier:
     'Nom de fichier invalide : utiliser des lettres sans accent, des chiffres et le tiret bas (_), sans espace, sans chiffre au début, et finir par .py (exemple : capteurs.py).',
   erreurNomDoublon: 'Un fichier porte déjà ce nom (les majuscules ne comptent pas).',
+  erreurTropDeFichiers: 'Un projet ne peut pas contenir plus de 50 fichiers.',
+  erreurNomProjetLong: 'Le nom du projet ne peut pas dépasser 100 caractères.',
+  lienNonOuvert:
+    'Le lien n’a pas pu être ouvert à cet instant (un projet était en cours d’ouverture) : le coller de nouveau dans l’adresse.',
+  lienAnnule: 'Le lien n’a pas été ouvert : le projet affiché est resté en place.',
+  infoProjetTropGros: (nom) =>
+    `Le dernier projet « ${nom} » est trop volumineux pour être ouvert : un nouveau projet est affiché. L’ancien reste dans la liste « Ouvrir ».`,
+  infoCopieIgnoree:
+    'Une copie de secours trop volumineuse n’a pas été ouverte : elle a été rangée dans la liste « Ouvrir ».',
+  infoCopieRecuperee: (nom) =>
+    `Des modifications non enregistrées ont été récupérées dans un projet séparé : « ${nom} ». Le projet d’origine reste dans la liste.`,
   erreurMainProtege: 'Le fichier main.py ne peut être ni renommé ni supprimé.',
   erreurFichierInconnu: 'Ce fichier n’existe pas.',
   projetActions: 'Projet',
@@ -85,7 +96,7 @@ export const TEXTES = {
   fichierIllisible: 'Ce fichier n’a pas pu être lu.',
   fichierTropGros: 'Ce fichier est trop volumineux (plus de 1 Mo).',
   archiveSansPython:
-    'Cette archive ne contient aucun fichier .py à la racine (ni dans un dossier unique) : rien à ouvrir.',
+    'Cette archive ne contient aucun fichier .py utilisable à la racine (ni dans un dossier unique) : rien à ouvrir. Les noms doivent être faits de lettres sans accent, de chiffres et de _.',
   fichierPasUtf8:
     'Ce fichier n’est pas enregistré en UTF-8 : les accents seraient abîmés. L’enregistrer en UTF-8, puis le rouvrir.',
   archiveTropGrosse: 'Cette archive est trop volumineuse : plus de 1 Mo une fois décompressée.',

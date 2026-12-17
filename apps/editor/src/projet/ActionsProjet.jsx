@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { TEXTES } from '../textes/fr.mjs';
 import { depuisFichier, ErreurArchive, pourTelechargement, verifierTaille } from './archive.mjs';
 import { dateRelative } from './dateRelative.mjs';
-import { encoderPartage, LIMITE_LIEN, lireLienDeAdresse } from './partage.mjs';
+import { encoderPartage, ErreurPartage, LIMITE_LIEN, lireLienDeAdresse } from './partage.mjs';
 import { Modale } from '../code/Dialogues.jsx';
 
 // Downloads the project: main.py alone as a .py, otherwise a .zip.
@@ -238,14 +238,15 @@ export function ActionsProjet({
   const [liste, setListe] = useState(false);
   const [quitter, setQuitter] = useState(null); // { action, apres }
 
-  async function changer(action, apres) {
+  async function changer(action, apres, { siOccupe, siAnnule } = {}) {
     try {
       const resultat = await action({});
       if (resultat === 'bloque') {
-        setQuitter({ action, apres });
+        setQuitter({ action, apres, siAnnule });
         return;
       }
       if (resultat === 'absent') onAvis({ texte: TEXTES.projetIntrouvable, erreur: true });
+      else if (resultat === 'occupe') siOccupe?.();
       else if (resultat === 'ok') apres?.();
     } catch {
       onAvis({ texte: TEXTES.operationEchouee, erreur: true });
@@ -264,7 +265,13 @@ export function ActionsProjet({
       if (!lien) return;
       const { changer: aller, onAvis: dire, creerEtOuvrir: creer } = dernier.current;
       if (lien.erreur) dire({ texte: lien.erreur, erreur: true });
-      else aller((options) => creer(lien.projet, options));
+      else {
+        aller((options) => creer(lien.projet, options), undefined, {
+          // The fragment is already gone from the address: say so, do not lose the link silently.
+          siOccupe: () => dire({ texte: TEXTES.lienNonOuvert, erreur: true }),
+          siAnnule: () => dire({ texte: TEXTES.lienAnnule }),
+        });
+      }
     }
     window.addEventListener('hashchange', surLien);
     return () => window.removeEventListener('hashchange', surLien);
@@ -309,11 +316,15 @@ export function ActionsProjet({
     let fragment;
     try {
       fragment = await encoderPartage(projet);
-    } catch {
-      onAvis({ texte: TEXTES.operationEchouee, erreur: true });
-      return;
+    } catch (e) {
+      // Out of the bounds a link can carry: the same advice as for a long link.
+      if (e instanceof ErreurPartage) fragment = '';
+      else {
+        onAvis({ texte: TEXTES.operationEchouee, erreur: true });
+        return;
+      }
     }
-    if (fragment.length > LIMITE_LIEN) {
+    if (fragment.length > LIMITE_LIEN || fragment === '') {
       onAvis({
         texte: TEXTES.lienTropLong,
         erreur: true,
@@ -386,7 +397,10 @@ export function ActionsProjet({
           onTelecharger={() => telecharger(projet)}
           onContinuer={quitterVraiment}
           onQuitter={quitterVraiment}
-          onAnnuler={() => setQuitter(null)}
+          onAnnuler={() => {
+            quitter.siAnnule?.();
+            setQuitter(null);
+          }}
         />
       )}
     </>

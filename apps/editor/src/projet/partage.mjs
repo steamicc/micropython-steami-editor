@@ -10,6 +10,7 @@ import {
   LONGUEUR_MAX_NOM,
   NB_MAX_FICHIERS,
   nomFichierValide,
+  projetPartageable,
   TAILLE_MAX_PROJET,
 } from './projet.mjs';
 
@@ -65,6 +66,8 @@ async function passerPar(flux, octets, limite = Infinity) {
 }
 
 export async function encoderPartage(projet) {
+  // A link the receiver would refuse is not made: same bounds as decoderPartage.
+  if (!projetPartageable(projet)) throw new ErreurPartage(TEXTES.lienTropLong);
   const json = JSON.stringify({
     v: 1,
     nom: projet.nom,

@@ -3,23 +3,39 @@
 import { PROGRAMME_DEPART, TEXTES } from '../textes/fr.mjs';
 
 export const FICHIER_PRINCIPAL = 'main.py';
-// Bounds of a project that comes from outside (link, archive) or is reopened.
+// What the editor lets a project grow to (a link or an archive made from it
+// stays readable), and what the screen can still take at start.
 export const NB_MAX_FICHIERS = 50;
 export const TAILLE_MAX_PROJET = 1024 * 1024; // characters, all files together
 export const LONGUEUR_MAX_NOM = 100;
+const NB_MAX_FICHIERS_OUVERTURE = 1000;
+const TAILLE_MAX_OUVERTURE = 5 * 1024 * 1024;
 
-// A project the editor can show without freezing.
+// A project the screen can show without freezing: only the pathological ones
+// (a base filled by hand, an old version) are refused.
 export function projetAcceptable(projet) {
   if (!projet || !Array.isArray(projet.fichiers)) return false;
-  if (projet.fichiers.length === 0 || projet.fichiers.length > NB_MAX_FICHIERS) return false;
+  if (projet.fichiers.length === 0 || projet.fichiers.length > NB_MAX_FICHIERS_OUVERTURE) {
+    return false;
+  }
   if (typeof projet.nom !== 'string' || projet.nom.length > 10 * LONGUEUR_MAX_NOM) return false;
   let total = 0;
   for (const f of projet.fichiers) {
     if (typeof f?.nom !== 'string' || typeof f.contenu !== 'string') return false;
     total += f.contenu.length;
   }
-  return total <= TAILLE_MAX_PROJET;
+  return total <= TAILLE_MAX_OUVERTURE;
 }
+
+// Within what a share link or an archive can carry.
+export function projetPartageable(projet) {
+  return (
+    projet.fichiers.length <= NB_MAX_FICHIERS &&
+    projet.nom.trim().length <= LONGUEUR_MAX_NOM &&
+    projet.fichiers.reduce((n, f) => n + f.contenu.length, 0) <= TAILLE_MAX_PROJET
+  );
+}
+
 const NOM_VALIDE = /^[A-Za-z_][A-Za-z0-9_]*\.py$/;
 
 export function nouveauProjet(nom = TEXTES.projetSansNom) {
@@ -55,12 +71,14 @@ function existe(projet, nom) {
 export function renommerProjet(projet, nom) {
   const propre = String(nom).trim();
   if (propre === '') return projet;
+  if (propre.length > LONGUEUR_MAX_NOM) throw new Error(TEXTES.erreurNomProjetLong);
   return touche(projet, projet.fichiers, { nom: propre });
 }
 
 export function ajouterFichier(projet, nom, contenu = '') {
   const erreur = nomFichierValide(nom, projet);
   if (erreur) throw new Error(erreur);
+  if (projet.fichiers.length >= NB_MAX_FICHIERS) throw new Error(TEXTES.erreurTropDeFichiers);
   return touche(projet, [...projet.fichiers, { nom, contenu }]);
 }
 

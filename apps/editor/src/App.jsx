@@ -38,6 +38,7 @@ export function App() {
     recharger,
     garderCopie,
     erreurLien,
+    info,
     ouvrirProjet,
     creerEtOuvrir,
     listerProjets,
@@ -78,7 +79,19 @@ export function App() {
     () => (erreurLien ? { texte: `${erreurLien} ${TEXTES.lienSuite}`, erreur: true } : null),
     [erreurLien],
   );
-  const avisAffiche = avis ?? (lienVu ? null : avisLien);
+  // What the controller says about the project it opened (a copy recovered...).
+  const [infoVue, setInfoVue] = useState(null);
+  const avisInfo = useMemo(() => {
+    if (!info) return null;
+    const texte = {
+      projetTropGros: () => TEXTES.infoProjetTropGros(info.nom),
+      copieIgnoree: () => TEXTES.infoCopieIgnoree,
+      copieRecuperee: () => TEXTES.infoCopieRecuperee(info.nom),
+    }[info.type]?.();
+    return texte ? { texte, persistant: true } : null;
+  }, [info]);
+  const avisAffiche =
+    avis ?? (info && infoVue !== info ? avisInfo : null) ?? (lienVu ? null : avisLien);
 
   // Changing project disables the buttons for a moment, and the browser drops
   // the focus on <body>, outside the container that listens to the shortcuts:
@@ -178,6 +191,7 @@ export function App() {
         onFermer={() => {
           setAvis(null);
           setLienVu(true);
+          setInfoVue(info);
         }}
       />
       <p className="preliminaire">{TEXTES.versionPreliminaire}</p>

@@ -156,14 +156,14 @@ test('the name of the archive is used when projet.json is missing or broken', ()
 
 test('Enregistrer: a lone main.py is a .py named after the project, anything else a .zip', () => {
   const seul = pourTelechargement({ ...projet, fichiers: [projet.fichiers[0]] });
-  assert.equal(seul.nom, 'Meteo_du_lycee.py');
+  assert.equal(seul.nom, 'Météo du lycée.py');
   assert.equal(new TextDecoder().decode(seul.octets), projet.fichiers[0].contenu);
   // Opened again, the file is the program of a project of the same name.
   const relu = depuisFichier(seul.nom, seul.octets);
   assert.deepEqual(relu.fichiers, [projet.fichiers[0]]);
-  assert.equal(relu.nom, 'Meteo_du_lycee');
+  assert.equal(relu.nom, 'Météo du lycée');
   const plusieurs = pourTelechargement(projet);
-  assert.equal(plusieurs.nom, 'Meteo_du_lycee.zip');
+  assert.equal(plusieurs.nom, 'Météo du lycée.zip');
   assert.deepEqual(depuisFichier(plusieurs.nom, plusieurs.octets).fichiers, projet.fichiers);
   assert.equal(
     pourTelechargement({ ...projet, nom: '', fichiers: [projet.fichiers[0]] }).nom,
@@ -225,8 +225,23 @@ test('the name of a project from an archive is trimmed and bounded', () => {
   );
 });
 
-test('nomDeTelechargement keeps a safe, readable name', () => {
-  assert.equal(nomDeTelechargement('Météo du lycée', 'zip'), 'Meteo_du_lycee.zip');
-  assert.equal(nomDeTelechargement('../../etc/passwd', 'zip'), 'etc_passwd.zip');
-  assert.equal(nomDeTelechargement('🌡', 'zip'), 'projet.zip');
+test('nomDeTelechargement keeps accents and spaces, and removes only what is forbidden', () => {
+  assert.equal(nomDeTelechargement('Météo du lycée', 'zip'), 'Météo du lycée.zip');
+  assert.equal(nomDeTelechargement('a/b\\c:d*e?f"g<h>i|j', 'py'), 'abcdefghij.py');
+  assert.equal(nomDeTelechargement('../../etc/passwd', 'zip'), 'etcpasswd.zip');
+  assert.equal(nomDeTelechargement('fin. . ', 'py'), 'fin.py');
+  assert.equal(nomDeTelechargement('a\u0000b\tc', 'py'), 'abc.py');
+  assert.equal(nomDeTelechargement('🌡 température', 'zip'), '🌡 température.zip');
+  assert.equal(nomDeTelechargement('日本語', 'py'), '日本語.py');
+  assert.equal(nomDeTelechargement('  ..  ', 'zip'), 'projet.zip');
+});
+
+test('a zip where nothing is kept is refused, never opened as an empty project', () => {
+  for (const entrees of [
+    { 'dossier/src/main.py': 'a' },
+    { 'mon programme.py': 'a', 'MAIN.PY': 'b' },
+    { 'dossier/mon programme.py': 'a' },
+  ]) {
+    assert.throws(() => depuisFichier('x.zip', zip(entrees)), refus(TEXTES.archiveSansPython));
+  }
 });

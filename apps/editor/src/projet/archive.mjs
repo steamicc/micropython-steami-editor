@@ -27,13 +27,14 @@ export function versZip(projet) {
   return zipSync(entrees);
 }
 
-// A file name made of letters, digits, `-` and `_` for the download.
+// A file name for the download: accents and spaces are kept, only what no
+// system accepts goes (/ \ : * ? " < > |, control characters, and dots or
+// spaces at the ends).
 export function nomDeTelechargement(nom, extension) {
-  const propre = nom
-    .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
-    .replace(/[^A-Za-z0-9_-]+/g, '_')
-    .replace(/^_+|_+$/g, '');
+  const propre = [...nom]
+    .filter((c) => !'<>:"/\\|?*'.includes(c) && c.codePointAt(0) >= 32 && c.codePointAt(0) !== 127)
+    .join('')
+    .replace(/^[. ]+|[. ]+$/g, '');
   return `${propre || 'projet'}.${extension}`;
 }
 
@@ -156,6 +157,8 @@ function depuisZip(nom, octets) {
       ignores.push(nomComplet);
     }
   }
+  // Nothing kept (names the editor refuses, folders too deep): never an empty project.
+  if (fichiers.length === 0) throw new ErreurArchive(TEXTES.archiveSansPython);
   return { nom: nomDeProjet(nomProjet), fichiers: avecMain(fichiers), ignores };
 }
 

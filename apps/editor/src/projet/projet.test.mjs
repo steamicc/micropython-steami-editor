@@ -104,3 +104,12 @@ test('names that differ only by case are duplicates', () => {
   // A file may change its own case.
   assert.equal(renommerFichier(p, 'capteurs.py', 'Capteurs.py').fichiers[1].nom, 'Capteurs.py');
 });
+
+test('a 51st file is refused, and a project name over 100 characters too', () => {
+  let p = nouveauProjet();
+  for (let i = 1; i < 50; i += 1) p = ajouterFichier(p, `f${i}.py`);
+  assert.equal(p.fichiers.length, 50);
+  assert.throws(() => ajouterFichier(p, 'trop.py'), { message: TEXTES.erreurTropDeFichiers });
+  assert.equal(renommerProjet(p, 'n'.repeat(100)).nom.length, 100);
+  assert.throws(() => renommerProjet(p, 'n'.repeat(101)), { message: TEXTES.erreurNomProjetLong });
+});

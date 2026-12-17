@@ -23,7 +23,7 @@ export function useProjet() {
     }),
   );
   const [erreurLien, setErreurLien] = useState(null);
-  const { projet, lectureSeule, etatEnregistrement, nonEnregistre } = useSyncExternalStore(
+  const { projet, lectureSeule, etatEnregistrement, nonEnregistre, info } = useSyncExternalStore(
     controleur.abonner,
     controleur.getEtat,
   );
@@ -77,6 +77,7 @@ export function useProjet() {
     etatEnregistrement,
     nonEnregistre,
     erreurLien,
+    info,
     modifierFichier: controleur.modifierFichier,
     ajouterFichier: controleur.ajouterFichier,
     renommerFichier: controleur.renommerFichier,

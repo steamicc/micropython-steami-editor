@@ -242,3 +242,17 @@ test('duplicates are found quickly, even among 50 names', async () => {
     illisible,
   );
 });
+
+test('no link is made for a project the receiver would refuse', async () => {
+  const trop = {
+    ...projet,
+    fichiers: Array.from({ length: 51 }, (_, i) => ({
+      nom: i ? `f${i}.py` : 'main.py',
+      contenu: '',
+    })),
+  };
+  await assert.rejects(encoderPartage(trop), (e) => e.message === TEXTES.lienTropLong);
+  await assert.rejects(encoderPartage({ ...projet, nom: 'n'.repeat(101) }), ErreurPartage);
+  const gros = { ...projet, fichiers: [{ nom: 'main.py', contenu: 'a'.repeat(1024 * 1024 + 1) }] };
+  await assert.rejects(encoderPartage(gros), ErreurPartage);
+});

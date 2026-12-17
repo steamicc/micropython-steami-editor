@@ -59,13 +59,13 @@ test('Save downloads main.py as a .py, then a .zip as soon as there are two file
   await ouvrirPage(page);
   await remplacer(page, 'print("seul")');
   const py = await telecharger(page);
-  expect(py.suggestedFilename()).toBe('Sans_titre.py');
+  expect(py.suggestedFilename()).toBe('Sans titre.py');
   expect(await readFile(await py.path(), 'utf8')).toBe('print("seul")');
 
   await renommer(page, 'Météo du lycée');
   await ajouterFichier(page, 'capteurs.py');
   const zip = await telecharger(page);
-  expect(zip.suggestedFilename()).toBe('Meteo_du_lycee.zip');
+  expect(zip.suggestedFilename()).toBe('Météo du lycée.zip');
   const contenu = unzipSync(new Uint8Array(await readFile(await zip.path())));
   expect(Object.keys(contenu).sort()).toEqual(['capteurs.py', 'main.py', 'projet.json']);
 });
@@ -329,7 +329,7 @@ test.describe('share link', () => {
       page.waitForEvent('download'),
       alerte.getByRole('button', { name: 'Enregistrer' }).click(),
     ]);
-    expect(telechargement.suggestedFilename()).toBe('Sans_titre.py');
+    expect(telechargement.suggestedFilename()).toBe('Sans titre.py');
   });
 });
 
@@ -457,4 +457,17 @@ test('in the list, Cancel gives the focus back to the Delete button of the row',
   await page.getByRole('button', { name: 'Supprimer Premier' }).click();
   await liste(page).getByRole('button', { name: 'Annuler' }).click();
   await expect(page.getByRole('button', { name: 'Supprimer Premier' })).toBeFocused();
+});
+
+test('a 51st file is refused with a clear message', async ({ page }) => {
+  await ouvrirPage(page);
+  for (let i = 1; i < 50; i += 1) {
+    await page.getByRole('button', { name: '+ Fichier' }).click();
+    await page.getByRole('textbox', { name: 'Nom du fichier' }).fill(`f${i}.py`);
+    await page.getByRole('textbox', { name: 'Nom du fichier' }).press('Enter');
+  }
+  await page.getByRole('button', { name: '+ Fichier' }).click();
+  await page.getByRole('textbox', { name: 'Nom du fichier' }).fill('trop.py');
+  await page.getByRole('textbox', { name: 'Nom du fichier' }).press('Enter');
+  await expect(page.getByRole('dialog')).toContainText(TEXTES.erreurTropDeFichiers);
 });

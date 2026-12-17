@@ -898,7 +898,7 @@ test('a last project out of bounds is not reopened: a new one opens instead', as
   const enorme = {
     id: 'piege',
     nom: 'Piège',
-    fichiers: Array.from({ length: 5000 }, (_, i) => ({ nom: `f${i}.py`, contenu: '' })),
+    fichiers: Array.from({ length: 1500 }, (_, i) => ({ nom: `f${i}.py`, contenu: '' })),
     modifieLe: 5000,
   };
   await remplirBase(fabrique, [projetDe('a', 'A', 'a', 100), enorme]);
@@ -907,6 +907,7 @@ test('a last project out of bounds is not reopened: a new one opens instead', as
   const e = c.getEtat();
   assert.notEqual(e.projet.id, 'piege');
   assert.ok(e.projet.fichiers.length <= 50);
+  assert.deepEqual(e.info, { type: 'projetTropGros', nom: 'Piège' });
   await attendre();
   // The new project is now the most recent: the next start does not come back to the trap.
   const liste = await (await ouvrirStockage(fabrique)).lister();
@@ -1056,5 +1057,74 @@ test('a deleted project is deleted under its own lock, before it is freed', asyn
   await c.demarrer();
   assert.equal(await c.supprimerProjet('b'), 'ok');
   assert.equal(c.getEtat().projet.id, 'a');
+  await c.arreter();
+});
+
+test('a project of 60 files, which the editor itself never makes, is no longer replaced at start', async () => {
+  const fabrique = new IDBFactory();
+  const gros = {
+    id: 'g',
+    nom: 'Gros',
+    fichiers: Array.from({ length: 60 }, (_, i) => ({ nom: `f${i}.py`, contenu: 'x' })),
+    modifieLe: 500,
+  };
+  await remplirBase(fabrique, [gros]);
+  const { c } = onglet({ fabrique });
+  await c.demarrer();
+  assert.equal(c.getEtat().projet.id, 'g');
+  assert.equal(c.getEtat().info, null);
+  await c.arreter();
+});
+
+test('an emergency copy out of bounds is not opened, goes to the base, and says so', async () => {
+  const fabrique = new IDBFactory();
+  await remplirBase(fabrique, [projetDe('a', 'A', 'a', 100)]);
+  const enorme = {
+    ...projetDe('b', 'Énorme', '', 900),
+    fichiers: Array.from({ length: 1200 }, (_, i) => ({ nom: `f${i}.py`, contenu: '' })),
+  };
+  const secours = fauxStockageLocal({
+    [cleSecours('b')]: JSON.stringify({ id: 'b', modifieLe: 900, base: 0, projet: enorme }),
+  });
+  const { c } = onglet({ fabrique, secours });
+  await c.demarrer();
+  assert.equal(c.getEtat().projet.id, 'a', 'not an empty project');
+  assert.deepEqual(c.getEtat().info, { type: 'copieIgnoree' });
+  await attendre();
+  assert.equal((await lireBase(fabrique, 'b')).fichiers.length, 1200);
+  assert.equal(secours.length, 0, 'not chosen again at every start');
+  await c.arreter();
+  const { c: suivant } = onglet({ fabrique, secours });
+  await suivant.demarrer();
+  // The copy is in the list now, as the most recent project: told, not opened.
+  assert.deepEqual(suivant.getEtat().info, { type: 'projetTropGros', nom: 'Énorme' });
+  assert.notEqual(suivant.getEtat().projet.id, 'b');
+  await suivant.arreter();
+});
+
+test('a recovered copy opened in place of the chosen project says so', async () => {
+  const fabrique = new IDBFactory();
+  await remplirBase(fabrique, [
+    projetDe('x', 'X', 'version de B', 900),
+    projetDe('z', 'Z', 'z', 2000),
+  ]);
+  const secours = fauxStockageLocal();
+  const { c } = onglet({ fabrique, secours });
+  await c.demarrer();
+  assert.equal(c.getEtat().info, null);
+  secours.setItem(
+    cleSecours('x'),
+    JSON.stringify({
+      id: 'x',
+      modifieLe: 800,
+      base: 500,
+      projet: projetDe('x', 'X', 'frappes', 800),
+    }),
+  );
+  await c.ouvrirProjet('x');
+  assert.deepEqual(c.getEtat().info, { type: 'copieRecuperee', nom: 'X (récupéré)' });
+  // The notice does not follow the next project.
+  await c.creerEtOuvrir();
+  assert.equal(c.getEtat().info, null);
   await c.arreter();
 });

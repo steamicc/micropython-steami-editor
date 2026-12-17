@@ -60,6 +60,7 @@ export function creerControleur({
     lectureSeule: false,
     etatEnregistrement: 'chargement',
     nonEnregistre: false,
+    info: null,
   };
   const abonnes = new Set();
   let base = null;
@@ -73,6 +74,8 @@ export function creerControleur({
   let persistanceDemandee = false;
   let enCours = false; // a change of project is under way
   let copieARetirer = null; // { nouvelId, ancienId }: a copy opened as a separate project
+  // A notice for the student, published with the next project: { type, nom }.
+  let infoEnAttente = null;
 
   function calculerNonEnregistre() {
     const e = etat.etatEnregistrement;
@@ -360,7 +363,9 @@ export function creerControleur({
       projet,
       lectureSeule: seule,
       etatEnregistrement: !base ? 'erreur' : enAttente ? 'enAttente' : 'enregistre',
+      info: infoEnAttente,
     });
+    infoEnAttente = null;
     publie();
     if (enAttente) await sauver();
   }
@@ -378,7 +383,12 @@ export function creerControleur({
       else if (d.action === 'adopter') return { projet: copie.projet, connu: projet.modifieLe };
       else {
         const separee = recuperee(copie);
-        return { projet: separee, connu: 0, retirer: { nouvelId: separee.id, ancienId: id } };
+        return {
+          projet: separee,
+          connu: 0,
+          retirer: { nouvelId: separee.id, ancienId: id },
+          info: { type: 'copieRecuperee', nom: separee.nom },
+        };
       }
     }
     return { projet, connu: projet.modifieLe };
@@ -409,7 +419,7 @@ export function creerControleur({
       // with no wait in between: no keystroke slips between the two.
       await sauver();
       if (risque() && !quitterSansEnregistrer) return 'bloque';
-      publier({ projet: null, lectureSeule: false, etatEnregistrement: 'chargement' });
+      publier({ projet: null, lectureSeule: false, etatEnregistrement: 'chargement', info: null });
       // A deletion happens under the lock of the project, before it is freed.
       await apres?.();
       await verrou?.fermer();
@@ -417,6 +427,7 @@ export function creerControleur({
       const g = ++generation;
       connu = base ? cible.connu : cible.projet.modifieLe;
       copieARetirer = cible.retirer ?? null;
+      infoEnAttente = cible.info ?? null;
       await ouvrir(cible.projet, g);
       return 'ok';
     } catch (e) {
@@ -488,6 +499,7 @@ export function creerControleur({
       lectureSeule: false,
       etatEnregistrement: 'chargement',
       nonEnregistre: false,
+      info: null,
     };
     for (const f of abonnes) f();
     let depart;
@@ -503,31 +515,38 @@ export function creerControleur({
       const plusRecent = liste.length > 0 ? await base.lire(liste[0].id) : undefined;
       if (g !== generation) return;
       copieARetirer = null;
-      let choisie = null;
-      let autres = reprises;
+      let info = null;
+      // A copy out of bounds is never opened (it would only give an empty
+      // project at every start): it goes to the base with the others.
+      const dansLesBornes = reprises.filter((r) => projetAcceptable(r.projet));
+      const horsBornes = reprises.filter((r) => !projetAcceptable(r.projet));
+      if (horsBornes.length > 0) info = { type: 'copieIgnoree' };
+      let autres = [...dansLesBornes, ...horsBornes];
       if (partage) {
         depart = { ...creerProjet(), nom: partage.nom, fichiers: partage.fichiers };
         connu = 0;
-      } else if (reprises.length > 0) {
-        [choisie, ...autres] = reprises;
+      } else if (dansLesBornes.length > 0) {
+        const [choisie, ...reste] = dansLesBornes;
+        autres = [...reste, ...horsBornes];
         depart = choisie.projet;
         connu = choisie.connu;
         if (choisie.projet.id !== choisie.source) {
           copieARetirer = { nouvelId: choisie.projet.id, ancienId: choisie.source };
+          info = { type: 'copieRecuperee', nom: depart.nom };
         }
       } else if (plusRecent) {
         depart = plusRecent;
         connu = plusRecent.modifieLe;
+        // Out of bounds for the screen (not for the editor, which keeps its
+        // projects within them): it stays in the list, and a new one opens.
+        if (!projetAcceptable(depart)) {
+          info = { type: 'projetTropGros', nom: plusRecent.nom };
+          depart = creerProjet();
+          connu = 0;
+        }
       } else {
         depart = creerProjet();
         connu = 0;
-      }
-      // Defence in depth: a project that is out of bounds (too many files, too
-      // large) must not lock the editor at every start: open a new one instead.
-      if (!projetAcceptable(depart)) {
-        depart = creerProjet();
-        connu = 0;
-        copieARetirer = null;
       }
       // The other copies go to the base now, with the same guard as any write.
       for (const r of autres) {
@@ -539,6 +558,7 @@ export function creerControleur({
         }
       }
       if (g !== generation) return;
+      infoEnAttente = info;
     } catch {
       // IndexedDB refused (private mode, quota): work in memory.
       if (g !== generation) return;
