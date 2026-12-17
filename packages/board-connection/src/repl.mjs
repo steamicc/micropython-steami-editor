@@ -66,7 +66,6 @@ const CTRL_E = 0x05;
 const INVITE = '>>> ';
 const INVITE_BRUT = 'raw REPL; CTRL-B to exit\r\n>';
 const REDEMARRAGE = 'soft reboot';
-const REDEMARRAGE_ANNONCE = /soft reboot/;
 
 // Noms acceptés dans /ram : simples, sans dossier, sans guillemet.
 const NOM_FICHIER = /^[A-Za-z0-9_][A-Za-z0-9_.-]*$/;
@@ -75,6 +74,16 @@ const NOM_FICHIER = /^[A-Za-z0-9_][A-Za-z0-9_.-]*$/;
 // segments simples (pas de « .. », pas de guillemet ni d'espace).
 const CHEMIN_FLASH = /^\/flash(?:\/[A-Za-z0-9_.-]+)*$/;
 const DOSSIERS_RELATIFS = new Set(['.', '..']);
+
+// Tri par point de code (pas par unité UTF-16).
+function comparerNoms(a, b) {
+  const x = Array.from(a, (c) => c.codePointAt(0));
+  const y = Array.from(b, (c) => c.codePointAt(0));
+  for (let i = 0; i < Math.min(x.length, y.length); i++) {
+    if (x[i] !== y[i]) return x[i] - y[i];
+  }
+  return x.length - y.length;
+}
 
 function verifierChemin(chemin, { fichier }) {
   const valide =
@@ -93,6 +102,13 @@ const GARDE_TAMPON = 64 * 1024;
 
 const encodeur = new TextEncoder();
 const octetsDe = (texte) => encodeur.encode(texte);
+// Texte (UTF-8), ArrayBuffer, vue ou suite d'octets.
+const octetsDeContenu = (contenu) =>
+  typeof contenu === 'string'
+    ? octetsDe(contenu)
+    : contenu instanceof ArrayBuffer
+      ? new Uint8Array(contenu)
+      : Uint8Array.from(contenu);
 
 // La bannière de démarrage de MicroPython : « MicroPython v1.29.0 on … » ou,
 // pour un firmware compilé hors release, « MicroPython c0ed7d70da-dirty on … ».
@@ -263,18 +279,58 @@ _ecrire()
 del _ecrire
 `;
 
-// Remplace la cible d'un coup quand le système de fichiers le permet
-// (littlefs) ; sinon (FAT refuse de renommer sur un fichier existant), retire
-// l'ancien fichier puis renomme.
-const codeRenommage = (source, cible) => `def _renommer():
+// Remplacement d'un fichier en quatre commandes, qui laissent toujours une
+// copie complète sur la carte (le FAT de /flash refuse de renommer vers un
+// fichier existant) : « chemin » -> « chemin.bak », « chemin.tmp » ->
+// « chemin », puis « chemin.bak » est supprimé.
+// Avant l'écriture : reprend une coupure survenue entre les deux renommages
+// (« chemin.bak » sans « chemin » : on le remet), retire un « chemin.bak »
+// périmé (« chemin » est alors complet) et un « chemin.tmp » interrompu.
+const codePreparation = (cible) => `def _preparer():
+    import os
+    def existe(p):
+        try:
+            os.stat(p)
+            return True
+        except OSError:
+            return False
+    if existe('${cible}.bak'):
+        if existe('${cible}'):
+            os.remove('${cible}.bak')
+        else:
+            os.rename('${cible}.bak', '${cible}')
+    if existe('${cible}.tmp'):
+        os.remove('${cible}.tmp')
+_preparer()
+del _preparer
+`;
+
+const codeSauvegarde = (cible) => `def _sauvegarder():
     import os
     try:
-        os.rename('${source}', '${cible}')
+        os.stat('${cible}')
     except OSError:
-        os.remove('${cible}')
-        os.rename('${source}', '${cible}')
-_renommer()
-del _renommer
+        return
+    os.rename('${cible}', '${cible}.bak')
+_sauvegarder()
+del _sauvegarder
+`;
+
+const codeInstallation = (cible) => `def _installer():
+    import os
+    os.rename('${cible}.tmp', '${cible}')
+_installer()
+del _installer
+`;
+
+const codePurge = (cible) => `def _purger():
+    import os
+    try:
+        os.remove('${cible}.bak')
+    except OSError:
+        pass
+_purger()
+del _purger
 `;
 
 const codeSuppression = (chemin) => `def _supprimer():
@@ -386,8 +442,8 @@ export function creerRepl({
     const decodeur = new TextDecoder();
     return attendreQue(
       () => {
-        const texte = decodeur.decode(tampon.octets);
-        return REDEMARRAGE_ANNONCE.test(texte) || BANNIERE.test(texte) ? true : undefined;
+        if (tampon.chercher(octetsDe(REDEMARRAGE)) >= 0) return true;
+        return BANNIERE.test(decodeur.decode(tampon.octets)) ? true : undefined;
       },
       d.reponse,
       'le redémarrage',
@@ -451,6 +507,19 @@ export function creerRepl({
     op.promesse = promesse;
     file = promesse.catch(() => {});
     return promesse;
+  }
+
+  // Comme enFile, mais un arrêt demandé (KeyboardInterrupt pendant une
+  // commande interne) n'est pas une erreur de la carte : ArretDemande.
+  function enFileArretable(travail) {
+    return enFile(async (op) => {
+      try {
+        return await travail(op);
+      } catch (err) {
+        if (op.arretDemande && err instanceof ErreurLecteur) throw new ArretDemande();
+        throw err;
+      }
+    });
   }
 
   async function entrerBrut(op) {
@@ -619,6 +688,11 @@ export function creerRepl({
           `${impossible} : le disque en RAM de la carte est plein (${BLOCS_RAM / 2} ko). ${SIGNALER}`,
         );
       }
+      if (/OSError: (2|\[Errno 2\])(?!\d)/.test(ligne)) {
+        throw new ErreurLecteur(
+          `${impossible} : le fichier ou le dossier n'existe pas sur la carte.`,
+        );
+      }
       throw new ErreurLecteur(`${impossible} sur la carte (${ligne}). ${SIGNALER}`);
     }
     return sortie;
@@ -669,7 +743,7 @@ export function creerRepl({
         new ErreurLecteur(`Nom de fichier refusé pour le disque en RAM : « ${nom} ».`),
       );
     }
-    const donnees = typeof contenu === 'string' ? octetsDe(contenu) : Uint8Array.from(contenu);
+    const donnees = octetsDeContenu(contenu);
     return enFile(async (op) => {
       try {
         await entrerBrut(op);
@@ -700,7 +774,7 @@ export function creerRepl({
     } catch (err) {
       return Promise.reject(err);
     }
-    return enFile(async (op) => {
+    return enFileArretable(async (op) => {
       await entrerBrut(op);
       const parties = [];
       let total = 0;
@@ -727,8 +801,11 @@ export function creerRepl({
     });
   }
 
-  // Écrit un fichier de la carte sans jamais le laisser à moitié écrit : le
-  // contenu va dans « <chemin>.tmp » par morceaux, puis le fichier est renommé.
+  // Remplace un fichier de la carte sans jamais le laisser à moitié écrit ni
+  // sans copie complète : le contenu va dans « <chemin>.tmp » par morceaux,
+  // l'ancien fichier passe en « <chemin>.bak », le .tmp prend sa place, puis
+  // le .bak est supprimé. Une coupure entre les deux renommages est réparée
+  // par l'écriture suivante (voir codePreparation).
   // contenu : texte (encodé en UTF-8) ou octets.
   function ecrireFichier(chemin, contenu) {
     try {
@@ -737,11 +814,15 @@ export function creerRepl({
       return Promise.reject(err);
     }
     const temporaire = `${chemin}.tmp`;
-    const donnees = typeof contenu === 'string' ? octetsDe(contenu) : Uint8Array.from(contenu);
+    const donnees = octetsDeContenu(contenu);
     const options = { plein: TEXTE_FLASH_PLEINE };
     return enFile(async (op) => {
+      // Une fois l'ancien fichier renommé, on ne supprime plus rien en cas
+      // d'erreur : le .bak et le .tmp sont tout ce qui reste.
+      let sauvegardeEnvoyee = false;
       try {
         await entrerBrut(op);
+        await commande(op, codePreparation(chemin), `écrire ${chemin}`, options);
         let i = 0;
         do {
           verifierArret(op);
@@ -755,12 +836,14 @@ export function creerRepl({
           i += morceau;
         } while (i < donnees.length);
         verifierArret(op);
-        await commande(op, codeRenommage(temporaire, chemin), `écrire ${chemin}`, options);
+        sauvegardeEnvoyee = true;
+        await commande(op, codeSauvegarde(chemin), `écrire ${chemin}`, options);
+        await commande(op, codeInstallation(chemin), `écrire ${chemin}`, options);
       } catch (err) {
         if (op.arretDemande && err instanceof ErreurLecteur) throw new ArretDemande();
-        // Refus de la carte (disque plein…) : libère la place du fichier
-        // temporaire, sans masquer l'erreur d'origine.
-        if (err instanceof ErreurLecteur && !(err instanceof ErreurDelai)) {
+        // Refus de la carte (disque plein…) pendant l'écriture : libère la
+        // place du fichier temporaire, sans masquer l'erreur d'origine.
+        if (!sauvegardeEnvoyee && err instanceof ErreurLecteur && !(err instanceof ErreurDelai)) {
           try {
             await commande(op, codeNettoyage(temporaire), `supprimer ${temporaire}`);
           } catch {
@@ -768,6 +851,12 @@ export function creerRepl({
           }
         }
         throw err;
+      }
+      // Le fichier est en place ; un .bak qui reste sera retiré à la prochaine écriture.
+      try {
+        await commande(op, codePurge(chemin), `supprimer ${chemin}.bak`);
+      } catch (err) {
+        if (!(err instanceof ErreurLecteur) || err instanceof ErreurDelai) throw err;
       }
     });
   }
@@ -779,7 +868,7 @@ export function creerRepl({
     } catch (err) {
       return Promise.reject(err);
     }
-    return enFile(async (op) => {
+    return enFileArretable(async (op) => {
       await entrerBrut(op);
       const sortie = await commande(op, codeListe(dossier), `lister ${dossier}`);
       let liste;
@@ -800,7 +889,7 @@ export function creerRepl({
       if (!valide) throw erreurProtocole('liste des fichiers');
       return liste
         .map(({ nom, taille, dossier: estDossier }) => ({ nom, taille, dossier: estDossier }))
-        .sort((a, b) => (a.nom < b.nom ? -1 : a.nom > b.nom ? 1 : 0));
+        .sort((a, b) => comparerNoms(a.nom, b.nom));
     });
   }
 
@@ -810,7 +899,7 @@ export function creerRepl({
     } catch (err) {
       return Promise.reject(err);
     }
-    return enFile(async (op) => {
+    return enFileArretable(async (op) => {
       await entrerBrut(op);
       await commande(op, codeSuppression(chemin), `supprimer ${chemin}`);
     });
@@ -841,7 +930,7 @@ export function creerRepl({
   // Version de la release gravée dans le firmware (« v0.29.0 », « dev »), ou
   // null si le firmware ne la donne pas (antérieur à steami.version).
   function lireVersion() {
-    return enFile(async (op) => {
+    return enFileArretable(async (op) => {
       await entrerBrut(op);
       const sortie = await commande(op, CODE_VERSION, 'lire la version du firmware');
       let version;

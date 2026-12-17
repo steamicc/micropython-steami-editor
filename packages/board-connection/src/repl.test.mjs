@@ -614,6 +614,14 @@ test('estBanniereMicroPython : vrai pour la bannière STeaMi, faux pour une sort
 function disqueFlash(initial = {}) {
   const fichiers = new Map(Object.entries(initial).map(([k, v]) => [k, Buffer.from(v)]));
   const etat = { fichiers, ecritures: 0 };
+  const renommer = (source, cible) => {
+    if (fichiers.has(cible)) {
+      return { erreur: 'Traceback (most recent call last):\r\nOSError: [Errno 17] EEXIST\r\n' };
+    }
+    fichiers.set(cible, fichiers.get(source));
+    fichiers.delete(source);
+    return {};
+  };
   etat.programme = (code) => {
     if (code.includes('def _lister')) {
       const dossier = /ilistdir\('([^']*)'\)/.exec(code)[1];
@@ -647,10 +655,31 @@ function disqueFlash(initial = {}) {
       fichiers.set(chemin, Buffer.concat([avant, Buffer.from(b64, 'base64')]));
       return {};
     }
-    if (code.includes('def _renommer')) {
+    // Le FAT de /flash refuse de renommer vers un fichier existant (EEXIST).
+    if (code.includes('def _preparer')) {
+      const cible = /existe\('([^']+)\.bak'\)/.exec(code)[1];
+      if (fichiers.has(`${cible}.bak`)) {
+        if (fichiers.has(cible)) fichiers.delete(`${cible}.bak`);
+        else renommer(`${cible}.bak`, cible);
+      }
+      fichiers.delete(`${cible}.tmp`);
+      return {};
+    }
+    if (code.includes('def _sauvegarder')) {
+      const cible = /os\.rename\('([^']+)', '[^']+\.bak'\)/.exec(code)[1];
+      if (fichiers.has(cible)) renommer(cible, `${cible}.bak`);
+      return {};
+    }
+    if (code.includes('def _installer')) {
       const [, source, cible] = /os\.rename\('([^']+)', '([^']+)'\)/.exec(code);
-      fichiers.set(cible, fichiers.get(source));
-      fichiers.delete(source);
+      return renommer(source, cible);
+    }
+    if (code.includes('def _nettoyer')) {
+      fichiers.delete(/os\.remove\('([^']+)'\)/.exec(code)[1]);
+      return {};
+    }
+    if (code.includes('def _purger')) {
+      fichiers.delete(/os\.remove\('([^']+)'\)/.exec(code)[1]);
       return {};
     }
     if (code.includes('def _supprimer')) {
@@ -704,7 +733,7 @@ test('lireFichier : fichier vide, fichier multiple du morceau, fichier absent', 
   await assert.rejects(repl.lireFichier('/flash/absent.py'), ErreurLecteur);
 });
 
-test('ecrireFichier : écrit main.py.tmp par morceaux, puis renomme ; main.py intact avant', async () => {
+test('ecrireFichier : main.py.tmp par morceaux, ancien en .bak, puis renommage', async () => {
   const ancien = 'print("ancien")\n';
   const texte = 'print("21,5 °C")  # 🌡 é\n';
   const disque = disqueFlash({ '/flash/main.py': ancien });
@@ -712,18 +741,97 @@ test('ecrireFichier : écrit main.py.tmp par morceaux, puis renomme ; main.py in
   const { repl } = replSur(carte, { morceau: 12 });
   await repl.ecrireFichier('/flash/main.py', texte);
   const codes = carte.journal.codes;
-  const iRenommage = codes.findIndex((c) => c.includes("'/flash/main.py'"));
-  assert.ok(iRenommage > 0);
-  assert.match(codes[iRenommage], /os\.rename\('\/flash\/main\.py\.tmp', '\/flash\/main\.py'\)/);
-  assert.equal(iRenommage, codes.length - 1, 'le renommage est la dernière commande');
-  const ecritures = codes.slice(0, iRenommage).filter((c) => c.includes('def _ecrire'));
-  assert.ok(ecritures.length >= 3);
-  for (const c of ecritures) assert.match(c, /open\('\/flash\/main\.py\.tmp', '(wb|ab)'\)/);
-  assert.ok(!codes.slice(0, iRenommage).some((c) => c.includes("'/flash/main.py'")));
+  const defs = codes.map((c) => /def (_\w+)/.exec(c)[1]);
+  const iSauvegarde = defs.indexOf('_sauvegarder');
+  assert.deepEqual(defs.slice(0, 1), ['_preparer']);
+  assert.ok(defs.slice(1, iSauvegarde).length >= 3);
+  assert.ok(defs.slice(1, iSauvegarde).every((d) => d === '_ecrire'));
+  assert.deepEqual(defs.slice(iSauvegarde), ['_sauvegarder', '_installer', '_purger']);
+  for (const c of codes.filter((c) => c.includes('def _ecrire'))) {
+    assert.match(c, /open\('\/flash\/main\.py\.tmp', '(wb|ab)'\)/);
+  }
+  assert.match(codes[iSauvegarde], /os\.rename\('\/flash\/main\.py', '\/flash\/main\.py\.bak'\)/);
+  assert.match(
+    codes[iSauvegarde + 1],
+    /os\.rename\('\/flash\/main\.py\.tmp', '\/flash\/main\.py'\)/,
+  );
   assert.equal(disque.fichiers.get('/flash/main.py').toString('utf8'), texte);
-  assert.ok(!disque.fichiers.has('/flash/main.py.tmp'));
+  assert.deepEqual([...disque.fichiers.keys()], ['/flash/main.py']);
   // Le contenu n'est jamais inséré tel quel dans le code Python.
   for (const c of codes) assert.ok(!c.includes('°') && !c.includes('🌡'));
+});
+
+test('ecrireFichier : coupure après le .bak, l’écriture suivante restaure puis aboutit', async () => {
+  const disque = disqueFlash({ '/flash/main.py': 'ancien' });
+  let coupee = false;
+  const carte = fausseCarte({
+    programme: (code) => {
+      const r = disque.programme(code);
+      if (code.includes('def _sauvegarder')) coupee = true;
+      return r;
+    },
+  });
+  const { repl } = replSur(carte, {
+    ecrire: async (octets) => {
+      if (coupee) throw new Error('Carte débranchée');
+      return carte.ecrire(octets);
+    },
+  });
+  await assert.rejects(repl.ecrireFichier('/flash/main.py', 'nouveau'), /débranchée/);
+  assert.ok(!disque.fichiers.has('/flash/main.py'));
+  assert.equal(disque.fichiers.get('/flash/main.py.bak').toString(), 'ancien');
+  assert.equal(disque.fichiers.get('/flash/main.py.tmp').toString(), 'nouveau');
+
+  const carte2 = fausseCarte({ programme: disque.programme });
+  await replSur(carte2).repl.ecrireFichier('/flash/main.py', 'encore plus récent');
+  assert.deepEqual([...disque.fichiers.keys()], ['/flash/main.py']);
+  assert.equal(disque.fichiers.get('/flash/main.py').toString(), 'encore plus récent');
+});
+
+test('ecrireFichier : un .bak périmé (coupure avant la purge) est retiré', async () => {
+  const disque = disqueFlash({ '/flash/main.py': 'récent', '/flash/main.py.bak': 'vieux' });
+  const carte = fausseCarte({ programme: disque.programme });
+  await replSur(carte).repl.ecrireFichier('/flash/main.py', 'suivant');
+  assert.deepEqual([...disque.fichiers.keys()], ['/flash/main.py']);
+  assert.equal(disque.fichiers.get('/flash/main.py').toString(), 'suivant');
+});
+
+test('ecrireFichier : erreur de la carte pendant l’écriture, .tmp supprimé, ancien intact', async () => {
+  const disque = disqueFlash({ '/flash/main.py': 'ancien' });
+  let n = 0;
+  const carte = fausseCarte({
+    programme: (code) =>
+      code.includes('def _ecrire') && ++n === 2
+        ? { erreur: 'Traceback (most recent call last):\r\nMemoryError: \r\n' }
+        : disque.programme(code),
+  });
+  const { repl } = replSur(carte, { morceau: 6 });
+  await assert.rejects(repl.ecrireFichier('/flash/main.py', 'a'.repeat(30)), ErreurLecteur);
+  assert.deepEqual([...disque.fichiers.keys()], ['/flash/main.py']);
+  assert.equal(disque.fichiers.get('/flash/main.py').toString(), 'ancien');
+  assert.ok(!carte.journal.codes.some((c) => c.includes('def _sauvegarder')));
+});
+
+test('ecrireFichier : échec du dernier renommage, rien n’est supprimé ensuite', async () => {
+  const disque = disqueFlash({ '/flash/main.py': 'ancien' });
+  const carte = fausseCarte({
+    programme: (code) =>
+      code.includes('def _installer')
+        ? { erreur: 'Traceback (most recent call last):\r\nOSError: [Errno 5] EIO\r\n' }
+        : disque.programme(code),
+  });
+  const { repl } = replSur(carte);
+  await assert.rejects(repl.ecrireFichier('/flash/main.py', 'nouveau'), ErreurLecteur);
+  assert.ok(carte.journal.codes.at(-1).includes('def _installer'), 'rien après l’échec');
+  assert.equal(disque.fichiers.get('/flash/main.py.bak').toString(), 'ancien');
+  assert.equal(disque.fichiers.get('/flash/main.py.tmp').toString(), 'nouveau');
+});
+
+test('ecrireFichier : ArrayBuffer écrit tel quel', async () => {
+  const disque = disqueFlash();
+  const carte = fausseCarte({ programme: disque.programme });
+  await replSur(carte).repl.ecrireFichier('/flash/a.bin', Uint8Array.of(1, 2, 3).buffer);
+  assert.deepEqual([...disque.fichiers.get('/flash/a.bin')], [1, 2, 3]);
 });
 
 test('ecrireFichier : octets, fichier vide, nouveau fichier', async () => {
@@ -754,7 +862,7 @@ test('ecrireFichier : carte débranchée au 2e morceau, aucun renommage', async 
     },
   });
   await assert.rejects(repl.ecrireFichier('/flash/main.py', 'a'.repeat(30)), /débranchée/);
-  assert.ok(!carte.journal.codes.some((c) => c.includes('os.rename')));
+  assert.ok(!carte.journal.codes.some((c) => c.includes('def _sauvegarder')));
   assert.equal(disque.fichiers.get('/flash/main.py').toString(), 'ancien');
 });
 
@@ -798,7 +906,7 @@ test('ecrireFichier : OSError 28 → mémoire de la carte pleine, fichier tempor
     return true;
   });
   assert.ok(carte.journal.codes.at(-1).includes("os.remove('/flash/main.py.tmp')"));
-  assert.ok(!carte.journal.codes.some((c) => c.includes('os.rename')));
+  assert.ok(!carte.journal.codes.some((c) => c.includes('def _sauvegarder')));
   assert.equal(disque.fichiers.get('/flash/main.py').toString(), 'ancien');
 });
 
@@ -841,7 +949,56 @@ test('redemarrerLogiciel : true avec « soft reboot » seul (main.py qui ne fini
 });
 
 test('redemarrerLogiciel : false sans rien dans le délai', async () => {
+  // L'invite revient après Ctrl-B, puis la carte ne dit plus rien après Ctrl-D.
+  const auditeurs = new Set();
+  const { repl } = replSur({
+    ecouter: (fn) => {
+      auditeurs.add(fn);
+      return () => auditeurs.delete(fn);
+    },
+    ecrire: async (octets) => {
+      for (const o of octets) {
+        if (o === 2) {
+          setImmediate(() => auditeurs.forEach((fn) => fn(encodeur.encode('\r\n>>> '))));
+        }
+      }
+    },
+  });
+  assert.equal(await repl.redemarrerLogiciel(), false);
+});
+
+test('redemarrerLogiciel : false si la carte ne répond pas au Ctrl-B', async () => {
   const carte = fausseCarte({ arduino: true });
   const { repl } = replSur(carte);
   assert.equal(await repl.redemarrerLogiciel(), false);
+});
+
+test('lister, lire, supprimer, lireVersion : un arrêt demandé donne ArretDemande', async () => {
+  const appels = [
+    ['def _lister', (repl) => repl.listerFichiers()],
+    ['def _lire()', (repl) => repl.lireFichier('/flash/main.py')],
+    ['def _supprimer', (repl) => repl.supprimerFichier('/flash/main.py')],
+    ['def _version', (repl) => repl.lireVersion()],
+  ];
+  for (const [marqueur, appel] of appels) {
+    const carte = fausseCarte({
+      programme: (code) => (code.includes(marqueur) ? { infini: '' } : {}),
+    });
+    const { repl } = replSur(carte);
+    const operation = appel(repl);
+    operation.catch(() => {});
+    await jusqua(() => carte.mode === 'execution');
+    const arret = repl.arreter();
+    await assert.rejects(operation, ArretDemande, marqueur);
+    assert.equal(await arret, true);
+  }
+});
+
+test('lireFichier : fichier absent → message sans renvoi vers les issues', async () => {
+  const carte = fausseCarte({ programme: disqueFlash().programme });
+  await assert.rejects(replSur(carte).repl.lireFichier('/flash/x.py'), (err) => {
+    assert.match(err.message, /n'existe pas sur la carte\.$/);
+    assert.doesNotMatch(err.message, /Signaler/);
+    return true;
+  });
 });

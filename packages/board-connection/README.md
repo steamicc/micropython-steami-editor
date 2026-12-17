@@ -31,11 +31,17 @@ system, over the raw REPL. Paths must be absolute, under `/flash`, with segments
 `[A-Za-z0-9_.-]` and no `..`; anything else is rejected with an `ErreurLecteur` before anything
 is sent.
 
-- `listerFichiers(dossier = '/flash')`: `[{ nom, taille, dossier }]`, sorted by name.
+- `listerFichiers(dossier = '/flash')`: `[{ nom, taille, dossier }]`, sorted by name. It lists
+  every name on the board, including ones the other functions refuse (spaces, accents).
 - `lireFichier(chemin)`: the content as a `Uint8Array` (base64 transfer, in chunks).
 - `ecrireFichier(chemin, contenu)`: `contenu` is a string (UTF-8) or bytes. The data goes into
-  `<chemin>.tmp` first, then the file is renamed, so an unplugged board never keeps a
-  half-written file. A full flash gives an `ErreurLecteur` with `TEXTE_FLASH_PLEINE`.
+  `<chemin>.tmp` first; then the old file is renamed to `<chemin>.bak`, the `.tmp` takes its
+  place and the `.bak` is deleted (the FAT file system of `/flash` cannot rename onto an
+  existing file). The board therefore never keeps a half-written file, and a full copy always
+  exists. If the board is unplugged between the two renames, `<chemin>` is briefly missing and
+  the next write restores `<chemin>.bak` first. The old and new files exist together while
+  writing, so a nearly full flash can refuse a file of the same size. A full flash gives an
+  `ErreurLecteur` with `TEXTE_FLASH_PLEINE`. The parent folder must already exist.
 - `supprimerFichier(chemin)`.
 - `redemarrerLogiciel()`: Ctrl-B then Ctrl-D in the normal REPL, which runs `boot.py` and
   `main.py` again. Resolves to `true` as soon as the board announces the restart (`soft reboot`, printed before
