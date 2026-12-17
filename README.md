@@ -34,6 +34,10 @@ Each merge on `main` runs semantic-release: `feat` gives a minor version, `fix`,
 `refactor` a patch. The release publishes `@steamicc/board-connection` on npm through npm trusted
 publishing (GitHub Actions OIDC, no stored npm token) with a provenance attestation.
 
+The tag `v0.0.0` on the tooling commit is the starting point of semantic-release: without any
+previous tag, it would make the first release 1.0.0. Never delete it. The versions stay below
+1.0.0 for now.
+
 ## License
 
 GPL-3.0-or-later.
