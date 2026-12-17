@@ -333,12 +333,21 @@ test('the project run is kept with the session, not one refused meanwhile', asyn
 });
 
 test('what was run, and where its files are, is kept for its errors', async () => {
-  const { session, dependances } = preparer();
+  const { carte, session, dependances } = preparer({ carte: { connectee: false } });
+  // The board is only known once it is connected.
+  let serie = null;
+  Object.defineProperty(carte, 'numeroSerie', { get: () => serie });
+  const { connecter } = carte;
+  carte.connecter = async (...args) => {
+    await connecter(...args);
+    serie = 'A1';
+  };
   await essayerProjet(PROJET, dependances);
   assert.deepEqual(session.etat.lancement, {
     projet: 'p1',
     fichiers: ['capteurs.py', 'main.py'],
     enMemoire: true,
+    carte: 'A1',
   });
 });
 

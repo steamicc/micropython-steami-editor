@@ -105,7 +105,7 @@ export function creerJournal({
 //   (boucle.mjs);
 // - saisie: what is typed in the console (saisie.mjs); traceConsole: the Python
 //   error of its last line, or null;
-// - lancement: the last project run on the board (essayerProjet).
+// - lancement: the last project run on the board (essayerProjet), or null.
 // surOubli(): the REPL of a connection is forgotten.
 export function sessionAvecJournal(session, journal, { surOubli = () => {} } = {}) {
   return Object.create(session, {

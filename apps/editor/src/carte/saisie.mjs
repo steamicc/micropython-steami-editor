@@ -85,6 +85,13 @@ export function creerSaisie({ carte, session, journal, creerRepl, attendre = dor
     session.retenir({ traceback: null });
   }
 
+  // The errors to come are the ones of this board: the project run on another one
+  // says nothing about them.
+  function oublierAutreCarte() {
+    const { lancement } = session.etat;
+    if (lancement && lancement.carte !== carte.numeroSerie) session.retenir({ lancement: null });
+  }
+
   function ajouterALaLigne(texte) {
     journal.ajouter(journal.finDeLigne ? texte : `\n${texte}`);
   }
@@ -194,6 +201,7 @@ export function creerSaisie({ carte, session, journal, creerRepl, attendre = dor
       return false;
     }
     rangerTrace();
+    oublierAutreCarte();
     ajouterALaLigne(INVITE);
     ecoute = ecouter(jeton, repl);
     session.retenir({ saisie: 'prete' });
@@ -346,6 +354,7 @@ export function creerSaisie({ carte, session, journal, creerRepl, attendre = dor
       await file;
       if (!possible()) return;
       rangerTrace();
+      oublierAutreCarte();
       const repl = session.obtenirRepl(creerRepl);
       const jeton = session.commencer(ID_EDITEUR, {
         tache: { type: 'redemarrage', programme: true, depuis: Date.now() },

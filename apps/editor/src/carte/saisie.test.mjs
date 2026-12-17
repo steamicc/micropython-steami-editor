@@ -398,3 +398,29 @@ test('the error of a line goes with the next start of a program', async () => {
   session.commencer('editeur');
   assert.equal(session.etat.traceConsole, null);
 });
+
+for (const [nom, serie, garde] of [
+  ['the same board', 'A1', true],
+  ['another board', 'B2', false],
+  ['a board without a serial number', null, false],
+]) {
+  test(`${nom}, plugged in again: the project run before is ${garde ? 'kept' : 'forgotten'}`, async () => {
+    const lancement = { projet: 'p1', fichiers: ['main.py'], enMemoire: false, carte: 'A1' };
+    const console = preparer();
+    console.session.retenir({ lancement, traceback: ERREUR });
+    console.carte.numeroSerie = serie;
+    // The error still shown is the one of the first board.
+    assert.equal(console.session.etat.lancement, lancement);
+    await console.saisie.envoyerLigne('import main');
+    assert.equal(console.session.etat.lancement, garde ? lancement : null);
+
+    const { carte, emettre, saisie, session } = preparer();
+    session.retenir({ lancement });
+    carte.numeroSerie = serie;
+    const fin = saisie.redemarrer();
+    await jusqua(() => session.etat.tache?.type === 'redemarrage');
+    assert.equal(session.etat.lancement, garde ? lancement : null);
+    emettre(BANNIERE);
+    await fin;
+  });
+}

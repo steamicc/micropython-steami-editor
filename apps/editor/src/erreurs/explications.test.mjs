@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { erreurExpliquee, expliquer } from './explications.mjs';
 
-// The messages are those of MicroPython (MP_ERROR_TEXT in py/).
+// The messages are those of MicroPython (MP_ERROR_TEXT in py/), as the stm32 port
+// gives them: MICROPY_ERROR_REPORTING_NORMAL (py/mpconfig.h).
 for (const [type, message, titre, conseil] of [
   ['SyntaxError', 'invalid syntax', /écriture du code/, /deux-points.*parenthèses/],
   ['IndentationError', 'unexpected indent', /Décalage/, /espaces au début/],
@@ -15,10 +16,16 @@ for (const [type, message, titre, conseil] of [
     /Appel de fonction/,
     /nombre/,
   ],
+  ['TypeError', 'function expected at most 3 arguments, got 4', /Appel de fonction/, /nombre/],
+  ['TypeError', "function got multiple values for argument 'x'", /Appel de fonction/, /nombre/],
+  ['TypeError', "'freq' argument required", /Appel de fonction/, /nombre/],
+  ['TypeError', 'argument num/types mismatch', /Appel de fonction/, /type/],
+  ['TypeError', 'argument has wrong type', /Appel de fonction/, /type/],
+  ['TypeError', "can't convert 'int' object to str implicitly", /Opération/, /str\(\)/],
+  ['TypeError', 'format string needs more arguments', /Opération/, /str\(\)/],
   ['TypeError', "format string didn't convert all arguments", /Opération/, /str\(\)/],
   ['AttributeError', "'Screen' object has no attribute 'titre'", /: titre$/, /après le point/],
   ['ImportError', "no module named 'numpy'", /Module absent de la carte : numpy/, /ordinateur/],
-  ['ModuleNotFoundError', "No module named 'numpy'", /absent de la carte : numpy/, /ordinateur/],
   ['ImportError', "can't import name Scren", /: Scren$/, /fichier du projet/],
   ['ValueError', 'invalid syntax for integer with base 10', /Valeur refusée/, /int\(\)/],
   ['ZeroDivisionError', 'divide by zero', /Division par zéro/, /ne vaut pas zéro/],
@@ -81,15 +88,59 @@ test('the end of a program is not an error: no advice', () => {
   }
 });
 
-test('a file of the project that takes the place of a module of the board', () => {
-  const fichiers = ['main.py', 'steami.py'];
-  for (const [type, message] of [
-    ['AttributeError', "module 'steami' has no attribute 'Screen'"],
-    ['ImportError', "no module named 'steami.version'"],
-  ]) {
-    assert.match(expliquer({ type, message, fichiers }).conseil, /steami\.py/);
-    assert.doesNotMatch(expliquer({ type, message, fichiers: ['main.py'] }).conseil, /steami\.py/);
-  }
+// "steami.version" is only said missing once steami was found: here, perhaps the file
+// of the project.
+test('a file of the project that may take the place of a module of the board', () => {
+  const type = 'ImportError';
+  const message = "no module named 'steami.version'";
+  const { conseil } = expliquer({ type, message, fichiers: ['main.py', 'steami.py'] });
+  assert.match(conseil, /steami\.py/);
+  assert.doesNotMatch(conseil, /c’est lui/);
+  assert.doesNotMatch(expliquer({ type, message, fichiers: ['main.py'] }).conseil, /steami\.py/);
+});
+
+test('a name missing in a module: its name is not in the message', () => {
+  const type = 'AttributeError';
+  const { conseil } = expliquer({ type, message: "'module' object has no attribute 'Screen'" });
+  assert.match(conseil, /orthographe.*fichier du projet.*module de la carte/);
+  const objet = expliquer({ type, message: "'Screen' object has no attribute 'titre'" });
+  assert.doesNotMatch(objet.conseil, /fichier du projet/);
+});
+
+// Run by Essayer, which does not write main.py on the board.
+test('from main import x: main.py is not a module, and is not to be renamed', () => {
+  const { titre, conseil } = erreurExpliquee({
+    traceback:
+      'Traceback (most recent call last):\r\n  File "<stdin>", line 1, in <module>\r\n' +
+      '  File "/ram/capteurs.py", line 1, in <module>\r\n' +
+      "ImportError: no module named 'main'\r\n",
+    lancement: essai,
+  });
+  assert.match(titre, /: main$/);
+  assert.match(conseil, /« Essayer » .* sans l’y copier.*autre fichier/);
+  assert.doesNotMatch(conseil, /importé\.|renommer/i);
+});
+
+// Essayer, then Ctrl-D: /ram is gone.
+test('a module of the project that is no longer on the board: how to put it back', () => {
+  const { conseil } = erreurExpliquee({
+    traceConsole: TRACE(
+      '"<stdin>", line 1, in <module>',
+      "ImportError: no module named 'capteurs'",
+    ),
+    lancement: essai,
+  });
+  assert.match(
+    conseil,
+    /ne trouve pas le fichier capteurs\.py.*« Essayer ».*« Envoyer sur la carte »/,
+  );
+  assert.doesNotMatch(conseil, /importé|renommer/i);
+});
+
+test('the path of a file, for ENODEV only (extmod/vfs.c)', () => {
+  const conseil = (message) => expliquer({ type: 'OSError', message }).conseil;
+  assert.match(conseil('[Errno 19] ENODEV'), /fichier.*chemin/);
+  assert.doesNotMatch(conseil('[Errno 5] EIO'), /chemin/);
 });
 
 test('a very long name or message is cut: it is whole in the output', () => {
@@ -133,5 +184,25 @@ test('nothing to explain: no error, a stop, the end of the program', () => {
   for (const fin of ['KeyboardInterrupt: ', 'SystemExit: ']) {
     const traceback = TRACE('"<stdin>", line 1', fin);
     assert.equal(erreurExpliquee({ traceback, lancement: essai }), null);
+  }
+});
+
+// A module of the board, or the console: there is no line to go to.
+test('no line spoken of as if it were shown', () => {
+  for (const erreur of [
+    'SyntaxError: invalid syntax',
+    'OSError: 28',
+    'OSError: BLE not active',
+    'MaPanne: x',
+    'AssertionError: ',
+  ]) {
+    for (const etat of [
+      { traceback: TRACE('"bme280/device.py", line 12, in _read', erreur) },
+      { traceConsole: TRACE('"<stdin>", line 1', erreur) },
+    ]) {
+      const { conseil, lien } = erreurExpliquee({ ...etat, lancement: essai });
+      assert.equal(lien, null);
+      assert.doesNotMatch(conseil, /ligne indiquée/, erreur);
+    }
   }
 });

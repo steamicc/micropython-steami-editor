@@ -163,7 +163,7 @@ export async function envoyerSurCarte(projet, dependances, lancer) {
         // change the files of the board.
         const { flash } = session.etat;
         noter({ programme: true, depuis: Date.now() });
-        session.retenir({ lancement: { projet: projet.id, fichiers: noms, enMemoire: false } });
+        session.retenir({ lancement: { ...ou, fichiers: noms, enMemoire: false } });
         changer({
           message: noms.length ? TEXTES.envoiTermine : TEXTES.carteRedemarre,
           programmeParti: true,

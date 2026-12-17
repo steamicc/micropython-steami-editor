@@ -257,6 +257,8 @@ export const TEXTES = {
       titre: 'Erreur d’écriture du code',
       conseil:
         'Vérifier la ligne indiquée et celle d’avant : les deux-points après if, for, while ou def, les parenthèses et les guillemets à fermer, le décalage de quatre espaces sous les deux-points.',
+      sansLigne:
+        'Vérifier les deux-points après if, for, while ou def, les parenthèses et les guillemets à fermer, le décalage de quatre espaces sous les deux-points.',
     },
     decalage: {
       titre: 'Décalage incorrect au début d’une ligne',
@@ -281,7 +283,7 @@ export const TEXTES = {
     appel: {
       titre: 'Appel de fonction incorrect',
       conseil:
-        'Vérifier les valeurs placées entre les parenthèses : leur nombre, leur ordre et leur nom.',
+        'Vérifier les valeurs placées entre les parenthèses : leur nombre, leur ordre, leur nom et leur type.',
     },
     operation: {
       titre: 'Opération impossible avec ces valeurs',
@@ -292,6 +294,8 @@ export const TEXTES = {
       titre: (nom) => `Nom inconnu après un point : ${nom}`,
       conseil:
         'Vérifier l’orthographe du nom placé après le point, majuscules comprises, et que ce qui est devant le point est le bon objet.',
+      conseilModule:
+        'Vérifier l’orthographe du nom placé après le point, majuscules comprises. Vérifier aussi qu’aucun fichier du projet ne porte le nom d’un module de la carte : il prendrait sa place.',
     },
     module: {
       titre: (nom) => `Module absent de la carte : ${nom}`,
@@ -304,7 +308,11 @@ export const TEXTES = {
         'Vérifier l’orthographe du nom importé, majuscules comprises. Vérifier aussi qu’aucun fichier du projet ne porte le nom d’un module de la carte : il prendrait sa place.',
     },
     masque: (fichier) =>
-      `Le projet contient un fichier ${fichier} : c’est lui qui est importé. Vérifier que le nom cherché y existe. Si le module voulu est celui de la carte, renommer ce fichier.`,
+      `Vérifier l’orthographe du nom placé après le point. Le projet contient un fichier ${fichier} : vérifier que ce n’est pas aussi le nom d’un module de la carte, car le fichier prendrait sa place.`,
+    principal:
+      'La carte ne trouve pas le fichier main.py : « Essayer » l’exécute sans l’y copier. Placer ce qui sert à plusieurs fichiers dans un autre fichier du projet, puis importer cet autre fichier.',
+    perdu: (fichier) =>
+      `La carte ne trouve pas le fichier ${fichier} en ce moment. Un redémarrage efface les fichiers copiés par « Essayer ». Relancer le projet avec « Essayer », ou le garder sur la carte avec « Envoyer sur la carte ».`,
     valeur: {
       titre: 'Valeur refusée',
       conseil:
@@ -326,6 +334,7 @@ export const TEXTES = {
       conseil:
         'Vérifier le branchement du composant, son adresse et les broches utilisées. S’il fait partie de la carte, vérifier que ce modèle de carte le possède, puis relancer le programme.',
     },
+    chemin: 'Si le programme ouvre un fichier, vérifier aussi son chemin.',
     absent: {
       titre: 'Fichier introuvable',
       conseil:
@@ -335,11 +344,15 @@ export const TEXTES = {
       titre: 'La carte n’a pas pu faire cette opération',
       conseil:
         'Vérifier les fichiers et les composants utilisés par la ligne indiquée, puis relancer le programme.',
+      sansLigne:
+        'Vérifier les fichiers et les composants utilisés par le programme ou par la commande, puis réessayer.',
     },
     autre: {
       titre: (type) => `Erreur signalée par Python : ${type}`,
-      message: (message) => `Message de la carte : « ${message} ». Vérifier la ligne indiquée.`,
-      sansMessage: 'La carte ne donne pas de détail. Vérifier la ligne indiquée.',
+      message: (message) => `Message de la carte : « ${message} ».`,
+      sansMessage: 'La carte ne donne pas de détail.',
+      conseil: 'Vérifier la ligne indiquée.',
+      sansLigne: 'Vérifier la dernière fonction appelée et les valeurs qui lui sont données.',
     },
   },
   disposition: 'Disposition',

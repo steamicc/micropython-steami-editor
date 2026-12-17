@@ -244,8 +244,22 @@ for (const [width, height] of [
       await expect(page.locator('.erreur-titre')).toBeInViewport({ ratio: 0.99 });
       await expect(voir(page, 'capteurs.py', ligne)).toBeInViewport({ ratio: 0.99 });
       await expect(saisie(page)).toBeInViewport({ ratio: 0.99 });
-      const lignes = await sortie(page).evaluate((e) => (e.clientHeight - 16) / 20);
+      const lignes = await sortie(page).evaluate((e) => {
+        const { paddingTop, paddingBottom } = getComputedStyle(e);
+        return (e.clientHeight - parseFloat(paddingTop) - parseFloat(paddingBottom)) / 20;
+      });
       expect(lignes).toBeGreaterThanOrEqual(height < 700 ? 2 : 3);
+      // Cut between two lines of the advice, never in one.
+      const coupe = await encart(page).evaluate((e) => {
+        // The box that scrolls is around it.
+        const bas = e.parentElement.getBoundingClientRect().bottom;
+        return [...e.querySelectorAll('p')].some((p) => {
+          const texte = document.createRange();
+          texte.selectNodeContents(p);
+          return [...texte.getClientRects()].some((l) => l.top < bas - 3 && l.bottom > bas + 3);
+        });
+      });
+      expect(coupe).toBe(false);
       const dehors = await encart(page).evaluate((e) => e.scrollWidth - e.clientWidth);
       expect(dehors).toBeLessThanOrEqual(0);
       const couleurs = await encart(page).evaluate((e) =>

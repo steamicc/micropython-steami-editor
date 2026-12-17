@@ -876,8 +876,14 @@ h2.section-titre {
   overflow: auto;
 }
 
+/* Title and 2 lines of advice. Too tall, it scrolls: a shadow at the bottom tells it,
+   which the first layer hides once at the end. */
 .console-explication:not(:empty) {
-  min-height: 52px;
+  min-height: 64px;
+  background:
+    linear-gradient(#fde8e8, #fde8e8) bottom / 100% 8px no-repeat local,
+    linear-gradient(transparent, rgb(138 28 28 / 45%)) bottom / 100% 8px no-repeat scroll,
+    #fde8e8;
 }
 
 .erreur-encart {
@@ -887,10 +893,9 @@ h2.section-titre {
   gap: 8px 12px;
   padding: 7px 12px;
   border-left: 4px solid #8a1c1c;
-  background: #fde8e8;
   color: #8a1c1c;
   font-size: 13px;
-  line-height: 1.45;
+  line-height: 19px;
 }
 
 .erreur-texte {
@@ -928,6 +933,13 @@ h2.section-titre {
   font-family: var(--police-code);
   font-size: 13px;
   line-height: 20px;
+}
+
+/* A small window: 2 whole lines, under the 2 lines of advice. */
+@media (max-height: 700px) {
+  .console-sortie {
+    padding-block: 2px;
+  }
 }
 
 /* The line typed for the board, under its output */
