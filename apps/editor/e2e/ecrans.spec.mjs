@@ -2,6 +2,7 @@
 // keep enough lines to work.
 import { expect, test } from '@playwright/test';
 import { TEXTES } from '../src/textes/fr.mjs';
+import { CLE_PREFERENCES } from '../src/disposition/preferences.mjs';
 import { encoderPartage } from '../src/projet/partage.mjs';
 import { installerFausseCarte } from './fausseCarte.mjs';
 
@@ -176,6 +177,14 @@ async function verifierMessage(page) {
   expect(vu.visible).toBeGreaterThanOrEqual(vu.attendu - 0.5);
 }
 
+async function consoleAuPlusHaut(page) {
+  const b = await page.locator('.poignee-horizontale').boundingBox();
+  await page.mouse.move(b.x + b.width / 2, b.y);
+  await page.mouse.down();
+  await page.mouse.move(b.x + b.width / 2, b.y - 600, { steps: 5 });
+  await page.mouse.up();
+}
+
 async function verifierOnglets(page) {
   const r = await page.locator('.onglets-code').evaluate((e) => {
     const zone = e.getBoundingClientRect();
@@ -225,13 +234,91 @@ for (const [width, height] of [
         await expect(onglets.nth(i)).toBeFocused();
         await verifierOnglets(page);
       }
-      // The console as high as it goes: the message stays.
-      const b = await page.locator('.poignee-horizontale').boundingBox();
-      await page.mouse.move(b.x + b.width / 2, b.y);
-      await page.mouse.down();
-      await page.mouse.move(b.x + b.width / 2, b.y - 600, { steps: 5 });
-      await page.mouse.up();
+      await consoleAuPlusHaut(page);
       await verifierMessage(page);
+      expect(await lignesCode(page)).toBeGreaterThanOrEqual(height < 700 ? 2 : 5);
     });
   }
+}
+
+for (const [width, height] of [
+  [1280, 800],
+  [1366, 768],
+  [1280, 620],
+  [1366, 620],
+]) {
+  for (const tailles of [
+    { gauche: 18, droite: 60 },
+    { gauche: 22, droite: 45 },
+  ]) {
+    test(`${width}×${height}, a side panel at ${tailles.droite} %: 2 lines of code, the message, the buttons`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height });
+      await page.addInitScript(
+        ([cle, prefs]) => localStorage.setItem(cle, prefs),
+        [CLE_PREFERENCES, JSON.stringify({ version: 1, tailles: { ...tailles, bas: null } })],
+      );
+      await envoiRefuse(page, 15);
+      const verifier = async () => {
+        expect(await lignesCode(page)).toBeGreaterThanOrEqual(2);
+        await verifierMessage(page);
+        for (const nom of ['Essayer', 'Arrêter', TEXTES.envoyer]) {
+          await expect(bouton(page, nom)).toBeInViewport({ ratio: 0.99 });
+        }
+        await expect(champ(page)).toBeInViewport({ ratio: 0.99 });
+      };
+      await verifier();
+      // A letter and "…" (7.8 px each): a cut name does not pass for a whole one.
+      const debuts = await page
+        .locator('.nom-court-debut')
+        .evaluateAll((l) => l.map((e) => e.getBoundingClientRect().width));
+      expect(Math.min(...debuts)).toBeGreaterThanOrEqual(15.6);
+      await consoleAuPlusHaut(page);
+      await verifier();
+    });
+  }
+}
+
+for (const width of [1280, 1366]) {
+  test(`${width} px: long names leave their place to the actions of the files`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 768 });
+    const surCarte = `${'mesures_'.repeat(11)}12.csv`;
+    await installerFausseCarte(page, { fichiers: { [surCarte]: 'a', 'notes.txt': 'b' } });
+    const noms = ['main.py', 'capteur_du_bureau_1.py', `${'capteur_'.repeat(11)}.py`];
+    const fichiers = noms.map((nom) => ({ nom, contenu: 'x = 1' }));
+    await page.goto(`/#${await encoderPartage({ nom: 'Classe', fichiers })}`);
+    await expect(page.locator('.fichier')).toHaveCount(3);
+    await bouton(page, TEXTES.carteLire).click();
+    await expect(page.locator('.fichier-carte')).toHaveCount(2);
+
+    const colonne = page.locator('.colonne-gauche');
+    const r = await colonne.evaluate((e) => {
+      const bord = e.querySelector('.fichiers').getBoundingClientRect().right;
+      return {
+        depasse: e.scrollWidth - e.clientWidth,
+        dehors: [...e.querySelectorAll('.fichier-action, .fichier-carte-taille')]
+          .filter((a) => a.getBoundingClientRect().right > bord + 0.5)
+          .map((a) => a.getAttribute('aria-label') ?? a.textContent),
+        // On one line: the names are cut, not wrapped.
+        hauteurs: [...e.querySelectorAll('.fichier, .fichier-carte-nom')].filter(
+          (l) => l.getBoundingClientRect().height > 37,
+        ).length,
+      };
+    });
+    expect(r).toEqual({ depasse: 0, dehors: [], hauteurs: 0 });
+    // Whole for screen readers and on hover; its end shows, where names differ.
+    for (const nom of noms.slice(1)) {
+      const b = bouton(colonne, nom);
+      await expect(b).toBeVisible();
+      await expect(colonne.getByTitle(nom, { exact: true })).toBeVisible();
+      const fin = b.locator('.nom-court-fin');
+      await expect(fin).toHaveText(nom.slice(-6));
+      await expect(fin).toBeInViewport({ ratio: 0.99 });
+    }
+    await expect(colonne.getByTitle(surCarte, { exact: true })).toBeVisible();
+    await expect(colonne.getByRole('listitem').filter({ hasText: surCarte })).toHaveCount(1);
+  });
 }

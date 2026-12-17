@@ -556,11 +556,11 @@ button:focus-visible,
 }
 
 /* State of the board, under the code. Long messages scroll, so that the code
-   keeps 2 lines (76px, under 57px of tabs); but two lines of message always show,
+   keeps 2 lines (92px, under 57px of tabs); but two lines of message always show,
    even at the expense of the code: they may say why nothing was sent. */
 .messages-carte {
   flex: none;
-  max-height: max(52px, min(40%, 100% - 133px));
+  max-height: max(52px, min(40%, 100% - 149px));
   overflow: auto;
 }
 
@@ -569,6 +569,11 @@ button:focus-visible,
   .messages-carte {
     max-height: max(52px, min(40%, 100% - 221px));
   }
+}
+
+/* 2 lines in all windows when the buttons go under the tabs (143px for both). */
+.panneau-etroit .messages-carte {
+  max-height: max(52px, min(40%, 100% - 235px));
 }
 
 .message-carte {
@@ -634,8 +639,27 @@ button:focus-visible,
   background: var(--accent-fond);
 }
 
+.nom-court {
+  position: relative;
+  min-width: 0;
+  display: flex;
+  white-space: nowrap;
+}
+
+.nom-court-debut {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.nom-court-fin {
+  flex: none;
+}
+
+/* Room for the end of the name, even in a narrow panel. */
 .fichier-nom {
   flex: 1;
+  min-width: 80px;
   min-height: var(--cible);
   padding: 0 8px;
   border: 0;
@@ -648,6 +672,7 @@ button:focus-visible,
 }
 
 .fichier-action {
+  flex: none;
   min-height: var(--cible);
   padding: 0 6px;
   border: 0;
@@ -694,7 +719,6 @@ h2.section-titre {
   display: flex;
   justify-content: space-between;
   gap: 8px;
-  overflow-wrap: anywhere;
 }
 
 /* A folder has no action under it. */

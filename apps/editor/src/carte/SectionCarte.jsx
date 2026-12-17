@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { DialogueConfirmation } from '../code/Dialogues.jsx';
+import { NomCourt } from '../code/NomCourt.jsx';
 import { TEXTES } from '../textes/fr.mjs';
 import { BoutonCarte } from './BoutonsCarte.jsx';
 import { extensionTexte, tailleLisible } from './fichiersCarte.mjs';
@@ -20,7 +21,7 @@ function Ligne({
   return (
     <li className="fichier-carte">
       <span className="fichier-carte-nom">
-        <span>{nom}</span>
+        <NomCourt nom={nom} />
         <span className="fichier-carte-taille">
           {dossier ? TEXTES.carteDossier : tailleLisible(taille)}
         </span>
