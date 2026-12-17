@@ -1,9 +1,10 @@
 import { expect, test } from '@playwright/test';
+import { TEXTES } from '../src/textes/fr.mjs';
 
 const BOUTON_GAUCHE = 'Afficher ou masquer le panneau de gauche';
 const BOUTON_BAS = 'Afficher ou masquer la console';
 const BOUTON_DROITE = 'Afficher ou masquer le panneau de droite';
-const LECTURE_SEULE = /lecture seule/;
+const LECTURE_SEULE = TEXTES.projetOuvertAilleurs;
 const ENREGISTRE = 'Enregistré dans ce navigateur seulement';
 
 function code(page) {
@@ -198,6 +199,107 @@ test.describe('one page', () => {
     await expect(code(page)).toContainText('x');
     await expect(code(page)).toBeVisible();
   });
+
+  test('Escape then Tab leaves the code, and the way out is announced', async ({ page }) => {
+    await code(page).click();
+    await expect(code(page)).toHaveAttribute('aria-describedby', 'code-aide');
+    await expect(page.locator('#code-aide')).toHaveText(TEXTES.aideSortieCode);
+    await expect(code(page)).toBeFocused();
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Tab');
+    await expect(code(page)).not.toBeFocused();
+  });
+
+  test('deleting a file with the keyboard keeps the shortcuts working', async ({ page }) => {
+    await ajouterFichier(page, 'capteurs.py');
+    // After an add, the focus is in the editor.
+    await expect(code(page)).toBeFocused();
+    const supprimer = page.getByRole('button', { name: 'Supprimer capteurs.py' });
+    await supprimer.focus();
+    await page.keyboard.press('Enter');
+    await page.getByRole('dialog').getByRole('button', { name: 'Supprimer' }).press('Enter');
+    await expect(page.getByRole('tab', { name: 'capteurs.py' })).toHaveCount(0);
+    await expect(page.getByRole('tab', { name: 'main.py' })).toBeFocused();
+    await page.keyboard.press('Control+b');
+    await expect(page.getByRole('button', { name: BOUTON_GAUCHE })).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    );
+  });
+
+  test('a refused name keeps the dialog open', async ({ page }) => {
+    await page.getByRole('button', { name: '+ Fichier' }).click();
+    const champ = page.getByRole('textbox', { name: 'Nom du fichier' });
+    await champ.fill('1mauvais.py');
+    await champ.press('Enter');
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await expect(page.getByRole('alert')).toBeVisible();
+  });
+
+  test('a renamed file keeps its undo history, a deleted one does not', async ({ page }) => {
+    await ajouterFichier(page, 'a.py');
+    await page.keyboard.type('un');
+    await page.getByRole('button', { name: 'Renommer a.py' }).click();
+    const champ = page.getByRole('textbox', { name: 'Nom du fichier' });
+    await champ.fill('b.py');
+    await champ.press('Enter');
+    await expect(code(page)).toHaveText('un');
+    await page.keyboard.press('Control+z');
+    await expect(code(page)).toHaveText('');
+
+    await page.getByRole('button', { name: 'Supprimer b.py' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Supprimer' }).click();
+    await expect(page.getByRole('tab', { name: 'main.py' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    await ajouterFichier(page, 'b.py');
+    await page.keyboard.press('Control+z');
+    await expect(code(page)).toHaveText('');
+  });
+
+  test('the line numbers are dark enough to read', async ({ page }) => {
+    const couleur = await page
+      .locator('.cm-lineNumbers .cm-gutterElement')
+      .nth(1)
+      .evaluate((e) => getComputedStyle(e).color);
+    expect(couleur).toBe('rgb(107, 114, 128)');
+  });
+
+  test('a conflict makes the code read-only', async ({ page }) => {
+    // Another writer is ahead of this page: its next save finds a newer project.
+    await page.evaluate(
+      () =>
+        new Promise((resoudre, rejeter) => {
+          const ouverture = indexedDB.open('steami-editeur', 1);
+          ouverture.onerror = () => rejeter(ouverture.error);
+          ouverture.onsuccess = () => {
+            const base = ouverture.result;
+            const tx = base.transaction('projets', 'readwrite');
+            const magasin = tx.objectStore('projets');
+            const lecture = magasin.getAll();
+            lecture.onsuccess = () => {
+              for (const p of lecture.result)
+                magasin.put({ ...p, modifieLe: p.modifieLe + 1_000_000 });
+            };
+            tx.oncomplete = () => {
+              base.close();
+              resoudre();
+            };
+            tx.onerror = () => rejeter(tx.error);
+          };
+        }),
+    );
+    await code(page).click();
+    await page.keyboard.type('perdu');
+    await expect(page.getByRole('alert')).toContainText('modifié ailleurs');
+    await expect(code(page)).toHaveAttribute('contenteditable', 'false');
+    const texte = await code(page).textContent();
+    await page.keyboard.type('plus rien');
+    await expect(code(page)).toHaveText(texte);
+    await expect(page.getByRole('button', { name: '+ Fichier' })).toBeDisabled();
+    await expect(page.getByRole('button', { name: 'Recharger le projet' })).toBeVisible();
+  });
 });
 
 test('a second page is read-only: typing changes nothing', async ({ context }) => {
@@ -215,6 +317,8 @@ test('a second page is read-only: typing changes nothing', async ({ context }) =
   await seconde.keyboard.type('zzz');
   await expect(code(seconde)).toHaveText(avant);
   await expect(code(seconde)).toHaveAttribute('contenteditable', 'false');
+  // Still reachable with the keyboard, to read and select the code.
+  await expect(code(seconde)).toHaveAttribute('tabindex', '0');
   await expect(seconde.getByRole('button', { name: '+ Fichier' })).toBeDisabled();
   await expect(seconde.getByRole('button', { name: 'Renommer main.py' })).toBeDisabled();
 });
