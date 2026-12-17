@@ -4,14 +4,27 @@ import { wrap } from 'idb';
 export const NOM_BASE = 'steami-editeur';
 export const NOM_MAGASIN = 'projets';
 
-export async function ouvrirStockage(indexedDB = globalThis.indexedDB) {
+// `delai` (ms) bounds the opening: a base blocked by another connection
+// (event 'blocked') would otherwise leave the editor loading forever.
+export async function ouvrirStockage(indexedDB = globalThis.indexedDB, delai = 10_000) {
   // idb's openDB() always uses the global indexedDB, so open by hand (to accept
   // another factory, such as fake-indexeddb) and let idb wrap the request.
   const requete = indexedDB.open(NOM_BASE, 1);
   requete.addEventListener('upgradeneeded', () => {
     requete.result.createObjectStore(NOM_MAGASIN, { keyPath: 'id' });
   });
-  const base = await wrap(requete);
+  let minuteur;
+  const trop = new Promise((_, rejeter) => {
+    minuteur = setTimeout(() => rejeter(new Error('IndexedDB open timed out')), delai);
+  });
+  let base;
+  try {
+    base = await Promise.race([wrap(requete), trop]);
+  } finally {
+    clearTimeout(minuteur);
+  }
+  // A newer version of the schema is being opened elsewhere: let it through.
+  base.addEventListener('versionchange', () => base.close());
   return {
     async lister() {
       const tous = await base.getAll(NOM_MAGASIN);
@@ -22,6 +35,20 @@ export async function ouvrirStockage(indexedDB = globalThis.indexedDB) {
     lire: (id) => base.get(NOM_MAGASIN, id),
     async enregistrer(projet) {
       await base.put(NOM_MAGASIN, projet);
+    },
+    // Writes only if the stored project is not newer than `connu` (the
+    // `modifieLe` this tab loaded or wrote last), in one readwrite transaction.
+    // Returns { ok: true }, or { ok: false, enBase } when another tab was ahead.
+    async enregistrerSiAJour(projet, connu) {
+      const tx = base.transaction(NOM_MAGASIN, 'readwrite');
+      const actuel = await tx.store.get(projet.id);
+      if (actuel && actuel.modifieLe > connu) {
+        await tx.done;
+        return { ok: false, enBase: actuel };
+      }
+      await tx.store.put(projet);
+      await tx.done;
+      return { ok: true };
     },
     async supprimer(id) {
       await base.delete(NOM_MAGASIN, id);

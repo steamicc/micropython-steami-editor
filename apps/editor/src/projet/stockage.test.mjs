@@ -51,3 +51,38 @@ test('the data survives closing and reopening the base', async () => {
   const deux = await ouvrirStockage(fabrique);
   assert.deepEqual(await deux.lire(p.id), p);
 });
+
+test('enregistrerSiAJour writes, then refuses to overwrite a newer project', async () => {
+  const stockage = await ouvrirStockage(new IDBFactory());
+  const p = { ...nouveauProjet('A'), modifieLe: 100 };
+  assert.deepEqual(await stockage.enregistrerSiAJour(p, 0), { ok: true });
+  const ailleurs = { ...p, nom: 'Ailleurs', modifieLe: 200 };
+  assert.deepEqual(await stockage.enregistrerSiAJour(ailleurs, 100), { ok: true });
+  const perime = { ...p, nom: 'Perime', modifieLe: 150 };
+  const r = await stockage.enregistrerSiAJour(perime, 100);
+  assert.equal(r.ok, false);
+  assert.equal(r.enBase.nom, 'Ailleurs');
+  assert.equal((await stockage.lire(p.id)).nom, 'Ailleurs');
+});
+
+test('the base closes on versionchange, so a newer version can open', async () => {
+  const fabrique = new IDBFactory();
+  await ouvrirStockage(fabrique);
+  const ouverture = fabrique.open('steami-editeur', 2);
+  const db = await new Promise((resolve, reject) => {
+    ouverture.onsuccess = () => resolve(ouverture.result);
+    ouverture.onerror = () => reject(ouverture.error);
+    ouverture.onblocked = () => reject(new Error('blocked'));
+  });
+  assert.equal(db.version, 2);
+  db.close();
+});
+
+test('the opening fails after the delay when the base never answers', async () => {
+  const bloquee = {
+    open() {
+      return new IDBRequest();
+    },
+  };
+  await assert.rejects(ouvrirStockage(bloquee, 20), /timed out/);
+});
