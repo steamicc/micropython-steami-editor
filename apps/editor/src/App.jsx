@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Bandeau } from './disposition/Bandeau.jsx';
 import { Disposition } from './disposition/Disposition.jsx';
 import { basculer, ecrirePreferences, lirePreferences } from './disposition/preferences.mjs';
@@ -24,7 +24,9 @@ export function App() {
     useProjet();
   const [conseilVisible, setConseilVisible] = useState(() => !conseilDejaVu());
 
-  useEffect(() => {
+  // Before the first paint: a key pressed as soon as the page shows must reach
+  // the container that listens to the shortcuts, not <body>.
+  useLayoutEffect(() => {
     racine.current?.focus();
   }, []);
 
