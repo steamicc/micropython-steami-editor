@@ -24,6 +24,23 @@ DAP.js is not bundled: the page must serve `dap.umd.js` itself, by default at
 `/vendor/dapjs-2.3.0/dap.umd.js`. Another URL can be given as the optional second argument of
 `carte.connecter(id, urlDapjs)`.
 
+## Board files
+
+`creerRepl(...)` (module `repl`) also reads and writes the files of the board's `/flash` file
+system, over the raw REPL. Paths must be absolute, under `/flash`, with segments made of
+`[A-Za-z0-9_.-]` and no `..`; anything else is rejected with an `ErreurLecteur` before anything
+is sent.
+
+- `listerFichiers(dossier = '/flash')`: `[{ nom, taille, dossier }]`, sorted by name.
+- `lireFichier(chemin)`: the content as a `Uint8Array` (base64 transfer, in chunks).
+- `ecrireFichier(chemin, contenu)`: `contenu` is a string (UTF-8) or bytes. The data goes into
+  `<chemin>.tmp` first, then the file is renamed, so an unplugged board never keeps a
+  half-written file. A full flash gives an `ErreurLecteur` with `TEXTE_FLASH_PLEINE`.
+- `supprimerFichier(chemin)`.
+- `redemarrerLogiciel()`: Ctrl-B then Ctrl-D in the normal REPL, which runs `boot.py` and
+  `main.py` again. Resolves to `true` when the MicroPython banner comes back, `false` otherwise.
+  Stop any running program first (`arreter()`).
+
 ## License
 
 GPL-3.0-or-later.

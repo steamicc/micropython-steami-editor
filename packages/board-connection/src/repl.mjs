@@ -55,6 +55,10 @@ export const DELAIS = Object.freeze({
   arret: 1000,
 });
 
+// Message quand la flash de la carte (/flash) n'a plus de place.
+export const TEXTE_FLASH_PLEINE =
+  'La mémoire de la carte est pleine : supprimer des fichiers de la carte, puis réessayer.';
+
 const CTRL_A = 0x01;
 const CTRL_B = 0x02;
 const CTRL_D = 0x04;
@@ -65,6 +69,21 @@ const REDEMARRAGE = 'soft reboot';
 
 // Noms acceptés dans /ram : simples, sans dossier, sans guillemet.
 const NOM_FICHIER = /^[A-Za-z0-9_][A-Za-z0-9_.-]*$/;
+
+// Chemins acceptés pour les fichiers de la carte : absolus, sous /flash,
+// segments simples (pas de « .. », pas de guillemet ni d'espace).
+const CHEMIN_FLASH = /^\/flash(?:\/[A-Za-z0-9_.-]+)*$/;
+const DOSSIERS_RELATIFS = new Set(['.', '..']);
+
+function verifierChemin(chemin, { fichier }) {
+  const valide =
+    typeof chemin === 'string' &&
+    CHEMIN_FLASH.test(chemin) &&
+    !chemin.split('/').some((segment) => DOSSIERS_RELATIFS.has(segment)) &&
+    (!fichier || chemin !== '/flash');
+  if (!valide) throw new ErreurLecteur(`Chemin refusé : « ${chemin} ».`);
+  return chemin;
+}
 
 // Au-delà, les octets les plus anciens du tampon de réception sont oubliés
 // (une carte qui inonde la liaison pendant une attente).
@@ -211,6 +230,70 @@ del _ecrire_ram
 `;
 }
 
+// Fichiers de la carte : le chemin a été vérifié (verifierChemin), il ne
+// contient ni guillemet ni antislash ; le contenu passe toujours en base64.
+const codeListe = (dossier) => `def _lister():
+    import os, json
+    d = '${dossier}'
+    r = []
+    for e in os.ilistdir('${dossier}'):
+        est_dossier = e[1] == 0x4000
+        taille = 0 if est_dossier else os.stat(d + '/' + e[0])[6]
+        r.append({'nom': e[0], 'taille': taille, 'dossier': est_dossier})
+    print(json.dumps(r))
+_lister()
+del _lister
+`;
+
+const codeLecture = (chemin, debut, taille) => `def _lire():
+    import binascii
+    with open('${chemin}', 'rb') as f:
+        f.seek(${debut})
+        print(binascii.b2a_base64(f.read(${taille})).decode().strip())
+_lire()
+del _lire
+`;
+
+const codeEcritureFlash = (chemin, morceau, mode) => `def _ecrire():
+    import binascii
+    with open('${chemin}', '${mode}') as f:
+        f.write(binascii.a2b_base64('${base64(morceau)}'))
+_ecrire()
+del _ecrire
+`;
+
+// Remplace la cible d'un coup quand le système de fichiers le permet
+// (littlefs) ; sinon (FAT refuse de renommer sur un fichier existant), retire
+// l'ancien fichier puis renomme.
+const codeRenommage = (source, cible) => `def _renommer():
+    import os
+    try:
+        os.rename('${source}', '${cible}')
+    except OSError:
+        os.remove('${cible}')
+        os.rename('${source}', '${cible}')
+_renommer()
+del _renommer
+`;
+
+const codeSuppression = (chemin) => `def _supprimer():
+    import os
+    os.remove('${chemin}')
+_supprimer()
+del _supprimer
+`;
+
+// Nettoyage après un échec d'écriture : le fichier temporaire peut ne pas exister.
+const codeNettoyage = (chemin) => `def _nettoyer():
+    import os
+    try:
+        os.remove('${chemin}')
+    except OSError:
+        pass
+_nettoyer()
+del _nettoyer
+`;
+
 // La version de la release, gravée dans le firmware par micropython-steami-lib
 // (steami/version.py) ; null pour un firmware qui ne l'a pas.
 const CODE_VERSION = `def _version():
@@ -239,6 +322,7 @@ export function creerRepl({
   paquet = PAQUET,
   pause = PAUSE_MS,
   delais = {},
+  morceau = MORCEAU_FICHIER,
 }) {
   const d = { ...DELAIS, ...delais };
   const tampon = new Tampon();
@@ -293,6 +377,16 @@ export function creerRepl({
       }
       cette.verifier();
     });
+  }
+
+  // Attend la bannière de démarrage de MicroPython.
+  function attendreBanniere() {
+    const decodeur = new TextDecoder();
+    return attendreQue(
+      () => (BANNIERE.test(decodeur.decode(tampon.octets)) ? true : undefined),
+      d.reponse,
+      'la bannière de MicroPython',
+    );
   }
 
   function attendreOctets(n, quoi) {
@@ -497,7 +591,9 @@ export function creerRepl({
   }
 
   // Commande interne : sortie renvoyée, erreur de la carte levée en français.
-  async function commande(op, code, quoi) {
+  // plein : texte levé si la carte répond « OSError 28 » (par défaut, celui du
+  // disque en RAM).
+  async function commande(op, code, quoi, { plein } = {}) {
     let sortie = '';
     const { erreur } = await executerBrut(
       op,
@@ -513,6 +609,7 @@ export function creerRepl({
       // Le lecteur n'y peut rien (bloc trop gros pour le disque en RAM,
       // commande du paquet refusée) : le message dit à qui le signaler.
       if (/OSError: (28|\[Errno 28\])/.test(ligne)) {
+        if (plein) throw new ErreurLecteur(plein);
         throw new ErreurLecteur(
           `${impossible} : le disque en RAM de la carte est plein (${BLOCS_RAM / 2} ko). ${SIGNALER}`,
         );
@@ -586,6 +683,150 @@ export function creerRepl({
         // KeyboardInterrupt pendant une commande : c'est l'arrêt demandé, pas
         // une erreur de la carte (même règle qu'executer).
         if (op.arretDemande && err instanceof ErreurLecteur) throw new ArretDemande();
+        throw err;
+      }
+    });
+  }
+
+  // Contenu d'un fichier de la carte, lu par morceaux en base64.
+  function lireFichier(chemin) {
+    try {
+      verifierChemin(chemin, { fichier: true });
+    } catch (err) {
+      return Promise.reject(err);
+    }
+    return enFile(async (op) => {
+      await entrerBrut(op);
+      const parties = [];
+      let total = 0;
+      for (;;) {
+        verifierArret(op);
+        const sortie = await commande(op, codeLecture(chemin, total, morceau), `lire ${chemin}`);
+        let octets;
+        try {
+          octets = Uint8Array.from(atob(sortie.trim()), (c) => c.charCodeAt(0));
+        } catch {
+          throw erreurProtocole('contenu du fichier');
+        }
+        parties.push(octets);
+        total += octets.length;
+        if (octets.length < morceau) break;
+      }
+      const tout = new Uint8Array(total);
+      let i = 0;
+      for (const partie of parties) {
+        tout.set(partie, i);
+        i += partie.length;
+      }
+      return tout;
+    });
+  }
+
+  // Écrit un fichier de la carte sans jamais le laisser à moitié écrit : le
+  // contenu va dans « <chemin>.tmp » par morceaux, puis le fichier est renommé.
+  // contenu : texte (encodé en UTF-8) ou octets.
+  function ecrireFichier(chemin, contenu) {
+    try {
+      verifierChemin(chemin, { fichier: true });
+    } catch (err) {
+      return Promise.reject(err);
+    }
+    const temporaire = `${chemin}.tmp`;
+    const donnees = typeof contenu === 'string' ? octetsDe(contenu) : Uint8Array.from(contenu);
+    const options = { plein: TEXTE_FLASH_PLEINE };
+    return enFile(async (op) => {
+      try {
+        await entrerBrut(op);
+        let i = 0;
+        do {
+          verifierArret(op);
+          const tranche = donnees.subarray(i, i + morceau);
+          await commande(
+            op,
+            codeEcritureFlash(temporaire, tranche, i === 0 ? 'wb' : 'ab'),
+            `écrire ${chemin}`,
+            options,
+          );
+          i += morceau;
+        } while (i < donnees.length);
+        verifierArret(op);
+        await commande(op, codeRenommage(temporaire, chemin), `écrire ${chemin}`, options);
+      } catch (err) {
+        if (op.arretDemande && err instanceof ErreurLecteur) throw new ArretDemande();
+        // Refus de la carte (disque plein…) : libère la place du fichier
+        // temporaire, sans masquer l'erreur d'origine.
+        if (err instanceof ErreurLecteur && !(err instanceof ErreurDelai)) {
+          try {
+            await commande(op, codeNettoyage(temporaire), `supprimer ${temporaire}`);
+          } catch {
+            // sans effet : l'erreur d'origine est la seule utile
+          }
+        }
+        throw err;
+      }
+    });
+  }
+
+  // Liste un dossier de la carte, triée par nom.
+  function listerFichiers(dossier = '/flash') {
+    try {
+      verifierChemin(dossier, { fichier: false });
+    } catch (err) {
+      return Promise.reject(err);
+    }
+    return enFile(async (op) => {
+      await entrerBrut(op);
+      const sortie = await commande(op, codeListe(dossier), `lister ${dossier}`);
+      let liste;
+      try {
+        liste = JSON.parse(sortie.trim());
+      } catch {
+        throw erreurProtocole('liste des fichiers');
+      }
+      const valide =
+        Array.isArray(liste) &&
+        liste.every(
+          (f) =>
+            f &&
+            typeof f.nom === 'string' &&
+            Number.isFinite(f.taille) &&
+            typeof f.dossier === 'boolean',
+        );
+      if (!valide) throw erreurProtocole('liste des fichiers');
+      return liste
+        .map(({ nom, taille, dossier: estDossier }) => ({ nom, taille, dossier: estDossier }))
+        .sort((a, b) => (a.nom < b.nom ? -1 : a.nom > b.nom ? 1 : 0));
+    });
+  }
+
+  function supprimerFichier(chemin) {
+    try {
+      verifierChemin(chemin, { fichier: true });
+    } catch (err) {
+      return Promise.reject(err);
+    }
+    return enFile(async (op) => {
+      await entrerBrut(op);
+      await commande(op, codeSuppression(chemin), `supprimer ${chemin}`);
+    });
+  }
+
+  // Redémarrage logiciel en REPL normal (Ctrl-B puis Ctrl-D) : contrairement à
+  // remettreAZero, il relance boot.py puis main.py. La carte doit être au
+  // repos (REPL brut ou normal, sans programme en cours : arreter() d'abord).
+  // true si la bannière de MicroPython revient ; false sinon (aussi quand un
+  // main.py qui ne finit pas retarde la bannière).
+  function redemarrerLogiciel() {
+    return enFile(async () => {
+      rawPaste = null; // un redémarrage peut suivre une mise à jour du firmware
+      try {
+        await envoyer([CTRL_B]);
+        await attendreMotif(INVITE, d.reponse, 'l’invite >>>');
+        await envoyer([CTRL_D]);
+        await attendreBanniere();
+        return true;
+      } catch (err) {
+        if (err instanceof ErreurDelai) return false;
         throw err;
       }
     });
@@ -667,5 +908,16 @@ export function creerRepl({
     return remise;
   }
 
-  return { interrompre, executer, ecrireFichierRam, lireVersion, arreter };
+  return {
+    interrompre,
+    executer,
+    ecrireFichierRam,
+    listerFichiers,
+    lireFichier,
+    ecrireFichier,
+    supprimerFichier,
+    redemarrerLogiciel,
+    lireVersion,
+    arreter,
+  };
 }
