@@ -173,6 +173,7 @@ export async function envoyerSurCarte(projet, dependances, lancer) {
       },
     });
     if (remplace()) return null;
+    if (suite === 'boucle') return { boucle: true };
     if (resultat === 'envoye') return suite === 'arrete' ? null : { programme: suite };
     if (suite === 'muet') return { erreur: TEXTES.envoiSansRedemarrage };
     if (erreur) {

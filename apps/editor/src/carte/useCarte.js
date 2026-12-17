@@ -21,6 +21,7 @@ import {
   replSuivi,
   signalerPerte,
 } from './essai.mjs';
+import { avecReprise, surveillerBoucle } from './boucle.mjs';
 import { envoyerSurCarte } from './envoi.mjs';
 import { lireDeLaCarte, listerCarte, supprimerDeLaCarte, toutLire } from './fichiersCarte.mjs';
 import { carteVerifiee } from './firmware.mjs';
@@ -35,6 +36,8 @@ const journal = creerJournal();
 let lien = null;
 const session = sessionAvecJournal(sessionMicroPython, journal, { surOubli: () => lien?.couper() });
 
+const surveillance = surveillerBoucle({ carte, session });
+
 // The firmware pinned in epinglage/firmware.json (vite.config.mjs).
 export const FIRMWARE = __FIRMWARE__;
 
@@ -48,13 +51,13 @@ export const URLS = Object.freeze({
 // used by all of them.
 const nouveauRepl = () => {
   lien = lienSerie(carte);
-  return replSuivi(lien, session);
+  return avecReprise(replSuivi(lien, session), { carte, session, surveillance });
 };
 
 const dependances = dependancesEssai({
   carte: carteVerifiee(carte, {
     sha256: FIRMWARE.sha256,
-    avantFlash: () => session.retenir({ flash: null }),
+    avantFlash: () => session.retenir({ flash: null, boucle: false, repriseRatee: false }),
     surCoupure: () => session.retenir({ installationCoupee: true }),
   }),
   session,

@@ -16,7 +16,7 @@ import { ErreurLecteur } from '@steamicc/board-connection/carte-logique';
 import { commenceUnBloc, indentationApres, ouvreUnBloc } from './bloc.mjs';
 import { texteErreur } from './tache.mjs';
 import { TEXTES } from '../textes/fr.mjs';
-import { ID_EDITEUR, saisiePossible } from './essai.mjs';
+import { ID_EDITEUR, saisiePossible, texteSansReponse } from './essai.mjs';
 import { redemarrerEtSuivre } from './suivi.mjs';
 
 const encodeur = new TextEncoder();
@@ -70,9 +70,9 @@ export function creerSaisie({ carte, session, journal, creerRepl, attendre = dor
     ecoute?.desabonner();
     ecoute = null;
   }
-  // Another action started, or the board left.
+  // Another action started, the board left, or it restarts in a loop.
   session.abonner(() => {
-    if (ecoute && !ouverte()) fermer();
+    if (ecoute && (!ouverte() || session.etat.boucle)) fermer();
   });
 
   const possible = () => saisiePossible({ etatCarte: carte.etat, etatSession: session.etat });
@@ -177,7 +177,7 @@ export function creerSaisie({ carte, session, journal, creerRepl, attendre = dor
       if (trouvee) await attendre(CALME_MS);
       if (!valide()) return false;
       if (!trouvee) {
-        session.retenir({ saisie: null, erreur: TEXTES.carteSansReponse });
+        session.retenir({ saisie: null, erreur: texteSansReponse(session) });
         return false;
       }
     } catch (err) {
@@ -351,7 +351,8 @@ export function creerSaisie({ carte, session, journal, creerRepl, attendre = dor
         const suite = trouvee ? await redemarrerEtSuivre({ repl, carte, session, jeton }) : 'muet';
         if (suite === 'arrete') return;
         if (suite === 'muet')
-          changer({ etape: 'fini', message: null, erreur: TEXTES.carteSansReponse });
+          changer({ etape: 'fini', message: null, erreur: texteSansReponse(session) });
+        else if (suite === 'boucle') changer({ etape: 'fini', message: null });
         else {
           changer({
             etape: 'fini',

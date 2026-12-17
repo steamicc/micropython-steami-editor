@@ -291,7 +291,8 @@ test.describe('the files of the board', () => {
 
   async function lire(page) {
     await bouton(section(page), TEXTES.carteLire).click();
-    await expect(section(page).getByRole('listitem').first()).toBeVisible();
+    // A board that has just started misses the first Ctrl-C, and is reset.
+    await expect(section(page).getByRole('listitem').first()).toBeVisible({ timeout: 15_000 });
   }
 
   test('the list: names and sizes, without the working files', async ({ page }) => {
@@ -441,6 +442,118 @@ test.describe('the files of the board', () => {
     await bouton(section(page), TEXTES.carteLire).click();
     await expect(messages(page)).toContainText(TEXTES.carteSansReponse, { timeout: 20_000 });
     await expect(page.getByRole('dialog')).toHaveCount(0);
+  });
+});
+
+// The program ends, and the board runs it again, for ever.
+test.describe('a main.py that ends with sys.exit()', () => {
+  const BOUCLE = "import sys\nprint('tour')\nsys.exit()";
+  const lire = (page) =>
+    section(page)
+      .getByRole('button', { name: /^(Lire les fichiers|Actualiser)$/ })
+      .click();
+
+  test('sent: said, then the board is taken back to send another one', async ({ page }) => {
+    await ouvrir(page, { fichiers: { 'notes.txt': 'n' } });
+    await ecrire(page, BOUCLE);
+    await envoyer(page);
+    await expect(messages(page)).toContainText(TEXTES.boucle);
+    await expect(messages(page)).not.toContainText(TEXTES.envoiTermine);
+    await expect(pastille(page)).toHaveText('Carte connectée');
+    expect((await journal(page)).resets).toBe(0);
+    await ecrire(page, "print('bien')");
+    await envoyer(page);
+    await expect(messages(page)).toContainText(TEXTES.repriseEnCours);
+    await expect(messages(page)).toContainText('Programme terminé.', { timeout: 30_000 });
+    await expect(sortie(page)).toHaveText('bien\n', { useInnerText: false });
+    await expect(messages(page)).not.toContainText(TEXTES.boucle);
+    expect(await flash(page)).toEqual({ 'notes.txt': 'n', 'main.py': "print('bien')" });
+  });
+
+  test('a board already in a loop: Essayer connects, then runs', async ({ page }) => {
+    await ouvrir(page, { autonome: true, fichiers: { 'main.py': BOUCLE } });
+    await ecrire(page, "print('essai')");
+    await bouton(page, 'Essayer').click();
+    await expect(messages(page)).toContainText('Programme terminé.', { timeout: 30_000 });
+    await expect(sortie(page)).toHaveText('essai\n', { useInnerText: false });
+    expect(await flash(page)).toEqual({ 'main.py': BOUCLE });
+    expect((await journal(page)).flashs).toEqual([]);
+  });
+
+  test('told as soon as the board is connected; its files can be read', async ({ page }) => {
+    await ouvrir(page, { autonome: true, fichiers: { 'main.py': BOUCLE } });
+    await bouton(page, TEXTES.connecter).click();
+    await expect(messages(page)).toContainText(TEXTES.boucle);
+    await lire(page);
+    await expect(ligne(page, 'main.py')).toBeVisible({ timeout: 30_000 });
+    await expect(messages(page)).not.toContainText(TEXTES.boucle);
+  });
+
+  test('Ctrl-D starts the loop, Arrêter ends it, then the console answers', async ({ page }) => {
+    await ouvrir(page, { fichiers: { 'main.py': BOUCLE } });
+    await bouton(page, TEXTES.connecter).click();
+    await bouton(page, 'Ctrl-D').click();
+    await expect(messages(page)).toContainText(TEXTES.boucle);
+    await bouton(page, 'Arrêter').click();
+    await expect(messages(page)).toContainText('Programme arrêté.', { timeout: 30_000 });
+    await expect(messages(page)).not.toContainText(TEXTES.boucle);
+    await saisie(page).fill('1+1');
+    await saisie(page).press('Enter');
+    await expect(sortie(page)).toContainText('2\n', { useInnerText: false });
+    // No Ctrl-C is left for the console: one prompt before the line, one after.
+    expect((await sortie(page).textContent()).split('>>> 1+1')[1]).toBe('\n2\n>>> ');
+  });
+
+  test('the console takes the board back too', async ({ page }) => {
+    await ouvrir(page, { autonome: true, fichiers: { 'main.py': BOUCLE } });
+    await bouton(page, TEXTES.connecter).click();
+    await expect(messages(page)).toContainText(TEXTES.boucle);
+    await saisie(page).fill('2+3');
+    await saisie(page).press('Enter');
+    await expect(sortie(page)).toContainText('>>> 2+3\n5\n', {
+      useInnerText: false,
+      timeout: 30_000,
+    });
+  });
+
+  test('Arrêter cancels the attempt, and nothing more leaves', async ({ page }) => {
+    await ouvrir(page, { autonome: true, dureeBoucle: 0, fichiers: { 'main.py': BOUCLE } });
+    await bouton(page, TEXTES.connecter).click();
+    await expect(messages(page)).toContainText(TEXTES.boucle);
+    for (const commencer of [() => lire(page), () => bouton(page, 'Arrêter').click()]) {
+      await commencer();
+      await expect(messages(page)).toContainText(TEXTES.repriseEnCours);
+      await expect.poll(async () => (await journal(page)).resets).toBeGreaterThan(0);
+      await bouton(page, 'Arrêter').click();
+      await expect(messages(page)).not.toContainText(TEXTES.repriseEnCours);
+      await expect(messages(page)).toContainText('boucle');
+      await expect(messages(page)).not.toContainText('Reset');
+      const { resets } = await journal(page);
+      await page.waitForTimeout(1000);
+      expect((await journal(page)).resets).toBe(resets);
+      await page.evaluate(() => {
+        window.__carte.journal.resets = 0;
+      });
+    }
+  });
+
+  test('never taken back: try again first, the install only after that', async ({ page }) => {
+    test.setTimeout(120_000); // two attempts of 30 s
+    await ouvrir(page, { autonome: true, dureeBoucle: 0, fichiers: { 'main.py': BOUCLE } });
+    const dialogue = page.getByRole('dialog', { name: TEXTES.installationTitre });
+    await bouton(page, 'Essayer').click();
+    await expect(messages(page)).toContainText(TEXTES.repriseEchec, { timeout: 45_000 });
+    await expect(dialogue).toHaveCount(0);
+    await expect(messages(page)).not.toContainText('Reset');
+    await bouton(page, 'Essayer').click();
+    await expect(dialogue).toBeVisible({ timeout: 45_000 });
+    await expect(dialogue).toContainText('MicroPython est présent sur cette carte');
+    await expect(dialogue).toContainText(TEXTES.effacementBoucle);
+    await expect(dialogue).not.toContainText('Reset');
+    expect(await flash(page)).toEqual({ 'main.py': BOUCLE });
+    await dialogue.getByRole('button', { name: /^Installer/ }).click();
+    await expect(messages(page)).toContainText('Programme terminé.');
+    await expect(messages(page)).not.toContainText(TEXTES.boucle);
   });
 });
 

@@ -61,7 +61,8 @@ export function creerLecteur() {
 }
 
 // Restarts the board (at rest) and follows its program for the run `jeton`:
-// 'muet' (no restart), 'arrete' (stopped, replaced or board lost), or
+// 'muet' (no restart), 'arrete' (stopped, replaced or board lost), 'boucle' (it
+// restarts for ever, see boucle.mjs), or
 // { erreur } at its end.
 export async function redemarrerEtSuivre({ repl, carte, session, jeton }) {
   const lecteur = creerLecteur();
@@ -79,6 +80,7 @@ export async function redemarrerEtSuivre({ repl, carte, session, jeton }) {
   });
   const surveiller = session.abonner(() => {
     if (session.jeton !== jeton || session.etat.etape !== 'programme') finir('arrete');
+    else if (session.etat.boucle) finir('boucle');
   });
   try {
     return (await repl.redemarrerLogiciel()) ? await fin : 'muet';

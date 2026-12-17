@@ -13,7 +13,15 @@ const URL_REGLES_UDEV = 'https://wiki.steami.cc/docs/software/preparer/linux-ude
 // that cannot be hidden. children: shown first (no WebUSB, panel hidden).
 export function MessagesCarte({ etatCarte, etatSession, children }) {
   const { tache } = etatSession;
-  const message = adapterTexte(messageSession(etatSession), tache);
+  const message =
+    etatSession.reprise === 'encours'
+      ? TEXTES.repriseEnCours
+      : adapterTexte(messageSession(etatSession), tache);
+  const boucle =
+    etatSession.boucle &&
+    !etatSession.erreur &&
+    !etatSession.reprise &&
+    ['repos', 'fini'].includes(etatSession.etape);
   const erreur = adapterTexte(etatSession.erreur, tache);
   // Unplugging a board that has its program is not an error.
   const brute =
@@ -36,6 +44,7 @@ export function MessagesCarte({ etatCarte, etatSession, children }) {
           <p className="message-carte">{TEXTES.envoiPrincipalConserve}</p>
         )}
         {erreur && <p className="message-carte message-carte-erreur">{erreur}</p>}
+        {boucle && <p className="message-carte message-carte-erreur">{TEXTES.boucle}</p>}
         {erreurCarte && <p className="message-carte message-carte-erreur">{erreurCarte}</p>}
         {etatSession.installationCoupee && (
           <p className="message-carte message-carte-erreur">{TEXTES.installationCoupee}</p>

@@ -41,13 +41,21 @@ export function epinglesEditeur(version) {
   return () => Promise.resolve(epingles);
 }
 
-// The dependencies of essayer(). urls: { dapjs, firmware }.
+// The dependencies of essayer(). urls: { dapjs, firmware }. The package takes a
+// board that could not be taken out of its loop for one without MicroPython: the
+// question says what it is (raison: 'boucle').
 export function dependancesEssai({ carte, session, creerRepl, version, urls }) {
   return {
     carte,
     creerRepl,
     session,
-    demander: session.demander,
+    demander: (type, donnees) =>
+      session.demander(
+        type,
+        type === 'installation' && session.etat.boucle
+          ? { ...donnees, raison: 'boucle', autreCause: false }
+          : donnees,
+      ),
     epingles: epinglesEditeur(version),
     urls: { dapjs: urls.dapjs, firmware: urls.firmware },
   };
@@ -70,6 +78,18 @@ export async function laisserDemarrer(session, delai = DELAI_DEMARRAGE_MS) {
 // Waited for only then: a first connection must follow the click at once.
 export const vientDeDemarrer = ({ etape, tache }) =>
   etape === 'programme' && Boolean(tache?.depuis) && tache.programme;
+
+// The last attempt to take the board back failed (boucle.mjs): if this one does
+// too, the install is offered at once, without looking for MicroPython any longer.
+export const sansAttente = (dependances) => {
+  const { boucle, repriseRatee } = dependances.session.etat;
+  if (!boucle || !repriseRatee) return dependances;
+  return { ...dependances, delais: { ...dependances.delais, demarrage: 0 } };
+};
+
+// Nothing to say but "no answer"; "press Reset" would be of no use in a loop.
+export const texteSansReponse = ({ etat }) =>
+  etat.boucle ? TEXTES.repriseEchec : TEXTES.carteSansReponse;
 
 // open('mesures.csv') must find the file of the project, which is in the RAM disk
 // for a run: the program then starts there. Run apart from the program, whose
@@ -112,9 +132,10 @@ export async function essayerProjet(projet, dependances, lancer = essayer) {
   if (carteOccupee({ etatCarte: carte.etat, etatSession: session.etat })) return { fin: 'occupe' };
   const avant = session.jeton;
   const donnees = projet.fichiers.some((f) => !estPython(f.nom));
+  const deps = sansAttente(dependances);
   const essai = lancer(
     { id: ID_EDITEUR, ...partiesDuProjet(projet) },
-    donnees ? { ...dependances, session: sessionEnRam(session) } : dependances,
+    donnees ? { ...deps, session: sessionEnRam(session) } : deps,
   );
   // Unchanged: refused, another run is being prepared.
   if (session.jeton !== avant) session.retenir({ projet: { id: projet.id, nom: projet.nom } });
@@ -160,8 +181,17 @@ function annulable(session) {
   return !(etape === 'arret' && session.arretDemande(session.jeton));
 }
 
+// The program restarts in a loop, and no action is under way.
+const boucleSeule = ({ etat }) =>
+  Boolean(etat.boucle) &&
+  !estOccupee(etat) &&
+  !peutArreter(etat) &&
+  !['ouverture', 'ecriture'].includes(etat.saisie);
+
 export function peutArreterEssai(session) {
-  const { tache } = session.etat;
+  const { tache, reprise } = session.etat;
+  if (reprise) return reprise === 'encours';
+  if (boucleSeule(session)) return true;
   if (enEchange(session.etat)) {
     // A deletion is over at once. A send already stopped ends its file.
     if (tache.type === 'suppression') return false;
@@ -235,6 +265,14 @@ export function signalerPerte(session) {
   } else session.retenir({ message: null, erreur: TEXTES.actionPerdue });
 }
 
+// Nothing is followed any more, but the package only stops a program it started.
+function arreterBoucle(session) {
+  const jeton = session.commencer(ID_EDITEUR, { vider: false });
+  session.retenir({ programmeParti: true });
+  session.changer(jeton, { etape: 'programme' });
+  return arreter({ session });
+}
+
 // Arrêter: stops the program, or cancels a run being prepared, which then
 // sends nothing more to the board. Stopped while its files or its code were
 // on their way, the program never ran: the run is cancelled too.
@@ -244,6 +282,9 @@ export async function arreterEssai(session, { delai } = {}) {
   const { jeton } = session;
   const { tache } = session.etat;
   if (!peutArreterEssai(session)) return null;
+  // The board is being taken back: no more Ctrl-C.
+  const { reprise } = session.etat;
+  if (reprise) session.retenir({ reprise: 'annulee' });
   if (annulable(session)) {
     abandonnerBloc(session, ID_EDITEUR);
     if (tache) {
@@ -252,12 +293,15 @@ export async function arreterEssai(session, { delai } = {}) {
     }
     return true;
   }
+  if (reprise) return true;
+  if (boucleSeule(session)) return arreterBoucle(session);
   if (enEchange(session.etat) && tache.type === 'envoi') {
     session.demanderArret();
     session.changer(jeton, { message: TEXTES.envoiArretDemande });
     return true;
   }
   if (vientDeDemarrer(session.etat) && !(await laisserDemarrer(session, delai))) return null;
+  if (boucleSeule(session)) return arreterBoucle(session);
   const arretee = await arreter({ session });
   // Read after the stop: the code may have left meanwhile. Unknown: "stopped".
   if (arretee && session.etat.programmeParti === false) {

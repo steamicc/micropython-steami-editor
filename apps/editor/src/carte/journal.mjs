@@ -101,6 +101,8 @@ export function creerJournal({
 // - flash: { liste, aJour }, the files of the board, null when they are not
 //   known; aJour: false once something may have changed them;
 // - remis: the names of the files of the board put back in place, or null;
+// - boucle, reprise, repriseRatee: the program of the board restarts in a loop
+//   (boucle.mjs);
 // - saisie: what is typed in the console (saisie.mjs).
 // surOubli(): the REPL of a connection is forgotten.
 export function sessionAvecJournal(session, journal, { surOubli = () => {} } = {}) {
@@ -140,7 +142,7 @@ export function sessionAvecJournal(session, journal, { surOubli = () => {} } = {
       value() {
         surOubli();
         session.oublierRepl();
-        session.retenir({ flash: null, saisie: null });
+        session.retenir({ flash: null, saisie: null, boucle: false, repriseRatee: false });
       },
     },
   });

@@ -13,6 +13,8 @@ import {
   carteOccupee,
   fichiersPossibles,
   laisserDemarrer,
+  sansAttente,
+  texteSansReponse,
   vientDeDemarrer,
 } from './essai.mjs';
 import { listerFlash, visibles } from './sauvegarde.mjs';
@@ -35,7 +37,7 @@ export async function relireListe({ repl, changer }, apres) {
 // type: 'envoi', 'liste', 'lecture' or 'suppression'.
 // travail({ repl, jeton, changer, dire, noter, remplace, continuer }) gives
 // { message } or { erreur }, shown at the end; { programme } when a program was
-// followed (see redemarrerEtSuivre); nothing when it was stopped. An error it
+// followed (see redemarrerEtSuivre); { boucle } when it restarts in a loop; nothing when it was stopped. An error it
 // throws is shown.
 // installer: offers to install MicroPython when it is missing or too old. The
 // files of an older one can be read without it, and must be, to save them.
@@ -82,6 +84,10 @@ export async function lancerTache(
       if (err?.name === 'ArretDemande') return { erreur: null, arrete: true };
       throw err; // essayer() shows it
     }
+    if (fin?.boucle) {
+      changer({ etape: 'fini', message: null, erreur: null });
+      return { erreur: null, arrete: true };
+    }
     if (fin?.programme) return { erreur: fin.programme.erreur, arrete: false };
     if (fin) {
       // Stopped or lost meanwhile: nobody waits for it any more.
@@ -115,7 +121,7 @@ export async function lancerTache(
   const { fin } = await lancer(
     { id: ID_EDITEUR, code: '' },
     {
-      ...dependances,
+      ...sansAttente(dependances),
       session: sessionTache,
       demander: installer
         ? dependances.demander
@@ -125,6 +131,6 @@ export async function lancerTache(
           },
     },
   );
-  if (sansReponse) session.changer(jeton, { erreur: TEXTES.carteSansReponse });
+  if (sansReponse) session.changer(jeton, { erreur: texteSansReponse(session) });
   return { fin, valeur };
 }

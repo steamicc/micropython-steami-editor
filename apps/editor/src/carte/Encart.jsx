@@ -16,6 +16,8 @@ import { lireFichiersCarte, zipFichiersCarte } from './sauvegarde.mjs';
 function Installation({ donnees, repl, onRepondre }) {
   const [copie, setCopie] = useState(null); // { texte, enCours, erreur }
   const lisible = donnees.raison === 'ancien';
+  const boucle = donnees.raison === 'boucle';
+  const effacement = boucle ? TEXTES.effacementBoucle : TEXTES.effacementSansCopie;
 
   // Annuler, Échap or a board that leaves: the dialog goes, the copy stops too.
   // Stopping the REPL ends the file being read; the files are only read.
@@ -60,11 +62,13 @@ function Installation({ donnees, repl, onRepondre }) {
       enfants={
         <>
           <p className="dialogue-message">
-            {adapterTexte(texteInstallation(donnees.version, donnees.raison))}
+            {boucle
+              ? TEXTES.installationBoucle(donnees.version)
+              : adapterTexte(texteInstallation(donnees.version, donnees.raison))}
           </p>
           <p className="dialogue-message">{adapterTexte(TEXTE_DUREE_INSTALLATION)}</p>
           <p className="dialogue-message">
-            <strong>{lisible ? adapterTexte(TEXTE_EFFACEMENT) : TEXTES.effacementSansCopie}</strong>
+            <strong>{lisible ? adapterTexte(TEXTE_EFFACEMENT) : effacement}</strong>
           </p>
           {donnees.autreCause && (
             <p className="dialogue-message">{adapterTexte(TEXTE_AUTRE_CAUSE)}</p>

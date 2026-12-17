@@ -124,6 +124,18 @@ export const TEXTES = {
   programmeErreur: 'Le programme s’est arrêté sur une erreur : lire le message dans la console.',
   carteSansReponse:
     'MicroPython ne répond pas sur cette carte : appuyer sur son bouton Reset, puis réessayer. S’il n’est pas installé, cliquer sur « Essayer » : l’installation sera proposée.',
+  boucle:
+    'Le programme redémarre en boucle : main.py se termine par sys.exit() ou une instruction équivalente. Retirer cette ligne, puis envoyer de nouveau.',
+  repriseEnCours:
+    'Le programme de la carte redémarre en boucle : tentative pour l’interrompre, 30 secondes au plus. « Arrêter » annule.',
+  repriseAnnulee:
+    'Tentative annulée : le programme de la carte redémarre toujours en boucle. Les fichiers de la carte n’ont pas changé.',
+  repriseEchec:
+    'Le programme de la carte redémarre en boucle et n’a pas pu être interrompu ; ses fichiers n’ont pas changé. Réessayer : en cas de nouvel échec, « Essayer » et « Envoyer sur la carte » proposeront de réinstaller MicroPython.',
+  installationBoucle: (version) =>
+    `MicroPython est présent sur cette carte, mais son programme redémarre en boucle et n’a pas pu être interrompu. Fermer cette fenêtre permet de réessayer. En dernier recours, réinstaller MicroPython ${version} supprime ce programme.`,
+  effacementBoucle:
+    'Attention : l’installation efface tous les fichiers de la carte, et l’éditeur ne peut pas les copier avant.',
   carteRedemarre: 'La carte a redémarré : son programme est en cours.',
   sectionCarte: 'Sur la carte · /flash',
   carteLire: 'Lire les fichiers',

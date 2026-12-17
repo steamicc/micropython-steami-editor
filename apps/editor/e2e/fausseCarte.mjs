@@ -12,10 +12,14 @@
 // board on purpose: its FAT lets a file be renamed over another one, which it
 // replaces; here that is refused, for the editor must never count on it.
 // The current directory is /flash after every reset, and the RAM disk is gone.
+// A main.py with sys.exit() or raise SystemExit restarts for ever (boardctrl.c):
+// Ctrl-C only acts while it runs, for dureeBoucle (ms, 0: never) at each turn of
+// periodeBoucle; elsewhere it stays in the buffer of the port, which a soft
+// restart does not empty and which stops listening once full (uart.c).
 // The normal REPL follows shared/readline/readline.c
 // and shared/runtime/pyexec.c: only the characters from 32 to 126 are kept.
 // window.__carte: { journal: { codes, flashs, connexions, lectures, ecritures,
-// demarrages, melanges, commandes }, fichiers() (what /flash holds), dossier()
+// demarrages, melanges, commandes, resets }, fichiers() (what /flash holds), dossier()
 // (the current directory), debrancher(),
 // rebrancher(), echouer() (the program that runs ends on a Python error),
 // finir() (main.py ends), imprimer(text) }.
@@ -34,6 +38,8 @@ export function installerFausseCarte(page, options = {}) {
     dossiers: [],
     autonome: false,
     dureeDemarrage: 300,
+    dureeBoucle: 10,
+    periodeBoucle: 150,
     muette: false,
     fichiers: {},
     ...options,
@@ -60,6 +66,7 @@ function simuler(options) {
     demarrages: 0,
     melanges: [],
     commandes: [],
+    resets: 0,
   };
   const encodeur = new TextEncoder();
   const appareil = {
@@ -86,6 +93,12 @@ function simuler(options) {
   let boucle = null;
   let ajout = '';
   let dossier = '/flash';
+  // A board that restarts in a loop: the bytes on the wire, with the time when
+  // each one arrives, and the ones left in the buffer of the port.
+  const TAILLE_PORT = 259;
+  const OCTET_MS = 10 / 115.2;
+  let fil = [];
+  let port = [];
   const ram = new Map();
 
   const emettre = (...parties) => {
@@ -234,9 +247,37 @@ function simuler(options) {
     clearInterval(boucle);
     boucle = setTimeout(lancerMain, etat.dureeDemarrage);
   }
+  // One turn of a main.py that ends with SystemExit.
+  function tourner(sortie) {
+    mode = 'boucle';
+    const debut = performance.now();
+    emettre(sortie);
+    boucle = setTimeout(() => {
+      const fin = etat.dureeBoucle ? performance.now() : debut;
+      while (fil.length && fil[0].quand <= performance.now()) {
+        const { quand, o } = fil.shift();
+        if (port.length >= TAILLE_PORT) continue;
+        if (o === 3 && quand >= debut && quand < fin) {
+          enAttente = [...port, ...fil.map((f) => f.o)];
+          fil = [];
+          port = [];
+          invite(ERREUR_INTERRUPTION);
+          return;
+        }
+        port.push(o);
+      }
+      emettre('MPY: sync filesystems\r\nMPY: soft reboot\r\n');
+      remettreAZero();
+      boucle = setTimeout(lancerMain, etat.periodeBoucle - etat.dureeBoucle);
+    }, etat.dureeBoucle);
+  }
   function lancerMain() {
     const code = flash.get(nomReel('main.py') ?? '') ?? '';
     const sortie = imprime(code);
+    if (/sys\.exit\(|raise SystemExit/.test(code)) {
+      tourner(sortie);
+      return;
+    }
     if (code.includes('while True')) {
       mode = 'main';
       emettre(sortie);
@@ -481,6 +522,8 @@ function simuler(options) {
       bloc = '';
       collage = null;
       enAttente = [];
+      fil = [];
+      port = [];
       clearInterval(boucle);
       remettreAZero();
       if (etat.muette) return;
@@ -493,9 +536,23 @@ function simuler(options) {
       return file.length ? Uint8Array.from(file.splice(0, 62)).buffer : undefined;
     }
     async serialWrite(texte) {
-      for (const c of texte) traiter(c.charCodeAt(0));
+      for (const c of texte) {
+        if (mode === 'boucle') {
+          const quand = Math.max(performance.now(), fil.at(-1)?.quand ?? 0) + OCTET_MS;
+          fil.push({ quand, o: c.charCodeAt(0) });
+        } else traiter(c.charCodeAt(0));
+      }
     }
-    async reset() {}
+    async reset() {
+      journal.resets += 1;
+      if (etat.muette) return;
+      fil = [];
+      port = [];
+      enAttente = [];
+      bloc = '';
+      collage = null;
+      demarrer();
+    }
     async flash(donnees) {
       for (const p of [0.25, 0.5, 1]) {
         if (!branchee) throw new Error('transferOut: the device was disconnected');
@@ -506,6 +563,9 @@ function simuler(options) {
       journal.flashs.push(donnees.byteLength);
       Object.assign(etat, { muette: false, version: etat.epinglee });
       flash = new Map();
+      clearInterval(boucle);
+      fil = [];
+      port = [];
       remettreAZero();
       mode = 'normal';
       emettre(BANNIERE, '>>> ');

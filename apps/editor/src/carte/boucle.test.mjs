@@ -1,0 +1,351 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { creerSession } from '@steamicc/board-connection/deroulement';
+import { TEXTES } from '../textes/fr.mjs';
+import { avecReprise, reprendre, surveillerBoucle } from './boucle.mjs';
+
+const TOUR = 'sortie\r\nMPY: sync filesystems\r\nMPY: soft reboot\r\n';
+const BANNIERE =
+  'MicroPython v1.29.0 on 2026-12-01; STEAM32-WB55 with STM32WB55RGV6\r\n' +
+  'Type "help()" for more information.\r\n>>> ';
+const OCTET_MS = 10 / 115.2;
+
+// Same numbers at each run.
+function hasard(graine) {
+  let x = graine * 7919 + 1;
+  return () => {
+    x = (x * 48271) % 2147483647;
+    return x / 2147483647;
+  };
+}
+
+// A board that restarts in a loop, on a virtual clock, after main.c, uart.c and
+// pyexec.c: Ctrl-C acts during `duree` ms out of `tour`; elsewhere it fills the
+// buffer of the port, that only a hardware reset empties.
+function carteEnBoucle({ duree = 1, tour = 400, graine = 1, reset = true, tours = Infinity } = {}) {
+  const alea = hasard(graine);
+  let t = 0;
+  let evenements = [];
+  let generation = 0;
+  let tampon = 0;
+  let fil = 0; // when the wire to the board is free
+  let mode = 'redemarrage';
+  let finDeMain = null;
+  const ecouteurs = new Set();
+  const journal = { ecrits: 0, resets: 0, interruptions: 0, resetsPendantMain: 0 };
+  const prevoir = (quand, fn, g = generation) => {
+    evenements.push({ quand, fn, g });
+    evenements.sort((a, b) => a.quand - b.quand);
+  };
+  // The page reads the port every few ms.
+  const emettre = (texte) => {
+    const octets = new TextEncoder().encode(texte);
+    prevoir(
+      t + octets.length * OCTET_MS + 1 + alea() * 7,
+      () => ecouteurs.forEach((fn) => fn(octets)),
+      null,
+    );
+  };
+  function lancer(delai) {
+    prevoir(t + delai * (0.995 + alea() * 0.01), () => {
+      mode = 'main';
+      finDeMain = t + duree;
+      prevoir(finDeMain, () => {
+        mode = 'redemarrage';
+        emettre(TOUR);
+        journal.tours = (journal.tours ?? 0) + 1;
+        if (journal.tours >= tours) return;
+        lancer(tour - duree);
+      });
+    });
+  }
+  function recevoir(octet) {
+    if (mode === 'invite') {
+      if (octet === 3) emettre('\r\n>>> ');
+      return;
+    }
+    if (tampon >= 259) return; // the port stopped listening
+    if (octet === 3 && mode === 'main') {
+      journal.interruptions += 1;
+      generation += 1;
+      mode = 'erreur';
+      emettre('KeyboardInterrupt: \r\n');
+      prevoir(t + 1500, () => {
+        mode = 'invite';
+        emettre(BANNIERE);
+        for (; tampon; tampon--) emettre('\r\n>>> ');
+      });
+    } else tampon += 1;
+  }
+  async function attendre(ms) {
+    const fin = t + ms;
+    // Other promises first, as with real timers.
+    for (let i = 0; i < 5; i++) await null;
+    while (evenements.length && evenements[0].quand <= fin) {
+      const { quand, fn, g } = evenements.shift();
+      t = Math.max(t, quand);
+      if (g === null || g === generation) fn();
+      for (let i = 0; i < 5; i++) await null;
+    }
+    t = fin;
+  }
+  const carte = {
+    etat: { connectee: true },
+    ecouterSerie(fn) {
+      ecouteurs.add(fn);
+      return () => ecouteurs.delete(fn);
+    },
+    async ecrireSerie(octets) {
+      journal.ecrits += octets.length;
+      for (const o of octets) {
+        fil = Math.max(fil, t + 2) + OCTET_MS;
+        prevoir(fil, () => recevoir(o), null);
+      }
+    },
+    async redemarrer() {
+      if (!reset) throw new Error('refused');
+      journal.resets += 1;
+      if (mode === 'main') journal.resetsPendantMain += 1;
+      generation += 1;
+      tampon = 0;
+      mode = 'redemarrage';
+      lancer(tour * 1.2);
+    },
+  };
+  lancer(tour / 2);
+  return {
+    carte,
+    journal,
+    attendre,
+    maintenant: () => t,
+    emettre,
+    get reste() {
+      return evenements.filter((e) => e.g === null).length;
+    },
+    get mode() {
+      return mode;
+    },
+    get tampon() {
+      return tampon;
+    },
+  };
+}
+
+for (const duree of [0.5, 1, 5, 300]) {
+  test(`taken back, main.py running for ${duree} ms at each turn`, async () => {
+    for (let graine = 1; graine <= 40; graine++) {
+      const b = carteEnBoucle({ duree, graine });
+      assert.equal(await reprendre(b), 'libre', `board ${graine}, ${JSON.stringify(b.journal)}`);
+      assert.equal(b.mode, 'invite');
+      assert.equal(b.journal.interruptions, 1);
+      // Nothing left on its way to the action that follows.
+      assert.equal(b.reste, 0);
+      assert.equal(b.tampon, 0);
+      // Never reset while main.py may be writing a file.
+      assert.equal(b.journal.resetsPendantMain, 0);
+    }
+  });
+}
+
+test('one burst never fills the port, whatever the moment', async () => {
+  const b = carteEnBoucle({ duree: 0 });
+  await reprendre({ ...b, limite: 1000 });
+  assert.ok(b.tampon < 259);
+});
+
+test('a steady flow of Ctrl-C would make the board deaf', async () => {
+  // Not the code of the editor: why it does not do that.
+  let libres = 0;
+  for (let graine = 1; graine <= 40; graine++) {
+    const b = carteEnBoucle({ graine });
+    for (let i = 0; i < 10_000 / 7; i++) {
+      await b.carte.ecrireSerie(Uint8Array.of(3));
+      await b.attendre(7);
+    }
+    if (b.mode === 'invite') libres += 1;
+  }
+  assert.ok(libres > 8 && libres < 32, `${libres} out of 40`);
+});
+
+test('not taken back: it stops at the limit', async () => {
+  const b = carteEnBoucle({ duree: 0 });
+  assert.equal(await reprendre(b), 'echec');
+  assert.ok(b.maintenant() >= 30_000 && b.maintenant() < 35_000, `${b.maintenant()} ms`);
+});
+
+test('a board that cannot be reset by the page still gets its bursts', async () => {
+  const b = carteEnBoucle({ duree: 300, reset: false });
+  assert.equal(await reprendre(b), 'libre');
+});
+
+test('cancelled: nothing more leaves', async () => {
+  const b = carteEnBoucle({ duree: 0 });
+  let continuer = true;
+  const fin = reprendre({ ...b, continuer: () => continuer });
+  // The clock only moves with the code under test: cancelled after two bursts.
+  const { ecrireSerie } = b.carte;
+  b.carte.ecrireSerie = async (octets) => {
+    await ecrireSerie(octets);
+    if (b.journal.ecrits > 300) continuer = false;
+  };
+  assert.equal(await fin, 'annulee');
+  assert.equal(b.journal.ecrits, 2 * 248);
+});
+
+test('the board leaves meanwhile', async () => {
+  const b = carteEnBoucle();
+  b.carte.ecrireSerie = async () => {
+    b.carte.etat = { connectee: false };
+    throw new Error('gone');
+  };
+  assert.equal(await reprendre(b), 'perdue');
+});
+
+test('a board that does not restart any more gets nothing', async () => {
+  const b = carteEnBoucle({ tours: 1 });
+  assert.equal(await reprendre(b), 'calme');
+  assert.deepEqual([b.journal.ecrits, b.journal.resets], [0, 0]);
+});
+
+// What the board sends: [[time, text], …]. Gives session.etat after each one.
+function surveiller(recus, etat = {}) {
+  let t = 0;
+  let recevoir;
+  const session = creerSession({ planifier: (fn) => fn() });
+  session.retenir(etat);
+  const carte = {
+    ecouterSerie(fn) {
+      recevoir = fn;
+    },
+  };
+  const surveillance = surveillerBoucle({
+    carte,
+    session,
+    maintenant: () => t,
+    attendre: async (ms) => {
+      t += ms;
+    },
+  });
+  const etats = recus.map(([quand, texte]) => {
+    t = quand;
+    recevoir(new TextEncoder().encode(texte));
+    return Boolean(session.etat.boucle);
+  });
+  return { etats, session, surveillance };
+}
+
+const REDEMARRAGE = 'MPY: sync filesystems\r\nMPY: soft reboot\r\n';
+
+test('three restarts in a short time are a loop, also cut anywhere', () => {
+  const { etats, session } = surveiller([
+    [0, REDEMARRAGE],
+    [400, `a\r\n${REDEMARRAGE.slice(0, 30)}`],
+    [405, REDEMARRAGE.slice(30)],
+    [800, REDEMARRAGE],
+  ]);
+  assert.deepEqual(etats, [false, false, false, true]);
+  assert.equal(session.etat.programmeLance, true);
+});
+
+test('not a loop: one restart, slow ones, or with a prompt between them', () => {
+  const jamais = (recus, etat) =>
+    assert.ok(!surveiller(recus, etat).etats.includes(true), JSON.stringify(recus));
+  jamais([[0, REDEMARRAGE]]);
+  jamais([0, 3000, 6000, 9000].map((t) => [t, REDEMARRAGE]));
+  jamais([0, 400, 800, 1200].map((t) => [t, `${REDEMARRAGE}${BANNIERE}`]));
+  // A program that prints this text.
+  jamais([
+    [0, REDEMARRAGE],
+    [10, 'MPY: soft reboot\r\nMPY: soft reboot\r\nMPY: soft reboot\r\n'],
+  ]);
+  // Essayer runs in the raw REPL.
+  jamais(
+    [0, 10, 20, 30].map((t) => [t, REDEMARRAGE]),
+    { etape: 'programme', tache: null },
+  );
+});
+
+test('a prompt ends the loop', () => {
+  const { session } = surveiller([
+    [0, REDEMARRAGE.repeat(3)],
+    [2000, BANNIERE],
+  ]);
+  assert.equal(session.etat.boucle, false);
+});
+
+test('a silent board is not taken for a loop', async () => {
+  const { surveillance } = surveiller([]);
+  assert.equal(await surveillance.confirmer(), false);
+  // One restart, then nothing: it waits a little, and says no.
+  assert.equal(await surveiller([[0, REDEMARRAGE]]).surveillance.confirmer(), false);
+});
+
+// avecReprise() over a REPL that answers once the board is taken back. resultats:
+// what each attempt gives.
+function reprises(resultats, { boucle = true } = {}) {
+  const session = creerSession({ planifier: (fn) => fn() });
+  session.retenir({ boucle });
+  let libre = false;
+  const appels = [];
+  const action = (nom) => async () => {
+    appels.push(nom);
+    return libre;
+  };
+  const repl = avecReprise(
+    { interrompre: action('interrompre'), arreter: action('arreter') },
+    {
+      session,
+      carte: {},
+      surveillance: { confirmer: async () => Boolean(session.etat.boucle) },
+      reprendre: async ({ continuer }) => {
+        appels.push('reprendre');
+        assert.equal(session.etat.reprise, 'encours');
+        const resultat = resultats.shift();
+        if (resultat === 'annulee') {
+          session.retenir({ reprise: 'annulee' });
+          assert.equal(continuer(), false);
+        }
+        libre = resultat === 'libre';
+        return resultat;
+      },
+    },
+  );
+  return { appels, repl, session };
+}
+
+test('a board in a loop is taken back first, then the action goes on', async () => {
+  const { appels, repl, session } = reprises(['libre']);
+  assert.equal(await repl.interrompre(), true);
+  assert.deepEqual(appels, ['reprendre', 'interrompre']);
+  const { boucle, reprise, programmeLance } = session.etat;
+  // What main.py left must not stay for the next program.
+  assert.deepEqual([boucle, reprise, programmeLance], [false, null, true]);
+});
+
+test('no flow of Ctrl-C for a board that is not in a loop, even without an answer', async () => {
+  const { appels, repl } = reprises([], { boucle: false });
+  assert.equal(await repl.interrompre(), false);
+  assert.equal(await repl.arreter(), false);
+  assert.deepEqual(appels, ['interrompre', 'arreter']);
+});
+
+test('a first failure is an error; after the second one, the install can be offered', async () => {
+  const { appels, repl, session } = reprises(['echec', 'echec']);
+  session.commencer('a');
+  await assert.rejects(repl.interrompre(), { message: TEXTES.repriseEchec });
+  session.commencer('a');
+  assert.equal(await repl.interrompre(), false);
+  // The same action asks again: no other attempt of 30 s.
+  assert.equal(await repl.interrompre(), false);
+  assert.equal(appels.filter((a) => a === 'reprendre').length, 2);
+});
+
+test('Arrêter never advises Reset for a loop; a cancelled attempt says so', async () => {
+  const { repl } = reprises(['echec', 'echec', 'annulee']);
+  for (let i = 0; i < 2; i++)
+    await assert.rejects(repl.arreter(), { message: TEXTES.repriseEchec });
+  const annulee = reprises(['annulee']);
+  await assert.rejects(annulee.repl.arreter(), { message: TEXTES.repriseAnnulee });
+  assert.equal(annulee.session.etat.reprise, null);
+  assert.equal(annulee.session.etat.boucle, true);
+});
