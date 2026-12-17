@@ -821,7 +821,26 @@ test('redemarrerLogiciel : Ctrl-B puis Ctrl-D, true quand la bannière revient',
   assert.equal(carte.journal.mainPy, 1, 'main.py est relancé');
 });
 
-test('redemarrerLogiciel : false sans bannière dans le délai', async () => {
+test('redemarrerLogiciel : true avec « soft reboot » seul (main.py qui ne finit pas)', async () => {
+  const auditeurs = new Set();
+  const emettre = (texte) =>
+    setImmediate(() => auditeurs.forEach((fn) => fn(encodeur.encode(texte))));
+  const { repl } = replSur({
+    ecouter: (fn) => {
+      auditeurs.add(fn);
+      return () => auditeurs.delete(fn);
+    },
+    ecrire: async (octets) => {
+      for (const o of octets) {
+        if (o === 2) emettre('\r\n' + BANNIERE + '>>> ');
+        if (o === 4) emettre('MPY: soft reboot\r\n');
+      }
+    },
+  });
+  assert.equal(await repl.redemarrerLogiciel(), true);
+});
+
+test('redemarrerLogiciel : false sans rien dans le délai', async () => {
   const carte = fausseCarte({ arduino: true });
   const { repl } = replSur(carte);
   assert.equal(await repl.redemarrerLogiciel(), false);

@@ -38,7 +38,8 @@ is sent.
   half-written file. A full flash gives an `ErreurLecteur` with `TEXTE_FLASH_PLEINE`.
 - `supprimerFichier(chemin)`.
 - `redemarrerLogiciel()`: Ctrl-B then Ctrl-D in the normal REPL, which runs `boot.py` and
-  `main.py` again. Resolves to `true` when the MicroPython banner comes back, `false` otherwise.
+  `main.py` again. Resolves to `true` as soon as the board announces the restart (`soft reboot`, printed before
+  `main.py` runs) or the MicroPython banner comes back, `false` if neither arrives in time.
   Stop any running program first (`arreter()`).
 
 ## License

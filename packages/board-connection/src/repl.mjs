@@ -66,6 +66,7 @@ const CTRL_E = 0x05;
 const INVITE = '>>> ';
 const INVITE_BRUT = 'raw REPL; CTRL-B to exit\r\n>';
 const REDEMARRAGE = 'soft reboot';
+const REDEMARRAGE_ANNONCE = /soft reboot/;
 
 // Noms acceptés dans /ram : simples, sans dossier, sans guillemet.
 const NOM_FICHIER = /^[A-Za-z0-9_][A-Za-z0-9_.-]*$/;
@@ -379,13 +380,17 @@ export function creerRepl({
     });
   }
 
-  // Attend la bannière de démarrage de MicroPython.
-  function attendreBanniere() {
+  // Attend l'annonce d'un redémarrage logiciel : « soft reboot » (écrit avant
+  // de lancer main.py) ou la bannière de MicroPython.
+  function attendreRedemarrage() {
     const decodeur = new TextDecoder();
     return attendreQue(
-      () => (BANNIERE.test(decodeur.decode(tampon.octets)) ? true : undefined),
+      () => {
+        const texte = decodeur.decode(tampon.octets);
+        return REDEMARRAGE_ANNONCE.test(texte) || BANNIERE.test(texte) ? true : undefined;
+      },
       d.reponse,
-      'la bannière de MicroPython',
+      'le redémarrage',
     );
   }
 
@@ -814,8 +819,9 @@ export function creerRepl({
   // Redémarrage logiciel en REPL normal (Ctrl-B puis Ctrl-D) : contrairement à
   // remettreAZero, il relance boot.py puis main.py. La carte doit être au
   // repos (REPL brut ou normal, sans programme en cours : arreter() d'abord).
-  // true si la bannière de MicroPython revient ; false sinon (aussi quand un
-  // main.py qui ne finit pas retarde la bannière).
+  // true dès que la carte annonce le redémarrage (« soft reboot », écrit avant
+  // de lancer main.py) ou que la bannière revient : un main.py qui ne finit
+  // pas retarde la bannière, pas l'annonce. false si rien n'arrive à temps.
   function redemarrerLogiciel() {
     return enFile(async () => {
       rawPaste = null; // un redémarrage peut suivre une mise à jour du firmware
@@ -823,7 +829,7 @@ export function creerRepl({
         await envoyer([CTRL_B]);
         await attendreMotif(INVITE, d.reponse, 'l’invite >>>');
         await envoyer([CTRL_D]);
-        await attendreBanniere();
+        await attendreRedemarrage();
         return true;
       } catch (err) {
         if (err instanceof ErreurDelai) return false;
