@@ -892,3 +892,24 @@ test('a taking over ignores a copy whose base is older than the one just read', 
   assert.ok(secours.getItem(cleSecours(id)), 'kept for the next load');
   await b.c.arreter();
 });
+
+test('a last project out of bounds is not reopened: a new one opens instead', async () => {
+  const fabrique = new IDBFactory();
+  const enorme = {
+    id: 'piege',
+    nom: 'Piège',
+    fichiers: Array.from({ length: 5000 }, (_, i) => ({ nom: `f${i}.py`, contenu: '' })),
+    modifieLe: 5000,
+  };
+  await remplirBase(fabrique, [projetDe('a', 'A', 'a', 100), enorme]);
+  const { c } = onglet({ fabrique });
+  await c.demarrer();
+  const e = c.getEtat();
+  assert.notEqual(e.projet.id, 'piege');
+  assert.ok(e.projet.fichiers.length <= 50);
+  await attendre();
+  // The new project is now the most recent: the next start does not come back to the trap.
+  const liste = await (await ouvrirStockage(fabrique)).lister();
+  assert.equal(liste[0].id, e.projet.id);
+  await c.arreter();
+});

@@ -5,7 +5,13 @@
 // Fragment format: `projet=<base64url>` of
 // deflate-raw(JSON { v: 1, nom, fichiers: [[nom, contenu], ...] }).
 import { TEXTES } from '../textes/fr.mjs';
-import { avecMain, nomFichierValide } from './projet.mjs';
+import {
+  avecMain,
+  LONGUEUR_MAX_NOM,
+  NB_MAX_FICHIERS,
+  nomFichierValide,
+  TAILLE_MAX_PROJET,
+} from './projet.mjs';
 
 export const PREFIXE_FRAGMENT = 'projet=';
 // Longest fragment (in characters) offered as a link: beyond it, browsers,
@@ -79,12 +85,20 @@ export function fragmentDeLien(hash) {
 }
 
 function fichiersValides(fichiers) {
-  if (!Array.isArray(fichiers) || fichiers.length === 0) return null;
+  if (!Array.isArray(fichiers) || fichiers.length === 0 || fichiers.length > NB_MAX_FICHIERS) {
+    return null;
+  }
   const sortie = [];
+  const vus = new Set();
+  let total = 0;
   for (const f of fichiers) {
     if (!Array.isArray(f) || typeof f[0] !== 'string' || typeof f[1] !== 'string') return null;
-    // Names come from a link: the same rule as for a name typed in the editor.
-    if (nomFichierValide(f[0], { fichiers: sortie }) !== null) return null;
+    // Names come from a link: the same rule as for a name typed in the editor
+    // (duplicates are looked for here, in a Set, case-insensitively).
+    if (nomFichierValide(f[0], null) !== null || vus.has(f[0].toLowerCase())) return null;
+    vus.add(f[0].toLowerCase());
+    total += f[1].length;
+    if (total > TAILLE_MAX_PROJET) return null;
     sortie.push({ nom: f[0], contenu: f[1] });
   }
   // The editor always shows main.py first: a link without it gets an empty one.
@@ -94,6 +108,9 @@ function fichiersValides(fichiers) {
 export async function decoderPartage(fragment) {
   const brut = String(fragment ?? '').replace(/^#/, '');
   if (!brut.startsWith(PREFIXE_FRAGMENT)) throw new ErreurPartage(TEXTES.lienIllisible);
+  // The editor never makes a link longer than the limit: a longer one was made
+  // by hand, and is not worth unpacking.
+  if (brut.length > 2 * LIMITE_LIEN) throw new ErreurPartage(TEXTES.lienIllisible);
   let donnees;
   try {
     const compresse = depuisBase64Url(brut.slice(PREFIXE_FRAGMENT.length));
@@ -111,8 +128,11 @@ export async function decoderPartage(fragment) {
   }
   if (donnees.v !== 1) throw new ErreurPartage(TEXTES.lienVersionInconnue);
   const fichiers = fichiersValides(donnees.fichiers);
-  if (typeof donnees.nom !== 'string' || !fichiers) throw new ErreurPartage(TEXTES.lienIllisible);
-  return { nom: donnees.nom, fichiers };
+  const nom = typeof donnees.nom === 'string' ? donnees.nom.trim() : null;
+  if (nom === null || nom.length > LONGUEUR_MAX_NOM || !fichiers) {
+    throw new ErreurPartage(TEXTES.lienIllisible);
+  }
+  return { nom: nom || TEXTES.projetSansNom, fichiers };
 }
 
 // Removes the fragment from the address bar, without reloading or adding to

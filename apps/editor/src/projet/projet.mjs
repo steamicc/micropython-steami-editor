@@ -3,6 +3,23 @@
 import { PROGRAMME_DEPART, TEXTES } from '../textes/fr.mjs';
 
 export const FICHIER_PRINCIPAL = 'main.py';
+// Bounds of a project that comes from outside (link, archive) or is reopened.
+export const NB_MAX_FICHIERS = 50;
+export const TAILLE_MAX_PROJET = 1024 * 1024; // characters, all files together
+export const LONGUEUR_MAX_NOM = 100;
+
+// A project the editor can show without freezing.
+export function projetAcceptable(projet) {
+  if (!projet || !Array.isArray(projet.fichiers)) return false;
+  if (projet.fichiers.length === 0 || projet.fichiers.length > NB_MAX_FICHIERS) return false;
+  if (typeof projet.nom !== 'string' || projet.nom.length > 10 * LONGUEUR_MAX_NOM) return false;
+  let total = 0;
+  for (const f of projet.fichiers) {
+    if (typeof f?.nom !== 'string' || typeof f.contenu !== 'string') return false;
+    total += f.contenu.length;
+  }
+  return total <= TAILLE_MAX_PROJET;
+}
 const NOM_VALIDE = /^[A-Za-z_][A-Za-z0-9_]*\.py$/;
 
 export function nouveauProjet(nom = TEXTES.projetSansNom) {

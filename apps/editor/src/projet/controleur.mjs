@@ -13,6 +13,7 @@
 // says so: the answer is 'bloque' and the interface asks the student.
 import {
   ajouterFichier,
+  projetAcceptable,
   modifierFichier,
   nouveauProjet,
   renommerFichier,
@@ -481,6 +482,13 @@ export function creerControleur({
         depart = creerProjet();
         connu = 0;
       }
+      // Defence in depth: a project that is out of bounds (too many files, too
+      // large) must not lock the editor at every start: open a new one instead.
+      if (!projetAcceptable(depart)) {
+        depart = creerProjet();
+        connu = 0;
+        copieARetirer = null;
+      }
       // The other copies go to the base now, with the same guard as any write.
       for (const r of autres) {
         try {
@@ -507,7 +515,15 @@ export function creerControleur({
       publier({ projet: courant, lectureSeule: false, etatEnregistrement: 'erreur' });
       return;
     }
-    await ouvrir(depart, g);
+    try {
+      await ouvrir(depart, g);
+    } catch {
+      if (g !== generation) return;
+      // Opening failed (a project the screen cannot take): start from a new one.
+      connu = 0;
+      await verrou?.fermer();
+      await ouvrir(creerProjet(), g);
+    }
   }
 
   async function arreter() {
