@@ -442,3 +442,33 @@ test('with an unusable IndexedDB the emergency copy is still shown, in erreur', 
   assert.equal(c.getEtat().etatEnregistrement, 'erreur');
   assert.deepEqual(c.getEtat().projet, p);
 });
+
+test('leaving while a project is loading leaves no emergency copy', async () => {
+  const fabrique = new IDBFactory();
+  const secours = fauxStockageLocal();
+  let liberer;
+  const verrouLent = () => ({
+    initial: Promise.resolve(false),
+    fermer: () =>
+      new Promise((resolve) => {
+        liberer = resolve;
+      }),
+  });
+  const a = onglet({ fabrique, secours, fabriqueVerrou: verrouLent });
+  await a.c.demarrer();
+  const b = onglet({ fabrique, secours, fabriqueVerrou: verrouLent });
+  await b.c.demarrer();
+  a.c.renommerProjet('Travail de A');
+  await attendre();
+  b.c.renommerProjet('Travail de B');
+  await attendre();
+  assert.equal(b.c.getEtat().etatEnregistrement, 'conflit');
+
+  const swap = b.c.garderCopie(); // waits for the lock to be freed
+  assert.equal(b.c.getEtat().etatEnregistrement, 'chargement');
+  b.c.surDepart();
+  assert.equal(secours.getItem(CLE_SECOURS), null);
+  await attendre();
+  liberer?.();
+  await swap;
+});

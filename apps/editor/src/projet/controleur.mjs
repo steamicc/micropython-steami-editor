@@ -365,11 +365,13 @@ export function creerControleur({
         nom: `${courant.nom} ${suffixeCopie}`,
         modifieLe: Date.now(),
       };
+      // Publish 'chargement' first: a page that leaves during the awaits below
+      // must not write the conflicting version as an emergency copy.
+      publier({ projet: null, lectureSeule: false, etatEnregistrement: 'chargement' });
       await verrou?.fermer();
       fermerCanal();
       const g = ++generation;
       connu = 0;
-      publier({ projet: null, lectureSeule: false, etatEnregistrement: 'chargement' });
       await ouvrir(copie, g);
     },
     // After a conflict: drop this tab's copy and take the saved one.
@@ -382,7 +384,10 @@ export function creerControleur({
     // Synchronous: the page is leaving. Keep pending keystrokes in localStorage
     // (an IndexedDB write may not finish), and try the usual write too.
     surDepart() {
-      if (etat.lectureSeule || !courant || etat.etatEnregistrement === 'conflit') return;
+      const e = etat.etatEnregistrement;
+      // 'chargement': a project is being swapped (garderCopie, ouvrirProjet),
+      // `courant` is not the project of the screen yet.
+      if (etat.lectureSeule || !courant || e === 'conflit' || e === 'chargement') return;
       if (courant.modifieLe === connu) return;
       try {
         secours?.setItem(
