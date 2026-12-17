@@ -45,7 +45,7 @@ test('the name is also validated when the field loses the focus', async ({ page 
 test('the first-launch tip shows once, closes, and does not come back', async ({ page }) => {
   await page.goto('/');
   const conseil = page.getByRole('note');
-  await expect(conseil).toContainText('enregistrer en fichier');
+  await expect(conseil).toContainText('dans un fichier');
   await conseil.getByRole('button', { name: 'Compris' }).click();
   await expect(conseil).toHaveCount(0);
   await page.reload();
@@ -87,4 +87,38 @@ test('the second page becomes editable when the first one closes', async ({ cont
   await expect(seconde.getByText(LECTURE_SEULE)).toHaveCount(0);
   await expect(seconde.locator('header .projet-nom')).toHaveText('Premier');
   await expect(seconde.locator('header .projet-nom')).toBeEnabled();
+});
+
+test('with Web Locks, closing the holder hands the project lock to the second page', async ({
+  context,
+}) => {
+  const premiere = await context.newPage();
+  await premiere.goto('/');
+  await expect(premiere.locator('header')).toContainText(ENREGISTRE);
+  const noms = (page) =>
+    page.evaluate(async () => (await navigator.locks.query()).held.map((l) => l.name));
+  expect((await noms(premiere)).some((n) => n.startsWith('steami-editeur:projet:'))).toBe(true);
+
+  const seconde = await context.newPage();
+  await seconde.goto('/');
+  await expect(seconde.getByText(LECTURE_SEULE)).toBeVisible();
+
+  await premiere.close();
+  await expect(seconde.getByText(LECTURE_SEULE)).toHaveCount(0);
+  await expect(seconde.locator('header .projet-nom')).toBeEnabled();
+  await expect
+    .poll(async () => (await noms(seconde)).some((n) => n.startsWith('steami-editeur:projet:')))
+    .toBe(true);
+});
+
+test('a read-only page shows what the holder saves', async ({ context }) => {
+  const premiere = await context.newPage();
+  await premiere.goto('/');
+  await expect(premiere.locator('header')).toContainText(ENREGISTRE);
+  const seconde = await context.newPage();
+  await seconde.goto('/');
+  await expect(seconde.getByText(LECTURE_SEULE)).toBeVisible();
+
+  await renommer(premiere, 'Vu par la seconde');
+  await expect(seconde.locator('header .projet-nom')).toHaveText('Vu par la seconde');
 });

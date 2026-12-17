@@ -238,6 +238,32 @@ button:focus-visible,
   border-bottom: 1px solid var(--bordure);
 }
 
+.alerte {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 0;
+  padding: 8px 20px;
+  background: #fde8e8;
+  color: #8a1c1c;
+  font-weight: 500;
+  border-bottom: 1px solid #f3b6b6;
+}
+
+.alerte p {
+  margin: 0;
+}
+
+.sr-seul {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 .conseil {
   display: flex;
   align-items: center;

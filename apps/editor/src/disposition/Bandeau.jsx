@@ -69,7 +69,6 @@ const BOUTONS = [
 const NOTES = {
   enregistre: TEXTES.enregistreNavigateur,
   enAttente: TEXTES.enregistrementEnCours,
-  erreur: TEXTES.erreurStockage,
 };
 
 export function Bandeau({
@@ -93,8 +92,15 @@ export function Bandeau({
         {projet && (
           <NomProjet nom={projet.nom} modifiable={!lectureSeule} onRenommer={onRenommer} />
         )}
-        <span className="projet-note" role="status">
+        <span className="projet-note" aria-hidden="true">
           {lectureSeule ? '' : (NOTES[etatEnregistrement] ?? '')}
+        </span>
+        {/* Announced to screen readers only when the saved state first appears,
+            not at every pause of typing; errors use the alert banner. */}
+        <span className="sr-seul" role="status">
+          {!lectureSeule && ['enregistre', 'enAttente'].includes(etatEnregistrement)
+            ? TEXTES.enregistreNavigateur
+            : ''}
         </span>
       </div>
       <nav className="projet-actions" aria-label={TEXTES.projetActions}>
