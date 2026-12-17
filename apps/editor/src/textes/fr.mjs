@@ -244,6 +244,102 @@ export const TEXTES = {
   saisieCtrlD: 'Redémarrer la carte et lancer son programme main.py',
   consoleEnPause: 'affichage en pause : revenir en bas pour suivre la sortie',
   consoleProgramme: 'programme en cours',
+  erreurExplication: 'Explication de l’erreur',
+  erreurVoir: (fichier, ligne) => `Voir la ligne ${ligne} de ${fichier}`,
+  // What a Python error means (explications.mjs). The cause is never sure: what to
+  // check, not what is wrong.
+  erreurs: {
+    arret: 'Programme arrêté',
+    fin: 'Programme terminé',
+    syntaxe: {
+      titre: 'Erreur d’écriture du code',
+      conseil:
+        'Vérifier la ligne indiquée et celle d’avant : les deux-points après if, for, while ou def, les parenthèses et les guillemets à fermer, le décalage de quatre espaces sous les deux-points.',
+    },
+    decalage: {
+      titre: 'Décalage incorrect au début d’une ligne',
+      conseil:
+        'Vérifier les espaces au début de la ligne : les lignes d’un même bloc ont toutes le même décalage, quatre espaces de plus que la ligne qui finit par deux-points.',
+    },
+    nom: {
+      titre: (nom) => `Nom inconnu : ${nom}`,
+      conseil: (nom) =>
+        `Vérifier l’orthographe de « ${nom} », majuscules comprises, et qu’il est créé ou importé plus haut. Si c’est un texte, le mettre entre guillemets.`,
+    },
+    nomSeul: {
+      titre: 'Nom inconnu',
+      conseil:
+        'Vérifier l’orthographe des noms, majuscules comprises, et qu’ils sont créés ou importés plus haut.',
+    },
+    locale: {
+      titre: 'Variable utilisée avant d’avoir une valeur',
+      conseil:
+        'Vérifier que la fonction donne une valeur à la variable avant de s’en servir. Si la variable est créée hors de la fonction, commencer la fonction par global et le nom de la variable.',
+    },
+    appel: {
+      titre: 'Appel de fonction incorrect',
+      conseil:
+        'Vérifier les valeurs placées entre les parenthèses : leur nombre, leur ordre et leur nom.',
+    },
+    operation: {
+      titre: 'Opération impossible avec ces valeurs',
+      conseil:
+        'Vérifier le type de chaque valeur : par exemple, un texte et un nombre ne s’additionnent pas. str() donne un texte, int() et float() donnent un nombre.',
+    },
+    attribut: {
+      titre: (nom) => `Nom inconnu après un point : ${nom}`,
+      conseil:
+        'Vérifier l’orthographe du nom placé après le point, majuscules comprises, et que ce qui est devant le point est le bon objet.',
+    },
+    module: {
+      titre: (nom) => `Module absent de la carte : ${nom}`,
+      conseil:
+        'Vérifier l’orthographe du module, majuscules comprises. Les modules faits pour un ordinateur, comme numpy ou pygame, n’existent pas sur la carte.',
+    },
+    importe: {
+      titre: (nom) => `Nom introuvable dans le module : ${nom}`,
+      conseil:
+        'Vérifier l’orthographe du nom importé, majuscules comprises. Vérifier aussi qu’aucun fichier du projet ne porte le nom d’un module de la carte : il prendrait sa place.',
+    },
+    masque: (fichier) =>
+      `Le projet contient un fichier ${fichier} : c’est lui qui est importé. Vérifier que le nom cherché y existe. Si le module voulu est celui de la carte, renommer ce fichier.`,
+    valeur: {
+      titre: 'Valeur refusée',
+      conseil:
+        'Vérifier que la valeur fait partie de celles que la fonction accepte. Pour int() et float(), le texte doit contenir seulement un nombre.',
+    },
+    zero: {
+      titre: 'Division par zéro',
+      conseil:
+        'Vérifier que le nombre placé après /, // ou % ne vaut pas zéro. Un test avec if permet d’éviter ce cas.',
+    },
+    memoire: {
+      titre: 'Mémoire de la carte pleine',
+      conseil:
+        'Garder moins de données à la fois : listes, textes, images. Vérifier aussi qu’une liste ne grandit pas sans fin dans une boucle.',
+    },
+    avecCode: (titre, code) => `${titre} (code ${code})`,
+    muet: {
+      titre: 'Un composant ne répond pas',
+      conseil:
+        'Vérifier le branchement du composant, son adresse et les broches utilisées. S’il fait partie de la carte, vérifier que ce modèle de carte le possède, puis relancer le programme.',
+    },
+    absent: {
+      titre: 'Fichier introuvable',
+      conseil:
+        'Vérifier le nom du fichier, avec son extension et ses majuscules, et qu’il est bien dans le projet ou sur la carte.',
+    },
+    systeme: {
+      titre: 'La carte n’a pas pu faire cette opération',
+      conseil:
+        'Vérifier les fichiers et les composants utilisés par la ligne indiquée, puis relancer le programme.',
+    },
+    autre: {
+      titre: (type) => `Erreur signalée par Python : ${type}`,
+      message: (message) => `Message de la carte : « ${message} ». Vérifier la ligne indiquée.`,
+      sansMessage: 'La carte ne donne pas de détail. Vérifier la ligne indiquée.',
+    },
+  },
   disposition: 'Disposition',
   panneauGauche: 'Afficher ou masquer le panneau de gauche',
   panneauBas: 'Afficher ou masquer la console',

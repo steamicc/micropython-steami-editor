@@ -869,6 +869,51 @@ h2.section-titre {
   color: #fca5a5;
 }
 
+/* What the error means: it scrolls rather than hide the output, and keeps its title
+   and its button. The text says it is an error, not only the colour. */
+.console-explication {
+  flex: 0 1000 auto;
+  overflow: auto;
+}
+
+.console-explication:not(:empty) {
+  min-height: 52px;
+}
+
+.erreur-encart {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px 12px;
+  padding: 7px 12px;
+  border-left: 4px solid #8a1c1c;
+  background: #fde8e8;
+  color: #8a1c1c;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.erreur-texte {
+  flex: 1 1 300px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.erreur-texte p {
+  margin: 0;
+}
+
+.erreur-texte .erreur-titre {
+  font-weight: 600;
+}
+
+.erreur-encart .bouton {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* 3 lines, before the field below takes more than one. */
 .console-sortie {
   flex: 1 1 76px;

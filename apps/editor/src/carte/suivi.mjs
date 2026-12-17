@@ -7,7 +7,9 @@ const REDEMARRAGE = /soft reboot\r?\n/;
 // has none (pyexec_friendly_repl).
 const FIN =
   /MicroPython [^\r\n]* on \d{4}-\d\d-\d\d; [^\r\n]* with [^\r\n]*\r?\n(?:Type "help\(\)"[^\r\n]*\r?\n)?>>> $/;
-const TRACE = /Traceback \(most recent call last\):\r?\n(?: +[^\r\n]*\r?\n)+[^\s][^\r\n]*\r?\n$/;
+// A trace that ends the output.
+export const TRACE =
+  /Traceback \(most recent call last\):\r?\n(?: +[^\r\n]*\r?\n)+[^\s][^\r\n]*\r?\n$/;
 // The message of the error may have several lines, like an output that follows a
 // trace printed by the program itself. Only after an error does the board flash
 // its LEDs, for 1.5 s, before the banner (boardctrl.c).
@@ -15,7 +17,7 @@ const TRACE_LONGUE =
   /Traceback \(most recent call last\):\r?\n(?: +[^\r\n]*\r?\n)+[^\s][^\r\n]*\r?\n[\s\S]*$/;
 const CLIGNOTEMENT_MS = [1200, 3000];
 // Enough for the trace of a recursion that went too deep.
-const GARDE = 16 * 1024;
+export const GARDE = 16 * 1024;
 
 // ajouter(text, time of arrival) gives { sortie, fin }: the output to show, and
 // at the end { trace, aRetirer }: the Python error or null, and the end of the

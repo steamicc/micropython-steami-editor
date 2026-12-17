@@ -130,7 +130,8 @@ function sessionEnRam(session) {
 
 // Runs the project shown. Possible in read-only or conflict too: a run does
 // not change the project. The project run is kept in the session, as `projet`
-// ({ id, nom }): another one may be on screen when an error arrives.
+// ({ id, nom }): another one may be on screen when an error arrives. `lancement`
+// tells what its errors are about (erreurExpliquee).
 export async function essayerProjet(projet, dependances, lancer = essayer) {
   const { carte, session } = dependances;
   if (vientDeDemarrer(session.etat)) {
@@ -146,7 +147,16 @@ export async function essayerProjet(projet, dependances, lancer = essayer) {
     donnees ? { ...deps, session: sessionEnRam(session) } : deps,
   );
   // Unchanged: refused, another run is being prepared.
-  if (session.jeton !== avant) session.retenir({ projet: { id: projet.id, nom: projet.nom } });
+  if (session.jeton !== avant) {
+    session.retenir({
+      projet: { id: projet.id, nom: projet.nom },
+      lancement: {
+        projet: projet.id,
+        fichiers: projet.fichiers.map((f) => f.nom),
+        enMemoire: true,
+      },
+    });
+  }
   return essai;
 }
 

@@ -332,6 +332,16 @@ test('the project run is kept with the session, not one refused meanwhile', asyn
   assert.deepEqual(session.etat.projet, { id: 'p1', nom: 'Distance' });
 });
 
+test('what was run, and where its files are, is kept for its errors', async () => {
+  const { session, dependances } = preparer();
+  await essayerProjet(PROJET, dependances);
+  assert.deepEqual(session.etat.lancement, {
+    projet: 'p1',
+    fichiers: ['capteurs.py', 'main.py'],
+    enMemoire: true,
+  });
+});
+
 test('the texts of the package get the apostrophes of the editor, between letters only', () => {
   assert.equal(
     adapterTexte("L'installation n'a pas abouti : 'main.py' reste à l'écran."),

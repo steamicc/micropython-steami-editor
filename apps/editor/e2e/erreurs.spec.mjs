@@ -1,0 +1,268 @@
+// The Python errors explained above the output of the console, and their line in the
+// code, over the simulated board.
+import { expect, test } from '@playwright/test';
+import { encoderPartage } from '../src/projet/partage.mjs';
+import { TEXTES } from '../src/textes/fr.mjs';
+import { installerFausseCarte } from './fausseCarte.mjs';
+
+const T = TEXTES.erreurs;
+const bouton = (page, name) => page.getByRole('button', { name, exact: true });
+const sortie = (page) => page.getByRole('region', { name: TEXTES.consoleSortie });
+const encart = (page) => page.getByRole('group', { name: TEXTES.erreurExplication });
+const saisie = (page) => page.getByRole('textbox', { name: TEXTES.saisieEtiquette });
+const ligneRouge = (page) => page.locator('.cm-ligne-erreur');
+const voir = (page, fichier, ligne) => bouton(page, TEXTES.erreurVoir(fichier, ligne));
+
+const trace = (cadres, erreur) =>
+  `Traceback (most recent call last):\n${cadres.map((c) => `  File ${c}\n`).join('')}${erreur}\n`;
+const tracer = (page, ...args) => page.evaluate((t) => window.__carte.tracer(t), trace(...args));
+
+const PRINCIPAL = 'import capteurs\n\nx = 1\nprint(x)\ncapteurs.lire()\necran2.show()\n';
+const CAPTEURS = 'SEUIL = 3\n\ndef lire():\n    return 1 / 0\n';
+const NOM_INCONNU = [['"<stdin>", line 6, in <module>'], "NameError: name 'ecran2' isn't defined"];
+const TYPE_NOM = T.nom.titre('ecran2');
+
+async function ouvrir(page, options, fichiers = {}) {
+  await installerFausseCarte(page, options);
+  const tous = { 'main.py': PRINCIPAL, 'capteurs.py': CAPTEURS, ...fichiers };
+  const projet = {
+    nom: 'Mesures',
+    fichiers: Object.entries(tous).map(([nom, contenu]) => ({ nom, contenu })),
+  };
+  await page.goto(`/#${await encoderPartage(projet)}`);
+  await expect(page.getByRole('tab', { name: 'capteurs.py' })).toBeVisible();
+}
+
+const essayer = (page) => bouton(page, TEXTES.essayer).click();
+
+test('an error in main.py: explained, and a click goes to its line', async ({ page }) => {
+  await ouvrir(page);
+  await tracer(page, ...NOM_INCONNU);
+  await page.getByRole('tab', { name: 'capteurs.py' }).click();
+  await essayer(page);
+  await expect(encart(page)).toContainText(TYPE_NOM);
+  await expect(encart(page)).toContainText(T.nom.conseil('ecran2'));
+  // The error as the board gave it stays under it.
+  await expect(sortie(page)).toContainText('File "<stdin>", line 6, in <module>');
+  await expect(sortie(page).getByText(/NameError/)).toBeInViewport();
+  await expect(ligneRouge(page)).toHaveCount(0);
+
+  await voir(page, 'main.py', 6).click();
+  await expect(page.getByRole('tab', { name: 'main.py' })).toHaveAttribute('aria-selected', 'true');
+  await expect(ligneRouge(page)).toHaveText('ecran2.show()');
+  await expect(page.locator('.cm-activeLine')).toHaveText('ecran2.show()');
+  await expect(page.locator('.cm-content')).toBeFocused();
+});
+
+test('a second click brings the cursor back to the same line', async ({ page }) => {
+  await ouvrir(page);
+  await tracer(page, ...NOM_INCONNU);
+  await essayer(page);
+  await voir(page, 'main.py', 6).click();
+  await expect(page.locator('.cm-activeLine')).toHaveText('ecran2.show()');
+  await page.keyboard.press('Control+Home');
+  await expect(page.locator('.cm-activeLine')).toHaveText('import capteurs');
+  await voir(page, 'main.py', 6).click();
+  await expect(page.locator('.cm-activeLine')).toHaveText('ecran2.show()');
+  await expect(page.locator('.cm-content')).toBeFocused();
+  // From another file too.
+  await page.getByRole('tab', { name: 'capteurs.py' }).click();
+  await expect(ligneRouge(page)).toHaveCount(0);
+  await voir(page, 'main.py', 6).click();
+  await expect(ligneRouge(page)).toHaveText('ecran2.show()');
+});
+
+for (const [action, texte, dossier] of [
+  ['Essayer', TEXTES.essayer, '/ram/'],
+  ['Envoyer', TEXTES.envoyer, ''],
+]) {
+  test(`${action}, an error in a module of the project, with the keyboard`, async ({ page }) => {
+    await ouvrir(page);
+    const premier = action === 'Essayer' ? '<stdin>' : 'main.py';
+    await tracer(
+      page,
+      [`"${premier}", line 5, in <module>`, `"${dossier}capteurs.py", line 4, in lire`],
+      'ZeroDivisionError: divide by zero',
+    );
+    await bouton(page, texte).click();
+    await expect(encart(page)).toContainText(T.zero.titre);
+    await bouton(page, TEXTES.consoleEffacer).focus();
+    await page.keyboard.press('Tab');
+    await expect(voir(page, 'capteurs.py', 4)).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('tab', { name: 'capteurs.py' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    await expect(ligneRouge(page)).toHaveText('    return 1 / 0');
+    await expect(page.locator('.cm-activeLine')).toHaveText('    return 1 / 0');
+  });
+}
+
+test('an error in a module of the board only: explained, without a link', async ({ page }) => {
+  await ouvrir(page);
+  await tracer(page, ['"steami/capteurs.py", line 4, in lire'], 'OSError: [Errno 19] ENODEV');
+  await essayer(page);
+  await expect(encart(page)).toContainText(T.muet.titre);
+  await expect(encart(page).getByRole('button')).toHaveCount(0);
+});
+
+test('an error typed in the console: explained, without a link to main.py', async ({ page }) => {
+  await ouvrir(page);
+  await essayer(page);
+  await expect(page.getByText(TEXTES.programmeTermine)).toBeVisible();
+  await tracer(page, ['"<stdin>", line 1, in <module>'], "NameError: name 'ecran2' isn't defined");
+  await saisie(page).fill('ecran2.show()');
+  await saisie(page).press('Enter');
+  await expect(encart(page)).toContainText(TYPE_NOM);
+  await expect(encart(page).getByRole('button')).toHaveCount(0);
+  // The next line takes it away.
+  await page.evaluate(() => window.__carte.tracer(''));
+  await saisie(page).fill('1+1');
+  await saisie(page).press('Enter');
+  await expect(sortie(page)).toContainText('>>> 1+1\n2\n>>> ');
+  await expect(encart(page)).toHaveCount(0);
+});
+
+test('a program stopped, or that ends by itself: nothing to explain', async ({ page }) => {
+  await ouvrir(page, {}, { 'main.py': "while True: print('tour')" });
+  await essayer(page);
+  await expect(sortie(page)).toContainText('tour');
+  await bouton(page, TEXTES.arreter).click();
+  await expect(page.getByText('Programme arrêté.')).toBeVisible();
+  await expect(encart(page)).toHaveCount(0);
+  // raise KeyboardInterrupt, in the program itself.
+  await page.locator('.cm-content').fill("print('fin')");
+  await tracer(page, ['"<stdin>", line 1, in <module>'], 'KeyboardInterrupt: ');
+  await essayer(page);
+  await expect(sortie(page)).toContainText('KeyboardInterrupt');
+  await expect(encart(page)).toHaveCount(0);
+});
+
+test('the explanation and the red line go with the next run, or with the output', async ({
+  page,
+}) => {
+  await ouvrir(page);
+  await tracer(page, ...NOM_INCONNU);
+  await essayer(page);
+  await voir(page, 'main.py', 6).click();
+  await expect(ligneRouge(page)).toHaveCount(1);
+  await page.evaluate(() => window.__carte.tracer(''));
+  await essayer(page);
+  await expect(page.getByText(TEXTES.programmeTermine)).toBeVisible();
+  await expect(encart(page)).toHaveCount(0);
+  await expect(ligneRouge(page)).toHaveCount(0);
+
+  await tracer(page, ...NOM_INCONNU);
+  await essayer(page);
+  await expect(encart(page)).toBeVisible();
+  // A new run: the line is marked when asked for, not before.
+  await expect(ligneRouge(page)).toHaveCount(0);
+  // Hidden and shown again, it is still there.
+  await page.keyboard.press('Control+j');
+  await expect(encart(page)).toHaveCount(0);
+  await page.keyboard.press('Control+j');
+  await expect(encart(page)).toContainText(TYPE_NOM);
+  await bouton(page, TEXTES.consoleEffacer).click();
+  await expect(encart(page)).toHaveCount(0);
+});
+
+test('the file changed since the run: no error, whatever is gone', async ({ page }) => {
+  const erreurs = [];
+  page.on('pageerror', (e) => erreurs.push(e.message));
+  await ouvrir(page);
+  await tracer(
+    page,
+    ['"<stdin>", line 5, in <module>', '"/ram/capteurs.py", line 4, in lire'],
+    'ZeroDivisionError: divide by zero',
+  );
+  await essayer(page);
+  await expect(voir(page, 'capteurs.py', 4)).toBeVisible();
+  // The line is gone: the file opens.
+  await page.getByRole('tab', { name: 'capteurs.py' }).click();
+  await page.locator('.cm-content').fill('SEUIL = 3');
+  await page.getByRole('tab', { name: 'main.py' }).click();
+  await voir(page, 'capteurs.py', 4).click();
+  await expect(page.getByRole('tab', { name: 'capteurs.py' })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+  await expect(ligneRouge(page)).toHaveCount(0);
+  // The file is gone: the explanation stays, its button goes.
+  await bouton(page, 'Supprimer capteurs.py').click();
+  await bouton(page.getByRole('dialog'), TEXTES.supprimer).click();
+  await expect(page.getByRole('tab', { name: 'capteurs.py' })).toHaveCount(0);
+  await expect(encart(page)).toContainText(T.zero.titre);
+  await expect(encart(page).getByRole('button')).toHaveCount(0);
+  expect(erreurs).toEqual([]);
+});
+
+test('another project on screen: no link into its files', async ({ page }) => {
+  await ouvrir(page);
+  await tracer(page, ...NOM_INCONNU);
+  await essayer(page);
+  await expect(voir(page, 'main.py', 6)).toBeVisible();
+  await bouton(page, TEXTES.nouveau).click();
+  await expect(page.getByRole('tab', { name: 'capteurs.py' })).toHaveCount(0);
+  await expect(encart(page)).toContainText(TYPE_NOM);
+  await expect(encart(page).getByRole('button')).toHaveCount(0);
+});
+
+// WCAG contrast of two "rgb(r, g, b)".
+function contraste(a, b) {
+  const [x, y] = [a, b]
+    .map((c) =>
+      c
+        .match(/\d+/g)
+        .slice(0, 3)
+        .map((v) => v / 255)
+        .map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4))
+        .reduce((n, v, i) => n + v * [0.2126, 0.7152, 0.0722][i], 0),
+    )
+    .sort((m, n) => n - m);
+  return (x + 0.05) / (y + 0.05);
+}
+
+const LONG = `${'une explication du pilote qui ne finit pas, '.repeat(40)}${'x'.repeat(400)}`;
+
+for (const [width, height] of [
+  [1280, 800],
+  [1366, 768],
+  [1280, 620],
+]) {
+  for (const [nom, erreur, ligne] of [
+    ['syntaxe', 'SyntaxError: invalid syntax', 2],
+    ['longue', `MaPanne: ${LONG}`, 4],
+  ]) {
+    test(`${width}×${height}, ${nom}: the title, the button and the output show`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height });
+      await ouvrir(page);
+      await tracer(page, [`"/ram/capteurs.py", line ${ligne}`], erreur);
+      await essayer(page);
+      await expect(page.locator('.erreur-titre')).toBeInViewport({ ratio: 0.99 });
+      await expect(voir(page, 'capteurs.py', ligne)).toBeInViewport({ ratio: 0.99 });
+      await expect(saisie(page)).toBeInViewport({ ratio: 0.99 });
+      const lignes = await sortie(page).evaluate((e) => (e.clientHeight - 16) / 20);
+      expect(lignes).toBeGreaterThanOrEqual(height < 700 ? 2 : 3);
+      const dehors = await encart(page).evaluate((e) => e.scrollWidth - e.clientWidth);
+      expect(dehors).toBeLessThanOrEqual(0);
+      const couleurs = await encart(page).evaluate((e) =>
+        [e, ...e.querySelectorAll('p, button')].map((el) => {
+          let fond = el;
+          while (getComputedStyle(fond).backgroundColor === 'rgba(0, 0, 0, 0)') {
+            fond = fond.parentElement;
+          }
+          return [getComputedStyle(el).color, getComputedStyle(fond).backgroundColor];
+        }),
+      );
+      for (const [texte, fond] of couleurs) {
+        expect(contraste(texte, fond)).toBeGreaterThanOrEqual(4.5);
+      }
+      if (process.env.CAPTURES) {
+        await page.screenshot({ path: `${process.env.CAPTURES}/${width}x${height}-${nom}.png` });
+      }
+    });
+  }
+}

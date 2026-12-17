@@ -103,7 +103,9 @@ export function creerJournal({
 // - remis: the names of the files of the board put back in place, or null;
 // - boucle, reprise, repriseRatee: the program of the board restarts in a loop
 //   (boucle.mjs);
-// - saisie: what is typed in the console (saisie.mjs).
+// - saisie: what is typed in the console (saisie.mjs); traceConsole: the Python
+//   error of its last line, or null;
+// - lancement: the last project run on the board (essayerProjet).
 // surOubli(): the REPL of a connection is forgotten.
 export function sessionAvecJournal(session, journal, { surOubli = () => {} } = {}) {
   return Object.create(session, {
@@ -111,7 +113,7 @@ export function sessionAvecJournal(session, journal, { surOubli = () => {} } = {
       // vider: false keeps the console, with its error, for an action that
       // prints nothing.
       value(id, { tache = null, vider = true } = {}) {
-        const { traceback, flash } = session.etat;
+        const { traceback, traceConsole, flash } = session.etat;
         if (vider) journal.vider();
         const jeton = session.commencer(id);
         session.retenir({
@@ -121,6 +123,7 @@ export function sessionAvecJournal(session, journal, { surOubli = () => {} } = {
           saisie: null,
           remis: null,
           traceback: vider ? null : traceback,
+          traceConsole: vider ? null : traceConsole,
           flash: flash && tache?.type !== 'lecture' ? { ...flash, aJour: false } : flash,
         });
         return jeton;

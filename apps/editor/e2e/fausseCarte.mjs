@@ -24,7 +24,8 @@
 // demarrages, melanges, commandes, resets }, fichiers() (what /flash holds), dossier()
 // (the current directory), debrancher(),
 // rebrancher(), echouer() (the program that runs ends on a Python error),
-// finir() (main.py ends), imprimer(text) }.
+// finir() (main.py ends), imprimer(text), tracer(text) (what the next programs or
+// lines of the console end on: the text of a Python error, '' for none) }.
 // journal.commandes: what the normal REPL ran. journal.melanges: bytes received where a board would take them for something
 // else (a file command while a program runs).
 import epinglage from '../epinglage/firmware.json' with { type: 'json' };
@@ -95,6 +96,7 @@ function simuler(options) {
   let recus = 0;
   let boucle = null;
   let ajout = '';
+  let trace = null;
   let dossier = '/flash';
   // A board that restarts in a loop: the bytes on the wire, with the time when
   // each one arrives, and the ones left in the buffer of the port.
@@ -288,6 +290,10 @@ function simuler(options) {
       return;
     }
     emettre(sortie);
+    if (trace !== null) {
+      invite(trace);
+      return;
+    }
     const erreur = /raise ValueError\('([^']*)'\)/.exec(code);
     if (erreur) {
       const message = erreur[1].replaceAll('\\n', '\r\n');
@@ -328,7 +334,8 @@ function simuler(options) {
     }
     if (somme && !colle) emettre(`${Number(somme[1]) + Number(somme[2])}\r\n`);
     else if (!/:\n\S/.test(texte)) emettre(imprime(texte).repeat(tours));
-    if (/:\n\S/.test(texte))
+    if (trace !== null) emettre(trace);
+    else if (/:\n\S/.test(texte))
       emettre(ERREUR_PYTHON.replace(/ZeroDiv.*/, 'SyntaxError: invalid syntax'));
     else if (texte.includes('1/0')) emettre(ERREUR_PYTHON);
     ps1();
@@ -444,6 +451,7 @@ function simuler(options) {
       boucle = setInterval(tour, 20);
       return undefined;
     }
+    if (trace !== null) return finir(sortie, trace);
     if (code.includes('1/0')) {
       return finir(sortie, ERREUR_PYTHON);
     }
@@ -599,6 +607,9 @@ function simuler(options) {
     // Added to the output of the next programs.
     imprimer(texte) {
       ajout = `${texte}\r\n`;
+    },
+    tracer(texte) {
+      trace = texte.replace(/\r?\n/g, '\r\n');
     },
     echouer() {
       clearInterval(boucle);

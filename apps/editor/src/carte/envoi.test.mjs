@@ -74,6 +74,29 @@ test('a Python error of the program sent is shown as one', async () => {
   assert.equal(session.etat.traceback, trace);
 });
 
+test('what was sent is kept for the errors of the program, once it is on the board', async () => {
+  const { dependances, session } = preparerCarte({
+    fichiers: { 'main.py': 'autre' },
+    sortie: BANNIERE,
+  });
+  await envoyerSurCarte(PROJET, dependances); // the question gets a "no"
+  assert.equal(session.etat.lancement, undefined);
+  // An empty main.py is not sent: the one that runs is not the one of the project.
+  const vide = {
+    ...PROJET,
+    fichiers: [
+      { nom: 'a.py', contenu: '1' },
+      { nom: 'main.py', contenu: '' },
+    ],
+  };
+  await envoyerSurCarte(vide, dependances);
+  assert.deepEqual(session.etat.lancement, {
+    projet: 'p1',
+    fichiers: ['a.py'],
+    enMemoire: false,
+  });
+});
+
 test('Arrêter stops the program sent', async () => {
   const { dependances, ecouteurs, repl, session } = preparerCarte({ sortie: 'tour\r\n' });
   const envoi = envoyerSurCarte(PROJET, dependances);

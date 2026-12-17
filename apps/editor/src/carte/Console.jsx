@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { texteConsole } from '@steamicc/board-connection/deroulement';
+import { EncartErreur } from '../erreurs/EncartErreur.jsx';
 import { TEXTES } from '../textes/fr.mjs';
 import { Saisie } from './Saisie.jsx';
 
@@ -12,8 +13,17 @@ const MARGE_PX = 8;
 // An error that arrives ends this pause: the message under the code says to
 // read it here. generation changes when the console is emptied. The text comes
 // from above the layout (useCarte): hiding the console unmounts this component.
-// saisie: the properties of the line typed for the board.
-export function Console({ generation, enCours, onEffacer, saisie, ...recu }) {
+// saisie: the properties of the line typed for the board. erreur, onVoir: the
+// Python error explained (EncartErreur).
+export function Console({
+  generation,
+  enCours,
+  onEffacer,
+  saisie,
+  erreur = null,
+  onVoir,
+  ...recu
+}) {
   const ref = useRef(null);
   // Where the view was: only going up from there pauses it. A panel that gets
   // smaller also leaves the end out of sight, and must not.
@@ -31,7 +41,8 @@ export function Console({ generation, enCours, onEffacer, saisie, ...recu }) {
     if (!el || fige) return;
     el.scrollTop = el.scrollHeight;
     hauteur.current = el.scrollTop;
-  }, [sortie, traceback, fige]);
+    // The explanation makes the output smaller.
+  }, [sortie, traceback, fige, erreur]);
   const vide = !sortie && !traceback;
   return (
     <section className="console" aria-label={TEXTES.console}>
@@ -44,6 +55,7 @@ export function Console({ generation, enCours, onEffacer, saisie, ...recu }) {
           {TEXTES.consoleEffacer}
         </button>
       </div>
+      <EncartErreur erreur={erreur} onVoir={onVoir} />
       {/* Named and focusable to scroll with the keyboard; not role="log",
           which would read every line of a talkative program. */}
       <pre
