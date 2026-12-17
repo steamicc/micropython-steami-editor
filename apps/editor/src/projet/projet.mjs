@@ -77,3 +77,12 @@ export function modifierFichier(projet, nom, contenu) {
     projet.fichiers.map((f) => (f.nom === nom ? { ...f, contenu } : f)),
   );
 }
+
+// Files with main.py first: created empty when missing.
+export function avecMain(fichiers) {
+  const main = fichiers.find((f) => f.nom === FICHIER_PRINCIPAL) ?? {
+    nom: FICHIER_PRINCIPAL,
+    contenu: '',
+  };
+  return [main, ...fichiers.filter((f) => f.nom !== FICHIER_PRINCIPAL)];
+}
