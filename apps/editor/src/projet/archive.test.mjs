@@ -269,3 +269,16 @@ test('Main.py is the program of the archive, not a second file', () => {
     assert.deepEqual(ignores, []);
   }
 });
+
+test('only the projet.json of the project is out of the count', () => {
+  const fichiers = { 'projet.json': '{}', 'a/projet.json': '{}' };
+  for (let i = 0; i < 49; i += 1) fichiers[`f${i}.py`] = 'x';
+  assert.equal(depuisFichier('x.zip', zip(fichiers)).fichiers.length, 50);
+  fichiers['b/projet.json'] = '{}';
+  assert.throws(() => depuisFichier('x.zip', zip(fichiers)), refus(TEXTES.archiveTropDeFichiers));
+  // In the folder of an archive made by the system, it is the one that counts.
+  const dossier = { 'p/projet.json': '{}' };
+  for (let i = 0; i < 50; i += 1) dossier[`p/f${i}.py`] = 'x';
+  dossier['p/f0.py'] = 'x';
+  assert.doesNotThrow(() => depuisFichier('x.zip', zip(dossier)));
+});

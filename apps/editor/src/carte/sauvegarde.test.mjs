@@ -138,12 +138,41 @@ test('the repair of /flash keeps every content the student had', { skip: !python
   });
 });
 
-test('a repair the board refuses, or stopped, is not taken for done', async () => {
+// The folder of /flash is full: a name that comes back needs a free entry.
+test(
+  'the repair frees the room first, and one refusal does not stop it',
+  { skip: !python },
+  async (t) => {
+    const dossier = mkdtempSync(join(tmpdir(), 'flash-'));
+    t.after(() => rmSync(dossier, { recursive: true }));
+    for (const nom of [
+      'a.py.steami-bak',
+      'refus.py.steami-bak',
+      'z.py.steami-bak',
+      'b.py.steami-tmp',
+    ])
+      writeFileSync(join(dossier, nom), nom);
+    const plein = `import os
+vrai = os.rename
+def rename(a, b):
+    if 'refus' in a or any(n.endswith('-tmp') for n in os.listdir('${dossier}')):
+        raise OSError(13)
+    vrai(a, b)
+os.rename = rename
+`;
+    await reparer({
+      async executer(code) {
+        const r = spawnSync('python3', ['-I', '-c', plein + code.replaceAll('/flash', dossier)]);
+        return { erreur: r.status === 0 ? null : String(r.stderr), arrete: false };
+      },
+    });
+    assert.deepEqual(readdirSync(dossier).sort(), ['a.py', 'refus.py.steami-bak', 'z.py']);
+  },
+);
+
+test('a repair that fails is not fatal; stopped, it is not taken for done', async () => {
   const avec = (resultat) => reparer({ executer: async () => resultat });
-  await assert.rejects(
-    avec({ erreur: 'Traceback\r\nOSError: 5\r\n', arrete: false }),
-    /OSError: 5/,
-  );
+  await avec({ erreur: 'Traceback\r\nOSError: 5\r\n', arrete: false });
   await assert.rejects(avec({ erreur: null, arrete: true }), { name: 'ArretDemande' });
 });
 

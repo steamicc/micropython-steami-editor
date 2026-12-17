@@ -14,7 +14,6 @@ import {
 
 export const TAILLE_MAX_ARCHIVE = 1024 * 1024; // once unpacked
 const NOM_METADONNEES = 'projet.json';
-const METADONNEES = /^(?:[^/]+\/)?projet\.json$/; // maybe in the folder of the archive
 
 export class ErreurArchive extends Error {
   constructor(message) {
@@ -116,10 +115,10 @@ function depuisZip(nom, octets) {
     unzipSync(octets, {
       filter(f) {
         if (f.name.endsWith('/')) return false;
-        // projet.json is not a file of the project.
-        if (!METADONNEES.test(f.name)) entrees += 1;
+        entrees += 1;
         declare += f.originalSize;
-        if (entrees > NB_MAX_FICHIERS) throw new ErreurArchive(TEXTES.archiveTropDeFichiers);
+        // One more: projet.json, looked for below.
+        if (entrees > NB_MAX_FICHIERS + 1) throw new ErreurArchive(TEXTES.archiveTropDeFichiers);
         if (declare > TAILLE_MAX_ARCHIVE) throw new ErreurArchive(TEXTES.archiveTropGrosse);
         noms.push(f.name);
         return false;
@@ -134,6 +133,9 @@ function depuisZip(nom, octets) {
     }
     // Saved by this editor: a file opened from the board is taken back too.
     deLEditeur = noms.includes(prefixe + NOM_METADONNEES);
+    if (noms.length - (deLEditeur ? 1 : 0) > NB_MAX_FICHIERS) {
+      throw new ErreurArchive(TEXTES.archiveTropDeFichiers);
+    }
     const retenu = (n) => {
       if (!n.startsWith(prefixe)) return false;
       const reste = n.slice(prefixe.length);

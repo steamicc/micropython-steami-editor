@@ -1,0 +1,145 @@
+// The screens common in class: everything fits, and the code and the console
+// keep enough lines to work.
+import { expect, test } from '@playwright/test';
+import { TEXTES } from '../src/textes/fr.mjs';
+import { installerFausseCarte } from './fausseCarte.mjs';
+
+const bouton = (page, name) => page.getByRole('button', { name, exact: true });
+const champ = (page) => page.locator('.saisie-champ');
+const NOM_LONG = 'Station météo du lycée : température, humidité et pression';
+
+const lignesConsole = (page) =>
+  page.locator('.console-sortie').evaluate((e) => (e.clientHeight - 16) / 20);
+// Without the margin above the first line.
+const lignesCode = (page) =>
+  page.locator('.cm-scroller').evaluate((e) => (e.clientHeight - 16) / 24);
+
+// One line of header, nothing out of it nor over something else.
+async function verifierBandeau(page) {
+  const r = await page.locator('.bandeau').evaluate((bandeau) => {
+    const boites = [...bandeau.querySelectorAll('.marque, button, .projet-note, .etat-carte')].map(
+      (e) => e.getBoundingClientRect(),
+    );
+    return {
+      hauteur: bandeau.getBoundingClientRect().height,
+      dehors: boites.some((b) => b.left < 0 || b.right > window.innerWidth || b.width === 0),
+      melees: boites.slice(1).some((b, i) => b.left < boites[i].right),
+      // Every text but the name of the project shows whole.
+      coupes: [...bandeau.querySelectorAll('.projet-note, .etat-carte, .projet-actions button')]
+        .filter((e) => e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 1)
+        .map((e) => e.textContent),
+    };
+  });
+  expect(r.hauteur).toBeLessThanOrEqual(57);
+  expect(r).toMatchObject({ dehors: false, melees: false, coupes: [] });
+}
+
+// Every button can be seen whole, once scrolled to.
+async function verifierBoutons(page) {
+  for (const b of await page.getByRole('button').all()) {
+    await b.scrollIntoViewIfNeeded();
+    await expect(b).toBeInViewport({ ratio: 0.99 });
+  }
+}
+
+// Two messages under the code: the program of the board, and its main.py kept.
+async function deuxMessages(page, options) {
+  await installerFausseCarte(page, {
+    fichiers: { 'main.py': "print('un\\ndeux')" },
+    ...options,
+  });
+  await page.goto('/');
+  await page.locator('.cm-content').fill('');
+  await bouton(page, TEXTES.envoyer).click();
+  await expect(page.locator('.message-carte')).toHaveCount(2);
+  await expect(page.locator('.messages-carte')).toContainText('Programme terminé.');
+  await expect(page.locator('.conseil')).toBeVisible();
+}
+
+for (const [width, height] of [
+  [1280, 800],
+  [1366, 768],
+]) {
+  test.describe(`${width}×${height}`, () => {
+    test.use({ viewport: { width, height } });
+
+    test('the header holds on one line, whatever the name and the state', async ({ page }) => {
+      await installerFausseCarte(page, { version: 'v0.1.0', dureeFlash: 4000 });
+      await page.goto('/');
+      await expect(page.locator('.projet-note')).toHaveText(TEXTES.enregistreNavigateur);
+      await verifierBandeau(page);
+      await bouton(page, 'Sans titre').click();
+      await page.getByRole('textbox', { name: TEXTES.nomDuProjet }).fill(NOM_LONG);
+      await page.keyboard.press('Enter');
+      // Cut on the screen only.
+      const nom = bouton(page, NOM_LONG);
+      await expect(nom).toHaveAttribute('title', TEXTES.renommerProjetTitre(NOM_LONG));
+      await verifierBandeau(page);
+      expect((await nom.boundingBox()).width).toBeGreaterThan(120);
+      // The longest state of the board.
+      await bouton(page, 'Essayer').click();
+      await page.getByRole('button', { name: /^Installer MicroPython/ }).click();
+      await expect(page.locator('.etat-carte')).toHaveText(TEXTES.etatsCarte.televersement);
+      await verifierBandeau(page);
+    });
+
+    test('two messages: 6 lines of console, 5 of code, every button', async ({ page }) => {
+      await deuxMessages(page);
+      expect(await lignesConsole(page)).toBeGreaterThanOrEqual(6);
+      expect(await lignesCode(page)).toBeGreaterThanOrEqual(5);
+      // The help in the empty field shows whole.
+      expect(await champ(page).evaluate((e) => e.scrollHeight - e.clientHeight)).toBe(0);
+      for (const m of await page.locator('.message-carte').all()) {
+        await expect(m).toBeInViewport({ ratio: 0.99 });
+      }
+      await verifierBoutons(page);
+    });
+
+    test('two messages and 6 lines typed: 3 lines of console, 5 of code', async ({ page }) => {
+      await deuxMessages(page);
+      await champ(page).fill(Array.from({ length: 6 }, (_, i) => `x${i} = 'é'`).join('\n'));
+      expect(await lignesConsole(page)).toBeGreaterThanOrEqual(3);
+      expect(await lignesCode(page)).toBeGreaterThanOrEqual(5);
+      const { clientHeight, scrollHeight } = await champ(page).evaluate((e) => ({
+        clientHeight: e.clientHeight,
+        scrollHeight: e.scrollHeight,
+      }));
+      expect(scrollHeight).toBeLessThanOrEqual(clientHeight);
+      await verifierBoutons(page);
+    });
+
+    test('a console resized keeps the size chosen, as far as the code allows', async ({ page }) => {
+      await deuxMessages(page);
+      const hauteur = async () => (await page.locator('.console').boundingBox()).height;
+      const poignee = page.locator('.poignee-horizontale');
+      const tirer = async (dy) => {
+        const b = await poignee.boundingBox();
+        await page.mouse.move(b.x + b.width / 2, b.y);
+        await page.mouse.down();
+        await page.mouse.move(b.x + b.width / 2, b.y + dy, { steps: 5 });
+        await page.mouse.up();
+      };
+      const avant = await hauteur();
+      await tirer(100);
+      const petite = await hauteur();
+      expect(Math.abs(avant - 100 - petite)).toBeLessThan(5);
+      // The field shrinks rather than hide the output or go out of the panel.
+      await champ(page).fill('a\nb\nc\nd\ne\nf');
+      await expect(champ(page)).toBeInViewport({ ratio: 0.99 });
+      await page.reload();
+      await expect(page.locator('.console')).toBeVisible();
+      expect(Math.abs((await hauteur()) - petite)).toBeLessThan(10);
+      await tirer(-600);
+      expect(await hauteur()).toBeGreaterThan(avant);
+      expect(await lignesCode(page)).toBeGreaterThanOrEqual(5);
+    });
+  });
+}
+
+test('a very low window still shows the code, the console and the field', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 480 });
+  await deuxMessages(page);
+  await expect(page.locator('.cm-line').first()).toBeInViewport();
+  await expect(champ(page)).toBeInViewport({ ratio: 0.9 });
+  await verifierBandeau(page);
+});

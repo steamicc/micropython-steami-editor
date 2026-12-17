@@ -22,13 +22,25 @@ test('empty storage gives the defaults', () => {
   assert.deepEqual(lirePreferences(stockageFactice()), PREFERENCES_DEFAUT);
 });
 
-test('defaults: three visible panels, sizes 22, 30 and 26', () => {
+test('defaults: three visible panels, the console at its own size', () => {
   assert.deepEqual(PREFERENCES_DEFAUT, {
     gauche: true,
     bas: true,
     droite: true,
-    tailles: { gauche: 22, bas: 30, droite: 26 },
+    tailles: { gauche: 22, bas: null, droite: 26 },
   });
+});
+
+test('the console nobody resized keeps its own size, even saved by an older version', () => {
+  const lire = (bas) =>
+    lirePreferences(
+      stockageFactice({
+        [CLE_PREFERENCES]: JSON.stringify({ version: 1, tailles: { gauche: 22, bas, droite: 26 } }),
+      }),
+    ).tailles.bas;
+  assert.equal(lire(30), null); // the default before
+  assert.equal(lire(null), null);
+  assert.equal(lire(31), 31);
 });
 
 test('corrupted JSON gives the defaults', () => {
@@ -87,7 +99,7 @@ test('a size outside [10, 60] goes back to its default', () => {
     }),
   });
   const prefs = lirePreferences(stockage);
-  assert.deepEqual(prefs.tailles, { gauche: 22, bas: 30, droite: 40 });
+  assert.deepEqual(prefs.tailles, { gauche: 22, bas: null, droite: 40 });
   assert.equal(prefs.gauche, false);
 });
 

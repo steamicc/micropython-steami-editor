@@ -2,7 +2,6 @@
 // erases the whole flash of the board, /flash included. Everything goes through
 // the REPL of the board connection package (listerFichiers, lireFichier).
 import { zipSync } from 'fflate';
-import { ErreurLecteur } from '@steamicc/board-connection/carte-logique';
 import { ArretDemande, ErreurDelai } from '@steamicc/board-connection/repl';
 import { TEXTES } from '../textes/fr.mjs';
 
@@ -15,8 +14,17 @@ const RESERVES = ['.steami-tmp', '.steami-bak'];
 export const estDeTravail = (nom) =>
   RESERVES.some((suffixe) => nom.toLowerCase().endsWith(suffixe));
 
-// Once repaired, none is left but on purpose (see CODE_REPARATION).
-export const visibles = (liste) => liste.filter(({ nom }) => !estDeTravail(nom));
+// The file whose only copy is this backup, or null. The repair leaves none but
+// when the board refuses it: it then shows, and nothing may replace the file.
+export function seuleCopieDe(nom, liste) {
+  const x = /^(.+)\.steami-bak$/i.exec(nom)?.[1];
+  if (!x) return null;
+  const present = liste.some((f) => !f.dossier && f.nom.toLowerCase() === x.toLowerCase());
+  return present ? null : x;
+}
+
+export const visibles = (liste) =>
+  liste.filter(({ nom }) => !estDeTravail(nom) || seuleCopieDe(nom, liste));
 
 export function lisible(nom) {
   return NOM_LISIBLE.test(nom) && nom !== '.' && nom !== '..' && !estDeTravail(nom);
@@ -27,6 +35,8 @@ export function lisible(nom) {
 // only copy of X, and takes its name back; with X, which is then complete, it is
 // out of date. X.steami-tmp never got its place: the project still has it.
 // A folder named X is not a copy of the file: its X.steami-bak stays.
+// The .steami-tmp go first: in a full folder, a name needs the room they take.
+// What the board refuses stays as it is, and the rest is still repaired.
 const CODE_REPARATION = `def _reparer():
     import os
     def genre(p):
@@ -35,7 +45,7 @@ const CODE_REPARATION = `def _reparer():
         except OSError:
             return 0
     noms = os.listdir('/flash')
-    for suffixe in ('.steami-bak', '.steami-tmp'):
+    for suffixe in ('.steami-tmp', '.steami-bak'):
         for n in noms:
             x = n[:-11]
             if not x or n[-11:].lower() != suffixe:
@@ -44,16 +54,21 @@ const CODE_REPARATION = `def _reparer():
             x = '/flash/' + x
             if genre(n) != 1:
                 continue
-            if suffixe == '.steami-tmp' or genre(x) == 1:
-                os.remove(n)
-            elif not genre(x):
-                os.rename(n, x)
+            try:
+                if suffixe == '.steami-tmp' or genre(x) == 1:
+                    os.remove(n)
+                elif not genre(x):
+                    os.rename(n, x)
+            except OSError:
+                pass
 _reparer()
 del _reparer
 `;
 // As the commands of the package; repl.executer itself waits for ever.
 const DELAI_REPARATION_MS = 10_000;
 
+// Never an obstacle to what follows: an error of its code is ignored, for the
+// files must still be listed and saved. Only a stop or a silent board ends it.
 export async function reparer(repl) {
   let minuterie;
   const delai = new Promise((_, rejeter) => {
@@ -63,20 +78,18 @@ export async function reparer(repl) {
     }, DELAI_REPARATION_MS);
   });
   try {
-    const { erreur, arrete } = await Promise.race([
+    const { arrete } = await Promise.race([
       repl.executer(CODE_REPARATION, { interne: true }),
       delai,
     ]);
     if (arrete) throw new ArretDemande();
-    if (erreur)
-      throw new ErreurLecteur(TEXTES.carteReparation(erreur.trim().split(/\r?\n/).at(-1)));
   } finally {
     clearTimeout(minuterie);
   }
 }
 
 // The list of /flash, always read by this way: what it shows, compares or copies
-// is then complete.
+// is then complete (or seuleCopieDe tells what is missing).
 export async function listerFlash(repl) {
   await reparer(repl);
   return repl.listerFichiers('/flash');
@@ -90,9 +103,9 @@ export async function listerFlash(repl) {
 export async function lireFichiersCarte(repl, { surEtape = () => {}, signal } = {}) {
   const fichiers = [];
   const ignores = [];
-  for (const { nom, dossier } of await listerFlash(repl)) {
+  for (const { nom, dossier } of visibles(await listerFlash(repl))) {
     if (dossier || !lisible(nom)) {
-      if (!estDeTravail(nom)) ignores.push(nom);
+      ignores.push(nom);
       continue;
     }
     signal?.throwIfAborted();

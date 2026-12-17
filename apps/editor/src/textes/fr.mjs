@@ -17,7 +17,7 @@ export const TEXTES = {
   versionPreliminaire: 'Version préliminaire : référence, exemples et simulateur arrivent',
   projetSansNom: 'Sans titre',
   nomDuProjet: 'Nom du projet',
-  renommerProjetTitre: 'Renommer le projet',
+  renommerProjetTitre: (nom) => `Renommer le projet « ${nom} »`,
   enregistreNavigateur: 'Enregistré dans ce navigateur seulement',
   enregistrementEnCours: 'Enregistrement…',
   erreurStockage:
@@ -98,6 +98,8 @@ export const TEXTES = {
     ]
       .filter(Boolean)
       .join(' '),
+  envoiSauvegarde: (nom) =>
+    `La carte garde une ancienne version de ${nom}, qu’elle n’a pas pu remettre en place après une écriture interrompue. Rien n’a été envoyé, pour ne pas la perdre. Télécharger puis supprimer un autre fichier de la carte pour faire de la place, puis réessayer.`,
   envoiDossier: (nom) =>
     `La carte contient un dossier nommé ${nom}, comme un fichier du projet : renommer ce fichier, puis réessayer.`,
   envoiPrincipalConserve: 'Le fichier main.py du projet est vide : celui de la carte est conservé.',
@@ -132,9 +134,7 @@ export const TEXTES = {
   cartePerimeeProgramme:
     'La carte a pu changer depuis la lecture de cette liste : l’actualiser une fois le programme arrêté.',
   carteEchange: 'Échange en cours avec la carte…',
-  // detail: the last line of the error of the board.
-  carteReparation: (detail) =>
-    `La carte n’a pas pu terminer une écriture interrompue (${detail}). Débrancher puis rebrancher la carte, puis réessayer.`,
+  carteSauvegarde: 'Ancienne version d’un fichier, gardée après une écriture interrompue',
   carteBinaire: 'Ce type de fichier ne s’ouvre pas dans l’éditeur',
   // The names of the buttons of a file, for screen readers.
   carteNom: {
@@ -201,7 +201,7 @@ export const TEXTES = {
   saisieEtiquette: 'Commande Python pour la carte',
   // Keys: what the line waits for.
   saisieAide: {
-    possible: 'Commande Python, puis Entrée (Maj+Entrée : nouvelle ligne)',
+    possible: 'Commande Python (Maj+Entrée : nouvelle ligne)',
     bloc: 'Suite du bloc, ou Entrée plusieurs fois pour le terminer',
     carte: 'Connecter la carte pour saisir une commande',
     programme: 'Saisie possible une fois le programme arrêté',

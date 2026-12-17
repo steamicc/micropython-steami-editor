@@ -2,7 +2,8 @@ import { useRef, useState } from 'react';
 import { TEXTES } from '../textes/fr.mjs';
 
 // Project name in the header: a click turns it into a field. Enter or leaving
-// the field validates; Escape cancels; an empty name keeps the old one.
+// the field validates; Escape cancels; an empty name keeps the old one. A long
+// name is cut on the screen: it shows whole on hover, and to screen readers.
 export function NomProjet({ nom, modifiable, onRenommer }) {
   const [edition, setEdition] = useState(false);
   const [saisie, setSaisie] = useState('');
@@ -48,7 +49,7 @@ export function NomProjet({ nom, modifiable, onRenommer }) {
       type="button"
       ref={bouton}
       className="projet-nom"
-      title={TEXTES.renommerProjetTitre}
+      title={TEXTES.renommerProjetTitre(nom)}
       disabled={!modifiable}
       onClick={ouvrir}
     >

@@ -16,7 +16,8 @@ export function differee() {
 }
 
 // fichiers: { nom: text }; dossiers: names. avant(action, nom): called before
-// each operation, may reject. version: what steami.version gives; muette: no
+// each operation, may reject. reparationRatee: the board cannot put its files
+// back in order. version: what steami.version gives; muette: no
 // MicroPython. sortie: what the board prints after a restart.
 export function fauxRepl({
   fichiers = {},
@@ -26,6 +27,7 @@ export function fauxRepl({
   muette = false,
   emettre = () => {},
   sortie = '',
+  reparationRatee = false,
 } = {}) {
   const flash = new Map(Object.entries(fichiers));
   const journal = [];
@@ -92,6 +94,7 @@ export function fauxRepl({
       if (!code.includes('_reparer()')) throw new Error('unexpected code');
       await avant('reparer');
       journal.push('reparer');
+      if (reparationRatee) return { erreur: 'OSError: 13\r\n', arrete: false };
       for (const nom of [...flash.keys()]) {
         const suffixe = /\.steami-(?:bak|tmp)$/i.exec(nom)?.[0].toLowerCase();
         if (!suffixe) continue;

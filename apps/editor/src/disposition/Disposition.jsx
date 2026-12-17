@@ -1,9 +1,26 @@
+import { useSyncExternalStore } from 'react';
 import { Group, Panel, Separator } from 'react-resizable-panels';
 import { TAILLE_MAX, TAILLE_MIN } from './preferences.mjs';
 import { TEXTES } from '../textes/fr.mjs';
 
 const MIN = `${TAILLE_MIN}%`;
 const MAX = `${TAILLE_MAX}%`;
+
+// In pixels: lines of text, whatever the screen. 3 lines of output, with a field
+// of 6; or 8 with a field of one.
+const CONSOLE = 276;
+// 5 lines of code, with the buttons above and two messages below. Too much for a
+// low window (as in style.css), where the panels share what there is.
+const EDITEUR = 286;
+const ASSEZ_HAUT = '(min-height: 700px)';
+const abonner = (fn) => {
+  const requete = window.matchMedia(ASSEZ_HAUT);
+  requete.addEventListener('change', fn);
+  return () => requete.removeEventListener('change', fn);
+};
+const assezHaut = () => window.matchMedia(ASSEZ_HAUT).matches;
+const tailleConsole = () =>
+  assezHaut() ? Math.max(CONSOLE, Math.round(window.innerHeight / 4)) : '45%';
 
 function Poignee({ orientation }) {
   return (
@@ -18,13 +35,14 @@ function memoriser(prefs, onTailles, ids) {
     if (!meta.isUserInteraction) return;
     const tailles = {};
     for (const id of ids) {
-      if (id in layout) tailles[id] = Math.round(layout[id]);
+      if (id in layout) tailles[id] = Math.round(layout[id] * 10) / 10;
     }
     onTailles({ ...prefs.tailles, ...tailles });
   };
 }
 
 export function Disposition({ prefs, onTailles, gauche, centre, bas, droite }) {
+  const haut = useSyncExternalStore(abonner, assezHaut);
   return (
     <Group
       orientation="horizontal"
@@ -47,7 +65,7 @@ export function Disposition({ prefs, onTailles, gauche, centre, bas, droite }) {
       )}
       <Panel id="centre" className="panneau" minSize="20%">
         <Group orientation="vertical" onLayoutChanged={memoriser(prefs, onTailles, ['bas'])}>
-          <Panel id="editeur" className="panneau" minSize="20%">
+          <Panel id="editeur" className="panneau" minSize={haut ? EDITEUR : '20%'}>
             {centre}
           </Panel>
           {prefs.bas && (
@@ -56,7 +74,7 @@ export function Disposition({ prefs, onTailles, gauche, centre, bas, droite }) {
               <Panel
                 id="bas"
                 className="panneau"
-                defaultSize={`${prefs.tailles.bas}%`}
+                defaultSize={prefs.tailles.bas === null ? tailleConsole() : `${prefs.tailles.bas}%`}
                 minSize={MIN}
                 maxSize={MAX}
               >

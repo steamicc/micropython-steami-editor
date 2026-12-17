@@ -3,7 +3,7 @@ import { DialogueConfirmation } from '../code/Dialogues.jsx';
 import { TEXTES } from '../textes/fr.mjs';
 import { BoutonCarte } from './BoutonsCarte.jsx';
 import { extensionTexte, tailleLisible } from './fichiersCarte.mjs';
-import { lisible } from './sauvegarde.mjs';
+import { estDeTravail, lisible } from './sauvegarde.mjs';
 
 function Ligne({
   fichier: { nom, taille, dossier },
@@ -26,7 +26,9 @@ function Ligne({
         </span>
       </span>
       {!dossier && !lisible(nom) && (
-        <span className="fichier-carte-note">{TEXTES.carteNomRefuse}</span>
+        <span className="fichier-carte-note">
+          {estDeTravail(nom) ? TEXTES.carteSauvegarde : TEXTES.carteNomRefuse}
+        </span>
       )}
       {!dossier && lisible(nom) && (
         <span className="fichier-carte-actions">

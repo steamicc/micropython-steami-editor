@@ -5,11 +5,15 @@ export const VERSION_PREFERENCES = 1;
 export const TAILLE_MIN = 10;
 export const TAILLE_MAX = 60;
 
+// bas: null until the student resizes the console, which then has the size of
+// Disposition.jsx. 30 was the default before: nobody chose it.
+const ANCIEN_BAS = 30;
+
 export const PREFERENCES_DEFAUT = Object.freeze({
   gauche: true,
   bas: true,
   droite: true,
-  tailles: Object.freeze({ gauche: 22, bas: 30, droite: 26 }),
+  tailles: Object.freeze({ gauche: 22, bas: null, droite: 26 }),
 });
 
 const PANNEAUX = ['gauche', 'bas', 'droite'];
@@ -40,6 +44,7 @@ export function lirePreferences(stockage = globalThis.localStorage) {
       PREFERENCES_DEFAUT.tailles[panneau],
     );
   }
+  if (prefs.tailles.bas === ANCIEN_BAS) prefs.tailles.bas = null;
   return prefs;
 }
 

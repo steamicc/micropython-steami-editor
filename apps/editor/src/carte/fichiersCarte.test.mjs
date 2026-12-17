@@ -277,3 +277,29 @@ test('the board unplugged during a read: said, and the list is gone', async () =
   assert.equal(session.etat.erreur, TEXTES.actionPerdue);
   assert.equal(session.etat.etape, 'fini');
 });
+
+test('the repair fails: the files are still listed, copied and deleted', async () => {
+  const { dependances, repl, session } = preparerCarte({
+    fichiers: {
+      'a.py': 'a',
+      'a.py.steami-bak': 'vieux',
+      'b.py': 'b',
+      'main.py.steami-bak': 'seule copie',
+      'c.py.steami-tmp': 'reste',
+    },
+    reparationRatee: true,
+  });
+  await listerCarte(dependances);
+  assert.equal(session.etat.erreur, null);
+  // The backup that is the only copy of its file shows, the others do not.
+  assert.deepEqual(
+    session.etat.flash.liste.map((f) => f.nom),
+    ['a.py', 'b.py', 'main.py.steami-bak'],
+  );
+  const { zip, ignores } = await toutLire(dependances);
+  assert.deepEqual(Object.keys(unzipSync(zip)), ['a.py', 'b.py']);
+  assert.deepEqual(ignores, ['main.py.steami-bak']);
+  await supprimerDeLaCarte('b.py', dependances);
+  assert.equal(session.etat.message, TEXTES.carteSupprime('b.py'));
+  assert.equal(repl.flash.has('b.py'), false);
+});

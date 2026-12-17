@@ -8,7 +8,7 @@ import { lireEnvoi, retenirEnvoi } from './envoisConnus.mjs';
 import { ID_EDITEUR } from './essai.mjs';
 import { empreinte } from './firmware.mjs';
 import { redemarrerEtSuivre } from './suivi.mjs';
-import { listerFlash } from './sauvegarde.mjs';
+import { listerFlash, seuleCopieDe } from './sauvegarde.mjs';
 import { lancerTache, relireListe, texteErreur } from './tache.mjs';
 
 const octetsDe = (texte) => new TextEncoder().encode(texte);
@@ -65,6 +65,12 @@ export async function fichiersRemplaces(projet, repl, liste, { connu, continuer 
   for (const { nom, contenu } of enOrdre(projet)) {
     // /flash is FAT: Capteurs.py and capteurs.py are the same file.
     const present = liste.find((f) => f.nom.toLowerCase() === nom.toLowerCase());
+    // Its backup could not take its name back, and cannot be read: writing the
+    // file would delete it, so nothing is sent.
+    const copie = liste
+      .map((f) => seuleCopieDe(f.nom, liste))
+      .find((x) => x?.toLowerCase() === nom.toLowerCase());
+    if (copie && !present?.dossier) throw new ErreurLecteur(TEXTES.envoiSauvegarde(copie));
     if (!present) continue;
     if (present.dossier) throw new ErreurLecteur(TEXTES.envoiDossier(present.nom));
     if (!continuer()) break;

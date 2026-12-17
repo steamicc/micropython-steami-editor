@@ -66,8 +66,21 @@ button:focus-visible,
   border-bottom: 1px solid var(--bordure);
 }
 
-.bandeau-espace {
+.bandeau > * {
+  flex: none;
+}
+
+.bandeau > .bandeau-espace {
   flex: 1;
+}
+
+/* From the width of the screens of the classes, a single line: the project
+   gives way, its name cut and the note under it on two lines. */
+@media (min-width: 1280px) {
+  .bandeau {
+    flex-wrap: nowrap;
+    column-gap: 12px;
+  }
 }
 
 .marque {
@@ -102,7 +115,10 @@ button:focus-visible,
   color: var(--gris);
 }
 
-.projet {
+.bandeau > .projet {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -111,6 +127,10 @@ button:focus-visible,
 }
 
 .projet-nom {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   height: var(--cible);
   padding: 0 8px;
   border-radius: 6px;
@@ -131,6 +151,7 @@ button:focus-visible,
 .projet-champ {
   height: var(--cible);
   width: 220px;
+  min-width: 0;
   padding: 0 8px;
   border: 1px solid var(--accent);
   border-radius: 6px;
@@ -140,7 +161,9 @@ button:focus-visible,
 }
 
 .projet-note {
+  min-width: 124px;
   font-size: 12px;
+  line-height: 16px;
   color: var(--gris);
 }
 
@@ -481,8 +504,9 @@ button:focus-visible,
   font-weight: 500;
 }
 
+/* The code keeps some lines, and long messages scroll: 2 in a low window. */
 .volet-code {
-  flex: 1;
+  flex: 1 0 76px;
   min-height: 0;
 }
 
@@ -517,10 +541,17 @@ button:focus-visible,
   visibility: visible;
 }
 
+/* 5 lines, the same limit as in Disposition.jsx. */
+@media (min-height: 700px) {
+  .volet-code {
+    flex-basis: 164px;
+  }
+}
+
 /* State of the board, under the code */
 
 .messages-carte {
-  flex: none;
+  flex: 0 1 auto;
   max-height: 40%;
   overflow: auto;
 }
@@ -799,8 +830,9 @@ h2.section-titre {
   color: #fca5a5;
 }
 
+/* 3 lines, before the field below takes more than one. */
 .console-sortie {
-  flex: 1;
+  flex: 1 1 76px;
   min-height: 0;
   margin: 0;
   white-space: pre-wrap;
@@ -817,7 +849,8 @@ h2.section-titre {
 /* The line typed for the board, under its output */
 
 .saisie {
-  flex: none;
+  flex: 0 1000 auto;
+  min-height: 45px;
   display: flex;
   align-items: center;
   gap: 4px;
@@ -836,6 +869,7 @@ h2.section-titre {
   flex: 1;
   min-width: 0;
   min-height: var(--cible);
+  max-height: 100%;
   padding: 7px 8px;
   border: 1px solid var(--bordure-champ);
   border-radius: 6px;
@@ -851,6 +885,7 @@ h2.section-titre {
 }
 
 .saisie-champ::placeholder {
+  white-space: nowrap;
   color: var(--gris);
   opacity: 1;
 }

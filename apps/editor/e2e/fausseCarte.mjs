@@ -8,8 +8,10 @@
 // file), dureeEcriture (ms, to write one piece of a file), placeFlash (bytes
 // that /flash can hold), autonome (main.py starts when the board is connected),
 // dureeDemarrage (ms, during which a board that starts hears nothing).
-// /flash is FAT: the case of the names does not count, and a file is never
-// renamed over another one. The normal REPL follows shared/readline/readline.c
+// /flash is FAT: the case of the names does not count. Stricter than the
+// board on purpose: its FAT lets a file be renamed over another one, which it
+// replaces; here that is refused, for the editor must never count on it.
+// The normal REPL follows shared/readline/readline.c
 // and shared/runtime/pyexec.c: only the characters from 32 to 126 are kept.
 // window.__carte: { journal: { codes, flashs, connexions, lectures, ecritures,
 // demarrages, melanges, commandes }, fichiers() (what /flash holds), debrancher(),

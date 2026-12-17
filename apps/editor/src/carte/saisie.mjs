@@ -47,7 +47,12 @@ export const nettoyer = (texte) => texte.replace(/\r\n?/g, '\n').replace(CONTROL
 
 // eslint-disable-next-line no-control-regex
 const HORS_ASCII = /[^\x00-\x7f]/;
-const DEBUT_DE_BLOC = /:\s*(?:#.*)?$/;
+// A line that MicroPython would go on with (mp_repl_continue_with_input) and that
+// has nothing after its ":", strings and comment left out.
+const MOT_DE_BLOC = /^\s*(?:if|while|for|try|with|def|class|async)\b/;
+const CHAINES = /'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"/g;
+const commenceUnBloc = (ligne) =>
+  MOT_DE_BLOC.test(ligne) && /:\s*$/.test(ligne.replace(CHAINES, '').replace(/#.*$/, ''));
 
 const dormir = (ms) => new Promise((resoudre) => setTimeout(resoudre, ms));
 
@@ -261,7 +266,7 @@ export function creerSaisie({ carte, session, journal, creerRepl, attendre = dor
     const { saisie } = session.etat;
     if (saisie === 'commande') return TEXTES.saisieRefusReponse;
     if (saisie === 'bloc') return TEXTES.saisieRefusBloc;
-    return !lignes && DEBUT_DE_BLOC.test(texte) ? TEXTES.saisieRefusDebut : null;
+    return !lignes && commenceUnBloc(texte) ? TEXTES.saisieRefusDebut : null;
   }
 
   // One at a time: typed while the prompt is looked for, or while another line

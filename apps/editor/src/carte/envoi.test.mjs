@@ -105,10 +105,8 @@ test('just after the restart, the stop waits for the board to listen', async () 
   ]);
   await envoi;
   assert.ok(delai >= 55, `${delai} ms`);
-  assert.deepEqual(
-    fins.map((f) => f.fin),
-    ['lance', 'occupe'],
-  );
+  // Either of the two: their waits end in the same millisecond or so.
+  assert.deepEqual(fins.map((f) => f.fin).sort(), ['lance', 'occupe']);
   assert.equal(session.etat.message, 'Programme terminé.');
 });
 
@@ -383,4 +381,30 @@ test('Essayer is refused while the files are on their way', async () => {
   attente.resoudre();
   await envoi;
   assert.equal(ecritures(repl).length, 2);
+});
+
+test('the repair fails: the only copy of a file is never replaced in silence', async () => {
+  const { dependances, questions, repl, session } = preparerCarte({
+    fichiers: { 'MAIN.py.steami-bak': 'programme' },
+    reparationRatee: true,
+    reponse: 'oui',
+    ...fini,
+  });
+  await envoyerSurCarte(PROJET, dependances);
+  assert.deepEqual(ecritures(repl), []);
+  assert.deepEqual(questions, []);
+  assert.ok(session.etat.erreur.startsWith(TEXTES.envoiSauvegarde('MAIN.py')));
+  assert.equal(repl.flash.get('MAIN.py.steami-bak'), 'programme');
+});
+
+test('the repair fails for a file that is not in the project: it is sent', async () => {
+  const { dependances, repl, session } = preparerCarte({
+    fichiers: { 'autre.py.steami-bak': 'x', 'main.py': 'import capteurs' },
+    reparationRatee: true,
+    ...fini,
+  });
+  await envoyerSurCarte(PROJET, dependances);
+  assert.equal(session.etat.message, 'Programme terminé.');
+  assert.equal(repl.flash.get('autre.py.steami-bak'), 'x');
+  assert.equal(repl.flash.get('capteurs.py'), 'SEUIL = "°"');
 });

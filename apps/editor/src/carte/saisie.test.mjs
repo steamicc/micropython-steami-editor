@@ -132,6 +132,25 @@ test('a block cannot start with an accent on its first line alone', async () => 
   assert.deepEqual(ecrits, []);
 });
 
+test('a ":" at the end of a comment or of a text does not start a block', async () => {
+  for (const texte of [
+    'x = 1  # durée :',
+    'print("durée :")  # é :',
+    'for c in "été": print(c)  # à voir :',
+    'for c in "é#:": print(c)',
+  ]) {
+    const p = preparer();
+    const executes = modeCollage(p);
+    assert.equal(await p.saisie.envoyerLigne(texte), true, texte);
+    assert.deepEqual(executes, [texte]);
+  }
+  for (const texte of ['if x == "é#":', "while 'é':  # : et", 'async def f(a="é") :']) {
+    const p = preparer();
+    assert.equal(await p.saisie.envoyerLigne(texte), false, texte);
+    assert.equal(p.session.etat.erreur, TEXTES.saisieRefusDebut);
+  }
+});
+
 test('the control characters of a paste do not reach the board', async () => {
   const { ecrits, saisie } = preparer();
   await saisie.envoyerLigne('a\x01\x04\x1b\x7f\x00b');
