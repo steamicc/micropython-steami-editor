@@ -25,16 +25,130 @@ test('the first line opens the prompt, then its answer is shown', async () => {
   assert.equal(journal.texte, '>>> 1+1\n2\n>>> ');
   assert.equal(session.etat.saisie, 'prete');
   // The prompt is already there for the next one.
-  await saisie.envoyerLigne('"é"');
+  await saisie.envoyerLigne('2+2');
   assert.deepEqual(repl.journal, ['interrompre']);
-  assert.equal(ecrits.join(''), '1+1\r"é"\r');
+  assert.equal(ecrits.join(''), '1+1\r2+2\r');
 });
 
 test('a block in progress ends at its prompt, indented or not', async () => {
   const { emettre, saisie, session } = preparer();
   await saisie.envoyerLigne('for i in range(3):');
   emettre('for i in range(3):\r\n...     ');
-  assert.equal(session.etat.saisie, 'prete');
+  assert.equal(session.etat.saisie, 'bloc');
+});
+
+// The paste mode of pyexec_friendly_repl: every byte is echoed, and nothing
+// runs before Ctrl-D. perdre(n): the nth byte is lost on the way.
+function modeCollage({ carte, ecrits, emettre }, { perdre = -1, sourde = false } = {}) {
+  let colle = null;
+  let n = 0;
+  const executes = [];
+  carte.ecrireSerie = async (octets) => {
+    ecrits.push(String.fromCharCode(...octets));
+    for (const o of octets) {
+      if (colle === null) {
+        if (o === 5 && !sourde) {
+          colle = [];
+          emettre('\r\npaste mode; Ctrl-C to cancel, Ctrl-D to finish\r\n=== ');
+        }
+      } else if (o === 4 || o === 3) {
+        if (o === 4) executes.push(new TextDecoder().decode(Uint8Array.from(colle)));
+        colle = null;
+        emettre(o === 4 ? '\r\nréponse\r\n>>> ' : '\r\n>>> ');
+      } else if (n++ !== perdre) {
+        colle.push(o);
+        emettre(o === 13 ? '\r\n=== ' : Uint8Array.of(o));
+      }
+    }
+  };
+  return executes;
+}
+
+test('accents go by the paste mode, which does not show', async () => {
+  const p = preparer();
+  const executes = modeCollage(p);
+  assert.equal(await p.saisie.envoyerLigne('print("température °")'), true);
+  assert.deepEqual(executes, ['print("température °")']);
+  assert.equal(p.journal.texte, '>>> print("température °")\nréponse\n>>> ');
+  assert.equal(p.session.etat.saisie, 'prete');
+});
+
+test('several lines go together, and show as they were typed', async () => {
+  const p = preparer();
+  const executes = modeCollage(p);
+  assert.equal(await p.saisie.envoyerLigne('for i in range(2):\n\tprint(i)\n\n'), true);
+  assert.deepEqual(executes, ['for i in range(2):\r\tprint(i)']);
+  assert.equal(p.journal.texte, '>>> for i in range(2):\n... \tprint(i)\nréponse\n>>> ');
+});
+
+test('a single line pasted with its line end is a line like another', async () => {
+  const { ecrits, saisie } = preparer();
+  await saisie.envoyerLigne('1+1\r\n');
+  assert.equal(ecrits.join(''), '1+1\r');
+});
+
+test('a byte lost on the way: nothing runs, and it is said', async () => {
+  const p = preparer();
+  const executes = modeCollage(p, { perdre: 3 });
+  assert.equal(await p.saisie.envoyerLigne('x = "é"'), false);
+  assert.deepEqual(executes, []);
+  assert.equal(p.ecrits.at(-1), '\x03');
+  assert.equal(p.session.etat.erreur, TEXTES.saisieCollageEchec);
+  assert.equal(p.session.etat.saisie, null);
+  assert.equal(p.ecouteurs.size, 0);
+});
+
+test('no paste mode (the prompt was the one of a program): nothing is typed', async () => {
+  const p = preparer();
+  modeCollage(p, { sourde: true });
+  assert.equal(await p.saisie.envoyerLigne('é'), false);
+  assert.deepEqual(p.ecrits, ['\x05', '\x03']);
+  assert.equal(p.session.etat.erreur, TEXTES.saisieCollageEchec);
+});
+
+test('accents and several lines: refused in a block and for input()', async () => {
+  const { ecrits, emettre, saisie, session } = preparer();
+  await saisie.envoyerLigne('for i in range(2):');
+  // The board runs something, or waits for an answer.
+  for (const texte of ['Zoé', 'a\nb']) {
+    session.retenir({ erreur: null });
+    assert.equal(await saisie.envoyerLigne(texte), false);
+    assert.equal(session.etat.erreur, TEXTES.saisieRefusReponse);
+  }
+  emettre('for i in range(2):\r\n...     ');
+  for (const texte of ['print("é")', 'a\nb']) {
+    session.retenir({ erreur: null });
+    assert.equal(await saisie.envoyerLigne(texte), false);
+    assert.equal(session.etat.erreur, TEXTES.saisieRefusBloc);
+  }
+  assert.equal(ecrits.join(''), 'for i in range(2):\r');
+  assert.equal(session.etat.saisie, 'bloc');
+});
+
+test('a block cannot start with an accent on its first line alone', async () => {
+  const { ecrits, saisie, session } = preparer();
+  assert.equal(await saisie.envoyerLigne('for c in "été":  # é'), false);
+  assert.equal(session.etat.erreur, TEXTES.saisieRefusDebut);
+  assert.deepEqual(ecrits, []);
+});
+
+test('the control characters of a paste do not reach the board', async () => {
+  const { ecrits, saisie } = preparer();
+  await saisie.envoyerLigne('a\x01\x04\x1b\x7f\x00b');
+  assert.equal(ecrits.join(''), 'ab\r');
+});
+
+test('the spaces typed over the automatic ones: no odd character, even cut', async () => {
+  const { emettre, journal, saisie, session } = preparer();
+  await saisie.envoyerLigne('for i in range(2):');
+  emettre('for i in range(2):\r\n...     ');
+  await saisie.envoyerLigne('    x');
+  emettre('\b\b\b\x1b');
+  emettre('[K   x\r\n... ');
+  assert.equal(journal.texte, '>>> for i in range(2):\n...     x\n... ');
+  emettre('abcdefgh\x1b[6Dz');
+  assert.equal(journal.texte, '>>> for i in range(2):\n...     x\n... abz');
+  assert.equal(session.etat.saisie, 'commande');
 });
 
 test('a long line goes by small pieces', async () => {
@@ -135,4 +249,12 @@ test('the board leaves: the typing is over', async () => {
   assert.equal(session.etat.saisie, null);
   emettre('reste');
   assert.equal(ecouteurs.size, 0);
+});
+
+test('lines sent while the first one looks for the prompt go after it, in order', async () => {
+  const { ecrits, repl, saisie } = preparer();
+  const fins = await Promise.all(['a', 'b', 'c'].map((t) => saisie.envoyerLigne(t)));
+  assert.deepEqual(fins, [true, true, true]);
+  assert.equal(ecrits.join(''), 'a\rb\rc\r');
+  assert.deepEqual(repl.journal, ['interrompre']);
 });

@@ -155,6 +155,31 @@ test('a file deleted: the list is read again', async () => {
   assert.equal(session.etat.message, TEXTES.carteSupprime('a.py'));
 });
 
+test('a deletion never connects a board: it could be another one', async () => {
+  const { dependances, repl, session } = preparerCarte({
+    fichiers: { 'a.py': 'a' },
+    connectee: false,
+  });
+  await supprimerDeLaCarte('a.py', dependances);
+  assert.deepEqual(repl.journal, []);
+  assert.equal(session.etat.erreur, TEXTES.actionPerdue);
+  assert.ok(repl.flash.has('a.py'));
+});
+
+test('a file reduced to its backup shows again, and is in the archive', async () => {
+  const fichiers = { 'main.py.steami-bak': 'programme', 'b.py.steami-tmp': 'reste' };
+  const { dependances, repl, session } = preparerCarte({ fichiers });
+  await listerCarte(dependances);
+  assert.deepEqual(
+    session.etat.flash.liste.map((f) => f.nom),
+    ['main.py'],
+  );
+  assert.deepEqual(Object.fromEntries(repl.flash), { 'main.py': 'programme' });
+  const autre = preparerCarte({ fichiers });
+  const { zip } = await toutLire(autre.dependances);
+  assert.deepEqual(Object.keys(unzipSync(zip)), ['main.py']);
+});
+
 test('a deletion refused by the board: its message, and the list is read again', async () => {
   const { dependances, session } = preparerCarte({
     fichiers: { 'a.py': 'a' },

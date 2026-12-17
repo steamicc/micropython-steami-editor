@@ -156,8 +156,9 @@ export function replSuivi({ ecrire, ecouter }, session) {
   });
   return {
     ...repl,
-    async executer(code, options) {
-      lancement = true;
+    // interne: code of the editor, not the program of the student.
+    async executer(code, { interne = false, ...options } = {}) {
+      lancement = !interne;
       try {
         return await repl.executer(code, options);
       } finally {

@@ -3,8 +3,10 @@ import { test } from 'node:test';
 import { PROGRAMME_DEPART, TEXTES } from '../textes/fr.mjs';
 import {
   ajouterFichier,
+  avecMain,
   avecSuffixe,
   modifierFichier,
+  nomDeCarteValide,
   nomFichierValide,
   nouveauProjet,
   renommerFichier,
@@ -125,4 +127,27 @@ test('a suffix is added after shortening the name, so the total stays within 100
   for (let i = 0; i < 5; i += 1) nom = avecSuffixe(nom, '(copie)');
   assert.ok(nom.length <= 100);
   assert.ok(nom.endsWith('(copie)'));
+});
+
+test('avecMain takes main.py whatever its case, and gives it its name', () => {
+  const autre = { nom: 'a.py', contenu: 'a' };
+  assert.deepEqual(avecMain([autre, { nom: 'Main.PY', contenu: 'm' }]), [
+    { nom: 'main.py', contenu: 'm' },
+    autre,
+  ]);
+  // Two of them (an old project): the exact one, and the other is kept.
+  const deux = [
+    { nom: 'Main.py', contenu: 'M' },
+    { nom: 'main.py', contenu: 'm' },
+  ];
+  assert.deepEqual(avecMain(deux), [deux[1], deux[0]]);
+});
+
+test('a file name has at most 100 characters', () => {
+  const nom = (n) => `${'a'.repeat(n - 3)}.py`;
+  assert.equal(nomDeCarteValide(nom(100)), true);
+  assert.equal(nomDeCarteValide(nom(101)), false);
+  // The same for a name typed: a link would refuse it.
+  assert.equal(nomFichierValide(nom(100), null), null);
+  assert.equal(nomFichierValide(nom(101), null), TEXTES.erreurNomFichierLong);
 });

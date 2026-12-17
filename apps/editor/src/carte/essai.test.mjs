@@ -365,6 +365,11 @@ test('the start of the program is the Ctrl-D that ends its code', async () => {
   await repl.executer('x = 1');
   assert.deepEqual(ecrits.at(-1), [4]);
   assert.equal(session.etat.programmeParti, true);
+
+  // Code of the editor itself is not the program.
+  session.retenir({ programmeParti: false });
+  await repl.executer('x = 1', { interne: true });
+  assert.equal(session.etat.programmeParti, false);
 });
 
 test('stopped before the program left: the run is cancelled, not the program stopped', async () => {

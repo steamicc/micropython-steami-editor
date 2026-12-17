@@ -37,6 +37,7 @@ export const TEXTES = {
   erreurNomVide: 'Le nom du fichier est vide.',
   erreurNomFichier:
     'Nom de fichier invalide : utiliser des lettres sans accent, des chiffres et le tiret bas (_), sans espace, sans chiffre au début, et finir par .py (exemple : capteurs.py).',
+  erreurNomFichierLong: 'Nom trop long : 100 caractères au plus.',
   erreurNomDoublon: 'Un fichier porte déjà ce nom (les majuscules ne comptent pas).',
   erreurTropDeFichiers: 'Un projet ne peut pas contenir plus de 50 fichiers.',
   erreurNomProjetLong: 'Le nom du projet ne peut pas dépasser 100 caractères.',
@@ -99,13 +100,14 @@ export const TEXTES = {
       .join(' '),
   envoiDossier: (nom) =>
     `La carte contient un dossier nommé ${nom}, comme un fichier du projet : renommer ce fichier, puis réessayer.`,
+  envoiPrincipalConserve: 'Le fichier main.py du projet est vide : celui de la carte est conservé.',
+  envoiDoublon: (a, b) =>
+    `Envoi impossible : les noms ${a} et ${b} désignent le même fichier sur la carte. Renommer ou supprimer l’un des deux, puis réessayer.`,
   confirmerEnvoiTitre: 'Remplacer des fichiers de la carte',
   confirmerEnvoi: (noms) =>
     noms.length === 1
       ? `La carte contient déjà un fichier ${noms[0]} différent de celui du projet. L’envoi le remplacera.`
       : `La carte contient déjà des fichiers différents de ceux du projet : ${noms.join(', ')}. L’envoi les remplacera.`,
-  confirmerEnvoiVide:
-    'Attention : le fichier main.py du projet est vide. Après l’envoi, la carte n’aura plus de programme à lancer au démarrage.',
   confirmerEnvoiTelecharger: 'Télécharger d’abord',
   confirmerEnvoiLance: (nom) =>
     `Le téléchargement de ${nom} est lancé : vérifier qu’il est bien enregistré avant de remplacer.`,
@@ -129,6 +131,10 @@ export const TEXTES = {
   cartePerimee: 'La carte a pu changer depuis la lecture de cette liste : l’actualiser.',
   cartePerimeeProgramme:
     'La carte a pu changer depuis la lecture de cette liste : l’actualiser une fois le programme arrêté.',
+  carteEchange: 'Échange en cours avec la carte…',
+  // detail: the last line of the error of the board.
+  carteReparation: (detail) =>
+    `La carte n’a pas pu terminer une écriture interrompue (${detail}). Débrancher puis rebrancher la carte, puis réessayer.`,
   carteBinaire: 'Ce type de fichier ne s’ouvre pas dans l’éditeur',
   // The names of the buttons of a file, for screen readers.
   carteNom: {
@@ -195,11 +201,20 @@ export const TEXTES = {
   saisieEtiquette: 'Commande Python pour la carte',
   // Keys: what the line waits for.
   saisieAide: {
-    possible: 'Commande Python, puis Entrée',
+    possible: 'Commande Python, puis Entrée (Maj+Entrée : nouvelle ligne)',
+    bloc: 'Suite du bloc, ou Entrée plusieurs fois pour le terminer',
     carte: 'Connecter la carte pour saisir une commande',
     programme: 'Saisie possible une fois le programme arrêté',
     occupee: 'Échange en cours avec la carte…',
   },
+  saisieRefusReponse:
+    'La commande en cours n’est pas terminée : la carte n’accepte qu’une ligne sans accent ni caractère spécial. Modifier la ligne, ou attendre la fin de la commande.',
+  saisieRefusBloc:
+    'Un bloc est commencé : la carte n’y accepte qu’une ligne sans accent ni caractère spécial. Pour en utiliser, interrompre ce bloc avec Ctrl-C, puis saisir le bloc entier (Maj+Entrée : nouvelle ligne).',
+  saisieRefusDebut:
+    'Cette ligne commence un bloc et contient un accent ou un caractère spécial : saisir le bloc entier (Maj+Entrée : nouvelle ligne), puis Entrée.',
+  saisieCollageEchec:
+    'La carte n’a pas bien reçu la commande : elle n’a pas été lancée. Réessayer.',
   saisieCtrlC: 'Interrompre la commande en cours',
   saisieCtrlD: 'Redémarrer la carte et lancer son programme main.py',
   consoleEnPause: 'affichage en pause : revenir en bas pour suivre la sortie',

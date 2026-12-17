@@ -15,7 +15,7 @@ import {
   laisserDemarrer,
   vientDeDemarrer,
 } from './essai.mjs';
-import { visibles } from './sauvegarde.mjs';
+import { listerFlash, visibles } from './sauvegarde.mjs';
 
 export const texteErreur = (err) =>
   adapterTexte(traduireMessageCarte(messageFrancais(err, 'ecriture')), true);
@@ -25,7 +25,7 @@ export const texteErreur = (err) =>
 export async function relireListe({ repl, changer }, apres) {
   if (apres instanceof ErreurDelai) return;
   try {
-    const liste = await repl.listerFichiers('/flash');
+    const liste = await listerFlash(repl);
     changer({ flash: { liste: visibles(liste), aJour: true } });
   } catch {
     // The old list stays, marked as old.
@@ -53,6 +53,11 @@ export async function lancerTache(
   const etats = { etatCarte: carte.etat, etatSession: session.etat };
   // A click may come before the buttons are greyed.
   if (type === 'envoi' ? carteOccupee(etats) : !fichiersPossibles(etats)) {
+    return { fin: 'occupe', valeur: null };
+  }
+  // The file was chosen on the board of before, which may not be the next one.
+  if (type === 'suppression' && !carte.etat.connectee) {
+    session.retenir({ message: null, erreur: TEXTES.actionPerdue });
     return { fin: 'occupe', valeur: null };
   }
   let jeton = null;

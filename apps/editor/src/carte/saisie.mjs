@@ -4,12 +4,20 @@
 //
 // session.etat.saisie: null; 'ouverture' (prompt being looked for) and
 // 'ecriture' (line on its way), during which nothing else can start;
-// 'commande' (the board runs the line); 'prete' (at its prompt).
+// 'commande' (the board runs the line); 'prete' (at its prompt); 'bloc' (at the
+// prompt of the rest of a block).
+//
+// readline() of MicroPython drops, without a word, every character beyond ASCII.
+// Such a line, like several lines at once, goes by the paste mode instead
+// (pyexec_friendly_repl: Ctrl-E, the text, Ctrl-D), which keeps every byte. It
+// only exists at ">>> ", and does not show the value of an expression.
+import { ErreurLecteur } from '@steamicc/board-connection/carte-logique';
 import { texteErreur } from './tache.mjs';
 import { TEXTES } from '../textes/fr.mjs';
 import { ID_EDITEUR, saisiePossible } from './essai.mjs';
 import { redemarrerEtSuivre } from './suivi.mjs';
 
+const encodeur = new TextEncoder();
 const INVITE = '>>> ';
 // The normal REPL has no flow control, and echoes each character.
 const PAQUET = 32;
@@ -19,15 +27,32 @@ const CALME_MS = 100;
 // A board that has just restarted misses the first Ctrl-C.
 const ESSAIS = 4;
 
-// ">>> ", or "... " with the indentation that MicroPython adds.
-const A_L_INVITE = /(?:>>> |(?:^|\n)\.\.\. *)$/;
+// "... " comes with the indentation that MicroPython adds.
+const INVITE_BLOC = /(?:^|\n)\.\.\. *$/;
+// What readline() sends to correct its line: cursor back, then erase to the end
+// of the line. The cursor only goes back for that.
 // eslint-disable-next-line no-control-regex
-const ECHAPPEMENTS = /\x1b\[[0-9;]*[A-Za-z]/g;
+const SEQUENCE = /\x08|\x1b\[([0-9;]*)([A-Za-z])/;
+// eslint-disable-next-line no-control-regex
+const SEQUENCE_COUPEE = /\x1b(?:\[[0-9;]*)?$/;
+
+const ENTETE_COLLAGE = /paste mode;[^\n]*\n=== $/;
+// The paste is over or lost when the board says nothing for this long (ms).
+const SILENCE_COLLAGE = 1000;
+
+// eslint-disable-next-line no-control-regex
+const CONTROLES = /[\x00-\x08\x0b-\x1f\x7f-\x9f]/g;
+// What the field takes: a pasted Ctrl-D would restart the board.
+export const nettoyer = (texte) => texte.replace(/\r\n?/g, '\n').replace(CONTROLES, '');
+
+// eslint-disable-next-line no-control-regex
+const HORS_ASCII = /[^\x00-\x7f]/;
+const DEBUT_DE_BLOC = /:\s*(?:#.*)?$/;
 
 const dormir = (ms) => new Promise((resoudre) => setTimeout(resoudre, ms));
 
 export function creerSaisie({ carte, session, journal, creerRepl, attendre = dormir }) {
-  let ecoute = null; // { jeton, repl, desabonner, enCommande }
+  let ecoute = null; // see ecouter()
 
   const ouverte = () =>
     ecoute !== null && session.jeton === ecoute.jeton && session.repl === ecoute.repl;
@@ -62,20 +87,70 @@ export function creerSaisie({ carte, session, journal, creerRepl, attendre = dor
     return false;
   }
 
+  // Shows what the board sends, and follows its prompt. invite: 'prete', 'bloc'
+  // or null (a command runs). capture: while a text is pasted, what comes is kept
+  // here instead of being shown. aSauter: the end of the paste, not shown either.
   function ecouter(jeton, repl) {
     const decodeur = new TextDecoder();
-    let queue = '';
-    const celle = { jeton, repl, enCommande: false };
+    let queue = ''; // end of the output
+    let echo = false; // until the end of the line that was sent
+    let coupee = ''; // start of an escape sequence
+    const celle = { jeton, repl, invite: 'prete', capture: null, aSauter: '' };
+
+    function montrer(recu) {
+      let texte = coupee + recu;
+      coupee = SEQUENCE_COUPEE.exec(texte)?.[0] ?? '';
+      texte = texte.slice(0, texte.length - coupee.length);
+      while (texte) {
+        const s = SEQUENCE.exec(texte);
+        const avant = s ? texte.slice(0, s.index) : texte;
+        if (avant) journal.ajouter(avant);
+        if (avant.includes('\n')) echo = false;
+        queue = (queue + avant).slice(-200);
+        if (!s) break;
+        const recul = s[2] === undefined ? 1 : s[2] === 'D' ? Number(s[1] || 1) : 0;
+        const n = Math.min(recul, queue.length - queue.lastIndexOf('\n') - 1);
+        if (n) {
+          journal.effacer(n);
+          queue = queue.slice(0, -n);
+        }
+        texte = texte.slice(s.index + s[0].length);
+      }
+      if (echo) celle.invite = null;
+      else
+        celle.invite = queue.endsWith(INVITE) ? 'prete' : INVITE_BLOC.test(queue) ? 'bloc' : null;
+      const { saisie } = session.etat;
+      const suivante = celle.invite ?? 'commande';
+      if (['commande', 'prete', 'bloc'].includes(saisie) && saisie !== suivante) {
+        session.retenir({ saisie: suivante });
+      }
+    }
+
     celle.desabonner = carte.ecouterSerie((octets) => {
-      const texte = decodeur.decode(octets, { stream: true }).replace(ECHAPPEMENTS, '');
-      journal.ajouter(texte);
-      queue = (queue + texte).slice(-200);
-      if (!A_L_INVITE.test(queue)) return;
-      celle.enCommande = false;
-      if (session.etat.saisie === 'commande') session.retenir({ saisie: 'prete' });
+      let texte = decodeur.decode(octets, { stream: true });
+      if (celle.capture !== null) {
+        celle.capture += texte;
+        return;
+      }
+      while (celle.aSauter && texte) {
+        if (texte[0] !== celle.aSauter[0]) celle.aSauter = '';
+        else {
+          celle.aSauter = celle.aSauter.slice(1);
+          texte = texte.slice(1);
+        }
+      }
+      if (texte) montrer(texte);
     });
+    // What was sent: its echo, up to its line end, is not a prompt.
     celle.oublier = () => {
-      queue = '';
+      celle.invite = null;
+      echo = true;
+    };
+    celle.finirCollage = () => {
+      celle.capture = null;
+      celle.aSauter = '\r\n';
+      queue = '\n';
+      echo = false;
     };
     return celle;
   }
@@ -107,9 +182,55 @@ export function creerSaisie({ carte, session, journal, creerRepl, attendre = dor
     return true;
   }
 
-  async function ecrire(octets) {
+  async function parPaquets(octets) {
+    for (let i = 0; i < octets.length; i += PAQUET) {
+      if (i > 0) await attendre(PAUSE_MS);
+      await carte.ecrireSerie(octets.subarray(i, i + PAQUET));
+    }
+  }
+
+  // Waits for the board to have sent this, and nothing else. false: it did not.
+  async function recevoir(celle, complet) {
+    let vu = -1;
+    for (let calme = 0; calme < SILENCE_COLLAGE; calme += PAUSE_MS) {
+      if (ecoute !== celle) return false;
+      if (complet(celle.capture)) return true;
+      if (celle.capture.length !== vu) {
+        vu = celle.capture.length;
+        calme = 0;
+      }
+      await attendre(PAUSE_MS);
+    }
+    return false;
+  }
+
+  // Nothing runs before Ctrl-D: the echo is compared first, for a byte may be
+  // lost (no flow control), or the ">>> " be the one of a program.
+  async function coller(celle, texte) {
+    const lignes = texte.split('\n');
+    celle.capture = '';
+    await carte.ecrireSerie(Uint8Array.of(5));
+    let recu = await recevoir(celle, (c) => ENTETE_COLLAGE.test(c));
+    if (recu) {
+      celle.capture = '';
+      await parPaquets(encodeur.encode(lignes.join('\r')));
+      const echo = lignes.join('\r\n=== ');
+      recu = await recevoir(celle, (c) => c === echo);
+    }
+    if (ecoute !== celle) return false;
+    if (!recu) {
+      await carte.ecrireSerie(Uint8Array.of(3));
+      throw new ErreurLecteur(TEXTES.saisieCollageEchec);
+    }
+    journal.ajouter(`${lignes.join('\n... ')}\n`);
+    celle.finirCollage();
+    await carte.ecrireSerie(Uint8Array.of(4));
+    return true;
+  }
+
+  // partir(celle): sends the bytes.
+  async function ecrire(partir) {
     const celle = ecoute;
-    celle.enCommande = true;
     celle.oublier();
     const { flash } = session.etat;
     session.retenir({
@@ -120,10 +241,7 @@ export function creerSaisie({ carte, session, journal, creerRepl, attendre = dor
       flash: flash && { ...flash, aJour: false },
     });
     try {
-      for (let i = 0; i < octets.length; i += PAQUET) {
-        if (i > 0) await attendre(PAUSE_MS);
-        await carte.ecrireSerie(octets.subarray(i, i + PAQUET));
-      }
+      await partir(celle);
     } catch (err) {
       if (ecoute === celle) {
         session.retenir({ saisie: null, erreur: texteErreur(err) });
@@ -132,26 +250,58 @@ export function creerSaisie({ carte, session, journal, creerRepl, attendre = dor
       return false;
     }
     if (ecoute !== celle) return false;
-    session.retenir({ saisie: celle.enCommande ? 'commande' : 'prete' });
+    session.retenir({ saisie: celle.invite ?? 'commande' });
     return true;
   }
 
+  // Why the board cannot take this text now, or null.
+  function refus(texte) {
+    const lignes = texte.includes('\n');
+    if (!lignes && !HORS_ASCII.test(texte)) return null;
+    const { saisie } = session.etat;
+    if (saisie === 'commande') return TEXTES.saisieRefusReponse;
+    if (saisie === 'bloc') return TEXTES.saisieRefusBloc;
+    return !lignes && DEBUT_DE_BLOC.test(texte) ? TEXTES.saisieRefusDebut : null;
+  }
+
+  // One at a time: typed while the prompt is looked for, or while another line
+  // leaves, a line goes after it.
+  let file = Promise.resolve();
+  function enFile(travail) {
+    const suite = file.then(travail);
+    file = suite.catch(() => {});
+    return suite;
+  }
+
+  async function envoyerLigne(saisi) {
+    if (!possible()) return false;
+    const texte = nettoyer(saisi).replace(/\n\s*$/, '');
+    const erreur = refus(texte);
+    if (erreur) {
+      session.retenir({ message: null, erreur });
+      return false;
+    }
+    if (!ouverte() && !(await ouvrir())) return false;
+    if (texte.includes('\n') || HORS_ASCII.test(texte)) {
+      return ecrire((celle) => coller(celle, texte));
+    }
+    // A tab would ask MicroPython to complete the name.
+    return ecrire(() => parPaquets(encodeur.encode(`${texte.replaceAll('\t', '    ')}\r`)));
+  }
+
   return {
-    // true once the line has left; false: refused, it stays in the field.
-    async envoyerLigne(texte) {
-      if (!possible()) return false;
-      if (!ouverte() && !(await ouvrir())) return false;
-      // A tab would ask MicroPython to complete the name.
-      return ecrire(new TextEncoder().encode(`${texte.replaceAll('\t', '    ')}\r`));
-    },
+    // true once the text has left; false: refused, it stays in the field.
+    envoyerLigne: (texte) => enFile(() => envoyerLigne(texte)),
     // Ctrl-C.
-    async interrompre() {
-      if (!possible()) return;
-      if (ouverte()) await ecrire(Uint8Array.of(3));
-      else await ouvrir();
-    },
+    interrompre: () =>
+      enFile(async () => {
+        if (!possible()) return;
+        if (ouverte()) await ecrire(() => carte.ecrireSerie(Uint8Array.of(3)));
+        else await ouvrir();
+      }),
     // Ctrl-D: the board restarts, and its main.py with it.
     async redemarrer() {
+      await file;
       if (!possible()) return;
       rangerTrace();
       const repl = session.obtenirRepl(creerRepl);

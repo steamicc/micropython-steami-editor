@@ -61,13 +61,17 @@ export function fauxRepl({
       const nom = nomDe(chemin);
       await avant('lire', nom);
       journal.push(`lire ${nom}`);
+      if (!vraiNom(nom)) throw new Error(`${nom} does not exist`);
       return encodeur.encode(flash.get(vraiNom(nom)));
     },
     async ecrireFichier(chemin, contenu) {
       const nom = nomDe(chemin);
       await avant('ecrire', nom);
       journal.push(`ecrire ${nom}`);
-      flash.delete(vraiNom(nom));
+      // As codePreparation, codeSauvegarde and codePurge of repl.mjs leave it.
+      for (const suffixe of ['', '.steami-bak', '.steami-tmp']) {
+        flash.delete(vraiNom(nom + suffixe));
+      }
       flash.set(nom, contenu);
     },
     async supprimerFichier(chemin) {
@@ -82,8 +86,20 @@ export function fauxRepl({
       emettre(`MPY: soft reboot\r\n${sortie}`);
       return true;
     },
-    async executer() {
-      throw new Error('a file action runs no code of its own');
+    // The only code of its own that a file action runs (its Python is tried in
+    // sauvegarde.test.mjs).
+    async executer(code) {
+      if (!code.includes('_reparer()')) throw new Error('unexpected code');
+      await avant('reparer');
+      journal.push('reparer');
+      for (const nom of [...flash.keys()]) {
+        const suffixe = /\.steami-(?:bak|tmp)$/i.exec(nom)?.[0].toLowerCase();
+        if (!suffixe) continue;
+        const cible = nom.slice(0, -suffixe.length);
+        if (suffixe === '.steami-bak' && !vraiNom(cible)) flash.set(cible, flash.get(nom));
+        flash.delete(nom);
+      }
+      return { erreur: null, arrete: false };
     },
   };
 }
@@ -97,7 +113,8 @@ export const BANNIERE =
 export function preparerCarte({ reponse = 'non', connectee = true, ...options } = {}) {
   const ecouteurs = new Set();
   const emettre = (texte) => {
-    for (const fn of [...ecouteurs]) fn(encodeur.encode(texte));
+    const octets = typeof texte === 'string' ? encodeur.encode(texte) : texte;
+    for (const fn of [...ecouteurs]) fn(octets);
   };
   const repl = fauxRepl({ emettre, ...options });
   const questions = [];

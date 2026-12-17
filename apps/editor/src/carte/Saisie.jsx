@@ -1,10 +1,16 @@
+import { useLayoutEffect, useRef } from 'react';
 import { TEXTES } from '../textes/fr.mjs';
 import { BoutonCarte } from './BoutonsCarte.jsx';
 
+// Beyond, the field scrolls.
+const LIGNES_MAX = 6;
+
 // The line typed for the board, under the output. Not a terminal: the line is
-// edited here, then sent whole. Its text and its history come from above the
+// edited here, then sent whole. Several lines (pasted, or Shift+Enter) show as
+// they are before they leave. Its text and its history come from above the
 // layout (useCarte): hiding the console unmounts this component.
-// etat: 'possible', 'carte' (none), 'programme' or 'occupee'.
+// etat: 'possible', 'bloc' (the rest of a block), 'carte' (none), 'programme' or
+// 'occupee'.
 export function Saisie({
   etat,
   texte,
@@ -15,7 +21,16 @@ export function Saisie({
   onCtrlC,
   onCtrlD,
 }) {
-  const possible = etat === 'possible';
+  const possible = etat === 'possible' || etat === 'bloc';
+  const lignes = texte.split('\n').length;
+  const champ = useRef(null);
+  // ↑ and ↓ put another text in the field: the cursor goes to its end.
+  const alaFin = useRef(false);
+  useLayoutEffect(() => {
+    if (!alaFin.current) return;
+    alaFin.current = false;
+    champ.current.setSelectionRange(texte.length, texte.length);
+  }, [texte]);
 
   function surTouche(e) {
     // A key of the REPL is not a shortcut of the layout (Ctrl+B, Ctrl+J), nor
@@ -30,28 +45,35 @@ export function Saisie({
       if (touche === 'c' && possible && selectionStart === selectionEnd) onCtrlC();
       return;
     }
-    if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
-      e.preventDefault(); // the cursor stays at the end
+    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+      e.preventDefault();
+      if (possible) onEnvoyer(texte);
+      return;
+    }
+    if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && !e.shiftKey) {
+      // Inside several lines, they move the cursor.
+      const { selectionStart, selectionEnd } = e.currentTarget;
+      const monte = e.key === 'ArrowUp';
+      const reste = monte ? texte.slice(0, selectionStart) : texte.slice(selectionEnd);
+      if (reste.includes('\n')) return;
+      e.preventDefault();
       if (!possible) return;
-      if (e.key === 'ArrowUp') onMonter();
+      alaFin.current = true;
+      if (monte) onMonter();
       else onDescendre();
     }
   }
 
   return (
-    <form
-      className="saisie"
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (possible) onEnvoyer(texte);
-      }}
-    >
+    <div className="saisie">
       <span className="saisie-invite" aria-hidden="true">
-        &gt;&gt;&gt;
+        {etat === 'bloc' ? '...' : '>>>'}
       </span>
       {/* Read-only rather than disabled: the focus and the text stay. */}
-      <input
+      <textarea
+        ref={champ}
         className="saisie-champ"
+        rows={Math.min(lignes, LIGNES_MAX)}
         aria-label={TEXTES.saisieEtiquette}
         placeholder={TEXTES.saisieAide[etat]}
         spellCheck={false}
@@ -78,6 +100,6 @@ export function Saisie({
       >
         Ctrl-D
       </BoutonCarte>
-    </form>
+    </div>
   );
 }

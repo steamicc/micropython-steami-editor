@@ -80,6 +80,11 @@ export function creerJournal({
       recu = recu.slice(0, recu.length - fin.length);
       publier();
     },
+    // Takes back the last characters, whatever they are.
+    effacer(n) {
+      recu = recu.slice(0, Math.max(0, recu.length - n));
+      publier();
+    },
     vider() {
       recu = '';
       generation += 1;

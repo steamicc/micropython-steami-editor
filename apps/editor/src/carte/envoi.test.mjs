@@ -186,10 +186,69 @@ test('no storage: the question is asked each time', async () => {
   assert.equal(questions.length, 1);
 });
 
-test('an empty main.py over the program of the board is said', async () => {
-  const { dependances, questions } = preparerCarte({ fichiers: { 'main.py': 'programme' } });
-  await envoyerSurCarte(avecMainPy('\n'), dependances);
-  assert.equal(questions[0].donnees.principalVide, true);
+test('an empty main.py never replaces the program of the board: the rest goes', async () => {
+  const { dependances, questions, repl, session } = preparerCarte({
+    fichiers: { 'MAIN.py': 'programme', 'capteurs.py': 'ancien' },
+    reponse: 'oui',
+    sortie: BANNIERE,
+  });
+  await envoyerSurCarte(avecMainPy(' \n\t\n'), dependances);
+  // Not named in the question either.
+  assert.deepEqual(
+    questions.map((q) => q.donnees.fichiers.map((f) => f.nom)),
+    [['capteurs.py']],
+  );
+  assert.deepEqual(Object.fromEntries(repl.flash), {
+    'MAIN.py': 'programme',
+    'capteurs.py': 'SEUIL = "°"',
+  });
+  assert.equal(repl.journal.at(-1), 'redemarrer');
+  // Still said once its program is over.
+  assert.equal(session.etat.message, 'Programme terminé.');
+  assert.equal(session.etat.tache.principalConserve, true);
+});
+
+test('an empty main.py alone: nothing is sent, and it is not said to be', async () => {
+  const { dependances, repl, session } = preparerCarte({
+    fichiers: { 'main.py': 'programme' },
+    sortie: 'tour\r\n',
+  });
+  const envoi = envoyerSurCarte(
+    { ...PROJET, fichiers: [{ nom: 'main.py', contenu: '' }] },
+    dependances,
+  );
+  await jusqua(() => repl.journal.includes('redemarrer'));
+  assert.equal(session.etat.message, TEXTES.carteRedemarre);
+  assert.deepEqual(ecritures(repl), []);
+  await arreterEssai(session, { delai: 0 });
+  await envoi;
+});
+
+test('an empty main.py goes to a board without a program', async () => {
+  const { dependances, repl, session } = preparerCarte({ ...fini });
+  await envoyerSurCarte(avecMainPy(''), dependances);
+  assert.equal(repl.flash.get('main.py'), '');
+  assert.equal(session.etat.tache.principalConserve ?? false, false);
+});
+
+test('a file reduced to its backup: put back, then asked about', async () => {
+  const { dependances, questions, repl } = preparerCarte({
+    fichiers: { 'main.py.steami-bak': 'programme', 'main.py.steami-tmp': 'à moitié' },
+  });
+  await envoyerSurCarte(PROJET, dependances);
+  assert.deepEqual(
+    questions.map((q) => q.donnees.fichiers.map((f) => f.nom)),
+    [['main.py']],
+  );
+  assert.deepEqual(Object.fromEntries(repl.flash), { 'main.py': 'programme' });
+});
+
+test('two names that differ by their case only: refused, the board is not touched', async () => {
+  const { dependances, repl, session } = preparerCarte({ ...fini });
+  const fichiers = [...PROJET.fichiers, { nom: 'Main.py', contenu: 'le vrai' }];
+  await envoyerSurCarte({ ...PROJET, fichiers }, dependances);
+  assert.deepEqual(repl.journal, []);
+  assert.equal(session.etat.erreur, TEXTES.envoiDoublon('main.py', 'Main.py'));
 });
 
 test('a folder with the name of a file: refused before any write', async () => {

@@ -835,13 +835,15 @@ h2.section-titre {
 .saisie-champ {
   flex: 1;
   min-width: 0;
-  height: var(--cible);
-  padding: 0 8px;
+  min-height: var(--cible);
+  padding: 7px 8px;
   border: 1px solid var(--bordure-champ);
   border-radius: 6px;
   background: var(--surface);
   color: var(--encre);
   font: inherit;
+  line-height: 20px;
+  resize: none;
 }
 
 .saisie-champ:read-only {

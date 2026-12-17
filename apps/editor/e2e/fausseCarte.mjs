@@ -6,13 +6,16 @@
 // muette (no MicroPython), fichiers ({ name: text } at the root of /flash),
 // dossiers (names), flashEchoue, dureeFlash (ms), dureeLecture (ms, to read one
 // file), dureeEcriture (ms, to write one piece of a file), placeFlash (bytes
-// that /flash can hold), autonome (main.py starts when the board is connected).
-// /flash is FAT: the case of the names does not count.
+// that /flash can hold), autonome (main.py starts when the board is connected),
+// dureeDemarrage (ms, during which a board that starts hears nothing).
+// /flash is FAT: the case of the names does not count, and a file is never
+// renamed over another one. The normal REPL follows shared/readline/readline.c
+// and shared/runtime/pyexec.c: only the characters from 32 to 126 are kept.
 // window.__carte: { journal: { codes, flashs, connexions, lectures, ecritures,
-// demarrages, melanges }, fichiers() (what /flash holds), debrancher(),
+// demarrages, melanges, commandes }, fichiers() (what /flash holds), debrancher(),
 // rebrancher(), echouer() (the program that runs ends on a Python error),
 // finir() (main.py ends), imprimer(text) }.
-// journal.melanges: bytes received where a board would take them for something
+// journal.commandes: what the normal REPL ran. journal.melanges: bytes received where a board would take them for something
 // else (a file command while a program runs).
 import epinglage from '../epinglage/firmware.json' with { type: 'json' };
 
@@ -26,6 +29,7 @@ export function installerFausseCarte(page, options = {}) {
     placeFlash: 200_000,
     dossiers: [],
     autonome: false,
+    dureeDemarrage: 300,
     muette: false,
     fichiers: {},
     ...options,
@@ -40,6 +44,7 @@ function simuler(options) {
   const INVITE_BRUT = 'raw REPL; CTRL-B to exit\r\n>';
   const ERREUR_PYTHON =
     'Traceback (most recent call last):\r\n  File "<stdin>", line 1, in <module>\r\nZeroDivisionError: divide by zero\r\n';
+  const ERREUR_INTERRUPTION = 'Traceback (most recent call last):\r\nKeyboardInterrupt: \r\n';
   const FENETRE = 128;
   const etat = { ...options };
   const journal = {
@@ -50,6 +55,7 @@ function simuler(options) {
     ecritures: [],
     demarrages: 0,
     melanges: [],
+    commandes: [],
   };
   const encodeur = new TextEncoder();
   const appareil = {
@@ -63,6 +69,14 @@ function simuler(options) {
   let file = [];
   let mode = 'normal';
   let ligne = [];
+  // The line of the normal REPL: the whole block, where its last line starts,
+  // and whether its indentation was just added. collage: the paste mode.
+  let bloc = '';
+  let debutLigne = 0;
+  let indentee = false;
+  let collage = null;
+  let reponse = null; // input(): what to do with the line
+  let enAttente = []; // received while the board flashes its LEDs
   let entete = [];
   let recus = 0;
   let boucle = null;
@@ -84,11 +98,26 @@ function simuler(options) {
     new TextDecoder().decode(Uint8Array.from(atob(b), (c) => c.charCodeAt(0)));
   const erreurOS = (n) =>
     `Traceback (most recent call last):\r\n  File "<stdin>", line 1, in <module>\r\nOSError: ${n}\r\n`;
+  // os.rename: the error, or ''.
   const renommer = (de, vers) => {
+    if (!nomReel(de)) return erreurOS(2);
+    if (nomReel(vers)) return erreurOS(17);
     const contenu = flash.get(nomReel(de));
     flash.delete(nomReel(de));
     flash.set(vers, contenu);
+    return '';
   };
+  // What the editor does before it reads the list (sauvegarde.mjs).
+  function reparer() {
+    for (const suffixe of ['.steami-bak', '.steami-tmp']) {
+      for (const nom of [...flash.keys()]) {
+        if (!nom.toLowerCase().endsWith(suffixe)) continue;
+        const cible = nom.slice(0, -suffixe.length);
+        if (suffixe === '.steami-bak' && !nomReel(cible)) renommer(nom, cible);
+        else flash.delete(nom);
+      }
+    }
+  }
   // Ctrl-C stops what takes time.
   const plusTard = (fn, duree) => {
     mode = 'execution';
@@ -108,7 +137,11 @@ function simuler(options) {
       journal.lectures.push(nom);
       const debut = Number(/f\.seek\((\d+)\)/.exec(code)[1]);
       const n = Number(/f\.read\((\d+)\)/.exec(code)[1]);
-      const octets = encodeur.encode(flash.get(nomReel(nom)) ?? '').slice(debut, debut + n);
+      if (!nomReel(nom)) {
+        finir('', erreurOS(2));
+        return true;
+      }
+      const octets = encodeur.encode(flash.get(nomReel(nom))).slice(debut, debut + n);
       const sortie = btoa(String.fromCharCode(...octets));
       plusTard(() => finir(`${sortie}\r\n`), etat.dureeLecture);
     } else if (code.includes('_preparer()')) {
@@ -132,10 +165,11 @@ function simuler(options) {
         finir('');
       }, etat.dureeEcriture);
     } else if (code.includes('_sauvegarder()')) {
-      if (nomReel(nom)) renommer(nom, `${nom}.steami-bak`);
-      finir('');
+      finir('', nomReel(nom) ? renommer(nom, `${nom}.steami-bak`) : '');
     } else if (code.includes('_installer()')) {
-      renommer(nom, nom.replace(/\.steami-tmp$/, ''));
+      finir('', renommer(nom, nom.replace(/\.steami-tmp$/, '')));
+    } else if (code.includes('_reparer()')) {
+      reparer();
       finir('');
     } else if (code.includes('_purger()') || code.includes('_nettoyer()')) {
       flash.delete(nomReel(nom));
@@ -156,13 +190,29 @@ function simuler(options) {
   // Back to the prompt of the normal REPL, after main.py.
   const invite = (erreur = '') => {
     clearInterval(boucle);
-    mode = 'normal';
-    ligne = [];
-    emettre(erreur, BANNIERE, '>>> ');
+    const revenir = () => {
+      mode = 'normal';
+      bloc = '';
+      emettre(BANNIERE, '>>> ');
+      for (const o of enAttente.splice(0)) traiter(o);
+    };
+    if (!erreur) {
+      revenir();
+      return;
+    }
+    // boardctrl.c: three flashes of the LEDs between the error and the banner.
+    emettre(erreur);
+    mode = 'erreur';
+    boucle = setTimeout(revenir, 1500);
   };
   // Runs the main.py of the board, as a start or a soft restart does.
   function demarrer() {
     journal.demarrages += 1;
+    mode = 'demarrage';
+    clearInterval(boucle);
+    boucle = setTimeout(lancerMain, etat.dureeDemarrage);
+  }
+  function lancerMain() {
     const code = flash.get(nomReel('main.py') ?? '') ?? '';
     const sortie = imprime(code);
     if (code.includes('while True')) {
@@ -172,19 +222,126 @@ function simuler(options) {
       return;
     }
     emettre(sortie);
-    invite(code.includes('1/0') ? ERREUR_PYTHON.replace('<stdin>', 'main.py') : '');
+    const erreur = /raise ValueError\('([^']*)'\)/.exec(code);
+    if (erreur) {
+      const message = erreur[1].replaceAll('\\n', '\r\n');
+      invite(
+        ERREUR_PYTHON.replace('<stdin>', 'main.py').replace(/ZeroDiv.*/, `ValueError: ${message}`),
+      );
+    } else invite(code.includes('1/0') ? ERREUR_PYTHON.replace('<stdin>', 'main.py') : '');
   }
 
-  // One line typed in the normal REPL.
-  function evaluer(texte) {
+  const ps1 = () => {
+    bloc = '';
+    debutLigne = 0;
+    indentee = false;
+    emettre('>>> ');
+  };
+  // What was typed (a line or a block) or pasted: only a line shows its value.
+  function evaluer(texte, colle) {
+    journal.commandes.push(texte);
+    bloc = '';
+    debutLigne = 0;
+    mode = 'normal';
     const somme = /^(\d+) *\+ *(\d+)$/.exec(texte);
+    const demande = /input\('([^']*)'\)/.exec(texte);
+    const tours = Number(/^for \w+ in range\((\d+)\):/.exec(texte)?.[1] ?? 1);
     if (texte.startsWith('while True')) {
       mode = 'commande';
       return;
     }
-    if (somme) emettre(`${Number(somme[1]) + Number(somme[2])}\r\n`);
-    else emettre(imprime(texte));
-    emettre('>>> ');
+    if (demande) {
+      mode = 'input';
+      emettre(demande[1]);
+      reponse = (lue) => {
+        mode = 'normal';
+        if (texte.startsWith('print')) emettre(`${lue}\r\n`);
+        ps1();
+      };
+      return;
+    }
+    if (somme && !colle) emettre(`${Number(somme[1]) + Number(somme[2])}\r\n`);
+    else emettre(imprime(texte).repeat(tours));
+    if (texte.includes('1/0')) emettre(ERREUR_PYTHON);
+    ps1();
+  }
+
+  // mp_repl_continue_with_input, for the brackets and the compound statements.
+  const continuer = (texte) =>
+    (/^(?:@|(?:if|while|for|try|with|def|class)\b)/.test(texte) && !texte.endsWith('\n')) ||
+    (texte.match(/[([{]/g) ?? []).length > (texte.match(/[)\]}]/g) ?? []).length;
+
+  // readline_auto_indent.
+  function indenter() {
+    const lignes = bloc.split('\n').slice(0, -1);
+    const derniere = lignes.at(-1);
+    const blanche = (l) => /^ *$/.test(l);
+    if (lignes.length > 1 && blanche(derniere) && blanche(lignes.at(-2))) return;
+    let n = Math.floor(/^ */.exec(derniere)[0].length / 4);
+    if (derniere.endsWith(':')) n += 1;
+    bloc += '    '.repeat(n);
+    emettre('    '.repeat(n));
+    indentee = n > 0;
+  }
+
+  // One byte for readline(), then pyexec_friendly_repl().
+  function lireLigne(o) {
+    const vide = bloc.length === debutLigne;
+    const dejaIndentee = indentee;
+    indentee = false;
+    if (o === 3) {
+      emettre('\r\n');
+      if (mode === 'input') emettre(ERREUR_INTERRUPTION);
+      mode = 'normal';
+      ps1();
+    } else if (o === 13 || (vide && o >= 1 && o <= 5 && (debutLigne > 0 || mode === 'input'))) {
+      if (o === 13) emettre('\r\n');
+      if (mode === 'input') {
+        const lue = bloc;
+        bloc = '';
+        reponse(lue);
+      } else if (bloc === '') ps1();
+      else if (o !== 4 && continuer(bloc)) {
+        bloc += '\n';
+        debutLigne = bloc.length;
+        emettre('... ');
+        indenter();
+      } else evaluer(bloc);
+    } else if (vide && o === 2) {
+      emettre('\r\n', BANNIERE);
+      ps1();
+    } else if (vide && o === 1) {
+      mode = 'brut';
+      ligne = [];
+      emettre('\r\n', INVITE_BRUT);
+    } else if (vide && o === 4) {
+      emettre('\r\nMPY: sync filesystems\r\nMPY: soft reboot\r\n');
+      demarrer();
+    } else if (vide && o === 5) {
+      emettre('\r\npaste mode; Ctrl-C to cancel, Ctrl-D to finish\r\n=== ');
+      collage = [];
+    } else if (dejaIndentee && o === 32) {
+      bloc = bloc.slice(0, -3);
+      emettre('\b\b\b\x1b[K');
+    } else if (o >= 32 && o <= 126) {
+      bloc += String.fromCharCode(o);
+      emettre([o]); // echo
+    }
+    // Anything else is dropped, without a word: accents included.
+  }
+
+  function coller(o) {
+    if (o === 3 || o === 4) {
+      const texte = new TextDecoder().decode(Uint8Array.from(collage)).replaceAll('\r', '\n');
+      collage = null;
+      emettre('\r\n');
+      if (o === 3) ps1();
+      else evaluer(texte, true);
+      return;
+    }
+    collage.push(o);
+    if (o === 13) emettre('\r\n=== ');
+    else emettre([o]);
   }
 
   function executer(code) {
@@ -208,34 +365,18 @@ function simuler(options) {
 
   function traiter(o) {
     if (etat.muette) return;
-    if (mode === 'normal') {
-      if (o === 3) {
-        ligne = [];
-        emettre('\r\n>>> ');
-      } else if (o === 2) emettre('\r\n', BANNIERE, '>>> ');
-      else if (o === 1) {
-        mode = 'brut';
-        ligne = [];
-        emettre(INVITE_BRUT);
-      } else if (o === 4) {
-        emettre('\r\nMPY: sync filesystems\r\nMPY: soft reboot\r\n');
-        demarrer();
-      } else if (o === 13) {
-        const texte = new TextDecoder().decode(Uint8Array.from(ligne));
-        ligne = [];
-        emettre('\r\n');
-        evaluer(texte);
-      } else {
-        ligne.push(o);
-        emettre([o]); // echo
-      }
-    } else if (mode === 'brut') {
+    if (mode === 'demarrage') return;
+    if (mode === 'erreur') enAttente.push(o);
+    else if (collage) coller(o);
+    else if (mode === 'normal' || mode === 'input') lireLigne(o);
+    else if (mode === 'brut') {
       if (o === 1) {
         ligne = [];
         emettre(INVITE_BRUT);
       } else if (o === 2) {
         mode = 'normal';
-        emettre('\r\n', BANNIERE, '>>> ');
+        emettre('\r\n', BANNIERE);
+        ps1();
       } else if (o === 3) ligne = [];
       else if (o === 4) emettre('OK\r\nMPY: soft reboot\r\n', INVITE_BRUT);
       else if (o === 5) {
@@ -256,7 +397,7 @@ function simuler(options) {
       } else if (o === 3) {
         // Like pyexec.c: Ctrl-C ends the paste, the code does not run.
         emettre([4]);
-        finir('', 'Traceback (most recent call last):\r\nKeyboardInterrupt: \r\n');
+        finir('', ERREUR_INTERRUPTION);
       } else {
         ligne.push(o);
         recus += 1;
@@ -264,12 +405,12 @@ function simuler(options) {
       }
     } else if (o === 3) {
       clearInterval(boucle);
-      const trace = 'Traceback (most recent call last):\r\nKeyboardInterrupt: \r\n';
-      if (mode === 'execution') finir('', trace);
-      else if (mode === 'main') invite(trace);
+      if (mode === 'execution') finir('', ERREUR_INTERRUPTION);
+      else if (mode === 'main') invite(ERREUR_INTERRUPTION);
       else {
         mode = 'normal';
-        emettre('\r\nKeyboardInterrupt: \r\n>>> ');
+        emettre('\r\nKeyboardInterrupt: \r\n');
+        ps1();
       }
     } else if (o !== 13) journal.melanges.push([mode, o]);
   }
@@ -292,6 +433,9 @@ function simuler(options) {
       journal.connexions += 1;
       file = [];
       mode = 'normal';
+      bloc = '';
+      collage = null;
+      enAttente = [];
       clearInterval(boucle);
       if (etat.muette) return;
       if (etat.autonome) demarrer();

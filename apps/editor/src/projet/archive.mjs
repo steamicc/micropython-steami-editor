@@ -4,6 +4,7 @@ import { strToU8, unzipSync, zipSync } from 'fflate';
 import { TEXTES } from '../textes/fr.mjs';
 import {
   avecMain,
+  estPrincipal,
   FICHIER_PRINCIPAL,
   LONGUEUR_MAX_NOM,
   NB_MAX_FICHIERS,
@@ -13,6 +14,7 @@ import {
 
 export const TAILLE_MAX_ARCHIVE = 1024 * 1024; // once unpacked
 const NOM_METADONNEES = 'projet.json';
+const METADONNEES = /^(?:[^/]+\/)?projet\.json$/; // maybe in the folder of the archive
 
 export class ErreurArchive extends Error {
   constructor(message) {
@@ -94,7 +96,7 @@ function depuisPy(nom, octets) {
 function nomAccepte(nom, fichiers, deLEditeur) {
   if (nomFichierValide(nom, { fichiers }) === null) return true;
   const pris = fichiers.some((f) => f.nom.toLowerCase() === nom.toLowerCase());
-  return deLEditeur && nomDeCarteValide(nom) && !pris;
+  return (estPrincipal(nom) || (deLEditeur && nomDeCarteValide(nom))) && !pris;
 }
 
 const PARASITE = /^__MACOSX\//;
@@ -114,7 +116,8 @@ function depuisZip(nom, octets) {
     unzipSync(octets, {
       filter(f) {
         if (f.name.endsWith('/')) return false;
-        entrees += 1;
+        // projet.json is not a file of the project.
+        if (!METADONNEES.test(f.name)) entrees += 1;
         declare += f.originalSize;
         if (entrees > NB_MAX_FICHIERS) throw new ErreurArchive(TEXTES.archiveTropDeFichiers);
         if (declare > TAILLE_MAX_ARCHIVE) throw new ErreurArchive(TEXTES.archiveTropGrosse);
@@ -137,6 +140,7 @@ function depuisZip(nom, octets) {
       return (
         reste === NOM_METADONNEES ||
         /^[^/]+\.py$/.test(reste) ||
+        estPrincipal(reste) ||
         (deLEditeur && nomDeCarteValide(reste))
       );
     };

@@ -108,7 +108,7 @@ function Installation({ donnees, repl, onRepondre }) {
 
 // Sending the project would replace these files of the board by others. They
 // were read already: downloading them needs no exchange with the board.
-function Remplacement({ donnees: { fichiers, principalVide }, onRepondre }) {
+function Remplacement({ donnees: { fichiers }, onRepondre }) {
   const [lance, setLance] = useState(null); // name of the download
 
   function telecharger() {
@@ -129,11 +129,6 @@ function Remplacement({ donnees: { fichiers, principalVide }, onRepondre }) {
       enfants={
         <>
           <p className="dialogue-message">{TEXTES.confirmerEnvoi(fichiers.map((f) => f.nom))}</p>
-          {principalVide && (
-            <p className="dialogue-message">
-              <strong>{TEXTES.confirmerEnvoiVide}</strong>
-            </p>
-          )}
           <button type="button" className="bouton bouton-bordure" onClick={telecharger}>
             {TEXTES.confirmerEnvoiTelecharger}
           </button>

@@ -61,13 +61,16 @@ export function App() {
   const boutons = etatBoutons({ webusb, etatCarte, etatSession, arretPossible });
   const statut = statutBandeau(etatCarte, etatSession);
   const programme = programmeTourne(etatSession);
-  // A line on its way does not close the field: the next one can be typed.
+  // A line on its way, or the prompt looked for, does not close the field: the
+  // next line can be typed.
   const etatSaisie = !etatCarte.connectee
     ? 'carte'
     : programme
       ? 'programme'
-      : boutons.saisie || etatSession.saisie === 'ecriture'
-        ? 'possible'
+      : boutons.saisie || ['ouverture', 'ecriture'].includes(etatSession.saisie)
+        ? etatSession.saisie === 'bloc'
+          ? 'bloc'
+          : 'possible'
         : 'occupee';
   const actionsProjet = useRef(null);
   // A short message under the header (link copied, entries ignored...).

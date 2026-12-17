@@ -28,7 +28,7 @@ import { HISTORIQUE_VIDE, ajouter, descendre, monter } from './historique.mjs';
 import { creerJournal, sessionAvecJournal } from './journal.mjs';
 import { lienSerie } from './lien.mjs';
 import { etatNavigateur } from './navigateur.mjs';
-import { creerSaisie } from './saisie.mjs';
+import { creerSaisie, nettoyer } from './saisie.mjs';
 
 const journal = creerJournal();
 // The serial port of the current connection: cut with it.
@@ -167,7 +167,7 @@ export function useCarte() {
     fichiers: ACTIONS_FICHIERS,
     saisie: {
       texte: ligne.texte,
-      onTexte: (texte) => setLigne((l) => ({ ...l, texte })),
+      onTexte: (texte) => setLigne((l) => ({ ...l, texte: nettoyer(texte) })),
       onMonter: () => setLigne((l) => monter(l.historique, l.texte)),
       onDescendre: () => setLigne((l) => descendre(l.historique, l.texte)),
       onEnvoyer: envoyerLigne,

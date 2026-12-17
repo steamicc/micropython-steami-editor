@@ -8,6 +8,7 @@ import { lireEnvoi, retenirEnvoi } from './envoisConnus.mjs';
 import { ID_EDITEUR } from './essai.mjs';
 import { empreinte } from './firmware.mjs';
 import { redemarrerEtSuivre } from './suivi.mjs';
+import { listerFlash } from './sauvegarde.mjs';
 import { lancerTache, relireListe, texteErreur } from './tache.mjs';
 
 const octetsDe = (texte) => new TextEncoder().encode(texte);
@@ -50,28 +51,54 @@ export async function envoyerProjet(
   return (await redemarrer()) ? 'envoye' : 'echec';
 }
 
-// The files of the board that sending the project would replace by something
-// else: [{ nom, octets }], with the names of the board. connu(name): sha256 of
-// what this project last sent there.
+const estVide = (texte) => texte.trim() === '';
+
+// What sending the project would do to the files of the board:
+// - remplaces: [{ nom, octets }], the ones replaced by something else, with the
+//   names of the board;
+// - principalConserve: the main.py of the project is empty (a file of the board
+//   opened alone has such a one), the one of the board is not and must stay.
+// connu(name): sha256 of what this project last sent there.
 export async function fichiersRemplaces(projet, repl, liste, { connu, continuer = () => true }) {
   const remplaces = [];
+  let principalConserve = false;
   for (const { nom, contenu } of enOrdre(projet)) {
     // /flash is FAT: Capteurs.py and capteurs.py are the same file.
     const present = liste.find((f) => f.nom.toLowerCase() === nom.toLowerCase());
     if (!present) continue;
     if (present.dossier) throw new ErreurLecteur(TEXTES.envoiDossier(present.nom));
-    if (!continuer()) return remplaces;
+    if (!continuer()) break;
     const octets = await repl.lireFichier(`/flash/${present.nom}`);
+    if (
+      nom === FICHIER_PRINCIPAL &&
+      estVide(contenu) &&
+      !estVide(new TextDecoder().decode(octets))
+    ) {
+      principalConserve = true;
+      continue;
+    }
     const surCarte = await empreinte(octets);
     if (surCarte === connu(nom) || surCarte === (await empreinte(octetsDe(contenu)))) continue;
     remplaces.push({ nom: present.nom, octets });
   }
-  return remplaces;
+  return { remplaces, principalConserve };
 }
 
-export function envoyerSurCarte(projet, dependances, lancer) {
+export async function envoyerSurCarte(projet, dependances, lancer) {
   const { carte, session, stockage } = dependances;
-  const noms = enOrdre(projet).map((f) => f.nom);
+  // Refused when a file is added; an older project may hold such names, and the
+  // second one would silently replace the first.
+  const vus = new Map();
+  for (const { nom } of projet.fichiers) {
+    const autre = vus.get(nom.toLowerCase());
+    if (autre) {
+      session.retenir({ erreur: TEXTES.envoiDoublon(autre, nom) });
+      return { fin: 'refuse', valeur: null };
+    }
+    vus.set(nom.toLowerCase(), nom);
+  }
+  let aEnvoyer = projet;
+  let noms = enOrdre(projet).map((f) => f.nom);
 
   async function travail(outils) {
     const { repl, jeton, changer, dire, noter, remplace, continuer } = outils;
@@ -82,10 +109,10 @@ export function envoyerSurCarte(projet, dependances, lancer) {
     noter({ envoyes: [], restants: noms });
     dire(TEXTES.envoiVerification);
 
-    let remplaces;
+    let compare;
     try {
-      const liste = await repl.listerFichiers('/flash');
-      remplaces = await fichiersRemplaces(projet, repl, liste, {
+      const liste = await listerFlash(repl);
+      compare = await fichiersRemplaces(projet, repl, liste, {
         connu: (nom) => lireEnvoi(ou, nom, stockage),
         continuer,
       });
@@ -93,15 +120,18 @@ export function envoyerSurCarte(projet, dependances, lancer) {
       await relireListe(outils, err);
       return { erreur: `${texteErreur(err)} ${bilan()}` };
     }
+    const { remplaces, principalConserve } = compare;
+    if (principalConserve) {
+      const fichiers = projet.fichiers.filter((f) => f.nom !== FICHIER_PRINCIPAL);
+      aEnvoyer = { ...projet, fichiers };
+      noms = noms.filter((n) => n !== FICHIER_PRINCIPAL);
+      noter({ restants: noms, principalConserve });
+    }
     if (continuer() && remplaces.length) {
       changer({ etape: 'question', message: null });
-      const principal = projet.fichiers.find((f) => f.nom === FICHIER_PRINCIPAL);
       const reponse = await dependances.demander('remplacement', {
         id: ID_EDITEUR,
         fichiers: remplaces,
-        principalVide:
-          !principal?.contenu.trim() &&
-          remplaces.some((f) => f.nom.toLowerCase() === FICHIER_PRINCIPAL),
       });
       if (remplace()) return null;
       if (reponse !== 'oui') return { message: TEXTES.envoiAnnule };
@@ -110,7 +140,7 @@ export function envoyerSurCarte(projet, dependances, lancer) {
 
     let erreur = null;
     let suite = null;
-    const resultat = await envoyerProjet(projet, repl, {
+    const resultat = await envoyerProjet(aEnvoyer, repl, {
       continuer,
       surEtape: (nom) => dire(TEXTES.envoiEnCours(nom, noms.indexOf(nom) + 1, noms.length)),
       async surEcrit(nom, contenu) {
@@ -128,7 +158,7 @@ export function envoyerSurCarte(projet, dependances, lancer) {
         const { flash } = session.etat;
         noter({ programme: true, depuis: Date.now() });
         changer({
-          message: TEXTES.envoiTermine,
+          message: noms.length ? TEXTES.envoiTermine : TEXTES.carteRedemarre,
           programmeParti: true,
           flash: flash && { ...flash, aJour: false },
         });
@@ -144,7 +174,8 @@ export function envoyerSurCarte(projet, dependances, lancer) {
       return { erreur: `${texteErreur(erreur)} ${bilan()}` };
     }
     // Arrêter, between two files.
-    if (envoyes.length === noms.length) return { message: TEXTES.envoiCompletSansRedemarrage };
+    if (noms.length && envoyes.length === noms.length)
+      return { message: TEXTES.envoiCompletSansRedemarrage };
     await relireListe(outils);
     return { message: `${TEXTES.envoiArrete} ${bilan()}` };
   }

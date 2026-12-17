@@ -209,6 +209,63 @@ test.describe('Envoyer', () => {
     await expect(messages(page)).toHaveText(TEXTES.envoiDeconnecte);
   });
 
+  test('an empty main.py: the program of the board stays, and it is said', async ({ page }) => {
+    await ouvrir(page, {
+      fichiers: { 'main.py': "print('à lui')", 'capteurs.py': 'ancien' },
+    });
+    await projetDeDeux(page, '');
+    await envoyer(page);
+    await expect(question(page)).toContainText('capteurs.py');
+    await expect(question(page)).not.toContainText('main.py');
+    await bouton(question(page), TEXTES.confirmerEnvoiRemplacer).click();
+    await expect(sortie(page)).toHaveText('à lui\n', { useInnerText: false });
+    await expect(messages(page)).toContainText('Programme terminé.');
+    await expect(messages(page)).toContainText(TEXTES.envoiPrincipalConserve);
+    expect(await flash(page)).toEqual({
+      'main.py': "print('à lui')",
+      'capteurs.py': "NOM = 'é'",
+    });
+  });
+
+  test('cut between two renames: the program left is asked about, not lost', async ({ page }) => {
+    await ouvrir(page, {
+      fichiers: { 'main.py.steami-bak': 'ancien', 'main.py.steami-tmp': 'x', 'b.py': 'b' },
+    });
+    await envoyer(page);
+    await expect(question(page)).toContainText('main.py');
+    await bouton(question(page), TEXTES.annuler).click();
+    await expect(messages(page)).toContainText(TEXTES.envoiAnnule);
+    expect(await flash(page)).toEqual({ 'main.py': 'ancien', 'b.py': 'b' });
+  });
+
+  test('an error message on several lines is an error', async ({ page }) => {
+    await ouvrir(page);
+    await ecrire(page, "print('avant'); raise ValueError('un\\ndeux')");
+    await envoyer(page);
+    await expect(messages(page)).toContainText('arrêté sur une erreur');
+    await expect(page.locator('.console-erreur')).toContainText(/ValueError: un\s+deux/);
+  });
+
+  test('the old list is not shown as the current one during the send', async ({ page }) => {
+    await ouvrir(page, { dureeEcriture: 1500, fichiers: { 'a.py': 'a' } });
+    await bouton(section(page), TEXTES.carteLire).click();
+    await expect(section(page).getByRole('listitem')).toHaveCount(1);
+    await envoyer(page);
+    await expect(messages(page)).toContainText('Envoi de main.py');
+    await expect(section(page)).toContainText(TEXTES.carteEchange);
+    await expect(section(page)).not.toContainText(TEXTES.cartePerimee);
+  });
+
+  test('Arrêter at once after the restart: the board does not listen yet', async ({ page }) => {
+    await ouvrir(page, { dureeDemarrage: 700 });
+    await ecrire(page, "while True: print('tour')");
+    await envoyer(page);
+    await expect(messages(page)).toContainText(TEXTES.envoiTermine);
+    await bouton(page, 'Arrêter').click();
+    await expect(messages(page)).toContainText('Programme arrêté.', { timeout: 10_000 });
+    await expect(pastille(page)).toHaveText('Carte connectée');
+  });
+
   test('closing the tab during the send asks first', async ({ page }) => {
     await ouvrir(page, { dureeEcriture: 3000 });
     await envoyer(page);
@@ -320,6 +377,23 @@ test.describe('the files of the board', () => {
     await expect(section(page).getByRole('heading')).toBeFocused();
   });
 
+  test('the question of Supprimer goes with the board, and does not come back', async ({
+    page,
+  }) => {
+    await ouvrir(page, { fichiers: { 'main.py': 'a' } });
+    await lire(page);
+    await bouton(page, TEXTES.carteNom.supprimer('main.py')).click();
+    const dialogue = page.getByRole('dialog', { name: TEXTES.carteConfirmerTitre });
+    await expect(dialogue).toBeVisible();
+    await debrancher(page);
+    await expect(dialogue).toHaveCount(0);
+    await expect(section(page).getByRole('heading')).toBeFocused();
+    await rebrancher(page); // it could be the board of somebody else
+    await lire(page);
+    await expect(dialogue).toHaveCount(0);
+    expect(Object.keys(await flash(page))).toEqual(['main.py']);
+  });
+
   test('the list is marked as old once a program has run', async ({ page }) => {
     await ouvrir(page, { fichiers: { 'a.py': 'a' } });
     await lire(page);
@@ -383,6 +457,97 @@ test.describe('typing in the console', () => {
     await expect(sortie(page)).toHaveText('essai\n', { useInnerText: false });
   });
 
+  test('accents reach the board, for a line or for several', async ({ page }) => {
+    await connecter(page);
+    await taper(page, "print('température °')");
+    await expect(sortie(page)).toHaveText(">>> print('température °')\ntempérature °\n>>> ", {
+      useInnerText: false,
+    });
+    expect((await journal(page)).commandes).toEqual(["print('température °')"]);
+  });
+
+  test('lines pasted stay lines: shown before they leave, then run together', async ({ page }) => {
+    await connecter(page);
+    const code = "for i in range(2):\n    print('é')\nprint('fin')";
+    await saisie(page).focus();
+    await page.evaluate((texte) => {
+      const donnees = new DataTransfer();
+      donnees.setData('text/plain', texte);
+      const colle = new ClipboardEvent('paste', {
+        clipboardData: donnees,
+        bubbles: true,
+        cancelable: true,
+      });
+      // A scripted paste inserts nothing by itself: what the browser would do.
+      if (document.activeElement.dispatchEvent(colle)) {
+        document.execCommand('insertText', false, texte);
+      }
+    }, code);
+    await expect(saisie(page)).toHaveValue(code);
+    expect((await journal(page)).commandes).toEqual([]);
+    await saisie(page).press('Enter');
+    await expect(saisie(page)).toHaveValue('');
+    await expect(sortie(page)).toContainText('fin\n>>> ');
+    expect((await journal(page)).commandes).toEqual([code]);
+    await expect(sortie(page)).not.toContainText('paste mode');
+    await expect(sortie(page)).not.toContainText('===');
+    // It comes back whole; inside it, the arrows move the cursor.
+    await saisie(page).press('ArrowUp');
+    await expect(saisie(page)).toHaveValue(code);
+    await saisie(page).press('ArrowUp');
+    await saisie(page).press('Shift+Enter');
+    await expect(saisie(page)).toHaveValue(/^for .*\n.*\n.*\n.*$/);
+  });
+
+  test('a block typed line by line: its prompt, its spaces, its end', async ({ page }) => {
+    await connecter(page);
+    const invite = page.locator('.saisie-invite');
+    await expect(invite).toHaveText('>>>');
+    await taper(page, 'for i in range(2):');
+    await expect(invite).toHaveText('...');
+    await expect(saisie(page)).toHaveAttribute('placeholder', TEXTES.saisieAide.bloc);
+    await taper(page, "    print('a')");
+    // An accent there would be lost: refused, and the text stays.
+    await saisie(page).fill("    print('é')");
+    await saisie(page).press('Enter');
+    await expect(messages(page)).toContainText(TEXTES.saisieRefusBloc);
+    await expect(saisie(page)).toHaveValue("    print('é')");
+    await saisie(page).fill('');
+    for (let i = 0; i < 3; i++) await saisie(page).press('Enter');
+    await expect(sortie(page)).toContainText('a\na\n>>> ');
+    await expect(sortie(page)).toContainText("...     print('a')\n");
+    expect(await sortie(page).textContent()).not.toContain('\b');
+    await expect(invite).toHaveText('>>>');
+  });
+
+  test('input(): an answer with an accent is refused, not cut', async ({ page }) => {
+    await connecter(page);
+    await taper(page, "print(input('Nom ? '))");
+    await expect(sortie(page)).toContainText('Nom ? ');
+    await saisie(page).fill('Zoé');
+    await saisie(page).press('Enter');
+    await expect(messages(page)).toContainText(TEXTES.saisieRefusReponse);
+    await expect(saisie(page)).toHaveValue('Zoé');
+    await taper(page, 'Zoe');
+    await expect(sortie(page)).toContainText('Nom ? Zoe\nZoe\n>>> ');
+  });
+
+  test('what is typed while the prompt is looked for is kept', async ({ page }) => {
+    await connecter(page);
+    await saisie(page).fill('1+1');
+    await saisie(page).press('Enter');
+    await page.keyboard.type('2+2', { delay: 25 });
+    await expect(sortie(page)).toContainText('2\n>>> ');
+    await expect(saisie(page)).toHaveValue('2+2');
+    // Even sent at once, the lines go one after the other.
+    for (const texte of ['3+3', '4+4', '5+5']) {
+      await saisie(page).fill(texte);
+      await page.keyboard.press('Enter');
+    }
+    await expect(sortie(page)).toContainText('10\n>>> ');
+    expect((await journal(page)).commandes).toEqual(['1+1', '3+3', '4+4', '5+5']);
+  });
+
   test('the arrows bring the lines back, even after the console was hidden', async ({ page }) => {
     await connecter(page);
     await taper(page, '1+1');
@@ -424,6 +589,8 @@ test.describe('typing in the console', () => {
       () => saisie(page).press('Control+c'),
     ]) {
       await taper(page, 'while True: pass');
+      await expect(page.locator('.saisie-invite')).toHaveText('...');
+      await saisie(page).press('Enter'); // MicroPython waits for the end of the block
       await expect(bouton(section(page), TEXTES.carteLire)).toBeDisabled();
       await interrompre();
       await expect(sortie(page)).toContainText(/KeyboardInterrupt: \n>>> $/);
@@ -436,6 +603,9 @@ test.describe('typing in the console', () => {
     await connecter(page);
     await ecrire(page, "print('essai')");
     await taper(page, 'while True: pass');
+    await expect(page.locator('.saisie-invite')).toHaveText('...');
+    await saisie(page).press('Enter');
+    await expect(bouton(section(page), TEXTES.carteLire)).toBeDisabled();
     await bouton(page, 'Essayer').click();
     await expect(sortie(page)).toHaveText('essai\n', { useInnerText: false });
   });

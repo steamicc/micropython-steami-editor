@@ -1,8 +1,14 @@
 // The files of the board (/flash): list, open, download, delete.
 import { ArretDemande } from '@steamicc/board-connection/repl';
-import { FICHIER_PRINCIPAL, avecMain, avecSuffixe, nomDeCarteValide } from '../projet/projet.mjs';
+import { avecMain, avecSuffixe, nomDeCarteValide } from '../projet/projet.mjs';
 import { TEXTES } from '../textes/fr.mjs';
-import { lireFichiersCarte, visibles, zipFichiersCarte } from './sauvegarde.mjs';
+import {
+  lireFichiersCarte,
+  listerFlash,
+  reparer,
+  visibles,
+  zipFichiersCarte,
+} from './sauvegarde.mjs';
 import { lancerTache, relireListe, texteErreur } from './tache.mjs';
 
 const EXTENSIONS_TEXTE = /\.(?:py|txt|json|csv)$/i;
@@ -33,10 +39,9 @@ export function projetDepuisCarte(nom, octets) {
   if (!estTexte(nom, octets)) throw new Error(TEXTES.carteFichierBinaire(nom));
   if (!nomDeCarteValide(nom)) throw new Error(TEXTES.carteFichierNom(nom));
   const contenu = new TextDecoder('utf-8').decode(octets);
-  const principal = nom.toLowerCase() === FICHIER_PRINCIPAL;
   return {
     nom: avecSuffixe(nom, TEXTES.suffixeCarte),
-    fichiers: avecMain([{ nom: principal ? FICHIER_PRINCIPAL : nom, contenu }]),
+    fichiers: avecMain([{ nom, contenu }]),
   };
 }
 
@@ -46,7 +51,7 @@ export function listerCarte(dependances) {
       type: 'liste',
       async travail({ repl, changer, dire }) {
         dire(TEXTES.carteLecture);
-        const liste = await repl.listerFichiers('/flash');
+        const liste = await listerFlash(repl);
         changer({ flash: { liste: visibles(liste), aJour: true } });
         return {};
       },
@@ -100,6 +105,8 @@ export function supprimerDeLaCarte(nom, dependances) {
         dire(TEXTES.carteSuppression(nom));
         let erreur;
         try {
+          // Its old copy, if any, must not come back in its place.
+          await reparer(repl);
           await repl.supprimerFichier(`/flash/${nom}`);
         } catch (err) {
           erreur = err;

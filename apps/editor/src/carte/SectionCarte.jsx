@@ -64,6 +64,9 @@ export function SectionCarte({
   onSupprimer,
 }) {
   const [aSupprimer, setASupprimer] = useState(null);
+  // The question goes with the file or the board: the next board could be
+  // another one, with a file of that name too.
+  if (aSupprimer && !flash?.liste.some((f) => f.nom === aSupprimer)) setASupprimer(null);
   const titre = useRef(null);
   // A row that goes (deleted, board unplugged) takes the focus with it: it goes
   // to the title, inside the container that listens to the shortcuts.
@@ -100,15 +103,19 @@ export function SectionCarte({
         </BoutonCarte>
       </div>
       {!flash && <p className="fichier-carte-note">{TEXTES.carteNonLue}</p>}
-      {flash && !flash.aJour && !echange && (
+      {flash && !flash.aJour && (
         <p className="fichier-carte-note">
-          {programme ? TEXTES.cartePerimeeProgramme : TEXTES.cartePerimee}
+          {echange
+            ? TEXTES.carteEchange
+            : programme
+              ? TEXTES.cartePerimeeProgramme
+              : TEXTES.cartePerimee}
         </p>
       )}
       {flash?.liste.length === 0 && <p className="fichier-carte-note">{TEXTES.carteVide}</p>}
       {flash?.liste.length > 0 && (
         <>
-          <ul className="fichiers-liste" aria-label={TEXTES.sectionCarte}>
+          <ul className="fichiers-liste">
             {flash.liste.map((fichier) => (
               <Ligne
                 key={fichier.nom}
