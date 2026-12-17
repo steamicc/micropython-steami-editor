@@ -2,7 +2,11 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Bandeau } from './disposition/Bandeau.jsx';
 import { Disposition } from './disposition/Disposition.jsx';
 import { basculer, ecrirePreferences, lirePreferences } from './disposition/preferences.mjs';
+import { Editeur } from './code/Editeur.jsx';
+import { ID_VOLET_CODE, Onglets, idOnglet } from './code/Onglets.jsx';
+import { PanneauFichiers } from './code/PanneauFichiers.jsx';
 import { conseilDejaVu, marquerConseilVu } from './projet/conseil.mjs';
+import { FICHIER_PRINCIPAL } from './projet/projet.mjs';
 import { useProjet } from './projet/useProjet.js';
 import { TEXTES } from './textes/fr.mjs';
 
@@ -20,8 +24,28 @@ export function App() {
   const [prefs, setPrefs] = useState(() => lirePreferences());
   const racine = useRef(null);
   // The project lives here, above the layout: a hidden panel is unmounted.
-  const { projet, lectureSeule, etatEnregistrement, renommerProjet, recharger, garderCopie } =
-    useProjet();
+  const {
+    projet,
+    lectureSeule,
+    etatEnregistrement,
+    modifierFichier,
+    ajouterFichier,
+    renommerFichier,
+    supprimerFichier,
+    renommerProjet,
+    recharger,
+    garderCopie,
+  } = useProjet();
+  // The file shown is kept here too: hiding a panel must not change it.
+  const [fichierChoisi, setFichierChoisi] = useState(FICHIER_PRINCIPAL);
+  const [renommage, setRenommage] = useState(null);
+  const [focusDemande, setFocusDemande] = useState(null);
+  const editeur = useRef(null);
+  // Nothing typed would be saved when the project is read-only or in conflict.
+  const figee = lectureSeule || etatEnregistrement === 'conflit';
+  const noms = projet ? projet.fichiers.map((f) => f.nom) : [];
+  const nomActif = noms.includes(fichierChoisi) ? fichierChoisi : FICHIER_PRINCIPAL;
+  const fichierActif = projet?.fichiers.find((f) => f.nom === nomActif);
   const [conseilVisible, setConseilVisible] = useState(() => !conseilDejaVu());
 
   // Before the first paint: a key pressed as soon as the page shows must reach
@@ -49,6 +73,46 @@ export function App() {
     setConseilVisible(false);
     racine.current?.focus();
   }
+
+  // The controller ignores a change when the project is frozen meanwhile (a
+  // conflict found while a dialog was open): say so rather than close silently.
+  function siModifiable() {
+    if (figee) throw new Error(TEXTES.projetFige);
+  }
+
+  function ajouter(nom) {
+    siModifiable();
+    ajouterFichier(nom);
+    setFichierChoisi(nom);
+  }
+
+  function renommer(ancien, nouveau) {
+    siModifiable();
+    renommerFichier(ancien, nouveau);
+    if (ancien === nomActif) {
+      setFichierChoisi(nouveau);
+      setRenommage({ de: ancien, vers: nouveau });
+    }
+  }
+
+  function supprimer(nom) {
+    siModifiable();
+    supprimerFichier(nom);
+    // A name that is gone must not come back on screen if a file takes it again.
+    if (nom === fichierChoisi) setFichierChoisi(FICHIER_PRINCIPAL);
+  }
+
+  // A dialog that closes leaves the focus on <body>, out of the container that
+  // listens to the shortcuts: give it back once the new screen is drawn.
+  function rendreFocus(cible) {
+    setFocusDemande({ cible });
+  }
+
+  useEffect(() => {
+    if (!focusDemande) return;
+    if (focusDemande.cible === 'editeur') editeur.current?.focus();
+    else document.getElementById(idOnglet(nomActif))?.focus();
+  }, [focusDemande]); // eslint-disable-line react-hooks/exhaustive-deps
 
   function surTouche(e) {
     const panneau = panneauDuRaccourci(e);
@@ -118,10 +182,48 @@ export function App() {
                 id="volet-fichiers"
                 aria-labelledby="onglet-fichiers"
                 className="volet"
-              />
+              >
+                {projet && (
+                  <PanneauFichiers
+                    noms={noms}
+                    actif={nomActif}
+                    lectureSeule={figee}
+                    onChoisir={setFichierChoisi}
+                    onAjouter={ajouter}
+                    onRenommer={renommer}
+                    onSupprimer={supprimer}
+                    onRendreFocus={rendreFocus}
+                  />
+                )}
+              </div>
             </aside>
           }
-          centre={<main className="editeur" aria-label={TEXTES.editeur} />}
+          centre={
+            <main className="editeur" aria-label={TEXTES.editeur}>
+              {fichierActif && (
+                <>
+                  <Onglets noms={noms} actif={nomActif} onChoisir={setFichierChoisi} />
+                  <div
+                    role="tabpanel"
+                    id={ID_VOLET_CODE}
+                    aria-labelledby={idOnglet(nomActif)}
+                    className="volet-code"
+                  >
+                    <Editeur
+                      key={projet.id}
+                      ref={editeur}
+                      fichier={fichierActif}
+                      noms={noms}
+                      renommage={renommage}
+                      lectureSeule={figee}
+                      surModification={(contenu) => modifierFichier(nomActif, contenu)}
+                      erreur={null}
+                    />
+                  </div>
+                </>
+              )}
+            </main>
+          }
           bas={
             <section className="console" aria-label={TEXTES.console}>
               <div className="console-entete">

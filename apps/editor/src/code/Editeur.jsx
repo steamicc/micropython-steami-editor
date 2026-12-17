@@ -1,0 +1,241 @@
+// CodeMirror 6 editor. One EditorState is kept per file, so that the undo
+// history stays specific to each file; a single EditorView shows the active one.
+import { useEffect, useImperativeHandle, useRef } from 'react';
+import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
+import { python } from '@codemirror/lang-python';
+import {
+  HighlightStyle,
+  bracketMatching,
+  indentOnInput,
+  indentUnit,
+  syntaxHighlighting,
+} from '@codemirror/language';
+import { Compartment, EditorState, Prec, StateEffect, StateField } from '@codemirror/state';
+import {
+  Decoration,
+  EditorView,
+  drawSelection,
+  highlightActiveLine,
+  keymap,
+  lineNumbers,
+} from '@codemirror/view';
+import { tags } from '@lezer/highlight';
+import { TEXTES } from '../textes/fr.mjs';
+import { ligneAMarquer } from './erreur.mjs';
+
+// Colors of the mockup.
+const COLORATION = HighlightStyle.define([
+  { tag: [tags.keyword, tags.controlKeyword, tags.moduleKeyword], color: '#7C3AED' },
+  { tag: [tags.string, tags.special(tags.string)], color: '#047857' },
+  { tag: [tags.number, tags.bool, tags.null], color: '#B45309' },
+  { tag: [tags.function(tags.variableName), tags.function(tags.propertyName)], color: '#1D4ED8' },
+  { tag: tags.comment, color: '#6B7280' },
+]);
+
+// The app shortcuts (Ctrl+B, Ctrl+J, Ctrl+Alt+B) are heard by the container
+// around the editor: CodeMirror must not do anything else with them. Handling
+// them here only stops its own bindings; the event still bubbles up.
+const RACCOURCIS_APPLICATION = Prec.highest(
+  keymap.of(['Mod-b', 'Mod-Alt-b', 'Mod-j'].map((key) => ({ key, run: () => true }))),
+);
+
+export const ID_AIDE = 'code-aide';
+
+// toggleTabFocusMode is Ctrl+M, and Shift+Alt+M on macOS.
+const MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform ?? '');
+const RACCOURCI_SORTIE = MAC ? 'Maj+Alt+M' : 'Ctrl+M';
+
+const reglageLecture = new Compartment();
+// Read-only: the code stays reachable with the keyboard (to read and select it).
+const lecture = (figee) => [
+  EditorState.readOnly.of(figee),
+  EditorView.editable.of(!figee),
+  ...(figee ? [EditorView.contentAttributes.of({ tabindex: '0' })] : []),
+];
+
+const poserLigne = StateEffect.define();
+const ligneErreur = StateField.define({
+  create: () => Decoration.none,
+  update(deco, tr) {
+    deco = deco.map(tr.changes);
+    for (const e of tr.effects) {
+      if (!e.is(poserLigne)) continue;
+      const n = e.value;
+      deco =
+        n && n >= 1 && n <= tr.state.doc.lines
+          ? Decoration.set([
+              Decoration.line({ class: 'cm-ligne-erreur' }).range(tr.state.doc.line(n).from),
+            ])
+          : Decoration.none;
+    }
+    return deco;
+  },
+  provide: (f) => EditorView.decorations.from(f),
+});
+
+const THEME = EditorView.theme({
+  '&': { height: '100%', fontSize: '14px', backgroundColor: '#ffffff', color: '#15171c' },
+  '&.cm-focused': { outline: '2px solid #1d4ed8', outlineOffset: '-2px' },
+  '.cm-scroller': { fontFamily: "'JetBrains Mono', ui-monospace, monospace", lineHeight: '24px' },
+  '.cm-content': { padding: '16px 0' },
+  '.cm-gutters': {
+    backgroundColor: '#fafbfc',
+    // 4.7:1 on this background (the mockup's #9aa1ad gave 2.5:1).
+    color: '#6b7280',
+    borderRight: '1px solid #eef0f3',
+  },
+  '.cm-activeLine': { backgroundColor: '#f6f8fc' },
+  '.cm-activeLineGutter': { backgroundColor: '#eef3ff', color: '#5b6270' },
+  '.cm-ligne-erreur': { backgroundColor: '#fde8e8' },
+});
+
+function etatPour(contenu, figee, surChangement) {
+  return EditorState.create({
+    doc: contenu,
+    extensions: [
+      lineNumbers(),
+      history(),
+      drawSelection(),
+      indentOnInput(),
+      bracketMatching(),
+      highlightActiveLine(),
+      EditorState.tabSize.of(4),
+      indentUnit.of('    '),
+      python(),
+      syntaxHighlighting(COLORATION),
+      ligneErreur,
+      THEME,
+      EditorView.contentAttributes.of({ 'aria-describedby': ID_AIDE }),
+      RACCOURCIS_APPLICATION,
+      keymap.of([indentWithTab, ...historyKeymap, ...defaultKeymap]),
+      reglageLecture.of(lecture(figee)),
+      EditorView.updateListener.of((u) => {
+        if (u.docChanged) surChangement(u.state.doc.toString());
+      }),
+    ],
+  });
+}
+
+export function Editeur({
+  fichier,
+  noms,
+  renommage = null,
+  lectureSeule,
+  surModification,
+  erreur = null,
+  ref,
+}) {
+  const hote = useRef(null);
+  const vue = useRef(null);
+  const etats = useRef(new Map());
+  // Name of the file shown, and the token of the last error whose line got the
+  // cursor.
+  const courant = useRef(null);
+  const jetonPlace = useRef(null);
+  // Last rename taken into account: it is used once.
+  const renommageUtilise = useRef(null);
+  const figee = useRef(lectureSeule);
+  const rappel = useRef(surModification);
+
+  useImperativeHandle(ref, () => ({ focus: () => vue.current?.focus() }), []);
+
+  useEffect(() => {
+    rappel.current = surModification;
+  });
+
+  useEffect(() => {
+    const view = new EditorView({ parent: hote.current });
+    vue.current = view;
+    const cartes = etats.current;
+    return () => {
+      view.destroy();
+      vue.current = null;
+      courant.current = null;
+      cartes.clear();
+    };
+  }, []);
+
+  const nouvelEtat = (contenu) =>
+    etatPour(contenu, figee.current, (texte) => rappel.current(texte));
+
+  // Show the file, or follow a change of its text that comes from outside
+  // (read-only tab following the writer). The text of an editable editor is
+  // never replaced: what the user typed is the newest, and the controller
+  // already holds it. `figee` is updated by the effect below, after this one,
+  // so that a project becoming editable together with a new text still takes it.
+  const { nom, contenu } = fichier;
+  const liste = noms.join('\n');
+  useEffect(() => {
+    const view = vue.current;
+    if (!view) return;
+    const cartes = etats.current;
+    if (courant.current !== nom) {
+      const ancien = courant.current;
+      if (ancien !== null) {
+        cartes.set(ancien, view.state);
+        // A renamed file keeps its state, and so its undo history.
+        if (
+          renommage &&
+          renommage !== renommageUtilise.current &&
+          renommage.de === ancien &&
+          renommage.vers === nom
+        ) {
+          cartes.set(nom, view.state);
+        }
+      }
+      renommageUtilise.current = renommage;
+      const garde = cartes.get(nom);
+      let etat = null;
+      if (garde && garde.doc.toString() === contenu) {
+        etat = garde.update({ effects: reglageLecture.reconfigure(lecture(figee.current)) }).state;
+      }
+      courant.current = nom;
+      view.setState(etat ?? nouvelEtat(contenu));
+    } else if (figee.current && contenu !== view.state.doc.toString()) {
+      cartes.delete(nom);
+      view.setState(nouvelEtat(contenu));
+    }
+    // A deleted file takes its history with it.
+    const presents = new Set(liste.split('\n'));
+    for (const cle of [...cartes.keys()]) {
+      if (cle !== nom && !presents.has(cle)) cartes.delete(cle);
+    }
+  }, [nom, contenu, liste, renommage]);
+
+  useEffect(() => {
+    figee.current = lectureSeule;
+    vue.current?.dispatch({ effects: reglageLecture.reconfigure(lecture(lectureSeule)) });
+  }, [lectureSeule]);
+
+  const jeton = erreur?.jeton;
+  const ligneErr = erreur?.ligne;
+  const fichierErr = erreur?.fichier;
+  useEffect(() => {
+    const view = vue.current;
+    if (!view) return;
+    const doc = view.state.doc;
+    const { ligne, placer } = ligneAMarquer(
+      { fichier: fichierErr, ligne: ligneErr, jeton },
+      nom,
+      doc.lines,
+      jetonPlace.current,
+    );
+    const effects = [poserLigne.of(ligne)];
+    let selection;
+    if (ligne && placer) {
+      jetonPlace.current = jeton;
+      selection = { anchor: doc.line(ligne).from };
+      effects.push(EditorView.scrollIntoView(selection.anchor, { y: 'center' }));
+    }
+    view.dispatch({ effects, selection });
+  }, [jeton, ligneErr, fichierErr, nom]);
+
+  return (
+    <div className="code-conteneur">
+      <div className="code" ref={hote} role="group" aria-label={TEXTES.zoneDeCode(nom)} />
+      <p id={ID_AIDE} className="code-aide">
+        {lectureSeule ? TEXTES.aideCodeLectureSeule : TEXTES.aideSortieCode(RACCOURCI_SORTIE)}
+      </p>
+    </div>
+  );
+}
