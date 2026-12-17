@@ -1,0 +1,33 @@
+name: PR title
+
+# Pull requests are squash-merged: their title becomes the commit header on
+# main and decides the release. scripts/check-pr-title.sh holds the rules.
+# Commit messages are checked locally by the commit-msg hook (husky and
+# commitlint.config.js, which also lists the allowed scopes).
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  pr-title:
+    name: pr-title
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The title goes through the environment, never into the script text.
+      - name: Check the pull request title
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+        run: bash scripts/check-pr-title.sh "$PR_TITLE"
