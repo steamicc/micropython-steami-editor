@@ -8,6 +8,9 @@ name: Release
 # file of this repository (declared on npmjs.com for the package) and the
 # job proves who it is with its GitHub OIDC token (id-token: write); the
 # package gets a provenance attestation. Nothing is pushed to main.
+#
+# After a new release, the App dispatches the wiki bot suivre-connexion,
+# which pins the new version in wiki_steami (it also runs daily on a cron).
 
 on:
   push:
@@ -65,3 +68,40 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ steps.generate_token.outputs.token }}
         run: npx semantic-release
+
+      # semantic-release tags the released commit: no tag on HEAD means no
+      # new version, and nothing to pin downstream.
+      - name: Detect a new release
+        id: new_release
+        run: |
+          git fetch --tags --quiet origin
+          tag=$(git tag --points-at HEAD --list 'v*' | head -n 1)
+          echo "tag=$tag" >>"$GITHUB_OUTPUT"
+          if [ -n "$tag" ]; then echo "Released $tag."; else echo "No new release."; fi
+
+      - name: Token for the downstream bots
+        id: downstream_token
+        if: steps.new_release.outputs.tag != ''
+        continue-on-error: true # without a token, warn and let the crons take over
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ secrets.RELEASE_APP_ID }}
+          private-key: ${{ secrets.RELEASE_APP_SECRET }}
+          owner: steamicc
+          repositories: wiki_steami
+          permission-actions: write
+
+      # The wiki bot reads the latest npm version itself: no input to pass.
+      - name: Trigger the wiki follow-up bot
+        if: steps.new_release.outputs.tag != ''
+        continue-on-error: true # a failed dispatch never fails the publication
+        env:
+          GH_TOKEN: ${{ steps.downstream_token.outputs.token }}
+          TOKEN_OUTCOME: ${{ steps.downstream_token.outcome }}
+        run: |
+          if [ "$TOKEN_OUTCOME" != success ]; then
+            echo "::warning::App token unavailable: the wiki bot will run on its cron."
+            exit 0
+          fi
+          gh workflow run suivre-connexion.yml -R steamicc/wiki_steami \
+            || echo "::warning::Bot suivre-connexion.yml of steamicc/wiki_steami not dispatched: its cron will take over."
