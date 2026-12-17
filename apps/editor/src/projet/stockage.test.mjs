@@ -86,3 +86,50 @@ test('the opening fails after the delay when the base never answers', async () =
   };
   await assert.rejects(ouvrirStockage(bloquee, 20), /timed out/);
 });
+
+test('a connection that arrives after the delay is closed', async () => {
+  const fabrique = new IDBFactory();
+  let liberer;
+  const retenue = new Promise((resolve) => {
+    liberer = resolve;
+  });
+  let fermee = false;
+  // A factory whose open request succeeds, but is only reported once released.
+  const lente = {
+    open(...args) {
+      const vraie = fabrique.open(...args);
+      // A Proxy still passes `instanceof IDBRequest`, which idb checks.
+      return new Proxy(vraie, {
+        get(cible, cle) {
+          if (cle === 'addEventListener') {
+            return (type, ecouteur) => {
+              if (type !== 'success' && type !== 'error') {
+                cible.addEventListener(type, ecouteur);
+                return;
+              }
+              cible.addEventListener(type, async (e) => {
+                await retenue;
+                if (type === 'success') {
+                  const base = cible.result;
+                  const fermer = base.close.bind(base);
+                  base.close = () => {
+                    fermee = true;
+                    fermer();
+                  };
+                }
+                ecouteur(e);
+              });
+            };
+          }
+          const valeur = Reflect.get(cible, cle, cible);
+          return typeof valeur === 'function' ? valeur.bind(cible) : valeur;
+        },
+      });
+    },
+  };
+  await assert.rejects(ouvrirStockage(lente, 10), /timed out/);
+  assert.equal(fermee, false);
+  liberer();
+  await new Promise((r) => setTimeout(r, 50));
+  assert.equal(fermee, true);
+});

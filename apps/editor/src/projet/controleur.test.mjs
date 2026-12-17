@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import 'fake-indexeddb/auto';
 import { IDBFactory } from 'fake-indexeddb';
-import { CLE_SECOURS, creerControleur } from './controleur.mjs';
+import { CLE_SECOURS, cleSecours, creerControleur } from './controleur.mjs';
 import { FauxLocks } from './fauxLocks.mjs';
 import { ouvrirStockage } from './stockage.mjs';
 
@@ -43,6 +43,10 @@ function fauxStockageLocal(depart = {}) {
     getItem: (k) => m.get(k) ?? null,
     setItem: (k, v) => m.set(k, v),
     removeItem: (k) => m.delete(k),
+    key: (i) => [...m.keys()][i] ?? null,
+    get length() {
+      return m.size;
+    },
   };
 }
 
@@ -223,7 +227,7 @@ test('pagehide keeps the pending project in localStorage, and the next load take
   const id = a.c.getEtat().projet.id;
   a.c.modifierFichier('main.py', 'presque perdu');
   a.c.surDepart();
-  const brut = secours.getItem(CLE_SECOURS);
+  const brut = secours.getItem(cleSecours(id));
   const copie = JSON.parse(brut);
   assert.equal(copie.id, id);
   assert.equal(copie.modifieLe, a.c.getEtat().projet.modifieLe);
@@ -242,11 +246,11 @@ test('pagehide keeps the pending project in localStorage, and the next load take
 
   // The write of the dying page never finished (it would have cleared the copy).
   await attendre();
-  secours.setItem(CLE_SECOURS, brut);
+  secours.setItem(cleSecours(id), brut);
   const b = onglet({ fabrique: fabrique2, secours });
   await b.c.demarrer();
   assert.equal(b.c.getEtat().projet.fichiers[0].contenu, 'presque perdu');
-  assert.equal(secours.getItem(CLE_SECOURS), null);
+  assert.equal(secours.getItem(cleSecours(id)), null);
   await attendre();
   assert.equal((await lireBase(fabrique2, id)).fichiers[0].contenu, 'presque perdu');
   await a.c.arreter();
@@ -260,7 +264,7 @@ test('an emergency copy older than the base is dropped', async () => {
   const p = a.c.getEtat().projet;
   await a.c.arreter();
   const secours = fauxStockageLocal({
-    [CLE_SECOURS]: JSON.stringify({
+    [cleSecours(p.id)]: JSON.stringify({
       id: p.id,
       modifieLe: p.modifieLe - 5,
       projet: { ...p, nom: 'perime', modifieLe: p.modifieLe - 5 },
@@ -269,7 +273,7 @@ test('an emergency copy older than the base is dropped', async () => {
   const b = onglet({ fabrique, secours });
   await b.c.demarrer();
   assert.equal(b.c.getEtat().projet.nom, p.nom);
-  assert.equal(secours.getItem(CLE_SECOURS), null);
+  assert.equal(secours.getItem(cleSecours(p.id)), null);
   await b.c.arreter();
 });
 
@@ -356,13 +360,13 @@ test('ouvrirProjet waits for the pending write, frees the lock, opens the other 
   s.fermer();
 
   c.modifierFichier('main.py', 'pas encore enregistre');
-  assert.equal(await c.ouvrirProjet('autre'), true);
+  assert.equal(await c.ouvrirProjet('autre'), 'ok');
   assert.equal(c.getEtat().projet.id, 'autre');
   assert.equal(c.getEtat().etatEnregistrement, 'enregistre');
   assert.equal((await lireBase(fabrique, 'projet-1')).fichiers[0].contenu, 'pas encore enregistre');
   assert.ok(locks.tenus.has('steami-editeur:projet:autre'));
   assert.ok(!locks.tenus.has('steami-editeur:projet:projet-1'));
-  assert.equal(await c.ouvrirProjet('absent'), false);
+  assert.equal(await c.ouvrirProjet('absent'), 'absent');
   await c.arreter();
 });
 
@@ -417,13 +421,16 @@ test('taking over reads the emergency copy of the project when it is newer', asy
     fichiers: [{ nom: 'main.py', contenu: 'seulement en secours' }],
     modifieLe: p.modifieLe + 50,
   };
-  secours.setItem(CLE_SECOURS, JSON.stringify({ id, modifieLe: perdu.modifieLe, projet: perdu }));
+  secours.setItem(
+    cleSecours(id),
+    JSON.stringify({ id, modifieLe: perdu.modifieLe, projet: perdu }),
+  );
   await a.c.arreter();
   await attendre();
   assert.equal(b.c.getEtat().lectureSeule, false);
   assert.equal(b.c.getEtat().projet.fichiers[0].contenu, 'seulement en secours');
   assert.equal((await lireBase(fabrique, id)).fichiers[0].contenu, 'seulement en secours');
-  assert.equal(secours.getItem(CLE_SECOURS), null);
+  assert.equal(secours.getItem(cleSecours(id)), null);
   await b.c.arreter();
 });
 
@@ -435,7 +442,7 @@ test('with an unusable IndexedDB the emergency copy is still shown, in erreur', 
     modifieLe: 42,
   };
   const secours = fauxStockageLocal({
-    [CLE_SECOURS]: JSON.stringify({ id: p.id, modifieLe: 42, projet: p }),
+    [cleSecours(p.id)]: JSON.stringify({ id: p.id, modifieLe: 42, projet: p }),
   });
   const { c } = onglet({ secours, ouvrirBase: () => Promise.reject(new Error('SecurityError')) });
   await c.demarrer();
@@ -467,8 +474,421 @@ test('leaving while a project is loading leaves no emergency copy', async () => 
   const swap = b.c.garderCopie(); // waits for the lock to be freed
   assert.equal(b.c.getEtat().etatEnregistrement, 'chargement');
   b.c.surDepart();
-  assert.equal(secours.getItem(CLE_SECOURS), null);
+  assert.equal(secours.length, 0);
   await attendre();
   liberer?.();
   await swap;
+});
+
+// --- step 2, task 5: changing project, link, deletion, emergency copies ---
+
+function projetDe(id, nom, contenu, modifieLe) {
+  return { id, nom, fichiers: [{ nom: 'main.py', contenu }], modifieLe };
+}
+
+async function remplirBase(fabrique, projets) {
+  const s = await ouvrirStockage(fabrique);
+  for (const p of projets) await s.enregistrer(p);
+  s.fermer();
+}
+
+// A base whose writes can be made to fail.
+function baseCassable(fabrique, etat) {
+  return async () => {
+    const base = await ouvrirStockage(fabrique);
+    return {
+      ...base,
+      enregistrerSiAJour: (...args) =>
+        etat.casse ? Promise.reject(new Error('QuotaExceeded')) : base.enregistrerSiAJour(...args),
+    };
+  };
+}
+
+test('a keystroke followed at once by a new project is found in the old one', async () => {
+  const fabrique = new IDBFactory();
+  const locks = new FauxLocks();
+  const { c } = onglet({ fabrique, locks });
+  await c.demarrer();
+  const ancien = c.getEtat().projet.id;
+  c.modifierFichier('main.py', 'tape juste avant');
+  assert.equal(await c.creerEtOuvrir(), 'ok');
+  const nouveau = c.getEtat().projet;
+  assert.notEqual(nouveau.id, ancien);
+  assert.equal(c.getEtat().etatEnregistrement, 'enregistre');
+  assert.equal((await lireBase(fabrique, ancien)).fichiers[0].contenu, 'tape juste avant');
+  assert.ok(!locks.tenus.has(`steami-editeur:projet:${ancien}`));
+  assert.ok(locks.tenus.has(`steami-editeur:projet:${nouveau.id}`));
+  assert.equal((await c.listerProjets()).length, 2);
+  await c.arreter();
+});
+
+test('a new project with a name and files never overwrites the current one', async () => {
+  const fabrique = new IDBFactory();
+  const { c } = onglet({ fabrique });
+  await c.demarrer();
+  const ancien = c.getEtat().projet;
+  const fichiers = [
+    { nom: 'main.py', contenu: 'a' },
+    { nom: 'b.py', contenu: 'b' },
+  ];
+  await c.creerEtOuvrir({ nom: 'Importé', fichiers });
+  const e = c.getEtat();
+  assert.equal(e.projet.nom, 'Importé');
+  assert.deepEqual(e.projet.fichiers, fichiers);
+  assert.notEqual(e.projet.id, ancien.id);
+  await attendre();
+  assert.deepEqual(await lireBase(fabrique, ancien.id), ancien);
+  assert.deepEqual((await lireBase(fabrique, e.projet.id)).fichiers, fichiers);
+  await c.arreter();
+});
+
+test('leaving a project in error asks first, and nothing is lost until the student chooses', async () => {
+  const fabrique = new IDBFactory();
+  const etat = { casse: false };
+  const { c, minuteurs } = onglet({ fabrique, ouvrirBase: baseCassable(fabrique, etat) });
+  await c.demarrer();
+  const id = c.getEtat().projet.id;
+  etat.casse = true;
+  c.modifierFichier('main.py', 'pas enregistre');
+  minuteurs.avancer(800);
+  await attendre();
+  assert.equal(c.getEtat().etatEnregistrement, 'erreur');
+  assert.equal(c.getEtat().nonEnregistre, true);
+
+  assert.equal(await c.creerEtOuvrir(), 'bloque');
+  assert.equal(await c.ouvrirProjet(id), 'ok', 'the displayed project is not a change');
+  assert.equal(c.getEtat().projet.id, id);
+  assert.equal(c.getEtat().projet.fichiers[0].contenu, 'pas enregistre');
+  assert.equal(c.getEtat().etatEnregistrement, 'erreur');
+
+  // Writing works again: the retry before leaving saves it, no question asked.
+  etat.casse = false;
+  assert.equal(await c.creerEtOuvrir(), 'ok');
+  assert.equal((await lireBase(fabrique, id)).fichiers[0].contenu, 'pas enregistre');
+  await c.arreter();
+});
+
+test('leaving a project in error can be forced', async () => {
+  const fabrique = new IDBFactory();
+  const etat = { casse: false };
+  const { c, minuteurs } = onglet({ fabrique, ouvrirBase: baseCassable(fabrique, etat) });
+  await c.demarrer();
+  const id = c.getEtat().projet.id;
+  etat.casse = true;
+  c.modifierFichier('main.py', 'perdu volontairement');
+  minuteurs.avancer(800);
+  await attendre();
+  assert.equal(await c.creerEtOuvrir(undefined, { quitterSansEnregistrer: true }), 'ok');
+  assert.notEqual(c.getEtat().projet.id, id);
+  assert.equal(c.getEtat().etatEnregistrement, 'erreur', 'the writes still fail');
+  await c.arreter();
+});
+
+test('leaving a project in conflict asks first; nothing is written over the other version', async () => {
+  const fabrique = new IDBFactory();
+  const sansVerrou = () => ({ initial: Promise.resolve(false), fermer: async () => {} });
+  const a = onglet({ fabrique, fabriqueVerrou: sansVerrou });
+  await a.c.demarrer();
+  const b = onglet({ fabrique, fabriqueVerrou: sansVerrou });
+  await b.c.demarrer();
+  const id = a.c.getEtat().projet.id;
+  a.c.renommerProjet('Travail de A');
+  await attendre();
+  b.c.renommerProjet('Travail de B');
+  await attendre();
+  assert.equal(b.c.getEtat().etatEnregistrement, 'conflit');
+
+  assert.equal(await b.c.creerEtOuvrir(), 'bloque');
+  assert.equal(await b.c.ouvrirProjet(id), 'ok');
+  assert.equal(b.c.getEtat().etatEnregistrement, 'conflit');
+  assert.equal(b.c.getEtat().projet.nom, 'Travail de B');
+  assert.equal((await lireBase(fabrique, id)).nom, 'Travail de A');
+
+  assert.equal(await b.c.creerEtOuvrir(undefined, { quitterSansEnregistrer: true }), 'ok');
+  assert.equal((await lireBase(fabrique, id)).nom, 'Travail de A');
+  await a.c.arreter();
+  await b.c.arreter();
+});
+
+test('without IndexedDB, a new project is free until something is typed', async () => {
+  const { c } = onglet({ ouvrirBase: () => Promise.reject(new Error('SecurityError')) });
+  await c.demarrer();
+  assert.equal(c.getEtat().etatEnregistrement, 'erreur');
+  assert.equal(c.getEtat().nonEnregistre, false, 'nothing typed: closing the tab loses nothing');
+  assert.equal(await c.creerEtOuvrir(), 'ok');
+  assert.equal(c.getEtat().etatEnregistrement, 'erreur');
+  c.modifierFichier('main.py', 'tape');
+  assert.equal(c.getEtat().nonEnregistre, true);
+  assert.equal(await c.creerEtOuvrir(), 'bloque');
+  assert.equal(c.getEtat().projet.fichiers[0].contenu, 'tape');
+  assert.equal(await c.creerEtOuvrir(undefined, { quitterSansEnregistrer: true }), 'ok');
+  assert.equal(c.getEtat().nonEnregistre, false);
+});
+
+test('a second change of project while one is under way is refused', async () => {
+  const { c } = onglet();
+  await c.demarrer();
+  const premier = c.creerEtOuvrir();
+  assert.equal(await c.creerEtOuvrir(), 'occupe');
+  assert.equal(await premier, 'ok');
+  await c.arreter();
+});
+
+test('reloading a project that was deleted opens the most recent one', async () => {
+  const fabrique = new IDBFactory();
+  const sansVerrou = () => ({ initial: Promise.resolve(false), fermer: async () => {} });
+  await remplirBase(fabrique, [
+    projetDe('a', 'A', 'a', 100),
+    projetDe('b', 'B', 'b', 200),
+    projetDe('c', 'C', 'c', 300),
+  ]);
+  const { c } = onglet({ fabrique, fabriqueVerrou: sansVerrou });
+  await c.demarrer();
+  assert.equal(c.getEtat().projet.id, 'c');
+  // Deleted elsewhere, then this tab is told to reload.
+  const s = await ouvrirStockage(fabrique);
+  await s.supprimer('c');
+  s.fermer();
+  await c.recharger();
+  assert.equal(c.getEtat().projet.id, 'b');
+  assert.equal(c.getEtat().etatEnregistrement, 'enregistre');
+  await c.arreter();
+});
+
+test('reloading a deleted project when nothing remains opens a new one', async () => {
+  const fabrique = new IDBFactory();
+  const { c } = onglet({ fabrique });
+  await c.demarrer();
+  const id = c.getEtat().projet.id;
+  const s = await ouvrirStockage(fabrique);
+  await s.supprimer(id);
+  s.fermer();
+  await c.recharger();
+  assert.notEqual(c.getEtat().projet.id, id);
+  assert.equal(c.getEtat().etatEnregistrement, 'enregistre');
+  await attendre();
+  assert.equal((await lireBase(fabrique, c.getEtat().projet.id)).nom, c.getEtat().projet.nom);
+  await c.arreter();
+});
+
+test('deleting the displayed project opens the most recent that remains', async () => {
+  const fabrique = new IDBFactory();
+  const locks = new FauxLocks();
+  await remplirBase(fabrique, [projetDe('a', 'A', 'a', 100), projetDe('b', 'B', 'b', 200)]);
+  const { c } = onglet({ fabrique, locks });
+  await c.demarrer();
+  assert.equal(c.getEtat().projet.id, 'b');
+  c.modifierFichier('main.py', 'a ne pas ressusciter');
+  assert.equal(await c.supprimerProjet('b'), 'ok');
+  assert.equal(c.getEtat().projet.id, 'a');
+  await attendre();
+  assert.equal(await lireBase(fabrique, 'b'), undefined, 'the pending write did not revive it');
+  assert.ok(!locks.tenus.has('steami-editeur:projet:b'));
+  // Deleting the last one opens a new project.
+  assert.equal(await c.supprimerProjet('a'), 'ok');
+  assert.notEqual(c.getEtat().projet.id, 'a');
+  assert.equal((await c.listerProjets()).length, 1);
+  await c.arreter();
+});
+
+test('a project open in another tab cannot be deleted', async () => {
+  const fabrique = new IDBFactory();
+  const locks = new FauxLocks();
+  await remplirBase(fabrique, [projetDe('a', 'A', 'a', 100), projetDe('b', 'B', 'b', 200)]);
+  const a = onglet({ fabrique, locks });
+  await a.c.demarrer(); // holds b
+  const b = onglet({ fabrique, locks });
+  await b.c.demarrer(); // read-only on b
+  assert.equal(b.c.getEtat().lectureSeule, true);
+  assert.equal(await b.c.supprimerProjet('b'), 'verrouille');
+  assert.ok(await lireBase(fabrique, 'b'));
+  assert.equal(b.c.getEtat().projet.id, 'b');
+  // 'a' is free: it can be deleted from any tab.
+  assert.equal(await b.c.supprimerProjet('a'), 'ok');
+  assert.equal(await lireBase(fabrique, 'a'), undefined);
+  assert.equal((await b.c.listerProjets()).length, 1);
+  await a.c.arreter();
+  await b.c.arreter();
+});
+
+test('a share link opens a new project before the last one, which stays untouched', async () => {
+  const fabrique = new IDBFactory();
+  await remplirBase(fabrique, [projetDe('a', 'A', 'a', 100)]);
+  const lien = Promise.resolve({
+    nom: 'Reçu (partagé)',
+    fichiers: [{ nom: 'main.py', contenu: 'partage' }],
+  });
+  const { c } = onglet({ fabrique });
+  await c.demarrer({ lien });
+  const e = c.getEtat();
+  assert.equal(e.projet.nom, 'Reçu (partagé)');
+  assert.notEqual(e.projet.id, 'a');
+  await attendre();
+  assert.equal((await lireBase(fabrique, e.projet.id)).fichiers[0].contenu, 'partage');
+  assert.equal((await lireBase(fabrique, 'a')).fichiers[0].contenu, 'a');
+  await c.arreter();
+});
+
+test('an unreadable link (null) opens the last project as usual', async () => {
+  const fabrique = new IDBFactory();
+  await remplirBase(fabrique, [projetDe('a', 'A', 'a', 100)]);
+  const { c } = onglet({ fabrique });
+  await c.demarrer({ lien: Promise.resolve(null) });
+  assert.equal(c.getEtat().projet.id, 'a');
+  await c.arreter();
+});
+
+test('opening the same link twice makes two projects', async () => {
+  const fabrique = new IDBFactory();
+  const lien = () =>
+    Promise.resolve({ nom: 'X (partagé)', fichiers: [{ nom: 'main.py', contenu: 'x' }] });
+  const a = onglet({ fabrique });
+  await a.c.demarrer({ lien: lien() });
+  await a.c.arreter();
+  const b = onglet({ fabrique });
+  await b.c.demarrer({ lien: lien() });
+  const s = await ouvrirStockage(fabrique);
+  assert.equal((await s.lister()).length, 2);
+  s.fermer();
+});
+
+test('each project has its own emergency copy', async () => {
+  const fabrique = new IDBFactory();
+  const secours = fauxStockageLocal();
+  const locks = new FauxLocks();
+  // Writes fail, so the first copy is not erased by a successful save.
+  const a = onglet({
+    fabrique,
+    secours,
+    locks,
+    ouvrirBase: baseCassable(fabrique, { casse: true }),
+  });
+  await a.c.demarrer();
+  const premier = a.c.getEtat().projet.id;
+  a.c.modifierFichier('main.py', 'un');
+  a.c.surDepart();
+  const cle1 = cleSecours(premier);
+  assert.ok(secours.getItem(cle1));
+  // Another project in the same tab: the first copy stays.
+  await a.c.creerEtOuvrir(undefined, { quitterSansEnregistrer: true });
+  const second = a.c.getEtat().projet.id;
+  assert.notEqual(second, premier);
+  a.c.modifierFichier('main.py', 'deux');
+  a.c.surDepart();
+  assert.ok(secours.getItem(cle1));
+  const copie2 = JSON.parse(secours.getItem(cleSecours(second)));
+  assert.equal(copie2.projet.fichiers[0].contenu, 'deux');
+  assert.equal(typeof copie2.base, 'number');
+  await a.c.arreter();
+});
+
+test('the old single emergency key is read, moved to its project key, then removed', async () => {
+  const fabrique = new IDBFactory();
+  await remplirBase(fabrique, [projetDe('a', 'A', 'ancien', 100)]);
+  const perdu = projetDe('a', 'A', 'repris depuis l’ancienne clé', 500);
+  const secours = fauxStockageLocal({
+    [CLE_SECOURS]: JSON.stringify({ id: 'a', modifieLe: 500, projet: perdu }),
+  });
+  const { c } = onglet({ fabrique, secours });
+  await c.demarrer();
+  assert.equal(c.getEtat().projet.fichiers[0].contenu, 'repris depuis l’ancienne clé');
+  assert.equal(secours.getItem(CLE_SECOURS), null);
+  await attendre();
+  assert.equal((await lireBase(fabrique, 'a')).fichiers[0].contenu, 'repris depuis l’ancienne clé');
+  assert.equal(secours.getItem(cleSecours('a')), null, 'erased once saved');
+  await c.arreter();
+});
+
+test('a copy taken from an older base than the one now stored opens as a separate project', async () => {
+  const fabrique = new IDBFactory();
+  // Base: another tab saved version 900 meanwhile.
+  await remplirBase(fabrique, [projetDe('a', 'Mon projet', 'version de l’autre onglet', 900)]);
+  const copie = projetDe('a', 'Mon projet', 'frappes de la copie', 1000);
+  const secours = fauxStockageLocal({
+    [cleSecours('a')]: JSON.stringify({ id: 'a', modifieLe: 1000, base: 500, projet: copie }),
+  });
+  const { c } = onglet({ fabrique, secours });
+  await c.demarrer();
+  const e = c.getEtat();
+  assert.notEqual(e.projet.id, 'a');
+  assert.equal(e.projet.nom, 'Mon projet (récupéré)');
+  assert.equal(e.projet.fichiers[0].contenu, 'frappes de la copie');
+  await attendre();
+  assert.equal((await lireBase(fabrique, 'a')).fichiers[0].contenu, 'version de l’autre onglet');
+  assert.equal((await lireBase(fabrique, e.projet.id)).fichiers[0].contenu, 'frappes de la copie');
+  assert.equal(
+    secours.getItem(cleSecours('a')),
+    null,
+    'the copy is erased once the new project is saved',
+  );
+  await c.arreter();
+});
+
+test('a copy whose base did not move is still taken as the project', async () => {
+  const fabrique = new IDBFactory();
+  await remplirBase(fabrique, [projetDe('a', 'A', 'v500', 500)]);
+  const copie = projetDe('a', 'A', 'v1000', 1000);
+  const secours = fauxStockageLocal({
+    [cleSecours('a')]: JSON.stringify({ id: 'a', modifieLe: 1000, base: 500, projet: copie }),
+  });
+  const { c } = onglet({ fabrique, secours });
+  await c.demarrer();
+  assert.equal(c.getEtat().projet.id, 'a');
+  assert.equal(c.getEtat().projet.fichiers[0].contenu, 'v1000');
+  await c.arreter();
+});
+
+test('with several copies, the newest opens and the others go to the base', async () => {
+  const fabrique = new IDBFactory();
+  await remplirBase(fabrique, [projetDe('a', 'A', 'a0', 100), projetDe('b', 'B', 'b0', 200)]);
+  const secours = fauxStockageLocal({
+    [cleSecours('a')]: JSON.stringify({
+      id: 'a',
+      modifieLe: 400,
+      base: 100,
+      projet: projetDe('a', 'A', 'a1', 400),
+    }),
+    [cleSecours('b')]: JSON.stringify({
+      id: 'b',
+      modifieLe: 300,
+      base: 200,
+      projet: projetDe('b', 'B', 'b1', 300),
+    }),
+  });
+  const { c } = onglet({ fabrique, secours });
+  await c.demarrer();
+  assert.equal(c.getEtat().projet.id, 'a');
+  await attendre();
+  assert.equal((await lireBase(fabrique, 'a')).fichiers[0].contenu, 'a1');
+  assert.equal((await lireBase(fabrique, 'b')).fichiers[0].contenu, 'b1');
+  assert.equal(secours.length, 0);
+  await c.arreter();
+});
+
+test('a taking over ignores a copy whose base is older than the one just read', async () => {
+  const fabrique = new IDBFactory();
+  const locks = new FauxLocks();
+  const secours = fauxStockageLocal();
+  const a = onglet({ fabrique, locks, secours });
+  await a.c.demarrer();
+  const id = a.c.getEtat().projet.id;
+  const b = onglet({ fabrique, locks, secours });
+  await b.c.demarrer();
+  assert.equal(b.c.getEtat().lectureSeule, true);
+  const p = a.c.getEtat().projet;
+  // The base holds a newer version than the one the copy started from.
+  a.c.renommerProjet('Dans la base');
+  await attendre();
+  const dedans = (await lireBase(fabrique, id)).modifieLe;
+  const copie = { ...p, nom: 'Copie ancienne', modifieLe: dedans + 100 };
+  secours.setItem(
+    cleSecours(id),
+    JSON.stringify({ id, modifieLe: copie.modifieLe, base: p.modifieLe, projet: copie }),
+  );
+  await a.c.arreter();
+  await attendre();
+  assert.equal(b.c.getEtat().lectureSeule, false);
+  assert.equal(b.c.getEtat().projet.nom, 'Dans la base');
+  assert.ok(secours.getItem(cleSecours(id)), 'kept for the next load');
+  await b.c.arreter();
 });

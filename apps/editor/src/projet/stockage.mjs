@@ -17,9 +17,18 @@ export async function ouvrirStockage(indexedDB = globalThis.indexedDB, delai = 1
   const trop = new Promise((_, rejeter) => {
     minuteur = setTimeout(() => rejeter(new Error('IndexedDB open timed out')), delai);
   });
+  const ouverture = wrap(requete);
   let base;
   try {
-    base = await Promise.race([wrap(requete), trop]);
+    base = await Promise.race([ouverture, trop]);
+  } catch (e) {
+    // A connection that arrives after the delay would never be closed, and
+    // would block every later upgrade: close it as soon as it comes.
+    ouverture.then(
+      (tardive) => tardive.close(),
+      () => {},
+    );
+    throw e;
   } finally {
     clearTimeout(minuteur);
   }

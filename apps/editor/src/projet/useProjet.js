@@ -6,12 +6,9 @@ import { creerControleur } from './controleur.mjs';
 
 export { DELAI_ENREGISTREMENT } from './controleur.mjs';
 
-// The tab must not close on unsaved work.
-const A_PROTEGER = new Set(['enAttente', 'erreur', 'conflit']);
-
 export function useProjet() {
   const [controleur] = useState(() => creerControleur({ suffixeCopie: TEXTES.suffixeCopie }));
-  const { projet, lectureSeule, etatEnregistrement } = useSyncExternalStore(
+  const { projet, lectureSeule, etatEnregistrement, nonEnregistre } = useSyncExternalStore(
     controleur.abonner,
     controleur.getEtat,
   );
@@ -43,19 +40,21 @@ export function useProjet() {
   }, [controleur]);
 
   useEffect(() => {
-    if (!A_PROTEGER.has(etatEnregistrement)) return undefined;
+    // The tab must not close on unsaved work (nothing is asked when nothing was typed).
+    if (!nonEnregistre) return undefined;
     const confirmer = (e) => {
       e.preventDefault();
       e.returnValue = '';
     };
     window.addEventListener('beforeunload', confirmer);
     return () => window.removeEventListener('beforeunload', confirmer);
-  }, [etatEnregistrement]);
+  }, [nonEnregistre]);
 
   return {
     projet,
     lectureSeule,
     etatEnregistrement,
+    nonEnregistre,
     modifierFichier: controleur.modifierFichier,
     ajouterFichier: controleur.ajouterFichier,
     renommerFichier: controleur.renommerFichier,
