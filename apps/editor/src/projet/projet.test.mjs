@@ -1,0 +1,95 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { PROGRAMME_DEPART, TEXTES } from '../textes/fr.mjs';
+import {
+  ajouterFichier,
+  modifierFichier,
+  nomFichierValide,
+  nouveauProjet,
+  renommerFichier,
+  renommerProjet,
+  supprimerFichier,
+} from './projet.mjs';
+
+test('a new project holds only main.py with the starter program', () => {
+  const p = nouveauProjet();
+  assert.equal(p.nom, TEXTES.projetSansNom);
+  assert.deepEqual(p.fichiers, [{ nom: 'main.py', contenu: PROGRAMME_DEPART }]);
+  assert.equal(typeof p.id, 'string');
+  assert.ok(p.id.length > 0);
+  assert.equal(typeof p.modifieLe, 'number');
+});
+
+test('the starter program is the one of the specification', () => {
+  assert.equal(
+    PROGRAMME_DEPART,
+    "from steami import Screen\n\necran = Screen()\necran.begin()\necran.clear()\necran.title('Bonjour')\necran.show()\n",
+  );
+});
+
+test('two new projects have different ids', () => {
+  assert.notEqual(nouveauProjet().id, nouveauProjet().id);
+});
+
+test('ajouterFichier adds an empty file and refuses a duplicate', () => {
+  const p = nouveauProjet();
+  const q = ajouterFichier(p, 'capteurs.py');
+  assert.deepEqual(
+    q.fichiers.map((f) => f.nom),
+    ['main.py', 'capteurs.py'],
+  );
+  assert.equal(q.fichiers[1].contenu, '');
+  assert.equal(p.fichiers.length, 1, 'the input is not modified');
+  assert.throws(() => ajouterFichier(q, 'capteurs.py'), /déjà/);
+});
+
+test('nomFichierValide', () => {
+  const p = nouveauProjet();
+  assert.equal(nomFichierValide('capteurs.py', p), null);
+  assert.equal(nomFichierValide('_a1.py', p), null);
+  for (const mauvais of ['1a.py', 'a b.py', 'a.txt', 'été.py', '.py', 'a.PY', '']) {
+    assert.equal(typeof nomFichierValide(mauvais, p), 'string', mauvais);
+  }
+  assert.equal(nomFichierValide('main.py', p), TEXTES.erreurNomDoublon);
+  assert.equal(nomFichierValide('', p), TEXTES.erreurNomVide);
+});
+
+test('supprimerFichier refuses main.py and removes another file', () => {
+  const p = ajouterFichier(nouveauProjet(), 'capteurs.py');
+  assert.throws(() => supprimerFichier(p, 'main.py'), /main\.py/);
+  const q = supprimerFichier(p, 'capteurs.py');
+  assert.deepEqual(
+    q.fichiers.map((f) => f.nom),
+    ['main.py'],
+  );
+  assert.throws(() => supprimerFichier(q, 'absent.py'));
+});
+
+test('renommerFichier renames, refuses main.py, duplicates and bad names', () => {
+  const p = ajouterFichier(ajouterFichier(nouveauProjet(), 'a.py'), 'b.py');
+  const q = renommerFichier(p, 'a.py', 'c.py');
+  assert.deepEqual(
+    q.fichiers.map((f) => f.nom),
+    ['main.py', 'c.py', 'b.py'],
+  );
+  assert.throws(() => renommerFichier(p, 'main.py', 'x.py'), /main\.py/);
+  assert.throws(() => renommerFichier(p, 'a.py', 'b.py'), /déjà/);
+  assert.throws(() => renommerFichier(p, 'a.py', 'b c.py'));
+  assert.throws(() => renommerFichier(p, 'absent.py', 'x.py'));
+  assert.equal(renommerFichier(p, 'a.py', 'a.py').fichiers[1].nom, 'a.py');
+});
+
+test('modifierFichier changes the content and the date', () => {
+  const p = { ...nouveauProjet(), modifieLe: 1 };
+  const q = modifierFichier(p, 'main.py', 'print(1)');
+  assert.equal(q.fichiers[0].contenu, 'print(1)');
+  assert.equal(p.fichiers[0].contenu, PROGRAMME_DEPART);
+  assert.ok(q.modifieLe > 1);
+  assert.throws(() => modifierFichier(p, 'absent.py', ''));
+});
+
+test('renommerProjet trims, and keeps the old name when the new one is empty', () => {
+  const p = nouveauProjet();
+  assert.equal(renommerProjet(p, '  Météo  ').nom, 'Météo');
+  assert.equal(renommerProjet(p, '   ').nom, p.nom);
+});
