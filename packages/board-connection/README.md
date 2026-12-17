@@ -7,7 +7,21 @@ DAPLink interface, serial port, MicroPython raw REPL, firmware install. Used by 
 The modules come from the wiki and keep its French names, comments and messages: the user
 interfaces that use them are in French.
 
-Status: being extracted from the wiki. Nothing is exported yet.
+## Modules
+
+Each module is importable on its own (`@steamicc/board-connection/<module>`); the package root
+re-exports all of them.
+
+- `carte`: the shared connection to the board (WebUSB, DAP.js, serial reading, flashing).
+- `carte-logique`: pure helpers for the connection (messages, board status, progress, line buffer).
+- `daplink`: detection of the DAPLink version and of the update to offer.
+- `resynchro`: recovery of a DAPLink that lost sync with the host.
+- `repl`: the MicroPython raw REPL over the serial port.
+- `deroulement`: the "try on the board" sequence for MicroPython (firmware check, install, run, stop).
+- `micropython-logique`: pure decisions for MicroPython (firmware version, update texts).
+
+DAP.js is not bundled: the page must serve `dap.umd.js` itself. The default URL is
+`/vendor/dapjs-2.3.0/dap.umd.js` (`URL_DAPJS`); it can be injected.
 
 ## License
 
