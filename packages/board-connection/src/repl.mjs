@@ -86,7 +86,8 @@ function comparerNoms(a, b) {
 }
 
 // Suffixes des fichiers de travail d'ecrireFichier : réservés, pour ne jamais
-// toucher un « main.py.bak » ou un « main.py.tmp » de l'élève.
+// toucher un « main.py.bak » ou un « main.py.tmp » de l'élève. Comparés sans
+// tenir compte de la casse : le FAT de la carte l'ignore.
 const SUFFIXE_TEMPORAIRE = '.steami-tmp';
 const SUFFIXE_SAUVEGARDE = '.steami-bak';
 const SUFFIXES_RESERVES = [SUFFIXE_TEMPORAIRE, SUFFIXE_SAUVEGARDE];
@@ -97,7 +98,7 @@ function verifierChemin(chemin, { fichier }) {
     CHEMIN_FLASH.test(chemin) &&
     !chemin.split('/').some((segment) => DOSSIERS_RELATIFS.has(segment)) &&
     (!fichier || chemin !== '/flash') &&
-    !SUFFIXES_RESERVES.some((suffixe) => chemin.endsWith(suffixe));
+    !SUFFIXES_RESERVES.some((suffixe) => chemin.toLowerCase().endsWith(suffixe));
   if (!valide) throw new ErreurLecteur(`Chemin refusé : « ${chemin} ».`);
   return chemin;
 }

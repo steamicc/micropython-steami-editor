@@ -1024,7 +1024,12 @@ test('ecrireFichier : un main.py.bak de l’élève reste intact, avec ou sans m
 test('chemins finissant par un suffixe réservé : refusés', async () => {
   const carte = fausseCarte();
   const { repl } = replSur(carte);
-  for (const chemin of ['/flash/x.py.steami-bak', '/flash/x.py.steami-tmp']) {
+  for (const chemin of [
+    '/flash/x.py.steami-bak',
+    '/flash/x.py.steami-tmp',
+    '/flash/main.py.STEAMI-BAK',
+    '/flash/main.py.Steami-Tmp',
+  ]) {
     await assert.rejects(repl.ecrireFichier(chemin, 'a'), {
       message: `Chemin refusé : « ${chemin} ».`,
     });
