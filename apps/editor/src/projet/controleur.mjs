@@ -361,9 +361,21 @@ export function creerControleur({
 
   // --- changing project ---
 
+  // The project to open, with its emergency copy judged by the same rules as at start.
   async function lireCible(id) {
     const projet = await base.lire(id);
-    return projet ? { projet, connu: projet.modifieLe } : null;
+    if (!projet) return null;
+    const copie = lireSecours(id);
+    if (copie) {
+      const d = decider(copie, projet);
+      if (d.action === 'effacer') effacerSecours(id);
+      else if (d.action === 'adopter') return { projet: copie.projet, connu: projet.modifieLe };
+      else {
+        const separee = recuperee(copie);
+        return { projet: separee, connu: 0, retirer: { nouvelId: separee.id, ancienId: id } };
+      }
+    }
+    return { projet, connu: projet.modifieLe };
   }
 
   // The most recent project other than `sauf`, or a new one.
@@ -397,6 +409,7 @@ export function creerControleur({
       await apres?.();
       const g = ++generation;
       connu = base ? cible.connu : cible.projet.modifieLe;
+      copieARetirer = cible.retirer ?? null;
       await ouvrir(cible.projet, g);
       return 'ok';
     } catch (e) {
@@ -412,29 +425,49 @@ export function creerControleur({
 
   // --- life cycle ---
 
+  // What to do with the emergency copy of a project, given what the base holds
+  // now (`enBase`, undefined when the project is not there):
+  // - 'effacer': the copy is in the base already (same content or same write),
+  //   or it is older and the base did not move since it was taken;
+  // - 'adopter': the copy is the newest and the base did not move since;
+  // - 'recuperer': the base moved on since the copy was taken and holds
+  //   something else: the copy must not overwrite it, whatever its date.
+  function decider(copie, enBase) {
+    if (!enBase) return { action: 'adopter', connu: 0 };
+    if (memeContenu(copie.projet, enBase) || enBase.modifieLe === copie.modifieLe) {
+      return { action: 'effacer' };
+    }
+    if (baseInchangee(copie, enBase.modifieLe)) {
+      return copie.modifieLe > enBase.modifieLe
+        ? { action: 'adopter', connu: enBase.modifieLe }
+        : { action: 'effacer' };
+    }
+    return { action: 'recuperer' };
+  }
+
+  function memeContenu(a, b) {
+    return a.nom === b.nom && JSON.stringify(a.fichiers) === JSON.stringify(b.fichiers);
+  }
+
+  // The copy as a project of its own: "<nom> (récupéré)", a new id.
+  function recuperee(copie) {
+    return {
+      ...copie.projet,
+      id: globalThis.crypto.randomUUID(),
+      nom: `${copie.projet.nom} ${suffixeRecupere}`,
+      modifieLe: Date.now(),
+    };
+  }
+
   // What the emergency copies give back, given what the base holds now.
   async function copiesARepartir() {
     const reprises = [];
     for (const copie of lireToutesCopies()) {
-      const enBase = await base.lire(copie.id);
-      if (copie.modifieLe <= (enBase?.modifieLe ?? 0)) {
-        // Older than the base: already saved.
-        effacerSecours(copie.id);
-      } else if (enBase && !baseInchangee(copie, enBase.modifieLe)) {
-        // The base moved on since the copy was taken: do not overwrite it.
-        reprises.push({
-          projet: {
-            ...copie.projet,
-            id: globalThis.crypto.randomUUID(),
-            nom: `${copie.projet.nom} ${suffixeRecupere}`,
-            modifieLe: Date.now(),
-          },
-          connu: 0,
-          source: copie.id,
-        });
-      } else {
-        reprises.push({ projet: copie.projet, connu: enBase?.modifieLe ?? 0, source: copie.id });
-      }
+      const d = decider(copie, await base.lire(copie.id));
+      if (d.action === 'effacer') effacerSecours(copie.id);
+      else if (d.action === 'adopter') {
+        reprises.push({ projet: copie.projet, connu: d.connu, source: copie.id });
+      } else reprises.push({ projet: recuperee(copie), connu: 0, source: copie.id });
     }
     return reprises;
   }

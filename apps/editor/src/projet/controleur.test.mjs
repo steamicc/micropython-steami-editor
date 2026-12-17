@@ -913,3 +913,92 @@ test('a last project out of bounds is not reopened: a new one opens instead', as
   assert.equal(liste[0].id, e.projet.id);
   await c.arreter();
 });
+
+test('a copy older than the base, but taken from a base that moved on, is not dropped', async () => {
+  // Review scenario 1: T worked from a copy (base 0) while U saved more recently.
+  const fabrique = new IDBFactory();
+  await remplirBase(fabrique, [projetDe('a', 'Projet', 'travail de U', 1005)]);
+  const secours = fauxStockageLocal({
+    [cleSecours('a')]: JSON.stringify({
+      id: 'a',
+      modifieLe: 1000,
+      base: 0,
+      projet: projetDe('a', 'Projet', 'frappes de T', 1000),
+    }),
+  });
+  const { c } = onglet({ fabrique, secours });
+  await c.demarrer();
+  assert.equal(c.getEtat().projet.nom, 'Projet (récupéré)');
+  assert.equal(c.getEtat().projet.fichiers[0].contenu, 'frappes de T');
+  await attendre();
+  assert.equal((await lireBase(fabrique, 'a')).fichiers[0].contenu, 'travail de U');
+  assert.equal(secours.length, 0, 'erased once the recovered project is saved');
+  await c.arreter();
+});
+
+test('a copy already in the base, with the same content, is erased', async () => {
+  const fabrique = new IDBFactory();
+  await remplirBase(fabrique, [projetDe('a', 'A', 'meme', 2000)]);
+  const secours = fauxStockageLocal({
+    [cleSecours('a')]: JSON.stringify({
+      id: 'a',
+      modifieLe: 1000,
+      base: 0,
+      projet: projetDe('a', 'A', 'meme', 1000),
+    }),
+  });
+  const { c } = onglet({ fabrique, secours });
+  await c.demarrer();
+  assert.equal(c.getEtat().projet.id, 'a');
+  assert.equal(secours.length, 0);
+  await c.arreter();
+});
+
+test('opening a project from the list judges its emergency copy: separate when the base moved', async () => {
+  // Review scenario 2: the copy of A is older than what B saved since.
+  const fabrique = new IDBFactory();
+  const locks = new FauxLocks();
+  await remplirBase(fabrique, [
+    projetDe('x', 'X', 'version de B', 900),
+    projetDe('z', 'Z', 'z', 2000),
+  ]);
+  const secours = fauxStockageLocal();
+  const { c } = onglet({ fabrique, locks, secours });
+  await c.demarrer();
+  assert.equal(c.getEtat().projet.id, 'z');
+  secours.setItem(
+    cleSecours('x'),
+    JSON.stringify({
+      id: 'x',
+      modifieLe: 800,
+      base: 500,
+      projet: projetDe('x', 'X', 'frappes de A', 800),
+    }),
+  );
+  assert.equal(await c.ouvrirProjet('x'), 'ok');
+  assert.equal(c.getEtat().projet.nom, 'X (récupéré)');
+  assert.equal(c.getEtat().projet.fichiers[0].contenu, 'frappes de A');
+  await attendre();
+  assert.equal((await lireBase(fabrique, 'x')).fichiers[0].contenu, 'version de B');
+  assert.equal(secours.getItem(cleSecours('x')), null);
+  await c.arreter();
+});
+
+test('opening a project from the list takes its newer copy when the base did not move', async () => {
+  const fabrique = new IDBFactory();
+  await remplirBase(fabrique, [projetDe('x', 'X', 'v500', 500), projetDe('z', 'Z', 'z', 2000)]);
+  const secours = fauxStockageLocal();
+  const { c } = onglet({ fabrique, secours });
+  await c.demarrer();
+  secours.setItem(
+    cleSecours('x'),
+    JSON.stringify({ id: 'x', modifieLe: 800, base: 500, projet: projetDe('x', 'X', 'v800', 800) }),
+  );
+  assert.equal(await c.ouvrirProjet('x'), 'ok');
+  assert.equal(c.getEtat().projet.id, 'x');
+  assert.equal(c.getEtat().projet.fichiers[0].contenu, 'v800');
+  await attendre();
+  assert.equal((await lireBase(fabrique, 'x')).fichiers[0].contenu, 'v800');
+  assert.equal(secours.getItem(cleSecours('x')), null);
+  await c.arreter();
+});
