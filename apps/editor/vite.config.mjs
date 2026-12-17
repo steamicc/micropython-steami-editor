@@ -1,12 +1,14 @@
 import { execSync } from 'node:child_process';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
+import { TEXTES } from './src/textes/fr.mjs';
 
-// Version of the editor: the last editor-v* tag, without its prefix. A
+// Version of the editor: the last editor-v* tag, without its prefix, followed
+// by -N-gSHA when the build is N commits after it (0.1.0-3-gabc1234). A
 // shallow clone (CI) has no tag: "dev".
 function versionEditeur() {
   try {
-    const tag = execSync("git describe --tags --match 'editor-v*' --abbrev=0", {
+    const tag = execSync("git describe --tags --match 'editor-v*'", {
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'ignore'],
     }).trim();
@@ -17,7 +19,14 @@ function versionEditeur() {
 }
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [
+    react(),
+    {
+      // The page title comes from the same strings as the rest of the interface.
+      name: 'titre-page',
+      transformIndexHtml: (html) => html.replace('%TITRE%', TEXTES.titrePage),
+    },
+  ],
   define: {
     __VERSION_EDITEUR__: JSON.stringify(versionEditeur()),
   },
