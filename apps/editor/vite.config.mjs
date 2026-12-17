@@ -1,6 +1,8 @@
 import { execSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
+import { lireEpinglage, nomFirmware } from './scripts/telecharger-firmware.mjs';
 import { TEXTES } from './src/textes/fr.mjs';
 
 // Version of the editor: the last editor-v* tag, without its prefix, followed
@@ -18,6 +20,15 @@ function versionEditeur() {
   }
 }
 
+// The pinned firmware (epinglage/firmware.json); scripts/telecharger-firmware.mjs
+// puts its .bin in public/firmware/ before the build.
+function firmware() {
+  const epinglage = lireEpinglage(
+    JSON.parse(readFileSync(new URL('./epinglage/firmware.json', import.meta.url), 'utf8')),
+  );
+  return { ...epinglage, fichier: nomFirmware(epinglage.version) };
+}
+
 export default defineConfig({
   plugins: [
     react(),
@@ -29,5 +40,6 @@ export default defineConfig({
   ],
   define: {
     __VERSION_EDITEUR__: JSON.stringify(versionEditeur()),
+    __FIRMWARE__: JSON.stringify(firmware()),
   },
 });

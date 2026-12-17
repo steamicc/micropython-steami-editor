@@ -20,11 +20,11 @@ module.exports = [
     },
   },
   {
-    files: ['apps/**/*.jsx'],
+    files: ['apps/**/*.jsx', 'apps/**/src/**/*.js'],
     plugins: { react, 'react-hooks': reactHooks },
     languageOptions: {
       parserOptions: { ecmaFeatures: { jsx: true } },
-      globals: { __VERSION_EDITEUR__: 'readonly' },
+      globals: { __VERSION_EDITEUR__: 'readonly', __FIRMWARE__: 'readonly' },
     },
     rules: {
       ...reactHooks.configs.flat.recommended.rules,

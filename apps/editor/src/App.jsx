@@ -3,6 +3,13 @@ import { Bandeau } from './disposition/Bandeau.jsx';
 import { Disposition } from './disposition/Disposition.jsx';
 import { basculer, ecrirePreferences, lirePreferences } from './disposition/preferences.mjs';
 import { ActionsProjet } from './projet/ActionsProjet.jsx';
+import { BoutonsCarte } from './carte/BoutonsCarte.jsx';
+import { Console } from './carte/Console.jsx';
+import { Encart } from './carte/Encart.jsx';
+import { MessagesCarte } from './carte/MessagesCarte.jsx';
+import { PanneauCarte } from './carte/PanneauCarte.jsx';
+import { etatBoutons, statutBandeau } from './carte/essai.mjs';
+import { URLS, useCarte } from './carte/useCarte.js';
 import { Avis } from './code/Avis.jsx';
 import { Editeur } from './code/Editeur.jsx';
 import { ID_VOLET_CODE, Onglets, idOnglet } from './code/Onglets.jsx';
@@ -44,6 +51,12 @@ export function App() {
     listerProjets,
     supprimerProjet,
   } = useProjet();
+  // So does the board: its link, the run and the output of the console.
+  const liaison = useCarte();
+  const { navigateur, webusb, etatCarte, etatSession, arretPossible } = liaison;
+  const absent = webusb ? null : TEXTES.carteInaccessible[navigateur];
+  const boutons = etatBoutons({ webusb, etatCarte, etatSession, arretPossible });
+  const statut = statutBandeau(etatCarte, etatSession);
   // A short message under the header (link copied, entries ignored...).
   const [avis, setAvis] = useState(null);
   // The file shown is kept here too: hiding a panel must not change it.
@@ -183,6 +196,7 @@ export function App() {
         lectureSeule={lectureSeule}
         etatEnregistrement={etatEnregistrement}
         onRenommer={renommerProjet}
+        statutCarte={statut}
         actions={
           <ActionsProjet
             projet={projet}
@@ -273,7 +287,15 @@ export function App() {
             <main className="editeur" aria-label={TEXTES.editeur}>
               {fichierActif && (
                 <>
-                  <Onglets noms={noms} actif={nomActif} onChoisir={setFichierChoisi} />
+                  <div className="barre-code">
+                    <Onglets noms={noms} actif={nomActif} onChoisir={setFichierChoisi} />
+                    <BoutonsCarte
+                      absent={absent}
+                      boutons={boutons}
+                      onEssayer={() => liaison.essayerProjet(projet)}
+                      onArreter={liaison.arreter}
+                    />
+                  </div>
                   <div
                     role="tabpanel"
                     id={ID_VOLET_CODE}
@@ -291,21 +313,35 @@ export function App() {
                       erreur={null}
                     />
                   </div>
+                  <MessagesCarte etatCarte={etatCarte} etatSession={etatSession}>
+                    {absent && !prefs.droite && <p className="message-carte">{absent}</p>}
+                  </MessagesCarte>
                 </>
               )}
             </main>
           }
           bas={
-            <section className="console" aria-label={TEXTES.console}>
-              <div className="console-entete">
-                <span className="console-titre">{TEXTES.console}</span>
-              </div>
-              <div className="console-sortie" />
-            </section>
+            <Console
+              generation={liaison.generation}
+              sortie={liaison.sortie}
+              traceback={etatSession.traceback}
+              enCours={etatSession.etape === 'programme'}
+              onEffacer={liaison.effacerConsole}
+            />
           }
-          droite={<section className="colonne colonne-droite" aria-label={TEXTES.carte} />}
+          droite={
+            <PanneauCarte
+              navigateur={navigateur}
+              statut={statut}
+              boutons={boutons}
+              urlFirmware={URLS.firmware}
+              onConnecter={liaison.connecter}
+              onDeconnecter={liaison.deconnecter}
+            />
+          }
         />
       </div>
+      <Encart encart={etatSession.encart} repl={liaison.repl} onRepondre={liaison.repondre} />
       <footer className="pied">
         {TEXTES.pied} · {TEXTES.versionEditeur} {__VERSION_EDITEUR__}
       </footer>

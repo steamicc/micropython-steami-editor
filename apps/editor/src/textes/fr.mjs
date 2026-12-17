@@ -56,7 +56,63 @@ export const TEXTES = {
   ouvrir: 'Ouvrir',
   enregistrer: 'Enregistrer',
   partagerLien: 'Partager le lien',
-  carteDeconnectee: 'Carte non connectée',
+  etatsCarte: {
+    deconnectee: 'Carte non connectée',
+    connexion: 'Connexion à la carte…',
+    connectee: 'Carte connectée',
+    televersement: 'Installation de MicroPython…',
+    programme: 'Programme en cours',
+  },
+  actionsCarte: 'Programme',
+  essayer: 'Essayer',
+  essayerTitre: 'Lancer le programme en mémoire, sans l’enregistrer sur la carte',
+  arreter: 'Arrêter',
+  // The very message of the package for a run given up before its program.
+  essaiAnnule: 'Essai annulé.',
+  envoyer: 'Envoyer sur la carte',
+  envoyerBientot: 'Pas encore disponible dans cette version préliminaire',
+  // Keys: why the board is out of reach (etatNavigateur).
+  carteInaccessible: {
+    absent:
+      'Ce navigateur ne sait pas parler à la carte : utiliser Chrome ou Edge. L’édition, l’enregistrement et le partage restent disponibles.',
+    iframe:
+      'La page est affichée à l’intérieur d’une autre, où l’accès à la carte est interdit : l’ouvrir dans son propre onglet. L’édition, l’enregistrement et le partage restent disponibles.',
+  },
+  telechargerFirmware: 'Télécharger le firmware',
+  firmwareSansWebusb:
+    'Pour installer MicroPython sans Chrome ni Edge : télécharger le firmware, puis copier le fichier sur le volume STeaMi, qui apparaît comme une clé USB quand la carte est branchée. Attention : la copie efface les fichiers enregistrés sur la carte.',
+  titreCarte: 'Carte STeaMi',
+  carteAide: 'Brancher la carte en USB, puis la connecter. « Essayer » la connecte aussi.',
+  connecter: 'Connecter la carte',
+  deconnecter: 'Déconnecter',
+  aideEssayerTitre: 'Que fait « Essayer » ?',
+  aideEssayer:
+    'Essayer lance le programme en mémoire : il disparaît au redémarrage de la carte, et les fichiers de la carte ne changent pas.',
+  reglesUdev: 'Linux : accès à la carte (wiki, nouvel onglet)',
+  progressionInstallation: 'Progression de l’installation',
+  installationTitre: 'Installer MicroPython',
+  installer: (version) => `Installer MicroPython ${version}`,
+  copierFichiersCarte: 'Télécharger les fichiers de la carte d’abord',
+  copieEnCours: (nom) => `Lecture de ${nom}…`,
+  copiePreparation: 'Lecture des fichiers de la carte…',
+  copieLancee: (nom) =>
+    `Le téléchargement de ${nom} est lancé : vérifier qu’il est bien enregistré avant d’installer.`,
+  copieIgnores: (noms) => `Non copiés : ${noms.join(', ')}.`,
+  copieVide: 'La carte n’a aucun fichier à copier.',
+  effacementSansCopie:
+    'Attention : l’installation efface tout ce que contient la carte, le programme présent et les fichiers enregistrés. L’éditeur ne peut pas les copier, car MicroPython ne répond pas.',
+  firmwareAltere:
+    'Le fichier de MicroPython reçu n’est pas celui attendu (un filtre du réseau l’a peut-être remplacé) : rien n’a été installé, la carte n’a pas changé. Recharger la page ou changer de réseau, puis réessayer.',
+  installationCoupee:
+    'L’installation de MicroPython n’est pas allée au bout : la carte peut ne plus démarrer. La rebrancher si besoin, puis cliquer sur « Essayer » : l’installation sera proposée de nouveau.',
+  projetTropGrosEssai: (ko) =>
+    `les fichiers du projet autres que main.py dépassent la place disponible pour un essai (${ko} ko). Réduire ou supprimer des fichiers, puis réessayer.`,
+  nomCopieCarte: 'fichiers-carte.zip',
+  consoleSortie: 'Sortie du programme',
+  consoleEffacer: 'Effacer',
+  consoleVide: 'La sortie du programme s’affiche ici. Cliquer sur « Essayer » pour le lancer.',
+  consoleEnPause: 'affichage en pause : revenir en bas pour suivre la sortie',
+  consoleProgramme: 'programme en cours',
   disposition: 'Disposition',
   panneauGauche: 'Afficher ou masquer le panneau de gauche',
   panneauBas: 'Afficher ou masquer la console',

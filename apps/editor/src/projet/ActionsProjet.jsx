@@ -4,19 +4,10 @@ import { depuisFichier, ErreurArchive, pourTelechargement, verifierTaille } from
 import { dateRelative } from './dateRelative.mjs';
 import { encoderPartage, ErreurPartage, LIMITE_LIEN, lireLienDeAdresse } from './partage.mjs';
 import { Modale } from '../code/Dialogues.jsx';
+import { telechargerOctets } from '../telechargement.mjs';
 
 // Downloads the project: main.py alone as a .py, otherwise a .zip.
-function telecharger(projet) {
-  const { nom, octets, type } = pourTelechargement(projet);
-  const url = URL.createObjectURL(new Blob([octets], { type }));
-  const lien = document.createElement('a');
-  lien.href = url;
-  lien.download = nom;
-  document.body.append(lien);
-  lien.click();
-  lien.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 10_000);
-}
+const telecharger = (projet) => telechargerOctets(pourTelechargement(projet));
 
 // What the list says when a deletion is refused.
 const REFUS_SUPPRESSION = {
@@ -213,7 +204,12 @@ function DialogueQuitter({ onTelecharger, onQuitter, onContinuer, onAnnuler }) {
                 {TEXTES.quitterSans}
               </button>
             )}
-            <button type="button" className="bouton bouton-bordure" autoFocus onClick={onAnnuler}>
+            <button
+              type="button"
+              className="bouton bouton-bordure"
+              data-focus-initial
+              onClick={onAnnuler}
+            >
               {TEXTES.annuler}
             </button>
           </div>

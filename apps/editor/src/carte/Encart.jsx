@@ -1,0 +1,114 @@
+import { useEffect, useRef, useState } from 'react';
+import {
+  TEXTE_DUREE_INSTALLATION,
+  TEXTE_EFFACEMENT,
+  texteInstallation,
+} from '@steamicc/board-connection/micropython-logique';
+import { TEXTE_AUTRE_CAUSE } from '@steamicc/board-connection/deroulement';
+import { Modale } from '../code/Dialogues.jsx';
+import { telechargerOctets } from '../telechargement.mjs';
+import { TEXTES } from '../textes/fr.mjs';
+import { adapterTexte } from './essai.mjs';
+import { lireFichiersCarte, zipFichiersCarte } from './sauvegarde.mjs';
+
+// The install erases the board: its files can be downloaded first, when
+// MicroPython answers (an older version); a silent board cannot give them.
+function Installation({ donnees, repl, onRepondre }) {
+  const [copie, setCopie] = useState(null); // { texte, enCours, erreur }
+  const lisible = donnees.raison === 'ancien';
+
+  // Annuler, Échap or a board that leaves: the dialog goes, the copy stops too.
+  // Stopping the REPL ends the file being read; the files are only read.
+  const abandon = useRef(null);
+  useEffect(() => () => abandon.current?.(), []);
+
+  async function copier() {
+    if (copie?.enCours) return;
+    const controleur = new AbortController();
+    abandon.current = () => {
+      controleur.abort();
+      repl.arreter().catch(() => {});
+    };
+    setCopie({ enCours: true, texte: TEXTES.copiePreparation });
+    try {
+      const { fichiers, ignores } = await lireFichiersCarte(repl, {
+        surEtape: (nom) => setCopie({ enCours: true, texte: TEXTES.copieEnCours(nom) }),
+        signal: controleur.signal,
+      });
+      const phrases = [];
+      if (fichiers.length) {
+        telechargerOctets({
+          nom: TEXTES.nomCopieCarte,
+          octets: zipFichiersCarte(fichiers),
+          type: 'application/zip',
+        });
+        phrases.push(TEXTES.copieLancee(TEXTES.nomCopieCarte));
+      } else if (!ignores.length) phrases.push(TEXTES.copieVide);
+      if (ignores.length) phrases.push(TEXTES.copieIgnores(ignores));
+      setCopie({ texte: phrases.join(' ') });
+    } catch (err) {
+      if (!controleur.signal.aborted) setCopie({ texte: adapterTexte(err.message), erreur: true });
+    } finally {
+      abandon.current = null;
+    }
+  }
+
+  return (
+    <Modale
+      titre={TEXTES.installationTitre}
+      onFermer={() => onRepondre('non')}
+      enfants={
+        <>
+          <p className="dialogue-message">
+            {adapterTexte(texteInstallation(donnees.version, donnees.raison))}
+          </p>
+          <p className="dialogue-message">{adapterTexte(TEXTE_DUREE_INSTALLATION)}</p>
+          <p className="dialogue-message">
+            <strong>{lisible ? adapterTexte(TEXTE_EFFACEMENT) : TEXTES.effacementSansCopie}</strong>
+          </p>
+          {donnees.autreCause && (
+            <p className="dialogue-message">{adapterTexte(TEXTE_AUTRE_CAUSE)}</p>
+          )}
+          {lisible && (
+            <button
+              type="button"
+              className="bouton bouton-bordure"
+              aria-disabled={copie?.enCours ? 'true' : undefined}
+              onClick={copier}
+            >
+              {TEXTES.copierFichiersCarte}
+            </button>
+          )}
+          <p className={copie?.erreur ? 'dialogue-erreur' : 'dialogue-copie'} role="status">
+            {copie?.texte}
+          </p>
+          <div className="dialogue-actions">
+            <button
+              type="button"
+              className="bouton bouton-bordure"
+              data-focus-initial
+              onClick={() => onRepondre('non')}
+            >
+              {TEXTES.annuler}
+            </button>
+            <button
+              type="button"
+              className="bouton bouton-principal"
+              disabled={Boolean(copie?.enCours)}
+              onClick={() => onRepondre('oui')}
+            >
+              {TEXTES.installer(donnees.version)}
+            </button>
+          </div>
+        </>
+      }
+    />
+  );
+}
+
+// The question the run waits for (session.demander). The editor pins no
+// DAPLink and runs nothing that needs a confirmation: only the install comes.
+export function Encart({ encart, repl, onRepondre }) {
+  if (encart?.type !== 'installation') return null;
+  return <Installation donnees={encart.donnees} repl={repl} onRepondre={onRepondre} />;
+}
