@@ -4,14 +4,15 @@
   "description": "MicroPython editor for the STeaMi board (python.steami.cc) and its board connection package.",
   "license": "GPL-3.0-or-later",
   "workspaces": [
-    "packages/*"
+    "packages/*",
+    "apps/*"
   ],
   "engines": {
     "node": ">=20.18.0"
   },
   "scripts": {
     "prepare": "husky",
-    "test": "node --test --test-timeout=10000 \"packages/**/*.test.mjs\"",
+    "test": "node --test --test-timeout=10000 \"packages/**/*.test.mjs\" \"apps/**/src/**/*.test.mjs\"",
     "lint": "eslint .",
     "lint:fix": "eslint --fix .",
     "format": "prettier --write .",
@@ -26,6 +27,8 @@
     "@semantic-release/npm": "14.0.0",
     "@semantic-release/release-notes-generator": "15.0.1",
     "eslint": "9.39.4",
+    "eslint-plugin-react": "7.37.5",
+    "eslint-plugin-react-hooks": "7.1.1",
     "globals": "17.15.0",
     "husky": "9.1.7",
     "prettier": "3.10.3",

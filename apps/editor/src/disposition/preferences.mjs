@@ -1,0 +1,57 @@
+// Layout preferences (visible panels and their sizes), kept in localStorage.
+
+export const CLE_PREFERENCES = 'steami-editeur.disposition.v1';
+export const VERSION_PREFERENCES = 1;
+export const TAILLE_MIN = 10;
+export const TAILLE_MAX = 60;
+
+export const PREFERENCES_DEFAUT = Object.freeze({
+  gauche: true,
+  bas: true,
+  droite: true,
+  tailles: Object.freeze({ gauche: 22, bas: 30, droite: 26 }),
+});
+
+const PANNEAUX = ['gauche', 'bas', 'droite'];
+
+function copieDefaut() {
+  return { ...PREFERENCES_DEFAUT, tailles: { ...PREFERENCES_DEFAUT.tailles } };
+}
+
+function taillePermise(valeur, defaut) {
+  return Number.isFinite(valeur) && valeur >= TAILLE_MIN && valeur <= TAILLE_MAX ? valeur : defaut;
+}
+
+export function lirePreferences(stockage = globalThis.localStorage) {
+  const prefs = copieDefaut();
+  let brut;
+  try {
+    brut = JSON.parse(stockage.getItem(CLE_PREFERENCES));
+  } catch {
+    return prefs;
+  }
+  if (brut === null || typeof brut !== 'object' || brut.version !== VERSION_PREFERENCES) {
+    return prefs;
+  }
+  for (const panneau of PANNEAUX) {
+    if (typeof brut[panneau] === 'boolean') prefs[panneau] = brut[panneau];
+    prefs.tailles[panneau] = taillePermise(
+      brut.tailles?.[panneau],
+      PREFERENCES_DEFAUT.tailles[panneau],
+    );
+  }
+  return prefs;
+}
+
+export function ecrirePreferences(prefs, stockage = globalThis.localStorage) {
+  try {
+    stockage.setItem(CLE_PREFERENCES, JSON.stringify({ version: VERSION_PREFERENCES, ...prefs }));
+  } catch {
+    // Storage full or forbidden: the layout is just not remembered.
+  }
+}
+
+export function basculer(prefs, panneau) {
+  if (!PANNEAUX.includes(panneau)) throw new RangeError(`Panneau inconnu : ${panneau}`);
+  return { ...prefs, [panneau]: !prefs[panneau] };
+}

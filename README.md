@@ -39,8 +39,7 @@ semantic-release configuration (`.releaserc.json` in the folder, extending
 | Folder                      | Tags                      | Publication                                                                                                                    |
 | --------------------------- | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
 | `packages/board-connection` | `board-connection-vX.Y.Z` | `@steamicc/board-connection` on npm through npm trusted publishing (GitHub Actions OIDC, no stored npm token), with provenance |
-
-The editor application will get its own series (`editor-vX.Y.Z`) when it is added.
+| `apps/editor`               | `editor-vX.Y.Z`           | GitHub release only: the site is private and never published on npm                                                            |
 
 Starting points: semantic-release needs a previous tag, otherwise the first release would be 1.0.0.
 The tag `board-connection-v0.2.0` sits on the commit of the former tag `v0.2.0` and continues the

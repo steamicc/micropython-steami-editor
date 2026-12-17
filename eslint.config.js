@@ -1,10 +1,12 @@
 const js = require('@eslint/js');
 const globals = require('globals');
+const react = require('eslint-plugin-react');
+const reactHooks = require('eslint-plugin-react-hooks');
 
 module.exports = [
   js.configs.recommended,
   {
-    files: ['**/*.js', '**/*.mjs'],
+    files: ['**/*.js', '**/*.mjs', '**/*.jsx'],
     languageOptions: {
       ecmaVersion: 'latest',
       sourceType: 'module',
@@ -18,10 +20,29 @@ module.exports = [
     },
   },
   {
+    files: ['apps/**/*.jsx'],
+    plugins: { react, 'react-hooks': reactHooks },
+    languageOptions: {
+      parserOptions: { ecmaFeatures: { jsx: true } },
+      globals: { __VERSION_EDITEUR__: 'readonly' },
+    },
+    rules: {
+      ...reactHooks.configs.flat.recommended.rules,
+      'react/jsx-uses-vars': 'error',
+      'react/jsx-uses-react': 'error',
+    },
+  },
+  {
     files: ['*.config.js', '.validate-branch-namerc.js'],
     languageOptions: { sourceType: 'commonjs' },
   },
   {
-    ignores: ['node_modules/**', '**/vendor/**'],
+    ignores: [
+      'node_modules/**',
+      '**/vendor/**',
+      'apps/editor/dist/**',
+      'apps/editor/test-results/**',
+      'apps/editor/playwright-report/**',
+    ],
   },
 ];

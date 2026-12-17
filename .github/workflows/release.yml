@@ -4,8 +4,10 @@ name: Release
 # after the other, each with its own tag series (see README, "Releases"):
 # packages/board-connection tags board-connection-vX.Y.Z, creates its GitHub
 # release and publishes @steamicc/board-connection on npm. The commits are
-# filtered by folder (semantic-release-monorepo). Add a folder to the loop
-# below to give it its own release line.
+# filtered by folder (semantic-release-monorepo). apps/editor tags
+# editor-vX.Y.Z and only creates a GitHub release (the site is private, never
+# published on npm). Add a folder to the loop below to give it its own release
+# line.
 #
 # npm trusted publishing: no npm token is stored. npm trusts this workflow
 # file of this repository (declared on npmjs.com for the package) and the
@@ -72,17 +74,17 @@ jobs:
           node -e 'const [a,b,c]=process.argv[1].split(".").map(Number); process.exit(a>11||(a===11&&(b>5||(b===5&&c>=1)))?0:1)' "$("$npm_bin" --version)"
 
       # One run per folder, never in parallel: they share the concurrency
-      # group, the tags and the token. The next task adds apps/editor here.
+      # group, the tags and the token.
       #
       # Guard: a release line without any tag would make semantic-release
       # publish 1.0.0, which cannot be undone. The tag prefix is the part of the
       # folder's tagFormat before ${version}; with no such tag the job fails
-      # before anything is published. The same guard serves apps/editor.
+      # before anything is published.
       - name: Run semantic-release
         env:
           GITHUB_TOKEN: ${{ steps.generate_token.outputs.token }}
         run: |
-          for dir in packages/board-connection; do
+          for dir in packages/board-connection apps/editor; do
             prefix=$(node -e 'console.log(JSON.parse(require("fs").readFileSync(process.argv[1] + "/.releaserc.json", "utf8")).tagFormat.split(/\x24\{version/)[0])' "$dir")
             git fetch --tags --quiet origin
             if [ -z "$prefix" ] || [ -z "$(git tag --list "${prefix}*")" ]; then
