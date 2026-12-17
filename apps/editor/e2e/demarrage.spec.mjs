@@ -8,6 +8,8 @@ test.beforeEach(async ({ page }) => {
   await page.goto('/');
   await page.evaluate(() => localStorage.clear());
   await page.reload();
+  // The app mounts after the load event: a key pressed sooner would hit <body>.
+  await expect(page.getByRole('tab', { name: 'Fichiers' })).toBeVisible();
 });
 
 test('the header shows STeaMi and Python', async ({ page }) => {
