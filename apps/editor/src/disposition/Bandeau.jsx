@@ -1,4 +1,5 @@
 import { TEXTES } from '../textes/fr.mjs';
+import { NomProjet } from './NomProjet.jsx';
 
 const CADRE = (
   <rect
@@ -65,7 +66,19 @@ const BOUTONS = [
   { panneau: 'droite', label: TEXTES.panneauDroite, titre: TEXTES.titreDroite },
 ];
 
-export function Bandeau({ prefs, onBasculer }) {
+const NOTES = {
+  enregistre: TEXTES.enregistreNavigateur,
+  enAttente: TEXTES.enregistrementEnCours,
+};
+
+export function Bandeau({
+  prefs,
+  onBasculer,
+  projet,
+  lectureSeule,
+  etatEnregistrement,
+  onRenommer,
+}) {
   return (
     <header className="bandeau">
       <div className="marque">
@@ -76,8 +89,19 @@ export function Bandeau({ prefs, onBasculer }) {
         <span className="marque-suite">{TEXTES.marqueSuite}</span>
       </div>
       <div className="projet">
-        <span className="projet-nom">{TEXTES.projetSansTitre}</span>
-        <span className="projet-note">{TEXTES.projetEnregistre}</span>
+        {projet && (
+          <NomProjet nom={projet.nom} modifiable={!lectureSeule} onRenommer={onRenommer} />
+        )}
+        <span className="projet-note" aria-hidden="true">
+          {lectureSeule ? '' : (NOTES[etatEnregistrement] ?? '')}
+        </span>
+        {/* Announced to screen readers only when the saved state first appears,
+            not at every pause of typing; errors use the alert banner. */}
+        <span className="sr-seul" role="status">
+          {!lectureSeule && ['enregistre', 'enAttente'].includes(etatEnregistrement)
+            ? TEXTES.enregistreNavigateur
+            : ''}
+        </span>
       </div>
       <nav className="projet-actions" aria-label={TEXTES.projetActions}>
         <button type="button" className="bouton bouton-discret" disabled>

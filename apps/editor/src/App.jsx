@@ -1,7 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Bandeau } from './disposition/Bandeau.jsx';
 import { Disposition } from './disposition/Disposition.jsx';
 import { basculer, ecrirePreferences, lirePreferences } from './disposition/preferences.mjs';
+import { conseilDejaVu, marquerConseilVu } from './projet/conseil.mjs';
+import { useProjet } from './projet/useProjet.js';
 import { TEXTES } from './textes/fr.mjs';
 
 // Shortcuts of the layout, matched on the physical key (e.code) so they work
@@ -17,8 +19,14 @@ function panneauDuRaccourci(e) {
 export function App() {
   const [prefs, setPrefs] = useState(() => lirePreferences());
   const racine = useRef(null);
+  // The project lives here, above the layout: a hidden panel is unmounted.
+  const { projet, lectureSeule, etatEnregistrement, renommerProjet, recharger, garderCopie } =
+    useProjet();
+  const [conseilVisible, setConseilVisible] = useState(() => !conseilDejaVu());
 
-  useEffect(() => {
+  // Before the first paint: a key pressed as soon as the page shows must reach
+  // the container that listens to the shortcuts, not <body>.
+  useLayoutEffect(() => {
     racine.current?.focus();
   }, []);
 
@@ -36,6 +44,12 @@ export function App() {
     ecrirePreferences(suivantes);
   }
 
+  function fermerConseil() {
+    marquerConseilVu();
+    setConseilVisible(false);
+    racine.current?.focus();
+  }
+
   function surTouche(e) {
     const panneau = panneauDuRaccourci(e);
     if (!panneau) return;
@@ -45,8 +59,42 @@ export function App() {
 
   return (
     <div className="application" ref={racine} tabIndex={-1} onKeyDown={surTouche}>
-      <Bandeau prefs={prefs} onBasculer={(p) => changer(basculer(prefs, p))} />
+      <Bandeau
+        prefs={prefs}
+        onBasculer={(p) => changer(basculer(prefs, p))}
+        projet={projet}
+        lectureSeule={lectureSeule}
+        etatEnregistrement={etatEnregistrement}
+        onRenommer={renommerProjet}
+      />
       <p className="preliminaire">{TEXTES.versionPreliminaire}</p>
+      {lectureSeule && <p className="lecture-seule">{TEXTES.projetOuvertAilleurs}</p>}
+      {etatEnregistrement === 'erreur' && (
+        <p className="alerte" role="alert">
+          {TEXTES.erreurStockage}
+        </p>
+      )}
+      {etatEnregistrement === 'conflit' && (
+        <div className="alerte" role="alert">
+          <p>{TEXTES.conflitEnregistrement}</p>
+          <div className="alerte-actions">
+            <button type="button" className="bouton bouton-bordure" onClick={recharger}>
+              {TEXTES.rechargerProjet}
+            </button>
+            <button type="button" className="bouton bouton-bordure" onClick={garderCopie}>
+              {TEXTES.garderCopie}
+            </button>
+          </div>
+        </div>
+      )}
+      {conseilVisible && (
+        <div className="conseil" role="note">
+          <p>{TEXTES.conseilPremierLancement}</p>
+          <button type="button" className="bouton bouton-bordure" onClick={fermerConseil}>
+            {TEXTES.conseilFermer}
+          </button>
+        </div>
+      )}
       <div className="corps">
         <Disposition
           prefs={prefs}
