@@ -104,6 +104,26 @@ jobs:
           echo "tag=$tag" >>"$GITHUB_OUTPUT"
           if [ -n "$tag" ]; then echo "Released $tag."; else echo "No new board-connection release."; fi
 
+      # The registry takes a few seconds to answer the new version as latest:
+      # dispatched at once, the bot read the previous one and pinned nothing
+      # (board-connection-v0.3.0). Wait for it, at most about 2 min; on
+      # timeout, dispatch anyway and let the cron catch up.
+      - name: Wait for npm to serve the new version
+        if: steps.new_release.outputs.tag != ''
+        env:
+          TAG: ${{ steps.new_release.outputs.tag }}
+        run: |
+          attendue=${TAG#board-connection-v}
+          for _ in $(seq 1 24); do
+            latest=$(npm view @steamicc/board-connection@latest version --prefer-online 2>/dev/null || true)
+            if [ "$latest" = "$attendue" ]; then
+              echo "npm serves $attendue as latest."
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "::warning::npm still serves '${latest:-nothing}' as latest instead of $attendue: the wiki bot may pin nothing until its cron."
+
       - name: Token for the downstream bots
         id: downstream_token
         if: steps.new_release.outputs.tag != ''
