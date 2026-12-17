@@ -10,8 +10,9 @@ const MAX = `${TAILLE_MAX}%`;
 // of 6; or 8 with a field of one.
 const CONSOLE = 276;
 // 5 lines of code, with the buttons above and two messages below. Too much for a
-// low window (as in style.css), where the panels share what there is.
+// low window (as in style.css): 2 lines, and a message.
 const EDITEUR = 286;
+const EDITEUR_BAS = 184;
 const ASSEZ_HAUT = '(min-height: 700px)';
 const abonner = (fn) => {
   const requete = window.matchMedia(ASSEZ_HAUT);
@@ -65,7 +66,7 @@ export function Disposition({ prefs, onTailles, gauche, centre, bas, droite }) {
       )}
       <Panel id="centre" className="panneau" minSize="20%">
         <Group orientation="vertical" onLayoutChanged={memoriser(prefs, onTailles, ['bas'])}>
-          <Panel id="editeur" className="panneau" minSize={haut ? EDITEUR : '20%'}>
+          <Panel id="editeur" className="panneau" minSize={haut ? EDITEUR : EDITEUR_BAS}>
             {centre}
           </Panel>
           {prefs.bas && (

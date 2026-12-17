@@ -2,6 +2,7 @@
 // keep enough lines to work.
 import { expect, test } from '@playwright/test';
 import { TEXTES } from '../src/textes/fr.mjs';
+import { encoderPartage } from '../src/projet/partage.mjs';
 import { installerFausseCarte } from './fausseCarte.mjs';
 
 const bouton = (page, name) => page.getByRole('button', { name, exact: true });
@@ -143,3 +144,94 @@ test('a very low window still shows the code, the console and the field', async 
   await expect(champ(page)).toBeInViewport({ ratio: 0.9 });
   await verifierBandeau(page);
 });
+
+// A project of n files opened by its link, sent to a board that is full.
+async function envoiRefuse(page, n) {
+  await installerFausseCarte(page, { placeFlash: 5 });
+  const fichiers = Array.from({ length: n }, (_, i) => ({
+    nom:
+      i === 0 ? 'main.py' : i === 5 ? `${'capteur_'.repeat(11)}.py` : `capteur_du_bureau_${i}.py`,
+    contenu: `x = ${i}  # comment`,
+  }));
+  await page.goto(`/#${await encoderPartage({ nom: 'Classe', fichiers })}`);
+  const onglets = page.locator('.onglet-code');
+  await expect(onglets).toHaveCount(n);
+  await bouton(page, TEXTES.envoyer).click();
+  await expect(page.locator('.message-carte-erreur')).toContainText(
+    'mémoire de la carte est pleine',
+  );
+  return onglets;
+}
+
+// Whole, or two lines of it at least: 33 px, and the margin above.
+async function verifierMessage(page) {
+  const vu = await page.locator('.message-carte-erreur').evaluate((e) => {
+    const zone = e.closest('.messages-carte').getBoundingClientRect();
+    const panneau = e.closest('.editeur').getBoundingClientRect();
+    const m = e.getBoundingClientRect();
+    const haut = Math.max(m.top, zone.top, panneau.top);
+    const bas = Math.min(m.bottom, zone.bottom, panneau.bottom, window.innerHeight);
+    return { visible: bas - haut, attendu: Math.min(m.height, 49) };
+  });
+  expect(vu.visible).toBeGreaterThanOrEqual(vu.attendu - 0.5);
+}
+
+async function verifierOnglets(page) {
+  const r = await page.locator('.onglets-code').evaluate((e) => {
+    const zone = e.getBoundingClientRect();
+    const actif = e.querySelector('[aria-selected=true]').getBoundingClientRect();
+    return {
+      hauteur: e.closest('.barre-code').getBoundingClientRect().height,
+      cache: Math.max(zone.left - actif.left, actif.right - zone.right),
+    };
+  });
+  expect(r.hauteur).toBeLessThanOrEqual(60);
+  expect(r.cache).toBeLessThanOrEqual(1);
+  for (const nom of ['Essayer', 'Arrêter', TEXTES.envoyer]) {
+    await expect(bouton(page, nom)).toBeInViewport({ ratio: 0.99 });
+  }
+}
+
+for (const [width, height] of [
+  [1280, 800],
+  [1366, 768],
+  [1366, 620],
+]) {
+  for (const n of [7, 15, 50]) {
+    test(`${width}×${height}, ${n} files: the message, the buttons and the tab show`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height });
+      const onglets = await envoiRefuse(page, n);
+      await verifierMessage(page);
+      await verifierOnglets(page);
+      expect(await lignesCode(page)).toBeGreaterThanOrEqual(height < 700 ? 2 : 5);
+      // The long name, from the list of files, then the keyboard, both ways round.
+      await page
+        .locator('.volet')
+        .getByRole('button', { name: /^capteur_capteur/ })
+        .first()
+        .click();
+      await verifierOnglets(page);
+      await onglets.nth(5).focus();
+      for (const [touche, i] of [
+        ['End', n - 1],
+        ['ArrowRight', 0],
+        ['ArrowLeft', n - 1],
+        ['ArrowLeft', n - 2],
+        ['Home', 0],
+      ]) {
+        await page.keyboard.press(touche);
+        await expect(onglets.nth(i)).toBeFocused();
+        await verifierOnglets(page);
+      }
+      // The console as high as it goes: the message stays.
+      const b = await page.locator('.poignee-horizontale').boundingBox();
+      await page.mouse.move(b.x + b.width / 2, b.y);
+      await page.mouse.down();
+      await page.mouse.move(b.x + b.width / 2, b.y - 600, { steps: 5 });
+      await page.mouse.up();
+      await verifierMessage(page);
+    });
+  }
+}
