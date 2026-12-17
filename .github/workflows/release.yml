@@ -60,21 +60,35 @@ jobs:
           registry-url: https://registry.npmjs.org
           cache: npm
 
-      # Trusted publishing needs npm 11.5.1 or later.
+      - run: npm ci
+
+      # Trusted publishing needs npm 11.5.1 or later. semantic-release runs
+      # the npm of node_modules/.bin (dependency of @semantic-release/npm), not
+      # the runner's one: check that one.
       - name: Check the npm version
         run: |
-          npm --version
-          node -e 'const [a,b,c]=process.argv[1].split(".").map(Number); process.exit(a>11||(a===11&&(b>5||(b===5&&c>=1)))?0:1)' "$(npm --version)"
-
-      - run: npm ci
+          npm_bin=node_modules/.bin/npm
+          "$npm_bin" --version
+          node -e 'const [a,b,c]=process.argv[1].split(".").map(Number); process.exit(a>11||(a===11&&(b>5||(b===5&&c>=1)))?0:1)' "$("$npm_bin" --version)"
 
       # One run per folder, never in parallel: they share the concurrency
       # group, the tags and the token. The next task adds apps/editor here.
+      #
+      # Guard: a release line without any tag would make semantic-release
+      # publish 1.0.0, which cannot be undone. The tag prefix is the part of the
+      # folder's tagFormat before ${version}; with no such tag the job fails
+      # before anything is published. The same guard serves apps/editor.
       - name: Run semantic-release
         env:
           GITHUB_TOKEN: ${{ steps.generate_token.outputs.token }}
         run: |
           for dir in packages/board-connection; do
+            prefix=$(node -e 'console.log(JSON.parse(require("fs").readFileSync(process.argv[1] + "/.releaserc.json", "utf8")).tagFormat.split(/\x24\{version/)[0])' "$dir")
+            git fetch --tags --quiet origin
+            if [ -z "$prefix" ] || [ -z "$(git tag --list "${prefix}*")" ]; then
+              echo "::error::No tag '${prefix}*' for $dir: semantic-release would publish 1.0.0. Push a starting tag first: ${prefix}X.Y.Z on the commit of the last published version, or ${prefix}0.0.0 for a new series. Nothing was published."
+              exit 1
+            fi
             echo "::group::semantic-release in $dir"
             (cd "$dir" && npx semantic-release)
             echo "::endgroup::"
