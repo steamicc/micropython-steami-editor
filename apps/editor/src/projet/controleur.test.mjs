@@ -1002,3 +1002,59 @@ test('opening a project from the list takes its newer copy when the base did not
   assert.equal(secours.getItem(cleSecours('x')), null);
   await c.arreter();
 });
+
+test('without Web Locks, a project held by another tab cannot be deleted', async () => {
+  const fabrique = new IDBFactory();
+  const CanalImpl = fauxCanaux();
+  await remplirBase(fabrique, [projetDe('a', 'A', 'a', 100), projetDe('b', 'B', 'b', 200)]);
+  const options = { fabrique, locks: null, CanalImpl, delaiSonde: 40 };
+  const a = onglet(options);
+  await a.c.demarrer(); // holds b
+  assert.equal(await a.c.ouvrirProjet('a'), 'ok'); // now holds a, frees b
+  await attendre(5);
+  const b = onglet(options);
+  await b.c.demarrer(); // takes b
+  assert.equal(b.c.getEtat().projet.id, 'b');
+  assert.equal(await b.c.supprimerProjet('a'), 'verrouille');
+  assert.ok(await lireBase(fabrique, 'a'));
+  // Once A leaves it, the project is free.
+  assert.equal(await a.c.ouvrirProjet('b'), 'ok');
+  await attendre(5);
+  assert.equal(await b.c.supprimerProjet('a'), 'ok');
+  assert.equal(await lireBase(fabrique, 'a'), undefined);
+  await a.c.arreter();
+  await b.c.arreter();
+});
+
+test('a share link opened without IndexedDB is protected: it only exists in memory', async () => {
+  const { c } = onglet({ ouvrirBase: () => Promise.reject(new Error('SecurityError')) });
+  await c.demarrer({
+    lien: Promise.resolve({ nom: 'Reçu (partagé)', fichiers: [{ nom: 'main.py', contenu: 'x' }] }),
+  });
+  assert.equal(c.getEtat().projet.nom, 'Reçu (partagé)');
+  assert.equal(c.getEtat().nonEnregistre, true);
+});
+
+test('a deleted project is deleted under its own lock, before it is freed', async () => {
+  const fabrique = new IDBFactory();
+  const locks = new FauxLocks();
+  await remplirBase(fabrique, [projetDe('a', 'A', 'a', 100), projetDe('b', 'B', 'b', 200)]);
+  const { c } = onglet({
+    fabrique,
+    locks,
+    ouvrirBase: async () => {
+      const base = await ouvrirStockage(fabrique);
+      return {
+        ...base,
+        supprimer: async (id) => {
+          assert.ok(locks.tenus.has(`steami-editeur:projet:${id}`), 'lock still held');
+          await base.supprimer(id);
+        },
+      };
+    },
+  });
+  await c.demarrer();
+  assert.equal(await c.supprimerProjet('b'), 'ok');
+  assert.equal(c.getEtat().projet.id, 'a');
+  await c.arreter();
+});

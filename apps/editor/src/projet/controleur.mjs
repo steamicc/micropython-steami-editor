@@ -53,6 +53,7 @@ export function creerControleur({
   delai = DELAI_ENREGISTREMENT,
   suffixeCopie = '(copie)',
   suffixeRecupere = '(récupéré)',
+  delaiSonde = 300, // ms to hear the other tabs when probing a lock without Web Locks
 } = {}) {
   let etat = {
     projet: null,
@@ -303,7 +304,7 @@ export function creerControleur({
 
   // `publication` settles once the project is published: a change of lock that
   // arrives sooner waits for it, so it is not overwritten by the first state.
-  function verrouPour(projetId, g, publication) {
+  function verrouPour(projetId, g, publication, attente = 0) {
     const changement = (seule) => publication.then(() => changementVerrou(seule, g));
     if (fabriqueVerrou) return fabriqueVerrou(projetId, changement);
     if (locks) {
@@ -319,13 +320,18 @@ export function creerControleur({
       resoudre = resolve;
     });
     let premier = true;
+    let derniere = false;
     const v = creerVerrou({
       projetId,
       CanalImpl,
       surChangement(seule) {
+        derniere = seule;
         if (premier) {
           premier = false;
-          resoudre(seule);
+          // A probe waits for the answers of the other tabs: the first state
+          // (free) is only what is known before anyone answered.
+          if (attente > 0) setTimeout(() => resoudre(derniere), attente);
+          else resoudre(seule);
           return undefined;
         }
         return changement(seule);
@@ -404,9 +410,10 @@ export function creerControleur({
       await sauver();
       if (risque() && !quitterSansEnregistrer) return 'bloque';
       publier({ projet: null, lectureSeule: false, etatEnregistrement: 'chargement' });
+      // A deletion happens under the lock of the project, before it is freed.
+      await apres?.();
       await verrou?.fermer();
       fermerCanal();
-      await apres?.();
       const g = ++generation;
       connu = base ? cible.connu : cible.projet.modifieLe;
       copieARetirer = cible.retirer ?? null;
@@ -539,7 +546,8 @@ export function creerControleur({
       const copie = lireToutesCopies()[0];
       if (partage) {
         courant = { ...creerProjet(), nom: partage.nom, fichiers: partage.fichiers };
-        connu = courant.modifieLe;
+        // Held in memory only, and the fragment is gone from the address.
+        connu = 0;
       } else {
         courant = copie?.projet ?? creerProjet();
         // A copy is work that only localStorage holds: keep it protected.
@@ -632,7 +640,7 @@ export function creerControleur({
       }
       enCours = true;
       // Probe the lock of the project: held elsewhere, it is in use.
-      const sonde = verrouPour(id, -1, Promise.resolve());
+      const sonde = verrouPour(id, -1, Promise.resolve(), delaiSonde);
       try {
         if (await sonde.initial) return 'verrouille';
         await base.supprimer(id);
