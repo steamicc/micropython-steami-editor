@@ -34,6 +34,10 @@ Each merge on `main` runs semantic-release: `feat` gives a minor version, `fix`,
 `refactor` a patch. The release publishes `@steamicc/board-connection` on npm through npm trusted
 publishing (GitHub Actions OIDC, no stored npm token) with a provenance attestation.
 
+Publishing is off (`"npmPublish": false` in `.releaserc.json`) until the npm organisation `steamicc`
+declares this repository and `release.yml` as trusted publisher of `@steamicc/board-connection`:
+without it, semantic-release would stop on every merge for want of npm credentials.
+
 ## License
 
 GPL-3.0-or-later.
