@@ -7,6 +7,7 @@
 import { TEXTES } from '../textes/fr.mjs';
 import {
   avecMain,
+  avecSuffixe,
   LONGUEUR_MAX_NOM,
   NB_MAX_FICHIERS,
   nomFichierValide,
@@ -154,7 +155,7 @@ export function lireLienDeAdresse(location = globalThis.location, history = glob
   retirerFragment(location, history);
   return decoderPartage(fragment).then(
     ({ nom, fichiers }) => ({
-      projet: { nom: `${nom} ${TEXTES.suffixePartage}`, fichiers },
+      projet: { nom: avecSuffixe(nom, TEXTES.suffixePartage), fichiers },
     }),
     (e) => ({ erreur: e instanceof ErreurPartage ? e.message : TEXTES.lienIllisible }),
   );

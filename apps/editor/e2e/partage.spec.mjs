@@ -471,3 +471,39 @@ test('a 51st file is refused with a clear message', async ({ page }) => {
   await page.getByRole('textbox', { name: 'Nom du fichier' }).press('Enter');
   await expect(page.getByRole('dialog')).toContainText(TEXTES.erreurTropDeFichiers);
 });
+
+test('an unreadable link and a recovered copy at the same load: both messages show, one after the other', async ({
+  page,
+}) => {
+  await ouvrirPage(page);
+  await renommer(page, 'Projet de base');
+  await expect(page.locator('header')).toContainText('Enregistré');
+  // An emergency copy taken from an older base than the one stored now.
+  await page.evaluate(async () => {
+    const base = await new Promise((resolve, reject) => {
+      const r = indexedDB.open('steami-editeur');
+      r.onsuccess = () => resolve(r.result);
+      r.onerror = () => reject(r.error);
+    });
+    const projets = await new Promise((resolve) => {
+      const r = base.transaction('projets').objectStore('projets').getAll();
+      r.onsuccess = () => resolve(r.result);
+    });
+    base.close();
+    const p = projets[0];
+    const copie = { ...p, nom: 'Frappes perdues', modifieLe: p.modifieLe - 50 };
+    localStorage.setItem(
+      `steami-editeur.secours.v1.${p.id}`,
+      JSON.stringify({ id: p.id, modifieLe: copie.modifieLe, base: 0, projet: copie }),
+    );
+  });
+  await page.goto('about:blank');
+  await page.goto('/#projet=@@@');
+  await attendreEditeur(page);
+  const message = page.locator('.avis');
+  await expect(message).toContainText('récupérées');
+  await message.getByRole('button', { name: TEXTES.fermerMessage }).click();
+  await expect(message).toContainText(TEXTES.lienIllisible);
+  await message.getByRole('button', { name: TEXTES.fermerMessage }).click();
+  await expect(message).toHaveCount(0);
+});

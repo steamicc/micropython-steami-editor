@@ -1128,3 +1128,22 @@ test('a recovered copy opened in place of the chosen project says so', async () 
   assert.equal(c.getEtat().info, null);
   await c.arreter();
 });
+
+test('copies and recovered projects keep their name within 100 characters', async () => {
+  const fabrique = new IDBFactory();
+  const nom = 'n'.repeat(100);
+  await remplirBase(fabrique, [projetDe('a', nom, 'base', 900)]);
+  const secours = fauxStockageLocal({
+    [cleSecours('a')]: JSON.stringify({
+      id: 'a',
+      modifieLe: 800,
+      base: 0,
+      projet: projetDe('a', nom, 'frappes', 800),
+    }),
+  });
+  const { c } = onglet({ fabrique, secours, suffixeCopie: '(copie)' });
+  await c.demarrer();
+  assert.equal(c.getEtat().projet.nom.length, 100);
+  assert.ok(c.getEtat().projet.nom.endsWith(' (récupéré)'));
+  await c.arreter();
+});

@@ -13,6 +13,7 @@
 // says so: the answer is 'bloque' and the interface asks the student.
 import {
   ajouterFichier,
+  avecSuffixe,
   projetAcceptable,
   modifierFichier,
   nouveauProjet,
@@ -472,7 +473,7 @@ export function creerControleur({
     return {
       ...copie.projet,
       id: globalThis.crypto.randomUUID(),
-      nom: `${copie.projet.nom} ${suffixeRecupere}`,
+      nom: avecSuffixe(copie.projet.nom, suffixeRecupere),
       modifieLe: Date.now(),
     };
   }
@@ -682,7 +683,7 @@ export function creerControleur({
         const copie = {
           ...courant,
           id: globalThis.crypto.randomUUID(),
-          nom: `${courant.nom} ${suffixeCopie}`,
+          nom: avecSuffixe(courant.nom, suffixeCopie),
           modifieLe: Date.now(),
         };
         // Publish 'chargement' first: a page that leaves during the awaits below

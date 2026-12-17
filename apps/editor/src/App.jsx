@@ -90,8 +90,16 @@ export function App() {
     }[info.type]?.();
     return texte ? { texte, persistant: true } : null;
   }, [info]);
-  const avisAffiche =
-    avis ?? (info && infoVue !== info ? avisInfo : null) ?? (lienVu ? null : avisLien);
+  // One message at a time, in this order; closing one only marks that one as
+  // seen, so the next shows.
+  const quiParle = avis
+    ? 'avis'
+    : info && infoVue !== info && avisInfo
+      ? 'info'
+      : !lienVu && avisLien
+        ? 'lien'
+        : null;
+  const avisAffiche = { avis, info: avisInfo, lien: avisLien }[quiParle] ?? null;
 
   // Changing project disables the buttons for a moment, and the browser drops
   // the focus on <body>, outside the container that listens to the shortcuts:
@@ -189,9 +197,9 @@ export function App() {
       <Avis
         avis={avisAffiche}
         onFermer={() => {
-          setAvis(null);
-          setLienVu(true);
-          setInfoVue(info);
+          if (quiParle === 'avis') setAvis(null);
+          else if (quiParle === 'info') setInfoVue(info);
+          else setLienVu(true);
         }}
       />
       <p className="preliminaire">{TEXTES.versionPreliminaire}</p>

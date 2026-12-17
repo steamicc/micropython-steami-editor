@@ -27,6 +27,14 @@ export function projetAcceptable(projet) {
   return total <= TAILLE_MAX_OUVERTURE;
 }
 
+// "<nom> <suffixe>", the name shortened first so that the whole fits in
+// LONGUEUR_MAX_NOM (a link would refuse a longer one).
+export function avecSuffixe(nom, suffixe) {
+  const place = LONGUEUR_MAX_NOM - suffixe.length - 1;
+  const base = nom.trim().length > place ? nom.trim().slice(0, place).trimEnd() : nom.trim();
+  return `${base} ${suffixe}`;
+}
+
 // Within what a share link or an archive can carry.
 export function projetPartageable(projet) {
   return (
