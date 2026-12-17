@@ -79,7 +79,10 @@ function fausseCarte(journal, { connectee = true, connexionReussie = true } = {}
 // version: what steami.version gives (null: MicroPython without it);
 // muette: MicroPython does not answer (no firmware). bloquer: the program
 // runs until arreter().
-function fauxRepl(journal, { version = 'v0.74.0', muette = false, bloquer = false } = {}) {
+function fauxRepl(
+  journal,
+  { version = 'v0.74.0', muette = false, bloquer = false, pendantInterne } = {},
+) {
   let enCours = null;
   return {
     async interrompre() {
@@ -98,8 +101,9 @@ function fauxRepl(journal, { version = 'v0.74.0', muette = false, bloquer = fals
     async ecrireFichierRam(nom, contenu) {
       journal.push(`ecrireFichierRam ${nom} ${contenu}`);
     },
-    async executer(code, { surSortie }) {
-      journal.push(`executer ${code}`);
+    async executer(code, { surSortie, interne = false }) {
+      journal.push(`${interne ? 'interne' : 'executer'} ${code}`);
+      if (interne) return pendantInterne?.() ?? { erreur: null, arrete: false };
       surSortie('° 3\r\n');
       if (!bloquer) return { erreur: null, arrete: false };
       enCours = differee();
@@ -427,4 +431,41 @@ test('a RAM disk too small is said in the words of the student', async () => {
   );
   assert.match(texte, /^Impossible d’écrire a\.py : les fichiers du projet .* \(32 ko\)\./);
   assert.ok(!texte.includes('github'));
+});
+
+const AVEC_DONNEES = {
+  ...PROJET,
+  fichiers: [...PROJET.fichiers, { nom: 'donnees.csv', contenu: '1;2' }],
+};
+const CHDIR = "interne __import__('os').chdir('/ram')";
+
+test('a data file in the project: the program starts in /ram, its lines unchanged', async () => {
+  const { journal, dependances } = preparer();
+  assert.equal((await essayerProjet(AVEC_DONNEES, dependances)).fin, 'lance');
+  assert.deepEqual(journal.slice(-2), [CHDIR, `executer ${PROJET.fichiers[1].contenu}`]);
+  // Nothing new without one.
+  const sans = preparer();
+  await essayerProjet(PROJET, sans.dependances);
+  assert.ok(!sans.journal.some((l) => l.startsWith('interne')));
+});
+
+test('stopped between this setting and the program: cancelled, then a reset', async () => {
+  let arret;
+  const p = preparer({
+    repl: {
+      // The setting itself ends as usual: the stop came just after it.
+      pendantInterne() {
+        arret = arreterEssai(p.session);
+        return null;
+      },
+    },
+  });
+  p.session.retenir({ programmeParti: false });
+  const { fin } = await essayerProjet(AVEC_DONNEES, p.dependances);
+  await arret;
+  assert.equal(fin, 'arrete');
+  assert.equal(p.session.etat.message, 'Essai annulé.');
+  assert.ok(!p.journal.some((l) => l.startsWith('executer')));
+  // repl.arreter() resets MicroPython, which goes back to /flash.
+  assert.equal(p.journal.at(-1), 'arreter');
 });

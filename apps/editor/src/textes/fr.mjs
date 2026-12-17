@@ -36,7 +36,8 @@ export const TEXTES = {
     'Ce projet est déjà ouvert dans un autre onglet ou une autre fenêtre : il est en lecture seule ici. Le fermer là-bas permet de le modifier ici aussitôt ; sinon, recharger cette page.',
   erreurNomVide: 'Le nom du fichier est vide.',
   erreurNomFichier:
-    'Nom de fichier invalide : utiliser des lettres sans accent, des chiffres et le tiret bas (_), sans espace, sans chiffre au début, et finir par .py (exemple : capteurs.py).',
+    'Nom de fichier invalide : utiliser des lettres sans accent, des chiffres et le tiret bas (_), sans espace, sans chiffre au début, et finir par .py, ou .txt, .json, .csv pour des données (exemples : capteurs.py, mesures.csv).',
+  erreurNomReserve: 'Le nom projet.json est réservé à l’éditeur : en choisir un autre.',
   erreurNomFichierLong: 'Nom trop long : 100 caractères au plus.',
   erreurNomDoublon: 'Un fichier porte déjà ce nom (les majuscules ne comptent pas).',
   erreurTropDeFichiers: 'Un projet ne peut pas contenir plus de 50 fichiers.',
@@ -134,6 +135,10 @@ export const TEXTES = {
   cartePerimeeProgramme:
     'La carte a pu changer depuis la lecture de cette liste : l’actualiser une fois le programme arrêté.',
   carteEchange: 'Échange en cours avec la carte…',
+  carteRemis: (noms) =>
+    noms.length === 1
+      ? `${noms[0]} a été remis en place après un envoi interrompu.`
+      : `${noms.slice(0, -1).join(', ')} et ${noms.at(-1)} ont été remis en place après un envoi interrompu.`,
   carteSauvegarde: 'Ancienne version d’un fichier, gardée après une écriture interrompue',
   carteBinaire: 'Ce type de fichier ne s’ouvre pas dans l’éditeur',
   // The names of the buttons of a file, for screen readers.
@@ -202,7 +207,7 @@ export const TEXTES = {
   // Keys: what the line waits for.
   saisieAide: {
     possible: 'Commande Python (Maj+Entrée : nouvelle ligne)',
-    bloc: 'Suite du bloc, ou Entrée plusieurs fois pour le terminer',
+    bloc: 'Suite du bloc, ou Entrée sur une ligne vide pour le terminer',
     carte: 'Connecter la carte pour saisir une commande',
     programme: 'Saisie possible une fois le programme arrêté',
     occupee: 'Échange en cours avec la carte…',

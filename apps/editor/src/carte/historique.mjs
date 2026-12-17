@@ -38,3 +38,12 @@ export function descendre(historique, texte) {
     texte: position + 1 === lignes.length ? brouillon : lignes[position + 1],
   };
 }
+
+// The field, { historique, texte, proposition }, once the indentation proposed
+// is this one: { texte }, or null out of a block. What was typed before it came
+// goes after it; left alone in the field, it leaves with the block.
+export function proposer(saisie, proposition) {
+  const reste = saisie.proposition?.texte === saisie.texte ? '' : saisie.texte;
+  const devant = proposition && !/^\s|\n/.test(reste) ? proposition.texte : '';
+  return { ...saisie, proposition, texte: devant + reste };
+}

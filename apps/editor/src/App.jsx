@@ -208,7 +208,7 @@ export function App() {
       setAvis({ texte: e.message, erreur: true });
       return;
     }
-    actionsProjet.current?.ouvrir(nouveau);
+    actionsProjet.current?.ouvrir(nouveau, () => setFichierChoisi(nom));
   }
 
   async function telechargerDeLaCarte(nom) {

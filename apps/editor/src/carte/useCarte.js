@@ -24,7 +24,7 @@ import {
 import { envoyerSurCarte } from './envoi.mjs';
 import { lireDeLaCarte, listerCarte, supprimerDeLaCarte, toutLire } from './fichiersCarte.mjs';
 import { carteVerifiee } from './firmware.mjs';
-import { HISTORIQUE_VIDE, ajouter, descendre, monter } from './historique.mjs';
+import { HISTORIQUE_VIDE, ajouter, descendre, monter, proposer } from './historique.mjs';
 import { creerJournal, sessionAvecJournal } from './journal.mjs';
 import { lienSerie } from './lien.mjs';
 import { etatNavigateur } from './navigateur.mjs';
@@ -131,7 +131,7 @@ export function useCarte() {
     // run starts from a reset, with a new REPL. The messages of the last run
     // are over too.
     session.oublierRepl();
-    session.retenir({ programmeLance: true, message: null, erreur: null });
+    session.retenir({ programmeLance: true, message: null, erreur: null, remis: null });
     await carte.connecter(ID_EDITEUR, URLS.dapjs);
   }, []);
   const deconnecter = useCallback(() => deconnecterCarte({ carte, session }), []);
@@ -141,11 +141,17 @@ export function useCarte() {
   }, []);
 
   // The line typed in the console, and the ones before it.
-  const [ligne, setLigne] = useState({ historique: HISTORIQUE_VIDE, texte: '' });
-  const envoyerLigne = useCallback(async (texte) => {
+  const [ligne, setLigne] = useState({
+    historique: HISTORIQUE_VIDE,
+    texte: '',
+    proposition: null,
+  });
+  const proposition = etatSession.saisie === 'bloc' ? (etatSession.proposition ?? null) : null;
+  if (ligne.proposition !== proposition) setLigne(proposer(ligne, proposition));
+  const envoyerLigne = useCallback(async (texte, vue) => {
     // Emptied at once, not to lose what is typed while it leaves.
-    setLigne(({ historique }) => ({ historique: ajouter(historique, texte), texte: '' }));
-    if (await saisie.envoyerLigne(texte)) return;
+    setLigne((l) => ({ ...l, historique: ajouter(l.historique, texte), texte: '' }));
+    if (await saisie.envoyerLigne(texte, vue)) return;
     // Refused: it comes back, unless another one was started.
     setLigne((l) => (l.texte === '' ? { ...l, texte } : l));
   }, []);
@@ -168,9 +174,9 @@ export function useCarte() {
     saisie: {
       texte: ligne.texte,
       onTexte: (texte) => setLigne((l) => ({ ...l, texte: nettoyer(texte) })),
-      onMonter: () => setLigne((l) => monter(l.historique, l.texte)),
-      onDescendre: () => setLigne((l) => descendre(l.historique, l.texte)),
-      onEnvoyer: envoyerLigne,
+      onMonter: () => setLigne((l) => ({ ...l, ...monter(l.historique, l.texte) })),
+      onDescendre: () => setLigne((l) => ({ ...l, ...descendre(l.historique, l.texte) })),
+      onEnvoyer: (texte) => envoyerLigne(texte, ligne.proposition),
       onCtrlC: saisie.interrompre,
       onCtrlD: saisie.redemarrer,
     },

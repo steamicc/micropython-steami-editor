@@ -100,6 +100,7 @@ export function creerJournal({
 //   (tache.mjs); programme: it is now a program of the board that runs;
 // - flash: { liste, aJour }, the files of the board, null when they are not
 //   known; aJour: false once something may have changed them;
+// - remis: the names of the files of the board put back in place, or null;
 // - saisie: what is typed in the console (saisie.mjs).
 // surOubli(): the REPL of a connection is forgotten.
 export function sessionAvecJournal(session, journal, { surOubli = () => {} } = {}) {
@@ -116,6 +117,7 @@ export function sessionAvecJournal(session, journal, { surOubli = () => {} } = {
           programmeParti: false,
           tache,
           saisie: null,
+          remis: null,
           traceback: vider ? null : traceback,
           flash: flash && tache?.type !== 'lecture' ? { ...flash, aJour: false } : flash,
         });

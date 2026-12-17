@@ -50,7 +50,7 @@ test('nomFichierValide', () => {
   const p = nouveauProjet();
   assert.equal(nomFichierValide('capteurs.py', p), null);
   assert.equal(nomFichierValide('_a1.py', p), null);
-  for (const mauvais of ['1a.py', 'a b.py', 'a.txt', 'été.py', '.py', 'a.PY', '']) {
+  for (const mauvais of ['1a.py', 'a b.py', 'a.mpy', 'é.csv', 'a', 'été.py', '.py', 'a.PY', '']) {
     assert.equal(typeof nomFichierValide(mauvais, p), 'string', mauvais);
   }
   assert.equal(nomFichierValide('main.py', p), TEXTES.erreurNomDoublon);
@@ -150,4 +150,18 @@ test('a file name has at most 100 characters', () => {
   // The same for a name typed: a link would refuse it.
   assert.equal(nomFichierValide(nom(100), null), null);
   assert.equal(nomFichierValide(nom(101), null), TEXTES.erreurNomFichierLong);
+});
+
+test('data files: .txt, .json and .csv, but never projet.json', () => {
+  const p = nouveauProjet();
+  for (const nom of ['notes.txt', 'reglages.json', 'mesures_1.csv']) {
+    assert.equal(nomFichierValide(nom, p), null, nom);
+    assert.ok(ajouterFichier(p, nom).fichiers.some((f) => f.nom === nom));
+  }
+  for (const nom of ['projet.json', 'Projet.json']) {
+    assert.equal(nomFichierValide(nom, p), TEXTES.erreurNomReserve);
+  }
+  assert.throws(() => renommerFichier(p, 'main.py', 'main.txt'), {
+    message: TEXTES.erreurMainProtege,
+  });
 });

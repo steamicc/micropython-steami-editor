@@ -5,7 +5,7 @@ const FIN = 6;
 // The name of a file, cut in its middle when it lacks room. Whole on hover, and
 // for screen readers, which skip the two parts.
 export function NomCourt({ nom }) {
-  if (nom.length <= 2 * FIN) return <span title={nom}>{nom}</span>;
+  if (nom.length <= FIN + 2) return <span title={nom}>{nom}</span>;
   return (
     <span className="nom-court" title={nom}>
       <span className="sr-seul">{nom}</span>

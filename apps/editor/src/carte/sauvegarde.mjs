@@ -37,8 +37,10 @@ export function lisible(nom) {
 // A folder named X is not a copy of the file: its X.steami-bak stays.
 // The .steami-tmp go first: in a full folder, a name needs the room they take.
 // What the board refuses stays as it is, and the rest is still repaired.
+// Prints the names put back.
 const CODE_REPARATION = `def _reparer():
-    import os
+    import os, json
+    remis = []
     def genre(p):
         try:
             return os.stat(p)[0] & 0x4000 or 1
@@ -59,18 +61,32 @@ const CODE_REPARATION = `def _reparer():
                     os.remove(n)
                 elif not genre(x):
                     os.rename(n, x)
+                    remis.append(x.split('/')[-1])
             except OSError:
                 pass
+    print(json.dumps(remis))
 _reparer()
 del _reparer
 `;
+function nomsLus(sortie) {
+  try {
+    return JSON.parse(sortie);
+  } catch {
+    return []; // an error cut it short
+  }
+}
 // As the commands of the package; repl.executer itself waits for ever.
 const DELAI_REPARATION_MS = 10_000;
 
 // Never an obstacle to what follows: an error of its code is ignored, for the
 // files must still be listed and saved. Only a stop or a silent board ends it.
+// The names put back go to repl.signalerRemis (replSuivi).
 export async function reparer(repl) {
   let minuterie;
+  let sortie = '';
+  const surSortie = (texte) => {
+    sortie += texte;
+  };
   const delai = new Promise((_, rejeter) => {
     minuterie = setTimeout(() => {
       repl.arreter().catch(() => {});
@@ -79,10 +95,11 @@ export async function reparer(repl) {
   });
   try {
     const { arrete } = await Promise.race([
-      repl.executer(CODE_REPARATION, { interne: true }),
+      repl.executer(CODE_REPARATION, { interne: true, surSortie }),
       delai,
     ]);
     if (arrete) throw new ArretDemande();
+    repl.signalerRemis?.(nomsLus(sortie));
   } finally {
     clearTimeout(minuterie);
   }

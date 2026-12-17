@@ -2,7 +2,7 @@
 // Like the FAT of the board, it ignores the case of the names.
 import { ETAT_INITIAL } from '@steamicc/board-connection/carte';
 import { creerSession } from '@steamicc/board-connection/deroulement';
-import { dependancesEssai } from './essai.mjs';
+import { dependancesEssai, noterRemis } from './essai.mjs';
 import { creerJournal, sessionAvecJournal } from './journal.mjs';
 
 const encodeur = new TextEncoder();
@@ -90,18 +90,23 @@ export function fauxRepl({
     },
     // The only code of its own that a file action runs (its Python is tried in
     // sauvegarde.test.mjs).
-    async executer(code) {
+    async executer(code, { surSortie = () => {} } = {}) {
       if (!code.includes('_reparer()')) throw new Error('unexpected code');
       await avant('reparer');
       journal.push('reparer');
       if (reparationRatee) return { erreur: 'OSError: 13\r\n', arrete: false };
+      const remis = [];
       for (const nom of [...flash.keys()]) {
         const suffixe = /\.steami-(?:bak|tmp)$/i.exec(nom)?.[0].toLowerCase();
         if (!suffixe) continue;
         const cible = nom.slice(0, -suffixe.length);
-        if (suffixe === '.steami-bak' && !vraiNom(cible)) flash.set(cible, flash.get(nom));
+        if (suffixe === '.steami-bak' && !vraiNom(cible)) {
+          flash.set(cible, flash.get(nom));
+          remis.push(cible);
+        }
         flash.delete(nom);
       }
+      surSortie(`${JSON.stringify(remis)}\r\n`);
       return { erreur: null, arrete: false };
     },
   };
@@ -123,6 +128,7 @@ export function preparerCarte({ reponse = 'non', connectee = true, ...options } 
   const questions = [];
   const journal = creerJournal({ planifier: (fn) => fn() });
   const session = sessionAvecJournal(creerSession({ planifier: (fn) => fn() }), journal);
+  repl.signalerRemis = (noms) => noterRemis(session, noms);
   const ecrits = [];
   const carte = {
     etat: { ...ETAT_INITIAL, connectee },

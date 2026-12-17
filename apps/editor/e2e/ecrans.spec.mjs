@@ -322,3 +322,29 @@ for (const width of [1280, 1366]) {
     await expect(colonne.getByRole('listitem').filter({ hasText: surCarte })).toHaveCount(1);
   });
 }
+
+test('names of 8 to 14 letters do not run over the actions in a narrow panel', async ({ page }) => {
+  // As narrow as a list with a scroll bar at 1280 px, and more.
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.addInitScript(
+    ([cle, prefs]) => localStorage.setItem(cle, prefs),
+    [
+      CLE_PREFERENCES,
+      JSON.stringify({ version: 1, tailles: { gauche: 18, bas: null, droite: 26 } }),
+    ],
+  );
+  const fichiers = ['main.py', 'cinq.py', 'abcde.py', 'neuf_c.py', 'onze_car.py'].concat([
+    'douze_car.py',
+    'capteurs.py',
+    'treize_car.py',
+    'quatorze_c.py',
+  ]);
+  await page.goto(
+    `/#${await encoderPartage({ nom: 'N', fichiers: fichiers.map((nom) => ({ nom, contenu: '' })) })}`,
+  );
+  await expect(page.locator('.fichier')).toHaveCount(fichiers.length);
+  const debordent = await page
+    .locator('.fichier-nom')
+    .evaluateAll((l) => l.filter((e) => e.scrollWidth > e.clientWidth).map((e) => e.textContent));
+  expect(debordent).toEqual([]);
+});

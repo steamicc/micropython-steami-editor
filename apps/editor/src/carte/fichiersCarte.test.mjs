@@ -303,3 +303,13 @@ test('the repair fails: the files are still listed, copied and deleted', async (
   assert.equal(session.etat.message, TEXTES.carteSupprime('b.py'));
   assert.equal(repl.flash.has('b.py'), false);
 });
+
+test('the files put back are told once, until the next action', async () => {
+  const { dependances, session } = preparerCarte({
+    fichiers: { 'essai.py.steami-bak': 'a', 'b.py.steami-bak': 'b', 'c.py.steami-tmp': 'c' },
+  });
+  await listerCarte(dependances);
+  assert.deepEqual(session.etat.remis, ['essai.py', 'b.py']);
+  await listerCarte(dependances);
+  assert.deepEqual(session.etat.remis ?? [], []);
+});

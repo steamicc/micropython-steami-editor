@@ -29,6 +29,9 @@ export function MessagesCarte({ etatCarte, etatSession, children }) {
       {/* Always there: a live region added with its text is not announced. */}
       <div aria-live="polite">
         {message && <p className="message-carte">{message}</p>}
+        {etatSession.remis && (
+          <p className="message-carte">{TEXTES.carteRemis(etatSession.remis)}</p>
+        )}
         {tache?.principalConserve && (
           <p className="message-carte">{TEXTES.envoiPrincipalConserve}</p>
         )}

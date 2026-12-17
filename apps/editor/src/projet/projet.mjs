@@ -45,17 +45,19 @@ export function projetPartageable(projet) {
   );
 }
 
-const NOM_VALIDE = /^[A-Za-z_][A-Za-z0-9_]*\.py$/;
+const NOM_VALIDE = /^[A-Za-z_][A-Za-z0-9_]*\.(?:py|txt|json|csv)$/;
+// The metadata of an archive.
+const estReserve = (nom) => nom.toLowerCase() === 'projet.json';
+
+export const estPython = (nom) => /\.py$/i.test(nom);
 
 // Names that only come from a file of the board, opened as a project: more
 // than what can be typed, but still within what a link, an archive and the
-// board take. projet.json is the metadata of an archive.
+// board take.
 const NOM_DE_CARTE = /^[A-Za-z0-9_][A-Za-z0-9_.-]*\.(?:py|txt|json|csv)$/i;
 
 export const nomDeCarteValide = (nom) =>
-  NOM_DE_CARTE.test(nom) &&
-  nom.length <= LONGUEUR_MAX_FICHIER &&
-  nom.toLowerCase() !== 'projet.json';
+  NOM_DE_CARTE.test(nom) && nom.length <= LONGUEUR_MAX_FICHIER && !estReserve(nom);
 
 export function nouveauProjet(nom = TEXTES.projetSansNom) {
   return {
@@ -70,6 +72,7 @@ export function nouveauProjet(nom = TEXTES.projetSansNom) {
 export function nomFichierValide(nom, projet) {
   if (typeof nom !== 'string' || nom === '') return TEXTES.erreurNomVide;
   if (!NOM_VALIDE.test(nom)) return TEXTES.erreurNomFichier;
+  if (estReserve(nom)) return TEXTES.erreurNomReserve;
   if (nom.length > LONGUEUR_MAX_FICHIER) return TEXTES.erreurNomFichierLong;
   // Case-insensitive: /flash is FAT, where capteurs.py and Capteurs.py collide.
   const minuscules = nom.toLowerCase();

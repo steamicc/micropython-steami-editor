@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef } from 'react';
 import { TEXTES } from '../textes/fr.mjs';
 import { BoutonCarte } from './BoutonsCarte.jsx';
+import { indentationApres } from './bloc.mjs';
 
 // Beyond, the field scrolls.
 const LIGNES_MAX = 6;
@@ -50,6 +51,15 @@ export function Saisie({
       if (possible) onEnvoyer(texte);
       return;
     }
+    if (e.key === 'Enter' && e.shiftKey && possible && !e.nativeEvent.isComposing) {
+      e.preventDefault();
+      const el = e.currentTarget;
+      const avant = el.value.slice(0, el.selectionStart);
+      const suite = `\n${indentationApres(avant.slice(avant.lastIndexOf('\n') + 1))}`;
+      el.setRangeText(suite, el.selectionStart, el.selectionEnd, 'end');
+      onTexte(el.value);
+      return;
+    }
     if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && !e.shiftKey) {
       // Inside several lines, they move the cursor.
       const { selectionStart, selectionEnd } = e.currentTarget;
@@ -76,6 +86,7 @@ export function Saisie({
         rows={Math.min(lignes, LIGNES_MAX)}
         aria-label={TEXTES.saisieEtiquette}
         placeholder={TEXTES.saisieAide[etat]}
+        title={etat === 'bloc' ? TEXTES.saisieAide.bloc : undefined}
         spellCheck={false}
         autoComplete="off"
         autoCapitalize="off"

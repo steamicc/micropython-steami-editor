@@ -114,12 +114,16 @@ test('the repair of /flash keeps every content the student had', { skip: !python
   for (const [nom, contenu] of Object.entries(fichiers)) writeFileSync(join(dossier, nom), contenu);
   mkdirSync(join(dossier, 'lib'));
   mkdirSync(join(dossier, 'd.steami-tmp'));
+  const remis = [];
   await reparer({
-    async executer(code) {
+    signalerRemis: (noms) => remis.push(...noms),
+    async executer(code, { surSortie }) {
       const r = spawnSync('python3', ['-I', '-c', code.replaceAll('/flash', dossier)]);
+      surSortie(String(r.stdout));
       return { erreur: r.status === 0 ? null : String(r.stderr), arrete: false };
     },
   });
+  assert.deepEqual(remis.sort(), ['GROS.PY', 'coupe.py', 'seul.py']);
   const restes = {};
   for (const nom of readdirSync(dossier)) {
     const chemin = join(dossier, nom);

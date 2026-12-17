@@ -222,8 +222,8 @@ function DialogueQuitter({ onTelecharger, onQuitter, onContinuer, onAnnuler }) {
 // New, Open, Save and Share, with the list of the projects of the browser.
 // A change of project never overwrites the current one: the controller opens
 // another project, and refuses ('bloque') to leave one whose work is not saved
-// until the student has chosen. ref.ouvrir({ nom, fichiers }) opens a new
-// project made elsewhere (a file of the board) by the same way.
+// until the student has chosen. ref.ouvrir({ nom, fichiers }, apres) opens a
+// new project made elsewhere (a file of the board) by the same way.
 export function ActionsProjet({
   projet,
   ouvrirProjet,
@@ -260,9 +260,9 @@ export function ActionsProjet({
   useImperativeHandle(
     ref,
     () => ({
-      ouvrir(nouveau) {
+      ouvrir(nouveau, apres) {
         const { changer: aller, onAvis: dire, creerEtOuvrir: creer } = dernier.current;
-        return aller((options) => creer(nouveau, options), undefined, {
+        return aller((options) => creer(nouveau, options), apres, {
           siOccupe: () => dire({ texte: TEXTES.operationEchouee, erreur: true }),
         });
       },

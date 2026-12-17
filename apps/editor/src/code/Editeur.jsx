@@ -20,6 +20,7 @@ import {
   lineNumbers,
 } from '@codemirror/view';
 import { tags } from '@lezer/highlight';
+import { estPython } from '../projet/projet.mjs';
 import { TEXTES } from '../textes/fr.mjs';
 import { ligneAMarquer } from './erreur.mjs';
 
@@ -44,6 +45,10 @@ export const ID_AIDE = 'code-aide';
 // toggleTabFocusMode is Ctrl+M, and Shift+Alt+M on macOS.
 const MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform ?? '');
 const RACCOURCI_SORTIE = MAC ? 'Maj+Alt+M' : 'Ctrl+M';
+
+// Data files have no colours.
+const reglageLangage = new Compartment();
+const langage = (nom) => (estPython(nom) ? python() : []);
 
 const reglageLecture = new Compartment();
 // Read-only: the code stays reachable with the keyboard (to read and select it).
@@ -89,7 +94,7 @@ const THEME = EditorView.theme({
   '.cm-ligne-erreur': { backgroundColor: '#fde8e8' },
 });
 
-function etatPour(contenu, figee, surChangement) {
+function etatPour(nom, contenu, figee, surChangement) {
   return EditorState.create({
     doc: contenu,
     extensions: [
@@ -101,7 +106,7 @@ function etatPour(contenu, figee, surChangement) {
       highlightActiveLine(),
       EditorState.tabSize.of(4),
       indentUnit.of('    '),
-      python(),
+      reglageLangage.of(langage(nom)),
       syntaxHighlighting(COLORATION),
       ligneErreur,
       THEME,
@@ -155,8 +160,8 @@ export function Editeur({
     };
   }, []);
 
-  const nouvelEtat = (contenu) =>
-    etatPour(contenu, figee.current, (texte) => rappel.current(texte));
+  const nouvelEtat = (nom, contenu) =>
+    etatPour(nom, contenu, figee.current, (texte) => rappel.current(texte));
 
   // Show the file, or follow a change of its text that comes from outside
   // (read-only tab following the writer). The text of an editable editor is
@@ -187,13 +192,18 @@ export function Editeur({
       const garde = cartes.get(nom);
       let etat = null;
       if (garde && garde.doc.toString() === contenu) {
-        etat = garde.update({ effects: reglageLecture.reconfigure(lecture(figee.current)) }).state;
+        etat = garde.update({
+          effects: [
+            reglageLecture.reconfigure(lecture(figee.current)),
+            reglageLangage.reconfigure(langage(nom)),
+          ],
+        }).state;
       }
       courant.current = nom;
-      view.setState(etat ?? nouvelEtat(contenu));
+      view.setState(etat ?? nouvelEtat(nom, contenu));
     } else if (figee.current && contenu !== view.state.doc.toString()) {
       cartes.delete(nom);
-      view.setState(nouvelEtat(contenu));
+      view.setState(nouvelEtat(nom, contenu));
     }
     // A deleted file takes its history with it.
     const presents = new Set(liste.split('\n'));

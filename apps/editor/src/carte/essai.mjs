@@ -12,6 +12,7 @@ import {
 } from '@steamicc/board-connection/deroulement';
 import { creerRepl } from '@steamicc/board-connection/repl';
 import { peutDeconnecter } from '@steamicc/board-connection/carte-logique';
+import { estPython } from '../projet/projet.mjs';
 import { TEXTES } from '../textes/fr.mjs';
 
 // The editor has a single "block": the project shown. A constant id keeps the
@@ -70,6 +71,35 @@ export async function laisserDemarrer(session, delai = DELAI_DEMARRAGE_MS) {
 export const vientDeDemarrer = ({ etape, tache }) =>
   etape === 'programme' && Boolean(tache?.depuis) && tache.programme;
 
+// open('mesures.csv') must find the file of the project, which is in the RAM disk
+// for a run: the program then starts there. Run apart from the program, whose
+// lines keep their numbers, and leaves it no name. Every reset of MicroPython
+// goes back to /flash.
+const CODE_DOSSIER = "__import__('os').chdir('/ram')";
+
+// The session for a run: only the launch of the program changes.
+function sessionEnRam(session) {
+  return Object.create(session, {
+    obtenirRepl: {
+      value(creer) {
+        const repl = session.obtenirRepl(creer);
+        return {
+          ...repl,
+          async executer(code, options) {
+            const { jeton } = session;
+            const fin = await repl.executer(CODE_DOSSIER, { interne: true });
+            // Stopped just after it: the program would start after the stop.
+            if (session.jeton !== jeton || session.arretDemande(jeton)) {
+              return { erreur: null, arrete: true };
+            }
+            return fin.arrete || fin.erreur ? fin : repl.executer(code, options);
+          },
+        };
+      },
+    },
+  });
+}
+
 // Runs the project shown. Possible in read-only or conflict too: a run does
 // not change the project. The project run is kept in the session, as `projet`
 // ({ id, nom }): another one may be on screen when an error arrives.
@@ -81,7 +111,11 @@ export async function essayerProjet(projet, dependances, lancer = essayer) {
   }
   if (carteOccupee({ etatCarte: carte.etat, etatSession: session.etat })) return { fin: 'occupe' };
   const avant = session.jeton;
-  const essai = lancer({ id: ID_EDITEUR, ...partiesDuProjet(projet) }, dependances);
+  const donnees = projet.fichiers.some((f) => !estPython(f.nom));
+  const essai = lancer(
+    { id: ID_EDITEUR, ...partiesDuProjet(projet) },
+    donnees ? { ...dependances, session: sessionEnRam(session) } : dependances,
+  );
   // Unchanged: refused, another run is being prepared.
   if (session.jeton !== avant) session.retenir({ projet: { id: projet.id, nom: projet.nom } });
   return essai;
@@ -136,6 +170,11 @@ export function peutArreterEssai(session) {
   return peutArreter(session.etat) || annulable(session);
 }
 
+// Files put back by the repair (sauvegarde.mjs), told until the next action.
+export const noterRemis = (session, noms) => {
+  if (noms.length) session.retenir({ remis: [...(session.etat.remis ?? []), ...noms] });
+};
+
 const CTRL_D = 4;
 
 // The REPL of the package, which also notes in the session (programmeParti)
@@ -156,6 +195,7 @@ export function replSuivi({ ecrire, ecouter }, session) {
   });
   return {
     ...repl,
+    signalerRemis: (noms) => noterRemis(session, noms),
     // interne: code of the editor, not the program of the student.
     async executer(code, { interne = false, ...options } = {}) {
       lancement = !interne;
@@ -176,7 +216,7 @@ export async function deconnecterCarte({ carte, session }) {
   // The state of the board changes at once; only its release takes time.
   if (!carte.etat.connectee) {
     signalerDeconnexion(session);
-    session.retenir({ message: null, erreur: null });
+    session.retenir({ message: null, erreur: null, remis: null });
   }
   await fin;
 }

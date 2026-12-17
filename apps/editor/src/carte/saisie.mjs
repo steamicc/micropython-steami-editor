@@ -5,13 +5,15 @@
 // session.etat.saisie: null; 'ouverture' (prompt being looked for) and
 // 'ecriture' (line on its way), during which nothing else can start;
 // 'commande' (the board runs the line); 'prete' (at its prompt); 'bloc' (at the
-// prompt of the rest of a block).
+// prompt of the rest of a block). session.etat.proposition: { texte }, the
+// indentation of the next line of this block; another object for each line.
 //
 // readline() of MicroPython drops, without a word, every character beyond ASCII.
 // Such a line, like several lines at once, goes by the paste mode instead
 // (pyexec_friendly_repl: Ctrl-E, the text, Ctrl-D), which keeps every byte. It
 // only exists at ">>> ", and does not show the value of an expression.
 import { ErreurLecteur } from '@steamicc/board-connection/carte-logique';
+import { commenceUnBloc, indentationApres, ouvreUnBloc } from './bloc.mjs';
 import { texteErreur } from './tache.mjs';
 import { TEXTES } from '../textes/fr.mjs';
 import { ID_EDITEUR, saisiePossible } from './essai.mjs';
@@ -47,17 +49,19 @@ export const nettoyer = (texte) => texte.replace(/\r\n?/g, '\n').replace(CONTROL
 
 // eslint-disable-next-line no-control-regex
 const HORS_ASCII = /[^\x00-\x7f]/;
-// A line that MicroPython would go on with (mp_repl_continue_with_input) and that
-// has nothing after its ":", strings and comment left out.
-const MOT_DE_BLOC = /^\s*(?:if|while|for|try|with|def|class|async)\b/;
-const CHAINES = /'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"/g;
-const commenceUnBloc = (ligne) =>
-  MOT_DE_BLOC.test(ligne) && /:\s*$/.test(ligne.replace(CHAINES, '').replace(/#.*$/, ''));
+// At "... ", readline() has already typed an indentation of its own
+// (readline_auto_indent), and the first space sent would take back three of
+// its spaces. It is erased first, so that the board gets the line of the field:
+// a backspace takes four spaces, and does nothing on an empty line.
+const EFFACER = '\x7f'.repeat(16);
+// How long a line sent at once after the start of a block waits for "... ".
+const ATTENTE_BLOC_MS = 300;
 
 const dormir = (ms) => new Promise((resoudre) => setTimeout(resoudre, ms));
 
 export function creerSaisie({ carte, session, journal, creerRepl, attendre = dormir }) {
   let ecoute = null; // see ecouter()
+  let suiteAttendue = false; // the last line sent asks for another one
 
   const ouverte = () =>
     ecoute !== null && session.jeton === ecoute.jeton && session.repl === ecoute.repl;
@@ -233,15 +237,18 @@ export function creerSaisie({ carte, session, journal, creerRepl, attendre = dor
     return true;
   }
 
-  // partir(celle): sends the bytes.
-  async function ecrire(partir) {
+  // partir(celle): sends the bytes. ligne: what the board gets as one line.
+  async function ecrire(partir, ligne = '') {
     const celle = ecoute;
+    suiteAttendue = ouvreUnBloc(ligne) || (session.etat.saisie === 'bloc' && ligne.trim() !== '');
     celle.oublier();
     const { flash } = session.etat;
     session.retenir({
       saisie: 'ecriture',
+      proposition: { texte: indentationApres(ligne) },
       message: null,
       erreur: null,
+      remis: null,
       // The line may change the files.
       flash: flash && { ...flash, aJour: false },
     });
@@ -278,9 +285,26 @@ export function creerSaisie({ carte, session, journal, creerRepl, attendre = dor
     return suite;
   }
 
-  async function envoyerLigne(saisi) {
+  async function attendreBloc() {
+    const celle = ecoute;
+    for (let t = 0; t < ATTENTE_BLOC_MS; t += PAUSE_MS) {
+      if (ecoute !== celle || celle.invite !== null) return;
+      await attendre(PAUSE_MS);
+    }
+  }
+
+  async function envoyerLigne(saisi, vue) {
     if (!possible()) return false;
-    const texte = nettoyer(saisi).replace(/\n\s*$/, '');
+    let texte = nettoyer(saisi).replace(/\n\s*$/, '');
+    if (ouverte() && suiteAttendue) await attendreBloc();
+    if (!possible()) return false;
+    const bloc = ouverte() && session.etat.saisie === 'bloc';
+    if (bloc && !texte.includes('\n')) {
+      const { proposition } = session.etat;
+      // Nothing but spaces ends the block, as an empty line.
+      if (texte.trim() === '') texte = '';
+      else if (vue !== proposition && !/^\s/.test(texte)) texte = proposition.texte + texte;
+    }
     const erreur = refus(texte);
     if (erreur) {
       session.retenir({ message: null, erreur });
@@ -291,12 +315,15 @@ export function creerSaisie({ carte, session, journal, creerRepl, attendre = dor
       return ecrire((celle) => coller(celle, texte));
     }
     // A tab would ask MicroPython to complete the name.
-    return ecrire(() => parPaquets(encodeur.encode(`${texte.replaceAll('\t', '    ')}\r`)));
+    const ligne = texte.replaceAll('\t', '    ');
+    return ecrire(() => parPaquets(encodeur.encode(`${bloc ? EFFACER : ''}${ligne}\r`)), ligne);
   }
 
   return {
     // true once the text has left; false: refused, it stays in the field.
-    envoyerLigne: (texte) => enFile(() => envoyerLigne(texte)),
+    // vue: the proposition that was in the field; without the one of now, the
+    // line was typed before it came, and gets it as at the prompt of the board.
+    envoyerLigne: (texte, vue) => enFile(() => envoyerLigne(texte, vue)),
     // Ctrl-C.
     interrompre: () =>
       enFile(async () => {

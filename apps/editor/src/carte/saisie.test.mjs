@@ -277,3 +277,65 @@ test('lines sent while the first one looks for the prompt go after it, in order'
   assert.equal(ecrits.join(''), 'a\rb\rc\r');
   assert.deepEqual(repl.journal, ['interrompre']);
 });
+
+// What readline() keeps of the bytes sent: the erasures come before its own
+// indentation is overwritten.
+const ligneEnvoyee = (ecrits) =>
+  ecrits
+    .splice(0)
+    .join('')
+    .replace(/^\x7f+/, '');
+
+test('a block: the indentation is proposed, and the board gets what the field shows', async () => {
+  const { ecrits, emettre, saisie, session } = preparer();
+  await saisie.envoyerLigne('for i in range(3):');
+  emettre('for i in range(3):\r\n...     ');
+  ecrits.length = 0;
+  for (const [attendue, ligne] of [
+    ['    ', '    if i:  # x'],
+    ['        ', '        print(i)'],
+    ['        ', '    else:'],
+    ['        ', "        print('a:')"],
+    ['        ', '    x = 2'],
+    ['    ', '  '],
+  ]) {
+    assert.equal(session.etat.saisie, 'bloc');
+    const { proposition } = session.etat;
+    assert.equal(proposition.texte, attendue, ligne);
+    assert.equal(await saisie.envoyerLigne(ligne, proposition), true);
+    // Erased first: MicroPython added its own, and would add to it.
+    assert.match(ecrits.join(''), /^\x7f{4,}/);
+    // Nothing but spaces ends the block.
+    assert.equal(ligneEnvoyee(ecrits), ligne.trim() ? `${ligne}\r` : '\r');
+    emettre(`${ligne}\r\n${ligne.trim() ? '...     ' : '>>> '}`);
+  }
+  assert.equal(session.etat.saisie, 'prete');
+});
+
+test('a line typed before the indentation showed gets it, as at the prompt of the board', async () => {
+  const { ecrits, emettre, saisie } = preparer();
+  await saisie.envoyerLigne('while x:');
+  emettre('while x:\r\n...     ');
+  ecrits.length = 0;
+  await saisie.envoyerLigne('x -= 1');
+  assert.equal(ligneEnvoyee(ecrits), '    x -= 1\r');
+  emettre('    x -= 1\r\n...     ');
+  await saisie.envoyerLigne('      y = 1');
+  assert.equal(ligneEnvoyee(ecrits), '      y = 1\r');
+});
+
+test('sent at once after the first line, a line waits for the prompt of the block', async () => {
+  const p = preparer();
+  const saisie = creerSaisie({
+    ...p.dependances,
+    journal: p.journal,
+    attendre: (ms) => new Promise((r) => setTimeout(r, ms)),
+  });
+  const premiere = saisie.envoyerLigne('for i in x:');
+  const seconde = saisie.envoyerLigne('print(i)');
+  await premiere;
+  p.ecrits.length = 0;
+  setTimeout(() => p.emettre('for i in x:\r\n...     '), 40);
+  await seconde;
+  assert.equal(ligneEnvoyee(p.ecrits), '    print(i)\r');
+});

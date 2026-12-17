@@ -316,6 +316,17 @@ test.describe('the files of the board', () => {
     await expect(section(page).getByRole('listitem')).toHaveCount(5);
   });
 
+  test('a file put back after a send cut short is named, once', async ({ page }) => {
+    await ouvrir(page, { fichiers: { 'essai.py.steami-bak': 'x = 1' } });
+    await bouton(page, TEXTES.carteLire).click();
+    await expect(messages(page)).toContainText(
+      'essai.py a été remis en place après un envoi interrompu.',
+    );
+    await expect(ligne(page, 'essai.py')).toHaveCount(1);
+    await bouton(page, TEXTES.carteActualiser).click();
+    await expect(messages(page)).not.toContainText('remis en place');
+  });
+
   test('reading the list stops the program of the board, not the console', async ({ page }) => {
     await ouvrir(page, { autonome: true, fichiers: { 'main.py': "while True: print('x')" } });
     await bouton(page, TEXTES.connecter).click();
@@ -333,7 +344,10 @@ test.describe('the files of the board', () => {
     await expect(bouton(page, 'main.py (carte)')).toBeVisible();
     await expect(page.locator('.cm-content')).toHaveText("print('°')");
     await bouton(page, TEXTES.carteNom.ouvrir('donnees.csv')).click();
-    await expect(page.getByRole('tab', { name: 'donnees.csv' })).toBeVisible();
+    await expect(page.getByRole('tab', { name: 'donnees.csv' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
     await page.keyboard.press('Control+b');
     await expect(section(page)).toHaveCount(0); // the focus was not lost
     await bouton(page, 'Ouvrir').click();
@@ -441,7 +455,7 @@ test.describe('typing in the console', () => {
   async function taper(page, texte) {
     await saisie(page).fill(texte);
     await saisie(page).press('Enter');
-    await expect(saisie(page)).toHaveValue('');
+    await expect(saisie(page)).not.toHaveValue(texte); // a block proposes an indentation
   }
 
   test('1+1 gives 2, after the output of a program', async ({ page }) => {
@@ -506,18 +520,59 @@ test.describe('typing in the console', () => {
     await taper(page, 'for i in range(2):');
     await expect(invite).toHaveText('...');
     await expect(saisie(page)).toHaveAttribute('placeholder', TEXTES.saisieAide.bloc);
-    await taper(page, "    print('a')");
+    // As the REPL: the indentation is there, and can be changed.
+    await expect(saisie(page)).toHaveValue('    ');
+    await saisie(page).press('End');
+    await page.keyboard.type("print('a')");
+    await page.keyboard.press('Enter');
+    await expect(saisie(page)).toHaveValue('    ');
     // An accent there would be lost: refused, and the text stays.
     await saisie(page).fill("    print('é')");
     await saisie(page).press('Enter');
     await expect(messages(page)).toContainText(TEXTES.saisieRefusBloc);
     await expect(saisie(page)).toHaveValue("    print('é')");
-    await saisie(page).fill('');
-    for (let i = 0; i < 3; i++) await saisie(page).press('Enter');
+    await saisie(page).fill('    ');
+    await saisie(page).press('Enter');
     await expect(sortie(page)).toContainText('a\na\n>>> ');
+    expect((await journal(page)).commandes).toEqual(["for i in range(2):\n    print('a')\n"]);
+    await expect(saisie(page)).toHaveValue('');
     await expect(sortie(page)).toContainText("...     print('a')\n");
     expect(await sortie(page).textContent()).not.toContain('\b');
     await expect(invite).toHaveText('>>>');
+  });
+
+  test('a block in a block, a line less indented, and Ctrl-C', async ({ page }) => {
+    await connecter(page);
+    await taper(page, 'for i in range(2):');
+    await expect(saisie(page)).toHaveValue('    ');
+    await page.keyboard.type('if i:');
+    await page.keyboard.press('Enter');
+    await expect(saisie(page)).toHaveValue('        ');
+    await page.keyboard.type('x = 1');
+    await page.keyboard.press('Enter');
+    await expect(saisie(page)).toHaveValue('        ');
+    await taper(page, "    print('b')");
+    await expect(saisie(page)).toHaveValue('    ');
+    await page.keyboard.press('Enter');
+    await expect(sortie(page)).toContainText('b\nb\n>>> ');
+    expect((await journal(page)).commandes).toEqual([
+      "for i in range(2):\n    if i:\n        x = 1\n    print('b')\n",
+    ]);
+    await taper(page, 'while True:');
+    await expect(saisie(page)).toHaveValue('    ');
+    await bouton(page, 'Ctrl-C').click();
+    await expect(page.locator('.saisie-invite')).toHaveText('>>>');
+    await expect(saisie(page)).toHaveValue('');
+  });
+
+  test('Shift+Enter keeps the indentation too', async ({ page }) => {
+    await connecter(page);
+    await saisie(page).fill('for i in range(2):');
+    await saisie(page).press('Shift+Enter');
+    await expect(saisie(page)).toHaveValue('for i in range(2):\n    ');
+    await page.keyboard.type("print('é')");
+    await page.keyboard.press('Enter');
+    await expect(sortie(page)).toContainText('é\né\n>>> ');
   });
 
   test('input(): an answer with an accent is refused, not cut', async ({ page }) => {
