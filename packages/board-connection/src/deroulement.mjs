@@ -8,7 +8,10 @@
 //   nouveau est créé à chaque nouvelle connexion ;
 // - demander(type, donnees) : affiche un encart et renvoie la réponse du
 //   lecteur, 'oui', 'non' ou 'plus-tard' (types : 'confirmation', 'daplink',
-//   'installation') ;
+//   'installation') ; à la question 'installation' d'un firmware ancien
+//   (raison 'ancien'), 'sans-mise-a-jour' lance le programme sans installer,
+//   et la session le retient pour la connexion (installationReportee) : ce
+//   n'est jamais demandé si la page ne donne pas cette réponse ;
 // - session : l'état affiché par la page (creerSession) ;
 // - epingles() : les versions épinglées par le wiki (chargerEpingles) ;
 // - urls : { dapjs, firmware } ; delais : DELAIS_DEROULEMENT, modifiables.
@@ -252,6 +255,11 @@ export const SESSION_INITIALE = Object.freeze({
   daplink: null,
   // Mémoire de la page (jusqu'au rechargement).
   daplinkReporte: false,
+  // « Lancer sans mettre à jour » choisi pour le MicroPython ancien de la carte
+  // connectée : plus de question d'installation pour elle. Oublié quand la
+  // carte part ou à une nouvelle connexion (peut-être une autre carte). Les
+  // modules plus récents que son firmware peuvent manquer : la page le dit.
+  installationReportee: false,
   // Un programme a tourné sur la carte depuis la connexion, ou l'état de
   // MicroPython est inconnu (nouvelle connexion, carte perdue ou libérée) :
   // le prochain essai commence par une remise à zéro.
@@ -386,15 +394,18 @@ export function creerSession({ planifier = planifierImage, limiteSortie = LIMITE
 // et le REPL de cette connexion (peut-être bloqué sur une lecture qui ne
 // viendra plus) est oublié. Ce que la carte exécutera ensuite est inconnu :
 // le prochain essai la remet à zéro.
+// La carte suivante n'est peut-être pas la même : « Lancer sans mettre à
+// jour » est oublié.
 export function signalerDeconnexion(session) {
+  const oubli = { programmeLance: true, installationReportee: false };
   session.oublierRepl();
   if (EN_MARCHE.has(session.etat.etape) || session.etat.etape === 'arret') {
-    session.terminer({ etape: 'fini', message: TEXTE_DECONNECTEE, programmeLance: true });
+    session.terminer({ etape: 'fini', message: TEXTE_DECONNECTEE, ...oubli });
   } else if (session.etat.etape === 'question') {
     // Question (DAPLink, installation) sur une carte partie : sans objet.
-    session.terminer({ etape: 'fini', erreur: TEXTE_CARTE_PERDUE, programmeLance: true });
+    session.terminer({ etape: 'fini', erreur: TEXTE_CARTE_PERDUE, ...oubli });
   } else {
-    session.retenir({ programmeLance: true });
+    session.retenir(oubli);
   }
 }
 
@@ -605,7 +616,8 @@ export async function essayer({ id, code, fichiers = [], confirmation }, dependa
     let reconnectee = false;
     if (!carte.etat.connectee) {
       session.oublierRepl();
-      session.retenir({ programmeLance: true });
+      // Peut-être une autre carte : « Lancer sans mettre à jour » est oublié.
+      session.retenir({ programmeLance: true, installationReportee: false });
       changer({ etape: 'connexion' });
       await carte.connecter(id, dependances.urls.dapjs);
       if (remplace()) return { fin: 'abandonne' };
@@ -679,7 +691,11 @@ export async function essayer({ id, code, fichiers = [], confirmation }, dependa
     }
 
     // 3. Firmware absent ou ancien : installation après « Installer » seulement.
-    if (decision === 'ancien' || decision === 'muette') {
+    // Un firmware ancien peut aussi lancer le programme sans mise à jour
+    // (« sans-mise-a-jour »), retenu pour la connexion ; jamais une carte
+    // muette.
+    const reportee = decision === 'ancien' && session.etat.installationReportee;
+    if ((decision === 'ancien' || decision === 'muette') && !reportee) {
       changer({ etape: 'question' });
       // raison : texte de la question (texteInstallation). Une carte muette
       // sans bannière n'a sans doute pas MicroPython (autreCause : ou bien un
@@ -691,37 +707,46 @@ export async function essayer({ id, code, fichiers = [], confirmation }, dependa
         autreCause: decision === 'muette',
       });
       if (remplace()) return { fin: 'abandonne' };
-      if (reponse !== 'oui') {
+      const sansMiseAJour = reponse === 'sans-mise-a-jour' && decision === 'ancien';
+      if (reponse !== 'oui' && !sansMiseAJour) {
         changer({ etape: 'fini' });
         return { fin: 'annule' };
       }
-      // Carte partie pendant la question : flasherFirmware ne ferait rien,
-      // sans message.
-      if (carteDisparue()) return { fin: 'deconnectee' };
-      changer({ etape: 'installation' });
-      const guet = creerGuet(carte);
-      try {
-        // Ne rejette jamais ; l'erreur est dans carte.etat.erreur. Jamais de
-        // nouvel essai automatique.
-        if (!(await carte.flasherFirmware(id, dependances.urls.firmware))) {
-          changer({ etape: 'fini' });
+      if (sansMiseAJour) {
+        // Retenu pour la connexion : la page avertit tant qu'il s'applique.
+        session.retenir({ installationReportee: true });
+        if (carteDisparue()) return { fin: 'deconnectee' };
+      } else {
+        // Carte partie pendant la question : flasherFirmware ne ferait rien,
+        // sans message.
+        if (carteDisparue()) return { fin: 'deconnectee' };
+        changer({ etape: 'installation' });
+        const guet = creerGuet(carte);
+        try {
+          // Ne rejette jamais ; l'erreur est dans carte.etat.erreur. Jamais de
+          // nouvel essai automatique.
+          if (!(await carte.flasherFirmware(id, dependances.urls.firmware))) {
+            changer({ etape: 'fini' });
+            return { fin: 'installation' };
+          }
+          session.retenir({ programmeLance: false });
+          changer({ etape: 'redemarrage' });
+          await guet.attendre(delais.redemarrage);
+        } finally {
+          guet.fermer();
+        }
+        if (remplace()) return { fin: 'abandonne' };
+        changer({ etape: 'sondage' });
+        const invite = await repl.interrompre();
+        if (remplace()) return { fin: 'abandonne' };
+        const version = invite ? await repl.lireVersion() : null;
+        const apres = invite
+          ? decisionFirmware({ micropython: true, version }, epinglee)
+          : 'absent';
+        if (apres === 'absent' || apres === 'ancien') {
+          changer({ etape: 'fini', erreur: TEXTE_APRES_INSTALLATION });
           return { fin: 'installation' };
         }
-        session.retenir({ programmeLance: false });
-        changer({ etape: 'redemarrage' });
-        await guet.attendre(delais.redemarrage);
-      } finally {
-        guet.fermer();
-      }
-      if (remplace()) return { fin: 'abandonne' };
-      changer({ etape: 'sondage' });
-      const invite = await repl.interrompre();
-      if (remplace()) return { fin: 'abandonne' };
-      const version = invite ? await repl.lireVersion() : null;
-      const apres = invite ? decisionFirmware({ micropython: true, version }, epinglee) : 'absent';
-      if (apres === 'absent' || apres === 'ancien') {
-        changer({ etape: 'fini', erreur: TEXTE_APRES_INSTALLATION });
-        return { fin: 'installation' };
       }
     }
 
