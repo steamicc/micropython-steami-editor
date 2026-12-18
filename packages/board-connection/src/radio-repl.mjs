@@ -22,6 +22,7 @@ export const COMMANDE_RADIO = [
   " print('PILE',stm.rfcore_fw_version(1))",
   ' try:',
   '  m=stm.mem32',
+  // FLASH_IPCCBR, confirmé sur la V1c : valeur signée (-0x4000), 14 bits de poids faible à 0.
   '  a=0x20030000+(m[0x5800403c]&0x3fff)*4',
   '  if 0x20030000<=a<0x20038000:',
   '   d=m[a]',

@@ -61,6 +61,18 @@ describe('lireRadio', () => {
     });
   });
 
+  it('lit la sortie réelle d’une V1c (MicroPython v0.75.0, pile BLE HCI 1.20.0)', async () => {
+    const repl = fauxRepl({
+      sortie: 'FUS (1, 2, 0, 0, 0)\r\nPILE (1, 20, 0, 0, 2)\r\nINFO 20 0x2\r\n',
+    });
+    const lecture = await lireRadio(repl);
+    assert.deepEqual(lecture, {
+      fus: { majeur: 1, mineur: 2, sous: 0 },
+      pile: { version: '1.20.0', secteurs: 20, type: '0x2' },
+    });
+    assert.equal(decisionRadio(lecture, EPINGLEE), 'a-jour');
+  });
+
   it('ignore une ligne INFO illisible', async () => {
     const repl = fauxRepl({ sortie: `${SORTIE_SANS_INFO}INFO ? ?\r\n` });
     assert.deepEqual((await lireRadio(repl)).pile, {
