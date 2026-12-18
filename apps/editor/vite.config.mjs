@@ -2,7 +2,7 @@ import { execSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
-import { lireEpinglage, nomFirmware } from './scripts/telecharger-firmware.mjs';
+import { epinglesCarte, lireEpinglage, nomFirmware } from './scripts/telecharger-firmware.mjs';
 import { TEXTES } from './src/textes/fr.mjs';
 
 // Version of the editor: the last editor-v* tag, without its prefix, followed
@@ -29,6 +29,9 @@ function firmware() {
   return { ...epinglage, fichier: nomFirmware(epinglage.version) };
 }
 
+const lireJson = (nom) =>
+  JSON.parse(readFileSync(new URL(`./epinglage/${nom}`, import.meta.url), 'utf8'));
+
 export default defineConfig({
   plugins: [
     react(),
@@ -41,5 +44,9 @@ export default defineConfig({
   define: {
     __VERSION_EDITEUR__: JSON.stringify(versionEditeur()),
     __FIRMWARE__: JSON.stringify(firmware()),
+    // The DAPLink and the radio stack the board should have (src/carte/radio.mjs).
+    __EPINGLES_CARTE__: JSON.stringify(
+      epinglesCarte({ daplink: lireJson('daplink.json'), pile: lireJson('pile-radio.json') }),
+    ),
   },
 });

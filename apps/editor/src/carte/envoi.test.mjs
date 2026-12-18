@@ -4,8 +4,10 @@ import { ErreurLecteur } from '@steamicc/board-connection/carte-logique';
 import { TEXTE_FLASH_PLEINE } from '@steamicc/board-connection/repl';
 import { envoyerProjet, envoyerSurCarte } from './envoi.mjs';
 import { arreterEssai, essayerProjet, signalerPerte } from './essai.mjs';
+import { listerCarte } from './fichiersCarte.mjs';
 import { BANNIERE, differee, fauxRepl, jusqua, preparerCarte } from './fauxFlash.mjs';
 import { TEXTES } from '../textes/fr.mjs';
+import { creerSuiviCarte } from './radio.mjs';
 
 const PROJET = {
   id: 'p1',
@@ -528,4 +530,45 @@ test('the repair fails for a file that is not in the project: it is sent', async
   assert.equal(session.etat.message, 'Programme terminé.');
   assert.equal(repl.flash.get('autre.py.steami-bak'), 'x');
   assert.equal(repl.flash.get('capteurs.py'), 'SEUIL = "°"');
+});
+
+// --- The radio of the board (radio.mjs) ----------------------------------------
+
+function suiviSteami() {
+  const suivi = creerSuiviCarte({
+    daplink: { release: '2026-11-29.5', numero: 5, date: 20261129 },
+    pile: { version: '1.20.0', secteurs: 20 },
+  });
+  suivi.connecter('0839000012345678');
+  return suivi;
+}
+const RADIO_1_13 = 'FUS (1, 2, 0, 0, 0)\r\nPILE (1, 13, 0, 0, 2)\r\n';
+// After MicroPython was looked for (interrompre), the first thing done.
+const premiere = (repl) => repl.journal.filter((l) => l !== 'interrompre')[0];
+
+test('the first Envoyer reads the radio, before anything else of the board', async () => {
+  const suivi = suiviSteami();
+  const { dependances, repl } = preparerCarte({ suivi, radio: RADIO_1_13, sortie: BANNIERE });
+  await envoyerSurCarte(PROJET, dependances);
+  assert.equal(premiere(repl), 'radio');
+  assert.deepEqual(suivi.avertissements, ['pile-radio']);
+  await envoyerSurCarte(avecMainPy('print(2)'), dependances);
+  assert.equal(repl.journal.filter((l) => l === 'radio').length, 1);
+});
+
+test('the files of the board read no radio', async () => {
+  const suivi = suiviSteami();
+  const { dependances, repl } = preparerCarte({ suivi, radio: RADIO_1_13 });
+  await listerCarte(dependances);
+  assert.ok(!repl.journal.includes('radio'));
+  assert.equal(suivi.etat.radioDemandee, false);
+});
+
+test('a MicroPython without the radio reading: sent all the same, no radio stack line', async () => {
+  const suivi = suiviSteami();
+  const { dependances, repl } = preparerCarte({ suivi, sortie: BANNIERE });
+  await envoyerSurCarte(PROJET, dependances);
+  assert.equal(premiere(repl), 'radio');
+  assert.ok(repl.journal.includes('redemarrer'));
+  assert.deepEqual(suivi.avertissements, []);
 });

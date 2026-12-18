@@ -6,6 +6,7 @@ import {
 } from '@steamicc/board-connection/deroulement';
 import { TEXTES } from '../textes/fr.mjs';
 import { ID_EDITEUR, adapterTexte, avertissementFirmware } from './essai.mjs';
+import { useAvertissementsCarte } from './useCarte.js';
 
 const URL_REGLES_UDEV = 'https://wiki.steami.cc/docs/software/preparer/linux-udev';
 
@@ -33,6 +34,9 @@ export function MessagesCarte({ etatCarte, etatSession, children }) {
       : erreurCarteAffichee(etatCarte, etatSession, ID_EDITEUR);
   const erreurCarte = adapterTexte(brute, tache);
   const ancien = avertissementFirmware({ etatCarte, etatSession });
+  // DAPLink or radio stack behind (radio.mjs): closed for the connection.
+  const avertissements = useAvertissementsCarte();
+  const lignes = etatCarte.connectee ? avertissements.lignes : [];
   const installe = etatSession.etape === 'installation' && etatCarte.occupee;
   const { valeur, texte } = affichageProgression(etatCarte.progression);
   return (
@@ -42,6 +46,24 @@ export function MessagesCarte({ etatCarte, etatSession, children }) {
       <div aria-live="polite">
         {message && <p className="message-carte">{message}</p>}
         {ancien && <p className="message-carte message-carte-avertissement">{ancien}</p>}
+        {lignes.map((ligne) => (
+          <p
+            key={ligne}
+            className="message-carte message-carte-avertissement message-carte-fermable"
+            data-avertissement={ligne}
+          >
+            <span>
+              {TEXTES.avertissementsCarte[ligne]} <a href="#preparer">{TEXTES.preparerCarte}</a>
+            </span>
+            <button
+              type="button"
+              className="bouton bouton-bordure bouton-petit"
+              onClick={() => avertissements.fermer(ligne)}
+            >
+              {TEXTES.fermerMessage}
+            </button>
+          </p>
+        ))}
         {etatSession.remis && (
           <p className="message-carte">{TEXTES.carteRemis(etatSession.remis)}</p>
         )}

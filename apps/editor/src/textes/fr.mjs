@@ -218,6 +218,11 @@ export const TEXTES = {
     'Il est aussi possible de continuer avec le MicroPython de la carte, sans réinstaller ni rien effacer : certains modules risquent alors de manquer ou de se comporter différemment.',
   firmwareAncien:
     'MicroPython de la carte plus ancien que celui de l’éditeur : certains modules peuvent manquer ou se comporter différemment. Pour le mettre à jour, déconnecter puis reconnecter la carte, et cliquer sur « Essayer ».',
+  avertissementsCarte: {
+    daplink: 'Le DAPLink de cette carte est à mettre à jour.',
+    'pile-radio': 'La pile radio de cette carte est à installer.',
+  },
+  preparerCarte: 'Préparer la carte',
   copieEnCours: (nom) => `Lecture de ${nom}…`,
   copiePreparation: 'Lecture des fichiers de la carte…',
   copieLancee: (nom) =>

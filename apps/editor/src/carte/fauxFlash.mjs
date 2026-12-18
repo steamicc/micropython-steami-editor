@@ -18,7 +18,9 @@ export function differee() {
 // fichiers: { nom: text }; dossiers: names. avant(action, nom): called before
 // each operation, may reject. reparationRatee: the board cannot put its files
 // back in order. version: what steami.version gives; muette: no
-// MicroPython. sortie: what the board prints after a restart.
+// MicroPython. sortie: what the board prints after a restart. radio: what the
+// reading of the radio prints (radio-repl.mjs), null for a MicroPython without
+// stm.rfcore_fw_version.
 export function fauxRepl({
   fichiers = {},
   dossiers = [],
@@ -28,6 +30,7 @@ export function fauxRepl({
   emettre = () => {},
   sortie = '',
   reparationRatee = false,
+  radio = null,
 } = {}) {
   const flash = new Map(Object.entries(fichiers));
   const journal = [];
@@ -91,6 +94,13 @@ export function fauxRepl({
     // The only code of its own that a file action runs (its Python is tried in
     // sauvegarde.test.mjs).
     async executer(code, { surSortie = () => {} } = {}) {
+      if (code.includes('stm.rfcore_fw_version')) {
+        journal.push('radio');
+        if (radio === null)
+          return { erreur: 'AttributeError: rfcore_fw_version\r\n', arrete: false };
+        surSortie(radio);
+        return { erreur: null, arrete: false };
+      }
       if (!code.includes('_reparer()')) throw new Error('unexpected code');
       await avant('reparer');
       journal.push('reparer');
@@ -118,7 +128,8 @@ export const BANNIERE =
 
 // The editor's dependencies over such a board. reponse: the answer to the
 // questions, or a function (type, donnees).
-export function preparerCarte({ reponse = 'non', connectee = true, ...options } = {}) {
+// suivi: what the connection learnt of the board (radio.mjs).
+export function preparerCarte({ reponse = 'non', connectee = true, suivi, ...options } = {}) {
   const ecouteurs = new Set();
   const emettre = (texte) => {
     const octets = typeof texte === 'string' ? encodeur.encode(texte) : texte;
@@ -158,6 +169,7 @@ export function preparerCarte({ reponse = 'non', connectee = true, ...options } 
       creerRepl: () => repl,
       version: 'v0.74.0',
       urls: { dapjs: '/dap.js', firmware: '/f.bin' },
+      suivi,
     }),
     stockage: {
       getItem: (cle) => memoire.get(cle) ?? null,

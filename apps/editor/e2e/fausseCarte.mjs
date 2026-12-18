@@ -17,7 +17,10 @@
 // periodeBoucle; elsewhere it stays in the buffer of the port, which a soft
 // restart does not empty and which stops listening once full (uart.c).
 // daplinkAncien: it has neither the reset nor the version command, and says
-// nothing.
+// nothing. daplink: { numero, date } of its version command (0x9F).
+// numeroSerie: of the USB device ('simulee', not a STeaMi, by default).
+// radio: { fus, pile } ([major, minor, sub] each) that stm.rfcore_fw_version
+// gives; null: a MicroPython without it. journal.radios: its readings.
 // The normal REPL follows shared/readline/readline.c
 // and shared/runtime/pyexec.c: only the characters from 32 to 126 are kept.
 // window.__carte: { journal: { codes, flashs, connexions, lectures, ecritures,
@@ -43,6 +46,9 @@ export function installerFausseCarte(page, options = {}) {
     dureeDemarrage: 300,
     dureeBoucle: 10,
     daplinkAncien: false,
+    daplink: { numero: 5, date: 20261129 },
+    numeroSerie: 'simulee',
+    radio: null,
     periodeBoucle: 150,
     muette: false,
     fichiers: {},
@@ -71,11 +77,12 @@ function simuler(options) {
     melanges: [],
     commandes: [],
     resets: 0,
+    radios: 0,
   };
   const encodeur = new TextEncoder();
   const appareil = {
     vendorId: 0x0d28,
-    serialNumber: 'simulee',
+    serialNumber: etat.numeroSerie,
     opened: false,
     close: async () => {},
   };
@@ -427,6 +434,14 @@ function simuler(options) {
 
   function executer(code) {
     if (code.includes('steami.version')) return finir(`${JSON.stringify(etat.version)}\r\n`);
+    if (code.includes('stm.rfcore_fw_version')) {
+      journal.radios += 1;
+      if (!etat.radio) {
+        return finir('', ERREUR_PYTHON.replace(/ZeroDiv.*/, 'AttributeError: rfcore_fw_version'));
+      }
+      const tuple = ([a, b, c]) => `(${a}, ${b}, ${c}, 0, 0)`;
+      return finir(`FUS ${tuple(etat.radio.fus)}\r\nPILE ${tuple(etat.radio.pile)}\r\n`);
+    }
     if (commandeFlash(code)) return undefined;
     if (code.includes('_ecrire_ram()')) {
       const [, nom, ouverture] = /open\('\/ram\/([^']+)', '(\w+)'\)/.exec(code);
@@ -558,8 +573,8 @@ function simuler(options) {
       if (etat.daplinkAncien) return new DataView(new ArrayBuffer(64));
       const reponse = new DataView(new ArrayBuffer(64));
       [0x9f, ...encodeur.encode('STM1')].forEach((o, i) => reponse.setUint8(i, o));
-      reponse.setUint32(5, 5, true);
-      reponse.setUint32(9, 20261129, true);
+      reponse.setUint32(5, etat.daplink.numero, true);
+      reponse.setUint32(9, etat.daplink.date, true);
       return reponse;
     }
     async reset() {

@@ -14,6 +14,7 @@ import { creerRepl } from '@steamicc/board-connection/repl';
 import { peutDeconnecter } from '@steamicc/board-connection/carte-logique';
 import { estPython } from '../projet/projet.mjs';
 import { TEXTES } from '../textes/fr.mjs';
+import { lireRadioUneFois, suivreConnexion } from './radio.mjs';
 
 // The editor has a single "block": the project shown. A constant id keeps the
 // console, the questions and the status on the board whatever the project
@@ -43,8 +44,10 @@ export function epinglesEditeur(version) {
 
 // The dependencies of essayer(). urls: { dapjs, firmware }. The package takes a
 // board that could not be taken out of its loop for one without MicroPython: the
-// question says what it is (raison: 'boucle').
-export function dependancesEssai({ carte, session, creerRepl, version, urls }) {
+// question says what it is (raison: 'boucle'). suivi: what the connection learnt
+// of the board (radio.mjs), told of a connection made by Essayer; its radio is
+// read by the first Essayer or Envoyer.
+export function dependancesEssai({ carte, session, creerRepl, version, urls, suivi }) {
   return {
     // The package resets a board that does not answer; in a loop, main.py may be
     // writing a file at that time: only boucle.mjs knows when to do it.
@@ -54,9 +57,17 @@ export function dependancesEssai({ carte, session, creerRepl, version, urls }) {
           if (!session.etat.boucle) await carte.redemarrer();
         },
       },
+      connecter: {
+        value: async (...args) => {
+          await carte.connecter(...args);
+          // Not waited for: the DAPLink is read beside the run.
+          if (suivi) suivreConnexion(suivi, carte);
+        },
+      },
     }),
     creerRepl,
     session,
+    suivi,
     demander: (type, donnees) =>
       session.demander(
         type,
@@ -128,6 +139,35 @@ function sessionEnRam(session) {
   });
 }
 
+// The session, whose REPL reads the radio of the board (lireRadioUneFois) just
+// before the first program of the connection: the sequence holds the raw REPL
+// of a board at rest, MicroPython checked (installed if needed), and no program
+// of the student runs. Stopped meanwhile: the program does not start.
+function sessionAvecRadio(session, base, suivi) {
+  if (!suivi) return base;
+  return Object.create(base, {
+    obtenirRepl: {
+      value(creer) {
+        const repl = base.obtenirRepl(creer);
+        // The REPL of the session itself: nothing of the run (folder) before.
+        const brut = session.obtenirRepl(creer);
+        return {
+          ...repl,
+          async executer(code, options) {
+            if (options?.interne) return repl.executer(code, options);
+            const { jeton } = session;
+            await lireRadioUneFois(suivi, brut);
+            if (session.jeton !== jeton || session.arretDemande(jeton)) {
+              return { erreur: null, arrete: true };
+            }
+            return repl.executer(code, options);
+          },
+        };
+      },
+    },
+  });
+}
+
 // Runs the project shown. Possible in read-only or conflict too: a run does
 // not change the project. The project run is kept in the session, as `projet`
 // ({ id, nom }): another one may be on screen when an error arrives. `lancement`
@@ -152,7 +192,11 @@ export async function essayerProjet(projet, dependances, lancer = essayer) {
         carte: carte.numeroSerie,
       },
     });
-  const base = donnees ? sessionEnRam(session) : session;
+  const base = sessionAvecRadio(
+    session,
+    donnees ? sessionEnRam(session) : session,
+    dependances.suivi,
+  );
   const sessionEssai = Object.create(base, {
     obtenirRepl: {
       value(creer) {

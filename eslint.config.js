@@ -24,7 +24,11 @@ module.exports = [
     plugins: { react, 'react-hooks': reactHooks },
     languageOptions: {
       parserOptions: { ecmaFeatures: { jsx: true } },
-      globals: { __VERSION_EDITEUR__: 'readonly', __FIRMWARE__: 'readonly' },
+      globals: {
+        __VERSION_EDITEUR__: 'readonly',
+        __FIRMWARE__: 'readonly',
+        __EPINGLES_CARTE__: 'readonly',
+      },
     },
     rules: {
       ...reactHooks.configs.flat.recommended.rules,

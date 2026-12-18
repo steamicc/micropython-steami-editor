@@ -28,6 +28,8 @@ import {
   statutBandeau,
 } from './essai.mjs';
 import { TEXTES } from '../textes/fr.mjs';
+import { COMMANDE_RADIO } from '@steamicc/board-connection/radio-repl';
+import { creerSuiviCarte } from './radio.mjs';
 
 const URLS = {
   dapjs: '/vendor/dap.umd.js',
@@ -114,14 +116,21 @@ function fauxRepl(
   };
 }
 
-function preparer({ carte: optionsCarte, repl: optionsRepl, reponse = 'non' } = {}) {
+function preparer({ carte: optionsCarte, repl: optionsRepl, reponse = 'non', suivi } = {}) {
   const journal = [];
   const questions = [];
   const carte = fausseCarte(journal, optionsCarte);
   const repl = fauxRepl(journal, optionsRepl);
   const session = creerSession({ planifier: (fn) => fn() });
   const dependances = {
-    ...dependancesEssai({ carte, session, creerRepl: () => repl, version: 'v0.74.0', urls: URLS }),
+    ...dependancesEssai({
+      carte,
+      session,
+      creerRepl: () => repl,
+      version: 'v0.74.0',
+      urls: URLS,
+      suivi,
+    }),
     demander: async (type, donnees) => {
       questions.push({ type, donnees });
       return reponse;
@@ -541,4 +550,99 @@ test('a board in a loop is not reset by the sequence of the package', async () =
   session.retenir({ boucle: true });
   await dependances.carte.redemarrer();
   assert.deepEqual(journal, ['redemarrer']);
+});
+
+// --- The radio of the board (radio.mjs) ----------------------------------------
+
+const EPINGLES_CARTE = {
+  daplink: { release: '2026-11-29.5', numero: 5, date: 20261129 },
+  pile: { version: '1.20.0', secteurs: 20 },
+};
+
+function suiviSteami() {
+  const suivi = creerSuiviCarte(EPINGLES_CARTE);
+  suivi.connecter('0839000012345678');
+  return suivi;
+}
+
+test('the first Essayer reads the radio, as code of the editor, just before the program', async () => {
+  const suivi = suiviSteami();
+  const { journal, dependances } = preparer({ suivi });
+  assert.equal((await essayerProjet(PROJET, dependances)).fin, 'lance');
+  const radio = journal.indexOf(`interne ${COMMANDE_RADIO}`);
+  const programme = journal.indexOf('executer import capteurs\nprint("°", capteurs.SEUIL)');
+  assert.ok(radio >= 0 && programme > radio);
+  // The board was at rest and MicroPython checked: after the firmware decision.
+  assert.ok(journal.indexOf('lireVersion') < radio);
+  assert.equal(suivi.etat.radioDemandee, true);
+});
+
+test('the radio is read once per connection, not at every Essayer', async () => {
+  const suivi = suiviSteami();
+  const { journal, dependances } = preparer({ suivi });
+  await essayerProjet(PROJET, dependances);
+  await essayerProjet(PROJET, dependances);
+  assert.equal(journal.filter((l) => l === `interne ${COMMANDE_RADIO}`).length, 1);
+});
+
+test('the radio is read before the folder of a run with data files', async () => {
+  const { journal, dependances } = preparer({ suivi: suiviSteami() });
+  await essayerProjet(AVEC_DONNEES, dependances);
+  const internes = journal.filter((l) => l.startsWith('interne'));
+  assert.equal(internes[0], `interne ${COMMANDE_RADIO}`);
+});
+
+test('Arrêter during the reading of the radio: the program never starts', async () => {
+  let arret = null;
+  const p = preparer({
+    suivi: suiviSteami(),
+    repl: {
+      pendantInterne() {
+        arret ??= arreterEssai(p.session);
+        return null;
+      },
+    },
+  });
+  p.session.retenir({ programmeParti: false });
+  const { fin } = await essayerProjet(PROJET, p.dependances);
+  await arret;
+  assert.equal(fin, 'arrete');
+  assert.ok(!p.journal.some((l) => l.startsWith('executer')));
+});
+
+test('a mute board is not read: the install is asked, nothing runs', async () => {
+  const suivi = suiviSteami();
+  const { journal, dependances } = preparer({ suivi, repl: { muette: true } });
+  await essayerProjet(PROJET, dependances);
+  assert.ok(!journal.includes(`interne ${COMMANDE_RADIO}`));
+  assert.equal(suivi.etat.radio, undefined);
+});
+
+test('a radio reading that does not answer: given up, and Essayer goes on', async () => {
+  const suivi = creerSuiviCarte(EPINGLES_CARTE, { delaiRadio: 20 });
+  suivi.connecter('0839000012345678');
+  let muette = null;
+  const p = preparer({
+    suivi,
+    repl: {
+      pendantInterne() {
+        muette = differee();
+        return muette.promesse;
+      },
+    },
+  });
+  const repl = p.dependances.creerRepl();
+  const arreter = repl.arreter;
+  repl.arreter = async () => {
+    muette?.resoudre({ erreur: null, arrete: true });
+    return arreter();
+  };
+  const { fin } = await essayerProjet(PROJET, p.dependances);
+  assert.equal(fin, 'lance');
+  assert.ok(
+    p.journal.indexOf('arreter') < p.journal.indexOf(`executer ${PROJET.fichiers[1].contenu}`),
+  );
+  assert.ok(p.journal.includes(`executer ${PROJET.fichiers[1].contenu}`));
+  assert.equal(suivi.etat.radio, null);
+  assert.deepEqual(suivi.avertissements, []);
 });

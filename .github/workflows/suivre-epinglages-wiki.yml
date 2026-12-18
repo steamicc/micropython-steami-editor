@@ -1,0 +1,136 @@
+name: Follow the wiki pins
+
+# The editor pins the same DAPLink and radio stack as the wiki: its
+# apps/editor/epinglage/daplink.json and pile-radio.json are copies of
+# daplink.json and pile-radio.json of steamicc/wiki_steami (main), where robots
+# follow the releases of steamicc/DAPLink and the radio stack files. Once a day
+# and on demand, this workflow reads both files through the contents API and,
+# when either differs, opens a pull request that copies them, on a branch named
+# after their content (chore/suivre-epinglages-wiki-<sha256 prefix>), unless
+# that branch already exists. Older pull requests of this workflow still open
+# are closed as superseded.
+#
+# The files are checked first with the readers of the build
+# (apps/editor/scripts/telecharger-firmware.mjs): a malformed pin fails the run
+# and nothing is pushed. The CI of the pull request then downloads the new
+# files and checks their sha256.
+#
+# No auto-merge: this repository has no common guard
+# (.github/scripts/garde-fusion-auto.sh), so the pull request waits for a
+# review. It is opened with a token of the GitHub App of the organization (the
+# one of release.yml), so that the CI runs on it without a manual approval,
+# unlike with GITHUB_TOKEN. Its title is a fix(editor) commit: once merged, the
+# editor is released and deployed with the new pins.
+#
+# Requires the secrets RELEASE_APP_ID and RELEASE_APP_SECRET, and the App
+# installed on this repository with Contents and Pull requests in write.
+
+on:
+  schedule:
+    - cron: '41 5 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Two runs at once would push the same branch.
+concurrency:
+  group: suivre-epinglages-wiki
+  cancel-in-progress: false
+
+jobs:
+  suivre:
+    name: wiki pins changed?
+    if: github.repository == 'steamicc/micropython-steami-editor'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Generate token
+        id: app
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ secrets.RELEASE_APP_ID }}
+          private-key: ${{ secrets.RELEASE_APP_SECRET }}
+          owner: steamicc
+          repositories: micropython-steami-editor
+          permission-contents: write
+          permission-pull-requests: write
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          token: ${{ steps.app.outputs.token }}
+
+      # wiki_steami is public: the token of this run can read it.
+      - name: Read the pins of the wiki
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/wiki"
+          for fichier in daplink.json pile-radio.json; do
+            gh api -H 'Accept: application/vnd.github.raw+json' \
+              "repos/steamicc/wiki_steami/contents/${fichier}?ref=main" > "$RUNNER_TEMP/wiki/$fichier"
+          done
+
+      - name: Check them with the readers of the build
+        env:
+          DOSSIER: ${{ runner.temp }}/wiki
+        run: |
+          node --input-type=module <<'JS'
+          import { readFileSync } from 'node:fs';
+          import {
+            lireEpinglageDaplink,
+            lireEpinglagePile,
+          } from './apps/editor/scripts/telecharger-firmware.mjs';
+          const lire = (nom) => JSON.parse(readFileSync(`${process.env.DOSSIER}/${nom}`, 'utf8'));
+          lireEpinglageDaplink(lire('daplink.json'));
+          lireEpinglagePile(lire('pile-radio.json'));
+          JS
+
+      - name: Open a pull request if they changed
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          DOSSIER: ${{ runner.temp }}/wiki
+          APP_SLUG: ${{ steps.app.outputs.app-slug }}
+        run: |
+          set -euo pipefail
+          cible=apps/editor/epinglage
+          if cmp -s "$DOSSIER/daplink.json" "$cible/daplink.json" \
+            && cmp -s "$DOSSIER/pile-radio.json" "$cible/pile-radio.json"; then
+            echo "The pins of the editor are the ones of the wiki."
+            exit 0
+          fi
+          empreinte=$(cat "$DOSSIER/daplink.json" "$DOSSIER/pile-radio.json" | sha256sum | cut -c1-12)
+          branche="chore/suivre-epinglages-wiki-${empreinte}"
+          if git ls-remote --exit-code --heads origin "$branche" > /dev/null; then
+            echo "Branch $branche already exists: nothing to do."
+            exit 0
+          fi
+          cp "$DOSSIER/daplink.json" "$DOSSIER/pile-radio.json" "$cible/"
+          id=$(gh api "users/${APP_SLUG}[bot]" --jq .id)
+          git config user.name "${APP_SLUG}[bot]"
+          git config user.email "${id}+${APP_SLUG}[bot]@users.noreply.github.com"
+          git switch -c "$branche"
+          git add "$cible/daplink.json" "$cible/pile-radio.json"
+          titre='fix(editor): pin the daplink and radio stack of the wiki'
+          git commit -m "$titre"
+          git push origin "$branche"
+          {
+            cat <<'MD'
+          Copies `daplink.json` and `pile-radio.json` of
+          [steamicc/wiki_steami@main](https://github.com/steamicc/wiki_steami) into `apps/editor/epinglage/`.
+
+          ```diff
+          MD
+            git diff HEAD~1 -- "$cible"
+            echo '```'
+          } > "$RUNNER_TEMP/corps.md"
+          url=$(gh pr create --base main --head "$branche" --title "$titre" \
+            --body-file "$RUNNER_TEMP/corps.md")
+          numero=${url##*/}
+          echo "Opened $url"
+          # The older pull requests of this workflow pin outdated files.
+          gh pr list --state open --json number,headRefName \
+            --jq ".[] | select(.headRefName | startswith(\"chore/suivre-epinglages-wiki-\")) | select(.number != ${numero}) | .number" |
+            while read -r ancienne; do
+              gh pr close "$ancienne" --delete-branch --comment "Superseded by #${numero}."
+            done
