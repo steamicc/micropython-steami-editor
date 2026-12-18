@@ -26,7 +26,7 @@ export function surveillerReset({ carte, session, attendre = dormir, intervalle 
         if (!tourne(jeton)) break;
         if ((await carte.lireResetCoeur()) === true && tourne(jeton)) {
           // Its errors are no longer those of the code in the editor.
-          session.retenir({ message: TEXTES.carteRedemarree, erreur: null, lancement: null });
+          session.retenir({ message: TEXTES.resetDetecte, erreur: null, lancement: null });
           break;
         }
       }

@@ -935,6 +935,21 @@ test.describe('typing in the console', () => {
     await expect(sortie(page)).toContainText('4');
   });
 
+  test('Ctrl-D while a program of Essayer runs stops it, then starts main.py', async ({
+    page,
+  }) => {
+    await connecter(page, { fichiers: { 'main.py': "while True: print('tour')" } });
+    await ecrire(page, "while True: print('essai')");
+    await bouton(page, 'Essayer').click();
+    await expect(sortie(page)).toContainText('essai');
+    await expect(bouton(page, 'Ctrl-C')).toBeDisabled();
+    await expect(bouton(page, 'Ctrl-D')).toBeEnabled();
+    await bouton(page, 'Ctrl-D').click();
+    await expect(sortie(page)).toContainText('tour');
+    await bouton(page, 'Arrêter').click();
+    await expect(messages(page)).toContainText('Programme arrêté.');
+  });
+
   test('the files of the board, then typing again', async ({ page }) => {
     await connecter(page, { fichiers: { 'a.py': 'a' } });
     await taper(page, '1+1');

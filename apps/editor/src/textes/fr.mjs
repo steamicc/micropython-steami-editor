@@ -94,7 +94,7 @@ export const TEXTES = {
     'Tous les fichiers sont sur la carte, mais elle n’a pas redémarré : appuyer sur son bouton Reset pour lancer le programme.',
   envoiPerdu:
     'La carte a été déconnectée pendant l’envoi : la rebrancher, puis envoyer de nouveau.',
-  carteRedemarree:
+  resetDetecte:
     'La carte a redémarré (bouton Reset) : la console affiche maintenant le programme main.py enregistré sur la carte.',
   envoiDeconnecte:
     'Carte déconnectée : la console ne suit plus le programme, qui ne continue que si la carte a une batterie. Enregistré sur la carte, il démarre avec elle.',

@@ -16,7 +16,13 @@ import { ErreurLecteur } from '@steamicc/board-connection/carte-logique';
 import { commenceUnBloc, indentationApres, ouvreUnBloc } from './bloc.mjs';
 import { texteErreur } from './tache.mjs';
 import { TEXTES } from '../textes/fr.mjs';
-import { ID_EDITEUR, saisiePossible, texteSansReponse } from './essai.mjs';
+import {
+  ID_EDITEUR,
+  arreterEssai,
+  programmeTourne,
+  saisiePossible,
+  texteSansReponse,
+} from './essai.mjs';
 import { GARDE, TRACE, redemarrerEtSuivre } from './suivi.mjs';
 
 const encodeur = new TextEncoder();
@@ -357,9 +363,11 @@ export function creerSaisie({ carte, session, journal, creerRepl, attendre = dor
         if (ouverte()) await ecrire(() => carte.ecrireSerie(Uint8Array.of(3)));
         else await ouvrir();
       }),
-    // Ctrl-D: the board restarts, and its main.py with it.
+    // Ctrl-D: the board restarts, and its main.py with it. A program that runs
+    // is stopped first, as Ctrl-D does nothing in it.
     async redemarrer() {
       await file;
+      if (programmeTourne(session.etat) && !(await arreterEssai(session))) return;
       if (!possible()) return;
       rangerTrace();
       oublierAutreCarte();

@@ -47,7 +47,7 @@ test('reset : la première lecture oublie un reset ancien, la suivante le repèr
   await avancer();
   assert.equal(session.etat.message ?? null, null);
   await avancer();
-  assert.equal(session.etat.message, TEXTES.carteRedemarree);
+  assert.equal(session.etat.message, TEXTES.resetDetecte);
   assert.equal(session.etat.lancement, null);
   assert.equal(session.etat.etape, 'programme');
   // Told once: nothing is read any more for this run.
@@ -78,6 +78,6 @@ test('reset : une lecture impossible (null) n’est pas un reset', async () => {
   await lancer();
   await avancer();
   await avancer();
-  assert.notEqual(session.etat.message, TEXTES.carteRedemarree);
+  assert.notEqual(session.etat.message, TEXTES.resetDetecte);
   arreter();
 });

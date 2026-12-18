@@ -139,9 +139,9 @@ test('the Reset button pressed while a program runs is told, Arrêter still work
   await expect(pastille(page)).toHaveText('Programme en cours');
   // A reset older than the run is forgotten.
   await page.waitForTimeout(1500);
-  await expect(page.getByText(TEXTES.carteRedemarree)).toHaveCount(0);
+  await expect(page.getByText(TEXTES.resetDetecte)).toHaveCount(0);
   await page.evaluate(() => window.__carte.appuyerReset());
-  await expect(page.getByText(TEXTES.carteRedemarree)).toBeVisible();
+  await expect(page.getByText(TEXTES.resetDetecte)).toBeVisible();
   await expect(pastille(page)).toHaveText('Programme en cours');
   await bouton(page, 'Arrêter').click();
   await expect(page.getByText('Programme arrêté.')).toBeVisible();
