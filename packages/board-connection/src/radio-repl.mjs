@@ -9,23 +9,29 @@
 //
 // La taille de la pile (secteurs de 4 Ko) et son type sont lus à part, dans la
 // même table, par `stm.mem32` : adresse de la table de référence IPCC
-// (SRAM2A + IPCCDBA * 4, IPCCDBA venant de FLASH_IPCCBR), puis, selon que le
+// (SRAM2A + IPCCDBA * 4, IPCCDBA lu dans FLASH_IPCCBR, 0x5800403C), puis, selon que le
 // FUS ou la pile tourne, `ws_memorysize` / `ws_ble_info` ou `fw_memorysize` /
 // `fw_infostack`. Cette partie est facultative : toute exception ou valeur
 // invraisemblable laisse `secteurs` et `type` à null.
 import { decisionFus, decisionPile } from './pile-radio-logique.mjs';
 
 export const COMMANDE_RADIO = [
-  'import stm',
-  "print('FUS',stm.rfcore_fw_version(0))",
-  "print('PILE',stm.rfcore_fw_version(1))",
-  'try:',
-  ' m=stm.mem32',
-  ' d=m[0x20030000+(m[0x58004060]&0x3fff)*4]',
-  ' o=24 if m[d]==0xa94656b9 else 20',
-  " print('INFO',m[d+o]&255,hex(m[d+o+4]&255))",
-  'except:',
-  ' pass',
+  'def _r():',
+  ' import stm',
+  " print('FUS',stm.rfcore_fw_version(0))",
+  " print('PILE',stm.rfcore_fw_version(1))",
+  ' try:',
+  '  m=stm.mem32',
+  '  a=0x20030000+(m[0x5800403c]&0x3fff)*4',
+  '  if 0x20030000<=a<0x20038000:',
+  '   d=m[a]',
+  '   if d%4==0 and 0x20030000<=d<=0x20037fdc:',
+  '    o=24 if m[d]==0xa94656b9 else 20',
+  "    print('INFO',m[d+o]&255,hex(m[d+o+4]&255))",
+  ' except Exception:',
+  '  pass',
+  '_r()',
+  'del _r',
   '',
 ].join('\n');
 

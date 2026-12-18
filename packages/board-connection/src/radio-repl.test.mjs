@@ -39,9 +39,17 @@ describe('lireRadio', () => {
     assert.match(COMMANDE_RADIO, /rfcore_fw_version\(1\)/);
     assert.doesNotMatch(
       COMMANDE_RADIO,
-      /reset|bluetooth|active\(|rfcore_sys_hci|\bmem32\[[^\]]*\]\s*=[^=]/,
+      /reset|bluetooth|active\(|rfcore_sys_hci|\bm\[[^\]]*\]\s*=[^=]|mem32\[[^\]]*\]\s*=[^=]/,
     );
     assert.ok(COMMANDE_RADIO.length < 900);
+  });
+
+  it('lit FLASH_IPCCBR (0x5800403c), ne laisse aucun nom dans le REPL et borne les adresses', () => {
+    assert.match(COMMANDE_RADIO, /0x5800403c/);
+    assert.doesNotMatch(COMMANDE_RADIO, /0x58004060/);
+    assert.match(COMMANDE_RADIO, /^del _r$/m);
+    assert.match(COMMANDE_RADIO, /except Exception:/);
+    assert.match(COMMANDE_RADIO, /0x20030000<=d<=0x20037fdc/);
   });
 
   it('lit les secteurs et le type quand la carte les donne', async () => {
@@ -60,6 +68,24 @@ describe('lireRadio', () => {
       secteurs: null,
       type: null,
     });
+  });
+
+  it('ignore une ligne INFO à 0 secteur', async () => {
+    const repl = fauxRepl({ sortie: `${SORTIE_SANS_INFO}INFO 0 0x10\r\n` });
+    assert.deepEqual((await lireRadio(repl)).pile, {
+      version: '1.20.0',
+      secteurs: null,
+      type: null,
+    });
+  });
+
+  it('rend null avec INFO sans les tuples', async () => {
+    assert.equal(await lireRadio(fauxRepl({ sortie: 'INFO 20 0x10\r\n' })), null);
+  });
+
+  it('ignore le bruit avant les tuples', async () => {
+    const repl = fauxRepl({ sortie: `bonjour\r\n>>> \r\n${SORTIE_SANS_INFO}` });
+    assert.equal((await lireRadio(repl)).pile.version, '1.20.0');
   });
 
   it('décode une pile 1.13.0 et un FUS 1.1.0', async () => {
