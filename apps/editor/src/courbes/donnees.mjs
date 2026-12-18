@@ -142,7 +142,9 @@ export function creerCourbes({
   function defaire(entree) {
     const l = entree.ligne;
     if (!l) return;
-    if (etat.lignes.at(-1) === l) etat.lignes.pop();
+    // Trimmed away with its points already: nothing to take back.
+    if (etat.lignes.at(-1) !== l) return;
+    etat.lignes.pop();
     for (const { graphique, serie: nom } of l.valeurs) {
       const g = etat.graphiques.find((x) => x.nom === graphique);
       const s = g?.series.find((x) => x.nom === nom);
@@ -170,10 +172,11 @@ export function creerCourbes({
       return () => abonnes.delete(fn);
     },
     ajouter(morceau) {
-      const texte = texteConsole((retenu ? '\r' : '') + morceau);
-      retenu = texte.endsWith('\r');
+      // A final \r waits for the next chunk: it may be the start of \r\n.
+      const brut = (retenu ? '\r' : '') + morceau;
+      retenu = brut.endsWith('\r');
       // Only the new text is looked at, never the whole buffer.
-      const segments = (retenu ? texte.slice(0, -1) : texte).split('\n');
+      const segments = texteConsole(retenu ? brut.slice(0, -1) : brut).split('\n');
       const dernier = segments.pop();
       const t = maintenant();
       let change = false;
@@ -212,9 +215,6 @@ export function creerCourbes({
         } else n -= entree.texte.length;
       }
       if (change) demander();
-    },
-    effacer(n) {
-      reste = reste.slice(0, Math.max(0, reste.length - n));
     },
     vider() {
       reste = '';

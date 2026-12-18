@@ -32,7 +32,7 @@ test('a line cut between chunks is one point; one chunk can hold several lines',
   assert.equal(new Set(d.etat.lignes.map((l) => l.t)).size, 1);
 });
 
-test('an unfinished line waits; retirerFin and effacer act on it only', () => {
+test('an unfinished line waits; retirerFin acts on it', () => {
   const c = faire();
   c.ajouter('21.5');
   assert.equal(c.etat.lignes.length, 0);
@@ -41,13 +41,6 @@ test('an unfinished line waits; retirerFin and effacer act on it only', () => {
   c.ajouter('\n');
   assert.equal(c.etat.lignes.length, 1);
   assert.equal(c.etat.lignes[0].valeurs[0].valeur, 21.5);
-  c.ajouter('7');
-  c.ajouter('8');
-  c.effacer(2);
-  c.ajouter('\n');
-  assert.equal(c.etat.lignes.length, 1);
-  c.effacer(5);
-  assert.equal(c.etat.lignes.length, 1);
 });
 
 test('text, empty lines and raw REPL control characters', () => {
@@ -199,4 +192,23 @@ test('only the output of the program reaches the curves', () => {
   // A stale run does not plot.
   session.ajouterSortie(jeton, 'z: 1\n');
   assert.equal(c.etat.graphiques.length, 1);
+});
+
+test('a \\r\\n cut between chunks does not hide a take-back', () => {
+  const banner =
+    'MicroPython v1.2 on 2026-01-01; STeaMi\r\nType "help()" for more information.\r\n';
+  const trace =
+    'Traceback (most recent call last):\r\n  File "<stdin>", line 3\r\nOSError: 110\r\n';
+  const c = faire();
+  c.ajouter('temp: 21\r');
+  c.ajouter('\nTraceback (most recent call last):\r\n  File "<stdin>", line 3\r');
+  c.ajouter('\nOSError: 110\r\n' + banner.slice(0, 20));
+  c.ajouter(banner.slice(20) + '>>> ');
+  assert.equal(c.etat.graphiques.length, 2);
+  c.retirerFin(trace + banner + '>>> ');
+  assert.deepEqual(
+    c.etat.graphiques.map((g) => g.nom),
+    ['temp'],
+  );
+  assert.equal(c.etat.lignes.length, 1);
 });
