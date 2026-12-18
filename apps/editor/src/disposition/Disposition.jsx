@@ -58,10 +58,15 @@ export function Disposition({ prefs, onTailles, gauche, centre, bas, droite }) {
     : haut
       ? EDITEUR
       : EDITEUR_BAS;
+  // A hidden side panel leaves a margin with a border instead: the centre must
+  // not seem to run out of the window.
+  const classes = ['disposition'];
+  if (!prefs.gauche) classes.push('sans-gauche');
+  if (!prefs.droite) classes.push('sans-droite');
   return (
     <Group
       orientation="horizontal"
-      className="disposition"
+      className={classes.join(' ')}
       onLayoutChanged={memoriser(prefs, onTailles, ['gauche', 'droite'])}
     >
       {prefs.gauche && (
@@ -80,7 +85,7 @@ export function Disposition({ prefs, onTailles, gauche, centre, bas, droite }) {
       )}
       <Panel
         id="centre"
-        className="panneau"
+        className="panneau panneau-centre"
         minSize="20%"
         onResize={({ inPixels }) => setEtroit(inPixels < ETROIT)}
       >

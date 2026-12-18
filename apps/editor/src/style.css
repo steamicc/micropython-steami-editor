@@ -351,6 +351,24 @@ button:focus-visible,
   background: var(--surface);
 }
 
+/* A hidden side panel leaves the margin of the right column and a border, as
+   the edge of a panel: the centre does not run into the edge of the window. */
+.disposition.sans-gauche {
+  padding-left: 16px;
+}
+
+.disposition.sans-droite {
+  padding-right: 16px;
+}
+
+.sans-gauche .panneau-centre {
+  border-left: 1px solid var(--bordure);
+}
+
+.sans-droite .panneau-centre {
+  border-right: 1px solid var(--bordure);
+}
+
 .poignee {
   flex: none;
   background: var(--bordure);
