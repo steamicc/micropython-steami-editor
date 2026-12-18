@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   CLE_PRELIMINAIRE,
+  fermesApres,
   marquerPreliminaireVu,
   messageAffiche,
   preliminaireVu,
@@ -20,9 +21,9 @@ test('one message at a time, the most important first', () => {
     conflit: true,
     avis: true,
   };
-  assert.equal(messageAffiche(tous), 'avis');
-  assert.equal(messageAffiche({ ...tous, avis: false }), 'conflit');
-  assert.equal(messageAffiche({ ...tous, avis: false, conflit: false }), 'erreur');
+  assert.equal(messageAffiche(tous), 'conflit');
+  assert.equal(messageAffiche({ ...tous, conflit: false }), 'erreur');
+  assert.equal(messageAffiche({ ...tous, conflit: false, erreur: false }), 'avis');
   assert.equal(
     messageAffiche({ preliminaire: true, conseil: true, lectureSeule: true }),
     'lectureSeule',
@@ -61,4 +62,34 @@ test('blocked storage: the preview notice shows, and closing it does not throw',
   };
   assert.equal(preliminaireVu(bloque), false);
   assert.doesNotThrow(() => marquerPreliminaireVu(bloque));
+});
+
+const CAUSES = { lectureSeule: true, etatEnregistrement: 'erreur', idProjet: 'a' };
+
+test('a closed save error stays closed while saves keep failing', () => {
+  const fermes = { lectureSeule: false, erreur: true };
+  const attente = { ...CAUSES, etatEnregistrement: 'enAttente' };
+  assert.deepEqual(fermesApres(fermes, CAUSES, attente), fermes);
+  assert.deepEqual(fermesApres(fermes, attente, CAUSES), fermes);
+});
+
+test('a closed save error comes back after a save that worked, or in another project', () => {
+  const fermes = { lectureSeule: false, erreur: true };
+  assert.equal(
+    fermesApres(fermes, CAUSES, { ...CAUSES, etatEnregistrement: 'enregistre' }).erreur,
+    false,
+  );
+  assert.equal(fermesApres(fermes, CAUSES, { ...CAUSES, idProjet: 'b' }).erreur, false);
+});
+
+test('a closed read-only notice comes back when the project is read-only again', () => {
+  const fermes = { lectureSeule: true, erreur: false };
+  assert.equal(
+    fermesApres(fermes, CAUSES, { ...CAUSES, etatEnregistrement: 'enAttente' }).lectureSeule,
+    true,
+  );
+  const libre = { ...CAUSES, lectureSeule: false };
+  const apres = fermesApres(fermes, CAUSES, libre);
+  assert.equal(apres.lectureSeule, false);
+  assert.equal(fermesApres(apres, libre, CAUSES).lectureSeule, false);
 });

@@ -355,6 +355,10 @@ test.describe('one page', () => {
     await expect(code(page)).toHaveText(texte);
     await expect(page.getByRole('button', { name: '+ Fichier' })).toBeDisabled();
     await expect(page.getByRole('button', { name: 'Recharger le projet' })).toBeVisible();
+    // The way out of the conflict cannot be closed away.
+    await expect(
+      page.getByRole('alert').getByRole('button', { name: TEXTES.fermerMessage }),
+    ).toHaveCount(0);
   });
 });
 

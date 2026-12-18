@@ -1,7 +1,12 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Bandeau } from './disposition/Bandeau.jsx';
 import { Disposition } from './disposition/Disposition.jsx';
-import { marquerPreliminaireVu, messageAffiche, preliminaireVu } from './disposition/messages.mjs';
+import {
+  fermesApres,
+  marquerPreliminaireVu,
+  messageAffiche,
+  preliminaireVu,
+} from './disposition/messages.mjs';
 import { basculer, ecrirePreferences, lirePreferences } from './disposition/preferences.mjs';
 import { ActionsProjet } from './projet/ActionsProjet.jsx';
 import { BoutonsCarte } from './carte/BoutonsCarte.jsx';
@@ -108,15 +113,18 @@ export function App() {
     lienOuvrable && ligneVue?.lien === lien ? { ...lien, jeton: ligneVue.jeton } : null;
   const [conseilVisible, setConseilVisible] = useState(() => !conseilDejaVu());
   const [preliminaireVisible, setPreliminaireVisible] = useState(() => !preliminaireVu());
-  // A closed message about the project comes back when its cause comes back:
-  // what was closed is forgotten as soon as its cause changes.
-  const [lectureSeuleFermee, setLectureSeuleFermee] = useState(false);
-  const [enregistrementFerme, setEnregistrementFerme] = useState(null);
-  const [causes, setCauses] = useState({ lectureSeule, etatEnregistrement });
-  if (causes.lectureSeule !== lectureSeule || causes.etatEnregistrement !== etatEnregistrement) {
-    setCauses({ lectureSeule, etatEnregistrement });
-    if (causes.lectureSeule !== lectureSeule) setLectureSeuleFermee(false);
-    if (causes.etatEnregistrement !== etatEnregistrement) setEnregistrementFerme(null);
+  // A closed message about the project comes back when its cause comes back
+  // (fermesApres), adjusted during the render that sees the cause change.
+  const [fermes, setFermes] = useState({ lectureSeule: false, erreur: false });
+  const causesActuelles = { lectureSeule, etatEnregistrement, idProjet: projet?.id };
+  const [causes, setCauses] = useState(causesActuelles);
+  if (
+    causes.lectureSeule !== lectureSeule ||
+    causes.etatEnregistrement !== etatEnregistrement ||
+    causes.idProjet !== projet?.id
+  ) {
+    setCauses(causesActuelles);
+    setFermes(fermesApres(fermes, causes, causesActuelles));
   }
 
   // Before the first paint: a key pressed as soon as the page shows must reach
@@ -166,9 +174,9 @@ export function App() {
   // Below the header, a single message: the others wait until it is closed.
   const message = messageAffiche({
     avis: Boolean(quiParle),
-    conflit: etatEnregistrement === 'conflit' && enregistrementFerme !== 'conflit',
-    erreur: etatEnregistrement === 'erreur' && enregistrementFerme !== 'erreur',
-    lectureSeule: lectureSeule && !lectureSeuleFermee,
+    conflit: etatEnregistrement === 'conflit',
+    erreur: etatEnregistrement === 'erreur' && !fermes.erreur,
+    lectureSeule: lectureSeule && !fermes.lectureSeule,
     conseil: conseilVisible,
     preliminaire: preliminaireVisible,
   });
@@ -329,11 +337,13 @@ export function App() {
       {message === 'avis' && (
         <Avis
           avis={avisAffiche}
-          onFermer={() => {
-            if (quiParle === 'avis') setAvis(null);
-            else if (quiParle === 'info') setInfoVue(info);
-            else setLienVu(true);
-          }}
+          onFermer={() =>
+            fermerMessage(() => {
+              if (quiParle === 'avis') setAvis(null);
+              else if (quiParle === 'info') setInfoVue(info);
+              else setLienVu(true);
+            })
+          }
         />
       )}
       {message === 'conflit' && (
@@ -346,20 +356,19 @@ export function App() {
             <button type="button" className="bouton bouton-bordure" onClick={garderCopie}>
               {TEXTES.garderCopie}
             </button>
-            {boutonFermer(() => setEnregistrementFerme('conflit'))}
           </div>
         </div>
       )}
       {message === 'erreur' && (
         <div className="alerte" role="alert">
           <p>{TEXTES.erreurStockage}</p>
-          {boutonFermer(() => setEnregistrementFerme('erreur'))}
+          {boutonFermer(() => setFermes({ ...fermes, erreur: true }))}
         </div>
       )}
       {message === 'lectureSeule' && (
         <div className="lecture-seule" role="status">
           <p>{TEXTES.projetOuvertAilleurs}</p>
-          {boutonFermer(() => setLectureSeuleFermee(true))}
+          {boutonFermer(() => setFermes({ ...fermes, lectureSeule: true }))}
         </div>
       )}
       {message === 'conseil' && (
