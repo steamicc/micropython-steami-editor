@@ -395,7 +395,7 @@ test('the read-only notice shows alone, and closing it keeps the page read-only'
   await seconde.goto('/');
   const notice = seconde.locator('.lecture-seule');
   await expect(notice).toContainText(LECTURE_SEULE);
-  await expect(seconde.locator('.conseil, .preliminaire')).toHaveCount(0);
+  await expect(seconde.locator('.conseil')).toHaveCount(0);
   await notice.getByRole('button', { name: TEXTES.fermerMessage }).click();
   await expect(seconde.getByText(LECTURE_SEULE)).toHaveCount(0);
   // The next message shows; the code stays read-only.

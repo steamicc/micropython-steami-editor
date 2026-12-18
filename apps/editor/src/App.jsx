@@ -1,12 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Bandeau } from './disposition/Bandeau.jsx';
 import { Disposition } from './disposition/Disposition.jsx';
-import {
-  fermesApres,
-  marquerPreliminaireVu,
-  messageAffiche,
-  preliminaireVu,
-} from './disposition/messages.mjs';
+import { fermesApres, messageAffiche } from './disposition/messages.mjs';
 import { basculer, ecrirePreferences, lirePreferences } from './disposition/preferences.mjs';
 import { ActionsProjet } from './projet/ActionsProjet.jsx';
 import { BoutonsCarte } from './carte/BoutonsCarte.jsx';
@@ -40,7 +35,7 @@ function panneauDuRaccourci(e) {
 }
 
 // The messages under the header.
-const SELECTEUR_MESSAGES = '.avis, .alerte, .lecture-seule, .conseil, .preliminaire';
+const SELECTEUR_MESSAGES = '.avis, .alerte, .lecture-seule, .conseil';
 
 export function App() {
   const [prefs, setPrefs] = useState(() => lirePreferences());
@@ -115,7 +110,6 @@ export function App() {
   const erreurVue =
     lienOuvrable && ligneVue?.lien === lien ? { ...lien, jeton: ligneVue.jeton } : null;
   const [conseilVisible, setConseilVisible] = useState(() => !conseilDejaVu());
-  const [preliminaireVisible, setPreliminaireVisible] = useState(() => !preliminaireVu());
   // A closed message about the project comes back when its cause comes back
   // (fermesApres), adjusted during the render that sees the cause change.
   const [fermes, setFermes] = useState({ lectureSeule: false, erreur: false });
@@ -181,7 +175,6 @@ export function App() {
     erreur: etatEnregistrement === 'erreur' && !fermes.erreur,
     lectureSeule: lectureSeule && !fermes.lectureSeule,
     conseil: conseilVisible,
-    preliminaire: preliminaireVisible,
   });
 
   // Changing project disables the buttons for a moment, and the browser drops
@@ -216,11 +209,6 @@ export function App() {
   function fermerConseil() {
     marquerConseilVu();
     fermerMessage(() => setConseilVisible(false));
-  }
-
-  function fermerPreliminaire() {
-    marquerPreliminaireVu();
-    fermerMessage(() => setPreliminaireVisible(false));
   }
 
   const boutonFermer = (fermer) => (
@@ -384,14 +372,6 @@ export function App() {
           </button>
         </div>
       )}
-      {message === 'preliminaire' && (
-        <div className="preliminaire">
-          <p>{TEXTES.versionPreliminaire}</p>
-          <button type="button" className="bouton bouton-bordure" onClick={fermerPreliminaire}>
-            {TEXTES.fermerMessage}
-          </button>
-        </div>
-      )}
       <div className="corps">
         <Disposition
           prefs={prefs}
@@ -508,7 +488,7 @@ export function App() {
       </div>
       <Encart encart={etatSession.encart} repl={liaison.repl} onRepondre={liaison.repondre} />
       <footer className="pied">
-        {TEXTES.pied} · {TEXTES.versionEditeur} {__VERSION_EDITEUR__}
+        {TEXTES.pied} · {TEXTES.versionEditeur} {__VERSION_EDITEUR__} · {TEXTES.versionPreliminaire}
       </footer>
     </div>
   );

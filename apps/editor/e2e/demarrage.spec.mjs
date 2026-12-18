@@ -18,14 +18,12 @@ test('the header shows STeaMi and Python', async ({ page }) => {
   await expect(bandeau).toContainText('Python');
 });
 
-test('the preliminary version banner, after the tip, and the footer version are visible', async ({
-  page,
-}) => {
-  await page.getByRole('button', { name: 'Compris' }).click();
-  await expect(
-    page.getByText('Version préliminaire : référence, exemples et simulateur arrivent'),
-  ).toBeVisible();
-  await expect(page.locator('footer')).toContainText(/version \S+/);
+test('the footer shows the version and that the editor is preliminary', async ({ page }) => {
+  const pied = page.locator('footer');
+  await expect(pied).toContainText(/version \S+/);
+  await expect(pied).toContainText(
+    'version préliminaire : référence, exemples et simulateur arrivent',
+  );
 });
 
 test('the three panels are visible at the start', async ({ page }) => {

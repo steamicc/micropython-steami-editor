@@ -14,7 +14,7 @@ export const TEXTES = {
   titrePage: 'STeaMi Python : éditeur MicroPython',
   marque: 'STeaMi',
   marqueSuite: 'Python',
-  versionPreliminaire: 'Version préliminaire : référence, exemples et simulateur arrivent',
+  versionPreliminaire: 'version préliminaire : référence, exemples et simulateur arrivent',
   projetSansNom: 'Sans titre',
   nomDuProjet: 'Nom du projet',
   renommerProjetTitre: (nom) => `Renommer le projet « ${nom} »`,
