@@ -90,20 +90,9 @@ button:focus-visible,
 }
 
 .marque-logo {
+  display: block;
   width: 28px;
   height: 28px;
-  border-radius: 50%;
-  background: var(--encre);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.marque-logo-centre {
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  border: 2px solid #ffffff;
 }
 
 .marque-nom {

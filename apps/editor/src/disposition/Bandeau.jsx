@@ -1,6 +1,9 @@
 import { TEXTES } from '../textes/fr.mjs';
 import { NomProjet } from './NomProjet.jsx';
 
+// The board's round screen with its two eyes: the same file as the favicon.
+const LOGO = `${import.meta.env.BASE_URL}favicon.svg`;
+
 const CADRE = (
   <rect
     x="1"
@@ -84,9 +87,7 @@ export function Bandeau({
   return (
     <header className="bandeau">
       <div className="marque">
-        <span className="marque-logo" aria-hidden="true">
-          <span className="marque-logo-centre" />
-        </span>
+        <img className="marque-logo" src={LOGO} alt="" />
         <span className="marque-nom">{TEXTES.marque}</span>
         <span className="marque-suite">{TEXTES.marqueSuite}</span>
       </div>
