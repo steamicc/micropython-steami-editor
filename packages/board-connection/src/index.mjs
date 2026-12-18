@@ -8,6 +8,7 @@ export * from './micropython-logique.mjs';
 export * from './pile-radio.mjs';
 export * from './pile-radio-logique.mjs';
 export * from './pile-radio-operateur.mjs';
+export * from './radio-repl.mjs';
 export * from './repl.mjs';
 export * from './resynchro.mjs';
 // Deux modules exportent estOccupee : à la racine, il reste celui de
