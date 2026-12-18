@@ -3,8 +3,11 @@
 // numbers (`21.5`, `1, 2`, `(1, 2)`, `[1, 2]`, `(7,)`); a mix is plain text.
 export const LONGUEUR_MAX_LIGNE = 200;
 
-// Python float literal, or what print gives for nan and infinities.
-const NOMBRE = '[+-]?(?:(?:\\d+\\.?\\d*|\\.\\d+)(?:[eE][+-]?\\d+)?|nan|inf)';
+// Python float literal, or what print gives for nan and infinities. Each
+// pattern here must match a given text in one way only: `\d+\.?\d*` could split
+// `65535` in many ways, and a long line that failed at its end then took
+// seconds to reject (the splits multiply across pairs).
+const NOMBRE = '[+-]?(?:(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?|nan|inf)';
 // A name has no space or separator and never starts with a digit, + - or .
 const NOM = '[^\\s:;,()\\[\\]"\'\\d+\\-.][^\\s:;,()\\[\\]"\']*';
 const PAIRE = `${NOM}\\s*:\\s*${NOMBRE}`;
@@ -31,8 +34,8 @@ function lireNommees(ligne) {
 // `accel.x` is curve `x` of graph `accel`; null when a part is empty.
 function decouperNom(nom) {
   const point = nom.indexOf('.');
-  const graphique = point < 0 ? nom : nom.slice(0, point);
-  const serie = point < 0 ? nom : nom.slice(point + 1);
+  const graphique = point < 0 ? nom : nom.slice(0, point).trim();
+  const serie = point < 0 ? nom : nom.slice(point + 1).trim();
   return serie === '' ? null : { graphique, serie };
 }
 
@@ -48,7 +51,7 @@ function lireSansNom(ligne) {
   const morceaux = corps.split(',').map((m) => m.trim());
   // A trailing comma is only allowed inside parentheses: `(7,)`.
   // Outside brackets (MakeCode style) it needs two values before it: `1, 2,`.
-  const virgule = parentheses ? morceaux.length > 1 : !corps.startsWith('[') && morceaux.length > 2;
+  const virgule = parentheses ? morceaux.length > 1 : morceaux.length > 2;
   if (virgule && morceaux.at(-1) === '') morceaux.pop();
   if (!morceaux.every((m) => SEUL.test(m))) return null;
   return morceaux.map((m, i) => ({

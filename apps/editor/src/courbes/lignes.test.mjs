@@ -143,3 +143,32 @@ test('vittascience @Graph lines', () => {
   assert.equal(lireLigne('  @Graph:t:1|  ').length, 1);
   assert.equal(lireLigne('x @Graph:t:1|'), null);
 });
+
+// Each line must be rejected fast: an ambiguous number pattern once made a
+// line of integer pairs ending in text take seconds (exponential backtracking).
+test('lines of integer pairs ending in text are rejected fast', () => {
+  // 24 pairs of 8 characters, the first name padded up to the 200 limit.
+  const paires = 'a:65535 '.repeat(24);
+  const lignes = [
+    `${'a'.repeat(LONGUEUR_MAX_LIGNE - paires.length - 3)}${paires}fin`,
+    `${Array.from({ length: 10 }, (_, i) => `a${i}:65535`).join(' ')} fin`,
+    `${'a:1111111111 '.repeat(8)}x`,
+    `${Array.from({ length: 8 }, (_, i) => `a${i}: 65535`).join(' ')} ok`,
+    `${'a:1111111111, '.repeat(8)}x`,
+    `@Graph:${'a:1111111111 '.repeat(12)}x`,
+    `${'1111111111, '.repeat(12)}x`,
+  ];
+  assert.equal(lignes[0].length, LONGUEUR_MAX_LIGNE);
+  for (const ligne of lignes) {
+    const avant = performance.now();
+    assert.equal(lireLigne(ligne), null, ligne);
+    const duree = performance.now() - avant;
+    assert.ok(duree < 50, `${duree.toFixed(0)} ms for ${ligne}`);
+  }
+});
+
+test('the parts of a dotted @Graph name are trimmed', () => {
+  assert.deepEqual(lireLigne('@Graph:Temp. air:21.5|'), [
+    { graphique: 'Temp', serie: 'air', valeur: 21.5 },
+  ]);
+});
