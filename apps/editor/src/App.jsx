@@ -223,9 +223,9 @@ export function App() {
     if (figee) throw new Error(TEXTES.projetFige);
   }
 
-  function ajouter(nom) {
+  function ajouter(nom, contenu) {
     siModifiable();
-    ajouterFichier(nom);
+    ajouterFichier(nom, contenu);
     setFichierChoisi(nom);
   }
 
@@ -324,6 +324,7 @@ export function App() {
             listerProjets={listerProjets}
             supprimerProjet={supprimerProjet}
             onAvis={setAvis}
+            onAjouterDonnees={ajouter}
           />
         }
       />

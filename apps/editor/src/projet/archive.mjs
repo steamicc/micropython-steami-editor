@@ -1,5 +1,6 @@
-// Project files: a .zip (one .py per file at the root, plus projet.json with
-// the name) or a single .py.
+// Project files: a .zip (one .py, .txt, .json or .csv per file at the root,
+// plus projet.json with the name), a single .py, or a single data file
+// (.txt, .json, .csv) to add to the current project.
 import { strToU8, unzipSync, zipSync } from 'fflate';
 import { TEXTES } from '../textes/fr.mjs';
 import {
@@ -22,7 +23,7 @@ export class ErreurArchive extends Error {
   }
 }
 
-// The project as a .zip: one .py per file, at the root, and projet.json.
+// The project as a .zip: one file per file, at the root, and projet.json.
 export function versZip(projet) {
   const entrees = { [NOM_METADONNEES]: strToU8(JSON.stringify({ nom: projet.nom })) };
   for (const f of projet.fichiers) entrees[f.nom] = strToU8(f.contenu);
@@ -71,9 +72,12 @@ function texte(octets) {
   }
 }
 
+// A data file of a project: .txt, .json or .csv.
+export const estDonnees = (nom) => /\.(?:txt|json|csv)$/i.test(nom);
+
 // Checks the size of a chosen file before it is read: `taille` in bytes.
 export function verifierTaille(nom, taille) {
-  if (/\.py$/i.test(nom) && taille > TAILLE_MAX_ARCHIVE) {
+  if ((/\.py$/i.test(nom) || estDonnees(nom)) && taille > TAILLE_MAX_ARCHIVE) {
     throw new ErreurArchive(TEXTES.fichierTropGros);
   }
   // A zip within the limits (50 files, 1 MB unpacked) is hardly larger packed.
@@ -90,6 +94,13 @@ function depuisPy(nom, octets) {
     fichiers: [{ nom: FICHIER_PRINCIPAL, contenu: texte(octets) }],
     ignores: [],
   };
+}
+
+// A data file chosen by the student: { nom, contenu }, read as UTF-8 text like
+// a .py. The name is checked by the project when the file is added.
+export function depuisDonnees(nom, octets) {
+  verifierTaille(nom, octets.length);
+  return { nom, contenu: texte(octets) };
 }
 
 function nomAccepte(nom, fichiers, deLEditeur) {
@@ -141,7 +152,7 @@ function depuisZip(nom, octets) {
       const reste = n.slice(prefixe.length);
       return (
         reste === NOM_METADONNEES ||
-        /^[^/]+\.py$/.test(reste) ||
+        /^[^/]+\.(?:py|txt|json|csv)$/.test(reste) ||
         estPrincipal(reste) ||
         (deLEditeur && nomDeCarteValide(reste))
       );

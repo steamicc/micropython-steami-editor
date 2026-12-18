@@ -3,7 +3,9 @@ import { test } from 'node:test';
 import { strToU8, zipSync } from 'fflate';
 import { TEXTES } from '../textes/fr.mjs';
 import {
+  depuisDonnees,
   depuisFichier,
+  estDonnees,
   ErreurArchive,
   nomDeTelechargement,
   pourTelechargement,
@@ -75,7 +77,7 @@ test('a lone .py becomes the main.py of a new project named after the file', () 
 });
 
 test('an unknown extension is refused', () => {
-  assert.throws(() => depuisFichier('x.txt', strToU8('a')), refus(TEXTES.fichierNonReconnu));
+  assert.throws(() => depuisFichier('x.md', strToU8('a')), refus(TEXTES.fichierNonReconnu));
   assert.throws(() => depuisFichier('x', strToU8('a')), refus(TEXTES.fichierNonReconnu));
 });
 
@@ -95,7 +97,7 @@ test('a zip only keeps the .py at the root with a valid name; the others are lis
       'main.py': 'a',
       'bon.py': 'b',
       'dossier/autre.py': 'c',
-      'note.txt': 'd',
+      'note.md': 'd',
       'mauvais nom.py': 'e',
       '1abc.py': 'f',
       'Bon.py': 'doublon de casse',
@@ -110,7 +112,7 @@ test('a zip only keeps the .py at the root with a valid name; the others are lis
     'Bon.py',
     'dossier/autre.py',
     'mauvais nom.py',
-    'note.txt',
+    'note.md',
   ]);
 });
 
@@ -197,7 +199,7 @@ test('a zip of a folder (made by the system) is read from that folder', () => {
       'dossier/main.py': 'a',
       'dossier/b.py': 'b',
       'dossier/sous/c.py': 'c',
-      'dossier/notes.txt': 'n',
+      'dossier/notes.md': 'n',
       '__MACOSX/dossier/._main.py': 'parasite',
     }),
   );
@@ -205,7 +207,7 @@ test('a zip of a folder (made by the system) is read from that folder', () => {
     lu.fichiers.map((f) => f.nom),
     ['main.py', 'b.py'],
   );
-  assert.deepEqual(lu.ignores.sort(), ['dossier/notes.txt', 'dossier/sous/c.py']);
+  assert.deepEqual(lu.ignores.sort(), ['dossier/notes.md', 'dossier/sous/c.py']);
 });
 
 test('a zip with no .py at the root and not in a single folder is refused, never opened empty', () => {
@@ -300,4 +302,96 @@ test('only the projet.json of the project is out of the count', () => {
   for (let i = 0; i < 50; i += 1) dossier[`p/f${i}.py`] = 'x';
   dossier['p/f0.py'] = 'x';
   assert.doesNotThrow(() => depuisFichier('x.zip', zip(dossier)));
+});
+
+test('a zip keeps its .txt, .json and .csv files at the root, with the .py', () => {
+  const lu = depuisFichier(
+    'x.zip',
+    zip({
+      'main.py': 'a = 1\n',
+      'mesures.csv': 'a;b\n1;é\n',
+      'reglages.json': '{"x": 1}',
+      'notes.txt': 'bonjour',
+      'projet.json': '{"nom":"Données"}',
+    }),
+  );
+  assert.equal(lu.nom, 'Données');
+  assert.deepEqual(lu.fichiers.map((f) => f.nom).sort(), [
+    'main.py',
+    'mesures.csv',
+    'notes.txt',
+    'reglages.json',
+  ]);
+  assert.equal(lu.fichiers.find((f) => f.nom === 'mesures.csv').contenu, 'a;b\n1;é\n');
+  assert.deepEqual(lu.ignores, []);
+});
+
+test('a zip never takes projet.json or boot.py as a file, and lists the bad data names', () => {
+  const lu = depuisFichier(
+    'x.zip',
+    zip({
+      'main.py': 'a',
+      'projet.json': '{}',
+      'boot.py': 'x',
+      'mes mesures.csv': 'x',
+      'sous/dossier.csv': 'x',
+      'image.png': 'x',
+    }),
+  );
+  assert.deepEqual(
+    lu.fichiers.map((f) => f.nom),
+    ['main.py'],
+  );
+  assert.deepEqual(lu.ignores.sort(), [
+    'boot.py',
+    'image.png',
+    'mes mesures.csv',
+    'sous/dossier.csv',
+  ]);
+});
+
+test('a zip of a folder keeps the data files of that folder', () => {
+  const lu = depuisFichier('x.zip', zip({ 'p/main.py': 'a', 'p/data.csv': '1,2' }));
+  assert.deepEqual(lu.fichiers.map((f) => f.nom).sort(), ['data.csv', 'main.py']);
+});
+
+test('a zip with only data files is still refused: a project needs a .py', () => {
+  assert.throws(
+    () => depuisFichier('x.zip', zip({ 'data.csv': '1' })),
+    refus(TEXTES.archiveSansPython),
+  );
+});
+
+test('estDonnees recognises .txt, .json and .csv, whatever the case', () => {
+  for (const n of ['a.txt', 'a.JSON', 'mesures.Csv']) assert.equal(estDonnees(n), true);
+  for (const n of ['a.py', 'a.zip', 'a.csv.png', 'csv']) assert.equal(estDonnees(n), false);
+});
+
+test('a chosen data file is read as UTF-8 text, under its own name', () => {
+  assert.deepEqual(depuisDonnees('mesures.csv', strToU8('t;é\n1;2\n')), {
+    nom: 'mesures.csv',
+    contenu: 't;é\n1;2\n',
+  });
+});
+
+test('a data file that is not UTF-8 (or binary) is refused like a .py', () => {
+  assert.throws(
+    () => depuisDonnees('m.csv', Uint8Array.from([0x63, 0xe9, 0x74, 0xe9])),
+    refus(TEXTES.fichierPasUtf8),
+  );
+  assert.throws(
+    () => depuisDonnees('m.csv', Uint8Array.from([0xff, 0xd8, 0xff])),
+    refus(TEXTES.fichierPasUtf8),
+  );
+});
+
+test('a data file is limited to 1 MB like a .py', () => {
+  for (const n of ['a.txt', 'a.json', 'a.csv']) {
+    assert.throws(() => verifierTaille(n, 1024 * 1024 + 1), refus(TEXTES.fichierTropGros));
+    verifierTaille(n, 1024 * 1024);
+  }
+  assert.throws(
+    () => depuisDonnees('a.csv', new Uint8Array(1024 * 1024 + 1)),
+    refus(TEXTES.fichierTropGros),
+  );
 });

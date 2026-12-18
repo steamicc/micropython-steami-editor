@@ -403,7 +403,7 @@ export const TEXTES = {
   lienACopier: 'Le lien n’a pas pu être copié automatiquement : le copier à la main (Ctrl+C).',
   lienChamp: 'Lien de partage',
   fichierNonReconnu:
-    'Fichier non reconnu : choisir un fichier .py, ou un fichier .zip enregistré depuis cet éditeur.',
+    'Fichier non reconnu : choisir un fichier .py, .txt, .json ou .csv, ou un fichier .zip enregistré depuis cet éditeur.',
   fichierIllisible: 'Ce fichier n’a pas pu être lu.',
   fichierTropGros: 'Ce fichier est trop volumineux (plus de 1 Mo).',
   archiveSansPython:
@@ -413,7 +413,7 @@ export const TEXTES = {
   archiveTropGrosse: 'Cette archive est trop volumineuse : plus de 1 Mo une fois décompressée.',
   archiveTropDeFichiers: 'Cette archive contient trop de fichiers : plus de 50.',
   entreesIgnorees: (noms) =>
-    `Entrées ignorées : ${noms.join(', ')}. Seuls les fichiers .py à la racine, au nom valide, sont repris.`,
+    `Entrées ignorées : ${noms.join(', ')}. Seuls les fichiers .py, .txt, .json et .csv à la racine, au nom valide, sont repris.`,
   operationEchouee: 'L’opération a échoué. Réessayer, ou enregistrer le projet dans un fichier.',
   fermerMessage: 'Fermer le message',
   quitterTitre: 'Modifications non enregistrées',
@@ -430,7 +430,8 @@ export const TEXTES = {
   projetsNavigateur: 'Projets de ce navigateur',
   aucunProjet: 'Aucun projet enregistré dans ce navigateur.',
   ouvrirFichier: 'Ouvrir un fichier…',
-  ouvrirFichierAide: 'Fichier .py, ou .zip enregistré depuis cet éditeur.',
+  ouvrirFichierAide:
+    'Fichier .py ou .zip (nouveau projet), ou fichier .txt, .json ou .csv (ajouté au projet affiché).',
   projetAffiche: 'affiché',
   fermer: 'Fermer',
   supprimerProjetConfirmer: (nom) =>

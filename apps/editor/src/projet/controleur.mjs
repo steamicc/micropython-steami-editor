@@ -609,7 +609,8 @@ export function creerControleur({
     arreter,
     modifierFichier: (nom, contenu) =>
       appliquer((p) => modifierFichier(p, nom, contenu), { immediat: false }),
-    ajouterFichier: (nom) => appliquer((p) => ajouterFichier(p, nom), { immediat: true }),
+    ajouterFichier: (nom, contenu) =>
+      appliquer((p) => ajouterFichier(p, nom, contenu), { immediat: true }),
     renommerFichier: (a, n) => appliquer((p) => renommerFichier(p, a, n), { immediat: true }),
     supprimerFichier: (nom) => appliquer((p) => supprimerFichier(p, nom), { immediat: true }),
     renommerProjet: (nom) => appliquer((p) => renommerProjet(p, nom), { immediat: true }),
