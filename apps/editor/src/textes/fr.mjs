@@ -564,6 +564,8 @@ export const TEXTES = {
     site: 'le site',
     televerser: 'installer',
     programme: 'MicroPython',
+    // « Le FUS … est trop ancien pour cette page. »
+    outil: 'cette page',
   },
   // Guided update of the DAPLink (the browser cannot flash it).
   daplinkTitre: 'Mise à jour du DAPLink',

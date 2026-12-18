@@ -73,7 +73,8 @@ DapLink-EasyFlash operator program, flashed on the board and driven over the ser
 - optional: `recuperer` (fetch), `attendre(ms)`, `creerOperateur`, `empreinte(bytes)` (sha256),
   `delais`, `microPythonOccupe()`, `forcer` (offer the install even when up to date);
 - `libelles`: the host's words in the texts: `action` (button that runs the check again),
-  `renvoi` (where the DapLink-EasyFlash procedure is), `site`, `televerser`, `programme`. A
+  `renvoi` (where the DapLink-EasyFlash procedure is), `site`, `televerser`, `programme`,
+  `outil` (what installs the radio stack, « ce bouton » by default). A
   missing key keeps its neutral default (`LIBELLES_PILE`);
 - `automatique` (default `false`): the host already got the user's confirmation for a whole series
   of boards, so neither question (check, then "Installer la pile radio") is asked.

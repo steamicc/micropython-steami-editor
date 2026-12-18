@@ -1970,6 +1970,12 @@ describe('libellés de l hôte', () => {
       autre.texteFini({ pile: 'BLE' }, '1.20.0'),
       /Envoyer le programme pour l'essayer\.$/,
     );
+    const page = textesPile({ outil: 'cette page' });
+    const fus = { majeur: 1, mineur: 1, sous: 0 };
+    assert.match(page.texteFusRefuse(fus, 'ancien'), /trop ancien pour cette page\./);
+    assert.match(page.texteFusRefuse(fus, 'recent'), /que cette page sait traiter \(1\.2\)/);
+    assert.match(page.texteFusRefuse(fus, 'inconnu'), /reconnu par cette page,/);
+    assert.ok(!page.texteFusRefuse(fus, 'inconnu').includes('ce bouton'));
   });
 
   it('libellés absents ou vides : valeurs par défaut neutres', () => {
@@ -1979,6 +1985,7 @@ describe('libellés de l hôte', () => {
       site: 'le site',
       televerser: 'téléverser',
       programme: 'le programme',
+      outil: 'ce bouton',
     });
     assert.ok(Object.isFrozen(LIBELLES_PILE));
     assert.deepEqual(textesCalcules(textesPile()), textesCalcules(TEXTES_PILE));
