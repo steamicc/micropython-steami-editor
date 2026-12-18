@@ -568,17 +568,9 @@ export const TEXTES = {
     outil: 'cette page',
   },
   // Guided update of the DAPLink (the browser cannot flash it).
-  daplinkTitre: 'Mise à jour du DAPLink',
-  daplinkTelecharger: 'Télécharger le firmware',
-  daplinkFichierArrive: (nom) => ` : le fichier ${nom} arrive dans le dossier des téléchargements.`,
-  daplinkMaintenance:
-    'Débrancher le câble USB de la carte, puis le rebrancher en maintenant le bouton Reset enfoncé : un lecteur MAINTENANCE apparaît à la place du lecteur de la carte (STEAMI). Relâcher alors le bouton. Si une batterie est branchée, la débrancher aussi : sinon la carte reste alimentée et le lecteur MAINTENANCE n’apparaît pas.',
-  daplinkCopier:
-    'Copier le fichier téléchargé sur le lecteur MAINTENANCE, puis attendre que le lecteur de la carte (STEAMI) revienne.',
+  // The steps come from the package (etapes-daplink); the last one is ours.
   daplinkReconnecter:
     'Cliquer sur « Reconnecter la carte », puis choisir la carte si la fenêtre de connexion s’ouvre.',
-  daplinkSansMaintenance:
-    'Si le lecteur MAINTENANCE n’apparaît pas, ou pour ne pas débrancher la batterie, créer un fichier vide nommé START_BL.ACT sur le lecteur de la carte (STEAMI) : la carte redémarre sur le lecteur MAINTENANCE.',
   daplinkAutreCarte:
     'Brancher une autre carte à la place laisse celle-ci « inachevée : DAPLink » dans le récapitulatif ; la rebrancher plus tard reprend sa préparation.',
   recapitulatif: 'Récapitulatif',

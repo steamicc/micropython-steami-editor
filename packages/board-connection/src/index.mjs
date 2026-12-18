@@ -3,6 +3,7 @@
 export * from './carte.mjs';
 export * from './carte-logique.mjs';
 export * from './daplink.mjs';
+export * from './etapes-daplink.mjs';
 export * from './deroulement.mjs';
 export * from './micropython-logique.mjs';
 export * from './pile-radio.mjs';
