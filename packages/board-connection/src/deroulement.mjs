@@ -126,7 +126,7 @@ export const TEXTE_DAPLINK_REPORTE =
   'Mise à jour du DAPLink reportée : cliquer de nouveau sur « Essayer sur la carte » pour lancer le programme.';
 
 export const TEXTE_DECONNECTEE =
-  'Carte déconnectée : la console ne suit plus le programme. Cliquer sur « Essayer sur la carte » pour le relancer.';
+  'Carte déconnectée : la console ne suit plus le programme, qui ne continue que si la carte a une batterie. Cliquer sur « Essayer sur la carte » pour le relancer.';
 
 // Étape affichée par la session :
 // - 'repos' : rien n'a été lancé ; 'fini' : le dernier essai est terminé ;
