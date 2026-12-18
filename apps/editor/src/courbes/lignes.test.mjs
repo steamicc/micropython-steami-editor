@@ -82,7 +82,6 @@ test('text is null', () => {
     '1 2',
     'temp: 1,2',
     'a: 1 2',
-    'a:1, b:2',
     '1, b:2',
     '3d: 1',
     '-x: 1',
@@ -99,4 +98,48 @@ test('text is null', () => {
 
 test('a line of exactly 200 characters is read', () => {
   assert.equal(lireLigne('1'.repeat(200)).length, 1);
+});
+
+test('named pairs may be separated by commas (MakeCode)', () => {
+  const xy = [
+    { graphique: 'x', serie: 'x', valeur: 1 },
+    { graphique: 'y', serie: 'y', valeur: 2 },
+  ];
+  assert.deepEqual(lireLigne('x:1,y:2'), xy);
+  assert.deepEqual(lireLigne('x: 1, y: 2'), xy);
+  assert.equal(lireLigne('1, y:2'), null);
+});
+
+test('an unnamed list may end with a comma (MakeCode)', () => {
+  assert.deepEqual(lireLigne('21.5, 40,'), nu(21.5, 40));
+  assert.deepEqual(lireLigne('21.5,40'), nu(21.5, 40));
+  assert.equal(lireLigne('21.5 40'), null);
+});
+
+test('vittascience @Graph lines', () => {
+  assert.deepEqual(lireLigne('@Graph:temp:21.5|hum:40|'), [
+    { graphique: 'temp', serie: 'temp', valeur: 21.5 },
+    { graphique: 'hum', serie: 'hum', valeur: 40 },
+  ]);
+  assert.deepEqual(lireLigne('@Graph:Température air:21.5|'), [
+    { graphique: 'Température air', serie: 'Température air', valeur: 21.5 },
+  ]);
+  assert.deepEqual(lireLigne('@Graph:accel.x:0.1|accel.y:0.2|'), [
+    { graphique: 'accel', serie: 'x', valeur: 0.1 },
+    { graphique: 'accel', serie: 'y', valeur: 0.2 },
+  ]);
+  assert.deepEqual(lireLigne('@Graph:"":21.5|'), nu(21.5));
+  assert.deepEqual(lireLigne('@Graph:21.5|40|'), nu(21.5, 40));
+  assert.deepEqual(
+    lireLigne('@Graph:bouton:True|led:false|').map((c) => c.valeur),
+    [1, 0],
+  );
+  assert.ok(Number.isNaN(lireLigne('@Graph:temp:nan|')[0].valeur));
+  assert.deepEqual(lireLigne('@Graph:temp:abc|hum:40|'), [
+    { graphique: 'hum', serie: 'hum', valeur: 40 },
+  ]);
+  assert.equal(lireLigne('@Graph:'), null);
+  assert.equal(lireLigne('@Graph:temp:abc|'), null);
+  assert.equal(lireLigne('  @Graph:t:1|  ').length, 1);
+  assert.equal(lireLigne('x @Graph:t:1|'), null);
 });

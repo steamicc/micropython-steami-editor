@@ -8,8 +8,10 @@ const NOMBRE = '[+-]?(?:(?:\\d+\\.?\\d*|\\.\\d+)(?:[eE][+-]?\\d+)?|nan|inf)';
 // A name has no space or separator and never starts with a digit, + - or .
 const NOM = '[^\\s:;,()\\[\\]"\'\\d+\\-.][^\\s:;,()\\[\\]"\']*';
 const PAIRE = `${NOM}\\s*:\\s*${NOMBRE}`;
-const LIGNE_NOMMEE = new RegExp(`^${PAIRE}(?:\\s+${PAIRE})*$`);
-const UNE_PAIRE = new RegExp(`(${NOM})\\s*:\\s*(${NOMBRE})(?=\\s|$)`, 'g');
+// Pairs are separated by spaces or commas (`x:1 y:2`, `x: 1, y: 2`).
+const SEPARATEUR = '(?:\\s*,\\s*|\\s+)';
+const LIGNE_NOMMEE = new RegExp(`^${PAIRE}(?:${SEPARATEUR}${PAIRE})*$`);
+const UNE_PAIRE = new RegExp(`(${NOM})\\s*:\\s*(${NOMBRE})(?=[\\s,]|$)`, 'g');
 const SEUL = new RegExp(`^${NOMBRE}$`);
 
 function enNombre(texte) {
@@ -19,13 +21,19 @@ function enNombre(texte) {
 function lireNommees(ligne) {
   const resultat = [];
   for (const [, nom, nombre] of ligne.matchAll(UNE_PAIRE)) {
-    const point = nom.indexOf('.');
-    const graphique = point < 0 ? nom : nom.slice(0, point);
-    const serie = point < 0 ? nom : nom.slice(point + 1);
-    if (serie === '') return null;
-    resultat.push({ graphique, serie, valeur: enNombre(nombre) });
+    const courbe = decouperNom(nom);
+    if (courbe === null) return null;
+    resultat.push({ ...courbe, valeur: enNombre(nombre) });
   }
   return resultat;
+}
+
+// `accel.x` is curve `x` of graph `accel`; null when a part is empty.
+function decouperNom(nom) {
+  const point = nom.indexOf('.');
+  const graphique = point < 0 ? nom : nom.slice(0, point);
+  const serie = point < 0 ? nom : nom.slice(point + 1);
+  return serie === '' ? null : { graphique, serie };
 }
 
 function lireSansNom(ligne) {
@@ -39,7 +47,9 @@ function lireSansNom(ligne) {
   }
   const morceaux = corps.split(',').map((m) => m.trim());
   // A trailing comma is only allowed inside parentheses: `(7,)`.
-  if (parentheses && morceaux.length > 1 && morceaux.at(-1) === '') morceaux.pop();
+  // Outside brackets (MakeCode style) it needs two values before it: `1, 2,`.
+  const virgule = parentheses ? morceaux.length > 1 : !corps.startsWith('[') && morceaux.length > 2;
+  if (virgule && morceaux.at(-1) === '') morceaux.pop();
   if (!morceaux.every((m) => SEUL.test(m))) return null;
   return morceaux.map((m, i) => ({
     graphique: '',
@@ -48,10 +58,41 @@ function lireSansNom(ligne) {
   }));
 }
 
+// Vittascience graph blocks print `@Graph:temp:21.5|hum:40|`: pieces split on
+// `|`, each `name:value` (cut at the last colon) or a bare value. Invalid
+// pieces are skipped; unnamed values are ranked 1, 2... in graph ''.
+function lireGraph(reste) {
+  const resultat = [];
+  let rang = 0;
+  for (const brut of reste.split('|')) {
+    const morceau = brut.trim();
+    if (morceau === '') continue;
+    const deux = morceau.lastIndexOf(':');
+    const nom = deux < 0 ? '' : morceau.slice(0, deux).trim();
+    const texte = deux < 0 ? morceau : morceau.slice(deux + 1).trim();
+    let valeur;
+    if (SEUL.test(texte)) valeur = enNombre(texte);
+    else if (/^(?:True|true)$/.test(texte)) valeur = 1;
+    else if (/^(?:False|false)$/.test(texte)) valeur = 0;
+    else continue;
+    if (nom === '' || nom === '""' || nom === "''") {
+      rang += 1;
+      resultat.push({ graphique: '', serie: String(rang), valeur });
+      continue;
+    }
+    if (nom.includes(':')) continue;
+    const courbe = decouperNom(nom);
+    if (courbe === null || courbe.graphique === '') continue;
+    resultat.push({ ...courbe, valeur });
+  }
+  return resultat.length === 0 ? null : resultat;
+}
+
 // Returns null for plain text, else [{ graphique, serie, valeur }] in order.
 export function lireLigne(ligne) {
   if (ligne.length > LONGUEUR_MAX_LIGNE) return null;
   const texte = ligne.trim();
   if (texte === '') return null;
+  if (texte.startsWith('@Graph:')) return lireGraph(texte.slice('@Graph:'.length));
   return LIGNE_NOMMEE.test(texte) ? lireNommees(texte) : lireSansNom(texte);
 }
