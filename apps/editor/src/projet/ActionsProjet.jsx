@@ -320,8 +320,12 @@ export function ActionsProjet({
       );
       onAjouterDonnees(nom, contenu);
     } catch (e) {
+      // Every refusal names the file: it is still on the computer, to be fixed there.
       onAvis({
-        texte: e instanceof Error ? e.message : TEXTES.fichierIllisible,
+        texte: TEXTES.fichierRefuse(
+          fichier.name,
+          e instanceof Error ? e.message : TEXTES.fichierIllisible,
+        ),
         erreur: true,
       });
       return;

@@ -109,6 +109,9 @@ export function ajouterFichier(projet, nom, contenu = '') {
   const erreur = nomFichierValide(nom, projet);
   if (erreur) throw new Error(erreur);
   if (projet.fichiers.length >= NB_MAX_FICHIERS) throw new Error(TEXTES.erreurTropDeFichiers);
+  // The same total a share link or an archive can carry.
+  const total = projet.fichiers.reduce((n, f) => n + f.contenu.length, 0);
+  if (total + contenu.length > TAILLE_MAX_PROJET) throw new Error(TEXTES.erreurProjetTropGros);
   return touche(projet, [...projet.fichiers, { nom, contenu }]);
 }
 

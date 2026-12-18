@@ -181,3 +181,17 @@ test('boot.py is refused as a file of the project, whatever its case', () => {
   assert.equal(nomFichierValide('boot2.py', p), null);
   assert.equal(nomDeCarteValide('boot.txt'), true);
 });
+
+test('ajouterFichier refuses a file that would take the project over 1 MB in all', () => {
+  const p = ajouterFichier(
+    nouveauProjet(),
+    'a.csv',
+    'x'.repeat(1024 * 1024 - PROGRAMME_DEPART.length),
+  );
+  assert.throws(
+    () => ajouterFichier(p, 'b.csv', 'y'),
+    (e) => e.message === TEXTES.erreurProjetTropGros,
+  );
+  // Exactly at the limit is still accepted.
+  assert.equal(p.fichiers.length, 2);
+});

@@ -225,7 +225,8 @@ export function App() {
 
   function ajouter(nom, contenu) {
     siModifiable();
-    ajouterFichier(nom, contenu);
+    // Not taken (the project is still loading): do not select a tab that is not there.
+    if (!ajouterFichier(nom, contenu)) throw new Error(TEXTES.fichierNonAjoute);
     setFichierChoisi(nom);
   }
 

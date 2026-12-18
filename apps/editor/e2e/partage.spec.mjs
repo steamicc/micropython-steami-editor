@@ -171,6 +171,30 @@ test('a data file with a taken or invalid name, or not UTF-8, is refused with it
   await expect(page.getByRole('tab', { name: 'binaire.csv' })).toHaveCount(0);
 });
 
+test('a refused data file is named in the message: uppercase extension, project too large', async ({
+  page,
+}) => {
+  await ouvrirPage(page);
+  await choisirFichier(page, {
+    name: 'MESURES.CSV',
+    mimeType: 'text/csv',
+    buffer: Buffer.from('1'),
+  });
+  await expect(avis(page)).toContainText('MESURES.CSV');
+  await expect(avis(page)).toContainText('minuscules');
+  await expect(page.getByRole('tab', { name: 'MESURES.CSV' })).toHaveCount(0);
+  await liste(page)
+    .locator('input[type=file]')
+    .setInputFiles({
+      name: 'gros.csv',
+      mimeType: 'text/csv',
+      buffer: Buffer.alloc(1024 * 1024, 'a'),
+    });
+  await expect(avis(page)).toContainText('gros.csv');
+  await expect(avis(page)).toContainText(TEXTES.erreurProjetTropGros);
+  await expect(page.getByRole('tab', { name: 'gros.csv' })).toHaveCount(0);
+});
+
 test('a zip keeps its .json and .csv files', async ({ page }) => {
   await ouvrirPage(page);
   await choisirFichier(page, {
