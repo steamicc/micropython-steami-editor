@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { versCsv, versTexte } from './recapitulatif.mjs';
+import { celluleVersion, versCsv, versTexte } from './recapitulatif.mjs';
 
 const v = (d, p, m) => ({ daplink: d, pile: p, micropython: m });
 const ligne = (o) => ({
@@ -48,4 +48,36 @@ test('text: one line per board with the result in French', () => {
   assert.equal(t[3], 'A4 : à mettre de côté : USB cassé');
   assert.equal(t[4], 'A5 : échec : raison non précisée');
   assert.equal(t[5], 'A6 : en cours');
+});
+
+test('summary cell: changed, unchanged, unknown after the step, not reached', () => {
+  const v = (avant, apres) => ({ daplink: avant, pile: null, micropython: null, ...apres });
+  const prete = {
+    resultat: 'prete',
+    etape: null,
+    avant: { daplink: '2026-11-25.3', pile: '1.20.0', micropython: null },
+    apres: { daplink: '2026-11-29.5', pile: '1.20.0', micropython: 'v0.75.0' },
+  };
+  assert.equal(celluleVersion(prete, 'daplink'), '2026-11-25.3 → 2026-11-29.5');
+  assert.equal(celluleVersion(prete, 'pile'), '1.20.0 (inchangée)');
+  assert.equal(celluleVersion(prete, 'micropython'), '? → v0.75.0');
+  const echec = {
+    resultat: 'echec',
+    etape: 'pile',
+    avant: { daplink: '2026-11-29.5', pile: '1.13.0', micropython: 'v0.50.0' },
+    apres: v('2026-11-29.5', {}),
+  };
+  assert.equal(celluleVersion(echec, 'daplink'), '2026-11-29.5 (inchangée)');
+  assert.equal(celluleVersion(echec, 'pile'), '1.13.0 → ?');
+  assert.equal(celluleVersion(echec, 'micropython'), 'v0.50.0 → ?');
+  const inachevee = {
+    resultat: 'inachevee',
+    etape: 'daplink',
+    avant: { daplink: '2026-11-25.3', pile: '1.20.0', micropython: 'v0.75.0' },
+    apres: { daplink: null, pile: null, micropython: null },
+  };
+  assert.equal(celluleVersion(inachevee, 'daplink'), '2026-11-25.3 → ?');
+  assert.equal(celluleVersion(inachevee, 'pile'), '1.20.0 → —');
+  // In progress: the version found so far.
+  assert.equal(celluleVersion({ ...inachevee, resultat: null }, 'pile'), '1.20.0');
 });

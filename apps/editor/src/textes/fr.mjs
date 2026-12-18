@@ -464,4 +464,103 @@ export const TEXTES = {
   serieAMettreDeCote: (raison) => `à mettre de côté : ${raison}`,
   serieEchec: (raison) => `échec : ${raison}`,
   serieSansRaison: 'raison non précisée',
+  // « Préparer les cartes » (#preparer).
+  preparerTitre: 'Préparer les cartes',
+  retourEditeur: 'Retour à l’éditeur',
+  retourImpossible: 'Finir la carte en cours avant de revenir à l’éditeur.',
+  quitterPreparation:
+    'Une carte est en cours de préparation : quitter cet écran la laisse « inachevée » dans le récapitulatif. Quitter quand même ?',
+  dejaDansRecap: (resultat) =>
+    `Cette carte est déjà dans le récapitulatif (${resultat}) : sa préparation reprend.`,
+  preparerIntro:
+    'Cet écran met les cartes STeaMi à niveau l’une après l’autre, dans cet ordre : le DAPLink (interface USB), puis la pile radio (BLE), puis MicroPython. Une carte dont le DAPLink n’est pas à jour n’est pas préparée plus loin tant qu’il n’est pas mis à jour.',
+  preparerEffacement:
+    'Attention : la préparation efface le programme et les fichiers de chaque carte dont la pile radio ou MicroPython doit être installé. Copier avant les fichiers à garder.',
+  commencerSerie: 'Commencer la série',
+  connecterCarte: 'Connecter une carte',
+  reconnecterCarte: 'Reconnecter la carte',
+  carteSuivante:
+    'Débrancher la carte, brancher la suivante, puis cliquer sur « Connecter une carte ».',
+  carteEnCours: (numero) => `Carte ${numero}`,
+  compteurCartes: (n) => (n <= 1 ? `${n} carte` : `${n} cartes`),
+  compteurPretes: (n) => (n <= 1 ? `${n} prête` : `${n} prêtes`),
+  nePasDebrancher:
+    'Installation en cours : ne pas débrancher la carte, ne pas appuyer sur Reset, ne pas fermer la page.',
+  decompteInstallation: (s) => `Encore ${s} s avant la relecture de la pile radio.`,
+  lignesPreparation: { daplink: 'DAPLink', pile: 'Pile radio', micropython: 'MicroPython' },
+  etatsPreparation: {
+    attente: 'à vérifier',
+    lecture: 'lecture…',
+    'a-jour': 'à jour',
+    'a-mettre-a-jour': 'à mettre à jour',
+    inconnu: 'lue à l’étape de la pile radio',
+    bloque: 'en attente du DAPLink',
+    'en-cours': 'installation en cours…',
+    fait: 'installée',
+    echec: 'échec',
+    'de-cote': 'à mettre de côté',
+  },
+  resultatsPreparation: {
+    prete: 'Carte prête.',
+    inachevee: 'Carte inachevée : la rebrancher pour reprendre sa préparation.',
+    'a-mettre-de-cote': 'Carte à mettre de côté.',
+    echec: 'Échec de la préparation.',
+    refusee: 'Carte non STeaMi : rien n’a été fait, et elle n’entre pas dans la série.',
+    'deja-preparee': 'Carte déjà préparée : laissée telle quelle.',
+  },
+  carteNonSteami: 'carte non STeaMi',
+  dejaPreparee: (numero) => `La carte ${numero} est déjà préparée : recommencer sa préparation ?`,
+  recommencer: 'Recommencer',
+  laisserTelleQuelle: 'Laisser telle quelle',
+  raisonFusAncien: (fus) => `DapLink-EasyFlash (FUS ${fus} trop ancien)`,
+  raisonFusInconnu: (fus) => `FUS ${fus} non pris en charge`,
+  raisonDaplinkEpingle: 'version attendue du DAPLink illisible',
+  raisonPile: 'installation de la pile radio interrompue',
+  raisonPileEpingle: 'version attendue de la pile radio illisible',
+  raisonInattendue: 'erreur inattendue de la préparation',
+  raisonMicroPython: 'installation de MicroPython interrompue',
+  raisonMicroPythonMuet: 'MicroPython ne répond pas après son installation',
+  // The words of this screen in the texts of the radio stack parcours (package).
+  libellesPile: {
+    action: 'Connecter une carte',
+    renvoi: 'DapLink-EasyFlash',
+    site: 'le site',
+    televerser: 'installer',
+    programme: 'MicroPython',
+  },
+  // Guided update of the DAPLink (the browser cannot flash it).
+  daplinkTitre: 'Mise à jour du DAPLink',
+  daplinkTelecharger: 'Télécharger le firmware',
+  daplinkFichierArrive: (nom) => ` : le fichier ${nom} arrive dans le dossier des téléchargements.`,
+  daplinkMaintenance:
+    'Débrancher le câble USB de la carte, puis le rebrancher en maintenant le bouton Reset enfoncé : un lecteur MAINTENANCE apparaît à la place du lecteur de la carte (STEAMI). Relâcher alors le bouton. Si une batterie est branchée, la débrancher aussi : sinon la carte reste alimentée et le lecteur MAINTENANCE n’apparaît pas.',
+  daplinkCopier:
+    'Copier le fichier téléchargé sur le lecteur MAINTENANCE, puis attendre que le lecteur de la carte (STEAMI) revienne.',
+  daplinkReconnecter:
+    'Cliquer sur « Reconnecter la carte », puis choisir la carte si la fenêtre de connexion s’ouvre.',
+  daplinkSansMaintenance:
+    'Si le lecteur MAINTENANCE n’apparaît pas, ou pour ne pas débrancher la batterie, créer un fichier vide nommé START_BL.ACT sur le lecteur de la carte (STEAMI) : la carte redémarre sur le lecteur MAINTENANCE.',
+  daplinkAutreCarte:
+    'Brancher une autre carte à la place laisse celle-ci « inachevée : DAPLink » dans le récapitulatif ; la rebrancher plus tard reprend sa préparation.',
+  recapitulatif: 'Récapitulatif',
+  recapColonnes: {
+    numero: 'Numéro de série',
+    daplink: 'DAPLink',
+    pile: 'Pile radio',
+    micropython: 'MicroPython',
+    resultat: 'Résultat',
+  },
+  recapVide: 'Aucune carte pour l’instant.',
+  versionInconnue: '?',
+  versionInchangee: (v) => `${v} (inchangée)`,
+  versionNonAtteinte: '—',
+  copierRecap: 'Copier',
+  recapCopie: 'Récapitulatif copié.',
+  copieImpossible: 'Copie impossible : sélectionner le tableau et le copier à la main.',
+  telechargerCsv: 'Télécharger en CSV',
+  nomCsv: 'preparation-cartes.csv',
+  nouvelleSerie: 'Nouvelle série',
+  nouvelleSerieConfirmer:
+    'Effacer le récapitulatif de cette série ? Il ne pourra pas être retrouvé : le copier ou le télécharger avant.',
+  effacerSerie: 'Effacer et recommencer',
 };

@@ -163,3 +163,15 @@ test('the local storage uses the versioned key and tolerates bad JSON', () => {
   s.ecrire(null);
   assert.equal(m.has(CLE_SERIE), false);
 });
+
+test('recommencer: a ready board prepared again is no longer ready until its new outcome', () => {
+  const serie = creerSerie(faux());
+  serie.carteBranchee('A1');
+  serie.noterResultat('A1', { resultat: 'prete', versionsApres: W });
+  serie.carteQuittee('A1');
+  assert.equal(serie.carteBranchee('A1'), 'deja-preparee');
+  serie.recommencer('A1');
+  assert.equal(serie.etat.cartes[0].resultat, null);
+  serie.carteQuittee('A1');
+  assert.equal(serie.etat.cartes[0].resultat, 'inachevee');
+});

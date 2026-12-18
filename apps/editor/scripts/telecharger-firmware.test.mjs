@@ -393,3 +393,19 @@ test('a radio stack write that fails leaves no temporary folder', async (t) => {
   );
   assert.deepEqual(await readdir(racine), []);
 });
+
+test('the pins of the page and the files the radio stack parcours reads agree (same epinglage/ files)', async () => {
+  const { lireFirmwareEpingle } = await import('@steamicc/board-connection/micropython-logique');
+  const { lirePileEpinglee } = await import('@steamicc/board-connection/pile-radio');
+  const lire = async (nom) =>
+    JSON.parse(await readFile(new URL(`../epinglage/${nom}`, import.meta.url), 'utf8'));
+  const daplink = await lire('daplink.json');
+  const pile = await lire('pile-radio.json');
+  const page = epinglesCarte({ daplink, pile });
+  // daplink/firmware.json (preparerDaplink) and pile-radio/index.json (preparerPileRadio).
+  const servi = lireFirmwareEpingle(firmwareDaplink(lireEpinglageDaplink(daplink), 1));
+  assert.deepEqual(page.daplink, servi);
+  const index = lirePileEpinglee(indexPile(lireEpinglagePile(pile), 'a'.repeat(64)));
+  assert.equal(index.version, page.pile.version);
+  assert.equal(index.secteurs, page.pile.secteurs);
+});

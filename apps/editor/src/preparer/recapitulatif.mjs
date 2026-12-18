@@ -41,7 +41,27 @@ export function versCsv(cartes) {
   return [ENTETE_CSV, ...lignes].join('\r\n');
 }
 
-function libelle({ resultat, raison, etape }) {
+const ORDRE = ['daplink', 'pile', 'micropython'];
+
+// One version cell of the summary: « avant → après », « avant (inchangée) »,
+// « avant → ? » when the step was reached but nothing was read after it (a
+// failure; MicroPython is erased by the radio stack step), « avant → — » when
+// the board did not get to it. A board in progress: what was found so far.
+export function celluleVersion(carte, cle) {
+  const avant = carte.avant?.[cle] ?? TEXTES.versionInconnue;
+  if (carte.resultat === null || carte.resultat === undefined) return avant;
+  const apres = carte.apres?.[cle];
+  if (apres) {
+    return apres === carte.avant?.[cle] ? TEXTES.versionInchangee(avant) : `${avant} → ${apres}`;
+  }
+  const etape = ORDRE.indexOf(carte.etape);
+  const atteinte =
+    etape >= 0 && (ORDRE.indexOf(cle) <= etape || (cle === 'micropython' && etape >= 1));
+  return `${avant} → ${atteinte ? TEXTES.versionInconnue : TEXTES.versionNonAtteinte}`;
+}
+
+// The outcome of a board, as the summary shows it.
+export function libelle({ resultat, raison, etape }) {
   const motif = raison || TEXTES.serieSansRaison;
   switch (resultat) {
     case 'prete':

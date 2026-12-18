@@ -1,0 +1,253 @@
+// « Préparer les cartes » (#preparer) with the simulated board: every path that
+// needs no real flash of the DAPLink or of the radio stack (the sequence of the
+// radio stack is tested in src/preparer/preparation.test.mjs and in the
+// package).
+import { expect, test } from '@playwright/test';
+import { installerFausseCarte } from './fausseCarte.mjs';
+
+const STEAMI = '0839000012345678';
+const AUTRE_STEAMI = '0839000087654321';
+const DAPLINK_EPINGLE = { numero: 5, date: 20261129 };
+const DAPLINK_ANCIEN = { numero: 3, date: 20261125 };
+const RADIO_A_JOUR = { fus: [1, 2, 0], pile: [1, 20, 0] };
+const CAPTURES = process.env.CAPTURES_PREPARER;
+
+const bouton = (page, name) => page.getByRole('button', { name, exact: true });
+const journal = (page) => page.evaluate(() => window.__carte.journal);
+const resultat = (page) => page.locator('.resultat-preparation');
+const ligneRecap = (page, numero) => page.locator(`tr[data-carte="${numero}"]`);
+const etapesDaplink = (page) => page.getByRole('group', { name: 'Mise à jour du DAPLink' });
+
+async function ouvrir(page, options) {
+  await installerFausseCarte(page, { numeroSerie: STEAMI, radio: RADIO_A_JOUR, ...options });
+  await page.goto('/#preparer');
+  await expect(page.getByRole('heading', { name: 'Préparer les cartes' })).toBeVisible();
+}
+
+async function capturer(page, nom) {
+  if (!CAPTURES) return;
+  for (const largeur of [1280, 700]) {
+    await page.setViewportSize({ width: largeur, height: 900 });
+    await page.screenshot({ path: `${CAPTURES}/${nom}-${largeur}.png`, fullPage: true });
+  }
+  await page.setViewportSize({ width: 1280, height: 720 });
+}
+
+test('a board up to date: ready without any flash, in the summary', async ({ page }) => {
+  await ouvrir(page);
+  await expect(page.getByText(/efface le programme et les fichiers de chaque carte/)).toBeVisible();
+  await capturer(page, '1-depart');
+  await bouton(page, 'Commencer la série').click();
+  await expect(resultat(page)).toHaveText('Carte prête.');
+  expect((await journal(page)).flashs).toHaveLength(0);
+  const lignes = page.locator('.lignes-preparation');
+  await expect(lignes.locator('[data-ligne="daplink"]')).toContainText('à jour (2026-11-29.5)');
+  await expect(lignes.locator('[data-ligne="pile"]')).toContainText('à jour (1.20.0)');
+  await expect(lignes.locator('[data-ligne="micropython"]')).toContainText('à jour');
+  await expect(ligneRecap(page, STEAMI)).toContainText('prête');
+  await expect(page.locator('[data-compteur]')).toHaveText('1 carte · 1 prête');
+  await expect(page.getByText(/brancher la suivante/)).toBeVisible();
+
+  // Kept in the browser: a reload finds the summary.
+  await page.reload();
+  await expect(ligneRecap(page, STEAMI)).toContainText('prête');
+  await expect(bouton(page, 'Connecter une carte')).toBeVisible();
+
+  // The same board again: already ready, left as it is.
+  await bouton(page, 'Connecter une carte').click();
+  await expect(page.getByText(`La carte ${STEAMI} est déjà préparée`)).toBeVisible();
+  await bouton(page, 'Laisser telle quelle').click();
+  await expect(resultat(page)).toContainText('déjà préparée');
+  expect((await journal(page)).flashs).toHaveLength(0);
+
+  // « Nouvelle série », confirmed, empties the summary.
+  await bouton(page, 'Nouvelle série').click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Effacer et recommencer' }).click();
+  await expect(bouton(page, 'Commencer la série')).toBeVisible();
+  await expect(page.locator('tr[data-carte]')).toHaveCount(0);
+});
+
+test('an older MicroPython: installed (do not unplug, beforeunload), then ready', async ({
+  page,
+}) => {
+  await ouvrir(page, { version: 'v0.50.0', dureeFlash: 1500 });
+  await bouton(page, 'Commencer la série').click();
+  const consigne = page.getByText(/ne pas débrancher la carte, ne pas appuyer sur Reset/);
+  await expect(consigne).toBeVisible();
+  const retenu = () =>
+    page.evaluate(() => {
+      const e = new Event('beforeunload', { cancelable: true });
+      window.dispatchEvent(e);
+      return e.defaultPrevented;
+    });
+  expect(await retenu()).toBe(true);
+  await expect(resultat(page)).toHaveText('Carte prête.');
+  await expect(consigne).toHaveCount(0);
+  expect(await retenu()).toBe(false);
+  expect((await journal(page)).flashs).toHaveLength(1);
+  await expect(ligneRecap(page, STEAMI)).toContainText('v0.50.0 → v0.75.0');
+});
+
+test('a board that is not a STeaMi: refused, nothing done, not in the series', async ({ page }) => {
+  await ouvrir(page, { numeroSerie: '9900000000000001', version: 'v0.50.0' });
+  await bouton(page, 'Commencer la série').click();
+  await expect(resultat(page)).toContainText('Carte non STeaMi');
+  await expect(page.locator('tr[data-carte]')).toHaveCount(0);
+  const j = await journal(page);
+  expect(j.flashs).toHaveLength(0);
+  expect(j.radios).toBe(0);
+});
+
+test('an older DAPLink: guided steps, nothing else, then the same board goes on', async ({
+  page,
+}) => {
+  await ouvrir(page, { daplink: DAPLINK_ANCIEN, version: 'v0.50.0' });
+  await bouton(page, 'Commencer la série').click();
+  await expect(etapesDaplink(page)).toBeVisible();
+  // The steps take the focus, to be read.
+  await expect(etapesDaplink(page)).toBeFocused();
+  await expect(
+    etapesDaplink(page).getByRole('link', { name: 'Télécharger le firmware' }),
+  ).toHaveAttribute('href', /daplink\/firmware\.bin$/);
+  // No way to skip the DAPLink.
+  await expect(page.getByRole('button', { name: /Passer|Plus tard/ })).toHaveCount(0);
+  await expect(page.locator('[data-ligne="pile"]')).toContainText('en attente du DAPLink');
+  await expect(page.locator('[data-ligne="micropython"]')).toContainText('en attente du DAPLink');
+  expect((await journal(page)).flashs).toHaveLength(0);
+  await capturer(page, '2-daplink');
+
+  // The teacher updates the DAPLink: the board leaves, comes back.
+  await page.evaluate((d) => {
+    window.__carte.debrancher();
+    window.__carte.changer({ daplink: d });
+    window.__carte.rebrancher();
+  }, DAPLINK_EPINGLE);
+  await bouton(page, 'Reconnecter la carte').click();
+  await expect(resultat(page)).toHaveText('Carte prête.');
+  expect((await journal(page)).flashs).toHaveLength(1);
+  await expect(ligneRecap(page, STEAMI)).toContainText('2026-11-25.3 → 2026-11-29.5');
+  await expect(ligneRecap(page, STEAMI)).toContainText('prête');
+});
+
+test('another board plugged after the DAPLink steps: the first is « inachevée : DAPLink », the new one is prepared (Review Focus 2)', async ({
+  page,
+}) => {
+  await ouvrir(page, { daplink: DAPLINK_ANCIEN });
+  await bouton(page, 'Commencer la série').click();
+  await expect(etapesDaplink(page)).toBeVisible();
+  await page.evaluate(
+    ({ numero, d }) => {
+      window.__carte.debrancher();
+      window.__carte.changer({ numeroSerie: numero, daplink: d });
+      window.__carte.rebrancher();
+    },
+    { numero: AUTRE_STEAMI, d: DAPLINK_EPINGLE },
+  );
+  await bouton(page, 'Reconnecter la carte').click();
+  await expect(resultat(page)).toHaveText('Carte prête.');
+  await expect(page.getByRole('heading', { name: `Carte ${AUTRE_STEAMI}` })).toBeVisible();
+  await expect(ligneRecap(page, STEAMI)).toContainText('inachevée : DAPLink');
+  await expect(ligneRecap(page, AUTRE_STEAMI)).toContainText('prête');
+  await expect(page.locator('[data-compteur]')).toHaveText('2 cartes · 1 prête');
+  expect((await journal(page)).flashs).toHaveLength(0);
+  await capturer(page, '4-serie');
+});
+
+test('FUS 1.1: set aside, DapLink-EasyFlash; the summary is copied and downloaded', async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await ouvrir(page, { radio: { fus: [1, 1, 0], pile: [1, 13, 0] }, version: 'v0.50.0' });
+  await bouton(page, 'Commencer la série').click();
+  await expect(resultat(page)).toContainText('Carte à mettre de côté. DapLink-EasyFlash');
+  await expect(ligneRecap(page, STEAMI)).toContainText(
+    'à mettre de côté : DapLink-EasyFlash (FUS 1.1.0 trop ancien)',
+  );
+  expect((await journal(page)).flashs).toHaveLength(0);
+  await capturer(page, '3-de-cote');
+
+  await bouton(page, 'Copier').click();
+  await expect(page.getByText('Récapitulatif copié.')).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toContain(
+    `${STEAMI} : à mettre de côté : DapLink-EasyFlash`,
+  );
+  const [telechargement] = await Promise.all([
+    page.waitForEvent('download'),
+    bouton(page, 'Télécharger en CSV').click(),
+  ]);
+  expect(telechargement.suggestedFilename()).toBe('preparation-cartes.csv');
+});
+
+test('keyboard: the series starts from the keyboard, and « Retour à l’éditeur » goes back', async ({
+  page,
+}) => {
+  await ouvrir(page);
+  await bouton(page, 'Commencer la série').focus();
+  await page.keyboard.press('Enter');
+  await expect(resultat(page)).toHaveText('Carte prête.');
+  await bouton(page, 'Connecter une carte').focus();
+  await page.keyboard.press('Shift+Tab');
+  await expect(page.getByRole('link', { name: 'Retour à l’éditeur' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('tab', { name: 'main.py' })).toBeVisible();
+});
+
+test('leaving during the DAPLink steps: return disabled, confirmed leave makes the board « inachevée », then it is resumed (review I2)', async ({
+  page,
+}) => {
+  await ouvrir(page, { daplink: DAPLINK_ANCIEN });
+  await bouton(page, 'Commencer la série').click();
+  await expect(etapesDaplink(page)).toBeVisible();
+  await expect(bouton(page, 'Retour à l’éditeur')).toBeDisabled();
+  await expect(
+    page.getByText('Finir la carte en cours avant de revenir à l’éditeur.'),
+  ).toBeVisible();
+  await capturer(page, '5-retour-bloque');
+
+  // Declined: stays.
+  page.once('dialog', (d) => d.dismiss());
+  await page.evaluate(() => {
+    window.location.hash = '';
+  });
+  await expect(etapesDaplink(page)).toBeVisible();
+  await expect(page).toHaveURL(/#preparer$/);
+
+  // Confirmed: the editor, and the board « inachevée : DAPLink ».
+  page.once('dialog', (d) => d.accept());
+  await page.evaluate(() => {
+    window.location.hash = '';
+  });
+  await expect(page.getByRole('tab', { name: 'main.py' })).toBeVisible();
+  await page.evaluate(() => {
+    window.location.hash = '#preparer';
+  });
+  await expect(ligneRecap(page, STEAMI)).toContainText('inachevée : DAPLink');
+  await expect(ligneRecap(page, STEAMI)).toContainText('2026-11-25.3 → ?');
+  await expect(page.getByRole('link', { name: 'Retour à l’éditeur' })).toBeVisible();
+
+  // Plugged back: resumed, and said so.
+  await bouton(page, 'Connecter une carte').click();
+  await expect(
+    page.getByText('Cette carte est déjà dans le récapitulatif (inachevée : DAPLink)'),
+  ).toBeVisible();
+  await expect(etapesDaplink(page)).toBeVisible();
+});
+
+test('during an installation, the address cannot leave #preparer', async ({ page }) => {
+  await ouvrir(page, { version: 'v0.50.0', dureeFlash: 3000 });
+  await bouton(page, 'Commencer la série').click();
+  await expect(page.getByText(/ne pas débrancher la carte/)).toBeVisible();
+  let dialogue = false;
+  page.on('dialog', (d) => {
+    dialogue = true;
+    d.dismiss();
+  });
+  await page.evaluate(() => {
+    window.location.hash = '';
+  });
+  await expect(page).toHaveURL(/#preparer$/);
+  await expect(page.getByText(/ne pas débrancher la carte/)).toBeVisible();
+  await expect(resultat(page)).toHaveText('Carte prête.');
+  expect(dialogue).toBe(false);
+});

@@ -1180,3 +1180,243 @@ h2.section-titre {
   flex-shrink: 0;
   white-space: nowrap;
 }
+
+/* « Préparer les cartes » (#preparer) */
+
+.application.preparer {
+  height: auto;
+  min-height: 100%;
+}
+
+.preparer-titre {
+  margin: 0;
+  padding-left: 16px;
+  border-left: 1px solid var(--bordure);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.lien-retour {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}
+
+.lien-retour:focus-visible {
+  outline: 2px solid var(--accent-texte);
+  outline-offset: 2px;
+}
+
+.retour-bloque {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.retour-bloque .preparer-note {
+  max-width: 220px;
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.preparer-corps {
+  width: 100%;
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.preparer-corps > section {
+  padding: 16px 20px;
+  background: var(--surface);
+  border: 1px solid var(--bordure);
+  border-radius: 8px;
+}
+
+.preparer-corps p {
+  margin: 0 0 10px;
+  line-height: 1.5;
+}
+
+.preparer-effacement {
+  padding: 8px 12px;
+  border-radius: 6px;
+  background: var(--alerte-fond);
+  color: var(--alerte-encre);
+}
+
+.preparer-erreur {
+  padding: 8px 12px;
+  border-radius: 6px;
+  background: #fde8e8;
+  color: #8a1c1c;
+}
+
+.preparer-note {
+  color: var(--gris);
+  font-size: 13px;
+}
+
+.preparer-actions,
+.recapitulatif-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.preparer-titre-section {
+  margin: 0 0 12px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.lignes-preparation {
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+}
+
+.ligne-preparation {
+  display: flex;
+  gap: 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--surface-douce);
+}
+
+.ligne-preparation-nom {
+  flex: 0 0 120px;
+  font-weight: 600;
+}
+
+.ligne-preparation-version {
+  color: var(--gris);
+  font-family: var(--police-code);
+  font-size: 13px;
+}
+
+.ligne-preparation-a-jour .ligne-preparation-etat,
+.ligne-preparation-fait .ligne-preparation-etat {
+  color: #0b5a33;
+}
+
+.ligne-preparation-a-mettre-a-jour .ligne-preparation-etat,
+.ligne-preparation-en-cours .ligne-preparation-etat,
+.ligne-preparation-de-cote .ligne-preparation-etat {
+  color: var(--alerte-encre);
+}
+
+.ligne-preparation-echec .ligne-preparation-etat {
+  color: #8a1c1c;
+}
+
+.ne-pas-debrancher {
+  padding: 8px 12px;
+  border-left: 4px solid var(--accent);
+  background: var(--accent-fond);
+  font-weight: 600;
+}
+
+.etapes-daplink,
+.question-preparation {
+  margin: 12px 0;
+  padding: 12px 16px;
+  border: 1px solid var(--bordure);
+  border-left: 4px solid var(--accent);
+  border-radius: 6px;
+  background: var(--surface);
+}
+
+.etapes-daplink:focus-visible,
+.question-preparation:focus-visible {
+  outline: 2px solid var(--accent-texte);
+  outline-offset: 2px;
+}
+
+.etapes-daplink ol {
+  margin: 0 0 10px;
+  padding-left: 20px;
+  line-height: 1.5;
+}
+
+.etapes-daplink li + li {
+  margin-top: 6px;
+}
+
+.etapes-daplink a {
+  color: var(--accent-texte);
+  font-weight: 600;
+}
+
+.resultat {
+  font-weight: 600;
+}
+
+.resultat-prete {
+  color: #0b5a33;
+}
+
+.resultat-echec {
+  color: #8a1c1c;
+}
+
+.resultat-a-mettre-de-cote,
+.resultat-inachevee,
+.resultat-refusee {
+  color: var(--alerte-encre);
+}
+
+.recapitulatif-entete {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.compteur {
+  color: var(--gris);
+  font-weight: 500;
+}
+
+.recapitulatif-defilement {
+  overflow-x: auto;
+  margin-bottom: 12px;
+}
+
+.recapitulatif table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.recapitulatif th,
+.recapitulatif td {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--surface-douce);
+  text-align: left;
+  vertical-align: top;
+}
+
+.recapitulatif thead th {
+  border-bottom: 2px solid var(--accent);
+  color: var(--gris);
+  font-weight: 600;
+}
+
+.recapitulatif tbody th,
+.recapitulatif tbody td:not(:last-child) {
+  white-space: nowrap;
+}
+
+.recapitulatif tbody th {
+  font-family: var(--police-code);
+  font-weight: 500;
+}
+
+.recapitulatif-avis {
+  color: var(--gris);
+}
