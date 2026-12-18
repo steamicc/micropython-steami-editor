@@ -1,8 +1,8 @@
 import { TEXTES } from '../textes/fr.mjs';
 import { NomProjet } from './NomProjet.jsx';
 
-// The board's round screen with its two eyes: the same file as the favicon.
-const LOGO = `${import.meta.env.BASE_URL}favicon.svg`;
+// The board's outline (croco pads, Jacdac, round screen): the favicon keeps the screen alone.
+const LOGO = `${import.meta.env.BASE_URL}logo.svg`;
 
 const CADRE = (
   <rect
