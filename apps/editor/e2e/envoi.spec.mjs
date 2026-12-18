@@ -862,9 +862,9 @@ test.describe('typing in the console', () => {
     await taper(page, '1+1');
     await taper(page, '2+2');
     await saisie(page).fill('en cours');
-    await bouton(page, 'Afficher ou masquer la console').click();
+    await bouton(page, 'Afficher ou masquer le panneau du bas').click();
     await expect(saisie(page)).toHaveCount(0);
-    await bouton(page, 'Afficher ou masquer la console').click();
+    await bouton(page, 'Afficher ou masquer le panneau du bas').click();
     await expect(saisie(page)).toHaveValue('en cours');
     await saisie(page).press('ArrowUp');
     await expect(saisie(page)).toHaveValue('2+2');
@@ -883,7 +883,7 @@ test.describe('typing in the console', () => {
     await page.keyboard.press('Control+Alt+b');
     for (const nom of [
       'Afficher ou masquer le panneau de gauche',
-      'Afficher ou masquer la console',
+      'Afficher ou masquer le panneau du bas',
       'Afficher ou masquer le panneau de droite',
     ]) {
       await expect(bouton(page, nom)).toHaveAttribute('aria-pressed', 'true');
@@ -904,7 +904,7 @@ test.describe('typing in the console', () => {
       await interrompre();
       await expect(sortie(page)).toContainText(/KeyboardInterrupt: \n>>> $/);
       await expect(bouton(section(page), TEXTES.carteLire)).toBeEnabled();
-      await bouton(page, 'Effacer').click();
+      await bouton(page, 'Effacer la console').click();
     }
   });
 

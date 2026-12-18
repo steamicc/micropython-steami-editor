@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { TEXTES } from '../src/textes/fr.mjs';
 
 const BOUTON_GAUCHE = 'Afficher ou masquer le panneau de gauche';
-const BOUTON_BAS = 'Afficher ou masquer la console';
+const BOUTON_BAS = 'Afficher ou masquer le panneau du bas';
 const BOUTON_DROITE = 'Afficher ou masquer le panneau de droite';
 const LECTURE_SEULE = TEXTES.projetOuvertAilleurs;
 const ENREGISTRE = 'Enregistré dans ce navigateur seulement';

@@ -54,7 +54,12 @@ export function Console({
       <span className="console-note">
         {cache ? TEXTES.consoleEnPause : enCours && TEXTES.consoleProgramme}
       </span>
-      <button type="button" className="bouton bouton-discret bouton-petit" onClick={onEffacer}>
+      <button
+        type="button"
+        className="bouton bouton-discret bouton-petit"
+        aria-label={TEXTES.consoleEffacerNom}
+        onClick={onEffacer}
+      >
         {TEXTES.consoleEffacer}
       </button>
     </div>

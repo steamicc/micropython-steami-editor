@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 
 const BOUTON_GAUCHE = 'Afficher ou masquer le panneau de gauche';
-const BOUTON_BAS = 'Afficher ou masquer la console';
+const BOUTON_BAS = 'Afficher ou masquer le panneau du bas';
 const BOUTON_DROITE = 'Afficher ou masquer le panneau de droite';
 
 test.beforeEach(async ({ page }) => {
@@ -80,7 +80,10 @@ test('each layout button names its shortcut in its title', async ({ page }) => {
     'title',
     /Ctrl\+B/,
   );
-  await expect(page.getByRole('button', { name: BOUTON_BAS })).toHaveAttribute('title', /Ctrl\+J/);
+  await expect(page.getByRole('button', { name: BOUTON_BAS })).toHaveAttribute(
+    'title',
+    'Panneau du bas (Ctrl+J)',
+  );
   await expect(page.getByRole('button', { name: BOUTON_DROITE })).toHaveAttribute(
     'title',
     /Ctrl\+Alt\+B/,
