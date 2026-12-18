@@ -8,14 +8,27 @@ import { resynchroniser } from './resynchro.mjs';
 // Faux transport DAP.js : la file du DAPLink contient d'abord les réponses
 // orphelines, puis, après chaque commande écrite, sa réponse (1er octet : le
 // numéro de la commande).
+// retardes : nombre de commandes dont la réponse n'arrive qu'à l'écriture
+// suivante (DAPLink lent, réponse après le délai d'attente).
 class FauxTransport {
-  constructor({ orphelines = [], muet = false, panneOuverture = null } = {}) {
+  constructor({ orphelines = [], muet = false, panneOuverture = null, retardes = 0 } = {}) {
     this.file = orphelines.map((id) => new DataView(new Uint8Array([id, 0]).buffer));
     this.muet = muet;
     this.panneOuverture = panneOuverture;
+    this.retardes = retardes;
+    this.enRetard = [];
     this.ouvert = false;
     this.fermetures = 0;
     this.ecrits = [];
+    // Lectures USB lancées (transferIn), et celles qui attendent une réponse.
+    this.lectures = 0;
+    this.attentes = [];
+  }
+
+  livrer(reponse) {
+    const attente = this.attentes.shift();
+    if (attente) attente(reponse);
+    else this.file.push(reponse);
   }
 
   async open() {
@@ -25,12 +38,25 @@ class FauxTransport {
 
   async write(donnees) {
     this.ecrits.push([...donnees]);
-    if (!this.muet) this.file.push(new DataView(new Uint8Array([donnees[0], 0x02]).buffer));
+    if (this.muet) return;
+    for (const reponse of this.enRetard.splice(0)) this.livrer(reponse);
+    const reponse = new DataView(new Uint8Array([donnees[0], 0x02]).buffer);
+    if (this.retardes > 0) {
+      this.retardes -= 1;
+      this.enRetard.push(reponse);
+    } else {
+      this.livrer(reponse);
+    }
   }
 
+  // Comme transferIn : chaque lecture lancée prend la prochaine réponse, même
+  // si personne ne l'attend plus. Rien ne vient : elle reste en attente.
   read() {
+    this.lectures += 1;
     if (this.file.length) return Promise.resolve(this.file.shift());
-    return new Promise(() => {}); // rien ne vient : la lecture USB reste en attente
+    return new Promise((resolve) => {
+      this.attentes.push(resolve);
+    });
   }
 
   async close() {
@@ -57,6 +83,34 @@ test('resynchroniser : jette plusieurs réponses orphelines', async () => {
   const t = new FauxTransport({ orphelines: [0x83, 0x08, 0x11] });
   assert.deepEqual(await resynchroniser(t), { synchronisee: true, jetees: 3 });
   assert.equal(t.file.length, 0);
+});
+
+test('resynchroniser : neuf réponses orphelines, toutes jetées (issue #88)', async () => {
+  const t = new FauxTransport({ orphelines: Array(9).fill(0x83) });
+  assert.deepEqual(await resynchroniser(t), { synchronisee: true, jetees: 9 });
+  assert.equal(t.file.length, 0, 'plus rien dans la file pour DAP.js');
+});
+
+test('resynchroniser : réponse après le délai, DAP_Info renvoyé et les deux réponses lues', async () => {
+  const t = new FauxTransport({ retardes: 1 });
+  assert.deepEqual(await resynchroniser(t, { delaiMs: 5 }), { synchronisee: true, jetees: 0 });
+  assert.deepEqual(t.ecrits, [
+    [0x00, 0x04],
+    [0x00, 0x04],
+  ]);
+  assert.equal(t.file.length, 0, 'aucune réponse à DAP_Info laissée à DAP.js');
+  assert.equal(t.attentes.length, 0, 'aucune lecture USB perdue ni laissée en attente');
+  assert.equal(t.lectures, 2, 'la lecture restée en attente est reprise, pas doublée');
+});
+
+test('resynchroniser : DAPLink muet, DAP_Info renvoyé au plus relances fois', async () => {
+  const t = new FauxTransport({ muet: true });
+  assert.deepEqual(await resynchroniser(t, { delaiMs: 5, relances: 2 }), {
+    synchronisee: false,
+    jetees: 0,
+  });
+  assert.equal(t.ecrits.length, 3);
+  assert.equal(t.lectures, 1, 'une seule lecture USB, reprise à chaque attente');
 });
 
 test('resynchroniser : au plus lecturesMax lectures, puis abandon', async () => {
