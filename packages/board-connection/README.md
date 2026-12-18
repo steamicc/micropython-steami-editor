@@ -15,6 +15,9 @@ re-exports all of them.
 - `carte`: the shared connection to the board (WebUSB, DAP.js, serial reading, flashing).
 - `carte-logique`: pure helpers for the connection (messages, board status, progress, line buffer).
 - `daplink`: detection of the DAPLink version and of the update to offer.
+- `etapes-daplink`: the steps of the guided DAPLink update (the browser cannot flash it), as
+  pieces of text (`{ texte }`, `{ fort }`, `{ code }`, `{ lien, texte }`) that each host renders;
+  host words in `etapesDaplink(libelles)`: `telecharger`, `derniereEtape`, `depannage`.
 - `resynchro`: recovery of a DAPLink that lost sync with the host.
 - `repl`: the MicroPython raw REPL over the serial port.
 - `deroulement`: the "try on the board" sequence for MicroPython (firmware check, install, run, stop).
