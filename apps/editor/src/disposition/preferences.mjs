@@ -19,7 +19,7 @@ export const PREFERENCES_DEFAUT = Object.freeze({
 });
 
 const PANNEAUX = ['gauche', 'bas', 'droite'];
-export const ONGLETS_BAS = ['console', 'courbes'];
+export const ONGLETS_BAS = ['console', 'courbes', 'analyseur'];
 
 function copieDefaut() {
   return { ...PREFERENCES_DEFAUT, tailles: { ...PREFERENCES_DEFAUT.tailles } };

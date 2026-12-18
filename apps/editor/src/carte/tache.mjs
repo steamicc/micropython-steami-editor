@@ -34,7 +34,7 @@ export async function relireListe({ repl, changer }, apres) {
   }
 }
 
-// type: 'envoi', 'liste', 'lecture' or 'suppression'.
+// type: 'envoi', 'liste', 'lecture', 'suppression' or 'capture'.
 // travail({ repl, jeton, changer, dire, noter, remplace, continuer }) gives
 // { message } or { erreur }, shown at the end; { programme } when a program was
 // followed (see redemarrerEtSuivre); { boucle } when it restarts in a loop; nothing when it was stopped. An error it

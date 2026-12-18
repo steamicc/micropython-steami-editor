@@ -20,7 +20,8 @@ export function differee() {
 // back in order. version: what steami.version gives; muette: no
 // MicroPython. sortie: what the board prints after a restart. radio: what the
 // reading of the radio prints (radio-repl.mjs), null for a MicroPython without
-// stm.rfcore_fw_version.
+// stm.rfcore_fw_version. captures: [{ sortie, erreur, arrete }], one per capture script run
+// (sortie: printed, erreur: the traceback, arrete: ended by Arreter).
 export function fauxRepl({
   fichiers = {},
   dossiers = [],
@@ -31,7 +32,9 @@ export function fauxRepl({
   sortie = '',
   reparationRatee = false,
   radio = null,
+  captures = [],
 } = {}) {
+  const sorties = [...captures];
   const flash = new Map(Object.entries(fichiers));
   const journal = [];
   const vraiNom = (nom) => [...flash.keys()].find((n) => n.toLowerCase() === nom.toLowerCase());
@@ -94,6 +97,14 @@ export function fauxRepl({
     // The only code of its own that a file action runs (its Python is tried in
     // sauvegarde.test.mjs).
     async executer(code, { surSortie = () => {} } = {}) {
+      // A capture script (analyseur/script.mjs): the next output of `captures`.
+      if (code.includes('LA:DEBUT')) {
+        await avant('capturer');
+        journal.push('capturer');
+        const { sortie: texte = '', erreur = null, arrete = false } = sorties.shift() ?? {};
+        if (texte) surSortie(texte);
+        return { erreur, arrete };
+      }
       if (code.includes('stm.rfcore_fw_version')) {
         journal.push('radio');
         if (radio === null)

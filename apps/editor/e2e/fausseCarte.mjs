@@ -8,6 +8,8 @@
 // file), dureeEcriture (ms, to write one piece of a file), placeFlash (bytes
 // that /flash can hold), autonome (main.py starts when the board is connected),
 // dureeDemarrage (ms, during which a board that starts hears nothing).
+// captures: [text] what the capture script (LA:DEBUT in its code) prints, one text
+// per capture (the last one is repeated); dureeCapture (ms) how long it takes.
 // /flash is FAT: the case of the names does not count. Stricter than the
 // board on purpose: its FAT lets a file be renamed over another one, which it
 // replaces; here that is refused, for the editor must never count on it.
@@ -25,7 +27,7 @@
 // The normal REPL follows shared/readline/readline.c
 // and shared/runtime/pyexec.c: only the characters from 32 to 126 are kept.
 // window.__carte: { journal: { codes, flashs, connexions, lectures, ecritures,
-// demarrages, melanges, commandes, resets }, fichiers() (what /flash holds), dossier()
+// demarrages, melanges, commandes, resets, captures, capturesFinies }, fichiers() (what /flash holds), dossier()
 // (the current directory), debrancher(),
 // rebrancher(), echouer() (the program that runs ends on a Python error),
 // finir() (main.py ends), changer(options) (another board, or the same one
@@ -56,6 +58,8 @@ export function installerFausseCarte(page, options = {}) {
     periodeBoucle: 150,
     muette: false,
     fichiers: {},
+    captures: [],
+    dureeCapture: 0,
     ...options,
   });
 }
@@ -82,6 +86,8 @@ function simuler(options) {
     commandes: [],
     resets: 0,
     radios: 0,
+    captures: 0,
+    capturesFinies: 0,
   };
   const encodeur = new TextEncoder();
   const appareil = {
@@ -449,6 +455,20 @@ function simuler(options) {
       return finir(sortie);
     }
     if (commandeFlash(code)) return undefined;
+    if (code.includes('LA:DEBUT')) {
+      journal.captures += 1;
+      const sortie = etat.captures[Math.min(journal.captures, etat.captures.length) - 1] ?? '';
+      const texte = sortie.replace(/\r?\n/g, '\r\n');
+      // Ctrl-C ends the wait, as KeyboardInterrupt does in the script.
+      if (etat.dureeCapture) {
+        return plusTard(() => {
+          journal.capturesFinies += 1;
+          return finir(texte);
+        }, etat.dureeCapture);
+      }
+      journal.capturesFinies += 1;
+      return finir(texte);
+    }
     if (code.includes('_ecrire_ram()')) {
       const [, nom, ouverture] = /open\('\/ram\/([^']+)', '(\w+)'\)/.exec(code);
       const morceau = depuisBase64(/a2b_base64\('([^']*)'\)/.exec(code)[1]);

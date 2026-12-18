@@ -22,6 +22,7 @@ import {
   signalerPerte,
 } from './essai.mjs';
 import { avecReprise, surveillerBoucle } from './boucle.mjs';
+import { capturer } from './capture.mjs';
 import { envoyerSurCarte } from './envoi.mjs';
 import { lireDeLaCarte, listerCarte, supprimerDeLaCarte, toutLire } from './fichiersCarte.mjs';
 import { carteVerifiee } from './firmware.mjs';
@@ -163,6 +164,22 @@ export function useCarte() {
     await carte.connecter(ID_EDITEUR, URLS.dapjs);
     suivreConnexion(suivi, carte);
   }, []);
+  // The logic analyser: the last capture that worked stays until the next one.
+  const [analyse, setAnalyse] = useState({ capture: null, enCours: false });
+  const captureEnCours = useRef(false);
+  const capturerAnalyse = useCallback(async (reglages) => {
+    if (captureEnCours.current) return;
+    captureEnCours.current = true;
+    setAnalyse((a) => ({ ...a, enCours: true }));
+    try {
+      // The errors are shown by MessagesCarte; a failed capture keeps the last good one.
+      const { valeur } = await capturer(reglages, dependances);
+      setAnalyse((a) => ({ capture: valeur ?? a.capture, enCours: false }));
+    } finally {
+      captureEnCours.current = false;
+      setAnalyse((a) => (a.enCours ? { ...a, enCours: false } : a));
+    }
+  }, []);
   const deconnecter = useCallback(() => deconnecterCarte({ carte, session }), []);
   const effacerConsole = useCallback(() => {
     journal.vider();
@@ -200,6 +217,7 @@ export function useCarte() {
     repondre: session.repondre,
     effacerConsole,
     fichiers: ACTIONS_FICHIERS,
+    analyseur: { capturer: capturerAnalyse, ...analyse },
     saisie: {
       texte: ligne.texte,
       onTexte: (texte) => setLigne((l) => ({ ...l, texte: nettoyer(texte) })),

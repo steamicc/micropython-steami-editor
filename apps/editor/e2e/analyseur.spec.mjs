@@ -1,0 +1,204 @@
+// The Analyseur logique tab of the bottom panel: a capture of port A pins,
+// drawn as timing diagrams, measured between two cursors.
+import { expect, test } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
+import { ATTENTE_FRONT_S } from '../src/analyseur/script.mjs';
+import { TEXTES } from '../src/textes/fr.mjs';
+import { installerFausseCarte } from './fausseCarte.mjs';
+
+const bouton = (page, name) => page.getByRole('button', { name, exact: true });
+const onglet = (page, name) => page.getByRole('tab', { name, exact: true });
+const cases = (page) =>
+  page.getByRole('group', { name: TEXTES.analyseurBroches }).getByRole('checkbox');
+const chronogramme = (page, broche) => page.getByRole('img', { name: new RegExp(`^${broche}\\b`) });
+const graduation = (page) => page.locator('.analyseur-graduation');
+
+// What the capture script prints: n samples of 1 kHz PWM at 25 % on the first
+// pin (period 100 samples at 100 kHz), one nibble per sample, low one first.
+function capturePwm(n = 10000) {
+  const niveau = (i) => (i % 100 < 25 ? 1 : 0);
+  const octets = Buffer.alloc((n + 1) >> 1);
+  for (let i = 0; i < n; i += 2) octets[i >> 1] = niveau(i) | (niveau(i + 1) << 4);
+  const lignes = [];
+  for (let i = 0; i < octets.length; i += 3072) {
+    lignes.push(octets.subarray(i, i + 3072).toString('base64'));
+  }
+  return `LA:DEBUT ${n} 0\n${lignes.join('\n')}\nLA:FIN\n`;
+}
+
+async function ouvrir(page, options = {}) {
+  await installerFausseCarte(page, { captures: [capturePwm()], ...options });
+  await page.goto('/');
+  await expect(page.getByRole('tab', { name: 'main.py' })).toBeVisible();
+  await onglet(page, TEXTES.ongletAnalyseur).click();
+}
+
+async function capturer(page) {
+  await bouton(page, TEXTES.analyseurCapturer).click();
+  await expect(chronogramme(page, 'P1')).toBeVisible();
+}
+
+// Clicks the timing diagram of P1 at this fraction of its width.
+async function cliquer(page, fraction, modifiers = []) {
+  const svg = chronogramme(page, 'P1');
+  const boite = await svg.boundingBox();
+  await svg.click({ position: { x: boite.width * fraction, y: boite.height / 2 }, modifiers });
+}
+
+test('before the first capture: what to do, the 3.3 V reminder and the settings', async ({
+  page,
+}) => {
+  await ouvrir(page);
+  await expect(page.getByRole('heading', { name: TEXTES.analyseurVideTitre })).toBeVisible();
+  await expect(page.getByText(TEXTES.analyseurVideTexte)).toBeVisible();
+  await expect(page.getByText(TEXTES.analyseurTension)).toBeVisible();
+  await expect(cases(page)).toHaveCount(8);
+  await expect(page.getByRole('checkbox', { name: /^P1\b/ })).toBeChecked();
+  await expect(page.getByRole('checkbox', { checked: true })).toHaveCount(1);
+  const frequence = page.getByLabel(TEXTES.analyseurFrequence);
+  await expect(frequence.locator('option:checked')).toHaveText('100 kHz');
+  const duree = page.getByLabel(TEXTES.analyseurDuree);
+  await expect(duree).toHaveValue('10000');
+  await expect(duree.locator('option:checked')).toHaveText('100 ms');
+  await expect(page.getByLabel(TEXTES.analyseurDeclenchement)).toHaveValue('');
+  await expect(bouton(page, TEXTES.analyseurCapturer)).toBeEnabled();
+  await expect(bouton(page, TEXTES.analyseurTelecharger)).toHaveCount(0);
+});
+
+test('no more than 4 pins can be checked', async ({ page }) => {
+  await ouvrir(page);
+  for (const nom of ['P3', 'P4', 'P5']) {
+    await page.getByRole('checkbox', { name: new RegExp(`^${nom}\\b`) }).check();
+  }
+  await expect(page.getByRole('checkbox', { checked: true })).toHaveCount(4);
+  const cinquieme = page.getByRole('checkbox', { name: /^P7\b/ });
+  await expect(cinquieme).toBeDisabled();
+  await cinquieme.click({ force: true });
+  await expect(cinquieme).not.toBeChecked();
+  await expect(page.getByRole('checkbox', { checked: true })).toHaveCount(4);
+});
+
+test('Capturer draws one timing diagram per pin and tells what was captured', async ({ page }) => {
+  await ouvrir(page);
+  await capturer(page);
+  await expect(page.getByRole('img')).toHaveCount(1);
+  await expect(page.getByText(/10\s000 échantillons à 100 kHz \(100 ms\)\./)).toBeVisible();
+  await expect(page.getByText(TEXTES.analyseurTension)).toBeVisible();
+  await expect(page.getByRole('heading', { name: TEXTES.analyseurVideTitre })).toHaveCount(0);
+  expect(await page.evaluate(() => window.__carte.journal.captures)).toBe(1);
+});
+
+test('a click places A, Maj+click places B: the time between them and the duty cycle', async ({
+  page,
+}) => {
+  // 200 samples (2 periods) over the width: a pixel is far less than a sample.
+  await ouvrir(page, { captures: [capturePwm(200)] });
+  await capturer(page);
+  await expect(page.getByText(TEXTES.analyseurAide)).toBeVisible();
+  // One whole period, from sample 50 to sample 150.
+  await cliquer(page, 0.25);
+  await cliquer(page, 0.75, ['Shift']);
+  await expect(page.getByText(/^A 0,500 ms$/)).toBeVisible();
+  await expect(page.getByText(/^B 1,500 ms$/)).toBeVisible();
+  await expect(
+    page.getByText(TEXTES.analyseurMesure('1,000 ms', '1,00 kHz'), { exact: true }),
+  ).toBeVisible();
+  await expect(page.getByText(TEXTES.analyseurRapport('P1', '25'), { exact: true })).toBeVisible();
+});
+
+test('Zoom avant then Tout voir change then bring back the time scale', async ({ page }) => {
+  await ouvrir(page);
+  await capturer(page);
+  const avant = await graduation(page).textContent();
+  await expect(bouton(page, TEXTES.analyseurToutVoir)).toBeDisabled();
+  await bouton(page, TEXTES.analyseurZoomAvant).click();
+  await expect(graduation(page)).not.toHaveText(avant);
+  await bouton(page, TEXTES.analyseurToutVoir).click();
+  await expect(graduation(page)).toHaveText(avant);
+});
+
+test('Télécharger (CSV) gives a CSV named after the project', async ({ page }) => {
+  await ouvrir(page);
+  await capturer(page);
+  const telechargement = page.waitForEvent('download');
+  await bouton(page, TEXTES.analyseurTelecharger).click();
+  const fichier = await telechargement;
+  expect(fichier.suggestedFilename()).toBe('Sans titre-analyseur.csv');
+  const texte = await readFile(await fichier.path(), 'utf8');
+  expect(texte.startsWith('\uFEFF')).toBe(true);
+  expect(texte.slice(1).split('\r\n')[0]).toBe('temps (ms);P1');
+});
+
+test('no edge on the trigger pin: the message says what to do', async ({ page }) => {
+  await ouvrir(page, { captures: ['LA:AUCUN_FRONT\n'] });
+  await page.getByLabel(TEXTES.analyseurDeclenchement).selectOption({
+    label: TEXTES.analyseurFront('P1', 1),
+  });
+  await bouton(page, TEXTES.analyseurCapturer).click();
+  await expect(page.getByText(TEXTES.analyseurAucunFront('P1', ATTENTE_FRONT_S))).toBeVisible();
+  await expect(page.getByRole('img')).toHaveCount(0);
+});
+
+test('the capture and the settings outlive the tab and the hidden panel', async ({ page }) => {
+  await ouvrir(page, { dureeCapture: 300 });
+  await page.getByLabel(TEXTES.analyseurFrequence).selectOption({ label: '10 kHz' });
+  await page.getByLabel(TEXTES.analyseurDuree).selectOption('5000');
+  await page.getByRole('checkbox', { name: /^P3\b/ }).check();
+  await bouton(page, TEXTES.analyseurCapturer).click();
+  await expect(page.getByText(TEXTES.analyseurEnCours)).toBeVisible();
+  await expect(bouton(page, TEXTES.analyseurCapturer)).toBeDisabled();
+  // Left during the capture: it ends while another tab is shown.
+  await onglet(page, TEXTES.ongletConsole).click();
+  await expect.poll(() => page.evaluate(() => window.__carte.journal.capturesFinies)).toBe(1);
+  await onglet(page, TEXTES.ongletAnalyseur).click();
+  const verifier = async () => {
+    await expect(chronogramme(page, 'P1')).toBeVisible();
+    await expect(chronogramme(page, 'P3')).toBeVisible();
+    await expect(page.getByLabel(TEXTES.analyseurFrequence).locator('option:checked')).toHaveText(
+      '10 kHz',
+    );
+    await expect(page.getByLabel(TEXTES.analyseurDuree)).toHaveValue('5000');
+    await expect(page.getByRole('checkbox', { checked: true })).toHaveCount(2);
+  };
+  await verifier();
+  await page.keyboard.press('Control+j');
+  await expect(chronogramme(page, 'P1')).toHaveCount(0);
+  await page.keyboard.press('Control+j');
+  await verifier();
+});
+
+test('the tab chosen stays after the page is reloaded', async ({ page }) => {
+  await ouvrir(page);
+  await page.reload();
+  await expect(onglet(page, TEXTES.ongletAnalyseur)).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('heading', { name: TEXTES.analyseurVideTitre })).toBeVisible();
+});
+
+test('while a program runs: Capturer is disabled and the text says to stop it first', async ({
+  page,
+}) => {
+  await ouvrir(page);
+  await onglet(page, TEXTES.ongletConsole).click();
+  await bouton(page, TEXTES.connecter).click();
+  await expect(page.locator('.etat-carte')).toHaveText('Carte connectée');
+  await page.locator('.cm-content').fill("while True: print('tour')");
+  await bouton(page, 'Essayer').click();
+  await expect(page.getByRole('region', { name: 'Sortie du programme' })).toContainText('tour');
+  await onglet(page, TEXTES.ongletAnalyseur).click();
+  const capturerBouton = bouton(page, TEXTES.analyseurCapturer);
+  await expect(capturerBouton).toBeDisabled();
+  await expect(page.getByText(TEXTES.analyseurProgrammeTourne)).toBeVisible();
+  await expect(capturerBouton).toHaveAccessibleDescription(TEXTES.analyseurProgrammeTourne);
+});
+
+test('a capture waiting for an edge says which one', async ({ page }) => {
+  await ouvrir(page, { dureeCapture: 1500 });
+  await expect(page.getByText(TEXTES.analyseurAttenteFront('P1', 1))).toHaveCount(0);
+  await page.getByLabel(TEXTES.analyseurDeclenchement).selectOption({
+    label: TEXTES.analyseurFront('P1', 1),
+  });
+  await bouton(page, TEXTES.analyseurCapturer).click();
+  await expect(
+    page.getByRole('status').filter({ hasText: TEXTES.analyseurAttenteFront('P1', 1) }),
+  ).toBeVisible();
+});
