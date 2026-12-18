@@ -6,8 +6,13 @@
   --bordure-champ: #d5d9e0;
   --encre: #15171c;
   --gris: #5b6270;
-  --accent: #1d4ed8;
-  --accent-fond: #eef3ff;
+  /* STeaMi yellow, as on steami.cc and the wiki. On white it only reaches 1.7:1:
+     text and focus outlines use --accent-texte (5.1:1), and the text on a
+     yellow fill is dark. */
+  --accent: #ffbf23;
+  --accent-survol: #f2ae0c;
+  --accent-texte: #916700;
+  --accent-fond: #fff5cc;
   --console-fond: #101216;
   --console-encre: #e6e8ec;
   --alerte-fond: #fff4e5;
@@ -42,7 +47,7 @@ button {
 
 button:focus-visible,
 [tabindex]:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--accent-texte);
   outline-offset: 2px;
 }
 
@@ -142,7 +147,7 @@ button:focus-visible,
   width: 220px;
   min-width: 0;
   padding: 0 8px;
-  border: 1px solid var(--accent);
+  border: 1px solid var(--accent-texte);
   border-radius: 6px;
   font: inherit;
   font-weight: 600;
@@ -379,9 +384,12 @@ button:focus-visible,
 }
 
 .poignee:hover,
-.poignee[data-separator='active'],
-.poignee:focus-visible {
+.poignee[data-separator='active'] {
   background: var(--accent);
+}
+
+.poignee:focus-visible {
+  background: var(--accent-texte);
 }
 
 .colonne {
@@ -428,7 +436,7 @@ button:focus-visible,
   display: inline-flex;
   align-items: center;
   min-height: var(--cible);
-  color: var(--accent);
+  color: var(--accent-texte);
   font-weight: 500;
 }
 
@@ -693,7 +701,7 @@ button:focus-visible,
 }
 
 .fichier-action:hover:not(:disabled) {
-  color: var(--accent);
+  color: var(--accent-texte);
   text-decoration: underline;
 }
 
@@ -829,10 +837,15 @@ h2.section-titre {
   margin-top: 16px;
 }
 
+/* As the buttons of steami.cc: yellow, dark text and border. */
 .bouton-principal {
-  border: 1px solid var(--accent);
+  border: 1px solid var(--encre);
   background: var(--accent);
-  color: #ffffff;
+  color: var(--encre);
+}
+
+.bouton-principal:hover:not(:disabled, [aria-disabled='true']) {
+  background: var(--accent-survol);
 }
 
 .bouton-principal:disabled,
@@ -1001,7 +1014,7 @@ h2.section-titre {
 }
 
 .saisie-champ:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--accent-texte);
   outline-offset: -1px;
 }
 
@@ -1130,7 +1143,7 @@ h2.section-titre {
   padding: 1px 6px;
   border-radius: 10px;
   background: var(--accent-fond);
-  color: var(--accent);
+  color: var(--accent-texte);
   font-size: 12px;
   font-weight: 500;
 }

@@ -80,7 +80,7 @@ const ligneErreur = StateField.define({
 
 const THEME = EditorView.theme({
   '&': { height: '100%', fontSize: '14px', backgroundColor: '#ffffff', color: '#15171c' },
-  '&.cm-focused': { outline: '2px solid #1d4ed8', outlineOffset: '-2px' },
+  '&.cm-focused': { outline: '2px solid #916700', outlineOffset: '-2px' },
   '.cm-scroller': { fontFamily: "'JetBrains Mono', ui-monospace, monospace", lineHeight: '24px' },
   '.cm-content': { padding: '16px 0' },
   '.cm-gutters': {
@@ -89,8 +89,8 @@ const THEME = EditorView.theme({
     color: '#6b7280',
     borderRight: '1px solid #eef0f3',
   },
-  '.cm-activeLine': { backgroundColor: '#f6f8fc' },
-  '.cm-activeLineGutter': { backgroundColor: '#eef3ff', color: '#5b6270' },
+  '.cm-activeLine': { backgroundColor: '#fffbeb' },
+  '.cm-activeLineGutter': { backgroundColor: '#fff5cc', color: '#5b6270' },
   '.cm-ligne-erreur': { backgroundColor: '#fde8e8' },
 });
 
