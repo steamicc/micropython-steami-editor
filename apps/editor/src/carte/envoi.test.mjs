@@ -293,6 +293,21 @@ test('an older MicroPython: the install is offered, then the project is sent', a
   assert.equal(repl.flash.get('main.py'), 'import capteurs');
 });
 
+test('an older MicroPython, « Lancer sans mettre à jour »: the project is sent, nothing installed', async () => {
+  let flashe = false;
+  const { dependances, questions, repl, session } = preparerCarte({
+    ...fini,
+    reponse: 'sans-mise-a-jour',
+  });
+  repl.lireVersion = async () => 'v0.73.0';
+  dependances.carte.flasherFirmware = async () => (flashe = true);
+  await envoyerSurCarte(PROJET, dependances);
+  assert.equal(questions[0].donnees.raison, 'ancien');
+  assert.equal(flashe, false);
+  assert.equal(repl.flash.get('main.py'), 'import capteurs');
+  assert.equal(session.etat.installationReportee, true);
+});
+
 test('Arrêter during a write: that file ends, main.py is not written, and it is said', async () => {
   const attente = differee();
   const { dependances, repl, session } = preparerCarte({

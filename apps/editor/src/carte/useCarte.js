@@ -132,9 +132,15 @@ export function useCarte() {
     if (carte.etat.connectee || carteOccupee(etats)) return;
     // A new connection restarts the board: its state is unknown, the next
     // run starts from a reset, with a new REPL. The messages of the last run
-    // are over too.
+    // are over too, and so is « Lancer sans mettre à jour » (another board, maybe).
     session.oublierRepl();
-    session.retenir({ programmeLance: true, message: null, erreur: null, remis: null });
+    session.retenir({
+      programmeLance: true,
+      installationReportee: false,
+      message: null,
+      erreur: null,
+      remis: null,
+    });
     await carte.connecter(ID_EDITEUR, URLS.dapjs);
   }, []);
   const deconnecter = useCallback(() => deconnecterCarte({ carte, session }), []);

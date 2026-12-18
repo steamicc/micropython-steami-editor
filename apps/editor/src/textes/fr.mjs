@@ -211,6 +211,11 @@ export const TEXTES = {
   installationTitre: 'Installer MicroPython',
   installer: (version) => `Installer MicroPython ${version}`,
   copierFichiersCarte: 'Télécharger les fichiers de la carte d’abord',
+  lancerSansMiseAJour: 'Lancer sans mettre à jour',
+  sansMiseAJourExplication:
+    'Le programme peut aussi être lancé avec le MicroPython de la carte, sans rien effacer : certains modules plus récents risquent alors de manquer.',
+  firmwareAncien:
+    'MicroPython de la carte plus ancien que celui de l’éditeur : certains modules plus récents peuvent manquer. Pour le mettre à jour, déconnecter puis reconnecter la carte, et cliquer sur « Essayer ».',
   copieEnCours: (nom) => `Lecture de ${nom}…`,
   copiePreparation: 'Lecture des fichiers de la carte…',
   copieLancee: (nom) =>

@@ -5,7 +5,7 @@ import {
   messageSession,
 } from '@steamicc/board-connection/deroulement';
 import { TEXTES } from '../textes/fr.mjs';
-import { ID_EDITEUR, adapterTexte } from './essai.mjs';
+import { ID_EDITEUR, adapterTexte, avertissementFirmware } from './essai.mjs';
 
 const URL_REGLES_UDEV = 'https://wiki.steami.cc/docs/software/preparer/linux-udev';
 
@@ -32,6 +32,7 @@ export function MessagesCarte({ etatCarte, etatSession, children }) {
       ? null
       : erreurCarteAffichee(etatCarte, etatSession, ID_EDITEUR);
   const erreurCarte = adapterTexte(brute, tache);
+  const ancien = avertissementFirmware({ etatCarte, etatSession });
   const installe = etatSession.etape === 'installation' && etatCarte.occupee;
   const { valeur, texte } = affichageProgression(etatCarte.progression);
   return (
@@ -40,6 +41,7 @@ export function MessagesCarte({ etatCarte, etatSession, children }) {
       {/* Always there: a live region added with its text is not announced. */}
       <div aria-live="polite">
         {message && <p className="message-carte">{message}</p>}
+        {ancien && <p className="message-carte message-carte-avertissement">{ancien}</p>}
         {etatSession.remis && (
           <p className="message-carte">{TEXTES.carteRemis(etatSession.remis)}</p>
         )}

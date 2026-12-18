@@ -17,6 +17,7 @@ import {
   ID_EDITEUR,
   adapterTexte,
   arreterEssai,
+  avertissementFirmware,
   deconnecterCarte,
   dependancesEssai,
   essayerProjet,
@@ -26,6 +27,7 @@ import {
   replSuivi,
   statutBandeau,
 } from './essai.mjs';
+import { TEXTES } from '../textes/fr.mjs';
 
 const URLS = {
   dapjs: '/vendor/dap.umd.js',
@@ -194,6 +196,50 @@ test('an older MicroPython: the install of the pinned .bin is offered and run on
   await essayerProjet(PROJET, dependances);
   assert.equal(questions[0].donnees.raison, 'ancien');
   assert.ok(journal.includes(`flasherFirmware ${ID_EDITEUR} ${URLS.firmware}`));
+});
+
+test('an older MicroPython, « Lancer sans mettre à jour »: run without install, not asked again', async () => {
+  const { journal, questions, session, dependances } = preparer({
+    repl: { version: 'v0.73.0' },
+    reponse: 'sans-mise-a-jour',
+  });
+  assert.equal((await essayerProjet(PROJET, dependances)).fin, 'lance');
+  assert.equal(questions[0].donnees.raison, 'ancien');
+  assert.ok(!journal.some((l) => l.startsWith('flasherFirmware')));
+  assert.ok(journal.some((l) => l.startsWith('executer import capteurs')));
+  assert.equal(session.etat.installationReportee, true);
+  assert.equal((await essayerProjet(PROJET, dependances)).fin, 'lance');
+  assert.equal(questions.length, 1);
+});
+
+test('the warning of an older MicroPython: while the choice applies, on a connected board', () => {
+  const connectee = { ...ETAT_INITIAL, connectee: true };
+  const reportee = { ...SESSION_INITIALE, installationReportee: true };
+  assert.equal(
+    avertissementFirmware({ etatCarte: connectee, etatSession: reportee }),
+    TEXTES.firmwareAncien,
+  );
+  assert.equal(
+    avertissementFirmware({ etatCarte: connectee, etatSession: SESSION_INITIALE }),
+    null,
+  );
+  assert.equal(avertissementFirmware({ etatCarte: ETAT_INITIAL, etatSession: reportee }), null);
+});
+
+test('Déconnecter forgets « Lancer sans mettre à jour »: the question comes back', async () => {
+  const { carte, questions, session, dependances } = preparer({
+    repl: { version: 'v0.73.0' },
+    reponse: 'sans-mise-a-jour',
+  });
+  await essayerProjet(PROJET, dependances);
+  carte.deconnecter = () => {
+    carte.etat = { ...carte.etat, connectee: false };
+    return Promise.resolve();
+  };
+  await deconnecterCarte({ carte, session });
+  assert.equal(session.etat.installationReportee, false);
+  await essayerProjet(PROJET, dependances);
+  assert.equal(questions.length, 2);
 });
 
 test('Arrêter stops the program that runs', async () => {

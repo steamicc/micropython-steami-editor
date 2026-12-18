@@ -595,6 +595,12 @@ button:focus-visible,
   color: #8a1c1c;
 }
 
+/* An older MicroPython kept on purpose: a reminder, not an error. */
+.message-carte-avertissement {
+  background: var(--alerte-fond);
+  color: var(--alerte-encre);
+}
+
 .progression {
   display: flex;
   align-items: center;
