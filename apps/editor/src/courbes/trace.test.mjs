@@ -66,3 +66,44 @@ test('polylignes: valeur isolee et fenetre', () => {
   });
   assert.deepEqual(l, ['20,20']);
 });
+
+test('polylignes: fenetre de largeur nulle, aucun NaN', () => {
+  const l = polylignes(serie([5], [3]), { de: 5, a: 5, min: 2, max: 4 });
+  assert.equal(l.length, 1);
+  assert.ok(!l[0].includes('NaN'));
+});
+
+test('polylignes: plafond par colonne malgre les NaN', () => {
+  const n = 100000;
+  const t = Array.from({ length: n }, (_, i) => i);
+  const v = t.map((i) => (i % 2 ? NaN : i % 4 ? 1 : -1));
+  const l = polylignes(serie(t, v), { de: 0, a: n - 1, min: -2, max: 2 });
+  assert.ok(nbPoints(l) <= 2000);
+});
+
+test('echelle: constantes enormes et plage infinie', () => {
+  const f = { de: 0, a: 10 };
+  for (const vals of [[2 ** 60], [1e308, -1e308], [-1.7e308, 1.7e308], [1e308]]) {
+    const e = echelle(
+      [
+        serie(
+          vals.map((_, i) => i),
+          vals,
+        ),
+      ],
+      f,
+    );
+    assert.ok(Number.isFinite(e.min) && Number.isFinite(e.max) && e.min < e.max);
+  }
+});
+
+test('polylignes: echelle absente ou invalide', () => {
+  const s = serie([0, 1], [1, 2]);
+  assert.deepEqual(polylignes(s, { de: 0, a: 1, min: 0, max: 0 }), []);
+  assert.deepEqual(polylignes(s, { de: 0, a: 1, min: null, max: null }), []);
+  assert.deepEqual(polylignes(s, { de: 0, a: 1, min: NaN, max: 1 }), []);
+});
+
+test('fenetre: duree inconnue = defaut', () => {
+  assert.deepEqual(fenetre({ debut: 0, fin: 50000, duree: 'zzz' }), { de: 20000, a: 50000 });
+});
