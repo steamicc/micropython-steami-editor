@@ -39,6 +39,9 @@ function panneauDuRaccourci(e) {
   return null;
 }
 
+// The messages under the header.
+const SELECTEUR_MESSAGES = '.avis, .alerte, .lecture-seule, .conseil, .preliminaire';
+
 export function App() {
   const [prefs, setPrefs] = useState(() => lirePreferences());
   const racine = useRef(null);
@@ -201,11 +204,13 @@ export function App() {
     ecrirePreferences(suivantes);
   }
 
-  // The button closed goes away: the focus goes back to the container that
-  // listens to the shortcuts.
+  // A message closed from its button takes the focus with it: give it back to
+  // the container that listens to the shortcuts. A message that closes by
+  // itself leaves the focus where it is (the code being typed).
   function fermerMessage(fermer) {
+    const dansMessage = document.activeElement?.closest(SELECTEUR_MESSAGES);
     fermer();
-    racine.current?.focus();
+    if (dansMessage) racine.current?.focus();
   }
 
   function fermerConseil() {
