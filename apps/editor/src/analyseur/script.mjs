@@ -176,7 +176,11 @@ ${demarrage(declenchement)}        while mem32[CNDTR]:
         mem32[CCR] = 0
     finally:
         # Also stops the timer and the DMA on Ctrl-C or on a missing edge.
-        mem32[CR1] = 0; mem32[DIER] = 0; mem32[CCR] = 0
+        mem32[CR1] = 0; mem32[DIER] = 0
+        # The CCR fields are read-only while EN = 1: clear EN first, then
+        # write 0, or a single write leaves the channel configured.
+        mem32[CCR] &= ~1
+        mem32[CCR] = 0
     if flags & 8:
         print('LA:ERREUR_DMA', flags)
         return

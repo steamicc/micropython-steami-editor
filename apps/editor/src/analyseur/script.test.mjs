@@ -130,3 +130,11 @@ test('invalid options are refused', () => {
     assert.throws(() => scriptCapture({ ...base, ...r }), RangeError, JSON.stringify(r));
   }
 });
+
+test('the finally clears EN before resetting the DMA channel', () => {
+  const s = scriptCapture({ ...base, declenchement: { broche: 'P1', niveau: 0 } });
+  const fin = s.slice(s.indexOf('    finally:'));
+  const en = fin.indexOf('mem32[CCR] &= ~1');
+  assert.ok(en > 0, 'EN cleared in the finally');
+  assert.ok(fin.indexOf('mem32[CCR] = 0', en) > en, 'CCR written to 0 after EN is cleared');
+});
