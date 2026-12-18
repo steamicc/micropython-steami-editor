@@ -2,7 +2,13 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Bandeau } from './disposition/Bandeau.jsx';
 import { Disposition } from './disposition/Disposition.jsx';
 import { fermesApres, messageAffiche } from './disposition/messages.mjs';
-import { basculer, ecrirePreferences, lirePreferences } from './disposition/preferences.mjs';
+import { PanneauBas } from './disposition/PanneauBas.jsx';
+import {
+  basculer,
+  choisirOnglet,
+  ecrirePreferences,
+  lirePreferences,
+} from './disposition/preferences.mjs';
 import { ActionsProjet } from './projet/ActionsProjet.jsx';
 import { BoutonsCarte } from './carte/BoutonsCarte.jsx';
 import { Console } from './carte/Console.jsx';
@@ -17,6 +23,7 @@ import { Avis } from './code/Avis.jsx';
 import { Editeur } from './code/Editeur.jsx';
 import { ID_VOLET_CODE, Onglets, idOnglet } from './code/Onglets.jsx';
 import { PanneauFichiers } from './code/PanneauFichiers.jsx';
+import { Courbes } from './courbes/Courbes.jsx';
 import { erreurExpliquee } from './erreurs/explications.mjs';
 import { conseilDejaVu, marquerConseilVu } from './projet/conseil.mjs';
 import { FICHIER_PRINCIPAL } from './projet/projet.mjs';
@@ -504,15 +511,22 @@ function VueEditeur({ etatProjet, vus, onVus }) {
             </main>
           }
           bas={
-            <Console
-              generation={liaison.generation}
-              sortie={liaison.sortie}
-              traceback={traceback}
-              erreur={erreurAffichee}
-              onVoir={voirLigne}
-              enCours={programme}
-              onEffacer={liaison.effacerConsole}
-              saisie={{ etat: etatSaisie, ...liaison.saisie }}
+            <PanneauBas
+              onglet={prefs.ongletBas}
+              onChoisir={(onglet) => changer(choisirOnglet(prefs, onglet))}
+              console={
+                <Console
+                  generation={liaison.generation}
+                  sortie={liaison.sortie}
+                  traceback={traceback}
+                  erreur={erreurAffichee}
+                  onVoir={voirLigne}
+                  enCours={programme}
+                  onEffacer={liaison.effacerConsole}
+                  saisie={{ etat: etatSaisie, ...liaison.saisie }}
+                />
+              }
+              courbes={<Courbes courbes={liaison.courbes} nomProjet={projet?.nom ?? ''} />}
             />
           }
           droite={

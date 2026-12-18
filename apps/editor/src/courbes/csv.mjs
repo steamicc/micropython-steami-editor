@@ -4,7 +4,7 @@ import { nomDeTelechargement } from '../projet/archive.mjs';
 
 const BOM = '\uFEFF';
 
-function nomDeColonne({ graphique, serie }) {
+export function nomDeColonne({ graphique, serie }) {
   if (graphique === '') return serie;
   return graphique === serie ? graphique : `${graphique}.${serie}`;
 }

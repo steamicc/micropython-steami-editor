@@ -1,5 +1,7 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useContext, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { texteConsole } from '@steamicc/board-connection/deroulement';
+import { OutilsOnglet } from '../disposition/PanneauBas.jsx';
 import { EncartErreur } from '../erreurs/EncartErreur.jsx';
 import { TEXTES } from '../textes/fr.mjs';
 import { Saisie } from './Saisie.jsx';
@@ -12,7 +14,8 @@ const MARGE_PX = 8;
 // lines, which would slide under the eyes) until the reader comes back down.
 // An error that arrives ends this pause: the message under the code says to
 // read it here. generation changes when the console is emptied. The text comes
-// from above the layout (useCarte): hiding the console unmounts this component.
+// from above the layout (useCarte): hiding the console, or showing the curves
+// in its place (PanneauBas), unmounts this component.
 // saisie: the properties of the line typed for the board. erreur, onVoir: the
 // Python error explained (EncartErreur).
 export function Console({
@@ -44,17 +47,21 @@ export function Console({
     // The explanation makes the output smaller.
   }, [sortie, traceback, fige, erreur]);
   const vide = !sortie && !traceback;
+  // On the row of the tabs (PanneauBas), not above the output.
+  const outils = useContext(OutilsOnglet);
+  const entete = (
+    <div className="console-entete">
+      <span className="console-note">
+        {cache ? TEXTES.consoleEnPause : enCours && TEXTES.consoleProgramme}
+      </span>
+      <button type="button" className="bouton bouton-discret bouton-petit" onClick={onEffacer}>
+        {TEXTES.consoleEffacer}
+      </button>
+    </div>
+  );
   return (
-    <section className="console" aria-label={TEXTES.console}>
-      <div className="console-entete">
-        <span className="console-titre">{TEXTES.console}</span>
-        <span className="console-note">
-          {cache ? TEXTES.consoleEnPause : enCours && TEXTES.consoleProgramme}
-        </span>
-        <button type="button" className="bouton bouton-discret bouton-petit" onClick={onEffacer}>
-          {TEXTES.consoleEffacer}
-        </button>
-      </div>
+    <div className="console">
+      {outils ? createPortal(entete, outils) : entete}
       <EncartErreur erreur={erreur} onVoir={onVoir} />
       {/* Named and focusable to scroll with the keyboard; not role="log",
           which would read every line of a talkative program. */}
@@ -76,6 +83,6 @@ export function Console({
         {traceback && <span className="console-erreur">{texteConsole(traceback)}</span>}
       </pre>
       <Saisie {...saisie} />
-    </section>
+    </div>
   );
 }

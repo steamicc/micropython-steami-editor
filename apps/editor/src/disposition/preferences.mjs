@@ -1,4 +1,5 @@
-// Layout preferences (visible panels and their sizes), kept in localStorage.
+// Layout preferences (visible panels, their sizes and the tab of the bottom
+// panel), kept in localStorage.
 
 export const CLE_PREFERENCES = 'steami-editeur.disposition.v1';
 export const VERSION_PREFERENCES = 1;
@@ -14,9 +15,11 @@ export const PREFERENCES_DEFAUT = Object.freeze({
   bas: true,
   droite: true,
   tailles: Object.freeze({ gauche: 22, bas: null, droite: 26 }),
+  ongletBas: 'console',
 });
 
 const PANNEAUX = ['gauche', 'bas', 'droite'];
+export const ONGLETS_BAS = ['console', 'courbes'];
 
 function copieDefaut() {
   return { ...PREFERENCES_DEFAUT, tailles: { ...PREFERENCES_DEFAUT.tailles } };
@@ -45,6 +48,7 @@ export function lirePreferences(stockage = globalThis.localStorage) {
     );
   }
   if (prefs.tailles.bas === ANCIEN_BAS) prefs.tailles.bas = null;
+  if (ONGLETS_BAS.includes(brut.ongletBas)) prefs.ongletBas = brut.ongletBas;
   return prefs;
 }
 
@@ -59,4 +63,9 @@ export function ecrirePreferences(prefs, stockage = globalThis.localStorage) {
 export function basculer(prefs, panneau) {
   if (!PANNEAUX.includes(panneau)) throw new RangeError(`Panneau inconnu : ${panneau}`);
   return { ...prefs, [panneau]: !prefs[panneau] };
+}
+
+export function choisirOnglet(prefs, onglet) {
+  if (!ONGLETS_BAS.includes(onglet)) throw new RangeError(`Onglet inconnu : ${onglet}`);
+  return { ...prefs, ongletBas: onglet };
 }
