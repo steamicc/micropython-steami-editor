@@ -52,7 +52,18 @@ test('the frequency is taken from the options', () => {
 
 test('only the chosen pins are set as inputs', () => {
   const s = scriptCapture({ ...base, broches: ['P11', 'P1'] });
-  assert.deepEqual(s.match(/Pin\('P\d+', Pin\.IN\)/g), ["Pin('P11', Pin.IN)", "Pin('P1', Pin.IN)"]);
+  assert.deepEqual(s.match(/Pin\('P\d+', Pin\.IN(, Pin\.PULL_UP)?\)/g), [
+    "Pin('P11', Pin.IN, Pin.PULL_UP)",
+    "Pin('P1', Pin.IN)",
+  ]);
+});
+
+test('the button pins keep their pull-up, the others have no pull', () => {
+  const s = scriptCapture({ ...base, broches: ['P5', 'P1', 'P11'] });
+  assert.ok(s.includes("Pin('P5', Pin.IN, Pin.PULL_UP)"));
+  assert.ok(s.includes("Pin('P11', Pin.IN, Pin.PULL_UP)"));
+  assert.ok(s.includes("Pin('P1', Pin.IN)"));
+  assert.ok(!s.includes("Pin('P1', Pin.IN, Pin.PULL_UP)"));
 });
 
 test('the nibble bits follow the order of the pins', () => {

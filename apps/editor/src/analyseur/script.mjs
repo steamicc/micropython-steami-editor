@@ -13,14 +13,16 @@ export const BROCHES_PORT_A = [
   { nom: 'P10', bit: 6 },
   { nom: 'P11', bit: 8, note: 'bouton B' },
 ];
+const BOUTONS = ['P5', 'P11'];
 export const FREQUENCES = [1000, 10000, 100000, 1000000];
 export const FREQUENCE_DEFAUT = 100000;
 export const ECHANTILLONS = [2000, 5000, 10000, 20000];
 export const ECHANTILLONS_DEFAUT = 10000;
 export const ATTENTE_FRONT_S = 10;
 
-// Reads of GPIOA_IDR per call of the viper wait: about 10 to 15 cycles each,
-// so 30 to 50 ms at 64 MHz, after which Python sees a pending Ctrl-C.
+// Reads of GPIOA_IDR per call of the viper wait, after which Python sees a
+// pending Ctrl-C. Estimated at about 60 to 80 ms per call at 64 MHz: to be
+// measured on the board.
 const LECTURES_PAR_APPEL = 200000;
 // Bytes of packed samples per base64 line.
 const OCTETS_PAR_LIGNE = 3072;
@@ -124,7 +126,12 @@ function demarrage(declenchement) {
 export function scriptCapture({ broches, frequence, echantillons, declenchement = null } = {}) {
   verifier({ broches, frequence, echantillons, declenchement });
   const bits = broches.map(bitDe);
-  const entrees = broches.map((nom) => `Pin('${nom}', Pin.IN)`).join(', ');
+  // The buttons (P5, P11) rely on their pull-up: keep it during the capture.
+  const entrees = broches
+    .map((nom) =>
+      BOUTONS.includes(nom) ? `Pin('${nom}', Pin.IN, Pin.PULL_UP)` : `Pin('${nom}', Pin.IN)`,
+    )
+    .join(', ');
   const fonctions = ['_la_run', '_la_pack'];
   let attente = '';
   if (declenchement !== null) {
