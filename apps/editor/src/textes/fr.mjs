@@ -405,7 +405,7 @@ export const TEXTES = {
   lienChamp: 'Lien de partage',
   fichierNonReconnu:
     'Fichier non reconnu : choisir un fichier .py, .txt, .json ou .csv, ou un fichier .zip enregistré depuis cet éditeur.',
-  fichierRefuse: (nom, raison) => `Fichier « ${nom} » non ajouté : ${raison}`,
+  fichierRefuse: (nom, raison) => `Fichier « ${nom} » non ajouté. ${raison}`,
   fichierNonAjoute:
     'Le projet n’est pas encore prêt : le fichier n’a pas été ajouté. Réessayer dans un instant.',
   fichierIllisible: 'Ce fichier n’a pas pu être lu.',
