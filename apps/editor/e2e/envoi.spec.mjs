@@ -935,9 +935,7 @@ test.describe('typing in the console', () => {
     await expect(sortie(page)).toContainText('4');
   });
 
-  test('Ctrl-D while a program of Essayer runs stops it, then starts main.py', async ({
-    page,
-  }) => {
+  test('Ctrl-D while a program of Essayer runs stops it, then starts main.py', async ({ page }) => {
     await connecter(page, { fichiers: { 'main.py': "while True: print('tour')" } });
     await ecrire(page, "while True: print('essai')");
     await bouton(page, 'Essayer').click();
