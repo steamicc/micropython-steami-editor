@@ -45,7 +45,9 @@ for (const [type, message, titre, conseil] of [
 
 // The values of py/mperrno.h; the name only comes for the ones of moderrno.c.
 for (const [message, titre] of [
-  ['[Errno 19] ENODEV', /composant ne répond pas \(code 19, ENODEV\)/],
+  // Also what open() and os.listdir() give for a folder that is no disk.
+  ['[Errno 19] ENODEV', /^Composant absent ou chemin introuvable \(code 19, ENODEV\)$/],
+  ['19', /^Composant absent ou chemin introuvable \(code 19\)$/],
   ['[Errno 5] EIO', /composant ne répond pas \(code 5, EIO\)/],
   ['[Errno 110] ETIMEDOUT', /composant ne répond pas \(code 110, ETIMEDOUT\)/],
   ['110', /composant ne répond pas \(code 110\)/],
@@ -70,7 +72,9 @@ test('OSError with a text: the text, and no cause made up', () => {
 
 test('an error of a driver made from OSError keeps the code', () => {
   const r = expliquer({ type: 'BME280Error', message: '[Errno 19] ENODEV' });
-  assert.match(r.titre, /composant ne répond pas/);
+  assert.match(r.titre, /Composant absent ou chemin introuvable \(code 19, ENODEV\)/);
+  const eio = expliquer({ type: 'BME280Error', message: '[Errno 5] EIO' });
+  assert.match(eio.titre, /composant ne répond pas \(code 5, EIO\)/);
 });
 
 test('any other type: its name and its message', () => {
@@ -130,6 +134,20 @@ test('from main import x: main.py is not a module, and is not to be renamed', ()
   assert.doesNotMatch(conseil, /importé\.|renommer/i);
 });
 
+// Envoyer, main.py deleted from the board, then "import main" typed in the
+// console: Essayer has nothing to do with it.
+test('import main typed in the console: the advice of any missing module', () => {
+  for (const lancement of [essai, envoi]) {
+    const { titre, conseil } = erreurExpliquee({
+      traceConsole: TRACE('"<stdin>", line 1, in <module>', "ImportError: no module named 'main'"),
+      lancement,
+    });
+    assert.match(titre, /: main$/);
+    assert.doesNotMatch(conseil, /Essayer/);
+    assert.match(conseil, /orthographe du module/);
+  }
+});
+
 // Essayer, then Ctrl-D: /ram is gone.
 test('a module of the project that is no longer on the board: how to put it back', () => {
   const { conseil } = erreurExpliquee({
@@ -148,7 +166,7 @@ test('a module of the project that is no longer on the board: how to put it back
 
 test('the path of a file, for ENODEV only (extmod/vfs.c)', () => {
   const conseil = (message) => expliquer({ type: 'OSError', message }).conseil;
-  assert.match(conseil('[Errno 19] ENODEV'), /fichier.*chemin/);
+  assert.match(conseil('[Errno 19] ENODEV'), /branchement.*fichier.*chemin\.$/);
   assert.doesNotMatch(conseil('[Errno 5] EIO'), /chemin/);
 });
 

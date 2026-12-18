@@ -199,7 +199,7 @@ export const TEXTES = {
   deconnecter: 'Déconnecter',
   aideEssayerTitre: 'Que fait « Essayer » ?',
   aideEssayer:
-    'Essayer lance le programme en mémoire : il disparaît au redémarrage de la carte, et les fichiers de la carte ne changent pas.',
+    'Essayer lance le programme en mémoire : il disparaît au redémarrage de la carte. Essayer ne copie rien dans les fichiers de la carte ; seul le programme peut y écrire.',
   aideEssayerDonnees:
     'Si le projet contient un fichier .txt, .json ou .csv, le programme lit et écrit ses fichiers en mémoire, comme la console ensuite : un fichier écrit ainsi disparaît aussi au redémarrage.',
   reglesUdev: 'Linux : accès à la carte (wiki, nouvel onglet)',
@@ -334,6 +334,9 @@ export const TEXTES = {
       conseil:
         'Vérifier le branchement du composant, son adresse et les broches utilisées. S’il fait partie de la carte, vérifier que ce modèle de carte le possède, puis relancer le programme.',
     },
+    // ENODEV: a component that is missing, or a path outside the disks of the
+    // board (open('/mesures/a.csv'), os.listdir('/ram') after a restart).
+    introuvable: { titre: 'Composant absent ou chemin introuvable' },
     chemin: 'Si le programme ouvre un fichier, vérifier aussi son chemin.',
     absent: {
       titre: 'Fichier introuvable',

@@ -103,7 +103,8 @@ test('an error in a module of the board only: explained, without a link', async 
   await ouvrir(page);
   await tracer(page, ['"steami/capteurs.py", line 4, in lire'], 'OSError: [Errno 19] ENODEV');
   await essayer(page);
-  await expect(encart(page)).toContainText(T.muet.titre);
+  await expect(encart(page)).toContainText(`${T.introuvable.titre} (code 19, ENODEV)`);
+  await expect(encart(page)).toContainText(T.chemin);
   await expect(encart(page).getByRole('button')).toHaveCount(0);
 });
 
