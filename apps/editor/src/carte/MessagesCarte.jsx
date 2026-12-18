@@ -48,6 +48,7 @@ export function MessagesCarte({ etatCarte, etatSession, children }) {
         {tache?.principalConserve && (
           <p className="message-carte">{TEXTES.envoiPrincipalConserve}</p>
         )}
+        {tache?.dejaSurCarte && <p className="message-carte">{TEXTES.envoiDejaSurCarte}</p>}
         {erreur && <p className="message-carte message-carte-erreur">{erreur}</p>}
         {boucle && <p className="message-carte message-carte-erreur">{TEXTES.boucle}</p>}
         {erreurCarte && <p className="message-carte message-carte-erreur">{erreurCarte}</p>}

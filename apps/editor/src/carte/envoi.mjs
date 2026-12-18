@@ -57,10 +57,14 @@ const estVide = (texte) => texte.trim() === '';
 // - remplaces: [{ nom, octets }], the ones replaced by something else, with the
 //   names of the board;
 // - principalConserve: the main.py of the project is empty (a file of the board
-//   opened alone has such a one), the one of the board is not and must stay.
+//   opened alone has such a one), the one of the board is not and must stay;
+// - identiques: { nom: sha256 }, the files of the project that the board already
+//   has, under the same name and with the same bytes: nothing to write. A file
+//   the board could not be read is never one (the error stops the send).
 // connu(name): sha256 of what this project last sent there.
 export async function fichiersRemplaces(projet, repl, liste, { connu, continuer = () => true }) {
   const remplaces = [];
+  const identiques = {};
   let principalConserve = false;
   for (const { nom, contenu } of enOrdre(projet)) {
     // /flash is FAT: Capteurs.py and capteurs.py are the same file.
@@ -84,10 +88,13 @@ export async function fichiersRemplaces(projet, repl, liste, { connu, continuer 
       continue;
     }
     const surCarte = await empreinte(octets);
-    if (surCarte === connu(nom) || surCarte === (await empreinte(octetsDe(contenu)))) continue;
+    const duProjet = await empreinte(octetsDe(contenu));
+    // Under another case, it is written as before: the name changes on the board.
+    if (surCarte === duProjet && present.nom === nom) identiques[nom] = duProjet;
+    if (surCarte === connu(nom) || surCarte === duProjet) continue;
     remplaces.push({ nom: present.nom, octets });
   }
-  return { remplaces, principalConserve };
+  return { remplaces, principalConserve, identiques };
 }
 
 export async function envoyerSurCarte(projet, dependances, lancer) {
@@ -104,7 +111,9 @@ export async function envoyerSurCarte(projet, dependances, lancer) {
     vus.set(nom.toLowerCase(), nom);
   }
   let aEnvoyer = projet;
+  // noms: the files written; surCarte: the ones of the project on the board then.
   let noms = enOrdre(projet).map((f) => f.nom);
+  let surCarte = noms;
 
   async function travail(outils) {
     const { repl, jeton, changer, dire, noter, remplace, continuer } = outils;
@@ -126,12 +135,18 @@ export async function envoyerSurCarte(projet, dependances, lancer) {
       await relireListe(outils, err);
       return { erreur: `${texteErreur(err)} ${bilan()}` };
     }
-    const { remplaces, principalConserve } = compare;
-    if (principalConserve) {
-      const fichiers = projet.fichiers.filter((f) => f.nom !== FICHIER_PRINCIPAL);
-      aEnvoyer = { ...projet, fichiers };
-      noms = noms.filter((n) => n !== FICHIER_PRINCIPAL);
-      noter({ restants: noms, principalConserve });
+    const { remplaces, principalConserve, identiques } = compare;
+    if (principalConserve) surCarte = noms.filter((n) => n !== FICHIER_PRINCIPAL);
+    const dejaSurCarte = Object.keys(identiques).length > 0;
+    if (principalConserve || dejaSurCarte) {
+      const ecrits = (f) => surCarte.includes(f.nom) && !(f.nom in identiques);
+      aEnvoyer = { ...projet, fichiers: projet.fichiers.filter(ecrits) };
+      noms = surCarte.filter((n) => !(n in identiques));
+      noter({
+        restants: noms,
+        ...(principalConserve && { principalConserve }),
+        ...(dejaSurCarte && !noms.length && { dejaSurCarte: true }),
+      });
     }
     if (continuer() && remplaces.length) {
       changer({ etape: 'question', message: null });
@@ -143,6 +158,9 @@ export async function envoyerSurCarte(projet, dependances, lancer) {
       if (reponse !== 'oui') return { message: TEXTES.envoiAnnule };
       changer({ etape: 'programme' });
     }
+
+    // The board already has them: as if this send had written them.
+    for (const [nom, valeur] of Object.entries(identiques)) retenirEnvoi(ou, nom, valeur, stockage);
 
     let erreur = null;
     let suite = null;
@@ -163,7 +181,7 @@ export async function envoyerSurCarte(projet, dependances, lancer) {
         // change the files of the board.
         const { flash } = session.etat;
         noter({ programme: true, depuis: Date.now() });
-        session.retenir({ lancement: { ...ou, fichiers: noms, enMemoire: false } });
+        session.retenir({ lancement: { ...ou, fichiers: surCarte, enMemoire: false } });
         changer({
           message: noms.length ? TEXTES.envoiTermine : TEXTES.carteRedemarre,
           programmeParti: true,
@@ -182,7 +200,7 @@ export async function envoyerSurCarte(projet, dependances, lancer) {
       return { erreur: `${texteErreur(erreur)} ${bilan()}` };
     }
     // Arrêter, between two files.
-    if (noms.length && envoyes.length === noms.length)
+    if (surCarte.length && envoyes.length === noms.length)
       return { message: TEXTES.envoiCompletSansRedemarrage };
     await relireListe(outils);
     return { message: `${TEXTES.envoiArrete} ${bilan()}` };

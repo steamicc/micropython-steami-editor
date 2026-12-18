@@ -107,6 +107,7 @@ export const TEXTES = {
     `La carte garde une ancienne version de ${nom}, qu’elle n’a pas pu remettre en place après une écriture interrompue. Rien n’a été envoyé, pour ne pas la perdre. Télécharger puis supprimer un autre fichier de la carte pour faire de la place, puis réessayer.`,
   envoiDossier: (nom) =>
     `La carte contient un dossier nommé ${nom}, comme un fichier du projet : renommer ce fichier, puis réessayer.`,
+  envoiDejaSurCarte: 'La carte avait déjà les fichiers du projet : aucun n’a été réécrit.',
   envoiPrincipalConserve: 'Le fichier main.py du projet est vide : celui de la carte est conservé.',
   envoiDoublon: (a, b) =>
     `Envoi impossible : les noms ${a} et ${b} désignent le même fichier sur la carte. Renommer ou supprimer l’un des deux, puis réessayer.`,
