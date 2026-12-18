@@ -15,7 +15,10 @@ function lienAuDemarrage() {
   return lienDepart;
 }
 
-export function useProjet() {
+// actif: false while the tab has only shown #preparer, which neither opens the
+// last project nor takes its lock (another tab may be editing it); once true,
+// it stays so.
+export function useProjet(actif = true) {
   const [controleur] = useState(() =>
     creerControleur({
       suffixeCopie: TEXTES.suffixeCopie,
@@ -31,6 +34,7 @@ export function useProjet() {
   );
 
   useEffect(() => {
+    if (!actif) return undefined;
     // A readable link opens a new project; an unreadable one is told, and the
     // last project opens as usual.
     const lien = lienAuDemarrage();
@@ -42,9 +46,10 @@ export function useProjet() {
     return () => {
       controleur.arreter();
     };
-  }, [controleur]);
+  }, [controleur, actif]);
 
   useEffect(() => {
+    if (!actif) return undefined;
     const partir = () => controleur.surDepart();
     const siCache = () => {
       if (document.visibilityState === 'hidden') controleur.surCache();
@@ -61,7 +66,7 @@ export function useProjet() {
       window.removeEventListener('pageshow', revenir);
       document.removeEventListener('visibilitychange', siCache);
     };
-  }, [controleur]);
+  }, [controleur, actif]);
 
   useEffect(() => {
     // The tab must not close on unsaved work (nothing is asked when nothing was typed).
