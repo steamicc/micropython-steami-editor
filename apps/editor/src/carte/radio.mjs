@@ -42,9 +42,15 @@ const ETAT_VIDE = Object.freeze({
   fermes: Object.freeze([]),
 });
 
+// Time left to the reading of the radio (ms). It takes some tens of ms on the
+// V1c; a board that does not answer must not hold the first Essayer or Envoyer
+// of the student (the REPL of the package has no limit for code it runs).
+export const DELAI_RADIO_MS = 3000;
+
 // What the connection learnt of the board, for the lines. Each connection gets
 // a jeton: a reading that ends after the next connection is ignored.
-export function creerSuiviCarte(epingles) {
+// delaiRadio: the limit of the reading of the radio (lireRadioUneFois).
+export function creerSuiviCarte(epingles, { delaiRadio = DELAI_RADIO_MS } = {}) {
   let etat = ETAT_VIDE;
   let avertissements = [];
   const abonnes = new Set();
@@ -59,6 +65,7 @@ export function creerSuiviCarte(epingles) {
   }
   const courante = (jeton) => etat.connexion !== 0 && jeton === etat.connexion;
   return {
+    delaiRadio,
     get etat() {
       return etat;
     },
@@ -100,14 +107,35 @@ export function creerSuiviCarte(epingles) {
 
 // Reads the radio of the board, once per connection, with the REPL the
 // sequence holds (board at rest, raw REPL). Code of the editor (interne): it is
-// not the program of the student. lireRadio never rejects; it gives null on a
-// MicroPython without stm.rfcore_fw_version, or when the board does not answer.
-export async function lireRadioUneFois(suivi, repl, lire = lireRadio) {
+// not the program of the student. lireRadio gives null on a MicroPython without
+// stm.rfcore_fw_version, or when the board refuses. Past suivi.delaiRadio, the
+// reading is stopped (repl.arreter: Ctrl-C, then MicroPython back at rest, as
+// before any program): no line, and no other attempt for this connection. Never
+// rejects: the run goes on in every case.
+export async function lireRadioUneFois(suivi, repl, { lire = lireRadio } = {}) {
   const jeton = suivi?.radioALire() ?? null;
   if (jeton === null) return;
-  const lecture = await lire({
-    executer: (code, options) => repl.executer(code, { ...options, interne: true }),
+  const EXPIRE = Symbol('expire');
+  let minuterie = null;
+  const expire = new Promise((resoudre) => {
+    minuterie = setTimeout(() => resoudre(EXPIRE), suivi.delaiRadio);
   });
+  let lecture = null;
+  try {
+    const lue = lire({
+      executer: (code, options) => repl.executer(code, { ...options, interne: true }),
+    });
+    const resultat = await Promise.race([lue, expire]);
+    if (resultat === EXPIRE) {
+      lue.catch(() => {});
+      // Frees the REPL: the program of the student would wait behind it.
+      await repl.arreter();
+    } else lecture = resultat;
+  } catch {
+    lecture = null;
+  } finally {
+    clearTimeout(minuterie);
+  }
   suivi.noterRadio(jeton, lecture);
 }
 

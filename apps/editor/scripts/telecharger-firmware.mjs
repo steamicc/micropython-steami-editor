@@ -205,16 +205,41 @@ async function dejaLa(dossier, attendus) {
 }
 
 // Writes the files { name: Buffer | string } in a folder beside, then puts it
-// in the place of dossier: an error never leaves half a folder.
-async function remplacerDossier(dossier, fichiers) {
+// in the place of dossier: an error never leaves half a folder, nor the folder
+// beside (also in .gitignore, for a build killed meanwhile). ecrire: writeFile,
+// injectable for the tests.
+async function remplacerDossier(dossier, fichiers, ecrire = writeFile) {
   const provisoire = `${dossier}.part`;
   await rm(provisoire, { recursive: true, force: true });
-  await mkdir(provisoire, { recursive: true });
-  for (const [nom, contenu] of Object.entries(fichiers)) {
-    await writeFile(join(provisoire, nom), contenu);
+  try {
+    await mkdir(provisoire, { recursive: true });
+    for (const [nom, contenu] of Object.entries(fichiers)) {
+      await ecrire(join(provisoire, nom), contenu);
+    }
+  } catch (err) {
+    await rm(provisoire, { recursive: true, force: true });
+    throw err;
   }
   await rm(dossier, { recursive: true, force: true });
   await rename(provisoire, dossier);
+}
+
+// installation.hex is made of the pinned wb55_operator_no_end.hex followed by
+// the pinned stack: some start of an Intel HEX record (':') splits it into two
+// parts with the pinned sha256. The hash of the first part grows record by
+// record (one pass over the file).
+export function installationConforme(octets, fichiers) {
+  const premiere = createHash('sha256');
+  let debut = 0;
+  for (let i = 1; i < octets.length; i++) {
+    if (octets[i] !== 0x3a) continue;
+    premiere.update(octets.subarray(debut, i));
+    debut = i;
+    if (premiere.copy().digest('hex') === fichiers[OPERATEUR_SANS_FIN]) {
+      return empreinte(octets.subarray(i)) === fichiers[FICHIER_PILE];
+    }
+  }
+  return false;
 }
 
 // Puts the pinned DAPLink in dossier: firmware.bin and firmware.json. Returns
@@ -222,7 +247,7 @@ async function remplacerDossier(dossier, fichiers) {
 // (nothing is written).
 export async function preparerDaplink(
   epinglage,
-  { dossier, recuperer = fetch, journal = () => {} },
+  { dossier, recuperer = fetch, journal = () => {}, ecrire },
 ) {
   const pin = lireEpinglageDaplink(epinglage);
   const nom = `DAPLink ${pin.release}`;
@@ -239,10 +264,14 @@ export async function preparerDaplink(
     recuperer,
     journal,
   });
-  await remplacerDossier(dossier, {
-    'firmware.bin': octets,
-    'firmware.json': texteJson(firmwareDaplink(pin, octets.length)),
-  });
+  await remplacerDossier(
+    dossier,
+    {
+      'firmware.bin': octets,
+      'firmware.json': texteJson(firmwareDaplink(pin, octets.length)),
+    },
+    ecrire,
+  );
   journal(`${nom}: ${octets.length} bytes, sha256 checked`);
   return { telecharge: true };
 }
@@ -252,7 +281,7 @@ export async function preparerDaplink(
 // sha256 differs (nothing is written).
 export async function preparerPileRadio(
   epinglage,
-  { dossier, recuperer = fetch, journal = () => {} },
+  { dossier, recuperer = fetch, journal = () => {}, ecrire },
 ) {
   const pin = lireEpinglagePile(epinglage);
   const nom = `radio stack ${pin.release}`;
@@ -262,6 +291,7 @@ export async function preparerPileRadio(
     operateur &&
     installation &&
     empreinte(operateur) === pin.fichiers[OPERATEUR] &&
+    installationConforme(installation, pin.fichiers) &&
     (await dejaLa(dossier, { 'index.json': texteJson(indexPile(pin, empreinte(installation))) }))
   ) {
     journal(`${nom}: already there, sha256 checked`);
@@ -277,11 +307,15 @@ export async function preparerPileRadio(
     );
   }
   const assemblee = Buffer.concat([octets[OPERATEUR_SANS_FIN], octets[FICHIER_PILE]]);
-  await remplacerDossier(dossier, {
-    'operateur.hex': octets[OPERATEUR],
-    'installation.hex': assemblee,
-    'index.json': texteJson(indexPile(pin, empreinte(assemblee))),
-  });
+  await remplacerDossier(
+    dossier,
+    {
+      'operateur.hex': octets[OPERATEUR],
+      'installation.hex': assemblee,
+      'index.json': texteJson(indexPile(pin, empreinte(assemblee))),
+    },
+    ecrire,
+  );
   journal(`${nom}: sha256 checked`);
   return { telecharge: true };
 }

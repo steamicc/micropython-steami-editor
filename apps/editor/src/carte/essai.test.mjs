@@ -617,3 +617,32 @@ test('a mute board is not read: the install is asked, nothing runs', async () =>
   assert.ok(!journal.includes(`interne ${COMMANDE_RADIO}`));
   assert.equal(suivi.etat.radio, undefined);
 });
+
+test('a radio reading that does not answer: given up, and Essayer goes on', async () => {
+  const suivi = creerSuiviCarte(EPINGLES_CARTE, { delaiRadio: 20 });
+  suivi.connecter('0839000012345678');
+  let muette = null;
+  const p = preparer({
+    suivi,
+    repl: {
+      pendantInterne() {
+        muette = differee();
+        return muette.promesse;
+      },
+    },
+  });
+  const repl = p.dependances.creerRepl();
+  const arreter = repl.arreter;
+  repl.arreter = async () => {
+    muette?.resoudre({ erreur: null, arrete: true });
+    return arreter();
+  };
+  const { fin } = await essayerProjet(PROJET, p.dependances);
+  assert.equal(fin, 'lance');
+  assert.ok(
+    p.journal.indexOf('arreter') < p.journal.indexOf(`executer ${PROJET.fichiers[1].contenu}`),
+  );
+  assert.ok(p.journal.includes(`executer ${PROJET.fichiers[1].contenu}`));
+  assert.equal(suivi.etat.radio, null);
+  assert.deepEqual(suivi.avertissements, []);
+});

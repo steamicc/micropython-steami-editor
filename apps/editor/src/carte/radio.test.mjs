@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { COMMANDE_RADIO } from '@steamicc/board-connection/radio-repl';
 import {
+  DELAI_RADIO_MS,
   avertissementsCarte,
   creerSuiviCarte,
   lireRadioUneFois,
@@ -268,4 +269,60 @@ test('a DAPLink read that fails says nothing', async () => {
   carte.etat = { connectee: true };
   await suivreConnexion(suivi, carte);
   assert.deepEqual(suivi.avertissements, []);
+});
+
+// A board that never answers the reading: only arreter() ends it.
+function replMuet() {
+  const appels = [];
+  let finir = null;
+  return {
+    appels,
+    executer(code, options) {
+      appels.push({ code, interne: options.interne });
+      return new Promise((resoudre) => {
+        finir = resoudre;
+      });
+    },
+    async arreter() {
+      appels.push('arreter');
+      finir?.({ erreur: null, arrete: true });
+      return true;
+    },
+  };
+}
+
+test('a reading that does not end in time is given up: no line, never read again', async () => {
+  const suivi = creerSuiviCarte(EPINGLES, { delaiRadio: 20 });
+  suivi.connecter(STEAMI);
+  const repl = replMuet();
+  await lireRadioUneFois(suivi, repl);
+  assert.deepEqual(repl.appels, [{ code: COMMANDE_RADIO, interne: true }, 'arreter']);
+  assert.equal(suivi.etat.radio, null);
+  assert.deepEqual(suivi.avertissements, []);
+  await lireRadioUneFois(suivi, repl);
+  assert.equal(repl.appels.length, 2);
+});
+
+test('a reading that throws, or a stop that fails, gives no line', async () => {
+  const suivi = creerSuiviCarte(EPINGLES, { delaiRadio: 20 });
+  suivi.connecter(STEAMI);
+  const repl = replMuet();
+  repl.arreter = async () => {
+    throw new Error('USB');
+  };
+  await lireRadioUneFois(suivi, repl);
+  assert.equal(suivi.etat.radio, null);
+  const autre = creerSuiviCarte(EPINGLES);
+  autre.connecter(STEAMI);
+  await lireRadioUneFois(autre, repl, {
+    lire: async () => {
+      throw new Error('REPL');
+    },
+  });
+  assert.equal(autre.etat.radio, null);
+});
+
+test('the time limit of the radio reading is a few seconds', () => {
+  assert.ok(DELAI_RADIO_MS >= 1000 && DELAI_RADIO_MS <= 5000);
+  assert.equal(creerSuiviCarte(EPINGLES).delaiRadio, DELAI_RADIO_MS);
 });

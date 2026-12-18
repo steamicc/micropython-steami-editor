@@ -339,3 +339,57 @@ test('the page gets the DAPLink and radio stack pins in the format of the packag
     pile: { version: '1.20.0', secteurs: 20 },
   });
 });
+
+test('an installation.hex that is not made of the pinned files is rebuilt', async (t) => {
+  const dossier = join(await dossierTemporaire(t), 'pile-radio');
+  await preparerPileRadio(PIN_PILE, { dossier, recuperer: fauxFetchUrls(FICHIERS_PILE).recuperer });
+  // Another installation.hex, with an index.json that matches it: still refused.
+  const autre = Buffer.concat([SANS_FIN, Buffer.from(':autre pile\n')]);
+  await writeFile(join(dossier, 'installation.hex'), autre);
+  await writeFile(
+    join(dossier, 'index.json'),
+    `${JSON.stringify(indexPile(PIN_PILE, empreinte(autre)), null, 2)}\n`,
+  );
+  const { recuperer, appels } = fauxFetchUrls(FICHIERS_PILE);
+  const r = await preparerPileRadio(PIN_PILE, { dossier, recuperer });
+  assert.equal(r.telecharge, true);
+  assert.equal(appels.length, 3);
+  assert.deepEqual(
+    await readFile(join(dossier, 'installation.hex')),
+    Buffer.concat([SANS_FIN, PILE]),
+  );
+});
+
+test('a write that fails leaves no temporary folder, and the old files', async (t) => {
+  const racine = await dossierTemporaire(t);
+  const dossier = join(racine, 'daplink');
+  const ancien = Buffer.from('ancien daplink');
+  const pin = { release: '2026-11-25.3', sha256: empreinte(ancien) };
+  await preparerDaplink(pin, { dossier, recuperer: fauxFetch(ancien).recuperer });
+  const ecrire = async () => {
+    throw new Error('disque plein');
+  };
+  await assert.rejects(
+    preparerDaplink(DAPLINK, { dossier, recuperer: fauxFetch(BIN_DAPLINK).recuperer, ecrire }),
+    /disque plein/,
+  );
+  assert.deepEqual(await readdir(racine), ['daplink']);
+  assert.deepEqual(await readFile(join(dossier, 'firmware.bin')), ancien);
+});
+
+test('a radio stack write that fails leaves no temporary folder', async (t) => {
+  const racine = await dossierTemporaire(t);
+  const dossier = join(racine, 'pile-radio');
+  const ecrire = async () => {
+    throw new Error('disque plein');
+  };
+  await assert.rejects(
+    preparerPileRadio(PIN_PILE, {
+      dossier,
+      recuperer: fauxFetchUrls(FICHIERS_PILE).recuperer,
+      ecrire,
+    }),
+    /disque plein/,
+  );
+  assert.deepEqual(await readdir(racine), []);
+});
