@@ -1,0 +1,43 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { csvDesCourbes, nomDuCsv } from './csv.mjs';
+
+const v = (graphique, serie, valeur) => ({ graphique, serie, valeur });
+
+test('the csv holds one column per value and one row per line', () => {
+  const etat = {
+    debut: 1000,
+    lignes: [
+      { t: 1000, valeurs: [v('temp', 'temp', 24.31)] },
+      {
+        t: 1004,
+        valeurs: [v('accel', 'x', 0.018), v('accel', 'y', -0.004), v('accel', 'z', 1.002)],
+      },
+      { t: 1203, valeurs: [v('temp', 'temp', 24.33)] },
+      {
+        t: 1207,
+        valeurs: [v('accel', 'x', 0.021), v('accel', 'y', -0.007), v('accel', 'z', 0.998)],
+      },
+    ],
+  };
+  assert.equal(
+    csvDesCourbes(etat),
+    '\uFEFFtemps (s);temp;accel.x;accel.y;accel.z\r\n0,000;24,31;;;\r\n0,004;;0,018;-0,004;1,002\r\n0,203;24,33;;;\r\n0,207;;0,021;-0,007;0,998\r\n',
+  );
+});
+
+test('NaN is an empty cell and exponents are kept', () => {
+  const etat = {
+    debut: 5,
+    lignes: [{ t: 5, valeurs: [v('', 'a', NaN), v('', 'b', 1e-7)] }],
+  };
+  assert.equal(csvDesCourbes(etat), '\uFEFFtemps (s);a;b\r\n0,000;;1e-7\r\n');
+});
+
+test('an empty state gives only the header', () => {
+  assert.equal(csvDesCourbes({ debut: null, lignes: [] }), '\uFEFFtemps (s)\r\n');
+});
+
+test('the file is named after the project', () => {
+  assert.equal(nomDuCsv('Mesures de la salle'), 'Mesures de la salle-courbes.csv');
+});
