@@ -5,7 +5,12 @@ import { TEXTES } from '../textes/fr.mjs';
 import { creerSerie } from './serie.mjs';
 import { celluleVersion } from './recapitulatif.mjs';
 import { MESSAGE_DEBRANCHEE, MESSAGE_SANS_CARTE } from '@steamicc/board-connection/carte-logique';
-import { messageConnexion, preparerCarte, texteDaplink } from './preparation.mjs';
+import {
+  messageConnexion,
+  pastillePreparation,
+  preparerCarte,
+  texteDaplink,
+} from './preparation.mjs';
 
 const STEAMI = '0839000000000001';
 const AUTRE_STEAMI = '0839000000000002';
@@ -306,7 +311,9 @@ test('MicroPython silent: the radio is unknown, the parcours reads it, then Micr
   assert.equal(f.journal.codes.length, 0);
   assert.deepEqual(f.journal.flashs, ['/firmware/steami.bin']);
   assert.equal(r.versionsApres.pile, '1.20.0');
-  assert.equal(ligne(p.serie).avant.pile, null);
+  // Read by the parcours before it changes anything: the version before.
+  assert.equal(ligne(p.serie).avant.pile, '1.20.0');
+  assert.equal(ligne(p.serie).avant.micropython, TEXTES.versionAbsente);
 });
 
 test('MicroPython without stm.rfcore_fw_version: the parcours reads the radio', async () => {
@@ -685,4 +692,108 @@ test('« Laisser telle quelle »: the lines show what the summary knows, never �
     pile: { etat: 'a-jour', version: '1.20.0' },
     micropython: { etat: 'a-jour', version: 'v0.75.0' },
   });
+});
+
+test('MicroPython absent (another program): « absent » before, the stack read by the parcours is the one before (issue #81)', async () => {
+  const f = fausseCarte({ micropython: 'muette' });
+  const parcours = fauxParcours('fini', {
+    etape: 'fini',
+    versions: { pile: { version: '1.13.0' }, relue: '1.20.0' },
+  });
+  const p = preparer(f, { parcours });
+  const r = await p.resultat;
+  assert.equal(r.resultat, 'prete');
+  const l = ligne(p.serie);
+  assert.deepEqual(l.avant, {
+    daplink: '2026-11-29.5',
+    pile: '1.13.0',
+    micropython: TEXTES.versionAbsente,
+  });
+  assert.equal(celluleVersion(l, 'pile'), '1.13.0 → 1.20.0');
+  assert.equal(celluleVersion(l, 'micropython'), `${TEXTES.versionAbsente} → v0.75.0`);
+  const bilan = p.vues.find((v) => v.lignes?.micropython?.etat === 'a-installer');
+  assert.deepEqual(bilan.lignes.micropython, {
+    etat: 'a-installer',
+    version: TEXTES.versionAbsente,
+  });
+});
+
+test('the stack read by the parcours is shown as soon as it is read, during its install (issue #81)', async () => {
+  const f = fausseCarte({ micropython: 'muette' });
+  const parcours = fauxParcours('fini', {
+    etape: 'fini',
+    versions: { pile: { version: '1.13.0' }, relue: '1.20.0' },
+  });
+  let abonne = null;
+  parcours.abonner = (fn) => {
+    abonne = fn;
+    return () => {
+      abonne = null;
+    };
+  };
+  let pendant = null;
+  const verifier = parcours.verifier;
+  parcours.verifier = async (id, deps) => {
+    abonne?.({
+      ...ETAT_INITIAL_PILE,
+      etape: 'ecriture',
+      versions: { pile: { version: '1.13.0' } },
+    });
+    pendant = { avant: ligne(p.serie).avant.pile, vue: p.vues.at(-1) };
+    return verifier(id, deps);
+  };
+  const p = preparer(f, { parcours });
+  await p.resultat;
+  assert.equal(pendant.avant, '1.13.0');
+  assert.deepEqual(pendant.vue.lignes.pile, { etat: 'en-cours', version: '1.13.0' });
+});
+
+test('a stack already known from the bilan is kept as the one before (issue #81)', async () => {
+  const f = fausseCarte({ radio: { fus: [1, 2, 0], pile: [1, 13, 0] } });
+  const parcours = fauxParcours('fini', {
+    etape: 'fini',
+    versions: { pile: { version: '9.9.9' }, relue: '1.20.0' },
+  });
+  const p = preparer(f, { parcours });
+  await p.resultat;
+  assert.equal(ligne(p.serie).avant.pile, '1.13.0');
+  assert.equal(ligne(p.serie).avant.micropython, 'v0.75.0');
+});
+
+test('the header pill says the radio stack is installed during its step, whatever the board says (issue #81)', () => {
+  const pile = { etape: 'pile', installation: true };
+  assert.deepEqual(pastillePreparation(pile, 'televersement'), {
+    classe: 'televersement',
+    texte: TEXTES.installationPile,
+  });
+  assert.deepEqual(pastillePreparation(pile, 'connectee'), {
+    classe: 'televersement',
+    texte: TEXTES.installationPile,
+  });
+  assert.deepEqual(
+    pastillePreparation({ etape: 'micropython', installation: true }, 'televersement'),
+    {
+      classe: 'televersement',
+      texte: TEXTES.etatsCarte.televersement,
+    },
+  );
+  assert.deepEqual(pastillePreparation({ etape: 'pile', installation: false }, 'connectee'), {
+    classe: 'connectee',
+    texte: TEXTES.etatsCarte.connectee,
+  });
+  assert.deepEqual(pastillePreparation(null, 'deconnectee'), {
+    classe: 'deconnectee',
+    texte: TEXTES.etatsCarte.deconnectee,
+  });
+});
+
+test('a parcours that refuses at once (« occupe »): its old state is never the stack before (review of #81)', async () => {
+  const f = fausseCarte({ micropython: 'muette' });
+  const parcours = fauxParcours('occupe', {
+    etape: 'repos',
+    versions: { pile: { version: '1.13.0' }, relue: '1.20.0' },
+  });
+  const p = preparer(f, { parcours });
+  await p.resultat;
+  assert.equal(ligne(p.serie).avant.pile, null);
 });

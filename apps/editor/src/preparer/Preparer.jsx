@@ -25,7 +25,12 @@ import {
 import { TEXTES } from '../textes/fr.mjs';
 import { CarteEnCours } from './CarteEnCours.jsx';
 import { Recapitulatif } from './Recapitulatif.jsx';
-import { messageConnexion, preparerCarte, vueInitiale } from './preparation.mjs';
+import {
+  messageConnexion,
+  pastillePreparation,
+  preparerCarte,
+  vueInitiale,
+} from './preparation.mjs';
 import { creerSerie, stockageLocal } from './serie.mjs';
 
 const base = import.meta.env.BASE_URL;
@@ -304,7 +309,7 @@ export function Preparer() {
   }
 
   const absent = webusb ? null : TEXTES.carteInaccessible[navigateur];
-  const statut = statutBandeau(etatCarte, etatSession);
+  const pastille = pastillePreparation(vue, statutBandeau(etatCarte, etatSession));
   // The button to use again on this screen, in the message of the package.
   const action =
     question?.type === 'daplink'
@@ -334,9 +339,9 @@ export function Preparer() {
         </div>
         <h1 className="preparer-titre">{TEXTES.preparerTitre}</h1>
         <div className="bandeau-espace" />
-        <div className={`etat-carte etat-carte-${statut}`}>
+        <div className={`etat-carte etat-carte-${pastille.classe}`}>
           <span className="etat-carte-point" aria-hidden="true" />
-          {TEXTES.etatsCarte[statut]}
+          {pastille.texte}
         </div>
         {enCours ? (
           <span className="retour-bloque">

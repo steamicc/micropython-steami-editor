@@ -63,6 +63,8 @@ export const TEXTES = {
   ouvrir: 'Ouvrir',
   enregistrer: 'Enregistrer',
   partagerLien: 'Partager le lien',
+  // The pill of « Préparer les cartes » during the radio stack step.
+  installationPile: 'Installation de la pile radio…',
   etatsCarte: {
     deconnectee: 'Carte non connectée',
     connexion: 'Connexion à la carte…',
@@ -528,6 +530,7 @@ export const TEXTES = {
     lecture: 'lecture…',
     'a-jour': 'à jour',
     'a-mettre-a-jour': 'à mettre à jour',
+    'a-installer': 'à installer',
     inconnu: 'lue à l’étape de la pile radio',
     bloque: 'en attente du DAPLink',
     'en-cours': 'installation en cours…',
@@ -584,6 +587,9 @@ export const TEXTES = {
   },
   recapVide: 'Aucune carte pour l’instant.',
   versionInconnue: '?',
+  // MicroPython not found on the board (another program, Arduino for instance,
+  // or a MicroPython that does not answer).
+  versionAbsente: 'non trouvé',
   versionInchangee: (v) => `${v} (inchangée)`,
   versionReinstallee: (v) => `${v} → ${v} (réinstallée)`,
   // The versions in the text copied (« Copier »).
