@@ -1,0 +1,65 @@
+// The summary of a series of boards, as pure functions on the lines of
+// serie.mjs: a CSV to download and a text to copy.
+import { TEXTES } from '../textes/fr.mjs';
+
+export const ENTETE_CSV = [
+  'numero_serie',
+  'daplink_avant',
+  'daplink_apres',
+  'pile_avant',
+  'pile_apres',
+  'micropython_avant',
+  'micropython_apres',
+  'resultat',
+  'raison',
+].join(';');
+
+// A field containing ; " or a line break is quoted, its quotes doubled.
+function champ(valeur) {
+  const texte = valeur ?? '';
+  return /[;"\r\n]/.test(texte) ? `"${texte.replaceAll('"', '""')}"` : texte;
+}
+
+// Separator ;, rows ended by CRLF (RFC 4180; spreadsheets read it well), no
+// final line break. A missing version or reason is an empty field.
+export function versCsv(cartes) {
+  const lignes = cartes.map((c) =>
+    [
+      c.numeroSerie,
+      c.avant?.daplink,
+      c.apres?.daplink,
+      c.avant?.pile,
+      c.apres?.pile,
+      c.avant?.micropython,
+      c.apres?.micropython,
+      c.resultat,
+      c.raison,
+    ]
+      .map(champ)
+      .join(';'),
+  );
+  return [ENTETE_CSV, ...lignes].join('\r\n');
+}
+
+function libelle({ resultat, raison, etape }) {
+  const motif = raison || TEXTES.serieSansRaison;
+  switch (resultat) {
+    case 'prete':
+      return TEXTES.seriePrete;
+    case 'inachevee':
+      return etape
+        ? TEXTES.serieInachevee(TEXTES.serieEtapes[etape] ?? etape)
+        : TEXTES.serieInacheveeSansEtape;
+    case 'a-mettre-de-cote':
+      return TEXTES.serieAMettreDeCote(motif);
+    case 'echec':
+      return TEXTES.serieEchec(motif);
+    default:
+      return TEXTES.serieEnCours;
+  }
+}
+
+// One line per board, to copy: « A1 : prête ».
+export function versTexte(cartes) {
+  return cartes.map((c) => `${c.numeroSerie} : ${libelle(c)}`).join('\n');
+}

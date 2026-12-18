@@ -446,4 +446,12 @@ export const TEXTES = {
   redimensionner: 'Redimensionner le panneau',
   pied: 'Éditeur MicroPython STeaMi',
   versionEditeur: 'version',
+  serieEtapes: { daplink: 'DAPLink', pile: 'pile radio', micropython: 'MicroPython' },
+  serieEnCours: 'en cours',
+  seriePrete: 'prête',
+  serieInachevee: (etape) => `inachevée : ${etape}`,
+  serieInacheveeSansEtape: 'inachevée',
+  serieAMettreDeCote: (raison) => `à mettre de côté : ${raison}`,
+  serieEchec: (raison) => `échec : ${raison}`,
+  serieSansRaison: 'raison non précisée',
 };
