@@ -8,6 +8,7 @@ import { lireEnvoi, retenirEnvoi } from './envoisConnus.mjs';
 import { ID_EDITEUR } from './essai.mjs';
 import { empreinte } from './firmware.mjs';
 import { redemarrerEtSuivre } from './suivi.mjs';
+import { lireRadioUneFois } from './radio.mjs';
 import { listerFlash, seuleCopieDe } from './sauvegarde.mjs';
 import { lancerTache, relireListe, texteErreur } from './tache.mjs';
 
@@ -123,6 +124,9 @@ export async function envoyerSurCarte(projet, dependances, lancer) {
       TEXTES.envoiBilan({ envoyes, restants: noms.filter((n) => !envoyes.includes(n)) });
     noter({ envoyes: [], restants: noms });
     dire(TEXTES.envoiVerification);
+    // Once per connection: the board is at rest, MicroPython checked, and
+    // nothing is written yet (radio.mjs).
+    await lireRadioUneFois(dependances.suivi, repl);
 
     let compare;
     try {

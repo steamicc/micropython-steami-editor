@@ -28,6 +28,7 @@ import { carteVerifiee } from './firmware.mjs';
 import { HISTORIQUE_VIDE, ajouter, descendre, monter, proposer } from './historique.mjs';
 import { creerJournal, sessionAvecJournal } from './journal.mjs';
 import { lienSerie } from './lien.mjs';
+import { creerSuiviCarte, suivreConnexion } from './radio.mjs';
 import { etatNavigateur } from './navigateur.mjs';
 import { creerSaisie, nettoyer } from './saisie.mjs';
 
@@ -47,6 +48,11 @@ export const URLS = Object.freeze({
   firmware: `${base}firmware/${FIRMWARE.fichier}`,
 });
 
+// The DAPLink and the radio stack pinned (epinglage/daplink.json and
+// pile-radio.json, vite.config.mjs), and what each connection learns of the
+// board, for the lines under the code (radio.mjs).
+const suivi = creerSuiviCarte(__EPINGLES_CARTE__);
+
 // One REPL per connection, created through the session by the first action and
 // used by all of them.
 const nouveauRepl = () => {
@@ -64,6 +70,7 @@ const dependances = dependancesEssai({
   creerRepl: nouveauRepl,
   version: FIRMWARE.version,
   urls: URLS,
+  suivi,
 });
 
 const saisie = creerSaisie({ carte, session, journal, creerRepl: nouveauRepl });
@@ -108,6 +115,12 @@ export function useCarte() {
     if (partie || attend) signalerPerte(session);
   }, [etatCarte.connectee, etatSession]);
 
+  // A board connected (by « Connecter la carte » or by an action) gets its
+  // DAPLink read once; a board gone forgets its lines.
+  useEffect(() => {
+    suivreConnexion(suivi, carte);
+  }, [etatCarte.connectee]);
+
   // Installing: closing or reloading the page would cut the flash and leave
   // the board without firmware. Sending: only a part of the project would be
   // there. The browser asks first.
@@ -142,6 +155,7 @@ export function useCarte() {
       remis: null,
     });
     await carte.connecter(ID_EDITEUR, URLS.dapjs);
+    suivreConnexion(suivi, carte);
   }, []);
   const deconnecter = useCallback(() => deconnecterCarte({ carte, session }), []);
   const effacerConsole = useCallback(() => {
@@ -193,4 +207,15 @@ export function useCarte() {
     generation: journal.generation,
     repl: etatCarte.connectee ? session.obtenirRepl(nouveauRepl) : null,
   };
+}
+
+// The lines on the DAPLink and the radio stack of the board connected:
+// { lignes: ['daplink' | 'pile-radio'], fermer(ligne) }.
+export function useAvertissementsCarte() {
+  const lignes = useSyncExternalStore(
+    suivi.abonner,
+    () => suivi.avertissements,
+    () => [],
+  );
+  return { lignes, fermer: suivi.fermer };
 }

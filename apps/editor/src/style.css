@@ -605,6 +605,19 @@ button:focus-visible,
   color: var(--alerte-encre);
 }
 
+/* DAPLink or radio stack behind: a link, and a button that closes it. */
+.message-carte-fermable {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.message-carte-fermable a {
+  color: inherit;
+  font-weight: 600;
+}
+
 .progression {
   display: flex;
   align-items: center;
