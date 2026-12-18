@@ -273,6 +273,25 @@ test('the board leaves: the typing is over', async () => {
   assert.equal(ecouteurs.size, 0);
 });
 
+test('the board leaves while a command runs: the console says it was cut', async () => {
+  const { carte, emettre, journal, saisie, session } = preparer();
+  await saisie.envoyerLigne('time.sleep(5)');
+  emettre('time.sleep(5)\r\n');
+  carte.etat = { ...carte.etat, connectee: false };
+  signalerPerte(session);
+  assert.ok(journal.texte.endsWith(`${TEXTES.saisieInterrompue}\n`), journal.texte);
+});
+
+test('the board leaves at the prompt: nothing was cut, nothing is added', async () => {
+  const { carte, emettre, journal, saisie, session } = preparer();
+  await saisie.envoyerLigne('1+1');
+  emettre('1+1\r\n2\r\n>>> ');
+  const avant = journal.texte;
+  carte.etat = { ...carte.etat, connectee: false };
+  signalerPerte(session);
+  assert.equal(journal.texte, avant);
+});
+
 test('lines sent while the first one looks for the prompt go after it, in order', async () => {
   const { ecrits, repl, saisie } = preparer();
   const fins = await Promise.all(['a', 'b', 'c'].map((t) => saisie.envoyerLigne(t)));

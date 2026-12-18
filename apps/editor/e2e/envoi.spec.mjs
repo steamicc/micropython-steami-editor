@@ -209,7 +209,9 @@ test.describe('Envoyer', () => {
     await expect(messages(page)).toContainText(TEXTES.envoiEnCours('main.py', 2, 2));
     await debrancher(page);
     await expect(messages(page)).toContainText('Fichiers envoyés : capteurs.py.');
-    await expect(messages(page)).toContainText('Non envoyés : main.py.');
+    // Cut during its copy: the board may have the old version or the new one.
+    await expect(messages(page)).toContainText('main.py était en cours de copie');
+    await expect(messages(page)).toContainText('« Lire les fichiers »');
     await expect(pastille(page)).toHaveText('Carte non connectée');
     await expect(section(page).getByRole('listitem')).toHaveCount(0);
     expect(await flash(page)).not.toHaveProperty(['main.py']);

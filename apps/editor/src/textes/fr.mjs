@@ -95,14 +95,19 @@ export const TEXTES = {
   envoiPerdu:
     'La carte a été déconnectée pendant l’envoi : la rebrancher, puis envoyer de nouveau.',
   envoiDeconnecte:
-    'Carte déconnectée : la console ne suit plus le programme. Enregistré sur la carte, il démarre avec elle.',
+    'Carte déconnectée : la console ne suit plus le programme, qui ne continue que si la carte a une batterie. Enregistré sur la carte, il démarre avec elle.',
   // restants: names not sent; the first may be the one that was refused.
-  envoiBilan: ({ envoyes, restants }) =>
+  // enCours: the file being copied when the board left. Its copy is atomic
+  // (temporary file, then renamed), but the board may have finished it just
+  // before the link was lost: either version may be there.
+  envoiBilan: ({ envoyes, restants, enCours = null }) =>
     [
-      envoyes.length
-        ? `Fichiers envoyés : ${envoyes.join(', ')}.`
-        : 'Aucun fichier du projet n’a été envoyé.',
-      envoyes.length && restants.length ? `Non envoyés : ${restants.join(', ')}.` : '',
+      envoyes.length ? `Fichiers envoyés : ${envoyes.join(', ')}.` : '',
+      !envoyes.length && !enCours ? 'Aucun fichier du projet n’a été envoyé.' : '',
+      enCours
+        ? `${enCours} était en cours de copie : la carte a gardé son ancienne version, ou déjà la nouvelle si la copie venait de finir. Cliquer sur « Lire les fichiers » pour vérifier.`
+        : '',
+      (envoyes.length || enCours) && restants.length ? `Non envoyés : ${restants.join(', ')}.` : '',
     ]
       .filter(Boolean)
       .join(' '),
@@ -261,6 +266,7 @@ export const TEXTES = {
     'Cette ligne commence un bloc et contient un accent ou un caractère spécial : saisir le bloc entier (Maj+Entrée : nouvelle ligne), puis Entrée.',
   saisieCollageEchec:
     'La carte n’a pas bien reçu la commande : elle n’a pas été lancée. Réessayer.',
+  saisieInterrompue: '(Commande interrompue : la carte a été déconnectée.)',
   saisieCtrlC: 'Interrompre la commande en cours',
   saisieCtrlD: 'Redémarrer la carte et lancer son programme main.py',
   consoleEnPause: 'affichage en pause : revenir en bas pour suivre la sortie',
