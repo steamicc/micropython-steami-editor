@@ -130,7 +130,9 @@ function sessionEnRam(session) {
 
 // Runs the project shown. Possible in read-only or conflict too: a run does
 // not change the project. The project run is kept in the session, as `projet`
-// ({ id, nom }): another one may be on screen when an error arrives.
+// ({ id, nom }): another one may be on screen when an error arrives. `lancement`
+// tells what its errors are about (erreurExpliquee), and on which board (its serial
+// number, see oublierAutreCarte in saisie.mjs).
 export async function essayerProjet(projet, dependances, lancer = essayer) {
   const { carte, session } = dependances;
   if (vientDeDemarrer(session.etat)) {
@@ -141,12 +143,34 @@ export async function essayerProjet(projet, dependances, lancer = essayer) {
   const avant = session.jeton;
   const donnees = projet.fichiers.some((f) => !estPython(f.nom));
   const deps = sansAttente(dependances);
+  const noterLancement = () =>
+    session.retenir({
+      lancement: {
+        projet: projet.id,
+        fichiers: projet.fichiers.map((f) => f.nom),
+        enMemoire: true,
+        carte: carte.numeroSerie,
+      },
+    });
+  const base = donnees ? sessionEnRam(session) : session;
+  const sessionEssai = Object.create(base, {
+    obtenirRepl: {
+      value(creer) {
+        // Connected: it may be another board than before the click.
+        noterLancement();
+        return base.obtenirRepl(creer);
+      },
+    },
+  });
   const essai = lancer(
     { id: ID_EDITEUR, ...partiesDuProjet(projet) },
-    donnees ? { ...deps, session: sessionEnRam(session) } : deps,
+    { ...deps, session: sessionEssai },
   );
   // Unchanged: refused, another run is being prepared.
-  if (session.jeton !== avant) session.retenir({ projet: { id: projet.id, nom: projet.nom } });
+  if (session.jeton !== avant) {
+    session.retenir({ projet: { id: projet.id, nom: projet.nom } });
+    noterLancement();
+  }
   return essai;
 }
 

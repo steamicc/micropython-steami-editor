@@ -39,7 +39,10 @@ test('a block in progress ends at its prompt, indented or not', async () => {
 
 // The paste mode of pyexec_friendly_repl: every byte is echoed, and nothing
 // runs before Ctrl-D. perdre(n): the nth byte is lost on the way.
-function modeCollage({ carte, ecrits, emettre }, { perdre = -1, sourde = false } = {}) {
+function modeCollage(
+  { carte, ecrits, emettre },
+  { perdre = -1, sourde = false, reponse = 'réponse\r\n' } = {},
+) {
   let colle = null;
   let n = 0;
   const executes = [];
@@ -54,7 +57,7 @@ function modeCollage({ carte, ecrits, emettre }, { perdre = -1, sourde = false }
       } else if (o === 4 || o === 3) {
         if (o === 4) executes.push(new TextDecoder().decode(Uint8Array.from(colle)));
         colle = null;
-        emettre(o === 4 ? '\r\nréponse\r\n>>> ' : '\r\n>>> ');
+        emettre(o === 4 ? `\r\n${reponse}>>> ` : '\r\n>>> ');
       } else if (n++ !== perdre) {
         colle.push(o);
         emettre(o === 13 ? '\r\n=== ' : Uint8Array.of(o));
@@ -339,3 +342,85 @@ test('sent at once after the first line, a line waits for the prompt of the bloc
   await seconde;
   assert.equal(ligneEnvoyee(p.ecrits), '    print(i)\r');
 });
+
+const ERREUR =
+  "Traceback (most recent call last):\r\n  File \"<stdin>\", line 1, in <module>\r\nNameError: name 'x' isn't defined\r\n";
+
+test('the error of a line: kept once whole, until the next line', async () => {
+  const { emettre, journal, saisie, session } = preparer();
+  await saisie.envoyerLigne('x');
+  const reponse = `x\r\n${ERREUR}>>> `;
+  for (const c of reponse.slice(0, -1)) {
+    emettre(c);
+    assert.equal(session.etat.traceConsole ?? null, null);
+  }
+  emettre(' ');
+  assert.equal(session.etat.traceConsole, ERREUR);
+  assert.equal(journal.texte, `>>> ${reponse.replaceAll('\r', '')}`);
+  await saisie.envoyerLigne('1+1');
+  assert.equal(session.etat.traceConsole, null);
+  emettre('1+1\r\n2\r\n>>> ');
+  assert.equal(session.etat.traceConsole, null);
+});
+
+test('a trace longer than a screen is kept whole, one printed before the end is not', async () => {
+  const { emettre, saisie, session } = preparer();
+  await saisie.envoyerLigne('f()');
+  const cadres = '  File "<stdin>", line 1, in f\r\n'.repeat(40);
+  const longue = `Traceback (most recent call last):\r\n${cadres}RuntimeError: x\r\n`;
+  emettre(`f()\r\n${longue}>>> `);
+  assert.equal(session.etat.traceConsole, longue);
+  await saisie.envoyerLigne('g()');
+  emettre(`g()\r\n${ERREUR}suite\r\n>>> `);
+  assert.equal(session.etat.traceConsole, null);
+});
+
+test('the error of a pasted text is kept too', async () => {
+  const p = preparer();
+  modeCollage(p, { reponse: ERREUR });
+  await p.saisie.envoyerLigne('print("é")\nx');
+  assert.equal(p.session.etat.traceConsole, ERREUR);
+});
+
+test('the error of a line goes with the next start of a program', async () => {
+  const { emettre, saisie, session } = preparer();
+  await saisie.envoyerLigne('x');
+  emettre(`x\r\n${ERREUR}>>> `);
+  const fin = saisie.redemarrer();
+  await jusqua(() => session.etat.tache?.type === 'redemarrage');
+  assert.equal(session.etat.traceConsole, null);
+  emettre(BANNIERE);
+  await fin;
+  // Another action, whose console is its own, or not.
+  session.retenir({ traceConsole: ERREUR });
+  session.commencer('editeur', { vider: false });
+  assert.equal(session.etat.traceConsole, ERREUR);
+  session.commencer('editeur');
+  assert.equal(session.etat.traceConsole, null);
+});
+
+for (const [nom, serie, garde] of [
+  ['the same board', 'A1', true],
+  ['another board', 'B2', false],
+  ['a board without a serial number', null, false],
+]) {
+  test(`${nom}, plugged in again: the project run before is ${garde ? 'kept' : 'forgotten'}`, async () => {
+    const lancement = { projet: 'p1', fichiers: ['main.py'], enMemoire: false, carte: 'A1' };
+    const console = preparer();
+    console.session.retenir({ lancement, traceback: ERREUR });
+    console.carte.numeroSerie = serie;
+    // The error still shown is the one of the first board.
+    assert.equal(console.session.etat.lancement, lancement);
+    await console.saisie.envoyerLigne('import main');
+    assert.equal(console.session.etat.lancement, garde ? lancement : null);
+
+    const { carte, emettre, saisie, session } = preparer();
+    session.retenir({ lancement });
+    carte.numeroSerie = serie;
+    const fin = saisie.redemarrer();
+    await jusqua(() => session.etat.tache?.type === 'redemarrage');
+    assert.equal(session.etat.lancement, garde ? lancement : null);
+    emettre(BANNIERE);
+    await fin;
+  });
+}

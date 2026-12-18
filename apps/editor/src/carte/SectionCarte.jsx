@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { DialogueConfirmation } from '../code/Dialogues.jsx';
 import { NomCourt } from '../code/NomCourt.jsx';
 import { TEXTES } from '../textes/fr.mjs';
@@ -53,13 +53,14 @@ function Ligne({
 
 // "Sur la carte · /flash": the files of the board. flash: { liste, aJour } or
 // null when they were not read. It is only read when asked for: that stops the
-// program of the board. possible: no other action nor program runs; echange:
-// files are on their way.
+// program of the board. possible: no other action nor program runs; programme: a
+// program is followed, never stopped by a reading (fichiersPossibles); commande:
+// a line of the console runs. The note says why the buttons do nothing then.
 export function SectionCarte({
   flash,
   possible,
   programme,
-  echange,
+  commande,
   onLire,
   onOuvrir,
   onTelecharger,
@@ -71,6 +72,16 @@ export function SectionCarte({
   // another one, with a file of that name too.
   if (aSupprimer && !flash?.liste.some((f) => f.nom === aSupprimer)) setASupprimer(null);
   const titre = useRef(null);
+  const idNote = useId();
+  let note = null;
+  if (programme) {
+    if (!flash) note = TEXTES.carteProgramme;
+    else if (!flash.aJour) note = TEXTES.cartePerimeeProgramme;
+  } else if (commande) note = TEXTES.carteCommande;
+  else if (!flash?.aJour) {
+    if (!possible) note = TEXTES.carteEchange;
+    else note = flash ? TEXTES.cartePerimee : TEXTES.carteNonLue;
+  }
   // A row that goes (deleted, board unplugged) takes the focus with it: it goes
   // to the title, inside the container that listens to the shortcuts.
   const focusDedans = useRef(false);
@@ -100,19 +111,15 @@ export function SectionCarte({
           className="bouton-bordure bouton-petit"
           inactif={!possible}
           title={programme ? TEXTES.carteProgramme : undefined}
+          aria-describedby={note ? idNote : undefined}
           onClick={onLire}
         >
           {flash ? TEXTES.carteActualiser : TEXTES.carteLire}
         </BoutonCarte>
       </div>
-      {!flash && <p className="fichier-carte-note">{TEXTES.carteNonLue}</p>}
-      {flash && !flash.aJour && (
-        <p className="fichier-carte-note">
-          {echange
-            ? TEXTES.carteEchange
-            : programme
-              ? TEXTES.cartePerimeeProgramme
-              : TEXTES.cartePerimee}
+      {note && (
+        <p className="fichier-carte-note" id={idNote}>
+          {note}
         </p>
       )}
       {flash?.liste.length === 0 && <p className="fichier-carte-note">{TEXTES.carteVide}</p>}

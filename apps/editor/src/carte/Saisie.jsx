@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef } from 'react';
 import { TEXTES } from '../textes/fr.mjs';
 import { BoutonCarte } from './BoutonsCarte.jsx';
-import { indentationApres } from './bloc.mjs';
+import { indentationApres, reculDeNiveau } from './bloc.mjs';
 
 // Beyond, the field scrolls.
 const LIGNES_MAX = 6;
@@ -57,6 +57,16 @@ export function Saisie({
       const avant = el.value.slice(0, el.selectionStart);
       const suite = `\n${indentationApres(avant.slice(avant.lastIndexOf('\n') + 1))}`;
       el.setRangeText(suite, el.selectionStart, el.selectionEnd, 'end');
+      onTexte(el.value);
+      return;
+    }
+    if (e.key === 'Backspace' && !e.altKey && !e.metaKey && !e.nativeEvent.isComposing) {
+      const el = e.currentTarget;
+      const { selectionStart: fin, selectionEnd } = el;
+      const recul = reculDeNiveau(el.value.slice(0, fin));
+      if (!possible || fin !== selectionEnd || !recul) return;
+      e.preventDefault();
+      el.setRangeText('', fin - recul, fin, 'end');
       onTexte(el.value);
       return;
     }

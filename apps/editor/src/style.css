@@ -869,6 +869,56 @@ h2.section-titre {
   color: #fca5a5;
 }
 
+/* What the error means: it scrolls rather than hide the output, and keeps its title
+   and its button. The text says it is an error, not only the colour. */
+.console-explication {
+  flex: 0 1000 auto;
+  overflow: auto;
+}
+
+/* Title and 2 lines of advice. Too tall, it scrolls: a shadow at the bottom tells it,
+   which the first layer hides once at the end. */
+.console-explication:not(:empty) {
+  min-height: 64px;
+  background:
+    linear-gradient(#fde8e8, #fde8e8) bottom / 100% 8px no-repeat local,
+    linear-gradient(transparent, rgb(138 28 28 / 45%)) bottom / 100% 8px no-repeat scroll,
+    #fde8e8;
+}
+
+.erreur-encart {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px 12px;
+  padding: 7px 12px;
+  border-left: 4px solid #8a1c1c;
+  color: #8a1c1c;
+  font-size: 13px;
+  line-height: 19px;
+}
+
+.erreur-texte {
+  flex: 1 1 300px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.erreur-texte p {
+  margin: 0;
+}
+
+.erreur-texte .erreur-titre {
+  font-weight: 600;
+}
+
+.erreur-encart .bouton {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* 3 lines, before the field below takes more than one. */
 .console-sortie {
   flex: 1 1 76px;
@@ -883,6 +933,13 @@ h2.section-titre {
   font-family: var(--police-code);
   font-size: 13px;
   line-height: 20px;
+}
+
+/* A small window: 2 whole lines, under the 2 lines of advice. */
+@media (max-height: 700px) {
+  .console-sortie {
+    padding-block: 2px;
+  }
 }
 
 /* The line typed for the board, under its output */

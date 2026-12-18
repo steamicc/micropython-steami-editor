@@ -17,7 +17,7 @@ import { commenceUnBloc, indentationApres, ouvreUnBloc } from './bloc.mjs';
 import { texteErreur } from './tache.mjs';
 import { TEXTES } from '../textes/fr.mjs';
 import { ID_EDITEUR, saisiePossible, texteSansReponse } from './essai.mjs';
-import { redemarrerEtSuivre } from './suivi.mjs';
+import { GARDE, TRACE, redemarrerEtSuivre } from './suivi.mjs';
 
 const encodeur = new TextEncoder();
 const INVITE = '>>> ';
@@ -85,6 +85,13 @@ export function creerSaisie({ carte, session, journal, creerRepl, attendre = dor
     session.retenir({ traceback: null });
   }
 
+  // The errors to come are the ones of this board: the project run on another one
+  // says nothing about them.
+  function oublierAutreCarte() {
+    const { lancement } = session.etat;
+    if (lancement && lancement.carte !== carte.numeroSerie) session.retenir({ lancement: null });
+  }
+
   function ajouterALaLigne(texte) {
     journal.ajouter(journal.finDeLigne ? texte : `\n${texte}`);
   }
@@ -104,6 +111,7 @@ export function creerSaisie({ carte, session, journal, creerRepl, attendre = dor
     let queue = ''; // end of the output
     let echo = false; // until the end of the line that was sent
     let coupee = ''; // start of an escape sequence
+    let reponse = ''; // what the line sent printed, until the prompt
     const celle = { jeton, repl, invite: 'prete', capture: null, aSauter: '' };
 
     function montrer(recu) {
@@ -114,6 +122,7 @@ export function creerSaisie({ carte, session, journal, creerRepl, attendre = dor
         const s = SEQUENCE.exec(texte);
         const avant = s ? texte.slice(0, s.index) : texte;
         if (avant) journal.ajouter(avant);
+        reponse = (reponse + avant).slice(-GARDE);
         if (avant.includes('\n')) echo = false;
         queue = (queue + avant).slice(-200);
         if (!s) break;
@@ -128,6 +137,12 @@ export function creerSaisie({ carte, session, journal, creerRepl, attendre = dor
       if (echo) celle.invite = null;
       else
         celle.invite = queue.endsWith(INVITE) ? 'prete' : INVITE_BLOC.test(queue) ? 'bloc' : null;
+      // The error of the line is whole: the prompt comes after it.
+      if (celle.invite === 'prete' && reponse) {
+        const trace = TRACE.exec(reponse.slice(0, -INVITE.length))?.[0];
+        if (trace) session.retenir({ traceConsole: trace });
+        reponse = '';
+      }
       const { saisie } = session.etat;
       const suivante = celle.invite ?? 'commande';
       if (['commande', 'prete', 'bloc'].includes(saisie) && saisie !== suivante) {
@@ -153,6 +168,7 @@ export function creerSaisie({ carte, session, journal, creerRepl, attendre = dor
     // What was sent: its echo, up to its line end, is not a prompt.
     celle.oublier = () => {
       celle.invite = null;
+      reponse = '';
       echo = true;
     };
     celle.finirCollage = () => {
@@ -185,6 +201,7 @@ export function creerSaisie({ carte, session, journal, creerRepl, attendre = dor
       return false;
     }
     rangerTrace();
+    oublierAutreCarte();
     ajouterALaLigne(INVITE);
     ecoute = ecouter(jeton, repl);
     session.retenir({ saisie: 'prete' });
@@ -246,6 +263,7 @@ export function creerSaisie({ carte, session, journal, creerRepl, attendre = dor
     session.retenir({
       saisie: 'ecriture',
       proposition: { texte: indentationApres(ligne) },
+      traceConsole: null,
       message: null,
       erreur: null,
       remis: null,
@@ -336,13 +354,14 @@ export function creerSaisie({ carte, session, journal, creerRepl, attendre = dor
       await file;
       if (!possible()) return;
       rangerTrace();
+      oublierAutreCarte();
       const repl = session.obtenirRepl(creerRepl);
       const jeton = session.commencer(ID_EDITEUR, {
         tache: { type: 'redemarrage', programme: true, depuis: Date.now() },
         vider: false,
       });
       const changer = (partie) => session.changer(jeton, partie);
-      session.retenir({ programmeLance: true, programmeParti: true });
+      session.retenir({ programmeLance: true, programmeParti: true, traceConsole: null });
       changer({ etape: 'programme', message: TEXTES.carteRedemarre });
       const valide = () => session.jeton === jeton && session.etat.etape === 'programme';
       try {

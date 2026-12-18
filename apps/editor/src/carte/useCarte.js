@@ -140,7 +140,7 @@ export function useCarte() {
   const deconnecter = useCallback(() => deconnecterCarte({ carte, session }), []);
   const effacerConsole = useCallback(() => {
     journal.vider();
-    session.retenir({ traceback: null });
+    session.retenir({ traceback: null, traceConsole: null });
   }, []);
 
   // The line typed in the console, and the ones before it.

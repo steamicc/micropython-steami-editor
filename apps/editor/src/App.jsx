@@ -9,13 +9,14 @@ import { Encart } from './carte/Encart.jsx';
 import { MessagesCarte } from './carte/MessagesCarte.jsx';
 import { PanneauCarte } from './carte/PanneauCarte.jsx';
 import { SectionCarte } from './carte/SectionCarte.jsx';
-import { enEchange, etatBoutons, programmeTourne, statutBandeau } from './carte/essai.mjs';
+import { etatBoutons, programmeTourne, statutBandeau } from './carte/essai.mjs';
 import { projetDepuisCarte } from './carte/fichiersCarte.mjs';
 import { URLS, useCarte } from './carte/useCarte.js';
 import { Avis } from './code/Avis.jsx';
 import { Editeur } from './code/Editeur.jsx';
 import { ID_VOLET_CODE, Onglets, idOnglet } from './code/Onglets.jsx';
 import { PanneauFichiers } from './code/PanneauFichiers.jsx';
+import { erreurExpliquee } from './erreurs/explications.mjs';
 import { conseilDejaVu, marquerConseilVu } from './projet/conseil.mjs';
 import { FICHIER_PRINCIPAL } from './projet/projet.mjs';
 import { useProjet } from './projet/useProjet.js';
@@ -85,6 +86,24 @@ export function App() {
   const noms = projet ? projet.fichiers.map((f) => f.nom) : [];
   const nomActif = noms.includes(fichierChoisi) ? fichierChoisi : FICHIER_PRINCIPAL;
   const fichierActif = projet?.fichiers.find((f) => f.nom === nomActif);
+  // The Python error explained above the output. Its line can be shown as long as
+  // its project is on screen, with the file: it may have changed since the run.
+  const { traceback, traceConsole, lancement } = etatSession;
+  const explication = useMemo(
+    () => erreurExpliquee({ traceback, traceConsole, lancement }),
+    [traceback, traceConsole, lancement],
+  );
+  const lien = explication?.lien;
+  const lienOuvrable = Boolean(lien) && lien.projet === projet?.id && noms.includes(lien.fichier);
+  const erreurAffichee = useMemo(
+    () => explication && { ...explication, lien: lienOuvrable ? explication.lien : null },
+    [explication, lienOuvrable],
+  );
+  // The line asked for, marked until the error goes. Another jeton at each click:
+  // the cursor goes back to the line, even if it is the same.
+  const [ligneVue, setLigneVue] = useState(null); // { lien, jeton }
+  const erreurVue =
+    lienOuvrable && ligneVue?.lien === lien ? { ...lien, jeton: ligneVue.jeton } : null;
   const [conseilVisible, setConseilVisible] = useState(() => !conseilDejaVu());
 
   // Before the first paint: a key pressed as soon as the page shows must reach
@@ -188,6 +207,12 @@ export function App() {
   // listens to the shortcuts: give it back once the new screen is drawn.
   function rendreFocus(cible) {
     setFocusDemande({ cible });
+  }
+
+  function voirLigne(cible) {
+    setFichierChoisi(cible.fichier);
+    setLigneVue((vue) => ({ lien: cible, jeton: (vue?.jeton ?? 0) + 1 }));
+    rendreFocus('editeur');
   }
 
   useEffect(() => {
@@ -337,7 +362,7 @@ export function App() {
                     flash={etatSession.flash ?? null}
                     possible={boutons.fichiers}
                     programme={programme}
-                    echange={enEchange(etatSession)}
+                    commande={etatSession.saisie === 'commande'}
                     onLire={liaison.fichiers.lister}
                     onOuvrir={ouvrirDeLaCarte}
                     onTelecharger={telechargerDeLaCarte}
@@ -376,7 +401,7 @@ export function App() {
                       renommage={renommage}
                       lectureSeule={figee}
                       surModification={(contenu) => modifierFichier(nomActif, contenu)}
-                      erreur={null}
+                      erreur={erreurVue}
                     />
                   </div>
                   <MessagesCarte etatCarte={etatCarte} etatSession={etatSession}>
@@ -390,7 +415,9 @@ export function App() {
             <Console
               generation={liaison.generation}
               sortie={liaison.sortie}
-              traceback={etatSession.traceback}
+              traceback={traceback}
+              erreur={erreurAffichee}
+              onVoir={voirLigne}
               enCours={programme}
               onEffacer={liaison.effacerConsole}
               saisie={{ etat: etatSaisie, ...liaison.saisie }}
