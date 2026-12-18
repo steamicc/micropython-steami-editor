@@ -38,6 +38,22 @@ test('an empty state gives only the header', () => {
   assert.equal(csvDesCourbes({ debut: null, lignes: [] }), '\uFEFFtemps (s)\r\n');
 });
 
+test('a name with a separator, a quote or a line end is quoted', () => {
+  const etat = {
+    debut: 0,
+    lignes: [
+      {
+        t: 0,
+        valeurs: [v('a;b', 'a;b', 1), v('dit "x"', 'dit "x"', 2), v('l\r\n2', 'l\r\n2', 3)],
+      },
+    ],
+  };
+  assert.equal(
+    csvDesCourbes(etat),
+    '\uFEFFtemps (s);"a;b";"dit ""x""";"l\r\n2"\r\n0,000;1;2;3\r\n',
+  );
+});
+
 test('the file is named after the project', () => {
   assert.equal(nomDuCsv('Mesures de la salle'), 'Mesures de la salle-courbes.csv');
 });

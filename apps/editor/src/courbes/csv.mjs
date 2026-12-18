@@ -9,6 +9,12 @@ export function nomDeColonne({ graphique, serie }) {
   return graphique === serie ? graphique : `${graphique}.${serie}`;
 }
 
+// RFC 4180: a field holding the separator, a quote or a line end goes between
+// double quotes, its own quotes doubled (free @Graph names can hold them).
+function champ(texte) {
+  return /[;"\r\n]/.test(texte) ? `"${texte.replaceAll('"', '""')}"` : texte;
+}
+
 function cellule(valeur) {
   return Number.isNaN(valeur) ? '' : String(valeur).replace('.', ',');
 }
@@ -25,7 +31,7 @@ export function csvDesCourbes(etat) {
       }
     }
   }
-  let texte = `${BOM}${['temps (s)', ...colonnes].join(';')}\r\n`;
+  let texte = `${BOM}${['temps (s)', ...colonnes.map(champ)].join(';')}\r\n`;
   for (const { t, valeurs } of etat.lignes) {
     const cases = new Array(colonnes.length).fill('');
     for (const v of valeurs) cases[index.get(nomDeColonne(v))] = cellule(v.valeur);
