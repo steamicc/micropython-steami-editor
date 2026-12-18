@@ -2,7 +2,11 @@ import { createContext, useRef, useState } from 'react';
 import { ONGLETS_BAS } from './preferences.mjs';
 import { TEXTES } from '../textes/fr.mjs';
 
-const NOMS = { console: TEXTES.ongletConsole, courbes: TEXTES.ongletCourbes };
+const NOMS = {
+  console: TEXTES.ongletConsole,
+  courbes: TEXTES.ongletCourbes,
+  analyseur: TEXTES.ongletAnalyseur,
+};
 const idOnglet = (onglet) => `onglet-bas-${onglet}`;
 const ID_VOLET = 'volet-bas';
 
@@ -10,11 +14,13 @@ const ID_VOLET = 'volet-bas';
 // null outside the panel): the console keeps all its height for the output.
 export const OutilsOnglet = createContext(null);
 
-// The bottom panel: the console and the curves, one tab shown at a time. Only
+// The bottom panel: the console, the curves and the logic analyser, one tab
+// shown at a time. Only
 // the active one is mounted; what they show lives above the layout (useCarte),
 // so switching loses nothing. Arrow keys move between the tabs (roving
 // tabindex, selection follows the focus).
-export function PanneauBas({ onglet, onChoisir, console: laConsole, courbes }) {
+export function PanneauBas({ onglet, onChoisir, console: laConsole, courbes, analyseur }) {
+  const volets = { console: laConsole, courbes, analyseur };
   const liste = useRef(null);
   const [outils, setOutils] = useState(null);
 
@@ -61,9 +67,7 @@ export function PanneauBas({ onglet, onChoisir, console: laConsole, courbes }) {
         <div className="outils-bas" ref={setOutils} />
       </div>
       <div role="tabpanel" id={ID_VOLET} aria-labelledby={idOnglet(onglet)} className="volet-bas">
-        <OutilsOnglet.Provider value={outils}>
-          {onglet === 'courbes' ? courbes : laConsole}
-        </OutilsOnglet.Provider>
+        <OutilsOnglet.Provider value={outils}>{volets[onglet] ?? laConsole}</OutilsOnglet.Provider>
       </div>
     </section>
   );

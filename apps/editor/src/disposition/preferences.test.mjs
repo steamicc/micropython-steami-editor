@@ -126,6 +126,7 @@ test('the tab of the bottom panel is read and kept', () => {
       stockageFactice({ [CLE_PREFERENCES]: JSON.stringify({ version: 1, ongletBas }) }),
     ).ongletBas;
   assert.equal(lire('courbes'), 'courbes');
+  assert.equal(lire('analyseur'), 'analyseur');
   assert.equal(lire('console'), 'console');
   assert.equal(lire('graphique'), 'console');
   assert.equal(lire(3), 'console');
@@ -145,6 +146,7 @@ test('choisirOnglet changes the tab without touching the original', () => {
   assert.equal(apres.bas, true);
   assert.equal(PREFERENCES_DEFAUT.ongletBas, 'console');
   assert.equal(choisirOnglet(apres, 'console').ongletBas, 'console');
+  assert.equal(choisirOnglet(apres, 'analyseur').ongletBas, 'analyseur');
 });
 
 test('choisirOnglet refuses an unknown tab', () => {

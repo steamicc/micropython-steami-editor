@@ -1,0 +1,354 @@
+import { useContext, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { csvDeCapture, marches, mesurer, nomDuCsvCapture, zoomer } from './chronogrammes.mjs';
+import { BROCHES_PORT_A, ECHANTILLONS, FREQUENCES } from './script.mjs';
+import { formaterFrequence, formaterTemps, graduations, pourcent } from './unites.mjs';
+import { OutilsOnglet } from '../disposition/PanneauBas.jsx';
+import { telechargerOctets } from '../telechargement.mjs';
+import { TEXTES } from '../textes/fr.mjs';
+
+// One colour per channel, in the order of the pins.
+export const COULEURS_VOIES = ['#1d4ed8', '#c2410c', '#0f766e', '#7c3aed'];
+const COULEUR_A = '#1d4ed8';
+const COULEUR_B = '#c2410c';
+const MAX_BROCHES = 4;
+const NOTES = Object.fromEntries(BROCHES_PORT_A.map((b) => [b.nom, b.note ?? '']));
+
+const valeurDeclenchement = (d) => (d ? `${d.broche}:${d.niveau}` : '');
+
+function lireDeclenchement(valeur) {
+  if (!valeur) return null;
+  const [broche, niveau] = valeur.split(':');
+  return { broche, niveau: Number(niveau) };
+}
+
+// The pins, the frequency, the duration and the trigger, then Capturer.
+// enLigne: on one row above the timing diagrams, rather than the column of the
+// empty tab.
+function Reglages({ reglages, onReglages, possible, enCours, onCapturer, enLigne }) {
+  const { broches, frequence, echantillons, declenchement } = reglages;
+
+  function basculer(nom) {
+    const cochees = BROCHES_PORT_A.map((b) => b.nom).filter((n) =>
+      n === nom ? !broches.includes(n) : broches.includes(n),
+    );
+    // The trigger is on one of the pins observed.
+    const garde = declenchement && cochees.includes(declenchement.broche);
+    onReglages({ ...reglages, broches: cochees, declenchement: garde ? declenchement : null });
+  }
+
+  return (
+    <div className={enLigne ? 'analyseur-reglages analyseur-reglages-ligne' : 'analyseur-reglages'}>
+      <fieldset className="analyseur-broches">
+        <legend>{TEXTES.analyseurBroches}</legend>
+        <div className="analyseur-cases">
+          {BROCHES_PORT_A.map(({ nom }) => {
+            const coche = broches.includes(nom);
+            return (
+              <label key={nom} className="analyseur-case">
+                <input
+                  type="checkbox"
+                  checked={coche}
+                  disabled={!coche && broches.length >= MAX_BROCHES}
+                  onChange={() => basculer(nom)}
+                />
+                <span className="analyseur-broche">{nom}</span>
+                {NOTES[nom] && <span className="analyseur-note">{NOTES[nom]}</span>}
+              </label>
+            );
+          })}
+        </div>
+      </fieldset>
+      <div className="analyseur-choix">
+        <label className="analyseur-champ">
+          {TEXTES.analyseurFrequence}
+          <select
+            value={frequence}
+            onChange={(e) => onReglages({ ...reglages, frequence: Number(e.target.value) })}
+          >
+            {FREQUENCES.map((f) => (
+              <option key={f} value={f}>
+                {formaterFrequence(f)}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="analyseur-champ">
+          {TEXTES.analyseurDuree}
+          <select
+            value={echantillons}
+            onChange={(e) => onReglages({ ...reglages, echantillons: Number(e.target.value) })}
+          >
+            {ECHANTILLONS.map((n) => (
+              <option key={n} value={n}>
+                {formaterTemps(n / frequence)}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="analyseur-champ">
+          {TEXTES.analyseurDeclenchement}
+          <select
+            value={valeurDeclenchement(declenchement)}
+            onChange={(e) =>
+              onReglages({ ...reglages, declenchement: lireDeclenchement(e.target.value) })
+            }
+          >
+            <option value="">{TEXTES.analyseurToutDeSuite}</option>
+            {broches.flatMap((broche) =>
+              [0, 1].map((niveau) => (
+                <option key={`${broche}:${niveau}`} value={`${broche}:${niveau}`}>
+                  {TEXTES.analyseurFront(broche, niveau)}
+                </option>
+              )),
+            )}
+          </select>
+        </label>
+        <button
+          type="button"
+          className="bouton bouton-principal analyseur-capturer"
+          disabled={!possible || enCours || broches.length === 0}
+          onClick={onCapturer}
+        >
+          {TEXTES.analyseurCapturer}
+        </button>
+        <span role="status" className="analyseur-en-cours">
+          {enCours ? TEXTES.analyseurEnCours : ''}
+        </span>
+      </div>
+    </div>
+  );
+}
+
+function Vide(props) {
+  return (
+    <div className="analyseur-vide">
+      <div className="analyseur-vide-contenu">
+        <h2>{TEXTES.analyseurVideTitre}</h2>
+        <p>{TEXTES.analyseurVideTexte}</p>
+        <p className="analyseur-tension">{TEXTES.analyseurTension}</p>
+        <Reglages {...props} enLigne={false} />
+        <p>{TEXTES.analyseurProgramme}</p>
+      </div>
+    </div>
+  );
+}
+
+// One row per channel: the pin, then its levels over the window. A click places
+// the cursor A, Maj+click the cursor B.
+function Voie({ capture, voie, vue, onPlacer }) {
+  const broche = capture.broches[voie];
+  const points = useMemo(
+    () => marches(capture.echantillons, voie, { de: vue.de, a: vue.a }),
+    [capture, voie, vue.de, vue.a],
+  );
+  const x = (i) => ((i - vue.de) / (vue.a - vue.de)) * 1000;
+  const visible = (i) => i !== null && i >= vue.de && i <= vue.a;
+
+  function placer(e) {
+    const boite = e.currentTarget.getBoundingClientRect();
+    const fraction = (e.clientX - boite.left) / boite.width;
+    const n = capture.echantillons.length;
+    // mesurer() does not clamp: the cursor stays within the capture.
+    const i = Math.min(n, Math.max(0, Math.round(vue.de + fraction * (vue.a - vue.de))));
+    onPlacer(e.shiftKey ? 'B' : 'A', i);
+  }
+
+  return (
+    <div className="analyseur-voie">
+      <div className="analyseur-voie-nom">
+        <span className="analyseur-puce" style={{ background: COULEURS_VOIES[voie] }} />
+        <span className="analyseur-broche">{broche}</span>
+        <span className="analyseur-note">{NOTES[broche]}</span>
+      </div>
+      <svg
+        className="analyseur-svg"
+        viewBox="0 0 1000 24"
+        preserveAspectRatio="none"
+        role="img"
+        aria-label={TEXTES.analyseurChronogramme(broche)}
+        onClick={placer}
+      >
+        <polyline
+          points={points}
+          fill="none"
+          stroke={COULEURS_VOIES[voie]}
+          strokeWidth="2"
+          strokeLinejoin="miter"
+          vectorEffect="non-scaling-stroke"
+        />
+        {[
+          [vue.A, COULEUR_A],
+          [vue.B, COULEUR_B],
+        ].map(
+          ([i, couleur], k) =>
+            visible(i) && (
+              <line
+                key={k}
+                x1={x(i)}
+                x2={x(i)}
+                y1="0"
+                y2="24"
+                stroke={couleur}
+                strokeWidth="2"
+                strokeDasharray="4 3"
+                vectorEffect="non-scaling-stroke"
+              />
+            ),
+        )}
+      </svg>
+    </div>
+  );
+}
+
+function Mesures({ capture, vue }) {
+  const { A, B } = vue;
+  const temps = (i) => formaterTemps(i / capture.frequence, 'ms');
+  const mesures =
+    A !== null && B !== null && A !== B
+      ? capture.broches.map((_, voie) => mesurer(capture, { a: A, b: B, voie }))
+      : null;
+  return (
+    <div className="analyseur-mesures">
+      {A !== null && (
+        <span>
+          <strong style={{ color: COULEUR_A }}>{TEXTES.analyseurRepereA}</strong> {temps(A)}
+        </span>
+      )}
+      {B !== null && (
+        <span>
+          <strong style={{ color: COULEUR_B }}>{TEXTES.analyseurRepereB}</strong> {temps(B)}
+        </span>
+      )}
+      {mesures && (
+        <>
+          <span className="analyseur-mesure">
+            {TEXTES.analyseurMesure(
+              formaterTemps(mesures[0].duree),
+              formaterFrequence(mesures[0].frequence),
+            )}
+          </span>
+          {mesures.map((m, voie) => (
+            <span key={capture.broches[voie]}>
+              {TEXTES.analyseurRapport(capture.broches[voie], pourcent(m.rapportCyclique))}
+            </span>
+          ))}
+        </>
+      )}
+      <span className="analyseur-aide">{TEXTES.analyseurAide}</span>
+    </div>
+  );
+}
+
+// The logic analyser: the settings ({ broches, frequence, echantillons,
+// declenchement }) are kept by the caller and the capture by useCarte, so both
+// outlive this tab, unmounted when another one is shown or the panel hidden.
+// possible: the board can run a capture now. Its errors are shown by
+// MessagesCarte, as those of every board task.
+export function Analyseur({ analyseur, possible, reglages, onReglages, nomProjet }) {
+  const { capture, enCours } = analyseur;
+  const n = capture?.echantillons.length ?? 0;
+  const toutVoir = { capture, de: 0, a: n, A: null, B: null };
+  // The window and the cursors, back to the whole capture when another comes.
+  const [vue, setVue] = useState(toutVoir);
+  if (vue.capture !== capture) setVue(toutVoir);
+  const outils = useContext(OutilsOnglet);
+
+  const proprietes = {
+    reglages,
+    onReglages,
+    possible,
+    enCours,
+    onCapturer: () => analyseur.capturer(reglages),
+  };
+  if (!capture) return <Vide {...proprietes} />;
+
+  const entiere = vue.de === 0 && vue.a === n;
+  const centre = vue.A !== null && vue.A >= vue.de && vue.A <= vue.a ? vue.A : (vue.de + vue.a) / 2;
+  // Zooming in stops at the narrowest window zoomer() allows.
+  const avant = zoomer(vue, 0.5, centre, n);
+  const largeurMin = avant.a - avant.de === vue.a - vue.de;
+
+  function telecharger() {
+    telechargerOctets({
+      nom: nomDuCsvCapture(nomProjet),
+      octets: csvDeCapture(capture),
+      type: 'text/csv;charset=utf-8',
+    });
+  }
+
+  // Zoom and download on the row of the tabs (PanneauBas), as the tools of the
+  // console: the timing diagrams keep the height.
+  const barre = (
+    <div className="analyseur-outils">
+      <div role="group" aria-label={TEXTES.analyseurZoom} className="analyseur-zoom">
+        <button
+          type="button"
+          className="bouton bouton-bordure bouton-petit analyseur-zoom-bouton"
+          aria-label={TEXTES.analyseurZoomArriere}
+          disabled={entiere}
+          onClick={() => setVue({ ...vue, ...zoomer(vue, 2, centre, n) })}
+        >
+          −
+        </button>
+        <button
+          type="button"
+          className="bouton bouton-bordure bouton-petit analyseur-zoom-bouton"
+          aria-label={TEXTES.analyseurZoomAvant}
+          disabled={largeurMin}
+          onClick={() => setVue({ ...vue, ...avant })}
+        >
+          +
+        </button>
+        <button
+          type="button"
+          className="bouton bouton-bordure bouton-petit"
+          disabled={entiere}
+          onClick={() => setVue({ ...vue, de: 0, a: n })}
+        >
+          {TEXTES.analyseurToutVoir}
+        </button>
+      </div>
+      <button type="button" className="bouton bouton-bordure bouton-petit" onClick={telecharger}>
+        {TEXTES.analyseurTelecharger}
+      </button>
+    </div>
+  );
+
+  return (
+    <div className="analyseur">
+      {outils ? createPortal(barre, outils) : barre}
+      <Reglages {...proprietes} enLigne />
+      <div className="analyseur-bandeau">
+        <span>
+          {TEXTES.analyseurBilan(
+            n.toLocaleString('fr-FR'),
+            formaterFrequence(capture.frequence),
+            formaterTemps(n / capture.frequence),
+          )}{' '}
+          {TEXTES.analyseurProgramme}
+        </span>
+        <span className="analyseur-tension-courte">{TEXTES.analyseurTension}</span>
+      </div>
+      <div className="analyseur-trace">
+        <div className="analyseur-graduation" aria-hidden="true">
+          {graduations(vue, capture.frequence).map((t, k) => (
+            <span key={k}>{t}</span>
+          ))}
+        </div>
+        <div className="analyseur-voies">
+          {capture.broches.map((broche, voie) => (
+            <Voie
+              key={broche}
+              capture={capture}
+              voie={voie}
+              vue={vue}
+              onPlacer={(repere, i) => setVue({ ...vue, [repere]: i })}
+            />
+          ))}
+        </div>
+        <Mesures capture={capture} vue={vue} />
+      </div>
+    </div>
+  );
+}

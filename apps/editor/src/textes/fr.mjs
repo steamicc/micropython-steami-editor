@@ -266,6 +266,7 @@ export const TEXTES = {
   panneauBasOnglets: 'Panneau du bas',
   ongletConsole: 'Console',
   ongletCourbes: 'Courbes',
+  ongletAnalyseur: 'Analyseur logique',
   courbesPause: 'Pause',
   courbesReprendre: 'Reprendre',
   courbesDuree: 'Durée affichée',
@@ -597,7 +598,33 @@ export const TEXTES = {
   nouvelleSerieConfirmer:
     'Effacer le récapitulatif de cette série ? Il ne pourra pas être retrouvé : le copier ou le télécharger avant.',
   effacerSerie: 'Effacer et recommencer',
-  // The logic analyser (carte/capture.mjs).
+  // The logic analyser (analyseur/Analyseur.jsx, carte/capture.mjs).
+  analyseurVideTitre: 'Aucune capture',
+  analyseurVideTexte:
+    'L’analyseur montre si des broches valent 0 ou 1 au fil du temps. Brancher les fils du montage sur le connecteur de la carte, cocher les broches à observer, puis cliquer sur « Capturer ».',
+  analyseurTension:
+    'Signaux de 0 à 3,3 V seulement : jamais de 5 V sur une broche. Relier aussi la masse (GND) du montage à celle de la carte.',
+  analyseurBroches: 'Broches à observer (4 au plus)',
+  analyseurFrequence: 'Fréquence',
+  analyseurDuree: 'Durée',
+  analyseurDeclenchement: 'Déclenchement',
+  analyseurToutDeSuite: 'Tout de suite',
+  analyseurFront: (broche, niveau) => `${broche} passe à ${niveau}`,
+  analyseurCapturer: 'Capturer',
+  analyseurEnCours: 'Capture en cours…',
+  analyseurProgramme: 'Pendant la capture, le programme de la carte ne tourne pas.',
+  analyseurBilan: (n, f, duree) => `${n} échantillons à ${f} (${duree}).`,
+  analyseurZoom: 'Zoom',
+  analyseurZoomAvant: 'Zoom avant',
+  analyseurZoomArriere: 'Zoom arrière',
+  analyseurToutVoir: 'Tout voir',
+  analyseurTelecharger: 'Télécharger (CSV)',
+  analyseurChronogramme: (broche) => `${broche} : niveau de la broche au fil du temps`,
+  analyseurRepereA: 'A',
+  analyseurRepereB: 'B',
+  analyseurAide: 'Cliquer sur les chronogrammes pour placer A, Maj+clic pour B.',
+  analyseurMesure: (duree, frequence) => `B − A : ${duree}, soit ${frequence}`,
+  analyseurRapport: (broche, pourcent) => `${broche} à 1 entre A et B : ${pourcent} %`,
   analyseurAucunFront: (broche, s) =>
     `Aucun front sur ${broche} en ${s} s : vérifier le câblage ou choisir « Tout de suite ».`,
   analyseurMemoire: 'Mémoire de la carte insuffisante : choisir une durée plus courte.',
