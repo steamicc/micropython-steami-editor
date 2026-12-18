@@ -1,0 +1,165 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { creerSerie, CLE_SERIE, stockageLocal } from './serie.mjs';
+
+function faux(initial = null) {
+  const s = {
+    contenu: initial,
+    lire: () => s.contenu,
+    ecrire: (o) => {
+      s.contenu = o === null ? null : JSON.parse(JSON.stringify(o));
+    },
+  };
+  return s;
+}
+const V = { daplink: '2026-11-29.5', pile: '1.20.0', micropython: 'v0.50.0' };
+const W = { daplink: '2026-12-01.1', pile: '1.20.0', micropython: 'v0.51.0' };
+
+test('a new board gets a line, a plugged-back one resumes it', () => {
+  const serie = creerSerie(faux());
+  serie.commencer();
+  assert.equal(serie.carteBranchee('A1'), 'nouvelle');
+  assert.equal(serie.etat.enCours, 'A1');
+  serie.noterBilan('A1', V);
+  serie.noterEtape('A1', 'daplink');
+  serie.carteQuittee('A1');
+  assert.equal(serie.etat.enCours, null);
+  assert.equal(serie.etat.cartes[0].resultat, 'inachevee');
+  assert.equal(serie.etat.cartes[0].etape, 'daplink');
+  assert.equal(serie.carteBranchee('A1'), 'reprise');
+  assert.equal(serie.etat.cartes.length, 1);
+  assert.deepEqual(serie.etat.cartes[0].avant, V);
+});
+
+test('a board already ready is recognised and left untouched', () => {
+  const serie = creerSerie(faux());
+  serie.carteBranchee('A1');
+  serie.noterResultat('A1', { resultat: 'prete', raison: null, versionsApres: W });
+  serie.carteQuittee('A1');
+  assert.equal(serie.carteBranchee('A1'), 'deja-preparee');
+  assert.equal(serie.etat.enCours, 'A1');
+  assert.equal(serie.etat.cartes.length, 1);
+  assert.equal(serie.etat.cartes[0].resultat, 'prete');
+  assert.deepEqual(serie.etat.cartes[0].apres, W);
+});
+
+test('plugging another board marks the unfinished one', () => {
+  const serie = creerSerie(faux());
+  serie.carteBranchee('A1');
+  serie.noterEtape('A1', 'pile');
+  assert.equal(serie.carteBranchee('A2'), 'nouvelle');
+  assert.equal(serie.etat.enCours, 'A2');
+  assert.equal(serie.etat.cartes[0].resultat, 'inachevee');
+  assert.equal(serie.etat.cartes[0].etape, 'pile');
+});
+
+test('unplugging a finished board keeps its result', () => {
+  const serie = creerSerie(faux());
+  serie.carteBranchee('A1');
+  serie.noterResultat('A1', {
+    resultat: 'a-mettre-de-cote',
+    raison: 'USB; cassé',
+    versionsApres: null,
+  });
+  serie.carteQuittee('A1');
+  assert.equal(serie.etat.cartes[0].resultat, 'a-mettre-de-cote');
+  assert.equal(serie.etat.cartes[0].raison, 'USB; cassé');
+  assert.equal(serie.etat.cartes[0].apres.daplink, null);
+});
+
+test('a failed board plugged back is retried on the same line', () => {
+  const serie = creerSerie(faux());
+  serie.carteBranchee('A1');
+  serie.noterResultat('A1', { resultat: 'echec', raison: 'x', versionsApres: null });
+  assert.equal(serie.carteBranchee('A1'), 'reprise');
+  assert.equal(serie.etat.cartes.length, 1);
+  assert.equal(serie.etat.cartes[0].raison, null);
+});
+
+test('reload: the boards are found, the one in progress is marked unfinished', () => {
+  const stockage = faux();
+  const a = creerSerie(stockage);
+  a.commencer();
+  a.carteBranchee('A1');
+  a.noterResultat('A1', { resultat: 'prete', raison: null, versionsApres: W });
+  a.carteBranchee('A2');
+  a.noterBilan('A2', V);
+  a.noterEtape('A2', 'daplink');
+  const b = creerSerie(stockage);
+  assert.equal(b.etat.commencee, true);
+  assert.equal(b.etat.enCours, null);
+  assert.equal(b.etat.cartes.length, 2);
+  assert.equal(b.etat.cartes[0].resultat, 'prete');
+  assert.equal(b.etat.cartes[1].resultat, 'inachevee');
+  assert.equal(b.etat.cartes[1].etape, 'daplink');
+  assert.deepEqual(b.etat.cartes[1].avant, V);
+});
+
+test('nouvelleSerie empties the series and the storage', () => {
+  const stockage = faux();
+  const serie = creerSerie(stockage);
+  serie.commencer();
+  serie.carteBranchee('A1');
+  serie.nouvelleSerie();
+  assert.deepEqual(serie.etat, { commencee: false, enCours: null, cartes: [] });
+  assert.equal(creerSerie(stockage).etat.cartes.length, 0);
+});
+
+test('every change is written and announced', () => {
+  const stockage = faux();
+  const serie = creerSerie(stockage);
+  const vus = [];
+  const desabonner = serie.abonner((e) => vus.push(e));
+  serie.carteBranchee('A1');
+  assert.equal(vus.length, 1);
+  assert.equal(stockage.contenu.cartes[0].numeroSerie, 'A1');
+  desabonner();
+  serie.carteQuittee('A1');
+  assert.equal(vus.length, 1);
+});
+
+test('corrupt or foreign stored data starts empty, never throws', () => {
+  const vide = { commencee: false, enCours: null, cartes: [] };
+  for (const mauvais of [
+    42,
+    'x',
+    [],
+    {},
+    { cartes: 'x' },
+    { version: 9, cartes: [{ numeroSerie: 'A' }] },
+    { version: 1, cartes: [null, 3, { numeroSerie: 5 }] },
+  ]) {
+    assert.deepEqual(creerSerie(faux(mauvais)).etat, vide, JSON.stringify(mauvais));
+  }
+  const lecteurCasse = {
+    lire: () => {
+      throw new Error('boom');
+    },
+    ecrire: () => {
+      throw new Error('boom');
+    },
+  };
+  const serie = creerSerie(lecteurCasse);
+  assert.deepEqual(serie.etat, vide);
+  assert.doesNotThrow(() => serie.carteBranchee('A1'));
+  assert.equal(serie.etat.cartes.length, 1);
+});
+
+test('the local storage uses the versioned key and tolerates bad JSON', () => {
+  const m = new Map();
+  const ls = {
+    getItem: (k) => m.get(k) ?? null,
+    setItem: (k, v) => m.set(k, v),
+    removeItem: (k) => m.delete(k),
+  };
+  const s = stockageLocal(ls);
+  assert.equal(CLE_SERIE, 'steami-preparer-serie-v1');
+  assert.equal(s.lire(), null);
+  s.ecrire({ a: 1 });
+  assert.deepEqual(JSON.parse(m.get(CLE_SERIE)), { a: 1 });
+  assert.deepEqual(s.lire(), { a: 1 });
+  m.set(CLE_SERIE, '{pas du json');
+  assert.equal(s.lire(), null);
+  s.ecrire(null);
+  assert.equal(m.has(CLE_SERIE), false);
+});
