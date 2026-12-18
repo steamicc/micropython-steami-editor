@@ -107,6 +107,15 @@ test('a name missing in a module: its name is not in the message', () => {
   assert.doesNotMatch(objet.conseil, /fichier du projet/);
 });
 
+test('the __getattr__ of a package of the board gives the bare name', () => {
+  // steami/__init__.py raises AttributeError(name): "AttributeError: valeur".
+  const r = expliquer({ type: 'AttributeError', message: 'valeur' });
+  assert.equal(r.titre, 'Nom inconnu après un point : valeur');
+  assert.match(r.conseil, /orthographe/);
+  const autre = expliquer({ type: 'AttributeError', message: 'not a name here' });
+  assert.match(autre.titre, /AttributeError/);
+});
+
 // Run by Essayer, which does not write main.py on the board.
 test('from main import x: main.py is not a module, and is not to be renamed', () => {
   const { titre, conseil } = erreurExpliquee({

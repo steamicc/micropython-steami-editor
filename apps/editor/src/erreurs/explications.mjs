@@ -82,6 +82,10 @@ const CAS = {
   },
   TypeError: (message) => (APPEL.test(message) ? T.appel : T.operation),
   AttributeError(message) {
+    // The __getattr__ of a package of the board (steami) raises the name alone.
+    if (/^[A-Za-z_]\w*$/.test(message)) {
+      return { titre: T.attribut.titre(court(message)), conseil: T.attribut.conseil };
+    }
     const [objet, nom] = entreApostrophes(message);
     if (!nom) return generique('AttributeError', message);
     return {
