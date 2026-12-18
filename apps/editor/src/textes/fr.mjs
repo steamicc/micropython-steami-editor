@@ -559,7 +559,8 @@ export const TEXTES = {
   libellesPile: {
     action: 'Connecter une carte',
     // « … avec DapLink-EasyFlash : voir <renvoi>. »: not the name again.
-    renvoi: 'le wiki STeaMi',
+    renvoi:
+      'la page « Pile radio » du wiki STeaMi (https://wiki.steami.cc/docs/software/preparer/pile-radio/)',
     site: 'le site',
     televerser: 'installer',
     programme: 'MicroPython',

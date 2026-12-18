@@ -194,7 +194,7 @@ test('the same board back after the DAPLink steps: new bilan, then radio stack a
   assert.equal(parcours.appels[0].deps.automatique, true);
   assert.equal(parcours.appels[0].deps.carte, f.carte);
   assert.equal(parcours.appels[0].deps.urls.operateur, '/pile-radio/operateur.hex');
-  assert.equal(parcours.appels[0].deps.libelles.renvoi, 'le wiki STeaMi');
+  assert.equal(parcours.appels[0].deps.libelles.renvoi, TEXTES.libellesPile.renvoi);
   // The radio stack erases MicroPython: installed again, even if it was up to date.
   assert.deepEqual(f.journal.flashs, ['/firmware/steami.bin']);
   const l = ligne(p.serie);
@@ -589,7 +589,10 @@ test('the texts of the parcours shown by this screen: the name is not said twice
   const textes = textesPile(TEXTES.libellesPile);
   const texte = textes.texteEchecInstallation(0x05);
   assert.doesNotMatch(texte, /DapLink-EasyFlash : voir DapLink-EasyFlash/);
-  assert.match(texte, /avec DapLink-EasyFlash : voir le wiki STeaMi\./);
+  assert.match(
+    texte,
+    /avec DapLink-EasyFlash : voir la page « Pile radio » du wiki STeaMi \(https:\/\/wiki.steami.cc\/docs\/software\/preparer\/pile-radio\/\)\./,
+  );
   const f = fausseCarte({ radio: { fus: [1, 2, 0], pile: [1, 13, 0] } });
   const parcours = fauxParcours('erreur', { etape: 'erreur', erreur: texte });
   const p = preparer(f, { parcours });

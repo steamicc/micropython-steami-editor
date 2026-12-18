@@ -53,8 +53,11 @@ export function App() {
   const [vue, setVue] = useState(vueDeLAdresse);
   // The project lives above the views: back from #preparer, the student finds
   // the one left (a share link is not opened again), and the messages about it
-  // already closed stay closed.
-  const etatProjet = useProjet();
+  // already closed stay closed. A tab opened on #preparer opens it (and takes
+  // its lock) only when it first shows the editor.
+  const [editeurVu, setEditeurVu] = useState(vue === 'editeur');
+  if (vue === 'editeur' && !editeurVu) setEditeurVu(true);
+  const etatProjet = useProjet(editeurVu);
   const [vus, setVus] = useState({ lien: false, info: null });
   useEffect(() => {
     const suivre = (e) => {

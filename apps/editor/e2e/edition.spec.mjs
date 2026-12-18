@@ -403,6 +403,21 @@ test('the read-only notice shows alone, and closing it keeps the page read-only'
   await expect(code(seconde)).toHaveAttribute('contenteditable', 'false');
 });
 
+test('a tab opened on #preparer leaves the project to the editor tabs', async ({ context }) => {
+  const preparer = await context.newPage();
+  await preparer.goto('/#preparer');
+  await expect(preparer.getByRole('heading', { name: 'Préparer les cartes' })).toBeVisible();
+  const editeur = await context.newPage();
+  await editeur.goto('/');
+  await attendreEditeur(editeur);
+  await expect(editeur.locator('header')).toContainText(ENREGISTRE);
+  await expect(editeur.getByText(LECTURE_SEULE)).toHaveCount(0);
+  await expect(code(editeur)).toHaveAttribute('contenteditable', 'true');
+  // Back to the editor, the #preparer tab opens the project, held by the other.
+  await preparer.goto('/');
+  await expect(preparer.locator('.lecture-seule')).toContainText(LECTURE_SEULE);
+});
+
 test('a read-only page shows what the holder types, then becomes editable', async ({ context }) => {
   const premiere = await context.newPage();
   await premiere.goto('/');
