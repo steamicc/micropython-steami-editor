@@ -17,6 +17,9 @@ name: Release
 # After a new board-connection release, the App dispatches the wiki bot
 # suivre-connexion, which pins the new version in wiki_steami (it also runs
 # daily on a cron). Other release lines do not trigger it.
+#
+# After a new editor release, the deploy job dispatches deploy.yml on its tag
+# (the site is never deployed on a plain push).
 
 on:
   push:
@@ -34,6 +37,8 @@ jobs:
   release:
     name: Semantic Release
     runs-on: ubuntu-latest
+    outputs:
+      editor_tag: ${{ steps.new_editor_release.outputs.tag }}
     permissions:
       contents: write
       issues: write
@@ -152,3 +157,27 @@ jobs:
           fi
           gh workflow run suivre-connexion.yml -R steamicc/wiki_steami \
             || echo "::warning::Bot suivre-connexion.yml of steamicc/wiki_steami not dispatched: its cron will take over."
+
+      # Same detection for the site: an editor-v* tag on HEAD is a new release.
+      - name: Detect a new editor release
+        id: new_editor_release
+        run: |
+          git fetch --tags --quiet origin
+          tag=$(git tag --points-at HEAD --list 'editor-v*' | head -n 1)
+          echo "tag=$tag" >>"$GITHUB_OUTPUT"
+          if [ -n "$tag" ]; then echo "Released $tag."; else echo "No new editor release."; fi
+
+  # Separate job so that only it gets actions: write.
+  deploy:
+    name: Deploy the editor
+    needs: release
+    if: needs.release.outputs.editor_tag != ''
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - name: Dispatch the deployment
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.release.outputs.editor_tag }}
+        run: gh workflow run deploy.yml -R "$GITHUB_REPOSITORY" --ref "$TAG" -f ref="$TAG"

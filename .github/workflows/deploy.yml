@@ -1,0 +1,61 @@
+name: Deploy
+
+# Publishes the editor (apps/editor) on GitHub Pages, at https://python.steami.cc.
+# Never on a push: release.yml dispatches this workflow after a new editor-vX.Y.Z
+# release, with that tag as ref. It can also be run by hand from the Actions tab
+# (input ref: a branch, a tag or a commit; main by default).
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Branch, tag or commit to deploy
+        required: true
+        default: main
+        type: string
+
+permissions:
+  contents: read
+
+# One deployment at a time, and never cancel one that is running.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy to GitHub Pages
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      # The whole history: the footer shows the version read from git describe.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26.13.1
+          cache: npm
+
+      - run: npm ci
+
+      # Downloads the pinned firmware (sha256 checked), then builds.
+      - name: Build the editor
+        run: npm run build -w apps/editor
+
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: apps/editor/dist
+
+      - name: Deploy
+        id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

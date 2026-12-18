@@ -1,7 +1,8 @@
 # micropython-steami-editor
 
-MicroPython editor for the [STeaMi](https://www.steami.cc/) board, to be served at
-`python.steami.cc`, and the packages it shares with the [STeaMi wiki](https://wiki.steami.cc).
+MicroPython editor for the [STeaMi](https://www.steami.cc/) board, served at
+<https://python.steami.cc>, and the packages it shares with the
+[STeaMi wiki](https://wiki.steami.cc).
 
 ## Packages
 
@@ -24,6 +25,26 @@ npm run format:check
 firmware pinned in `apps/editor/epinglage/firmware.json` from the
 [`micropython-steami-lib`](https://github.com/steamicc/micropython-steami-lib) release, check its
 sha256 and put it in `apps/editor/public/firmware/` (not versioned).
+
+## The site
+
+The editor (`apps/editor`) is a static site served by GitHub Pages at <https://python.steami.cc>
+(custom domain through `apps/editor/public/CNAME`). To run it locally:
+
+```bash
+npm ci
+npm run dev -w apps/editor      # development server
+npm run build -w apps/editor    # production build in apps/editor/dist
+```
+
+- **Firmware**: the MicroPython firmware offered by the editor is a pinned release of
+  [`micropython-steami-lib`](https://github.com/steamicc/micropython-steami-lib), named in
+  `apps/editor/epinglage/firmware.json` (version and sha256). It is downloaded and checked at
+  each dev or build run, never committed. Update the pin by hand in that file.
+- **DAP.js**: the WebUSB DAPLink library is vendored in `apps/editor/public/vendor/` (see License).
+- **Deployment**: `.github/workflows/deploy.yml` builds and publishes the site. It runs after each
+  new `editor-vX.Y.Z` release (dispatched by `release.yml`), never on a plain push, or by hand from
+  the Actions tab (workflow "Deploy", input `ref`: `main` by default).
 
 ## Contributing
 
