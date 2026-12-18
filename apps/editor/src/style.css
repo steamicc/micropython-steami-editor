@@ -267,9 +267,8 @@ button:focus-visible,
   background: var(--surface-douce);
 }
 
-/* Preview notice, read-only notice */
+/* Read-only notice */
 
-.preliminaire,
 .lecture-seule {
   display: flex;
   align-items: center;
@@ -297,7 +296,6 @@ button:focus-visible,
 }
 
 .alerte p,
-.preliminaire p,
 .lecture-seule p {
   margin: 0;
 }

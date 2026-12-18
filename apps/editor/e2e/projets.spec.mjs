@@ -64,23 +64,6 @@ test('the first-launch tip shows once, closes, and does not come back', async ({
   await expect(page.getByRole('note')).toHaveCount(0);
 });
 
-test('one message at a time: the preview notice waits for the tip, then closes for good', async ({
-  page,
-}) => {
-  const PRELIMINAIRE = 'Version préliminaire';
-  await page.goto('/');
-  await expect(page.getByRole('note')).toBeVisible();
-  await expect(page.getByText(PRELIMINAIRE)).toHaveCount(0);
-  await page.getByRole('button', { name: 'Compris' }).click();
-  const preliminaire = page.locator('.preliminaire');
-  await expect(preliminaire).toContainText(PRELIMINAIRE);
-  await preliminaire.getByRole('button', { name: 'Fermer le message' }).click();
-  await expect(page.getByText(PRELIMINAIRE)).toHaveCount(0);
-  await page.reload();
-  await expect(page.locator('header .projet-nom')).toBeVisible();
-  await expect(page.getByText(PRELIMINAIRE)).toHaveCount(0);
-});
-
 test('the shortcuts still work with the tip open and after closing it', async ({ page }) => {
   await page.goto('/');
   const gauche = page.getByRole('button', { name: 'Afficher ou masquer le panneau de gauche' });
