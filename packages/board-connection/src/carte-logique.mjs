@@ -72,6 +72,11 @@ export class ErreurLecteur extends Error {
 export const CONSEIL_REINITIALISATION =
   "débrancher le câble USB et, s'il y en a une, la batterie, attendre quelques secondes, puis rebrancher et réessayer.";
 
+// Le DAPLink ne répond pas dans l'ordre (réponses orphelines en trop ou
+// réponse trop lente) : la connexion n'est pas tentée, elle échouerait sur
+// « Bad response for 8 -> 0 » (issue #88). Un nouvel essai suffit souvent.
+export const MESSAGE_DAPLINK_DECALE = `La connexion à la carte a échoué : son interface USB (DAPLink) ne répond pas dans l'ordre. Réessayer ; si l'erreur revient, ${CONSEIL_REINITIALISATION}`;
+
 export const ECHECS = Object.freeze({
   connexion: 'La connexion à la carte a échoué',
   televersement: 'Le téléversement a échoué',

@@ -8,7 +8,7 @@ import { afterEach, test as testNode } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { DELAI_LIBERATION_MS, ETAT_INITIAL, PAUSE_LECTURE_MS, carte } from './carte.mjs';
-import { ErreurLecteur } from './carte-logique.mjs';
+import { ErreurLecteur, MESSAGE_DAPLINK_DECALE } from './carte-logique.mjs';
 
 let journal = [];
 let pannes = {};
@@ -526,6 +526,32 @@ test('connexion : la réponse orpheline d’un onglet fermé est jetée avant DA
   assert.equal(resynchros, 1);
   assert.deepEqual(journalAuxResynchros, [[]], 'avant connect() de DAP.js');
   await quitter(t, desabonner);
+});
+
+test('connexion : neuf réponses orphelines jetées, la connexion passe (issue #88)', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  fileDaplink = Array(9).fill(0x83);
+  const desabonner = await connecterAvec([appareil]);
+  assert.equal(carte.etat.connectee, true);
+  assert.equal(carte.etat.erreur, null);
+  assert.deepEqual(fileDaplink, []);
+  await quitter(t, desabonner);
+});
+
+test('connexion : DAPLink pas resynchronisé, message clair sans lancer DAP.js', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  journal = [];
+  fileDaplink = Array(200).fill(0x83);
+  autorises = async () => [appareil];
+  const desabonner = abonner(() => {});
+  await carte.connecter('E');
+  assert.equal(carte.etat.connectee, false);
+  assert.equal(carte.etat.erreur, MESSAGE_DAPLINK_DECALE);
+  assert.doesNotMatch(carte.etat.erreur, /Bad response/);
+  assert.equal(journal.includes('connect'), false, 'DAP.js ne se connecte pas');
+  desabonner();
+  t.mock.timers.tick(DELAI_LIBERATION_MS);
+  await attendre();
 });
 
 test('connexion : une resynchronisation à chaque connexion', async (t) => {
