@@ -63,8 +63,8 @@ function nomRepete(figure) {
 function Figure({ figure, duree }) {
   const repete = nomRepete(figure);
   const nom = figure.nom || TEXTES.courbesSansNom;
-  // The caption holds the name and the legend, on one line above the plot;
-  // aria-label keeps the figure named by its name alone.
+  // The caption holds the name and the legend, laid over the top-left corner
+  // of the plot; aria-label keeps the figure named by its name alone.
   return (
     <figure className="courbes-figure" aria-label={nom}>
       <figcaption className="courbes-entete">
