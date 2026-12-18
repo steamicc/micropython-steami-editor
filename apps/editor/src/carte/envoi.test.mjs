@@ -167,14 +167,90 @@ test('accepted: the files are replaced, the others stay', async () => {
   });
 });
 
-test('identical files: no question', async () => {
-  const { dependances, questions, repl } = preparerCarte({
+test('identical files: no question, and they are not written again', async () => {
+  const { dependances, questions, repl, session } = preparerCarte({
     fichiers: { 'main.py': 'import capteurs' },
     ...fini,
   });
   await envoyerSurCarte(PROJET, dependances);
   assert.deepEqual(questions, []);
-  assert.equal(ecritures(repl).length, 2);
+  assert.deepEqual(ecritures(repl), ['ecrire capteurs.py']);
+  assert.equal(repl.journal.at(-1), 'redemarrer');
+  // Both are the project's on the board, for the errors of its program.
+  assert.deepEqual(session.etat.lancement.fichiers, ['capteurs.py', 'main.py']);
+  // Kept as sent by the project: changed next, it is replaced without a question.
+  await envoyerSurCarte(avecMainPy('v2'), dependances);
+  assert.deepEqual(questions, []);
+  assert.equal(repl.flash.get('main.py'), 'v2');
+});
+
+test('sent again unchanged: nothing is written, the board restarts, and it is said', async () => {
+  const { dependances, repl, session } = preparerCarte({
+    fichiers: { 'main.py': 'import capteurs', 'capteurs.py': 'SEUIL = "°"' },
+    sortie: 'tour\r\n',
+  });
+  const envoi = envoyerSurCarte(PROJET, dependances);
+  await jusqua(() => repl.journal.includes('redemarrer'));
+  assert.deepEqual(ecritures(repl), []);
+  assert.equal(session.etat.message, TEXTES.carteRedemarre);
+  // Shown beside the messages of the program, until the next action.
+  assert.equal(session.etat.tache.dejaSurCarte, true);
+  assert.deepEqual(session.etat.lancement.fichiers, ['capteurs.py', 'main.py']);
+  await arreterEssai(session, { delai: 0 });
+  await envoi;
+});
+
+test('one file changed: only that one is written, and counted alone', async () => {
+  const { dependances, questions, repl, session } = preparerCarte({
+    fichiers: { 'main.py': 'import capteurs', 'capteurs.py': 'SEUIL = "°"' },
+    reponse: 'oui',
+    ...fini,
+  });
+  const etapes = [];
+  const { changer } = session;
+  session.changer = (jeton, partie) => {
+    if (partie.message?.startsWith('Envoi de')) etapes.push(partie.message);
+    return changer.call(session, jeton, partie);
+  };
+  await envoyerSurCarte(avecMainPy('print(2)'), dependances);
+  // The identical one is not named among the replaced ones.
+  assert.deepEqual(
+    questions.map((q) => q.donnees.fichiers.map((f) => f.nom)),
+    [['main.py']],
+  );
+  assert.deepEqual(ecritures(repl), ['ecrire main.py']);
+  assert.deepEqual(etapes, [TEXTES.envoiEnCours('main.py', 1, 1)]);
+  assert.equal(session.etat.tache.dejaSurCarte ?? false, false);
+  assert.equal(repl.flash.get('main.py'), 'print(2)');
+});
+
+test('the same content under another case: written, as before', async () => {
+  const { dependances, questions, repl } = preparerCarte({
+    fichiers: { 'main.py': 'import capteurs', 'Capteurs.py': 'SEUIL = "°"' },
+    ...fini,
+  });
+  await envoyerSurCarte(PROJET, dependances);
+  assert.deepEqual(questions, []);
+  assert.deepEqual(ecritures(repl), ['ecrire capteurs.py']);
+  assert.deepEqual(Object.fromEntries(repl.flash), {
+    'main.py': 'import capteurs',
+    'capteurs.py': 'SEUIL = "°"',
+  });
+});
+
+test('a file of the board that cannot be read is never taken as identical', async () => {
+  const { dependances, repl, session } = preparerCarte({
+    fichiers: { 'main.py': 'import capteurs', 'capteurs.py': 'SEUIL = "°"' },
+    avant: async (action, nom) => {
+      if (action === 'lire' && nom === 'capteurs.py') throw new ErreurLecteur('illisible');
+    },
+    ...fini,
+  });
+  await envoyerSurCarte(avecMainPy('print(2)'), dependances);
+  // Nothing is skipped on a doubt: the send stops before any write, and says so.
+  assert.deepEqual(ecritures(repl), []);
+  assert.ok(!repl.journal.includes('redemarrer'));
+  assert.ok(session.etat.erreur.includes('illisible'));
 });
 
 test('sent again after a change: no question, unless the board changed meanwhile', async () => {

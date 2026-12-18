@@ -141,6 +141,35 @@ test.describe('Envoyer', () => {
     expect(cles).toContain('steami-editeur.envois.v1');
   });
 
+  test('sent again: only the files that changed are written, the board restarts', async ({
+    page,
+  }) => {
+    await ouvrir(page, { dureeEcriture: 300 });
+    await projetDeDeux(page);
+    await envoyer(page);
+    await expect(messages(page)).toContainText('Programme terminé.');
+    expect((await journal(page)).ecritures).toEqual(['capteurs.py', 'main.py']);
+
+    // Unchanged: nothing is written, the program runs again, and it is said.
+    await envoyer(page);
+    await expect(messages(page)).toContainText(TEXTES.envoiDejaSurCarte);
+    await expect.poll(async () => (await journal(page)).demarrages).toBe(2);
+    await expect(messages(page)).toContainText('Programme terminé.');
+    expect((await journal(page)).ecritures).toEqual(['capteurs.py', 'main.py']);
+    await expect(sortie(page)).toContainText('depuis la carte °');
+
+    // One file changed: only that one, counted alone.
+    await page.getByRole('tab', { name: 'capteurs.py' }).click();
+    await ecrire(page, "NOM = 'è'");
+    await envoyer(page);
+    await expect(messages(page)).toContainText(TEXTES.envoiEnCours('capteurs.py', 1, 1));
+    await expect.poll(async () => (await journal(page)).demarrages).toBe(3);
+    await expect(messages(page)).toContainText('Programme terminé.');
+    await expect(messages(page)).not.toContainText(TEXTES.envoiDejaSurCarte);
+    expect((await journal(page)).ecritures).toEqual(['capteurs.py', 'main.py', 'capteurs.py']);
+    expect((await flash(page))['capteurs.py']).toBe("NOM = 'è'");
+  });
+
   test('Arrêter during the send: the file ends, main.py is not written', async ({ page }) => {
     await ouvrir(page, { dureeEcriture: 800, fichiers: { 'main.py': 'ancien' } });
     await projetDeDeux(page);
