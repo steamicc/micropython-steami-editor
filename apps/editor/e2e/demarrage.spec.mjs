@@ -18,7 +18,10 @@ test('the header shows STeaMi and Python', async ({ page }) => {
   await expect(bandeau).toContainText('Python');
 });
 
-test('the preliminary version banner and the footer version are visible', async ({ page }) => {
+test('the preliminary version banner, after the tip, and the footer version are visible', async ({
+  page,
+}) => {
+  await page.getByRole('button', { name: 'Compris' }).click();
   await expect(
     page.getByText('Version préliminaire : référence, exemples et simulateur arrivent'),
   ).toBeVisible();
