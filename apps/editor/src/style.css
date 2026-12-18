@@ -447,7 +447,9 @@ button:focus-visible,
 
 .onglet {
   flex: 1;
-  height: 44px;
+  /* As high as .barre-code (8px padding + 44px of buttons): the two yellow
+     underlines are on one line. */
+  height: 52px;
   border: 0;
   border-bottom: 2px solid var(--accent);
   background: none;
