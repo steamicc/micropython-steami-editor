@@ -74,6 +74,9 @@ test('what is not text, or would be lost by Enregistrer, is refused with a reaso
   assert.throws(() => projetDepuisCarte('projet.json', octets('{}')), {
     message: TEXTES.carteFichierNom('projet.json'),
   });
+  assert.throws(() => projetDepuisCarte('boot.py', octets('import os')), {
+    message: TEXTES.carteFichierNom('boot.py'),
+  });
 });
 
 test('such a project keeps its data file in a link and in an archive', async () => {

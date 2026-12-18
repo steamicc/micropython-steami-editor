@@ -140,6 +140,20 @@ test('a zip with ignored entries says which ones; a refused file says why', asyn
   await expect(avis(page)).toContainText('notes.txt');
   await expect(avis(page)).toContainText('dossier/b.py');
 
+  // boot.py is never taken: listed with the others, the project opens.
+  await page.getByRole('button', { name: TEXTES.fermerMessage }).click();
+  await bouton(page, 'Ouvrir').click();
+  await liste(page)
+    .locator('input[type=file]')
+    .setInputFiles({
+      name: 'demarrage.zip',
+      mimeType: 'application/zip',
+      buffer: Buffer.from(zipSync({ 'main.py': strToU8('a = 2\n'), 'boot.py': strToU8('x') })),
+    });
+  await expect(avis(page)).toContainText('boot.py');
+  await expect(nomProjet(page)).toHaveText('demarrage');
+  await expect(page.getByRole('tab', { name: 'boot.py' })).toHaveCount(0);
+
   await bouton(page, 'Ouvrir').click();
   await liste(page)
     .locator('input[type=file]')
@@ -249,6 +263,29 @@ test.describe('share link', () => {
     await expect(lignes(premiere).filter({ hasText: 'Partagé (partagé)' })).toHaveCount(1);
     await expect(code(premiere)).toContainText('print("a moi")');
     await expect(nomProjet(premiere)).toHaveText('Sans titre');
+  });
+
+  test('a link with boot.py opens without it, and says so', async ({ page }) => {
+    const lien = await encoderPartage({
+      nom: 'Démarrage',
+      fichiers: [
+        { nom: 'main.py', contenu: 'print("ok")\n' },
+        { nom: 'boot.py', contenu: 'import os\n' },
+      ],
+    });
+    await ouvrirPage(page, `/#${lien}`);
+    await expect(nomProjet(page)).toHaveText('Démarrage (partagé)');
+    await expect(avis(page)).toContainText(TEXTES.lienIgnores(['boot.py']));
+    await expect(page.getByRole('tab', { name: 'boot.py' })).toHaveCount(0);
+    await expect(code(page)).toContainText('print("ok")');
+
+    // Pasted in the open tab: the same.
+    await page.getByRole('button', { name: TEXTES.fermerMessage }).click();
+    await page.evaluate((fragment) => {
+      window.location.hash = fragment;
+    }, lien);
+    await expect(avis(page)).toContainText(TEXTES.lienIgnores(['boot.py']));
+    await expect(page.getByRole('tab', { name: 'boot.py' })).toHaveCount(0);
   });
 
   test('an unreadable link shows a message, opens the last project and clears the address', async ({

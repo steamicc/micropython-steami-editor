@@ -38,6 +38,8 @@ export const TEXTES = {
   erreurNomFichier:
     'Nom de fichier invalide : utiliser des lettres sans accent, des chiffres et le tiret bas (_), sans espace, sans chiffre au début, et finir par .py, ou .txt, .json, .csv pour des données (exemples : capteurs.py, mesures.csv).',
   erreurNomReserve: 'Le nom projet.json est réservé à l’éditeur : en choisir un autre.',
+  erreurNomDemarrage:
+    'Le nom boot.py est réservé à la carte, qui exécute ce fichier à chaque démarrage, avant main.py : en choisir un autre.',
   erreurNomFichierLong: 'Nom trop long : 100 caractères au plus.',
   erreurNomDoublon: 'Un fichier porte déjà ce nom (les majuscules ne comptent pas).',
   erreurTropDeFichiers: 'Un projet ne peut pas contenir plus de 50 fichiers.',
@@ -45,6 +47,8 @@ export const TEXTES = {
   lienNonOuvert:
     'Le lien n’a pas pu être ouvert à cet instant (un projet était en cours d’ouverture) : le coller de nouveau dans l’adresse.',
   lienAnnule: 'Le lien n’a pas été ouvert : le projet affiché est resté en place.',
+  lienIgnores: (noms) =>
+    `Fichiers du lien non repris : ${noms.join(', ')}. Le nom boot.py est réservé à la carte, qui exécute ce fichier à chaque démarrage.`,
   infoProjetTropGros: (nom) =>
     `Le dernier projet « ${nom} » est trop volumineux pour être ouvert : un nouveau projet est affiché. L’ancien reste dans la liste « Ouvrir ».`,
   infoCopieIgnoree:

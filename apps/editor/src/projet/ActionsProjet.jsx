@@ -276,7 +276,10 @@ export function ActionsProjet({
       const { changer: aller, onAvis: dire, creerEtOuvrir: creer } = dernier.current;
       if (lien.erreur) dire({ texte: lien.erreur, erreur: true });
       else {
-        aller((options) => creer(lien.projet, options), undefined, {
+        const apres = lien.ignores?.length
+          ? () => dire({ texte: TEXTES.lienIgnores(lien.ignores), persistant: true })
+          : undefined;
+        aller((options) => creer(lien.projet, options), apres, {
           // The fragment is already gone from the address: say so, do not lose the link silently.
           siOccupe: () => dire({ texte: TEXTES.lienNonOuvert, erreur: true }),
           siAnnule: () => dire({ texte: TEXTES.lienAnnule }),

@@ -49,6 +49,7 @@ export function App() {
     recharger,
     garderCopie,
     erreurLien,
+    ignoresLien,
     info,
     ouvrirProjet,
     creerEtOuvrir,
@@ -121,12 +122,14 @@ export function App() {
     }
   }, [prefs]);
 
-  // The message of an unreadable link shows until it is closed or replaced.
+  // The message of an unreadable link, or of the files a link brought and the
+  // editor left out, shows until it is closed or replaced.
   const [lienVu, setLienVu] = useState(false);
-  const avisLien = useMemo(
-    () => (erreurLien ? { texte: `${erreurLien} ${TEXTES.lienSuite}`, erreur: true } : null),
-    [erreurLien],
-  );
+  const avisLien = useMemo(() => {
+    if (erreurLien) return { texte: `${erreurLien} ${TEXTES.lienSuite}`, erreur: true };
+    if (ignoresLien.length) return { texte: TEXTES.lienIgnores(ignoresLien), persistant: true };
+    return null;
+  }, [erreurLien, ignoresLien]);
   // What the controller says about the project it opened (a copy recovered...).
   const [infoVue, setInfoVue] = useState(null);
   const avisInfo = useMemo(() => {

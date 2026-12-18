@@ -165,3 +165,19 @@ test('data files: .txt, .json and .csv, but never projet.json', () => {
     message: TEXTES.erreurMainProtege,
   });
 });
+
+// The board runs boot.py before main.py at every start: a project never holds
+// one (FAT: the case does not count).
+test('boot.py is refused as a file of the project, whatever its case', () => {
+  const p = ajouterFichier(nouveauProjet(), 'capteurs.py');
+  for (const nom of ['boot.py', 'Boot.py', 'BOOT.py']) {
+    assert.equal(nomFichierValide(nom, p), TEXTES.erreurNomDemarrage, nom);
+    assert.throws(() => ajouterFichier(p, nom), { message: TEXTES.erreurNomDemarrage });
+    assert.throws(() => renommerFichier(p, 'capteurs.py', nom), {
+      message: TEXTES.erreurNomDemarrage,
+    });
+  }
+  for (const nom of ['boot.py', 'BOOT.PY']) assert.equal(nomDeCarteValide(nom), false, nom);
+  assert.equal(nomFichierValide('boot2.py', p), null);
+  assert.equal(nomDeCarteValide('boot.txt'), true);
+});
