@@ -462,7 +462,8 @@ test('the board unplugged during a write: what is sent, and what is not known', 
   signalerPerte(session);
   const attendu = `${TEXTES.envoiPerdu} ${TEXTES.envoiBilan({
     envoyes: ['capteurs.py'],
-    restants: ['main.py'],
+    restants: [],
+    enCours: 'main.py',
   })}`;
   assert.equal(session.etat.erreur, attendu);
   attente.resoudre();
@@ -471,6 +472,26 @@ test('the board unplugged during a write: what is sent, and what is not known', 
   assert.equal(session.etat.erreur, attendu);
   assert.equal(session.etat.flash, null);
   assert.ok(!repl.journal.includes('redemarrer'));
+});
+
+test('unplugged while the only file is written: never « no file was sent »', async () => {
+  const attente = differee();
+  const projet = { ...PROJET, fichiers: PROJET.fichiers.filter((f) => f.nom === 'main.py') };
+  const { carte, dependances, session } = preparerCarte({
+    avant: (action, nom) =>
+      action === 'ecrire' && nom === 'main.py' ? attente.promesse : undefined,
+  });
+  const envoi = envoyerSurCarte(projet, dependances);
+  await jusqua(() => session.etat.message === TEXTES.envoiEnCours('main.py', 1, 1));
+  carte.etat = { ...carte.etat, connectee: false };
+  signalerPerte(session);
+  assert.equal(
+    session.etat.erreur,
+    `${TEXTES.envoiPerdu} ${TEXTES.envoiBilan({ envoyes: [], restants: [], enCours: 'main.py' })}`,
+  );
+  assert.ok(!session.etat.erreur.includes('Aucun fichier'));
+  attente.resoudre();
+  await envoi;
 });
 
 test('unplugged after the send: the program is on the board, it is not an error', async () => {
@@ -571,4 +592,12 @@ test('a MicroPython without the radio reading: sent all the same, no radio stack
   assert.equal(premiere(repl), 'radio');
   assert.ok(repl.journal.includes('redemarrer'));
   assert.deepEqual(suivi.avertissements, []);
+});
+
+test('the summary of a cut send names the file being copied and how to check it', () => {
+  const texte = TEXTES.envoiBilan({ envoyes: ['a.py'], restants: ['main.py'], enCours: 'b.csv' });
+  assert.match(texte, /Fichiers envoyés : a\.py\./);
+  assert.match(texte, /b\.csv/);
+  assert.match(texte, /« Lire les fichiers »/);
+  assert.match(texte, /Non envoyés : main\.py\./);
 });

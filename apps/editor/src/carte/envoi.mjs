@@ -170,10 +170,17 @@ export async function envoyerSurCarte(projet, dependances, lancer) {
     let suite = null;
     const resultat = await envoyerProjet(aEnvoyer, repl, {
       continuer,
-      surEtape: (nom) => dire(TEXTES.envoiEnCours(nom, noms.indexOf(nom) + 1, noms.length)),
+      surEtape: (nom) => {
+        noter({ enCours: nom });
+        dire(TEXTES.envoiEnCours(nom, noms.indexOf(nom) + 1, noms.length));
+      },
       async surEcrit(nom, contenu) {
         envoyes.push(nom);
-        noter({ envoyes: [...envoyes], restants: noms.filter((n) => !envoyes.includes(n)) });
+        noter({
+          envoyes: [...envoyes],
+          restants: noms.filter((n) => !envoyes.includes(n)),
+          enCours: null,
+        });
         retenirEnvoi(ou, nom, await empreinte(octetsDe(contenu)), stockage);
       },
       surErreur: (err) => {

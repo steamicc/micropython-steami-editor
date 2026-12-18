@@ -70,9 +70,17 @@ export function creerSaisie({ carte, session, journal, creerRepl, attendre = dor
     ecoute?.desabonner();
     ecoute = null;
   }
-  // Another action started, the board left, or it restarts in a loop.
+  // Another action started, the board left, or it restarts in a loop. A line
+  // still running when the board leaves stays without an end: it is said.
+  let enCommande = false;
   session.abonner(() => {
-    if (ecoute && (!ouverte() || session.etat.boucle)) fermer();
+    if (ecoute && ouverte() && session.etat.saisie) enCommande = session.etat.saisie === 'commande';
+    if (ecoute && (!ouverte() || session.etat.boucle)) {
+      const coupee = enCommande && !carte.etat.connectee;
+      fermer();
+      enCommande = false;
+      if (coupee) ajouterALaLigne(`${TEXTES.saisieInterrompue}\n`);
+    }
   });
 
   const possible = () => saisiePossible({ etatCarte: carte.etat, etatSession: session.etat });

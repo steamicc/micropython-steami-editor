@@ -343,7 +343,10 @@ export function signalerPerte(session) {
   if (!tache || !active) return;
   if (tache.programme) session.retenir({ message: TEXTES.envoiDeconnecte, erreur: null });
   else if (tache.type === 'envoi' && tache.restants) {
-    session.retenir({ message: null, erreur: `${TEXTES.envoiPerdu} ${TEXTES.envoiBilan(tache)}` });
+    // The file being copied is neither sent nor left: the summary says so.
+    const restants = tache.restants.filter((n) => n !== tache.enCours);
+    const bilan = TEXTES.envoiBilan({ ...tache, restants });
+    session.retenir({ message: null, erreur: `${TEXTES.envoiPerdu} ${bilan}` });
   } else session.retenir({ message: null, erreur: TEXTES.actionPerdue });
 }
 
