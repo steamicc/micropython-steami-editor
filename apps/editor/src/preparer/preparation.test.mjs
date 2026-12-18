@@ -496,3 +496,88 @@ test('installerFirmware installs MicroPython; the parcours gets the board as it 
   assert.deepEqual(f.journal.flashs, []);
   assert.equal(parcours.appels[0].deps.carte, f.carte);
 });
+
+test('a newer radio stack than the pinned one: not « à jour », the parcours decides (review I1)', async () => {
+  const f = fausseCarte({ radio: { fus: [1, 2, 0], pile: [1, 21, 0] } });
+  const parcours = fauxParcours('fini', { etape: 'fini', versions: { relue: '1.20.0' } });
+  const p = preparer(f, { parcours });
+  const r = await p.resultat;
+  assert.equal(parcours.appels.length, 1);
+  assert.equal(r.resultat, 'prete');
+  assert.equal(r.versionsApres.pile, '1.20.0');
+  const bilan = p.vues.find((v) => v.lignes.pile.version === '1.21.0');
+  assert.equal(bilan.lignes.pile.etat, 'a-mettre-a-jour');
+  assert.ok(
+    p.vues.every((v) => !(v.lignes.pile.etat === 'a-jour' && v.lignes.pile.version === '1.21.0')),
+  );
+});
+
+test('versions « après » on failures are only the ones read (review I3)', async () => {
+  // Radio stack failed after DELETE: stack and MicroPython unknown.
+  const f = fausseCarte({ radio: { fus: [1, 2, 0], pile: [1, 13, 0] } });
+  const parcours = fauxParcours('erreur', { etape: 'erreur', erreur: 'peut-être effacée' });
+  const p = preparer(f, { parcours });
+  const r = await p.resultat;
+  assert.deepEqual(r.versionsApres, { daplink: '2026-11-29.5', pile: null, micropython: null });
+  assert.deepEqual(ligne(p.serie).apres, {
+    daplink: '2026-11-29.5',
+    pile: null,
+    micropython: null,
+  });
+
+  // FUS refused by the parcours: the stack read is kept, MicroPython is gone.
+  const g = fausseCarte({ micropython: null });
+  const fus = fauxParcours('fus', {
+    etape: 'erreur',
+    versions: { pile: { version: '1.13.0' }, fus: { majeur: 1, mineur: 1, sous: 0 } },
+  });
+  const s = await preparer(g, { parcours: fus }).resultat;
+  assert.deepEqual(s.versionsApres, { daplink: '2026-11-29.5', pile: '1.13.0', micropython: null });
+
+  // MicroPython flash failed: MicroPython unknown, the stack untouched.
+  const h = fausseCarte({ micropython: 'v0.50.0', flashEchoue: true });
+  const t = await preparer(h).resultat;
+  assert.deepEqual(t.versionsApres, { daplink: '2026-11-29.5', pile: '1.20.0', micropython: null });
+});
+
+test('a DAPLink unreadable once is read again before the MAINTENANCE steps (review m3)', async () => {
+  const f = fausseCarte();
+  let lectures = 0;
+  f.carte.lireVersionDaplink = async () => (++lectures === 1 ? null : DAPLINK_A_JOUR);
+  const p = preparer(f);
+  const r = await p.resultat;
+  assert.equal(r.resultat, 'prete');
+  assert.equal(lectures, 2);
+  assert.deepEqual(p.questions, []);
+});
+
+test('no pinned radio stack: failure, nothing done (review m4)', async () => {
+  const f = fausseCarte({ micropython: null });
+  const r = await preparer(f, { epingles: { ...EPINGLES, pile: null } }).resultat;
+  assert.equal(r.resultat, 'echec');
+  assert.deepEqual(f.journal.flashs, []);
+});
+
+test('screen left (abandon): the run stops before the next step, board unfinished (review I2)', async () => {
+  const f = fausseCarte({ radio: { fus: [1, 2, 0], pile: [1, 13, 0] } });
+  const p = preparer(f, { abandon: () => true });
+  const r = await p.resultat;
+  assert.equal(r.resultat, 'inachevee');
+  assert.equal(p.parcours.appels.length, 0);
+  assert.deepEqual(f.journal.flashs, []);
+  assert.equal(ligne(p.serie).resultat, 'inachevee');
+});
+
+test('a board already in the summary as « échec » is resumed, and the view says so', async () => {
+  const serie = creerSerie(stockage());
+  serie.carteBranchee(STEAMI);
+  serie.noterResultat(STEAMI, { resultat: 'echec', raison: 'coupure' });
+  serie.carteQuittee(STEAMI);
+  const f = fausseCarte();
+  const p = preparer(f, { serie });
+  const r = await p.resultat;
+  assert.equal(r.resultat, 'prete');
+  assert.deepEqual(p.questions, []);
+  assert.equal(p.vues.at(-1).deja.resultat, 'echec');
+  assert.equal(p.vues.at(-1).deja.raison, 'coupure');
+});

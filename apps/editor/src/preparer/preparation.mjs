@@ -13,13 +13,19 @@
 //   the new one is prepared as a new board;
 // - a FUS read by MicroPython that the parcours would refuse: set aside, with
 //   nothing done (0.5, 1.0, 1.1: DapLink-EasyFlash);
-// - the radio stack when it is behind, or unknown (MicroPython absent, silent,
-//   or without stm.rfcore_fw_version: the parcours reads it through the
-//   operator and does nothing if it is up to date). Ready only on fin 'fini'
+// - the radio stack whenever it is not the pinned one: behind, other, newer
+//   (the parcours installs the pinned one), or unknown (MicroPython absent,
+//   silent, or without stm.rfcore_fw_version: the parcours reads it through
+//   the operator and does nothing if it is up to date). Ready only on fin 'fini'
 //   or 'a-jour', never on etat.etape 'fini' (the end 'sans-reponse' sets it
 //   too); any other end is a failure with the message of the parcours;
 // - MicroPython when it is not the pinned one, and always after the radio
-//   stack step (the operator erases it); then its version is read back.
+//   stack step (the operator erases it); then its version is read back;
+// - the versions « après » are only the ones read after a step: a step that
+//   failed leaves its component (and MicroPython, erased by the operator or
+//   by the flash) unknown (null);
+// - abandon() true (the screen was left): the run stops at the next step,
+//   the board « inachevée ».
 import { decisionFus } from '@steamicc/board-connection/pile-radio-logique';
 import { decisionRadio, lireRadio } from '@steamicc/board-connection/radio-repl';
 import {
@@ -36,6 +42,7 @@ export const ID_PREPARER = 'preparer';
 // to answer after its installation (attempts of interrompre, ms between).
 export const DELAIS_PREPARATION = Object.freeze({
   radio: 3000,
+  relectureDaplink: 500,
   essaisMicroPython: 10,
   pauseMicroPython: 1000,
 });
@@ -115,6 +122,7 @@ async function lireMicroPython(repl) {
 // - changer(vue): what the screen shows of the board (see vueInitiale);
 // - forcer: development flag, the radio step and its install even when up to
 //   date (localStorage 'steami-pile-radio-forcer', see Preparer.jsx);
+// - abandon(): true once the screen is left (optional);
 // - attendre(ms), delais: injectable.
 // Gives { numeroSerie, resultat, raison, etape, versionsApres }: resultat of
 // the series ('prete', 'inachevee', 'a-mettre-de-cote', 'echec') or
@@ -145,6 +153,8 @@ export function vueInitiale(numeroSerie = null) {
     release: null,
     resultat: null,
     raison: null,
+    // The line of a board already in the summary, resumed.
+    deja: null,
   };
 }
 
@@ -181,6 +191,14 @@ async function preparerUne(numero, deps) {
     };
   }
 
+  // A board already in the summary (échec, à mettre de côté, inachevée) is
+  // resumed, and the screen says so.
+  const ancienne = serie.etat.cartes.find((l) => l.numeroSerie === numero);
+  const deja =
+    ancienne && ancienne.resultat !== 'prete' && ancienne.resultat !== null
+      ? { ...ancienne }
+      : null;
+  if (deja) changer({ deja });
   if (serie.carteBranchee(numero) === 'deja-preparee') {
     changer({ etape: 'question' });
     if ((await demander('deja-preparee', { numeroSerie: numero })) !== 'recommencer') {
@@ -191,13 +209,14 @@ async function preparerUne(numero, deps) {
   }
 
   const perdue = (etape) => finir('inachevee', { etape });
+  const abandonne = () => deps.abandon?.() === true;
 
   // 1. Bilan, and the DAPLink until it is the pinned one.
   let bilan;
   for (;;) {
     changer({ etape: 'bilan', lignes: LIGNES_VIDES, release: null });
     bilan = await faireBilan(deps, delais, ligne);
-    if (!carte.etat.connectee) return perdue(null);
+    if (!carte.etat.connectee || abandonne()) return perdue(null);
     // The versions before: the first ones seen are kept (a board back after
     // its DAPLink, or resumed later).
     const avant = serie.etat.cartes.find((l) => l.numeroSerie === numero)?.avant ?? {};
@@ -225,6 +244,10 @@ async function preparerUne(numero, deps) {
     if (nouveau !== numero) return { autre: nouveau };
   }
 
+  if (!epingles.pile) {
+    return finir('echec', { raison: TEXTES.raisonPileEpingle, etape: 'pile' });
+  }
+
   // 2. A FUS the parcours would refuse, known from MicroPython: set aside.
   if (['fus-ancien', 'fus-inconnu'].includes(bilan.pile.decision)) {
     ligne('pile', { ...vue.lignes.pile, etat: 'de-cote' });
@@ -237,28 +260,37 @@ async function preparerUne(numero, deps) {
 
   // 3. The radio stack.
   const versionsApres = versionsDuBilan(bilan);
-  const pileAFaire =
-    deps.forcer === true ||
-    bilan.pile.decision === 'a-installer' ||
-    (bilan.pile.lecture === null && Boolean(epingles.pile));
+  // Anything but the pinned stack (newer ones included), or unknown: the
+  // parcours reads it again and decides.
+  const pileAFaire = deps.forcer === true || bilan.pile.decision !== 'a-jour';
   if (pileAFaire) {
+    if (abandonne()) return perdue('pile');
     serie.noterEtape(numero, 'pile');
     ligne('pile', { ...vue.lignes.pile, etat: 'en-cours' });
     changer({ etape: 'pile', installation: true });
     const issue = await installerPile(deps);
     changer({ installation: false });
+    // Only what the parcours read; MicroPython is gone once the operator is
+    // flashed.
+    versionsApres.pile = issue.version;
+    if (issue.operateur) versionsApres.micropython = null;
     if (issue.resultat) {
-      ligne('pile', { ...vue.lignes.pile, etat: issue.resultat === 'echec' ? 'echec' : 'de-cote' });
+      ligne('pile', {
+        etat: issue.resultat === 'echec' ? 'echec' : 'de-cote',
+        version: issue.version,
+      });
       return finir(issue.resultat, { raison: issue.raison, etape: 'pile', versionsApres });
     }
-    versionsApres.pile = issue.version ?? versionsApres.pile;
     ligne('pile', { etat: issue.installee ? 'fait' : 'a-jour', version: versionsApres.pile });
   }
 
   // 4. MicroPython: not the pinned one, or erased by the radio stack step.
   const attendue = epingles.micropython.version;
   if (pileAFaire || bilan.micropython.decision !== 'a-jour') {
+    if (abandonne()) return perdue('micropython');
     serie.noterEtape(numero, 'micropython');
+    // The flash erases the board first: unknown until read back.
+    versionsApres.micropython = null;
     ligne('micropython', { ...vue.lignes.micropython, etat: 'en-cours' });
     changer({ etape: 'micropython', installation: true });
     let reussi = false;
@@ -318,7 +350,13 @@ const versionsDuBilan = (bilan) => ({
 async function faireBilan(deps, delais, ligne) {
   const { carte, epingles } = deps;
   ligne('daplink', { etat: 'lecture', version: null });
-  const versionDaplink = await carte.lireVersionDaplink();
+  let versionDaplink = await carte.lireVersionDaplink();
+  // Unreadable just after the connection, maybe: read once more before
+  // sending the teacher through the MAINTENANCE steps.
+  if (!versionDaplink && carte.etat.connectee) {
+    await (deps.attendre ?? dormir)(delais.relectureDaplink);
+    versionDaplink = await carte.lireVersionDaplink();
+  }
   const daplink = {
     version: texteDaplink(versionDaplink),
     decision: epingles.daplink ? decisionMiseAJour(versionDaplink, epingles.daplink) : null,
@@ -354,8 +392,9 @@ async function faireBilan(deps, delais, ligne) {
     'fus-ancien': 'de-cote',
     'fus-inconnu': 'de-cote',
   };
+  // Only the pinned stack is « à jour »; any other one read is to install.
   ligne('pile', {
-    etat: lecture === null ? 'inconnu' : (etatsPile[pile.decision] ?? 'a-jour'),
+    etat: lecture === null ? 'inconnu' : (etatsPile[pile.decision] ?? 'a-mettre-a-jour'),
     version: pile.version,
   });
   return { daplink, micropython, pile };
@@ -363,8 +402,11 @@ async function faireBilan(deps, delais, ligne) {
 
 // Runs the radio stack parcours of the package. A DAPLink question cannot
 // come (the DAPLink is the pinned one here): if it does, it is answered
-// « annuler » rather than left waiting. Gives { installee, version } or
-// { resultat, raison }.
+// « annuler » rather than left waiting. Gives { installee, version,
+// operateur } or { resultat, raison, version, operateur }: version, the stack
+// read by the parcours (null when it is not known, after DELETE for
+// instance); operateur, the board's program was replaced (anything but a
+// refusal before the parcours started).
 async function installerPile(deps) {
   const { parcoursPile, carte } = deps;
   const desabonner = parcoursPile.abonner((etat) => {
@@ -383,10 +425,23 @@ async function installerPile(deps) {
     desabonner();
   }
   const etat = parcoursPile.etat;
-  if (fin === 'fini') return { installee: true, version: etat.versions?.relue ?? null };
-  if (fin === 'a-jour') return { installee: false, version: etat.versions?.pile?.version ?? null };
+  const operateur = fin !== 'occupe';
+  const lue = etat.versions?.pile?.version ?? null;
+  if (fin === 'fini') return { installee: true, version: etat.versions?.relue ?? null, operateur };
+  if (fin === 'a-jour') return { installee: false, version: lue, operateur };
   if (fin === 'fus') {
-    return { resultat: 'a-mettre-de-cote', raison: raisonFus(etat.versions?.fus) };
+    // Read, and refused before anything was erased.
+    return {
+      resultat: 'a-mettre-de-cote',
+      raison: raisonFus(etat.versions?.fus),
+      version: lue,
+      operateur,
+    };
   }
-  return { resultat: 'echec', raison: etat.erreur ?? etat.message ?? TEXTES.raisonPile };
+  return {
+    resultat: 'echec',
+    raison: etat.erreur ?? etat.message ?? TEXTES.raisonPile,
+    version: null,
+    operateur,
+  };
 }
