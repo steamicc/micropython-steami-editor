@@ -63,6 +63,8 @@ test('one figure per graph, its curves and their last values; text adds nothing'
   await imprimer(page, 'accel.x: 0.1 accel.y: 0.2 accel.z: 1');
   await expect(page.getByRole('figure')).toHaveCount(2);
   await expect(valeurs(figure(page, 'temp'))).toHaveText(['22']);
+  // A single series named like its figure: the caption says the name once.
+  await expect(noms(figure(page, 'temp'))).toHaveCount(0);
   const accel = figure(page, 'accel');
   await expect(noms(accel)).toHaveText(['x', 'y', 'z']);
   await expect(valeurs(accel)).toHaveText(['0,1', '0,2', '1']);

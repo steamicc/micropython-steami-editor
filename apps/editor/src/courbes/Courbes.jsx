@@ -54,21 +54,33 @@ function dessiner(etat, { de, a }) {
   return figures;
 }
 
+// The name of a single series is left out when it repeats the figure's name
+// (print("temp:", t)): the caption already says it.
+function nomRepete(figure) {
+  return figure.series.length === 1 && figure.series[0].nom === figure.nom;
+}
+
 function Figure({ figure, duree }) {
+  const repete = nomRepete(figure);
+  const nom = figure.nom || TEXTES.courbesSansNom;
+  // The caption holds the name and the legend, on one line above the plot;
+  // aria-label keeps the figure named by its name alone.
   return (
-    <figure className="courbes-figure">
-      <figcaption className="courbes-nom">{figure.nom || TEXTES.courbesSansNom}</figcaption>
-      <ul className="courbes-legende">
-        {figure.series.map((s) => (
-          <li key={s.nom}>
-            <span className="courbes-puce" style={{ background: s.couleur }} />
-            <span className="courbes-serie-nom">{s.nom}</span>
-            <span className="courbes-serie-valeur">
-              {s.derniere === null ? '' : virgule(s.derniere)}
-            </span>
-          </li>
-        ))}
-      </ul>
+    <figure className="courbes-figure" aria-label={nom}>
+      <figcaption className="courbes-entete">
+        <span className="courbes-nom">{nom}</span>
+        <ul className="courbes-legende">
+          {figure.series.map((s) => (
+            <li key={s.nom}>
+              <span className="courbes-puce" style={{ background: s.couleur }} />
+              {!repete && <span className="courbes-serie-nom">{s.nom}</span>}
+              <span className="courbes-serie-valeur">
+                {s.derniere === null ? '' : virgule(s.derniere)}
+              </span>
+            </li>
+          ))}
+        </ul>
+      </figcaption>
       <div className="courbes-bornes" aria-hidden="true">
         <span>{figure.bornes?.max}</span>
         <span>{figure.bornes?.min}</span>
