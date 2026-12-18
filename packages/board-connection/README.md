@@ -19,6 +19,8 @@ re-exports all of them.
 - `repl`: the MicroPython raw REPL over the serial port.
 - `deroulement`: the "try on the board" sequence for MicroPython (firmware check, install, run, stop).
 - `micropython-logique`: pure decisions for MicroPython (firmware version, update texts).
+- `pile-radio`, `pile-radio-operateur`, `pile-radio-logique`: the radio stack check and install
+  (see below).
 
 DAP.js is not bundled: the page must serve `dap.umd.js` itself, by default at
 `/vendor/dapjs-2.3.0/dap.umd.js`. Another URL can be given as the optional second argument of
@@ -50,6 +52,37 @@ is sent.
   `main.py` again. Resolves to `true` as soon as the board announces the restart (`soft reboot`, printed before
   `main.py` runs) or the MicroPython banner comes back, `false` if neither arrives in time.
   Stop any running program first (`arreter()`).
+
+## Radio stack
+
+The radio stack (BLE firmware of the STM32WB55 coprocessor) is checked and installed through the
+DapLink-EasyFlash operator program, flashed on the board and driven over the serial port.
+
+- `pile-radio-logique`: pure decoding of the operator replies, FUS and stack decisions.
+- `pile-radio-operateur`: the operator client (`VERSION`, `STATUS`, `DELETE`, `UPGRADE`, `START`).
+- `pile-radio`: the whole sequence. `creerParcoursPile()` returns an observable session with
+  `etat`, `abonner(fn)`, `verifier(id, deps)`, `confirmer(choix)` (or `repondre(choix)`),
+  `annuler()` and `oublierErreur()`; each host creates its own. The module also exports
+  `ETAT_INITIAL_PILE`, `estOccupee(etat)` (`estOccupeePile` at the package root), `DELAIS_PILE`,
+  `lirePileEpinglee(json)`, `textesPile(libelles)`, `LIBELLES_PILE` and `TEXTES_PILE`.
+
+`verifier(id, deps)` takes:
+
+- `carte`: the shared connection (`carte` module);
+- `urls`: `operateur`, `installation`, `index`, `daplink`, and optionally `dapjs`;
+- optional: `recuperer` (fetch), `attendre(ms)`, `creerOperateur`, `empreinte(bytes)` (sha256),
+  `delais`, `microPythonOccupe()`, `forcer` (offer the install even when up to date);
+- `libelles`: the host's words in the texts: `action` (button that runs the check again),
+  `renvoi` (where the DapLink-EasyFlash procedure is), `site`, `televerser`, `programme`. A
+  missing key keeps its neutral default (`LIBELLES_PILE`);
+- `automatique` (default `false`): the host already got the user's confirmation for a whole series
+  of boards, so neither question (check, then "Installer la pile radio") is asked.
+
+Safety rules kept from the wiki: nothing reaches the board before the confirmation; reads in the
+order `VERSION`, double `STATUS`, `VERSION`; `START` on every end until `DELETE` is sent; the
+install needs the pinned DAPLink; the install `.hex` is downloaded and its sha256 checked before
+`DELETE`; after `DELETE`, no cancel and no automatic retry; a silent `UPGRADE` (10 s) goes on to the
+wait and the read-back, which decides.
 
 ## License
 

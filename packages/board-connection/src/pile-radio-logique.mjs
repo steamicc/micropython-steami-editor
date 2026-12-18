@@ -1,6 +1,6 @@
-// Logique pure du bouton « Vérifier la pile radio » (BLE) : décodage des
+// Logique pure de la vérification de la pile radio (BLE) : décodage des
 // réponses de l'operator, décisions sur le FUS et sur la pile. Sans DOM ni
-// WebUSB, pour se tester seule (logique.test.mjs).
+// WebUSB, pour se tester seule (pile-radio-logique.test.mjs).
 
 // Une version du coprocesseur tient dans un entier : octet 31-24 majeur,
 // 23-16 mineur, 15-8 sous-version (0x01020000 -> 1.2.0, 0x01140002 -> 1.20.0).
@@ -12,7 +12,7 @@ export function decoderVersion(entier) {
   };
 }
 
-// Le bouton ne met jamais le FUS à jour : seul 1.x avec x >= 2 est accepté.
+// La vérification ne met jamais le FUS à jour : seul 1.x avec x >= 2 est accepté.
 // Les refus suivent les classes de fus_action de DapLink-EasyFlash v1.4.1
 // (src/stackfile_config.rs), pour renvoyer vers ce qui traite la carte :
 // - 'ancien' : 0.5, 1.0 ou 1.1, que DapLink-EasyFlash met à jour vers 1.2.0 ;
