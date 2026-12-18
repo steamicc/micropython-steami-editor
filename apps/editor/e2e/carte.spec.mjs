@@ -175,6 +175,24 @@ test('a running program goes on while the console is hidden, and Arrêter stops 
   await expect(sortie(page)).not.toContainText('tour');
 });
 
+test('the Reset button pressed while a program runs is told, Arrêter still works', async ({
+  page,
+}) => {
+  await installerFausseCarte(page);
+  await ouvrir(page);
+  await ecrire(page, "while True: print('tour')");
+  await bouton(page, 'Essayer').click();
+  await expect(pastille(page)).toHaveText('Programme en cours');
+  // A reset older than the run is forgotten.
+  await page.waitForTimeout(1500);
+  await expect(page.getByText(TEXTES.carteRedemarree)).toHaveCount(0);
+  await page.evaluate(() => window.__carte.appuyerReset());
+  await expect(page.getByText(TEXTES.carteRedemarree)).toBeVisible();
+  await expect(pastille(page)).toHaveText('Programme en cours');
+  await bouton(page, 'Arrêter').click();
+  await expect(page.getByText('Programme arrêté.')).toBeVisible();
+});
+
 test('a short confirmation closes after its delay while a program prints', async ({
   context,
   page,

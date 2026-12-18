@@ -106,6 +106,8 @@ export const TEXTES = {
     'La carte a été déconnectée pendant l’envoi : la rebrancher, puis envoyer de nouveau.',
   envoiPrise:
     'Envoi interrompu : une autre action de la page utilise la carte. Attendre qu’elle se termine, puis envoyer de nouveau.',
+  carteRedemarree:
+    'La carte a redémarré (bouton Reset) : la console affiche maintenant le programme main.py enregistré sur la carte.',
   envoiDeconnecte:
     'Carte déconnectée : la console ne suit plus le programme, qui ne continue que si la carte a une batterie. Enregistré sur la carte, il démarre avec elle.',
   // restants: names not sent; the first may be the one that was refused.

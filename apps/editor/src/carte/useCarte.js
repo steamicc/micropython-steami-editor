@@ -36,6 +36,7 @@ import { libererEditeur, sessionOccupee } from './occupation.mjs';
 import { creerSuiviCarte, relireConnexion, suivreConnexion } from './radio.mjs';
 import { etatNavigateur } from './navigateur.mjs';
 import { creerSaisie, nettoyer } from './saisie.mjs';
+import { surveillerReset } from './reset.mjs';
 
 const courbes = creerCourbes();
 const journal = creerJournal();
@@ -47,6 +48,8 @@ const session = sessionAvecJournal(sessionMicroPython, journal, {
 });
 
 const surveillance = surveillerBoucle({ carte, session });
+// A Reset button pressed while a program runs (reset.mjs).
+surveillerReset({ carte, session });
 
 // The firmware pinned in epinglage/firmware.json (vite.config.mjs).
 export const FIRMWARE = __FIRMWARE__;
