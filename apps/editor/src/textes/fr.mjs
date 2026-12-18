@@ -612,6 +612,9 @@ export const TEXTES = {
   analyseurFront: (broche, niveau) => `${broche} passe à ${niveau}`,
   analyseurCapturer: 'Capturer',
   analyseurEnCours: 'Capture en cours…',
+  analyseurProgrammeTourne: 'Arrêter d’abord le programme de la carte pour capturer.',
+  analyseurAttenteFront: (broche, niveau) =>
+    `Capture en cours : en attente de ${broche} à ${niveau}…`,
   analyseurProgramme: 'Pendant la capture, le programme de la carte ne tourne pas.',
   analyseurBilan: (n, f, duree) => `${n} échantillons à ${f} (${duree}).`,
   analyseurZoom: 'Zoom',

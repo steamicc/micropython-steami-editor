@@ -56,6 +56,8 @@ test('a MemoryError says the memory is too small', async () => {
   const { erreur } = await capturer(reglages, dependances);
   assert.equal(erreur, TEXTES.analyseurMemoire);
   assert.equal(session.etat.erreur, TEXTES.analyseurMemoire);
+  // A failed capture must not set the traceback: the panel would flip to the Console.
+  assert.equal(session.etat.traceback, null);
 });
 
 test('a DMA error or any other broken output says it did not work out', async () => {

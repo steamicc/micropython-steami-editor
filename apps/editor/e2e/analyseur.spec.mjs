@@ -149,7 +149,7 @@ test('the capture and the settings outlive the tab and the hidden panel', async 
   await expect(bouton(page, TEXTES.analyseurCapturer)).toBeDisabled();
   // Left during the capture: it ends while another tab is shown.
   await onglet(page, TEXTES.ongletConsole).click();
-  await page.waitForTimeout(500);
+  await expect.poll(() => page.evaluate(() => window.__carte.journal.capturesFinies)).toBe(1);
   await onglet(page, TEXTES.ongletAnalyseur).click();
   const verifier = async () => {
     await expect(chronogramme(page, 'P1')).toBeVisible();
@@ -172,4 +172,33 @@ test('the tab chosen stays after the page is reloaded', async ({ page }) => {
   await page.reload();
   await expect(onglet(page, TEXTES.ongletAnalyseur)).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByRole('heading', { name: TEXTES.analyseurVideTitre })).toBeVisible();
+});
+
+test('while a program runs: Capturer is disabled and the text says to stop it first', async ({
+  page,
+}) => {
+  await ouvrir(page);
+  await onglet(page, TEXTES.ongletConsole).click();
+  await bouton(page, TEXTES.connecter).click();
+  await expect(page.locator('.etat-carte')).toHaveText('Carte connectée');
+  await page.locator('.cm-content').fill("while True: print('tour')");
+  await bouton(page, 'Essayer').click();
+  await expect(page.getByRole('region', { name: 'Sortie du programme' })).toContainText('tour');
+  await onglet(page, TEXTES.ongletAnalyseur).click();
+  const capturerBouton = bouton(page, TEXTES.analyseurCapturer);
+  await expect(capturerBouton).toBeDisabled();
+  await expect(page.getByText(TEXTES.analyseurProgrammeTourne)).toBeVisible();
+  await expect(capturerBouton).toHaveAccessibleDescription(TEXTES.analyseurProgrammeTourne);
+});
+
+test('a capture waiting for an edge says which one', async ({ page }) => {
+  await ouvrir(page, { dureeCapture: 1500 });
+  await expect(page.getByText(TEXTES.analyseurAttenteFront('P1', 1))).toHaveCount(0);
+  await page.getByLabel(TEXTES.analyseurDeclenchement).selectOption({
+    label: TEXTES.analyseurFront('P1', 1),
+  });
+  await bouton(page, TEXTES.analyseurCapturer).click();
+  await expect(
+    page.getByRole('status').filter({ hasText: TEXTES.analyseurAttenteFront('P1', 1) }),
+  ).toBeVisible();
 });

@@ -165,20 +165,16 @@ export function useCarte() {
     suivreConnexion(suivi, carte);
   }, []);
   // The logic analyser: the last capture that worked stays until the next one.
-  const [analyse, setAnalyse] = useState({ capture: null, enCours: false, erreur: null });
+  const [analyse, setAnalyse] = useState({ capture: null, enCours: false });
   const captureEnCours = useRef(false);
   const capturerAnalyse = useCallback(async (reglages) => {
     if (captureEnCours.current) return;
     captureEnCours.current = true;
-    setAnalyse((a) => ({ ...a, enCours: true, erreur: null }));
+    setAnalyse((a) => ({ ...a, enCours: true }));
     try {
-      const { fin, valeur, erreur } = await capturer(reglages, dependances);
-      // 'occupe': nothing started, the state of before stays.
-      setAnalyse((a) => ({
-        capture: valeur ?? a.capture,
-        enCours: false,
-        erreur: fin === 'occupe' ? a.erreur : erreur,
-      }));
+      // The errors are shown by MessagesCarte; a failed capture keeps the last good one.
+      const { valeur } = await capturer(reglages, dependances);
+      setAnalyse((a) => ({ capture: valeur ?? a.capture, enCours: false }));
     } finally {
       captureEnCours.current = false;
       setAnalyse((a) => (a.enCours ? { ...a, enCours: false } : a));

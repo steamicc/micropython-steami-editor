@@ -573,6 +573,7 @@ function VueEditeur({ etatProjet, vus, onVus }) {
                 <Analyseur
                   analyseur={liaison.analyseur}
                   possible={boutons.fichiers}
+                  programme={programme}
                   reglages={reglagesAnalyseur}
                   onReglages={setReglagesAnalyseur}
                   nomProjet={projet?.nom ?? ''}

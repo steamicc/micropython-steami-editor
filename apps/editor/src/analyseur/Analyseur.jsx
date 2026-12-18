@@ -1,4 +1,4 @@
-import { useContext, useMemo, useState } from 'react';
+import { useContext, useId, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { csvDeCapture, marches, mesurer, nomDuCsvCapture, zoomer } from './chronogrammes.mjs';
 import { BROCHES_PORT_A, ECHANTILLONS, FREQUENCES } from './script.mjs';
@@ -32,8 +32,9 @@ function lireDeclenchement(valeur) {
 // The pins, the frequency, the duration and the trigger, then Capturer.
 // enLigne: on one row above the timing diagrams, rather than the column of the
 // empty tab.
-function Reglages({ reglages, onReglages, possible, enCours, onCapturer, enLigne }) {
+function Reglages({ reglages, onReglages, possible, programme, enCours, onCapturer, enLigne }) {
   const { broches, frequence, echantillons, declenchement } = reglages;
+  const idNote = useId();
 
   function basculer(nom) {
     const cochees = BROCHES_PORT_A.map((b) => b.nom).filter((n) =>
@@ -115,14 +116,24 @@ function Reglages({ reglages, onReglages, possible, enCours, onCapturer, enLigne
           type="button"
           className="bouton bouton-principal analyseur-capturer"
           disabled={!possible || enCours || broches.length === 0}
+          aria-describedby={programme ? idNote : undefined}
           onClick={onCapturer}
         >
           {TEXTES.analyseurCapturer}
         </button>
         <span role="status" className="analyseur-en-cours">
-          {enCours ? TEXTES.analyseurEnCours : ''}
+          {enCours
+            ? declenchement
+              ? TEXTES.analyseurAttenteFront(declenchement.broche, declenchement.niveau)
+              : TEXTES.analyseurEnCours
+            : ''}
         </span>
       </div>
+      {programme && (
+        <p className="fichier-carte-note" id={idNote}>
+          {TEXTES.analyseurProgrammeTourne}
+        </p>
+      )}
     </div>
   );
 }
@@ -250,9 +261,10 @@ function Mesures({ capture, vue }) {
 // The logic analyser: the settings ({ broches, frequence, echantillons,
 // declenchement }) are kept by the caller and the capture by useCarte, so both
 // outlive this tab, unmounted when another one is shown or the panel hidden.
-// possible: the board can run a capture now. Its errors are shown by
+// possible: the board can run a capture now; programme: a program runs on it,
+// which is why it cannot. Its errors are shown by
 // MessagesCarte, as those of every board task.
-export function Analyseur({ analyseur, possible, reglages, onReglages, nomProjet }) {
+export function Analyseur({ analyseur, possible, programme, reglages, onReglages, nomProjet }) {
   const { capture, enCours } = analyseur;
   const n = capture?.echantillons.length ?? 0;
   const toutVoir = { capture, de: 0, a: n, A: null, B: null };
@@ -265,6 +277,7 @@ export function Analyseur({ analyseur, possible, reglages, onReglages, nomProjet
     reglages,
     onReglages,
     possible,
+    programme,
     enCours,
     onCapturer: () => analyseur.capturer(reglages),
   };

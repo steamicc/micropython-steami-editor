@@ -27,7 +27,7 @@
 // The normal REPL follows shared/readline/readline.c
 // and shared/runtime/pyexec.c: only the characters from 32 to 126 are kept.
 // window.__carte: { journal: { codes, flashs, connexions, lectures, ecritures,
-// demarrages, melanges, commandes, resets, captures }, fichiers() (what /flash holds), dossier()
+// demarrages, melanges, commandes, resets, captures, capturesFinies }, fichiers() (what /flash holds), dossier()
 // (the current directory), debrancher(),
 // rebrancher(), echouer() (the program that runs ends on a Python error),
 // finir() (main.py ends), changer(options) (another board, or the same one
@@ -87,6 +87,7 @@ function simuler(options) {
     resets: 0,
     radios: 0,
     captures: 0,
+    capturesFinies: 0,
   };
   const encodeur = new TextEncoder();
   const appareil = {
@@ -459,7 +460,13 @@ function simuler(options) {
       const sortie = etat.captures[Math.min(journal.captures, etat.captures.length) - 1] ?? '';
       const texte = sortie.replace(/\r?\n/g, '\r\n');
       // Ctrl-C ends the wait, as KeyboardInterrupt does in the script.
-      if (etat.dureeCapture) return plusTard(() => finir(texte), etat.dureeCapture);
+      if (etat.dureeCapture) {
+        return plusTard(() => {
+          journal.capturesFinies += 1;
+          return finir(texte);
+        }, etat.dureeCapture);
+      }
+      journal.capturesFinies += 1;
       return finir(texte);
     }
     if (code.includes('_ecrire_ram()')) {
