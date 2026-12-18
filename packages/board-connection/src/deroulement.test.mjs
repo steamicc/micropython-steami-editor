@@ -429,6 +429,67 @@ test('carte sans MicroPython : « sans mise à jour » ne lance rien', async () 
   assert.equal(session.etat.installationReportee, false);
 });
 
+// Carte qui répond (version donnée) ou reste muette, au choix du test ; après
+// un flash, elle répond avec la version épinglée.
+function carteVariable(prep, etat) {
+  const { repl, carte, journal } = prep;
+  repl.interrompre = async () => {
+    journal.push('interrompre');
+    return !etat.muette && carte.demarree;
+  };
+  repl.lireVersion = async () => {
+    journal.push('lireVersion');
+    return etat.version;
+  };
+  const flasher = carte.flasherFirmware;
+  carte.flasherFirmware = async (...args) => {
+    etat.muette = false;
+    etat.version = 'v0.29.0';
+    return flasher(...args);
+  };
+}
+
+test('choix retenu, carte devenue muette : la question revient (raison absent)', async () => {
+  const etat = { muette: false, version: 'v0.28.2' };
+  const prep = preparer({ reponses: { installation: 'sans-mise-a-jour' } });
+  carteVariable(prep, etat);
+  await essayer(BLOC, prep.dependances);
+  assert.equal(prep.session.etat.installationReportee, true);
+  etat.muette = true;
+  const r = await essayer(BLOC, prep.dependances);
+  assert.equal(r.fin, 'annule');
+  assert.equal(prep.questions.length, 2);
+  assert.equal(prep.questions[1].donnees.raison, 'absent');
+  assert.ok(!prep.journal.some((l) => l.startsWith('flasherFirmware')));
+});
+
+test('choix retenu, puis installation réussie : le choix est oublié (plus d’avertissement)', async () => {
+  const etat = { muette: false, version: 'v0.28.2' };
+  const reponses = ['sans-mise-a-jour', 'oui'];
+  const prep = preparer({ demander: async () => reponses.shift() });
+  carteVariable(prep, etat);
+  await essayer(BLOC, prep.dependances);
+  assert.equal(prep.session.etat.installationReportee, true);
+  etat.muette = true;
+  const r = await essayer(BLOC, prep.dependances);
+  assert.equal(r.fin, 'lance');
+  assert.ok(prep.journal.some((l) => l.startsWith('flasherFirmware')));
+  assert.equal(prep.session.etat.installationReportee, false);
+});
+
+test('carte partie pendant la question, « sans mise à jour » : rien n’est retenu', async () => {
+  const prep = preparer({
+    versions: ['v0.28.2'],
+    demander: async () => {
+      prep.carte.etat = { ...prep.carte.etat, connectee: false };
+      return 'sans-mise-a-jour';
+    },
+  });
+  const r = await essayer(BLOC, prep.dependances);
+  assert.equal(r.fin, 'deconnectee');
+  assert.equal(prep.session.etat.installationReportee, false);
+});
+
 test('« sans mise à jour » oublié quand la carte part : la question revient', async () => {
   const { journal, dependances, session } = preparer({
     invites: [true, true],

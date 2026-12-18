@@ -255,7 +255,7 @@ export const SESSION_INITIALE = Object.freeze({
   daplink: null,
   // Mémoire de la page (jusqu'au rechargement).
   daplinkReporte: false,
-  // « Lancer sans mettre à jour » choisi pour le MicroPython ancien de la carte
+  // « Continuer sans mettre à jour » choisi pour le MicroPython ancien de la carte
   // connectée : plus de question d'installation pour elle. Oublié quand la
   // carte part ou à une nouvelle connexion (peut-être une autre carte). Les
   // modules plus récents que son firmware peuvent manquer : la page le dit.
@@ -394,8 +394,8 @@ export function creerSession({ planifier = planifierImage, limiteSortie = LIMITE
 // et le REPL de cette connexion (peut-être bloqué sur une lecture qui ne
 // viendra plus) est oublié. Ce que la carte exécutera ensuite est inconnu :
 // le prochain essai la remet à zéro.
-// La carte suivante n'est peut-être pas la même : « Lancer sans mettre à
-// jour » est oublié.
+// La carte suivante n'est peut-être pas la même : le choix de continuer
+// sans mise à jour est oublié.
 export function signalerDeconnexion(session) {
   const oubli = { programmeLance: true, installationReportee: false };
   session.oublierRepl();
@@ -616,7 +616,7 @@ export async function essayer({ id, code, fichiers = [], confirmation }, dependa
     let reconnectee = false;
     if (!carte.etat.connectee) {
       session.oublierRepl();
-      // Peut-être une autre carte : « Lancer sans mettre à jour » est oublié.
+      // Peut-être une autre carte : « Continuer sans mettre à jour » est oublié.
       session.retenir({ programmeLance: true, installationReportee: false });
       changer({ etape: 'connexion' });
       await carte.connecter(id, dependances.urls.dapjs);
@@ -714,8 +714,9 @@ export async function essayer({ id, code, fichiers = [], confirmation }, dependa
       }
       if (sansMiseAJour) {
         // Retenu pour la connexion : la page avertit tant qu'il s'applique.
-        session.retenir({ installationReportee: true });
+        // Jamais pour une carte déjà partie.
         if (carteDisparue()) return { fin: 'deconnectee' };
+        session.retenir({ installationReportee: true });
       } else {
         // Carte partie pendant la question : flasherFirmware ne ferait rien,
         // sans message.
@@ -729,7 +730,8 @@ export async function essayer({ id, code, fichiers = [], confirmation }, dependa
             changer({ etape: 'fini' });
             return { fin: 'installation' };
           }
-          session.retenir({ programmeLance: false });
+          // MicroPython épinglé : plus rien à signaler sur sa version.
+          session.retenir({ programmeLance: false, installationReportee: false });
           changer({ etape: 'redemarrage' });
           await guet.attendre(delais.redemarrage);
         } finally {
