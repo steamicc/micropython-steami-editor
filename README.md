@@ -44,8 +44,16 @@ npm run build -w apps/editor    # production build in apps/editor/dist
   each dev or build run, never committed. Update the pin by hand in that file.
 - **DAP.js**: the WebUSB DAPLink library is vendored in `apps/editor/public/vendor/` (see License).
 - **Deployment**: `.github/workflows/deploy.yml` builds and publishes the site. It runs after each
-  new `editor-vX.Y.Z` release (dispatched by `release.yml`), never on a plain push, or by hand from
-  the Actions tab (workflow "Deploy", input `ref`: `main` by default).
+  new `editor-vX.Y.Z` or `board-connection-vX.Y.Z` release (dispatched by `release.yml`, once per
+  run even when both are released), never on a plain push, or by hand from the Actions tab
+  (workflow "Deploy", input `ref`: `main` by default). The site bundles the workspace copy of
+  `@steamicc/board-connection`, so a package release must redeploy it. With a new editor tag the
+  workflow runs on that tag; with only a new package tag it runs on `main` and builds that tag,
+  because the `github-pages` environment accepts only `main` and `editor-v*` tags.
+- **When to deploy**: outside class hours, for a deployment by hand and for a merge that releases
+  the editor or the package. A deployment replaces the hashed bundles of `assets/`, and GitHub
+  Pages lets browsers cache `index.html` for 10 minutes: a browser that still holds the previous
+  `index.html` can show a blank page for up to 10 minutes.
 
 ## Contributing
 

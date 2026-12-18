@@ -18,8 +18,10 @@ name: Release
 # suivre-connexion, which pins the new version in wiki_steami (it also runs
 # daily on a cron). Other release lines do not trigger it.
 #
-# After a new editor release, the deploy job dispatches deploy.yml on its tag
-# (the site is never deployed on a plain push).
+# After a new editor release or a new board-connection release, the deploy job
+# dispatches deploy.yml once (the site is never deployed on a plain push). The
+# editor bundles the workspace copy of the package, so a package fix only
+# reaches python.steami.cc through a deployment.
 
 on:
   push:
@@ -39,6 +41,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       editor_tag: ${{ steps.new_editor_release.outputs.tag }}
+      connection_tag: ${{ steps.new_release.outputs.tag }}
     permissions:
       contents: write
       issues: write
@@ -167,11 +170,18 @@ jobs:
           echo "tag=$tag" >>"$GITHUB_OUTPUT"
           if [ -n "$tag" ]; then echo "Released $tag."; else echo "No new editor release."; fi
 
-  # Separate job so that only it gets actions: write.
+  # Separate job so that only it gets actions: write. One deployment per run,
+  # even when both folders were released.
+  #
+  # The github-pages environment accepts runs on the branch main and on the
+  # tags editor-v*. With a new editor tag, deploy.yml runs on that tag. With
+  # only a new board-connection tag, deploy.yml runs on main (a board-connection
+  # tag would be refused by the environment) and checks out that tag, which is
+  # the release commit of this run.
   deploy:
     name: Deploy the editor
     needs: release
-    if: needs.release.outputs.editor_tag != ''
+    if: needs.release.outputs.editor_tag != '' || needs.release.outputs.connection_tag != ''
     runs-on: ubuntu-latest
     permissions:
       actions: write
@@ -179,5 +189,13 @@ jobs:
       - name: Dispatch the deployment
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ needs.release.outputs.editor_tag }}
-        run: gh workflow run deploy.yml -R "$GITHUB_REPOSITORY" --ref "$TAG" -f ref="$TAG"
+          EDITOR_TAG: ${{ needs.release.outputs.editor_tag }}
+          CONNECTION_TAG: ${{ needs.release.outputs.connection_tag }}
+        run: |
+          if [ -n "$EDITOR_TAG" ]; then
+            echo "Deploying $EDITOR_TAG."
+            gh workflow run deploy.yml -R "$GITHUB_REPOSITORY" --ref "$EDITOR_TAG" -f ref="$EDITOR_TAG"
+          else
+            echo "Deploying $CONNECTION_TAG (workflow run on main)."
+            gh workflow run deploy.yml -R "$GITHUB_REPOSITORY" --ref main -f ref="$CONNECTION_TAG"
+          fi
