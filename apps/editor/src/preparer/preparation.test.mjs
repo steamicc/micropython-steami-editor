@@ -786,3 +786,14 @@ test('the header pill says the radio stack is installed during its step, whateve
     texte: TEXTES.etatsCarte.deconnectee,
   });
 });
+
+test('a parcours that refuses at once (« occupe »): its old state is never the stack before (review of #81)', async () => {
+  const f = fausseCarte({ micropython: 'muette' });
+  const parcours = fauxParcours('occupe', {
+    etape: 'repos',
+    versions: { pile: { version: '1.13.0' }, relue: '1.20.0' },
+  });
+  const p = preparer(f, { parcours });
+  await p.resultat;
+  assert.equal(ligne(p.serie).avant.pile, null);
+});

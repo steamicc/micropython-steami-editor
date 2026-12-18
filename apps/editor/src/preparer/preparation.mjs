@@ -472,7 +472,9 @@ async function installerPile(deps, pileLue = () => {}) {
   const etat = parcoursPile.etat;
   const operateur = fin !== 'occupe';
   const lue = etat.versions?.pile?.version ?? null;
-  pileLue(lue);
+  // Refused at once (« occupe »): the state is the one of the last run, maybe
+  // of another board.
+  if (operateur) pileLue(lue);
   if (fin === 'fini') return { installee: true, version: etat.versions?.relue ?? null, operateur };
   if (fin === 'a-jour') return { installee: false, version: lue, operateur };
   if (fin === 'fus') {

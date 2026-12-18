@@ -587,8 +587,9 @@ export const TEXTES = {
   },
   recapVide: 'Aucune carte pour l’instant.',
   versionInconnue: '?',
-  // MicroPython not found on the board (another program, Arduino for instance).
-  versionAbsente: 'absent',
+  // MicroPython not found on the board (another program, Arduino for instance,
+  // or a MicroPython that does not answer).
+  versionAbsente: 'non trouvé',
   versionInchangee: (v) => `${v} (inchangée)`,
   versionReinstallee: (v) => `${v} → ${v} (réinstallée)`,
   // The versions in the text copied (« Copier »).
