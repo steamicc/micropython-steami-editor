@@ -815,6 +815,11 @@ h2.section-titre {
   font-size: 13px;
 }
 
+/* Apart from the copy button and its status above. */
+.dialogue-sans-mise-a-jour {
+  margin-top: 16px;
+}
+
 .dialogue-erreur {
   margin: 8px 0 0;
   color: #8a1c1c;

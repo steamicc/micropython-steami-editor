@@ -223,7 +223,7 @@ test('no MicroPython: nothing is installed without a yes', async ({ page }) => {
   await expect(question).toContainText('L’éditeur ne peut pas les copier');
   await expect(question).not.toContainText('Les copier avant de continuer');
   // Without MicroPython, there is nothing to run the program on.
-  await expect(bouton(question, TEXTES.lancerSansMiseAJour)).toHaveCount(0);
+  await expect(bouton(question, TEXTES.continuerSansMiseAJour)).toHaveCount(0);
   await expect(bouton(question, 'Annuler')).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(question).toHaveCount(0);
@@ -272,12 +272,12 @@ async function demanderInstallation(page, options = {}) {
 const installer = (question) =>
   bouton(question, `Installer MicroPython ${epinglage.version}`).click();
 
-test('an older MicroPython, « Lancer sans mettre à jour »: it runs, with a warning, until Déconnecter', async ({
+test('an older MicroPython, « Continuer sans mettre à jour »: it runs, with a warning, until Déconnecter', async ({
   page,
 }) => {
   const question = await demanderInstallation(page);
   await expect(question).toContainText(TEXTES.sansMiseAJourExplication);
-  await bouton(question, TEXTES.lancerSansMiseAJour).click();
+  await bouton(question, TEXTES.continuerSansMiseAJour).click();
   await expect(question).toHaveCount(0);
   await expect(sortie(page)).toContainText('installe');
   await expect(page.getByText(TEXTES.firmwareAncien)).toBeVisible();

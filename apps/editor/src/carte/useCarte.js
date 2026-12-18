@@ -132,7 +132,7 @@ export function useCarte() {
     if (carte.etat.connectee || carteOccupee(etats)) return;
     // A new connection restarts the board: its state is unknown, the next
     // run starts from a reset, with a new REPL. The messages of the last run
-    // are over too, and so is « Lancer sans mettre à jour » (another board, maybe).
+    // are over too, and so is « Continuer sans mettre à jour » (another board, maybe).
     session.oublierRepl();
     session.retenir({
       programmeLance: true,

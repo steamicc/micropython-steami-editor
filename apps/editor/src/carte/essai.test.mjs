@@ -198,7 +198,7 @@ test('an older MicroPython: the install of the pinned .bin is offered and run on
   assert.ok(journal.includes(`flasherFirmware ${ID_EDITEUR} ${URLS.firmware}`));
 });
 
-test('an older MicroPython, « Lancer sans mettre à jour »: run without install, not asked again', async () => {
+test('an older MicroPython, « Continuer sans mettre à jour »: run without install, not asked again', async () => {
   const { journal, questions, session, dependances } = preparer({
     repl: { version: 'v0.73.0' },
     reponse: 'sans-mise-a-jour',
@@ -226,7 +226,7 @@ test('the warning of an older MicroPython: while the choice applies, on a connec
   assert.equal(avertissementFirmware({ etatCarte: ETAT_INITIAL, etatSession: reportee }), null);
 });
 
-test('Déconnecter forgets « Lancer sans mettre à jour »: the question comes back', async () => {
+test('Déconnecter forgets « Continuer sans mettre à jour »: the question comes back', async () => {
   const { carte, questions, session, dependances } = preparer({
     repl: { version: 'v0.73.0' },
     reponse: 'sans-mise-a-jour',
