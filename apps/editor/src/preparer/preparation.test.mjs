@@ -1,0 +1,498 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { ETAT_INITIAL_PILE } from '@steamicc/board-connection/pile-radio';
+import { creerSerie } from './serie.mjs';
+import { preparerCarte, texteDaplink } from './preparation.mjs';
+
+const STEAMI = '0839000000000001';
+const AUTRE_STEAMI = '0839000000000002';
+const EPINGLES = Object.freeze({
+  daplink: { release: '2026-11-29.5', numero: 5, date: 20261129 },
+  pile: { version: '1.20.0', secteurs: 20 },
+  micropython: { version: 'v0.75.0', url: '/firmware/steami.bin' },
+});
+const DAPLINK_A_JOUR = { numero: 5, date: 20261129 };
+const DAPLINK_ANCIEN = { numero: 3, date: 20261125 };
+const RADIO_A_JOUR = { fus: [1, 2, 0], pile: [1, 20, 0] };
+
+function stockage() {
+  let contenu = null;
+  return {
+    lire: () => contenu,
+    ecrire: (o) => {
+      contenu = o === null ? null : JSON.parse(JSON.stringify(o));
+    },
+  };
+}
+
+// A board: { numeroSerie, daplink, micropython (version, null: none, 'muette'),
+// radio ({ fus, pile } or null: MicroPython without it) }. journal: what was
+// done to it.
+function fausseCarte(options = {}) {
+  const c = {
+    numeroSerie: STEAMI,
+    daplink: DAPLINK_A_JOUR,
+    micropython: 'v0.75.0',
+    radio: RADIO_A_JOUR,
+    flashEchoue: false,
+    ...options,
+  };
+  const journal = { flashs: [], codes: [], interruptions: 0 };
+  const carte = {
+    etat: { connectee: true, erreur: null },
+    get numeroSerie() {
+      return c.numeroSerie;
+    },
+    async lireVersionDaplink() {
+      return c.daplink;
+    },
+    async flasherFirmware(id, url) {
+      journal.flashs.push(url);
+      if (c.flashEchoue) {
+        carte.etat.erreur = 'Le téléversement a échoué.';
+        return false;
+      }
+      c.micropython = EPINGLES.micropython.version;
+      return true;
+    },
+  };
+  const repl = {
+    async interrompre() {
+      journal.interruptions += 1;
+      if (!carte.etat.connectee) throw new Error('sans carte');
+      return c.micropython !== null && c.micropython !== 'muette';
+    },
+    async lireVersion() {
+      return c.micropython === 'sans-version' ? null : c.micropython;
+    },
+    async executer(code, { surSortie } = {}) {
+      journal.codes.push(code);
+      if (!c.radio) return { erreur: 'AttributeError: rfcore_fw_version' };
+      const t = (v) => `(${v.join(', ')}, 0, 0)`;
+      surSortie(`FUS ${t(c.radio.fus)}\r\nPILE ${t(c.radio.pile)}\r\n`);
+      return { erreur: null };
+    },
+    async arreter() {
+      return true;
+    },
+  };
+  return { c, carte, repl, journal };
+}
+
+// The radio stack parcours, simulated: fin given, and the state it leaves.
+function fauxParcours(fin = 'fini', partie = {}) {
+  const p = {
+    appels: [],
+    etat: ETAT_INITIAL_PILE,
+    abonner: () => () => {},
+    confirmer: () => false,
+    async verifier(id, deps) {
+      p.appels.push({ id, deps });
+      p.etat = { ...ETAT_INITIAL_PILE, ...partie };
+      return { fin };
+    },
+  };
+  return p;
+}
+
+function preparer(f, { parcours = fauxParcours(), serie, reponses = {}, ...autres } = {}) {
+  const s = serie ?? creerSerie(stockage());
+  s.commencer();
+  const questions = [];
+  const vues = [];
+  const deps = {
+    carte: f.carte,
+    repl: () => f.repl,
+    epingles: EPINGLES,
+    parcoursPile: parcours,
+    depsPile: { urls: { operateur: '/pile-radio/operateur.hex' } },
+    serie: s,
+    attendre: async () => {},
+    demander: async (type, donnees) => {
+      questions.push({ type, donnees });
+      const r = reponses[type];
+      return typeof r === 'function' ? r(donnees) : (r ?? 'non');
+    },
+    changer: (vue) => vues.push(vue),
+    ...autres,
+  };
+  return { serie: s, questions, vues, parcours, resultat: preparerCarte(deps) };
+}
+
+const ligne = (serie, numero = STEAMI) => serie.etat.cartes.find((l) => l.numeroSerie === numero);
+
+test('texteDaplink writes the release of a DAPLink version', () => {
+  assert.equal(texteDaplink({ numero: 5, date: 20261129 }), '2026-11-29.5');
+  assert.equal(texteDaplink(null), null);
+});
+
+test('everything up to date: ready without any flash', async () => {
+  const f = fausseCarte();
+  const p = preparer(f);
+  const r = await p.resultat;
+  assert.equal(r.resultat, 'prete');
+  assert.deepEqual(f.journal.flashs, []);
+  assert.equal(p.parcours.appels.length, 0);
+  assert.deepEqual(r.versionsApres, {
+    daplink: '2026-11-29.5',
+    pile: '1.20.0',
+    micropython: 'v0.75.0',
+  });
+  const l = ligne(p.serie);
+  assert.equal(l.resultat, 'prete');
+  assert.deepEqual(l.avant, { daplink: '2026-11-29.5', pile: '1.20.0', micropython: 'v0.75.0' });
+});
+
+test('an older DAPLink: step daplink, nothing else is done while it is not the pinned one', async () => {
+  const f = fausseCarte({ daplink: DAPLINK_ANCIEN, micropython: null, radio: null });
+  // The teacher goes away: the question ends without a reconnection.
+  const p = preparer(f, { reponses: { daplink: 'abandon' } });
+  const r = await p.resultat;
+  assert.equal(r.resultat, 'inachevee');
+  assert.equal(r.etape, 'daplink');
+  assert.deepEqual(f.journal.flashs, []);
+  assert.equal(p.parcours.appels.length, 0);
+  assert.deepEqual(
+    p.questions.map((q) => q.type),
+    ['daplink'],
+  );
+  assert.equal(p.questions[0].donnees.release, '2026-11-29.5');
+  assert.equal(ligne(p.serie).resultat, 'inachevee');
+  assert.equal(ligne(p.serie).etape, 'daplink');
+});
+
+test('the same board back after the DAPLink steps: new bilan, then radio stack and MicroPython', async () => {
+  const f = fausseCarte({ daplink: DAPLINK_ANCIEN, radio: { fus: [1, 2, 0], pile: [1, 13, 0] } });
+  const etapes = [];
+  const serie = creerSerie(stockage());
+  const noterEtape = serie.noterEtape;
+  serie.noterEtape = (n, e) => {
+    etapes.push(e);
+    noterEtape(n, e);
+  };
+  const parcours = fauxParcours('fini', {
+    etape: 'fini',
+    versions: { pile: { version: '1.13.0' }, relue: '1.20.0' },
+  });
+  const p = preparer(f, {
+    serie,
+    parcours,
+    reponses: {
+      daplink: () => {
+        f.c.daplink = DAPLINK_A_JOUR;
+        return 'reconnectee';
+      },
+    },
+  });
+  const r = await p.resultat;
+  assert.equal(r.resultat, 'prete');
+  assert.deepEqual(etapes, ['daplink', 'pile', 'micropython']);
+  assert.equal(parcours.appels.length, 1);
+  assert.equal(parcours.appels[0].deps.automatique, true);
+  assert.equal(parcours.appels[0].deps.carte, f.carte);
+  assert.equal(parcours.appels[0].deps.urls.operateur, '/pile-radio/operateur.hex');
+  assert.equal(parcours.appels[0].deps.libelles.renvoi, 'DapLink-EasyFlash');
+  // The radio stack erases MicroPython: installed again, even if it was up to date.
+  assert.deepEqual(f.journal.flashs, ['/firmware/steami.bin']);
+  const l = ligne(p.serie);
+  assert.equal(l.avant.daplink, '2026-11-25.3');
+  assert.equal(l.avant.pile, '1.13.0');
+  assert.deepEqual(l.apres, { daplink: '2026-11-29.5', pile: '1.20.0', micropython: 'v0.75.0' });
+});
+
+test('another board after the DAPLink steps: the first one stays unfinished at DAPLink, the new one is a new board (Review Focus 2)', async () => {
+  const f = fausseCarte({ daplink: DAPLINK_ANCIEN });
+  const p = preparer(f, {
+    reponses: {
+      daplink: () => {
+        Object.assign(f.c, { numeroSerie: AUTRE_STEAMI, daplink: DAPLINK_A_JOUR });
+        return 'reconnectee';
+      },
+    },
+  });
+  const r = await p.resultat;
+  assert.equal(r.numeroSerie, AUTRE_STEAMI);
+  assert.equal(r.resultat, 'prete');
+  const premiere = ligne(p.serie, STEAMI);
+  assert.equal(premiere.resultat, 'inachevee');
+  assert.equal(premiere.etape, 'daplink');
+  const nouvelle = ligne(p.serie, AUTRE_STEAMI);
+  assert.equal(nouvelle.resultat, 'prete');
+  assert.equal(nouvelle.avant.daplink, '2026-11-29.5');
+  assert.deepEqual(f.journal.flashs, []);
+});
+
+test('a non-STeaMi after the DAPLink steps: refused, and the first one stays unfinished', async () => {
+  const f = fausseCarte({ daplink: DAPLINK_ANCIEN });
+  const p = preparer(f, {
+    reponses: {
+      daplink: () => {
+        f.c.numeroSerie = '9900000000000001';
+        return 'reconnectee';
+      },
+    },
+  });
+  const r = await p.resultat;
+  assert.equal(r.resultat, 'refusee');
+  assert.equal(p.serie.etat.cartes.length, 1);
+  assert.equal(ligne(p.serie).resultat, 'inachevee');
+  assert.equal(ligne(p.serie).etape, 'daplink');
+});
+
+test('FUS 1.1: set aside, reason DapLink-EasyFlash, nothing done', async () => {
+  const f = fausseCarte({ radio: { fus: [1, 1, 0], pile: [1, 13, 0] } });
+  const p = preparer(f);
+  const r = await p.resultat;
+  assert.equal(r.resultat, 'a-mettre-de-cote');
+  assert.match(r.raison, /DapLink-EasyFlash/);
+  assert.deepEqual(f.journal.flashs, []);
+  assert.equal(p.parcours.appels.length, 0);
+  assert.equal(ligne(p.serie).resultat, 'a-mettre-de-cote');
+});
+
+test('FUS 2.0: set aside', async () => {
+  const f = fausseCarte({ radio: { fus: [2, 0, 0], pile: [1, 20, 0] } });
+  const r = await preparer(f).resultat;
+  assert.equal(r.resultat, 'a-mettre-de-cote');
+  assert.doesNotMatch(r.raison, /DapLink-EasyFlash/);
+  assert.match(r.raison, /2\.0\.0/);
+  assert.deepEqual(f.journal.flashs, []);
+});
+
+test('an older DAPLink comes first, even with a FUS to set aside', async () => {
+  const f = fausseCarte({ daplink: DAPLINK_ANCIEN, radio: { fus: [1, 1, 0], pile: [1, 13, 0] } });
+  const p = preparer(f, { reponses: { daplink: 'abandon' } });
+  const r = await p.resultat;
+  assert.equal(r.resultat, 'inachevee');
+  assert.equal(r.etape, 'daplink');
+});
+
+test('FUS too old found by the parcours (MicroPython absent): set aside, DapLink-EasyFlash', async () => {
+  const f = fausseCarte({ micropython: null });
+  const parcours = fauxParcours('fus', {
+    etape: 'erreur',
+    erreur: 'Le FUS de la carte (version 1.1.0) est trop ancien…',
+    versions: { pile: { version: '1.13.0' }, fus: { majeur: 1, mineur: 1, sous: 0 } },
+  });
+  const r = await preparer(f, { parcours }).resultat;
+  assert.equal(r.resultat, 'a-mettre-de-cote');
+  assert.match(r.raison, /DapLink-EasyFlash/);
+});
+
+test('a radio stack installed: MicroPython is always installed after it', async () => {
+  const f = fausseCarte({ radio: { fus: [1, 2, 0], pile: [1, 13, 0] } });
+  const parcours = fauxParcours('fini', { etape: 'fini', versions: { relue: '1.20.0' } });
+  const p = preparer(f, { parcours });
+  const r = await p.resultat;
+  assert.equal(r.resultat, 'prete');
+  assert.equal(parcours.appels.length, 1);
+  assert.deepEqual(f.journal.flashs, ['/firmware/steami.bin']);
+  assert.equal(r.versionsApres.pile, '1.20.0');
+});
+
+test('MicroPython silent: the radio is unknown, the parcours reads it, then MicroPython is installed', async () => {
+  const f = fausseCarte({ micropython: 'muette' });
+  const parcours = fauxParcours('a-jour', {
+    etape: 'a-jour',
+    versions: { pile: { version: '1.20.0', secteurs: 20 } },
+  });
+  const p = preparer(f, { parcours });
+  const r = await p.resultat;
+  assert.equal(r.resultat, 'prete');
+  assert.equal(parcours.appels.length, 1);
+  assert.equal(f.journal.codes.length, 0);
+  assert.deepEqual(f.journal.flashs, ['/firmware/steami.bin']);
+  assert.equal(r.versionsApres.pile, '1.20.0');
+  assert.equal(ligne(p.serie).avant.pile, null);
+});
+
+test('MicroPython without stm.rfcore_fw_version: the parcours reads the radio', async () => {
+  const f = fausseCarte({ radio: null });
+  const parcours = fauxParcours('a-jour', {
+    etape: 'a-jour',
+    versions: { pile: { version: '1.20.0', secteurs: 20 } },
+  });
+  const r = await preparer(f, { parcours }).resultat;
+  assert.equal(r.resultat, 'prete');
+  assert.equal(parcours.appels.length, 1);
+});
+
+test('an older MicroPython only: installed, no radio stack parcours', async () => {
+  const f = fausseCarte({ micropython: 'v0.50.0' });
+  const p = preparer(f);
+  const r = await p.resultat;
+  assert.equal(r.resultat, 'prete');
+  assert.equal(p.parcours.appels.length, 0);
+  assert.deepEqual(f.journal.flashs, ['/firmware/steami.bin']);
+  assert.equal(ligne(p.serie).avant.micropython, 'v0.50.0');
+  assert.equal(ligne(p.serie).apres.micropython, 'v0.75.0');
+});
+
+test('board lost after DELETE: failure with « peut-être effacée », never ready (Review Focus 1)', async () => {
+  const f = fausseCarte({ radio: { fus: [1, 2, 0], pile: [1, 13, 0] } });
+  const texte =
+    'L’installation s’est interrompue après l’effacement de l’ancienne pile : la pile radio est peut-être effacée.';
+  const parcours = fauxParcours('erreur', { etape: 'erreur', erreur: texte });
+  parcours.verifier = async (id, deps) => {
+    parcours.appels.push({ id, deps });
+    f.carte.etat.connectee = false;
+    parcours.etat = { ...ETAT_INITIAL_PILE, etape: 'erreur', erreur: texte };
+    return { fin: 'erreur' };
+  };
+  const p = preparer(f, { parcours });
+  const r = await p.resultat;
+  assert.equal(r.resultat, 'echec');
+  assert.match(r.raison, /peut-être effacée/);
+  assert.equal(r.etape, 'pile');
+  assert.deepEqual(f.journal.flashs, []);
+  assert.equal(ligne(p.serie).resultat, 'echec');
+  // The board unplugged afterwards does not turn it into « inachevée ».
+  p.serie.carteQuittee(STEAMI);
+  assert.equal(ligne(p.serie).resultat, 'echec');
+});
+
+test('a parcours that ends without an answer after the install is not « prête »', async () => {
+  const f = fausseCarte({ radio: { fus: [1, 2, 0], pile: [1, 13, 0] } });
+  // 'sans-reponse' also sets etat.etape to 'fini'.
+  const parcours = fauxParcours('sans-reponse', {
+    etape: 'fini',
+    message: 'Le programme de lecture ne répond plus après l’installation…',
+  });
+  const r = await preparer(f, { parcours }).resultat;
+  assert.equal(r.resultat, 'echec');
+  assert.match(r.raison, /ne répond plus/);
+  assert.deepEqual(f.journal.flashs, []);
+});
+
+test('a DAPLink question from the parcours is answered « annuler » (never left waiting)', async () => {
+  const f = fausseCarte({ radio: { fus: [1, 2, 0], pile: [1, 13, 0] } });
+  const parcours = fauxParcours();
+  const reponses = [];
+  let abonne = null;
+  parcours.abonner = (fn) => {
+    abonne = fn;
+    return () => {
+      abonne = null;
+    };
+  };
+  parcours.confirmer = (choix) => {
+    reponses.push(choix);
+    return true;
+  };
+  parcours.verifier = async () => {
+    abonne?.({ ...ETAT_INITIAL_PILE, etape: 'daplink', encart: { type: 'daplink' } });
+    parcours.etat = { ...ETAT_INITIAL_PILE, etape: 'repos', message: 'Vérification arrêtée.' };
+    return { fin: 'annule' };
+  };
+  const r = await preparer(f, { parcours }).resultat;
+  assert.deepEqual(reponses, ['annuler']);
+  assert.equal(r.resultat, 'echec');
+  assert.equal(abonne, null);
+});
+
+test('forcer: the radio step is entered even when the bilan says up to date', async () => {
+  const f = fausseCarte();
+  const parcours = fauxParcours('fini', { etape: 'fini', versions: { relue: '1.20.0' } });
+  const r = await preparer(f, { parcours, forcer: true }).resultat;
+  assert.equal(r.resultat, 'prete');
+  assert.equal(parcours.appels.length, 1);
+  assert.equal(parcours.appels[0].deps.forcer, true);
+  assert.deepEqual(f.journal.flashs, ['/firmware/steami.bin']);
+});
+
+test('a serial number without 0839: refused « carte non STeaMi », not in the series (Review Focus 5)', async () => {
+  const f = fausseCarte({ numeroSerie: '9900000000000001' });
+  const p = preparer(f);
+  const r = await p.resultat;
+  assert.equal(r.resultat, 'refusee');
+  assert.match(r.raison, /carte non STeaMi/);
+  assert.equal(p.serie.etat.cartes.length, 0);
+  assert.equal(f.journal.interruptions, 0);
+  assert.deepEqual(f.journal.flashs, []);
+});
+
+test('a board already ready: asked, kept as it is unless restarted', async () => {
+  const serie = creerSerie(stockage());
+  serie.carteBranchee(STEAMI);
+  serie.noterResultat(STEAMI, { resultat: 'prete' });
+  serie.carteQuittee(STEAMI);
+  const f = fausseCarte({ micropython: 'v0.50.0' });
+  const p = preparer(f, { serie });
+  const r = await p.resultat;
+  assert.equal(r.resultat, 'deja-preparee');
+  assert.deepEqual(
+    p.questions.map((q) => q.type),
+    ['deja-preparee'],
+  );
+  assert.deepEqual(f.journal.flashs, []);
+  assert.equal(f.journal.interruptions, 0);
+
+  const g = fausseCarte({ micropython: 'v0.50.0' });
+  const q = preparer(g, { serie, reponses: { 'deja-preparee': 'recommencer' } });
+  assert.equal((await q.resultat).resultat, 'prete');
+  assert.deepEqual(g.journal.flashs, ['/firmware/steami.bin']);
+});
+
+test('MicroPython flash failed: failure with the reason; unplugged: unfinished at MicroPython', async () => {
+  const f = fausseCarte({ micropython: 'v0.50.0', flashEchoue: true });
+  const r = await preparer(f).resultat;
+  assert.equal(r.resultat, 'echec');
+  assert.match(r.raison, /téléversement a échoué/);
+
+  const g = fausseCarte({ micropython: 'v0.50.0' });
+  g.carte.flasherFirmware = async () => {
+    g.carte.etat.connectee = false;
+    return false;
+  };
+  const p = preparer(g);
+  const s = await p.resultat;
+  assert.equal(s.resultat, 'inachevee');
+  assert.equal(s.etape, 'micropython');
+  assert.equal(ligne(p.serie).resultat, 'inachevee');
+  assert.equal(ligne(p.serie).etape, 'micropython');
+});
+
+test('MicroPython silent after its installation: failure', async () => {
+  const f = fausseCarte({ micropython: 'v0.50.0' });
+  f.carte.flasherFirmware = async () => {
+    f.c.micropython = 'muette';
+    return true;
+  };
+  const r = await preparer(f).resultat;
+  assert.equal(r.resultat, 'echec');
+  assert.equal(r.etape, 'micropython');
+});
+
+test('the view is told of each step, and of the installations (no unplugging)', async () => {
+  const f = fausseCarte({ radio: { fus: [1, 2, 0], pile: [1, 13, 0] } });
+  const parcours = fauxParcours('fini', { etape: 'fini', versions: { relue: '1.20.0' } });
+  const p = preparer(f, { parcours });
+  await p.resultat;
+  const installations = p.vues.filter((v) => v.installation).map((v) => v.etape);
+  assert.ok(installations.includes('pile'));
+  assert.ok(installations.includes('micropython'));
+  const derniere = p.vues.at(-1);
+  assert.equal(derniere.installation, false);
+  assert.equal(derniere.etape, 'fini');
+  assert.equal(derniere.lignes.daplink.etat, 'a-jour');
+  assert.equal(derniere.lignes.pile.etat, 'fait');
+  assert.equal(derniere.lignes.micropython.etat, 'fait');
+});
+
+test('installerFirmware installs MicroPython; the parcours gets the board as it is', async () => {
+  const f = fausseCarte({ radio: { fus: [1, 2, 0], pile: [1, 13, 0] } });
+  const installes = [];
+  const parcours = fauxParcours('fini', { etape: 'fini', versions: { relue: '1.20.0' } });
+  const r = await preparer(f, {
+    parcours,
+    installerFirmware: async (id, url) => {
+      installes.push(url);
+      f.c.micropython = 'v0.75.0';
+      return true;
+    },
+  }).resultat;
+  assert.equal(r.resultat, 'prete');
+  assert.deepEqual(installes, ['/firmware/steami.bin']);
+  assert.deepEqual(f.journal.flashs, []);
+  assert.equal(parcours.appels[0].deps.carte, f.carte);
+});

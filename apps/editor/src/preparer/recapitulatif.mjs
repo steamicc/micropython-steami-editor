@@ -41,7 +41,8 @@ export function versCsv(cartes) {
   return [ENTETE_CSV, ...lignes].join('\r\n');
 }
 
-function libelle({ resultat, raison, etape }) {
+// The outcome of a board, as the summary shows it.
+export function libelle({ resultat, raison, etape }) {
   const motif = raison || TEXTES.serieSansRaison;
   switch (resultat) {
     case 'prete':

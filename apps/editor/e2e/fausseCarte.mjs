@@ -27,7 +27,8 @@
 // demarrages, melanges, commandes, resets }, fichiers() (what /flash holds), dossier()
 // (the current directory), debrancher(),
 // rebrancher(), echouer() (the program that runs ends on a Python error),
-// finir() (main.py ends), imprimer(text), tracer(text) (what the next programs or
+// finir() (main.py ends), changer(options) (another board, or the same one
+// changed: numeroSerie, daplink, radio...), imprimer(text), tracer(text) (what the next programs or
 // lines of the console end on: the text of a Python error, '' for none) }.
 // journal.commandes: what the normal REPL ran. journal.melanges: bytes received where a board would take them for something
 // else (a file command while a program runs).
@@ -632,6 +633,10 @@ function simuler(options) {
     },
     fichiers: () => Object.fromEntries(flash),
     dossier: () => dossier,
+    changer(partie) {
+      Object.assign(etat, partie);
+      appareil.serialNumber = etat.numeroSerie;
+    },
     finir: () => invite(),
     rebrancher() {
       branchee = true;

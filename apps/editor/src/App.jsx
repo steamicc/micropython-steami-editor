@@ -21,6 +21,7 @@ import { erreurExpliquee } from './erreurs/explications.mjs';
 import { conseilDejaVu, marquerConseilVu } from './projet/conseil.mjs';
 import { FICHIER_PRINCIPAL } from './projet/projet.mjs';
 import { useProjet } from './projet/useProjet.js';
+import { Preparer } from './preparer/Preparer.jsx';
 import { telechargerOctets } from './telechargement.mjs';
 import { TEXTES } from './textes/fr.mjs';
 
@@ -37,7 +38,20 @@ function panneauDuRaccourci(e) {
 // The messages under the header.
 const SELECTEUR_MESSAGES = '.avis, .alerte, .lecture-seule, .conseil';
 
+// #preparer: « Préparer les cartes », a view of its own; the editor otherwise.
+const vueDeLAdresse = () => (window.location.hash === '#preparer' ? 'preparer' : 'editeur');
+
 export function App() {
+  const [vue, setVue] = useState(vueDeLAdresse);
+  useEffect(() => {
+    const suivre = () => setVue(vueDeLAdresse());
+    window.addEventListener('hashchange', suivre);
+    return () => window.removeEventListener('hashchange', suivre);
+  }, []);
+  return vue === 'preparer' ? <Preparer /> : <VueEditeur />;
+}
+
+function VueEditeur() {
   const [prefs, setPrefs] = useState(() => lirePreferences());
   const racine = useRef(null);
   // The project lives here, above the layout: a hidden panel is unmounted.

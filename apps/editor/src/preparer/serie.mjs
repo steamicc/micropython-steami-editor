@@ -163,6 +163,10 @@ export function creerSerie(stockage) {
       changer({ ...etat, enCours: numeroSerie, cartes });
       return retour;
     },
+    // A board already ready is prepared again: it has no outcome until the new one.
+    recommencer(numeroSerie) {
+      modifier(numeroSerie, (l) => ({ ...l, resultat: null, raison: null, etape: null }));
+    },
     // The versions found on the board before any change.
     noterBilan(numeroSerie, versionsAvant) {
       modifier(numeroSerie, (l) => ({ ...l, avant: versions(versionsAvant) }));
