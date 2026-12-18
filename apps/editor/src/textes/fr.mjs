@@ -275,6 +275,9 @@ export const TEXTES = {
     `L’installation de MicroPython n’est pas allée au bout : la carte peut ne plus démarrer. La rebrancher si besoin, puis ${choisirCarte ? 'choisir « Carte » et ' : ''}cliquer sur « Essayer » : l’installation sera proposée de nouveau.`,
   projetTropGrosEssai: (ko) =>
     `les fichiers du projet autres que main.py dépassent la place disponible pour un essai (${ko} ko). Réduire ou supprimer des fichiers, puis réessayer.`,
+  essaiTropGros: (ko) =>
+    `Impossible d’essayer ce projet : les fichiers autres que main.py dépassent la place disponible pour un essai (${ko} ko). Réduire ou supprimer des fichiers, ou cliquer sur « Envoyer sur la carte », qui les enregistre dans sa mémoire.`,
+  mainVide: 'Le fichier main.py est vide : y écrire un programme, puis cliquer sur « Essayer ».',
   nomCopieCarte: 'fichiers-carte.zip',
   consoleSortie: 'Sortie du programme',
   consoleEffacerNom: 'Effacer la console',

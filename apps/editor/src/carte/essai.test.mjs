@@ -172,6 +172,35 @@ test('Essayer sends the project shown and its output reaches the session', async
   assert.equal(session.etat.sortie, '° 3\r\n');
 });
 
+test('a project too big for the RAM disk is refused before anything, console kept', async () => {
+  const { journal, session, dependances } = preparer();
+  session.retenir({ sortie: 'avant\r\n' });
+  const gros = {
+    ...PROJET,
+    fichiers: [...PROJET.fichiers, { nom: 'donnees.csv', contenu: 'é'.repeat(16_380) }],
+  };
+  const r = await essayerProjet(gros, dependances);
+  assert.equal(r.fin, 'trop-gros');
+  assert.deepEqual(journal, []);
+  assert.equal(session.etat.sortie, 'avant\r\n');
+  assert.equal(session.etat.erreur, TEXTES.essaiTropGros(32));
+  // Just under the limit (bytes, not characters): the run goes on.
+  const juste = {
+    ...PROJET,
+    fichiers: [...PROJET.fichiers, { nom: 'donnees.csv', contenu: 'é'.repeat(16_379) }],
+  };
+  assert.equal((await essayerProjet(juste, dependances)).fin, 'lance');
+});
+
+test('an empty main.py is not run: the student is told what to do', async () => {
+  const { journal, session, dependances } = preparer();
+  const vide = { ...PROJET, fichiers: [{ nom: 'main.py', contenu: '  \n' }] };
+  const r = await essayerProjet(vide, dependances);
+  assert.equal(r.fin, 'vide');
+  assert.deepEqual(journal, []);
+  assert.equal(session.etat.message, TEXTES.mainVide);
+});
+
 test('Essayer connects first, with the vendored DAP.js', async () => {
   const { journal, dependances } = preparer({ carte: { connectee: false } });
   await essayerProjet(PROJET, dependances);
