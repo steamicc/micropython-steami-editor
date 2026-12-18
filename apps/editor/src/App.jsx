@@ -223,9 +223,10 @@ export function App() {
     if (figee) throw new Error(TEXTES.projetFige);
   }
 
-  function ajouter(nom) {
+  function ajouter(nom, contenu) {
     siModifiable();
-    ajouterFichier(nom);
+    // Not taken (the project is still loading): do not select a tab that is not there.
+    if (!ajouterFichier(nom, contenu)) throw new Error(TEXTES.fichierNonAjoute);
     setFichierChoisi(nom);
   }
 
@@ -324,6 +325,7 @@ export function App() {
             listerProjets={listerProjets}
             supprimerProjet={supprimerProjet}
             onAvis={setAvis}
+            onAjouterDonnees={ajouter}
           />
         }
       />

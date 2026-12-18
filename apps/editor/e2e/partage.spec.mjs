@@ -124,12 +124,102 @@ test('opening a lone .py makes a new project named after the file, with the file
   await expect(code(page)).toContainText('x = 1');
 });
 
+async function choisirFichier(page, fichier) {
+  await bouton(page, 'Ouvrir').click();
+  await liste(page).locator('input[type=file]').setInputFiles(fichier);
+}
+
+test('opening a .csv adds it to the current project, no new project', async ({ page }) => {
+  await ouvrirPage(page);
+  await remplacer(page, 'print("reste")');
+  await choisirFichier(page, {
+    name: 'mesures.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from('t;température\n1;21,5\n'),
+  });
+  await expect(liste(page)).toHaveCount(0);
+  await expect(page.getByRole('tab', { name: 'mesures.csv' })).toBeVisible();
+  await expect(code(page)).toContainText('température');
+  await page.getByRole('tab', { name: 'main.py' }).click();
+  await expect(code(page)).toContainText('print("reste")');
+  await bouton(page, 'Ouvrir').click();
+  await expect(lignes(page)).toHaveCount(1);
+});
+
+test('a data file with a taken or invalid name, or not UTF-8, is refused with its reason', async ({
+  page,
+}) => {
+  await ouvrirPage(page);
+  await choisirFichier(page, { name: 'a.txt', mimeType: 'text/plain', buffer: Buffer.from('1') });
+  await expect(page.getByRole('tab', { name: 'a.txt' })).toBeVisible();
+  // The list stays open after a refusal, like for a .py: the next file goes in it.
+  await choisirFichier(page, { name: 'A.txt', mimeType: 'text/plain', buffer: Buffer.from('2') });
+  await expect(avis(page)).toContainText(TEXTES.erreurNomDoublon);
+  const champ = liste(page).locator('input[type=file]');
+  await champ.setInputFiles({
+    name: 'mes mesures.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from('1'),
+  });
+  await expect(avis(page)).toContainText(TEXTES.erreurNomFichier);
+  await champ.setInputFiles({
+    name: 'binaire.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from([0xff, 0xd8, 0xff, 0xe0]),
+  });
+  await expect(avis(page)).toContainText(TEXTES.fichierPasUtf8);
+  await expect(page.getByRole('tab', { name: 'binaire.csv' })).toHaveCount(0);
+});
+
+test('a refused data file is named in the message: uppercase extension, project too large', async ({
+  page,
+}) => {
+  await ouvrirPage(page);
+  await choisirFichier(page, {
+    name: 'MESURES.CSV',
+    mimeType: 'text/csv',
+    buffer: Buffer.from('1'),
+  });
+  await expect(avis(page)).toContainText('MESURES.CSV');
+  await expect(avis(page)).toContainText('minuscules');
+  await expect(page.getByRole('tab', { name: 'MESURES.CSV' })).toHaveCount(0);
+  await liste(page)
+    .locator('input[type=file]')
+    .setInputFiles({
+      name: 'gros.csv',
+      mimeType: 'text/csv',
+      buffer: Buffer.alloc(1024 * 1024, 'a'),
+    });
+  await expect(avis(page)).toContainText('gros.csv');
+  await expect(avis(page)).toContainText(TEXTES.erreurProjetTropGros);
+  await expect(page.getByRole('tab', { name: 'gros.csv' })).toHaveCount(0);
+});
+
+test('a zip keeps its .json and .csv files', async ({ page }) => {
+  await ouvrirPage(page);
+  await choisirFichier(page, {
+    name: 'donnees.zip',
+    mimeType: 'application/zip',
+    buffer: Buffer.from(
+      zipSync({
+        'main.py': strToU8('a = 1\n'),
+        'reglages.json': strToU8('{"seuil": 3}'),
+        'mesures.csv': strToU8('1,2\n'),
+      }),
+    ),
+  });
+  await expect(nomProjet(page)).toHaveText('donnees');
+  await expect(page.getByRole('tab', { name: 'reglages.json' })).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'mesures.csv' })).toBeVisible();
+  await expect(avis(page)).toHaveCount(0);
+});
+
 test('a zip with ignored entries says which ones; a refused file says why', async ({ page }) => {
   await ouvrirPage(page);
   const zip = Buffer.from(
     zipSync({
       'main.py': strToU8('a = 1\n'),
-      'notes.txt': strToU8('x'),
+      'notes.md': strToU8('x'),
       'dossier/b.py': strToU8('b'),
     }),
   );
@@ -137,7 +227,7 @@ test('a zip with ignored entries says which ones; a refused file says why', asyn
   await liste(page)
     .locator('input[type=file]')
     .setInputFiles({ name: 'projet.zip', mimeType: 'application/zip', buffer: zip });
-  await expect(avis(page)).toContainText('notes.txt');
+  await expect(avis(page)).toContainText('notes.md');
   await expect(avis(page)).toContainText('dossier/b.py');
 
   // boot.py is never taken: listed with the others, the project opens.

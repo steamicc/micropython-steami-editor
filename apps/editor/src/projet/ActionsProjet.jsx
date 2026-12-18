@@ -1,6 +1,13 @@
 import { useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { TEXTES } from '../textes/fr.mjs';
-import { depuisFichier, ErreurArchive, pourTelechargement, verifierTaille } from './archive.mjs';
+import {
+  depuisDonnees,
+  depuisFichier,
+  ErreurArchive,
+  estDonnees,
+  pourTelechargement,
+  verifierTaille,
+} from './archive.mjs';
 import { dateRelative } from './dateRelative.mjs';
 import { encoderPartage, ErreurPartage, LIMITE_LIEN, lireLienDeAdresse } from './partage.mjs';
 import { Modale } from '../code/Dialogues.jsx';
@@ -148,7 +155,7 @@ function ListeProjets({
             <input
               ref={champ}
               type="file"
-              accept=".py,.zip"
+              accept=".py,.zip,.txt,.json,.csv"
               hidden
               aria-label={TEXTES.ouvrirFichier}
               onChange={(e) => {
@@ -231,6 +238,7 @@ export function ActionsProjet({
   listerProjets,
   supprimerProjet,
   onAvis,
+  onAjouterDonnees,
   ref,
 }) {
   const [liste, setListe] = useState(false);
@@ -301,7 +309,32 @@ export function ActionsProjet({
     }
   }
 
+  // A data file is added to the current project, like a file made with
+  // « + Fichier »: the project checks the name, the duplicates and the count.
+  async function ajouterDonnees(fichier) {
+    try {
+      verifierTaille(fichier.name, fichier.size);
+      const { nom, contenu } = depuisDonnees(
+        fichier.name,
+        new Uint8Array(await fichier.arrayBuffer()),
+      );
+      onAjouterDonnees(nom, contenu);
+    } catch (e) {
+      // Every refusal names the file: it is still on the computer, to be fixed there.
+      onAvis({
+        texte: TEXTES.fichierRefuse(
+          fichier.name,
+          e instanceof Error ? e.message : TEXTES.fichierIllisible,
+        ),
+        erreur: true,
+      });
+      return;
+    }
+    setListe(false);
+  }
+
   async function ouvrirDepuisFichier(fichier) {
+    if (estDonnees(fichier.name)) return ajouterDonnees(fichier);
     let lu;
     try {
       verifierTaille(fichier.name, fichier.size);

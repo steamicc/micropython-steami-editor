@@ -1147,3 +1147,11 @@ test('copies and recovered projects keep their name within 100 characters', asyn
   assert.ok(c.getEtat().projet.nom.endsWith(' (récupéré)'));
   await c.arreter();
 });
+
+test('ajouterFichier says whether the file was taken: false before the project is ready', async () => {
+  const { c } = onglet();
+  assert.equal(c.ajouterFichier('mesures.csv', '1;2'), false);
+  await c.demarrer();
+  assert.equal(c.ajouterFichier('mesures.csv', '1;2'), true);
+  assert.equal(c.getEtat().projet.fichiers.at(-1).contenu, '1;2');
+});

@@ -210,6 +210,7 @@ export function creerControleur({
     return tache;
   }
 
+  // Answers false when the change was not taken (loading, read-only, conflict).
   function appliquer(fonction, { immediat }) {
     // Read-only while loading, held by another tab, or in conflict (the editor
     // must be read-only then too: what is typed would not be saved).
@@ -219,16 +220,16 @@ export function creerControleur({
       etat.etatEnregistrement === 'chargement' ||
       etat.etatEnregistrement === 'conflit'
     ) {
-      return;
+      return false;
     }
     const suivant = fonction(courant);
-    if (suivant === courant) return;
+    if (suivant === courant) return true;
     courant = suivant;
     minuteurs.clear(minuteur);
     minuteur = null;
     if (!base) {
       publier({ projet: suivant });
-      return;
+      return true;
     }
     publier({ projet: suivant, etatEnregistrement: 'enAttente' });
     if (immediat) {
@@ -239,6 +240,7 @@ export function creerControleur({
         sauver();
       }, delai);
     }
+    return true;
   }
 
   // --- reading back ---
@@ -609,7 +611,8 @@ export function creerControleur({
     arreter,
     modifierFichier: (nom, contenu) =>
       appliquer((p) => modifierFichier(p, nom, contenu), { immediat: false }),
-    ajouterFichier: (nom) => appliquer((p) => ajouterFichier(p, nom), { immediat: true }),
+    ajouterFichier: (nom, contenu) =>
+      appliquer((p) => ajouterFichier(p, nom, contenu), { immediat: true }),
     renommerFichier: (a, n) => appliquer((p) => renommerFichier(p, a, n), { immediat: true }),
     supprimerFichier: (nom) => appliquer((p) => supprimerFichier(p, nom), { immediat: true }),
     renommerProjet: (nom) => appliquer((p) => renommerProjet(p, nom), { immediat: true }),
