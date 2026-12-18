@@ -23,6 +23,8 @@ export function Saisie({
   onCtrlD,
 }) {
   const possible = etat === 'possible' || etat === 'bloc';
+  // Ctrl-D also stops a program that runs, then restarts the board.
+  const redemarrable = possible || etat === 'programme';
   const lignes = texte.split('\n').length;
   const champ = useRef(null);
   // ↑ and ↓ put another text in the field: the cursor goes to its end.
@@ -41,7 +43,7 @@ export function Saisie({
       const touche = e.key.toLowerCase();
       if (['b', 'd', 'j'].includes(touche)) e.preventDefault();
       const { selectionStart, selectionEnd } = e.currentTarget;
-      if (touche === 'd' && possible) onCtrlD();
+      if (touche === 'd' && redemarrable) onCtrlD();
       // With a selection, Ctrl+C copies it.
       if (touche === 'c' && possible && selectionStart === selectionEnd) onCtrlC();
       return;
@@ -115,7 +117,7 @@ export function Saisie({
       </BoutonCarte>
       <BoutonCarte
         className="bouton-discret bouton-petit"
-        inactif={!possible}
+        inactif={!redemarrable}
         title={TEXTES.saisieCtrlD}
         onClick={onCtrlD}
       >
