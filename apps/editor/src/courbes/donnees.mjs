@@ -1,7 +1,7 @@
 // The values printed by a program, kept over time for the curves. Fed by the
 // same output chunks as the console journal, but with its own limits.
 import { texteConsole } from '@steamicc/board-connection/deroulement';
-import { lireLigne } from './lignes.mjs';
+import { LONGUEUR_MAX_LIGNE, lireLigne } from './lignes.mjs';
 
 const parImage = (fn) =>
   (typeof requestAnimationFrame === 'function' ? requestAnimationFrame : setTimeout)(fn);
@@ -9,6 +9,11 @@ const parImage = (fn) =>
 // ASCII control characters other than tab (the raw REPL sends \x04).
 // eslint-disable-next-line no-control-regex
 const CONTROLE = /[\x00-\x08\x0a-\x1f\x7f]/g;
+
+// How much of an unfinished line is kept before it is given up as text, and
+// how many committed lines can still be taken back by retirerFin.
+const MARGE = 16;
+const LIGNES_REPRISES = 64;
 
 const vide = () => ({ debut: null, lignes: [], graphiques: [], ignores: false });
 
@@ -20,7 +25,10 @@ export function creerCourbes({
   maxSeries = 6,
 } = {}) {
   let etat = vide();
-  let reste = '';
+  let reste = ''; // the unfinished line
+  let retenu = false; // a final \r, maybe the start of \r\n
+  let ignorer = false; // the rest of an overlong line, up to its end
+  let queue = []; // the last lines: { texte, ligne }, to take them back
   let version = 0;
   let planifie = false;
   const abonnes = new Set();
@@ -82,7 +90,7 @@ export function creerCourbes({
 
   function ligne(texte, t) {
     const lues = lireLigne(texte.replace(CONTROLE, ''));
-    if (!lues) return false;
+    if (!lues) return null;
     // One value per series on a line: the last one.
     const dernieres = new Map();
     for (const l of lues) dernieres.set(`${l.graphique}\0${l.serie}`, l);
@@ -97,16 +105,63 @@ export function creerCourbes({
       s.v.push(l.valeur);
       valeurs.push(l);
     }
-    if (valeurs.length === 0) return false;
+    if (valeurs.length === 0) return null;
     if (etat.debut === null) etat.debut = t;
-    etat.lignes.push({ t, valeurs });
-    return true;
+    const ajoutee = { t, valeurs };
+    etat.lignes.push(ajoutee);
+    return ajoutee;
+  }
+
+  // The line is complete: plot it and remember it for retirerFin.
+  function terminer(t) {
+    let entree;
+    if (ignorer) {
+      ignorer = false;
+      entree = { texte: '\n', ligne: null };
+    } else {
+      entree = { texte: `${reste}\n`, ligne: ligne(reste, t) };
+    }
+    reste = '';
+    queue.push(entree);
+    if (queue.length > LIGNES_REPRISES) queue.shift();
+    return entree.ligne !== null;
+  }
+
+  function accumuler(segment) {
+    if (ignorer) return;
+    reste += segment;
+    if (reste.length > LONGUEUR_MAX_LIGNE + MARGE) {
+      // Text anyway: forget it, and what came before can no longer be taken back.
+      reste = '';
+      ignorer = true;
+      queue = [];
+    }
+  }
+
+  // Takes back the points of a line that was plotted.
+  function defaire(entree) {
+    const l = entree.ligne;
+    if (!l) return;
+    if (etat.lignes.at(-1) === l) etat.lignes.pop();
+    for (const { graphique, serie: nom } of l.valeurs) {
+      const g = etat.graphiques.find((x) => x.nom === graphique);
+      const s = g?.series.find((x) => x.nom === nom);
+      if (!s || s.v.length === 0) continue;
+      s.t.pop();
+      s.v.pop();
+      if (s.v.length === 0) {
+        g.series.splice(g.series.indexOf(s), 1);
+        if (g.series.length === 0) etat.graphiques.splice(etat.graphiques.indexOf(g), 1);
+      }
+    }
+    if (etat.lignes.length === 0) etat.debut = null;
   }
 
   return {
     get version() {
       return version;
     },
+    // Arrays are changed in place: depend on `version`, not on identity.
     get etat() {
       return etat;
     },
@@ -115,60 +170,59 @@ export function creerCourbes({
       return () => abonnes.delete(fn);
     },
     ajouter(morceau) {
-      reste += morceau;
-      // A final \r may be the start of \r\n: wait for the next chunk.
-      const attente = reste.endsWith('\r') ? '\r' : '';
-      const pieces = texteConsole(reste.slice(0, reste.length - attente.length)).split('\n');
-      reste = pieces.pop() + attente;
-      if (pieces.length === 0) return;
+      const texte = texteConsole((retenu ? '\r' : '') + morceau);
+      retenu = texte.endsWith('\r');
+      // Only the new text is looked at, never the whole buffer.
+      const segments = (retenu ? texte.slice(0, -1) : texte).split('\n');
+      const dernier = segments.pop();
       const t = maintenant();
       let change = false;
-      for (const p of pieces) change = ligne(p, t) || change;
+      for (const segment of segments) {
+        accumuler(segment);
+        change = terminer(t) || change;
+      }
+      accumuler(dernier);
       if (!change) return;
       bornerLignes();
       demander();
     },
-    // Takes back the end of the output, when it turns out not to be one.
+    // Takes back the end of the output, when it turns out not to be one: the
+    // unfinished line and, if need be, the last complete lines.
     retirerFin(fin) {
-      if (reste.endsWith(fin)) reste = reste.slice(0, reste.length - fin.length);
+      if (retenu) {
+        retenu = false;
+        if (terminer(maintenant())) demander();
+      }
+      const cherche = texteConsole(fin);
+      const tout = queue.map((e) => e.texte).join('') + reste;
+      let n = tout.endsWith(cherche) ? cherche.length : cherche.endsWith(tout) ? tout.length : 0;
+      if (n === 0 || ignorer) return;
+      const dansReste = Math.min(n, reste.length);
+      reste = reste.slice(0, reste.length - dansReste);
+      n -= dansReste;
+      let change = false;
+      while (n > 0 && queue.length > 0) {
+        const entree = queue.pop();
+        defaire(entree);
+        change = change || entree.ligne !== null;
+        if (n < entree.texte.length) {
+          // Only the end of this line goes: the start is unfinished again.
+          reste = entree.texte.slice(0, entree.texte.length - n);
+          n = 0;
+        } else n -= entree.texte.length;
+      }
+      if (change) demander();
     },
     effacer(n) {
       reste = reste.slice(0, Math.max(0, reste.length - n));
     },
     vider() {
       reste = '';
+      retenu = false;
+      ignorer = false;
+      queue = [];
       etat = vide();
       publier();
     },
   };
-}
-
-// A journal whose changes also go to the curves.
-export function journalAvecCourbes(journal, courbes) {
-  return Object.create(journal, {
-    ajouter: {
-      value(morceau) {
-        journal.ajouter(morceau);
-        courbes.ajouter(morceau);
-      },
-    },
-    retirerFin: {
-      value(fin) {
-        journal.retirerFin(fin);
-        courbes.retirerFin(fin);
-      },
-    },
-    effacer: {
-      value(n) {
-        journal.effacer(n);
-        courbes.effacer(n);
-      },
-    },
-    vider: {
-      value() {
-        journal.vider();
-        courbes.vider();
-      },
-    },
-  });
 }

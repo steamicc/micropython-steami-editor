@@ -27,7 +27,7 @@ import { lireDeLaCarte, listerCarte, supprimerDeLaCarte, toutLire } from './fich
 import { carteVerifiee } from './firmware.mjs';
 import { HISTORIQUE_VIDE, ajouter, descendre, monter, proposer } from './historique.mjs';
 import { creerJournal, sessionAvecJournal } from './journal.mjs';
-import { creerCourbes, journalAvecCourbes } from '../courbes/donnees.mjs';
+import { creerCourbes } from '../courbes/donnees.mjs';
 import { lienSerie } from './lien.mjs';
 import { libererEditeur, sessionOccupee } from './occupation.mjs';
 import { creerSuiviCarte, relireConnexion, suivreConnexion } from './radio.mjs';
@@ -35,10 +35,13 @@ import { etatNavigateur } from './navigateur.mjs';
 import { creerSaisie, nettoyer } from './saisie.mjs';
 
 const courbes = creerCourbes();
-const journal = journalAvecCourbes(creerJournal(), courbes);
+const journal = creerJournal();
 // The serial port of the current connection: cut with it.
 let lien = null;
-const session = sessionAvecJournal(sessionMicroPython, journal, { surOubli: () => lien?.couper() });
+const session = sessionAvecJournal(sessionMicroPython, journal, {
+  surOubli: () => lien?.couper(),
+  courbes,
+});
 
 const surveillance = surveillerBoucle({ carte, session });
 

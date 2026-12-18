@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { creerCourbes, journalAvecCourbes } from './donnees.mjs';
-import { creerJournal } from '../carte/journal.mjs';
+import { creerSession } from '@steamicc/board-connection/deroulement';
+import { creerCourbes } from './donnees.mjs';
+import { creerJournal, sessionAvecJournal } from '../carte/journal.mjs';
 
 function faire(options = {}) {
   let t = 0;
@@ -121,20 +122,81 @@ test('publications are grouped by the scheduler', () => {
   assert.equal(n, 1);
 });
 
-test('journalAvecCourbes feeds both', () => {
+const TRACE = 'Traceback (most recent call last):\r\n  File "<stdin>", line 3\r\nOSError: 110\r\n';
+
+test('a traceback taken back leaves only what the program printed', () => {
   const c = faire();
-  const j = journalAvecCourbes(creerJournal({ planifier: (fn) => fn() }), c);
-  j.ajouter('x: 1\n');
-  assert.equal(j.texte, 'x: 1\n');
+  c.ajouter('temp: 21\r\n');
+  c.ajouter(TRACE);
+  assert.equal(c.etat.graphiques.length, 2);
+  c.retirerFin(TRACE);
+  assert.deepEqual(
+    c.etat.graphiques.map((g) => g.nom),
+    ['temp'],
+  );
   assert.equal(c.etat.lignes.length, 1);
-  assert.equal(j.generation, 0);
-  assert.equal(j.finDeLigne, true);
-  j.ajouter('2');
-  j.retirerFin('2');
-  j.ajouter('\n');
-  assert.equal(c.etat.lignes.length, 1);
-  j.vider();
-  assert.equal(j.generation, 1);
+});
+
+test('retirerFin takes back what it can and restores a partly taken line', () => {
+  const c = faire();
+  c.ajouter('a: 1\nb: 2\n');
+  c.retirerFin('x'.repeat(500) + 'a: 1\nb: 2\n');
+  assert.deepEqual(
+    c.etat.graphiques.map((g) => g.nom),
+    [],
+  );
+  const d = faire();
+  d.ajouter('a: 1\nb: 2\n');
+  d.retirerFin(': 2\n');
+  assert.equal(d.etat.lignes.length, 1);
+  d.ajouter(': 3\n');
+  assert.deepEqual(d.etat.graphiques.find((g) => g.nom === 'b').series[0].v, [3]);
+});
+
+test('a \\r\\n cut between chunks is one line end', () => {
+  const c = faire();
+  c.ajouter('1\r');
+  c.ajouter('\n2\r\n');
+  assert.equal(c.etat.lignes.length, 2);
+});
+
+test('an overlong line is dropped and the buffer stays small', () => {
+  const c = faire();
+  for (let i = 0; i < 1000; i++) c.ajouter('x'.repeat(1000));
+  c.ajouter('1 more\n');
   assert.equal(c.etat.lignes.length, 0);
-  assert.equal(j.texte, '');
+  c.ajouter('temp: 5\n');
+  assert.equal(c.etat.lignes.length, 1);
+  assert.equal(c.etat.graphiques[0].nom, 'temp');
+});
+
+test('only the output of the program reaches the curves', () => {
+  const c = faire();
+  const journal = creerJournal({ planifier: (fn) => fn() });
+  const session = sessionAvecJournal(creerSession({ planifier: (fn) => fn() }), journal, {
+    courbes: c,
+  });
+  const jeton = session.commencer('editeur');
+  session.ajouterSortie(jeton, 'x: 1\n');
+  session.ajouterSortie(jeton, TRACE);
+  session.retirerSortie(jeton, TRACE);
+  assert.deepEqual(
+    c.etat.graphiques.map((g) => g.nom),
+    ['x'],
+  );
+  // The editor writes the traceback again in the journal: not a curve.
+  journal.ajouter(TRACE);
+  assert.equal(c.etat.graphiques.length, 1);
+  assert.equal(
+    journal.texte,
+    'x: 1\n' + 'Traceback (most recent call last):\n  File "<stdin>", line 3\nOSError: 110\n',
+  );
+  session.ajouterSortie(session.commencer('editeur'), 'y: 1\n');
+  assert.deepEqual(
+    c.etat.graphiques.map((g) => g.nom),
+    ['y'],
+  );
+  // A stale run does not plot.
+  session.ajouterSortie(jeton, 'z: 1\n');
+  assert.equal(c.etat.graphiques.length, 1);
 });

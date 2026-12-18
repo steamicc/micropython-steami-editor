@@ -107,14 +107,19 @@ export function creerJournal({
 //   error of its last line, or null;
 // - lancement: the last project run on the board (essayerProjet), or null.
 // surOubli(): the REPL of a connection is forgotten.
-export function sessionAvecJournal(session, journal, { surOubli = () => {} } = {}) {
+// courbes: the store of the curves (courbes/donnees.mjs), fed by the output of
+// the program only, never by what the editor writes in the journal itself.
+export function sessionAvecJournal(session, journal, { surOubli = () => {}, courbes = null } = {}) {
   return Object.create(session, {
     commencer: {
       // vider: false keeps the console, with its error, for an action that
       // prints nothing.
       value(id, { tache = null, vider = true } = {}) {
         const { traceback, traceConsole, flash } = session.etat;
-        if (vider) journal.vider();
+        if (vider) {
+          journal.vider();
+          courbes?.vider();
+        }
         const jeton = session.commencer(id);
         session.retenir({
           installationCoupee: false,
@@ -131,13 +136,19 @@ export function sessionAvecJournal(session, journal, { surOubli = () => {} } = {
     },
     ajouterSortie: {
       value(jeton, texte) {
-        if (jeton === session.jeton) journal.ajouter(texte);
+        if (jeton === session.jeton) {
+          journal.ajouter(texte);
+          courbes?.ajouter(texte);
+        }
         session.ajouterSortie(jeton, texte);
       },
     },
     retirerSortie: {
       value(jeton, fin) {
-        if (jeton === session.jeton) journal.retirerFin(fin);
+        if (jeton === session.jeton) {
+          journal.retirerFin(fin);
+          courbes?.retirerFin(fin);
+        }
       },
     },
     // The board left: what was known of it goes too.
