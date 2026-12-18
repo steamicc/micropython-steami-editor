@@ -115,13 +115,16 @@ const PAS_DECOMPTE_MS = 1000;
 // - televerser : le verbe de l'hôte pour écrire le programme sur la carte, à
 //   l'infinitif, en minuscules (mis en majuscule en début de phrase) ;
 // - programme : ce que l'hôte écrit ensuite sur la carte, nom masculin avec
-//   son article (« televerser programme pour l'essayer »).
+//   son article (« televerser programme pour l'essayer ») ;
+// - outil : ce qui installe la pile radio chez l'hôte, avec son déterminant
+//   (« Le FUS … est trop ancien pour outil », « … que outil sait traiter »).
 export const LIBELLES_PILE = Object.freeze({
   action: 'relancer la vérification',
   renvoi: 'DapLink-EasyFlash',
   site: 'le site',
   televerser: 'téléverser',
   programme: 'le programme',
+  outil: 'ce bouton',
 });
 
 const majuscule = (texte) => texte.charAt(0).toUpperCase() + texte.slice(1);
@@ -188,12 +191,12 @@ export function textesPile(libelles = {}) {
     texteFusRefuse(fus, avis) {
       const fusCarte = `Le FUS de la carte (version ${texteVersion(fus)})`;
       if (avis === 'ancien') {
-        return `${fusCarte} est trop ancien pour ce bouton. ${renvoi} DapLink-EasyFlash met d'abord le FUS à jour vers la version 1.2.0. ${ensuite}`;
+        return `${fusCarte} est trop ancien pour ${l.outil}. ${renvoi} DapLink-EasyFlash met d'abord le FUS à jour vers la version 1.2.0. ${ensuite}`;
       }
       if (avis === 'recent') {
-        return `${fusCarte} est plus récent que celui que ce bouton sait traiter (1.2). DapLink-EasyFlash v1.4.1 le refuse aussi, et renvoie vers STM32CubeProgrammer par USB, que ${l.site} ne décrit pas. ${finFusRefuse}`;
+        return `${fusCarte} est plus récent que celui que ${l.outil} sait traiter (1.2). DapLink-EasyFlash v1.4.1 le refuse aussi, et renvoie vers STM32CubeProgrammer par USB, que ${l.site} ne décrit pas. ${finFusRefuse}`;
       }
-      return `${fusCarte} n'est pas reconnu par ce bouton, et DapLink-EasyFlash v1.4.1 le refuse aussi. ${finFusRefuse}`;
+      return `${fusCarte} n'est pas reconnu par ${l.outil}, et DapLink-EasyFlash v1.4.1 le refuse aussi. ${finFusRefuse}`;
     },
     texteAJour({ pile, version }) {
       return `La pile radio est à jour (${pile} ${version}). ${majuscule(essayer)}.`;
