@@ -396,6 +396,38 @@ async function carteAutorisee() {
   }
 }
 
+// Attente de la réponse à DAP_Info pendant la resynchronisation : à la
+// première ouverture, puis à la seconde, après un échange décalé.
+const DELAI_RESYNCHRO_MS = 500;
+const DELAI_RESYNCHRO_LONG_MS = 2000;
+
+// Échange CMSIS-DAP décalé : DAP.js a lu la réponse d'une autre commande.
+const estDecalage = (err) => /Bad response for/.test(err?.message ?? '');
+
+// Ouvre DAP.js sur la carte et la met au débit de la console. Avant, la
+// resynchronisation jette les réponses orphelines : sans cela, DAP.js lirait
+// la réponse de l'échange précédent, laissée dans la file du DAPLink par un
+// onglet fermé en pleine commande (voir resynchro.mjs). En cas d'échec, la
+// connexion à moitié ouverte est refermée, puis l'erreur remonte.
+async function ouvrirDapjs(appareil, delaiMs) {
+  await resynchroniser(new window.DAPjs.WebUSB(appareil), { delaiMs });
+  const connexion = new window.DAPjs.DAPLink(new window.DAPjs.WebUSB(appareil));
+  // DAP.js émet l'avancement du flash (de 0 à 1) après chaque paquet, puis
+  // 1 à la fin. Ignoré hors téléversement (progression à null).
+  connexion.on(window.DAPjs.DAPLink.EVENT_PROGRESS, (progression) => {
+    if (dap !== connexion || etat.progression === null) return;
+    if (progressionChangee(etat.progression, progression)) changer({ progression });
+  });
+  try {
+    await connexion.connect();
+    await connexion.setSerialBaudrate(BAUDS);
+  } catch (err) {
+    await fermer(connexion, appareil);
+    throw err;
+  }
+  return connexion;
+}
+
 // id : l'exemple sous lequel on a cliqué, qui affichera une éventuelle erreur.
 async function connecter(id, urlDapjs = URL_DAPJS) {
   if (dap || etat.occupee) return;
@@ -404,12 +436,11 @@ async function connecter(id, urlDapjs = URL_DAPJS) {
   tampon.vider();
   oublierActivite();
   changer({ ...ETAT_INITIAL, occupee: true, connexion: true, dernierClic: id });
-  let appareil = null;
   let nouvelle = null;
   try {
     // Choix de la carte d'abord : requestDevice doit suivre de près le clic
     // de l'utilisateur.
-    appareil =
+    const appareil =
       (await carteAutorisee()) ??
       (await navigator.usb.requestDevice({
         filters: [{ vendorId: VENDOR_ID_DAPLINK }],
@@ -417,20 +448,15 @@ async function connecter(id, urlDapjs = URL_DAPJS) {
     // Une libération pas encore finie garde l'interface USB : on l'attend.
     await liberation;
     await chargerDapjs(urlDapjs);
-    // Réponse laissée dans la file du DAPLink par un onglet fermé en pleine
-    // commande : sans cela, DAP.js lirait la réponse de l'échange précédent
-    // (« Bad response for 8 -> 17 ») à chaque connexion (voir resynchro.mjs).
-    await resynchroniser(new window.DAPjs.WebUSB(appareil));
-    nouvelle = new window.DAPjs.DAPLink(new window.DAPjs.WebUSB(appareil));
-    const connexion = nouvelle;
-    // DAP.js émet l'avancement du flash (de 0 à 1) après chaque paquet, puis
-    // 1 à la fin. Ignoré hors téléversement (progression à null).
-    nouvelle.on(window.DAPjs.DAPLink.EVENT_PROGRESS, (progression) => {
-      if (dap !== connexion || etat.progression === null) return;
-      if (progressionChangee(etat.progression, progression)) changer({ progression });
-    });
-    await nouvelle.connect();
-    await nouvelle.setSerialBaudrate(BAUDS);
+    try {
+      nouvelle = await ouvrirDapjs(appareil, DELAI_RESYNCHRO_MS);
+    } catch (err) {
+      if (!estDecalage(err)) throw err;
+      // Réponse du DAPLink arrivée après la resynchronisation : l'échange
+      // reste décalé (« Bad response for 8 -> 0 »). La file est relue, avec
+      // une attente plus longue, et la connexion refaite une seule fois.
+      nouvelle = await ouvrirDapjs(appareil, DELAI_RESYNCHRO_LONG_MS);
+    }
     file = Promise.resolve();
     perte = nouvellePerte();
     dap = nouvelle;
@@ -439,9 +465,9 @@ async function connecter(id, urlDapjs = URL_DAPJS) {
     changer({ connectee: true });
     demarrerSerie();
   } catch (err) {
-    // Connexion à moitié ouverte : la refermer, sinon l'interface reste prise
-    // et la tentative suivante croit la carte utilisée par un autre onglet.
-    if (nouvelle) await fermer(nouvelle, appareil);
+    // Une connexion à moitié ouverte est déjà refermée (ouvrirDapjs) : sinon
+    // l'interface resterait prise et la tentative suivante croirait la carte
+    // utilisée par un autre onglet.
     changer({ connectee: false, erreur: messageFrancais(err, 'connexion') });
   } finally {
     apresOperation({ connexion: false });

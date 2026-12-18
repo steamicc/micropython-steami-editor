@@ -99,6 +99,12 @@ class FauxDAPLink {
   async setSerialBaudrate(bauds) {
     journal.push(`bauds ${bauds}`);
     if (pannes.bauds) throw new Error(pannes.bauds);
+    // Une seule fois : la tentative suivante passe.
+    if (pannes.baudsUneFois) {
+      const message = pannes.baudsUneFois;
+      pannes.baudsUneFois = null;
+      throw new Error(message);
+    }
   }
 
   // Comme DAP.js : l'ArrayBuffer brut, ou undefined si rien n'attend. Le
@@ -507,7 +513,18 @@ test('connexion en échec après connect() : la connexion à moitié ouverte est
   pannes = { bauds: 'Bad response for 130 -> 0' };
   const desabonner = abonner(() => {});
   await carte.connecter('C');
-  assert.deepEqual(journal, ['connect', 'bauds 115200', 'disconnect', 'close']);
+  // Échange décalé : une seconde tentative, refermée elle aussi.
+  assert.deepEqual(journal, [
+    'connect',
+    'bauds 115200',
+    'disconnect',
+    'close',
+    'connect',
+    'bauds 115200',
+    'disconnect',
+    'close',
+  ]);
+  assert.equal(resynchros, 2);
   assert.equal(carte.etat.connectee, false);
   assert.equal(carte.etat.connexion, false);
   assert.equal(carte.etat.dernierClic, 'C');
@@ -526,6 +543,40 @@ test('connexion : la réponse orpheline d’un onglet fermé est jetée avant DA
   assert.equal(resynchros, 1);
   assert.deepEqual(journalAuxResynchros, [[]], 'avant connect() de DAP.js');
   await quitter(t, desabonner);
+});
+
+test('connexion : un échange décalé (réponse du DAPLink en retard) est relu, puis la connexion refaite une fois', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  journal = [];
+  pannes = { baudsUneFois: 'Bad response for 8 -> 0' };
+  const desabonner = abonner(() => {});
+  await carte.connecter('C');
+  assert.equal(carte.etat.connectee, true);
+  assert.equal(carte.etat.erreur, null);
+  assert.equal(resynchros, 2);
+  assert.deepEqual(journal.slice(0, 6), [
+    'connect',
+    'bauds 115200',
+    'disconnect',
+    'close',
+    'connect',
+    'bauds 115200',
+  ]);
+  await quitter(t, desabonner);
+});
+
+test('connexion : une autre erreur que le décalage n’est pas retentée', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  journal = [];
+  pannes = { bauds: 'Mode not enabled.' };
+  const desabonner = abonner(() => {});
+  await carte.connecter('C');
+  assert.deepEqual(journal, ['connect', 'bauds 115200', 'disconnect', 'close']);
+  assert.equal(resynchros, 1);
+  assert.equal(carte.etat.connectee, false);
+  desabonner();
+  t.mock.timers.tick(DELAI_LIBERATION_MS);
+  await attendre();
 });
 
 test('connexion : une resynchronisation à chaque connexion', async (t) => {
