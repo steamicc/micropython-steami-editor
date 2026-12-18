@@ -29,7 +29,8 @@ sha256 and put it in `apps/editor/public/firmware/` (not versioned).
 ## The site
 
 The editor (`apps/editor`) is a static site served by GitHub Pages at <https://python.steami.cc>
-(custom domain through `apps/editor/public/CNAME`). To run it locally:
+(the custom domain is set in the repository's Pages settings; `apps/editor/public/CNAME` only
+records it, since GitHub ignores that file for a site published by Actions). To run it locally:
 
 ```bash
 npm ci
