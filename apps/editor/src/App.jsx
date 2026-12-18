@@ -1,6 +1,12 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Bandeau } from './disposition/Bandeau.jsx';
 import { Disposition } from './disposition/Disposition.jsx';
+import {
+  fermesApres,
+  marquerPreliminaireVu,
+  messageAffiche,
+  preliminaireVu,
+} from './disposition/messages.mjs';
 import { basculer, ecrirePreferences, lirePreferences } from './disposition/preferences.mjs';
 import { ActionsProjet } from './projet/ActionsProjet.jsx';
 import { BoutonsCarte } from './carte/BoutonsCarte.jsx';
@@ -32,6 +38,9 @@ function panneauDuRaccourci(e) {
   if (e.code === 'KeyJ' && !e.altKey) return 'bas';
   return null;
 }
+
+// The messages under the header.
+const SELECTEUR_MESSAGES = '.avis, .alerte, .lecture-seule, .conseil, .preliminaire';
 
 export function App() {
   const [prefs, setPrefs] = useState(() => lirePreferences());
@@ -106,6 +115,20 @@ export function App() {
   const erreurVue =
     lienOuvrable && ligneVue?.lien === lien ? { ...lien, jeton: ligneVue.jeton } : null;
   const [conseilVisible, setConseilVisible] = useState(() => !conseilDejaVu());
+  const [preliminaireVisible, setPreliminaireVisible] = useState(() => !preliminaireVu());
+  // A closed message about the project comes back when its cause comes back
+  // (fermesApres), adjusted during the render that sees the cause change.
+  const [fermes, setFermes] = useState({ lectureSeule: false, erreur: false });
+  const causesActuelles = { lectureSeule, etatEnregistrement, idProjet: projet?.id };
+  const [causes, setCauses] = useState(causesActuelles);
+  if (
+    causes.lectureSeule !== lectureSeule ||
+    causes.etatEnregistrement !== etatEnregistrement ||
+    causes.idProjet !== projet?.id
+  ) {
+    setCauses(causesActuelles);
+    setFermes(fermesApres(fermes, causes, causesActuelles));
+  }
 
   // Before the first paint: a key pressed as soon as the page shows must reach
   // the container that listens to the shortcuts, not <body>.
@@ -151,6 +174,15 @@ export function App() {
         ? 'lien'
         : null;
   const avisAffiche = { avis, info: avisInfo, lien: avisLien }[quiParle] ?? null;
+  // Below the header, a single message: the others wait until it is closed.
+  const message = messageAffiche({
+    avis: Boolean(quiParle),
+    conflit: etatEnregistrement === 'conflit',
+    erreur: etatEnregistrement === 'erreur' && !fermes.erreur,
+    lectureSeule: lectureSeule && !fermes.lectureSeule,
+    conseil: conseilVisible,
+    preliminaire: preliminaireVisible,
+  });
 
   // Changing project disables the buttons for a moment, and the browser drops
   // the focus on <body>, outside the container that listens to the shortcuts:
@@ -172,11 +204,30 @@ export function App() {
     ecrirePreferences(suivantes);
   }
 
+  // A message closed from its button takes the focus with it: give it back to
+  // the container that listens to the shortcuts. A message that closes by
+  // itself leaves the focus where it is (the code being typed).
+  function fermerMessage(fermer) {
+    const dansMessage = document.activeElement?.closest(SELECTEUR_MESSAGES);
+    fermer();
+    if (dansMessage) racine.current?.focus();
+  }
+
   function fermerConseil() {
     marquerConseilVu();
-    setConseilVisible(false);
-    racine.current?.focus();
+    fermerMessage(() => setConseilVisible(false));
   }
+
+  function fermerPreliminaire() {
+    marquerPreliminaireVu();
+    fermerMessage(() => setPreliminaireVisible(false));
+  }
+
+  const boutonFermer = (fermer) => (
+    <button type="button" className="bouton bouton-bordure" onClick={() => fermerMessage(fermer)}>
+      {TEXTES.fermerMessage}
+    </button>
+  );
 
   // The controller ignores a change when the project is frozen meanwhile (a
   // conflict found while a dialog was open): say so rather than close silently.
@@ -288,22 +339,19 @@ export function App() {
           />
         }
       />
-      <Avis
-        avis={avisAffiche}
-        onFermer={() => {
-          if (quiParle === 'avis') setAvis(null);
-          else if (quiParle === 'info') setInfoVue(info);
-          else setLienVu(true);
-        }}
-      />
-      <p className="preliminaire">{TEXTES.versionPreliminaire}</p>
-      {lectureSeule && <p className="lecture-seule">{TEXTES.projetOuvertAilleurs}</p>}
-      {etatEnregistrement === 'erreur' && (
-        <p className="alerte" role="alert">
-          {TEXTES.erreurStockage}
-        </p>
+      {message === 'avis' && (
+        <Avis
+          avis={avisAffiche}
+          onFermer={() =>
+            fermerMessage(() => {
+              if (quiParle === 'avis') setAvis(null);
+              else if (quiParle === 'info') setInfoVue(info);
+              else setLienVu(true);
+            })
+          }
+        />
       )}
-      {etatEnregistrement === 'conflit' && (
+      {message === 'conflit' && (
         <div className="alerte" role="alert">
           <p>{TEXTES.conflitEnregistrement}</p>
           <div className="alerte-actions">
@@ -316,11 +364,31 @@ export function App() {
           </div>
         </div>
       )}
-      {conseilVisible && (
+      {message === 'erreur' && (
+        <div className="alerte" role="alert">
+          <p>{TEXTES.erreurStockage}</p>
+          {boutonFermer(() => setFermes({ ...fermes, erreur: true }))}
+        </div>
+      )}
+      {message === 'lectureSeule' && (
+        <div className="lecture-seule" role="status">
+          <p>{TEXTES.projetOuvertAilleurs}</p>
+          {boutonFermer(() => setFermes({ ...fermes, lectureSeule: true }))}
+        </div>
+      )}
+      {message === 'conseil' && (
         <div className="conseil" role="note">
           <p>{TEXTES.conseilPremierLancement}</p>
           <button type="button" className="bouton bouton-bordure" onClick={fermerConseil}>
             {TEXTES.conseilFermer}
+          </button>
+        </div>
+      )}
+      {message === 'preliminaire' && (
+        <div className="preliminaire">
+          <p>{TEXTES.versionPreliminaire}</p>
+          <button type="button" className="bouton bouton-bordure" onClick={fermerPreliminaire}>
+            {TEXTES.fermerMessage}
           </button>
         </div>
       )}

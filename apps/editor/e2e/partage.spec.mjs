@@ -324,6 +324,24 @@ test.describe('share link', () => {
     await expect(code(autre)).toContainText('print("à partager")');
   });
 
+  test('a confirmation that closes by itself leaves the focus in the code', async ({
+    context,
+    page,
+  }) => {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await page.clock.install();
+    await ouvrirPage(page);
+    await remplacer(page, 'a = 1');
+    await bouton(page, 'Partager le lien').click();
+    await expect(avis(page)).toContainText(TEXTES.lienCopie);
+    await code(page).click();
+    await page.keyboard.press('End');
+    await page.clock.runFor(7000);
+    await expect(avis(page)).toHaveCount(0);
+    await page.keyboard.type('2');
+    await expect(code(page)).toHaveText('a = 12');
+  });
+
   test('when the clipboard refuses, the link shows in a selectable field', async ({ page }) => {
     await page.addInitScript(() => {
       Object.defineProperty(navigator, 'clipboard', {
