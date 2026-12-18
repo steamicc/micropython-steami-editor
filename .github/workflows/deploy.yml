@@ -2,8 +2,11 @@ name: Deploy
 
 # Publishes the editor (apps/editor) on GitHub Pages, at https://python.steami.cc.
 # Never on a push: release.yml dispatches this workflow after a new editor-vX.Y.Z
-# release, with that tag as ref. It can also be run by hand from the Actions tab
-# (input ref: a branch, a tag or a commit; main by default).
+# release (run on that tag) or, when only the package was released, after a new
+# board-connection-vX.Y.Z release (run on main, input ref: that tag; the
+# github-pages environment only accepts main and editor-v* tags). It can also be
+# run by hand from the Actions tab (input ref: a branch, a tag or a commit; main
+# by default).
 
 on:
   workflow_dispatch:

@@ -48,6 +48,9 @@ export function projetPartageable(projet) {
 const NOM_VALIDE = /^[A-Za-z_][A-Za-z0-9_]*\.(?:py|txt|json|csv)$/;
 // The metadata of an archive.
 const estReserve = (nom) => nom.toLowerCase() === 'projet.json';
+// The board runs boot.py before main.py at every start, and Envoyer would write
+// it to /flash: never a file of a project (FAT: the case does not count).
+export const estDemarrage = (nom) => nom.toLowerCase() === 'boot.py';
 
 export const estPython = (nom) => /\.py$/i.test(nom);
 
@@ -57,7 +60,10 @@ export const estPython = (nom) => /\.py$/i.test(nom);
 const NOM_DE_CARTE = /^[A-Za-z0-9_][A-Za-z0-9_.-]*\.(?:py|txt|json|csv)$/i;
 
 export const nomDeCarteValide = (nom) =>
-  NOM_DE_CARTE.test(nom) && nom.length <= LONGUEUR_MAX_FICHIER && !estReserve(nom);
+  NOM_DE_CARTE.test(nom) &&
+  nom.length <= LONGUEUR_MAX_FICHIER &&
+  !estReserve(nom) &&
+  !estDemarrage(nom);
 
 export function nouveauProjet(nom = TEXTES.projetSansNom) {
   return {
@@ -73,6 +79,7 @@ export function nomFichierValide(nom, projet) {
   if (typeof nom !== 'string' || nom === '') return TEXTES.erreurNomVide;
   if (!NOM_VALIDE.test(nom)) return TEXTES.erreurNomFichier;
   if (estReserve(nom)) return TEXTES.erreurNomReserve;
+  if (estDemarrage(nom)) return TEXTES.erreurNomDemarrage;
   if (nom.length > LONGUEUR_MAX_FICHIER) return TEXTES.erreurNomFichierLong;
   // Case-insensitive: /flash is FAT, where capteurs.py and Capteurs.py collide.
   const minuscules = nom.toLowerCase();

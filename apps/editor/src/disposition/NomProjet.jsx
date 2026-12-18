@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { LONGUEUR_MAX_NOM } from '../projet/projet.mjs';
 import { TEXTES } from '../textes/fr.mjs';
 
 // Project name in the header: a click turns it into a field. Enter or leaving
@@ -27,7 +28,7 @@ export function NomProjet({ nom, modifiable, onRenommer }) {
         className="projet-champ"
         aria-label={TEXTES.nomDuProjet}
         value={saisie}
-        maxLength={60}
+        maxLength={LONGUEUR_MAX_NOM}
         autoFocus
         onFocus={(e) => e.target.select()}
         onChange={(e) => setSaisie(e.target.value)}

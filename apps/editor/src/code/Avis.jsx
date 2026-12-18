@@ -8,6 +8,12 @@ const DUREE = 6000;
 // A short message under the header: { texte, erreur?, lien?, action?, persistant? }.
 export function Avis({ avis, onFermer }) {
   const champ = useRef(null);
+  // The parent passes a new callback at each render, and it re-renders at each
+  // frame of output: the delay depends on the message only, never on it.
+  const fermer = useRef(onFermer);
+  useEffect(() => {
+    fermer.current = onFermer;
+  });
 
   useEffect(() => {
     if (!avis) return undefined;
@@ -17,9 +23,9 @@ export function Avis({ avis, onFermer }) {
       champ.current?.select();
     }
     if (avis.erreur || avis.lien || avis.action || avis.persistant) return undefined;
-    const minuteur = setTimeout(onFermer, DUREE);
+    const minuteur = setTimeout(() => fermer.current(), DUREE);
     return () => clearTimeout(minuteur);
-  }, [avis, onFermer]);
+  }, [avis]);
 
   if (!avis) return null;
   return (

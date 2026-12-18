@@ -10,6 +10,7 @@ import {
   avecSuffixe,
   LONGUEUR_MAX_NOM,
   NB_MAX_FICHIERS,
+  estDemarrage,
   nomDeCarteValide,
   projetPartageable,
   TAILLE_MAX_PROJET,
@@ -93,6 +94,8 @@ function fichiersValides(fichiers) {
     return null;
   }
   const sortie = [];
+  // boot.py is left out (see estDemarrage), and listed: the rest still opens.
+  const ignores = [];
   const vus = new Set();
   let total = 0;
   for (const f of fichiers) {
@@ -100,14 +103,16 @@ function fichiersValides(fichiers) {
     // Names come from a link: the same rule as for a project of the editor, which
     // may hold a file opened from the board (duplicates are looked for here, in a
     // Set, case-insensitively).
-    if (!nomDeCarteValide(f[0]) || vus.has(f[0].toLowerCase())) return null;
+    const nomValide = nomDeCarteValide(f[0]) || estDemarrage(f[0]);
+    if (!nomValide || vus.has(f[0].toLowerCase())) return null;
     vus.add(f[0].toLowerCase());
     total += f[1].length;
     if (total > TAILLE_MAX_PROJET) return null;
-    sortie.push({ nom: f[0], contenu: f[1] });
+    if (estDemarrage(f[0])) ignores.push(f[0]);
+    else sortie.push({ nom: f[0], contenu: f[1] });
   }
   // The editor always shows main.py first: a link without it gets an empty one.
-  return avecMain(sortie);
+  return { fichiers: avecMain(sortie), ignores };
 }
 
 export async function decoderPartage(fragment) {
@@ -132,12 +137,12 @@ export async function decoderPartage(fragment) {
     throw new ErreurPartage(TEXTES.lienIllisible);
   }
   if (donnees.v !== 1) throw new ErreurPartage(TEXTES.lienVersionInconnue);
-  const fichiers = fichiersValides(donnees.fichiers);
+  const valides = fichiersValides(donnees.fichiers);
   const nom = typeof donnees.nom === 'string' ? donnees.nom.trim() : null;
-  if (nom === null || nom.length > LONGUEUR_MAX_NOM || !fichiers) {
+  if (nom === null || nom.length > LONGUEUR_MAX_NOM || !valides) {
     throw new ErreurPartage(TEXTES.lienIllisible);
   }
-  return { nom: nom || TEXTES.projetSansNom, fichiers };
+  return { nom: nom || TEXTES.projetSansNom, ...valides };
 }
 
 // Removes the fragment from the address bar, without reloading or adding to
@@ -148,15 +153,16 @@ export function retirerFragment(location = globalThis.location, history = global
 }
 
 // Reads the share link of the address, if any, and removes it at once. The
-// answer settles with { projet: { nom, fichiers } }, { erreur: message } or
-// null (no link). It never rejects.
+// answer settles with { projet: { nom, fichiers }, ignores: [names left out] },
+// { erreur: message } or null (no link). It never rejects.
 export function lireLienDeAdresse(location = globalThis.location, history = globalThis.history) {
   const fragment = fragmentDeLien(location?.hash);
   if (!fragment) return Promise.resolve(null);
   retirerFragment(location, history);
   return decoderPartage(fragment).then(
-    ({ nom, fichiers }) => ({
+    ({ nom, fichiers, ignores }) => ({
       projet: { nom: avecSuffixe(nom, TEXTES.suffixePartage), fichiers },
+      ignores,
     }),
     (e) => ({ erreur: e instanceof ErreurPartage ? e.message : TEXTES.lienIllisible }),
   );

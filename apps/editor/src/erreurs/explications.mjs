@@ -49,14 +49,18 @@ function systeme(message) {
   if (!code) return { ...generique('', message), titre: T.systeme.titre };
   const cas = MUET.includes(code.numero) ? T.muet : code.numero === ENOENT ? T.absent : T.systeme;
   const r = { ...cas, titre: T.avecCode(cas.titre, code.texte) };
-  // Also what open() gives for a folder that is not a disk of the board
-  // (extmod/vfs.c).
-  if (code.numero === ENODEV) r.conseil += ` ${T.chemin}`;
+  // Also what open() and os.listdir() give for a folder that is not a disk of
+  // the board (extmod/vfs.c): the title names both causes.
+  if (code.numero === ENODEV) {
+    r.titre = T.avecCode(T.introuvable.titre, code.texte);
+    r.conseil += ` ${T.chemin}`;
+  }
   return r;
 }
 
 // "no module named": the advice when a file of the project has this name.
-function fichierDuModule(module, fichiers) {
+// enConsole: the import was typed in the console, not run by Essayer.
+function fichierDuModule(module, fichiers, enConsole) {
   const [racine, ...suite] = module.split('.');
   const fichier = `${racine}.py`;
   if (!fichiers.includes(fichier)) return null;
@@ -64,8 +68,10 @@ function fichierDuModule(module, fichiers) {
   // the board (py/builtinimport.c names the first level that is missing).
   if (suite.length) return T.masque(fichier);
   // The file is not on the board: main.py is never copied by Essayer, and the
-  // others go from /ram with a restart.
-  return fichier === FICHIER_PRINCIPAL ? T.principal : T.perdu(fichier);
+  // others go from /ram with a restart. A main.py missing for a line of the
+  // console has nothing to do with Essayer (deleted after Envoyer...).
+  if (fichier !== FICHIER_PRINCIPAL) return T.perdu(fichier);
+  return enConsole ? null : T.principal;
 }
 
 // The messages about the arguments of a call (py/argcheck.c, py/bc.c). The ones of
@@ -94,14 +100,14 @@ const CAS = {
       conseil: objet === 'module' ? T.attribut.conseilModule : T.attribut.conseil,
     };
   },
-  ImportError(message, fichiers) {
+  ImportError(message, fichiers, enConsole) {
     const nom = /^can't import name (.+)$/.exec(message)?.[1];
     if (nom) return { titre: T.importe.titre(court(nom)), conseil: T.importe.conseil };
     const [module] = entreApostrophes(message);
     if (!module) return generique('ImportError', message);
     return {
       titre: T.module.titre(court(module)),
-      conseil: fichierDuModule(module, fichiers) ?? T.module.conseil,
+      conseil: fichierDuModule(module, fichiers, enConsole) ?? T.module.conseil,
     };
   },
   ValueError: () => T.valeur,
@@ -110,8 +116,8 @@ const CAS = {
   MemoryError: () => T.memoire,
 };
 
-function trouver({ type, message, fichiers }) {
-  if (Object.hasOwn(CAS, type)) return CAS[type](message, fichiers);
+function trouver({ type, message, fichiers, enConsole }) {
+  if (Object.hasOwn(CAS, type)) return CAS[type](message, fichiers, enConsole);
   // The drivers have errors of their own, made from OSError: only an OSError is
   // printed this way (py/objexcept.c).
   if (/^\[Errno \d+\]/.test(message)) return systeme(message);
@@ -120,10 +126,11 @@ function trouver({ type, message, fichiers }) {
 
 // { titre, conseil }, without conseil when there is nothing to fix. fichiers: the
 // names of the files of the project. ligne: false when no line of the project is
-// shown with the advice.
-export function expliquer({ type, message = '', fichiers = [], ligne = true }) {
+// shown with the advice. enConsole: the error comes from a line typed in the
+// console.
+export function expliquer({ type, message = '', fichiers = [], ligne = true, enConsole = false }) {
   if (Object.hasOwn(FINS, type)) return { titre: FINS[type] };
-  const { titre, conseil, sansLigne } = trouver({ type, message, fichiers });
+  const { titre, conseil, sansLigne } = trouver({ type, message, fichiers, enConsole });
   return { titre, conseil: ligne ? conseil : (sansLigne ?? conseil) };
 }
 
@@ -142,7 +149,13 @@ export function erreurExpliquee({ traceback, traceConsole, lancement }) {
   });
   if (!erreur) return null;
   const { fichier, ligne, type, message } = erreur;
-  const { titre, conseil } = expliquer({ type, message, fichiers, ligne: fichier !== null });
+  const { titre, conseil } = expliquer({
+    type,
+    message,
+    fichiers,
+    ligne: fichier !== null,
+    enConsole: !traceback,
+  });
   if (!conseil) return null;
   return { titre, conseil, lien: fichier === null ? null : { projet, fichier, ligne } };
 }

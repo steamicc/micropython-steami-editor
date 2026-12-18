@@ -114,6 +114,25 @@ test('a zip only keeps the .py at the root with a valid name; the others are lis
   ]);
 });
 
+test('a zip never brings boot.py in: it is listed as ignored', () => {
+  const lu = depuisFichier('x.zip', zip({ 'main.py': 'a', 'boot.py': 'b', 'Boot.py': 'c' }));
+  assert.deepEqual(
+    lu.fichiers.map((f) => f.nom),
+    ['main.py'],
+  );
+  assert.deepEqual(lu.ignores.sort(), ['Boot.py', 'boot.py']);
+  // Not even from an archive of the editor, which takes back the files of the board.
+  const editeur = depuisFichier(
+    'y.zip',
+    zip({ 'main.py': 'a', 'BOOT.PY': 'b', 'mes-donnees.csv': '1', 'projet.json': '{}' }),
+  );
+  assert.deepEqual(
+    editeur.fichiers.map((f) => f.nom),
+    ['main.py', 'mes-donnees.csv'],
+  );
+  assert.deepEqual(editeur.ignores, ['BOOT.PY']);
+});
+
 test('a zip with more than 50 files is refused', () => {
   const entrees = {};
   for (let i = 0; i < 51; i += 1) entrees[`f${i}.py`] = 'x';

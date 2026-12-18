@@ -106,6 +106,28 @@ test('a link without main.py gets an empty one, first', async () => {
   ]);
 });
 
+test('a link never brings boot.py in: it is left out and listed, the rest opens', async () => {
+  const fichiers = [
+    ['main.py', 'a'],
+    ['BOOT.PY', 'b'],
+    ['capteurs.py', 'd'],
+  ];
+  const lu = await decoderPartage(await comprimer({ v: 1, nom: 'x', fichiers }));
+  assert.deepEqual(lu.fichiers, [
+    { nom: 'main.py', contenu: 'a' },
+    { nom: 'capteurs.py', contenu: 'd' },
+  ]);
+  assert.deepEqual(lu.ignores, ['BOOT.PY']);
+  assert.deepEqual((await decoderPartage(await encoderPartage(projet))).ignores, []);
+
+  const { location, history } = fauxAdresse(
+    `#${await comprimer({ v: 1, nom: 'x', fichiers: [['boot.py', 'b']] })}`,
+  );
+  const r = await lireLienDeAdresse(location, history);
+  assert.deepEqual(r.projet.fichiers, [{ nom: 'main.py', contenu: '' }]);
+  assert.deepEqual(r.ignores, ['boot.py']);
+});
+
 test('a link that unpacks to more than 1 MB is refused', async () => {
   const bombe = await comprimer({
     v: 1,

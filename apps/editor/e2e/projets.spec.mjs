@@ -34,6 +34,17 @@ test('an empty name keeps the old one, and Escape cancels', async ({ page }) => 
   await expect(page.locator('header .projet-nom')).toHaveText('Sans titre');
 });
 
+test('the name field takes as many characters as a project name (100)', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Sans titre' }).click();
+  const champ = page.getByRole('textbox', { name: 'Nom du projet' });
+  await champ.press('Control+a');
+  // Typed, not filled: the limit of the field only applies to what is typed.
+  await champ.pressSequentially(`${'n'.repeat(99)}xyz`);
+  await champ.press('Enter');
+  await expect(page.locator('header .projet-nom')).toHaveText(`${'n'.repeat(99)}x`);
+});
+
 test('the name is also validated when the field loses the focus', async ({ page }) => {
   await page.goto('/');
   await page.locator('header .projet-nom').click();

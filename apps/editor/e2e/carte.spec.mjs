@@ -129,6 +129,27 @@ test('a running program goes on while the console is hidden, and Arrêter stops 
   await expect(sortie(page)).not.toContainText('tour');
 });
 
+test('a short confirmation closes after its delay while a program prints', async ({
+  context,
+  page,
+}) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await installerFausseCarte(page);
+  await ouvrir(page);
+  await ecrire(page, "while True: print('tour')");
+  await bouton(page, 'Essayer').click();
+  await expect(pastille(page)).toHaveText('Programme en cours');
+  await page
+    .getByRole('navigation', { name: 'Projet' })
+    .getByRole('button', { name: 'Partager le lien', exact: true })
+    .click();
+  await expect(page.locator('.avis')).toContainText(TEXTES.lienCopie);
+  // Every frame of output re-renders the page: the delay (6 s) must not restart.
+  await expect(page.locator('.avis')).toHaveCount(0, { timeout: 10_000 });
+  await expect(pastille(page)).toHaveText('Programme en cours');
+  await bouton(page, 'Arrêter').click();
+});
+
 test('Effacer empties the console while the program runs', async ({ page }) => {
   await installerFausseCarte(page);
   await ouvrir(page);

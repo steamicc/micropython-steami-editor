@@ -23,6 +23,8 @@ export function useProjet() {
     }),
   );
   const [erreurLien, setErreurLien] = useState(null);
+  // The names a readable link brought and the editor left out (boot.py).
+  const [ignoresLien, setIgnoresLien] = useState([]);
   const { projet, lectureSeule, etatEnregistrement, nonEnregistre, info } = useSyncExternalStore(
     controleur.abonner,
     controleur.getEtat,
@@ -35,6 +37,7 @@ export function useProjet() {
     controleur.demarrer({ lien: lien.then((r) => r?.projet ?? null) });
     lien.then((r) => {
       if (r?.erreur) setErreurLien(r.erreur);
+      if (r?.ignores?.length) setIgnoresLien(r.ignores);
     });
     return () => {
       controleur.arreter();
@@ -77,6 +80,7 @@ export function useProjet() {
     etatEnregistrement,
     nonEnregistre,
     erreurLien,
+    ignoresLien,
     info,
     modifierFichier: controleur.modifierFichier,
     ajouterFichier: controleur.ajouterFichier,

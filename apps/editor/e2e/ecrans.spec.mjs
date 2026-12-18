@@ -348,3 +348,45 @@ test('names of 8 to 14 letters do not run over the actions in a narrow panel', a
     .evaluateAll((l) => l.filter((e) => e.scrollWidth > e.clientWidth).map((e) => e.textContent));
   expect(debordent).toEqual([]);
 });
+
+// A hidden side panel leaves a margin and a border: the centre does not run
+// into the edge of the window, and its last buttons do not touch it.
+for (const width of [1280, 1840]) {
+  for (const gauche of [true, false]) {
+    for (const droite of [true, false]) {
+      for (const bas of [true, false]) {
+        const nom = `left ${gauche ? 'shown' : 'hidden'}, right ${droite ? 'shown' : 'hidden'}, console ${bas ? 'shown' : 'hidden'}`;
+        test(`${width} px, ${nom}: the centre keeps a margin from the edges of the window`, async ({
+          page,
+        }) => {
+          await page.setViewportSize({ width, height: 900 });
+          await page.addInitScript(
+            ([cle, prefs]) => localStorage.setItem(cle, prefs),
+            [CLE_PREFERENCES, JSON.stringify({ version: 1, gauche, droite, bas })],
+          );
+          await page.goto('/');
+          await expect(page.getByRole('tab', { name: 'main.py' })).toBeVisible();
+          const centre = await page.locator('#centre').boundingBox();
+          const envoyer = await bouton(page, TEXTES.envoyer).boundingBox();
+          const bords = [envoyer.x + envoyer.width];
+          if (bas) {
+            const ctrlD = await page.getByRole('button', { name: 'Ctrl-D' }).boundingBox();
+            bords.push(ctrlD.x + ctrlD.width);
+          }
+          if (!droite) {
+            expect(width - (centre.x + centre.width)).toBeGreaterThanOrEqual(16);
+            for (const bord of bords) expect(width - bord).toBeGreaterThanOrEqual(16 + 8);
+          }
+          if (!gauche) expect(centre.x).toBeGreaterThanOrEqual(16);
+          // The border of the centre marks the limit, as the edge of a panel.
+          const style = await page.locator('#centre > div').evaluate((e) => {
+            const { borderLeftWidth, borderRightWidth } = getComputedStyle(e);
+            return { borderLeftWidth, borderRightWidth };
+          });
+          expect(style.borderLeftWidth).toBe(gauche ? '0px' : '1px');
+          expect(style.borderRightWidth).toBe(droite ? '0px' : '1px');
+        });
+      }
+    }
+  }
+}

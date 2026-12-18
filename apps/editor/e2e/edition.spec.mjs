@@ -88,6 +88,10 @@ test.describe('one page', () => {
     await champ.fill('projet.json');
     await champ.press('Enter');
     await expect(page.getByRole('dialog')).toContainText(TEXTES.erreurNomReserve);
+    // The board runs boot.py at every start: never a file of the project.
+    await champ.fill('Boot.py');
+    await champ.press('Enter');
+    await expect(page.getByRole('dialog')).toContainText(TEXTES.erreurNomDemarrage);
     await champ.fill('mesures.csv');
     await champ.press('Enter');
     await expect(page.getByRole('tab', { name: 'mesures.csv' })).toHaveAttribute(
