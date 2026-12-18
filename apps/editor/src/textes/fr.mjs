@@ -467,6 +467,11 @@ export const TEXTES = {
   // « Préparer les cartes » (#preparer).
   preparerTitre: 'Préparer les cartes',
   retourEditeur: 'Retour à l’éditeur',
+  retourImpossible: 'Finir la carte en cours avant de revenir à l’éditeur.',
+  quitterPreparation:
+    'Une carte est en cours de préparation : quitter cet écran la laisse « inachevée » dans le récapitulatif. Quitter quand même ?',
+  dejaDansRecap: (resultat) =>
+    `Cette carte est déjà dans le récapitulatif (${resultat}) : sa préparation reprend.`,
   preparerIntro:
     'Cet écran met les cartes STeaMi à niveau l’une après l’autre, dans cet ordre : le DAPLink (interface USB), puis la pile radio (BLE), puis MicroPython. Une carte dont le DAPLink n’est pas à jour n’est pas préparée plus loin tant qu’il n’est pas mis à jour.',
   preparerEffacement:
@@ -511,6 +516,8 @@ export const TEXTES = {
   raisonFusInconnu: (fus) => `FUS ${fus} non pris en charge`,
   raisonDaplinkEpingle: 'version attendue du DAPLink illisible',
   raisonPile: 'installation de la pile radio interrompue',
+  raisonPileEpingle: 'version attendue de la pile radio illisible',
+  raisonInattendue: 'erreur inattendue de la préparation',
   raisonMicroPython: 'installation de MicroPython interrompue',
   raisonMicroPythonMuet: 'MicroPython ne répond pas après son installation',
   // The words of this screen in the texts of the radio stack parcours (package).
@@ -545,6 +552,8 @@ export const TEXTES = {
   },
   recapVide: 'Aucune carte pour l’instant.',
   versionInconnue: '?',
+  versionInchangee: (v) => `${v} (inchangée)`,
+  versionNonAtteinte: '—',
   copierRecap: 'Copier',
   recapCopie: 'Récapitulatif copié.',
   copieImpossible: 'Copie impossible : sélectionner le tableau et le copier à la main.',

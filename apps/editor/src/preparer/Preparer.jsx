@@ -5,7 +5,10 @@
 // The sequence of one board is preparation.mjs; the series, serie.mjs.
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { carte } from '@steamicc/board-connection/carte';
-import { creerParcoursPile } from '@steamicc/board-connection/pile-radio';
+import {
+  creerParcoursPile,
+  estOccupee as pileOccupee,
+} from '@steamicc/board-connection/pile-radio';
 import { creerRepl } from '@steamicc/board-connection/repl';
 import { statutBandeau } from '../carte/essai.mjs';
 import { carteVerifiee } from '../carte/firmware.mjs';
@@ -95,6 +98,42 @@ function oublierRepl() {
   replActuel = null;
 }
 
+// The preparation that runs, at the module level: it outlives the view.
+// etat: { active, installation }; abandon: the view was left, the run stops at
+// its next step; repondre: answers the question it waits for.
+const course = (() => {
+  let etat = Object.freeze({ active: false, installation: false });
+  const abonnes = new Set();
+  return {
+    abandon: false,
+    repondre: null,
+    get etat() {
+      return etat;
+    },
+    changer(partie) {
+      if (Object.keys(partie).every((cle) => etat[cle] === partie[cle])) return;
+      etat = Object.freeze({ ...etat, ...partie });
+      for (const fn of [...abonnes]) fn();
+    },
+    abonner(fn) {
+      abonnes.add(fn);
+      return () => abonnes.delete(fn);
+    },
+  };
+})();
+
+// Nothing may start on the board while a board is prepared, or while the
+// radio stack parcours holds it (after DELETE, the board must not be cut).
+const occupee = () => course.etat.active || pileOccupee(parcours.etat) || carte.etat.occupee;
+
+// Leaving #preparer (App.jsx, on a change of the address): never during an
+// installation; otherwise only once confirmed, the board left « inachevée ».
+export function peutQuitterPreparer() {
+  if (!course.etat.active) return true;
+  if (course.etat.installation || pileOccupee(parcours.etat)) return false;
+  return window.confirm(TEXTES.quitterPreparation);
+}
+
 export function Preparer() {
   const liaison = useCarte();
   const { navigateur, webusb, etatCarte, etatSession } = liaison;
@@ -103,7 +142,9 @@ export function Preparer() {
   const etatPile = useSyncExternalStore(parcours.abonner, () => parcours.etat);
   const [vue, setVue] = useState(null);
   const [question, setQuestion] = useState(null);
-  const [enCours, setEnCours] = useState(false);
+  const etatCourse = useSyncExternalStore(course.abonner, () => course.etat);
+  const enCours = etatCourse.active;
+  // Between a click and the start of the preparation (the connection).
   const enCoursRef = useRef(false);
   // A program of the editor still running holds the REPL: stopped first.
   const arreterProgramme = liaison.arretPossible ? liaison.arreter : null;
@@ -112,8 +153,19 @@ export function Preparer() {
     if (!etatCarte.connectee) oublierRepl();
   }, [etatCarte.connectee]);
 
+  // The view left during a preparation: the run stops at its next step, and a
+  // question it waits for (the DAPLink steps) is released: « inachevée ».
+  useEffect(
+    () => () => {
+      if (!course.etat.active) return;
+      course.abandon = true;
+      course.repondre?.('quittee');
+    },
+    [],
+  );
+
   // Installing: closing or reloading the page would cut it. The browser asks.
-  const installation = Boolean(vue?.installation);
+  const installation = etatCourse.installation;
   useEffect(() => {
     if (!installation) return undefined;
     const retenir = (evenement) => {
@@ -127,22 +179,22 @@ export function Preparer() {
   const demander = useCallback(
     (type, donnees) =>
       new Promise((resoudre) => {
-        setQuestion({
-          type,
-          donnees,
-          repondre: (reponse) => {
-            setQuestion(null);
-            resoudre(reponse);
-          },
-        });
+        const repondre = (reponse) => {
+          course.repondre = null;
+          setQuestion(null);
+          resoudre(reponse);
+        };
+        course.repondre = repondre;
+        setQuestion({ type, donnees, repondre });
       }),
     [],
   );
 
   async function preparer() {
-    enCoursRef.current = true;
-    setEnCours(true);
-    setVue(vueInitiale(carte.numeroSerie));
+    const numero = carte.numeroSerie;
+    course.abandon = false;
+    course.changer({ active: true, installation: false });
+    setVue(vueInitiale(numero));
     try {
       if (arreterProgramme) await arreterProgramme();
       await preparerCarte({
@@ -154,12 +206,31 @@ export function Preparer() {
         depsPile: { urls: URLS_PILE },
         serie,
         demander,
-        changer: setVue,
+        changer: (v) => {
+          course.changer({ installation: v.installation });
+          setVue(v);
+        },
         forcer: forcerPile(),
+        abandon: () => course.abandon,
       });
+    } catch {
+      // Unexpected: the board ends « échec », nothing left waiting.
+      const raison = TEXTES.raisonInattendue;
+      try {
+        serie.noterResultat(numero, { resultat: 'echec', raison });
+      } catch {
+        // The summary shows it « inachevée » after a reload.
+      }
+      setVue((v) => ({
+        ...(v ?? vueInitiale(numero)),
+        etape: 'fini',
+        installation: false,
+        resultat: 'echec',
+        raison,
+      }));
     } finally {
-      enCoursRef.current = false;
-      setEnCours(false);
+      course.repondre = null;
+      course.changer({ active: false, installation: false });
     }
   }
 
@@ -174,7 +245,7 @@ export function Preparer() {
   }
 
   async function connecterEtPreparer(options) {
-    if (enCoursRef.current || carte.etat.occupee) return;
+    if (enCoursRef.current || occupee()) return;
     enCoursRef.current = true;
     try {
       if (!(await connecter(options))) return;
@@ -203,6 +274,8 @@ export function Preparer() {
   const absent = webusb ? null : TEXTES.carteInaccessible[navigateur];
   const statut = statutBandeau(etatCarte, etatSession);
   const erreurConnexion = !etatCarte.connexion && etatCarte.erreur;
+  // Read at each render: the radio stack parcours and the course re-render it.
+  const connexionPossible = webusb && !enCours && !pileOccupee(etatPile) && !etatCarte.occupee;
   const attendues = {
     daplink: EPINGLES.daplink?.release,
     pile: EPINGLES.pile?.version,
@@ -223,9 +296,25 @@ export function Preparer() {
           <span className="etat-carte-point" aria-hidden="true" />
           {TEXTES.etatsCarte[statut]}
         </div>
-        <a className="bouton bouton-bordure lien-retour" href="#">
-          {TEXTES.retourEditeur}
-        </a>
+        {enCours ? (
+          <span className="retour-bloque">
+            <span className="preparer-note" id="retour-impossible">
+              {TEXTES.retourImpossible}
+            </span>
+            <button
+              type="button"
+              className="bouton bouton-bordure"
+              disabled
+              aria-describedby="retour-impossible"
+            >
+              {TEXTES.retourEditeur}
+            </button>
+          </span>
+        ) : (
+          <a className="bouton bouton-bordure lien-retour" href="#">
+            {TEXTES.retourEditeur}
+          </a>
+        )}
       </header>
       <main className="preparer-corps">
         <section className="preparer-depart" aria-label={TEXTES.preparerTitre}>
@@ -238,7 +327,7 @@ export function Preparer() {
                 type="button"
                 className="bouton bouton-principal"
                 onClick={commencer}
-                disabled={!webusb || enCours}
+                disabled={!connexionPossible}
               >
                 {TEXTES.commencerSerie}
               </button>
@@ -248,7 +337,7 @@ export function Preparer() {
                 type="button"
                 className="bouton bouton-principal"
                 onClick={() => connecterEtPreparer()}
-                disabled={!webusb || etatCarte.occupee}
+                disabled={!connexionPossible}
               >
                 {TEXTES.connecterCarte}
               </button>

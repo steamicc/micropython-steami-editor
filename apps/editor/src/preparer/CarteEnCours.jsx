@@ -3,6 +3,7 @@
 import { useEffect, useRef } from 'react';
 import { TEXTES } from '../textes/fr.mjs';
 import { EtapesDaplink } from './EtapesDaplink.jsx';
+import { libelle } from './recapitulatif.mjs';
 
 const LIGNES = ['daplink', 'pile', 'micropython'];
 
@@ -69,6 +70,7 @@ export function CarteEnCours({
       <h2 id="carte-preparee-titre" className="preparer-titre-section">
         {TEXTES.carteEnCours(vue.numeroSerie ?? TEXTES.versionInconnue)}
       </h2>
+      {vue.deja && <p className="preparer-note">{TEXTES.dejaDansRecap(libelle(vue.deja))}</p>}
       {vue.resultat !== 'refusee' && (
         <ul className="lignes-preparation">
           {LIGNES.map((nom) => (

@@ -1207,6 +1207,18 @@ h2.section-titre {
   outline-offset: 2px;
 }
 
+.retour-bloque {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.retour-bloque .preparer-note {
+  max-width: 220px;
+  font-size: 12px;
+  line-height: 16px;
+}
+
 .preparer-corps {
   width: 100%;
   max-width: 960px;

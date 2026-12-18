@@ -192,3 +192,62 @@ test('keyboard: the series starts from the keyboard, and « Retour à l’édite
   await page.keyboard.press('Enter');
   await expect(page.getByRole('tab', { name: 'main.py' })).toBeVisible();
 });
+
+test('leaving during the DAPLink steps: return disabled, confirmed leave makes the board « inachevée », then it is resumed (review I2)', async ({
+  page,
+}) => {
+  await ouvrir(page, { daplink: DAPLINK_ANCIEN });
+  await bouton(page, 'Commencer la série').click();
+  await expect(etapesDaplink(page)).toBeVisible();
+  await expect(bouton(page, 'Retour à l’éditeur')).toBeDisabled();
+  await expect(
+    page.getByText('Finir la carte en cours avant de revenir à l’éditeur.'),
+  ).toBeVisible();
+  await capturer(page, '5-retour-bloque');
+
+  // Declined: stays.
+  page.once('dialog', (d) => d.dismiss());
+  await page.evaluate(() => {
+    window.location.hash = '';
+  });
+  await expect(etapesDaplink(page)).toBeVisible();
+  await expect(page).toHaveURL(/#preparer$/);
+
+  // Confirmed: the editor, and the board « inachevée : DAPLink ».
+  page.once('dialog', (d) => d.accept());
+  await page.evaluate(() => {
+    window.location.hash = '';
+  });
+  await expect(page.getByRole('tab', { name: 'main.py' })).toBeVisible();
+  await page.evaluate(() => {
+    window.location.hash = '#preparer';
+  });
+  await expect(ligneRecap(page, STEAMI)).toContainText('inachevée : DAPLink');
+  await expect(ligneRecap(page, STEAMI)).toContainText('2026-11-25.3 → ?');
+  await expect(page.getByRole('link', { name: 'Retour à l’éditeur' })).toBeVisible();
+
+  // Plugged back: resumed, and said so.
+  await bouton(page, 'Connecter une carte').click();
+  await expect(
+    page.getByText('Cette carte est déjà dans le récapitulatif (inachevée : DAPLink)'),
+  ).toBeVisible();
+  await expect(etapesDaplink(page)).toBeVisible();
+});
+
+test('during an installation, the address cannot leave #preparer', async ({ page }) => {
+  await ouvrir(page, { version: 'v0.50.0', dureeFlash: 3000 });
+  await bouton(page, 'Commencer la série').click();
+  await expect(page.getByText(/ne pas débrancher la carte/)).toBeVisible();
+  let dialogue = false;
+  page.on('dialog', (d) => {
+    dialogue = true;
+    d.dismiss();
+  });
+  await page.evaluate(() => {
+    window.location.hash = '';
+  });
+  await expect(page).toHaveURL(/#preparer$/);
+  await expect(page.getByText(/ne pas débrancher la carte/)).toBeVisible();
+  await expect(resultat(page)).toHaveText('Carte prête.');
+  expect(dialogue).toBe(false);
+});

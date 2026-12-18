@@ -4,15 +4,9 @@ import { useState } from 'react';
 import { DialogueConfirmation } from '../code/Dialogues.jsx';
 import { telechargerOctets } from '../telechargement.mjs';
 import { TEXTES } from '../textes/fr.mjs';
-import { libelle, versCsv, versTexte } from './recapitulatif.mjs';
+import { celluleVersion, libelle, versCsv, versTexte } from './recapitulatif.mjs';
 
 const COLONNES_VERSIONS = ['daplink', 'pile', 'micropython'];
-
-function avantApres(carte, cle) {
-  const avant = carte.avant?.[cle] ?? TEXTES.versionInconnue;
-  const apres = carte.apres?.[cle];
-  return apres && apres !== carte.avant?.[cle] ? `${avant} → ${apres}` : avant;
-}
 
 export function Recapitulatif({ cartes, bloque, onNouvelleSerie }) {
   const [avis, setAvis] = useState(null);
@@ -65,7 +59,7 @@ export function Recapitulatif({ cartes, bloque, onNouvelleSerie }) {
                 <tr key={c.numeroSerie} data-carte={c.numeroSerie}>
                   <th scope="row">{c.numeroSerie}</th>
                   {COLONNES_VERSIONS.map((cle) => (
-                    <td key={cle}>{avantApres(c, cle)}</td>
+                    <td key={cle}>{celluleVersion(c, cle)}</td>
                   ))}
                   <td className={`resultat-${c.resultat ?? 'en-cours'}`}>{libelle(c)}</td>
                 </tr>
