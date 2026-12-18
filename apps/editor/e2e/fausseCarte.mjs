@@ -634,7 +634,23 @@ function simuler(options) {
     async disconnect() {}
   }
 
-  window.DAPjs = { WebUSB, DAPLink };
+  // The debug unit of the core, read by SWD (carte.lireResetCoeur): its reset
+  // flag is sticky, and cleared by its read.
+  let resetCoeur = false;
+  class ADI {
+    async readDP(registre) {
+      if (!branchee) throw new Error('transferIn: the device was disconnected');
+      return registre === 4 ? 0xf0000000 : 0;
+    }
+    async writeDP() {}
+    async readMem32() {
+      const valeur = resetCoeur ? 1 << 25 : 0;
+      resetCoeur = false;
+      return valeur;
+    }
+  }
+
+  window.DAPjs = { WebUSB, DAPLink, ADI };
   Object.defineProperty(navigator, 'usb', {
     configurable: true,
     value: {
@@ -665,6 +681,10 @@ function simuler(options) {
       appareil.serialNumber = etat.numeroSerie;
     },
     finir: () => invite(),
+    // The Reset button: only its flag, the output goes on.
+    appuyerReset() {
+      resetCoeur = true;
+    },
     rebrancher() {
       branchee = true;
     },
