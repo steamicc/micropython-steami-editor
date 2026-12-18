@@ -1,9 +1,19 @@
-// Downloads the MicroPython firmware pinned in epinglage/firmware.json from the
-// release of steamicc/micropython-steami-lib, checks its sha256 and puts it in
-// public/firmware/, where the site serves it (installation of MicroPython from
-// the editor, and the download link for browsers without WebUSB). Run before
-// each build: a file already there with the right sha256 is not downloaded
-// again. The binary is not versioned (.gitignore).
+// Downloads the files pinned in epinglage/, checks their sha256 and puts them in
+// public/, where the site serves them. Run before each build: files already
+// there and right are not downloaded again. None is versioned (.gitignore).
+// - firmware.json: the MicroPython firmware of the release of
+//   steamicc/micropython-steami-lib -> public/firmware/ (installation of
+//   MicroPython from the editor, download link for browsers without WebUSB);
+// - daplink.json: the DAPLink of the release of steamicc/DAPLink ->
+//   public/daplink/{firmware.bin,firmware.json};
+// - pile-radio.json: the radio stack of DapLink-EasyFlash ->
+//   public/pile-radio/{operateur.hex,installation.hex,index.json}, installation.hex
+//   being wb55_operator_no_end.hex followed by the stack, and index.json carrying
+//   its sha256 (sha256Installation).
+// daplink.json and pile-radio.json are copies of the ones of wiki_steami
+// (.github/workflows/suivre-epinglages-wiki.yml), and the served files have the
+// formats of the wiki (scripts/fetch-firmwares.sh there), which the package reads
+// (pile-radio.mjs: index.json; lireFirmwareEpingle: firmware.json).
 import { createHash } from 'node:crypto';
 import { mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
@@ -87,11 +97,222 @@ export async function preparerFirmware(
   return { fichier: chemin, telecharge: true };
 }
 
+const SHA256 = /^[0-9a-f]{64}$/;
+
+// --- DAPLink -----------------------------------------------------------------
+
+export const URL_DAPLINK = 'https://github.com/steamicc/DAPLink/releases/download';
+
+export function urlDaplink(release) {
+  return `${URL_DAPLINK}/${release}/stm32f103xb_steami32_if_crc.bin`;
+}
+
+// daplink.json, checked: { release, sha256 }. A release is AAAA-MM-JJ.N.
+export function lireEpinglageDaplink(json) {
+  const { release, sha256 } = json ?? {};
+  if (typeof release !== 'string' || !/^\d{4}-\d{2}-\d{2}\.\d+$/.test(release)) {
+    throw new Error(`daplink.json: invalid release ${JSON.stringify(release)}`);
+  }
+  if (typeof sha256 !== 'string' || !SHA256.test(sha256)) {
+    throw new Error(`daplink.json: invalid sha256 ${JSON.stringify(sha256)}`);
+  }
+  return { release, sha256 };
+}
+
+// The DAPLink as the board gives it (command 0x9F): numero after the last dot,
+// date = the release without it and without dashes.
+function versionDaplink(release) {
+  const point = release.lastIndexOf('.');
+  return {
+    release,
+    numero: Number(release.slice(point + 1)),
+    date: Number(release.slice(0, point).replaceAll('-', '')),
+  };
+}
+
+// firmware.json served beside the .bin: the format of the wiki and of the
+// Dockerfile of the Codespace.
+export function firmwareDaplink({ release, sha256 }, taille) {
+  return { ...versionDaplink(release), taille, sha256 };
+}
+
+// --- Radio stack -------------------------------------------------------------
+
+export const URL_PILE = 'https://raw.githubusercontent.com/steamicc/DapLink-EasyFlash';
+const OPERATEUR = 'wb55_operator.hex';
+const OPERATEUR_SANS_FIN = 'wb55_operator_no_end.hex';
+const FICHIER_PILE = 'stm32wb5xxG_BLE_HCILayer_fw.hex';
+const FICHIERS_PILE = [OPERATEUR, OPERATEUR_SANS_FIN, FICHIER_PILE];
+
+export function urlPile(release, nom) {
+  return `${URL_PILE}/${release}/wireless_stack/${nom}`;
+}
+
+// pile-radio.json, checked: { release, version, secteurs, fichiers }.
+export function lireEpinglagePile(json) {
+  const { release, version, secteurs, fichiers } = json ?? {};
+  if (typeof release !== 'string' || !/^v\d+(\.\d+)*$/.test(release)) {
+    throw new Error(`pile-radio.json: invalid release ${JSON.stringify(release)}`);
+  }
+  if (typeof version !== 'string' || !/^\d+\.\d+\.\d+$/.test(version)) {
+    throw new Error(`pile-radio.json: invalid version ${JSON.stringify(version)}`);
+  }
+  if (!Number.isInteger(secteurs) || secteurs <= 0) {
+    throw new Error(`pile-radio.json: invalid secteurs ${JSON.stringify(secteurs)}`);
+  }
+  for (const nom of FICHIERS_PILE) {
+    const sha256 = fichiers?.[nom];
+    if (typeof sha256 !== 'string' || !SHA256.test(sha256)) {
+      throw new Error(`pile-radio.json: invalid sha256 for ${nom} ${JSON.stringify(sha256)}`);
+    }
+  }
+  return {
+    release,
+    version,
+    secteurs,
+    fichiers: Object.fromEntries(FICHIERS_PILE.map((nom) => [nom, fichiers[nom]])),
+  };
+}
+
+// index.json served beside the .hex: the keys of the wiki (lirePileEpinglee).
+export function indexPile({ release, version, secteurs }, sha256Installation) {
+  return { release, pile: 'BLE HCI Layer', version, secteurs, sha256Installation };
+}
+
+// --- Folders replaced as a whole ---------------------------------------------
+
+async function telecharger(url, sha256, nom, { recuperer, journal }) {
+  journal(`${nom}: downloading ${url}`);
+  const reponse = await recuperer(url);
+  if (!reponse.ok) throw new Error(`${url}: HTTP ${reponse.status}`);
+  const octets = Buffer.from(await reponse.arrayBuffer());
+  const recue = empreinte(octets);
+  if (recue !== sha256) {
+    throw new Error(`${nom}: sha256 ${recue} differs from the pinned ${sha256}`);
+  }
+  return octets;
+}
+
+const texteJson = (valeur) => `${JSON.stringify(valeur, null, 2)}\n`;
+
+// The folder already holds these files, byte for byte: { name: Buffer | string }.
+async function dejaLa(dossier, attendus) {
+  for (const [nom, contenu] of Object.entries(attendus)) {
+    const present = await lireSiPresent(join(dossier, nom));
+    if (!present || !present.equals(Buffer.from(contenu))) return false;
+  }
+  return true;
+}
+
+// Writes the files { name: Buffer | string } in a folder beside, then puts it
+// in the place of dossier: an error never leaves half a folder.
+async function remplacerDossier(dossier, fichiers) {
+  const provisoire = `${dossier}.part`;
+  await rm(provisoire, { recursive: true, force: true });
+  await mkdir(provisoire, { recursive: true });
+  for (const [nom, contenu] of Object.entries(fichiers)) {
+    await writeFile(join(provisoire, nom), contenu);
+  }
+  await rm(dossier, { recursive: true, force: true });
+  await rename(provisoire, dossier);
+}
+
+// Puts the pinned DAPLink in dossier: firmware.bin and firmware.json. Returns
+// { telecharge }. Throws when the download fails or when the sha256 differs
+// (nothing is written).
+export async function preparerDaplink(
+  epinglage,
+  { dossier, recuperer = fetch, journal = () => {} },
+) {
+  const pin = lireEpinglageDaplink(epinglage);
+  const nom = `DAPLink ${pin.release}`;
+  const present = await lireSiPresent(join(dossier, 'firmware.bin'));
+  if (
+    present &&
+    empreinte(present) === pin.sha256 &&
+    (await dejaLa(dossier, { 'firmware.json': texteJson(firmwareDaplink(pin, present.length)) }))
+  ) {
+    journal(`${nom}: already there, sha256 checked`);
+    return { telecharge: false };
+  }
+  const octets = await telecharger(urlDaplink(pin.release), pin.sha256, nom, {
+    recuperer,
+    journal,
+  });
+  await remplacerDossier(dossier, {
+    'firmware.bin': octets,
+    'firmware.json': texteJson(firmwareDaplink(pin, octets.length)),
+  });
+  journal(`${nom}: ${octets.length} bytes, sha256 checked`);
+  return { telecharge: true };
+}
+
+// Puts the pinned radio stack in dossier: operateur.hex, installation.hex and
+// index.json. Returns { telecharge }. Throws when a download fails or when a
+// sha256 differs (nothing is written).
+export async function preparerPileRadio(
+  epinglage,
+  { dossier, recuperer = fetch, journal = () => {} },
+) {
+  const pin = lireEpinglagePile(epinglage);
+  const nom = `radio stack ${pin.release}`;
+  const operateur = await lireSiPresent(join(dossier, 'operateur.hex'));
+  const installation = await lireSiPresent(join(dossier, 'installation.hex'));
+  if (
+    operateur &&
+    installation &&
+    empreinte(operateur) === pin.fichiers[OPERATEUR] &&
+    (await dejaLa(dossier, { 'index.json': texteJson(indexPile(pin, empreinte(installation))) }))
+  ) {
+    journal(`${nom}: already there, sha256 checked`);
+    return { telecharge: false };
+  }
+  const octets = {};
+  for (const fichier of FICHIERS_PILE) {
+    octets[fichier] = await telecharger(
+      urlPile(pin.release, fichier),
+      pin.fichiers[fichier],
+      fichier,
+      { recuperer, journal },
+    );
+  }
+  const assemblee = Buffer.concat([octets[OPERATEUR_SANS_FIN], octets[FICHIER_PILE]]);
+  await remplacerDossier(dossier, {
+    'operateur.hex': octets[OPERATEUR],
+    'installation.hex': assemblee,
+    'index.json': texteJson(indexPile(pin, empreinte(assemblee))),
+  });
+  journal(`${nom}: sha256 checked`);
+  return { telecharge: true };
+}
+
+// What the page needs of the two pins (vite.config.mjs, __EPINGLES_CARTE__): the
+// DAPLink as lireFirmwareEpingle gives it, and the stack as decisionRadio takes it.
+export function epinglesCarte({ daplink, pile }) {
+  const { version, secteurs } = lireEpinglagePile(pile);
+  return {
+    daplink: versionDaplink(lireEpinglageDaplink(daplink).release),
+    pile: { version, secteurs },
+  };
+}
+
+async function lireJson(nom) {
+  return JSON.parse(await readFile(join(RACINE, 'epinglage', nom), 'utf8'));
+}
+
 async function principal() {
-  const epinglage = JSON.parse(await readFile(join(RACINE, 'epinglage', 'firmware.json'), 'utf8'));
-  await preparerFirmware(epinglage, {
+  const journal = (ligne) => console.log(`telecharger-firmware: ${ligne}`);
+  await preparerFirmware(await lireJson('firmware.json'), {
     dossier: join(RACINE, 'public', 'firmware'),
-    journal: (ligne) => console.log(`telecharger-firmware: ${ligne}`),
+    journal,
+  });
+  await preparerDaplink(await lireJson('daplink.json'), {
+    dossier: join(RACINE, 'public', 'daplink'),
+    journal,
+  });
+  await preparerPileRadio(await lireJson('pile-radio.json'), {
+    dossier: join(RACINE, 'public', 'pile-radio'),
+    journal,
   });
 }
 

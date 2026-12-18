@@ -2,3 +2,5 @@ node_modules/
 *.tgz
 .superpowers/
 apps/editor/public/firmware/
+apps/editor/public/daplink/
+apps/editor/public/pile-radio/
