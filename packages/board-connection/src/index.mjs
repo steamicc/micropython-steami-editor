@@ -5,5 +5,7 @@ export * from './carte-logique.mjs';
 export * from './daplink.mjs';
 export * from './deroulement.mjs';
 export * from './micropython-logique.mjs';
+export * from './pile-radio-logique.mjs';
+export * from './pile-radio-operateur.mjs';
 export * from './repl.mjs';
 export * from './resynchro.mjs';
