@@ -129,7 +129,10 @@ export function sessionAvecJournal(session, journal, { surOubli = () => {}, cour
           remis: null,
           traceback: vider ? null : traceback,
           traceConsole: vider ? null : traceConsole,
-          flash: flash && tache?.type !== 'lecture' ? { ...flash, aJour: false } : flash,
+          flash:
+            flash && !['lecture', 'capture'].includes(tache?.type)
+              ? { ...flash, aJour: false }
+              : flash,
         });
         return jeton;
       },

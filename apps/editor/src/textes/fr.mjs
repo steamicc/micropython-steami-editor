@@ -597,4 +597,9 @@ export const TEXTES = {
   nouvelleSerieConfirmer:
     'Effacer le récapitulatif de cette série ? Il ne pourra pas être retrouvé : le copier ou le télécharger avant.',
   effacerSerie: 'Effacer et recommencer',
+  // The logic analyser (carte/capture.mjs).
+  analyseurAucunFront: (broche, s) =>
+    `Aucun front sur ${broche} en ${s} s : vérifier le câblage ou choisir « Tout de suite ».`,
+  analyseurMemoire: 'Mémoire de la carte insuffisante : choisir une durée plus courte.',
+  analyseurEchec: 'La capture n’a pas abouti : recommencer.',
 };
