@@ -189,3 +189,57 @@ test('the tab chosen stays after the page is reloaded', async ({ page }) => {
   await page.reload();
   await expect(sortie(page)).toBeVisible();
 });
+
+test('a Python error while the curves are shown brings the console back', async ({ page }) => {
+  await onglet(page, TEXTES.ongletCourbes).click();
+  await lancer(page);
+  await imprimer(page, 'temp: 21.5');
+  await expect(page.getByRole('figure')).toHaveCount(1);
+  await page.evaluate(() => window.__carte.echouer());
+  await expect(onglet(page, TEXTES.ongletConsole)).toHaveAttribute('aria-selected', 'true');
+  await expect(sortie(page).getByText(/ZeroDivisionError: divide by zero/)).toBeVisible();
+  // The curves kept their values.
+  await onglet(page, TEXTES.ongletCourbes).click();
+  await expect(valeurs(figure(page, 'temp'))).toHaveText(['21,5']);
+});
+
+test('the console brought back by an error is kept like a click', async ({ page }) => {
+  await onglet(page, TEXTES.ongletCourbes).click();
+  await lancer(page);
+  await page.evaluate(() => window.__carte.echouer());
+  await expect(onglet(page, TEXTES.ongletConsole)).toHaveAttribute('aria-selected', 'true');
+  await page.reload();
+  await expect(onglet(page, TEXTES.ongletConsole)).toHaveAttribute('aria-selected', 'true');
+});
+
+test('the duration and the pause stay across a tab switch and Ctrl+J', async ({ page }) => {
+  await onglet(page, TEXTES.ongletCourbes).click();
+  await lancer(page);
+  await imprimer(page, 'temp: 21.5');
+  await expect(valeurs(figure(page, 'temp'))).toHaveText(['21,5']);
+  const durees = page.getByRole('group', { name: TEXTES.courbesDuree });
+  await bouton(durees, TEXTES.courbesDurees.tout).click();
+  await bouton(page, TEXTES.courbesPause).click();
+  await expect(bouton(page, TEXTES.courbesReprendre)).toBeVisible();
+
+  await onglet(page, TEXTES.ongletConsole).click();
+  await imprimer(page, 'temp: 25');
+  await expect(sortie(page)).toContainText('temp: 25');
+  await onglet(page, TEXTES.ongletCourbes).click();
+  await expect(bouton(page, TEXTES.courbesReprendre)).toBeVisible();
+  await expect(bouton(durees, TEXTES.courbesDurees.tout)).toHaveAttribute('aria-pressed', 'true');
+  await expect(valeurs(figure(page, 'temp'))).toHaveText(['21,5']);
+
+  await page.keyboard.press('Control+j');
+  await expect(page.getByRole('figure')).toHaveCount(0);
+  await imprimer(page, 'temp: 26');
+  await page.waitForTimeout(100);
+  await page.keyboard.press('Control+j');
+  await expect(bouton(page, TEXTES.courbesReprendre)).toBeVisible();
+  await expect(bouton(durees, TEXTES.courbesDurees.tout)).toHaveAttribute('aria-pressed', 'true');
+  await expect(valeurs(figure(page, 'temp'))).toHaveText(['21,5']);
+
+  // The store went on receiving.
+  await bouton(page, TEXTES.courbesReprendre).click();
+  await expect(valeurs(figure(page, 'temp'))).toHaveText(['26']);
+});

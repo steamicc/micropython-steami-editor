@@ -1,6 +1,6 @@
-import { useMemo, useState, useSyncExternalStore } from 'react';
+import { useMemo, useSyncExternalStore } from 'react';
 import { csvDesCourbes, nomDeColonne, nomDuCsv } from './csv.mjs';
-import { DUREES, DUREE_DEFAUT, echelle, fenetre, polylignes } from './trace.mjs';
+import { DUREES, echelle, fenetre, polylignes } from './trace.mjs';
 import { telechargerOctets } from '../telechargement.mjs';
 import { TEXTES } from '../textes/fr.mjs';
 
@@ -117,12 +117,12 @@ function Figure({ figure, duree }) {
 
 // The values the program printed, one figure per graph. The window ends at the
 // last value received (no clock runs on its own), and stays where it was during
-// a pause while the store goes on receiving.
-export function Courbes({ courbes, nomProjet }) {
+// a pause while the store goes on receiving. The duration and the pause
+// ({ debut, fin }: the view frozen, or null) are kept by the caller: they
+// outlive this tab, unmounted when the console is shown or the panel hidden.
+export function Courbes({ courbes, nomProjet, duree, onDuree, pause, onPause }) {
   const version = useSyncExternalStore(courbes.abonner, () => courbes.version);
   const { etat } = courbes;
-  const [duree, setDuree] = useState(DUREE_DEFAUT);
-  const [pause, setPause] = useState(null); // { debut, fin }: the view frozen
   const derniereLigne = etat.lignes.at(-1);
   const vide = !derniereLigne;
   // Emptied since (Effacer, Essayer): the pause ends with what it froze.
@@ -139,7 +139,7 @@ export function Courbes({ courbes, nomProjet }) {
   );
 
   function basculerPause() {
-    setPause(enPause ? null : { debut: etat.debut, fin: derniereLigne.t });
+    onPause(enPause ? null : { debut: etat.debut, fin: derniereLigne.t });
   }
 
   function telecharger() {
@@ -151,7 +151,7 @@ export function Courbes({ courbes, nomProjet }) {
   }
 
   function effacer() {
-    setPause(null);
+    onPause(null);
     courbes.vider();
   }
 
@@ -174,7 +174,7 @@ export function Courbes({ courbes, nomProjet }) {
                 type="button"
                 aria-pressed={id === duree}
                 className="courbes-duree"
-                onClick={() => setDuree(id)}
+                onClick={() => onDuree(id)}
               >
                 {TEXTES.courbesDurees[id]}
               </button>
