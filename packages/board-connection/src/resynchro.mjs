@@ -38,21 +38,31 @@ function lireAvecDelai(transport, delaiMs) {
 // DAP_Info n'est pas arrivée (DAPLink muet, ou plus de lecturesMax réponses
 // orphelines). L'erreur d'ouverture (carte prise par un autre onglet, accès
 // refusé) et les erreurs de transfert remontent telles quelles.
+//
+// vider : seconde chance, après une resynchronisation qui n'a pas abouti ou
+// un échange décalé. La réponse en retard d'un DAP_Info précédent ressemble à
+// celle-ci : la première lue ne suffit pas, la file est lue jusqu'à ce que
+// rien ne vienne plus pendant delaiMs (lecturesMax réponses au plus).
 export async function resynchroniser(
   transport,
-  { lecturesMax = LECTURES_MAX, delaiMs = DELAI_REPONSE_MS } = {},
+  { lecturesMax = LECTURES_MAX, delaiMs = DELAI_REPONSE_MS, vider = false } = {},
 ) {
   try {
     await transport.open();
     await transport.write(new Uint8Array(DAP_INFO_VERSION));
     let jetees = 0;
+    let synchronisee = false;
     while (jetees < lecturesMax) {
       const reponse = await lireAvecDelai(transport, delaiMs);
-      if (!reponse) return { synchronisee: false, jetees };
-      if (reponse.getUint8(0) === DAP_INFO_VERSION[0]) return { synchronisee: true, jetees };
-      jetees += 1;
+      if (!reponse) break;
+      if (!synchronisee && reponse.getUint8(0) === DAP_INFO_VERSION[0]) {
+        synchronisee = true;
+        if (!vider) break;
+      } else {
+        jetees += 1;
+      }
     }
-    return { synchronisee: false, jetees };
+    return { synchronisee, jetees };
   } finally {
     await transport.close().catch(() => {});
   }

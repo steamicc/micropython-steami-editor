@@ -397,7 +397,7 @@ async function carteAutorisee() {
 }
 
 // Attente de la réponse à DAP_Info pendant la resynchronisation : à la
-// première ouverture, puis à la seconde, après un échange décalé.
+// première, puis à la seconde chance, qui vide la file.
 const DELAI_RESYNCHRO_MS = 500;
 const DELAI_RESYNCHRO_LONG_MS = 2000;
 
@@ -409,8 +409,16 @@ const estDecalage = (err) => /Bad response for/.test(err?.message ?? '');
 // la réponse de l'échange précédent, laissée dans la file du DAPLink par un
 // onglet fermé en pleine commande (voir resynchro.mjs). En cas d'échec, la
 // connexion à moitié ouverte est refermée, puis l'erreur remonte.
-async function ouvrirDapjs(appareil, delaiMs) {
-  await resynchroniser(new window.DAPjs.WebUSB(appareil), { delaiMs });
+// premiere : la première tentative de la connexion ; sinon, une seconde
+// chance après un échange décalé, qui vide toute la file.
+async function ouvrirDapjs(appareil, premiere) {
+  const usb = () => new window.DAPjs.WebUSB(appareil);
+  const seconde = { delaiMs: DELAI_RESYNCHRO_LONG_MS, vider: true };
+  // Réponse à DAP_Info pas encore lue : sans attendre l'échec de DAP.js, la
+  // file est vidée, avec une attente plus longue.
+  if (!premiere || !(await resynchroniser(usb(), { delaiMs: DELAI_RESYNCHRO_MS })).synchronisee) {
+    await resynchroniser(usb(), seconde);
+  }
   const connexion = new window.DAPjs.DAPLink(new window.DAPjs.WebUSB(appareil));
   // DAP.js émet l'avancement du flash (de 0 à 1) après chaque paquet, puis
   // 1 à la fin. Ignoré hors téléversement (progression à null).
@@ -449,13 +457,13 @@ async function connecter(id, urlDapjs = URL_DAPJS) {
     await liberation;
     await chargerDapjs(urlDapjs);
     try {
-      nouvelle = await ouvrirDapjs(appareil, DELAI_RESYNCHRO_MS);
+      nouvelle = await ouvrirDapjs(appareil, true);
     } catch (err) {
       if (!estDecalage(err)) throw err;
       // Réponse du DAPLink arrivée après la resynchronisation : l'échange
-      // reste décalé (« Bad response for 8 -> 0 »). La file est relue, avec
+      // reste décalé (« Bad response for 8 -> 0 »). La file est vidée, avec
       // une attente plus longue, et la connexion refaite une seule fois.
-      nouvelle = await ouvrirDapjs(appareil, DELAI_RESYNCHRO_LONG_MS);
+      nouvelle = await ouvrirDapjs(appareil, false);
     }
     file = Promise.resolve();
     perte = nouvellePerte();

@@ -206,7 +206,9 @@ class FauxWebUSB {
     fileDaplink.push(donnees[0]);
   }
 
+  // File vide : rien ne vient (null, comme une attente expirée).
   async read() {
+    if (!fileDaplink.length) return null;
     return new DataView(new Uint8Array([fileDaplink.shift(), 0]).buffer);
   }
 
@@ -562,6 +564,18 @@ test('connexion : un échange décalé (réponse du DAPLink en retard) est relu,
     'connect',
     'bauds 115200',
   ]);
+  await quitter(t, desabonner);
+});
+
+test('connexion : une resynchronisation qui n’aboutit pas est refaite avant DAP.js', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  // Plus de réponses orphelines que la resynchronisation n'en jette (8).
+  fileDaplink = Array(9).fill(0x83);
+  const desabonner = await connecterAvec([appareil]);
+  assert.equal(carte.etat.connectee, true);
+  assert.equal(resynchros, 2);
+  assert.deepEqual(journalAuxResynchros, [[], []], 'les deux avant connect() de DAP.js');
+  assert.deepEqual(fileDaplink, [], 'tout lu, réponses à DAP_Info comprises');
   await quitter(t, desabonner);
 });
 

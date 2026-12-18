@@ -86,3 +86,27 @@ test('resynchroniser : une erreur de fermeture ne masque pas le résultat', asyn
   };
   assert.deepEqual(await resynchroniser(t), { synchronisee: true, jetees: 0 });
 });
+
+test('resynchroniser : sans vider, la réponse en retard d’un DAP_Info précédent est prise pour la sienne', async () => {
+  const t = new FauxTransport({ orphelines: [0x00] });
+  assert.deepEqual(await resynchroniser(t, { delaiMs: 5 }), { synchronisee: true, jetees: 0 });
+  assert.equal(t.file.length, 1, 'sa propre réponse reste dans la file');
+});
+
+test('resynchroniser : vider lit toute la file, réponse en retard d’un DAP_Info précédent comprise', async () => {
+  const t = new FauxTransport({ orphelines: [0x83, 0x00] });
+  assert.deepEqual(await resynchroniser(t, { delaiMs: 5, vider: true }), {
+    synchronisee: true,
+    jetees: 2,
+  });
+  assert.equal(t.file.length, 0);
+  assert.equal(t.fermetures, 1);
+});
+
+test('resynchroniser : vider, DAPLink muet : non synchronisée', async () => {
+  const t = new FauxTransport({ muet: true });
+  assert.deepEqual(await resynchroniser(t, { delaiMs: 5, vider: true }), {
+    synchronisee: false,
+    jetees: 0,
+  });
+});
