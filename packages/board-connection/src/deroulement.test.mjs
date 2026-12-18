@@ -376,6 +376,165 @@ test('firmware ancien, « oui » : flash, nouveau sondage, puis lancement', asyn
   assert.equal(session.etat.etape, 'fini');
 });
 
+test('firmware ancien, « sans mise à jour » : lancé sans flash, retenu pour la connexion', async () => {
+  const { journal, questions, dependances, session } = preparer({
+    invites: [true, true],
+    versions: ['v0.28.2', 'v0.28.2'],
+    reponses: { installation: 'sans-mise-a-jour' },
+  });
+  const r = await essayer(BLOC, dependances);
+  assert.equal(r.fin, 'lance');
+  assert.equal(questions[0].donnees.raison, 'ancien');
+  assert.ok(!journal.some((l) => l.startsWith('flasherFirmware')));
+  assert.ok(journal.includes('executer print(1+1)'));
+  assert.equal(session.etat.installationReportee, true);
+
+  // Retenu : plus de question au clic suivant, le programme part quand même.
+  journal.length = 0;
+  const r2 = await essayer(BLOC, dependances);
+  assert.equal(r2.fin, 'lance');
+  assert.ok(!journal.includes('demander installation'));
+  assert.ok(!journal.some((l) => l.startsWith('flasherFirmware')));
+  assert.ok(journal.includes('executer print(1+1)'));
+});
+
+test('firmware ancien, « sans mise à jour » sur une nouvelle connexion : remise à zéro avant le programme', async () => {
+  const { journal, dependances } = preparer({
+    connectee: false,
+    versions: ['v0.28.2'],
+    reponses: { installation: 'sans-mise-a-jour' },
+  });
+  const r = await essayer(BLOC, dependances);
+  assert.equal(r.fin, 'lance');
+  assert.deepEqual(journal, [
+    'connecter page#1',
+    'lireVersionDaplink',
+    'interrompre',
+    'lireVersion',
+    'demander installation',
+    'arreter',
+    'executer print(1+1)',
+  ]);
+});
+
+test('carte sans MicroPython : « sans mise à jour » ne lance rien', async () => {
+  const { journal, dependances, session } = preparer({
+    invites: [false],
+    reponses: { installation: 'sans-mise-a-jour' },
+  });
+  const r = await essayer(BLOC, dependances);
+  assert.equal(r.fin, 'annule');
+  assert.ok(!journal.some((l) => l.startsWith('executer')));
+  assert.ok(!journal.some((l) => l.startsWith('flasherFirmware')));
+  assert.equal(session.etat.installationReportee, false);
+});
+
+// Carte qui répond (version donnée) ou reste muette, au choix du test ; après
+// un flash, elle répond avec la version épinglée.
+function carteVariable(prep, etat) {
+  const { repl, carte, journal } = prep;
+  repl.interrompre = async () => {
+    journal.push('interrompre');
+    return !etat.muette && carte.demarree;
+  };
+  repl.lireVersion = async () => {
+    journal.push('lireVersion');
+    return etat.version;
+  };
+  const flasher = carte.flasherFirmware;
+  carte.flasherFirmware = async (...args) => {
+    etat.muette = false;
+    etat.version = 'v0.29.0';
+    return flasher(...args);
+  };
+}
+
+test('choix retenu, carte devenue muette : la question revient (raison absent)', async () => {
+  const etat = { muette: false, version: 'v0.28.2' };
+  const prep = preparer({ reponses: { installation: 'sans-mise-a-jour' } });
+  carteVariable(prep, etat);
+  await essayer(BLOC, prep.dependances);
+  assert.equal(prep.session.etat.installationReportee, true);
+  etat.muette = true;
+  const r = await essayer(BLOC, prep.dependances);
+  assert.equal(r.fin, 'annule');
+  assert.equal(prep.questions.length, 2);
+  assert.equal(prep.questions[1].donnees.raison, 'absent');
+  assert.ok(!prep.journal.some((l) => l.startsWith('flasherFirmware')));
+});
+
+test('choix retenu, puis installation réussie : le choix est oublié (plus d’avertissement)', async () => {
+  const etat = { muette: false, version: 'v0.28.2' };
+  const reponses = ['sans-mise-a-jour', 'oui'];
+  const prep = preparer({ demander: async () => reponses.shift() });
+  carteVariable(prep, etat);
+  await essayer(BLOC, prep.dependances);
+  assert.equal(prep.session.etat.installationReportee, true);
+  etat.muette = true;
+  const r = await essayer(BLOC, prep.dependances);
+  assert.equal(r.fin, 'lance');
+  assert.ok(prep.journal.some((l) => l.startsWith('flasherFirmware')));
+  assert.equal(prep.session.etat.installationReportee, false);
+});
+
+test('carte partie pendant la question, « sans mise à jour » : rien n’est retenu', async () => {
+  const prep = preparer({
+    versions: ['v0.28.2'],
+    demander: async () => {
+      prep.carte.etat = { ...prep.carte.etat, connectee: false };
+      return 'sans-mise-a-jour';
+    },
+  });
+  const r = await essayer(BLOC, prep.dependances);
+  assert.equal(r.fin, 'deconnectee');
+  assert.equal(prep.session.etat.installationReportee, false);
+});
+
+test('« sans mise à jour » oublié quand la carte part : la question revient', async () => {
+  const { journal, dependances, session } = preparer({
+    invites: [true, true],
+    versions: ['v0.28.2', 'v0.28.2'],
+    reponses: { installation: 'sans-mise-a-jour' },
+  });
+  await essayer(BLOC, dependances);
+  assert.equal(session.etat.installationReportee, true);
+  signalerDeconnexion(session);
+  assert.equal(session.etat.installationReportee, false);
+  journal.length = 0;
+  await essayer(BLOC, dependances);
+  assert.ok(journal.includes('demander installation'));
+});
+
+test('« sans mise à jour » oublié à une nouvelle connexion (autre carte peut-être)', async () => {
+  const { journal, carte, dependances, session } = preparer({
+    connectee: false,
+    invites: [true, true],
+    versions: ['v0.28.2', 'v0.28.2'],
+    reponses: { installation: 'sans-mise-a-jour' },
+  });
+  await essayer(BLOC, dependances);
+  assert.equal(session.etat.installationReportee, true);
+  // Carte partie sans que la page l'ait signalé : la connexion suivante oublie.
+  carte.etat = { ...carte.etat, connectee: false };
+  journal.length = 0;
+  await essayer(BLOC, dependances);
+  assert.ok(journal.includes('demander installation'));
+});
+
+test('bloc quitté pendant la question d’installation : « sans mise à jour » n’est pas retenu', async () => {
+  const reponse = differee();
+  const { dependances, session } = preparer({
+    versions: ['v0.28.2'],
+    demander: () => reponse.promesse,
+  });
+  const fin = essayer(BLOC, dependances);
+  await tic(20);
+  abandonnerBloc(session, BLOC.id);
+  reponse.resoudre('sans-mise-a-jour');
+  assert.equal((await fin).fin, 'abandonne');
+  assert.equal(session.etat.installationReportee, false);
+});
+
 test('flash raté : pas de nouvel essai, rien n’est lancé', async () => {
   const { journal, dependances } = preparer({
     versions: ['v0.28.2'],

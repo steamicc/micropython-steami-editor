@@ -174,6 +174,12 @@ export async function essayerProjet(projet, dependances, lancer = essayer) {
   return essai;
 }
 
+// « Continuer sans mettre à jour » was chosen for the older MicroPython of the board
+// connected: the student is told, as long as it applies (the package forgets it
+// when the board leaves).
+export const avertissementFirmware = ({ etatCarte, etatSession }) =>
+  etatCarte.connectee && etatSession.installationReportee ? TEXTES.firmwareAncien : null;
+
 // Files go to or from the board. The package only knows the stage "programme"
 // there: nothing else may start, and no program runs.
 export const enEchange = ({ etape, tache }) =>

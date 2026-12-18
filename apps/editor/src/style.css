@@ -595,6 +595,12 @@ button:focus-visible,
   color: #8a1c1c;
 }
 
+/* An older MicroPython kept on purpose: a reminder, not an error. */
+.message-carte-avertissement {
+  background: var(--alerte-fond);
+  color: var(--alerte-encre);
+}
+
 .progression {
   display: flex;
   align-items: center;
@@ -807,6 +813,11 @@ h2.section-titre {
 .dialogue-copie {
   margin: 8px 0 0;
   font-size: 13px;
+}
+
+/* Apart from the copy button and its status above. */
+.dialogue-sans-mise-a-jour {
+  margin-top: 16px;
 }
 
 .dialogue-erreur {

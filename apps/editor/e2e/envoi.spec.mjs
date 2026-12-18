@@ -200,6 +200,22 @@ test.describe('Envoyer', () => {
     expect(await flash(page)).toEqual({ 'main.py': "print('neuf')" });
   });
 
+  test('an older MicroPython, « Continuer sans mettre à jour »: sent as it is', async ({
+    page,
+  }) => {
+    await ouvrir(page, { version: 'v0.1.0', fichiers: { 'main.py': 'ancien' } });
+    await ecrire(page, "print('neuf')");
+    await envoyer(page);
+    const installation = page.getByRole('dialog', { name: TEXTES.installationTitre });
+    await bouton(installation, TEXTES.continuerSansMiseAJour).click();
+    // Nothing was erased: the main.py of the board is still there to replace.
+    await bouton(question(page), TEXTES.confirmerEnvoiRemplacer).click();
+    await expect(sortie(page)).toContainText('neuf');
+    await expect(messages(page)).toContainText(TEXTES.firmwareAncien);
+    expect((await journal(page)).flashs).toEqual([]);
+    expect(await flash(page)).toEqual({ 'main.py': "print('neuf')" });
+  });
+
   test('unplugged once the program runs: it is on the board, not an error', async ({ page }) => {
     await ouvrir(page);
     await ecrire(page, "while True: print('tour')");

@@ -12,7 +12,9 @@ import { adapterTexte } from './essai.mjs';
 import { lireFichiersCarte, zipFichiersCarte } from './sauvegarde.mjs';
 
 // The install erases the board: its files can be downloaded first, when
-// MicroPython answers (an older version); a silent board cannot give them.
+// MicroPython answers (an older version); a silent board cannot give them. An
+// older version may also be kept, for Essayer as for Envoyer (« Continuer
+// sans mettre à jour »): the package remembers it for the connection.
 function Installation({ donnees, repl, onRepondre }) {
   const [copie, setCopie] = useState(null); // { texte, enCours, erreur }
   const lisible = donnees.raison === 'ancien';
@@ -86,6 +88,11 @@ function Installation({ donnees, repl, onRepondre }) {
           <p className={copie?.erreur ? 'dialogue-erreur' : 'dialogue-copie'} role="status">
             {copie?.texte}
           </p>
+          {lisible && (
+            <p className="dialogue-message dialogue-sans-mise-a-jour">
+              {TEXTES.sansMiseAJourExplication}
+            </p>
+          )}
           <div className="dialogue-actions">
             <button
               type="button"
@@ -95,6 +102,16 @@ function Installation({ donnees, repl, onRepondre }) {
             >
               {TEXTES.annuler}
             </button>
+            {lisible && (
+              <button
+                type="button"
+                className="bouton bouton-bordure"
+                disabled={Boolean(copie?.enCours)}
+                onClick={() => onRepondre('sans-mise-a-jour')}
+              >
+                {TEXTES.continuerSansMiseAJour}
+              </button>
+            )}
             <button
               type="button"
               className="bouton bouton-principal"
