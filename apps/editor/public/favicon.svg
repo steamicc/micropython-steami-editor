@@ -1,1 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="7" fill="#1d4ed8"/><text x="16" y="22" font-family="Inter, Arial, sans-serif" font-size="16" font-weight="700" text-anchor="middle" fill="#fff">Py</text></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><circle cx="16" cy="16" r="16" fill="#f5a623"/><circle cx="16" cy="16" r="14.4" fill="#050505"/><path d="M5.9 15.6a3.8 3.3 0 0 1 7.6 0M18.5 15.6a3.8 3.3 0 0 1 7.6 0" fill="none" stroke="#ffe600" stroke-width="1.9"/></svg>
