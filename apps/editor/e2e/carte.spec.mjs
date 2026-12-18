@@ -125,7 +125,7 @@ test('a running program goes on while the console is hidden, and Arrêter stops 
   await page.waitForTimeout(100);
   expect(await sortie(page).textContent()).toBe(texte);
 
-  await bouton(page, 'Effacer').click();
+  await bouton(page, 'Effacer la console').click();
   await expect(sortie(page)).not.toContainText('tour');
 });
 
@@ -157,7 +157,7 @@ test('Effacer empties the console while the program runs', async ({ page }) => {
   await bouton(page, 'Essayer').click();
   const lignes = async () => (await sortie(page).textContent()).split('\n').length;
   await expect.poll(lignes).toBeGreaterThan(30);
-  await bouton(page, 'Effacer').click();
+  await bouton(page, 'Effacer la console').click();
   expect(await lignes()).toBeLessThan(20);
   await expect(sortie(page)).toContainText('tour');
 });

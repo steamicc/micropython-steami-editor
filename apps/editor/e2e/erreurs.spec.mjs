@@ -86,7 +86,7 @@ for (const [action, texte, dossier] of [
     );
     await bouton(page, texte).click();
     await expect(encart(page)).toContainText(T.zero.titre);
-    await bouton(page, TEXTES.consoleEffacer).focus();
+    await bouton(page, TEXTES.consoleEffacerNom).focus();
     await page.keyboard.press('Tab');
     await expect(voir(page, 'capteurs.py', 4)).toBeFocused();
     await page.keyboard.press('Enter');
@@ -164,7 +164,7 @@ test('the explanation and the red line go with the next run, or with the output'
   await expect(encart(page)).toHaveCount(0);
   await page.keyboard.press('Control+j');
   await expect(encart(page)).toContainText(TYPE_NOM);
-  await bouton(page, TEXTES.consoleEffacer).click();
+  await bouton(page, TEXTES.consoleEffacerNom).click();
   await expect(encart(page)).toHaveCount(0);
 });
 

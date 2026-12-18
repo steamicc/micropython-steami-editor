@@ -29,7 +29,8 @@
 // (the current directory), debrancher(),
 // rebrancher(), echouer() (the program that runs ends on a Python error),
 // finir() (main.py ends), changer(options) (another board, or the same one
-// changed: numeroSerie, daplink, radio...), imprimer(text), tracer(text) (what the next programs or
+// changed: numeroSerie, daplink, radio...), imprimer(text) (printed now by the
+// program that runs, or by the next ones), tracer(text) (what the next programs or
 // lines of the console end on: the text of a Python error, '' for none) }.
 // journal.commandes: what the normal REPL ran. journal.melanges: bytes received where a board would take them for something
 // else (a file command while a program runs).
@@ -624,9 +625,11 @@ function simuler(options) {
   });
   window.__carte = {
     journal,
-    // Added to the output of the next programs.
+    // Printed at once by a program that runs, otherwise added to the output
+    // of the next programs.
     imprimer(texte) {
-      ajout = `${texte}\r\n`;
+      if (mode === 'execution' || mode === 'main') emettre(`${texte}\r\n`);
+      else ajout = `${texte}\r\n`;
     },
     tracer(texte) {
       trace = texte.replace(/\r?\n/g, '\r\n');

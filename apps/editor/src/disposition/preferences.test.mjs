@@ -4,6 +4,7 @@ import {
   CLE_PREFERENCES,
   PREFERENCES_DEFAUT,
   basculer,
+  choisirOnglet,
   ecrirePreferences,
   lirePreferences,
 } from './preferences.mjs';
@@ -22,12 +23,13 @@ test('empty storage gives the defaults', () => {
   assert.deepEqual(lirePreferences(stockageFactice()), PREFERENCES_DEFAUT);
 });
 
-test('defaults: three visible panels, the console at its own size', () => {
+test('defaults: three visible panels, the console at its own size and shown', () => {
   assert.deepEqual(PREFERENCES_DEFAUT, {
     gauche: true,
     bas: true,
     droite: true,
     tailles: { gauche: 22, bas: null, droite: 26 },
+    ongletBas: 'console',
   });
 });
 
@@ -71,6 +73,7 @@ test('write then read round-trips', () => {
     bas: true,
     droite: false,
     tailles: { gauche: 30, bas: 40, droite: 15 },
+    ongletBas: 'courbes',
   };
   ecrirePreferences(prefs, stockage);
   assert.deepEqual(lirePreferences(stockage), prefs);
@@ -115,4 +118,35 @@ test('bounds 10 and 60 are accepted; non-numbers are refused', () => {
     bas: 60,
     droite: 26,
   });
+});
+
+test('the tab of the bottom panel is read and kept', () => {
+  const lire = (ongletBas) =>
+    lirePreferences(
+      stockageFactice({ [CLE_PREFERENCES]: JSON.stringify({ version: 1, ongletBas }) }),
+    ).ongletBas;
+  assert.equal(lire('courbes'), 'courbes');
+  assert.equal(lire('console'), 'console');
+  assert.equal(lire('graphique'), 'console');
+  assert.equal(lire(3), 'console');
+  assert.equal(lire(undefined), 'console');
+});
+
+test('a layout saved before the tabs shows the console', () => {
+  const stockage = stockageFactice({
+    [CLE_PREFERENCES]: JSON.stringify({ version: 1, gauche: false, tailles: { gauche: 30 } }),
+  });
+  assert.equal(lirePreferences(stockage).ongletBas, 'console');
+});
+
+test('choisirOnglet changes the tab without touching the original', () => {
+  const apres = choisirOnglet(PREFERENCES_DEFAUT, 'courbes');
+  assert.equal(apres.ongletBas, 'courbes');
+  assert.equal(apres.bas, true);
+  assert.equal(PREFERENCES_DEFAUT.ongletBas, 'console');
+  assert.equal(choisirOnglet(apres, 'console').ongletBas, 'console');
+});
+
+test('choisirOnglet refuses an unknown tab', () => {
+  assert.throws(() => choisirOnglet(PREFERENCES_DEFAUT, 'graphique'), RangeError);
 });
