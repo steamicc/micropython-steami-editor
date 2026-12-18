@@ -21,7 +21,7 @@ import { erreurExpliquee } from './erreurs/explications.mjs';
 import { conseilDejaVu, marquerConseilVu } from './projet/conseil.mjs';
 import { FICHIER_PRINCIPAL } from './projet/projet.mjs';
 import { useProjet } from './projet/useProjet.js';
-import { Preparer, peutQuitterPreparer } from './preparer/Preparer.jsx';
+import { Preparer, peutQuitterPreparer, usePreparationEnCours } from './preparer/Preparer.jsx';
 import { telechargerOctets } from './telechargement.mjs';
 import { TEXTES } from './textes/fr.mjs';
 
@@ -43,6 +43,11 @@ const vueDeLAdresse = () => (window.location.hash === '#preparer' ? 'preparer' :
 
 export function App() {
   const [vue, setVue] = useState(vueDeLAdresse);
+  // The project lives above the views: back from #preparer, the student finds
+  // the one left (a share link is not opened again), and the messages about it
+  // already closed stay closed.
+  const etatProjet = useProjet();
+  const [vus, setVus] = useState({ lien: false, info: null });
   useEffect(() => {
     const suivre = (e) => {
       // A board being prepared: stay, unless leaving is allowed (Preparer.jsx).
@@ -57,13 +62,18 @@ export function App() {
     window.addEventListener('hashchange', suivre);
     return () => window.removeEventListener('hashchange', suivre);
   }, []);
-  return vue === 'preparer' ? <Preparer /> : <VueEditeur />;
+  return vue === 'preparer' ? (
+    <Preparer />
+  ) : (
+    <VueEditeur etatProjet={etatProjet} vus={vus} onVus={setVus} />
+  );
 }
 
-function VueEditeur() {
+function VueEditeur({ etatProjet, vus, onVus }) {
   const [prefs, setPrefs] = useState(() => lirePreferences());
   const racine = useRef(null);
-  // The project lives here, above the layout: a hidden panel is unmounted.
+  // The project comes from App, above the layout (a hidden panel is unmounted)
+  // and above the views (#preparer unmounts this one).
   const {
     projet,
     lectureSeule,
@@ -82,10 +92,14 @@ function VueEditeur() {
     creerEtOuvrir,
     listerProjets,
     supprimerProjet,
-  } = useProjet();
+  } = etatProjet;
   // So does the board: its link, the run and the output of the console.
   const liaison = useCarte();
-  const { navigateur, webusb, etatCarte, etatSession, arretPossible } = liaison;
+  const { navigateur, webusb, etatSession, arretPossible } = liaison;
+  // A board being prepared (#preparer left during its bilan, confirmed): the
+  // board actions of the editor wait for its end.
+  const preparation = usePreparationEnCours();
+  const etatCarte = preparation ? { ...liaison.etatCarte, occupee: true } : liaison.etatCarte;
   const absent = webusb ? null : TEXTES.carteInaccessible[navigateur];
   const boutons = etatBoutons({ webusb, etatCarte, etatSession, arretPossible });
   const statut = statutBandeau(etatCarte, etatSession);
@@ -164,14 +178,16 @@ function VueEditeur() {
 
   // The message of an unreadable link, or of the files a link brought and the
   // editor left out, shows until it is closed or replaced.
-  const [lienVu, setLienVu] = useState(false);
+  const lienVu = vus.lien;
+  const setLienVu = (lien) => onVus((v) => ({ ...v, lien }));
   const avisLien = useMemo(() => {
     if (erreurLien) return { texte: `${erreurLien} ${TEXTES.lienSuite}`, erreur: true };
     if (ignoresLien.length) return { texte: TEXTES.lienIgnores(ignoresLien), persistant: true };
     return null;
   }, [erreurLien, ignoresLien]);
   // What the controller says about the project it opened (a copy recovered...).
-  const [infoVue, setInfoVue] = useState(null);
+  const infoVue = vus.info;
+  const setInfoVue = (info) => onVus((v) => ({ ...v, info }));
   const avisInfo = useMemo(() => {
     if (!info) return null;
     const texte = {

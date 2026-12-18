@@ -6,6 +6,7 @@ import {
   avertissementsCarte,
   creerSuiviCarte,
   lireRadioUneFois,
+  relireConnexion,
   suivreConnexion,
 } from './radio.mjs';
 
@@ -325,4 +326,36 @@ test('a reading that throws, or a stop that fails, gives no line', async () => {
 test('the time limit of the radio reading is a few seconds', () => {
   assert.ok(DELAI_RADIO_MS >= 1000 && DELAI_RADIO_MS <= 5000);
   assert.equal(creerSuiviCarte(EPINGLES).delaiRadio, DELAI_RADIO_MS);
+});
+
+test('after a preparation of the board connected, its lines are read again (final review I-3)', async () => {
+  const suivi = creerSuiviCarte(EPINGLES);
+  const carte = fausseCarte(STEAMI, DAPLINK_ANCIEN);
+  carte.etat = { connectee: true };
+  await suivreConnexion(suivi, carte);
+  const jeton = suivi.radioALire();
+  suivi.noterRadio(jeton, lecture('1.13.0'));
+  suivi.fermer('daplink');
+  assert.deepEqual(suivi.avertissements, ['pile-radio']);
+  assert.equal(suivi.radioALire(), null);
+
+  // The DAPLink and the radio stack are now the pinned ones, same connection.
+  carte.reponse = DAPLINK_EPINGLE;
+  carte.lireReponseVersionDaplink = async () => {
+    carte.lectures += 1;
+    return DAPLINK_EPINGLE;
+  };
+  await relireConnexion(suivi, carte);
+  assert.equal(carte.lectures, 2);
+  assert.deepEqual(suivi.avertissements, []);
+  assert.equal(suivi.etat.connectee, true);
+  assert.equal(suivi.etat.fermes.length, 0);
+  // The radio is read again at the next Essayer or Envoyer.
+  assert.notEqual(suivi.radioALire(), null);
+
+  // A board gone meanwhile: nothing is read.
+  carte.etat = { connectee: false };
+  await relireConnexion(suivi, carte);
+  assert.equal(carte.lectures, 2);
+  assert.equal(suivi.etat.connectee, false);
 });

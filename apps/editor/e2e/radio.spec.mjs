@@ -1,6 +1,7 @@
 // The line under the code when the DAPLink or the radio stack of a STeaMi is
 // behind the ones the site pins (src/carte/radio.mjs).
 import { expect, test } from '@playwright/test';
+import { TEXTES } from '../src/textes/fr.mjs';
 import { installerFausseCarte } from './fausseCarte.mjs';
 
 const STEAMI = '0839000012345678';
@@ -99,4 +100,43 @@ test('the first Envoyer reads the radio too', async ({ page }) => {
   await bouton(page, 'Envoyer sur la carte').click();
   await expect(ligne(page, 'pile-radio')).toContainText(LIGNE_PILE);
   expect((await journal(page)).radios).toBe(1);
+});
+
+test('back from « Préparer la carte », the lines and « Continuer sans mettre à jour » of the board are read again (final review I-3)', async ({
+  page,
+}) => {
+  await installerFausseCarte(page, {
+    numeroSerie: STEAMI,
+    radio: PILE_ANCIENNE,
+    version: 'v0.50.0',
+  });
+  await ouvrir(page);
+  await bouton(page, 'Essayer').click();
+  const installation = page.getByRole('dialog', { name: TEXTES.installationTitre });
+  await bouton(installation, TEXTES.continuerSansMiseAJour).click();
+  await expect(page.getByText('Programme terminé.')).toBeVisible();
+  await expect(ligne(page, 'pile-radio')).toContainText(LIGNE_PILE);
+  await expect(page.getByText(TEXTES.firmwareAncien)).toBeVisible();
+
+  await ligne(page, 'pile-radio').getByRole('link', { name: 'Préparer la carte' }).click();
+  await expect(page.getByRole('heading', { name: 'Préparer les cartes' })).toBeVisible();
+  // The radio stack installed (not simulated here): the board now has it.
+  await page.evaluate(() =>
+    window.__carte.changer({ radio: { fus: [1, 2, 0], pile: [1, 20, 0] } }),
+  );
+  await bouton(page, 'Commencer la série').click();
+  await expect(page.locator('.resultat-preparation')).toHaveText('Carte prête.');
+  expect((await journal(page)).flashs).toHaveLength(1);
+  await page.getByRole('link', { name: 'Retour à l’éditeur' }).click();
+
+  await expect(page.getByRole('tab', { name: 'main.py' })).toBeVisible();
+  await expect(page.locator('[data-avertissement]')).toHaveCount(0);
+  await expect(page.getByText(TEXTES.firmwareAncien)).toHaveCount(0);
+  // Read again by the next Essayer: up to date, no line, no question.
+  const radios = (await journal(page)).radios;
+  await bouton(page, 'Essayer').click();
+  await expect(page.getByText('Programme terminé.')).toBeVisible();
+  expect((await journal(page)).radios).toBe(radios + 1);
+  await expect(page.locator('[data-avertissement]')).toHaveCount(0);
+  await expect(installation).toHaveCount(0);
 });

@@ -20,7 +20,8 @@
 // nothing. daplink: { numero, date } of its version command (0x9F).
 // numeroSerie: of the USB device ('simulee', not a STeaMi, by default).
 // radio: { fus, pile } ([major, minor, sub] each) that stm.rfcore_fw_version
-// gives; null: a MicroPython without it. journal.radios: its readings.
+// gives; null: a MicroPython without it. journal.radios: its readings;
+// dureeRadio (ms): the time each one takes.
 // The normal REPL follows shared/readline/readline.c
 // and shared/runtime/pyexec.c: only the characters from 32 to 126 are kept.
 // window.__carte: { journal: { codes, flashs, connexions, lectures, ecritures,
@@ -50,6 +51,7 @@ export function installerFausseCarte(page, options = {}) {
     daplink: { numero: 5, date: 20261129 },
     numeroSerie: 'simulee',
     radio: null,
+    dureeRadio: 0,
     periodeBoucle: 150,
     muette: false,
     fichiers: {},
@@ -441,7 +443,9 @@ function simuler(options) {
         return finir('', ERREUR_PYTHON.replace(/ZeroDiv.*/, 'AttributeError: rfcore_fw_version'));
       }
       const tuple = ([a, b, c]) => `(${a}, ${b}, ${c}, 0, 0)`;
-      return finir(`FUS ${tuple(etat.radio.fus)}\r\nPILE ${tuple(etat.radio.pile)}\r\n`);
+      const sortie = `FUS ${tuple(etat.radio.fus)}\r\nPILE ${tuple(etat.radio.pile)}\r\n`;
+      if (etat.dureeRadio) return plusTard(() => finir(sortie), etat.dureeRadio);
+      return finir(sortie);
     }
     if (commandeFlash(code)) return undefined;
     if (code.includes('_ecrire_ram()')) {
