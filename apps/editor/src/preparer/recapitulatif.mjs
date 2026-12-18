@@ -44,6 +44,7 @@ export function versCsv(cartes) {
 const ORDRE = ['daplink', 'pile', 'micropython'];
 
 // One version cell of the summary: « avant → après », « avant (inchangée) »,
+// « avant → avant (réinstallée) » when its step installed the same version,
 // « avant → ? » when the step was reached but nothing was read after it (a
 // failure; MicroPython is erased by the radio stack step), « avant → — » when
 // the board did not get to it. A board in progress: what was found so far.
@@ -52,7 +53,10 @@ export function celluleVersion(carte, cle) {
   if (carte.resultat === null || carte.resultat === undefined) return avant;
   const apres = carte.apres?.[cle];
   if (apres) {
-    return apres === carte.avant?.[cle] ? TEXTES.versionInchangee(avant) : `${avant} → ${apres}`;
+    if (apres !== carte.avant?.[cle]) return `${avant} → ${apres}`;
+    return carte.installees?.includes(cle)
+      ? TEXTES.versionReinstallee(avant)
+      : TEXTES.versionInchangee(avant);
   }
   const etape = ORDRE.indexOf(carte.etape);
   const atteinte =
@@ -79,7 +83,16 @@ export function libelle({ resultat, raison, etape }) {
   }
 }
 
-// One line per board, to copy: « A1 : prête ».
+// One line per board, to copy, with its versions before → after:
+// « A1 : prête (DAPLink 2026-11-29.5 (inchangée), pile radio 1.13.0 → 1.20.0,
+// MicroPython v0.50.0 → v0.75.0) », each line ended by a line break.
 export function versTexte(cartes) {
-  return cartes.map((c) => `${c.numeroSerie} : ${libelle(c)}`).join('\n');
+  return cartes
+    .map((c) => {
+      const versions = ORDRE.map(
+        (cle) => `${TEXTES.recapVersions[cle]} ${celluleVersion(c, cle)}`,
+      ).join(', ');
+      return `${c.numeroSerie} : ${libelle(c)} (${versions})\n`;
+    })
+    .join('');
 }

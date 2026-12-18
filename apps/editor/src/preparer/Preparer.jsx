@@ -13,11 +13,19 @@ import { creerRepl } from '@steamicc/board-connection/repl';
 import { statutBandeau } from '../carte/essai.mjs';
 import { carteVerifiee } from '../carte/firmware.mjs';
 import { lienSerie } from '../carte/lien.mjs';
-import { FIRMWARE, URLS, useCarte } from '../carte/useCarte.js';
+import { sessionOccupee } from '../carte/occupation.mjs';
+import {
+  FIRMWARE,
+  URLS,
+  carteChangee,
+  editeurOccupe,
+  libererPourPreparation,
+  useCarte,
+} from '../carte/useCarte.js';
 import { TEXTES } from '../textes/fr.mjs';
 import { CarteEnCours } from './CarteEnCours.jsx';
 import { Recapitulatif } from './Recapitulatif.jsx';
-import { preparerCarte, vueInitiale } from './preparation.mjs';
+import { messageConnexion, preparerCarte, vueInitiale } from './preparation.mjs';
 import { creerSerie, stockageLocal } from './serie.mjs';
 
 const base = import.meta.env.BASE_URL;
@@ -122,9 +130,25 @@ const course = (() => {
   };
 })();
 
-// Nothing may start on the board while a board is prepared, or while the
-// radio stack parcours holds it (after DELETE, the board must not be cut).
-const occupee = () => course.etat.active || pileOccupee(parcours.etat) || carte.etat.occupee;
+// Nothing may start on the board while a board is prepared, while the radio
+// stack parcours holds it (after DELETE, the board must not be cut), or while
+// the editor holds it (Envoyer, its files, a question: occupation.mjs).
+const occupee = () =>
+  course.etat.active || pileOccupee(parcours.etat) || carte.etat.occupee || editeurOccupe();
+
+// For the editor (App.jsx): a board is being prepared, or the radio stack
+// parcours holds it; the board actions of the editor wait.
+const preparationEnCours = () => course.etat.active || pileOccupee(parcours.etat);
+function abonnerPreparation(fn) {
+  const a = course.abonner(fn);
+  const b = parcours.abonner(fn);
+  return () => {
+    a();
+    b();
+  };
+}
+export const usePreparationEnCours = () =>
+  useSyncExternalStore(abonnerPreparation, preparationEnCours, () => false);
 
 // Leaving #preparer (App.jsx, on a change of the address): never during an
 // installation; otherwise only once confirmed, the board left « inachevée ».
@@ -146,8 +170,8 @@ export function Preparer() {
   const enCours = etatCourse.active;
   // Between a click and the start of the preparation (the connection).
   const enCoursRef = useRef(false);
-  // A program of the editor still running holds the REPL: stopped first.
-  const arreterProgramme = liaison.arretPossible ? liaison.arreter : null;
+  // The editor did not leave the board in time (libererPourPreparation).
+  const [refus, setRefus] = useState(false);
 
   useEffect(() => {
     if (!etatCarte.connectee) oublierRepl();
@@ -196,7 +220,6 @@ export function Preparer() {
     course.changer({ active: true, installation: false });
     setVue(vueInitiale(numero));
     try {
-      if (arreterProgramme) await arreterProgramme();
       await preparerCarte({
         carte,
         installerFirmware: (id, url) => carteMicroPython.flasherFirmware(id, url),
@@ -231,6 +254,8 @@ export function Preparer() {
     } finally {
       course.repondre = null;
       course.changer({ active: false, installation: false });
+      // The board connected may have changed: the editor reads it again.
+      carteChangee();
     }
   }
 
@@ -247,7 +272,14 @@ export function Preparer() {
   async function connecterEtPreparer(options) {
     if (enCoursRef.current || occupee()) return;
     enCoursRef.current = true;
+    setRefus(false);
     try {
+      // The program of the student is stopped, and the editor must have left
+      // the board: never two REPL on the same serial port.
+      if (!(await libererPourPreparation())) {
+        setRefus(true);
+        return;
+      }
       if (!(await connecter(options))) return;
     } finally {
       enCoursRef.current = false;
@@ -273,9 +305,19 @@ export function Preparer() {
 
   const absent = webusb ? null : TEXTES.carteInaccessible[navigateur];
   const statut = statutBandeau(etatCarte, etatSession);
-  const erreurConnexion = !etatCarte.connexion && etatCarte.erreur;
+  // The button to use again on this screen, in the message of the package.
+  const action =
+    question?.type === 'daplink'
+      ? TEXTES.reconnecterCarte
+      : etatSerie.commencee
+        ? TEXTES.connecterCarte
+        : TEXTES.commencerSerie;
+  const erreurConnexion =
+    !etatCarte.connexion && etatCarte.erreur && messageConnexion(etatCarte.erreur, action);
   // Read at each render: the radio stack parcours and the course re-render it.
-  const connexionPossible = webusb && !enCours && !pileOccupee(etatPile) && !etatCarte.occupee;
+  const editeurPrend = !enCours && sessionOccupee(etatSession);
+  const connexionPossible =
+    webusb && !enCours && !pileOccupee(etatPile) && !etatCarte.occupee && !editeurPrend;
   const attendues = {
     daplink: EPINGLES.daplink?.release,
     pile: EPINGLES.pile?.version,
@@ -343,6 +385,11 @@ export function Preparer() {
               </button>
             )}
           </div>
+          {(editeurPrend || (refus && !enCours)) && (
+            <p className="preparer-erreur" role="status">
+              {TEXTES.preparerEditeurOccupe}
+            </p>
+          )}
           {erreurConnexion && (!enCours || question?.type === 'daplink') && (
             <p className="preparer-erreur" role="alert">
               {erreurConnexion}

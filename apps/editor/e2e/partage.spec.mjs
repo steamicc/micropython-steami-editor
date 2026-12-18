@@ -652,3 +652,28 @@ test('an unreadable link and a recovered copy at the same load: both messages sh
   await message.getByRole('button', { name: TEXTES.fermerMessage }).click();
   await expect(message).toHaveCount(0);
 });
+
+test('back from « Préparer les cartes », the project of a share link is the one left, without a new copy (final review I-1)', async ({
+  page,
+}) => {
+  const lien = await encoderPartage({
+    nom: 'Exercice',
+    fichiers: [{ nom: 'main.py', contenu: 'print("exercice")\n' }],
+  });
+  await ouvrirPage(page, `/#${lien}`);
+  await expect(nomProjet(page)).toHaveText('Exercice (partagé)');
+  await remplacer(page, 'print("ma version")');
+  await expect(page.locator('header')).toContainText('Enregistré');
+  for (let tour = 0; tour < 2; tour += 1) {
+    await page.evaluate(() => {
+      window.location.hash = '#preparer';
+    });
+    await expect(page.getByRole('heading', { name: 'Préparer les cartes' })).toBeVisible();
+    await page.getByRole('link', { name: 'Retour à l’éditeur' }).click();
+    await attendreEditeur(page);
+    await expect(nomProjet(page)).toHaveText('Exercice (partagé)');
+    await expect(code(page)).toContainText('print("ma version")');
+  }
+  await bouton(page, 'Ouvrir').click();
+  await expect(lignes(page)).toHaveCount(1);
+});

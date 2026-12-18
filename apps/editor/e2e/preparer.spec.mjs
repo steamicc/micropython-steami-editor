@@ -3,6 +3,7 @@
 // radio stack is tested in src/preparer/preparation.test.mjs and in the
 // package).
 import { expect, test } from '@playwright/test';
+import { TEXTES } from '../src/textes/fr.mjs';
 import { installerFausseCarte } from './fausseCarte.mjs';
 
 const STEAMI = '0839000012345678';
@@ -58,6 +59,9 @@ test('a board up to date: ready without any flash, in the summary', async ({ pag
   await expect(page.getByText(`La carte ${STEAMI} est déjà préparée`)).toBeVisible();
   await bouton(page, 'Laisser telle quelle').click();
   await expect(resultat(page)).toContainText('déjà préparée');
+  // The lines say what the summary knows (V1c test), never « à vérifier ».
+  await expect(page.locator('.lignes-preparation')).not.toContainText('à vérifier');
+  await expect(page.locator('[data-ligne="pile"]')).toContainText('à jour (1.20.0)');
   expect((await journal(page)).flashs).toHaveLength(0);
 
   // « Nouvelle série », confirmed, empties the summary.
@@ -250,4 +254,76 @@ test('during an installation, the address cannot leave #preparer', async ({ page
   await expect(page.getByText(/ne pas débrancher la carte/)).toBeVisible();
   await expect(resultat(page)).toHaveText('Carte prête.');
   expect(dialogue).toBe(false);
+});
+
+test('the editor sends a project: the series waits for the end of the send (final review I-2)', async ({
+  page,
+}) => {
+  await installerFausseCarte(page, {
+    numeroSerie: STEAMI,
+    radio: RADIO_A_JOUR,
+    dureeEcriture: 400,
+  });
+  await page.goto('/');
+  await expect(page.getByRole('tab', { name: 'main.py' })).toBeVisible();
+  await page.locator('.cm-content').fill(`print('${'x'.repeat(3000)}')`);
+  await bouton(page, 'Envoyer sur la carte').click();
+  await expect(page.locator('.etat-carte-echange')).toBeVisible();
+  await page.evaluate(() => {
+    window.location.hash = '#preparer';
+  });
+  await expect(page.getByRole('heading', { name: 'Préparer les cartes' })).toBeVisible();
+  await expect(bouton(page, 'Commencer la série')).toBeDisabled();
+  await expect(page.getByText(TEXTES.preparerEditeurOccupe)).toBeVisible();
+  // The send ends, untouched: the series can start.
+  await expect(bouton(page, 'Commencer la série')).toBeEnabled({ timeout: 20_000 });
+  await expect(page.getByText(TEXTES.preparerEditeurOccupe)).toHaveCount(0);
+  expect(await page.evaluate(() => window.__carte.fichiers()['main.py'])).toContain('xxx');
+  expect((await journal(page)).melanges).toEqual([]);
+  await bouton(page, 'Commencer la série').click();
+  await expect(resultat(page)).toHaveText('Carte prête.');
+});
+
+test('a board being prepared when the editor comes back: its board actions wait (final review I-2)', async ({
+  page,
+}) => {
+  await ouvrir(page, { dureeRadio: 1500 });
+  await bouton(page, 'Commencer la série').click();
+  await expect(page.locator('.lignes-preparation')).toBeVisible();
+  page.once('dialog', (d) => d.accept());
+  await page.evaluate(() => {
+    window.location.hash = '';
+  });
+  await expect(page.getByRole('tab', { name: 'main.py' })).toBeVisible();
+  await expect(bouton(page, 'Essayer')).toBeDisabled();
+  await expect(bouton(page, 'Envoyer sur la carte')).toBeDisabled();
+  // The preparation stops at its next step (the board « inachevée »).
+  await expect(bouton(page, 'Essayer')).toBeEnabled({ timeout: 10_000 });
+  expect((await journal(page)).melanges).toEqual([]);
+});
+
+test('the board unplugged during the DAPLink steps: the message names « Reconnecter la carte » (V1c test)', async ({
+  page,
+}) => {
+  await ouvrir(page, { daplink: DAPLINK_ANCIEN });
+  await bouton(page, 'Commencer la série').click();
+  await expect(etapesDaplink(page)).toBeVisible();
+  await page.evaluate(() => window.__carte.debrancher());
+  await expect(page.getByText(/La carte a été débranchée/)).toBeVisible();
+  await expect(page.getByText(/Essayer sur la carte/)).toHaveCount(0);
+  await expect(page.getByText(/cliquer sur « Reconnecter la carte »/)).toBeVisible();
+});
+
+test('the summary copied gives the versions before → after (V1c test)', async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await ouvrir(page, { version: 'v0.50.0' });
+  await bouton(page, 'Commencer la série').click();
+  await expect(resultat(page)).toHaveText('Carte prête.');
+  await bouton(page, 'Copier').click();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+    `${STEAMI} : prête (DAPLink 2026-11-29.5 (inchangée), pile radio 1.20.0 (inchangée), MicroPython v0.50.0 → v0.75.0)\n`,
+  );
 });

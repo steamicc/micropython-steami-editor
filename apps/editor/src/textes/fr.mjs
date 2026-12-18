@@ -476,6 +476,8 @@ export const TEXTES = {
     'Cet écran met les cartes STeaMi à niveau l’une après l’autre, dans cet ordre : le DAPLink (interface USB), puis la pile radio (BLE), puis MicroPython. Une carte dont le DAPLink n’est pas à jour n’est pas préparée plus loin tant qu’il n’est pas mis à jour.',
   preparerEffacement:
     'Attention : la préparation efface le programme et les fichiers de chaque carte dont la pile radio ou MicroPython doit être installé. Copier avant les fichiers à garder.',
+  preparerEditeurOccupe:
+    'L’éditeur utilise la carte (envoi, fichiers, question ou lecture en cours) : attendre la fin, ou revenir à l’éditeur pour la terminer, puis recommencer.',
   commencerSerie: 'Commencer la série',
   connecterCarte: 'Connecter une carte',
   reconnecterCarte: 'Reconnecter la carte',
@@ -516,6 +518,7 @@ export const TEXTES = {
   raisonFusInconnu: (fus) => `FUS ${fus} non pris en charge`,
   raisonDaplinkEpingle: 'version attendue du DAPLink illisible',
   raisonPile: 'installation de la pile radio interrompue',
+  raisonPileOccupee: 'carte occupée : installation de la pile radio non commencée',
   raisonPileEpingle: 'version attendue de la pile radio illisible',
   raisonInattendue: 'erreur inattendue de la préparation',
   raisonMicroPython: 'installation de MicroPython interrompue',
@@ -523,7 +526,8 @@ export const TEXTES = {
   // The words of this screen in the texts of the radio stack parcours (package).
   libellesPile: {
     action: 'Connecter une carte',
-    renvoi: 'DapLink-EasyFlash',
+    // « … avec DapLink-EasyFlash : voir <renvoi>. »: not the name again.
+    renvoi: 'le wiki STeaMi',
     site: 'le site',
     televerser: 'installer',
     programme: 'MicroPython',
@@ -553,6 +557,9 @@ export const TEXTES = {
   recapVide: 'Aucune carte pour l’instant.',
   versionInconnue: '?',
   versionInchangee: (v) => `${v} (inchangée)`,
+  versionReinstallee: (v) => `${v} → ${v} (réinstallée)`,
+  // The versions in the text copied (« Copier »).
+  recapVersions: { daplink: 'DAPLink', pile: 'pile radio', micropython: 'MicroPython' },
   versionNonAtteinte: '—',
   copierRecap: 'Copier',
   recapCopie: 'Récapitulatif copié.',

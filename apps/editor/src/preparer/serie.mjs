@@ -7,6 +7,8 @@
 // (null when unknown) and resultat 'prete' | 'inachevee' | 'a-mettre-de-cote'
 // | 'echec', or null while the board is being prepared. etape is the step
 // reached ('daplink' | 'pile' | 'micropython'), set by noterEtape.
+// installees: the steps that installed something (['pile', 'micropython'],
+// even at the same version), set with the outcome.
 //
 // Design: a board that is left unfinished (carteQuittee, another board
 // plugged in carteBranchee, or a reload) becomes 'inachevee' at its step.
@@ -57,8 +59,11 @@ function ligneValide(l) {
     resultat: RESULTATS.includes(l.resultat) ? l.resultat : null,
     raison: texteOuNull(l.raison),
     etape: ETAPES.includes(l.etape) ? l.etape : null,
+    installees: installees(l.installees),
   };
 }
+
+const installees = (liste) => (Array.isArray(liste) ? ETAPES.filter((e) => liste.includes(e)) : []);
 
 // What was stored, or an empty series if it is missing, corrupt or foreign.
 // The board that was in progress is marked unfinished at its step.
@@ -149,6 +154,7 @@ export function creerSerie(stockage) {
             resultat: null,
             raison: null,
             etape: null,
+            installees: [],
           },
         ];
         retour = 'nouvelle';
@@ -165,7 +171,13 @@ export function creerSerie(stockage) {
     },
     // A board already ready is prepared again: it has no outcome until the new one.
     recommencer(numeroSerie) {
-      modifier(numeroSerie, (l) => ({ ...l, resultat: null, raison: null, etape: null }));
+      modifier(numeroSerie, (l) => ({
+        ...l,
+        resultat: null,
+        raison: null,
+        etape: null,
+        installees: [],
+      }));
     },
     // The versions found on the board before any change.
     noterBilan(numeroSerie, versionsAvant) {
@@ -176,7 +188,11 @@ export function creerSerie(stockage) {
       modifier(numeroSerie, (l) => ({ ...l, etape: ETAPES.includes(etape) ? etape : null }));
     },
     // The outcome. resultat: 'prete' | 'inachevee' | 'a-mettre-de-cote' | 'echec'.
-    noterResultat(numeroSerie, { resultat, raison = null, versionsApres = null }) {
+    // installees: the steps that installed something during this run.
+    noterResultat(
+      numeroSerie,
+      { resultat, raison = null, versionsApres = null, installees: faites },
+    ) {
       if (!RESULTATS.includes(resultat)) return;
       modifier(numeroSerie, (l) => ({
         ...l,
@@ -184,6 +200,7 @@ export function creerSerie(stockage) {
         raison: texteOuNull(raison),
         apres: versions(versionsApres),
         etape: resultat === 'prete' ? null : l.etape,
+        installees: installees(faites),
       }));
     },
     // The board is unplugged: unfinished unless an outcome was noted.

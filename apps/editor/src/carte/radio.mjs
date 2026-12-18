@@ -163,3 +163,12 @@ export async function suivreConnexion(suivi, carte) {
   }
   suivi.noterDaplink(jeton, reponse);
 }
+
+// « Préparer les cartes » (#preparer) worked on the board connected: its
+// DAPLink, radio stack or MicroPython may have changed, and a flash keeps the
+// connection. What was known of it is forgotten, as for a new connection: its
+// DAPLink is read again, and its radio at the next Essayer or Envoyer.
+export function relireConnexion(suivi, carte) {
+  suivi.oublier();
+  return suivreConnexion(suivi, carte);
+}

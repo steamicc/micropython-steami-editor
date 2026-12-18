@@ -27,6 +27,7 @@
 // - abandon() true (the screen was left): the run stops at the next step,
 //   the board « inachevée ».
 import { decisionFus } from '@steamicc/board-connection/pile-radio-logique';
+import { textesPile } from '@steamicc/board-connection/pile-radio';
 import { decisionRadio, lireRadio } from '@steamicc/board-connection/radio-repl';
 import {
   decisionFirmware,
@@ -169,10 +170,13 @@ async function preparerUne(numero, deps) {
   };
   const ligne = (nom, partie) => changer({ lignes: { ...vue.lignes, [nom]: partie } });
 
+  // The steps that installed something (the summary says « réinstallée »
+  // for a version installed again).
+  const installees = [];
   // The outcome, kept in the series (except for a board refused or kept).
   const finir = (resultat, { raison = null, etape = null, versionsApres = null } = {}) => {
     if (!['refusee', 'deja-preparee'].includes(resultat)) {
-      serie.noterResultat(numero, { resultat, raison, versionsApres });
+      serie.noterResultat(numero, { resultat, raison, versionsApres, installees });
     }
     changer({ etape: 'fini', installation: false, resultat, raison });
     return { numeroSerie: numero, resultat, raison, etape, versionsApres };
@@ -200,7 +204,12 @@ async function preparerUne(numero, deps) {
       : null;
   if (deja) changer({ deja });
   if (serie.carteBranchee(numero) === 'deja-preparee') {
-    changer({ etape: 'question' });
+    // What the summary knows of it (« prête »), rather than lines « à vérifier ».
+    const lignes = {};
+    for (const nom of ['daplink', 'pile', 'micropython']) {
+      lignes[nom] = { etat: 'a-jour', version: ancienne?.apres?.[nom] ?? null };
+    }
+    changer({ etape: 'question', lignes });
     if ((await demander('deja-preparee', { numeroSerie: numero })) !== 'recommencer') {
       changer({ etape: 'fini', resultat: 'deja-preparee' });
       return { numeroSerie: numero, resultat: 'deja-preparee', raison: null, etape: null };
@@ -270,6 +279,8 @@ async function preparerUne(numero, deps) {
     changer({ etape: 'pile', installation: true });
     const issue = await installerPile(deps);
     changer({ installation: false });
+    if (issue.perdue) return perdue('pile');
+    if (issue.installee) installees.push('pile');
     // Only what the parcours read; MicroPython is gone once the operator is
     // flashed.
     versionsApres.pile = issue.version;
@@ -333,6 +344,7 @@ async function preparerUne(numero, deps) {
       });
     }
     versionsApres.micropython = version;
+    installees.push('micropython');
     ligne('micropython', { etat: 'fait', version });
   }
 
@@ -400,13 +412,31 @@ async function faireBilan(deps, delais, ligne) {
   return { daplink, micropython, pile };
 }
 
+// The texts of the parcours with the words of this screen: the one of a board
+// lost before anything was erased (DELETE not sent).
+const CARTE_PERDUE_PILE = textesPile(TEXTES.libellesPile).TEXTE_CARTE_PERDUE_PILE;
+
+// The texts of the package keep the straight apostrophes of the wiki; the
+// editor shows its own (between two letters only).
+const apostrophes = (texte) =>
+  typeof texte === 'string' ? texte.replace(/(?<=\p{L})'(?=\p{L})/gu, '’') : texte;
+
+// A message of the connection (package, written for the wiki's « Essayer sur
+// la carte ») shown on this screen: with the button of this screen (action),
+// and the apostrophes of the editor.
+export function messageConnexion(texte, action) {
+  if (typeof texte !== 'string') return texte;
+  return apostrophes(texte.replaceAll('« Essayer sur la carte »', `« ${action} »`));
+}
+
 // Runs the radio stack parcours of the package. A DAPLink question cannot
 // come (the DAPLink is the pinned one here): if it does, it is answered
 // « annuler » rather than left waiting. Gives { installee, version,
 // operateur } or { resultat, raison, version, operateur }: version, the stack
 // read by the parcours (null when it is not known, after DELETE for
 // instance); operateur, the board's program was replaced (anything but a
-// refusal before the parcours started).
+// refusal before the parcours started). { perdue: true }: the board left
+// before DELETE, nothing erased: « inachevée » at the radio stack.
 async function installerPile(deps) {
   const { parcoursPile, carte } = deps;
   const desabonner = parcoursPile.abonner((etat) => {
@@ -438,10 +468,19 @@ async function installerPile(deps) {
       operateur,
     };
   }
-  return {
-    resultat: 'echec',
-    raison: etat.erreur ?? etat.message ?? TEXTES.raisonPile,
-    version: null,
-    operateur,
-  };
+  // The board left before DELETE: the parcours says so with its own text (or
+  // the error of the connection), never with one of « peut-être effacée ».
+  if (
+    !carte.etat.connectee &&
+    etat.erreur &&
+    (etat.erreur === CARTE_PERDUE_PILE || etat.erreur === carte.etat.erreur)
+  ) {
+    return { perdue: true, version: null, operateur };
+  }
+  // 'occupe': refused before anything, its state is the one of the last run.
+  const raison =
+    fin === 'occupe'
+      ? TEXTES.raisonPileOccupee
+      : apostrophes(etat.erreur ?? etat.message ?? TEXTES.raisonPile);
+  return { resultat: 'echec', raison, version: null, operateur };
 }

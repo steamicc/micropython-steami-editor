@@ -42,12 +42,45 @@ test('text: one line per board with the result in French', () => {
     ligne({ numeroSerie: 'A5', resultat: 'echec', raison: null }),
     ligne({ numeroSerie: 'A6', resultat: null, etape: 'daplink' }),
   ]).split('\n');
-  assert.equal(t[0], 'A1 : prête');
-  assert.equal(t[1], 'A2 : inachevée : pile radio');
-  assert.equal(t[2], 'A3 : inachevée');
-  assert.equal(t[3], 'A4 : à mettre de côté : USB cassé');
-  assert.equal(t[4], 'A5 : échec : raison non précisée');
-  assert.equal(t[5], 'A6 : en cours');
+  assert.match(t[0], /^A1 : prête \(/);
+  assert.match(t[1], /^A2 : inachevée : pile radio \(/);
+  assert.match(t[2], /^A3 : inachevée \(/);
+  assert.match(t[3], /^A4 : à mettre de côté : USB cassé \(/);
+  assert.match(t[4], /^A5 : échec : raison non précisée \(/);
+  assert.match(t[5], /^A6 : en cours \(/);
+  // Each line ends with a line break.
+  assert.equal(t.length, 7);
+  assert.equal(t[6], '');
+});
+
+test('text: the versions before → after of each board (V1c test)', () => {
+  const t = versTexte([
+    ligne({
+      avant: v('2026-11-29.5', '1.13.0', 'v0.50.0'),
+      apres: v('2026-11-29.5', '1.20.0', 'v0.75.0'),
+    }),
+  ]);
+  assert.equal(
+    t,
+    'A1 : prête (DAPLink 2026-11-29.5 (inchangée), pile radio 1.13.0 → 1.20.0, MicroPython v0.50.0 → v0.75.0)\n',
+  );
+  assert.equal(versTexte([]), '');
+});
+
+test('a version installed again is « réinstallée », never « inchangée »; the CSV stays as it is (V1c test)', () => {
+  const carte = ligne({
+    avant: v('2026-11-29.5', '1.20.0', 'v0.75.0'),
+    apres: v('2026-11-29.5', '1.20.0', 'v0.75.0'),
+    installees: ['pile', 'micropython'],
+  });
+  assert.equal(celluleVersion(carte, 'daplink'), '2026-11-29.5 (inchangée)');
+  assert.equal(celluleVersion(carte, 'pile'), '1.20.0 → 1.20.0 (réinstallée)');
+  assert.equal(celluleVersion(carte, 'micropython'), 'v0.75.0 → v0.75.0 (réinstallée)');
+  assert.match(versTexte([carte]), /pile radio 1\.20\.0 → 1\.20\.0 \(réinstallée\)/);
+  assert.equal(
+    versCsv([carte]),
+    `${ENTETE}\r\nA1;2026-11-29.5;2026-11-29.5;1.20.0;1.20.0;v0.75.0;v0.75.0;prete;`,
+  );
 });
 
 test('summary cell: changed, unchanged, unknown after the step, not reached', () => {

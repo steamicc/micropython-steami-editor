@@ -28,7 +28,8 @@ import { carteVerifiee } from './firmware.mjs';
 import { HISTORIQUE_VIDE, ajouter, descendre, monter, proposer } from './historique.mjs';
 import { creerJournal, sessionAvecJournal } from './journal.mjs';
 import { lienSerie } from './lien.mjs';
-import { creerSuiviCarte, suivreConnexion } from './radio.mjs';
+import { libererEditeur, sessionOccupee } from './occupation.mjs';
+import { creerSuiviCarte, relireConnexion, suivreConnexion } from './radio.mjs';
 import { etatNavigateur } from './navigateur.mjs';
 import { creerSaisie, nettoyer } from './saisie.mjs';
 
@@ -207,6 +208,39 @@ export function useCarte() {
     generation: journal.generation,
     repl: etatCarte.connectee ? session.obtenirRepl(nouveauRepl) : null,
   };
+}
+
+// « Préparer les cartes » (#preparer) and the editor share the board.
+// The editor holds it (a run being prepared, a question, files, a line typed).
+export const editeurOccupe = () => sessionOccupee(session.etat);
+
+// Before a preparation: false while the editor holds the board; otherwise the
+// program of the student is stopped and the editor left at rest (occupation.mjs).
+export const libererPourPreparation = () =>
+  libererEditeur({
+    session,
+    suivi,
+    peutArreter: () => peutArreterEssai(session),
+    arreter: () => arreterEssai(session),
+  });
+
+// After a preparation of the board connected (another radio stack, MicroPython,
+// DAPLink, with the same connection): as after a new connection, the next run
+// starts from a reset with a new REPL, the messages of the last run and
+// « Continuer sans mettre à jour » are over, and the DAPLink and the radio are
+// read again (radio.mjs).
+export function carteChangee() {
+  if (!sessionOccupee(session.etat)) {
+    session.oublierRepl();
+    session.retenir({
+      programmeLance: true,
+      installationReportee: false,
+      message: null,
+      erreur: null,
+      remis: null,
+    });
+  }
+  return relireConnexion(suivi, carte);
 }
 
 // The lines on the DAPLink and the radio stack of the board connected:

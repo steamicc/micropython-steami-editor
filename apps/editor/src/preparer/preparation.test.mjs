@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { ETAT_INITIAL_PILE } from '@steamicc/board-connection/pile-radio';
+import { ETAT_INITIAL_PILE, textesPile } from '@steamicc/board-connection/pile-radio';
+import { TEXTES } from '../textes/fr.mjs';
 import { creerSerie } from './serie.mjs';
-import { preparerCarte, texteDaplink } from './preparation.mjs';
+import { celluleVersion } from './recapitulatif.mjs';
+import { MESSAGE_DEBRANCHEE, MESSAGE_SANS_CARTE } from '@steamicc/board-connection/carte-logique';
+import { messageConnexion, preparerCarte, texteDaplink } from './preparation.mjs';
 
 const STEAMI = '0839000000000001';
 const AUTRE_STEAMI = '0839000000000002';
@@ -191,7 +194,7 @@ test('the same board back after the DAPLink steps: new bilan, then radio stack a
   assert.equal(parcours.appels[0].deps.automatique, true);
   assert.equal(parcours.appels[0].deps.carte, f.carte);
   assert.equal(parcours.appels[0].deps.urls.operateur, '/pile-radio/operateur.hex');
-  assert.equal(parcours.appels[0].deps.libelles.renvoi, 'DapLink-EasyFlash');
+  assert.equal(parcours.appels[0].deps.libelles.renvoi, 'le wiki STeaMi');
   // The radio stack erases MicroPython: installed again, even if it was up to date.
   assert.deepEqual(f.journal.flashs, ['/firmware/steami.bin']);
   const l = ligne(p.serie);
@@ -580,4 +583,103 @@ test('a board already in the summary as « échec » is resumed, and the view sa
   assert.deepEqual(p.questions, []);
   assert.equal(p.vues.at(-1).deja.resultat, 'echec');
   assert.equal(p.vues.at(-1).deja.raison, 'coupure');
+});
+
+test('the texts of the parcours shown by this screen: the name is not said twice, and the apostrophes are typographic (final review M-1)', async () => {
+  const textes = textesPile(TEXTES.libellesPile);
+  const texte = textes.texteEchecInstallation(0x05);
+  assert.doesNotMatch(texte, /DapLink-EasyFlash : voir DapLink-EasyFlash/);
+  assert.match(texte, /avec DapLink-EasyFlash : voir le wiki STeaMi\./);
+  const f = fausseCarte({ radio: { fus: [1, 2, 0], pile: [1, 13, 0] } });
+  const parcours = fauxParcours('erreur', { etape: 'erreur', erreur: texte });
+  const p = preparer(f, { parcours });
+  const r = await p.resultat;
+  assert.equal(r.resultat, 'echec');
+  assert.match(r.raison, /^L’installation de la pile radio a échoué/);
+  assert.doesNotMatch(r.raison, /\p{L}'\p{L}/u);
+  assert.equal(ligne(p.serie).raison, r.raison);
+});
+
+test('a parcours that refuses at once (« occupe »): the reason is not the one of the last board (final review M-4)', async () => {
+  const f = fausseCarte({ radio: { fus: [1, 2, 0], pile: [1, 13, 0] } });
+  // The state left by the parcours of another board.
+  const parcours = fauxParcours('occupe', { etape: 'erreur', erreur: 'Erreur d’une autre carte.' });
+  const r = await preparer(f, { parcours }).resultat;
+  assert.equal(r.resultat, 'echec');
+  assert.equal(r.raison, TEXTES.raisonPileOccupee);
+});
+
+test('a board unplugged during the radio stack step, before DELETE: « inachevée : pile radio » (final review M-5)', async () => {
+  for (const erreurCarte of [null, 'La carte ne répond plus.']) {
+    const f = fausseCarte({ radio: { fus: [1, 2, 0], pile: [1, 13, 0] } });
+    const parcours = fauxParcours();
+    parcours.verifier = async (id, deps) => {
+      parcours.appels.push({ id, deps });
+      f.carte.etat.connectee = false;
+      f.carte.etat.erreur = erreurCarte;
+      const erreur = erreurCarte ?? textesPile(deps.libelles).TEXTE_CARTE_PERDUE_PILE;
+      parcours.etat = { ...ETAT_INITIAL_PILE, etape: 'erreur', erreur };
+      return { fin: 'erreur' };
+    };
+    const p = preparer(f, { parcours });
+    const r = await p.resultat;
+    assert.equal(r.resultat, 'inachevee');
+    assert.equal(r.etape, 'pile');
+    assert.equal(ligne(p.serie).resultat, 'inachevee');
+    assert.deepEqual(f.journal.flashs, []);
+  }
+});
+
+test('forcer at the same versions: the summary says « réinstallée », not « inchangée » (V1c test)', async () => {
+  const f = fausseCarte();
+  const parcours = fauxParcours('fini', { etape: 'fini', versions: { relue: '1.20.0' } });
+  const p = preparer(f, { parcours, forcer: true });
+  const r = await p.resultat;
+  assert.equal(r.resultat, 'prete');
+  const l = ligne(p.serie);
+  assert.deepEqual(l.installees, ['pile', 'micropython']);
+  assert.equal(celluleVersion(l, 'pile'), '1.20.0 → 1.20.0 (réinstallée)');
+  assert.equal(celluleVersion(l, 'micropython'), 'v0.75.0 → v0.75.0 (réinstallée)');
+  assert.equal(celluleVersion(l, 'daplink'), '2026-11-29.5 (inchangée)');
+});
+
+test('a board up to date: nothing installed, « inchangée »', async () => {
+  const p = preparer(fausseCarte());
+  await p.resultat;
+  assert.deepEqual(ligne(p.serie).installees, []);
+  assert.equal(celluleVersion(ligne(p.serie), 'pile'), '1.20.0 (inchangée)');
+});
+
+test('a message of the connection names the button of this screen, never « Essayer sur la carte » (V1c test)', () => {
+  const debranchee = MESSAGE_DEBRANCHEE;
+  assert.match(debranchee, /« Essayer sur la carte »/);
+  assert.equal(
+    messageConnexion(debranchee, 'Reconnecter la carte'),
+    'La carte a été débranchée : la rebrancher, puis cliquer sur « Reconnecter la carte ».',
+  );
+  assert.equal(
+    messageConnexion(MESSAGE_SANS_CARTE, 'Connecter une carte'),
+    'Aucune carte connectée : cliquer sur « Connecter une carte ».',
+  );
+  assert.equal(messageConnexion("l'accès", 'X'), 'l’accès');
+  assert.equal(messageConnexion(null, 'X'), null);
+});
+
+test('« Laisser telle quelle »: the lines show what the summary knows, never « à vérifier » (V1c test)', async () => {
+  const serie = creerSerie(stockage());
+  serie.carteBranchee(STEAMI);
+  serie.noterResultat(STEAMI, {
+    resultat: 'prete',
+    versionsApres: { daplink: '2026-11-29.5', pile: '1.20.0', micropython: 'v0.75.0' },
+  });
+  serie.carteQuittee(STEAMI);
+  const p = preparer(fausseCarte(), { serie, reponses: { 'deja-preparee': 'garder' } });
+  await p.resultat;
+  const derniere = p.vues.at(-1);
+  assert.equal(derniere.resultat, 'deja-preparee');
+  assert.deepEqual(derniere.lignes, {
+    daplink: { etat: 'a-jour', version: '2026-11-29.5' },
+    pile: { etat: 'a-jour', version: '1.20.0' },
+    micropython: { etat: 'a-jour', version: 'v0.75.0' },
+  });
 });
