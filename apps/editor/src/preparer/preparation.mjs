@@ -232,7 +232,9 @@ async function preparerUne(numero, deps) {
     serie.noterBilan(numero, {
       daplink: avant.daplink ?? bilan.daplink.version,
       pile: avant.pile ?? bilan.pile.version,
-      micropython: avant.micropython ?? bilan.micropython.version,
+      micropython:
+        avant.micropython ??
+        (bilan.micropython.present ? bilan.micropython.version : TEXTES.versionAbsente),
     });
     if (!epingles.daplink) {
       return finir('echec', { raison: TEXTES.raisonDaplinkEpingle, etape: 'daplink' });
@@ -277,7 +279,17 @@ async function preparerUne(numero, deps) {
     serie.noterEtape(numero, 'pile');
     ligne('pile', { ...vue.lignes.pile, etat: 'en-cours' });
     changer({ etape: 'pile', installation: true });
-    const issue = await installerPile(deps);
+    // Without MicroPython, the stack is read by the parcours, before it
+    // changes anything: the version before, as soon as it is known.
+    const pileLue = (version) => {
+      const carteSerie = serie.etat.cartes.find((l) => l.numeroSerie === numero);
+      if (!version || !carteSerie || carteSerie.avant.pile) return;
+      serie.noterBilan(numero, { ...carteSerie.avant, pile: version });
+      if (vue.lignes.pile.etat === 'en-cours' && !vue.lignes.pile.version) {
+        ligne('pile', { ...vue.lignes.pile, version });
+      }
+    };
+    const issue = await installerPile(deps, pileLue);
     changer({ installation: false });
     if (issue.perdue) return perdue('pile');
     if (issue.installee) installees.push('pile');
@@ -385,11 +397,13 @@ async function faireBilan(deps, delais, ligne) {
     { micropython: mp.present, version: mp.version },
     epingles.micropython.version,
   );
-  const micropython = { version: mp.version, decision: decisionMp };
-  ligne('micropython', {
-    etat: decisionMp === 'a-jour' ? 'a-jour' : 'a-mettre-a-jour',
-    version: mp.version,
-  });
+  const micropython = { present: mp.present, version: mp.version, decision: decisionMp };
+  ligne(
+    'micropython',
+    mp.present
+      ? { etat: decisionMp === 'a-jour' ? 'a-jour' : 'a-mettre-a-jour', version: mp.version }
+      : { etat: 'a-installer', version: TEXTES.versionAbsente },
+  );
 
   // Without MicroPython, the radio is read by the parcours, at its step.
   const lecture = mp.present ? await lireRadioLimitee(repl, delais.radio) : null;
@@ -437,9 +451,10 @@ export function messageConnexion(texte, action) {
 // instance); operateur, the board's program was replaced (anything but a
 // refusal before the parcours started). { perdue: true }: the board left
 // before DELETE, nothing erased: « inachevée » at the radio stack.
-async function installerPile(deps) {
+async function installerPile(deps, pileLue = () => {}) {
   const { parcoursPile, carte } = deps;
   const desabonner = parcoursPile.abonner((etat) => {
+    pileLue(etat.versions?.pile?.version ?? null);
     if (etat.encart?.type === 'daplink') parcoursPile.confirmer('annuler');
   });
   let fin;
@@ -457,6 +472,7 @@ async function installerPile(deps) {
   const etat = parcoursPile.etat;
   const operateur = fin !== 'occupe';
   const lue = etat.versions?.pile?.version ?? null;
+  pileLue(lue);
   if (fin === 'fini') return { installee: true, version: etat.versions?.relue ?? null, operateur };
   if (fin === 'a-jour') return { installee: false, version: lue, operateur };
   if (fin === 'fus') {
@@ -483,4 +499,14 @@ async function installerPile(deps) {
       ? TEXTES.raisonPileOccupee
       : apostrophes(etat.erreur ?? etat.message ?? TEXTES.raisonPile);
   return { resultat: 'echec', raison, version: null, operateur };
+}
+
+// The pill of the header: during the radio stack step, the board is being
+// flashed (operator, stack) or waits for the FUS, whatever its state says;
+// otherwise the state of the board. statut: statutBandeau.
+export function pastillePreparation(vue, statut) {
+  if (vue?.etape === 'pile' && vue.installation) {
+    return { classe: 'televersement', texte: TEXTES.installationPile };
+  }
+  return { classe: statut, texte: TEXTES.etatsCarte[statut] };
 }

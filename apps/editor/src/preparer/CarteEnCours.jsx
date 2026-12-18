@@ -9,7 +9,8 @@ const LIGNES = ['daplink', 'pile', 'micropython'];
 
 function Ligne({ nom, ligne, attendue }) {
   const { etat, version } = ligne;
-  const vers = etat === 'a-mettre-a-jour' && attendue ? ` → ${attendue}` : '';
+  const vers =
+    (etat === 'a-mettre-a-jour' || etat === 'a-installer') && attendue ? ` → ${attendue}` : '';
   return (
     <li className={`ligne-preparation ligne-preparation-${etat}`} data-ligne={nom}>
       <span className="ligne-preparation-nom">{TEXTES.lignesPreparation[nom]}</span>

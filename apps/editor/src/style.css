@@ -1364,6 +1364,7 @@ h2.section-titre {
 }
 
 .ligne-preparation-a-mettre-a-jour .ligne-preparation-etat,
+.ligne-preparation-a-installer .ligne-preparation-etat,
 .ligne-preparation-en-cours .ligne-preparation-etat,
 .ligne-preparation-de-cote .ligne-preparation-etat {
   color: var(--alerte-encre);
