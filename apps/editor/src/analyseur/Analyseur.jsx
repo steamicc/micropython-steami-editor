@@ -2,7 +2,14 @@ import { useContext, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { csvDeCapture, marches, mesurer, nomDuCsvCapture, zoomer } from './chronogrammes.mjs';
 import { BROCHES_PORT_A, ECHANTILLONS, FREQUENCES } from './script.mjs';
-import { formaterFrequence, formaterTemps, graduations, pourcent } from './unites.mjs';
+import {
+  formaterFrequence,
+  formaterInstant,
+  formaterMesure,
+  formaterTemps,
+  graduations,
+  pourcent,
+} from './unites.mjs';
 import { OutilsOnglet } from '../disposition/PanneauBas.jsx';
 import { telechargerOctets } from '../telechargement.mjs';
 import { TEXTES } from '../textes/fr.mjs';
@@ -203,7 +210,7 @@ function Voie({ capture, voie, vue, onPlacer }) {
 
 function Mesures({ capture, vue }) {
   const { A, B } = vue;
-  const temps = (i) => formaterTemps(i / capture.frequence, 'ms');
+  const temps = (i) => formaterInstant(i, capture.frequence);
   const mesures =
     A !== null && B !== null && A !== B
       ? capture.broches.map((_, voie) => mesurer(capture, { a: A, b: B, voie }))
@@ -224,8 +231,8 @@ function Mesures({ capture, vue }) {
         <>
           <span className="analyseur-mesure">
             {TEXTES.analyseurMesure(
-              formaterTemps(mesures[0].duree),
-              formaterFrequence(mesures[0].frequence),
+              formaterMesure(mesures[0].duree),
+              formaterFrequence(mesures[0].frequence, { zeros: true }),
             )}
           </span>
           {mesures.map((m, voie) => (

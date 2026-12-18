@@ -91,13 +91,19 @@ test('Capturer draws one timing diagram per pin and tells what was captured', as
 test('a click places A, Maj+click places B: the time between them and the duty cycle', async ({
   page,
 }) => {
-  await ouvrir(page);
+  // 200 samples (2 periods) over the width: a pixel is far less than a sample.
+  await ouvrir(page, { captures: [capturePwm(200)] });
   await capturer(page);
   await expect(page.getByText(TEXTES.analyseurAide)).toBeVisible();
-  await cliquer(page, 0.4);
-  await cliquer(page, 0.41, ['Shift']);
-  await expect(page.getByText(/^B − A : .+, soit [\d,]+ kHz$/)).toBeVisible();
-  await expect(page.getByText(/^P1 à 1 entre A et B : [\d,]+ %$/)).toBeVisible();
+  // One whole period, from sample 50 to sample 150.
+  await cliquer(page, 0.25);
+  await cliquer(page, 0.75, ['Shift']);
+  await expect(page.getByText(/^A 0,500 ms$/)).toBeVisible();
+  await expect(page.getByText(/^B 1,500 ms$/)).toBeVisible();
+  await expect(
+    page.getByText(TEXTES.analyseurMesure('1,000 ms', '1,00 kHz'), { exact: true }),
+  ).toBeVisible();
+  await expect(page.getByText(TEXTES.analyseurRapport('P1', '25'), { exact: true })).toBeVisible();
 });
 
 test('Zoom avant then Tout voir change then bring back the time scale', async ({ page }) => {
