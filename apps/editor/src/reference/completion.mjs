@@ -5,19 +5,26 @@
 //   what CodeMirror reads:
 //   phrase: French sentence | null,
 //   appel: accepting it writes name(),
-//   parametres: the cursor then goes between the parentheses.
+//   parametres: the cursor then goes between the parentheses,
+//   nomme: it is a parameter, color=.
 // insertion(etat, option, de, a) -> { changes, selection, ecrite }: what accepting writes in
 //   place of the text typed, from de to a, and of the rest of the word.
 //   ecrite: where the ) to type over is, in the new text, or null.
 // dejaEcrit(etat, option) -> boolean: accepting would change nothing.
+import { TEXTES } from '../textes/fr.mjs';
 import { membres, modules } from './modele.mjs';
+import { parametresANommer } from './parametres.mjs';
 import { analyser, membreDecrit, portee, valeurDe } from './portee.mjs';
 
-// The words of Python that this MicroPython knows and that a student may write.
-const MOTS =
-  'and as break class continue def del elif else except finally for from global if import in is lambda not or pass raise return try while with yield'.split(
+// The words of Python that this MicroPython knows and that a student may write: those
+// that start a statement, and those that go on with one.
+const MOTS_DEBUT =
+  'break class continue def del elif else except finally for from global if import lambda not pass raise return try while with yield'.split(
     ' ',
   );
+const MOTS_SUITE = 'and as else for from if in is lambda not or yield'.split(' ');
+// Between brackets, nothing is imported, caught or named with as.
+const MOTS_ENTRE_CROCHETS = MOTS_SUITE.filter((m) => m !== 'as' && m !== 'from');
 const FONCTIONS =
   'abs all any bin bool bytearray bytes chr dict dir enumerate filter float getattr hasattr hex input int isinstance iter len list map max min next open ord pow print range reversed round set setattr sorted str sum super tuple type zip'.split(
     ' ',
@@ -115,8 +122,45 @@ function horsDuCode(noeud) {
   return false;
 }
 
-// exceptions: after except or raise. Elsewhere, x = val is not ValueError.
-function nomsDuProgramme(etat, position, api, { seul, exceptions }) {
+const OUVRANTES = { '(': ')', '[': ']', '{': '}' };
+
+function entreCrochets(noeud, place) {
+  for (let n = noeud; n; n = n.parent) {
+    for (const [ouvrante, fermante] of Object.entries(OUVRANTES)) {
+      const debut = n.getChild(ouvrante);
+      const fin = n.getChildren(fermante).at(-1);
+      if (debut && debut.to <= place && (!fin || place <= fin.from)) return true;
+    }
+    if (n.name === 'Body') return false;
+  }
+  return false;
+}
+
+// avant: the line before the word; precedente: the line above.
+function motsDe(noeud, place, avant, precedente) {
+  if (entreCrochets(noeud, place)) return MOTS_ENTRE_CROCHETS;
+  for (let n = noeud; n && n.name !== 'Body'; n = n.parent) {
+    if (n.name === 'LambdaExpression' || n.name === 'TypeDef') return MOTS_SUITE;
+  }
+  const continuee = /^[^#]*\\$/.test(precedente);
+  const debut = /([:;]|\basync)\s*$/.test(avant) || (avant.trim() === '' && !continuee);
+  return debut ? MOTS_DEBUT : MOTS_SUITE;
+}
+
+function optionsNommees(etat, position, api) {
+  return parametresANommer(etat, position, api).map((p, i) => {
+    const defaut = p.texte.slice(p.nom.length + 1);
+    return {
+      ...simple(`${p.nom}=`, i, 4),
+      phrase: TEXTES.codeParametreFacultatif(['None', '…'].includes(defaut) ? null : defaut),
+      nomme: true,
+    };
+  });
+}
+
+// mots: the words of Python that are right here. exceptions: after except or raise.
+// Elsewhere, x = val is not ValueError.
+function nomsDuProgramme(etat, position, api, { seul, exceptions, mots }) {
   const options = [];
   for (const [nom, valeur] of portee(etat, position, api)) {
     const membre = membreDecrit(api, valeur);
@@ -130,7 +174,7 @@ function nomsDuProgramme(etat, position, api, { seul, exceptions }) {
   }
   const pris = new Set(options.map((o) => o.label));
   const python = [
-    ...MOTS.map((m, i) => simple(m, i, 1)),
+    ...mots.map((m, i) => simple(m, i, 1)),
     ...VALEURS.map((m, i) => simple(m, i)),
     ...(exceptions ? EXCEPTIONS : []).map((m, i) => simple(m, i, 3)),
     ...FONCTIONS.map((m, i) => ({ ...simple(m, i), appel: !seul, parametres: true })),
@@ -173,10 +217,19 @@ function optionsA(etat, position, mot, api, explicite) {
 
   if (/^\d/.test(mot) || (!explicite && mot.length < LETTRES_MIN)) return null;
   if (mot && (noeud.name !== 'VariableName' || estNouveau(noeud))) return null;
-  return nomsDuProgramme(etat, position, api, {
+  const nommees = optionsNommees(etat, position, api);
+  const suite = etat.sliceDoc(position, ligne.to);
+  // title('a', co|=RED): only the name of a parameter is right.
+  if (noeud.parent?.name === 'ArgList' && /^[\w\u00a1-\uffff]*\s*=(?!=)/.test(suite))
+    return nommees;
+  const avant = ligne.text.slice(0, position - mot.length - ligne.from);
+  const precedente = ligne.number > 1 ? etat.doc.line(ligne.number - 1).text : '';
+  const noms = nomsDuProgramme(etat, position, api, {
     seul: mot !== '' && sansAppel(noeud),
-    exceptions: /(^|:)\s*(except|raise)\b/.test(ligne.text.slice(0, position - ligne.from)),
+    exceptions: /(^|:)\s*(except|raise)\b/.test(avant),
+    mots: motsDe(noeud, place, avant, precedente),
   });
+  return [...nommees, ...noms];
 }
 
 function motAvant(etat, position) {
@@ -193,12 +246,14 @@ export const completer = (api) => (contexte) => {
 };
 
 export function insertion(etat, option, de, a) {
-  const { label, appel, parametres } = option;
+  const { appel, parametres, nomme } = option;
   const ligne = etat.doc.lineAt(a);
   const suite = ligne.text.slice(a - ligne.from);
   // The rest of the word goes after a dot or when it belongs to this name, but stays
   // when the student writes just before it: pri|valeur.
   const fin = suite.match(/^[\w\u00a1-\uffff]*/)[0];
+  const dejaEgal = nomme && /^\s*=(?!=)/.test(suite.slice(fin.length));
+  const label = dejaEgal ? option.label.slice(0, -1) : option.label;
   const entier = (etat.sliceDoc(de, a) + fin).toLowerCase();
   const remplace =
     etat.sliceDoc(de - 1, de) === '.' || (de < a && label.toLowerCase().startsWith(entier));

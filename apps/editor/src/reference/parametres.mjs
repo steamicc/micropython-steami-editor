@@ -5,6 +5,9 @@
 //   the function (Membre of modele.mjs); the one of its parametres being written, or
 //   null; where the call and its parenthesis start. null when the call is unknown or
 //   takes nothing.
+// parametresANommer(etat, position, api) -> [parametre]: those that can be written by
+//   name here, as color=. Only once the required ones are given, and never again a
+//   parameter that already is. When a = follows, the argument is being renamed.
 // appelsAutour(etat, position) -> [{ noeud, debut, ouvrante }]: the calls that hold the
 //   position, the closest first.
 import { analyser, membreDecrit, valeurDe } from './portee.mjs';
@@ -32,7 +35,7 @@ export function appelsAutour(etat, position) {
   return appels(analyse, analyse.vers(position));
 }
 
-// The arguments, cut at the commas: { nom: before =, or null, etoile: *list }.
+// The arguments, cut at the commas: { premier, suivant: nodes, nom: before =, or null, etoile: *list }.
 function lireArguments(analyse, liste, place) {
   const tous = [{ noeuds: [] }];
   let courant = 0;
@@ -45,11 +48,18 @@ function lireArguments(analyse, liste, place) {
     }
   }
   const lus = tous.map(({ noeuds: [premier, suivant] }) => ({
+    premier,
+    suivant,
     nom: suivant?.name === 'AssignOp' ? analyse.lire(premier) : null,
     etoile: /^\*/.test(premier?.name ?? ''),
   }));
   return { lus, courant };
 }
+
+// Between two arguments, the node is the list itself or one of its signs.
+const estDans = (noeud, liste) =>
+  (noeud.from === liste.from && noeud.to === liste.to && noeud.name === liste.name) ||
+  (noeud.parent?.from === liste.from && noeud.parent.name === liste.name);
 
 function parametreCourant(parametres, { lus, courant }) {
   const { nom, etoile } = lus[courant];
@@ -84,4 +94,50 @@ export function aideParametres(etat, position, api) {
     debut: appel.debut,
     ouvrante: appel.ouvrante,
   };
+}
+
+export function parametresANommer(etat, position, api) {
+  const analyse = analyser(etat);
+  const place = analyse.vers(position);
+  const [appel] = appels(analyse, place);
+  if (!appel) return [];
+  const noeud = analyse.arbre.resolveInner(place, -1);
+  const { lus, courant } = lireArguments(analyse, appel.noeud, place);
+  const { premier, suivant, nom } = lus[courant];
+  // The start of an argument: not in f(a + b|), f([b|]) nor f(b| for b in c). With no
+  // letter yet, the parser may put an empty error there.
+  const vide = !premier || (premier.type.isError && premier.from === premier.to);
+  const seul = premier?.name === 'VariableName' && place > premier.from && place <= premier.to;
+  if (vide ? !estDans(noeud, appel.noeud) : !seul || (suivant && nom === null)) return [];
+  const fonction = appel.noeud.parent.firstChild;
+  const valeur = valeurDe(analyse, api, fonction);
+  // Led.off(...) is first given the object.
+  if (
+    fonction.name === 'MemberExpression' &&
+    valeurDe(analyse, api, fonction.firstChild)?.genre === 'classe'
+  ) {
+    return [];
+  }
+  const membre = membreDecrit(api, valeur);
+  if (!membre) return [];
+  // The functions in C of MicroPython refuse the names that are not said to be needed.
+  const natif = api.modules[valeur.module]?.source === 'micropython';
+  const { parametres } = membre;
+  const autres = lus.filter((_, i) => i !== courant);
+  // f(color=1, 'a') is a mistake, and f(color=1, *list) another one.
+  if (lus.slice(courant + 1).some((a) => a.premier && a.nom === null)) return [];
+  const sansNom = lus.slice(0, courant).filter((a) => a.nom === null);
+  const inconnu = sansNom.some((a) => a.etoile);
+  const multiple = parametres.findIndex((p) => p.multiple);
+  const places = multiple < 0 ? parametres : parametres.slice(0, multiple);
+  const donnes = new Set([
+    ...places
+      .filter((p) => !p.nomme)
+      .slice(0, sansNom.length)
+      .map((p) => p.nom),
+    ...autres.map((a) => a.nom),
+  ]);
+  const restent = parametres.filter((p) => !p.multiple && !donnes.has(p.nom));
+  if (!inconnu && restent.some((p) => p.obligatoire)) return [];
+  return restent.filter((p) => !p.obligatoire && (!natif || p.nomme));
 }
