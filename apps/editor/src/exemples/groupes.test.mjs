@@ -1,7 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { CLE_DEBUT } from './catalogue.mjs';
-import { GROUPES_DEFAUT, basculerGroupe, groupeOuvert, toutRouvrir } from './groupes.mjs';
+import {
+  GROUPES_DEFAUT,
+  basculerGroupe,
+  groupeOuvert,
+  ouvrirGroupe,
+  toutRouvrir,
+} from './groupes.mjs';
 
 test('at first only the starting section is open', () => {
   assert.equal(groupeOuvert(GROUPES_DEFAUT, CLE_DEBUT, false), true);
@@ -36,4 +42,11 @@ test('another search opens every group found again', () => {
   const apres = toutRouvrir(ferme);
   assert.equal(groupeOuvert(apres, 'io', true), true);
   assert.equal(groupeOuvert(apres, 'ecran', false), true);
+});
+
+test('the group of an example asked for opens, or stays open', () => {
+  const apres = ouvrirGroupe(GROUPES_DEFAUT, 'ecran');
+  assert.equal(groupeOuvert(apres, 'ecran', false), true);
+  assert.equal(groupeOuvert(apres, CLE_DEBUT, false), true);
+  assert.equal(ouvrirGroupe(apres, 'ecran'), apres);
 });

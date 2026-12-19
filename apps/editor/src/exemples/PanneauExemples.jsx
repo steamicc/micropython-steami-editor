@@ -1,4 +1,4 @@
-import { useId, useMemo, useRef } from 'react';
+import { useEffect, useId, useMemo, useRef } from 'react';
 import { TEXTES } from '../textes/fr.mjs';
 import { chercher } from './catalogue.mjs';
 import { basculerGroupe, groupeOuvert } from './groupes.mjs';
@@ -47,7 +47,8 @@ function Groupe({ groupe: { cle, nom, exemples }, ouvert, choisi, onBasculer, on
 }
 
 // "Exemples" tab of the left panel: the search, then the groups. Its state is in
-// useExemples. index: null while it is loaded; ouverts: see groupes.mjs.
+// useExemples. index: null while it is loaded; ouverts: see groupes.mjs; aMontrer: the
+// id of an example to bring into view once (onMontre), or null.
 export function PanneauExemples({
   index,
   erreur,
@@ -57,9 +58,12 @@ export function PanneauExemples({
   ouverts,
   onOuverts,
   onChoisir,
+  aMontrer,
+  onMontre,
   onReessayer,
 }) {
   const racine = useRef(null);
+  const liste = useRef(null);
   const idChamp = useId();
   const groupes = useMemo(() => (index ? chercher(index, recherche) : []), [index, recherche]);
   const cherche = recherche.trim();
@@ -72,6 +76,20 @@ export function PanneauExemples({
     const trouves = groupes.reduce((n, g) => n + g.exemples.length, 0);
     bilan = enRecherche ? TEXTES.exemplesTrouves(trouves, total) : TEXTES.exemplesTotal(total);
   }
+
+  // In its own group, which useExemples opened. Only the list scrolls, and the focus
+  // stays where it is.
+  const groupe = index?.exemples.find((e) => e.id === aMontrer)?.groupe;
+  useEffect(() => {
+    if (!groupe) return;
+    const entree = liste.current?.querySelector(`[data-groupe="${groupe}"] [aria-current]`);
+    if (entree) {
+      const cadre = liste.current.getBoundingClientRect();
+      const { top, height } = entree.getBoundingClientRect();
+      liste.current.scrollTop += top - cadre.top - (cadre.height - height) / 2;
+    }
+    onMontre();
+  }, [groupe, onMontre]);
 
   // The button goes with the message: the focus stays in the panel.
   function reessayer() {
@@ -103,7 +121,7 @@ export function PanneauExemples({
             />
             <span role="status">{bilan}</span>
           </div>
-          <div className="exemples-groupes">
+          <div className="exemples-groupes" ref={liste}>
             {groupes.map((g) => (
               <Groupe
                 key={g.cle}

@@ -463,6 +463,8 @@ export const TEXTES = {
       : `Cet exemple utilise un composant absent de la carte V1c. Il ne marche que sur ${revisions
           .map((r) => `une ${r}`)
           .join(' ou ')}.`,
+  // One line, where the panel is too low for the sentence above.
+  exempleAvertissementBref: (revisions) => `Carte ${revisions.join(' ou ')} seulement`,
   exempleGroupe: (groupe) => `Exemple, ${groupe}`,
   exempleFermer: 'Fermer l’aperçu',
   exempleSuite: 'Lire la suite',
@@ -480,6 +482,13 @@ export const TEXTES = {
     taille:
       'Essai direct impossible : les fichiers de cet exemple dépassent la place disponible pour un essai. L’ouvrir dans un nouveau projet, puis utiliser « Envoyer sur la carte ».',
   },
+  // One line each, where the panel is too low.
+  exempleSansEssaiBref: {
+    jacdac: 'Essai direct impossible sans Jacdac',
+    taille: 'Trop volumineux pour un essai direct',
+  },
+  // For screen readers, when the preview opens.
+  exempleAnnonce: (titre) => `Aperçu de l’exemple « ${titre} » ouvert.`,
   exempleEnCours: (nom) => `Programme en cours sur la carte. Le projet « ${nom} » n’a pas changé.`,
   exempleOnglets: 'Fichiers de l’exemple',
   exempleLectureSeule: 'Aperçu en lecture seule',

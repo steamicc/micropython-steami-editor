@@ -1,48 +1,40 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { BoutonArreter, BoutonEssayer } from '../carte/BoutonsCarte.jsx';
 import { Editeur } from '../code/Editeur.jsx';
 import { Onglets } from '../code/Onglets.jsx';
 import { FICHIER_PRINCIPAL } from '../projet/projet.mjs';
 import { TEXTES } from '../textes/fr.mjs';
-import { projetApercu, refusEssai } from './apercu.mjs';
+import { avertissementBref, projetApercu, refusEssai } from './apercu.mjs';
+import { ajusterHauteur } from './hauteur.mjs';
 
 // Not the ids of the code of the project, kept under the preview.
 const idOnglet = (nom) => `onglet-apercu-${nom}`;
 const ID_VOLET = 'volet-apercu';
 
-// What the example does, what it needs, its files, its page. The long texts are cut
-// after a few lines, and between wide side panels only the start shows (style.css),
-// so that the code stays in view: a button gives the rest when there is some.
+// What the example does, what it needs, its files, its page. Where the panel is too
+// low, only the start shows, with the warning in a few words: a button gives the rest
+// (hauteur.mjs, style.css).
 function Presentation({ exemple }) {
-  const textes = useRef(null);
-  const lien = useRef(null);
   const id = useId();
+  const texte = useRef(null);
   const [ouvert, setOuvert] = useState(false);
-  const [coupe, setCoupe] = useState(false);
   const { description, materiel, revisions } = exemple;
   const ajoutes = exemple.fichiers.filter((nom) => nom !== FICHIER_PRINCIPAL);
+  const refus = refusEssai(exemple);
+  const bref = avertissementBref(exemple);
 
-  useEffect(() => {
-    if (ouvert) return undefined;
-    let fini = false;
-    const mesurer = () => {
-      if (fini) return;
-      const coupes = [...textes.current.children].some((p) => p.scrollHeight > p.clientHeight + 1);
-      setCoupe(coupes || lien.current.getClientRects().length === 0);
-    };
-    const observateur = new ResizeObserver(mesurer);
-    observateur.observe(textes.current);
-    // Another font may cut a text without changing the size observed.
-    document.fonts?.ready.then(mesurer);
-    return () => {
-      fini = true;
-      observateur.disconnect();
-    };
+  // Opened again, it starts at its top: the browser keeps where it was.
+  useLayoutEffect(() => {
+    texte.current.scrollTop = 0;
   }, [ouvert]);
 
   return (
-    <div className={ouvert ? 'apercu-texte' : 'apercu-texte apercu-texte-coupe'} id={id}>
-      <div className="apercu-longs" ref={textes}>
+    <div
+      className={ouvert ? 'apercu-texte' : 'apercu-texte apercu-texte-coupe'}
+      id={id}
+      ref={texte}
+    >
+      <div className="apercu-longs">
         {description && <p className="apercu-description">{description}</p>}
         {materiel && (
           <p className="apercu-detail">
@@ -50,26 +42,27 @@ function Presentation({ exemple }) {
           </p>
         )}
       </div>
-      {(ouvert || coupe) && (
-        <button
-          type="button"
-          className="apercu-suite"
-          aria-expanded={ouvert}
-          aria-controls={id}
-          onClick={() => setOuvert(!ouvert)}
-        >
-          {ouvert ? TEXTES.exempleReduire : TEXTES.exempleSuite}
-        </button>
-      )}
+      <button
+        type="button"
+        className="apercu-suite"
+        aria-expanded={ouvert}
+        aria-controls={id}
+        onClick={() => setOuvert(!ouvert)}
+      >
+        {ouvert ? TEXTES.exempleReduire : TEXTES.exempleSuite}
+      </button>
+      {bref && <p className="apercu-bref">{bref}</p>}
       {revisions && (
         <p className="apercu-avertissement">{TEXTES.exempleAvertissement(revisions)}</p>
       )}
+      {/* Next to the buttons when there is room. */}
+      {refus && <p className="apercu-refus-deplace">{refus}</p>}
       {ajoutes.length > 0 && (
         <p className="apercu-detail">
           <strong>{TEXTES.exempleFichiers}</strong> {ajoutes.join(', ')}
         </p>
       )}
-      <p className="apercu-detail" ref={lien}>
+      <p className="apercu-detail">
         <strong>{TEXTES.exempleLien}</strong>{' '}
         <a href={exemple.lien.url} target="_blank" rel="noopener">
           {exemple.lien.page}
@@ -102,10 +95,24 @@ export function Apercu({
   onArreter,
 }) {
   const racine = useRef(null);
+  const tete = useRef(null);
   const idTitre = useId();
   const [choisi, setChoisi] = useState(FICHIER_PRINCIPAL);
   const fichier = fichiers?.find((f) => f.nom === choisi) ?? fichiers?.[0];
   const refus = refusEssai(exemple);
+  const pret = Boolean(fichier);
+
+  // Again when the panel or a text of the header changes its height (the window, the
+  // font, « Lire la suite », a program that runs), and when the tabs come.
+  useLayoutEffect(() => {
+    const zone = racine.current;
+    const ajuster = () => ajusterHauteur(zone);
+    ajuster();
+    const observateur = new ResizeObserver(ajuster);
+    observateur.observe(zone);
+    observateur.observe(tete.current);
+    return () => observateur.disconnect();
+  }, [pret]);
 
   // The button goes with the message: the focus stays in the preview.
   function reessayer() {
@@ -115,18 +122,20 @@ export function Apercu({
 
   return (
     <section className="apercu" aria-labelledby={idTitre} ref={racine} tabIndex={-1}>
-      <div className="apercu-tete">
+      <div className="apercu-tete" ref={tete}>
         <div className="apercu-haut">
           <div>
             <p className="apercu-groupe">{TEXTES.exempleGroupe(groupe)}</p>
-            <h2 id={idTitre}>{exemple.titre}</h2>
+            <h2 id={idTitre} title={exemple.titre}>
+              {exemple.titre}
+            </h2>
           </div>
           <button type="button" className="bouton bouton-bordure" onClick={onFermer}>
             {TEXTES.exempleFermer}
           </button>
         </div>
         <Presentation exemple={exemple} />
-        <div>
+        <div className="apercu-bas">
           <div className="apercu-actions">
             <button
               type="button"

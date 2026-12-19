@@ -559,6 +559,10 @@ function VueEditeur({ etatProjet, vus, onVus }) {
           }
           centre={
             <main className="editeur" aria-label={TEXTES.editeur}>
+              {/* Always there: a live region added with its text is not announced. */}
+              <p className="sr-seul" role="status">
+                {apercu && TEXTES.exempleAnnonce(apercu.exemple.titre)}
+              </p>
               {apercu && (
                 <Apercu
                   key={apercu.exemple.id}

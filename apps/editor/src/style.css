@@ -1052,8 +1052,10 @@ h2.section-titre {
   margin: 0;
 }
 
-/* The preview of an example, in place of the code of the project. Its header may be
-   higher than the panel: it scrolls as a whole, and the code keeps a few lines. */
+/* The preview of an example, in place of the code of the project. Its header has three
+   forms, the first one that leaves room for the code (hauteur.mjs): whole,
+   .apercu-serre, and .apercu-minimal as well. Open, its text scrolls by itself. Should
+   even the shortest be too high, the panel scrolls as a whole. */
 
 .editeur-projet {
   flex: 1;
@@ -1134,16 +1136,6 @@ h2.section-titre {
   gap: 6px;
 }
 
-.panneau-etroit .apercu-tete {
-  padding: 8px 12px;
-}
-
-/* Their place is for the code: « Lire la suite » shows them. */
-.panneau-etroit .apercu-texte-coupe .apercu-detail,
-.panneau-etroit .apercu-groupe {
-  display: none;
-}
-
 .apercu-texte-coupe .apercu-longs p {
   display: -webkit-box;
   -webkit-box-orient: vertical;
@@ -1163,9 +1155,48 @@ h2.section-titre {
   cursor: pointer;
 }
 
-.apercu-tete .apercu-avertissement {
+.apercu-entier .apercu-suite {
+  display: none;
+}
+
+.apercu-tete .apercu-avertissement,
+.apercu-tete .apercu-bref {
   color: var(--alerte-encre);
   font-weight: 500;
+}
+
+.apercu-bref,
+.apercu-refus-deplace {
+  display: none;
+}
+
+/* Open: the title, the buttons and some code stay in view. */
+.apercu:has(.apercu-texte:not(.apercu-texte-coupe)) .apercu-tete {
+  flex: 0 1 auto;
+  min-height: 0;
+}
+
+.apercu-haut,
+.apercu-bas {
+  flex: none;
+}
+
+.apercu-texte:not(.apercu-texte-coupe) {
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.apercu-texte > * {
+  flex: none;
+}
+
+.apercu-suite[aria-expanded='true'] {
+  position: sticky;
+  top: 0;
+  bottom: 0;
+  align-self: stretch;
+  text-align: left;
+  background: var(--accent-fond);
 }
 
 .apercu-actions {
@@ -1193,8 +1224,112 @@ h2.section-titre {
   color: var(--gris);
 }
 
+/* Three lines at least (CODE_MIN in hauteur.mjs). */
 .apercu .volet-code {
-  flex: 1 0 148px;
+  flex: 1 0 95px;
+}
+
+.apercu-serre .apercu-tete {
+  gap: 4px;
+  padding: 6px 12px;
+}
+
+.apercu-serre .apercu-haut {
+  align-items: center;
+}
+
+.apercu-serre .apercu-haut > div {
+  min-width: 0;
+}
+
+.apercu-serre .apercu-haut h2,
+.apercu-serre .apercu-etat {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.apercu-serre .apercu-haut h2 {
+  font-size: 16px;
+}
+
+.apercu-serre .apercu-groupe,
+.apercu-serre .apercu-refus,
+.apercu-serre .apercu-texte-coupe > p:not(.apercu-bref),
+.apercu-serre .apercu-texte-coupe .apercu-detail {
+  display: none;
+}
+
+.apercu-serre .apercu-texte {
+  gap: 4px;
+}
+
+.apercu-serre .apercu-tete .apercu-etat:not(:empty) {
+  margin-top: 4px;
+}
+
+.apercu-serre .apercu-actions {
+  gap: 4px 8px;
+}
+
+/* One line: the start of the description and the button, then the warning. */
+.apercu-serre .apercu-texte-coupe {
+  flex-flow: row wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+}
+
+.apercu-serre .apercu-texte-coupe .apercu-longs {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.apercu-serre .apercu-texte-coupe .apercu-longs p {
+  -webkit-line-clamp: 1;
+}
+
+.apercu-serre .apercu-texte-coupe .apercu-bref {
+  display: block;
+  flex: 1 0 100%;
+}
+
+/* The warning takes the place of the description. */
+.apercu-minimal .apercu-texte-coupe .apercu-longs:has(~ .apercu-bref) {
+  display: none;
+}
+
+.apercu-minimal .apercu-texte-coupe .apercu-bref {
+  flex: 1 1 0;
+  order: -1;
+}
+
+.apercu-minimal .onglets-code {
+  scrollbar-width: none;
+}
+
+/* Open, what must be known before a try comes first, in full. */
+.apercu-serre
+  .apercu-texte:not(.apercu-texte-coupe)
+  > :is(.apercu-avertissement, .apercu-refus-deplace) {
+  display: block;
+  order: -1;
+}
+
+.apercu-serre .barre-code {
+  flex-wrap: nowrap;
+  padding-top: 0;
+}
+
+.apercu-serre .onglets-code {
+  flex: 1 1 0;
+}
+
+.apercu-serre .apercu-lecture {
+  flex: none;
+}
+
+.apercu-serre:has(.apercu-texte:not(.apercu-texte-coupe)) .volet-code {
+  flex-basis: clamp(48px, 40% - 64px, 95px);
 }
 
 /* Told to screen readers only: Tab leaves a read-only code anyway. */

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { TEXTES } from '../textes/fr.mjs';
-import { avisCopie, projetApercu, refusEssai } from './apercu.mjs';
+import { avertissementBref, avisCopie, projetApercu, refusEssai } from './apercu.mjs';
 
 const FICHIERS = [{ nom: 'main.py', contenu: 'x = 1' }];
 
@@ -46,4 +46,13 @@ test('the notice of a copy goes back to the project left, only if the browser ha
   const seul = avisCopie({ nom: 'La montre', quitte: 'a', projets: [], revenir: () => {} });
   assert.equal(seul.texte, TEXTES.exempleCopieSeule('La montre'));
   assert.equal(seul.action, undefined);
+});
+
+test('what must be known before a try has a short form, for each reason', () => {
+  for (const essai of Object.keys(TEXTES.exempleSansEssai)) {
+    assert.ok(TEXTES.exempleSansEssaiBref[essai], essai);
+    assert.equal(avertissementBref({ essai }), TEXTES.exempleSansEssaiBref[essai]);
+  }
+  assert.equal(avertissementBref({ revisions: ['V1a', 'V1b'] }), 'Carte V1a ou V1b seulement');
+  assert.equal(avertissementBref({}), null);
 });

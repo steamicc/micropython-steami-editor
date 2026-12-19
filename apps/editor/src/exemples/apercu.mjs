@@ -14,6 +14,12 @@ export function projetApercu(exemple, fichiers) {
 // `essai` (scripts/pages-exemples.mjs).
 export const refusEssai = ({ essai }) => (essai ? TEXTES.exempleSansEssai[essai] : null);
 
+// What must be known before a try, in a few words, or null.
+export function avertissementBref({ essai, revisions }) {
+  if (essai) return TEXTES.exempleSansEssaiBref[essai];
+  return revisions ? TEXTES.exempleAvertissementBref(revisions) : null;
+}
+
 // The message after a copy. quitte: the id of the project left; projets: those of
 // the browser. Left without being saved, it may not be one of them.
 export function avisCopie({ nom, quitte, projets, revenir }) {

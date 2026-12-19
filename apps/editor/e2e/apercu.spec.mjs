@@ -3,7 +3,6 @@
 // the index built with the site, by what they have.
 import { expect, test } from '@playwright/test';
 import { CLE_PREFERENCES } from '../src/disposition/preferences.mjs';
-import { CLE_CONSEIL } from '../src/projet/conseil.mjs';
 import { encoderPartage } from '../src/projet/partage.mjs';
 import { TEXTES } from '../src/textes/fr.mjs';
 import { installerFausseCarte } from './fausseCarte.mjs';
@@ -63,6 +62,8 @@ async function nombreDeProjets(page, n) {
 test('an example chosen shows its header and its code, which cannot be changed', async ({
   page,
 }) => {
+  // High enough for the whole header.
+  await page.setViewportSize({ width: 1280, height: 860 });
   const montre = trouver(MONTRE);
   await ouvrirPage(page);
   await choisir(page, MONTRE);
@@ -410,6 +411,26 @@ test.describe('the ?exemple= address', () => {
     await nombreDeProjets(page, 1);
   });
 
+  test('shows its entry in the list, then leaves the groups to the student', async ({ page }) => {
+    // Far down the list: the last one of the last group.
+    const { cle } = index.groupes.at(-1);
+    const exemple = index.exemples.filter((e) => e.groupe === cle).at(-1);
+    await ouvrirPage(page, `/?exemple=${exemple.id}`);
+    await expect(apercu(page, exemple)).toBeVisible();
+    const groupe = page.locator(`[data-groupe="${cle}"]`);
+    const entree = groupe.locator('.exemple[aria-current="true"]');
+    await expect(entree).toContainText(exemple.titre);
+    await expect(entree).toBeInViewport({ ratio: 1 });
+    await expect(page.locator('.exemples *:focus')).toHaveCount(0);
+    const titre = groupe.locator('.exemples-groupe');
+    await titre.click();
+    await expect(titre).toHaveAttribute('aria-expanded', 'false');
+    // Another tab and back: closed, it stays so.
+    await onglet(page, TEXTES.ongletFichiers).click();
+    await onglet(page, TEXTES.ongletExemples).click();
+    await expect(titre).toHaveAttribute('aria-expanded', 'false');
+  });
+
   for (const [cas, adresse] of [
     ['renamed', 'nexiste/pas'],
     ['malformed', '../montre'],
@@ -470,57 +491,169 @@ test('the revisions are named in the warning', async ({ page }) => {
   await expect(page.locator('.apercu-avertissement')).toHaveCount(0);
 });
 
-for (const [width, lignes] of [
-  [1280, 4],
-  [700, 2],
-]) {
-  test(`${width} px: a long description is cut, the code stays in view`, async ({ page }) => {
-    await page.setViewportSize({ width, height: 800 });
-    const longue = index.exemples.reduce((a, b) =>
-      b.description.length > a.description.length ? b : a,
-    );
-    // The advice of the first visit is closed.
-    await page.addInitScript((cle) => localStorage.setItem(cle, 'vu'), CLE_CONSEIL);
-    await ouvrirPage(page);
-    await expect(page.locator('.conseil')).toHaveCount(0);
-    await choisir(page, longue.id);
-    const suite = bouton(page, TEXTES.exempleSuite);
-    await expect(suite).toHaveAttribute('aria-expanded', 'false');
-    await expect(codeApercu(page)).toBeVisible();
-    const vues = () =>
-      page.evaluate(() => {
-        const zone = document.querySelector('.apercu').getBoundingClientRect();
-        return [...document.querySelectorAll('.apercu .cm-line')].filter((l) => {
-          const r = l.getBoundingClientRect();
-          return r.top >= zone.top && r.bottom <= zone.bottom;
-        }).length;
-      });
-    expect(await vues()).toBeGreaterThanOrEqual(lignes);
-    const hauteur = () =>
-      page.locator('.apercu-description').evaluate((p) => [p.clientHeight, p.scrollHeight]);
-    await suite.click();
-    const reduire = bouton(page, TEXTES.exempleReduire);
-    await expect(reduire).toBeFocused();
-    await expect(reduire).toHaveAttribute('aria-expanded', 'true');
-    const [vue, entiere] = await hauteur();
-    expect(entiere - vue).toBeLessThanOrEqual(1);
-    await reduire.click();
-    await expect(suite).toBeVisible();
-    const [coupee, total] = await hauteur();
-    expect(total).toBeGreaterThan(coupee);
+// The lines of code that can be read whole: in the panel, and under nothing else.
+const lignesVues = (page) =>
+  page.evaluate(() => {
+    const code = document.querySelector('.apercu .cm-scroller');
+    const haut = code.getBoundingClientRect().top;
+    const zone = document.querySelector('.apercu').getBoundingClientRect();
+    const bas = Math.min(haut + code.clientHeight, zone.bottom, window.innerHeight);
+    return [...code.querySelectorAll('.cm-line')].filter((ligne) => {
+      const r = ligne.getBoundingClientRect();
+      if (r.top < Math.max(haut, zone.top) || r.bottom > bas) return false;
+      return [r.top + 1, r.bottom - 1].every((y) =>
+        code.contains(document.elementFromPoint(r.left + 8, y)),
+      );
+    }).length;
+  });
 
-    // A short one is whole: no button.
-    const courte = index.exemples.reduce((a, b) =>
-      (a.description + a.materiel).length <= (b.description + b.materiel).length ? a : b,
-    );
-    await choisir(page, courte.id);
-    if (width === 1280) await expect(suite).toHaveCount(0);
-    // Between wide side panels the link is behind the button.
-    else {
-      const lien = apercu(page, courte).getByRole('link');
-      await expect(lien).toBeHidden();
-      await suite.click();
-      await expect(lien).toBeVisible();
+// The worst example of each kind, for the height of the header.
+function piresExemples() {
+  const pire = (garder, taille) =>
+    index.exemples.filter(garder).reduce((a, b) => (taille(b) > taille(a) ? b : a));
+  const texte = (e) => e.titre.length + e.description.length + (e.materiel ?? '').length;
+  return {
+    simple: trouver(MONTRE),
+    'longest title': pire(
+      () => true,
+      (e) => e.titre.length,
+    ),
+    'longest description': pire(
+      () => true,
+      (e) => e.description.length,
+    ),
+    'V1a/V1b': pire((e) => e.revisions, texte),
+    'V1a/V1b, the reviewed one': trouver('apds9960/color-lamp'),
+    'added files': pire(
+      (e) => !e.essai && e.fichiers.length > 1,
+      (e) => 1000 * e.fichiers.length + texte(e),
+    ),
+    'no try': pire((e) => e.essai === 'jacdac', texte),
+    'all at once': trouver('activites/demo'),
+  };
+}
+
+for (const [width, height] of [
+  [1280, 800],
+  [1280, 720],
+  [700, 800],
+  [700, 860],
+]) {
+  test(`${width}x${height}, advice open: code, buttons and warnings are in view`, async ({
+    page,
+  }) => {
+    test.slow();
+    await page.setViewportSize({ width, height });
+    await installerFausseCarte(page);
+    await ouvrirPage(page);
+    await expect(page.locator('.conseil')).toBeVisible();
+    for (const [cas, exemple] of Object.entries(piresExemples())) {
+      await test.step(`${cas}: ${exemple.id}`, async () => {
+        await choisir(page, exemple.id);
+        await expect(codeApercu(page)).toBeVisible();
+        const zone = apercu(page, exemple);
+        const refus = exemple.essai && TEXTES.exempleSansEssai[exemple.essai];
+        const enVue = async (lignes, avecPhrase = true) => {
+          await expect.soft
+            .poll(() => lignesVues(page), { message: cas })
+            .toBeGreaterThanOrEqual(lignes);
+          for (const nom of [
+            TEXTES.exempleFermer,
+            TEXTES.exempleOuvrir,
+            ...(refus ? [] : [TEXTES.exempleEssayer, TEXTES.arreter]),
+          ]) {
+            await expect
+              .soft(zone.getByRole('button', { name: nom, exact: true }), `${cas}: ${nom}`)
+              .toBeInViewport({ ratio: 1 });
+          }
+          // Whole or in short, never only behind the button.
+          const phrases = [
+            ...(exemple.revisions
+              ? [
+                  TEXTES.exempleAvertissement(exemple.revisions),
+                  TEXTES.exempleAvertissementBref(exemple.revisions),
+                ]
+              : []),
+            ...(refus ? [refus, TEXTES.exempleSansEssaiBref[exemple.essai]] : []),
+          ];
+          if (avecPhrase && phrases.length > 0) {
+            const vue = phrases
+              .map((t) => zone.getByText(t, { exact: true }).filter({ visible: true }))
+              .reduce((a, b) => a.or(b));
+            await expect.soft(vue.first(), `${cas}: the sentence`).toBeInViewport({ ratio: 1 });
+            // Not cut on the side either.
+            const coupe = await vue.first().evaluate((p) => p.scrollWidth - p.clientWidth);
+            expect.soft(coupe, `${cas}: the sentence`).toBeLessThanOrEqual(1);
+          }
+        };
+        await enVue(3);
+
+        const suite = zone.getByRole('button', { name: TEXTES.exempleSuite, exact: true });
+        const lien = zone.getByRole('link');
+        if ((await suite.count()) === 0) {
+          await expect.soft(lien, cas).toBeInViewport({ ratio: 1 });
+          return;
+        }
+        await expect(suite).toHaveAttribute('aria-expanded', 'false');
+        await suite.click();
+        const reduire = zone.getByRole('button', { name: TEXTES.exempleReduire, exact: true });
+        await expect(reduire).toBeFocused();
+        await expect(reduire).toHaveAttribute('aria-expanded', 'true');
+        // Some code at least, while the text is read.
+        await enVue(1);
+        await expect.soft(reduire, cas).toBeInViewport({ ratio: 1 });
+        // Nothing is cut any more, up to the end of the text.
+        const coupe = await zone
+          .locator('.apercu-description')
+          .evaluate((p) => p.scrollHeight - p.clientHeight);
+        expect.soft(coupe, cas).toBeLessThanOrEqual(1);
+        if (refus)
+          await expect.soft(zone.getByText(refus).filter({ visible: true })).toHaveCount(1);
+        await lien.scrollIntoViewIfNeeded();
+        await expect.soft(lien, cas).toBeInViewport({ ratio: 1 });
+        await enVue(1, false);
+        await reduire.click();
+        await expect(suite).toBeFocused();
+        // Opened again, from the top.
+        await suite.click();
+        await enVue(1);
+        await reduire.click();
+      });
     }
   });
 }
+
+test('a panel high enough shows the whole header', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 860 });
+  await installerFausseCarte(page);
+  await ouvrirPage(page);
+  const montre = trouver(MONTRE);
+  await choisir(page, MONTRE);
+  const zone = apercu(page, montre);
+  const groupe = index.groupes.find((g) => g.cle === montre.groupe).nom;
+  await expect(zone.getByText(TEXTES.exempleGroupe(groupe))).toBeInViewport({ ratio: 1 });
+  await expect(zone.getByText(montre.materiel)).toBeInViewport({ ratio: 1 });
+  await expect(zone.getByRole('link')).toBeInViewport({ ratio: 1 });
+  await expect(bouton(page, TEXTES.exempleSuite)).toHaveCount(0);
+  expect(await lignesVues(page)).toBeGreaterThanOrEqual(3);
+
+  // Lower, then as before: the header follows the panel.
+  await page.setViewportSize({ width: 1280, height: 640 });
+  await expect(bouton(page, TEXTES.exempleSuite)).toBeVisible();
+  await expect(zone.getByRole('link')).toBeHidden();
+  await page.setViewportSize({ width: 1280, height: 860 });
+  await expect(zone.getByRole('link')).toBeVisible();
+  await expect(bouton(page, TEXTES.exempleSuite)).toHaveCount(0);
+});
+
+test('the opening is told to screen readers, and the focus stays', async ({ page }) => {
+  await ouvrirPage(page);
+  const montre = trouver(MONTRE);
+  const annonce = page.locator('.editeur > [role="status"]');
+  await expect(annonce).toHaveText('');
+  await choisir(page, MONTRE);
+  await expect(annonce).toHaveText(TEXTES.exempleAnnonce(montre.titre));
+  await expect(page.locator('.exemple[aria-current]')).toBeFocused();
+  await bouton(page, TEXTES.exempleFermer).click();
+  await expect(annonce).toHaveText('');
+});

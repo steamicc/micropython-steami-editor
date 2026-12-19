@@ -24,3 +24,8 @@ export function basculerGroupe(groupes, cle, enRecherche) {
 export function toutRouvrir(groupes) {
   return { ...groupes, fermes: [] };
 }
+
+// The group of an example that did not come from the list.
+export function ouvrirGroupe(groupes, cle) {
+  return groupeOuvert(groupes, cle, false) ? groupes : basculerGroupe(groupes, cle, false);
+}
