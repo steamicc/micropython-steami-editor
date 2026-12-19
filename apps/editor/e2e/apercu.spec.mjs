@@ -621,7 +621,8 @@ for (const [width, height] of [
         await expect(reduire).toHaveAttribute('aria-expanded', 'true');
         // Some code at least, while the text is read.
         await enVue(1);
-        await expect.soft(reduire, cas).toBeInViewport({ ratio: 1 });
+        // Stuck to the bottom of a box of fractional height: a part of a pixel may stay out.
+        await expect.soft(reduire, cas).toBeInViewport({ ratio: 0.99 });
         // Nothing is cut any more, up to the end of the text.
         const coupe = await zone
           .locator('.apercu-description')
