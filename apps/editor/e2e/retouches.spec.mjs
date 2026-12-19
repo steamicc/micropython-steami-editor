@@ -51,6 +51,11 @@ for (const width of [1280, 1000, 700]) {
     // Under the title, or next to it: never over it.
     const [t, l] = [await boite(titre), await boite(lire)];
     expect(l.x >= t.x + t.width || l.y >= t.y + t.height).toBe(true);
+    // Not against the edge of the panel, nor the note below.
+    const panneau = await boite(page.locator('.colonne-gauche'));
+    const note = await boite(page.locator('.section-carte .fichier-carte-note').first());
+    expect(panneau.x + panneau.width - l.x - l.width).toBeGreaterThanOrEqual(8);
+    expect(note.y - l.y - l.height).toBeGreaterThanOrEqual(6);
   });
 }
 
