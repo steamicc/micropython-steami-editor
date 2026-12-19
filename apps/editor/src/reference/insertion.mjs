@@ -1,148 +1,40 @@
 // What « Insérer » changes in a program: the line of a card at the cursor, and before it
 // the import and the object that it needs. Pure: no editor, no DOM, no API file.
 //
-// preparerInsertion(texte, curseur, fiche, fonction, { fichiers, colonne })
-//   -> { changements, curseur, nombre, ajouts, deplacee, colonne } | { refus }
+// preparerInsertion(texte, curseur, fiche, fonction, { fichiers, colonne, jamaisPlace })
+//   -> { changements, curseur, nombre, ajouts, deplacee, mot, colonne } | { refus }
 //   fiche, fonction: an entry of phrases.mjs. fichiers: the files of the project, which
 //     may hide a module. colonne: the one of the last insertion, when the cursor has not
 //     moved since: otherwise two insertions in turn would go one in the if of the other.
+//     jamaisPlace: the cursor is at the start because nobody has placed it.
 //   changements: [{ from, to?, insert }], in the order of the text, for CodeMirror.
 //   curseur: in the new text, at the end of the line.
-//   nombre: of the lines of the card; ajouts: what else was added: { type: 'import', nom } | { type: 'ligne', code }.
-//   deplacee: why the line is further than the cursor: 'besoin' (what it needs is below),
-//     'instruction' (the cursor is inside a statement), or null.
+//   nombre: of the lines of the card; ajouts: what else was added:
+//     { type: 'import', nom } | { type: 'ligne', code }.
+//   deplacee: why the line is not at the cursor: 'besoin' (what it needs is below), what
+//     place.mjs gives, with its mot, or null.
 //   refus: the reason, a sentence.
 import { pythonLanguage } from '@codemirror/lang-python';
 import { TEXTES } from '../textes/fr.mjs';
-import { finEnsemble, largeur, lireLignes } from './lignes.mjs';
+import { finEnsemble, largeur } from './lignes.mjs';
 import { FICHES } from './phrases.mjs';
-import { analyserTexte, nomDans } from './portee.mjs';
-
-// What the cards name, in the format of the API file: enough to know what the variables
-// of the program are.
-const API = { modules: {} };
-function moduleApi(nom) {
-  API.modules[nom] ??= { classes: {}, instances: {}, fonctions: {}, constantes: [] };
-  return API.modules[nom];
-}
-for (const { module, classe, fonctions } of FICHES) {
-  if (classe) {
-    moduleApi(module).classes[classe] = { init: [], methodes: {}, proprietes: [], constantes: [] };
-  }
-  for (const f of fonctions) {
-    if (module && !classe) moduleApi(module).fonctions[f.nom] = [];
-    for (const i of f.imports ?? []) moduleApi(i.module).fonctions[i.nom] = [];
-  }
-}
+import { estPerdue, placeDuCurseur, placeSansCurseur } from './place.mjs';
+import { analyserTexte, nomDans, valeurDe } from './portee.mjs';
+import {
+  API,
+  estBoucle,
+  estDefinition,
+  estFonction,
+  estImport,
+  lireProgramme,
+  noeuds,
+} from './programme.mjs';
 
 const refuser = (phrase) => ({ refus: phrase });
-const estImport = (ligne) => ligne.noeud?.name === 'ImportStatement';
-const estBoucle = ({ mot, noeud }) =>
-  ['while', 'for'].includes(mot) || (mot === 'async' && noeud.name === 'ForStatement');
-const estFonction = ({ noeud }) => noeud?.name === 'FunctionDefinition';
 const fonctionDe = (parents) => parents.findLast(estFonction) ?? null;
-
-function noeuds(arbre, garde) {
-  const liste = [];
-  arbre.iterate({
-    enter: ({ node }) => {
-      if (garde(node)) liste.push(node);
-    },
-  });
-  return liste;
-}
-
-const nombreErreurs = (arbre) => noeuds(arbre, (n) => n.type.isError).length;
 
 const estNom = (n) =>
   n.name === 'VariableName' && !(n.parent.name === 'ArgList' && n.nextSibling?.name === 'AssignOp');
-
-// ---- The program.
-
-function lireProgramme(texte) {
-  const analyse = analyserTexte(texte);
-  const lignes = lireLignes(analyse);
-  const textes = texte.split('\n');
-  const debuts = [0];
-  for (const ligne of textes) debuts.push(debuts.at(-1) + ligne.length + 1);
-  return {
-    analyse,
-    lignes, // of Python
-    textes, // of the text
-    debuts,
-    erreurs: nombreErreurs(analyse.arbre),
-    noms: new Set(noeuds(analyse.arbre, (n) => n.name === 'VariableName').map(analyse.lire)),
-    ligneA: (position) => {
-      const n = analyse.texte.slice(0, position).split('\n').length - 1;
-      return lignes.find((l) => l.de <= n && n <= l.a) ?? null;
-    },
-    vide: (n) => n < textes.length && textes[n].trim() === '',
-    // One more level.
-    unite: () => {
-      for (const { retrait, parents } of lignes) {
-        const dehors = parents.at(-1)?.retrait;
-        if (dehors !== undefined && retrait.length > dehors.length) {
-          return retrait.slice(dehors.length);
-        }
-      }
-      return '    ';
-    },
-  };
-}
-
-// ---- The place: between two lines of text. { n: the line goes before the line n, or
-// takes its place (vide); retrait; parents: the blocks that it is in }.
-
-// The place at this line, at the allowed column that is the closest to the asked one.
-function placeA(programme, n, vide, colonne) {
-  const { lignes } = programme;
-  const iSuivante = lignes.findIndex((l) => l.de >= n);
-  const suivante = lignes[iSuivante] ?? null;
-  const precedente = lignes[(iSuivante < 0 ? lignes.length : iSuivante) - 1] ?? null;
-  if (!precedente) return { n, vide, retrait: suivante?.retrait ?? '', parents: [] };
-  const apres = suivante ? largeur(suivante.retrait) : 0;
-
-  if (precedente.ouvre) {
-    const corps = apres > largeur(precedente.retrait);
-    const retrait = corps ? suivante.retrait : precedente.retrait + programme.unite();
-    return { n, vide, retrait, parents: [...precedente.parents, precedente] };
-  }
-  // The blocks that can go on here, from the inside.
-  const niveaux = [precedente, ...precedente.parents.toReversed()].map((l) => l.retrait);
-  const fermee = suivante?.suite && colonne <= apres;
-  if (fermee || precedente.decorateur) {
-    // Between if and else, or under a decorator: after the whole statement.
-    const fin = lignes[finEnsemble(lignes, fermee ? iSuivante : iSuivante - 1)];
-    const place = placeA(programme, fin.a + 1, false, fermee ? apres : colonne);
-    return { ...place, deplacee: 'instruction' };
-  }
-  const permis = niveaux.filter((r) =>
-    suivante?.suite ? largeur(r) > apres : largeur(r) >= apres,
-  );
-  const retrait =
-    permis.find((r) => largeur(r) <= colonne) ?? permis.at(-1) ?? suivante?.retrait ?? '';
-  const parents = precedente.parents.filter((p) => largeur(p.retrait) < largeur(retrait));
-  return { n, vide, retrait, parents };
-}
-
-function placeDuCurseur(programme, curseur, colonneVoulue) {
-  const { lignes, textes, debuts } = programme;
-  const n = debuts.findLastIndex((d) => d <= curseur && d <= debuts.at(-2));
-  const i = lignes.findIndex((l) => l.de <= n && n <= l.a);
-  const colonneTexte = largeur(textes[n].match(/^\s*/)[0]);
-  if (i < 0) {
-    const vide = programme.vide(n);
-    return placeA(programme, vide ? n : n + 1, vide, colonneVoulue ?? colonneTexte);
-  }
-  let ligne = lignes[i];
-  // Not before the text that describes the function.
-  if (/^(def|class|async)$/.test(ligne.mot) && ligne.ouvre && lignes[i + 1]?.description) {
-    ligne = lignes[i + 1];
-  }
-  const colonne = colonneVoulue ?? largeur(ligne.retrait);
-  const place = placeA(programme, ligne.a + 1, false, colonne);
-  return lignes[i].a > n ? { deplacee: 'instruction', ...place } : place;
-}
 
 // ---- The top of the program: its imports and its first objects, up to the first loop or
 // function. What is added goes there.
@@ -200,9 +92,7 @@ const estDemarrage = ({ noeud }, noms, lire) =>
 
 // The scopes of the names read at a place, from the inside.
 function porteesA({ analyse }, parents) {
-  const entetes = parents.filter(({ noeud }) =>
-    ['FunctionDefinition', 'ClassDefinition'].includes(noeud?.name),
-  );
+  const entetes = parents.filter(estDefinition);
   const portees = [analyse.portees];
   for (const { noeud } of entetes) {
     const dedans = portees[0].dedans.find((p) => p.de === noeud.from);
@@ -236,12 +126,12 @@ function besoinsDe(fiche, { nom, imports = [], objets = [] }) {
 function lireExtrait(extrait) {
   const arbre = pythonLanguage.parser.parse(extrait);
   const lire = (n) => extrait.slice(n.from, n.to);
-  const noms = noeuds(arbre, estNom).map((n) => ({ de: n.from, a: n.to, nom: lire(n) }));
+  const noms = noeuds(arbre.topNode, estNom).map((n) => ({ de: n.from, a: n.to, nom: lire(n) }));
   const portees = [analyserTexte(extrait).portees];
   for (const p of portees) portees.push(...p.dedans);
   const tous = portees.flatMap((p) => [...p.liaisons.keys()]);
   // donnes: what the program keeps after it; siens: the parameters of its functions too.
-  return { noms, donnes: new Set(portees[0].liaisons.keys()), siens: new Set(tous) };
+  return { arbre, lire, noms, donnes: new Set(portees[0].liaisons.keys()), siens: new Set(tous) };
 }
 
 // Names in the place of others, found in the tree: not in a text, nor in color=.
@@ -257,18 +147,10 @@ function renommer(extrait, noms, remplacements) {
 
 // ---- The line.
 
-// tours = 0, while True: and its content: in a loop of the program, the content alone,
-// and what is above it before this loop.
-function contenuDeBoucle(code) {
-  const lignes = code.split('\n');
-  const tete = lignes.indexOf('while True:');
-  if (tete < 0) return null;
-  const fin = lignes.findIndex((l, i) => i > tete && l !== '' && !l.startsWith(' '));
-  return {
-    avant: lignes.slice(0, tete),
-    contenu: lignes.slice(tete + 1, fin < 0 ? undefined : fin).map((l) => l.slice(4)),
-  };
-}
+// Of an extract that repeats without end, what goes in a loop of the program.
+const SANS_FIN = 'while True:\n';
+const contenuDeBoucle = (code) =>
+  code.startsWith(SANS_FIN) ? code.slice(SANS_FIN.length).replace(/^ {4}/gm, '') : code;
 
 const indenter = (lignes, retrait, unite) =>
   lignes.map((ligne) => {
@@ -277,20 +159,36 @@ const indenter = (lignes, retrait, unite) =>
     return retrait + unite.repeat(niveaux) + ligne.trimStart();
   });
 
-export function preparerInsertion(
+// A program being written can be anything: never an exception for the student.
+export function preparerInsertion(...demande) {
+  try {
+    return preparer(...demande);
+  } catch {
+    return refuser(TEXTES.referenceRefus.erreur);
+  }
+}
+
+function preparer(
   texte,
   curseur,
   fiche,
   fonction,
-  { fichiers = [], colonne = null } = {},
+  { fichiers = [], colonne = null, jamaisPlace = false } = {},
 ) {
   const programme = lireProgramme(texte);
   const { analyse, lignes, textes } = programme;
   const { portees: racine } = analyse;
+  const impossible = () =>
+    refuser(programme.erreurs > 0 ? TEXTES.referenceRefus.erreur : TEXTES.referenceRefus.endroit);
   const extrait = lireExtrait(fonction.extrait);
   const besoins = besoinsDe(fiche, fonction);
   const haut = lireHaut(programme);
-  let place = placeDuCurseur(programme, curseur, colonne);
+  const objetDessine =
+    [...besoins.values()].find((b) => b.genre === 'objet' && b.fiche.affichage)?.fiche ?? null;
+  let place = jamaisPlace
+    ? placeSansCurseur(programme, objetDessine)
+    : placeDuCurseur(programme, curseur, colonne, objetDessine);
+  if (!place) return impossible();
 
   const modulesVoulus = [...besoins.values()].map((b) => b.module);
   const cache = fichiers.find((f) => modulesVoulus.some((m) => f.toLowerCase() === `${m}.py`));
@@ -301,9 +199,12 @@ export function preparerInsertion(
   // Whether the line reaches this block: 'oui', 'apres' (once below it), or null when it
   // may not have run, or in another function.
   function acces(ligne) {
-    if (!ligne || ligne.compacte || ligne.ouvre) return null;
+    if (!ligne || ligne.compacte || ligne.ouvre || estPerdue(programme, ligne)) return null;
     if (!ligne.parents.every((p) => place.parents.includes(p))) return null;
-    if (fonctionDe(ligne.parents) !== fonctionDe(place.parents)) return 'oui';
+    if (fonctionDe(ligne.parents) !== fonctionDe(place.parents)) {
+      const cadre = place.parents.find((p) => estDefinition(p) && !ligne.parents.includes(p));
+      return appeleeAvant(analyse, cadre.noeud, ligne.noeud) ? null : 'oui';
+    }
     return ligne.a < place.n ? 'oui' : 'apres';
   }
   const accesHaut = (ligne) =>
@@ -371,14 +272,16 @@ export function preparerInsertion(
 
   // ---- What is added at the top.
 
-  const imports = new Map(); // module -> ['Distance as D']
+  const imports = []; // { module, noms: ['Distance as D'], avant: a line of text or null }
   const creations = [];
+  let tot = null; // { n, code }: an object that goes before one of the program
   const ajouts = [];
-  function importer(besoin) {
+  function importer(besoin, avant = null) {
     const nom = libre(besoin.nom, besoin);
     nouveaux.set(nom, besoin);
-    if (!imports.has(besoin.module)) imports.set(besoin.module, []);
-    imports.get(besoin.module).push(nom === besoin.nom ? nom : `${besoin.nom} as ${nom}`);
+    let groupe = imports.find((i) => i.module === besoin.module && i.avant === avant);
+    if (!groupe) imports.push((groupe = { module: besoin.module, noms: [], avant }));
+    groupe.noms.push(nom === besoin.nom ? nom : `${besoin.nom} as ${nom}`);
     ajouts.push({ type: 'import', nom: besoin.nom });
     return nom;
   }
@@ -387,10 +290,11 @@ export function preparerInsertion(
 
   function creer(besoin) {
     const classe = { ...besoin, genre: 'classe', nom: besoin.classe };
-    const code =
-      dejaImporte(classe) ??
-      meilleur(connus(classe, [racine], accesHaut))?.code ??
-      importer(classe);
+    const connue = meilleur(connus(classe, [racine], accesHaut));
+    let avant = premierDe(programme, haut, besoin.fiche.avant ?? []);
+    // Not above its own import.
+    if (avant !== null && connue && connue.ligne.a >= avant) avant = null;
+    const code = dejaImporte(classe) ?? connue?.code ?? importer(classe, avant);
     const nom = libre(besoin.fiche.variable, besoin);
     nouveaux.set(nom, besoin);
     const suites = [`${nom} = ${code}()`];
@@ -398,7 +302,8 @@ export function preparerInsertion(
     if (demarrage) {
       suites.push(renommer(demarrage, lireExtrait(demarrage).noms, new Map([[variable, nom]])));
     }
-    creations.push(...suites);
+    if (avant === null) creations.push(...suites);
+    else tot = { n: avant, code: suites };
     for (const ligne of suites) ajouts.push({ type: 'ligne', code: ligne });
     return nom;
   }
@@ -431,8 +336,15 @@ export function preparerInsertion(
   // ---- Below what it needs.
 
   const dansFonction = Boolean(fonctionDe(place.parents));
+  const seuil = Math.max(
+    creations.length > 0 ? haut.lieuObjet : 0,
+    tot?.n ?? 0,
+    imports.length > 0 ? haut.lieuImport : 0,
+  );
   const base = { vide: false, retrait: '', parents: [], deplacee: 'besoin', auHaut: true };
-  if (!dansFonction && sousHaut && place.n < haut.lieuObjet) place = { ...base, n: haut.lieuObjet };
+  // At the same line, what is added at the top would close the block of the place.
+  const audessus = place.n < seuil || (place.n === seuil && place.parents.length > 0);
+  if (!dansFonction && sousHaut && audessus) place = { ...base, n: haut.lieuObjet };
   if (plusBas && plusBas.a >= place.n) {
     if (plusBas.parents.length === 0 && plusBas.a < haut.lieuObjet) {
       place = { ...base, n: haut.lieuObjet };
@@ -446,17 +358,23 @@ export function preparerInsertion(
   // only a line outside of a function moves to the top.
 
   const [ici] = porteesA(programme, place.parents);
-  const { noms: nomsIci, objets: objetsIci } = emplois(analyse, ici);
-  for (const nom of extrait.donnes) {
+  const nomsIci = dansFonction ? nomsDans(analyse, ici) : new Set();
+  const siennes = enoncesDe(extrait, remplacements);
+  // Whether the program uses this name for something else than these same lines.
+  function occupe(nom, base) {
+    if (nouveaux.has(nom)) return true;
     const sien = nomDans(API, ici, nom);
-    const garde = sien
-      ? objetsIci.has(nom) || sien.valeur !== null || donneParImport(programme, sien)
-      : dansFonction && nomsIci.has(nom);
-    if (garde || nouveaux.has(nom)) {
-      const nouveau = autre(nom);
-      nouveaux.set(nouveau, { genre: 'donne' });
-      remplacements.set(nom, nouveau);
-    }
+    if (!sien) return nomsIci.has(nom) || (nom !== base && programme.noms.has(nom));
+    return !sien.positions.every((p) => {
+      const enonce = enonceA(analyse.arbre, analyse.lire, p);
+      return siennes.get(base).some((motif) => motif(nom).test(enonce));
+    });
+  }
+  for (const nom of extrait.donnes) {
+    let choisi = nom;
+    for (let n = 2; occupe(choisi, nom); n += 1) choisi = `${nom}_${n}`;
+    nouveaux.set(choisi, { genre: 'donne' });
+    if (choisi !== nom) remplacements.set(nom, choisi);
   }
 
   // ---- The text.
@@ -464,28 +382,37 @@ export function preparerInsertion(
   const unite = programme.unite();
   const code = renommer(fonction.extrait, extrait.noms, remplacements);
   const dernierCadre = place.parents.findLastIndex((p) => estFonction(p) || p.mot === 'class');
-  const boucle = place.parents.slice(dernierCadre + 1).findLast(estBoucle);
-  const reduit = boucle ? contenuDeBoucle(code) : null;
-  const corps = indenter(reduit?.contenu ?? code.split('\n'), place.retrait, unite);
+  const enBoucle = place.parents.slice(dernierCadre + 1).some(estBoucle);
+  const reduit = enBoucle ? contenuDeBoucle(code) : code;
+  const corps = indenter(reduit.split('\n'), place.retrait, unite);
 
   const avant = new Map(); // line of text -> the lines that go before it
   const poser = (n, nouvelles) => avant.set(n, [...(avant.get(n) ?? []), ...nouvelles]);
   const changements = [];
   let importsPoses = false;
-  for (const [module, noms] of imports) {
-    const ligne = haut.imports.findLast((l) => peutRecevoir(l, module, analyse.lire));
+  for (const { module, noms, avant: limite } of imports) {
+    const ligne = haut.imports.findLast(
+      (l) => (limite === null || l.a < limite) && peutRecevoir(l, module, analyse.lire),
+    );
     if (ligne) changements.push(...completerImport(programme, ligne, noms));
-    else {
+    else if (limite !== null && limite < haut.lieuImport) {
+      poser(limite, [`from ${module} import ${noms.join(', ')}`]);
+    } else {
       if (!importsPoses && haut.auDebut) poser(haut.lieuImport, ['']);
       poser(haut.lieuImport, [`from ${module} import ${noms.join(', ')}`]);
       importsPoses = true;
     }
+  }
+  if (tot) {
+    const colle = avant.has(tot.n) || suitUnImport(tot.n - 1);
+    poser(tot.n, [...(colle ? [''] : []), ...tot.code]);
   }
   // An empty line between the imports, the objects and the rest.
   const { lieuImport, lieuObjet, apresObjet } = haut;
   const remplacee = place.vide ? place.n : -1;
   const objets = [...creations];
   if (place.auHaut) objets.push(...(creations.length > 0 ? [''] : []), ...corps);
+  let lieuPose = null;
   if (objets.length > 0) {
     const dejaVide = programme.vide(lieuObjet) && lieuObjet !== remplacee && lieuObjet > 0;
     // Not under an empty line that the line of the card comes before.
@@ -496,17 +423,15 @@ export function preparerInsertion(
     if (!place.auHaut && place.n === n) objets.push('');
     const colle = !apresObjet && n < textes.length && !programme.vide(n) && objets.at(-1) !== '';
     poser(n, colle ? [...objets, ''] : objets);
-  } else if (importsPoses) {
+    lieuPose = n;
+  }
+  if (importsPoses && ![lieuPose, tot?.n].includes(lieuImport)) {
     if (lieuImport === place.n || (!programme.vide(lieuImport) && !suitUnImport(lieuImport))) {
       poser(lieuImport, ['']);
     }
   }
   function suitUnImport(n) {
-    return lignes.some((l) => l.de === n && estImport(l));
-  }
-  if (reduit && reduit.avant.length > 0) {
-    poser(boucle.de, indenter(reduit.avant, boucle.retrait, unite));
-    for (const ligne of reduit.avant) ajouts.push({ type: 'ligne', code: ligne });
+    return lignes.some((l) => l.de <= n && n <= l.a && estImport(l));
   }
   if (!place.auHaut && !place.vide) poser(place.n, corps);
 
@@ -543,42 +468,108 @@ export function preparerInsertion(
   }
   for (const c of changements) delete c.n;
 
-  if (!estJuste(programme, texte, changements, arrivee, fin.length, place.retrait.length)) {
-    return refuser(
-      programme.erreurs > 0 ? TEXTES.referenceRefus.erreur : TEXTES.referenceRefus.endroit,
-    );
-  }
+  if (!estJuste(programme, texte, changements, { arrivee, corps, place })) return impossible();
   return {
     changements,
     curseur: arrivee,
     nombre: corps.length,
     ajouts,
     deplacee: place.deplacee ?? null,
+    mot: place.mot ?? null,
     colonne: largeur(place.retrait),
   };
 }
 
-// The names written in a function, and those that are used as an object or a function:
-// x.read(), x().
-function emplois(analyse, portee) {
-  const dedans = noeuds(analyse.arbre, (n) => estNom(n) && portee.de <= n.from && n.to <= portee.a);
-  const appeles = dedans.filter(
-    ({ parent, from }) =>
-      ['MemberExpression', 'CallExpression'].includes(parent.name) &&
-      parent.firstChild.from === from,
+// The names written in a function.
+const nomsDans = ({ arbre, lire }, portee) =>
+  new Set(
+    noeuds(arbre.topNode, (n) => estNom(n) && portee.de <= n.from && n.to <= portee.a).map(lire),
   );
-  // mesures[0] is a MemberExpression too.
-  const objets = appeles.filter(
-    ({ parent }) => parent.name === 'CallExpression' || parent.getChild('PropertyName'),
-  );
-  return {
-    noms: new Set(dedans.map(analyse.lire)),
-    objets: new Set(objets.map(analyse.lire)),
+
+// The statement that gives a name at this position: the header of a block alone, the
+// whole of a function. On one line, spaces aside.
+const ENONCE = /^(Assign|Update|Import|Delete|For|With|Try|While|If)Statement$|^\w+Definition$/;
+function enonceA(arbre, lire, position) {
+  let noeud = arbre.resolveInner(position, 1);
+  while (noeud.parent && !ENONCE.test(noeud.name)) noeud = noeud.parent;
+  const corps = noeud.name.endsWith('Definition') ? null : noeud.getChild('Body');
+  const texte = lire(noeud);
+  return plat(corps ? texte.slice(0, corps.from - noeud.from) : texte);
+}
+const plat = (texte) => texte.trim().replace(/\s+/g, ' ');
+
+// name given by the extract -> the statements that give it, as (name in the program) ->
+// RegExp: the other names may have been changed too, when they were inserted.
+function enoncesDe({ arbre, lire, donnes, noms }, remplacements) {
+  const portee = analyserTexte(lire(arbre.topNode)).portees;
+  const marques = new Map(remplacements);
+  for (const nom of donnes) marques.set(nom, `<<${nom}>>`);
+  const ecrit = (de, a) => {
+    const dedans = noms.filter((n) => de <= n.de && n.a <= a);
+    const decales = dedans.map((n) => ({ ...n, de: n.de - de, a: n.a - de }));
+    return renommer(lire({ from: de, to: a }), decales, marques);
   };
+  const enonces = new Map();
+  for (const base of donnes) {
+    const motifs = portee.liaisons.get(base).map(({ position }) => {
+      const texte = enonceA(arbre, (n) => ecrit(n.from, n.to), position);
+      const echappe = texte.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      return (nom) =>
+        new RegExp(
+          `^${echappe.replace(/<<(\w+)>>/g, (_, n) => (n === base ? nom : `${n}(_\\d+)?`))}$`,
+        );
+    });
+    enonces.set(base, motifs);
+  }
+  return enonces;
 }
 
-const donneParImport = (programme, { positions }) =>
-  positions.some((p) => estImport(programme.ligneA(p) ?? {}));
+// ---- What runs before what.
+
+// Whether a function or a class (noeud) may run before this statement, of the block around
+// it: its name is written above, or the one of a function that uses it.
+function appeleeAvant({ arbre, lire }, noeud, enonce) {
+  const nomDe = (n) => lire(n.getChild('VariableName') ?? n);
+  let autour = enonce?.parent ?? arbre.topNode;
+  while (autour.parent && !autour.name.endsWith('Definition')) autour = autour.parent;
+  const usages = noeuds(autour, (n) => n.name === 'VariableName').map((n) => {
+    // The function that the name is in, right inside of this block.
+    let dans = null;
+    for (let p = n.parent; p && p.from !== autour.from; p = p.parent) {
+      if (p.name.endsWith('Definition')) dans = p;
+    }
+    return { nom: lire(n), de: n.from, dans };
+  });
+  const actifs = new Set([nomDe(noeud)]);
+  for (const actif of actifs) {
+    for (const { nom, de, dans } of usages) {
+      if (nom !== actif) continue;
+      if (!dans && de < enonce.from) return true;
+      if (dans) actifs.add(nomDe(dans));
+    }
+  }
+  return false;
+}
+
+// The line of text of the first statement that creates an object of these cards at the top
+// of the program, with the comments above it; null without one.
+function premierDe({ analyse, textes, ligneA }, haut, ids) {
+  const classes = FICHES.filter((f) => ids.includes(f.id));
+  if (classes.length === 0) return null;
+  const creation = noeuds(analyse.arbre.topNode, (n) => n.name === 'CallExpression').find((n) => {
+    for (let p = n.parent; p; p = p.parent) {
+      if (/^(FunctionDefinition|LambdaExpression)$/.test(p.name)) return false;
+    }
+    const valeur = valeurDe(analyse, API, n);
+    return classes.some((f) => f.module === valeur?.module && f.classe === valeur.classe);
+  });
+  const ligne = creation && ligneA(creation.from);
+  if (!ligne) return null;
+  let n = ligneA((ligne.parents[0] ?? ligne).noeud?.from ?? creation.from).de;
+  if (n >= haut.lieuObjet) return null;
+  while (textes[n - 1]?.startsWith('#')) n -= 1;
+  return n;
+}
 
 // ---- The imports.
 
@@ -614,22 +605,46 @@ function completerImport({ analyse, debuts, textes }, { noeud }, noms) {
 
 // ---- The last word: the new program is read again.
 
-function estJuste({ erreurs }, texte, changements, curseur, longueur, retrait) {
-  if (curseur === null) return false;
+// The line is a statement of its block, with the indentation of Python, and the lines of
+// the program keep theirs.
+function estJuste(programme, texte, changements, { arrivee, corps, place }) {
+  if (arrivee === null) return false;
   let nouveau = '';
   let fait = 0;
   for (const { from, to = from, insert } of changements) {
     nouveau += texte.slice(fait, from) + insert;
     fait = to;
   }
-  nouveau += texte.slice(fait);
-  const { arbre, vers } = analyserTexte(nouveau);
-  if (nombreErreurs(arbre) > erreurs) return false;
-  // Not in a text, nor in the parentheses of something else.
-  let noeud = arbre.resolveInner(vers(curseur - longueur + retrait), 1);
-  const debut = noeud.from;
-  while (noeud && !/(Statement|Definition|StatementGroup|Comment)$/.test(noeud.name)) {
-    noeud = noeud.parent;
+  const apres = lireProgramme(nouveau + texte.slice(fait));
+  if (apres.erreurs > programme.erreurs || apres.retraitsFaux > programme.retraitsFaux) {
+    return false;
   }
-  return noeud !== null && noeud.from === debut && debut === vers(curseur - longueur + retrait);
+  // The line of text that a line of the program has become.
+  const devenue = (n) => {
+    const debut = programme.debuts[n];
+    const ajoute = changements
+      .filter((c) => c.from <= debut)
+      .reduce((total, { from, to = from, insert }) => total + insert.length - (to - from), 0);
+    return apres.debuts.indexOf(debut + ajoute);
+  };
+  const dansSesBlocs = (ligne, parents) =>
+    Boolean(ligne) &&
+    ligne.parents.length === parents.length &&
+    ligne.parents.every((p, i) => p.de === devenue(parents[i].de));
+
+  const derniere = apres.debuts.findLastIndex((d) => d <= arrivee && d <= apres.debuts.at(-2));
+  const enonce = corps.findIndex((l) => !/^\s*#/.test(l));
+  const premiere = derniere - corps.length + 1 + enonce;
+  const ligne = apres.lignes.find((l) => l.de === premiere);
+  if (!ligne?.noeud || ligne.retrait !== place.retrait) return false;
+  if (!dansSesBlocs(ligne, place.parents)) return false;
+  // With mistakes, what is below them may be read in another way.
+  if (programme.erreurs > 0) return true;
+  return programme.lignes.every((l) => {
+    const de = devenue(l.de);
+    return dansSesBlocs(
+      apres.lignes.find((a) => a.de === de),
+      l.parents,
+    );
+  });
 }

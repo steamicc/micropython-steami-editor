@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import test from 'node:test';
 import { pythonLanguage } from '@codemirror/lang-python';
-import { TEXTES } from '../textes/fr.mjs';
+import { PROGRAMME_DEPART, TEXTES } from '../textes/fr.mjs';
 import { preparerInsertion } from './insertion.mjs';
 import { FICHES } from './phrases.mjs';
 
@@ -332,9 +332,12 @@ test('a name that is something else is left alone', () => {
   );
 });
 
-test('a name given by the line: kept, unless the program uses an object of this name', () => {
-  donne(`${PRET}mesure = 0\n|`, LIRE, `${PRET}mesure = 0\nmesure = distance.read()|`);
+test('a name given by the line: another one when the program gives it something else', () => {
   for (const avant of [
+    'mesure = 0',
+    'mesure = 0\nmesure += 1',
+    'for mesure in range(3):\n    pass',
+    'def f():\n    global mesure\n    mesure = 1',
     'from steami import Led\nmesure = Led()\nmesure.on(Led.RED)',
     'from machine import Pin\nmesure = Pin(3)\nmesure.value()',
     'from machine import Pin as mesure',
@@ -361,9 +364,11 @@ test('a name given by the line: kept, unless the program uses an object of this 
 test('in a function, the name of a value read from outside is left alone', () => {
   const { texte } = inserer('mesure = 0\n\ndef f():\n    print(mesure)|\n', LIRE);
   assert.match(texte, / {4}print\(mesure\)\n {4}mesure_2 = distance\.read\(\)\n$/);
-  // Its own names are its own.
-  const autre = inserer('mesure = 0\n\ndef f():\n    mesure = 1\n    print(mesure)|\n', LIRE).texte;
-  assert.match(autre, / {4}mesure = distance\.read\(\)\n$/);
+  const autre = inserer('def f():\n    mesure = 1\n    print(mesure)|\n', LIRE).texte;
+  assert.match(autre, / {4}mesure_2 = distance\.read\(\)\n$/);
+  // The one of another function is not its own.
+  const ailleurs = inserer('def g():\n    mesure = 1\n\ndef f():\n    |\n', LIRE).texte;
+  assert.match(ailleurs, / {4}mesure = distance\.read\(\)\n$/);
 });
 
 test('in a function, the object is created at the top of the program', () => {
@@ -460,18 +465,16 @@ test('an extract of the language brings nothing else', () => {
 
 test('while True in a loop of the program: its content only', () => {
   const sansFin = trouver('boucles', 'Répéter sans fin');
-  const { ajouts } = donne(
-    'print(0)\nwhile True:\n    print(1)|\n    print(2)\n',
+  donne(
+    'from time import sleep\nwhile True:\n    print(1)|\n    print(2)\n',
     sansFin,
-    'print(0)\ntours = 0\nwhile True:\n    print(1)\n    tours += 1\n    if tours == 3:\n        break|\n    print(2)\n',
+    "from time import sleep\nwhile True:\n    print(1)\n    print('Encore un tour')\n    sleep(1)|\n    print(2)\n",
   );
-  assert.deepEqual(ajouts, [{ type: 'ligne', code: 'tours = 0' }]);
-  // Not in a loop: whole.
-  assert.match(inserer('while True:\n    pass\n|', sansFin).texte, /\ntours = 0\nwhile True:\n/);
-  // A function called in a loop is not in it.
+  // Not in a loop: whole. A function written in a loop is not in it.
+  assert.match(inserer('print(0)\n|', sansFin).texte, /\nwhile True:\n {4}print/);
   assert.match(
     inserer('while True:\n    def f():\n        |\n', sansFin).texte,
-    /\n {8}tours = 0\n {8}while True:\n/,
+    /\n {8}while True:\n/,
   );
 });
 
@@ -503,7 +506,259 @@ test('the message says what was added, and where', () => {
   );
 });
 
+// ---- Comments, and the blocks that go on.
+
+test('a comment at the end of a block, before what goes on with the statement', () => {
+  for (const [tete, suite] of [
+    ['if a:', 'else:'],
+    ['if a:', 'elif b:'],
+    ['try:', 'except OSError:'],
+    ['try:', 'finally:'],
+    ['for i in x:', 'else:'],
+  ]) {
+    const programme = (a, b) =>
+      `${PRET}${tete}\n    print(1)${a}\n    # note${b}\n${suite}\n    print(2)\n`;
+    const ligne = '\n    mesure = distance.read()|';
+    donne(programme('|', ''), LIRE, programme(ligne, ''));
+    donne(programme('', '|'), LIRE, programme('', ligne));
+    const dedans = `${PRET}${tete}\n    print(1)\n    # note\n${suite}`;
+    donne(`${dedans}|\n    print(2)\n`, LIRE, `${dedans}${ligne}\n    print(2)\n`);
+  }
+  // Further to the left, as Python allows.
+  donne(
+    `${PRET}if a:\n    print(1)\n# note\nelse:|\n    print(2)\n`,
+    LIRE,
+    `${PRET}if a:\n    print(1)\n# note\nelse:\n    mesure = distance.read()|\n    print(2)\n`,
+  );
+});
+
+test('a line commented, inserted twice before else', () => {
+  const quoi = trouver('commentaires', 'Désactiver une ligne');
+  const un = inserer('if a:\n    print(1)|\nelse:\n    print(2)\n', quoi);
+  const deux = inserer(`${un.texte.slice(0, un.curseur)}|${un.texte.slice(un.curseur)}`, quoi, {
+    colonne: un.colonne,
+  });
+  const bloc = "    print('Cette ligne est exécutée')\n    # print('Celle-ci est ignorée')\n";
+  assert.equal(deux.texte, `if a:\n    print(1)\n${bloc}${bloc}else:\n    print(2)\n`);
+});
+
+test('in the try of an import', () => {
+  const essai = "try:\n    from steami import Led\nexcept ImportError:\n    print('non')";
+  donne(
+    `${essai}|\n`,
+    LIRE,
+    `from steami import Distance\n\n${essai}\n\ndistance = Distance()\n\nmesure = distance.read()|\n`,
+  );
+  // An import alone is above already.
+  donne(`${essai}|\n`, SLEEP, `from time import sleep\n\n${essai}\n    sleep(1)|\n`);
+});
+
+// ---- Where the line would never run, or not show.
+
+const SANS_FIN = `${PRET}while True:\n    print(1)\n`;
+
+test('below a loop without end: at the end of the loop', () => {
+  for (const reste of ['|', '\n\n|', '\n|\ndef f():\n    pass\n']) {
+    const { deplacee } = donne(
+      SANS_FIN + reste,
+      LIRE,
+      `${SANS_FIN}    mesure = distance.read()|\n${reste.replace('|', '')}`,
+    );
+    assert.equal(deplacee, 'boucle');
+  }
+  donne(`${SANS_FIN}    # fin\n|`, LIRE, `${SANS_FIN}    # fin\n    mesure = distance.read()|\n`);
+  // In another one, and in a function.
+  donne(
+    `${PRET}def f():\n    while 1:\n        while True:\n            print(1)\n    |\n`,
+    LIRE,
+    `${PRET}def f():\n    while 1:\n        while True:\n            print(1)\n            mesure = distance.read()|\n    \n`,
+  );
+  assert.equal(
+    TEXTES.referenceAjoutee(inserer(`${SANS_FIN}|`, LIRE)),
+    'Ligne ajoutée à la fin de la boucle.',
+  );
+});
+
+test('a loop that ends: below it', () => {
+  for (const boucle of [
+    'while True:\n    if a:\n        break\n',
+    'while True:\n    for i in x:\n        pass\n    else:\n        break\n',
+    'while a:\n    print(1)\n',
+  ]) {
+    donne(`${PRET}${boucle}|`, LIRE, `${PRET}${boucle}mesure = distance.read()|`);
+  }
+  // This break is the one of the other loop.
+  const { texte } = inserer(`${PRET}while True:\n    for i in x:\n        break\n|`, LIRE);
+  assert.match(texte, /break\n {4}mesure = distance\.read\(\)\n$/);
+  // An interruption goes out of this one.
+  const essai = `${PRET}try:\n    while True:\n        pass\nexcept KeyboardInterrupt:\n    pass\n`;
+  donne(`${essai}|`, LIRE, `${essai}mesure = distance.read()|`);
+});
+
+test('an object created below a loop without end never exists', () => {
+  const { texte } = inserer(
+    'from steami import Distance\nwhile True:\n    |\n    pass\nd = Distance()\n',
+    LIRE,
+  );
+  assert.match(texte, /distance = Distance\(\)\n\nwhile True:\n {4}mesure = distance\.read\(\)\n/);
+});
+
+test('on return, break, continue or raise: before it', () => {
+  for (const [debut, mot] of [
+    ['def f():\n    print(1)\n    ', 'return 1'],
+    ['for i in x:\n    ', 'break'],
+    ['for i in x:\n    print(1)\n    ', 'continue'],
+    ['def f():\n    ', 'raise OSError'],
+  ]) {
+    for (const fin of ['|\n', '\n    |\n']) {
+      const resultat = inserer(`${PRET}${debut}${mot}${fin}`, LIRE);
+      assert.equal(
+        resultat.texte,
+        `${PRET}${debut}mesure = distance.read()\n    ${mot}${fin.replace('|', '')}`,
+      );
+      const nom = mot.split(' ')[0];
+      assert.ok(TEXTES.referenceAjoutee(resultat).startsWith(`Ligne ajoutée avant « ${nom} »`));
+    }
+  }
+});
+
+const TITRE = trouver('ecran', 'title');
+const JAMAIS = { jamaisPlace: true };
+
+test('a cursor never placed: at the end of the main loop, or of the program', () => {
+  donne(`|${SANS_FIN}`, LIRE, `${SANS_FIN}    mesure = distance.read()|\n`, JAMAIS);
+  donne(`|${PRET}print(1)\n`, LIRE, `${PRET}print(1)\nmesure = distance.read()|`, JAMAIS);
+  donne(`|${PRET}while True:`, LIRE, `${PRET}while True:\n    mesure = distance.read()|`, JAMAIS);
+  assert.equal(
+    TEXTES.referenceAjoutee(inserer(`|${PRET}print(1)\n`, LIRE, JAMAIS)),
+    'Ligne ajoutée à la fin du programme.',
+  );
+  assert.equal(inserer('|', LIRE, JAMAIS).refus, undefined);
+});
+
+test('a drawing goes before the last show()', () => {
+  const debut = 'from steami import Screen\n\ne = Screen()\n';
+  const boucle = (milieu) =>
+    `${debut}while True:\n    e.clear()\n    e.show()\n    if a:\n        e.show()\n${milieu}    e.show()\n    b.show()\n`;
+  const attendu = boucle("    e.title('Bonjour')|\n");
+  donne(`|${boucle('')}`, TITRE, attendu, JAMAIS);
+  const { deplacee } = donne(`${boucle('')}|`, TITRE, attendu);
+  assert.equal(deplacee, 'affichage');
+  // The program that the editor starts with.
+  donne(
+    `|${PROGRAMME_DEPART}`,
+    TITRE,
+    PROGRAMME_DEPART.replace('ecran.show()', "ecran.title('Bonjour')|\necran.show()"),
+    JAMAIS,
+  );
+  // A color draws too; a sensor does not.
+  assert.match(
+    inserer(`|${boucle('')}`, trouver('couleurs', 'RED'), JAMAIS).texte,
+    /color=RED\)\n {4}e\.show\(\)\n {4}b/,
+  );
+  assert.match(
+    inserer(`|${boucle('')}`, LIRE, JAMAIS).texte,
+    /b\.show\(\)\n {4}mesure = distance\.read\(\)\n$/,
+  );
+});
+
+// ---- The screen takes its memory first.
+
+test('a new screen goes before the radio and the microphone', () => {
+  for (const [avant, apres] of [
+    [
+      'from steami import Radio\n\nradio = Radio()\nprint(1)\n',
+      'from steami import Radio, Screen\n\necran = Screen()\necran.begin()\nradio = Radio()\nprint(1)\n',
+    ],
+    [
+      'from steami import Led, Microphone as M\nled = Led()\n# Le son\nm = M(); m.read()\nimport math\n',
+      'from steami import Led, Microphone as M, Screen\nled = Led()\necran = Screen()\necran.begin()\n# Le son\nm = M(); m.read()\nimport math\n',
+    ],
+    [
+      'import steami\nr = steami.Radio()\nled = steami.Led()\n',
+      'import steami\n\necran = steami.Screen()\necran.begin()\nr = steami.Radio()\nled = steami.Led()\n',
+    ],
+    [
+      'from steami import Radio\ndef f():\n    return Radio()\nr = f()\n',
+      'from steami import Radio, Screen\n\necran = Screen()\necran.begin()\n\ndef f():\n    return Radio()\nr = f()\n',
+    ],
+  ]) {
+    donne(`${avant}|`, TITRE, `${apres}ecran.title('Bonjour')|`);
+  }
+  // Its import comes first all the same.
+  const { texte } = inserer(
+    'from steami import Radio\nradio = Radio()\nfrom steami import Screen\n|',
+    TITRE,
+  );
+  assert.match(texte, /import Screen\n\necran = Screen\(\)/);
+  // The others stay where they are.
+  assert.match(
+    inserer('from steami import Radio\n\nradio = Radio()\n|', LIRE).texte,
+    /radio = Radio\(\)\ndistance = Distance\(\)\n/,
+  );
+});
+
+// ---- What exists when a function runs.
+
+test('a function called before the object is created gets its own', () => {
+  const cree = /^from steami import Distance\n\ndistance = Distance\(\)\n\ndef /;
+  for (const appel of [
+    'def f():\n    |\nf()\ndistance = Distance()\n',
+    'def f():\n    |\ndef g():\n    f()\ng()\ndistance = Distance()\n',
+    'class C:\n    def f(self):\n        |\nC().f()\ndistance = Distance()\n',
+  ]) {
+    const { texte } = inserer(`from steami import Distance\n${appel}`, LIRE);
+    assert.match(texte.replace('class C:\n    ', ''), cree, texte);
+  }
+  // Called after it, or by a function that is.
+  const { ajouts } = inserer(
+    'from steami import Distance\ndef f():\n    |\ndef g():\n    f()\ndistance = Distance()\ng()\n',
+    LIRE,
+  );
+  assert.deepEqual(ajouts, []);
+});
+
+// ---- Again.
+
+test('the same insertion again keeps its names', () => {
+  const encore = (programme, quoi) => {
+    const { texte, curseur, colonne } = inserer(programme, quoi);
+    return inserer(`${texte.slice(0, curseur)}|${texte.slice(curseur)}`, quoi, { colonne }).texte;
+  };
+  assert.match(
+    encore(`${PRET}mesure = 0\n|`, LIRE),
+    /mesure = 0\nmesure_2 = distance\.read\(\)\nmesure_2 = distance\.read\(\)$/,
+  );
+  assert.equal(encore('|', SCORE), 'score = 0\nprint(score)\nscore = 0\nprint(score)');
+  assert.match(
+    encore('nom = 1\n|', trouver('radio', 'receive')),
+    /(genre, nom_2, valeur, expediteur = message\n[^]*){2}$/,
+  );
+  assert.match(encore('|', trouver('fonctions', 'Créer une fonction')), /(def saluer\(\):[^]*){2}/);
+  // Changed since: it is the one of the student.
+  assert.match(
+    inserer('score = 5\n|', trouver('variables', 'Changer une variable')).texte,
+    /^score = 5\nscore_2 = 10\nscore_2 \+= 1\nprint\(score_2\)$/,
+  );
+  assert.match(
+    inserer('for i in x:\n    print(i)|\n', trouver('boucles', 'Répéter un nombre de fois')).texte,
+    / {4}for i_2 in range\(5\):\n {8}print\(i_2\)\n$/,
+  );
+});
+
 // ---- Refusals, and programs that are not finished.
+
+test('a loop without its block: refused, and the search of a place ends', () => {
+  for (const programme of ['while True|""" a\n    b()\n', 'while True""" a\n    b()\n|']) {
+    assert.match(inserer(programme, LIRE).refus ?? '', /erreur/, programme);
+  }
+});
+
+test('a decorator with nothing below: refused, without an exception', () => {
+  for (const programme of ['@|', ' @|\n0', '@a|\n', 'def f():\n    @a|\n']) {
+    assert.match(inserer(programme, LIRE).refus ?? '', /erreur/, programme);
+  }
+});
 
 test('a program with a mistake elsewhere is completed all the same', () => {
   donne(
@@ -588,15 +843,88 @@ while True:
     score.append(t)
 `,
   'import time\nclass Jeu:\n\tdef __init__(self):\n\t\tself.score = 0\n\n\tdef jouer(self):\n\t\twhile self.score < 3:\n\t\t\tself.score += 1\n\njeu = Jeu()\njeu.jouer()',
+  `try:
+    from steami import Led, Microphone
+    import steami
+    # rien
+except ImportError as e:
+    print('non')
+finally: print(1); print(2)
+import functools; import math
+
+micro = Microphone(); led = Led()
+
+@functools.cache
+# Un commentaire
+@functools.cache
+def f(x):
+    if x: return 1
+    # Sinon
+    elif x > 2:
+        print(2); return 2
+        # rien
+    # Fin
+    else:
+        raise OSError
+    # Fin
+
+for i in range(3):
+    if i: continue
+    while True:
+        if f(i):
+            break
+            # sort
+        # encore
+    else: print(1)
+    # dernier
+# dehors
+else:
+    print(3)
+    # vide
+if micro: print(4); print(5)
+while 1:
+    with open('a') as a:
+        pass
+        # dans with
+    # fin
+mesure = 3
+`,
+  'def f():\n  try:\n    return 1\n    # a\n  # b\n  finally:\n    # c\n    print(2)\n    # d\n# e\nf()\nif f(): print(1)\n# f\nelse: print(2)\n',
 ];
 
-// Names read by an extract that nothing gives.
+// The indentation as Python reads it: Lezer says nothing of it. The texts of several
+// lines are put on one first.
+function indentation(texte) {
+  const plat = texte
+    .replace(/("""|''')[^]*?\1/g, '0')
+    .replace(/\\\n/g, ' ')
+    .split('\n');
+  const pile = [0];
+  let ouvre = false;
+  let ouvertes = 0;
+  for (const ligne of plat) {
+    const code = ligne.replace(/'[^']*'|"[^"]*"/g, '0').replace(/#.*/, '');
+    if (!code.trim()) continue;
+    if (ouvertes === 0) {
+      const colonne = code.match(/^\s*/)[0].replaceAll('\t', ' '.repeat(8)).length;
+      if (ouvre !== colonne > pile.at(-1)) return ligne;
+      if (ouvre) pile.push(colonne);
+      while (pile.at(-1) > colonne) pile.pop();
+      if (pile.at(-1) !== colonne) return ligne;
+    }
+    ouvertes += (code.match(/[([{]/g) ?? []).length - (code.match(/[)\]}]/g) ?? []).length;
+    ouvre = ouvertes === 0 && /:\s*$/.test(code);
+  }
+  return null;
+}
+
 function verifier(avant, curseur, fiche, fonction) {
   const ou = `${fiche.id}.${fonction.nom} at ${curseur} of:\n${avant}`;
   const resultat = preparerInsertion(avant, curseur, fiche, fonction);
   assert.equal(resultat.refus, undefined, `${ou}\n${resultat.refus}`);
   const apres = appliquer(avant, resultat.changements);
   assert.equal(erreurs(apres), 0, `${ou}\n-->\n${apres}`);
+  assert.equal(indentation(apres), null, `${ou}\n-->\n${apres}`);
   // Every line is still there, in order, but an empty one and the import completed.
   const lignes = apres.split('\n');
   let place = 0;

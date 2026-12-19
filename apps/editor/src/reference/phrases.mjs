@@ -13,6 +13,8 @@
 //   demarrage?: the line that follows the creation of the object. Not needed by the
 //     board, but the wiki and the examples write it: the image of the screen needs a
 //     large block of memory, easier to find at the start,
+//   avant?: [id]: cards whose object is created after this one, for this memory,
+//   affichage?: the method that shows what the others draw: they go before it,
 //   anciennes: true when the component is on the V1a and V1b boards only,
 //   fonctions: [{
 //     nom: method, property, function or constant of the API,
@@ -106,6 +108,8 @@ export const FICHES = [
     classe: 'Screen',
     variable: 'ecran',
     demarrage: 'ecran.begin()',
+    avant: ['radio', 'micro'],
+    affichage: 'show',
     phrase: 'Affiche du texte, des mesures et des dessins.',
     page: `${WIKI}/ecran`,
     titrePage: 'Écran',
@@ -1348,10 +1352,16 @@ export const FICHES = [
     },
     {
       nom: 'Répéter sans fin',
-      phrase: 'Répète jusqu’à l’arrêt du programme, ou jusqu’à break.',
-      detail: 'break sort de la boucle tout de suite.',
-      extrait:
-        'tours = 0\nwhile True:\n    tours += 1\n    if tours == 3:\n        break\nprint(tours)',
+      phrase: 'Répète jusqu’à l’arrêt du programme.',
+      detail: 'sleep(1) attend une seconde entre deux tours.',
+      extrait: "while True:\n    print('Encore un tour')\n    sleep(1)",
+      imports: [{ module: 'time', nom: 'sleep' }],
+    },
+    {
+      nom: 'Sortir d’une boucle',
+      phrase: 'Arrête la boucle tout de suite avec break, avant la fin prévue.',
+      detail: 'Le programme continue avec la ligne qui suit la boucle.',
+      extrait: 'for nombre in range(10):\n    if nombre == 3:\n        break\n    print(nombre)',
     },
     {
       nom: 'Parcourir une liste',

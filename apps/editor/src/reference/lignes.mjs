@@ -98,6 +98,8 @@ export function lireLignes({ arbre, texte }) {
         parcourir(corps, [...parents, entete]);
       }
       debut = corps.nextSibling;
+      // else or except, not what is written above it.
+      while (debut?.name === 'Comment') debut = debut.nextSibling;
     }
   }
   parcourir(arbre.topNode, []);

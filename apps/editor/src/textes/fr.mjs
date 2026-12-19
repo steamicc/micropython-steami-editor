@@ -909,14 +909,18 @@ export const TEXTES = {
       'Rien n’a été inséré : une erreur du programme empêche de trouver la bonne place. Vérifier les guillemets, les parenthèses et l’indentation autour du curseur.',
     endroit: 'Rien n’a été inséré : aucune place ne convient ici. Déplacer le curseur.',
   },
-  // nombre, ajouts, deplacee: see insertion.mjs.
-  referenceAjoutee({ nombre, ajouts, deplacee }) {
+  // nombre, ajouts, deplacee, mot: see insertion.mjs.
+  referenceAjoutee({ nombre, ajouts, deplacee, mot }) {
     const sujet = nombre > 1 ? 'Lignes ajoutées' : 'Ligne ajoutée';
     const pronom = nombre > 1 ? 'elles utilisent' : 'elle utilise';
     const phrases = [
       {
         besoin: `${sujet} plus bas que le curseur, après ce qu’${pronom}.`,
         instruction: `${sujet} après l’instruction où se trouve le curseur.`,
+        boucle: `${sujet} à la fin de la boucle.`,
+        sortie: `${sujet} avant « ${mot} » : rien ne s’exécute après.`,
+        affichage: `${sujet} avant le dernier show(), qui envoie le dessin à l’écran.`,
+        fin: `${sujet} à la fin du programme.`,
       }[deplacee] ?? `${sujet} au curseur.`,
     ];
     if (ajouts.length > 0) {
