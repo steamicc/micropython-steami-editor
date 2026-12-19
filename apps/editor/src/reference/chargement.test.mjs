@@ -34,6 +34,26 @@ test('the help is asked for once, and kept', async () => {
   assert.deepEqual(appels, [['/reference/api.json', { cache: 'no-cache' }]]);
 });
 
+test('a module that did not come is not asked for again, nor the file without it', async () => {
+  let imports = 0;
+  let demandes = 0;
+  const avis = [];
+  const chargeur = creerChargeurAide({
+    base: '/reference/',
+    importer: async () => {
+      imports += 1;
+      throw new Error('404');
+    },
+    recuperer: async () => {
+      demandes += 1;
+      return reponse({ version: 'v1' });
+    },
+    avertir: (...args) => avis.push(args),
+  });
+  for (let i = 0; i < 3; i += 1) assert.equal(await chargeur.charger(), null);
+  assert.deepEqual([imports, demandes, avis.length], [1, 0, 1]);
+});
+
 test('a failure gives null, one warning, and another call tries again', async () => {
   const { chargeur, appels, avis } = essai([
     new Error('offline'),

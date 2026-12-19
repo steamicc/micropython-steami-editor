@@ -1,8 +1,8 @@
 // The help on the code in CodeMirror: the list of the completion, the bubble of the
 // parameters, the card on hover. Loaded apart (chargement.mjs).
 //
-// creerAide(api) -> { survol, saisie }: the extensions for a code that is only read,
-//   and for one that is written.
+// creerAide(api) -> pour(fichiers, figee) -> extensions: for a code of a project that has
+//   these files; figee: it is only read.
 import {
   acceptCompletion,
   autocompletion,
@@ -12,12 +12,20 @@ import {
   pickedCompletion,
   selectedCompletion,
 } from '@codemirror/autocomplete';
-import { EditorState, MapMode, Prec, StateEffect, StateField } from '@codemirror/state';
-import { hoverTooltip, keymap, showTooltip, tooltips } from '@codemirror/view';
+import { EditorState, Facet, MapMode, Prec, StateEffect, StateField } from '@codemirror/state';
+import {
+  EditorView,
+  closeHoverTooltips,
+  hoverTooltip,
+  keymap,
+  showTooltip,
+  tooltips,
+} from '@codemirror/view';
 import { TEXTES } from '../textes/fr.mjs';
 import { completer, dejaEcrit, insertion } from './completion.mjs';
-import { morceaux } from './modele.mjs';
+import { apiSans, morceaux } from './modele.mjs';
 import { aideParametres, appelsAutour } from './parametres.mjs';
+import { ecrite, parenthesesEcrites, saute } from './parenthese.mjs';
 import { resoudre } from './portee.mjs';
 
 export { apiValide } from './modele.mjs';
@@ -58,13 +66,19 @@ function espace(view) {
   };
 }
 
+// The API as this code sees it: a file of the project hides the module of its name.
+const apiDuCode = Facet.define({ combine: ([api]) => api });
+
 // ---- The list.
 
 const listeOuverte = (etat) => currentCompletions(etat).length > 0;
 
 function accepter(view, option, de, a) {
+  const { changes, selection, ecrite: place } = insertion(view.state, option, de, a);
   view.dispatch({
-    ...insertion(view.state, option, de, a),
+    changes,
+    selection,
+    effects: place === null ? [] : ecrite.of(place),
     annotations: pickedCompletion.of(option),
     scrollIntoView: true,
     userEvent: 'input.complete',
@@ -83,12 +97,11 @@ const valider = (entree) => (view) => {
   return acceptCompletion(view) || !entree;
 };
 
-function completion(api) {
-  const source = completer(api);
-  return autocompletion({
+const completion = () =>
+  autocompletion({
     override: [
       (contexte) => {
-        const resultat = source(contexte);
+        const resultat = completer(contexte.state.facet(apiDuCode))(contexte);
         return (
           resultat && {
             ...resultat,
@@ -97,6 +110,8 @@ function completion(api) {
         );
       },
     ],
+    // Only what starts with the letters typed: Enter after « x = age » is not range().
+    filterStrict: true,
     icons: false,
     defaultKeymap: false,
     addToOptions: [
@@ -106,7 +121,12 @@ function completion(api) {
       { position: 90, render: (o) => (o.phrase ? element('p', 'aide-phrase', o.phrase) : null) },
     ],
   });
-}
+
+const passerDessus = EditorView.inputHandler.of((view, de, a, texte) => {
+  if (texte !== ')' || de !== a || !saute(view.state)) return false;
+  view.dispatch({ selection: { anchor: de + 1 }, scrollIntoView: true });
+  return true;
+});
 
 // ---- The parameters.
 
@@ -122,12 +142,12 @@ function signatureMarquee({ membre, courant }) {
   return code;
 }
 
-function parametres(api, annonce) {
+function parametres(annonce) {
   // refusees: the parentheses of the calls whose help Escape closed, until the cursor
   // leaves them. The list has the priority: never both.
   function lire(etat, refusees) {
     const { main } = etat.selection;
-    const aide = main.empty ? aideParametres(etat, main.head, api) : null;
+    const aide = main.empty ? aideParametres(etat, main.head, etat.facet(apiDuCode)) : null;
     const montree = aide && !refusees.includes(aide.ouvrante) && !listeOuverte(etat);
     return { aide, refusees, bulle: montree ? { pos: aide.debut, above: true, create } : null };
   }
@@ -137,7 +157,7 @@ function parametres(api, annonce) {
     update(valeur, tr) {
       const refus = tr.effects.filter((e) => e.is(refuser)).map((e) => e.value);
       const cache = valeur.aide !== null && !valeur.bulle;
-      if (!tr.docChanged && !tr.selection && refus.length === 0) {
+      if (!tr.docChanged && !tr.selection && !tr.reconfigured && refus.length === 0) {
         if (valeur.aide === null || (cache && listeOuverte(tr.state))) return valeur;
         if (valeur.bulle && !listeOuverte(tr.state)) return valeur;
       }
@@ -217,11 +237,12 @@ function carte({ membre }) {
   return dom;
 }
 
-const survoler = (api) =>
+// aideMontree(view): the bubble of the parameters is there. Never two bubbles.
+const survoler = (aideMontree) =>
   hoverTooltip(
     (view, position) => {
-      if (listeOuverte(view.state)) return null;
-      const trouve = resoudre(view.state, position, api);
+      if (listeOuverte(view.state) || aideMontree(view)) return null;
+      const trouve = resoudre(view.state, position, view.state.facet(apiDuCode));
       // A name alone says nothing more than the code.
       if (!trouve || (!trouve.membre.phrase && trouve.membre.appel === trouve.membre.nom)) {
         return null;
@@ -229,18 +250,23 @@ const survoler = (api) =>
       const { de, a } = trouve;
       return { pos: de, end: a, create: () => ({ dom: carte(trouve), offset: ECART }) };
     },
-    { hoverTime: ATTENTE_SURVOL_MS, hideOnChange: true },
+    { hoverTime: ATTENTE_SURVOL_MS, hideOnChange: true, hideOn: (tr) => listeOuverte(tr.state) },
   );
 
 export function creerAide(api) {
   const { place, annonce } = creerPlace();
-  const survol = [tooltips({ parent: place, tooltipSpace: espace }), survoler(api)];
-  const { champ, fermer } = parametres(api, annonce);
+  const { champ, fermer } = parametres(annonce);
+  const aideMontree = (view) => view.hasFocus && Boolean(view.state.field(champ, false)?.bulle);
+  const survol = [tooltips({ parent: place, tooltipSpace: espace }), survoler(aideMontree)];
   const touches = completionKeymap.filter((t) => !['Enter', 'Escape'].includes(t.key));
   const saisie = [
     survol,
-    completion(api),
+    completion(),
+    parenthesesEcrites,
+    passerDessus,
     champ,
+    // The parameters come back with the focus, perhaps under a card.
+    EditorView.focusChangeEffect.of((_, focus) => (focus ? closeHoverTooltips : null)),
     EditorState.phrases.of(TEXTES.codePhrases),
     // Before indentWithTab, which has Tab when the list is closed.
     Prec.highest(
@@ -252,5 +278,6 @@ export function creerAide(api) {
       ]),
     ),
   ];
-  return { survol, saisie };
+
+  return (fichiers, figee) => [apiDuCode.of(apiSans(api, fichiers)), figee ? survol : saisie];
 }

@@ -6,9 +6,10 @@
 //   phrase: French sentence | null,
 //   appel: accepting it writes name(),
 //   parametres: the cursor then goes between the parentheses.
-// insertion(etat, option, de, a) -> { changes, selection }: what accepting writes in
-//   place of the text typed, from de to a.
-// dejaEcrit(etat, option) -> boolean: accepting would write what is before the cursor.
+// insertion(etat, option, de, a) -> { changes, selection, ecrite }: what accepting writes in
+//   place of the text typed, from de to a, and of the rest of the word.
+//   ecrite: where the ) to type over is, in the new text, or null.
+// dejaEcrit(etat, option) -> boolean: accepting would change nothing.
 import { membres, modules } from './modele.mjs';
 import { analyser, membreDecrit, portee, valeurDe } from './portee.mjs';
 
@@ -21,8 +22,9 @@ const FONCTIONS =
   'abs all any bin bool bytearray bytes chr dict dir enumerate filter float getattr hasattr hex input int isinstance iter len list map max min next open ord pow print range reversed round set setattr sorted str sum super tuple type zip'.split(
     ' ',
   );
-const VALEURS =
-  'True False None Exception AttributeError ImportError IndexError KeyError KeyboardInterrupt NameError OSError RuntimeError TypeError ValueError ZeroDivisionError'.split(
+const VALEURS = ['True', 'False', 'None'];
+const EXCEPTIONS =
+  'Exception AttributeError ImportError IndexError KeyError KeyboardInterrupt NameError OSError RuntimeError TypeError ValueError ZeroDivisionError'.split(
     ' ',
   );
 
@@ -93,11 +95,14 @@ function estNouveau(noeud) {
   }
 }
 
-// @name, except Name, class A(Name).
-const sansAppel = ({ parent, prevSibling: avant }) =>
-  parent.name === 'Decorator' ||
-  avant?.name === 'except' ||
-  (parent.name === 'ArgList' && parent.parent?.name === 'ClassDefinition');
+// @name, except Name, class A(Name), x: Name.
+function sansAppel(noeud) {
+  const { parent, prevSibling: avant } = noeud;
+  if (parent.name === 'Decorator' || avant?.name === 'except') return true;
+  if (parent.name === 'ArgList' && parent.parent?.name === 'ClassDefinition') return true;
+  for (let n = parent; n; n = n.parent) if (n.name === 'TypeDef') return true;
+  return false;
+}
 
 // In a string or a comment there is no code, but in the {…} of an f-string.
 function horsDuCode(noeud) {
@@ -110,7 +115,8 @@ function horsDuCode(noeud) {
   return false;
 }
 
-function nomsDuProgramme(etat, position, api, seul) {
+// exceptions: after except or raise. Elsewhere, x = val is not ValueError.
+function nomsDuProgramme(etat, position, api, { seul, exceptions }) {
   const options = [];
   for (const [nom, valeur] of portee(etat, position, api)) {
     const membre = membreDecrit(api, valeur);
@@ -126,6 +132,7 @@ function nomsDuProgramme(etat, position, api, seul) {
   const python = [
     ...MOTS.map((m, i) => simple(m, i, 1)),
     ...VALEURS.map((m, i) => simple(m, i)),
+    ...(exceptions ? EXCEPTIONS : []).map((m, i) => simple(m, i, 3)),
     ...FONCTIONS.map((m, i) => ({ ...simple(m, i), appel: !seul, parametres: true })),
   ];
   return [...options, ...python.filter((o) => !pris.has(o.label))];
@@ -166,7 +173,10 @@ function optionsA(etat, position, mot, api, explicite) {
 
   if (/^\d/.test(mot) || (!explicite && mot.length < LETTRES_MIN)) return null;
   if (mot && (noeud.name !== 'VariableName' || estNouveau(noeud))) return null;
-  return nomsDuProgramme(etat, position, api, mot !== '' && sansAppel(noeud));
+  return nomsDuProgramme(etat, position, api, {
+    seul: mot !== '' && sansAppel(noeud),
+    exceptions: /^\s*(except|raise)\b/.test(ligne.text.slice(0, position - ligne.from)),
+  });
 }
 
 function motAvant(etat, position) {
@@ -186,19 +196,24 @@ export function insertion(etat, option, de, a) {
   const { label, appel, parametres } = option;
   const ligne = etat.doc.lineAt(a);
   const suite = ligne.text.slice(a - ligne.from);
-  // The end of the same name, already there: re|ad().
-  const [fin] = suite.match(/^[\w\u00a1-\uffff]*/);
-  const reste = label.startsWith(etat.sliceDoc(de, a) + fin) ? fin.length : 0;
-  const ecrit = appel && !/^\s*\(/.test(suite.slice(reste)) ? `${label}()` : label;
-  const recul = ecrit !== label && parametres ? 1 : 0;
+  const dansUnMot = de < a || etat.sliceDoc(de - 1, de) === '.';
+  const reste = dansUnMot ? suite.match(/^[\w\u00a1-\uffff]*/)[0].length : 0;
+  const apres = suite.slice(reste);
+  const ajoute = appel && !/^\s*\(/.test(apres);
+  const vide = appel && apres.startsWith('()');
+  const nom = de + label.length;
+  let anchor = nom;
+  if (ajoute || vide) anchor = nom + (parametres ? 1 : 2);
   return {
-    changes: { from: de, to: a + reste, insert: ecrit },
-    selection: { anchor: de + ecrit.length - recul },
+    changes: { from: de, to: a + reste, insert: ajoute ? `${label}()` : label },
+    selection: { anchor },
+    ecrite: ajoute && parametres ? anchor : null,
   };
 }
 
 export function dejaEcrit(etat, option) {
   const { head } = etat.selection.main;
   const mot = motAvant(etat, head);
-  return insertion(etat, option, head - mot.length, head).changes.insert === mot;
+  const { changes, selection } = insertion(etat, option, head - mot.length, head);
+  return changes.insert === mot && changes.to === head && selection.anchor === head;
 }

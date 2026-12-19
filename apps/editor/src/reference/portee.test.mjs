@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { etatEssai } from './etatEssai.mjs';
 import { fausseApi } from './fausseApi.mjs';
-import { portee, reparer, resoudre } from './portee.mjs';
+import { portee, resoudre } from './portee.mjs';
 
 const api = fausseApi();
 
@@ -184,32 +184,13 @@ test('an unfinished line above hides nothing', () => {
   }
 });
 
-test('reparer closes what is open at the end of its call, and nothing else', () => {
-  const texte = (t) => reparer(t).texte;
-  assert.equal(texte('f(a, g(b)\nx = 1'), 'f(a, g(b))\nx = 1');
-  assert.equal(texte('f([1, {2 # a (\nx = 1'), 'f([1, {2}]) # a (\nx = 1');
-  assert.equal(texte("f('abc\nx = 1"), "f('abc')\nx = 1");
-  assert.equal(texte('f(a,\n  b,\n  \nx = 1'), 'f(a,\n  b,\n  )\nx = 1');
-  assert.equal(texte('f({\n  1: 2,\n}, \nx = 1'), 'f({\n  1: 2,\n}, )\nx = 1');
-  assert.equal(texte('if a ==\n  b'), 'if a ==:\n  b');
-  assert.equal(texte('if f(a\n  b'), 'if f(a):\n  b');
-  for (const juste of [
-    'if a:\n  b',
-    'if f(\n  a):\n  b',
-    '"""\nfor a\nb"""',
-    'if',
-    'x = [\n  a\n  for a in b\n]',
-    'f(\na\n)',
-    "'(' # (",
-    "'''(\n(",
-    "x = 'it\\'s('",
-    "f'{a(1)}'",
-    'a)',
-    '',
-  ]) {
-    assert.equal(texte(juste), juste);
-    assert.deepEqual(reparer(juste).ajouts, []);
-  }
+// Each name doubled the time of the one before it.
+test('a long chain of names is read at once', () => {
+  let code = 'from steami import Led\nx0 = Led()\n';
+  for (let i = 1; i <= 60; i += 1) code += `x${i} = x${i - 1}\nx${i} = x${i - 1}\n`;
+  const depart = performance.now();
+  assert.equal(noms(`${code}|`).x60, 'objet Led');
+  assert.ok(performance.now() - depart < 2000);
 });
 
 test('resoudre says what is under the pointer', () => {

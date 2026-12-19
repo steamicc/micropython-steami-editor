@@ -2,8 +2,9 @@
 // without it when it fails.
 //
 // creerChargeurAide(...).charger() -> { survol, saisie } of aide.mjs, or null when it
-//   could not be loaded: the next call tries again. Simultaneous calls share one
-//   request. importer gives the module aide.mjs; base is the address of the folder of
+//   could not be loaded: the next call tries again, unless aide.mjs itself did not come
+//   (a browser keeps the failure of an import until the page is reloaded).
+//   Simultaneous calls share one request. importer gives the module aide.mjs; base is the address of the folder of
 //   api.json, final slash included.
 export function creerChargeurAide({
   base,
@@ -13,13 +14,15 @@ export function creerChargeurAide({
 }) {
   let promesse = null;
   let averti = false;
+  let perdu = false;
 
   async function lire() {
+    const module = await importer().catch((erreur) => {
+      perdu = true;
+      throw erreur;
+    });
     // The browser checks with the server what it kept, as for the examples.
-    const [module, reponse] = await Promise.all([
-      importer(),
-      recuperer(`${base}api.json`, { cache: 'no-cache' }),
-    ]);
+    const reponse = await recuperer(`${base}api.json`, { cache: 'no-cache' });
     if (!reponse.ok) throw new Error(`api.json: ${reponse.status}`);
     const api = await reponse.json();
     if (!module.apiValide(api)) throw new Error('api.json: not the expected shape');
@@ -29,7 +32,7 @@ export function creerChargeurAide({
   return {
     charger() {
       promesse ??= lire().catch((erreur) => {
-        promesse = null;
+        if (!perdu) promesse = null;
         if (!averti) avertir('No help on the code:', erreur);
         averti = true;
         return null;

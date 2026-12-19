@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { fausseApi } from './fausseApi.mjs';
-import { apiValide, chercher, membres, modules, morceaux, signature } from './modele.mjs';
+import { apiSans, apiValide, chercher, membres, modules, morceaux, signature } from './modele.mjs';
 
 const api = fausseApi();
 const trouver = (liste, nom) => liste.find((m) => m.nom === nom);
@@ -83,16 +83,53 @@ test('rang puts the cards first, and what every class has last', () => {
   assert.equal(rang('Steami', 'begin'), 2);
 });
 
+test('rang puts the chips of the shared object last, those of the old boards at the end', () => {
+  const a = fausseApi();
+  const noms = ['apds9960', 'bme280', 'imp34dt05', 'wsen_hids', 'is_v1c', 'i2c'];
+  a.modules.steami.instances.Steami.methodes = Object.fromEntries(noms.map((n) => [n, []]));
+  a.modules.bme280 = { ...a.modules.random, source: 'lib' };
+  const rangs = membres(a, 'steami', 'Steami').map((m) => [m.nom, m.rang]);
+  assert.deepEqual(Object.fromEntries(rangs), {
+    apds9960: 5,
+    bme280: 4,
+    imp34dt05: 4,
+    wsen_hids: 5,
+    is_v1c: 2,
+    i2c: 2,
+  });
+});
+
+test('the colours of the LED come in their usual order', () => {
+  const a = fausseApi();
+  a.modules.steami.classes.Led.constantes = ['BLUE', 'GREEN', 'RED'];
+  const ranges = membres(a, 'steami', 'Led')
+    .filter((m) => m.genre === 'constante')
+    .sort((x, y) => x.place - y.place);
+  assert.deepEqual(
+    ranges.map((m) => m.nom),
+    ['RED', 'GREEN', 'BLUE'],
+  );
+});
+
+test('apiSans leaves out the modules that a file of the project hides', () => {
+  assert.equal(apiSans(api, ['main.py', 'random.txt', 'outils.py']), api);
+  const sans = apiSans(api, ['main.py', 'Random.py']);
+  assert.deepEqual(modules(sans), ['steami', 'steami_screen']);
+  assert.deepEqual(membres(sans, 'random', null), []);
+  assert.ok(api.modules.random);
+});
+
 test('modules gives those of the cards, then MicroPython, then the drivers', () => {
   const m = { classes: {}, instances: {}, fonctions: {}, constantes: [] };
   const autre = {
     modules: {
+      apds9960: { ...m, source: 'lib' },
       bme280: { ...m, source: 'lib' },
       gc: { ...m, source: 'micropython' },
       steami: { ...m, source: 'lib' },
     },
   };
-  assert.deepEqual(modules(autre), ['steami', 'gc', 'bme280']);
+  assert.deepEqual(modules(autre), ['steami', 'gc', 'bme280', 'apds9960']);
 });
 
 test('morceaux separates the parameters, and the star that is not one', () => {

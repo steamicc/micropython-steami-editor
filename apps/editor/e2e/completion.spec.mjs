@@ -2,6 +2,7 @@
 // card on hover.
 import { expect, test } from '@playwright/test';
 import { TEXTES } from '../src/textes/fr.mjs';
+import { agirFichier } from './menuFichiers.mjs';
 
 const DEBUT = `from steami import Distance, Led, Screen, tone
 
@@ -110,6 +111,70 @@ test.describe('the list', () => {
     await expect(liste(page)).toHaveCount(0);
   });
 
+  test('a word that nobody knows stays as it is: Enter goes to the next line', async ({ page }) => {
+    await ecrire(page, '');
+    const mots = ['x = age', 'x = son', 'x = val', 'on', 'x = image'];
+    const entiers = ['pass', 'break', 'continue', 'return', 'else'];
+    for (const ligne of [...mots, ...entiers]) {
+      // As a student types: the list has the time to come after each letter.
+      await page.keyboard.type(ligne, { delay: 150 });
+      await page.waitForTimeout(250);
+      await page.keyboard.press('Enter');
+      await expect(page.locator('.cm-line').nth(-2)).toHaveText(new RegExp(`^\\s*${ligne}$`));
+      await expect(derniereLigne(page)).toHaveText(/^\s*$/);
+    }
+  });
+
+  test('the parenthesis written by the list is typed over', async ({ page }) => {
+    await ecrire(page, '');
+    await page.keyboard.type('ton');
+    await expect(choix(page)).toContainText('tone');
+    await presser(page, 'Enter');
+    await expect(derniereLigne(page)).toHaveText('tone()');
+    await page.keyboard.type('str(440))');
+    await expect(derniereLigne(page)).toHaveText('tone(str(440))');
+    await page.keyboard.type('\necran.valu');
+    await expect(choix(page)).toContainText('value');
+    await presser(page, 'Enter');
+    await page.keyboard.type('distance.re');
+    await expect(choix(page)).toContainText('read');
+    await presser(page, 'Enter');
+    await page.keyboard.type(')');
+    await expect(derniereLigne(page)).toHaveText('ecran.value(distance.read())');
+    await page.keyboard.type(' # a)');
+    await expect(derniereLigne(page)).toHaveText('ecran.value(distance.read()) # a)');
+    await page.keyboard.press('Control+z');
+    await page.keyboard.press('Control+z');
+    await expect(derniereLigne(page)).not.toContainText('read()');
+    // A parenthesis that the student wrote is not.
+    await page.keyboard.press('Control+End');
+    await page.keyboard.type('\nprint()');
+    await page.keyboard.press('ArrowLeft');
+    await page.keyboard.type(')');
+    await expect(derniereLigne(page)).toHaveText('print())');
+  });
+
+  test('a file of the project hides the module of its name', async ({ page }) => {
+    await ecrire(page, 'import random\n');
+    await page.keyboard.type('random.');
+    await expect(liste(page)).toContainText('randint');
+    await page.keyboard.press('Escape');
+    await ajouterFichier(page, 'random.py');
+    await page.getByRole('tab', { name: 'main.py' }).click();
+    await code(page).press('Control+End');
+    await page.keyboard.press('Control+Space');
+    await page.waitForTimeout(400);
+    await expect(liste(page)).toHaveCount(0);
+    await agirFichier(page, 'renommer', 'random.py');
+    await page.getByRole('textbox', { name: 'Nom du fichier' }).fill('hasard.py');
+    await page.getByRole('textbox', { name: 'Nom du fichier' }).press('Enter');
+    await expect(page.getByRole('tab', { name: 'hasard.py' })).toBeVisible();
+    await page.getByRole('tab', { name: 'main.py' }).click();
+    await code(page).press('Control+End');
+    await page.keyboard.press('Control+Space');
+    await expect(liste(page)).toContainText('randint');
+  });
+
   test('a click accepts', async ({ page }) => {
     await ecrire(page, '');
     await page.keyboard.type('Led.');
@@ -173,10 +238,10 @@ test.describe('the parameters', () => {
     await page.keyboard.type('led.on(');
     await expect(parametres(page)).toBeVisible();
     await page.keyboard.type('Led.');
-    await expect(choix(page)).toContainText('BLUE');
+    await expect(choix(page)).toContainText('RED');
     await expect(bulles(page)).toHaveCount(1);
     await presser(page, 'Enter');
-    await expect(derniereLigne(page)).toHaveText('led.on(Led.BLUE');
+    await expect(derniereLigne(page)).toHaveText('led.on(Led.RED');
     await expect(parametres(page)).toBeVisible();
     await expect(bulles(page)).toHaveCount(1);
   });
@@ -217,6 +282,30 @@ test('hover: the signature and the sentence, under the name', async ({ page }) =
   expect(bulle.y).toBeGreaterThanOrEqual(dessus.y + dessus.height - 1);
   await page.mouse.move(5, 5);
   await expect(carte).toHaveCount(0);
+});
+
+test('one bubble at a time', async ({ page }) => {
+  await ouvrir(page);
+  await ecrire(page, 'tone(440)\n');
+  const nom = page.locator('.cm-line', { hasText: 'tone(440)' }).getByText('tone', { exact: true });
+  const carte = page.locator('#bulles-code .cm-tooltip-hover');
+  await nom.hover();
+  await expect(carte).toBeVisible();
+  // The list, opened without a change of the program.
+  await page.keyboard.press('Control+Space');
+  await expect(choix(page)).toBeVisible();
+  await expect(bulles(page)).toHaveCount(1);
+  await page.keyboard.press('Escape');
+  // The parameters: no card comes over them.
+  await page.mouse.move(5, 5);
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('End');
+  await page.keyboard.press('ArrowLeft');
+  await expect(parametres(page)).toBeVisible();
+  await nom.hover();
+  await page.waitForTimeout(600);
+  await expect(carte).toHaveCount(0);
+  await expect(bulles(page)).toHaveCount(1);
 });
 
 test('an example is read only: hover, and no list', async ({ page }) => {

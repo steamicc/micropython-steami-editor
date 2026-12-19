@@ -5,7 +5,9 @@
 // apiValide(donnees) -> boolean: ask it of the file fetched; the functions below
 //   do not throw on a valid api.
 // modules(api) -> [name]: the modules that a program can import: those of the cards
-//   first, then those of MicroPython, then the drivers.
+//   first, then those of MicroPython, then the drivers, the old boards last.
+// apiSans(api, fichiers) -> api: without the modules that a file of the project hides,
+//   random.py for example. The same object when there is none.
 // membres(api, module, classe) -> [Membre]: every public name of a class, or of
 //   the module itself when classe is null; [] when unknown. A missing name proves
 //   no mistake of the student: the modules of MicroPython are not listed in full.
@@ -24,8 +26,9 @@
 //   phrase: French sentence | null,
 //   detail: more of it | null,
 //   rang: what to offer first: 0 in the cards, 1 in the cards but avancee, 2 the
-//     others, 3 common to every class (begin, is_available...),
-//   place: its order in the cards, the most useful first; 0 when it has none,
+//     others, 3 common to every class (begin, is_available...), 4 the driver of a chip
+//     (Steami.bme280), 5 a chip that only the V1a and V1b boards have,
+//   place: its order for the same rang, the most useful first,
 //   parametres: [{ nom, texte, obligatoire, nomme, multiple }]: texte as in
 //     appel ("color=DARK", "*lines"); nomme: only as color=…; multiple: *lines. []
 //     when it is not called,
@@ -90,15 +93,29 @@ export function signature(nom, parametres) {
   return `${nom}(${textes.join(', ')})`;
 }
 
+// The drivers: a student asks Led, not mcp23009e.
+const PUCES_ANCIENNES = ['apds9960', 'ssd1327', 'wsen_hids', 'wsen_pads'];
+const estPuce = (api, nom) =>
+  Object.hasOwn(api.modules, nom) || PUCES_ANCIENNES.includes(nom) || /\d\d/.test(nom);
+
 const MODULES_DES_FICHES = [...new Set(FICHES.map((f) => f.module))];
 
 export function modules(api) {
   const rang = (nom) => {
     const place = MODULES_DES_FICHES.indexOf(nom);
     if (place >= 0) return place;
-    return MODULES_DES_FICHES.length + (api.modules[nom].source === 'micropython' ? 0 : 1);
+    if (api.modules[nom].source === 'micropython') return MODULES_DES_FICHES.length;
+    return MODULES_DES_FICHES.length + (PUCES_ANCIENNES.includes(nom) ? 2 : 1);
   };
   return Object.keys(api.modules).sort((a, b) => rang(a) - rang(b));
+}
+
+export function apiSans(api, fichiers) {
+  // /flash does not tell the case.
+  const caches = new Set(fichiers.map((nom) => nom.toLowerCase()));
+  const gardes = Object.entries(api.modules).filter(([nom]) => !caches.has(`${nom}.py`));
+  if (gardes.length === Object.keys(api.modules).length) return api;
+  return { ...api, modules: Object.fromEntries(gardes) };
 }
 
 const cle = (module, classe, nom) => [module, classe ?? '', nom].join('/');
@@ -111,14 +128,20 @@ for (const fiche of FICHES.filter((f) => f.module)) {
 }
 const PLACES = new Map([...DECRITS.values()].map((decrit, i) => [decrit, i]));
 
+// Not in the cards, which show them one by one: the usual order.
+const COULEURS = ['BLUE', 'GREEN', 'RED'];
+
 const propre = (objet, nom) => (objet && Object.hasOwn(objet, nom) ? objet[nom] : null);
 
 export function membres(api, module, classe) {
   const m = propre(api.modules, module);
+  // The shared object gives every driver by the name of its chip.
+  const partage = classe !== null && !propre(m?.classes, classe);
   const decrire = (genre, nom, parametres, commune) => {
     const decrit = DECRITS.get(cle(module, classe, nom));
     let rang = commune ? 3 : 2;
     if (decrit) rang = decrit.avancee ? 1 : 0;
+    else if (partage && estPuce(api, nom)) rang = PUCES_ANCIENNES.includes(nom) ? 5 : 4;
     return {
       nom,
       appel: parametres ? signature(nom, parametres) : nom,
@@ -126,7 +149,7 @@ export function membres(api, module, classe) {
       phrase: decrit?.phrase ?? commune ?? null,
       detail: decrit?.detail ?? null,
       rang,
-      place: decrit ? PLACES.get(decrit) : 0,
+      place: decrit ? PLACES.get(decrit) : -COULEURS.indexOf(nom),
       parametres: (parametres ?? []).map(parametre),
     };
   };

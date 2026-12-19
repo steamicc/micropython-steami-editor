@@ -57,10 +57,8 @@ const chargeurAide = creerChargeurAide({
   importer: () => import('../reference/aide.mjs'),
 });
 const reglageAide = new Compartment();
-function aidePour(nom, figee, aide) {
-  if (!aide || !estPython(nom)) return [];
-  return figee ? aide.survol : aide.saisie;
-}
+// noms: the files of the project, which may hide a module of the API.
+const aidePour = (nom, noms, figee, aide) => (aide && estPython(nom) ? aide(noms, figee) : []);
 
 const reglageLecture = new Compartment();
 // Read-only: the code stays reachable with the keyboard (to read and select it).
@@ -119,7 +117,7 @@ function etatPour(nom, contenu, figee, aide, idAide, surChangement) {
       EditorState.tabSize.of(4),
       indentUnit.of('    '),
       reglageLangage.of(langage(nom)),
-      reglageAide.of(aidePour(nom, figee, aide)),
+      reglageAide.of(aide),
       syntaxHighlighting(COLORATION),
       ligneErreur,
       THEME,
@@ -158,12 +156,14 @@ export function Editeur({
   const figee = useRef(lectureSeule);
   const rappel = useRef(surModification);
   const description = useRef(idAide);
-  const aideCode = useRef(null);
+  const [aide, setAide] = useState(null);
+  const aideDe = useRef(null);
 
   useImperativeHandle(ref, () => ({ focus: () => vue.current?.focus() }), []);
 
   useEffect(() => {
     rappel.current = surModification;
+    aideDe.current = (nom) => aidePour(nom, noms, lectureSeule, aide);
   });
 
   useEffect(() => {
@@ -179,7 +179,7 @@ export function Editeur({
   }, []);
 
   const nouvelEtat = (nom, contenu) =>
-    etatPour(nom, contenu, figee.current, aideCode.current, description.current, (texte) =>
+    etatPour(nom, contenu, figee.current, aideDe.current(nom), description.current, (texte) =>
       rappel.current(texte),
     );
 
@@ -217,7 +217,7 @@ export function Editeur({
             reglageLecture.reconfigure(lecture(figee.current)),
             reglageLangage.reconfigure(langage(nom)),
             // This state may be older than the help.
-            reglageAide.reconfigure(aidePour(nom, figee.current, aideCode.current)),
+            reglageAide.reconfigure(aideDe.current(nom)),
           ],
         }).state;
       }
@@ -236,22 +236,17 @@ export function Editeur({
 
   useEffect(() => {
     figee.current = lectureSeule;
-    vue.current?.dispatch({
-      effects: [
-        reglageLecture.reconfigure(lecture(lectureSeule)),
-        reglageAide.reconfigure(aidePour(courant.current, lectureSeule, aideCode.current)),
-      ],
-    });
+    vue.current?.dispatch({ effects: reglageLecture.reconfigure(lecture(lectureSeule)) });
   }, [lectureSeule]);
 
-  async function chargerAide() {
-    if (aideCode.current) return;
-    const aide = await chargeurAide.charger();
-    if (!aide || aideCode.current || !vue.current) return;
-    aideCode.current = aide;
-    vue.current.dispatch({
-      effects: reglageAide.reconfigure(aidePour(courant.current, figee.current, aide)),
-    });
+  useEffect(() => {
+    vue.current?.dispatch({ effects: reglageAide.reconfigure(aideDe.current(courant.current)) });
+  }, [aide, lectureSeule, liste]);
+
+  function chargerAide() {
+    if (aide) return;
+    // The help is a function: React would call it.
+    chargeurAide.charger().then((chargee) => chargee && setAide(() => chargee));
   }
 
   // Again when the network is back, or when the code gets the focus, if it failed:

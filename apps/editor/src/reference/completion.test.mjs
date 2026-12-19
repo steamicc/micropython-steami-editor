@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { CompletionContext } from '@codemirror/autocomplete';
-import { completer, insertion } from './completion.mjs';
+import { completer, dejaEcrit, insertion } from './completion.mjs';
 import { etatEssai } from './etatEssai.mjs';
 import { fausseApi } from './fausseApi.mjs';
 
@@ -172,6 +172,14 @@ test('without a dot: the names of the program, Python, after two letters', () =>
   assert.ok(labels(`${DEBUT}|`, true).includes('distance'));
 });
 
+test('an exception is offered where it is caught or raised only', () => {
+  const connue = (code) => labels(DEBUT + code)?.includes('ValueError') ?? false;
+  for (const code of ['raise Val|', 'try:\n    pass\nexcept Val|', 'except (OSError, Val|']) {
+    assert.ok(connue(code), code);
+  }
+  for (const code of ['x = val|', 'print(val|']) assert.ok(!connue(code), code);
+});
+
 test('nothing where a new name is given', () => {
   for (const code of [
     'def di|',
@@ -196,8 +204,6 @@ test('accepting writes the call, with the cursor where the program goes on', () 
   assert.equal(accepter(`${DEBUT}led.|`, 'RED'), 'led.RED|');
   assert.equal(accepter(`${DEBUT}ecran.|`, 'width'), 'ecran.width|');
   assert.equal(accepter(`${DEBUT}led.|(Led.RED)`, 'on'), 'led.on|(Led.RED)');
-  assert.equal(accepter(`${DEBUT}distance.re|ad()`, 'read'), 'distance.read|()');
-  assert.equal(accepter(`${DEBUT}distance.|autre`, 'read'), 'distance.read()|autre');
   assert.equal(accepter(`${DEBUT}x = Di|`, 'Distance'), 'x = Distance()|');
   assert.equal(accepter(`${DEBUT}x = Pa|`, 'Pad'), 'x = Pad(|)');
   assert.equal(accepter(`${DEBUT}pri|`, 'print'), 'print(|)');
@@ -207,6 +213,31 @@ test('accepting writes the call, with the cursor where the program goes on', () 
   assert.equal(accepter('def un(a):\n    pass\nun|', 'un'), 'un(|)');
 });
 
+test('accepting in a word replaces all of it, and keeps its parentheses', () => {
+  assert.equal(accepter(`${DEBUT}led.o|ff`, 'on'), 'led.on(|)');
+  assert.equal(accepter(`${DEBUT}led.o|ff()`, 'on'), 'led.on(|)');
+  assert.equal(accepter(`${DEBUT}distance.re|ad()`, 'read'), 'distance.read()|');
+  assert.equal(accepter(`${DEBUT}distance.|cm()`, 'read'), 'distance.read()|');
+  assert.equal(accepter(`${DEBUT}x = di|stance`, 'distance'), 'x = distance|');
+  // Not in a word yet.
+  assert.equal(accepter(`${DEBUT}x = |led`, 'distance'), 'x = distance|led');
+});
+
+test('dejaEcrit: accepting would change nothing', () => {
+  const deja = (code, label) => {
+    const etat = etatEssai(DEBUT + code);
+    const { options } = proposer(DEBUT + code, true);
+    return dejaEcrit(
+      etat,
+      options.find((o) => o.label === label),
+    );
+  };
+  assert.ok(deja('x = distance|', 'distance'));
+  assert.ok(!deja('distance.read|', 'read'));
+  assert.ok(!deja('distance.read|()', 'read'));
+  assert.ok(!deja('x = dis|', 'distance'));
+});
+
 test('the name alone where a call would be wrong', () => {
   assert.equal(accepter('from steami import Di|', 'Distance'), 'from steami import Distance|');
   assert.equal(accepter('from steami import to|', 'tone'), 'from steami import tone|');
@@ -214,4 +245,8 @@ test('the name alone where a call would be wrong', () => {
   assert.equal(accepter('def un():\n    pass\n@un|', 'un'), '@un|');
   assert.equal(accepter('try:\n    pass\nexcept OSE|', 'OSError'), 'except OSError|');
   assert.equal(accepter(`${DEBUT}class A(Di|`, 'Distance'), 'class A(Distance|');
+  for (const avant of ['x: ', 'x: list[', 'def f(a: ', 'def f(a, b: ', 'def f() -> ']) {
+    assert.equal(accepter(`${DEBUT}${avant}Di|`, 'Distance'), `${avant}Distance|`);
+  }
+  assert.equal(accepter(`${DEBUT}x: Led = Di|`, 'Distance'), 'x: Led = Distance()|');
 });
