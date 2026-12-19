@@ -52,6 +52,9 @@ is sent.
   `.steami-tmp` and `.steami-bak`: paths ending with them are refused, and a `main.py.bak` of
   the user is never touched. Until the next write of that file, a board unplugged between the
   two renames has no `<chemin>` (only `<chemin>.steami-bak`).
+  An optional third argument `{ libre }` is a function called before each command: once it returns
+  `false` (another action took the board), nothing more is sent, cleanup included, and the promise
+  rejects with `ArretDemande`. The next write of the same file clears the working files.
 - `empreintesLib(noms)`: the sha256 of files of `/flash/lib`, computed on the board in one command:
   `{ [nom]: sha256 | null }`, `null` for a missing file.
 - `supprimerFichier(chemin)`.
