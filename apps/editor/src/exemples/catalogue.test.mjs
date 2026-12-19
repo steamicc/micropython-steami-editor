@@ -316,5 +316,6 @@ test('exempleAOuvrir: an id, one that cannot exist, or nothing; a share link com
     assert.deepEqual(exempleAOuvrir(adresse(`?exemple=${valeur}`)), { introuvable: true }, valeur);
   }
   assert.equal(exempleAOuvrir(adresse('?exemple=ecran/montre', '#projet=Zz')), null);
+  assert.equal(exempleAOuvrir(adresse('?exemple=ecran/montre', '#p=abcdefghijklmnopqrstuv')), null);
   assert.equal(exempleAOuvrir(adresse('?a=1')), null);
 });
