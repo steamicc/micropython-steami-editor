@@ -204,10 +204,10 @@ export async function dejaLa(dossier, attendus) {
   return true;
 }
 
-// Writes the files { name: Buffer | string } (names may hold folders) in a folder beside, then puts it
-// in the place of dossier: an error never leaves half a folder, nor the folder
-// beside (also in .gitignore, for a build killed meanwhile). ecrire: writeFile,
-// injectable for the tests.
+// Writes the files { name: Buffer | string } (names may hold folders) in a
+// folder beside, then puts it in the place of dossier: an error never leaves
+// half a folder, nor the folder beside (also in .gitignore, for a build killed
+// meanwhile). ecrire: writeFile, injectable for the tests.
 export async function remplacerDossier(dossier, fichiers, ecrire = writeFile) {
   const provisoire = `${dossier}.part`;
   await rm(provisoire, { recursive: true, force: true });

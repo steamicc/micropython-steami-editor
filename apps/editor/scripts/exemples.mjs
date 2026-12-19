@@ -18,7 +18,7 @@ import { ID, SITE_WIKI, URL_WIKI } from './pages-exemples.mjs';
 import {
   dejaLa,
   empreinte,
-  lireEpinglage as lirePin,
+  lireEpinglage,
   remplacerDossier,
   telecharger,
   texteJson,
@@ -30,11 +30,6 @@ const URL_RELEASES = 'https://github.com/steamicc/micropython-steami-sample/rele
 
 export function urlExemples(version) {
   return `${URL_RELEASES}/${version}/steami-micropython-exemples-${version}.zip`;
-}
-
-// exemples.json, checked: { version, sha256 }.
-export function lireEpinglage(json, nom = 'exemples.json') {
-  return lirePin(json, nom);
 }
 
 // --- Groups ------------------------------------------------------------------
@@ -112,21 +107,45 @@ function paragraphes(source) {
     .filter(Boolean);
 }
 
-// Titles that the rules below make vague, or that clash with another of their group.
+// Titles that the rule below would make vague, or that name the theme of their
+// own group: within a group a title says what the program does, not the topic.
 const TITRES_PAR_ID = {
   'activites/calibration-verifier-cap': 'Vérifier le cap de la boussole',
+  'activites/demo': 'Démo à menus',
+  'activites/pwm-servo-sweep': "Balayage d'un servomoteur",
+  'avance/timer': 'Exécuter une action à intervalle régulier',
+  'batterie/niveau': 'Niveau de la batterie',
   'ble/reference-xiaomi': 'Comparer à un thermo-hygromètre Xiaomi',
-  'boussole/inclinee': 'Boussole : carte tenue inclinée',
+  'bme280/weather-station': 'La station météo (BME280)',
+  'boussole/cap': 'Rose des vents',
+  'boussole/inclinee': 'Boussole avec la carte inclinée',
   'carte/premier-programme': 'Carte : premier programme en blocs',
-  'microphone/frequence': 'Microphone : la fréquence dominante',
+  'communication/jacdac': 'Tester le connecteur',
+  'communication/jacdac-aimant': "Capteur d'aimant (Magnet Sensor)",
+  'communication/jacdac-anneau': 'Anneau de LED (RGB Ring)',
+  'communication/jacdac-bouton': 'Bouton carré (Keycap Button)',
+  'communication/jacdac-bouton-rotatif': 'Bouton rotatif (Rotary Button)',
+  'communication/jacdac-curseur': 'Curseur et anneau de LED',
+  'communication/jacdac-deux-boutons': 'Deux boutons à la fois',
+  'communication/jacdac-lumiere': 'Capteur de lumière (Light Sensor)',
+  'communication/jacdac-lumiere-anneau': 'Capteur de lumière et anneau de LED',
+  'communication/jacdac-modules': 'Lister les modules branchés',
+  'distance/mesure': 'Mesurer une distance',
+  'distance/proximite': 'Détecter un objet proche',
+  'ecran/premier-programme': "Premier programme avec l'écran",
+  'environnement/meteo': 'Température, humidité, pression et altitude',
+  'environnement/rosee': 'Point de rosée',
+  'ism330dl/spirit-level': 'Le niveau à bulle',
+  'lumiere/gestes': 'Reconnaître des gestes',
+  'microphone/claquements': 'Compter les claquements',
+  'microphone/echantillons': 'Les échantillons du microphone',
+  'microphone/frequence': "La fréquence dominante d'un son",
+  'microphone/niveau': 'Niveau sonore',
+  'vl53l1x/parking-sensor': 'Le radar de recul',
 };
 
-// A prefix like "Distance : " is kept on a short title of a sensor or of the
-// selection, and on those of the folder carte, which would be vague without it.
-const garderPrefixe = (id, reste) =>
-  id !== 'ecran/montre' &&
-  (id.startsWith('carte/') ||
-    (reste.length < 18 && (groupeExemple(id) === 'capteurs' || DEBUT.includes(id))));
+// The prefix of "Carte : …" titles is kept, which would be vague without it.
+const garderPrefixe = (id) => id.startsWith('carte/');
 
 function titreDe(premier, id) {
   if (id in TITRES_PAR_ID) return TITRES_PAR_ID[id];
@@ -134,10 +153,8 @@ function titreDe(premier, id) {
   const activite = titre.match(/^Activité « (.+?) »/);
   if (activite) {
     titre = activite[1];
-  } else if (titre.includes(' : ') && !titre.startsWith('Kit')) {
-    const [prefixe, ...suite] = titre.split(' : ');
-    const reste = suite.join(' : ');
-    titre = garderPrefixe(id, reste) ? `${prefixe} : ${reste}` : reste;
+  } else if (titre.includes(' : ') && !titre.startsWith('Kit') && !garderPrefixe(id)) {
+    titre = titre.slice(titre.indexOf(' : ') + 3);
   }
   titre = titre
     .replace(' (programme en blocs Vittascience)', '')
@@ -149,8 +166,8 @@ function titreDe(premier, id) {
 const HORS_DESCRIPTION = /^(?:Matériel|Lancer|Firmware|Selon|D'après)/;
 
 // { titre, description, materiel } of the docstring. id: the example, which
-// decides whether a short title keeps its prefix. titre is '' without a docstring.
-export function lireEnTete(source, id = '') {
+// is looked up in the table of titles. titre is '' without a docstring.
+export function lireEnTete(source, id) {
   const [premier, ...autres] = paragraphes(source);
   if (premier === undefined) return { titre: '', description: '', materiel: '' };
   const materiel = autres.find((p) => p.startsWith('Matériel'));
@@ -165,6 +182,8 @@ export function lireEnTete(source, id = '') {
 // --- Catalogue ---------------------------------------------------------------
 
 const LIEN_ACCUEIL = { url: URL_WIKI, page: 'MicroPython', site: SITE_WIKI };
+
+const NOM_FICHIER = /^[A-Za-z0-9_][A-Za-z0-9_.-]*\.py$/;
 
 // What the archive holds, per example: { [id]: { [file]: string } }, only the
 // .py files beside main.py. Everything outside examples/ is left out; a path that
@@ -185,6 +204,9 @@ function lireArchive(octets) {
     if (segments.length !== 4) throw new Error(`unexpected path in the archive: ${nom}`);
     const id = `${segments[1]}/${segments[2]}`;
     if (!ID.test(id)) throw new Error(`invalid example id ${JSON.stringify(id)} (${nom})`);
+    if (!NOM_FICHIER.test(segments[3])) {
+      throw new Error(`invalid file name in the archive: ${nom}`);
+    }
     if (segments[3] === 'main-vittascience.py') continue;
     (exemples[id] ??= {})[segments[3]] = strFromU8(contenu);
   }
@@ -261,7 +283,7 @@ export async function preparerExemples({
   script = SCRIPT,
   ecrire,
 }) {
-  const pin = lireEpinglage(epinglage);
+  const pin = lireEpinglage(epinglage, 'exemples.json');
   const nom = `examples ${pin.version}`;
   const marque = texteJson({ marque: empreinte(json({ ...pin, pages, script })) });
   if (await dejaLa(dossier, { 'marque.json': marque })) {

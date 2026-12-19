@@ -9,11 +9,10 @@ import {
   construireCatalogue,
   groupeExemple,
   lireEnTete,
-  lireEpinglage,
   preparerExemples,
   urlExemples,
 } from './exemples.mjs';
-import { empreinte } from './telecharger-firmware.mjs';
+import { empreinte, lireEpinglage } from './telecharger-firmware.mjs';
 
 const ACCUEIL = 'https://wiki.steami.cc/docs/software/micropython';
 const LIEN = { url: `${ACCUEIL}/io/leds#led`, page: 'LED', site: 'wiki STeaMi' };
@@ -65,15 +64,33 @@ test('a title loses its group prefix, the wording of an activity and the final p
   );
 });
 
-test('a vague title of a sensor keeps its prefix', () => {
+test('the title of a program is the one of the table, not the theme of its group', () => {
   assert.equal(
     lireEnTete(programme('Distance : mesure.'), 'distance/mesure').titre,
-    'Distance : mesure',
+    'Mesurer une distance',
+  );
+  assert.equal(
+    lireEnTete(
+      programme('Communication : module Jacdac Magnet Sensor.'),
+      'communication/jacdac-aimant',
+    ).titre,
+    "Capteur d'aimant (Magnet Sensor)",
   );
   assert.equal(
     lireEnTete(programme('Écran : premier programme.'), 'ecran/premier-programme').titre,
-    'Écran : premier programme',
+    "Premier programme avec l'écran",
   );
+});
+
+test('the title of an example of the folder carte keeps its prefix', () => {
+  assert.equal(
+    lireEnTete(programme('Carte : ses propres drivers.'), 'carte/mes-drivers').titre,
+    'Carte : ses propres drivers',
+  );
+});
+
+test('an id is required to read a header', () => {
+  assert.throws(() => lireEnTete(programme('Écran : la montre.')), TypeError);
 });
 
 test('the kit titles, the Vittascience mention and the code marks are cleaned', () => {
@@ -112,10 +129,6 @@ test('the title of the kit loses its name, and a table settles the vague ones', 
       'ble/reference-xiaomi',
     ).titre,
     'Comparer à un thermo-hygromètre Xiaomi',
-  );
-  assert.equal(
-    lireEnTete(programme('Carte : ses propres drivers.'), 'carte/mes-drivers').titre,
-    'Carte : ses propres drivers',
   );
 });
 
@@ -277,16 +290,19 @@ test('examples written for the older boards are marked', () => {
   assert.equal(index.exemples.find((x) => x.id === 'bme280/weather-station').ancienne, undefined);
 });
 
-test('a path outside examples/ or a malformed id is an error', () => {
-  for (const nom of [
-    'examples/../x/main.py',
-    '../x/main.py',
-    'examples/Io/led/main.py',
-    'examples/io/le d/main.py',
-    'examples/io/a/b/main.py',
-    'examples/io/main.py',
-  ]) {
-    assert.throws(() => construire(avecDebut({ [nom]: programme('A : b.') })), /path|id/, nom);
+test('a path outside examples/, a malformed id or a malformed file name is an error', () => {
+  const cas = {
+    'examples/../x/main.py': /unexpected path.*\.\.\/x/,
+    '../x/main.py': /unexpected path.*\.\.\/x/,
+    'examples/Io/led/main.py': /invalid example id "Io\/led"/,
+    'examples/io/le d/main.py': /invalid example id "io\/le d"/,
+    'examples/io/a/b/main.py': /unexpected path.*io\/a\/b\/main\.py/,
+    'examples/io/main.py': /unexpected path.*io\/main\.py/,
+    'examples/io/a/mauvais nom.py': /invalid file name.*mauvais nom/,
+    'examples/io/a/.cache.py': /invalid file name.*\.cache/,
+  };
+  for (const [nom, message] of Object.entries(cas)) {
+    assert.throws(() => construire(avecDebut({ [nom]: programme('A : b.') })), message, nom);
   }
 });
 
@@ -401,17 +417,26 @@ test('a first download that fails leaves no folder', async (t) => {
 
 test('a catalogue error leaves the folder as it was', async (t) => {
   const dossier = await dossierTemporaire(t);
+  await preparerExemples({
+    epinglage: EPINGLAGE,
+    pages: {},
+    dossier,
+    recuperer: fauxFetch(ZIP).recuperer,
+  });
+  const avant = await readFile(join(dossier, 'index.json'), 'utf8');
   const mauvais = archive({ 'examples/io/led/main.py': programme('IO : a.') });
   await assert.rejects(
     preparerExemples({
-      epinglage: { ...EPINGLAGE, sha256: empreinte(mauvais) },
+      epinglage: { version: 'v1.39.0', sha256: empreinte(mauvais) },
       pages: {},
       dossier,
       recuperer: fauxFetch(mauvais).recuperer,
     }),
     /io\/lire-boutons/,
   );
-  await assert.rejects(stat(dossier));
+  assert.equal(await readFile(join(dossier, 'index.json'), 'utf8'), avant);
+  assert.equal((await readdir(dossier)).includes('io'), true);
+  assert.deepEqual((await readdir(join(dossier, '..'))).sort(), ['exemples']);
 });
 
 test('a folder that is already right downloads nothing', async (t) => {
