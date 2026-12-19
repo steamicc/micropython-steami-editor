@@ -29,6 +29,7 @@ module.exports = [
         __FIRMWARE__: 'readonly',
         __BIBLIOTHEQUES__: 'readonly',
         __EPINGLES_CARTE__: 'readonly',
+        __PARTAGE__: 'readonly',
       },
     },
     rules: {
@@ -46,6 +47,7 @@ module.exports = [
       'node_modules/**',
       '**/vendor/**',
       'apps/editor/dist/**',
+      'apps/editor/dist-partage/**',
       'apps/editor/test-results/**',
       'apps/editor/playwright-report/**',
     ],

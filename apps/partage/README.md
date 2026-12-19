@@ -185,8 +185,14 @@ not verified yet is marked **to verify**. In this order:
     `GET https://partage.steami.cc/sante`.
 12. **Opinion of the DPO** on the processing (hosting in France, no account, no cookie, addresses
     seen during a request) and on the privacy text of the editor.
-13. **Pin the service in the editor**: fill `apps/editor/epinglage/partage.json` (it comes with a
-    later pull request). Until then the feature stays off.
+13. **Pin the service in the editor**: fill `apps/editor/epinglage/partage.json`. Until then the
+    feature stays off. Its fields: `adresse`, the origin of the service from step 11 (for instance
+    `https://partage.steami.cc`: https, no final `/`, no path); `responsable`, the name of the data
+    controller, shown on the information page; `contact`, an e-mail address (or an https address)
+    for questions and deletion requests, shown there too; `joursJournaux`, how many days the
+    technical logs of the host are kept (a whole number, from step 9). All four are filled together
+    (the build fails and names the empty one); all four empty means closed. When it is open, the
+    build also emits the page `partage-et-donnees.html`.
 14. **Trial**: create a link in the editor, open it in a private window, delete it with its token,
     report-and-delete another with `supprimer.mjs`. Check the bucket. Then read the logs of the
     platform, **to verify** what it writes on its own (requests, addresses, paths): the service itself

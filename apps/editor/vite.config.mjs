@@ -2,7 +2,9 @@ import { execSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
+import { lireReglagePartageFichier } from './scripts/partage.mjs';
 import { epinglesCarte, lireEpinglage, nomFirmware } from './scripts/telecharger-firmware.mjs';
+import { NOM_PAGE_PARTAGE, pagePartage } from './src/partage/page.mjs';
 import { TEXTES } from './src/textes/fr.mjs';
 
 // Version of the editor: the last editor-v* tag, without its prefix, followed
@@ -44,7 +46,14 @@ function bibliotheques() {
   }));
 }
 
+// The sharing service: null while epinglage/partage.json is empty (nothing changes
+// in the editor), otherwise { adresse, responsable, contact, joursJournaux }.
+// PARTAGE_REGLAGE names another file, for the trials.
+const partage = lireReglagePartageFichier();
+
 export default defineConfig({
+  // EDITEUR_SORTIE: another output folder, so that two builds can live side by side.
+  build: { outDir: process.env.EDITEUR_SORTIE || 'dist' },
   plugins: [
     react(),
     {
@@ -52,8 +61,17 @@ export default defineConfig({
       name: 'titre-page',
       transformIndexHtml: (html) => html.replace('%TITRE%', TEXTES.titrePage),
     },
+    {
+      // The information page exists only when the service is open.
+      name: 'page-partage',
+      generateBundle() {
+        if (!partage) return;
+        this.emitFile({ type: 'asset', fileName: NOM_PAGE_PARTAGE, source: pagePartage(partage) });
+      },
+    },
   ],
   define: {
+    __PARTAGE__: JSON.stringify(partage),
     __VERSION_EDITEUR__: JSON.stringify(versionEditeur()),
     __FIRMWARE__: JSON.stringify(firmware()),
     // Which programs need a library, known without its index (src/carte/bibliotheques.mjs).
