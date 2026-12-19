@@ -5,7 +5,7 @@
 
 # The production dependency (aws4fetch), at the version and with the integrity of
 # package-lock.json. Nothing of this stage but node_modules reaches the image.
-FROM node:26.13.1-alpine@sha256:6bd9ab43c0ec0190ca7b2d193906cb8b7edf6e7f4afa43ddeccd6452710bffb5 AS dependances
+FROM node:26.15.0-alpine@sha256:df75aada7d777a1df91caffb68473c444bd6c9704280d878e6d66b4f638a58d3 AS dependances
 WORKDIR /app
 COPY package.json package-lock.json ./
 COPY apps/editor/package.json apps/editor/
@@ -14,7 +14,7 @@ COPY packages/board-connection/package.json packages/board-connection/
 RUN npm ci --omit=dev --ignore-scripts --workspace apps/partage --include-workspace-root=false \
   && rm -rf node_modules/@steamicc
 
-FROM node:26.13.1-alpine@sha256:6bd9ab43c0ec0190ca7b2d193906cb8b7edf6e7f4afa43ddeccd6452710bffb5
+FROM node:26.15.0-alpine@sha256:df75aada7d777a1df91caffb68473c444bd6c9704280d878e6d66b4f638a58d3
 ARG VERSION=dev
 LABEL org.opencontainers.image.source="https://github.com/steamicc/micropython-steami-editor" \
       org.opencontainers.image.description="Keeps encrypted copies of shared projects (partage.steami.cc)" \
