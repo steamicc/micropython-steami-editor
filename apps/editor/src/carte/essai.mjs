@@ -408,6 +408,13 @@ export function signalerPerte(session) {
     session.retenir({ message: null, erreur: TEXTES.actionPerdue });
     return;
   }
+  // The index of the libraries may be awaited, up to its limit (avecBibliotheques):
+  // nothing else would end the run before.
+  if (etat.etape === 'verification') {
+    signalerDeconnexion(session);
+    session.terminer({ etape: 'fini', message: null, erreur: TEXTES.actionPerdue });
+    return;
+  }
   const active = peutArreter(etat) || ['arret', 'question'].includes(etat.etape);
   signalerDeconnexion(session);
   if (!tache || !active) return;

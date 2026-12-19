@@ -86,6 +86,8 @@ export const TEXTES = {
   envoiEnCours: (nom, rang, total) => `Envoi de ${nom} (${rang}/${total})…`,
   envoiTermine: 'Projet envoyé : la carte a redémarré, son programme est en cours.',
   envoiAnnule: 'Envoi annulé : rien n’a été envoyé.',
+  // Libraries were written before.
+  envoiAnnuleProjet: 'Envoi annulé : aucun fichier du projet n’a été envoyé.',
   envoiArretDemande: 'Arrêt de l’envoi dès que le fichier en cours est terminé…',
   envoiArrete: 'Envoi arrêté.',
   envoiCompletSansRedemarrage:
@@ -220,7 +222,7 @@ export const TEXTES = {
   deconnecter: 'Déconnecter',
   aideEssayerTitre: 'Que fait « Essayer » ?',
   aideEssayer:
-    'Essayer lance le programme en mémoire : il disparaît au redémarrage de la carte. Essayer ne copie pas le projet dans les fichiers de la carte ; il y ajoute seulement, dans /flash/lib, les bibliothèques importées qui manquent, comme jacdac. Le programme peut aussi y écrire.',
+    'Essayer lance le programme en mémoire : il disparaît au redémarrage de la carte. Essayer ne copie pas le projet dans les fichiers de la carte ; il y installe ou met à jour seulement, dans /flash/lib, les bibliothèques importées, comme jacdac. Le programme peut aussi écrire dans les fichiers de la carte.',
   aideEssayerDonnees:
     'Si le projet contient un fichier .txt, .json ou .csv, le programme lit et écrit ses fichiers en mémoire, comme la console ensuite : un fichier écrit ainsi disparaît aussi au redémarrage.',
   reglesUdev: 'Linux : accès à la carte (wiki, nouvel onglet)',
@@ -744,10 +746,10 @@ export const TEXTES = {
 
   // The libraries installed with a program (src/carte/bibliotheques.mjs).
   bibliothequesReseau:
-    'Impossible de charger les bibliothèques : vérifier la connexion, puis réessayer.',
+    'Impossible de charger les bibliothèques : vérifier la connexion à Internet, puis réessayer.',
   // raison: one of the two others.
   bibliothequesIndisponibles: (noms, raison) =>
-    `Le programme importe ${noms.join(', ')}, à installer d’abord sur la carte. ${raison}`,
+    `Le programme importe ${noms.join(', ')}. ${raison}`,
   // After a deployment, in a page opened before it.
   bibliothequesMisAJour:
     'L’éditeur a été mis à jour depuis l’ouverture de cette page : la recharger pour installer les bibliothèques.',

@@ -223,7 +223,10 @@ for (const [action, agir] of [
     ecriture.resoudre();
     await arret;
     assert.equal((await action1).fin, 'arrete');
-    assert.equal(session.etat.message, annule);
+    assert.equal(
+      session.etat.message,
+      agir === essayerProjet ? TEXTES.essaiAnnule : TEXTES.envoiAnnuleProjet,
+    );
     // The file on its way ends; the next run writes the other one.
     assert.deepEqual([...repl.bibliotheques.keys()], ['jacdac.mpy']);
     assert.equal(lance(repl), false);
@@ -251,6 +254,27 @@ for (const [action, agir] of [
     attente.resoudre();
     assert.equal((await action1).fin, 'abandonne');
     assert.deepEqual(ecritures(repl), []);
+  });
+
+  test(`${action}: unplugged while the index is awaited`, async () => {
+    const attente = differee();
+    const { carte, dependances, repl, session } = preparer({
+      bibliotheques: {
+        pour: () => ({ liste: [], preparer: () => attente.promesse }),
+      },
+    });
+    const action1 = agir(JACDAC, dependances);
+    await jusqua(() => session.etat.etape === 'verification');
+    carte.etat = { ...carte.etat, connectee: false };
+    signalerPerte(session); // useCarte, when the board leaves
+    // At once, the index still awaited.
+    assert.equal(session.etat.etape, 'fini');
+    assert.equal(session.etat.message, null);
+    assert.equal(session.etat.erreur, TEXTES.actionPerdue);
+    attente.resoudre();
+    assert.equal((await action1).fin, 'abandonne');
+    assert.equal(session.etat.erreur, TEXTES.actionPerdue);
+    assert.deepEqual(repl.journal, []);
   });
 
   test(`${action}: unplugged during the install`, async () => {
@@ -286,6 +310,19 @@ for (const [action, agir] of [
     assert.deepEqual(repl.journal, []);
   });
 }
+
+test('Envoyer: files not replaced, the message says whether a library was written', async () => {
+  const { dependances, repl, session } = preparer({
+    fichiers: { 'main.py': 'ancien' },
+    reponse: 'non',
+  });
+  await envoyerSurCarte(JACDAC, dependances);
+  assert.deepEqual(ecritures(repl), ECRITURES);
+  assert.equal(session.etat.message, TEXTES.envoiAnnuleProjet);
+  await envoyerSurCarte(JACDAC, dependances);
+  assert.deepEqual(ecritures(repl), ECRITURES);
+  assert.equal(session.etat.message, TEXTES.envoiAnnule);
+});
 
 test('the list of the files, when it is known, gets the new folder before the program starts', async () => {
   const { dependances, repl, session } = preparer();

@@ -143,9 +143,10 @@ test('a project with its own jacdac.py installs nothing', async ({ page }) => {
   expect((await journal(page)).empreintes).toBe(0);
 });
 
-for (const [action, annule] of [
-  [TEXTES.essayer, TEXTES.essaiAnnule],
-  [TEXTES.envoyer, TEXTES.envoiAnnule],
+// annule: stopped before anything is written; interrompu: after some libraries.
+for (const [action, annule, interrompu] of [
+  [TEXTES.essayer, TEXTES.essaiAnnule, TEXTES.essaiAnnule],
+  [TEXTES.envoyer, TEXTES.envoiAnnule, TEXTES.envoiAnnuleProjet],
 ]) {
   test(`${action}: Arrêter during the install, then it completes`, async ({ page }) => {
     await ouvrir(page, { dureeEcriture: 300 });
@@ -154,7 +155,7 @@ for (const [action, annule] of [
     await expect(messages(page)).toContainText(INSTALLATION);
     await expect.poll(async () => (await journal(page)).ecritures.length).toBeGreaterThan(1);
     await bouton(page, TEXTES.arreter).click();
-    await expect(messages(page)).toContainText(annule);
+    await expect(messages(page)).toContainText(interrompu);
     const { codes, demarrages } = await journal(page);
     expect([codes.length, demarrages]).toEqual([0, 0]);
     expect((await installes(page)).length).toBeLessThan(jacdac.length);
@@ -242,18 +243,51 @@ for (const [action, annule] of [
     expect((await journal(page)).flashs).toHaveLength(1);
     expect(await installes(page)).toEqual(jacdac);
   });
-}
 
-test('Arrêter while the index never comes', async ({ page }) => {
-  await page.route(INDEX, () => {}); // no answer
-  await ouvrir(page);
-  await code(page).fill(PROGRAMME);
-  await bouton(page, TEXTES.essayer).click();
-  await expect(messages(page)).toContainText('Vérification de la carte…');
-  await bouton(page, TEXTES.arreter).click();
-  await expect(messages(page)).toContainText(TEXTES.essaiAnnule);
-  expect((await journal(page)).codes).toEqual([]);
-});
+  test(`${action}: Arrêter while the index never comes`, async ({ page }) => {
+    await page.route(INDEX, () => {}); // no answer
+    await ouvrir(page);
+    await code(page).fill(PROGRAMME);
+    await bouton(page, action).click();
+    await expect(messages(page)).toContainText('Vérification de la carte…');
+    await bouton(page, TEXTES.arreter).click();
+    await expect(messages(page)).toContainText(annule);
+    await expect(bouton(page, action)).toBeEnabled();
+    const { codes, demarrages, ecritures } = await journal(page);
+    expect([codes, demarrages, ecritures]).toEqual([[], 0, []]);
+  });
+
+  test(`${action}: unplugged while the index never comes`, async ({ page }) => {
+    await page.route(INDEX, () => {}); // no answer
+    await ouvrir(page);
+    await code(page).fill(PROGRAMME);
+    await bouton(page, action).click();
+    await expect(messages(page)).toContainText('Vérification de la carte…');
+    await page.evaluate(() => window.__carte.debrancher());
+    // Well before the limit of the request (10 s).
+    await expect(messages(page)).toContainText(TEXTES.actionPerdue, { timeout: 3000 });
+    await expect(pastille(page)).toHaveText(TEXTES.etatsCarte.deconnectee);
+    await expect(bouton(page, action)).toBeEnabled();
+  });
+
+  for (const [cas, reponse] of [
+    ['changed', { status: 200, body: 'another version' }],
+    ['removed', { status: 404, body: '' }],
+  ]) {
+    test(`${action}, files ${cas} by a deployment since the page opened`, async ({ page }) => {
+      const index = page.waitForResponse(INDEX);
+      await ouvrir(page);
+      await (await index).finished();
+      await page.route(FICHIERS, (r) => r.fulfill(reponse));
+      await code(page).fill(PROGRAMME);
+      await bouton(page, action).click();
+      await expect(messages(page)).toContainText('recharger la page');
+      const { codes, demarrages, ecritures } = await journal(page);
+      expect([codes, demarrages, ecritures]).toEqual([[], 0, []]);
+      expect(await flash(page)).toEqual({});
+    });
+  }
+}
 
 test('a Jacdac example: tried from its preview, then from the project opened', async ({ page }) => {
   await ouvrir(page, { dureeEcriture: 60 });

@@ -117,7 +117,7 @@ export async function envoyerSurCarte(projet, dependances, lancer) {
   let surCarte = noms;
 
   async function travail(outils) {
-    const { repl, jeton, changer, dire, noter, remplace, continuer } = outils;
+    const { repl, jeton, changer, dire, noter, remplace, continuer, texteAnnule } = outils;
     const ou = { projet: projet.id, carte: carte.numeroSerie };
     const envoyes = [];
     const bilan = () =>
@@ -159,7 +159,7 @@ export async function envoyerSurCarte(projet, dependances, lancer) {
         fichiers: remplaces,
       });
       if (remplace()) return null;
-      if (reponse !== 'oui') return { message: TEXTES.envoiAnnule };
+      if (reponse !== 'oui') return { message: texteAnnule() };
       changer({ etape: 'programme' });
     }
 

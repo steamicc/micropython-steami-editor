@@ -36,13 +36,14 @@ export async function relireListe({ repl, changer }, apres) {
 }
 
 // type: 'envoi', 'liste', 'lecture', 'suppression' or 'capture'.
-// travail({ repl, jeton, changer, dire, noter, remplace, continuer }) gives
+// travail({ repl, jeton, changer, dire, noter, remplace, continuer, texteAnnule }) gives
 // { message } or { erreur }, shown at the end; { programme } when a program was
 // followed (see redemarrerEtSuivre); { boucle } when it restarts in a loop; nothing when it was stopped. An error it
 // throws is shown.
 // installer: offers to install MicroPython when it is missing or too old. The
 // files of an older one can be read without it, and must be, to save them.
 // projet: the one that is sent; the libraries it imports are installed first.
+// texteAnnule(): what to say of a send given up before any file of the project.
 // Gives { fin, valeur }, valeur being the one of travail.
 export async function lancerTache(
   { type, travail, projet = null, installer = false, vider = false },
@@ -67,6 +68,8 @@ export async function lancerTache(
   let jeton = null;
   let valeur = null;
   let sansReponse = false;
+  let bibliothequesEcrites = false;
+  const texteAnnule = () => (bibliothequesEcrites ? TEXTES.envoiAnnuleProjet : TEXTES.envoiAnnule);
 
   async function executer(repl) {
     const changer = (partie) => session.changer(jeton, partie);
@@ -81,6 +84,7 @@ export async function lancerTache(
         noter: (partie) => changer({ tache: { ...session.etat.tache, ...partie } }),
         remplace,
         continuer: () => !remplace() && !session.arretDemande(jeton),
+        texteAnnule,
       });
     } catch (err) {
       if (err?.name === 'ArretDemande') return { erreur: null, arrete: true };
@@ -113,7 +117,15 @@ export async function lancerTache(
     obtenirRepl: {
       value(creer) {
         const repl = session.obtenirRepl(creer);
-        const facade = { ...repl, executer: () => executer(repl) };
+        const facade = {
+          ...repl,
+          // travail has the REPL itself: only the libraries are written by this one.
+          ecrireFichier(...args) {
+            bibliothequesEcrites = true;
+            return repl.ecrireFichier(...args);
+          },
+          executer: () => executer(repl),
+        };
         // "dev" is never out of date.
         if (!installer) facade.lireVersion = async () => 'dev';
         return facade;
@@ -139,7 +151,7 @@ export async function lancerTache(
   // Arrêter during the install of the libraries (arreterEssai lets the file on its
   // way end): the package leaves what to show to the one that stopped it.
   if (fin === 'arrete' && session.etat.etape === 'dependances') {
-    session.changer(jeton, { etape: 'fini', message: TEXTES.envoiAnnule, erreur: null });
+    session.changer(jeton, { etape: 'fini', message: texteAnnule(), erreur: null });
   }
   // Its message speaks of a run.
   if (fin === 'prise' && type === 'envoi') session.changer(jeton, { erreur: TEXTES.envoiPrise });
