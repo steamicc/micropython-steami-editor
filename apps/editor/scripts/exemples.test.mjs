@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, readdir, rm, stat } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -7,6 +7,7 @@ import { strToU8, zipSync } from 'fflate';
 import {
   GROUPES,
   construireCatalogue,
+  empreinteScript,
   groupeExemple,
   lireEnTete,
   preparerExemples,
@@ -49,8 +50,10 @@ function avecDebut(autres = {}) {
   return archive({ ...base, ...autres });
 }
 
+const FIRMWARE = { version: 'v0.75.0', sha256: 'a'.repeat(64) };
+
 const construire = (octets, pages = {}) =>
-  construireCatalogue({ archive: octets, pages, version: 'v1.38.0' });
+  construireCatalogue({ archive: octets, pages, version: 'v1.38.0', firmware: FIRMWARE.version });
 
 test('a title loses its group prefix, the wording of an activity and the final period', () => {
   assert.equal(lireEnTete(programme('Écran : la montre.'), 'ecran/montre').titre, 'La montre');
@@ -312,6 +315,8 @@ test('a path outside examples/, a malformed id or a malformed file name is an er
     'examples/io/main.py': /unexpected path.*io\/main\.py/,
     'examples/io/a/mauvais nom.py': /invalid file name.*mauvais nom/,
     'examples/io/a/.cache.py': /invalid file name.*\.cache/,
+    'examples/io/a/boot.py': /boot\.py is not allowed.*io\/a/,
+    'examples/io/a/Boot.py': /boot\.py is not allowed.*io\/a/,
   };
   for (const [nom, message] of Object.entries(cas)) {
     assert.throws(() => construire(avecDebut({ [nom]: programme('A : b.') })), message, nom);
@@ -328,6 +333,23 @@ test('an example without a docstring is an error that names it', () => {
     () => construire(avecDebut({ 'examples/io/vide/main.py': 'print(1)\n' })),
     /io\/vide.*docstring/,
   );
+});
+
+test('an example that needs a firmware newer than the pinned one is an error that names it', () => {
+  const avec = (firmware) =>
+    construire(
+      avecDebut({
+        'examples/io/neuf/main.py': `"""IO : neuf.\n\nFirmware STeaMi\nMicroPython ${firmware} ou plus récent.\n"""\n`,
+      }),
+    );
+  for (const firmware of ['v0.75.1', 'v0.100.0', 'v1.0.0']) {
+    assert.throws(
+      () => avec(firmware),
+      (e) => e.message.startsWith('io/neuf: ') && e.message.includes(`${firmware}, `),
+      firmware,
+    );
+  }
+  for (const firmware of ['v0.75.0', 'v0.74.10', 'v0.9.0']) assert.ok(avec(firmware));
 });
 
 test('two examples of a group with the same title are an error', () => {
@@ -386,7 +408,13 @@ async function dossierTemporaire(t) {
 test('the archive is downloaded, checked and written as one json per example', async (t) => {
   const dossier = await dossierTemporaire(t);
   const { recuperer, appels } = fauxFetch(ZIP);
-  const r = await preparerExemples({ epinglage: EPINGLAGE, pages: {}, dossier, recuperer });
+  const r = await preparerExemples({
+    epinglage: EPINGLAGE,
+    firmware: FIRMWARE,
+    pages: {},
+    dossier,
+    recuperer,
+  });
   assert.deepEqual(r, { telecharge: true });
   assert.deepEqual(appels, [urlExemples('v1.38.0')]);
   const index = JSON.parse(await readFile(join(dossier, 'index.json'), 'utf8'));
@@ -400,13 +428,20 @@ test('the archive is downloaded, checked and written as one json per example', a
 test('a sha256 that differs is refused and the folder is left as it was', async (t) => {
   const dossier = await dossierTemporaire(t);
   const bon = fauxFetch(ZIP);
-  await preparerExemples({ epinglage: EPINGLAGE, pages: {}, dossier, recuperer: bon.recuperer });
+  await preparerExemples({
+    epinglage: EPINGLAGE,
+    firmware: FIRMWARE,
+    pages: {},
+    dossier,
+    recuperer: bon.recuperer,
+  });
   const avant = await readFile(join(dossier, 'index.json'), 'utf8');
   const mauvais = fauxFetch(Buffer.from('autre chose'));
   await assert.rejects(
     preparerExemples({
       epinglage: { ...EPINGLAGE, version: 'v1.39.0' },
       pages: {},
+      firmware: FIRMWARE,
       dossier,
       recuperer: mauvais.recuperer,
     }),
@@ -420,7 +455,7 @@ test('a first download that fails leaves no folder', async (t) => {
   const dossier = await dossierTemporaire(t);
   const { recuperer } = fauxFetch(Buffer.alloc(0), 404);
   await assert.rejects(
-    preparerExemples({ epinglage: EPINGLAGE, pages: {}, dossier, recuperer }),
+    preparerExemples({ epinglage: EPINGLAGE, firmware: FIRMWARE, pages: {}, dossier, recuperer }),
     /404/,
   );
   await assert.rejects(stat(dossier));
@@ -432,6 +467,7 @@ test('a catalogue error leaves the folder as it was', async (t) => {
   await preparerExemples({
     epinglage: EPINGLAGE,
     pages: {},
+    firmware: FIRMWARE,
     dossier,
     recuperer: fauxFetch(ZIP).recuperer,
   });
@@ -441,6 +477,7 @@ test('a catalogue error leaves the folder as it was', async (t) => {
     preparerExemples({
       epinglage: { version: 'v1.39.0', sha256: empreinte(mauvais) },
       pages: {},
+      firmware: FIRMWARE,
       dossier,
       recuperer: fauxFetch(mauvais).recuperer,
     }),
@@ -456,6 +493,7 @@ test('a folder that is already right downloads nothing', async (t) => {
   await preparerExemples({
     epinglage: EPINGLAGE,
     pages: {},
+    firmware: FIRMWARE,
     dossier,
     recuperer: fauxFetch(ZIP).recuperer,
   });
@@ -463,6 +501,7 @@ test('a folder that is already right downloads nothing', async (t) => {
   const r = await preparerExemples({
     epinglage: EPINGLAGE,
     pages: {},
+    firmware: FIRMWARE,
     dossier,
     recuperer: hors.recuperer,
   });
@@ -472,7 +511,7 @@ test('a folder that is already right downloads nothing', async (t) => {
 
 test('a changed pages file or a changed script rebuilds the folder', async (t) => {
   const dossier = await dossierTemporaire(t);
-  const base = { epinglage: EPINGLAGE, dossier };
+  const base = { epinglage: EPINGLAGE, firmware: FIRMWARE, dossier };
   await preparerExemples({ ...base, pages: {}, recuperer: fauxFetch(ZIP).recuperer });
 
   const autres = fauxFetch(ZIP);
@@ -492,6 +531,36 @@ test('a changed pages file or a changed script rebuilds the folder', async (t) =
   const encore = fauxFetch(ZIP);
   await preparerExemples({ ...base, pages, script: 'autre version', recuperer: encore.recuperer });
   assert.equal(encore.appels.length, 0);
+});
+
+test('a changed firmware pin checks the examples again', async (t) => {
+  const dossier = await dossierTemporaire(t);
+  const base = { epinglage: EPINGLAGE, pages: {}, dossier };
+  await preparerExemples({ ...base, firmware: FIRMWARE, recuperer: fauxFetch(ZIP).recuperer });
+  const ancien = { ...FIRMWARE, version: 'v0.62.0' };
+  await assert.rejects(
+    preparerExemples({ ...base, firmware: ancien, recuperer: fauxFetch(ZIP).recuperer }),
+    /needs the firmware v0\.63\.3/,
+  );
+});
+
+test('the hash of the script follows it and the files it imports', async (t) => {
+  const racine = await mkdtemp(join(tmpdir(), 'exemples-'));
+  t.after(() => rm(racine, { recursive: true, force: true }));
+  const script = join(racine, 'script.mjs');
+  const regles = join(racine, 'regles.mjs');
+  await writeFile(
+    script,
+    "import { join } from 'node:path';\nimport {\n  A,\n} from './regles.mjs';\n",
+  );
+  await writeFile(regles, 'export const A = 1;\n');
+  const avant = empreinteScript(script);
+  assert.equal(empreinteScript(script), avant);
+  await writeFile(regles, 'export const A = 2;\n');
+  const apres = empreinteScript(script);
+  assert.notEqual(apres, avant);
+  await writeFile(script, "import { A } from './regles.mjs';\n");
+  assert.notEqual(empreinteScript(script), apres);
 });
 
 test('a malformed pin is refused', () => {

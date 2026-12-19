@@ -15,6 +15,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { strFromU8, unzipSync } from 'fflate';
 import { FORMAT_INDEX, indexValide } from '../src/exemples/catalogue.mjs';
+import { estDemarrage } from '../src/projet/projet.mjs';
 import { ID, SITE_WIKI, URL_WIKI } from './pages-exemples.mjs';
 import {
   dejaLa,
@@ -200,6 +201,25 @@ export function lireEnTete(source, id) {
   };
 }
 
+// The highest firmware that the docstring asks for (« Firmware STeaMi MicroPython
+// vX.Y.Z ou plus récent »), or null.
+function firmwareDemande(source) {
+  const texte = paragraphes(source).join('\n');
+  const versions = [...texte.matchAll(/Firmware STeaMi MicroPython (v\d+\.\d+\.\d+)/g)];
+  return (
+    versions
+      .map((m) => m[1])
+      .sort(comparerVersions)
+      .at(-1) ?? null
+  );
+}
+
+// Two versions vX.Y.Z, for sort().
+function comparerVersions(a, b) {
+  const [x, y] = [a, b].map((v) => v.slice(1).split('.').map(Number));
+  return x[0] - y[0] || x[1] - y[1] || x[2] - y[2];
+}
+
 // --- Catalogue ---------------------------------------------------------------
 
 const LIEN_ACCUEIL = { url: URL_WIKI, page: 'MicroPython', site: SITE_WIKI };
@@ -228,6 +248,9 @@ function lireArchive(octets) {
     if (!NOM_FICHIER.test(segments[3])) {
       throw new Error(`invalid file name in the archive: ${nom}`);
     }
+    if (estDemarrage(segments[3])) {
+      throw new Error(`boot.py is not allowed in a project of the editor: ${nom}`);
+    }
     if (segments[3] === 'main-vittascience.py') continue;
     (exemples[id] ??= {})[segments[3]] = strFromU8(contenu);
   }
@@ -235,9 +258,10 @@ function lireArchive(octets) {
 }
 
 // archive: the bytes of the zip; pages: { [id]: { url, page, site, confirmation?,
-// essai? } } (pages-exemples.json). Returns { index, exemples }: exemples maps each
+// essai? } } (pages-exemples.json); firmware: the version that the editor installs,
+// which must be enough for every example. Returns { index, exemples }: exemples maps each
 // id to { id, fichiers: [{ nom, contenu }] }.
-export function construireCatalogue({ archive, pages, version }) {
+export function construireCatalogue({ archive, pages, version, firmware }) {
   const sources = lireArchive(archive);
   const exemples = new Map();
   const liste = [];
@@ -246,6 +270,12 @@ export function construireCatalogue({ archive, pages, version }) {
     if (!('main.py' in fichiers)) continue;
     const entete = lireEnTete(fichiers['main.py'], id);
     if (!entete.titre) throw new Error(`${id}: no docstring in main.py`);
+    const demande = firmwareDemande(fichiers['main.py']);
+    if (demande && comparerVersions(demande, firmware) > 0) {
+      throw new Error(
+        `${id}: needs the firmware ${demande}, newer than the pinned ${firmware} (epinglage/firmware.json)`,
+      );
+    }
     const noms = [
       'main.py',
       ...Object.keys(fichiers)
@@ -296,18 +326,27 @@ export function construireCatalogue({ archive, pages, version }) {
 
 // --- The folder --------------------------------------------------------------
 
-// Hash of this script: the output depends on its rules, not only on the pin.
-const SCRIPT = empreinte(readFileSync(fileURLToPath(import.meta.url)));
+// Hash of a script and of the files that it imports itself: the output depends on
+// their rules and constants, not only on the pin. Not further: the texts of the
+// interface, imported by these files, change nothing here.
+export function empreinteScript(chemin) {
+  const source = readFileSync(chemin);
+  const importes = [...source.toString().matchAll(/^(?:import\b.*|\}) from '(\.[^']+)';$/gm)];
+  const autres = importes.map((m) => empreinte(readFileSync(join(dirname(chemin), m[1]))));
+  return empreinte([empreinte(source), ...autres].join('\n'));
+}
+const SCRIPT = empreinteScript(fileURLToPath(import.meta.url));
 
 const json = (valeur) => JSON.stringify(valeur);
 
 // Puts the catalogue of the pinned release in dossier. The folder says what it
-// was built from (marque.json: the pin, pages and script, hashed together), so
+// was built from (marque.json: the pins, pages and script, hashed together), so
 // it is rebuilt, and the archive downloaded, only when one of them changed.
 // Returns { telecharge }. Throws when the download fails, when the sha256
 // differs or when the archive is refused (the folder is left as it was).
 export async function preparerExemples({
   epinglage,
+  firmware,
   pages,
   dossier,
   recuperer = fetch,
@@ -316,17 +355,25 @@ export async function preparerExemples({
   ecrire,
 }) {
   const pin = lireEpinglage(epinglage, 'exemples.json');
+  const { version: installe } = lireEpinglage(firmware);
   const nom = `examples ${pin.version}`;
-  const marque = texteJson({ marque: empreinte(json({ ...pin, pages, script })) });
+  const marque = texteJson({
+    marque: empreinte(json({ ...pin, firmware: installe, pages, script })),
+  });
   if (await dejaLa(dossier, { 'marque.json': marque })) {
-    journal(`${nom}: already there, built from the same pin, pages and script`);
+    journal(`${nom}: already there, built from the same pins, pages and script`);
     return { telecharge: false };
   }
   const octets = await telecharger(urlExemples(pin.version), pin.sha256, nom, {
     recuperer,
     journal,
   });
-  const { index, exemples } = construireCatalogue({ archive: octets, pages, version: pin.version });
+  const { index, exemples } = construireCatalogue({
+    archive: octets,
+    pages,
+    version: pin.version,
+    firmware: installe,
+  });
   const fichiers = { 'index.json': `${json(index)}\n`, 'marque.json': marque };
   for (const [id, exemple] of exemples) fichiers[`${id}.json`] = `${json(exemple)}\n`;
   await remplacerDossier(dossier, fichiers, ecrire);
@@ -341,6 +388,7 @@ async function lireJson(nom) {
 async function principal() {
   await preparerExemples({
     epinglage: await lireJson('exemples.json'),
+    firmware: await lireJson('firmware.json'),
     pages: await lireJson('pages-exemples.json'),
     dossier: join(RACINE, 'public', 'exemples'),
     journal: (ligne) => console.log(`exemples: ${ligne}`),
