@@ -174,7 +174,12 @@ test('without a dot: the names of the program, Python, after two letters', () =>
 
 test('an exception is offered where it is caught or raised only', () => {
   const connue = (code) => labels(DEBUT + code)?.includes('ValueError') ?? false;
-  for (const code of ['raise Val|', 'try:\n    pass\nexcept Val|', 'except (OSError, Val|']) {
+  for (const code of [
+    'raise Val|',
+    'if x: raise Val|',
+    'try:\n    pass\nexcept Val|',
+    'except (OSError, Val|',
+  ]) {
     assert.ok(connue(code), code);
   }
   for (const code of ['x = val|', 'print(val|']) assert.ok(!connue(code), code);
@@ -219,6 +224,8 @@ test('accepting in a word replaces all of it, and keeps its parentheses', () => 
   assert.equal(accepter(`${DEBUT}distance.re|ad()`, 'read'), 'distance.read()|');
   assert.equal(accepter(`${DEBUT}distance.|cm()`, 'read'), 'distance.read()|');
   assert.equal(accepter(`${DEBUT}x = di|stance`, 'distance'), 'x = distance|');
+  // Just before another word: this one stays.
+  assert.equal(accepter(`${DEBUT}x = di|valeur`, 'distance'), 'x = distance|valeur');
   // Not in a word yet.
   assert.equal(accepter(`${DEBUT}x = |led`, 'distance'), 'x = distance|led');
 });

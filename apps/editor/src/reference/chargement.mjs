@@ -1,11 +1,12 @@
 // Loads the help on the API apart from the page: the editor is usable before, and
 // without it when it fails.
 //
-// creerChargeurAide(...).charger() -> { survol, saisie } of aide.mjs, or null when it
-//   could not be loaded: the next call tries again, unless aide.mjs itself did not come
-//   (a browser keeps the failure of an import until the page is reloaded).
-//   Simultaneous calls share one request. importer gives the module aide.mjs; base is the address of the folder of
-//   api.json, final slash included.
+// creerChargeurAide(...).charger() -> what creerAide(api) of aide.mjs gives, the function
+//   (fichiers, figee) -> extensions, or null when it could not be loaded: the next call
+//   tries again, unless aide.mjs itself did not come (a browser keeps the failure of an
+//   import until the page is reloaded). Simultaneous calls share one request. importer
+//   gives the module aide.mjs; base is the address of the folder of api.json, final slash
+//   included.
 export function creerChargeurAide({
   base,
   importer,

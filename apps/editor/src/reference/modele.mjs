@@ -129,7 +129,7 @@ for (const fiche of FICHES.filter((f) => f.module)) {
 const PLACES = new Map([...DECRITS.values()].map((decrit, i) => [decrit, i]));
 
 // Not in the cards, which show them one by one: the usual order.
-const COULEURS = ['BLUE', 'GREEN', 'RED'];
+const COULEURS = ['RED', 'GREEN', 'BLUE'];
 
 const propre = (objet, nom) => (objet && Object.hasOwn(objet, nom) ? objet[nom] : null);
 
@@ -149,7 +149,7 @@ export function membres(api, module, classe) {
       phrase: decrit?.phrase ?? commune ?? null,
       detail: decrit?.detail ?? null,
       rang,
-      place: decrit ? PLACES.get(decrit) : -COULEURS.indexOf(nom),
+      place: decrit ? PLACES.get(decrit) : COULEURS.indexOf(nom),
       parametres: (parametres ?? []).map(parametre),
     };
   };

@@ -175,7 +175,7 @@ function optionsA(etat, position, mot, api, explicite) {
   if (mot && (noeud.name !== 'VariableName' || estNouveau(noeud))) return null;
   return nomsDuProgramme(etat, position, api, {
     seul: mot !== '' && sansAppel(noeud),
-    exceptions: /^\s*(except|raise)\b/.test(ligne.text.slice(0, position - ligne.from)),
+    exceptions: /(^|:)\s*(except|raise)\b/.test(ligne.text.slice(0, position - ligne.from)),
   });
 }
 
@@ -196,8 +196,13 @@ export function insertion(etat, option, de, a) {
   const { label, appel, parametres } = option;
   const ligne = etat.doc.lineAt(a);
   const suite = ligne.text.slice(a - ligne.from);
-  const dansUnMot = de < a || etat.sliceDoc(de - 1, de) === '.';
-  const reste = dansUnMot ? suite.match(/^[\w\u00a1-\uffff]*/)[0].length : 0;
+  // The rest of the word goes after a dot or when it belongs to this name, but stays
+  // when the student writes just before it: pri|valeur.
+  const fin = suite.match(/^[\w\u00a1-\uffff]*/)[0];
+  const entier = (etat.sliceDoc(de, a) + fin).toLowerCase();
+  const remplace =
+    etat.sliceDoc(de - 1, de) === '.' || (de < a && label.toLowerCase().startsWith(entier));
+  const reste = remplace ? fin.length : 0;
   const apres = suite.slice(reste);
   const ajoute = appel && !/^\s*\(/.test(apres);
   const vide = appel && apres.startsWith('()');
