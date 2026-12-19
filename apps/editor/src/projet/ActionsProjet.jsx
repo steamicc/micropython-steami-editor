@@ -12,6 +12,13 @@ import {
 import { dateRelative } from './dateRelative.mjs';
 import { encoderPartage, ErreurPartage, LIMITE_LIEN, lireLienDeAdresse } from './partage.mjs';
 import { Modale } from '../code/Dialogues.jsx';
+import {
+  CopiesRestantes,
+  DialoguePartage,
+  DialogueSuppression,
+  partage,
+  useCopiesSupprimees,
+} from '../partage/DialoguePartage.jsx';
 import { telechargerOctets } from '../telechargement.mjs';
 
 // Downloads the project: main.py alone as a .py, otherwise a .zip.
@@ -79,6 +86,9 @@ function ListeProjets({
   const [refus, setRefus] = useState(null);
   // One row at a time asks for a confirmation.
   const [confirmation, setConfirmation] = useState(null);
+  // A project shared by short links asks in a dialog of its own: { id, nom, bilan }.
+  const [partages, setPartages] = useState(null);
+  const copies = useCopiesSupprimees();
   const champ = useRef(null);
   const titre = useRef(null);
 
@@ -96,9 +106,16 @@ function ListeProjets({
     requestAnimationFrame(() => document.getElementById(idSupprimer(id))?.focus());
   }
 
-  async function supprimer(id) {
+  async function demander(id) {
+    const bilan = partage && (await copies.bilan(id));
+    if (bilan) setPartages({ id, nom: projets.find((p) => p.id === id).nom, bilan });
+    else setConfirmation(id);
+  }
+
+  async function supprimer(id, avecCopies = false) {
     setRefus(null);
     setConfirmation(null);
+    setPartages(null);
     let resultat;
     try {
       resultat = await supprimerProjet(id);
@@ -106,6 +123,7 @@ function ListeProjets({
       resultat = 'occupe';
     }
     if (resultat !== 'ok') setRefus(REFUS_SUPPRESSION[resultat] ?? TEXTES.operationEchouee);
+    else copies.apres(id, avecCopies);
     setProjets(await listerProjets());
     // The row is gone: the focus goes to the heading of the list.
     titre.current?.focus();
@@ -132,7 +150,7 @@ function ListeProjets({
                   affiche={p.id === idAffiche}
                   confirmation={confirmation === p.id}
                   onOuvrir={onChoisir}
-                  onDemander={setConfirmation}
+                  onDemander={demander}
                   onAnnuler={() => annuler(p.id)}
                   onSupprimer={supprimer}
                 />
@@ -143,6 +161,15 @@ function ListeProjets({
             <p className="dialogue-erreur" role="alert">
               {refus}
             </p>
+          )}
+          <CopiesRestantes restes={copies.restes} onReessayer={copies.reessayer} />
+          {partages && (
+            <DialogueSuppression
+              nom={partages.nom}
+              bilan={partages.bilan}
+              onSupprimer={(avecCopies) => supprimer(partages.id, avecCopies)}
+              onFermer={() => setPartages(null)}
+            />
           )}
           <div className="projets-fichier">
             <button
@@ -245,6 +272,7 @@ export function ActionsProjet({
 }) {
   const [liste, setListe] = useState(false);
   const [quitter, setQuitter] = useState(null); // { action, apres }
+  const [partageOuvert, setPartageOuvert] = useState(false);
 
   async function changer(action, apres, { siOccupe, siAnnule } = {}) {
     try {
@@ -425,7 +453,7 @@ export function ActionsProjet({
           icone="partager"
           nom={TEXTES.partagerLien}
           disabled={sansProjet}
-          onClick={partager}
+          onClick={partage ? () => setPartageOuvert(true) : partager}
         />
       </nav>
       {liste && (
@@ -439,6 +467,13 @@ export function ActionsProjet({
             if (id !== projet?.id) changer((options) => ouvrirProjet(id, options));
           }}
           onFermer={() => setListe(false)}
+        />
+      )}
+      {partageOuvert && projet && (
+        <DialoguePartage
+          projet={projet}
+          onEnregistrer={() => telecharger(projet)}
+          onFermer={() => setPartageOuvert(false)}
         />
       )}
       {quitter && (
