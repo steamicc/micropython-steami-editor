@@ -5,6 +5,8 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { lireReglagePartage, lireReglagePartageFichier } from './partage.mjs';
 
+const sansAvis = () => {};
+
 const VIDE = { adresse: null, responsable: null, contact: null, joursJournaux: null };
 const REMPLI = {
   adresse: 'https://partage.steami.cc',
@@ -15,8 +17,6 @@ const REMPLI = {
 
 test('empty setting: the service is closed', () => {
   assert.equal(lireReglagePartage(VIDE), null);
-  assert.equal(lireReglagePartage({}), null);
-  assert.equal(lireReglagePartage(undefined), null);
   assert.equal(lireReglagePartage({ ...VIDE, adresse: '' }), null);
 });
 
@@ -24,8 +24,19 @@ test('complete setting is returned as is', () => {
   assert.deepEqual(lireReglagePartage(REMPLI), REMPLI);
 });
 
-test('an unknown field is ignored, the four are returned', () => {
-  assert.deepEqual(lireReglagePartage({ ...REMPLI, autre: 1 }), REMPLI);
+test('a setting that is not an object is an error', () => {
+  for (const v of [undefined, null, [], 'x', 3]) {
+    assert.throws(() => lireReglagePartage(v), /object/, String(v));
+  }
+});
+
+test('an unknown or a missing field is an error that names it', () => {
+  assert.throws(() => lireReglagePartage({ ...REMPLI, autre: 1 }), /autre/);
+  assert.throws(() => lireReglagePartage({ ...VIDE, adrese: 'x' }), /adrese/);
+  const sans = { ...REMPLI };
+  delete sans.contact;
+  assert.throws(() => lireReglagePartage(sans), /contact/);
+  assert.throws(() => lireReglagePartage({}), /adresse/);
 });
 
 for (const champ of ['responsable', 'contact', 'joursJournaux']) {
@@ -42,8 +53,14 @@ for (const champ of ['responsable', 'contact', 'joursJournaux']) {
 }
 
 test('joursJournaux must be a positive integer', () => {
-  for (const v of [0, -1, 1.5, '7', NaN]) {
+  for (const v of [0, -1, 1.5, '7', NaN, 366, 1000]) {
     assert.throws(() => lireReglagePartage({ ...REMPLI, joursJournaux: v }), /joursJournaux/);
+  }
+});
+
+test('joursJournaux: 1 and 365 are accepted', () => {
+  for (const v of [1, 365]) {
+    assert.equal(lireReglagePartage({ ...REMPLI, joursJournaux: v }).joursJournaux, v);
   }
 });
 
@@ -75,17 +92,41 @@ test('address: an origin only, without a final slash', () => {
   }
 });
 
-test('the file of the setting is read, PARTAGE_REGLAGE replaces it', async () => {
+test('the file of the setting is read, PARTAGE_REGLAGE replaces it and warns', async () => {
   const dossier = await mkdtemp(join(tmpdir(), 'partage-'));
   try {
     const essai = join(dossier, 'essai.json');
     await writeFile(essai, JSON.stringify(REMPLI));
-    assert.deepEqual(lireReglagePartageFichier({ PARTAGE_REGLAGE: essai }), REMPLI);
-    // Without the variable: the pinned file, closed in the repository.
-    assert.equal(lireReglagePartageFichier({}), null);
+    const avis = [];
+    const env = { PARTAGE_REGLAGE: essai };
+    assert.deepEqual(
+      lireReglagePartageFichier(env, (m) => avis.push(m)),
+      REMPLI,
+    );
+    assert.equal(avis.length, 1);
+    assert.match(avis[0], /PARTAGE_REGLAGE/);
+    // Without the variable: the pinned file, closed in the repository, no warning.
+    assert.equal(
+      lireReglagePartageFichier({}, (m) => avis.push(m)),
+      null,
+    );
+    assert.equal(avis.length, 1);
     await writeFile(essai, '{ pas du json');
-    assert.throws(() => lireReglagePartageFichier({ PARTAGE_REGLAGE: essai }), /essai\.json/);
+    assert.throws(() => lireReglagePartageFichier(env, sansAvis), /essai\.json/);
   } finally {
     await rm(dossier, { recursive: true, force: true });
   }
+});
+
+test('PARTAGE_REGLAGE is refused in a workflow other than CI', () => {
+  const env = (GITHUB_WORKFLOW) => ({
+    PARTAGE_REGLAGE: '/nulle/part.json',
+    GITHUB_ACTIONS: 'true',
+    GITHUB_WORKFLOW,
+  });
+  for (const w of ['Deploy', 'Release', undefined]) {
+    assert.throws(() => lireReglagePartageFichier(env(w), sansAvis), /PARTAGE_REGLAGE/, String(w));
+  }
+  // CI (the trials) gets past the guard: the error is then about the missing file.
+  assert.throws(() => lireReglagePartageFichier(env('CI'), sansAvis), /part\.json: unreadable/);
 });

@@ -190,14 +190,17 @@ not verified yet is marked **to verify**. In this order:
     `https://partage.steami.cc`: https, no final `/`, no path); `responsable`, the name of the data
     controller, shown on the information page; `contact`, an e-mail address (or an https address)
     for questions and deletion requests, shown there too; `joursJournaux`, how many days the
-    technical logs of the host are kept (a whole number, from step 9). All four are filled together
+    technical logs of the host are kept (a whole number from 1 to 365, from step 9). All four are filled together
     (the build fails and names the empty one); all four empty means closed. When it is open, the
     build also emits the page `partage-et-donnees.html`.
 14. **Trial**: create a link in the editor, open it in a private window, delete it with its token,
     report-and-delete another with `supprimer.mjs`. Check the bucket. Then read the logs of the
     platform, **to verify** what it writes on its own (requests, addresses, paths): the service itself
     writes no address and no copy number. If the platform does, find out how to turn it off, or say
-    so in the privacy text.
+    so in the privacy text. Also check, against the real logs, the sentence of the
+    information page that says the host's logs can hold the IP address and the number of the copy,
+    never the link nor the program: correct the page (`apps/editor/src/partage/page.mjs`) if the
+    real logs differ, **before the opening**.
 15. **Going back**: empty `apps/editor/epinglage/partage.json` (the editor offers the long link
     again, nothing else changes), then scale the container to 0. Copies stay in the bucket until
     they expire or are deleted; delete the bucket to erase them all.

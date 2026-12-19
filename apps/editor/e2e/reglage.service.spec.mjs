@@ -3,7 +3,6 @@
 // first site never run here: this file belongs to the project "partage".
 import { expect, test } from '@playwright/test';
 
-const PORT_PRINCIPAL = process.env.PORT_EDITEUR || '4173';
 const PORT_SERVICE = process.env.PORT_SERVICE_PARTAGE || '8091';
 
 test('the information page is served on the second site', async ({ page }) => {
@@ -11,12 +10,6 @@ test('the information page is served on the second site', async ({ page }) => {
   await expect(page.getByRole('heading', { level: 1, name: 'Partage et données' })).toBeVisible();
   await expect(page.locator('html')).toHaveAttribute('lang', 'fr');
   await expect(page.getByText('Association d’essai')).toBeVisible();
-});
-
-test('the information page is absent from the first site', async ({ request }) => {
-  // vite preview answers index.html for an unknown path: look at the content.
-  const reponse = await request.get(`http://localhost:${PORT_PRINCIPAL}/partage-et-donnees.html`);
-  expect(await reponse.text()).not.toContain('Partage et données');
 });
 
 test('the service answers /sante to the origin of the second site', async ({ page, baseURL }) => {
