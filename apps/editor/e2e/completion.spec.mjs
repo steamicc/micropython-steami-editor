@@ -337,6 +337,9 @@ test('each file has the help, also when it was shown before the help came', asyn
   await code(page).click();
   await page.keyboard.type('import ran');
   await expect(choix(page)).toHaveText('random');
+  // Closed by hand: closed by the blur, it goes late and can take the next list with it.
+  await page.keyboard.press('Escape');
+  await expect(liste(page)).toHaveCount(0);
   // main.py kept its state, and its undo history.
   await page.getByRole('tab', { name: 'main.py' }).click();
   await expect(liste(page)).toHaveCount(0);
