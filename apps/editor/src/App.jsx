@@ -810,6 +810,7 @@ function VueEditeur({ etatProjet, vus, onVus }) {
                   erreur={erreurAffichee}
                   onVoir={voirLigne}
                   enCours={programme}
+                  essayer={apercu ? TEXTES.exempleEssayer : TEXTES.essayer}
                   onEffacer={liaison.effacerConsole}
                   saisie={{ etat: etatSaisie, ...liaison.saisie }}
                 />
@@ -843,6 +844,8 @@ function VueEditeur({ etatProjet, vus, onVus }) {
               statut={statut}
               boutons={boutons}
               urlFirmware={URLS.firmware}
+              aide={prefs.aideEssayer}
+              onAide={(aideEssayer) => changer({ ...prefs, aideEssayer })}
               onConnecter={liaison.connecter}
               onDeconnecter={liaison.deconnecter}
             />

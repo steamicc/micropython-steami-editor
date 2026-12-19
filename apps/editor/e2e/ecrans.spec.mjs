@@ -19,10 +19,14 @@ const lignesCode = (page) =>
 // One line of header, nothing out of it nor over something else.
 async function verifierBandeau(page) {
   const r = await page.locator('.bandeau').evaluate((bandeau) => {
-    const boites = [...bandeau.querySelectorAll('.marque, button, .projet-note, .etat-carte')].map(
-      (e) => e.getBoundingClientRect(),
+    // The note is inside the button of the name.
+    const boites = [...bandeau.querySelectorAll('.marque, button, .etat-carte')].map((e) =>
+      e.getBoundingClientRect(),
     );
+    const projet = bandeau.querySelector('.projet').getBoundingClientRect();
+    const note = bandeau.querySelector('.projet-note').getBoundingClientRect();
     return {
+      noteDehors: note.left < projet.left || note.right > projet.right,
       hauteur: bandeau.getBoundingClientRect().height,
       dehors: boites.some((b) => b.left < 0 || b.right > window.innerWidth || b.width === 0),
       melees: boites.slice(1).some((b, i) => b.left < boites[i].right),
@@ -33,7 +37,7 @@ async function verifierBandeau(page) {
     };
   });
   expect(r.hauteur).toBeLessThanOrEqual(57);
-  expect(r).toMatchObject({ dehors: false, melees: false, coupes: [] });
+  expect(r).toMatchObject({ noteDehors: false, dehors: false, melees: false, coupes: [] });
 }
 
 // Every button can be seen whole, once scrolled to.
@@ -77,7 +81,7 @@ for (const [width, height] of [
       const nom = bouton(page, NOM_LONG);
       await expect(nom).toHaveAttribute('title', TEXTES.renommerProjetTitre(NOM_LONG));
       await verifierBandeau(page);
-      expect((await nom.boundingBox()).width).toBeGreaterThan(120);
+      expect((await nom.boundingBox()).width).toBeGreaterThan(240);
       // The longest state of the board.
       await bouton(page, 'Essayer').click();
       await page.getByRole('button', { name: /^Installer MicroPython/ }).click();

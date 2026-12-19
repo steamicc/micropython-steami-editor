@@ -250,6 +250,8 @@ function Voie({ capture, voie, vue, onPlacer }) {
         preserveAspectRatio="none"
         role="img"
         aria-label={TEXTES.analyseurChronogramme(broche)}
+        // A double click or Maj+click selects the text around otherwise.
+        onMouseDown={(e) => e.preventDefault()}
         onClick={placer}
       >
         <polyline

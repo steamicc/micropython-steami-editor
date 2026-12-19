@@ -324,3 +324,17 @@ for (const width of [1280, 1000, 700]) {
     expect(await hauteur(TEXTES.analyseurTelecharger)).toBeLessThan(24);
   });
 }
+
+test('placing the cursors selects no text around, even with a double click or Maj', async ({
+  page,
+}) => {
+  await ouvrir(page);
+  await capturer(page);
+  const selection = () => page.evaluate(() => window.getSelection().toString());
+  const trace = page.locator('.analyseur-svg').first();
+  await trace.dblclick({ position: { x: 200, y: 20 } });
+  await expect(page.getByText(/^A = [01]$/).first()).toBeVisible();
+  expect(await selection()).toBe('');
+  await trace.click({ position: { x: 300, y: 20 }, modifiers: ['Shift'] });
+  expect(await selection()).toBe('');
+});

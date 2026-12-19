@@ -1,3 +1,4 @@
+import { estDemarrage } from '../projet/projet.mjs';
 import { TEXTES } from '../textes/fr.mjs';
 import { DialogueConfirmation, DialogueNom } from './Dialogues.jsx';
 
@@ -42,7 +43,12 @@ export function DialoguesFichiers({
       return (
         <DialogueConfirmation
           titre={TEXTES.carteConfirmerTitre}
-          message={TEXTES.carteConfirmer(dialogue.nom)}
+          message={[
+            TEXTES.carteConfirmer(dialogue.nom),
+            estDemarrage(dialogue.nom) && TEXTES.carteConfirmerDemarrage,
+          ]
+            .filter(Boolean)
+            .join(' ')}
           confirmer={TEXTES.supprimer}
           onConfirmer={() => {
             onSupprimerDeLaCarte(dialogue.nom);

@@ -1,5 +1,5 @@
-// Layout preferences (visible panels, their sizes and the tabs of the left
-// and bottom panels), kept in localStorage.
+// Layout preferences (visible panels, their sizes, the tabs of the left and
+// bottom panels, the help on Essayer unfolded or not), kept in localStorage.
 
 export const CLE_PREFERENCES = 'steami-editeur.disposition.v1';
 export const VERSION_PREFERENCES = 1;
@@ -17,6 +17,7 @@ export const PREFERENCES_DEFAUT = Object.freeze({
   tailles: Object.freeze({ gauche: 22, bas: null, droite: 26 }),
   ongletBas: 'console',
   ongletGauche: 'fichiers',
+  aideEssayer: true,
 });
 
 const PANNEAUX = ['gauche', 'bas', 'droite'];
@@ -52,6 +53,7 @@ export function lirePreferences(stockage = globalThis.localStorage) {
   if (prefs.tailles.bas === ANCIEN_BAS) prefs.tailles.bas = null;
   if (ONGLETS_BAS.includes(brut.ongletBas)) prefs.ongletBas = brut.ongletBas;
   if (ONGLETS_GAUCHE.includes(brut.ongletGauche)) prefs.ongletGauche = brut.ongletGauche;
+  if (typeof brut.aideEssayer === 'boolean') prefs.aideEssayer = brut.aideEssayer;
   return prefs;
 }
 
