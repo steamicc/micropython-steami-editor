@@ -449,12 +449,20 @@ button:focus-visible,
      underlines are on one line. */
   height: 52px;
   border: 0;
-  border-bottom: 2px solid var(--accent);
+  border-bottom: 2px solid transparent;
   background: none;
   cursor: pointer;
   font-size: 13px;
   font-weight: 600;
   color: var(--encre);
+}
+
+.onglet[aria-selected='true'] {
+  border-bottom-color: var(--accent);
+}
+
+.onglet:focus-visible {
+  outline-offset: -2px;
 }
 
 .volet {
@@ -882,6 +890,476 @@ h2.section-titre {
   height: 100%;
   display: flex;
   flex-direction: column;
+}
+
+/* Examples: the search stays in view, the groups scroll under it. */
+
+.volet-exemples {
+  min-height: 0;
+  padding: 0;
+}
+
+.exemples {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+.exemples-recherche {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 14px 16px 10px;
+}
+
+.exemples-recherche label {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.exemples-recherche input {
+  width: 100%;
+  height: 38px;
+  padding: 0 10px;
+  border: 1px solid #8a91a0;
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--encre);
+  font: inherit;
+}
+
+.exemples-recherche input::placeholder {
+  color: var(--gris);
+  opacity: 1;
+}
+
+.exemples-recherche input:focus-visible {
+  outline: 2px solid var(--accent-texte);
+  outline-offset: 2px;
+}
+
+.exemples-recherche [role='status'] {
+  font-size: 12px;
+  color: var(--gris);
+}
+
+.exemples-groupes {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 8px 16px;
+}
+
+.exemples-titre {
+  margin: 0;
+  font-size: inherit;
+}
+
+.exemples-groupe,
+.exemple {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--encre);
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.exemples-groupe {
+  min-height: 40px;
+  gap: 8px;
+  padding: 0 8px;
+  font-weight: 600;
+}
+
+.exemples-groupe svg {
+  flex: none;
+  color: var(--gris);
+}
+
+.exemples-groupe[aria-expanded='true'] svg {
+  transform: rotate(90deg);
+}
+
+.exemples-nom {
+  flex: 1;
+  min-width: 0;
+}
+
+.exemples-nombre {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--gris);
+}
+
+.exemples-liste {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.exemple {
+  min-height: var(--cible);
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  padding: 7px 8px 7px 26px;
+  line-height: 1.35;
+}
+
+.exemples-groupe:hover,
+.exemple:hover {
+  background: var(--surface-douce);
+}
+
+.exemple[aria-current='true'] {
+  background: var(--accent-fond);
+}
+
+/* Inside: the list that scrolls cuts what is out of it. */
+.exemples:focus-visible,
+.exemples-groupe:focus-visible,
+.exemple:focus-visible {
+  outline-offset: -2px;
+}
+
+.exemple-revisions {
+  font-size: 12px;
+  color: var(--alerte-encre);
+}
+
+.exemples-aucun {
+  margin: 8px;
+  line-height: 1.5;
+  color: var(--gris);
+  overflow-wrap: anywhere;
+}
+
+.exemples-erreur {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 14px 16px;
+  line-height: 1.5;
+}
+
+.exemples-erreur p {
+  margin: 0;
+}
+
+/* The preview of an example, in place of the code of the project. Its header has three
+   forms, the first one that leaves room for the code (hauteur.mjs): whole,
+   .apercu-serre, and .apercu-minimal as well. Open, its text scrolls by itself. Should
+   even the shortest be too high, the panel scrolls as a whole. */
+
+.editeur-projet {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.editeur-projet[hidden] {
+  display: none;
+}
+
+.apercu {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+}
+
+.apercu:focus-visible {
+  outline-offset: -2px;
+}
+
+.apercu-tete {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 20px;
+  background: var(--accent-fond);
+  border-bottom: 1px solid var(--bordure);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.apercu-tete p {
+  margin: 0;
+  max-width: 72ch;
+}
+
+.apercu-tete a {
+  color: #1d4ed8;
+}
+
+.apercu-tete a:focus-visible {
+  outline: 2px solid var(--accent-texte);
+  outline-offset: 2px;
+}
+
+.apercu-haut {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.apercu-haut .bouton {
+  flex: none;
+}
+
+.apercu-haut h2 {
+  margin: 0;
+  font-size: 20px;
+  line-height: 1.25;
+  text-wrap: balance;
+}
+
+.apercu-tete .apercu-groupe {
+  font-size: 13px;
+  color: var(--gris);
+}
+
+.apercu-texte,
+.apercu-longs {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.apercu-texte-coupe .apercu-longs p {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+
+.apercu-suite {
+  align-self: flex-start;
+  min-height: 24px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--encre);
+  font-weight: 600;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.apercu-entier .apercu-suite {
+  display: none;
+}
+
+.apercu-tete .apercu-avertissement,
+.apercu-tete .apercu-bref {
+  color: var(--alerte-encre);
+  font-weight: 500;
+}
+
+.apercu-bref,
+.apercu-refus-deplace {
+  display: none;
+}
+
+/* Open: the title, the buttons and some code stay in view. */
+.apercu:has(.apercu-texte:not(.apercu-texte-coupe)) .apercu-tete {
+  flex: 0 1 auto;
+  min-height: 0;
+}
+
+.apercu-haut,
+.apercu-bas {
+  flex: none;
+}
+
+.apercu-texte:not(.apercu-texte-coupe) {
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.apercu-texte > * {
+  flex: none;
+}
+
+.apercu-suite[aria-expanded='true'] {
+  position: sticky;
+  top: 0;
+  bottom: 0;
+  align-self: stretch;
+  text-align: left;
+  background: var(--accent-fond);
+}
+
+.apercu-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.apercu-refus {
+  flex: 1 1 240px;
+}
+
+.apercu-tete .apercu-etat:not(:empty) {
+  margin-top: 8px;
+  font-weight: 500;
+}
+
+.apercu-lecture {
+  margin-left: auto;
+  min-height: var(--cible);
+  display: flex;
+  align-items: center;
+  font-size: 13px;
+  color: var(--gris);
+}
+
+/* Three lines at least (CODE_MIN in hauteur.mjs). */
+.apercu .volet-code {
+  flex: 1 0 95px;
+}
+
+.apercu-serre .apercu-tete {
+  gap: 4px;
+  padding: 6px 12px;
+}
+
+.apercu-serre .apercu-haut {
+  align-items: center;
+}
+
+.apercu-serre .apercu-haut > div {
+  min-width: 0;
+}
+
+.apercu-serre .apercu-haut h2,
+.apercu-serre .apercu-etat {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.apercu-serre .apercu-haut h2 {
+  font-size: 16px;
+}
+
+.apercu-serre .apercu-groupe,
+.apercu-serre .apercu-refus,
+.apercu-serre .apercu-texte-coupe > p:not(.apercu-bref),
+.apercu-serre .apercu-texte-coupe .apercu-detail {
+  display: none;
+}
+
+.apercu-serre .apercu-texte {
+  gap: 4px;
+}
+
+.apercu-serre .apercu-tete .apercu-etat:not(:empty) {
+  margin-top: 4px;
+}
+
+.apercu-serre .apercu-actions {
+  gap: 4px 8px;
+}
+
+/* One line: the start of the description and the button, then the warning. */
+.apercu-serre .apercu-texte-coupe {
+  flex-flow: row wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+}
+
+.apercu-serre .apercu-texte-coupe .apercu-longs {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.apercu-serre .apercu-texte-coupe .apercu-longs p {
+  -webkit-line-clamp: 1;
+}
+
+.apercu-serre .apercu-texte-coupe .apercu-bref {
+  display: block;
+  flex: 1 0 100%;
+}
+
+/* The warning takes the place of the description. */
+.apercu-minimal .apercu-texte-coupe .apercu-longs:has(~ .apercu-bref) {
+  display: none;
+}
+
+.apercu-minimal .apercu-texte-coupe .apercu-bref {
+  flex: 1 1 0;
+  order: -1;
+}
+
+.apercu-minimal .onglets-code {
+  scrollbar-width: none;
+}
+
+/* Open, what must be known before a try comes first, in full. */
+.apercu-serre
+  .apercu-texte:not(.apercu-texte-coupe)
+  > :is(.apercu-avertissement, .apercu-refus-deplace) {
+  display: block;
+  order: -1;
+}
+
+.apercu-serre .barre-code {
+  flex-wrap: nowrap;
+  padding-top: 0;
+}
+
+.apercu-serre .onglets-code {
+  flex: 1 1 0;
+}
+
+.apercu-serre .apercu-lecture {
+  flex: none;
+}
+
+.apercu-serre:has(.apercu-texte:not(.apercu-texte-coupe)) .volet-code {
+  flex-basis: clamp(48px, 40% - 64px, 95px);
+}
+
+/* Told to screen readers only: Tab leaves a read-only code anyway. */
+.apercu .code-aide {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.apercu .code .cm-content {
+  padding: 4px 0;
+}
+
+.apercu .cm-editor {
+  background: #fafbfc;
+}
+
+.apercu-attente {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 14px 20px;
+  line-height: 1.5;
+}
+
+.apercu-attente p {
+  margin: 0;
 }
 
 /* The tabs, then the tools of the one shown (the console: its note and Effacer). */

@@ -179,9 +179,45 @@ function Remplacement({ donnees: { fichiers }, onRepondre }) {
   );
 }
 
-// The question the action waits for (session.demander). The editor pins no
-// DAPLink and runs nothing that needs a confirmation: the others never come.
+// An example that changes the board for good (its file of the USB drive, its
+// configuration): what it does, from the index, before anything is sent.
+function Confirmation({ donnees: { texte }, onRepondre }) {
+  return (
+    <Modale
+      titre={TEXTES.confirmerEssaiTitre}
+      onFermer={() => onRepondre('non')}
+      enfants={
+        <>
+          <p className="dialogue-message">{TEXTES.confirmerEssai(texte)}</p>
+          <div className="dialogue-actions">
+            <button
+              type="button"
+              className="bouton bouton-bordure"
+              data-focus-initial
+              onClick={() => onRepondre('non')}
+            >
+              {TEXTES.annuler}
+            </button>
+            <button
+              type="button"
+              className="bouton bouton-danger"
+              onClick={() => onRepondre('oui')}
+            >
+              {TEXTES.confirmerEssaiLancer}
+            </button>
+          </div>
+        </>
+      }
+    />
+  );
+}
+
+// The question the action waits for (session.demander). The one about the DAPLink
+// never comes: the editor pins none.
 export function Encart({ encart, repl, onRepondre }) {
+  if (encart?.type === 'confirmation') {
+    return <Confirmation donnees={encart.donnees} onRepondre={onRepondre} />;
+  }
   if (encart?.type === 'remplacement') {
     return <Remplacement donnees={encart.donnees} onRepondre={onRepondre} />;
   }

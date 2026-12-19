@@ -3,11 +3,14 @@ import { Bandeau } from './disposition/Bandeau.jsx';
 import { Disposition } from './disposition/Disposition.jsx';
 import { fermesApres, messageAffiche } from './disposition/messages.mjs';
 import { PanneauBas } from './disposition/PanneauBas.jsx';
+import { PanneauGauche } from './disposition/PanneauGauche.jsx';
 import {
   basculer,
   choisirOnglet,
+  choisirOngletGauche,
   ecrirePreferences,
   lirePreferences,
+  montrerOngletGauche,
 } from './disposition/preferences.mjs';
 import { ActionsProjet } from './projet/ActionsProjet.jsx';
 import { BoutonsCarte } from './carte/BoutonsCarte.jsx';
@@ -27,6 +30,11 @@ import { Courbes } from './courbes/Courbes.jsx';
 import { DUREE_DEFAUT } from './courbes/trace.mjs';
 import { Analyseur } from './analyseur/Analyseur.jsx';
 import { ECHANTILLONS_DEFAUT, FREQUENCE_DEFAUT } from './analyseur/script.mjs';
+import { Apercu } from './exemples/Apercu.jsx';
+import { avisCopie, idApercu } from './exemples/apercu.mjs';
+import { exempleAOuvrir, retirerExemple } from './exemples/catalogue.mjs';
+import { PanneauExemples } from './exemples/PanneauExemples.jsx';
+import { useExemples } from './exemples/useExemples.js';
 import { erreurExpliquee } from './erreurs/explications.mjs';
 import { conseilDejaVu, marquerConseilVu } from './projet/conseil.mjs';
 import { FICHIER_PRINCIPAL } from './projet/projet.mjs';
@@ -47,6 +55,8 @@ function panneauDuRaccourci(e) {
 
 // The messages under the header.
 const SELECTEUR_MESSAGES = '.avis, .alerte, .lecture-seule, .conseil';
+
+const AVIS_INTROUVABLE = { texte: TEXTES.exempleAdresse, erreur: true };
 
 // #preparer: « Préparer les cartes », a view of its own; the editor otherwise.
 const vueDeLAdresse = () => (window.location.hash === '#preparer' ? 'preparer' : 'editeur');
@@ -83,7 +93,21 @@ export function App() {
 }
 
 function VueEditeur({ etatProjet, vus, onVus }) {
-  const [prefs, setPrefs] = useState(() => lirePreferences());
+  // The example of the address (?exemple=), shown with its tab; the address is
+  // cleaned at once.
+  const [demande] = useState(() => exempleAOuvrir());
+  const [prefs, setPrefs] = useState(() =>
+    demande?.id ? montrerOngletGauche(lirePreferences(), 'exemples') : lirePreferences(),
+  );
+  // For what ends after a wait: the preferences may have changed since the click.
+  const prefsVues = useRef(prefs);
+  useEffect(() => {
+    prefsVues.current = prefs;
+  });
+  useEffect(() => {
+    retirerExemple();
+    if (demande?.id) ecrirePreferences(prefsVues.current);
+  }, [demande]);
   const racine = useRef(null);
   // The project comes from App, above the layout (a hidden panel is unmounted)
   // and above the views (#preparer unmounts this one).
@@ -118,6 +142,9 @@ function VueEditeur({ etatProjet, vus, onVus }) {
     echantillons: ECHANTILLONS_DEFAUT,
     declenchement: null,
   });
+  // And the Exemples tab: its search, its open groups, the example shown.
+  const exemples = useExemples(prefs.gauche && prefs.ongletGauche === 'exemples', demande);
+  const { apercu } = exemples;
   const { navigateur, webusb, etatSession, arretPossible } = liaison;
   // A board being prepared (#preparer left during its bilan, confirmed): the
   // board actions of the editor wait for its end.
@@ -245,8 +272,11 @@ function VueEditeur({ etatProjet, vus, onVus }) {
       ? 'info'
       : !lienVu && avisLien
         ? 'lien'
-        : null;
-  const avisAffiche = { avis, info: avisInfo, lien: avisLien }[quiParle] ?? null;
+        : exemples.introuvable
+          ? 'exemple'
+          : null;
+  const avisAffiche =
+    { avis, info: avisInfo, lien: avisLien, exemple: AVIS_INTROUVABLE }[quiParle] ?? null;
   // Below the header, a single message: the others wait until it is closed.
   const message = messageAffiche({
     avis: Boolean(quiParle),
@@ -260,6 +290,13 @@ function VueEditeur({ etatProjet, vus, onVus }) {
   // the focus on <body>, outside the container that listens to the shortcuts:
   // take it back once the new project is shown.
   const idProjet = projet?.id;
+  // Another project comes on screen (New, Open, a link...), not the first one of the
+  // page: it takes the place of the preview.
+  const [idVu, setIdVu] = useState(null);
+  if (idProjet && idProjet !== idVu) {
+    setIdVu(idProjet);
+    if (idVu !== null) exemples.fermer();
+  }
   useEffect(() => {
     if (!idProjet) return undefined;
     const reprendre = () => {
@@ -306,7 +343,13 @@ function VueEditeur({ etatProjet, vus, onVus }) {
     siModifiable();
     // Not taken (the project is still loading): do not select a tab that is not there.
     if (!ajouterFichier(nom, contenu)) throw new Error(TEXTES.fichierNonAjoute);
+    voirFichier(nom);
+  }
+
+  // A file of the project takes the place of the preview.
+  function voirFichier(nom) {
     setFichierChoisi(nom);
+    exemples.fermer();
   }
 
   function renommer(ancien, nouveau) {
@@ -326,8 +369,10 @@ function VueEditeur({ etatProjet, vus, onVus }) {
   }
 
   // A dialog that closes leaves the focus on <body>, out of the container that
-  // listens to the shortcuts: give it back once the new screen is drawn.
+  // listens to the shortcuts: give it back once the new screen is drawn. It goes to
+  // the project: the preview makes way for it.
   function rendreFocus(cible) {
+    exemples.fermer();
     setFocusDemande({ cible });
   }
 
@@ -342,6 +387,24 @@ function VueEditeur({ etatProjet, vus, onVus }) {
     if (focusDemande.cible === 'editeur') editeur.current?.focus();
     else document.getElementById(idOnglet(nomActif))?.focus();
   }, [focusDemande]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const montrerAGauche = (onglet) => changer(choisirOngletGauche(prefsVues.current, onglet));
+
+  // The example goes in a new project; the one left can be opened again.
+  function ouvrirExemple({ nom, fichiers }) {
+    const quitte = projet.id;
+    const revenir = (id) =>
+      actionsProjet.current?.rouvrir(id, () => {
+        setAvis(null);
+        montrerAGauche('exemples');
+      });
+    actionsProjet.current?.ouvrir({ nom, fichiers }, async () => {
+      setFichierChoisi(FICHIER_PRINCIPAL);
+      montrerAGauche('fichiers');
+      const projets = await listerProjets().catch(() => []);
+      setAvis(avisCopie({ nom, quitte, projets, revenir }));
+    });
+  }
 
   // The files of the board. Reading gives null when it did not end: the reason
   // is under the code.
@@ -415,6 +478,7 @@ function VueEditeur({ etatProjet, vus, onVus }) {
             fermerMessage(() => {
               if (quiParle === 'avis') setAvis(null);
               else if (quiParle === 'info') setInfoVue(info);
+              else if (quiParle === 'exemple') exemples.onIntrouvableVu();
               else setLienVu(true);
             })
           }
@@ -458,57 +522,65 @@ function VueEditeur({ etatProjet, vus, onVus }) {
           prefs={prefs}
           onTailles={(tailles) => changer({ ...prefs, tailles })}
           gauche={
-            <aside className="colonne colonne-gauche">
-              <div role="tablist" aria-label={TEXTES.panneaux} className="onglets">
-                <button
-                  type="button"
-                  role="tab"
-                  id="onglet-fichiers"
-                  aria-selected="true"
-                  aria-controls="volet-fichiers"
-                  className="onglet"
-                >
-                  {TEXTES.ongletFichiers}
-                </button>
-              </div>
-              <div
-                role="tabpanel"
-                id="volet-fichiers"
-                aria-labelledby="onglet-fichiers"
-                className="volet"
-              >
-                {projet && (
-                  <PanneauFichiers
-                    noms={noms}
-                    actif={nomActif}
-                    lectureSeule={figee}
-                    onChoisir={setFichierChoisi}
-                    onAjouter={ajouter}
-                    onRenommer={renommer}
-                    onSupprimer={supprimer}
-                    onRendreFocus={rendreFocus}
-                  />
-                )}
-                {webusb && (
-                  <SectionCarte
-                    flash={etatSession.flash ?? null}
-                    possible={boutons.fichiers}
-                    programme={programme}
-                    commande={etatSession.saisie === 'commande'}
-                    onLire={liaison.fichiers.lister}
-                    onOuvrir={ouvrirDeLaCarte}
-                    onTelecharger={telechargerDeLaCarte}
-                    onToutTelecharger={toutTelecharger}
-                    onSupprimer={liaison.fichiers.supprimer}
-                  />
-                )}
-              </div>
-            </aside>
+            <PanneauGauche
+              onglet={prefs.ongletGauche}
+              onChoisir={(onglet) => changer(choisirOngletGauche(prefs, onglet))}
+              fichiers={
+                <>
+                  {projet && (
+                    <PanneauFichiers
+                      noms={noms}
+                      actif={apercu ? null : nomActif}
+                      lectureSeule={figee}
+                      onChoisir={voirFichier}
+                      onAjouter={ajouter}
+                      onRenommer={renommer}
+                      onSupprimer={supprimer}
+                      onRendreFocus={rendreFocus}
+                    />
+                  )}
+                  {webusb && (
+                    <SectionCarte
+                      flash={etatSession.flash ?? null}
+                      possible={boutons.fichiers}
+                      programme={programme}
+                      commande={etatSession.saisie === 'commande'}
+                      onLire={liaison.fichiers.lister}
+                      onOuvrir={ouvrirDeLaCarte}
+                      onTelecharger={telechargerDeLaCarte}
+                      onToutTelecharger={toutTelecharger}
+                      onSupprimer={liaison.fichiers.supprimer}
+                    />
+                  )}
+                </>
+              }
+              exemples={<PanneauExemples {...exemples.liste} />}
+            />
           }
           centre={
             <main className="editeur" aria-label={TEXTES.editeur}>
+              {/* Always there: a live region added with its text is not announced. */}
+              <p className="sr-seul" role="status">
+                {apercu && TEXTES.exempleAnnonce(apercu.exemple.titre)}
+              </p>
+              {apercu && (
+                <Apercu
+                  key={apercu.exemple.id}
+                  {...apercu}
+                  onFermer={() => rendreFocus('editeur')}
+                  ouvrable={Boolean(projet)}
+                  onOuvrir={ouvrirExemple}
+                  absent={absent}
+                  boutons={boutons}
+                  enCours={programme && lancement?.projet === idApercu(apercu.exemple)}
+                  nomProjet={projet?.nom ?? ''}
+                  onEssayer={liaison.essayerProjet}
+                  onArreter={liaison.arreter}
+                />
+              )}
+              {/* Kept under the preview: the code keeps its history and its cursor. */}
               {fichierActif && (
-                <>
+                <div className="editeur-projet" hidden={Boolean(apercu)}>
                   <div className="barre-code">
                     <Onglets noms={noms} actif={nomActif} onChoisir={setFichierChoisi} />
                     <BoutonsCarte
@@ -536,10 +608,12 @@ function VueEditeur({ etatProjet, vus, onVus }) {
                       erreur={erreurVue}
                     />
                   </div>
-                  <MessagesCarte etatCarte={etatCarte} etatSession={etatSession}>
-                    {absent && !prefs.droite && <p className="message-carte">{absent}</p>}
-                  </MessagesCarte>
-                </>
+                </div>
+              )}
+              {(fichierActif || apercu) && (
+                <MessagesCarte etatCarte={etatCarte} etatSession={etatSession}>
+                  {absent && !prefs.droite && <p className="message-carte">{absent}</p>}
+                </MessagesCarte>
               )}
             </main>
           }

@@ -172,7 +172,8 @@ function sessionAvecRadio(session, base, suivi) {
 // not change the project. The project run is kept in the session, as `projet`
 // ({ id, nom }): another one may be on screen when an error arrives. `lancement`
 // tells what its errors are about (erreurExpliquee), and on which board (its serial
-// number, see oublierAutreCarte in saisie.mjs).
+// number, see oublierAutreCarte in saisie.mjs). projet.confirmation: what an example
+// changes on the board for good, asked before anything is sent.
 export async function essayerProjet(projet, dependances, lancer = essayer) {
   const { carte, session } = dependances;
   if (vientDeDemarrer(session.etat)) {
@@ -180,8 +181,8 @@ export async function essayerProjet(projet, dependances, lancer = essayer) {
     if (!libre) return { fin: 'occupe' };
   }
   if (carteOccupee({ etatCarte: carte.etat, etatSession: session.etat })) return { fin: 'occupe' };
-  const avant = session.jeton;
   const donnees = projet.fichiers.some((f) => !estPython(f.nom));
+  const { confirmation } = projet;
   const deps = sansAttente(dependances);
   const noterLancement = () =>
     session.retenir({
@@ -198,6 +199,16 @@ export async function essayerProjet(projet, dependances, lancer = essayer) {
     dependances.suivi,
   );
   const sessionEssai = Object.create(base, {
+    // Only then is it this run: before, it may be refused (another one is being
+    // prepared) or wait for its confirmation.
+    commencer: {
+      value(id) {
+        const jeton = base.commencer(id);
+        session.retenir({ projet: { id: projet.id, nom: projet.nom } });
+        noterLancement();
+        return jeton;
+      },
+    },
     obtenirRepl: {
       value(creer) {
         // Connected: it may be another board than before the click.
@@ -206,16 +217,10 @@ export async function essayerProjet(projet, dependances, lancer = essayer) {
       },
     },
   });
-  const essai = lancer(
-    { id: ID_EDITEUR, ...partiesDuProjet(projet) },
+  return lancer(
+    { id: ID_EDITEUR, ...partiesDuProjet(projet), ...(confirmation && { confirmation }) },
     { ...deps, session: sessionEssai },
   );
-  // Unchanged: refused, another run is being prepared.
-  if (session.jeton !== avant) {
-    session.retenir({ projet: { id: projet.id, nom: projet.nom } });
-    noterLancement();
-  }
-  return essai;
 }
 
 // « Continuer sans mettre à jour » was chosen for the older MicroPython of the board
@@ -239,6 +244,8 @@ export function carteOccupee({ etatCarte, etatSession }) {
     estOccupee(etatSession) ||
     etatCarte.occupee ||
     enEchange(etatSession) ||
+    // The confirmation of an example is asked before its run starts.
+    etatSession.encart?.type === 'confirmation' ||
     ['ouverture', 'ecriture'].includes(etatSession.saisie)
   );
 }

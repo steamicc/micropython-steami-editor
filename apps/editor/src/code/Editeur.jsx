@@ -40,7 +40,7 @@ const RACCOURCIS_APPLICATION = Prec.highest(
   keymap.of(['Mod-b', 'Mod-Alt-b', 'Mod-j'].map((key) => ({ key, run: () => true }))),
 );
 
-export const ID_AIDE = 'code-aide';
+const ID_AIDE = 'code-aide';
 
 // toggleTabFocusMode is Ctrl+M, and Shift+Alt+M on macOS.
 const MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform ?? '');
@@ -94,7 +94,7 @@ const THEME = EditorView.theme({
   '.cm-ligne-erreur': { backgroundColor: '#fde8e8' },
 });
 
-function etatPour(nom, contenu, figee, surChangement) {
+function etatPour(nom, contenu, figee, idAide, surChangement) {
   return EditorState.create({
     doc: contenu,
     extensions: [
@@ -110,7 +110,7 @@ function etatPour(nom, contenu, figee, surChangement) {
       syntaxHighlighting(COLORATION),
       ligneErreur,
       THEME,
-      EditorView.contentAttributes.of({ 'aria-describedby': ID_AIDE }),
+      EditorView.contentAttributes.of({ 'aria-describedby': idAide }),
       RACCOURCIS_APPLICATION,
       keymap.of([indentWithTab, ...historyKeymap, ...defaultKeymap]),
       reglageLecture.of(lecture(figee)),
@@ -128,6 +128,7 @@ export function Editeur({
   lectureSeule,
   surModification,
   erreur = null,
+  idAide = ID_AIDE,
   ref,
 }) {
   const hote = useRef(null);
@@ -141,6 +142,7 @@ export function Editeur({
   const renommageUtilise = useRef(null);
   const figee = useRef(lectureSeule);
   const rappel = useRef(surModification);
+  const aide = useRef(idAide);
 
   useImperativeHandle(ref, () => ({ focus: () => vue.current?.focus() }), []);
 
@@ -161,7 +163,7 @@ export function Editeur({
   }, []);
 
   const nouvelEtat = (nom, contenu) =>
-    etatPour(nom, contenu, figee.current, (texte) => rappel.current(texte));
+    etatPour(nom, contenu, figee.current, aide.current, (texte) => rappel.current(texte));
 
   // Show the file, or follow a change of its text that comes from outside
   // (read-only tab following the writer). The text of an editable editor is
@@ -243,7 +245,7 @@ export function Editeur({
   return (
     <div className="code-conteneur">
       <div className="code" ref={hote} role="group" aria-label={TEXTES.zoneDeCode(nom)} />
-      <p id={ID_AIDE} className="code-aide">
+      <p id={idAide} className="code-aide">
         {lectureSeule ? TEXTES.aideCodeLectureSeule : TEXTES.aideSortieCode(RACCOURCI_SORTIE)}
       </p>
     </div>

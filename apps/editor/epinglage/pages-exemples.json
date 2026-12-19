@@ -1,0 +1,1276 @@
+{
+  "activites/battery-ble-mode": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/activites/consommation#battery-ble-mode",
+    "page": "Consommation des annonces BLE",
+    "site": "wiki STeaMi"
+  },
+  "activites/battery-ble-scan-adv": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/activites/consommation#battery-ble-scan-adv",
+    "page": "Consommation du scan et des annonces BLE",
+    "site": "wiki STeaMi"
+  },
+  "activites/battery-ble-talk-central": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/activites/consommation#battery-ble-talk-central",
+    "page": "Consommation d'une connexion BLE, côté central",
+    "site": "wiki STeaMi"
+  },
+  "activites/battery-ble-talk-peripheral": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/activites/consommation#battery-ble-talk-peripheral",
+    "page": "Consommation d'une connexion BLE, côté périphérique",
+    "site": "wiki STeaMi"
+  },
+  "activites/battery-buzzer": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/activites/consommation#battery-buzzer",
+    "page": "Consommation du buzzer",
+    "site": "wiki STeaMi"
+  },
+  "activites/battery-distance": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/activites/consommation#battery-distance",
+    "page": "Consommation du capteur de distance",
+    "site": "wiki STeaMi"
+  },
+  "activites/battery-led": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/activites/consommation#battery-led",
+    "page": "Consommation des LED",
+    "site": "wiki STeaMi"
+  },
+  "activites/battery-screen": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/activites/consommation#battery-screen",
+    "page": "Consommation de l'écran",
+    "site": "wiki STeaMi"
+  },
+  "activites/battery-temp-humidity": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/activites/consommation#battery-temp-humidity",
+    "page": "Consommation du capteur de température et d'humidité",
+    "site": "wiki STeaMi"
+  },
+  "activites/ble-beacon": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/activites/bluetooth#ble-beacon",
+    "page": "Balise BLE",
+    "site": "wiki STeaMi"
+  },
+  "activites/ble-hot-cold": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/activites/bluetooth#ble-hot-cold",
+    "page": "Chasse au trésor chaud-froid",
+    "site": "wiki STeaMi"
+  },
+  "activites/ble-room-mapper": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/activites/bluetooth#ble-room-mapper",
+    "page": "Relevé du RSSI dans une salle",
+    "site": "wiki STeaMi",
+    "confirmation": "Efface le fichier du disque USB STeaMi (flash externe du DAPLink) et y écrit le relevé RSSI_MAP.CSV."
+  },
+  "activites/ble-rssi-proximity": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/activites/bluetooth#ble-rssi-proximity",
+    "page": "Détecteur de proximité",
+    "site": "wiki STeaMi"
+  },
+  "activites/ble-steami-adv": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/activites/bluetooth#ble-steami-adv",
+    "page": "Réseau de cartes qui partagent leur distance",
+    "site": "wiki STeaMi"
+  },
+  "activites/ble-steami-talk-central": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/activites/bluetooth#ble-steami-talk-central",
+    "page": "Dialogue BLE, côté central",
+    "site": "wiki STeaMi"
+  },
+  "activites/ble-steami-talk-peripheral": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/activites/bluetooth#ble-steami-talk-peripheral",
+    "page": "Dialogue BLE, côté périphérique",
+    "site": "wiki STeaMi"
+  },
+  "activites/ble-thermometer-scanner": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/activites/bluetooth#ble-thermometer-scanner",
+    "page": "Relevé de thermomètres Xiaomi",
+    "site": "wiki STeaMi"
+  },
+  "activites/ble-trilateration": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/activites/bluetooth#ble-trilateration",
+    "page": "Positionnement par trilatération",
+    "site": "wiki STeaMi"
+  },
+  "activites/buzzer-self-test": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/activites/son#buzzer-self-test",
+    "page": "Auto-test du buzzer",
+    "site": "wiki STeaMi"
+  },
+  "activites/calibration-accelerometre": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/activites/calibration#accelerometre-mesurer",
+    "page": "Mesurer à plat",
+    "site": "wiki STeaMi"
+  },
+  "activites/calibration-boussole": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/activites/calibration#boussole-mesurer",
+    "page": "Faire tourner la carte",
+    "site": "wiki STeaMi"
+  },
+  "activites/calibration-microphone": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/activites/calibration#microphone-mesurer",
+    "page": "Mesurer un son de référence",
+    "site": "wiki STeaMi"
+  },
+  "activites/calibration-temperature": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/activites/calibration#temperature-mesurer",
+    "page": "Mesurer à côté d'un thermomètre",
+    "site": "wiki STeaMi"
+  },
+  "activites/calibration-temperature-reference": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/activites/calibration#temperature-enseignant",
+    "page": "Enregistrer la correction de la température",
+    "site": "wiki STeaMi",
+    "confirmation": "Écrit la correction du capteur de température de référence (clé tc) dans la zone de configuration du DAPLink, après un appui sur A ; les autres réglages de la zone sont gardés"
+  },
+  "activites/calibration-verifier-cap": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/activites/calibration",
+    "page": "Calibrer les capteurs",
+    "site": "wiki STeaMi"
+  },
+  "activites/clap-led": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/activites/son#clap-led",
+    "page": "Interrupteur à claquement",
+    "site": "wiki STeaMi"
+  },
+  "activites/demo": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/activites/jeux-et-demo#demo",
+    "page": "Démo à menus",
+    "site": "wiki STeaMi",
+    "essai": "taille"
+  },
+  "activites/dino-steam": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/activites/jeux-et-demo#dino-steam",
+    "page": "Dino Steam",
+    "site": "wiki STeaMi"
+  },
+  "activites/led-basic-toggle": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/io/leds#led-basic-toggle",
+    "page": "Allumer les LED une fois",
+    "site": "wiki STeaMi"
+  },
+  "activites/led-blink": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/io/leds#led-blink",
+    "page": "Faire clignoter les LED",
+    "site": "wiki STeaMi"
+  },
+  "activites/pwm-servo-sweep": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/activites/servomoteur#pwm-servo-sweep",
+    "page": "Balayage d'un servomoteur",
+    "site": "wiki STeaMi"
+  },
+  "activites/robot-ks4034f-complete": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/activites/robot-ks4034f#robot-ks4034f-complete",
+    "page": "Banc de test complet",
+    "site": "wiki STeaMi"
+  },
+  "activites/robot-ks4034f-control-motors": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/activites/robot-ks4034f#robot-ks4034f-control-motors",
+    "page": "Test des moteurs",
+    "site": "wiki STeaMi"
+  },
+  "activites/robot-ks4034f-line-follower": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/activites/robot-ks4034f#robot-ks4034f-line-follower",
+    "page": "Suivi de ligne",
+    "site": "wiki STeaMi"
+  },
+  "activites/robot-ks4034f-servo-scanner": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/activites/robot-ks4034f#robot-ks4034f-servo-scanner",
+    "page": "Radar à ultrason",
+    "site": "wiki STeaMi"
+  },
+  "activites/robot-ks4034f-simple": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/activites/robot-ks4034f",
+    "page": "Robot KS4034F",
+    "site": "wiki STeaMi"
+  },
+  "activites/robot-ks4034f-ultrasonic": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/activites/robot-ks4034f#robot-ks4034f-ultrasonic",
+    "page": "Évitement d'obstacles",
+    "site": "wiki STeaMi"
+  },
+  "activites/scenario-1-peripheral-1": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/activites/scenarios#scenario-1-peripheral-1",
+    "page": "Scénario 1 : capteur",
+    "site": "wiki STeaMi"
+  },
+  "activites/scenario-1-peripheral-2": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/activites/scenarios#scenario-1-peripheral-2",
+    "page": "Scénario 1 : actionneur",
+    "site": "wiki STeaMi"
+  },
+  "activites/scenario-1-relay": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/activites/scenarios#scenario-1-relay",
+    "page": "Scénario 1 : relais",
+    "site": "wiki STeaMi"
+  },
+  "activites/scenario-2-peripheral-1": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/activites/scenarios#scenario-2-peripheral-1",
+    "page": "Scénario 2 : capteur",
+    "site": "wiki STeaMi"
+  },
+  "activites/scenario-2-peripheral-2": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/activites/scenarios#scenario-2-peripheral-2",
+    "page": "Scénario 2 : actionneur",
+    "site": "wiki STeaMi"
+  },
+  "activites/scenario-2-relay-1": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/activites/scenarios#scenario-2-relay-1",
+    "page": "Scénario 2 : premier relais",
+    "site": "wiki STeaMi"
+  },
+  "activites/scenario-2-relay-2": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/activites/scenarios#scenario-2-relay-2",
+    "page": "Scénario 2 : second relais",
+    "site": "wiki STeaMi"
+  },
+  "activites/scenario-3-peripheral-1": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/activites/scenarios#scenario-3-peripheral-1",
+    "page": "Scénario 3 : périphérique P1",
+    "site": "wiki STeaMi"
+  },
+  "activites/scenario-3-peripheral-2": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/activites/scenarios#scenario-3-peripheral-2",
+    "page": "Scénario 3 : périphérique P2",
+    "site": "wiki STeaMi"
+  },
+  "activites/scenario-3-peripheral-3": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/activites/scenarios#scenario-3-peripheral-3",
+    "page": "Scénario 3 : périphérique P3",
+    "site": "wiki STeaMi"
+  },
+  "activites/scenario-3-relay-1": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/activites/scenarios#scenario-3-relay-1",
+    "page": "Scénario 3 : relais R1",
+    "site": "wiki STeaMi"
+  },
+  "activites/scenario-3-relay-2": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/activites/scenarios#scenario-3-relay-2",
+    "page": "Scénario 3 : relais R2",
+    "site": "wiki STeaMi"
+  },
+  "activites/scenario-3-relay-3": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/activites/scenarios#scenario-3-relay-3",
+    "page": "Scénario 3 : relais R3",
+    "site": "wiki STeaMi"
+  },
+  "activites/snake": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/activites/jeux-et-demo#snake",
+    "page": "Snake",
+    "site": "wiki STeaMi"
+  },
+  "activites/sound-meter": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/activites/son#sound-meter",
+    "page": "Sonomètre",
+    "site": "wiki STeaMi"
+  },
+  "activites/tic-tac-toe": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/activites/jeux-et-demo#tic-tac-toe",
+    "page": "Puissance 4",
+    "site": "wiki STeaMi"
+  },
+  "activites/tuner": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/activites/son#tuner",
+    "page": "Accordeur",
+    "site": "wiki STeaMi"
+  },
+  "apds9960/color-lamp": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/exemples/apds9960#color_lamp",
+    "page": "Exemples APDS9960",
+    "site": "wiki STeaMi"
+  },
+  "apds9960/light-theremin": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/exemples/apds9960#light_theremin",
+    "page": "Exemples APDS9960",
+    "site": "wiki STeaMi"
+  },
+  "avance/duree-boucle": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/avance/native-viper",
+    "page": "Aller plus vite : native et viper",
+    "site": "wiki STeaMi"
+  },
+  "avance/interruption": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/avance/timers#pinirq--interruption-sur-une-broche",
+    "page": "Timers et interruptions",
+    "site": "wiki STeaMi"
+  },
+  "avance/memoire-libre": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/avance/memoire#mesurer-la-mémoire-libre",
+    "page": "Mesurer la mémoire libre",
+    "site": "wiki STeaMi"
+  },
+  "avance/timer": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/avance/timers#machinetimer",
+    "page": "Timers et interruptions",
+    "site": "wiki STeaMi"
+  },
+  "avance/trois-taches": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/avance/taches",
+    "page": "asyncio : plusieurs tâches à la fois",
+    "site": "wiki STeaMi"
+  },
+  "batterie/niveau": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/capteurs/batterie#lire-la-charge-la-tension-et-le-courant",
+    "page": "Lire la charge, la tension et le courant",
+    "site": "wiki STeaMi"
+  },
+  "ble/reference-xiaomi": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/communication/radio-bluetooth/ble-avance#aller-plus-loin",
+    "page": "Aller plus loin",
+    "site": "wiki STeaMi"
+  },
+  "bme280/weather-station": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/exemples/bme280#weatherstation",
+    "page": "Exemples BME280",
+    "site": "wiki STeaMi",
+    "confirmation": "Nomme WEATHER.CSV le fichier du disque USB, puis y ajoute une ligne toutes les 5 secondes dans la mémoire flash externe, jusqu'à l'arrêt du programme ; les lignes déjà écrites restent"
+  },
+  "boussole/cap": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/capteurs/boussole",
+    "page": "Boussole",
+    "site": "wiki STeaMi"
+  },
+  "boussole/inclinee": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/capteurs/boussole#carte-tenue-inclinée",
+    "page": "Carte tenue inclinée",
+    "site": "wiki STeaMi"
+  },
+  "bq27441/battery-logger": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/exemples/bq27441#battery_logger",
+    "page": "Exemples BQ27441",
+    "site": "wiki STeaMi",
+    "confirmation": "Renomme le fichier du disque USB de la carte en BATTERY.CSV et y ajoute une ligne toutes les minutes dans la mémoire flash externe. Les lignes déjà écrites restent."
+  },
+  "bq27441/charging-monitor": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/exemples/bq27441#charging_monitor",
+    "page": "Exemples BQ27441",
+    "site": "wiki STeaMi"
+  },
+  "bq27441/low-battery-alert": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/exemples/bq27441#low_battery_alert",
+    "page": "Exemples BQ27441",
+    "site": "wiki STeaMi"
+  },
+  "bq27441/tamagotchi": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/exemples/bq27441#tamagotchi",
+    "page": "Exemples BQ27441",
+    "site": "wiki STeaMi"
+  },
+  "carte/drivers-partages": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/carte#aller-plus-loin--les-drivers-partagés",
+    "page": "Aller plus loin : les drivers partagés",
+    "site": "wiki STeaMi"
+  },
+  "carte/mes-drivers": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/carte#utiliser-ses-propres-drivers",
+    "page": "Utiliser ses propres drivers",
+    "site": "wiki STeaMi"
+  },
+  "carte/premier-programme": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/carte",
+    "page": "Reconnaître la carte",
+    "site": "wiki STeaMi"
+  },
+  "carte/toutes-les-cartes": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/carte#un-programme-pour-toutes-les-cartes",
+    "page": "Un programme pour toutes les cartes",
+    "site": "wiki STeaMi"
+  },
+  "carte/version": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/carte#un-programme-pour-toutes-les-cartes",
+    "page": "Un programme pour toutes les cartes",
+    "site": "wiki STeaMi"
+  },
+  "communication/ble-telephone": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/communication/radio-bluetooth/telephone#liaison-texte-avec-un-téléphone",
+    "page": "Liaison texte avec un téléphone",
+    "site": "wiki STeaMi"
+  },
+  "communication/ble-temperature": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/communication/radio-bluetooth/telephone#thermometre-bluetooth",
+    "page": "Publier une mesure : thermomètre Bluetooth",
+    "site": "wiki STeaMi"
+  },
+  "communication/ble-voisins": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/communication/radio-bluetooth/annonces-radio#4-chercher-les-appareils-bluetooth-voisins",
+    "page": "4. Chercher les appareils Bluetooth voisins",
+    "site": "wiki STeaMi"
+  },
+  "communication/bme280-externe": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/communication/i2c#bus-externe-i2c3--stemma-qt-et-qwiic",
+    "page": "Bus externe (I2C3) : STEMMA QT et Qwiic",
+    "site": "wiki STeaMi"
+  },
+  "communication/console": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/communication",
+    "page": "Communication",
+    "site": "wiki STeaMi"
+  },
+  "communication/i2c-externe": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/communication/i2c#bus-externe-i2c3--stemma-qt-et-qwiic",
+    "page": "Bus externe (I2C3) : STEMMA QT et Qwiic",
+    "site": "wiki STeaMi"
+  },
+  "communication/i2c-interne": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/communication/i2c#bus-interne-i2c1",
+    "page": "Bus interne (I2C1)",
+    "site": "wiki STeaMi"
+  },
+  "communication/jacdac": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/communication/uart#connecteur-jacdac-usart1",
+    "page": "Connecteur Jacdac (USART1)",
+    "site": "wiki STeaMi"
+  },
+  "communication/jacdac-aimant": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/communication/jacdac/aimant#le-programme",
+    "page": "Capteur d'aimant",
+    "site": "wiki STeaMi",
+    "essai": "jacdac"
+  },
+  "communication/jacdac-anneau": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/communication/jacdac/anneau#le-programme",
+    "page": "Anneau de LED",
+    "site": "wiki STeaMi",
+    "essai": "jacdac"
+  },
+  "communication/jacdac-boite-rythmes": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/communication/jacdac/demos/boite-rythmes#le-programme",
+    "page": "Boîte à rythmes",
+    "site": "wiki STeaMi",
+    "essai": "jacdac"
+  },
+  "communication/jacdac-bouton": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/communication/jacdac/boutons#compter-les-appuis",
+    "page": "Compter les appuis",
+    "site": "wiki STeaMi",
+    "essai": "jacdac"
+  },
+  "communication/jacdac-bouton-rotatif": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/communication/jacdac/boutons#le-bouton-rotatif",
+    "page": "Le bouton rotatif",
+    "site": "wiki STeaMi",
+    "essai": "jacdac"
+  },
+  "communication/jacdac-chasse-tresor": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/communication/jacdac/demos/chasse-tresor#le-programme",
+    "page": "Chasse au trésor",
+    "site": "wiki STeaMi",
+    "essai": "jacdac"
+  },
+  "communication/jacdac-coffre-fort": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/communication/jacdac/demos/coffre-fort#le-programme",
+    "page": "Coffre-fort",
+    "site": "wiki STeaMi",
+    "essai": "jacdac"
+  },
+  "communication/jacdac-course": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/communication/jacdac/demos/course#le-programme",
+    "page": "Course à deux joueurs",
+    "site": "wiki STeaMi",
+    "essai": "jacdac"
+  },
+  "communication/jacdac-curseur": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/communication/jacdac/curseur#le-programme",
+    "page": "Curseur",
+    "site": "wiki STeaMi",
+    "essai": "jacdac"
+  },
+  "communication/jacdac-deux-boutons": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/communication/jacdac/plusieurs-modules#en-appuyant--choose",
+    "page": "Plusieurs modules du même type",
+    "site": "wiki STeaMi",
+    "essai": "jacdac"
+  },
+  "communication/jacdac-lampe-animee": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/communication/jacdac/demos/lampe-animee#le-programme",
+    "page": "Lampe animée",
+    "site": "wiki STeaMi",
+    "essai": "jacdac"
+  },
+  "communication/jacdac-lumiere": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/communication/jacdac/lumiere#le-programme",
+    "page": "Capteur de lumière",
+    "site": "wiki STeaMi",
+    "essai": "jacdac"
+  },
+  "communication/jacdac-lumiere-anneau": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/communication/jacdac/anneau#avec-le-capteur-de-lumière",
+    "page": "Avec le capteur de lumière",
+    "site": "wiki STeaMi",
+    "essai": "jacdac"
+  },
+  "communication/jacdac-melangeur": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/communication/jacdac/demos/melangeur#le-programme",
+    "page": "Mélangeur de couleurs",
+    "site": "wiki STeaMi",
+    "essai": "jacdac"
+  },
+  "communication/jacdac-modules": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/communication/jacdac#lister-les-modules",
+    "page": "Lister les modules",
+    "site": "wiki STeaMi",
+    "essai": "jacdac"
+  },
+  "communication/jacdac-partition": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/communication/jacdac/demos/partition#le-programme",
+    "page": "Partition à deux mains",
+    "site": "wiki STeaMi",
+    "essai": "jacdac"
+  },
+  "communication/jacdac-plug-and-play": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/communication/jacdac/demos/plug-and-play#le-programme",
+    "page": "Plug and play",
+    "site": "wiki STeaMi",
+    "essai": "jacdac"
+  },
+  "communication/jacdac-pong": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/communication/jacdac/demos/pong#le-programme",
+    "page": "Pong",
+    "site": "wiki STeaMi",
+    "essai": "jacdac"
+  },
+  "communication/jacdac-roue-chance": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/communication/jacdac/demos/roue-chance#le-programme",
+    "page": "Roue de la chance",
+    "site": "wiki STeaMi",
+    "essai": "jacdac"
+  },
+  "communication/jacdac-simon": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/communication/jacdac/demos/simon#le-programme",
+    "page": "Simon",
+    "site": "wiki STeaMi",
+    "essai": "jacdac"
+  },
+  "communication/jacdac-telecran": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/communication/jacdac/demos/telecran#le-programme",
+    "page": "Télécran",
+    "site": "wiki STeaMi",
+    "essai": "jacdac"
+  },
+  "communication/jacdac-theremine": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/communication/jacdac/demos/theremine#le-programme",
+    "page": "Thérémine",
+    "site": "wiki STeaMi",
+    "essai": "jacdac"
+  },
+  "communication/jacdac-un-deux-trois-soleil": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/communication/jacdac/demos/un-deux-trois-soleil#le-programme",
+    "page": "1, 2, 3, soleil",
+    "site": "wiki STeaMi",
+    "essai": "jacdac"
+  },
+  "communication/jacdac-vote": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/communication/jacdac/demos/vote#le-programme",
+    "page": "Vote de la classe",
+    "site": "wiki STeaMi",
+    "essai": "jacdac"
+  },
+  "communication/radio-mesures": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/communication/radio-bluetooth/messages-radio#3-envoyer-et-recevoir-des-mesures-nommées",
+    "page": "3. Envoyer et recevoir des mesures nommées",
+    "site": "wiki STeaMi"
+  },
+  "communication/radio-nombre": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/communication/radio-bluetooth/messages-radio#2-envoyer-et-recevoir-un-nombre-dé-radio",
+    "page": "2. Envoyer et recevoir un nombre (dé radio)",
+    "site": "wiki STeaMi"
+  },
+  "communication/radio-texte": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/communication/radio-bluetooth/messages-radio#1-envoyer-et-recevoir-un-texte",
+    "page": "1. Envoyer et recevoir un texte",
+    "site": "wiki STeaMi"
+  },
+  "communication/spi2": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/communication/spi#bus-externe-spi2--p13-à-p16",
+    "page": "Bus externe (SPI2) : P13 à P16",
+    "site": "wiki STeaMi"
+  },
+  "daplink-flash/sensor-log": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/exemples/daplink-flash",
+    "page": "Exemples DAPLINK_FLASH",
+    "site": "wiki STeaMi",
+    "confirmation": "Renomme SENSORS.CSV le fichier du disque USB, efface tout son contenu dans la mémoire flash externe, puis y écrit 201 lignes de valeurs simulées : le contenu précédent est perdu"
+  },
+  "distance/mesure": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/capteurs/distance",
+    "page": "Distance",
+    "site": "wiki STeaMi"
+  },
+  "distance/proximite": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/capteurs/distance",
+    "page": "Distance",
+    "site": "wiki STeaMi"
+  },
+  "ecran/boussole": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/ecran/widgets/boussole",
+    "page": "Boussole",
+    "site": "wiki STeaMi"
+  },
+  "ecran/couleurs": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/ecran/dessiner/couleurs",
+    "page": "Les couleurs",
+    "site": "wiki STeaMi"
+  },
+  "ecran/formes": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/ecran/dessiner/formes",
+    "page": "Les formes",
+    "site": "wiki STeaMi"
+  },
+  "ecran/graphe": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/ecran/widgets/graphe",
+    "page": "Graphe",
+    "site": "wiki STeaMi"
+  },
+  "ecran/humidite": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/ecran/widgets#mettre-en-page-avec-screen",
+    "page": "Mettre en page avec Screen",
+    "site": "wiki STeaMi"
+  },
+  "ecran/jauge": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/ecran/widgets/jauge",
+    "page": "Jauge",
+    "site": "wiki STeaMi"
+  },
+  "ecran/menu": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/ecran/widgets/menu",
+    "page": "Menu",
+    "site": "wiki STeaMi"
+  },
+  "ecran/montre": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/ecran/widgets/montre",
+    "page": "Montre",
+    "site": "wiki STeaMi"
+  },
+  "ecran/premier-programme": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/ecran#premier-programme",
+    "page": "Premier programme",
+    "site": "wiki STeaMi"
+  },
+  "ecran/texte": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/ecran/dessiner/texte",
+    "page": "Le texte",
+    "site": "wiki STeaMi"
+  },
+  "ecran/titre-valeur-barre": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/ecran/widgets/titre-valeur-barre",
+    "page": "Titre, valeur et barre",
+    "site": "wiki STeaMi"
+  },
+  "ecran/visages": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/ecran/widgets/visages",
+    "page": "Visages",
+    "site": "wiki STeaMi"
+  },
+  "environnement/meteo": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/capteurs/environnement#mesurer-la-température-lhumidité-et-la-pression",
+    "page": "Mesurer la température, l’humidité et la pression",
+    "site": "wiki STeaMi"
+  },
+  "environnement/rosee": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/capteurs/environnement",
+    "page": "Température, humidité, pression",
+    "site": "wiki STeaMi"
+  },
+  "gc9a01/cube-3d": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/exemples/gc9a01#rotating_3d_cube",
+    "page": "Exemples GC9A01",
+    "site": "wiki STeaMi"
+  },
+  "imp34dt05/sound-logger": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/exemples/imp34dt05#soundlogger",
+    "page": "Exemples IMP34DT05",
+    "site": "wiki STeaMi",
+    "confirmation": "Écrit dans le fichier du disque USB de la carte (flash externe du DAPLink) : le nomme SOUND.CSV s'il n'a pas encore de nom, puis y ajoute une ligne toutes les 10 secondes. Bouton A tenu enfoncé au démarrage : efface d'abord tout le contenu du fichier."
+  },
+  "imp34dt05/voice-activity-detector": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/exemples/imp34dt05#voiceactivitydetector",
+    "page": "Exemples IMP34DT05",
+    "site": "wiki STeaMi"
+  },
+  "inovmicro/i01-led": {
+    "url": "https://wiki.labaixbidouille.com/ressources/inovmicro-exao/decouverte-steami",
+    "page": "Découvrir la carte STeaMi",
+    "site": "Wiki@LAB"
+  },
+  "inovmicro/i02-premier-circuit-breadboard": {
+    "url": "https://wiki.labaixbidouille.com/ressources/inovmicro-exao/i02-premier-circuit-breadboard",
+    "page": "Construire un premier circuit sur breadboard",
+    "site": "Wiki@LAB"
+  },
+  "inovmicro/i03-boutons": {
+    "url": "https://wiki.labaixbidouille.com/ressources/inovmicro-exao/i03-boutons",
+    "page": "Utiliser des boutons-poussoirs",
+    "site": "Wiki@LAB"
+  },
+  "inovmicro/i04-capteur-lumiere": {
+    "url": "https://wiki.labaixbidouille.com/ressources/inovmicro-exao/i04-capteur-lumiere",
+    "page": "Mesurer la lumière ambiante",
+    "site": "Wiki@LAB"
+  },
+  "inovmicro/i05-potentiometre": {
+    "url": "https://wiki.labaixbidouille.com/ressources/inovmicro-exao/i05-potentiometre",
+    "page": "Contrôler avec un potentiomètre",
+    "site": "Wiki@LAB"
+  },
+  "inovmicro/i06-code-morse": {
+    "url": "https://wiki.labaixbidouille.com/ressources/inovmicro-exao/i06-code-morse",
+    "page": "Envoyer des messages en code Morse",
+    "site": "Wiki@LAB"
+  },
+  "inovmicro/i07-musique": {
+    "url": "https://wiki.labaixbidouille.com/ressources/inovmicro-exao/i07-musique",
+    "page": "Composer une mélodie",
+    "site": "Wiki@LAB"
+  },
+  "inovmicro/i07-musique-kirby": {
+    "url": "https://wiki.labaixbidouille.com/ressources/inovmicro-exao/i07-musique",
+    "page": "Composer une mélodie",
+    "site": "Wiki@LAB"
+  },
+  "inovmicro/i07-musique-mario": {
+    "url": "https://wiki.labaixbidouille.com/ressources/inovmicro-exao/i07-musique",
+    "page": "Composer une mélodie",
+    "site": "Wiki@LAB"
+  },
+  "inovmicro/i07-musique-pacman": {
+    "url": "https://wiki.labaixbidouille.com/ressources/inovmicro-exao/i07-musique",
+    "page": "Composer une mélodie",
+    "site": "Wiki@LAB"
+  },
+  "inovmicro/i07-musique-zelda": {
+    "url": "https://wiki.labaixbidouille.com/ressources/inovmicro-exao/i07-musique",
+    "page": "Composer une mélodie",
+    "site": "Wiki@LAB"
+  },
+  "inovmicro/i08-theremine": {
+    "url": "https://wiki.labaixbidouille.com/ressources/inovmicro-exao/i08-theremine",
+    "page": "Fabriquer un thérémine",
+    "site": "Wiki@LAB"
+  },
+  "inovmicro/i08-theremine-ecran": {
+    "url": "https://wiki.labaixbidouille.com/ressources/inovmicro-exao/i08-theremine",
+    "page": "Fabriquer un thérémine",
+    "site": "Wiki@LAB"
+  },
+  "inovmicro/i09-inclinaison": {
+    "url": "https://wiki.labaixbidouille.com/ressources/inovmicro-exao/i09-inclinaison-accelerometre",
+    "page": "Mesurer l'inclinaison avec l'accéléromètre",
+    "site": "Wiki@LAB"
+  },
+  "inovmicro/i10-texte-ecran": {
+    "url": "https://wiki.labaixbidouille.com/ressources/inovmicro-exao/i10-texte-oled",
+    "page": "Afficher du texte sur l'écran",
+    "site": "Wiki@LAB"
+  },
+  "inovmicro/i11-thermometre": {
+    "url": "https://wiki.labaixbidouille.com/ressources/inovmicro-exao/i11-thermometre-lisible",
+    "page": "Afficher un thermomètre très lisible",
+    "site": "Wiki@LAB"
+  },
+  "inovmicro/i12-alarme-mouvement": {
+    "url": "https://wiki.labaixbidouille.com/ressources/inovmicro-exao/i12-alarme-mouvement",
+    "page": "Créer une alarme de mouvement",
+    "site": "Wiki@LAB"
+  },
+  "inovmicro/i13-servomoteur": {
+    "url": "https://wiki.labaixbidouille.com/ressources/inovmicro-exao/i13-servomoteur",
+    "page": "Animer avec un servomoteur",
+    "site": "Wiki@LAB"
+  },
+  "inovmicro/i14-minuteur": {
+    "url": "https://wiki.labaixbidouille.com/ressources/inovmicro-exao/i14-minuteur-electronique",
+    "page": "Fabriquer un minuteur électronique",
+    "site": "Wiki@LAB"
+  },
+  "inovmicro/i15-collecte-donnees": {
+    "url": "https://wiki.labaixbidouille.com/ressources/inovmicro-exao/i15-collecter-donnees",
+    "page": "Collecter des données avec la STeaMi",
+    "site": "Wiki@LAB"
+  },
+  "inovmicro/premier-programme": {
+    "url": "https://wiki.labaixbidouille.com/ressources/inovmicro-exao/t03-decouverte-thonny",
+    "page": "Prendre en main MicroPython avec Thonny",
+    "site": "Wiki@LAB"
+  },
+  "inovmicro/t06-bases-micropython": {
+    "url": "https://wiki.labaixbidouille.com/ressources/inovmicro-exao/t06-bases-micropython",
+    "page": "Découvrir les bases de MicroPython",
+    "site": "Wiki@LAB"
+  },
+  "io/appuis-boucle-lente": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/io/boutons#les-appuis-brefs-entre-deux-appels",
+    "page": "Les appuis brefs entre deux appels",
+    "site": "wiki STeaMi"
+  },
+  "io/attendre-un-appui": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/io/boutons#attendre-un-appui",
+    "page": "Attendre un appui",
+    "site": "wiki STeaMi"
+  },
+  "io/au-clair-de-la-lune": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/io/buzzer",
+    "page": "Buzzer",
+    "site": "wiki STeaMi"
+  },
+  "io/callbacks-dpad": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/io/boutons#le-d-pad-et-les-callbacks-de-lexpandeur",
+    "page": "Le D-PAD et les callbacks de l'expandeur",
+    "site": "wiki STeaMi"
+  },
+  "io/clignoter-led": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/io/leds",
+    "page": "LEDs",
+    "site": "wiki STeaMi"
+  },
+  "io/compteur-de-tapes": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/io/boutons#compter-les-tapes",
+    "page": "Compter les tapes",
+    "site": "wiki STeaMi"
+  },
+  "io/entree-analogique": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/io/broches#entrée-analogique",
+    "page": "Entrée analogique",
+    "site": "wiki STeaMi"
+  },
+  "io/entree-numerique": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/io/broches#entrée-numérique",
+    "page": "Entrée numérique",
+    "site": "wiki STeaMi"
+  },
+  "io/jouer-son": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/io/buzzer",
+    "page": "Buzzer",
+    "site": "wiki STeaMi"
+  },
+  "io/led": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/io/leds",
+    "page": "LEDs",
+    "site": "wiki STeaMi"
+  },
+  "io/leds-boutons": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/activites#bon-à-savoir-avant-de-commencer",
+    "page": "Bon à savoir avant de commencer",
+    "site": "wiki STeaMi"
+  },
+  "io/lire-boutons": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/io/boutons",
+    "page": "Boutons et D-PAD",
+    "site": "wiki STeaMi"
+  },
+  "io/pads": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/io/pads",
+    "page": "Pads",
+    "site": "wiki STeaMi"
+  },
+  "io/pwm": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/io/broches#sortie-pwm",
+    "page": "Sortie PWM",
+    "site": "wiki STeaMi"
+  },
+  "io/sept-couleurs": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/io/leds#avec-les-broches",
+    "page": "Avec les broches",
+    "site": "wiki STeaMi"
+  },
+  "io/sortie-numerique": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/io/broches#sortie-numérique",
+    "page": "Sortie numérique",
+    "site": "wiki STeaMi"
+  },
+  "ism330dl/falling-blocks": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/exemples/ism330dl#fallingblocks",
+    "page": "Exemples ISM330DL",
+    "site": "wiki STeaMi"
+  },
+  "ism330dl/maze-game": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/exemples/ism330dl#mazegame",
+    "page": "Exemples ISM330DL",
+    "site": "wiki STeaMi"
+  },
+  "ism330dl/spirit-level": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/exemples/ism330dl#spiritlevel",
+    "page": "Exemples ISM330DL",
+    "site": "wiki STeaMi"
+  },
+  "kit-cyber/ch03-premier-programme": {
+    "url": "https://wiki.labaixbidouille.com/ressources/inovmicro-exao/c03-premier-programme-radio",
+    "page": "Envoyer un premier message par radio",
+    "site": "Wiki@LAB"
+  },
+  "kit-cyber/ch04-client": {
+    "url": "https://wiki.labaixbidouille.com/ressources/inovmicro-exao/c04-messages-en-clair",
+    "page": "Interroger un serveur par radio",
+    "site": "Wiki@LAB"
+  },
+  "kit-cyber/ch04-serveur": {
+    "url": "https://wiki.labaixbidouille.com/ressources/inovmicro-exao/c04-messages-en-clair",
+    "page": "Interroger un serveur par radio",
+    "site": "Wiki@LAB"
+  },
+  "kit-cyber/ch05-malveillante": {
+    "url": "https://wiki.labaixbidouille.com/ressources/inovmicro-exao/c05-ecoute",
+    "page": "Écouter une conversation radio",
+    "site": "Wiki@LAB"
+  },
+  "kit-cyber/ch06-client": {
+    "url": "https://wiki.labaixbidouille.com/ressources/inovmicro-exao/c06-chiffrement-cesar",
+    "page": "Chiffrer un message avec le chiffre de César",
+    "site": "Wiki@LAB"
+  },
+  "kit-cyber/ch06-client-depart": {
+    "url": "https://wiki.labaixbidouille.com/ressources/inovmicro-exao/c06-chiffrement-cesar",
+    "page": "Chiffrer un message avec le chiffre de César",
+    "site": "Wiki@LAB"
+  },
+  "kit-cyber/ch06-serveur": {
+    "url": "https://wiki.labaixbidouille.com/ressources/inovmicro-exao/c06-chiffrement-cesar",
+    "page": "Chiffrer un message avec le chiffre de César",
+    "site": "Wiki@LAB"
+  },
+  "kit-cyber/ch06-serveur-depart": {
+    "url": "https://wiki.labaixbidouille.com/ressources/inovmicro-exao/c06-chiffrement-cesar",
+    "page": "Chiffrer un message avec le chiffre de César",
+    "site": "Wiki@LAB"
+  },
+  "kit-cyber/ch07-coffre-fort": {
+    "url": "https://wiki.labaixbidouille.com/ressources/inovmicro-exao/c07-coffre-fort-radio",
+    "page": "Ouvrir un coffre-fort par radio avec un mot de passe",
+    "site": "Wiki@LAB"
+  },
+  "kit-cyber/ch07-emettrice": {
+    "url": "https://wiki.labaixbidouille.com/ressources/inovmicro-exao/c07-coffre-fort-radio",
+    "page": "Ouvrir un coffre-fort par radio avec un mot de passe",
+    "site": "Wiki@LAB"
+  },
+  "kit-cyber/ch08-attaquante": {
+    "url": "https://wiki.labaixbidouille.com/ressources/inovmicro-exao/c08-attaque-dictionnaire",
+    "page": "Casser un mot de passe par dictionnaire",
+    "site": "Wiki@LAB"
+  },
+  "kit-cyber/ch09-coffre-fort": {
+    "url": "https://wiki.labaixbidouille.com/ressources/inovmicro-exao/c09-hachage-mots-de-passe",
+    "page": "Protéger les mots de passe avec une empreinte",
+    "site": "Wiki@LAB"
+  },
+  "kit-cyber/ch09-coffre-fort-depart": {
+    "url": "https://wiki.labaixbidouille.com/ressources/inovmicro-exao/c09-hachage-mots-de-passe",
+    "page": "Protéger les mots de passe avec une empreinte",
+    "site": "Wiki@LAB"
+  },
+  "kit-cyber/ch09-emettrice": {
+    "url": "https://wiki.labaixbidouille.com/ressources/inovmicro-exao/c09-hachage-mots-de-passe",
+    "page": "Protéger les mots de passe avec une empreinte",
+    "site": "Wiki@LAB"
+  },
+  "kit-cyber/ch09-emettrice-depart": {
+    "url": "https://wiki.labaixbidouille.com/ressources/inovmicro-exao/c09-hachage-mots-de-passe",
+    "page": "Protéger les mots de passe avec une empreinte",
+    "site": "Wiki@LAB"
+  },
+  "kit-cyber/ch10-client": {
+    "url": "https://wiki.labaixbidouille.com/ressources/inovmicro-exao/c10-calculatrice-a-distance",
+    "page": "Faire calculer un serveur à distance",
+    "site": "Wiki@LAB"
+  },
+  "kit-cyber/ch10-serveur": {
+    "url": "https://wiki.labaixbidouille.com/ressources/inovmicro-exao/c10-calculatrice-a-distance",
+    "page": "Faire calculer un serveur à distance",
+    "site": "Wiki@LAB"
+  },
+  "kit-cyber/ch11-malveillante": {
+    "url": "https://wiki.labaixbidouille.com/ressources/inovmicro-exao/c11-injection-de-code",
+    "page": "Comprendre l'injection de code",
+    "site": "Wiki@LAB"
+  },
+  "kit-cyber/ch11-malveillante-depart": {
+    "url": "https://wiki.labaixbidouille.com/ressources/inovmicro-exao/c11-injection-de-code",
+    "page": "Comprendre l'injection de code",
+    "site": "Wiki@LAB"
+  },
+  "kit-cyber/ch12-serveur": {
+    "url": "https://wiki.labaixbidouille.com/ressources/inovmicro-exao/c12-filtrage-des-entrees",
+    "page": "Filtrer les entrées d'un programme",
+    "site": "Wiki@LAB"
+  },
+  "kit-cyber/ch12-serveur-depart": {
+    "url": "https://wiki.labaixbidouille.com/ressources/inovmicro-exao/c12-filtrage-des-entrees",
+    "page": "Filtrer les entrées d'un programme",
+    "site": "Wiki@LAB"
+  },
+  "kit-cyber/ch13-client": {
+    "url": "https://wiki.labaixbidouille.com/ressources/inovmicro-exao/c13-messages-chiffres-rsa",
+    "page": "Échanger des messages chiffrés avec des clés publiques",
+    "site": "Wiki@LAB"
+  },
+  "kit-cyber/ch13-client-cles": {
+    "url": "https://wiki.labaixbidouille.com/ressources/inovmicro-exao/c13-messages-chiffres-rsa",
+    "page": "Échanger des messages chiffrés avec des clés publiques",
+    "site": "Wiki@LAB"
+  },
+  "kit-cyber/ch13-client-depart": {
+    "url": "https://wiki.labaixbidouille.com/ressources/inovmicro-exao/c13-messages-chiffres-rsa",
+    "page": "Échanger des messages chiffrés avec des clés publiques",
+    "site": "Wiki@LAB"
+  },
+  "kit-cyber/ch13-serveur": {
+    "url": "https://wiki.labaixbidouille.com/ressources/inovmicro-exao/c13-messages-chiffres-rsa",
+    "page": "Échanger des messages chiffrés avec des clés publiques",
+    "site": "Wiki@LAB"
+  },
+  "kit-cyber/ch13-serveur-cles": {
+    "url": "https://wiki.labaixbidouille.com/ressources/inovmicro-exao/c13-messages-chiffres-rsa",
+    "page": "Échanger des messages chiffrés avec des clés publiques",
+    "site": "Wiki@LAB"
+  },
+  "kit-cyber/ch13-serveur-depart": {
+    "url": "https://wiki.labaixbidouille.com/ressources/inovmicro-exao/c13-messages-chiffres-rsa",
+    "page": "Échanger des messages chiffrés avec des clés publiques",
+    "site": "Wiki@LAB"
+  },
+  "kit-cyber/ch14-client": {
+    "url": "https://wiki.labaixbidouille.com/ressources/inovmicro-exao/c14-faux-certificat",
+    "page": "Usurper l'identité du serveur avec un faux certificat",
+    "site": "Wiki@LAB"
+  },
+  "kit-cyber/ch14-client-depart": {
+    "url": "https://wiki.labaixbidouille.com/ressources/inovmicro-exao/c14-faux-certificat",
+    "page": "Usurper l'identité du serveur avec un faux certificat",
+    "site": "Wiki@LAB"
+  },
+  "kit-cyber/ch14-malveillante": {
+    "url": "https://wiki.labaixbidouille.com/ressources/inovmicro-exao/c14-faux-certificat",
+    "page": "Usurper l'identité du serveur avec un faux certificat",
+    "site": "Wiki@LAB"
+  },
+  "kit-cyber/ch14-malveillante-depart": {
+    "url": "https://wiki.labaixbidouille.com/ressources/inovmicro-exao/c14-faux-certificat",
+    "page": "Usurper l'identité du serveur avec un faux certificat",
+    "site": "Wiki@LAB"
+  },
+  "kit-cyber/ch14-serveur": {
+    "url": "https://wiki.labaixbidouille.com/ressources/inovmicro-exao/c14-faux-certificat",
+    "page": "Usurper l'identité du serveur avec un faux certificat",
+    "site": "Wiki@LAB"
+  },
+  "kit-cyber/ch14-serveur-depart": {
+    "url": "https://wiki.labaixbidouille.com/ressources/inovmicro-exao/c14-faux-certificat",
+    "page": "Usurper l'identité du serveur avec un faux certificat",
+    "site": "Wiki@LAB"
+  },
+  "kit-cyber/ch15-ca": {
+    "url": "https://wiki.labaixbidouille.com/ressources/inovmicro-exao/c15-autorite-de-certification",
+    "page": "Faire signer les certificats par une autorité de confiance",
+    "site": "Wiki@LAB"
+  },
+  "kit-cyber/ch15-client": {
+    "url": "https://wiki.labaixbidouille.com/ressources/inovmicro-exao/c15-autorite-de-certification",
+    "page": "Faire signer les certificats par une autorité de confiance",
+    "site": "Wiki@LAB"
+  },
+  "kit-cyber/ch15-client-depart": {
+    "url": "https://wiki.labaixbidouille.com/ressources/inovmicro-exao/c15-autorite-de-certification",
+    "page": "Faire signer les certificats par une autorité de confiance",
+    "site": "Wiki@LAB"
+  },
+  "kit-cyber/ch15-serveur": {
+    "url": "https://wiki.labaixbidouille.com/ressources/inovmicro-exao/c15-autorite-de-certification",
+    "page": "Faire signer les certificats par une autorité de confiance",
+    "site": "Wiki@LAB"
+  },
+  "kit-cyber/ch15-serveur-depart": {
+    "url": "https://wiki.labaixbidouille.com/ressources/inovmicro-exao/c15-autorite-de-certification",
+    "page": "Faire signer les certificats par une autorité de confiance",
+    "site": "Wiki@LAB"
+  },
+  "kit-cyber/ecouteur": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/communication/radio-bluetooth/ble-avance#ecoute-brute-des-trames-radio",
+    "page": "Écoute brute des trames radio",
+    "site": "wiki STeaMi"
+  },
+  "lis2mdl/compass-display": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/exemples/lis2mdl#digitalcompass",
+    "page": "Exemples LIS2MDL",
+    "site": "wiki STeaMi"
+  },
+  "lis2mdl/field-logger": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/exemples/lis2mdl#fieldlogger",
+    "page": "Exemples LIS2MDL",
+    "site": "wiki STeaMi",
+    "confirmation": "Renomme le fichier du disque USB de la carte en LIS2MDL.CSV, puis y ajoute une ligne de titres et une ligne par seconde pendant 60 secondes : les lignes déjà écrites restent"
+  },
+  "lis2mdl/metal-detector": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/exemples/lis2mdl#metaldetector",
+    "page": "Exemples LIS2MDL",
+    "site": "wiki STeaMi"
+  },
+  "lumiere/couleur": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/capteurs/lumiere#mesurer-la-lumière-et-la-couleur",
+    "page": "Mesurer la lumière et la couleur",
+    "site": "wiki STeaMi"
+  },
+  "lumiere/gestes": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/capteurs/lumiere",
+    "page": "Lumière, couleur et gestes",
+    "site": "wiki STeaMi"
+  },
+  "mcp23009e/combination-lock": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/exemples/mcp23009e#combination_lock",
+    "page": "Exemples MCP23009E",
+    "site": "wiki STeaMi"
+  },
+  "mcp23009e/dpad-piano": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/exemples/mcp23009e#dpad_piano",
+    "page": "Exemples MCP23009E",
+    "site": "wiki STeaMi"
+  },
+  "mcp23009e/i2c-scan": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/exemples/mcp23009e#i2c_scan",
+    "page": "Exemples MCP23009E",
+    "site": "wiki STeaMi"
+  },
+  "mcp23009e/menu-navigation": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/exemples/mcp23009e#menu_navigation",
+    "page": "Exemples MCP23009E",
+    "site": "wiki STeaMi"
+  },
+  "mcp23009e/morse-code": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/exemples/mcp23009e#morsecode",
+    "page": "Exemples MCP23009E",
+    "site": "wiki STeaMi"
+  },
+  "mcp23009e/music-player": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/exemples/mcp23009e#musicplayer",
+    "page": "Exemples MCP23009E",
+    "site": "wiki STeaMi"
+  },
+  "mcp23009e/reaction-timer": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/exemples/mcp23009e#reactiontimer",
+    "page": "Exemples MCP23009E",
+    "site": "wiki STeaMi"
+  },
+  "mcp23009e/simon": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/exemples/mcp23009e#simongame",
+    "page": "Exemples MCP23009E",
+    "site": "wiki STeaMi"
+  },
+  "microphone/claquements": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/capteurs/microphone#la-fenêtre",
+    "page": "La fenêtre",
+    "site": "wiki STeaMi"
+  },
+  "microphone/echantillons": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/capteurs/microphone#les-échantillons",
+    "page": "Les échantillons",
+    "site": "wiki STeaMi"
+  },
+  "microphone/frequence": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/capteurs/microphone#la-fréquence-dominante",
+    "page": "La fréquence dominante",
+    "site": "wiki STeaMi"
+  },
+  "microphone/niveau": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/capteurs/microphone",
+    "page": "Microphone",
+    "site": "wiki STeaMi"
+  },
+  "mouvement/chute": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/capteurs/mouvement",
+    "page": "Mouvement",
+    "site": "wiki STeaMi"
+  },
+  "mouvement/imu": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/capteurs/mouvement#lire-laccélération-et-la-vitesse-de-rotation",
+    "page": "Lire l’accélération et la vitesse de rotation",
+    "site": "wiki STeaMi"
+  },
+  "ssd1327/blink-animation": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/exemples/ssd1327#blink_animation",
+    "page": "Exemples SSD1327",
+    "site": "wiki STeaMi"
+  },
+  "steami-board/weather-station": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/exemples/steami-board/carte/station-meteo#le-programme",
+    "page": "Station météo",
+    "site": "wiki STeaMi"
+  },
+  "steami-screen/station-env": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/exemples/steami-board/ecran/station-confort#le-programme",
+    "page": "Station de confort",
+    "site": "wiki STeaMi"
+  },
+  "stockage/calibration-appliquee": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/stockage/calibrations#une-calibration-appliquée-sans-rien-faire",
+    "page": "Une calibration appliquée sans rien faire",
+    "site": "wiki STeaMi"
+  },
+  "stockage/echec-enregistrement": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/stockage/configuration#quand-lenregistrement-échoue",
+    "page": "Quand l'enregistrement échoue",
+    "site": "wiki STeaMi",
+    "confirmation": "Réécrit toute la zone de configuration : nom STeaMi-07"
+  },
+  "stockage/fichier-disque-usb": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/stockage/disque-usb#écrire-dans-le-fichier",
+    "page": "Écrire dans le fichier",
+    "site": "wiki STeaMi",
+    "confirmation": "Renomme le fichier du disque USB en TEMP.CSV et y ajoute 31 lignes"
+  },
+  "stockage/lire-configuration": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/stockage/configuration#lire-la-configuration",
+    "page": "Lire la configuration",
+    "site": "wiki STeaMi"
+  },
+  "stockage/modifier-configuration-v1a": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/stockage/configuration#modifier-la-configuration",
+    "page": "Modifier la configuration",
+    "site": "wiki STeaMi",
+    "confirmation": "Réécrit toute la zone de configuration : code de révision 111 (V1a) et nom STeaMi-07"
+  },
+  "stockage/modifier-configuration-v1b": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/stockage/configuration#modifier-la-configuration",
+    "page": "Modifier la configuration",
+    "site": "wiki STeaMi",
+    "confirmation": "Réécrit toute la zone de configuration : code de révision 121 (V1b) et nom STeaMi-07"
+  },
+  "stockage/modifier-configuration-v1c": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/stockage/configuration#modifier-la-configuration",
+    "page": "Modifier la configuration",
+    "site": "wiki STeaMi",
+    "confirmation": "Réécrit toute la zone de configuration : code de révision 131 (V1c de série ; un prototype a le code 130) et nom STeaMi-07"
+  },
+  "stockage/usb": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/stockage/disque-usb",
+    "page": "Fichier du disque USB",
+    "site": "wiki STeaMi"
+  },
+  "vl53l1x/parking-sensor": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/exemples/vl53l1x#parkingsensor",
+    "page": "Exemples VL53L1X",
+    "site": "wiki STeaMi"
+  },
+  "vl53l1x/proximity-alert": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/exemples/vl53l1x#proximityalarm",
+    "page": "Exemples VL53L1X",
+    "site": "wiki STeaMi"
+  },
+  "vl53l1x/radar-screen": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/exemples/vl53l1x#radarscreen",
+    "page": "Exemples VL53L1X",
+    "site": "wiki STeaMi"
+  },
+  "wsen-hids/data-logger": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/exemples/wsen-hids#datalogger",
+    "page": "Exemples WSEN-HIDS",
+    "site": "wiki STeaMi",
+    "confirmation": "Renomme DATA.CSV le fichier du disque USB de la carte, puis y ajoute un en-tête et une ligne toutes les 5 secondes dans la mémoire flash externe, jusqu'à l'arrêt du programme ; les lignes déjà écrites restent"
+  },
+  "wsen-hids/humidity-alert": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/exemples/wsen-hids#humidityalert",
+    "page": "Exemples WSEN-HIDS",
+    "site": "wiki STeaMi"
+  },
+  "wsen-pads/weather-station": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/exemples/wsen-pads#weather_station",
+    "page": "Exemples WSEN-PADS",
+    "site": "wiki STeaMi",
+    "confirmation": "Renomme WSTATION.CSV le fichier du disque USB, puis y ajoute une ligne toutes les 5 secondes dans la mémoire flash externe, jusqu'à l'arrêt du programme ; les lignes déjà écrites restent. Sur une V1c, sans WSEN-PADS, le programme s'arrête avant de toucher au fichier"
+  }
+}

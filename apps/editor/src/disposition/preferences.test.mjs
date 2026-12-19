@@ -5,6 +5,8 @@ import {
   PREFERENCES_DEFAUT,
   basculer,
   choisirOnglet,
+  choisirOngletGauche,
+  montrerOngletGauche,
   ecrirePreferences,
   lirePreferences,
 } from './preferences.mjs';
@@ -30,6 +32,7 @@ test('defaults: three visible panels, the console at its own size and shown', ()
     droite: true,
     tailles: { gauche: 22, bas: null, droite: 26 },
     ongletBas: 'console',
+    ongletGauche: 'fichiers',
   });
 });
 
@@ -74,6 +77,7 @@ test('write then read round-trips', () => {
     droite: false,
     tailles: { gauche: 30, bas: 40, droite: 15 },
     ongletBas: 'courbes',
+    ongletGauche: 'exemples',
   };
   ecrirePreferences(prefs, stockage);
   assert.deepEqual(lirePreferences(stockage), prefs);
@@ -151,4 +155,32 @@ test('choisirOnglet changes the tab without touching the original', () => {
 
 test('choisirOnglet refuses an unknown tab', () => {
   assert.throws(() => choisirOnglet(PREFERENCES_DEFAUT, 'graphique'), RangeError);
+});
+
+test('the tab of the left panel is read and kept; the files otherwise', () => {
+  const lire = (contenu) =>
+    lirePreferences(
+      stockageFactice({ [CLE_PREFERENCES]: JSON.stringify({ version: 1, ...contenu }) }),
+    ).ongletGauche;
+  assert.equal(lire({ ongletGauche: 'exemples' }), 'exemples');
+  assert.equal(lire({ ongletGauche: 'fichiers' }), 'fichiers');
+  assert.equal(lire({ ongletGauche: 'console' }), 'fichiers');
+  assert.equal(lire({ ongletGauche: 3 }), 'fichiers');
+  // Saved before this tab.
+  assert.equal(lire({ gauche: false, ongletBas: 'courbes' }), 'fichiers');
+});
+
+test('choisirOngletGauche changes the tab without touching the original, and refuses another', () => {
+  const apres = choisirOngletGauche(PREFERENCES_DEFAUT, 'exemples');
+  assert.equal(apres.ongletGauche, 'exemples');
+  assert.equal(apres.ongletBas, 'console');
+  assert.equal(PREFERENCES_DEFAUT.ongletGauche, 'fichiers');
+  assert.throws(() => choisirOngletGauche(PREFERENCES_DEFAUT, 'console'), RangeError);
+});
+
+test('montrerOngletGauche also shows the panel when it is hidden', () => {
+  const cachee = { ...PREFERENCES_DEFAUT, gauche: false };
+  const apres = montrerOngletGauche(cachee, 'exemples');
+  assert.deepEqual(apres, { ...PREFERENCES_DEFAUT, gauche: true, ongletGauche: 'exemples' });
+  assert.equal(cachee.gauche, false);
 });
