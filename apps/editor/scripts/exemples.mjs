@@ -9,7 +9,6 @@
 // The links come from epinglage/pages-exemples.json (scripts/pages-exemples.mjs).
 // Like the firmware, the folder is replaced as a whole and is not rebuilt when it
 // is already right: `npm run dev` and `npm run build` work offline then.
-import { readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -20,6 +19,7 @@ import { ID, SITE_WIKI, URL_WIKI } from './pages-exemples.mjs';
 import {
   dejaLa,
   empreinte,
+  empreinteScript,
   lireEpinglage,
   remplacerDossier,
   telecharger,
@@ -326,15 +326,6 @@ export function construireCatalogue({ archive, pages, version, firmware }) {
 
 // --- The folder --------------------------------------------------------------
 
-// Hash of a script and of the files that it imports itself: the output depends on
-// their rules and constants, not only on the pin. Not further: the texts of the
-// interface, imported by these files, change nothing here.
-export function empreinteScript(chemin) {
-  const source = readFileSync(chemin);
-  const importes = [...source.toString().matchAll(/^(?:import\b.*|\}) from '(\.[^']+)';$/gm)];
-  const autres = importes.map((m) => empreinte(readFileSync(join(dirname(chemin), m[1]))));
-  return empreinte([empreinte(source), ...autres].join('\n'));
-}
 const SCRIPT = empreinteScript(fileURLToPath(import.meta.url));
 
 const json = (valeur) => JSON.stringify(valeur);

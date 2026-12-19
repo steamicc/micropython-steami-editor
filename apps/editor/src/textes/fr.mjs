@@ -742,4 +742,11 @@ export const TEXTES = {
     `Aucun front sur ${broche} en ${s} s : vérifier le câblage ou choisir « Tout de suite ».`,
   analyseurMemoire: 'Mémoire de la carte insuffisante : choisir une durée plus courte.',
   analyseurEchec: 'La capture n’a pas abouti : recommencer.',
+
+  // The libraries installed with a program (src/carte/bibliotheques.mjs).
+  bibliothequesReseau:
+    'Impossible de charger les bibliothèques : vérifier la connexion, puis réessayer.',
+  // After a deployment, in a page opened before it.
+  bibliothequesMisAJour:
+    'L’éditeur a été mis à jour depuis l’ouverture de cette page : la recharger pour installer les bibliothèques.',
 };

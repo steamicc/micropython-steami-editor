@@ -7,14 +7,13 @@ import { strToU8, zipSync } from 'fflate';
 import {
   GROUPES,
   construireCatalogue,
-  empreinteScript,
   groupeExemple,
   lireEnTete,
   preparerExemples,
   urlExemples,
 } from './exemples.mjs';
 import { FORMAT_INDEX } from '../src/exemples/catalogue.mjs';
-import { empreinte, lireEpinglage } from './telecharger-firmware.mjs';
+import { empreinte, empreinteScript, lireEpinglage } from './telecharger-firmware.mjs';
 
 const ACCUEIL = 'https://wiki.steami.cc/docs/software/micropython';
 const LIEN = { url: `${ACCUEIL}/io/leds#led`, page: 'LED', site: 'wiki STeaMi' };
