@@ -124,8 +124,8 @@ export async function envoyerSurCarte(projet, dependances, lancer) {
       TEXTES.envoiBilan({ envoyes, restants: noms.filter((n) => !envoyes.includes(n)) });
     noter({ envoyes: [], restants: noms });
     dire(TEXTES.envoiVerification);
-    // Once per connection: the board is at rest, MicroPython checked, and
-    // nothing is written yet (radio.mjs).
+    // Once per connection: the board is at rest, MicroPython checked, and nothing
+    // of the project is written yet (radio.mjs).
     await lireRadioUneFois(dependances.suivi, repl);
 
     let compare;

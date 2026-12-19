@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -118,6 +118,24 @@ test('a folder already right downloads nothing; another pin or script does', asy
 
   const autre = { version: VERSION, sha256: 'b'.repeat(64) };
   await assert.rejects(preparer(dossier, serveur(), { epinglage: autre }), /SHA256SUMS/);
+});
+
+test('a file changed, missing or an unreadable index: the folder is built again', async (t) => {
+  const dossier = await dossierTemporaire(t);
+  await preparer(dossier, serveur());
+  const avant = await lire(dossier);
+  const fichier = join(dossier, 'jacdac', 'jacdac.mpy');
+  for (const abimer of [
+    () => writeFile(fichier, 'autre'),
+    () => rm(fichier),
+    () => writeFile(join(dossier, 'index.json'), '{'),
+    () => rm(join(dossier, 'index.json')),
+  ]) {
+    await abimer();
+    assert.deepEqual(await preparer(dossier, serveur()), { telecharge: true });
+    assert.deepEqual(await lire(dossier), avant);
+    assert.equal(await readFile(fichier, 'utf8'), FICHIERS['jacdac.mpy']);
+  }
 });
 
 const refus = {

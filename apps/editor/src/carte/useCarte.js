@@ -21,6 +21,8 @@ import {
   replSuivi,
   signalerPerte,
 } from './essai.mjs';
+import { preparationEnCours } from '../preparer/course.mjs';
+import { creerBibliotheques } from './bibliotheques.mjs';
 import { avecReprise, surveillerBoucle } from './boucle.mjs';
 import { capturer } from './capture.mjs';
 import { envoyerSurCarte } from './envoi.mjs';
@@ -60,6 +62,13 @@ export const URLS = Object.freeze({
 // board, for the lines under the code (radio.mjs).
 const suivi = creerSuiviCarte(__EPINGLES_CARTE__);
 
+// The libraries served beside the firmware (bibliotheques.mjs).
+const bibliotheques = creerBibliotheques({
+  connues: __BIBLIOTHEQUES__,
+  base: `${base}bibliotheques/`,
+  version: FIRMWARE.version,
+});
+
 // One REPL per connection, created through the session by the first action and
 // used by all of them.
 const nouveauRepl = () => {
@@ -78,6 +87,8 @@ const dependances = dependancesEssai({
   version: FIRMWARE.version,
   urls: URLS,
   suivi,
+  bibliotheques,
+  pileOccupee: preparationEnCours,
 });
 
 const saisie = creerSaisie({ carte, session, journal, creerRepl: nouveauRepl });
@@ -92,6 +103,10 @@ const ACTIONS_FICHIERS = Object.freeze({
 
 export function useCarte() {
   const navigateur = useMemo(() => etatNavigateur(), []);
+  // Read early: a first run then waits for nothing.
+  useEffect(() => {
+    if (navigateur === 'ok') bibliotheques.precharger();
+  }, [navigateur]);
   // Subscribing to the board also keeps it connected (carte.mjs releases it
   // when nobody listens any more).
   const etatCarte = useSyncExternalStore(
@@ -133,7 +148,7 @@ export function useCarte() {
   // there. The browser asks first.
   const aFinir =
     etatSession.etape === 'installation' ||
-    (enEchange(etatSession) && etatSession.tache.type === 'envoi');
+    (enEchange(etatSession) && etatSession.tache?.type === 'envoi');
   useEffect(() => {
     if (!aFinir) return undefined;
     const retenir = (evenement) => {

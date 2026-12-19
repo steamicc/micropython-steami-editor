@@ -2,6 +2,7 @@
 // (scripts/bibliotheques.mjs -> public/bibliotheques/): the loading of their index,
 // those that a project imports, and what essayer() needs to install them.
 import { pythonLanguage } from '@codemirror/lang-python';
+import { ErreurLecteur } from '@steamicc/board-connection/carte-logique';
 import { estPython } from '../projet/projet.mjs';
 import { TEXTES } from '../textes/fr.mjs';
 
@@ -50,11 +51,15 @@ export const indexValide = (d) =>
 
 const erreurReseau = () => new ErreurBibliotheques('reseau', TEXTES.bibliothequesReseau);
 
+// How long an answer of the site may take, its content included (ms): past it, a
+// network that answers nothing is one that does not work.
+const DELAI_MS = 10_000;
+
 // The answer of the site, checked with the server: otherwise a reload after a
 // deployment could get the old files again.
-async function demander(url, recuperer) {
+async function demander(url, recuperer, delai = DELAI_MS) {
   try {
-    return await recuperer(url, { cache: 'no-cache' });
+    return await recuperer(url, { cache: 'no-cache', signal: AbortSignal.timeout(delai) });
   } catch {
     throw erreurReseau();
   }
@@ -68,17 +73,18 @@ export function creerChargeurBibliotheques({
   base,
   version,
   recuperer = (...a) => globalThis.fetch(...a),
+  delai,
 }) {
   let memoire = null;
 
   async function lire() {
-    const reponse = await demander(`${base}index.json`, recuperer);
+    const reponse = await demander(`${base}index.json`, recuperer, delai);
     if (!reponse.ok) throw erreurReseau();
     let index;
     try {
       index = await reponse.json();
     } catch {
-      // A 200 that is not our JSON: a captive portal, for example.
+      // A 200 that is not our JSON (a captive portal, for example), or too late.
       throw erreurReseau();
     }
     if (!index || typeof index !== 'object') throw erreurReseau();
@@ -105,8 +111,10 @@ export function creerChargeurBibliotheques({
 // The modules that a program imports, by their first name: a and d for
 // "import a.b as c, d", x for "from x.y import z". Those inside a try, a function
 // or an unfinished program count; relative imports do not.
-function modulesImportes(code) {
+function modulesImportes(contenu) {
   const modules = new Set();
+  // The parser takes a BOM for a part of the first word.
+  const code = contenu.replace(/^\uFEFF/, '');
   pythonLanguage.parser.parse(code).iterate({
     enter({ name, node }) {
       if (name !== 'ImportStatement') return;
@@ -171,4 +179,38 @@ export function dependancesPour(
       })),
     };
   });
+}
+
+// The libraries of the page, for the runs (avecBibliotheques in essai.mjs).
+// connues: [{ nom, fichiers: [{ nom }] }], the names known at build time
+// (vite.config.mjs): they tell whether a project needs a library, so that one that
+// needs none runs without the index, even offline. The index gives the sha256.
+// - precharger(): reads the index early; a failure says nothing, it is asked again
+//   by the next run that needs it;
+// - pour(projet): null, or { liste, preparer }: the `dependances` of essayer(),
+//   empty until preparer() has read the index. preparer() rejects with the message
+//   to show.
+export function creerBibliotheques({ connues, base, version, recuperer, delai }) {
+  const chargeur = creerChargeurBibliotheques({ base, version, recuperer, delai });
+  return {
+    precharger() {
+      chargeur.index().catch(() => {});
+    },
+    pour(projet) {
+      const noms = bibliothequesDuProjet(projet, { bibliotheques: connues });
+      if (!noms.length) return null;
+      const liste = [];
+      return {
+        liste,
+        async preparer() {
+          try {
+            const index = await chargeur.index();
+            liste.splice(0, liste.length, ...dependancesPour(noms, index, { base, recuperer }));
+          } catch (err) {
+            throw new ErreurLecteur(TEXTES.bibliothequesIndisponibles(noms, err.message));
+          }
+        },
+      };
+    },
+  };
 }

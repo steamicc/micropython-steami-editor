@@ -32,6 +32,18 @@ function firmware() {
 const lireJson = (nom) =>
   JSON.parse(readFileSync(new URL(`./epinglage/${nom}`, import.meta.url), 'utf8'));
 
+// The names of the libraries served beside the firmware, which the build has just
+// put in public/bibliotheques/ (scripts/bibliotheques.mjs), and of their files.
+function bibliotheques() {
+  const index = JSON.parse(
+    readFileSync(new URL('./public/bibliotheques/index.json', import.meta.url), 'utf8'),
+  );
+  return index.bibliotheques.map(({ nom, fichiers }) => ({
+    nom,
+    fichiers: fichiers.map((f) => ({ nom: f.nom })),
+  }));
+}
+
 export default defineConfig({
   plugins: [
     react(),
@@ -44,6 +56,8 @@ export default defineConfig({
   define: {
     __VERSION_EDITEUR__: JSON.stringify(versionEditeur()),
     __FIRMWARE__: JSON.stringify(firmware()),
+    // Which programs need a library, known without its index (src/carte/bibliotheques.mjs).
+    __BIBLIOTHEQUES__: JSON.stringify(bibliotheques()),
     // The DAPLink and the radio stack the board should have (src/carte/radio.mjs).
     __EPINGLES_CARTE__: JSON.stringify(
       epinglesCarte({ daplink: lireJson('daplink.json'), pile: lireJson('pile-radio.json') }),

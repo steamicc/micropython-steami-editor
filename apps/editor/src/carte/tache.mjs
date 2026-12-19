@@ -10,6 +10,7 @@ import { TEXTES } from '../textes/fr.mjs';
 import {
   ID_EDITEUR,
   adapterTexte,
+  avecBibliotheques,
   carteOccupee,
   fichiersPossibles,
   laisserDemarrer,
@@ -41,6 +42,7 @@ export async function relireListe({ repl, changer }, apres) {
 // throws is shown.
 // installer: offers to install MicroPython when it is missing or too old. The
 // files of an older one can be read without it, and must be, to save them.
+// projet: the one that is sent; the libraries it imports are installed first.
 // Gives { fin, valeur }, valeur being the one of travail.
 export async function lancerTache(
   { type, travail, projet = null, installer = false, vider = false },
@@ -118,10 +120,13 @@ export async function lancerTache(
       },
     },
   });
+  const { bloc, dependances: avec } = projet
+    ? avecBibliotheques(projet, dependances)
+    : { bloc: {}, dependances };
   const { fin } = await lancer(
-    { id: ID_EDITEUR, code: '' },
+    { id: ID_EDITEUR, code: '', ...bloc },
     {
-      ...sansAttente(dependances),
+      ...sansAttente(avec),
       session: sessionTache,
       demander: installer
         ? dependances.demander
@@ -131,6 +136,13 @@ export async function lancerTache(
           },
     },
   );
+  // Arrêter during the install of the libraries (arreterEssai lets the file on its
+  // way end): the package leaves what to show to the one that stopped it.
+  if (fin === 'arrete' && session.etat.etape === 'dependances') {
+    session.changer(jeton, { etape: 'fini', message: TEXTES.envoiAnnule, erreur: null });
+  }
+  // Its message speaks of a run.
+  if (fin === 'prise' && type === 'envoi') session.changer(jeton, { erreur: TEXTES.envoiPrise });
   if (sansReponse) session.changer(jeton, { erreur: texteSansReponse(session) });
   return { fin, valeur };
 }

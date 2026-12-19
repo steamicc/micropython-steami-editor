@@ -25,6 +25,7 @@ import {
   empreinteScript,
   lireEpinglage,
   lireOctets,
+  lireSiPresent,
   nomFirmware,
   remplacerDossier,
   telecharger,
@@ -121,6 +122,23 @@ function nomsDuPaquet(texte, bibliotheque) {
 
 const SCRIPT = empreinteScript(fileURLToPath(import.meta.url));
 
+// The files of the folder are those of its index, byte for byte.
+async function contenuIntact(dossier) {
+  try {
+    const index = JSON.parse(await readFile(join(dossier, 'index.json'), 'utf8'));
+    if (!indexValide(index)) return false;
+    for (const { nom, fichiers } of index.bibliotheques) {
+      for (const f of fichiers) {
+        const octets = await lireSiPresent(join(dossier, nom, f.nom));
+        if (!octets || empreinte(octets) !== f.sha256) return false;
+      }
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 // epinglage: the pinned firmware (firmware.json). Returns { telecharge }. Throws
 // when a download fails or when a file is refused (the folder is left as it was).
 export async function preparerBibliotheques({
@@ -134,8 +152,8 @@ export async function preparerBibliotheques({
   const { version, sha256 } = lireEpinglage(epinglage);
   const nom = `libraries ${version}`;
   const marque = texteJson({ marque: empreinte(JSON.stringify({ version, sha256, script })) });
-  if (await dejaLa(dossier, { 'marque.json': marque })) {
-    journal(`${nom}: already there, built from the same pin and script`);
+  if ((await dejaLa(dossier, { 'marque.json': marque })) && (await contenuIntact(dossier))) {
+    journal(`${nom}: already there, built from the same pin and script, sha256 checked`);
     return { telecharge: false };
   }
 

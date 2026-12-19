@@ -5,10 +5,7 @@
 // The sequence of one board is preparation.mjs; the series, serie.mjs.
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { carte } from '@steamicc/board-connection/carte';
-import {
-  creerParcoursPile,
-  estOccupee as pileOccupee,
-} from '@steamicc/board-connection/pile-radio';
+import { estOccupee as pileOccupee } from '@steamicc/board-connection/pile-radio';
 import { creerRepl } from '@steamicc/board-connection/repl';
 import { statutBandeau } from '../carte/essai.mjs';
 import { carteVerifiee } from '../carte/firmware.mjs';
@@ -25,6 +22,7 @@ import {
 import { TEXTES } from '../textes/fr.mjs';
 import { CarteEnCours } from './CarteEnCours.jsx';
 import { Recapitulatif } from './Recapitulatif.jsx';
+import { abonnerPreparation, course, parcours, preparationEnCours } from './course.mjs';
 import {
   messageConnexion,
   pastillePreparation,
@@ -54,9 +52,6 @@ const URLS_PILE = Object.freeze({
 
 // MicroPython is installed only if its file is the pinned one (sha256).
 const carteMicroPython = carteVerifiee(carte, { sha256: FIRMWARE.sha256 });
-
-// One radio stack parcours for the page (the package exports none).
-const parcours = creerParcoursPile();
 
 function stockageMemoire() {
   let contenu = null;
@@ -111,47 +106,13 @@ function oublierRepl() {
   replActuel = null;
 }
 
-// The preparation that runs, at the module level: it outlives the view.
-// etat: { active, installation }; abandon: the view was left, the run stops at
-// its next step; repondre: answers the question it waits for.
-const course = (() => {
-  let etat = Object.freeze({ active: false, installation: false });
-  const abonnes = new Set();
-  return {
-    abandon: false,
-    repondre: null,
-    get etat() {
-      return etat;
-    },
-    changer(partie) {
-      if (Object.keys(partie).every((cle) => etat[cle] === partie[cle])) return;
-      etat = Object.freeze({ ...etat, ...partie });
-      for (const fn of [...abonnes]) fn();
-    },
-    abonner(fn) {
-      abonnes.add(fn);
-      return () => abonnes.delete(fn);
-    },
-  };
-})();
-
 // Nothing may start on the board while a board is prepared, while the radio
 // stack parcours holds it (after DELETE, the board must not be cut), or while
 // the editor holds it (Envoyer, its files, a question: occupation.mjs).
 const occupee = () =>
   course.etat.active || pileOccupee(parcours.etat) || carte.etat.occupee || editeurOccupe();
 
-// For the editor (App.jsx): a board is being prepared, or the radio stack
-// parcours holds it; the board actions of the editor wait.
-const preparationEnCours = () => course.etat.active || pileOccupee(parcours.etat);
-function abonnerPreparation(fn) {
-  const a = course.abonner(fn);
-  const b = parcours.abonner(fn);
-  return () => {
-    a();
-    b();
-  };
-}
+// For the editor (App.jsx): its board actions wait.
 export const usePreparationEnCours = () =>
   useSyncExternalStore(abonnerPreparation, preparationEnCours, () => false);
 

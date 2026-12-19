@@ -4,6 +4,7 @@ import { installerDependances } from '@steamicc/board-connection/dependances';
 import { TEXTES } from '../textes/fr.mjs';
 import {
   bibliothequesDuProjet,
+  creerBibliotheques,
   creerChargeurBibliotheques,
   dependancesPour,
   ErreurBibliotheques,
@@ -51,7 +52,9 @@ test('the index is read once, checked with the server', async () => {
   assert.equal(a, INDEX);
   assert.equal(b, INDEX);
   assert.equal(await c.index(), INDEX);
-  assert.deepEqual(appels, [['/bibliotheques/index.json', { cache: 'no-cache' }]]);
+  assert.equal(appels.length, 1);
+  assert.equal(appels[0][0], '/bibliotheques/index.json');
+  assert.equal(appels[0][1].cache, 'no-cache');
 });
 
 test('a failure says to check the connection, and is not remembered', async () => {
@@ -70,6 +73,35 @@ test('a failure says to check the connection, and is not remembered', async () =
       return echec();
     });
     await assert.rejects(c.index(), type('reseau', TEXTES.bibliothequesReseau));
+    assert.equal(await c.index(), INDEX);
+  }
+});
+
+// A server that takes the request and never answers, or never ends its answer.
+const sansFin = (signal) =>
+  new Promise((_, rejeter) => {
+    signal.addEventListener('abort', () => rejeter(signal.reason));
+  });
+
+test('an index that never comes is given up after a delay, then asked again', async () => {
+  for (const muet of [
+    (signal) => sansFin(signal),
+    async (signal) => ({ ...reponse(INDEX), json: () => sansFin(signal) }),
+  ]) {
+    let premier = true;
+    const c = creerChargeurBibliotheques({
+      base: BASE,
+      version: VERSION,
+      delai: 20,
+      recuperer: (url, { signal }) => {
+        if (!premier) return Promise.resolve(reponse(INDEX));
+        premier = false;
+        return muet(signal);
+      },
+    });
+    const garde = setTimeout(() => {}, 5000); // the timer of a signal keeps no process alive
+    await assert.rejects(c.index(), type('reseau', TEXTES.bibliothequesReseau));
+    clearTimeout(garde);
     assert.equal(await c.index(), INDEX);
   }
 });
@@ -133,6 +165,8 @@ test('every way to import a library finds it', () => {
     'from jacdac \\\n    import Jacdac',
     'import time, \\\n    jacdac',
     'import time\r\nimport jacdac\r\n',
+    '\uFEFFimport jacdac', // a file saved with a BOM
+    '\uFEFFfrom jacdac import Jacdac\n',
     'try:\n    import jacdac\nexcept ImportError:\n    pass',
     'def f():\n    if x: import jacdac',
     // A program being written: what is around does not matter.
@@ -196,6 +230,72 @@ test('every Python file counts, the others do not; each library once, in the ord
   );
 });
 
+// --- What a run needs -----------------------------------------------------------
+
+// The names known at build time (vite.config.mjs), without sizes nor sha256.
+const CONNUES = INDEX.bibliotheques.map(({ nom, fichiers }) => ({
+  nom,
+  fichiers: fichiers.map((f) => ({ nom: f.nom })),
+}));
+const bibliotheques = (recuperer) =>
+  creerBibliotheques({ connues: CONNUES, base: BASE, version: VERSION, recuperer });
+
+test('a project that imports none of them needs nothing, and asks for nothing', () => {
+  let appels = 0;
+  const b = bibliotheques(async () => {
+    appels += 1;
+    throw new TypeError('offline');
+  });
+  assert.equal(b.pour(projet({ 'main.py': 'import os' })), null);
+  assert.equal(b.pour(projet({ 'main.py': 'import jacdac', 'jacdac.py': '' })), null);
+  assert.equal(appels, 0);
+});
+
+test('read early, the index is asked once; the list is filled by preparer()', async () => {
+  let appels = 0;
+  const b = bibliotheques(async () => {
+    appels += 1;
+    return reponse(INDEX);
+  });
+  b.precharger();
+  for (let i = 0; i < 2; i += 1) {
+    const besoin = b.pour(projet({ 'main.py': 'import jacdac' }));
+    assert.deepEqual(besoin.liste, []);
+    await besoin.preparer();
+    assert.deepEqual(
+      besoin.liste.map((d) => [d.nom, d.fichiers.map((f) => f.nom)]),
+      [['jacdac', ['jacdac.mpy', 'jacdac_slider.mpy']]],
+    );
+  }
+  assert.equal(appels, 1);
+});
+
+test('without the index, the message names the library; the next run asks again', async () => {
+  let coupe = true;
+  const b = bibliotheques(async () => {
+    if (coupe) throw new TypeError('offline');
+    return reponse(INDEX);
+  });
+  b.precharger(); // its failure says nothing
+  const besoin = b.pour(projet({ 'main.py': 'import jacdac' }));
+  await assert.rejects(besoin.preparer(), {
+    name: 'ErreurLecteur', // shown as it is by essayer()
+    message: TEXTES.bibliothequesIndisponibles(['jacdac'], TEXTES.bibliothequesReseau),
+  });
+  assert.deepEqual(besoin.liste, []);
+  coupe = false;
+  const encore = b.pour(projet({ 'main.py': 'import jacdac' }));
+  await encore.preparer();
+  assert.equal(encore.liste.length, 1);
+});
+
+test('the index of a later deployment: the message asks to reload the page', async () => {
+  const b = bibliotheques(async () => reponse({ ...INDEX, version: 'v0.76.0' }));
+  await assert.rejects(b.pour(projet({ 'main.py': 'import jacdac' })).preparer(), {
+    message: TEXTES.bibliothequesIndisponibles(['jacdac'], TEXTES.bibliothequesMisAJour),
+  });
+});
+
 // --- The argument of essayer() --------------------------------------------------
 
 const sha256 = async (octets) =>
@@ -220,7 +320,9 @@ test('the dependencies are the files of the libraries, read from the site when a
   );
   assert.deepEqual(appels, []);
   assert.deepEqual(await jacdac.fichiers[1].lire(), new Uint8Array([1, 2, 3]));
-  assert.deepEqual(appels, [['/bibliotheques/jacdac/jacdac_slider.mpy', { cache: 'no-cache' }]]);
+  assert.equal(appels.length, 1);
+  assert.equal(appels[0][0], '/bibliotheques/jacdac/jacdac_slider.mpy');
+  assert.equal(appels[0][1].cache, 'no-cache');
 });
 
 test('a name that the index does not hold is an error', () => {

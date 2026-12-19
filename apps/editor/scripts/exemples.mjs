@@ -13,6 +13,7 @@ import { readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { strFromU8, unzipSync } from 'fflate';
+import { bibliothequesDuProjet } from '../src/carte/bibliotheques.mjs';
 import { FORMAT_INDEX, indexValide } from '../src/exemples/catalogue.mjs';
 import { estDemarrage } from '../src/projet/projet.mjs';
 import { dependancesDeclarees } from './bibliotheques.mjs';
@@ -227,9 +228,9 @@ const LIEN_ACCUEIL = { url: URL_WIKI, page: 'MicroPython', site: SITE_WIKI };
 
 const NOM_FICHIER = /^[A-Za-z0-9_][A-Za-z0-9_.-]*\.py$/;
 
-// What the archive holds, per example: { [id]: { [file]: string } }, only the
-// .py files beside main.py. A package.json there declares the libraries of the
-// example: it is checked, and left out of its files. Everything outside examples/
+// What the archive holds, per example: exemples, { [id]: { [file]: string } }, only
+// the .py files beside main.py, and declarees, { [id]: [library…] }, from the
+// package.json there, which is left out of the files. Everything outside examples/
 // is left out; a path that leaves examples/<page>/<example>/ is an error.
 function lireArchive(octets) {
   const fichiers = unzipSync(octets, {
@@ -245,13 +246,14 @@ function lireArchive(octets) {
     },
   });
   const exemples = {};
+  const declarees = {};
   for (const [nom, contenu] of Object.entries(fichiers)) {
     const segments = nom.split('/');
     if (segments.length !== 4) throw new Error(`unexpected path in the archive: ${nom}`);
     const id = `${segments[1]}/${segments[2]}`;
     if (!ID.test(id)) throw new Error(`invalid example id ${JSON.stringify(id)} (${nom})`);
     if (segments[3] === 'package.json') {
-      dependancesDeclarees(strFromU8(contenu), id);
+      declarees[id] = dependancesDeclarees(strFromU8(contenu), id);
       continue;
     }
     if (!NOM_FICHIER.test(segments[3])) {
@@ -263,15 +265,28 @@ function lireArchive(octets) {
     if (segments[3] === 'main-vittascience.py') continue;
     (exemples[id] ??= {})[segments[3]] = strFromU8(contenu);
   }
-  return exemples;
+  return { exemples, declarees };
+}
+
+// The editor installs what a program imports, and the others (mpremote mip) what it
+// declares: the same libraries, or one of them misses some.
+function verifierBibliotheques(id, fichiers, declarees, bibliotheques) {
+  const importees = bibliothequesDuProjet({ fichiers }, bibliotheques);
+  const liste = (noms) => [...noms].sort().join(', ') || 'none';
+  if (liste(importees) !== liste(declarees)) {
+    throw new Error(
+      `${id}: imports ${liste(importees)} of the libraries served, but its package.json declares ${liste(declarees)}`,
+    );
+  }
 }
 
 // archive: the bytes of the zip; pages: { [id]: { url, page, site, confirmation?,
 // essai? } } (pages-exemples.json); firmware: the version that the editor installs,
-// which must be enough for every example. Returns { index, exemples }: exemples maps each
-// id to { id, fichiers: [{ nom, contenu }] }.
-export function construireCatalogue({ archive, pages, version, firmware }) {
-  const sources = lireArchive(archive);
+// which must be enough for every example; bibliotheques: the index of the libraries
+// served (public/bibliotheques/index.json). Returns { index, exemples }: exemples maps
+// each id to { id, fichiers: [{ nom, contenu }] }.
+export function construireCatalogue({ archive, pages, version, firmware, bibliotheques }) {
+  const { exemples: sources, declarees } = lireArchive(archive);
   const exemples = new Map();
   const liste = [];
   for (const id of Object.keys(sources).sort()) {
@@ -291,6 +306,8 @@ export function construireCatalogue({ archive, pages, version, firmware }) {
         .filter((n) => n !== 'main.py')
         .sort(),
     ];
+    const contenus = noms.map((nom) => ({ nom, contenu: fichiers[nom] }));
+    verifierBibliotheques(id, contenus, declarees[id] ?? [], bibliotheques);
     const { url, page, site, confirmation, essai } = pages[id] ?? LIEN_ACCUEIL;
     const revisions = revisionsExemple(id);
     liste.push({
@@ -303,7 +320,7 @@ export function construireCatalogue({ archive, pages, version, firmware }) {
       ...(confirmation && { confirmation }),
       ...(essai && { essai }),
     });
-    exemples.set(id, { id, fichiers: noms.map((nom) => ({ nom, contenu: fichiers[nom] })) });
+    exemples.set(id, { id, fichiers: contenus });
   }
 
   for (const id of DEBUT) {
@@ -340,13 +357,14 @@ const SCRIPT = empreinteScript(fileURLToPath(import.meta.url));
 const json = (valeur) => JSON.stringify(valeur);
 
 // Puts the catalogue of the pinned release in dossier. The folder says what it
-// was built from (marque.json: the pins, pages and script, hashed together), so
-// it is rebuilt, and the archive downloaded, only when one of them changed.
+// was built from (marque.json: the pins, pages, libraries and script, hashed
+// together), so it is rebuilt, and the archive downloaded, only when one of them changed.
 // Returns { telecharge }. Throws when the download fails, when the sha256
 // differs or when the archive is refused (the folder is left as it was).
 export async function preparerExemples({
   epinglage,
   firmware,
+  bibliotheques,
   pages,
   dossier,
   recuperer = fetch,
@@ -358,7 +376,7 @@ export async function preparerExemples({
   const { version: installe } = lireEpinglage(firmware);
   const nom = `examples ${pin.version}`;
   const marque = texteJson({
-    marque: empreinte(json({ ...pin, firmware: installe, pages, script })),
+    marque: empreinte(json({ ...pin, firmware: installe, bibliotheques, pages, script })),
   });
   if (await dejaLa(dossier, { 'marque.json': marque })) {
     journal(`${nom}: already there, built from the same pins, pages and script`);
@@ -373,6 +391,7 @@ export async function preparerExemples({
     pages,
     version: pin.version,
     firmware: installe,
+    bibliotheques,
   });
   const fichiers = { 'index.json': `${json(index)}\n`, 'marque.json': marque };
   for (const [id, exemple] of exemples) fichiers[`${id}.json`] = `${json(exemple)}\n`;
@@ -389,6 +408,10 @@ async function principal() {
   await preparerExemples({
     epinglage: await lireJson('exemples.json'),
     firmware: await lireJson('firmware.json'),
+    // Written just before (scripts/bibliotheques.mjs).
+    bibliotheques: JSON.parse(
+      await readFile(join(RACINE, 'public', 'bibliotheques', 'index.json'), 'utf8'),
+    ),
     pages: await lireJson('pages-exemples.json'),
     dossier: join(RACINE, 'public', 'exemples'),
     journal: (ligne) => console.log(`exemples: ${ligne}`),

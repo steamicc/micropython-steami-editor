@@ -27,6 +27,7 @@ module.exports = [
       globals: {
         __VERSION_EDITEUR__: 'readonly',
         __FIRMWARE__: 'readonly',
+        __BIBLIOTHEQUES__: 'readonly',
         __EPINGLES_CARTE__: 'readonly',
       },
     },

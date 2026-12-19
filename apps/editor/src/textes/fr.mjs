@@ -94,6 +94,8 @@ export const TEXTES = {
     'Tous les fichiers sont sur la carte, mais elle n’a pas redémarré : appuyer sur son bouton Reset pour lancer le programme.',
   envoiPerdu:
     'La carte a été déconnectée pendant l’envoi : la rebrancher, puis envoyer de nouveau.',
+  envoiPrise:
+    'Envoi interrompu : une autre action de la page utilise la carte. Attendre qu’elle se termine, puis envoyer de nouveau.',
   envoiDeconnecte:
     'Carte déconnectée : la console ne suit plus le programme, qui ne continue que si la carte a une batterie. Enregistré sur la carte, il démarre avec elle.',
   // restants: names not sent; the first may be the one that was refused.
@@ -218,7 +220,7 @@ export const TEXTES = {
   deconnecter: 'Déconnecter',
   aideEssayerTitre: 'Que fait « Essayer » ?',
   aideEssayer:
-    'Essayer lance le programme en mémoire : il disparaît au redémarrage de la carte. Essayer ne copie rien dans les fichiers de la carte ; seul le programme peut y écrire.',
+    'Essayer lance le programme en mémoire : il disparaît au redémarrage de la carte. Essayer ne copie pas le projet dans les fichiers de la carte ; il y ajoute seulement, dans /flash/lib, les bibliothèques importées qui manquent, comme jacdac. Le programme peut aussi y écrire.',
   aideEssayerDonnees:
     'Si le projet contient un fichier .txt, .json ou .csv, le programme lit et écrit ses fichiers en mémoire, comme la console ensuite : un fichier écrit ainsi disparaît aussi au redémarrage.',
   reglesUdev: 'Linux : accès à la carte (wiki, nouvel onglet)',
@@ -743,6 +745,9 @@ export const TEXTES = {
   // The libraries installed with a program (src/carte/bibliotheques.mjs).
   bibliothequesReseau:
     'Impossible de charger les bibliothèques : vérifier la connexion, puis réessayer.',
+  // raison: one of the two others.
+  bibliothequesIndisponibles: (noms, raison) =>
+    `Le programme importe ${noms.join(', ')}, à installer d’abord sur la carte. ${raison}`,
   // After a deployment, in a page opened before it.
   bibliothequesMisAJour:
     'L’éditeur a été mis à jour depuis l’ouverture de cette page : la recharger pour installer les bibliothèques.',
