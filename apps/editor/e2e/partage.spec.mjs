@@ -405,7 +405,9 @@ test.describe('share link', () => {
     await bouton(page, 'Partager le lien').click();
     await expect(avis(page)).toContainText(TEXTES.lienCopie);
     const adresse = await page.evaluate(() => navigator.clipboard.readText());
-    expect(adresse).toMatch(/^http:\/\/localhost:4173\/#projet=[A-Za-z0-9_=-]+$/);
+    const debut = `${new URL(page.url()).origin}/#projet=`;
+    expect(adresse.slice(0, debut.length)).toBe(debut);
+    expect(adresse.slice(debut.length)).toMatch(/^[A-Za-z0-9_=-]+$/);
 
     // The copied link opens the same project in a new page.
     const autre = await context.newPage();
