@@ -48,6 +48,7 @@ const session = sessionAvecJournal(sessionMicroPython, journal, {
 const surveillance = surveillerBoucle({ carte, session });
 // A Reset button pressed while a program runs (reset.mjs).
 surveillerReset({ carte, session });
+window.__carteDiag = carte;
 
 // The firmware pinned in epinglage/firmware.json (vite.config.mjs).
 export const FIRMWARE = __FIRMWARE__;

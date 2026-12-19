@@ -603,8 +603,11 @@ async function lireDrapeauReset(courant) {
   await adi.writeDP(DP_CTRL_STAT, DEMANDE_ALIMENTATION);
   try {
     const etat = await adi.readDP(DP_CTRL_STAT);
+    console.info('[diag-reset] CTRL/STAT', (etat >>> 0).toString(16));
     if ((etat & ACCUSE_ALIMENTATION) >>> 0 !== ACCUSE_ALIMENTATION) return null;
-    return ((await adi.readMem32(DHCSR)) & S_RESET_ST) !== 0;
+    const dhcsr = await adi.readMem32(DHCSR);
+    console.info('[diag-reset] DHCSR', (dhcsr >>> 0).toString(16));
+    return (dhcsr & S_RESET_ST) !== 0;
   } finally {
     await adi.writeDP(DP_CTRL_STAT, 0);
   }
@@ -620,12 +623,14 @@ async function lireResetCoeur() {
     return await executerSansAttendre(courant, async () => {
       try {
         return await lireDrapeauReset(courant);
-      } catch {
+      } catch (erreur) {
+        console.info('[diag-reset] port SWD rouvert apres :', String(erreur));
         await rouvrirSwd(courant);
         return lireDrapeauReset(courant);
       }
     });
-  } catch {
+  } catch (erreur) {
+    console.info('[diag-reset] echec :', String(erreur));
     return null;
   }
 }
