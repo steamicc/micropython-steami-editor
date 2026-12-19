@@ -1,0 +1,282 @@
+// The help on the code in CodeMirror: the list of the completion, the bubble of the
+// parameters, the card on hover. Loaded apart (chargement.mjs).
+//
+// creerAide(api) -> pour(fichiers, figee) -> extensions: for a code of a project that has
+//   these files; figee: it is only read.
+import {
+  acceptCompletion,
+  autocompletion,
+  closeCompletion,
+  completionKeymap,
+  currentCompletions,
+  pickedCompletion,
+  selectedCompletion,
+} from '@codemirror/autocomplete';
+import { Facet, MapMode, Prec, StateEffect, StateField } from '@codemirror/state';
+import {
+  EditorView,
+  closeHoverTooltips,
+  hoverTooltip,
+  keymap,
+  showTooltip,
+  tooltips,
+} from '@codemirror/view';
+import { TEXTES } from '../textes/fr.mjs';
+import { completer, dejaEcrit, insertion } from './completion.mjs';
+import { apiSans, morceaux } from './modele.mjs';
+import { aideParametres, appelsAutour } from './parametres.mjs';
+import { ecrite, parenthesesEcrites, saute } from './parenthese.mjs';
+import { resoudre } from './portee.mjs';
+
+export { apiValide } from './modele.mjs';
+
+const ATTENTE_SURVOL_MS = 300;
+const MARGE = 4;
+const ECART = { x: 0, y: 4 };
+
+function element(balise, classe, ...contenu) {
+  const el = document.createElement(balise);
+  if (classe) el.className = classe;
+  el.append(...contenu);
+  return el;
+}
+
+// The bubbles are out of the panels, which would cut them (on iOS, CodeMirror does
+// not use position: fixed). One place for the page, with what is said of them.
+function creerPlace() {
+  const annonce = element('div', 'bulles-annonce');
+  annonce.setAttribute('aria-live', 'polite');
+  const place = element('div', '', annonce);
+  place.id = 'bulles-code';
+  document.body.append(place);
+  // The bold of the current parameter: now, not while typing.
+  document.fonts.load("500 13px 'JetBrains Mono'").catch(() => {});
+  return { place, annonce };
+}
+
+// Not over the tabs above the code, nor under the keyboard of a tablet.
+function espace(view) {
+  const { clientWidth, clientHeight } = document.documentElement;
+  const visible = window.visualViewport;
+  return {
+    top: Math.max(0, view.dom.getBoundingClientRect().top),
+    left: MARGE,
+    right: clientWidth - MARGE,
+    bottom: Math.min(clientHeight, visible ? visible.offsetTop + visible.height : Infinity) - MARGE,
+  };
+}
+
+// The API as this code sees it: a file of the project hides the module of its name.
+const apiDuCode = Facet.define({ combine: ([api]) => api });
+
+// ---- The list.
+
+const listeOuverte = (etat) => currentCompletions(etat).length > 0;
+
+function accepter(view, option, de, a) {
+  const { changes, selection, ecrite: place } = insertion(view.state, option, de, a);
+  view.dispatch({
+    changes,
+    selection,
+    effects: place === null ? [] : ecrite.of(place),
+    annotations: pickedCompletion.of(option),
+    scrollIntoView: true,
+    userEvent: 'input.complete',
+  });
+}
+
+// What is already written whole is not a choice: Enter goes to the next line.
+const valider = (entree) => (view) => {
+  const option = selectedCompletion(view.state);
+  if (!option) return false;
+  if (dejaEcrit(view.state, option)) {
+    closeCompletion(view);
+    return !entree;
+  }
+  // Refused when the list has just come under the fingers. Tab must not indent then.
+  return acceptCompletion(view) || !entree;
+};
+
+const completion = () =>
+  autocompletion({
+    override: [
+      (contexte) => {
+        const resultat = completer(contexte.state.facet(apiDuCode))(contexte);
+        return (
+          resultat && {
+            ...resultat,
+            options: resultat.options.map((o) => ({ ...o, apply: accepter })),
+          }
+        );
+      },
+    ],
+    // Only what starts with the letters typed: Enter after « x = age » is not range().
+    filterStrict: true,
+    icons: false,
+    defaultKeymap: false,
+    addToOptions: [
+      { position: 51, render: (o) => (o.appel ? element('span', 'choix-appel', '()') : null) },
+      // Shown for the selected option only (style.css), and so part of its name for a
+      // screen reader.
+      { position: 90, render: (o) => (o.phrase ? element('p', 'aide-phrase', o.phrase) : null) },
+    ],
+  });
+
+const passerDessus = EditorView.inputHandler.of((view, de, a, texte) => {
+  if (texte !== ')' || de !== a || !saute(view.state)) return false;
+  view.dispatch({ selection: { anchor: de + 1 }, scrollIntoView: true });
+  return true;
+});
+
+// ---- The parameters.
+
+const refuser = StateEffect.define();
+
+function signatureMarquee({ membre, courant }) {
+  const code = element('code', 'aide-signature', `${membre.nom}(`);
+  morceaux(membre.parametres).forEach(({ texte, parametre }, i) => {
+    if (i > 0) code.append(', ');
+    code.append(parametre && parametre === courant ? element('strong', '', texte) : texte);
+  });
+  code.append(')');
+  return code;
+}
+
+function parametres(annonce) {
+  // refusees: the parentheses of the calls whose help Escape closed, until the cursor
+  // leaves them. The list has the priority: never both.
+  function lire(etat, refusees) {
+    const { main } = etat.selection;
+    const aide = main.empty ? aideParametres(etat, main.head, etat.facet(apiDuCode)) : null;
+    const montree = aide && !refusees.includes(aide.ouvrante) && !listeOuverte(etat);
+    return { aide, refusees, bulle: montree ? { pos: aide.debut, above: true, create } : null };
+  }
+
+  const champ = StateField.define({
+    create: (etat) => lire(etat, []),
+    update(valeur, tr) {
+      const refus = tr.effects.filter((e) => e.is(refuser)).map((e) => e.value);
+      const cache = valeur.aide !== null && !valeur.bulle;
+      if (!tr.docChanged && !tr.selection && !tr.reconfigured && refus.length === 0) {
+        if (valeur.aide === null || (cache && listeOuverte(tr.state))) return valeur;
+        if (valeur.bulle && !listeOuverte(tr.state)) return valeur;
+      }
+      let refusees = [...valeur.refusees, ...refus]
+        .map((p) => tr.changes.mapPos(p, 1, MapMode.TrackAfter))
+        .filter((p) => p !== null);
+      if (refusees.length > 0) {
+        const autour = appelsAutour(tr.state, tr.state.selection.main.head);
+        refusees = refusees.filter((p) => autour.some((a) => a.ouvrante === p));
+      }
+      return lire(tr.state, refusees);
+    },
+    provide: (f) => showTooltip.from(f, (v) => v.bulle),
+  });
+
+  function create(view) {
+    const dom = element('div', 'bulle-aide');
+    let montree = null;
+    let dit = '';
+    function peindre() {
+      // Not for a code that nobody writes in.
+      dom.hidden = !view.hasFocus;
+      const { aide } = view.state.field(champ);
+      if (!aide || dom.hidden) return;
+      const { membre, courant, ouvrante } = aide;
+      if (membre !== montree?.membre || courant !== montree.courant) {
+        dom.replaceChildren(signatureMarquee(aide));
+        if (membre.phrase) dom.append(element('p', 'aide-phrase', membre.phrase));
+      }
+      const nouveau = montree?.membre.appel !== membre.appel || montree.ouvrante !== ouvrante;
+      const parametre = courant ? TEXTES.codeParametre(courant.nom) : '';
+      const texte = nouveau ? [membre.appel, parametre].filter(Boolean).join(', ') : parametre;
+      if (nouveau || parametre !== dit) annonce.textContent = texte;
+      dit = parametre;
+      montree = aide;
+    }
+    peindre();
+    return {
+      dom,
+      offset: ECART,
+      update: peindre,
+      destroy: () => {
+        annonce.textContent = '';
+      },
+      // From the start of the call to the line of the cursor: above or below, the
+      // bubble does not cover what is being written.
+      getCoords(pos) {
+        const tete = view.coordsAtPos(view.state.selection.main.head);
+        const debut = view.coordsAtPos(pos) ?? tete;
+        if (!tete) return null;
+        const { left, right } = debut;
+        return {
+          left,
+          right,
+          top: Math.min(debut.top, tete.top),
+          bottom: Math.max(debut.bottom, tete.bottom),
+        };
+      },
+    };
+  }
+
+  const fermer = (view) => {
+    const { bulle, aide } = view.state.field(champ);
+    if (!bulle) return false;
+    view.dispatch({ effects: refuser.of(aide.ouvrante) });
+    return true;
+  };
+  return { champ, fermer };
+}
+
+// ---- The card on hover.
+
+// trouve: what resoudre() gives, with the module and the class of the name.
+function carte({ membre }) {
+  const dom = element('div', 'bulle-aide', element('code', 'aide-signature', membre.appel));
+  if (membre.phrase) dom.append(element('p', 'aide-phrase', membre.phrase));
+  return dom;
+}
+
+// aideMontree(view): the bubble of the parameters is there. Never two bubbles.
+const survoler = (aideMontree) =>
+  hoverTooltip(
+    (view, position) => {
+      if (listeOuverte(view.state) || aideMontree(view)) return null;
+      const trouve = resoudre(view.state, position, view.state.facet(apiDuCode));
+      // A name alone says nothing more than the code.
+      if (!trouve || (!trouve.membre.phrase && trouve.membre.appel === trouve.membre.nom)) {
+        return null;
+      }
+      const { de, a } = trouve;
+      return { pos: de, end: a, create: () => ({ dom: carte(trouve), offset: ECART }) };
+    },
+    { hoverTime: ATTENTE_SURVOL_MS, hideOnChange: true, hideOn: (tr) => listeOuverte(tr.state) },
+  );
+
+export function creerAide(api) {
+  const { place, annonce } = creerPlace();
+  const { champ, fermer } = parametres(annonce);
+  const aideMontree = (view) => view.hasFocus && Boolean(view.state.field(champ, false)?.bulle);
+  const survol = [tooltips({ parent: place, tooltipSpace: espace }), survoler(aideMontree)];
+  const touches = completionKeymap.filter((t) => !['Enter', 'Escape'].includes(t.key));
+  const saisie = [
+    survol,
+    completion(),
+    parenthesesEcrites,
+    passerDessus,
+    champ,
+    // The parameters come back with the focus, perhaps under a card.
+    EditorView.focusChangeEffect.of((_, focus) => (focus ? closeHoverTooltips : null)),
+    // Before indentWithTab, which has Tab when the list is closed.
+    Prec.highest(
+      keymap.of([
+        ...touches,
+        { key: 'Enter', run: valider(true) },
+        { key: 'Tab', run: valider(false) },
+        { key: 'Escape', run: (view) => closeCompletion(view) || fermer(view) },
+      ]),
+    ),
+  ];
+
+  return (fichiers, figee) => [apiDuCode.of(apiSans(api, fichiers)), figee ? survol : saisie];
+}

@@ -6,8 +6,8 @@
   "license": "GPL-3.0-or-later",
   "type": "module",
   "scripts": {
-    "dev": "node scripts/telecharger-firmware.mjs && node scripts/bibliotheques.mjs && node scripts/exemples.mjs && vite",
-    "build": "node scripts/telecharger-firmware.mjs && node scripts/bibliotheques.mjs && node scripts/exemples.mjs && vite build",
+    "dev": "node scripts/telecharger-firmware.mjs && node scripts/bibliotheques.mjs && node scripts/exemples.mjs && node scripts/reference.mjs && vite",
+    "build": "node scripts/telecharger-firmware.mjs && node scripts/bibliotheques.mjs && node scripts/exemples.mjs && node scripts/reference.mjs && vite build",
     "preview": "vite preview",
     "test:e2e": "playwright test"
   },
@@ -19,6 +19,7 @@
     "vite": "8.4.4"
   },
   "dependencies": {
+    "@codemirror/autocomplete": "6.20.4",
     "@codemirror/commands": "6.11.2",
     "@codemirror/lang-python": "6.2.1",
     "@codemirror/language": "6.13.1",

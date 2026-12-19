@@ -93,6 +93,17 @@ function lireSommes(texte) {
   return sommes;
 }
 
+// The sha256 of every file of the pinned release: { version, sha256 } as
+// lireEpinglage gives it, sha256 being the one of the firmware.
+export async function sommesDeLaRelease({ version, sha256 }, options) {
+  const octets = await lireOctets(urlFichier(version, 'SHA256SUMS'), 'SHA256SUMS', options);
+  const sommes = lireSommes(octets.toString('utf8'));
+  if (sommes.get(nomFirmware(version)) !== sha256) {
+    throw new Error(`SHA256SUMS of ${version}: not the one of the pinned firmware`);
+  }
+  return sommes;
+}
+
 // The names of the files of a library, from its package.json. The addresses beside
 // them lead to the latest release: not used.
 function nomsDuPaquet(texte, bibliotheque) {
@@ -159,10 +170,7 @@ export async function preparerBibliotheques({
 
   const options = { recuperer, journal };
   const lireTexte = async (url, quoi) => (await lireOctets(url, quoi, options)).toString('utf8');
-  const sommes = lireSommes(await lireTexte(urlFichier(version, 'SHA256SUMS'), 'SHA256SUMS'));
-  if (sommes.get(nomFirmware(version)) !== sha256) {
-    throw new Error(`SHA256SUMS of ${version}: not the one of the pinned firmware`);
-  }
+  const sommes = await sommesDeLaRelease({ version, sha256 }, options);
 
   const fichiers = {};
   const bibliotheques = [];

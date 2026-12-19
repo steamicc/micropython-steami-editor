@@ -1,6 +1,6 @@
 // CodeMirror 6 editor. One EditorState is kept per file, so that the undo
 // history stays specific to each file; a single EditorView shows the active one.
-import { useEffect, useImperativeHandle, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useImperativeHandle, useRef, useState } from 'react';
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
 import { python } from '@codemirror/lang-python';
 import {
@@ -21,6 +21,7 @@ import {
 } from '@codemirror/view';
 import { tags } from '@lezer/highlight';
 import { estPython } from '../projet/projet.mjs';
+import { creerChargeurAide } from '../reference/chargement.mjs';
 import { TEXTES } from '../textes/fr.mjs';
 import { ligneAMarquer } from './erreur.mjs';
 
@@ -50,6 +51,15 @@ const RACCOURCI_SORTIE = MAC ? 'Maj+Alt+M' : 'Ctrl+M';
 const reglageLangage = new Compartment();
 const langage = (nom) => (estPython(nom) ? python() : []);
 
+// The help on the code comes after the editor (one for the page): null until then.
+const chargeurAide = creerChargeurAide({
+  base: `${import.meta.env.BASE_URL}reference/`,
+  importer: () => import('../reference/aide.mjs'),
+});
+const reglageAide = new Compartment();
+// noms: the files of the project, which may hide a module of the API.
+const aidePour = (nom, noms, figee, aide) => (aide && estPython(nom) ? aide(noms, figee) : []);
+
 const reglageLecture = new Compartment();
 // Read-only: the code stays reachable with the keyboard (to read and select it).
 const lecture = (figee) => [
@@ -57,6 +67,19 @@ const lecture = (figee) => [
   EditorView.editable.of(!figee),
   ...(figee ? [EditorView.contentAttributes.of({ tabindex: '0' })] : []),
 ];
+
+// Whether CodeMirror knows the selection that the browser shows: it is told a little
+// later, and a transaction in between puts the old one back.
+function selectionLue(view) {
+  const { anchorNode, anchorOffset, focusNode, focusOffset } = document.getSelection();
+  const dedans = (noeud) => view.contentDOM.contains(noeud);
+  if (!view.hasFocus || !dedans(anchorNode) || !dedans(focusNode)) return true;
+  const { anchor, head } = view.state.selection.main;
+  return (
+    view.posAtDOM(anchorNode, anchorOffset) === anchor &&
+    view.posAtDOM(focusNode, focusOffset) === head
+  );
+}
 
 const poserLigne = StateEffect.define();
 const ligneErreur = StateField.define({
@@ -94,7 +117,7 @@ const THEME = EditorView.theme({
   '.cm-ligne-erreur': { backgroundColor: '#fde8e8' },
 });
 
-function etatPour(nom, contenu, figee, idAide, surChangement) {
+function etatPour(nom, contenu, figee, aide, idAide, surChangement) {
   return EditorState.create({
     doc: contenu,
     extensions: [
@@ -107,6 +130,9 @@ function etatPour(nom, contenu, figee, idAide, surChangement) {
       EditorState.tabSize.of(4),
       indentUnit.of('    '),
       reglageLangage.of(langage(nom)),
+      reglageAide.of(aide),
+      // Not with the help: CodeMirror redraws everything when they change.
+      EditorState.phrases.of(TEXTES.codePhrases),
       syntaxHighlighting(COLORATION),
       ligneErreur,
       THEME,
@@ -144,12 +170,15 @@ export function Editeur({
   const renommageUtilise = useRef(null);
   const figee = useRef(lectureSeule);
   const rappel = useRef(surModification);
-  const aide = useRef(idAide);
+  const description = useRef(idAide);
+  const [aide, setAide] = useState(null);
+  const aideDe = useRef(null);
 
   useImperativeHandle(ref, () => ({ focus: () => vue.current?.focus() }), []);
 
   useEffect(() => {
     rappel.current = surModification;
+    aideDe.current = (nom) => aidePour(nom, noms, lectureSeule, aide);
   });
 
   useEffect(() => {
@@ -165,7 +194,9 @@ export function Editeur({
   }, []);
 
   const nouvelEtat = (nom, contenu) =>
-    etatPour(nom, contenu, figee.current, aide.current, (texte) => rappel.current(texte));
+    etatPour(nom, contenu, figee.current, aideDe.current(nom), description.current, (texte) =>
+      rappel.current(texte),
+    );
 
   // Show the file, or follow a change of its text that comes from outside
   // (read-only tab following the writer). The text of an editable editor is
@@ -200,6 +231,8 @@ export function Editeur({
           effects: [
             reglageLecture.reconfigure(lecture(figee.current)),
             reglageLangage.reconfigure(langage(nom)),
+            // This state may be older than the help.
+            reglageAide.reconfigure(aideDe.current(nom)),
           ],
         }).state;
       }
@@ -220,6 +253,38 @@ export function Editeur({
     figee.current = lectureSeule;
     vue.current?.dispatch({ effects: reglageLecture.reconfigure(lecture(lectureSeule)) });
   }, [lectureSeule]);
+
+  // The help comes at any time, also just after a selection, which it would undo.
+  useEffect(() => {
+    let minuterie;
+    function regler(essais) {
+      const view = vue.current;
+      if (!view) return;
+      if (essais > 0 && !selectionLue(view)) {
+        minuterie = setTimeout(regler, 20, essais - 1);
+        return;
+      }
+      view.dispatch({ effects: reglageAide.reconfigure(aideDe.current(courant.current)) });
+    }
+    regler(50);
+    return () => clearTimeout(minuterie);
+  }, [aide, lectureSeule, liste]);
+
+  function chargerAide() {
+    if (aide) return;
+    // The help is a function: React would call it.
+    chargeurAide.charger().then((chargee) => chargee && setAide(() => chargee));
+  }
+
+  // Again when the network is back, or when the code gets the focus, if it failed:
+  // never while typing.
+  const demanderAide = useEffectEvent(chargerAide);
+  useEffect(() => {
+    demanderAide();
+    const surRetour = () => demanderAide();
+    window.addEventListener('online', surRetour);
+    return () => window.removeEventListener('online', surRetour);
+  }, []);
 
   const jeton = erreur?.jeton;
   const ligneErr = erreur?.ligne;
@@ -250,6 +315,7 @@ export function Editeur({
       onKeyDownCapture={(e) => {
         if (!['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) setTabule(e.key === 'Tab');
       }}
+      onFocus={chargerAide}
       onBlur={() => setTabule(false)}
     >
       <div className="code" ref={hote} role="group" aria-label={TEXTES.zoneDeCode(nom)} />

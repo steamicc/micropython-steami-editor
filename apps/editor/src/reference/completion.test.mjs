@@ -1,0 +1,259 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { CompletionContext } from '@codemirror/autocomplete';
+import { completer, dejaEcrit, insertion } from './completion.mjs';
+import { etatEssai } from './etatEssai.mjs';
+import { fausseApi } from './fausseApi.mjs';
+
+const source = completer(fausseApi());
+
+function proposer(texte, explicite = false) {
+  const etat = etatEssai(texte);
+  return source(new CompletionContext(etat, etat.selection.main.head, explicite));
+}
+// In the order shown before anything is typed.
+const ranger = (options) =>
+  [...options].sort(
+    (a, b) => (b.boost ?? 0) - (a.boost ?? 0) || (a.sortText < b.sortText ? -1 : 1),
+  );
+const labels = (texte, explicite) => {
+  const r = proposer(texte, explicite);
+  return r && ranger(r.options).map((o) => o.label);
+};
+
+// The program after the proposal is accepted, with the cursor.
+function accepter(texte, label) {
+  const etat = etatEssai(texte);
+  const r = proposer(texte, true);
+  const option = r.options.find((o) => o.label === label);
+  assert.ok(option, `${label} in ${texte}`);
+  const suite = etat.update(insertion(etat, option, r.from, etat.selection.main.head)).state;
+  const doc = suite.doc.toString();
+  const { head } = suite.selection.main;
+  return `${doc.slice(0, head)}|${doc.slice(head)}`.split('\n').at(-1);
+}
+
+const DEBUT =
+  'import steami as s\nfrom steami import Distance, Led, Pad, Screen, Steami, tone\n' +
+  'distance = Distance()\nled = Led()\necran = Screen()\n';
+
+test('after an object: its methods, the useful ones first, then the rest', () => {
+  assert.deepEqual(labels(`${DEBUT}distance.|`), ['read', 'cm', 'set_mode', 'begin']);
+  assert.deepEqual(labels(`${DEBUT}led.o|`), ['on', 'off', 'RED', 'GREEN', 'BLUE']);
+  assert.deepEqual(labels(`${DEBUT}ecran.|`), ['title', 'subtitle', 'show', 'width']);
+  assert.deepEqual(labels(`${DEBUT}Steami.|`), ['begin']);
+  assert.deepEqual(labels(`${DEBUT}s.Pad(1).|`), ['read']);
+});
+
+test('the order is the one of the cards, whatever the one of the file', () => {
+  const api = fausseApi();
+  api.modules.steami.classes.Distance.methodes = { begin: [], autre: [], cm: [], read: [] };
+  const etat = etatEssai(`${DEBUT}distance.|`);
+  const { options } = completer(api)(new CompletionContext(etat, etat.doc.length, false));
+  assert.deepEqual(
+    ranger(options).map((o) => o.label),
+    ['read', 'cm', 'autre', 'begin'],
+  );
+});
+
+test('after a class: its constants, then its methods', () => {
+  assert.deepEqual(labels(`${DEBUT}Led.|`), ['RED', 'GREEN', 'BLUE', 'on', 'off']);
+  assert.deepEqual(labels(`${DEBUT}led.on(s.Led.|`), ['RED', 'GREEN', 'BLUE', 'on', 'off']);
+});
+
+test('after a module: its public names', () => {
+  assert.deepEqual(labels('import random\nrandom.|'), ['randint']);
+  assert.equal(labels(`${DEBUT}s.|`)[0], 'Screen');
+  assert.ok(labels(`${DEBUT}s.|`).includes('PAD_P24'));
+});
+
+test('each proposal has its sentence', () => {
+  const { options, from } = proposer(`${DEBUT}distance.re|`);
+  assert.match(options.find((o) => o.label === 'read').phrase, /^Donne la distance/);
+  assert.equal(options.find((o) => o.label === 'set_mode').phrase, null);
+  assert.equal(from, `${DEBUT}distance.`.length);
+});
+
+test('in a program not finished', () => {
+  const attendu = ['read', 'cm', 'set_mode', 'begin'];
+  for (const code of [
+    'mesure = distance.|',
+    'ecran.value(distance.|',
+    'ecran.value(distance.|\necran.show()\n',
+    'if distance.|',
+    'if distance.|\n    ecran.show()\n',
+    'while True:\n    mesure = distance.|\n    ecran.show()\n',
+    "ecran.title('abc\nx = distance.|",
+    'ecran.title(\nwhile True:\n    distance.|\n    ecran.show()\n',
+    'for i in range(distance.|',
+    'x = [1, distance.|',
+    "print(f'{distance.|",
+    "print(f'{distance.|}')",
+  ]) {
+    assert.deepEqual(labels(DEBUT + code), attendu, code);
+  }
+});
+
+test('nothing where nothing is known', () => {
+  for (const code of [
+    'inconnu.|',
+    'distance.read().|',
+    '3.|',
+    '# distance.|',
+    "'distance.|",
+    "print('distance.|')",
+    "'''\ndistance.|\n'''",
+    "print(f'distance.|')",
+    "print(f'{led:di|}')",
+    'import outils\noutils.|',
+    'distance = 3\ndistance.|',
+  ]) {
+    assert.equal(proposer(DEBUT + code), null, code);
+    assert.equal(proposer(DEBUT + code, true), null, `${code} (Ctrl+Space)`);
+  }
+});
+
+test('after import and from: the modules', () => {
+  const modules = ['steami', 'steami_screen', 'random'];
+  for (const code of ['import |', 'from |', 'import s|', 'import outils, |', 'x = 1\nfrom ste|']) {
+    assert.deepEqual(labels(code), modules, code);
+  }
+  assert.deepEqual(labels('from steami im|'), ['import']);
+  for (const code of [
+    'import steami as s|',
+    'from outils import |',
+    'from steami import Led as |',
+  ]) {
+    assert.equal(proposer(code, true), null, code);
+  }
+});
+
+test('an import that is finished is left alone: Enter goes to the next line', () => {
+  for (const code of [
+    'from steami import *|',
+    'from steami import (Led)|',
+    'from steami import Led;|',
+    'from steami import Led |',
+    'import steami;|',
+    'import steami |',
+    'from .|',
+    'from steami.|',
+    'import steami.|',
+  ]) {
+    assert.equal(proposer(code), null, code);
+  }
+});
+
+test('after from steami import: its public names, once each', () => {
+  const tout = ['Distance', 'Led', 'Pad', 'Screen', 'Steami', 'tone', 'PAD_P24'];
+  for (const code of ['from steami import |', 'from steami import Di|', 'from steami import (|']) {
+    assert.deepEqual([...labels(code)].sort(), [...tout].sort(), code);
+  }
+  const reste = tout.filter((n) => n !== 'Led');
+  for (const code of [
+    'from steami import Led, |',
+    'from steami import Led as L, |',
+    'from steami import (Led,\n    |',
+    'from steami import (\n    Led,\n    S|\n)\n',
+  ]) {
+    assert.deepEqual([...labels(code)].sort(), [...reste].sort(), code);
+  }
+});
+
+test('without a dot: the names of the program, Python, after two letters', () => {
+  assert.equal(proposer(`${DEBUT}d|`), null);
+  assert.equal(proposer(`${DEBUT}|`), null);
+  const vus = labels(`${DEBUT}def mesurer(seuil):\n    di|`);
+  for (const nom of ['distance', 'Distance', 'seuil', 'mesurer', 'print', 'while', 'True', 's']) {
+    assert.ok(vus.includes(nom), nom);
+  }
+  assert.ok(vus.indexOf('seuil') < vus.indexOf('while'));
+  for (const nom of ['Humidity', 'breakpoint', 'UnicodeWarning']) assert.ok(!vus.includes(nom));
+  assert.ok(labels(`${DEBUT}|`, true).includes('distance'));
+});
+
+test('an exception is offered where it is caught or raised only', () => {
+  const connue = (code) => labels(DEBUT + code)?.includes('ValueError') ?? false;
+  for (const code of [
+    'raise Val|',
+    'if x: raise Val|',
+    'try:\n    pass\nexcept Val|',
+    'except (OSError, Val|',
+  ]) {
+    assert.ok(connue(code), code);
+  }
+  for (const code of ['x = val|', 'print(val|']) assert.ok(!connue(code), code);
+});
+
+test('nothing where a new name is given', () => {
+  for (const code of [
+    'def di|',
+    'class Di|',
+    'def f(di|',
+    'def f(a, di|',
+    'for di|',
+    'for i, di|',
+    'with x as di|',
+    'lambda di|',
+    '123|',
+  ]) {
+    assert.equal(proposer(DEBUT + code), null, code);
+  }
+  assert.ok(proposer(`${DEBUT}for i in di|`));
+  assert.ok(proposer(`${DEBUT}def f(a=di|`));
+});
+
+test('accepting writes the call, with the cursor where the program goes on', () => {
+  assert.equal(accepter(`${DEBUT}distance.re|`, 'read'), 'distance.read()|');
+  assert.equal(accepter(`${DEBUT}led.|`, 'on'), 'led.on(|)');
+  assert.equal(accepter(`${DEBUT}led.|`, 'RED'), 'led.RED|');
+  assert.equal(accepter(`${DEBUT}ecran.|`, 'width'), 'ecran.width|');
+  assert.equal(accepter(`${DEBUT}led.|(Led.RED)`, 'on'), 'led.on|(Led.RED)');
+  assert.equal(accepter(`${DEBUT}x = Di|`, 'Distance'), 'x = Distance()|');
+  assert.equal(accepter(`${DEBUT}x = Pa|`, 'Pad'), 'x = Pad(|)');
+  assert.equal(accepter(`${DEBUT}pri|`, 'print'), 'print(|)');
+  assert.equal(accepter(`${DEBUT}whi|`, 'while'), 'while|');
+  assert.equal(accepter(`${DEBUT}Stea|`, 'Steami'), 'Steami|');
+  assert.equal(accepter('def un():\n    pass\nun|', 'un'), 'un()|');
+  assert.equal(accepter('def un(a):\n    pass\nun|', 'un'), 'un(|)');
+});
+
+test('accepting in a word replaces all of it, and keeps its parentheses', () => {
+  assert.equal(accepter(`${DEBUT}led.o|ff`, 'on'), 'led.on(|)');
+  assert.equal(accepter(`${DEBUT}led.o|ff()`, 'on'), 'led.on(|)');
+  assert.equal(accepter(`${DEBUT}distance.re|ad()`, 'read'), 'distance.read()|');
+  assert.equal(accepter(`${DEBUT}distance.|cm()`, 'read'), 'distance.read()|');
+  assert.equal(accepter(`${DEBUT}x = di|stance`, 'distance'), 'x = distance|');
+  // Just before another word: this one stays.
+  assert.equal(accepter(`${DEBUT}x = di|valeur`, 'distance'), 'x = distance|valeur');
+  // Not in a word yet.
+  assert.equal(accepter(`${DEBUT}x = |led`, 'distance'), 'x = distance|led');
+});
+
+test('dejaEcrit: accepting would change nothing', () => {
+  const deja = (code, label) => {
+    const etat = etatEssai(DEBUT + code);
+    const { options } = proposer(DEBUT + code, true);
+    return dejaEcrit(
+      etat,
+      options.find((o) => o.label === label),
+    );
+  };
+  assert.ok(deja('x = distance|', 'distance'));
+  assert.ok(!deja('distance.read|', 'read'));
+  assert.ok(!deja('distance.read|()', 'read'));
+  assert.ok(!deja('x = dis|', 'distance'));
+});
+
+test('the name alone where a call would be wrong', () => {
+  assert.equal(accepter('from steami import Di|', 'Distance'), 'from steami import Distance|');
+  assert.equal(accepter('from steami import to|', 'tone'), 'from steami import tone|');
+  assert.equal(accepter('import ra|', 'random'), 'import random|');
+  assert.equal(accepter('def un():\n    pass\n@un|', 'un'), '@un|');
+  assert.equal(accepter('try:\n    pass\nexcept OSE|', 'OSError'), 'except OSError|');
+  assert.equal(accepter(`${DEBUT}class A(Di|`, 'Distance'), 'class A(Distance|');
+  for (const avant of ['x: ', 'x: list[', 'def f(a: ', 'def f(a, b: ', 'def f() -> ']) {
+    assert.equal(accepter(`${DEBUT}${avant}Di|`, 'Distance'), `${avant}Distance|`);
+  }
+  assert.equal(accepter(`${DEBUT}x: Led = Di|`, 'Distance'), 'x: Led = Distance()|');
+});

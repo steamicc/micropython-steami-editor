@@ -6,5 +6,6 @@ apps/editor/public/daplink/
 apps/editor/public/pile-radio/
 apps/editor/public/exemples/
 apps/editor/public/bibliotheques/
+apps/editor/public/reference/
 # Written beside, then renamed (scripts/telecharger-firmware.mjs).
 apps/editor/public/*.part/
