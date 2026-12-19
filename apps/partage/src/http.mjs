@@ -220,7 +220,8 @@ export function creerServeur({
   });
   serveur.timeout = inactivite;
   // Slow clients: 10 s for the headers, RECEPTION for the whole request. Node counts
-  // it from the first byte, so the wait for the count is added to it. Idle connections are kept longer than a gateway does.
+  // it from the first byte, so the wait for the count is added to it. Idle
+  // connections are kept longer than a gateway does.
   serveur.headersTimeout = 10 * 1000;
   serveur.requestTimeout = RECEPTION + attenteCompte;
   serveur.keepAliveTimeout = 65 * 1000;

@@ -1,10 +1,10 @@
-// Places of the requests in progress. They bound the memory that clients can hold
-// without finishing anything, in an instance of 256 MB. Each can hold a body or a
-// copy of 1 MiB, which costs about 3 MiB in the process: with 50 places taken, it
-// was measured at 220 MB at most, 64 MB of them at rest. One address cannot take
-// them all.
-const PLACES_SERVICE = 50;
-const PLACES_ADRESSE = 30;
+// Places of the requests in progress. They bound the memory that clients can hold,
+// in an instance of 256 MB. The worst case is uploads of 1 MiB that finish together,
+// 5 to 6 MiB each in the process: with 30 places taken, the container was measured
+// at 197 MB at most (22 MB at rest); with 50, it was killed for lack of memory.
+// One address cannot take them all.
+const PLACES_SERVICE = 30;
+const PLACES_ADRESSE = 20;
 
 export function creerPlaces({ total = PLACES_SERVICE, parAdresse = PLACES_ADRESSE } = {}) {
   // key of the address -> places taken (never 0)

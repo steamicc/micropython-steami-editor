@@ -125,8 +125,8 @@ Thresholds are in `src/limites.mjs` and `src/places.mjs`.
 - An object counts for **8 KiB at least** in all the byte limits, deletion marks included: they bound the
   number of objects too (6,400 creations per day for one address, 25,600 for the service, about 1.3
   million objects in all).
-- At most 50 requests in progress at once (30 per address): they bound the memory of the instance
-  (measured under 256 MB with stalled uploads and slow reads).
+- At most 30 requests in progress at once (20 per address): they bound the memory of the instance
+  (197 MB at most measured out of 256, with 30 uploads of 1 MiB finishing together; 50 were too many).
 - An IPv6 address counts through its `/64` prefix: a whole prefix shares its quotas, and so does a
   school behind one address.
 - The counters per address are in memory: they are lost when the instance sleeps or restarts. The
@@ -174,7 +174,7 @@ not verified yet is marked **to verify**. In this order:
    chooses 2. Make the package public and link it to the repository if needed. **To verify**: that the
    container platform can pull it.
 8. **Container** (serverless containers): the image of step 7, **0.14 vCPU, 256 MB**, minimum
-   **0**, maximum **1** instance, concurrency **50** (the number of places of the service), the `S3_*`
+   **0**, maximum **1** instance, concurrency **30** (the number of places of the service), the `S3_*`
    variables (secret key as a secret), `ORIGINES` left to its default.
 9. **Logs** kept **1 day**. What the platform adds to them on its own can only be checked once there
    has been traffic: see step 14.

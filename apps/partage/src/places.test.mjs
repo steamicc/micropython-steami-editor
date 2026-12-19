@@ -24,10 +24,10 @@ test('a place given back twice counts once', () => {
   assert.equal(places.prendre('a').refus.code, 503);
 });
 
-test('defaults: 50 for the service, 30 per address', () => {
+test('defaults: 30 for the service, 20 per address', () => {
   const places = creerPlaces();
   const prendre = (cle) => Array.from({ length: 31 }, () => places.prendre(cle).refus?.code);
-  assert.equal(prendre('a').indexOf(429), 30);
-  assert.equal(prendre('b').indexOf(503), 20);
-  assert.equal(places.occupees(), 50);
+  assert.equal(prendre('a').indexOf(429), 20);
+  assert.equal(prendre('b').indexOf(503), 10);
+  assert.equal(places.occupees(), 30);
 });
