@@ -28,9 +28,8 @@ export async function capturer(reglages, dependances) {
         });
         if (arrete) return undefined;
         try {
-          return {
-            valeur: lireCapture(sortie + (trace ?? ''), reglages),
-          };
+          const capture = lireCapture(sortie + (trace ?? ''), reglages);
+          return { valeur: { ...capture, declenchement: reglages.declenchement ?? null } };
         } catch (err) {
           if (!(err instanceof ErreurCapture)) throw err;
           erreur = texteErreur(err, trace, reglages);

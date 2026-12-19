@@ -1,6 +1,15 @@
 import { useContext, useId, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { csvDeCapture, marches, mesurer, nomDuCsvCapture, zoomer } from './chronogrammes.mjs';
+import {
+  changeEntre,
+  csvDeCapture,
+  deplacer,
+  marches,
+  mesurer,
+  niveauA,
+  nomDuCsvCapture,
+  zoomer,
+} from './chronogrammes.mjs';
 import { BROCHES_PORT_A, ECHANTILLONS, FREQUENCES } from './script.mjs';
 import {
   formaterFrequence,
@@ -32,9 +41,27 @@ function lireDeclenchement(valeur) {
 // The pins, the frequency, the duration and the trigger, then Capturer.
 // enLigne: on one row above the timing diagrams, rather than the column of the
 // empty tab.
-function Reglages({ reglages, onReglages, possible, programme, enCours, onCapturer, enLigne }) {
+// onAnnuler: null while the capture cannot be stopped.
+function Reglages({
+  reglages,
+  onReglages,
+  possible,
+  programme,
+  enCours,
+  onCapturer,
+  onAnnuler,
+  enLigne,
+}) {
   const { broches, frequence, echantillons, declenchement } = reglages;
   const idNote = useId();
+  // In a low panel, the settings above the diagrams are folded into a summary
+  // (style.css): without it, the diagrams would be out of sight.
+  const [deplies, setDeplies] = useState(false);
+  const classes = [
+    'analyseur-reglages',
+    enLigne && 'analyseur-reglages-ligne',
+    deplies && 'analyseur-reglages-deplies',
+  ];
 
   function basculer(nom) {
     const cochees = BROCHES_PORT_A.map((b) => b.nom).filter((n) =>
@@ -46,7 +73,29 @@ function Reglages({ reglages, onReglages, possible, programme, enCours, onCaptur
   }
 
   return (
-    <div className={enLigne ? 'analyseur-reglages analyseur-reglages-ligne' : 'analyseur-reglages'}>
+    <div className={classes.filter(Boolean).join(' ')}>
+      {enLigne && (
+        <div className="analyseur-resume">
+          <button
+            type="button"
+            className="bouton bouton-bordure bouton-petit"
+            aria-expanded={deplies}
+            onClick={() => setDeplies(!deplies)}
+          >
+            {TEXTES.analyseurReglages}
+          </button>
+          <span className="analyseur-resume-texte">
+            {[
+              broches.join(', '),
+              formaterFrequence(frequence),
+              formaterTemps(echantillons / frequence),
+              declenchement && TEXTES.analyseurFront(declenchement.broche, declenchement.niveau),
+            ]
+              .filter(Boolean)
+              .join(' · ')}
+          </span>
+        </div>
+      )}
       <fieldset className="analyseur-broches">
         <legend>{TEXTES.analyseurBroches}</legend>
         <div className="analyseur-cases">
@@ -121,6 +170,16 @@ function Reglages({ reglages, onReglages, possible, programme, enCours, onCaptur
         >
           {TEXTES.analyseurCapturer}
         </button>
+        {enCours && (
+          <button
+            type="button"
+            className="bouton bouton-bordure"
+            disabled={!onAnnuler}
+            onClick={() => onAnnuler()}
+          >
+            {TEXTES.analyseurAnnuler}
+          </button>
+        )}
         <span role="status" className="analyseur-en-cours">
           {enCours
             ? declenchement
@@ -162,6 +221,7 @@ function Voie({ capture, voie, vue, onPlacer }) {
   );
   const x = (i) => ((i - vue.de) / (vue.a - vue.de)) * 1000;
   const visible = (i) => i !== null && i >= vue.de && i <= vue.a;
+  const niveau = vue.A === null ? null : niveauA(capture, voie, vue.A);
 
   function placer(e) {
     const boite = e.currentTarget.getBoundingClientRect();
@@ -178,6 +238,11 @@ function Voie({ capture, voie, vue, onPlacer }) {
         <span className="analyseur-puce" style={{ background: COULEURS_VOIES[voie] }} />
         <span className="analyseur-broche">{broche}</span>
         <span className="analyseur-note">{NOTES[broche]}</span>
+        {niveau !== null && (
+          <span className="analyseur-niveau">
+            {TEXTES.analyseurNiveau(TEXTES.analyseurRepereA, niveau)}
+          </span>
+        )}
       </div>
       <svg
         className="analyseur-svg"
@@ -219,31 +284,59 @@ function Voie({ capture, voie, vue, onPlacer }) {
   );
 }
 
-function Mesures({ capture, vue }) {
+// A cursor and its time, moved with the keyboard.
+function Repere({ nom, couleur, position, capture, onTouche }) {
+  const temps = position === null ? null : formaterInstant(position, capture.frequence);
+  return (
+    <span
+      role="slider"
+      tabIndex={0}
+      className="analyseur-repere"
+      aria-label={TEXTES.analyseurRepere(nom)}
+      aria-valuemin={0}
+      aria-valuemax={capture.echantillons.length}
+      aria-valuenow={position ?? 0}
+      aria-valuetext={temps ?? TEXTES.analyseurRepereAbsent}
+      onKeyDown={(e) => {
+        if (e.ctrlKey || e.altKey || e.metaKey) return;
+        if (onTouche(e.key)) e.preventDefault();
+      }}
+    >
+      <strong style={{ color: couleur }}>{nom}</strong> {temps ?? '–'}
+    </span>
+  );
+}
+
+function Mesures({ capture, vue, onTouche }) {
   const { A, B } = vue;
-  const temps = (i) => formaterInstant(i, capture.frequence);
   const mesures =
     A !== null && B !== null && A !== B
       ? capture.broches.map((_, voie) => mesurer(capture, { a: A, b: B, voie }))
       : null;
   return (
     <div className="analyseur-mesures">
-      {A !== null && (
-        <span>
-          <strong style={{ color: COULEUR_A }}>{TEXTES.analyseurRepereA}</strong> {temps(A)}
-        </span>
-      )}
-      {B !== null && (
-        <span>
-          <strong style={{ color: COULEUR_B }}>{TEXTES.analyseurRepereB}</strong> {temps(B)}
-        </span>
-      )}
+      <Repere
+        nom={TEXTES.analyseurRepereA}
+        couleur={COULEUR_A}
+        position={A}
+        capture={capture}
+        onTouche={(touche) => onTouche('A', touche)}
+      />
+      <Repere
+        nom={TEXTES.analyseurRepereB}
+        couleur={COULEUR_B}
+        position={B}
+        capture={capture}
+        onTouche={(touche) => onTouche('B', touche)}
+      />
       {mesures && (
         <>
           <span className="analyseur-mesure">
             {TEXTES.analyseurMesure(
               formaterMesure(mesures[0].duree),
-              formaterFrequence(mesures[0].frequence, { zeros: true }),
+              changeEntre(capture, A, B)
+                ? formaterFrequence(mesures[0].frequence, { zeros: true })
+                : null,
             )}
           </span>
           {mesures.map((m, voie) => (
@@ -264,8 +357,16 @@ function Mesures({ capture, vue }) {
 // possible: the board can run a capture now; programme: a program runs on it,
 // which is why it cannot. Its errors are shown by
 // MessagesCarte, as those of every board task.
-export function Analyseur({ analyseur, possible, programme, reglages, onReglages, nomProjet }) {
-  const { capture, enCours } = analyseur;
+export function Analyseur({
+  analyseur,
+  onAnnuler,
+  possible,
+  programme,
+  reglages,
+  onReglages,
+  nomProjet,
+}) {
+  const { capture, enCours, ancienne } = analyseur;
   const n = capture?.echantillons.length ?? 0;
   const toutVoir = { capture, de: 0, a: n, A: null, B: null };
   // The window and the cursors, back to the whole capture when another comes.
@@ -280,6 +381,7 @@ export function Analyseur({ analyseur, possible, programme, reglages, onReglages
     programme,
     enCours,
     onCapturer: () => analyseur.capturer(reglages),
+    onAnnuler,
   };
   if (!capture) return <Vide {...proprietes} />;
 
@@ -288,6 +390,14 @@ export function Analyseur({ analyseur, possible, programme, reglages, onReglages
   // Zooming in stops at the narrowest window zoomer() allows.
   const avant = zoomer(vue, 0.5, centre, n);
   const largeurMin = avant.a - avant.de === vue.a - vue.de;
+
+  // Moves the cursor; false for a key that does nothing.
+  function deplacerRepere(repere, touche) {
+    const suite = deplacer(vue, vue[repere], touche, n);
+    if (!suite) return false;
+    setVue({ ...vue, de: suite.de, a: suite.a, [repere]: suite.i });
+    return true;
+  }
 
   function telecharger() {
     telechargerOctets({
@@ -341,16 +451,19 @@ export function Analyseur({ analyseur, possible, programme, reglages, onReglages
       <Reglages {...proprietes} enLigne />
       <div className="analyseur-bandeau">
         <span>
+          {(enCours || ancienne) && <strong>{TEXTES.analyseurAncienne} </strong>}
           {TEXTES.analyseurBilan(
             n.toLocaleString('fr-FR'),
             formaterFrequence(capture.frequence),
             formaterTemps(n / capture.frequence),
-          )}{' '}
-          {TEXTES.analyseurProgramme}
+          )}
+          {capture.declenchement &&
+            ` ${TEXTES.analyseurDepart(capture.declenchement.broche, capture.declenchement.niveau)}`}
         </span>
         <span className="analyseur-tension-courte">{TEXTES.analyseurTension}</span>
+        <span className="analyseur-tension-breve">{TEXTES.analyseurTensionBreve}</span>
       </div>
-      <div className="analyseur-trace">
+      <div className={enCours ? 'analyseur-trace analyseur-trace-ancienne' : 'analyseur-trace'}>
         <div className="analyseur-graduation" aria-hidden="true">
           {graduations(vue, capture.frequence).map((t, k) => (
             <span key={k}>{t}</span>
@@ -367,7 +480,7 @@ export function Analyseur({ analyseur, possible, programme, reglages, onReglages
             />
           ))}
         </div>
-        <Mesures capture={capture} vue={vue} />
+        <Mesures capture={capture} vue={vue} onTouche={deplacerRepere} />
       </div>
     </div>
   );
