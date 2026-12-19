@@ -94,6 +94,8 @@ export const TEXTES = {
     'Tous les fichiers sont sur la carte, mais elle n’a pas redémarré : appuyer sur son bouton Reset pour lancer le programme.',
   envoiPerdu:
     'La carte a été déconnectée pendant l’envoi : la rebrancher, puis envoyer de nouveau.',
+  resetDetecte:
+    'La carte a redémarré (bouton Reset) : la console affiche maintenant le programme main.py enregistré sur la carte.',
   envoiDeconnecte:
     'Carte déconnectée : la console ne suit plus le programme, qui ne continue que si la carte a une batterie. Enregistré sur la carte, il démarre avec elle.',
   // restants: names not sent; the first may be the one that was refused.
@@ -244,6 +246,9 @@ export const TEXTES = {
     'L’installation de MicroPython n’est pas allée au bout : la carte peut ne plus démarrer. La rebrancher si besoin, puis cliquer sur « Essayer » : l’installation sera proposée de nouveau.',
   projetTropGrosEssai: (ko) =>
     `les fichiers du projet autres que main.py dépassent la place disponible pour un essai (${ko} ko). Réduire ou supprimer des fichiers, puis réessayer.`,
+  essaiTropGros: (ko) =>
+    `Impossible d’essayer ce projet : les fichiers autres que main.py dépassent la place disponible pour un essai (${ko} ko). Réduire ou supprimer des fichiers, ou cliquer sur « Envoyer sur la carte », qui les enregistre dans sa mémoire.`,
+  mainVide: 'Le fichier main.py est vide : y écrire un programme, puis cliquer sur « Essayer ».',
   nomCopieCarte: 'fichiers-carte.zip',
   consoleSortie: 'Sortie du programme',
   consoleEffacer: 'Effacer',

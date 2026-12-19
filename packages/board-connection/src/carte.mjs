@@ -566,6 +566,70 @@ async function lireReponseVersionDaplink() {
   }
 }
 
+// Registre DHCSR du Cortex-M4 et son bit S_RESET_ST (collant, remis à zéro
+// par sa lecture) : levé si le cœur a redémarré depuis la lecture précédente
+// (bouton Reset, chien de garde, coupure).
+const DHCSR = 0xe000edf0;
+const S_RESET_ST = 1 << 25;
+// Registres du port de débogage (DP) et demandes d'alimentation du débogage
+// (CSYSPWRUPREQ | CDBGPWRUPREQ) et leurs accusés (bits 31 et 29) dans CTRL/STAT.
+const DP_ABORT = 0;
+const DP_CTRL_STAT = 4;
+const DP_SELECT = 8;
+const ABORT_EFFACER = 0x1e;
+const DEMANDE_ALIMENTATION = 0x50000000;
+const ACCUSE_ALIMENTATION = 0xa0000000;
+
+// DAP_Connect (CMSIS-DAP), et le port SWD, pour lui et pour selectProtocol().
+const COMMANDE_CONNECT = 0x02;
+const PORT_SWD = 1;
+
+// Un DAPLink coupe ses broches SWD à la fin d'un flash (swd_off), et DAP.js ne
+// les rouvre pas : il faut un nouveau DAP_Connect, puis la séquence SWD.
+async function rouvrirSwd(courant) {
+  await courant.send(COMMANDE_CONNECT, new Uint8Array([PORT_SWD]));
+  await courant.selectProtocol(PORT_SWD);
+}
+
+// S_RESET_ST, ou null si le débogage n'est pas alimenté. Rejette si le SWD
+// échoue.
+async function lireDrapeauReset(courant) {
+  // Pas adi.connect() : il attend l'accusé d'alimentation sans délai
+  // maximal et bloquerait la console si la carte ne répondait pas.
+  const adi = new window.DAPjs.ADI(courant);
+  await adi.readDP(DP_ABORT);
+  await adi.writeDP(DP_ABORT, ABORT_EFFACER);
+  await adi.writeDP(DP_SELECT, 0);
+  await adi.writeDP(DP_CTRL_STAT, DEMANDE_ALIMENTATION);
+  try {
+    const etat = await adi.readDP(DP_CTRL_STAT);
+    if ((etat & ACCUSE_ALIMENTATION) >>> 0 !== ACCUSE_ALIMENTATION) return null;
+    return ((await adi.readMem32(DHCSR)) & S_RESET_ST) !== 0;
+  } finally {
+    await adi.writeDP(DP_CTRL_STAT, 0);
+  }
+}
+
+// Le cœur a-t-il redémarré depuis la lecture précédente ? Lu par SWD à travers
+// le DAPLink, sur la connexion de la console. null sans carte, pendant un
+// flash ou sur une erreur : ne rejette jamais.
+async function lireResetCoeur() {
+  const courant = dap;
+  if (!courant || flashEnCours) return null;
+  try {
+    return await executerSansAttendre(courant, async () => {
+      try {
+        return await lireDrapeauReset(courant);
+      } catch {
+        await rouvrirSwd(courant);
+        return lireDrapeauReset(courant);
+      }
+    });
+  } catch {
+    return null;
+  }
+}
+
 // Version du DAPLink STeaMi ({ numero, date }), par sa commande vendeur 0x9F.
 // null sans carte, pendant un flash, sur une erreur ou une réponse inconnue
 // (DAPLink d'origine) : ne rejette jamais.
@@ -607,6 +671,7 @@ export const carte = {
   ecouterSerie,
   lireVersionDaplink,
   lireReponseVersionDaplink,
+  lireResetCoeur,
   redemarrer,
   deconnecter,
   abonner,

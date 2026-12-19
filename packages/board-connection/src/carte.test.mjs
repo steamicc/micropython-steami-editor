@@ -28,6 +28,10 @@ let attenteLecture = null;
 let attenteEcriture = null;
 // Réponse du faux DAPLink à la commande vendeur 0x9F.
 let reponseVersion = null;
+// DHCSR lu par le faux ADI (lireResetCoeur).
+let dhcsr = 0;
+// CTRL/STAT du port de débogage : accusés d'alimentation levés par défaut.
+let ctrlStat = 0xf0000000;
 // Écouteurs posés sur navigator.usb (événement « disconnect »).
 const ecouteursUsb = {};
 
@@ -66,6 +70,10 @@ class FauxDAPLink {
     // Commandes lancées pendant qu'une autre était en cours : DAP.js ne les
     // ordonne pas, elles se mélangeraient sur le câble USB.
     this.chevauchements = [];
+    // Le DAPLink coupe ses broches SWD à la fin d'un flash (swd_off), jusqu'au
+    // prochain DAP_Connect suivi d'une séquence de choix du protocole.
+    this.brochesSwd = true;
+    this.protocoleSwd = true;
     derniere = this;
   }
 
@@ -125,11 +133,19 @@ class FauxDAPLink {
     });
   }
 
-  send(code) {
+  send(code, donnees) {
     journal.push(`send 0x${code.toString(16)}`);
     return this.commande('send', async () => {
       if (pannes.send) throw new Error(pannes.send);
+      if (code === 2 && donnees?.[0] === 1) this.brochesSwd = true;
       return reponseVersion;
+    });
+  }
+
+  selectProtocol(protocole) {
+    journal.push(`protocole ${protocole}`);
+    return this.commande('protocole', async () => {
+      if (this.brochesSwd && protocole === 1) this.protocoleSwd = true;
     });
   }
 
@@ -151,6 +167,8 @@ class FauxDAPLink {
       for (const progression of etapesFlash) this.avancer(progression);
       if (attenteFlash) await retenue(attenteFlash);
       if (pannes.flash) throw new Error(pannes.flash);
+      this.brochesSwd = false;
+      this.protocoleSwd = false;
     });
   }
 
@@ -207,7 +225,34 @@ class FauxWebUSB {
   async close() {}
 }
 
-globalThis.window = { DAPjs: { DAPLink: FauxDAPLink, WebUSB: FauxWebUSB } };
+// ADI de DAP.js sur la connexion du DAPLink : ses échanges passent par la
+// file des commandes USB du faux DAPLink.
+class FauxADI {
+  constructor(proxy) {
+    this.proxy = proxy;
+  }
+
+  readDP(registre) {
+    journal.push(`lire dp ${registre}`);
+    return this.proxy.commande('adi', async () => {
+      if (pannes.adi) throw new Error(pannes.adi);
+      if (!this.proxy.protocoleSwd) throw new Error('Transfer response NO_ACK');
+      return registre === 4 ? ctrlStat : 0;
+    });
+  }
+
+  readMem32(adresse) {
+    journal.push(`lire ${adresse.toString(16)}`);
+    return this.proxy.commande('adi', async () => dhcsr);
+  }
+
+  writeDP(registre, valeur) {
+    journal.push(`dp ${registre}=${valeur}`);
+    return this.proxy.commande('adi', async () => {});
+  }
+}
+
+globalThis.window = { DAPjs: { DAPLink: FauxDAPLink, WebUSB: FauxWebUSB, ADI: FauxADI } };
 globalThis.requestAnimationFrame = (fn) => queueMicrotask(fn);
 Object.defineProperty(globalThis, 'navigator', {
   configurable: true,
@@ -293,6 +338,8 @@ async function demarrer(t) {
   attenteLecture = null;
   attenteEcriture = null;
   reponseVersion = null;
+  dhcsr = 0;
+  ctrlStat = 0xf0000000;
   choix = 0;
   choisir = async () => appareil;
   const desabonner = abonner(() => {});
@@ -1520,5 +1567,71 @@ test("carte perdue par la console puis nouvelle connexion : l'ancien appareil d�
   assert.equal(carte.etat.erreur, null);
   assert.equal(carte.etat.connectee, true);
   choisir = async () => appareil;
+  await quitter(t, desabonner);
+});
+
+test('reset du cœur : vrai si S_RESET_ST est levé dans DHCSR, puis le débogage est relâché', async (t) => {
+  const desabonner = await demarrer(t);
+  journal = [];
+  dhcsr = (1 << 25) | 0x00030000;
+  assert.equal(await carte.lireResetCoeur(), true);
+  assert.deepEqual(journal, [
+    'lire dp 0',
+    'dp 0=30',
+    'dp 8=0',
+    `dp 4=${0x50000000}`,
+    'lire dp 4',
+    'lire e000edf0',
+    'dp 4=0',
+  ]);
+  dhcsr = 0x00030000;
+  assert.equal(await carte.lireResetCoeur(), false);
+  await quitter(t, desabonner);
+});
+
+test('reset du cœur : lu aussi après un flash, qui coupe le port SWD du DAPLink', async (t) => {
+  const desabonner = await demarrer(t);
+  await carte.televerser('A', bin);
+  dhcsr = 1 << 25;
+  journal = [];
+  assert.equal(await carte.lireResetCoeur(), true);
+  assert.deepEqual(journal.slice(0, 4), ['lire dp 0', 'send 0x2', 'protocole 1', 'lire dp 0']);
+  // Port rouvert : la lecture suivante ne le rouvre pas.
+  dhcsr = 0;
+  journal = [];
+  assert.equal(await carte.lireResetCoeur(), false);
+  assert.ok(!journal.includes('send 0x2'));
+  assert.deepEqual(derniere.chevauchements, []);
+  await quitter(t, desabonner);
+});
+
+test('reset du cœur : null sans carte, pendant un flash, ou si le SWD échoue', async (t) => {
+  assert.equal(await carte.lireResetCoeur(), null);
+  const desabonner = await demarrer(t);
+
+  pannes.adi = 'Transfer fault';
+  assert.equal(await carte.lireResetCoeur(), null);
+  pannes = {};
+
+  // Débogage non alimenté : pas de lecture du cœur, demande relâchée.
+  ctrlStat = 0;
+  journal = [];
+  assert.equal(await carte.lireResetCoeur(), null);
+  assert.ok(!journal.includes('lire e000edf0'));
+  assert.equal(journal.at(-1), 'dp 4=0');
+  ctrlStat = 0xf0000000;
+
+  let finirFlash;
+  attenteFlash = new Promise((resolve) => {
+    finirFlash = resolve;
+  });
+  const televersement = carte.televerser('A', bin);
+  await attendre();
+  journal = [];
+  assert.equal(await carte.lireResetCoeur(), null);
+  assert.deepEqual(journal, []);
+  attenteFlash = null;
+  finirFlash();
+  await televersement;
   await quitter(t, desabonner);
 });

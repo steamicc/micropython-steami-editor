@@ -10,7 +10,7 @@ import {
   signalerDeconnexion,
   statutPastille,
 } from '@steamicc/board-connection/deroulement';
-import { creerRepl } from '@steamicc/board-connection/repl';
+import { BLOCS_RAM, creerRepl } from '@steamicc/board-connection/repl';
 import { peutDeconnecter } from '@steamicc/board-connection/carte-logique';
 import { estPython } from '../projet/projet.mjs';
 import { TEXTES } from '../textes/fr.mjs';
@@ -168,6 +168,13 @@ function sessionAvecRadio(session, base, suivi) {
   });
 }
 
+// The RAM disk of a run: the files other than main.py cannot be bigger, even
+// before the room its file system takes.
+const OCTETS_RAM = (BLOCS_RAM / 2) * 1024;
+const encodeur = new TextEncoder();
+const taille = (fichiers) =>
+  fichiers.reduce((n, { contenu }) => n + encodeur.encode(contenu).length, 0);
+
 // Runs the project shown. Possible in read-only or conflict too: a run does
 // not change the project. The project run is kept in the session, as `projet`
 // ({ id, nom }): another one may be on screen when an error arrives. `lancement`
@@ -180,6 +187,16 @@ export async function essayerProjet(projet, dependances, lancer = essayer) {
     if (!libre) return { fin: 'occupe' };
   }
   if (carteOccupee({ etatCarte: carte.etat, etatSession: session.etat })) return { fin: 'occupe' };
+  // Said before anything leaves: a run would first empty the console.
+  const { code, fichiers } = partiesDuProjet(projet);
+  if (!code.trim()) {
+    session.retenir({ message: TEXTES.mainVide, erreur: null });
+    return { fin: 'vide' };
+  }
+  if (taille(fichiers) > OCTETS_RAM) {
+    session.retenir({ message: null, erreur: TEXTES.essaiTropGros(OCTETS_RAM / 1024) });
+    return { fin: 'trop-gros' };
+  }
   const avant = session.jeton;
   const donnees = projet.fichiers.some((f) => !estPython(f.nom));
   const deps = sansAttente(dependances);
