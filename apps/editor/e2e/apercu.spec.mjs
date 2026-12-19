@@ -261,7 +261,8 @@ test.describe('on the simulated board', () => {
     await choisir(page, MONTRE);
     await bouton(page, TEXTES.exempleEssayer).click();
     await expect(page.locator('.apercu')).toContainText(enCours('Sans titre'));
-    expect((await journal(page)).codes).toEqual([principal.contenu]);
+    // « En cours » shows a little before the board has the program.
+    await expect.poll(async () => (await journal(page)).codes).toEqual([principal.contenu]);
     await bouton(page, TEXTES.arreter).click();
     await expect(page.getByText('Programme arrêté.')).toBeVisible();
     await expect(page.locator('.apercu')).not.toContainText(enCours('Sans titre'));
@@ -312,6 +313,8 @@ test.describe('on the simulated board', () => {
     await expect(page.locator('.etat-carte')).toHaveText(TEXTES.etatsCarte.programme);
     await bouton(page, TEXTES.exempleFermer).click();
     await expect(bouton(page, TEXTES.arreter)).not.toHaveAttribute('aria-disabled', 'true');
+    // The error must come from the program: the board has to have it.
+    await expect.poll(async () => (await journal(page)).codes.length).toBe(1);
     await page.evaluate(() => window.__carte.echouer());
     const encart = page.getByRole('group', { name: TEXTES.erreurExplication });
     await expect(encart).toContainText(TEXTES.erreurs.zero.titre);
