@@ -97,11 +97,7 @@ test('the copy is kept as waiting before it is sent, then as online', async () =
   const { id, slug, jeton } = preparee;
   const attendue = { id, slug, jeton, projet: 'p1', creeLe: 42 };
   assert.deepEqual(pendant, [{ ...attendue, etat: 'attente' }]);
-  assert.deepEqual(r, {
-    copie: { ...attendue, etat: 'en-ligne' },
-    gardee: true,
-    dejaEnLigne: false,
-  });
+  assert.deepEqual(r, { copie: { ...attendue, etat: 'en-ligne' }, gardee: true });
   assert.deepEqual(await copies.duProjet('p1'), [r.copie]);
 });
 
@@ -226,25 +222,42 @@ test('a project out of bounds: told as such, nothing sent nor kept', async () =>
   assert.deepEqual(await partage.duProjet('p1'), []);
 });
 
-test('a waiting copy sent again later: the project of now, or the copy already there', async () => {
-  const { client, partage } = await partageDe();
-  client.panne = 'panne';
-  await partage.creer(projetDe('ancien = 1\n'));
-  client.panne = null;
-  let [attente] = await partage.duProjet('p1');
-  let r = await partage.creer(projetDe('actuel = 1\n'), { ancienne: attente });
-  assert.equal(r.dejaEnLigne, false);
-  assert.equal(r.copie.id, attente.id);
-  assert.equal((await lire(client, r.copie)).fichiers[0].contenu, 'actuel = 1\n');
+test('a waiting copy tried again from the list: deleted, then a new copy of now', async () => {
+  for (const arrivee of [true, false]) {
+    const { client, partage } = await partageDe();
+    if (arrivee) client.perdue = true;
+    else client.panne = 'panne';
+    await partage.creer(projetDe('ancien = 1\n'));
+    client.perdue = false;
+    client.panne = null;
+    const [attente] = await partage.duProjet('p1');
+    const r = await partage.creer(projetDe('actuel = 1\n'), { remplacee: attente });
+    assert.notEqual(r.copie.id, attente.id);
+    assert.deepEqual([...client.rangees.keys()], [r.copie.id]);
+    assert.equal((await lire(client, r.copie)).fichiers[0].contenu, 'actuel = 1\n');
+    assert.deepEqual(
+      (await partage.duProjet('p1')).map((c) => c.id),
+      [r.copie.id],
+    );
+  }
+});
 
+test('the waiting copy cannot be deleted: kept, nothing sent; the next try goes on', async () => {
+  const { client, partage } = await partageDe();
   client.perdue = true;
-  await partage.creer(projetDe('ancien = 1\n', 'p2'));
+  await partage.creer(projetDe());
   client.perdue = false;
-  [attente] = await partage.duProjet('p2');
-  r = await partage.creer(projetDe('actuel = 1\n', 'p2'), { ancienne: attente });
-  assert.equal(r.dejaEnLigne, true);
-  assert.equal(r.copie.creeLe, attente.creeLe);
-  assert.equal((await lire(client, r.copie)).fichiers[0].contenu, 'ancien = 1\n');
+  client.panne = 'reseau';
+  client.demandes = [];
+  const [attente] = await partage.duProjet('p1');
+  const echec = await partage.creer(projetDe('actuel = 1\n'), { remplacee: attente });
+  assert.equal(echec.code, 'reseau');
+  assert.deepEqual(client.demandes, [['supprimer', attente.id]]);
+  assert.deepEqual(await partage.duProjet('p1'), [attente]);
+  client.panne = null;
+  const r = await partage.creer(projetDe('plus tard = 1\n'), echec.reprise);
+  assert.equal((await lire(client, r.copie)).fichiers[0].contenu, 'actuel = 1\n');
+  assert.deepEqual([...client.rangees.keys()], [r.copie.id]);
 });
 
 test('a waiting copy deleted meanwhile is forgotten: its number cannot serve again', async () => {
@@ -269,7 +282,7 @@ test('a project deleted during the sending: its copy is deleted after it, or for
     client.avant = async () => {};
     liberer();
     await envoi;
-    assert.deepEqual(await fin, { restantes: 0 });
+    assert.deepEqual(await fin, { restantes: 0, oubliees: true });
     assert.equal(client.rangees.size, avecCopies ? 0 : 1);
     assert.deepEqual(await partage.duProjet('p1'), []);
   }
@@ -280,7 +293,7 @@ test('the copies left online after a deletion are offered again, others are not'
   await partage.creer(projetDe());
   await partage.creer(projetDe('x = 1\n', 'p2'));
   client.panne = 'panne';
-  assert.deepEqual(await partage.projetSupprime('p1', true), { restantes: 1 });
+  assert.deepEqual(await partage.projetSupprime('p1', true), { restantes: 1, oubliees: true });
   assert.equal(await partage.restantes(), 1);
   assert.deepEqual(await partage.supprimerRestantes(), { restantes: 1 });
   client.panne = null;
@@ -290,17 +303,115 @@ test('the copies left online after a deletion are offered again, others are not'
   assert.equal(client.rangees.size, 1);
 });
 
-test('without storage in the browser: no list, the link is made and it is told', async () => {
+test('without storage: the page remembers the copies, and it is told', async () => {
   const client = fauxService();
-  const partage = creerPartage({ client, ouvrir: () => Promise.reject(new Error('refused')) });
-  assert.deepEqual(await partage.duProjet('p1'), []);
+  let essais = 0;
+  const ouvrir = () => {
+    essais += 1;
+    return Promise.reject(new Error('refused'));
+  };
+  const partage = creerPartage({ client, ouvrir });
   const r = await partage.creer(projetDe());
   assert.equal(r.gardee, false);
-  // Still possible while the link is on screen.
-  await partage.supprimer(r.copie);
+  assert.deepEqual(await partage.duProjet('p1'), [{ ...r.copie, enPage: true }]);
+  // Refused once: not waited for again.
+  assert.equal(essais, 1);
+  client.panne = 'reseau';
+  assert.equal((await partage.projetSupprime('p1', true)).restantes, 1);
+  assert.equal(await partage.restantes(), 1);
+  client.panne = null;
+  assert.deepEqual(await partage.supprimerRestantes(), { restantes: 0 });
   assert.equal(client.rangees.size, 0);
-  assert.deepEqual(await partage.projetSupprime('p1', true), { restantes: 0 });
   assert.equal(await partage.restantes(), 0);
+  // A project never shared: nothing to forget, so nothing to say.
+  assert.equal((await partage.projetSupprime('p2', false)).oubliees, true);
+});
+
+// A base whose writes of one kind fail, as when the storage is full.
+async function partagePlein(methode) {
+  const fabrique = new IDBFactory();
+  const client = fauxService();
+  const ouvrir = async () => ({
+    ...(await ouvrirCopies(fabrique)),
+    [methode]: () => Promise.reject(new DOMException('full', 'QuotaExceededError')),
+  });
+  return { client, partage: creerPartage({ client, ouvrir }) };
+}
+
+test('the marking fails: the copies are deleted all the same, or counted', async () => {
+  for (const panne of [null, 'reseau']) {
+    const { client, partage } = await partagePlein('marquerProjet');
+    await partage.creer(projetDe());
+    client.panne = panne;
+    const { restantes } = await partage.projetSupprime('p1', true);
+    assert.equal(restantes, panne ? 1 : 0);
+    assert.equal(await partage.restantes(), restantes);
+    client.panne = null;
+    assert.deepEqual(await partage.supprimerRestantes(), { restantes: 0 });
+    assert.equal(client.rangees.size, 0);
+  }
+});
+
+test('copies that the browser could not forget: it is told', async () => {
+  const { partage } = await partagePlein('oublierProjet');
+  await partage.creer(projetDe());
+  assert.deepEqual(await partage.projetSupprime('p1', false), { restantes: 0, oubliees: false });
+});
+
+test('the tab closed while a deletion waits for a sending: offered at the next opening', async () => {
+  const fabrique = new IDBFactory();
+  const { client, partage } = await partageDe(fauxService(), fabrique);
+  let parti;
+  const envoye = new Promise((r) => (parti = r));
+  client.avant = () => {
+    parti();
+    return new Promise(() => {});
+  };
+  partage.creer(projetDe());
+  await envoye;
+  partage.projetSupprime('p1', true);
+  const suivante = (await partageDe(client, fabrique)).partage;
+  await assert.doesNotReject(async () => {
+    for (let i = 0; i < 50 && (await suivante.restantes()) === 0; i += 1) {
+      await new Promise((r) => setTimeout(r, 1));
+    }
+  });
+  assert.equal(await suivante.restantes(), 1);
+});
+
+test('a project deleted in another tab during the sending: the choice made there holds', async () => {
+  for (const avecCopies of [true, false]) {
+    const fabrique = new IDBFactory();
+    const client = fauxService();
+    const un = (await partageDe(client, fabrique)).partage;
+    const deux = (await partageDe(client, fabrique)).partage;
+    let liberer;
+    let parti;
+    const envoye = new Promise((r) => (parti = r));
+    client.avant = () => {
+      parti();
+      client.avant = async () => {};
+      return new Promise((r) => (liberer = r));
+    };
+    const envoi = un.creer(projetDe());
+    await envoye;
+    await deux.projetSupprime('p1', avecCopies);
+    liberer();
+    await envoi;
+    assert.equal(client.rangees.size, 1);
+    assert.equal(await deux.restantes(), avecCopies ? 1 : 0);
+    if (!avecCopies) assert.deepEqual(await deux.duProjet('p1'), []);
+    // The project is back (its rescue save) and shared again: an ordinary copy.
+    await deux.creer(projetDe());
+    assert.equal(await deux.restantes(), avecCopies ? 1 : 0);
+    assert.equal((await deux.duProjet('p1')).length, avecCopies ? 2 : 1);
+  }
+});
+
+test('an error of the browser is not taken for an answer of the service', async () => {
+  const { client, partage } = await partageDe();
+  client.ranger = () => Promise.reject(new DOMException('no', 'DataError'));
+  assert.equal((await partage.creer(projetDe())).code, 'echec');
 });
 
 test('export, copy and rescue save of a shared project hold neither slug nor token', async () => {

@@ -471,6 +471,7 @@ export function ActionsProjet({
       )}
       {partageOuvert && projet && (
         <DialoguePartage
+          key={projet.id}
           projet={projet}
           onEnregistrer={() => telecharger(projet)}
           onFermer={() => setPartageOuvert(false)}

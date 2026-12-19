@@ -2,6 +2,7 @@
 // playwright.config.mjs): the states of the mock-up, then what can go wrong.
 import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
+import { encoderPartage } from '../src/projet/partage.mjs';
 import { TEXTES } from '../src/textes/fr.mjs';
 
 const T = TEXTES.partage;
@@ -171,6 +172,11 @@ test('state 1 with copies: dated, a link copied again, a copy deleted', async ({
   await expect(d.getByRole('heading', { name: T.copies })).toBeVisible();
   await expect(copies(page)).toHaveCount(2);
   await expect(copies(page).first()).toContainText(/^\d{1,2}(er)? \S+ \d{4}, \d{2}:\d{2}/);
+  // Two copies of the same minute do not read the same.
+  const noms = await copies(page)
+    .getByRole('button', { name: /^Copier le lien/ })
+    .evaluateAll((l) => l.map((b) => b.ariaLabel));
+  expect(new Set(noms).size).toBe(2);
   await expect(copies(page).first()).toContainText('Copie figée à cette date');
 
   await copies(page)
@@ -252,7 +258,7 @@ test('state 3: the service is down, the long link instead, then a new try', asyn
   const d = dialogue(page);
   await action(d, T.creer).click();
   await expect(d.getByRole('alert')).toHaveText(
-    'Le service de partage ne répond pas : la copie n’a pas été envoyée. Le projet est intact.',
+    'Le service de partage ne répond pas : l’envoi de la copie n’a pas pu être confirmé. Le projet est intact.',
   );
   await expect(d).toContainText(
     /En attendant, le projet peut tenir en entier dans un lien long \(environ [\d\s]+ caractères\)\. Ce lien n’envoie rien au service, ne peut pas être supprimé, et certaines messageries le coupent\./,
@@ -263,7 +269,17 @@ test('state 3: the service is down, the long link instead, then a new try', asyn
   expect(await page.evaluate(() => navigator.clipboard.readText())).toContain('/#projet=');
 
   await page.unroute(COPIES);
+  let liberer;
+  const retenue = new Promise((r) => (liberer = r));
+  await page.route(COPIES, async (r) => {
+    await retenue;
+    await r.continue();
+  });
   await action(d, 'Réessayer').click();
+  await expect(d.getByRole('status')).toHaveText(T.envoi);
+  // Gone during the new try: the same failure again would be announced.
+  await expect(d.getByRole('alert')).toHaveCount(0);
+  liberer();
   await expect(champ(page)).toBeVisible();
   expect((await enBase(page)).map((c) => c.etat)).toEqual(['en-ligne']);
 });
@@ -319,7 +335,10 @@ test('a copy never confirmed stays in the list, and is sent again from there', a
   await copies(page)
     .getByRole('button', { name: /^Réessayer/ })
     .click();
-  await expect(champ(page)).toHaveValue(new RegExp(`#p=${slug}$`));
+  await expect(champ(page)).toBeVisible();
+  // Another copy: the first one is deleted, its link was never given.
+  await expect(champ(page)).not.toHaveValue(new RegExp(`#p=${slug}$`));
+  expect((await enBase(page)).map((c) => c.etat)).toEqual(['en-ligne']);
 });
 
 test('state 4: a deleted project leaves its copies online, unless the box is checked', async ({
@@ -445,6 +464,7 @@ test('the browser refuses to keep the copy: the link is made, with a warning', a
   await ouvrirDialogue(page);
   await creer(page);
   await expect(dialogue(page)).toContainText(T.nonGardee);
+  await expect(champ(page)).toHaveAccessibleDescription(new RegExp(T.nonGardee.slice(0, 40)));
   // As long as the link is on screen, the copy can be deleted.
   await action(dialogue(page), T.supprimerCopie).click();
   await expect(dialogue(page).getByRole('status')).toHaveText(T.supprimee);
@@ -481,4 +501,85 @@ test('the saved file and the storage of the projects hold neither slug nor token
     expect(zip).not.toContain(secret);
     expect(stockage).not.toContain(secret);
   }
+});
+
+test('the browser refuses, the dialog is closed during the sending: the link is in the list', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const open = IDBFactory.prototype.open;
+    IDBFactory.prototype.open = function (nom, ...suite) {
+      if (nom === 'steami-copies') throw new DOMException('no', 'SecurityError');
+      return open.call(this, nom, ...suite);
+    };
+  });
+  await ouvrir(page);
+  let liberer;
+  const retenue = new Promise((r) => (liberer = r));
+  await page.route(COPIES, async (r) => {
+    await retenue;
+    await r.continue();
+  });
+  await ouvrirDialogue(page);
+  const reponse = page.waitForResponse((r) => r.request().method() === 'PUT');
+  await action(dialogue(page), T.creer).click();
+  await page.keyboard.press('Escape');
+  liberer();
+  await reponse;
+  await ouvrirDialogue(page);
+  await expect(copies(page).or(champ(page))).toBeVisible();
+  if (await champ(page).isVisible()) {
+    await action(dialogue(page), TEXTES.fermer).click();
+    await ouvrirDialogue(page);
+  }
+  await expect(copies(page)).toContainText(T.copieEnPage);
+});
+
+test('a full storage during a deletion: the copies are deleted online all the same', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (v, ...suite) {
+      if (window.__plein && this.transaction.db.name === 'steami-copies')
+        throw new DOMException('full', 'QuotaExceededError');
+      return put.call(this, v, ...suite);
+    };
+  });
+  await ouvrir(page);
+  await partager(page);
+  const [{ id }] = await enBase(page);
+  await page.evaluate(() => {
+    window.__plein = true;
+  });
+  await page.route(COPIES, (r) => r.abort());
+  await demanderSuppression(page);
+  await suppression(page).getByRole('checkbox').check();
+  await action(suppression(page), 'Supprimer').click();
+  const l = liste(page);
+  await expect(l.getByRole('status')).toHaveText(T.copiesRestantesEchec(1));
+  await page.unroute(COPIES);
+  await action(l, T.reessayerSuppression).click();
+  await expect(l.getByRole('status')).toHaveText(T.copiesSupprimees);
+  expect(await statut(page, id)).toBe(410);
+});
+
+test('a link to another project opened over a failure: its copy is not mixed with it', async ({
+  page,
+}) => {
+  await ouvrir(page);
+  await page.route(COPIES, (r) => r.abort());
+  await ouvrirDialogue(page);
+  await action(dialogue(page), T.creer).click();
+  await expect(dialogue(page).getByRole('alert')).toBeVisible();
+  const lien = await encoderPartage({
+    nom: 'Autre',
+    fichiers: [{ nom: 'main.py', contenu: 'x = 1' }],
+  });
+  await page.evaluate((f) => {
+    window.location.hash = f;
+  }, lien);
+  const autre = dialogue(page, 'Autre (partagé)');
+  await expect(action(autre, T.creer)).toBeVisible();
+  await expect(autre.getByRole('alert')).toHaveCount(0);
 });

@@ -3,7 +3,7 @@
 // Only used when the service is open (`partage` is null otherwise).
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Modale } from '../code/Dialogues.jsx';
-import { encoderPartage, LIMITE_LIEN } from '../projet/partage.mjs';
+import { decoderPartage, encoderPartage, LIMITE_LIEN } from '../projet/partage.mjs';
 import { TEXTES } from '../textes/fr.mjs';
 import { ouvrirCopies } from './copies.mjs';
 import { adresseDeCopie } from './lien.mjs';
@@ -20,8 +20,22 @@ export const partage = __PARTAGE__
   : null;
 
 const jour = new Intl.DateTimeFormat('fr', { dateStyle: 'long' });
-const heure = new Intl.DateTimeFormat('fr', { hour: '2-digit', minute: '2-digit' });
-const dateDe = ({ creeLe }) => `${jour.format(creeLe)}, ${heure.format(creeLe)}`;
+const deuxChiffres = { hour: '2-digit', minute: '2-digit' };
+const heure = new Intl.DateTimeFormat('fr', deuxChiffres);
+const heureEntiere = new Intl.DateTimeFormat('fr', { ...deuxChiffres, second: '2-digit' });
+
+// The dates of the copies, all distinct: seconds only where the minute is not
+// enough, then a number.
+function datesDe(copies) {
+  const dates = copies.map(({ creeLe }) => `${jour.format(creeLe)}, ${heure.format(creeLe)}`);
+  const seule = (l, d) => l.indexOf(d) === l.lastIndexOf(d);
+  const precises = copies.map(({ creeLe }, i) =>
+    seule(dates, dates[i]) ? dates[i] : `${jour.format(creeLe)}, ${heureEntiere.format(creeLe)}`,
+  );
+  return precises.map((d, i) =>
+    seule(precises, d) ? d : `${d} (${precises.slice(0, i + 1).filter((p) => p === d).length})`,
+  );
+}
 
 const arrondi = (n) => String(Math.ceil(n / 100) * 100).replace(/\B(?=(\d{3})+$)/, '\u00a0');
 
@@ -30,6 +44,8 @@ async function lienLongDe(projet) {
   try {
     const fragment = await encoderPartage(projet);
     if (fragment.length > LIMITE_LIEN) return null;
+    // Never a link that could not be opened.
+    await decoderPartage(fragment);
     return `${window.location.origin}${window.location.pathname}#${fragment}`;
   } catch {
     return null;
@@ -49,7 +65,7 @@ function LienInformation() {
   );
 }
 
-function ChampLien({ etiquette, valeur, ref, children }) {
+function ChampLien({ etiquette, valeur, description, ref, children }) {
   return (
     <>
       <label className="dialogue-etiquette" htmlFor="partage-lien">
@@ -61,6 +77,7 @@ function ChampLien({ etiquette, valeur, ref, children }) {
           ref={ref}
           className="dialogue-champ"
           readOnly
+          aria-describedby={description}
           value={valeur}
           onFocus={(e) => e.target.select()}
         />
@@ -71,12 +88,13 @@ function ChampLien({ etiquette, valeur, ref, children }) {
 }
 
 function ListeCopies({ copies, occupe, onCopier, onReessayer, onSupprimer }) {
+  const dates = datesDe(copies);
   return (
     <>
       <h3 className="dialogue-sous-titre partage-sous-titre">{T.copies}</h3>
       <ul className="projets-liste partage-copies">
-        {copies.map((c) => {
-          const date = dateDe(c);
+        {copies.map((c, i) => {
+          const date = dates[i];
           const enLigne = c.etat === 'en-ligne';
           const premier = enLigne ? T.copierLien : TEXTES.reessayer;
           const action = enLigne ? onCopier : onReessayer;
@@ -85,7 +103,7 @@ function ListeCopies({ copies, occupe, onCopier, onReessayer, onSupprimer }) {
               <span className="partage-copie-date">
                 {date}
                 <span className="projet-ouvrir-date">
-                  {enLigne ? T.copieFigee : T.copieEnAttente}
+                  {!enLigne ? T.copieEnAttente : c.enPage ? T.copieEnPage : T.copieFigee}
                 </span>
               </span>
               <button
@@ -150,11 +168,11 @@ export function DialoguePartage({ projet, onEnregistrer, onFermer }) {
       const suite = r.copie
         ? { type: 'lien', ...r }
         : { type: 'echec', ...r, long: await lienLongDe(projet) };
-      setCopies(await partage.duProjet(projet.id));
       occupe.current = false;
       setTravail(null);
       setVue(suite);
       setFocus({ cible: r.copie ? 'champ' : 'reessayer' });
+      setCopies(await partage.duProjet(projet.id));
     },
     [projet],
   );
@@ -244,10 +262,10 @@ export function DialoguePartage({ projet, onEnregistrer, onFermer }) {
                   occupe={Boolean(travail)}
                   onCopier={(c) =>
                     copier(adresseDeCopie(c.slug), () =>
-                      setVue({ type: 'lien', copie: c, gardee: true }),
+                      setVue({ type: 'lien', copie: c, gardee: !c.enPage }),
                     )
                   }
-                  onReessayer={(c) => creer({ ancienne: c })}
+                  onReessayer={(c) => creer({ remplacee: c })}
                   onSupprimer={supprimer}
                 />
               )}
@@ -255,7 +273,12 @@ export function DialoguePartage({ projet, onEnregistrer, onFermer }) {
           )}
           {vue.type === 'lien' && (
             <>
-              <ChampLien etiquette={T.lien} valeur={adresseDeCopie(vue.copie.slug)} ref={champ}>
+              <ChampLien
+                etiquette={T.lien}
+                valeur={adresseDeCopie(vue.copie.slug)}
+                description="partage-figee partage-garde"
+                ref={champ}
+              >
                 <button
                   type="button"
                   className="bouton bouton-principal"
@@ -264,18 +287,21 @@ export function DialoguePartage({ projet, onEnregistrer, onFermer }) {
                   {T.copier}
                 </button>
               </ChampLien>
-              <p>{T.figee}</p>
-              {vue.dejaEnLigne && <p>{T.dejaEnLigne(dateDe(vue.copie))}</p>}
+              <p id="partage-figee">{T.figee}</p>
               <p>
-                {vue.gardee ? T.pourSupprimer : T.nonGardee} <LienInformation />
+                <span id="partage-garde">{vue.gardee ? T.pourSupprimer : T.nonGardee}</span>{' '}
+                <LienInformation />
               </p>
             </>
           )}
           {vue.type === 'echec' && (
             <>
-              <p className="partage-echec" role="alert">
-                {T.echecs[vue.code] ?? T.echecs.panne}
-              </p>
+              {/* Gone during a new try: the same failure again is announced. */}
+              {!travail && (
+                <p className="partage-echec" role="alert">
+                  {T.echecs[vue.code] ?? T.echecs.panne}
+                </p>
+              )}
               {vue.long && <p>{T.lienLong(arrondi(vue.long.length))}</p>}
               {!vue.long && vue.code !== 'trop-grand' && <p>{T.sansLienLong}</p>}
               {vue.longMontre && (
@@ -367,14 +393,10 @@ export function useCopiesSupprimees() {
 
   async function executer(supprimer) {
     setRestes((r) => ({ ...r, phase: 'cours' }));
-    let echec = false;
-    try {
-      echec = (await supprimer()).restantes > 0;
-    } catch {
-      echec = true;
-    }
-    const n = await partage.restantes();
-    setRestes({ n, phase: echec && n > 0 ? 'echec' : 'fait' });
+    const { restantes, oubliees = true } = await supprimer();
+    // Those of other projects count too.
+    const n = Math.max(restantes, await partage.restantes());
+    setRestes({ n, phase: !oubliees ? 'oubli' : restantes > 0 ? 'echec' : 'fait' });
   }
 
   return {
@@ -389,8 +411,10 @@ export function useCopiesSupprimees() {
     async apres(id, avecCopies) {
       if (!partage) return;
       if (avecCopies) await executer(() => partage.projetSupprime(id, true));
-      // Only forgotten: nothing to say, nor to wait for.
-      else partage.projetSupprime(id, false).catch(() => {});
+      // Only forgotten: nothing to say, unless the browser could not.
+      else if (!(await partage.projetSupprime(id, false)).oubliees) {
+        setRestes((r) => ({ ...r, phase: 'oubli' }));
+      }
     },
     reessayer: () => executer(() => partage.supprimerRestantes()),
   };
@@ -402,20 +426,24 @@ export function CopiesRestantes({ restes: { n, phase }, onReessayer }) {
   const texte =
     phase === 'cours'
       ? T.suppressionCopies
-      : phase === 'fait' && n === 0
-        ? T.copiesSupprimees
-        : n === 0
-          ? null
-          : phase === 'echec'
-            ? T.copiesRestantesEchec(n)
-            : T.copiesRestantes(n);
+      : phase === 'oubli'
+        ? T.copiesNonOubliees
+        : phase === 'fait' && n === 0
+          ? T.copiesSupprimees
+          : n === 0
+            ? null
+            : phase === 'echec'
+              ? T.copiesRestantesEchec(n)
+              : T.copiesRestantes(n);
   return (
     <div className="partage-restes">
       <p
         ref={etat}
         tabIndex={-1}
         role="status"
-        className={phase === 'echec' ? 'partage-etat partage-echec' : 'partage-etat'}
+        className={
+          phase === 'echec' || phase === 'oubli' ? 'partage-etat partage-echec' : 'partage-etat'
+        }
       >
         {texte}
       </p>

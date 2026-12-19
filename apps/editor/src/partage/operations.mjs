@@ -2,18 +2,19 @@
 // here: the dialog (DialoguePartage.jsx) shows what comes out.
 import { compresserProjet, ErreurPartage, lireProjetCompresse } from '../projet/partage.mjs';
 import { TEXTES } from '../textes/fr.mjs';
+import { creerCopiesDePage } from './copies.mjs';
 import { chiffrer, dechiffrer, deriver, empreinte, tirerJeton, tirerSlug } from './chiffrement.mjs';
+import { ErreurService } from './service.mjs';
 
 // What the service takes at most for a copy.
 const TAILLE_MAX_COPIE = 1048576;
 
-// Encrypts the project as it is now, under a new number, or under the one of
-// `ancienne` (a copy whose sending was never confirmed). The copy is read again
+// Encrypts the project as it is now, under a new number. The copy is read again
 // before it is given: one that could not be opened is never sent.
-export async function preparerCopie(projet, ancienne = null) {
+export async function preparerCopie(projet) {
   const contenu = await compresserProjet(projet);
-  const slug = ancienne?.slug ?? tirerSlug();
-  const jeton = ancienne?.jeton ?? tirerJeton();
+  const slug = tirerSlug();
+  const jeton = tirerJeton();
   const { id } = await deriver(slug);
   const octets = await chiffrer(slug, contenu);
   if (octets.length > TAILLE_MAX_COPIE) throw new ErreurPartage(TEXTES.lienTropLong);
@@ -25,12 +26,11 @@ export async function preparerCopie(projet, ancienne = null) {
   return { id, slug, jeton, octets };
 }
 
-// True when the browser kept it. `copies` is null without storage.
+// True when the browser kept it. `copies`: those of ouvrirCopies or of
+// creerCopiesDePage, or null without storage.
 async function garder(copies, copie) {
   try {
-    if (!copies) return false;
-    await copies.garder(copie);
-    return true;
+    return Boolean(copies) && (await copies.garder(copie)) !== false;
   } catch {
     return false;
   }
@@ -38,26 +38,14 @@ async function garder(copies, copie) {
 
 // Sends a prepared copy. It is kept as waiting first: a lost answer does not
 // leave online a copy that nobody can delete. Rejects with the ErreurService.
-// dejaEnLigne: `ancienne` had arrived after all, and the service kept that one.
-export async function envoyerCopie({
-  preparee,
-  projet,
-  client,
-  copies,
-  ancienne = null,
-  creeLe = Date.now(),
-}) {
+// gardee: whether this browser can find the link again later.
+export async function envoyerCopie({ preparee, projet, client, copies, creeLe = Date.now() }) {
   const { id, slug, jeton, octets } = preparee;
   const copie = { id, slug, jeton, projet: projet.id, creeLe };
-  await garder(copies, { ...copie, creeLe: ancienne?.creeLe ?? creeLe, etat: 'attente' });
-  const { creee } = await client.ranger(id, octets, await empreinte(jeton));
-  const dejaEnLigne = Boolean(ancienne) && !creee;
-  const enLigne = {
-    ...copie,
-    creeLe: dejaEnLigne ? ancienne.creeLe : creeLe,
-    etat: 'en-ligne',
-  };
-  return { copie: enLigne, gardee: await garder(copies, enLigne), dejaEnLigne };
+  const enAttente = await garder(copies, { ...copie, etat: 'attente' });
+  await client.ranger(id, octets, await empreinte(jeton));
+  const enLigne = { ...copie, etat: 'en-ligne' };
+  return { copie: enLigne, gardee: (await garder(copies, enLigne)) || enAttente };
 }
 
 const DEJA_ABSENTE = new Set(['introuvable', 'supprimee']);
@@ -71,7 +59,11 @@ export async function supprimerCopie({ copie, client, copies }) {
     if (!DEJA_ABSENTE.has(e.code)) throw e;
   }
   // Still listed if the browser refuses: the next deletion finds it absent.
-  await copies?.oublier(copie.id).catch(() => {});
+  try {
+    await copies?.oublier(copie.id);
+  } catch {
+    // Nothing more to do.
+  }
 }
 
 async function supprimerToutes({ liste, client, copies }) {
@@ -91,51 +83,50 @@ async function supprimerToutes({ liste, client, copies }) {
 // After the deletion of a project, its copies too: those that stay online are
 // marked, to be offered again (aSupprimer).
 export async function supprimerCopiesDuProjet({ idProjet, client, copies }) {
-  // Marked first: closing the tab meanwhile does not lose them.
-  await copies.marquerProjet(idProjet);
+  // Marked first: closing the tab meanwhile does not lose them. A browser that
+  // cannot mark them does not prevent the deletion.
+  try {
+    await copies.marquerProjet(idProjet);
+  } catch {
+    // They are deleted below.
+  }
   return supprimerToutes({ liste: await copies.duProjet(idProjet), client, copies });
 }
 
 // The sharing of the editor, one for the page: a sending goes on when its dialog
 // is closed, and there is one at a time for a project.
 export function creerPartage({ client, ouvrir }) {
-  let ouverture = null;
-  // The base of the copies, or null when the browser refuses it.
-  function copiesOuNull() {
-    ouverture ??= ouvrir().catch(() => {
-      ouverture = null;
-      return null;
-    });
-    return ouverture;
-  }
-
+  const copies = creerCopiesDePage(ouvrir);
   const envois = new Map(); // id of the project -> promise of its sending
 
   async function envoyer(projet, reprise) {
-    const { ancienne = null, creeLe = Date.now() } = reprise ?? {};
-    let preparee = reprise?.preparee;
-    let copies = null;
+    const suite = { creeLe: Date.now(), ...reprise };
     try {
-      preparee ??= await preparerCopie(projet, ancienne);
-      copies = await copiesOuNull();
-      return await envoyerCopie({ preparee, projet, client, copies, ancienne, creeLe });
+      suite.preparee ??= await preparerCopie(projet);
+      // A copy of this click, whatever was chosen if the project was deleted before.
+      await copies.effacerChoix(projet.id);
+      if (suite.remplacee) {
+        await supprimerCopie({ copie: suite.remplacee, client, copies });
+        suite.remplacee = null;
+      }
+      const { preparee, creeLe } = suite;
+      return await envoyerCopie({ preparee, projet, client, copies, creeLe });
     } catch (e) {
       if (e instanceof ErreurPartage) return { code: 'trop-grand', reprise: null };
-      if (e?.code === 'supprimee') {
-        await copies?.oublier(preparee.id).catch(() => {});
-        return { code: 'supprimee', reprise: null };
+      const code = e instanceof ErreurService ? e.code : 'echec';
+      if (code === 'supprimee') {
+        await copies.oublier(suite.preparee.id);
+        return { code, reprise: null };
       }
-      return {
-        code: e?.code ?? 'echec',
-        reprise: preparee ? { preparee, ancienne, creeLe } : null,
-      };
+      return { code, reprise: suite.preparee ? suite : null };
     }
   }
 
   return {
-    // Never rejects: { copie, gardee, dejaEnLigne }, or { code, reprise } with the
-    // code of ErreurService, 'trop-grand' or 'echec'. `reprise` sends the same copy
-    // again; { ancienne } sends the project of now under the number of a waiting copy.
+    // Never rejects: { copie, gardee }, or { code, reprise } with the code of
+    // ErreurService, 'trop-grand' or 'echec' (an error of the browser). `reprise`
+    // sends the same copy again; { remplacee } first deletes that copy, whose
+    // sending was never confirmed.
     creer(projet, reprise) {
       const actuel = envois.get(projet.id);
       if (actuel) return actuel;
@@ -144,39 +135,31 @@ export function creerPartage({ client, ouvrir }) {
       return envoi;
     },
     enCours: (idProjet) => envois.get(idProjet),
-    async duProjet(idProjet) {
-      try {
-        return (await (await copiesOuNull())?.duProjet(idProjet)) ?? [];
-      } catch {
-        return [];
-      }
-    },
-    async supprimer(copie) {
-      await supprimerCopie({ copie, client, copies: await copiesOuNull() });
-    },
+    duProjet: copies.duProjet,
+    supprimer: (copie) => supprimerCopie({ copie, client, copies }),
     // To call once the project is deleted: deletes its copies online, or only
-    // forgets them.
+    // forgets them. The choice is recorded before waiting for a copy on its way:
+    // closing the tab does not lose it, and it holds for a sending of another tab.
+    // It is applied again after the wait, to the copy that arrived.
     async projetSupprime(idProjet, avecCopies) {
-      const copies = await copiesOuNull();
-      // A copy on its way would come back after the rest.
-      await envois.get(idProjet);
-      if (!copies) return { restantes: 0 };
-      if (avecCopies) return supprimerCopiesDuProjet({ idProjet, client, copies });
-      await copies.oublierProjet(idProjet);
-      return { restantes: 0 };
-    },
-    // How many copies of deleted projects are still online.
-    async restantes() {
-      try {
-        return (await (await copiesOuNull())?.aSupprimer())?.length ?? 0;
-      } catch {
-        return 0;
+      if (avecCopies) {
+        await copies.marquerProjet(idProjet);
+        await envois.get(idProjet);
+        const { restantes } = await supprimerCopiesDuProjet({ idProjet, client, copies });
+        return { restantes, oubliees: true };
       }
+      await copies.oublierProjet(idProjet);
+      await envois.get(idProjet);
+      await copies.oublierProjet(idProjet);
+      // What is still listed, not the answer: without storage, nothing was there.
+      return { restantes: 0, oubliees: (await copies.duProjet(idProjet)).length === 0 };
+    },
+    // How many copies of deleted projects may still be online.
+    async restantes() {
+      return (await copies.aSupprimer()).length;
     },
     async supprimerRestantes() {
-      const copies = await copiesOuNull();
-      const liste = (await copies?.aSupprimer()) ?? [];
-      return supprimerToutes({ liste, client, copies });
+      return supprimerToutes({ liste: await copies.aSupprimer(), client, copies });
     },
   };
 }

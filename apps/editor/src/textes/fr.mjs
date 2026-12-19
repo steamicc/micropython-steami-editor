@@ -560,19 +560,19 @@ export const TEXTES = {
       'Chiffrement et envoi de la copie… Fermer cette fenêtre n’arrête pas l’envoi : le lien sera dans la liste des copies de ce projet.',
     copies: 'Copies déjà créées pour ce projet',
     copieFigee: 'Copie figée à cette date',
-    copieEnAttente: 'Envoi non confirmé : réessayer envoie le projet actuel',
+    copieEnAttente: 'Envoi non confirmé : réessayer crée un nouveau lien',
+    // Kept in the memory of the page only.
+    copieEnPage: 'Le lien disparaîtra avec cette page : le copier maintenant',
     copierLien: 'Copier le lien',
     // The name of a button of the list: what it says, then the copy.
     boutonDeCopie: (action, date) => `${action}, copie du ${date}`,
     lien: 'Lien de la copie',
     copier: 'Copier',
     figee: 'Copie figée : les modifications suivantes n’y seront pas.',
-    dejaEnLigne: (date) =>
-      `Une copie était déjà arrivée : elle date du ${date} et peut ne pas contenir les dernières modifications.`,
     pourSupprimer:
       'Pour la supprimer plus tard, revenir ici avec ce navigateur : un lien perdu ne peut pas être retrouvé.',
     nonGardee:
-      'Ce navigateur refuse de garder le lien : le copier maintenant. Après la fermeture de cette fenêtre, il ne pourra pas être retrouvé, et la copie ne pourra plus être supprimée.',
+      'Ce navigateur refuse de garder le lien : le copier maintenant. Dès que cette page sera fermée ou rechargée, il ne pourra plus être retrouvé, et la copie ne pourra plus être supprimée.',
     supprimerCopie: 'Supprimer cette copie',
     suppression: 'Suppression de la copie…',
     supprimee: 'Copie supprimée : son lien ne s’ouvre plus.',
@@ -581,14 +581,15 @@ export const TEXTES = {
     // By code of a failed sending.
     echecs: {
       panne:
-        'Le service de partage ne répond pas : la copie n’a pas été envoyée. Le projet est intact.',
-      trop: 'Le service de partage reçoit trop de demandes pour le moment : la copie n’a pas été gardée. Le projet est intact.',
-      plein: 'Le service de partage est plein : la copie n’a pas été gardée. Le projet est intact.',
+        'Le service de partage ne répond pas : l’envoi de la copie n’a pas pu être confirmé. Le projet est intact.',
+      trop: 'Le service de partage reçoit trop de demandes pour le moment : il a refusé cet envoi. Le projet est intact.',
+      plein: 'Le service de partage est plein : il a refusé cet envoi. Le projet est intact.',
       supprimee:
         'Cette copie a été supprimée entre-temps : créer un nouveau lien. Le projet est intact.',
       'trop-grand':
         'Ce projet est trop long pour être partagé par un lien. Utiliser « Enregistrer » pour l’envoyer sous forme de fichier.',
-      echec: 'La copie n’a pas pu être préparée, et rien n’a été envoyé. Le projet est intact.',
+      echec:
+        'Ce navigateur n’a pas pu préparer la copie : rien n’a été envoyé. Le projet est intact.',
     },
     lienLong: (signes) =>
       `En attendant, le projet peut tenir en entier dans un lien long (environ ${signes} caractères). Ce lien n’envoie rien au service, ne peut pas être supprimé, et certaines messageries le coupent.`,
@@ -611,11 +612,15 @@ export const TEXTES = {
     copiesSupprimees: 'Les copies en ligne ont été supprimées.',
     // A failure just after a deletion, then at each opening of the list.
     copiesRestantesEchec: (n) =>
-      `Le projet est effacé, mais ${n > 1 ? `${n} copies sont restées` : '1 copie est restée'} en ligne : le service de partage n’a pas pu ${n > 1 ? 'les' : 'la'} supprimer. Réessayer ici, maintenant ou plus tard.`,
+      n > 1
+        ? `Le projet est effacé, mais ${n} copies n’ont pas pu être supprimées : leurs liens peuvent encore s’ouvrir. Réessayer ici, maintenant ou plus tard.`
+        : 'Le projet est effacé, mais 1 copie n’a pas pu être supprimée : son lien peut encore s’ouvrir. Réessayer ici, maintenant ou plus tard.',
     copiesRestantes: (n) =>
       n > 1
-        ? `${n} copies de projets supprimés sont encore en ligne.`
-        : '1 copie d’un projet supprimé est encore en ligne.',
+        ? `${n} copies de projets supprimés peuvent encore être en ligne.`
+        : '1 copie d’un projet supprimé peut encore être en ligne.',
+    copiesNonOubliees:
+      'Le projet est effacé et ses copies restent en ligne, mais ce navigateur n’a pas pu effacer leurs liens de sa mémoire.',
     reessayerSuppression: 'Réessayer de supprimer',
   },
   fichierNonReconnu:
