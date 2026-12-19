@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef } from 'react';
+import { ongletVise } from '../disposition/clavierOnglets.mjs';
 import { TEXTES } from '../textes/fr.mjs';
 
 export const idOnglet = (nom) => `onglet-code-${nom}`;
@@ -29,12 +30,7 @@ export function Onglets({ noms, actif, onChoisir }) {
   }, [actif, ordre]);
 
   function surTouche(e) {
-    const i = noms.indexOf(actif);
-    let cible = null;
-    if (e.key === 'ArrowRight') cible = (i + 1) % noms.length;
-    else if (e.key === 'ArrowLeft') cible = (i - 1 + noms.length) % noms.length;
-    else if (e.key === 'Home') cible = 0;
-    else if (e.key === 'End') cible = noms.length - 1;
+    const cible = ongletVise(e.key, noms.indexOf(actif), noms.length);
     if (cible === null) return;
     e.preventDefault();
     onChoisir(noms[cible]);

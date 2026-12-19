@@ -3,9 +3,11 @@ import { Bandeau } from './disposition/Bandeau.jsx';
 import { Disposition } from './disposition/Disposition.jsx';
 import { fermesApres, messageAffiche } from './disposition/messages.mjs';
 import { PanneauBas } from './disposition/PanneauBas.jsx';
+import { PanneauGauche } from './disposition/PanneauGauche.jsx';
 import {
   basculer,
   choisirOnglet,
+  choisirOngletGauche,
   ecrirePreferences,
   lirePreferences,
 } from './disposition/preferences.mjs';
@@ -27,6 +29,8 @@ import { Courbes } from './courbes/Courbes.jsx';
 import { DUREE_DEFAUT } from './courbes/trace.mjs';
 import { Analyseur } from './analyseur/Analyseur.jsx';
 import { ECHANTILLONS_DEFAUT, FREQUENCE_DEFAUT } from './analyseur/script.mjs';
+import { PanneauExemples } from './exemples/PanneauExemples.jsx';
+import { useExemples } from './exemples/useExemples.js';
 import { erreurExpliquee } from './erreurs/explications.mjs';
 import { conseilDejaVu, marquerConseilVu } from './projet/conseil.mjs';
 import { FICHIER_PRINCIPAL } from './projet/projet.mjs';
@@ -118,6 +122,8 @@ function VueEditeur({ etatProjet, vus, onVus }) {
     echantillons: ECHANTILLONS_DEFAUT,
     declenchement: null,
   });
+  // And the Exemples tab: its search, its open groups, the example chosen.
+  const exemples = useExemples(prefs.gauche && prefs.ongletGauche === 'exemples');
   const { navigateur, webusb, etatSession, arretPossible } = liaison;
   // A board being prepared (#preparer left during its bilan, confirmed): the
   // board actions of the editor wait for its end.
@@ -458,52 +464,40 @@ function VueEditeur({ etatProjet, vus, onVus }) {
           prefs={prefs}
           onTailles={(tailles) => changer({ ...prefs, tailles })}
           gauche={
-            <aside className="colonne colonne-gauche">
-              <div role="tablist" aria-label={TEXTES.panneaux} className="onglets">
-                <button
-                  type="button"
-                  role="tab"
-                  id="onglet-fichiers"
-                  aria-selected="true"
-                  aria-controls="volet-fichiers"
-                  className="onglet"
-                >
-                  {TEXTES.ongletFichiers}
-                </button>
-              </div>
-              <div
-                role="tabpanel"
-                id="volet-fichiers"
-                aria-labelledby="onglet-fichiers"
-                className="volet"
-              >
-                {projet && (
-                  <PanneauFichiers
-                    noms={noms}
-                    actif={nomActif}
-                    lectureSeule={figee}
-                    onChoisir={setFichierChoisi}
-                    onAjouter={ajouter}
-                    onRenommer={renommer}
-                    onSupprimer={supprimer}
-                    onRendreFocus={rendreFocus}
-                  />
-                )}
-                {webusb && (
-                  <SectionCarte
-                    flash={etatSession.flash ?? null}
-                    possible={boutons.fichiers}
-                    programme={programme}
-                    commande={etatSession.saisie === 'commande'}
-                    onLire={liaison.fichiers.lister}
-                    onOuvrir={ouvrirDeLaCarte}
-                    onTelecharger={telechargerDeLaCarte}
-                    onToutTelecharger={toutTelecharger}
-                    onSupprimer={liaison.fichiers.supprimer}
-                  />
-                )}
-              </div>
-            </aside>
+            <PanneauGauche
+              onglet={prefs.ongletGauche}
+              onChoisir={(onglet) => changer(choisirOngletGauche(prefs, onglet))}
+              fichiers={
+                <>
+                  {projet && (
+                    <PanneauFichiers
+                      noms={noms}
+                      actif={nomActif}
+                      lectureSeule={figee}
+                      onChoisir={setFichierChoisi}
+                      onAjouter={ajouter}
+                      onRenommer={renommer}
+                      onSupprimer={supprimer}
+                      onRendreFocus={rendreFocus}
+                    />
+                  )}
+                  {webusb && (
+                    <SectionCarte
+                      flash={etatSession.flash ?? null}
+                      possible={boutons.fichiers}
+                      programme={programme}
+                      commande={etatSession.saisie === 'commande'}
+                      onLire={liaison.fichiers.lister}
+                      onOuvrir={ouvrirDeLaCarte}
+                      onTelecharger={telechargerDeLaCarte}
+                      onToutTelecharger={toutTelecharger}
+                      onSupprimer={liaison.fichiers.supprimer}
+                    />
+                  )}
+                </>
+              }
+              exemples={<PanneauExemples {...exemples} />}
+            />
           }
           centre={
             <main className="editeur" aria-label={TEXTES.editeur}>

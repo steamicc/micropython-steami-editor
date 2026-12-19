@@ -1,5 +1,5 @@
-// Layout preferences (visible panels, their sizes and the tab of the bottom
-// panel), kept in localStorage.
+// Layout preferences (visible panels, their sizes and the tabs of the left
+// and bottom panels), kept in localStorage.
 
 export const CLE_PREFERENCES = 'steami-editeur.disposition.v1';
 export const VERSION_PREFERENCES = 1;
@@ -16,10 +16,12 @@ export const PREFERENCES_DEFAUT = Object.freeze({
   droite: true,
   tailles: Object.freeze({ gauche: 22, bas: null, droite: 26 }),
   ongletBas: 'console',
+  ongletGauche: 'fichiers',
 });
 
 const PANNEAUX = ['gauche', 'bas', 'droite'];
 export const ONGLETS_BAS = ['console', 'courbes', 'analyseur'];
+export const ONGLETS_GAUCHE = ['fichiers', 'exemples'];
 
 function copieDefaut() {
   return { ...PREFERENCES_DEFAUT, tailles: { ...PREFERENCES_DEFAUT.tailles } };
@@ -49,6 +51,7 @@ export function lirePreferences(stockage = globalThis.localStorage) {
   }
   if (prefs.tailles.bas === ANCIEN_BAS) prefs.tailles.bas = null;
   if (ONGLETS_BAS.includes(brut.ongletBas)) prefs.ongletBas = brut.ongletBas;
+  if (ONGLETS_GAUCHE.includes(brut.ongletGauche)) prefs.ongletGauche = brut.ongletGauche;
   return prefs;
 }
 
@@ -68,4 +71,9 @@ export function basculer(prefs, panneau) {
 export function choisirOnglet(prefs, onglet) {
   if (!ONGLETS_BAS.includes(onglet)) throw new RangeError(`Onglet inconnu : ${onglet}`);
   return { ...prefs, ongletBas: onglet };
+}
+
+export function choisirOngletGauche(prefs, onglet) {
+  if (!ONGLETS_GAUCHE.includes(onglet)) throw new RangeError(`Onglet inconnu : ${onglet}`);
+  return { ...prefs, ongletGauche: onglet };
 }

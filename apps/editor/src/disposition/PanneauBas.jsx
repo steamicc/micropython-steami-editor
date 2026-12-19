@@ -1,4 +1,5 @@
 import { createContext, useRef, useState } from 'react';
+import { ongletVise } from './clavierOnglets.mjs';
 import { ONGLETS_BAS } from './preferences.mjs';
 import { TEXTES } from '../textes/fr.mjs';
 
@@ -25,13 +26,7 @@ export function PanneauBas({ onglet, onChoisir, console: laConsole, courbes, ana
   const [outils, setOutils] = useState(null);
 
   function surTouche(e) {
-    const i = ONGLETS_BAS.indexOf(onglet);
-    const n = ONGLETS_BAS.length;
-    let cible = null;
-    if (e.key === 'ArrowRight') cible = (i + 1) % n;
-    else if (e.key === 'ArrowLeft') cible = (i - 1 + n) % n;
-    else if (e.key === 'Home') cible = 0;
-    else if (e.key === 'End') cible = n - 1;
+    const cible = ongletVise(e.key, ONGLETS_BAS.indexOf(onglet), ONGLETS_BAS.length);
     if (cible === null) return;
     e.preventDefault();
     onChoisir(ONGLETS_BAS[cible]);

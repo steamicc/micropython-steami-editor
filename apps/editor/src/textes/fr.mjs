@@ -425,6 +425,7 @@ export const TEXTES = {
   titreDroite: 'Panneau de droite (Ctrl+Alt+B)',
   panneaux: 'Panneaux',
   ongletFichiers: 'Fichiers',
+  ongletExemples: 'Exemples',
   editeur: 'Éditeur',
   fichiersOuverts: 'Fichiers du projet',
   sectionProjet: 'Projet',
@@ -441,6 +442,15 @@ export const TEXTES = {
   aideSortieCode: (raccourci) =>
     `Tab indente. Pour quitter le code au clavier : Échap, puis Tab (ou ${raccourci}).`,
   aideCodeLectureSeule: 'Tab sort directement du code.',
+  exemplesChercher: 'Chercher un exemple',
+  exemplesIndication: 'distance, boussole, snake…',
+  exemplesChargement: 'Chargement des exemples…',
+  exemplesTotal: (n) => `${n} exemple${n > 1 ? 's' : ''}`,
+  exemplesTrouves: (n, total) => `${n} exemple${n > 1 ? 's' : ''} sur ${total}`,
+  exemplesAucun: (texte) =>
+    `Aucun exemple ne contient « ${texte} ». Essayer un mot plus court, ou le nom d’un capteur.`,
+  exempleAncienne: 'V1a et V1b',
+  reessayer: 'Réessayer',
   exemplesDebut: 'Pour commencer',
   exempleIntrouvable: 'Cet exemple n’existe pas.',
   exempleReseau: 'Impossible de charger les exemples : vérifier la connexion, puis réessayer.',
