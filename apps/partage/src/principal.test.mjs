@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
+import net from 'node:net';
 import { once } from 'node:events';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -50,7 +51,7 @@ async function demarrer(t, env) {
   const ranger = () =>
     appeler('PUT', { 'X-Empreinte-Jeton': empreinteDuJeton(JETON) }, new Uint8Array(40));
   const supprimer = () => appeler('DELETE', { Authorization: `Bearer ${JETON}` });
-  return { ...service, pret, ranger, lire: () => appeler('GET'), supprimer };
+  return { ...service, port: Number(port()), pret, ranger, lire: () => appeler('GET'), supprimer };
 }
 
 function verifierDiscretion({ texte }) {
@@ -119,4 +120,33 @@ test('a missing S3 variable stops the start with its name', async (t) => {
   const { sortie, fin } = lancer(t, { S3_ADRESSE: 'https://s3.exemple.fr', S3_REGION: 'fr-par' });
   assert.deepEqual(await fin, [1, null]);
   assert.match(sortie.texte, /^[^\n]*S3_SEAU[^\n]*\n$/);
+});
+
+test('SIGTERM with a request in progress: it is served, then the process ends', async (t) => {
+  const service = await demarrer(t, { STOCKAGE: 'memoire' });
+  await jusqua(service.pret);
+  const prise = net.connect(service.port, '127.0.0.1');
+  t.after(() => prise.destroy());
+  let recu = '';
+  prise.on('data', (d) => (recu += d));
+  prise.write(
+    `PUT /v1/copies/${ID} HTTP/1.1\r\nHost: x\r\nContent-Length: 40\r\n` +
+      `X-Empreinte-Jeton: ${empreinteDuJeton(JETON)}\r\n\r\n${'x'.repeat(20)}`,
+  );
+  // An answer on another connection: the process has seen the PUT by then.
+  await service.lire();
+  service.processus.kill('SIGTERM');
+  const refusee = () =>
+    new Promise((suite) => {
+      const essai = net.connect(service.port, '127.0.0.1');
+      essai.on('connect', () => (essai.destroy(), suite(false)));
+      essai.on('error', () => suite(true));
+    });
+  await jusqua(refusee);
+  const debut = Date.now();
+  prise.write('x'.repeat(20));
+  assert.deepEqual(await service.fin, [0, null]);
+  assert.ok(Date.now() - debut < 3000);
+  assert.match(recu, /^HTTP\/1\.1 201 /);
+  assert.match(recu, /\r\nConnection: close\r\n/i);
 });

@@ -5,8 +5,8 @@ import { AwsV4Signer } from 'aws4fetch';
 const PREFIXE = 'copies/';
 const DELAI = 10 * 1000;
 
-// Failure of the store. `statut` is the HTTP status, or 'reseau', 'delai' or
-// 'reponse' (unusable answer). Never carries the number of a copy.
+// Failure of the store. `statut` is the HTTP status, or 'reseau', 'delai',
+// 'reponse' (unusable answer) or 'seau absent'. Never carries the number of a copy.
 export class ErreurStockage extends Error {
   constructor(operation, statut) {
     super(`stockage : ${operation}, ${statut}`);
@@ -55,6 +55,14 @@ export function creerAppelS3({
   };
 }
 
+// 404 is also the answer for a bucket that does not exist (wrong S3_SEAU): it
+// must not read as "no such copy".
+function verifierSeau(operation, { statut, octets }) {
+  if (statut === 404 && new TextDecoder().decode(octets).includes('<Code>NoSuchBucket</Code>')) {
+    throw new ErreurStockage(operation, 'seau absent');
+  }
+}
+
 const reussi = (statut) => statut >= 200 && statut < 300;
 
 const ENTITES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
@@ -73,7 +81,9 @@ function lirePage(xml) {
   const illisible = () => new ErreurStockage('lister', 'reponse');
   const tronquee = champ(xml, 'IsTruncated');
   const suite = champ(xml, 'NextContinuationToken');
-  if (!xml.includes('<ListBucketResult') || (tronquee === 'true' && !suite)) throw illisible();
+  const entiere = xml.includes('<ListBucketResult') && xml.includes('</ListBucketResult>');
+  if (!entiere || !['true', 'false'].includes(tronquee)) throw illisible();
+  if (tronquee === 'true' && !suite) throw illisible();
   const objets = [];
   for (const [, contenu] of xml.matchAll(/<Contents>(.*?)<\/Contents>/gs)) {
     const id = champ(contenu, 'Key')?.match(/^copies\/([0-9a-f]{32})$/)?.[1];
@@ -95,10 +105,9 @@ export function creerStockageS3({ taillePage, ...acces }) {
   async function ecrire(operation, id, octets, meta, condition, refus) {
     const headers = { ...condition, 'Content-Type': 'application/octet-stream' };
     for (const [nom, valeur] of Object.entries(meta)) headers[`x-amz-meta-${nom}`] = valeur;
-    const { statut } = await appeler(operation, 'PUT', `/${PREFIXE}${id}`, {
-      headers,
-      body: octets,
-    });
+    const reponse = await appeler(operation, 'PUT', `/${PREFIXE}${id}`, { headers, body: octets });
+    verifierSeau(operation, reponse);
+    const { statut } = reponse;
     if (refus.includes(statut)) return false;
     if (!reussi(statut)) throw new ErreurStockage(operation, statut);
     return true;
@@ -113,7 +122,9 @@ export function creerStockageS3({ taillePage, ...acces }) {
       ecrire('remplacer', id, octets, meta, { 'If-Match': etag }, [404, 409, 412]),
 
     async lire(id) {
-      const { statut, entetes, octets } = await appeler('lire', 'GET', `/${PREFIXE}${id}`);
+      const reponse = await appeler('lire', 'GET', `/${PREFIXE}${id}`);
+      verifierSeau('lire', reponse);
+      const { statut, entetes, octets } = reponse;
       if (statut === 404) return null;
       if (!reussi(statut)) throw new ErreurStockage('lire', statut);
       const date = Date.parse(entetes.get('last-modified'));

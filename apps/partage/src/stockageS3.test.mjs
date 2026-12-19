@@ -67,9 +67,23 @@ test('remplacer: PUT with If-Match, no fingerprint on a mark', async () => {
 // The first write may have succeeded: a hidden retry would meet it and answer
 // 412, read as "number already taken" or "changed meanwhile".
 test('a write that fails with 5xx throws and is never sent again', async () => {
-  const { stockage, requetes } = monter([statut(500), statut(412), statut(503), statut(412)]);
+  const { stockage, requetes } = monter([statut(500), statut(503), statut(412)]);
   await assert.rejects(stockage.creer(ID, octets, { etat: 'copie' }), /creer.*500/);
   assert.equal(requetes.length, 1);
+  await assert.rejects(stockage.remplacer(ID, octets, { etat: 'copie' }, '"e"'), /remplacer.*503/);
+  assert.equal(requetes.length, 2);
+});
+
+test('a missing bucket is an error, not a missing copy', async () => {
+  const sansSeau = () => statut(404, '<Error><Code>NoSuchBucket</Code></Error>');
+  const { stockage } = monter([
+    sansSeau(),
+    sansSeau(),
+    statut(404, '<Error><Code>NoSuchKey</Code></Error>'),
+  ]);
+  await assert.rejects(stockage.lire(ID), /lire.*seau absent/);
+  await assert.rejects(stockage.remplacer(ID, octets, {}, '"e"'), /remplacer.*seau absent/);
+  assert.equal(await stockage.lire(ID), null);
 });
 
 test('lire: content, state, ETag and date of the object', async () => {
@@ -176,6 +190,9 @@ test('lister: an error, a page that is not a list or a missing field throws', as
     statut(403),
     new Response('<html>portail</html>'),
     sansSuite,
+    new Response('<ListBucketResult></ListBucketResult>'),
+    new Response('<ListBucketResult><IsTruncated>peut-être</IsTruncated></ListBucketResult>'),
+    new Response('<ListBucketResult><IsTruncated>false</IsTruncated><Contents><Key>'),
     page([contenu(`copies/${ID}`, '')]),
     page([contenu(`copies/${ID}`, 4, 'hier')]),
   ]) {

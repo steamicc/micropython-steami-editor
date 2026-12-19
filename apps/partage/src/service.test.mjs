@@ -82,3 +82,21 @@ test('ouvrirCreations: stops waiting when the service stops', async () => {
   await ouvrirCreations({ limites, stockage, signal: arret.signal, delai: 60000 });
   assert.equal(limites.pret(), false);
 });
+
+test('ouvrirCreations: a count in progress stops with the service', async () => {
+  const limites = creerLimites();
+  const arret = new AbortController();
+  let rendus = 0;
+  const stockage = {
+    async *lister() {
+      while (rendus < 1000) {
+        rendus += 1;
+        if (rendus === 3) arret.abort();
+        yield { id: ID, taille: 1, date: 0 };
+      }
+    },
+  };
+  await ouvrirCreations({ limites, stockage, signal: arret.signal });
+  assert.equal(rendus, 3);
+  assert.equal(limites.pret(), false);
+});

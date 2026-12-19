@@ -282,3 +282,18 @@ test('a day rollover during the count: the bytes of the new day are counted', as
   // Yesterday's copy no longer counts against the quota of the new day.
   assert.equal(limites.creation('a', 50), null);
 });
+
+test('creationsEpuisees: says it without counting, until the next minute', async () => {
+  let t = Date.UTC(2026, 11, 19);
+  const limites = creerLimites({ maintenant: () => t, seuils: { creationsMinute: 2 } });
+  await limites.recompter(creerStockageMemoire());
+  for (let i = 0; i < 5; i += 1) assert.equal(limites.creationsEpuisees('203.0.113.1'), false);
+  assert.equal(limites.adressesSuivies(), 0);
+  limites.creation('203.0.113.1', 1);
+  assert.equal(limites.creationsEpuisees('203.0.113.1'), false);
+  limites.creation('203.0.113.1', 1);
+  assert.equal(limites.creationsEpuisees('203.0.113.1'), true);
+  assert.equal(limites.creationsEpuisees('203.0.113.2'), false);
+  t += 60 * 1000;
+  assert.equal(limites.creationsEpuisees('203.0.113.1'), false);
+});

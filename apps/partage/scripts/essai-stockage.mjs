@@ -2,6 +2,7 @@
 //   node apps/partage/scripts/essai-stockage.mjs
 // with the S3_* variables of the service. To run before opening the service.
 import { randomBytes } from 'node:crypto';
+import { realpathSync } from 'node:fs';
 import { setTimeout as attendre } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { lireConfigurationS3 } from '../src/configuration.mjs';
@@ -73,7 +74,9 @@ export async function essayerStockage({ stockage, effacer, attente = ATTENTE }) 
       for (let tour = 0; tour < TOURS; tour += 1) {
         const id = await ranger();
         const { etag } = await stockage.lire(id);
-        const ecrire = (n) => stockage.remplacer(id, octets.subarray(0, 64 * n), meta, etag);
+        // None writes the bytes already there: their ETag would not change, and a
+        // second success would be right.
+        const ecrire = (n) => stockage.remplacer(id, octets.subarray(0, 64 * (n + 1)), meta, etag);
         reussies.push(compter(await Promise.all(ECRIVAINS.map(ecrire))));
       }
       const juste = reussies.every((n) => n === 1);
@@ -137,7 +140,7 @@ async function principal() {
   }
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+if (process.argv[1] && fileURLToPath(import.meta.url) === realpathSync(process.argv[1])) {
   principal().catch((erreur) => {
     console.error(`essai-stockage : ${erreur.message}`);
     process.exit(1);

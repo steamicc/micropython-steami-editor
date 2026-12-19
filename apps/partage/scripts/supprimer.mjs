@@ -2,6 +2,7 @@
 //   node apps/partage/scripts/supprimer.mjs '<link>'
 // with the S3_* variables of the service. Never shows the slug.
 import { once } from 'node:events';
+import { realpathSync } from 'node:fs';
 import { createInterface } from 'node:readline/promises';
 import { fileURLToPath } from 'node:url';
 import { deriver } from '../../editor/src/partage/chiffrement.mjs';
@@ -76,7 +77,7 @@ async function principal() {
   if (!fait) process.exitCode = 1;
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+if (process.argv[1] && fileURLToPath(import.meta.url) === realpathSync(process.argv[1])) {
   principal().catch((erreur) => {
     console.error(`supprimer : ${erreur.message}`);
     process.exit(1);

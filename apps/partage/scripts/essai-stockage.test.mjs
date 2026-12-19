@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { essayerStockage } from './essai-stockage.mjs';
 import { creerStockageMemoire } from '../src/stockageMemoire.mjs';
 
@@ -89,4 +90,35 @@ test('an object that cannot be erased is reported', async () => {
     throw new Error('refus');
   };
   assert.match((await lancer({ effacer })).join('\n'), /effacement/);
+});
+
+// Like S3: the ETag is the MD5 of the content, so rewriting the same bytes
+// leaves it unchanged. `atomique: false`: the check and the write are apart.
+function creerStockageMd5({ atomique }) {
+  const objets = new Map();
+  const ecrire = (id, octets, meta) => {
+    const etag = createHash('md5').update(octets).digest('hex');
+    objets.set(id, { octets: Uint8Array.from(octets), meta, etag, date: Date.now() });
+    return true;
+  };
+  return {
+    creer: async (id, octets, meta) => !objets.has(id) && ecrire(id, octets, meta),
+    lire: async (id) => objets.get(id) ?? null,
+    async remplacer(id, octets, meta, etag) {
+      if (objets.get(id)?.etag !== etag) return false;
+      if (!atomique) await new Promise(setImmediate);
+      return ecrire(id, octets, meta);
+    },
+    async *lister() {
+      for (const [id, { octets, date }] of objets) yield { id, taille: octets.length, date };
+    },
+  };
+}
+
+test('ETags made from the content: an atomic store fits, another does not', async () => {
+  const effacer = async () => {};
+  const lancer = (atomique) =>
+    essayerStockage({ stockage: creerStockageMd5({ atomique }), effacer, attente: 5 });
+  assert.deepEqual(await lancer(true), []);
+  assert.match((await lancer(false)).join('\n'), /réécritures concurrentes/);
 });

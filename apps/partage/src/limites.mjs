@@ -130,6 +130,14 @@ export function creerLimites({
       return null;
     },
 
+    // true when creation() would answer 429 for the rate of this address. Only a
+    // question: nothing is counted.
+    creationsEpuisees(ip) {
+      const a = adresses.get(cleAdresse(ip));
+      const minute = Math.floor(maintenant() / MINUTE);
+      return a !== undefined && a.minute === minute && a.creations >= s.creationsMinute;
+    },
+
     lecture(ip) {
       entretien();
       const a = adresse(ip);

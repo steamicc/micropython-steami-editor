@@ -5,6 +5,7 @@ import { once } from 'node:events';
 import { creerServeur } from './http.mjs';
 import { creerCopies, empreinteDuJeton } from './copies.mjs';
 import { creerLimites } from './limites.mjs';
+import { creerPlaces } from './places.mjs';
 import { creerStockageMemoire } from './stockageMemoire.mjs';
 
 const ORIGINE = 'https://python.steami.cc';
@@ -14,7 +15,16 @@ const EMPREINTE = empreinteDuJeton(JETON);
 const MAX = 1048576;
 const COPIE = Uint8Array.from({ length: 40 }, (_, i) => i);
 
-async function monter(t, { seuils, stockage = creerStockageMemoire(), recompte = true } = {}) {
+async function monter(
+  t,
+  {
+    seuils,
+    stockage = creerStockageMemoire(),
+    recompte = true,
+    places = creerPlaces(),
+    inactivite,
+  } = {},
+) {
   const lignes = [];
   const limites = creerLimites({ seuils });
   if (recompte) await limites.recompter(creerStockageMemoire());
@@ -23,6 +33,8 @@ async function monter(t, { seuils, stockage = creerStockageMemoire(), recompte =
     limites,
     origines: [ORIGINE, 'http://localhost:5173'],
     enteteIp: 'x-real-ip',
+    places,
+    inactivite,
     journal: (ligne) => lignes.push(ligne),
   });
   serveur.listen(0, '127.0.0.1');
@@ -58,6 +70,9 @@ async function connexion(t, port) {
   return { prise, recu };
 }
 
+// Not once(): it rejects on ECONNRESET, a normal end for a connection that is cut.
+const fermeture = (prise) => new Promise((fini) => prise.on('close', fini));
+
 // Bounded: an endless loop would keep the test process alive.
 async function jusqua(condition) {
   const limite = Date.now() + 5000;
@@ -65,6 +80,13 @@ async function jusqua(condition) {
     assert.ok(Date.now() < limite, 'condition never met');
     await new Promise((suite) => setTimeout(suite, 5));
   }
+}
+
+// Opens a PUT from `ip` that stops before the end of its body.
+async function envoiBloque(t, port, ip) {
+  const { prise, recu } = await connexion(t, port);
+  prise.write(`${entetePut('Content-Length: 1000', `X-Real-IP: ${ip}`)}${'x'.repeat(100)}`);
+  return { prise, recu };
 }
 
 const entetePut = (...lignes) =>
@@ -173,7 +195,7 @@ test('an endless body is refused and the connection is cut', async (t) => {
   ]);
   const envoi = setInterval(() => prise.writable && prise.write(morceau), 1);
   t.after(() => clearInterval(envoi));
-  await once(prise, 'close');
+  await fermeture(prise);
   assert.match(recu.texte, /^HTTP\/1\.1 413 /);
   assert.equal(await stockage.lire(ID), null);
 });
@@ -288,4 +310,114 @@ test('an exception of the store gives 503 without any detail', async (t) => {
     assert.deepEqual(await reponse.json(), { erreur: 'indisponible' });
   }
   assert.deepEqual(lignes, Array(3).fill('erreur interne : Error'));
+});
+
+test('requests in progress are capped per address, then for the service', async (t) => {
+  const places = creerPlaces({ total: 3, parAdresse: 2 });
+  const { port, lire, ranger, appeler } = await monter(t, { places });
+  const bloques = [];
+  // The same /64: one address.
+  for (const ip of ['2001:db8::1', '2001:db8::2']) bloques.push(await envoiBloque(t, port, ip));
+  await jusqua(() => places.occupees() === 2);
+  const refusee = await lire({ 'X-Real-IP': '2001:db8::3', Origin: ORIGINE });
+  assert.equal(refusee.status, 429);
+  assert.equal(refusee.headers.get('access-control-allow-origin'), ORIGINE);
+  verifierEntetesCommuns(refusee);
+  assert.equal((await ranger(COPIE, { 'X-Real-IP': '203.0.113.1' })).status, 201);
+  bloques.push(await envoiBloque(t, port, '203.0.113.2'));
+  await jusqua(() => places.occupees() === 3);
+  assert.equal((await lire({ 'X-Real-IP': '203.0.113.3' })).status, 503);
+  assert.equal((await appeler('GET', '/sante')).status, 200);
+  assert.equal((await appeler('OPTIONS', `/v1/copies/${ID}`)).status, 204);
+  for (const { prise } of bloques) prise.destroy();
+  await jusqua(() => places.occupees() === 0);
+  assert.equal((await lire({ 'X-Real-IP': '2001:db8::3' })).status, 200);
+});
+
+test('a place is given back once on every path', async (t) => {
+  const places = creerPlaces({ total: 1, parAdresse: 1 });
+  let panne = false;
+  const memoire = creerStockageMemoire();
+  const stockage = {
+    ...memoire,
+    lire: async (id) => {
+      if (panne) throw new Error('panne');
+      return memoire.lire(id);
+    },
+  };
+  const { port, lire, ranger, supprimer, appeler } = await monter(t, { places, stockage });
+  const rendue = () => jusqua(() => places.occupees() === 0);
+  const chemins = [
+    [() => ranger(), 201],
+    [() => lire(), 200],
+    [() => lire({}, 'abc'), 400],
+    [() => appeler('GET', '/rien'), 404],
+    [() => appeler('POST', `/v1/copies/${ID}`), 405],
+    [() => ranger(new Uint8Array(MAX + 1)), 413],
+    [() => ((panne = true), lire()), 503],
+    [() => ((panne = false), supprimer()), 204],
+  ];
+  for (const [appel, code] of chemins) {
+    const reponse = await appel();
+    await reponse.arrayBuffer();
+    assert.equal(reponse.status, code);
+    await rendue();
+  }
+  // Body cut by the client.
+  const { prise } = await envoiBloque(t, port, '203.0.113.1');
+  await jusqua(() => places.occupees() === 1);
+  prise.destroy();
+  await rendue();
+  assert.equal((await lire()).status, 410);
+});
+
+test('a stalled upload is cut after the inactivity delay', async (t) => {
+  const places = creerPlaces();
+  const { port, stockage } = await monter(t, { places, inactivite: 100 });
+  const { prise } = await envoiBloque(t, port, '203.0.113.1');
+  await fermeture(prise);
+  await jusqua(() => places.occupees() === 0);
+  assert.equal(await stockage.lire(ID), null);
+});
+
+test('readers that stop reading are cut, the others are served', async (t) => {
+  const places = creerPlaces();
+  const { port, serveur, ranger, lire } = await monter(t, { places, inactivite: 200 });
+  await ranger(new Uint8Array(MAX));
+  const connexions = () => new Promise((fini) => serveur.getConnections((_, n) => fini(n)));
+  const avant = await connexions();
+  for (let i = 0; i < 3; i += 1) {
+    const { prise } = await connexion(t, port);
+    prise.pause();
+    // Several answers on one connection, more than the system buffers can take.
+    prise.write(
+      `GET /v1/copies/${ID} HTTP/1.1\r\nHost: x\r\nX-Real-IP: 203.0.113.1\r\n\r\n`.repeat(10),
+    );
+  }
+  await jusqua(() => places.occupees() > 0);
+  const servie = await lire({ 'X-Real-IP': '203.0.113.2' });
+  assert.equal((await servie.arrayBuffer()).byteLength, MAX);
+  assert.ok(places.occupees() > 0);
+  await jusqua(() => places.occupees() === 0);
+  await jusqua(async () => (await connexions()) <= avant);
+});
+
+test('an address over its creation rate is refused before its body', async (t) => {
+  const { port, ranger } = await monter(t, { seuils: { creationsMinute: 1 } });
+  const ip = '203.0.113.1';
+  assert.equal((await ranger(COPIE, { 'X-Real-IP': ip })).status, 201);
+  const { recu } = await envoiBloque(t, port, ip);
+  await jusqua(() => recu.texte.includes('\r\n\r\n'));
+  assert.match(recu.texte, /^HTTP\/1\.1 429 /);
+});
+
+test('requests queued on one connection give their places back when it closes', async (t) => {
+  const places = creerPlaces();
+  const stockage = { lire: () => new Promise(() => {}) };
+  const { port } = await monter(t, { places, stockage });
+  const { prise } = await connexion(t, port);
+  prise.write(`GET /v1/copies/${ID} HTTP/1.1\r\nHost: x\r\n\r\n`.repeat(3));
+  await jusqua(() => places.occupees() === 3);
+  prise.destroy();
+  await jusqua(() => places.occupees() === 0);
 });

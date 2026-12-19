@@ -9,7 +9,7 @@ import { creerStockageS3, ErreurStockage } from './stockageS3.mjs';
 
 const DELAI_MAX = 60 * 1000;
 // Time left to the requests in progress when the service stops.
-const DELAI_ARRET = 10 * 1000;
+const DELAI_ARRET = 8 * 1000;
 
 // The same store, with one log line per failure: operation and status, nothing
 // else. Errors are replaced, so that no message of the store goes further.
@@ -44,9 +44,18 @@ export function surveiller(stockage, journal) {
 
 // Counts the store, which opens the creations; tries again with a growing delay.
 export async function ouvrirCreations({ limites, stockage, signal, delai = 1000 }) {
+  // The same list, which ends with an error when the service stops.
+  const interruptible = {
+    async *lister() {
+      for await (const objet of stockage.lister()) {
+        signal.throwIfAborted();
+        yield objet;
+      }
+    },
+  };
   while (!signal.aborted) {
     try {
-      await limites.recompter(stockage);
+      await limites.recompter(interruptible);
       return;
     } catch {
       // Already logged by surveiller(). The wait rejects when the service stops.
