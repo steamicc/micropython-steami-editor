@@ -1,0 +1,100 @@
+name: Image of the sharing service
+
+# Builds apps/partage, tries it against a test S3 store (the same script as the
+# CI), then pushes ghcr.io/steamicc/steami-partage:AAAA.MM.N. Run by hand from the
+# Actions tab, on main only. Never pushes "latest": the deployed container names
+# the exact version. The first publication creates a private package: link it to
+# the repository and set its visibility in the package settings.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  # Lower case: ghcr.io refuses capitals in an image name.
+  IMAGE: ghcr.io/steamicc/steami-partage
+
+# One publication at a time: two runs would both find the same free number.
+concurrency:
+  group: image-partage
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: try and publish the image
+    # Only from main, and not in forks.
+    if: github.ref == 'refs/heads/main' && github.repository == 'steamicc/micropython-steami-editor'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26.13.1
+          cache: npm
+
+      - run: npm ci
+
+      - name: Log in to ghcr.io
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # AAAA.MM.N: N is the first number of the month that the registry does not
+      # know. Any other answer than "unknown" (network, access) stops the job.
+      - name: Choose the version
+        id: version
+        run: |
+          mois="$(date -u +%Y.%m)"
+          n=1
+          while true; do
+            if sortie=$(docker manifest inspect "$IMAGE:$mois.$n" 2>&1); then
+              n=$((n + 1))
+            elif printf '%s' "$sortie" | grep -qiE 'manifest unknown|name unknown'; then
+              break
+            else
+              echo "::error::Cannot tell whether $IMAGE:$mois.$n exists: $sortie"
+              exit 1
+            fi
+          done
+          echo "version=$mois.$n" >> "$GITHUB_OUTPUT"
+
+      - name: Build the image
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: >
+          docker build --platform linux/amd64 -f apps/partage/Dockerfile
+          --build-arg "VERSION=$VERSION"
+          --label "org.opencontainers.image.revision=$GITHUB_SHA"
+          -t "$IMAGE:$VERSION" .
+
+      - name: Try the image
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: apps/partage/scripts/essai-image.sh "$IMAGE:$VERSION"
+
+      # Only this tag, only after the try-out.
+      - name: Push the image
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: docker push "$IMAGE:$VERSION"
+
+      - name: Summary
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          {
+            echo "## Image pushed: \`$IMAGE:$VERSION\`"
+            echo
+            echo "Nothing is deployed by this workflow. See apps/partage/README.md, \"Opening the service\"."
+          } >> "$GITHUB_STEP_SUMMARY"
