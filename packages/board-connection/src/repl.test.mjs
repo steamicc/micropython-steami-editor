@@ -5,6 +5,7 @@
 // Lancer : npm run test:js
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 
 import { ErreurLecteur } from './carte-logique.mjs';
 import {
@@ -613,7 +614,12 @@ test('estBanniereMicroPython : vrai pour la bannière STeaMi, faux pour une sort
 // en base64, renommage (qui remplace la cible, comme littlefs) et suppression.
 function disqueFlash(initial = {}) {
   const fichiers = new Map(Object.entries(initial).map(([k, v]) => [k, Buffer.from(v)]));
-  const etat = { fichiers, ecritures: 0 };
+  // lib : le dossier /flash/lib existe ; sans lui, rien ne s'y écrit.
+  const etat = {
+    fichiers,
+    ecritures: 0,
+    lib: [...fichiers.keys()].some((chemin) => chemin.startsWith('/flash/lib/')),
+  };
   const renommer = (source, cible) => {
     if (fichiers.has(cible)) {
       return { erreur: 'Traceback (most recent call last):\r\nOSError: [Errno 17] EEXIST\r\n' };
@@ -638,6 +644,14 @@ function disqueFlash(initial = {}) {
       }));
       return { sortie: `${JSON.stringify(liste)}\r\n` };
     }
+    if (code.includes('def _empreintes')) {
+      const noms = JSON.parse(/for nom in (\[[^\]]*\])/.exec(code)[1]);
+      const empreintes = noms.map((nom) => {
+        const contenu = fichiers.get(`/flash/lib/${nom}`);
+        return [nom, contenu ? createHash('sha256').update(contenu).digest('hex') : null];
+      });
+      return { sortie: `${JSON.stringify(Object.fromEntries(empreintes))}\r\n` };
+    }
     if (code.includes('def _lire')) {
       const [, chemin, debut, n] =
         /open\('([^']+)', 'rb'\)[\s\S]*f\.seek\((\d+)\)[\s\S]*f\.read\((\d+)\)/.exec(code);
@@ -650,6 +664,9 @@ function disqueFlash(initial = {}) {
     if (code.includes('def _ecrire')) {
       const [, chemin, mode, b64] =
         /open\('([^']+)', '(wb|ab)'\)[\s\S]*a2b_base64\('([A-Za-z0-9+/=]*)'\)/.exec(code);
+      if (chemin.startsWith('/flash/lib/') && !etat.lib) {
+        return { erreur: 'Traceback (most recent call last):\r\nOSError: [Errno 2] ENOENT\r\n' };
+      }
       etat.ecritures++;
       const avant = mode === 'ab' ? fichiers.get(chemin) : Buffer.alloc(0);
       fichiers.set(chemin, Buffer.concat([avant, Buffer.from(b64, 'base64')]));
@@ -657,6 +674,7 @@ function disqueFlash(initial = {}) {
     }
     // Le FAT de /flash refuse de renommer vers un fichier existant (EEXIST).
     if (code.includes('def _preparer')) {
+      if (code.includes("os.mkdir('/flash/lib')")) etat.lib = true;
       const cible = /existe\('([^']+)\.steami-bak'\)/.exec(code)[1];
       if (fichiers.has(`${cible}.steami-bak`)) {
         if (fichiers.has(cible)) fichiers.delete(`${cible}.steami-bak`);
@@ -1037,4 +1055,110 @@ test('chemins finissant par un suffixe réservé : refusés', async () => {
     await assert.rejects(repl.supprimerFichier(chemin), ErreurLecteur);
   }
   assert.equal(carte.journal.ecritures.length, 0);
+});
+
+// --- Bibliothèques : /flash/lib ---------------------------------------------
+
+const sha256 = (contenu) => createHash('sha256').update(contenu).digest('hex');
+const erreurPython = (ligne) => ({ erreur: `Traceback (most recent call last):\r\n${ligne}\r\n` });
+
+test('empreintesLib : une seule commande, null pour un fichier absent', async () => {
+  const disque = disqueFlash({ '/flash/lib/jacdac.mpy': 'abc', '/flash/jacdac_slider.mpy': 'x' });
+  const carte = fausseCarte({ programme: disque.programme });
+  const { repl } = replSur(carte);
+  assert.deepEqual(await repl.empreintesLib(['jacdac.mpy', 'jacdac_slider.mpy']), {
+    'jacdac.mpy': sha256('abc'),
+    'jacdac_slider.mpy': null,
+  });
+  assert.equal(carte.journal.codes.length, 1);
+  // Rien ne reste dans les variables globales du programme lancé ensuite.
+  assert.match(
+    carte.journal.codes[0],
+    /^def _empreintes\(\):\n( .*\n)+_empreintes\(\)\ndel _empreintes\n$/,
+  );
+});
+
+test('empreintesLib : noms refusés et liste vide sans rien envoyer', async () => {
+  const carte = fausseCarte();
+  const { repl } = replSur(carte);
+  for (const nom of ['../main.py', 'a/b.mpy', "a'.mpy", '..', '', 'a.mpy.steami-tmp', null]) {
+    await assert.rejects(repl.empreintesLib(['jacdac.mpy', nom]), ErreurLecteur, String(nom));
+  }
+  assert.deepEqual(await repl.empreintesLib([]), {});
+  assert.equal(carte.journal.ecritures.length, 0);
+});
+
+test('empreintesLib : réponse illisible ou incomplète → erreur, arrêt → ArretDemande', async () => {
+  for (const sortie of ['', '[]', 'null', '{}', '{"a.mpy": 3}']) {
+    const { repl } = replSur(fausseCarte({ programme: () => ({ sortie }) }));
+    await assert.rejects(repl.empreintesLib(['a.mpy']), /Réponse inattendue/, sortie);
+  }
+  const carte = fausseCarte({ programme: () => ({ infini: '' }) });
+  const { repl } = replSur(carte);
+  const lecture = assert.rejects(repl.empreintesLib(['a.mpy']), ArretDemande);
+  await jusqua(() => carte.journal.codes.length === 1);
+  await repl.arreter();
+  await lecture;
+});
+
+test('ecrireFichier : /flash/lib est créé s’il manque, jamais pour un autre chemin', async () => {
+  const disque = disqueFlash();
+  const carte = fausseCarte({ programme: disque.programme });
+  const { repl } = replSur(carte);
+  await repl.ecrireFichier('/flash/main.py', 'x');
+  assert.ok(!carte.journal.codes.some((c) => c.includes('mkdir')));
+  await repl.ecrireFichier('/flash/lib/jacdac.mpy', Uint8Array.of(0x4d, 6, 0, 255));
+  assert.deepEqual([...disque.fichiers.get('/flash/lib/jacdac.mpy')], [0x4d, 6, 0, 255]);
+  assert.deepEqual([...disque.fichiers.keys()], ['/flash/main.py', '/flash/lib/jacdac.mpy']);
+});
+
+test('ecrireFichier : reste d’une installation interrompue dans /flash/lib, écriture suivante complète', async () => {
+  for (const reste of [
+    { '/flash/lib/a.mpy.steami-tmp': 'moit' },
+    { '/flash/lib/a.mpy.steami-bak': 'ancien', '/flash/lib/a.mpy.steami-tmp': 'nouveau' },
+    { '/flash/lib/a.mpy': 'ancien', '/flash/lib/a.mpy.steami-bak': 'plus ancien' },
+  ]) {
+    const disque = disqueFlash(reste);
+    const { repl } = replSur(fausseCarte({ programme: disque.programme }));
+    await repl.ecrireFichier('/flash/lib/a.mpy', 'nouveau');
+    assert.deepEqual([...disque.fichiers.keys()], ['/flash/lib/a.mpy']);
+    assert.equal(disque.fichiers.get('/flash/lib/a.mpy').toString(), 'nouveau');
+  }
+});
+
+test('ecrireFichier : arrêt au milieu d’un fichier de /flash/lib, le nom final n’existe pas', async () => {
+  const disque = disqueFlash();
+  const carte = fausseCarte({
+    programme: (code) => {
+      const r = disque.programme(code);
+      return disque.ecritures === 2 ? { infini: '' } : r;
+    },
+  });
+  const { repl } = replSur(carte, { morceau: 6 });
+  const ecriture = assert.rejects(
+    repl.ecrireFichier('/flash/lib/a.mpy', 'a'.repeat(30)),
+    ArretDemande,
+  );
+  await jusqua(() => disque.ecritures === 2);
+  assert.equal(await repl.arreter(), true);
+  await ecriture;
+  assert.ok(!disque.fichiers.has('/flash/lib/a.mpy'));
+});
+
+// Le FAT de la carte répond EACCES (13), pas ENOSPC, quand il n'a plus de place
+// pour un dossier ou pour agrandir celui qui existe.
+test('ecrireFichier : plus de place pour /flash/lib ou son contenu → mémoire pleine', async () => {
+  for (const [etape, ligne] of [
+    ['def _preparer', 'OSError: [Errno 13] EACCES'],
+    ['def _ecrire', 'OSError: [Errno 13] EACCES'],
+    ['def _ecrire', 'OSError: [Errno 28] ENOSPC'],
+  ]) {
+    const disque = disqueFlash();
+    const programme = (code) =>
+      code.includes(etape) ? erreurPython(ligne) : disque.programme(code);
+    const { repl } = replSur(fausseCarte({ programme }));
+    await assert.rejects(repl.ecrireFichier('/flash/lib/a.mpy', 'x'), {
+      message: TEXTE_FLASH_PLEINE,
+    });
+  }
 });

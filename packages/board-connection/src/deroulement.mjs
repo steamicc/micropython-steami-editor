@@ -28,6 +28,7 @@ import {
   diagnosticSansInvite,
   lireFirmwareEpingle,
 } from './micropython-logique.mjs';
+import { installerDependances } from './dependances.mjs';
 import { ArretDemande, estBanniereMicroPython } from './repl.mjs';
 import {
   ECHECS,
@@ -130,8 +131,8 @@ export const TEXTE_DECONNECTEE =
 
 // Étape affichée par la session :
 // - 'repos' : rien n'a été lancé ; 'fini' : le dernier essai est terminé ;
-// - 'fichiers', 'programme' : le programme est lancé (Arrêter, ou un autre bloc,
-//   l'arrête) ;
+// - 'dependances', 'fichiers', 'programme' : le programme est lancé (Arrêter,
+//   ou un autre bloc, l'arrête) ;
 // - les autres : préparation en cours, les boutons « Essayer » sont grisés.
 const TEXTES_ETAPES = Object.freeze({
   preparation: 'Préparation…',
@@ -143,29 +144,37 @@ const TEXTES_ETAPES = Object.freeze({
   installation:
     "Installation de MicroPython (moins d'une minute) : ne pas débrancher la carte ni fermer la page…",
   redemarrage: 'Redémarrage de la carte…',
+  dependances: 'Installation des bibliothèques…',
   fichiers: 'Envoi des fichiers annexes…',
   programme: 'Programme en cours.',
 });
 
-// L'envoi des fichiers est déjà le lancement : comme pendant le programme,
-// un autre bloc peut être lancé (il arrête d'abord celui-ci).
-const LIBRES = new Set(['repos', 'fini', 'fichiers', 'programme']);
-// Étapes pendant lesquelles un programme (ou ses fichiers) occupe le REPL.
-const EN_MARCHE = new Set(['fichiers', 'programme']);
+// Étapes pendant lesquelles un programme (ou ses bibliothèques, ou ses
+// fichiers) occupe le REPL.
+const EN_MARCHE = new Set(['dependances', 'fichiers', 'programme']);
+// L'envoi des bibliothèques et des fichiers est déjà le lancement : comme
+// pendant le programme, un autre bloc peut être lancé (il arrête d'abord
+// celui-ci).
+const LIBRES = new Set(['repos', 'fini', ...EN_MARCHE]);
 
 // Un essai est en préparation : les autres clics sont ignorés.
 export function estOccupee(etat) {
   return !LIBRES.has(etat.etape);
 }
 
-// Arrêter n'a de sens que pendant l'envoi des fichiers ou le programme.
+// Arrêter n'a de sens que pendant l'envoi des bibliothèques ou des fichiers, ou
+// pendant le programme.
 export function peutArreter(etat) {
   return EN_MARCHE.has(etat.etape);
 }
 
 // Texte d'état sous le bloc actif (région aria-live), null s'il n'y en a pas.
 export function messageSession(etat) {
-  return etat.message ?? TEXTES_ETAPES[etat.etape] ?? null;
+  const installees =
+    etat.etape === 'dependances' && etat.bibliotheques?.length
+      ? `Installation de ${etat.bibliotheques.join(', ')}…`
+      : null;
+  return etat.message ?? installees ?? TEXTES_ETAPES[etat.etape] ?? null;
 }
 
 // Pastille d'état du bloc id (clés de LIBELLES_STATUT d'EssayerExemple).
@@ -251,6 +260,8 @@ export const SESSION_INITIALE = Object.freeze({
   traceback: null,
   message: null,
   erreur: null,
+  // Noms des bibliothèques installées à l'étape 'dependances'.
+  bibliotheques: [],
   // Étapes de mise à jour du DAPLink affichées : { release }.
   daplink: null,
   // Mémoire de la page (jusqu'au rechargement).
@@ -576,7 +587,14 @@ async function remettreAZero(repl, session, changer) {
 // Un essai terminé de l'extérieur (remplace()) ne pose plus de question et
 // n'agit plus sur la carte : la vérification précède chaque question et
 // chaque action sur la carte qui suit une attente.
-export async function essayer({ id, code, fichiers = [], confirmation }, dependances) {
+//
+// Premier argument : dependances y désigne les bibliothèques du programme
+// (dependances.mjs), installées dans /flash/lib si besoin. Le second argument
+// est celui des dépendances injectées.
+export async function essayer(
+  { id, code, fichiers = [], confirmation, dependances: bibliotheques = [] },
+  dependances,
+) {
   const { carte, session, demander } = dependances;
   const delais = { ...DELAIS_DEROULEMENT, ...dependances.delais };
   // La vérification de la pile radio (PileRadio, exemples BLE) tient la
@@ -762,8 +780,21 @@ export async function essayer({ id, code, fichiers = [], confirmation }, dependa
       if (remplace()) return { fin: 'abandonne' };
     }
 
-    // 4. Fichiers annexes dans le disque en RAM.
     session.retenir({ programmeLance: true });
+
+    // Bibliothèques du programme dans /flash/lib : après l'installation de
+    // MicroPython, qui efface /flash. L'étape n'est affichée que s'il y a
+    // quelque chose à installer.
+    if (bibliotheques.length) {
+      const resultat = await installerDependances(repl, bibliotheques, {
+        surEtape: (noms) => changer({ etape: 'dependances', bibliotheques: noms }),
+        continuer: () => !stoppe() && carte.etat.connectee,
+      });
+      if (stoppe()) return { fin: 'arrete' };
+      if (resultat === 'arrete' && carteDisparue()) return { fin: 'deconnectee' };
+    }
+
+    // 4. Fichiers annexes dans le disque en RAM.
     if (fichiers.length) {
       changer({ etape: 'fichiers' });
       for (const { nom, contenu } of fichiers) {

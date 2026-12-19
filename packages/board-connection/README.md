@@ -21,6 +21,7 @@ re-exports all of them.
 - `resynchro`: recovery of a DAPLink that lost sync with the host.
 - `repl`: the MicroPython raw REPL over the serial port.
 - `deroulement`: the "try on the board" sequence for MicroPython (firmware check, install, run, stop).
+- `dependances`: installs the libraries a program needs in `/flash/lib` (see below).
 - `micropython-logique`: pure decisions for MicroPython (firmware version, update texts).
 - `pile-radio`, `pile-radio-operateur`, `pile-radio-logique`: the radio stack check and install
   (see below).
@@ -46,15 +47,41 @@ is sent.
   exists. If the board is unplugged between the two renames, `<chemin>` is briefly missing and
   the next write restores `<chemin>.steami-bak` first. The old and new files exist together while
   writing, so a nearly full flash can refuse a file of the same size. A full flash gives an
-  `ErreurLecteur` with `TEXTE_FLASH_PLEINE`. The parent folder must already exist. The working files use the reserved suffixes
+  `ErreurLecteur` with `TEXTE_FLASH_PLEINE`. The parent folder must already exist, except
+  `/flash/lib`, created when missing. The working files use the reserved suffixes
   `.steami-tmp` and `.steami-bak`: paths ending with them are refused, and a `main.py.bak` of
   the user is never touched. Until the next write of that file, a board unplugged between the
   two renames has no `<chemin>` (only `<chemin>.steami-bak`).
+- `empreintesLib(noms)`: the sha256 of files of `/flash/lib`, computed on the board in one command:
+  `{ [nom]: sha256 | null }`, `null` for a missing file.
 - `supprimerFichier(chemin)`.
 - `redemarrerLogiciel()`: Ctrl-B then Ctrl-D in the normal REPL, which runs `boot.py` and
   `main.py` again. Resolves to `true` as soon as the board announces the restart (`soft reboot`, printed before
   `main.py` runs) or the MicroPython banner comes back, `false` if neither arrives in time.
   Stop any running program first (`arreter()`).
+
+## Libraries of a program
+
+`essayer({ id, code, dependances }, deps)` installs the libraries of a program in `/flash/lib`
+before it runs, like `mpremote mip install`. The host gives their files and their expected sha256:
+
+```js
+const dependances = [
+  {
+    nom: 'jacdac',
+    fichiers: [{ nom: 'jacdac.mpy', sha256: '…', lire: async () => bytes /* Uint8Array */ }],
+  },
+];
+```
+
+Only the missing or different files are downloaded (`lire()`) and written, after the firmware check
+and before the extra files. All of them are downloaded and checked before the first write: offline,
+or with a wrong sha256, nothing is written and the program does not run. The stage `dependances`
+(« Installation de jacdac… ») only shows when there is something to install; it can be stopped, and
+the next run writes what is missing. Nothing else in `/flash` is touched.
+
+`installerDependances(repl, dependances, { surEtape, continuer })` (module `dependances`) does the
+same alone and resolves to `'a-jour'`, `'installees'` or `'arrete'`.
 
 ## Radio stack
 
