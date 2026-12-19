@@ -12,7 +12,7 @@ import {
   pickedCompletion,
   selectedCompletion,
 } from '@codemirror/autocomplete';
-import { EditorState, Facet, MapMode, Prec, StateEffect, StateField } from '@codemirror/state';
+import { Facet, MapMode, Prec, StateEffect, StateField } from '@codemirror/state';
 import {
   EditorView,
   closeHoverTooltips,
@@ -267,7 +267,6 @@ export function creerAide(api) {
     champ,
     // The parameters come back with the focus, perhaps under a card.
     EditorView.focusChangeEffect.of((_, focus) => (focus ? closeHoverTooltips : null)),
-    EditorState.phrases.of(TEXTES.codePhrases),
     // Before indentWithTab, which has Tab when the list is closed.
     Prec.highest(
       keymap.of([

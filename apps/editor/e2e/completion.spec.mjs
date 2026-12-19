@@ -350,6 +350,68 @@ test('each file has the help, also when it was shown before the help came', asyn
   await expect(code(page)).not.toContainText('distance = Distance()');
 });
 
+// Redrawn, the code would lose what is being typed.
+test('the help comes without redrawing the code', async ({ page }) => {
+  let laisser;
+  const attente = new Promise((resolve) => {
+    laisser = resolve;
+  });
+  await page.route('**/reference/api.json', async (route) => {
+    await attente;
+    await route.continue();
+  });
+  await page.goto('/');
+  await ecrire(page, '');
+  const numero = await page.locator('.cm-lineNumbers .cm-gutterElement').nth(1).elementHandle();
+  const ligne = await page.locator('.cm-line').first().elementHandle();
+  laisser();
+  await expect(page.locator('#bulles-code')).toBeAttached();
+  await page.keyboard.type('import ran');
+  await expect(choix(page)).toHaveText('random');
+  expect(await numero.evaluate((e) => e.isConnected)).toBe(true);
+  expect(await ligne.evaluate((e) => e.isConnected)).toBe(true);
+});
+
+// The browser tells CodeMirror about the focus and the selection a little later: the help
+// may come in between.
+test('the help comes without losing a selection just made', async ({ page }) => {
+  let laisser;
+  const attente = new Promise((resolve) => {
+    laisser = resolve;
+  });
+  await page.addInitScript(() => {
+    for (const type of ['focus', 'selectionchange']) {
+      window.addEventListener(type, (e) => window.retenir && e.stopImmediatePropagation(), true);
+    }
+  });
+  await page.route('**/reference/api.json', async (route) => {
+    await attente;
+    await route.continue();
+  });
+  await page.goto('/');
+  await code(page).evaluate((e) => {
+    window.retenir = true;
+    e.focus();
+    getSelection().selectAllChildren(e);
+  });
+  laisser();
+  await expect(page.locator('#bulles-code')).toBeAttached();
+  // Time for the help to be put in, if it did not wait.
+  await page.waitForTimeout(100);
+  await page.evaluate(() => {
+    window.retenir = false;
+    document.dispatchEvent(new Event('selectionchange'));
+  });
+  await page.keyboard.press('Delete');
+  await expect(code(page)).toHaveText('');
+  await page.keyboard.type('import ran');
+  // Nor does it wait for ever.
+  await expect(async () => {
+    await page.keyboard.press('Control+Space');
+    await expect(choix(page)).toHaveText('random', { timeout: 300 });
+  }).toPass({ timeout: 5000 });
+});
+
 test('without the API file, the editor works, and tries again later', async ({ page }) => {
   const erreurs = [];
   const avis = [];

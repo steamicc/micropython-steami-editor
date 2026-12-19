@@ -68,6 +68,19 @@ const lecture = (figee) => [
   ...(figee ? [EditorView.contentAttributes.of({ tabindex: '0' })] : []),
 ];
 
+// Whether CodeMirror knows the selection that the browser shows: it is told a little
+// later, and a transaction in between puts the old one back.
+function selectionLue(view) {
+  const { anchorNode, anchorOffset, focusNode, focusOffset } = document.getSelection();
+  const dedans = (noeud) => view.contentDOM.contains(noeud);
+  if (!view.hasFocus || !dedans(anchorNode) || !dedans(focusNode)) return true;
+  const { anchor, head } = view.state.selection.main;
+  return (
+    view.posAtDOM(anchorNode, anchorOffset) === anchor &&
+    view.posAtDOM(focusNode, focusOffset) === head
+  );
+}
+
 const poserLigne = StateEffect.define();
 const ligneErreur = StateField.define({
   create: () => Decoration.none,
@@ -118,6 +131,8 @@ function etatPour(nom, contenu, figee, aide, idAide, surChangement) {
       indentUnit.of('    '),
       reglageLangage.of(langage(nom)),
       reglageAide.of(aide),
+      // Not with the help: CodeMirror redraws everything when they change.
+      EditorState.phrases.of(TEXTES.codePhrases),
       syntaxHighlighting(COLORATION),
       ligneErreur,
       THEME,
@@ -239,8 +254,20 @@ export function Editeur({
     vue.current?.dispatch({ effects: reglageLecture.reconfigure(lecture(lectureSeule)) });
   }, [lectureSeule]);
 
+  // The help comes at any time, also just after a selection, which it would undo.
   useEffect(() => {
-    vue.current?.dispatch({ effects: reglageAide.reconfigure(aideDe.current(courant.current)) });
+    let minuterie;
+    function regler(essais) {
+      const view = vue.current;
+      if (!view) return;
+      if (essais > 0 && !selectionLue(view)) {
+        minuterie = setTimeout(regler, 20, essais - 1);
+        return;
+      }
+      view.dispatch({ effects: reglageAide.reconfigure(aideDe.current(courant.current)) });
+    }
+    regler(50);
+    return () => clearTimeout(minuterie);
   }, [aide, lectureSeule, liste]);
 
   function chargerAide() {
