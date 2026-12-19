@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ouvrirCreations, surveiller } from './service.mjs';
+import { compterChaqueJour, ouvrirCreations, surveiller } from './service.mjs';
 import { creerLimites } from './limites.mjs';
 import { creerStockageMemoire } from './stockageMemoire.mjs';
 import { ErreurStockage } from './stockageS3.mjs';
@@ -99,4 +99,39 @@ test('ouvrirCreations: a count in progress stops with the service', async () => 
   await ouvrirCreations({ limites, stockage, signal: arret.signal });
   assert.equal(rendus, 3);
   assert.equal(limites.pret(), false);
+});
+
+test('compterChaqueJour: counts again after each period, a failure is tried again', async () => {
+  const limites = creerLimites();
+  const arret = new AbortController();
+  let listes = 0;
+  const stockage = {
+    async *lister() {
+      listes += 1;
+      yield* [];
+      if (listes === 2) throw new Error('panne');
+      if (listes === 4) arret.abort();
+    },
+  };
+  // Not kept alive by its timers (unref'ed): this one holds the test open.
+  const garde = setTimeout(() => {}, 5000);
+  await compterChaqueJour({ limites, stockage, signal: arret.signal, delai: 1, periode: 1 });
+  clearTimeout(garde);
+  assert.equal(listes, 4);
+  assert.equal(limites.pret(), true);
+});
+
+test('compterChaqueJour: the wait for the next day ends with the service', async () => {
+  const limites = creerLimites();
+  const arret = new AbortController();
+  const fin = compterChaqueJour({
+    limites,
+    stockage: creerStockageMemoire(),
+    signal: arret.signal,
+  });
+  await limites.prochainCompte();
+  await new Promise(setImmediate);
+  arret.abort();
+  await fin;
+  assert.equal(limites.pret(), true);
 });

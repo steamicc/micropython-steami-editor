@@ -6,9 +6,9 @@ test('caps: 429 for an address at its maximum, 503 when the service is full', ()
   const places = creerPlaces({ total: 3, parAdresse: 2 });
   const prises = ['a', 'a', 'b'].map((cle) => places.prendre(cle));
   assert.ok(prises.every(({ refus }) => refus === undefined));
-  assert.equal(places.prendre('c').refus, 503);
+  assert.deepEqual(places.prendre('c').refus, { code: 503, erreur: 'occupe' });
   prises[2].rendre();
-  assert.equal(places.prendre('a').refus, 429);
+  assert.deepEqual(places.prendre('a').refus, { code: 429, erreur: 'trop-a-la-fois' });
   assert.equal(places.prendre('c').refus, undefined);
   assert.equal(places.occupees(), 3);
 });
@@ -21,12 +21,12 @@ test('a place given back twice counts once', () => {
   rendre();
   assert.equal(places.occupees(), 1);
   assert.equal(places.prendre('a').refus, undefined);
-  assert.equal(places.prendre('a').refus, 503);
+  assert.equal(places.prendre('a').refus.code, 503);
 });
 
 test('defaults: 50 for the service, 30 per address', () => {
   const places = creerPlaces();
-  const prendre = (cle) => Array.from({ length: 31 }, () => places.prendre(cle).refus);
+  const prendre = (cle) => Array.from({ length: 31 }, () => places.prendre(cle).refus?.code);
   assert.equal(prendre('a').indexOf(429), 30);
   assert.equal(prendre('b').indexOf(503), 20);
   assert.equal(places.occupees(), 50);

@@ -8,6 +8,8 @@ export const RENOUVELLEMENT = 30 * JOUR;
 // Past this age a copy is refused (and erased by the lifecycle rule of the store).
 export const EXPIRATION = 395 * JOUR;
 const ESSAIS_SUPPRESSION = 5;
+// Longest time that a reader waits for the renewal of the lease.
+const ATTENTE_RENOUVELLEMENT = 2 * 1000;
 
 // The fingerprint stored for a deletion token: SHA-256 as lowercase hex.
 export function empreinteDuJeton(jeton) {
@@ -21,8 +23,23 @@ function memeTexte(a, b) {
   return timingSafeEqual(ha, hb);
 }
 
-export function creerCopies({ stockage, maintenant = Date.now }) {
+export function creerCopies({
+  stockage,
+  maintenant = Date.now,
+  attenteRenouvellement = ATTENTE_RENOUVELLEMENT,
+}) {
   const expiree = (objet) => maintenant() - objet.date > EXPIRATION;
+
+  // Same bytes, same meta. The ETag condition makes a copy deleted (or renewed)
+  // meanwhile stay as it is. Never rejects: a failure, already logged by
+  // surveiller() (service.mjs), does not concern the reader.
+  async function renouveler(id, { octets, meta, etag }) {
+    try {
+      await stockage.remplacer(id, octets, meta, etag);
+    } catch {
+      // ignored on purpose
+    }
+  }
 
   return {
     // Never overwrites: a copy is written once under its number.
@@ -37,18 +54,21 @@ export function creerCopies({ stockage, maintenant = Date.now }) {
       return memeTexte(existant.meta.empreinte, empreinte) ? { code: 200 } : { code: 409 };
     },
 
+    // `enCours`, when present: a promise that resolves when the store call still
+    // running after the answer has ended (it holds the bytes of the copy).
     async lire(id) {
       const objet = await stockage.lire(id);
       if (!objet || expiree(objet)) return { code: 404 };
       if (objet.meta.etat === 'supprimee') return { code: 410 };
       if (maintenant() - objet.date > RENOUVELLEMENT) {
-        // Renewal: same bytes, same meta. The ETag condition makes a copy deleted
-        // (or renewed) meanwhile stay as it is. Failing never prevents the answer.
-        try {
-          await stockage.remplacer(id, objet.octets, objet.meta, objet.etag);
-        } catch {
-          // ignored on purpose
-        }
+        const enCours = renouveler(id, objet);
+        let minuteur;
+        const tard = new Promise((suite) => {
+          minuteur = setTimeout(suite, attenteRenouvellement, true);
+        });
+        const enRetard = await Promise.race([enCours, tard]);
+        clearTimeout(minuteur);
+        if (enRetard) return { code: 200, octets: objet.octets, enCours };
       }
       return { code: 200, octets: objet.octets };
     },

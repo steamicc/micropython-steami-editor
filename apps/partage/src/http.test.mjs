@@ -4,7 +4,7 @@ import net from 'node:net';
 import { once } from 'node:events';
 import { creerServeur } from './http.mjs';
 import { creerCopies, empreinteDuJeton } from './copies.mjs';
-import { creerLimites } from './limites.mjs';
+import { creerLimites, TAILLE_COMPTEE_MIN } from './limites.mjs';
 import { creerPlaces } from './places.mjs';
 import { creerStockageMemoire } from './stockageMemoire.mjs';
 
@@ -23,18 +23,21 @@ async function monter(
     recompte = true,
     places = creerPlaces(),
     inactivite,
+    attenteCompte = 50,
+    copies = creerCopies({ stockage }),
   } = {},
 ) {
   const lignes = [];
   const limites = creerLimites({ seuils });
   if (recompte) await limites.recompter(creerStockageMemoire());
   const serveur = creerServeur({
-    copies: creerCopies({ stockage }),
+    copies,
     limites,
     origines: [ORIGINE, 'http://localhost:5173'],
     enteteIp: 'x-real-ip',
     places,
     inactivite,
+    attenteCompte,
     journal: (ligne) => lignes.push(ligne),
   });
   serveur.listen(0, '127.0.0.1');
@@ -277,7 +280,7 @@ test('limits: each address has its own counters, read in the configured header',
 });
 
 test('limits: the quota counts the bytes really received, full gives 507', async (t) => {
-  const { ranger, stockage } = await monter(t, { seuils: { octetsTotal: COPIE.length } });
+  const { ranger, stockage } = await monter(t, { seuils: { octetsTotal: TAILLE_COMPTEE_MIN } });
   assert.equal((await ranger()).status, 201);
   assert.equal((await ranger(COPIE, {}, 'f'.repeat(32))).status, 507);
   assert.equal(await stockage.lire('f'.repeat(32)), null);
@@ -488,4 +491,171 @@ test('a read whose client is already gone does not call the store', async (t) =>
   await jusqua(() => traitee);
   assert.equal(attentes.length, 0);
   await jusqua(() => places.occupees() === 0);
+});
+
+// The status and the body of an answer.
+const lu = async (reponse) => [reponse.status, await reponse.json()];
+
+test('the body of a refusal tells its reason', async (t) => {
+  const ip = { 'X-Real-IP': '203.0.113.1' };
+  const autre = 'f'.repeat(32);
+  const rate = await monter(t, { seuils: { creationsMinute: 1, lecturesMinute: 0 } });
+  await rate.ranger();
+  // Refused before the body, then reads.
+  assert.deepEqual(await lu(await rate.ranger()), [429, { erreur: 'trop-de-demandes' }]);
+  assert.deepEqual(await lu(await rate.lire()), [429, { erreur: 'trop-de-demandes' }]);
+  const quota = await monter(t, { seuils: { octetsIpJour: TAILLE_COMPTEE_MIN } });
+  await quota.ranger();
+  assert.deepEqual(await lu(await quota.ranger(COPIE, {}, autre)), [429, { erreur: 'quota-jour' }]);
+  const plein = await monter(t, { seuils: { octetsTotal: 0 } });
+  assert.deepEqual(await lu(await plein.ranger()), [507, { erreur: 'plein' }]);
+  const compte = await monter(t, { recompte: false });
+  assert.deepEqual(await lu(await compte.ranger()), [503, { erreur: 'comptage' }]);
+  const adresse = await monter(t, { places: creerPlaces({ total: 2, parAdresse: 0 }) });
+  assert.deepEqual(await lu(await adresse.lire(ip)), [429, { erreur: 'trop-a-la-fois' }]);
+  const service = await monter(t, { places: creerPlaces({ total: 0, parAdresse: 1 }) });
+  assert.deepEqual(await lu(await service.lire(ip)), [503, { erreur: 'occupe' }]);
+});
+
+// A count of the store that ends when liberer() or echouer() is called.
+function compter(limites) {
+  let liberer;
+  let echouer;
+  const attente = new Promise((r, e) => ((liberer = r), (echouer = e)));
+  const fin = limites.recompter({
+    async *lister() {
+      yield* [];
+      await attente;
+    },
+  });
+  return { fin, liberer, echouer };
+}
+
+test('a creation waits for the count in progress; the other routes do not', async (t) => {
+  const places = creerPlaces();
+  const options = { recompte: false, attenteCompte: 5000, places };
+  const { ranger, lire, supprimer, appeler, limites } = await monter(t, options);
+  const { liberer } = compter(limites);
+  let finie = false;
+  const creation = ranger().finally(() => (finie = true));
+  await jusqua(() => places.occupees() === 1);
+  assert.equal((await lire()).status, 404);
+  assert.equal((await supprimer()).status, 404);
+  assert.equal((await appeler('GET', '/sante')).status, 200);
+  assert.equal(finie, false);
+  liberer();
+  assert.equal((await creation).status, 201);
+});
+
+test('a creation that waits does not read its body', async (t) => {
+  const { port, limites, stockage, serveur } = await monter(t, {
+    recompte: false,
+    attenteCompte: 5000,
+  });
+  const { liberer } = compter(limites);
+  const recue = once(serveur, 'request');
+  const { prise, recu } = await connexion(t, port);
+  prise.write(`${entetePut(`Content-Length: ${MAX}`)}`);
+  prise.write(Buffer.alloc(MAX));
+  const [requete] = await recue;
+  await jusqua(() => requete.readableLength > 0);
+  await new Promise((suite) => setTimeout(suite, 50));
+  assert.equal(requete.readableFlowing, null);
+  assert.ok(requete.readableLength < MAX / 2);
+  liberer();
+  await jusqua(() => recu.texte.includes('\r\n\r\n'));
+  assert.match(recu.texte, /^HTTP\/1\.1 201 /);
+  assert.equal((await stockage.lire(ID)).octets.length, MAX);
+});
+
+test('a creation waits a bounded time, then 503', async (t) => {
+  const { ranger } = await monter(t, { recompte: false, attenteCompte: 60 });
+  const debut = performance.now();
+  assert.deepEqual(await lu(await ranger()), [503, { erreur: 'comptage' }]);
+  assert.ok(performance.now() - debut >= 50);
+});
+
+test('a failed count releases the waiting creations with 503', async (t) => {
+  const places = creerPlaces();
+  const options = { recompte: false, attenteCompte: 9000, places };
+  const { ranger, limites } = await monter(t, options);
+  const { fin, echouer } = compter(limites);
+  const creations = [ranger(), ranger(COPIE, {}, 'f'.repeat(32))];
+  await jusqua(() => places.occupees() === 2);
+  echouer(new Error('panne'));
+  await assert.rejects(fin);
+  for (const reponse of await Promise.all(creations)) {
+    assert.deepEqual(await lu(reponse), [503, { erreur: 'comptage' }]);
+  }
+});
+
+test('a client that leaves while waiting gives its place back at once', async (t) => {
+  const places = creerPlaces();
+  const options = { recompte: false, attenteCompte: 9000, places };
+  const { port, limites, stockage } = await monter(t, options);
+  const { fin, liberer } = compter(limites);
+  const { prise } = await envoiBloque(t, port, '203.0.113.1');
+  await jusqua(() => places.occupees() === 1);
+  prise.destroy();
+  await jusqua(() => places.occupees() === 0);
+  liberer();
+  await fin;
+  assert.equal(await stockage.lire(ID), null);
+});
+
+test('the wait for the count does not eat the delays of reception', async (t) => {
+  const places = creerPlaces();
+  const { port, limites, serveur } = await monter(t, {
+    recompte: false,
+    attenteCompte: 6000,
+    inactivite: 200,
+    places,
+  });
+  // 60 s to receive, plus the wait.
+  assert.equal(serveur.requestTimeout, 66000);
+  const { liberer } = compter(limites);
+  const { prise, recu } = await envoiBloque(t, port, '203.0.113.1');
+  await jusqua(() => places.occupees() === 1);
+  // Longer than the inactivity delay, which starts again after the wait.
+  await new Promise((suite) => setTimeout(suite, 300));
+  assert.equal(places.occupees(), 1);
+  liberer();
+  await new Promise((suite) => setTimeout(suite, 100));
+  prise.write('x'.repeat(900));
+  await jusqua(() => recu.texte.includes('\r\n\r\n'));
+  assert.match(recu.texte, /^HTTP\/1\.1 201 /);
+  // And it does start again: a stalled body is still cut.
+  const bloque = await envoiBloque(t, port, '203.0.113.2');
+  await fermeture(bloque.prise);
+  await jusqua(() => places.occupees() === 0);
+});
+
+test('a place is kept until the late renewal of a read has ended', async (t) => {
+  const places = creerPlaces();
+  let finir;
+  const enCours = new Promise((suite) => (finir = suite));
+  const copies = { lire: async () => ({ code: 200, octets: COPIE, enCours }) };
+  const { lire } = await monter(t, { places, copies });
+  const reponse = await lire();
+  assert.deepEqual(new Uint8Array(await reponse.arrayBuffer()), COPIE);
+  await new Promise((suite) => setTimeout(suite, 30));
+  assert.equal(places.occupees(), 1);
+  finir();
+  await jusqua(() => places.occupees() === 0);
+});
+
+test('a creation tells the limits when its write has ended, even badly', async (t) => {
+  const { ranger, limites } = await monter(t, {
+    seuils: { octetsTotal: 2 * TAILLE_COMPTEE_MIN },
+    stockage: {
+      creer: async () => {
+        throw new Error('panne');
+      },
+    },
+  });
+  for (let i = 0; i < 2; i += 1) assert.equal((await ranger()).status, 503);
+  assert.equal((await ranger()).status, 507);
+  // Nothing is being written any more: the recount of an empty store gives all back.
+  await limites.recompter(creerStockageMemoire());
+  assert.equal((await ranger()).status, 503);
 });

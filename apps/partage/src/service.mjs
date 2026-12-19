@@ -8,6 +8,7 @@ import { creerStockageMemoire } from './stockageMemoire.mjs';
 import { creerStockageS3, ErreurStockage } from './stockageS3.mjs';
 
 const DELAI_MAX = 60 * 1000;
+const JOUR = 24 * 60 * 60 * 1000;
 // Time left to the requests in progress when the service stops.
 const DELAI_ARRET = 8 * 1000;
 
@@ -42,7 +43,7 @@ export function surveiller(stockage, journal) {
   };
 }
 
-// Counts the store, which opens the creations; tries again with a growing delay.
+// Counts the store (the first time, it opens the creations); tries again with a growing delay.
 export async function ouvrirCreations({ limites, stockage, signal, delai = 1000 }) {
   // The same list, which ends with an error when the service stops.
   const interruptible = {
@@ -65,6 +66,17 @@ export async function ouvrirCreations({ limites, stockage, signal, delai = 1000 
   }
 }
 
+// Counts the store at once, then every day while the instance runs: without it the
+// total would only go up, deletions and expired copies never being taken off.
+export async function compterChaqueJour({ periode = JOUR, ...options }) {
+  const { signal } = options;
+  while (!signal.aborted) {
+    await ouvrirCreations(options);
+    // The wait rejects when the service stops.
+    await attendre(periode, undefined, { signal, ref: false }).catch(() => {});
+  }
+}
+
 // Starts the service; returns the function that stops it.
 export async function demarrer({ port, origines, enteteIp, s3 }, journal) {
   if (!s3) journal('ATTENTION : stockage en mémoire, tout est perdu à l’arrêt (développement)');
@@ -76,7 +88,7 @@ export async function demarrer({ port, origines, enteteIp, s3 }, journal) {
   await once(serveur, 'listening');
   journal(`service démarré, port ${serveur.address().port}`);
   const arret = new AbortController();
-  ouvrirCreations({ limites, stockage, signal: arret.signal });
+  compterChaqueJour({ limites, stockage, signal: arret.signal });
 
   return async function arreter() {
     arret.abort();

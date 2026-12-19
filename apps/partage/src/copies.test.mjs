@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { creerCopies, empreinteDuJeton } from './copies.mjs';
+import { surveiller } from './service.mjs';
 import { creerStockageMemoire } from './stockageMemoire.mjs';
+import { ErreurStockage } from './stockageS3.mjs';
 
 const JOUR = 24 * 60 * 60 * 1000;
 const ID = 'a'.repeat(32);
@@ -191,4 +193,33 @@ test('exactly 395 days without renewal: still readable; 395 days + 1 ms: 404', a
   await c2.ranger(ID, octets, empreinte);
   h2.t += 395 * JOUR + 1;
   assert.deepEqual(await c2.lire(ID), { code: 404 });
+});
+
+test('a slow renewal: the copy is given after the delay, with what is still running', async () => {
+  const { stockage, horloge } = monter();
+  await stockage.creer(ID, octets, { etat: 'copie', empreinte });
+  horloge.t += 40 * JOUR;
+  const lignes = [];
+  let echouer;
+  const lent = { ...stockage, remplacer: () => new Promise((_, refuser) => (echouer = refuser)) };
+  const copies = creerCopies({
+    stockage: surveiller(lent, (ligne) => lignes.push(ligne)),
+    maintenant: () => horloge.t,
+    attenteRenouvellement: 20,
+  });
+  const debut = performance.now();
+  const { enCours, ...reponse } = await copies.lire(ID);
+  assert.ok(performance.now() - debut >= 15);
+  assert.deepEqual(reponse, { code: 200, octets });
+  let finie = false;
+  enCours.then(() => (finie = true));
+  await new Promise(setImmediate);
+  assert.equal(finie, false);
+  assert.deepEqual(lignes, []);
+  // The late failure: logged once, without the number, and not a rejection (an
+  // unhandled one would fail this test).
+  echouer(new ErreurStockage('remplacer', 503));
+  await enCours;
+  await new Promise(setImmediate);
+  assert.deepEqual(lignes, ['stockage en panne : remplacer, 503']);
 });

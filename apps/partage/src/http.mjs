@@ -14,7 +14,13 @@ const TAILLE_MIN = 29;
 const SURSIS = 1000;
 // A connection where nothing moves for this long is cut (stalled reader).
 const INACTIVITE = 30 * 1000;
+// Longest time for a client to send its request: 1 MiB on a poor school network.
+const RECEPTION = 60 * 1000;
+// Longest wait of a creation for the first count of the store: the service has just
+// woken up, often because of this very request.
+const ATTENTE_COMPTE = 6 * 1000;
 
+// Reason given to the client when the refusal does not carry its own.
 const ERREURS = {
   400: 'invalide',
   403: 'refuse',
@@ -23,9 +29,7 @@ const ERREURS = {
   409: 'pris',
   410: 'supprimee',
   413: 'trop-gros',
-  429: 'trop-de-demandes',
   503: 'indisponible',
-  507: 'plein',
 };
 
 // The body as bytes; 'trop-gros' past the limit; null if the client cut it.
@@ -56,6 +60,7 @@ export function creerServeur({
   enteteIp,
   places = creerPlaces(),
   inactivite = INACTIVITE,
+  attenteCompte = ATTENTE_COMPTE,
   journal = (ligne) => console.log(ligne),
 }) {
   // First entry of the configured header, otherwise the address of the socket.
@@ -82,13 +87,13 @@ export function creerServeur({
     reponse.setHeader('Access-Control-Max-Age', '86400');
   }
 
-  function repondre(requete, reponse, { code, octets, json }) {
+  function repondre(requete, reponse, { code, erreur = ERREURS[code], octets, json }) {
     let corps = octets;
     if (octets) {
       reponse.setHeader('Content-Type', 'application/octet-stream');
-    } else if (json || ERREURS[code]) {
+    } else if (json || erreur) {
       reponse.setHeader('Content-Type', 'application/json');
-      corps = JSON.stringify(json ?? { erreur: ERREURS[code] });
+      corps = JSON.stringify(json ?? { erreur });
     }
     // The service is stopping: no further request on this connection.
     if (!serveur.listening) reponse.setHeader('Connection', 'close');
@@ -101,32 +106,61 @@ export function creerServeur({
     reponse.writeHead(code).end(corps);
   }
 
-  async function ranger(requete, id) {
+  // Waits for the end of the count in progress. The body stays unread: many creations
+  // waiting together cost little memory. A client that leaves ends the wait, at the
+  // latest when it is over if the system still holds unread bytes of its body.
+  async function attendreCompte(requete, reponse) {
+    if (limites.pret() || requete.socket.destroyed) return;
+    // The inactivity delay is for the client, which is not the one to wait for here.
+    requete.socket.setTimeout(0);
+    await new Promise((suite) => {
+      const minuteur = setTimeout(suite, attenteCompte);
+      const finir = () => {
+        clearTimeout(minuteur);
+        suite();
+      };
+      reponse.once('close', finir);
+      limites.prochainCompte().then(finir);
+    });
+    requete.socket.setTimeout(inactivite);
+  }
+
+  async function ranger(requete, reponse, id) {
     const empreinte = requete.headers['x-empreinte-jeton'] ?? '';
     if (!/^[0-9a-f]{64}$/.test(empreinte)) return { code: 400 };
     if (Number(requete.headers['content-length']) > TAILLE_MAX) return { code: 413 };
-    if (limites.creationsEpuisees(adresseClient(requete))) return { code: 429 };
+    const epuisees = limites.creationsEpuisees(adresseClient(requete));
+    if (epuisees) return epuisees;
+    await attendreCompte(requete, reponse);
+    // Gone meanwhile: its body would never end.
+    if (requete.destroyed) return null;
+    if (!limites.pret()) return { code: 503, erreur: 'comptage' };
     const corps = await lireCorps(requete);
     if (corps === null) return null;
     if (corps === 'trop-gros') return { code: 413 };
     if (corps.length < TAILLE_MIN) return { code: 400 };
     const refus = limites.creation(adresseClient(requete), corps.length);
-    return refus ? { code: refus } : copies.ranger(id, corps, empreinte);
+    if (refus) return refus;
+    try {
+      return await copies.ranger(id, corps, empreinte);
+    } finally {
+      limites.ecritureFinie(corps.length);
+    }
   }
 
-  async function lire(requete, id) {
+  async function lire(requete, reponse, id) {
     // Client already gone: nobody to read for.
     if (requete.socket.destroyed) return null;
     const refus = limites.lecture(adresseClient(requete));
-    return refus ? { code: refus } : copies.lire(id);
+    return refus ?? copies.lire(id);
   }
 
-  async function supprimer(requete, id) {
+  async function supprimer(requete, reponse, id) {
     const jeton = requete.headers.authorization?.match(/^Bearer ([0-9a-f]{32})$/i)?.[1];
     // The scheme ignores case, the token does not.
     if (!jeton || jeton !== jeton.toLowerCase()) return { code: 403 };
     const refus = limites.lecture(adresseClient(requete));
-    return refus ? { code: refus } : copies.supprimer(id, jeton);
+    return refus ?? copies.supprimer(id, jeton);
   }
 
   const METHODES = { GET: lire, PUT: ranger, DELETE: supprimer };
@@ -142,15 +176,18 @@ export function creerServeur({
       return { code: 405 };
     }
     const { refus, rendre } = places.prendre(cleAdresse(adresseClient(requete)));
-    if (refus) return { code: refus };
+    if (refus) return refus;
     const fermee = new Promise((suite) => reponse.once('close', suite));
+    let resultat;
     try {
-      return await traiterCopie(requete, reponse, chemin);
+      resultat = await traiterCopie(requete, reponse, chemin);
+      return resultat;
     } finally {
       // Given back once the work is over AND the answer is sent or its connection
-      // closed: a store call goes on, with its buffer, after the client has left.
+      // closed: a store call goes on, with its buffer, after the client has left, or
+      // after the answer (late renewal: resultat.enCours, which never rejects).
       // It always ends (10 s timeout of stockageS3.mjs), so no place is lost.
-      fermee.then(rendre);
+      Promise.all([fermee, resultat?.enCours]).then(rendre);
     }
   }
 
@@ -163,7 +200,7 @@ export function creerServeur({
       return { code: 405 };
     }
     if (!/^[0-9a-f]{32}$/.test(id)) return { code: 400 };
-    return METHODES[method](requete, id);
+    return METHODES[method](requete, reponse, id);
   }
 
   const serveur = createServer(async (requete, reponse) => {
@@ -182,10 +219,10 @@ export function creerServeur({
     if (resultat) repondre(requete, reponse, resultat);
   });
   serveur.timeout = inactivite;
-  // Slow clients: 10 s for the headers, 60 s for the whole request (1 MiB on a
-  // poor school network). Idle connections are kept longer than a gateway does.
+  // Slow clients: 10 s for the headers, RECEPTION for the whole request. Node counts
+  // it from the first byte, so the wait for the count is added to it. Idle connections are kept longer than a gateway does.
   serveur.headersTimeout = 10 * 1000;
-  serveur.requestTimeout = 60 * 1000;
+  serveur.requestTimeout = RECEPTION + attenteCompte;
   serveur.keepAliveTimeout = 65 * 1000;
   return serveur;
 }

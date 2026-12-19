@@ -12,12 +12,12 @@ export function creerPlaces({ total = PLACES_SERVICE, parAdresse = PLACES_ADRESS
   let occupees = 0;
 
   return {
-    // { refus: HTTP code } or { rendre }, to call when the request is over
+    // { refus: { code, erreur } } or { rendre }, to call when the request is over
     // (further calls do nothing).
     prendre(cle) {
       const siennes = prises.get(cle) ?? 0;
-      if (siennes >= parAdresse) return { refus: 429 };
-      if (occupees >= total) return { refus: 503 };
+      if (siennes >= parAdresse) return { refus: { code: 429, erreur: 'trop-a-la-fois' } };
+      if (occupees >= total) return { refus: { code: 503, erreur: 'occupe' } };
       prises.set(cle, siennes + 1);
       occupees += 1;
       let rendue = false;
