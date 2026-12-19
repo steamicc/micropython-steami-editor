@@ -441,6 +441,9 @@ export const TEXTES = {
   aideSortieCode: (raccourci) =>
     `Tab indente. Pour quitter le code au clavier : Échap, puis Tab (ou ${raccourci}).`,
   aideCodeLectureSeule: 'Tab sort directement du code.',
+  exemplesDebut: 'Pour commencer',
+  exempleIntrouvable: 'Cet exemple n’existe pas.',
+  exempleReseau: 'Impossible de charger les exemples : vérifier la connexion, puis réessayer.',
   lienIllisible: 'Ce lien de partage est illisible ou incomplet.',
   lienSuite: 'Le dernier projet est affiché à la place.',
   lienVersionInconnue:

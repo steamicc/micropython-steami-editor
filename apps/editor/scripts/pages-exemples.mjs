@@ -16,6 +16,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { unzipSync } from 'fflate';
 import GithubSlugger from 'github-slugger';
+import { ID_EXEMPLE } from '../src/exemples/catalogue.mjs';
 
 const RACINE = join(dirname(fileURLToPath(import.meta.url)), '..');
 const SORTIE = join(RACINE, 'epinglage', 'pages-exemples.json');
@@ -28,7 +29,7 @@ export const URL_WIKI = 'https://wiki.steami.cc/docs/software/micropython';
 const URL_LAB = 'https://wiki.labaixbidouille.com/ressources/inovmicro-exao';
 const EXEMPLES_LAB = /^(?:inovmicro|kit-cyber)\//;
 
-export const ID = /^[a-z0-9]+(?:-[a-z0-9]+)*\/[a-z0-9]+(?:-[a-z0-9]+)*$/;
+export const ID = ID_EXEMPLE;
 const PROGRAMME = /micropython-steami-sample\/examples\/([^/\s]+\/[^/\s]+)\/main\.py$/;
 
 // Pages for the examples that no page places, by id then by folder.
