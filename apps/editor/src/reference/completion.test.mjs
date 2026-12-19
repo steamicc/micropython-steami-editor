@@ -257,3 +257,99 @@ test('the name alone where a call would be wrong', () => {
   }
   assert.equal(accepter(`${DEBUT}x: Led = Di|`, 'Distance'), 'x: Led = Distance()|');
 });
+
+const NOMMES = (code, explicite) =>
+  (labels(DEBUT + code, explicite) ?? []).filter((l) => l.endsWith('='));
+
+test('the optional parameters are offered by name, once the required ones are given', () => {
+  for (const [code, attendus] of Object.entries({
+    "ecran.title('Bonjour',co|)": ['color='],
+    "ecran.title('Bonjour', co|": ['color='],
+    "ecran.title('Bonjour',\n    co|)": ['color='],
+    "ecran.title(text='Bonjour', co|)": ['color='],
+    'ecran.title(*textes, co|)': ['color='],
+    "ecran.subtitle('a', 'b', co|)": ['color='],
+    'ecran.subtitle(co|)': ['color='],
+    'tone(440, du|)': ['duration_ms='],
+    'led.off(co|)': ['color='],
+    "x = [ecran.title('a', co|)]": ['color='],
+    "ecran.title('a', co|=RED)": ['color='],
+    // Not yet, already given, or not the start of an argument.
+    'ecran.title(co|)': [],
+    "ecran.title(co|, 'a')": [],
+    "ecran.title('a', RED, co|)": [],
+    "ecran.title('a', color=RED, co|)": [],
+    "ecran.title('a', co|, color=RED)": [],
+    "ecran.title('a', color=co|)": [],
+    "ecran.title('a', 1 + co|)": [],
+    "ecran.title('a', [co|])": [],
+    "ecran.title('a', (co|))": [],
+    "ecran.title('a', str(co|))": [],
+    "ecran.title('a').co|": [],
+    'inconnu(1, co|)': [],
+    'co|': [],
+  })) {
+    assert.deepEqual(NOMMES(code), attendus, code);
+  }
+  assert.equal(labels(`${DEBUT}compteur = 1\necran.title('a', co|)`)[0], 'color=');
+  assert.deepEqual(NOMMES("ecran.title('a', |)", true), ['color=']);
+  assert.deepEqual(NOMMES("ecran.title('a',|)", true), ['color=']);
+  assert.deepEqual(NOMMES("ecran.title('a' |)", true), []);
+  assert.deepEqual(NOMMES('led.off(|)', true), ['color=']);
+  assert.deepEqual(NOMMES("ecran.title('a', [|])", true), []);
+  const { options } = proposer(`${DEBUT}ecran.title('a', co|)`);
+  assert.match(options.find((o) => o.label === 'color=').phrase, /GRAY par défaut/);
+  const sans = proposer(`${DEBUT}led.off(co|)`).options;
+  assert.equal(sans.find((o) => o.label === 'color=').phrase, 'Facultatif.');
+});
+
+test('MicroPython takes by name only what it says', () => {
+  const api = fausseApi();
+  api.modules.random.fonctions.seed = [
+    ['n', 'None'],
+    ['nom', '8', true],
+  ];
+  const etat = etatEssai('import random\nrandom.seed(no|)');
+  const { options } = completer(api)(new CompletionContext(etat, etat.selection.main.head, false));
+  const vus = options.map((o) => o.label).filter((l) => l.endsWith('='));
+  assert.deepEqual(vus, ['nom=']);
+});
+
+test('accepting a parameter writes its =, once', () => {
+  const avant = `${DEBUT}ecran.title('a', `;
+  assert.equal(accepter(`${avant}co|)`, 'color='), "ecran.title('a', color=|)");
+  assert.equal(accepter(`${avant}co|lor)`, 'color='), "ecran.title('a', color=|)");
+  assert.equal(accepter(`${avant}co|=RED)`, 'color='), "ecran.title('a', color|=RED)");
+  assert.equal(accepter(`${avant}co|l = RED)`, 'color='), "ecran.title('a', color| = RED)");
+});
+
+test('a word of Python is offered where it is right only', () => {
+  const a = (code, mot) => labels(DEBUT + code)?.includes(mot) ?? false;
+  for (const code of [
+    'co|',
+    'while True:\n    co|',
+    'if x: co|',
+    'x = 1; co|',
+    'ecran.title(\nwhile True:\n    co|',
+  ]) {
+    assert.ok(a(code, 'continue'), code);
+    assert.ok(!a(code, 'and'), code);
+  }
+  for (const code of [
+    "ecran.title('Bonjour',co|)",
+    'ecran.title(\n    co|\n)',
+    'x = co|',
+    'x = {1: co|}',
+    'x = y[1:co|]',
+    'if co|',
+    'return co|',
+    'x = 1 + \\\n    co|',
+  ]) {
+    assert.ok(!a(code, 'continue'), code);
+    assert.ok(a(code, 'not'), code);
+  }
+  assert.ok(a('if x an|', 'and'));
+  assert.ok(a('x = 1 if y el|', 'else'));
+  assert.ok(a('if x:\n    pass\nel|', 'else'));
+  assert.ok(a('if x:\n    pass\nelse:\n    pa|', 'pass'));
+});

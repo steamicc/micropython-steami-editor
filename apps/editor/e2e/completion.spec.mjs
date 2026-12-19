@@ -68,6 +68,16 @@ test.describe('the list', () => {
     await expect(derniereLigne(page)).toHaveText('x = 1');
   });
 
+  test("title('a', co gives color=, and no word out of place", async ({ page }) => {
+    await ecrire(page, '');
+    await page.keyboard.type("ecran.title('a', co");
+    await expect(choix(page)).toHaveAccessibleName(/^color=.*GRAY par défaut/);
+    await expect(liste(page).getByRole('option', { name: 'continue' })).toHaveCount(0);
+    await presser(page, 'Enter');
+    await expect(derniereLigne(page)).toHaveText("ecran.title('a', color=");
+    await expect(parametres(page).locator('strong')).toHaveText('color=GRAY');
+  });
+
   test('the arrows choose, Tab accepts, then indents again', async ({ page }) => {
     await ecrire(page, '');
     await page.keyboard.type('distance.');
