@@ -15,8 +15,9 @@ permissions:
 env:
   # Lower case: ghcr.io refuses capitals in an image name.
   IMAGE: ghcr.io/steamicc/steami-partage
+  VERSIONS: /orgs/steamicc/packages/container/steami-partage/versions
 
-# One publication at a time: two runs would both find the same free number.
+# One publication at a time: two runs would both choose the same number.
 concurrency:
   group: image-partage
   cancel-in-progress: false
@@ -50,24 +51,29 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      # AAAA.MM.N: N is the first number of the month that the registry does not
-      # know. Any other answer than "unknown" (network, access) stops the job.
+      # AAAA.MM.N: N follows the highest number of the month. The list comes from the
+      # GitHub API: for a package that does not exist yet, ghcr.io answers "denied", as
+      # for a refused access, while the API answers 404. Any other failure stops the job.
       - name: Choose the version
         id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          mois="$(date -u +%Y.%m)"
-          n=1
-          while true; do
-            if sortie=$(docker manifest inspect "$IMAGE:$mois.$n" 2>&1); then
-              n=$((n + 1))
-            elif printf '%s' "$sortie" | grep -qiE 'manifest unknown|name unknown'; then
-              break
-            else
-              echo "::error::Cannot tell whether $IMAGE:$mois.$n exists: $sortie"
+          tags="$RUNNER_TEMP/tags"
+          erreur="$RUNNER_TEMP/erreur"
+          if ! gh api --paginate "$VERSIONS?per_page=100" \
+            --jq '.[].metadata.container.tags[]' > "$tags" 2> "$erreur"; then
+            if ! grep -q '(HTTP 404)' "$erreur"; then
+              cat "$erreur"
+              echo "::error::Cannot list the versions of $IMAGE"
               exit 1
             fi
-          done
-          echo "version=$mois.$n" >> "$GITHUB_OUTPUT"
+            echo "No package yet: first publication."
+            : > "$tags"
+          fi
+          version="$(node apps/partage/scripts/version-image.mjs "$(date -u +%Y.%m)" < "$tags")"
+          echo "Version: $version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
 
       - name: Build the image
         env:
@@ -83,11 +89,16 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
         run: apps/partage/scripts/essai-image.sh "$IMAGE:$VERSION"
 
-      # Only this tag, only after the try-out.
+      # Only this tag, only after the try-out, and never over an existing one.
       - name: Push the image
         env:
           VERSION: ${{ steps.version.outputs.version }}
-        run: docker push "$IMAGE:$VERSION"
+        run: |
+          if docker manifest inspect "$IMAGE:$VERSION" > /dev/null 2>&1; then
+            echo "::error::$IMAGE:$VERSION already exists: nothing is pushed."
+            exit 1
+          fi
+          docker push "$IMAGE:$VERSION"
 
       - name: Summary
         env:

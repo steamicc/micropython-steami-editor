@@ -3,12 +3,15 @@
 # pinned by digest), in CI and locally. From the root of the repository, after npm ci:
 #   apps/partage/scripts/essai-image.sh [image]
 # Without argument the image is built as steami-partage:essai. Starts two containers
-# and a network, and removes them whatever happens. Needs docker, curl, node.
+# and a network, and removes them whatever happens (the images stay). Needs docker,
+# curl, node.
 set -euo pipefail
 
 STORE_IMAGE='versity/versitygw@sha256:6c597c8e9f7aa4ea25ebc1c414349949d1b385a08eac84705e1ec2a876bb8158'
 IMAGE="${1:-}"
-SUFFIX="$$"
+# Temporary files; its random name also makes the names below unique.
+TRAVAIL="$(mktemp -d)"
+SUFFIX="${TRAVAIL##*.}"
 RESEAU="partage-essai-$SUFFIX"
 STOCKAGE="partage-essai-stockage-$SUFFIX"
 SERVICE="partage-essai-service-$SUFFIX"
@@ -21,6 +24,7 @@ cd "$(git rev-parse --show-toplevel)"
 nettoyer() {
   docker rm -fv "$SERVICE" "$STOCKAGE" >/dev/null 2>&1 || true
   docker network rm "$RESEAU" >/dev/null 2>&1 || true
+  rm -rf "${TRAVAIL:?}"
 }
 trap nettoyer EXIT
 
@@ -45,9 +49,21 @@ attendre() {
 port_de() { docker port "$1" "$2/tcp" | head -n 1 | sed 's/.*://'; }
 
 if [ -z "$IMAGE" ]; then
-  IMAGE='steami-partage:essai'
-  docker build -f apps/partage/Dockerfile -t "$IMAGE" .
+  # Used by its identifier: another run may move the tag meanwhile.
+  docker build -f apps/partage/Dockerfile --iidfile "$TRAVAIL/image" -t steami-partage:essai .
+  IMAGE="$(cat "$TRAVAIL/image")"
 fi
+
+echo "== contenu de l'image"
+UTILISATEUR="$(docker run --rm --entrypoint id "$IMAGE" -u)"
+[ "$UTILISATEUR" != 0 ] || echec "l'image tourne en root"
+FICHIERS="$(docker run --rm --entrypoint find "$IMAGE" /app)"
+# The list is the right one: the checks below could not fail on an empty list.
+grep -qx '/app/src/principal.mjs' <<<"$FICHIERS" || echec 'le service est absent'
+if grep -E '\.test\.|/@steamicc(/|$)' <<<"$FICHIERS"; then
+  echec "l'image contient un test ou un paquet @steamicc"
+fi
+echo "utilisateur $UTILISATEUR, ni test ni paquet @steamicc"
 
 docker network create "$RESEAU" >/dev/null
 docker run -d --name "$STOCKAGE" --network "$RESEAU" -v /data -p 127.0.0.1::7070 \
@@ -93,9 +109,8 @@ ID="$(node -e "console.log(require('node:crypto').randomBytes(16).toString('hex'
 JETON="$(node -e "console.log(require('node:crypto').randomBytes(16).toString('hex'))")"
 EMPREINTE="$(printf '%s' "$JETON" | sha256sum | cut -d' ' -f1)"
 ADRESSE_CLIENT='203.0.113.77'
-CORPS="$(mktemp)"
-RELU="$(mktemp)"
-trap 'rm -f "$CORPS" "$RELU"; nettoyer' EXIT
+CORPS="$TRAVAIL/corps"
+RELU="$TRAVAIL/relu"
 head -c 4096 /dev/urandom >"$CORPS"
 code() { curl -s -o "${2:-/dev/null}" -w '%{http_code}' -H "X-Real-IP: $ADRESSE_CLIENT" "${@:3}" "$BASE/v1/copies/$ID" -X "$1"; }
 
