@@ -15,13 +15,20 @@ import {
 import { placer } from './disposition/places.mjs';
 import { aSaPlaceIci, useLibres } from './disposition/useLibres.js';
 import { ActionsProjet } from './projet/ActionsProjet.jsx';
+import { InfoBulle } from './interface/InfoBulle.jsx';
+import { ouvrirDeroulant } from './interface/Deroulant.jsx';
 import { BoutonsCarte } from './carte/BoutonsCarte.jsx';
 import { Console } from './carte/Console.jsx';
 import { Encart } from './carte/Encart.jsx';
 import { MessagesCarte } from './carte/MessagesCarte.jsx';
-import { PanneauCarte } from './carte/PanneauCarte.jsx';
+import { Aide, ID_CARTE, PastilleCarte } from './carte/PanneauCarte.jsx';
 import { SectionCarte } from './carte/SectionCarte.jsx';
-import { etatBoutons, programmeTourne, statutBandeau } from './carte/essai.mjs';
+import {
+  avertissementFirmware,
+  etatBoutons,
+  programmeTourne,
+  statutBandeau,
+} from './carte/essai.mjs';
 import { projetDepuisCarte } from './carte/fichiersCarte.mjs';
 import { URLS, useCarte } from './carte/useCarte.js';
 import { Avis } from './code/Avis.jsx';
@@ -51,8 +58,9 @@ import { TEXTES } from './textes/fr.mjs';
 function panneauDuRaccourci(e) {
   // Cmd on macOS, Ctrl elsewhere.
   if (!(e.ctrlKey || e.metaKey) || e.shiftKey) return null;
-  if (e.code === 'KeyB') return e.altKey ? 'droite' : 'gauche';
-  if (e.code === 'KeyJ' && !e.altKey) return 'bas';
+  if (e.altKey) return null;
+  if (e.code === 'KeyB') return 'gauche';
+  if (e.code === 'KeyJ') return 'bas';
   return null;
 }
 
@@ -125,11 +133,12 @@ function VueEditeur({ etatProjet, vus, onVus }) {
   // What shows something there ends it.
   const [agrandiVoulu, setAgrandi] = useState(false);
   const agrandi = agrandiVoulu && prefs.bas;
-  const places = placer({ libres, prefs, dessus });
+  // Nothing on the right yet: the place of the simulator to come (places.mjs,
+  // Disposition.jsx). Its button and its shortcut come with it.
+  const places = { ...placer({ libres, prefs, dessus }), droite: 'masque' };
   const visibles = {
     gauche: !agrandi && places.gauche !== 'masque',
     bas: prefs.bas,
-    droite: !agrandi && places.droite !== 'masque',
   };
   const dessusVu = useRef(null);
   useEffect(() => {
@@ -288,7 +297,7 @@ function VueEditeur({ etatProjet, vus, onVus }) {
   }
   useEffect(() => {
     reprendreFocus();
-  }, [prefs, places.gauche, places.droite, agrandi]);
+  }, [prefs, places.gauche, agrandi]);
 
   // The message of an unreadable link, or of the files a link brought and the
   // editor left out, shows until it is closed or replaced.
@@ -618,7 +627,7 @@ function VueEditeur({ etatProjet, vus, onVus }) {
           visibles.gauche && prefs.ongletGauche === 'fichiers'
             ? null
             : () => montrerAvecOnglet('fichiers'),
-        carte: visibles.droite ? null : () => montrerPanneau('droite'),
+        carte: () => ouvrirDeroulant(ID_CARTE),
       }}
     >
       {premier}
@@ -634,7 +643,31 @@ function VueEditeur({ etatProjet, vus, onVus }) {
         lectureSeule={lectureSeule}
         etatEnregistrement={etatEnregistrement}
         onRenommer={renommerProjet}
-        statutCarte={statut}
+        programme={
+          // The preview has its own buttons.
+          fichierActif &&
+          !apercu && (
+            <BoutonsCarte
+              absent={absent}
+              boutons={boutons}
+              onEssayer={() => liaison.essayerProjet(projet)}
+              onArreter={liaison.arreter}
+              onEnvoyer={() => liaison.envoyerProjet(projet)}
+            />
+          )
+        }
+        carte={
+          <PastilleCarte
+            navigateur={navigateur}
+            statut={statut}
+            boutons={boutons}
+            urlFirmware={URLS.firmware}
+            avertissement={avertissementFirmware({ etatCarte, etatSession })}
+            onConnecter={liaison.connecter}
+            onDeconnecter={liaison.deconnecter}
+          />
+        }
+        aide={<Aide />}
         actions={
           <ActionsProjet
             ref={actionsProjet}
@@ -763,13 +796,6 @@ function VueEditeur({ etatProjet, vus, onVus }) {
                 <div className="editeur-projet" hidden={Boolean(apercu)}>
                   <div className="barre-code">
                     <Onglets noms={noms} actif={nomActif} onChoisir={setFichierChoisi} />
-                    <BoutonsCarte
-                      absent={absent}
-                      boutons={boutons}
-                      onEssayer={() => liaison.essayerProjet(projet)}
-                      onArreter={liaison.arreter}
-                      onEnvoyer={() => liaison.envoyerProjet(projet)}
-                    />
                   </div>
                   <div
                     role="tabpanel"
@@ -791,9 +817,7 @@ function VueEditeur({ etatProjet, vus, onVus }) {
                 </div>
               )}
               {(fichierActif || apercu) &&
-                messagesCarte(
-                  absent && !visibles.droite && <p className="message-carte">{absent}</p>,
-                )}
+                messagesCarte(absent && <p className="message-carte">{absent}</p>)}
             </main>
           }
           bas={
@@ -838,18 +862,6 @@ function VueEditeur({ etatProjet, vus, onVus }) {
               }
             />
           }
-          droite={
-            <PanneauCarte
-              navigateur={navigateur}
-              statut={statut}
-              boutons={boutons}
-              urlFirmware={URLS.firmware}
-              aide={prefs.aideEssayer}
-              onAide={(aideEssayer) => changer({ ...prefs, aideEssayer })}
-              onConnecter={liaison.connecter}
-              onDeconnecter={liaison.deconnecter}
-            />
-          }
         />
       </div>
       <DialoguesFichiers
@@ -861,9 +873,7 @@ function VueEditeur({ etatProjet, vus, onVus }) {
         onFermer={fermerDialogue}
       />
       <Encart encart={etatSession.encart} repl={liaison.repl} onRepondre={liaison.repondre} />
-      <footer className="pied">
-        {TEXTES.pied} · {TEXTES.versionEditeur} {__VERSION_EDITEUR__} · {TEXTES.versionPreliminaire}
-      </footer>
+      <InfoBulle />
     </div>
   );
 }

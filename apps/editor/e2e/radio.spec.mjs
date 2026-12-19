@@ -3,6 +3,7 @@
 import { expect, test } from '@playwright/test';
 import { TEXTES } from '../src/textes/fr.mjs';
 import { installerFausseCarte } from './fausseCarte.mjs';
+import { agirLiaison } from './menuFichiers.mjs';
 
 const STEAMI = '0839000012345678';
 // DAPLink 2026-11-25.3, older than the pinned one.
@@ -30,7 +31,7 @@ test('an older DAPLink, then an older radio stack: the lines, and Essayer goes o
     radio: PILE_ANCIENNE,
   });
   await ouvrir(page);
-  await bouton(page, 'Connecter la carte').click();
+  await agirLiaison(page, 'connecter');
   await expect(ligne(page, 'daplink')).toContainText(LIGNE_DAPLINK);
   // The radio is only read by the first Essayer or Envoyer.
   await expect(ligne(page, 'pile-radio')).toHaveCount(0);
@@ -59,7 +60,7 @@ test('a line closed stays closed for the connection, and comes back with the nex
 }) => {
   await installerFausseCarte(page, { numeroSerie: STEAMI, daplink: DAPLINK_ANCIEN });
   await ouvrir(page);
-  await bouton(page, 'Connecter la carte').click();
+  await agirLiaison(page, 'connecter');
   await expect(ligne(page, 'daplink')).toBeVisible();
   await ligne(page, 'daplink').getByRole('button', { name: 'Fermer le message' }).click();
   await expect(ligne(page, 'daplink')).toHaveCount(0);
@@ -67,8 +68,8 @@ test('a line closed stays closed for the connection, and comes back with the nex
   await expect(page.getByText('Programme terminé.')).toBeVisible();
   await expect(ligne(page, 'daplink')).toHaveCount(0);
 
-  await bouton(page, 'Déconnecter').click();
-  await bouton(page, 'Connecter la carte').click();
+  await agirLiaison(page, 'deconnecter');
+  await agirLiaison(page, 'connecter');
   await expect(ligne(page, 'daplink')).toBeVisible();
 });
 
@@ -116,7 +117,7 @@ test('back from « Préparer la carte », the lines and « Continuer sans mettre
   await bouton(installation, TEXTES.continuerSansMiseAJour).click();
   await expect(page.getByText('Programme terminé.')).toBeVisible();
   await expect(ligne(page, 'pile-radio')).toContainText(LIGNE_PILE);
-  await expect(page.getByText(TEXTES.firmwareAncien)).toBeVisible();
+  await expect(page.getByText(TEXTES.firmwareAncienBref)).toBeVisible();
 
   await ligne(page, 'pile-radio').getByRole('link', { name: 'Préparer la carte' }).click();
   await expect(page.getByRole('heading', { name: 'Préparer les cartes' })).toBeVisible();
@@ -131,7 +132,7 @@ test('back from « Préparer la carte », the lines and « Continuer sans mettre
 
   await expect(page.getByRole('tab', { name: 'main.py' })).toBeVisible();
   await expect(page.locator('[data-avertissement]')).toHaveCount(0);
-  await expect(page.getByText(TEXTES.firmwareAncien)).toHaveCount(0);
+  await expect(page.getByText(TEXTES.firmwareAncienBref)).toHaveCount(0);
   // Read again by the next Essayer: up to date, no line, no question.
   const radios = (await journal(page)).radios;
   await bouton(page, 'Essayer').click();

@@ -1,7 +1,10 @@
-import { useMemo, useSyncExternalStore } from 'react';
+import { useContext, useMemo, useSyncExternalStore } from 'react';
+import { createPortal } from 'react-dom';
 import { csvDesCourbes, nomDeColonne, nomDuCsv } from './csv.mjs';
 import { DUREES, echelle, fenetre, polylignes } from './trace.mjs';
 import { telechargerOctets } from '../telechargement.mjs';
+import { OutilsOnglet } from '../disposition/PanneauBas.jsx';
+import { BoutonIcone } from '../interface/Icone.jsx';
 import { TEXTES } from '../textes/fr.mjs';
 
 // One colour per curve of a figure, in this order.
@@ -63,7 +66,7 @@ function nomRepete(figure) {
 function Figure({ figure, duree }) {
   const repete = nomRepete(figure);
   const nom = figure.nom || TEXTES.courbesSansNom;
-  // The caption holds the name and the legend, above the plot; aria-label keeps the figure named by its name alone.
+  // The caption holds the name and the legend, on the left of the plot; aria-label keeps the figure named by its name alone.
   return (
     <figure className="courbes-figure" aria-label={nom}>
       <figcaption className="courbes-entete">
@@ -134,6 +137,7 @@ function Figure({ figure, duree }) {
 export function Courbes({ courbes, nomProjet, duree, onDuree, pause, onPause }) {
   const version = useSyncExternalStore(courbes.abonner, () => courbes.version);
   const { etat } = courbes;
+  const outils = useContext(OutilsOnglet);
   const derniereLigne = etat.lignes.at(-1);
   const vide = !derniereLigne;
   // Emptied since (Effacer, Essayer): the pause ends with what it froze.
@@ -166,49 +170,44 @@ export function Courbes({ courbes, nomProjet, duree, onDuree, pause, onPause }) 
     courbes.vider();
   }
 
+  // On the row of the tabs (PanneauBas): the plots keep the height.
+  const barre = (
+    <div className="courbes-barre">
+      {!vide && (
+        <div role="group" aria-label={TEXTES.courbesDuree} className="courbes-durees">
+          {DUREES.map(({ id }) => (
+            <button
+              key={id}
+              type="button"
+              aria-pressed={id === duree}
+              className="courbes-duree"
+              onClick={() => onDuree(id)}
+            >
+              {TEXTES.courbesDurees[id]}
+            </button>
+          ))}
+        </div>
+      )}
+      <BoutonIcone
+        icone={enPause ? 'reprendre' : 'pause'}
+        nom={enPause ? TEXTES.courbesReprendre : TEXTES.courbesPause}
+        disabled={vide}
+        onClick={basculerPause}
+      />
+      <BoutonIcone
+        icone="enregistrer"
+        nom={TEXTES.courbesTelecharger}
+        disabled={vide}
+        onClick={telecharger}
+      />
+      {!vide && <BoutonIcone icone="effacer" nom={TEXTES.courbesEffacer} onClick={effacer} />}
+    </div>
+  );
+
   return (
     <div className="courbes">
-      <div className="courbes-barre">
-        <button
-          type="button"
-          className="bouton bouton-bordure"
-          disabled={vide}
-          onClick={basculerPause}
-        >
-          {enPause ? TEXTES.courbesReprendre : TEXTES.courbesPause}
-        </button>
-        {!vide && (
-          <div role="group" aria-label={TEXTES.courbesDuree} className="courbes-durees">
-            {DUREES.map(({ id }) => (
-              <button
-                key={id}
-                type="button"
-                aria-pressed={id === duree}
-                className="courbes-duree"
-                onClick={() => onDuree(id)}
-              >
-                {TEXTES.courbesDurees[id]}
-              </button>
-            ))}
-          </div>
-        )}
-        <span className="courbes-note">
-          {!vide && (enPause ? TEXTES.courbesNotePause : TEXTES.courbesNote)}
-        </span>
-        <button
-          type="button"
-          className="bouton bouton-bordure courbes-telecharger"
-          disabled={vide}
-          onClick={telecharger}
-        >
-          {TEXTES.courbesTelecharger}
-        </button>
-        {!vide && (
-          <button type="button" className="bouton bouton-discret" onClick={effacer}>
-            {TEXTES.courbesEffacer}
-          </button>
-        )}
-      </div>
+      {outils ? createPortal(barre, outils) : barre}
+      {enPause && <p className="courbes-note">{TEXTES.courbesNotePause}</p>}
       {etat.ignores && <p className="courbes-ignores">{TEXTES.courbesIgnores}</p>}
       {vide ? (
         <div className="courbes-vide">
@@ -233,6 +232,7 @@ export function Courbes({ courbes, nomProjet, duree, onDuree, pause, onPause }) 
           ))}
         </div>
       )}
+      {!vide && !enPause && <p className="courbes-note">{TEXTES.courbesNote}</p>}
     </div>
   );
 }

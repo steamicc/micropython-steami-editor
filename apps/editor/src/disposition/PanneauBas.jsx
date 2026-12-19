@@ -1,6 +1,7 @@
 import { createContext, useRef, useState } from 'react';
 import { ongletVise } from './clavierOnglets.mjs';
 import { ONGLETS_BAS } from './preferences.mjs';
+import { BoutonIcone } from '../interface/Icone.jsx';
 import { TEXTES } from '../textes/fr.mjs';
 
 const NOMS = {
@@ -12,33 +13,12 @@ const idOnglet = (onglet) => `onglet-bas-${onglet}`;
 const ID_VOLET = 'volet-bas';
 
 function Agrandir({ agrandi, onAgrandir }) {
-  const libelle = agrandi ? TEXTES.panneauBasReduire : TEXTES.panneauBasAgrandir;
   return (
-    <button
-      type="button"
-      className="bouton bouton-bordure bouton-petit bouton-agrandir"
-      aria-label={libelle}
-      title={libelle}
+    <BoutonIcone
+      icone={agrandi ? 'retablir' : 'agrandir'}
+      nom={agrandi ? TEXTES.panneauBasReduire : TEXTES.panneauBasAgrandir}
       onClick={() => onAgrandir(!agrandi)}
-    >
-      <svg
-        width="14"
-        height="14"
-        viewBox="0 0 14 14"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.6"
-        aria-hidden="true"
-      >
-        <path
-          d={
-            agrandi
-              ? 'M8 1.5V6h4.5M6 12.5V8H1.5M8 6l4.5-4.5M6 8l-4.5 4.5'
-              : 'M8.5 1.5h4v4M5.5 12.5h-4v-4M12.5 1.5L8 6M1.5 12.5L6 8'
-          }
-        />
-      </svg>
-    </button>
+    />
   );
 }
 

@@ -17,9 +17,7 @@ const lignes = (locator) =>
     return new Set([...r.getClientRects()].map((b) => Math.round(b.top))).size;
   });
 
-test('the name of the project shows whole above its note, and the note renames too', async ({
-  page,
-}) => {
+test('the name of the project shows whole next to its mark, and renames', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await installerFausseCarte(page);
   const nom = 'Station météo du lycée';
@@ -30,12 +28,11 @@ test('the name of the project shows whole above its note, and the note renames t
   await expect(projet).toContainText(nom);
   expect(await projet.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);
   const note = page.locator('.projet-note');
-  await expect(note).toHaveText(TEXTES.enregistreNavigateur);
-  expect(await lignes(note)).toBe(1);
-  const b = await boite(note);
-  await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
+  await expect(note).toHaveAttribute('data-bulle', TEXTES.enregistreNavigateur);
+  await note.hover();
+  await expect(page.locator('.info-bulle')).toHaveText(TEXTES.enregistreNavigateur);
+  await projet.click();
   await expect(page.getByRole('textbox', { name: TEXTES.nomDuProjet })).toBeFocused();
-  await expect(note).toBeHidden();
 });
 
 for (const width of [1280, 1000, 700]) {
@@ -51,11 +48,9 @@ for (const width of [1280, 1000, 700]) {
     const lire = bouton(page, TEXTES.carteLire);
     expect(await lignes(titre)).toBe(1);
     expect(await lignes(lire)).toBe(1);
-    // Narrower, the button goes under the title.
-    if (width === 1000) return;
+    // Under the title, or next to it: never over it.
     const [t, l] = [await boite(titre), await boite(lire)];
-    expect(t.x + t.width).toBeLessThan(l.x);
-    expect(Math.abs(t.y + t.height / 2 - l.y - l.height / 2)).toBeLessThan(2);
+    expect(l.x >= t.x + t.width || l.y >= t.y + t.height).toBe(true);
   });
 }
 
@@ -69,7 +64,7 @@ test('the legend of a figure leaves its plot free', async ({ page }) => {
   await onglet(page, TEXTES.ongletCourbes).click();
   const entete = await boite(page.locator('.courbes-entete'));
   const trace = await boite(page.locator('.courbes-svg'));
-  expect(entete.y + entete.height).toBeLessThanOrEqual(trace.y);
+  expect(entete.x + entete.width).toBeLessThanOrEqual(trace.x);
   expect(trace.height).toBeGreaterThan(40);
 });
 
@@ -82,24 +77,6 @@ test('the empty console names the button on the screen', async ({ page }) => {
   await page.locator('.exemple').first().click();
   await expect(bouton(page, TEXTES.exempleEssayer)).toBeVisible();
   await expect(vide).toHaveText(TEXTES.consoleVide(TEXTES.exempleEssayer));
-});
-
-test('the help on Essayer folds, and stays as it was left', async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 800 });
-  await installerFausseCarte(page);
-  await page.goto('/');
-  const titre = bouton(page, TEXTES.aideEssayerTitre);
-  const aide = page.getByText(TEXTES.aideEssayer);
-  await expect(titre).toHaveAttribute('aria-expanded', 'true');
-  await expect(aide).toBeVisible();
-  await titre.click();
-  await expect(titre).toHaveAttribute('aria-expanded', 'false');
-  await expect(aide).toBeHidden();
-  await page.reload();
-  await expect(titre).toHaveAttribute('aria-expanded', 'false');
-  await expect(aide).toBeHidden();
-  await titre.press('Enter');
-  await expect(aide).toBeVisible();
 });
 
 test('deleting boot.py from the board says what it does; another file does not', async ({

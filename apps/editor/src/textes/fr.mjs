@@ -63,6 +63,12 @@ export const TEXTES = {
   ouvrir: 'Ouvrir',
   enregistrer: 'Enregistrer',
   partagerLien: 'Partager le lien',
+  // Tooltips of the bar, when the name of the button is short.
+  nouveauBulle: 'Nouveau projet',
+  ouvrirBulle: 'Ouvrir un projet ou un fichier',
+  enregistrerBulle: 'Enregistrer le projet dans un fichier',
+  carteBulle: 'Connexion de la carte',
+  aide: 'Aide',
   // The pill of « Préparer les cartes » during the radio stack step.
   installationPile: 'Installation de la pile radio…',
   etatsCarte: {
@@ -77,9 +83,11 @@ export const TEXTES = {
   essayer: 'Essayer',
   essayerTitre: 'Lancer le programme en mémoire, sans l’enregistrer sur la carte',
   arreter: 'Arrêter',
+  arreterTitre: 'Arrêter le programme',
   // The very message of the package for a run given up before its program.
   essaiAnnule: 'Essai annulé.',
   envoyer: 'Envoyer sur la carte',
+  envoyerBref: 'Envoyer',
   envoyerTitre:
     'Enregistrer le projet sur la carte : il démarre ensuite avec elle, même débranchée de l’ordinateur',
   envoiVerification: 'Comparaison avec les fichiers de la carte…',
@@ -237,7 +245,7 @@ export const TEXTES = {
     'Il est aussi possible de continuer avec le MicroPython de la carte, sans réinstaller ni rien effacer : certains modules risquent alors de manquer ou de se comporter différemment.',
   firmwareAncien:
     'MicroPython de la carte plus ancien que celui de l’éditeur : certains modules peuvent manquer ou se comporter différemment. Pour le mettre à jour, déconnecter puis reconnecter la carte, et cliquer sur « Essayer ».',
-  // Next to the button that shows the panel of the board, where the rest is said.
+  // Next to the button that opens the box of the board, where the rest is said.
   firmwareAncienBref: 'MicroPython ancien sur la carte : la reconnecter.',
   avertissementsCarte: {
     daplink: 'Le DAPLink de cette carte est à mettre à jour.',
@@ -260,7 +268,6 @@ export const TEXTES = {
     `les fichiers du projet autres que main.py dépassent la place disponible pour un essai (${ko} ko). Réduire ou supprimer des fichiers, puis réessayer.`,
   nomCopieCarte: 'fichiers-carte.zip',
   consoleSortie: 'Sortie du programme',
-  consoleEffacer: 'Effacer',
   consoleEffacerNom: 'Effacer la console',
   // bouton: the one on the screen, not the same above a project and an example.
   consoleVide: (bouton) =>
@@ -286,7 +293,6 @@ export const TEXTES = {
   saisieCtrlC: 'Interrompre la commande en cours',
   saisieCtrlD: 'Redémarrer la carte et lancer son programme main.py',
   consoleEnPause: 'affichage en pause : revenir en bas pour suivre la sortie',
-  consoleProgramme: 'programme en cours',
   panneauBasOnglets: 'Panneau du bas',
   panneauBasAgrandir: 'Agrandir le panneau du bas',
   panneauBasReduire: 'Rétablir la disposition',
@@ -302,8 +308,8 @@ export const TEXTES = {
     'Temps relevé à l’arrivée dans le navigateur : pour un temps précis, l’imprimer avec les valeurs.',
   courbesNotePause:
     'En pause : les valeurs qui arrivent sont gardées et s’afficheront à la reprise.',
-  courbesTelecharger: 'Télécharger (CSV)',
-  courbesEffacer: 'Effacer',
+  courbesTelecharger: 'Télécharger les courbes (CSV)',
+  courbesEffacer: 'Effacer les courbes',
   courbesSansNom: 'valeurs',
   courbesVideTitre: 'Aucune valeur reçue',
   courbesVideTexte:
@@ -437,10 +443,8 @@ export const TEXTES = {
   disposition: 'Disposition',
   panneauGauche: 'Afficher ou masquer le panneau de gauche',
   panneauBas: 'Afficher ou masquer le panneau du bas',
-  panneauDroite: 'Afficher ou masquer le panneau de droite',
   titreGauche: 'Panneau de gauche (Ctrl+B)',
   titreBas: 'Panneau du bas (Ctrl+J)',
-  titreDroite: 'Panneau de droite (Ctrl+Alt+B)',
   panneaux: 'Panneaux',
   // The names of the left panel and of the way to a panel that is hidden.
   panneauFichiers: 'Fichiers et exemples',
@@ -452,7 +456,7 @@ export const TEXTES = {
   editeur: 'Éditeur',
   fichiersOuverts: 'Fichiers du projet',
   sectionProjet: 'Projet',
-  ajouterFichier: '+ Fichier',
+  ajouterFichier: 'Ajouter un fichier',
   ajouterFichierTitre: 'Ajouter un fichier',
   actionsFichier: (nom) => `Actions sur ${nom}`,
   renommerFichierTitre: 'Renommer le fichier',
@@ -717,6 +721,7 @@ export const TEXTES = {
   analyseurCapturer: 'Capturer',
   analyseurAnnuler: 'Annuler la capture',
   analyseurReglages: 'Réglages',
+  analyseurReglagesBulle: 'Réglages de la capture',
   analyseurTensionBreve: '3,3 V au plus, masse (GND) reliée.',
   analyseurEnCours: 'Capture en cours…',
   analyseurAncienne: 'Capture précédente :',
@@ -730,7 +735,7 @@ export const TEXTES = {
   analyseurZoomAvant: 'Zoom avant',
   analyseurZoomArriere: 'Zoom arrière',
   analyseurToutVoir: 'Tout voir',
-  analyseurTelecharger: 'Télécharger (CSV)',
+  analyseurTelecharger: 'Télécharger la capture (CSV)',
   analyseurChronogramme: (broche) => `${broche} : niveau de la broche au fil du temps`,
   analyseurRepereA: 'A',
   analyseurRepereB: 'B',

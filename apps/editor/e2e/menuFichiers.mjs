@@ -12,3 +12,11 @@ export const agirFichier = (page, cle, nom) =>
 // The same for a file of the board. cle: 'telecharger' or 'supprimer'.
 export const agirCarte = (page, cle, nom) =>
   agir(page, TEXTES.carteNom.actions(nom), TEXTES.carteNom[cle](nom));
+
+// Connecter or Déconnecter, in the box under the state of the board. cle:
+// 'connecter' or 'deconnecter'.
+export async function agirLiaison(page, cle) {
+  const bouton = page.getByRole('button', { name: TEXTES[cle], exact: true });
+  if (!(await bouton.isVisible())) await page.locator('.etat-carte').click();
+  await bouton.click();
+}

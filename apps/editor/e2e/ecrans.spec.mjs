@@ -11,18 +11,17 @@ const champ = (page) => page.locator('.saisie-champ');
 const NOM_LONG = 'Station météo du lycée : température, humidité et pression';
 
 const lignesConsole = (page) =>
-  page.locator('.console-sortie').evaluate((e) => (e.clientHeight - 16) / 20);
+  page.locator('.console-sortie').evaluate((e) => (e.clientHeight - 16) / 18);
 // Without the margin above the first line.
 const lignesCode = (page) =>
-  page.locator('.cm-scroller').evaluate((e) => (e.clientHeight - 16) / 24);
+  page.locator('.cm-scroller').evaluate((e) => (e.clientHeight - 8) / 22);
 
 // One line of header, nothing out of it nor over something else.
 async function verifierBandeau(page) {
   const r = await page.locator('.bandeau').evaluate((bandeau) => {
-    // The note is inside the button of the name.
-    const boites = [...bandeau.querySelectorAll('.marque, button, .etat-carte')].map((e) =>
-      e.getBoundingClientRect(),
-    );
+    const boites = [...bandeau.querySelectorAll('.marque-logo, button')]
+      .filter((e) => e.checkVisibility())
+      .map((e) => e.getBoundingClientRect());
     const projet = bandeau.querySelector('.projet').getBoundingClientRect();
     const note = bandeau.querySelector('.projet-note').getBoundingClientRect();
     return {
@@ -31,12 +30,12 @@ async function verifierBandeau(page) {
       dehors: boites.some((b) => b.left < 0 || b.right > window.innerWidth || b.width === 0),
       melees: boites.slice(1).some((b, i) => b.left < boites[i].right),
       // Every text but the name of the project shows whole.
-      coupes: [...bandeau.querySelectorAll('.projet-note, .etat-carte, .projet-actions button')]
+      coupes: [...bandeau.querySelectorAll('.projet-note, .etat-carte, .bouton')]
         .filter((e) => e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 1)
         .map((e) => e.textContent),
     };
   });
-  expect(r.hauteur).toBeLessThanOrEqual(57);
+  expect(r.hauteur).toBeLessThanOrEqual(40);
   expect(r).toMatchObject({ noteDehors: false, dehors: false, melees: false, coupes: [] });
 }
 
@@ -72,7 +71,10 @@ for (const [width, height] of [
     test('the header holds on one line, whatever the name and the state', async ({ page }) => {
       await installerFausseCarte(page, { version: 'v0.1.0', dureeFlash: 4000 });
       await page.goto('/');
-      await expect(page.locator('.projet-note')).toHaveText(TEXTES.enregistreNavigateur);
+      await expect(page.locator('.projet-note')).toHaveAttribute(
+        'data-bulle',
+        TEXTES.enregistreNavigateur,
+      );
       await verifierBandeau(page);
       await bouton(page, 'Sans titre').click();
       await page.getByRole('textbox', { name: TEXTES.nomDuProjet }).fill(NOM_LONG);
@@ -198,7 +200,7 @@ async function verifierOnglets(page) {
       cache: Math.max(zone.left - actif.left, actif.right - zone.right),
     };
   });
-  expect(r.hauteur).toBeLessThanOrEqual(60);
+  expect(r.hauteur).toBeLessThanOrEqual(34);
   expect(r.cache).toBeLessThanOrEqual(1);
   for (const nom of ['Essayer', 'Arrêter', TEXTES.envoyer]) {
     await expect(bouton(page, nom)).toBeInViewport({ ratio: 0.99 });
@@ -251,11 +253,8 @@ for (const [width, height] of [
   [1280, 620],
   [1366, 620],
 ]) {
-  for (const tailles of [
-    { gauche: 18, droite: 60 },
-    { gauche: 22, droite: 45 },
-  ]) {
-    test(`${width}×${height}, a side panel at ${tailles.droite} %: 2 lines of code, the message, the buttons`, async ({
+  for (const tailles of [{ gauche: 18 }, { gauche: 60 }]) {
+    test(`${width}×${height}, the left panel at ${tailles.gauche} %: 2 lines of code, the message, the buttons`, async ({
       page,
     }) => {
       await page.setViewportSize({ width, height });
@@ -334,7 +333,7 @@ test('names of 8 to 14 letters do not run over the actions in a narrow panel', a
     ([cle, prefs]) => localStorage.setItem(cle, prefs),
     [
       CLE_PREFERENCES,
-      JSON.stringify({ version: 1, tailles: { gauche: 18, bas: null, droite: 26 } }),
+      JSON.stringify({ version: 1, tailles: { gauche: 10, bas: null, droite: 26 } }),
     ],
   );
   const fichiers = ['main.py', 'cinq.py', 'abcde.py', 'neuf_c.py', 'onze_car.py'].concat([
@@ -353,44 +352,22 @@ test('names of 8 to 14 letters do not run over the actions in a narrow panel', a
   expect(debordent).toEqual([]);
 });
 
-// A hidden side panel leaves a margin and a border: the centre does not run
-// into the edge of the window, and its last buttons do not touch it.
-for (const width of [1280, 1840]) {
-  for (const gauche of [true, false]) {
-    for (const droite of [true, false]) {
-      for (const bas of [true, false]) {
-        const nom = `left ${gauche ? 'shown' : 'hidden'}, right ${droite ? 'shown' : 'hidden'}, console ${bas ? 'shown' : 'hidden'}`;
-        test(`${width} px, ${nom}: the centre keeps a margin from the edges of the window`, async ({
-          page,
-        }) => {
-          await page.setViewportSize({ width, height: 900 });
-          await page.addInitScript(
-            ([cle, prefs]) => localStorage.setItem(cle, prefs),
-            [CLE_PREFERENCES, JSON.stringify({ version: 1, gauche, droite, bas })],
-          );
-          await page.goto('/');
-          await expect(page.getByRole('tab', { name: 'main.py' })).toBeVisible();
-          const centre = await page.locator('#centre').boundingBox();
-          const envoyer = await bouton(page, TEXTES.envoyer).boundingBox();
-          const bords = [envoyer.x + envoyer.width];
-          if (bas) {
-            const ctrlD = await page.getByRole('button', { name: 'Ctrl-D' }).boundingBox();
-            bords.push(ctrlD.x + ctrlD.width);
-          }
-          if (!droite) {
-            expect(width - (centre.x + centre.width)).toBeGreaterThanOrEqual(16);
-            for (const bord of bords) expect(width - bord).toBeGreaterThanOrEqual(16 + 8);
-          }
-          if (!gauche) expect(centre.x).toBeGreaterThanOrEqual(16);
-          // The border of the centre marks the limit, as the edge of a panel.
-          const style = await page.locator('#centre > div').evaluate((e) => {
-            const { borderLeftWidth, borderRightWidth } = getComputedStyle(e);
-            return { borderLeftWidth, borderRightWidth };
-          });
-          expect(style.borderLeftWidth).toBe(gauche ? '0px' : '1px');
-          expect(style.borderRightWidth).toBe(droite ? '0px' : '1px');
-        });
-      }
-    }
+// Nothing lost around the code and the console.
+for (const gauche of [true, false]) {
+  for (const bas of [true, false]) {
+    const nom = `left ${gauche ? 'shown' : 'hidden'}, console ${bas ? 'shown' : 'hidden'}`;
+    test(`${nom}: the code goes to the edges of the window`, async ({ page }) => {
+      await page.setViewportSize({ width: 1280, height: 900 });
+      await page.addInitScript(
+        ([cle, prefs]) => localStorage.setItem(cle, prefs),
+        [CLE_PREFERENCES, JSON.stringify({ version: 1, gauche, bas })],
+      );
+      await page.goto('/');
+      await expect(page.getByRole('tab', { name: 'main.py' })).toBeVisible();
+      const centre = await page.locator('#centre').boundingBox();
+      expect(centre.x + centre.width).toBeCloseTo(1280, 0);
+      expect(centre.y + centre.height).toBeCloseTo(900, 0);
+      if (!gauche) expect(centre.x).toBe(0);
+    });
   }
 }

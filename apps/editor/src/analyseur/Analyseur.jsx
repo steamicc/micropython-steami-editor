@@ -20,6 +20,7 @@ import {
   pourcent,
 } from './unites.mjs';
 import { OutilsOnglet } from '../disposition/PanneauBas.jsx';
+import { BoutonIcone, Icone } from '../interface/Icone.jsx';
 import { telechargerOctets } from '../telechargement.mjs';
 import { TEXTES } from '../textes/fr.mjs';
 
@@ -38,30 +39,63 @@ function lireDeclenchement(valeur) {
   return { broche, niveau: Number(niveau) };
 }
 
-// The pins, the frequency, the duration and the trigger, then Capturer.
-// enLigne: on one row above the timing diagrams, rather than the column of the
-// empty tab.
-// onAnnuler: null while the capture cannot be stopped.
-function Reglages({
-  reglages,
-  onReglages,
+// Capturer, then what it does. onAnnuler: null while the capture cannot be stopped.
+// idNote: the note that says why it waits.
+function Capturer({
+  reglages: { broches, declenchement },
   possible,
   programme,
   enCours,
   onCapturer,
   onAnnuler,
-  enLigne,
+  idNote,
 }) {
+  return (
+    <>
+      <button
+        type="button"
+        className="bouton bouton-principal analyseur-capturer"
+        disabled={!possible || enCours || broches.length === 0}
+        aria-describedby={programme ? idNote : undefined}
+        onClick={onCapturer}
+      >
+        {TEXTES.analyseurCapturer}
+      </button>
+      {enCours && (
+        <button
+          type="button"
+          className="bouton bouton-bordure"
+          disabled={!onAnnuler}
+          onClick={() => onAnnuler()}
+        >
+          {TEXTES.analyseurAnnuler}
+        </button>
+      )}
+      <span role="status" className="analyseur-en-cours">
+        {enCours
+          ? declenchement
+            ? TEXTES.analyseurAttenteFront(declenchement.broche, declenchement.niveau)
+            : TEXTES.analyseurEnCours
+          : ''}
+      </span>
+    </>
+  );
+}
+
+const resume = ({ broches, frequence, echantillons, declenchement }) =>
+  [
+    broches.join(', '),
+    formaterFrequence(frequence),
+    formaterTemps(echantillons / frequence),
+    declenchement && TEXTES.analyseurFront(declenchement.broche, declenchement.niveau),
+  ]
+    .filter(Boolean)
+    .join(' · ');
+
+// The pins, the frequency, the duration and the trigger. enLigne: on one row above
+// the timing diagrams, rather than the column of the empty tab. children: at the end.
+function Reglages({ reglages, onReglages, enLigne, children }) {
   const { broches, frequence, echantillons, declenchement } = reglages;
-  const idNote = useId();
-  // Above the diagrams, the settings are folded into a summary (style.css): the room
-  // goes to the diagrams.
-  const [deplies, setDeplies] = useState(false);
-  const classes = [
-    'analyseur-reglages',
-    enLigne && 'analyseur-reglages-ligne',
-    deplies && 'analyseur-reglages-deplies',
-  ];
 
   function basculer(nom) {
     const cochees = BROCHES_PORT_A.map((b) => b.nom).filter((n) =>
@@ -73,29 +107,7 @@ function Reglages({
   }
 
   return (
-    <div className={classes.filter(Boolean).join(' ')}>
-      {enLigne && (
-        <div className="analyseur-resume">
-          <button
-            type="button"
-            className="bouton bouton-bordure bouton-petit"
-            aria-expanded={deplies}
-            onClick={() => setDeplies(!deplies)}
-          >
-            {TEXTES.analyseurReglages}
-          </button>
-          <span className="analyseur-resume-texte">
-            {[
-              broches.join(', '),
-              formaterFrequence(frequence),
-              formaterTemps(echantillons / frequence),
-              declenchement && TEXTES.analyseurFront(declenchement.broche, declenchement.niveau),
-            ]
-              .filter(Boolean)
-              .join(' · ')}
-          </span>
-        </div>
-      )}
+    <div className={enLigne ? 'analyseur-reglages analyseur-reglages-ligne' : 'analyseur-reglages'}>
       <fieldset className="analyseur-broches">
         <legend>{TEXTES.analyseurBroches}</legend>
         <div className="analyseur-cases">
@@ -161,41 +173,17 @@ function Reglages({
             )}
           </select>
         </label>
-        <button
-          type="button"
-          className="bouton bouton-principal analyseur-capturer"
-          disabled={!possible || enCours || broches.length === 0}
-          aria-describedby={programme ? idNote : undefined}
-          onClick={onCapturer}
-        >
-          {TEXTES.analyseurCapturer}
-        </button>
-        {enCours && (
-          <button
-            type="button"
-            className="bouton bouton-bordure"
-            disabled={!onAnnuler}
-            onClick={() => onAnnuler()}
-          >
-            {TEXTES.analyseurAnnuler}
-          </button>
-        )}
-        <span role="status" className="analyseur-en-cours">
-          {enCours
-            ? declenchement
-              ? TEXTES.analyseurAttenteFront(declenchement.broche, declenchement.niveau)
-              : TEXTES.analyseurEnCours
-            : ''}
-        </span>
+        {children}
       </div>
-      {programme && (
-        <p className="fichier-carte-note" id={idNote}>
-          {TEXTES.analyseurProgrammeTourne}
-        </p>
-      )}
     </div>
   );
 }
+
+const Note = ({ id }) => (
+  <p className="fichier-carte-note" id={id}>
+    {TEXTES.analyseurProgrammeTourne}
+  </p>
+);
 
 function Vide(props) {
   return (
@@ -204,7 +192,10 @@ function Vide(props) {
         <h2>{TEXTES.analyseurVideTitre}</h2>
         <p className="analyseur-vide-texte">{TEXTES.analyseurVideTexte}</p>
         <p className="analyseur-tension">{TEXTES.analyseurTension}</p>
-        <Reglages {...props} enLigne={false} />
+        <Reglages {...props}>
+          <Capturer {...props} />
+        </Reglages>
+        {props.programme && <Note id={props.idNote} />}
         <p>{TEXTES.analyseurProgramme}</p>
       </div>
     </div>
@@ -348,7 +339,7 @@ function Mesures({ capture, vue, onTouche }) {
           ))}
         </>
       )}
-      <span className="analyseur-aide">{TEXTES.analyseurAide}</span>
+      {!mesures && <span className="analyseur-aide">{TEXTES.analyseurAide}</span>}
     </div>
   );
 }
@@ -375,6 +366,10 @@ export function Analyseur({
   const [vue, setVue] = useState(toutVoir);
   if (vue.capture !== capture) setVue(toutVoir);
   const outils = useContext(OutilsOnglet);
+  // Folded, the settings are in short on their button: the room goes to the diagrams.
+  const [deplies, setDeplies] = useState(false);
+  const idNote = useId();
+  const idReglages = useId();
 
   const proprietes = {
     reglages,
@@ -384,6 +379,7 @@ export function Analyseur({
     enCours,
     onCapturer: () => analyseur.capturer(reglages),
     onAnnuler,
+    idNote,
   };
   if (!capture) return <Vide {...proprietes} />;
 
@@ -409,61 +405,54 @@ export function Analyseur({
     });
   }
 
-  // Zoom and download on the row of the tabs (PanneauBas), as the tools of the
-  // console: the timing diagrams keep the height.
+  // On the row of the tabs (PanneauBas), as the tools of the console: the timing
+  // diagrams keep the height.
   const barre = (
     <div className="analyseur-outils">
+      <button
+        type="button"
+        className="bouton bouton-bordure analyseur-resume"
+        aria-label={`${TEXTES.analyseurReglages} : ${resume(reglages)}`}
+        aria-expanded={deplies}
+        aria-controls={idReglages}
+        data-bulle={TEXTES.analyseurReglagesBulle}
+        onClick={() => setDeplies(!deplies)}
+      >
+        <Icone nom="reglages" />
+        <span>{resume(reglages)}</span>
+      </button>
+      <Capturer {...proprietes} />
       <div role="group" aria-label={TEXTES.analyseurZoom} className="analyseur-zoom">
-        <button
-          type="button"
-          className="bouton bouton-bordure bouton-petit analyseur-zoom-bouton"
-          aria-label={TEXTES.analyseurZoomArriere}
+        <BoutonIcone
+          icone="zoomArriere"
+          nom={TEXTES.analyseurZoomArriere}
           disabled={entiere}
           onClick={() => setVue({ ...vue, ...zoomer(vue, 2, centre, n) })}
-        >
-          −
-        </button>
-        <button
-          type="button"
-          className="bouton bouton-bordure bouton-petit analyseur-zoom-bouton"
-          aria-label={TEXTES.analyseurZoomAvant}
+        />
+        <BoutonIcone
+          icone="zoomAvant"
+          nom={TEXTES.analyseurZoomAvant}
           disabled={largeurMin}
           onClick={() => setVue({ ...vue, ...avant })}
-        >
-          +
-        </button>
-        <button
-          type="button"
-          className="bouton bouton-bordure bouton-petit"
+        />
+        <BoutonIcone
+          icone="toutVoir"
+          nom={TEXTES.analyseurToutVoir}
           disabled={entiere}
           onClick={() => setVue({ ...vue, de: 0, a: n })}
-        >
-          {TEXTES.analyseurToutVoir}
-        </button>
+        />
       </div>
-      <button type="button" className="bouton bouton-bordure bouton-petit" onClick={telecharger}>
-        {TEXTES.analyseurTelecharger}
-      </button>
+      <BoutonIcone icone="enregistrer" nom={TEXTES.analyseurTelecharger} onClick={telecharger} />
     </div>
   );
 
   return (
     <div className="analyseur">
       {outils ? createPortal(barre, outils) : barre}
-      <Reglages {...proprietes} enLigne />
-      <div className="analyseur-bandeau">
-        <span>
-          {(enCours || ancienne) && <strong>{TEXTES.analyseurAncienne} </strong>}
-          {TEXTES.analyseurBilan(
-            n.toLocaleString('fr-FR'),
-            formaterFrequence(capture.frequence),
-            formaterTemps(n / capture.frequence),
-          )}
-          {capture.declenchement &&
-            ` ${TEXTES.analyseurDepart(capture.declenchement.broche, capture.declenchement.niveau)}`}
-        </span>
-        <span className="analyseur-tension-breve">{TEXTES.analyseurTensionBreve}</span>
+      <div id={idReglages} hidden={!deplies}>
+        {deplies && <Reglages {...proprietes} enLigne />}
       </div>
+      {programme && <Note id={idNote} />}
       <div className={enCours ? 'analyseur-trace analyseur-trace-ancienne' : 'analyseur-trace'}>
         <div className="analyseur-graduation" aria-hidden="true">
           {graduations(vue, capture.frequence).map((t, k) => (
@@ -482,6 +471,19 @@ export function Analyseur({
           ))}
         </div>
         <Mesures capture={capture} vue={vue} onTouche={deplacerRepere} />
+        <div className="analyseur-bandeau">
+          <span>
+            {(enCours || ancienne) && <strong>{TEXTES.analyseurAncienne} </strong>}
+            {TEXTES.analyseurBilan(
+              n.toLocaleString('fr-FR'),
+              formaterFrequence(capture.frequence),
+              formaterTemps(n / capture.frequence),
+            )}
+            {capture.declenchement &&
+              ` ${TEXTES.analyseurDepart(capture.declenchement.broche, capture.declenchement.niveau)}`}
+          </span>
+          <span className="analyseur-tension-breve">{TEXTES.analyseurTensionBreve}</span>
+        </div>
       </div>
     </div>
   );

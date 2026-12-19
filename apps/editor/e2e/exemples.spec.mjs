@@ -264,7 +264,7 @@ for (const [width, height] of [
   [1280, 800],
   [700, 800],
 ]) {
-  test(`${width} px: targets of 36 px, nothing cut, the search always in view`, async ({
+  test(`${width} px: targets of 28 px, nothing cut, the search always in view`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height });
@@ -284,7 +284,7 @@ for (const [width, height] of [
       const ids = [...document.querySelectorAll('[id]')].map((x) => x.id);
       return {
         basses: [...e.querySelectorAll('button, input')].filter(
-          (b) => b.getBoundingClientRect().height < 36,
+          (b) => b.getBoundingClientRect().height < 28,
         ).length,
         coupes: [...e.querySelectorAll('button')]
           .filter((b) => b.scrollWidth > b.clientWidth || b.scrollHeight > b.clientHeight + 1)

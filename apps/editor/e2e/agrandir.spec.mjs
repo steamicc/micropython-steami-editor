@@ -12,7 +12,6 @@ const agrandir = (page) => bouton(page, TEXTES.panneauBasAgrandir);
 const reduire = (page) => bouton(page, TEXTES.panneauBasReduire);
 const code = (page) => page.locator('.editeur-projet .cm-content');
 const gauche = (page) => page.getByRole('complementary', { name: TEXTES.panneauFichiers });
-const droite = (page) => page.getByRole('region', { name: TEXTES.carte, exact: true });
 const sortie = (page) => page.getByRole('region', { name: TEXTES.consoleSortie });
 const stockees = (page) => page.evaluate((cle) => localStorage.getItem(cle), CLE_PREFERENCES);
 const boites = (page) =>
@@ -42,7 +41,6 @@ for (const width of [1280, 1000, 700]) {
     await agrandir(page).click();
     await expect(code(page)).toBeHidden();
     await expect(gauche(page)).toBeHidden();
-    await expect(droite(page)).toBeHidden();
     await expect(bouton(page, TEXTES.panneauGauche)).toHaveAttribute('aria-pressed', 'false');
     const bas = await page.locator('.panneau-bas').boundingBox();
     expect(bas.height).toBeGreaterThan(500);
@@ -86,14 +84,11 @@ test('a program tried and stopped from the enlarged console', async ({ page }) =
 
 test('a panel asked for from the header ends the enlarged one', async ({ page }) => {
   await ouvrir(page, 1280);
-  const prefs = await stockees(page);
   await agrandir(page).click();
-  await bouton(page, TEXTES.panneauDroite).click();
-  await expect(droite(page)).toBeVisible();
+  await bouton(page, TEXTES.panneauGauche).click();
   await expect(gauche(page)).toBeVisible();
   await expect(code(page)).toBeVisible();
-  const { droite: montree } = JSON.parse((await stockees(page)) ?? prefs);
-  expect(montree).toBe(true);
+  expect(JSON.parse(await stockees(page))?.gauche ?? true).toBe(true);
 
   // In a narrow window, it opens over the code.
   await page.setViewportSize({ width: 700, height: 800 });
@@ -115,19 +110,19 @@ test('an example tried with the bottom panel enlarged', async ({ page }) => {
 });
 
 for (const width of [1280, 1000, 700]) {
-  test(`${width} px: that a program runs is written twice, and told once`, async ({ page }) => {
+  test(`${width} px: that a program runs is written once, and told once`, async ({ page }) => {
     await ouvrir(page, width);
     await code(page).fill("while True: print('tour')");
     await bouton(page, 'Essayer').click();
     await expect(sortie(page)).toContainText('tour');
     const ecrits = await page.evaluate(() =>
       [...document.querySelectorAll('.application *')]
-        .filter((e) => !e.children.length || e.matches('.etat-carte'))
+        .filter((e) => !e.children.length)
         .filter((e) => /programme en cours/i.test(e.textContent))
         .filter((e) => !e.closest('.sr-seul') && e.checkVisibility())
         .map((e) => e.className),
     );
-    expect(ecrits).toEqual([expect.stringContaining('etat-carte'), 'console-note']);
+    expect(ecrits).toEqual(['etat-carte-texte']);
     await expect(page.locator('.messages-ligne[aria-live] .sr-seul')).toHaveText(
       'Programme en cours.',
     );
@@ -135,9 +130,18 @@ for (const width of [1280, 1000, 700]) {
 }
 
 test('the tabs of the files: the active one whole, a side with more fades', async ({ page }) => {
-  const noms = ['main.py', 'capteurs.py', 'affichage.py', 'mesures.py', 'reglages.json'];
+  const noms = [
+    'main.py',
+    'capteurs.py',
+    'affichage.py',
+    'mesures.py',
+    'boussole.py',
+    'lumiere.py',
+    'alarme.py',
+    'reglages.json',
+  ];
   const fichiers = noms.map((nom) => ({ nom, contenu: '' }));
-  await ouvrir(page, 1280, { adresse: `/#${await encoderPartage({ nom: 'N', fichiers })}` });
+  await ouvrir(page, 700, { adresse: `/#${await encoderPartage({ nom: 'N', fichiers })}` });
   const rangee = page.getByRole('tablist', { name: TEXTES.fichiersOuverts });
   // [more before, more after], then whether the active tab is out of the fades.
   const etat = () =>

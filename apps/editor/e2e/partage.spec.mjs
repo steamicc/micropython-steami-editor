@@ -31,7 +31,7 @@ async function remplacer(page, texte) {
 }
 
 async function ajouterFichier(page, nom) {
-  await page.getByRole('button', { name: '+ Fichier' }).click();
+  await page.getByRole('button', { name: TEXTES.ajouterFichier }).click();
   await page.getByRole('textbox', { name: 'Nom du fichier' }).fill(nom);
   await page.getByRole('textbox', { name: 'Nom du fichier' }).press('Enter');
   await expect(page.getByRole('tab', { name: nom })).toBeVisible();
@@ -609,11 +609,11 @@ test('in the list, Cancel gives the focus back to the Delete button of the row',
 test('a 51st file is refused with a clear message', async ({ page }) => {
   await ouvrirPage(page);
   for (let i = 1; i < 50; i += 1) {
-    await page.getByRole('button', { name: '+ Fichier' }).click();
+    await page.getByRole('button', { name: TEXTES.ajouterFichier }).click();
     await page.getByRole('textbox', { name: 'Nom du fichier' }).fill(`f${i}.py`);
     await page.getByRole('textbox', { name: 'Nom du fichier' }).press('Enter');
   }
-  await page.getByRole('button', { name: '+ Fichier' }).click();
+  await page.getByRole('button', { name: TEXTES.ajouterFichier }).click();
   await page.getByRole('textbox', { name: 'Nom du fichier' }).fill('trop.py');
   await page.getByRole('textbox', { name: 'Nom du fichier' }).press('Enter');
   await expect(page.getByRole('dialog')).toContainText(TEXTES.erreurTropDeFichiers);

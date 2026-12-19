@@ -1,4 +1,5 @@
 import { useEffect, useImperativeHandle, useRef, useState } from 'react';
+import { BoutonIcone } from '../interface/Icone.jsx';
 import { TEXTES } from '../textes/fr.mjs';
 import {
   depuisDonnees,
@@ -317,7 +318,7 @@ export function ActionsProjet({
   }
 
   // A data file is added to the current project, like a file made with
-  // « + Fichier »: the project checks the name, the duplicates and the count.
+  // « Ajouter un fichier »: the project checks the name, the duplicates and the count.
   async function ajouterDonnees(fichier) {
     try {
       verifierTaille(fichier.name, fichier.size);
@@ -399,38 +400,33 @@ export function ActionsProjet({
   return (
     <>
       <nav className="projet-actions" aria-label={TEXTES.projetActions}>
-        <button
-          type="button"
-          className="bouton bouton-discret"
+        <BoutonIcone
+          icone="nouveau"
+          nom={TEXTES.nouveau}
+          bulle={TEXTES.nouveauBulle}
           disabled={sansProjet}
           onClick={() => changer((options) => creerEtOuvrir(undefined, options))}
-        >
-          {TEXTES.nouveau}
-        </button>
-        <button
-          type="button"
-          className="bouton bouton-discret"
+        />
+        <BoutonIcone
+          icone="ouvrir"
+          nom={TEXTES.ouvrir}
+          bulle={TEXTES.ouvrirBulle}
           disabled={sansProjet}
           onClick={() => setListe(true)}
-        >
-          {TEXTES.ouvrir}
-        </button>
-        <button
-          type="button"
-          className="bouton bouton-discret"
+        />
+        <BoutonIcone
+          icone="enregistrer"
+          nom={TEXTES.enregistrer}
+          bulle={TEXTES.enregistrerBulle}
           disabled={sansProjet}
           onClick={() => telecharger(projet)}
-        >
-          {TEXTES.enregistrer}
-        </button>
-        <button
-          type="button"
-          className="bouton bouton-bordure"
+        />
+        <BoutonIcone
+          icone="partager"
+          nom={TEXTES.partagerLien}
           disabled={sansProjet}
           onClick={partager}
-        >
-          {TEXTES.partagerLien}
-        </button>
+        />
       </nav>
       {liste && (
         <ListeProjets

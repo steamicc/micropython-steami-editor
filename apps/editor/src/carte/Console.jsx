@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { texteConsole } from '@steamicc/board-connection/deroulement';
 import { OutilsOnglet } from '../disposition/PanneauBas.jsx';
 import { EncartErreur } from '../erreurs/EncartErreur.jsx';
+import { BoutonIcone } from '../interface/Icone.jsx';
 import { TEXTES } from '../textes/fr.mjs';
 import { Saisie } from './Saisie.jsx';
 
@@ -52,17 +53,8 @@ export function Console({
   const outils = useContext(OutilsOnglet);
   const entete = (
     <div className="console-entete">
-      <span className="console-note">
-        {cache ? TEXTES.consoleEnPause : enCours && TEXTES.consoleProgramme}
-      </span>
-      <button
-        type="button"
-        className="bouton bouton-discret bouton-petit"
-        aria-label={TEXTES.consoleEffacerNom}
-        onClick={onEffacer}
-      >
-        {TEXTES.consoleEffacer}
-      </button>
+      <span className="console-note">{cache && TEXTES.consoleEnPause}</span>
+      <BoutonIcone icone="effacer" nom={TEXTES.consoleEffacerNom} onClick={onEffacer} />
     </div>
   );
   return (

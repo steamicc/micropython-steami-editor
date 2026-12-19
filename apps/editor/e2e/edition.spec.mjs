@@ -4,7 +4,6 @@ import { agirFichier } from './menuFichiers.mjs';
 
 const BOUTON_GAUCHE = 'Afficher ou masquer le panneau de gauche';
 const BOUTON_BAS = 'Afficher ou masquer le panneau du bas';
-const BOUTON_DROITE = 'Afficher ou masquer le panneau de droite';
 const LECTURE_SEULE = TEXTES.projetOuvertAilleurs;
 const ENREGISTRE = 'Enregistré dans ce navigateur seulement';
 
@@ -26,7 +25,7 @@ async function remplacer(page, texte) {
 }
 
 async function ajouterFichier(page, nom) {
-  await page.getByRole('button', { name: '+ Fichier' }).click();
+  await page.getByRole('button', { name: TEXTES.ajouterFichier }).click();
   await page.getByRole('textbox', { name: 'Nom du fichier' }).fill(nom);
   await page.getByRole('textbox', { name: 'Nom du fichier' }).press('Enter');
 }
@@ -85,7 +84,7 @@ test.describe('one page', () => {
   test('a data file: accepted, without the colours of Python', async ({ page }) => {
     const champ = page.getByRole('textbox', { name: 'Nom du fichier' });
     const couleurs = page.locator('.cm-line span[class]');
-    await page.getByRole('button', { name: '+ Fichier' }).click();
+    await page.getByRole('button', { name: TEXTES.ajouterFichier }).click();
     await champ.fill('projet.json');
     await champ.press('Enter');
     await expect(page.getByRole('dialog')).toContainText(TEXTES.erreurNomReserve);
@@ -132,7 +131,7 @@ test.describe('one page', () => {
   });
 
   test('an invalid or duplicate name shows its error under the field', async ({ page }) => {
-    await page.getByRole('button', { name: '+ Fichier' }).click();
+    await page.getByRole('button', { name: TEXTES.ajouterFichier }).click();
     const champ = page.getByRole('textbox', { name: 'Nom du fichier' });
     await champ.fill('mon fichier.py');
     await champ.press('Enter');
@@ -195,8 +194,6 @@ test.describe('one page', () => {
     await page.getByRole('button', { name: BOUTON_GAUCHE }).click();
     await page.getByRole('button', { name: BOUTON_BAS }).click();
     await page.getByRole('button', { name: BOUTON_BAS }).click();
-    await page.getByRole('button', { name: BOUTON_DROITE }).click();
-    await page.getByRole('button', { name: BOUTON_DROITE }).click();
     await expect(code(page)).toHaveText('abcdef');
 
     await code(page).click();
@@ -219,13 +216,12 @@ test.describe('one page', () => {
     );
   });
 
-  test('Ctrl+B, Ctrl+J and Ctrl+Alt+B work with the focus in the editor', async ({ page }) => {
+  test('Ctrl+B and Ctrl+J work with the focus in the editor', async ({ page }) => {
     await code(page).click();
     await page.keyboard.type('x');
     for (const [touche, nom] of [
       ['Control+b', BOUTON_GAUCHE],
       ['Control+j', BOUTON_BAS],
-      ['Control+Alt+b', BOUTON_DROITE],
     ]) {
       const bouton = page.getByRole('button', { name: nom });
       await page.keyboard.press(touche);
@@ -319,7 +315,7 @@ test.describe('one page', () => {
   });
 
   test('a refused name keeps the dialog open', async ({ page }) => {
-    await page.getByRole('button', { name: '+ Fichier' }).click();
+    await page.getByRole('button', { name: TEXTES.ajouterFichier }).click();
     const champ = page.getByRole('textbox', { name: 'Nom du fichier' });
     await champ.fill('1mauvais.py');
     await champ.press('Enter');
@@ -368,6 +364,9 @@ test.describe('one page', () => {
   test('the exit hint takes no room when it appears', async ({ page }) => {
     const avant = await page.locator('.code').boundingBox();
     await code(page).click();
+    // Only for who may be caught: after Tab.
+    await expect(page.locator('#code-aide')).toBeHidden();
+    await page.keyboard.press('Tab');
     await expect(page.locator('#code-aide')).toBeVisible();
     const apres = await page.locator('.code').boundingBox();
     expect(apres.height).toBe(avant.height);
@@ -412,7 +411,7 @@ test.describe('one page', () => {
     const texte = await code(page).textContent();
     await page.keyboard.type('plus rien');
     await expect(code(page)).toHaveText(texte);
-    await expect(page.getByRole('button', { name: '+ Fichier' })).toBeDisabled();
+    await expect(page.getByRole('button', { name: TEXTES.ajouterFichier })).toBeDisabled();
     await expect(page.getByRole('button', { name: 'Recharger le projet' })).toBeVisible();
     // The way out of the conflict cannot be closed away.
     await expect(
@@ -440,7 +439,7 @@ test('a second page is read-only: typing changes nothing', async ({ context }) =
   await expect(seconde.locator('#code-aide')).toHaveText(TEXTES.aideCodeLectureSeule);
   // Still reachable with the keyboard, to read and select the code.
   await expect(code(seconde)).toHaveAttribute('tabindex', '0');
-  await expect(seconde.getByRole('button', { name: '+ Fichier' })).toBeDisabled();
+  await expect(seconde.getByRole('button', { name: TEXTES.ajouterFichier })).toBeDisabled();
   const menu = seconde.getByRole('button', { name: TEXTES.actionsFichier('a.py') });
   await expect(menu).toBeDisabled();
   await menu.click({ force: true });

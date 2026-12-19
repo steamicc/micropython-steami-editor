@@ -2,7 +2,6 @@ import { expect, test } from '@playwright/test';
 
 const BOUTON_GAUCHE = 'Afficher ou masquer le panneau de gauche';
 const BOUTON_BAS = 'Afficher ou masquer le panneau du bas';
-const BOUTON_DROITE = 'Afficher ou masquer le panneau de droite';
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/');
@@ -12,20 +11,12 @@ test.beforeEach(async ({ page }) => {
   await expect(page.getByRole('tab', { name: 'Fichiers' })).toBeVisible();
 });
 
-test('the header shows STeaMi and Python', async ({ page }) => {
-  const bandeau = page.locator('header');
-  await expect(bandeau).toContainText('STeaMi');
-  await expect(bandeau).toContainText('Python');
+test('the header shows the logo of STeaMi Python', async ({ page }) => {
+  await expect(page.locator('header').getByRole('img', { name: 'STeaMi Python' })).toBeVisible();
 });
 
-test('the footer shows the version and that the editor is preliminary', async ({ page }) => {
-  const pied = page.locator('footer');
-  await expect(pied).toContainText(/version \S+/);
-  await expect(pied).toContainText('version préliminaire : référence et simulateur arrivent');
-});
-
-test('the three panels are visible at the start', async ({ page }) => {
-  for (const nom of [BOUTON_GAUCHE, BOUTON_BAS, BOUTON_DROITE]) {
+test('the two panels are visible at the start', async ({ page }) => {
+  for (const nom of [BOUTON_GAUCHE, BOUTON_BAS]) {
     await expect(page.getByRole('button', { name: nom })).toHaveAttribute('aria-pressed', 'true');
   }
   await expect(page.getByRole('tab', { name: 'Fichiers' })).toBeVisible();
@@ -47,14 +38,11 @@ test('a click on the left button hides the panel, and it stays hidden after a re
 test('the keyboard shortcuts toggle the panels', async ({ page }) => {
   const gauche = page.getByRole('button', { name: BOUTON_GAUCHE });
   const bas = page.getByRole('button', { name: BOUTON_BAS });
-  const droite = page.getByRole('button', { name: BOUTON_DROITE });
 
   await page.keyboard.press('Control+b');
   await expect(gauche).toHaveAttribute('aria-pressed', 'false');
   await page.keyboard.press('Control+j');
   await expect(bas).toHaveAttribute('aria-pressed', 'false');
-  await page.keyboard.press('Control+Alt+b');
-  await expect(droite).toHaveAttribute('aria-pressed', 'false');
   await page.keyboard.press('Control+b');
   await expect(gauche).toHaveAttribute('aria-pressed', 'true');
 });
@@ -73,19 +61,13 @@ test('the page title comes from the interface strings', async ({ page }) => {
   await expect(page).toHaveTitle('STeaMi Python : éditeur MicroPython');
 });
 
-test('each layout button names its shortcut in its title', async ({ page }) => {
-  await expect(page.getByRole('button', { name: BOUTON_GAUCHE })).toHaveAttribute(
-    'title',
-    /Ctrl\+B/,
-  );
-  await expect(page.getByRole('button', { name: BOUTON_BAS })).toHaveAttribute(
-    'title',
-    'Panneau du bas (Ctrl+J)',
-  );
-  await expect(page.getByRole('button', { name: BOUTON_DROITE })).toHaveAttribute(
-    'title',
-    /Ctrl\+Alt\+B/,
-  );
+test('each layout button names its shortcut in its tooltip', async ({ page }) => {
+  for (const [nom, raccourci] of [
+    [BOUTON_GAUCHE, /Ctrl\+B/],
+    [BOUTON_BAS, /Ctrl\+J/],
+  ]) {
+    await expect(page.getByRole('button', { name: nom })).toHaveAttribute('data-bulle', raccourci);
+  }
 });
 
 test('the page makes no request outside its own origin', async ({ page, baseURL }) => {
