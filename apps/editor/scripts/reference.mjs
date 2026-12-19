@@ -1,0 +1,153 @@
+// Puts in public/reference/ (not versioned, .gitignore) the API of the pinned
+// firmware, read by the completion, the help and the « Référence » tab
+// (src/reference/modele.mjs), and checks our cards against it: the build fails on
+// a card that names something this firmware does not have.
+// - api.json: steami-api-<version>.json of the release of
+//   steamicc/micropython-steami-lib pinned in epinglage/firmware.json, as it is. Its
+//   sha256 comes from the SHA256SUMS of this release (scripts/bibliotheques.mjs);
+// - marque.json: the pin it comes from, and its sha256.
+// Usage: node reference.mjs [--api <file>] [--verifier]
+// --api checks the cards against this file: nothing is downloaded nor written.
+// --verifier also asks each page of the wiki that the cards name.
+import { readFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { FICHES, PHRASES_COMMUNES } from '../src/reference/phrases.mjs';
+import { sommesDeLaRelease, urlFichier } from './bibliotheques.mjs';
+import { controlerReference } from './controle-reference.mjs';
+import { URL_WIKI, verifierPages } from './pages-exemples.mjs';
+import {
+  empreinte,
+  lireEpinglage,
+  lireSiPresent,
+  remplacerDossier,
+  telecharger,
+  texteJson,
+} from './telecharger-firmware.mjs';
+
+const RACINE = join(dirname(fileURLToPath(import.meta.url)), '..');
+const FORMAT_API = 1;
+
+// The pages of the wiki that the cards use and that no example names.
+const AUTRES_PAGES = [`${URL_WIKI}/communication/radio-bluetooth`];
+
+export const nomApi = (version) => `steami-api-${version}.json`;
+
+// The addresses that a card may use, from pages-exemples.json: a page alone, or
+// with an anchor that an example uses.
+export function pagesConnues(exemples) {
+  const urls = Object.values(exemples).map((e) => e.url);
+  return new Set([...urls, ...urls.map((u) => u.split('#')[0]), ...AUTRES_PAGES]);
+}
+
+// version: the expected one, or null for any.
+function lireApi(octets, version) {
+  let api;
+  try {
+    api = JSON.parse(octets.toString('utf8'));
+  } catch {
+    throw new Error('API file: not JSON');
+  }
+  if (api?.format !== FORMAT_API) {
+    throw new Error(`API file: format ${api?.format}, ${FORMAT_API} expected`);
+  }
+  if (version && api.version !== version) {
+    throw new Error(`API file: made for ${api.version}, not for ${version}`);
+  }
+  if (!api.modules || typeof api.modules !== 'object') throw new Error('API file: no modules');
+  return api;
+}
+
+function controler(donnees) {
+  const problemes = controlerReference(donnees);
+  if (problemes.length > 0) {
+    throw new Error(`src/reference/phrases.mjs does not fit the API:\n${problemes.join('\n')}`);
+  }
+}
+
+// The api.json of the folder when it is the one of this pin, or null.
+async function dejaPrise(dossier, { version, sha256 }) {
+  const octets = await lireSiPresent(join(dossier, 'api.json'));
+  const marque = await lireSiPresent(join(dossier, 'marque.json'));
+  if (!octets || !marque) return null;
+  const attendue = texteJson({ version, firmware: sha256, api: empreinte(octets) });
+  return marque.equals(Buffer.from(attendue)) ? octets : null;
+}
+
+// epinglage: the pinned firmware (firmware.json). Returns { telecharge }. Throws
+// when the download fails, or when the file or a card is refused (the folder is
+// left as it was). The cards are checked each time: they change without the pin.
+export async function preparerReference({
+  epinglage,
+  dossier,
+  pages,
+  fiches = FICHES,
+  communes = PHRASES_COMMUNES,
+  recuperer = fetch,
+  journal = () => {},
+  ecrire,
+}) {
+  const pin = lireEpinglage(epinglage);
+  const nom = nomApi(pin.version);
+  const present = await dejaPrise(dossier, pin);
+  let octets = present;
+  if (!present) {
+    const options = { recuperer, journal };
+    const attendue = (await sommesDeLaRelease(pin, options)).get(nom);
+    if (!attendue) throw new Error(`${nom}: not in the SHA256SUMS of ${pin.version}`);
+    octets = await telecharger(urlFichier(pin.version, nom), attendue, nom, options);
+  }
+  controler({ fiches, communes, pages, api: lireApi(octets, pin.version) });
+  if (!present) {
+    const marque = { version: pin.version, firmware: pin.sha256, api: empreinte(octets) };
+    await remplacerDossier(
+      dossier,
+      { 'api.json': octets, 'marque.json': texteJson(marque) },
+      ecrire,
+    );
+  }
+  journal(`${nom}: ${present ? 'already there, ' : ''}sha256 and ${fiches.length} cards checked`);
+  return { telecharge: !present };
+}
+
+export function lireArguments(argv) {
+  const options = { verifier: false, api: null };
+  for (let i = 0; i < argv.length; i += 1) {
+    if (argv[i] === '--verifier') options.verifier = true;
+    else if (argv[i] === '--api' && argv[i + 1] !== undefined) options.api = argv[++i];
+    else throw new Error(`unknown or incomplete option ${argv[i]}`);
+  }
+  return options;
+}
+
+const lireJson = async (nom) => JSON.parse(await readFile(join(RACINE, 'epinglage', nom), 'utf8'));
+
+async function principal(argv) {
+  const options = lireArguments(argv);
+  const journal = (ligne) => console.log(`reference: ${ligne}`);
+  const pages = pagesConnues(await lireJson('pages-exemples.json'));
+  if (options.api) {
+    const api = lireApi(await readFile(options.api), null);
+    controler({ fiches: FICHES, communes: PHRASES_COMMUNES, pages, api });
+    journal(`${FICHES.length} cards checked against ${options.api}`);
+  } else {
+    await preparerReference({
+      epinglage: await lireJson('firmware.json'),
+      dossier: join(RACINE, 'public', 'reference'),
+      pages,
+      journal,
+    });
+  }
+  if (options.verifier) {
+    const avecPage = FICHES.filter((f) => f.page);
+    await verifierPages(Object.fromEntries(avecPage.map((f) => [f.id, { url: f.page }])));
+    journal('every page of the wiki answers');
+  }
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+  principal(process.argv.slice(2)).catch((err) => {
+    console.error(`reference: ${err.message}`);
+    process.exit(1);
+  });
+}

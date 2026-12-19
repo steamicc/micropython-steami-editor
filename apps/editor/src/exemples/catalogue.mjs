@@ -76,7 +76,8 @@ const exempleValide = (d, id) =>
   estListe(d.fichiers, (f) => estRempli(f?.nom) && estTexte(f.contenu)) &&
   d.fichiers.some((f) => f.nom === FICHIER_PRINCIPAL);
 
-function normaliser(texte) {
+// The form compared by the searches: no accents, no case. Also for the reference.
+export function normaliser(texte) {
   return String(texte ?? '')
     .normalize('NFD')
     .replace(/\p{M}/gu, '')

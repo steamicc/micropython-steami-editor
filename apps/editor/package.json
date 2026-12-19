@@ -6,8 +6,8 @@
   "license": "GPL-3.0-or-later",
   "type": "module",
   "scripts": {
-    "dev": "node scripts/telecharger-firmware.mjs && node scripts/bibliotheques.mjs && node scripts/exemples.mjs && vite",
-    "build": "node scripts/telecharger-firmware.mjs && node scripts/bibliotheques.mjs && node scripts/exemples.mjs && vite build",
+    "dev": "node scripts/telecharger-firmware.mjs && node scripts/bibliotheques.mjs && node scripts/exemples.mjs && node scripts/reference.mjs && vite",
+    "build": "node scripts/telecharger-firmware.mjs && node scripts/bibliotheques.mjs && node scripts/exemples.mjs && node scripts/reference.mjs && vite build",
     "preview": "vite preview",
     "test:e2e": "playwright test"
   },
