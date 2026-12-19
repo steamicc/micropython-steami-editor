@@ -528,10 +528,13 @@ function simuler(options) {
     if (manque) return finir('', ERREUR_PYTHON.replace(/ZeroDiv.*/, manque));
     const lu = /print\(open\('([^']+)'\)\.read\(\)\)/.exec(code)?.[1];
     if (lu && contenuDe(lu) === undefined) return finir('', erreurOS('[Errno 2] ENOENT'));
-    const sortie = ajout + imprime(code) + (lu ? `${contenuDe(lu)}\r\n` : '');
+    const imprimee = imprime(code) + (lu ? `${contenuDe(lu)}\r\n` : '');
+    const sortie = ajout + imprimee;
     if (code.includes('while True')) {
       mode = 'execution';
-      const tour = () => emettre(sortie);
+      // Once, as if the program already ran: the page says so a little before.
+      emettre(ajout);
+      const tour = () => emettre(imprimee);
       tour();
       boucle = setInterval(tour, 20);
       return undefined;
