@@ -4,6 +4,7 @@ import { expect, test } from '@playwright/test';
 import { encoderPartage } from '../src/projet/partage.mjs';
 import { TEXTES } from '../src/textes/fr.mjs';
 import { installerFausseCarte } from './fausseCarte.mjs';
+import { agirFichier } from './menuFichiers.mjs';
 
 const T = TEXTES.erreurs;
 const bouton = (page, name) => page.getByRole('button', { name, exact: true });
@@ -190,7 +191,7 @@ test('the file changed since the run: no error, whatever is gone', async ({ page
   );
   await expect(ligneRouge(page)).toHaveCount(0);
   // The file is gone: the explanation stays, its button goes.
-  await bouton(page, 'Supprimer capteurs.py').click();
+  await agirFichier(page, 'supprimer', 'capteurs.py');
   await bouton(page.getByRole('dialog'), TEXTES.supprimer).click();
   await expect(page.getByRole('tab', { name: 'capteurs.py' })).toHaveCount(0);
   await expect(encart(page)).toContainText(T.zero.titre);

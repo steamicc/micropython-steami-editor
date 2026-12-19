@@ -5,6 +5,7 @@ import { unzipSync } from 'fflate';
 import { readFile } from 'node:fs/promises';
 import { TEXTES } from '../src/textes/fr.mjs';
 import { installerFausseCarte } from './fausseCarte.mjs';
+import { agirCarte } from './menuFichiers.mjs';
 
 const bouton = (page, name) => page.getByRole('button', { name, exact: true });
 const sortie = (page) => page.getByRole('region', { name: 'Sortie du programme' });
@@ -193,7 +194,7 @@ test.describe('Envoyer', () => {
     await expect(messages(page)).toContainText('La mémoire de la carte est pleine');
     expect(Object.keys(await flash(page))).not.toContain('main.py');
     expect(Object.keys(await flash(page)).join()).not.toContain('steami');
-    await bouton(section(page), TEXTES.carteNom.supprimer('gros.txt')).click();
+    await agirCarte(page, 'supprimer', 'gros.txt');
     await bouton(page.getByRole('dialog'), TEXTES.supprimer).click();
     await expect(messages(page)).toContainText(TEXTES.carteSupprime('gros.txt'));
     await envoyer(page);
@@ -352,7 +353,7 @@ test.describe('the files of the board', () => {
     await expect(section(page)).not.toContainText('steami-tmp');
     // A binary file can be downloaded, not opened; an odd name is only shown.
     await expect(bouton(page, TEXTES.carteNom.ouvrir('jacdac.mpy'))).toBeDisabled();
-    await expect(bouton(page, TEXTES.carteNom.telecharger('jacdac.mpy'))).toBeEnabled();
+    await expect(bouton(page, TEXTES.carteNom.actions('jacdac.mpy'))).toBeEnabled();
     await expect(ligne(page, 'mes notes.txt').getByRole('button')).toHaveCount(0);
     await expect(ligne(page, 'lib').getByRole('button')).toHaveCount(0);
     await expect(bouton(page, TEXTES.carteActualiser)).toBeFocused();
@@ -445,7 +446,7 @@ test.describe('the files of the board', () => {
     await ouvrir(page, { fichiers: FICHIERS });
     await lire(page);
     let telechargement = page.waitForEvent('download');
-    await bouton(page, TEXTES.carteNom.telecharger('main.py')).click();
+    await agirCarte(page, 'telecharger', 'main.py');
     let fichier = await telechargement;
     expect(fichier.suggestedFilename()).toBe('main.py');
     expect(await readFile(await fichier.path(), 'utf8')).toBe("print('°')");
@@ -460,13 +461,12 @@ test.describe('the files of the board', () => {
   test('Supprimer asks, then the list and the focus follow', async ({ page }) => {
     await ouvrir(page, { fichiers: { 'a.py': 'a', 'b.py': 'b' } });
     await lire(page);
-    const supprimer = bouton(page, TEXTES.carteNom.supprimer('a.py'));
-    await supprimer.click();
+    await agirCarte(page, 'supprimer', 'a.py');
     const dialogue = page.getByRole('dialog', { name: TEXTES.carteConfirmerTitre });
     await bouton(dialogue, TEXTES.annuler).click();
-    await expect(supprimer).toBeFocused();
+    await expect(bouton(page, TEXTES.carteNom.actions('a.py'))).toBeFocused();
     expect(Object.keys(await flash(page))).toEqual(['a.py', 'b.py']);
-    await supprimer.click();
+    await agirCarte(page, 'supprimer', 'a.py');
     await bouton(dialogue, TEXTES.supprimer).click();
     await expect(messages(page)).toContainText(TEXTES.carteSupprime('a.py'));
     await expect(section(page).getByRole('listitem')).toHaveCount(1);
@@ -479,7 +479,7 @@ test.describe('the files of the board', () => {
   }) => {
     await ouvrir(page, { fichiers: { 'main.py': 'a' } });
     await lire(page);
-    await bouton(page, TEXTES.carteNom.supprimer('main.py')).click();
+    await agirCarte(page, 'supprimer', 'main.py');
     const dialogue = page.getByRole('dialog', { name: TEXTES.carteConfirmerTitre });
     await expect(dialogue).toBeVisible();
     await debrancher(page);
@@ -489,6 +489,16 @@ test.describe('the files of the board', () => {
     await lire(page);
     await expect(dialogue).toHaveCount(0);
     expect(Object.keys(await flash(page))).toEqual(['main.py']);
+  });
+
+  test('the menu of a file goes with the board, the focus stays in', async ({ page }) => {
+    await ouvrir(page, { fichiers: { 'a.py': 'a' } });
+    await lire(page);
+    await bouton(page, TEXTES.carteNom.actions('a.py')).click();
+    await expect(page.getByRole('menuitem').first()).toBeFocused();
+    await debrancher(page);
+    await expect(page.getByRole('menuitem')).toHaveCount(0);
+    await expect(section(page).getByRole('heading')).toBeFocused();
   });
 
   test('the list is marked as old once a program has run', async ({ page }) => {
@@ -506,9 +516,10 @@ test.describe('the files of the board', () => {
   test('unplugged during a read: said, the list goes, the focus stays in', async ({ page }) => {
     await ouvrir(page, { fichiers: { 'a.py': 'a' }, dureeLecture: 2000 });
     await lire(page);
-    await bouton(page, TEXTES.carteNom.telecharger('a.py')).click();
+    await agirCarte(page, 'telecharger', 'a.py');
     await expect(messages(page)).toContainText('Lecture de a.py');
     await expect(bouton(page, TEXTES.envoyer)).toBeDisabled();
+    await expect(bouton(page, TEXTES.carteNom.actions('a.py'))).toBeDisabled();
     await debrancher(page);
     await expect(messages(page)).toContainText('déconnectée');
     await expect(section(page).getByRole('listitem')).toHaveCount(0);

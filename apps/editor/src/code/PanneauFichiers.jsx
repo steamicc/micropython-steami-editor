@@ -1,5 +1,6 @@
 import { FICHIER_PRINCIPAL } from '../projet/projet.mjs';
 import { TEXTES } from '../textes/fr.mjs';
+import { MenuActions } from './MenuActions.jsx';
 import { NomCourt } from './NomCourt.jsx';
 
 // "Fichiers" tab of the left panel, "Projet" section: the files of the project.
@@ -20,7 +21,6 @@ export function PanneauFichiers({ noms, actif, lectureSeule, onChoisir, onDialog
       </div>
       <ul className="fichiers-liste" aria-label={TEXTES.sectionProjet}>
         {noms.map((nom) => {
-          const protege = nom === FICHIER_PRINCIPAL;
           return (
             <li key={nom} className={nom === actif ? 'fichier fichier-actif' : 'fichier'}>
               <button
@@ -31,26 +31,21 @@ export function PanneauFichiers({ noms, actif, lectureSeule, onChoisir, onDialog
               >
                 <NomCourt nom={nom} />
               </button>
-              <button
-                type="button"
-                className="fichier-action"
-                aria-label={`${TEXTES.renommer} ${nom}`}
-                title={TEXTES.renommer}
-                disabled={lectureSeule || protege}
-                onClick={() => onDialogue({ type: 'renommage', nom })}
-              >
-                {TEXTES.renommer}
-              </button>
-              <button
-                type="button"
-                className="fichier-action"
-                aria-label={`${TEXTES.supprimer} ${nom}`}
-                title={TEXTES.supprimer}
-                disabled={lectureSeule || protege}
-                onClick={() => onDialogue({ type: 'suppression', nom })}
-              >
-                {TEXTES.supprimer}
-              </button>
+              {nom !== FICHIER_PRINCIPAL && (
+                <MenuActions
+                  nom={TEXTES.actionsFichier(nom)}
+                  inactif={lectureSeule}
+                  actions={[
+                    ['renommer', 'renommage'],
+                    ['supprimer', 'suppression'],
+                  ].map(([cle, type]) => ({
+                    cle,
+                    libelle: TEXTES[cle],
+                    nom: `${TEXTES[cle]} ${nom}`,
+                    agir: () => onDialogue({ type, nom }),
+                  }))}
+                />
+              )}
             </li>
           );
         })}

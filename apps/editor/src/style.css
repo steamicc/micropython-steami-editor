@@ -789,12 +789,59 @@ button:focus-visible,
   text-decoration: underline;
 }
 
-.fichier-action:disabled {
+.fichier-menu-bouton {
+  display: grid;
+  place-items: center;
+  min-width: var(--cible);
+  padding: 0;
+  border-radius: 6px;
+}
+
+.fichier-menu-bouton:hover:not([aria-disabled='true']),
+.fichier-menu-bouton[aria-expanded='true'] {
+  background: var(--surface-douce);
+  color: var(--encre);
+}
+
+/* Placed by MenuActions.jsx, which knows the height of an item. */
+.fichier-menu {
+  position: fixed;
+  inset: auto;
+  min-width: 140px;
+  margin: 0;
+  padding: 4px;
+  border: 1px solid var(--bordure);
+  border-radius: 8px;
+  background: var(--surface);
+  box-shadow: 0 4px 16px rgba(21, 23, 28, 0.16);
+}
+
+.fichier-menu-entree {
+  display: block;
+  width: 100%;
+  height: 32px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: var(--encre);
+  font-family: var(--police);
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.fichier-menu-entree:hover:not([aria-disabled='true']),
+.fichier-menu-entree:focus-visible {
+  background: var(--surface-douce);
+}
+
+.fichier-menu-entree[aria-disabled='true'] {
   cursor: default;
   opacity: 0.4;
 }
 
-/* Files of the board: the name and its size, then its actions. */
+/* Files of the board: the name, its size and its actions on one row. */
 
 .section-carte {
   margin-top: 20px;
@@ -809,7 +856,7 @@ h2.section-titre {
 }
 
 .fichier-carte {
-  padding: 6px 0 0 8px;
+  padding-left: 8px;
 }
 
 .fichier-carte + .fichier-carte {
@@ -818,27 +865,15 @@ h2.section-titre {
 
 .fichier-carte-nom {
   display: flex;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-/* A folder has no action under it. */
-.fichier-carte-nom:last-child {
-  padding-bottom: 6px;
+  align-items: center;
+  min-height: var(--cible);
 }
 
 .fichier-carte-taille {
   flex: none;
+  margin-left: auto;
+  padding: 0 6px 0 8px;
   color: var(--gris);
-}
-
-.fichier-carte-actions {
-  display: flex;
-  flex-wrap: wrap;
-}
-
-.fichier-carte-actions .fichier-action:first-child {
-  padding-left: 0;
 }
 
 .fichier-action[aria-disabled='true'] {
