@@ -335,9 +335,12 @@ button:focus-visible,
   flex: 1;
   min-height: 0;
   display: flex;
+  position: relative;
 }
 
+/* isolation: nothing of it shows over a panel opened above (.par-dessus). */
 .disposition {
+  isolation: isolate;
   flex: 1;
   min-width: 0;
   min-height: 0;
@@ -366,6 +369,47 @@ button:focus-visible,
 
 .sans-droite .panneau-centre {
   border-right: 1px solid var(--bordure);
+}
+
+/* A side panel without room, over the code: from under the header to the footer,
+   with some of the code left beside it, where a click closes it. */
+.par-dessus {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+}
+
+.par-dessus-voile {
+  position: absolute;
+  inset: 0;
+  background: rgba(21, 23, 28, 0.4);
+}
+
+.par-dessus-panneau {
+  position: absolute;
+  inset-block: 0;
+  width: min(340px, calc(100% - 56px));
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  box-shadow: 0 0 24px rgba(21, 23, 28, 0.3);
+}
+
+.par-dessus-gauche {
+  left: 0;
+}
+
+.par-dessus-droite {
+  right: 0;
+}
+
+.par-dessus-contenu {
+  flex: 1;
+  min-height: 0;
+}
+
+.par-dessus-panneau .messages-carte {
+  max-height: 40%;
 }
 
 .poignee {
@@ -605,6 +649,25 @@ button:focus-visible,
 .message-carte-erreur {
   background: #fde8e8;
   color: #8a1c1c;
+}
+
+/* One message a line, but the state and the reminder of an older MicroPython, which
+   share theirs when they can: the code keeps the room. */
+.messages-ligne {
+  display: flex;
+  flex-wrap: wrap;
+}
+
+.messages-ligne > .message-carte {
+  flex: 1 1 100%;
+}
+
+.messages-ligne > :is(.message-carte-etat, .message-carte-ancien) {
+  flex: 1 1 auto;
+}
+
+.message-carte-ancien {
+  padding-block: 4px;
 }
 
 /* An older MicroPython kept on purpose: a reminder, not an error. */
@@ -1243,7 +1306,7 @@ h2.section-titre {
 }
 
 .apercu-serre .apercu-haut h2,
-.apercu-serre .apercu-etat {
+.apercu-serre .apercu-phrase-nom {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1264,8 +1327,23 @@ h2.section-titre {
   gap: 4px;
 }
 
+/* On one line: only the name of the project gives way. */
+.apercu-serre .apercu-phrase {
+  display: flex;
+  white-space: pre;
+}
+
+.apercu-serre .apercu-phrase > span {
+  flex: none;
+}
+
+.apercu-serre .apercu-phrase > .apercu-phrase-nom {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
 .apercu-serre .apercu-tete .apercu-etat:not(:empty) {
-  margin-top: 4px;
+  margin-top: 2px;
 }
 
 .apercu-serre .apercu-actions {

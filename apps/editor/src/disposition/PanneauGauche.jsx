@@ -23,7 +23,7 @@ export function PanneauGauche({ onglet, onChoisir, fichiers, exemples }) {
   }
 
   return (
-    <aside className="colonne colonne-gauche">
+    <aside className="colonne colonne-gauche" aria-label={TEXTES.panneauFichiers}>
       <div
         role="tablist"
         aria-label={TEXTES.panneaux}

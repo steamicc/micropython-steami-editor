@@ -1,5 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
-import { DialogueConfirmation } from '../code/Dialogues.jsx';
+import { useEffect, useId, useRef } from 'react';
 import { NomCourt } from '../code/NomCourt.jsx';
 import { TEXTES } from '../textes/fr.mjs';
 import { BoutonCarte } from './BoutonsCarte.jsx';
@@ -56,6 +55,7 @@ function Ligne({
 // program of the board. possible: no other action nor program runs; programme: a
 // program is followed, never stopped by a reading (fichiersPossibles); commande:
 // a line of the console runs. The note says why the buttons do nothing then.
+// onSupprimer(nom): asks before it deletes (DialoguesFichiers.jsx).
 export function SectionCarte({
   flash,
   possible,
@@ -67,10 +67,6 @@ export function SectionCarte({
   onToutTelecharger,
   onSupprimer,
 }) {
-  const [aSupprimer, setASupprimer] = useState(null);
-  // The question goes with the file or the board: the next board could be
-  // another one, with a file of that name too.
-  if (aSupprimer && !flash?.liste.some((f) => f.nom === aSupprimer)) setASupprimer(null);
   const titre = useRef(null);
   const idNote = useId();
   let note = null;
@@ -97,8 +93,10 @@ export function SectionCarte({
         focusDedans.current = true;
       }}
       onBlur={(e) => {
-        // No relatedTarget: the element that had the focus may just be gone.
-        if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) {
+        // No relatedTarget: the element that had the focus may just be gone. A dialog
+        // gives the focus back when it closes.
+        const vers = e.relatedTarget;
+        if (vers && !e.currentTarget.contains(vers) && !vers.closest('dialog')) {
           focusDedans.current = false;
         }
       }}
@@ -133,7 +131,7 @@ export function SectionCarte({
                 inactif={!possible}
                 onOuvrir={onOuvrir}
                 onTelecharger={onTelecharger}
-                onSupprimer={setASupprimer}
+                onSupprimer={onSupprimer}
               />
             ))}
           </ul>
@@ -145,17 +143,6 @@ export function SectionCarte({
             {TEXTES.carteTelechargerTout}
           </BoutonCarte>
         </>
-      )}
-      {aSupprimer && (
-        <DialogueConfirmation
-          titre={TEXTES.carteConfirmerTitre}
-          message={TEXTES.carteConfirmer(aSupprimer)}
-          confirmer={TEXTES.supprimer}
-          onConfirmer={() => {
-            onSupprimer(aSupprimer);
-          }}
-          onFermer={() => setASupprimer(null)}
-        />
       )}
     </section>
   );

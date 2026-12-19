@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef, useState } from 'react';
+import { useId, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
 import { BoutonArreter, BoutonEssayer } from '../carte/BoutonsCarte.jsx';
 import { Editeur } from '../code/Editeur.jsx';
 import { Onglets } from '../code/Onglets.jsx';
@@ -94,6 +94,7 @@ export function Apercu({
   nomProjet,
   onEssayer,
   onArreter,
+  ref,
 }) {
   const racine = useRef(null);
   const tete = useRef(null);
@@ -102,6 +103,8 @@ export function Apercu({
   const fichier = fichiers?.find((f) => f.nom === choisi) ?? fichiers?.[0];
   const refus = refusEssai(exemple);
   const pret = Boolean(fichier);
+
+  useImperativeHandle(ref, () => ({ focus: () => racine.current?.focus() }), []);
 
   // Again when the panel or a text of the header changes its height (the window, the
   // font, « Lire la suite », a program that runs), and when the tabs come.
@@ -164,7 +167,13 @@ export function Apercu({
           </div>
           {/* Always there: a live region added with its text is not announced. */}
           <p className="apercu-etat" role="status">
-            {enCours && TEXTES.exempleEnCours(nomProjet)}
+            {enCours && (
+              <span className="apercu-phrase">
+                <span>{TEXTES.exempleEnCours.avant}</span>
+                <span className="apercu-phrase-nom">{nomProjet}</span>
+                <span>{TEXTES.exempleEnCours.apres}</span>
+              </span>
+            )}
           </p>
         </div>
       </div>

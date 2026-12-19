@@ -2,6 +2,7 @@
 // the copy into a project and the ?exemple= address. The examples are found in
 // the index built with the site, by what they have.
 import { expect, test } from '@playwright/test';
+import { LARGEUR_GAUCHE } from '../src/disposition/places.mjs';
 import { CLE_PREFERENCES } from '../src/disposition/preferences.mjs';
 import { encoderPartage } from '../src/projet/partage.mjs';
 import { TEXTES } from '../src/textes/fr.mjs';
@@ -17,6 +18,7 @@ const apercu = (page, exemple) => page.getByRole('region', { name: exemple.titre
 const codeApercu = (page) => page.locator('.apercu .cm-content');
 const codeProjet = (page) => page.locator('.editeur-projet .cm-content');
 const sortie = (page) => page.getByRole('region', { name: TEXTES.consoleSortie });
+const enCours = (nom) => `${TEXTES.exempleEnCours.avant}${nom}${TEXTES.exempleEnCours.apres}`;
 const journal = (page) => page.evaluate(() => window.__carte.journal);
 const enregistre = (page) =>
   expect(page.locator('header')).toContainText(TEXTES.enregistreNavigateur);
@@ -37,6 +39,10 @@ async function ouvrirPage(page, adresse = '/') {
 
 // Through the search, like a student who knows the name.
 async function choisir(page, id) {
+  // Folded in a narrow window: it opens over the code.
+  if (page.viewportSize().width < LARGEUR_GAUCHE) {
+    await bouton(page, TEXTES.panneauGauche).click();
+  }
   if ((await champ(page).count()) === 0) await onglet(page, TEXTES.ongletExemples).click();
   await champ(page).fill(id);
   const { titre } = trouver(id);
@@ -254,11 +260,11 @@ test.describe('on the simulated board', () => {
     await codeProjet(page).fill("print('le mien')");
     await choisir(page, MONTRE);
     await bouton(page, TEXTES.exempleEssayer).click();
-    await expect(page.locator('.apercu')).toContainText(TEXTES.exempleEnCours('Sans titre'));
+    await expect(page.locator('.apercu')).toContainText(enCours('Sans titre'));
     expect((await journal(page)).codes).toEqual([principal.contenu]);
     await bouton(page, TEXTES.arreter).click();
     await expect(page.getByText('Programme arrêté.')).toBeVisible();
-    await expect(page.locator('.apercu')).not.toContainText(TEXTES.exempleEnCours('Sans titre'));
+    await expect(page.locator('.apercu')).not.toContainText(enCours('Sans titre'));
     await bouton(page, TEXTES.exempleFermer).click();
     await expect(codeProjet(page)).toHaveText("print('le mien')");
     await nombreDeProjets(page, 1);

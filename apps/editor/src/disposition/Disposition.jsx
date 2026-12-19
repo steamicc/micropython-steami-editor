@@ -5,6 +5,8 @@ import { TEXTES } from '../textes/fr.mjs';
 
 const MIN = `${TAILLE_MIN}%`;
 const MAX = `${TAILLE_MAX}%`;
+// In pixels: the actions of the files next to their names, whole.
+const GAUCHE = 260;
 
 // In pixels: lines of text, whatever the screen. 3 lines of output, with a field
 // of 6; or 8 with a field of one.
@@ -48,7 +50,34 @@ function memoriser(prefs, onTailles, ids) {
   };
 }
 
-export function Disposition({ prefs, onTailles, gauche, centre, bas, droite }) {
+// A panel without room (places.mjs), over the code and under the header, whose
+// buttons still work. A click beside it closes it. messages: what the board says,
+// under the code otherwise.
+function ParDessus({ panneau, contenu, messages, onFermer, ref }) {
+  return (
+    <div className="par-dessus">
+      <div className="par-dessus-voile" onClick={onFermer} />
+      <div className={`par-dessus-panneau par-dessus-${panneau}`} ref={ref} tabIndex={-1}>
+        <div className="par-dessus-contenu">{contenu}</div>
+        {messages}
+      </div>
+    </div>
+  );
+}
+
+// places: see placer. refDessus: the panel over the code.
+export function Disposition({
+  prefs,
+  places,
+  onTailles,
+  onFermerDessus,
+  refDessus,
+  messages,
+  gauche,
+  centre,
+  bas,
+  droite,
+}) {
   const haut = useSyncExternalStore(abonner, assezHaut);
   const [etroit, setEtroit] = useState(false);
   const minEditeur = etroit
@@ -61,72 +90,90 @@ export function Disposition({ prefs, onTailles, gauche, centre, bas, droite }) {
   // A hidden side panel leaves a margin with a border instead: the centre must
   // not seem to run out of the window.
   const classes = ['disposition'];
-  if (!prefs.gauche) classes.push('sans-gauche');
-  if (!prefs.droite) classes.push('sans-droite');
+  const aCote = { gauche: places.gauche === 'cote', droite: places.droite === 'cote' };
+  if (!aCote.gauche) classes.push('sans-gauche');
+  if (!aCote.droite) classes.push('sans-droite');
+  const contenus = { gauche, droite };
+  const dessus = Object.keys(contenus).find((panneau) => places[panneau] === 'dessus');
   return (
-    <Group
-      orientation="horizontal"
-      className={classes.join(' ')}
-      onLayoutChanged={memoriser(prefs, onTailles, ['gauche', 'droite'])}
-    >
-      {prefs.gauche && (
-        <>
-          <Panel
-            id="gauche"
-            className="panneau"
-            defaultSize={`${prefs.tailles.gauche}%`}
-            minSize={MIN}
-            maxSize={MAX}
-          >
-            {gauche}
-          </Panel>
-          <Poignee orientation="verticale" />
-        </>
+    <>
+      {dessus && (
+        <ParDessus
+          key={dessus}
+          panneau={dessus}
+          contenu={contenus[dessus]}
+          messages={messages}
+          onFermer={onFermerDessus}
+          ref={refDessus}
+        />
       )}
-      <Panel
-        id="centre"
-        className="panneau panneau-centre"
-        minSize="20%"
-        onResize={({ inPixels }) => setEtroit(inPixels < ETROIT)}
+      <Group
+        orientation="horizontal"
+        className={classes.join(' ')}
+        inert={Boolean(dessus)}
+        onLayoutChanged={memoriser(prefs, onTailles, ['gauche', 'droite'])}
       >
-        <Group orientation="vertical" onLayoutChanged={memoriser(prefs, onTailles, ['bas'])}>
-          <Panel
-            id="editeur"
-            className={etroit ? 'panneau panneau-etroit' : 'panneau'}
-            minSize={minEditeur}
-          >
-            {centre}
-          </Panel>
-          {prefs.bas && (
-            <>
-              <Poignee orientation="horizontale" />
-              <Panel
-                id="bas"
-                className="panneau"
-                defaultSize={prefs.tailles.bas === null ? tailleConsole() : `${prefs.tailles.bas}%`}
-                minSize={MIN}
-                maxSize={MAX}
-              >
-                {bas}
-              </Panel>
-            </>
-          )}
-        </Group>
-      </Panel>
-      {prefs.droite && (
-        <>
-          <Poignee orientation="verticale" />
-          <Panel
-            id="droite"
-            className="panneau"
-            defaultSize={`${prefs.tailles.droite}%`}
-            minSize={MIN}
-            maxSize={MAX}
-          >
-            {droite}
-          </Panel>
-        </>
-      )}
-    </Group>
+        {aCote.gauche && (
+          <>
+            <Panel
+              id="gauche"
+              className="panneau"
+              defaultSize={`${prefs.tailles.gauche}%`}
+              minSize={GAUCHE}
+              maxSize={MAX}
+            >
+              {gauche}
+            </Panel>
+            <Poignee orientation="verticale" />
+          </>
+        )}
+        <Panel
+          id="centre"
+          className="panneau panneau-centre"
+          minSize="20%"
+          onResize={({ inPixels }) => setEtroit(inPixels < ETROIT)}
+        >
+          <Group orientation="vertical" onLayoutChanged={memoriser(prefs, onTailles, ['bas'])}>
+            <Panel
+              id="editeur"
+              className={etroit ? 'panneau panneau-etroit' : 'panneau'}
+              minSize={minEditeur}
+            >
+              {centre}
+            </Panel>
+            {prefs.bas && (
+              <>
+                <Poignee orientation="horizontale" />
+                <Panel
+                  id="bas"
+                  className="panneau"
+                  defaultSize={
+                    prefs.tailles.bas === null ? tailleConsole() : `${prefs.tailles.bas}%`
+                  }
+                  minSize={MIN}
+                  maxSize={MAX}
+                >
+                  {bas}
+                </Panel>
+              </>
+            )}
+          </Group>
+        </Panel>
+        {aCote.droite && (
+          <>
+            <Poignee orientation="verticale" />
+            <Panel
+              id="droite"
+              className="panneau"
+              defaultSize={`${prefs.tailles.droite}%`}
+              minSize={MIN}
+              maxSize={MAX}
+            >
+              {droite}
+            </Panel>
+          </>
+        )}
+      </Group>
+    </>
   );
 }

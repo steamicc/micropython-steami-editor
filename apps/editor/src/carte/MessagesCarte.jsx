@@ -10,14 +10,19 @@ import { useAvertissementsCarte } from './useCarte.js';
 
 const URL_REGLES_UDEV = 'https://wiki.steami.cc/docs/software/preparer/linux-udev';
 
+// How a message names the button of the left panel.
+const CITE_FICHIERS = `« ${TEXTES.carteLire} »`;
+
 const TEXTES_REPRISE = {
   encours: TEXTES.repriseEnCours,
   suspendue: TEXTES.repriseSuspendue,
 };
 
 // What the board is doing, and its errors. Under the code, in the only panel
-// that cannot be hidden. children: shown first (no WebUSB, panel hidden).
-export function MessagesCarte({ etatCarte, etatSession, children }) {
+// that cannot be hidden, and under a side panel opened over it. children: shown
+// first (no WebUSB, panel hidden). onMontrer: { fichiers, carte }, the functions
+// that show the buttons named by a message, null while they are in view.
+export function MessagesCarte({ etatCarte, etatSession, onMontrer, children }) {
   const { tache } = etatSession;
   const message =
     TEXTES_REPRISE[etatSession.reprise?.etat] ?? adapterTexte(messageSession(etatSession), tache);
@@ -39,13 +44,25 @@ export function MessagesCarte({ etatCarte, etatSession, children }) {
   const lignes = etatCarte.connectee ? avertissements.lignes : [];
   const installe = etatSession.etape === 'installation' && etatCarte.occupee;
   const { valeur, texte } = affichageProgression(etatCarte.progression);
+  const citeFichiers = [message, erreur, erreurCarte].some((t) => t?.includes(CITE_FICHIERS));
+  const chemin = (libelle, montrer) => (
+    <button type="button" className="bouton bouton-bordure bouton-petit" onClick={montrer}>
+      {libelle}
+    </button>
+  );
   return (
     <div className="messages-carte">
       {children}
       {/* Always there: a live region added with its text is not announced. */}
-      <div aria-live="polite">
-        {message && <p className="message-carte">{message}</p>}
-        {ancien && <p className="message-carte message-carte-avertissement">{ancien}</p>}
+      <div className="messages-ligne" aria-live="polite">
+        {message && <p className="message-carte message-carte-etat">{message}</p>}
+        {ancien && (
+          <p className="message-carte message-carte-avertissement message-carte-fermable message-carte-ancien">
+            {/* Under little code: short, as the panel that the button shows says it whole. */}
+            <span>{onMontrer.carte ? TEXTES.firmwareAncienBref : ancien}</span>
+            {onMontrer.carte && chemin(TEXTES.afficherCarte, onMontrer.carte)}
+          </p>
+        )}
         {lignes.map((ligne) => (
           <p
             key={ligne}
@@ -74,6 +91,9 @@ export function MessagesCarte({ etatCarte, etatSession, children }) {
         {erreur && <p className="message-carte message-carte-erreur">{erreur}</p>}
         {boucle && <p className="message-carte message-carte-erreur">{TEXTES.boucle}</p>}
         {erreurCarte && <p className="message-carte message-carte-erreur">{erreurCarte}</p>}
+        {citeFichiers && onMontrer.fichiers && (
+          <p className="message-carte">{chemin(TEXTES.afficherFichiers, onMontrer.fichiers)}</p>
+        )}
         {etatSession.installationCoupee && (
           <p className="message-carte message-carte-erreur">{TEXTES.installationCoupee}</p>
         )}
