@@ -256,8 +256,8 @@ function VueEditeur({ etatProjet, vus, onVus }) {
             : raisons.python(nomActif),
     cle: codeVu,
     onAvis: setInsertion,
-    // As for an example chosen: what it changed shows.
-    onInseree() {
+    // As for an example chosen: what it changed, or why it did not, shows.
+    onRepondu() {
       setAgrandi(false);
       fermerDessus('editeur');
     },

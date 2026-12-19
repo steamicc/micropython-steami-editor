@@ -5,8 +5,9 @@ import { chargeurReference } from './chargeurs.mjs';
 // The state of the « Référence » tab, above the layout: a hidden panel or tab is
 // unmounted. The cards are loaded the first time the tab is shown (visible).
 // editeur: ref of Editeur.jsx; raison: why « Insérer » is disabled, or null; cle: the code
-// shown, its message goes with it; onAvis: what to say of an insertion; onInseree: after one.
-export function useReference({ visible, editeur, raison, cle, onAvis, onInseree }) {
+// shown, its message goes with it; onAvis: what to say of an insertion; onRepondu: after
+// « Insérer », done or refused: the message is above the code.
+export function useReference({ visible, editeur, raison, cle, onAvis, onRepondu }) {
   const [donnees, setDonnees] = useState(null); // what chargeurReference gives
   const [erreur, setErreur] = useState(null);
   const [recherche, setRecherche] = useState('');
@@ -47,6 +48,7 @@ export function useReference({ visible, editeur, raison, cle, onAvis, onInseree 
     );
     if (resultat.refus) {
       onAvis({ texte: resultat.refus, erreur: true, insertion: cle });
+      onRepondu();
       return;
     }
     const texte = TEXTES.referenceAjoutee(resultat);
@@ -58,7 +60,7 @@ export function useReference({ visible, editeur, raison, cle, onAvis, onInseree 
       action: { libelle: TEXTES.annuler, executer: annuler },
     });
     dire(texte);
-    onInseree();
+    onRepondu();
   }
 
   const ouvrir = (cible) => {

@@ -700,6 +700,16 @@ test('a new screen goes before the radio and the microphone', () => {
 
 // ---- What exists when a function runs.
 
+test('an import inside a function does not make its block the top of the program', () => {
+  for (const tete of ['if True:', 'try:']) {
+    const fin = tete === 'try:' ? 'except OSError:\n    pass\n' : '';
+    const bloc = `${tete}\n    def f():\n        import math\n        |\n    f()\n${fin}`;
+    const { texte, refus } = inserer(bloc, LIRE);
+    assert.equal(refus, undefined);
+    assert.ok(texte.indexOf('distance = Distance()') < texte.indexOf(tete), texte);
+  }
+});
+
 test('a function called before the object is created gets its own', () => {
   const cree = /^from steami import Distance\n\ndistance = Distance\(\)\n\ndef /;
   for (const appel of [
@@ -729,12 +739,20 @@ test('the same insertion again keeps its names', () => {
     encore(`${PRET}mesure = 0\n|`, LIRE),
     /mesure = 0\nmesure_2 = distance\.read\(\)\nmesure_2 = distance\.read\(\)$/,
   );
-  assert.equal(encore('|', SCORE), 'score = 0\nprint(score)\nscore = 0\nprint(score)');
+  // A constant may be the start of a count or of a list of the student.
+  assert.equal(encore('|', SCORE), 'score = 0\nprint(score)\nscore_2 = 0\nprint(score_2)');
+  donne(
+    'mesures = []\nwhile True:\n    mesures.append(1)|\n',
+    trouver('listes', 'Ajouter un élément'),
+    'mesures = []\nwhile True:\n    mesures.append(1)\n    mesures_2 = []\n    mesures_2.append(12)\n    mesures_2.append(15)\n    print(mesures_2)|\n',
+  );
   assert.match(
     encore('nom = 1\n|', trouver('radio', 'receive')),
-    /(genre, nom_2, valeur, expediteur = message\n[^]*){2}$/,
+    / {4}genre, nom_2, valeur, expediteur = message\n[^]*\nmessage = radio\.receive\(\)\n[^]* {4}genre_2, nom_3, valeur_2, expediteur_2 = message\n/,
   );
   assert.match(encore('|', trouver('fonctions', 'Créer une fonction')), /(def saluer\(\):[^]*){2}/);
+  const boucle = encore('|', trouver('boucles', 'Répéter un nombre de fois'));
+  assert.equal(boucle.match(/for i in range\(5\):/g).length, 2, boucle);
   // Changed since: it is the one of the student.
   assert.match(
     inserer('score = 5\n|', trouver('variables', 'Changer une variable')).texte,

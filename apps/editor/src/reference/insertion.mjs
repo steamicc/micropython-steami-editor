@@ -55,8 +55,10 @@ function lireHaut({ analyse, lignes, textes, vide }) {
     if (ligne.ouvre || ligne.compacte || ligne.decorateur) {
       // try: import... except ImportError: is still the top.
       const bloc = lignes.slice(i + 1, finEnsemble(lignes, i) + 1);
-      if (!/^(try|if)$/.test(ligne.mot) || !bloc.some(estImport)) break;
-      if (bloc.some(estImport)) derniere = bloc.at(-1);
+      // Not one inside a function, which runs later.
+      const importe = bloc.some((l) => estImport(l) && !l.parents.some(estFonction));
+      if (!/^(try|if)$/.test(ligne.mot) || !importe) break;
+      derniere = bloc.at(-1);
       continue;
     }
     if (i === 0 && ligne.description) description = ligne;
@@ -489,12 +491,15 @@ const nomsDans = ({ arbre, lire }, portee) =>
 // The statement that gives a name at this position: the header of a block alone, the
 // whole of a function. On one line, spaces aside.
 const ENONCE = /^(Assign|Update|Import|Delete|For|With|Try|While|If)Statement$|^\w+Definition$/;
-function enonceA(arbre, lire, position) {
+function noeudEnonce(arbre, position) {
   let noeud = arbre.resolveInner(position, 1);
   while (noeud.parent && !ENONCE.test(noeud.name)) noeud = noeud.parent;
   const corps = noeud.name.endsWith('Definition') ? null : noeud.getChild('Body');
-  const texte = lire(noeud);
-  return plat(corps ? texte.slice(0, corps.from - noeud.from) : texte);
+  return { noeud, fin: corps?.from ?? noeud.to };
+}
+function enonceA(arbre, lire, position) {
+  const { noeud, fin } = noeudEnonce(arbre, position);
+  return plat(lire({ from: noeud.from, to: fin }));
 }
 const plat = (texte) => texte.trim().replace(/\s+/g, ' ');
 
@@ -511,7 +516,14 @@ function enoncesDe({ arbre, lire, donnes, noms }, remplacements) {
   };
   const enonces = new Map();
   for (const base of donnes) {
-    const motifs = portee.liaisons.get(base).map(({ position }) => {
+    // Only what is read again (a call) or defined again: a constant, an empty list may be
+    // where a count or a list of the student starts.
+    const liaisons = portee.liaisons.get(base).filter(({ position }) => {
+      const { noeud, fin } = noeudEnonce(arbre, position);
+      const appelle = (n) => n.name === 'CallExpression' && n.from < fin;
+      return noeud.name.endsWith('Definition') || noeuds(noeud, appelle).length > 0;
+    });
+    const motifs = liaisons.map(({ position }) => {
       const texte = enonceA(arbre, (n) => ecrit(n.from, n.to), position);
       const echappe = texte.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
       return (nom) =>

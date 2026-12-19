@@ -250,6 +250,27 @@ test('what cannot be inserted is said, and changes nothing', async ({ page }) =>
   expect(await texte(page)).toBe(programme);
 });
 
+test('in a narrow window, the reason of a refusal is not under the panel', async ({ page }) => {
+  await page.setViewportSize({ width: 400, height: 800 });
+  await ouvrir(page, 't = """un\n');
+  await page.getByRole('button', { name: TEXTES.panneauGauche }).click();
+  await ouvrirFiche(page, 'Buzzer');
+  await inserer(page, 'tone', 'Buzzer').click();
+  const phrase = avis(page).getByText(TEXTES.referenceRefus.erreur);
+  await expect(phrase).toBeVisible();
+  // Visible would be true under the panel too: what is at its place?
+  await expect
+    .poll(() =>
+      phrase.evaluate((el) => {
+        const { x, y, width, height } = el.getBoundingClientRect();
+        return el.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+      }),
+    )
+    .toBe(true);
+  await expect(volet(page)).toHaveCount(0);
+  await expect(code(page)).toBeFocused();
+});
+
 test('a read-only project: « Insérer » is disabled, with the reason', async ({ page, context }) => {
   await ouvrir(page);
   const autre = await context.newPage();
