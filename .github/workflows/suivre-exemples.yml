@@ -1,0 +1,200 @@
+name: Follow the examples
+
+# The examples of the editor come from two pinned files of
+# apps/editor/epinglage/: exemples.json (release of
+# steamicc/micropython-steami-sample and sha256 of its archive) and
+# pages-exemples.json (the wiki page of each example, written by
+# apps/editor/scripts/pages-exemples.mjs from the sources of
+# steamicc/wiki_steami and LabAixBidouille/wikilab). Once a day and on demand,
+# this workflow computes both again for the latest release, never older than the
+# pinned one, and, when either differs, opens a pull request on a branch named
+# after their content (chore/suivre-exemples-<sha256 prefix>), unless that
+# branch already exists. Older pull requests of this workflow still open are
+# closed as superseded.
+#
+# Every page is asked first, with its anchor: a page that does not answer or a
+# missing anchor fails the run and nothing is pushed. It may be a wiki not
+# deployed yet: the next run tries again. The CI of the pull request then
+# downloads the archive, checks its sha256 and builds the catalogue.
+#
+# The release, the archive and the two wikis are data only: their content never
+# becomes part of a script, the version is checked against a strict format, and
+# the token that can write is created after they have been read.
+#
+# No auto-merge, as in suivre-epinglages-wiki.yml: the titles of new examples
+# need a look. The pull request is opened with a token of the GitHub App of the
+# organization, so that the CI runs on it without a manual approval, and its
+# title is a fix(editor) commit: once merged, the editor is released.
+#
+# Requires the secrets RELEASE_APP_ID and RELEASE_APP_SECRET, and the App
+# installed on this repository with Contents and Pull requests in write.
+
+on:
+  schedule:
+    - cron: '11 6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Two runs at once would push the same branch.
+concurrency:
+  group: suivre-exemples
+  cancel-in-progress: false
+
+jobs:
+  suivre:
+    name: examples changed?
+    if: github.repository == 'steamicc/micropython-steami-editor'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      # The pull request is made against main, whatever branch a manual run is on.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26.13.1
+          cache: npm
+
+      - run: npm ci --ignore-scripts
+
+      # The three repositories are public: the token of this run can read them.
+      - name: Choose the release and download its archive
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          format='^v[0-9]+\.[0-9]+\.[0-9]+$'
+          epinglee=$(jq -r .version apps/editor/epinglage/exemples.json)
+          sha_epingle=$(jq -r .sha256 apps/editor/epinglage/exemples.json)
+          derniere=$(gh api repos/steamicc/micropython-steami-sample/releases/latest --jq .tag_name)
+          for version in "$epinglee" "$derniere"; do
+            if ! [[ "$version" =~ $format ]]; then
+              echo "::error::The pinned version or the latest release is not named vX.Y.Z."
+              exit 1
+            fi
+          done
+          version=$(printf '%s\n' "$epinglee" "$derniere" | sort -V | tail -n 1)
+          echo "Pinned: $epinglee, latest release: $derniere, used: $version"
+          gh release download "$version" --repo steamicc/micropython-steami-sample \
+            --pattern "steami-micropython-exemples-${version}.zip" --output "$RUNNER_TEMP/exemples.zip"
+          sha=$(sha256sum "$RUNNER_TEMP/exemples.zip" | cut -d' ' -f1)
+          if [ "$version" = "$epinglee" ] && [ "$sha" != "$sha_epingle" ]; then
+            echo "::error::The archive of $version is not the pinned one any more (sha256 $sha)."
+            exit 1
+          fi
+          {
+            echo "version=$version"
+            echo "sha256=$sha"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Read the sources of the two wikis
+        run: |
+          set -euo pipefail
+          # Only the folders that pages-exemples.mjs reads: the rest is heavy (images).
+          lire() {
+            git clone --quiet --depth 1 --filter=blob:none --sparse "https://github.com/$1.git" "$2"
+            git -C "$2" sparse-checkout set "$3"
+            echo "$1: $(git -C "$2" rev-parse HEAD)"
+          }
+          lire steamicc/wiki_steami "$RUNNER_TEMP/wiki" docs/software/micropython
+          lire LabAixBidouille/wikilab "$RUNNER_TEMP/lab" site/docs/inovmicro-exao
+
+      # pages-exemples.json is written only once every page has answered.
+      - name: Write the two files
+        env:
+          VERSION: ${{ steps.release.outputs.version }}
+          SHA256: ${{ steps.release.outputs.sha256 }}
+        run: |
+          set -euo pipefail
+          if ! node apps/editor/scripts/pages-exemples.mjs --verifier \
+            --archive "$RUNNER_TEMP/exemples.zip" --wiki "$RUNNER_TEMP/wiki" --lab "$RUNNER_TEMP/lab"; then
+            echo "::error::The wiki pages of the examples of $VERSION could not be checked (dead page, missing anchor or unexpected source, listed above): no pull request."
+            exit 1
+          fi
+          jq -n --arg version "$VERSION" --arg sha256 "$SHA256" '{$version, $sha256}' \
+            > apps/editor/epinglage/exemples.json
+
+      - name: Say whether they changed
+        id: diff
+        run: |
+          set -euo pipefail
+          if git diff --quiet -- apps/editor/epinglage; then
+            echo "The examples and their wiki pages are up to date."
+            echo "change=false" >> "$GITHUB_OUTPUT"
+          else
+            git diff --stat -- apps/editor/epinglage
+            echo "change=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Generate token
+        id: app
+        if: steps.diff.outputs.change == 'true'
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ secrets.RELEASE_APP_ID }}
+          private-key: ${{ secrets.RELEASE_APP_SECRET }}
+          owner: steamicc
+          repositories: micropython-steami-editor
+          permission-contents: write
+          permission-pull-requests: write
+
+      - name: Open a pull request
+        if: steps.diff.outputs.change == 'true'
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          APP_SLUG: ${{ steps.app.outputs.app-slug }}
+          VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          set -euo pipefail
+          cible=apps/editor/epinglage
+          gh auth setup-git
+          empreinte=$(cat "$cible/exemples.json" "$cible/pages-exemples.json" | sha256sum | cut -c1-12)
+          branche="chore/suivre-exemples-${empreinte}"
+          if git ls-remote --exit-code --heads origin "$branche" > /dev/null; then
+            echo "Branch $branche already exists: nothing to do."
+            exit 0
+          fi
+          id=$(gh api "users/${APP_SLUG}[bot]" --jq .id)
+          git config user.name "${APP_SLUG}[bot]"
+          git config user.email "${id}+${APP_SLUG}[bot]@users.noreply.github.com"
+          git switch -c "$branche"
+          git add "$cible/exemples.json" "$cible/pages-exemples.json"
+          titre='fix(editor): follow the examples of the sample and their wiki pages'
+          git commit -m "$titre"
+          git push origin "$branche"
+          # A body is limited to 65,536 characters: a long diff is cut.
+          git diff HEAD~1 -- "$cible" > "$RUNNER_TEMP/pages.diff"
+          {
+            cat <<MD
+          Pins the examples of
+          [steamicc/micropython-steami-sample ${VERSION}](https://github.com/steamicc/micropython-steami-sample/releases/tag/${VERSION})
+          and their pages on the two wikis. Every page and anchor answered.
+
+          To check before merging: the titles of the new examples (table of titles in
+          \`apps/editor/scripts/exemples.mjs\`).
+
+          \`\`\`diff
+          MD
+            head -n 250 "$RUNNER_TEMP/pages.diff"
+            echo '```'
+            if [ "$(wc -l < "$RUNNER_TEMP/pages.diff")" -gt 250 ]; then
+              echo
+              echo 'The diff is cut here: see the files of the pull request.'
+            fi
+          } > "$RUNNER_TEMP/corps.md"
+          url=$(gh pr create --base main --head "$branche" --title "$titre" \
+            --body-file "$RUNNER_TEMP/corps.md")
+          numero=${url##*/}
+          echo "Opened $url"
+          # The older pull requests of this workflow pin outdated files.
+          gh pr list --state open --json number,headRefName \
+            --jq ".[] | select(.headRefName | startswith(\"chore/suivre-exemples-\")) | select(.number != ${numero}) | .number" |
+            while read -r ancienne; do
+              gh pr close "$ancienne" --delete-branch --comment "Superseded by #${numero}."
+            done
