@@ -773,9 +773,10 @@ button:focus-visible,
   padding: 0 2px 0 10px;
 }
 
-/* In words, under the title where the panel is narrow. */
+/* In words, under the title where the panel is narrow. As far from the edge as the
+   note below, which it does not touch. */
 .fichiers-entete > .bouton-petit {
-  margin: 3px 0;
+  margin: 6px 8px 8px 0;
 }
 
 /* Not in capitals: /flash is a path. */
