@@ -180,3 +180,15 @@ test('a deletion gives up with 503 when the copy keeps changing', async () => {
   const copies = creerCopies({ stockage: { ...stockage, remplacer: async () => false } });
   assert.deepEqual(await copies.supprimer(ID, jeton), { code: 503 });
 });
+
+test('exactly 395 days without renewal: still readable; 395 days + 1 ms: 404', async () => {
+  const { copies, horloge } = monter();
+  await copies.ranger(ID, octets, empreinte);
+  const debut = horloge.t;
+  horloge.t = debut + 395 * JOUR;
+  assert.deepEqual(await copies.lire(ID), { code: 200, octets });
+  const { copies: c2, horloge: h2 } = monter();
+  await c2.ranger(ID, octets, empreinte);
+  h2.t += 395 * JOUR + 1;
+  assert.deepEqual(await c2.lire(ID), { code: 404 });
+});
