@@ -15,6 +15,32 @@ test('a sign stuck after the link by a mail client or a chat is ignored', () => 
   }
 });
 
+test('a malformed percent sequence or more marks after the slug still open', () => {
+  for (const suite of [
+    '%20%',
+    '%20%C3',
+    '/',
+    '*',
+    '_',
+    '…',
+    '!',
+    '?',
+    ',',
+    ';',
+    ':',
+    '%E2%80%A6',
+  ]) {
+    assert.deepEqual(slugDuFragment(`#p=${SLUG}${suite}`), { slug: SLUG }, suite);
+  }
+});
+
+test('a slug is never encoded: 21 characters then %41 is incomplete', () => {
+  assert.deepEqual(slugDuFragment(`#p=${SLUG.slice(0, 21)}%41`), { incomplet: true });
+  assert.deepEqual(slugDuFragment(`#p=${SLUG}%41`), { incomplet: true });
+  assert.deepEqual(slugDuFragment(`#p=${SLUG}&x=1`), { incomplet: true });
+  assert.deepEqual(slugDuFragment(`#p=${SLUG}-`), { incomplet: true });
+});
+
 test('21 characters, 23 alphanumerics, other characters or nothing: incomplete', () => {
   for (const mauvais of [
     SLUG.slice(0, 21),
@@ -24,7 +50,6 @@ test('21 characters, 23 alphanumerics, other characters or nothing: incomplete',
     `${SLUG.slice(0, 10)}-${SLUG.slice(11)}`,
     '',
     '%',
-    `${SLUG}%`,
   ]) {
     assert.deepEqual(slugDuFragment(`#p=${mauvais}`), { incomplet: true }, mauvais);
   }

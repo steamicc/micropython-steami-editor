@@ -19,6 +19,7 @@ export class ErreurService extends Error {
 
 function pause(ms, signal) {
   return new Promise((resoudre) => {
+    if (signal?.aborted) return resoudre();
     const minuteur = setTimeout(fin, ms);
     function fin() {
       clearTimeout(minuteur);
@@ -66,10 +67,14 @@ export function creerClient({
       }
       let erreur = null;
       if (statut === 429) {
-        erreur = await reponse
-          .json()
-          .then((j) => j?.erreur)
-          .catch(() => null);
+        // Only a body that is not JSON is ignored: an abort or a timeout while
+        // reading must reach the caller (annule, reseau).
+        const texte = await reponse.text();
+        try {
+          erreur = JSON.parse(texte)?.erreur ?? null;
+        } catch {
+          erreur = null;
+        }
       } else {
         // The body is not needed: let the connection go.
         reponse.body?.cancel?.().catch(() => {});

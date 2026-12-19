@@ -124,7 +124,8 @@ test('one retry after a wait on 503 and on 429 trop-a-la-fois, and no more', asy
   await assert.rejects(client(f, { attendre }).lire(ID), code('panne'));
   assert.equal(f.appels.length, 2);
 
-  f = faux(reponse(429, { erreur: 'trop-a-la-fois' }));
+  // A fresh answer each time: a body can be read once.
+  f = faux(() => reponse(429, { erreur: 'trop-a-la-fois' }));
   await assert.rejects(client(f, { attendre }).lire(ID), code('trop'));
   assert.equal(f.appels.length, 2);
 });
@@ -213,4 +214,38 @@ test('the default wait ends at once when the signal is aborted', async () => {
   const debut = Date.now();
   await assert.rejects(promesse, code('annule'));
   assert.ok(Date.now() - debut < 600);
+});
+
+test('an abort or a timeout while reading a 429 body is annule or reseau; a body that is not JSON stays trop', async () => {
+  const corpsLent = ({ signal }) => {
+    const flux = new ReadableStream({
+      start(c) {
+        signal.addEventListener('abort', () => c.error(new DOMException('x', 'AbortError')));
+      },
+    });
+    return new Response(flux, { status: 429, headers: { 'X-Partage': '1' } });
+  };
+  await assert.rejects(client(faux(corpsLent), { delai: 20 }).lire(ID), code('reseau'));
+  const controleur = new AbortController();
+  const promesse = client(faux(corpsLent)).lire(ID, { signal: controleur.signal });
+  setTimeout(() => controleur.abort(), 20);
+  await assert.rejects(promesse, code('annule'));
+  await assert.rejects(
+    client(faux(reponse(429, { corps: '<html>stop</html>' }))).lire(ID),
+    code('trop'),
+  );
+});
+
+test('the default wait returns at once for a signal already aborted', async () => {
+  const controleur = new AbortController();
+  controleur.abort();
+  const g = faux(reponse(503, { erreur: 'occupe' }));
+  const debut = Date.now();
+  await assert.rejects(
+    creerClient({ adresse: 'https://p.example', fetch: g.fetch }).lire(ID, {
+      signal: controleur.signal,
+    }),
+    code('annule'),
+  );
+  assert.ok(Date.now() - debut < 300);
 });

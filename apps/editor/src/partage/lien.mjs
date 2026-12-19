@@ -5,25 +5,35 @@ import { LONGUEUR_SLUG, slugValide } from './chiffrement.mjs';
 const PREFIXE = 'p=';
 // What a mail client, a chat or a copy by hand may stick after a link: a
 // sentence mark, a closing bracket or quote, a space (`%20`), a line break.
-const SUITE_PERMISE = /^[\s.,;:!?)\]}>"'’”»]*$/u;
+const SUITE_PERMISE = /^[\s.,;:!?)\]}>"'’”»/*_…]*$/u;
+
+// Decodes what follows the slug, leniently: a run of %XX that is not valid UTF-8
+// (or a stray `%`) is dropped instead of making the whole link fail.
+function decoderSuite(texte) {
+  return texte
+    .replace(/(?:%[0-9A-Fa-f]{2})+/g, (suite) => {
+      try {
+        return decodeURIComponent(suite);
+      } catch {
+        return '';
+      }
+    })
+    .replaceAll('%', '');
+}
 
 // The slug of an address fragment: { slug }, { incomplet: true } when it is a
 // short link whose slug cannot be one (too short, too long, other characters),
-// or null when it is not a short link at all.
+// or null when it is not a short link at all. A slug is never percent-encoded:
+// only what follows it is decoded.
 export function slugDuFragment(hash) {
   const brut = String(hash ?? '').replace(/^#/, '');
   if (!brut.startsWith(PREFIXE)) return null;
-  let valeur = brut.slice(PREFIXE.length);
-  try {
-    valeur = decodeURIComponent(valeur);
-  } catch {
-    // A stray `%`: keep the text as it is, it will not look like a slug.
-  }
+  const valeur = brut.slice(PREFIXE.length);
   const debut = valeur.match(/^[A-Za-z0-9]*/)[0];
   if (
     debut.length === LONGUEUR_SLUG &&
     slugValide(debut) &&
-    SUITE_PERMISE.test(valeur.slice(debut.length))
+    SUITE_PERMISE.test(decoderSuite(valeur.slice(debut.length)))
   ) {
     return { slug: debut };
   }
