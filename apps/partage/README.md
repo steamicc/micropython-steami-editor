@@ -115,7 +115,7 @@ apps/partage/scripts/essai-image.sh
 ```
 
 The CI runs the same script. The image is built from the root of the repository
-(`docker build -f apps/partage/Dockerfile .`): Node 26.13.1 on Alpine pinned by digest, no root user,
+(`docker build -f apps/partage/Dockerfile .`): Node 26.15.0 on Alpine pinned by digest, no root user,
 `aws4fetch` at the version and integrity of `package-lock.json` as only dependency.
 
 ## Limits
