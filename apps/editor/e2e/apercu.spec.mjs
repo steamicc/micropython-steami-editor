@@ -359,6 +359,23 @@ test.describe('the files of an example do not load', () => {
     await expect(bouton(page, TEXTES.exempleOuvrir)).toBeEnabled();
   });
 
+  test('removed by a deployment: the examples have changed, reload the page', async ({ page }) => {
+    let retire = true;
+    await page.route(`**/exemples/${MONTRE}.json`, (r) =>
+      retire ? r.fulfill({ status: 404 }) : r.continue(),
+    );
+    await ouvrirPage(page);
+    await choisir(page, MONTRE);
+    const zone = apercu(page, trouver(MONTRE));
+    await expect(zone.getByRole('alert')).toHaveText(TEXTES.exemplesChanges);
+    await expect(zone.getByRole('button', { name: TEXTES.reessayer })).toHaveCount(0);
+    retire = false;
+    await zone.getByRole('button', { name: TEXTES.rechargerPage }).click();
+    await expect(page.locator('.apercu')).toHaveCount(0);
+    await choisir(page, MONTRE);
+    await expect(codeApercu(page)).toContainText('from steami import Screen');
+  });
+
   test('another example chosen while the first loads: never the files of the first', async ({
     page,
     request,

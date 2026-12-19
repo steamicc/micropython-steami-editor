@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useRef } from 'react';
 import { TEXTES } from '../textes/fr.mjs';
 import { chercher } from './catalogue.mjs';
+import { ErreurExemples } from './ErreurExemples.jsx';
 import { basculerGroupe, groupeOuvert } from './groupes.mjs';
 
 function Groupe({ groupe: { cle, nom, exemples }, ouvert, choisi, onBasculer, onChoisir }) {
@@ -101,10 +102,7 @@ export function PanneauExemples({
     <div className="exemples" ref={racine} tabIndex={-1}>
       {erreur ? (
         <div className="exemples-erreur">
-          <p role="alert">{erreur.message}</p>
-          <button type="button" className="bouton bouton-bordure" onClick={reessayer}>
-            {TEXTES.reessayer}
-          </button>
+          <ErreurExemples erreur={erreur} onReessayer={reessayer} />
         </div>
       ) : (
         <>

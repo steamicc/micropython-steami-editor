@@ -7,7 +7,9 @@ import {
   ErreurExemple,
   exempleAOuvrir,
   exempleDeLAdresse,
+  FORMAT_INDEX,
   ID_EXEMPLE,
+  indexValide,
   retirerExemple,
 } from './catalogue.mjs';
 
@@ -22,6 +24,7 @@ const ex = (id, groupe, titre, description = '', materiel = '') => ({
 });
 
 const index = {
+  format: FORMAT_INDEX,
   version: 'v1',
   debut: ['ecran/montre', 'capteurs/meteo'],
   groupes: [
@@ -115,11 +118,11 @@ test('two simultaneous calls share one request', async () => {
 
 const type = (t) => (e) => e instanceof ErreurExemple && e.type === t;
 
-test('404 is introuvable; network failure, 500 and a body that is not JSON are reseau', async () => {
+test('404 is change; network failure, 500 and a body that is not JSON are reseau', async () => {
   const essai = (recuperer) => creerChargeur({ base: BASE, recuperer }).exemple('ecran/montre');
   await assert.rejects(
     essai(async () => reponse({}, 404)),
-    type('introuvable'),
+    type('change'),
   );
   await assert.rejects(
     essai(async () => reponse({}, 500)),
@@ -136,13 +139,116 @@ test('404 is introuvable; network failure, 500 and a body that is not JSON are r
     type('reseau'),
   );
   await assert.rejects(
-    essai(async () => reponse({ id: 'ecran/montre' })),
-    type('reseau'),
-  );
-  await assert.rejects(
     creerChargeur({ base: BASE, recuperer: async () => reponse('<html>') }).index(),
     type('reseau'),
   );
+});
+
+const lireIndex = (corps) =>
+  creerChargeur({ base: BASE, recuperer: async () => reponse(corps) }).index();
+
+test('an index of another format asks to reload the page', async () => {
+  for (const format of [undefined, null, 0, FORMAT_INDEX + 1, String(FORMAT_INDEX)]) {
+    await assert.rejects(lireIndex({ ...index, format }), (e) => {
+      assert.equal(e.type, 'format');
+      assert.equal(e.message, TEXTES.exemplesMisAJour);
+      return e.recharger === true;
+    });
+  }
+  await assert.rejects(lireIndex(null), (e) => e.type === 'reseau' && !e.recharger);
+});
+
+test('one malformed entry refuses the index, with the same message', async () => {
+  const bonne = index.exemples[0];
+  const mauvaises = [
+    null,
+    'ecran/montre',
+    { ...bonne, id: '../montre' },
+    { ...bonne, groupe: 'inconnu' },
+    { ...bonne, titre: undefined },
+    { ...bonne, titre: '' },
+    { ...bonne, description: { fr: 'x' } },
+    { ...bonne, materiel: null },
+    { ...bonne, fichiers: undefined },
+    { ...bonne, fichiers: [] },
+    { ...bonne, fichiers: [{ nom: 'main.py' }] },
+    { ...bonne, lien: undefined },
+    { ...bonne, lien: { ...bonne.lien, page: undefined } },
+    { ...bonne, lien: { ...bonne.lien, url: 'javascript:alert(1)' } },
+    { ...bonne, revisions: 'V1a' },
+    { ...bonne, revisions: [] },
+    { ...bonne, confirmation: {} },
+    { ...bonne, essai: { taille: 1 } },
+  ];
+  for (const mauvaise of mauvaises) {
+    const recu = { ...index, exemples: [...index.exemples, mauvaise] };
+    await assert.rejects(lireIndex(recu), type('format'), JSON.stringify(mauvaise));
+  }
+  for (const champs of [
+    { exemples: {} },
+    { groupes: undefined },
+    { groupes: [...index.groupes, null] },
+    { groupes: [...index.groupes, { cle: 'a"b', nom: 'A' }] },
+    { groupes: [...index.groupes, { cle: 'a' }] },
+    { debut: undefined },
+    { debut: [null] },
+  ]) {
+    await assert.rejects(
+      lireIndex({ ...index, ...champs }),
+      type('format'),
+      JSON.stringify(champs),
+    );
+  }
+});
+
+test('what a later release may add is accepted: an unknown reason, a field, a group', () => {
+  const entree = {
+    ...index.exemples[0],
+    revisions: ['V1a'],
+    confirmation: 'Efface tout',
+    essai: 'nouveau',
+    niveau: 2,
+  };
+  const groupes = [...index.groupes, { cle: 'nouveau', nom: 'Nouveau' }];
+  assert.equal(indexValide({ ...index, groupes, exemples: [entree] }), true);
+});
+
+test('an example missing or of another shape has changed: reload the page', async () => {
+  const lire = (corps, status) =>
+    creerChargeur({ base: BASE, recuperer: async () => reponse(corps, status) }).exemple(
+      'ecran/montre',
+    );
+  const { id, fichiers } = exemple;
+  for (const [corps, status] of [
+    [{}, 404],
+    [null],
+    [{ id }],
+    [{ id: 'io/led', fichiers }],
+    [{ id, fichiers: [] }],
+    [{ id, fichiers: [null] }],
+    [{ id, fichiers: [{ nom: 'main.py', contenu: 1 }] }],
+    [{ id, fichiers: [{ nom: 'aide.py', contenu: 'x' }] }],
+  ]) {
+    await assert.rejects(
+      lire(corps, status),
+      (e) => e.type === 'change' && e.message === TEXTES.exemplesChanges && e.recharger === true,
+      JSON.stringify(corps),
+    );
+  }
+});
+
+test('the cache of the browser is asked to check: a reload gets the new files', async () => {
+  const options = [];
+  const c = creerChargeur({
+    base: BASE,
+    recuperer: async (url, o) => {
+      options.push(o);
+      return reponse(url.endsWith('index.json') ? index : exemple);
+    },
+  });
+  await c.index();
+  await c.exemple('ecran/montre');
+  assert.deepEqual(options, [{ cache: 'no-cache' }, { cache: 'no-cache' }]);
 });
 
 test('a failure is not remembered: the next call asks again', async () => {

@@ -2,7 +2,7 @@
 // index built with the site: another release of the examples changes them.
 import { expect, test } from '@playwright/test';
 import { CLE_PREFERENCES } from '../src/disposition/preferences.mjs';
-import { CLE_DEBUT, chercher } from '../src/exemples/catalogue.mjs';
+import { CLE_DEBUT, chercher, FORMAT_INDEX } from '../src/exemples/catalogue.mjs';
 import { TEXTES } from '../src/textes/fr.mjs';
 
 const ADRESSE_INDEX = '**/exemples/index.json';
@@ -153,6 +153,39 @@ test('the index on its way, then refused: the reason, and Réessayer asks again'
   // The button is gone, the focus still in the panel: the next key goes on.
   await page.keyboard.press('Tab');
   await expect(champ(page)).toBeFocused();
+});
+
+test('an index of another format: reload the page, and the project is still there', async ({
+  page,
+}) => {
+  let nouveau = true;
+  await page.route(ADRESSE_INDEX, async (route) => {
+    if (nouveau) await route.fulfill({ json: { format: FORMAT_INDEX + 1, exemples: [{}] } });
+    else await route.continue();
+  });
+  await ouvrir(page);
+  await expect(volet(page).getByRole('alert')).toHaveText(TEXTES.exemplesMisAJour);
+  await expect(volet(page).getByRole('button', { name: TEXTES.reessayer })).toHaveCount(0);
+  const code = page.locator('.cm-content');
+  nouveau = false;
+  // Reloaded before the delay of the automatic save.
+  await code.fill('print("a ne pas perdre")');
+  await volet(page).getByRole('button', { name: TEXTES.rechargerPage }).click();
+  await expect(bilan(page)).toHaveText(TEXTES.exemplesTotal(index.exemples.length));
+  await expect(code).toContainText('print("a ne pas perdre")');
+});
+
+test('a malformed entry: a message, and the editor stays usable', async ({ page }) => {
+  const [premier, ...autres] = index.exemples;
+  await page.route(ADRESSE_INDEX, (route) =>
+    route.fulfill({
+      json: { ...index, exemples: [{ ...premier, fichiers: undefined }, ...autres] },
+    }),
+  );
+  await ouvrir(page);
+  await expect(volet(page).getByRole('alert')).toHaveText(TEXTES.exemplesMisAJour);
+  await page.locator('.cm-content').fill('x = 1');
+  await expect(page.locator('.cm-content')).toContainText('x = 1');
 });
 
 test('the keyboard goes from Fichiers to Exemples and back', async ({ page }) => {

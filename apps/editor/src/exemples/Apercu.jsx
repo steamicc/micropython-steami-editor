@@ -5,6 +5,7 @@ import { Onglets } from '../code/Onglets.jsx';
 import { FICHIER_PRINCIPAL } from '../projet/projet.mjs';
 import { TEXTES } from '../textes/fr.mjs';
 import { avertissementBref, projetApercu, refusEssai } from './apercu.mjs';
+import { ErreurExemples } from './ErreurExemples.jsx';
 import { ajusterHauteur } from './hauteur.mjs';
 
 // Not the ids of the code of the project, kept under the preview.
@@ -198,12 +199,7 @@ export function Apercu({
       ) : (
         <div className="apercu-attente">
           {erreur ? (
-            <>
-              <p role="alert">{erreur.message}</p>
-              <button type="button" className="bouton bouton-bordure" onClick={reessayer}>
-                {TEXTES.reessayer}
-              </button>
-            </>
+            <ErreurExemples erreur={erreur} onReessayer={reessayer} />
           ) : (
             <p role="status">{TEXTES.exempleChargement}</p>
           )}

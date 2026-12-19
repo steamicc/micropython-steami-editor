@@ -25,6 +25,14 @@ test('an example that cannot be tried: a sentence for each reason, nothing other
   assert.equal(refusEssai({}), null);
 });
 
+test('a reason added after this page was opened refuses the try as well', () => {
+  for (const essai of ['nouveau', 'toString', '']) {
+    assert.equal(refusEssai({ essai }), TEXTES.exempleSansEssaiAutre, essai);
+    assert.equal(avertissementBref({ essai }), TEXTES.exempleSansEssaiAutreBref, essai);
+  }
+  assert.ok(TEXTES.exempleSansEssaiAutre && TEXTES.exempleSansEssaiAutreBref);
+});
+
 test('the notice of a copy goes back to the project left, only if the browser has it', () => {
   const vus = [];
   const projets = [

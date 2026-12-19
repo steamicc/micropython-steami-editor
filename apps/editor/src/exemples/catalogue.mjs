@@ -2,11 +2,17 @@
 // one example, and the `?exemple=` parameter of the address. Both files are
 // built by scripts/exemples.mjs into public/exemples/.
 import { fragmentDeLien } from '../projet/partage.mjs';
+import { FICHIER_PRINCIPAL } from '../projet/projet.mjs';
 import { TEXTES } from '../textes/fr.mjs';
 
 // The one definition of an example id (<page>/<example>): the build scripts
 // import it from here.
 export const ID_EXEMPLE = /^[a-z0-9]+(?:-[a-z0-9]+)*\/[a-z0-9]+(?:-[a-z0-9]+)*$/;
+// The format of index.json, written by scripts/exemples.mjs. A page stays open for
+// hours, and may read the index of a later deployment: increase it when the code
+// already published could not use the new index. A new field, group or reason in
+// `essai` needs no other format.
+export const FORMAT_INDEX = 1;
 export const CLE_DEBUT = 'debut';
 const PARAMETRE = 'exemple';
 
@@ -14,9 +20,60 @@ export class ErreurExemple extends Error {
   constructor(type, message) {
     super(message);
     this.name = 'ErreurExemple';
-    this.type = type; // 'introuvable' | 'reseau'
+    // 'introuvable' | 'reseau', or after a deployment: 'format' (the index is not
+    // for this code) | 'change' (the example is not the one of the index).
+    this.type = type;
+  }
+
+  // The page must be reloaded: asking again would give the same answer.
+  get recharger() {
+    return this.type === 'format' || this.type === 'change';
   }
 }
+
+const estTexte = (v) => typeof v === 'string';
+const estRempli = (v) => estTexte(v) && v !== '';
+const estListe = (v, valide) => Array.isArray(v) && v.length > 0 && v.every(valide);
+const siPresent = (v, valide) => v === undefined || valide(v);
+const CLE_GROUPE = /^[a-z0-9-]+$/; // also goes in a CSS selector
+
+// What the interface uses of an entry of the index.
+const entreeValide = (e, cles) =>
+  Boolean(e) &&
+  estTexte(e.id) &&
+  ID_EXEMPLE.test(e.id) &&
+  cles.has(e.groupe) &&
+  estRempli(e.titre) &&
+  estTexte(e.description) &&
+  estTexte(e.materiel) &&
+  estListe(e.fichiers, estRempli) &&
+  estRempli(e.lien?.page) &&
+  estRempli(e.lien.site) &&
+  estTexte(e.lien.url) &&
+  e.lien.url.startsWith('https://') &&
+  siPresent(e.revisions, (r) => estListe(r, estRempli)) &&
+  siPresent(e.confirmation, estTexte) &&
+  siPresent(e.essai, estTexte);
+
+// The index can be shown by this code, which the build checks too.
+export function indexValide(d) {
+  if (d?.format !== FORMAT_INDEX) return false;
+  if (!estListe(d.groupes, (g) => estTexte(g?.cle) && CLE_GROUPE.test(g.cle) && estRempli(g.nom))) {
+    return false;
+  }
+  const cles = new Set(d.groupes.map((g) => g.cle));
+  return (
+    Array.isArray(d.debut) &&
+    d.debut.every(estTexte) &&
+    Array.isArray(d.exemples) &&
+    d.exemples.every((e) => entreeValide(e, cles))
+  );
+}
+
+const exempleValide = (d, id) =>
+  d?.id === id &&
+  estListe(d.fichiers, (f) => estRempli(f?.nom) && estTexte(f.contenu)) &&
+  d.fichiers.some((f) => f.nom === FICHIER_PRINCIPAL);
 
 function normaliser(texte) {
   return String(texte ?? '')
@@ -55,26 +112,39 @@ export function chercher(index, texte) {
 export function creerChargeur({ base, recuperer = (...a) => globalThis.fetch(...a) }) {
   const memoire = new Map();
 
-  async function lire(chemin, valide, introuvable) {
+  // The browser checks with the server what it kept: otherwise a reload after a
+  // deployment could get the old files again.
+  async function lire(chemin) {
     let reponse;
     try {
-      reponse = await recuperer(base + chemin);
+      reponse = await recuperer(base + chemin, { cache: 'no-cache' });
     } catch {
       throw new ErreurExemple('reseau', TEXTES.exempleReseau);
     }
-    if (introuvable && reponse.status === 404) {
-      throw new ErreurExemple('introuvable', TEXTES.exempleIntrouvable);
-    }
+    if (reponse.status === 404) return null;
     if (!reponse.ok) throw new ErreurExemple('reseau', TEXTES.exempleReseau);
-    let donnees;
     try {
-      donnees = await reponse.json();
+      return await reponse.json();
     } catch {
       // A 200 that is not our JSON: a captive portal, for example.
       throw new ErreurExemple('reseau', TEXTES.exempleReseau);
     }
-    if (!valide(donnees)) throw new ErreurExemple('reseau', TEXTES.exempleReseau);
-    return donnees;
+  }
+
+  async function lireIndex() {
+    const index = await lire('index.json');
+    if (!index || typeof index !== 'object') {
+      throw new ErreurExemple('reseau', TEXTES.exempleReseau);
+    }
+    if (!indexValide(index)) throw new ErreurExemple('format', TEXTES.exemplesMisAJour);
+    return index;
+  }
+
+  // Asked for an entry of the index: missing or of another shape, it changed since.
+  async function lireExemple(id) {
+    const exemple = await lire(`${id}.json`);
+    if (!exempleValide(exemple, id)) throw new ErreurExemple('change', TEXTES.exemplesChanges);
+    return exemple;
   }
 
   function unique(cle, charger) {
@@ -86,22 +156,14 @@ export function creerChargeur({ base, recuperer = (...a) => globalThis.fetch(...
     return memoire.get(cle);
   }
 
-  const indexValide = (d) =>
-    Boolean(d) && Array.isArray(d.exemples) && Array.isArray(d.groupes) && Array.isArray(d.debut);
-  const exempleValide = (id) => (d) =>
-    Boolean(d) &&
-    d.id === id &&
-    Array.isArray(d.fichiers) &&
-    d.fichiers.every((f) => f && typeof f.nom === 'string' && typeof f.contenu === 'string');
-
   return {
-    index: () => unique('index.json', () => lire('index.json', indexValide, false)),
+    index: () => unique('index.json', lireIndex),
     exemple(id) {
       // Checked before any address is built: no path leaves the folder.
       if (typeof id !== 'string' || !ID_EXEMPLE.test(id)) {
         return Promise.reject(new ErreurExemple('introuvable', TEXTES.exempleIntrouvable));
       }
-      return unique(`${id}.json`, () => lire(`${id}.json`, exempleValide(id), true));
+      return unique(`${id}.json`, () => lireExemple(id));
     },
   };
 }

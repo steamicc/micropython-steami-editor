@@ -487,6 +487,10 @@ export const TEXTES = {
     jacdac: 'Essai direct impossible sans Jacdac',
     taille: 'Trop volumineux pour un essai direct',
   },
+  // Another key, from an index more recent than the page.
+  exempleSansEssaiAutre:
+    'Essai direct impossible : suivre d’abord la page indiquée pour cet exemple.',
+  exempleSansEssaiAutreBref: 'Essai direct impossible',
   // For screen readers, when the preview opens.
   exempleAnnonce: (titre) => `Aperçu de l’exemple « ${titre} » ouvert.`,
   exempleEnCours: (nom) => `Programme en cours sur la carte. Le projet « ${nom} » n’a pas changé.`,
@@ -500,8 +504,14 @@ export const TEXTES = {
   exempleAdresse:
     'Exemple introuvable : le lien est incomplet, ou l’exemple a changé de nom. Le chercher dans l’onglet « Exemples ».',
   reessayer: 'Réessayer',
+  rechargerPage: 'Recharger la page',
   exemplesDebut: 'Pour commencer',
   exempleIntrouvable: 'Cet exemple n’existe pas.',
+  // After a deployment, in a page opened before it.
+  exemplesMisAJour:
+    'L’éditeur a été mis à jour depuis l’ouverture de cette page : la recharger pour afficher les exemples.',
+  exemplesChanges:
+    'Les exemples ont changé depuis l’ouverture de cette page : la recharger pour afficher la nouvelle liste.',
   exempleReseau: 'Impossible de charger les exemples : vérifier la connexion, puis réessayer.',
   lienIllisible: 'Ce lien de partage est illisible ou incomplet.',
   lienSuite: 'Le dernier projet est affiché à la place.',

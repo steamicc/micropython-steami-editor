@@ -14,6 +14,7 @@ import { readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { strFromU8, unzipSync } from 'fflate';
+import { FORMAT_INDEX, indexValide } from '../src/exemples/catalogue.mjs';
 import { ID, SITE_WIKI, URL_WIKI } from './pages-exemples.mjs';
 import {
   dejaLa,
@@ -280,7 +281,17 @@ export function construireCatalogue({ archive, pages, version }) {
   }
   const ordre = GROUPES.map((g) => g.cle);
   liste.sort((a, b) => ordre.indexOf(a.groupe) - ordre.indexOf(b.groupe) || (a.id < b.id ? -1 : 1));
-  return { index: { version, debut: DEBUT, groupes: GROUPES, exemples: liste }, exemples };
+  const index = {
+    format: FORMAT_INDEX,
+    version,
+    debut: DEBUT,
+    groupes: GROUPES,
+    exemples: liste,
+  };
+  if (!indexValide(index)) {
+    throw new Error('the editor would refuse this index (src/exemples/catalogue.mjs)');
+  }
+  return { index, exemples };
 }
 
 // --- The folder --------------------------------------------------------------

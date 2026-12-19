@@ -12,6 +12,7 @@ import {
   preparerExemples,
   urlExemples,
 } from './exemples.mjs';
+import { FORMAT_INDEX } from '../src/exemples/catalogue.mjs';
 import { empreinte, lireEpinglage } from './telecharger-firmware.mjs';
 
 const ACCUEIL = 'https://wiki.steami.cc/docs/software/micropython';
@@ -233,6 +234,7 @@ test('the catalogue lists the examples, their modules and their link', () => {
     { 'io/leds-boutons': { ...LIEN, confirmation: 'Débrancher', essai: 'taille' } },
   );
   assert.equal(index.version, 'v1.38.0');
+  assert.equal(index.format, FORMAT_INDEX);
   const e = index.exemples.find((x) => x.id === 'io/leds-boutons');
   assert.deepEqual(e, {
     id: 'io/leds-boutons',
@@ -264,6 +266,13 @@ test('an example with no entry in the pages gets the home page of the wiki', () 
     site: 'wiki STeaMi',
   });
   assert.equal('confirmation' in index.exemples[0], false);
+});
+
+test('an index that the editor would refuse is an error', () => {
+  assert.throws(
+    () => construire(avecDebut(), { 'io/led': { ...LIEN, url: 'ftp://wiki' } }),
+    /the editor would refuse/,
+  );
 });
 
 test('examples written for the older boards are marked', () => {
