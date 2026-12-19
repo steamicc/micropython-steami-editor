@@ -597,10 +597,13 @@ async function remettreAZero(repl, session, changer) {
 // chaque action sur la carte qui suit une attente.
 //
 // Premier argument : dependances y désigne les bibliothèques du programme
-// (dependances.mjs), installées dans /flash/lib si besoin. Le second argument
-// est celui des dépendances injectées.
+// (dependances.mjs), installées dans /flash/lib si besoin : un tableau, ou une
+// fonction asynchrone qui le donne, appelée une fois, carte connectée et avant
+// tout envoi. L'hôte peut ainsi lire son index après le choix de la carte, qui
+// doit suivre le clic. Son échec termine l'essai, avec son message s'il s'agit
+// d'une ErreurLecteur. Le second argument est celui des dépendances injectées.
 export async function essayer(
-  { id, code, fichiers = [], confirmation, dependances: bibliotheques = [] },
+  { id, code, fichiers = [], confirmation, dependances: bibliothequesDemandees = [] },
   dependances,
 ) {
   const { carte, session, demander } = dependances;
@@ -681,6 +684,13 @@ export async function essayer(
     const epingles = await dependances.epingles();
     if (remplace()) return { fin: 'abandonne' };
     const epinglee = epingles.micropython.version;
+
+    let bibliotheques = bibliothequesDemandees;
+    if (typeof bibliothequesDemandees === 'function') {
+      bibliotheques = (await bibliothequesDemandees()) ?? [];
+      if (remplace()) return { fin: 'abandonne' };
+      if (carteDisparue()) return { fin: 'deconnectee' };
+    }
 
     // 1. DAPLink trop ancien : mise à jour guidée, ou « Plus tard ».
     if (epingles.daplink && !session.etat.daplinkReporte) {
