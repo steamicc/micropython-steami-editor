@@ -35,7 +35,7 @@ export async function supprimerCopie({ lien, stockage, demander, afficher }) {
     return true;
   }
   afficher(`Copie de ${objet.octets.length} octets, écrite ou renouvelée le ${date}.`);
-  if ((await demander('Supprimer définitivement ? (oui) ')).trim() !== 'oui') {
+  if ((await demander('Taper oui pour supprimer définitivement : ')).trim() !== 'oui') {
     afficher('Rien n’a été supprimé.');
     return false;
   }

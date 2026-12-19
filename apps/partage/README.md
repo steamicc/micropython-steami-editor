@@ -153,9 +153,10 @@ Without the link nothing can be read or found.
 
 ## Opening the service
 
-Nothing below is done yet: each step needs an explicit agreement (account, spending, DNS). What is
-not verified yet is marked **to verify**. The editor is opened last, once the service has been tried and
-the information page is final. In this order:
+Steps 1 to 14 were done on 2026-12-19: the service runs, but the editor does not use it yet (steps 15 to
+17). The whole list stays here to open the service again elsewhere: each step needs an explicit agreement
+(account, spending, DNS). The editor is opened last, once the service has been tried and the information
+page is final. In this order:
 
 1. **Account and project** at Scaleway, in the region **Paris (`fr-par`)**. Create a dedicated
    project.
@@ -165,25 +166,31 @@ the information page is final. In this order:
 5. **API key** limited to that bucket (a dedicated IAM application and policy), nothing else. The
    service and `supprimer.mjs` **read**, **write** and **list** objects; they never delete one (a
    deletion writes an empty mark). Only `essai-stockage.mjs` (step 6) **deletes** objects, its own.
-   Better: give the key of the service the first three only, and make a separate temporary key with
-   the four for the trial, erased right after it.
+   Better: give the key of the service the first three only, and make a separate temporary key with the
+   four for the trial, erased right after it. At Scaleway, an IAM rule can be limited to a project, not
+   to a bucket: hence the dedicated project, which holds this bucket only. Permission sets:
+   `ObjectStorageObjectsRead` (it also lists) and `ObjectStorageObjectsWrite`, plus
+   `ObjectStorageObjectsDelete` for the trial only. Choose that project as the preferred one of the
+   keys. New permissions can take 5 minutes to apply.
 6. **Trial of the real bucket**: from a clone of the repository, after `npm ci`, with the `S3_*`
    variables of the bucket and the temporary key, `node apps/partage/scripts/essai-stockage.mjs` must
    print `conforme`. Otherwise, do not go on.
-7. **Publish the image**: run the workflow `image-partage` from `main` (Actions tab). It tries the
-   image and pushes `ghcr.io/steamicc/steami-partage:AAAA.MM.N`. **To verify** at the first
-   publication, which could not be rehearsed: that the workflow finds that the package does not exist
-   yet, chooses `N` = 1 and creates it; and at the second one, that it can list the versions and
-   chooses 2. Make the package public and link it to the repository if needed. **To verify**: that the
-   container platform can pull it.
-8. **Container** (serverless containers): the image of step 7, **0.14 vCPU, 256 MB**, minimum
-   **0**, maximum **1** instance, concurrency **30** (the number of places of the service), the `S3_*`
-   variables (secret key as a secret), `ORIGINES` left to its default.
+7. **Publish the image**: run the workflow `image-partage` from `main` (Actions tab). It tries the image
+   and pushes `ghcr.io/steamicc/steami-partage:AAAA.MM.N`. The first publication was refused once by the
+   registry (`denied`), then passed when run again, without any change. **To verify** at the second one:
+   that the workflow can list the versions and chooses the next `N`. The package must be public, as it
+   was from the start: the container platform pulls it without an account.
+8. **Container** (serverless containers): the image of step 7, **0.14 vCPU, 256 MB**, minimum **0**,
+   maximum **1** instance, concurrency **30** (the number of places of the service), the `S3_*`
+   variables (secret key as a secret), `ORIGINES` left to its default. Port **8080**, public access,
+   HTTPS connections only. `GET /sante` must answer `{"pret": true}`; if it stays `false`, the service
+   cannot list the bucket: see the line `stockage en panne` of the logs. Create, read and delete a copy
+   too: a key that cannot write shows only there.
 9. **Logs** kept **1 day**. What the platform adds to them on its own can only be checked once there
    has been traffic: see step 13.
-10. **Client address**: **to verify** that the gateway sets `X-Real-IP` itself and replaces what the
-    client sends (send a request with a forged `X-Real-IP` and check the address the service sees,
-    for instance through the limits). Otherwise change `ENTETE_IP` or stop here.
+10. **Client address**: check that the gateway sets `X-Real-IP` itself and replaces what the client
+    sends. At Scaleway it does: 330 reads in a minute, with changing forged addresses, were stopped
+    after 300. Elsewhere, try the same; if it fails, change `ENTETE_IP` or stop here.
 11. **DNS**: name `partage.steami.cc` towards the container, with its certificate. Check
     `GET https://partage.steami.cc/sante`.
 12. **Trial from a local build**, never from the public editor. Write a setting file outside the
@@ -199,11 +206,13 @@ the information page is final. In this order:
     private window, delete it from the dialog, and remove another one with `supprimer.mjs`.
 
 13. **Check the bucket and the logs of the platform**. In the bucket: the copies, and an empty mark for
-    each deletion. In the logs, **to verify**: what the platform writes on its own (requests, addresses,
-    paths); the service itself writes no address and no copy number. The information page says that the
-    logs of the host can hold the IP address and the number of the copy, never the link nor the program:
-    if the real logs differ, turn off what is too much, or correct that sentence in
-    `apps/editor/src/partage/page.mjs`.
+    each deletion. In the logs, what the platform writes on its own (requests, addresses, paths); the
+    service itself writes no address and no copy number. Seen at Scaleway: the logs of the container
+    hold the lines of the service only; the access log of the bucket holds the number of the copy and
+    the address of the container, not the one of the client (but the address of the computer that runs
+    `supprimer.mjs`). The information page says that the logs of the host can hold the IP address and
+    the number of the copy, never the link nor the program: if the real logs differ, turn off what is
+    too much, or correct that sentence in `apps/editor/src/partage/page.mjs`.
 14. **Remove the localhost origin** from `ORIGINES` (back to its default), and check that the local build
     is refused.
 15. **Opinion of the DPO** on the processing (hosting in France, no account, no cookie, addresses
