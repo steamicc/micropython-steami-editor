@@ -309,6 +309,13 @@ test.describe('one page', () => {
     await expect(liste).toBeInViewport({ ratio: 1 });
     const m = await liste.boundingBox();
     expect(m.y + m.height).toBeLessThanOrEqual((await menu.boundingBox()).y);
+
+    // The row moves: the menu does not stay behind.
+    await expect(menu).toHaveAttribute('aria-expanded', 'true');
+    await page.getByRole('button', { name: 'capteurs.py', exact: true }).hover();
+    await page.mouse.wheel(0, 40);
+    await expect(liste).toBeHidden();
+    await expect(menu).toBeFocused();
   });
 
   test('a refused name keeps the dialog open', async ({ page }) => {

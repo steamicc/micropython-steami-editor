@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 
 // Height of an item, and the padding and gap of the menu, in style.css.
 const ENTREE = 32;
@@ -15,6 +15,21 @@ export function MenuActions({ nom, actions, inactif }) {
   const bouton = useRef(null);
   const menu = useRef(null);
   const [ouvert, setOuvert] = useState(false);
+
+  // The menu does not follow its row: it closes when the row moves. Not when
+  // something else scrolls, such as the console.
+  useEffect(() => {
+    if (!ouvert) return undefined;
+    const fermerSi = (e) => {
+      if (e.type === 'resize' || e.target.contains(bouton.current)) menu.current.hidePopover();
+    };
+    window.addEventListener('scroll', fermerSi, true);
+    window.addEventListener('resize', fermerSi);
+    return () => {
+      window.removeEventListener('scroll', fermerSi, true);
+      window.removeEventListener('resize', fermerSi);
+    };
+  }, [ouvert]);
 
   function placer() {
     const b = bouton.current.getBoundingClientRect();
