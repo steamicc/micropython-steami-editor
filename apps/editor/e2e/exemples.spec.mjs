@@ -1,6 +1,7 @@
 // The Exemples tab of the left panel. The titles and the numbers come from the
 // index built with the site: another release of the examples changes them.
 import { expect, test } from '@playwright/test';
+import { LARGEUR_GAUCHE } from '../src/disposition/places.mjs';
 import { CLE_PREFERENCES } from '../src/disposition/preferences.mjs';
 import { CLE_DEBUT, chercher, FORMAT_INDEX } from '../src/exemples/catalogue.mjs';
 import { TEXTES } from '../src/textes/fr.mjs';
@@ -272,6 +273,9 @@ for (const [width, height] of [
       [CLE_PREFERENCES, JSON.stringify({ version: 1, ongletGauche: 'exemples' })],
     );
     await page.goto('/');
+    if (width < LARGEUR_GAUCHE) {
+      await page.getByRole('button', { name: TEXTES.panneauGauche }).click();
+    }
     for (const { cle } of index.groupes) await entete(page, cle).click();
     await expect(volet(page).getByRole('listitem')).toHaveCount(
       index.debut.length + index.exemples.length,

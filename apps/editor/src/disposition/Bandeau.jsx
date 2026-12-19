@@ -74,8 +74,12 @@ const NOTES = {
   enAttente: TEXTES.enregistrementEnCours,
 };
 
+// The button of a panel: the focus comes back to it when the panel closes.
+export const idBascule = (panneau) => `bascule-${panneau}`;
+
+// visibles: { gauche, bas, droite }, what is on screen, whatever the preferences.
 export function Bandeau({
-  prefs,
+  visibles,
   onBasculer,
   projet,
   lectureSeule,
@@ -116,14 +120,15 @@ export function Bandeau({
         {BOUTONS.map(({ panneau, label, titre }) => (
           <button
             key={panneau}
+            id={idBascule(panneau)}
             type="button"
             className="bouton-disposition"
-            aria-pressed={prefs[panneau]}
+            aria-pressed={visibles[panneau]}
             aria-label={label}
             title={titre}
             onClick={() => onBasculer(panneau)}
           >
-            {ICONES[panneau](prefs[panneau])}
+            {ICONES[panneau](visibles[panneau])}
           </button>
         ))}
       </div>

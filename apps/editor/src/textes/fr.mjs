@@ -429,6 +429,11 @@ export const TEXTES = {
   titreBas: 'Panneau du bas (Ctrl+J)',
   titreDroite: 'Panneau de droite (Ctrl+Alt+B)',
   panneaux: 'Panneaux',
+  // The names of the left panel and of the way to a panel that is hidden.
+  panneauFichiers: 'Fichiers et exemples',
+  afficherFichiers: 'Afficher les fichiers',
+  afficherExemples: 'Afficher les exemples',
+  afficherCarte: 'Afficher le panneau de la carte',
   ongletFichiers: 'Fichiers',
   ongletExemples: 'Exemples',
   editeur: 'Éditeur',
@@ -494,6 +499,8 @@ export const TEXTES = {
   // For screen readers, when the preview opens.
   exempleAnnonce: (titre) => `Aperçu de l’exemple « ${titre} » ouvert.`,
   exempleEnCours: (nom) => `Programme en cours sur la carte. Le projet « ${nom} » n’a pas changé.`,
+  // Without the name of the project, when it is long.
+  exempleEnCoursBref: 'Programme en cours sur la carte. Le projet ouvert n’a pas changé.',
   exempleOnglets: 'Fichiers de l’exemple',
   exempleLectureSeule: 'Aperçu en lecture seule',
   exempleChargement: 'Chargement de l’exemple…',

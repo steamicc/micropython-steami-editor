@@ -2,6 +2,7 @@
 // the copy into a project and the ?exemple= address. The examples are found in
 // the index built with the site, by what they have.
 import { expect, test } from '@playwright/test';
+import { LARGEUR_GAUCHE } from '../src/disposition/places.mjs';
 import { CLE_PREFERENCES } from '../src/disposition/preferences.mjs';
 import { encoderPartage } from '../src/projet/partage.mjs';
 import { TEXTES } from '../src/textes/fr.mjs';
@@ -37,6 +38,10 @@ async function ouvrirPage(page, adresse = '/') {
 
 // Through the search, like a student who knows the name.
 async function choisir(page, id) {
+  // Folded in a narrow window: it opens over the code.
+  if (page.viewportSize().width < LARGEUR_GAUCHE) {
+    await bouton(page, TEXTES.panneauGauche).click();
+  }
   if ((await champ(page).count()) === 0) await onglet(page, TEXTES.ongletExemples).click();
   await champ(page).fill(id);
   const { titre } = trouver(id);
