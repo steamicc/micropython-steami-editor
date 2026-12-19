@@ -1,4 +1,5 @@
-// The service is closed in the repository: no information page on the first site.
+// The service is closed on the first site (playwright.config.mjs), whatever the
+// setting of the repository: no information page, and short links do not open.
 import { expect, test } from '@playwright/test';
 import { TEXTES } from '../src/textes/fr.mjs';
 

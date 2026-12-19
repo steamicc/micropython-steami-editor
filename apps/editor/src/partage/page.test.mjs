@@ -64,6 +64,9 @@ test('the page says what the design asks for in the review', () => {
   assert.match(html, /a pu garder le programme/);
   assert.match(html, /lien perdu ne peut pas être retrouvé/);
   assert.doesNotMatch(html, /ne peut pas être repris/);
+  // The list of the links, on a shared computer.
+  assert.match(html, /liste des liens créés est gardée dans ce navigateur/);
+  assert.match(html, /personne suivante peut recopier un lien ou supprimer une copie/);
   // Deletion without the token: the link must be sent, and then the program is readable.
   assert.match(html, /en joignant le lien/);
   assert.match(html, /peut alors lire le programme/);

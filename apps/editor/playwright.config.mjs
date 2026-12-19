@@ -5,8 +5,8 @@ import { defineConfig } from '@playwright/test';
 // The tests run against the built site (vite preview), as served in production.
 //
 // Two sites are built and served, from two output folders:
-// - the first one with the setting as it is in the repository (service closed):
-//   every suite runs there, on port 4173 by default;
+// - the first one with an empty setting (service closed), whatever the pinned one
+//   (epinglage/partage.json): every suite runs there, on port 4173 by default;
 // - the second one with a filled setting that points to the real service
 //   (apps/partage, in memory): only the files *.service.spec.mjs run there.
 // The ports can be changed by environment variables (PORT_EDITEUR,
@@ -25,21 +25,28 @@ const URL_EDITEUR = `http://localhost:${PORT_EDITEUR}`;
 const URL_EDITEUR_PARTAGE = `http://localhost:${PORT_EDITEUR_PARTAGE}`;
 const URL_SERVICE = `http://localhost:${PORT_SERVICE}`;
 
-// The setting of the trial, written where git does not look (PARTAGE_REGLAGE).
+// The settings of the two sites, written where git does not look (PARTAGE_REGLAGE).
 const dossierEssai = fileURLToPath(
   new URL('../../node_modules/.cache/steami-partage/', import.meta.url),
 );
 mkdirSync(dossierEssai, { recursive: true });
-const reglageEssai = `${dossierEssai}reglage.json`;
-writeFileSync(
-  reglageEssai,
-  JSON.stringify({
-    adresse: URL_SERVICE,
-    responsable: 'Association d’essai',
-    contact: 'essai@example.org',
-    joursJournaux: 1,
-  }),
-);
+function ecrireReglage(nom, reglage) {
+  const chemin = `${dossierEssai}${nom}`;
+  writeFileSync(chemin, JSON.stringify(reglage));
+  return chemin;
+}
+const reglageFerme = ecrireReglage('ferme.json', {
+  adresse: null,
+  responsable: null,
+  contact: null,
+  joursJournaux: null,
+});
+const reglageEssai = ecrireReglage('reglage.json', {
+  adresse: URL_SERVICE,
+  responsable: 'Association d’essai',
+  contact: 'essai@example.org',
+  joursJournaux: 1,
+});
 
 export default defineConfig({
   forbidOnly: !!process.env.CI,
@@ -63,6 +70,7 @@ export default defineConfig({
   webServer: [
     {
       command: `npm run build && npm run preview -- --port ${PORT_EDITEUR} --strictPort`,
+      env: { PARTAGE_REGLAGE: reglageFerme },
       url: URL_EDITEUR,
       reuseExistingServer: !process.env.CI,
       timeout: 120_000,

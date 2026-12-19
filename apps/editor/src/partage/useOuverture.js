@@ -31,14 +31,15 @@ export function useOuverture({ pret, actionsProjet, onAvis }) {
     const { ignores } = etat;
     ouverture.ouvrir((projet, { signal, reussi, annule, echoue }) => {
       const apres = () => {
-        reussi();
-        if (ignores.length) onAvis({ texte: TEXTES.lienIgnores(ignores), persistant: true });
+        if (reussi() && ignores.length)
+          onAvis({ texte: TEXTES.lienIgnores(ignores), persistant: true });
       };
       actionsProjet.current.ouvrir(projet, apres, { signal, siAnnule: annule, siEchec: echoue });
     });
   }, [ouverture, etat, pret, actionsProjet, onAvis]);
 
   const vu = avisOuverture(etat);
+  const enErreur = etat?.phase === 'erreur';
   return {
     // For Avis.jsx, or null.
     avis: vu && {
@@ -46,13 +47,15 @@ export function useOuverture({ pret, actionsProjet, onAvis }) {
       erreur: vu.erreur,
       persistant: true,
       annonceAilleurs: client !== null,
-      libelleFermer: vu.enCours ? TEXTES.annuler : TEXTES.fermer,
+      libelleFermer: vu.annulable ? TEXTES.annuler : enErreur ? TEXTES.fermer : null,
     },
     // Only when another try can help.
     reessayer: vu?.reessayer ? ouverture.reessayer : null,
     // For a live region that is always there, or null when no copy is ever read.
     // An error is an alert of its own.
     annonce: client && (vu && !vu.erreur ? vu.texte : ''),
-    fermer: vu?.enCours ? ouverture.annuler : ouverture.fermer,
+    fermer: vu?.annulable ? ouverture.annuler : ouverture.fermer,
+    // Its buttons come and go with it.
+    phase: etat?.phase ?? null,
   };
 }

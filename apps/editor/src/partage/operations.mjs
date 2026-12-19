@@ -17,7 +17,7 @@ export async function preparerCopie(projet) {
   const jeton = tirerJeton();
   const { id } = await deriver(slug);
   const octets = await chiffrer(slug, contenu);
-  if (octets.length > TAILLE_MAX_COPIE) throw new ErreurPartage(TEXTES.lienTropLong);
+  if (octets.length > TAILLE_MAX_COPIE) throw new ErreurPartage(TEXTES.lienTropLong, 'trop-grand');
   try {
     await lireProjetCompresse(await dechiffrer(slug, octets));
   } catch {

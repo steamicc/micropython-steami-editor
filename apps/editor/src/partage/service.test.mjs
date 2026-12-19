@@ -87,9 +87,14 @@ test('lire: the bytes of the copy; 404 introuvable; 410 supprimee', async () => 
   await assert.rejects(client(faux(reponse(410))).lire(ID), code('supprimee'));
 });
 
-test('lire: a body larger than a copy can be is panne', async () => {
+test('lire: a body larger than a copy can be is trop-grand, not a breakdown', async () => {
   const gros = new Uint8Array(1048577);
-  await assert.rejects(client(faux(reponse(200, { corps: gros }))).lire(ID), code('panne'));
+  await assert.rejects(client(faux(reponse(200, { corps: gros }))).lire(ID), code('trop-grand'));
+  // Not from the service: a page of something else, whatever its size.
+  await assert.rejects(
+    client(faux(reponse(200, { corps: gros, service: false }))).lire(ID),
+    code('panne'),
+  );
 });
 
 test('supprimer: 204 is success, the token goes in Authorization', async () => {
@@ -157,6 +162,31 @@ test('a network failure is reseau; so is a request past its delay', async () => 
       ),
   };
   await assert.rejects(client(muet, { delai: 20 }).lire(ID), code('reseau'));
+});
+
+test('the delays: 60 s to send a copy (slow line of a school), 15 s to read or delete', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const muet = {
+    fetch: (url, { signal }) =>
+      new Promise((_, rejeter) =>
+        signal.addEventListener('abort', () => rejeter(new DOMException('x', 'AbortError'))),
+      ),
+  };
+  const c = creerClient({ adresse: 'https://p.example', fetch: muet.fetch });
+  for (const [delai, demander] of [
+    [60000, () => c.ranger(ID, OCTETS, EMPREINTE)],
+    [15000, () => c.lire(ID)],
+    [15000, () => c.supprimer(ID, 'c'.repeat(32))],
+  ]) {
+    let fin = null;
+    demander().catch((e) => (fin = e.code));
+    t.mock.timers.tick(delai - 1);
+    await new Promise((r) => setImmediate(r));
+    assert.equal(fin, null);
+    t.mock.timers.tick(1);
+    await new Promise((r) => setImmediate(r));
+    assert.equal(fin, 'reseau');
+  }
 });
 
 test('a body that never ends is also past the delay', async () => {

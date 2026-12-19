@@ -10,6 +10,7 @@ const REPRISE = 1000;
 
 export class ErreurService extends Error {
   // code: 'reseau' | 'panne' | 'plein' | 'trop' | 'introuvable' | 'supprimee' | 'annule'
+  // | 'trop-grand' (lire: a body no copy can have)
   constructor(code) {
     super(code);
     this.name = 'ErreurService';
@@ -34,6 +35,8 @@ export function creerClient({
   adresse,
   fetch: appeler = globalThis.fetch,
   delai = 15000,
+  // To send a copy: up to 1 MiB on the slow line of a school (the service waits 60 s too).
+  delaiEnvoi = 60000,
   // Waits before the single retry; injectable so that tests do not wait.
   attendre = pause,
 } = {}) {
@@ -41,12 +44,12 @@ export function creerClient({
 
   // One attempt: { statut, erreur, corps } or an ErreurService (`reseau`,
   // `annule`, `panne` for an answer that is not the service's).
-  async function essayer(methode, id, { entetes, corps, signal, octets }) {
+  async function essayer(methode, id, { entetes, corps, signal, octets, limite = delai }) {
     if (signal?.aborted) throw new ErreurService('annule');
     const controleur = new AbortController();
     const minuteur = setTimeout(() => {
       controleur.abort();
-    }, delai);
+    }, limite);
     const arreter = () => controleur.abort();
     signal?.addEventListener('abort', arreter, { once: true });
     try {
@@ -62,7 +65,7 @@ export function creerClient({
       const statut = reponse.status;
       if (statut >= 200 && statut < 300 && octets) {
         const lu = await reponse.arrayBuffer();
-        if (lu.byteLength > TAILLE_MAX_COPIE) throw new ErreurService('panne');
+        if (lu.byteLength > TAILLE_MAX_COPIE) throw new ErreurService('trop-grand');
         return { statut, octets: lu };
       }
       let erreur = null;
@@ -121,6 +124,7 @@ export function creerClient({
         entetes: { 'X-Empreinte-Jeton': empreinte, 'Content-Type': 'application/octet-stream' },
         corps: octets,
         signal,
+        limite: delaiEnvoi,
       });
       if (r.statut === 200 || r.statut === 201) return { creee: r.statut === 201 };
       throw echec(r.statut, { 410: 'supprimee' });

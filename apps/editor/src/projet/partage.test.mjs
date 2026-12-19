@@ -334,6 +334,27 @@ test('lireProjetCompresse bounds the size while unpacking', async () => {
   await assert.rejects(lireProjetCompresse(new Uint8Array([1, 2, 3])), illisible);
 });
 
+test('the refusals carry a code: unreadable, too large, newer version', async () => {
+  const octetsDe = async (objet) => {
+    const fragment = await comprimer(objet);
+    return new Uint8Array(Buffer.from(fragment.slice('projet='.length), 'base64url'));
+  };
+  const fichiers = (n, contenu = '') =>
+    Array.from({ length: n }, (_, i) => [i ? `f${i}.py` : 'main.py', contenu]);
+  for (const [objet, code] of [
+    [{ v: 1, nom: 'x', fichiers: fichiers(51) }, 'trop-grand'],
+    [{ v: 1, nom: 'x', fichiers: fichiers(2, 'a'.repeat(600 * 1024)) }, 'trop-grand'],
+    [{ v: 2, nom: 'x' }, 'version'],
+    [{ v: 1, nom: 'x', fichiers: [] }, 'illisible'],
+    [{ v: 1, nom: 'x', fichiers: [['../a.py', '']] }, 'illisible'],
+    [[1], 'illisible'],
+  ]) {
+    await assert.rejects(lireProjetCompresse(await octetsDe(objet)), { code });
+  }
+  await assert.rejects(lireProjetCompresse(new Uint8Array([1, 2, 3])), { code: 'illisible' });
+  await assert.rejects(compresserProjet(unFichier('é'.repeat(600_000))), { code: 'trop-grand' });
+});
+
 test('lireProjetCompresse gives name, files and the ignored boot.py', async () => {
   const octets = await compresserProjet(projet);
   const lu = await lireProjetCompresse(octets);

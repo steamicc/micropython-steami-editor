@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -105,16 +106,29 @@ test('the file of the setting is read, PARTAGE_REGLAGE replaces it and warns', a
     );
     assert.equal(avis.length, 1);
     assert.match(avis[0], /PARTAGE_REGLAGE/);
-    // Without the variable: the pinned file, closed in the repository, no warning.
-    assert.equal(
-      lireReglagePartageFichier({}, (m) => avis.push(m)),
-      null,
-    );
-    assert.equal(avis.length, 1);
+    // A closed setting too: the first site of the e2e tests.
+    await writeFile(essai, JSON.stringify(VIDE));
+    assert.equal(lireReglagePartageFichier(env, sansAvis), null);
     await writeFile(essai, '{ pas du json');
     assert.throws(() => lireReglagePartageFichier(env, sansAvis), /essai\.json/);
   } finally {
     await rm(dossier, { recursive: true, force: true });
+  }
+});
+
+// Closed or open: filling it is how the service is opened, it must not break the CI.
+test('the pinned file is valid, closed or with its four fields, and read without a warning', () => {
+  const epingle = JSON.parse(
+    readFileSync(new URL('../epinglage/partage.json', import.meta.url), 'utf8'),
+  );
+  const avis = [];
+  const lu = lireReglagePartageFichier({}, (m) => avis.push(m));
+  assert.deepEqual(avis, []);
+  if (epingle.adresse === null) assert.equal(lu, null);
+  else {
+    assert.deepEqual(lu, epingle);
+    // http://localhost is for the trials (PARTAGE_REGLAGE).
+    assert.match(lu.adresse, /^https:/);
   }
 });
 

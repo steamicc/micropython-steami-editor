@@ -650,6 +650,7 @@ export const TEXTES = {
         introuvable:
           'Copie introuvable : elle a expiré, ou le lien a été mal recopié. Le dernier projet est affiché à la place.',
         incomplet: 'Lien incomplet : il manque la fin de l’adresse. Le recopier en entier.',
+        'trop-grand': 'Cette copie est trop volumineuse pour être ouverte.',
         illisible:
           'Copie illisible : son contenu est abîmé. Le dernier projet est affiché à la place.',
         version:

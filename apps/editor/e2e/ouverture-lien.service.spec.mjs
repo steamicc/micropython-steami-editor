@@ -261,6 +261,18 @@ test('the definitive errors: told, the last project stays, the link goes away', 
   await coller(page, entiere.hash);
   await expect(page.getByRole('alert').locator('p')).toHaveText(E.illisible);
   await expect.poll(() => fragment(page)).toBe('');
+  // Larger than any copy of the editor.
+  await page.unroute(COPIES);
+  await page.route(COPIES, async (r) => {
+    const reponse = await r.fetch();
+    await r.fulfill({ response: reponse, body: Buffer.alloc(1048577, 1) });
+  });
+  await coller(page, entiere.hash);
+  await expect(page.getByRole('alert').locator('p')).toHaveText(
+    'Cette copie est trop volumineuse pour être ouverte.',
+  );
+  await expect(avis(page).getByRole('button')).toHaveText(['Fermer']);
+  await expect.poll(() => fragment(page)).toBe('');
 });
 
 test('two links pasted one after the other: only the last one opens', async ({ page, request }) => {
@@ -307,11 +319,19 @@ test('unsaved work: the usual question; cancelling keeps the link, another link 
 
   await coller(page, un.hash);
   const question = page.getByRole('dialog', { name: TEXTES.quitterTitre });
+  await expect(question).toBeVisible();
+  // Nothing to cancel there: the question has its own button.
+  await expect(avis(page).locator('p')).toHaveText(T.ouverture.enCours);
+  await expect(avis(page).locator('button')).toHaveCount(0);
   await action(question, 'Annuler').click();
   await expect(question).toHaveCount(0);
   await expect(avis(page).locator('p')).toHaveText(E.annule);
   await expect(code(page)).toHaveText('a = 1');
   expect(fragment(page)).toBe(un.hash);
+  // The focus stays where the shortcuts are listened to.
+  expect(await page.evaluate(() => document.activeElement.closest('.application') !== null)).toBe(
+    true,
+  );
 
   await action(avis(page), 'Réessayer').click();
   await expect(question).toBeVisible();

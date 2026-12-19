@@ -6,7 +6,7 @@ import { TEXTES } from '../textes/fr.mjs';
 const DUREE = 6000;
 
 // A short message under the header: { texte, erreur?, lien?, action?, persistant?,
-// libelleFermer?, annonceAilleurs? }, the last one when another live region says it.
+// libelleFermer? (null: no such button), annonceAilleurs? (another live region says it) }.
 export function Avis({ avis, onFermer }) {
   const champ = useRef(null);
   // The parent passes a new callback at each render, and it re-renders at each
@@ -50,9 +50,11 @@ export function Avis({ avis, onFermer }) {
           {avis.action.libelle}
         </button>
       )}
-      <button type="button" className="bouton bouton-bordure" onClick={onFermer}>
-        {avis.libelleFermer ?? TEXTES.fermerMessage}
-      </button>
+      {avis.libelleFermer !== null && (
+        <button type="button" className="bouton bouton-bordure" onClick={onFermer}>
+          {avis.libelleFermer ?? TEXTES.fermerMessage}
+        </button>
+      )}
     </div>
   );
 }

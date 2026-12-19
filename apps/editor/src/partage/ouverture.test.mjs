@@ -79,6 +79,7 @@ test('the definitive errors, and those that keep the link', async () => {
   for (const [panne, definitive] of [
     ['introuvable', true],
     ['supprimee', true],
+    ['trop-grand', true],
     ['reseau', false],
     ['panne', false],
     ['trop', false],
@@ -104,6 +105,20 @@ test('a readable encryption of something else than a project is unreadable', asy
   client.copies.set(id, await chiffrer(slug, new TextEncoder().encode('not a project')));
   const r = await lireCopie({ hash: `#p=${slug}`, client });
   assert.deepEqual(r, { erreur: 'illisible', definitive: true });
+});
+
+test('a copy of too many files is too large, not damaged', async () => {
+  const client = fauxClient();
+  const slug = tirerSlug();
+  const { id } = await deriver(slug);
+  const fichiers = Array.from({ length: 51 }, (_, i) => [i ? `f${i}.py` : 'main.py', '']);
+  const flux = new Blob([JSON.stringify({ v: 1, nom: 'A', fichiers })])
+    .stream()
+    .pipeThrough(new CompressionStream('deflate-raw'));
+  const octets = new Uint8Array(await new Response(flux).arrayBuffer());
+  client.copies.set(id, await chiffrer(slug, octets));
+  const r = await lireCopie({ hash: `#p=${slug}`, client });
+  assert.deepEqual(r, { erreur: 'trop-grand', definitive: true });
 });
 
 test('the service is closed: said, and the link is kept', async () => {
@@ -135,7 +150,7 @@ function montage(client, { enLigne = () => true } = {}) {
     ouvrir: () =>
       ouverture.ouvrir((projet, { reussi }) => {
         ouverts.push(projet.nom);
-        reussi();
+        assert.equal(reussi(), true);
       }),
     async attendre(phase) {
       for (let i = 0; i < 500 && ouverture.getEtat()?.phase !== phase; i += 1) {
@@ -284,7 +299,7 @@ test('a link pasted while the question about the first is asked: the first is gi
   m.coller(deux.hash);
   assert.equal(premier.signal.aborted, true);
   // What the first one still says changes nothing.
-  premier.reussi();
+  assert.equal(premier.reussi(), false);
   premier.annule();
   assert.equal(m.ouverture.getEtat().phase, 'lecture');
   assert.equal(m.location.hash, deux.hash);
@@ -297,7 +312,10 @@ test('the messages: those of the mock-up, a new try only where it can help', () 
   const de = (erreur, definitive) => avisOuverture({ phase: 'erreur', erreur, definitive });
   assert.equal(avisOuverture(null), null);
   for (const phase of ['lecture', 'lue', 'ouverture']) {
-    assert.equal(avisOuverture({ phase }).texte, 'Ouverture du projet partagé…');
+    const avis = avisOuverture({ phase });
+    assert.equal(avis.texte, 'Ouverture du projet partagé…');
+    // Too late to cancel once the project is changing.
+    assert.equal(avis.annulable, phase !== 'ouverture');
   }
   for (const [erreur, definitive, reessayer] of [
     ['reseau', false, true],
@@ -311,6 +329,7 @@ test('the messages: those of the mock-up, a new try only where it can help', () 
     ['introuvable', true, false],
     ['illisible', true, false],
     ['version', true, false],
+    ['trop-grand', true, false],
   ]) {
     const avis = de(erreur, definitive);
     assert.equal(avis.texte, T.erreurs[erreur]);

@@ -27,10 +27,17 @@ export const TAILLE_MAX_DECOMPRESSE = 1024 * 1024;
 // A short link of a shared copy: `#p=<slug>` (see partage/lien.mjs).
 export const PREFIXE_COURT = 'p=';
 
+const illisible = () => new ErreurPartage(TEXTES.lienIllisible, 'illisible');
+// A long link says the same for both: the editor makes none that is too large.
+const tropGrand = () => new ErreurPartage(TEXTES.lienIllisible, 'trop-grand');
+const nonPartageable = () => new ErreurPartage(TEXTES.lienTropLong, 'trop-grand');
+
 export class ErreurPartage extends Error {
-  constructor(message) {
+  // code: 'illisible' | 'trop-grand' | 'version'
+  constructor(message, code) {
     super(message);
     this.name = 'ErreurPartage';
+    this.code = code;
   }
 }
 
@@ -43,7 +50,7 @@ function versBase64Url(octets) {
 }
 
 function depuisBase64Url(texte) {
-  if (!/^[A-Za-z0-9_-]*={0,2}$/.test(texte)) throw new ErreurPartage(TEXTES.lienIllisible);
+  if (!/^[A-Za-z0-9_-]*={0,2}$/.test(texte)) throw illisible();
   const binaire = atob(texte.replace(/=+$/, '').replaceAll('-', '+').replaceAll('_', '/'));
   return Uint8Array.from(binaire, (c) => c.charCodeAt(0));
 }
@@ -58,7 +65,7 @@ async function passerPar(flux, octets, limite = Infinity) {
     total += value.length;
     if (total > limite) {
       lecteur.cancel().catch(() => {});
-      throw new ErreurPartage(TEXTES.lienIllisible);
+      throw tropGrand();
     }
     morceaux.push(value);
   }
@@ -76,7 +83,7 @@ async function passerPar(flux, octets, limite = Infinity) {
 // the receiver would refuse when opening: bounds on the JSON itself, in bytes
 // (accents, emoji and escaped line breaks weigh more than a character).
 export async function compresserProjet(projet) {
-  if (!projetPartageable(projet)) throw new ErreurPartage(TEXTES.lienTropLong);
+  if (!projetPartageable(projet)) throw nonPartageable();
   const json = new TextEncoder().encode(
     JSON.stringify({
       v: 1,
@@ -84,7 +91,7 @@ export async function compresserProjet(projet) {
       fichiers: projet.fichiers.map((f) => [f.nom, f.contenu]),
     }),
   );
-  if (json.length > TAILLE_MAX_DECOMPRESSE) throw new ErreurPartage(TEXTES.lienTropLong);
+  if (json.length > TAILLE_MAX_DECOMPRESSE) throw nonPartageable();
   return passerPar(new CompressionStream('deflate-raw'), json);
 }
 
@@ -106,10 +113,10 @@ export function fragmentDeLien(hash) {
   return brut.startsWith(PREFIXE_FRAGMENT) ? brut : null;
 }
 
+// Null when the list is malformed; raises ErreurPartage when it is too large.
 function fichiersValides(fichiers) {
-  if (!Array.isArray(fichiers) || fichiers.length === 0 || fichiers.length > NB_MAX_FICHIERS) {
-    return null;
-  }
+  if (!Array.isArray(fichiers) || fichiers.length === 0) return null;
+  if (fichiers.length > NB_MAX_FICHIERS) throw tropGrand();
   const sortie = [];
   // boot.py is left out (see estDemarrage), and listed: the rest still opens.
   const ignores = [];
@@ -124,7 +131,7 @@ function fichiersValides(fichiers) {
     if (!nomValide || vus.has(f[0].toLowerCase())) return null;
     vus.add(f[0].toLowerCase());
     total += f[1].length;
-    if (total > TAILLE_MAX_PROJET) return null;
+    if (total > TAILLE_MAX_PROJET) throw tropGrand();
     if (estDemarrage(f[0])) ignores.push(f[0]);
     else sortie.push({ nom: f[0], contenu: f[1] });
   }
@@ -143,32 +150,32 @@ export async function lireProjetCompresse(octets) {
       TAILLE_MAX_DECOMPRESSE,
     );
     donnees = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(clair));
-  } catch {
-    throw new ErreurPartage(TEXTES.lienIllisible);
+  } catch (e) {
+    throw e instanceof ErreurPartage ? e : illisible();
   }
   if (!donnees || typeof donnees !== 'object' || typeof donnees.v !== 'number') {
-    throw new ErreurPartage(TEXTES.lienIllisible);
+    throw illisible();
   }
-  if (donnees.v !== 1) throw new ErreurPartage(TEXTES.lienVersionInconnue);
+  if (donnees.v !== 1) throw new ErreurPartage(TEXTES.lienVersionInconnue, 'version');
   const valides = fichiersValides(donnees.fichiers);
   const nom = typeof donnees.nom === 'string' ? donnees.nom.trim() : null;
   if (nom === null || nom.length > LONGUEUR_MAX_NOM || !valides) {
-    throw new ErreurPartage(TEXTES.lienIllisible);
+    throw illisible();
   }
   return { nom: nom || TEXTES.projetSansNom, ...valides };
 }
 
 export async function decoderPartage(fragment) {
   const brut = String(fragment ?? '').replace(/^#/, '');
-  if (!brut.startsWith(PREFIXE_FRAGMENT)) throw new ErreurPartage(TEXTES.lienIllisible);
+  if (!brut.startsWith(PREFIXE_FRAGMENT)) throw illisible();
   // The editor never makes a link longer than the limit: a longer one was made
   // by hand, and is not worth unpacking.
-  if (brut.length > 2 * LIMITE_LIEN) throw new ErreurPartage(TEXTES.lienIllisible);
+  if (brut.length > 2 * LIMITE_LIEN) throw illisible();
   let compresse;
   try {
     compresse = depuisBase64Url(brut.slice(PREFIXE_FRAGMENT.length));
   } catch {
-    throw new ErreurPartage(TEXTES.lienIllisible);
+    throw illisible();
   }
   return lireProjetCompresse(compresse);
 }

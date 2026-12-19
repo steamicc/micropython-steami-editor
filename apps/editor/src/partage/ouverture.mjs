@@ -14,16 +14,19 @@ import { ErreurService } from './service.mjs';
 const T = TEXTES.partage.ouverture;
 
 // Trying again would give the same answer.
-const DEFINITIVES = new Set(['incomplet', 'supprimee', 'introuvable', 'illisible', 'version']);
+const DEFINITIVES = new Set([
+  'incomplet',
+  'supprimee',
+  'introuvable',
+  'trop-grand',
+  'illisible',
+  'version',
+]);
 const echec = (erreur) => ({ erreur, definitive: DEFINITIVES.has(erreur) });
 
 function codeDe(e) {
-  if (e instanceof ErreurService) return e.code;
-  if (e instanceof ErreurChiffrement) return e.code; // 'illisible' | 'version'
-  if (e instanceof ErreurPartage) {
-    return e.message === TEXTES.lienVersionInconnue ? 'version' : 'illisible';
-  }
-  return 'echec';
+  const connue = [ErreurService, ErreurChiffrement, ErreurPartage].some((t) => e instanceof t);
+  return connue ? e.code : 'echec';
 }
 
 // Reads the copy of a short link. client: the one of service.mjs, or null when the
@@ -113,6 +116,8 @@ export function creerOuverture({
     },
     // Opens the copy read, once. agir(projet, { signal, reussi, annule, echoue })
     // changes the project of the editor, and must not when the signal is aborted.
+    // reussi() answers false when another link has taken the place of this one:
+    // nothing is to be said about it any more.
     ouvrir(agir) {
       if (etat?.phase !== 'lue') return;
       const { hash, controleur } = actuel;
@@ -126,7 +131,11 @@ export function creerOuverture({
       publier({ phase: 'ouverture' });
       agir(projet, {
         signal,
-        reussi: () => finir(null) && retirerLien(hash),
+        reussi() {
+          if (!finir(null)) return false;
+          retirerLien(hash);
+          return true;
+        },
         annule: () => finir({ phase: 'erreur', ...echec('annule') }),
         echoue: () => finir({ phase: 'erreur', ...echec('echec') }),
       });
@@ -148,16 +157,21 @@ export function creerOuverture({
   };
 }
 
-// What to show for a state: { texte, erreur, reessayer, enCours }, or null.
+// What to show for a state: { texte, erreur, reessayer, annulable }, or null.
 export function avisOuverture(etat) {
   if (!etat) return null;
   if (etat.phase !== 'erreur') {
-    return { texte: T.enCours, erreur: false, reessayer: false, enCours: true };
+    return {
+      texte: T.enCours,
+      erreur: false,
+      reessayer: false,
+      annulable: etat.phase !== 'ouverture',
+    };
   }
   return {
     texte: T.erreurs[etat.erreur] ?? T.erreurs.panne,
     erreur: etat.erreur !== 'annule',
     reessayer: !etat.definitive && etat.erreur !== 'desactive',
-    enCours: false,
+    annulable: false,
   };
 }

@@ -77,6 +77,7 @@ export function pagePartage({ responsable, contact, joursJournaux }) {
 
 <h2>Le lien dans le navigateur</h2>
 <p>Toute personne qui a le lien peut lire la copie. Une personne qui a déjà ouvert la copie a pu garder le programme : supprimer la copie ensuite n’efface pas ce qu’elle a gardé. Un lien perdu ne peut pas être retrouvé. Le lien reste aussi dans l’historique du navigateur : sur un ordinateur partagé, mieux vaut ne pas l’y laisser, ou vider l’historique après usage.</p>
+<p>La liste des liens créés est gardée dans ce navigateur : sur un ordinateur partagé, la personne suivante peut recopier un lien ou supprimer une copie.</p>
 
 <h2>Supprimer une copie</h2>
 <p>La suppression se fait depuis le navigateur qui a créé le lien, dans la fenêtre de partage de l’éditeur : c’est là que le jeton de suppression est gardé. Quand un projet est supprimé, une case, non cochée au départ, permet de supprimer aussi ses copies en ligne. Sans elle, les liens déjà donnés continuent de marcher.</p>

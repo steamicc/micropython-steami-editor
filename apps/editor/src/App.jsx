@@ -390,6 +390,10 @@ function VueEditeur({ etatProjet, vus, onVus }) {
       }
     }
   }
+  // « Annuler » goes away when the shared project opens.
+  useEffect(() => {
+    if (ouverture.phase === 'ouverture') reprendreFocus();
+  }, [ouverture.phase]);
   useEffect(() => {
     if (!idProjet) return undefined;
     reprendreFocus();
