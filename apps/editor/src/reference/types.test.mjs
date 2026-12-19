@@ -90,11 +90,22 @@ test('a required or named parameter opens the list, its values first', () => {
   })) {
     assert.deepEqual(premiers(attendues.length, DEBUT + code), attendues, code);
   }
-  // The names of the program stay, after them.
-  const tout = labels(`${DEBUT}x = 1\nled.on(|)`);
-  for (const nom of ['x', 'led', 'print', 'not']) assert.ok(tout.includes(nom), nom);
+});
+
+test('opened by itself: the values, then the variables; everything with a letter or Ctrl+Space', () => {
+  const avant = `${DEBUT}import steami as s\nfrom steami_screen import BLUE\nx = 1\ndef f(y):\n    `;
+  const variables = ['boutons', 'ecran', 'geste', 'led', 'radio', 'x', 'y'];
+  assert.deepEqual(labels(`${avant}led.on(|)`).slice(0, 3), LEDS);
+  assert.deepEqual(labels(`${avant}led.on(|)`).slice(3).sort(), variables);
+  const tout = labels(`${avant}led.on(|)`, true);
+  for (const nom of [...variables, 'Led', 'f', 's', 'BLUE', 'print', 'not', 'True']) {
+    assert.ok(tout.includes(nom), nom);
+  }
   // No word of Python that cannot start a value.
   for (const mot of ['and', 'else', 'for', 'if']) assert.ok(!tout.includes(mot), mot);
+  const lettre = labels(`${avant}led.on(L|)`);
+  assert.deepEqual(lettre.slice(0, 3), LEDS);
+  for (const nom of ['Led', 'led', 'len', 'lambda']) assert.ok(lettre.includes(nom), nom);
 });
 
 test('an optional parameter given by position waits for two letters, or Ctrl+Space', () => {
@@ -300,6 +311,51 @@ test('the import goes above the statement, also in a program not finished', () =
   ]) {
     assert.equal(accepter(imports + corps + code, 'RED'), ajoute + corps + fini, code);
   }
+});
+
+test('a name that an unknown import * may give keeps its meaning', () => {
+  const debut = 'from couleurs import *\nfrom steami import Screen\necran = Screen()\n';
+  const vus = (code, fin = '') => labels(`${debut}${code}ecran.title('a', color=|)${fin}`);
+  assert.equal(vus('print(RED)\n')[0], 'GREEN');
+  assert.equal(vus('', '\nprint(RED)\n')[0], 'GREEN');
+  assert.ok(!vus('def f():\n    return RED\n').includes('RED'));
+  // Read nowhere else, not even when it is typed whole here.
+  assert.equal(vus('')[0], 'RED');
+  assert.equal(labels(`${debut}ecran.title('a', color=RED|)`)[0], 'RED');
+  // A known module does not give it, and a name already imported is the colour.
+  const connu = `from steami import *\necran = Screen()\nprint(RED)\necran.title('a', color=|)`;
+  assert.equal(labels(connu)[0], 'RED');
+  assert.equal(vus('from steami_screen import RED\nprint(RED)\n')[0], 'RED');
+  // The class of a constant too.
+  const led = 'from couleurs import *\nimport steami\nprint(Led)\nsteami.Led().on(|)';
+  assert.equal(labels(led)[0], 'steami.Led.RED');
+});
+
+test('a name imported below only: again above, but not in a function', () => {
+  const debut = 'from steami import Screen\necran = Screen()\n';
+  const ajoute = 'from steami import Screen\nfrom steami_screen import RED\n\necran = Screen()\n';
+  const titre = (valeur) => `ecran.title('a', color=${valeur})\n`;
+  const seul = 'from steami_screen import RED';
+  assert.equal(accepter(debut + titre('|') + seul, 'RED'), ajoute + titre('RED|') + seul);
+  // This one gives another Screen too.
+  const etoile = (haut, valeur) =>
+    `import steami\n${haut}ecran = steami.Screen()\n${titre(valeur)}from steami_screen import *\n`;
+  const ligne = 'from steami_screen import RED\n\n';
+  assert.equal(accepter(etoile('', '|'), 'RED'), etoile(ligne, 'RED|'));
+  const boucle = `while True:\n    ${titre('|')}`;
+  const fin = 'from steami_screen import RED\n';
+  assert.equal(accepter(debut + boucle + fin, 'RED'), ajoute + boucle.replace('|', 'RED|') + fin);
+  for (const imports of ['from steami_screen import RED as R\n', 'import steami_screen as e\n']) {
+    const programme = debut + titre('|') + imports;
+    assert.equal(accepter(programme, 'RED'), ajoute + titre('RED|') + imports);
+  }
+  // A function runs later.
+  const fonction = `${debut}def f():\n    ${titre('|')}${fin}`;
+  assert.equal(accepter(fonction, 'RED'), fonction.replace('|', 'RED|'));
+  // Above, and again below.
+  const deux = `${fin}${debut}${titre('|')}${fin}`;
+  assert.equal(accepter(deux, 'RED'), deux.replace('|', 'RED|'));
+  assert.equal(labels(`${debut}${titre('|')}RED = 3\n`)[0], 'GREEN');
 });
 
 test('dejaEcrit: a value typed whole, but not one to import', () => {

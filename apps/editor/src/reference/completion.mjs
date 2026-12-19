@@ -7,20 +7,22 @@
 //   appel: accepting it writes name(),
 //   parametres: the cursor then goes between the parentheses,
 //   nomme: it is a parameter, color=,
+//   attendue: it is a value that the parameter expects (types.mjs): they come first,
 //   importe: { module, nom } to import for it, or absent,
 //   texte: { guillemet, ferme } of the text it is written in, or absent.
-//   First the values that the parameter expects (types.mjs), when it is known.
-// insertion(etat, option, de, a) -> { changes, selection, ecrite, suite }: what accepting
+// insertion(etat, option, de, a) -> { changes, avecImport, selection, ecrite, suite }:
+//   what accepting
 //   writes in place of the text typed, from de to a, and of the rest of the word, with the
 //   import that it needs.
 //   ecrite: where the ) to type over is, in the new text, or null.
+//   avecImport: changes holds an import too, above.
 //   suite: a value comes next, on(|) or color=: the list may open again.
 // dejaEcrit(etat, option) -> boolean: accepting would change nothing.
 import { TEXTES } from '../textes/fr.mjs';
 import { changementsImport } from './insertion.mjs';
 import { membres, modules } from './modele.mjs';
 import { parametresANommer, valeurAttendue } from './parametres.mjs';
-import { analyser, membreDecrit, portee, valeurDe } from './portee.mjs';
+import { analyser, membreDecrit, portee, prudence, valeurDe } from './portee.mjs';
 import { TYPES } from './types.mjs';
 
 // The words of Python that this MicroPython knows and that a student may write: those
@@ -167,7 +169,7 @@ function optionsNommees(etat, position, api) {
   });
 }
 
-// mots: the words of Python that are right here. exceptions: after except or raise.
+// mots: the words of Python that are right here; null: nothing of Python. exceptions: after except or raise.
 // Elsewhere, x = val is not ValueError.
 function nomsDuProgramme(connus, api, { seul, exceptions, mots }) {
   const options = [];
@@ -181,6 +183,7 @@ function nomsDuProgramme(connus, api, { seul, exceptions, mots }) {
       parametres: sienne ? valeur.parametres : Boolean(membre?.parametres.length),
     });
   }
+  if (!mots) return options;
   const pris = new Set(options.map((o) => o.label));
   const python = [
     ...mots.map((m, i) => simple(m, i, 1)),
@@ -199,44 +202,49 @@ const BOOST_VALEUR = 500;
 const BOOST_ENTIER = 1000;
 
 // How this program writes a constant: { code, importe? }; null when it is not in the API, or
-// when its name is already something else.
-function ecrireConstante(api, connus, { module, classe = null, nom }) {
+// when its name is, or may be, something else.
+function ecrireConstante({ api, connus, plusBas, dAilleurs }, { module, classe = null, nom }) {
   const membre = membres(api, module, classe).find((m) => m.nom === nom);
   if (!membre) return null;
   const { phrase } = membre;
   const cible = classe ?? nom;
   const fin = classe ? `.${nom}` : '';
-  const memes = [...connus].filter(
-    ([, v]) =>
-      v?.module === module &&
-      (classe
-        ? v.genre === 'classe' && v.classe === classe
-        : v.genre === 'membre' && v.classe === null && v.nom === nom),
-  );
-  const noms = memes.map(([n]) => n);
+  const estElle = (v) =>
+    v?.module === module &&
+    (classe
+      ? v.genre === 'classe' && v.classe === classe
+      : v.genre === 'membre' && v.classe === null && v.nom === nom);
+  const prets = (garde) => [...connus].filter(([n, v]) => garde(v) && !plusBas(n)).map(([n]) => n);
+  const noms = prets(estElle);
   if (noms.length > 0) return { code: (noms.includes(cible) ? cible : noms[0]) + fin, phrase };
-  const parModule = [...connus].find(([, v]) => v?.genre === 'module' && v.module === module);
-  if (parModule) return { code: `${parModule[0]}.${cible}${fin}`, phrase };
-  if (connus.has(cible)) return null;
+  const [parModule] = prets((v) => v?.genre === 'module' && v.module === module);
+  if (parModule) return { code: `${parModule}.${cible}${fin}`, phrase };
+  // The same, imported below: once more above.
+  if (connus.has(cible) && !estElle(connus.get(cible))) return null;
+  if (dAilleurs(cible)) return null;
   return { code: cible + fin, phrase, importe: { module, nom: cible } };
 }
 
 const commence = (label, mot) => label.toLowerCase().startsWith(mot.toLowerCase());
 
-function optionsDuType(api, type, mot, connus) {
+function optionsDuType(programme, type, mot) {
   const ecrites = TYPES[type].valeurs.map((v) => {
     if (v.mot) return { code: v.mot, phrase: null };
     if (v.texte) return { code: `'${v.texte}'`, phrase: v.phrase };
-    return ecrireConstante(api, connus, v);
+    return ecrireConstante(programme, v);
   });
   return ecrites
     .filter((e) => e && commence(e.code, mot))
     .map(({ code, phrase, importe }, i) => ({
       ...simple(code, i, BOOST_VALEUR),
       phrase,
+      attendue: true,
       ...(importe && { importe }),
     }));
 }
+
+// A variable, whatever it holds: not a class, a function, a module nor what is imported.
+const estVariable = (valeur) => !valeur || (valeur.genre === 'objet' && !valeur.nom);
 
 // In a text: what it can be, without the quotes.
 function optionsDuTexte(etat, position, { type, texte }) {
@@ -292,13 +300,20 @@ function optionsA(etat, position, mot, api, { explicite, assez, attendue }) {
   const avant = ligne.text.slice(0, position - mot.length - ligne.from);
   const precedente = ligne.number > 1 ? etat.doc.line(ligne.number - 1).text : '';
   const connus = portee(etat, position, api);
+  const valeurs =
+    attendue &&
+    optionsDuType({ api, connus, ...prudence(etat, position, api) }, attendue.type, mot);
+  // The list opens by itself: the values, and what the program may have put one in.
+  if (attendue && !mot && !explicite) {
+    const variables = new Map([...connus].filter(([, valeur]) => estVariable(valeur)));
+    return [...valeurs, ...nomsDuProgramme(variables, api, { seul: true, mots: null })];
+  }
   const noms = nomsDuProgramme(connus, api, {
     seul: mot !== '' && sansAppel(noeud),
     exceptions: /(^|:)\s*(except|raise)\b/.test(avant),
     mots: attendue ? MOTS_VALEUR : motsDe(noeud, place, avant, precedente),
   });
   if (!attendue) return [...nommees, ...noms];
-  const valeurs = optionsDuType(api, attendue.type, mot, connus);
   const pris = new Set(valeurs.map((o) => o.label));
   return [...valeurs, ...nommees, ...noms.filter((o) => !pris.has(o.label))].map((o) =>
     o.label === mot ? { ...o, boost: BOOST_ENTIER } : o,
@@ -330,12 +345,7 @@ export const completer = (api) => {
     const options = optionsA(etat, position, mot, api, { explicite, assez, attendue });
     if (!options?.length) return null;
     // No value to open the list for (a file of the project hides the module): as elsewhere.
-    if (
-      seule &&
-      !explicite &&
-      mot.length < LETTRES_MIN &&
-      !options.some((o) => o.boost === BOOST_VALEUR)
-    ) {
+    if (seule && !explicite && mot.length < LETTRES_MIN && !options.some((o) => o.attendue)) {
       return null;
     }
     return attendue ? { from, options, update } : { from, options, validFor: MOT_ENTIER };
@@ -354,6 +364,7 @@ export function insertion(etat, option, de, a) {
     const insert = option.label + texte.guillemet;
     return {
       changes: { from: de, to: a + fin.length + (texte.ferme ? 1 : 0), insert },
+      avecImport: false,
       selection: { anchor: de + insert.length },
       ecrite: null,
       suite: false,
@@ -381,7 +392,8 @@ export function insertion(etat, option, de, a) {
     0,
   );
   return {
-    changes: ajouts.length > 0 ? [...ajouts, changes] : changes,
+    changes: [...ajouts, changes],
+    avecImport: ajouts.length > 0,
     selection: { anchor: anchor + decalage },
     ecrite,
     suite: suivie,

@@ -243,6 +243,16 @@ for (const largeur of [1280, 400]) {
       await expect(choix(page)).toHaveAccessibleName(/^Led\.RED/);
       await expect(liste(page).getByRole('option').nth(2)).toHaveAccessibleName(/^Led\.BLUE/);
       await expect(bulles(page)).toHaveCount(1);
+      // The values, then the variables of the program only.
+      const noms = liste(page).locator('.cm-completionLabel');
+      await expect(noms).toHaveText([
+        /^Led.RED/,
+        /^Led.GREEN/,
+        /^Led.BLUE/,
+        'ecran',
+        'distance',
+        'led',
+      ]);
       const b = await liste(page).boundingBox();
       expect(b.x).toBeGreaterThanOrEqual(0);
       expect(b.x + b.width).toBeLessThanOrEqual(largeur);
@@ -273,6 +283,26 @@ for (const largeur of [1280, 400]) {
       // The cursor is after the value.
       await page.keyboard.type(')');
       await expect(derniereLigne(page)).toHaveText("ecran.title('a', color=GREEN)");
+      // Typed just after the choice, it is undone alone.
+      await page.keyboard.press('Control+z');
+      await expect(derniereLigne(page)).toHaveText("ecran.title('a', color=GREEN");
+      await expect(code(page)).toContainText('from steami_screen import GREEN');
+      await page.keyboard.press('Control+z');
+      expect(await programme(page)).toBe(`${avant}gre`);
+    });
+
+    test('a ) typed at once after the choice is undone alone', async ({ page }) => {
+      await ecrire(page, "ecran.title('a', ");
+      await page.keyboard.type('color=');
+      await presser(page, 'Enter');
+      await page.keyboard.type(')');
+      await expect(derniereLigne(page)).toHaveText("ecran.title('a', color=RED)");
+      await page.keyboard.press('Control+z');
+      await expect(derniereLigne(page)).toHaveText("ecran.title('a', color=RED");
+      await expect(code(page)).toContainText('from steami_screen import RED');
+      await page.keyboard.press('Control+z');
+      await expect(derniereLigne(page)).toHaveText("ecran.title('a', color=");
+      await expect(code(page)).not.toContainText('steami_screen');
     });
   });
 }

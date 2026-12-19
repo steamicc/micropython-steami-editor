@@ -13,6 +13,7 @@ import {
   pickedCompletion,
   selectedCompletion,
 } from '@codemirror/autocomplete';
+import { isolateHistory } from '@codemirror/commands';
 import { Facet, MapMode, Prec, StateEffect, StateField } from '@codemirror/state';
 import {
   EditorView,
@@ -77,12 +78,14 @@ const voirFiche = Facet.define({ combine: ([voir]) => voir ?? null });
 const listeOuverte = (etat) => currentCompletions(etat).length > 0;
 
 function accepter(view, option, de, a) {
-  const { changes, selection, ecrite: place, suite } = insertion(view.state, option, de, a);
+  const ecriture = insertion(view.state, option, de, a);
+  const { changes, avecImport, selection, ecrite: place, suite } = ecriture;
   const tr = view.state.update({
     changes,
     selection,
     effects: place === null ? [] : ecrite.of(place),
-    annotations: pickedCompletion.of({ ...option, suite }),
+    // Ctrl+Z: what is typed next, then the whole of the choice.
+    annotations: [pickedCompletion.of({ ...option, suite }), isolateHistory.of('full')],
     scrollIntoView: true,
     userEvent: 'input.complete',
   });
@@ -91,7 +94,7 @@ function accepter(view, option, de, a) {
     return tr.changes;
   };
   // An import goes above what is on the screen.
-  if (Array.isArray(changes)) sansBouger(view, ecrire);
+  if (avecImport) sansBouger(view, ecrire);
   else ecrire();
 }
 
