@@ -18,8 +18,11 @@ export function NomProjet({ nom, modifiable, onRenommer }) {
   function fermer(valider) {
     setEdition(false);
     if (valider && saisie.trim() !== '' && saisie.trim() !== nom) onRenommer(saisie);
-    // The field disappears with the focus: give it back to the button.
-    requestAnimationFrame(() => bouton.current?.focus());
+    // The field disappears with the focus: give it back to the button, unless it
+    // already went elsewhere (a click, Tab).
+    requestAnimationFrame(() => {
+      if (document.activeElement === document.body) bouton.current?.focus();
+    });
   }
 
   if (edition) {
