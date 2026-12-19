@@ -180,6 +180,7 @@ export const TEXTES = {
   // The names of the buttons of a file, for screen readers.
   carteNom: {
     ouvrir: (nom) => `Ouvrir ${nom} de la carte`,
+    actions: (nom) => `Actions sur ${nom} de la carte`,
     telecharger: (nom) => `Télécharger ${nom} de la carte`,
     supprimer: (nom) => `Supprimer ${nom} de la carte`,
   },
@@ -443,6 +444,7 @@ export const TEXTES = {
   sectionProjet: 'Projet',
   ajouterFichier: '+ Fichier',
   ajouterFichierTitre: 'Ajouter un fichier',
+  actionsFichier: (nom) => `Actions sur ${nom}`,
   renommerFichierTitre: 'Renommer le fichier',
   nomDuFichier: 'Nom du fichier',
   renommer: 'Renommer',

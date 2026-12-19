@@ -3,6 +3,7 @@ import { expect, test } from '@playwright/test';
 import { CLE_PREFERENCES } from '../src/disposition/preferences.mjs';
 import { TEXTES } from '../src/textes/fr.mjs';
 import { installerFausseCarte } from './fausseCarte.mjs';
+import { agirCarte, agirFichier } from './menuFichiers.mjs';
 
 const MONTRE = 'ecran/montre';
 const bouton = (page, name) => page.getByRole('button', { name, exact: true });
@@ -255,9 +256,16 @@ test('700 px: a file chosen or added closes the panel, the focus goes to the cod
   await expect(onglet(page, 'main.py')).toHaveAttribute('aria-selected', 'true');
   await expect(code(page)).toBeFocused();
 
-  // A file deleted: nothing was chosen, the panel stays, with the focus.
+  // Escape closes the menu of a file, and leaves the panel open over the code.
   await basculeGauche(page).click();
-  await bouton(page, `${TEXTES.supprimer} aide.py`).click();
+  await bouton(page, TEXTES.actionsFichier('aide.py')).click();
+  await expect(page.getByRole('menuitem').first()).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('menuitem')).toHaveCount(0);
+  await expect(gauche(page)).toBeVisible();
+
+  // A file deleted: nothing was chosen, the panel stays, with the focus.
+  await agirFichier(page, 'supprimer', 'aide.py');
   await page.getByRole('dialog').getByRole('button', { name: TEXTES.supprimer }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(gauche(page)).toBeVisible();
@@ -501,9 +509,18 @@ for (const width of [1000, 800]) {
     const avant = await stockees(page);
     const colonne = gauche(page);
     const large = async () => (await colonne.boundingBox()).width;
-    for (const nom of ['Renommer', 'Supprimer']) {
-      await expect(bouton(page, `${nom} main.py`)).toBeInViewport({ ratio: 1 });
+    await bouton(page, TEXTES.ajouterFichier).click();
+    await page.getByRole('textbox', { name: TEXTES.nomDuFichier }).fill('capteurs.py');
+    await page.keyboard.press('Enter');
+    const menu = bouton(page, TEXTES.actionsFichier('capteurs.py'));
+    await expect(menu).toBeInViewport({ ratio: 1 });
+    // Not cut by the panel, and Escape closes the menu only.
+    await menu.click();
+    for (const entree of await page.getByRole('menuitem').all()) {
+      await expect(entree).toBeInViewport({ ratio: 1 });
     }
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('menuitem')).toHaveCount(0);
     const depasse = () =>
       colonne.evaluate((e) => {
         const bord = e.querySelector('.fichiers').getBoundingClientRect().right;
@@ -596,7 +613,7 @@ test('a file of the board about to be deleted keeps its question in a narrower w
   await installerFausseCarte(page, { fichiers: { 'mesures.csv': '1;2' } });
   await ouvrir(page, 1280);
   await bouton(page, TEXTES.carteLire).click();
-  await bouton(page, TEXTES.carteNom.supprimer('mesures.csv')).click();
+  await agirCarte(page, 'supprimer', 'mesures.csv');
   await largeur(page, 700);
   const question = page.getByRole('dialog', { name: TEXTES.carteConfirmerTitre });
   await question.getByRole('button', { name: TEXTES.supprimer }).click();
@@ -612,7 +629,7 @@ for (const arrivee of [1280, 700]) {
     await installerFausseCarte(page, { fichiers: { 'mesures.csv': '1;2' } });
     await ouvrir(page, 1280);
     await bouton(page, TEXTES.carteLire).click();
-    await bouton(page, TEXTES.carteNom.supprimer('mesures.csv')).click();
+    await agirCarte(page, 'supprimer', 'mesures.csv');
     await expect(page.getByRole('dialog')).toHaveCount(1);
     await largeur(page, arrivee);
     await expect(gauche(page)).toHaveCount(arrivee === 700 ? 0 : 1);

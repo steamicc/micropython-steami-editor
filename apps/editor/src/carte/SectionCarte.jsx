@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef } from 'react';
+import { MenuActions } from '../code/MenuActions.jsx';
 import { NomCourt } from '../code/NomCourt.jsx';
 import { TEXTES } from '../textes/fr.mjs';
 import { BoutonCarte } from './BoutonsCarte.jsx';
@@ -12,11 +13,7 @@ function Ligne({
   onTelecharger,
   onSupprimer,
 }) {
-  const actions = [
-    ['ouvrir', TEXTES.ouvrir, onOuvrir, !extensionTexte(nom)],
-    ['telecharger', TEXTES.telecharger, onTelecharger, false],
-    ['supprimer', TEXTES.supprimer, onSupprimer, false],
-  ];
+  const aOuvrir = extensionTexte(nom);
   return (
     <li className="fichier-carte">
       <span className="fichier-carte-nom">
@@ -24,26 +21,36 @@ function Ligne({
         <span className="fichier-carte-taille">
           {dossier ? TEXTES.carteDossier : tailleLisible(taille)}
         </span>
+        {!dossier && lisible(nom) && (
+          <>
+            <BoutonCarte
+              className="fichier-action"
+              inactif={inactif || !aOuvrir}
+              aria-label={TEXTES.carteNom.ouvrir(nom)}
+              title={aOuvrir ? undefined : TEXTES.carteBinaire}
+              onClick={() => onOuvrir(nom)}
+            >
+              {TEXTES.ouvrir}
+            </BoutonCarte>
+            <MenuActions
+              nom={TEXTES.carteNom.actions(nom)}
+              inactif={inactif}
+              actions={[
+                ['telecharger', onTelecharger],
+                ['supprimer', onSupprimer],
+              ].map(([cle, agir]) => ({
+                cle,
+                libelle: TEXTES[cle],
+                nom: TEXTES.carteNom[cle](nom),
+                agir: () => agir(nom),
+              }))}
+            />
+          </>
+        )}
       </span>
       {!dossier && !lisible(nom) && (
         <span className="fichier-carte-note">
           {estDeTravail(nom) ? TEXTES.carteSauvegarde : TEXTES.carteNomRefuse}
-        </span>
-      )}
-      {!dossier && lisible(nom) && (
-        <span className="fichier-carte-actions">
-          {actions.map(([cle, libelle, agir, refuse]) => (
-            <BoutonCarte
-              key={cle}
-              className="fichier-action"
-              inactif={inactif || refuse}
-              aria-label={TEXTES.carteNom[cle](nom)}
-              title={refuse ? TEXTES.carteBinaire : undefined}
-              onClick={() => agir(nom)}
-            >
-              {libelle}
-            </BoutonCarte>
-          ))}
         </span>
       )}
     </li>

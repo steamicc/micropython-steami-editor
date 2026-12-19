@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { TEXTES } from '../src/textes/fr.mjs';
+import { agirFichier } from './menuFichiers.mjs';
 
 const BOUTON_GAUCHE = 'Afficher ou masquer le panneau de gauche';
 const BOUTON_BAS = 'Afficher ou masquer le panneau du bas';
@@ -66,13 +67,13 @@ test.describe('one page', () => {
     await expect(onglet).toBeVisible();
     await expect(onglet).toHaveAttribute('aria-selected', 'true');
 
-    await page.getByRole('button', { name: 'Supprimer capteurs.py' }).click();
+    await agirFichier(page, 'supprimer', 'capteurs.py');
     const dialogue = page.getByRole('dialog');
     await expect(dialogue).toContainText('Supprimer capteurs.py ?');
     await dialogue.getByRole('button', { name: 'Annuler' }).click();
     await expect(onglet).toBeVisible();
 
-    await page.getByRole('button', { name: 'Supprimer capteurs.py' }).click();
+    await agirFichier(page, 'supprimer', 'capteurs.py');
     await page.getByRole('dialog').getByRole('button', { name: 'Supprimer' }).click();
     await expect(onglet).toHaveCount(0);
     await expect(page.getByRole('tab', { name: 'main.py' })).toHaveAttribute(
@@ -100,11 +101,13 @@ test.describe('one page', () => {
     );
     await page.locator('.cm-content').fill('import 12 "a"');
     await expect(couleurs).toHaveCount(0);
+    let ancien = 'mesures.csv';
     for (const [nom, colore] of [
       ['mesures.py', true],
       ['mesures.txt', false],
     ]) {
-      await page.getByRole('button', { name: /^Renommer mesures/ }).click();
+      await agirFichier(page, 'renommer', ancien);
+      ancien = nom;
       await champ.fill(nom);
       await champ.press('Enter');
       await expect(page.getByRole('tab', { name: nom })).toBeVisible();
@@ -115,15 +118,17 @@ test.describe('one page', () => {
 
   test('a file can be renamed, and main.py cannot', async ({ page }) => {
     await ajouterFichier(page, 'a.py');
-    await page.getByRole('button', { name: 'Renommer a.py' }).click();
+    await agirFichier(page, 'renommer', 'a.py');
     const champ = page.getByRole('textbox', { name: 'Nom du fichier' });
     await champ.fill('b.py');
     await champ.press('Enter');
     await expect(page.getByRole('tab', { name: 'b.py' })).toHaveAttribute('aria-selected', 'true');
     await expect(page.getByRole('tab', { name: 'a.py' })).toHaveCount(0);
 
-    await expect(page.getByRole('button', { name: 'Renommer main.py' })).toBeDisabled();
-    await expect(page.getByRole('button', { name: 'Supprimer main.py' })).toBeDisabled();
+    await expect(page.getByRole('button', { name: TEXTES.actionsFichier('b.py') })).toBeVisible();
+    await expect(page.getByRole('button', { name: TEXTES.actionsFichier('main.py') })).toHaveCount(
+      0,
+    );
   });
 
   test('an invalid or duplicate name shows its error under the field', async ({ page }) => {
@@ -246,8 +251,23 @@ test.describe('one page', () => {
     await ajouterFichier(page, 'capteurs.py');
     // After an add, the focus is in the editor.
     await expect(code(page)).toBeFocused();
-    const supprimer = page.getByRole('button', { name: 'Supprimer capteurs.py' });
-    await supprimer.focus();
+    const menu = page.getByRole('button', { name: TEXTES.actionsFichier('capteurs.py') });
+    const entree = (cle) => page.getByRole('menuitem', { name: `${TEXTES[cle]} capteurs.py` });
+    await menu.focus();
+    await page.keyboard.press('Enter');
+    await expect(entree('renommer')).toBeFocused();
+    await expect(menu).toHaveAttribute('aria-expanded', 'true');
+    await page.keyboard.press('Escape');
+    await expect(entree('renommer')).toBeHidden();
+    await expect(menu).toBeFocused();
+
+    await page.keyboard.press('Enter');
+    await expect(entree('renommer')).toBeFocused();
+    await page.keyboard.press('ArrowDown');
+    await expect(entree('supprimer')).toBeFocused();
+    await page.keyboard.press('ArrowDown');
+    await expect(entree('renommer')).toBeFocused();
+    await page.keyboard.press('End');
     await page.keyboard.press('Enter');
     await page.getByRole('dialog').getByRole('button', { name: 'Supprimer' }).press('Enter');
     await expect(page.getByRole('tab', { name: 'capteurs.py' })).toHaveCount(0);
@@ -257,6 +277,45 @@ test.describe('one page', () => {
       'aria-pressed',
       'false',
     );
+  });
+
+  test('the menu of a file: a second click or a click beside closes it', async ({ page }) => {
+    await ajouterFichier(page, 'capteurs.py');
+    const menu = page.getByRole('button', { name: TEXTES.actionsFichier('capteurs.py') });
+    const entrees = page.getByRole('menuitem');
+    await menu.click();
+    await expect(entrees).toHaveText([TEXTES.renommer, TEXTES.supprimer]);
+    await menu.click();
+    await expect(entrees).toHaveCount(0);
+    await menu.click();
+    await expect(entrees).toHaveCount(2);
+    await code(page).click();
+    await expect(entrees).toHaveCount(0);
+
+    // Dialog cancelled: the focus comes back to the button.
+    await agirFichier(page, 'renommer', 'capteurs.py');
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(menu).toBeFocused();
+  });
+
+  test('the menu of a file opens upwards at the bottom of the window', async ({ page }) => {
+    await ajouterFichier(page, 'capteurs.py');
+    const menu = page.getByRole('button', { name: TEXTES.actionsFichier('capteurs.py') });
+    const b = await menu.boundingBox();
+    await page.setViewportSize({ width: 1280, height: Math.ceil(b.y + b.height + 20) });
+    await menu.click();
+    const liste = page.getByRole('menu');
+    await expect(liste).toBeInViewport({ ratio: 1 });
+    const m = await liste.boundingBox();
+    expect(m.y + m.height).toBeLessThanOrEqual((await menu.boundingBox()).y);
+
+    // The row moves: the menu does not stay behind.
+    await expect(menu).toHaveAttribute('aria-expanded', 'true');
+    await page.getByRole('button', { name: 'capteurs.py', exact: true }).hover();
+    await page.mouse.wheel(0, 40);
+    await expect(liste).toBeHidden();
+    await expect(menu).toBeFocused();
   });
 
   test('a refused name keeps the dialog open', async ({ page }) => {
@@ -271,7 +330,7 @@ test.describe('one page', () => {
   test('a renamed file keeps its undo history, a deleted one does not', async ({ page }) => {
     await ajouterFichier(page, 'a.py');
     await page.keyboard.type('un');
-    await page.getByRole('button', { name: 'Renommer a.py' }).click();
+    await agirFichier(page, 'renommer', 'a.py');
     const champ = page.getByRole('textbox', { name: 'Nom du fichier' });
     await champ.fill('b.py');
     await champ.press('Enter');
@@ -279,7 +338,7 @@ test.describe('one page', () => {
     await page.keyboard.press('Control+z');
     await expect(code(page)).toHaveText('');
 
-    await page.getByRole('button', { name: 'Supprimer b.py' }).click();
+    await agirFichier(page, 'supprimer', 'b.py');
     await page.getByRole('dialog').getByRole('button', { name: 'Supprimer' }).click();
     await expect(page.getByRole('tab', { name: 'main.py' })).toHaveAttribute(
       'aria-selected',
@@ -293,7 +352,7 @@ test.describe('one page', () => {
   test('a rename is used once: a recreated file does not take its history', async ({ page }) => {
     await ajouterFichier(page, 'a.py');
     await page.keyboard.type('un');
-    await page.getByRole('button', { name: 'Renommer a.py' }).click();
+    await agirFichier(page, 'renommer', 'a.py');
     const champ = page.getByRole('textbox', { name: 'Nom du fichier' });
     await champ.fill('b.py');
     await champ.press('Enter');
@@ -366,6 +425,7 @@ test('a second page is read-only: typing changes nothing', async ({ context }) =
   const premiere = await context.newPage();
   await premiere.goto('/');
   await attendreEditeur(premiere);
+  await ajouterFichier(premiere, 'a.py');
   await expect(premiere.locator('header')).toContainText(ENREGISTRE);
 
   const seconde = await context.newPage();
@@ -381,7 +441,10 @@ test('a second page is read-only: typing changes nothing', async ({ context }) =
   // Still reachable with the keyboard, to read and select the code.
   await expect(code(seconde)).toHaveAttribute('tabindex', '0');
   await expect(seconde.getByRole('button', { name: '+ Fichier' })).toBeDisabled();
-  await expect(seconde.getByRole('button', { name: 'Renommer main.py' })).toBeDisabled();
+  const menu = seconde.getByRole('button', { name: TEXTES.actionsFichier('a.py') });
+  await expect(menu).toBeDisabled();
+  await menu.click({ force: true });
+  await expect(seconde.getByRole('menuitem')).toHaveCount(0);
 });
 
 test('the read-only notice shows alone, and closing it keeps the page read-only', async ({
