@@ -3,6 +3,7 @@
 // radio stack is tested in src/preparer/preparation.test.mjs and in the
 // package).
 import { expect, test } from '@playwright/test';
+import epinglage from '../epinglage/firmware.json' with { type: 'json' };
 import { TEXTES } from '../src/textes/fr.mjs';
 import { installerFausseCarte } from './fausseCarte.mjs';
 
@@ -89,7 +90,7 @@ test('an older MicroPython: installed (do not unplug, beforeunload), then ready'
   await expect(consigne).toHaveCount(0);
   expect(await retenu()).toBe(false);
   expect((await journal(page)).flashs).toHaveLength(1);
-  await expect(ligneRecap(page, STEAMI)).toContainText('v0.50.0 → v0.75.0');
+  await expect(ligneRecap(page, STEAMI)).toContainText(`v0.50.0 → ${epinglage.version}`);
 });
 
 test('a board that is not a STeaMi: refused, nothing done, not in the series', async ({ page }) => {
@@ -324,6 +325,6 @@ test('the summary copied gives the versions before → after (V1c test)', async 
   await expect(resultat(page)).toHaveText('Carte prête.');
   await bouton(page, 'Copier').click();
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
-    `${STEAMI} : prête (DAPLink 2026-11-29.5 (inchangée), pile radio 1.20.0 (inchangée), MicroPython v0.50.0 → v0.75.0)\n`,
+    `${STEAMI} : prête (DAPLink 2026-11-29.5 (inchangée), pile radio 1.20.0 (inchangée), MicroPython v0.50.0 → ${epinglage.version})\n`,
   );
 });
