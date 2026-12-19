@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { installerDependances } from '@steamicc/board-connection/dependances';
 import { TEXTES } from '../textes/fr.mjs';
 import {
+  bibliothequesDuProjet,
   creerChargeurBibliotheques,
+  dependancesPour,
   ErreurBibliotheques,
   FORMAT_BIBLIOTHEQUES,
   indexValide,
@@ -105,4 +108,170 @@ test('a malformed library refuses the index', () => {
     assert.equal(indexValide({ ...INDEX, bibliotheques }), false, JSON.stringify(bibliotheques));
   }
   assert.equal(indexValide(null), false);
+});
+
+// --- Libraries of a project ---------------------------------------------------
+
+const projet = (fichiers) => ({
+  fichiers: Object.entries(fichiers).map(([nom, contenu]) => ({ nom, contenu })),
+});
+const duCode = (contenu) => bibliothequesDuProjet(projet({ 'main.py': contenu }), INDEX);
+
+test('every way to import a library finds it', () => {
+  for (const code of [
+    'import jacdac',
+    'import jacdac as j',
+    'import jacdac.x',
+    'import jacdac_slider', // a module of the library, not its name
+    'import time, jacdac',
+    'import time as t, jacdac as j, os',
+    'import time; import jacdac',
+    'from jacdac import Jacdac',
+    'from jacdac import *',
+    'from jacdac.x import y',
+    'from jacdac import (\n    Jacdac,  # comment\n    Service,\n)',
+    'from jacdac \\\n    import Jacdac',
+    'import time, \\\n    jacdac',
+    'import time\r\nimport jacdac\r\n',
+    'try:\n    import jacdac\nexcept ImportError:\n    pass',
+    'def f():\n    if x: import jacdac',
+    // A program being written: what is around does not matter.
+    'import jacdac\nprint(',
+    'def f(\nimport jacdac\n',
+    'import\nimport jacdac',
+  ]) {
+    assert.deepEqual(duCode(code), ['jacdac'], code);
+  }
+});
+
+test('what is not the import of a library is ignored', () => {
+  for (const code of [
+    '',
+    'print(1)',
+    '# import jacdac',
+    'x = 1  # import jacdac',
+    '"import jacdac"',
+    '"""\nimport jacdac\n"""',
+    "s = '''\nfrom jacdac import x\n'''",
+    'import os as jacdac',
+    'import os.jacdac',
+    'from os import jacdac',
+    'from os import (\n  jacdac,\n)',
+    'from . import jacdac',
+    'from .jacdac import x',
+    'from ..jacdac import x',
+    'from ...jacdac import x',
+    'import jacdac2',
+    'import Jacdac',
+    'jacdac = 1',
+    'import',
+    'from',
+  ]) {
+    assert.deepEqual(duCode(code), [], code);
+  }
+});
+
+test('a module provided by the project is the one of the project', () => {
+  const de = (fichiers) => bibliothequesDuProjet(projet(fichiers), INDEX);
+  assert.deepEqual(de({ 'main.py': 'import jacdac', 'jacdac.py': 'x = 1' }), []);
+  // Its other modules still come from the library.
+  assert.deepEqual(de({ 'main.py': 'import jacdac, jacdac_slider', 'jacdac.py': 'x = 1' }), [
+    'jacdac',
+  ]);
+  assert.deepEqual(de({ 'main.py': 'import jacdac_slider', 'jacdac_slider.py': 'import jacdac' }), [
+    'jacdac',
+  ]);
+  // /ram, where Essayer puts the files, makes a difference between cases.
+  assert.deepEqual(de({ 'main.py': 'import jacdac', 'Jacdac.py': '' }), ['jacdac']);
+  assert.deepEqual(de({ 'main.py': 'import jacdac', 'jacdac.txt': '' }), ['jacdac']);
+});
+
+test('every Python file counts, the others do not; each library once, in the order of the index', () => {
+  const de = (fichiers) => bibliothequesDuProjet(projet(fichiers), INDEX);
+  assert.deepEqual(de({ 'main.py': 'import aide', 'aide.py': 'import jacdac' }), ['jacdac']);
+  assert.deepEqual(de({ 'main.py': '', 'notes.txt': 'import jacdac' }), []);
+  assert.deepEqual(
+    de({ 'main.py': 'import autre, jacdac', 'aide.py': 'import jacdac_slider, autre' }),
+    ['jacdac', 'autre'],
+  );
+});
+
+// --- The argument of essayer() --------------------------------------------------
+
+const sha256 = async (octets) =>
+  Buffer.from(await crypto.subtle.digest('SHA-256', octets)).toString('hex');
+
+test('the dependencies are the files of the libraries, read from the site when asked', async () => {
+  const appels = [];
+  const options = {
+    base: BASE,
+    recuperer: async (...a) => {
+      appels.push(a);
+      return reponse([1, 2, 3]);
+    },
+  };
+  assert.deepEqual(dependancesPour([], INDEX, options), []);
+  const [jacdac, ...autres] = dependancesPour(['jacdac'], INDEX, options);
+  assert.deepEqual(autres, []);
+  assert.equal(jacdac.nom, 'jacdac');
+  assert.deepEqual(
+    jacdac.fichiers.map(({ nom, sha256: s }) => [nom, s]),
+    INDEX.bibliotheques[0].fichiers.map(({ nom, sha256: s }) => [nom, s]),
+  );
+  assert.deepEqual(appels, []);
+  assert.deepEqual(await jacdac.fichiers[1].lire(), new Uint8Array([1, 2, 3]));
+  assert.deepEqual(appels, [['/bibliotheques/jacdac/jacdac_slider.mpy', { cache: 'no-cache' }]]);
+});
+
+test('a name that the index does not hold is an error', () => {
+  assert.throws(
+    () => dependancesPour(['inconnue'], INDEX, { base: BASE }),
+    type('format', TEXTES.bibliothequesMisAJour),
+  );
+});
+
+test('offline or refused, a file says to check the connection', async () => {
+  for (const recuperer of [
+    async () => {
+      throw new TypeError('offline');
+    },
+    async () => reponse([], 500),
+    async () => ({ ...reponse([]), arrayBuffer: () => Promise.reject(new TypeError('cut')) }),
+  ]) {
+    const [{ fichiers }] = dependancesPour(['autre'], INDEX, { base: BASE, recuperer });
+    await assert.rejects(fichiers[0].lire(), type('reseau', TEXTES.bibliothequesReseau));
+  }
+});
+
+test('through the package: the right files are written, those of another deployment are not', async () => {
+  const bon = new Uint8Array([1, 2, 3]);
+  const index = {
+    ...INDEX,
+    bibliotheques: [
+      { nom: 'autre', fichiers: [{ nom: 'autre.mpy', taille: 3, sha256: await sha256(bon) }] },
+    ],
+  };
+  const installer = async (recuperer) => {
+    const ecrits = [];
+    const repl = {
+      empreintesLib: async (noms) => Object.fromEntries(noms.map((n) => [n, null])),
+      ecrireFichier: async (chemin, contenu) => ecrits.push([chemin, contenu]),
+    };
+    const dependances = dependancesPour(['autre'], index, { base: BASE, recuperer });
+    let erreur = null;
+    await installerDependances(repl, dependances).catch((e) => {
+      erreur = e.message;
+    });
+    return { ecrits, erreur };
+  };
+  assert.deepEqual(await installer(async () => reponse(bon)), {
+    ecrits: [['/flash/lib/autre.mpy', bon]],
+    erreur: null,
+  });
+  // Changed, or removed, since the index was read.
+  for (const autre of [reponse([9]), reponse([], 404)]) {
+    const { ecrits, erreur } = await installer(async () => autre);
+    assert.deepEqual(ecrits, []);
+    assert.match(erreur, /recharger la page/);
+  }
 });

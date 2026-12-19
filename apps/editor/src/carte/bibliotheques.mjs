@@ -1,5 +1,8 @@
 // The libraries that the site serves for the programs, beside the pinned firmware
-// (scripts/bibliotheques.mjs -> public/bibliotheques/): the loading of their index.
+// (scripts/bibliotheques.mjs -> public/bibliotheques/): the loading of their index,
+// those that a project imports, and what essayer() needs to install them.
+import { pythonLanguage } from '@codemirror/lang-python';
+import { estPython } from '../projet/projet.mjs';
 import { TEXTES } from '../textes/fr.mjs';
 
 // The format of index.json, written by scripts/bibliotheques.mjs: increase it when
@@ -97,4 +100,75 @@ export function creerChargeurBibliotheques({
       return memoire;
     },
   };
+}
+
+// The modules that a program imports, by their first name: a and d for
+// "import a.b as c, d", x for "from x.y import z". Those inside a try, a function
+// or an unfinished program count; relative imports do not.
+function modulesImportes(code) {
+  const modules = new Set();
+  pythonLanguage.parser.parse(code).iterate({
+    enter({ name, node }) {
+      if (name !== 'ImportStatement') return;
+      const depuis = node.firstChild.name === 'from';
+      for (let n = node.firstChild; n; n = n.nextSibling) {
+        const suit = n.prevSibling?.name;
+        if (n.name === 'VariableName' && (suit === 'import' || suit === ',' || suit === 'from')) {
+          modules.add(code.slice(n.from, n.to));
+        }
+        // After "from", only the module counts, not the names imported from it.
+        if (depuis && suit === 'from') break;
+      }
+    },
+  });
+  return modules;
+}
+
+const moduleDe = (nom) => nom.replace(/\.[^.]+$/, '');
+
+// The names of the libraries of the index that a project { fichiers: [{ nom,
+// contenu }] } needs: one of their modules is imported by a .py file, and no file
+// of the project provides it.
+export function bibliothequesDuProjet(projet, index) {
+  const programmes = projet.fichiers.filter((f) => estPython(f.nom));
+  const importes = new Set(programmes.flatMap((f) => [...modulesImportes(f.contenu)]));
+  for (const { nom } of programmes) importes.delete(moduleDe(nom));
+  return index.bibliotheques
+    .filter((b) => b.fichiers.some((f) => importes.has(moduleDe(f.nom))))
+    .map((b) => b.nom);
+}
+
+async function lireFichier(url, recuperer) {
+  const reponse = await demander(url, recuperer);
+  // Removed since the index was read: no bytes, which the check of the sha256
+  // refuses, asking to reload the page. An error would blame the connection.
+  if (reponse.status === 404) return new Uint8Array();
+  if (!reponse.ok) throw erreurReseau();
+  try {
+    return new Uint8Array(await reponse.arrayBuffer());
+  } catch {
+    throw erreurReseau();
+  }
+}
+
+// The `dependances` of essayer() (@steamicc/board-connection) for these names:
+// [{ nom, fichiers: [{ nom, sha256, lire }] }]. Nothing is downloaded before
+// lire(); the package checks the sha256. base: as above.
+export function dependancesPour(
+  noms,
+  index,
+  { base, recuperer = (...a) => globalThis.fetch(...a) },
+) {
+  return noms.map((nom) => {
+    const bibliotheque = index.bibliotheques.find((b) => b.nom === nom);
+    if (!bibliotheque) throw new ErreurBibliotheques('format', TEXTES.bibliothequesMisAJour);
+    return {
+      nom,
+      fichiers: bibliotheque.fichiers.map(({ nom: fichier, sha256 }) => ({
+        nom: fichier,
+        sha256,
+        lire: () => lireFichier(`${base}${nom}/${fichier}`, recuperer),
+      })),
+    };
+  });
 }
