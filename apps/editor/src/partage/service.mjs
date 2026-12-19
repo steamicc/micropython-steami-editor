@@ -31,12 +31,14 @@ function pause(ms, signal) {
   });
 }
 
+// To send a copy: the usual delay, and the time of its bytes on the slow line of a
+// school (25 bytes per ms, 200 kbit/s). 57 s for 1 MiB: the service waits 60 s.
+const DEBIT_LENT = 25;
+
 export function creerClient({
   adresse,
   fetch: appeler = globalThis.fetch,
   delai = 15000,
-  // To send a copy: up to 1 MiB on the slow line of a school (the service waits 60 s too).
-  delaiEnvoi = 60000,
   // Waits before the single retry; injectable so that tests do not wait.
   attendre = pause,
 } = {}) {
@@ -124,7 +126,7 @@ export function creerClient({
         entetes: { 'X-Empreinte-Jeton': empreinte, 'Content-Type': 'application/octet-stream' },
         corps: octets,
         signal,
-        limite: delaiEnvoi,
+        limite: delai + Math.ceil(octets.byteLength / DEBIT_LENT),
       });
       if (r.statut === 200 || r.statut === 201) return { creee: r.statut === 201 };
       throw echec(r.statut, { 410: 'supprimee' });

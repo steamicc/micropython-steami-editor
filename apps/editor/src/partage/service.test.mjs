@@ -164,7 +164,7 @@ test('a network failure is reseau; so is a request past its delay', async () => 
   await assert.rejects(client(muet, { delai: 20 }).lire(ID), code('reseau'));
 });
 
-test('the delays: 60 s to send a copy (slow line of a school), 15 s to read or delete', async (t) => {
+test('the delays: 15 s, and 1 s more for each 25 kB to send (slow line of a school)', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const muet = {
     fetch: (url, { signal }) =>
@@ -174,7 +174,8 @@ test('the delays: 60 s to send a copy (slow line of a school), 15 s to read or d
   };
   const c = creerClient({ adresse: 'https://p.example', fetch: muet.fetch });
   for (const [delai, demander] of [
-    [60000, () => c.ranger(ID, OCTETS, EMPREINTE)],
+    [15001, () => c.ranger(ID, new Uint8Array(25), EMPREINTE)],
+    [55000, () => c.ranger(ID, new Uint8Array(1000000), EMPREINTE)],
     [15000, () => c.lire(ID)],
     [15000, () => c.supprimer(ID, 'c'.repeat(32))],
   ]) {

@@ -24,6 +24,7 @@ async function monter(
     places = creerPlaces(),
     inactivite,
     attenteCompte = 50,
+    creationsFermees,
     copies = creerCopies({ stockage }),
   } = {},
 ) {
@@ -35,6 +36,7 @@ async function monter(
     limites,
     origines: [ORIGINE, 'http://localhost:5173'],
     enteteIp: 'x-real-ip',
+    creationsFermees,
     places,
     inactivite,
     attenteCompte,
@@ -121,6 +123,19 @@ test('a copy is stored, read, deleted, with the codes of the rules', async (t) =
   assert.equal(noter(await lire()).status, 410);
   assert.equal(noter(await ranger()).status, 410);
   reponses.forEach(verifierEntetesCommuns);
+});
+
+test('creations closed by hand: 507 plein, the copies already there open and are deleted', async (t) => {
+  const stockage = creerStockageMemoire();
+  const ouvert = await monter(t, { stockage });
+  assert.equal((await ouvert.ranger()).status, 201);
+  const ferme = await monter(t, { stockage, creationsFermees: true });
+  const refus = await ferme.ranger(COPIE, {}, 'f'.repeat(32));
+  assert.equal(refus.status, 507);
+  assert.equal((await refus.json()).erreur, 'plein');
+  assert.equal(await stockage.lire('f'.repeat(32)), null);
+  assert.equal((await ferme.lire()).status, 200);
+  assert.equal((await ferme.supprimer()).status, 204);
 });
 
 test('unknown routes give 404, other methods 405', async (t) => {

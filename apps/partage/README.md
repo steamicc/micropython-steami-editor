@@ -77,6 +77,7 @@ put another content at that address.
 | `PORT`                                                        | `8080`                     | Listening port                                                                                                     |
 | `ORIGINES`                                                    | `https://python.steami.cc` | Allowed CORS origins, comma separated, no final `/`                                                                |
 | `ENTETE_IP`                                                   | `x-real-ip`                | Header that carries the client address (set by the gateway). Never `X-Forwarded-For`, which the client can provide |
+| `CREATIONS`                                                   | `ouvertes`                 | `fermees`: every creation is refused (507 `plein`); reads and deletions go on                                      |
 
 An error names the variable, never its value.
 
@@ -84,14 +85,15 @@ An error names the variable, never its value.
 
 The complete list of the lines that the service writes:
 
-| Line                                        | When                                                                                                                                                                        |
-| ------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ATTENTION : stockage en mémoire, …`        | Start with `STOCKAGE=memoire`: everything is lost at stop                                                                                                                   |
-| `service démarré, port <port>`              | The service listens                                                                                                                                                         |
-| `service arrêté`                            | Clean stop                                                                                                                                                                  |
-| `démarrage impossible : <reason>`           | Wrong configuration (name of the variable) or port already taken; the process ends with code 1                                                                              |
-| `stockage en panne : <operation>, <status>` | A call to the store failed. Operation: `creer`, `lire`, `remplacer`, `lister`. Status: HTTP status, `reseau`, `delai` (10 s), `reponse` (unusable), `seau absent`, `erreur` |
-| `erreur interne : <type>`                   | Any other failure while answering: only the type of the error                                                                                                               |
+| Line                                                     | When                                                                                                                                                                        |
+| -------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ATTENTION : stockage en mémoire, …`                     | Start with `STOCKAGE=memoire`: everything is lost at stop                                                                                                                   |
+| `service démarré, port <port>`                           | The service listens                                                                                                                                                         |
+| `service arrêté`                                         | Clean stop                                                                                                                                                                  |
+| `créations fermées : lectures et suppressions seulement` | `CREATIONS=fermees`, at the start                                                                                                                                           |
+| `démarrage impossible : <reason>`                        | Wrong configuration (name of the variable) or port already taken; the process ends with code 1                                                                              |
+| `stockage en panne : <operation>, <status>`              | A call to the store failed. Operation: `creer`, `lire`, `remplacer`, `lister`. Status: HTTP status, `reseau`, `delai` (10 s), `reponse` (unusable), `seau absent`, `erreur` |
+| `erreur interne : <type>`                                | Any other failure while answering: only the type of the error                                                                                                               |
 
 ## Run locally
 
@@ -213,7 +215,7 @@ the information page is final. In this order:
     controller, shown on the information page; `contact`, an e-mail address (or an https address)
     for questions and deletion requests, shown there too; `joursJournaux`, how many days the
     technical logs of the host are kept (a whole number from 1 to 365, from step 9). All four are
-    filled together (the build fails and names the empty one); all four empty means closed. When it is
+    filled together (the build fails and names the empty one); all four `null` means closed. When it is
     open, the build also emits the page `partage-et-donnees.html`.
 
     Do it in a pull request whose squash title starts with `feat(editor):` or `fix(editor):`: merging it
@@ -227,12 +229,11 @@ the information page is final. In this order:
 
 Two ways, from the lighter one. Both outside class hours if it can wait.
 
-- **Stop only the creations**, when that is enough (cost, abuse). The service has no setting for it: set
-  `octetsJour` to `0` in `SEUILS` (`src/limites.mjs`, and the value expected by `src/limites.test.mjs`),
-  publish a new image (step 7) and deploy it. Every creation is then refused with 507 `plein`, and the
-  editor offers the long link instead. The links already given still open, and their copies can still be
-  deleted.
-- **Close the sharing**: empty the four fields of `apps/editor/epinglage/partage.json`, in a pull request
+- **Stop only the creations**, when that is enough (cost, abuse): set `CREATIONS` to `fermees` in the
+  variables of the container, which needs neither a new image nor a pull request. Every creation is then
+  refused with 507 `plein`, and the editor offers the long link instead. The links already given still
+  open, and their copies can still be deleted.
+- **Close the sharing**: set the four fields of `apps/editor/epinglage/partage.json` back to `null`, in a pull request
   with a `fix(editor):` title (step 16). The editor offers the long link again, but this also:
   - stops the opening of the short links **already given**, in lessons for instance;
   - hides the list of the copies and their deletion: nobody can delete a copy from the editor any more;

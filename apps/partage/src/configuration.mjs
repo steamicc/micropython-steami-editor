@@ -29,9 +29,14 @@ export function lireConfiguration(env) {
   if (!['s3', 'memoire'].includes(stockage)) {
     throw new Error('variable STOCKAGE : s3 ou memoire attendu');
   }
+  const creations = env.CREATIONS || 'ouvertes';
+  if (!['ouvertes', 'fermees'].includes(creations)) {
+    throw new Error('variable CREATIONS : ouvertes ou fermees attendu');
+  }
   return {
     port,
     origines,
+    creationsFermees: creations === 'fermees',
     enteteIp: (env.ENTETE_IP || 'x-real-ip').toLowerCase(),
     // null: in-memory store.
     s3: stockage === 's3' ? lireConfigurationS3(env) : null,
