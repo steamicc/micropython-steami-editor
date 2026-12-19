@@ -53,6 +53,37 @@ test('the name is also validated when the field loses the focus', async ({ page 
   await expect(page.locator('header .projet-nom')).toHaveText('Au blur');
 });
 
+// What the editor does with the focus, it does in the next frame: wait for it.
+const imageSuivante = (page) =>
+  page.evaluate(() => new Promise((suite) => requestAnimationFrame(() => setTimeout(suite))));
+
+test('Enter and Escape in the name field give the focus back to the name', async ({ page }) => {
+  await page.goto('/');
+  const nom = page.locator('header .projet-nom');
+  for (const touche of ['Enter', 'Escape']) {
+    await nom.click();
+    await page.getByRole('textbox', { name: 'Nom du projet' }).press(touche);
+    await expect(nom).toBeFocused();
+  }
+});
+
+test('leaving the name field leaves the focus where it went', async ({ page }) => {
+  await page.goto('/');
+  const nom = page.locator('header .projet-nom');
+  const code = page.locator('.cm-content');
+  await expect(code).toBeVisible();
+
+  await nom.click();
+  await code.click();
+  await imageSuivante(page);
+  await expect(code).toBeFocused();
+
+  await nom.click();
+  await page.getByRole('textbox', { name: 'Nom du projet' }).press('Tab');
+  await imageSuivante(page);
+  await expect(page.getByRole('button', { name: 'Nouveau', exact: true })).toBeFocused();
+});
+
 test('the first-launch tip shows once, closes, and does not come back', async ({ page }) => {
   await page.goto('/');
   const conseil = page.getByRole('note');
