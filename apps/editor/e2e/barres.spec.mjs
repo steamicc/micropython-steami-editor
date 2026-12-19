@@ -605,6 +605,28 @@ test('a file of the board about to be deleted keeps its question in a narrower w
   expect(await page.evaluate(() => window.__carte.fichiers())).toEqual({});
 });
 
+for (const arrivee of [1280, 700]) {
+  test(`the board unplugged with its delete question open, at ${arrivee} px: the shortcuts still answer`, async ({
+    page,
+  }) => {
+    await installerFausseCarte(page, { fichiers: { 'mesures.csv': '1;2' } });
+    await ouvrir(page, 1280);
+    await bouton(page, TEXTES.carteLire).click();
+    await bouton(page, TEXTES.carteNom.supprimer('mesures.csv')).click();
+    await expect(page.getByRole('dialog')).toHaveCount(1);
+    await largeur(page, arrivee);
+    await expect(gauche(page)).toHaveCount(arrivee === 700 ? 0 : 1);
+    await page.evaluate(() => window.__carte.debrancher());
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    // With its panel in view, the title of the section takes the focus.
+    if (arrivee === 1280) {
+      await expect(page.getByRole('heading', { name: TEXTES.sectionCarte })).toBeFocused();
+    }
+    await page.keyboard.press('Control+b');
+    await expect(gauche(page)).toHaveCount(arrivee === 700 ? 1 : 0);
+  });
+}
+
 test('1000 px: the left panel toggled closes the right one, open over the code', async ({
   page,
 }) => {

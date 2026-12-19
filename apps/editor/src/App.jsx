@@ -202,6 +202,7 @@ function VueEditeur({ etatProjet, vus, onVus }) {
   const [renommage, setRenommage] = useState(null);
   // The dialog of the Fichiers tab: see DialoguesFichiers.
   const [dialogue, setDialogue] = useState(null);
+  const [focusDemande, setFocusDemande] = useState(null);
   // The question goes with the file or the board: the next board could be another
   // one, with a file of that name too.
   if (
@@ -209,8 +210,9 @@ function VueEditeur({ etatProjet, vus, onVus }) {
     !etatSession.flash?.liste.some((f) => f.nom === dialogue.nom)
   ) {
     setDialogue(null);
+    // The title of the section takes the focus first; its panel may be hidden.
+    setFocusDemande({ cible: 'perdu' });
   }
-  const [focusDemande, setFocusDemande] = useState(null);
   const editeur = useRef(null);
   // Nothing typed would be saved when the project is read-only or in conflict.
   const figee = lectureSeule || etatEnregistrement === 'conflit';
