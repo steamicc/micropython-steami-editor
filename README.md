@@ -24,7 +24,8 @@ npm run format:check
 `npm run dev -w apps/editor` and `npm run build -w apps/editor` first download the MicroPython
 firmware pinned in `apps/editor/epinglage/firmware.json` from the
 [`micropython-steami-lib`](https://github.com/steamicc/micropython-steami-lib) release, check its
-sha256 and put it in `apps/editor/public/firmware/` (not versioned).
+sha256 and put it in `apps/editor/public/firmware/` (not versioned). They do the same with the
+examples pinned in `apps/editor/epinglage/exemples.json`, built into `apps/editor/public/exemples/`.
 
 ## The site
 
@@ -42,6 +43,14 @@ npm run build -w apps/editor    # production build in apps/editor/dist
   [`micropython-steami-lib`](https://github.com/steamicc/micropython-steami-lib), named in
   `apps/editor/epinglage/firmware.json` (version and sha256). It is downloaded and checked at
   each dev or build run, never committed. Update the pin by hand in that file.
+- **Examples**: the "Exemples" tab shows a pinned release of
+  [`micropython-steami-sample`](https://github.com/steamicc/micropython-steami-sample), named in
+  `apps/editor/epinglage/exemples.json` (version and sha256), with the wiki page of each example from
+  `pages-exemples.json` beside it. `apps/editor/scripts/exemples.mjs` builds the catalogue at each
+  dev or build run, and fails when an example needs a firmware newer than the pinned one.
+  `.github/workflows/suivre-exemples.yml` updates both files once a day through a pull request,
+  merged by hand: check the titles of the new examples first, and correct the vague ones in the
+  table `TITRES_PAR_ID` of `exemples.mjs`.
 - **DAP.js**: the WebUSB DAPLink library is vendored in `apps/editor/public/vendor/` (see License).
 - **Deployment**: `.github/workflows/deploy.yml` builds and publishes the site. It runs after each
   new `editor-vX.Y.Z` or `board-connection-vX.Y.Z` release (dispatched by `release.yml`, once per

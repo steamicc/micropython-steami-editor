@@ -51,7 +51,8 @@ jobs:
 
       - run: npm ci
 
-      # Downloads the pinned firmware (sha256 checked), then builds.
+      # Downloads the pinned firmware and the pinned examples (sha256 checked),
+      # builds the catalogue of examples, then the site.
       - name: Build the editor
         run: npm run build -w apps/editor
 
