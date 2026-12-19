@@ -15,6 +15,7 @@
 // formats of the wiki (scripts/fetch-firmwares.sh there), which the package reads
 // (pile-radio.mjs: index.json; lireFirmwareEpingle: firmware.json).
 import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -181,16 +182,31 @@ export function indexPile({ release, version, secteurs }, sha256Installation) {
 
 // --- Folders replaced as a whole ---------------------------------------------
 
-export async function telecharger(url, sha256, nom, { recuperer, journal }) {
+// The bytes at this address. nom: what is downloaded, for the journal.
+export async function lireOctets(url, nom, { recuperer, journal }) {
   journal(`${nom}: downloading ${url}`);
   const reponse = await recuperer(url);
   if (!reponse.ok) throw new Error(`${url}: HTTP ${reponse.status}`);
-  const octets = Buffer.from(await reponse.arrayBuffer());
+  return Buffer.from(await reponse.arrayBuffer());
+}
+
+export async function telecharger(url, sha256, nom, options) {
+  const octets = await lireOctets(url, nom, options);
   const recue = empreinte(octets);
   if (recue !== sha256) {
     throw new Error(`${nom}: sha256 ${recue} differs from the pinned ${sha256}`);
   }
   return octets;
+}
+
+// Hash of a script and of the files that it imports itself: the output depends on
+// their rules and constants, not only on the pin. Not further: the texts of the
+// interface, imported by these files, change nothing here.
+export function empreinteScript(chemin) {
+  const source = readFileSync(chemin);
+  const importes = [...source.toString().matchAll(/^(?:import\b.*|\}) from '(\.[^']+)';$/gm)];
+  const autres = importes.map((m) => empreinte(readFileSync(join(dirname(chemin), m[1]))));
+  return empreinte([empreinte(source), ...autres].join('\n'));
 }
 
 export const texteJson = (valeur) => `${JSON.stringify(valeur, null, 2)}\n`;

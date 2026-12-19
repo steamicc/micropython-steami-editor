@@ -15,6 +15,7 @@ import { peutDeconnecter } from '@steamicc/board-connection/carte-logique';
 import { estPython } from '../projet/projet.mjs';
 import { TEXTES } from '../textes/fr.mjs';
 import { lireRadioUneFois, suivreConnexion } from './radio.mjs';
+import { listerFlash, visibles } from './sauvegarde.mjs';
 
 // The editor has a single "block": the project shown. A constant id keeps the
 // console, the questions and the status on the board whatever the project
@@ -46,9 +47,22 @@ export function epinglesEditeur(version) {
 // board that could not be taken out of its loop for one without MicroPython: the
 // question says what it is (raison: 'boucle'). suivi: what the connection learnt
 // of the board (radio.mjs), told of a connection made by Essayer; its radio is
-// read by the first Essayer or Envoyer.
-export function dependancesEssai({ carte, session, creerRepl, version, urls, suivi }) {
+// read by the first Essayer or Envoyer. bibliotheques: those of the page
+// (creerBibliotheques), installed when a program imports them. pileOccupee(): the
+// radio update or « Préparer les cartes » holds the board.
+export function dependancesEssai({
+  carte,
+  session,
+  creerRepl,
+  version,
+  urls,
+  suivi,
+  bibliotheques,
+  pileOccupee,
+}) {
   return {
+    bibliotheques,
+    pileOccupee,
     // The package resets a board that does not answer; in a loop, main.py may be
     // writing a file at that time: only boucle.mjs knows when to do it.
     carte: Object.create(carte, {
@@ -77,6 +91,26 @@ export function dependancesEssai({ carte, session, creerRepl, version, urls, sui
       ),
     epingles: epinglesEditeur(version),
     urls: { dapjs: urls.dapjs, firmware: urls.firmware },
+  };
+}
+
+// What essayer() needs to install the libraries that the project imports: `bloc`,
+// for its first argument, and the dependencies. The index is awaited with the pins,
+// once the board is connected (the choice of the board must follow the click) and
+// before anything is asked or installed; Arrêter works meanwhile. essayer() reads
+// the list after that, when it is filled.
+export function avecBibliotheques(projet, dependances) {
+  const besoin = dependances.bibliotheques?.pour(projet) ?? null;
+  if (!besoin) return { bloc: {}, dependances };
+  return {
+    bloc: { dependances: besoin.liste },
+    dependances: {
+      ...dependances,
+      async epingles() {
+        await besoin.preparer();
+        return dependances.epingles();
+      },
+    },
   };
 }
 
@@ -139,24 +173,45 @@ function sessionEnRam(session) {
   });
 }
 
-// The session, whose REPL reads the radio of the board (lireRadioUneFois) just
-// before the first program of the connection: the sequence holds the raw REPL
-// of a board at rest, MicroPython checked (installed if needed), and no program
-// of the student runs. Stopped meanwhile: the program does not start.
-function sessionAvecRadio(session, base, suivi) {
-  if (!suivi) return base;
+// An install adds /flash/lib: the list of the files, if it is shown, is read again.
+// It stays marked as old, for the program that starts may change the files.
+async function relireApresInstallation(session, jeton, repl) {
+  if (!session.etat.flash) return;
+  try {
+    const liste = visibles(await listerFlash(repl));
+    session.changer(jeton, { flash: { liste, aJour: false } });
+  } catch {
+    // The old list stays, marked as old.
+  }
+}
+
+// The session, whose REPL does two things just before the program: it reads the
+// radio of the board, once per connection (lireRadioUneFois), and the list of the
+// files after an install of libraries. The sequence holds then the raw REPL of a
+// board at rest, MicroPython checked (installed if needed), and no program of the
+// student runs. Stopped meanwhile: the program does not start.
+function sessionPreparee(session, base, suivi) {
   return Object.create(base, {
     obtenirRepl: {
       value(creer) {
         const repl = base.obtenirRepl(creer);
         // The REPL of the session itself: nothing of the run (folder) before.
         const brut = session.obtenirRepl(creer);
+        let installees = false;
         return {
           ...repl,
+          // A run writes nothing else in /flash than its libraries.
+          ecrireFichier(...args) {
+            installees = true;
+            return repl.ecrireFichier(...args);
+          },
           async executer(code, options) {
             if (options?.interne) return repl.executer(code, options);
             const { jeton } = session;
             await lireRadioUneFois(suivi, brut);
+            if (installees && session.jeton === jeton && !session.arretDemande(jeton)) {
+              await relireApresInstallation(session, jeton, brut);
+            }
             if (session.jeton !== jeton || session.arretDemande(jeton)) {
               return { erreur: null, arrete: true };
             }
@@ -183,7 +238,8 @@ export async function essayerProjet(projet, dependances, lancer = essayer) {
   if (carteOccupee({ etatCarte: carte.etat, etatSession: session.etat })) return { fin: 'occupe' };
   const donnees = projet.fichiers.some((f) => !estPython(f.nom));
   const { confirmation } = projet;
-  const deps = sansAttente(dependances);
+  const { bloc, dependances: avec } = avecBibliotheques(projet, dependances);
+  const deps = sansAttente(avec);
   const noterLancement = () =>
     session.retenir({
       lancement: {
@@ -193,7 +249,7 @@ export async function essayerProjet(projet, dependances, lancer = essayer) {
         carte: carte.numeroSerie,
       },
     });
-  const base = sessionAvecRadio(
+  const base = sessionPreparee(
     session,
     donnees ? sessionEnRam(session) : session,
     dependances.suivi,
@@ -218,7 +274,7 @@ export async function essayerProjet(projet, dependances, lancer = essayer) {
     },
   });
   return lancer(
-    { id: ID_EDITEUR, ...partiesDuProjet(projet), ...(confirmation && { confirmation }) },
+    { id: ID_EDITEUR, ...partiesDuProjet(projet), ...bloc, ...(confirmation && { confirmation }) },
     { ...deps, session: sessionEssai },
   );
 }
@@ -229,10 +285,11 @@ export async function essayerProjet(projet, dependances, lancer = essayer) {
 export const avertissementFirmware = ({ etatCarte, etatSession }) =>
   etatCarte.connectee && etatSession.installationReportee ? TEXTES.firmwareAncien : null;
 
-// Files go to or from the board. The package only knows the stage "programme"
-// there: nothing else may start, and no program runs.
+// Files go to or from the board: nothing else may start, and no program runs. The
+// package only knows the stage "programme" for the actions of the editor; it has one
+// for the libraries installed before a run or a send.
 export const enEchange = ({ etape, tache }) =>
-  etape === 'programme' && Boolean(tache) && !tache.programme;
+  etape === 'dependances' || (etape === 'programme' && Boolean(tache) && !tache.programme);
 
 // A program runs on the board, and its output is followed.
 export const programmeTourne = (etatSession) => peutArreter(etatSession) && !enEchange(etatSession);
@@ -283,8 +340,8 @@ export function peutArreterEssai(session) {
   if (boucleSeule(session)) return true;
   if (enEchange(session.etat)) {
     // A deletion is over at once. A send already stopped ends its file.
-    if (tache.type === 'suppression') return false;
-    if (tache.type === 'envoi') return !session.arretDemande(session.jeton);
+    if (tache?.type === 'suppression') return false;
+    if (tache?.type === 'envoi') return !session.arretDemande(session.jeton);
   }
   return peutArreter(session.etat) || annulable(session);
 }
@@ -345,6 +402,19 @@ export async function deconnecterCarte({ carte, session }) {
 export function signalerPerte(session) {
   const { etat } = session;
   const { tache } = etat;
+  if (etat.etape === 'dependances') {
+    signalerDeconnexion(session);
+    // No program was followed yet, whatever the package says.
+    session.retenir({ message: null, erreur: TEXTES.actionPerdue });
+    return;
+  }
+  // The index of the libraries may be awaited, up to its limit (avecBibliotheques):
+  // nothing else would end the run before.
+  if (etat.etape === 'verification') {
+    signalerDeconnexion(session);
+    session.terminer({ etape: 'fini', message: null, erreur: TEXTES.actionPerdue });
+    return;
+  }
   const active = peutArreter(etat) || ['arret', 'question'].includes(etat.etape);
   signalerDeconnexion(session);
   if (!tache || !active) return;
@@ -387,7 +457,7 @@ export async function arreterEssai(session, { delai } = {}) {
   }
   if (reprise) return true;
   if (boucleSeule(session)) return arreterBoucle(session);
-  if (enEchange(session.etat) && tache.type === 'envoi') {
+  if (enEchange(session.etat) && tache?.type === 'envoi') {
     session.demanderArret();
     session.changer(jeton, { message: TEXTES.envoiArretDemande });
     return true;

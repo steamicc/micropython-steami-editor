@@ -291,17 +291,15 @@ test.describe('on the simulated board', () => {
 
   test('an example that cannot be tried says why, and can still be opened', async ({ page }) => {
     await ouvrirPage(page);
-    for (const essai of ['jacdac', 'taille']) {
-      const exemple =
-        essai === 'jacdac'
-          ? trouver('communication/jacdac-bouton')
-          : index.exemples.find((e) => e.essai === essai);
-      expect(exemple.essai).toBe(essai);
-      await choisir(page, exemple.id);
-      await expect(apercu(page, exemple)).toContainText(TEXTES.exempleSansEssai[essai]);
-      await expect(bouton(page, TEXTES.exempleEssayer)).toHaveCount(0);
-      await expect(bouton(page, TEXTES.exempleOuvrir)).toBeEnabled();
-    }
+    const exemple = index.exemples.find((e) => e.essai === 'taille');
+    await choisir(page, exemple.id);
+    await expect(apercu(page, exemple)).toContainText(TEXTES.exempleSansEssai.taille);
+    await expect(bouton(page, TEXTES.exempleEssayer)).toHaveCount(0);
+    await expect(bouton(page, TEXTES.exempleOuvrir)).toBeEnabled();
+
+    // The library of a Jacdac example is installed by the editor.
+    await choisir(page, 'communication/jacdac-bouton');
+    await expect(bouton(page, TEXTES.exempleEssayer)).toBeEnabled();
   });
 
   test('the preview closed during the run: Arrêter stays, an error has no link', async ({
@@ -551,7 +549,6 @@ function piresExemples() {
       (e) => !e.essai && e.fichiers.length > 1,
       (e) => 1000 * e.fichiers.length + texte(e),
     ),
-    'no try': pire((e) => e.essai === 'jacdac', texte),
     'all at once': trouver('activites/demo'),
   };
 }

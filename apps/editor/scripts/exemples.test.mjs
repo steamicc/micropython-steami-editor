@@ -7,14 +7,13 @@ import { strToU8, zipSync } from 'fflate';
 import {
   GROUPES,
   construireCatalogue,
-  empreinteScript,
   groupeExemple,
   lireEnTete,
   preparerExemples,
   urlExemples,
 } from './exemples.mjs';
 import { FORMAT_INDEX } from '../src/exemples/catalogue.mjs';
-import { empreinte, lireEpinglage } from './telecharger-firmware.mjs';
+import { empreinte, empreinteScript, lireEpinglage } from './telecharger-firmware.mjs';
 
 const ACCUEIL = 'https://wiki.steami.cc/docs/software/micropython';
 const LIEN = { url: `${ACCUEIL}/io/leds#led`, page: 'LED', site: 'wiki STeaMi' };
@@ -52,8 +51,20 @@ function avecDebut(autres = {}) {
 
 const FIRMWARE = { version: 'v0.75.0', sha256: 'a'.repeat(64) };
 
+const BIBLIOTHEQUES = {
+  bibliotheques: [
+    { nom: 'jacdac', fichiers: [{ nom: 'jacdac.mpy' }, { nom: 'jacdac_slider.mpy' }] },
+  ],
+};
+
 const construire = (octets, pages = {}) =>
-  construireCatalogue({ archive: octets, pages, version: 'v1.38.0', firmware: FIRMWARE.version });
+  construireCatalogue({
+    archive: octets,
+    pages,
+    version: 'v1.38.0',
+    firmware: FIRMWARE.version,
+    bibliotheques: BIBLIOTHEQUES,
+  });
 
 test('a title loses its group prefix, the wording of an activity and the final period', () => {
   assert.equal(lireEnTete(programme('Écran : la montre.'), 'ecran/montre').titre, 'La montre');
@@ -323,6 +334,60 @@ test('a path outside examples/, a malformed id or a malformed file name is an er
   }
 });
 
+const PAQUET = '{ "deps": [["github:steamicc/micropython-steami-lib/lib/jacdac", "latest"]] }';
+
+test('an example that declares a served library is listed, without its package.json', () => {
+  const { index, exemples } = construire(
+    avecDebut({
+      'examples/io/module/main.py': `${programme('IO : module.')}import jacdac_slider\n`,
+      'examples/io/module/package.json': PAQUET,
+    }),
+  );
+  const e = index.exemples.find((x) => x.id === 'io/module');
+  assert.deepEqual(e.fichiers, ['main.py']);
+  assert.equal('essai' in e, false);
+  assert.deepEqual(
+    exemples.get('io/module').fichiers.map((f) => f.nom),
+    ['main.py'],
+  );
+});
+
+test('the libraries declared are those that the program imports, or the build fails', () => {
+  const avec = (main, autres = {}) =>
+    construire(
+      avecDebut({
+        'examples/io/module/main.py': `${programme('IO : module.')}${main}`,
+        ...autres,
+      }),
+    );
+  const declare = { 'examples/io/module/package.json': PAQUET };
+  assert.throws(() => avec('import jacdac\n'), /^Error: io\/module: imports jacdac.*declares none/);
+  assert.throws(() => avec('', declare), /^Error: io\/module: imports none.*declares jacdac/);
+  // By another file of the example.
+  assert.ok(avec('import aide\n', { ...declare, 'examples/io/module/aide.py': 'import jacdac\n' }));
+});
+
+test('another package.json, or one out of an example, is an error', () => {
+  const cas = [
+    ['examples/io/module/package.json', PAQUET.replace('lib/jacdac', 'lib/autre'), /^io\/module: /],
+    ['examples/io/module/package.json', PAQUET.replace('latest', 'v0.75.0'), /^io\/module: /],
+    ['examples/io/module/package.json', '{}', /^io\/module: /],
+    ['examples/io/module/package.json', '{', /^io\/module: /],
+    ['examples/io/package.json', PAQUET, /unexpected path/],
+    ['examples/io/module/lib/package.json', PAQUET, /unexpected path/],
+  ];
+  for (const [nom, texte, message] of cas) {
+    assert.throws(
+      () =>
+        construire(
+          avecDebut({ 'examples/io/module/main.py': programme('IO : module.'), [nom]: texte }),
+        ),
+      (e) => message.test(e.message),
+      `${nom} ${texte}`,
+    );
+  }
+});
+
 test('an example of the selection missing from the archive is an error', () => {
   const sans = zipSync({ 'examples/io/led/main.py': strToU8(programme('IO : a.')) });
   assert.throws(() => construire(sans), /io\/lire-boutons/);
@@ -411,6 +476,7 @@ test('the archive is downloaded, checked and written as one json per example', a
   const r = await preparerExemples({
     epinglage: EPINGLAGE,
     firmware: FIRMWARE,
+    bibliotheques: BIBLIOTHEQUES,
     pages: {},
     dossier,
     recuperer,
@@ -431,6 +497,7 @@ test('a sha256 that differs is refused and the folder is left as it was', async 
   await preparerExemples({
     epinglage: EPINGLAGE,
     firmware: FIRMWARE,
+    bibliotheques: BIBLIOTHEQUES,
     pages: {},
     dossier,
     recuperer: bon.recuperer,
@@ -442,6 +509,7 @@ test('a sha256 that differs is refused and the folder is left as it was', async 
       epinglage: { ...EPINGLAGE, version: 'v1.39.0' },
       pages: {},
       firmware: FIRMWARE,
+      bibliotheques: BIBLIOTHEQUES,
       dossier,
       recuperer: mauvais.recuperer,
     }),
@@ -455,7 +523,14 @@ test('a first download that fails leaves no folder', async (t) => {
   const dossier = await dossierTemporaire(t);
   const { recuperer } = fauxFetch(Buffer.alloc(0), 404);
   await assert.rejects(
-    preparerExemples({ epinglage: EPINGLAGE, firmware: FIRMWARE, pages: {}, dossier, recuperer }),
+    preparerExemples({
+      epinglage: EPINGLAGE,
+      firmware: FIRMWARE,
+      bibliotheques: BIBLIOTHEQUES,
+      pages: {},
+      dossier,
+      recuperer,
+    }),
     /404/,
   );
   await assert.rejects(stat(dossier));
@@ -468,6 +543,7 @@ test('a catalogue error leaves the folder as it was', async (t) => {
     epinglage: EPINGLAGE,
     pages: {},
     firmware: FIRMWARE,
+    bibliotheques: BIBLIOTHEQUES,
     dossier,
     recuperer: fauxFetch(ZIP).recuperer,
   });
@@ -478,6 +554,7 @@ test('a catalogue error leaves the folder as it was', async (t) => {
       epinglage: { version: 'v1.39.0', sha256: empreinte(mauvais) },
       pages: {},
       firmware: FIRMWARE,
+      bibliotheques: BIBLIOTHEQUES,
       dossier,
       recuperer: fauxFetch(mauvais).recuperer,
     }),
@@ -494,6 +571,7 @@ test('a folder that is already right downloads nothing', async (t) => {
     epinglage: EPINGLAGE,
     pages: {},
     firmware: FIRMWARE,
+    bibliotheques: BIBLIOTHEQUES,
     dossier,
     recuperer: fauxFetch(ZIP).recuperer,
   });
@@ -502,6 +580,7 @@ test('a folder that is already right downloads nothing', async (t) => {
     epinglage: EPINGLAGE,
     pages: {},
     firmware: FIRMWARE,
+    bibliotheques: BIBLIOTHEQUES,
     dossier,
     recuperer: hors.recuperer,
   });
@@ -511,7 +590,7 @@ test('a folder that is already right downloads nothing', async (t) => {
 
 test('a changed pages file or a changed script rebuilds the folder', async (t) => {
   const dossier = await dossierTemporaire(t);
-  const base = { epinglage: EPINGLAGE, firmware: FIRMWARE, dossier };
+  const base = { epinglage: EPINGLAGE, firmware: FIRMWARE, bibliotheques: BIBLIOTHEQUES, dossier };
   await preparerExemples({ ...base, pages: {}, recuperer: fauxFetch(ZIP).recuperer });
 
   const autres = fauxFetch(ZIP);
@@ -535,7 +614,7 @@ test('a changed pages file or a changed script rebuilds the folder', async (t) =
 
 test('a changed firmware pin checks the examples again', async (t) => {
   const dossier = await dossierTemporaire(t);
-  const base = { epinglage: EPINGLAGE, pages: {}, dossier };
+  const base = { epinglage: EPINGLAGE, pages: {}, dossier, bibliotheques: BIBLIOTHEQUES };
   await preparerExemples({ ...base, firmware: FIRMWARE, recuperer: fauxFetch(ZIP).recuperer });
   const ancien = { ...FIRMWARE, version: 'v0.62.0' };
   await assert.rejects(

@@ -3,6 +3,7 @@
 import { ETAT_INITIAL } from '@steamicc/board-connection/carte';
 import { creerSession } from '@steamicc/board-connection/deroulement';
 import { dependancesEssai, noterRemis } from './essai.mjs';
+import { empreinte } from './firmware.mjs';
 import { creerJournal, sessionAvecJournal } from './journal.mjs';
 
 const encodeur = new TextEncoder();
@@ -21,7 +22,9 @@ export function differee() {
 // MicroPython. sortie: what the board prints after a restart. radio: what the
 // reading of the radio prints (radio-repl.mjs), null for a MicroPython without
 // stm.rfcore_fw_version. captures: [{ sortie, erreur, arrete }], one per capture script run
-// (sortie: printed, erreur: the traceback, arrete: ended by Arreter).
+// (sortie: printed, erreur: the traceback, arrete: ended by Arreter). lib: { nom:
+// bytes }, the files of /flash/lib. programme(code): the end of a program run by
+// Essayer, which is refused without it.
 export function fauxRepl({
   fichiers = {},
   dossiers = [],
@@ -33,14 +36,18 @@ export function fauxRepl({
   reparationRatee = false,
   radio = null,
   captures = [],
+  lib = {},
+  programme = null,
 } = {}) {
   const sorties = [...captures];
+  const bibliotheques = new Map(Object.entries(lib));
   const flash = new Map(Object.entries(fichiers));
   const journal = [];
   const vraiNom = (nom) => [...flash.keys()].find((n) => n.toLowerCase() === nom.toLowerCase());
   const nomDe = (chemin) => chemin.replace('/flash/', '');
   return {
     flash,
+    bibliotheques,
     journal,
     async interrompre() {
       journal.push('interrompre');
@@ -57,7 +64,11 @@ export function fauxRepl({
       await avant('lister');
       journal.push('lister');
       return [
-        ...dossiers.map((nom) => ({ nom, taille: 0, dossier: true })),
+        ...[...dossiers, ...(bibliotheques.size ? ['lib'] : [])].map((nom) => ({
+          nom,
+          taille: 0,
+          dossier: true,
+        })),
         ...[...flash].map(([nom, contenu]) => ({
           nom,
           taille: encodeur.encode(contenu).length,
@@ -76,11 +87,27 @@ export function fauxRepl({
       const nom = nomDe(chemin);
       await avant('ecrire', nom);
       journal.push(`ecrire ${nom}`);
+      if (nom.startsWith('lib/')) {
+        bibliotheques.set(nom.slice(4), contenu);
+        return;
+      }
       // As codePreparation, codeSauvegarde and codePurge of repl.mjs leave it.
       for (const suffixe of ['', '.steami-bak', '.steami-tmp']) {
         flash.delete(vraiNom(nom + suffixe));
       }
       flash.set(nom, contenu);
+    },
+    async empreintesLib(noms) {
+      await avant('empreintes');
+      journal.push('empreintes');
+      const lues = noms.map(async (nom) => {
+        const octets = bibliotheques.get(nom);
+        return [nom, octets ? await empreinte(octets) : null];
+      });
+      return Object.fromEntries(await Promise.all(lues));
+    },
+    async ecrireFichierRam(nom) {
+      journal.push(`ram ${nom}`);
     },
     async supprimerFichier(chemin) {
       const nom = nomDe(chemin);
@@ -96,7 +123,7 @@ export function fauxRepl({
     },
     // The only code of its own that a file action runs (its Python is tried in
     // sauvegarde.test.mjs).
-    async executer(code, { surSortie = () => {} } = {}) {
+    async executer(code, { surSortie = () => {}, interne = false } = {}) {
       // A capture script (analyseur/script.mjs): the next output of `captures`.
       if (code.includes('LA:DEBUT')) {
         await avant('capturer');
@@ -111,6 +138,10 @@ export function fauxRepl({
           return { erreur: 'AttributeError: rfcore_fw_version\r\n', arrete: false };
         surSortie(radio);
         return { erreur: null, arrete: false };
+      }
+      if (programme && !interne) {
+        journal.push(`executer ${code}`);
+        return programme(code);
       }
       if (!code.includes('_reparer()')) throw new Error('unexpected code');
       await avant('reparer');
@@ -140,7 +171,15 @@ export const BANNIERE =
 // The editor's dependencies over such a board. reponse: the answer to the
 // questions, or a function (type, donnees).
 // suivi: what the connection learnt of the board (radio.mjs).
-export function preparerCarte({ reponse = 'non', connectee = true, suivi, ...options } = {}) {
+// bibliotheques, pileOccupee: as in dependancesEssai.
+export function preparerCarte({
+  reponse = 'non',
+  connectee = true,
+  suivi,
+  bibliotheques,
+  pileOccupee,
+  ...options
+} = {}) {
   const ecouteurs = new Set();
   const emettre = (texte) => {
     const octets = typeof texte === 'string' ? encodeur.encode(texte) : texte;
@@ -161,6 +200,7 @@ export function preparerCarte({ reponse = 'non', connectee = true, suivi, ...opt
     async flasherFirmware() {
       repl.journal.push('flasher');
       repl.flash.clear();
+      repl.bibliotheques.clear();
       return true;
     },
     async redemarrer() {},
@@ -181,6 +221,8 @@ export function preparerCarte({ reponse = 'non', connectee = true, suivi, ...opt
       version: 'v0.74.0',
       urls: { dapjs: '/dap.js', firmware: '/f.bin' },
       suivi,
+      bibliotheques,
+      pileOccupee,
     }),
     stockage: {
       getItem: (cle) => memoire.get(cle) ?? null,

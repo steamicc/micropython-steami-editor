@@ -117,15 +117,15 @@ export async function envoyerSurCarte(projet, dependances, lancer) {
   let surCarte = noms;
 
   async function travail(outils) {
-    const { repl, jeton, changer, dire, noter, remplace, continuer } = outils;
+    const { repl, jeton, changer, dire, noter, remplace, continuer, texteAnnule } = outils;
     const ou = { projet: projet.id, carte: carte.numeroSerie };
     const envoyes = [];
     const bilan = () =>
       TEXTES.envoiBilan({ envoyes, restants: noms.filter((n) => !envoyes.includes(n)) });
     noter({ envoyes: [], restants: noms });
     dire(TEXTES.envoiVerification);
-    // Once per connection: the board is at rest, MicroPython checked, and
-    // nothing is written yet (radio.mjs).
+    // Once per connection: the board is at rest, MicroPython checked, and nothing
+    // of the project is written yet (radio.mjs).
     await lireRadioUneFois(dependances.suivi, repl);
 
     let compare;
@@ -159,7 +159,7 @@ export async function envoyerSurCarte(projet, dependances, lancer) {
         fichiers: remplaces,
       });
       if (remplace()) return null;
-      if (reponse !== 'oui') return { message: TEXTES.envoiAnnule };
+      if (reponse !== 'oui') return { message: texteAnnule() };
       changer({ etape: 'programme' });
     }
 

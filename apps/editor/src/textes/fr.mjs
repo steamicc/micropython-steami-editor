@@ -86,6 +86,8 @@ export const TEXTES = {
   envoiEnCours: (nom, rang, total) => `Envoi de ${nom} (${rang}/${total})…`,
   envoiTermine: 'Projet envoyé : la carte a redémarré, son programme est en cours.',
   envoiAnnule: 'Envoi annulé : rien n’a été envoyé.',
+  // Libraries were written before.
+  envoiAnnuleProjet: 'Envoi annulé : aucun fichier du projet n’a été envoyé.',
   envoiArretDemande: 'Arrêt de l’envoi dès que le fichier en cours est terminé…',
   envoiArrete: 'Envoi arrêté.',
   envoiCompletSansRedemarrage:
@@ -94,6 +96,8 @@ export const TEXTES = {
     'Tous les fichiers sont sur la carte, mais elle n’a pas redémarré : appuyer sur son bouton Reset pour lancer le programme.',
   envoiPerdu:
     'La carte a été déconnectée pendant l’envoi : la rebrancher, puis envoyer de nouveau.',
+  envoiPrise:
+    'Envoi interrompu : une autre action de la page utilise la carte. Attendre qu’elle se termine, puis envoyer de nouveau.',
   envoiDeconnecte:
     'Carte déconnectée : la console ne suit plus le programme, qui ne continue que si la carte a une batterie. Enregistré sur la carte, il démarre avec elle.',
   // restants: names not sent; the first may be the one that was refused.
@@ -218,7 +222,7 @@ export const TEXTES = {
   deconnecter: 'Déconnecter',
   aideEssayerTitre: 'Que fait « Essayer » ?',
   aideEssayer:
-    'Essayer lance le programme en mémoire : il disparaît au redémarrage de la carte. Essayer ne copie rien dans les fichiers de la carte ; seul le programme peut y écrire.',
+    'Essayer lance le programme en mémoire : il disparaît au redémarrage de la carte. Essayer ne copie pas le projet dans les fichiers de la carte ; il y installe ou met à jour seulement, dans /flash/lib, les bibliothèques importées, comme jacdac. Le programme peut aussi écrire dans les fichiers de la carte.',
   aideEssayerDonnees:
     'Si le projet contient un fichier .txt, .json ou .csv, le programme lit et écrit ses fichiers en mémoire, comme la console ensuite : un fichier écrit ainsi disparaît aussi au redémarrage.',
   reglesUdev: 'Linux : accès à la carte (wiki, nouvel onglet)',
@@ -486,14 +490,11 @@ export const TEXTES = {
   exempleEssayer: 'Essayer sur la carte',
   // Keys: `essai` in the index.
   exempleSansEssai: {
-    jacdac:
-      'Essai direct impossible : cet exemple a besoin de la bibliothèque Jacdac, à installer d’abord sur la carte.',
     taille:
       'Essai direct impossible : les fichiers de cet exemple dépassent la place disponible pour un essai. L’ouvrir dans un nouveau projet, puis utiliser « Envoyer sur la carte ».',
   },
   // One line each, where the panel is too low.
   exempleSansEssaiBref: {
-    jacdac: 'Essai direct impossible sans Jacdac',
     taille: 'Trop volumineux pour un essai direct',
   },
   // Another key, from an index more recent than the page.
@@ -742,4 +743,14 @@ export const TEXTES = {
     `Aucun front sur ${broche} en ${s} s : vérifier le câblage ou choisir « Tout de suite ».`,
   analyseurMemoire: 'Mémoire de la carte insuffisante : choisir une durée plus courte.',
   analyseurEchec: 'La capture n’a pas abouti : recommencer.',
+
+  // The libraries installed with a program (src/carte/bibliotheques.mjs).
+  bibliothequesReseau:
+    'Impossible de charger les bibliothèques : vérifier la connexion à Internet, puis réessayer.',
+  // raison: one of the two others.
+  bibliothequesIndisponibles: (noms, raison) =>
+    `Le programme importe ${noms.join(', ')}. ${raison}`,
+  // After a deployment, in a page opened before it.
+  bibliothequesMisAJour:
+    'L’éditeur a été mis à jour depuis l’ouverture de cette page : la recharger pour installer les bibliothèques.',
 };

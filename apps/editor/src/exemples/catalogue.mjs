@@ -11,8 +11,9 @@ export const ID_EXEMPLE = /^[a-z0-9]+(?:-[a-z0-9]+)*\/[a-z0-9]+(?:-[a-z0-9]+)*$/
 // The format of index.json, written by scripts/exemples.mjs. A page stays open for
 // hours, and may read the index of a later deployment: increase it when the code
 // already published could not use the new index. A new field, group or reason in
-// `essai` needs no other format.
-export const FORMAT_INDEX = 1;
+// `essai` needs no other format. 2: a Jacdac example has no `essai` any more, the
+// page must install its library.
+export const FORMAT_INDEX = 2;
 export const CLE_DEBUT = 'debut';
 const PARAMETRE = 'exemple';
 
