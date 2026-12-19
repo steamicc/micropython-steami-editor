@@ -17,6 +17,7 @@ module.exports = {
         // Packages and applications.
         'connection',
         'editor',
+        'partage',
         'simulator',
         // Areas of the repository.
         'ci',

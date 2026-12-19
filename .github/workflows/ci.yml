@@ -39,6 +39,12 @@ jobs:
       - name: Test
         run: npm test
 
+      # Builds the image of the sharing service and tries it against a test S3
+      # store (versitygw, pinned by digest): store contract, then PUT, GET and
+      # DELETE over HTTP, logs, clean stop. The same script runs locally.
+      - name: Try the image of the sharing service
+        run: apps/partage/scripts/essai-image.sh
+
       - name: Build the editor
         run: npm run build -w apps/editor
 

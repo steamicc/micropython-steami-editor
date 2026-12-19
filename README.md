@@ -27,6 +27,12 @@ firmware pinned in `apps/editor/epinglage/firmware.json` from the
 sha256 and put it in `apps/editor/public/firmware/` (not versioned). They do the same with the
 examples pinned in `apps/editor/epinglage/exemples.json`, built into `apps/editor/public/exemples/`.
 
+## Sharing service
+
+[`apps/partage`](apps/partage) is the small service that keeps the encrypted copies of the projects
+shared by short link (`partage.steami.cc`). It is delivered as a container image, not published by
+a release: see its README.
+
 ## The site
 
 The editor (`apps/editor`) is a static site served by GitHub Pages at <https://python.steami.cc>

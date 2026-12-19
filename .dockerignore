@@ -1,0 +1,8 @@
+# The image is built from the repository root; only what the Dockerfile copies counts.
+**
+!package.json
+!package-lock.json
+!apps/*/package.json
+!packages/*/package.json
+!apps/partage/src
+apps/partage/src/**/*.test.mjs

@@ -1,0 +1,197 @@
+# Sharing service (`partage.steami.cc`)
+
+A small HTTP service that keeps **encrypted copies** of the programs that students share by short
+link from the editor. The editor encrypts the project in the browser with a key derived from the
+link; the service stores the result in an S3 bucket and hands it back to whoever knows the link.
+
+## What it sees, what it cannot see
+
+- It sees: the size of a copy, its dates, the hash of its deletion token, and, while a request
+  lasts, the IP address of the client (used for the limits below, never written to the logs).
+- It cannot see: the program, the project name, the link or its key. The key comes from the slug of
+  the link, which the editor keeps in the part of the URL after `#`: it is never sent. The copy
+  is stored under a number derived from the slug, which is not the slug.
+- No cookie, no audience measurement. The logs never hold a copy number, a token or an address (see
+  [Logs](#logs)).
+
+This has limits: whoever has the link can read the copy, and an operator who captures the traffic can
+see the addresses that connect.
+
+## Routes
+
+| Route                    | Effect                                                                                                                                                             |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `PUT /v1/copies/<id>`    | Stores a copy (never overwrites). Header `X-Empreinte-Jeton`: SHA-256 (hex) of the deletion token. 201 created, 200 same copy again, 409 number taken, 410 deleted |
+| `GET /v1/copies/<id>`    | Returns the copy and renews its lease. 404 absent or expired, 410 deleted                                                                                          |
+| `DELETE /v1/copies/<id>` | Deletes the copy. Header `Authorization: Bearer <token>` (32 hex characters). 204 deleted, 403 wrong token, 404 absent or expired, 410 already deleted             |
+| `GET /sante`             | `{"pret": true}` once the service has counted the store (creations wait for it, see below)                                                                         |
+
+`<id>` is 32 lowercase hex characters. Answers carry `Cache-Control: no-store` and `X-Partage: 1`
+(the editor uses it to tell the service from a captive portal). CORS is limited to the origins of
+`ORIGINES`.
+
+Every error has a JSON body, `{"erreur": "<reason>"}`:
+
+| Status | `erreur`           | Meaning                                                                       |
+| ------ | ------------------ | ----------------------------------------------------------------------------- |
+| 400    | `invalide`         | Malformed number or fingerprint, or fewer than 29 bytes                       |
+| 403    | `refuse`           | Missing or wrong deletion token                                               |
+| 404    | `absente`          | No such copy (or expired), or unknown route                                   |
+| 405    | `methode`          | Method not allowed                                                            |
+| 409    | `pris`             | Number already taken by another copy                                          |
+| 410    | `supprimee`        | Copy deleted                                                                  |
+| 413    | `trop-gros`        | More than 1 MiB                                                               |
+| 429    | `trop-de-demandes` | Rate per minute of the address: try again a minute later                      |
+| 429    | `trop-a-la-fois`   | Too many requests of the address in progress: try again shortly               |
+| 429    | `quota-jour`       | Bytes created by the address today: no creation before the next day (UTC)     |
+| 503    | `comptage`         | The store has not been counted yet (service just woken up): try again shortly |
+| 503    | `occupe`           | Too many requests in progress in the whole service: try again shortly         |
+| 503    | `indisponible`     | Failure of the store, or any other internal one                               |
+| 507    | `plein`            | Quota of the service reached, for the day or in all                           |
+
+When the service wakes up, a creation waits for the count of the store for at most 6 s, before its body
+is read, then answers 503 `comptage` if the count is not over. Other requests never wait for it.
+
+## Format of a copy
+
+`0x01 | nonce (12 bytes) | AES-256-GCM(deflate-raw(JSON v1))`, authenticated with `0x01 | id`.
+Keys and number are derived from the slug with HKDF-SHA-256: see
+[`apps/editor/src/partage/chiffrement.mjs`](../editor/src/partage/chiffrement.mjs), the only
+definition. The service only checks the size (29 bytes at least, 1 MiB at most).
+
+## Lease
+
+A copy is kept at least one year after its last opening. On a read, an object older than 30 days is
+rewritten as is (conditional write, so that a copy deleted meanwhile does not come back). The reader
+waits for that for at most 2 s; a failure is logged and changes nothing for the reader. A lifecycle
+rule of the bucket erases objects older than 395 days, and the service refuses them too. A deleted
+copy is replaced by an empty mark under the same number (also erased after 395 days): nobody can
+put another content at that address.
+
+## Configuration (environment)
+
+| Variable                                                      | Default                    | Role                                                                                                               |
+| ------------------------------------------------------------- | -------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `S3_ADRESSE`, `S3_REGION`, `S3_SEAU`, `S3_ACCES`, `S3_SECRET` | none, all required         | Bucket (endpoint, region, name, access key, secret key)                                                            |
+| `STOCKAGE`                                                    | `s3`                       | `memoire`: in-memory store for development, everything is lost at stop                                             |
+| `PORT`                                                        | `8080`                     | Listening port                                                                                                     |
+| `ORIGINES`                                                    | `https://python.steami.cc` | Allowed CORS origins, comma separated, no final `/`                                                                |
+| `ENTETE_IP`                                                   | `x-real-ip`                | Header that carries the client address (set by the gateway). Never `X-Forwarded-For`, which the client can provide |
+
+An error names the variable, never its value.
+
+## Logs
+
+The complete list of the lines that the service writes:
+
+| Line                                        | When                                                                                                                                                                        |
+| ------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ATTENTION : stockage en mémoire, …`        | Start with `STOCKAGE=memoire`: everything is lost at stop                                                                                                                   |
+| `service démarré, port <port>`              | The service listens                                                                                                                                                         |
+| `service arrêté`                            | Clean stop                                                                                                                                                                  |
+| `démarrage impossible : <reason>`           | Wrong configuration (name of the variable) or port already taken; the process ends with code 1                                                                              |
+| `stockage en panne : <operation>, <status>` | A call to the store failed. Operation: `creer`, `lire`, `remplacer`, `lister`. Status: HTTP status, `reseau`, `delai` (10 s), `reponse` (unusable), `seau absent`, `erreur` |
+| `erreur interne : <type>`                   | Any other failure while answering: only the type of the error                                                                                                               |
+
+## Run locally
+
+```bash
+npm ci
+STOCKAGE=memoire node apps/partage/src/principal.mjs
+curl -s localhost:8080/sante
+```
+
+To call it from the editor served by Vite, allow its origin as well:
+`ORIGINES=http://localhost:5173` (the address that `npm run dev` prints, without the final `/`).
+
+Tests: `npm test` at the root. Image and store contract, with Docker, curl and node (builds the
+image, starts a test S3 store and the service, tries both, then removes the containers, their volume and the
+network; the image `steami-partage:essai` and the image of the test store stay):
+
+```bash
+apps/partage/scripts/essai-image.sh
+```
+
+The CI runs the same script. The image is built from the root of the repository
+(`docker build -f apps/partage/Dockerfile .`): Node 26.13.1 on Alpine pinned by digest, no root user,
+`aws4fetch` at the version and integrity of `package-lock.json` as only dependency.
+
+## Limits
+
+Thresholds are in `src/limites.mjs` and `src/places.mjs`.
+
+- 1 MiB per copy; per address, 60 creations and 300 reads per minute and 50 MiB created per day; for the
+  whole service, 200 MiB created per day and 10 GiB in all.
+- An object counts for **8 KiB at least** in all the byte limits, deletion marks included: they bound the
+  number of objects too (6,400 creations per day for one address, 25,600 for the service, about 1.3
+  million objects in all).
+- At most 30 requests in progress at once (20 per address): they bound the memory of the instance
+  (197 MB at most measured out of 256, with 30 uploads of 1 MiB finishing together; 50 were too many).
+- An IPv6 address counts through its `/64` prefix: a whole prefix shares its quotas, and so does a
+  school behind one address.
+- The counters per address are in memory: they are lost when the instance sleeps or restarts. The
+  totals of the service are recounted at start by listing the bucket, then once a day while the
+  instance runs: deleted and expired copies leave the total at that moment only. A script can
+  fill the quota of the day: creations stop, reads continue.
+- One instance at most. A billing alert warns, it does not stop spending: the single instance and
+  the 10 GiB ceiling are what bound the cost.
+
+## Removing a reported copy
+
+With the link that was reported, from a clone of the repository (Node as in the CI), with the `S3_*`
+variables of the service:
+
+```bash
+npm ci
+node apps/partage/scripts/supprimer.mjs '<link>'
+```
+
+The script derives the number, asks for confirmation, deletes the content and leaves the empty mark.
+Without the link nothing can be read or found.
+
+## Opening the service
+
+Nothing below is done yet: each step needs an explicit agreement (account, spending, DNS). What is
+not verified yet is marked **to verify**. In this order:
+
+1. **Account and project** at Scaleway, in the region **Paris (`fr-par`)**. Create a dedicated
+   project.
+2. **Billing alert** on that project. It warns, it does not stop spending.
+3. **Bucket**: Object Storage, `fr-par`, **private**, **without versioning**.
+4. **Lifecycle rule**: prefix `copies/`, expiration after **395 days**.
+5. **API key** limited to that bucket (a dedicated IAM application and policy), nothing else. The
+   service and `supprimer.mjs` **read**, **write** and **list** objects; they never delete one (a
+   deletion writes an empty mark). Only `essai-stockage.mjs` (step 6) **deletes** objects, its own.
+   Better: give the key of the service the first three only, and make a separate temporary key with
+   the four for the trial, erased right after it.
+6. **Trial of the real bucket**: from a clone of the repository, after `npm ci`, with the `S3_*`
+   variables of the bucket and the temporary key, `node apps/partage/scripts/essai-stockage.mjs` must
+   print `conforme`. Otherwise, do not go on.
+7. **Publish the image**: run the workflow `image-partage` from `main` (Actions tab). It tries the
+   image and pushes `ghcr.io/steamicc/steami-partage:AAAA.MM.N`. **To verify** at the first
+   publication, which could not be rehearsed: that the workflow finds that the package does not exist
+   yet, chooses `N` = 1 and creates it; and at the second one, that it can list the versions and
+   chooses 2. Make the package public and link it to the repository if needed. **To verify**: that the
+   container platform can pull it.
+8. **Container** (serverless containers): the image of step 7, **0.14 vCPU, 256 MB**, minimum
+   **0**, maximum **1** instance, concurrency **30** (the number of places of the service), the `S3_*`
+   variables (secret key as a secret), `ORIGINES` left to its default.
+9. **Logs** kept **1 day**. What the platform adds to them on its own can only be checked once there
+   has been traffic: see step 14.
+10. **Client address**: **to verify** that the gateway sets `X-Real-IP` itself and replaces what the
+    client sends (send a request with a forged `X-Real-IP` and check the address the service sees,
+    for instance through the limits). Otherwise change `ENTETE_IP` or stop here.
+11. **DNS**: name `partage.steami.cc` towards the container, with its certificate. Check
+    `GET https://partage.steami.cc/sante`.
+12. **Opinion of the DPO** on the processing (hosting in France, no account, no cookie, addresses
+    seen during a request) and on the privacy text of the editor.
+13. **Pin the service in the editor**: fill `apps/editor/epinglage/partage.json` (it comes with a
+    later pull request). Until then the feature stays off.
+14. **Trial**: create a link in the editor, open it in a private window, delete it with its token,
+    report-and-delete another with `supprimer.mjs`. Check the bucket. Then read the logs of the
+    platform, **to verify** what it writes on its own (requests, addresses, paths): the service itself
+    writes no address and no copy number. If the platform does, find out how to turn it off, or say
+    so in the privacy text.
+15. **Going back**: empty `apps/editor/epinglage/partage.json` (the editor offers the long link
+    again, nothing else changes), then scale the container to 0. Copies stay in the bucket until
+    they expire or are deleted; delete the bucket to erase them all.
