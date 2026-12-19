@@ -58,3 +58,35 @@ test('every card shows something in the tab', () => {
       fiche.id,
     );
 });
+
+test('the drawings fit in the round screen of the V1c (240 pixels)', () => {
+  const coins = {
+    line: ([x1, y1, x2, y2]) => [
+      [x1, y1],
+      [x2, y2],
+    ],
+    triangle: ([x0, y0, x1, y1, x2, y2]) => [
+      [x0, y0],
+      [x1, y1],
+      [x2, y2],
+    ],
+    rect: ([x, y, l, h]) => [
+      [x, y],
+      [x + l, y],
+      [x, y + h],
+      [x + l, y + h],
+    ],
+    pixel: ([x, y]) => [[x, y]],
+    circle: ([x, y, r]) => [[x, y, r]],
+    arc: ([x, y, r]) => [[x, y, r]],
+  };
+  const ecran = FICHES.find((f) => f.id === 'ecran');
+  for (const [nom, points] of Object.entries(coins)) {
+    const { extrait, detail } = ecran.fonctions.find((f) => f.nom === nom);
+    const nombres = extrait.match(/\d+/g).map(Number);
+    for (const [x, y, r = 0] of points(nombres)) {
+      assert.ok(Math.hypot(x - 120, y - 120) + r < 115, `${nom}: ${x}, ${y} near the edge`);
+    }
+    assert.match(detail, /V1c .*240/, nom);
+  }
+});

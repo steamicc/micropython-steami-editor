@@ -12,6 +12,7 @@
 import { readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { FORMAT_API, apiValide } from '../src/reference/modele.mjs';
 import { FICHES, PHRASES_COMMUNES } from '../src/reference/phrases.mjs';
 import { sommesDeLaRelease, urlFichier } from './bibliotheques.mjs';
 import { controlerReference } from './controle-reference.mjs';
@@ -26,7 +27,6 @@ import {
 } from './telecharger-firmware.mjs';
 
 const RACINE = join(dirname(fileURLToPath(import.meta.url)), '..');
-const FORMAT_API = 1;
 
 // The pages of the wiki that the cards use and that no example names.
 const AUTRES_PAGES = [`${URL_WIKI}/communication/radio-bluetooth`];
@@ -54,7 +54,7 @@ function lireApi(octets, version) {
   if (version && api.version !== version) {
     throw new Error(`API file: made for ${api.version}, not for ${version}`);
   }
-  if (!api.modules || typeof api.modules !== 'object') throw new Error('API file: no modules');
+  if (!apiValide(api)) throw new Error('API file: not the expected shape');
   return api;
 }
 

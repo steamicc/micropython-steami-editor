@@ -37,7 +37,12 @@ export const fausseApi = (version = 'v0.0.0') => ({
         }),
       },
       instances: {
-        Steami: { init: null, methodes: { begin: [['release', 'None']] }, constantes: [] },
+        Steami: {
+          init: null,
+          methodes: { begin: [['release', 'None']] },
+          proprietes: [],
+          constantes: [],
+        },
       },
       fonctions: {
         tone: [

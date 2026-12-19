@@ -143,6 +143,44 @@ test('loops, functions, lists and formatted texts define their names', () => {
   refuse(seul('de = randint(1)', hasard), /missing.*b/);
 });
 
+const parmi = (problemes, motif) =>
+  assert.ok(
+    problemes.some((p) => motif.test(p)),
+    `${motif} not in: ${problemes.join(' | ')}`,
+  );
+
+test('the arguments of a constructor are checked', () => {
+  parmi(extrait('read', 'distance.read()\nDistance(3)'), /Distance: too many/);
+  parmi(extrait('read', 'mesure = Distance(3).read()'), /Distance: too many/);
+});
+
+test('an object or a constant is not called', () => {
+  parmi(extrait('read', 'distance.read()\ndistance()'), /distance is not a function/);
+  const rouge = { imports: [{ module: 'steami_screen', nom: 'RED' }] };
+  parmi(extrait('read', 'distance.read()\nRED()', rouge), /RED is not a function/);
+});
+
+test('an argument by position after one by name is refused, whatever is called', () => {
+  const titre = { nom: 'title', phrase: 'P.', extrait: "ecran.title(color=1, 'a')" };
+  parmi(controler({ ...ECRAN, fonctions: [titre] }), /after/);
+  parmi(extrait('read', 'distance.read()\nprint(sep=1, 2)'), /after/);
+});
+
+test('an extract that starts with a space or an empty line is refused', () => {
+  refuse(extrait('read', ' distance.read()'), /starts with/);
+  refuse(extrait('read', '\ndistance.read()'), /starts with/);
+});
+
+test('what the check cannot follow is refused: stars, other names, call results', () => {
+  parmi(surLed('on', 'liste = [1]\nled.on(*liste)'), /\* or \*\*/);
+  parmi(surLed('on', 'table = 1\nled.on(**table)'), /\* or \*\*/);
+  parmi(extrait('read', 'distance.read()\nd = distance'), /distance.*another name/);
+  parmi(extrait('read', 'distance.read()\nliste = [distance]'), /distance.*another name/);
+  parmi(extrait('read', 'distance.read()\nd = Distance'), /Distance.*another name/);
+  parmi(extrait('read', 'distance.read().x'), /only of a name/);
+  parmi(extrait('read', 'distance.read()\n(distance).lire()'), /only of a name/);
+});
+
 test('a page of the wiki that is not known is refused', () => {
   refuse(controler(fiche([], { page: `${PAGE}s` })), /^distance: .*distances/);
 });

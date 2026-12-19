@@ -30,6 +30,9 @@ const TEMPS = 'Temps';
 const JACDAC = 'Modules Jacdac';
 const BASES = 'Bases de Python';
 
+// The extracts that draw are centred on the screen of the V1c.
+const TAILLE = 'L’écran de la V1c fait 240 pixels de large, celui des V1a et V1b 128.';
+
 const couleurEcran = (nom, phrase, reste) => ({
   nom,
   phrase,
@@ -71,11 +74,15 @@ const appuisJacdac = (variable) => [
   {
     nom: 'was_pressed',
     phrase: 'Vrai une fois par appui, depuis le dernier appel.',
+    detail:
+      'Plusieurs appuis entre deux appels ne comptent qu’une fois : get_presses() les compte tous.',
     extrait: `if ${variable}.was_pressed():\n    print('Appui')`,
   },
   {
     nom: 'was_released',
     phrase: 'Vrai une fois par relâchement, depuis le dernier appel.',
+    detail:
+      'Plusieurs relâchements entre deux appels ne comptent qu’une fois : get_presses() compte tous les appuis.',
     extrait: `if ${variable}.was_released():\n    print('Relâché')`,
     avancee: true,
   },
@@ -174,41 +181,40 @@ export const FICHES = [
       {
         nom: 'line',
         phrase: 'Trace un trait entre deux points.',
-        detail:
-          'Les positions sont en pixels, à partir du coin en haut à gauche : x augmente vers la droite, y vers le bas.',
-        extrait: 'ecran.line(30, 60, 90, 60)',
+        detail: `Les positions sont en pixels, à partir du coin en haut à gauche : x augmente vers la droite, y vers le bas. ${TAILLE}`,
+        extrait: 'ecran.line(60, 180, 180, 180)',
       },
       {
         nom: 'circle',
         phrase: 'Dessine un cercle : centre, puis rayon, en pixels.',
-        detail: 'fill=True remplit le cercle.',
-        extrait: 'ecran.circle(64, 64, 20)',
+        detail: `fill=True remplit le cercle. ${TAILLE}`,
+        extrait: 'ecran.circle(120, 120, 40)',
       },
       {
         nom: 'rect',
         phrase: 'Dessine un rectangle : coin en haut à gauche, largeur, hauteur, en pixels.',
-        detail: 'fill=True remplit le rectangle.',
-        extrait: 'ecran.rect(40, 50, 48, 28)',
+        detail: `fill=True remplit le rectangle. ${TAILLE}`,
+        extrait: 'ecran.rect(70, 70, 100, 100)',
       },
       {
         nom: 'triangle',
         phrase: 'Dessine un triangle entre trois points.',
-        detail: 'fill=True remplit le triangle.',
-        extrait: 'ecran.triangle(64, 30, 40, 80, 88, 80)',
+        detail: `fill=True remplit le triangle. ${TAILLE}`,
+        extrait: 'ecran.triangle(120, 90, 95, 135, 145, 135)',
         avancee: true,
       },
       {
         nom: 'arc',
         phrase: 'Dessine un arc de cercle.',
-        detail:
-          'Centre et rayon en pixels, puis angle de départ et ouverture en degrés : 0 est en haut, et l’angle augmente dans le sens des aiguilles d’une montre. width est l’épaisseur.',
-        extrait: 'ecran.arc(64, 64, 40, 0, 90, width=4)',
+        detail: `Centre et rayon en pixels, puis angle de départ et ouverture en degrés : 0 est en haut, et l’angle augmente dans le sens des aiguilles d’une montre. width est l’épaisseur. ${TAILLE}`,
+        extrait: 'ecran.arc(120, 120, 90, 0, 90, width=8)',
         avancee: true,
       },
       {
         nom: 'pixel',
         phrase: 'Colore un seul point de l’écran.',
-        extrait: 'ecran.pixel(64, 64)',
+        detail: TAILLE,
+        extrait: 'ecran.pixel(120, 120)',
         avancee: true,
       },
       {
@@ -321,12 +327,15 @@ export const FICHES = [
       {
         nom: 'was_pressed',
         phrase: 'Vrai une fois par appui, depuis le dernier appel.',
-        detail: 'Un appui bref compte aussi, même pendant une pause du programme.',
+        detail:
+          'Un appui pendant une pause du programme compte aussi. Plusieurs appuis entre deux appels ne comptent qu’une fois : get_presses() les compte tous.',
         extrait: "if boutons.was_pressed('A'):\n    print('Appui sur A')",
       },
       {
         nom: 'was_released',
         phrase: 'Vrai une fois par relâchement, depuis le dernier appel.',
+        detail:
+          'Plusieurs relâchements entre deux appels ne comptent qu’une fois : get_presses() compte tous les appuis.',
         extrait: "if boutons.was_released('A'):\n    print('A relâché')",
       },
       {
@@ -883,7 +892,7 @@ export const FICHES = [
         nom: 'send',
         phrase: 'Envoie un texte aux autres cartes du groupe.',
         detail:
-          'Le texte compte 128 caractères au plus, moins avec des accents. Le programme attend la fin de l’envoi, souvent près d’une seconde.',
+          'Le texte compte 128 caractères au plus, moins avec des accents. Le programme attend la fin de l’envoi : près d’une seconde pour un texte court, plusieurs secondes pour un long.',
         extrait: "radio.send('Bonjour')",
       },
       {
@@ -949,26 +958,32 @@ export const FICHES = [
       {
         nom: 'devices',
         phrase: 'Donne les noms des appareils entendus, le signal le plus fort en premier.',
-        detail: 'Un texte entre parenthèses ne garde que les noms qui commencent par ce texte.',
+        detail:
+          'Commencer l’écoute avec listen() ou scan() : sans elle, la liste reste vide. Un texte entre parenthèses ne garde que les noms qui commencent par ce texte.',
         extrait: "noms = radio.devices('STeaMi')",
         avancee: true,
       },
       {
         nom: 'received',
         phrase: 'Vrai si cet appareil a diffusé depuis le dernier appel.',
+        detail:
+          'Commencer l’écoute avec listen() ou scan() : sans elle, le résultat est toujours False.',
         extrait: "if radio.received('STeaMi-37DE'):\n    print('Du nouveau')",
         avancee: true,
       },
       {
         nom: 'value',
         phrase: 'Donne la dernière valeur diffusée par cet appareil, ou None.',
+        detail:
+          'Commencer l’écoute avec listen() ou scan() : sans elle, le résultat est toujours None.',
         extrait: "valeur = radio.value('STeaMi-37DE')",
         avancee: true,
       },
       {
         nom: 'rssi',
         phrase: 'Donne la force du signal de cet appareil, en dBm, ou None.',
-        detail: 'Le nombre est négatif : plus il est proche de 0, plus le signal est fort.',
+        detail:
+          'Commencer l’écoute avec listen() ou scan() : sans elle, le résultat est toujours None. Le nombre est négatif : plus il est proche de 0, plus le signal est fort.',
         extrait: "signal = radio.rssi('STeaMi-37DE')",
         avancee: true,
       },
@@ -976,12 +991,6 @@ export const FICHES = [
         nom: 'set_max_age',
         phrase: 'Règle le temps, en millisecondes, avant d’oublier un appareil silencieux.',
         extrait: 'radio.set_max_age(5000)',
-        avancee: true,
-      },
-      {
-        nom: 'sending',
-        phrase: 'Vrai pendant l’envoi d’un message.',
-        extrait: "if radio.sending():\n    print('Envoi en cours')",
         avancee: true,
       },
       {
@@ -1332,12 +1341,12 @@ export const FICHES = [
     },
     {
       nom: 'Ajouter un élément',
-      phrase: 'Ajoute une valeur à la fin de la liste.',
+      phrase: 'Ajoute une valeur à la fin de la liste, avec append().',
       extrait: 'mesures = []\nmesures.append(12)\nmesures.append(15)\nprint(mesures)',
     },
     {
       nom: 'Compter les éléments',
-      phrase: 'Donne le nombre d’éléments de la liste.',
+      phrase: 'Donne le nombre d’éléments de la liste, avec len().',
       extrait: 'mesures = [12, 15, 9]\nprint(len(mesures))',
     },
     {
@@ -1367,7 +1376,7 @@ export const FICHES = [
   base('texte', 'Texte', 'Écrire et assembler des textes.', [
     {
       nom: 'Afficher',
-      phrase: 'Écrit dans la console. Une virgule sépare plusieurs valeurs.',
+      phrase: 'Écrit dans la console avec print(). Une virgule sépare plusieurs valeurs.',
       extrait: "score = 12\nprint('Score :', score)",
     },
     {
@@ -1390,7 +1399,7 @@ export const FICHES = [
     },
     {
       nom: 'Poser une question',
-      phrase: 'Attend une réponse écrite dans la console.',
+      phrase: 'Attend une réponse dans la console, avec input().',
       detail: 'La réponse est un texte : la transformer avec int() pour faire un calcul.',
       extrait: "prenom = input('Prénom ? ')\nprint('Bonjour', prenom)",
     },
@@ -1409,7 +1418,7 @@ export const FICHES = [
     },
     {
       nom: 'Arrondir',
-      phrase: 'Arrondit un nombre, avec le nombre de décimales voulu.',
+      phrase: 'Arrondit un nombre avec round(), au nombre de décimales voulu.',
       extrait: 'mesure = 21.4567\nprint(round(mesure, 1))',
     },
     {
@@ -1458,7 +1467,8 @@ export const PHRASES_COMMUNES = {
     begin:
       'Démarre le composant. Vrai s’il répond. Facultatif : la première utilisation le démarre aussi.',
     is_available: 'Vrai si le composant a bien démarré. Faux avant sa première utilisation.',
-    error: 'Donne la cause du problème, en anglais, ou un texte vide si tout va bien.',
+    error:
+      'Donne la cause du problème, en anglais, ou un texte vide si tout va bien. Avant la première utilisation, « not started » est normal.',
     status: 'Donne l’état du composant : Status.OK s’il a bien démarré.',
     chip: 'Donne le nom de la puce utilisée, ou un texte vide s’il n’y en a pas.',
   },

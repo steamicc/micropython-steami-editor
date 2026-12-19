@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { fausseApi } from './fausseApi.mjs';
-import { chercher, membres, modules, signature } from './modele.mjs';
+import { apiValide, chercher, membres, modules, signature } from './modele.mjs';
 
 const api = fausseApi();
 const trouver = (liste, nom) => liste.find((m) => m.nom === nom);
@@ -130,6 +130,56 @@ test('chercher wants every word, and takes a name as it is typed', () => {
   assert.ok(noms(chercher('boutons appui')).every((n) => n.startsWith('Buttons.')));
   assert.deepEqual(chercher('allume xyzzy'), []);
   assert.deepEqual(chercher('  '), []);
+});
+
+const titres = (q) => chercher(q).map((r) => r.fonction.nom);
+
+test('chercher finds what an extract imports, and the functions of Python', () => {
+  assert.ok(titres('randint').includes('Nombre au hasard'));
+  assert.ok(titres('random').includes('Choix au hasard'));
+  assert.ok(titres('sqrt').includes('Racine carrée'));
+  assert.equal(titres('print')[0], 'Afficher');
+  assert.equal(titres('input()')[0], 'Poser une question');
+  assert.ok(titres('while').includes('Répéter tant que'));
+  // The extracts of the other cards are full of print() too.
+  assert.ok(chercher('print').every((r) => r.fiche.module === null));
+});
+
+test('chercher puts the entry itself before its card', () => {
+  assert.deepEqual(titres('hasard').slice(0, 2), ['Nombre au hasard', 'Choix au hasard']);
+});
+
+test('chercher does not search in the absence of a class', () => {
+  assert.deepEqual(noms(chercher('null.')), []);
+  assert.deepEqual(noms(chercher('undefined')), []);
+});
+
+test('apiValide accepts the format that membres reads, and nothing else', () => {
+  assert.ok(apiValide(api));
+  const avec = (changer) => {
+    const autre = fausseApi();
+    changer(autre, autre.modules.steami);
+    return apiValide(autre);
+  };
+  for (const changer of [
+    (a) => (a.format = 2),
+    (a) => (a.version = 3),
+    (a) => (a.modules = []),
+    (a) => (a.modules.steami = null),
+    (_, m) => (m.classes = null),
+    (_, m) => (m.classes.Led = null),
+    (_, m) => (m.classes.Led.init = null),
+    (_, m) => (m.classes.Led.methodes = { on: 'color' }),
+    (_, m) => (m.classes.Led.methodes.on = [[null, null]]),
+    (_, m) => (m.classes.Led.methodes.on = [['color', 3]]),
+    (_, m) => (m.classes.Led.constantes = [1]),
+    (_, m) => (m.instances.Steami = 'x'),
+    (_, m) => (m.fonctions.tone = null),
+    (_, m) => (m.constantes = 'PAD'),
+  ]) {
+    assert.ok(!avec(changer), String(changer));
+  }
+  for (const rien of [null, undefined, '', [], {}]) assert.ok(!apiValide(rien));
 });
 
 test('chercher puts what only the sentence of the card matches last', () => {

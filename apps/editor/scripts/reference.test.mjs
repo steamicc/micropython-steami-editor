@@ -115,7 +115,10 @@ test('another format or version, or wrong cards: nothing is written', async (t) 
   const avec = (api) => preparer(dossier, serveur(JSON.stringify(api)));
   await assert.rejects(avec({ ...fausseApi(VERSION), format: 2 }), /format 2/);
   await assert.rejects(avec(fausseApi('v0.75.0')), /v0\.75\.0/);
-  await assert.rejects(avec({ format: 1, version: VERSION }), /modules/);
+  await assert.rejects(avec({ format: 1, version: VERSION }), /shape/);
+  const casse = fausseApi(VERSION);
+  casse.modules.steami.fonctions.tone = 'x';
+  await assert.rejects(avec(casse), /shape/);
   await assert.rejects(preparer(dossier, serveur('{')), /not JSON/);
   const fiches = [{ ...FICHES[0], page: 'https://wiki.steami.cc/absente' }];
   await assert.rejects(preparer(dossier, serveur(), { fiches }), /absente/);

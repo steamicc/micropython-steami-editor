@@ -2,6 +2,8 @@
 // only module that knows the format of public/reference/api.json (put there by
 // scripts/reference.mjs). `api` is this file, parsed. Pure: no DOM, no fetch.
 //
+// apiValide(donnees) -> boolean: ask it of the file fetched; the functions below
+//   do not throw on a valid api.
 // modules(api) -> [name]: the modules that a program can import.
 // membres(api, module, classe) -> [Membre]: every public name of a class, or of
 //   the module itself when classe is null; [] when unknown. A missing name proves
@@ -24,6 +26,33 @@
 // }
 import { normaliser } from '../exemples/catalogue.mjs';
 import { FICHES, PHRASES_COMMUNES } from './phrases.mjs';
+
+// The format written by steamicc/micropython-steami-lib. A page stays open for
+// hours, and may read the file of a later deployment.
+export const FORMAT_API = 1;
+
+const estTexte = (v) => typeof v === 'string';
+const estTable = (v, valide) =>
+  v !== null && typeof v === 'object' && !Array.isArray(v) && Object.values(v).every(valide);
+const estListe = (v, valide) => Array.isArray(v) && v.every(valide);
+const estParametre = (p) => Array.isArray(p) && estTexte(p[0]) && (p[1] === null || estTexte(p[1]));
+const sontParametres = (v) => estListe(v, estParametre);
+const classeValide = (c) =>
+  estTable(c, () => true) &&
+  estTable(c.methodes, sontParametres) &&
+  estListe(c.proprietes, estTexte) &&
+  estListe(c.constantes, estTexte);
+const moduleValide = (m) =>
+  estTable(m, () => true) &&
+  estTable(m.classes, (c) => classeValide(c) && sontParametres(c.init)) &&
+  estTable(m.instances, classeValide) &&
+  estTable(m.fonctions, sontParametres) &&
+  estListe(m.constantes, estTexte);
+
+export const apiValide = (donnees) =>
+  donnees?.format === FORMAT_API &&
+  estTexte(donnees.version) &&
+  estTable(donnees.modules, moduleValide);
 
 // A parameter of the file: [name, default, keyword only]. A null default means
 // required; '...' unknown; a name such as _MAX_AGE_MS says nothing to a student.
@@ -100,24 +129,36 @@ export function membres(api, module, classe) {
 
 const pourChercher = (texte) => normaliser(texte).replaceAll('’', "'");
 
-// The entries that hold every word of q (case and accents ignored), in the order
-// of the cards: first those that say them, then those of a card whose sentence
-// says them. Entries with avancee: true are given too. [] when q is empty.
+// What a search reads of an entry, the closest to it first: itself, then its card
+// and what it imports, then the sentence of the card, and the code of the basics,
+// the only place that names print() or while.
+function rangsDeRecherche(fiche, { nom, phrase, detail, extrait, imports = [] }) {
+  const { variable, classe } = fiche;
+  const appels = [variable, classe].filter(Boolean).map((devant) => `${devant}.${nom}`);
+  return [
+    [nom, ...appels, phrase, detail],
+    [fiche.nom, classe, ...imports.map((i) => `${i.module}.${i.nom}`)],
+    [fiche.phrase, fiche.module ? '' : extrait],
+  ].map((textes) => pourChercher(textes.join('\n')));
+}
+
+// The entries that hold every word of q (case and accents ignored): first those
+// that say them themselves, then those whose card, then whose sentence of the card
+// or code says them too; in the order of the cards each time. Entries with
+// avancee: true are given too. [] when q is empty.
 export function chercher(q, fiches = FICHES) {
   const mots = pourChercher(q).replaceAll('()', '').split(/\s+/).filter(Boolean);
   if (mots.length === 0) return [];
-  const directs = [];
-  const parFiche = [];
+  const trouves = [[], [], []];
   for (const fiche of fiches) {
     for (const fonction of fiche.fonctions) {
-      const { nom, phrase, detail } = fonction;
-      const { variable, classe } = fiche;
-      const noms = [fiche.nom, classe, `${variable}.${nom}`, `${classe}.${nom}`, nom];
-      const meule = pourChercher([...noms, phrase, detail].join('\n'));
-      const large = `${meule}\n${pourChercher(fiche.phrase)}`;
-      if (mots.every((mot) => meule.includes(mot))) directs.push({ fiche, fonction });
-      else if (mots.every((mot) => large.includes(mot))) parFiche.push({ fiche, fonction });
+      let meule = '';
+      const rang = rangsDeRecherche(fiche, fonction).findIndex((texte) => {
+        meule += `\n${texte}`;
+        return mots.every((mot) => meule.includes(mot));
+      });
+      if (rang >= 0) trouves[rang].push({ fiche, fonction });
     }
   }
-  return [...directs, ...parFiche];
+  return trouves.flat();
 }
