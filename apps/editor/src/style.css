@@ -3257,18 +3257,32 @@ h2.section-titre {
   }
 }
 
-/* The lines that « Insérer » has just added, until they are read. */
+/* What « Insérer » says, above the code. */
+.avis-insertion {
+  flex: none;
+}
+
+.messages-caches {
+  visibility: hidden;
+}
+
+/* The lines that « Insérer » has just added, until they are read. Lighter than
+   --accent-fond: 4.5:1 for the comments. */
 .cm-ligne-ajoutee.cm-line {
-  background: var(--accent-fond);
+  --ajout: #fff9e0;
+  background: var(--ajout);
+  box-shadow: inset 3px 0 var(--accent);
   animation: ligne-ajoutee 2.4s ease-in;
 }
 
 @keyframes ligne-ajoutee {
   60% {
-    background: var(--accent-fond);
+    background: var(--ajout);
+    box-shadow: inset 3px 0 var(--accent);
   }
   100% {
     background: transparent;
+    box-shadow: inset 3px 0 transparent;
   }
 }
 

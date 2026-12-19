@@ -5,11 +5,15 @@
 // poser(view, preparer, options) -> what preparer gives; preparer: preparerInsertion, its
 //   card and function given: (texte, curseur, options) -> ...
 // retirer(view): takes back what poser has just done.
+// decaler(view, hauteur): the code has just moved down by this height (up when negative):
+//   scrolls it back, as far as it can.
 import { isolateHistory, undo } from '@codemirror/commands';
 import { StateEffect, StateField } from '@codemirror/state';
 import { Decoration, EditorView, ViewPlugin } from '@codemirror/view';
 
 const DUREE_MARQUE = 2400;
+const INSERTION = 'input.insertion';
+const MARGE = 22; // one line
 
 const marquer = StateEffect.define(); // [from, ...] of the lines, [] to unmark them
 const ligneAjoutee = Decoration.line({ class: 'cm-ligne-ajoutee' });
@@ -50,7 +54,19 @@ const suite = StateField.define({
   },
 });
 
-export const pose = [marques, effacer, suite];
+// The cursor is at the start of the file because nobody has placed it: what is inserted
+// or taken back does not count.
+const jamaisPlace = StateField.define({
+  create: () => true,
+  update: (jamais, tr) =>
+    jamais &&
+    (!(tr.docChanged || tr.selection) ||
+      tr.isUserEvent(INSERTION) ||
+      tr.isUserEvent('undo') ||
+      tr.isUserEvent('redo')),
+});
+
+export const pose = [marques, effacer, suite, jamaisPlace];
 
 function lignesAjoutees(doc, changes) {
   const debuts = new Set();
@@ -66,27 +82,72 @@ function lignesAjoutees(doc, changes) {
   return [...debuts].sort((x, y) => x - y);
 }
 
+// Does a change that also shows or hides the message above the code: the first line in
+// view stays where it is on the screen, unless the cursor would be hidden.
+function sansBouger(view, changer) {
+  const { scrollDOM } = view;
+  const { top } = scrollDOM.getBoundingClientRect();
+  const { from } = view.lineBlockAtHeight(top + 1 - view.documentTop);
+  const avant = view.coordsAtPos(from)?.top;
+  const changes = changer();
+  // After what CodeMirror does in this frame, the message being there.
+  requestAnimationFrame(() => {
+    if (!view.dom.isConnected || changes.newLength !== view.state.doc.length) return;
+    const apres = view.coordsAtPos(changes.mapPos(from, 1))?.top;
+    if (avant === undefined || apres === undefined) return;
+    scrollDOM.scrollTop += apres - avant;
+    const curseur = view.coordsAtPos(view.state.selection.main.head);
+    const zone = scrollDOM.getBoundingClientRect();
+    if (!curseur) return;
+    const trop = curseur.bottom + MARGE - zone.bottom;
+    if (trop > 0) scrollDOM.scrollTop += trop;
+    else if (curseur.top < zone.top) scrollDOM.scrollTop -= zone.top - curseur.top;
+  });
+}
+
 export function poser(view, preparer, options) {
   const { state } = view;
   const resultat = preparer(state.doc.toString(), state.selection.main.head, {
     ...options,
     colonne: state.field(suite)?.colonne ?? null,
+    // After an insertion, the next one goes below it.
+    jamaisPlace: state.field(jamaisPlace) && !state.field(suite),
   });
   if (resultat.refus) return resultat;
   const { changements, curseur, colonne } = resultat;
   const changes = state.changes(changements);
-  view.dispatch({
-    changes,
-    selection: { anchor: curseur },
-    effects: [
-      marquer.of(lignesAjoutees(changes.apply(state.doc), changes)),
-      poserSuite.of({ colonne }),
-      EditorView.scrollIntoView(curseur, { y: 'nearest', yMargin: 44 }),
-    ],
-    annotations: isolateHistory.of('full'),
-    userEvent: 'input.insertion',
+  const nouvelles = lignesAjoutees(changes.apply(state.doc), changes);
+  sansBouger(view, () => {
+    view.dispatch({
+      changes,
+      selection: { anchor: curseur },
+      effects: [
+        marquer.of(nouvelles),
+        poserSuite.of({ colonne }),
+        EditorView.scrollIntoView(curseur, { y: 'nearest', yMargin: 44 }),
+      ],
+      annotations: isolateHistory.of('full'),
+      userEvent: INSERTION,
+    });
+    return changes;
   });
   return resultat;
 }
 
-export const retirer = (view) => undo(view);
+export function retirer(view) {
+  sansBouger(view, () => {
+    let changes = view.state.changes();
+    undo({
+      state: view.state,
+      dispatch(tr) {
+        changes = tr.changes;
+        view.dispatch(tr);
+      },
+    });
+    return changes;
+  });
+}
+
+export function decaler(view, hauteur) {
+  view.scrollDOM.scrollTop += hauteur;
+}

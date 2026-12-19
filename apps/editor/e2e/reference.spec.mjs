@@ -33,7 +33,7 @@ async function ouvrir(page, programme = null) {
 }
 async function ouvrirFiche(page, name) {
   await onglet(page, TEXTES.ongletReference).click();
-  await rangee(page, name).click();
+  await volet(page).locator('.reference-rangee-nom').getByText(name, { exact: true }).click();
   await expect(titre(page, name)).toBeFocused();
 }
 
@@ -124,7 +124,8 @@ test('« Insérer » adds what is missing, says it, and « Annuler » takes it a
   await expect(page.locator('.cm-ligne-ajoutee')).toHaveCount(3);
   await expect(page.locator('.cm-ligne-ajoutee')).toHaveCount(0);
   await inserer(page, 'cm', 'Distance').click();
-  await expect.poll(() => texte(page)).toBe(`${attendu}\n    mesure = distance.cm()`);
+  // Its own name: the first measure is kept.
+  await expect.poll(() => texte(page)).toBe(`${attendu}\n    mesure_2 = distance.cm()`);
   await expect(avis(page)).toHaveCount(1);
   await expect(avis(page)).not.toContainText('Ajouté aussi');
   await avis(page).getByRole('button', { name: TEXTES.annuler }).click();
@@ -134,6 +135,68 @@ test('« Insérer » adds what is missing, says it, and « Annuler » takes it a
   // Ctrl+Z: the whole first insertion, and not what was typed before it.
   await page.keyboard.press('Control+z');
   await expect.poll(() => texte(page)).toBe(`${SIMPLE}    # fin`);
+});
+
+test('« Insérer » stays under the pointer, and the lines of the code too', async ({ page }) => {
+  const lignes = Array.from({ length: 80 }, (_, i) => `print(${i})`).join('\n');
+  // The advice of the first visit is under the header: never two messages.
+  await ouvrir(page, lignes);
+  const conseil = page.locator('.conseil');
+  await expect(conseil).toBeVisible();
+  await ouvrirFiche(page, 'Buzzer');
+  const repere = page.locator('.cm-line', { hasText: 'print(70)' });
+  const bouton = inserer(page, 'no_tone', 'Buzzer');
+  const ou = async (l) => Math.round((await l.boundingBox()).y);
+  await inserer(page, 'no_tone', 'Buzzer').click();
+  await expect(avis(page)).toBeVisible();
+  await expect(conseil).toBeHidden();
+  await avis(page).getByRole('button', { name: TEXTES.annuler }).click();
+  await expect(conseil).toBeVisible();
+
+  await page.locator('.cm-line', { hasText: 'print(72)' }).click();
+  const avant = [await ou(bouton), await ou(repere)];
+  await bouton.click();
+  await expect(avis(page)).toBeVisible();
+  // The import goes above what shows.
+  await expect.poll(() => ou(repere)).toBe(avant[1]);
+  expect(await ou(bouton)).toBe(avant[0]);
+  const [haut, code, panneau] = await Promise.all(
+    [avis(page), page.locator('.volet-code'), page.locator('.colonne-gauche')].map((l) =>
+      l.boundingBox(),
+    ),
+  );
+  expect(haut.x).toBeGreaterThanOrEqual(panneau.x + panneau.width - 1);
+  expect(haut.y + haut.height).toBeLessThanOrEqual(code.y + 1);
+  await bouton.click();
+  await expect(page.locator('.cm-line', { hasText: /^no_tone\(\)$/ })).toHaveCount(2);
+  expect(await ou(bouton)).toBe(avant[0]);
+  await expect.poll(() => ou(repere)).toBe(avant[1]);
+  // The message goes: the line stays.
+  await avis(page).getByRole('button', { name: TEXTES.fermer }).click();
+  await expect(avis(page)).toHaveCount(0);
+  await expect.poll(() => ou(repere)).toBe(avant[1]);
+});
+
+test('the code never clicked: the first try shows, also after « Annuler »', async ({ page }) => {
+  await ouvrir(page);
+  await ouvrirFiche(page, 'Écran');
+  const attendu = PROGRAMME_DEPART.replace(
+    'ecran.show()',
+    "ecran.subtitle('Salle 12')\necran.show()",
+  );
+  await inserer(page, 'subtitle', 'Écran').click();
+  await expect.poll(() => texte(page)).toBe(attendu);
+  await avis(page).getByRole('button', { name: TEXTES.annuler }).click();
+  await expect.poll(() => texte(page)).toBe(PROGRAMME_DEPART);
+  await inserer(page, 'subtitle', 'Écran').click();
+  await expect.poll(() => texte(page)).toBe(attendu);
+  // The next one goes below it.
+  await inserer(page, 'bar', 'Écran').click();
+  await expect.poll(() => texte(page)).toContain("subtitle('Salle 12')\necran.bar(60)\necran.show");
+  // Placed: at the cursor.
+  await page.locator('.cm-line', { hasText: 'ecran.begin()' }).click();
+  await inserer(page, 'clear', 'Écran').click();
+  await expect.poll(() => texte(page)).toContain('ecran.begin()\necran.clear()\necran.clear()');
 });
 
 test('two tests inserted in turn are one under the other', async ({ page }) => {
@@ -339,6 +402,17 @@ test.describe('from a name of the code', () => {
       await expect(rangee(page, 'Radio')).toBeFocused();
     });
   }
+
+  test('after a search, the way back is to the list', async ({ page }) => {
+    await ouvrir(page, PROGRAMME);
+    await onglet(page, TEXTES.ongletReference).click();
+    await champ(page).fill('girafe');
+    await survoler(page, 'rssi');
+    await lien(page).click();
+    await volet(page).getByRole('button', { name: TEXTES.referenceRetour }).click();
+    await expect(rangee(page, 'Radio')).toBeFocused();
+    await expect(champ(page)).toHaveValue('');
+  });
 
   test('no link for a name without a card', async ({ page }) => {
     await ouvrir(page, PROGRAMME);

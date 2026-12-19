@@ -5,7 +5,7 @@ import { chargeurReference } from './chargeurs.mjs';
 // The state of the « Référence » tab, above the layout: a hidden panel or tab is
 // unmounted. The cards are loaded the first time the tab is shown (visible).
 // editeur: ref of Editeur.jsx; raison: why « Insérer » is disabled, or null; cle: the code
-// shown, its message goes with it; onAvis, onInseree: see App.jsx.
+// shown, its message goes with it; onAvis: what to say of an insertion; onInseree: after one.
 export function useReference({ visible, editeur, raison, cle, onAvis, onInseree }) {
   const [donnees, setDonnees] = useState(null); // what chargeurReference gives
   const [erreur, setErreur] = useState(null);
@@ -71,6 +71,8 @@ export function useReference({ visible, editeur, raison, cle, onAvis, onInseree 
     // From the code: the card of a name. The list does not come back where it was.
     ouvrir(cible) {
       defilement.current = null;
+      // The way back is to the list: not to the results of an older search.
+      setRecherche('');
       ouvrir(cible);
     },
     // For PanneauReference.

@@ -22,7 +22,7 @@ import {
 import { tags } from '@lezer/highlight';
 import { estPython } from '../projet/projet.mjs';
 import { chargeurAide } from '../reference/chargeurs.mjs';
-import { pose, poser, retirer } from '../reference/pose.mjs';
+import { decaler, pose, poser, retirer } from '../reference/pose.mjs';
 import { TEXTES } from '../textes/fr.mjs';
 import { ligneAMarquer } from './erreur.mjs';
 
@@ -177,13 +177,14 @@ export function Editeur({
   const voirReference = useRef(onVoirReference);
   const avecReference = onVoirReference !== null;
 
-  // inserer, retirer: see reference/pose.mjs.
+  // inserer, retirer, decaler: see reference/pose.mjs.
   useImperativeHandle(
     ref,
     () => ({
       focus: () => vue.current?.focus(),
       inserer: (preparer) => poser(vue.current, preparer, { fichiers: noms }),
       retirer: () => retirer(vue.current),
+      decaler: (hauteur) => vue.current && decaler(vue.current, hauteur),
     }),
     [noms],
   );
