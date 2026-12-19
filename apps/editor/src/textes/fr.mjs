@@ -560,7 +560,8 @@ export const TEXTES = {
       'Chiffrement et envoi de la copie… Fermer cette fenêtre n’arrête pas l’envoi : le lien sera dans la liste des copies de ce projet.',
     copies: 'Copies déjà créées pour ce projet',
     copieFigee: 'Copie figée à cette date',
-    copieEnAttente: 'Envoi non confirmé : réessayer crée un nouveau lien',
+    copieEnAttente: 'Envoi non confirmé : réessayer remplace cette copie par un nouveau lien',
+    attenteEnPage: 'Cette ligne disparaîtra avec cette page',
     // Kept in the memory of the page only.
     copieEnPage: 'Le lien disparaîtra avec cette page : le copier maintenant',
     copierLien: 'Copier le lien',
@@ -611,10 +612,17 @@ export const TEXTES = {
     suppressionCopies: 'Suppression des copies en ligne…',
     copiesSupprimees: 'Les copies en ligne ont été supprimées.',
     // A failure just after a deletion, then at each opening of the list.
-    copiesRestantesEchec: (n) =>
-      n > 1
-        ? `Le projet est effacé, mais ${n} copies n’ont pas pu être supprimées : leurs liens peuvent encore s’ouvrir. Réessayer ici, maintenant ou plus tard.`
-        : 'Le projet est effacé, mais 1 copie n’a pas pu être supprimée : son lien peut encore s’ouvrir. Réessayer ici, maintenant ou plus tard.',
+    // enPage: the browser could not record them, only this page knows them.
+    copiesRestantesEchec: (n, enPage = false) => {
+      const constat =
+        n > 1
+          ? `${n} copies n’ont pas pu être supprimées : leurs liens peuvent encore s’ouvrir.`
+          : '1 copie n’a pas pu être supprimée : son lien peut encore s’ouvrir.';
+      const suite = enPage
+        ? 'Réessayer ici avant de fermer cette page : ensuite, ce ne sera plus possible.'
+        : 'Réessayer ici, maintenant ou plus tard.';
+      return `Le projet est effacé, mais ${constat} ${suite}`;
+    },
     copiesRestantes: (n) =>
       n > 1
         ? `${n} copies de projets supprimés peuvent encore être en ligne.`

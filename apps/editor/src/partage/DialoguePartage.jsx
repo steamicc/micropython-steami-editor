@@ -103,7 +103,8 @@ function ListeCopies({ copies, occupe, onCopier, onReessayer, onSupprimer }) {
               <span className="partage-copie-date">
                 {date}
                 <span className="projet-ouvrir-date">
-                  {!enLigne ? T.copieEnAttente : c.enPage ? T.copieEnPage : T.copieFigee}
+                  {enLigne ? (c.enPage ? T.copieEnPage : T.copieFigee) : T.copieEnAttente}
+                  {!enLigne && c.enPage && `. ${T.attenteEnPage}`}
                 </span>
               </span>
               <button
@@ -396,7 +397,8 @@ export function useCopiesSupprimees() {
     const { restantes, oubliees = true } = await supprimer();
     // Those of other projects count too.
     const n = Math.max(restantes, await partage.restantes());
-    setRestes({ n, phase: !oubliees ? 'oubli' : restantes > 0 ? 'echec' : 'fait' });
+    const enPage = await partage.restantesEnPage();
+    setRestes({ n, enPage, phase: !oubliees ? 'oubli' : restantes > 0 ? 'echec' : 'fait' });
   }
 
   return {
@@ -420,7 +422,7 @@ export function useCopiesSupprimees() {
   };
 }
 
-export function CopiesRestantes({ restes: { n, phase }, onReessayer }) {
+export function CopiesRestantes({ restes: { n, phase, enPage }, onReessayer }) {
   const etat = useRef(null);
   if (!partage) return null;
   const texte =
@@ -433,7 +435,7 @@ export function CopiesRestantes({ restes: { n, phase }, onReessayer }) {
           : n === 0
             ? null
             : phase === 'echec'
-              ? T.copiesRestantesEchec(n)
+              ? T.copiesRestantesEchec(n, enPage)
               : T.copiesRestantes(n);
   return (
     <div className="partage-restes">

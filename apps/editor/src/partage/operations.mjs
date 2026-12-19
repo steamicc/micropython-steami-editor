@@ -38,14 +38,15 @@ async function garder(copies, copie) {
 
 // Sends a prepared copy. It is kept as waiting first: a lost answer does not
 // leave online a copy that nobody can delete. Rejects with the ErreurService.
-// gardee: whether this browser can find the link again later.
+// gardee: whether this browser can find the link again later. A waiting entry alone
+// is not enough: it only offers to replace the copy.
 export async function envoyerCopie({ preparee, projet, client, copies, creeLe = Date.now() }) {
   const { id, slug, jeton, octets } = preparee;
   const copie = { id, slug, jeton, projet: projet.id, creeLe };
-  const enAttente = await garder(copies, { ...copie, etat: 'attente' });
+  await garder(copies, { ...copie, etat: 'attente' });
   await client.ranger(id, octets, await empreinte(jeton));
   const enLigne = { ...copie, etat: 'en-ligne' };
-  return { copie: enLigne, gardee: (await garder(copies, enLigne)) || enAttente };
+  return { copie: enLigne, gardee: await garder(copies, enLigne) };
 }
 
 const DEJA_ABSENTE = new Set(['introuvable', 'supprimee']);
@@ -157,6 +158,11 @@ export function creerPartage({ client, ouvrir }) {
     // How many copies of deleted projects may still be online.
     async restantes() {
       return (await copies.aSupprimer()).length;
+    },
+    // True when some of them are known by this page only: the browser could not
+    // record them, another visit will not offer them.
+    async restantesEnPage() {
+      return (await copies.aSupprimer()).some((c) => c.enPage);
     },
     async supprimerRestantes() {
       return supprimerToutes({ liste: await copies.aSupprimer(), client, copies });

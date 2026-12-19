@@ -81,7 +81,8 @@ export async function ouvrirCopies(indexedDB = globalThis.indexedDB, delai = 500
 
 // The same interface over the base, for the life of the page: it never rejects,
 // and remembers what the browser refused to write (no storage, storage full).
-// Those copies come out with `enPage: true`. A base that did not open is not
+// Those copies come out with `enPage: true`, also when the base only has their
+// waiting entry. A base that did not open is not
 // waited for again. The writes answer false when the base did not take them.
 export function creerCopiesDePage(ouvrir) {
   const memoire = new Map(); // id -> copy
@@ -101,11 +102,12 @@ export function creerCopiesDePage(ouvrir) {
   const ecrire = (agir) => demander(async (b) => (await agir(b), true), false);
 
   // The copies of the page win: they are later than what the base holds.
-  async function lire(deLaBase, retenir) {
+  async function lire(deLaBase, retenir, suffit = () => true) {
     const enBase = new Map((await demander(deLaBase, [])).map((c) => [c.id, c]));
     const tout = new Map(enBase);
     for (const [id, c] of memoire) {
-      if (retenir(c)) tout.set(id, enBase.has(id) ? c : { ...c, enPage: true });
+      const ecrite = enBase.get(id);
+      if (retenir(c)) tout.set(id, ecrite && suffit(ecrite, c) ? c : { ...c, enPage: true });
     }
     return plusRecentes([...tout.values()]);
   }
@@ -113,6 +115,7 @@ export function creerCopiesDePage(ouvrir) {
     lire(
       (b) => b.duProjet(idProjet),
       (c) => c.projet === idProjet,
+      (ecrite, c) => ecrite.etat === c.etat,
     );
 
   return {

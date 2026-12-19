@@ -295,6 +295,7 @@ test('the copies left online after a deletion are offered again, others are not'
   client.panne = 'panne';
   assert.deepEqual(await partage.projetSupprime('p1', true), { restantes: 1, oubliees: true });
   assert.equal(await partage.restantes(), 1);
+  assert.equal(await partage.restantesEnPage(), false);
   assert.deepEqual(await partage.supprimerRestantes(), { restantes: 1 });
   client.panne = null;
   assert.deepEqual(await partage.supprimerRestantes(), { restantes: 0 });
@@ -346,10 +347,30 @@ test('the marking fails: the copies are deleted all the same, or counted', async
     const { restantes } = await partage.projetSupprime('p1', true);
     assert.equal(restantes, panne ? 1 : 0);
     assert.equal(await partage.restantes(), restantes);
+    // Not marked in the browser: another visit would not offer them.
+    assert.equal(await partage.restantesEnPage(), restantes > 0);
     client.panne = null;
     assert.deepEqual(await partage.supprimerRestantes(), { restantes: 0 });
     assert.equal(client.rangees.size, 0);
   }
+});
+
+test('only the waiting entry was written: the link is not said to be kept', async () => {
+  const fabrique = new IDBFactory();
+  const base = await ouvrirCopies(fabrique);
+  const garder = (copie) =>
+    copie.etat === 'en-ligne'
+      ? Promise.reject(new DOMException('full', 'QuotaExceededError'))
+      : base.garder(copie);
+  const partage = creerPartage({
+    client: fauxService(),
+    ouvrir: async () => ({ ...base, garder }),
+  });
+  const r = await partage.creer(projetDe());
+  assert.equal(r.gardee, false);
+  // The list says it too, with the link as long as the page is there.
+  assert.deepEqual(await partage.duProjet('p1'), [{ ...r.copie, enPage: true }]);
+  assert.equal((await base.duProjet('p1'))[0].etat, 'attente');
 });
 
 test('copies that the browser could not forget: it is told', async () => {

@@ -535,6 +535,27 @@ test('the browser refuses, the dialog is closed during the sending: the link is 
   await expect(copies(page)).toContainText(T.copieEnPage);
 });
 
+test('the browser refuses and the sending fails: the line says that it goes with the page', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const open = IDBFactory.prototype.open;
+    IDBFactory.prototype.open = function (nom, ...suite) {
+      if (nom === 'steami-copies') throw new DOMException('no', 'SecurityError');
+      return open.call(this, nom, ...suite);
+    };
+  });
+  await ouvrir(page);
+  await page.route(COPIES, (r) => r.abort());
+  await ouvrirDialogue(page);
+  await action(dialogue(page), T.creer).click();
+  await expect(dialogue(page).getByRole('alert')).toBeVisible();
+  await action(dialogue(page), TEXTES.annuler).click();
+  await ouvrirDialogue(page);
+  await expect(copies(page)).toContainText(T.copieEnAttente);
+  await expect(copies(page)).toContainText(T.attenteEnPage);
+});
+
 test('a full storage during a deletion: the copies are deleted online all the same', async ({
   page,
 }) => {
@@ -557,7 +578,10 @@ test('a full storage during a deletion: the copies are deleted online all the sa
   await suppression(page).getByRole('checkbox').check();
   await action(suppression(page), 'Supprimer').click();
   const l = liste(page);
-  await expect(l.getByRole('status')).toHaveText(T.copiesRestantesEchec(1));
+  await expect(l.getByRole('status')).toHaveText(T.copiesRestantesEchec(1, true));
+  await expect(l.getByRole('status')).toContainText(
+    'Réessayer ici avant de fermer cette page : ensuite, ce ne sera plus possible.',
+  );
   await page.unroute(COPIES);
   await action(l, T.reessayerSuppression).click();
   await expect(l.getByRole('status')).toHaveText(T.copiesSupprimees);
