@@ -1,0 +1,323 @@
+// The help on the code: the list of the completion, the help on the parameters, the
+// card on hover.
+import { expect, test } from '@playwright/test';
+import { TEXTES } from '../src/textes/fr.mjs';
+
+const DEBUT = `from steami import Distance, Led, Screen, tone
+
+ecran = Screen()
+distance = Distance()
+led = Led()
+`;
+const code = (page) => page.locator('.cm-content');
+const liste = (page) => page.getByRole('listbox', { name: TEXTES.codePhrases.Completions });
+const choix = (page) => liste(page).getByRole('option', { selected: true });
+const parametres = (page) => page.locator('#bulles-code .bulle-aide:has(strong)');
+const bulles = (page) => page.locator('#bulles-code .cm-tooltip:visible');
+
+// CodeMirror ignores a key that comes less than 75 ms after the list: it was meant for
+// the text.
+async function presser(page, touche) {
+  await expect(choix(page)).toBeVisible();
+  await page.waitForTimeout(100);
+  await page.keyboard.press(touche);
+}
+
+// The program of main.py, with the cursor at its end.
+async function ecrire(page, texte) {
+  await code(page).fill(DEBUT + texte);
+  await code(page).press('Control+End');
+}
+
+async function ouvrir(page) {
+  const api = page.waitForResponse('**/reference/api.json');
+  await page.goto('/');
+  await expect(page.getByRole('tab', { name: 'main.py' })).toBeVisible();
+  await api;
+  // The help is there once its place is.
+  await expect(page.locator('#bulles-code')).toBeAttached();
+}
+
+const derniereLigne = (page) => page.locator('.cm-line').last();
+
+async function ajouterFichier(page, nom) {
+  await page.getByRole('button', { name: TEXTES.ajouterFichier }).click();
+  await page.getByRole('textbox', { name: 'Nom du fichier' }).fill(nom);
+  await page.getByRole('textbox', { name: 'Nom du fichier' }).press('Enter');
+  await expect(page.getByRole('tab', { name: nom })).toHaveAttribute('aria-selected', 'true');
+}
+
+test.describe('the list', () => {
+  test.beforeEach(async ({ page }) => ouvrir(page));
+
+  test('distance. gives read() first, with its sentence, and Enter writes it', async ({ page }) => {
+    await ecrire(page, 'mesure = ');
+    await page.keyboard.type('distance.');
+    await expect(choix(page)).toHaveAccessibleName(/read\s?\(\).*Donne la distance/);
+    await expect(liste(page).getByRole('option').nth(1)).toHaveAccessibleName(/^cm\s?\(\)$/);
+    // A screen reader follows the choice from the code.
+    const id = await choix(page).getAttribute('id');
+    await expect(code(page)).toHaveAttribute('aria-activedescendant', id);
+    await presser(page, 'Enter');
+    await expect(derniereLigne(page)).toHaveText('mesure = distance.read()');
+    await expect(liste(page)).toHaveCount(0);
+    // The second Enter goes to the next line.
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('x = 1');
+    await expect(derniereLigne(page)).toHaveText('x = 1');
+  });
+
+  test('the arrows choose, Tab accepts, then indents again', async ({ page }) => {
+    await ecrire(page, '');
+    await page.keyboard.type('distance.');
+    await expect(choix(page)).toContainText('read');
+    await presser(page, 'ArrowDown');
+    await expect(choix(page)).toHaveAccessibleName(/centimètres/);
+    await page.keyboard.press('Tab');
+    await expect(derniereLigne(page)).toHaveText('distance.cm()');
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Tab');
+    await page.keyboard.type('#');
+    await expect(derniereLigne(page)).toHaveText('    #');
+  });
+
+  test('Escape closes the list only, and Ctrl+Space opens it', async ({ page }) => {
+    await ecrire(page, '');
+    await page.keyboard.type('led.');
+    await expect(choix(page)).toContainText('on');
+    await page.keyboard.press('Escape');
+    await expect(liste(page)).toHaveCount(0);
+    await expect(code(page)).toBeFocused();
+    await expect(derniereLigne(page)).toHaveText('led.');
+    await page.keyboard.press('Control+Space');
+    await expect(choix(page)).toContainText('on');
+  });
+
+  test('a word typed whole: Enter goes to the next line', async ({ page }) => {
+    await ecrire(page, 'while True:\n    ');
+    await page.keyboard.type('bre');
+    await expect(choix(page)).toHaveText('break');
+    await page.keyboard.type('ak');
+    await presser(page, 'Enter');
+    await expect(liste(page)).toHaveCount(0);
+    await expect(page.locator('.cm-line').nth(-2)).toHaveText('    break');
+    await expect(derniereLigne(page)).toHaveText(/^\s*$/);
+    // And Tab keeps it.
+    await page.keyboard.type('led');
+    await expect(choix(page)).toHaveText('led');
+    await presser(page, 'Tab');
+    await expect(derniereLigne(page)).toHaveText(/^\s*led$/);
+    await expect(liste(page)).toHaveCount(0);
+  });
+
+  test('a click accepts', async ({ page }) => {
+    await ecrire(page, '');
+    await page.keyboard.type('Led.');
+    await liste(page).getByRole('option', { name: 'GREEN' }).click();
+    await expect(derniereLigne(page)).toHaveText('Led.GREEN');
+    await expect(code(page)).toBeFocused();
+  });
+
+  test('nothing in a string, a comment or a file of data', async ({ page }) => {
+    await ecrire(page, '');
+    for (const texte of ["'distance.", '# distance.']) {
+      await page.keyboard.type(`\n${texte}`);
+      // Longer than the wait before the list.
+      await page.waitForTimeout(400);
+      await expect(bulles(page)).toHaveCount(0);
+    }
+    await ajouterFichier(page, 'notes.txt');
+    await code(page).click();
+    await page.keyboard.type('import ');
+    await page.waitForTimeout(400);
+    await expect(bulles(page)).toHaveCount(0);
+  });
+
+  test('no request while typing', async ({ page }) => {
+    await ecrire(page, '');
+    const demandes = [];
+    page.on('request', (r) => demandes.push(r.url()));
+    await page.keyboard.type('led.');
+    await presser(page, 'Enter');
+    await expect(parametres(page)).toBeVisible();
+    expect(demandes).toEqual([]);
+  });
+});
+
+test.describe('the parameters', () => {
+  test.beforeEach(async ({ page }) => ouvrir(page));
+
+  test('they come with the call, and follow the commas', async ({ page }) => {
+    await ecrire(page, '');
+    await page.keyboard.type('ecran.tit');
+    await expect(choix(page)).toContainText('title');
+    await expect(parametres(page)).toHaveCount(0);
+    await presser(page, 'Enter');
+    await expect(derniereLigne(page)).toHaveText('ecran.title()');
+    await expect(liste(page)).toHaveCount(0);
+    await expect(parametres(page).locator('strong')).toHaveText('text');
+    await expect(page.locator('.bulles-annonce')).toHaveText(
+      `title(text, color=GRAY), ${TEXTES.codeParametre('text')}`,
+    );
+    await page.keyboard.type("'a, b', ");
+    await expect(parametres(page).locator('strong')).toHaveText('color=GRAY');
+    await expect(page.locator('.bulles-annonce')).toHaveText(TEXTES.codeParametre('color'));
+    // Above the line that is being written.
+    const bulle = await parametres(page).boundingBox();
+    const ligne = await derniereLigne(page).boundingBox();
+    expect(bulle.y + bulle.height).toBeLessThanOrEqual(ligne.y + 1);
+  });
+
+  test('never with the list, which comes first', async ({ page }) => {
+    await ecrire(page, '');
+    await page.keyboard.type('led.on(');
+    await expect(parametres(page)).toBeVisible();
+    await page.keyboard.type('Led.');
+    await expect(choix(page)).toContainText('BLUE');
+    await expect(bulles(page)).toHaveCount(1);
+    await presser(page, 'Enter');
+    await expect(derniereLigne(page)).toHaveText('led.on(Led.BLUE');
+    await expect(parametres(page)).toBeVisible();
+    await expect(bulles(page)).toHaveCount(1);
+  });
+
+  test('Escape closes them until the cursor leaves the call', async ({ page }) => {
+    await ecrire(page, 'tone(440, 200)');
+    await page.keyboard.press('ArrowLeft');
+    await expect(parametres(page).locator('strong')).toHaveText('duration_ms=0');
+    await page.keyboard.press('Escape');
+    await expect(parametres(page)).toHaveCount(0);
+    await page.keyboard.press('ArrowLeft');
+    await page.keyboard.press('ArrowLeft');
+    await expect(parametres(page)).toHaveCount(0);
+    await page.keyboard.press('End');
+    await page.keyboard.press('ArrowLeft');
+    await expect(parametres(page)).toBeVisible();
+  });
+
+  test('they go with the focus', async ({ page }) => {
+    await ecrire(page, 'tone(');
+    await expect(parametres(page)).toBeVisible();
+    await page.getByRole('tab', { name: 'main.py' }).focus();
+    await expect(parametres(page)).toBeHidden();
+    await code(page).focus();
+    await expect(parametres(page)).toBeVisible();
+  });
+});
+
+test('hover: the signature and the sentence, under the name', async ({ page }) => {
+  await ouvrir(page);
+  await ecrire(page, 'tone(440)\nx = 1\n');
+  const nom = page.locator('.cm-line', { hasText: 'tone(440)' }).getByText('tone', { exact: true });
+  await nom.hover();
+  const carte = page.locator('#bulles-code .cm-tooltip-hover');
+  await expect(carte).toContainText(/tone\(frequency, duration_ms=0\).*fréquence/);
+  const dessus = await nom.boundingBox();
+  const bulle = await carte.boundingBox();
+  expect(bulle.y).toBeGreaterThanOrEqual(dessus.y + dessus.height - 1);
+  await page.mouse.move(5, 5);
+  await expect(carte).toHaveCount(0);
+});
+
+test('an example is read only: hover, and no list', async ({ page }) => {
+  await page.goto('/?exemple=activites/led-basic-toggle');
+  const apercu = page.locator('.apercu .cm-content');
+  await apercu.getByText('Led', { exact: true }).first().hover();
+  await expect(page.locator('#bulles-code .cm-tooltip-hover')).toContainText('Led()');
+  await apercu.click();
+  await page.keyboard.press('Control+Space');
+  await page.waitForTimeout(400);
+  await expect(liste(page)).toHaveCount(0);
+});
+
+test('each file has the help, also when it was shown before the help came', async ({ page }) => {
+  let laisser;
+  const attente = new Promise((resolve) => {
+    laisser = resolve;
+  });
+  await page.route('**/reference/api.json', async (route) => {
+    await attente;
+    await route.continue();
+  });
+  await page.goto('/');
+  await expect(page.getByRole('tab', { name: 'main.py' })).toBeVisible();
+  await ecrire(page, '');
+  await ajouterFichier(page, 'b.py');
+  laisser();
+  await expect(page.locator('#bulles-code')).toBeAttached();
+  await code(page).click();
+  await page.keyboard.type('import ran');
+  await expect(choix(page)).toHaveText('random');
+  // main.py kept its state, and its undo history.
+  await page.getByRole('tab', { name: 'main.py' }).click();
+  await expect(liste(page)).toHaveCount(0);
+  await code(page).press('Control+End');
+  await page.keyboard.type('led.');
+  await expect(choix(page)).toContainText('on');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Control+z');
+  await expect(code(page)).not.toContainText('led.');
+  await page.keyboard.press('Control+z');
+  await expect(code(page)).not.toContainText('distance = Distance()');
+});
+
+test('without the API file, the editor works, and tries again later', async ({ page }) => {
+  const erreurs = [];
+  const avis = [];
+  page.on('pageerror', (e) => erreurs.push(e.message));
+  page.on('console', (m) => m.type() === 'warning' && avis.push(m.text()));
+  let demandes = 0;
+  let coupe = true;
+  await page.route('**/reference/api.json', (route) => {
+    demandes += 1;
+    return coupe ? route.abort() : route.continue();
+  });
+  await page.goto('/');
+  await expect(page.getByRole('tab', { name: 'main.py' })).toBeVisible();
+  await expect.poll(() => avis.length).toBe(1);
+  await ecrire(page, '');
+  await page.waitForTimeout(300);
+  const avant = demandes;
+  await page.keyboard.type('distance.');
+  await page.waitForTimeout(400);
+  await page.keyboard.press('Tab');
+  await expect(derniereLigne(page)).toHaveText(/^\s+distance\.$/);
+  await expect(bulles(page)).toHaveCount(0);
+  expect(demandes).toBe(avant);
+  expect(avis).toHaveLength(1);
+  expect(erreurs).toEqual([]);
+  // Back in the code, with the network.
+  coupe = false;
+  await page.getByRole('tab', { name: 'main.py' }).focus();
+  await code(page).focus();
+  await expect(page.locator('#bulles-code')).toBeAttached();
+  await page.keyboard.type('\nled.');
+  await expect(choix(page)).toContainText('on');
+});
+
+test.describe('a narrow screen, with a finger', () => {
+  test.use({ viewport: { width: 400, height: 700 }, hasTouch: true, isMobile: true });
+
+  test('everything stays in the screen, and the rows are high enough', async ({ page }) => {
+    await ouvrir(page);
+    await ecrire(page, 'mesure_de_la_distance = ');
+    const dedans = async (cible) => {
+      await expect(cible).toBeVisible();
+      await expect
+        .poll(async () => {
+          const b = await cible.boundingBox();
+          return b.x >= 0 && b.y >= 0 && b.x + b.width <= 400 && b.y + b.height <= 700;
+        })
+        .toBe(true);
+    };
+    await page.keyboard.type('ecran.');
+    await dedans(liste(page));
+    for (const rangee of await liste(page).getByRole('option').all()) {
+      expect((await rangee.boundingBox()).height).toBeGreaterThanOrEqual(36);
+    }
+    await page.keyboard.type('val');
+    await expect(choix(page)).toContainText('value');
+    await presser(page, 'Enter');
+    await dedans(parametres(page));
+  });
+});

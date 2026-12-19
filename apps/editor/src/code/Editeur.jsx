@@ -1,6 +1,6 @@
 // CodeMirror 6 editor. One EditorState is kept per file, so that the undo
 // history stays specific to each file; a single EditorView shows the active one.
-import { useEffect, useImperativeHandle, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useImperativeHandle, useRef, useState } from 'react';
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
 import { python } from '@codemirror/lang-python';
 import {
@@ -21,6 +21,7 @@ import {
 } from '@codemirror/view';
 import { tags } from '@lezer/highlight';
 import { estPython } from '../projet/projet.mjs';
+import { creerChargeurAide } from '../reference/chargement.mjs';
 import { TEXTES } from '../textes/fr.mjs';
 import { ligneAMarquer } from './erreur.mjs';
 
@@ -49,6 +50,17 @@ const RACCOURCI_SORTIE = MAC ? 'Maj+Alt+M' : 'Ctrl+M';
 // Data files have no colours.
 const reglageLangage = new Compartment();
 const langage = (nom) => (estPython(nom) ? python() : []);
+
+// The help on the code comes after the editor (one for the page): null until then.
+const chargeurAide = creerChargeurAide({
+  base: `${import.meta.env.BASE_URL}reference/`,
+  importer: () => import('../reference/aide.mjs'),
+});
+const reglageAide = new Compartment();
+function aidePour(nom, figee, aide) {
+  if (!aide || !estPython(nom)) return [];
+  return figee ? aide.survol : aide.saisie;
+}
 
 const reglageLecture = new Compartment();
 // Read-only: the code stays reachable with the keyboard (to read and select it).
@@ -94,7 +106,7 @@ const THEME = EditorView.theme({
   '.cm-ligne-erreur': { backgroundColor: '#fde8e8' },
 });
 
-function etatPour(nom, contenu, figee, idAide, surChangement) {
+function etatPour(nom, contenu, figee, aide, idAide, surChangement) {
   return EditorState.create({
     doc: contenu,
     extensions: [
@@ -107,6 +119,7 @@ function etatPour(nom, contenu, figee, idAide, surChangement) {
       EditorState.tabSize.of(4),
       indentUnit.of('    '),
       reglageLangage.of(langage(nom)),
+      reglageAide.of(aidePour(nom, figee, aide)),
       syntaxHighlighting(COLORATION),
       ligneErreur,
       THEME,
@@ -144,7 +157,8 @@ export function Editeur({
   const renommageUtilise = useRef(null);
   const figee = useRef(lectureSeule);
   const rappel = useRef(surModification);
-  const aide = useRef(idAide);
+  const description = useRef(idAide);
+  const aideCode = useRef(null);
 
   useImperativeHandle(ref, () => ({ focus: () => vue.current?.focus() }), []);
 
@@ -165,7 +179,9 @@ export function Editeur({
   }, []);
 
   const nouvelEtat = (nom, contenu) =>
-    etatPour(nom, contenu, figee.current, aide.current, (texte) => rappel.current(texte));
+    etatPour(nom, contenu, figee.current, aideCode.current, description.current, (texte) =>
+      rappel.current(texte),
+    );
 
   // Show the file, or follow a change of its text that comes from outside
   // (read-only tab following the writer). The text of an editable editor is
@@ -200,6 +216,8 @@ export function Editeur({
           effects: [
             reglageLecture.reconfigure(lecture(figee.current)),
             reglageLangage.reconfigure(langage(nom)),
+            // This state may be older than the help.
+            reglageAide.reconfigure(aidePour(nom, figee.current, aideCode.current)),
           ],
         }).state;
       }
@@ -218,8 +236,33 @@ export function Editeur({
 
   useEffect(() => {
     figee.current = lectureSeule;
-    vue.current?.dispatch({ effects: reglageLecture.reconfigure(lecture(lectureSeule)) });
+    vue.current?.dispatch({
+      effects: [
+        reglageLecture.reconfigure(lecture(lectureSeule)),
+        reglageAide.reconfigure(aidePour(courant.current, lectureSeule, aideCode.current)),
+      ],
+    });
   }, [lectureSeule]);
+
+  async function chargerAide() {
+    if (aideCode.current) return;
+    const aide = await chargeurAide.charger();
+    if (!aide || aideCode.current || !vue.current) return;
+    aideCode.current = aide;
+    vue.current.dispatch({
+      effects: reglageAide.reconfigure(aidePour(courant.current, figee.current, aide)),
+    });
+  }
+
+  // Again when the network is back, or when the code gets the focus, if it failed:
+  // never while typing.
+  const demanderAide = useEffectEvent(chargerAide);
+  useEffect(() => {
+    demanderAide();
+    const surRetour = () => demanderAide();
+    window.addEventListener('online', surRetour);
+    return () => window.removeEventListener('online', surRetour);
+  }, []);
 
   const jeton = erreur?.jeton;
   const ligneErr = erreur?.ligne;
@@ -250,6 +293,7 @@ export function Editeur({
       onKeyDownCapture={(e) => {
         if (!['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) setTabule(e.key === 'Tab');
       }}
+      onFocus={chargerAide}
       onBlur={() => setTabule(false)}
     >
       <div className="code" ref={hote} role="group" aria-label={TEXTES.zoneDeCode(nom)} />

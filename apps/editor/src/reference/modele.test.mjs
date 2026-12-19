@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { fausseApi } from './fausseApi.mjs';
-import { apiValide, chercher, membres, modules, signature } from './modele.mjs';
+import { apiValide, chercher, membres, modules, morceaux, signature } from './modele.mjs';
 
 const api = fausseApi();
 const trouver = (liste, nom) => liste.find((m) => m.nom === nom);
@@ -72,6 +72,40 @@ test('membres gives the whole class, with the French sentence when there is one'
   assert.match(trouver(distance, 'begin').phrase, /^Démarre/);
   assert.equal(trouver(distance, 'set_mode').phrase, null);
   assert.equal(trouver(membres(api, 'steami', 'Screen'), 'width').genre, 'propriete');
+});
+
+test('rang puts the cards first, and what every class has last', () => {
+  const rang = (classe, nom) => trouver(membres(api, 'steami', classe), nom).rang;
+  assert.equal(rang('Distance', 'read'), 0);
+  assert.equal(rang('Screen', 'width'), 1);
+  assert.equal(rang('Distance', 'set_mode'), 2);
+  assert.equal(rang('Distance', 'begin'), 3);
+  assert.equal(rang('Steami', 'begin'), 2);
+});
+
+test('modules gives those of the cards, then MicroPython, then the drivers', () => {
+  const m = { classes: {}, instances: {}, fonctions: {}, constantes: [] };
+  const autre = {
+    modules: {
+      bme280: { ...m, source: 'lib' },
+      gc: { ...m, source: 'micropython' },
+      steami: { ...m, source: 'lib' },
+    },
+  };
+  assert.deepEqual(modules(autre), ['steami', 'gc', 'bme280']);
+});
+
+test('morceaux separates the parameters, and the star that is not one', () => {
+  const { parametres } = trouver(membres(api, 'steami', 'Screen'), 'subtitle');
+  assert.deepEqual(
+    morceaux(parametres).map((m) => [m.texte, m.parametre?.nom]),
+    [
+      ['*lines', 'lines'],
+      ['color=DARK', 'color'],
+    ],
+  );
+  const seul = morceaux([{ ...parametres[1] }]);
+  assert.deepEqual([seul[0].texte, seul[0].parametre], ['*', null]);
 });
 
 test('membres describes the parameters, for the help and the check', () => {

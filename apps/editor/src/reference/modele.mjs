@@ -4,11 +4,14 @@
 //
 // apiValide(donnees) -> boolean: ask it of the file fetched; the functions below
 //   do not throw on a valid api.
-// modules(api) -> [name]: the modules that a program can import.
+// modules(api) -> [name]: the modules that a program can import: those of the cards
+//   first, then those of MicroPython, then the drivers.
 // membres(api, module, classe) -> [Membre]: every public name of a class, or of
 //   the module itself when classe is null; [] when unknown. A missing name proves
 //   no mistake of the student: the modules of MicroPython are not listed in full.
 // signature(nom, parametres) -> string: is_near(threshold_mm=100).
+// morceaux(parametres) -> [{ texte, parametre }]: what a signature shows between its
+//   parentheses, from the parametres of a Membre; parametre is null for a lone *.
 // chercher(q, fiches) -> [{ fiche, fonction }]: entries of phrases.mjs.
 //
 // Membre: {
@@ -20,6 +23,9 @@
 //     its constants are useful; after an object (led.), everything is,
 //   phrase: French sentence | null,
 //   detail: more of it | null,
+//   rang: what to offer first: 0 in the cards, 1 in the cards but avancee, 2 the
+//     others, 3 common to every class (begin, is_available...),
+//   place: its order in the cards, the most useful first; 0 when it has none,
 //   parametres: [{ nom, texte, obligatoire, nomme, multiple }]: texte as in
 //     appel ("color=DARK", "*lines"); nomme: only as color=…; multiple: *lines. []
 //     when it is not called,
@@ -68,18 +74,32 @@ function parametre([nom, defaut, nomme = false]) {
   };
 }
 
-export function signature(nom, parametres) {
-  const textes = [];
+export function morceaux(parametres) {
+  const resultat = [];
   let etoile = false;
-  for (const p of parametres.map(parametre)) {
-    if (p.nomme && !etoile) textes.push('*');
+  for (const p of parametres) {
+    if (p.nomme && !etoile) resultat.push({ texte: '*', parametre: null });
     etoile ||= p.nomme || p.multiple;
-    textes.push(p.texte);
+    resultat.push({ texte: p.texte, parametre: p });
   }
+  return resultat;
+}
+
+export function signature(nom, parametres) {
+  const textes = morceaux(parametres.map(parametre)).map((m) => m.texte);
   return `${nom}(${textes.join(', ')})`;
 }
 
-export const modules = (api) => Object.keys(api.modules);
+const MODULES_DES_FICHES = [...new Set(FICHES.map((f) => f.module))];
+
+export function modules(api) {
+  const rang = (nom) => {
+    const place = MODULES_DES_FICHES.indexOf(nom);
+    if (place >= 0) return place;
+    return MODULES_DES_FICHES.length + (api.modules[nom].source === 'micropython' ? 0 : 1);
+  };
+  return Object.keys(api.modules).sort((a, b) => rang(a) - rang(b));
+}
 
 const cle = (module, classe, nom) => [module, classe ?? '', nom].join('/');
 
@@ -89,6 +109,7 @@ for (const fiche of FICHES.filter((f) => f.module)) {
   if (fiche.classe) DECRITS.set(cle(fiche.module, null, fiche.classe), fiche);
   for (const f of fiche.fonctions) DECRITS.set(cle(fiche.module, fiche.classe, f.nom), f);
 }
+const PLACES = new Map([...DECRITS.values()].map((decrit, i) => [decrit, i]));
 
 const propre = (objet, nom) => (objet && Object.hasOwn(objet, nom) ? objet[nom] : null);
 
@@ -96,12 +117,16 @@ export function membres(api, module, classe) {
   const m = propre(api.modules, module);
   const decrire = (genre, nom, parametres, commune) => {
     const decrit = DECRITS.get(cle(module, classe, nom));
+    let rang = commune ? 3 : 2;
+    if (decrit) rang = decrit.avancee ? 1 : 0;
     return {
       nom,
       appel: parametres ? signature(nom, parametres) : nom,
       genre,
       phrase: decrit?.phrase ?? commune ?? null,
       detail: decrit?.detail ?? null,
+      rang,
+      place: decrit ? PLACES.get(decrit) : 0,
       parametres: (parametres ?? []).map(parametre),
     };
   };

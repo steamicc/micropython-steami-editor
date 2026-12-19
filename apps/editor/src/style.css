@@ -2914,3 +2914,118 @@ h2.section-titre {
     display: none;
   }
 }
+
+/* The help on the code (reference/aide.mjs): out of the panels, over everything. */
+#bulles-code {
+  position: fixed;
+  z-index: 60;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+}
+
+.bulles-annonce {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+#bulles-code .cm-tooltip {
+  border: 1px solid #8a91a0;
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--encre);
+  box-shadow: 0 6px 18px rgba(21, 23, 28, 0.14);
+  font-family: var(--police);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+#bulles-code .aide-phrase {
+  margin: 0;
+  color: #4a505c;
+}
+
+#bulles-code .cm-tooltip-autocomplete {
+  width: min(320px, calc(100vw - 8px));
+  padding: 4px;
+}
+
+/* What it offered before the last key: it goes at once, the parameters come. */
+#bulles-code .cm-tooltip-autocomplete-disabled {
+  display: none;
+}
+
+#bulles-code .cm-tooltip-autocomplete > ul {
+  min-width: 0;
+  max-width: none;
+  max-height: 264px;
+  font-family: inherit;
+  white-space: normal;
+}
+
+#bulles-code .cm-tooltip-autocomplete > ul > li {
+  min-height: var(--rangee);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  box-sizing: border-box;
+  padding: 3px 10px;
+  border-radius: 4px;
+  line-height: 1.4;
+}
+
+#bulles-code .cm-tooltip-autocomplete > ul > li[aria-selected] {
+  padding-block: 6px;
+  background: var(--accent-fond);
+  color: var(--encre);
+}
+
+#bulles-code .cm-completionLabel,
+#bulles-code .choix-appel,
+#bulles-code .aide-signature {
+  font-family: var(--police-code);
+  overflow-wrap: anywhere;
+}
+
+#bulles-code .cm-completionMatchedText {
+  text-decoration: none;
+}
+
+#bulles-code .cm-tooltip-autocomplete .aide-phrase {
+  display: none;
+  flex: 1 0 100%;
+  margin-top: 2px;
+}
+
+#bulles-code [aria-selected] > .aide-phrase {
+  display: block;
+}
+
+#bulles-code .bulle-aide {
+  box-sizing: border-box;
+  width: max-content;
+  max-width: min(380px, calc(100vw - 10px));
+  padding: 10px 14px;
+}
+
+#bulles-code .bulle-aide[hidden] {
+  display: none;
+}
+
+#bulles-code .bulle-aide .aide-phrase {
+  margin-top: 4px;
+  color: var(--encre);
+}
+
+#bulles-code .aide-signature {
+  color: #1d4ed8;
+}
+
+#bulles-code .aide-signature strong {
+  color: var(--encre);
+  font-weight: 700;
+}

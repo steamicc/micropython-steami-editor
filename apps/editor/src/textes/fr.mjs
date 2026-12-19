@@ -867,6 +867,11 @@ export const TEXTES = {
   analyseurMemoire: 'Mémoire de la carte insuffisante : choisir une durée plus courte.',
   analyseurEchec: 'La capture n’a pas abouti : recommencer.',
 
+  // The help on the code (src/reference/aide.mjs).
+  codeParametre: (nom) => `paramètre ${nom}`,
+  // What CodeMirror says in English (EditorState.phrases).
+  codePhrases: { Completions: 'Propositions' },
+
   // The libraries installed with a program (src/carte/bibliotheques.mjs).
   bibliothequesReseau:
     'Impossible de charger les bibliothèques : vérifier la connexion à Internet, puis réessayer.',
