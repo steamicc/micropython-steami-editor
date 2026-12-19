@@ -4,5 +4,8 @@
   "private": true,
   "description": "Service that keeps encrypted copies of shared projects (partage.steami.cc).",
   "license": "GPL-3.0-or-later",
-  "type": "module"
+  "type": "module",
+  "dependencies": {
+    "aws4fetch": "1.0.20"
+  }
 }

@@ -168,6 +168,9 @@ export function creerLimites({
       pret = true;
     },
 
+    // true once a count has finished: creations are open.
+    pret: () => pret,
+
     // Number of addresses kept in memory (for the tests).
     adressesSuivies: () => adresses.size,
   };
