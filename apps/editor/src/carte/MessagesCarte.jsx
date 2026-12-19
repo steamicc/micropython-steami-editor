@@ -54,11 +54,12 @@ export function MessagesCarte({ etatCarte, etatSession, onMontrer, children }) {
     <div className="messages-carte">
       {children}
       {/* Always there: a live region added with its text is not announced. */}
-      <div aria-live="polite">
-        {message && <p className="message-carte">{message}</p>}
+      <div className="messages-ligne" aria-live="polite">
+        {message && <p className="message-carte message-carte-etat">{message}</p>}
         {ancien && (
-          <p className="message-carte message-carte-avertissement message-carte-fermable">
-            <span>{ancien}</span>
+          <p className="message-carte message-carte-avertissement message-carte-fermable message-carte-ancien">
+            {/* Under little code: short, as the panel that the button shows says it whole. */}
+            <span>{onMontrer.carte ? TEXTES.firmwareAncienBref : ancien}</span>
             {onMontrer.carte && chemin(TEXTES.afficherCarte, onMontrer.carte)}
           </p>
         )}

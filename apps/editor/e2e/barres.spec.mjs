@@ -381,10 +381,13 @@ test('700 px: a message that names a button of a folded panel opens this panel',
   await ouvrir(page, 700);
   await bouton(page, TEXTES.essayer).click();
   await bouton(page, TEXTES.continuerSansMiseAJour).click();
-  await expect(page.locator('.message-carte-avertissement')).toContainText(TEXTES.firmwareAncien);
+  const avertissement = page.locator('.message-carte-avertissement');
+  await expect(avertissement).toContainText(TEXTES.firmwareAncienBref);
   await bouton(page, TEXTES.afficherCarte).click();
   await expect(droite(page)).toBeVisible();
   await expect(bouton(page, TEXTES.afficherCarte)).toHaveCount(0);
+  // Whole next to the button it is about.
+  await expect(dessus(page).getByText(TEXTES.firmwareAncien)).toBeInViewport({ ratio: 1 });
 });
 
 test('without WebUSB, the reason shows under the code as long as the right panel is hidden', async ({
@@ -407,6 +410,18 @@ test('without WebUSB, the reason shows under the code as long as the right panel
   await expect(raison).toHaveCount(0);
 });
 
+// The lines of code of the preview that can be read whole.
+const lignesVues = (page) =>
+  page.locator('.apercu .cm-scroller').evaluate((e) => {
+    const zone = e.closest('.apercu').getBoundingClientRect();
+    const { top } = e.getBoundingClientRect();
+    const bas = Math.min(top + e.clientHeight, zone.bottom);
+    return [...e.querySelectorAll('.cm-line')].filter((l) => {
+      const r = l.getBoundingClientRect();
+      return r.top >= top && r.bottom <= bas;
+    }).length;
+  });
+
 for (const width of [1000, 800, 700]) {
   test(`${width} px, an example runs: lines of code in view, the sentence whole`, async ({
     page,
@@ -419,33 +434,192 @@ for (const width of [1000, 800, 700]) {
     await expect(phrase).toContainText('Programme en cours');
     const coupe = () => phrase.evaluate((e) => e.scrollWidth - e.clientWidth);
     await expect.poll(coupe).toBeLessThanOrEqual(1);
-    const lignes = () =>
-      page.locator('.apercu .cm-scroller').evaluate((e) => {
-        const zone = e.closest('.apercu').getBoundingClientRect();
-        const { top } = e.getBoundingClientRect();
-        const bas = Math.min(top + e.clientHeight, zone.bottom);
-        return [...e.querySelectorAll('.cm-line')].filter((l) => {
-          const r = l.getBoundingClientRect();
-          return r.top >= top && r.bottom <= bas;
-        }).length;
-      });
-    await expect.poll(lignes).toBeGreaterThanOrEqual(3);
+    await expect.poll(() => lignesVues(page)).toBeGreaterThanOrEqual(3);
   });
 }
 
-test('700 px, an example runs: the sentence is whole with a long project name too', async ({
+for (const width of [1000, 800, 700]) {
+  test(`${width} px, an older MicroPython: the button is whole, and takes no line of code`, async ({
+    page,
+  }) => {
+    await installerFausseCarte(page, { version: 'v0.1.0' });
+    const adresse = `/?exemple=${encodeURIComponent(MONTRE)}`;
+    await ouvrir(page, width, { adresse });
+    await bouton(page, TEXTES.exempleEssayer).click();
+    await bouton(page, TEXTES.continuerSansMiseAJour).click();
+    const afficher = bouton(page, TEXTES.afficherCarte);
+    await expect(page.locator('.message-carte').first()).toHaveText('Programme en cours.');
+    await expect(afficher).toBeInViewport({ ratio: 1 });
+    const { height } = await afficher.boundingBox();
+    expect(height).toBeLessThanOrEqual(36);
+    expect(await afficher.evaluate((e) => e.scrollHeight - e.clientHeight)).toBeLessThanOrEqual(0);
+    const avec = await lignesVues(page);
+    // The message of before, without a button.
+    await page.locator('.message-carte-avertissement').evaluate((e, texte) => {
+      e.textContent = texte;
+    }, TEXTES.firmwareAncien);
+    expect(avec).toBeGreaterThanOrEqual(Math.max(2, await lignesVues(page)));
+  });
+}
+
+for (const width of [1280, 1101, 700]) {
+  for (const projet of [
+    'Station météo du lycée : température, humidité et pression',
+    'WWWWWWWWWWWWWWWWWWWW',
+  ]) {
+    test(`${width} px, an example runs: only the name ${projet.slice(0, 7)}... is cut`, async ({
+      page,
+    }) => {
+      await installerFausseCarte(page);
+      await ouvrir(page, width, { adresse: `/?exemple=${encodeURIComponent(MONTRE)}` });
+      await page.locator('.projet-nom').click();
+      const nom = page.getByRole('textbox', { name: TEXTES.nomDuProjet });
+      await nom.fill(projet);
+      await nom.press('Enter');
+      await bouton(page, TEXTES.exempleEssayer).click();
+      const phrase = page.locator('.apercu-etat');
+      const { avant, apres } = TEXTES.exempleEnCours;
+      await expect(phrase).toHaveText(`${avant}${projet}${apres}`);
+      expect(await phrase.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(1);
+      // The start of the name shows, and all that is around it.
+      const r = await phrase.evaluate((e) => {
+        const [debut, milieu, fin] = [...e.querySelectorAll('span span')];
+        return {
+          nom: milieu.getBoundingClientRect().width,
+          coupes: [debut, fin].filter((x) => x.scrollWidth > x.clientWidth + 1).length,
+        };
+      });
+      expect(r.nom).toBeGreaterThan(30);
+      expect(r.coupes).toBe(0);
+    });
+  }
+}
+
+for (const width of [1000, 800]) {
+  test(`${width} px: the left panel keeps room for the actions of the files`, async ({ page }) => {
+    await ouvrir(page, width, { prefs: { tailles: { gauche: 18, bas: null, droite: 26 } } });
+    const avant = await stockees(page);
+    const colonne = gauche(page);
+    const large = async () => (await colonne.boundingBox()).width;
+    for (const nom of ['Renommer', 'Supprimer']) {
+      await expect(bouton(page, `${nom} main.py`)).toBeInViewport({ ratio: 1 });
+    }
+    const depasse = () =>
+      colonne.evaluate((e) => {
+        const bord = e.querySelector('.fichiers').getBoundingClientRect().right;
+        return [...e.querySelectorAll('.fichier-action')].some(
+          (a) => a.getBoundingClientRect().right > bord + 0.5,
+        );
+      });
+    expect(await depasse()).toBe(false);
+    expect(await stockees(page)).toEqual(avant);
+
+    const poignee = page.locator('.poignee-verticale');
+    const tirer = async (dx) => {
+      const b = await poignee.boundingBox();
+      await page.mouse.move(b.x, b.y + 100);
+      await page.mouse.down();
+      await page.mouse.move(b.x + dx, b.y + 100, { steps: 5 });
+      await page.mouse.up();
+    };
+    await tirer(-150);
+    expect(await depasse()).toBe(false);
+    await tirer(60);
+    const choisie = await large();
+    expect(choisie).toBeGreaterThan(300);
+    const { tailles } = await stockees(page);
+    await page.reload();
+    await expect(colonne).toBeVisible();
+    expect(Math.abs((await large()) - choisie)).toBeLessThan(5);
+    expect((await stockees(page)).tailles).toEqual(tailles);
+  });
+}
+
+test('700 px: another project opened closes the panel, the focus goes to its code', async ({
   page,
 }) => {
-  await installerFausseCarte(page);
-  await ouvrir(page, 700, { adresse: `/?exemple=${encodeURIComponent(MONTRE)}` });
-  await page.locator('.projet-nom').click();
-  const nom = page.getByRole('textbox', { name: TEXTES.nomDuProjet });
-  await nom.fill('Station météo du lycée : température, humidité et pression');
-  await nom.press('Enter');
-  await bouton(page, TEXTES.exempleEssayer).click();
-  const phrase = page.locator('.apercu-etat');
-  await expect(phrase).toContainText('Programme en cours');
-  expect(await phrase.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(1);
+  await ouvrir(page, 700);
+  await code(page).fill('x = 1');
+  for (const bascule of [basculeGauche, basculeDroite]) {
+    await bascule(page).click();
+    await expect(dessus(page)).toHaveCount(1);
+    await bouton(page, TEXTES.nouveau).click();
+    await expect(dessus(page)).toHaveCount(0);
+    await expect(code(page)).toContainText('ecran');
+    await expect(code(page)).toBeFocused();
+  }
+  await basculeGauche(page).click();
+  await page.getByRole('navigation').getByRole('button', { name: TEXTES.ouvrir }).click();
+  await page.locator('.projet-ouvrir').last().click();
+  await expect(code(page)).toHaveText('x = 1');
+  await expect(dessus(page)).toHaveCount(0);
+  await expect(code(page)).toBeFocused();
+});
+
+for (const [depart, arrivee] of [
+  [1280, 700],
+  [700, 1280],
+]) {
+  test(`a file being named from ${depart} to ${arrivee} px keeps its dialog and its name`, async ({
+    page,
+  }) => {
+    await ouvrir(page, depart);
+    const ajouter = async () => {
+      if (depart === 700) await basculeGauche(page).click();
+      await bouton(page, TEXTES.ajouterFichier).click();
+    };
+    const nom = page.getByRole('textbox', { name: TEXTES.nomDuFichier });
+    await ajouter();
+    await nom.fill('aide.py');
+    await largeur(page, arrivee);
+    await expect(gauche(page)).toHaveCount(arrivee === 700 ? 0 : 1);
+    await expect(nom).toHaveValue('aide.py');
+    await expect(nom).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(onglet(page, 'aide.py')).toHaveAttribute('aria-selected', 'true');
+    await expect(code(page)).toBeFocused();
+
+    // Cancelled: the button that opened it is gone, the shortcuts still answer.
+    await largeur(page, depart);
+    await ajouter();
+    await largeur(page, arrivee);
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await page.keyboard.press('Control+b');
+    await expect(gauche(page)).toHaveCount(arrivee === 700 ? 1 : 0);
+  });
+}
+
+test('a file of the board about to be deleted keeps its question in a narrower window', async ({
+  page,
+}) => {
+  await installerFausseCarte(page, { fichiers: { 'mesures.csv': '1;2' } });
+  await ouvrir(page, 1280);
+  await bouton(page, TEXTES.carteLire).click();
+  await bouton(page, TEXTES.carteNom.supprimer('mesures.csv')).click();
+  await largeur(page, 700);
+  const question = page.getByRole('dialog', { name: TEXTES.carteConfirmerTitre });
+  await question.getByRole('button', { name: TEXTES.supprimer }).click();
+  await expect(question).toHaveCount(0);
+  await expect(page.locator('.messages-carte')).toContainText(TEXTES.carteSupprime('mesures.csv'));
+  expect(await page.evaluate(() => window.__carte.fichiers())).toEqual({});
+});
+
+test('1000 px: the left panel toggled closes the right one, open over the code', async ({
+  page,
+}) => {
+  await ouvrir(page, 1000);
+  await basculeDroite(page).click();
+  await basculeGauche(page).click();
+  await expect(dessus(page)).toHaveCount(0);
+  await expect(gauche(page)).toHaveCount(0);
+  await expect(basculeGauche(page)).toBeFocused();
+  expect(await stockees(page)).toMatchObject({ gauche: false, droite: true });
+  await basculeDroite(page).click();
+  await page.keyboard.press('Control+b');
+  await expect(dessus(page)).toHaveCount(0);
+  await expect(gauche(page)).toBeVisible();
+  await expect(basculeGauche(page)).toBeFocused();
 });
 
 test('700 px: nothing of the curves shows through an open panel', async ({ page }) => {

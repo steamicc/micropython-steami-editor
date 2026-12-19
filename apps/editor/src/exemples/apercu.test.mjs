@@ -1,13 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { TEXTES } from '../textes/fr.mjs';
-import {
-  avertissementBref,
-  avisCopie,
-  phraseEnCours,
-  projetApercu,
-  refusEssai,
-} from './apercu.mjs';
+import { avertissementBref, avisCopie, projetApercu, refusEssai } from './apercu.mjs';
 
 const FICHIERS = [{ nom: 'main.py', contenu: 'x = 1' }];
 
@@ -69,10 +63,4 @@ test('what must be known before a try has a short form, for each reason', () => 
   }
   assert.equal(avertissementBref({ revisions: ['V1a', 'V1b'] }), 'Carte V1a ou V1b seulement');
   assert.equal(avertissementBref({}), null);
-});
-
-test('the sentence of a run names the project, unless its name would cut the end', () => {
-  assert.equal(phraseEnCours('Sans titre'), TEXTES.exempleEnCours('Sans titre'));
-  const long = 'Station météo du lycée : température, humidité et pression';
-  assert.equal(phraseEnCours(long), TEXTES.exempleEnCoursBref);
 });

@@ -4,7 +4,7 @@ import { Editeur } from '../code/Editeur.jsx';
 import { Onglets } from '../code/Onglets.jsx';
 import { FICHIER_PRINCIPAL } from '../projet/projet.mjs';
 import { TEXTES } from '../textes/fr.mjs';
-import { avertissementBref, phraseEnCours, projetApercu, refusEssai } from './apercu.mjs';
+import { avertissementBref, projetApercu, refusEssai } from './apercu.mjs';
 import { ErreurExemples } from './ErreurExemples.jsx';
 import { ajusterHauteur } from './hauteur.mjs';
 
@@ -167,7 +167,13 @@ export function Apercu({
           </div>
           {/* Always there: a live region added with its text is not announced. */}
           <p className="apercu-etat" role="status">
-            {enCours && phraseEnCours(nomProjet)}
+            {enCours && (
+              <span className="apercu-phrase">
+                <span>{TEXTES.exempleEnCours.avant}</span>
+                <span className="apercu-phrase-nom">{nomProjet}</span>
+                <span>{TEXTES.exempleEnCours.apres}</span>
+              </span>
+            )}
           </p>
         </div>
       </div>

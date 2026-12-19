@@ -19,11 +19,12 @@ export function aSaPlace(largeur, panneau) {
   return A_SA_PLACE[panneau](largeur);
 }
 
-// dessus: the panel opened over the code ('gauche', 'droite'), or null. Gives
-// 'cote' (beside the code), 'dessus' (over it) or 'masque' for each side panel.
-export function placer({ largeur, prefs, dessus }) {
+// libres: { gauche, droite }, from aSaPlace; dessus: the panel opened over the code
+// ('gauche', 'droite'), or null. Gives 'cote' (beside the code), 'dessus' (over it)
+// or 'masque' for each side panel.
+export function placer({ libres, prefs, dessus }) {
   const place = (panneau) => {
-    if (aSaPlace(largeur, panneau)) return prefs[panneau] ? 'cote' : 'masque';
+    if (libres[panneau]) return prefs[panneau] ? 'cote' : 'masque';
     return dessus === panneau ? 'dessus' : 'masque';
   };
   return { gauche: place('gauche'), droite: place('droite') };

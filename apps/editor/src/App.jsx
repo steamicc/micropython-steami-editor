@@ -12,8 +12,8 @@ import {
   lirePreferences,
   montrerOngletGauche,
 } from './disposition/preferences.mjs';
-import { aSaPlace, placer } from './disposition/places.mjs';
-import { largeurFenetre, useLargeur } from './disposition/useLargeur.js';
+import { placer } from './disposition/places.mjs';
+import { aSaPlaceIci, useLibres } from './disposition/useLibres.js';
 import { ActionsProjet } from './projet/ActionsProjet.jsx';
 import { BoutonsCarte } from './carte/BoutonsCarte.jsx';
 import { Console } from './carte/Console.jsx';
@@ -25,6 +25,7 @@ import { etatBoutons, programmeTourne, statutBandeau } from './carte/essai.mjs';
 import { projetDepuisCarte } from './carte/fichiersCarte.mjs';
 import { URLS, useCarte } from './carte/useCarte.js';
 import { Avis } from './code/Avis.jsx';
+import { DialoguesFichiers } from './code/DialoguesFichiers.jsx';
 import { Editeur } from './code/Editeur.jsx';
 import { ID_VOLET_CODE, Onglets, idOnglet } from './code/Onglets.jsx';
 import { PanneauFichiers } from './code/PanneauFichiers.jsx';
@@ -65,7 +66,7 @@ const SELECTEUR_ENTREE = '[role="tab"][aria-selected="true"], button:not(:disabl
 // The tab shown for the example of the address. In a narrow window the left panel
 // stays folded, as it would cover the preview, and its preference does not change.
 const preferencesDemande = (prefs) =>
-  aSaPlace(largeurFenetre(), 'gauche')
+  aSaPlaceIci('gauche')
     ? montrerOngletGauche(prefs, 'exemples')
     : choisirOngletGauche(prefs, 'exemples');
 
@@ -117,10 +118,10 @@ function VueEditeur({ etatProjet, vus, onVus }) {
   });
   // The side panel opened over the code for lack of room, or null: never stored.
   // Forgotten as soon as it has its room again, its preference decides then.
-  const largeur = useLargeur();
+  const libres = useLibres();
   const [dessus, setDessus] = useState(null);
-  if (dessus && aSaPlace(largeur, dessus)) setDessus(null);
-  const places = placer({ largeur, prefs, dessus });
+  if (dessus && libres[dessus]) setDessus(null);
+  const places = placer({ libres, prefs, dessus });
   const visibles = {
     gauche: places.gauche !== 'masque',
     bas: prefs.bas,
@@ -199,6 +200,16 @@ function VueEditeur({ etatProjet, vus, onVus }) {
   // The file shown is kept here too: hiding a panel must not change it.
   const [fichierChoisi, setFichierChoisi] = useState(FICHIER_PRINCIPAL);
   const [renommage, setRenommage] = useState(null);
+  // The dialog of the Fichiers tab: see DialoguesFichiers.
+  const [dialogue, setDialogue] = useState(null);
+  // The question goes with the file or the board: the next board could be another
+  // one, with a file of that name too.
+  if (
+    dialogue?.type === 'suppressionCarte' &&
+    !etatSession.flash?.liste.some((f) => f.nom === dialogue.nom)
+  ) {
+    setDialogue(null);
+  }
   const [focusDemande, setFocusDemande] = useState(null);
   const editeur = useRef(null);
   // Nothing typed would be saved when the project is read-only or in conflict.
@@ -265,11 +276,12 @@ function VueEditeur({ etatProjet, vus, onVus }) {
   // Hiding the panel that holds the focus, from its button or with a narrower
   // window, drops it on <body>, outside the container that listens to the
   // shortcuts: take it back.
-  useEffect(() => {
+  function reprendreFocus() {
     const racineEl = racine.current;
-    if (racineEl && !racineEl.contains(document.activeElement)) {
-      racineEl.focus();
-    }
+    if (racineEl && !racineEl.contains(document.activeElement)) racineEl.focus();
+  }
+  useEffect(() => {
+    reprendreFocus();
   }, [prefs, places.gauche, places.droite]);
 
   // The message of an unreadable link, or of the files a link brought and the
@@ -334,20 +346,22 @@ function VueEditeur({ etatProjet, vus, onVus }) {
   // take it back once the new project is shown.
   const idProjet = projet?.id;
   // Another project comes on screen (New, Open, a link...), not the first one of the
-  // page: it takes the place of the preview.
+  // page: it takes the place of the preview, and of a panel over the code.
   const [idVu, setIdVu] = useState(null);
   if (idProjet && idProjet !== idVu) {
     setIdVu(idProjet);
-    if (idVu !== null) exemples.fermer();
+    if (idVu !== null) {
+      exemples.fermer();
+      if (dessus) {
+        setDessus(null);
+        setFocusDemande({ cible: 'editeur' });
+      }
+    }
   }
   useEffect(() => {
     if (!idProjet) return undefined;
-    const reprendre = () => {
-      const racineEl = racine.current;
-      if (racineEl && !racineEl.contains(document.activeElement)) racineEl.focus();
-    };
-    reprendre();
-    const image = requestAnimationFrame(reprendre);
+    reprendreFocus();
+    const image = requestAnimationFrame(reprendreFocus);
     return () => cancelAnimationFrame(image);
   }, [idProjet]);
 
@@ -362,27 +376,36 @@ function VueEditeur({ etatProjet, vus, onVus }) {
   }
 
   // Nothing when no panel is over the code: the focus stays where it is.
-  function fermerDessus(cible) {
+  function fermerDessus(cible, panneau = dessusVu.current) {
     if (!dessusVu.current) return;
     setDessus(null);
-    setFocusDemande({ cible, panneau: dessusVu.current });
+    setFocusDemande({ cible, panneau });
   }
 
   // From a button of the header or a shortcut. Without its room, the panel opens
-  // over the code and the preference does not change.
+  // over the code and the preference does not change. The left panel beside the
+  // code takes the place of the right one over it.
   function basculerPanneau(panneau) {
-    if (aSaPlace(largeur, panneau)) changer(basculer(prefs, panneau));
-    else if (dessus === panneau) fermerDessus('bascule');
+    if (panneau === 'bas') changer(basculer(prefs, panneau));
+    else if (libres[panneau]) {
+      changer(basculer(prefs, panneau));
+      fermerDessus('bascule', panneau);
+    } else if (dessus === panneau) fermerDessus('bascule');
     else ouvrirDessus(panneau);
   }
 
   // For a message that names what a hidden panel shows.
   function montrerPanneau(panneau, suivantes = prefs) {
-    const place = aSaPlace(largeur, panneau);
-    if (place || suivantes !== prefs) {
-      changer(place ? { ...suivantes, [panneau]: true } : suivantes);
+    if (libres[panneau]) {
+      changer({ ...suivantes, [panneau]: true });
+      if (dessus) {
+        setDessus(null);
+        setFocusDemande({ cible: 'bascule', panneau });
+      }
+      return;
     }
-    if (!place) ouvrirDessus(panneau);
+    if (suivantes !== prefs) changer(suivantes);
+    ouvrirDessus(panneau);
   }
 
   function montrerAvecOnglet(onglet) {
@@ -465,6 +488,16 @@ function VueEditeur({ etatProjet, vus, onVus }) {
     setFocusDemande({ cible });
   }
 
+  // Added or renamed: the focus goes to the code. Deleted: to the active tab, as the
+  // button is gone. Otherwise it is back on the button, unless its panel folded
+  // meanwhile.
+  function fermerDialogue(reussi) {
+    const type = dialogue?.type;
+    setDialogue(null);
+    if (reussi !== true || type === 'suppressionCarte') setFocusDemande({ cible: 'perdu' });
+    else rendreFocus(type === 'suppression' ? 'onglet' : 'editeur');
+  }
+
   function voirLigne(cible) {
     setFichierChoisi(cible.fichier);
     setLigneVue((vue) => ({ lien: cible, jeton: (vue?.jeton ?? 0) + 1 }));
@@ -476,6 +509,7 @@ function VueEditeur({ etatProjet, vus, onVus }) {
     const { cible, panneau } = focusDemande;
     if (cible === 'editeur') editeur.current?.focus();
     else if (cible === 'apercu') vueApercu.current?.focus();
+    else if (cible === 'perdu') reprendreFocus();
     else if (cible === 'bascule') document.getElementById(idBascule(panneau))?.focus();
     else if (cible === 'dessus') {
       const zone = panneauDessus.current;
@@ -658,10 +692,7 @@ function VueEditeur({ etatProjet, vus, onVus }) {
                       actif={apercu ? null : nomActif}
                       lectureSeule={figee}
                       onChoisir={voirFichier}
-                      onAjouter={ajouter}
-                      onRenommer={renommer}
-                      onSupprimer={supprimer}
-                      onRendreFocus={rendreFocus}
+                      onDialogue={setDialogue}
                     />
                   )}
                   {webusb && (
@@ -674,7 +705,7 @@ function VueEditeur({ etatProjet, vus, onVus }) {
                       onOuvrir={ouvrirDeLaCarte}
                       onTelecharger={telechargerDeLaCarte}
                       onToutTelecharger={toutTelecharger}
-                      onSupprimer={liaison.fichiers.supprimer}
+                      onSupprimer={(nom) => setDialogue({ type: 'suppressionCarte', nom })}
                     />
                   )}
                 </>
@@ -793,6 +824,14 @@ function VueEditeur({ etatProjet, vus, onVus }) {
           }
         />
       </div>
+      <DialoguesFichiers
+        dialogue={dialogue}
+        onAjouter={ajouter}
+        onRenommer={renommer}
+        onSupprimer={supprimer}
+        onSupprimerDeLaCarte={liaison.fichiers.supprimer}
+        onFermer={fermerDialogue}
+      />
       <Encart encart={etatSession.encart} repl={liaison.repl} onRepondre={liaison.repondre} />
       <footer className="pied">
         {TEXTES.pied} · {TEXTES.versionEditeur} {__VERSION_EDITEUR__} · {TEXTES.versionPreliminaire}

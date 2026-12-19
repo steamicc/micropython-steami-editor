@@ -4,7 +4,7 @@ import { LARGEUR_DROITE, LARGEUR_GAUCHE, aSaPlace, placer } from './places.mjs';
 
 const places = (largeur, prefs = {}, dessus = null) => {
   const { gauche, droite } = placer({
-    largeur,
+    libres: { gauche: aSaPlace(largeur, 'gauche'), droite: aSaPlace(largeur, 'droite') },
     prefs: { gauche: true, droite: true, ...prefs },
     dessus,
   });

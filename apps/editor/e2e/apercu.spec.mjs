@@ -18,6 +18,7 @@ const apercu = (page, exemple) => page.getByRole('region', { name: exemple.titre
 const codeApercu = (page) => page.locator('.apercu .cm-content');
 const codeProjet = (page) => page.locator('.editeur-projet .cm-content');
 const sortie = (page) => page.getByRole('region', { name: TEXTES.consoleSortie });
+const enCours = (nom) => `${TEXTES.exempleEnCours.avant}${nom}${TEXTES.exempleEnCours.apres}`;
 const journal = (page) => page.evaluate(() => window.__carte.journal);
 const enregistre = (page) =>
   expect(page.locator('header')).toContainText(TEXTES.enregistreNavigateur);
@@ -259,11 +260,11 @@ test.describe('on the simulated board', () => {
     await codeProjet(page).fill("print('le mien')");
     await choisir(page, MONTRE);
     await bouton(page, TEXTES.exempleEssayer).click();
-    await expect(page.locator('.apercu')).toContainText(TEXTES.exempleEnCours('Sans titre'));
+    await expect(page.locator('.apercu')).toContainText(enCours('Sans titre'));
     expect((await journal(page)).codes).toEqual([principal.contenu]);
     await bouton(page, TEXTES.arreter).click();
     await expect(page.getByText('Programme arrêté.')).toBeVisible();
-    await expect(page.locator('.apercu')).not.toContainText(TEXTES.exempleEnCours('Sans titre'));
+    await expect(page.locator('.apercu')).not.toContainText(enCours('Sans titre'));
     await bouton(page, TEXTES.exempleFermer).click();
     await expect(codeProjet(page)).toHaveText("print('le mien')");
     await nombreDeProjets(page, 1);

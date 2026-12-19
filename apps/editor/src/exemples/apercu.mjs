@@ -26,13 +26,6 @@ export function avertissementBref({ essai, revisions }) {
   return revisions ? TEXTES.exempleAvertissementBref(revisions) : null;
 }
 
-// On one line where the panel is low: a longer name would cut the end.
-const NOM_COURT = 20;
-
-// While the example runs: the project, named, is left as it is.
-export const phraseEnCours = (nom) =>
-  nom.length > NOM_COURT ? TEXTES.exempleEnCoursBref : TEXTES.exempleEnCours(nom);
-
 // The message after a copy. quitte: the id of the project left; projets: those of
 // the browser. Left without being saved, it may not be one of them.
 export function avisCopie({ nom, quitte, projets, revenir }) {

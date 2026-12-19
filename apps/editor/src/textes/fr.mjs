@@ -230,6 +230,8 @@ export const TEXTES = {
     'Il est aussi possible de continuer avec le MicroPython de la carte, sans réinstaller ni rien effacer : certains modules risquent alors de manquer ou de se comporter différemment.',
   firmwareAncien:
     'MicroPython de la carte plus ancien que celui de l’éditeur : certains modules peuvent manquer ou se comporter différemment. Pour le mettre à jour, déconnecter puis reconnecter la carte, et cliquer sur « Essayer ».',
+  // Next to the button that shows the panel of the board, where the rest is said.
+  firmwareAncienBref: 'MicroPython ancien sur la carte : la reconnecter.',
   avertissementsCarte: {
     daplink: 'Le DAPLink de cette carte est à mettre à jour.',
     'pile-radio': 'La pile radio de cette carte est à installer.',
@@ -433,7 +435,7 @@ export const TEXTES = {
   panneauFichiers: 'Fichiers et exemples',
   afficherFichiers: 'Afficher les fichiers',
   afficherExemples: 'Afficher les exemples',
-  afficherCarte: 'Afficher le panneau de la carte',
+  afficherCarte: 'Afficher la carte',
   ongletFichiers: 'Fichiers',
   ongletExemples: 'Exemples',
   editeur: 'Éditeur',
@@ -498,9 +500,11 @@ export const TEXTES = {
   exempleSansEssaiAutreBref: 'Essai direct impossible',
   // For screen readers, when the preview opens.
   exempleAnnonce: (titre) => `Aperçu de l’exemple « ${titre} » ouvert.`,
-  exempleEnCours: (nom) => `Programme en cours sur la carte. Le projet « ${nom} » n’a pas changé.`,
-  // Without the name of the project, when it is long.
-  exempleEnCoursBref: 'Programme en cours sur la carte. Le projet ouvert n’a pas changé.',
+  // Around the name of the project, which alone is cut when there is no room.
+  exempleEnCours: {
+    avant: 'Programme en cours sur la carte. Le projet « ',
+    apres: ' » n’a pas changé.',
+  },
   exempleOnglets: 'Fichiers de l’exemple',
   exempleLectureSeule: 'Aperçu en lecture seule',
   exempleChargement: 'Chargement de l’exemple…',

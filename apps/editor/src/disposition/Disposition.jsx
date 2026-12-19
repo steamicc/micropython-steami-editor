@@ -5,6 +5,8 @@ import { TEXTES } from '../textes/fr.mjs';
 
 const MIN = `${TAILLE_MIN}%`;
 const MAX = `${TAILLE_MAX}%`;
+// In pixels: the actions of the files next to their names, whole.
+const GAUCHE = 260;
 
 // In pixels: lines of text, whatever the screen. 3 lines of output, with a field
 // of 6; or 8 with a field of one.
@@ -117,7 +119,7 @@ export function Disposition({
               id="gauche"
               className="panneau"
               defaultSize={`${prefs.tailles.gauche}%`}
-              minSize={MIN}
+              minSize={GAUCHE}
               maxSize={MAX}
             >
               {gauche}
