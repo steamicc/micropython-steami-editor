@@ -200,6 +200,8 @@ export const TEXTES = {
   carteConfirmerTitre: 'Supprimer un fichier de la carte',
   carteConfirmer: (nom) =>
     `Supprimer ${nom} de la carte ? Cette action ne peut pas être annulée. Le projet ouvert dans l’éditeur ne change pas.`,
+  carteConfirmerDemarrage:
+    'Attention : la carte exécute boot.py à chaque démarrage, avant main.py. Les réglages de la carte qu’il contient seront perdus ; sans lui, elle démarre avec ses réglages par défaut.',
   carteFichierBinaire: (nom) =>
     `${nom} n’est pas un fichier texte lisible par l’éditeur : le télécharger à la place.`,
   carteFichierNom: (nom) =>
@@ -260,7 +262,9 @@ export const TEXTES = {
   consoleSortie: 'Sortie du programme',
   consoleEffacer: 'Effacer',
   consoleEffacerNom: 'Effacer la console',
-  consoleVide: 'La sortie du programme s’affiche ici. Cliquer sur « Essayer » pour le lancer.',
+  // bouton: the one on the screen, not the same above a project and an example.
+  consoleVide: (bouton) =>
+    `La sortie du programme s’affiche ici. Cliquer sur « ${bouton} » pour le lancer.`,
   saisieEtiquette: 'Commande Python pour la carte',
   // Keys: what the line waits for.
   saisieAide: {

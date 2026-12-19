@@ -21,6 +21,7 @@ const MARGE_PX = 8;
 export function Console({
   generation,
   enCours,
+  essayer,
   onEffacer,
   saisie,
   erreur = null,
@@ -84,7 +85,11 @@ export function Console({
           else if (remonte && !fige) setArret({ generation, sortie, traceback });
         }}
       >
-        {vide && !enCours ? <span className="console-vide">{TEXTES.consoleVide}</span> : sortie}
+        {vide && !enCours ? (
+          <span className="console-vide">{TEXTES.consoleVide(essayer)}</span>
+        ) : (
+          sortie
+        )}
         {traceback && <span className="console-erreur">{texteConsole(traceback)}</span>}
       </pre>
       <Saisie {...saisie} />

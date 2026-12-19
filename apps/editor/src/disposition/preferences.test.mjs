@@ -33,6 +33,7 @@ test('defaults: three visible panels, the console at its own size and shown', ()
     tailles: { gauche: 22, bas: null, droite: 26 },
     ongletBas: 'console',
     ongletGauche: 'fichiers',
+    aideEssayer: true,
   });
 });
 
@@ -78,6 +79,7 @@ test('write then read round-trips', () => {
     tailles: { gauche: 30, bas: 40, droite: 15 },
     ongletBas: 'courbes',
     ongletGauche: 'exemples',
+    aideEssayer: false,
   };
   ecrirePreferences(prefs, stockage);
   assert.deepEqual(lirePreferences(stockage), prefs);
@@ -168,6 +170,17 @@ test('the tab of the left panel is read and kept; the files otherwise', () => {
   assert.equal(lire({ ongletGauche: 3 }), 'fichiers');
   // Saved before this tab.
   assert.equal(lire({ gauche: false, ongletBas: 'courbes' }), 'fichiers');
+});
+
+test('the help on Essayer is unfolded until the student folds it', () => {
+  const lire = (contenu) =>
+    lirePreferences(
+      stockageFactice({ [CLE_PREFERENCES]: JSON.stringify({ version: 1, ...contenu }) }),
+    ).aideEssayer;
+  assert.equal(lire({ aideEssayer: false }), false);
+  assert.equal(lire({ aideEssayer: true }), true);
+  assert.equal(lire({ aideEssayer: 'non' }), true);
+  assert.equal(lire({ gauche: false }), true); // saved before
 });
 
 test('choisirOngletGauche changes the tab without touching the original, and refuses another', () => {
