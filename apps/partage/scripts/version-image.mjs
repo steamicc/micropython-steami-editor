@@ -5,8 +5,9 @@ import { realpathSync } from 'node:fs';
 import { text } from 'node:stream/consumers';
 import { fileURLToPath } from 'node:url';
 
-// N is one more than the highest of the month: a lower number that is free was
-// published, then erased, and must not name another image.
+// N is one more than the highest of the month, so that a hole left below it by an
+// erased version is never filled. Only holes are protected: if the highest version
+// itself is erased, its number is given again.
 export function prochaineVersion(mois, etiquettes) {
   if (!/^\d{4}\.\d{2}$/.test(mois)) throw new Error('mois AAAA.MM attendu');
   const numeros = etiquettes

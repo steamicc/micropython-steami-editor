@@ -70,6 +70,7 @@ jobs:
             fi
             echo "No package yet: first publication."
             : > "$tags"
+            echo "premiere=oui" >> "$GITHUB_OUTPUT"
           fi
           version="$(node apps/partage/scripts/version-image.mjs "$(date -u +%Y.%m)" < "$tags")"
           echo "Version: $version"
@@ -89,15 +90,27 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
         run: apps/partage/scripts/essai-image.sh "$IMAGE:$VERSION"
 
-      # Only this tag, only after the try-out, and never over an existing one.
+      # Only this tag, only after the try-out, and never over an existing one: the
+      # registry must say that the tag is unknown, or "denied" when the API found no
+      # package. Any other answer stops the job.
       - name: Push the image
         env:
           VERSION: ${{ steps.version.outputs.version }}
+          PREMIERE: ${{ steps.version.outputs.premiere }}
         run: |
-          if docker manifest inspect "$IMAGE:$VERSION" > /dev/null 2>&1; then
+          if reponse="$(docker manifest inspect "$IMAGE:$VERSION" 2>&1)"; then
             echo "::error::$IMAGE:$VERSION already exists: nothing is pushed."
             exit 1
           fi
+          case "$PREMIERE:$reponse" in
+            *'manifest unknown'*) ;;
+            oui:*denied*) ;;
+            *)
+              echo "$reponse"
+              echo "::error::Cannot tell whether $IMAGE:$VERSION exists: nothing is pushed."
+              exit 1
+              ;;
+          esac
           docker push "$IMAGE:$VERSION"
 
       - name: Summary
