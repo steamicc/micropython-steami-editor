@@ -411,13 +411,81 @@ test('an address over its creation rate is refused before its body', async (t) =
   assert.match(recu.texte, /^HTTP\/1\.1 429 /);
 });
 
-test('requests queued on one connection give their places back when it closes', async (t) => {
+// Store whose reads wait until `repondre` or `echouer` is called.
+function creerStockageLent() {
+  const attentes = [];
+  return {
+    attentes,
+    stockage: {
+      lire: () => new Promise((repondre, echouer) => attentes.push({ repondre, echouer })),
+    },
+  };
+}
+
+const requeteGet = `GET /v1/copies/${ID} HTTP/1.1\r\nHost: x\r\n\r\n`;
+
+test('a client that leaves keeps its place until the store has answered', async (t) => {
+  const places = creerPlaces({ total: 1, parAdresse: 1 });
+  const { stockage, attentes } = creerStockageLent();
+  const { port, serveur, lire } = await monter(t, { places, stockage });
+  for (const issue of ['repondre', 'echouer']) {
+    const reponseFermee = new Promise((suite) => {
+      serveur.once('request', (_, reponse) => reponse.once('close', suite));
+    });
+    const { prise } = await connexion(t, port);
+    prise.write(requeteGet);
+    await jusqua(() => attentes.length === 1);
+    prise.destroy();
+    await reponseFermee;
+    await new Promise(setImmediate);
+    assert.equal(places.occupees(), 1);
+    assert.equal((await lire()).status, 429);
+    assert.equal(attentes.length, 1);
+    attentes.pop()[issue](null);
+    await jusqua(() => places.occupees() === 0);
+  }
+});
+
+test('the place is kept while the answer is being sent, after the work', async (t) => {
   const places = creerPlaces();
-  const stockage = { lire: () => new Promise(() => {}) };
+  const { port, ranger } = await monter(t, { places });
+  await ranger(new Uint8Array(MAX));
+  await jusqua(() => places.occupees() === 0);
+  const { prise, recu } = await connexion(t, port);
+  prise.pause();
+  prise.write(requeteGet.repeat(10));
+  await jusqua(() => places.occupees() > 0);
+  await new Promise((suite) => setTimeout(suite, 50));
+  assert.ok(places.occupees() > 0);
+  prise.resume();
+  await jusqua(() => places.occupees() === 0);
+  assert.ok(recu.texte.length > MAX);
+});
+
+test('requests queued on one connection give their places back when all is over', async (t) => {
+  const places = creerPlaces();
+  const { stockage, attentes } = creerStockageLent();
   const { port } = await monter(t, { places, stockage });
   const { prise } = await connexion(t, port);
-  prise.write(`GET /v1/copies/${ID} HTTP/1.1\r\nHost: x\r\n\r\n`.repeat(3));
-  await jusqua(() => places.occupees() === 3);
+  prise.write(requeteGet.repeat(3));
+  await jusqua(() => attentes.length === 3);
   prise.destroy();
+  attentes.pop().repondre(null);
+  await jusqua(() => places.occupees() === 2);
+  for (const { repondre } of attentes) repondre(null);
+  await jusqua(() => places.occupees() === 0);
+});
+
+test('a read whose client is already gone does not call the store', async (t) => {
+  const places = creerPlaces();
+  const { stockage, attentes } = creerStockageLent();
+  const { port, serveur } = await monter(t, { places, stockage });
+  let traitee = false;
+  serveur.prependOnceListener('request', (requete) => requete.socket.destroy());
+  serveur.on('request', () => (traitee = true));
+  const { prise } = await connexion(t, port);
+  prise.write(requeteGet);
+  await jusqua(() => traitee);
+  assert.equal(attentes.length, 0);
   await jusqua(() => places.occupees() === 0);
 });

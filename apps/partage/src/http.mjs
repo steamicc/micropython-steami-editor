@@ -115,6 +115,8 @@ export function creerServeur({
   }
 
   async function lire(requete, id) {
+    // Client already gone: nobody to read for.
+    if (requete.socket.destroyed) return null;
     const refus = limites.lecture(adresseClient(requete));
     return refus ? { code: refus } : copies.lire(id);
   }
@@ -125,14 +127,6 @@ export function creerServeur({
     if (!jeton || jeton !== jeton.toLowerCase()) return { code: 403 };
     const refus = limites.lecture(adresseClient(requete));
     return refus ? { code: refus } : copies.supprimer(id, jeton);
-  }
-
-  // Takes a place until the answer is sent or the connection closes ('close'
-  // covers both, once). Returns the code of a refusal, or undefined.
-  function prendrePlace(requete, reponse) {
-    const { refus, rendre } = places.prendre(cleAdresse(adresseClient(requete)));
-    if (!refus) reponse.once('close', rendre);
-    return refus;
   }
 
   const METHODES = { GET: lire, PUT: ranger, DELETE: supprimer };
@@ -147,8 +141,21 @@ export function creerServeur({
       reponse.setHeader('Allow', 'GET, OPTIONS');
       return { code: 405 };
     }
-    const refus = prendrePlace(requete, reponse);
+    const { refus, rendre } = places.prendre(cleAdresse(adresseClient(requete)));
     if (refus) return { code: refus };
+    const fermee = new Promise((suite) => reponse.once('close', suite));
+    try {
+      return await traiterCopie(requete, reponse, chemin);
+    } finally {
+      // Given back once the work is over AND the answer is sent or its connection
+      // closed: a store call goes on, with its buffer, after the client has left.
+      // It always ends (10 s timeout of stockageS3.mjs), so no place is lost.
+      fermee.then(rendre);
+    }
+  }
+
+  async function traiterCopie(requete, reponse, chemin) {
+    const { method } = requete;
     const id = chemin.match(/^\/v1\/copies\/([^/]*)$/)?.[1];
     if (id === undefined) return { code: 404 };
     if (!Object.hasOwn(METHODES, method)) {

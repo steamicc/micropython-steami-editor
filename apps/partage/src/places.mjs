@@ -1,7 +1,10 @@
-// Places of the requests in progress. They bound the memory and the connections
-// that clients can hold without finishing anything (256 MB instance, 1 MiB each).
-const PLACES_SERVICE = 80;
-const PLACES_ADRESSE = 40;
+// Places of the requests in progress. They bound the memory that clients can hold
+// without finishing anything, in an instance of 256 MB. Each can hold a body or a
+// copy of 1 MiB, which costs about 3 MiB in the process: with 50 places taken, it
+// was measured at 220 MB at most, 64 MB of them at rest. One address cannot take
+// them all.
+const PLACES_SERVICE = 50;
+const PLACES_ADRESSE = 30;
 
 export function creerPlaces({ total = PLACES_SERVICE, parAdresse = PLACES_ADRESSE } = {}) {
   // key of the address -> places taken (never 0)
