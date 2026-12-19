@@ -1689,3 +1689,71 @@ test('Arrêter pendant le téléchargement d’une bibliothèque : immédiat, sa
   assert.equal(journal.at(-1), EMPREINTES);
   assert.equal(session.etat.etape, 'fini');
 });
+
+// --- dependances donnée sous forme de fonction --------------------------------
+
+test('bibliothèques, fonction : appelée une fois, après la connexion, avant la carte', async () => {
+  const { journal, dependances } = preparer({ connectee: false });
+  const r = await essayer(
+    {
+      ...BLOC,
+      dependances: async () => {
+        journal.push('bibliotheques');
+        return [JACDAC()];
+      },
+    },
+    dependances,
+  );
+  assert.equal(r.fin, 'lance');
+  assert.equal(journal.filter((l) => l === 'bibliotheques').length, 1);
+  assert.equal(
+    journal.indexOf('bibliotheques'),
+    journal.findIndex((l) => /^connecter/.test(l)) + 1,
+  );
+  assert.deepEqual(
+    journal.filter((l) => l.startsWith('ecrireFichier /')),
+    ECRITURES,
+  );
+});
+
+test('bibliothèques, fonction : rien à installer (null), le programme part', async () => {
+  const { journal, dependances } = preparer();
+  const r = await essayer({ ...BLOC, dependances: async () => null }, dependances);
+  assert.equal(r.fin, 'lance');
+  assert.ok(!journal.includes(EMPREINTES));
+});
+
+for (const [cas, lire] of [
+  ['rejetée', async () => Promise.reject(new ErreurLecteur('Index illisible.'))],
+  [
+    'exception',
+    () => {
+      throw new ErreurLecteur('Index illisible.');
+    },
+  ],
+]) {
+  test(`bibliothèques, fonction ${cas} : son message, rien ne part vers la carte`, async () => {
+    const { journal, session, dependances } = preparer();
+    const r = await essayer({ ...BLOC, dependances: lire }, dependances);
+    assert.equal(r.fin, 'erreur');
+    assert.equal(session.etat.etape, 'fini');
+    assert.equal(session.etat.erreur, 'Index illisible.');
+    assert.deepEqual(journal, []);
+  });
+}
+
+test('bibliothèques, fonction : essai remplacé, ou carte partie, pendant son attente', async () => {
+  for (const [agir, fin] of [
+    [(p) => p.session.commencer('autre'), 'abandonne'],
+    [(p) => (p.carte.etat = { ...p.carte.etat, connectee: false }), 'deconnectee'],
+  ]) {
+    const p = preparer();
+    const attente = differee();
+    const essai = essayer({ ...BLOC, dependances: () => attente.promesse }, p.dependances);
+    await new Promise((r) => setImmediate(r));
+    agir(p);
+    attente.resoudre([JACDAC()]);
+    assert.equal((await essai).fin, fin);
+    assert.deepEqual(p.journal, []);
+  }
+});

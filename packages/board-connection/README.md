@@ -85,6 +85,12 @@ the next run writes what is missing. Nothing else in `/flash` is touched. Anothe
 board during the download (`deps.pileOccupee()` or `carte.etat.occupee`): the run then ends with
 `{ fin: 'prise' }` and `TEXTE_CARTE_PRISE`, and sends nothing more.
 
+`dependances` may also be an async function that resolves to this array (or `null`). It is called
+once, when the board is connected and before anything is sent to it: the host can read an index then,
+without delaying the choice of the USB board, which must follow the click. If it rejects, the run
+ends and nothing is sent; the message of an error named `ErreurLecteur` is shown as it is. The host sets the
+time limit of its own requests.
+
 `installerDependances(repl, dependances, { surEtape, surEcriture, continuer, libre })` (module `dependances`) does the
 same alone and resolves to `'a-jour'`, `'installees'` or `'arrete'`.
 
