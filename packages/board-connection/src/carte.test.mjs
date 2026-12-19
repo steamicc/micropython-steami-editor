@@ -70,6 +70,10 @@ class FauxDAPLink {
     // Commandes lancées pendant qu'une autre était en cours : DAP.js ne les
     // ordonne pas, elles se mélangeraient sur le câble USB.
     this.chevauchements = [];
+    // Le DAPLink coupe ses broches SWD à la fin d'un flash (swd_off), jusqu'au
+    // prochain DAP_Connect suivi d'une séquence de choix du protocole.
+    this.brochesSwd = true;
+    this.protocoleSwd = true;
     derniere = this;
   }
 
@@ -129,11 +133,19 @@ class FauxDAPLink {
     });
   }
 
-  send(code) {
+  send(code, donnees) {
     journal.push(`send 0x${code.toString(16)}`);
     return this.commande('send', async () => {
       if (pannes.send) throw new Error(pannes.send);
+      if (code === 2 && donnees?.[0] === 1) this.brochesSwd = true;
       return reponseVersion;
+    });
+  }
+
+  selectProtocol(protocole) {
+    journal.push(`protocole ${protocole}`);
+    return this.commande('protocole', async () => {
+      if (this.brochesSwd && protocole === 1) this.protocoleSwd = true;
     });
   }
 
@@ -155,6 +167,8 @@ class FauxDAPLink {
       for (const progression of etapesFlash) this.avancer(progression);
       if (attenteFlash) await retenue(attenteFlash);
       if (pannes.flash) throw new Error(pannes.flash);
+      this.brochesSwd = false;
+      this.protocoleSwd = false;
     });
   }
 
@@ -222,6 +236,7 @@ class FauxADI {
     journal.push(`lire dp ${registre}`);
     return this.proxy.commande('adi', async () => {
       if (pannes.adi) throw new Error(pannes.adi);
+      if (!this.proxy.protocoleSwd) throw new Error('Transfer response NO_ACK');
       return registre === 4 ? ctrlStat : 0;
     });
   }
@@ -1592,6 +1607,22 @@ test('reset du cœur : vrai si S_RESET_ST est levé dans DHCSR, puis le débogag
   ]);
   dhcsr = 0x00030000;
   assert.equal(await carte.lireResetCoeur(), false);
+  await quitter(t, desabonner);
+});
+
+test('reset du cœur : lu aussi après un flash, qui coupe le port SWD du DAPLink', async (t) => {
+  const desabonner = await demarrer(t);
+  await carte.televerser('A', bin);
+  dhcsr = 1 << 25;
+  journal = [];
+  assert.equal(await carte.lireResetCoeur(), true);
+  assert.deepEqual(journal.slice(0, 4), ['lire dp 0', 'send 0x2', 'protocole 1', 'lire dp 0']);
+  // Port rouvert : la lecture suivante ne le rouvre pas.
+  dhcsr = 0;
+  journal = [];
+  assert.equal(await carte.lireResetCoeur(), false);
+  assert.ok(!journal.includes('send 0x2'));
+  assert.deepEqual(derniere.chevauchements, []);
   await quitter(t, desabonner);
 });
 

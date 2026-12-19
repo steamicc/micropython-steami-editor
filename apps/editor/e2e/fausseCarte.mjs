@@ -580,7 +580,11 @@ function simuler(options, creerFlash) {
         } else traiter(c.charCodeAt(0));
       }
     }
-    async send() {
+    async selectProtocol() {
+      swdCoupe = false;
+    }
+    async send(code) {
+      if (code === 2) return new DataView(Uint8Array.of(2, 1).buffer);
       if (etat.daplinkAncien) return new DataView(new ArrayBuffer(64));
       const reponse = new DataView(new ArrayBuffer(64));
       [0x9f, ...encodeur.encode('STM1')].forEach((o, i) => reponse.setUint8(i, o));
@@ -607,6 +611,7 @@ function simuler(options, creerFlash) {
         await new Promise((r) => setTimeout(r, etat.dureeFlash / 3));
       }
       journal.flashs.push(donnees.byteLength);
+      swdCoupe = true;
       Object.assign(etat, { muette: false, version: etat.epinglee });
       flash.vider();
       clearInterval(boucle);
@@ -622,9 +627,12 @@ function simuler(options, creerFlash) {
   // The debug unit of the core, read by SWD (carte.lireResetCoeur): its reset
   // flag is sticky, and cleared by its read.
   let resetCoeur = false;
+  // The DAPLink turns its SWD pins off at the end of a flash.
+  let swdCoupe = false;
   class ADI {
     async readDP(registre) {
       if (!branchee) throw new Error('transferIn: the device was disconnected');
+      if (swdCoupe) throw new Error('Transfer response NO_ACK');
       return registre === 4 ? 0xf0000000 : 0;
     }
     async writeDP() {}
