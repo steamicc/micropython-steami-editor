@@ -1400,8 +1400,8 @@ export const FICHES = [
     {
       nom: 'Poser une question',
       phrase: 'Attend une réponse dans la console, avec input().',
-      detail: 'La réponse est un texte : la transformer avec int() pour faire un calcul.',
-      extrait: "prenom = input('Prénom ? ')\nprint('Bonjour', prenom)",
+      detail: 'La réponse est un texte : int() la transforme en nombre pour faire un calcul.',
+      extrait: "age = int(input('Âge ? '))\nprint('Dans un an :', age + 1, 'ans')",
     },
   ]),
   base('nombres', 'Nombres et hasard', 'Calculer et tirer au sort.', [
