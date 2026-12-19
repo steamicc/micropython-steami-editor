@@ -1,6 +1,6 @@
 {
-  "adresse": null,
-  "responsable": null,
-  "contact": null,
-  "joursJournaux": null
+  "adresse": "https://partage.steami.cc",
+  "responsable": "STeaMi Educational Foundation",
+  "contact": "contact@steami.cc",
+  "joursJournaux": 1
 }

@@ -153,8 +153,8 @@ Without the link nothing can be read or found.
 
 ## Opening the service
 
-Steps 1 to 14 were done on 2026-12-19: the service runs, but the editor does not use it yet (steps 15 to
-17). The whole list stays here to open the service again elsewhere: each step needs an explicit agreement
+The service was opened on 2026-12-19, before the opinion of the DPO (step 15), which is still to come.
+The whole list stays here to open the service again elsewhere: each step needs an explicit agreement
 (account, spending, DNS). The editor is opened last, once the service has been tried and the information
 page is final. In this order:
 
