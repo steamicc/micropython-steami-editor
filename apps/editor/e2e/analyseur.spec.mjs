@@ -290,10 +290,37 @@ test('the small panel of a 1100 x 800 window shows the diagrams without scrollin
   await reglages.click();
   await expect(reglages).toHaveAttribute('aria-expanded', 'true');
   await expect(frequence).toBeVisible();
-  // A high panel shows them without folding.
+  // In a high panel too: the room goes to the diagrams.
   await reglages.click();
   await page.setViewportSize({ width: 1400, height: 1600 });
-  await expect(frequence).toBeVisible();
-  await expect(reglages).toBeHidden();
-  await expect(page.getByText(TEXTES.analyseurTension)).toBeVisible();
+  await expect(reglages).toBeVisible();
+  await expect(frequence).toBeHidden();
+  await expect(page.getByText(TEXTES.analyseurTensionBreve)).toBeVisible();
 });
+
+for (const width of [1280, 1000, 700]) {
+  test(`${width} px: the warning, the settings and Capturer in view without scrolling`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await ouvrir(page);
+    const vues = [
+      page.getByText(TEXTES.analyseurTension),
+      cases(page).last(),
+      page.getByLabel(TEXTES.analyseurFrequence),
+      page.getByLabel(TEXTES.analyseurDeclenchement),
+      bouton(page, TEXTES.analyseurCapturer),
+    ];
+    for (const vue of vues) await expect(vue).toBeInViewport({ ratio: 1 });
+    // After a capture, the tools hold on the row of the tabs, on one line.
+    await capturer(page);
+    const hauteur = (nom) =>
+      bouton(page, nom).evaluate((e) => {
+        const texte = document.createRange();
+        texte.selectNodeContents(e);
+        return texte.getBoundingClientRect().height;
+      });
+    expect(await hauteur(TEXTES.analyseurToutVoir)).toBeLessThan(24);
+    expect(await hauteur(TEXTES.analyseurTelecharger)).toBeLessThan(24);
+  });
+}

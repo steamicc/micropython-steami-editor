@@ -456,7 +456,7 @@ for (const width of [1000, 800, 700]) {
     await bouton(page, TEXTES.exempleEssayer).click();
     await bouton(page, TEXTES.continuerSansMiseAJour).click();
     const afficher = bouton(page, TEXTES.afficherCarte);
-    await expect(page.locator('.message-carte').first()).toHaveText('Programme en cours.');
+    await expect(page.locator('.messages-carte')).toContainText('Programme en cours.');
     await expect(afficher).toBeInViewport({ ratio: 1 });
     const { height } = await afficher.boundingBox();
     expect(height).toBeLessThanOrEqual(36);

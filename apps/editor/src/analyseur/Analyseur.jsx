@@ -54,8 +54,8 @@ function Reglages({
 }) {
   const { broches, frequence, echantillons, declenchement } = reglages;
   const idNote = useId();
-  // In a low panel, the settings above the diagrams are folded into a summary
-  // (style.css): without it, the diagrams would be out of sight.
+  // Above the diagrams, the settings are folded into a summary (style.css): the room
+  // goes to the diagrams.
   const [deplies, setDeplies] = useState(false);
   const classes = [
     'analyseur-reglages',
@@ -202,7 +202,7 @@ function Vide(props) {
     <div className="analyseur-vide">
       <div className="analyseur-vide-contenu">
         <h2>{TEXTES.analyseurVideTitre}</h2>
-        <p>{TEXTES.analyseurVideTexte}</p>
+        <p className="analyseur-vide-texte">{TEXTES.analyseurVideTexte}</p>
         <p className="analyseur-tension">{TEXTES.analyseurTension}</p>
         <Reglages {...props} enLigne={false} />
         <p>{TEXTES.analyseurProgramme}</p>
@@ -460,7 +460,6 @@ export function Analyseur({
           {capture.declenchement &&
             ` ${TEXTES.analyseurDepart(capture.declenchement.broche, capture.declenchement.niveau)}`}
         </span>
-        <span className="analyseur-tension-courte">{TEXTES.analyseurTension}</span>
         <span className="analyseur-tension-breve">{TEXTES.analyseurTensionBreve}</span>
       </div>
       <div className={enCours ? 'analyseur-trace analyseur-trace-ancienne' : 'analyseur-trace'}>

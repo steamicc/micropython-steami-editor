@@ -34,7 +34,8 @@ export function PanneauCarte({
       {navigateur === 'ok' ? (
         <div className="carte-bloc">
           <h2 className="carte-titre">{TEXTES.titreCarte}</h2>
-          <p>{TEXTES.etatsCarte[statut]}</p>
+          {/* That a program runs is told in the header and above the console. */}
+          <p>{TEXTES.etatsCarte[statut === 'programme' ? 'connectee' : statut]}</p>
           {!connectee && <p className="carte-aide">{TEXTES.carteAide}</p>}
           {/* One button for both: it keeps the focus when its role changes. */}
           <BoutonCarte

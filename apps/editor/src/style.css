@@ -577,6 +577,25 @@ button:focus-visible,
   font-weight: 500;
 }
 
+/* More tabs on a side: it fades, where a cut name could pass for a whole one. */
+.onglets-code.suite-avant {
+  --avant: 28px;
+}
+
+.onglets-code.suite-apres {
+  --apres: 28px;
+}
+
+.onglets-code:is(.suite-avant, .suite-apres) {
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    #000 var(--avant, 0px),
+    #000 calc(100% - var(--apres, 0px)),
+    transparent
+  );
+}
+
 /* Inside: the row of tabs cuts what is out of it. */
 .onglet-code:focus-visible {
   outline-offset: -2px;
@@ -1480,7 +1499,7 @@ h2.section-titre {
   flex: none;
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 8px;
   padding: 0 12px;
   border-bottom: 1px solid var(--bordure);
 }
@@ -2500,7 +2519,12 @@ h2.section-titre {
   gap: 4px;
 }
 
+.analyseur-outils .bouton:not(.analyseur-zoom-bouton) {
+  padding: 0 6px;
+}
+
 .analyseur-zoom-bouton {
+  flex: none;
   width: var(--cible);
   padding: 0;
   font-size: 16px;
@@ -2516,13 +2540,14 @@ h2.section-titre {
   font-size: 13px;
 }
 
-.analyseur-tension-courte {
+.analyseur-tension-breve {
   margin-left: auto;
   color: var(--alerte-encre);
   font-weight: 500;
 }
 
 .analyseur-trace {
+  flex: 1 0 auto;
   display: flex;
   flex-direction: column;
   padding: 8px 16px 12px;
@@ -2541,6 +2566,7 @@ h2.section-titre {
 }
 
 .analyseur-voies {
+  flex: 0 1 auto;
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -2614,38 +2640,37 @@ h2.section-titre {
   color: var(--gris);
 }
 
-.analyseur-resume,
-.analyseur-tension-breve {
+/* The settings folded into one row, for the diagrams to have the room. */
+.analyseur-resume {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+}
+
+.analyseur-reglages-deplies .analyseur-resume {
+  flex-basis: 100%;
+}
+
+.analyseur-reglages-deplies .analyseur-resume-texte,
+.analyseur-reglages-ligne:not(.analyseur-reglages-deplies) .analyseur-broches,
+.analyseur-reglages-ligne:not(.analyseur-reglages-deplies) .analyseur-champ {
   display: none;
 }
 
-/* A low panel: the settings folded into one row, for the diagrams to be seen. */
+/* A high panel, enlarged for example: higher diagrams. */
+@container analyseur (min-height: 480px) {
+  .analyseur-voie {
+    height: 84px;
+  }
+
+  .analyseur-svg {
+    height: 76px;
+  }
+}
+
+/* A low panel. */
 @container analyseur (max-height: 360px) {
-  .analyseur-resume {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    font-size: 13px;
-  }
-
-  .analyseur-reglages-deplies .analyseur-resume {
-    flex-basis: 100%;
-  }
-
-  .analyseur-reglages-deplies .analyseur-resume-texte,
-  .analyseur-reglages:not(.analyseur-reglages-deplies) .analyseur-broches,
-  .analyseur-reglages:not(.analyseur-reglages-deplies) .analyseur-champ,
-  .analyseur-tension-courte {
-    display: none;
-  }
-
-  .analyseur-tension-breve {
-    display: inline;
-    margin-left: auto;
-    color: var(--alerte-encre);
-    font-weight: 500;
-  }
-
   .analyseur-bandeau {
     padding: 4px 16px;
   }
@@ -2673,6 +2698,7 @@ h2.section-titre {
 }
 
 .analyseur-vide {
+  container: analyseur-vide / size;
   flex: 1;
   min-height: 0;
   overflow: auto;
@@ -2705,4 +2731,94 @@ h2.section-titre {
   border-radius: 8px;
   background: var(--accent-fond);
   color: var(--alerte-encre);
+}
+
+/* At its default height: what to wire, the settings and the button in view together. */
+@container analyseur-vide (max-height: 360px) {
+  .analyseur-vide-contenu {
+    gap: 6px;
+    margin-block: -8px auto;
+    font-size: 13px;
+  }
+
+  .analyseur-vide h2 {
+    font-size: 14px;
+  }
+
+  .analyseur-vide p {
+    line-height: 1.4;
+  }
+
+  /* After the settings. */
+  .analyseur-vide-texte {
+    order: 1;
+  }
+
+  .analyseur-vide .analyseur-tension {
+    padding: 6px 12px;
+  }
+
+  .analyseur-vide .analyseur-reglages {
+    gap: 8px;
+  }
+
+  .analyseur-vide .analyseur-choix {
+    gap: 8px;
+    margin-right: -16px;
+  }
+
+  .analyseur-vide .analyseur-champ {
+    gap: 4px;
+  }
+
+  .analyseur-vide .analyseur-broches {
+    padding: 2px 12px 4px;
+  }
+
+  .analyseur-vide .analyseur-cases {
+    gap: 0 12px;
+  }
+
+  .analyseur-vide .analyseur-case {
+    min-height: 26px;
+  }
+}
+
+/* The bottom panel in the place of the others (Disposition.jsx), under the buttons of
+   the program and the messages of the board. Only hidden: their sizes stay. */
+.bas-agrandi [data-panel]:is(#gauche, #droite),
+.bas-agrandi .poignee,
+.bas-agrandi .onglets-code,
+.bas-agrandi .apercu-lecture,
+.bas-agrandi .volet-code,
+.bas-agrandi .apercu :is(.apercu-haut, .apercu-texte, .apercu-attente, .barre-code) {
+  display: none !important;
+}
+
+.bas-agrandi [data-panel]#centre {
+  flex: 1 1 0 !important;
+}
+
+.bas-agrandi [data-panel]#editeur {
+  flex: 0 0 auto !important;
+}
+
+.bas-agrandi [data-panel]#editeur .editeur,
+.bas-agrandi .editeur-projet:not([hidden]),
+.bas-agrandi .apercu {
+  flex: none;
+  height: auto;
+}
+
+.bas-agrandi [data-panel]#bas {
+  flex: 1 1 0 !important;
+  max-height: none !important;
+}
+
+.bouton-agrandir {
+  flex: none;
+  width: var(--cible);
+  padding: 0;
+  display: grid;
+  place-items: center;
 }

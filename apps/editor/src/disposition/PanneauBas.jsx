@@ -11,6 +11,37 @@ const NOMS = {
 const idOnglet = (onglet) => `onglet-bas-${onglet}`;
 const ID_VOLET = 'volet-bas';
 
+function Agrandir({ agrandi, onAgrandir }) {
+  const libelle = agrandi ? TEXTES.panneauBasReduire : TEXTES.panneauBasAgrandir;
+  return (
+    <button
+      type="button"
+      className="bouton bouton-bordure bouton-petit bouton-agrandir"
+      aria-label={libelle}
+      title={libelle}
+      onClick={() => onAgrandir(!agrandi)}
+    >
+      <svg
+        width="14"
+        height="14"
+        viewBox="0 0 14 14"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        aria-hidden="true"
+      >
+        <path
+          d={
+            agrandi
+              ? 'M8 1.5V6h4.5M6 12.5V8H1.5M8 6l4.5-4.5M6 8l-4.5 4.5'
+              : 'M8.5 1.5h4v4M5.5 12.5h-4v-4M12.5 1.5L8 6M1.5 12.5L6 8'
+          }
+        />
+      </svg>
+    </button>
+  );
+}
+
 // Where the tab shown puts its own tools, on the row of the tabs (an element,
 // null outside the panel): the console keeps all its height for the output.
 export const OutilsOnglet = createContext(null);
@@ -19,8 +50,17 @@ export const OutilsOnglet = createContext(null);
 // shown at a time. Only
 // the active one is mounted; what they show lives above the layout (useCarte),
 // so switching loses nothing. Arrow keys move between the tabs (roving
-// tabindex, selection follows the focus).
-export function PanneauBas({ onglet, onChoisir, console: laConsole, courbes, analyseur }) {
+// tabindex, selection follows the focus). agrandi: it has the room of the code too
+// (Disposition.jsx).
+export function PanneauBas({
+  onglet,
+  onChoisir,
+  agrandi,
+  onAgrandir,
+  console: laConsole,
+  courbes,
+  analyseur,
+}) {
   const volets = { console: laConsole, courbes, analyseur };
   const liste = useRef(null);
   const [outils, setOutils] = useState(null);
@@ -60,6 +100,7 @@ export function PanneauBas({ onglet, onChoisir, console: laConsole, courbes, ana
           ))}
         </div>
         <div className="outils-bas" ref={setOutils} />
+        <Agrandir agrandi={agrandi} onAgrandir={onAgrandir} />
       </div>
       <div role="tabpanel" id={ID_VOLET} aria-labelledby={idOnglet(onglet)} className="volet-bas">
         <OutilsOnglet.Provider value={outils}>{volets[onglet] ?? laConsole}</OutilsOnglet.Provider>
