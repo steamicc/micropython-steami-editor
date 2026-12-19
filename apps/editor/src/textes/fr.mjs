@@ -623,7 +623,12 @@ export const TEXTES = {
   analyseurToutDeSuite: 'Tout de suite',
   analyseurFront: (broche, niveau) => `${broche} passe à ${niveau}`,
   analyseurCapturer: 'Capturer',
+  analyseurAnnuler: 'Annuler la capture',
+  analyseurReglages: 'Réglages',
+  analyseurTensionBreve: '3,3 V au plus, masse (GND) reliée.',
   analyseurEnCours: 'Capture en cours…',
+  analyseurAncienne: 'Capture précédente :',
+  analyseurDepart: (broche, niveau) => `À 0 ms, ${broche} vient de passer à ${niveau}.`,
   analyseurProgrammeTourne: 'Arrêter d’abord le programme de la carte pour capturer.',
   analyseurAttenteFront: (broche, niveau) =>
     `Capture en cours : en attente de ${broche} à ${niveau}…`,
@@ -637,8 +642,16 @@ export const TEXTES = {
   analyseurChronogramme: (broche) => `${broche} : niveau de la broche au fil du temps`,
   analyseurRepereA: 'A',
   analyseurRepereB: 'B',
-  analyseurAide: 'Cliquer sur les chronogrammes pour placer A, Maj+clic pour B.',
-  analyseurMesure: (duree, frequence) => `B − A : ${duree}, soit ${frequence}`,
+  analyseurRepere: (nom) => `Repère ${nom}`,
+  analyseurRepereAbsent: 'non placé',
+  analyseurNiveau: (repere, niveau) => `${repere} = ${niveau}`,
+  analyseurAide:
+    'Cliquer sur les chronogrammes pour placer A, Maj+clic pour B. Au clavier : flèches sur A ou B.',
+  // frequence: null when nothing changes between A and B.
+  analyseurMesure: (duree, frequence) =>
+    frequence
+      ? `Entre A et B : ${duree} (si c’est une période : ${frequence})`
+      : `Entre A et B : ${duree}`,
   analyseurRapport: (broche, pourcent) => `${broche} à 1 entre A et B : ${pourcent} %`,
   analyseurAucunFront: (broche, s) =>
     `Aucun front sur ${broche} en ${s} s : vérifier le câblage ou choisir « Tout de suite ».`,

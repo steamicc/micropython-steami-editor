@@ -572,6 +572,7 @@ function VueEditeur({ etatProjet, vus, onVus }) {
               analyseur={
                 <Analyseur
                   analyseur={liaison.analyseur}
+                  onAnnuler={liaison.arretPossible ? liaison.arreter : null}
                   possible={boutons.fichiers}
                   programme={programme}
                   reglages={reglagesAnalyseur}

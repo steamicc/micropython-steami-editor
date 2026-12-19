@@ -1760,6 +1760,7 @@ h2.section-titre {
 
 /* The logic analyser tab (analyseur/Analyseur.jsx). */
 .analyseur {
+  container: analyseur / size;
   flex: 1;
   min-height: 0;
   overflow: auto;
@@ -1997,6 +1998,22 @@ h2.section-titre {
   font-size: 13px;
 }
 
+.analyseur-niveau {
+  margin-left: auto;
+  font-family: var(--police-code);
+  font-size: 12px;
+}
+
+/* While another capture runs: the previous one is not its result. */
+.analyseur-trace-ancienne .analyseur-svg {
+  opacity: 0.45;
+}
+
+.analyseur-repere {
+  border-radius: 4px;
+  cursor: default;
+}
+
 .analyseur-mesure {
   font-weight: 600;
 }
@@ -2004,6 +2021,64 @@ h2.section-titre {
 .analyseur-aide {
   margin-left: auto;
   color: var(--gris);
+}
+
+.analyseur-resume,
+.analyseur-tension-breve {
+  display: none;
+}
+
+/* A low panel: the settings folded into one row, for the diagrams to be seen. */
+@container analyseur (max-height: 360px) {
+  .analyseur-resume {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 13px;
+  }
+
+  .analyseur-reglages-deplies .analyseur-resume {
+    flex-basis: 100%;
+  }
+
+  .analyseur-reglages-deplies .analyseur-resume-texte,
+  .analyseur-reglages:not(.analyseur-reglages-deplies) .analyseur-broches,
+  .analyseur-reglages:not(.analyseur-reglages-deplies) .analyseur-champ,
+  .analyseur-tension-courte {
+    display: none;
+  }
+
+  .analyseur-tension-breve {
+    display: inline;
+    margin-left: auto;
+    color: var(--alerte-encre);
+    font-weight: 500;
+  }
+
+  .analyseur-bandeau {
+    padding: 4px 16px;
+  }
+
+  .analyseur-trace {
+    padding: 4px 16px 8px;
+  }
+
+  .analyseur-voies {
+    gap: 2px;
+  }
+
+  .analyseur-voie {
+    height: 40px;
+  }
+
+  .analyseur-svg {
+    height: 36px;
+  }
+
+  .analyseur-mesures {
+    margin-top: 6px;
+    padding: 6px 14px;
+  }
 }
 
 .analyseur-vide {

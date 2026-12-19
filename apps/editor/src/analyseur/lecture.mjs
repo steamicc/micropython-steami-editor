@@ -30,8 +30,9 @@ export function lireCapture(texte, { broches, frequence }) {
   if (dma) throw new ErreurCapture('dma', dma);
   if (debut === -1) throw new ErreurCapture('incomplet', 'no capture header');
 
-  const n = Number.parseInt(lignes[debut].split(/\s+/)[1], 10);
-  if (!Number.isInteger(n) || n < 0) throw new ErreurCapture('incomplet', 'bad capture header');
+  const entete = /^LA:DEBUT (\d+) \d+$/.exec(lignes[debut]);
+  if (!entete) throw new ErreurCapture('incomplet', 'bad capture header');
+  const n = Number(entete[1]);
   const fin = lignes.indexOf('LA:FIN', debut + 1);
   if (fin === -1) throw new ErreurCapture('incomplet', 'capture not finished');
 
@@ -45,7 +46,7 @@ export function lireCapture(texte, { broches, frequence }) {
     throw new ErreurCapture('incomplet', 'invalid base64 data');
   }
   const total = octets.reduce((somme, o) => somme + o.length, 0);
-  if (total < attendus) throw new ErreurCapture('incomplet', 'missing samples');
+  if (total !== attendus) throw new ErreurCapture('incomplet', 'missing or surplus samples');
 
   const echantillons = new Uint8Array(n);
   let k = 0;

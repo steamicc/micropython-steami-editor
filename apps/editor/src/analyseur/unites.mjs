@@ -5,7 +5,12 @@
 
 const FACTEURS = { s: 1, ms: 1e3, µs: 1e6 };
 
-const virgule = (texte) => texte.replace('.', ',');
+// A decimal comma, and a narrow space between the thousands.
+const virgule = (texte) => {
+  const [entiere, decimales] = texte.split('.');
+  const groupee = entiere.replace(/\B(?=(\d{3})+$)/g, '\u202f');
+  return decimales === undefined ? groupee : `${groupee},${decimales}`;
+};
 
 // toPrecision(4) of 999.95 is 1000; of 20000, 2.000e+4: Number() reads both
 // back. zeros: keep the trailing zeros, which show the precision of a measure.
@@ -51,11 +56,11 @@ export function formaterInstant(i, frequence) {
 // for 0,01.
 const decimalesDe = (pas) => Math.max(0, Math.ceil(-Math.log10(pas) - 1e-9));
 
-// Six times evenly spread over the window [de, a] of samples, in ms, or in µs
-// for a window shorter than 1 ms. Each one is rounded to the sample period,
+// Six times evenly spread over the window [de, a] of samples, in ms, in s for a
+// window of 1 s or more, or in µs for one shorter than 1 ms. Each one is rounded to the sample period,
 // then all are written with the fewest decimals that keep them exact.
 export function graduations({ de, a }, frequence) {
-  const unite = (a - de) / frequence >= 1e-3 ? 'ms' : 'µs';
+  const unite = uniteDe((a - de) / frequence);
   const periode = FACTEURS[unite] / frequence;
   const resolution = decimalesDe(periode);
   const valeurs = Array.from(

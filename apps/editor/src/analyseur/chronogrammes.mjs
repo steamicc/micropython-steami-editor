@@ -79,6 +79,48 @@ export function zoomer({ de, a }, facteur, centre, n) {
   return { de: debut, a: debut + nouvelle };
 }
 
+// The level of a channel at sample i, null past the last one.
+export function niveauA({ echantillons }, voie, i) {
+  return i >= 0 && i < echantillons.length ? (echantillons[i] >> voie) & 1 : null;
+}
+
+// Does any channel change between samples a and b? Without an edge, the time
+// between them cannot be a period.
+export function changeEntre({ echantillons }, a, b) {
+  const debut = Math.min(a, b);
+  const fin = Math.min(Math.max(a, b), echantillons.length - 1);
+  for (let i = debut + 1; i <= fin; i++) {
+    if (echantillons[i] !== echantillons[i - 1]) return true;
+  }
+  return false;
+}
+
+// Moves a cursor with the keyboard: a 200th of the window (one sample at least,
+// once zoomed in), a 10th with Page Up and Page Down, the ends of the capture
+// with Home and End. null for any other key. A cursor not placed yet starts
+// from the middle of the window. The window follows a cursor that leaves it.
+export function deplacer({ de, a }, position, touche, n) {
+  const largeur = a - de;
+  const pas = Math.max(1, Math.round(largeur / 200));
+  const page = Math.max(1, Math.round(largeur / 10));
+  const depart = position ?? Math.round((de + a) / 2);
+  const cible = {
+    ArrowLeft: depart - pas,
+    ArrowDown: depart - pas,
+    ArrowRight: depart + pas,
+    ArrowUp: depart + pas,
+    PageDown: depart - page,
+    PageUp: depart + page,
+    Home: 0,
+    End: n,
+  }[touche];
+  if (cible === undefined) return null;
+  const i = Math.min(n, Math.max(0, cible));
+  if (i >= de && i <= a) return { i, de, a };
+  const debut = i < de ? i : i - largeur;
+  return { i, de: debut, a: debut + largeur };
+}
+
 // The interval is [min(a, b), max(a, b)); a and b are sample indexes.
 export function mesurer({ frequence, echantillons }, { a, b, voie }) {
   const debut = Math.min(a, b);

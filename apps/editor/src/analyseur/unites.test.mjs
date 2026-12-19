@@ -42,8 +42,8 @@ test('formaterFrequence of a measure keeps 3 significant digits', () => {
 test('formaterInstant: a sample from the start, in ms with 3 decimals, none lost', () => {
   assert.equal(formaterInstant(400, 100000), '4,000 ms');
   assert.equal(formaterInstant(15004, 1e6), '15,004 ms');
-  assert.equal(formaterInstant(12345, 1e4), '1234,500 ms');
-  assert.equal(formaterInstant(20000, 1000), '20000,000 ms');
+  assert.equal(formaterInstant(12345, 1e4), '1\u202f234,500 ms');
+  assert.equal(formaterInstant(20000, 1000), '20\u202f000,000 ms');
 });
 
 test('graduations: 6 times from the start to the end of the window, one unit', () => {
@@ -56,31 +56,31 @@ test('graduations: 6 times from the start to the end of the window, one unit', (
     '10 ms',
   ]);
   assert.deepEqual(graduations({ de: 100, a: 150 }, 100000), [
-    '1000 µs',
-    '1100 µs',
-    '1200 µs',
-    '1300 µs',
-    '1400 µs',
-    '1500 µs',
+    '1\u202f000 µs',
+    '1\u202f100 µs',
+    '1\u202f200 µs',
+    '1\u202f300 µs',
+    '1\u202f400 µs',
+    '1\u202f500 µs',
   ]);
 });
 
 test('graduations deep in a capture keep every digit, at the sample resolution', () => {
   assert.deepEqual(graduations({ de: 15000, a: 15020 }, 1e6), [
-    '15000 µs',
-    '15004 µs',
-    '15008 µs',
-    '15012 µs',
-    '15016 µs',
-    '15020 µs',
+    '15\u202f000 µs',
+    '15\u202f004 µs',
+    '15\u202f008 µs',
+    '15\u202f012 µs',
+    '15\u202f016 µs',
+    '15\u202f020 µs',
   ]);
   assert.deepEqual(graduations({ de: 12345, a: 12395 }, 1e4), [
-    '1234,5 ms',
-    '1235,5 ms',
-    '1236,5 ms',
-    '1237,5 ms',
-    '1238,5 ms',
-    '1239,5 ms',
+    '1\u202f234,5 ms',
+    '1\u202f235,5 ms',
+    '1\u202f236,5 ms',
+    '1\u202f237,5 ms',
+    '1\u202f238,5 ms',
+    '1\u202f239,5 ms',
   ]);
   // One decimal count for all the labels of a window.
   assert.deepEqual(graduations({ de: 3506, a: 4756 }, 1e5), [
@@ -107,6 +107,17 @@ test('graduations deep in a capture keep every digit, at the sample resolution',
     '13 µs',
     '17 µs',
     '21 µs',
+  ]);
+});
+
+test('graduations of a window of 1 s or more are in seconds', () => {
+  assert.deepEqual(graduations({ de: 0, a: 20000 }, 1000), [
+    '0 s',
+    '4 s',
+    '8 s',
+    '12 s',
+    '16 s',
+    '20 s',
   ]);
 });
 

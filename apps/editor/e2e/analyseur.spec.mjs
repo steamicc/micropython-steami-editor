@@ -83,7 +83,7 @@ test('Capturer draws one timing diagram per pin and tells what was captured', as
   await capturer(page);
   await expect(page.getByRole('img')).toHaveCount(1);
   await expect(page.getByText(/10\s000 échantillons à 100 kHz \(100 ms\)\./)).toBeVisible();
-  await expect(page.getByText(TEXTES.analyseurTension)).toBeVisible();
+  await expect(page.getByText(TEXTES.analyseurTensionBreve)).toBeVisible();
   await expect(page.getByRole('heading', { name: TEXTES.analyseurVideTitre })).toHaveCount(0);
   expect(await page.evaluate(() => window.__carte.journal.captures)).toBe(1);
 });
@@ -158,6 +158,7 @@ test('the capture and the settings outlive the tab and the hidden panel', async 
       '10 kHz',
     );
     await expect(page.getByLabel(TEXTES.analyseurDuree)).toHaveValue('5000');
+    await bouton(page, TEXTES.analyseurReglages).click();
     await expect(page.getByRole('checkbox', { checked: true })).toHaveCount(2);
   };
   await verifier();
@@ -201,4 +202,98 @@ test('a capture waiting for an edge says which one', async ({ page }) => {
   await expect(
     page.getByRole('status').filter({ hasText: TEXTES.analyseurAttenteFront('P1', 1) }),
   ).toBeVisible();
+});
+
+test('no period is suggested between two cursors where nothing changes', async ({ page }) => {
+  await ouvrir(page, { captures: [capturePwm(200)] });
+  await capturer(page);
+  // Samples 30 to 90: the level stays at 0.
+  await cliquer(page, 0.15);
+  await cliquer(page, 0.45, ['Shift']);
+  await expect(
+    page.getByText(TEXTES.analyseurMesure('600,0 µs', null), { exact: true }),
+  ).toBeVisible();
+});
+
+test('the cursors move with the keyboard, the level at A follows', async ({ page }) => {
+  await ouvrir(page, { captures: [capturePwm(200)] });
+  await capturer(page);
+  const repere = (nom) => page.getByRole('slider', { name: TEXTES.analyseurRepere(nom) });
+  await expect(repere('A')).toHaveAttribute('aria-valuetext', TEXTES.analyseurRepereAbsent);
+  await repere('A').press('Home');
+  await expect(repere('A')).toHaveText('A 0,000 ms');
+  await expect(page.getByText(TEXTES.analyseurNiveau('A', 1), { exact: true })).toBeVisible();
+  for (let i = 0; i < 3; i += 1) await repere('A').press('PageUp');
+  await expect(repere('A')).toHaveText('A 0,600 ms');
+  await expect(page.getByText(TEXTES.analyseurNiveau('A', 0), { exact: true })).toBeVisible();
+  await repere('B').press('End');
+  await repere('B').press('ArrowLeft');
+  await expect(repere('B')).toHaveText('B 1,990 ms');
+});
+
+test('a triggered capture tells the edge at 0 ms, another one does not', async ({ page }) => {
+  await ouvrir(page);
+  const depart = page.getByText(TEXTES.analyseurDepart('P1', 1));
+  await capturer(page);
+  await expect(depart).toHaveCount(0);
+  await bouton(page, TEXTES.analyseurReglages).click();
+  await page.getByLabel(TEXTES.analyseurDeclenchement).selectOption('P1:1');
+  await bouton(page, TEXTES.analyseurCapturer).click();
+  await expect(depart).toBeVisible();
+  // The settings changed afterwards do not change what was captured.
+  await page.getByLabel(TEXTES.analyseurDeclenchement).selectOption('');
+  await expect(depart).toBeVisible();
+});
+
+test('Annuler la capture stops it; the capture before is told as such until the next', async ({
+  page,
+}) => {
+  await ouvrir(page, { dureeCapture: 3000 });
+  const annuler = bouton(page, TEXTES.analyseurAnnuler);
+  const ancienne = page.getByText(TEXTES.analyseurAncienne);
+  await expect(annuler).toHaveCount(0);
+  await bouton(page, TEXTES.analyseurCapturer).click();
+  await expect(annuler).toBeEnabled();
+  await annuler.click();
+  await expect(annuler).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: TEXTES.analyseurVideTitre })).toBeVisible();
+
+  await capturer(page);
+  await expect(ancienne).toHaveCount(0);
+  await bouton(page, TEXTES.analyseurCapturer).click();
+  await expect(ancienne).toBeVisible();
+  await annuler.click();
+  await expect(annuler).toHaveCount(0);
+  await expect(ancienne).toBeVisible();
+  await bouton(page, TEXTES.analyseurCapturer).click();
+  await expect(annuler).toBeVisible();
+  await expect(annuler).toHaveCount(0);
+  await expect(ancienne).toHaveCount(0);
+});
+
+test('the small panel of a 1100 x 800 window shows the diagrams without scrolling', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1100, height: 800 });
+  await ouvrir(page);
+  await capturer(page);
+  await expect(chronogramme(page, 'P1')).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole('slider', { name: TEXTES.analyseurRepere('A') })).toBeInViewport({
+    ratio: 1,
+  });
+  // The settings are folded into a summary, and one click away.
+  const frequence = page.getByLabel(TEXTES.analyseurFrequence);
+  const reglages = bouton(page, TEXTES.analyseurReglages);
+  await expect(page.getByText('P1 · 100 kHz · 100 ms')).toBeVisible();
+  await expect(bouton(page, TEXTES.analyseurCapturer)).toBeInViewport({ ratio: 1 });
+  await expect(frequence).toBeHidden();
+  await reglages.click();
+  await expect(reglages).toHaveAttribute('aria-expanded', 'true');
+  await expect(frequence).toBeVisible();
+  // A high panel shows them without folding.
+  await reglages.click();
+  await page.setViewportSize({ width: 1400, height: 1600 });
+  await expect(frequence).toBeVisible();
+  await expect(reglages).toBeHidden();
+  await expect(page.getByText(TEXTES.analyseurTension)).toBeVisible();
 });

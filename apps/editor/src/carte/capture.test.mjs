@@ -22,6 +22,7 @@ test('a valid output gives the capture, and the console is left alone', async ()
   assert.deepEqual([...valeur.echantillons], [1, 2, 3, 0]);
   assert.deepEqual(valeur.broches, ['P1', 'P3']);
   assert.equal(valeur.frequence, 1000);
+  assert.equal(valeur.declenchement, null);
   assert.equal(journal.texte, 'sortie\n');
   assert.equal(session.etat.traceback, 'Traceback');
   assert.equal(session.etat.erreur, null);

@@ -1,6 +1,15 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { csvDeCapture, marches, mesurer, nomDuCsvCapture, zoomer } from './chronogrammes.mjs';
+import {
+  changeEntre,
+  csvDeCapture,
+  deplacer,
+  marches,
+  mesurer,
+  niveauA,
+  nomDuCsvCapture,
+  zoomer,
+} from './chronogrammes.mjs';
 
 const nombre = (points) => (points === '' ? 0 : points.split(' ').length);
 
@@ -95,4 +104,33 @@ test('csvDeCapture: BOM, semicolons, CRLF, decimal comma', () => {
 
 test('nomDuCsvCapture', () => {
   assert.equal(nomDuCsvCapture('Mon projet'), 'Mon projet-analyseur.csv');
+});
+
+test('niveauA: the level of one channel, null past the last sample', () => {
+  const capture = { echantillons: Uint8Array.from([0, 2]) };
+  assert.equal(niveauA(capture, 0, 1), 0);
+  assert.equal(niveauA(capture, 1, 1), 1);
+  assert.equal(niveauA(capture, 1, 2), null);
+});
+
+test('changeEntre: an edge between the cursors, in either order', () => {
+  const capture = { echantillons: Uint8Array.from([0, 0, 0, 1, 1, 1]) };
+  assert.equal(changeEntre(capture, 0, 2), false);
+  assert.equal(changeEntre(capture, 3, 6), false);
+  assert.equal(changeEntre(capture, 2, 3), true);
+  assert.equal(changeEntre(capture, 6, 0), true);
+});
+
+test('deplacer: steps of the window, kept in the capture, the window follows', () => {
+  const vue = { de: 0, a: 2000 };
+  assert.deepEqual(deplacer(vue, 500, 'ArrowRight', 2000), { i: 510, ...vue });
+  assert.deepEqual(deplacer(vue, 500, 'PageDown', 2000), { i: 300, ...vue });
+  assert.deepEqual(deplacer(vue, 5, 'ArrowLeft', 2000), { i: 0, ...vue });
+  assert.deepEqual(deplacer(vue, null, 'ArrowRight', 2000), { i: 1010, ...vue });
+  assert.equal(deplacer(vue, 500, 'Tab', 2000), null);
+  const zoom = { de: 100, a: 120 };
+  assert.deepEqual(deplacer(zoom, 110, 'ArrowLeft', 2000), { i: 109, ...zoom });
+  assert.deepEqual(deplacer(zoom, 120, 'ArrowRight', 2000), { i: 121, de: 101, a: 121 });
+  assert.deepEqual(deplacer(zoom, 110, 'Home', 2000), { i: 0, de: 0, a: 20 });
+  assert.deepEqual(deplacer(zoom, 110, 'End', 2000), { i: 2000, de: 1980, a: 2000 });
 });
