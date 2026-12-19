@@ -11,6 +11,14 @@
 // membres(api, module, classe) -> [Membre]: every public name of a class, or of
 //   the module itself when classe is null; [] when unknown. A missing name proves
 //   no mistake of the student: the modules of MicroPython are not listed in full.
+//   module null: the methods of a type of Python, 'str' or 'list' (python.mjs).
+// typesDe(api, module, classe, nom) -> { parametres: { name: [form] }, retour: [form] }:
+//   what a name takes and gives; nom: '__init__' for the creation of an object. Both are
+//   empty when the file does not say it, as the files before the types. A form: 'int',
+//   'list[str]', the name of a type of the file, or 'module.Class'.
+// typeNomme(api, nom) -> { valeurs: [[code, module | null]], autres: [form] } | null: a type
+//   of the file, such as ScreenColor: its values, and what else is taken.
+// nomsDesTypes(api) -> [name].
 // signature(nom, parametres) -> string: is_near(threshold_mm=100).
 // morceaux(parametres) -> [{ texte, parametre }]: what a signature shows between its
 //   parentheses, from the parametres of a Membre; parametre is null for a lone *.
@@ -37,6 +45,7 @@
 // }
 import { normaliser } from '../exemples/catalogue.mjs';
 import { FICHES, PHRASES_COMMUNES } from './phrases.mjs';
+import { MODULES, PYTHON } from './python.mjs';
 
 // The format written by steamicc/micropython-steami-lib. A page stays open for
 // hours, and may read the file of a later deployment.
@@ -48,13 +57,27 @@ const estTable = (v, valide) =>
 const estListe = (v, valide) => Array.isArray(v) && v.every(valide);
 const estParametre = (p) => Array.isArray(p) && estTexte(p[0]) && (p[1] === null || estTexte(p[1]));
 const sontParametres = (v) => estListe(v, estParametre);
+// The types are optional: a file made before them has none.
+const sontTypes = (v) =>
+  v === undefined ||
+  estTable(
+    v,
+    (t) =>
+      estTable(t, () => true) &&
+      estTable(t.parametres ?? {}, (formes) => estListe(formes, estTexte)) &&
+      estListe(t.retour ?? [], estTexte),
+  );
+const estTypeNomme = (t) =>
+  estTable(t, () => true) && estListe(t.valeurs, estParametre) && estListe(t.autres, estTexte);
 const classeValide = (c) =>
   estTable(c, () => true) &&
+  sontTypes(c.types) &&
   estTable(c.methodes, sontParametres) &&
   estListe(c.proprietes, estTexte) &&
   estListe(c.constantes, estTexte);
 const moduleValide = (m) =>
   estTable(m, () => true) &&
+  sontTypes(m.types) &&
   estTable(m.classes, (c) => classeValide(c) && sontParametres(c.init)) &&
   estTable(m.instances, classeValide) &&
   estTable(m.fonctions, sontParametres) &&
@@ -63,6 +86,7 @@ const moduleValide = (m) =>
 export const apiValide = (donnees) =>
   donnees?.format === FORMAT_API &&
   estTexte(donnees.version) &&
+  estTable(donnees.types ?? {}, estTypeNomme) &&
   estTable(donnees.modules, moduleValide);
 
 // A parameter of the file: [name, default, keyword only]. A null default means
@@ -144,7 +168,48 @@ const COULEURS = ['RED', 'GREEN', 'BLUE'];
 
 const propre = (objet, nom) => (objet && Object.hasOwn(objet, nom) ? objet[nom] : null);
 
+const AUCUN = { parametres: {}, retour: [] };
+
+export function typesDe(api, module, classe, nom) {
+  const m = propre(api.modules, module);
+  let dans = m;
+  if (module === null) dans = propre(PYTHON, classe);
+  else if (classe !== null) dans = propre(m?.classes, classe) ?? propre(m?.instances, classe);
+  const trouve = propre(dans?.types, nom);
+  if (trouve) return { ...AUCUN, ...trouve };
+  const forme = m?.source === 'micropython' && !classe && propre(propre(MODULES, module), nom);
+  return forme ? { ...AUCUN, retour: [forme] } : AUCUN;
+}
+
+export const typeNomme = (api, nom) => propre(api.types, nom);
+export const nomsDesTypes = (api) => Object.keys(api.types ?? {});
+
+const listes = new WeakMap(); // api -> Map: the same members are asked many times.
+
 export function membres(api, module, classe) {
+  if (!listes.has(api)) listes.set(api, new Map());
+  const connues = listes.get(api);
+  const nom = `${module}/${classe}`;
+  if (!connues.has(nom)) connues.set(nom, lireMembres(api, module, classe));
+  return connues.get(nom);
+}
+
+const membresPython = (type) => {
+  const { methodes = {}, phrases } = propre(PYTHON, type) ?? {};
+  return Object.entries(methodes).map(([nom, parametres], place) => ({
+    nom,
+    appel: signature(nom, parametres),
+    genre: 'methode',
+    phrase: phrases[nom],
+    detail: null,
+    rang: phrases[nom] ? 0 : 2,
+    place,
+    parametres: parametres.map(parametre),
+  }));
+};
+
+function lireMembres(api, module, classe) {
+  if (module === null) return membresPython(classe);
   const m = propre(api.modules, module);
   // The shared object gives every driver by the name of its chip.
   const partage = classe !== null && !propre(m?.classes, classe);

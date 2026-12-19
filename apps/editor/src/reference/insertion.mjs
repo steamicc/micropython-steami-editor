@@ -22,7 +22,7 @@ import { TEXTES } from '../textes/fr.mjs';
 import { finEnsemble, largeur } from './lignes.mjs';
 import { FICHES } from './phrases.mjs';
 import { estPerdue, placeDuCurseur, placeSansCurseur } from './place.mjs';
-import { analyserTexte, nomDans, valeurDe } from './portee.mjs';
+import { analyserTexte, appeleeAvant, nomDans, valeurDe } from './portee.mjs';
 import {
   API,
   estBoucle,
@@ -109,6 +109,7 @@ function porteesA({ analyse }, parents) {
 
 const memeValeur = (v, besoin) =>
   Boolean(v) &&
+  !v.parfois &&
   v.genre === besoin.genre &&
   v.module === besoin.module &&
   (besoin.genre === 'membre'
@@ -538,33 +539,6 @@ function enoncesDe({ arbre, lire, donnes, noms }, remplacements) {
     enonces.set(base, motifs);
   }
   return enonces;
-}
-
-// ---- What runs before what.
-
-// Whether a function or a class (noeud) may run before this statement, of the block around
-// it: its name is written above, or the one of a function that uses it.
-function appeleeAvant({ arbre, lire }, noeud, enonce) {
-  const nomDe = (n) => lire(n.getChild('VariableName') ?? n);
-  let autour = enonce?.parent ?? arbre.topNode;
-  while (autour.parent && !autour.name.endsWith('Definition')) autour = autour.parent;
-  const usages = noeuds(autour, (n) => n.name === 'VariableName').map((n) => {
-    // The function that the name is in, right inside of this block.
-    let dans = null;
-    for (let p = n.parent; p && p.from !== autour.from; p = p.parent) {
-      if (p.name.endsWith('Definition')) dans = p;
-    }
-    return { nom: lire(n), de: n.from, dans };
-  });
-  const actifs = new Set([nomDe(noeud)]);
-  for (const actif of actifs) {
-    for (const { nom, de, dans } of usages) {
-      if (nom !== actif) continue;
-      if (!dans && de < enonce.from) return true;
-      if (dans) actifs.add(nomDe(dans));
-    }
-  }
-  return false;
 }
 
 // The line of text of the first statement that creates an object of these cards at the top

@@ -1,7 +1,7 @@
 // Checks our cards (src/reference/phrases.mjs) against the API of the firmware:
 // their modules, classes and functions exist, and their extracts parse, call
 // what exists with parameters that fit, and use only names that they declare.
-// Checks the types of the parameters too (controlerTypes).
+// Checks what we add to the types of the API too (controlerTypes).
 // The student's programs are never checked so: the API of the modules of
 // MicroPython is not complete.
 // An extract stays simple, since no type is followed: the objects of the cards
@@ -10,7 +10,7 @@
 // extract itself, the members of other values (mesures.append), an object of a
 // card given as an argument, and the order in which the names are defined.
 import { pythonLanguage } from '@codemirror/lang-python';
-import { membres, modules } from '../src/reference/modele.mjs';
+import { membres, modules, typeNomme } from '../src/reference/modele.mjs';
 
 // The functions of Python that the extracts may use.
 const PREDEFINIS = new Set(
@@ -177,35 +177,23 @@ function controlerExtrait(extrait, env, reserves) {
   return { problemes, vus };
 }
 
-// The problems of the types of the parameters (src/reference/types.mjs), one sentence each:
-// the constants, classes, methods and parameters that they name exist. The texts, 'CENTER'
-// or 'happy', are not in the API file: nothing checks them.
-export function controlerTypes({ types, parametres, api }) {
+// The problems of what we add to the types of the API, one sentence each: the sentences of
+// the texts (PHRASES, src/reference/types.mjs) and what the modules of MicroPython give
+// (MODULES, src/reference/python.mjs). A file made before the types says nothing of them.
+export function controlerTypes({ phrases, resultats, api }) {
   const problemes = [];
-  for (const [type, { valeurs }] of Object.entries(types)) {
-    for (const { module, classe = null, nom } of valeurs.filter((v) => v.module)) {
-      const membre = membres(api, module, classe).find((m) => m.nom === nom);
-      const ou = [module, classe, nom].filter(Boolean).join('.');
-      if (membre?.genre !== 'constante') problemes.push(`type ${type}: no constant ${ou}`);
+  for (const [type, textes] of api.types ? Object.entries(phrases) : []) {
+    const connu = typeNomme(api, type);
+    if (!connu) problemes.push(`sentences of ${type}: no such type`);
+    const codes = new Set(connu?.valeurs.map(([code]) => code));
+    for (const texte of connu ? Object.keys(textes) : []) {
+      if (!codes.has(`'${texte}'`)) problemes.push(`sentences of ${type}: no text '${texte}'`);
     }
   }
-  for (const [lieu, methodes] of Object.entries(parametres)) {
-    const [module, classe] = lieu.split('.');
-    const creation = membres(api, module, null).find((m) => m.nom === classe);
-    if (creation?.genre !== 'classe') {
-      problemes.push(`types: unknown class ${lieu}`);
-      continue;
-    }
-    const connues = membres(api, module, classe).filter((m) => m.genre === 'methode');
-    for (const [nom, attendus] of Object.entries(methodes)) {
-      const parmi = { '()': [creation], '*': connues }[nom] ?? connues.filter((m) => m.nom === nom);
-      if (parmi.length === 0) problemes.push(`types: no method ${lieu}.${nom}`);
-      for (const [parametre, type] of Object.entries(attendus)) {
-        if (!Object.hasOwn(types, type)) problemes.push(`types: unknown type ${type}`);
-        if (parmi.length > 0 && !parmi.some((m) => m.parametres.some((p) => p.nom === parametre))) {
-          problemes.push(`types: no parameter ${parametre} in ${lieu}.${nom}`);
-        }
-      }
+  for (const [module, noms] of Object.entries(resultats)) {
+    const connus = new Set(membres(api, module, null).map((m) => m.nom));
+    for (const nom of Object.keys(noms)) {
+      if (!connus.has(nom)) problemes.push(`types: ${module}.${nom} does not exist`);
     }
   }
   return problemes;

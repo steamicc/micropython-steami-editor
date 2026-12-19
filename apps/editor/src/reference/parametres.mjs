@@ -1,22 +1,24 @@
 // The help on the parameters of the call that holds the cursor. Pure: a state of the
 // editor and the API file, no DOM.
 //
-// aideParametres(etat, position, api) -> { membre, courant, debut, ouvrante } | null:
-//   the function (Membre of modele.mjs); the one of its parametres being written, or
-//   null; where the call and its parenthesis start. null when the call is unknown or
-//   takes nothing.
+// aideParametres(etat, position, api) -> { membre, phrase, courant, debut, ouvrante } | null:
+//   the function (Membre of modele.mjs); its sentence, or the one of what it gives, or
+//   null; the one of its parametres being written, or null; where the call and its
+//   parenthesis start. null when the call is unknown or takes nothing.
 // parametresANommer(etat, position, api) -> [parametre]: those that can be written by
 //   name here, as color=. Only once the required ones are given, and never again a
 //   parameter that already is. When a = follows, the argument is being renamed.
-// valeurAttendue(etat, position, api) -> { type, demandee, texte } | null: the cursor is at
-//   the value of a parameter of a known type (a name of TYPES, types.mjs), where nothing is
-//   written yet, or one name alone, or a text. demandee: the parameter is required, or
-//   written by its name. texte: { debut, fin, guillemet, ferme } of the text that holds the
-//   cursor, without its quotes, or null; ferme: its last quote is there.
+// valeurAttendue(etat, position, api) -> { type, demandee, comparee, aGauche, texte } | null: the
+//   cursor is at the value of a parameter of a known type (Type of types.mjs), where nothing
+//   is written yet, or one name alone, or a text; or so at one side of a == or a !=, the
+//   other side having a list of values (comparee; aGauche: at the left one). demandee: the parameter is required, or
+//   written by its name; after « == », with its space. texte: { debut, fin, guillemet,
+//   ferme } of the text that holds the cursor, without its quotes, or null; ferme: its last
+//   quote is there.
 // appelsAutour(etat, position) -> [{ noeud, debut, ouvrante }]: the calls that hold the
 //   position, the closest first.
-import { analyser, membreDecrit, valeurDe } from './portee.mjs';
-import { typeDuParametre } from './types.mjs';
+import { analyser, membreDecrit, phraseDe, resultatDe, valeurDe } from './portee.mjs';
+import { typeDeValeur, typeDuParametre } from './types.mjs';
 
 function appels(analyse, place) {
   const trouves = [];
@@ -110,6 +112,7 @@ export function aideParametres(etat, position, api) {
   if (!membre || membre.parametres.length === 0) return null;
   return {
     membre,
+    phrase: phraseDe(api, valeur),
     courant: parametreCourant(membre.parametres, lireArguments(analyse, appel.noeud, place)),
     debut: appel.debut,
     ouvrante: appel.ouvrante,
@@ -134,7 +137,7 @@ export function parametresANommer(etat, position, api) {
   const membre = membreDecrit(api, valeur);
   if (!membre) return [];
   // The functions in C of MicroPython refuse the names that are not said to be needed.
-  const natif = api.modules[valeur.module]?.source === 'micropython';
+  const natif = valeur.module === null || api.modules[valeur.module]?.source === 'micropython';
   const { parametres } = membre;
   const autres = lus.filter((_, i) => i !== courant);
   // f(color=1, 'a') is a mistake, and f(color=1, *list) another one.
@@ -161,14 +164,53 @@ function texteAutour(etat, analyse, noeud, position) {
   const [guillemet] = lu;
   if (!/['"]/.test(guillemet) || lu.startsWith(guillemet.repeat(3))) return null;
   const debut = analyse.depuis(noeud.from) + 1;
-  const fin = analyse.depuis(noeud.to - 1);
+  // Outside of brackets, reparer() leaves an open one as it is.
+  const clos = lu.length > 1 && lu.endsWith(guillemet);
+  const fin = analyse.depuis(clos ? noeud.to - 1 : noeud.to);
   if (position < debut || position > fin) return null;
   return { debut, fin, guillemet, ferme: etat.sliceDoc(fin, fin + 1) === guillemet };
+}
+
+// At one side of a == b: the type of the other side, when it has a list of values.
+function valeurComparee(etat, analyse, place, position, api) {
+  let fin = place;
+  while (/[ \t]/.test(analyse.texte[fin - 1])) fin -= 1;
+  // Nothing written yet: the sign is what comes before the spaces.
+  const signe = analyse.arbre.resolveInner(fin, -1);
+  const vide = signe.name === 'CompareOp';
+  let noeud = vide ? signe : analyse.arbre.resolveInner(place, -1);
+  // An open text at the end of the program.
+  if (noeud.type.isError && noeud.parent?.name === 'String') noeud = noeud.parent;
+  let texte = null;
+  if (vide) {
+    if (signe.to > place || !estVide(signe.nextSibling)) return null;
+  } else if (noeud.name === 'String') {
+    texte = texteAutour(etat, analyse, noeud, position);
+    if (!texte) return null;
+  } else if (noeud.name !== 'VariableName' || place <= noeud.from) return null;
+  const { parent } = noeud;
+  if (parent?.name !== 'BinaryExpression') return null;
+  const { firstChild: gauche, lastChild: droite } = parent;
+  const egal = gauche.nextSibling;
+  if (egal?.name !== 'CompareOp' || !['==', '!='].includes(analyse.lire(egal))) return null;
+  const aGauche = noeud.from === gauche.from;
+  const type = typeDeValeur(api, resultatDe(analyse, api, aGauche ? droite : gauche));
+  if (!type) return null;
+  const demandee = !aGauche && (!vide || fin < place);
+  return { type, demandee, comparee: true, aGauche, texte };
 }
 
 export function valeurAttendue(etat, position, api) {
   const analyse = analyser(etat);
   const place = analyse.vers(position);
+  return (
+    valeurDonnee(etat, analyse, place, position, api) ??
+    valeurComparee(etat, analyse, place, position, api)
+  );
+}
+
+// At the value of a parameter.
+function valeurDonnee(etat, analyse, place, position, api) {
   const [appel] = appels(analyse, place);
   if (!appel) return null;
   const { lus, courant } = lireArguments(analyse, appel.noeud, place);
@@ -193,6 +235,7 @@ export function valeurAttendue(etat, position, api) {
   const membre = membreDecrit(api, appelee);
   const parametre = membre && parametreCourant(membre.parametres, { lus, courant });
   if (!parametre || lus.some((a, i) => i !== courant && a.nom === parametre.nom)) return null;
-  const type = typeDuParametre(appelee, parametre.nom);
-  return type && { type, demandee: parametre.obligatoire || nom !== null, texte };
+  const type = typeDuParametre(api, appelee, parametre.nom);
+  const demandee = parametre.obligatoire || nom !== null;
+  return type && { type, demandee, comparee: false, texte };
 }

@@ -5,7 +5,13 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { fausseApi } from '../src/reference/fausseApi.mjs';
 import { urlFichier } from './bibliotheques.mjs';
-import { lireArguments, nomApi, pagesConnues, preparerReference } from './reference.mjs';
+import {
+  lireArguments,
+  nomApi,
+  pagesConnues,
+  preparerLocale,
+  preparerReference,
+} from './reference.mjs';
 import { empreinte } from './telecharger-firmware.mjs';
 
 const VERSION = 'v0.76.0';
@@ -62,8 +68,8 @@ const preparer = (dossier, { recuperer }, autres = {}) =>
     recuperer,
     fiches: FICHES,
     communes: {},
-    types: {},
-    parametres: {},
+    phrases: {},
+    resultats: {},
     pages: new Set(),
     ...autres,
   });
@@ -125,6 +131,31 @@ test('another format or version, or wrong cards: nothing is written', async (t) 
   const fiches = [{ ...FICHES[0], page: 'https://wiki.steami.cc/absente' }];
   await assert.rejects(preparer(dossier, serveur(), { fiches }), /absente/);
   await assert.rejects(readdir(dossier), /ENOENT/);
+});
+
+test('REFERENCE_API puts a local file, warns, and the next build takes the pinned one', async (t) => {
+  const dossier = await dossierTemporaire(t);
+  const chemin = `${dossier}-essai.json`;
+  await writeFile(chemin, JSON.stringify(fausseApi('v9.9.9')));
+  const avis = [];
+  const locale = (env = {}) =>
+    preparerLocale({
+      env: { REFERENCE_API: chemin, ...env },
+      dossier,
+      fiches: FICHES,
+      communes: {},
+      phrases: {},
+      resultats: {},
+      pages: new Set(),
+      avertir: (m) => avis.push(m),
+    });
+  await assert.rejects(locale({ GITHUB_ACTIONS: 'true' }), /REFERENCE_API/);
+  await assert.rejects(readdir(dossier), /ENOENT/);
+  await locale();
+  assert.match(avis[0], /REFERENCE_API.*Never deploy/);
+  assert.match(await readFile(join(dossier, 'api.json'), 'utf8'), /v9\.9\.9/);
+  assert.deepEqual(await preparer(dossier, serveur()), { telecharge: true });
+  assert.equal(await readFile(join(dossier, 'api.json'), 'utf8'), TEXTE);
 });
 
 test('the known pages are those of the examples, with and without their anchor', () => {

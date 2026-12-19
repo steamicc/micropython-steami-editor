@@ -198,7 +198,7 @@ function parametres(annonce) {
       const { membre, courant, ouvrante } = aide;
       if (membre !== montree?.membre || courant !== montree.courant) {
         dom.replaceChildren(signatureMarquee(aide));
-        if (membre.phrase) dom.append(element('p', 'aide-phrase', membre.phrase));
+        if (aide.phrase) dom.append(element('p', 'aide-phrase', aide.phrase));
       }
       const nouveau = montree?.membre.appel !== membre.appel || montree.ouvrante !== ouvrante;
       const parametre = courant ? TEXTES.codeParametre(courant.nom) : '';
@@ -244,11 +244,12 @@ function parametres(annonce) {
 // ---- The card on hover.
 
 // trouve: what resoudre() gives, with the module and the class of the name.
-function carte(view, { module, classe, membre }) {
-  const dom = element('div', 'bulle-aide', element('code', 'aide-signature', membre.appel));
-  if (membre.phrase) dom.append(element('p', 'aide-phrase', membre.phrase));
+function carte(view, { module, classe, membre, nom, phrase }) {
+  const signature = element('code', 'aide-signature', membre?.appel ?? nom);
+  const dom = element('div', 'bulle-aide', signature);
+  if (phrase) dom.append(element('p', 'aide-phrase', phrase));
   const voir = view.state.facet(voirFiche);
-  const cible = voir && fichePour(module, classe, membre.nom);
+  const cible = voir && membre && fichePour(module, classe, membre.nom);
   if (cible) {
     const lien = element('button', 'aide-lien', TEXTES.codeVoirReference);
     lien.type = 'button';
@@ -268,9 +269,7 @@ const survoler = (aideMontree) =>
       if (listeOuverte(view.state) || aideMontree(view)) return null;
       const trouve = resoudre(view.state, position, view.state.facet(apiDuCode));
       // A name alone says nothing more than the code.
-      if (!trouve || (!trouve.membre.phrase && trouve.membre.appel === trouve.membre.nom)) {
-        return null;
-      }
+      if (!trouve || (!trouve.phrase && trouve.membre.appel === trouve.membre.nom)) return null;
       const { de, a } = trouve;
       return { pos: de, end: a, create: () => ({ dom: carte(view, trouve), offset: ECART }) };
     },

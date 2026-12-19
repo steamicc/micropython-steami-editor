@@ -4,15 +4,23 @@
 // portee(etat, position, api) -> Map<name, Valeur | null>: every name known at this
 //   position; null when it exists and nobody knows what it is. A variable that is
 //   given two different things is unknown: no help rather than the help of another
-//   class.
+//   class. None does not count, and int with float is a number.
 // prudence(etat, position, api) -> { plusBas, dAilleurs }, for a name to write here:
-//   plusBas(nom): the program gives it below only, and what is written here runs before.
-//     Not in a function, which runs later.
-//   dAilleurs(nom): the program reads it besides here, and perhaps from an import * of a
-//     module that nobody knows.
-// resoudre(etat, position, api) -> { module, classe, membre, de, a } | null: the
+//   plusBas(nom): the program gives it below only, and what is written here runs before;
+//     in a function, when the program calls it above.
+//   inconnu: an import * of a module that nobody knows may give any name here.
+//   dAilleurs(nom): the program reads it besides here, and perhaps from such an import.
+// resoudre(etat, position, api) -> { module, classe, membre, phrase, de, a } | null: the
 //   name of the API written at this position (from de to a); membre: see modele.mjs.
-// valeurDe(analyse, api, noeud) -> Valeur | null: what an expression gives.
+//   phrase: its French sentence, or the one of what it gives, or null. A variable of the
+//   program whose type is sure: { module: null, classe: null, membre: null, nom, phrase… }.
+// valeurDe(analyse, api, noeud) -> Valeur | null: what an expression names, a member being
+//   itself: led.RED.
+// resultatDe(analyse, api, noeud) -> Valeur | null: what it gives once read: the type of a
+//   property, not the property; a method stays itself.
+// phraseDe(api, valeur) -> French sentence | null, of the member that a Valeur names.
+// appeleeAvant(analyse, noeud, enonce) -> boolean: whether a function or a class (noeud) may
+//   run before this statement, of the block around it.
 // analyser(etat) -> Analyse: the tree of the program, that the functions above use.
 // analyserTexte(programme) -> Analyse: the same without an editor.
 // nomDans(api, portee, nom) -> { valeur, positions } | null: what this part of the program
@@ -22,11 +30,26 @@
 //   | { genre: 'classe' | 'objet', module, classe, nom? }: a class, or an object of it
 //     (nom: its name in the module, for an object ready to use such as Steami)
 //   | { genre: 'membre', module, classe | null, nom }: function, method, constant...
-//   | { genre: 'sienne', de, parametres }: function or class of the program.
+//   | { genre: 'sienne', de, parametres }: function or class of the program
+//   | { genre: 'donnee', type }: a value of Python (types.mjs). Its methods are members,
+//     with module: null, the type as classe, and sur: the value they are asked of.
 import { pythonLanguage } from '@codemirror/lang-python';
 import { ensureSyntaxTree, syntaxTree } from '@codemirror/language';
-import { membres } from './modele.mjs';
+import { membres, typesDe } from './modele.mjs';
+import { FONCTIONS } from './python.mjs';
 import { reparer } from './reparer.mjs';
+import {
+  contenant,
+  deConstante,
+  depuisFormes,
+  element,
+  fusion,
+  operation,
+  phraseDuResultat,
+  rendue,
+  tranche,
+  typePython,
+} from './types.mjs';
 
 const COMPREHENSIONS = new Set([
   'ComprehensionExpression',
@@ -51,7 +74,8 @@ function nouvellePortee(genre, noeud, parent) {
     colonne: null,
     parent,
     dedans: [],
-    liaisons: new Map(), // name -> [{ position, de, a, valeur(api) }]
+    liaisons: new Map(), // name -> [{ position, de, a, valeur(api, pas), pas }]
+    lues: new Map(), // name -> { api, valeur }: what all of them give
     etoiles: [], // from module import *
     ailleurs: new Map(), // name -> 'global' | 'nonlocal'
   };
@@ -63,11 +87,36 @@ function lirePortees(analyse) {
   const inconnue = () => null;
 
   // affectation: [from, to] of an assignment, not done yet when the cursor is in it.
-  const lier = (portee, noeud, valeur = inconnue, affectation = null) => {
+  // source: the expression that it reads. When this name is in it, x = x + 1, the value
+  // depends on the other ones that x is given: a step (pas).
+  const lier = (portee, noeud, valeur = inconnue, affectation = null, source = null) => {
     const nom = lire(noeud);
     if (!portee.liaisons.has(nom)) portee.liaisons.set(nom, []);
     const [de, a] = affectation ?? [-1, -1];
-    portee.liaisons.get(nom).push({ position: noeud.from, de, a, valeur });
+    const pas = source !== null && cite(source, nom);
+    portee.liaisons.get(nom).push({ position: noeud.from, de, a, valeur, pas });
+  };
+  function cite(source, nom) {
+    let trouve = false;
+    if (!lire(source).includes(nom)) return trouve;
+    source.cursor().iterate((n) => {
+      trouve ||= n.name === 'VariableName' && lire(n) === nom;
+      return !trouve;
+    });
+    return trouve;
+  }
+  const sansVirgules = (noeuds) => noeuds.filter((n) => n.name !== ',' && n.name !== 'Comment');
+  const sur = (noeuds) => !noeuds.some((n) => n.name === '*' || n.type.isError);
+  // a, b = f(), or for a, b in...: one by one. lu(api, pas): the value of all of them.
+  const deballer = (portee, cibles, lu, affectation, source) => {
+    cibles.forEach((cible, i) => {
+      if (cible.name !== 'VariableName') lierTout(portee, cible, affectation);
+      else if (cibles.length === 1) lier(portee, cible, lu, affectation, source);
+      else {
+        const un = (api, pas) => element(api, lu(api, pas), i);
+        lier(portee, cible, un, affectation, source);
+      }
+    });
   };
   const lierTout = (portee, noeud, affectation) => {
     if (noeud.name === 'VariableName') lier(portee, noeud, inconnue, affectation);
@@ -119,17 +168,60 @@ function lirePortees(analyse) {
     const affectation = [noeud.from, noeud.to];
     const valeurs = groupes.length > 1 ? groupes.pop() : [];
     for (const cibles of groupes) {
-      const simples =
-        cibles.length === valeurs.length &&
-        ![...cibles, ...valeurs].some((n) => n.name === '*' || n.type.isError);
-      cibles.forEach((cible, i) => {
-        if (!simples || cible.name !== 'VariableName') lierTout(portee, cible, affectation);
-        else lier(portee, cible, (api) => affectee(analyse, api, valeurs[i]), affectation);
-      });
+      const simples = sur([...cibles, ...valeurs]);
+      const [seule] = valeurs;
+      if (simples && cibles.length === valeurs.length) {
+        cibles.forEach((cible, i) => {
+          const lu = (api, pas) => resultatDe(analyse, api, valeurs[i], pas);
+          deballer(portee, [cible], lu, affectation, valeurs[i]);
+        });
+      } else if (simples && valeurs.length === 1) {
+        const lu = (api, pas) => resultatDe(analyse, api, seule, pas);
+        deballer(portee, cibles, lu, affectation, seule);
+      } else if (simples && cibles.length === 1 && valeurs.length > 1) {
+        // x = 1, 2
+        const lu = (api, pas) =>
+          contenant(
+            'tuple',
+            valeurs.map((v) => resultatDe(analyse, api, v, pas)),
+          );
+        deballer(portee, cibles, lu, affectation, noeud);
+      } else for (const cible of cibles) lierTout(portee, cible, affectation);
     }
   }
 
-  // The names between two words: for a, b in; as a.
+  // x += 1
+  function lireAjout(portee, noeud) {
+    const [cible, signe, valeur] = sansVirgules(enfants(noeud));
+    const affectation = [noeud.from, noeud.to];
+    if (cible.name !== 'VariableName' || signe?.name !== 'UpdateOp' || !valeur) return false;
+    const calcul = lire(signe).slice(0, -1);
+    const lu = (api, pas) => operation(pas?.valeur, calcul, resultatDe(analyse, api, valeur, pas));
+    lier(portee, cible, lu, affectation, noeud);
+    return true;
+  }
+
+  // for a, b in c, also several times in a comprehension.
+  function lireBoucles(portee, noeud) {
+    let cibles = null;
+    for (let n = noeud.firstChild; n && n.name !== 'Body'; n = n.nextSibling) {
+      if (n.name === 'for') cibles = [];
+      else if (n.name === 'in' && cibles) {
+        const source = n.nextSibling;
+        const noms = sansVirgules(cibles);
+        cibles = null;
+        if (!source || source.type.isError || source.nextSibling?.name === ',' || !sur(noms)) {
+          for (const nom of noms) lierTout(portee, nom);
+          continue;
+        }
+        const lu = (api, pas) => element(api, resultatDe(analyse, api, source, pas));
+        deballer(portee, noms, lu, null, source);
+      } else cibles?.push(n);
+    }
+    for (const n of cibles ?? []) lierTout(portee, n);
+  }
+
+  // The names between two words: as a.
   function lireCibles(portee, noeud, apres, avant) {
     let dedans = false;
     for (const n of enfants(noeud)) {
@@ -175,13 +267,14 @@ function lirePortees(analyse) {
       }
       case 'UpdateStatement':
       case 'DeleteStatement':
+        if (noeud.name === 'UpdateStatement' && lireAjout(portee, noeud)) break;
         for (const n of enfants(noeud)) {
           if (n.name === 'UpdateOp') break;
           lierTout(portee, n, [noeud.from, noeud.to]);
         }
         break;
       case 'ForStatement':
-        lireCibles(portee, noeud, 'for', ['in', 'Body']);
+        lireBoucles(portee, noeud);
         break;
       case 'WithStatement':
       case 'TryStatement':
@@ -215,7 +308,7 @@ function lirePortees(analyse) {
         // f(x for x in y) has no node of its own.
         if (COMPREHENSIONS.has(noeud.name) || (noeud.name === 'ArgList' && noeud.getChild('for'))) {
           ici = ouvrir('comprehension', noeud, portee);
-          lireCibles(ici, noeud, 'for', ['in']);
+          lireBoucles(ici, noeud);
         }
     }
     for (let n = noeud.firstChild; n; n = n.nextSibling) parcourir(n, ici);
@@ -299,6 +392,11 @@ const valeurModule = (api, module) =>
   Object.hasOwn(api.modules, module) ? { genre: 'module', module } : null;
 
 function membreDe(api, valeur, nom) {
+  const python = typePython(api, valeur);
+  if (python) {
+    const connu = membres(api, null, python).some((m) => m.nom === nom);
+    return connu ? { genre: 'membre', module: null, classe: python, nom, sur: valeur } : null;
+  }
   if (!valeur || !['module', 'classe', 'objet'].includes(valeur.genre)) return null;
   const { module, classe = null } = valeur;
   const membre = membres(api, module, classe).find((m) => m.nom === nom);
@@ -308,30 +406,39 @@ function membreDe(api, valeur, nom) {
   return { genre: 'membre', module, classe, nom };
 }
 
-const cleDe = (v) => v && [v.genre, v.module, v.classe, v.nom, v.de].join('/');
-
 // What each assignment gives, read once: in x2 = x1, x1 = x0... each name would
 // otherwise be read again for every use of it. Every name of a circle (a = b, b = a)
 // is unknown, wherever it is read from.
 const lues = new WeakMap(); // liaison -> { api, valeur }
 
-function valeurLue(api, liaison) {
-  const lue = lues.get(liaison);
+function uneFois(table, cle, api, lire) {
+  const lue = table.get(cle);
   if (lue?.api === api) return lue.valeur;
   // While it is being read: a circle.
-  lues.set(liaison, { api, valeur: null });
-  const valeur = liaison.valeur(api);
-  lues.set(liaison, { api, valeur });
+  table.set(cle, { api, valeur: null });
+  const valeur = lire();
+  table.set(cle, { api, valeur });
   return valeur;
 }
 
-// All the values that a name is given, or null when they differ.
-function accord(api, liaisons) {
+// All the values that a name is given, or null when they differ: first those that do not
+// depend on it, then the steps, x = x + 1, read with what it is so far. pas: how they are
+// given this, { portee, nom, valeur }.
+function accord(api, liaisons, portee, nom) {
   let commune;
   for (const liaison of liaisons) {
-    const valeur = valeurLue(api, liaison);
-    if (!valeur || (commune && cleDe(commune) !== cleDe(valeur))) return null;
-    commune = valeur;
+    if (liaison.pas) continue;
+    commune = fusion(
+      commune,
+      uneFois(lues, liaison, api, () => liaison.valeur(api, {})),
+    );
+    if (commune === null) return null;
+  }
+  const depart = { portee, nom, valeur: commune ?? null };
+  for (const liaison of liaisons) {
+    if (!liaison.pas) continue;
+    commune = fusion(commune, liaison.valeur(api, depart));
+    if (commune === null) return null;
   }
   return commune;
 }
@@ -350,9 +457,21 @@ function porteeA(analyse, portee, position) {
   return dedans ? porteeA(analyse, dedans, position) : portee;
 }
 
-// undefined: this part of the program does not give the name.
-function dansPortee(api, portee, nom, position) {
-  const liaisons = (portee.liaisons.get(nom) ?? []).filter((l) => !contient(l, position));
+// undefined: this part of the program does not give the name. pas: given inside of the
+// expression of an assignment only (accord).
+function dansPortee(api, portee, nom, position, pas) {
+  if (pas && pas.portee === portee && pas.nom === nom) return pas.valeur;
+  const toutes = portee.liaisons.get(nom) ?? [];
+  const liaisons = toutes.filter((l) => !contient(l, position));
+  if (liaisons.length === toutes.length) {
+    return uneFois(portee.lues, nom, api, () => lireNom(api, portee, nom, liaisons));
+  }
+  // a, b = b, a + b: not the steps, which could read each other without end.
+  if (pas && liaisons.some((l) => l.pas)) return null;
+  return lireNom(api, portee, nom, liaisons);
+}
+
+function lireNom(api, portee, nom, liaisons) {
   const toutes = [...liaisons];
   for (const { position: place, module } of portee.etoiles) {
     const connu = valeurModule(api, module);
@@ -362,7 +481,7 @@ function dansPortee(api, portee, nom, position) {
   if (toutes.length === 0) return undefined;
   const premiere = Math.min(...toutes.map((l) => l.position));
   const masque = portee.etoiles.some((e) => e.position > premiere && !valeurModule(api, e.module));
-  return masque ? null : accord(api, toutes);
+  return masque ? null : accord(api, toutes, portee, nom);
 }
 
 export function nomDans(api, portee, nom) {
@@ -387,40 +506,178 @@ function* visibles(analyse, position) {
   }
 }
 
-function chercherNom(analyse, api, nom, position) {
-  for (const p of visibles(analyse, position)) {
-    const valeur = dansPortee(api, p, nom, position);
+// undefined: the program does not give it. ici: where the scopes are looked for;
+// position: where it is read, NaN for every assignment.
+function chercherNom(analyse, api, nom, ici, pas, position = ici) {
+  for (const p of visibles(analyse, ici)) {
+    const valeur = dansPortee(api, p, nom, position, pas);
     if (valeur !== undefined) return valeur;
   }
-  return null;
+  return undefined;
 }
 
-export function valeurDe(analyse, api, noeud) {
-  if (!noeud) return null;
-  if (noeud.name === 'VariableName') {
-    return chercherNom(analyse, api, analyse.lire(noeud), noeud.from);
+// ---- What an expression gives. pas: see accord(); {} inside of an assignment that does not
+// depend on its own name, and undefined outside of the assignments.
+
+// An expression in an expression in an expression…, or names in a long chain.
+const PROFONDEUR_MAX = 200;
+let profondeur = 0;
+
+export function valeurDe(analyse, api, noeud, pas) {
+  if (!noeud || profondeur >= PROFONDEUR_MAX) return null;
+  profondeur += 1;
+  try {
+    return lireExpression(analyse, api, noeud, pas) ?? null;
+  } finally {
+    profondeur -= 1;
   }
-  if (noeud.name === 'MemberExpression') {
-    const nom = noeud.getChild('PropertyName');
-    return nom && membreDe(api, valeurDe(analyse, api, noeud.firstChild), analyse.lire(nom));
+}
+
+export function resultatDe(analyse, api, noeud, pas) {
+  const valeur = valeurDe(analyse, api, noeud, pas);
+  return valeur?.genre === 'membre' ? resultatDuMembre(api, valeur) : valeur;
+}
+
+// x = led.on is still the method.
+function resultatDuMembre(api, valeur) {
+  const { module, classe, nom } = valeur;
+  const genre = membreDecrit(api, valeur)?.genre;
+  if (genre === 'fonction' || genre === 'methode') return valeur;
+  const { retour } = typesDe(api, module, classe, nom);
+  return retour.length > 0 ? depuisFormes(api, retour) : deConstante(api, valeur);
+}
+
+const donnee = (type) => ({ genre: 'donnee', type });
+const COMPARAISONS = ['CompareOp', 'in', 'not', 'is'];
+const SIGNES = new Set(['(', ')', '[', ']', '{', '}', ',', 'Comment']);
+
+// The values between brackets; null when nobody can count them: *a, or x for x in y.
+function dansCrochets(noeud) {
+  const liste = enfants(noeud).filter((n) => !SIGNES.has(n.name) && !n.type.isError);
+  return liste.some((n) => /^(\*\*?|for|AssignOp)$/.test(n.name)) ? null : liste;
+}
+
+function lireNombre(texte) {
+  if (/^0[xob]/i.test(texte)) return donnee('int');
+  if (/j$/i.test(texte)) return null;
+  return donnee(/[.e]/i.test(texte) ? 'float' : 'int');
+}
+
+function lireExpression(analyse, api, noeud, pas) {
+  const { lire } = analyse;
+  const valeur = (n) => resultatDe(analyse, api, n, pas);
+  switch (noeud.name) {
+    case 'VariableName':
+      return chercherNom(analyse, api, lire(noeud), noeud.from, pas);
+    case 'MemberExpression': {
+      const nom = noeud.getChild('PropertyName');
+      if (nom) return membreDe(api, valeur(noeud.firstChild), lire(nom));
+      const [rang] = enfants(noeud.getChild('Subscript') ?? noeud).filter(
+        (n) => !SIGNES.has(n.name),
+      );
+      const objet = valeur(noeud.firstChild);
+      if (!noeud.getChild('Subscript') || !rang) return null;
+      if (rang.name === 'Slice') return tranche(objet);
+      return element(api, objet, rang.name === 'Number' ? Number(lire(rang)) : '');
+    }
+    case 'ParenthesizedExpression':
+      return valeurDe(analyse, api, noeud.firstChild?.nextSibling, pas);
+    case 'NamedExpression':
+      return valeur(noeud.lastChild);
+    case 'CallExpression':
+      return lireAppel(analyse, api, noeud, pas);
+    case 'Number':
+      return lireNombre(lire(noeud));
+    case 'String':
+    case 'ContinuedString':
+      return donnee(/^r?b/i.test(lire(noeud).slice(0, 2)) ? 'bytes' : 'str');
+    case 'FormatString':
+      return donnee('str');
+    case 'Boolean':
+      return donnee('bool');
+    case 'None':
+      return donnee('None');
+    case 'ArrayExpression':
+      return contenant('list', dansCrochets(noeud)?.map(valeur) ?? []);
+    case 'TupleExpression': {
+      const valeurs = dansCrochets(noeud);
+      return valeurs ? contenant('tuple', valeurs.map(valeur)) : donnee('tuple');
+    }
+    case 'ArrayComprehensionExpression':
+      return contenant('list', [valeur(noeud.firstChild.nextSibling)]);
+    case 'DictionaryComprehensionExpression':
+      return donnee('dict');
+    case 'DictionaryExpression': {
+      const lus = dansCrochets(noeud)?.filter((n) => n.name !== ':') ?? [];
+      if (lus.length % 2 > 0) return donnee('dict');
+      const cles = lus.filter((_, i) => i % 2 === 0).map(valeur);
+      const valeurs = lus.filter((_, i) => i % 2 > 0).map(valeur);
+      return contenant('dict', valeurs, cles);
+    }
+    case 'UnaryExpression':
+      if (noeud.firstChild.name === 'not') return donnee('bool');
+      return operation(donnee('int'), '-', valeur(noeud.lastChild));
+    case 'BinaryExpression': {
+      const signe = noeud.firstChild.nextSibling;
+      if (!signe || signe.type.isError) return null;
+      if (COMPARAISONS.includes(signe.name)) return donnee('bool');
+      const [gauche, droite] = [valeur(noeud.firstChild), valeur(noeud.lastChild)];
+      if (signe.name === 'and' || signe.name === 'or') return fusion(gauche, droite);
+      return operation(gauche, lire(signe), droite);
+    }
+    case 'ConditionalExpression':
+      return fusion(valeur(noeud.firstChild), valeur(noeud.lastChild));
+    default:
+      return null;
   }
-  if (noeud.name === 'ParenthesizedExpression') {
-    return valeurDe(analyse, api, noeud.firstChild?.nextSibling);
-  }
-  if (noeud.name === 'CallExpression') {
-    const appele = valeurDe(analyse, api, noeud.firstChild);
-    // What a function gives is not in the API.
-    if (appele?.genre !== 'classe') return null;
+}
+
+function lireAppel(analyse, api, noeud, pas) {
+  const fonction = noeud.firstChild;
+  const appele = valeurDe(analyse, api, fonction, pas);
+  if (appele?.genre === 'classe') {
     return { genre: 'objet', module: appele.module, classe: appele.classe };
   }
-  return null;
-}
-
-// x = led.RED gives a number, not the constant; x = led.on is still the method.
-function affectee(analyse, api, noeud) {
-  const valeur = valeurDe(analyse, api, noeud);
-  if (valeur?.genre !== 'membre') return valeur;
-  return membreDecrit(api, valeur)?.genre.match(/^(fonction|methode)$/) ? valeur : null;
+  const liste = noeud.getChild('ArgList');
+  const lus = liste && dansCrochets(liste);
+  const argument = (i) => (lus?.[i] ? resultatDe(analyse, api, lus[i], pas) : null);
+  if (appele?.genre === 'membre') {
+    const { module, classe, nom, sur } = appele;
+    const { retour } = typesDe(api, module, classe, nom);
+    if (sur) return retour.length > 0 ? rendue(api, sur, retour[0]) : null;
+    if (module === 'random' && nom === 'choice') return element(api, argument(0), '');
+    return depuisFormes(api, retour);
+  }
+  if (appele || fonction.name !== 'VariableName') return null;
+  // A function of Python, unless the program gives this name.
+  const nom = analyse.lire(fonction);
+  if (chercherNom(analyse, api, nom, fonction.from, pas) !== undefined) return null;
+  switch (nom) {
+    case 'abs':
+      return operation(argument(0), '+', donnee('int'));
+    case 'round':
+      return donnee(lus?.length === 1 ? 'int' : 'float');
+    case 'sum':
+      return operation(element(api, argument(0)), '+', donnee('int'));
+    case 'min':
+    case 'max':
+      if (!lus?.length) return null;
+      if (lus.length === 1) return element(api, argument(0));
+      return lus.map((_, i) => argument(i)).reduce(fusion);
+    case 'list':
+    case 'sorted':
+      return contenant('list', lus?.length === 0 ? [] : [element(api, argument(0))]);
+    case 'reversed':
+      return contenant('iter', [element(api, argument(0))]);
+    case 'enumerate':
+      return contenant('iter', [contenant('tuple', [donnee('int'), element(api, argument(0))])]);
+    case 'zip': {
+      const uns = (lus ?? []).map((_, i) => element(api, argument(i)));
+      return contenant('iter', [contenant('tuple', uns)]);
+    }
+    default:
+      return Object.hasOwn(FONCTIONS, nom) ? donnee(FONCTIONS[nom]) : null;
+  }
 }
 
 export function portee(etat, position, api) {
@@ -440,21 +697,69 @@ export function portee(etat, position, api) {
   return resultat;
 }
 
+export function appeleeAvant({ arbre, lire }, noeud, enonce) {
+  const nomDe = (n) => lire(n.getChild('VariableName') ?? n);
+  let autour = enonce?.parent ?? arbre.topNode;
+  while (autour.parent && !autour.name.endsWith('Definition')) autour = autour.parent;
+  const usages = [];
+  autour.cursor().iterate(({ name, node: n }) => {
+    if (name !== 'VariableName') return;
+    // The function that the name is in, right inside of this block.
+    let dans = null;
+    for (let p = n.parent; p && p.from !== autour.from; p = p.parent) {
+      if (p.name.endsWith('Definition')) dans = p;
+    }
+    usages.push({ nom: lire(n), de: n.from, dans });
+  });
+  // Its name is written above, or the one of a function that uses it.
+  const actifs = new Set([nomDe(noeud)]);
+  for (const actif of actifs) {
+    for (const { nom, de, dans } of usages) {
+      if (nom !== actif) continue;
+      if (!dans && de < enonce.from) return true;
+      if (dans) actifs.add(nomDe(dans));
+    }
+  }
+  return false;
+}
+
+// The statement at the top of the program that holds this place.
+function enonceDuHaut(arbre, place) {
+  let noeud = arbre.resolveInner(place, 1);
+  while (noeud.parent?.parent) noeud = noeud.parent;
+  return noeud;
+}
+
 export function prudence(etat, position, api) {
   const analyse = analyser(etat);
+  const { arbre, portees } = analyse;
   const place = analyse.vers(position);
   const autour = [...visibles(analyse, place)];
   const plusTard = autour.some((p) => p.genre === 'fonction');
   const inconnu = autour.some((p) => p.etoiles.some((e) => !valeurModule(api, e.module)));
+  // The function at the top of the program that holds this place, perhaps in a class.
+  let dehors = porteeA(analyse, portees, place);
+  while (dehors.parent && dehors.parent !== portees) dehors = dehors.parent;
+  const definition = () => {
+    for (let n = arbre.resolveInner(dehors.de, 1); n; n = n.parent) {
+      if (n.name.endsWith('Definition') && n.from === dehors.de) return n;
+    }
+    return null;
+  };
   return {
+    inconnu,
     plusBas(nom) {
-      const donne = plusTard ? null : nomDans(api, analyse.portees, nom);
-      return Boolean(donne) && donne.positions.every((p) => p > place);
+      const donne = nomDans(api, portees, nom);
+      if (!donne || !donne.positions.every((p) => p > place)) return false;
+      if (!plusTard) return true;
+      const noeud = definition();
+      const premiere = Math.min(...donne.positions);
+      return Boolean(noeud) && appeleeAvant(analyse, noeud, enonceDuHaut(arbre, premiere));
     },
     dAilleurs(nom) {
       let lu = false;
       if (!inconnu) return lu;
-      analyse.arbre.iterate({
+      arbre.iterate({
         enter: (n) => {
           const ici = n.from <= place && place <= n.to;
           lu ||= n.name === 'VariableName' && !ici && analyse.lire(n) === nom;
@@ -469,11 +774,23 @@ export function prudence(etat, position, api) {
 // The Membre (modele.mjs) that a Valeur names, or null: an object made by the program
 // has none.
 export function membreDecrit(api, valeur) {
-  if (!valeur || valeur.genre === 'module' || valeur.genre === 'sienne') return null;
+  if (!valeur || ['module', 'sienne', 'donnee'].includes(valeur.genre)) return null;
   const { genre, module, classe, nom } = valeur;
   if (genre === 'objet' && !nom) return null;
   const [dans, cherche] = genre === 'membre' ? [classe, nom] : [null, classe];
   return membres(api, module, dans).find((m) => m.nom === cherche) ?? null;
+}
+
+export function phraseDe(api, valeur) {
+  const membre = membreDecrit(api, valeur);
+  if (!membre || membre.phrase) return membre?.phrase ?? null;
+  const { module, classe, nom, genre } = valeur;
+  if (genre !== 'membre') return null;
+  const { retour } = typesDe(api, module, classe, nom);
+  // T, an element of the list: not known here.
+  if (module === null && /\b[TKV]\b/.test(retour[0])) return null;
+  const resultat = retour.length > 0 ? depuisFormes(api, retour) : null;
+  return phraseDuResultat(api, resultat, ['fonction', 'methode'].includes(membre.genre));
 }
 
 export function resoudre(etat, position, api) {
@@ -502,15 +819,21 @@ export function resoudre(etat, position, api) {
   } else {
     // The name of an argument: f(color=3).
     if (parent.name === 'ArgList' && noeud.nextSibling?.name === 'AssignOp') return null;
-    valeur = valeurDe(analyse, api, noeud);
+    // Nothing is being written: the assignment that holds the name counts too.
+    valeur = chercherNom(analyse, api, analyse.lire(noeud), noeud.from, undefined, NaN);
   }
+  const lieu = { de: analyse.depuis(noeud.from), a: analyse.depuis(noeud.to) };
   const membre = membreDecrit(api, valeur);
-  if (!membre) return null;
+  if (!membre) {
+    const phrase = phraseDuResultat(api, valeur, false);
+    if (!phrase || noeud.name !== 'VariableName') return null;
+    return { module: null, classe: null, membre, nom: analyse.lire(noeud), phrase, ...lieu };
+  }
   return {
     module: valeur.module,
     classe: valeur.genre === 'membre' ? valeur.classe : null,
     membre,
-    de: analyse.depuis(noeud.from),
-    a: analyse.depuis(noeud.to),
+    phrase: phraseDe(api, valeur),
+    ...lieu,
   };
 }

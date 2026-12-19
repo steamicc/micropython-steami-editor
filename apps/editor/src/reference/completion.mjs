@@ -7,7 +7,8 @@
 //   appel: accepting it writes name(),
 //   parametres: the cursor then goes between the parentheses,
 //   nomme: it is a parameter, color=,
-//   attendue: it is a value that the parameter expects (types.mjs): they come first,
+//   attendue: it is a value expected here (types.mjs), by a parameter or after ==: they
+//     come first,
 //   importe: { module, nom } to import for it, or absent,
 //   texte: { guillemet, ferme } of the text it is written in, or absent.
 // insertion(etat, option, de, a) -> { changes, avecImport, selection, ecrite, suite }:
@@ -22,8 +23,8 @@ import { TEXTES } from '../textes/fr.mjs';
 import { changementsImport } from './insertion.mjs';
 import { membres, modules } from './modele.mjs';
 import { parametresANommer, valeurAttendue } from './parametres.mjs';
-import { analyser, membreDecrit, portee, prudence, valeurDe } from './portee.mjs';
-import { TYPES } from './types.mjs';
+import { analyser, membreDecrit, portee, prudence, resultatDe } from './portee.mjs';
+import { typePython } from './types.mjs';
 
 // The words of Python that this MicroPython knows and that a student may write: those
 // that start a statement, and those that go on with one.
@@ -201,9 +202,14 @@ function nomsDuProgramme(connus, api, { seul, exceptions, mots }) {
 const BOOST_VALEUR = 500;
 const BOOST_ENTIER = 1000;
 
+// Above the parameters by name: a variable that holds a number, where one is expected.
+const BOOST_NOMBRE = 5;
+const estNombre = (v) => v?.genre === 'donnee' && (v.type === 'int' || v.type === 'float');
+
 // How this program writes a constant: { code, importe? }; null when it is not in the API, or
-// when its name is, or may be, something else.
-function ecrireConstante({ api, connus, plusBas, dAilleurs }, { module, classe = null, nom }) {
+// when its name is, or may be, something else. entier: the whole word at the cursor.
+function ecrireConstante(programme, { module, classe = null, nom }) {
+  const { api, connus, plusBas, dAilleurs, inconnu, entier } = programme;
   const membre = membres(api, module, classe).find((m) => m.nom === nom);
   if (!membre) return null;
   const { phrase } = membre;
@@ -222,15 +228,25 @@ function ecrireConstante({ api, connus, plusBas, dAilleurs }, { module, classe =
   // The same, imported below: once more above.
   if (connus.has(cible) && !estElle(connus.get(cible))) return null;
   if (dAilleurs(cible)) return null;
+  // Written whole here, it may come from the import * of a module that nobody knows.
+  if (inconnu && entier === cible + fin) return { code: entier, phrase };
   return { code: cible + fin, phrase, importe: { module, nom: cible } };
 }
 
 const commence = (label, mot) => label.toLowerCase().startsWith(mot.toLowerCase());
 
-function optionsDuType(programme, type, mot) {
-  const ecrites = TYPES[type].valeurs.map((v) => {
+// '' and NONE, « nothing », are compared with, but seldom given: last, or not at all.
+const estRien = (v) => v.texte === '' || v.nom === 'NONE';
+function valeursDe({ type, comparee }) {
+  const { valeurs } = type;
+  if (!comparee) return valeurs.filter((v) => v.texte !== '');
+  return [...valeurs.filter((v) => !estRien(v)), ...valeurs.filter(estRien)];
+}
+
+function optionsDuType(programme, attendue, mot) {
+  const ecrites = valeursDe(attendue).map((v) => {
     if (v.mot) return { code: v.mot, phrase: null };
-    if (v.texte) return { code: `'${v.texte}'`, phrase: v.phrase };
+    if (v.texte !== undefined) return { code: `'${v.texte}'`, phrase: v.phrase };
     return ecrireConstante(programme, v);
   });
   return ecrites
@@ -244,7 +260,8 @@ function optionsDuType(programme, type, mot) {
 }
 
 // A variable, whatever it holds: not a class, a function, a module nor what is imported.
-const estVariable = (valeur) => !valeur || (valeur.genre === 'objet' && !valeur.nom);
+const estVariable = (valeur) =>
+  !valeur || valeur.genre === 'donnee' || (valeur.genre === 'objet' && !valeur.nom);
 
 // In a text: what it can be, without the quotes.
 function optionsDuTexte(etat, position, { type, texte }) {
@@ -252,13 +269,13 @@ function optionsDuTexte(etat, position, { type, texte }) {
   // All of a closed text is replaced: not at='C|, color=' of a quote left open.
   if (!MOT_ENTIER.test(etat.sliceDoc(debut, ferme ? fin : position))) return null;
   const mot = etat.sliceDoc(debut, position);
-  return TYPES[type].valeurs
+  return type.valeurs
     .filter((v) => v.texte && commence(v.texte, mot))
     .map((v, i) => ({ ...simple(v.texte, i), phrase: v.phrase, texte: { guillemet, ferme } }));
 }
 
-// What can be written at this position, after `mot`, or null.
-function optionsA(etat, position, mot, api, { explicite, assez, attendue }) {
+// What can be written at this position, after `mot`, or null. nombre: a number is expected.
+function optionsA(etat, position, mot, api, { explicite, assez, attendue, nombre }) {
   const analyse = analyser(etat);
   const place = analyse.vers(position);
   const noeud = analyse.arbre.resolveInner(place, -1);
@@ -282,7 +299,9 @@ function optionsA(etat, position, mot, api, { explicite, assez, attendue }) {
   if (avantMot === '.') {
     const acces = noeud.name === 'MemberExpression' ? noeud : noeud.parent;
     if (acces?.name !== 'MemberExpression') return null;
-    const valeur = valeurDe(analyse, api, acces.firstChild);
+    const valeur = resultatDe(analyse, api, acces.firstChild);
+    const python = typePython(api, valeur);
+    if (python) return optionsDe(membres(api, null, python));
     if (!valeur || !['module', 'classe', 'objet'].includes(valeur.genre)) return null;
     const { module, classe = null, genre } = valeur;
     return optionsDe(membres(api, module, classe), {
@@ -300,19 +319,30 @@ function optionsA(etat, position, mot, api, { explicite, assez, attendue }) {
   const avant = ligne.text.slice(0, position - mot.length - ligne.from);
   const precedente = ligne.number > 1 ? etat.doc.line(ligne.number - 1).text : '';
   const connus = portee(etat, position, api);
+  const entier = mot + suite.match(/^[\w\u00a1-\uffff]*/)[0];
   const valeurs =
     attendue &&
-    optionsDuType({ api, connus, ...prudence(etat, position, api) }, attendue.type, mot);
+    optionsDuType({ api, connus, entier, ...prudence(etat, position, api) }, attendue, mot);
   // The list opens by itself: the values, and what the program may have put one in.
   if (attendue && !mot && !explicite) {
     const variables = new Map([...connus].filter(([, valeur]) => estVariable(valeur)));
     return [...valeurs, ...nomsDuProgramme(variables, api, { seul: true, mots: null })];
   }
+  let mots = MOTS_VALEUR;
+  // if not x == …: at the left, as elsewhere. At the right, a word of Python is a mistake.
+  if (!attendue || attendue.aGauche) mots = motsDe(noeud, place, avant, precedente);
+  else if (attendue.comparee) mots = [];
   const noms = nomsDuProgramme(connus, api, {
     seul: mot !== '' && sansAppel(noeud),
     exceptions: /(^|:)\s*(except|raise)\b/.test(avant),
-    mots: attendue ? MOTS_VALEUR : motsDe(noeud, place, avant, precedente),
+    mots,
   });
+  if (nombre) {
+    return [
+      ...nommees,
+      ...noms.map((o) => (estNombre(connus.get(o.label)) ? { ...o, boost: BOOST_NOMBRE } : o)),
+    ];
+  }
   if (!attendue) return [...nommees, ...noms];
   const pris = new Set(valeurs.map((o) => o.label));
   return [...valeurs, ...nommees, ...noms.filter((o) => !pris.has(o.label))].map((o) =>
@@ -335,14 +365,16 @@ export const completer = (api) => {
       const suivant = proposer({ state, pos, explicit: explicite });
       return suivant?.from === de ? suivant : null;
     };
-    const attendue = valeurAttendue(etat, position, api);
-    const seule = Boolean(attendue?.demandee) && TYPES[attendue.type].ferme;
+    const lue = valeurAttendue(etat, position, api);
+    const nombre = lue?.type.nom === 'nombre';
+    const attendue = nombre ? null : lue;
+    const seule = Boolean(attendue?.demandee) && attendue.type.ferme;
     const assez = explicite || seule || mot.length >= LETTRES_MIN;
     if (attendue?.texte) {
       const options = assez && optionsDuTexte(etat, position, attendue);
       return options?.length ? { from, options, update } : null;
     }
-    const options = optionsA(etat, position, mot, api, { explicite, assez, attendue });
+    const options = optionsA(etat, position, mot, api, { explicite, assez, attendue, nombre });
     if (!options?.length) return null;
     // No value to open the list for (a file of the project hides the module): as elsewhere.
     if (seule && !explicite && mot.length < LETTRES_MIN && !options.some((o) => o.attendue)) {
