@@ -258,8 +258,9 @@ function DialogueQuitter({ onTelecharger, onQuitter, onContinuer, onAnnuler }) {
 // A change of project never overwrites the current one: the controller opens
 // another project, and refuses ('bloque') to leave one whose work is not saved
 // until the student has chosen. ref.ouvrir({ nom, fichiers }, apres) opens a
-// new project made elsewhere (a file of the board, an example) by the same way, and
-// ref.rouvrir(id, apres) one of the browser.
+// new project made elsewhere (a file of the board, an example, a shared copy) by the
+// same way: { siEchec, siAnnule } tell that it did not, an aborted `signal` gives it up.
+// ref.rouvrir(id, apres) opens one of the browser.
 export function ActionsProjet({
   projet,
   ouvrirProjet,
@@ -271,23 +272,36 @@ export function ActionsProjet({
   ref,
 }) {
   const [liste, setListe] = useState(false);
-  const [quitter, setQuitter] = useState(null); // { action, apres }
+  const [quitter, setQuitter] = useState(null); // { action, apres, suites }
   const [partageOuvert, setPartageOuvert] = useState(false);
 
-  async function changer(action, apres, { siOccupe, siAnnule } = {}) {
+  const echouer = () => onAvis({ texte: TEXTES.operationEchouee, erreur: true });
+
+  // suites: { siOccupe, siAnnule, siEchec, signal }.
+  async function changer(action, apres, suites = {}) {
+    const { siOccupe, siEchec = echouer, signal } = suites;
     try {
       const resultat = await action({});
       if (resultat === 'bloque') {
-        setQuitter({ action, apres, siAnnule });
+        if (!signal?.aborted) setQuitter({ action, apres, suites });
         return;
       }
       if (resultat === 'absent') onAvis({ texte: TEXTES.projetIntrouvable, erreur: true });
       else if (resultat === 'occupe') siOccupe?.();
       else if (resultat === 'ok') apres?.();
     } catch {
-      onAvis({ texte: TEXTES.operationEchouee, erreur: true });
+      siEchec();
     }
   }
+
+  // The question goes with what it was asked for (another link came meanwhile).
+  const signalQuitter = quitter?.suites.signal;
+  useEffect(() => {
+    if (!signalQuitter) return undefined;
+    const oublier = () => setQuitter(null);
+    signalQuitter.addEventListener('abort', oublier);
+    return () => signalQuitter.removeEventListener('abort', oublier);
+  }, [signalQuitter]);
 
   // A link pasted in the address bar of an open tab only changes the fragment:
   // it goes the same way as at load, and opens a new project.
@@ -298,10 +312,14 @@ export function ActionsProjet({
   useImperativeHandle(
     ref,
     () => ({
-      ouvrir(nouveau, apres) {
+      ouvrir(nouveau, apres, { signal, siAnnule, siEchec } = {}) {
         const { changer: aller, onAvis: dire, creerEtOuvrir: creer } = dernier.current;
-        return aller((options) => creer(nouveau, options), apres, {
-          siOccupe: () => dire({ texte: TEXTES.operationEchouee, erreur: true }),
+        const echec = siEchec ?? (() => dire({ texte: TEXTES.operationEchouee, erreur: true }));
+        return aller((options) => (signal?.aborted ? 'perime' : creer(nouveau, options)), apres, {
+          siOccupe: echec,
+          siEchec: echec,
+          siAnnule,
+          signal,
         });
       },
       rouvrir(id, apres) {
@@ -335,13 +353,15 @@ export function ActionsProjet({
   }, []);
 
   async function quitterVraiment() {
-    const { action, apres } = quitter;
+    const { action, apres, suites } = quitter;
+    const { siOccupe, siEchec = echouer } = suites;
     setQuitter(null);
     try {
       const resultat = await action({ quitterSansEnregistrer: true });
       if (resultat === 'ok') apres?.();
+      else if (resultat === 'occupe') siOccupe?.();
     } catch {
-      onAvis({ texte: TEXTES.operationEchouee, erreur: true });
+      siEchec();
     }
   }
 
@@ -483,7 +503,7 @@ export function ActionsProjet({
           onContinuer={quitterVraiment}
           onQuitter={quitterVraiment}
           onAnnuler={() => {
-            quitter.siAnnule?.();
+            quitter.suites.siAnnule?.();
             setQuitter(null);
           }}
         />

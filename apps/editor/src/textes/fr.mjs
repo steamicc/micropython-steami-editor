@@ -630,6 +630,32 @@ export const TEXTES = {
     copiesNonOubliees:
       'Le projet est effacé et ses copies restent en ligne, mais ce navigateur n’a pas pu effacer leurs liens de sa mémoire.',
     reessayerSuppression: 'Réessayer de supprimer',
+    // Opening a short link, under the header. The link is still in the address
+    // when the text says so.
+    ouverture: {
+      enCours: 'Ouverture du projet partagé…',
+      erreurs: {
+        reseau:
+          'Pas de réseau : le projet partagé n’a pas pu être lu. Le lien est toujours dans l’adresse.',
+        panne:
+          'Le service de partage ne répond pas : le projet partagé n’a pas pu être lu. Le lien est toujours dans l’adresse.',
+        trop: 'Le service de partage reçoit trop de demandes pour le moment : le projet partagé n’a pas pu être lu. Le lien est toujours dans l’adresse.',
+        annule:
+          'Le projet partagé n’a pas été ouvert : le projet affiché est resté en place. Le lien est toujours dans l’adresse.',
+        echec:
+          'Le projet partagé n’a pas pu être ouvert à cet instant. Le lien est toujours dans l’adresse.',
+        desactive:
+          'L’ouverture des liens courts n’est pas disponible pour le moment : le projet partagé n’a pas été ouvert. Le lien est toujours dans l’adresse.',
+        supprimee: 'Cette copie a été supprimée. Le dernier projet est affiché à la place.',
+        introuvable:
+          'Copie introuvable : elle a expiré, ou le lien a été mal recopié. Le dernier projet est affiché à la place.',
+        incomplet: 'Lien incomplet : il manque la fin de l’adresse. Le recopier en entier.',
+        illisible:
+          'Copie illisible : son contenu est abîmé. Le dernier projet est affiché à la place.',
+        version:
+          'Cette copie a été créée par une version plus récente de l’éditeur : elle ne peut pas être ouverte ici. Le dernier projet est affiché à la place.',
+      },
+    },
   },
   fichierNonReconnu:
     'Fichier non reconnu : choisir un fichier .py, .txt, .json ou .csv, ou un fichier .zip enregistré depuis cet éditeur.',

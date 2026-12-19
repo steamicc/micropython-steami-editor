@@ -477,7 +477,7 @@ test('the saved file and the storage of the projects hold neither slug nor token
   await remplacer(page, 'print(1)');
   await partager(page);
   const [{ id, slug, jeton }] = await enBase(page);
-  await page.getByRole('button', { name: '+ Fichier' }).click();
+  await page.getByRole('button', { name: TEXTES.ajouterFichier }).click();
   await page.getByRole('textbox', { name: 'Nom du fichier' }).fill('b.py');
   await page.getByRole('textbox', { name: 'Nom du fichier' }).press('Enter');
   const [telechargement] = await Promise.all([
