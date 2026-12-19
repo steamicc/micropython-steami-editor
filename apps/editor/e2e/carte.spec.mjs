@@ -166,6 +166,20 @@ test('the Reset button pressed while a program runs is told, Arrêter still work
   await expect(page.getByText('Programme arrêté.')).toBeVisible();
 });
 
+test('the Reset button is told too after MicroPython was installed from the page', async ({
+  page,
+}) => {
+  await installerFausseCarte(page, { version: 'v0.1.0' });
+  await ouvrir(page);
+  await ecrire(page, "while True: print('tour')");
+  await bouton(page, 'Essayer').click();
+  await page.getByRole('button', { name: /^Installer MicroPython/ }).click();
+  await expect(pastille(page)).toHaveText('Programme en cours');
+  await page.waitForTimeout(1500);
+  await page.evaluate(() => window.__carte.appuyerReset());
+  await expect(page.getByText(TEXTES.resetDetecte)).toBeVisible();
+});
+
 test('a short confirmation closes after its delay while a program prints', async ({
   context,
   page,

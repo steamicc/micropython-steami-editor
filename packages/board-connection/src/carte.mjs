@@ -580,6 +580,36 @@ const ABORT_EFFACER = 0x1e;
 const DEMANDE_ALIMENTATION = 0x50000000;
 const ACCUSE_ALIMENTATION = 0xa0000000;
 
+// DAP_Connect (CMSIS-DAP), et le port SWD, pour lui et pour selectProtocol().
+const COMMANDE_CONNECT = 0x02;
+const PORT_SWD = 1;
+
+// Un DAPLink coupe ses broches SWD à la fin d'un flash (swd_off), et DAP.js ne
+// les rouvre pas : il faut un nouveau DAP_Connect, puis la séquence SWD.
+async function rouvrirSwd(courant) {
+  await courant.send(COMMANDE_CONNECT, new Uint8Array([PORT_SWD]));
+  await courant.selectProtocol(PORT_SWD);
+}
+
+// S_RESET_ST, ou null si le débogage n'est pas alimenté. Rejette si le SWD
+// échoue.
+async function lireDrapeauReset(courant) {
+  // Pas adi.connect() : il attend l'accusé d'alimentation sans délai
+  // maximal et bloquerait la console si la carte ne répondait pas.
+  const adi = new window.DAPjs.ADI(courant);
+  await adi.readDP(DP_ABORT);
+  await adi.writeDP(DP_ABORT, ABORT_EFFACER);
+  await adi.writeDP(DP_SELECT, 0);
+  await adi.writeDP(DP_CTRL_STAT, DEMANDE_ALIMENTATION);
+  try {
+    const etat = await adi.readDP(DP_CTRL_STAT);
+    if ((etat & ACCUSE_ALIMENTATION) >>> 0 !== ACCUSE_ALIMENTATION) return null;
+    return ((await adi.readMem32(DHCSR)) & S_RESET_ST) !== 0;
+  } finally {
+    await adi.writeDP(DP_CTRL_STAT, 0);
+  }
+}
+
 // Le cœur a-t-il redémarré depuis la lecture précédente ? Lu par SWD à travers
 // le DAPLink, sur la connexion de la console. null sans carte, pendant un
 // flash ou sur une erreur : ne rejette jamais.
@@ -588,19 +618,11 @@ async function lireResetCoeur() {
   if (!courant || flashEnCours) return null;
   try {
     return await executerSansAttendre(courant, async () => {
-      // Pas adi.connect() : il attend l'accusé d'alimentation sans délai
-      // maximal et bloquerait la console si la carte ne répondait pas.
-      const adi = new window.DAPjs.ADI(courant);
-      await adi.readDP(DP_ABORT);
-      await adi.writeDP(DP_ABORT, ABORT_EFFACER);
-      await adi.writeDP(DP_SELECT, 0);
-      await adi.writeDP(DP_CTRL_STAT, DEMANDE_ALIMENTATION);
       try {
-        const etat = await adi.readDP(DP_CTRL_STAT);
-        if ((etat & ACCUSE_ALIMENTATION) >>> 0 !== ACCUSE_ALIMENTATION) return null;
-        return ((await adi.readMem32(DHCSR)) & S_RESET_ST) !== 0;
-      } finally {
-        await adi.writeDP(DP_CTRL_STAT, 0);
+        return await lireDrapeauReset(courant);
+      } catch {
+        await rouvrirSwd(courant);
+        return lireDrapeauReset(courant);
       }
     });
   } catch {
