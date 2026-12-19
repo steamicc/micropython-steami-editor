@@ -19,14 +19,12 @@ test('the project of a preview: an id of no project, the title, the confirmation
 });
 
 test('an example that cannot be tried: a sentence for each reason, nothing otherwise', () => {
-  assert.equal(refusEssai({ essai: 'jacdac' }), TEXTES.exempleSansEssai.jacdac);
   assert.equal(refusEssai({ essai: 'taille' }), TEXTES.exempleSansEssai.taille);
-  assert.notEqual(TEXTES.exempleSansEssai.jacdac, TEXTES.exempleSansEssai.taille);
   assert.equal(refusEssai({}), null);
 });
 
 test('a reason added after this page was opened refuses the try as well', () => {
-  for (const essai of ['nouveau', 'toString', '']) {
+  for (const essai of ['nouveau', 'jacdac', 'toString', '']) {
     assert.equal(refusEssai({ essai }), TEXTES.exempleSansEssaiAutre, essai);
     assert.equal(avertissementBref({ essai }), TEXTES.exempleSansEssaiAutreBref, essai);
   }

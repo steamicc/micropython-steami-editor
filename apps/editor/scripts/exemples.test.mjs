@@ -322,6 +322,45 @@ test('a path outside examples/, a malformed id or a malformed file name is an er
   }
 });
 
+const PAQUET = '{ "deps": [["github:steamicc/micropython-steami-lib/lib/jacdac", "latest"]] }';
+
+test('an example that declares a served library is listed, without its package.json', () => {
+  const { index, exemples } = construire(
+    avecDebut({
+      'examples/io/module/main.py': programme('IO : module.'),
+      'examples/io/module/package.json': PAQUET,
+    }),
+  );
+  const e = index.exemples.find((x) => x.id === 'io/module');
+  assert.deepEqual(e.fichiers, ['main.py']);
+  assert.equal('essai' in e, false);
+  assert.deepEqual(
+    exemples.get('io/module').fichiers.map((f) => f.nom),
+    ['main.py'],
+  );
+});
+
+test('another package.json, or one out of an example, is an error', () => {
+  const cas = [
+    ['examples/io/module/package.json', PAQUET.replace('lib/jacdac', 'lib/autre'), /^io\/module: /],
+    ['examples/io/module/package.json', PAQUET.replace('latest', 'v0.75.0'), /^io\/module: /],
+    ['examples/io/module/package.json', '{}', /^io\/module: /],
+    ['examples/io/module/package.json', '{', /^io\/module: /],
+    ['examples/io/package.json', PAQUET, /unexpected path/],
+    ['examples/io/module/lib/package.json', PAQUET, /unexpected path/],
+  ];
+  for (const [nom, texte, message] of cas) {
+    assert.throws(
+      () =>
+        construire(
+          avecDebut({ 'examples/io/module/main.py': programme('IO : module.'), [nom]: texte }),
+        ),
+      (e) => message.test(e.message),
+      `${nom} ${texte}`,
+    );
+  }
+});
+
 test('an example of the selection missing from the archive is an error', () => {
   const sans = zipSync({ 'examples/io/led/main.py': strToU8(programme('IO : a.')) });
   assert.throws(() => construire(sans), /io\/lire-boutons/);

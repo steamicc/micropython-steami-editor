@@ -15,6 +15,7 @@ import { fileURLToPath } from 'node:url';
 import { strFromU8, unzipSync } from 'fflate';
 import { FORMAT_INDEX, indexValide } from '../src/exemples/catalogue.mjs';
 import { estDemarrage } from '../src/projet/projet.mjs';
+import { dependancesDeclarees } from './bibliotheques.mjs';
 import { ID, SITE_WIKI, URL_WIKI } from './pages-exemples.mjs';
 import {
   dejaLa,
@@ -227,8 +228,9 @@ const LIEN_ACCUEIL = { url: URL_WIKI, page: 'MicroPython', site: SITE_WIKI };
 const NOM_FICHIER = /^[A-Za-z0-9_][A-Za-z0-9_.-]*\.py$/;
 
 // What the archive holds, per example: { [id]: { [file]: string } }, only the
-// .py files beside main.py. Everything outside examples/ is left out; a path that
-// leaves examples/<page>/<example>/ is an error.
+// .py files beside main.py. A package.json there declares the libraries of the
+// example: it is checked, and left out of its files. Everything outside examples/
+// is left out; a path that leaves examples/<page>/<example>/ is an error.
 function lireArchive(octets) {
   const fichiers = unzipSync(octets, {
     filter: (f) => {
@@ -236,7 +238,10 @@ function lireArchive(octets) {
       if (f.name.startsWith('/') || f.name.includes('\\') || segments.includes('..')) {
         throw new Error(`unexpected path in the archive: ${f.name}`);
       }
-      return f.name.startsWith('examples/') && !f.name.endsWith('/') && f.name.endsWith('.py');
+      return (
+        f.name.startsWith('examples/') &&
+        (f.name.endsWith('.py') || segments.at(-1) === 'package.json')
+      );
     },
   });
   const exemples = {};
@@ -245,6 +250,10 @@ function lireArchive(octets) {
     if (segments.length !== 4) throw new Error(`unexpected path in the archive: ${nom}`);
     const id = `${segments[1]}/${segments[2]}`;
     if (!ID.test(id)) throw new Error(`invalid example id ${JSON.stringify(id)} (${nom})`);
+    if (segments[3] === 'package.json') {
+      dependancesDeclarees(strFromU8(contenu), id);
+      continue;
+    }
     if (!NOM_FICHIER.test(segments[3])) {
       throw new Error(`invalid file name in the archive: ${nom}`);
     }

@@ -486,14 +486,11 @@ export const TEXTES = {
   exempleEssayer: 'Essayer sur la carte',
   // Keys: `essai` in the index.
   exempleSansEssai: {
-    jacdac:
-      'Essai direct impossible : cet exemple a besoin de la bibliothèque Jacdac, à installer d’abord sur la carte.',
     taille:
       'Essai direct impossible : les fichiers de cet exemple dépassent la place disponible pour un essai. L’ouvrir dans un nouveau projet, puis utiliser « Envoyer sur la carte ».',
   },
   // One line each, where the panel is too low.
   exempleSansEssaiBref: {
-    jacdac: 'Essai direct impossible sans Jacdac',
     taille: 'Trop volumineux pour un essai direct',
   },
   // Another key, from an index more recent than the page.

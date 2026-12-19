@@ -14,9 +14,10 @@
 import { readFile, readdir, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { unzipSync } from 'fflate';
+import { strFromU8, unzipSync } from 'fflate';
 import GithubSlugger from 'github-slugger';
 import { ID_EXEMPLE } from '../src/exemples/catalogue.mjs';
+import { dependancesDeclarees } from './bibliotheques.mjs';
 
 const RACINE = join(dirname(fileURLToPath(import.meta.url)), '..');
 const SORTIE = join(RACINE, 'epinglage', 'pages-exemples.json');
@@ -170,8 +171,10 @@ function pageParTable(id, pagesWiki) {
 const estActivites = (chemin) => chemin.startsWith(`${DOSSIER_WIKI}activites/`);
 
 // wiki and lab: [{ chemin, texte }], paths from the root of each repository.
+// declarent: Set of the ids that declare libraries, which the editor installs: a
+// norun in the wiki is no reason not to try them here.
 // Returns { [id]: { url, page, site, confirmation?, essai? } }.
-export function pagesExemples({ ids, wiki, lab }) {
+export function pagesExemples({ ids, wiki, lab, declarent = new Set() }) {
   for (const id of ids) {
     if (!ID.test(id)) throw new Error(`invalid example id ${JSON.stringify(id)}`);
   }
@@ -225,8 +228,8 @@ export function pagesExemples({ ids, wiki, lab }) {
     const confirmation = lieux.find((p) => p.confirm)?.confirm;
     if (confirmation) entree.confirmation = confirmation;
     const blocs = lieux.filter((p) => p.norun !== undefined);
-    if (blocs.length > 0 && blocs.every((p) => p.norun)) {
-      entree.essai = id.startsWith('communication/jacdac-') ? 'jacdac' : 'taille';
+    if (blocs.length > 0 && blocs.every((p) => p.norun) && !declarent.has(id)) {
+      entree.essai = 'taille';
     }
     resultat[id] = entree;
   }
@@ -300,6 +303,20 @@ export function idsDeLArchive(octets) {
     .sort();
 }
 
+// Set of the ids of the archive with a package.json, checked: they declare the
+// libraries that they need.
+export function avecBibliotheques(octets) {
+  const paquets = unzipSync(octets, { filter: (f) => f.name.endsWith('/package.json') });
+  return new Set(
+    Object.entries(paquets).map(([nom, contenu]) => {
+      const id = nom.match(/^examples\/(.+)\/package\.json$/)?.[1];
+      if (!id || !ID.test(id)) throw new Error(`unexpected path in the archive: ${nom}`);
+      dependancesDeclarees(strFromU8(contenu), id);
+      return id;
+    }),
+  );
+}
+
 async function lireMarkdown(racine, dossier) {
   let noms;
   try {
@@ -337,11 +354,13 @@ export function lireArguments(argv) {
 
 async function principal(argv) {
   const options = lireArguments(argv);
-  const ids = idsDeLArchive(await readFile(options.archive));
+  const archive = await readFile(options.archive);
+  const ids = idsDeLArchive(archive);
   const entrees = pagesExemples({
     ids,
     wiki: await lireMarkdown(options.wiki, DOSSIER_WIKI),
     lab: await lireMarkdown(options.lab, DOSSIER_LAB),
+    declarent: avecBibliotheques(archive),
   });
   if (options.verifier) await verifierPages(entrees);
   await writeFile(options.sortie, `${JSON.stringify(entrees, null, 2)}\n`);

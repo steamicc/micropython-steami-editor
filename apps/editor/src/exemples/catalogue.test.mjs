@@ -158,6 +158,11 @@ test('an index of another format asks to reload the page', async () => {
   await assert.rejects(lireIndex(null), (e) => e.type === 'reseau' && !e.recharger);
 });
 
+test('a page that cannot install the libraries refuses this index, and the other way round', () => {
+  assert.equal(FORMAT_INDEX, 2);
+  assert.equal(indexValide({ ...index, format: 1 }), false);
+});
+
 test('one malformed entry refuses the index, with the same message', async () => {
   const bonne = index.exemples[0];
   const mauvaises = [

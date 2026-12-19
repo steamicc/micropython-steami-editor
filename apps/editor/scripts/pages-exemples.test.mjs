@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { pagesExemples, verifierPages } from './pages-exemples.mjs';
+import { strToU8, zipSync } from 'fflate';
+import { avecBibliotheques, pagesExemples, verifierPages } from './pages-exemples.mjs';
 
 const W = 'https://wiki.steami.cc/docs/software/micropython';
 const L = 'https://wiki.labaixbidouille.com/ressources/inovmicro-exao';
@@ -20,7 +21,8 @@ const BASE = [
   page('io/leds.md', 'LED', '# LED'),
 ];
 
-const resoudre = (ids, wiki, lab = []) => pagesExemples({ ids, wiki: [...BASE, ...wiki], lab });
+const resoudre = (ids, wiki, lab = [], declarent = new Set()) =>
+  pagesExemples({ ids, wiki: [...BASE, ...wiki], lab, declarent });
 
 test('a block under a heading with an explicit anchor', () => {
   const r = resoudre(
@@ -107,19 +109,42 @@ test('confirm="…" on any block of the example is kept', () => {
   assert.equal(r['stockage/z'].essai, undefined);
 });
 
-test('norun on a Jacdac example, then on another one', () => {
-  const r = resoudre(
-    ['communication/jacdac-bouton', 'activites/demo'],
-    [
-      page(
-        'communication/j.md',
-        'Jacdac',
-        `## B {#b}\n\n${bloc('communication/jacdac-bouton', ' norun')}\n\n${bloc('activites/demo', ' norun')}`,
-      ),
-    ],
-  );
-  assert.equal(r['communication/jacdac-bouton'].essai, 'jacdac');
+test('norun leaves no reason for an example that declares its libraries', () => {
+  const wiki = [
+    page(
+      'communication/j.md',
+      'Jacdac',
+      `## B {#b}\n\n${bloc('communication/jacdac-bouton', ' norun')}\n\n${bloc('activites/demo', ' norun')}`,
+    ),
+  ];
+  const ids = ['communication/jacdac-bouton', 'activites/demo'];
+  const r = resoudre(ids, wiki, [], new Set(['communication/jacdac-bouton']));
+  assert.equal('essai' in r['communication/jacdac-bouton'], false);
   assert.equal(r['activites/demo'].essai, 'taille');
+  // The name of an example says nothing.
+  assert.equal(resoudre(ids, wiki)['communication/jacdac-bouton'].essai, 'taille');
+});
+
+test('the examples of the archive that declare libraries', () => {
+  const paquet = (nom) =>
+    `{"deps":[["github:steamicc/micropython-steami-lib/lib/${nom}","latest"]]}`;
+  const archive = (fichiers) =>
+    zipSync(Object.fromEntries(Object.entries(fichiers).map(([n, t]) => [n, strToU8(t)])));
+  const octets = archive({
+    'examples/io/a/main.py': 'x',
+    'examples/io/b/main.py': 'x',
+    'examples/io/b/package.json': paquet('jacdac'),
+    'interfaces.json': '{}',
+  });
+  assert.deepEqual(avecBibliotheques(octets), new Set(['io/b']));
+  assert.throws(
+    () => avecBibliotheques(archive({ 'examples/io/b/package.json': paquet('autre') })),
+    /io\/b: unknown dependency/,
+  );
+  assert.throws(
+    () => avecBibliotheques(archive({ 'examples/io/package.json': paquet('jacdac') })),
+    /unexpected path/,
+  );
 });
 
 test('norun counts only when no block of the example allows the run', () => {

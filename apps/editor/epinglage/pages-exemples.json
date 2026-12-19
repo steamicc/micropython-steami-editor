@@ -422,146 +422,122 @@
   "communication/jacdac-aimant": {
     "url": "https://wiki.steami.cc/docs/software/micropython/communication/jacdac/aimant#le-programme",
     "page": "Capteur d'aimant",
-    "site": "wiki STeaMi",
-    "essai": "jacdac"
+    "site": "wiki STeaMi"
   },
   "communication/jacdac-anneau": {
     "url": "https://wiki.steami.cc/docs/software/micropython/communication/jacdac/anneau#le-programme",
     "page": "Anneau de LED",
-    "site": "wiki STeaMi",
-    "essai": "jacdac"
+    "site": "wiki STeaMi"
   },
   "communication/jacdac-boite-rythmes": {
     "url": "https://wiki.steami.cc/docs/software/micropython/communication/jacdac/demos/boite-rythmes#le-programme",
     "page": "Boîte à rythmes",
-    "site": "wiki STeaMi",
-    "essai": "jacdac"
+    "site": "wiki STeaMi"
   },
   "communication/jacdac-bouton": {
     "url": "https://wiki.steami.cc/docs/software/micropython/communication/jacdac/boutons#compter-les-appuis",
     "page": "Compter les appuis",
-    "site": "wiki STeaMi",
-    "essai": "jacdac"
+    "site": "wiki STeaMi"
   },
   "communication/jacdac-bouton-rotatif": {
     "url": "https://wiki.steami.cc/docs/software/micropython/communication/jacdac/boutons#le-bouton-rotatif",
     "page": "Le bouton rotatif",
-    "site": "wiki STeaMi",
-    "essai": "jacdac"
+    "site": "wiki STeaMi"
   },
   "communication/jacdac-chasse-tresor": {
     "url": "https://wiki.steami.cc/docs/software/micropython/communication/jacdac/demos/chasse-tresor#le-programme",
     "page": "Chasse au trésor",
-    "site": "wiki STeaMi",
-    "essai": "jacdac"
+    "site": "wiki STeaMi"
   },
   "communication/jacdac-coffre-fort": {
     "url": "https://wiki.steami.cc/docs/software/micropython/communication/jacdac/demos/coffre-fort#le-programme",
     "page": "Coffre-fort",
-    "site": "wiki STeaMi",
-    "essai": "jacdac"
+    "site": "wiki STeaMi"
   },
   "communication/jacdac-course": {
     "url": "https://wiki.steami.cc/docs/software/micropython/communication/jacdac/demos/course#le-programme",
     "page": "Course à deux joueurs",
-    "site": "wiki STeaMi",
-    "essai": "jacdac"
+    "site": "wiki STeaMi"
   },
   "communication/jacdac-curseur": {
     "url": "https://wiki.steami.cc/docs/software/micropython/communication/jacdac/curseur#le-programme",
     "page": "Curseur",
-    "site": "wiki STeaMi",
-    "essai": "jacdac"
+    "site": "wiki STeaMi"
   },
   "communication/jacdac-deux-boutons": {
     "url": "https://wiki.steami.cc/docs/software/micropython/communication/jacdac/plusieurs-modules#en-appuyant--choose",
     "page": "Plusieurs modules du même type",
-    "site": "wiki STeaMi",
-    "essai": "jacdac"
+    "site": "wiki STeaMi"
   },
   "communication/jacdac-lampe-animee": {
     "url": "https://wiki.steami.cc/docs/software/micropython/communication/jacdac/demos/lampe-animee#le-programme",
     "page": "Lampe animée",
-    "site": "wiki STeaMi",
-    "essai": "jacdac"
+    "site": "wiki STeaMi"
   },
   "communication/jacdac-lumiere": {
     "url": "https://wiki.steami.cc/docs/software/micropython/communication/jacdac/lumiere#le-programme",
     "page": "Capteur de lumière",
-    "site": "wiki STeaMi",
-    "essai": "jacdac"
+    "site": "wiki STeaMi"
   },
   "communication/jacdac-lumiere-anneau": {
     "url": "https://wiki.steami.cc/docs/software/micropython/communication/jacdac/anneau#avec-le-capteur-de-lumière",
     "page": "Avec le capteur de lumière",
-    "site": "wiki STeaMi",
-    "essai": "jacdac"
+    "site": "wiki STeaMi"
   },
   "communication/jacdac-melangeur": {
     "url": "https://wiki.steami.cc/docs/software/micropython/communication/jacdac/demos/melangeur#le-programme",
     "page": "Mélangeur de couleurs",
-    "site": "wiki STeaMi",
-    "essai": "jacdac"
+    "site": "wiki STeaMi"
   },
   "communication/jacdac-modules": {
     "url": "https://wiki.steami.cc/docs/software/micropython/communication/jacdac#lister-les-modules",
     "page": "Lister les modules",
-    "site": "wiki STeaMi",
-    "essai": "jacdac"
+    "site": "wiki STeaMi"
   },
   "communication/jacdac-partition": {
     "url": "https://wiki.steami.cc/docs/software/micropython/communication/jacdac/demos/partition#le-programme",
     "page": "Partition à deux mains",
-    "site": "wiki STeaMi",
-    "essai": "jacdac"
+    "site": "wiki STeaMi"
   },
   "communication/jacdac-plug-and-play": {
     "url": "https://wiki.steami.cc/docs/software/micropython/communication/jacdac/demos/plug-and-play#le-programme",
     "page": "Plug and play",
-    "site": "wiki STeaMi",
-    "essai": "jacdac"
+    "site": "wiki STeaMi"
   },
   "communication/jacdac-pong": {
     "url": "https://wiki.steami.cc/docs/software/micropython/communication/jacdac/demos/pong#le-programme",
     "page": "Pong",
-    "site": "wiki STeaMi",
-    "essai": "jacdac"
+    "site": "wiki STeaMi"
   },
   "communication/jacdac-roue-chance": {
     "url": "https://wiki.steami.cc/docs/software/micropython/communication/jacdac/demos/roue-chance#le-programme",
     "page": "Roue de la chance",
-    "site": "wiki STeaMi",
-    "essai": "jacdac"
+    "site": "wiki STeaMi"
   },
   "communication/jacdac-simon": {
     "url": "https://wiki.steami.cc/docs/software/micropython/communication/jacdac/demos/simon#le-programme",
     "page": "Simon",
-    "site": "wiki STeaMi",
-    "essai": "jacdac"
+    "site": "wiki STeaMi"
   },
   "communication/jacdac-telecran": {
     "url": "https://wiki.steami.cc/docs/software/micropython/communication/jacdac/demos/telecran#le-programme",
     "page": "Télécran",
-    "site": "wiki STeaMi",
-    "essai": "jacdac"
+    "site": "wiki STeaMi"
   },
   "communication/jacdac-theremine": {
     "url": "https://wiki.steami.cc/docs/software/micropython/communication/jacdac/demos/theremine#le-programme",
     "page": "Thérémine",
-    "site": "wiki STeaMi",
-    "essai": "jacdac"
+    "site": "wiki STeaMi"
   },
   "communication/jacdac-un-deux-trois-soleil": {
     "url": "https://wiki.steami.cc/docs/software/micropython/communication/jacdac/demos/un-deux-trois-soleil#le-programme",
     "page": "1, 2, 3, soleil",
-    "site": "wiki STeaMi",
-    "essai": "jacdac"
+    "site": "wiki STeaMi"
   },
   "communication/jacdac-vote": {
     "url": "https://wiki.steami.cc/docs/software/micropython/communication/jacdac/demos/vote#le-programme",
     "page": "Vote de la classe",
-    "site": "wiki STeaMi",
-    "essai": "jacdac"
+    "site": "wiki STeaMi"
   },
   "communication/radio-mesures": {
     "url": "https://wiki.steami.cc/docs/software/micropython/communication/radio-bluetooth/messages-radio#3-envoyer-et-recevoir-des-mesures-nommées",
