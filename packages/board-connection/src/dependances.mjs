@@ -34,11 +34,54 @@ async function telecharger({ nom, sha256, lire, bibliotheque }) {
   return { nom, contenu };
 }
 
+// Fichiers demandés, une seule fois chacun. Deux bibliothèques peuvent partager
+// un fichier, pas en demander deux contenus différents. La casse est ignorée,
+// comme par le FAT de la carte.
+function rassembler(dependances) {
+  const fichiers = new Map();
+  for (const { nom: bibliotheque, fichiers: liste } of dependances) {
+    for (const f of liste) {
+      const cle = f.nom.toLowerCase();
+      const sha256 = f.sha256.toLowerCase();
+      const deja = fichiers.get(cle);
+      if (!deja) fichiers.set(cle, { ...f, sha256, bibliotheque });
+      else if (deja.sha256 !== sha256) {
+        throw new ErreurLecteur(
+          `Les bibliothèques ${deja.bibliotheque} et ${bibliotheque} demandent deux versions différentes du fichier ${f.nom} : elles ne peuvent pas être installées ensemble.`,
+        );
+      }
+    }
+  }
+  return [...fichiers.values()];
+}
+
+// Pause (ms) entre deux appels de continuer() pendant le téléchargement.
+const SURVEILLANCE_MS = 50;
+
+// Résultat de la promesse, ou null dès que continuer() renvoie false : un
+// téléchargement peut durer, ou ne jamais finir.
+async function tantQue(continuer, promesse) {
+  let minuterie;
+  const arret = new Promise((resoudre) => {
+    minuterie = setInterval(() => {
+      if (!continuer()) resoudre(null);
+    }, SURVEILLANCE_MS);
+  });
+  try {
+    return await Promise.race([promesse, arret]);
+  } finally {
+    clearInterval(minuterie);
+  }
+}
+
 // Installe ce qui manque. Renvoie 'a-jour' (rien à écrire), 'installees' ou
 // 'arrete' (continuer() a renvoyé false).
 // - surEtape(noms) : appelée une fois, seulement s'il y a quelque chose à
 //   installer, avec les noms des bibliothèques concernées ;
-// - continuer() : false arrête avant le téléchargement ou la prochaine écriture.
+// - surEcriture() : appelée une fois, juste avant la première écriture ; entre
+//   surEtape et elle, rien n'est envoyé à la carte ;
+// - continuer() : false arrête le téléchargement, ou avant la prochaine écriture ;
+// - libre() : false si une autre action a pris la carte (repl.ecrireFichier).
 //
 // Tout est téléchargé et vérifié avant la première écriture. Un arrêt entre
 // deux fichiers ne laisse que des fichiers complets (repl.ecrireFichier) :
@@ -46,11 +89,9 @@ async function telecharger({ nom, sha256, lire, bibliotheque }) {
 export async function installerDependances(
   repl,
   dependances,
-  { surEtape, continuer = () => true } = {},
+  { surEtape, surEcriture, continuer = () => true, libre } = {},
 ) {
-  const fichiers = dependances.flatMap(({ nom: bibliotheque, fichiers: liste }) =>
-    liste.map((f) => ({ ...f, sha256: f.sha256.toLowerCase(), bibliotheque })),
-  );
+  const fichiers = rassembler(dependances);
   if (!fichiers.length) return 'a-jour';
   const empreintes = await repl.empreintesLib(fichiers.map(({ nom }) => nom));
   if (!continuer()) return 'arrete';
@@ -58,10 +99,12 @@ export async function installerDependances(
   if (!manquants.length) return 'a-jour';
 
   surEtape?.([...new Set(manquants.map(({ bibliotheque }) => bibliotheque))]);
-  const telecharges = await Promise.all(manquants.map(telecharger));
+  const telecharges = await tantQue(continuer, Promise.all(manquants.map(telecharger)));
+  if (!telecharges || !continuer()) return 'arrete';
+  surEcriture?.();
   for (const { nom, contenu } of telecharges) {
     if (!continuer()) return 'arrete';
-    await repl.ecrireFichier(`${DOSSIER}/${nom}`, contenu);
+    await repl.ecrireFichier(`${DOSSIER}/${nom}`, contenu, { libre });
   }
   return continuer() ? 'installees' : 'arrete';
 }

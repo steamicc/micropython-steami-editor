@@ -78,9 +78,11 @@ Only the missing or different files are downloaded (`lire()`) and written, after
 and before the extra files. All of them are downloaded and checked before the first write: offline,
 or with a wrong sha256, nothing is written and the program does not run. The stage `dependances`
 (« Installation de jacdac… ») only shows when there is something to install; it can be stopped, and
-the next run writes what is missing. Nothing else in `/flash` is touched.
+the next run writes what is missing. Nothing else in `/flash` is touched. Another action may take the
+board during the download (`deps.pileOccupee()` or `carte.etat.occupee`): the run then ends with
+`{ fin: 'prise' }` and `TEXTE_CARTE_PRISE`, and sends nothing more.
 
-`installerDependances(repl, dependances, { surEtape, continuer })` (module `dependances`) does the
+`installerDependances(repl, dependances, { surEtape, surEcriture, continuer, libre })` (module `dependances`) does the
 same alone and resolves to `'a-jour'`, `'installees'` or `'arrete'`.
 
 ## Radio stack

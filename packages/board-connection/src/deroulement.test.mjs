@@ -9,6 +9,7 @@ import {
   TEXTE_ACCES_REFUSE_MICROPYTHON,
   TEXTE_APRES_INSTALLATION,
   TEXTE_CARTE_PERDUE,
+  TEXTE_CARTE_PRISE,
   TEXTE_DECONNECTEE,
   TEXTE_RESET,
   abandonnerBloc,
@@ -1593,4 +1594,98 @@ test('étape « dependances » : Arrêter possible, autre bloc permis, texte et 
     messageSession({ ...session.etat, bibliotheques: [] }),
     'Installation des bibliothèques…',
   );
+});
+
+// Une autre action de la page prend la carte : vérification de la pile radio,
+// ou téléversement.
+const PRENEURS = {
+  pileOccupee: (p) => {
+    let prise = false;
+    p.dependances.pileOccupee = () => prise;
+    return (valeur) => {
+      prise = valeur;
+    };
+  },
+  'carte.etat.occupee': (p) => (valeur) => {
+    p.carte.etat = { ...p.carte.etat, occupee: valeur };
+  },
+};
+
+for (const [nom, preneur] of Object.entries(PRENEURS)) {
+  test(`carte prise pendant le téléchargement d’une bibliothèque (${nom}) : plus rien n’est envoyé`, async () => {
+    const p = preparer();
+    const prendre = preneur(p);
+    const jacdac = JACDAC();
+    const { lire } = jacdac.fichiers[0];
+    jacdac.fichiers[0].lire = () => {
+      prendre(true);
+      return lire();
+    };
+    const r = await essayer({ ...BLOC, fichiers: FICHIERS, dependances: [jacdac] }, p.dependances);
+    assert.equal(r.fin, 'prise');
+    assert.equal(p.journal.at(-1), EMPREINTES);
+    assert.equal(p.session.etat.etape, 'fini');
+    assert.equal(p.session.etat.erreur, TEXTE_CARTE_PRISE);
+  });
+
+  test(`carte prise puis rendue pendant le téléchargement (${nom}) : l’essai ne reprend pas`, async () => {
+    const p = preparer();
+    const prendre = preneur(p);
+    const jacdac = JACDAC();
+    const { lire } = jacdac.fichiers[0];
+    jacdac.fichiers[0].lire = async () => {
+      prendre(true);
+      await tic(150);
+      prendre(false);
+      return lire();
+    };
+    const r = await essayer({ ...BLOC, dependances: [jacdac] }, p.dependances);
+    assert.equal(r.fin, 'prise');
+    await tic(200);
+    assert.equal(p.journal.at(-1), EMPREINTES);
+  });
+
+  test(`carte prise pendant l’écriture d’une bibliothèque (${nom}) : ni la suite, ni le programme`, async () => {
+    for (const erreur of [null, new ErreurLecteur('Impossible.'), new ArretDemande()]) {
+      let prendre;
+      const p = preparer({
+        ecritureLib: () => {
+          prendre(true);
+          if (erreur) throw erreur;
+        },
+      });
+      prendre = preneur(p);
+      const r = await essayer({ ...BLOC, dependances: [JACDAC()] }, p.dependances);
+      assert.equal(r.fin, 'prise');
+      assert.equal(p.journal.at(-1), ECRITURES[0]);
+      assert.equal(p.session.etat.erreur, TEXTE_CARTE_PRISE);
+    }
+  });
+
+  test(`carte prise pendant l’envoi des fichiers annexes (${nom}) : ni la suite, ni le programme`, async () => {
+    const p = preparer();
+    const prendre = preneur(p);
+    const ecrire = p.repl.ecrireFichierRam;
+    p.repl.ecrireFichierRam = async (...args) => {
+      await ecrire(...args);
+      prendre(true);
+    };
+    const r = await essayer({ ...BLOC, fichiers: FICHIERS }, p.dependances);
+    assert.equal(r.fin, 'prise');
+    assert.ok(p.journal.at(-1).startsWith(`ecrireFichierRam ${FICHIERS[0].nom}`));
+  });
+}
+
+test('Arrêter pendant le téléchargement d’une bibliothèque : immédiat, sans rien envoyer à la carte', async () => {
+  const { journal, dependances, session } = preparer();
+  const jacdac = JACDAC();
+  jacdac.fichiers[0].lire = () => new Promise(() => {});
+  const fin = essayer({ ...BLOC, dependances: [jacdac] }, dependances);
+  await tic(10);
+  assert.equal(session.etat.etape, 'dependances');
+  assert.equal(await arreter(dependances), true);
+  assert.equal(session.etat.message, 'Programme arrêté.');
+  assert.equal((await fin).fin, 'arrete');
+  assert.equal(journal.at(-1), EMPREINTES);
+  assert.equal(session.etat.etape, 'fini');
 });

@@ -1162,3 +1162,50 @@ test('ecrireFichier : plus de place pour /flash/lib ou son contenu → mémoire 
     });
   }
 });
+
+test('ecrireFichier : EACCES au renommage dans /flash/lib → mémoire pleine', async () => {
+  for (const etape of ['def _sauvegarder', 'def _installer']) {
+    const disque = disqueFlash({ '/flash/lib/a.mpy': 'ancien' });
+    const programme = (code) =>
+      code.includes(etape) ? erreurPython('OSError: [Errno 13] EACCES') : disque.programme(code);
+    const { repl } = replSur(fausseCarte({ programme }));
+    await assert.rejects(repl.ecrireFichier('/flash/lib/a.mpy', 'x'), {
+      message: TEXTE_FLASH_PLEINE,
+    });
+  }
+});
+
+test('ecrireFichier : carte prise par une autre action → plus aucune commande, même de nettoyage', async () => {
+  for (const [etape, erreur] of [
+    ['def _preparer', false],
+    ['def _ecrire', false],
+    ['def _ecrire', true],
+    ['def _sauvegarder', false],
+    ['def _installer', false],
+  ]) {
+    const disque = disqueFlash({ '/flash/lib/a.mpy': 'ancien' });
+    let libre = true;
+    const carte = fausseCarte({
+      programme: (code) => {
+        if (!code.includes(etape)) return disque.programme(code);
+        libre = false;
+        return erreur ? erreurPython('OSError: 28') : disque.programme(code);
+      },
+    });
+    const { repl } = replSur(carte);
+    const ecriture = repl.ecrireFichier('/flash/lib/a.mpy', 'x', { libre: () => libre });
+    if (etape === 'def _installer') await ecriture;
+    else await assert.rejects(ecriture, erreur ? ErreurLecteur : ArretDemande);
+    assert.ok(carte.journal.codes.at(-1).includes(etape), `${etape} ${erreur}`);
+  }
+});
+
+test('ecrireFichier : carte déjà prise → rien n’est envoyé', async () => {
+  const carte = fausseCarte();
+  const { repl } = replSur(carte);
+  await assert.rejects(
+    repl.ecrireFichier('/flash/lib/a.mpy', 'x', { libre: () => false }),
+    ArretDemande,
+  );
+  assert.equal(carte.journal.ecritures.length, 0);
+});

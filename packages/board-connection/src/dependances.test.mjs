@@ -196,3 +196,49 @@ test('arrêt entre deux écritures : l’essai suivant n’écrit que ce qui man
     'ecrireFichier /flash/lib/jacdac_slider.mpy',
   ]);
 });
+
+test('même fichier dans deux bibliothèques : écrit une seule fois si l’empreinte est la même', async () => {
+  const journal = [];
+  const commun = () => fichier(journal, 'commun.mpy');
+  const r = await installerDependances(fauxRepl(journal), [
+    { nom: 'a', fichiers: [commun()] },
+    { nom: 'b', fichiers: [commun(), fichier(journal, 'b.mpy')] },
+  ]);
+  assert.equal(r, 'installees');
+  assert.deepEqual(journal, [
+    'empreintesLib commun.mpy,b.mpy',
+    'lire commun.mpy',
+    'lire b.mpy',
+    'ecrireFichier /flash/lib/commun.mpy',
+    'ecrireFichier /flash/lib/b.mpy',
+  ]);
+});
+
+test('même fichier, empreintes différentes : erreur avant tout envoi (casse ignorée, comme le FAT)', async () => {
+  for (const nom of ['commun.mpy', 'Commun.mpy']) {
+    const journal = [];
+    const bibliotheques = [
+      { nom: 'a', fichiers: [fichier(journal, 'commun.mpy', 'un')] },
+      { nom: 'b', fichiers: [fichier(journal, nom, 'deux')] },
+    ];
+    await assert.rejects(installerDependances(fauxRepl(journal), bibliotheques), (err) => {
+      assert.ok(err instanceof ErreurLecteur);
+      assert.match(err.message, /bibliothèques a et b .*ommun\.mpy/);
+      return true;
+    });
+    assert.deepEqual(journal, []);
+  }
+});
+
+test('téléchargement sans fin : un arrêt y met fin, rien n’est écrit', async () => {
+  const journal = [];
+  let continuer = true;
+  const bib = jacdac(journal);
+  bib.fichiers[0].lire = () => new Promise(() => {});
+  setTimeout(() => {
+    continuer = false;
+  }, 10);
+  const r = await installerDependances(fauxRepl(journal), [bib], { continuer: () => continuer });
+  assert.equal(r, 'arrete');
+  assert.ok(!journal.some((l) => l.startsWith('ecrireFichier')));
+});

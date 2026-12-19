@@ -854,7 +854,10 @@ export function creerRepl({
   // par l'écriture suivante (voir codePreparation). Le dossier doit exister,
   // sauf /flash/lib, créé au besoin.
   // contenu : texte (encodé en UTF-8) ou octets.
-  function ecrireFichier(chemin, contenu) {
+  // libre() : false si une autre action a pris la carte (vérification de la pile
+  // radio, flash). Vérifié avant chaque commande : plus rien n'est envoyé, pas
+  // même le nettoyage, et l'écriture lève ArretDemande.
+  function ecrireFichier(chemin, contenu, { libre = () => true } = {}) {
     try {
       verifierChemin(chemin, { fichier: true });
     } catch (err) {
@@ -862,37 +865,39 @@ export function creerRepl({
     }
     const temporaire = `${chemin}.steami-tmp`;
     const donnees = octetsDeContenu(contenu);
-    const options = { plein: TEXTE_FLASH_PLEINE };
-    // Commandes qui créent un fichier ou un dossier dans /flash/lib.
-    const creation = { ...options, refusPlein: chemin.startsWith(`${DOSSIER_LIB}/`) };
+    const options = {
+      plein: TEXTE_FLASH_PLEINE,
+      refusPlein: chemin.startsWith(`${DOSSIER_LIB}/`),
+    };
     return enFile(async (op) => {
+      const etape = (code) => {
+        if (!libre()) throw new ArretDemande();
+        return commande(op, code, `écrire ${chemin}`, options);
+      };
       // Une fois l'ancien fichier renommé, on ne supprime plus rien en cas
       // d'erreur : le .steami-bak et le .steami-tmp sont tout ce qui reste.
       let sauvegardeEnvoyee = false;
       try {
+        if (!libre()) throw new ArretDemande();
         await entrerBrut(op);
-        await commande(op, codePreparation(chemin), `écrire ${chemin}`, creation);
+        await etape(codePreparation(chemin));
         let i = 0;
         do {
           verifierArret(op);
           const tranche = donnees.subarray(i, i + morceau);
-          await commande(
-            op,
-            codeEcritureFlash(temporaire, tranche, i === 0 ? 'wb' : 'ab'),
-            `écrire ${chemin}`,
-            creation,
-          );
+          await etape(codeEcritureFlash(temporaire, tranche, i === 0 ? 'wb' : 'ab'));
           i += morceau;
         } while (i < donnees.length);
         verifierArret(op);
         sauvegardeEnvoyee = true;
-        await commande(op, codeSauvegarde(chemin), `écrire ${chemin}`, options);
-        await commande(op, codeInstallation(chemin), `écrire ${chemin}`, options);
+        await etape(codeSauvegarde(chemin));
+        await etape(codeInstallation(chemin));
       } catch (err) {
         if (op.arretDemande && err instanceof ErreurLecteur) throw new ArretDemande();
         // Refus de la carte (disque plein…) pendant l'écriture : libère la
         // place du fichier temporaire, sans masquer l'erreur d'origine.
-        if (!sauvegardeEnvoyee && err instanceof ErreurLecteur && !(err instanceof ErreurDelai)) {
+        const refus = err instanceof ErreurLecteur && !(err instanceof ErreurDelai);
+        if (refus && !sauvegardeEnvoyee && libre()) {
           try {
             await commande(op, codeNettoyage(temporaire), `supprimer ${temporaire}`);
           } catch {
@@ -902,6 +907,7 @@ export function creerRepl({
         throw err;
       }
       // Le fichier est en place ; un .steami-bak qui reste sera retiré à la prochaine écriture.
+      if (!libre()) return;
       try {
         await commande(op, codePurge(chemin), `supprimer ${chemin}.steami-bak`);
       } catch (err) {

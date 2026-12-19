@@ -123,6 +123,9 @@ export function erreurCarteAffichee(etatCarte, etatSession, id) {
   return traduireMessageCarte(etatCarte.erreur ?? null);
 }
 
+export const TEXTE_CARTE_PRISE =
+  "Essai interrompu : une autre action de la page utilise la carte. Attendre qu'elle se termine, puis cliquer de nouveau sur « Essayer sur la carte ».";
+
 export const TEXTE_DAPLINK_REPORTE =
   'Mise à jour du DAPLink reportée : cliquer de nouveau sur « Essayer sur la carte » pour lancer le programme.';
 
@@ -262,6 +265,9 @@ export const SESSION_INITIALE = Object.freeze({
   erreur: null,
   // Noms des bibliothèques installées à l'étape 'dependances'.
   bibliotheques: [],
+  // Elles se téléchargent : rien n'est envoyé à la carte, qu'une autre action
+  // peut prendre. Arrêter n'envoie donc rien non plus.
+  telechargement: false,
   // Étapes de mise à jour du DAPLink affichées : { release }.
   daplink: null,
   // Mémoire de la page (jusqu'au rechargement).
@@ -332,6 +338,7 @@ export function creerSession({ planifier = planifierImage, limiteSortie = LIMITE
         message: null,
         erreur: null,
         daplink: null,
+        telechargement: false,
       });
       return jeton;
     },
@@ -579,7 +586,8 @@ async function remettreAZero(repl, session, changer) {
 // 'occupe' (un autre essai se prépare, ou la vérification de la pile radio
 // tient la carte : dependances.pileOccupee()), 'annule', 'connexion', 'reset',
 // 'daplink' (étapes de mise à jour affichées), 'occupee' (carte tenue),
-// 'installation' (flash raté ou MicroPython muet ensuite), 'deconnectee'
+// 'prise' (une autre action a pris la carte pendant le lancement : plus rien
+// n'est envoyé), 'installation' (flash raté ou MicroPython muet ensuite), 'deconnectee'
 // (carte partie avant d'agir dessus), 'erreur',
 // 'erreur-python' (traceback), 'arrete', 'abandonne' (essai remplacé, ou
 // terminé parce que son bloc a quitté la page), 'lance'.
@@ -612,7 +620,8 @@ export async function essayer(
     if (occupe()) return { fin: 'occupe' };
   }
 
-  const enMarche = EN_MARCHE.has(session.etat.etape);
+  // Pendant un téléchargement, il n'y a rien à arrêter sur la carte.
+  const enMarche = EN_MARCHE.has(session.etat.etape) && !session.etat.telechargement;
   const jeton = session.commencer(id);
   const changer = (partie) => session.changer(jeton, partie);
   const remplace = () => session.jeton !== jeton;
@@ -623,6 +632,18 @@ export async function essayer(
     if (carte.etat.connectee) return false;
     changer({ etape: 'fini', erreur: TEXTE_CARTE_PERDUE });
     return true;
+  };
+  // Une autre action (vérification de la pile radio, téléversement) a pris la
+  // carte pendant le lancement, qui les laisse commencer. Retenu même si elle l'a
+  // rendue depuis : MicroPython n'y est peut-être plus.
+  let prise = false;
+  const libre = () => {
+    if (carte.etat.occupee || dependances.pileOccupee?.()) prise = true;
+    return !prise;
+  };
+  const finirPrise = () => {
+    changer({ etape: 'fini', erreur: TEXTE_CARTE_PRISE });
+    return { fin: 'prise' };
   };
   // Bannière de démarrage guettée depuis une nouvelle connexion.
   let guetConnexion = null;
@@ -787,19 +808,25 @@ export async function essayer(
     // quelque chose à installer.
     if (bibliotheques.length) {
       const resultat = await installerDependances(repl, bibliotheques, {
-        surEtape: (noms) => changer({ etape: 'dependances', bibliotheques: noms }),
-        continuer: () => !stoppe() && carte.etat.connectee,
+        surEtape: (noms) =>
+          changer({ etape: 'dependances', bibliotheques: noms, telechargement: true }),
+        surEcriture: () => changer({ telechargement: false }),
+        continuer: () => libre() && !stoppe() && carte.etat.connectee,
+        libre,
       });
       if (stoppe()) return { fin: 'arrete' };
+      if (!libre()) return finirPrise();
       if (resultat === 'arrete' && carteDisparue()) return { fin: 'deconnectee' };
     }
 
     // 4. Fichiers annexes dans le disque en RAM.
+    if (!libre()) return finirPrise();
     if (fichiers.length) {
       changer({ etape: 'fichiers' });
       for (const { nom, contenu } of fichiers) {
         await repl.ecrireFichierRam(nom, contenu);
         if (stoppe()) return { fin: 'arrete' };
+        if (!libre()) return finirPrise();
       }
     }
 
@@ -823,6 +850,10 @@ export async function essayer(
     changer({ etape: 'fini', message: 'Programme terminé.' });
     return { fin: 'lance' };
   } catch (err) {
+    // Écriture refusée parce que la carte vient d'être prise (pendant le
+    // programme, l'erreur garde son message).
+    const envoi = ['dependances', 'fichiers'].includes(session.etat.etape);
+    if (!stoppe() && envoi && !libre()) return finirPrise();
     if (err instanceof ArretDemande || err?.name === 'ArretDemande') return { fin: 'arrete' };
     // Erreur due à l'arrêt (KeyboardInterrupt d'une commande) : Arrêter ou
     // l'autre bloc affichent la suite, pas de message d'erreur.
@@ -843,6 +874,12 @@ export async function arreter({ session }) {
   const jeton = session.jeton;
   const changer = (partie) => session.changer(jeton, partie);
   session.demanderArret();
+  // Téléchargement des bibliothèques : la carte n'a rien reçu, et une autre
+  // action l'a peut-être prise.
+  if (session.etat.telechargement) {
+    changer({ etape: 'fini', message: 'Programme arrêté.', erreur: null });
+    return true;
+  }
   changer({ etape: 'arret', message: null });
   let ok;
   try {
