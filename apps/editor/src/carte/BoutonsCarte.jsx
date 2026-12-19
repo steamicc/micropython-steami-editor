@@ -20,41 +20,59 @@ export function BoutonCarte({ inactif, absent, onClick, className, children, ...
   );
 }
 
-// Essayer, Arrêter and Envoyer, above the code. absent: text that says why the
-// board is out of reach, null when it is not.
+// absent: text that says why the board is out of reach, null when it is not.
+export function BoutonEssayer({ absent, inactif, onClick, className, children }) {
+  return (
+    <BoutonCarte
+      className={className}
+      absent={Boolean(absent)}
+      inactif={inactif}
+      title={absent ?? TEXTES.essayerTitre}
+      onClick={onClick}
+    >
+      {children}
+    </BoutonCarte>
+  );
+}
+
+export function BoutonArreter({ absent, inactif, onClick }) {
+  return (
+    <BoutonCarte
+      className="bouton-bordure bouton-icone"
+      absent={Boolean(absent)}
+      inactif={inactif}
+      title={absent ?? undefined}
+      onClick={onClick}
+    >
+      <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
+        <rect x="1" y="1" width="10" height="10" rx="1.5" fill="currentColor" />
+      </svg>
+      {TEXTES.arreter}
+    </BoutonCarte>
+  );
+}
+
+// Essayer, Arrêter and Envoyer, above the code.
 export function BoutonsCarte({ absent, boutons, onEssayer, onArreter, onEnvoyer }) {
-  const titre = (texte) => absent ?? texte;
   return (
     <div className="actions-carte" role="group" aria-label={TEXTES.actionsCarte}>
-      <BoutonCarte
+      <BoutonEssayer
         className="bouton-principal bouton-icone"
-        absent={Boolean(absent)}
+        absent={absent}
         inactif={!boutons.essayer}
-        title={titre(TEXTES.essayerTitre)}
         onClick={onEssayer}
       >
         <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
           <path d="M3 2l9 5-9 5z" fill="currentColor" />
         </svg>
         {TEXTES.essayer}
-      </BoutonCarte>
-      <BoutonCarte
-        className="bouton-bordure bouton-icone"
-        absent={Boolean(absent)}
-        inactif={!boutons.arreter}
-        title={titre(undefined)}
-        onClick={onArreter}
-      >
-        <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
-          <rect x="1" y="1" width="10" height="10" rx="1.5" fill="currentColor" />
-        </svg>
-        {TEXTES.arreter}
-      </BoutonCarte>
+      </BoutonEssayer>
+      <BoutonArreter absent={absent} inactif={!boutons.arreter} onClick={onArreter} />
       <BoutonCarte
         className="bouton-bordure"
         absent={Boolean(absent)}
         inactif={!boutons.envoyer}
-        title={titre(TEXTES.envoyerTitre)}
+        title={absent ?? TEXTES.envoyerTitre}
         onClick={onEnvoyer}
       >
         {TEXTES.envoyer}

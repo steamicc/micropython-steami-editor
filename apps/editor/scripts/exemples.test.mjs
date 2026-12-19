@@ -285,9 +285,12 @@ test('examples written for the older boards are marked', () => {
       ),
     ),
   );
-  const anciennes = index.exemples.filter((x) => x.ancienne).map((x) => x.id);
-  assert.deepEqual(anciennes.sort(), ids.slice(0, 7).sort());
-  assert.equal(index.exemples.find((x) => x.id === 'bme280/weather-station').ancienne, undefined);
+  const revisions = Object.fromEntries(index.exemples.map((x) => [x.id, x.revisions]));
+  for (const id of ids.slice(0, 5)) assert.deepEqual(revisions[id], ['V1a', 'V1b'], id);
+  assert.deepEqual(revisions['stockage/modifier-configuration-v1a'], ['V1a']);
+  assert.deepEqual(revisions['stockage/modifier-configuration-v1b'], ['V1b']);
+  // Those that run on the V1c say nothing.
+  for (const id of ids.slice(7)) assert.equal(revisions[id], undefined, id);
 });
 
 test('a path outside examples/, a malformed id or a malformed file name is an error', () => {

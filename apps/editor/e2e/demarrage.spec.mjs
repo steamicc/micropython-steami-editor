@@ -21,9 +21,7 @@ test('the header shows STeaMi and Python', async ({ page }) => {
 test('the footer shows the version and that the editor is preliminary', async ({ page }) => {
   const pied = page.locator('footer');
   await expect(pied).toContainText(/version \S+/);
-  await expect(pied).toContainText(
-    'version préliminaire : référence, exemples et simulateur arrivent',
-  );
+  await expect(pied).toContainText('version préliminaire : référence et simulateur arrivent');
 });
 
 test('the three panels are visible at the start', async ({ page }) => {

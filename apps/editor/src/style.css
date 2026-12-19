@@ -1027,7 +1027,7 @@ h2.section-titre {
   outline-offset: -2px;
 }
 
-.exemple-ancienne {
+.exemple-revisions {
   font-size: 12px;
   color: var(--alerte-encre);
 }
@@ -1049,6 +1049,181 @@ h2.section-titre {
 }
 
 .exemples-erreur p {
+  margin: 0;
+}
+
+/* The preview of an example, in place of the code of the project. Its header may be
+   higher than the panel: it scrolls as a whole, and the code keeps a few lines. */
+
+.editeur-projet {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.editeur-projet[hidden] {
+  display: none;
+}
+
+.apercu {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+}
+
+.apercu:focus-visible {
+  outline-offset: -2px;
+}
+
+.apercu-tete {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 20px;
+  background: var(--accent-fond);
+  border-bottom: 1px solid var(--bordure);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.apercu-tete p {
+  margin: 0;
+  max-width: 72ch;
+}
+
+.apercu-tete a {
+  color: #1d4ed8;
+}
+
+.apercu-tete a:focus-visible {
+  outline: 2px solid var(--accent-texte);
+  outline-offset: 2px;
+}
+
+.apercu-haut {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.apercu-haut .bouton {
+  flex: none;
+}
+
+.apercu-haut h2 {
+  margin: 0;
+  font-size: 20px;
+  line-height: 1.25;
+  text-wrap: balance;
+}
+
+.apercu-tete .apercu-groupe {
+  font-size: 13px;
+  color: var(--gris);
+}
+
+.apercu-texte,
+.apercu-longs {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.panneau-etroit .apercu-tete {
+  padding: 8px 12px;
+}
+
+/* Their place is for the code: « Lire la suite » shows them. */
+.panneau-etroit .apercu-texte-coupe .apercu-detail,
+.panneau-etroit .apercu-groupe {
+  display: none;
+}
+
+.apercu-texte-coupe .apercu-longs p {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+
+.apercu-suite {
+  align-self: flex-start;
+  min-height: 24px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--encre);
+  font-weight: 600;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.apercu-tete .apercu-avertissement {
+  color: var(--alerte-encre);
+  font-weight: 500;
+}
+
+.apercu-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.apercu-refus {
+  flex: 1 1 240px;
+}
+
+.apercu-tete .apercu-etat:not(:empty) {
+  margin-top: 8px;
+  font-weight: 500;
+}
+
+.apercu-lecture {
+  margin-left: auto;
+  min-height: var(--cible);
+  display: flex;
+  align-items: center;
+  font-size: 13px;
+  color: var(--gris);
+}
+
+.apercu .volet-code {
+  flex: 1 0 148px;
+}
+
+/* Told to screen readers only: Tab leaves a read-only code anyway. */
+.apercu .code-aide {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.apercu .code .cm-content {
+  padding: 4px 0;
+}
+
+.apercu .cm-editor {
+  background: #fafbfc;
+}
+
+.apercu-attente {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 14px 20px;
+  line-height: 1.5;
+}
+
+.apercu-attente p {
   margin: 0;
 }
 

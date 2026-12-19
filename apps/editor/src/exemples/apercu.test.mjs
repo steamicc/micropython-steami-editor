@@ -1,0 +1,49 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { TEXTES } from '../textes/fr.mjs';
+import { avisCopie, projetApercu, refusEssai } from './apercu.mjs';
+
+const FICHIERS = [{ nom: 'main.py', contenu: 'x = 1' }];
+
+test('the project of a preview: an id of no project, the title, the confirmation if any', () => {
+  const exemple = { id: 'ecran/montre', titre: 'La montre' };
+  assert.deepEqual(projetApercu(exemple, FICHIERS), {
+    id: 'exemple:ecran/montre',
+    nom: 'La montre',
+    fichiers: FICHIERS,
+  });
+  assert.equal(
+    projetApercu({ ...exemple, confirmation: 'Efface tout' }, FICHIERS).confirmation,
+    'Efface tout',
+  );
+});
+
+test('an example that cannot be tried: a sentence for each reason, nothing otherwise', () => {
+  assert.equal(refusEssai({ essai: 'jacdac' }), TEXTES.exempleSansEssai.jacdac);
+  assert.equal(refusEssai({ essai: 'taille' }), TEXTES.exempleSansEssai.taille);
+  assert.notEqual(TEXTES.exempleSansEssai.jacdac, TEXTES.exempleSansEssai.taille);
+  assert.equal(refusEssai({}), null);
+});
+
+test('the notice of a copy goes back to the project left, only if the browser has it', () => {
+  const vus = [];
+  const projets = [
+    { id: 'b', nom: 'La montre' },
+    { id: 'a', nom: 'Mon projet' },
+  ];
+  const avis = avisCopie({
+    nom: 'La montre',
+    quitte: 'a',
+    projets,
+    revenir: (id) => vus.push(id),
+  });
+  assert.equal(avis.texte, TEXTES.exempleCopie('La montre', 'Mon projet'));
+  assert.equal(avis.action.libelle, TEXTES.exempleRevenir('Mon projet'));
+  avis.action.executer();
+  assert.deepEqual(vus, ['a']);
+
+  // Left without being saved, or no storage: nothing to go back to.
+  const seul = avisCopie({ nom: 'La montre', quitte: 'a', projets: [], revenir: () => {} });
+  assert.equal(seul.texte, TEXTES.exempleCopieSeule('La montre'));
+  assert.equal(seul.action, undefined);
+});

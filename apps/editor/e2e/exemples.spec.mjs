@@ -212,14 +212,18 @@ test('the search, the groups and the example chosen outlive the tab and the pane
   await expect(courants).toHaveCount(2);
 });
 
-test('an example for the older boards says it, the others do not', async ({ page }) => {
+test('an example for the older boards names them, the others say nothing', async ({ page }) => {
   await ouvrir(page);
-  const ancien = index.exemples.find((e) => e.ancienne);
-  await entete(page, ancien.groupe).click();
-  const siens = index.exemples.filter((e) => e.groupe === ancien.groupe);
-  await expect(
-    exemples(page, ancien.groupe).filter({ hasText: TEXTES.exempleAncienne }),
-  ).toHaveCount(siens.filter((e) => e.ancienne).length);
+  for (const cle of ['capteurs', 'stockage']) {
+    await entete(page, cle).click();
+    const siens = index.exemples.filter((e) => e.groupe === cle);
+    expect(siens.some((e) => e.revisions)).toBe(true);
+    for (const [i, e] of siens.entries()) {
+      const mention = exemples(page, cle).nth(i).locator('.exemple-revisions');
+      if (e.revisions) await expect(mention).toHaveText(TEXTES.exempleRevisions(e.revisions));
+      else await expect(mention).toHaveCount(0);
+    }
+  }
 });
 
 for (const [width, height] of [

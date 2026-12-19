@@ -34,7 +34,9 @@ function Groupe({ groupe: { cle, nom, exemples }, ouvert, choisi, onBasculer, on
                 onClick={() => onChoisir(e.id)}
               >
                 <span className="exemple-titre">{e.titre}</span>
-                {e.ancienne && <span className="exemple-ancienne">{TEXTES.exempleAncienne}</span>}
+                {e.revisions && (
+                  <span className="exemple-revisions">{TEXTES.exempleRevisions(e.revisions)}</span>
+                )}
               </button>
             </li>
           ))}

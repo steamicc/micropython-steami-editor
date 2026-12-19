@@ -86,8 +86,13 @@ export function groupeExemple(id) {
   return AUTRES_DOSSIERS[dossier] ?? 'avance';
 }
 
-// Written for a component that the V1c board does not have.
-const estAncienne = (id) => DOSSIERS_ANCIENS.includes(id.split('/')[0]) || /-v1[ab]$/.test(id);
+// The boards of an example that is not for the V1c, or null: one revision when its
+// name says so, V1a and V1b when it uses a component that the V1c does not have.
+function revisionsExemple(id) {
+  const seule = id.match(/-v1([ab])$/);
+  if (seule) return [`V1${seule[1]}`];
+  return DOSSIERS_ANCIENS.includes(id.split('/')[0]) ? ['V1a', 'V1b'] : null;
+}
 
 // --- Header of a program -----------------------------------------------------
 
@@ -232,13 +237,14 @@ export function construireCatalogue({ archive, pages, version }) {
         .sort(),
     ];
     const { url, page, site, confirmation, essai } = pages[id] ?? LIEN_ACCUEIL;
+    const revisions = revisionsExemple(id);
     liste.push({
       id,
       groupe: groupeExemple(id),
       ...entete,
       fichiers: noms,
       lien: { url, page, site },
-      ...(estAncienne(id) && { ancienne: true }),
+      ...(revisions && { revisions }),
       ...(confirmation && { confirmation }),
       ...(essai && { essai }),
     });

@@ -77,3 +77,8 @@ export function choisirOngletGauche(prefs, onglet) {
   if (!ONGLETS_GAUCHE.includes(onglet)) throw new RangeError(`Onglet inconnu : ${onglet}`);
   return { ...prefs, ongletGauche: onglet };
 }
+
+// Also shows the panel when it is hidden.
+export function montrerOngletGauche(prefs, onglet) {
+  return { ...choisirOngletGauche(prefs, onglet), gauche: true };
+}

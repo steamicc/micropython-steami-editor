@@ -1,6 +1,7 @@
 // The catalogue of examples: search in the index, loading of the index and of
 // one example, and the `?exemple=` parameter of the address. Both files are
 // built by scripts/exemples.mjs into public/exemples/.
+import { fragmentDeLien } from '../projet/partage.mjs';
 import { TEXTES } from '../textes/fr.mjs';
 
 // The one definition of an example id (<page>/<example>): the build scripts
@@ -125,6 +126,14 @@ function estExemple(parametre) {
 // checked: null when absent, '' when empty.
 export function exempleDeLAdresse(location = globalThis.location) {
   return new URLSearchParams(location?.search ?? '').get(PARAMETRE);
+}
+
+// What the address asks to show: { id }, { introuvable: true } for an id that no
+// example can have, or null. A share link comes first: the example is ignored.
+export function exempleAOuvrir(location = globalThis.location) {
+  const id = exempleDeLAdresse(location);
+  if (id === null || fragmentDeLien(location.hash)) return null;
+  return ID_EXEMPLE.test(id) ? { id } : { introuvable: true };
 }
 
 // Removes `?exemple=` from the address bar, without reloading or adding to the

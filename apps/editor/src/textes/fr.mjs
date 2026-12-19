@@ -14,7 +14,7 @@ export const TEXTES = {
   titrePage: 'STeaMi Python : éditeur MicroPython',
   marque: 'STeaMi',
   marqueSuite: 'Python',
-  versionPreliminaire: 'version préliminaire : référence, exemples et simulateur arrivent',
+  versionPreliminaire: 'version préliminaire : référence et simulateur arrivent',
   projetSansNom: 'Sans titre',
   nomDuProjet: 'Nom du projet',
   renommerProjetTitre: (nom) => `Renommer le projet « ${nom} »`,
@@ -129,6 +129,11 @@ export const TEXTES = {
     `Le téléchargement de ${nom} est lancé : vérifier qu’il est bien enregistré avant de remplacer.`,
   confirmerEnvoiRemplacer: 'Remplacer et envoyer',
   nomRemplaces: 'fichiers-remplaces.zip',
+  // An example that changes the board: texte comes from the index, without its
+  // final period sometimes.
+  confirmerEssaiTitre: 'Ce programme modifie la carte de façon durable',
+  confirmerEssai: (texte) => `${texte.replace(/\.$/, '')}.`,
+  confirmerEssaiLancer: 'Lancer quand même',
   actionAnnulee: 'Action annulée.',
   actionPerdue: 'La carte a été déconnectée : la rebrancher, puis réessayer.',
   arretEnCours: 'Arrêt du programme en cours…',
@@ -449,7 +454,42 @@ export const TEXTES = {
   exemplesTrouves: (n, total) => `${n} exemple${n > 1 ? 's' : ''} sur ${total}`,
   exemplesAucun: (texte) =>
     `Aucun exemple ne contient « ${texte} ». Essayer un mot plus court, ou le nom d’un capteur.`,
-  exempleAncienne: 'V1a et V1b',
+  exempleRevisions: (revisions) => revisions.join(' et '),
+  // The preview of an example. One revision: the program is written for it. Two:
+  // it uses a component that the V1c does not have.
+  exempleAvertissement: (revisions) =>
+    revisions.length === 1
+      ? `Cet exemple est réservé à une carte ${revisions[0]} : ne pas le lancer sur une autre.`
+      : `Cet exemple utilise un composant absent de la carte V1c. Il ne marche que sur ${revisions
+          .map((r) => `une ${r}`)
+          .join(' ou ')}.`,
+  exempleGroupe: (groupe) => `Exemple, ${groupe}`,
+  exempleFermer: 'Fermer l’aperçu',
+  exempleSuite: 'Lire la suite',
+  exempleReduire: 'Réduire',
+  exempleMateriel: 'Matériel :',
+  exempleFichiers: 'Fichiers ajoutés avec main.py :',
+  exempleLien: 'Pour aller plus loin :',
+  exempleSite: (site) => `, sur le ${site}`,
+  exempleOuvrir: 'Ouvrir dans un nouveau projet',
+  exempleEssayer: 'Essayer sur la carte',
+  // Keys: `essai` in the index.
+  exempleSansEssai: {
+    jacdac:
+      'Essai direct impossible : cet exemple a besoin de la bibliothèque Jacdac, à installer d’abord sur la carte.',
+    taille:
+      'Essai direct impossible : les fichiers de cet exemple dépassent la place disponible pour un essai. L’ouvrir dans un nouveau projet, puis utiliser « Envoyer sur la carte ».',
+  },
+  exempleEnCours: (nom) => `Programme en cours sur la carte. Le projet « ${nom} » n’a pas changé.`,
+  exempleOnglets: 'Fichiers de l’exemple',
+  exempleLectureSeule: 'Aperçu en lecture seule',
+  exempleChargement: 'Chargement de l’exemple…',
+  exempleCopie: (nom, precedent) =>
+    `L’exemple est copié dans le nouveau projet « ${nom} ». Le projet précédent, « ${precedent} », est toujours dans ce navigateur.`,
+  exempleCopieSeule: (nom) => `L’exemple est copié dans le nouveau projet « ${nom} ».`,
+  exempleRevenir: (nom) => `Revenir à « ${nom} »`,
+  exempleAdresse:
+    'Exemple introuvable : le lien est incomplet, ou l’exemple a changé de nom. Le chercher dans l’onglet « Exemples ».',
   reessayer: 'Réessayer',
   exemplesDebut: 'Pour commencer',
   exempleIntrouvable: 'Cet exemple n’existe pas.',

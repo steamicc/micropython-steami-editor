@@ -1,0 +1,29 @@
+// What the preview of an example makes of its entry in the index, without React.
+import { TEXTES } from '../textes/fr.mjs';
+
+// What Essayer runs from the preview. Its id is the one of no project: an error
+// has no line to show in the project on screen.
+export const idApercu = ({ id }) => `exemple:${id}`;
+
+export function projetApercu(exemple, fichiers) {
+  const { titre, confirmation } = exemple;
+  return { id: idApercu(exemple), nom: titre, fichiers, ...(confirmation && { confirmation }) };
+}
+
+// Why the example cannot be tried on the board, or null: the only rule on
+// `essai` (scripts/pages-exemples.mjs).
+export const refusEssai = ({ essai }) => (essai ? TEXTES.exempleSansEssai[essai] : null);
+
+// The message after a copy. quitte: the id of the project left; projets: those of
+// the browser. Left without being saved, it may not be one of them.
+export function avisCopie({ nom, quitte, projets, revenir }) {
+  const precedent = projets.find((p) => p.id === quitte);
+  if (!precedent) return { texte: TEXTES.exempleCopieSeule(nom), persistant: true };
+  return {
+    texte: TEXTES.exempleCopie(nom, precedent.nom),
+    action: {
+      libelle: TEXTES.exempleRevenir(precedent.nom),
+      executer: () => revenir(precedent.id),
+    },
+  };
+}

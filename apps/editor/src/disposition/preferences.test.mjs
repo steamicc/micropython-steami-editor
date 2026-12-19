@@ -6,6 +6,7 @@ import {
   basculer,
   choisirOnglet,
   choisirOngletGauche,
+  montrerOngletGauche,
   ecrirePreferences,
   lirePreferences,
 } from './preferences.mjs';
@@ -175,4 +176,11 @@ test('choisirOngletGauche changes the tab without touching the original, and ref
   assert.equal(apres.ongletBas, 'console');
   assert.equal(PREFERENCES_DEFAUT.ongletGauche, 'fichiers');
   assert.throws(() => choisirOngletGauche(PREFERENCES_DEFAUT, 'console'), RangeError);
+});
+
+test('montrerOngletGauche also shows the panel when it is hidden', () => {
+  const cachee = { ...PREFERENCES_DEFAUT, gauche: false };
+  const apres = montrerOngletGauche(cachee, 'exemples');
+  assert.deepEqual(apres, { ...PREFERENCES_DEFAUT, gauche: true, ongletGauche: 'exemples' });
+  assert.equal(cachee.gauche, false);
 });

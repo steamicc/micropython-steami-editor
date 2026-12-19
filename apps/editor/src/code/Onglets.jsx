@@ -7,8 +7,16 @@ export const ID_VOLET_CODE = 'volet-code';
 
 // Tabs of the project files. Arrow keys move between them (roving tabindex,
 // selection follows the focus), Home and End jump to the first and the last.
-// They hold on one row that scrolls: the active one is kept in view.
-export function Onglets({ noms, actif, onChoisir }) {
+// They hold on one row that scrolls: the active one is kept in view. The last
+// props: for the files of an example (Apercu.jsx), shown over those of the project.
+export function Onglets({
+  noms,
+  actif,
+  onChoisir,
+  libelle = TEXTES.fichiersOuverts,
+  idOnglet: id = idOnglet,
+  idVolet = ID_VOLET_CODE,
+}) {
   const liste = useRef(null);
   const ordre = noms.join('/');
 
@@ -40,7 +48,7 @@ export function Onglets({ noms, actif, onChoisir }) {
   return (
     <div
       role="tablist"
-      aria-label={TEXTES.fichiersOuverts}
+      aria-label={libelle}
       className="onglets-code"
       ref={liste}
       onKeyDown={surTouche}
@@ -50,9 +58,9 @@ export function Onglets({ noms, actif, onChoisir }) {
           key={nom}
           type="button"
           role="tab"
-          id={idOnglet(nom)}
+          id={id(nom)}
           aria-selected={nom === actif}
-          aria-controls={ID_VOLET_CODE}
+          aria-controls={idVolet}
           tabIndex={nom === actif ? 0 : -1}
           className="onglet-code"
           title={nom}

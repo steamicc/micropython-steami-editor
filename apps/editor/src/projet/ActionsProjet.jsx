@@ -230,7 +230,8 @@ function DialogueQuitter({ onTelecharger, onQuitter, onContinuer, onAnnuler }) {
 // A change of project never overwrites the current one: the controller opens
 // another project, and refuses ('bloque') to leave one whose work is not saved
 // until the student has chosen. ref.ouvrir({ nom, fichiers }, apres) opens a
-// new project made elsewhere (a file of the board) by the same way.
+// new project made elsewhere (a file of the board, an example) by the same way, and
+// ref.rouvrir(id, apres) one of the browser.
 export function ActionsProjet({
   projet,
   ouvrirProjet,
@@ -263,7 +264,7 @@ export function ActionsProjet({
   // it goes the same way as at load, and opens a new project.
   const dernier = useRef(null);
   useEffect(() => {
-    dernier.current = { changer, onAvis, creerEtOuvrir };
+    dernier.current = { changer, onAvis, creerEtOuvrir, ouvrirProjet };
   });
   useImperativeHandle(
     ref,
@@ -271,6 +272,12 @@ export function ActionsProjet({
       ouvrir(nouveau, apres) {
         const { changer: aller, onAvis: dire, creerEtOuvrir: creer } = dernier.current;
         return aller((options) => creer(nouveau, options), apres, {
+          siOccupe: () => dire({ texte: TEXTES.operationEchouee, erreur: true }),
+        });
+      },
+      rouvrir(id, apres) {
+        const { changer: aller, onAvis: dire, ouvrirProjet: ouvrir } = dernier.current;
+        return aller((options) => ouvrir(id, options), apres, {
           siOccupe: () => dire({ texte: TEXTES.operationEchouee, erreur: true }),
         });
       },

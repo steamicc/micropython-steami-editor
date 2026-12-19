@@ -18,6 +18,7 @@ import {
   adapterTexte,
   arreterEssai,
   avertissementFirmware,
+  carteOccupee,
   deconnecterCarte,
   dependancesEssai,
   essayerProjet,
@@ -645,4 +646,51 @@ test('a radio reading that does not answer: given up, and Essayer goes on', asyn
   assert.ok(p.journal.includes(`executer ${PROJET.fichiers[1].contenu}`));
   assert.equal(suivi.etat.radio, null);
   assert.deepEqual(suivi.avertissements, []);
+});
+
+test('the confirmation of an example reaches the sequence; without one, nothing changes', async () => {
+  const recus = [];
+  const lancer = async (bloc) => {
+    recus.push(bloc);
+    return { fin: 'lance' };
+  };
+  const { dependances } = preparer();
+  await essayerProjet({ ...PROJET, confirmation: 'Efface tout' }, dependances, lancer);
+  await essayerProjet(PROJET, dependances, lancer);
+  assert.equal(recus[0].confirmation, 'Efface tout');
+  assert.deepEqual(recus[1], { id: ID_EDITEUR, ...partiesDuProjet(PROJET) });
+});
+
+test('a confirmation refused: the board gets nothing, the last run stays the one kept', async () => {
+  const { journal, questions, session, dependances } = preparer();
+  await essayerProjet(PROJET, dependances);
+  journal.length = 0;
+  const exemple = { ...PROJET, id: 'exemple:a/b', nom: 'Journal', confirmation: 'Efface tout' };
+  assert.equal((await essayerProjet(exemple, dependances)).fin, 'annule');
+  assert.deepEqual(questions, [
+    { type: 'confirmation', donnees: { id: ID_EDITEUR, texte: 'Efface tout' } },
+  ]);
+  assert.deepEqual(journal, []);
+  assert.equal(session.etat.projet.id, 'p1');
+  assert.equal(session.etat.lancement.projet, 'p1');
+});
+
+test('a confirmation accepted: the run is the one of the example', async () => {
+  const { session, dependances } = preparer({ reponse: 'oui' });
+  const exemple = { ...PROJET, id: 'exemple:a/b', nom: 'Journal', confirmation: 'Efface tout' };
+  assert.equal((await essayerProjet(exemple, dependances)).fin, 'lance');
+  assert.deepEqual(session.etat.projet, { id: 'exemple:a/b', nom: 'Journal' });
+  assert.equal(session.etat.lancement.projet, 'exemple:a/b');
+});
+
+test('the board is taken while a confirmation waits: no other action starts', async () => {
+  const { session, dependances } = preparer();
+  dependances.demander = (type, donnees) => session.demander(type, donnees);
+  const essai = essayerProjet({ ...PROJET, confirmation: 'Efface tout' }, dependances);
+  const etats = { etatCarte: dependances.carte.etat, etatSession: session.etat };
+  assert.equal(carteOccupee(etats), true);
+  assert.equal((await essayerProjet(PROJET, dependances)).fin, 'occupe');
+  session.repondre('non');
+  assert.equal((await essai).fin, 'annule');
+  assert.equal(carteOccupee({ ...etats, etatSession: session.etat }), false);
 });

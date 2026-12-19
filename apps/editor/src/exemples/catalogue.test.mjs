@@ -5,6 +5,7 @@ import {
   chercher,
   creerChargeur,
   ErreurExemple,
+  exempleAOuvrir,
   exempleDeLAdresse,
   ID_EXEMPLE,
   retirerExemple,
@@ -193,4 +194,16 @@ test('retirerExemple removes every exemple parameter and keeps the rest and the 
   retirerExemple(adresse('?a=1', '#x'), history);
   retirerExemple(adresse(''), history);
   assert.equal(appels.length, 0);
+});
+
+test('exempleAOuvrir: an id, one that cannot exist, or nothing; a share link comes first', () => {
+  assert.deepEqual(exempleAOuvrir(adresse('?exemple=ecran%2Fmontre')), { id: 'ecran/montre' });
+  assert.deepEqual(exempleAOuvrir(adresse('?exemple=ecran/montre', '#preparer')), {
+    id: 'ecran/montre',
+  });
+  for (const valeur of ['', 'montre', '../x', 'ecran/../x', 'Ecran/Montre', '%E9']) {
+    assert.deepEqual(exempleAOuvrir(adresse(`?exemple=${valeur}`)), { introuvable: true }, valeur);
+  }
+  assert.equal(exempleAOuvrir(adresse('?exemple=ecran/montre', '#projet=Zz')), null);
+  assert.equal(exempleAOuvrir(adresse('?a=1')), null);
 });
