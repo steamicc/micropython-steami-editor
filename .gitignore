@@ -4,5 +4,6 @@ node_modules/
 apps/editor/public/firmware/
 apps/editor/public/daplink/
 apps/editor/public/pile-radio/
+apps/editor/public/exemples/
 # Written beside, then renamed (scripts/telecharger-firmware.mjs).
 apps/editor/public/*.part/

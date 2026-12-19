@@ -36,19 +36,19 @@ export function empreinte(octets) {
   return createHash('sha256').update(octets).digest('hex');
 }
 
-// The pinned version, checked: { version, sha256 }.
-export function lireEpinglage(json) {
+// The pinned version, checked: { version, sha256 }. nom: the file, for the errors.
+export function lireEpinglage(json, nom = 'firmware.json') {
   const { version, sha256 } = json ?? {};
   if (typeof version !== 'string' || !/^v\d+\.\d+\.\d+$/.test(version)) {
-    throw new Error(`firmware.json: invalid version ${JSON.stringify(version)}`);
+    throw new Error(`${nom}: invalid version ${JSON.stringify(version)}`);
   }
   if (typeof sha256 !== 'string' || !/^[0-9a-f]{64}$/.test(sha256)) {
-    throw new Error(`firmware.json: invalid sha256 ${JSON.stringify(sha256)}`);
+    throw new Error(`${nom}: invalid sha256 ${JSON.stringify(sha256)}`);
   }
   return { version, sha256 };
 }
 
-async function lireSiPresent(chemin) {
+export async function lireSiPresent(chemin) {
   try {
     return await readFile(chemin);
   } catch (err) {
@@ -181,7 +181,7 @@ export function indexPile({ release, version, secteurs }, sha256Installation) {
 
 // --- Folders replaced as a whole ---------------------------------------------
 
-async function telecharger(url, sha256, nom, { recuperer, journal }) {
+export async function telecharger(url, sha256, nom, { recuperer, journal }) {
   journal(`${nom}: downloading ${url}`);
   const reponse = await recuperer(url);
   if (!reponse.ok) throw new Error(`${url}: HTTP ${reponse.status}`);
@@ -193,10 +193,10 @@ async function telecharger(url, sha256, nom, { recuperer, journal }) {
   return octets;
 }
 
-const texteJson = (valeur) => `${JSON.stringify(valeur, null, 2)}\n`;
+export const texteJson = (valeur) => `${JSON.stringify(valeur, null, 2)}\n`;
 
 // The folder already holds these files, byte for byte: { name: Buffer | string }.
-async function dejaLa(dossier, attendus) {
+export async function dejaLa(dossier, attendus) {
   for (const [nom, contenu] of Object.entries(attendus)) {
     const present = await lireSiPresent(join(dossier, nom));
     if (!present || !present.equals(Buffer.from(contenu))) return false;
@@ -204,16 +204,17 @@ async function dejaLa(dossier, attendus) {
   return true;
 }
 
-// Writes the files { name: Buffer | string } in a folder beside, then puts it
+// Writes the files { name: Buffer | string } (names may hold folders) in a folder beside, then puts it
 // in the place of dossier: an error never leaves half a folder, nor the folder
 // beside (also in .gitignore, for a build killed meanwhile). ecrire: writeFile,
 // injectable for the tests.
-async function remplacerDossier(dossier, fichiers, ecrire = writeFile) {
+export async function remplacerDossier(dossier, fichiers, ecrire = writeFile) {
   const provisoire = `${dossier}.part`;
   await rm(provisoire, { recursive: true, force: true });
   try {
     await mkdir(provisoire, { recursive: true });
     for (const [nom, contenu] of Object.entries(fichiers)) {
+      await mkdir(dirname(join(provisoire, nom)), { recursive: true });
       await ecrire(join(provisoire, nom), contenu);
     }
   } catch (err) {

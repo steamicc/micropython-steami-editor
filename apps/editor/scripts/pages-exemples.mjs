@@ -20,15 +20,15 @@ import GithubSlugger from 'github-slugger';
 const RACINE = join(dirname(fileURLToPath(import.meta.url)), '..');
 const SORTIE = join(RACINE, 'epinglage', 'pages-exemples.json');
 
-const SITE_WIKI = 'wiki STeaMi';
+export const SITE_WIKI = 'wiki STeaMi';
 const SITE_LAB = 'Wiki@LAB';
 const DOSSIER_WIKI = 'docs/software/micropython/';
 const DOSSIER_LAB = 'site/docs/inovmicro-exao/';
-const URL_WIKI = 'https://wiki.steami.cc/docs/software/micropython';
+export const URL_WIKI = 'https://wiki.steami.cc/docs/software/micropython';
 const URL_LAB = 'https://wiki.labaixbidouille.com/ressources/inovmicro-exao';
 const EXEMPLES_LAB = /^(?:inovmicro|kit-cyber)\//;
 
-const ID = /^[a-z0-9]+(?:-[a-z0-9]+)*\/[a-z0-9]+(?:-[a-z0-9]+)*$/;
+export const ID = /^[a-z0-9]+(?:-[a-z0-9]+)*\/[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const PROGRAMME = /micropython-steami-sample\/examples\/([^/\s]+\/[^/\s]+)\/main\.py$/;
 
 // Pages for the examples that no page places, by id then by folder.
