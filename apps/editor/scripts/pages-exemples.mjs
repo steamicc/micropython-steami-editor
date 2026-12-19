@@ -146,6 +146,8 @@ function lirePage(texte, ids) {
 
 // A heading that is a name in the code (color_lamp, digitalCompass, `x`).
 const NOM_DE_CODE = /[`_]|\.py|^[a-z]|^\S*[a-z][A-Z]/;
+// A heading that many pages have: the title of the page says more.
+const TITRE_COMMUN = /^Le programme$/;
 
 function adressePage(chemin) {
   const sans = chemin
@@ -213,7 +215,7 @@ export function pagesExemples({ ids, wiki, lab }) {
       const nom = lieu.chemin.slice(DOSSIER_LAB.length).replace(/\.md$/, '');
       entree = { url: `${URL_LAB}/${nom}`, page: lieu.pageTitre, site: SITE_LAB };
     } else {
-      const nomme = lieu.titre && !NOM_DE_CODE.test(lieu.titre);
+      const nomme = lieu.titre && !NOM_DE_CODE.test(lieu.titre) && !TITRE_COMMUN.test(lieu.titre);
       entree = {
         url: adressePage(lieu.chemin) + (lieu.ancre ? `#${lieu.ancre}` : ''),
         page: nomme ? lieu.titre : lieu.pageTitre,

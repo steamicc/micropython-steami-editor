@@ -40,6 +40,18 @@ test('a block under a heading with an explicit anchor', () => {
   });
 });
 
+test('a block under "Le programme" is named after its page', () => {
+  const r = resoudre(
+    ['capteurs/a'],
+    [page('capteurs/a.md', 'Capteur A', `## Le programme\n\n${bloc('capteurs/a')}`)],
+  );
+  assert.deepEqual(r['capteurs/a'], {
+    url: `${W}/capteurs/a#le-programme`,
+    page: 'Capteur A',
+    site: 'wiki STeaMi',
+  });
+});
+
 test('an accented heading without anchor gets the GitHub slug, repeated ones -1, -2', () => {
   const r = resoudre(
     ['capteurs/a', 'capteurs/b'],
