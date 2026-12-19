@@ -1,0 +1,182 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { creerCopies, empreinteDuJeton } from './copies.mjs';
+import { creerStockageMemoire } from './stockageMemoire.mjs';
+
+const JOUR = 24 * 60 * 60 * 1000;
+const ID = 'a'.repeat(32);
+const octets = Uint8Array.from([1, 2, 3, 4]);
+
+function monter() {
+  const horloge = { t: Date.UTC(2026, 11, 19) };
+  const maintenant = () => horloge.t;
+  const stockage = creerStockageMemoire({ maintenant });
+  const copies = creerCopies({ stockage, maintenant });
+  return { horloge, stockage, copies };
+}
+
+const jeton = 'jeton-secret';
+const empreinte = empreinteDuJeton(jeton);
+
+test('creation: 201, then the same fingerprint gives 200 without rewriting', async () => {
+  const { copies, stockage } = monter();
+  assert.deepEqual(await copies.ranger(ID, octets, empreinte), { code: 201 });
+  const avant = await stockage.lire(ID);
+  assert.deepEqual(await copies.ranger(ID, octets, empreinte), { code: 200 });
+  assert.equal((await stockage.lire(ID)).etag, avant.etag);
+});
+
+test('another fingerprint on a taken number gives 409 and keeps the copy', async () => {
+  const { copies } = monter();
+  await copies.ranger(ID, octets, empreinte);
+  assert.deepEqual(await copies.ranger(ID, Uint8Array.from([9]), empreinteDuJeton('autre')), {
+    code: 409,
+  });
+  assert.deepEqual(await copies.lire(ID), { code: 200, octets });
+});
+
+test('deleted: GET and PUT give 410, even with the right fingerprint', async () => {
+  const { copies } = monter();
+  await copies.ranger(ID, octets, empreinte);
+  assert.deepEqual(await copies.supprimer(ID, jeton), { code: 204 });
+  assert.deepEqual(await copies.lire(ID), { code: 410 });
+  assert.deepEqual(await copies.ranger(ID, octets, empreinte), { code: 410 });
+  assert.deepEqual(await copies.supprimer(ID, jeton), { code: 410 });
+});
+
+test('the deletion mark keeps neither the fingerprint nor a byte of content', async () => {
+  const { copies, stockage } = monter();
+  await copies.ranger(ID, octets, empreinte);
+  await copies.supprimer(ID, jeton);
+  const marque = await stockage.lire(ID);
+  assert.deepEqual(marque.meta, { etat: 'supprimee' });
+  assert.equal(marque.octets.length, 0);
+});
+
+test('delete: wrong token 403, unknown number 404', async () => {
+  const { copies } = monter();
+  await copies.ranger(ID, octets, empreinte);
+  assert.deepEqual(await copies.supprimer(ID, 'mauvais'), { code: 403 });
+  assert.deepEqual(await copies.lire(ID), { code: 200, octets });
+  assert.deepEqual(await copies.supprimer('b'.repeat(32), jeton), { code: 404 });
+});
+
+test('expired number not yet erased: GET 404, PUT 409 whatever the fingerprint', async () => {
+  const { copies, horloge } = monter();
+  await copies.ranger(ID, octets, empreinte);
+  horloge.t += 396 * JOUR;
+  assert.deepEqual(await copies.lire(ID), { code: 404 });
+  assert.deepEqual(await copies.ranger(ID, octets, empreinte), { code: 409 });
+  assert.deepEqual(await copies.ranger(ID, octets, empreinteDuJeton('x')), { code: 409 });
+});
+
+test('a number erased between creer and lire gives 503', async () => {
+  const stockage = {
+    creer: async () => false,
+    lire: async () => null,
+  };
+  const copies = creerCopies({ stockage });
+  assert.deepEqual(await copies.ranger(ID, octets, empreinte), { code: 503 });
+});
+
+test('lease: no rewrite at 30 days, rewrite at 31, still readable at 395', async () => {
+  const { copies, stockage, horloge } = monter();
+  await copies.ranger(ID, octets, empreinte);
+  const etag0 = (await stockage.lire(ID)).etag;
+  horloge.t += 30 * JOUR;
+  assert.equal((await copies.lire(ID)).code, 200);
+  assert.equal((await stockage.lire(ID)).etag, etag0);
+  horloge.t += 1 * JOUR;
+  assert.deepEqual(await copies.lire(ID), { code: 200, octets });
+  const renouvelee = await stockage.lire(ID);
+  assert.notEqual(renouvelee.etag, etag0);
+  assert.equal(renouvelee.date, horloge.t);
+  assert.deepEqual(renouvelee.meta, { etat: 'copie', empreinte });
+  horloge.t += 395 * JOUR;
+  assert.equal((await copies.lire(ID)).code, 200);
+  horloge.t += 396 * JOUR;
+  assert.equal((await copies.lire(ID)).code, 404);
+});
+
+test('at 396 days without reading: 404', async () => {
+  const { copies, horloge } = monter();
+  await copies.ranger(ID, octets, empreinte);
+  horloge.t += 396 * JOUR;
+  assert.deepEqual(await copies.lire(ID), { code: 404 });
+});
+
+test('a failing or refused renewal still returns the copy', async () => {
+  for (const remplacer of [
+    async () => {
+      throw new Error('store down');
+    },
+    async () => false,
+  ]) {
+    const { stockage, horloge } = monter();
+    const copies = creerCopies({
+      stockage: { ...stockage, remplacer },
+      maintenant: () => horloge.t,
+    });
+    await stockage.creer(ID, octets, { etat: 'copie', empreinte });
+    horloge.t += 40 * JOUR;
+    assert.deepEqual(await copies.lire(ID), { code: 200, octets });
+  }
+});
+
+test('a deletion mark is never renewed', async () => {
+  const { copies, stockage, horloge } = monter();
+  await copies.ranger(ID, octets, empreinte);
+  await copies.supprimer(ID, jeton);
+  const etag = (await stockage.lire(ID)).etag;
+  horloge.t += 100 * JOUR;
+  assert.equal((await copies.lire(ID)).code, 410);
+  assert.equal((await stockage.lire(ID)).etag, etag);
+});
+
+test('two simultaneous reads of an old copy both get it', async () => {
+  const { copies, horloge } = monter();
+  await copies.ranger(ID, octets, empreinte);
+  horloge.t += 40 * JOUR;
+  const [a, b] = await Promise.all([copies.lire(ID), copies.lire(ID)]);
+  assert.deepEqual(a, { code: 200, octets });
+  assert.deepEqual(b, { code: 200, octets });
+});
+
+test('a deletion during a read: the reader gets the copy, it does not come back', async () => {
+  const { copies, stockage, horloge } = monter();
+  await copies.ranger(ID, octets, empreinte);
+  horloge.t += 40 * JOUR;
+  // Delete right after the reader has read, before its renewal is written.
+  const remplacerReel = stockage.remplacer;
+  let supprime = false;
+  const gele = {
+    ...stockage,
+    async remplacer(...args) {
+      if (!supprime) {
+        supprime = true;
+        assert.deepEqual(await copies.supprimer(ID, jeton), { code: 204 });
+      }
+      return remplacerReel(...args);
+    },
+  };
+  const lecteur = creerCopies({ stockage: gele, maintenant: () => horloge.t });
+  assert.deepEqual(await lecteur.lire(ID), { code: 200, octets });
+  assert.deepEqual(await copies.lire(ID), { code: 410 });
+});
+
+test('a deletion wins against a concurrent renewal', async () => {
+  const { copies, stockage, horloge } = monter();
+  await copies.ranger(ID, octets, empreinte);
+  horloge.t += 40 * JOUR;
+  const [lecture, suppression] = await Promise.all([copies.lire(ID), copies.supprimer(ID, jeton)]);
+  assert.equal(lecture.code, 200);
+  assert.equal(suppression.code, 204);
+  assert.equal((await stockage.lire(ID)).meta.etat, 'supprimee');
+});
+
+test('a deletion gives up with 503 when the copy keeps changing', async () => {
+  const { stockage } = monter();
+  await stockage.creer(ID, octets, { etat: 'copie', empreinte });
+  const copies = creerCopies({ stockage: { ...stockage, remplacer: async () => false } });
+  assert.deepEqual(await copies.supprimer(ID, jeton), { code: 503 });
+});
