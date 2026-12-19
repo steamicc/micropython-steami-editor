@@ -56,6 +56,18 @@ test('dechiffrer ouvre la copie du vecteur', async () => {
   assert.equal(new TextDecoder().decode(await dechiffrer(SLUG, COPIE)), 'bonjour');
 });
 
+test("dechiffrer accepte un ArrayBuffer (corps d'une réponse)", async () => {
+  const tampon = Uint8Array.from(COPIE).buffer;
+  assert.equal(new TextDecoder().decode(await dechiffrer(SLUG, tampon)), 'bonjour');
+  assert.equal(await code(dechiffrer(SLUG, new ArrayBuffer(28))), 'illisible');
+});
+
+test('chiffrer refuse un nonce qui ne fait pas 12 octets', async () => {
+  for (const taille of [0, 11, 13, 16]) {
+    await assert.rejects(chiffrer(SLUG, CONTENU, new Uint8Array(taille)), RangeError);
+  }
+});
+
 test('chiffrer tire un nonce différent à chaque appel', async () => {
   const a = await chiffrer(SLUG, CONTENU);
   const b = await chiffrer(SLUG, CONTENU);

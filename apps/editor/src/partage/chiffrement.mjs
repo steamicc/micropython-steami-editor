@@ -80,11 +80,14 @@ function donneesAuthentifiees(idOctets) {
   return Uint8Array.of(VERSION, ...idOctets);
 }
 
+// `nonce` is for the tests only (fixed vector): a nonce used twice with the same slug
+// would reveal both contents. Everywhere else, leave it out.
 export async function chiffrer(
   slug,
   octets,
   nonce = crypto.getRandomValues(new Uint8Array(TAILLE_NONCE)),
 ) {
+  if (nonce.length !== TAILLE_NONCE) throw new RangeError('nonce: 12 bytes expected');
   const { id: idOctets, cle } = await deriverComplet(slug);
   const chiffre = await crypto.subtle.encrypt(
     { name: 'AES-GCM', iv: nonce, additionalData: donneesAuthentifiees(idOctets) },
@@ -98,7 +101,9 @@ export async function chiffrer(
   return copie;
 }
 
-export async function dechiffrer(slug, octets) {
+// `copie`: a Uint8Array, or an ArrayBuffer (body of a response).
+export async function dechiffrer(slug, copie) {
+  const octets = ArrayBuffer.isView(copie) ? copie : new Uint8Array(copie);
   if (octets.length < TAILLE_MIN_COPIE) throw new ErreurChiffrement('illisible');
   if (octets[0] !== VERSION) throw new ErreurChiffrement('version');
   const { id: idOctets, cle } = await deriverComplet(slug);
