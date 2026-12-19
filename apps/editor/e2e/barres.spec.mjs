@@ -629,7 +629,7 @@ for (const arrivee of [1280, 700]) {
     await installerFausseCarte(page, { fichiers: { 'mesures.csv': '1;2' } });
     await ouvrir(page, 1280);
     await bouton(page, TEXTES.carteLire).click();
-    await bouton(page, TEXTES.carteNom.supprimer('mesures.csv')).click();
+    await agirCarte(page, 'supprimer', 'mesures.csv');
     await expect(page.getByRole('dialog')).toHaveCount(1);
     await largeur(page, arrivee);
     await expect(gauche(page)).toHaveCount(arrivee === 700 ? 0 : 1);
