@@ -286,6 +286,10 @@ test('the optional parameters are offered by name, once the required ones are gi
     "ecran.title('a', (co|))": [],
     "ecran.title('a', str(co|))": [],
     "ecran.title('a').co|": [],
+    'Led.off(co|)': [],
+    'led.off(co| for x in y)': [],
+    'led.off(co|, *liste)': [],
+    'led.off(*co|)': [],
     'inconnu(1, co|)': [],
     'co|': [],
   })) {
@@ -296,7 +300,18 @@ test('the optional parameters are offered by name, once the required ones are gi
   assert.deepEqual(NOMMES("ecran.title('a',|)", true), ['color=']);
   assert.deepEqual(NOMMES("ecran.title('a' |)", true), []);
   assert.deepEqual(NOMMES('led.off(|)', true), ['color=']);
-  assert.deepEqual(NOMMES("ecran.title('a', [|])", true), []);
+  for (const code of [
+    "ecran.title('a', [|])",
+    "ecran.title('a', x == |)",
+    'led.off(1 + |)',
+    'led.off(not |)',
+    'led.off(*|)',
+    'led.off(lambda: |)',
+    'led.off(1 if x else |)',
+    'led.off(1 |)',
+  ]) {
+    assert.deepEqual(NOMMES(code, true), [], code);
+  }
   const { options } = proposer(`${DEBUT}ecran.title('a', co|)`);
   assert.match(options.find((o) => o.label === 'color=').phrase, /GRAY par défaut/);
   const sans = proposer(`${DEBUT}led.off(co|)`).options;
@@ -330,6 +345,8 @@ test('a word of Python is offered where it is right only', () => {
     'while True:\n    co|',
     'if x: co|',
     'x = 1; co|',
+    'x = 1 + \\\n    2; co|',
+    '# C:\\\nco|',
     'ecran.title(\nwhile True:\n    co|',
   ]) {
     assert.ok(a(code, 'continue'), code);
@@ -342,6 +359,8 @@ test('a word of Python is offered where it is right only', () => {
     'x = {1: co|}',
     'x = y[1:co|]',
     'if co|',
+    'x = lambda a: co|',
+    'x: co|',
     'return co|',
     'x = 1 + \\\n    co|',
   ]) {
@@ -349,6 +368,7 @@ test('a word of Python is offered where it is right only', () => {
     assert.ok(a(code, 'not'), code);
   }
   assert.ok(a('if x an|', 'and'));
+  assert.ok(a('async de|', 'def'));
   assert.ok(a('x = 1 if y el|', 'else'));
   assert.ok(a('if x:\n    pass\nel|', 'else'));
   assert.ok(a('if x:\n    pass\nelse:\n    pa|', 'pass'));

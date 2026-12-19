@@ -139,7 +139,12 @@ function entreCrochets(noeud, place) {
 // avant: the line before the word; precedente: the line above.
 function motsDe(noeud, place, avant, precedente) {
   if (entreCrochets(noeud, place)) return MOTS_ENTRE_CROCHETS;
-  return /(^|[:;])\s*$/.test(avant) && !precedente.endsWith('\\') ? MOTS_DEBUT : MOTS_SUITE;
+  for (let n = noeud; n && n.name !== 'Body'; n = n.parent) {
+    if (n.name === 'LambdaExpression' || n.name === 'TypeDef') return MOTS_SUITE;
+  }
+  const continuee = /^[^#]*\\$/.test(precedente);
+  const debut = /([:;]|\basync)\s*$/.test(avant) || (avant.trim() === '' && !continuee);
+  return debut ? MOTS_DEBUT : MOTS_SUITE;
 }
 
 function optionsNommees(etat, position, api) {

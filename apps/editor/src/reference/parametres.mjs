@@ -35,7 +35,7 @@ export function appelsAutour(etat, position) {
   return appels(analyse, analyse.vers(position));
 }
 
-// The arguments, cut at the commas: { premier: node, nom: before =, or null, etoile: *list }.
+// The arguments, cut at the commas: { premier, suivant: nodes, nom: before =, or null, etoile: *list }.
 function lireArguments(analyse, liste, place) {
   const tous = [{ noeuds: [] }];
   let courant = 0;
@@ -49,6 +49,7 @@ function lireArguments(analyse, liste, place) {
   }
   const lus = tous.map(({ noeuds: [premier, suivant] }) => ({
     premier,
+    suivant,
     nom: suivant?.name === 'AssignOp' ? analyse.lire(premier) : null,
     etoile: /^\*/.test(premier?.name ?? ''),
   }));
@@ -102,20 +103,29 @@ export function parametresANommer(etat, position, api) {
   if (!appel) return [];
   const noeud = analyse.arbre.resolveInner(place, -1);
   const { lus, courant } = lireArguments(analyse, appel.noeud, place);
-  const { premier } = lus[courant];
-  // The start of an argument: not in f(a + b|), nor in f([b|]).
-  if (premier ? place > premier.to || noeud.parent !== appel.noeud : !estDans(noeud, appel.noeud)) {
+  const { premier, suivant, nom } = lus[courant];
+  // The start of an argument: not in f(a + b|), f([b|]) nor f(b| for b in c). With no
+  // letter yet, the parser may put an empty error there.
+  const vide = !premier || (premier.type.isError && premier.from === premier.to);
+  const seul = premier?.name === 'VariableName' && place > premier.from && place <= premier.to;
+  if (vide ? !estDans(noeud, appel.noeud) : !seul || (suivant && nom === null)) return [];
+  const fonction = appel.noeud.parent.firstChild;
+  const valeur = valeurDe(analyse, api, fonction);
+  // Led.off(...) is first given the object.
+  if (
+    fonction.name === 'MemberExpression' &&
+    valeurDe(analyse, api, fonction.firstChild)?.genre === 'classe'
+  ) {
     return [];
   }
-  const valeur = valeurDe(analyse, api, appel.noeud.parent.firstChild);
   const membre = membreDecrit(api, valeur);
   if (!membre) return [];
   // The functions in C of MicroPython refuse the names that are not said to be needed.
   const natif = api.modules[valeur.module]?.source === 'micropython';
   const { parametres } = membre;
   const autres = lus.filter((_, i) => i !== courant);
-  // f(color=1, 'a') is a mistake.
-  if (lus.slice(courant + 1).some((a) => a.premier && a.nom === null && !a.etoile)) return [];
+  // f(color=1, 'a') is a mistake, and f(color=1, *list) another one.
+  if (lus.slice(courant + 1).some((a) => a.premier && a.nom === null)) return [];
   const sansNom = lus.slice(0, courant).filter((a) => a.nom === null);
   const inconnu = sansNom.some((a) => a.etoile);
   const multiple = parametres.findIndex((p) => p.multiple);
