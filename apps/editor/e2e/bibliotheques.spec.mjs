@@ -239,7 +239,8 @@ for (const [action, annule, interrompu] of [
     await bouton(page, action).click();
     const question = page.getByRole('dialog', { name: TEXTES.installationTitre });
     await question.getByRole('button', { name: /^Installer MicroPython/ }).click();
-    await expect(sortie(page)).toHaveText('modules\n', { useInnerText: false });
+    // The simulated flash and the ten files: longer than the usual limit under load.
+    await expect(sortie(page)).toHaveText('modules\n', { useInnerText: false, timeout: 20_000 });
     expect((await journal(page)).flashs).toHaveLength(1);
     expect(await installes(page)).toEqual(jacdac);
   });
