@@ -301,8 +301,10 @@ test('with the keyboard alone: find, open, insert, undo, back', async ({ page })
   await page.keyboard.press('Tab');
   await expect(champ(page)).toBeFocused();
   await page.keyboard.type('millimètres');
-  await page.keyboard.press('Tab');
+  // Before the results, Tab would leave the panel for the code, where it indents.
   const resultat = volet(page).getByRole('button', { name: 'Distance : read' });
+  await expect(resultat).toBeVisible();
+  await page.keyboard.press('Tab');
   while (!(await resultat.evaluate((el) => el === document.activeElement))) {
     await page.keyboard.press('Tab');
   }
