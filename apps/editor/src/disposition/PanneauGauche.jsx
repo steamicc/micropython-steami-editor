@@ -3,15 +3,19 @@ import { ongletVise } from './clavierOnglets.mjs';
 import { ONGLETS_GAUCHE } from './preferences.mjs';
 import { TEXTES } from '../textes/fr.mjs';
 
-const NOMS = { fichiers: TEXTES.ongletFichiers, exemples: TEXTES.ongletExemples };
+const NOMS = {
+  fichiers: TEXTES.ongletFichiers,
+  exemples: TEXTES.ongletExemples,
+  reference: TEXTES.ongletReference,
+};
 const idOnglet = (onglet) => `onglet-gauche-${onglet}`;
 const ID_VOLET = 'volet-gauche';
 
-// The left panel: the files or the examples, with the same tabs as the bottom
+// The left panel: the files, the examples or the reference, with the same tabs as the bottom
 // panel (PanneauBas.jsx). Only the active one is mounted; what they show lives
 // above the layout.
-export function PanneauGauche({ onglet, onChoisir, fichiers, exemples }) {
-  const volets = { fichiers, exemples };
+export function PanneauGauche({ onglet, onChoisir, fichiers, exemples, reference }) {
+  const volets = { fichiers, exemples, reference };
   const liste = useRef(null);
 
   function surTouche(e) {
@@ -51,7 +55,7 @@ export function PanneauGauche({ onglet, onChoisir, fichiers, exemples }) {
         role="tabpanel"
         id={ID_VOLET}
         aria-labelledby={idOnglet(onglet)}
-        className={onglet === 'exemples' ? 'volet volet-exemples' : 'volet'}
+        className={onglet === 'fichiers' ? 'volet' : 'volet volet-exemples'}
       >
         {volets[onglet]}
       </div>

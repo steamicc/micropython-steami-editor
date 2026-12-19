@@ -172,6 +172,7 @@ test('the tab of the left panel is read and kept; the files otherwise', () => {
       stockageFactice({ [CLE_PREFERENCES]: JSON.stringify({ version: 1, ...contenu }) }),
     ).ongletGauche;
   assert.equal(lire({ ongletGauche: 'exemples' }), 'exemples');
+  assert.equal(lire({ ongletGauche: 'reference' }), 'reference');
   assert.equal(lire({ ongletGauche: 'fichiers' }), 'fichiers');
   assert.equal(lire({ ongletGauche: 'console' }), 'fichiers');
   assert.equal(lire({ ongletGauche: 3 }), 'fichiers');

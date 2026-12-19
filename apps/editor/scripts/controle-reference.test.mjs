@@ -200,3 +200,9 @@ test('a common sentence is for a method that exists', () => {
   assert.deepEqual(avec({ steami: { begin: 'Démarre.' } }), []);
   refuse(avec({ steami: { commencer: 'Démarre.' } }), /steami.*commencer/);
 });
+
+test('the line that follows the creation of an object is checked too', () => {
+  const avec = (demarrage) => controler({ ...ECRAN, demarrage });
+  assert.deepEqual(avec('ecran.show()'), []);
+  refuse(avec('ecran.demarrer()'), /^ecran: ecran\.demarrer\(\): /, /does not exist/);
+});

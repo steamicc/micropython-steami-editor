@@ -9,7 +9,10 @@
 //     are null for the functions and constants of a module, imported by their own
 //     name; module is null too for the basics of Python, where the `nom` of an entry
 //     is a title,
-//   page: address in the wiki, or null,
+//   page: address in the wiki, or null; titrePage: its title there,
+//   demarrage?: the line that follows the creation of the object. Not needed by the
+//     board, but the wiki and the examples write it: the image of the screen needs a
+//     large block of memory, easier to find at the start,
 //   anciennes: true when the component is on the V1a and V1b boards only,
 //   fonctions: [{
 //     nom: method, property, function or constant of the API,
@@ -51,6 +54,7 @@ const base = (id, nom, phrase, fonctions) => ({
   variable: null,
   phrase,
   page: null,
+  titrePage: null,
   anciennes: false,
   fonctions,
 });
@@ -101,8 +105,10 @@ export const FICHES = [
     module: 'steami',
     classe: 'Screen',
     variable: 'ecran',
+    demarrage: 'ecran.begin()',
     phrase: 'Affiche du texte, des mesures et des dessins.',
     page: `${WIKI}/ecran`,
+    titrePage: 'Écran',
     anciennes: false,
     fonctions: [
       {
@@ -290,6 +296,7 @@ export const FICHES = [
     phrase:
       'Les couleurs à donner au paramètre color. Un écran gris les montre en nuances de gris.',
     page: `${WIKI}/ecran/dessiner/couleurs`,
+    titrePage: 'Les couleurs',
     anciennes: false,
     fonctions: [
       couleurEcran('RED', 'Rouge.'),
@@ -317,6 +324,7 @@ export const FICHES = [
     variable: 'boutons',
     phrase: 'Les boutons A, B et MENU et la croix : UP, DOWN, LEFT, RIGHT.',
     page: `${WIKI}/io/boutons`,
+    titrePage: 'Boutons et D-PAD',
     anciennes: false,
     fonctions: [
       {
@@ -362,6 +370,7 @@ export const FICHES = [
     variable: 'led',
     phrase: 'La LED de couleur. Deux couleurs allumées ensemble se mélangent.',
     page: `${WIKI}/io/leds`,
+    titrePage: 'LEDs',
     anciennes: false,
     fonctions: [
       {
@@ -392,6 +401,7 @@ export const FICHES = [
     variable: null,
     phrase: 'Joue des notes sur le buzzer.',
     page: `${WIKI}/io/buzzer`,
+    titrePage: 'Buzzer',
     anciennes: false,
     fonctions: [
       {
@@ -413,6 +423,7 @@ export const FICHES = [
     variable: 'distance',
     phrase: 'Mesure la distance de l’objet placé devant la carte.',
     page: `${WIKI}/capteurs/distance`,
+    titrePage: 'Distance',
     anciennes: false,
     fonctions: [
       {
@@ -436,6 +447,7 @@ export const FICHES = [
     variable: 'proximite',
     phrase: 'Dit si un objet est proche de la carte.',
     page: `${WIKI}/capteurs/distance`,
+    titrePage: 'Distance',
     anciennes: false,
     fonctions: [
       {
@@ -461,6 +473,7 @@ export const FICHES = [
     variable: 'temperature',
     phrase: 'Mesure la température en degrés Celsius.',
     page: `${WIKI}/capteurs/environnement`,
+    titrePage: 'Température, humidité, pression',
     anciennes: false,
     fonctions: [
       {
@@ -486,6 +499,7 @@ export const FICHES = [
     variable: 'humidite',
     phrase: 'Mesure l’humidité de l’air.',
     page: `${WIKI}/capteurs/environnement`,
+    titrePage: 'Température, humidité, pression',
     anciennes: false,
     fonctions: [
       { nom: 'read', phrase: 'Donne l’humidité relative en %.', extrait: 'h = humidite.read()' },
@@ -506,6 +520,7 @@ export const FICHES = [
     variable: 'pression',
     phrase: 'Mesure la pression de l’air et estime l’altitude.',
     page: `${WIKI}/capteurs/environnement`,
+    titrePage: 'Température, humidité, pression',
     anciennes: false,
     fonctions: [
       { nom: 'read', phrase: 'Donne la pression en hPa.', extrait: 'p = pression.read()' },
@@ -527,6 +542,7 @@ export const FICHES = [
     variable: 'accelerometre',
     phrase: 'Mesure les mouvements et l’inclinaison de la carte.',
     page: `${WIKI}/capteurs/mouvement`,
+    titrePage: 'Mouvement',
     anciennes: false,
     fonctions: [
       {
@@ -572,6 +588,7 @@ export const FICHES = [
     variable: 'gyroscope',
     phrase: 'Mesure la vitesse de rotation de la carte.',
     page: `${WIKI}/capteurs/mouvement`,
+    titrePage: 'Mouvement',
     anciennes: false,
     fonctions: [
       {
@@ -591,6 +608,7 @@ export const FICHES = [
     variable: 'boussole',
     phrase: 'Donne la direction du nord. Tenir la carte à plat.',
     page: `${WIKI}/capteurs/boussole`,
+    titrePage: 'Boussole',
     anciennes: false,
     fonctions: [
       {
@@ -635,6 +653,7 @@ export const FICHES = [
     variable: 'micro',
     phrase: 'Mesure le niveau sonore et la hauteur des sons.',
     page: `${WIKI}/capteurs/microphone`,
+    titrePage: 'Microphone',
     anciennes: false,
     fonctions: [
       {
@@ -727,6 +746,7 @@ export const FICHES = [
     variable: 'batterie',
     phrase: 'Donne la charge et la tension de la batterie.',
     page: `${WIKI}/capteurs/batterie`,
+    titrePage: 'Batterie',
     anciennes: false,
     fonctions: [
       {
@@ -792,6 +812,7 @@ export const FICHES = [
     variable: 'lumiere',
     phrase: 'Mesure la lumière ambiante.',
     page: `${WIKI}/capteurs/lumiere`,
+    titrePage: 'Lumière, couleur et gestes',
     anciennes: true,
     fonctions: [
       {
@@ -811,6 +832,7 @@ export const FICHES = [
     variable: 'couleur',
     phrase: 'Mesure la couleur d’un objet.',
     page: `${WIKI}/capteurs/lumiere`,
+    titrePage: 'Lumière, couleur et gestes',
     anciennes: true,
     fonctions: [
       {
@@ -854,6 +876,7 @@ export const FICHES = [
     variable: 'geste',
     phrase: 'Reconnaît un mouvement de la main.',
     page: `${WIKI}/capteurs/lumiere`,
+    titrePage: 'Lumière, couleur et gestes',
     anciennes: true,
     fonctions: [
       {
@@ -880,6 +903,7 @@ export const FICHES = [
     variable: 'radio',
     phrase: 'Échange des messages entre cartes, sans fil.',
     page: `${WIKI}/communication/radio-bluetooth`,
+    titrePage: 'Radio et Bluetooth',
     anciennes: false,
     fonctions: [
       {
@@ -1024,6 +1048,7 @@ export const FICHES = [
     variable: 'fichier',
     phrase: 'Écrit des lignes dans un fichier visible depuis l’ordinateur.',
     page: `${WIKI}/stockage/disque-usb`,
+    titrePage: 'Fichier du disque USB',
     anciennes: false,
     fonctions: [
       {
@@ -1064,6 +1089,7 @@ export const FICHES = [
     variable: null,
     phrase: 'Pauses et mesure du temps.',
     page: null,
+    titrePage: null,
     anciennes: false,
     fonctions: [
       {
@@ -1118,6 +1144,7 @@ export const FICHES = [
     variable: 'bouton',
     phrase: 'Le bouton carré à brancher sur le connecteur Jacdac.',
     page: `${WIKI}/communication/jacdac/boutons`,
+    titrePage: 'Boutons',
     anciennes: false,
     fonctions: appuisJacdac('bouton'),
   },
@@ -1130,6 +1157,7 @@ export const FICHES = [
     variable: 'molette',
     phrase: 'Le bouton à tourner et à enfoncer, à brancher sur le connecteur Jacdac.',
     page: `${WIKI}/communication/jacdac/boutons`,
+    titrePage: 'Boutons',
     anciennes: false,
     fonctions: [
       {
@@ -1150,6 +1178,7 @@ export const FICHES = [
     variable: 'curseur',
     phrase: 'Le curseur à glisser, à brancher sur le connecteur Jacdac.',
     page: `${WIKI}/communication/jacdac/curseur`,
+    titrePage: 'Curseur',
     anciennes: false,
     fonctions: [
       {
@@ -1169,6 +1198,7 @@ export const FICHES = [
     variable: 'anneau',
     phrase: 'L’anneau de LED de couleur à brancher sur le connecteur Jacdac.',
     page: `${WIKI}/communication/jacdac/anneau`,
+    titrePage: 'Anneau de LED',
     anciennes: false,
     fonctions: [
       {
@@ -1212,6 +1242,7 @@ export const FICHES = [
     variable: 'capteur_lumiere',
     phrase: 'Le capteur de lumière à brancher sur le connecteur Jacdac.',
     page: `${WIKI}/communication/jacdac/lumiere`,
+    titrePage: 'Capteur de lumière',
     anciennes: false,
     fonctions: [
       {
@@ -1231,6 +1262,7 @@ export const FICHES = [
     variable: 'capteur_aimant',
     phrase: 'Le capteur d’aimant à brancher sur le connecteur Jacdac.',
     page: `${WIKI}/communication/jacdac/aimant`,
+    titrePage: 'Capteur d’aimant',
     anciennes: false,
     fonctions: [
       {

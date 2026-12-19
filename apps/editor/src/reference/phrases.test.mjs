@@ -90,3 +90,7 @@ test('the drawings fit in the round screen of the V1c (240 pixels)', () => {
     assert.match(detail, /V1c .*240/, nom);
   }
 });
+
+test('a page of the wiki goes with its title', () => {
+  for (const fiche of FICHES) assert.equal(Boolean(fiche.page), Boolean(fiche.titrePage), fiche.id);
+});

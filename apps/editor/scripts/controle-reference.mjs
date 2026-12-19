@@ -262,6 +262,13 @@ export function controlerReference({ fiches, communes, api, pages }) {
     for (const p of type ? problemesAppel(type.parametres, { position: 0, nommes: [] }) : []) {
       problemes.push(`${id}: ${classe}(): ${p}`);
     }
+    if (fiche.demarrage) {
+      const env = new Map();
+      ajouterObjet(env, fiche);
+      for (const p of controlerExtrait(fiche.demarrage, env, reserves).problemes) {
+        problemes.push(`${id}: ${fiche.demarrage}: ${p}`);
+      }
+    }
     const noms = module ? new Set(membres(api, module, classe).map((m) => m.nom)) : null;
     const vus = new Set();
     for (const fonction of fiche.fonctions) {

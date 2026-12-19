@@ -9,6 +9,9 @@
 //   name of the API written at this position (from de to a); membre: see modele.mjs.
 // valeurDe(analyse, api, noeud) -> Valeur | null: what an expression gives.
 // analyser(etat) -> Analyse: the tree of the program, that the functions above use.
+// analyserTexte(programme) -> Analyse: the same without an editor.
+// nomDans(api, portee, nom) -> { valeur, positions } | null: what this part of the program
+//   alone (one of Analyse.portees) says of a name, and where it is given.
 //
 // Valeur: { genre: 'module', module }
 //   | { genre: 'classe' | 'objet', module, classe, nom? }: a class, or an object of it
@@ -254,11 +257,18 @@ const memoire = new WeakMap();
 export function analyser(etat) {
   const connue = memoire.get(etat.doc);
   if (connue) return connue;
-  const { texte, ajouts } = reparer(etat.doc.toString());
-  const arbre =
-    ajouts.length > 0
-      ? pythonLanguage.parser.parse(texte)
-      : (ensureSyntaxTree(etat, etat.doc.length, 100) ?? syntaxTree(etat));
+  const analyse = analyserTexte(
+    etat.doc.toString(),
+    () => ensureSyntaxTree(etat, etat.doc.length, 100) ?? syntaxTree(etat),
+  );
+  memoire.set(etat.doc, analyse);
+  return analyse;
+}
+
+// intact: gives the tree of the program when nothing is open in it.
+export function analyserTexte(programme, intact = () => pythonLanguage.parser.parse(programme)) {
+  const { texte, ajouts } = reparer(programme);
+  const arbre = ajouts.length > 0 ? pythonLanguage.parser.parse(texte) : intact();
   const analyse = {
     arbre,
     texte,
@@ -277,7 +287,6 @@ export function analyser(etat) {
       }, p),
   };
   analyse.portees = lirePortees(analyse);
-  memoire.set(etat.doc, analyse);
   return analyse;
 }
 
@@ -349,6 +358,19 @@ function dansPortee(api, portee, nom, position) {
   const premiere = Math.min(...toutes.map((l) => l.position));
   const masque = portee.etoiles.some((e) => e.position > premiere && !valeurModule(api, e.module));
   return masque ? null : accord(api, toutes);
+}
+
+export function nomDans(api, portee, nom) {
+  // At no position: every assignment counts.
+  const valeur = dansPortee(api, portee, nom, NaN);
+  if (valeur === undefined) return null;
+  const etoiles = portee.etoiles.filter(({ module }) =>
+    membreDe(api, valeurModule(api, module), nom),
+  );
+  return {
+    valeur,
+    positions: [...(portee.liaisons.get(nom) ?? []), ...etoiles].map((l) => l.position),
+  };
 }
 
 // The scopes where a name is looked for, from the inside: the body of a class is not

@@ -48,9 +48,11 @@ import { useExemples } from './exemples/useExemples.js';
 import { erreurExpliquee } from './erreurs/explications.mjs';
 import { conseilDejaVu, marquerConseilVu } from './projet/conseil.mjs';
 import { useOuverture } from './partage/useOuverture.js';
-import { FICHIER_PRINCIPAL } from './projet/projet.mjs';
+import { FICHIER_PRINCIPAL, estPython } from './projet/projet.mjs';
 import { useProjet } from './projet/useProjet.js';
 import { Preparer, peutQuitterPreparer, usePreparationEnCours } from './preparer/Preparer.jsx';
+import { PanneauReference } from './reference/PanneauReference.jsx';
+import { useReference } from './reference/useReference.js';
 import { telechargerOctets } from './telechargement.mjs';
 import { TEXTES } from './textes/fr.mjs';
 
@@ -233,6 +235,28 @@ function VueEditeur({ etatProjet, vus, onVus }) {
   const noms = projet ? projet.fichiers.map((f) => f.nom) : [];
   const nomActif = noms.includes(fichierChoisi) ? fichierChoisi : FICHIER_PRINCIPAL;
   const fichierActif = projet?.fichiers.find((f) => f.nom === nomActif);
+  // The Référence tab: the state of its list, and what « Insérer » does.
+  const codeVu = `${projet?.id}/${nomActif}/${figee}/${Boolean(apercu)}`;
+  const raisons = TEXTES.referenceRaisons;
+  const reference = useReference({
+    visible: visibles.gauche && prefs.ongletGauche === 'reference',
+    editeur,
+    raison: !fichierActif
+      ? raisons.chargement
+      : figee
+        ? raisons.lecture
+        : apercu
+          ? raisons.apercu
+          : estPython(nomActif)
+            ? null
+            : raisons.python(nomActif),
+    cle: codeVu,
+    onAvis: setAvis,
+    // As for an example chosen: what it changed shows.
+    onInseree: () => fermerDessus('editeur'),
+  });
+  // What it says of an insertion is for this code, until it changes.
+  if (avis?.insertion && avis.insertion !== codeVu) setAvis(null);
   // The Python error explained above the output. Its line can be shown as long as
   // its project is on screen, with the file: it may have changed since the run.
   const { traceback, traceConsole, lancement } = etatSession;
@@ -406,10 +430,11 @@ function VueEditeur({ etatProjet, vus, onVus }) {
     ecrirePreferences(suivantes);
   }
 
-  function ouvrirDessus(panneau) {
+  // cible: where the focus goes; null: the panel puts it somewhere itself.
+  function ouvrirDessus(panneau, cible = 'dessus') {
     setAgrandi(false);
     setDessus(panneau);
-    setFocusDemande({ cible: 'dessus' });
+    if (cible) setFocusDemande({ cible });
   }
 
   // Nothing when no panel is over the code: the focus stays where it is.
@@ -420,7 +445,7 @@ function VueEditeur({ etatProjet, vus, onVus }) {
   }
 
   // For a message that names what a hidden panel shows.
-  function montrerPanneau(panneau, suivantes = prefs) {
+  function montrerPanneau(panneau, suivantes = prefs, cible = 'dessus') {
     setAgrandi(false);
     if (libres[panneau]) {
       changer({ ...suivantes, [panneau]: true });
@@ -431,7 +456,7 @@ function VueEditeur({ etatProjet, vus, onVus }) {
       return;
     }
     if (suivantes !== prefs) changer(suivantes);
-    ouvrirDessus(panneau);
+    ouvrirDessus(panneau, cible);
   }
 
   // From a button of the header or a shortcut. Without its room, the panel opens
@@ -456,6 +481,12 @@ function VueEditeur({ etatProjet, vus, onVus }) {
 
   function montrerAvecOnglet(onglet) {
     montrerPanneau('gauche', choisirOngletGauche(prefs, onglet));
+  }
+
+  // From the help on a name of the code.
+  function voirReference(cible) {
+    reference.ouvrir(cible);
+    montrerPanneau('gauche', choisirOngletGauche(prefs, 'reference'), null);
   }
 
   // A message closed from its button takes the focus with it: give it back to
@@ -794,13 +825,14 @@ function VueEditeur({ etatProjet, vus, onVus }) {
                 </>
               }
               exemples={<PanneauExemples {...exemples.liste} onChoisir={voirExemple} />}
+              reference={<PanneauReference {...reference.onglet} />}
             />
           }
           centre={
             <main className="editeur" aria-label={TEXTES.editeur}>
               {/* Always there: a live region added with its text is not announced. */}
               <p className="sr-seul" role="status">
-                {apercu && TEXTES.exempleAnnonce(apercu.exemple.titre)}
+                {apercu ? TEXTES.exempleAnnonce(apercu.exemple.titre) : reference.annonce}
               </p>
               {apercu && (
                 <Apercu
@@ -816,6 +848,7 @@ function VueEditeur({ etatProjet, vus, onVus }) {
                   nomProjet={projet?.nom ?? ''}
                   onEssayer={liaison.essayerProjet}
                   onArreter={liaison.arreter}
+                  onVoirReference={voirReference}
                 />
               )}
               {/* Kept under the preview: the code keeps its history and its cursor. */}
@@ -837,8 +870,12 @@ function VueEditeur({ etatProjet, vus, onVus }) {
                       noms={noms}
                       renommage={renommage}
                       lectureSeule={figee}
-                      surModification={(contenu) => modifierFichier(nomActif, contenu)}
+                      surModification={(contenu) => {
+                        modifierFichier(nomActif, contenu);
+                        setAvis((a) => (a?.insertion ? null : a));
+                      }}
                       erreur={erreurVue}
+                      onVoirReference={voirReference}
                     />
                   </div>
                 </div>

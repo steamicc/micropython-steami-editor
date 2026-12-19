@@ -94,6 +94,7 @@ export function Apercu({
   nomProjet,
   onEssayer,
   onArreter,
+  onVoirReference,
   ref,
 }) {
   const racine = useRef(null);
@@ -202,6 +203,7 @@ export function Apercu({
               lectureSeule
               surModification={() => {}}
               idAide="apercu-aide"
+              onVoirReference={onVoirReference}
             />
           </div>
         </>
