@@ -5,7 +5,7 @@ import { unzipSync } from 'fflate';
 import { readFile } from 'node:fs/promises';
 import { TEXTES } from '../src/textes/fr.mjs';
 import { installerFausseCarte } from './fausseCarte.mjs';
-import { agirCarte } from './menuFichiers.mjs';
+import { agirCarte, agirLiaison } from './menuFichiers.mjs';
 
 const bouton = (page, name) => page.getByRole('button', { name, exact: true });
 const sortie = (page) => page.getByRole('region', { name: 'Sortie du programme' });
@@ -32,7 +32,7 @@ async function ecrire(page, code) {
 }
 
 async function ajouter(page, nom, code) {
-  await bouton(page, '+ Fichier').click();
+  await bouton(page, TEXTES.ajouterFichier).click();
   await page.getByRole('textbox', { name: 'Nom du fichier' }).fill(nom);
   await page.keyboard.press('Enter');
   await expect(page.getByRole('tab', { name: nom })).toHaveAttribute('aria-selected', 'true');
@@ -243,7 +243,7 @@ test.describe('Envoyer', () => {
     // Nothing was erased: the main.py of the board is still there to replace.
     await bouton(question(page), TEXTES.confirmerEnvoiRemplacer).click();
     await expect(sortie(page)).toContainText('neuf');
-    await expect(messages(page)).toContainText(TEXTES.firmwareAncien);
+    await expect(messages(page)).toContainText(TEXTES.firmwareAncienBref);
     expect((await journal(page)).flashs).toEqual([]);
     expect(await flash(page)).toEqual({ 'main.py': "print('neuf')" });
   });
@@ -378,7 +378,7 @@ test.describe('the files of the board', () => {
 
   test('reading the list stops the program of the board, not the console', async ({ page }) => {
     await ouvrir(page, { autonome: true, fichiers: { 'main.py': "while True: print('x')" } });
-    await bouton(page, TEXTES.connecter).click();
+    await agirLiaison(page, 'connecter');
     await expect(pastille(page)).toHaveText('Carte connectée');
     await lire(page);
     await expect(section(page).getByRole('listitem')).toHaveCount(1);
@@ -575,7 +575,7 @@ test.describe('a main.py that ends with sys.exit()', () => {
 
   test('told as soon as the board is connected; its files can be read', async ({ page }) => {
     await ouvrir(page, { autonome: true, fichiers: { 'main.py': BOUCLE } });
-    await bouton(page, TEXTES.connecter).click();
+    await agirLiaison(page, 'connecter');
     await expect(messages(page)).toContainText(TEXTES.boucle);
     await lire(page);
     await expect(ligne(page, 'main.py')).toBeVisible({ timeout: 30_000 });
@@ -584,7 +584,7 @@ test.describe('a main.py that ends with sys.exit()', () => {
 
   test('Ctrl-D starts the loop, Arrêter ends it, then the console answers', async ({ page }) => {
     await ouvrir(page, { fichiers: { 'main.py': BOUCLE } });
-    await bouton(page, TEXTES.connecter).click();
+    await agirLiaison(page, 'connecter');
     await bouton(page, 'Ctrl-D').click();
     await expect(messages(page)).toContainText(TEXTES.boucle);
     await bouton(page, 'Arrêter').click();
@@ -599,7 +599,7 @@ test.describe('a main.py that ends with sys.exit()', () => {
 
   test('the console takes the board back too', async ({ page }) => {
     await ouvrir(page, { autonome: true, fichiers: { 'main.py': BOUCLE } });
-    await bouton(page, TEXTES.connecter).click();
+    await agirLiaison(page, 'connecter');
     await expect(messages(page)).toContainText(TEXTES.boucle);
     await saisie(page).fill('2+3');
     await saisie(page).press('Enter');
@@ -611,7 +611,7 @@ test.describe('a main.py that ends with sys.exit()', () => {
 
   test('Arrêter cancels the attempt, and nothing more leaves', async ({ page }) => {
     await ouvrir(page, { autonome: true, dureeBoucle: 0, fichiers: { 'main.py': BOUCLE } });
-    await bouton(page, TEXTES.connecter).click();
+    await agirLiaison(page, 'connecter');
     await expect(messages(page)).toContainText(TEXTES.boucle);
     for (const commencer of [() => lire(page), () => bouton(page, 'Arrêter').click()]) {
       await commencer();
@@ -632,7 +632,7 @@ test.describe('a main.py that ends with sys.exit()', () => {
 
   test('a hidden tab: the attempt waits, then goes on', async ({ page }) => {
     await ouvrir(page, { autonome: true, dureeBoucle: 0, fichiers: { 'main.py': BOUCLE } });
-    await bouton(page, TEXTES.connecter).click();
+    await agirLiaison(page, 'connecter');
     await expect(messages(page)).toContainText(TEXTES.boucle);
     const cacher = (oui) =>
       page.evaluate((hidden) => {
@@ -659,7 +659,7 @@ test.describe('a main.py that ends with sys.exit()', () => {
       dureeBoucle: 0,
       fichiers: { 'main.py': BOUCLE },
     });
-    await bouton(page, TEXTES.connecter).click();
+    await agirLiaison(page, 'connecter');
     await expect(messages(page)).toContainText(TEXTES.boucle);
     for (let i = 0; i < 2; i++) {
       await saisie(page).fill('1+1');
@@ -694,7 +694,7 @@ test.describe('typing in the console', () => {
   async function connecter(page, options) {
     await ouvrir(page, options);
     await expect(saisie(page)).not.toBeEditable();
-    await bouton(page, TEXTES.connecter).click();
+    await agirLiaison(page, 'connecter');
     await expect(saisie(page)).toBeEditable();
   }
 
@@ -893,11 +893,9 @@ test.describe('typing in the console', () => {
     await saisie(page).focus();
     await page.keyboard.press('Control+b');
     await page.keyboard.press('Control+j');
-    await page.keyboard.press('Control+Alt+b');
     for (const nom of [
       'Afficher ou masquer le panneau de gauche',
       'Afficher ou masquer le panneau du bas',
-      'Afficher ou masquer le panneau de droite',
     ]) {
       await expect(bouton(page, nom)).toHaveAttribute('aria-pressed', 'true');
     }

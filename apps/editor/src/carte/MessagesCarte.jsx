@@ -20,8 +20,8 @@ const TEXTES_REPRISE = {
 
 // What the board is doing, and its errors. Under the code, in the only panel
 // that cannot be hidden, and under a side panel opened over it. children: shown
-// first (no WebUSB, panel hidden). onMontrer: { fichiers, carte }, the functions
-// that show the buttons named by a message, null while they are in view.
+// first (no WebUSB). onMontrer: { fichiers, carte }, the functions
+// that show the buttons named by a message; fichiers is null while they are in view.
 export function MessagesCarte({ etatCarte, etatSession, onMontrer, children }) {
   const { tache } = etatSession;
   const message =
@@ -63,9 +63,9 @@ export function MessagesCarte({ etatCarte, etatSession, onMontrer, children }) {
         )}
         {ancien && (
           <p className="message-carte message-carte-avertissement message-carte-fermable message-carte-ancien">
-            {/* Under little code: short, as the panel that the button shows says it whole. */}
-            <span>{onMontrer.carte ? TEXTES.firmwareAncienBref : ancien}</span>
-            {onMontrer.carte && chemin(TEXTES.afficherCarte, onMontrer.carte)}
+            {/* Under little code: short, as the box that the button opens says it whole. */}
+            <span>{TEXTES.firmwareAncienBref}</span>
+            {chemin(TEXTES.afficherCarte, onMontrer.carte)}
           </p>
         )}
         {lignes.map((ligne) => (

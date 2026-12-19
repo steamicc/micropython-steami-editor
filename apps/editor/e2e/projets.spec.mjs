@@ -49,7 +49,7 @@ test('the name is also validated when the field loses the focus', async ({ page 
   await page.goto('/');
   await page.locator('header .projet-nom').click();
   await page.getByRole('textbox', { name: 'Nom du projet' }).fill('Au blur');
-  await page.locator('footer').click();
+  await page.locator('.marque-logo').click();
   await expect(page.locator('header .projet-nom')).toHaveText('Au blur');
 });
 

@@ -1,3 +1,4 @@
+import { Icone } from '../interface/Icone.jsx';
 import { TEXTES } from '../textes/fr.mjs';
 import { NomProjet } from './NomProjet.jsx';
 
@@ -47,37 +48,25 @@ const ICONES = {
       <line x1="1" y1="9.5" x2="19" y2="9.5" stroke="currentColor" strokeWidth="1.5" />
     </svg>
   ),
-  droite: (visible) => (
-    <svg width="20" height="16" viewBox="0 0 20 16" aria-hidden="true">
-      {CADRE}
-      <rect
-        x="12.75"
-        y="1.75"
-        width="5.5"
-        height="12.5"
-        rx="1"
-        fill={visible ? 'currentColor' : 'none'}
-      />
-      <line x1="12.5" y1="1" x2="12.5" y2="15" stroke="currentColor" strokeWidth="1.5" />
-    </svg>
-  ),
 };
 
 const BOUTONS = [
   { panneau: 'gauche', label: TEXTES.panneauGauche, titre: TEXTES.titreGauche },
   { panneau: 'bas', label: TEXTES.panneauBas, titre: TEXTES.titreBas },
-  { panneau: 'droite', label: TEXTES.panneauDroite, titre: TEXTES.titreDroite },
 ];
 
+// The mark next to the name of the project, and what it says.
 const NOTES = {
-  enregistre: TEXTES.enregistreNavigateur,
-  enAttente: TEXTES.enregistrementEnCours,
+  enregistre: { icone: 'enregistre', texte: TEXTES.enregistreNavigateur },
+  enAttente: { icone: 'enAttente', texte: TEXTES.enregistrementEnCours },
 };
 
 // The button of a panel: the focus comes back to it when the panel closes.
 export const idBascule = (panneau) => `bascule-${panneau}`;
 
-// visibles: { gauche, bas, droite }, what is on screen, whatever the preferences.
+// The only bar above the panels: the project, the program, the board, the layout.
+// visibles: { gauche, bas }, what is on screen, whatever the preferences.
+// programme: Essayer, Arrêter, Envoyer, or null; carte, aide: the boxes that open.
 export function Bandeau({
   visibles,
   onBasculer,
@@ -86,46 +75,42 @@ export function Bandeau({
   etatEnregistrement,
   onRenommer,
   actions,
-  statutCarte,
+  programme,
+  carte,
+  aide,
 }) {
+  const note = lectureSeule ? null : NOTES[etatEnregistrement];
   return (
-    <header className="bandeau">
-      <div className="marque">
-        <img className="marque-logo" src={LOGO} alt="" />
-        <span className="marque-nom">{TEXTES.marque}</span>
-        <span className="marque-suite">{TEXTES.marqueSuite}</span>
-      </div>
+    <header className="bandeau bandeau-editeur">
+      <img className="marque-logo" src={LOGO} alt={`${TEXTES.marque} ${TEXTES.marqueSuite}`} />
       <div className="projet">
         {projet && (
           <NomProjet nom={projet.nom} modifiable={!lectureSeule} onRenommer={onRenommer} />
         )}
-        <span className="projet-note" aria-hidden="true">
-          {lectureSeule ? '' : (NOTES[etatEnregistrement] ?? '')}
+        <span className="projet-note" data-bulle={note?.texte} aria-hidden="true">
+          {note && <Icone nom={note.icone} />}
         </span>
         {/* Announced to screen readers only when the saved state first appears,
             not at every pause of typing; errors use the alert banner. */}
         <span className="sr-seul" role="status">
-          {!lectureSeule && ['enregistre', 'enAttente'].includes(etatEnregistrement)
-            ? TEXTES.enregistreNavigateur
-            : ''}
+          {note ? TEXTES.enregistreNavigateur : ''}
         </span>
       </div>
       {actions}
+      {programme}
       <div className="bandeau-espace" />
-      <div className={`etat-carte etat-carte-${statutCarte}`}>
-        <span className="etat-carte-point" aria-hidden="true" />
-        {TEXTES.etatsCarte[statutCarte]}
-      </div>
+      {carte}
+      {aide}
       <div className="disposition-boutons" role="group" aria-label={TEXTES.disposition}>
         {BOUTONS.map(({ panneau, label, titre }) => (
           <button
             key={panneau}
             id={idBascule(panneau)}
             type="button"
-            className="bouton-disposition"
+            className="bouton-ico bouton-disposition"
             aria-pressed={visibles[panneau]}
             aria-label={label}
-            title={titre}
+            data-bulle={titre}
             onClick={() => onBasculer(panneau)}
           >
             {ICONES[panneau](visibles[panneau])}

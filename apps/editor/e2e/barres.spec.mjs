@@ -1,4 +1,5 @@
-// The side panels in a narrow window: folded for lack of room, opened over the code.
+// The bar of the editor, with the boxes it opens, and the left panel in a narrow
+// window: folded for lack of room, opened over the code.
 import { expect, test } from '@playwright/test';
 import { CLE_PREFERENCES } from '../src/disposition/preferences.mjs';
 import { TEXTES } from '../src/textes/fr.mjs';
@@ -9,9 +10,9 @@ const MONTRE = 'ecran/montre';
 const bouton = (page, name) => page.getByRole('button', { name, exact: true });
 const onglet = (page, name) => page.getByRole('tab', { name, exact: true });
 const basculeGauche = (page) => bouton(page, TEXTES.panneauGauche);
-const basculeDroite = (page) => bouton(page, TEXTES.panneauDroite);
 const gauche = (page) => page.getByRole('complementary', { name: TEXTES.panneauFichiers });
-const droite = (page) => page.getByRole('region', { name: TEXTES.carte, exact: true });
+const pastille = (page) => page.locator('.etat-carte');
+const boiteCarte = (page) => page.getByRole('group', { name: TEXTES.titreCarte, exact: true });
 const dessus = (page) => page.locator('.par-dessus');
 const code = (page) => page.locator('.editeur-projet .cm-content');
 const apercu = (page) => page.locator('.apercu');
@@ -58,86 +59,66 @@ async function verifierDessus(page, panneau, avant) {
   expect((await dessus(page).boundingBox()).y).toBeGreaterThanOrEqual(entete.y + entete.height);
 }
 
-for (const [width, aGauche, aDroite] of [
-  [1280, true, true],
-  [1101, true, true],
-  [1100, true, false],
-  [1000, true, false],
-  [800, true, false],
-  [799, false, false],
-  [700, false, false],
+for (const [width, aGauche] of [
+  [1280, true],
+  [1000, true],
+  [800, true],
+  [799, false],
+  [700, false],
 ]) {
-  test(`${width} px: the panels that have their room, and the buttons say it`, async ({ page }) => {
+  test(`${width} px: one bar, the left panel if it has its room, and nothing lost around`, async ({
+    page,
+  }) => {
     await ouvrir(page, width);
     await expect(gauche(page)).toHaveCount(aGauche ? 1 : 0);
-    await expect(droite(page)).toHaveCount(aDroite ? 1 : 0);
     await expect(basculeGauche(page)).toHaveAttribute('aria-pressed', String(aGauche));
-    await expect(basculeDroite(page)).toHaveAttribute('aria-pressed', String(aDroite));
     await expect(dessus(page)).toHaveCount(0);
-    // The margin of a hidden panel.
+    const { height } = await page.locator('.bandeau').boundingBox();
+    expect(height).toBeLessThanOrEqual(40);
     const { x, width: large } = await centre(page);
-    if (!aGauche) expect(x).toBeGreaterThanOrEqual(16);
-    if (!aDroite) expect(width - x - large).toBeGreaterThanOrEqual(16);
+    if (!aGauche) expect(x).toBe(0);
+    expect(x + large).toBeCloseTo(width, 0);
     // Folding stores nothing.
     expect(await stockees(page)).toBeNull();
   });
 }
 
-for (const [width, nom, bascule, panneau, touches] of [
-  [700, 'left', basculeGauche, gauche, 'Control+b'],
-  [700, 'right', basculeDroite, droite, 'Control+Alt+b'],
-  [1000, 'right', basculeDroite, droite, 'Control+Alt+b'],
-]) {
-  test(`${width} px, ${nom} panel: opened over the code, closed by every way`, async ({ page }) => {
-    await ouvrir(page, width);
-    const avant = await centre(page);
-    const ferme = async () => {
-      await expect(dessus(page)).toHaveCount(0);
-      await expect(panneau(page)).toHaveCount(0);
-      await expect(bascule(page)).toHaveAttribute('aria-pressed', 'false');
-      await expect(bascule(page)).toBeFocused();
-    };
-    const ouvert = async () => {
-      await verifierDessus(page, panneau(page), avant);
-      await expect(bascule(page)).toHaveAttribute('aria-pressed', 'true');
-    };
-
-    await bascule(page).click();
-    await ouvert();
-    await bascule(page).click();
-    await ferme();
-
-    await code(page).click();
-    await page.keyboard.press(touches);
-    await ouvert();
-    await page.keyboard.press(touches);
-    await ferme();
-
-    await page.keyboard.press(touches);
-    await ouvert();
-    await page.keyboard.press('Escape');
-    await ferme();
-
-    await bascule(page).click();
-    await ouvert();
-    const { x, y, width: large } = await panneau(page).boundingBox();
-    await page.mouse.click(nom === 'left' ? x + large + 20 : x - 20, y + 200);
-    await ferme();
-    expect(await stockees(page)).toBeNull();
-  });
-}
-
-test('700 px: one panel at a time', async ({ page }) => {
+test('700 px, left panel: opened over the code, closed by every way', async ({ page }) => {
   await ouvrir(page, 700);
+  const avant = await centre(page);
+  const ferme = async () => {
+    await expect(dessus(page)).toHaveCount(0);
+    await expect(gauche(page)).toHaveCount(0);
+    await expect(basculeGauche(page)).toHaveAttribute('aria-pressed', 'false');
+    await expect(basculeGauche(page)).toBeFocused();
+  };
+  const ouvert = async () => {
+    await verifierDessus(page, gauche(page), avant);
+    await expect(basculeGauche(page)).toHaveAttribute('aria-pressed', 'true');
+  };
+
   await basculeGauche(page).click();
-  await basculeDroite(page).click();
-  await expect(gauche(page)).toHaveCount(0);
-  await expect(droite(page)).toBeVisible();
-  expect(await focusDans(droite(page))).toBe(true);
+  await ouvert();
+  await basculeGauche(page).click();
+  await ferme();
+
+  await code(page).click();
   await page.keyboard.press('Control+b');
-  await expect(droite(page)).toHaveCount(0);
-  await expect(gauche(page)).toBeVisible();
-  expect(await focusDans(gauche(page))).toBe(true);
+  await ouvert();
+  await page.keyboard.press('Control+b');
+  await ferme();
+
+  await page.keyboard.press('Control+b');
+  await ouvert();
+  await page.keyboard.press('Escape');
+  await ferme();
+
+  await basculeGauche(page).click();
+  await ouvert();
+  const { x, y, width } = await gauche(page).boundingBox();
+  await page.mouse.click(x + width + 20, y + 200);
+  await ferme();
+  expect(await stockees(page)).toBeNull();
 });
 
 test('700 px: Tab goes from the header to the panel, never to the code behind', async ({
@@ -167,15 +148,15 @@ test('1000 px: the left panel still works as in a wide window', async ({ page })
   await basculeGauche(page).click();
   await expect(gauche(page)).toHaveCount(0);
   await expect(basculeGauche(page)).toHaveAttribute('aria-pressed', 'false');
-  expect(await stockees(page)).toMatchObject({ gauche: false, droite: true });
+  expect(await stockees(page)).toMatchObject({ gauche: false });
   await page.keyboard.press('Control+b');
   await expect(gauche(page)).toBeVisible();
   await expect(dessus(page)).toHaveCount(0);
-  expect(await stockees(page)).toMatchObject({ gauche: true, droite: true });
+  expect(await stockees(page)).toMatchObject({ gauche: true });
 });
 
-test('a window resized both ways gives the panels back, and stores nothing', async ({ page }) => {
-  await ouvrir(page, 1280, { prefs: { droite: false, ongletGauche: 'exemples' } });
+test('a window resized both ways gives the panel back, and stores nothing', async ({ page }) => {
+  await ouvrir(page, 1280, { prefs: { ongletGauche: 'exemples' } });
   const avant = await stockees(page);
   await champ(page).fill('boussole');
   await largeur(page, 1000);
@@ -185,21 +166,17 @@ test('a window resized both ways gives the panels back, and stores nothing', asy
   // The focus was in the panel: the shortcuts still answer.
   await page.keyboard.press('Control+b');
   await expect(champ(page)).toHaveValue('boussole');
-  await page.keyboard.press('Escape');
-  await page.keyboard.press('Control+Alt+b');
-  await expect(droite(page)).toBeVisible();
   expect(await stockees(page)).toEqual(avant);
 
-  // Open over the code while the window grows: each panel as the student left it.
+  // Open over the code while the window grows: the panel as the student left it.
   await largeur(page, 1280);
   await expect(dessus(page)).toHaveCount(0);
-  await expect(droite(page)).toHaveCount(0);
   await expect(champ(page)).toHaveValue('boussole');
   await expect(onglet(page, TEXTES.ongletExemples)).toHaveAttribute('aria-selected', 'true');
   await page.keyboard.press('Control+b');
   await expect(gauche(page)).toHaveCount(0);
   await page.keyboard.press('Control+b');
-  expect(await stockees(page)).toMatchObject({ gauche: true, droite: false });
+  expect(await stockees(page)).toMatchObject({ gauche: true });
 
   // It does not come back by itself over the code.
   await largeur(page, 700);
@@ -294,20 +271,106 @@ test('700 px: what the board answers to the panel shows in the panel', async ({ 
   await expect(erreur).toBeInViewport({ ratio: 1 });
 });
 
-for (const width of [1000, 700]) {
-  test(`${width} px: the board is connected from the panel, its state stays in the header`, async ({
-    page,
-  }) => {
+for (const width of [1280, 1000, 700]) {
+  test(`${width} px: the board is connected from the box under its state`, async ({ page }) => {
     await installerFausseCarte(page);
     await ouvrir(page, width);
-    await basculeDroite(page).click();
+    await expect(boiteCarte(page)).toBeHidden();
+    await pastille(page).focus();
+    await page.keyboard.press('Enter');
+    await expect(boiteCarte(page)).toBeInViewport({ ratio: 1 });
+    await expect(pastille(page)).toHaveAttribute('aria-expanded', 'true');
+    await page.keyboard.press('Tab');
     await expect(bouton(page, TEXTES.connecter)).toBeFocused();
     await page.keyboard.press('Enter');
-    await expect(page.locator('.etat-carte')).toHaveText(TEXTES.etatsCarte.connectee);
-    await expect(page.locator('.etat-carte')).toBeInViewport({ ratio: 1 });
+    await expect(pastille(page)).toHaveText(TEXTES.etatsCarte.connectee);
+    await expect(pastille(page)).toBeInViewport({ ratio: 1 });
     await expect(bouton(page, TEXTES.deconnecter)).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(boiteCarte(page)).toBeHidden();
+    await expect(pastille(page)).toBeFocused();
+    await expect(pastille(page)).toHaveAttribute('aria-expanded', 'false');
   });
 }
+
+test('the box of the help: what Essayer does, the version; a click beside it closes it', async ({
+  page,
+}) => {
+  await ouvrir(page, 700);
+  const boite = page.getByRole('group', { name: TEXTES.aide, exact: true });
+  await bouton(page, TEXTES.aide).click();
+  await expect(boite).toBeInViewport({ ratio: 1 });
+  await expect(boite).toContainText(TEXTES.aideEssayer);
+  await expect(boite).toContainText(/version \S+/);
+  await expect(boite).toContainText(TEXTES.versionPreliminaire);
+  // One box at a time.
+  await pastille(page).click();
+  await expect(boite).toBeHidden();
+  await expect(boiteCarte(page)).toBeVisible();
+  await code(page).click();
+  await expect(boiteCarte(page)).toBeHidden();
+});
+
+test('Escape closes the box, and leaves the panel under it open', async ({ page }) => {
+  await ouvrir(page, 700);
+  await basculeGauche(page).click();
+  await pastille(page).click();
+  await expect(boiteCarte(page)).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(boiteCarte(page)).toBeHidden();
+  await expect(gauche(page)).toBeVisible();
+});
+
+test('a button with an icon alone says its name on hover and on keyboard focus', async ({
+  page,
+}) => {
+  await ouvrir(page, 1280);
+  const bulle = page.locator('.info-bulle');
+  const nouveau = bouton(page, TEXTES.nouveau);
+  await expect(bulle).toBeHidden();
+  await nouveau.hover();
+  await expect(bulle).toHaveText(TEXTES.nouveauBulle);
+  await expect(bulle).toBeInViewport({ ratio: 1 });
+  await page.mouse.move(600, 300);
+  await expect(bulle).toBeHidden();
+
+  await page.locator('.projet-nom').focus();
+  await page.keyboard.press('Tab');
+  await expect(nouveau).toBeFocused();
+  await expect(bulle).toHaveText(TEXTES.nouveauBulle);
+  await page.keyboard.press('Tab');
+  await expect(bulle).toHaveText(TEXTES.ouvrirBulle);
+  await page.keyboard.press('Escape');
+  await expect(bulle).toBeHidden();
+
+  // The last one of the bar: not cut by the edge of the window.
+  await bouton(page, TEXTES.panneauBas).hover();
+  await expect(bulle).toHaveText(TEXTES.titreBas);
+  await expect(bulle).toBeInViewport({ ratio: 1 });
+});
+
+for (const width of [1280, 1000, 700]) {
+  test(`${width} px: every button without words has a name and a tooltip`, async ({ page }) => {
+    await ouvrir(page, width);
+    const muets = await page.locator('button').evaluateAll((l) =>
+      l
+        .filter((b) => b.checkVisibility() && !b.innerText.trim())
+        .filter((b) => !b.getAttribute('aria-label') || !(b.dataset.bulle || b.title))
+        .map((b) => b.outerHTML.slice(0, 120)),
+    );
+    expect(muets).toEqual([]);
+  });
+}
+
+test('1280 × 800: 20 lines of code in view, with the console open', async ({ page }) => {
+  await ouvrir(page, 1280);
+  await bouton(page, TEXTES.conseilFermer).click();
+  await code(page).fill(Array.from({ length: 40 }, (_, i) => `x${i} = ${i}`).join('\n'));
+  const { clientHeight } = await page
+    .locator('.editeur-projet .cm-scroller')
+    .evaluate((e) => ({ clientHeight: e.clientHeight }));
+  expect(clientHeight / 22).toBeGreaterThanOrEqual(20);
+});
 
 for (const width of [1280, 1000, 700]) {
   test(`${width} px: a question during a run shows over everything`, async ({ page }) => {
@@ -319,7 +382,7 @@ for (const width of [1280, 1000, 700]) {
     await question.getByRole('button', { name: TEXTES.annuler }).click();
     await expect(question).toHaveCount(0);
     await expect(bouton(page, TEXTES.essayer)).toBeFocused();
-    if (width === 1280) return;
+    if (width !== 700) return;
 
     // The panel opened after the click, before the question.
     await page.evaluate(
@@ -329,17 +392,17 @@ for (const width of [1280, 1000, 700]) {
           .click();
         document.querySelector(`[aria-label="${panneau}"]`).click();
       },
-      [TEXTES.essayer, TEXTES.panneauDroite],
+      [TEXTES.essayer, TEXTES.panneauGauche],
     );
     await expect(question).toBeInViewport({ ratio: 1 });
-    await expect(droite(page)).toBeVisible();
+    await expect(gauche(page)).toBeVisible();
     const annuler = question.getByRole('button', { name: TEXTES.annuler });
     await expect(annuler).toBeFocused();
     // Escape answers the question, not the panel.
     await page.keyboard.press('Escape');
     await expect(question).toHaveCount(0);
-    await expect(droite(page)).toBeVisible();
-    expect(await focusDans(droite(page))).toBe(true);
+    await expect(gauche(page)).toBeVisible();
+    expect(await focusDans(gauche(page))).toBe(true);
   });
 }
 
@@ -382,9 +445,7 @@ test.describe('the ?exemple= address', () => {
   });
 });
 
-test('700 px: a message that names a button of a folded panel opens this panel', async ({
-  page,
-}) => {
+test('700 px: a message about the board opens the box of the board', async ({ page }) => {
   await installerFausseCarte(page, { version: 'v0.1.0' });
   await ouvrir(page, 700);
   await bouton(page, TEXTES.essayer).click();
@@ -392,30 +453,22 @@ test('700 px: a message that names a button of a folded panel opens this panel',
   const avertissement = page.locator('.message-carte-avertissement');
   await expect(avertissement).toContainText(TEXTES.firmwareAncienBref);
   await bouton(page, TEXTES.afficherCarte).click();
-  await expect(droite(page)).toBeVisible();
-  await expect(bouton(page, TEXTES.afficherCarte)).toHaveCount(0);
   // Whole next to the button it is about.
-  await expect(dessus(page).getByText(TEXTES.firmwareAncien)).toBeInViewport({ ratio: 1 });
+  await expect(boiteCarte(page).getByText(TEXTES.firmwareAncien)).toBeInViewport({ ratio: 1 });
+  await expect(bouton(page, TEXTES.deconnecter)).toBeFocused();
 });
 
-test('without WebUSB, the reason shows under the code as long as the right panel is hidden', async ({
+test('without WebUSB, the reason shows under the code and in the box of the board', async ({
   page,
 }) => {
   await page.addInitScript(() => {
     delete Navigator.prototype.usb;
   });
   await ouvrir(page, 1000);
-  const raison = page.locator('.disposition .messages-carte').getByText(/Chrome ou Edge/);
-  await expect(raison).toBeVisible();
-  await basculeDroite(page).click();
-  await expect(raison).toHaveCount(0);
-  await expect(droite(page)).toContainText('Chrome ou Edge');
-  // The panel has a link and no button.
-  await expect(page.getByRole('link', { name: TEXTES.telechargerFirmware })).toBeFocused();
-  await page.keyboard.press('Escape');
-  await expect(raison).toBeVisible();
-  await largeur(page, 1280);
-  await expect(raison).toHaveCount(0);
+  await expect(page.locator('.disposition .messages-carte')).toContainText(/Chrome ou Edge/);
+  await pastille(page).click();
+  await expect(boiteCarte(page)).toContainText('Chrome ou Edge');
+  await expect(page.getByRole('link', { name: TEXTES.telechargerFirmware })).toBeVisible();
 });
 
 // The lines of code of the preview that can be read whole.
@@ -543,7 +596,7 @@ for (const width of [1000, 800]) {
     expect(await depasse()).toBe(false);
     await tirer(60);
     const choisie = await large();
-    expect(choisie).toBeGreaterThan(300);
+    expect(choisie).toBeGreaterThan(250);
     const { tailles } = await stockees(page);
     await page.reload();
     await expect(colonne).toBeVisible();
@@ -557,14 +610,12 @@ test('700 px: another project opened closes the panel, the focus goes to its cod
 }) => {
   await ouvrir(page, 700);
   await code(page).fill('x = 1');
-  for (const bascule of [basculeGauche, basculeDroite]) {
-    await bascule(page).click();
-    await expect(dessus(page)).toHaveCount(1);
-    await bouton(page, TEXTES.nouveau).click();
-    await expect(dessus(page)).toHaveCount(0);
-    await expect(code(page)).toContainText('ecran');
-    await expect(code(page)).toBeFocused();
-  }
+  await basculeGauche(page).click();
+  await expect(dessus(page)).toHaveCount(1);
+  await bouton(page, TEXTES.nouveau).click();
+  await expect(dessus(page)).toHaveCount(0);
+  await expect(code(page)).toContainText('ecran');
+  await expect(code(page)).toBeFocused();
   await basculeGauche(page).click();
   await page.getByRole('navigation').getByRole('button', { name: TEXTES.ouvrir }).click();
   await page.locator('.projet-ouvrir').last().click();
@@ -643,23 +694,6 @@ for (const arrivee of [1280, 700]) {
     await expect(gauche(page)).toHaveCount(arrivee === 700 ? 1 : 0);
   });
 }
-
-test('1000 px: the left panel toggled closes the right one, open over the code', async ({
-  page,
-}) => {
-  await ouvrir(page, 1000);
-  await basculeDroite(page).click();
-  await basculeGauche(page).click();
-  await expect(dessus(page)).toHaveCount(0);
-  await expect(gauche(page)).toHaveCount(0);
-  await expect(basculeGauche(page)).toBeFocused();
-  expect(await stockees(page)).toMatchObject({ gauche: false, droite: true });
-  await basculeDroite(page).click();
-  await page.keyboard.press('Control+b');
-  await expect(dessus(page)).toHaveCount(0);
-  await expect(gauche(page)).toBeVisible();
-  await expect(basculeGauche(page)).toBeFocused();
-});
 
 test('700 px: nothing of the curves shows through an open panel', async ({ page }) => {
   await installerFausseCarte(page);

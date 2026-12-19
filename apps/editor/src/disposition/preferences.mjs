@@ -1,5 +1,5 @@
-// Layout preferences (visible panels, their sizes, the tabs of the left and
-// bottom panels, the help on Essayer unfolded or not), kept in localStorage.
+// Layout preferences (visible panels, their sizes, and the tabs of the
+// left and bottom panels), kept in localStorage.
 
 export const CLE_PREFERENCES = 'steami-editeur.disposition.v1';
 export const VERSION_PREFERENCES = 1;
@@ -9,15 +9,16 @@ export const TAILLE_MAX = 60;
 // bas: null until the student resizes the console, which then has the size of
 // Disposition.jsx. 30 was the default before: nobody chose it.
 const ANCIEN_BAS = 30;
+// The same for the left panel, wider when its buttons had words.
+const ANCIEN_GAUCHE = 22;
 
 export const PREFERENCES_DEFAUT = Object.freeze({
   gauche: true,
   bas: true,
   droite: true,
-  tailles: Object.freeze({ gauche: 22, bas: null, droite: 26 }),
+  tailles: Object.freeze({ gauche: 17, bas: null, droite: 26 }),
   ongletBas: 'console',
   ongletGauche: 'fichiers',
-  aideEssayer: true,
 });
 
 const PANNEAUX = ['gauche', 'bas', 'droite'];
@@ -51,9 +52,11 @@ export function lirePreferences(stockage = globalThis.localStorage) {
     );
   }
   if (prefs.tailles.bas === ANCIEN_BAS) prefs.tailles.bas = null;
+  if (prefs.tailles.gauche === ANCIEN_GAUCHE) {
+    prefs.tailles.gauche = PREFERENCES_DEFAUT.tailles.gauche;
+  }
   if (ONGLETS_BAS.includes(brut.ongletBas)) prefs.ongletBas = brut.ongletBas;
   if (ONGLETS_GAUCHE.includes(brut.ongletGauche)) prefs.ongletGauche = brut.ongletGauche;
-  if (typeof brut.aideEssayer === 'boolean') prefs.aideEssayer = brut.aideEssayer;
   return prefs;
 }
 

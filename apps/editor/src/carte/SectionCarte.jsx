@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef } from 'react';
 import { MenuActions } from '../code/MenuActions.jsx';
 import { NomCourt } from '../code/NomCourt.jsx';
+import { Icone } from '../interface/Icone.jsx';
 import { TEXTES } from '../textes/fr.mjs';
 import { BoutonCarte } from './BoutonsCarte.jsx';
 import { extensionTexte, tailleLisible } from './fichiersCarte.mjs';
@@ -17,35 +18,37 @@ function Ligne({
   return (
     <li className="fichier-carte">
       <span className="fichier-carte-nom">
-        <NomCourt nom={nom} />
+        {!dossier && lisible(nom) ? (
+          // The name opens the file, as in the section of the project.
+          <BoutonCarte
+            className="fichier-nom"
+            inactif={inactif || !aOuvrir}
+            aria-label={TEXTES.carteNom.ouvrir(nom)}
+            data-bulle={aOuvrir ? undefined : TEXTES.carteBinaire}
+            onClick={() => onOuvrir(nom)}
+          >
+            <NomCourt nom={nom} />
+          </BoutonCarte>
+        ) : (
+          <NomCourt nom={nom} />
+        )}
         <span className="fichier-carte-taille">
           {dossier ? TEXTES.carteDossier : tailleLisible(taille)}
         </span>
         {!dossier && lisible(nom) && (
-          <>
-            <BoutonCarte
-              className="fichier-action"
-              inactif={inactif || !aOuvrir}
-              aria-label={TEXTES.carteNom.ouvrir(nom)}
-              title={aOuvrir ? undefined : TEXTES.carteBinaire}
-              onClick={() => onOuvrir(nom)}
-            >
-              {TEXTES.ouvrir}
-            </BoutonCarte>
-            <MenuActions
-              nom={TEXTES.carteNom.actions(nom)}
-              inactif={inactif}
-              actions={[
-                ['telecharger', onTelecharger],
-                ['supprimer', onSupprimer],
-              ].map(([cle, agir]) => ({
-                cle,
-                libelle: TEXTES[cle],
-                nom: TEXTES.carteNom[cle](nom),
-                agir: () => agir(nom),
-              }))}
-            />
-          </>
+          <MenuActions
+            nom={TEXTES.carteNom.actions(nom)}
+            inactif={inactif}
+            actions={[
+              ['telecharger', onTelecharger],
+              ['supprimer', onSupprimer],
+            ].map(([cle, agir]) => ({
+              cle,
+              libelle: TEXTES[cle],
+              nom: TEXTES.carteNom[cle](nom),
+              agir: () => agir(nom),
+            }))}
+          />
         )}
       </span>
       {!dossier && !lisible(nom) && (
@@ -112,14 +115,17 @@ export function SectionCarte({
         <h2 className="section-titre" tabIndex={-1} ref={titre}>
           {TEXTES.sectionCarte}
         </h2>
+        {/* In words until it was used: the board is read only when asked for. */}
         <BoutonCarte
-          className="bouton-bordure bouton-petit"
+          className={flash ? 'bouton-ico' : 'bouton-bordure bouton-petit'}
           inactif={!possible}
-          title={programme ? TEXTES.carteProgramme : undefined}
+          aria-label={flash ? TEXTES.carteActualiser : undefined}
+          title={programme && !flash ? TEXTES.carteProgramme : undefined}
+          data-bulle={flash ? TEXTES.carteActualiser : undefined}
           aria-describedby={note ? idNote : undefined}
           onClick={onLire}
         >
-          {flash ? TEXTES.carteActualiser : TEXTES.carteLire}
+          {flash ? <Icone nom="actualiser" /> : TEXTES.carteLire}
         </BoutonCarte>
       </div>
       {note && (

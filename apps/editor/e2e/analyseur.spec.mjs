@@ -5,12 +5,16 @@ import { readFile } from 'node:fs/promises';
 import { ATTENTE_FRONT_S } from '../src/analyseur/script.mjs';
 import { TEXTES } from '../src/textes/fr.mjs';
 import { installerFausseCarte } from './fausseCarte.mjs';
+import { agirLiaison } from './menuFichiers.mjs';
 
 const bouton = (page, name) => page.getByRole('button', { name, exact: true });
 const onglet = (page, name) => page.getByRole('tab', { name, exact: true });
 const cases = (page) =>
   page.getByRole('group', { name: TEXTES.analyseurBroches }).getByRole('checkbox');
 const chronogramme = (page, broche) => page.getByRole('img', { name: new RegExp(`^${broche}\\b`) });
+// Their button tells them in short.
+const reglages = (page) =>
+  page.getByRole('button', { name: new RegExp(`^${TEXTES.analyseurReglages} : `) });
 const graduation = (page) => page.locator('.analyseur-graduation');
 
 // What the capture script prints: n samples of 1 kHz PWM at 25 % on the first
@@ -81,7 +85,7 @@ test('no more than 4 pins can be checked', async ({ page }) => {
 test('Capturer draws one timing diagram per pin and tells what was captured', async ({ page }) => {
   await ouvrir(page);
   await capturer(page);
-  await expect(page.getByRole('img')).toHaveCount(1);
+  await expect(page.locator('.analyseur').getByRole('img')).toHaveCount(1);
   await expect(page.getByText(/10\s000 échantillons à 100 kHz \(100 ms\)\./)).toBeVisible();
   await expect(page.getByText(TEXTES.analyseurTensionBreve)).toBeVisible();
   await expect(page.getByRole('heading', { name: TEXTES.analyseurVideTitre })).toHaveCount(0);
@@ -136,7 +140,7 @@ test('no edge on the trigger pin: the message says what to do', async ({ page })
   });
   await bouton(page, TEXTES.analyseurCapturer).click();
   await expect(page.getByText(TEXTES.analyseurAucunFront('P1', ATTENTE_FRONT_S))).toBeVisible();
-  await expect(page.getByRole('img')).toHaveCount(0);
+  await expect(page.locator('.analyseur').getByRole('img')).toHaveCount(0);
 });
 
 test('the capture and the settings outlive the tab and the hidden panel', async ({ page }) => {
@@ -154,11 +158,12 @@ test('the capture and the settings outlive the tab and the hidden panel', async 
   const verifier = async () => {
     await expect(chronogramme(page, 'P1')).toBeVisible();
     await expect(chronogramme(page, 'P3')).toBeVisible();
+    await expect(reglages(page)).toHaveText('P1, P3 · 10 kHz · 500 ms');
+    await reglages(page).click();
     await expect(page.getByLabel(TEXTES.analyseurFrequence).locator('option:checked')).toHaveText(
       '10 kHz',
     );
     await expect(page.getByLabel(TEXTES.analyseurDuree)).toHaveValue('5000');
-    await bouton(page, TEXTES.analyseurReglages).click();
     await expect(page.getByRole('checkbox', { checked: true })).toHaveCount(2);
   };
   await verifier();
@@ -180,7 +185,7 @@ test('while a program runs: Capturer is disabled and the text says to stop it fi
 }) => {
   await ouvrir(page);
   await onglet(page, TEXTES.ongletConsole).click();
-  await bouton(page, TEXTES.connecter).click();
+  await agirLiaison(page, 'connecter');
   await expect(page.locator('.etat-carte')).toHaveText('Carte connectée');
   await page.locator('.cm-content').fill("while True: print('tour')");
   await bouton(page, 'Essayer').click();
@@ -236,7 +241,7 @@ test('a triggered capture tells the edge at 0 ms, another one does not', async (
   const depart = page.getByText(TEXTES.analyseurDepart('P1', 1));
   await capturer(page);
   await expect(depart).toHaveCount(0);
-  await bouton(page, TEXTES.analyseurReglages).click();
+  await reglages(page).click();
   await page.getByLabel(TEXTES.analyseurDeclenchement).selectOption('P1:1');
   await bouton(page, TEXTES.analyseurCapturer).click();
   await expect(depart).toBeVisible();
@@ -283,17 +288,16 @@ test('the small panel of a 1100 x 800 window shows the diagrams without scrollin
   });
   // The settings are folded into a summary, and one click away.
   const frequence = page.getByLabel(TEXTES.analyseurFrequence);
-  const reglages = bouton(page, TEXTES.analyseurReglages);
   await expect(page.getByText('P1 · 100 kHz · 100 ms')).toBeVisible();
   await expect(bouton(page, TEXTES.analyseurCapturer)).toBeInViewport({ ratio: 1 });
   await expect(frequence).toBeHidden();
-  await reglages.click();
-  await expect(reglages).toHaveAttribute('aria-expanded', 'true');
+  await reglages(page).click();
+  await expect(reglages(page)).toHaveAttribute('aria-expanded', 'true');
   await expect(frequence).toBeVisible();
   // In a high panel too: the room goes to the diagrams.
-  await reglages.click();
+  await reglages(page).click();
   await page.setViewportSize({ width: 1400, height: 1600 });
-  await expect(reglages).toBeVisible();
+  await expect(reglages(page)).toBeVisible();
   await expect(frequence).toBeHidden();
   await expect(page.getByText(TEXTES.analyseurTensionBreve)).toBeVisible();
 });
@@ -314,14 +318,19 @@ for (const width of [1280, 1000, 700]) {
     for (const vue of vues) await expect(vue).toBeInViewport({ ratio: 1 });
     // After a capture, the tools hold on the row of the tabs, on one line.
     await capturer(page);
-    const hauteur = (nom) =>
-      bouton(page, nom).evaluate((e) => {
-        const texte = document.createRange();
-        texte.selectNodeContents(e);
-        return texte.getBoundingClientRect().height;
-      });
-    expect(await hauteur(TEXTES.analyseurToutVoir)).toBeLessThan(24);
-    expect(await hauteur(TEXTES.analyseurTelecharger)).toBeLessThan(24);
+    const { y, height } = await page.locator('.barre-bas').boundingBox();
+    for (const outil of [
+      onglet(page, TEXTES.ongletConsole),
+      reglages(page),
+      bouton(page, TEXTES.analyseurCapturer),
+      bouton(page, TEXTES.analyseurToutVoir),
+      bouton(page, TEXTES.analyseurTelecharger),
+    ]) {
+      await expect(outil).toBeInViewport({ ratio: 1 });
+      const b = await outil.boundingBox();
+      expect(b.y).toBeGreaterThanOrEqual(y);
+      expect(b.y + b.height).toBeLessThanOrEqual(y + height);
+    }
   });
 }
 

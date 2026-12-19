@@ -30,10 +30,9 @@ test('defaults: three visible panels, the console at its own size and shown', ()
     gauche: true,
     bas: true,
     droite: true,
-    tailles: { gauche: 22, bas: null, droite: 26 },
+    tailles: { gauche: 17, bas: null, droite: 26 },
     ongletBas: 'console',
     ongletGauche: 'fichiers',
-    aideEssayer: true,
   });
 });
 
@@ -47,6 +46,15 @@ test('the console nobody resized keeps its own size, even saved by an older vers
   assert.equal(lire(30), null); // the default before
   assert.equal(lire(null), null);
   assert.equal(lire(31), 31);
+});
+
+test('the left panel nobody resized takes its new default, saved by an older version', () => {
+  const lire = (gauche) =>
+    lirePreferences(
+      stockageFactice({ [CLE_PREFERENCES]: JSON.stringify({ version: 1, tailles: { gauche } }) }),
+    ).tailles.gauche;
+  assert.equal(lire(22), 17); // the default before
+  assert.equal(lire(23), 23);
 });
 
 test('corrupted JSON gives the defaults', () => {
@@ -79,7 +87,6 @@ test('write then read round-trips', () => {
     tailles: { gauche: 30, bas: 40, droite: 15 },
     ongletBas: 'courbes',
     ongletGauche: 'exemples',
-    aideEssayer: false,
   };
   ecrirePreferences(prefs, stockage);
   assert.deepEqual(lirePreferences(stockage), prefs);
@@ -108,7 +115,7 @@ test('a size outside [10, 60] goes back to its default', () => {
     }),
   });
   const prefs = lirePreferences(stockage);
-  assert.deepEqual(prefs.tailles, { gauche: 22, bas: null, droite: 40 });
+  assert.deepEqual(prefs.tailles, { gauche: 17, bas: null, droite: 40 });
   assert.equal(prefs.gauche, false);
 });
 
@@ -170,17 +177,6 @@ test('the tab of the left panel is read and kept; the files otherwise', () => {
   assert.equal(lire({ ongletGauche: 3 }), 'fichiers');
   // Saved before this tab.
   assert.equal(lire({ gauche: false, ongletBas: 'courbes' }), 'fichiers');
-});
-
-test('the help on Essayer is unfolded until the student folds it', () => {
-  const lire = (contenu) =>
-    lirePreferences(
-      stockageFactice({ [CLE_PREFERENCES]: JSON.stringify({ version: 1, ...contenu }) }),
-    ).aideEssayer;
-  assert.equal(lire({ aideEssayer: false }), false);
-  assert.equal(lire({ aideEssayer: true }), true);
-  assert.equal(lire({ aideEssayer: 'non' }), true);
-  assert.equal(lire({ gauche: false }), true); // saved before
 });
 
 test('choisirOngletGauche changes the tab without touching the original, and refuses another', () => {

@@ -1,4 +1,5 @@
 import { FICHIER_PRINCIPAL } from '../projet/projet.mjs';
+import { BoutonIcone } from '../interface/Icone.jsx';
 import { TEXTES } from '../textes/fr.mjs';
 import { MenuActions } from './MenuActions.jsx';
 import { NomCourt } from './NomCourt.jsx';
@@ -10,14 +11,12 @@ export function PanneauFichiers({ noms, actif, lectureSeule, onChoisir, onDialog
     <div className="fichiers">
       <div className="fichiers-entete">
         <span className="section-titre">{TEXTES.sectionProjet}</span>
-        <button
-          type="button"
-          className="bouton bouton-bordure bouton-petit"
+        <BoutonIcone
+          icone="ajouter"
+          nom={TEXTES.ajouterFichier}
           disabled={lectureSeule}
           onClick={() => onDialogue({ type: 'ajout' })}
-        >
-          {TEXTES.ajouterFichier}
-        </button>
+        />
       </div>
       <ul className="fichiers-liste" aria-label={TEXTES.sectionProjet}>
         {noms.map((nom) => {

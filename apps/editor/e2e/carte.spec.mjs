@@ -5,6 +5,7 @@ import epinglage from '../epinglage/firmware.json' with { type: 'json' };
 import { encoderPartage } from '../src/projet/partage.mjs';
 import { TEXTES } from '../src/textes/fr.mjs';
 import { installerFausseCarte } from './fausseCarte.mjs';
+import { agirLiaison } from './menuFichiers.mjs';
 
 const SANS_WEBUSB =
   'Ce navigateur ne sait pas parler à la carte : utiliser Chrome ou Edge. L’édition, l’enregistrement et le partage restent disponibles.';
@@ -39,22 +40,15 @@ test.describe('without WebUSB', () => {
     for (const nom of ['Essayer', 'Arrêter', 'Envoyer sur la carte']) {
       await expect(bouton(page, nom)).toBeDisabled();
     }
-    await expect(page.getByText(SANS_WEBUSB)).toBeVisible();
+    await expect(page.locator('.messages-carte').getByText(SANS_WEBUSB)).toBeVisible();
+    await pastille(page).click();
     await expect(page.getByText(/copier le fichier sur le volume STeaMi/)).toBeVisible();
     await expect(bouton(page, 'Connecter la carte')).toHaveCount(0);
   });
 
-  test('the message stays when the right panel is hidden', async ({ page }) => {
-    await page.keyboard.press('Control+Alt+b');
-    await expect(bouton(page, 'Afficher ou masquer le panneau de droite')).toHaveAttribute(
-      'aria-pressed',
-      'false',
-    );
-    await expect(page.getByText(SANS_WEBUSB)).toBeVisible();
-  });
-
   test('the pinned firmware can be downloaded', async ({ page }) => {
     const telechargement = page.waitForEvent('download');
+    await pastille(page).click();
     await page.getByRole('link', { name: 'Télécharger le firmware' }).click();
     const fichier = await telechargement;
     expect(fichier.suggestedFilename()).toBe(FICHIER);
@@ -187,10 +181,10 @@ test('the board unplugged during a program: said, and the output stays', async (
 test('Connecter then Déconnecter, with the focus kept on the button', async ({ page }) => {
   await installerFausseCarte(page);
   await ouvrir(page);
-  await bouton(page, 'Connecter la carte').click();
+  await agirLiaison(page, 'connecter');
   await expect(bouton(page, 'Déconnecter')).toBeFocused();
   await expect(pastille(page)).toHaveText('Carte connectée');
-  await bouton(page, 'Déconnecter').click();
+  await agirLiaison(page, 'deconnecter');
   await expect(bouton(page, 'Connecter la carte')).toBeFocused();
   await expect(pastille(page)).toHaveText('Carte non connectée');
 });
@@ -280,7 +274,7 @@ test('an older MicroPython, « Continuer sans mettre à jour »: it runs, with a
   await bouton(question, TEXTES.continuerSansMiseAJour).click();
   await expect(question).toHaveCount(0);
   await expect(sortie(page)).toContainText('installe');
-  await expect(page.getByText(TEXTES.firmwareAncien)).toBeVisible();
+  await expect(page.getByText(TEXTES.firmwareAncienBref)).toBeVisible();
   expect((await journal(page)).flashs).toEqual([]);
 
   // Not asked again for this board.
@@ -290,11 +284,11 @@ test('an older MicroPython, « Continuer sans mettre à jour »: it runs, with a
   await expect(question).toHaveCount(0);
 
   // Another connection may be another board: the question comes back.
-  await bouton(page, 'Déconnecter').click();
-  await expect(page.getByText(TEXTES.firmwareAncien)).toHaveCount(0);
+  await agirLiaison(page, 'deconnecter');
+  await expect(page.getByText(TEXTES.firmwareAncienBref)).toHaveCount(0);
   await bouton(page, 'Essayer').click();
   await expect(question).toBeVisible();
-  await expect(page.getByText(TEXTES.firmwareAncien)).toHaveCount(0);
+  await expect(page.getByText(TEXTES.firmwareAncienBref)).toHaveCount(0);
   expect((await journal(page)).flashs).toEqual([]);
 });
 
@@ -510,7 +504,7 @@ const arreterAuDepart = (page) =>
           if (!encours) nouveau = true;
           if (!encours || !nouveau) return;
           observateur.disconnect();
-          [...document.querySelectorAll('button')].find((b) => b.textContent === 'Arrêter').click();
+          [...document.querySelectorAll('button')].find((b) => b.ariaLabel === 'Arrêter').click();
           resoudre();
         });
         observateur.observe(messages, { childList: true, subtree: true, characterData: true });
@@ -546,7 +540,7 @@ test('Déconnecter clears the status of the last run, the output stays', async (
   await ecrire(page, "print('bonjour')");
   await bouton(page, 'Essayer').click();
   await expect(page.getByText('Programme terminé.')).toBeVisible();
-  await bouton(page, 'Déconnecter').click();
+  await agirLiaison(page, 'deconnecter');
   await expect(pastille(page)).toHaveText('Carte non connectée');
   await expect(page.locator('.message-carte')).toHaveCount(0);
   await expect(sortie(page)).toContainText('bonjour');
@@ -555,7 +549,7 @@ test('Déconnecter clears the status of the last run, the output stays', async (
   await ecrire(page, "while True: print('tour')");
   await bouton(page, 'Essayer').click();
   await expect(sortie(page)).toContainText('tour');
-  await bouton(page, 'Déconnecter').click();
+  await agirLiaison(page, 'deconnecter');
   await expect(pastille(page)).toHaveText('Carte non connectée');
   await expect(page.locator('.message-carte')).toHaveCount(0);
 });

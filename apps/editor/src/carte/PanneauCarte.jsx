@@ -1,11 +1,12 @@
-import { useId } from 'react';
+import { Deroulant } from '../interface/Deroulant.jsx';
+import { Icone } from '../interface/Icone.jsx';
 import { TEXTES } from '../textes/fr.mjs';
 import { BoutonCarte } from './BoutonsCarte.jsx';
 
 // Without WebUSB: what still works, and how to install MicroPython by hand.
 export function SansWebusb({ navigateur, urlFirmware }) {
   return (
-    <div className="carte-bloc">
+    <>
       <p>{TEXTES.carteInaccessible[navigateur]}</p>
       {navigateur === 'absent' && (
         <>
@@ -17,31 +18,46 @@ export function SansWebusb({ navigateur, urlFirmware }) {
           </p>
         </>
       )}
-    </div>
+    </>
   );
 }
 
-// aide: whether the help on Essayer is unfolded; onAide(unfolded).
-export function PanneauCarte({
+export const ID_CARTE = 'boite-carte';
+
+// The state of the board, in the bar, and the box it opens: the connection, or why
+// it is out of reach.
+export function PastilleCarte({
   navigateur,
   statut,
   boutons,
   urlFirmware,
-  aide,
-  onAide,
+  avertissement,
   onConnecter,
   onDeconnecter,
 }) {
-  const idAide = useId();
   const connectee = !['deconnectee', 'connexion'].includes(statut);
   return (
-    <section className="colonne colonne-droite" aria-label={TEXTES.carte}>
+    <Deroulant
+      id={ID_CARTE}
+      nom={TEXTES.titreCarte}
+      bouton={{
+        className: `etat-carte etat-carte-${statut}`,
+        'data-bulle': TEXTES.carteBulle,
+        contenu: (
+          <>
+            <span className="etat-carte-point" aria-hidden="true" />
+            <span className="etat-carte-texte">{TEXTES.etatsCarte[statut]}</span>
+          </>
+        ),
+      }}
+    >
+      <h2>{TEXTES.titreCarte}</h2>
       {navigateur === 'ok' ? (
-        <div className="carte-bloc">
-          <h2 className="carte-titre">{TEXTES.titreCarte}</h2>
-          {/* That a program runs is told in the header and above the console. */}
+        <>
+          {/* That a program runs is told in the bar. */}
           <p>{TEXTES.etatsCarte[statut === 'programme' ? 'connectee' : statut]}</p>
-          {!connectee && <p className="carte-aide">{TEXTES.carteAide}</p>}
+          {avertissement && <p className="deroulant-alerte">{avertissement}</p>}
+          {!connectee && <p className="deroulant-aide">{TEXTES.carteAide}</p>}
           {/* One button for both: it keeps the focus when its role changes. */}
           <BoutonCarte
             key="liaison"
@@ -51,29 +67,33 @@ export function PanneauCarte({
           >
             {connectee ? TEXTES.deconnecter : TEXTES.connecter}
           </BoutonCarte>
-        </div>
+        </>
       ) : (
         <SansWebusb navigateur={navigateur} urlFirmware={urlFirmware} />
       )}
-      <div className="carte-bloc">
-        <h2 className="carte-titre carte-titre-bouton">
-          <button
-            type="button"
-            aria-expanded={aide}
-            aria-controls={idAide}
-            onClick={() => onAide(!aide)}
-          >
-            {TEXTES.aideEssayerTitre}
-            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-              <path d="M4 6l4 4 4-4" stroke="currentColor" strokeWidth="1.5" />
-            </svg>
-          </button>
-        </h2>
-        <div id={idAide} className="carte-aide-essayer" hidden={!aide}>
-          <p>{TEXTES.aideEssayer}</p>
-          <p>{TEXTES.aideEssayerDonnees}</p>
-        </div>
-      </div>
-    </section>
+    </Deroulant>
+  );
+}
+
+// « ? » : what Essayer does, and the version of the editor.
+export function Aide() {
+  return (
+    <Deroulant
+      id="boite-aide"
+      nom={TEXTES.aide}
+      bouton={{
+        className: 'bouton-ico',
+        'aria-label': TEXTES.aide,
+        'data-bulle': TEXTES.aide,
+        contenu: <Icone nom="aide" />,
+      }}
+    >
+      <h2>{TEXTES.aideEssayerTitre}</h2>
+      <p>{TEXTES.aideEssayer}</p>
+      <p>{TEXTES.aideEssayerDonnees}</p>
+      <p className="deroulant-pied">
+        {TEXTES.pied} · {TEXTES.versionEditeur} {__VERSION_EDITEUR__} · {TEXTES.versionPreliminaire}
+      </p>
+    </Deroulant>
   );
 }

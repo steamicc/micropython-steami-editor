@@ -19,7 +19,26 @@
   --alerte-encre: #8a3b00;
   --police: 'Inter', system-ui, sans-serif;
   --police-code: 'JetBrains Mono', ui-monospace, monospace;
-  --cible: 36px;
+  /* The height of the buttons, and of a row of a list. */
+  --cible: 28px;
+  --rangee: 26px;
+  /* The rows of tabs: their yellow underlines are on one line. */
+  --onglets: 33px;
+}
+
+/* A finger needs more. */
+@media (pointer: coarse) {
+  :root {
+    --cible: 36px;
+    --rangee: 36px;
+    --onglets: 41px;
+  }
+}
+
+/* Away from the code, room is not what is missing. */
+.dialogue,
+.preparer {
+  --cible: 34px;
 }
 
 * {
@@ -65,8 +84,8 @@ button:focus-visible,
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 12px 20px;
-  padding: 10px 20px;
+  gap: 6px 12px;
+  padding: 5px 8px;
   background: var(--surface);
   border-bottom: 1px solid var(--bordure);
 }
@@ -79,12 +98,15 @@ button:focus-visible,
   flex: 1;
 }
 
-/* From the width of the screens of the classes, a single line: the project
-   gives way, its name cut. */
-@media (min-width: 1280px) {
-  .bandeau {
-    flex-wrap: nowrap;
-    column-gap: 12px;
+/* One row: the name of the project gives way, then the state of the board. */
+.bandeau-editeur {
+  flex-wrap: nowrap;
+  column-gap: 4px;
+}
+
+@media (max-width: 639px) {
+  .bandeau-editeur {
+    flex-wrap: wrap;
   }
 }
 
@@ -96,8 +118,8 @@ button:focus-visible,
 
 .marque-logo {
   display: block;
-  width: 36px;
-  height: 36px;
+  width: 28px;
+  height: 28px;
 }
 
 .marque-nom {
@@ -109,51 +131,28 @@ button:focus-visible,
   color: var(--gris);
 }
 
-/* The name, and the note inside its button, at the bottom: both have the whole
-   width, and a click on the note renames too. */
+/* The name, and a mark for its saving. */
 .bandeau > .projet {
   flex: 0 1 auto;
-  /* The note on one line; it does not move what follows when it changes. */
-  min-width: 266px;
-  max-width: 100%;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
+  min-width: 90px;
+  display: flex;
   align-items: center;
-  justify-items: start;
-  padding-left: 16px;
-  border-left: 1px solid var(--bordure);
-}
-
-.projet-nom,
-.projet-champ,
-.projet-note {
-  grid-area: 1 / 1;
 }
 
 .projet-nom {
-  min-width: 100%;
-  max-width: 100%;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   height: var(--cible);
-  padding: 0 8px;
+  padding: 0 6px;
   border: 0;
   border-radius: 6px;
   background: none;
   color: var(--encre);
+  font-size: 13px;
   font-weight: 600;
-  line-height: 18px;
-  text-align: left;
   cursor: text;
-}
-
-.projet-nom:not(:has(+ .projet-note:empty)) {
-  padding-bottom: 16px;
-}
-
-.projet-champ + .projet-note {
-  visibility: hidden;
 }
 
 .projet-nom:hover:not(:disabled) {
@@ -177,25 +176,28 @@ button:focus-visible,
 }
 
 .projet-note {
-  align-self: end;
-  padding: 0 8px 1px;
-  font-size: 12px;
-  line-height: 16px;
-  white-space: nowrap;
-  color: var(--gris);
-  pointer-events: none;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: var(--cible);
+  color: #0b5a33;
 }
 
 .projet-actions {
   display: flex;
-  gap: 4px;
+  gap: 2px;
+  padding-inline: 5px;
+  margin-inline: 2px;
+  border-inline: 1px solid var(--bordure);
 }
 
 .bouton {
   height: var(--cible);
-  padding: 0 12px;
+  padding: 0 10px;
   border-radius: 6px;
   color: var(--encre);
+  font-size: 13px;
   cursor: pointer;
 }
 
@@ -208,10 +210,104 @@ button:focus-visible,
   cursor: default;
 }
 
+/* An icon alone: InfoBulle.jsx shows its name. */
+.bouton-ico {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: var(--cible);
+  height: var(--cible);
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--encre);
+  cursor: pointer;
+}
+
+.bouton-ico:hover:not(:disabled, [aria-disabled='true']),
+.bouton-discret:hover:not(:disabled, [aria-disabled='true']) {
+  background: var(--surface-douce);
+}
+
+.bouton-ico:disabled,
+.bouton-ico[aria-disabled='true'] {
+  cursor: default;
+  color: var(--gris);
+  opacity: 0.6;
+}
+
+.bouton-arreter:not(:disabled, [aria-disabled='true']) {
+  color: #b42318;
+}
+
+/* In the top layer (popover), placed by InfoBulle.jsx. */
+.info-bulle {
+  position: fixed;
+  inset: auto;
+  max-width: min(320px, calc(100vw - 8px));
+  margin: 0;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 5px;
+  background: var(--encre);
+  color: #fff;
+  font-size: 12px;
+  line-height: 1.35;
+  pointer-events: none;
+}
+
+/* A box opened from the bar, placed by Deroulant.jsx. */
+.deroulant {
+  position: fixed;
+  inset: auto;
+  width: min(320px, calc(100vw - 16px));
+  max-height: calc(100vh - 60px);
+  overflow: auto;
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--bordure-champ);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--encre);
+  box-shadow: 0 8px 24px rgba(21, 23, 28, 0.16);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.deroulant h2 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.deroulant p {
+  margin: 6px 0 10px;
+}
+
+.deroulant-aide,
+.deroulant-pied {
+  color: var(--gris);
+}
+
+.deroulant .deroulant-alerte {
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: var(--alerte-fond);
+  color: var(--alerte-encre);
+}
+
+.deroulant .deroulant-pied {
+  margin: 0;
+  padding-top: 8px;
+  border-top: 1px solid var(--bordure);
+  font-size: 12px;
+}
+
 .bouton-icone {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
 }
 
 .bouton-discret {
@@ -227,17 +323,33 @@ button:focus-visible,
 .etat-carte {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   height: var(--cible);
-  padding: 0 12px;
-  border-radius: 18px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 6px;
   background: var(--surface-douce);
   color: var(--encre);
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 500;
 }
 
+/* Shrinks last, in a narrow window: the dot always shows. */
+.bandeau > .etat-carte {
+  flex: 0 0.01 auto;
+  min-width: 26px;
+  cursor: pointer;
+}
+
+.etat-carte-texte {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .etat-carte-point {
+  flex: none;
   width: 8px;
   height: 8px;
   border-radius: 50%;
@@ -271,25 +383,8 @@ button:focus-visible,
 .disposition-boutons {
   display: flex;
   gap: 2px;
-  padding-left: 12px;
+  padding-left: 5px;
   border-left: 1px solid var(--bordure);
-}
-
-.bouton-disposition {
-  width: var(--cible);
-  height: var(--cible);
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--encre);
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.bouton-disposition[aria-pressed='true'] {
-  background: var(--surface-douce);
 }
 
 /* Read-only notice */
@@ -300,7 +395,7 @@ button:focus-visible,
   justify-content: space-between;
   gap: 16px;
   margin: 0;
-  padding: 8px 20px;
+  padding: 4px 12px;
   background: var(--alerte-fond);
   color: var(--alerte-encre);
   font-size: 13px;
@@ -313,7 +408,7 @@ button:focus-visible,
   justify-content: space-between;
   gap: 16px;
   margin: 0;
-  padding: 8px 20px;
+  padding: 4px 12px;
   background: #fde8e8;
   color: #8a1c1c;
   font-weight: 500;
@@ -345,7 +440,7 @@ button:focus-visible,
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  padding: 8px 20px;
+  padding: 4px 12px;
   background: var(--accent-fond);
   border-bottom: 1px solid var(--bordure);
 }
@@ -378,25 +473,7 @@ button:focus-visible,
   background: var(--surface);
 }
 
-/* A hidden side panel leaves the margin of the right column and a border, as
-   the edge of a panel: the centre does not run into the edge of the window. */
-.disposition.sans-gauche {
-  padding-left: 16px;
-}
-
-.disposition.sans-droite {
-  padding-right: 16px;
-}
-
-.sans-gauche .panneau-centre {
-  border-left: 1px solid var(--bordure);
-}
-
-.sans-droite .panneau-centre {
-  border-right: 1px solid var(--bordure);
-}
-
-/* A side panel without room, over the code: from under the header to the footer,
+/* A side panel without room, over the code: from under the header to the bottom,
    with some of the code left beside it, where a click closes it. */
 .par-dessus {
   position: absolute;
@@ -466,74 +543,6 @@ button:focus-visible,
   overflow: auto;
 }
 
-.colonne-droite {
-  background: var(--fond);
-  padding: 16px;
-  gap: 14px;
-}
-
-.carte-bloc {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 10px;
-  padding: 14px;
-  background: var(--surface);
-  border: 1px solid var(--bordure);
-  border-radius: 8px;
-  font-size: 13px;
-  line-height: 1.5;
-}
-
-.carte-bloc p {
-  margin: 0;
-}
-
-.carte-titre {
-  margin: 0;
-  font-size: 14px;
-  font-weight: 600;
-}
-
-.carte-aide {
-  color: var(--gris);
-}
-
-.carte-aide-essayer p + p {
-  margin-top: 10px;
-}
-
-/* The title folds the help: its button takes the width of the block. */
-.carte-titre-bouton {
-  align-self: stretch;
-  margin: -7px 0;
-}
-
-.carte-titre-bouton button {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  width: 100%;
-  min-height: var(--cible);
-  padding: 0;
-  border: 0;
-  border-radius: 6px;
-  background: none;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.carte-titre-bouton svg {
-  flex: none;
-  color: var(--gris);
-}
-
-.carte-titre-bouton [aria-expanded='false'] svg {
-  transform: rotate(-90deg);
-}
-
 .lien-firmware {
   display: inline-flex;
   align-items: center;
@@ -543,35 +552,44 @@ button:focus-visible,
 }
 
 .onglets {
+  flex: none;
   display: flex;
+  height: var(--onglets);
   border-bottom: 1px solid var(--bordure);
 }
 
-.onglet {
-  flex: 1;
-  /* As high as .barre-code (8px padding + 44px of buttons): the two yellow
-     underlines are on one line. */
-  height: 52px;
+/* The tabs of the three rows look the same. */
+.onglet,
+.onglet-bas,
+.onglet-code {
+  flex: none;
+  max-width: min(240px, 100%);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 0 12px;
   border: 0;
   border-bottom: 2px solid transparent;
   background: none;
+  color: var(--gris);
+  font: inherit;
   cursor: pointer;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--encre);
 }
 
-.onglet[aria-selected='true'] {
+:is(.onglet, .onglet-bas, .onglet-code)[aria-selected='true'] {
   border-bottom-color: var(--accent);
+  color: var(--encre);
+  font-weight: 500;
 }
 
-.onglet:focus-visible {
+/* Inside: the row of tabs cuts what is out of it. */
+:is(.onglet, .onglet-bas, .onglet-code):focus-visible {
   outline-offset: -2px;
 }
 
 .volet {
   flex: 1;
-  padding: 14px 16px;
+  padding: 4px 0;
 }
 
 .editeur {
@@ -584,20 +602,15 @@ button:focus-visible,
 .barre-code {
   flex: none;
   display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 0 8px;
-  padding: 8px 12px 0;
+  align-items: center;
+  height: var(--onglets);
+  padding: 0 4px;
   border-bottom: 1px solid var(--bordure);
 }
 
 .actions-carte {
   display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-left: auto;
-  padding-bottom: 8px;
+  gap: 2px;
 }
 
 /* One row that scrolls, whatever the number of files: the buttons and the
@@ -605,36 +618,10 @@ button:focus-visible,
 .onglets-code {
   flex: 1 1 160px;
   min-width: 0;
+  height: 100%;
   display: flex;
-  gap: 2px;
   overflow: auto hidden;
-  scrollbar-width: thin;
-  font-family: var(--police-code);
-  font-size: 13px;
-}
-
-.onglet-code {
-  flex: none;
-  max-width: min(240px, 100%);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  min-height: var(--cible);
-  padding: 0 12px;
-  border: 0;
-  border-bottom: 2px solid transparent;
-  border-radius: 6px 6px 0 0;
-  background: none;
-  color: var(--gris);
-  font-family: inherit;
-  font-size: inherit;
-  cursor: pointer;
-}
-
-.onglet-code[aria-selected='true'] {
-  border-bottom-color: var(--accent);
-  color: var(--encre);
-  font-weight: 500;
+  scrollbar-width: none;
 }
 
 /* More tabs on a side: it fades, where a cut name could pass for a whole one. */
@@ -656,11 +643,6 @@ button:focus-visible,
   );
 }
 
-/* Inside: the row of tabs cuts what is out of it. */
-.onglet-code:focus-visible {
-  outline-offset: -2px;
-}
-
 .volet-code {
   flex: 1;
   min-height: 0;
@@ -678,49 +660,49 @@ button:focus-visible,
 }
 
 /* The way out of the code is told to screen readers (aria-describedby works on
-   hidden text) and shown on focus; its place is reserved, so nothing jumps. */
+   hidden text), and shown over the code once Tab was pressed there. */
+.code-conteneur {
+  position: relative;
+}
+
 .code-aide {
-  flex: none;
-  height: 28px;
+  position: absolute;
+  right: 12px;
+  bottom: 8px;
+  z-index: 1;
   margin: 0;
-  padding: 0 12px;
-  display: flex;
-  align-items: center;
+  padding: 4px 8px;
+  border: 1px solid var(--bordure);
+  border-radius: 6px;
   font-size: 12px;
-  color: var(--gris);
-  border-top: 1px solid var(--bordure);
+  color: var(--encre);
   background: var(--fond);
   visibility: hidden;
 }
 
-.code-conteneur:focus-within .code-aide {
+.code-aide-visible {
   visibility: visible;
 }
 
 /* State of the board, under the code. Long messages scroll, so that the code
-   keeps 2 lines (92px, under 57px of tabs); but two lines of message always show,
+   keeps 2 lines (66px, under the tabs); but two lines of message always show,
    even at the expense of the code: they may say why nothing was sent. */
 .messages-carte {
   flex: none;
-  max-height: max(52px, min(40%, 100% - 149px));
+  max-height: max(52px, min(40%, 100% - 99px));
   overflow: auto;
 }
 
 /* 5 lines of code, the same limit as in Disposition.jsx. */
 @media (min-height: 700px) {
   .messages-carte {
-    max-height: max(52px, min(40%, 100% - 221px));
+    max-height: max(52px, min(40%, 100% - 147px));
   }
-}
-
-/* 2 lines in all windows when the buttons go under the tabs (143px for both). */
-.panneau-etroit .messages-carte {
-  max-height: max(52px, min(40%, 100% - 235px));
 }
 
 .message-carte {
   margin: 0;
-  padding: 8px 12px;
+  padding: 5px 12px;
   border-top: 1px solid var(--bordure);
   font-size: 13px;
 }
@@ -787,7 +769,13 @@ button:focus-visible,
   justify-content: space-between;
   align-items: center;
   gap: 0 8px;
-  margin-bottom: 6px;
+  min-height: 30px;
+  padding: 0 2px 0 10px;
+}
+
+/* In words, under the title where the panel is narrow. */
+.fichiers-entete > .bouton-petit {
+  margin: 3px 0;
 }
 
 /* Not in capitals: /flash is a path. */
@@ -799,7 +787,8 @@ button:focus-visible,
 }
 
 .bouton-petit {
-  height: var(--cible);
+  height: calc(var(--cible) - 2px);
+  padding: 0 8px;
   font-size: 12px;
   white-space: nowrap;
 }
@@ -809,13 +798,13 @@ button:focus-visible,
   padding: 0;
   list-style: none;
   font-family: var(--police-code);
-  font-size: 13px;
+  font-size: 12.5px;
 }
 
 .fichier {
   display: flex;
   align-items: center;
-  border-radius: 6px;
+  padding-right: 2px;
 }
 
 .fichier-actif {
@@ -843,8 +832,8 @@ button:focus-visible,
 .fichier-nom {
   flex: 1;
   min-width: 80px;
-  min-height: var(--cible);
-  padding: 0 8px;
+  height: var(--rangee);
+  padding: 0 4px 0 10px;
   border: 0;
   background: none;
   color: var(--encre);
@@ -856,7 +845,7 @@ button:focus-visible,
 
 .fichier-action {
   flex: none;
-  min-height: var(--cible);
+  height: var(--rangee);
   padding: 0 6px;
   border: 0;
   background: none;
@@ -926,35 +915,38 @@ button:focus-visible,
 /* Files of the board: the name, its size and its actions on one row. */
 
 .section-carte {
-  margin-top: 20px;
+  margin-top: 8px;
 }
 
 h2.section-titre {
   margin: 0;
 }
 
-.section-carte .fichiers-liste {
-  margin-bottom: 8px;
-}
-
-.fichier-carte {
-  padding-left: 8px;
-}
-
-.fichier-carte + .fichier-carte {
-  border-top: 1px solid var(--surface-douce);
-}
-
 .fichier-carte-nom {
   display: flex;
   align-items: center;
-  min-height: var(--cible);
+  min-height: var(--rangee);
+  padding-right: 2px;
+}
+
+/* A folder, or a name that the editor does not open. */
+.fichier-carte-nom > .nom-court {
+  padding-left: 10px;
+}
+
+.fichier-carte-nom > .fichier-nom[aria-disabled='true'] {
+  color: var(--gris);
+}
+
+.section-carte > .bouton {
+  margin: 6px 10px;
 }
 
 .fichier-carte-taille {
   flex: none;
   margin-left: auto;
-  padding: 0 6px 0 8px;
+  padding: 0 4px 0 6px;
+  font-size: 11.5px;
   color: var(--gris);
 }
 
@@ -965,10 +957,10 @@ h2.section-titre {
 
 .fichier-carte-note {
   display: block;
-  margin: 0 0 8px;
+  margin: 0 10px 6px;
   font-family: var(--police);
   font-size: 12px;
-  line-height: 1.45;
+  line-height: 1.4;
   color: var(--gris);
 }
 
@@ -1503,9 +1495,8 @@ h2.section-titre {
 }
 
 /* Open, what must be known before a try comes first, in full. */
-.apercu-serre
-  .apercu-texte:not(.apercu-texte-coupe)
-  > :is(.apercu-avertissement, .apercu-refus-deplace) {
+.apercu-texte:not(.apercu-texte-coupe) > .apercu-avertissement,
+.apercu-serre .apercu-texte:not(.apercu-texte-coupe) > .apercu-refus-deplace {
   display: block;
   order: -1;
 }
@@ -1562,48 +1553,21 @@ h2.section-titre {
   flex: none;
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 0 12px;
+  gap: 4px;
+  height: var(--onglets);
+  padding-right: 4px;
   border-bottom: 1px solid var(--bordure);
 }
 
 .onglets-bas {
   flex: none;
   display: flex;
-  gap: 4px;
-  align-self: stretch;
+  height: 100%;
 }
 
 .outils-bas {
   flex: 1;
   min-width: 0;
-}
-
-.outils-bas .console-entete {
-  padding: 0;
-  border-bottom: 0;
-}
-
-.onglet-bas {
-  height: 40px;
-  padding: 0 12px;
-  border: 0;
-  border-bottom: 3px solid transparent;
-  background: none;
-  color: var(--gris);
-  font-size: 14px;
-  font-weight: 500;
-  cursor: pointer;
-}
-
-.onglet-bas[aria-selected='true'] {
-  border-bottom-color: var(--accent);
-  color: var(--encre);
-  font-weight: 600;
-}
-
-.onglet-bas:focus-visible {
-  outline-offset: -2px;
 }
 
 .volet-bas {
@@ -1623,9 +1587,7 @@ h2.section-titre {
 .console-entete {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 6px 12px;
-  border-bottom: 1px solid var(--surface-douce);
+  gap: 8px;
 }
 
 .console-note {
@@ -1694,18 +1656,18 @@ h2.section-titre {
 
 /* 3 lines, before the field below takes more than one. */
 .console-sortie {
-  flex: 1 1 76px;
+  flex: 1 1 66px;
   min-height: 0;
   margin: 0;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   overflow: auto;
-  padding: 8px 14px;
+  padding: 6px 10px;
   background: var(--console-fond);
   color: var(--console-encre);
   font-family: var(--police-code);
   font-size: 13px;
-  line-height: 20px;
+  line-height: 18px;
 }
 
 /* A small window: 2 whole lines, under the 2 lines of advice. */
@@ -1719,19 +1681,33 @@ h2.section-titre {
 
 .saisie {
   flex: 0 1000 auto;
-  min-height: 45px;
+  min-height: var(--cible);
   display: flex;
   align-items: center;
   gap: 4px;
-  padding: 4px 8px 4px 14px;
-  border-top: 1px solid var(--surface-douce);
+  padding: 0 4px 0 10px;
+  border-top: 1px solid #2a2e37;
+  background: var(--console-fond);
+  color: var(--console-encre);
   font-family: var(--police-code);
   font-size: 13px;
   font-variant-ligatures: none; /* what is typed, as typed: != and >>> */
 }
 
 .saisie-invite {
-  color: var(--gris);
+  color: #a9b0bd;
+}
+
+.saisie .bouton {
+  color: var(--console-encre);
+}
+
+.saisie .bouton:hover:not([aria-disabled='true']) {
+  background: #2a2e37;
+}
+
+.saisie .bouton[aria-disabled='true'] {
+  color: #7d8594;
 }
 
 .saisie-champ {
@@ -1739,43 +1715,24 @@ h2.section-titre {
   min-width: 0;
   min-height: var(--cible);
   max-height: 100%;
-  padding: 7px 8px;
-  border: 1px solid var(--bordure-champ);
-  border-radius: 6px;
-  background: var(--surface);
-  color: var(--encre);
+  padding: 5px 4px;
+  border: 0;
+  background: none;
+  color: inherit;
   font: inherit;
-  line-height: 20px;
+  line-height: 18px;
   resize: none;
-}
-
-.saisie-champ:read-only {
-  background: var(--surface-douce);
 }
 
 .saisie-champ::placeholder {
   white-space: nowrap;
-  color: var(--gris);
+  color: #a9b0bd;
   opacity: 1;
 }
 
 .saisie-champ:focus-visible {
-  outline: 2px solid var(--accent-texte);
+  outline: 1px solid var(--accent);
   outline-offset: -1px;
-}
-
-.saisie .bouton[aria-disabled='true'] {
-  color: var(--gris);
-}
-
-/* Footer */
-
-.pied {
-  padding: 6px 20px;
-  background: var(--surface);
-  border-top: 1px solid var(--bordure);
-  font-size: 12px;
-  color: var(--gris);
 }
 
 /* Short messages under the header */
@@ -1785,7 +1742,7 @@ h2.section-titre {
   align-items: center;
   gap: 12px;
   margin: 0;
-  padding: 8px 20px;
+  padding: 4px 12px;
   background: var(--accent-fond);
   color: var(--encre);
   border-bottom: 1px solid var(--bordure);
@@ -2166,29 +2123,28 @@ h2.section-titre {
 }
 
 .courbes-barre {
-  flex: none;
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 8px 10px;
-  padding: 6px 12px;
-  border-bottom: 1px solid var(--surface-douce);
+  justify-content: flex-end;
+  gap: 2px;
 }
 
 .courbes-durees {
   display: flex;
+  margin-right: 6px;
   border: 1px solid var(--bordure-champ);
   border-radius: 6px;
   overflow: hidden;
 }
 
 .courbes-duree {
-  height: 34px;
-  padding: 0 12px;
+  height: calc(var(--cible) - 4px);
+  padding: 0 8px;
   border: 0;
   background: var(--surface);
   color: var(--encre);
-  font-size: 13px;
+  font-size: 12px;
+  white-space: nowrap;
   cursor: pointer;
 }
 
@@ -2206,25 +2162,11 @@ h2.section-titre {
 }
 
 .courbes-note {
-  flex: 1 1 200px;
-  font-size: 12px;
+  flex: none;
+  margin: 0;
+  padding: 2px 10px;
+  font-size: 11px;
   color: var(--gris);
-}
-
-/* Too narrow for the note between the buttons: it goes under them, on one line. */
-@container (max-width: 900px) {
-  .courbes-note {
-    order: 1;
-    flex-basis: 100%;
-  }
-
-  .courbes-note:empty {
-    display: none;
-  }
-
-  .courbes-telecharger {
-    margin-left: auto;
-  }
 }
 
 .courbes-ignores {
@@ -2243,32 +2185,30 @@ h2.section-titre {
   overflow: auto;
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 8px 12px;
+  gap: 6px;
+  padding: 6px 10px 0;
 }
 
-/* Name and legend on one row above the plot, which hides nothing. */
+/* Name, legend and bounds on the left of the plot, which has all the height. */
 .courbes-figure {
-  flex: 1 0 100px;
+  flex: 1 0 64px;
   margin: 0;
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-columns: 124px auto minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto;
   column-gap: 6px;
-  padding: 6px 12px 6px 10px;
-  border: 1px solid var(--bordure);
-  border-radius: 8px;
+}
+
+@container (max-width: 520px) {
+  .courbes-figure {
+    grid-template-columns: 92px auto minmax(0, 1fr);
+  }
 }
 
 .courbes-entete {
-  grid-column: 2;
-  grid-row: 1;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  column-gap: 14px;
-  row-gap: 2px;
-  padding-bottom: 4px;
+  grid-column: 1;
+  grid-row: 1 / span 2;
+  overflow: auto;
 }
 
 .courbes-nom {
@@ -2282,10 +2222,6 @@ h2.section-titre {
   margin: 0;
   padding: 0;
   list-style: none;
-  display: flex;
-  flex-wrap: wrap;
-  column-gap: 16px;
-  row-gap: 2px;
   font-size: 13px;
 }
 
@@ -2316,8 +2252,8 @@ h2.section-titre {
 }
 
 .courbes-bornes {
-  grid-column: 1;
-  grid-row: 2;
+  grid-column: 2;
+  grid-row: 1;
   min-width: 28px;
   display: flex;
   flex-direction: column;
@@ -2331,8 +2267,8 @@ h2.section-titre {
 }
 
 .courbes-svg {
-  grid-column: 2;
-  grid-row: 2;
+  grid-column: 3;
+  grid-row: 1;
   width: 100%;
   height: 100%;
   min-height: 0;
@@ -2348,8 +2284,8 @@ h2.section-titre {
 
 /* Start, middle and end of the window, whatever the width of each label. */
 .courbes-temps {
-  grid-column: 2;
-  grid-row: 3;
+  grid-column: 3;
+  grid-row: 2;
   display: grid;
   grid-template-columns: 1fr auto 1fr;
   padding-top: 3px;
@@ -2526,8 +2462,8 @@ h2.section-titre {
   flex-direction: row;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px 12px;
-  padding: 8px 12px;
+  gap: 4px 12px;
+  padding: 4px 10px;
   border-bottom: 1px solid var(--surface-douce);
 }
 
@@ -2564,34 +2500,27 @@ h2.section-titre {
 
 .analyseur-outils {
   display: flex;
+  align-items: center;
   justify-content: flex-end;
-  gap: 8px;
+  gap: 4px;
 }
 
 .analyseur-zoom {
   display: flex;
-  gap: 4px;
 }
 
-.analyseur-outils .bouton:not(.analyseur-zoom-bouton) {
-  padding: 0 6px;
-}
-
-.analyseur-zoom-bouton {
-  flex: none;
-  width: var(--cible);
-  padding: 0;
-  font-size: 16px;
+.analyseur-outils .bouton {
+  height: calc(var(--cible) - 2px);
 }
 
 .analyseur-bandeau {
   flex: none;
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 16px;
-  padding: 8px 16px;
-  background: var(--accent-fond);
-  font-size: 13px;
+  gap: 0 16px;
+  padding-top: 4px;
+  font-size: 12px;
+  color: var(--gris);
 }
 
 .analyseur-tension-breve {
@@ -2604,14 +2533,14 @@ h2.section-titre {
   flex: 1 0 auto;
   display: flex;
   flex-direction: column;
-  padding: 8px 16px 12px;
+  padding: 4px 10px 6px;
 }
 
-/* Aligned on the timing diagrams, after the 180 px of the pin names. */
+/* Aligned on the timing diagrams, after the 160 px of the pin names. */
 .analyseur-graduation {
   display: flex;
   justify-content: space-between;
-  margin-left: 190px;
+  margin-left: 170px;
   padding-bottom: 4px;
   font-size: 11px;
   color: var(--gris);
@@ -2634,7 +2563,7 @@ h2.section-titre {
 }
 
 .analyseur-voie-nom {
-  width: 180px;
+  width: 160px;
   flex: none;
   display: flex;
   align-items: center;
@@ -2661,11 +2590,8 @@ h2.section-titre {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px 18px;
-  margin-top: 10px;
-  padding: 10px 14px;
-  border: 1px solid var(--bordure);
-  border-radius: 8px;
+  gap: 2px 16px;
+  margin-top: 6px;
   font-size: 13px;
 }
 
@@ -2694,22 +2620,30 @@ h2.section-titre {
   color: var(--gris);
 }
 
-/* The settings folded into one row, for the diagrams to have the room. */
-.analyseur-resume {
+/* The settings in short, on their button: cut when the row is too narrow. */
+.bouton.analyseur-resume {
+  flex: 0 1 auto;
+  min-width: 30px;
   display: flex;
   align-items: center;
-  gap: 10px;
-  font-size: 13px;
+  gap: 6px;
+  padding: 0 7px;
+  font-size: 12px;
 }
 
-.analyseur-reglages-deplies .analyseur-resume {
-  flex-basis: 100%;
+.analyseur-resume svg {
+  flex: none;
 }
 
-.analyseur-reglages-deplies .analyseur-resume-texte,
-.analyseur-reglages-ligne:not(.analyseur-reglages-deplies) .analyseur-broches,
-.analyseur-reglages-ligne:not(.analyseur-reglages-deplies) .analyseur-champ {
-  display: none;
+.analyseur-resume span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.analyseur > .fichier-carte-note {
+  margin: 4px 10px 0;
 }
 
 /* A high panel, enlarged for example: higher diagrams. */
@@ -2725,14 +2659,6 @@ h2.section-titre {
 
 /* A low panel. */
 @container analyseur (max-height: 360px) {
-  .analyseur-bandeau {
-    padding: 4px 16px;
-  }
-
-  .analyseur-trace {
-    padding: 4px 16px 8px;
-  }
-
   .analyseur-voies {
     gap: 2px;
   }
@@ -2743,11 +2669,6 @@ h2.section-titre {
 
   .analyseur-svg {
     height: 36px;
-  }
-
-  .analyseur-mesures {
-    margin-top: 6px;
-    padding: 6px 14px;
   }
 }
 
@@ -2838,14 +2759,13 @@ h2.section-titre {
   }
 }
 
-/* The bottom panel in the place of the others (Disposition.jsx), under the buttons of
-   the program and the messages of the board. Only hidden: their sizes stay. */
+/* The bottom panel in the place of the others (Disposition.jsx), under the
+   messages of the board. Only hidden: their sizes stay. */
 .bas-agrandi [data-panel]:is(#gauche, #droite),
 .bas-agrandi .poignee,
-.bas-agrandi .onglets-code,
-.bas-agrandi .apercu-lecture,
+.bas-agrandi .barre-code,
 .bas-agrandi .volet-code,
-.bas-agrandi .apercu :is(.apercu-haut, .apercu-texte, .apercu-attente, .barre-code) {
+.bas-agrandi .apercu :is(.apercu-haut, .apercu-texte, .apercu-attente) {
   display: none !important;
 }
 
@@ -2869,10 +2789,13 @@ h2.section-titre {
   max-height: none !important;
 }
 
-.bouton-agrandir {
-  flex: none;
-  width: var(--cible);
-  padding: 0;
-  display: grid;
-  place-items: center;
+/* Narrow: Envoyer keeps its icon, with its tooltip. */
+@media (max-width: 899px) {
+  .bouton-envoyer {
+    padding: 0 6px;
+  }
+
+  .bouton-envoyer span {
+    display: none;
+  }
 }

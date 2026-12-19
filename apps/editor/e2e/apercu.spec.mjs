@@ -630,7 +630,8 @@ for (const [width, height] of [
         if (refus)
           await expect.soft(zone.getByText(refus).filter({ visible: true })).toHaveCount(1);
         await lien.scrollIntoViewIfNeeded();
-        await expect.soft(lien, cas).toBeInViewport({ ratio: 1 });
+        // Scrolled to: a part of a pixel may stay out.
+        await expect.soft(lien, cas).toBeInViewport({ ratio: 0.99 });
         await enVue(1, false);
         await reduire.click();
         await expect(suite).toBeFocused();
@@ -658,7 +659,7 @@ test('a panel high enough shows the whole header', async ({ page }) => {
   expect(await lignesVues(page)).toBeGreaterThanOrEqual(3);
 
   // Lower, then as before: the header follows the panel.
-  await page.setViewportSize({ width: 1280, height: 640 });
+  await page.setViewportSize({ width: 1280, height: 560 });
   await expect(bouton(page, TEXTES.exempleSuite)).toBeVisible();
   await expect(zone.getByRole('link')).toBeHidden();
   await page.setViewportSize({ width: 1280, height: 860 });

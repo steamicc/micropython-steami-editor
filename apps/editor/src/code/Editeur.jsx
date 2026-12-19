@@ -1,6 +1,6 @@
 // CodeMirror 6 editor. One EditorState is kept per file, so that the undo
 // history stays specific to each file; a single EditorView shows the active one.
-import { useEffect, useImperativeHandle, useRef } from 'react';
+import { useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
 import { python } from '@codemirror/lang-python';
 import {
@@ -33,7 +33,7 @@ const COLORATION = HighlightStyle.define([
   { tag: tags.comment, color: '#6B7280' },
 ]);
 
-// The app shortcuts (Ctrl+B, Ctrl+J, Ctrl+Alt+B) are heard by the container
+// The app shortcuts (Ctrl+B, Ctrl+J) are heard by the container
 // around the editor: CodeMirror must not do anything else with them. Handling
 // them here only stops its own bindings; the event still bubbles up.
 const RACCOURCIS_APPLICATION = Prec.highest(
@@ -79,10 +79,10 @@ const ligneErreur = StateField.define({
 });
 
 const THEME = EditorView.theme({
-  '&': { height: '100%', fontSize: '14px', backgroundColor: '#ffffff', color: '#15171c' },
+  '&': { height: '100%', fontSize: '13.5px', backgroundColor: '#ffffff', color: '#15171c' },
   '&.cm-focused': { outline: '2px solid #916700', outlineOffset: '-2px' },
-  '.cm-scroller': { fontFamily: "'JetBrains Mono', ui-monospace, monospace", lineHeight: '24px' },
-  '.cm-content': { padding: '16px 0' },
+  '.cm-scroller': { fontFamily: "'JetBrains Mono', ui-monospace, monospace", lineHeight: '22px' },
+  '.cm-content': { padding: '4px 0' },
   '.cm-gutters': {
     backgroundColor: '#fafbfc',
     // 4.7:1 on this background (the mockup's #9aa1ad gave 2.5:1).
@@ -131,6 +131,8 @@ export function Editeur({
   idAide = ID_AIDE,
   ref,
 }) {
+  // Tab indents: the way out shows once it was pressed, when it is looked for.
+  const [tabule, setTabule] = useState(false);
   const hote = useRef(null);
   const vue = useRef(null);
   const etats = useRef(new Map());
@@ -243,9 +245,15 @@ export function Editeur({
   }, [jeton, ligneErr, fichierErr, nom]);
 
   return (
-    <div className="code-conteneur">
+    <div
+      className="code-conteneur"
+      onKeyDownCapture={(e) => {
+        if (!['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) setTabule(e.key === 'Tab');
+      }}
+      onBlur={() => setTabule(false)}
+    >
       <div className="code" ref={hote} role="group" aria-label={TEXTES.zoneDeCode(nom)} />
-      <p id={idAide} className="code-aide">
+      <p id={idAide} className={tabule ? 'code-aide code-aide-visible' : 'code-aide'}>
         {lectureSeule ? TEXTES.aideCodeLectureSeule : TEXTES.aideSortieCode(RACCOURCI_SORTIE)}
       </p>
     </div>

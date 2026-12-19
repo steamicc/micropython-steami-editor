@@ -5,7 +5,7 @@
 // Three lines of code, their padding and a scrollbar.
 const CODE_MIN = 95;
 // Before the files are there: the row of their tabs.
-const ONGLETS = 53;
+const ONGLETS = 33;
 // From the whole header to the shortest one.
 const FORMES = [[], ['apercu-serre'], ['apercu-serre', 'apercu-minimal']];
 
