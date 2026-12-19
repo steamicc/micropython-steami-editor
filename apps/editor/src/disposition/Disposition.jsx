@@ -5,8 +5,8 @@ import { TEXTES } from '../textes/fr.mjs';
 
 const MIN = `${TAILLE_MIN}%`;
 const MAX = `${TAILLE_MAX}%`;
-// In pixels: the actions of the files next to their names, whole.
-const GAUCHE = 208;
+// In pixels: the names of its three tabs, whole.
+const GAUCHE = 232;
 
 // In pixels: lines of text, whatever the screen. 3 lines of output, with a field
 // of 6; or 9 with a field of one.

@@ -21,7 +21,8 @@ import {
 } from '@codemirror/view';
 import { tags } from '@lezer/highlight';
 import { estPython } from '../projet/projet.mjs';
-import { creerChargeurAide } from '../reference/chargement.mjs';
+import { chargeurAide } from '../reference/chargeurs.mjs';
+import { decaler, pose, poser, retirer } from '../reference/pose.mjs';
 import { TEXTES } from '../textes/fr.mjs';
 import { ligneAMarquer } from './erreur.mjs';
 
@@ -52,13 +53,10 @@ const reglageLangage = new Compartment();
 const langage = (nom) => (estPython(nom) ? python() : []);
 
 // The help on the code comes after the editor (one for the page): null until then.
-const chargeurAide = creerChargeurAide({
-  base: `${import.meta.env.BASE_URL}reference/`,
-  importer: () => import('../reference/aide.mjs'),
-});
 const reglageAide = new Compartment();
 // noms: the files of the project, which may hide a module of the API.
-const aidePour = (nom, noms, figee, aide) => (aide && estPython(nom) ? aide(noms, figee) : []);
+const aidePour = (nom, noms, figee, voir, aide) =>
+  aide && estPython(nom) ? aide(noms, figee, voir) : [];
 
 const reglageLecture = new Compartment();
 // Read-only: the code stays reachable with the keyboard (to read and select it).
@@ -135,6 +133,7 @@ function etatPour(nom, contenu, figee, aide, idAide, surChangement) {
       EditorState.phrases.of(TEXTES.codePhrases),
       syntaxHighlighting(COLORATION),
       ligneErreur,
+      pose,
       THEME,
       EditorView.contentAttributes.of({ 'aria-describedby': idAide }),
       RACCOURCIS_APPLICATION,
@@ -155,6 +154,7 @@ export function Editeur({
   surModification,
   erreur = null,
   idAide = ID_AIDE,
+  onVoirReference = null,
   ref,
 }) {
   // Tab indents: the way out shows once it was pressed, when it is looked for.
@@ -174,11 +174,26 @@ export function Editeur({
   const [aide, setAide] = useState(null);
   const aideDe = useRef(null);
 
-  useImperativeHandle(ref, () => ({ focus: () => vue.current?.focus() }), []);
+  const voirReference = useRef(onVoirReference);
+  const avecReference = onVoirReference !== null;
+
+  // inserer, retirer, decaler: see reference/pose.mjs.
+  useImperativeHandle(
+    ref,
+    () => ({
+      focus: () => vue.current?.focus(),
+      inserer: (preparer) => poser(vue.current, preparer, { fichiers: noms }),
+      retirer: () => retirer(vue.current),
+      decaler: (hauteur) => vue.current && decaler(vue.current, hauteur),
+    }),
+    [noms],
+  );
 
   useEffect(() => {
     rappel.current = surModification;
-    aideDe.current = (nom) => aidePour(nom, noms, lectureSeule, aide);
+    voirReference.current = onVoirReference;
+    const voir = avecReference ? (cible) => voirReference.current(cible) : null;
+    aideDe.current = (nom) => aidePour(nom, noms, lectureSeule, voir, aide);
   });
 
   useEffect(() => {

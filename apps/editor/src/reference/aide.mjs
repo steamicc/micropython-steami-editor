@@ -1,8 +1,9 @@
 // The help on the code in CodeMirror: the list of the completion, the bubble of the
 // parameters, the card on hover. Loaded apart (chargement.mjs).
 //
-// creerAide(api) -> pour(fichiers, figee) -> extensions: for a code of a project that has
-//   these files; figee: it is only read.
+// creerAide(api) -> pour(fichiers, figee, voir) -> extensions: for a code of a project that
+//   has these files; figee: it is only read; voir(cible): shows a card in the
+//   « Référence » tab, cible as fichePour gives it.
 import {
   acceptCompletion,
   autocompletion,
@@ -23,7 +24,7 @@ import {
 } from '@codemirror/view';
 import { TEXTES } from '../textes/fr.mjs';
 import { completer, dejaEcrit, insertion } from './completion.mjs';
-import { apiSans, morceaux } from './modele.mjs';
+import { apiSans, fichePour, morceaux } from './modele.mjs';
 import { aideParametres, appelsAutour } from './parametres.mjs';
 import { ecrite, parenthesesEcrites, saute } from './parenthese.mjs';
 import { resoudre } from './portee.mjs';
@@ -68,6 +69,7 @@ function espace(view) {
 
 // The API as this code sees it: a file of the project hides the module of its name.
 const apiDuCode = Facet.define({ combine: ([api]) => api });
+const voirFiche = Facet.define({ combine: ([voir]) => voir ?? null });
 
 // ---- The list.
 
@@ -231,9 +233,20 @@ function parametres(annonce) {
 // ---- The card on hover.
 
 // trouve: what resoudre() gives, with the module and the class of the name.
-function carte({ membre }) {
+function carte(view, { module, classe, membre }) {
   const dom = element('div', 'bulle-aide', element('code', 'aide-signature', membre.appel));
   if (membre.phrase) dom.append(element('p', 'aide-phrase', membre.phrase));
+  const voir = view.state.facet(voirFiche);
+  const cible = voir && fichePour(module, classe, membre.nom);
+  if (cible) {
+    const lien = element('button', 'aide-lien', TEXTES.codeVoirReference);
+    lien.type = 'button';
+    lien.addEventListener('click', () => {
+      view.dispatch({ effects: closeHoverTooltips });
+      voir(cible);
+    });
+    dom.append(lien);
+  }
   return dom;
 }
 
@@ -248,7 +261,7 @@ const survoler = (aideMontree) =>
         return null;
       }
       const { de, a } = trouve;
-      return { pos: de, end: a, create: () => ({ dom: carte(trouve), offset: ECART }) };
+      return { pos: de, end: a, create: () => ({ dom: carte(view, trouve), offset: ECART }) };
     },
     { hoverTime: ATTENTE_SURVOL_MS, hideOnChange: true, hideOn: (tr) => listeOuverte(tr.state) },
   );
@@ -278,5 +291,9 @@ export function creerAide(api) {
     ),
   ];
 
-  return (fichiers, figee) => [apiDuCode.of(apiSans(api, fichiers)), figee ? survol : saisie];
+  return (fichiers, figee, voir) => [
+    apiDuCode.of(apiSans(api, fichiers)),
+    voir ? voirFiche.of(voir) : [],
+    figee ? survol : saisie,
+  ];
 }

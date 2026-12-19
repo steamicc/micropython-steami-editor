@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { creerChargeurAide } from './chargement.mjs';
+import { creerChargeurAide, creerChargeurApi, creerChargeurReference } from './chargement.mjs';
 
 const module = {
   creerAide: (api) => ({ de: api.version }),
@@ -65,4 +65,46 @@ test('a failure gives null, one warning, and another call tries again', async ()
   assert.deepEqual(await chargeur.charger(), { de: 'v2' });
   assert.equal(appels.length, 4);
   assert.equal(avis.length, 1);
+});
+
+function essaiOnglet(reponses, importer = async () => module) {
+  const appels = [];
+  const lireApi = creerChargeurApi({
+    base: '/reference/',
+    recuperer: async (...args) => {
+      appels.push(args);
+      const suite = reponses.shift();
+      if (suite instanceof Error) throw suite;
+      return suite;
+    },
+  });
+  const aide = creerChargeurAide({ lireApi, importer: async () => module, avertir: () => {} });
+  return { onglet: creerChargeurReference({ lireApi, importer }), aide, appels };
+}
+
+test('the help and the tab share one request', async () => {
+  const { onglet, aide, appels } = essaiOnglet([reponse({ version: 'v1' })]);
+  const [{ api }, extensions] = await Promise.all([onglet.charger(), aide.charger()]);
+  assert.equal(api.version, 'v1');
+  assert.deepEqual(extensions, { de: 'v1' });
+  await onglet.charger();
+  assert.equal(appels.length, 1);
+});
+
+test('the tab says why it failed, and what to do', async () => {
+  const { onglet } = essaiOnglet([
+    new Error('offline'),
+    reponse('', false),
+    reponse({ autre: 'format' }),
+    reponse({ version: 'v2' }),
+  ]);
+  await assert.rejects(onglet.charger(), { recharger: false });
+  await assert.rejects(onglet.charger(), { recharger: false });
+  await assert.rejects(onglet.charger(), { recharger: true });
+  assert.equal((await onglet.charger()).api.version, 'v2');
+  const sans = essaiOnglet([], async () => {
+    throw new Error('404');
+  });
+  await assert.rejects(sans.onglet.charger(), { recharger: true });
+  assert.equal(sans.appels.length, 0);
 });

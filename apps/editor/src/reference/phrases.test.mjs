@@ -90,3 +90,28 @@ test('the drawings fit in the round screen of the V1c (240 pixels)', () => {
     assert.match(detail, /V1c .*240/, nom);
   }
 });
+
+test('a page of the wiki goes with its title', () => {
+  for (const fiche of FICHES) assert.equal(Boolean(fiche.page), Boolean(fiche.titrePage), fiche.id);
+});
+
+test('an extract never leaves the loop of the student', () => {
+  for (const { ou, extrait } of fonctions) {
+    pythonLanguage.parser.parse(extrait).iterate({
+      enter: ({ node, name }) => {
+        if (name !== 'BreakStatement' && name !== 'ContinueStatement') return;
+        let boucle = node.parent;
+        while (boucle && !/^(For|While)Statement$/.test(boucle.name)) boucle = boucle.parent;
+        assert.ok(boucle, ou);
+        // Of while True, only the content is inserted in a loop.
+        assert.ok(!extrait.slice(boucle.from).startsWith('while True'), ou);
+      },
+    });
+  }
+});
+
+test('the cards that a card goes before exist, with an object', () => {
+  for (const { id, avant = [] } of FICHES) {
+    for (const autre of avant) assert.ok(FICHES.find((f) => f.id === autre)?.classe, id);
+  }
+});

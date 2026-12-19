@@ -189,17 +189,19 @@ test('a malformed entry: a message, and the editor stays usable', async ({ page 
   await expect(page.locator('.cm-content')).toContainText('x = 1');
 });
 
-test('the keyboard goes from Fichiers to Exemples and back', async ({ page }) => {
+test('the keyboard goes round the tabs of the left panel', async ({ page }) => {
   await page.goto('/');
   const fichiers = onglet(page, TEXTES.ongletFichiers);
   const exemplesOnglet = onglet(page, TEXTES.ongletExemples);
+  const reference = onglet(page, TEXTES.ongletReference);
   await fichiers.focus();
   for (const [touche, cible, autre] of [
     ['ArrowRight', exemplesOnglet, fichiers],
-    ['ArrowRight', fichiers, exemplesOnglet],
-    ['ArrowLeft', exemplesOnglet, fichiers],
-    ['Home', fichiers, exemplesOnglet],
-    ['End', exemplesOnglet, fichiers],
+    ['ArrowRight', reference, exemplesOnglet],
+    ['ArrowRight', fichiers, reference],
+    ['End', reference, fichiers],
+    ['Home', fichiers, reference],
+    ['ArrowRight', exemplesOnglet, fichiers],
   ]) {
     await page.keyboard.press(touche);
     await expect(cible).toBeFocused();

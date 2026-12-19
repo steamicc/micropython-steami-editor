@@ -14,6 +14,8 @@
 // signature(nom, parametres) -> string: is_near(threshold_mm=100).
 // morceaux(parametres) -> [{ texte, parametre }]: what a signature shows between its
 //   parentheses, from the parametres of a Membre; parametre is null for a lone *.
+// fichePour(module, classe, nom) -> { fiche, fonction } | null: the ids of the card that
+//   describes a name; fonction: null for the class itself.
 // chercher(q, fiches) -> [{ fiche, fonction }]: entries of phrases.mjs.
 //
 // Membre: {
@@ -128,6 +130,15 @@ for (const fiche of FICHES.filter((f) => f.module)) {
 }
 const PLACES = new Map([...DECRITS.values()].map((decrit, i) => [decrit, i]));
 
+const LIEUX = new Map(
+  FICHES.filter((f) => f.module).flatMap((fiche) => [
+    ...(fiche.classe ? [[fiche, { fiche: fiche.id, fonction: null }]] : []),
+    ...fiche.fonctions.map((f) => [f, { fiche: fiche.id, fonction: f.nom }]),
+  ]),
+);
+export const fichePour = (module, classe, nom) =>
+  LIEUX.get(DECRITS.get(cle(module, classe, nom))) ?? null;
+
 // Not in the cards, which show them one by one: the usual order.
 const COULEURS = ['RED', 'GREEN', 'BLUE'];
 
@@ -190,6 +201,13 @@ function rangsDeRecherche(fiche, { nom, phrase, detail, extrait, imports = [] })
   ].map((textes) => pourChercher(textes.join('\n')));
 }
 
+// « allumer » is looked for, and the cards say « Allume »: the infinitive without its end.
+function contientMot(meule, mot) {
+  if (meule.includes(mot)) return true;
+  const racine = mot.length >= 5 && (mot.match(/^(.+e)r$/) ?? mot.match(/^(.+)re$/))?.[1];
+  return Boolean(racine) && meule.includes(racine);
+}
+
 // The entries that hold every word of q (case and accents ignored): first those
 // that say them themselves, then those whose card, then whose sentence of the card
 // or code says them too; in the order of the cards each time. Entries with
@@ -203,7 +221,7 @@ export function chercher(q, fiches = FICHES) {
       let meule = '';
       const rang = rangsDeRecherche(fiche, fonction).findIndex((texte) => {
         meule += `\n${texte}`;
-        return mots.every((mot) => meule.includes(mot));
+        return mots.every((mot) => contientMot(meule, mot));
       });
       if (rang >= 0) trouves[rang].push({ fiche, fonction });
     }

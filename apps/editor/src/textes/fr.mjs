@@ -14,7 +14,7 @@ export const TEXTES = {
   titrePage: 'STeaMi Python : éditeur MicroPython',
   marque: 'STeaMi',
   marqueSuite: 'Python',
-  versionPreliminaire: 'version préliminaire : référence et simulateur arrivent',
+  versionPreliminaire: 'version préliminaire : le simulateur arrive',
   projetSansNom: 'Sans titre',
   nomDuProjet: 'Nom du projet',
   renommerProjetTitre: (nom) => `Renommer le projet « ${nom} »`,
@@ -447,12 +447,13 @@ export const TEXTES = {
   titreBas: 'Panneau du bas (Ctrl+J)',
   panneaux: 'Panneaux',
   // The names of the left panel and of the way to a panel that is hidden.
-  panneauFichiers: 'Fichiers et exemples',
+  panneauFichiers: 'Fichiers, exemples et référence',
   afficherFichiers: 'Afficher les fichiers',
   afficherExemples: 'Afficher les exemples',
   afficherCarte: 'Afficher la carte',
   ongletFichiers: 'Fichiers',
   ongletExemples: 'Exemples',
+  ongletReference: 'Référence',
   editeur: 'Éditeur',
   fichiersOuverts: 'Fichiers du projet',
   sectionProjet: 'Projet',
@@ -869,8 +870,72 @@ export const TEXTES = {
 
   // The help on the code (src/reference/aide.mjs).
   codeParametre: (nom) => `paramètre ${nom}`,
+  codeVoirReference: 'Voir dans la référence',
   // What CodeMirror says in English (EditorState.phrases).
   codePhrases: { Completions: 'Propositions' },
+
+  // The « Référence » tab (src/reference/).
+  referenceChercher: 'Que doit faire la carte ?',
+  referenceIndication: 'allumer, distance, titre…',
+  referenceChargement: 'Chargement de la référence…',
+  referenceTrouves: (n) => (n === 0 ? 'Aucun résultat' : `${n} résultat${n > 1 ? 's' : ''}`),
+  referenceAucun: (texte) =>
+    `Rien ne correspond à « ${texte} ». Essayer un mot plus court, ou le nom d’un capteur.`,
+  referenceAnciennes: 'V1a et V1b',
+  referenceAbsent:
+    'Ce composant est absent de la carte V1c. Il existe seulement sur la V1a et la V1b.',
+  referenceRetour: 'Toutes les fonctions',
+  referenceRetourRecherche: 'Retour aux résultats',
+  referenceSavoirPlus: 'En savoir plus',
+  referenceAutres: 'Autres fonctions',
+  referenceSite: 'wiki STeaMi',
+  referenceInserer: 'Insérer',
+  referenceInsererNom: (nom, fiche) => `Insérer ${nom} (${fiche})`,
+  // Why « Insérer » is disabled.
+  referenceRaisons: {
+    chargement: 'Insertion impossible pour l’instant : le projet se charge.',
+    lecture: 'Insertion impossible : le projet est en lecture seule.',
+    apercu: 'Insertion impossible : l’aperçu d’un exemple couvre le code. Le fermer pour insérer.',
+    python: (nom) =>
+      `Insertion impossible : ${nom} n’est pas un fichier Python. Choisir un fichier .py.`,
+  },
+  // Why nothing was inserted.
+  referenceRefus: {
+    fichier: (nom) =>
+      `Rien n’a été inséré : le fichier ${nom} du projet cache le module Python du même nom. Renommer ce fichier.`,
+    nom: (nom) =>
+      `Rien n’a été inséré : le programme donne un autre sens au nom « ${nom} », une fonction de Python que cet exemple utilise. Renommer cette variable.`,
+    erreur:
+      'Rien n’a été inséré : une erreur du programme empêche de trouver la bonne place. Vérifier les guillemets, les parenthèses et l’indentation autour du curseur.',
+    endroit: 'Rien n’a été inséré : aucune place ne convient ici. Déplacer le curseur.',
+  },
+  // nombre, ajouts, deplacee, mot: see insertion.mjs.
+  referenceAjoutee({ nombre, ajouts, deplacee, mot }) {
+    const sujet = nombre > 1 ? 'Lignes ajoutées' : 'Ligne ajoutée';
+    const pronom = nombre > 1 ? 'elles utilisent' : 'elle utilise';
+    const phrases = [
+      {
+        besoin: `${sujet} plus bas que le curseur, après ce qu’${pronom}.`,
+        instruction: `${sujet} après l’instruction où se trouve le curseur.`,
+        boucle: `${sujet} à la fin de la boucle.`,
+        sortie: `${sujet} avant « ${mot} » : rien ne s’exécute après.`,
+        affichage: `${sujet} avant le dernier show(), qui envoie le dessin à l’écran.`,
+        fin: `${sujet} à la fin du programme.`,
+      }[deplacee] ?? `${sujet} au curseur.`,
+    ];
+    if (ajouts.length > 0) {
+      const noms = ajouts.map((a) =>
+        a.type === 'import' ? `l’import de ${a.nom}` : `la ligne « ${a.code} »`,
+      );
+      const liste = [noms.slice(0, -1).join(', '), noms.at(-1)].filter(Boolean).join(' et ');
+      phrases.push(`Ajouté aussi : ${liste}.`);
+    }
+    return phrases.join(' ');
+  },
+  referenceAnnulee: 'Insertion annulée.',
+  referenceReseau: 'Impossible de charger la référence : vérifier la connexion, puis réessayer.',
+  referenceMisAJour:
+    'La référence n’a pas pu être chargée : recharger la page pour l’afficher. Le projet reste enregistré.',
 
   // The libraries installed with a program (src/carte/bibliotheques.mjs).
   bibliothequesReseau:

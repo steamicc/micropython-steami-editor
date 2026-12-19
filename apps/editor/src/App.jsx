@@ -48,9 +48,12 @@ import { useExemples } from './exemples/useExemples.js';
 import { erreurExpliquee } from './erreurs/explications.mjs';
 import { conseilDejaVu, marquerConseilVu } from './projet/conseil.mjs';
 import { useOuverture } from './partage/useOuverture.js';
-import { FICHIER_PRINCIPAL } from './projet/projet.mjs';
+import { FICHIER_PRINCIPAL, estPython } from './projet/projet.mjs';
 import { useProjet } from './projet/useProjet.js';
 import { Preparer, peutQuitterPreparer, usePreparationEnCours } from './preparer/Preparer.jsx';
+import { MessageInsertion } from './reference/MessageInsertion.jsx';
+import { PanneauReference } from './reference/PanneauReference.jsx';
+import { useReference } from './reference/useReference.js';
 import { telechargerOctets } from './telechargement.mjs';
 import { TEXTES } from './textes/fr.mjs';
 
@@ -211,6 +214,9 @@ function VueEditeur({ etatProjet, vus, onVus }) {
   const actionsProjet = useRef(null);
   // A short message under the header (link copied, entries ignored...).
   const [avis, setAvis] = useState(null);
+  // What « Insérer » says, above the code (MessageInsertion.jsx). Meanwhile the message
+  // under the header is hidden but keeps its room: nothing moves.
+  const [insertion, setInsertion] = useState(null);
   // The file shown is kept here too: hiding a panel must not change it.
   const [fichierChoisi, setFichierChoisi] = useState(FICHIER_PRINCIPAL);
   const [renommage, setRenommage] = useState(null);
@@ -233,6 +239,31 @@ function VueEditeur({ etatProjet, vus, onVus }) {
   const noms = projet ? projet.fichiers.map((f) => f.nom) : [];
   const nomActif = noms.includes(fichierChoisi) ? fichierChoisi : FICHIER_PRINCIPAL;
   const fichierActif = projet?.fichiers.find((f) => f.nom === nomActif);
+  // The Référence tab: the state of its list, and what « Insérer » does.
+  const codeVu = `${projet?.id}/${nomActif}/${figee}/${Boolean(apercu)}`;
+  const raisons = TEXTES.referenceRaisons;
+  const reference = useReference({
+    visible: visibles.gauche && prefs.ongletGauche === 'reference',
+    editeur,
+    raison: !fichierActif
+      ? raisons.chargement
+      : figee
+        ? raisons.lecture
+        : apercu
+          ? raisons.apercu
+          : estPython(nomActif)
+            ? null
+            : raisons.python(nomActif),
+    cle: codeVu,
+    onAvis: setInsertion,
+    // As for an example chosen: what it changed, or why it did not, shows.
+    onRepondu() {
+      setAgrandi(false);
+      fermerDessus('editeur');
+    },
+  });
+  // What it says of an insertion is for this code, until it changes.
+  if (insertion && insertion.insertion !== codeVu) setInsertion(null);
   // The Python error explained above the output. Its line can be shown as long as
   // its project is on screen, with the file: it may have changed since the run.
   const { traceback, traceConsole, lancement } = etatSession;
@@ -372,6 +403,13 @@ function VueEditeur({ etatProjet, vus, onVus }) {
     lectureSeule: lectureSeule && !fermes.lectureSeule,
     conseil: conseilVisible,
   });
+  // A new one under the header takes the place of what « Insérer » said.
+  const enTete = message === 'avis' ? avisAffiche.texte : message;
+  const [enTeteVu, setEnTeteVu] = useState(null);
+  if (enTete !== enTeteVu) {
+    setEnTeteVu(enTete);
+    if (enTete) setInsertion(null);
+  }
 
   // Changing project disables the buttons for a moment, and the browser drops
   // the focus on <body>, outside the container that listens to the shortcuts:
@@ -406,10 +444,11 @@ function VueEditeur({ etatProjet, vus, onVus }) {
     ecrirePreferences(suivantes);
   }
 
-  function ouvrirDessus(panneau) {
+  // cible: where the focus goes; null: the panel puts it somewhere itself.
+  function ouvrirDessus(panneau, cible = 'dessus') {
     setAgrandi(false);
     setDessus(panneau);
-    setFocusDemande({ cible: 'dessus' });
+    if (cible) setFocusDemande({ cible });
   }
 
   // Nothing when no panel is over the code: the focus stays where it is.
@@ -420,7 +459,7 @@ function VueEditeur({ etatProjet, vus, onVus }) {
   }
 
   // For a message that names what a hidden panel shows.
-  function montrerPanneau(panneau, suivantes = prefs) {
+  function montrerPanneau(panneau, suivantes = prefs, cible = 'dessus') {
     setAgrandi(false);
     if (libres[panneau]) {
       changer({ ...suivantes, [panneau]: true });
@@ -431,7 +470,7 @@ function VueEditeur({ etatProjet, vus, onVus }) {
       return;
     }
     if (suivantes !== prefs) changer(suivantes);
-    ouvrirDessus(panneau);
+    ouvrirDessus(panneau, cible);
   }
 
   // From a button of the header or a shortcut. Without its room, the panel opens
@@ -456,6 +495,12 @@ function VueEditeur({ etatProjet, vus, onVus }) {
 
   function montrerAvecOnglet(onglet) {
     montrerPanneau('gauche', choisirOngletGauche(prefs, onglet));
+  }
+
+  // From the help on a name of the code.
+  function voirReference(cible) {
+    reference.ouvrir(cible);
+    montrerPanneau('gauche', choisirOngletGauche(prefs, 'reference'), null);
   }
 
   // A message closed from its button takes the focus with it: give it back to
@@ -707,53 +752,55 @@ function VueEditeur({ etatProjet, vus, onVus }) {
           {ouverture.annonce}
         </p>
       )}
-      {message === 'avis' && (
-        <Avis
-          avis={avisAffiche}
-          onFermer={() =>
-            fermerMessage(() => {
-              if (quiParle === 'avis') setAvis(null);
-              else if (quiParle === 'ouverture') ouverture.fermer();
-              else if (quiParle === 'info') setInfoVue(info);
-              else if (quiParle === 'exemple') exemples.onIntrouvableVu();
-              else setLienVu(true);
-            })
-          }
-        />
-      )}
-      {message === 'conflit' && (
-        <div className="alerte" role="alert">
-          <p>{TEXTES.conflitEnregistrement}</p>
-          <div className="alerte-actions">
-            <button type="button" className="bouton bouton-bordure" onClick={recharger}>
-              {TEXTES.rechargerProjet}
-            </button>
-            <button type="button" className="bouton bouton-bordure" onClick={garderCopie}>
-              {TEXTES.garderCopie}
+      <div className={insertion ? 'messages messages-caches' : 'messages'}>
+        {message === 'avis' && (
+          <Avis
+            avis={avisAffiche}
+            onFermer={() =>
+              fermerMessage(() => {
+                if (quiParle === 'avis') setAvis(null);
+                else if (quiParle === 'ouverture') ouverture.fermer();
+                else if (quiParle === 'info') setInfoVue(info);
+                else if (quiParle === 'exemple') exemples.onIntrouvableVu();
+                else setLienVu(true);
+              })
+            }
+          />
+        )}
+        {message === 'conflit' && (
+          <div className="alerte" role="alert">
+            <p>{TEXTES.conflitEnregistrement}</p>
+            <div className="alerte-actions">
+              <button type="button" className="bouton bouton-bordure" onClick={recharger}>
+                {TEXTES.rechargerProjet}
+              </button>
+              <button type="button" className="bouton bouton-bordure" onClick={garderCopie}>
+                {TEXTES.garderCopie}
+              </button>
+            </div>
+          </div>
+        )}
+        {message === 'erreur' && (
+          <div className="alerte" role="alert">
+            <p>{TEXTES.erreurStockage}</p>
+            {boutonFermer(() => setFermes({ ...fermes, erreur: true }))}
+          </div>
+        )}
+        {message === 'lectureSeule' && (
+          <div className="lecture-seule" role="status">
+            <p>{TEXTES.projetOuvertAilleurs}</p>
+            {boutonFermer(() => setFermes({ ...fermes, lectureSeule: true }))}
+          </div>
+        )}
+        {message === 'conseil' && (
+          <div className="conseil" role="note">
+            <p>{TEXTES.conseilPremierLancement}</p>
+            <button type="button" className="bouton bouton-bordure" onClick={fermerConseil}>
+              {TEXTES.conseilFermer}
             </button>
           </div>
-        </div>
-      )}
-      {message === 'erreur' && (
-        <div className="alerte" role="alert">
-          <p>{TEXTES.erreurStockage}</p>
-          {boutonFermer(() => setFermes({ ...fermes, erreur: true }))}
-        </div>
-      )}
-      {message === 'lectureSeule' && (
-        <div className="lecture-seule" role="status">
-          <p>{TEXTES.projetOuvertAilleurs}</p>
-          {boutonFermer(() => setFermes({ ...fermes, lectureSeule: true }))}
-        </div>
-      )}
-      {message === 'conseil' && (
-        <div className="conseil" role="note">
-          <p>{TEXTES.conseilPremierLancement}</p>
-          <button type="button" className="bouton bouton-bordure" onClick={fermerConseil}>
-            {TEXTES.conseilFermer}
-          </button>
-        </div>
-      )}
+        )}
+      </div>
       <div className="corps">
         <Disposition
           prefs={prefs}
@@ -794,13 +841,14 @@ function VueEditeur({ etatProjet, vus, onVus }) {
                 </>
               }
               exemples={<PanneauExemples {...exemples.liste} onChoisir={voirExemple} />}
+              reference={<PanneauReference {...reference.onglet} />}
             />
           }
           centre={
             <main className="editeur" aria-label={TEXTES.editeur}>
               {/* Always there: a live region added with its text is not announced. */}
               <p className="sr-seul" role="status">
-                {apercu && TEXTES.exempleAnnonce(apercu.exemple.titre)}
+                {apercu ? TEXTES.exempleAnnonce(apercu.exemple.titre) : reference.annonce}
               </p>
               {apercu && (
                 <Apercu
@@ -816,6 +864,7 @@ function VueEditeur({ etatProjet, vus, onVus }) {
                   nomProjet={projet?.nom ?? ''}
                   onEssayer={liaison.essayerProjet}
                   onArreter={liaison.arreter}
+                  onVoirReference={voirReference}
                 />
               )}
               {/* Kept under the preview: the code keeps its history and its cursor. */}
@@ -824,6 +873,13 @@ function VueEditeur({ etatProjet, vus, onVus }) {
                   <div className="barre-code">
                     <Onglets noms={noms} actif={nomActif} onChoisir={setFichierChoisi} />
                   </div>
+                  {insertion && (
+                    <MessageInsertion
+                      avis={insertion}
+                      editeur={editeur}
+                      onFermer={() => fermerMessage(() => setInsertion(null))}
+                    />
+                  )}
                   <div
                     role="tabpanel"
                     id={ID_VOLET_CODE}
@@ -837,8 +893,12 @@ function VueEditeur({ etatProjet, vus, onVus }) {
                       noms={noms}
                       renommage={renommage}
                       lectureSeule={figee}
-                      surModification={(contenu) => modifierFichier(nomActif, contenu)}
+                      surModification={(contenu) => {
+                        modifierFichier(nomActif, contenu);
+                        setInsertion(null);
+                      }}
                       erreur={erreurVue}
+                      onVoirReference={voirReference}
                     />
                   </div>
                 </div>

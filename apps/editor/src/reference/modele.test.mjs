@@ -1,7 +1,16 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { fausseApi } from './fausseApi.mjs';
-import { apiSans, apiValide, chercher, membres, modules, morceaux, signature } from './modele.mjs';
+import {
+  apiSans,
+  apiValide,
+  chercher,
+  fichePour,
+  membres,
+  modules,
+  morceaux,
+  signature,
+} from './modele.mjs';
 
 const api = fausseApi();
 const trouver = (liste, nom) => liste.find((m) => m.nom === nom);
@@ -260,4 +269,21 @@ test('chercher puts what only the sentence of the card matches last', () => {
     { id: 'b', nom: 'B', classe: 'B', phrase: 'Autre.', fonctions: [fonction('g', 'La lune.')] },
   ];
   assert.deepEqual(noms(chercher('lune', fiches)), ['B.g', 'A.f']);
+});
+
+test('fichePour gives the card of a class, of a method, of a function', () => {
+  assert.deepEqual(fichePour('steami', null, 'Distance'), { fiche: 'distance', fonction: null });
+  assert.deepEqual(fichePour('steami', 'Distance', 'read'), {
+    fiche: 'distance',
+    fonction: 'read',
+  });
+  assert.deepEqual(fichePour('steami', null, 'tone'), { fiche: 'son', fonction: 'tone' });
+  assert.equal(fichePour('steami', 'Distance', 'begin'), null);
+  assert.equal(fichePour('machine', null, 'Pin'), null);
+});
+
+test('a verb is found as it is typed, in the infinitive', () => {
+  assert.equal(noms(chercher('allumer'))[0], 'Led.on');
+  assert.ok(noms(chercher('attendre appui')).includes('Buttons.wait_for_press'));
+  assert.ok(noms(chercher('afficher nombre')).includes('Screen.value'));
 });
