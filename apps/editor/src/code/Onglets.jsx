@@ -3,11 +3,15 @@ import { ongletVise } from '../disposition/clavierOnglets.mjs';
 import { TEXTES } from '../textes/fr.mjs';
 
 export const idOnglet = (nom) => `onglet-code-${nom}`;
+// Width of the fade that tells of more tabs on a side (style.css).
+const FONDU = 28;
+
 export const ID_VOLET_CODE = 'volet-code';
 
 // Tabs of the project files. Arrow keys move between them (roving tabindex,
 // selection follows the focus), Home and End jump to the first and the last.
-// They hold on one row that scrolls: the active one is kept in view. The last
+// They hold on one row that scrolls: the active one is kept in view, and a side with
+// more tabs fades. The last
 // props: for the files of an example (Apercu.jsx), shown over those of the project.
 export function Onglets({
   noms,
@@ -28,13 +32,30 @@ export function Onglets({
       const zone = rangee.getBoundingClientRect();
       const onglet = rangee.querySelector('[aria-selected="true"]')?.getBoundingClientRect();
       if (!onglet) return;
-      if (onglet.left < zone.left) rangee.scrollLeft -= Math.ceil(zone.left - onglet.left);
-      else if (onglet.right > zone.right) rangee.scrollLeft += Math.ceil(onglet.right - zone.right);
+      // Out of the fade as well, when the row has room for that.
+      const marge = Math.max(0, Math.min(FONDU, (zone.width - onglet.width) / 2));
+      const avant = zone.left + marge - onglet.left;
+      const apres = onglet.right - (zone.right - marge);
+      if (avant > 0) rangee.scrollLeft -= Math.ceil(avant);
+      else if (apres > 0) rangee.scrollLeft += Math.ceil(apres);
     };
-    montrer();
-    const observateur = new ResizeObserver(montrer);
+    const signaler = () => {
+      const reste = rangee.scrollWidth - rangee.clientWidth - rangee.scrollLeft;
+      rangee.classList.toggle('suite-avant', rangee.scrollLeft > 1);
+      rangee.classList.toggle('suite-apres', reste > 1);
+    };
+    const ajuster = () => {
+      montrer();
+      signaler();
+    };
+    ajuster();
+    const observateur = new ResizeObserver(ajuster);
     observateur.observe(rangee);
-    return () => observateur.disconnect();
+    rangee.addEventListener('scroll', signaler);
+    return () => {
+      observateur.disconnect();
+      rangee.removeEventListener('scroll', signaler);
+    };
   }, [actif, ordre]);
 
   function surTouche(e) {

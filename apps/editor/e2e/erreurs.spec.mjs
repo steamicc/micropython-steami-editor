@@ -89,6 +89,8 @@ for (const [action, texte, dossier] of [
     await expect(encart(page)).toContainText(T.zero.titre);
     await bouton(page, TEXTES.consoleEffacerNom).focus();
     await page.keyboard.press('Tab');
+    await expect(bouton(page, TEXTES.panneauBasAgrandir)).toBeFocused();
+    await page.keyboard.press('Tab');
     await expect(voir(page, 'capteurs.py', 4)).toBeFocused();
     await page.keyboard.press('Enter');
     await expect(page.getByRole('tab', { name: 'capteurs.py' })).toHaveAttribute(

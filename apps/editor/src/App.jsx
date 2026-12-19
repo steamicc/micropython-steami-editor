@@ -121,11 +121,15 @@ function VueEditeur({ etatProjet, vus, onVus }) {
   const libres = useLibres();
   const [dessus, setDessus] = useState(null);
   if (dessus && libres[dessus]) setDessus(null);
+  // The bottom panel in the place of the code and of the side panels: never stored.
+  // What shows something there ends it.
+  const [agrandiVoulu, setAgrandi] = useState(false);
+  const agrandi = agrandiVoulu && prefs.bas;
   const places = placer({ libres, prefs, dessus });
   const visibles = {
-    gauche: places.gauche !== 'masque',
+    gauche: !agrandi && places.gauche !== 'masque',
     bas: prefs.bas,
-    droite: places.droite !== 'masque',
+    droite: !agrandi && places.droite !== 'masque',
   };
   const dessusVu = useRef(null);
   useEffect(() => {
@@ -284,7 +288,7 @@ function VueEditeur({ etatProjet, vus, onVus }) {
   }
   useEffect(() => {
     reprendreFocus();
-  }, [prefs, places.gauche, places.droite]);
+  }, [prefs, places.gauche, places.droite, agrandi]);
 
   // The message of an unreadable link, or of the files a link brought and the
   // editor left out, shows until it is closed or replaced.
@@ -373,6 +377,7 @@ function VueEditeur({ etatProjet, vus, onVus }) {
   }
 
   function ouvrirDessus(panneau) {
+    setAgrandi(false);
     setDessus(panneau);
     setFocusDemande({ cible: 'dessus' });
   }
@@ -384,20 +389,9 @@ function VueEditeur({ etatProjet, vus, onVus }) {
     setFocusDemande({ cible, panneau });
   }
 
-  // From a button of the header or a shortcut. Without its room, the panel opens
-  // over the code and the preference does not change. The left panel beside the
-  // code takes the place of the right one over it.
-  function basculerPanneau(panneau) {
-    if (panneau === 'bas') changer(basculer(prefs, panneau));
-    else if (libres[panneau]) {
-      changer(basculer(prefs, panneau));
-      fermerDessus('bascule', panneau);
-    } else if (dessus === panneau) fermerDessus('bascule');
-    else ouvrirDessus(panneau);
-  }
-
   // For a message that names what a hidden panel shows.
   function montrerPanneau(panneau, suivantes = prefs) {
+    setAgrandi(false);
     if (libres[panneau]) {
       changer({ ...suivantes, [panneau]: true });
       if (dessus) {
@@ -408,6 +402,26 @@ function VueEditeur({ etatProjet, vus, onVus }) {
     }
     if (suivantes !== prefs) changer(suivantes);
     ouvrirDessus(panneau);
+  }
+
+  // From a button of the header or a shortcut. Without its room, the panel opens
+  // over the code and the preference does not change. The left panel beside the
+  // code takes the place of the right one over it.
+  function basculerPanneau(panneau) {
+    if (agrandi) {
+      setAgrandi(false);
+      // Hidden by the enlarged panel: asked for, it shows.
+      if (panneau !== 'bas') {
+        montrerPanneau(panneau);
+        return;
+      }
+    }
+    if (panneau === 'bas') changer(basculer(prefs, panneau));
+    else if (libres[panneau]) {
+      changer(basculer(prefs, panneau));
+      fermerDessus('bascule', panneau);
+    } else if (dessus === panneau) fermerDessus('bascule');
+    else ouvrirDessus(panneau);
   }
 
   function montrerAvecOnglet(onglet) {
@@ -482,6 +496,7 @@ function VueEditeur({ etatProjet, vus, onVus }) {
   // unless the focus has nothing to do there (a file deleted).
   function rendreFocus(cible) {
     exemples.fermer();
+    setAgrandi(false);
     if (cible === 'onglet' && dessus) {
       setFocusDemande({ cible: 'dessus' });
       return;
@@ -583,6 +598,11 @@ function VueEditeur({ etatProjet, vus, onVus }) {
       fermerDessus('bascule');
       return;
     }
+    if (e.key === 'Escape' && agrandi && !e.defaultPrevented) {
+      e.preventDefault();
+      setAgrandi(false);
+      return;
+    }
     const panneau = panneauDuRaccourci(e);
     if (!panneau) return;
     e.preventDefault();
@@ -678,6 +698,7 @@ function VueEditeur({ etatProjet, vus, onVus }) {
         <Disposition
           prefs={prefs}
           places={places}
+          agrandi={agrandi}
           onFermerDessus={() => fermerDessus('bascule')}
           refDessus={panneauDessus}
           messages={messagesCarte()}
@@ -779,6 +800,8 @@ function VueEditeur({ etatProjet, vus, onVus }) {
             <PanneauBas
               onglet={prefs.ongletBas}
               onChoisir={(onglet) => changer(choisirOnglet(prefs, onglet))}
+              agrandi={agrandi}
+              onAgrandir={setAgrandi}
               console={
                 <Console
                   generation={liaison.generation}

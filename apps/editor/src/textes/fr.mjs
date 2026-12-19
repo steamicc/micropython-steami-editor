@@ -284,6 +284,8 @@ export const TEXTES = {
   consoleEnPause: 'affichage en pause : revenir en bas pour suivre la sortie',
   consoleProgramme: 'programme en cours',
   panneauBasOnglets: 'Panneau du bas',
+  panneauBasAgrandir: 'Agrandir le panneau du bas',
+  panneauBasReduire: 'Rétablir la disposition',
   ongletConsole: 'Console',
   ongletCourbes: 'Courbes',
   ongletAnalyseur: 'Analyseur logique',

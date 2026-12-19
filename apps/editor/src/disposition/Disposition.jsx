@@ -65,10 +65,13 @@ function ParDessus({ panneau, contenu, messages, onFermer, ref }) {
   );
 }
 
-// places: see placer. refDessus: the panel over the code.
+// places: see placer. refDessus: the panel over the code. agrandi: the bottom panel
+// takes the room of the code and of the side panels. They are hidden by style.css, not
+// unmounted: their sizes, and the history of the code, are there when they come back.
 export function Disposition({
   prefs,
   places,
+  agrandi,
   onTailles,
   onFermerDessus,
   refDessus,
@@ -93,6 +96,7 @@ export function Disposition({
   const aCote = { gauche: places.gauche === 'cote', droite: places.droite === 'cote' };
   if (!aCote.gauche) classes.push('sans-gauche');
   if (!aCote.droite) classes.push('sans-droite');
+  if (agrandi) classes.push('bas-agrandi');
   const contenus = { gauche, droite };
   const dessus = Object.keys(contenus).find((panneau) => places[panneau] === 'dessus');
   return (

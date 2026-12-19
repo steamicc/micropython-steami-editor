@@ -26,6 +26,9 @@ export function MessagesCarte({ etatCarte, etatSession, onMontrer, children }) {
   const { tache } = etatSession;
   const message =
     TEXTES_REPRISE[etatSession.reprise?.etat] ?? adapterTexte(messageSession(etatSession), tache);
+  // Already shown in the header and above the console: for screen readers only, which
+  // are not told of those.
+  const dejaDit = etatSession.etape === 'programme' && !etatSession.message && !etatSession.reprise;
   const boucle =
     etatSession.boucle &&
     !etatSession.erreur &&
@@ -55,7 +58,9 @@ export function MessagesCarte({ etatCarte, etatSession, onMontrer, children }) {
       {children}
       {/* Always there: a live region added with its text is not announced. */}
       <div className="messages-ligne" aria-live="polite">
-        {message && <p className="message-carte message-carte-etat">{message}</p>}
+        {message && (
+          <p className={dejaDit ? 'sr-seul' : 'message-carte message-carte-etat'}>{message}</p>
+        )}
         {ancien && (
           <p className="message-carte message-carte-avertissement message-carte-fermable message-carte-ancien">
             {/* Under little code: short, as the panel that the button shows says it whole. */}
