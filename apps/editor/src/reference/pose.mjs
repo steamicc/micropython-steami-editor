@@ -5,6 +5,8 @@
 // poser(view, preparer, options) -> what preparer gives; preparer: preparerInsertion, its
 //   card and function given: (texte, curseur, options) -> ...
 // retirer(view): takes back what poser has just done.
+// sansBouger(view, changer): changer() changes the code and gives the ChangeSet; the page
+//   does not jump.
 // decaler(view, hauteur): the code has just moved down by this height (up when negative):
 //   scrolls it back, as far as it can.
 import { isolateHistory, undo } from '@codemirror/commands';
@@ -84,7 +86,7 @@ function lignesAjoutees(doc, changes) {
 
 // Does a change that also shows or hides the message above the code: the first line in
 // view stays where it is on the screen, unless the cursor would be hidden.
-function sansBouger(view, changer) {
+export function sansBouger(view, changer) {
   const { scrollDOM } = view;
   const { top } = scrollDOM.getBoundingClientRect();
   const { from } = view.lineBlockAtHeight(top + 1 - view.documentTop);

@@ -62,6 +62,8 @@ const preparer = (dossier, { recuperer }, autres = {}) =>
     recuperer,
     fiches: FICHES,
     communes: {},
+    types: {},
+    parametres: {},
     pages: new Set(),
     ...autres,
   });

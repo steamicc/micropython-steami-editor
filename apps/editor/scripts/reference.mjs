@@ -1,7 +1,8 @@
 // Puts in public/reference/ (not versioned, .gitignore) the API of the pinned
 // firmware, read by the completion, the help and the « Référence » tab
 // (src/reference/modele.mjs), and checks our cards against it: the build fails on
-// a card that names something this firmware does not have.
+// a card, or a type of a parameter (types.mjs), that names something this firmware does
+// not have.
 // - api.json: steami-api-<version>.json of the release of
 //   steamicc/micropython-steami-lib pinned in epinglage/firmware.json, as it is. Its
 //   sha256 comes from the SHA256SUMS of this release (scripts/bibliotheques.mjs);
@@ -14,8 +15,9 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { FORMAT_API, apiValide } from '../src/reference/modele.mjs';
 import { FICHES, PHRASES_COMMUNES } from '../src/reference/phrases.mjs';
+import { PARAMETRES, TYPES } from '../src/reference/types.mjs';
 import { sommesDeLaRelease, urlFichier } from './bibliotheques.mjs';
-import { controlerReference } from './controle-reference.mjs';
+import { controlerReference, controlerTypes } from './controle-reference.mjs';
 import { URL_WIKI, verifierPages } from './pages-exemples.mjs';
 import {
   empreinte,
@@ -63,6 +65,10 @@ function controler(donnees) {
   if (problemes.length > 0) {
     throw new Error(`src/reference/phrases.mjs does not fit the API:\n${problemes.join('\n')}`);
   }
+  const faux = controlerTypes(donnees);
+  if (faux.length > 0) {
+    throw new Error(`src/reference/types.mjs does not fit the API:\n${faux.join('\n')}`);
+  }
 }
 
 // The api.json of the folder when it is the one of this pin, or null.
@@ -83,6 +89,8 @@ export async function preparerReference({
   pages,
   fiches = FICHES,
   communes = PHRASES_COMMUNES,
+  types = TYPES,
+  parametres = PARAMETRES,
   recuperer = fetch,
   journal = () => {},
   ecrire,
@@ -97,7 +105,7 @@ export async function preparerReference({
     if (!attendue) throw new Error(`${nom}: not in the SHA256SUMS of ${pin.version}`);
     octets = await telecharger(urlFichier(pin.version, nom), attendue, nom, options);
   }
-  controler({ fiches, communes, pages, api: lireApi(octets, pin.version) });
+  controler({ fiches, communes, types, parametres, pages, api: lireApi(octets, pin.version) });
   if (!present) {
     const marque = { version: pin.version, firmware: pin.sha256, api: empreinte(octets) };
     await remplacerDossier(
@@ -106,7 +114,9 @@ export async function preparerReference({
       ecrire,
     );
   }
-  journal(`${nom}: ${present ? 'already there, ' : ''}sha256 and ${fiches.length} cards checked`);
+  journal(
+    `${nom}: ${present ? 'already there, ' : ''}sha256 and ${fiches.length} cards checked, with the types`,
+  );
   return { telecharge: !present };
 }
 
@@ -128,7 +138,14 @@ async function principal(argv) {
   const pages = pagesConnues(await lireJson('pages-exemples.json'));
   if (options.api) {
     const api = lireApi(await readFile(options.api), null);
-    controler({ fiches: FICHES, communes: PHRASES_COMMUNES, pages, api });
+    controler({
+      fiches: FICHES,
+      communes: PHRASES_COMMUNES,
+      types: TYPES,
+      parametres: PARAMETRES,
+      pages,
+      api,
+    });
     journal(`${FICHES.length} cards checked against ${options.api}`);
   } else {
     await preparerReference({

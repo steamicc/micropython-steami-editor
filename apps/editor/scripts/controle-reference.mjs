@@ -1,6 +1,7 @@
 // Checks our cards (src/reference/phrases.mjs) against the API of the firmware:
 // their modules, classes and functions exist, and their extracts parse, call
 // what exists with parameters that fit, and use only names that they declare.
+// Checks the types of the parameters too (controlerTypes).
 // The student's programs are never checked so: the API of the modules of
 // MicroPython is not complete.
 // An extract stays simple, since no type is followed: the objects of the cards
@@ -174,6 +175,40 @@ function controlerExtrait(extrait, env, reserves) {
   }
   for (const nom of inconnus) problemes.push(`unknown name ${nom}`);
   return { problemes, vus };
+}
+
+// The problems of the types of the parameters (src/reference/types.mjs), one sentence each:
+// the constants, classes, methods and parameters that they name exist. The texts, 'CENTER'
+// or 'happy', are not in the API file: nothing checks them.
+export function controlerTypes({ types, parametres, api }) {
+  const problemes = [];
+  for (const [type, { valeurs }] of Object.entries(types)) {
+    for (const { module, classe = null, nom } of valeurs.filter((v) => v.module)) {
+      const membre = membres(api, module, classe).find((m) => m.nom === nom);
+      const ou = [module, classe, nom].filter(Boolean).join('.');
+      if (membre?.genre !== 'constante') problemes.push(`type ${type}: no constant ${ou}`);
+    }
+  }
+  for (const [lieu, methodes] of Object.entries(parametres)) {
+    const [module, classe] = lieu.split('.');
+    const creation = membres(api, module, null).find((m) => m.nom === classe);
+    if (creation?.genre !== 'classe') {
+      problemes.push(`types: unknown class ${lieu}`);
+      continue;
+    }
+    const connues = membres(api, module, classe).filter((m) => m.genre === 'methode');
+    for (const [nom, attendus] of Object.entries(methodes)) {
+      const parmi = { '()': [creation], '*': connues }[nom] ?? connues.filter((m) => m.nom === nom);
+      if (parmi.length === 0) problemes.push(`types: no method ${lieu}.${nom}`);
+      for (const [parametre, type] of Object.entries(attendus)) {
+        if (!Object.hasOwn(types, type)) problemes.push(`types: unknown type ${type}`);
+        if (parmi.length > 0 && !parmi.some((m) => m.parametres.some((p) => p.nom === parametre))) {
+          problemes.push(`types: no parameter ${parametre} in ${lieu}.${nom}`);
+        }
+      }
+    }
+  }
+  return problemes;
 }
 
 // The problems of the cards, one sentence each; [] when all is right. communes:

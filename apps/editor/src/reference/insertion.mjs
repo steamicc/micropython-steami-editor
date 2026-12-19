@@ -14,6 +14,9 @@
 //   deplacee: why the line is not at the cursor: 'besoin' (what it needs is below), what
 //     place.mjs gives, with its mot, or null.
 //   refus: the reason, a sentence.
+// changementsImport(texte, position, { module, nom }) -> [{ from, to?, insert }] | null: the
+//   import alone, above the statement at this position, for the completion (completion.mjs).
+//   null when it has no safe place.
 import { pythonLanguage } from '@codemirror/lang-python';
 import { TEXTES } from '../textes/fr.mjs';
 import { finEnsemble, largeur } from './lignes.mjs';
@@ -80,6 +83,7 @@ function lireHaut({ analyse, lignes, textes, vide }) {
     // Where an import goes, then an object.
     lieuImport: dernierImport ? dernierImport.a + 1 : debut,
     lieuObjet: derniere ? derniere.a + 1 : debut,
+    debut,
     // Whether the line above is an object: the next one goes right under it.
     apresObjet: Boolean(derniere) && !estImport(derniere) && derniere.parents.length === 0,
     auDebut: !dernierImport && debut > 0 && !vide(debut - 1),
@@ -406,7 +410,7 @@ function preparer(
     }
   }
   if (tot) {
-    const colle = avant.has(tot.n) || suitUnImport(tot.n - 1);
+    const colle = avant.has(tot.n) || estSurImport(lignes, tot.n - 1);
     poser(tot.n, [...(colle ? [''] : []), ...tot.code]);
   }
   // An empty line between the imports, the objects and the rest.
@@ -428,12 +432,12 @@ function preparer(
     lieuPose = n;
   }
   if (importsPoses && ![lieuPose, tot?.n].includes(lieuImport)) {
-    if (lieuImport === place.n || (!programme.vide(lieuImport) && !suitUnImport(lieuImport))) {
+    if (
+      lieuImport === place.n ||
+      (!programme.vide(lieuImport) && !estSurImport(lignes, lieuImport))
+    ) {
       poser(lieuImport, ['']);
     }
-  }
-  function suitUnImport(n) {
-    return lignes.some((l) => l.de <= n && n <= l.a && estImport(l));
   }
   if (!place.auHaut && !place.vide) poser(place.n, corps);
 
@@ -615,19 +619,61 @@ function completerImport({ analyse, debuts, textes }, { noeud }, noms) {
   return [{ from: apres, insert: `${virgule ? '' : ','} ${noms.join(', ')}` }];
 }
 
+const estSurImport = (lignes, n) => lignes.some((l) => l.de <= n && n <= l.a && estImport(l));
+
+export function changementsImport(...demande) {
+  try {
+    return importerSeul(...demande);
+  } catch {
+    return null;
+  }
+}
+
+function importerSeul(texte, position, { module, nom }) {
+  const programme = lireProgramme(texte);
+  const { analyse, lignes, debuts } = programme;
+  const ligne = programme.ligneA(analyse.vers(position));
+  if (!ligne) return null;
+  // Below the statement, or in its block, the import would come too late.
+  const limite = (ligne.parents[0] ?? ligne).de;
+  const haut = lireHaut(programme);
+  const imports = haut.imports.filter((l) => l.a < limite);
+  const existant = imports.findLast((l) => peutRecevoir(l, module, analyse.lire));
+  let changements;
+  if (existant) changements = completerImport(programme, existant, [nom]);
+  else {
+    const n = imports.length > 0 ? imports.at(-1).a + 1 : haut.debut;
+    if (n > limite) return null;
+    const nouvelles = [`from ${module} import ${nom}`];
+    if (imports.length === 0 && n > 0 && !programme.vide(n - 1)) nouvelles.unshift('');
+    if (!programme.vide(n) && !estSurImport(lignes, n)) nouvelles.push('');
+    changements = [{ from: debuts[n], insert: `${nouvelles.join('\n')}\n` }];
+  }
+  const apres = lireProgramme(appliquer(texte, changements));
+  const juste =
+    apres.erreurs <= programme.erreurs &&
+    apres.retraitsFaux <= programme.retraitsFaux &&
+    nomDans(API, apres.analyse.portees, nom);
+  return juste ? changements : null;
+}
+
 // ---- The last word: the new program is read again.
 
-// The line is a statement of its block, with the indentation of Python, and the lines of
-// the program keep theirs.
-function estJuste(programme, texte, changements, { arrivee, corps, place }) {
-  if (arrivee === null) return false;
+function appliquer(texte, changements) {
   let nouveau = '';
   let fait = 0;
   for (const { from, to = from, insert } of changements) {
     nouveau += texte.slice(fait, from) + insert;
     fait = to;
   }
-  const apres = lireProgramme(nouveau + texte.slice(fait));
+  return nouveau + texte.slice(fait);
+}
+
+// The line is a statement of its block, with the indentation of Python, and the lines of
+// the program keep theirs.
+function estJuste(programme, texte, changements, { arrivee, corps, place }) {
+  if (arrivee === null) return false;
+  const apres = lireProgramme(appliquer(texte, changements));
   if (apres.erreurs > programme.erreurs || apres.retraitsFaux > programme.retraitsFaux) {
     return false;
   }
