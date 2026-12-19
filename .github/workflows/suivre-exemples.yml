@@ -9,8 +9,8 @@ name: Follow the examples
 # this workflow computes both again for the latest release, never older than the
 # pinned one, and, when either differs, opens a pull request on a branch named
 # after their content (chore/suivre-exemples-<sha256 prefix>), unless that
-# branch already exists. Older pull requests of this workflow still open are
-# closed as superseded.
+# branch already had one, open or closed. Older pull requests of this workflow
+# still open are closed as superseded.
 #
 # Every page is asked first, with its anchor: a page that does not answer or a
 # missing anchor fails the run and nothing is pushed. It may be a wiki not
@@ -156,20 +156,27 @@ jobs:
           gh auth setup-git
           empreinte=$(cat "$cible/exemples.json" "$cible/pages-exemples.json" | sha256sum | cut -c1-12)
           branche="chore/suivre-exemples-${empreinte}"
-          if git ls-remote --exit-code --heads origin "$branche" > /dev/null; then
-            echo "Branch $branche already exists: nothing to do."
-            exit 0
-          fi
-          id=$(gh api "users/${APP_SLUG}[bot]" --jq .id)
-          git config user.name "${APP_SLUG}[bot]"
-          git config user.email "${id}+${APP_SLUG}[bot]@users.noreply.github.com"
-          git switch -c "$branche"
-          git add "$cible/exemples.json" "$cible/pages-exemples.json"
           titre='fix(editor): follow the examples of the sample and their wiki pages'
-          git commit -m "$titre"
-          git push origin "$branche"
           # A body is limited to 65,536 characters: a long diff is cut.
-          git diff HEAD~1 -- "$cible" > "$RUNNER_TEMP/pages.diff"
+          git diff -- "$cible" > "$RUNNER_TEMP/pages.diff"
+          if git ls-remote --exit-code --heads origin "$branche" > /dev/null; then
+            # A fork may have a branch of the same name: its pull requests do not count.
+            deja=$(gh pr list --state all --limit 200 --head "$branche" --json isCrossRepository \
+              --jq 'map(select(.isCrossRepository | not)) | length')
+            if [ "$deja" -gt 0 ]; then
+              echo "Branch $branche already has a pull request: nothing to do."
+              exit 0
+            fi
+            echo "Branch $branche was pushed without a pull request: opening it."
+          else
+            id=$(gh api "users/${APP_SLUG}[bot]" --jq .id)
+            git config user.name "${APP_SLUG}[bot]"
+            git config user.email "${id}+${APP_SLUG}[bot]@users.noreply.github.com"
+            git switch -c "$branche"
+            git add "$cible/exemples.json" "$cible/pages-exemples.json"
+            git commit -m "$titre"
+            git push origin "$branche"
+          fi
           {
             cat <<MD
           Pins the examples of
@@ -192,9 +199,16 @@ jobs:
             --body-file "$RUNNER_TEMP/corps.md")
           numero=${url##*/}
           echo "Opened $url"
-          # The older pull requests of this workflow pin outdated files.
-          gh pr list --state open --json number,headRefName \
-            --jq ".[] | select(.headRefName | startswith(\"chore/suivre-exemples-\")) | select(.number != ${numero}) | .number" |
+          # The older pull requests of this workflow pin outdated files. Only its own:
+          # opened by the App, from this repository.
+          gh pr list --state open --limit 200 --json number,headRefName,isCrossRepository,author |
+            jq -r --arg auteur "app/${APP_SLUG}" --argjson numero "$numero" '.[]
+              | select(.headRefName | startswith("chore/suivre-exemples-"))
+              | select((.isCrossRepository | not) and .author.login == $auteur)
+              | select(.number != $numero)
+              | .number' |
             while read -r ancienne; do
-              gh pr close "$ancienne" --delete-branch --comment "Superseded by #${numero}."
+              if ! gh pr close "$ancienne" --delete-branch --comment "Superseded by #${numero}."; then
+                echo "::warning::Pull request #${ancienne} could not be closed: close it by hand."
+              fi
             done
