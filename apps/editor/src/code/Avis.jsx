@@ -5,7 +5,8 @@ import { TEXTES } from '../textes/fr.mjs';
 // until it is closed).
 const DUREE = 6000;
 
-// A short message under the header: { texte, erreur?, lien?, action?, persistant? }.
+// A short message under the header: { texte, erreur?, lien?, action?, persistant?,
+// libelleFermer? (null: no such button), annonceAilleurs? (another live region says it) }.
 export function Avis({ avis, onFermer }) {
   const champ = useRef(null);
   // The parent passes a new callback at each render, and it re-renders at each
@@ -31,7 +32,7 @@ export function Avis({ avis, onFermer }) {
   return (
     <div
       className={avis.erreur ? 'avis avis-erreur' : 'avis'}
-      role={avis.erreur ? 'alert' : 'status'}
+      role={avis.erreur ? 'alert' : avis.annonceAilleurs ? undefined : 'status'}
     >
       <p>{avis.texte}</p>
       {avis.lien && (
@@ -49,9 +50,11 @@ export function Avis({ avis, onFermer }) {
           {avis.action.libelle}
         </button>
       )}
-      <button type="button" className="bouton bouton-bordure" onClick={onFermer}>
-        {TEXTES.fermerMessage}
-      </button>
+      {avis.libelleFermer !== null && (
+        <button type="button" className="bouton bouton-bordure" onClick={onFermer}>
+          {avis.libelleFermer ?? TEXTES.fermerMessage}
+        </button>
+      )}
     </div>
   );
 }

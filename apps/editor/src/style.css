@@ -1872,6 +1872,120 @@ h2.section-titre {
   white-space: nowrap;
 }
 
+/* The dialog « Partager » and the deletion of a shared project (src/partage) */
+
+.dialogue:has(> .partage) {
+  width: min(520px, calc(100vw - 32px));
+}
+
+.partage > p {
+  margin: 0 0 12px;
+  line-height: 20px;
+}
+
+.partage-information {
+  color: var(--accent-texte);
+}
+
+.partage-lien {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.partage-lien .dialogue-champ {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+}
+
+.partage .partage-sous-titre {
+  margin-top: 20px;
+}
+
+.partage .partage-copies {
+  max-height: 30vh;
+}
+
+.partage-copie {
+  flex-wrap: wrap;
+  padding: 6px 8px 6px 12px;
+}
+
+.partage-copie-date {
+  flex: 1 1 180px;
+}
+
+.partage-copie .projet-ouvrir-date,
+.partage-case .projet-ouvrir-date {
+  display: block;
+}
+
+.partage .partage-echec,
+.partage-restes .partage-echec {
+  color: #8a1c1c;
+  font-weight: 500;
+}
+
+/* Always there, for what it announces; no room when it says nothing. */
+.partage-etat {
+  outline: none;
+}
+
+.partage > .partage-etat:empty {
+  margin: 0;
+}
+
+.partage .dialogue-actions {
+  flex-wrap: wrap;
+  margin-top: 20px;
+}
+
+.partage .partage-actions-ecartees {
+  justify-content: space-between;
+}
+
+.partage-restes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 12px;
+}
+
+.partage-restes .partage-etat {
+  flex: 1 1 200px;
+  margin: 0 0 12px;
+  line-height: 20px;
+}
+
+.partage-restes .partage-etat:empty {
+  margin: 0;
+}
+
+.partage-restes .bouton {
+  flex: none;
+  margin-bottom: 12px;
+}
+
+.partage-case {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--bordure);
+  border-radius: 6px;
+  line-height: 20px;
+  cursor: pointer;
+}
+
+.partage-case input {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 1px 0 0;
+  accent-color: var(--accent-texte);
+}
+
 /* « Préparer les cartes » (#preparer) */
 
 .application.preparer {

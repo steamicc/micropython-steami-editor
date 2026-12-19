@@ -77,6 +77,7 @@ put another content at that address.
 | `PORT`                                                        | `8080`                     | Listening port                                                                                                     |
 | `ORIGINES`                                                    | `https://python.steami.cc` | Allowed CORS origins, comma separated, no final `/`                                                                |
 | `ENTETE_IP`                                                   | `x-real-ip`                | Header that carries the client address (set by the gateway). Never `X-Forwarded-For`, which the client can provide |
+| `CREATIONS`                                                   | `ouvertes`                 | `fermees`: every creation is refused (507 `plein`); reads and deletions go on                                      |
 
 An error names the variable, never its value.
 
@@ -84,14 +85,15 @@ An error names the variable, never its value.
 
 The complete list of the lines that the service writes:
 
-| Line                                        | When                                                                                                                                                                        |
-| ------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ATTENTION : stockage en mémoire, …`        | Start with `STOCKAGE=memoire`: everything is lost at stop                                                                                                                   |
-| `service démarré, port <port>`              | The service listens                                                                                                                                                         |
-| `service arrêté`                            | Clean stop                                                                                                                                                                  |
-| `démarrage impossible : <reason>`           | Wrong configuration (name of the variable) or port already taken; the process ends with code 1                                                                              |
-| `stockage en panne : <operation>, <status>` | A call to the store failed. Operation: `creer`, `lire`, `remplacer`, `lister`. Status: HTTP status, `reseau`, `delai` (10 s), `reponse` (unusable), `seau absent`, `erreur` |
-| `erreur interne : <type>`                   | Any other failure while answering: only the type of the error                                                                                                               |
+| Line                                                     | When                                                                                                                                                                        |
+| -------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ATTENTION : stockage en mémoire, …`                     | Start with `STOCKAGE=memoire`: everything is lost at stop                                                                                                                   |
+| `service démarré, port <port>`                           | The service listens                                                                                                                                                         |
+| `service arrêté`                                         | Clean stop                                                                                                                                                                  |
+| `créations fermées : lectures et suppressions seulement` | `CREATIONS=fermees`, at the start                                                                                                                                           |
+| `démarrage impossible : <reason>`                        | Wrong configuration (name of the variable) or port already taken; the process ends with code 1                                                                              |
+| `stockage en panne : <operation>, <status>`              | A call to the store failed. Operation: `creer`, `lire`, `remplacer`, `lister`. Status: HTTP status, `reseau`, `delai` (10 s), `reponse` (unusable), `seau absent`, `erreur` |
+| `erreur interne : <type>`                                | Any other failure while answering: only the type of the error                                                                                                               |
 
 ## Run locally
 
@@ -152,7 +154,8 @@ Without the link nothing can be read or found.
 ## Opening the service
 
 Nothing below is done yet: each step needs an explicit agreement (account, spending, DNS). What is
-not verified yet is marked **to verify**. In this order:
+not verified yet is marked **to verify**. The editor is opened last, once the service has been tried and
+the information page is final. In this order:
 
 1. **Account and project** at Scaleway, in the region **Paris (`fr-par`)**. Create a dedicated
    project.
@@ -177,21 +180,66 @@ not verified yet is marked **to verify**. In this order:
    **0**, maximum **1** instance, concurrency **30** (the number of places of the service), the `S3_*`
    variables (secret key as a secret), `ORIGINES` left to its default.
 9. **Logs** kept **1 day**. What the platform adds to them on its own can only be checked once there
-   has been traffic: see step 14.
+   has been traffic: see step 13.
 10. **Client address**: **to verify** that the gateway sets `X-Real-IP` itself and replaces what the
     client sends (send a request with a forged `X-Real-IP` and check the address the service sees,
     for instance through the limits). Otherwise change `ENTETE_IP` or stop here.
 11. **DNS**: name `partage.steami.cc` towards the container, with its certificate. Check
     `GET https://partage.steami.cc/sante`.
-12. **Opinion of the DPO** on the processing (hosting in France, no account, no cookie, addresses
-    seen during a request) and on the privacy text of the editor.
-13. **Pin the service in the editor**: fill `apps/editor/epinglage/partage.json` (it comes with a
-    later pull request). Until then the feature stays off.
-14. **Trial**: create a link in the editor, open it in a private window, delete it with its token,
-    report-and-delete another with `supprimer.mjs`. Check the bucket. Then read the logs of the
-    platform, **to verify** what it writes on its own (requests, addresses, paths): the service itself
-    writes no address and no copy number. If the platform does, find out how to turn it off, or say
-    so in the privacy text.
-15. **Going back**: empty `apps/editor/epinglage/partage.json` (the editor offers the long link
-    again, nothing else changes), then scale the container to 0. Copies stay in the bucket until
-    they expire or are deleted; delete the bucket to erase them all.
+12. **Trial from a local build**, never from the public editor. Write a setting file outside the
+    repository, with the four fields of step 16, then, at the root of a clone after `npm ci`:
+
+    ```bash
+    PARTAGE_REGLAGE=/path/to/setting.json EDITEUR_SORTIE=dist-partage npm run build -w apps/editor
+    npm run preview -w apps/editor -- --outDir dist-partage
+    ```
+
+    Add the origin that the preview prints (`http://localhost:4173`) to the `ORIGINES` of the container,
+    **for this trial only**: `https://python.steami.cc,http://localhost:4173`. Create a link, open it in a
+    private window, delete it from the dialog, and remove another one with `supprimer.mjs`.
+
+13. **Check the bucket and the logs of the platform**. In the bucket: the copies, and an empty mark for
+    each deletion. In the logs, **to verify**: what the platform writes on its own (requests, addresses,
+    paths); the service itself writes no address and no copy number. The information page says that the
+    logs of the host can hold the IP address and the number of the copy, never the link nor the program:
+    if the real logs differ, turn off what is too much, or correct that sentence in
+    `apps/editor/src/partage/page.mjs`.
+14. **Remove the localhost origin** from `ORIGINES` (back to its default), and check that the local build
+    is refused.
+15. **Opinion of the DPO** on the processing (hosting in France, no account, no cookie, addresses
+    seen during a request) and on the **final** information page (`partage-et-donnees.html` of the local
+    build, with the corrections of step 13).
+16. **Pin the service in the editor**: fill `apps/editor/epinglage/partage.json`. Until then the
+    feature stays off. Its fields: `adresse`, the origin of the service from step 11 (for instance
+    `https://partage.steami.cc`: https, no final `/`, no path); `responsable`, the name of the data
+    controller, shown on the information page; `contact`, an e-mail address (or an https address)
+    for questions and deletion requests, shown there too; `joursJournaux`, how many days the
+    technical logs of the host are kept (a whole number from 1 to 365, from step 9). All four are
+    filled together (the build fails and names the empty one); all four `null` means closed. When it is
+    open, the build also emits the page `partage-et-donnees.html`.
+
+    Do it in a pull request whose squash title starts with `feat(editor):` or `fix(editor):`: merging it
+    releases and deploys the editor. A `chore` or a `docs` deploys nothing. Merge it **outside class
+    hours**.
+
+17. **Last check online**, right after the deployment: on <https://python.steami.cc>, create a link, open
+    it in a private window, delete it, and read the information page.
+
+## Going back
+
+Two ways, from the lighter one. Both outside class hours if it can wait.
+
+- **Stop only the creations**, when that is enough (cost, abuse): set `CREATIONS` to `fermees` in the
+  variables of the container, which needs neither a new image nor a pull request. Every creation is then
+  refused with 507 `plein`, and the editor offers the long link instead. The links already given still
+  open, and their copies can still be deleted.
+- **Close the sharing**: set the four fields of `apps/editor/epinglage/partage.json` back to `null`, in a pull request
+  with a `fix(editor):` title (step 16). The editor offers the long link again, but this also:
+  - stops the opening of the short links **already given**, in lessons for instance;
+  - hides the list of the copies and their deletion: nobody can delete a copy from the editor any more;
+  - removes the information page, and the contact with it, while the copies **stay stored** until they
+    expire (395 days at most after their last renewal) or are deleted.
+
+  So publish the contact somewhere else first (the wiki, for instance), and keep answering the deletion
+  requests with `supprimer.mjs`, which works without the container. Then scale the container to 0. To
+  erase all the copies at once, delete the bucket.

@@ -20,13 +20,24 @@ export const PREFIXE_FRAGMENT = 'projet=';
 // Longest fragment (in characters) offered as a link: beyond it, browsers,
 // mail clients and chats start to cut addresses.
 export const LIMITE_LIEN = 8000;
-// What a link may unpack to: a bomb of a few characters must not fill the memory.
+// What a link or a shared copy may unpack to: a bomb of a few characters must
+// not fill the memory. It is also the largest project JSON (UTF-8 bytes), the
+// same when sending and when opening.
 export const TAILLE_MAX_DECOMPRESSE = 1024 * 1024;
+// A short link of a shared copy: `#p=<slug>` (see partage/lien.mjs).
+export const PREFIXE_COURT = 'p=';
+
+const illisible = () => new ErreurPartage(TEXTES.lienIllisible, 'illisible');
+// A long link says the same for both: the editor makes none that is too large.
+const tropGrand = () => new ErreurPartage(TEXTES.lienIllisible, 'trop-grand');
+const nonPartageable = () => new ErreurPartage(TEXTES.lienTropLong, 'trop-grand');
 
 export class ErreurPartage extends Error {
-  constructor(message) {
+  // code: 'illisible' | 'trop-grand' | 'version'
+  constructor(message, code) {
     super(message);
     this.name = 'ErreurPartage';
+    this.code = code;
   }
 }
 
@@ -39,7 +50,7 @@ function versBase64Url(octets) {
 }
 
 function depuisBase64Url(texte) {
-  if (!/^[A-Za-z0-9_-]*={0,2}$/.test(texte)) throw new ErreurPartage(TEXTES.lienIllisible);
+  if (!/^[A-Za-z0-9_-]*={0,2}$/.test(texte)) throw illisible();
   const binaire = atob(texte.replace(/=+$/, '').replaceAll('-', '+').replaceAll('_', '/'));
   return Uint8Array.from(binaire, (c) => c.charCodeAt(0));
 }
@@ -54,7 +65,7 @@ async function passerPar(flux, octets, limite = Infinity) {
     total += value.length;
     if (total > limite) {
       lecteur.cancel().catch(() => {});
-      throw new ErreurPartage(TEXTES.lienIllisible);
+      throw tropGrand();
     }
     morceaux.push(value);
   }
@@ -67,19 +78,32 @@ async function passerPar(flux, octets, limite = Infinity) {
   return sortie;
 }
 
-export async function encoderPartage(projet) {
-  // A link the receiver would refuse is not made: same bounds as decoderPartage.
-  if (!projetPartageable(projet)) throw new ErreurPartage(TEXTES.lienTropLong);
-  const json = JSON.stringify({
-    v: 1,
-    nom: projet.nom,
-    fichiers: projet.fichiers.map((f) => [f.nom, f.contenu]),
-  });
-  const compresse = await passerPar(
-    new CompressionStream('deflate-raw'),
-    new TextEncoder().encode(json),
+// The compressed form of a project, shared by the long links (`#projet=`) and
+// the encrypted copies: deflate-raw of the JSON v1. It is refused here whatever
+// the receiver would refuse when opening: bounds on the JSON itself, in bytes
+// (accents, emoji and escaped line breaks weigh more than a character).
+export async function compresserProjet(projet) {
+  if (!projetPartageable(projet)) throw nonPartageable();
+  const json = new TextEncoder().encode(
+    JSON.stringify({
+      v: 1,
+      nom: projet.nom,
+      fichiers: projet.fichiers.map((f) => [f.nom, f.contenu]),
+    }),
   );
-  return PREFIXE_FRAGMENT + versBase64Url(compresse);
+  if (json.length > TAILLE_MAX_DECOMPRESSE) throw nonPartageable();
+  return passerPar(new CompressionStream('deflate-raw'), json);
+}
+
+export async function encoderPartage(projet) {
+  return PREFIXE_FRAGMENT + versBase64Url(await compresserProjet(projet));
+}
+
+// True for the fragment of any share link: `#projet=` (the project is in the
+// address) or `#p=` (a short link to an encrypted copy).
+export function estLien(hash) {
+  const brut = String(hash ?? '').replace(/^#/, '');
+  return brut.startsWith(PREFIXE_FRAGMENT) || brut.startsWith(PREFIXE_COURT);
 }
 
 // The fragment of an address (`#projet=...` or `projet=...`), or null when it
@@ -89,10 +113,10 @@ export function fragmentDeLien(hash) {
   return brut.startsWith(PREFIXE_FRAGMENT) ? brut : null;
 }
 
+// Null when the list is malformed; raises ErreurPartage when it is too large.
 function fichiersValides(fichiers) {
-  if (!Array.isArray(fichiers) || fichiers.length === 0 || fichiers.length > NB_MAX_FICHIERS) {
-    return null;
-  }
+  if (!Array.isArray(fichiers) || fichiers.length === 0) return null;
+  if (fichiers.length > NB_MAX_FICHIERS) throw tropGrand();
   const sortie = [];
   // boot.py is left out (see estDemarrage), and listed: the rest still opens.
   const ignores = [];
@@ -107,7 +131,7 @@ function fichiersValides(fichiers) {
     if (!nomValide || vus.has(f[0].toLowerCase())) return null;
     vus.add(f[0].toLowerCase());
     total += f[1].length;
-    if (total > TAILLE_MAX_PROJET) return null;
+    if (total > TAILLE_MAX_PROJET) throw tropGrand();
     if (estDemarrage(f[0])) ignores.push(f[0]);
     else sortie.push({ nom: f[0], contenu: f[1] });
   }
@@ -115,34 +139,45 @@ function fichiersValides(fichiers) {
   return { fichiers: avecMain(sortie), ignores };
 }
 
-export async function decoderPartage(fragment) {
-  const brut = String(fragment ?? '').replace(/^#/, '');
-  if (!brut.startsWith(PREFIXE_FRAGMENT)) throw new ErreurPartage(TEXTES.lienIllisible);
-  // The editor never makes a link longer than the limit: a longer one was made
-  // by hand, and is not worth unpacking.
-  if (brut.length > 2 * LIMITE_LIEN) throw new ErreurPartage(TEXTES.lienIllisible);
+// Reads a compressed project: { nom, fichiers, ignores }. The size is bounded
+// while unpacking, not after. Raises ErreurPartage.
+export async function lireProjetCompresse(octets) {
   let donnees;
   try {
-    const compresse = depuisBase64Url(brut.slice(PREFIXE_FRAGMENT.length));
-    const octets = await passerPar(
+    const clair = await passerPar(
       new DecompressionStream('deflate-raw'),
-      compresse,
+      octets,
       TAILLE_MAX_DECOMPRESSE,
     );
-    donnees = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(octets));
-  } catch {
-    throw new ErreurPartage(TEXTES.lienIllisible);
+    donnees = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(clair));
+  } catch (e) {
+    throw e instanceof ErreurPartage ? e : illisible();
   }
   if (!donnees || typeof donnees !== 'object' || typeof donnees.v !== 'number') {
-    throw new ErreurPartage(TEXTES.lienIllisible);
+    throw illisible();
   }
-  if (donnees.v !== 1) throw new ErreurPartage(TEXTES.lienVersionInconnue);
+  if (donnees.v !== 1) throw new ErreurPartage(TEXTES.lienVersionInconnue, 'version');
   const valides = fichiersValides(donnees.fichiers);
   const nom = typeof donnees.nom === 'string' ? donnees.nom.trim() : null;
   if (nom === null || nom.length > LONGUEUR_MAX_NOM || !valides) {
-    throw new ErreurPartage(TEXTES.lienIllisible);
+    throw illisible();
   }
   return { nom: nom || TEXTES.projetSansNom, ...valides };
+}
+
+export async function decoderPartage(fragment) {
+  const brut = String(fragment ?? '').replace(/^#/, '');
+  if (!brut.startsWith(PREFIXE_FRAGMENT)) throw illisible();
+  // The editor never makes a link longer than the limit: a longer one was made
+  // by hand, and is not worth unpacking.
+  if (brut.length > 2 * LIMITE_LIEN) throw illisible();
+  let compresse;
+  try {
+    compresse = depuisBase64Url(brut.slice(PREFIXE_FRAGMENT.length));
+  } catch {
+    throw illisible();
+  }
+  return lireProjetCompresse(compresse);
 }
 
 // Removes the fragment from the address bar, without reloading or adding to

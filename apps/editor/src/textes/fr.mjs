@@ -546,6 +546,118 @@ export const TEXTES = {
   lienCopie: 'Lien copié dans le presse-papiers.',
   lienACopier: 'Le lien n’a pas pu être copié automatiquement : le copier à la main (Ctrl+C).',
   lienChamp: 'Lien de partage',
+  // Sharing by a short link to an encrypted copy (src/partage).
+  partage: {
+    titre: (nom) => `Partager « ${nom} »`,
+    principe:
+      'Une copie du projet est chiffrée dans ce navigateur, puis envoyée. Le service qui la garde ne peut pas la lire.',
+    precaution:
+      'Toute personne qui a le lien peut ouvrir la copie et transmettre le lien. Ne pas y mettre de mot de passe ni de nom de famille.',
+    duree: 'La copie est gardée au moins un an après sa dernière ouverture.',
+    information: 'Partage et données',
+    creer: 'Créer le lien',
+    envoi:
+      'Chiffrement et envoi de la copie… Fermer cette fenêtre n’arrête pas l’envoi : le lien sera dans la liste des copies de ce projet.',
+    copies: 'Copies déjà créées pour ce projet',
+    copieFigee: 'Copie figée à cette date',
+    copieEnAttente: 'Envoi non confirmé : réessayer remplace cette copie par un nouveau lien',
+    attenteEnPage: 'Cette ligne disparaîtra avec cette page',
+    // Kept in the memory of the page only.
+    copieEnPage: 'Le lien disparaîtra avec cette page : le copier maintenant',
+    copierLien: 'Copier le lien',
+    // The name of a button of the list: what it says, then the copy.
+    boutonDeCopie: (action, date) => `${action}, copie du ${date}`,
+    lien: 'Lien de la copie',
+    copier: 'Copier',
+    figee: 'Copie figée : les modifications suivantes n’y seront pas.',
+    pourSupprimer:
+      'Pour la supprimer plus tard, revenir ici avec ce navigateur : un lien perdu ne peut pas être retrouvé.',
+    nonGardee:
+      'Ce navigateur refuse de garder le lien : le copier maintenant. Dès que cette page sera fermée ou rechargée, il ne pourra plus être retrouvé, et la copie ne pourra plus être supprimée.',
+    supprimerCopie: 'Supprimer cette copie',
+    suppression: 'Suppression de la copie…',
+    supprimee: 'Copie supprimée : son lien ne s’ouvre plus.',
+    nonSupprimee:
+      'La copie n’a pas pu être supprimée : son lien peut encore s’ouvrir. Réessayer plus tard dans cette fenêtre.',
+    // By code of a failed sending.
+    echecs: {
+      panne:
+        'Le service de partage ne répond pas : l’envoi de la copie n’a pas pu être confirmé. Le projet est intact.',
+      trop: 'Le service de partage reçoit trop de demandes pour le moment : il a refusé cet envoi. Le projet est intact.',
+      plein: 'Le service de partage est plein : il a refusé cet envoi. Le projet est intact.',
+      supprimee:
+        'Cette copie a été supprimée entre-temps : créer un nouveau lien. Le projet est intact.',
+      'trop-grand':
+        'Ce projet est trop long pour être partagé par un lien. Utiliser « Enregistrer » pour l’envoyer sous forme de fichier.',
+      echec:
+        'Ce navigateur n’a pas pu préparer la copie : rien n’a été envoyé. Le projet est intact.',
+    },
+    lienLong: (signes) =>
+      `En attendant, le projet peut tenir en entier dans un lien long (environ ${signes} caractères). Ce lien n’envoie rien au service, ne peut pas être supprimé, et certaines messageries le coupent.`,
+    sansLienLong:
+      'Le projet est trop long pour tenir en entier dans un lien. En attendant, « Enregistrer » permet de le transmettre sous forme de fichier.',
+    copierLienLong: 'Copier le lien long',
+    // Deleting a project that has copies.
+    supprimerTitre: (nom) => `Supprimer « ${nom} » ?`,
+    supprimerMessage: (enLigne, attente) => {
+      const copies = enLigne > 0 && `${enLigne} ${enLigne > 1 ? 'copies' : 'copie'} en ligne`;
+      const envois =
+        attente > 0 &&
+        `${attente} ${attente > 1 ? 'copies dont l’envoi n’est pas confirmé' : 'copie dont l’envoi n’est pas confirmé'}`;
+      return `Ce projet sera effacé de ce navigateur. Il a ${[copies, envois].filter(Boolean).join(' et ')}.`;
+    },
+    supprimerAussi: 'Supprimer aussi les copies en ligne',
+    supprimerAussiAide:
+      'Les liens déjà donnés ne s’ouvriront plus. Sans cette case, ils continuent de marcher, mais ne pourront plus être supprimés depuis ce navigateur.',
+    suppressionCopies: 'Suppression des copies en ligne…',
+    copiesSupprimees: 'Les copies en ligne ont été supprimées.',
+    // A failure just after a deletion, then at each opening of the list.
+    // enPage: the browser could not record them, only this page knows them.
+    copiesRestantesEchec: (n, enPage = false) => {
+      const constat =
+        n > 1
+          ? `${n} copies n’ont pas pu être supprimées : leurs liens peuvent encore s’ouvrir.`
+          : '1 copie n’a pas pu être supprimée : son lien peut encore s’ouvrir.';
+      const suite = enPage
+        ? 'Réessayer ici avant de fermer cette page : ensuite, ce ne sera plus possible.'
+        : 'Réessayer ici, maintenant ou plus tard.';
+      return `Le projet est effacé, mais ${constat} ${suite}`;
+    },
+    copiesRestantes: (n) =>
+      n > 1
+        ? `${n} copies de projets supprimés peuvent encore être en ligne.`
+        : '1 copie d’un projet supprimé peut encore être en ligne.',
+    copiesNonOubliees:
+      'Le projet est effacé et ses copies restent en ligne, mais ce navigateur n’a pas pu effacer leurs liens de sa mémoire.',
+    reessayerSuppression: 'Réessayer de supprimer',
+    // Opening a short link, under the header. The link is still in the address
+    // when the text says so.
+    ouverture: {
+      enCours: 'Ouverture du projet partagé…',
+      erreurs: {
+        reseau:
+          'Pas de réseau : le projet partagé n’a pas pu être lu. Le lien est toujours dans l’adresse.',
+        panne:
+          'Le service de partage ne répond pas : le projet partagé n’a pas pu être lu. Le lien est toujours dans l’adresse.',
+        trop: 'Le service de partage reçoit trop de demandes pour le moment : le projet partagé n’a pas pu être lu. Le lien est toujours dans l’adresse.',
+        annule:
+          'Le projet partagé n’a pas été ouvert : le projet affiché est resté en place. Le lien est toujours dans l’adresse.',
+        echec:
+          'Le projet partagé n’a pas pu être ouvert à cet instant. Le lien est toujours dans l’adresse.',
+        desactive:
+          'L’ouverture des liens courts n’est pas disponible pour le moment : le projet partagé n’a pas été ouvert. Le lien est toujours dans l’adresse.',
+        supprimee: 'Cette copie a été supprimée. Le dernier projet est affiché à la place.',
+        introuvable:
+          'Copie introuvable : elle a expiré, ou le lien a été mal recopié. Le dernier projet est affiché à la place.',
+        incomplet: 'Lien incomplet : il manque la fin de l’adresse. Le recopier en entier.',
+        'trop-grand': 'Cette copie est trop volumineuse pour être ouverte.',
+        illisible:
+          'Copie illisible : son contenu est abîmé. Le dernier projet est affiché à la place.',
+        version:
+          'Cette copie a été créée par une version plus récente de l’éditeur : elle ne peut pas être ouverte ici. Le dernier projet est affiché à la place.',
+      },
+    },
+  },
   fichierNonReconnu:
     'Fichier non reconnu : choisir un fichier .py, .txt, .json ou .csv, ou un fichier .zip enregistré depuis cet éditeur.',
   fichierRefuse: (nom, raison) => `Fichier « ${nom} » non ajouté. ${raison}`,

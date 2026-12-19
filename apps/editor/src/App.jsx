@@ -47,6 +47,7 @@ import { PanneauExemples } from './exemples/PanneauExemples.jsx';
 import { useExemples } from './exemples/useExemples.js';
 import { erreurExpliquee } from './erreurs/explications.mjs';
 import { conseilDejaVu, marquerConseilVu } from './projet/conseil.mjs';
+import { useOuverture } from './partage/useOuverture.js';
 import { FICHIER_PRINCIPAL } from './projet/projet.mjs';
 import { useProjet } from './projet/useProjet.js';
 import { Preparer, peutQuitterPreparer, usePreparationEnCours } from './preparer/Preparer.jsx';
@@ -320,17 +321,31 @@ function VueEditeur({ etatProjet, vus, onVus }) {
     }[info.type]?.();
     return texte ? { texte, persistant: true } : null;
   }, [info]);
+  const ouverture = useOuverture({
+    pret: Boolean(projet),
+    actionsProjet,
+    onAvis: setAvis,
+  });
+  const avisOuverture = ouverture.avis && {
+    ...ouverture.avis,
+    action: ouverture.reessayer && {
+      libelle: TEXTES.reessayer,
+      executer: () => fermerMessage(ouverture.reessayer),
+    },
+  };
   // One message at a time, in this order; closing one only marks that one as
   // seen, so the next shows.
   const quiParle = avis
     ? 'avis'
-    : info && infoVue !== info && avisInfo
-      ? 'info'
-      : !lienVu && avisLien
-        ? 'lien'
-        : exemples.introuvable
-          ? 'exemple'
-          : null;
+    : avisOuverture
+      ? 'ouverture'
+      : info && infoVue !== info && avisInfo
+        ? 'info'
+        : !lienVu && avisLien
+          ? 'lien'
+          : exemples.introuvable
+            ? 'exemple'
+            : null;
   // It names the Exemples tab: the way to it when its panel is hidden.
   const avisIntrouvable = {
     texte: TEXTES.exempleAdresse,
@@ -346,7 +361,9 @@ function VueEditeur({ etatProjet, vus, onVus }) {
         },
   };
   const avisAffiche =
-    { avis, info: avisInfo, lien: avisLien, exemple: avisIntrouvable }[quiParle] ?? null;
+    { avis, ouverture: avisOuverture, info: avisInfo, lien: avisLien, exemple: avisIntrouvable }[
+      quiParle
+    ] ?? null;
   // Below the header, a single message: the others wait until it is closed.
   const message = messageAffiche({
     avis: Boolean(quiParle),
@@ -373,6 +390,10 @@ function VueEditeur({ etatProjet, vus, onVus }) {
       }
     }
   }
+  // « Annuler » goes away when the shared project opens.
+  useEffect(() => {
+    if (ouverture.phase === 'ouverture') reprendreFocus();
+  }, [ouverture.phase]);
   useEffect(() => {
     if (!idProjet) return undefined;
     reprendreFocus();
@@ -681,12 +702,18 @@ function VueEditeur({ etatProjet, vus, onVus }) {
           />
         }
       />
+      {ouverture.annonce !== null && (
+        <p className="sr-seul" role="status">
+          {ouverture.annonce}
+        </p>
+      )}
       {message === 'avis' && (
         <Avis
           avis={avisAffiche}
           onFermer={() =>
             fermerMessage(() => {
               if (quiParle === 'avis') setAvis(null);
+              else if (quiParle === 'ouverture') ouverture.fermer();
               else if (quiParle === 'info') setInfoVue(info);
               else if (quiParle === 'exemple') exemples.onIntrouvableVu();
               else setLienVu(true);

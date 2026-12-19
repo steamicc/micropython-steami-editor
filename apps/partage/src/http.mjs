@@ -58,6 +58,7 @@ export function creerServeur({
   limites,
   origines,
   enteteIp,
+  creationsFermees = false,
   places = creerPlaces(),
   inactivite = INACTIVITE,
   attenteCompte = ATTENTE_COMPTE,
@@ -126,6 +127,8 @@ export function creerServeur({
   }
 
   async function ranger(requete, reponse, id) {
+    // Stopped by hand (CREATIONS=fermees): the editor then offers the long link.
+    if (creationsFermees) return { code: 507, erreur: 'plein' };
     const empreinte = requete.headers['x-empreinte-jeton'] ?? '';
     if (!/^[0-9a-f]{64}$/.test(empreinte)) return { code: 400 };
     if (Number(requete.headers['content-length']) > TAILLE_MAX) return { code: 413 };

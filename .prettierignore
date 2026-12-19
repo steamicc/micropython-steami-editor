@@ -3,5 +3,6 @@ package-lock.json
 **/vendor/
 CHANGELOG.md
 apps/editor/dist/
+apps/editor/dist-partage/
 apps/editor/test-results/
 apps/editor/playwright-report/

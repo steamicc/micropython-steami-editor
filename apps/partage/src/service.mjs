@@ -78,12 +78,20 @@ export async function compterChaqueJour({ periode = JOUR, ...options }) {
 }
 
 // Starts the service; returns the function that stops it.
-export async function demarrer({ port, origines, enteteIp, s3 }, journal) {
+export async function demarrer({ port, origines, enteteIp, creationsFermees, s3 }, journal) {
   if (!s3) journal('ATTENTION : stockage en mémoire, tout est perdu à l’arrêt (développement)');
+  if (creationsFermees) journal('créations fermées : lectures et suppressions seulement');
   const stockage = surveiller(s3 ? creerStockageS3(s3) : creerStockageMemoire(), journal);
   const limites = creerLimites();
   const copies = creerCopies({ stockage });
-  const serveur = creerServeur({ copies, limites, origines, enteteIp, journal });
+  const serveur = creerServeur({
+    copies,
+    limites,
+    origines,
+    enteteIp,
+    creationsFermees,
+    journal,
+  });
   serveur.listen(port);
   await once(serveur, 'listening');
   journal(`service démarré, port ${serveur.address().port}`);

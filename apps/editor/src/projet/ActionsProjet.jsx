@@ -12,6 +12,13 @@ import {
 import { dateRelative } from './dateRelative.mjs';
 import { encoderPartage, ErreurPartage, LIMITE_LIEN, lireLienDeAdresse } from './partage.mjs';
 import { Modale } from '../code/Dialogues.jsx';
+import {
+  CopiesRestantes,
+  DialoguePartage,
+  DialogueSuppression,
+  partage,
+  useCopiesSupprimees,
+} from '../partage/DialoguePartage.jsx';
 import { telechargerOctets } from '../telechargement.mjs';
 
 // Downloads the project: main.py alone as a .py, otherwise a .zip.
@@ -79,6 +86,9 @@ function ListeProjets({
   const [refus, setRefus] = useState(null);
   // One row at a time asks for a confirmation.
   const [confirmation, setConfirmation] = useState(null);
+  // A project shared by short links asks in a dialog of its own: { id, nom, bilan }.
+  const [partages, setPartages] = useState(null);
+  const copies = useCopiesSupprimees();
   const champ = useRef(null);
   const titre = useRef(null);
 
@@ -96,9 +106,16 @@ function ListeProjets({
     requestAnimationFrame(() => document.getElementById(idSupprimer(id))?.focus());
   }
 
-  async function supprimer(id) {
+  async function demander(id) {
+    const bilan = partage && (await copies.bilan(id));
+    if (bilan) setPartages({ id, nom: projets.find((p) => p.id === id).nom, bilan });
+    else setConfirmation(id);
+  }
+
+  async function supprimer(id, avecCopies = false) {
     setRefus(null);
     setConfirmation(null);
+    setPartages(null);
     let resultat;
     try {
       resultat = await supprimerProjet(id);
@@ -106,6 +123,7 @@ function ListeProjets({
       resultat = 'occupe';
     }
     if (resultat !== 'ok') setRefus(REFUS_SUPPRESSION[resultat] ?? TEXTES.operationEchouee);
+    else copies.apres(id, avecCopies);
     setProjets(await listerProjets());
     // The row is gone: the focus goes to the heading of the list.
     titre.current?.focus();
@@ -132,7 +150,7 @@ function ListeProjets({
                   affiche={p.id === idAffiche}
                   confirmation={confirmation === p.id}
                   onOuvrir={onChoisir}
-                  onDemander={setConfirmation}
+                  onDemander={demander}
                   onAnnuler={() => annuler(p.id)}
                   onSupprimer={supprimer}
                 />
@@ -143,6 +161,15 @@ function ListeProjets({
             <p className="dialogue-erreur" role="alert">
               {refus}
             </p>
+          )}
+          <CopiesRestantes restes={copies.restes} onReessayer={copies.reessayer} />
+          {partages && (
+            <DialogueSuppression
+              nom={partages.nom}
+              bilan={partages.bilan}
+              onSupprimer={(avecCopies) => supprimer(partages.id, avecCopies)}
+              onFermer={() => setPartages(null)}
+            />
           )}
           <div className="projets-fichier">
             <button
@@ -231,8 +258,9 @@ function DialogueQuitter({ onTelecharger, onQuitter, onContinuer, onAnnuler }) {
 // A change of project never overwrites the current one: the controller opens
 // another project, and refuses ('bloque') to leave one whose work is not saved
 // until the student has chosen. ref.ouvrir({ nom, fichiers }, apres) opens a
-// new project made elsewhere (a file of the board, an example) by the same way, and
-// ref.rouvrir(id, apres) one of the browser.
+// new project made elsewhere (a file of the board, an example, a shared copy) by the
+// same way: { siEchec, siAnnule } tell that it did not, an aborted `signal` gives it up.
+// ref.rouvrir(id, apres) opens one of the browser.
 export function ActionsProjet({
   projet,
   ouvrirProjet,
@@ -244,22 +272,36 @@ export function ActionsProjet({
   ref,
 }) {
   const [liste, setListe] = useState(false);
-  const [quitter, setQuitter] = useState(null); // { action, apres }
+  const [quitter, setQuitter] = useState(null); // { action, apres, suites }
+  const [partageOuvert, setPartageOuvert] = useState(false);
 
-  async function changer(action, apres, { siOccupe, siAnnule } = {}) {
+  const echouer = () => onAvis({ texte: TEXTES.operationEchouee, erreur: true });
+
+  // suites: { siOccupe, siAnnule, siEchec, signal }.
+  async function changer(action, apres, suites = {}) {
+    const { siOccupe, siEchec = echouer, signal } = suites;
     try {
       const resultat = await action({});
       if (resultat === 'bloque') {
-        setQuitter({ action, apres, siAnnule });
+        if (!signal?.aborted) setQuitter({ action, apres, suites });
         return;
       }
       if (resultat === 'absent') onAvis({ texte: TEXTES.projetIntrouvable, erreur: true });
       else if (resultat === 'occupe') siOccupe?.();
       else if (resultat === 'ok') apres?.();
     } catch {
-      onAvis({ texte: TEXTES.operationEchouee, erreur: true });
+      siEchec();
     }
   }
+
+  // The question goes with what it was asked for (another link came meanwhile).
+  const signalQuitter = quitter?.suites.signal;
+  useEffect(() => {
+    if (!signalQuitter) return undefined;
+    const oublier = () => setQuitter(null);
+    signalQuitter.addEventListener('abort', oublier);
+    return () => signalQuitter.removeEventListener('abort', oublier);
+  }, [signalQuitter]);
 
   // A link pasted in the address bar of an open tab only changes the fragment:
   // it goes the same way as at load, and opens a new project.
@@ -270,10 +312,14 @@ export function ActionsProjet({
   useImperativeHandle(
     ref,
     () => ({
-      ouvrir(nouveau, apres) {
+      ouvrir(nouveau, apres, { signal, siAnnule, siEchec } = {}) {
         const { changer: aller, onAvis: dire, creerEtOuvrir: creer } = dernier.current;
-        return aller((options) => creer(nouveau, options), apres, {
-          siOccupe: () => dire({ texte: TEXTES.operationEchouee, erreur: true }),
+        const echec = siEchec ?? (() => dire({ texte: TEXTES.operationEchouee, erreur: true }));
+        return aller((options) => (signal?.aborted ? 'perime' : creer(nouveau, options)), apres, {
+          siOccupe: echec,
+          siEchec: echec,
+          siAnnule,
+          signal,
         });
       },
       rouvrir(id, apres) {
@@ -307,13 +353,15 @@ export function ActionsProjet({
   }, []);
 
   async function quitterVraiment() {
-    const { action, apres } = quitter;
+    const { action, apres, suites } = quitter;
+    const { siOccupe, siEchec = echouer } = suites;
     setQuitter(null);
     try {
       const resultat = await action({ quitterSansEnregistrer: true });
       if (resultat === 'ok') apres?.();
+      else if (resultat === 'occupe') siOccupe?.();
     } catch {
-      onAvis({ texte: TEXTES.operationEchouee, erreur: true });
+      siEchec();
     }
   }
 
@@ -425,7 +473,7 @@ export function ActionsProjet({
           icone="partager"
           nom={TEXTES.partagerLien}
           disabled={sansProjet}
-          onClick={partager}
+          onClick={partage ? () => setPartageOuvert(true) : partager}
         />
       </nav>
       {liste && (
@@ -441,13 +489,21 @@ export function ActionsProjet({
           onFermer={() => setListe(false)}
         />
       )}
+      {partageOuvert && projet && (
+        <DialoguePartage
+          key={projet.id}
+          projet={projet}
+          onEnregistrer={() => telecharger(projet)}
+          onFermer={() => setPartageOuvert(false)}
+        />
+      )}
       {quitter && (
         <DialogueQuitter
           onTelecharger={() => telecharger(projet)}
           onContinuer={quitterVraiment}
           onQuitter={quitterVraiment}
           onAnnuler={() => {
-            quitter.siAnnule?.();
+            quitter.suites.siAnnule?.();
             setQuitter(null);
           }}
         />

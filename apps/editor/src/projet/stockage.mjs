@@ -4,15 +4,14 @@ import { wrap } from 'idb';
 export const NOM_BASE = 'steami-editeur';
 export const NOM_MAGASIN = 'projets';
 
-// `delai` (ms) bounds the opening: a base blocked by another connection
-// (event 'blocked') would otherwise leave the editor loading forever.
-export async function ouvrirStockage(indexedDB = globalThis.indexedDB, delai = 10_000) {
+// Opens the version 1 of a base. `delai` (ms) bounds the opening: a base blocked
+// by another connection (event 'blocked') would otherwise leave the caller
+// waiting forever.
+export async function ouvrirBase(indexedDB, nom, creerMagasins, delai) {
   // idb's openDB() always uses the global indexedDB, so open by hand (to accept
   // another factory, such as fake-indexeddb) and let idb wrap the request.
-  const requete = indexedDB.open(NOM_BASE, 1);
-  requete.addEventListener('upgradeneeded', () => {
-    requete.result.createObjectStore(NOM_MAGASIN, { keyPath: 'id' });
-  });
+  const requete = indexedDB.open(nom, 1);
+  requete.addEventListener('upgradeneeded', () => creerMagasins(requete.result));
   let minuteur;
   const trop = new Promise((_, rejeter) => {
     minuteur = setTimeout(() => rejeter(new Error('IndexedDB open timed out')), delai);
@@ -34,6 +33,16 @@ export async function ouvrirStockage(indexedDB = globalThis.indexedDB, delai = 1
   }
   // A newer version of the schema is being opened elsewhere: let it through.
   base.addEventListener('versionchange', () => base.close());
+  return base;
+}
+
+export async function ouvrirStockage(indexedDB = globalThis.indexedDB, delai = 10_000) {
+  const base = await ouvrirBase(
+    indexedDB,
+    NOM_BASE,
+    (b) => b.createObjectStore(NOM_MAGASIN, { keyPath: 'id' }),
+    delai,
+  );
   return {
     async lister() {
       const tous = await base.getAll(NOM_MAGASIN);

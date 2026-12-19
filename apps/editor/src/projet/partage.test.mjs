@@ -2,12 +2,15 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { TEXTES } from '../textes/fr.mjs';
 import {
+  compresserProjet,
   decoderPartage,
   encoderPartage,
   ErreurPartage,
+  estLien,
   fragmentDeLien,
   LIMITE_LIEN,
   lireLienDeAdresse,
+  lireProjetCompresse,
   retirerFragment,
 } from './partage.mjs';
 
@@ -277,4 +280,94 @@ test('no link is made for a project the receiver would refuse', async () => {
   await assert.rejects(encoderPartage({ ...projet, nom: 'n'.repeat(101) }), ErreurPartage);
   const gros = { ...projet, fichiers: [{ nom: 'main.py', contenu: 'a'.repeat(1024 * 1024 + 1) }] };
   await assert.rejects(encoderPartage(gros), ErreurPartage);
+});
+
+const unFichier = (contenu) => ({
+  ...projet,
+  fichiers: [{ nom: 'main.py', contenu }],
+});
+
+test('a project is read back as sent, or refused when sending, never accepted then unreadable', async () => {
+  const cas = {
+    'ASCII in short lines': 'x=1\n'.repeat(225_225),
+    accents: 'é'.repeat(600_000),
+    'one megabyte of a': 'a'.repeat(1_048_576),
+  };
+  for (const [nom, contenu] of Object.entries(cas)) {
+    let octets;
+    try {
+      octets = await compresserProjet(unFichier(contenu));
+    } catch (e) {
+      assert.ok(e instanceof ErreurPartage, nom);
+      assert.equal(e.message, TEXTES.lienTropLong, nom);
+      continue;
+    }
+    const lu = await lireProjetCompresse(octets);
+    assert.equal(lu.fichiers[0].contenu, contenu, nom);
+  }
+});
+
+test('the 1 048 576 bytes of the JSON are the limit, in bytes, when sending', async () => {
+  const gabarit = (n) => unFichier('a'.repeat(n));
+  const taille = (p) =>
+    new TextEncoder().encode(
+      JSON.stringify({ v: 1, nom: p.nom, fichiers: p.fichiers.map((f) => [f.nom, f.contenu]) }),
+    ).length;
+  const vide = taille(gabarit(0));
+  const lu = await lireProjetCompresse(await compresserProjet(gabarit(1_048_576 - vide)));
+  assert.equal(lu.fichiers[0].contenu.length, 1_048_576 - vide);
+  await assert.rejects(compresserProjet(gabarit(1_048_576 - vide + 1)), ErreurPartage);
+  // Two bytes per character: half the characters are enough to be refused.
+  await assert.rejects(compresserProjet(unFichier('é'.repeat(524_288))), ErreurPartage);
+});
+
+test('lireProjetCompresse bounds the size while unpacking', async () => {
+  const bombe = Buffer.from(
+    await new Response(
+      new Blob([JSON.stringify({ v: 1, nom: 'x', fichiers: [['main.py', 'a'.repeat(20e6)]] })])
+        .stream()
+        .pipeThrough(new CompressionStream('deflate-raw')),
+    ).arrayBuffer(),
+  );
+  assert.ok(bombe.length < 100_000);
+  await assert.rejects(lireProjetCompresse(new Uint8Array(bombe)), illisible);
+  await assert.rejects(lireProjetCompresse(new Uint8Array([1, 2, 3])), illisible);
+});
+
+test('the refusals carry a code: unreadable, too large, newer version', async () => {
+  const octetsDe = async (objet) => {
+    const fragment = await comprimer(objet);
+    return new Uint8Array(Buffer.from(fragment.slice('projet='.length), 'base64url'));
+  };
+  const fichiers = (n, contenu = '') =>
+    Array.from({ length: n }, (_, i) => [i ? `f${i}.py` : 'main.py', contenu]);
+  for (const [objet, code] of [
+    [{ v: 1, nom: 'x', fichiers: fichiers(51) }, 'trop-grand'],
+    [{ v: 1, nom: 'x', fichiers: fichiers(2, 'a'.repeat(600 * 1024)) }, 'trop-grand'],
+    [{ v: 2, nom: 'x' }, 'version'],
+    [{ v: 1, nom: 'x', fichiers: [] }, 'illisible'],
+    [{ v: 1, nom: 'x', fichiers: [['../a.py', '']] }, 'illisible'],
+    [[1], 'illisible'],
+  ]) {
+    await assert.rejects(lireProjetCompresse(await octetsDe(objet)), { code });
+  }
+  await assert.rejects(lireProjetCompresse(new Uint8Array([1, 2, 3])), { code: 'illisible' });
+  await assert.rejects(compresserProjet(unFichier('é'.repeat(600_000))), { code: 'trop-grand' });
+});
+
+test('lireProjetCompresse gives name, files and the ignored boot.py', async () => {
+  const octets = await compresserProjet(projet);
+  const lu = await lireProjetCompresse(octets);
+  assert.deepEqual(lu, { nom: projet.nom, fichiers: projet.fichiers, ignores: [] });
+});
+
+test('estLien: #projet= and #p=, nothing else; lireLienDeAdresse leaves #p= alone', async () => {
+  assert.equal(estLien('#projet=abc'), true);
+  assert.equal(estLien('p=abc'), true);
+  assert.equal(estLien('#p=abc'), true);
+  for (const autre of ['#preparer', '#', '', undefined, '#pp=1'])
+    assert.equal(estLien(autre), false);
+  const { location, history, appels } = fauxAdresse('#p=abcdefghijklmnopqrstuv');
+  assert.equal(await lireLienDeAdresse(location, history), null);
+  assert.equal(appels.length, 0);
 });

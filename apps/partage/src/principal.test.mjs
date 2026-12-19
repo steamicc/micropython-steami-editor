@@ -77,6 +77,14 @@ test('memory store: whole path, quiet log, clean stop on SIGTERM', async (t) => 
   assert.match(lignes[2], /arrêté/);
 });
 
+test('CREATIONS=fermees reaches the server, and the log says it', async (t) => {
+  const service = await demarrer(t, { STOCKAGE: 'memoire', CREATIONS: 'fermees' });
+  await jusqua(service.pret);
+  assert.equal(await service.ranger(), 507);
+  assert.equal(await service.lire(), 404);
+  assert.match(service.sortie.texte, /créations fermées/);
+});
+
 test('s3 store that fails and names the object: 503, quiet log', async (t) => {
   let listes = 0;
   const s3 = http.createServer((requete, reponse) => {

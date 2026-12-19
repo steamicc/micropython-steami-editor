@@ -1,7 +1,7 @@
 // The catalogue of examples: search in the index, loading of the index and of
 // one example, and the `?exemple=` parameter of the address. Both files are
 // built by scripts/exemples.mjs into public/exemples/.
-import { fragmentDeLien } from '../projet/partage.mjs';
+import { estLien } from '../projet/partage.mjs';
 import { FICHIER_PRINCIPAL } from '../projet/projet.mjs';
 import { TEXTES } from '../textes/fr.mjs';
 
@@ -195,7 +195,7 @@ export function exempleDeLAdresse(location = globalThis.location) {
 // example can have, or null. A share link comes first: the example is ignored.
 export function exempleAOuvrir(location = globalThis.location) {
   const id = exempleDeLAdresse(location);
-  if (id === null || fragmentDeLien(location.hash)) return null;
+  if (id === null || estLien(location.hash)) return null;
   return ID_EXEMPLE.test(id) ? { id } : { introuvable: true };
 }
 
