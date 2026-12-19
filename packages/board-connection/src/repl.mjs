@@ -73,6 +73,8 @@ const NOM_FICHIER = /^[A-Za-z0-9_][A-Za-z0-9_.-]*$/;
 // Chemins acceptés pour les fichiers de la carte : absolus, sous /flash,
 // segments simples (pas de « .. », pas de guillemet ni d'espace).
 const CHEMIN_FLASH = /^\/flash(?:\/[A-Za-z0-9_.-]+)*$/;
+// Dossier des bibliothèques, dans le sys.path par défaut de la carte.
+const DOSSIER_LIB = '/flash/lib';
 const DOSSIERS_RELATIFS = new Set(['.', '..']);
 
 // Tri par point de code (pas par unité UTF-16).
@@ -287,6 +289,11 @@ _ecrire()
 del _ecrire
 `;
 
+// Dans codePreparation, pour un fichier de /flash/lib.
+const CREATION_LIB = `    if not existe('${DOSSIER_LIB}'):
+        os.mkdir('${DOSSIER_LIB}')
+`;
+
 // Remplacement d'un fichier en quatre commandes, qui laissent toujours une
 // copie complète sur la carte (le FAT de /flash refuse de renommer vers un
 // fichier existant) : « chemin » -> « chemin.steami-bak », « chemin.steami-tmp » ->
@@ -294,6 +301,7 @@ del _ecrire
 // Avant l'écriture : reprend une coupure survenue entre les deux renommages
 // (« chemin.steami-bak » sans « chemin » : on le remet), retire un « chemin.steami-bak »
 // périmé (« chemin » est alors complet) et un « chemin.steami-tmp » interrompu.
+// Pour un fichier de /flash/lib, crée d'abord ce dossier s'il manque.
 const codePreparation = (cible) => `def _preparer():
     import os
     def existe(p):
@@ -302,7 +310,7 @@ const codePreparation = (cible) => `def _preparer():
             return True
         except OSError:
             return False
-    if existe('${cible}.steami-bak'):
+${cible.startsWith(`${DOSSIER_LIB}/`) ? CREATION_LIB : ''}    if existe('${cible}.steami-bak'):
         if existe('${cible}'):
             os.remove('${cible}.steami-bak')
         else:
@@ -346,6 +354,31 @@ const codeSuppression = (chemin) => `def _supprimer():
     os.remove('${chemin}')
 _supprimer()
 del _supprimer
+`;
+
+// Empreintes sha256 de fichiers de /flash/lib (noms vérifiés), null pour un
+// fichier absent. Lecture par petits blocs dans un tampon réutilisé : la carte
+// a peu de mémoire.
+const codeEmpreintes = (noms) => `def _empreintes():
+    import hashlib, binascii, json
+    tampon = bytearray(512)
+    vue = memoryview(tampon)
+    r = {}
+    for nom in ${JSON.stringify(noms)}:
+        try:
+            with open('${DOSSIER_LIB}/' + nom, 'rb') as f:
+                h = hashlib.sha256()
+                while True:
+                    n = f.readinto(tampon)
+                    if not n:
+                        break
+                    h.update(vue[:n])
+            r[nom] = binascii.hexlify(h.digest()).decode()
+        except OSError:
+            r[nom] = None
+    print(json.dumps(r))
+_empreintes()
+del _empreintes
 `;
 
 // Nettoyage après un échec d'écriture : le fichier temporaire peut ne pas exister.
@@ -674,8 +707,10 @@ export function creerRepl({
 
   // Commande interne : sortie renvoyée, erreur de la carte levée en français.
   // plein : texte levé si la carte répond « OSError 28 » (par défaut, celui du
-  // disque en RAM).
-  async function commande(op, code, quoi, { plein } = {}) {
+  // disque en RAM). refusPlein : « OSError 13 » veut dire la même chose, car le
+  // FAT de la carte répond EACCES quand il n'a plus de place pour créer un
+  // dossier ou agrandir celui qui reçoit le fichier.
+  async function commande(op, code, quoi, { plein, refusPlein = false } = {}) {
     let sortie = '';
     const { erreur } = await executerBrut(
       op,
@@ -688,6 +723,9 @@ export function creerRepl({
     if (erreur) {
       const ligne = derniereLigne(erreur);
       const impossible = /^[aeéiou]/i.test(quoi) ? `Impossible d'${quoi}` : `Impossible de ${quoi}`;
+      if (refusPlein && /OSError: (13|\[Errno 13\])(?!\d)/.test(ligne)) {
+        throw new ErreurLecteur(plein);
+      }
       // Le lecteur n'y peut rien (bloc trop gros pour le disque en RAM,
       // commande du paquet refusée) : le message dit à qui le signaler.
       if (/OSError: (28|\[Errno 28\])/.test(ligne)) {
@@ -813,9 +851,13 @@ export function creerRepl({
   // sans copie complète : le contenu va dans « <chemin>.steami-tmp » par morceaux,
   // l'ancien fichier passe en « <chemin>.steami-bak », le .steami-tmp prend sa place, puis
   // le .steami-bak est supprimé. Une coupure entre les deux renommages est réparée
-  // par l'écriture suivante (voir codePreparation).
+  // par l'écriture suivante (voir codePreparation). Le dossier doit exister,
+  // sauf /flash/lib, créé au besoin.
   // contenu : texte (encodé en UTF-8) ou octets.
-  function ecrireFichier(chemin, contenu) {
+  // libre() : false si une autre action a pris la carte (vérification de la pile
+  // radio, flash). Vérifié avant chaque commande : plus rien n'est envoyé, pas
+  // même le nettoyage, et l'écriture lève ArretDemande.
+  function ecrireFichier(chemin, contenu, { libre = () => true } = {}) {
     try {
       verifierChemin(chemin, { fichier: true });
     } catch (err) {
@@ -823,35 +865,39 @@ export function creerRepl({
     }
     const temporaire = `${chemin}.steami-tmp`;
     const donnees = octetsDeContenu(contenu);
-    const options = { plein: TEXTE_FLASH_PLEINE };
+    const options = {
+      plein: TEXTE_FLASH_PLEINE,
+      refusPlein: chemin.startsWith(`${DOSSIER_LIB}/`),
+    };
     return enFile(async (op) => {
+      const etape = (code) => {
+        if (!libre()) throw new ArretDemande();
+        return commande(op, code, `écrire ${chemin}`, options);
+      };
       // Une fois l'ancien fichier renommé, on ne supprime plus rien en cas
       // d'erreur : le .steami-bak et le .steami-tmp sont tout ce qui reste.
       let sauvegardeEnvoyee = false;
       try {
+        if (!libre()) throw new ArretDemande();
         await entrerBrut(op);
-        await commande(op, codePreparation(chemin), `écrire ${chemin}`, options);
+        await etape(codePreparation(chemin));
         let i = 0;
         do {
           verifierArret(op);
           const tranche = donnees.subarray(i, i + morceau);
-          await commande(
-            op,
-            codeEcritureFlash(temporaire, tranche, i === 0 ? 'wb' : 'ab'),
-            `écrire ${chemin}`,
-            options,
-          );
+          await etape(codeEcritureFlash(temporaire, tranche, i === 0 ? 'wb' : 'ab'));
           i += morceau;
         } while (i < donnees.length);
         verifierArret(op);
         sauvegardeEnvoyee = true;
-        await commande(op, codeSauvegarde(chemin), `écrire ${chemin}`, options);
-        await commande(op, codeInstallation(chemin), `écrire ${chemin}`, options);
+        await etape(codeSauvegarde(chemin));
+        await etape(codeInstallation(chemin));
       } catch (err) {
         if (op.arretDemande && err instanceof ErreurLecteur) throw new ArretDemande();
         // Refus de la carte (disque plein…) pendant l'écriture : libère la
         // place du fichier temporaire, sans masquer l'erreur d'origine.
-        if (!sauvegardeEnvoyee && err instanceof ErreurLecteur && !(err instanceof ErreurDelai)) {
+        const refus = err instanceof ErreurLecteur && !(err instanceof ErreurDelai);
+        if (refus && !sauvegardeEnvoyee && libre()) {
           try {
             await commande(op, codeNettoyage(temporaire), `supprimer ${temporaire}`);
           } catch {
@@ -861,12 +907,44 @@ export function creerRepl({
         throw err;
       }
       // Le fichier est en place ; un .steami-bak qui reste sera retiré à la prochaine écriture.
+      if (!libre()) return;
       try {
         await commande(op, codePurge(chemin), `supprimer ${chemin}.steami-bak`);
       } catch (err) {
         // Le fichier est installé : une purge sans réponse ne change pas le résultat.
         if (!(err instanceof ErreurLecteur)) throw err;
       }
+    });
+  }
+
+  // Empreintes sha256 (hexadécimal minuscule) de fichiers de /flash/lib, en une
+  // seule commande : { [nom]: empreinte, ou null si le fichier est absent }.
+  function empreintesLib(noms) {
+    try {
+      for (const nom of noms) {
+        if (typeof nom !== 'string' || !NOM_FICHIER.test(nom)) {
+          throw new ErreurLecteur(`Nom de fichier refusé : « ${nom} ».`);
+        }
+        verifierChemin(`${DOSSIER_LIB}/${nom}`, { fichier: true });
+      }
+    } catch (err) {
+      return Promise.reject(err);
+    }
+    if (!noms.length) return Promise.resolve({});
+    return enFileArretable(async (op) => {
+      await entrerBrut(op);
+      const sortie = await commande(op, codeEmpreintes(noms), 'lire les bibliothèques');
+      let empreintes;
+      try {
+        empreintes = JSON.parse(sortie.trim());
+      } catch {
+        throw erreurProtocole('empreintes des bibliothèques');
+      }
+      const valide = noms.every(
+        (nom) => empreintes?.[nom] === null || typeof empreintes?.[nom] === 'string',
+      );
+      if (!valide) throw erreurProtocole('empreintes des bibliothèques');
+      return Object.fromEntries(noms.map((nom) => [nom, empreintes[nom]]));
     });
   }
 
@@ -1019,6 +1097,7 @@ export function creerRepl({
     listerFichiers,
     lireFichier,
     ecrireFichier,
+    empreintesLib,
     supprimerFichier,
     redemarrerLogiciel,
     lireVersion,

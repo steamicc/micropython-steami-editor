@@ -3,11 +3,13 @@
 // Lancer : node --test src/components/EssayerMicroPython/deroulement.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 
 import {
   TEXTE_ACCES_REFUSE_MICROPYTHON,
   TEXTE_APRES_INSTALLATION,
   TEXTE_CARTE_PERDUE,
+  TEXTE_CARTE_PRISE,
   TEXTE_DECONNECTEE,
   TEXTE_RESET,
   abandonnerBloc,
@@ -19,6 +21,7 @@ import {
   estOccupee,
   lireFichiers,
   messageSession,
+  peutArreter,
   sessionMicroPython,
   signalerDeconnexion,
   statutPastille,
@@ -26,6 +29,7 @@ import {
   traduireMessageCarte,
 } from './deroulement.mjs';
 import { TEXTE_CARTE_OCCUPEE } from './micropython-logique.mjs';
+import { ArretDemande, TEXTE_FLASH_PLEINE } from './repl.mjs';
 import {
   ErreurLecteur,
   MESSAGE_DAPJS_INTROUVABLE,
@@ -44,6 +48,8 @@ const EPINGLES = {
 
 // Laisse passer les promesses et minuteries en attente.
 const tic = (ms = 0) => new Promise((resoudre) => setTimeout(resoudre, ms));
+
+const sha256 = (contenu) => createHash('sha256').update(contenu).digest('hex');
 
 // Promesse résolue de l'extérieur.
 function differee() {
@@ -128,7 +134,8 @@ function fausseCarte(journal, options = {}) {
 // attend arreter() si bloquer est vrai. fichiersBloques : l'écriture d'un
 // fichier attend arreter(), puis se termine normalement ('resout' : Ctrl-C
 // arrivé après la commande) ou échoue comme repl.mjs avant la correction
-// ('rejette' : KeyboardInterrupt pendant la commande).
+// ('rejette' : KeyboardInterrupt pendant la commande). lib : contenu de
+// /flash/lib ; ecritureLib(nom) : appelée avant chaque écriture dans ce dossier.
 function fauxRepl(journal, options = {}) {
   const {
     carte,
@@ -140,6 +147,8 @@ function fauxRepl(journal, options = {}) {
     bloquer = false,
     fichiersBloques = null,
     perdreAuSondage = false,
+    lib = {},
+    ecritureLib,
   } = options;
   let enCours = null;
   let ecriture = null;
@@ -166,6 +175,16 @@ function fauxRepl(journal, options = {}) {
       if (fichiersBloques === 'rejette') {
         throw new ErreurLecteur(`Impossible de écrire ${nom} sur la carte (KeyboardInterrupt: ).`);
       }
+    },
+    async empreintesLib(noms) {
+      journal.push(`empreintesLib ${noms.join(',')}`);
+      return Object.fromEntries(noms.map((n) => [n, n in lib ? sha256(lib[n]) : null]));
+    },
+    async ecrireFichier(chemin, contenu) {
+      journal.push(`ecrireFichier ${chemin}`);
+      const nom = chemin.slice('/flash/lib/'.length);
+      await ecritureLib?.(nom);
+      lib[nom] = contenu;
     },
     async executer(code, { surSortie } = {}) {
       journal.push(`executer ${code}`);
@@ -1373,4 +1392,300 @@ test('sessionMicroPython : une session de page, au repos au chargement', () => {
   assert.equal(typeof sessionMicroPython.abonner, 'function');
   assert.equal(sessionMicroPython.etat.etape, 'repos');
   assert.equal(estOccupee(sessionMicroPython.etat), false);
+});
+
+// --- Bibliothèques du programme (dependances) -------------------------------
+
+const JACDAC = () => ({
+  nom: 'jacdac',
+  fichiers: ['jacdac.mpy', 'jacdac_slider.mpy'].map((nom) => ({
+    nom,
+    sha256: sha256(nom),
+    lire: async () => new TextEncoder().encode(nom),
+  })),
+});
+const EMPREINTES = 'empreintesLib jacdac.mpy,jacdac_slider.mpy';
+const ECRITURES = [
+  'ecrireFichier /flash/lib/jacdac.mpy',
+  'ecrireFichier /flash/lib/jacdac_slider.mpy',
+];
+const lance = (journal) => journal.some((l) => l.startsWith('executer'));
+
+// Textes d'état affichés, dans l'ordre.
+function suivreMessages(session) {
+  const vus = [];
+  session.abonner((etat) => {
+    const m = messageSession(etat);
+    if (m !== vus.at(-1)) vus.push(m);
+  });
+  return vus;
+}
+
+test('bibliothèques : après la remise à zéro, avant les fichiers annexes et le programme', async () => {
+  const { journal, dependances, session } = preparer({ connectee: false });
+  const messages = suivreMessages(session);
+  const r = await essayer(
+    { ...BLOC, fichiers: [{ nom: 'pins.py', contenu: 'A = 1' }], dependances: [JACDAC()] },
+    dependances,
+  );
+  assert.equal(r.fin, 'lance');
+  assert.deepEqual(journal, [
+    'connecter page#1',
+    'lireVersionDaplink',
+    'interrompre',
+    'lireVersion',
+    'arreter',
+    EMPREINTES,
+    ...ECRITURES,
+    'ecrireFichierRam pins.py A = 1',
+    'executer print(1+1)',
+  ]);
+  assert.deepEqual(messages.slice(-4), [
+    'Installation de jacdac…',
+    'Envoi des fichiers annexes…',
+    'Programme en cours.',
+    'Programme terminé.',
+  ]);
+});
+
+test('bibliothèques : firmware installé au même clic, installées après lui', async () => {
+  const { journal, dependances } = preparer({
+    ...installation(),
+  });
+  const r = await essayer({ ...BLOC, dependances: [JACDAC()] }, dependances);
+  assert.equal(r.fin, 'lance');
+  const flash = journal.findIndex((l) => l.startsWith('flasherFirmware'));
+  assert.ok(flash >= 0);
+  assert.ok(!journal.slice(0, flash).some((l) => /empreintesLib|ecrireFichier/.test(l)));
+  assert.deepEqual(journal.slice(-4), [EMPREINTES, ...ECRITURES, 'executer print(1+1)']);
+});
+
+test('bibliothèques déjà installées : aucune écriture, aucune étape affichée', async () => {
+  const { journal, dependances, session } = preparer({
+    lib: { 'jacdac.mpy': 'jacdac.mpy', 'jacdac_slider.mpy': 'jacdac_slider.mpy' },
+  });
+  const etapes = new Set();
+  session.abonner((etat) => etapes.add(etat.etape));
+  await essayer({ ...BLOC, dependances: [JACDAC()] }, dependances);
+  assert.deepEqual(journal.slice(-2), [EMPREINTES, 'executer print(1+1)']);
+  assert.ok(!etapes.has('dependances'));
+});
+
+test('bibliothèques : liste vide, même déroulement que sans elle', async () => {
+  const { journal, dependances } = preparer();
+  await essayer({ ...BLOC, dependances: [] }, dependances);
+  assert.deepEqual(journal, [
+    'lireVersionDaplink',
+    'interrompre',
+    'lireVersion',
+    'executer print(1+1)',
+  ]);
+});
+
+test('bibliothèques, flash pleine : message existant, programme non lancé', async () => {
+  const { journal, dependances, session } = preparer({
+    ecritureLib: () => {
+      throw new ErreurLecteur(TEXTE_FLASH_PLEINE);
+    },
+  });
+  const r = await essayer({ ...BLOC, dependances: [JACDAC()] }, dependances);
+  assert.equal(r.fin, 'erreur');
+  assert.equal(session.etat.etape, 'fini');
+  assert.equal(session.etat.erreur, TEXTE_FLASH_PLEINE);
+  assert.equal(messageSession(session.etat), null);
+  assert.equal(journal.at(-1), ECRITURES[0]);
+});
+
+test('bibliothèques, hors ligne : message en français, rien d’écrit, programme non lancé', async () => {
+  const { journal, dependances, session } = preparer();
+  const jacdac = JACDAC();
+  jacdac.fichiers[1].lire = async () => {
+    throw new TypeError('Failed to fetch');
+  };
+  const r = await essayer({ ...BLOC, dependances: [jacdac] }, dependances);
+  assert.equal(r.fin, 'erreur');
+  assert.match(session.etat.erreur, /^Impossible de télécharger la bibliothèque jacdac :/);
+  assert.equal(journal.at(-1), EMPREINTES);
+});
+
+test('Arrêter pendant l’installation des bibliothèques : programme non lancé, l’essai suivant complète', async () => {
+  const ecriture = differee();
+  let bloquer = true;
+  const { journal, dependances, session, repl } = preparer({
+    invites: [true, true],
+    versions: ['v0.29.0', 'v0.29.0'],
+    ecritureLib: async (nom) => {
+      if (!bloquer || nom !== 'jacdac_slider.mpy') return;
+      await ecriture.promesse;
+      throw new ArretDemande();
+    },
+  });
+  const arreterRepl = repl.arreter;
+  repl.arreter = async () => {
+    ecriture.resoudre();
+    return arreterRepl();
+  };
+  const fin = essayer({ ...BLOC, dependances: [JACDAC()] }, dependances);
+  await tic(10);
+  assert.equal(session.etat.etape, 'dependances');
+  assert.equal(await arreter(dependances), true);
+  assert.equal((await fin).fin, 'arrete');
+  assert.ok(!lance(journal));
+  assert.equal(session.etat.message, 'Programme arrêté.');
+  assert.equal(session.etat.erreur, null);
+
+  bloquer = false;
+  journal.length = 0;
+  assert.equal((await essayer({ ...BLOC, dependances: [JACDAC()] }, dependances)).fin, 'lance');
+  assert.deepEqual(journal.slice(-3), [EMPREINTES, ECRITURES[1], 'executer print(1+1)']);
+});
+
+test('second bloc pendant le téléchargement d’une bibliothèque : le premier n’écrit rien', async () => {
+  const { journal, dependances, session } = preparer({
+    invites: [true, true],
+    versions: ['v0.29.0', 'v0.29.0'],
+  });
+  const telechargement = differee();
+  const jacdac = JACDAC();
+  const { lire } = jacdac.fichiers[0];
+  jacdac.fichiers[0].lire = () => telechargement.promesse.then(lire);
+  const premier = essayer({ ...BLOC, dependances: [jacdac] }, dependances);
+  await tic(10);
+  assert.equal(session.etat.etape, 'dependances');
+  const second = essayer({ id: 'page#2', code: 'print(2)' }, dependances);
+  telechargement.resoudre();
+  assert.equal((await premier).fin, 'arrete');
+  assert.equal((await second).fin, 'lance');
+  assert.ok(journal.includes('arreter'));
+  assert.ok(!journal.some((l) => l.startsWith('ecrireFichier')));
+  assert.ok(!journal.includes('executer print(1+1)'));
+  assert.equal(session.etat.actif, 'page#2');
+});
+
+for (const signalee of [true, false]) {
+  test(`carte débranchée pendant l’installation des bibliothèques (signalée : ${signalee}) : plus rien n’est écrit`, async () => {
+    const { journal, carte, dependances, session } = preparer({
+      ecritureLib: () => {
+        carte.etat = { ...carte.etat, connectee: false };
+        if (signalee) signalerDeconnexion(session);
+      },
+    });
+    const r = await essayer({ ...BLOC, dependances: [JACDAC()] }, dependances);
+    assert.equal(r.fin, signalee ? 'arrete' : 'deconnectee');
+    assert.equal(journal.at(-1), ECRITURES[0]);
+    assert.equal(session.etat.etape, 'fini');
+    if (signalee) assert.equal(session.etat.message, TEXTE_DECONNECTEE);
+    else assert.equal(session.etat.erreur, TEXTE_CARTE_PERDUE);
+  });
+}
+
+test('étape « dependances » : Arrêter possible, autre bloc permis, texte et pastille', () => {
+  const session = creerSession({ planifier: (fn) => fn() });
+  const j = session.commencer('a');
+  session.changer(j, { etape: 'dependances', bibliotheques: ['jacdac', 'autre'] });
+  assert.equal(estOccupee(session.etat), false);
+  assert.equal(peutArreter(session.etat), true);
+  assert.equal(messageSession(session.etat), 'Installation de jacdac, autre…');
+  assert.equal(
+    statutPastille({ connexion: false, connectee: true, occupee: false }, session.etat, 'a'),
+    'connectee',
+  );
+  assert.equal(
+    messageSession({ ...session.etat, bibliotheques: [] }),
+    'Installation des bibliothèques…',
+  );
+});
+
+// Une autre action de la page prend la carte : vérification de la pile radio,
+// ou téléversement.
+const PRENEURS = {
+  pileOccupee: (p) => {
+    let prise = false;
+    p.dependances.pileOccupee = () => prise;
+    return (valeur) => {
+      prise = valeur;
+    };
+  },
+  'carte.etat.occupee': (p) => (valeur) => {
+    p.carte.etat = { ...p.carte.etat, occupee: valeur };
+  },
+};
+
+for (const [nom, preneur] of Object.entries(PRENEURS)) {
+  test(`carte prise pendant le téléchargement d’une bibliothèque (${nom}) : plus rien n’est envoyé`, async () => {
+    const p = preparer();
+    const prendre = preneur(p);
+    const jacdac = JACDAC();
+    const { lire } = jacdac.fichiers[0];
+    jacdac.fichiers[0].lire = () => {
+      prendre(true);
+      return lire();
+    };
+    const r = await essayer({ ...BLOC, fichiers: FICHIERS, dependances: [jacdac] }, p.dependances);
+    assert.equal(r.fin, 'prise');
+    assert.equal(p.journal.at(-1), EMPREINTES);
+    assert.equal(p.session.etat.etape, 'fini');
+    assert.equal(p.session.etat.erreur, TEXTE_CARTE_PRISE);
+  });
+
+  test(`carte prise puis rendue pendant le téléchargement (${nom}) : l’essai ne reprend pas`, async () => {
+    const p = preparer();
+    const prendre = preneur(p);
+    const jacdac = JACDAC();
+    const { lire } = jacdac.fichiers[0];
+    jacdac.fichiers[0].lire = async () => {
+      prendre(true);
+      await tic(150);
+      prendre(false);
+      return lire();
+    };
+    const r = await essayer({ ...BLOC, dependances: [jacdac] }, p.dependances);
+    assert.equal(r.fin, 'prise');
+    await tic(200);
+    assert.equal(p.journal.at(-1), EMPREINTES);
+  });
+
+  test(`carte prise pendant l’écriture d’une bibliothèque (${nom}) : ni la suite, ni le programme`, async () => {
+    for (const erreur of [null, new ErreurLecteur('Impossible.'), new ArretDemande()]) {
+      let prendre;
+      const p = preparer({
+        ecritureLib: () => {
+          prendre(true);
+          if (erreur) throw erreur;
+        },
+      });
+      prendre = preneur(p);
+      const r = await essayer({ ...BLOC, dependances: [JACDAC()] }, p.dependances);
+      assert.equal(r.fin, 'prise');
+      assert.equal(p.journal.at(-1), ECRITURES[0]);
+      assert.equal(p.session.etat.erreur, TEXTE_CARTE_PRISE);
+    }
+  });
+
+  test(`carte prise pendant l’envoi des fichiers annexes (${nom}) : ni la suite, ni le programme`, async () => {
+    const p = preparer();
+    const prendre = preneur(p);
+    const ecrire = p.repl.ecrireFichierRam;
+    p.repl.ecrireFichierRam = async (...args) => {
+      await ecrire(...args);
+      prendre(true);
+    };
+    const r = await essayer({ ...BLOC, fichiers: FICHIERS }, p.dependances);
+    assert.equal(r.fin, 'prise');
+    assert.ok(p.journal.at(-1).startsWith(`ecrireFichierRam ${FICHIERS[0].nom}`));
+  });
+}
+
+test('Arrêter pendant le téléchargement d’une bibliothèque : immédiat, sans rien envoyer à la carte', async () => {
+  const { journal, dependances, session } = preparer();
+  const jacdac = JACDAC();
+  jacdac.fichiers[0].lire = () => new Promise(() => {});
+  const fin = essayer({ ...BLOC, dependances: [jacdac] }, dependances);
+  await tic(10);
+  assert.equal(session.etat.etape, 'dependances');
+  assert.equal(await arreter(dependances), true);
+  assert.equal(session.etat.message, 'Programme arrêté.');
+  assert.equal((await fin).fin, 'arrete');
+  assert.equal(journal.at(-1), EMPREINTES);
+  assert.equal(session.etat.etape, 'fini');
 });

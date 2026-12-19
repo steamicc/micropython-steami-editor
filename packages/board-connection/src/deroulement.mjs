@@ -28,6 +28,7 @@ import {
   diagnosticSansInvite,
   lireFirmwareEpingle,
 } from './micropython-logique.mjs';
+import { installerDependances } from './dependances.mjs';
 import { ArretDemande, estBanniereMicroPython } from './repl.mjs';
 import {
   ECHECS,
@@ -122,6 +123,9 @@ export function erreurCarteAffichee(etatCarte, etatSession, id) {
   return traduireMessageCarte(etatCarte.erreur ?? null);
 }
 
+export const TEXTE_CARTE_PRISE =
+  "Essai interrompu : une autre action de la page utilise la carte. Attendre qu'elle se termine, puis cliquer de nouveau sur « Essayer sur la carte ».";
+
 export const TEXTE_DAPLINK_REPORTE =
   'Mise à jour du DAPLink reportée : cliquer de nouveau sur « Essayer sur la carte » pour lancer le programme.';
 
@@ -130,8 +134,8 @@ export const TEXTE_DECONNECTEE =
 
 // Étape affichée par la session :
 // - 'repos' : rien n'a été lancé ; 'fini' : le dernier essai est terminé ;
-// - 'fichiers', 'programme' : le programme est lancé (Arrêter, ou un autre bloc,
-//   l'arrête) ;
+// - 'dependances', 'fichiers', 'programme' : le programme est lancé (Arrêter,
+//   ou un autre bloc, l'arrête) ;
 // - les autres : préparation en cours, les boutons « Essayer » sont grisés.
 const TEXTES_ETAPES = Object.freeze({
   preparation: 'Préparation…',
@@ -143,29 +147,37 @@ const TEXTES_ETAPES = Object.freeze({
   installation:
     "Installation de MicroPython (moins d'une minute) : ne pas débrancher la carte ni fermer la page…",
   redemarrage: 'Redémarrage de la carte…',
+  dependances: 'Installation des bibliothèques…',
   fichiers: 'Envoi des fichiers annexes…',
   programme: 'Programme en cours.',
 });
 
-// L'envoi des fichiers est déjà le lancement : comme pendant le programme,
-// un autre bloc peut être lancé (il arrête d'abord celui-ci).
-const LIBRES = new Set(['repos', 'fini', 'fichiers', 'programme']);
-// Étapes pendant lesquelles un programme (ou ses fichiers) occupe le REPL.
-const EN_MARCHE = new Set(['fichiers', 'programme']);
+// Étapes pendant lesquelles un programme (ou ses bibliothèques, ou ses
+// fichiers) occupe le REPL.
+const EN_MARCHE = new Set(['dependances', 'fichiers', 'programme']);
+// L'envoi des bibliothèques et des fichiers est déjà le lancement : comme
+// pendant le programme, un autre bloc peut être lancé (il arrête d'abord
+// celui-ci).
+const LIBRES = new Set(['repos', 'fini', ...EN_MARCHE]);
 
 // Un essai est en préparation : les autres clics sont ignorés.
 export function estOccupee(etat) {
   return !LIBRES.has(etat.etape);
 }
 
-// Arrêter n'a de sens que pendant l'envoi des fichiers ou le programme.
+// Arrêter n'a de sens que pendant l'envoi des bibliothèques ou des fichiers, ou
+// pendant le programme.
 export function peutArreter(etat) {
   return EN_MARCHE.has(etat.etape);
 }
 
 // Texte d'état sous le bloc actif (région aria-live), null s'il n'y en a pas.
 export function messageSession(etat) {
-  return etat.message ?? TEXTES_ETAPES[etat.etape] ?? null;
+  const installees =
+    etat.etape === 'dependances' && etat.bibliotheques?.length
+      ? `Installation de ${etat.bibliotheques.join(', ')}…`
+      : null;
+  return etat.message ?? installees ?? TEXTES_ETAPES[etat.etape] ?? null;
 }
 
 // Pastille d'état du bloc id (clés de LIBELLES_STATUT d'EssayerExemple).
@@ -251,6 +263,11 @@ export const SESSION_INITIALE = Object.freeze({
   traceback: null,
   message: null,
   erreur: null,
+  // Noms des bibliothèques installées à l'étape 'dependances'.
+  bibliotheques: [],
+  // Elles se téléchargent : rien n'est envoyé à la carte, qu'une autre action
+  // peut prendre. Arrêter n'envoie donc rien non plus.
+  telechargement: false,
   // Étapes de mise à jour du DAPLink affichées : { release }.
   daplink: null,
   // Mémoire de la page (jusqu'au rechargement).
@@ -321,6 +338,7 @@ export function creerSession({ planifier = planifierImage, limiteSortie = LIMITE
         message: null,
         erreur: null,
         daplink: null,
+        telechargement: false,
       });
       return jeton;
     },
@@ -568,7 +586,8 @@ async function remettreAZero(repl, session, changer) {
 // 'occupe' (un autre essai se prépare, ou la vérification de la pile radio
 // tient la carte : dependances.pileOccupee()), 'annule', 'connexion', 'reset',
 // 'daplink' (étapes de mise à jour affichées), 'occupee' (carte tenue),
-// 'installation' (flash raté ou MicroPython muet ensuite), 'deconnectee'
+// 'prise' (une autre action a pris la carte pendant le lancement : plus rien
+// n'est envoyé), 'installation' (flash raté ou MicroPython muet ensuite), 'deconnectee'
 // (carte partie avant d'agir dessus), 'erreur',
 // 'erreur-python' (traceback), 'arrete', 'abandonne' (essai remplacé, ou
 // terminé parce que son bloc a quitté la page), 'lance'.
@@ -576,7 +595,14 @@ async function remettreAZero(repl, session, changer) {
 // Un essai terminé de l'extérieur (remplace()) ne pose plus de question et
 // n'agit plus sur la carte : la vérification précède chaque question et
 // chaque action sur la carte qui suit une attente.
-export async function essayer({ id, code, fichiers = [], confirmation }, dependances) {
+//
+// Premier argument : dependances y désigne les bibliothèques du programme
+// (dependances.mjs), installées dans /flash/lib si besoin. Le second argument
+// est celui des dépendances injectées.
+export async function essayer(
+  { id, code, fichiers = [], confirmation, dependances: bibliotheques = [] },
+  dependances,
+) {
   const { carte, session, demander } = dependances;
   const delais = { ...DELAIS_DEROULEMENT, ...dependances.delais };
   // La vérification de la pile radio (PileRadio, exemples BLE) tient la
@@ -594,7 +620,8 @@ export async function essayer({ id, code, fichiers = [], confirmation }, dependa
     if (occupe()) return { fin: 'occupe' };
   }
 
-  const enMarche = EN_MARCHE.has(session.etat.etape);
+  // Pendant un téléchargement, il n'y a rien à arrêter sur la carte.
+  const enMarche = EN_MARCHE.has(session.etat.etape) && !session.etat.telechargement;
   const jeton = session.commencer(id);
   const changer = (partie) => session.changer(jeton, partie);
   const remplace = () => session.jeton !== jeton;
@@ -605,6 +632,18 @@ export async function essayer({ id, code, fichiers = [], confirmation }, dependa
     if (carte.etat.connectee) return false;
     changer({ etape: 'fini', erreur: TEXTE_CARTE_PERDUE });
     return true;
+  };
+  // Une autre action (vérification de la pile radio, téléversement) a pris la
+  // carte pendant le lancement, qui les laisse commencer. Retenu même si elle l'a
+  // rendue depuis : MicroPython n'y est peut-être plus.
+  let prise = false;
+  const libre = () => {
+    if (carte.etat.occupee || dependances.pileOccupee?.()) prise = true;
+    return !prise;
+  };
+  const finirPrise = () => {
+    changer({ etape: 'fini', erreur: TEXTE_CARTE_PRISE });
+    return { fin: 'prise' };
   };
   // Bannière de démarrage guettée depuis une nouvelle connexion.
   let guetConnexion = null;
@@ -762,13 +801,32 @@ export async function essayer({ id, code, fichiers = [], confirmation }, dependa
       if (remplace()) return { fin: 'abandonne' };
     }
 
-    // 4. Fichiers annexes dans le disque en RAM.
     session.retenir({ programmeLance: true });
+
+    // Bibliothèques du programme dans /flash/lib : après l'installation de
+    // MicroPython, qui efface /flash. L'étape n'est affichée que s'il y a
+    // quelque chose à installer.
+    if (bibliotheques.length) {
+      const resultat = await installerDependances(repl, bibliotheques, {
+        surEtape: (noms) =>
+          changer({ etape: 'dependances', bibliotheques: noms, telechargement: true }),
+        surEcriture: () => changer({ telechargement: false }),
+        continuer: () => libre() && !stoppe() && carte.etat.connectee,
+        libre,
+      });
+      if (stoppe()) return { fin: 'arrete' };
+      if (!libre()) return finirPrise();
+      if (resultat === 'arrete' && carteDisparue()) return { fin: 'deconnectee' };
+    }
+
+    // 4. Fichiers annexes dans le disque en RAM.
+    if (!libre()) return finirPrise();
     if (fichiers.length) {
       changer({ etape: 'fichiers' });
       for (const { nom, contenu } of fichiers) {
         await repl.ecrireFichierRam(nom, contenu);
         if (stoppe()) return { fin: 'arrete' };
+        if (!libre()) return finirPrise();
       }
     }
 
@@ -792,6 +850,10 @@ export async function essayer({ id, code, fichiers = [], confirmation }, dependa
     changer({ etape: 'fini', message: 'Programme terminé.' });
     return { fin: 'lance' };
   } catch (err) {
+    // Écriture refusée parce que la carte vient d'être prise (pendant le
+    // programme, l'erreur garde son message).
+    const envoi = ['dependances', 'fichiers'].includes(session.etat.etape);
+    if (!stoppe() && envoi && !libre()) return finirPrise();
     if (err instanceof ArretDemande || err?.name === 'ArretDemande') return { fin: 'arrete' };
     // Erreur due à l'arrêt (KeyboardInterrupt d'une commande) : Arrêter ou
     // l'autre bloc affichent la suite, pas de message d'erreur.
@@ -812,6 +874,12 @@ export async function arreter({ session }) {
   const jeton = session.jeton;
   const changer = (partie) => session.changer(jeton, partie);
   session.demanderArret();
+  // Téléchargement des bibliothèques : la carte n'a rien reçu, et une autre
+  // action l'a peut-être prise.
+  if (session.etat.telechargement) {
+    changer({ etape: 'fini', message: 'Programme arrêté.', erreur: null });
+    return true;
+  }
   changer({ etape: 'arret', message: null });
   let ok;
   try {
