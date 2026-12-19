@@ -6,15 +6,24 @@
 //   phrase: French sentence | null,
 //   appel: accepting it writes name(),
 //   parametres: the cursor then goes between the parentheses,
-//   nomme: it is a parameter, color=.
-// insertion(etat, option, de, a) -> { changes, selection, ecrite }: what accepting writes in
-//   place of the text typed, from de to a, and of the rest of the word.
+//   nomme: it is a parameter, color=,
+//   attendue: it is a value that the parameter expects (types.mjs): they come first,
+//   importe: { module, nom } to import for it, or absent,
+//   texte: { guillemet, ferme } of the text it is written in, or absent.
+// insertion(etat, option, de, a) -> { changes, avecImport, selection, ecrite, suite }:
+//   what accepting
+//   writes in place of the text typed, from de to a, and of the rest of the word, with the
+//   import that it needs.
 //   ecrite: where the ) to type over is, in the new text, or null.
+//   avecImport: changes holds an import too, above.
+//   suite: a value comes next, on(|) or color=: the list may open again.
 // dejaEcrit(etat, option) -> boolean: accepting would change nothing.
 import { TEXTES } from '../textes/fr.mjs';
+import { changementsImport } from './insertion.mjs';
 import { membres, modules } from './modele.mjs';
-import { parametresANommer } from './parametres.mjs';
-import { analyser, membreDecrit, portee, valeurDe } from './portee.mjs';
+import { parametresANommer, valeurAttendue } from './parametres.mjs';
+import { analyser, membreDecrit, portee, prudence, valeurDe } from './portee.mjs';
+import { TYPES } from './types.mjs';
 
 // The words of Python that this MicroPython knows and that a student may write: those
 // that start a statement, and those that go on with one.
@@ -25,6 +34,8 @@ const MOTS_DEBUT =
 const MOTS_SUITE = 'and as else for from if in is lambda not or yield'.split(' ');
 // Between brackets, nothing is imported, caught or named with as.
 const MOTS_ENTRE_CROCHETS = MOTS_SUITE.filter((m) => m !== 'as' && m !== 'from');
+// At the start of a value.
+const MOTS_VALEUR = ['lambda', 'not'];
 const FONCTIONS =
   'abs all any bin bool bytearray bytes chr dict dir enumerate filter float getattr hasattr hex input int isinstance iter len list map max min next open ord pow print range reversed round set setattr sorted str sum super tuple type zip'.split(
     ' ',
@@ -158,11 +169,11 @@ function optionsNommees(etat, position, api) {
   });
 }
 
-// mots: the words of Python that are right here. exceptions: after except or raise.
+// mots: the words of Python that are right here; null: nothing of Python. exceptions: after except or raise.
 // Elsewhere, x = val is not ValueError.
-function nomsDuProgramme(etat, position, api, { seul, exceptions, mots }) {
+function nomsDuProgramme(connus, api, { seul, exceptions, mots }) {
   const options = [];
-  for (const [nom, valeur] of portee(etat, position, api)) {
+  for (const [nom, valeur] of connus) {
     const membre = membreDecrit(api, valeur);
     const sienne = valeur?.genre === 'sienne';
     options.push({
@@ -172,6 +183,7 @@ function nomsDuProgramme(etat, position, api, { seul, exceptions, mots }) {
       parametres: sienne ? valeur.parametres : Boolean(membre?.parametres.length),
     });
   }
+  if (!mots) return options;
   const pris = new Set(options.map((o) => o.label));
   const python = [
     ...mots.map((m, i) => simple(m, i, 1)),
@@ -182,8 +194,71 @@ function nomsDuProgramme(etat, position, api, { seul, exceptions, mots }) {
   return [...options, ...python.filter((o) => !pris.has(o.label))];
 }
 
+// ---- The values that a parameter expects.
+
+// Above any other boost and what CodeMirror takes off for the case of a letter (300):
+// color=re gives RED before result. A name typed whole stays first: Enter keeps it.
+const BOOST_VALEUR = 500;
+const BOOST_ENTIER = 1000;
+
+// How this program writes a constant: { code, importe? }; null when it is not in the API, or
+// when its name is, or may be, something else.
+function ecrireConstante({ api, connus, plusBas, dAilleurs }, { module, classe = null, nom }) {
+  const membre = membres(api, module, classe).find((m) => m.nom === nom);
+  if (!membre) return null;
+  const { phrase } = membre;
+  const cible = classe ?? nom;
+  const fin = classe ? `.${nom}` : '';
+  const estElle = (v) =>
+    v?.module === module &&
+    (classe
+      ? v.genre === 'classe' && v.classe === classe
+      : v.genre === 'membre' && v.classe === null && v.nom === nom);
+  const prets = (garde) => [...connus].filter(([n, v]) => garde(v) && !plusBas(n)).map(([n]) => n);
+  const noms = prets(estElle);
+  if (noms.length > 0) return { code: (noms.includes(cible) ? cible : noms[0]) + fin, phrase };
+  const [parModule] = prets((v) => v?.genre === 'module' && v.module === module);
+  if (parModule) return { code: `${parModule}.${cible}${fin}`, phrase };
+  // The same, imported below: once more above.
+  if (connus.has(cible) && !estElle(connus.get(cible))) return null;
+  if (dAilleurs(cible)) return null;
+  return { code: cible + fin, phrase, importe: { module, nom: cible } };
+}
+
+const commence = (label, mot) => label.toLowerCase().startsWith(mot.toLowerCase());
+
+function optionsDuType(programme, type, mot) {
+  const ecrites = TYPES[type].valeurs.map((v) => {
+    if (v.mot) return { code: v.mot, phrase: null };
+    if (v.texte) return { code: `'${v.texte}'`, phrase: v.phrase };
+    return ecrireConstante(programme, v);
+  });
+  return ecrites
+    .filter((e) => e && commence(e.code, mot))
+    .map(({ code, phrase, importe }, i) => ({
+      ...simple(code, i, BOOST_VALEUR),
+      phrase,
+      attendue: true,
+      ...(importe && { importe }),
+    }));
+}
+
+// A variable, whatever it holds: not a class, a function, a module nor what is imported.
+const estVariable = (valeur) => !valeur || (valeur.genre === 'objet' && !valeur.nom);
+
+// In a text: what it can be, without the quotes.
+function optionsDuTexte(etat, position, { type, texte }) {
+  const { debut, fin, guillemet, ferme } = texte;
+  // All of a closed text is replaced: not at='C|, color=' of a quote left open.
+  if (!MOT_ENTIER.test(etat.sliceDoc(debut, ferme ? fin : position))) return null;
+  const mot = etat.sliceDoc(debut, position);
+  return TYPES[type].valeurs
+    .filter((v) => v.texte && commence(v.texte, mot))
+    .map((v, i) => ({ ...simple(v.texte, i), phrase: v.phrase, texte: { guillemet, ferme } }));
+}
+
 // What can be written at this position, after `mot`, or null.
-function optionsA(etat, position, mot, api, explicite) {
+function optionsA(etat, position, mot, api, { explicite, assez, attendue }) {
   const analyse = analyser(etat);
   const place = analyse.vers(position);
   const noeud = analyse.arbre.resolveInner(place, -1);
@@ -215,7 +290,7 @@ function optionsA(etat, position, mot, api, explicite) {
     });
   }
 
-  if (/^\d/.test(mot) || (!explicite && mot.length < LETTRES_MIN)) return null;
+  if (/^\d/.test(mot) || !assez) return null;
   if (mot && (noeud.name !== 'VariableName' || estNouveau(noeud))) return null;
   const nommees = optionsNommees(etat, position, api);
   const suite = etat.sliceDoc(position, ligne.to);
@@ -224,12 +299,25 @@ function optionsA(etat, position, mot, api, explicite) {
     return nommees;
   const avant = ligne.text.slice(0, position - mot.length - ligne.from);
   const precedente = ligne.number > 1 ? etat.doc.line(ligne.number - 1).text : '';
-  const noms = nomsDuProgramme(etat, position, api, {
+  const connus = portee(etat, position, api);
+  const valeurs =
+    attendue &&
+    optionsDuType({ api, connus, ...prudence(etat, position, api) }, attendue.type, mot);
+  // The list opens by itself: the values, and what the program may have put one in.
+  if (attendue && !mot && !explicite) {
+    const variables = new Map([...connus].filter(([, valeur]) => estVariable(valeur)));
+    return [...valeurs, ...nomsDuProgramme(variables, api, { seul: true, mots: null })];
+  }
+  const noms = nomsDuProgramme(connus, api, {
     seul: mot !== '' && sansAppel(noeud),
     exceptions: /(^|:)\s*(except|raise)\b/.test(avant),
-    mots: motsDe(noeud, place, avant, precedente),
+    mots: attendue ? MOTS_VALEUR : motsDe(noeud, place, avant, precedente),
   });
-  return [...nommees, ...noms];
+  if (!attendue) return [...nommees, ...noms];
+  const pris = new Set(valeurs.map((o) => o.label));
+  return [...valeurs, ...nommees, ...noms.filter((o) => !pris.has(o.label))].map((o) =>
+    o.label === mot ? { ...o, boost: BOOST_ENTIER } : o,
+  );
 }
 
 function motAvant(etat, position) {
@@ -237,21 +325,51 @@ function motAvant(etat, position) {
   return ligne.text.slice(0, position - ligne.from).match(MOT)[0];
 }
 
-export const completer = (api) => (contexte) => {
-  const { state: etat, pos: position, explicit: explicite } = contexte;
-  const mot = motAvant(etat, position);
-  const options = optionsA(etat, position, mot, api, explicite);
-  if (!options?.length) return null;
-  return { from: position - mot.length, options, validFor: MOT_ENTIER };
+export const completer = (api) => {
+  function proposer({ state: etat, pos: position, explicit: explicite }) {
+    const mot = motAvant(etat, position);
+    const from = position - mot.length;
+    // At an expected value, the order depends on the letters: read again at each one, as it
+    // was asked the first time.
+    const update = (_, de, a, { state, pos }) => {
+      const suivant = proposer({ state, pos, explicit: explicite });
+      return suivant?.from === de ? suivant : null;
+    };
+    const attendue = valeurAttendue(etat, position, api);
+    const seule = Boolean(attendue?.demandee) && TYPES[attendue.type].ferme;
+    const assez = explicite || seule || mot.length >= LETTRES_MIN;
+    if (attendue?.texte) {
+      const options = assez && optionsDuTexte(etat, position, attendue);
+      return options?.length ? { from, options, update } : null;
+    }
+    const options = optionsA(etat, position, mot, api, { explicite, assez, attendue });
+    if (!options?.length) return null;
+    // No value to open the list for (a file of the project hides the module): as elsewhere.
+    if (seule && !explicite && mot.length < LETTRES_MIN && !options.some((o) => o.attendue)) {
+      return null;
+    }
+    return attendue ? { from, options, update } : { from, options, validFor: MOT_ENTIER };
+  }
+  return proposer;
 };
 
 export function insertion(etat, option, de, a) {
-  const { appel, parametres, nomme } = option;
+  const { appel, parametres, nomme, importe, texte } = option;
   const ligne = etat.doc.lineAt(a);
   const suite = ligne.text.slice(a - ligne.from);
   // The rest of the word goes after a dot or when it belongs to this name, but stays
   // when the student writes just before it: pri|valeur.
   const fin = suite.match(/^[\w\u00a1-\uffff]*/)[0];
+  if (texte) {
+    const insert = option.label + texte.guillemet;
+    return {
+      changes: { from: de, to: a + fin.length + (texte.ferme ? 1 : 0), insert },
+      avecImport: false,
+      selection: { anchor: de + insert.length },
+      ecrite: null,
+      suite: false,
+    };
+  }
   const dejaEgal = nomme && /^\s*=(?!=)/.test(suite.slice(fin.length));
   const label = dejaEgal ? option.label.slice(0, -1) : option.label;
   const entier = (etat.sliceDoc(de, a) + fin).toLowerCase();
@@ -264,10 +382,21 @@ export function insertion(etat, option, de, a) {
   const nom = de + label.length;
   let anchor = nom;
   if (ajoute || vide) anchor = nom + (parametres ? 1 : 2);
+  const changes = { from: de, to: a + reste, insert: ajoute ? `${label}()` : label };
+  const ecrite = ajoute && parametres ? anchor : null;
+  const suivie = (nomme && !dejaEgal) || (parametres && (ajoute || vide));
+  // Without a safe place for the import, the value alone.
+  const ajouts = (importe && changementsImport(etat.doc.toString(), de, importe)) ?? [];
+  const decalage = ajouts.reduce(
+    (n, { from, to = from, insert }) => n + insert.length - to + from,
+    0,
+  );
   return {
-    changes: { from: de, to: a + reste, insert: ajoute ? `${label}()` : label },
-    selection: { anchor },
-    ecrite: ajoute && parametres ? anchor : null,
+    changes: [...ajouts, changes],
+    avecImport: ajouts.length > 0,
+    selection: { anchor: anchor + decalage },
+    ecrite,
+    suite: suivie,
   };
 }
 
@@ -275,5 +404,5 @@ export function dejaEcrit(etat, option) {
   const { head } = etat.selection.main;
   const mot = motAvant(etat, head);
   const { changes, selection } = insertion(etat, option, head - mot.length, head);
-  return changes.insert === mot && changes.to === head && selection.anchor === head;
+  return selection.anchor === head && etat.changes(changes).apply(etat.doc).eq(etat.doc);
 }

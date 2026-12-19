@@ -8,9 +8,15 @@
 // parametresANommer(etat, position, api) -> [parametre]: those that can be written by
 //   name here, as color=. Only once the required ones are given, and never again a
 //   parameter that already is. When a = follows, the argument is being renamed.
+// valeurAttendue(etat, position, api) -> { type, demandee, texte } | null: the cursor is at
+//   the value of a parameter of a known type (a name of TYPES, types.mjs), where nothing is
+//   written yet, or one name alone, or a text. demandee: the parameter is required, or
+//   written by its name. texte: { debut, fin, guillemet, ferme } of the text that holds the
+//   cursor, without its quotes, or null; ferme: its last quote is there.
 // appelsAutour(etat, position) -> [{ noeud, debut, ouvrante }]: the calls that hold the
 //   position, the closest first.
 import { analyser, membreDecrit, valeurDe } from './portee.mjs';
+import { typeDuParametre } from './types.mjs';
 
 function appels(analyse, place) {
   const trouves = [];
@@ -35,7 +41,8 @@ export function appelsAutour(etat, position) {
   return appels(analyse, analyse.vers(position));
 }
 
-// The arguments, cut at the commas: { premier, suivant: nodes, nom: before =, or null, etoile: *list }.
+// The arguments, cut at the commas: { premier, suivant: nodes, nom: before =, or null,
+// valeurs: the nodes but nom =, etoile: *list }.
 function lireArguments(analyse, liste, place) {
   const tous = [{ noeuds: [] }];
   let courant = 0;
@@ -47,12 +54,17 @@ function lireArguments(analyse, liste, place) {
       tous.at(-1).noeuds.push(n);
     }
   }
-  const lus = tous.map(({ noeuds: [premier, suivant] }) => ({
-    premier,
-    suivant,
-    nom: suivant?.name === 'AssignOp' ? analyse.lire(premier) : null,
-    etoile: /^\*/.test(premier?.name ?? ''),
-  }));
+  const lus = tous.map(({ noeuds }) => {
+    const [premier, suivant] = noeuds;
+    const nomme = suivant?.name === 'AssignOp';
+    return {
+      premier,
+      suivant,
+      nom: nomme ? analyse.lire(premier) : null,
+      valeurs: nomme ? noeuds.slice(2) : noeuds,
+      etoile: /^\*/.test(premier?.name ?? ''),
+    };
+  });
   return { lus, courant };
 }
 
@@ -60,6 +72,14 @@ function lireArguments(analyse, liste, place) {
 const estDans = (noeud, liste) =>
   (noeud.from === liste.from && noeud.to === liste.to && noeud.name === liste.name) ||
   (noeud.parent?.from === liste.from && noeud.parent.name === liste.name);
+
+// With no letter yet, the parser may put an empty error there.
+const estVide = (noeud) => !noeud || (noeud.type.isError && noeud.from === noeud.to);
+
+// Led.off(...) is first given the object.
+const estDeLaClasse = (analyse, api, fonction) =>
+  fonction.name === 'MemberExpression' &&
+  valeurDe(analyse, api, fonction.firstChild)?.genre === 'classe';
 
 function parametreCourant(parametres, { lus, courant }) {
   const { nom, etoile } = lus[courant];
@@ -104,20 +124,13 @@ export function parametresANommer(etat, position, api) {
   const noeud = analyse.arbre.resolveInner(place, -1);
   const { lus, courant } = lireArguments(analyse, appel.noeud, place);
   const { premier, suivant, nom } = lus[courant];
-  // The start of an argument: not in f(a + b|), f([b|]) nor f(b| for b in c). With no
-  // letter yet, the parser may put an empty error there.
-  const vide = !premier || (premier.type.isError && premier.from === premier.to);
+  // The start of an argument: not in f(a + b|), f([b|]) nor f(b| for b in c).
+  const vide = estVide(premier);
   const seul = premier?.name === 'VariableName' && place > premier.from && place <= premier.to;
   if (vide ? !estDans(noeud, appel.noeud) : !seul || (suivant && nom === null)) return [];
   const fonction = appel.noeud.parent.firstChild;
   const valeur = valeurDe(analyse, api, fonction);
-  // Led.off(...) is first given the object.
-  if (
-    fonction.name === 'MemberExpression' &&
-    valeurDe(analyse, api, fonction.firstChild)?.genre === 'classe'
-  ) {
-    return [];
-  }
+  if (estDeLaClasse(analyse, api, fonction)) return [];
   const membre = membreDecrit(api, valeur);
   if (!membre) return [];
   // The functions in C of MicroPython refuse the names that are not said to be needed.
@@ -140,4 +153,46 @@ export function parametresANommer(etat, position, api) {
   const restent = parametres.filter((p) => !p.multiple && !donnes.has(p.nom));
   if (!inconnu && restent.some((p) => p.obligatoire)) return [];
   return restent.filter((p) => !p.obligatoire && (!natif || p.nomme));
+}
+
+// The text that holds the cursor: not one with a prefix, f'', nor on several lines.
+function texteAutour(etat, analyse, noeud, position) {
+  const lu = analyse.lire(noeud);
+  const [guillemet] = lu;
+  if (!/['"]/.test(guillemet) || lu.startsWith(guillemet.repeat(3))) return null;
+  const debut = analyse.depuis(noeud.from) + 1;
+  const fin = analyse.depuis(noeud.to - 1);
+  if (position < debut || position > fin) return null;
+  return { debut, fin, guillemet, ferme: etat.sliceDoc(fin, fin + 1) === guillemet };
+}
+
+export function valeurAttendue(etat, position, api) {
+  const analyse = analyser(etat);
+  const place = analyse.vers(position);
+  const [appel] = appels(analyse, place);
+  if (!appel) return null;
+  const { lus, courant } = lireArguments(analyse, appel.noeud, place);
+  const { suivant, nom, valeurs, etoile } = lus[courant];
+  if (etoile || valeurs.length > 1) return null;
+  const [valeur] = valeurs;
+  let texte = null;
+  if (estVide(valeur)) {
+    const noeud = analyse.arbre.resolveInner(place, -1);
+    if (nom === null ? !estDans(noeud, appel.noeud) : place < suivant.to) return null;
+  } else if (valeur.name === 'String') {
+    texte = texteAutour(etat, analyse, valeur, position);
+    if (!texte) return null;
+  } else if (valeur.name !== 'VariableName' || place <= valeur.from || place > valeur.to) {
+    return null;
+  }
+  // f(color=1, |) takes names only.
+  if (nom === null && lus.slice(0, courant).some((a) => a.nom !== null)) return null;
+  const fonction = appel.noeud.parent.firstChild;
+  if (estDeLaClasse(analyse, api, fonction)) return null;
+  const appelee = valeurDe(analyse, api, fonction);
+  const membre = membreDecrit(api, appelee);
+  const parametre = membre && parametreCourant(membre.parametres, { lus, courant });
+  if (!parametre || lus.some((a, i) => i !== courant && a.nom === parametre.nom)) return null;
+  const type = typeDuParametre(appelee, parametre.nom);
+  return type && { type, demandee: parametre.obligatoire || nom !== null, texte };
 }

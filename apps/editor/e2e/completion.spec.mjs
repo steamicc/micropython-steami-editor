@@ -75,6 +75,10 @@ test.describe('the list', () => {
     await expect(liste(page).getByRole('option', { name: 'continue' })).toHaveCount(0);
     await presser(page, 'Enter');
     await expect(derniereLigne(page)).toHaveText("ecran.title('a', color=");
+    // The colours come by themselves, and the help once they are closed.
+    await expect(choix(page)).toHaveAccessibleName(/^RED.*Rouge/);
+    await expect(parametres(page)).toHaveCount(0);
+    await page.keyboard.press('Escape');
     await expect(parametres(page).locator('strong')).toHaveText('color=GRAY');
   });
 
@@ -214,8 +218,153 @@ test.describe('the list', () => {
     page.on('request', (r) => demandes.push(r.url()));
     await page.keyboard.type('led.');
     await presser(page, 'Enter');
+    await expect(derniereLigne(page)).toHaveText('led.on()');
+    await presser(page, 'Enter');
+    await expect(derniereLigne(page)).toHaveText('led.on(Led.RED)');
     await expect(parametres(page)).toBeVisible();
+    await page.keyboard.type(")\necran.title('a', color=");
+    await presser(page, 'Enter');
+    await expect(code(page)).toContainText('import RED');
     expect(demandes).toEqual([]);
+  });
+});
+
+// The program, without the numbers of the lines.
+const programme = async (page) => (await page.locator('.cm-line').allTextContents()).join('\n');
+
+for (const largeur of [1280, 400]) {
+  test.describe(`the values of a parameter, ${largeur} pixels`, () => {
+    test.use({ viewport: { width: largeur, height: 720 } });
+    test.beforeEach(async ({ page }) => ouvrir(page));
+
+    test('led.on( opens the list by itself', async ({ page }) => {
+      await ecrire(page, '');
+      await page.keyboard.type('led.on(');
+      await expect(choix(page)).toHaveAccessibleName(/^Led\.RED/);
+      await expect(liste(page).getByRole('option').nth(2)).toHaveAccessibleName(/^Led\.BLUE/);
+      await expect(bulles(page)).toHaveCount(1);
+      // The values, then the variables of the program only.
+      const noms = liste(page).locator('.cm-completionLabel');
+      await expect(noms).toHaveText([
+        /^Led.RED/,
+        /^Led.GREEN/,
+        /^Led.BLUE/,
+        'ecran',
+        'distance',
+        'led',
+      ]);
+      const b = await liste(page).boundingBox();
+      expect(b.x).toBeGreaterThanOrEqual(0);
+      expect(b.x + b.width).toBeLessThanOrEqual(largeur);
+      await presser(page, 'ArrowDown');
+      await page.keyboard.press('Enter');
+      await expect(derniereLigne(page)).toHaveText('led.on(Led.GREEN');
+      await expect(liste(page)).toHaveCount(0);
+    });
+
+    test('color= gives the colours, and the choice its import: one Ctrl+Z', async ({ page }) => {
+      await ecrire(page, "ecran.title('a', ");
+      await page.keyboard.type('color=');
+      await expect(choix(page)).toHaveAccessibleName(/^RED.*Rouge/);
+      const avant = await programme(page);
+      await page.keyboard.type('gre');
+      await expect(choix(page)).toHaveAccessibleName(/^GREEN.*Vert/);
+      await presser(page, 'Enter');
+      await expect(derniereLigne(page)).toHaveText("ecran.title('a', color=GREEN");
+      expect(await programme(page)).toBe(
+        `${avant}GREEN`.replace('tone\n', 'tone\nfrom steami_screen import GREEN\n'),
+      );
+      // The value and its import go together.
+      await page.keyboard.press('Control+z');
+      await expect(derniereLigne(page)).toHaveText("ecran.title('a', color=gre");
+      expect(await programme(page)).toBe(`${avant}gre`);
+      await page.keyboard.press('Control+y');
+      await expect(code(page)).toContainText('from steami_screen import GREEN');
+      // The cursor is after the value.
+      await page.keyboard.type(')');
+      await expect(derniereLigne(page)).toHaveText("ecran.title('a', color=GREEN)");
+      // Typed just after the choice, it is undone alone.
+      await page.keyboard.press('Control+z');
+      await expect(derniereLigne(page)).toHaveText("ecran.title('a', color=GREEN");
+      await expect(code(page)).toContainText('from steami_screen import GREEN');
+      await page.keyboard.press('Control+z');
+      expect(await programme(page)).toBe(`${avant}gre`);
+    });
+
+    test('a ) typed at once after the choice is undone alone', async ({ page }) => {
+      await ecrire(page, "ecran.title('a', ");
+      await page.keyboard.type('color=');
+      await presser(page, 'Enter');
+      await page.keyboard.type(')');
+      await expect(derniereLigne(page)).toHaveText("ecran.title('a', color=RED)");
+      await page.keyboard.press('Control+z');
+      await expect(derniereLigne(page)).toHaveText("ecran.title('a', color=RED");
+      await expect(code(page)).toContainText('from steami_screen import RED');
+      await page.keyboard.press('Control+z');
+      await expect(derniereLigne(page)).toHaveText("ecran.title('a', color=");
+      await expect(code(page)).not.toContainText('steami_screen');
+    });
+  });
+}
+
+test.describe('the values of a parameter', () => {
+  test.beforeEach(async ({ page }) => ouvrir(page));
+
+  test('after a method that the list writes, and its ) is typed over', async ({ page }) => {
+    await ecrire(page, '');
+    await page.keyboard.type('led.');
+    await presser(page, 'Enter');
+    await expect(derniereLigne(page)).toHaveText('led.on()');
+    await expect(choix(page)).toHaveAccessibleName(/^Led\.RED/);
+    // No letter yet, and the student closes the call.
+    await page.keyboard.type(')');
+    await expect(liste(page)).toHaveCount(0);
+    await expect(derniereLigne(page)).toHaveText('led.on()');
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('ecran.face("ha');
+    await expect(choix(page)).toHaveAccessibleName(/^happy.*Content/);
+    await presser(page, 'Enter');
+    await page.keyboard.type(')');
+    await expect(derniereLigne(page)).toHaveText('ecran.face("happy")');
+  });
+
+  test('Escape, and the student goes on', async ({ page }) => {
+    await ecrire(page, 'x = 1\n');
+    await page.keyboard.type('led.on(');
+    await expect(choix(page)).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(liste(page)).toHaveCount(0);
+    await expect(parametres(page)).toBeVisible();
+    await page.keyboard.type('x)');
+    await page.keyboard.press('Enter');
+    await expect(page.locator('.cm-line').nth(-2)).toHaveText('led.on(x)');
+    await expect(derniereLigne(page)).toHaveText(/^\s*$/);
+  });
+
+  test('a call on several lines: Enter goes to the next line', async ({ page }) => {
+    await ecrire(page, '');
+    await page.keyboard.type("ecran.title(\n'a',\ncolor=");
+    await expect(choix(page)).toHaveAccessibleName(/^RED/);
+    await presser(page, 'Enter');
+    await expect(derniereLigne(page)).toHaveText(/^\s*color=RED$/);
+    await expect(liste(page)).toHaveCount(0);
+    await page.keyboard.press('Enter');
+    await page.keyboard.type(')');
+    await expect(derniereLigne(page)).toHaveText(/^\s*\)$/);
+  });
+
+  test('the page does not jump when the import goes above it', async ({ page }) => {
+    await ecrire(page, `${'x = 1\n'.repeat(80)}ecran.title('a', color=`);
+    await page.keyboard.press('Control+Space');
+    await expect(choix(page)).toHaveAccessibleName(/^RED/);
+    const avant = await derniereLigne(page).boundingBox();
+    await presser(page, 'Enter');
+    await expect(derniereLigne(page)).toHaveText("ecran.title('a', color=RED");
+    await expect
+      .poll(async () => Math.abs((await derniereLigne(page).boundingBox()).y - avant.y))
+      .toBeLessThan(2);
+    await page.keyboard.press('Control+Home');
+    await expect(code(page)).toContainText('from steami_screen import RED');
   });
 });
 
@@ -245,13 +394,13 @@ test.describe('the parameters', () => {
 
   test('never with the list, which comes first', async ({ page }) => {
     await ecrire(page, '');
-    await page.keyboard.type('led.on(');
+    await page.keyboard.type('led.off(');
     await expect(parametres(page)).toBeVisible();
     await page.keyboard.type('Led.');
     await expect(choix(page)).toContainText('RED');
     await expect(bulles(page)).toHaveCount(1);
     await presser(page, 'Enter');
-    await expect(derniereLigne(page)).toHaveText('led.on(Led.RED');
+    await expect(derniereLigne(page)).toHaveText('led.off(Led.RED');
     await expect(parametres(page)).toBeVisible();
     await expect(bulles(page)).toHaveCount(1);
   });
@@ -483,5 +632,12 @@ test.describe('a narrow screen, with a finger', () => {
     await expect(choix(page)).toContainText('value');
     await presser(page, 'Enter');
     await dedans(parametres(page));
+    // A finger on a value.
+    await page.keyboard.type('3, color=');
+    await dedans(liste(page));
+    await liste(page).getByRole('option', { name: 'GREEN' }).tap();
+    await expect(derniereLigne(page)).toContainText('ecran.value(3, color=GREEN)');
+    await expect(code(page)).toContainText('from steami_screen import GREEN');
+    await expect(code(page)).toBeFocused();
   });
 });

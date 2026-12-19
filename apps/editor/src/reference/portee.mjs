@@ -5,6 +5,11 @@
 //   position; null when it exists and nobody knows what it is. A variable that is
 //   given two different things is unknown: no help rather than the help of another
 //   class.
+// prudence(etat, position, api) -> { plusBas, dAilleurs }, for a name to write here:
+//   plusBas(nom): the program gives it below only, and what is written here runs before.
+//     Not in a function, which runs later.
+//   dAilleurs(nom): the program reads it besides here, and perhaps from an import * of a
+//     module that nobody knows.
 // resoudre(etat, position, api) -> { module, classe, membre, de, a } | null: the
 //   name of the API written at this position (from de to a); membre: see modele.mjs.
 // valeurDe(analyse, api, noeud) -> Valeur | null: what an expression gives.
@@ -433,6 +438,32 @@ export function portee(etat, position, api) {
     }
   }
   return resultat;
+}
+
+export function prudence(etat, position, api) {
+  const analyse = analyser(etat);
+  const place = analyse.vers(position);
+  const autour = [...visibles(analyse, place)];
+  const plusTard = autour.some((p) => p.genre === 'fonction');
+  const inconnu = autour.some((p) => p.etoiles.some((e) => !valeurModule(api, e.module)));
+  return {
+    plusBas(nom) {
+      const donne = plusTard ? null : nomDans(api, analyse.portees, nom);
+      return Boolean(donne) && donne.positions.every((p) => p > place);
+    },
+    dAilleurs(nom) {
+      let lu = false;
+      if (!inconnu) return lu;
+      analyse.arbre.iterate({
+        enter: (n) => {
+          const ici = n.from <= place && place <= n.to;
+          lu ||= n.name === 'VariableName' && !ici && analyse.lire(n) === nom;
+          return !lu;
+        },
+      });
+      return lu;
+    },
+  };
 }
 
 // The Membre (modele.mjs) that a Valeur names, or null: an object made by the program

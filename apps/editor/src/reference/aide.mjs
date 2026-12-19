@@ -13,6 +13,7 @@ import {
   pickedCompletion,
   selectedCompletion,
 } from '@codemirror/autocomplete';
+import { isolateHistory } from '@codemirror/commands';
 import { Facet, MapMode, Prec, StateEffect, StateField } from '@codemirror/state';
 import {
   EditorView,
@@ -28,6 +29,7 @@ import { apiSans, fichePour, morceaux } from './modele.mjs';
 import { aideParametres, appelsAutour } from './parametres.mjs';
 import { ecrite, parenthesesEcrites, saute } from './parenthese.mjs';
 import { resoudre } from './portee.mjs';
+import { sansBouger } from './pose.mjs';
 
 export { apiValide } from './modele.mjs';
 
@@ -76,15 +78,24 @@ const voirFiche = Facet.define({ combine: ([voir]) => voir ?? null });
 const listeOuverte = (etat) => currentCompletions(etat).length > 0;
 
 function accepter(view, option, de, a) {
-  const { changes, selection, ecrite: place } = insertion(view.state, option, de, a);
-  view.dispatch({
+  const ecriture = insertion(view.state, option, de, a);
+  const { changes, avecImport, selection, ecrite: place, suite } = ecriture;
+  const tr = view.state.update({
     changes,
     selection,
     effects: place === null ? [] : ecrite.of(place),
-    annotations: pickedCompletion.of(option),
+    // Ctrl+Z: what is typed next, then the whole of the choice.
+    annotations: [pickedCompletion.of({ ...option, suite }), isolateHistory.of('full')],
     scrollIntoView: true,
     userEvent: 'input.complete',
   });
+  const ecrire = () => {
+    view.dispatch(tr);
+    return tr.changes;
+  };
+  // An import goes above what is on the screen.
+  if (avecImport) sansBouger(view, ecrire);
+  else ecrire();
 }
 
 // What is already written whole is not a choice: Enter goes to the next line.
@@ -99,21 +110,21 @@ const valider = (entree) => (view) => {
   return acceptCompletion(view) || !entree;
 };
 
+// What CodeMirror reads of a result, the one that each letter gives too.
+const aAccepter = (resultat) =>
+  resultat && {
+    ...resultat,
+    options: resultat.options.map((o) => ({ ...o, apply: accepter })),
+    update: resultat.update && ((...lu) => aAccepter(resultat.update(...lu))),
+  };
+
 const completion = () =>
   autocompletion({
-    override: [
-      (contexte) => {
-        const resultat = completer(contexte.state.facet(apiDuCode))(contexte);
-        return (
-          resultat && {
-            ...resultat,
-            options: resultat.options.map((o) => ({ ...o, apply: accepter })),
-          }
-        );
-      },
-    ],
+    override: [(contexte) => aAccepter(completer(contexte.state.facet(apiDuCode))(contexte))],
     // Only what starts with the letters typed: Enter after « x = age » is not range().
     filterStrict: true,
+    // After on(|) and color=, the values come as if they had been typed.
+    activateOnCompletion: (option) => option.suite,
     icons: false,
     defaultKeymap: false,
     addToOptions: [
