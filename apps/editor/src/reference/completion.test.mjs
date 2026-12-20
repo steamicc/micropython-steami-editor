@@ -588,6 +588,51 @@ test('a name typed whole: Enter goes to the next line, Tab imports it', () => {
   assert.ok(!dejaEcrit(etat, option, { entree: true }));
 });
 
+// What Enter does with the first row of the list: true, the next line.
+function passe(code, explicite = false) {
+  const r = proposer(code, explicite);
+  const mot = code.slice(0, code.indexOf('|')).match(/\w*$/)[0];
+  const options = ranger(r.options).filter((o) => o.label.startsWith(mot));
+  const option = options.find((o) => o.label === mot) ?? options[0];
+  return dejaEcrit(etatEssai(code), option, { entree: true });
+}
+
+test('Enter in an import between parentheses: the next line, until a letter is typed', () => {
+  for (const debut of ['', 'x = 1\n']) {
+    assert.ok(passe(`${debut}from steami import (|`), debut);
+    assert.ok(passe(`${debut}from steami import (\n    Screen,|`), debut);
+    assert.ok(passe(`${debut}from steami import (\n    Screen,\n    |\n)`), debut);
+    assert.ok(passe(`${debut}from steami import (\nScreen, |`), debut);
+    assert.ok(!passe(`${debut}from steami import (\n    Screen,\n    Di|`), debut);
+  }
+  // On one line, the statement is not finished.
+  assert.ok(!passe('from steami import |'));
+  assert.ok(!passe('from steami import Screen, |'));
+});
+
+test('Enter after the whole name of something known: the next line', () => {
+  assert.ok(passe('def un():\n    pass\nx = un|'));
+  assert.ok(passe('def un():\n    pass\nun_autre = 1\nx = un|'));
+  assert.ok(passe('rssi = 1\nrssi_courant = {}\nx = rssi|'));
+  assert.ok(passe('x = print|'));
+  assert.ok(passe(`${DEBUT}tone|`));
+  assert.ok(!passe('def un():\n    pass\nun_autre = 1\nx = un_|'));
+});
+
+test('Enter still chooses after a dot', () => {
+  assert.ok(!passe(`${DEBUT}distance.|`));
+  assert.ok(!passe(`${DEBUT}distance.read|`));
+});
+
+test('Enter chooses in a list asked for with Ctrl+Space', () => {
+  assert.ok(!passe('from steami import (|', true));
+  assert.ok(!passe('from steami import (\n    Screen,|', true));
+  assert.ok(!passe('def un():\n    pass\nx = un|', true));
+  assert.ok(!passe('x = Screen|', true));
+  // Nothing to write.
+  assert.ok(passe('rssi = 1\nx = rssi|', true));
+});
+
 test('fewer letters: the list is asked again', () => {
   const { validFor } = proposer('x = scr|');
   assert.ok(validFor('scree'));

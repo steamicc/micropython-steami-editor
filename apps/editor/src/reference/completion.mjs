@@ -11,7 +11,8 @@
 //   attendue: it is a value expected here (types.mjs), by a parameter or after ==: they
 //     come first,
 //   importe: { module, nom } to import for it, nom null for import module, or absent,
-//   texte: { guillemet, ferme } of the text it is written in, or absent.
+//   texte: { guillemet, ferme } of the text it is written in, or absent,
+//   explicite: the list was asked for with Ctrl+Space, or absent.
 // insertion(etat, option, de, a) -> { changes, avecImport, selection, ecrite, suite }:
 //   what accepting
 //   writes in place of the text typed, from de to a, and of the rest of the word, with the
@@ -23,7 +24,8 @@
 //   'objet steami.Led' after led, 'classe steami.Led' after Led, 'module random', and
 //   'objet .str' after a text.
 // dejaEcrit(etat, option, { entree }) -> boolean: accepting would change nothing. entree: with
-//   Enter, which does not import a name typed whole: the student goes to the next line.
+//   Enter, on a row that the student did not choose. Where a line may end, it goes to the next
+//   one: after a name typed whole, and before a name in the parentheses of an import.
 import { TEXTES } from '../textes/fr.mjs';
 import { changementsImport } from './insertion.mjs';
 import { importables, membres, modules, typesDe } from './modele.mjs';
@@ -122,6 +124,12 @@ function lireImport(texte) {
   const [, module, noms] = t.match(/^from\s+(\S+)\s+import\s(.*)$/) ?? [];
   if (!module || !/(^|,)\s*\w*$/.test(noms)) return {};
   return { module, pris: noms.split(',').map((n) => n.trim().split(/\s/)[0]) };
+}
+
+function importAutour(noeud) {
+  let n = noeud;
+  while (n && n.name !== 'ImportStatement') n = n.parent;
+  return n;
 }
 
 // Where the student gives a new name: def, class, for, as, a parameter.
@@ -391,8 +399,7 @@ function optionsA(etat, position, mot, api, { explicite, assez, attendue, nombre
   const noeud = analyse.arbre.resolveInner(place, -1);
   if (horsDuCode(noeud)) return null;
 
-  let importe = noeud;
-  while (importe && importe.name !== 'ImportStatement') importe = importe.parent;
+  const importe = importAutour(noeud);
   const ligne = etat.doc.lineAt(position);
   const debut = importe ? analyse.depuis(importe.from) : ligne.from + ligne.text.search(/\S|$/);
   const demande = lireImport(etat.sliceDoc(Math.min(debut, position), position));
@@ -489,7 +496,12 @@ function motAvant(etat, position) {
 }
 
 export const completer = (api, usages = {}) => {
-  function proposer({ state: etat, pos: position, explicit: explicite }) {
+  function proposer(contexte) {
+    const lu = chercher(contexte);
+    if (!lu || !contexte.explicit) return lu;
+    return { ...lu, options: lu.options.map((o) => ({ ...o, explicite: true })) };
+  }
+  function chercher({ state: etat, pos: position, explicit: explicite }) {
     const mot = motAvant(etat, position);
     const from = position - mot.length;
     // At an expected value, the order depends on the letters: read again at each one, as it
@@ -576,10 +588,27 @@ export function insertion(etat, option, de, a) {
   };
 }
 
+// from x import (a, | between the parentheses, where a line may end.
+function dansImportOuvert(etat, position) {
+  const analyse = analyser(etat);
+  const importe = importAutour(analyse.arbre.resolveInner(analyse.vers(position), -1));
+  if (!importe) return false;
+  return /^from\s+\S+\s+import\s*\(/.test(etat.sliceDoc(analyse.depuis(importe.from), position));
+}
+
+// Whether Enter ends the line, when the student has not chosen this row.
+function finitLaLigne(etat, option, mot, head) {
+  const { label, importe, attendue, texte, explicite } = option;
+  if (explicite || attendue || texte) return false;
+  if (!mot) return dansImportOuvert(etat, head);
+  if (etat.sliceDoc(0, head - mot.length).endsWith('.')) return false;
+  return importe ? memeMot(label, mot) : label === mot;
+}
+
 export function dejaEcrit(etat, option, { entree = false } = {}) {
   const { head } = etat.selection.main;
   const mot = motAvant(etat, head);
-  if (entree && option.importe && !option.attendue && memeMot(option.label, mot)) return true;
+  if (entree && finitLaLigne(etat, option, mot, head)) return true;
   const { changes, selection } = insertion(etat, option, head - mot.length, head);
   return selection.anchor === head && etat.changes(changes).apply(etat.doc).eq(etat.doc);
 }

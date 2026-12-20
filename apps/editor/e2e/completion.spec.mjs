@@ -25,9 +25,19 @@ async function presser(page, touche) {
   await page.keyboard.press(touche);
 }
 
+// The whole text of the file shown. fill() selects everything, then writes; CodeMirror, told
+// of the focus 10 ms later, may put its own cursor back in between: the text is then added to
+// the old one.
+async function remplir(page, texte) {
+  await expect(async () => {
+    await code(page).fill(texte);
+    expect((await page.locator('.cm-line').allTextContents()).join('\n')).toBe(texte);
+  }).toPass({ timeout: 10_000 });
+}
+
 // The program of main.py, with the cursor at its end.
 async function ecrire(page, texte) {
-  await code(page).fill(DEBUT + texte);
+  await remplir(page, DEBUT + texte);
   await code(page).press('Control+End');
 }
 
@@ -141,6 +151,64 @@ test.describe('the list', () => {
     await presser(page, 'Tab');
     await expect(derniereLigne(page)).toHaveText(/^\s*led$/);
     await expect(liste(page)).toHaveCount(0);
+  });
+
+  test('an import on several lines: Enter after the comma goes to the next line', async ({
+    page,
+  }) => {
+    await ecrire(page, '');
+    const avant = page.locator('.cm-line').nth(-2);
+    await page.keyboard.type('from steami import (');
+    await presser(page, 'Enter');
+    await expect(avant).toHaveText('from steami import (');
+    await page.keyboard.type('    Buttons,');
+    await presser(page, 'Enter');
+    await expect(avant).toHaveText(/^\s*Buttons,$/);
+    await expect(derniereLigne(page)).toHaveText(/^\s*$/);
+    await expect(liste(page)).toHaveCount(0);
+    // A letter, Tab, the arrows and Ctrl+Space say that the student chooses.
+    await page.keyboard.type('    Comp');
+    await presser(page, 'Enter');
+    await expect(derniereLigne(page)).toHaveText(/^\s*Compass$/);
+    for (const touches of [['Tab'], ['ArrowDown', 'Enter'], ['ArrowDown', 'ArrowUp', 'Enter']]) {
+      await page.keyboard.type(',');
+      for (const touche of touches) await presser(page, touche);
+      await expect(derniereLigne(page)).toHaveText(/,\w+$/);
+    }
+    await page.keyboard.type(',');
+    await expect(choix(page)).toBeVisible();
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Control+Space');
+    await presser(page, 'Enter');
+    await expect(derniereLigne(page)).toHaveText(/,\w+$/);
+  });
+
+  test('a function typed whole: Enter goes to the next line, unless it is chosen', async ({
+    page,
+  }) => {
+    await ecrire(page, 'def mesurer():\n    pass\n\n');
+    const avant = page.locator('.cm-line').nth(-2);
+    await page.keyboard.type('f = mesurer');
+    await presser(page, 'Enter');
+    await expect(avant).toHaveText('f = mesurer');
+    await expect(derniereLigne(page)).toHaveText(/^$/);
+    await page.keyboard.type('f = mesurer');
+    await presser(page, 'Tab');
+    await expect(derniereLigne(page)).toHaveText('f = mesurer()');
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('f = mesurer');
+    // The only row: the arrow comes back to it.
+    await presser(page, 'ArrowDown');
+    await page.keyboard.press('Enter');
+    await expect(derniereLigne(page)).toHaveText('f = mesurer()');
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('f = mesurer');
+    await expect(choix(page)).toBeVisible();
+    await page.keyboard.press('Control+Space');
+    // The list that was asked for takes the place of the one that came by itself.
+    await page.waitForTimeout(300);
+    await presser(page, 'Enter');
+    await expect(derniereLigne(page)).toHaveText('f = mesurer()');
   });
 
   test('a word that nobody knows stays as it is: Enter goes to the next line', async ({ page }) => {
@@ -433,7 +501,7 @@ for (const largeur of [1280, 400]) {
     test.beforeEach(async ({ page }) => ouvrir(page));
 
     test('Scr gives Screen(), writes its import, and Ctrl+Z takes both back', async ({ page }) => {
-      await code(page).fill('# l\'eau\nprint("l\'eau")\n');
+      await remplir(page, '# l\'eau\nprint("l\'eau")\n');
       await code(page).press('Control+End');
       await page.keyboard.type('ecran = Scr');
       await expect(choix(page)).toHaveAccessibleName(/^Screen\s?\(\)\s?steami/);
@@ -552,8 +620,11 @@ test.describe('after a dot, what the API file does not say', () => {
 
   test('a file of the project gives its classes, as it is now', async ({ page }) => {
     await ajouterFichier(page, 'robot.py');
-    await code(page).fill('class Robot:\n    def avancer(self, vitesse):\n        pass\n');
+    // The tab is marked a little before the editor shows its file: not in the other one.
+    await expect(code(page)).toHaveText('');
+    await remplir(page, 'class Robot:\n    def avancer(self, vitesse):\n        pass\n');
     await page.getByRole('tab', { name: 'main.py' }).click();
+    await expect(code(page)).not.toContainText('class Robot');
     await ecrire(page, 'r = ');
     await page.keyboard.type('Rob');
     await expect(choix(page)).toHaveAccessibleName(/^Robot\s?\(\)\s?robot/);
@@ -734,7 +805,7 @@ test.describe('what the functions give', () => {
   test('a colour typed whole, perhaps from an unknown import *, is not imported', async ({
     page,
   }) => {
-    await code(page).fill(`from couleurs import *\n${DEBUT}ecran.title('a',\n    `);
+    await remplir(page, `from couleurs import *\n${DEBUT}ecran.title('a',\n    `);
     await code(page).press('Control+End');
     await page.keyboard.type('color=RED');
     await expect(choix(page)).toHaveAccessibleName(/^RED/);
@@ -991,6 +1062,9 @@ test('without the API file, the editor works, and tries again later', async ({ p
   await page.getByRole('tab', { name: 'main.py' }).focus();
   await code(page).focus();
   await attendreAide(page);
+  // WebKit puts the cursor at the start on focus. CodeMirror moves it back, but not when the
+  // page was busy for 200 ms.
+  await code(page).press('Control+End');
   await page.keyboard.type('\nled.');
   await expect(choix(page)).toContainText('off');
 });
