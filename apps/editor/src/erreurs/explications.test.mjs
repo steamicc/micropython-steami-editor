@@ -233,3 +233,28 @@ test('no line spoken of as if it were shown', () => {
     }
   }
 });
+
+test('a function that is not simulated asks for the board, not for a correction', () => {
+  const lancement = { projet: 'p1', fichiers: ['main.py', 'robot.py'], enMemoire: false };
+  const trace = (fichier, nom) =>
+    `Traceback (most recent call last):\n  File "${fichier}", line 3, in <module>\nOSError: La fonction ${nom} n’est pas encore simulée\n`;
+  const lire = (traceback, simulee = true) =>
+    erreurExpliquee({ traceback, traceConsole: null, lancement, simulee });
+
+  const radio = lire(trace('main.py', 'Radio'));
+  assert.equal(radio.titre, 'Ligne 3 : la radio n’existe pas dans le simulateur');
+  assert.match(radio.conseil, /^Le programme est juste/);
+  assert.equal(radio.nonSimule, 'Radio');
+  assert.deepEqual(radio.lien, { projet: 'p1', fichier: 'main.py', ligne: 3 });
+  assert.match(lire(trace('robot.py', 'Radio')).titre, /^Ligne 3 de robot\.py : /);
+  assert.equal(
+    lire(trace('main.py', 'PWM')).titre,
+    'Ligne 3 : « PWM » n’existe pas dans le simulateur',
+  );
+  // On the board, it is only a message of the program.
+  assert.equal(lire(trace('main.py', 'Radio'), false).nonSimule, undefined);
+  // Another error in the simulator keeps its explanation.
+  const zero =
+    'Traceback (most recent call last):\n  File "main.py", line 2, in <module>\nZeroDivisionError: divide by zero\n';
+  assert.deepEqual(lire(zero), lire(zero, false));
+});

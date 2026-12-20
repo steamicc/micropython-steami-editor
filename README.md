@@ -72,7 +72,7 @@ npm run build -w apps/editor    # production build in apps/editor/dist
   `.github/workflows/suivre-exemples.yml` updates both files once a day through a pull request,
   merged by hand: check the titles of the new examples first, and correct the vague ones in the
   table `TITRES_PAR_ID` of `exemples.mjs`.
-- **Simulator** (not visible yet): `apps/editor/scripts/simulateur.mjs` puts in
+- **Simulator**: the panel « Simulateur » runs the program without a board. `apps/editor/scripts/simulateur.mjs` puts in
   `apps/editor/public/simulateur/` MicroPython for the browser (npm package
   `@micropython/micropython-webassembly-pyscript`) and the Python sources of the pinned release of
   `micropython-steami-lib`, with a closed list of changes. It fails when the library no longer looks

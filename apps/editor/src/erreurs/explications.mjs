@@ -2,6 +2,7 @@
 // in fr.mjs; here, the messages of MicroPython are told apart (MP_ERROR_TEXT in
 // py/). The error as the board printed it always stays under it.
 import { FICHIER_PRINCIPAL } from '../projet/projet.mjs';
+import { nomNonSimule } from '../simulateur/nonSimules.mjs';
 import { TEXTES } from '../textes/fr.mjs';
 import { analyserTraceback } from './traceback.mjs';
 
@@ -140,8 +141,10 @@ export function expliquer({ type, message = '', fichiers = [], ligne = true, enC
 // console, whose "<stdin>" is that line. lancement: the last project run from
 // here, { projet (id), fichiers (names), enMemoire, carte }: Essayer gives main.py to the
 // REPL and puts the other files in /ram, Envoyer puts them all in /flash. A
-// file of the board met elsewhere is not the one of the project.
-export function erreurExpliquee({ traceback, traceConsole, lancement }) {
+// file of the board met elsewhere is not the one of the project. simulee: the program ran
+// in the simulator, which adds nonSimule: the name that it does not simulate, if this is
+// the error.
+export function erreurExpliquee({ traceback, traceConsole, lancement, simulee = false }) {
   const { projet, fichiers = [], enMemoire = false } = lancement ?? {};
   const erreur = analyserTraceback(traceback ?? traceConsole, fichiers, {
     stdin: traceback && enMemoire ? undefined : null,
@@ -149,6 +152,13 @@ export function erreurExpliquee({ traceback, traceConsole, lancement }) {
   });
   if (!erreur) return null;
   const { fichier, ligne, type, message } = erreur;
+  const lien = fichier === null ? null : { projet, fichier, ligne };
+  const nonSimule = simulee && type === 'OSError' ? nomNonSimule(message) : null;
+  if (nonSimule) {
+    const T = TEXTES.simulateurNonSimule;
+    const lieu = lien && T.lieu(ligne, fichier === FICHIER_PRINCIPAL ? null : fichier);
+    return { titre: T.titre(lieu, nonSimule), conseil: T.conseil, lien, nonSimule };
+  }
   const { titre, conseil } = expliquer({
     type,
     message,
@@ -157,5 +167,5 @@ export function erreurExpliquee({ traceback, traceConsole, lancement }) {
     enConsole: !traceback,
   });
   if (!conseil) return null;
-  return { titre, conseil, lien: fichier === null ? null : { projet, fichier, ligne } };
+  return { titre, conseil, lien };
 }

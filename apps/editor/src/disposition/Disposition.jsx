@@ -1,5 +1,5 @@
-import { useSyncExternalStore } from 'react';
-import { Group, Panel, Separator } from 'react-resizable-panels';
+import { useEffect, useRef, useSyncExternalStore } from 'react';
+import { Group, Panel, Separator, usePanelRef } from 'react-resizable-panels';
 import { TAILLE_MAX, TAILLE_MIN } from './preferences.mjs';
 import { TEXTES } from '../textes/fr.mjs';
 
@@ -24,6 +24,10 @@ const abonner = (fn) => {
 const assezHaut = () => window.matchMedia(ASSEZ_HAUT).matches;
 const tailleConsole = () =>
   assezHaut() ? Math.max(CONSOLE, Math.round(window.innerHeight / 4)) : '45%';
+// The simulated board and its buttons, large enough for a finger.
+const tailleSimulateur = () => (assezHaut() ? '52%' : '50%');
+// The simulator on the right: the names of the sensors with their values.
+const DROITE = 260;
 
 function Poignee({ orientation }) {
   return (
@@ -33,25 +37,26 @@ function Poignee({ orientation }) {
 
 // Panels remembered by size: only a drag or a key press on a separator counts,
 // not the rescaling that follows hiding or showing a neighbour.
-function memoriser(prefs, onTailles, ids) {
+// noms: { id of the panel: its name in prefs.tailles }.
+function memoriser(prefs, onTailles, noms) {
   return (layout, meta) => {
     if (!meta.isUserInteraction) return;
     const tailles = {};
-    for (const id of ids) {
-      if (id in layout) tailles[id] = Math.round(layout[id] * 10) / 10;
+    for (const [id, nom] of Object.entries(noms)) {
+      if (id in layout) tailles[nom] = Math.round(layout[id] * 10) / 10;
     }
     onTailles({ ...prefs.tailles, ...tailles });
   };
 }
 
-// A panel without room (places.mjs), over the code and under the header, whose
+// The left panel without room (places.mjs), over the code and under the header, whose
 // buttons still work. A click beside it closes it. messages: what the board says,
 // under the code otherwise.
-function ParDessus({ panneau, contenu, messages, onFermer, ref }) {
+function ParDessus({ contenu, messages, onFermer, ref }) {
   return (
     <div className="par-dessus">
       <div className="par-dessus-voile" onClick={onFermer} />
-      <div className={`par-dessus-panneau par-dessus-${panneau}`} ref={ref} tabIndex={-1}>
+      <div className="par-dessus-panneau" ref={ref} tabIndex={-1}>
         <div className="par-dessus-contenu">{contenu}</div>
         {messages}
       </div>
@@ -62,10 +67,12 @@ function ParDessus({ panneau, contenu, messages, onFermer, ref }) {
 // places: see placer. refDessus: the panel over the code. agrandi: the bottom panel
 // takes the room of the code and of the side panels. They are hidden by style.css, not
 // unmounted: their sizes, and the history of the code, are there when they come back.
-// droite: nothing yet (App.jsx), the place of the simulator.
+// droite: the simulator. ongletBas: the tab at the bottom: the simulator has a height of its
+// own there.
 export function Disposition({
   prefs,
   places,
+  ongletBas,
   agrandi,
   onTailles,
   onFermerDessus,
@@ -80,25 +87,29 @@ export function Disposition({
   const classes = ['disposition'];
   const aCote = { gauche: places.gauche === 'cote', droite: places.droite === 'cote' };
   if (agrandi) classes.push('bas-agrandi');
-  const contenus = { gauche, droite };
-  const dessus = Object.keys(contenus).find((panneau) => places[panneau] === 'dessus');
+  const dessus = places.gauche === 'dessus';
+  const nomBas = ongletBas === 'simulateur' ? 'simulateur' : 'bas';
+  const choisie = prefs.tailles[nomBas];
+  const parDefaut = nomBas === 'simulateur' ? tailleSimulateur : tailleConsole;
+  const hauteurBas = choisie === null ? parDefaut() : `${choisie}%`;
+  // defaultSize counts only when the panel comes.
+  const panneauBas = usePanelRef();
+  const nomVu = useRef(nomBas);
+  useEffect(() => {
+    if (nomVu.current === nomBas) return;
+    nomVu.current = nomBas;
+    panneauBas.current?.resize(hauteurBas);
+  }, [nomBas, hauteurBas, panneauBas]);
   return (
     <>
       {dessus && (
-        <ParDessus
-          key={dessus}
-          panneau={dessus}
-          contenu={contenus[dessus]}
-          messages={messages}
-          onFermer={onFermerDessus}
-          ref={refDessus}
-        />
+        <ParDessus contenu={gauche} messages={messages} onFermer={onFermerDessus} ref={refDessus} />
       )}
       <Group
         orientation="horizontal"
         className={classes.join(' ')}
-        inert={Boolean(dessus)}
-        onLayoutChanged={memoriser(prefs, onTailles, ['gauche', 'droite'])}
+        inert={dessus}
+        onLayoutChanged={memoriser(prefs, onTailles, { gauche: 'gauche', droite: 'droite' })}
       >
         {aCote.gauche && (
           <>
@@ -115,7 +126,10 @@ export function Disposition({
           </>
         )}
         <Panel id="centre" className="panneau" minSize="20%">
-          <Group orientation="vertical" onLayoutChanged={memoriser(prefs, onTailles, ['bas'])}>
+          <Group
+            orientation="vertical"
+            onLayoutChanged={memoriser(prefs, onTailles, { bas: nomBas })}
+          >
             <Panel id="editeur" className="panneau" minSize={haut ? EDITEUR : EDITEUR_BAS}>
               {centre}
             </Panel>
@@ -125,9 +139,8 @@ export function Disposition({
                 <Panel
                   id="bas"
                   className="panneau"
-                  defaultSize={
-                    prefs.tailles.bas === null ? tailleConsole() : `${prefs.tailles.bas}%`
-                  }
+                  panelRef={panneauBas}
+                  defaultSize={hauteurBas}
                   minSize={MIN}
                   maxSize={MAX}
                 >
@@ -144,7 +157,7 @@ export function Disposition({
               id="droite"
               className="panneau"
               defaultSize={`${prefs.tailles.droite}%`}
-              minSize={MIN}
+              minSize={DROITE}
               maxSize={MAX}
             >
               {droite}

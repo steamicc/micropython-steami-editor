@@ -25,13 +25,13 @@ test('empty storage gives the defaults', () => {
   assert.deepEqual(lirePreferences(stockageFactice()), PREFERENCES_DEFAUT);
 });
 
-test('defaults: three visible panels, the console at its own size and shown', () => {
+test('defaults: three visible panels, the simulator shown first, the bottom at its own size', () => {
   assert.deepEqual(PREFERENCES_DEFAUT, {
     gauche: true,
     bas: true,
     droite: true,
-    tailles: { gauche: 17, bas: null, droite: 26 },
-    ongletBas: 'console',
+    tailles: { gauche: 17, bas: null, droite: 26, simulateur: null },
+    ongletBas: 'simulateur',
     ongletGauche: 'fichiers',
   });
 });
@@ -84,7 +84,7 @@ test('write then read round-trips', () => {
     gauche: false,
     bas: true,
     droite: false,
-    tailles: { gauche: 30, bas: 40, droite: 15 },
+    tailles: { gauche: 30, bas: 40, droite: 15, simulateur: 55 },
     ongletBas: 'courbes',
     ongletGauche: 'exemples',
   };
@@ -115,7 +115,7 @@ test('a size outside [10, 60] goes back to its default', () => {
     }),
   });
   const prefs = lirePreferences(stockage);
-  assert.deepEqual(prefs.tailles, { gauche: 17, bas: null, droite: 40 });
+  assert.deepEqual(prefs.tailles, { gauche: 17, bas: null, droite: 40, simulateur: null });
   assert.equal(prefs.gauche, false);
 });
 
@@ -130,6 +130,7 @@ test('bounds 10 and 60 are accepted; non-numbers are refused', () => {
     gauche: 10,
     bas: 60,
     droite: 26,
+    simulateur: null,
   });
 });
 
@@ -141,23 +142,24 @@ test('the tab of the bottom panel is read and kept', () => {
   assert.equal(lire('courbes'), 'courbes');
   assert.equal(lire('analyseur'), 'analyseur');
   assert.equal(lire('console'), 'console');
-  assert.equal(lire('graphique'), 'console');
-  assert.equal(lire(3), 'console');
-  assert.equal(lire(undefined), 'console');
+  assert.equal(lire('simulateur'), 'simulateur');
+  assert.equal(lire('graphique'), 'simulateur');
+  assert.equal(lire(3), 'simulateur');
+  assert.equal(lire(undefined), 'simulateur');
 });
 
-test('a layout saved before the tabs shows the console', () => {
+test('a layout saved before the tabs shows the first one', () => {
   const stockage = stockageFactice({
     [CLE_PREFERENCES]: JSON.stringify({ version: 1, gauche: false, tailles: { gauche: 30 } }),
   });
-  assert.equal(lirePreferences(stockage).ongletBas, 'console');
+  assert.equal(lirePreferences(stockage).ongletBas, 'simulateur');
 });
 
 test('choisirOnglet changes the tab without touching the original', () => {
   const apres = choisirOnglet(PREFERENCES_DEFAUT, 'courbes');
   assert.equal(apres.ongletBas, 'courbes');
   assert.equal(apres.bas, true);
-  assert.equal(PREFERENCES_DEFAUT.ongletBas, 'console');
+  assert.equal(PREFERENCES_DEFAUT.ongletBas, 'simulateur');
   assert.equal(choisirOnglet(apres, 'console').ongletBas, 'console');
   assert.equal(choisirOnglet(apres, 'analyseur').ongletBas, 'analyseur');
 });
@@ -183,7 +185,7 @@ test('the tab of the left panel is read and kept; the files otherwise', () => {
 test('choisirOngletGauche changes the tab without touching the original, and refuses another', () => {
   const apres = choisirOngletGauche(PREFERENCES_DEFAUT, 'exemples');
   assert.equal(apres.ongletGauche, 'exemples');
-  assert.equal(apres.ongletBas, 'console');
+  assert.equal(apres.ongletBas, 'simulateur');
   assert.equal(PREFERENCES_DEFAUT.ongletGauche, 'fichiers');
   assert.throws(() => choisirOngletGauche(PREFERENCES_DEFAUT, 'console'), RangeError);
 });

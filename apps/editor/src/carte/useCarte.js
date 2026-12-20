@@ -201,6 +201,11 @@ export function useCarte() {
     }
   }, []);
   const deconnecter = useCallback(() => deconnecterCarte({ carte, session }), []);
+  // Before a run in the simulator: what the last action on the board said is over.
+  const oublierMessages = useCallback(() => {
+    if (sessionOccupee(session.etat) || peutArreterEssai(session)) return;
+    session.retenir({ message: null, erreur: null, remis: null });
+  }, []);
   const effacerConsole = useCallback(() => {
     journal.vider();
     session.retenir({ traceback: null, traceConsole: null });
@@ -235,6 +240,7 @@ export function useCarte() {
     connecter,
     deconnecter,
     repondre: session.repondre,
+    oublierMessages,
     effacerConsole,
     fichiers: ACTIONS_FICHIERS,
     analyseur: { capturer: capturerAnalyse, ...analyse },

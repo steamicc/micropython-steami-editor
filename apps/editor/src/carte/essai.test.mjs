@@ -8,6 +8,7 @@ import { ETAT_INITIAL } from '@steamicc/board-connection/carte';
 import {
   SESSION_INITIALE,
   TEXTE_CARTE_PERDUE,
+  TEXTE_DECONNECTEE,
   creerSession,
   messageSession,
 } from '@steamicc/board-connection/deroulement';
@@ -320,6 +321,11 @@ test('the header pill follows the board and the program', () => {
 
 test('the texts of the package use the words of the editor', () => {
   assert.match(adapterTexte(TEXTE_CARTE_PERDUE), /cliquer de nouveau sur « Essayer »\./);
+  assert.match(adapterTexte(TEXTE_DECONNECTEE), /« Essayer » pour le relancer\.$/);
+  // « Essayer » went back to the simulator.
+  const aChoisir = (texte) => adapterTexte(texte, null, { choisirCarte: true });
+  assert.match(aChoisir(TEXTE_CARTE_PERDUE), /choisir « Carte » et cliquer de nouveau/);
+  assert.match(aChoisir(TEXTE_DECONNECTEE), /« Essayer » pour le relancer, .* « Carte »\.$/);
   assert.match(
     adapterTexte(texteInstallation('v0.74.0', 'absent')),
     /Installer MicroPython v0\.74\.0 pour essayer ce programme\./,

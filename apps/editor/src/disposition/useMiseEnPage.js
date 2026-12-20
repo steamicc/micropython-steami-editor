@@ -39,11 +39,14 @@ const ACTIONS = [
   'degagerCode',
   'donnerFocus',
   'fermerDessus',
+  'lancer',
   'montrer',
+  'montrerConsole',
   'rendreFocus',
 ];
 
 // Gives what to draw (prefs and vueDe), the functions above, and:
+// - avecDroite: the simulator has its place on the right of the code;
 // - racine: the ref of the container that listens to the shortcuts;
 // - refDessus: the ref of the panel over the code;
 // - surTouche: what that container does of a key;
@@ -90,10 +93,10 @@ export function useMiseEnPage({ ongletGauche = null } = {}) {
   }, []);
   // Hiding the panel that holds the focus, from its button or with a narrower
   // window, drops it on <body>: take it back.
-  const { agrandi, places, visibles } = regles.vueDe(etat);
+  const { agrandi, places, visibles, ongletsBas, ongletBas } = regles.vueDe(etat);
   useEffect(() => {
     reprendreFocus();
-  }, [prefs, places.gauche, agrandi, reprendreFocus]);
+  }, [prefs, places.gauche, places.droite, agrandi, reprendreFocus]);
 
   function surTouche(e) {
     // Not the Escape of a field that has its own use for it. In the search, the
@@ -115,6 +118,9 @@ export function useMiseEnPage({ ongletGauche = null } = {}) {
     agrandi,
     places,
     visibles,
+    ongletsBas,
+    ongletBas,
+    avecDroite: etat.libres.droite,
     focus: etat.focus,
     racine,
     refDessus,

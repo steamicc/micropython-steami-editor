@@ -104,9 +104,15 @@ button:focus-visible,
   column-gap: 4px;
 }
 
-@media (max-width: 639px) {
+/* A second row rather than a cut name or state; sooner with the larger buttons for a
+   finger. */
+@media (max-width: 789px), (pointer: coarse) and (max-width: 879px) {
   .bandeau-editeur {
     flex-wrap: wrap;
+  }
+
+  .bandeau-editeur > .etat-carte {
+    margin-left: auto;
   }
 }
 
@@ -490,19 +496,12 @@ button:focus-visible,
 .par-dessus-panneau {
   position: absolute;
   inset-block: 0;
+  left: 0;
   width: min(340px, calc(100% - 56px));
   display: flex;
   flex-direction: column;
   background: var(--surface);
   box-shadow: 0 0 24px rgba(21, 23, 28, 0.3);
-}
-
-.par-dessus-gauche {
-  left: 0;
-}
-
-.par-dessus-droite {
-  right: 0;
 }
 
 .par-dessus-contenu {
@@ -611,6 +610,43 @@ button:focus-visible,
 .actions-carte {
   display: flex;
   gap: 2px;
+}
+
+/* Where Essayer runs the program */
+.choix-cible {
+  flex: none;
+  display: flex;
+  gap: 2px;
+  height: var(--cible);
+  margin-right: 4px;
+  padding: 2px;
+  border-radius: 7px;
+  background: var(--surface-douce);
+}
+
+.choix-cible button {
+  padding: 0 9px;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: var(--encre);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.choix-cible [aria-pressed='true'] {
+  background: var(--surface);
+  box-shadow: 0 1px 2px rgb(21 23 28 / 25%);
+  font-weight: 600;
+}
+
+.choix-cible [aria-disabled='true'] {
+  color: var(--gris);
+  cursor: default;
+}
+
+.choix-cible button:focus-visible {
+  outline-offset: 0;
 }
 
 /* One row that scrolls, whatever the number of files: the buttons and the
@@ -1697,6 +1733,17 @@ h2.section-titre {
 
 .saisie-invite {
   color: #a9b0bd;
+}
+
+/* In its place, for the output of the simulator. */
+.saisie-absente {
+  margin: 0;
+  color: #a9b0bd;
+  font-family: var(--police);
+}
+
+.saisie-absente .saisie-invite {
+  font-family: var(--police-code);
 }
 
 .saisie .bouton {
@@ -2908,8 +2955,31 @@ h2.section-titre {
   max-height: none !important;
 }
 
+/* One row still, with the choice of the target. */
+@media (min-width: 790px) and (max-width: 849px) {
+  .bandeau-editeur .marque-logo {
+    display: none;
+  }
+
+  .bandeau-editeur > .projet {
+    min-width: 76px;
+  }
+
+  .bandeau-editeur .projet-actions {
+    padding-inline: 2px;
+  }
+
+  .choix-cible {
+    margin-right: 0;
+  }
+
+  .choix-cible button {
+    padding: 0 5px;
+  }
+}
+
 /* Narrow: Envoyer keeps its icon, with its tooltip. */
-@media (max-width: 899px) {
+@media (max-width: 909px) {
   .bouton-envoyer {
     padding: 0 6px;
   }
@@ -3296,5 +3366,279 @@ h2.section-titre {
 @media (prefers-reduced-motion: reduce) {
   .cm-ligne-ajoutee.cm-line {
     animation: none;
+  }
+}
+
+/* The simulator (src/simulateur/PanneauSimulateur.jsx): the board and the settings of its
+   sensors, one above the other on the right, side by side at the bottom. The board takes
+   the room that is left, whole. */
+.simulateur {
+  flex: 1;
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+}
+
+.simu-titre {
+  flex: none;
+  display: flex;
+  height: var(--onglets);
+  padding: 0 4px;
+  border-bottom: 1px solid var(--bordure);
+}
+
+/* Like a tab. */
+.simu-titre h2 {
+  display: flex;
+  align-items: center;
+  margin: 0;
+  padding: 2px 12px 0;
+  border-bottom: 2px solid var(--accent);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.simu-corps {
+  --rapport: 700 / 1064;
+  /* Below, a finger would miss the buttons: the smallest area would be under 24 px. */
+  --carte-min: 170px;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  container-type: size;
+}
+
+.simu-vue {
+  --largeur: min(100cqw - 24px, 380px);
+  flex: 0 1 calc(var(--largeur) / (var(--rapport)) + 24px);
+  min-height: 0;
+  display: grid;
+  align-items: safe center;
+  justify-content: center;
+  overflow: hidden auto;
+  scrollbar-width: thin;
+  container-type: size;
+  background: var(--fond);
+  border-bottom: 1px solid var(--bordure);
+}
+
+.simu-carte {
+  position: relative;
+  width: max(var(--carte-min), min(100cqw - 24px, (100cqh - 16px) * var(--rapport)));
+  aspect-ratio: var(--rapport);
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.simu-photo {
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.simu-ecran,
+.simu-led,
+.simu-bouton,
+.simu-rond {
+  position: absolute;
+}
+
+.simu-ecran {
+  border-radius: 50%;
+}
+
+.simu-led {
+  --lumiere: transparent;
+  --coeur: transparent;
+  border-radius: 50%;
+  background: radial-gradient(
+    closest-side,
+    var(--coeur) 15%,
+    var(--lumiere) 19%,
+    color-mix(in srgb, var(--lumiere) 75%, transparent) 36%,
+    transparent
+  );
+  pointer-events: none;
+}
+
+.simu-led:not([data-couleur='eteinte']) {
+  --coeur: color-mix(in srgb, var(--lumiere) 22%, white);
+}
+
+.simu-led[data-couleur='rouge'] {
+  --lumiere: #ff2d20;
+}
+
+.simu-led[data-couleur='verte'] {
+  --lumiere: #2be04a;
+}
+
+.simu-led[data-couleur='bleue'] {
+  --lumiere: #2f6bff;
+}
+
+.simu-led[data-couleur='jaune'] {
+  --lumiere: #ffd21f;
+}
+
+.simu-led[data-couleur='cyan'] {
+  --lumiere: #2fe6e6;
+}
+
+.simu-led[data-couleur='magenta'] {
+  --lumiere: #ff3de0;
+}
+
+.simu-led[data-couleur='blanche'] {
+  --lumiere: #ffffff;
+}
+
+/* Its area is wider than what shows (CarteSimulee.jsx). A finger held on it neither
+   scrolls nor zooms the page. */
+.simu-bouton {
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Cut by the area: the round shows it. */
+.simu-bouton:focus-visible {
+  outline: none;
+}
+
+.simu-rond {
+  border-radius: 50%;
+}
+
+.simu-bouton:hover .simu-rond {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+.simu-bouton:focus-visible .simu-rond {
+  box-shadow:
+    inset 0 0 0 3px var(--accent),
+    inset 0 0 0 5px var(--encre);
+}
+
+.simu-bouton[data-tenu] .simu-rond {
+  background: rgb(255 191 35 / 55%);
+}
+
+.simu-reglages {
+  flex: none;
+  max-height: 45cqh;
+  overflow: auto;
+  padding: 10px 14px 12px;
+  font-size: 13px;
+}
+
+.simu-reglages p {
+  margin: 0;
+  line-height: 1.45;
+}
+
+.simu-reglages h3,
+.simu-deplier {
+  margin: 0;
+  color: var(--gris);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.simu-deplier {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--cible);
+  margin-top: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.simu-deplier[aria-expanded='true'] svg {
+  transform: rotate(90deg);
+}
+
+.simu-reglage {
+  display: grid;
+  grid-template: 'nom curseur valeur' minmax(var(--cible), auto) / 84px minmax(0, 1fr) 68px;
+  align-items: center;
+  column-gap: 10px;
+}
+
+.simu-reglage label {
+  grid-area: nom;
+}
+
+.simu-reglage input {
+  grid-area: curseur;
+  width: 100%;
+  height: var(--cible);
+  margin: 0;
+  accent-color: var(--accent-texte);
+  cursor: pointer;
+}
+
+.simu-reglage input:focus-visible {
+  outline: 2px solid var(--accent-texte);
+  outline-offset: -2px;
+}
+
+.simu-valeur {
+  grid-area: valeur;
+  text-align: right;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* At the bottom */
+.simu-corps-bas {
+  flex-direction: row;
+}
+
+.simu-corps-bas .simu-vue {
+  flex: 0 0 max(var(--carte-min) + 16px, min(58cqw, 100cqh * var(--rapport) + 24px));
+  height: 100%;
+  border-right: 1px solid var(--bordure);
+  border-bottom: 0;
+}
+
+.simu-corps-bas .simu-reglages {
+  flex: 1;
+  min-width: 0;
+  max-height: none;
+}
+
+/* Little room beside the board: the name and the value above the cursor. */
+@container (max-width: 560px) {
+  .simu-corps-bas .simu-reglages {
+    padding-inline: 10px;
+  }
+
+  .simu-corps-bas .simu-reglage {
+    grid-template: 'nom valeur' auto 'curseur curseur' var(--cible) / minmax(0, 1fr) auto;
+    padding-top: 6px;
+  }
+}
+
+/* Less still: the value on a line of its own. */
+@container (max-width: 340px) {
+  .simu-corps-bas .simu-reglage {
+    grid-template: 'nom' auto 'valeur' auto 'curseur' var(--cible) / minmax(0, 1fr);
+  }
+
+  .simu-corps-bas .simu-valeur {
+    text-align: left;
   }
 }

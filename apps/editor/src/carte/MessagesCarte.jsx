@@ -16,12 +16,13 @@ const TEXTES_REPRISE = {
 
 // What the board is doing, and its errors. Under the code, in the only panel
 // that cannot be hidden, and under a side panel opened over it. children: shown
-// first (no WebUSB). onMontrer: { fichiers, carte }, the functions
-// that show the buttons named by a message; fichiers is null while they are in view.
-export function MessagesCarte({ etatCarte, etatSession, onMontrer, children }) {
+// first (no WebUSB). choisirCarte: « Essayer » is for the simulator.
+// onMontrer: { fichiers, carte }, the functions that show the buttons named by a
+// message; fichiers is null while they are in view.
+export function MessagesCarte({ etatCarte, etatSession, choisirCarte, onMontrer, children }) {
   const { tache } = etatSession;
-  const message =
-    TEXTES_REPRISE[etatSession.reprise?.etat] ?? adapterTexte(messageSession(etatSession), tache);
+  const adapter = (texte) => adapterTexte(texte, tache, { choisirCarte });
+  const message = TEXTES_REPRISE[etatSession.reprise?.etat] ?? adapter(messageSession(etatSession));
   // Already shown in the header and above the console: for screen readers only, which
   // are not told of those.
   const dejaDit = etatSession.etape === 'programme' && !etatSession.message && !etatSession.reprise;
@@ -30,13 +31,13 @@ export function MessagesCarte({ etatCarte, etatSession, onMontrer, children }) {
     !etatSession.erreur &&
     !etatSession.reprise &&
     ['repos', 'fini'].includes(etatSession.etape);
-  const erreur = adapterTexte(etatSession.erreur, tache);
+  const erreur = adapter(etatSession.erreur);
   // Unplugging a board that has its program is not an error.
   const brute =
     etatSession.message === TEXTES.envoiDeconnecte
       ? null
       : erreurCarteAffichee(etatCarte, etatSession, ID_EDITEUR);
-  const erreurCarte = adapterTexte(brute, tache);
+  const erreurCarte = adapter(brute);
   const ancien = avertissementFirmware({ etatCarte, etatSession });
   // DAPLink or radio stack behind (radio.mjs): closed for the connection.
   const avertissements = useAvertissementsCarte();
@@ -96,7 +97,9 @@ export function MessagesCarte({ etatCarte, etatSession, onMontrer, children }) {
           <p className="message-carte">{chemin(TEXTES.afficherFichiers, onMontrer.fichiers)}</p>
         )}
         {etatSession.installationCoupee && (
-          <p className="message-carte message-carte-erreur">{TEXTES.installationCoupee}</p>
+          <p className="message-carte message-carte-erreur">
+            {TEXTES.installationCoupee(choisirCarte)}
+          </p>
         )}
         {brute && etatCarte.raison === 'acces-refuse' && (
           <p className="message-carte">

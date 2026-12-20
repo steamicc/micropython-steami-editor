@@ -1,0 +1,35 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { capteursUtilises } from './capteursUtilises.mjs';
+
+const utilises = (...contenus) =>
+  capteursUtilises(contenus.map((contenu, i) => ({ nom: `m${i}.py`, contenu })));
+
+test('a program uses the sensors whose class of steami it names', () => {
+  assert.deepEqual(utilises('from steami import Temperature\nt = Temperature()'), ['temperature']);
+  // Being written.
+  assert.deepEqual(utilises('from steami import Humidity'), ['humidite']);
+  assert.deepEqual(utilises('from steami import Pressure as P\np = P()'), ['pression']);
+  assert.deepEqual(utilises('import steami\np = steami.Pressure()'), ['pression']);
+  assert.deepEqual(utilises('import steami as s\nprint(s.Humidity().read())'), ['humidite']);
+  assert.deepEqual(utilises('from steami import *\nt = Temperature()'), ['temperature']);
+});
+
+test('neither a text, nor a comment, nor a name of the student is a sensor', () => {
+  assert.deepEqual(utilises('# from steami import Temperature\nprint("Temperature")'), []);
+  assert.deepEqual(utilises('class Temperature:\n    pass\nt = Temperature()'), []);
+  assert.deepEqual(utilises('from capteur import Temperature\nt = Temperature()'), []);
+  assert.deepEqual(utilises('from steami import Screen\nTemperature = 3'), []);
+  assert.deepEqual(utilises('from steami import *\nx = 1'), []);
+});
+
+test('every Python file of the project counts, in the order of the panel', () => {
+  const pression = 'from steami import Pressure';
+  const temperature = 'def lire():\n    from steami import Temperature\n    return Temperature()';
+  assert.deepEqual(utilises(pression, temperature, pression), ['temperature', 'pression']);
+  assert.deepEqual(capteursUtilises([{ nom: 'notes.txt', contenu: pression }]), []);
+});
+
+test('a program being typed does not break the reading', () => {
+  assert.deepEqual(utilises('from steami import Temperature, \nt = Temperature('), ['temperature']);
+});

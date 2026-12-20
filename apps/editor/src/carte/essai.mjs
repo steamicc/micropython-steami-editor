@@ -503,10 +503,11 @@ const DISQUE_PLEIN = /^(.*) : le disque en RAM de la carte est plein \((\d+) ko\
 // the editor, and its apostrophes (between two letters only: a quoted name keeps
 // its quotes). For every text of the package that is shown, never for what the
 // board prints. tache: another action than Essayer, which is not the button to
-// use again.
-export function adapterTexte(texte, tache) {
+// use again. choisirCarte: « Essayer » is for the simulator, as it is once the board is
+// lost (cible.mjs): « Carte » must be chosen again.
+export function adapterTexte(texte, tache, { choisirCarte = false } = {}) {
   if (typeof texte !== 'string') return texte;
-  return (
+  const adapte = (
     tache
       ? texte.replace(/cliquer (?:de nouveau )?sur « Essayer sur la carte »/, 'réessayer')
       : texte
@@ -515,4 +516,14 @@ export function adapterTexte(texte, tache) {
     .replaceAll('cet exemple', 'ce programme')
     .replace(DISQUE_PLEIN, (_, debut, taille) => `${debut} : ${TEXTES.projetTropGrosEssai(taille)}`)
     .replace(/(?<=\p{L})'(?=\p{L})/gu, '’');
+  if (!choisirCarte) return adapte;
+  return adapte
+    .replace(
+      'si besoin, puis cliquer de nouveau',
+      'si besoin, puis choisir « Carte » et cliquer de nouveau',
+    )
+    .replace(
+      '« Essayer » pour le relancer.',
+      '« Essayer » pour le relancer, après avoir choisi « Carte ».',
+    );
 }

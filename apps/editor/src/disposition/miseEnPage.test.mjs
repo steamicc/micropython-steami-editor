@@ -3,6 +3,8 @@ import { test } from 'node:test';
 import * as regles from './miseEnPage.mjs';
 
 const LARGE = { gauche: true, droite: true };
+// The left panel has its room, not the simulator.
+const MOYEN = { gauche: true, droite: false };
 const ETROIT = { gauche: false, droite: false };
 const PREFS = {
   gauche: true,
@@ -51,26 +53,67 @@ test('a panel without its room opens over the code and keeps its preference', ()
   assert.equal(ferme.prefs, depart.prefs);
 });
 
-test('the left panel beside the code closes the right one over it', () => {
-  const depart = creer({ gauche: true, droite: false }, { gauche: false });
-  const droite = regles.basculer(depart, 'droite');
-  assert.equal(droite.dessus, 'droite');
-  for (const suivant of [regles.basculer(droite, 'gauche'), regles.montrer(droite, 'gauche')]) {
-    assert.equal(suivant.dessus, null);
-    assert.equal(suivant.prefs.gauche, true);
-    assert.deepEqual(suivant.focus, { cible: 'bascule', panneau: 'gauche' });
+test('the simulator is on the right of the code, and its button hides it', () => {
+  const depart = creer(LARGE);
+  assert.equal(regles.vueDe(depart).places.droite, 'cote');
+  assert.equal(regles.vueDe(depart).visibles.droite, true);
+  assert.deepEqual(regles.vueDe(depart).ongletsBas, ['console', 'courbes', 'analyseur']);
+  const cache = regles.basculer(depart, 'droite');
+  assert.equal(cache.prefs.droite, false);
+  assert.equal(regles.vueDe(cache).places.droite, 'masque');
+  assert.equal(regles.vueDe(cache).visibles.droite, false);
+  assert.equal(regles.vueDe(regles.montrer(cache, 'droite')).visibles.droite, true);
+});
+
+test('without its room the simulator is the first tab at the bottom, never over the code', () => {
+  for (const libres of [ETROIT, MOYEN]) {
+    const depart = creer(libres, { bas: false });
+    assert.equal(regles.vueDe(depart).ongletsBas[0], 'simulateur');
+    assert.equal(regles.vueDe(depart).ongletBas, 'console');
+    const montre = regles.montrer(depart, 'droite');
+    assert.equal(montre.dessus, null);
+    assert.equal(regles.vueDe(montre).places.droite, 'masque');
+    assert.equal(regles.vueDe(montre).visibles.bas, true);
+    assert.equal(regles.vueDe(montre).ongletBas, 'simulateur');
+    assert.equal(montre.prefs.droite, depart.prefs.droite);
   }
 });
 
-test('one panel over the code takes the place of the other', () => {
-  const gauche = regles.basculer(creer(ETROIT), 'gauche');
-  const droite = regles.basculer(gauche, 'droite');
-  assert.equal(droite.dessus, 'droite');
-  assert.deepEqual(droite.focus, { cible: 'dessus' });
+test('the tab of the simulator comes back with the narrow window', () => {
+  const etroit = regles.choisirBas(creer(MOYEN), 'simulateur');
+  const large = regles.changerLibres(etroit, LARGE);
+  assert.equal(regles.vueDe(large).ongletBas, 'console');
+  // The tab that shows, clicked again: nothing new.
+  assert.equal(regles.choisirBas(large, 'console'), large);
+  assert.equal(regles.vueDe(regles.changerLibres(large, MOYEN)).ongletBas, 'simulateur');
 });
 
-test('nothing shows on the right yet', () => {
-  assert.equal(regles.vueDe(creer(LARGE)).places.droite, 'masque');
+test('a run in the simulator shows its tab, unless the student chose another one', () => {
+  const depart = creer(MOYEN);
+  assert.equal(regles.vueDe(regles.lancer(depart, 'simulateur')).ongletBas, 'simulateur');
+  const choisi = regles.choisirBas(depart, 'courbes');
+  assert.equal(regles.vueDe(regles.lancer(choisi, 'simulateur')).ongletBas, 'courbes');
+  // Beside the code, it shows or not as the student decided.
+  const large = creer(LARGE, { droite: false });
+  assert.equal(regles.lancer(large, 'simulateur'), large);
+});
+
+test('an error takes the place of the simulator until the next run', () => {
+  const depart = regles.choisirBas(creer(MOYEN), 'simulateur');
+  const erreur = regles.montrerConsole(depart);
+  assert.equal(regles.vueDe(erreur).ongletBas, 'console');
+  assert.equal(regles.vueDe(regles.lancer(erreur, 'simulateur')).ongletBas, 'simulateur');
+  const courbes = regles.montrerConsole(creer(LARGE, { ongletBas: 'courbes' }));
+  assert.equal(regles.vueDe(courbes).ongletBas, 'console');
+});
+
+test('a run on the board shows the console in place of the simulated board', () => {
+  const depart = regles.choisirBas(creer(MOYEN), 'simulateur');
+  const lance = regles.lancer(depart, 'carte');
+  assert.equal(regles.vueDe(lance).ongletBas, 'console');
+  assert.equal(regles.vueDe(regles.lancer(lance, 'simulateur')).ongletBas, 'simulateur');
+  const courbes = creer(MOYEN, { ongletBas: 'courbes' });
+  assert.equal(regles.lancer(courbes, 'carte'), courbes);
 });
 
 test('a panel over the code is forgotten for good once it has its room', () => {
@@ -81,9 +124,12 @@ test('a panel over the code is forgotten for good once it has its room', () => {
   assert.equal(regles.changerLibres(large, ETROIT).dessus, null);
 });
 
-test('a panel over the code stays when only the other one gets its room', () => {
-  const ouvert = regles.basculer(creer(ETROIT), 'droite');
-  assert.equal(regles.changerLibres(ouvert, { gauche: true, droite: false }).dessus, 'droite');
+test('the enlarged panel hides the right one, which shows when asked for', () => {
+  const grand = regles.agrandir(creer(LARGE), true);
+  assert.equal(regles.vueDe(grand).visibles.droite, false);
+  const montre = regles.vueDe(regles.basculer(grand, 'droite'));
+  assert.equal(montre.agrandi, false);
+  assert.equal(montre.visibles.droite, true);
 });
 
 test('the enlarged panel hides the left one, which shows when asked for', () => {
