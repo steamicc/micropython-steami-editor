@@ -4,6 +4,7 @@ import { CompletionContext } from '@codemirror/autocomplete';
 import { cleUsages, completer, dejaEcrit, insertion } from './completion.mjs';
 import { etatEssai } from './etatEssai.mjs';
 import { fausseApi } from './fausseApi.mjs';
+import { apiDuProjet } from './fichiers.mjs';
 import { completerApi } from './micropython.mjs';
 
 const source = completer(fausseApi());
@@ -662,6 +663,28 @@ test('after a dot, the most used first, then the order of the cards', () => {
   assert.deepEqual(ranges(`${DEBUT}led.|`), ['on', 'off', 'RED', 'GREEN', 'BLUE']);
   assert.deepEqual(ranges('noms = []\nnoms.|').slice(0, 2), ['pop', 'append']);
   assert.deepEqual(ranges('from steami import |').slice(0, 2), ['tone', 'Screen']);
+});
+
+test('after import and from: steami, then the modules that most examples import', () => {
+  const usages = { modules: { random: 30, steami: 20, steami_screen: 4 } };
+  for (const code of ['import |', 'from |']) {
+    assert.deepEqual(ranges(code, usages), ['steami', 'random', 'steami_screen'], code);
+  }
+});
+
+test('the files of the project stay above the modules, in their order', () => {
+  const fichiers = ['main', 'zebre', 'random', 'abri'].map((nom) => ({
+    nom: `${nom}.py`,
+    contenu: 'x = 1\n',
+  }));
+  const api = apiDuProjet(fausseApi(), fichiers, 'main.py');
+  const usages = { modules: { steami: 20, random: 30, steami_screen: 4 } };
+  const etat = etatEssai('import |');
+  const { options } = completer(api, usages)(new CompletionContext(etat, 7, false));
+  assert.deepEqual(
+    ranger(options).map((o) => o.label),
+    ['zebre', 'random', 'abri', 'steami', 'steami_screen'],
+  );
 });
 
 test('begin goes down once the program has called it on this object', () => {

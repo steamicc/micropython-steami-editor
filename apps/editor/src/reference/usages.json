@@ -180,10 +180,10 @@
     "print_exception": 1
   },
   "module time": {
-    "sleep_ms": 157,
+    "sleep_ms": 166,
     "ticks_ms": 41,
+    "sleep": 38,
     "ticks_diff": 36,
-    "sleep": 34,
     "ticks_add": 4,
     "ticks_us": 1
   },
@@ -195,6 +195,34 @@
   },
   "module wsen_pads": {
     "WSEN_PADS": 1
+  },
+  "modules": {
+    "steami": 214,
+    "time": 201,
+    "steami_screen": 46,
+    "asyncio": 31,
+    "random": 31,
+    "machine": 25,
+    "jacdac": 24,
+    "aioble": 23,
+    "bluetooth": 17,
+    "struct": 16,
+    "math": 12,
+    "daplink_bridge": 10,
+    "daplink_flash": 9,
+    "bq27441": 4,
+    "ism330dl": 3,
+    "lis2mdl": 3,
+    "mcp23009e": 3,
+    "apds9960": 2,
+    "bme280": 2,
+    "im34dt05": 2,
+    "steami_config": 2,
+    "wsen_hids": 2,
+    "gc": 1,
+    "sys": 1,
+    "vl53l1x": 1,
+    "wsen_pads": 1
   },
   "objet .dict": {
     "items": 10,
