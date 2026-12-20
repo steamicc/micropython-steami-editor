@@ -83,7 +83,8 @@ npm run build -w apps/editor    # production build in apps/editor/dist
   in `src/simulateur/python/`.
   After a build, `npm run essai:simulateur` runs each example that only uses simulated functions
   for 3 s, and counts the others by missing function. Run it when the pinned examples or the
-  simulator change.
+  simulator change. `.github/workflows/essai-simulateur.yml` runs it every Monday, without
+  blocking anything: a red run says that an example which ran no longer does.
 - **Isolation**: GitHub Pages cannot send the headers that the simulator needs, so a service worker
   (`apps/editor/public/isolation.js`) adds them to the pages and the workers of the site. The first
   visit loads the page twice. It also stays in your browser for `localhost` and the port.
