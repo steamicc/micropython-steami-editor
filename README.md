@@ -146,5 +146,6 @@ GPL-3.0-or-later.
 [DAP.js](https://github.com/ARMmbed/dapjs) 2.3.0, under the MIT license
 (`apps/editor/public/vendor/LICENSE-dapjs`).
 
-The simulator serves [MicroPython](https://github.com/micropython/micropython) and its `asyncio`
-module (one change, in `apps/editor/scripts/simulateur.mjs`), under the MIT license.
+The simulator serves [MicroPython](https://github.com/micropython/micropython) and its `asyncio` and
+`uasyncio` modules (`asyncio/core.py` is changed by `apps/editor/scripts/simulateur.mjs`), under the
+MIT license.
