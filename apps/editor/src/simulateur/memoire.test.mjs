@@ -70,3 +70,74 @@ test('the next engine has the settings, and the former one cannot change anythin
   assert.ok(page.lireImage().every((octet) => octet === 0));
   assert.deepEqual(page.lireLed(), { rouge: false, vert: false, bleu: false });
 });
+
+// The time of the page, chosen by the test.
+function creerHeure() {
+  const heure = () => heure.t;
+  heure.t = 1000;
+  return heure;
+}
+
+test('the engine gets the changes of the buttons one by one, with their time', () => {
+  const heure = creerHeure();
+  const page = creerMemoire({ horloge: heure });
+  const moteur = coteMoteur(page.tampon, { horloge: heure });
+  moteur.demarrer();
+  page.appuyer('UP');
+  page.appuyer('UP');
+  heure.t = 1030;
+  page.relacher('UP');
+  heure.t = 1500;
+  assert.equal(moteur.changement(999), null);
+  assert.deepEqual(moteur.changement(1500), { bouton: 'UP', appuye: true, temps: 1000 });
+  assert.equal(moteur.changement(1029), null);
+  assert.deepEqual(moteur.changement(1500), { bouton: 'UP', appuye: false, temps: 1030 });
+  assert.equal(moteur.changement(1500), null);
+  assert.throws(() => page.appuyer('C'), /unknown name "C"/);
+});
+
+test('a program starts with the buttons as they are held', () => {
+  const page = creerMemoire();
+  const moteur = coteMoteur(page.tampon);
+  page.appuyer('A');
+  page.appuyer('B');
+  page.relacher('A');
+  assert.deepEqual(moteur.demarrer(), ['B']);
+  assert.equal(moteur.changement(Infinity), null);
+  page.relacher('B');
+  assert.equal(moteur.changement(Infinity).appuye, false);
+
+  page.appuyer('MENU');
+  page.renouveler();
+  assert.deepEqual(coteMoteur(page.tampon).demarrer(), ['MENU']);
+});
+
+test('a full queue keeps the first changes and the last state', () => {
+  const page = creerMemoire();
+  const moteur = coteMoteur(page.tampon);
+  moteur.demarrer();
+  for (let i = 0; i < 50; i++) {
+    page.appuyer('A');
+    page.relacher('A');
+  }
+  page.appuyer('LEFT');
+  page.appuyer('A');
+  const recus = [];
+  for (let c; (c = moteur.changement(Infinity));) recus.push(c);
+  assert.ok(recus.length >= 64);
+  assert.equal(recus.findLast((c) => c.bouton === 'A').appuye, true);
+  assert.equal(recus.findLast((c) => c.bouton === 'LEFT').appuye, true);
+  page.relacher('A');
+  assert.equal(moteur.changement(Infinity).appuye, false);
+});
+
+test('a change that came before the wait is not waited for', () => {
+  const page = creerMemoire();
+  const moteur = coteMoteur(page.tampon);
+  moteur.demarrer();
+  moteur.changement(Infinity);
+  page.appuyer('A');
+  const debut = performance.now();
+  moteur.attendre(5000);
+  assert.ok(performance.now() - debut < 1000);
+});

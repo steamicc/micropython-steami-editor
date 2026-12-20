@@ -29,7 +29,7 @@ _MODULES = (
     "daplink_bridge.device",
 )
 
-# Number of a timer -> function that runs its callback.
+# Number of an interrupt line (0 to 15) or of a timer -> function that runs its callback.
 rappels = {}
 
 

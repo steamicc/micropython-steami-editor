@@ -9,7 +9,17 @@ const IMAGE = 1;
 const LED = 2;
 // Characters of output that the page has displayed (the counter wraps).
 const AFFICHES = 3;
-const NB_ENTIERS = 4;
+// Buttons: the ones held (a bit each), then a queue of timed changes. The page writes
+// at ECRITS, the engine reads at LUS; DEBORDE: changes did not fit in it.
+const TENUS = 4;
+const ECRITS = 5;
+const LUS = 6;
+const DEBORDE = 7;
+const DEBUT_FILE = 8; // rank of the button * 2, + 1 when it is pressed
+const PLACES = 64;
+const NB_ENTIERS = DEBUT_FILE + PLACES;
+
+export const BOUTONS = Object.freeze(['A', 'B', 'MENU', 'UP', 'DOWN', 'LEFT', 'RIGHT']);
 
 const DEFAUTS = { temperature: 21.5, humidite: 45, pression: 1013 };
 const CAPTEURS = Object.keys(DEFAUTS);
@@ -20,8 +30,11 @@ const OCTETS_PAR_LIGNE = LARGEUR / 2;
 const TAILLE_IMAGE = OCTETS_PAR_LIGNE * HAUTEUR;
 
 const DEBUT_REGLAGES = 8 * Math.ceil((4 * NB_ENTIERS) / 8);
-const DEBUT_IMAGE = DEBUT_REGLAGES + 8 * CAPTEURS.length;
+const DEBUT_HEURES = DEBUT_REGLAGES + 8 * CAPTEURS.length;
+const DEBUT_IMAGE = DEBUT_HEURES + 8 * PLACES;
 const TAILLE = DEBUT_IMAGE + TAILLE_IMAGE;
+
+const sansSignal = new Int32Array(new SharedArrayBuffer(4));
 
 // Beyond this output not yet displayed, the program waits for the page.
 export const LIMITE_NON_AFFICHE = 256 * 1024;
@@ -34,6 +47,7 @@ export const horlogeCommune = () => performance.timeOrigin + performance.now();
 const vuesDe = (tampon) => ({
   entiers: new Int32Array(tampon, 0, NB_ENTIERS),
   reglages: new Float64Array(tampon, DEBUT_REGLAGES, CAPTEURS.length),
+  heures: new Float64Array(tampon, DEBUT_HEURES, PLACES),
   image: new Uint8Array(tampon, DEBUT_IMAGE, TAILLE_IMAGE),
 });
 
@@ -44,7 +58,8 @@ function rangDe(liste, nom) {
 }
 
 // The side of the page. The buffer serves one engine: renouveler() before the next.
-export function creerMemoire() {
+// horloge: of the page, for the time of the changes of the buttons.
+export function creerMemoire({ horloge = horlogeCommune } = {}) {
   let vues;
   let imageLue = 0;
 
@@ -59,6 +74,25 @@ export function creerMemoire() {
     Atomics.notify(vues.entiers, SIGNAL);
   }
 
+  function changerBouton(nom, appuye) {
+    const rang = rangDe(BOUTONS, nom);
+    const { entiers, heures } = vues;
+    const bit = 1 << rang;
+    if (!!(Atomics.load(entiers, TENUS) & bit) === appuye) return;
+    if (appuye) Atomics.or(entiers, TENUS, bit);
+    else Atomics.and(entiers, TENUS, ~bit);
+    const ecrits = Atomics.load(entiers, ECRITS);
+    if (ecrits - Atomics.load(entiers, LUS) < PLACES) {
+      heures[ecrits % PLACES] = horloge();
+      entiers[DEBUT_FILE + (ecrits % PLACES)] = 2 * rang + (appuye ? 1 : 0);
+      Atomics.store(entiers, ECRITS, ecrits + 1);
+    } else {
+      // Lost, but not its result: TENUS is right.
+      Atomics.store(entiers, DEBORDE, 1);
+    }
+    reveiller();
+  }
+
   return {
     // What the worker receives.
     get tampon() {
@@ -66,7 +100,8 @@ export function creerMemoire() {
     },
 
     // A new buffer for the next engine, that the former one cannot write to. The
-    // settings, the image and the LED stay as they are until the next program starts.
+    // settings, the held buttons, the image and the LED stay as they are until the next
+    // program starts.
     renouveler() {
       const avant = vues;
       nouveau();
@@ -76,7 +111,12 @@ export function creerMemoire() {
       const numero = Atomics.load(avant.entiers, IMAGE);
       Atomics.store(vues.entiers, IMAGE, (numero + (numero & 1)) | 0);
       Atomics.store(vues.entiers, LED, Atomics.load(avant.entiers, LED));
+      Atomics.store(vues.entiers, TENUS, Atomics.load(avant.entiers, TENUS));
     },
+
+    // nom: one of BOUTONS. Nothing happens when it is already so.
+    appuyer: (nom) => changerBouton(nom, true),
+    relacher: (nom) => changerBouton(nom, false),
 
     // capteur: 'temperature' (°C), 'humidite' (%) or 'pression' (hPa).
     regler(capteur, valeur) {
@@ -116,9 +156,16 @@ export function creerMemoire() {
 }
 
 // The side of the engine, in a thread that may wait.
-export function coteMoteur(tampon) {
-  const { entiers, reglages, image } = vuesDe(tampon);
+export function coteMoteur(tampon, { horloge = horlogeCommune } = {}) {
+  const { entiers, reglages, heures, image } = vuesDe(tampon);
   let envoyes = Atomics.load(entiers, AFFICHES);
+  let tenus = 0; // the buttons as the engine knows them
+  let vu = 0; // the signal when the changes were last looked at
+
+  const changer = (rang, appuye, temps) => {
+    tenus ^= 1 << rang;
+    return { bouton: BOUTONS[rang], appuye, temps };
+  };
 
   function ecrireImage(changer) {
     Atomics.add(entiers, IMAGE, 1);
@@ -127,10 +174,44 @@ export function coteMoteur(tampon) {
   }
 
   return {
-    // A program starts: black screen, LED off.
+    // A program starts: black screen, LED off. Gives the buttons already held, whose
+    // former changes are forgotten.
     demarrer() {
       ecrireImage(() => image.fill(0));
       Atomics.store(entiers, LED, 0);
+      Atomics.store(entiers, DEBORDE, 0);
+      Atomics.store(entiers, LUS, Atomics.load(entiers, ECRITS));
+      // After the queue: a change made meanwhile is in one or in both, never in none.
+      tenus = Atomics.load(entiers, TENUS);
+      return BOUTONS.filter((_, rang) => tenus & (1 << rang));
+    },
+
+    // The next change of a button, not later than avant (time of horlogeCommune), as
+    // { bouton, appuye, temps }; null without one.
+    changement(avant) {
+      vu = Atomics.load(entiers, SIGNAL);
+      for (;;) {
+        const lus = Atomics.load(entiers, LUS);
+        if (lus === Atomics.load(entiers, ECRITS)) break;
+        // Already there, so in the past, whatever the clock of the page says.
+        const temps = Math.min(heures[lus % PLACES], horloge());
+        if (temps > avant) return null;
+        const code = entiers[DEBUT_FILE + (lus % PLACES)];
+        Atomics.store(entiers, LUS, lus + 1);
+        const rang = code >> 1;
+        const appuye = !!(code & 1);
+        if (!!(tenus & (1 << rang)) !== appuye) return changer(rang, appuye, temps);
+      }
+      // The queue was too short: the buttons whose last change did not fit in it.
+      if (Atomics.exchange(entiers, DEBORDE, 0)) {
+        const ecart = tenus ^ Atomics.load(entiers, TENUS);
+        const rang = BOUTONS.findIndex((_, i) => ecart & (1 << i));
+        if (rang >= 0) {
+          Atomics.store(entiers, DEBORDE, 1); // perhaps not the only one
+          return changer(rang, !(tenus & (1 << rang)), horloge());
+        }
+      }
+      return null;
     },
 
     reglage: (capteur) => reglages[rangDe(CAPTEURS, capteur)],
@@ -144,9 +225,11 @@ export function coteMoteur(tampon) {
       Atomics.store(entiers, LED, bits);
     },
 
-    // Waits ms milliseconds at most, less when the page has something new.
-    attendre(ms) {
-      Atomics.wait(entiers, SIGNAL, Atomics.load(entiers, SIGNAL), ms);
+    // Waits ms milliseconds at most, less when the page has something new since the last
+    // changement(); reveil false: whatever the page does.
+    attendre(ms, reveil = true) {
+      if (reveil) Atomics.wait(entiers, SIGNAL, vu, ms);
+      else Atomics.wait(sansSignal, 0, 0, ms);
     },
 
     // texte was sent to the page: waits while too much of it is not displayed.

@@ -340,12 +340,13 @@ test('the files of a project are found, and an error names them', async () => {
 test('time.py and machine.py of the project win for the program, not for the drivers', async () => {
   const { texte, fin } = await lancer({
     'main.py': `import time, machine
-from steami import Temperature, Screen
+from steami import Temperature, Screen, Buttons
 print(time.QUI, machine.QUI)
 print(round(Temperature().read()))
 ecran = Screen()
 ecran.clear()
 ecran.show()
+print(Buttons().is_pressed('A'))
 import steami.board
 print(time.QUI, machine.QUI)
 `,
@@ -356,7 +357,7 @@ print(time.QUI, machine.QUI)
   const sortie = lignes(texte);
   assert.equal(sortie[0], 'mon temps ma machine');
   assert.ok(Math.abs(Number(sortie[1]) - 21.5) <= 0.5);
-  assert.equal(sortie.at(-1), 'mon temps ma machine');
+  assert.deepEqual(sortie.slice(2), ['False', 'mon temps ma machine']);
 });
 
 test('a program writes and reads files, forgotten at the next run', async () => {

@@ -54,7 +54,7 @@ export async function creerMoteur({ memoire, charger, sortie }) {
     },
   });
 
-  const carte = creerCarte({ memoire, horloge: horlogeCommune });
+  let carte = null; // made when the program starts
   let echec = false;
   let execute = false;
 
@@ -79,6 +79,7 @@ export async function creerMoteur({ memoire, charger, sortie }) {
     },
     decalage_heure_s: () => -60 * new Date().getTimezoneOffset(),
     masquer: (valeur) => carte.masquer(valeur),
+    ecouter: (numero, fronts) => carte.ecouter(numero, fronts),
     armer: (numero, periode, unique) => carte.armer(numero, periode, unique),
     desarmer(numero) {
       carte.desarmer(numero);
@@ -116,7 +117,7 @@ export async function creerMoteur({ memoire, charger, sortie }) {
     executer(fichiers) {
       if (execute) throw new Error('simulator: an engine runs one program only');
       execute = true;
-      memoire.demarrer();
+      carte = creerCarte({ memoire, horloge: horlogeCommune });
       ecrireFichiers(mp.FS, {
         [`${PROJET}/${PRINCIPAL}`]: '',
         ...Object.fromEntries(fichiers.map((f) => [`${PROJET}/${f.nom}`, f.contenu])),

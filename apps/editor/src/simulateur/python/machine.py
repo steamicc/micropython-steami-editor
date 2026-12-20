@@ -61,6 +61,8 @@ class Pin:
     PULL_NONE = 0
     PULL_UP = 1
     PULL_DOWN = 2
+    IRQ_RISING = 0x10110000
+    IRQ_FALLING = 0x10210000
 
     board = _Noms()
     cpu = _Noms()
@@ -115,6 +117,30 @@ class Pin:
 
     high = on
     low = off
+
+    def irq(self, handler=None, trigger=IRQ_FALLING | IRQ_RISING, hard=False):
+        synchroniser()  # what came before does not call the new handler
+        fronts = 0
+        if handler is not None:
+            fronts = (trigger >> 20 & 1) | (trigger >> 21 & 1) << 1
+        ligne = steami_sim.ecouter(self._numero, fronts)
+        if ligne < 0:
+            prise = steami_sim.nom_broche(-1 - ligne)
+            raise OSError("IRQ resource already taken by Pin('{}')".format(prise))
+
+        def appeler():
+            try:
+                handler(self)
+            except BaseException as erreur:
+                import sys
+
+                # A hard handler that fails is not called again.
+                if hard:
+                    print("uncaught exception in ExtInt interrupt handler line", ligne)
+                    self.irq(None)
+                sys.print_exception(erreur)
+
+        rappels[ligne] = appeler
 
     def name(self):
         return steami_sim.nom_broche(self._numero)

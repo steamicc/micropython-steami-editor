@@ -4,6 +4,7 @@
 import { brocheMcu } from './broches.mjs';
 import { creerBme280 } from './puces/bme280.mjs';
 import { creerBus } from './puces/bus.mjs';
+import { creerMcp23009e } from './puces/mcp23009e.mjs';
 
 // machine.Pin
 const SORTIE = 1;
@@ -11,6 +12,21 @@ const SORTIE_DRAIN_OUVERT = 17;
 const TIRAGE_HAUT = 1;
 
 const LEDS = { C12: 1, C11: 2, C10: 4 };
+// A, B and MENU pull a pin of the MCU down, the D-pad a pin of its expander.
+const BROCHES_BOUTONS = { A: 'A7', B: 'A8', MENU: 'A0' };
+const CROIX = { UP: 7, DOWN: 5, LEFT: 6, RIGHT: 4 };
+const RESET_CROIX = 'B1';
+const INT_CROIX = 'B0';
+
+// machine.Pin.IRQ_RISING and IRQ_FALLING, as python/machine.py gives them.
+const MONTANT = 1;
+const DESCENDANT = 2;
+
+// The levels stay those of the event during this time of a callback, which reads them to
+// know what has happened; then they change again, for a callback that waits for it.
+const NIVEAUX_FIGES_MS = 50;
+// A callback looks at the buttons this often while it waits.
+const PAS_RAPPEL_MS = 10;
 
 // Late timers are caught up one call at a time, but for this long only: a callback
 // slower than its period leaves time to the program, as the full queue of the board does.
@@ -18,6 +34,7 @@ const RATTRAPAGE_MS = 50;
 
 export function creerCarte({ memoire, horloge }) {
   const origine = horloge();
+  const tenus = memoire.demarrer();
   const reel = () => horloge() - origine;
 
   // --- Clock ---------------------------------------------------------------------
@@ -29,19 +46,67 @@ export function creerCarte({ memoire, horloge }) {
   // --- Pins ----------------------------------------------------------------------
   const broches = [];
   const numeros = new Map();
+  // What is wired to an input: its level, whatever the pull-up says.
+  const branches = new Map([
+    ...Object.entries(BROCHES_BOUTONS).map(([nom, mcu]) => [mcu, tenus.includes(nom) ? 0 : 1]),
+    [INT_CROIX, 1],
+  ]);
+  // Callbacks of the pins: by interrupt line, which the pins of the same rank share.
+  const lignes = new Map(); // line -> { broche, fronts }
+  const attentes = new Map(); // line -> time of the event, its callback not run yet
 
   function niveau(broche) {
     if (broche.mode === SORTIE) return broche.sortie;
     if (broche.mode === SORTIE_DRAIN_OUVERT && !broche.sortie) return 0;
-    return broche.tirage === TIRAGE_HAUT ? 1 : 0;
+    return branches.get(broche.nom) ?? (broche.tirage === TIRAGE_HAUT ? 1 : 0);
   }
-  function varier(broche, changer) {
+  const ligneDe = (broche) => Number(broche.nom.slice(1));
+
+  function brocheNommee(mcu) {
+    if (!numeros.has(mcu)) {
+      numeros.set(mcu, broches.length);
+      broches.push({ nom: mcu, mode: 0, tirage: 0, sortie: 0 });
+    }
+    return broches[numeros.get(mcu)];
+  }
+
+  function varier(broche, changer, evenement = temps()) {
     const avant = niveau(broche);
     changer();
     const apres = niveau(broche);
     if (apres === avant) return;
+    const ligne = ligneDe(broche);
+    const rappelLigne = lignes.get(ligne);
+    if (rappelLigne?.broche === broche && rappelLigne.fronts & (apres ? MONTANT : DESCENDANT)) {
+      // One flag a line, as on the board: a second event before the callback is lost.
+      if (!attentes.has(ligne)) attentes.set(ligne, evenement);
+    }
+    if (broche.nom === RESET_CROIX) croix.reset(apres);
     if (LEDS[broche.nom]) {
       memoire.allumer(broches.reduce((bits, b) => bits | (niveau(b) ? (LEDS[b.nom] ?? 0) : 0), 0));
+    }
+  }
+
+  const brancher = (mcu, valeur, evenement) =>
+    varier(brocheNommee(mcu), () => branches.set(mcu, valeur), evenement);
+
+  // --- Buttons -------------------------------------------------------------------
+  let evenementCroix; // of the change being applied to the expander
+  const croix = creerMcp23009e({
+    surInt: (valeur) => brancher(INT_CROIX, valeur, evenementCroix),
+  });
+  // It answers until the program holds its reset pin down.
+  croix.reset(1);
+  for (const nom of tenus) if (nom in CROIX) croix.appuyer(CROIX[nom], true);
+
+  function appliquer({ bouton, appuye, temps: instant }) {
+    const evenement = instant - origine;
+    if (bouton in BROCHES_BOUTONS) {
+      brancher(BROCHES_BOUTONS[bouton], appuye ? 0 : 1, evenement);
+    } else {
+      evenementCroix = evenement;
+      croix.appuyer(CROIX[bouton], appuye);
+      evenementCroix = undefined;
     }
   }
 
@@ -65,7 +130,16 @@ export function creerCarte({ memoire, horloge }) {
     return numero;
   }
 
-  const internes = creerBus({ 0x76: creerBme280((nom) => memoire.reglage(nom)) });
+  // The levels follow the buttons, but no callback can run now: it will.
+  function suivreBoutons() {
+    if (rappel && reel() - rappel.debut < NIVEAUX_FIGES_MS) return;
+    for (let c; (c = memoire.changement(origine + temps()));) appliquer(c);
+  }
+
+  const internes = creerBus({
+    0x20: croix,
+    0x76: creerBme280((nom) => memoire.reglage(nom)),
+  });
   const externes = creerBus();
 
   return {
@@ -77,10 +151,7 @@ export function creerCarte({ memoire, horloge }) {
     broche(nom) {
       const mcu = brocheMcu(nom);
       if (mcu === null) return -1;
-      if (!numeros.has(mcu)) {
-        numeros.set(mcu, broches.length);
-        broches.push({ nom: mcu, mode: 0, tirage: 0, sortie: 0 });
-      }
+      brocheNommee(mcu);
       return numeros.get(mcu);
     },
     nomBroche: (numero) => broches[numero].nom,
@@ -92,7 +163,21 @@ export function creerCarte({ memoire, horloge }) {
     },
     lireBroche: (numero) => niveau(broches[numero]),
 
-    // numero: chosen by the caller.
+    // Asks for the callback of a pin: suivant() gives its interrupt line, 0 to 15, which
+    // this returns. fronts: 1 rising, 2 falling, 3 both, 0 none. -1 - n: the line is
+    // taken by the pin n.
+    ecouter(numero, fronts) {
+      const broche = broches[numero];
+      const ligne = ligneDe(broche);
+      const prise = lignes.get(ligne);
+      if (prise && prise.broche !== broche) return -1 - broches.indexOf(prise.broche);
+      attentes.delete(ligne);
+      if (fronts) lignes.set(ligne, { broche, fronts });
+      else lignes.delete(ligne);
+      return ligne;
+    },
+
+    // numero: chosen by the caller, from 16 on.
     armer(numero, periode, unique) {
       minuteries.set(numero, { echeance: temps() + periode, periode, unique });
     },
@@ -104,14 +189,27 @@ export function creerCarte({ memoire, horloge }) {
       return avant;
     },
 
-    // What has happened up to now: the number of the timer whose callback is to be run,
-    // then fini(), then suivant() again until it gives -1. Never a callback while
-    // another one runs or with the interrupts disabled.
+    // What has happened up to now, one event at a time in the order of time: the number
+    // of the callback to run, then fini(), then suivant() again until it gives -1. Never a
+    // callback while another one runs or with the interrupts disabled.
     suivant() {
-      if (rappel || masque) return -1;
+      if (rappel || masque) {
+        suivreBoutons();
+        return -1;
+      }
       const maintenant = reel();
       debutSerie ??= maintenant;
       const m = prochaineMinuterie();
+      const limite = Math.min(maintenant, m?.echeance ?? Infinity);
+      for (;;) {
+        for (const [ligne, evenement] of attentes) {
+          attentes.delete(ligne);
+          return commencer(ligne, evenement);
+        }
+        const changement = memoire.changement(origine + limite);
+        if (!changement) break;
+        appliquer(changement);
+      }
       const enRetard = maintenant - debutSerie > RATTRAPAGE_MS;
       if (enRetard) {
         for (const autre of minuteries.values()) {
@@ -136,7 +234,11 @@ export function creerCarte({ memoire, horloge }) {
       const reste = fin - reel();
       if (reste <= 0) return false;
       avantAttente();
-      const m = rappel || masque ? null : prochaineMinuterie();
+      if (rappel) {
+        memoire.attendre(Math.min(reste, PAS_RAPPEL_MS), false);
+        return true;
+      }
+      const m = masque ? null : prochaineMinuterie();
       const duree = Math.min(fin, m?.echeance ?? Infinity) - reel();
       if (duree > 0) memoire.attendre(duree);
       return true;
