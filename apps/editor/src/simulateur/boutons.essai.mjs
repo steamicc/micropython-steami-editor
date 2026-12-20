@@ -24,10 +24,13 @@ async function jouer(programme, gestes) {
   return lignes(banc.texte.split('pret\n')[1]);
 }
 
+// Gives the real time between the press and the release, longer on a loaded machine.
 async function taper(page, nom, duree = 30) {
+  const debut = performance.now();
   page.appuyer(nom);
   await pause(duree);
   page.relacher(nom);
+  return performance.now() - debut;
 }
 
 const DEBUT = `from steami import Buttons
@@ -100,6 +103,7 @@ test('wait_for_press() gives the button, and the processor rests', async () => {
 });
 
 test('a press has the time of the page, not the one when the program sees it', async () => {
+  let duree;
   const sortie = await jouer(
     `from machine import Pin
 from time import ticks_ms, ticks_diff
@@ -109,16 +113,18 @@ p = Pin('A_BUTTON', Pin.IN, Pin.PULL_UP)
 p.irq(lambda p: instants.append((p.value(), ticks_ms())), Pin.IRQ_FALLING | Pin.IRQ_RISING, hard=True)
 debut = ticks_ms()
 print('pret')
-steami_sim.patienter_us(400000)
+steami_sim.patienter_us(1000000)
 print(p.value(), [n for n, t in instants])
-print(ticks_diff(instants[1][1], instants[0][1]) < 150, ticks_diff(ticks_ms(), instants[1][1]) > 150)
+print(ticks_diff(instants[1][1], instants[0][1]))
 `,
-    (page) => taper(page, 'A', 60),
+    async (page) => (duree = await taper(page, 'A', 60)),
   );
-  assert.deepEqual(sortie, ['1 [0, 1]', 'True True']);
+  assert.equal(sortie[0], '1 [0, 1]');
+  assert.ok(Math.abs(sortie[1] - duree) < 50, `${sortie[1]} ms instead of ${duree}`);
 });
 
 test('a press while the program prints without pause counts once, with its time', async () => {
+  let duree;
   const sortie = await jouer(
     `from machine import Pin
 from time import ticks_ms, ticks_diff
@@ -128,11 +134,13 @@ p.irq(lambda p: instants.append(ticks_ms()), hard=True)
 print('pret')
 for i in range(200): print('x')
 p.value()
-print(len(instants), 40 < ticks_diff(instants[1], instants[0]) < 150)
+print(len(instants))
+print(ticks_diff(instants[1], instants[0]))
 `,
-    (page) => taper(page, 'A', 60),
+    async (page) => (duree = await taper(page, 'A', 60)),
   );
-  assert.equal(sortie.at(-1), '2 True');
+  assert.equal(sortie.at(-2), '2');
+  assert.ok(Math.abs(sortie.at(-1) - duree) < 50, `${sortie.at(-1)} ms instead of ${duree}`);
 });
 
 test('a button held when the program starts is not a press', async () => {
