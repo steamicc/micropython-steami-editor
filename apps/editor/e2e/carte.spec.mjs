@@ -467,7 +467,6 @@ for (const [nom, [monter, descendre]] of Object.entries(GESTES)) {
 
 const PETITS_GESTES = {
   'a touch of the wheel': (page) => page.mouse.wheel(0, -2),
-  'Shift and an arrow': (page) => page.keyboard.press('Shift+ArrowUp'),
   'the change of tab': (page) => page.keyboard.press('Control+PageUp'),
 };
 for (const [nom, faire] of Object.entries(PETITS_GESTES)) {
@@ -480,6 +479,22 @@ for (const [nom, faire] of Object.entries(PETITS_GESTES)) {
     await expect(page.getByText(PAUSE)).toHaveCount(0);
     const avant = await nbLignes(page);
     await expect.poll(() => nbLignes(page)).toBeGreaterThan(avant);
+  });
+}
+
+// These keys scroll in one browser and not in another: whatever they do, the output
+// is paused when its end is out of sight, and only then.
+for (const touches of ['Shift+ArrowUp', 'Shift+Home']) {
+  test(`${touches}: paused only if the end is out of sight`, async ({ page }) => {
+    await lancerBoucle(page);
+    await sortie(page).click();
+    await page.keyboard.press(touches);
+    await page.waitForTimeout(600);
+    const horsDeVue = (await ecartAuBas(page)) > 8;
+    await expect(page.getByText(PAUSE)).toHaveCount(horsDeVue ? 1 : 0);
+    const avant = await nbLignes(page);
+    await page.waitForTimeout(300);
+    expect((await nbLignes(page)) > avant).toBe(!horsDeVue);
   });
 }
 
