@@ -991,7 +991,7 @@ test('empreintesLib : une seule commande, null pour un fichier absent', async ()
   // Rien ne reste dans les variables globales du programme lancé ensuite.
   assert.match(
     carte.journal.codes[0],
-    /^def _empreintes\(\):\n( .*\n)+_empreintes\(\)\ndel _empreintes\n$/,
+    /^def _empreintes\(\):\n( .*\n)+try:\n {4}_empreintes\(\)\nfinally:\n {4}del _empreintes\n$/,
   );
 });
 

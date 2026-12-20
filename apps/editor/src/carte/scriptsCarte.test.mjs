@@ -59,6 +59,20 @@ test('the scripts that end well leave no name to the program of the student', as
   assert.deepEqual(carte.noms(), avant);
 });
 
+test('nor do the scripts that fail, or that run out of room', async () => {
+  const carte = await ouvrirCarteReelle();
+  const repl = carte.brancher();
+  await repl.executer('pass');
+  const avant = carte.noms();
+  await assert.rejects(repl.lireFichier('/flash/absent.py'));
+  await assert.rejects(repl.supprimerFichier('/flash/absent.py'));
+  await assert.rejects(repl.listerFichiers('/flash/absent'));
+  carte.remplir();
+  await assert.rejects(repl.ecrireFichier('/flash/a.py', 'a'));
+  await assert.rejects(repl.ecrireFichierRam('a.py', 'a'));
+  assert.deepEqual(carte.noms(), avant);
+});
+
 test('a program: what it prints, and its error with the line', async () => {
   const carte = await ouvrirCarteReelle();
   let sortie = '';
@@ -235,4 +249,15 @@ for (const [moteur, ouvrir] of [
       assert.deepEqual(encodeur.encode(NOUVEAU), await repl.lireFichier(chemin));
     });
   }
+
+  test(`${moteur}: a folder has the name of the file: told, and nothing changes`, async () => {
+    const carte = await ouvrir({
+      fichiers: { 'notes/a.txt': 'a', 'notes.steami-bak': 'the only copy of something' },
+    });
+    const avant = textes(carte);
+    await assert.rejects(carte.brancher().ecrireFichier('/flash/notes', 'x'), {
+      message: "Impossible d'écrire /flash/notes : un dossier porte ce nom sur la carte.",
+    });
+    assert.deepEqual(textes(carte), avant);
+  });
 }
