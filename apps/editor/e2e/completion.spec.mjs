@@ -368,6 +368,103 @@ test.describe('the values of a parameter', () => {
   });
 });
 
+const CAPTEURS = `from steami import Buttons, Compass, Gesture, Radio
+boutons = Buttons()
+boussole = Compass()
+geste = Gesture()
+radio = Radio()
+`;
+
+for (const largeur of [1280, 400]) {
+  test.describe(`what the functions give, ${largeur} pixels`, () => {
+    test.use({ viewport: { width: largeur, height: 720 } });
+    test.beforeEach(async ({ page }) => ouvrir(page));
+
+    test('after == , the values of the other side open by themselves', async ({ page }) => {
+      await ecrire(page, CAPTEURS);
+      await page.keyboard.type('if geste.read() == ');
+      await expect(choix(page)).toHaveAccessibleName(/^Gesture\.LEFT/);
+      await expect(bulles(page)).toHaveCount(1);
+      const b = await liste(page).boundingBox();
+      expect(b.x).toBeGreaterThanOrEqual(0);
+      expect(b.x + b.width).toBeLessThanOrEqual(largeur);
+      await presser(page, 'ArrowDown');
+      await page.keyboard.press('Enter');
+      await expect(derniereLigne(page)).toHaveText('if geste.read() == Gesture.RIGHT');
+      await page.keyboard.type(':');
+      await page.keyboard.press('Enter');
+      await page.keyboard.type('pass');
+      await expect(derniereLigne(page)).toHaveText(/^\s+pass$/);
+    });
+
+    test('a list kept in a variable has its methods after the dot', async ({ page }) => {
+      await ecrire(page, 'noms = []\n');
+      await page.keyboard.type('noms.');
+      await expect(choix(page)).toHaveAccessibleName(/^append.*fin de la liste/);
+      await presser(page, 'Enter');
+      await expect(derniereLigne(page)).toHaveText('noms.append()');
+      await expect(parametres(page).locator('strong')).toHaveText('value');
+    });
+  });
+}
+
+test.describe('what the functions give', () => {
+  test.beforeEach(async ({ page }) => ouvrir(page));
+
+  test('a variable with a gesture; a text takes its quotes', async ({ page }) => {
+    await ecrire(page, `${CAPTEURS}g = geste.read()\n`);
+    await page.keyboard.type('if led and g != ');
+    await expect(choix(page)).toHaveAccessibleName(/^Gesture\.LEFT/);
+    await page.keyboard.press('Escape');
+    await expect(liste(page)).toHaveCount(0);
+    await page.keyboard.type("g:\nif boussole.direction() == 'n");
+    await expect(choix(page)).toHaveAccessibleName(/^N.*Nord/);
+    await presser(page, 'Enter');
+    await expect(derniereLigne(page)).toHaveText(/if boussole\.direction\(\) == 'N'$/);
+  });
+
+  test('a variable that starts with an empty text; a comment after the cursor', async ({
+    page,
+  }) => {
+    await ecrire(page, `${CAPTEURS}sens = ''\nsens = boussole.direction()\nif sens == # nord`);
+    for (let i = 0; i < '# nord'.length + 1; i += 1) await page.keyboard.press('ArrowLeft');
+    await page.keyboard.type(' ');
+    await expect(choix(page)).toHaveAccessibleName(/^'N'.*Nord/);
+    await presser(page, 'Enter');
+    await expect(derniereLigne(page)).toHaveText(/if sens == 'N' # nord$/);
+  });
+
+  test('nothing by itself for a number', async ({ page }) => {
+    await ecrire(page, '');
+    await page.keyboard.type('if distance.read() == ');
+    // Longer than the wait before the list.
+    await page.waitForTimeout(400);
+    await expect(bulles(page)).toHaveCount(0);
+  });
+
+  test('hover on a variable says what it holds', async ({ page }) => {
+    await ecrire(page, 'mesure = 3\nprint(mesure)\n');
+    const carte = page.locator('#bulles-code .cm-tooltip-hover');
+    const nom = page.locator('.cm-line', { hasText: 'mesure = 3' });
+    await nom.hover({ position: { x: 20, y: 8 } });
+    await expect(carte).toHaveText(/mesure.*Nombre entier\./);
+    await expect(carte.getByRole('button')).toHaveCount(0);
+  });
+
+  test('a colour typed whole, perhaps from an unknown import *, is not imported', async ({
+    page,
+  }) => {
+    await code(page).fill(`from couleurs import *\n${DEBUT}ecran.title('a',\n    `);
+    await code(page).press('Control+End');
+    await page.keyboard.type('color=RED');
+    await expect(choix(page)).toHaveAccessibleName(/^RED/);
+    await presser(page, 'Enter');
+    await expect(liste(page)).toHaveCount(0);
+    await expect(page.locator('.cm-line').nth(-2)).toHaveText(/color=RED$/);
+    await expect(code(page)).not.toContainText('steami_screen');
+  });
+});
+
 test.describe('the parameters', () => {
   test.beforeEach(async ({ page }) => ouvrir(page));
 

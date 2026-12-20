@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { fausseApi, fausseApiTypee } from '../src/reference/fausseApi.mjs';
-import { PARAMETRES, TYPES } from '../src/reference/types.mjs';
+import { PHRASES } from '../src/reference/types.mjs';
 import { controlerReference, controlerTypes } from './controle-reference.mjs';
 
 const PAGE = 'https://wiki.steami.cc/docs/software/micropython/capteurs/distance';
@@ -208,23 +208,18 @@ test('the line that follows the creation of an object is checked too', () => {
   refuse(avec('ecran.demarrer()'), /^ecran: ecran\.demarrer\(\): /, /does not exist/);
 });
 
-test('the types name what exists in the API', () => {
+test('what we add to the types of the API exists in it', () => {
   const types = (reste) =>
-    controlerTypes({ types: TYPES, parametres: PARAMETRES, api: fausseApiTypee(), ...reste });
+    controlerTypes({ phrases: PHRASES, resultats: {}, api: fausseApiTypee(), ...reste });
   assert.deepEqual(types(), []);
   const sans = fausseApiTypee();
-  sans.modules.steami_screen.constantes = sans.modules.steami_screen.constantes.slice(1);
-  refuse(types({ api: sans }), /couleur: no constant steami_screen\.BLACK/);
-  const couleur = (valeur) => ({ c: { ferme: true, valeurs: [valeur] } });
-  const seul = (type, parametres = {}) => types({ types: type, parametres });
-  refuse(seul(couleur({ module: 'steamy', nom: 'RED' })), /steamy\.RED/);
-  refuse(seul(couleur({ module: 'steami', classe: 'Led', nom: 'on' })), /steami\.Led\.on/);
-  const led = (methodes) => seul({ c: { valeurs: [] } }, { 'steami.Led': methodes });
-  assert.deepEqual(led({ on: { color: 'c' }, '*': { color: 'c' } }), []);
-  refuse(led({ allumer: { color: 'c' } }), /no method steami\.Led\.allumer/);
-  refuse(led({ on: { couleur: 'c' } }), /no parameter couleur in steami\.Led\.on/);
-  refuse(led({ '*': { couleur: 'c' } }), /no parameter couleur/);
-  refuse(led({ '()': { color: 'c' } }), /no parameter color/);
-  refuse(led({ on: { color: 'd' } }), /unknown type d/);
-  refuse(seul({}, { 'steami.Leds': {} }), /unknown class steami\.Leds/);
+  sans.types.Face.valeurs = sans.types.Face.valeurs.slice(1);
+  refuse(types({ api: sans }), /Face: no text 'happy'/);
+  delete sans.types.Face;
+  refuse(types({ api: sans }), /Face: no such type/);
+  // A file made before the types.
+  assert.deepEqual(types({ api: fausseApi() }), []);
+  assert.deepEqual(types({ resultats: { random: { randint: 'int' } } }), []);
+  refuse(types({ resultats: { random: { des: 'int' } } }), /random\.des does not exist/);
+  refuse(types({ resultats: { maths: { pi: 'float' } } }), /maths\.pi/);
 });

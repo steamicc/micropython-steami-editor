@@ -5,7 +5,9 @@ import { reparer, toutFerme } from './reparer.mjs';
 test('reparer closes what is open at the end of its call, and nothing else', () => {
   const texte = (t) => reparer(t).texte;
   assert.equal(texte('f(a, g(b)\nx = 1'), 'f(a, g(b))\nx = 1');
-  assert.equal(texte('f([1, {2 # a (\nx = 1'), 'f([1, {2}]) # a (\nx = 1');
+  assert.equal(texte('f([1, {2 # a (\nx = 1'), 'f([1, {2 }])# a (\nx = 1');
+  // After the spaces, where the cursor may be.
+  assert.equal(texte('if a ==  # b\n  c'), 'if a ==  :# b\n  c');
   assert.equal(texte("f('abc\nx = 1"), "f('abc')\nx = 1");
   assert.equal(texte('f(a,\n  b,\n  \nx = 1'), 'f(a,\n  b,\n  )\nx = 1');
   assert.equal(texte('f({\n  1: 2,\n}, \nx = 1'), 'f({\n  1: 2,\n}, )\nx = 1');

@@ -870,8 +870,11 @@ export const TEXTES = {
 
   // The help on the code (src/reference/aide.mjs).
   codeParametre: (nom) => `paramètre ${nom}`,
-  codeParametreFacultatif: (defaut) =>
-    defaut ? `Facultatif : ${defaut} par défaut.` : 'Facultatif.',
+  // quoi: what to write, 'un nombre', or null. It may end with …
+  codeParametreFacultatif: (defaut, quoi) => {
+    if (defaut) return `Facultatif : ${defaut} par défaut.`;
+    return quoi ? `Facultatif : ${quoi}${quoi.endsWith('…') ? '' : '.'}` : 'Facultatif.';
+  },
   codeVoirReference: 'Voir dans la référence',
   // What CodeMirror says in English (EditorState.phrases).
   codePhrases: { Completions: 'Propositions' },

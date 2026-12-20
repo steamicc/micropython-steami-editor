@@ -49,17 +49,31 @@ function accepter(texte, label, api) {
 }
 
 test('typeDuParametre: by method, by class, for the creation', () => {
+  const typeDe = (cible, parametre) => typeDuParametre(API, cible, parametre)?.nom ?? null;
   const led = { module: 'steami', classe: 'Led', nom: 'on' };
-  assert.equal(typeDuParametre(led, 'color'), 'couleurLed');
-  assert.equal(typeDuParametre(led, 'constructor'), null);
-  assert.equal(typeDuParametre({ ...led, nom: 'toString' }, 'color'), null);
-  assert.equal(typeDuParametre({ module: 'steami', classe: 'Pad' }, 'pad'), 'pastille');
-  for (const module of ['steami', 'steami_screen']) {
-    const ecran = { module, classe: 'Screen', nom: 'arc' };
-    assert.equal(typeDuParametre(ecran, 'color'), 'couleur');
-    assert.equal(typeDuParametre({ ...ecran, nom: undefined }, 'color'), null);
+  assert.equal(typeDe(led, 'color'), 'LedColor');
+  assert.equal(typeDe(led, 'constructor'), null);
+  assert.equal(typeDe({ ...led, nom: 'toString' }, 'color'), null);
+  assert.equal(typeDe({ module: 'steami', classe: 'Pad' }, 'pad'), 'PadNumber');
+  assert.equal(typeDe({ module: 'steami', nom: 'tone' }, 'frequency'), 'nombre');
+  const ecran = { module: 'steami_screen', classe: 'Screen', nom: 'rect' };
+  assert.equal(typeDe(ecran, 'color'), 'ScreenColor');
+  assert.equal(typeDe(ecran, 'fill'), 'bool');
+  assert.equal(typeDe({ ...ecran, nom: 'text' }, 'text'), null);
+  assert.equal(typeDe({ ...ecran, nom: undefined }, 'color'), null);
+  assert.equal(typeDe({ module: 'random', classe: null, nom: 'randint' }, 'a'), null);
+});
+
+test('an API file without types: no value, and everything else works', () => {
+  const api = fausseApiTypee();
+  delete api.types;
+  for (const { classes } of Object.values(api.modules)) {
+    for (const c of Object.values(classes)) delete c.types;
   }
-  assert.equal(typeDuParametre({ module: 'random', classe: null, nom: 'randint' }, 'a'), null);
+  assert.equal(proposer(`${DEBUT}led.on(|)`, false, api), null);
+  assert.equal(proposer(`${DEBUT}if geste.read() == |`, false, api), null);
+  assert.ok(labels(`${DEBUT}led.on(|)`, true, api).includes('led'));
+  assert.equal(labels(`${DEBUT}nom = 'a'\nnom.|`, false, api)[0], 'upper');
 });
 
 test('a required or named parameter opens the list, its values first', () => {
@@ -81,7 +95,6 @@ test('a required or named parameter opens the list, its values first', () => {
     'boutons.was_pressed(|)': cites(BOUTONS),
     'boutons.was_released(|)': cites(BOUTONS),
     'boutons.get_presses(|)': cites(BOUTONS),
-    'geste.name(|)': ['Gesture.LEFT', 'Gesture.RIGHT', 'Gesture.UP', 'Gesture.DOWN'],
     'Pad(|)': ['PAD_P24', 'PAD_P25', 'PAD_P28', 'PAD_P29'],
     "ecran.text('a', at='|": POSITIONS,
     "ecran.face('|)": VISAGES,
@@ -90,6 +103,37 @@ test('a required or named parameter opens the list, its values first', () => {
   })) {
     assert.deepEqual(premiers(attendues.length, DEBUT + code), attendues, code);
   }
+});
+
+test('a type with values, or a type of Python: the values', () => {
+  assert.equal(proposer(`${DEBUT}geste.name(|)`), null);
+  for (const formes of [
+    ['GestureName', 'str'],
+    ['str', 'GestureName'],
+  ]) {
+    const api = fausseApiTypee();
+    api.modules.steami.classes.Gesture.types.name.parametres.direction = formes;
+    assert.deepEqual(labels(`${DEBUT}geste.name(|)`, false, api).slice(0, 7), GESTES);
+  }
+});
+
+test('a type with values, or an object: the list waits, the values come first', () => {
+  const api = fausseApiTypee();
+  api.modules.steami.classes.Pad.types.__init__.parametres.pad = ['steami.Led', 'str', 'PadNumber'];
+  const code = 'from steami import Pad\npad = Pad(|)';
+  assert.equal(labels(code, false, api), null);
+  assert.notEqual(labels(code, false), null);
+  assert.deepEqual(labels(code, true, api), labels(code, true));
+});
+
+test('a number that may be left out: its name first, with what to write', () => {
+  const code = `${DEBUT}delai = 500\nboutons.wait_for_press(|)`;
+  assert.deepEqual(premiers(2, code, true), ['timeout_ms=', 'delai']);
+  assert.equal(premiers(1, code.replace('(|', '(timeout_ms=|'), true)[0], 'delai');
+  const phrase = (texte) => proposer(texte, true).find((o) => /=$/.test(o.label)).phrase;
+  assert.equal(phrase(code), 'Facultatif : un nombre.');
+  assert.equal(phrase(`${DEBUT}led.off(|)`), 'Facultatif : Led.RED, Led.GREEN ou Led.BLUE.');
+  assert.equal(phrase(`${DEBUT}ecran.title('a', |)`), 'Facultatif : GRAY par défaut.');
 });
 
 test('opened by itself: the values, then the variables; everything with a letter or Ctrl+Space', () => {
@@ -408,4 +452,186 @@ test('never an exception, wherever the cursor is', () => {
       for (const o of r?.options ?? []) etat.update(insertion(etat, o, r.from, p));
     }
   }
+});
+
+// ---- After == and !=.
+
+const GESTES = 'LEFT RIGHT UP DOWN NEAR FAR NONE'.split(' ').map((n) => `Gesture.${n}`);
+const DIRECTIONS = [...cites('N NE E SE S SW W NW'.split(' ')), "''"];
+const CAPTEURS = `${DEBUT}from steami import Compass, Distance\nboussole = Compass()\ndistance = Distance()\n`;
+
+test('after == or !=, the values of the other side, and « nothing » last', () => {
+  for (const [code, attendues] of Object.entries({
+    'if geste.read() == |': GESTES,
+    'if geste.read() != |': GESTES,
+    'if geste.read() == |:\n    led.on()': GESTES,
+    'if geste.read() == |\n    led.on()': GESTES,
+    'g = geste.read()\nif g == |': GESTES,
+    'while True:\n    g = geste.read()\n    if g == |': GESTES,
+    'g = Gesture.NONE\nwhile True:\n    if g == |\n    g = geste.read()': GESTES,
+    'if led and geste.read() == |': GESTES,
+    'if geste.read() == | and led:': GESTES,
+    'if not geste.read() == |': GESTES,
+    'if led or not (geste.read() == |)': GESTES,
+    'print(geste.read() == |)': GESTES,
+    'x = geste.read() == |\nled.on()': GESTES,
+    'x = 1 if geste.read() == | else 2': GESTES,
+    'if boutons.wait_for_press() == |': cites(BOUTONS),
+    'if boussole.direction() == |': DIRECTIONS,
+    "if boutons.wait_for_press() == '|'": BOUTONS,
+    "if boussole.direction() == '|": DIRECTIONS.slice(0, -1).map((d) => d.slice(1, -1)),
+    'if geste.read() == ge|': GESTES,
+    // A comment is not what is compared.
+    'if geste.read() == |  # vers la gauche': GESTES,
+    'if geste.read() == |  # vers la gauche\n    led.on()': GESTES,
+    'if geste.read() == |# vers la gauche\n    led.on()': GESTES,
+    'if geste.read() == |:  # vers la gauche\n    led.on()': GESTES,
+    'x = geste.read() == |  # vers la gauche\nled.on()': GESTES,
+    'if (geste.read() == |  # vers la gauche\n    or led):\n    led.on()': GESTES,
+    "if boutons.wait_for_press() == '|  # a\n    led.on()": BOUTONS,
+    'led.on(|  # rouge\nled.off()': LEDS,
+    "ecran.title('a', color= |  # rouge\nled.off()": COULEURS,
+    // The last of a chain.
+    "if 'A' == boutons.wait_for_press() == |": cites(BOUTONS),
+    "x = 'A' == boutons.wait_for_press() != |\n": cites(BOUTONS),
+    // A text that is one of the values does not change the type.
+    "direction = ''\nwhile True:\n    direction = boussole.direction()\n    if direction == |":
+      DIRECTIONS,
+    "bouton = 'A'\nbouton = boutons.wait_for_press()\nif bouton == |": cites(BOUTONS),
+  })) {
+    assert.deepEqual(premiers(attendues.length, CAPTEURS + code), attendues, code);
+  }
+});
+
+test('after ==: not by itself without its space, for True, nor for a number', () => {
+  for (const code of [
+    'if geste.read() ==|',
+    "if boutons.is_pressed('A') == |",
+    'if distance.read() == |',
+    'if radio.devices() == |',
+    'if inconnu == |',
+    'if geste.read() > |',
+    'if geste.read() == |g',
+    'x = geste.read() == 3 |',
+    'x = geste.read() ==\n|',
+    "bouton = 'Bonjour'\nbouton = boutons.wait_for_press()\nif bouton == |",
+    "if ('A' == boutons.wait_for_press()) == |",
+  ]) {
+    assert.equal(proposer(CAPTEURS + code), null, code);
+  }
+  assert.deepEqual(premiers(7, `${CAPTEURS}if geste.read() ==|`, true), GESTES);
+  assert.deepEqual(premiers(2, `${CAPTEURS}if boutons.is_pressed('A') == |`, true), [
+    'True',
+    'False',
+  ]);
+  // A word of Python there is a mistake.
+  const mots = labels(`${CAPTEURS}if geste.read() == |`, true);
+  for (const mot of ['not', 'lambda', 'and', 'if']) assert.ok(!mots.includes(mot), mot);
+  assert.ok(mots.includes('led') && mots.includes('str'));
+  // A word at the left: the values too, but after two letters.
+  assert.deepEqual(premiers(7, `${CAPTEURS}if ge| == geste.read():`), GESTES);
+  assert.equal(proposer(`${CAPTEURS}if g| == geste.read():`), null);
+  assert.ok(labels(`${CAPTEURS}if no| == geste.read():`).includes('not'));
+});
+
+test('after ==: the import and the quotes, as for a parameter', () => {
+  const debut = 'import steami\ngeste = steami.Gesture()\n';
+  assert.equal(labels(`${debut}if geste.read() == |`)[0], 'steami.Gesture.LEFT');
+  const ecran = 'from steami import Screen\n';
+  const ajoute = `${ecran}from steami_screen import RED\n\n`;
+  const suite = 'def f():\n    fond = RED\n    if fond == ';
+  assert.deepEqual(labels(`${ecran}${suite}|`), null);
+  const connu = `${ajoute}${suite}`;
+  assert.equal(labels(`${connu}|`)[0], 'RED');
+  assert.equal(accepter(`${connu}|`, 'GREEN'), `${connu.replace('RED\n', 'RED, GREEN\n')}GREEN|`);
+  assert.equal(
+    accepter(`${CAPTEURS}if boutons.wait_for_press() == 'me|`, 'MENU'),
+    `${CAPTEURS}if boutons.wait_for_press() == 'MENU'|`,
+  );
+  const phrase = (label) =>
+    proposer(`${CAPTEURS}if boussole.direction() == |`).find((o) => o.label === label).phrase;
+  assert.equal(phrase("'N'"), 'Nord.');
+  assert.equal(phrase("''"), 'Pas de mesure.');
+});
+
+test("'' is not offered to a parameter", () => {
+  const api = fausseApiTypee();
+  api.types.LedColor.valeurs.unshift(["''", null]);
+  assert.deepEqual(labels(`${DEBUT}led.on(|)`, true, api).slice(0, 3), LEDS);
+  assert.ok(!labels(`${DEBUT}led.on(|)`, true, api).includes("''"));
+});
+
+// ---- A number.
+
+test('where a number is expected: the variables with a number first, nothing hidden', () => {
+  const code = `${CAPTEURS}a = 'x'\nn = 3\nz = distance.cm()\nfor i in range(3):\n    ecran.rect(|)`;
+  assert.equal(proposer(code), null);
+  const tout = labels(code, true);
+  assert.deepEqual(tout.slice(0, 3).sort(), ['i', 'n', 'z']);
+  const sans = labels(code.replace('ecran.rect', 'inconnu'), true);
+  assert.deepEqual([...tout].sort(), [...sans].sort());
+  // One that may be left out: its name comes before them.
+  const apres = labels(`${CAPTEURS}from steami import tone\nn = 3\ntone(440, |)`, true);
+  assert.deepEqual(apres.slice(0, 2), ['duration_ms=', 'n']);
+});
+
+// ---- After the dot.
+
+test('after a value of Python: its methods, the useful ones first with a sentence', () => {
+  assert.deepEqual(premiers(3, `${CAPTEURS}noms = radio.devices()\nnoms.|`), [
+    'append',
+    'pop',
+    'insert',
+  ]);
+  for (const [code, premier] of Object.entries({
+    "'a'.|": 'upper',
+    "x = 'a'\nx.|": 'upper',
+    'boussole.direction().|': 'upper',
+    'radio.devices()[0].|': 'upper',
+    '[1].|': 'append',
+    'x = {}\nx.|': 'get',
+    'ecran.center.|': 'count',
+  })) {
+    assert.equal(labels(CAPTEURS + code)[0], premier, code);
+  }
+  for (const code of ['x = 3\nx.|', 'x = True\nx.|', 'geste.read().|', 'x = range(3)\nx.|']) {
+    assert.equal(proposer(CAPTEURS + code), null, code);
+  }
+  const option = proposer(`${DEBUT}[1].|`)[0];
+  assert.match(option.phrase, /fin de la liste/);
+  assert.equal(accepter('[1].|', 'append'), '[1].append(|)');
+  assert.equal(accepter('[1].|', 'clear'), '[1].clear()|');
+});
+
+test('after the dot: what a function gives', () => {
+  const imu = 'from steami import Accelerometer\nimu = Accelerometer()\n';
+  assert.deepEqual(labels(`${imu}imu.read().|`), ['x', 'y', 'z']);
+  assert.deepEqual(labels(`${imu}v = imu.read()\nv.|`), ['x', 'y', 'z']);
+});
+
+// ---- What was left of the expected values.
+
+test('a name typed whole, that an unknown import * may give, is not imported', () => {
+  const code = `from couleurs import *\n${DEBUT}ecran.title('a', color=RED|)`;
+  assert.equal(accepter(code, 'RED'), code);
+  const option = proposer(code, true).find((o) => o.label === 'RED');
+  assert.ok(dejaEcrit(etatEssai(code), option));
+  // Not written yet, it is.
+  assert.match(accepter(code.replace('RED|', 'RE|'), 'RED'), /import RED\n/);
+  assert.equal(accepter(code.replace('RED|', 'RE|D'), 'RED'), code);
+});
+
+test('a function called above the only import of a name: imported above', () => {
+  const debut = 'from steami import Screen\necran = Screen()\n';
+  const ajoute = 'from steami import Screen\nfrom steami_screen import RED\n\necran = Screen()\n';
+  const f = (valeur, appel) =>
+    `def f():\n    ecran.title('a', color=${valeur})\n${appel}from steami_screen import RED\n`;
+  const g = 'def g():\n    f()\n';
+  for (const appel of ['f()\n', 'while x:\n    f()\n', `${g}g()\n`]) {
+    assert.equal(accepter(debut + f('|', appel), 'RED'), ajoute + f('RED|', appel), appel);
+  }
+  for (const appel of ['', g, 'x = 1\n']) {
+    assert.equal(accepter(debut + f('|', appel), 'RED'), debut + f('RED|', appel), appel);
+  }
+  assert.equal(accepter(`${debut}${f('|', '')}f()\n`, 'RED'), `${debut}${f('RED|', '')}f()\n`);
 });

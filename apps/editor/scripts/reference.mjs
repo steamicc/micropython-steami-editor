@@ -1,21 +1,25 @@
 // Puts in public/reference/ (not versioned, .gitignore) the API of the pinned
 // firmware, read by the completion, the help and the « Référence » tab
 // (src/reference/modele.mjs), and checks our cards against it: the build fails on
-// a card, or a type of a parameter (types.mjs), that names something this firmware does
-// not have.
+// a card, or what we add to its types (types.mjs, python.mjs), that names something this
+// firmware does not have.
 // - api.json: steami-api-<version>.json of the release of
 //   steamicc/micropython-steami-lib pinned in epinglage/firmware.json, as it is. Its
 //   sha256 comes from the SHA256SUMS of this release (scripts/bibliotheques.mjs);
 // - marque.json: the pin it comes from, and its sha256.
 // Usage: node reference.mjs [--api <file>] [--verifier]
 // --api checks the cards against this file: nothing is downloaded nor written.
+// REFERENCE_API=<file> puts this file in public/reference/ instead of the one of the
+// release, to try an API not published yet. It warns, and no GitHub workflow takes it:
+// never deploy this build.
 // --verifier also asks each page of the wiki that the cards name.
 import { readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { FORMAT_API, apiValide } from '../src/reference/modele.mjs';
 import { FICHES, PHRASES_COMMUNES } from '../src/reference/phrases.mjs';
-import { PARAMETRES, TYPES } from '../src/reference/types.mjs';
+import { MODULES } from '../src/reference/python.mjs';
+import { PHRASES } from '../src/reference/types.mjs';
 import { sommesDeLaRelease, urlFichier } from './bibliotheques.mjs';
 import { controlerReference, controlerTypes } from './controle-reference.mjs';
 import { URL_WIKI, verifierPages } from './pages-exemples.mjs';
@@ -29,6 +33,7 @@ import {
 } from './telecharger-firmware.mjs';
 
 const RACINE = join(dirname(fileURLToPath(import.meta.url)), '..');
+const DOSSIER = join(RACINE, 'public', 'reference');
 
 // The pages of the wiki that the cards use and that no example names.
 const AUTRES_PAGES = [`${URL_WIKI}/communication/radio-bluetooth`];
@@ -67,7 +72,9 @@ function controler(donnees) {
   }
   const faux = controlerTypes(donnees);
   if (faux.length > 0) {
-    throw new Error(`src/reference/types.mjs does not fit the API:\n${faux.join('\n')}`);
+    throw new Error(
+      `src/reference/types.mjs or python.mjs does not fit the API:\n${faux.join('\n')}`,
+    );
   }
 }
 
@@ -89,8 +96,8 @@ export async function preparerReference({
   pages,
   fiches = FICHES,
   communes = PHRASES_COMMUNES,
-  types = TYPES,
-  parametres = PARAMETRES,
+  phrases = PHRASES,
+  resultats = MODULES,
   recuperer = fetch,
   journal = () => {},
   ecrire,
@@ -105,7 +112,7 @@ export async function preparerReference({
     if (!attendue) throw new Error(`${nom}: not in the SHA256SUMS of ${pin.version}`);
     octets = await telecharger(urlFichier(pin.version, nom), attendue, nom, options);
   }
-  controler({ fiches, communes, types, parametres, pages, api: lireApi(octets, pin.version) });
+  controler({ fiches, communes, phrases, resultats, pages, api: lireApi(octets, pin.version) });
   if (!present) {
     const marque = { version: pin.version, firmware: pin.sha256, api: empreinte(octets) };
     await remplacerDossier(
@@ -118,6 +125,29 @@ export async function preparerReference({
     `${nom}: ${present ? 'already there, ' : ''}sha256 and ${fiches.length} cards checked, with the types`,
   );
   return { telecharge: !present };
+}
+
+// The file of REFERENCE_API. Its mark is not the one of a pin: the next build without the
+// variable downloads the right file again.
+export async function preparerLocale({
+  env,
+  dossier,
+  pages,
+  fiches = FICHES,
+  communes = PHRASES_COMMUNES,
+  phrases = PHRASES,
+  resultats = MODULES,
+  avertir = console.warn,
+}) {
+  const chemin = env.REFERENCE_API;
+  if (env.GITHUB_ACTIONS === 'true') {
+    throw new Error('REFERENCE_API is set in a GitHub workflow: it is for local trials only');
+  }
+  avertir(`WARNING: REFERENCE_API is set, the API comes from ${chemin}. Never deploy this build.`);
+  const octets = await readFile(chemin);
+  controler({ fiches, communes, phrases, resultats, pages, api: lireApi(octets, null) });
+  const marque = { locale: chemin, api: empreinte(octets) };
+  await remplacerDossier(dossier, { 'api.json': octets, 'marque.json': texteJson(marque) });
 }
 
 export function lireArguments(argv) {
@@ -141,16 +171,18 @@ async function principal(argv) {
     controler({
       fiches: FICHES,
       communes: PHRASES_COMMUNES,
-      types: TYPES,
-      parametres: PARAMETRES,
+      phrases: PHRASES,
+      resultats: MODULES,
       pages,
       api,
     });
     journal(`${FICHES.length} cards checked against ${options.api}`);
+  } else if (process.env.REFERENCE_API) {
+    await preparerLocale({ env: process.env, dossier: DOSSIER, pages });
   } else {
     await preparerReference({
       epinglage: await lireJson('firmware.json'),
-      dossier: join(RACINE, 'public', 'reference'),
+      dossier: DOSSIER,
       pages,
       journal,
     });
