@@ -886,7 +886,7 @@ export const TEXTES = {
     `Aucun front sur ${broche} en ${s} s : vérifier le câblage ou choisir « Tout de suite ».`,
   // The same in the simulator, which observes its two buttons only.
   analyseurSimuleVideTexte:
-    'L’analyseur montre si des broches valent 0 ou 1 au fil du temps. Dans le simulateur, il observe les boutons A et B. Sur la vraie carte, un bouton peut rebondir : passer plusieurs fois de 0 à 1 en quelques millisecondes.',
+    'L’analyseur montre si des broches valent 0 ou 1 au fil du temps. Dans le simulateur, il observe les boutons A et B. Sur la vraie carte, un bouton peut parfois rebondir, c’est-à-dire passer plusieurs fois de 0 à 1 en quelques millisecondes ; le simulateur ne le montre pas.',
   // bouton: the one that starts the capture, null for any. carteCachee: the simulated
   // board does not show.
   analyseurSimuleConsigne: (bouton, carteCachee) =>
@@ -894,7 +894,7 @@ export const TEXTES = {
       carteCachee
         ? `afficher la carte simulée, appuyer sur ${bouton ?? 'A ou B'} et revenir ici`
         : `appuyer sur ${bouton ?? 'A ou B'} de la carte simulée`
-    }. Un bouton vaut 1 au repos et 0 pendant l’appui ; ses rebonds ne sont pas simulés.`,
+    }. Un bouton vaut 1 au repos et 0 pendant l’appui.`,
   analyseurSimuleNiveauxBref: '1 au repos, 0 pendant l’appui, sans rebonds.',
   analyseurSimuleProgramme: '« Capturer » arrête le programme en cours dans le simulateur.',
   analyseurSimuleBroches: 'Broches à observer (en gris : seulement sur la carte)',
@@ -1092,6 +1092,6 @@ export const TEXTES = {
     cadre:
       'Le simulateur ne peut pas démarrer dans une page intégrée à un autre site : ouvrir l’éditeur dans son propre onglet.',
     refusee:
-      'Le simulateur ne peut pas démarrer : le navigateur a refusé un réglage dont il a besoin. La navigation privée peut en être la cause.',
+      'Le simulateur n’a pas pu démarrer : recharger la page. Si le message revient, le navigateur refuse un réglage dont le simulateur a besoin, par exemple en navigation privée.',
   },
 };
