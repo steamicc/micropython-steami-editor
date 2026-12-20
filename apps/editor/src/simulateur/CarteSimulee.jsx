@@ -3,7 +3,7 @@ import { TEXTES } from '../textes/fr.mjs';
 import { creerAppuis } from './appuis.mjs';
 import { HAUTEUR, LARGEUR } from './memoire.mjs';
 import { couleurLed, pixelsDe } from './peinture.mjs';
-import photo from './steami-v1c-recto.webp';
+import { usePhoto } from './usePhoto.js';
 
 // In pixels of the photo, as all the places below.
 const PHOTO = { largeur: 700, hauteur: 1064 };
@@ -219,6 +219,7 @@ export function CarteSimulee({ simulateur, avecPhoto, actif }) {
   const toile = useRef(null);
   const led = useAffichage(simulateur, toile);
   const { appuis, tenus } = useAppuis(simulateur);
+  const photo = usePhoto(avecPhoto);
   return (
     <div
       className="simu-carte"
@@ -226,7 +227,7 @@ export function CarteSimulee({ simulateur, avecPhoto, actif }) {
       aria-label={TEXTES.simulateurCarte}
       onContextMenu={(e) => e.preventDefault()}
     >
-      {avecPhoto && (
+      {photo && (
         <img
           className="simu-photo"
           src={photo}

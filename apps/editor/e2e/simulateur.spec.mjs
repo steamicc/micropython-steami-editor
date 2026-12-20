@@ -1,5 +1,7 @@
 // The simulated board with the real engine and the real library, as a student uses it. A
 // slow machine takes seconds to load the engine: every check waits for a state.
+import { createServer } from 'node:http';
+import { setTimeout as attendre } from 'node:timers/promises';
 import { expect, test } from '@playwright/test';
 import { CLE_PREFERENCES } from '../src/disposition/preferences.mjs';
 import { TEXTES } from '../src/textes/fr.mjs';
@@ -773,4 +775,34 @@ test.describe('the loading', () => {
     await essayer(page);
     await expect(sortie(page)).toContainText('a', CHARGEMENT);
   });
+});
+
+test('the photo of the board shows on a slow network', async ({ page, baseURL }) => {
+  // The site, with the photo in pieces, as the Internet delivers it.
+  const serveur = createServer(async (req, res) => {
+    const reponse = await fetch(new URL(req.url, baseURL));
+    const corps = Buffer.from(await reponse.arrayBuffer());
+    res.writeHead(reponse.status, { 'Content-Type': reponse.headers.get('Content-Type') ?? '' });
+    if (!req.url.endsWith('.webp')) return void res.end(corps);
+    for (let i = 0; i < corps.length; i += 16_000) {
+      res.write(corps.subarray(i, i + 16_000));
+      await attendre(20);
+    }
+    res.end();
+  });
+  await new Promise((r) => serveur.listen(0, 'localhost', r));
+  try {
+    await page.goto(`http://localhost:${serveur.address().port}/`);
+    // Drawn: WebKit may say that an image is complete and show nothing.
+    const peinte = () =>
+      page.locator('.simu-photo').evaluate((photo) => {
+        const toile = new OffscreenCanvas(50, 50).getContext('2d');
+        toile.drawImage(photo, 0, 0, 50, 50);
+        return toile.getImageData(0, 0, 50, 50).data.some((v) => v > 0);
+      });
+    await expect.poll(peinte).toBe(true);
+  } finally {
+    serveur.closeAllConnections();
+    await new Promise((r) => serveur.close(r));
+  }
 });
