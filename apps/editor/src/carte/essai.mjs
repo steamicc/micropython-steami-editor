@@ -4,24 +4,25 @@
 import {
   abandonnerBloc,
   arreter,
-  estOccupee,
   lancerProgramme,
-  peutArreter,
   signalerDeconnexion,
-  statutPastille,
   travaillerSurCarte,
 } from '@steamicc/board-connection/deroulement';
 import { BLOCS_RAM, creerRepl } from '@steamicc/board-connection/repl';
-import { peutDeconnecter } from '@steamicc/board-connection/carte-logique';
 import { estPython } from '../projet/projet.mjs';
 import { TEXTES } from '../textes/fr.mjs';
 import { lireRadioUneFois, suivreConnexion } from './radio.mjs';
+import {
+  ID_EDITEUR,
+  annulable,
+  attendLaCarte,
+  boucleSeule,
+  carteOccupee,
+  enEchange,
+  peutArreterEssai,
+  vientDeDemarrer,
+} from './situation.mjs';
 import { listerFlash, visibles } from './sauvegarde.mjs';
-
-// The editor has a single "block": the project shown. A constant id keeps the
-// console, the questions and the status on the board whatever the project
-// opened meanwhile (the session of the package follows one id at a time).
-export const ID_EDITEUR = 'editeur';
 
 const PRINCIPAL = 'main.py';
 
@@ -129,10 +130,6 @@ export async function laisserDemarrer(session, delai = DELAI_DEMARRAGE_MS) {
   return session.jeton === jeton;
 }
 
-// Waited for only then: a first connection must follow the click at once.
-export const vientDeDemarrer = ({ etape, tache }) =>
-  etape === 'programme' && Boolean(tache?.depuis) && tache.programme;
-
 // The last attempt to take the board back failed (boucle.mjs): if this one does
 // too, the install is offered at once, without looking for MicroPython any longer.
 export const sansAttente = (dependances) => {
@@ -236,73 +233,6 @@ export async function essayerProjet(projet, dependances) {
   });
 }
 
-// « Continuer sans mettre à jour » was chosen for the older MicroPython of the board
-// connected: the student is told, as long as it applies (the package forgets it
-// when the board leaves).
-export const avertissementFirmware = ({ etatCarte, etatSession }) =>
-  etatCarte.connectee && etatSession.installationReportee ? TEXTES.firmwareAncien : null;
-
-// Files go to or from the board: nothing else may start, and no program runs. The
-// package only knows the stage "programme" for the actions of the editor; it has one
-// for the libraries installed before a run or a send.
-export const enEchange = ({ etape, tache }) =>
-  etape === 'dependances' || (etape === 'programme' && Boolean(tache) && !tache.programme);
-
-// A program runs on the board, and its output is followed.
-export const programmeTourne = (etatSession) => peutArreter(etatSession) && !enEchange(etatSession);
-
-// The board is taken: no other action may start, even one that would first
-// stop the program.
-export function carteOccupee({ etatCarte, etatSession }) {
-  return (
-    estOccupee(etatSession) ||
-    etatCarte.occupee ||
-    enEchange(etatSession) ||
-    // The confirmation of an example is asked before its run starts.
-    etatSession.encart?.type === 'confirmation' ||
-    ['ouverture', 'ecriture'].includes(etatSession.saisie)
-  );
-}
-
-// The files of the board: never at the cost of a program, or of a line typed
-// in the console, that runs.
-export const fichiersPossibles = (etats) =>
-  !carteOccupee(etats) &&
-  !programmeTourne(etats.etatSession) &&
-  etats.etatSession.saisie !== 'commande';
-
-// The line typed in the console: a line that runs may ask for another one.
-export const saisiePossible = (etats) =>
-  etats.etatCarte.connectee && !carteOccupee(etats) && !programmeTourne(etats.etatSession);
-
-// Can the run be cancelled before its program starts? Not during the install
-// (a cut flash leaves the board without firmware), nor while a stop already
-// asked for is under way. A question has its own Annuler.
-function annulable(session) {
-  const { etape } = session.etat;
-  if (!estOccupee(session.etat) || ['installation', 'question'].includes(etape)) return false;
-  return !(etape === 'arret' && session.arretDemande(session.jeton));
-}
-
-// The program restarts in a loop, and no action is under way.
-const boucleSeule = ({ etat }) =>
-  Boolean(etat.boucle) &&
-  !estOccupee(etat) &&
-  !peutArreter(etat) &&
-  !['ouverture', 'ecriture'].includes(etat.saisie);
-
-export function peutArreterEssai(session) {
-  const { tache, reprise } = session.etat;
-  if (reprise) return reprise.etat !== 'annulee';
-  if (boucleSeule(session)) return true;
-  if (enEchange(session.etat)) {
-    // A deletion is over at once. A send already stopped ends its file.
-    if (tache?.type === 'suppression') return false;
-    if (tache?.type === 'envoi') return !session.arretDemande(session.jeton);
-  }
-  return peutArreter(session.etat) || annulable(session);
-}
-
 // Files put back by the repair (sauvegarde.mjs), told until the next action.
 export const noterRemis = (session, noms) => {
   if (noms.length) session.retenir({ remis: [...(session.etat.remis ?? []), ...noms] });
@@ -372,7 +302,7 @@ export function signalerPerte(session) {
     session.terminer({ etape: 'fini', message: null, erreur: TEXTES.actionPerdue });
     return;
   }
-  const active = peutArreter(etat) || ['arret', 'question'].includes(etat.etape);
+  const active = attendLaCarte(etat);
   signalerDeconnexion(session);
   if (!tache || !active) return;
   if (tache.programme) session.retenir({ message: TEXTES.envoiDeconnecte, erreur: null });
@@ -429,28 +359,6 @@ export async function arreterEssai(session, { delai } = {}) {
   return arretee;
 }
 
-// Which board buttons can be used. webusb: the browser can reach the board.
-// arretPossible: peutArreterEssai(session).
-export function etatBoutons({ webusb, etatCarte, etatSession, arretPossible }) {
-  const etats = { etatCarte, etatSession };
-  const occupee = carteOccupee(etats);
-  return {
-    essayer: webusb && !occupee,
-    envoyer: webusb && !occupee,
-    arreter: webusb && Boolean(arretPossible),
-    connecter: webusb && !etatCarte.connectee && !occupee,
-    deconnecter: webusb && peutDeconnecter(etatCarte) && !occupee,
-    fichiers: webusb && fichiersPossibles(etats),
-    saisie: webusb && saisiePossible(etats),
-  };
-}
-
-// Status of the header pill: the board as a whole, not one block.
-export function statutBandeau(etatCarte, etatSession) {
-  if (etatCarte.connectee && enEchange(etatSession)) return 'echange';
-  return statutPastille(etatCarte, etatSession, etatSession.actif ?? ID_EDITEUR);
-}
-
 // The files other than main.py go in a small RAM disk: too many of them is not a
 // bug to report, as the package says, but something the student can fix.
 const DISQUE_PLEIN = /^(.*) : le disque en RAM de la carte est plein \((\d+) ko\)\..*$/s;
@@ -484,3 +392,5 @@ export function adapterTexte(texte, tache, { choisirCarte = false } = {}) {
       '« Essayer » pour le relancer, après avoir choisi « Carte ».',
     );
 }
+
+export { ID_EDITEUR };

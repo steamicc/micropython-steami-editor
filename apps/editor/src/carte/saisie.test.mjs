@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { creerSaisie } from './saisie.mjs';
-import { arreterEssai, etatBoutons, signalerPerte } from './essai.mjs';
+import { arreterEssai, signalerPerte } from './essai.mjs';
+import { etatBoutons } from './situation.mjs';
 import { BANNIERE, jusqua, preparerCarte } from './fauxFlash.mjs';
 import { TEXTES } from '../textes/fr.mjs';
 

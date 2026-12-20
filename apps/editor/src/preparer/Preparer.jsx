@@ -7,10 +7,9 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from '
 import { carte } from '@steamicc/board-connection/carte';
 import { estOccupee as pileOccupee } from '@steamicc/board-connection/pile-radio';
 import { creerRepl } from '@steamicc/board-connection/repl';
-import { statutBandeau } from '../carte/essai.mjs';
+import { sessionOccupee, statutBandeau } from '../carte/situation.mjs';
 import { carteVerifiee } from '../carte/firmware.mjs';
 import { lienSerie } from '../carte/lien.mjs';
-import { sessionOccupee } from '../carte/occupation.mjs';
 import {
   FIRMWARE,
   URLS,
@@ -120,7 +119,7 @@ function oublierRepl() {
 
 // Nothing may start on the board while a board is prepared, while the radio
 // stack parcours holds it (after DELETE, the board must not be cut), or while
-// the editor holds it (Envoyer, its files, a question: occupation.mjs).
+// the editor holds it (Envoyer, its files, a question: situation.mjs).
 const occupee = () =>
   course.etat.active || pileOccupee(parcours.etat) || carte.etat.occupee || editeurOccupe();
 

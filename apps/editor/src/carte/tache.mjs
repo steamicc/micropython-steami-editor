@@ -15,13 +15,11 @@ import {
   ID_EDITEUR,
   adapterTexte,
   avecBibliotheques,
-  carteOccupee,
-  fichiersPossibles,
   laisserDemarrer,
   sansAttente,
   texteSansReponse,
-  vientDeDemarrer,
 } from './essai.mjs';
+import { carteOccupee, fichiersPossibles, vientDeDemarrer } from './situation.mjs';
 import { listerFlash, visibles } from './sauvegarde.mjs';
 
 export const texteErreur = (err) =>

@@ -2,9 +2,10 @@
 // saved on it; the serial link (DAPLink) survives, and a program started from the
 // editor stays "running" for the package, which waits for its end. The serial
 // port says nothing of it: the core does, by a flag of its debug unit
-// (carte.lireResetCoeur), read while a program is followed.
+// (carte.lireResetCoeur), read while a program is followed: from the stage
+// 'programme' on, not while the files of Essayer are written.
 import { TEXTES } from '../textes/fr.mjs';
-import { programmeTourne } from './essai.mjs';
+import { programmeEnMarche } from './situation.mjs';
 
 export const INTERVALLE_MS = 1000;
 
@@ -15,7 +16,7 @@ const dormir = (ms) => new Promise((resoudre) => setTimeout(resoudre, ms));
 export function surveillerReset({ carte, session, attendre = dormir, intervalle = INTERVALLE_MS }) {
   let suivi = null; // the run followed (its jeton)
   const tourne = (jeton) =>
-    session.jeton === jeton && programmeTourne(session.etat) && carte.etat.connectee;
+    session.jeton === jeton && programmeEnMarche(session.etat) && carte.etat.connectee;
   async function suivre(jeton) {
     try {
       // The flag is sticky: a reset before this run (a flash, another program)

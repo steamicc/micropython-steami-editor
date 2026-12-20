@@ -17,9 +17,10 @@ import { SectionCarte } from './carte/SectionCarte.jsx';
 import {
   avertissementFirmware,
   etatBoutons,
+  etatSaisie,
   programmeTourne,
   statutBandeau,
-} from './carte/essai.mjs';
+} from './carte/situation.mjs';
 import { projetDepuisCarte } from './carte/fichiersCarte.mjs';
 import { URLS, useCarte } from './carte/useCarte.js';
 import { Avis } from './code/Avis.jsx';
@@ -187,17 +188,7 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
   const boutons = etatBoutons({ webusb, etatCarte, etatSession, arretPossible });
   const statut = statutBandeau(etatCarte, etatSession);
   const programme = programmeTourne(etatSession);
-  // A line on its way, or the prompt looked for, does not close the field: the
-  // next line can be typed.
-  const etatSaisie = !etatCarte.connectee
-    ? 'carte'
-    : programme
-      ? 'programme'
-      : boutons.saisie || ['ouverture', 'ecriture'].includes(etatSession.saisie)
-        ? etatSession.saisie === 'bloc'
-          ? 'bloc'
-          : 'possible'
-        : 'occupee';
+  const saisie = etatSaisie({ etatCarte, etatSession }, boutons);
   // The output that shows, with its console, its curves and its error.
   const sortieVue =
     montree === 'simulateur'
@@ -225,7 +216,7 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
           sortie: liaison.sortie,
           courbes: liaison.courbes,
           onEffacer: liaison.effacerConsole,
-          saisie: { etat: etatSaisie, ...liaison.saisie },
+          saisie: { etat: saisie, ...liaison.saisie },
         };
   // A short message under the header (link copied, entries ignored...).
   const [avis, setAvis] = useState(null);

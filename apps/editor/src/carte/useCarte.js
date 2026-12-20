@@ -4,23 +4,23 @@
 // React.
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { ETAT_INITIAL, carte } from '@steamicc/board-connection/carte';
-import {
-  SESSION_INITIALE,
-  peutArreter,
-  sessionMicroPython,
-} from '@steamicc/board-connection/deroulement';
+import { SESSION_INITIALE, sessionMicroPython } from '@steamicc/board-connection/deroulement';
 import {
   ID_EDITEUR,
   arreterEssai,
-  carteOccupee,
   deconnecterCarte,
   dependancesEssai,
-  enEchange,
   essayerProjet,
-  peutArreterEssai,
   replSuivi,
   signalerPerte,
 } from './essai.mjs';
+import {
+  aFinirAvantDeFermer,
+  attendLaCarte,
+  carteOccupee,
+  peutArreterEssai,
+  sessionOccupee,
+} from './situation.mjs';
 import { preparationEnCours } from '../preparer/course.mjs';
 import { creerBibliotheques } from './bibliotheques.mjs';
 import { avecReprise, surveillerBoucle } from './boucle.mjs';
@@ -32,7 +32,7 @@ import { HISTORIQUE_VIDE, ajouter, descendre, monter, proposer } from './histori
 import { creerJournal, sessionAvecJournal } from './journal.mjs';
 import { creerCourbes } from '../courbes/donnees.mjs';
 import { lienSerie } from './lien.mjs';
-import { libererEditeur, sessionOccupee } from './occupation.mjs';
+import { libererEditeur } from './occupation.mjs';
 import { creerSuiviCarte, relireConnexion, suivreConnexion } from './radio.mjs';
 import { etatNavigateur } from './navigateur.mjs';
 import { creerSaisie, nettoyer } from './saisie.mjs';
@@ -96,6 +96,21 @@ const dependances = dependancesEssai({
 
 const saisie = creerSaisie({ carte, session, journal, creerRepl: nouveauRepl });
 
+// A board connected again, or changed by « Préparer les cartes »: its state is
+// unknown, the next run starts from a reset with a new REPL. The messages of
+// the last run are over, and so is « Continuer sans mettre à jour » (another
+// board, maybe).
+function oublierCarte() {
+  session.oublierRepl();
+  session.retenir({
+    programmeLance: true,
+    installationReportee: false,
+    message: null,
+    erreur: null,
+    remis: null,
+  });
+}
+
 // The files of the board (fichiersCarte.mjs).
 const ACTIONS_FICHIERS = Object.freeze({
   lister: () => listerCarte(dependances),
@@ -136,8 +151,7 @@ export function useCarte() {
     const partie = connecteeAvant.current && !etatCarte.connectee;
     connecteeAvant.current = etatCarte.connectee;
     if (etatCarte.connectee) return;
-    const attend = peutArreter(etatSession) || ['arret', 'question'].includes(etatSession.etape);
-    if (partie || attend) signalerPerte(session);
+    if (partie || attendLaCarte(etatSession)) signalerPerte(session);
   }, [etatCarte.connectee, etatSession]);
 
   // A board connected (by « Connecter la carte » or by an action) gets its
@@ -149,9 +163,7 @@ export function useCarte() {
   // Installing: closing or reloading the page would cut the flash and leave
   // the board without firmware. Sending: only a part of the project would be
   // there. The browser asks first.
-  const aFinir =
-    etatSession.etape === 'installation' ||
-    (enEchange(etatSession) && etatSession.tache?.type === 'envoi');
+  const aFinir = aFinirAvantDeFermer(etatSession);
   useEffect(() => {
     if (!aFinir) return undefined;
     const retenir = (evenement) => {
@@ -168,17 +180,8 @@ export function useCarte() {
   const connecter = useCallback(async () => {
     const etats = { etatCarte: carte.etat, etatSession: session.etat };
     if (carte.etat.connectee || carteOccupee(etats)) return;
-    // A new connection restarts the board: its state is unknown, the next
-    // run starts from a reset, with a new REPL. The messages of the last run
-    // are over too, and so is « Continuer sans mettre à jour » (another board, maybe).
-    session.oublierRepl();
-    session.retenir({
-      programmeLance: true,
-      installationReportee: false,
-      message: null,
-      erreur: null,
-      remis: null,
-    });
+    // A new connection restarts the board.
+    oublierCarte();
     await carte.connecter(ID_EDITEUR, URLS.dapjs);
     suivreConnexion(suivi, carte);
   }, []);
@@ -283,16 +286,7 @@ export const libererPourPreparation = () =>
 // « Continuer sans mettre à jour » are over, and the DAPLink and the radio are
 // read again (radio.mjs).
 export function carteChangee() {
-  if (!sessionOccupee(session.etat)) {
-    session.oublierRepl();
-    session.retenir({
-      programmeLance: true,
-      installationReportee: false,
-      message: null,
-      erreur: null,
-      remis: null,
-    });
-  }
+  if (!sessionOccupee(session.etat)) oublierCarte();
   return relireConnexion(suivi, carte);
 }
 

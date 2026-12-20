@@ -16,13 +16,8 @@ import { ErreurLecteur } from '@steamicc/board-connection/carte-logique';
 import { commenceUnBloc, indentationApres, ouvreUnBloc } from './bloc.mjs';
 import { texteErreur } from './tache.mjs';
 import { TEXTES } from '../textes/fr.mjs';
-import {
-  ID_EDITEUR,
-  arreterEssai,
-  programmeTourne,
-  saisiePossible,
-  texteSansReponse,
-} from './essai.mjs';
+import { ID_EDITEUR, arreterEssai, texteSansReponse } from './essai.mjs';
+import { programmeTourne, saisiePossible } from './situation.mjs';
 import { GARDE, TRACE, redemarrerEtSuivre } from './suivi.mjs';
 
 const encodeur = new TextEncoder();
