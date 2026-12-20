@@ -189,6 +189,7 @@ test('Essayer says when main.py is empty, or the project too big, before any exc
     { nom: 'donnees.csv', contenu: 'x'.repeat(33_000) },
   ];
   await page.goto(`/?2#${await encoderPartage({ nom: 'Gros', fichiers })}`);
+  await choisirCarte(page);
   await bouton(page, 'Essayer').click();
   await expect(page.getByText(TEXTES.essaiTropGros(32))).toBeVisible();
   expect((await journal(page)).connexions).toBe(0);
