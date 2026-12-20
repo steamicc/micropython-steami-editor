@@ -230,6 +230,17 @@ test.describe('the list', () => {
     await expect(bulles(page)).toHaveCount(0);
   });
 
+  test('what is typed after a choice goes after it, not before', async ({ page }) => {
+    await ecrire(page, '');
+    await page.keyboard.type('led.');
+    await presser(page, 'Enter');
+    await expect(derniereLigne(page)).toHaveText('led.on()');
+    await presser(page, 'Enter');
+    await expect(derniereLigne(page)).toHaveText('led.on(Led.RED)');
+    await page.keyboard.type(', 2');
+    await expect(derniereLigne(page)).toHaveText('led.on(Led.RED, 2)');
+  });
+
   test('no request while typing', async ({ page }) => {
     await ecrire(page, '');
     const demandes = [];

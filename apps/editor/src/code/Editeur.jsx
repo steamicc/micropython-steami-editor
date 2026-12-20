@@ -24,6 +24,7 @@ import { estPython } from '../projet/projet.mjs';
 import { chargeurAide } from '../reference/chargeurs.mjs';
 import { decaler, pose, poser, retirer } from '../reference/pose.mjs';
 import { TEXTES } from '../textes/fr.mjs';
+import { curseurSuivi } from './curseur.mjs';
 import { ligneAMarquer } from './erreur.mjs';
 
 // Colors of the mockup.
@@ -140,6 +141,7 @@ function etatPour(nom, contenu, figee, aide, idAide, surChangement) {
       syntaxHighlighting(COLORATION),
       ligneErreur,
       pose,
+      curseurSuivi,
       THEME,
       EditorView.contentAttributes.of({ 'aria-describedby': idAide }),
       RACCOURCIS_APPLICATION,
