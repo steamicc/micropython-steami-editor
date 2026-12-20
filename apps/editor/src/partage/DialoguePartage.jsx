@@ -236,7 +236,8 @@ export function DialoguePartage({ projet, onEnregistrer, onFermer }) {
       {libelle}
     </button>
   );
-  const annuler = fermer(travail === 'envoi' ? TEXTES.fermer : TEXTES.annuler);
+  // Nothing to cancel once something is done here: a copy deleted, a link copied...
+  const annuler = fermer(travail || message ? TEXTES.fermer : TEXTES.annuler);
   const suivi =
     travail === 'envoi'
       ? { texte: T.envoi }

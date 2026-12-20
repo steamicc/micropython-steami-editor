@@ -541,9 +541,10 @@ export const TEXTES = {
   exempleOnglets: 'Fichiers de l’exemple',
   exempleLectureSeule: 'Aperçu en lecture seule',
   exempleChargement: 'Chargement de l’exemple…',
-  exempleCopie: (nom, precedent) =>
-    `L’exemple est copié dans le nouveau projet « ${nom} ». Le projet précédent, « ${precedent} », est toujours dans ce navigateur.`,
-  exempleCopieSeule: (nom) => `L’exemple est copié dans le nouveau projet « ${nom} ».`,
+  // Without the name of the new project, which can be changed while this is shown.
+  exempleCopie: (precedent) =>
+    `L’exemple est copié dans un nouveau projet. Le projet précédent, « ${precedent} », est toujours dans ce navigateur.`,
+  exempleCopieSeule: 'L’exemple est copié dans un nouveau projet.',
   exempleRevenir: (nom) => `Revenir à « ${nom} »`,
   exempleAdresse:
     'Exemple introuvable : le lien est incomplet, ou l’exemple a changé de nom. Le chercher dans l’onglet « Exemples ».',

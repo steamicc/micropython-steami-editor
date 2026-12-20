@@ -206,6 +206,9 @@ test('a copy deleted from its link; a failed deletion keeps it', async ({ page }
   await action(d, T.supprimerCopie).click();
   await expect(d.getByRole('status')).toHaveText(T.supprimee);
   await expect(action(d, T.creer)).toBeVisible();
+  // Nothing is left to cancel.
+  await expect(action(d, TEXTES.fermer)).toBeVisible();
+  await expect(action(d, TEXTES.annuler)).toHaveCount(0);
   expect(await enBase(page)).toHaveLength(0);
 });
 

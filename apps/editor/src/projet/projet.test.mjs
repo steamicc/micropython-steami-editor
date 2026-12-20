@@ -12,6 +12,7 @@ import {
   renommerFichier,
   renommerProjet,
   supprimerFichier,
+  nomLibre,
 } from './projet.mjs';
 
 test('a new project holds only main.py with the starter program', () => {
@@ -194,4 +195,15 @@ test('ajouterFichier refuses a file that would take the project over 1 MB in all
   );
   // Exactly at the limit is still accepted.
   assert.equal(p.fichiers.length, 2);
+});
+
+test('nomLibre: the name itself, or the next number, within the length of a name', () => {
+  assert.equal(nomLibre('Montre', ['Autre']), 'Montre');
+  assert.equal(nomLibre('Montre', ['Montre', 'Montre (3)']), 'Montre (2)');
+  assert.equal(nomLibre('Montre (2)', ['Montre (2)']), 'Montre (3)');
+  assert.equal(nomLibre('Relevés (2026)', ['Relevés (2026)']), 'Relevés (2026) (2)');
+  const long = 'x'.repeat(100);
+  const second = nomLibre(long, [long]);
+  assert.equal(second.length, 100);
+  assert.equal(nomLibre(long, [long, second]).slice(-4), ' (3)');
 });

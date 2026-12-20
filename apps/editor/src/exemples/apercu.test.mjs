@@ -49,19 +49,18 @@ test('the notice of a copy goes back to the project left, only if the browser ha
     { id: 'a', nom: 'Mon projet' },
   ];
   const avis = avisCopie({
-    nom: 'La montre',
     quitte: 'a',
     projets,
     revenir: (id) => vus.push(id),
   });
-  assert.equal(avis.texte, TEXTES.exempleCopie('La montre', 'Mon projet'));
+  assert.equal(avis.texte, TEXTES.exempleCopie('Mon projet'));
   assert.equal(avis.action.libelle, TEXTES.exempleRevenir('Mon projet'));
   avis.action.executer();
   assert.deepEqual(vus, ['a']);
 
   // Left without being saved, or no storage: nothing to go back to.
-  const seul = avisCopie({ nom: 'La montre', quitte: 'a', projets: [], revenir: () => {} });
-  assert.equal(seul.texte, TEXTES.exempleCopieSeule('La montre'));
+  const seul = avisCopie({ quitte: 'a', projets: [], revenir: () => {} });
+  assert.equal(seul.texte, TEXTES.exempleCopieSeule);
   assert.equal(seul.action, undefined);
 });
 

@@ -564,7 +564,7 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
           setFichierChoisi(FICHIER_PRINCIPAL);
           miseEnPage.choisirGauche('fichiers');
           const projets = await listerProjets().catch(() => []);
-          setAvis(avisCopie({ nom, quitte, projets, revenir }));
+          setAvis(avisCopie({ quitte, projets, revenir }));
         },
       },
     );

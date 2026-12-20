@@ -16,6 +16,7 @@ import {
   avecSuffixe,
   projetAcceptable,
   modifierFichier,
+  nomLibre,
   nouveauProjet,
   renommerFichier,
   renommerProjet,
@@ -527,7 +528,11 @@ export function creerControleur({
       if (horsBornes.length > 0) info = { type: 'copieIgnoree' };
       let autres = [...dansLesBornes, ...horsBornes];
       if (partage) {
-        depart = { ...creerProjet(), nom: partage.nom, fichiers: partage.fichiers };
+        const nom = nomLibre(
+          partage.nom,
+          liste.map((p) => p.nom),
+        );
+        depart = { ...creerProjet(), nom, fichiers: partage.fichiers };
         connu = 0;
       } else if (dansLesBornes.length > 0) {
         const [choisie, ...reste] = dansLesBornes;
@@ -631,13 +636,22 @@ export function creerControleur({
       return basculer({ chercher: () => lireCible(id) }, options);
     },
     // A new project (starter program, or the given name and files), opened
-    // next to the current one.
+    // next to the current one. The name given gets a number when it is taken.
     creerEtOuvrir({ nom, fichiers } = {}, options) {
       return basculer(
         {
           chercher: async () => {
             const p = creerProjet();
             const projet = { ...p, nom: nom ?? p.nom, fichiers: fichiers ?? p.fichiers };
+            if (nom !== undefined && base) {
+              const liste = await base.lister().catch(() => []);
+              // The current project is saved after this: its name may be newer than the base.
+              const autres = liste.filter((autre) => autre.id !== courant.id);
+              projet.nom = nomLibre(
+                nom,
+                [...autres, courant].map((autre) => autre.nom),
+              );
+            }
             return { projet, connu: base ? 0 : projet.modifieLe };
           },
         },
