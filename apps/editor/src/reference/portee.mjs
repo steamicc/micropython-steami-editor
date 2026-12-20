@@ -173,13 +173,15 @@ function lirePortees(analyse) {
       if (n.name !== 'VariableName') continue;
       let cible = n;
       let nom = lire(n);
-      // import a.b gives a, and a.b is not in the API.
+      const paquet = nom;
       while (suite[i + 1]?.name === '.') {
         nom += `.${suite[i + 2] ? lire(suite[i + 2]) : ''}`;
         i += 2;
       }
       if (!depuis) analyse.modules.add(nom.split('.')[0]);
-      if (suite[i + 1]?.name === 'as') {
+      // import a.b gives a, but import a.b as c gives a.b.
+      if (suite[i + 1]?.name !== 'as') nom = paquet;
+      else {
         cible = suite[i + 2];
         i += 2;
         if (cible?.name !== 'VariableName') continue;
@@ -537,7 +539,8 @@ function membreDe(api, valeur, nom) {
   if (!valeur || !['module', 'classe', 'objet'].includes(valeur.genre)) return null;
   const { module, classe = null } = valeur;
   const membre = membres(api, module, classe).find((m) => m.nom === nom);
-  if (!membre) return null;
+  // bme280.const: the package imports it itself.
+  if (!membre) return valeur.genre === 'module' ? valeurModule(api, `${module}.${nom}`) : null;
   if (membre.genre === 'classe') return { genre: 'classe', module, classe: nom };
   if (membre.genre === 'objet') return { genre: 'objet', module, classe: nom, nom };
   return { genre: 'membre', module, classe, nom };

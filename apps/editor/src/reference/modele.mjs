@@ -9,6 +9,9 @@
 //   the project (fichiers.mjs) before them all.
 // moduleDe(api, nom) -> name | null: the module of the file that import nom gives: time for
 //   utime, its old name, which is never offered. null when the file does not have it.
+// sousModules(api, nom) -> [name]: the modules inside a package, 'const' for bme280: from
+//   bme280.const import OSRS_X2. The functions below take 'bme280.const' as a module; the lists
+//   of modules, and importables(), leave it out: only who reads a data sheet looks for it.
 // modulesParUsage(api, nombres) -> [name]: the same for the completion: the files of the
 //   project, steami, then the most used. nombres: { name: number of examples that import it }.
 // importables(api) -> [{ module, nom, membre, place }]: the names that a program can import,
@@ -48,7 +51,8 @@
 //   detail: more of it | null,
 //   rang: what to offer first: 0 in the cards, 1 in the cards but avancee, 2 the
 //     others, 3 common to every class (begin, is_available...), 4 the driver of a chip
-//     (Steami.bme280), 5 a chip that only the V1a and V1b boards have,
+//     (Steami.bme280) or a register of its const module, 5 a chip that only the V1a and V1b
+//     boards have,
 //   place: its order for the same rang, the most useful first,
 //   parametres: [{ nom, texte, obligatoire, nomme, multiple }]: texte as in
 //     appel ("color=DARK", "*lines"); nomme: only as color=…; multiple: *lines. []
@@ -98,7 +102,9 @@ export const apiValide = (donnees) =>
   donnees?.format === FORMAT_API &&
   estTexte(donnees.version) &&
   estTable(donnees.types ?? {}, estTypeNomme) &&
-  estTable(donnees.modules, moduleValide);
+  estTable(donnees.modules, moduleValide) &&
+  // Optional: a file made before them has none.
+  estTable(donnees.sous_modules ?? {}, moduleValide);
 
 // A parameter of the file: [name, default, keyword only]. A null default means
 // required; '...' unknown; a name such as _MAX_AGE_MS says nothing to a student.
@@ -135,6 +141,9 @@ const PUCES_ANCIENNES = ['apds9960', 'ssd1327', 'wsen_hids', 'wsen_pads'];
 const estPuce = (api, nom) =>
   Object.hasOwn(api.modules, nom) || PUCES_ANCIENNES.includes(nom) || /\d\d/.test(nom);
 
+// Among the constants of a chip: how its driver talks to it, not what a program chooses.
+const REGISTRE = /(^|_)(REG|MASK|SHIFT)(_|$)/;
+
 const MODULES_DES_FICHES = [...new Set(FICHES.map((f) => f.module))];
 
 export function modules(api) {
@@ -150,8 +159,15 @@ export function modules(api) {
     .sort((a, b) => rang(a) - rang(b));
 }
 
+const lireModule = (api, nom) => propre(api.modules, nom) ?? propre(api.sous_modules, nom);
+
+export const sousModules = (api, nom) =>
+  Object.keys(api.sous_modules ?? {})
+    .filter((sous) => sous.startsWith(`${nom}.`))
+    .map((sous) => sous.slice(nom.length + 1));
+
 export function moduleDe(api, nom) {
-  if (Object.hasOwn(api.modules, nom)) return nom;
+  if (lireModule(api, nom)) return nom;
   // Not a time.py of the project: utime is always the one of MicroPython.
   return nom === 'utime' && propre(api.modules, 'time')?.source === 'micropython' ? 'time' : null;
 }
@@ -204,9 +220,15 @@ function lireImportables(api) {
 export function apiSans(api, fichiers) {
   // /flash does not tell the case.
   const caches = new Set(fichiers.map((nom) => nom.toLowerCase()));
-  const gardes = Object.entries(api.modules).filter(([nom]) => !caches.has(`${nom}.py`));
+  const garder = (table) =>
+    Object.entries(table).filter(([nom]) => !caches.has(`${nom.split('.')[0]}.py`));
+  const gardes = garder(api.modules);
   if (gardes.length === Object.keys(api.modules).length) return api;
-  return { ...api, modules: Object.fromEntries(gardes) };
+  return {
+    ...api,
+    modules: Object.fromEntries(gardes),
+    sous_modules: Object.fromEntries(garder(api.sous_modules ?? {})),
+  };
 }
 
 const cle = (module, classe, nom) => [module, classe ?? '', nom].join('/');
@@ -236,7 +258,7 @@ const propre = (objet, nom) => (objet && Object.hasOwn(objet, nom) ? objet[nom] 
 const AUCUN = { parametres: {}, retour: [] };
 
 export function typesDe(api, module, classe, nom) {
-  const m = propre(api.modules, module);
+  const m = lireModule(api, module);
   let dans = m;
   if (module === null) dans = propre(PYTHON, classe);
   else if (classe !== null) dans = propre(m?.classes, classe) ?? propre(m?.instances, classe);
@@ -278,7 +300,8 @@ const membresPython = (type) => {
 
 function lireMembres(api, module, classe) {
   if (module === null) return membresPython(classe);
-  const m = propre(api.modules, module);
+  const m = lireModule(api, module);
+  const estSousModule = Boolean(propre(api.sous_modules, module));
   // The shared object gives every driver by the name of its chip.
   const partage = classe !== null && !propre(m?.classes, classe);
   // Those of micropython.mjs come with their sentences.
@@ -288,6 +311,7 @@ function lireMembres(api, module, classe) {
     let rang = commune ? 3 : 2;
     if (decrit) rang = decrit.avancee ? 1 : 0;
     else if (propre(phrases, nom)) rang = 1;
+    else if (estSousModule && REGISTRE.test(nom)) rang = 4;
     else if (partage && estPuce(api, nom)) rang = PUCES_ANCIENNES.includes(nom) ? 5 : 4;
     return {
       nom,
