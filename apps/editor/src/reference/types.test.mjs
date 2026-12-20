@@ -117,6 +117,15 @@ test('a type with values, or a type of Python: the values', () => {
   }
 });
 
+test('a type with values, or an object: the list waits, the values come first', () => {
+  const api = fausseApiTypee();
+  api.modules.steami.classes.Pad.types.__init__.parametres.pad = ['steami.Led', 'str', 'PadNumber'];
+  const code = 'from steami import Pad\npad = Pad(|)';
+  assert.equal(labels(code, false, api), null);
+  assert.notEqual(labels(code, false), null);
+  assert.deepEqual(labels(code, true, api), labels(code, true));
+});
+
 test('opened by itself: the values, then the variables; everything with a letter or Ctrl+Space', () => {
   const avant = `${DEBUT}import steami as s\nfrom steami_screen import BLUE\nx = 1\ndef f(y):\n    `;
   const variables = ['boutons', 'ecran', 'geste', 'led', 'radio', 'x', 'y'];

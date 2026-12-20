@@ -137,7 +137,11 @@ export function typeDuParametre(api, { module, classe = null, nom }, parametre) 
   const formes = propre(parametres, parametre) ?? [];
   const { types } = lireTypes(api);
   const nomme = formes.find((f) => types.has(f));
-  if (nomme) return types.get(nomme);
+  if (nomme) {
+    // An object fits too, such as the pin of ADC(pin): the values are not the usual choice.
+    const objet = formes.some((f) => f.includes('.') && !types.has(f));
+    return objet ? { ...types.get(nomme), ferme: false } : types.get(nomme);
+  }
   if (formes.includes('bool')) return BOOLEEN;
   // A type of the file without values: what it takes.
   const simples = formes.flatMap((f) => typeNomme(api, f)?.autres ?? [f]);
