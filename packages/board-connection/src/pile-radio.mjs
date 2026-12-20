@@ -79,7 +79,7 @@ import {
   creerOperateur,
 } from './pile-radio-operateur.mjs';
 import { decisionMiseAJour, lireFirmwareEpingle } from './micropython-logique.mjs';
-import { MESSAGE_FLASH_EN_COURS, messageFrancais } from './carte-logique.mjs';
+import { MESSAGE_FLASH_EN_COURS, messageFrancais, raisonErreur } from './carte-logique.mjs';
 
 // Délais (ms) :
 // - apresCommande, avantUpgrade, ligneUpgrade : ceux de l'operator
@@ -371,12 +371,15 @@ function texteEchecCode(code, ecart) {
   return `L'installation de la pile radio a échoué : ${texteErreurFus(code)} ${ecart}`;
 }
 
-// Message d'une erreur de lecture, avant DELETE.
-function messageLecture(err, carte, t) {
-  if (!carte.etat.connectee) return t.TEXTE_CARTE_PERDUE_PILE;
-  if (err instanceof ErreurDelaiOperateur) return t.TEXTE_OPERATEUR_MUET;
-  return messageFrancais(err, 'ecriture');
+// Raison et message d'une erreur de lecture, avant DELETE.
+function erreurLecture(err, carte, t) {
+  if (!carte.etat.connectee) return ['carte-perdue', t.TEXTE_CARTE_PERDUE_PILE];
+  if (err instanceof ErreurDelaiOperateur) return ['operateur-muet', t.TEXTE_OPERATEUR_MUET];
+  return [raisonErreur(err), messageFrancais(err, 'ecriture')];
 }
+
+// Résultat du parcours : raison (un code) avec la fin 'erreur' seulement.
+const resultat = (fin, raison) => (raison ? { fin, raison } : { fin });
 
 // Session de vérification de la pile radio, observable comme creerSession
 // (deroulement.mjs). Une seule vérification à la fois. Chaque hôte crée la
@@ -423,6 +426,12 @@ export function creerParcoursPile() {
 
     poser({ ...ETAT_INITIAL_PILE, id });
 
+    // Fin 'erreur' : son texte dans l'état, sa raison dans le résultat.
+    const echouer = (raison, erreur, partie) => {
+      poser({ etape: 'erreur', erreur, ...partie });
+      return resultat('erreur', raison);
+    };
+
     // Fin sur annuler() après l'écriture de l'operator. L'interface l'appelle
     // aussi quand la carte disparaît pendant une question : le dire alors,
     // plutôt que « Vérification arrêtée ». texte : message de la fin annulée
@@ -430,13 +439,13 @@ export function creerParcoursPile() {
     const annulee = (texte = t.TEXTE_ANNULE) =>
       carte.etat.connectee
         ? ['annule', { etape: 'repos', message: texte }]
-        : ['erreur', { etape: 'erreur', erreur: t.TEXTE_CARTE_PERDUE_PILE }];
+        : ['erreur', { etape: 'erreur', erreur: t.TEXTE_CARTE_PERDUE_PILE }, 'carte-perdue'];
     // Avant l'écriture de l'operator, rien n'a changé : retour au repos, sauf
     // carte perdue.
     const annuleeAvantOperateur = () => {
-      const [fin, partie] = annulee();
+      const [fin, partie, raison] = annulee();
       poser(fin === 'annule' ? { ...ETAT_INITIAL_PILE } : { encart: null, ...partie });
-      return { fin };
+      return resultat(fin, raison);
     };
 
     // 1. Première confirmation : rien ne part vers la carte (ni connexion
@@ -462,47 +471,40 @@ export function creerParcoursPile() {
     // épinglages, version du DAPLink (illisible pendant un flash) et flash de
     // l'operator.
     if (carte.etat.occupee) {
-      poser({ etape: 'erreur', erreur: MESSAGE_FLASH_EN_COURS });
-      return { fin: 'erreur' };
+      return echouer('flash-en-cours', MESSAGE_FLASH_EN_COURS);
     }
     if (deps.microPythonOccupe?.()) {
-      poser({ etape: 'erreur', erreur: t.TEXTE_MICROPYTHON_OCCUPE });
-      return { fin: 'erreur' };
+      return echouer('micropython-occupe', t.TEXTE_MICROPYTHON_OCCUPE);
     }
     if (!carte.etat.connectee) {
       if (typeof carte.connecter !== 'function') {
-        poser({ etape: 'erreur', erreur: t.TEXTE_CARTE_PERDUE_PILE });
-        return { fin: 'erreur' };
+        return echouer('carte-perdue', t.TEXTE_CARTE_PERDUE_PILE);
       }
       await carte.connecter(id, urls.dapjs);
       if (annulation) return annuleeAvantOperateur();
       if (!carte.etat.connectee) {
-        poser({ etape: 'erreur', erreur: carte.etat.erreur || t.TEXTE_CARTE_PERDUE_PILE });
-        return { fin: 'erreur' };
+        return echouer('connexion', carte.etat.erreur || t.TEXTE_CARTE_PERDUE_PILE);
       }
     }
     poser({ etape: 'operateur' });
     const epinglee = lirePileEpinglee(await lireJson(urls.index, recuperer));
     if (!epinglee) {
-      poser({ etape: 'erreur', erreur: t.TEXTE_EPINGLAGE_PILE_ILLISIBLE });
-      return { fin: 'erreur' };
+      return echouer('epinglage-illisible', t.TEXTE_EPINGLAGE_PILE_ILLISIBLE);
     }
     const daplinkEpingle = lireFirmwareEpingle(await lireJson(urls.daplink, recuperer));
     const versionDaplink = await carte.lireVersionDaplink();
     if (annulation) return annuleeAvantOperateur();
     // Ne rejette jamais ; le détail de l'échec est dans carte.etat.erreur.
     if (!(await carte.flasherFirmware(id, urls.operateur))) {
-      poser({
-        etape: 'erreur',
-        erreur: carte.etat.connectee ? t.TEXTE_ECHEC_OPERATEUR : t.TEXTE_CARTE_PERDUE_PILE,
-      });
-      return { fin: 'erreur' };
+      return carte.etat.connectee
+        ? echouer('echec-operateur', t.TEXTE_ECHEC_OPERATEUR)
+        : echouer('carte-perdue', t.TEXTE_CARTE_PERDUE_PILE);
     }
     await attendre(delais.demarrageOperateur);
     if (annulation) {
-      const [fin, partie] = annulee();
+      const [fin, partie, raison] = annulee();
       poser(partie);
-      return { fin };
+      return resultat(fin, raison);
     }
 
     // 3. Lectures et décision.
@@ -518,7 +520,7 @@ export function creerParcoursPile() {
     let installation = null;
     // Fin avant DELETE : START d'abord si STATUS est parti (une erreur de
     // START, carte partie, ne cache pas celle du parcours).
-    const finir = async (fin, partie) => {
+    const finir = async (fin, partie, raison) => {
       if (statusEnvoye) {
         try {
           await operateur.relancer();
@@ -527,7 +529,7 @@ export function creerParcoursPile() {
         }
       }
       poser({ encart: null, ...partie });
-      return { fin };
+      return resultat(fin, raison);
     };
 
     try {
@@ -618,26 +620,39 @@ export function creerParcoursPile() {
         return finir(...annulee(t.TEXTE_INSTALLATION_ANNULEE));
       }
       if (!carte.etat.connectee) {
-        return finir('erreur', { etape: 'erreur', erreur: t.TEXTE_CARTE_PERDUE_PILE });
+        return finir(
+          'erreur',
+          { etape: 'erreur', erreur: t.TEXTE_CARTE_PERDUE_PILE },
+          'carte-perdue',
+        );
       }
       // Le .hex d'installation avant DELETE : un échec réseau après DELETE
       // laisserait la carte sans pile.
       poser({ etape: 'telechargement' });
       installation = await telechargerInstallation(urls.installation, recuperer);
       if (!installation) {
-        return finir('erreur', { etape: 'erreur', erreur: t.TEXTE_TELECHARGEMENT_PILE });
+        return finir(
+          'erreur',
+          { etape: 'erreur', erreur: t.TEXTE_TELECHARGEMENT_PILE },
+          'telechargement',
+        );
       }
       // Empreinte du .hex avant DELETE : un fichier servi qui n'est pas celui
       // du build ne doit rien effacer.
       if (!(await empreinteConforme(installation, epinglee.sha256Installation, empreinte))) {
-        return finir('erreur', { etape: 'erreur', erreur: t.TEXTE_EMPREINTE_PILE });
+        return finir('erreur', { etape: 'erreur', erreur: t.TEXTE_EMPREINTE_PILE }, 'empreinte');
       }
       if (annulation) return finir(...annulee(t.TEXTE_INSTALLATION_ANNULEE));
       if (!carte.etat.connectee) {
-        return finir('erreur', { etape: 'erreur', erreur: t.TEXTE_CARTE_PERDUE_PILE });
+        return finir(
+          'erreur',
+          { etape: 'erreur', erreur: t.TEXTE_CARTE_PERDUE_PILE },
+          'carte-perdue',
+        );
       }
     } catch (err) {
-      return finir('erreur', { etape: 'erreur', erreur: messageLecture(err, carte, t) });
+      const [raison, erreur] = erreurLecture(err, carte, t);
+      return finir('erreur', { etape: 'erreur', erreur }, raison);
     }
 
     // 4. Installation. À partir d'ici, plus d'annulation ni de START sur une
@@ -648,8 +663,7 @@ export function creerParcoursPile() {
     // relecture, sans START réussi ; le texte invite à relancer la pile.
     const perdue = (arretee = false) => {
       const erreur = arretee ? t.TEXTE_PILE_PEUT_ETRE_ARRETEE : t.TEXTE_PILE_PEUT_ETRE_EFFACEE;
-      poser({ etape: 'erreur', decompte: null, erreur });
-      return { fin: 'erreur' };
+      return echouer('installation-interrompue', erreur, { decompte: null });
     };
     let relecture = false;
     // UPGRADE resté muet 10 s : la commande est écrite, le FUS travaille
@@ -738,12 +752,12 @@ export function creerParcoursPile() {
         poser({ etape: 'fini', message: relancee ? fini : `${fini} ${t.TEXTE_RELANCE_RATEE}` });
         return { fin: 'fini' };
       }
-      poser({ etape: 'erreur', erreur: code === null ? ecart : texteEchecCode(code, ecart) });
-      return { fin: 'erreur' };
+      return echouer('installation-ratee', code === null ? ecart : texteEchecCode(code, ecart));
     } catch (err) {
       if (err instanceof ErreurFus) {
-        poser({ etape: 'erreur', decompte: null, erreur: t.texteEchecInstallation(err.code) });
-        return { fin: 'erreur' };
+        return echouer('installation-ratee', t.texteEchecInstallation(err.code), {
+          decompte: null,
+        });
       }
       // Operator muet après l'installation, carte toujours là.
       if (relecture && err instanceof ErreurDelaiOperateur && carte.etat.connectee) {
@@ -788,11 +802,11 @@ export function creerParcoursPile() {
         abonnes.delete(fn);
       };
     },
-    // Lance la vérification sous le bloc id. Renvoie { fin } : 'occupe'
+    // Lance la vérification sous le bloc id. Renvoie { fin, raison } : 'occupe'
     // (refusée), 'deconnectee', 'annule', 'erreur', 'pile-arretee', 'fus',
     // 'fus-occupe',
     // 'a-jour', 'daplink', 'plus-tard', 'fini', 'fus-travaille',
-    // 'sans-reponse'.
+    // 'sans-reponse'. raison : code de la cause, avec 'erreur' seulement (README).
     async verifier(id, deps) {
       if (enCours || deps.carte.etat.occupee || deps.microPythonOccupe?.()) {
         return { fin: 'occupe' };
@@ -811,7 +825,7 @@ export function creerParcoursPile() {
           decompte: null,
           erreur: messageFrancais(err, 'ecriture'),
         });
-        return { fin: 'erreur' };
+        return resultat('erreur', raisonErreur(err));
       } finally {
         enCours = false;
         reponse = null;

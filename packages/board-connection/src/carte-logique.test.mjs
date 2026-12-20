@@ -21,6 +21,7 @@ import {
   peutLiberer,
   pourcentage,
   progressionChangee,
+  raisonErreur,
   statutCarte,
   telechargerFirmware,
   voyantVisible,
@@ -145,6 +146,25 @@ test('messageFrancais : erreur de DAP.js non traduite, en français avec le mess
 
 test('messageFrancais : une ErreurLecteur passe telle quelle', () => {
   assert.equal(messageFrancais(new ErreurLecteur('Déjà en français.')), 'Déjà en français.');
+});
+
+test('raisonErreur : un code par cause reconnue', () => {
+  const raison = (name, message) => raisonErreur(Object.assign(new Error(message), { name }));
+  assert.equal(raison('NotFoundError', 'No device selected.'), 'aucun-choix');
+  assert.equal(raison('NotFoundError', 'The device was disconnected.'), 'debranchee');
+  assert.equal(raison('SecurityError', 'Failed ... permissions policy ... usb'), 'usb-interdit');
+  assert.equal(raison('SecurityError', 'Access denied.'), 'acces-refuse');
+  assert.equal(raison('NetworkError', 'Unable to claim interface.'), 'deja-utilisee');
+  assert.equal(raison('NetworkError', 'A transfer error has occurred.'), 'transfert');
+  assert.equal(raison('Error', 'Flash error'), 'autre');
+  assert.equal(raisonErreur(undefined), 'autre');
+});
+
+test('raisonErreur : celle d’une ErreurLecteur, « autre » sans code', () => {
+  assert.equal(raisonErreur(new ErreurLecteur('Texte.', 'flash-pleine')), 'flash-pleine');
+  assert.equal(raisonErreur(new ErreurLecteur('Texte.')), 'autre');
+  // Erreur d'un hôte, reconnue par son nom.
+  assert.equal(raisonErreur({ name: 'ErreurLecteur', message: 'disconnected' }), 'autre');
 });
 
 test('telechargerFirmware : renvoie le .bin revalidé, messages propres au firmware', async () => {

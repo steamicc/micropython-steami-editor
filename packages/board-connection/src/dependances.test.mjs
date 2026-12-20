@@ -129,6 +129,7 @@ test('empreinte fausse sur le dernier fichier : erreur, rien n’est écrit', as
     assert.ok(err instanceof ErreurLecteur);
     assert.match(err.message, /jacdac_slider\.mpy/);
     assert.match(err.message, /recharger la page/);
+    assert.equal(err.raison, 'empreinte');
     return true;
   });
   assert.ok(!journal.some((l) => l.startsWith('ecrireFichier')));
@@ -146,6 +147,7 @@ test('hors ligne : message en français, rien n’est écrit', async () => {
       err.message,
       'Impossible de télécharger la bibliothèque jacdac : vérifier la connexion à Internet, puis réessayer.',
     );
+    assert.equal(err.raison, 'telechargement');
     return true;
   });
   assert.ok(!journal.some((l) => l.startsWith('ecrireFichier')));

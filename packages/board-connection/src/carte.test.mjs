@@ -381,6 +381,7 @@ test('connexion : fenêtre de choix fermée sans carte, état « connexion » re
   assert.equal(carte.etat.connexion, false);
   assert.equal(carte.etat.occupee, false);
   assert.equal(carte.etat.erreur, 'Aucune carte choisie.');
+  assert.equal(carte.etat.raison, 'aucun-choix');
   assert.deepEqual(journal, []);
   choisir = async () => appareil;
   desabonner();
@@ -534,6 +535,7 @@ test('connexion : neuf réponses orphelines jetées, la connexion passe (issue #
   const desabonner = await connecterAvec([appareil]);
   assert.equal(carte.etat.connectee, true);
   assert.equal(carte.etat.erreur, null);
+  assert.equal(carte.etat.raison, null);
   assert.deepEqual(fileDaplink, []);
   await quitter(t, desabonner);
 });
@@ -547,6 +549,7 @@ test('connexion : DAPLink pas resynchronisé, message clair sans lancer DAP.js',
   await carte.connecter('E');
   assert.equal(carte.etat.connectee, false);
   assert.equal(carte.etat.erreur, MESSAGE_DAPLINK_DECALE);
+  assert.equal(carte.etat.raison, 'daplink-decale');
   assert.doesNotMatch(carte.etat.erreur, /Bad response/);
   assert.equal(journal.includes('connect'), false, 'DAP.js ne se connecte pas');
   desabonner();
@@ -577,6 +580,7 @@ test('connexion : carte tenue par un autre onglet, message clair et rien d’ouv
   await carte.connecter('D');
   assert.equal(carte.etat.connectee, false);
   assert.match(carte.etat.erreur, /déjà utilisée par un autre onglet/);
+  assert.equal(carte.etat.raison, 'deja-utilisee');
   assert.equal(journal.includes('connect'), false);
   desabonner();
   t.mock.timers.tick(DELAI_LIBERATION_MS);
@@ -614,6 +618,7 @@ test('déconnexion : libère la carte tout de suite, sans erreur restante, puis 
   assert.deepEqual(journal, ['connect', 'bauds 115200', 'serialRead']);
   assert.equal(carte.etat.connectee, true);
   assert.equal(carte.etat.erreur, null);
+  assert.equal(carte.etat.raison, null);
   await carte.televerser('B', bin);
   assert.equal(carte.etat.programmeActif, 'B');
   await quitter(t, desabonner);
@@ -852,6 +857,7 @@ test('carte débranchée au repos : message sous le dernier exemple cliqué, con
   debrancher();
   assert.equal(carte.etat.connectee, false);
   assert.equal(carte.etat.erreur, MESSAGE_DEBRANCHEE);
+  assert.equal(carte.etat.raison, 'debranchee');
   assert.equal(carte.etat.dernierClic, 'B');
   assert.equal(carte.etat.activite, 0);
   await attendre();
@@ -862,6 +868,7 @@ test('carte débranchée au repos : message sous le dernier exemple cliqué, con
   await carte.connecter('A');
   assert.equal(carte.etat.connectee, true);
   assert.equal(carte.etat.erreur, null);
+  assert.equal(carte.etat.raison, null);
   await quitter(t, desabonner);
 });
 
@@ -886,6 +893,7 @@ test('carte débranchée pendant le téléchargement du .bin : rien téléversé
   assert.ok(!journal.includes('serialRead'), journal.join(', '));
   assert.equal(carte.etat.occupee, false);
   assert.equal(carte.etat.erreur, MESSAGE_DEBRANCHEE);
+  assert.equal(carte.etat.raison, 'debranchee');
   await finir(t, desabonner);
 });
 
@@ -902,10 +910,12 @@ test("carte débranchée pendant le flash : l'échec du flash n'écrase pas le m
   assert.equal(carte.etat.connectee, false);
   assert.equal(carte.etat.occupee, true);
   assert.equal(carte.etat.erreur, MESSAGE_DEBRANCHEE);
+  assert.equal(carte.etat.raison, 'debranchee');
 
   rejeter(new Error('A transfer error has occurred.'));
   await televersement;
   assert.equal(carte.etat.erreur, MESSAGE_DEBRANCHEE);
+  assert.equal(carte.etat.raison, 'debranchee');
   assert.equal(carte.etat.occupee, false);
   assert.equal(carte.etat.progression, null);
   assert.equal(carte.etat.programmeActif, null);
@@ -1225,6 +1235,7 @@ test('version DAPLink : null sans carte, sur une erreur, sur une réponse inconn
   assert.equal(await carte.lireVersionDaplink(), null);
   assert.equal(carte.etat.connectee, true);
   assert.equal(carte.etat.erreur, null);
+  assert.equal(carte.etat.raison, null);
 
   let finirFlash;
   attenteFlash = new Promise((resolve) => {
@@ -1328,6 +1339,7 @@ test('flash firmware : progression, puis console relancée, pas de reset()', asy
   assert.deepEqual(journal, ['flash', 'serialRead']);
   assert.equal(carte.etat.occupee, false);
   assert.equal(carte.etat.erreur, null);
+  assert.equal(carte.etat.raison, null);
   assert.equal(carte.etat.dernierClic, 'M');
   assert.equal(carte.etat.programmeActif, 'M');
   assert.deepEqual(carte.etat.lignes, []);
@@ -1353,6 +1365,7 @@ test('flash de données : octets écrits tels quels, sans téléchargement', asy
   assert.deepEqual(journal, ['flash', 'serialRead']);
   assert.equal(carte.etat.occupee, false);
   assert.equal(carte.etat.erreur, null);
+  assert.equal(carte.etat.raison, null);
   assert.equal(carte.etat.programmeActif, 'BLE/A');
   await quitter(t, desabonner);
 });
@@ -1374,6 +1387,7 @@ test('flash firmware : carte débranchée en cours, erreur en français, non con
   assert.equal(carte.etat.occupee, false);
   assert.equal(carte.etat.progression, null);
   assert.equal(carte.etat.erreur, MESSAGE_DEBRANCHEE);
+  assert.equal(carte.etat.raison, 'debranchee');
   attenteFlash = null;
   await finir(t, desabonner);
 });
@@ -1385,6 +1399,7 @@ test('flash firmware : téléchargement ou flash en échec, message en français
   journal = [];
   assert.equal(await carte.flasherFirmware('M', URL_FIRMWARE), false);
   assert.match(carte.etat.erreur, /^Firmware MicroPython introuvable sur le site \(erreur 404\)/);
+  assert.equal(carte.etat.raison, 'telechargement');
   // Rien n'a été flashé : le programme de A tourne toujours, sa console aussi.
   assert.deepEqual(sansLectures(), []);
   assert.equal(carte.etat.programmeActif, 'A');
@@ -1397,6 +1412,7 @@ test('flash firmware : téléchargement ou flash en échec, message en français
   pannes.flash = 'Flash error';
   assert.equal(await carte.flasherFirmware('M', URL_FIRMWARE), false);
   assert.match(carte.etat.erreur, /^Le téléversement a échoué : .*\(Flash error\)$/);
+  assert.equal(carte.etat.raison, 'autre');
   assert.equal(carte.etat.connectee, true);
   assert.equal(journal.at(-1), 'serialRead');
   // Un flash raté n'est pas retenté.
@@ -1475,11 +1491,13 @@ test('carte débranchée pendant une lecture série : le message habituel rempla
   await lire(t);
   assert.equal(carte.etat.connectee, false);
   assert.notEqual(carte.etat.erreur, MESSAGE_DEBRANCHEE);
+  assert.equal(carte.etat.raison, 'transfert');
   // Un autre appareil USB débranché ne compte pas.
   debrancher({});
   assert.notEqual(carte.etat.erreur, MESSAGE_DEBRANCHEE);
   debrancher();
   assert.equal(carte.etat.erreur, MESSAGE_DEBRANCHEE);
+  assert.equal(carte.etat.raison, 'debranchee');
   assert.equal(carte.etat.connectee, false);
   assert.equal(carte.etat.dernierClic, 'B');
   pannes = {};
@@ -1508,6 +1526,7 @@ test("carte perdue par la console puis nouvelle connexion : l'ancien appareil d�
   assert.equal(carte.etat.connexion, true);
   debrancher();
   assert.equal(carte.etat.erreur, null);
+  assert.equal(carte.etat.raison, null);
   // La fenêtre de choix s'ouvre après la lecture des cartes déjà autorisées.
   await attendre();
   choisirCarte();
@@ -1515,9 +1534,11 @@ test("carte perdue par la console puis nouvelle connexion : l'ancien appareil d�
   await attendre();
   assert.equal(carte.etat.connectee, true);
   assert.equal(carte.etat.erreur, null);
+  assert.equal(carte.etat.raison, null);
   // Et une fois connectée, toujours rien.
   debrancher();
   assert.equal(carte.etat.erreur, null);
+  assert.equal(carte.etat.raison, null);
   assert.equal(carte.etat.connectee, true);
   choisir = async () => appareil;
   await quitter(t, desabonner);

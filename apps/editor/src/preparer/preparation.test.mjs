@@ -347,7 +347,7 @@ test('board lost after DELETE: failure with « peut-être effacée », never rea
     parcours.appels.push({ id, deps });
     f.carte.etat.connectee = false;
     parcours.etat = { ...ETAT_INITIAL_PILE, etape: 'erreur', erreur: texte };
-    return { fin: 'erreur' };
+    return { fin: 'erreur', raison: 'installation-interrompue' };
   };
   const p = preparer(f, { parcours });
   const r = await p.resultat;
@@ -620,7 +620,12 @@ test('a parcours that refuses at once (« occupe »): the reason is not the one 
 });
 
 test('a board unplugged during the radio stack step, before DELETE: « inachevée : pile radio » (final review M-5)', async () => {
-  for (const erreurCarte of [null, 'La carte ne répond plus.']) {
+  for (const [raison, erreurCarte] of [
+    ['carte-perdue', null],
+    ['connexion', 'La carte ne répond plus.'],
+    // The transfer that failed said so before the board was known to be gone.
+    ['transfert', 'La carte a été débranchée ou elle est utilisée par un autre onglet.'],
+  ]) {
     const f = fausseCarte({ radio: { fus: [1, 2, 0], pile: [1, 13, 0] } });
     const parcours = fauxParcours();
     parcours.verifier = async (id, deps) => {
@@ -629,7 +634,7 @@ test('a board unplugged during the radio stack step, before DELETE: « inachevé
       f.carte.etat.erreur = erreurCarte;
       const erreur = erreurCarte ?? textesPile(deps.libelles).TEXTE_CARTE_PERDUE_PILE;
       parcours.etat = { ...ETAT_INITIAL_PILE, etape: 'erreur', erreur };
-      return { fin: 'erreur' };
+      return { fin: 'erreur', raison };
     };
     const p = preparer(f, { parcours });
     const r = await p.resultat;

@@ -22,7 +22,9 @@ export function carteVerifiee(
       async value(id, url) {
         const donnees = await telechargerFirmware(url, recuperer);
         // essayer() shows the message and ends the run.
-        if ((await empreinte(donnees)) !== sha256) throw new ErreurLecteur(TEXTES.firmwareAltere);
+        if ((await empreinte(donnees)) !== sha256) {
+          throw new ErreurLecteur(TEXTES.firmwareAltere, 'empreinte');
+        }
         const connectee = carte.etat.connectee;
         avantFlash();
         const reussi = await carte.flasherDonnees(id, donnees);

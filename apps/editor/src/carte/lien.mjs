@@ -7,7 +7,7 @@ export function lienSerie(carte) {
   let coupe = false;
   return {
     async ecrire(octets) {
-      if (coupe) throw new ErreurLecteur(MESSAGE_SANS_CARTE);
+      if (coupe) throw new ErreurLecteur(MESSAGE_SANS_CARTE, 'sans-carte');
       return carte.ecrireSerie(octets);
     },
     ecouter: (fn) =>
