@@ -16,6 +16,18 @@ test('the engine reads the settings of the page', () => {
   assert.throws(() => page.regler('vent', 3), /unknown name "vent"/);
 });
 
+test('the board turns until the pupil changes its attitude', () => {
+  const page = creerMemoire({ horloge: () => 1000 });
+  page.declencher('tourner');
+  page.regler('aimant', 50);
+  assert.equal(page.reglage('tourner'), 1000, 'a magnet does not stop it');
+  page.regler('cap', 90);
+  assert.equal(page.reglage('tourner'), -Infinity);
+  page.declencher('secousse');
+  page.regler('tangage', 10);
+  assert.equal(page.reglage('secousse'), 1000, 'a shake lasts its time');
+});
+
 test('the page gets the image once per change', () => {
   const page = creerMemoire();
   const moteur = coteMoteur(page.tampon);

@@ -49,8 +49,8 @@ test('a name in a comment, a text or another object is not a use', () => {
 
 test('a driver counts for the function that it gives', () => {
   assert.deepEqual(manquantes('from vl53l1x import VL53L1X\n'), ['Distance']);
-  assert.deepEqual(manquantes('from steami import Steami\nSteami.lis2mdl().heading()\n'), [
-    'Magnetometer',
+  assert.deepEqual(manquantes('from steami import Steami\nSteami.vl53l1x().read()\n'), [
+    'Distance',
   ]);
   assert.deepEqual(manquantes('from bq27441.const import X\nimport daplink_flash\n'), [
     'Battery',

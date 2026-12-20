@@ -12,8 +12,6 @@ export const NON_SIMULES = Object.freeze([
   'Distance',
   'Proximity',
   'Battery',
-  'Magnetometer',
-  'Compass',
   'Pad',
   'UsbFile',
   'Microphone',
@@ -27,12 +25,10 @@ export const NON_SIMULES = Object.freeze([
 export const MODULES_NON_SIMULES = Object.freeze({
   vl53l1x: 'Distance',
   bq27441: 'Battery',
-  lis2mdl: 'Magnetometer',
   im34dt05: 'Microphone',
   daplink_flash: 'UsbFile',
   // The settings kept by the DAPLink chip.
   daplink_bridge: 'config',
-  steami_config: 'config',
   aioble: 'bluetooth',
   bluetooth: 'bluetooth',
   ubluetooth: 'bluetooth',
@@ -47,7 +43,6 @@ export const MODULES_NON_SIMULES = Object.freeze({
 export const METHODES_NON_SIMULEES = Object.freeze({
   vl53l1x: 'Distance',
   bq27441: 'Battery',
-  lis2mdl: 'Magnetometer',
   imp34dt05: 'Microphone',
   daplink_flash: 'UsbFile',
   daplink_bridge: 'config',
