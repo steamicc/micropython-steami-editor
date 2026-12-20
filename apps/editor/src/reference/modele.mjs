@@ -9,6 +9,8 @@
 //   the project (fichiers.mjs) before them all.
 // moduleDe(api, nom) -> name | null: the module of the file that import nom gives: time for
 //   utime, its old name, which is never offered. null when the file does not have it.
+// modulesParUsage(api, nombres) -> [name]: the same for the completion: the files of the
+//   project, steami, then the most used. nombres: { name: number of examples that import it }.
 // importables(api) -> [{ module, nom, membre, place }]: the names that a program can import,
 //   once each, and the modules themselves (nom and membre null). place: 0 those of the project
 //   and of the cards,
@@ -150,6 +152,17 @@ export function moduleDe(api, nom) {
   if (Object.hasOwn(api.modules, nom)) return nom;
   // Not a time.py of the project: utime is always the one of MicroPython.
   return nom === 'utime' && propre(api.modules, 'time')?.source === 'micropython' ? 'time' : null;
+}
+
+export function modulesParUsage(api, nombres = {}) {
+  // A file of the project may have the name of a module: the examples do not count it.
+  const rang = (nom) => {
+    if (api.modules[nom].source === 'projet') return Infinity;
+    if (nom === 'steami') return Number.MAX_VALUE;
+    return Object.hasOwn(nombres, nom) ? nombres[nom] : 0;
+  };
+  // Infinity - Infinity is NaN: the order of modules().
+  return modules(api).sort((a, b) => rang(b) - rang(a) || 0);
 }
 
 const importablesDe = new WeakMap(); // api -> the list

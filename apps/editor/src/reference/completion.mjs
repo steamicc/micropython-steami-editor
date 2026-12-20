@@ -3,7 +3,8 @@
 //
 // completer(api, usages) -> a source for @codemirror/autocomplete. usages: how many examples use
 //   each name (usages.json, written by scripts/usages.mjs): the most used come first after a
-//   dot, the others in the order of the cards. Each option has, besides what CodeMirror reads:
+//   dot, the others in the order of the cards. usages.modules: how many import
+//   each module. Each option has, besides what CodeMirror reads:
 //   phrase: French sentence | null,
 //   appel: accepting it writes name(),
 //   parametres: the cursor then goes between the parentheses,
@@ -28,7 +29,7 @@
 //   one: after a name typed whole, and before a name in the parentheses of an import.
 import { TEXTES } from '../textes/fr.mjs';
 import { changementsImport } from './insertion.mjs';
-import { importables, membres, moduleDe, modules, typesDe } from './modele.mjs';
+import { importables, membres, moduleDe, modulesParUsage, typesDe } from './modele.mjs';
 import { parametresANommer, valeurAttendue } from './parametres.mjs';
 import {
   analyser,
@@ -421,7 +422,7 @@ function optionsA(etat, position, mot, api, { explicite, assez, attendue, nombre
   const debut = importe ? analyse.depuis(importe.from) : ligne.from + ligne.text.search(/\S|$/);
   const demande = lireImport(etat.sliceDoc(Math.min(debut, position), position));
   if (demande) {
-    if (demande.modules) return modules(api).map((m, i) => simple(m, i));
+    if (demande.modules) return modulesParUsage(api, tous.modules).map((m, i) => simple(m, i));
     if (demande.mot) return mot || explicite ? [simple(demande.mot, 0)] : null;
     const { module, pris = [] } = demande;
     if (!module) return null;

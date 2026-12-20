@@ -6,18 +6,27 @@
 //   node scripts/usages.mjs
 //
 // compterUsages([code], api) -> { key: { name: number of programs } }, the most used first. key:
-//   see cleUsages() in src/reference/completion.mjs.
+//   see cleUsages() in src/reference/completion.mjs; 'modules' for the modules imported.
 import { python } from '@codemirror/lang-python';
 import { EditorState } from '@codemirror/state';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { cleUsages } from '../src/reference/completion.mjs';
 import { completerApi } from '../src/reference/micropython.mjs';
-import { membres } from '../src/reference/modele.mjs';
+import { membres, modules } from '../src/reference/modele.mjs';
 import { analyser, resoudre, resultatDe } from '../src/reference/portee.mjs';
 
 const PUBLIC = new URL('../public/', import.meta.url);
 const SORTIE = new URL('../src/reference/usages.json', import.meta.url);
+
+const MODULES = 'modules';
+
+// import a, b or from a import c: a and b. from a.const import c imports a too.
+function estModule(noeud) {
+  const avant = noeud.prevSibling.name;
+  if (noeud.parent.firstChild.name === 'from') return avant === 'from';
+  return avant === 'import' || avant === ',';
+}
 
 // The names of one program: [key, name], with repeats.
 function* nomsUtilises(code, api) {
@@ -34,6 +43,7 @@ function* nomsUtilises(code, api) {
         if (lu?.membre && lu.classe === null) {
           trouves.push([cleUsages(api, { genre: 'module', module: lu.module }), lu.membre.nom]);
         }
+        if (estModule(node)) trouves.push([MODULES, analyse.lire(node)]);
       }
     },
   });
@@ -42,6 +52,7 @@ function* nomsUtilises(code, api) {
 
 // The name must be in the API: a mistake of an example is not an advice.
 function estConnu(api, cle, nom) {
+  if (cle === MODULES) return modules(api).includes(nom);
   const [, module, classe] = cle.match(/^\w+ ([^.]*)\.?(.*)$/);
   return membres(api, module || null, classe || null).some((m) => m.nom === nom);
 }

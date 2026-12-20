@@ -7,8 +7,8 @@
 //     [--moities=1]
 //
 // It writes a report in Markdown; --sortie keeps every place looked at. The order after a dot
-// comes from these same examples (usages.mjs): --moities=1 learns it from one half of them to
-// judge the other half, then the other way round. Only this says what a new program gets.
+// and of the modules comes from these same examples (usages.mjs): --moities=1 learns it from one
+// half of them to judge the other half, then the other way round. Only this says what a new program gets.
 //
 // Each program is typed twice: as it is, then without its imports at the top. There, the first
 // time a name is needed, the list should offer it with its import: the tool accepts it, as
