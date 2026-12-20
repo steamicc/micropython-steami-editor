@@ -13,17 +13,22 @@ const ANCIEN_BAS = 30;
 // The same for the left panel, wider when its buttons had words.
 const ANCIEN_GAUCHE = 22;
 
+// The sizes, in %. simulateur: the height of the bottom panel when it shows the
+// simulator, which needs more than the console; null like bas.
+const TAILLES = Object.freeze({ gauche: 17, bas: null, droite: 26, simulateur: null });
+
 export const PREFERENCES_DEFAUT = Object.freeze({
   gauche: true,
   bas: true,
   droite: true,
-  tailles: Object.freeze({ gauche: 17, bas: null, droite: 26 }),
-  ongletBas: 'console',
+  tailles: TAILLES,
+  // Without its tab (wide window), the console shows: miseEnPage.mjs.
+  ongletBas: 'simulateur',
   ongletGauche: 'fichiers',
 });
 
 const PANNEAUX = ['gauche', 'bas', 'droite'];
-export const ONGLETS_BAS = ['console', 'courbes', 'analyseur'];
+export const ONGLETS_BAS = ['simulateur', 'console', 'courbes', 'analyseur'];
 export const ONGLETS_GAUCHE = ['fichiers', 'exemples', 'reference'];
 
 function copieDefaut() {
@@ -47,10 +52,9 @@ export function lirePreferences(stockage = stockageDuNavigateur()) {
   }
   for (const panneau of PANNEAUX) {
     if (typeof brut[panneau] === 'boolean') prefs[panneau] = brut[panneau];
-    prefs.tailles[panneau] = taillePermise(
-      brut.tailles?.[panneau],
-      PREFERENCES_DEFAUT.tailles[panneau],
-    );
+  }
+  for (const [nom, defaut] of Object.entries(TAILLES)) {
+    prefs.tailles[nom] = taillePermise(brut.tailles?.[nom], defaut);
   }
   if (prefs.tailles.bas === ANCIEN_BAS) prefs.tailles.bas = null;
   if (prefs.tailles.gauche === ANCIEN_GAUCHE) {

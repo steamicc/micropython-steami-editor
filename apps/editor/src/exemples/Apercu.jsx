@@ -93,7 +93,7 @@ export function Apercu({
   enCours,
   nomProjet,
   onEssayer,
-  onArreter,
+  arret,
   onVoirReference,
   ref,
 }) {
@@ -162,8 +162,12 @@ export function Apercu({
                 {TEXTES.exempleEssayer}
               </BoutonEssayer>
             )}
-            {(!refus || boutons.arreter) && (
-              <BoutonArreter absent={absent} inactif={!boutons.arreter} onClick={onArreter} />
+            {(!refus || arret.arreter) && (
+              <BoutonArreter
+                absent={arret.absent}
+                inactif={!arret.arreter}
+                onClick={arret.onArreter}
+              />
             )}
           </div>
           {/* Always there: a live region added with its text is not announced. */}

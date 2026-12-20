@@ -10,7 +10,7 @@ import { listeMontree } from '../src/reference/liste.mjs';
 import { completerApi } from '../src/reference/micropython.mjs';
 import { TEXTES } from '../src/textes/fr.mjs';
 import { agirFichier } from './menuFichiers.mjs';
-import { attendreAide } from './navigateurs.mjs';
+import { attendreAide, remplir } from './navigateurs.mjs';
 
 const DEBUT = `from steami import Distance, Led, Screen, tone
 
@@ -42,16 +42,6 @@ async function presser(page, touche) {
   await expect(choix(page)).toBeVisible();
   await page.waitForTimeout(100);
   await page.keyboard.press(touche);
-}
-
-// The whole text of the file shown. fill() selects everything, then writes; CodeMirror, told
-// of the focus 10 ms later, may put its own cursor back in between: the text is then added to
-// the old one.
-async function remplir(page, texte) {
-  await expect(async () => {
-    await code(page).fill(texte);
-    expect((await page.locator('.cm-line').allTextContents()).join('\n')).toBe(texte);
-  }).toPass({ timeout: 10_000 });
 }
 
 // The program of main.py, with the cursor at its end.
@@ -364,6 +354,18 @@ test.describe('the list', () => {
   });
 
   test('no request while typing', async ({ page }) => {
+    // What loads by itself after the opening: the photo of the board, what finds the
+    // sensors, the engine of the simulator.
+    const recues = [];
+    page.on('requestfinished', (r) => recues.push(r.url()));
+    await ouvrir(page);
+    const attendues = [/steami-v1c-recto/, /capteursUtilises/];
+    if (await page.evaluate(() => window.crossOriginIsolated)) {
+      attendues.push(/simulateur\/lib\.json/, /micropython\.mjs/, /micropython\.wasm/);
+    }
+    await expect
+      .poll(() => attendues.filter((a) => !recues.some((url) => a.test(url))), { timeout: 20_000 })
+      .toEqual([]);
     await ecrire(page, '');
     const demandes = [];
     page.on('request', (r) => demandes.push(r.url()));

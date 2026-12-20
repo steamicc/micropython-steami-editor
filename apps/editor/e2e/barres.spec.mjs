@@ -4,7 +4,7 @@ import { expect, test } from '@playwright/test';
 import { CLE_PREFERENCES } from '../src/disposition/preferences.mjs';
 import { TEXTES } from '../src/textes/fr.mjs';
 import { installerFausseCarte } from './fausseCarte.mjs';
-import { agirCarte, agirFichier } from './menuFichiers.mjs';
+import { agirCarte, agirFichier, choisirCarte } from './menuFichiers.mjs';
 
 const MONTRE = 'ecran/montre';
 const bouton = (page, name) => page.getByRole('button', { name, exact: true });
@@ -74,10 +74,18 @@ for (const [width, aGauche] of [
     await expect(basculeGauche(page)).toHaveAttribute('aria-pressed', String(aGauche));
     await expect(dessus(page)).toHaveCount(0);
     const { height } = await page.locator('.bandeau').boundingBox();
-    expect(height).toBeLessThanOrEqual(40);
+    // At 700 px, a second row keeps the name of the project and the state of the board whole.
+    expect(height).toBeLessThanOrEqual(width < 790 ? 76 : 40);
     const { x, width: large } = await centre(page);
     if (!aGauche) expect(x).toBe(0);
-    expect(x + large).toBeCloseTo(width, 0);
+    // Above 1100 px the simulator has its panel on the right, after a separator.
+    const droite = page.locator('#droite');
+    await expect(droite).toHaveCount(width > 1100 ? 1 : 0);
+    if (width > 1100) {
+      const simulateur = await droite.boundingBox();
+      expect(simulateur.x - (x + large)).toBeLessThan(10);
+      expect(simulateur.x + simulateur.width).toBeCloseTo(width, 0);
+    } else expect(x + large).toBeCloseTo(width, 0);
     // Folding stores nothing.
     expect(await stockees(page)).toBeNull();
   });
@@ -400,6 +408,7 @@ for (const width of [1280, 1000, 700]) {
     await installerFausseCarte(page, { version: 'v0.1.0' });
     await ouvrir(page, width);
     const question = page.getByRole('dialog', { name: TEXTES.installationTitre });
+    await choisirCarte(page);
     await bouton(page, TEXTES.essayer).click();
     await expect(question).toBeInViewport({ ratio: 1 });
     await question.getByRole('button', { name: TEXTES.annuler }).click();
@@ -471,6 +480,7 @@ test.describe('the ?exemple= address', () => {
 test('700 px: a message about the board opens the box of the board', async ({ page }) => {
   await installerFausseCarte(page, { version: 'v0.1.0' });
   await ouvrir(page, 700);
+  await choisirCarte(page);
   await bouton(page, TEXTES.essayer).click();
   await bouton(page, TEXTES.continuerSansMiseAJour).click();
   const avertissement = page.locator('.message-carte-avertissement');
@@ -733,6 +743,7 @@ test('700 px: nothing of the curves shows through an open panel', async ({ page 
   await ouvrir(page, 700);
   await onglet(page, TEXTES.ongletCourbes).click();
   await code(page).fill('while True:\n    pass');
+  await choisirCarte(page);
   await bouton(page, TEXTES.essayer).click();
   await expect(page.locator('.etat-carte')).toHaveText(TEXTES.etatsCarte.programme);
   await page.evaluate(() => window.__carte.imprimer('temp: 21\r\ntemp: 22\r\n'));

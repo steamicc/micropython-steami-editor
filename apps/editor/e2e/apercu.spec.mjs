@@ -7,6 +7,7 @@ import { CLE_PREFERENCES } from '../src/disposition/preferences.mjs';
 import { encoderPartage } from '../src/projet/partage.mjs';
 import { TEXTES } from '../src/textes/fr.mjs';
 import { installerFausseCarte } from './fausseCarte.mjs';
+import { choisirCarte } from './menuFichiers.mjs';
 import { verifierEnVue } from './navigateurs.mjs';
 
 const MONTRE = 'ecran/montre';
@@ -361,6 +362,7 @@ test.describe('on the simulated board', () => {
   }) => {
     await ouvrirPage(page);
     await codeProjet(page).fill('print(1)\n1/0');
+    await choisirCarte(page);
     await bouton(page, TEXTES.essayer).click();
     const voir = page.getByRole('button', { name: /^Voir la ligne/ });
     await expect(voir).toBeVisible();

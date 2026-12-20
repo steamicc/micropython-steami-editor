@@ -17,8 +17,8 @@ const MARGE_PX = 8;
 // read it here. generation changes when the console is emptied. The text comes
 // from above the layout (useCarte): hiding the console, or showing the curves
 // in its place (PanneauBas), unmounts this component.
-// saisie: the properties of the line typed for the board. erreur, onVoir: the
-// Python error explained (EncartErreur).
+// saisie: the properties of the line typed for the board, null for the output of the
+// simulator. erreur, onVoir: the Python error explained (EncartErreur).
 const SENS = { ArrowUp: -1, PageUp: -1, Home: -1, ArrowDown: 1, PageDown: 1, End: 1 };
 // The keys held with another one select, change tab…: what scrolls is seen by onScroll.
 const sensTouche = ({ key, shiftKey, ctrlKey, altKey, metaKey }) => {
@@ -129,7 +129,16 @@ export function Console({
         )}
         {traceback && <span className="console-erreur">{texteConsole(traceback)}</span>}
       </pre>
-      <Saisie {...saisie} />
+      {saisie ? (
+        <Saisie {...saisie} />
+      ) : (
+        <p className="saisie saisie-absente">
+          <span className="saisie-invite" aria-hidden="true">
+            {'>>>'}
+          </span>
+          {TEXTES.saisieCarteSeule}
+        </p>
+      )}
     </div>
   );
 }

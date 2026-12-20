@@ -14,7 +14,7 @@ export const TEXTES = {
   titrePage: 'STeaMi Python : éditeur MicroPython',
   marque: 'STeaMi',
   marqueSuite: 'Python',
-  versionPreliminaire: 'version préliminaire : le simulateur arrive',
+  versionPreliminaire: 'version préliminaire',
   projetSansNom: 'Sans titre',
   nomDuProjet: 'Nom du projet',
   renommerProjetTitre: (nom) => `Renommer le projet « ${nom} »`,
@@ -216,10 +216,13 @@ export const TEXTES = {
     `L’éditeur ne peut pas ouvrir un fichier nommé ${nom} : le télécharger à la place.`,
   telecharger: 'Télécharger',
   suffixeCarte: '(carte)',
-  // Keys: why the board is out of reach (etatNavigateur).
+  // Keys: why the board is out of reach (etatNavigateur); absentSimulateur: 'absent', in a
+  // page where the simulator works.
   carteInaccessible: {
     absent:
       'Ce navigateur ne sait pas parler à la carte : utiliser Chrome ou Edge. L’édition, l’enregistrement et le partage restent disponibles.',
+    absentSimulateur:
+      'Ce navigateur ne sait pas parler à la carte : utiliser Chrome ou Edge. Le simulateur, l’édition, l’enregistrement et le partage restent disponibles.',
     iframe:
       'La page est affichée à l’intérieur d’une autre, où l’accès à la carte est interdit : l’ouvrir dans son propre onglet. L’édition, l’enregistrement et le partage restent disponibles.',
   },
@@ -227,14 +230,17 @@ export const TEXTES = {
   firmwareSansWebusb:
     'Pour installer MicroPython sans Chrome ni Edge : télécharger le firmware, puis copier le fichier sur le volume STeaMi, qui apparaît comme une clé USB quand la carte est branchée. Attention : la copie efface les fichiers enregistrés sur la carte.',
   titreCarte: 'Carte STeaMi',
-  carteAide: 'Brancher la carte en USB, puis la connecter. « Essayer » la connecte aussi.',
+  carteAide:
+    'Brancher la carte en USB, puis la connecter. « Essayer » la connecte aussi quand « Carte » est choisi.',
   connecter: 'Connecter la carte',
   deconnecter: 'Déconnecter',
   aideEssayerTitre: 'Que fait « Essayer » ?',
+  aideEssayerSimulateur:
+    'Avec « Simulateur », le programme tourne dans la page, sur une carte simulée : aucune carte n’est nécessaire. Avec « Carte », il tourne sur la carte branchée.',
   aideEssayer:
-    'Essayer lance le programme en mémoire : il disparaît au redémarrage de la carte. Essayer ne copie pas le projet dans les fichiers de la carte ; il y installe ou met à jour seulement, dans /flash/lib, les bibliothèques importées, comme jacdac. Le programme peut aussi écrire dans les fichiers de la carte.',
+    'Sur la carte, Essayer lance le programme en mémoire : il disparaît au redémarrage de la carte. Essayer ne copie pas le projet dans les fichiers de la carte ; il y installe ou met à jour seulement, dans /flash/lib, les bibliothèques importées, comme jacdac. Le programme peut aussi écrire dans les fichiers de la carte.',
   aideEssayerDonnees:
-    'Si le projet contient un fichier .txt, .json ou .csv, le programme lit et écrit ses fichiers en mémoire, comme la console ensuite : un fichier écrit ainsi disparaît aussi au redémarrage.',
+    'Sur la carte, si le projet contient un fichier .txt, .json ou .csv, le programme lit et écrit ses fichiers en mémoire, comme la console ensuite : un fichier écrit ainsi disparaît aussi au redémarrage.',
   reglesUdev: 'Linux : accès à la carte (wiki, nouvel onglet)',
   progressionInstallation: 'Progression de l’installation',
   installationTitre: 'Installer MicroPython',
@@ -262,8 +268,9 @@ export const TEXTES = {
     'Attention : l’installation efface tout ce que contient la carte, le programme présent et les fichiers enregistrés. L’éditeur ne peut pas les copier, car MicroPython ne répond pas.',
   firmwareAltere:
     'Le fichier de MicroPython reçu n’est pas celui attendu (un filtre du réseau l’a peut-être remplacé) : rien n’a été installé, la carte n’a pas changé. Recharger la page ou changer de réseau, puis réessayer.',
-  installationCoupee:
-    'L’installation de MicroPython n’est pas allée au bout : la carte peut ne plus démarrer. La rebrancher si besoin, puis cliquer sur « Essayer » : l’installation sera proposée de nouveau.',
+  // choisirCarte: « Essayer » is for the simulator.
+  installationCoupee: (choisirCarte) =>
+    `L’installation de MicroPython n’est pas allée au bout : la carte peut ne plus démarrer. La rebrancher si besoin, puis ${choisirCarte ? 'choisir « Carte » et ' : ''}cliquer sur « Essayer » : l’installation sera proposée de nouveau.`,
   projetTropGrosEssai: (ko) =>
     `les fichiers du projet autres que main.py dépassent la place disponible pour un essai (${ko} ko). Réduire ou supprimer des fichiers, puis réessayer.`,
   nomCopieCarte: 'fichiers-carte.zip',
@@ -273,6 +280,8 @@ export const TEXTES = {
   consoleVide: (bouton) =>
     `La sortie du programme s’affiche ici. Cliquer sur « ${bouton} » pour le lancer.`,
   saisieEtiquette: 'Commande Python pour la carte',
+  // In place of the line, for the output of the simulator.
+  saisieCarteSeule: 'Seulement sur la carte',
   // Keys: what the line waits for.
   saisieAide: {
     possible: 'Commande Python (Maj+Entrée : nouvelle ligne)',
@@ -296,6 +305,7 @@ export const TEXTES = {
   panneauBasOnglets: 'Panneau du bas',
   panneauBasAgrandir: 'Agrandir le panneau du bas',
   panneauBasReduire: 'Rétablir la disposition',
+  ongletSimulateur: 'Simulateur',
   ongletConsole: 'Console',
   ongletCourbes: 'Courbes',
   ongletAnalyseur: 'Analyseur logique',
@@ -443,6 +453,7 @@ export const TEXTES = {
   disposition: 'Disposition',
   panneauGauche: 'Afficher ou masquer le panneau de gauche',
   panneauBas: 'Afficher ou masquer le panneau du bas',
+  panneauSimulateur: 'Afficher ou masquer le simulateur',
   titreGauche: 'Panneau de gauche (Ctrl+B)',
   titreBas: 'Panneau du bas (Ctrl+J)',
   panneaux: 'Panneaux',
@@ -499,6 +510,7 @@ export const TEXTES = {
   exempleSite: (site) => `, sur le ${site}`,
   exempleOuvrir: 'Ouvrir dans un nouveau projet',
   exempleEssayer: 'Essayer sur la carte',
+  essayerSurCarte: 'Essayer sur la carte',
   // Keys: `essai` in the index.
   exempleSansEssai: {
     taille:
@@ -956,9 +968,97 @@ export const TEXTES = {
 
   // Printed by a program in the simulator (src/simulateur/nonSimules.mjs).
   simulateurFonctionAbsente: (nom) => `La fonction ${nom} n’est pas encore simulée`,
+  // The same error, explained above the console (src/erreurs/explications.mjs).
+  simulateurNonSimule: {
+    lieu: (ligne, fichier) => `Ligne ${ligne}${fichier ? ` de ${fichier}` : ''}`,
+    titre(lieu, nom) {
+      const quoi = this.noms[nom] ?? `« ${nom} »`;
+      const phrase = `${quoi} n’existe pas dans le simulateur`;
+      return lieu ? `${lieu} : ${phrase}` : phrase[0].toUpperCase() + phrase.slice(1);
+    },
+    // Keys: NON_SIMULES (src/simulateur/nonSimules.mjs).
+    noms: {
+      Distance: 'le capteur de distance',
+      Battery: 'la jauge de batterie',
+      Accelerometer: 'l’accéléromètre',
+      Gyroscope: 'le gyroscope',
+      Magnetometer: 'le magnétomètre',
+      Compass: 'la boussole',
+      Pad: 'la pastille tactile',
+      UsbFile: 'le fichier du volume USB',
+      Microphone: 'le microphone',
+      Radio: 'la radio',
+    },
+    conseil: 'Le programme est juste, mais il lui faut une vraie carte.',
+    brancher: 'Brancher la carte, puis l’essayer dessus.',
+  },
   simulateurSansSon: 'Le son n’est pas encore simulé',
   simulateurFichierRefuse: (nom) =>
     `le fichier « ${nom} » ne peut pas être écrit. Un autre fichier porte peut-être le nom de son dossier.`,
   // raison: simulateurFichierRefuse(), or an error of the engine itself, in English.
   simulateurArrete: (raison) => `Le simulateur s’est arrêté : ${raison}`,
+
+  // Where « Essayer » runs the program (src/simulateur/ChoixCible.jsx).
+  cible: 'Où lancer le programme',
+  cibles: {
+    simulateur: { nom: 'Simulateur', bulle: 'Lancer le programme dans le simulateur' },
+    carte: { nom: 'Carte', bulle: 'Lancer le programme sur la carte' },
+  },
+  essayerSimulateurTitre: 'Lancer le programme dans le simulateur, sans carte',
+
+  // The simulated board (src/simulateur/CarteSimulee.jsx).
+  simulateurCarte: 'Carte STeaMi simulée',
+  simulateurEcran: 'Écran de la carte simulée',
+  simulateurBoutons: {
+    A: 'Bouton A',
+    B: 'Bouton B',
+    MENU: 'Bouton MENU',
+    UP: 'Croix : haut',
+    DOWN: 'Croix : bas',
+    LEFT: 'Croix : gauche',
+    RIGHT: 'Croix : droite',
+  },
+  // Keys: couleurLed() (src/simulateur/peinture.mjs).
+  simulateurLed: {
+    eteinte: 'LED éteinte',
+    rouge: 'LED rouge',
+    verte: 'LED verte',
+    jaune: 'LED jaune',
+    bleue: 'LED bleue',
+    magenta: 'LED magenta',
+    cyan: 'LED cyan',
+    blanche: 'LED blanche',
+  },
+  simulateurCapteursUtilises: 'Capteurs utilisés par ce programme',
+  simulateurAutresCapteurs: 'Autres capteurs',
+  simulateurTousCapteurs: 'Capteurs',
+
+  // What the simulator is doing (src/simulateur/MessagesSimulateur.jsx).
+  simulateurChargement: 'Chargement du simulateur…',
+  simulateurEnCours: 'Programme en cours dans le simulateur.',
+  simulateurFins: {
+    normale: 'Simulation terminée.',
+    arret: 'Simulation arrêtée.',
+    erreur: 'La simulation s’est arrêtée sur une erreur : lire le message dans la console.',
+  },
+
+  // The settings of its sensors (src/simulateur/capteurs.mjs).
+  simulateurCapteurs: {
+    temperature: {
+      nom: 'Température',
+      valeur: (v) => `${v.toFixed(1).replace('.', ',').replace('-', '−')} °C`,
+    },
+    humidite: { nom: 'Humidité', valeur: (v) => `${v} %` },
+    pression: { nom: 'Pression', valeur: (v) => `${v} hPa` },
+  },
+
+  // Why there is no simulator (src/simulateur/simulateur.mjs).
+  simulateurEchec:
+    'Impossible de charger le simulateur : vérifier la connexion à Internet, puis réessayer. Si le problème continue, recharger la page.',
+  simulateurIsolation: {
+    cadre:
+      'Le simulateur ne peut pas démarrer dans une page intégrée à un autre site : ouvrir l’éditeur dans son propre onglet.',
+    refusee:
+      'Le simulateur ne peut pas démarrer : le navigateur a refusé un réglage dont il a besoin. La navigation privée peut en être la cause.',
+  },
 };

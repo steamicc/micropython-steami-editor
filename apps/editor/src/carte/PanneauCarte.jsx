@@ -3,11 +3,11 @@ import { Icone } from '../interface/Icone.jsx';
 import { TEXTES } from '../textes/fr.mjs';
 import { BoutonCarte } from './BoutonsCarte.jsx';
 
-// Without WebUSB: what still works, and how to install MicroPython by hand.
-export function SansWebusb({ navigateur, urlFirmware }) {
+// Without WebUSB: what still works (raison), and how to install MicroPython by hand.
+export function SansWebusb({ navigateur, raison, urlFirmware }) {
   return (
     <>
-      <p>{TEXTES.carteInaccessible[navigateur]}</p>
+      <p>{raison}</p>
       {navigateur === 'absent' && (
         <>
           <p>{TEXTES.firmwareSansWebusb}</p>
@@ -28,6 +28,7 @@ export const ID_CARTE = 'boite-carte';
 // it is out of reach.
 export function PastilleCarte({
   navigateur,
+  absent,
   statut,
   boutons,
   urlFirmware,
@@ -69,7 +70,7 @@ export function PastilleCarte({
           </BoutonCarte>
         </>
       ) : (
-        <SansWebusb navigateur={navigateur} urlFirmware={urlFirmware} />
+        <SansWebusb navigateur={navigateur} raison={absent} urlFirmware={urlFirmware} />
       )}
     </Deroulant>
   );
@@ -89,6 +90,7 @@ export function Aide() {
       }}
     >
       <h2>{TEXTES.aideEssayerTitre}</h2>
+      <p>{TEXTES.aideEssayerSimulateur}</p>
       <p>{TEXTES.aideEssayer}</p>
       <p>{TEXTES.aideEssayerDonnees}</p>
       <p className="deroulant-pied">

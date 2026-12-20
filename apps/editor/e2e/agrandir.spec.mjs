@@ -5,6 +5,7 @@ import { CLE_PREFERENCES } from '../src/disposition/preferences.mjs';
 import { encoderPartage } from '../src/projet/partage.mjs';
 import { TEXTES } from '../src/textes/fr.mjs';
 import { installerFausseCarte } from './fausseCarte.mjs';
+import { choisirCarte } from './menuFichiers.mjs';
 
 const bouton = (page, name) => page.getByRole('button', { name, exact: true });
 const onglet = (page, name) => page.getByRole('tab', { name, exact: true });
@@ -75,6 +76,7 @@ test('a program tried and stopped from the enlarged console', async ({ page }) =
   await ouvrir(page, 1280);
   await code(page).fill("while True: print('tour')");
   await agrandir(page).click();
+  await choisirCarte(page);
   await bouton(page, 'Essayer').click();
   await expect(sortie(page)).toContainText('tour');
   await bouton(page, 'Arrêter').click();
@@ -113,6 +115,7 @@ for (const width of [1280, 1000, 700]) {
   test(`${width} px: that a program runs is written once, and told once`, async ({ page }) => {
     await ouvrir(page, width);
     await code(page).fill("while True: print('tour')");
+    await choisirCarte(page);
     await bouton(page, 'Essayer').click();
     await expect(sortie(page)).toContainText('tour');
     const ecrits = await page.evaluate(() =>

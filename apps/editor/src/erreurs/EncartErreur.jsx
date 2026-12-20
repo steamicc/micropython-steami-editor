@@ -1,7 +1,8 @@
 import { TEXTES } from '../textes/fr.mjs';
 
-// What the Python error means, above the output. erreur: { titre, conseil, lien }
+// What the Python error means, above the output. erreur: { titre, conseil, lien, action }
 // (erreurExpliquee), or null; lien: null when the line is not in the project shown.
+// action: { libelle, executer }, another way out, or nothing.
 export function EncartErreur({ erreur, onVoir }) {
   return (
     // Always there: a live region added with its text is not announced.
@@ -19,6 +20,15 @@ export function EncartErreur({ erreur, onVoir }) {
               onClick={() => onVoir(erreur.lien)}
             >
               {TEXTES.erreurVoir(erreur.lien.fichier, erreur.lien.ligne)}
+            </button>
+          )}
+          {erreur.action && (
+            <button
+              type="button"
+              className="bouton bouton-bordure bouton-petit"
+              onClick={erreur.action.executer}
+            >
+              {erreur.action.libelle}
             </button>
           )}
         </div>

@@ -1,0 +1,331 @@
+// The simulated board as the page sees it: it loads the engine in a worker, runs and
+// stops the programs, and gives their output to a console and curves of its own, apart
+// from those of the board. Without DOM: useSimulateur.js wires it to React.
+import { GARDE } from '../carte/suivi.mjs';
+import { TEXTES } from '../textes/fr.mjs';
+import { HAUTEUR, LARGEUR, creerMemoire } from './memoire.mjs';
+
+// Output given to the console and the curves at each frame, in characters: more would
+// hold the page for too long.
+const PAR_IMAGE = 16 * 1024;
+
+// A frame that does not come (tab just hidden) is not awaited longer.
+const DELAI_IMAGE_MS = 500;
+
+// Beyond, a loading has failed: a network that accepts the request and sends nothing.
+// Generous: 1.3 MB for a slow mobile network.
+const DELAI_CHARGEMENT_MS = 120_000;
+
+const ENTETE_TRACE = 'Traceback (most recent call last):';
+
+// Calls fn at the next frame. A hidden tab has no frames, and its timers are slow: there
+// is nothing to keep fluid, so at once.
+function parImage(fn) {
+  if (globalThis.document?.hidden) {
+    fn();
+    return;
+  }
+  let fait = false;
+  const uneFois = () => {
+    if (fait) return;
+    fait = true;
+    clearTimeout(minuterie);
+    fn();
+  };
+  const minuterie = setTimeout(uneFois, DELAI_IMAGE_MS);
+  globalThis.requestAnimationFrame?.(uneFois);
+}
+
+// The error at the end of the output of a program that ended with one; null when it is
+// not there (an engine that broke says it in one line, without a trace).
+function traceFinale(sortie) {
+  const debut = sortie.lastIndexOf(ENTETE_TRACE);
+  if (debut < 0 || sortie.lastIndexOf(TEXTES.simulateurArrete('')) > debut) return null;
+  return sortie.slice(debut);
+}
+
+// creerWorker(): a new worker of moteur.worker.mjs; base: the absolute URL of the folder
+// simulateur/ of the site. journal, courbes: those of the simulator (creerJournal,
+// creerCourbes). isolation: 'ok', 'cadre' (the page is in a frame) or 'refusee'; without
+// 'ok', nothing is ever loaded. planifier(fn): calls fn at the next frame.
+// delaiChargement: how long a loading may take, in ms.
+export function creerSimulateur({
+  creerWorker,
+  journal,
+  courbes,
+  isolation,
+  base,
+  planifier = parImage,
+  delaiChargement = DELAI_CHARGEMENT_MS,
+}) {
+  // Only an isolated page has SharedArrayBuffer.
+  const memoire = isolation === 'ok' ? creerMemoire() : null;
+  let image = new Uint8Array((LARGEUR * HAUTEUR) / 2);
+  let led = Object.freeze({ rouge: false, vert: false, bleu: false });
+
+  let etat = 'absent';
+  let probleme = memoire
+    ? null
+    : Object.freeze({ cause: isolation, message: TEXTES.simulateurIsolation[isolation] });
+  let worker = null; // the only one whose messages count
+  let limite = null; // the timer of its loading
+  let demande = null; // the project to run once the engine is ready
+  let fin = null;
+  let traceback = null;
+  let lancement = null;
+
+  let recus = []; // output not yet given to the console
+  let donne = ''; // given to it, shown at the next frame
+  let derniers = ''; // the end of the output, where the error is
+  let planifie = false;
+
+  let version = 0;
+  const abonnes = new Set();
+
+  function publier() {
+    version += 1;
+    for (const fn of [...abonnes]) fn();
+  }
+
+  function oublierSortie() {
+    recus = [];
+    donne = '';
+    derniers = '';
+  }
+
+  function donner(texte) {
+    journal.ajouter(texte);
+    courbes.ajouter(texte);
+    derniers = (derniers + texte).slice(-GARDE);
+  }
+
+  function demanderImage() {
+    if (planifie) return;
+    planifie = true;
+    planifier(() => {
+      planifie = false;
+      // Shown by the console, which asked for this frame first.
+      if (donne) memoire.accuser(donne);
+      donne = '';
+      let n = 0;
+      let taille = 0;
+      while (n < recus.length && taille < PAR_IMAGE) taille += recus[n++].length;
+      if (n === 0) return;
+      donne = recus.splice(0, n).join('');
+      donner(donne);
+      demanderImage();
+    });
+  }
+
+  function limiterChargement() {
+    clearTimeout(limite);
+    limite = setTimeout(() => {
+      echouerChargement();
+      publier();
+    }, delaiChargement);
+    limite.unref?.(); // Node, for the tests: it does not wait for it
+  }
+
+  function quitterWorker() {
+    clearTimeout(limite);
+    worker?.terminate();
+    worker = null;
+  }
+
+  // Told only to a student who waits for it: the next run tries again.
+  function echouerChargement() {
+    quitterWorker();
+    etat = 'absent';
+    if (demande) {
+      probleme = Object.freeze({ cause: 'chargement', message: TEXTES.simulateurEchec });
+    }
+    demande = null;
+  }
+
+  function charger() {
+    quitterWorker();
+    probleme = null;
+    etat = 'chargement';
+    memoire.renouveler();
+    try {
+      const nouveau = creerWorker();
+      worker = nouveau;
+      const ecouter = (type, fn) =>
+        nouveau.addEventListener(type, (evenement) => {
+          if (worker === nouveau) fn(evenement);
+        });
+      ecouter('message', ({ data }) => recevoir(data));
+      ecouter('error', ({ message }) => casser(message));
+      ecouter('messageerror', () => casser());
+      nouveau.postMessage({ type: 'preparer', tampon: memoire.tampon, base });
+      limiterChargement();
+    } catch {
+      echouerChargement();
+    }
+  }
+
+  // An engine runs one program only: the next one is prepared at once.
+  function terminer(raison) {
+    oublierSortie();
+    fin = raison;
+    charger();
+    publier();
+  }
+
+  function finirSortie() {
+    if (recus.length) donner(recus.join(''));
+    recus = [];
+  }
+
+  function lancer() {
+    const { fichiers } = demande;
+    demande = null;
+    etat = 'execution';
+    worker.postMessage({ type: 'executer', fichiers });
+  }
+
+  function recevoir(message) {
+    switch (message.type) {
+      case 'pret':
+        clearTimeout(limite);
+        etat = 'pret';
+        if (demande) lancer();
+        publier();
+        break;
+      case 'echec':
+        echouerChargement();
+        publier();
+        break;
+      case 'sortie':
+        recus.push(message.texte);
+        demanderImage();
+        break;
+      case 'fin':
+        finirSortie();
+        if (message.raison === 'erreur') traceback = traceFinale(derniers);
+        if (traceback) {
+          journal.retirerFin(traceback);
+          courbes.retirerFin(traceback);
+        }
+        terminer(message.raison);
+        break;
+    }
+  }
+
+  // The worker itself broke: it sends nothing more.
+  function casser(raison) {
+    if (etat !== 'execution') {
+      echouerChargement();
+      publier();
+      return;
+    }
+    finirSortie();
+    const saut = journal.finDeLigne ? '' : '\n';
+    journal.ajouter(`${saut}${TEXTES.simulateurArrete(raison || 'worker error')}\n`);
+    terminer('erreur');
+  }
+
+  return {
+    // 'absent', 'chargement', 'pret' or 'execution'.
+    get etat() {
+      return etat;
+    },
+    // Why it is 'absent', { cause, message }: 'cadre', 'refusee', or 'chargement' (the
+    // next run tries again), of a run only: a loading that nobody asked for fails
+    // without a word. null when nothing is wrong.
+    get probleme() {
+      return probleme;
+    },
+    // A program runs, or will as soon as the engine is ready.
+    get arretPossible() {
+      return etat === 'execution' || demande !== null;
+    },
+    // How the last program ended: 'normale', 'erreur', 'arret'; null before its end.
+    get fin() {
+      return fin;
+    },
+    // The Python error that ended the program, taken out of the output, or null.
+    get traceback() {
+      return traceback;
+    },
+    // The last project run, for erreurExpliquee() (erreurs/explications.mjs), or null.
+    get lancement() {
+      return lancement;
+    },
+    // The image: 240 rows of 120 bytes, two pixels a byte, the left one in the high bits,
+    // each an index in PALETTE (palette.mjs). The same array as long as nothing changed.
+    get image() {
+      image = memoire?.lireImage() ?? image;
+      return image;
+    },
+    // { rouge, vert, bleu }: lit or not. The same object as long as nothing changed.
+    get led() {
+      const lue = memoire?.lireLed() ?? led;
+      if (Object.keys(led).some((c) => led[c] !== lue[c])) led = Object.freeze(lue);
+      return led;
+    },
+    // Grows at each change that abonner() tells: all the above but the image and the LED,
+    // to look at once a frame; and the settings.
+    get version() {
+      return version;
+    },
+    abonner(fn) {
+      abonnes.add(fn);
+      return () => abonnes.delete(fn);
+    },
+
+    // Loads the engine, once the page has nothing more urgent to do. Nothing happens when
+    // it is already there.
+    preparer() {
+      if (!memoire || etat !== 'absent') return;
+      charger();
+      publier();
+    },
+    // Runs a project, in place of the program that runs.
+    executer(projet) {
+      if (!memoire) return;
+      demande = { fichiers: projet.fichiers.map(({ nom, contenu }) => ({ nom, contenu })) };
+      lancement = Object.freeze({
+        projet: projet.id,
+        fichiers: projet.fichiers.map((f) => f.nom),
+        enMemoire: false,
+      });
+      oublierSortie();
+      journal.vider();
+      courbes.vider();
+      traceback = null;
+      fin = null;
+      if (etat === 'pret') lancer();
+      else if (etat === 'chargement') limiterChargement();
+      else charger();
+      publier();
+    },
+    // Stops the program at once, or cancels the one that waits for the engine.
+    arreter() {
+      if (etat === 'execution') terminer('arret');
+      else if (demande) {
+        demande = null;
+        fin = 'arret';
+        publier();
+      }
+    },
+    // Empties the console, not the curves.
+    effacer() {
+      journal.vider();
+      traceback = null;
+      publier();
+    },
+
+    // nom: one of BOUTONS (memoire.mjs).
+    appuyer: (nom) => memoire?.appuyer(nom),
+    relacher: (nom) => memoire?.relacher(nom),
+    // capteur: 'temperature' (°C), 'humidite' (%) or 'pression' (hPa). Kept from one
+    // program to the next. undefined in a page that is not isolated.
+    regler(capteur, valeur) {
+      if (!memoire) return;
+      memoire.regler(capteur, valeur);
+      publier();
+    },
+    reglage: (capteur) => memoire?.reglage(capteur),
+  };
+}

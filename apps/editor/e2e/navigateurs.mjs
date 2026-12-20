@@ -85,3 +85,13 @@ export async function repondrePendantSaisie(page, finAdresse) {
     };
   }, finAdresse);
 }
+
+// The whole text of the file shown. fill() selects everything, then writes; CodeMirror, told
+// of the focus 10 ms later, may put its own cursor back in between: the text is then added to
+// the old one.
+export async function remplir(page, texte) {
+  await expect(async () => {
+    await page.locator('.cm-content').fill(texte);
+    expect((await page.locator('.cm-line').allTextContents()).join('\n')).toBe(texte);
+  }).toPass({ timeout: 10_000 });
+}

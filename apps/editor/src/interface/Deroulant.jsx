@@ -19,7 +19,9 @@ export function Deroulant({ id, nom, bouton: { contenu, ...attributs }, children
   function placer() {
     const b = bouton.current.getBoundingClientRect();
     const large = document.documentElement.clientWidth;
-    boite.current.style.right = `${Math.max(8, large - b.right)}px`;
+    // Under the right edge of its button, but whole: 320 px wide at most (style.css).
+    const droite = Math.max(8, Math.min(large - b.right, large - 8 - 320));
+    boite.current.style.right = `${droite}px`;
     boite.current.style.top = `${b.bottom + 4}px`;
   }
 

@@ -3,7 +3,7 @@
 import { expect, test } from '@playwright/test';
 import { TEXTES } from '../src/textes/fr.mjs';
 import { installerFausseCarte } from './fausseCarte.mjs';
-import { agirLiaison } from './menuFichiers.mjs';
+import { agirLiaison, choisirCarte } from './menuFichiers.mjs';
 
 const STEAMI = '0839000012345678';
 // DAPLink 2026-11-25.3, older than the pinned one.
@@ -19,6 +19,7 @@ const ligne = (page, nom) => page.locator(`[data-avertissement="${nom}"]`);
 async function ouvrir(page) {
   await page.goto('/');
   await expect(page.getByRole('tab', { name: 'main.py' })).toBeVisible();
+  await choisirCarte(page);
   await page.locator('.cm-content').fill("print('bonjour')");
 }
 

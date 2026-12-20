@@ -1,10 +1,10 @@
 import { createContext, useRef, useState } from 'react';
 import { ongletVise } from './clavierOnglets.mjs';
-import { ONGLETS_BAS } from './preferences.mjs';
 import { BoutonIcone } from '../interface/Icone.jsx';
 import { TEXTES } from '../textes/fr.mjs';
 
 const NOMS = {
+  simulateur: TEXTES.ongletSimulateur,
   console: TEXTES.ongletConsole,
   courbes: TEXTES.ongletCourbes,
   analyseur: TEXTES.ongletAnalyseur,
@@ -26,30 +26,32 @@ function Agrandir({ agrandi, onAgrandir }) {
 // null outside the panel): the console keeps all its height for the output.
 export const OutilsOnglet = createContext(null);
 
-// The bottom panel: the console, the curves and the logic analyser, one tab
-// shown at a time. Only
-// the active one is mounted; what they show lives above the layout (useCarte),
-// so switching loses nothing. Arrow keys move between the tabs (roving
+// The bottom panel: the simulator in a narrow window, the console, the curves and the
+// logic analyser, one tab shown at a time (onglets: their ids, onglet: that one). Only
+// the active one is mounted; what they show lives above the layout (useCarte,
+// useSimulateur), so switching loses nothing. Arrow keys move between the tabs (roving
 // tabindex, selection follows the focus). agrandi: it has the room of the code too
 // (Disposition.jsx).
 export function PanneauBas({
+  onglets,
   onglet,
   onChoisir,
   agrandi,
   onAgrandir,
+  simulateur,
   console: laConsole,
   courbes,
   analyseur,
 }) {
-  const volets = { console: laConsole, courbes, analyseur };
+  const volets = { simulateur, console: laConsole, courbes, analyseur };
   const liste = useRef(null);
   const [outils, setOutils] = useState(null);
 
   function surTouche(e) {
-    const cible = ongletVise(e.key, ONGLETS_BAS.indexOf(onglet), ONGLETS_BAS.length);
+    const cible = ongletVise(e.key, onglets.indexOf(onglet), onglets.length);
     if (cible === null) return;
     e.preventDefault();
-    onChoisir(ONGLETS_BAS[cible]);
+    onChoisir(onglets[cible]);
     liste.current?.querySelectorAll('[role="tab"]')[cible]?.focus();
   }
 
@@ -63,7 +65,7 @@ export function PanneauBas({
           ref={liste}
           onKeyDown={surTouche}
         >
-          {ONGLETS_BAS.map((o) => (
+          {onglets.map((o) => (
             <button
               key={o}
               type="button"

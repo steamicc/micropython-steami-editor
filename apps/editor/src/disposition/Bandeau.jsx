@@ -48,11 +48,26 @@ const ICONES = {
       <line x1="1" y1="9.5" x2="19" y2="9.5" stroke="currentColor" strokeWidth="1.5" />
     </svg>
   ),
+  droite: (visible) => (
+    <svg width="20" height="16" viewBox="0 0 20 16" aria-hidden="true">
+      {CADRE}
+      <rect
+        x="12.75"
+        y="1.75"
+        width="5.5"
+        height="12.5"
+        rx="1"
+        fill={visible ? 'currentColor' : 'none'}
+      />
+      <line x1="12.5" y1="1" x2="12.5" y2="15" stroke="currentColor" strokeWidth="1.5" />
+    </svg>
+  ),
 };
 
 const BOUTONS = [
   { panneau: 'gauche', label: TEXTES.panneauGauche, titre: TEXTES.titreGauche },
   { panneau: 'bas', label: TEXTES.panneauBas, titre: TEXTES.titreBas },
+  { panneau: 'droite', label: TEXTES.panneauSimulateur, titre: TEXTES.panneauSimulateur },
 ];
 
 // The mark next to the name of the project, and what it says.
@@ -65,10 +80,12 @@ const NOTES = {
 export const idBascule = (panneau) => `bascule-${panneau}`;
 
 // The only bar above the panels: the project, the program, the board, the layout.
-// visibles: { gauche, bas }, what is on screen, whatever the preferences.
+// visibles: { gauche, bas, droite }, what is on screen, whatever the preferences.
+// avecDroite: the simulator has its place on the right; a tab at the bottom otherwise.
 // programme: Essayer, Arrêter, Envoyer, or null; carte, aide: the boxes that open.
 export function Bandeau({
   visibles,
+  avecDroite,
   onBasculer,
   projet,
   lectureSeule,
@@ -102,20 +119,22 @@ export function Bandeau({
       {carte}
       {aide}
       <div className="disposition-boutons" role="group" aria-label={TEXTES.disposition}>
-        {BOUTONS.map(({ panneau, label, titre }) => (
-          <button
-            key={panneau}
-            id={idBascule(panneau)}
-            type="button"
-            className="bouton-ico bouton-disposition"
-            aria-pressed={visibles[panneau]}
-            aria-label={label}
-            data-bulle={titre}
-            onClick={() => onBasculer(panneau)}
-          >
-            {ICONES[panneau](visibles[panneau])}
-          </button>
-        ))}
+        {BOUTONS.filter((b) => avecDroite || b.panneau !== 'droite').map(
+          ({ panneau, label, titre }) => (
+            <button
+              key={panneau}
+              id={idBascule(panneau)}
+              type="button"
+              className="bouton-ico bouton-disposition"
+              aria-pressed={visibles[panneau]}
+              aria-label={label}
+              data-bulle={titre}
+              onClick={() => onBasculer(panneau)}
+            >
+              {ICONES[panneau](visibles[panneau])}
+            </button>
+          ),
+        )}
       </div>
     </header>
   );

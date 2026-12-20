@@ -14,6 +14,8 @@ test('the information page is served on the second site', async ({ page }) => {
 
 test('the service answers /sante to the origin of the second site', async ({ page, baseURL }) => {
   await page.goto('/');
+  // A first visit loads the page a second time (src/simulateur/isolation.mjs).
+  await expect(page.getByRole('tab', { name: 'main.py' })).toBeVisible();
   const reponse = await page.evaluate(async (adresse) => {
     const r = await fetch(`${adresse}/sante`);
     return { ok: r.ok, partage: r.headers.get('X-Partage'), corps: await r.json() };

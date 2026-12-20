@@ -21,14 +21,22 @@ export function BoutonCarte({ inactif, absent, onClick, className, children, ...
   );
 }
 
-// absent: text that says why the board is out of reach, null when it is not.
-export function BoutonEssayer({ absent, inactif, onClick, className, children }) {
+// absent: text that says why the board is out of reach, null when it is not. titre: what
+// it does otherwise.
+export function BoutonEssayer({
+  absent,
+  inactif,
+  onClick,
+  className,
+  titre = TEXTES.essayerTitre,
+  children,
+}) {
   return (
     <BoutonCarte
       className={className}
       absent={Boolean(absent)}
       inactif={inactif}
-      title={absent ?? TEXTES.essayerTitre}
+      title={absent ?? titre}
       onClick={onClick}
     >
       {children}
@@ -56,22 +64,31 @@ export function BoutonArreter({ absent, inactif, onClick, seul = false }) {
   );
 }
 
-// Essayer, Arrêter and Envoyer, in the bar.
-export function BoutonsCarte({ absent, boutons, onEssayer, onArreter, onEnvoyer }) {
+// Essayer, Arrêter and Envoyer, in the bar. absent, boutons: for the board, where Envoyer
+// always goes. programme: { absent, essayer, arreter, titre, onEssayer, onArreter }, where
+// the two others act: the simulator or the board. children: the choice between both.
+export function BoutonsCarte({ absent, boutons, programme, onEnvoyer, children }) {
   return (
     <div className="actions-carte" role="group" aria-label={TEXTES.actionsCarte}>
+      {children}
       <BoutonEssayer
         className="bouton-principal bouton-icone"
-        absent={absent}
-        inactif={!boutons.essayer}
-        onClick={onEssayer}
+        absent={programme.absent}
+        inactif={!programme.essayer}
+        titre={programme.titre}
+        onClick={programme.onEssayer}
       >
         <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
           <path d="M3 2l9 5-9 5z" fill="currentColor" />
         </svg>
         {TEXTES.essayer}
       </BoutonEssayer>
-      <BoutonArreter absent={absent} inactif={!boutons.arreter} onClick={onArreter} seul />
+      <BoutonArreter
+        absent={programme.absent}
+        inactif={!programme.arreter}
+        onClick={programme.onArreter}
+        seul
+      />
       <BoutonCarte
         className="bouton-discret bouton-icone bouton-envoyer"
         absent={Boolean(absent)}

@@ -6,16 +6,22 @@
 // The state:
 // - prefs: what the student keeps (preferences.mjs);
 // - libres: { gauche, droite }, the side panels that have their room (places.mjs);
-// - dessus: the side panel opened over the code for lack of room, or null. Never
-//   stored; forgotten as soon as it has its room again, its preference decides then;
+// - dessus: 'gauche' when that panel is opened over the code for lack of room, or null.
+//   Never stored; forgotten as soon as it has its room again, its preference decides then;
+// - rouvrir: the next run in the simulator shows its tab, at the bottom of a narrow
+//   window: the student chose no other one since the page opened;
 // - agrandi: the bottom panel is asked for in the place of the code and of the side
 //   panels. Never stored; what shows something there ends it;
 // - focus: where the focus is to go, { cible, panneau }, or null. Another object each
 //   time it is asked for. cible: 'editeur', 'apercu', 'onglet' (the one of the file
 //   shown), 'dessus' (the panel over the code), 'bascule' (the button of panneau) or
 //   'perdu' (back in the page, only if it is nowhere).
+//
+// The right panel is the simulator. Without its room, it is the first tab of the bottom
+// panel instead, and never over the code.
 import { placer } from './places.mjs';
 import {
+  ONGLETS_BAS,
   basculer as basculerPref,
   choisirOnglet,
   choisirOngletGauche,
@@ -26,22 +32,36 @@ import {
 // stays folded, as it would cover what the address shows, and its preference does not
 // change.
 export function creerMiseEnPage({ prefs, libres, ongletGauche = null }) {
-  const etat = { prefs, libres, dessus: null, agrandi: false, focus: null };
+  const etat = { prefs, libres, dessus: null, agrandi: false, rouvrir: true, focus: null };
   if (!ongletGauche) return etat;
   const choisir = libres.gauche ? montrerOngletGauche : choisirOngletGauche;
   return { ...etat, prefs: choisir(prefs, ongletGauche) };
 }
 
-// What the page draws. places: see placer. visibles: the panels in view.
-export function vueDe({ prefs, libres, dessus, agrandi: voulu }) {
-  const agrandi = voulu && prefs.bas;
-  // Nothing on the right yet: the place of the simulator to come (places.mjs,
-  // Disposition.jsx). Its button and its shortcut come with it.
-  const places = { ...placer({ libres, prefs, dessus }), droite: 'masque' };
+const SIMULATEUR = 'simulateur';
+const ONGLETS_SANS_SIMULATEUR = ONGLETS_BAS.filter((onglet) => onglet !== SIMULATEUR);
+
+const ongletBasVu = ({ prefs, libres }) =>
+  libres.droite && prefs.ongletBas === SIMULATEUR ? 'console' : prefs.ongletBas;
+// The tab of the simulator is the one chosen at the bottom.
+const simulateurEnBas = (etat) => ongletBasVu(etat) === SIMULATEUR;
+
+// What the page draws. places: see placer. visibles: the panels in view. ongletsBas: the
+// tabs of the bottom panel, ongletBas: the one that shows.
+export function vueDe(etat) {
+  const { prefs, libres, dessus } = etat;
+  const agrandi = etat.agrandi && prefs.bas;
+  const places = placer({ libres, prefs, dessus });
   return {
     agrandi,
     places,
-    visibles: { gauche: !agrandi && places.gauche !== 'masque', bas: prefs.bas },
+    visibles: {
+      gauche: !agrandi && places.gauche !== 'masque',
+      bas: prefs.bas,
+      droite: !agrandi && places.droite !== 'masque',
+    },
+    ongletsBas: libres.droite ? ONGLETS_SANS_SIMULATEUR : ONGLETS_BAS,
+    ongletBas: ongletBasVu(etat),
   };
 }
 
@@ -59,8 +79,30 @@ export const agrandir = (etat, agrandi) => (agrandi === etat.agrandi ? etat : { 
 export const changerTailles = (etat, tailles) => ({ ...etat, prefs: { ...etat.prefs, tailles } });
 
 // The tabs, without showing their panel.
-export const choisirBas = (etat, onglet) =>
-  onglet === etat.prefs.ongletBas ? etat : { ...etat, prefs: choisirOnglet(etat.prefs, onglet) };
+const mettreEnBas = (etat, onglet) =>
+  onglet === ongletBasVu(etat) ? etat : { ...etat, prefs: choisirOnglet(etat.prefs, onglet) };
+export function choisirBas(etat, onglet) {
+  const suivant = mettreEnBas(etat, onglet);
+  // Only where the tab of the simulator could be chosen.
+  const tient = !etat.libres.droite && onglet !== SIMULATEUR;
+  return tient && etat.rouvrir ? { ...suivant, rouvrir: false } : suivant;
+}
+
+// For an error to read there.
+export function montrerConsole(etat) {
+  const rouvrir = etat.rouvrir || simulateurEnBas(etat);
+  const suivant = mettreEnBas(etat, 'console');
+  return rouvrir === etat.rouvrir ? suivant : { ...suivant, rouvrir };
+}
+
+// A run starts. cible: 'simulateur' or 'carte' (simulateur/cible.mjs). At the bottom of a
+// narrow window, the simulator shows for its own run, and leaves its place to the output
+// of the board.
+export function lancer(etat, cible) {
+  if (cible === 'carte') return simulateurEnBas(etat) ? montrerConsole(etat) : etat;
+  return etat.rouvrir && !etat.libres.droite ? mettreEnBas(etat, SIMULATEUR) : etat;
+}
+
 export const choisirGauche = (etat, onglet) =>
   onglet === etat.prefs.ongletGauche
     ? etat
@@ -74,6 +116,10 @@ export const fermerDessus = (etat, cible, panneau = etat.dessus) =>
 // panel to show. focus: false when the panel puts it somewhere itself.
 export function montrer(etat, panneau, { onglet = null, focus = true } = {}) {
   const suivant = { ...(onglet ? choisirGauche(etat, onglet) : etat), agrandi: false };
+  if (panneau === 'droite' && !suivant.libres.droite) {
+    const prefs = { ...choisirOnglet(suivant.prefs, SIMULATEUR), bas: true };
+    return { ...suivant, prefs };
+  }
   if (suivant.libres[panneau]) {
     const montre = { ...suivant, prefs: { ...suivant.prefs, [panneau]: true } };
     return fermerDessus(montre, 'bascule', panneau);
@@ -81,9 +127,8 @@ export function montrer(etat, panneau, { onglet = null, focus = true } = {}) {
   return { ...suivant, dessus: panneau, focus: focus ? { cible: 'dessus' } : suivant.focus };
 }
 
-// From a button of the header or a shortcut. Without its room, the panel opens over the
-// code and the preference does not change. The left panel beside the code takes the
-// place of the right one over it.
+// From a button of the header or a shortcut. Without its room, the left panel opens over
+// the code and the preference does not change.
 export function basculer(etat, panneau) {
   // Hidden by the enlarged panel: asked for, it shows.
   if (vueDe(etat).agrandi && panneau !== 'bas') return montrer(etat, panneau);

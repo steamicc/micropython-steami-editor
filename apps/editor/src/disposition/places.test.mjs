@@ -27,17 +27,13 @@ test('the right panel goes first, then the left one', () => {
   assert.deepEqual(places(320), ['masque', 'masque']);
 });
 
-test('a panel without room opens over the code, whatever the preference', () => {
+test('the left panel without room opens over the code, whatever the preference', () => {
   for (const prefs of [{}, { gauche: false, droite: false }]) {
     assert.deepEqual(places(700, prefs, 'gauche'), ['dessus', 'masque']);
-    assert.deepEqual(places(700, prefs, 'droite'), ['masque', 'dessus']);
   }
-  assert.deepEqual(places(1000, {}, 'droite'), ['cote', 'dessus']);
 });
 
-test('a panel that has its room again follows the preference', () => {
-  assert.deepEqual(places(1280, {}, 'droite'), ['cote', 'cote']);
-  assert.deepEqual(places(1280, { droite: false }, 'droite'), ['cote', 'masque']);
+test('the left panel that has its room again follows the preference', () => {
   assert.deepEqual(places(1000, { gauche: false }, 'gauche'), ['masque', 'masque']);
 });
 
