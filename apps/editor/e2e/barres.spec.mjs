@@ -260,6 +260,26 @@ test('700 px: a file of the board opened closes the panel', async ({ page }) => 
   await expect(code(page)).toBeFocused();
 });
 
+test('left for « Préparer les cartes » while a file of the board is read: the project stays', async ({
+  page,
+}) => {
+  await installerFausseCarte(page, { fichiers: { 'mesures.csv': '1;2' }, dureeLecture: 800 });
+  await ouvrir(page, 1280);
+  await bouton(page, TEXTES.carteLire).click();
+  const fichier = bouton(page, TEXTES.carteNom.ouvrir('mesures.csv'));
+  await fichier.click();
+  await expect.poll(() => page.evaluate(() => window.__carte.journal.lectures.length)).toBe(1);
+  await page.evaluate(() => {
+    window.location.hash = '#preparer';
+  });
+  await expect(page.getByRole('heading', { name: 'Préparer les cartes' })).toBeVisible();
+  await page.getByRole('link', { name: 'Retour à l’éditeur' }).click();
+  // The reading has ended.
+  await expect(fichier).toBeEnabled();
+  await expect(onglet(page, 'main.py')).toBeVisible();
+  await expect(onglet(page, 'mesures.csv')).toHaveCount(0);
+});
+
 test('700 px: what the board answers to the panel shows in the panel', async ({ page }) => {
   test.slow(); // the sequence waits for a board that never answers
   await installerFausseCarte(page, { muette: true });

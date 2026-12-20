@@ -1,4 +1,4 @@
-import { useEffect, useImperativeHandle, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { BoutonIcone } from '../interface/Icone.jsx';
 import { TEXTES } from '../textes/fr.mjs';
 import {
@@ -254,116 +254,46 @@ function DialogueQuitter({ onTelecharger, onQuitter, onContinuer, onAnnuler }) {
   );
 }
 
-// New, Open, Save and Share, with the list of the projects of the browser.
-// A change of project never overwrites the current one: the controller opens
-// another project, and refuses ('bloque') to leave one whose work is not saved
-// until the student has chosen. ref.ouvrir({ nom, fichiers }, apres) opens a
-// new project made elsewhere (a file of the board, an example, a shared copy) by the
-// same way: { siEchec, siAnnule } tell that it did not, an aborted `signal` gives it up.
-// ref.rouvrir(id, apres) opens one of the browser.
+// A click while another project opens does nothing: it lasts a moment.
+const SANS_MESSAGE = { siOccupe() {} };
+
+// New, Open, Save and Share, with the list of the projects of the browser and the
+// question about work that is not saved. changement: the one of changement.mjs.
 export function ActionsProjet({
   projet,
-  ouvrirProjet,
-  creerEtOuvrir,
+  changement,
   listerProjets,
   supprimerProjet,
   onAvis,
   onAjouterDonnees,
-  ref,
 }) {
   const [liste, setListe] = useState(false);
-  const [quitter, setQuitter] = useState(null); // { action, apres, suites }
   const [partageOuvert, setPartageOuvert] = useState(false);
-
-  const echouer = () => onAvis({ texte: TEXTES.operationEchouee, erreur: true });
-
-  // suites: { siOccupe, siAnnule, siEchec, signal }.
-  async function changer(action, apres, suites = {}) {
-    const { siOccupe, siEchec = echouer, signal } = suites;
-    try {
-      const resultat = await action({});
-      if (resultat === 'bloque') {
-        if (!signal?.aborted) setQuitter({ action, apres, suites });
-        return;
-      }
-      if (resultat === 'absent') onAvis({ texte: TEXTES.projetIntrouvable, erreur: true });
-      else if (resultat === 'occupe') siOccupe?.();
-      else if (resultat === 'ok') apres?.();
-    } catch {
-      siEchec();
-    }
-  }
-
-  // The question goes with what it was asked for (another link came meanwhile).
-  const signalQuitter = quitter?.suites.signal;
-  useEffect(() => {
-    if (!signalQuitter) return undefined;
-    const oublier = () => setQuitter(null);
-    signalQuitter.addEventListener('abort', oublier);
-    return () => signalQuitter.removeEventListener('abort', oublier);
-  }, [signalQuitter]);
+  const question = useSyncExternalStore(changement.abonner, changement.getEtat);
 
   // A link pasted in the address bar of an open tab only changes the fragment:
   // it goes the same way as at load, and opens a new project.
-  const dernier = useRef(null);
-  useEffect(() => {
-    dernier.current = { changer, onAvis, creerEtOuvrir, ouvrirProjet };
-  });
-  useImperativeHandle(
-    ref,
-    () => ({
-      ouvrir(nouveau, apres, { signal, siAnnule, siEchec } = {}) {
-        const { changer: aller, onAvis: dire, creerEtOuvrir: creer } = dernier.current;
-        const echec = siEchec ?? (() => dire({ texte: TEXTES.operationEchouee, erreur: true }));
-        return aller((options) => (signal?.aborted ? 'perime' : creer(nouveau, options)), apres, {
-          siOccupe: echec,
-          siEchec: echec,
-          siAnnule,
-          signal,
-        });
-      },
-      rouvrir(id, apres) {
-        const { changer: aller, onAvis: dire, ouvrirProjet: ouvrir } = dernier.current;
-        return aller((options) => ouvrir(id, options), apres, {
-          siOccupe: () => dire({ texte: TEXTES.operationEchouee, erreur: true }),
-        });
-      },
-    }),
-    [],
-  );
   useEffect(() => {
     async function surLien() {
       const lien = await lireLienDeAdresse();
       if (!lien) return;
-      const { changer: aller, onAvis: dire, creerEtOuvrir: creer } = dernier.current;
-      if (lien.erreur) dire({ texte: lien.erreur, erreur: true });
-      else {
-        const apres = lien.ignores?.length
-          ? () => dire({ texte: TEXTES.lienIgnores(lien.ignores), persistant: true })
-          : undefined;
-        aller((options) => creer(lien.projet, options), apres, {
-          // The fragment is already gone from the address: say so, do not lose the link silently.
-          siOccupe: () => dire({ texte: TEXTES.lienNonOuvert, erreur: true }),
-          siAnnule: () => dire({ texte: TEXTES.lienAnnule }),
-        });
+      if (lien.erreur) {
+        onAvis({ texte: lien.erreur, erreur: true });
+        return;
       }
+      changement.creer(lien.projet, {
+        apres() {
+          if (lien.ignores?.length)
+            onAvis({ texte: TEXTES.lienIgnores(lien.ignores), persistant: true });
+        },
+        // The fragment is already gone from the address: say so, do not lose the link silently.
+        siOccupe: () => onAvis({ texte: TEXTES.lienNonOuvert, erreur: true }),
+        siAnnule: () => onAvis({ texte: TEXTES.lienAnnule }),
+      });
     }
     window.addEventListener('hashchange', surLien);
     return () => window.removeEventListener('hashchange', surLien);
-  }, []);
-
-  async function quitterVraiment() {
-    const { action, apres, suites } = quitter;
-    const { siOccupe, siEchec = echouer } = suites;
-    setQuitter(null);
-    try {
-      const resultat = await action({ quitterSansEnregistrer: true });
-      if (resultat === 'ok') apres?.();
-      else if (resultat === 'occupe') siOccupe?.();
-    } catch {
-      siEchec();
-    }
-  }
+  }, [changement, onAvis]);
 
   // A data file is added to the current project, like a file made with
   // « Ajouter un fichier »: the project checks the name, the duplicates and the count.
@@ -403,13 +333,16 @@ export function ActionsProjet({
       return;
     }
     setListe(false);
-    changer(
-      (options) => creerEtOuvrir({ nom: lu.nom, fichiers: lu.fichiers }, options),
-      () => {
-        if (lu.ignores.length > 0) {
-          // It says what was left out: it stays until it is closed.
-          onAvis({ texte: TEXTES.entreesIgnorees(lu.ignores), persistant: true });
-        }
+    changement.creer(
+      { nom: lu.nom, fichiers: lu.fichiers },
+      {
+        ...SANS_MESSAGE,
+        apres() {
+          if (lu.ignores.length > 0) {
+            // It says what was left out: it stays until it is closed.
+            onAvis({ texte: TEXTES.entreesIgnorees(lu.ignores), persistant: true });
+          }
+        },
       },
     );
   }
@@ -453,7 +386,7 @@ export function ActionsProjet({
           nom={TEXTES.nouveau}
           bulle={TEXTES.nouveauBulle}
           disabled={sansProjet}
-          onClick={() => changer((options) => creerEtOuvrir(undefined, options))}
+          onClick={() => changement.creer(undefined, SANS_MESSAGE)}
         />
         <BoutonIcone
           icone="ouvrir"
@@ -484,7 +417,7 @@ export function ActionsProjet({
           onFichier={ouvrirDepuisFichier}
           onChoisir={(id) => {
             setListe(false);
-            if (id !== projet?.id) changer((options) => ouvrirProjet(id, options));
+            if (id !== projet?.id) changement.ouvrir(id, SANS_MESSAGE);
           }}
           onFermer={() => setListe(false)}
         />
@@ -497,15 +430,12 @@ export function ActionsProjet({
           onFermer={() => setPartageOuvert(false)}
         />
       )}
-      {quitter && (
+      {question && (
         <DialogueQuitter
           onTelecharger={() => telecharger(projet)}
-          onContinuer={quitterVraiment}
-          onQuitter={quitterVraiment}
-          onAnnuler={() => {
-            quitter.suites.siAnnule?.();
-            setQuitter(null);
-          }}
+          onContinuer={changement.quitter}
+          onQuitter={changement.quitter}
+          onAnnuler={changement.rester}
         />
       )}
     </>

@@ -7,9 +7,9 @@ import { creerClient } from './service.mjs';
 
 const client = __PARTAGE__ ? creerClient({ adresse: __PARTAGE__.adresse }) : null;
 
-// pret: a project is on screen, so that another one can be opened. actionsProjet:
-// the ref of ActionsProjet. onAvis: shows a message (null: none).
-export function useOuverture({ pret, actionsProjet, onAvis }) {
+// pret: a project is on screen, so that another one can be opened. changement:
+// the one of changement.mjs. onAvis: shows a message (null: none).
+export function useOuverture({ pret, changement, onAvis }) {
   const [ouverture] = useState(() => creerOuverture({ client }));
   const etat = useSyncExternalStore(ouverture.abonner, ouverture.getEtat);
 
@@ -34,9 +34,9 @@ export function useOuverture({ pret, actionsProjet, onAvis }) {
         if (reussi() && ignores.length)
           onAvis({ texte: TEXTES.lienIgnores(ignores), persistant: true });
       };
-      actionsProjet.current.ouvrir(projet, apres, { signal, siAnnule: annule, siEchec: echoue });
+      changement.creer(projet, { apres, signal, siAnnule: annule, siEchec: echoue });
     });
-  }, [ouverture, etat, pret, actionsProjet, onAvis]);
+  }, [ouverture, etat, pret, changement, onAvis]);
 
   const vu = avisOuverture(etat);
   const enErreur = etat?.phase === 'erreur';
