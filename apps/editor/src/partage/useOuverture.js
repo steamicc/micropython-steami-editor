@@ -1,5 +1,6 @@
-// React side of the opening of a short link (ouverture.mjs): the events of the
-// page, and the message shown under the header.
+// React side of the opening of a share link in an editor already there: the short one
+// (ouverture.mjs), with the message shown under the header, and the long one. The long
+// link the tab starts with is for useProjet.
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { TEXTES } from '../textes/fr.mjs';
 import { avisOuverture, creerOuverture } from './ouverture.mjs';
@@ -7,9 +8,9 @@ import { creerClient } from './service.mjs';
 
 const client = __PARTAGE__ ? creerClient({ adresse: __PARTAGE__.adresse }) : null;
 
-// pret: a project is on screen, so that another one can be opened. changement:
+// adresse: the one of adresse.mjs. pret: a project is on screen, so that another one can be opened. changement:
 // the one of changement.mjs. onAvis: shows a message (null: none).
-export function useOuverture({ pret, changement, onAvis }) {
+export function useOuverture({ adresse, pret, changement, onAvis }) {
   const [ouverture] = useState(() => creerOuverture({ client }));
   const etat = useSyncExternalStore(ouverture.abonner, ouverture.getEtat);
 
@@ -19,12 +20,37 @@ export function useOuverture({ pret, changement, onAvis }) {
       if (ouverture.suivre()) onAvis(null);
     };
     suivre();
-    window.addEventListener('hashchange', suivre);
+    const partir = adresse.abonner(suivre);
     return () => {
-      window.removeEventListener('hashchange', suivre);
+      partir();
       ouverture.arreter();
     };
-  }, [ouverture, onAvis]);
+  }, [adresse, ouverture, onAvis]);
+
+  // The long link: pasted in the address bar, here or on « Préparer les cartes ». It
+  // waits in the address until a project is on screen, then opens a new one.
+  useEffect(() => {
+    if (!pret) return undefined;
+    async function ouvrirLong() {
+      const lien = await adresse.prendreLien();
+      if (!lien) return;
+      if (lien.erreur) {
+        onAvis({ texte: lien.erreur, erreur: true });
+        return;
+      }
+      changement.creer(lien.projet, {
+        apres() {
+          if (lien.ignores.length)
+            onAvis({ texte: TEXTES.lienIgnores(lien.ignores), persistant: true });
+        },
+        // The fragment is already gone from the address: say so, do not lose the link silently.
+        siOccupe: () => onAvis({ texte: TEXTES.lienNonOuvert, erreur: true }),
+        siAnnule: () => onAvis({ texte: TEXTES.lienAnnule }),
+      });
+    }
+    ouvrirLong();
+    return adresse.abonner(ouvrirLong);
+  }, [adresse, pret, changement, onAvis]);
 
   useEffect(() => {
     if (!pret || etat?.phase !== 'lue') return;

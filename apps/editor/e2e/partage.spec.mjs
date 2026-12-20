@@ -495,6 +495,20 @@ test('leaving a project that could not be saved asks first, and offers a file', 
   await expect(dialogue).toHaveCount(0);
   await expect(code(page)).toContainText('print("a ne pas perdre")');
 
+  // A link asks the same question, and says that it was not opened.
+  const lien = await encoderPartage({
+    nom: 'Du professeur',
+    fichiers: [{ nom: 'main.py', contenu: '' }],
+  });
+  await page.evaluate((fragment) => {
+    window.location.hash = fragment;
+  }, lien);
+  await dialogue.getByRole('button', { name: 'Annuler' }).click();
+  // The message about the saving comes first.
+  await page.getByRole('button', { name: TEXTES.fermerMessage }).click();
+  await expect(avis(page)).toContainText(TEXTES.lienAnnule);
+  await expect(code(page)).toContainText('print("a ne pas perdre")');
+
   await bouton(page, 'Nouveau').click();
   const [telechargement] = await Promise.all([
     page.waitForEvent('download'),
@@ -539,6 +553,61 @@ test('a link pasted in an open tab opens a new project, and the fragment goes aw
   await bouton(page, 'Ouvrir').click();
   await expect(lignes(page)).toHaveCount(2);
   await expect(lignes(page).filter({ hasText: 'Le mien' })).toHaveCount(1);
+});
+
+for (const vu of [true, false]) {
+  test(`a link pasted on « Préparer les cartes » opens, the editor ${vu ? 'already' : 'never'} shown`, async ({
+    page,
+  }) => {
+    if (vu) {
+      await ouvrirPage(page);
+      await renommer(page, 'Le mien');
+      await expect(page.locator('header')).toContainText('Enregistré');
+    }
+    await page.goto('/#preparer');
+    await expect(page.getByRole('heading', { name: 'Préparer les cartes' })).toBeVisible();
+    const lien = await encoderPartage({
+      nom: 'Du professeur',
+      fichiers: [{ nom: 'main.py', contenu: 'print("prof")\n' }],
+    });
+    await page.evaluate((fragment) => {
+      window.location.hash = fragment;
+    }, lien);
+    await expect(nomProjet(page)).toHaveText('Du professeur (partagé)');
+    await expect(code(page)).toContainText('print("prof")');
+    expect(new URL(page.url()).hash).toBe('');
+    await bouton(page, 'Ouvrir').click();
+    await expect(lignes(page)).toHaveCount(vu ? 2 : 1);
+  });
+}
+
+test('a link pasted while the last project loads waits for it, then opens', async ({ page }) => {
+  // The project shows only once its lock is answered.
+  await page.addInitScript(() => {
+    const demander = LockManager.prototype.request;
+    const permis = new Promise((resolve) => {
+      window.__permettre = resolve;
+    });
+    LockManager.prototype.request = async function (...args) {
+      await permis;
+      return demander.apply(this, args);
+    };
+  });
+  await page.goto('/');
+  await expect(bouton(page, 'Nouveau')).toBeDisabled();
+  const lien = await encoderPartage({
+    nom: 'Du professeur',
+    fichiers: [{ nom: 'main.py', contenu: 'print("prof")\n' }],
+  });
+  await page.evaluate((fragment) => {
+    window.location.hash = fragment;
+  }, lien);
+  // Past the event of the address, which comes a little later.
+  await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 100)));
+  await page.evaluate(() => window.__permettre());
+  await expect(nomProjet(page)).toHaveText('Du professeur (partagé)');
+  expect(new URL(page.url()).hash).toBe('');
+  await expect(avis(page)).toHaveCount(0);
 });
 
 test('an unreadable link pasted in an open tab says so and changes nothing', async ({ page }) => {

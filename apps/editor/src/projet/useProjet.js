@@ -3,22 +3,21 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { TEXTES } from '../textes/fr.mjs';
 import { creerControleur } from './controleur.mjs';
-import { lireLienDeAdresse } from './partage.mjs';
 
 export { DELAI_ENREGISTREMENT } from './controleur.mjs';
 
 // The share link of the address is read once, before anything else: it is
 // removed from the address at once, so it is kept for a second start.
 let lienDepart;
-function lienAuDemarrage() {
-  if (lienDepart === undefined) lienDepart = lireLienDeAdresse();
+function lienAuDemarrage(adresse) {
+  if (lienDepart === undefined) lienDepart = adresse.prendreLien();
   return lienDepart;
 }
 
-// actif: false while the tab has only shown #preparer, which neither opens the
+// adresse: the one of adresse.mjs. actif: false while the tab has only shown #preparer, which neither opens the
 // last project nor takes its lock (another tab may be editing it); once true,
 // it stays so.
-export function useProjet(actif = true) {
+export function useProjet(adresse, actif = true) {
   const [controleur] = useState(() =>
     creerControleur({
       suffixeCopie: TEXTES.suffixeCopie,
@@ -37,7 +36,7 @@ export function useProjet(actif = true) {
     if (!actif) return undefined;
     // A readable link opens a new project; an unreadable one is told, and the
     // last project opens as usual.
-    const lien = lienAuDemarrage();
+    const lien = lienAuDemarrage(adresse);
     controleur.demarrer({ lien: lien.then((r) => r?.projet ?? null) });
     lien.then((r) => {
       if (r?.erreur) setErreurLien(r.erreur);
@@ -46,7 +45,7 @@ export function useProjet(actif = true) {
     return () => {
       controleur.arreter();
     };
-  }, [controleur, actif]);
+  }, [controleur, adresse, actif]);
 
   useEffect(() => {
     if (!actif) return undefined;
