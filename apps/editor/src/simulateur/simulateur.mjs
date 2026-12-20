@@ -3,6 +3,7 @@
 // from those of the board. Without DOM: useSimulateur.js wires it to React.
 import { GARDE } from '../carte/suivi.mjs';
 import { TEXTES } from '../textes/fr.mjs';
+import { creerAnalyseur } from './analyseur.mjs';
 import { HAUTEUR, LARGEUR, creerMemoire } from './memoire.mjs';
 
 // Output given to the console and the curves at each frame, in characters: more would
@@ -48,7 +49,8 @@ function traceFinale(sortie) {
 // simulateur/ of the site. journal, courbes: those of the simulator (creerJournal,
 // creerCourbes). isolation: 'ok', 'cadre' (the page is in a frame) or 'refusee'; without
 // 'ok', nothing is ever loaded. planifier(fn): calls fn at the next frame.
-// delaiChargement: how long a loading may take, in ms.
+// delaiChargement: how long a loading may take, in ms. horloge, minuteur: those of the
+// logic analyser (analyseur.mjs).
 export function creerSimulateur({
   creerWorker,
   journal,
@@ -57,6 +59,8 @@ export function creerSimulateur({
   base,
   planifier = parImage,
   delaiChargement = DELAI_CHARGEMENT_MS,
+  horloge,
+  minuteur,
 }) {
   // Only an isolated page has SharedArrayBuffer.
   const memoire = isolation === 'ok' ? creerMemoire() : null;
@@ -86,6 +90,8 @@ export function creerSimulateur({
     version += 1;
     for (const fn of [...abonnes]) fn();
   }
+
+  const analyseur = creerAnalyseur({ horloge, minuteur, surChangement: publier });
 
   function oublierSortie() {
     recus = [];
@@ -225,6 +231,16 @@ export function creerSimulateur({
     terminer('erreur');
   }
 
+  // Stops the program at once, or cancels the one that waits for the engine.
+  function arreterProgramme() {
+    if (etat === 'execution') terminer('arret');
+    else if (demande) {
+      demande = null;
+      fin = 'arret';
+      publier();
+    }
+  }
+
   return {
     // 'absent', 'chargement', 'pret' or 'execution'.
     get etat() {
@@ -265,7 +281,7 @@ export function creerSimulateur({
       return led;
     },
     // Grows at each change that abonner() tells: all the above but the image and the LED,
-    // to look at once a frame; and the settings.
+    // to look at once a frame; the settings; and analyse.
     get version() {
       return version;
     },
@@ -281,9 +297,10 @@ export function creerSimulateur({
       charger();
       publier();
     },
-    // Runs a project, in place of the program that runs.
+    // Runs a project, in place of the program or of the capture that runs.
     executer(projet) {
       if (!memoire) return;
+      analyseur.annuler();
       demande = { fichiers: projet.fichiers.map(({ nom, contenu }) => ({ nom, contenu })) };
       lancement = Object.freeze({
         projet: projet.id,
@@ -300,14 +317,10 @@ export function creerSimulateur({
       else charger();
       publier();
     },
-    // Stops the program at once, or cancels the one that waits for the engine.
+    // Stops what runs: a program, or a capture.
     arreter() {
-      if (etat === 'execution') terminer('arret');
-      else if (demande) {
-        demande = null;
-        fin = 'arret';
-        publier();
-      }
+      analyseur.annuler();
+      arreterProgramme();
     },
     // Empties the console, not the curves.
     effacer() {
@@ -316,9 +329,27 @@ export function creerSimulateur({
       publier();
     },
 
+    // The logic analyser: { capture, enCours, ancienne, erreur }, see analyseur.mjs.
+    get analyse() {
+      return analyseur.etat;
+    },
+    // A capture takes the place of the program that runs.
+    capturer(reglages) {
+      if (!memoire || analyseur.etat.enCours) return;
+      arreterProgramme();
+      analyseur.capturer(reglages);
+    },
+    annulerCapture: analyseur.annuler,
+
     // nom: one of BOUTONS (memoire.mjs).
-    appuyer: (nom) => memoire?.appuyer(nom),
-    relacher: (nom) => memoire?.relacher(nom),
+    appuyer(nom) {
+      memoire?.appuyer(nom);
+      analyseur.changer(nom, true);
+    },
+    relacher(nom) {
+      memoire?.relacher(nom);
+      analyseur.changer(nom, false);
+    },
     // capteur: 'temperature' (°C), 'humidite' (%) or 'pression' (hPa). Kept from one
     // program to the next. undefined in a page that is not isolated.
     regler(capteur, valeur) {

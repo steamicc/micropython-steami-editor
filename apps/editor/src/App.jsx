@@ -126,12 +126,21 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
   // The duration and the pause of the curves outlive their tab.
   const [dureeCourbes, setDureeCourbes] = useState(DUREE_DEFAUT);
   const [pausesCourbes, setPausesCourbes] = useState({ simulateur: null, carte: null });
-  // So do the settings of the logic analyser (its capture is in useCarte).
+  // So do the settings of the logic analyser (its captures are in useCarte and in
+  // useSimulateur). In the simulator, where only the buttons are observed: 2 s from a press.
   const [reglagesAnalyseur, setReglagesAnalyseur] = useState({
-    broches: ['P1'],
-    frequence: FREQUENCE_DEFAUT,
-    echantillons: ECHANTILLONS_DEFAUT,
-    declenchement: null,
+    carte: {
+      broches: ['P1'],
+      frequence: FREQUENCE_DEFAUT,
+      echantillons: ECHANTILLONS_DEFAUT,
+      declenchement: null,
+    },
+    simulateur: {
+      broches: ['P5'],
+      frequence: 1000,
+      echantillons: 2000,
+      declenchement: { broche: 'P5', niveau: 0 },
+    },
   });
   // And the Exemples tab: its search, its open groups, the example shown.
   const exemples = useExemples(visibles.gauche && prefs.ongletGauche === 'exemples', demande);
@@ -637,6 +646,23 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
         onArreter: liaison.arreter,
       };
 
+  // What the logic analyser observes.
+  const analyseurVu = simule
+    ? {
+        simule: true,
+        analyseur: { ...simulateur.analyse, capturer: simulateur.capturer },
+        onAnnuler: simulateur.annulerCapture,
+        possible: true,
+        programme: simulateur.arretPossible,
+        carteCachee: !visibles.droite,
+      }
+    : {
+        analyseur: liaison.analyseur,
+        onAnnuler: liaison.arretPossible ? liaison.arreter : null,
+        possible: boutons.fichiers,
+        programme,
+      };
+
   // A function that the simulator does not have: the way to the board. As for the link to
   // the line: while the project of the error is on screen, even if its code has changed,
   // or its example. The board runs what is on screen, as « Essayer » does.
@@ -973,12 +999,12 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
               }
               analyseur={
                 <Analyseur
-                  analyseur={liaison.analyseur}
-                  onAnnuler={liaison.arretPossible ? liaison.arreter : null}
-                  possible={boutons.fichiers}
-                  programme={programme}
-                  reglages={reglagesAnalyseur}
-                  onReglages={setReglagesAnalyseur}
+                  key={cible}
+                  {...analyseurVu}
+                  reglages={reglagesAnalyseur[cible]}
+                  onReglages={(reglages) =>
+                    setReglagesAnalyseur((tous) => ({ ...tous, [cible]: reglages }))
+                  }
                   nomProjet={projet?.nom ?? ''}
                 />
               }
