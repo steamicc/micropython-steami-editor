@@ -1,10 +1,14 @@
 // The actions on the board other than "Essayer": sending the project, and the
-// files of the board. They go through the same sequence of the package
-// (connection, program stopped, MicroPython looked for, installed if needed,
-// reset): only its last step, the run of the code, is replaced by the work to
-// do. So the session allows one action at a time, whatever it is.
+// files of the board. The package takes the board in hand as for a run (connection,
+// program stopped, MicroPython looked for, installed if needed, reset), then does
+// the work given (travaillerSurCarte). So the session allows one action at a time,
+// whatever it is.
 import { messageFrancais } from '@steamicc/board-connection/carte-logique';
-import { essayer, traduireMessageCarte } from '@steamicc/board-connection/deroulement';
+import {
+  finirProgramme,
+  traduireMessageCarte,
+  travaillerSurCarte,
+} from '@steamicc/board-connection/deroulement';
 import { ErreurDelai } from '@steamicc/board-connection/repl';
 import { TEXTES } from '../textes/fr.mjs';
 import {
@@ -35,20 +39,23 @@ export async function relireListe({ repl, changer }, apres) {
   }
 }
 
+// What to say of a send given up before any file of the project. bibliotheques: some
+// were written before.
+const texteAnnule = (bibliotheques) =>
+  bibliotheques ? TEXTES.envoiAnnuleProjet : TEXTES.envoiAnnule;
+
 // type: 'envoi', 'liste', 'lecture', 'suppression' or 'capture'.
 // travail({ repl, jeton, changer, dire, noter, remplace, continuer, texteAnnule }) gives
 // { message } or { erreur }, shown at the end; { programme } when a program was
-// followed (see redemarrerEtSuivre); { boucle } when it restarts in a loop; nothing when it was stopped. An error it
-// throws is shown.
+// followed (see redemarrerEtSuivre); { boucle } when it restarts in a loop; nothing
+// when it was stopped. An error it throws is shown.
 // installer: offers to install MicroPython when it is missing or too old. The
 // files of an older one can be read without it, and must be, to save them.
 // projet: the one that is sent; the libraries it imports are installed first.
-// texteAnnule(): what to say of a send given up before any file of the project.
 // Gives { fin, valeur }, valeur being the one of travail.
 export async function lancerTache(
   { type, travail, projet = null, installer = false, vider = false },
   dependances,
-  lancer = essayer,
 ) {
   const { carte, session } = dependances;
   if (type === 'envoi' && vientDeDemarrer(session.etat)) {
@@ -67,94 +74,57 @@ export async function lancerTache(
   }
   let jeton = null;
   let valeur = null;
-  let sansReponse = false;
-  let bibliothequesEcrites = false;
-  const texteAnnule = () => (bibliothequesEcrites ? TEXTES.envoiAnnuleProjet : TEXTES.envoiAnnule);
 
-  async function executer(repl) {
-    const changer = (partie) => session.changer(jeton, partie);
-    const remplace = () => session.jeton !== jeton;
-    let fin;
-    try {
-      fin = await travail({
-        repl,
-        jeton,
-        changer,
-        dire: (message) => changer({ message }),
-        noter: (partie) => changer({ tache: { ...session.etat.tache, ...partie } }),
-        remplace,
-        continuer: () => !remplace() && !session.arretDemande(jeton),
-        texteAnnule,
-      });
-    } catch (err) {
-      if (err?.name === 'ArretDemande') return { erreur: null, arrete: true };
-      throw err; // essayer() shows it
-    }
-    if (fin?.boucle) {
-      changer({ etape: 'fini', message: null, erreur: null });
-      return { erreur: null, arrete: true };
-    }
-    if (fin?.programme) return { erreur: fin.programme.erreur, arrete: false };
-    if (fin) {
+  async function faire({ repl, changer, remplace, stoppe, installees }) {
+    changer({ etape: 'programme' });
+    const fin = await travail({
+      repl,
+      jeton,
+      changer,
+      dire: (message) => changer({ message }),
+      noter: (partie) => changer({ tache: { ...session.etat.tache, ...partie } }),
+      remplace,
+      continuer: () => !stoppe(),
+      texteAnnule: () => texteAnnule(installees),
+    });
+    if (fin?.programme) return finirProgramme({ ...fin.programme, arrete: false }, changer);
+    if (fin?.boucle) changer({ etape: 'fini', message: null, erreur: null });
+    else if (fin) {
       // Stopped or lost meanwhile: nobody waits for it any more.
-      if (!remplace() && !session.arretDemande(jeton)) valeur = fin.valeur ?? null;
+      if (!stoppe()) valeur = fin.valeur ?? null;
       changer({ etape: 'fini', message: fin.message ?? null, erreur: fin.erreur ?? null });
       // The board was reset before, and no program ran since.
       if (!remplace() && !fin.erreur) session.retenir({ programmeLance: false });
     }
     // "Stopped": the state is already the right one.
-    return { erreur: null, arrete: true };
+    return { fin: 'arrete' };
   }
 
-  const sessionTache = Object.create(session, {
-    commencer: {
-      value(id) {
-        jeton = session.commencer(id, { tache: { type, programme: false }, vider });
-        if (projet) session.retenir({ projet: { id: projet.id, nom: projet.nom } });
-        return jeton;
-      },
-    },
-    obtenirRepl: {
-      value(creer) {
-        const repl = session.obtenirRepl(creer);
-        const facade = {
-          ...repl,
-          // travail has the REPL itself: only the libraries are written by this one.
-          ecrireFichier(...args) {
-            bibliothequesEcrites = true;
-            return repl.ecrireFichier(...args);
-          },
-          executer: () => executer(repl),
-        };
-        // "dev" is never out of date.
-        if (!installer) facade.lireVersion = async () => 'dev';
-        return facade;
-      },
-    },
-  });
   const { bloc, dependances: avec } = projet
     ? avecBibliotheques(projet, dependances)
     : { bloc: {}, dependances };
-  const { fin } = await lancer(
-    { id: ID_EDITEUR, code: '', ...bloc },
+  const { fin } = await travaillerSurCarte(
     {
-      ...sansAttente(avec),
-      session: sessionTache,
-      demander: installer
-        ? dependances.demander
-        : async () => {
-            sansReponse = true;
-            return 'non';
-          },
+      id: ID_EDITEUR,
+      ...bloc,
+      installer,
+      debut: { tache: { type, programme: false }, vider },
+      surDebut(j) {
+        jeton = j;
+        if (projet) session.retenir({ projet: { id: projet.id, nom: projet.nom } });
+      },
     },
+    sansAttente(avec),
+    faire,
   );
   // Arrêter during the install of the libraries (arreterEssai lets the file on its
   // way end): the package leaves what to show to the one that stopped it.
   if (fin === 'arrete' && session.etat.etape === 'dependances') {
-    session.changer(jeton, { etape: 'fini', message: texteAnnule(), erreur: null });
+    const message = texteAnnule(!session.etat.telechargement);
+    session.changer(jeton, { etape: 'fini', message, erreur: null });
   }
   // Its message speaks of a run.
   if (fin === 'prise' && type === 'envoi') session.changer(jeton, { erreur: TEXTES.envoiPrise });
-  if (sansReponse) session.changer(jeton, { erreur: texteSansReponse(session) });
+  if (fin === 'muette') session.changer(jeton, { erreur: texteSansReponse(session) });
   return { fin, valeur };
 }

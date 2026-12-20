@@ -20,7 +20,8 @@ re-exports all of them.
   host words in `etapesDaplink(libelles)`: `telecharger`, `derniereEtape`, `depannage`.
 - `resynchro`: recovery of a DAPLink that lost sync with the host.
 - `repl`: the MicroPython raw REPL over the serial port.
-- `deroulement`: the "try on the board" sequence for MicroPython (firmware check, install, run, stop).
+- `deroulement`: the "try on the board" sequence for MicroPython (firmware check, install, run, stop),
+  and the same start for another work on the board (see below).
 - `dependances`: installs the libraries a program needs in `/flash/lib` (see below).
 - `micropython-logique`: pure decisions for MicroPython (firmware version, update texts).
 - `pile-radio`, `pile-radio-operateur`, `pile-radio-logique`: the radio stack check and install
@@ -131,6 +132,43 @@ time limit of its own requests.
 
 `installerDependances(repl, dependances, { surEtape, surEcriture, continuer, libre })` (module `dependances`) does the
 same alone and resolves to `'a-jour'`, `'installees'` or `'arrete'`.
+
+## Another work on the board
+
+`essayer(...)` takes the board in hand, then runs a program. `travaillerSurCarte(options, deps, travail)`
+takes it in hand the same way (connection, running program stopped, MicroPython looked for and
+installed if needed, reset, libraries), then does the work of the host, which finds the board at rest:
+
+```js
+const travail = async ({ repl, changer, stoppe, libre, finirPrise }) => {
+  changer({ etape: 'programme' });
+  for (const { chemin, contenu } of fichiers) {
+    if (stoppe()) return { fin: 'arrete' };
+    if (!libre()) return finirPrise();
+    await repl.ecrireFichier(chemin, contenu, { libre });
+  }
+  changer({ etape: 'fini', message: 'Fichiers envoyés.' });
+  return { fin: 'envoyes' };
+};
+const resultat = await travaillerSurCarte({ id: 'page#1' }, deps, travail);
+```
+
+It resolves to what `travail` gives, or to `{ fin, raison }` when the board could not be taken, with
+the ends of `essayer`. One action at a time, as for a run. Options, besides `id`, `confirmation` and
+`dependances` of `essayer`:
+
+- `installer: false`: for a work that any MicroPython can do. It is never installed and its version is
+  not read; a board where MicroPython is not found ends with `{ fin: 'muette' }`, with no text: the host says it;
+- `debut`: given to `session.commencer(id, debut)`, for a host with its own session;
+- `surDebut(jeton)`: called once the action has really started (it may be refused before, or wait for
+  its confirmation).
+
+`travail` receives `{ repl, jeton, changer, remplace, stoppe, libre, finirPrise, installees }`.
+`changer(part)` updates the state shown. Nothing may be sent any more once `stoppe()` is true (the Stop
+button, or another action: `remplace()`). When `libre()` is false, another action of the page holds the
+board: `return finirPrise()`. `installees` is true when libraries were just written. An error it throws
+is shown, except after a stop. `finirProgramme({ erreur, arrete }, changer)` shows the end of a program
+it followed, as `essayer` does.
 
 ## Radio stack
 
