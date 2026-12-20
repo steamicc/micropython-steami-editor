@@ -12,6 +12,7 @@ import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { noeuds } from '../src/reference/programme.mjs';
 import { analyserTexte } from '../src/reference/portee.mjs';
+import { charger, lancerDansWorker } from '../src/simulateur/banc.mjs';
 import {
   METHODES_NON_SIMULEES,
   NON_SIMULES,
@@ -197,11 +198,10 @@ export function rapport(resultats) {
 
 // --- The runs ----------------------------------------------------------------------
 
-async function executer(lancerDansWorker, fichiers) {
-  const projet = Object.fromEntries(fichiers.map(({ nom, contenu }) => [nom, contenu]));
+async function executer(fichiers) {
   let banc;
   try {
-    banc = await lancerDansWorker(projet);
+    banc = await lancerDansWorker(fichiers);
   } catch (err) {
     return { raison: null, texte: '', panne: String(err?.message ?? err) };
   }
@@ -228,8 +228,6 @@ function lireOptions(args) {
 
 async function principal() {
   const { debuts, processus } = lireOptions(process.argv.slice(2));
-  // Here: banc.mjs ends the process without public/simulateur/, which the tests do not have.
-  const { charger, lancerDansWorker } = await import('../src/simulateur/banc.mjs');
   const lire = async (chemin) =>
     JSON.parse(await readFile(new URL(`exemples/${chemin}.json`, PUBLIC), 'utf8'));
   const machine = nonSimulesDeMachine((await charger()).fichiers['/lib/machine.py']);
@@ -250,7 +248,7 @@ async function principal() {
     const { fichiers } = await lire(id);
     const noms = fonctionsManquantes(fichiers, machine);
     if (noms.length > 0) return { id, verdict: 'manque', noms };
-    const { nom, ...verdict } = juger(id, await executer(lancerDansWorker, fichiers));
+    const { nom, ...verdict } = juger(id, await executer(fichiers));
     return { id, ...verdict, ...(nom && { noms: [nom] }) };
   }
   const file = choisis.map((exemple, i) => ({ exemple, i }));

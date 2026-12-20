@@ -1,32 +1,37 @@
-// The bench of the *.essai.mjs tests: the real engine and the real library, which
-// scripts/simulateur.mjs puts in public/simulateur/ (npm run test:simulateur).
+// The simulator under Node, for the *.essai.mjs tests and for the trial of the examples
+// (scripts/essai-simulateur.mjs): the real engine and the real library, which
+// scripts/simulateur.mjs puts in public/simulateur/.
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { Worker } from 'node:worker_threads';
+import { FICHIER_PRINCIPAL } from '../projet/projet.mjs';
 import { coteMoteur, creerMemoire } from './memoire.mjs';
 import { creerMoteur } from './moteur.mjs';
 
 const DOSSIER = new URL('../../public/simulateur/', import.meta.url);
 
-if (!existsSync(new URL('lib.json', DOSSIER))) {
-  console.error(
-    'apps/editor/public/simulateur/ is missing: run "node scripts/simulateur.mjs" in apps/editor (with SIMULATEUR_LIB=<zip> for local sources), or build the editor.',
+function verifierDossier() {
+  if (existsSync(new URL('lib.json', DOSSIER))) return;
+  throw new Error(
+    'apps/editor/public/simulateur/ is missing: run "node scripts/simulateur.mjs" in apps/editor (with SIMULATEUR_LIB=<zip> for local sources), or build the editor',
   );
-  process.exit(1);
 }
 
 export async function charger() {
+  verifierDossier();
   const { loadMicroPython } = await import(new URL('micropython.mjs', DOSSIER));
   const { fichiers } = JSON.parse(await readFile(new URL('lib.json', DOSSIER), 'utf8'));
   return { loadMicroPython, fichiers };
 }
 
-const enProjet = (fichiers) =>
-  Object.entries(typeof fichiers === 'string' ? { 'main.py': fichiers } : fichiers).map(
-    ([nom, contenu]) => ({ nom, contenu }),
-  );
+// A program: its text, { name: text }, or the files of a project, [{ nom, contenu }].
+function enProjet(programme) {
+  if (Array.isArray(programme)) return programme;
+  const textes = typeof programme === 'string' ? { [FICHIER_PRINCIPAL]: programme } : programme;
+  return Object.entries(textes).map(([nom, contenu]) => ({ nom, contenu }));
+}
 
-// Runs a program (its text, or { name: text }) in this thread.
+// Runs a program (enProjet) in this thread.
 // preparer(page): before the engine is loaded; pret(): just before the program runs.
 // Gives { fin, texte, paquets, page, moteur }.
 export async function lancer(fichiers, { preparer = () => {}, pret = () => {} } = {}) {
@@ -56,6 +61,7 @@ export async function lancerDansWorker(
   fichiers,
   { accuser = true, page = creerMemoire(), base = DOSSIER.href } = {},
 ) {
+  verifierDossier();
   const worker = new Worker(new URL('./banc.worker.mjs', import.meta.url));
   ouverts.add(worker);
   worker.on('exit', () => ouverts.delete(worker));
