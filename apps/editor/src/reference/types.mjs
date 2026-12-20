@@ -35,6 +35,7 @@
 // rendue(api, v, forme) -> Valeur | null: what a method of v gives, T being its element.
 // typePython(api, v) -> 'str' | 'list'... | null: whose methods v has.
 // phraseDuResultat(api, valeur, estAppel) -> French sentence | null.
+// quoiEcrire(api, { module, classe, nom }, parametre) -> 'un nombre' | null: in a sentence.
 import { nomsDesTypes, typeNomme, typesDe } from './modele.mjs';
 
 const CARDINAUX = {
@@ -407,6 +408,12 @@ function nommer(api, v) {
     return `${CHIFFRES[dedans.length]} ${memes}`;
   }
   return propre(NOMS, base);
+}
+
+export function quoiEcrire(api, { module, classe = null, nom }, parametre) {
+  const { parametres } = typesDe(api, module, classe, nom ?? '__init__');
+  const valeur = depuisFormes(api, propre(parametres, parametre) ?? []);
+  return valeur && !estNone(valeur) ? nommer(api, valeur) : null;
 }
 
 export function phraseDuResultat(api, valeur, estAppel) {

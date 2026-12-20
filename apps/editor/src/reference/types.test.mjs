@@ -126,6 +126,16 @@ test('a type with values, or an object: the list waits, the values come first', 
   assert.deepEqual(labels(code, true, api), labels(code, true));
 });
 
+test('a number that may be left out: its name first, with what to write', () => {
+  const code = `${DEBUT}delai = 500\nboutons.wait_for_press(|)`;
+  assert.deepEqual(premiers(2, code, true), ['timeout_ms=', 'delai']);
+  assert.equal(premiers(1, code.replace('(|', '(timeout_ms=|'), true)[0], 'delai');
+  const phrase = (texte) => proposer(texte, true).find((o) => /=$/.test(o.label)).phrase;
+  assert.equal(phrase(code), 'Facultatif : un nombre.');
+  assert.equal(phrase(`${DEBUT}led.off(|)`), 'Facultatif : Led.RED, Led.GREEN ou Led.BLUE.');
+  assert.equal(phrase(`${DEBUT}ecran.title('a', |)`), 'Facultatif : GRAY par défaut.');
+});
+
 test('opened by itself: the values, then the variables; everything with a letter or Ctrl+Space', () => {
   const avant = `${DEBUT}import steami as s\nfrom steami_screen import BLUE\nx = 1\ndef f(y):\n    `;
   const variables = ['boutons', 'ecran', 'geste', 'led', 'radio', 'x', 'y'];
@@ -560,9 +570,9 @@ test('where a number is expected: the variables with a number first, nothing hid
   assert.deepEqual(tout.slice(0, 3).sort(), ['i', 'n', 'z']);
   const sans = labels(code.replace('ecran.rect', 'inconnu'), true);
   assert.deepEqual([...tout].sort(), [...sans].sort());
-  // A parameter by name comes after them.
+  // One that may be left out: its name comes before them.
   const apres = labels(`${CAPTEURS}from steami import tone\nn = 3\ntone(440, |)`, true);
-  assert.deepEqual(apres.slice(0, 2), ['n', 'duration_ms=']);
+  assert.deepEqual(apres.slice(0, 2), ['duration_ms=', 'n']);
 });
 
 // ---- After the dot.

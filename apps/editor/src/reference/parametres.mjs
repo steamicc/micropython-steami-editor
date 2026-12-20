@@ -5,9 +5,10 @@
 //   the function (Membre of modele.mjs); its sentence, or the one of what it gives, or
 //   null; the one of its parametres being written, or null; where the call and its
 //   parenthesis start. null when the call is unknown or takes nothing.
-// parametresANommer(etat, position, api) -> [parametre]: those that can be written by
+// parametresANommer(etat, position, api) -> [{ ...parametre, quoi }]: those that can be written by
 //   name here, as color=. Only once the required ones are given, and never again a
-//   parameter that already is. When a = follows, the argument is being renamed.
+//   parameter that already is. When a = follows, the argument is being renamed. quoi: what
+//   to write (quoiEcrire of types.mjs).
 // valeurAttendue(etat, position, api) -> { type, demandee, comparee, aGauche, texte } | null: the
 //   cursor is at the value of a parameter of a known type (Type of types.mjs), where nothing
 //   is written yet, or one name alone, or a text; or so at one side of a == or a !=, the
@@ -18,7 +19,7 @@
 // appelsAutour(etat, position) -> [{ noeud, debut, ouvrante }]: the calls that hold the
 //   position, the closest first.
 import { analyser, membreDecrit, phraseDe, resultatDe, valeurDe } from './portee.mjs';
-import { typeDeValeur, typeDuParametre } from './types.mjs';
+import { quoiEcrire, typeDeValeur, typeDuParametre } from './types.mjs';
 
 function appels(analyse, place) {
   const trouves = [];
@@ -155,7 +156,9 @@ export function parametresANommer(etat, position, api) {
   ]);
   const restent = parametres.filter((p) => !p.multiple && !donnes.has(p.nom));
   if (!inconnu && restent.some((p) => p.obligatoire)) return [];
-  return restent.filter((p) => !p.obligatoire && (!natif || p.nomme));
+  return restent
+    .filter((p) => !p.obligatoire && (!natif || p.nomme))
+    .map((p) => ({ ...p, quoi: quoiEcrire(api, valeur, p.nom) }));
 }
 
 // The text that holds the cursor: not one with a prefix, f'', nor on several lines.

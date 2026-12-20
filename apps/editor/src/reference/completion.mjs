@@ -164,7 +164,10 @@ function optionsNommees(etat, position, api) {
     const defaut = p.texte.slice(p.nom.length + 1);
     return {
       ...simple(`${p.nom}=`, i, 4),
-      phrase: TEXTES.codeParametreFacultatif(['None', '…'].includes(defaut) ? null : defaut),
+      phrase: TEXTES.codeParametreFacultatif(
+        ['None', '…'].includes(defaut) ? null : defaut,
+        p.quoi,
+      ),
       nomme: true,
     };
   });
@@ -337,8 +340,10 @@ function optionsA(etat, position, mot, api, { explicite, assez, attendue, nombre
     mots,
   });
   if (nombre) {
+    // A parameter that may be left out: its name says what the number is for.
+    const boost = nombre.demandee ? 0 : BOOST_NOMBRE + 1;
     return [
-      ...nommees,
+      ...nommees.map((o) => ({ ...o, boost: boost || o.boost })),
       ...noms.map((o) => (estNombre(connus.get(o.label)) ? { ...o, boost: BOOST_NOMBRE } : o)),
     ];
   }
@@ -365,7 +370,7 @@ export const completer = (api) => {
       return suivant?.from === de ? suivant : null;
     };
     const lue = valeurAttendue(etat, position, api);
-    const nombre = lue?.type.nom === 'nombre';
+    const nombre = lue?.type.nom === 'nombre' ? lue : null;
     const attendue = nombre ? null : lue;
     const seule = Boolean(attendue?.demandee) && attendue.type.ferme;
     const assez = explicite || seule || mot.length >= LETTRES_MIN;
