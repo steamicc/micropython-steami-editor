@@ -93,7 +93,7 @@ export function Apercu({
   enCours,
   nomProjet,
   onEssayer,
-  arret,
+  programme,
   onVoirReference,
   ref,
 }) {
@@ -162,11 +162,11 @@ export function Apercu({
                 {TEXTES.exempleEssayer}
               </BoutonEssayer>
             )}
-            {(!refus || arret.arreter) && (
+            {(!refus || programme.arreter) && (
               <BoutonArreter
-                absent={arret.absent}
-                inactif={!arret.arreter}
-                onClick={arret.onArreter}
+                absent={programme.absent}
+                inactif={!programme.arreter}
+                onClick={programme.onArreter}
               />
             )}
           </div>
