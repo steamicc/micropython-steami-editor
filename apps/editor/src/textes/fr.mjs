@@ -976,7 +976,7 @@ export const TEXTES = {
       const phrase = `${quoi} n’existe pas dans le simulateur`;
       return lieu ? `${lieu} : ${phrase}` : phrase[0].toUpperCase() + phrase.slice(1);
     },
-    // Keys: NON_SIMULES (src/simulateur/nonSimules.mjs).
+    // Keys: the names of src/simulateur/nonSimules.mjs.
     noms: {
       Distance: 'le capteur de distance',
       Proximity: 'la mesure de proximité',
@@ -989,6 +989,13 @@ export const TEXTES = {
       UsbFile: 'le fichier du volume USB',
       Microphone: 'le microphone',
       Radio: 'la radio',
+      config: 'la zone de configuration de la carte',
+      bluetooth: 'le Bluetooth',
+      jacdac: 'le bus Jacdac',
+      pyb: 'le module pyb',
+      stm: 'le module stm',
+      dht: 'le module dht',
+      onewire: 'le module onewire',
     },
     conseil: 'Le programme est juste, mais il lui faut une vraie carte.',
     brancher: 'Brancher la carte, puis l’essayer dessus.',

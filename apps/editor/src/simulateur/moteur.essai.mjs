@@ -200,6 +200,62 @@ test('PWM, ADC and UART say that they are not simulated yet', async () => {
   }
 });
 
+test('a module or a driver that is not simulated says so, where the program asks for it', async () => {
+  const cas = {
+    'import bluetooth': 'bluetooth',
+    'import aioble': 'bluetooth',
+    'from pyb import LED': 'pyb',
+    'from jacdac_slider import Slider': 'jacdac',
+    'from bq27441 import BQ27441': 'Battery',
+    'import vl53l1x': 'Distance',
+    'from daplink_bridge.const import CONFIG_SIZE': 'config',
+    'from steami_config import SteamiConfig': 'config',
+    'from steami.radio import Radio': 'Radio',
+    'from steami import Steami; Steami.config()': 'config',
+    'from steami import Steami; Steami.bq27441()': 'Battery',
+    'from steami import Steami; Steami.imp34dt05()': 'Microphone',
+  };
+  for (const [instruction, nom] of Object.entries(cas)) {
+    const { fin, texte } = await lancer(`print('avant')\n${instruction}\n`);
+    assert.equal(fin, 'erreur', instruction);
+    assert.equal(
+      texte.replace(/^\[STeaMi\].*\n/gm, ''),
+      `avant\nTraceback (most recent call last):\n  File "main.py", line 2, in <module>\nOSError: ${messageNonSimule(nom)}\n`,
+      instruction,
+    );
+  }
+});
+
+test('a module of the project wins over the one that is not simulated', async () => {
+  const { fin, texte } = await lancer({
+    'main.py': 'import bluetooth, jacdac\nprint(bluetooth.QUI, jacdac.QUI)\n',
+    'bluetooth.py': "QUI = 'le mien'\n",
+    'jacdac/__init__.py': "QUI = 'aussi'\n",
+  });
+  assert.equal(fin, 'normale', texte);
+  assert.equal(texte, 'le mien aussi\n');
+  // A file of data is not a module.
+  const donnees = await lancer({ 'main.py': 'import bluetooth\n', 'bluetooth.txt': '' });
+  assert.ok(donnees.texte.endsWith(`OSError: ${messageNonSimule('bluetooth')}\n`), donnees.texte);
+});
+
+test('the drivers of the simulated chips answer, and a wrong address is still an error', async () => {
+  const { fin, texte } = await lancer(`from machine import I2C, Pin
+from bme280 import BME280
+from mcp23009e import MCP23009E
+from steami import Steami
+print(round(BME280(I2C(1)).temperature()))
+MCP23009E(I2C(1), 0x20, Pin('RST_EXPANDER', Pin.OUT))
+print(round(Steami.bme280().temperature()), Steami.mcp23009e() is None)
+BME280(I2C(1), 0x77)
+`);
+  assert.equal(fin, 'erreur');
+  const [a, b] = lignes(texte);
+  assert.match(a, /^2[12]$/);
+  assert.match(b, /^2[12] False$/);
+  assert.match(texte, /BME280NotFound: .*0x77\n$/);
+});
+
 test('input() does not wait for a keyboard that does not exist', async () => {
   const { fin, texte } = await lancer("nom = input('Nom ? ')\n");
   assert.equal(fin, 'erreur');

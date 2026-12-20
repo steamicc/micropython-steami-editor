@@ -251,6 +251,10 @@ test('a function that is not simulated asks for the board, not for a correction'
     lire(trace('main.py', 'PWM')).titre,
     'Ligne 3 : « PWM » n’existe pas dans le simulateur',
   );
+  assert.equal(
+    lire(trace('main.py', 'bluetooth')).titre,
+    'Ligne 3 : le Bluetooth n’existe pas dans le simulateur',
+  );
   // On the board, it is only a message of the program.
   assert.equal(lire(trace('main.py', 'Radio'), false).nonSimule, undefined);
   // Another error in the simulator keeps its explanation.

@@ -12,7 +12,12 @@ import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { noeuds } from '../src/reference/programme.mjs';
 import { analyserTexte } from '../src/reference/portee.mjs';
-import { NON_SIMULES, nomNonSimule } from '../src/simulateur/nonSimules.mjs';
+import {
+  METHODES_NON_SIMULEES,
+  NON_SIMULES,
+  moduleNonSimule,
+  nomNonSimule,
+} from '../src/simulateur/nonSimules.mjs';
 
 const PUBLIC = new URL('../public/', import.meta.url);
 const DUREE_MS = 3000;
@@ -32,35 +37,15 @@ const ECHECS_ATTENDUS = {
 
 // --- What an example needs -------------------------------------------------------
 
-// What NON_SIMULES does not name: a program that uses these drivers gets no answer of their
-// chip, or no module. Each one counts for the function that it gives.
-const PILOTES = {
-  vl53l1x: 'Distance',
-  bq27441: 'Battery',
-  ism330dl: 'Accelerometer',
-  lis2mdl: 'Magnetometer',
-  im34dt05: 'Microphone',
-  imp34dt05: 'Microphone',
-  daplink_flash: 'UsbFile',
-  // The settings kept by the DAPLink chip.
-  daplink_bridge: 'config',
-  config: 'config',
-  steami_config: 'config',
-  aioble: 'bluetooth',
-  bluetooth: 'bluetooth',
-  pyb: 'pyb',
-};
-
 // The name of what is missing behind a dotted name, or null.
 function manquante(chemin, machine) {
   const [module, nom, membre] = chemin.split('.');
   if (module === 'machine') return machine.includes(nom) ? nom : null;
   if (module === 'steami') {
     if (NON_SIMULES.includes(nom)) return nom;
-    return nom === 'Steami' ? (PILOTES[membre] ?? null) : null;
+    return nom === 'Steami' ? (METHODES_NON_SIMULEES[membre] ?? null) : null;
   }
-  if (/^jacdac(_|$)/.test(module)) return 'jacdac';
-  return PILOTES[module] ?? null;
+  return moduleNonSimule(module);
 }
 
 const SEPARATEURS = ['.', ',', '(', ')'];

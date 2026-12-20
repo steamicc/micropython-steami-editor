@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { strToU8, zipSync } from 'fflate';
 import { urlFichier } from './bibliotheques.mjs';
-import { NON_SIMULES } from '../src/simulateur/nonSimules.mjs';
+import { METHODES_NON_SIMULEES, NON_SIMULES } from '../src/simulateur/nonSimules.mjs';
 import {
   lireMoteur,
   nomSources,
@@ -23,8 +23,12 @@ const SOURCES = {
     .map((nom) => `    "${nom}": "${nom.toLowerCase()}",\n`)
     .join('')}}\n`,
   '/lib/steami/buzzer.py':
-    'from pyb import Timer\n\n\ndef no_tone() -> None:\n    pass\n\n\n' +
+    '"""Buzzer, with a\ntimer: one = it stops by itself.\n"""\nfrom pyb import Timer\n\n\ndef no_tone() -> None:\n    pass\n\n\n' +
     'def tone(frequency: float, duration_ms: int = 0) -> None:\n    pass\n',
+  '/lib/steami/board.py': `class _Board(object):
+${Object.keys(METHODES_NON_SIMULEES)
+  .map((nom) => `    def ${nom}(self):\n        pass\n`)
+  .join('')}    def begin(self):\n        self.config()\n`,
   '/lib/steami/led.py': 'class Led:\n    pass\n',
   '/lib/steami_screen/gc9a01.py': `import micropython\n\n\n${VIPER}`,
   '/lib/gc9a01/device.py': `import micropython\n\n\n${VIPER}\n\nclass GC9A01(object):\n    def show_rows(self, y: int, h: int) -> None:\n        pass\n`,
@@ -86,6 +90,17 @@ test('a file to change that is missing, or that has changed, is an error that na
   // One name only.
   const init = SOURCES['/lib/steami/__init__.py'].replace('"Radio"', '"Radios"');
   assert.throws(() => transformer({ ...SOURCES, '/lib/steami/__init__.py': init }), /Radio/);
+});
+
+test('the modules that are not simulated follow the files of the library', () => {
+  const module = transformer({ ...SOURCES, '/lib/jacdac_moteur.py': '' })[
+    '/lib/steami/_simulateur.py'
+  ];
+  const modules = JSON.parse(/^MODULES = (.*)$/m.exec(module)[1]);
+  assert.equal(modules.jacdac_moteur, 'jacdac');
+  assert.equal(modules['steami.radio'], 'Radio');
+  assert.equal(modules.bluetooth, 'bluetooth');
+  assert.ok(!('steami' in modules) && !('steami.led' in modules) && !('gc9a01' in modules));
 });
 
 test('a library that already has the module of the simulator is an error', () => {
