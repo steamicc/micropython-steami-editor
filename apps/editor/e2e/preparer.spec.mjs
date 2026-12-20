@@ -48,6 +48,8 @@ test('a board up to date: ready without any flash, in the summary', async ({ pag
   await expect(lignes.locator('[data-ligne="pile"]')).toContainText('à jour (1.20.0)');
   await expect(lignes.locator('[data-ligne="micropython"]')).toContainText('à jour');
   await expect(lignes.locator('[data-ligne="revision"]')).toContainText('à jour (131)');
+  // The pinned firmware holds the drivers of the V1a and V1b boards.
+  await expect(lignes.locator('[data-ligne="pilotes"]')).toContainText('sans objet');
   expect((await journal(page)).zones).toEqual([]);
   await expect(ligneRecap(page, STEAMI)).toContainText('prête');
   await expect(page.locator('[data-compteur]')).toHaveText('1 carte · 1 prête');
@@ -328,7 +330,7 @@ test('the summary copied gives the versions before → after (V1c test)', async 
   await expect(resultat(page)).toHaveText('Carte prête.');
   await bouton(page, 'Copier').click();
   expect(await texteColle(context)).toBe(
-    `${STEAMI} : prête (DAPLink 2026-11-29.5 (inchangée), pile radio 1.20.0 (inchangée), MicroPython v0.50.0 → ${epinglage.version}, révision 131 (inchangée))\n`,
+    `${STEAMI} : prête (DAPLink 2026-11-29.5 (inchangée), pile radio 1.20.0 (inchangée), MicroPython v0.50.0 → ${epinglage.version}, révision 131 (inchangée), pilotes V1a/V1b sans objet)\n`,
   );
 });
 
