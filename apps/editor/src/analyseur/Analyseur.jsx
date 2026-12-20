@@ -21,6 +21,7 @@ import {
 } from './unites.mjs';
 import { OutilsOnglet } from '../disposition/PanneauBas.jsx';
 import { BoutonIcone, Icone } from '../interface/Icone.jsx';
+import { BOUTON_DE, BROCHES_SIMULEES } from '../simulateur/analyseur.mjs';
 import { telechargerOctets } from '../telechargement.mjs';
 import { TEXTES } from '../textes/fr.mjs';
 
@@ -94,7 +95,7 @@ const resume = ({ broches, frequence, echantillons, declenchement }) =>
 
 // The pins, the frequency, the duration and the trigger. enLigne: on one row above
 // the timing diagrams, rather than the column of the empty tab. children: at the end.
-function Reglages({ reglages, onReglages, enLigne, children }) {
+function Reglages({ reglages, onReglages, simule, enLigne, children }) {
   const { broches, frequence, echantillons, declenchement } = reglages;
 
   function basculer(nom) {
@@ -109,16 +110,17 @@ function Reglages({ reglages, onReglages, enLigne, children }) {
   return (
     <div className={enLigne ? 'analyseur-reglages analyseur-reglages-ligne' : 'analyseur-reglages'}>
       <fieldset className="analyseur-broches">
-        <legend>{TEXTES.analyseurBroches}</legend>
+        <legend>{simule ? TEXTES.analyseurSimuleBroches : TEXTES.analyseurBroches}</legend>
         <div className="analyseur-cases">
           {BROCHES_PORT_A.map(({ nom }) => {
             const coche = broches.includes(nom);
+            const absente = simule && !BROCHES_SIMULEES.includes(nom);
             return (
-              <label key={nom} className="analyseur-case">
+              <label key={nom} className="analyseur-case" data-absente={absente || undefined}>
                 <input
                   type="checkbox"
                   checked={coche}
-                  disabled={!coche && broches.length >= MAX_BROCHES}
+                  disabled={absente || (!coche && broches.length >= MAX_BROCHES)}
                   onChange={() => basculer(nom)}
                 />
                 <span className="analyseur-broche">{nom}</span>
@@ -179,24 +181,44 @@ function Reglages({ reglages, onReglages, enLigne, children }) {
   );
 }
 
-const Note = ({ id }) => (
-  <p className="fichier-carte-note" id={id}>
-    {TEXTES.analyseurProgrammeTourne}
-  </p>
+// What to know before « Capturer »: a program runs, or the simulated board is hidden.
+const Notes = ({ id, programme, simule, carteCachee }) => (
+  <>
+    {programme && (
+      <p className="fichier-carte-note" id={id}>
+        {simule ? TEXTES.analyseurSimuleProgramme : TEXTES.analyseurProgrammeTourne}
+      </p>
+    )}
+    {carteCachee && <p className="fichier-carte-note">{TEXTES.analyseurSimuleCachee}</p>}
+  </>
+);
+
+// Always there: a live region added with its text is not announced.
+const Erreur = ({ texte }) => (
+  <div role="alert">
+    {texte && <p className="message-carte message-carte-erreur analyseur-erreur">{texte}</p>}
+  </div>
 );
 
 function Vide(props) {
+  const { simule, carteCachee, reglages } = props;
+  const bouton = BOUTON_DE[reglages.declenchement?.broche] ?? null;
   return (
     <div className="analyseur-vide">
       <div className="analyseur-vide-contenu">
         <h2>{TEXTES.analyseurVideTitre}</h2>
-        <p className="analyseur-vide-texte">{TEXTES.analyseurVideTexte}</p>
-        <p className="analyseur-tension">{TEXTES.analyseurTension}</p>
+        <p className="analyseur-vide-texte">
+          {simule ? TEXTES.analyseurSimuleVideTexte : TEXTES.analyseurVideTexte}
+        </p>
+        <p className="analyseur-tension">
+          {simule ? TEXTES.analyseurSimuleConsigne(bouton, carteCachee) : TEXTES.analyseurTension}
+        </p>
         <Reglages {...props}>
           <Capturer {...props} />
         </Reglages>
-        {props.programme && <Note id={props.idNote} />}
-        <p>{TEXTES.analyseurProgramme}</p>
+        <Notes {...props} id={props.idNote} carteCachee={false} />
+        <Erreur texte={props.erreur} />
+        {!simule && <p>{TEXTES.analyseurProgramme}</p>}
       </div>
     </div>
   );
@@ -350,6 +372,8 @@ function Mesures({ capture, vue, onTouche }) {
 // possible: the board can run a capture now; programme: a program runs on it,
 // which is why it cannot. Its errors are shown by
 // MessagesCarte, as those of every board task.
+// simule: it observes the simulated board, whose errors are shown here and where a
+// capture stops the program. carteCachee: that board does not show.
 export function Analyseur({
   analyseur,
   onAnnuler,
@@ -358,8 +382,10 @@ export function Analyseur({
   reglages,
   onReglages,
   nomProjet,
+  simule = false,
+  carteCachee = false,
 }) {
-  const { capture, enCours, ancienne } = analyseur;
+  const { capture, enCours, ancienne, erreur } = analyseur;
   const n = capture?.echantillons.length ?? 0;
   const toutVoir = { capture, de: 0, a: n, A: null, B: null };
   // The window and the cursors, back to the whole capture when another comes.
@@ -380,6 +406,9 @@ export function Analyseur({
     onCapturer: () => analyseur.capturer(reglages),
     onAnnuler,
     idNote,
+    simule,
+    carteCachee,
+    erreur,
   };
   if (!capture) return <Vide {...proprietes} />;
 
@@ -452,7 +481,8 @@ export function Analyseur({
       <div id={idReglages} hidden={!deplies}>
         {deplies && <Reglages {...proprietes} enLigne />}
       </div>
-      {programme && <Note id={idNote} />}
+      <Notes {...proprietes} id={idNote} />
+      <Erreur texte={erreur} />
       <div className={enCours ? 'analyseur-trace analyseur-trace-ancienne' : 'analyseur-trace'}>
         <div className="analyseur-graduation" aria-hidden="true">
           {graduations(vue, capture.frequence).map((t, k) => (
@@ -482,7 +512,9 @@ export function Analyseur({
             {capture.declenchement &&
               ` ${TEXTES.analyseurDepart(capture.declenchement.broche, capture.declenchement.niveau)}`}
           </span>
-          <span className="analyseur-tension-breve">{TEXTES.analyseurTensionBreve}</span>
+          <span className="analyseur-tension-breve">
+            {simule ? TEXTES.analyseurSimuleNiveauxBref : TEXTES.analyseurTensionBreve}
+          </span>
         </div>
       </div>
     </div>

@@ -31,10 +31,14 @@ function capturePwm(n = 10000) {
   return `LA:DEBUT ${n} 0\n${lignes.join('\n')}\nLA:FIN\n`;
 }
 
+// Without a board yet, the analyser is the one of the simulator (analyseurSimule.spec.mjs).
+const viserCarte = (page) => bouton(page, TEXTES.cibles.carte.nom).click();
+
 async function ouvrir(page, options = {}) {
   await installerFausseCarte(page, { captures: [capturePwm()], ...options });
   await page.goto('/');
   await expect(page.getByRole('tab', { name: 'main.py' })).toBeVisible();
+  await viserCarte(page);
   await onglet(page, TEXTES.ongletAnalyseur).click();
 }
 
@@ -178,6 +182,7 @@ test('the tab chosen stays after the page is reloaded', async ({ page }) => {
   await ouvrir(page);
   await page.reload();
   await expect(onglet(page, TEXTES.ongletAnalyseur)).toHaveAttribute('aria-selected', 'true');
+  await viserCarte(page);
   await expect(page.getByRole('heading', { name: TEXTES.analyseurVideTitre })).toBeVisible();
 });
 

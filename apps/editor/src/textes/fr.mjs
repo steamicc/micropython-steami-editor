@@ -879,6 +879,24 @@ export const TEXTES = {
   analyseurRapport: (broche, pourcent) => `${broche} à 1 entre A et B : ${pourcent} %`,
   analyseurAucunFront: (broche, s) =>
     `Aucun front sur ${broche} en ${s} s : vérifier le câblage ou choisir « Tout de suite ».`,
+  // The same in the simulator, which observes its two buttons only.
+  analyseurSimuleVideTexte:
+    'L’analyseur montre si des broches valent 0 ou 1 au fil du temps. Dans le simulateur, il observe les boutons A et B. Sur la vraie carte, un bouton peut rebondir : passer plusieurs fois de 0 à 1 en quelques millisecondes.',
+  // bouton: the one that starts the capture, null for any. carteCachee: the simulated
+  // board does not show.
+  analyseurSimuleConsigne: (bouton, carteCachee) =>
+    `Cliquer sur « Capturer », puis ${
+      carteCachee
+        ? `afficher la carte simulée, appuyer sur ${bouton ?? 'A ou B'} et revenir ici`
+        : `appuyer sur ${bouton ?? 'A ou B'} de la carte simulée`
+    }. Un bouton vaut 1 au repos et 0 pendant l’appui ; ses rebonds ne sont pas simulés.`,
+  analyseurSimuleNiveauxBref: '1 au repos, 0 pendant l’appui, sans rebonds.',
+  analyseurSimuleProgramme: '« Capturer » arrête le programme en cours dans le simulateur.',
+  analyseurSimuleBroches: 'Broches à observer (en gris : seulement sur la carte)',
+  analyseurSimuleCachee:
+    'La carte simulée est masquée : lancer la capture, l’afficher pour appuyer sur ses boutons, puis revenir à l’analyseur.',
+  analyseurSimuleAucunFront: (broche, s) =>
+    `Aucun front sur ${broche} en ${s} s : recommencer en appuyant sur le bouton pendant l’attente, ou choisir « Tout de suite ».`,
   analyseurMemoire: 'Mémoire de la carte insuffisante : choisir une durée plus courte.',
   analyseurEchec: 'La capture n’a pas abouti : recommencer.',
 

@@ -1609,6 +1609,33 @@ h2.section-titre {
   min-width: 0;
 }
 
+/* Too narrow for the tabs and the tools of the one shown: these go below. */
+@media (max-width: 640px) {
+  .barre-bas:has(> .outils-bas:not(:empty)) {
+    flex-wrap: wrap;
+    height: auto;
+  }
+
+  .barre-bas > .onglets-bas {
+    flex: 1 1 0;
+    min-width: 0;
+    height: var(--onglets);
+  }
+
+  .barre-bas > .outils-bas:not(:empty) {
+    flex: 1 1 100%;
+    order: 1;
+    padding-bottom: 4px;
+  }
+}
+
+/* The four tabs and the button that enlarges, on a phone. */
+@media (max-width: 440px) {
+  .onglets-bas > .onglet-bas {
+    padding-inline: 7px;
+  }
+}
+
 .volet-bas {
   flex: 1;
   min-height: 0;
@@ -2578,6 +2605,20 @@ h2.section-titre {
 .analyseur-note {
   color: var(--gris);
   font-size: 13px;
+}
+
+/* A pin that the simulator does not have. */
+.analyseur-case[data-absente] .analyseur-broche {
+  color: var(--gris);
+}
+
+/* As on the notes, its text is closer to the rest. */
+.analyseur .analyseur-erreur {
+  margin-top: 4px;
+}
+
+.analyseur-vide .analyseur-erreur {
+  color: #8a1c1c;
 }
 
 .analyseur-choix {

@@ -497,3 +497,59 @@ test('a tab hidden while a frame was awaited does not block the program', (t) =>
   t.mock.timers.tick(1000);
   moteur.envoye(texte);
 });
+
+const CAPTURE = { broches: ['P5'], frequence: 1000, echantillons: 2000, declenchement: null };
+
+// The timer of the analyser, that the test fires.
+function bancAnalyseur() {
+  let t = 0;
+  let sonner = null;
+  const b = banc({
+    horloge: () => t,
+    minuteur(fn, ms) {
+      sonner = () => {
+        t += ms;
+        fn();
+      };
+      return () => {
+        sonner = null;
+      };
+    },
+  });
+  return Object.assign(b, { sonner: () => sonner?.() });
+}
+
+test('a capture stops the program, sees the buttons and leaves the output', () => {
+  const b = bancAnalyseur();
+  const worker = b.demarrer();
+  worker.envoyer('sortie', { texte: 'vu\n' });
+  b.toutAfficher();
+  b.simulateur.appuyer('A');
+  b.simulateur.capturer(CAPTURE);
+  assert.equal(worker.termine, true);
+  assert.equal(b.simulateur.fin, 'arret');
+  assert.equal(b.simulateur.analyse.enCours, true);
+  const avant = b.simulateur.version;
+  b.sonner();
+  assert.ok(b.simulateur.version > avant);
+  assert.ok(b.simulateur.analyse.capture.echantillons.every((e) => e === 0));
+  assert.equal(b.journal.texte, 'vu\n');
+});
+
+test('a run takes the place of a capture, and so does a stop', () => {
+  const b = bancAnalyseur();
+  b.simulateur.capturer(CAPTURE);
+  b.simulateur.executer(projet('a'));
+  assert.equal(b.simulateur.analyse.enCours, false);
+  b.worker.envoyer('pret');
+  b.simulateur.capturer(CAPTURE);
+  b.simulateur.arreter();
+  assert.equal(b.simulateur.analyse.enCours, false);
+  assert.equal(b.simulateur.analyse.capture, null);
+});
+
+test('without isolation, no capture', () => {
+  const b = banc({ isolation: 'cadre' });
+  b.simulateur.capturer(CAPTURE);
+  assert.equal(b.simulateur.analyse.enCours, false);
+});
