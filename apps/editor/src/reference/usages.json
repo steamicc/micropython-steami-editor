@@ -37,8 +37,29 @@
   "classe wsen_hids.WSEN_HIDS": {
     "ODR_1_HZ": 1
   },
+  "module aioble": {
+    "advertise": 16,
+    "scan": 16,
+    "Characteristic": 3,
+    "Service": 3,
+    "register_services": 3
+  },
   "module apds9960": {
     "uAPDS9960": 2
+  },
+  "module asyncio": {
+    "run": 31,
+    "gather": 20,
+    "sleep_ms": 18,
+    "TimeoutError": 17,
+    "sleep": 17,
+    "create_task": 7,
+    "ThreadSafeFlag": 1,
+    "new_event_loop": 1
+  },
+  "module bluetooth": {
+    "BLE": 16,
+    "UUID": 5
   },
   "module bme280": {
     "BME280": 2
@@ -193,11 +214,19 @@
     "format": 48,
     "split": 38,
     "join": 26,
+    "startswith": 9,
     "encode": 2,
     "upper": 2,
     "find": 1,
     "lower": 1,
     "strip": 1
+  },
+  "objet aioble.Characteristic": {
+    "write": 3,
+    "written": 2
+  },
+  "objet aioble.Device": {
+    "addr_hex": 3
   },
   "objet apds9960.uAPDS9960": {
     "ambient_light": 2,
@@ -206,6 +235,14 @@
     "disable_light_sensor": 1,
     "green_light": 1,
     "red_light": 1
+  },
+  "objet asyncio.ThreadSafeFlag": {
+    "set": 1,
+    "wait": 1
+  },
+  "objet bluetooth.BLE": {
+    "active": 15,
+    "config": 7
   },
   "objet bme280.BME280": {
     "altitude": 1,

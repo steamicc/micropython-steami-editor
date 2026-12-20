@@ -4,6 +4,7 @@ import { CompletionContext } from '@codemirror/autocomplete';
 import { cleUsages, completer, dejaEcrit, insertion } from './completion.mjs';
 import { etatEssai } from './etatEssai.mjs';
 import { fausseApi } from './fausseApi.mjs';
+import { completerApi } from './micropython.mjs';
 
 const source = completer(fausseApi());
 
@@ -97,7 +98,6 @@ test('in a program not finished', () => {
 test('nothing where nothing is known', () => {
   for (const code of [
     'inconnu.|',
-    'distance.read().|',
     '3.|',
     '# distance.|',
     "'distance.|",
@@ -106,7 +106,6 @@ test('nothing where nothing is known', () => {
     "print(f'distance.|')",
     "print(f'{led:di|}')",
     'import outils\noutils.|',
-    'distance = 3\ndistance.|',
   ]) {
     assert.equal(proposer(DEBUT + code), null, code);
     assert.equal(proposer(DEBUT + code, true), null, `${code} (Ctrl+Space)`);
@@ -541,4 +540,58 @@ test('cleUsages tells an object, a class, a module and a value of Python apart',
   assert.equal(cle({ genre: 'classe', module: 'steami', classe: 'Led' }), 'classe steami.Led');
   assert.equal(cle({ genre: 'module', module: 'random' }), 'module random');
   assert.equal(cle(null), null);
+});
+
+// ---- After a dot, when the API file says nothing.
+
+const enPlus = completer(completerApi(fausseApi()));
+const apres = (texte, explicite = false) => {
+  const etat = etatEssai(texte);
+  const lu = enPlus(new CompletionContext(etat, etat.selection.main.head, explicite));
+  return lu && ranger(lu.options).map((o) => o.label);
+};
+
+test('asyncio, aioble and bluetooth have their names after the dot', () => {
+  assert.ok(apres('import asyncio\nasyncio.|').includes('run'));
+  assert.ok(apres('import asyncio\nasyncio.|').includes('sleep_ms'));
+  assert.ok(apres('import bluetooth\nbluetooth.|').includes('UUID'));
+  const tache = 'import asyncio\nt = asyncio.create_task(f())\nt.|';
+  assert.deepEqual(apres(tache), ['cancel', 'done']);
+});
+
+test('what a scan gives is known, through async with, async for and await', () => {
+  const scan =
+    'import aioble\nasync def f():\n    async with aioble.scan(5000) as scanner:\n' +
+    '        async for r in scanner:\n            ';
+  assert.ok(apres(`${scan}r.|`).includes('rssi'));
+  assert.ok(apres(`${scan}r.name().|`).includes('startswith'));
+  assert.ok(apres(`${scan}r.device.|`).includes('connect'));
+  const lien = `${scan}lien = await r.device.connect()\n            `;
+  assert.ok(apres(`${lien}lien.|`).includes('disconnect'));
+  assert.ok(apres(`${lien}s = await lien.service(1)\n            s.|`).includes('characteristic'));
+});
+
+test('their names are offered after the dot only, and the modules with their import', () => {
+  const vus = apres('x = a|', true);
+  assert.ok(vus.includes('asyncio'));
+  assert.ok(!apres('sca|')?.includes('scan'));
+  assert.ok(!apres('import |').some((m) => m.includes('.')));
+});
+
+test('a name that nobody knows: the methods of Python, after two letters', () => {
+  const f = 'def f(nom):\n    nom.';
+  assert.equal(apres(`${f}|`), null);
+  assert.equal(apres(`${f}s|`), null);
+  assert.deepEqual([...apres(`${f}st|`)].sort(), ['startswith', 'strip']);
+  assert.ok(apres(`${f}|`, true).includes('append'));
+  assert.ok(apres(`def f():\n    return 1\nf().sp|`).includes('split'));
+  for (const code of [
+    'import outils\noutils.st|',
+    'inconnu.st|',
+    'x = 3\nx.st|',
+    "'nom.st|'",
+    'def g():\n    pass\ng.st|',
+  ]) {
+    assert.equal(apres(code, true), null, code);
+  }
 });

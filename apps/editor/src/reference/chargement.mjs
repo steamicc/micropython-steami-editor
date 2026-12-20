@@ -4,7 +4,7 @@
 // creerChargeurApi({ base, recuperer }) -> () -> the file, parsed: one request, kept; a
 //   failure is not kept. base: the address of its folder, final slash included.
 // creerChargeurAide(...).charger() -> what creerAide(api) of aide.mjs gives, the function
-//   (fichiers, figee, voir) -> extensions, or null when it could not be loaded: the next
+//   (nom, fichiers, figee, voir) -> extensions, or null when it could not be loaded: the next
 //   call tries again, unless aide.mjs itself did not come (a browser keeps the failure of
 //   an import until the page is reloaded). Simultaneous calls share one request. importer
 //   gives the module aide.mjs.

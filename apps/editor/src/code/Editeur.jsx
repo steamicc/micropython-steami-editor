@@ -54,9 +54,10 @@ const langage = (nom) => (estPython(nom) ? python() : []);
 
 // The help on the code comes after the editor (one for the page): null until then.
 const reglageAide = new Compartment();
-// noms: the files of the project, which may hide a module of the API.
-const aidePour = (nom, noms, figee, voir, aide) =>
-  aide && estPython(nom) ? aide(noms, figee, voir) : [];
+// fichiers: those of the project, which give modules and may hide one of the API. Only one is
+// written at a time: the others are read when it is shown.
+const aidePour = (nom, fichiers, figee, voir, aide) =>
+  aide && estPython(nom) ? aide(nom, fichiers, figee, voir) : [];
 
 const reglageLecture = new Compartment();
 // Read-only: the code stays reachable with the keyboard (to read and select it).
@@ -153,7 +154,7 @@ function etatPour(nom, contenu, figee, aide, idAide, surChangement) {
 
 export function Editeur({
   fichier,
-  noms,
+  fichiers,
   renommage = null,
   lectureSeule,
   surModification,
@@ -162,6 +163,7 @@ export function Editeur({
   onVoirReference = null,
   ref,
 }) {
+  const liste = fichiers.map((f) => f.nom).join('\n');
   // Tab indents: the way out shows once it was pressed, when it is looked for.
   const [tabule, setTabule] = useState(false);
   const hote = useRef(null);
@@ -187,18 +189,18 @@ export function Editeur({
     ref,
     () => ({
       focus: () => vue.current?.focus(),
-      inserer: (preparer) => poser(vue.current, preparer, { fichiers: noms }),
+      inserer: (preparer) => poser(vue.current, preparer, { fichiers: liste.split('\n') }),
       retirer: () => retirer(vue.current),
       decaler: (hauteur) => vue.current && decaler(vue.current, hauteur),
     }),
-    [noms],
+    [liste],
   );
 
   useEffect(() => {
     rappel.current = surModification;
     voirReference.current = onVoirReference;
     const voir = avecReference ? (cible) => voirReference.current(cible) : null;
-    aideDe.current = (nom) => aidePour(nom, noms, lectureSeule, voir, aide);
+    aideDe.current = (nom) => aidePour(nom, fichiers, lectureSeule, voir, aide);
   });
 
   useEffect(() => {
@@ -224,7 +226,6 @@ export function Editeur({
   // already holds it. `figee` is updated by the effect below, after this one,
   // so that a project becoming editable together with a new text still takes it.
   const { nom, contenu } = fichier;
-  const liste = noms.join('\n');
   useEffect(() => {
     const view = vue.current;
     if (!view) return;

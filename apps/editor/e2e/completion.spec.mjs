@@ -524,6 +524,58 @@ test.describe('the most used names first', () => {
   });
 });
 
+test.describe('after a dot, what the API file does not say', () => {
+  test.beforeEach(async ({ page }) => ouvrir(page));
+
+  test('asyncio comes with its import, and gives its functions', async ({ page }) => {
+    await ecrire(page, '');
+    await page.keyboard.type('asyn');
+    await expect(choix(page)).toHaveAccessibleName(/^asyncio\s?module/);
+    await presser(page, 'Enter');
+    await expect(code(page)).toContainText('import asyncio');
+    await page.keyboard.type('.');
+    await expect(liste(page)).toContainText('create_task');
+    await page.keyboard.type('run');
+    await expect(choix(page)).toHaveAccessibleName(/^run.*tâche principale/);
+  });
+
+  test('a file of the project gives its classes, as it is now', async ({ page }) => {
+    await ajouterFichier(page, 'robot.py');
+    await code(page).fill('class Robot:\n    def avancer(self, vitesse):\n        pass\n');
+    await page.getByRole('tab', { name: 'main.py' }).click();
+    await ecrire(page, 'r = ');
+    await page.keyboard.type('Rob');
+    await expect(choix(page)).toHaveAccessibleName(/^Robot\s?\(\)\s?robot/);
+    await presser(page, 'Enter');
+    await expect(code(page)).toContainText('from robot import Robot');
+    await page.keyboard.type('\nr.');
+    await expect(choix(page)).toContainText('avancer');
+    await presser(page, 'Enter');
+    await expect(parametres(page).locator('strong')).toHaveText('vitesse');
+    // Changed, then back: the new method is there.
+    await page.getByRole('tab', { name: 'robot.py' }).click();
+    await code(page).press('Control+End');
+    await page.keyboard.type('\n    def reculer(self):\n        pass\n');
+    await page.keyboard.press('Escape');
+    await page.getByRole('tab', { name: 'main.py' }).click();
+    await code(page).press('Control+End');
+    await page.keyboard.type('\nr.rec');
+    await expect(choix(page)).toContainText('reculer');
+  });
+
+  test('a name that nobody knows: nothing at the dot, then the methods of a text', async ({
+    page,
+  }) => {
+    await ecrire(page, 'def f(nom):\n    ');
+    await page.keyboard.type('nom.');
+    // Longer than the wait before the list.
+    await page.waitForTimeout(400);
+    await expect(liste(page)).toHaveCount(0);
+    await page.keyboard.type('st');
+    await expect(choix(page)).toContainText('startswith');
+  });
+});
+
 test.describe('the values of a parameter', () => {
   test.beforeEach(async ({ page }) => ouvrir(page));
 
