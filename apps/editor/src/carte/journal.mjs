@@ -2,6 +2,7 @@
 // board: hiding the console unmounts it, and its text must stay. Kept apart
 // from the output of the session, which cannot be cleared while a program runs.
 import { LIMITE_SORTIE, texteConsole } from '@steamicc/board-connection/deroulement';
+import { listeAncienne, oublierProgramme } from './passages.mjs';
 
 // As many lines as TamponLignes of the package. That class is not used here: it
 // only gives complete lines, and an output without a line end must show too.
@@ -129,10 +130,7 @@ export function sessionAvecJournal(session, journal, { surOubli = () => {}, cour
           remis: null,
           traceback: vider ? null : traceback,
           traceConsole: vider ? null : traceConsole,
-          flash:
-            flash && !['lecture', 'capture'].includes(tache?.type)
-              ? { ...flash, aJour: false }
-              : flash,
+          flash: ['lecture', 'capture'].includes(tache?.type) ? flash : listeAncienne(flash),
         });
         return jeton;
       },
@@ -159,7 +157,7 @@ export function sessionAvecJournal(session, journal, { surOubli = () => {}, cour
       value() {
         surOubli();
         session.oublierRepl();
-        session.retenir({ flash: null, saisie: null, boucle: false, repriseRatee: false });
+        oublierProgramme(session, { saisie: null });
       },
     },
   });

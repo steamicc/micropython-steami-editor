@@ -22,6 +22,7 @@ import {
   peutArreterEssai,
   vientDeDemarrer,
 } from './situation.mjs';
+import { oublierMessages } from './passages.mjs';
 import { listerFlash, visibles } from './sauvegarde.mjs';
 
 const PRINCIPAL = 'main.py';
@@ -205,10 +206,7 @@ export async function essayerProjet(projet, dependances) {
     id: ID_EDITEUR,
     ...bloc,
     confirmation: projet.confirmation,
-    surDebut() {
-      session.retenir({ projet: { id: projet.id, nom: projet.nom } });
-      noterLancement();
-    },
+    surDebut: noterLancement,
   };
   const deps = {
     ...sansAttente(avec),
@@ -279,7 +277,7 @@ export async function deconnecterCarte({ carte, session }) {
   // The state of the board changes at once; only its release takes time.
   if (!carte.etat.connectee) {
     signalerDeconnexion(session);
-    session.retenir({ message: null, erreur: null, remis: null });
+    oublierMessages(session);
   }
   await fin;
 }

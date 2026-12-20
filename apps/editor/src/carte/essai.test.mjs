@@ -418,11 +418,10 @@ test('the install cannot be cancelled', async () => {
 test('the project run is kept with the session, not one refused meanwhile', async () => {
   const { session, dependances } = preparer();
   const essai = essayerProjet(PROJET, dependances);
-  assert.deepEqual(session.etat.projet, { id: 'p1', nom: 'Distance' });
   const refuse = await essayerProjet({ ...PROJET, id: 'p2', nom: 'B' }, dependances);
   assert.equal(refuse.fin, 'occupe');
   await essai;
-  assert.deepEqual(session.etat.projet, { id: 'p1', nom: 'Distance' });
+  assert.equal(session.etat.lancement.projet, 'p1');
 });
 
 test('what was run, and where its files are, is kept for its errors', async () => {
@@ -712,7 +711,6 @@ test('a confirmation refused: the board gets nothing, the last run stays the one
     { type: 'confirmation', donnees: { id: ID_EDITEUR, texte: 'Efface tout' } },
   ]);
   assert.deepEqual(journal, []);
-  assert.equal(session.etat.projet.id, 'p1');
   assert.equal(session.etat.lancement.projet, 'p1');
 });
 
@@ -720,7 +718,6 @@ test('a confirmation accepted: the run is the one of the example', async () => {
   const { session, dependances } = preparer({ reponse: 'oui' });
   const exemple = { ...PROJET, id: 'exemple:a/b', nom: 'Journal', confirmation: 'Efface tout' };
   assert.equal((await essayerProjet(exemple, dependances)).fin, 'lance');
-  assert.deepEqual(session.etat.projet, { id: 'exemple:a/b', nom: 'Journal' });
   assert.equal(session.etat.lancement.projet, 'exemple:a/b');
 });
 

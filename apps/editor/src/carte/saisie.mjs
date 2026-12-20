@@ -17,6 +17,7 @@ import { commenceUnBloc, indentationApres, ouvreUnBloc } from './bloc.mjs';
 import { texteErreur } from './tache.mjs';
 import { TEXTES } from '../textes/fr.mjs';
 import { ID_EDITEUR, arreterEssai, texteSansReponse } from './essai.mjs';
+import { listeAncienne } from './passages.mjs';
 import { programmeTourne, saisiePossible } from './situation.mjs';
 import { GARDE, TRACE, redemarrerEtSuivre } from './suivi.mjs';
 
@@ -277,7 +278,7 @@ export function creerSaisie({ carte, session, journal, creerRepl, attendre = dor
       erreur: null,
       remis: null,
       // The line may change the files.
-      flash: flash && { ...flash, aJour: false },
+      flash: listeAncienne(flash),
     });
     try {
       await partir(celle);

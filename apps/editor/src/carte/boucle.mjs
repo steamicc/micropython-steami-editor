@@ -4,6 +4,7 @@
 // back.
 import { ErreurLecteur } from '@steamicc/board-connection/carte-logique';
 import { TEXTES } from '../textes/fr.mjs';
+import { finirBoucle } from './passages.mjs';
 import { essaiTourne, ligneEnRoute } from './situation.mjs';
 
 // What the board says each time (main.c).
@@ -60,7 +61,7 @@ export function surveillerBoucle({ carte, session, attendre = dormir, maintenant
   ecouter(carte, maintenant, ({ type, quand }) => {
     if (type === 'invite') {
       vus = [];
-      if (session.etat.boucle) session.retenir({ boucle: false, repriseRatee: false });
+      if (session.etat.boucle) finirBoucle(session);
       return;
     }
     // Essayer runs its program in the raw REPL, which never runs main.py.
@@ -299,7 +300,7 @@ export function avecReprise(repl, { carte, session, surveillance, reprendre: agi
       return false;
     }
     if (resultat === 'perdue') return false;
-    session.retenir({ boucle: false, repriseRatee: false, programmeLance: true });
+    finirBoucle(session, { programmeLance: true });
     return true;
   }
   async function avec(action) {
