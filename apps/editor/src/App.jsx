@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Bandeau } from './disposition/Bandeau.jsx';
 import { Disposition } from './disposition/Disposition.jsx';
 import { fermesApres, messageAffiche } from './disposition/messages.mjs';
@@ -47,12 +47,13 @@ import { MessageInsertion } from './reference/MessageInsertion.jsx';
 import { PanneauReference } from './reference/PanneauReference.jsx';
 import { useReference } from './reference/useReference.js';
 import { ChoixCible } from './simulateur/ChoixCible.jsx';
-import { cibleInitiale, cibleSuivante } from './simulateur/cible.mjs';
 import { etatIsolation } from './simulateur/isolation.mjs';
 import { MessagesSimulateur } from './simulateur/MessagesSimulateur.jsx';
 import { PanneauSimulateur } from './simulateur/PanneauSimulateur.jsx';
-import { donneesComptees, useApresOuverture } from './simulateur/reseau.mjs';
+import { donneesComptees } from './simulateur/reseau.mjs';
+import { useApresOuverture } from './simulateur/useApresOuverture.js';
 import { useCapteursUtilises } from './simulateur/useCapteursUtilises.js';
+import { useCible } from './simulateur/useCible.js';
 import { useSimulateur } from './simulateur/useSimulateur.js';
 import { telechargerOctets } from './telechargement.mjs';
 import { TEXTES } from './textes/fr.mjs';
@@ -72,7 +73,7 @@ export function App() {
   if (vue === 'editeur' && !editeurVu) setEditeurVu(true);
   const etatProjet = useProjet(adresse, editeurVu);
   const [vus, setVus] = useState({ lien: false, info: null });
-  // Where « Essayer » runs the program: { connectee, etat } (cible.mjs), null before the
+  // Where « Essayer » runs the program (useCible.js), null before the
   // editor first shows. Above the views too: a choice holds until the next connection.
   const [visee, setVisee] = useState(null);
   return vue === 'preparer' ? (
@@ -88,11 +89,6 @@ export function App() {
     />
   );
 }
-
-const suivreCible = (visee, evenement) => ({
-  ...visee,
-  etat: cibleSuivante(visee.etat, evenement),
-});
 
 function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
   // The example of the address (?exemple=), shown with its tab; the address is
@@ -146,24 +142,14 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
   const simulation = useSimulateur(isolation);
   const { simulateur } = simulation;
   const { connectee } = liaison.etatCarte;
-  const [viseeInitiale] = useState(() => ({
+  // simule: where the program runs; montree: whose output shows (sortieVue, below).
+  const { cible, montree, viser, lancer } = useCible({
+    visee,
+    onVisee,
+    possibles: { simulateur: isolation === 'ok', carte: webusb },
     connectee,
-    etat: cibleInitiale({ simulateur: isolation === 'ok', carte: webusb }, connectee),
-  }));
-  // simule: where the program runs; simulationVue: whose output shows.
-  const { cible, montree } = (visee ?? viseeInitiale).etat;
+  });
   const simule = cible === 'simulateur';
-  const simulationVue = montree === 'simulateur';
-  const viser = (choisie) =>
-    onVisee((v) => suivreCible(v ?? viseeInitiale, { type: 'choisie', cible: choisie }));
-  // Before the paint: the console of the other one does not show in between.
-  useLayoutEffect(() => {
-    onVisee((v) => {
-      const avant = v ?? viseeInitiale;
-      if (avant.connectee === connectee) return avant;
-      return suivreCible({ ...avant, connectee }, { type: connectee ? 'branchee' : 'debranchee' });
-    });
-  }, [connectee, viseeInitiale, onVisee]);
   // A simulation that nobody looks at any more. The program of the board goes on.
   useEffect(() => {
     if (!simule) return undefined;
@@ -198,6 +184,35 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
           ? 'bloc'
           : 'possible'
         : 'occupee';
+  // The output that shows, with its console, its curves and its error.
+  const sortieVue =
+    montree === 'simulateur'
+      ? {
+          simulee: true,
+          traceback: simulateur.traceback,
+          traceConsole: null,
+          lancement: simulateur.lancement,
+          enErreur: simulateur.fin === 'erreur',
+          enCours: simulateur.etat === 'execution',
+          generation: simulation.generation,
+          sortie: simulation.sortie,
+          courbes: simulation.courbes,
+          onEffacer: simulateur.effacer,
+          saisie: null,
+        }
+      : {
+          simulee: false,
+          traceback: etatSession.traceback,
+          traceConsole: etatSession.traceConsole,
+          lancement: etatSession.lancement,
+          enErreur: Boolean(etatSession.traceback || etatSession.traceConsole),
+          enCours: programme,
+          generation: liaison.generation,
+          sortie: liaison.sortie,
+          courbes: liaison.courbes,
+          onEffacer: liaison.effacerConsole,
+          saisie: { etat: etatSaisie, ...liaison.saisie },
+        };
   // A short message under the header (link copied, entries ignored...).
   const [avis, setAvis] = useState(null);
   // Every change of project goes through it: the work is not lost.
@@ -260,11 +275,10 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
   if (insertion && insertion.insertion !== codeVu) setInsertion(null);
   // The Python error explained above the output. Its line can be shown as long as
   // its project is on screen, with the file: it may have changed since the run.
-  const { traceback, lancement } = simulationVue ? simulateur : etatSession;
-  const traceConsole = simulationVue ? null : etatSession.traceConsole;
+  const { simulee, traceback, traceConsole, lancement } = sortieVue;
   const explication = useMemo(
-    () => erreurExpliquee({ traceback, traceConsole, lancement, simulee: simulationVue }),
-    [traceback, traceConsole, lancement, simulationVue],
+    () => erreurExpliquee({ traceback, traceConsole, lancement, simulee }),
+    [traceback, traceConsole, lancement, simulee],
   );
   const lien = explication?.lien;
   const lienOuvrable = Boolean(lien) && lien.projet === projet?.id && noms.includes(lien.fichier);
@@ -281,9 +295,7 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
   // another tab is shown, show the console, kept like a click on its tab.
   // Adjusted during the render that sees the error come.
   // Not for an error already there when the target changes.
-  const erreurPresente = simulationVue
-    ? simulateur.fin === 'erreur'
-    : Boolean(traceback || traceConsole);
+  const erreurPresente = sortieVue.enErreur;
   const [erreurConnue, setErreurConnue] = useState({ montree, presente: erreurPresente });
   if (erreurConnue.montree !== montree || erreurConnue.presente !== erreurPresente) {
     setErreurConnue({ montree, presente: erreurPresente });
@@ -583,7 +595,7 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
   }
 
   function essayerDansSimulateur() {
-    onVisee((v) => suivreCible(v ?? viseeInitiale, { type: 'lancee' }));
+    lancer();
     miseEnPage.lancer('simulateur');
     liaison.oublierMessages();
     simulateur.executer(projet);
@@ -630,7 +642,7 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
       }
     : erreurAffichee;
 
-  const messagesSimulateur = simulationVue && (
+  const messagesSimulateur = simulee && (
     <MessagesSimulateur
       simulateur={simulateur}
       onReessayer={() => {
@@ -848,7 +860,7 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
                   enCours={programme && etatSession.lancement?.projet === idApercu(apercu.exemple)}
                   nomProjet={projet?.nom ?? ''}
                   onEssayer={essayerSurCarte}
-                  arret={actions}
+                  programme={actions}
                   onVoirReference={voirReference}
                 />
               )}
@@ -903,21 +915,21 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
               console={
                 <Console
                   key={montree}
-                  generation={(simulationVue ? simulation : liaison).generation}
-                  sortie={(simulationVue ? simulation : liaison).sortie}
+                  generation={sortieVue.generation}
+                  sortie={sortieVue.sortie}
                   traceback={traceback}
                   erreur={erreurConsole}
                   onVoir={voirLigne}
-                  enCours={simulationVue ? simulateur.etat === 'execution' : programme}
+                  enCours={sortieVue.enCours}
                   essayer={apercu ? TEXTES.exempleEssayer : TEXTES.essayer}
-                  onEffacer={simulationVue ? simulateur.effacer : liaison.effacerConsole}
-                  saisie={simulationVue ? null : { etat: etatSaisie, ...liaison.saisie }}
+                  onEffacer={sortieVue.onEffacer}
+                  saisie={sortieVue.saisie}
                 />
               }
               courbes={
                 <Courbes
                   key={montree}
-                  courbes={(simulationVue ? simulation : liaison).courbes}
+                  courbes={sortieVue.courbes}
                   nomProjet={projet?.nom ?? ''}
                   duree={dureeCourbes}
                   onDuree={setDureeCourbes}

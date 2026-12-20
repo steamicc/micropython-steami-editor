@@ -7,13 +7,13 @@
 // - the callbacks of the pins and of the timers stop at the end of main.py;
 // - the floats are in double precision: 0.1 + 0.2 is not shown as on the board;
 // - the memory is larger: a program that runs here may lack some on the board.
+import { FICHIER_PRINCIPAL } from '../projet/projet.mjs';
 import { TEXTES } from '../textes/fr.mjs';
 import { creerCarte } from './carte.mjs';
 import { fermer, garderObjets } from './confinement.mjs';
 import { LARGEUR, horlogeCommune } from './memoire.mjs';
 import { creerPaquets } from './paquets.mjs';
 
-const PRINCIPAL = 'main.py';
 const PROJET = '/projet';
 
 const TAS = 4 * 1024 * 1024; // bytes
@@ -36,7 +36,7 @@ function ecrireFichier(FS, chemin, texte) {
 
 // fichiers: [{ nom, contenu }]. The errors of the file system have no message.
 function ecrireProjet(FS, fichiers) {
-  for (const { nom, contenu } of [{ nom: PRINCIPAL, contenu: '' }, ...fichiers]) {
+  for (const { nom, contenu } of [{ nom: FICHIER_PRINCIPAL, contenu: '' }, ...fichiers]) {
     try {
       ecrireFichier(FS, `${PROJET}/${nom}`, contenu);
     } catch {

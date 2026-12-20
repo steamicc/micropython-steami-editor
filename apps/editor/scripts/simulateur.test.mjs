@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { strToU8, zipSync } from 'fflate';
 import { urlFichier } from './bibliotheques.mjs';
-import { NON_SIMULES } from '../src/simulateur/nonSimules.mjs';
+import { METHODES_NON_SIMULEES, NON_SIMULES } from '../src/simulateur/nonSimules.mjs';
 import {
   lireMoteur,
   nomSources,
@@ -23,8 +23,12 @@ const SOURCES = {
     .map((nom) => `    "${nom}": "${nom.toLowerCase()}",\n`)
     .join('')}}\n`,
   '/lib/steami/buzzer.py':
-    'from pyb import Timer\n\n\ndef no_tone() -> None:\n    pass\n\n\n' +
+    '"""Buzzer, with a\ntimer: one = it stops by itself.\n"""\nfrom pyb import Timer\n\n\ndef no_tone() -> None:\n    pass\n\n\n' +
     'def tone(frequency: float, duration_ms: int = 0) -> None:\n    pass\n',
+  '/lib/steami/board.py': `class _Board(object):
+${Object.keys(METHODES_NON_SIMULEES)
+  .map((nom) => `    def ${nom}(self):\n        pass\n`)
+  .join('')}    def begin(self):\n        self.config()\n`,
   '/lib/steami/led.py': 'class Led:\n    pass\n',
   '/lib/steami_screen/gc9a01.py': `import micropython\n\n\n${VIPER}`,
   '/lib/gc9a01/device.py': `import micropython\n\n\n${VIPER}\n\nclass GC9A01(object):\n    def show_rows(self, y: int, h: int) -> None:\n        pass\n`,
@@ -86,6 +90,43 @@ test('a file to change that is missing, or that has changed, is an error that na
   // One name only.
   const init = SOURCES['/lib/steami/__init__.py'].replace('"Radio"', '"Radios"');
   assert.throws(() => transformer({ ...SOURCES, '/lib/steami/__init__.py': init }), /Radio/);
+});
+
+test('a new name in the library asks what the simulator does with it', () => {
+  const avec = (chemin, ajout) => ({
+    ...SOURCES,
+    [chemin]: SOURCES[chemin].replace('"Led": "led",\n', `"Led": "led",\n${ajout}`),
+  });
+  const init = '/lib/steami/__init__.py';
+  assert.throws(
+    () => transformer(avec(init, '    "Camera": "camera",\n')),
+    /steami\/__init__\.py.*Camera.*NOMS_SIMULES.*NON_SIMULES/s,
+  );
+  // Written in a way that the build does not read.
+  assert.throws(() => transformer(avec(init, "    'Camera': 'camera',\n")), /__init__\.py.*Camera/);
+  for (const ajout of ['def melodie(notes):\n', 'class Melodie:\n', 'VOLUME = 3\n']) {
+    const buzzer = '/lib/steami/buzzer.py';
+    const nom = /melodie|Melodie|VOLUME/.exec(ajout)[0];
+    assert.throws(
+      () => transformer({ ...SOURCES, [buzzer]: `${SOURCES[buzzer]}${ajout}` }),
+      new RegExp(`buzzer\\.py.*${nom}.*SOURCE_BUZZER`, 's'),
+    );
+  }
+  // What the library keeps for itself may change.
+  const prive = { ...SOURCES };
+  prive['/lib/steami/buzzer.py'] += '_volume = 3\ndef _couper():\n    volume = 2\n';
+  assert.doesNotThrow(() => transformer(prive));
+});
+
+test('the modules that are not simulated follow the files of the library', () => {
+  const module = transformer({ ...SOURCES, '/lib/jacdac_moteur.py': '' })[
+    '/lib/steami/_simulateur.py'
+  ];
+  const modules = JSON.parse(/^MODULES = (.*)$/m.exec(module)[1]);
+  assert.equal(modules.jacdac_moteur, 'jacdac');
+  assert.equal(modules['steami.radio'], 'Radio');
+  assert.equal(modules.bluetooth, 'bluetooth');
+  assert.ok(!('steami' in modules) && !('steami.led' in modules) && !('gc9a01' in modules));
 });
 
 test('a library that already has the module of the simulator is an error', () => {
@@ -219,6 +260,16 @@ test('a folder already right downloads nothing; anything it is built from builds
     await avant();
     assert.deepEqual(await preparer(lieu, serveur(), autres), { construit: true }, nom);
   }
+});
+
+test('uasyncio goes beside asyncio, not in it', async (t) => {
+  const lieu = await temporaire(t);
+  const texte = 'def __getattr__(a):\n    pass\n';
+  const asyncio = { ...SOMMES_ASYNCIO, 'uasyncio.py': empreinte(texte) };
+  await preparer(lieu, serveur({ [urlAsyncio('uasyncio.py')]: texte }), { asyncio });
+  const { fichiers } = await lireLib(lieu);
+  assert.equal(fichiers['/lib/uasyncio.py'], texte);
+  assert.ok(!('/lib/asyncio/uasyncio.py' in fichiers));
 });
 
 test('the files of the simulator go to /lib, and take the place of nothing', async (t) => {

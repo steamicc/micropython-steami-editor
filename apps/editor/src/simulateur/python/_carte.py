@@ -145,10 +145,19 @@ def preparer():
         setattr(os, nom, _erreurs_de_la_carte(getattr(os, nom)))
 
 
-def _sans_javascript(projet):
-    # The modules of the engine that the board does not have. They win over the files of
-    # the project: a file js.py is loaded under another name.
+def _de_la_bibliotheque(globaux):
+    # Whether the module that imports is one of /lib.
+    return (globaux or {}).get("__file__", "").startswith("/lib/")
+
+
+def _modules_de_la_carte(projet):
+    # - The modules of the engine that the board does not have. They win over the files of
+    #   the project: a file js.py is loaded under another name.
+    # - The modules of the board that are not simulated, said to the program only: the
+    #   library imports some of its own.
     import builtins
+
+    from steami._simulateur import MODULES, non_simule
 
     importer = builtins.__import__
 
@@ -158,6 +167,10 @@ def _sans_javascript(projet):
             if racine not in projet:
                 raise ImportError("no module named '{}'".format(racine))
             sys.modules[racine] = importer("./" + racine)
+        if niveau == 0 and racine not in projet and not _de_la_bibliotheque(globaux):
+            quoi = MODULES.get(racine) or MODULES.get(nom)
+            if quoi:
+                raise non_simule(quoi)
         return importer(nom, globaux, locaux, noms, niveau)
 
     builtins.__import__ = importer_de_la_carte
@@ -177,7 +190,7 @@ def _laisser_place(projet):
     importer = builtins.__import__
 
     def importer_selon(nom, globaux=None, *args):
-        if nom not in des_pilotes or not (globaux or {}).get("__file__", "").startswith("/lib/"):
+        if nom not in des_pilotes or not _de_la_bibliotheque(globaux):
             return importer(nom, globaux, *args)
         du_programme = {n: sys.modules.pop(n) for n in des_pilotes if n in sys.modules}
         sys.modules.update(des_pilotes)
@@ -195,8 +208,9 @@ def lancer():
     """Run main.py, in the current folder."""
     import os
 
-    projet = [nom.split(".")[0] for nom in os.listdir()]
-    _sans_javascript(projet)
+    # The modules and the packages; not the files of data.
+    projet = [n[:-3] if n.endswith(".py") else n for n in os.listdir()]
+    _modules_de_la_carte(projet)
     _laisser_place(projet)
     # "" is the current folder, as on the board: a traceback names "robot.py".
     sys.path[:] = ["", ".frozen", "/projet", "/lib"]

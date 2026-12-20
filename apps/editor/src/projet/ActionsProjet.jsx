@@ -218,7 +218,7 @@ function DialogueQuitter({ onTelecharger, onQuitter, onContinuer, onAnnuler }) {
           <p className="dialogue-message">
             {telecharge ? TEXTES.quitterApresTelechargement : TEXTES.quitterMessage}
           </p>
-          <div className="dialogue-actions dialogue-actions-colonne">
+          <div className="dialogue-actions">
             {telecharge && (
               <button type="button" className="bouton bouton-principal" onClick={onContinuer}>
                 {TEXTES.quitterContinuer}

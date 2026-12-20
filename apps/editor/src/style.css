@@ -1062,6 +1062,8 @@ h2.section-titre {
 
 .dialogue-actions {
   display: flex;
+  /* A button keeps its text on one line: its height is fixed. */
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: 8px;
   margin-top: 16px;
@@ -1914,10 +1916,6 @@ h2.section-titre {
   color: var(--gris);
 }
 
-.dialogue-actions-colonne {
-  flex-wrap: wrap;
-}
-
 .projets-fichier .bouton {
   flex-shrink: 0;
   white-space: nowrap;
@@ -1988,7 +1986,6 @@ h2.section-titre {
 }
 
 .partage .dialogue-actions {
-  flex-wrap: wrap;
   margin-top: 20px;
 }
 

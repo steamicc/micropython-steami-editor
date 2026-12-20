@@ -18,7 +18,14 @@ import { createRequire } from 'node:module';
 import { dirname, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { unzipSync } from 'fflate';
-import { NON_SIMULES, PHRASE_SON, messageNonSimule } from '../src/simulateur/nonSimules.mjs';
+import {
+  METHODES_NON_SIMULEES,
+  MODULES_NON_SIMULES,
+  NON_SIMULES,
+  PHRASE_SON,
+  messageNonSimule,
+  moduleNonSimule,
+} from '../src/simulateur/nonSimules.mjs';
 import { sommesDeLaRelease, urlFichier } from './bibliotheques.mjs';
 import {
   dejaLa,
@@ -81,22 +88,116 @@ function ecranVersPage(source, chemin) {
 const MODULE = '_simulateur';
 const CHEMIN_MODULE = `/lib/steami/${MODULE}.py`;
 
+const INIT = '/lib/steami/__init__.py';
+const ligneDe = (source, nom) => new RegExp(`^    "${nom}": "(\\w+)",$`, 'm').exec(source);
+
+// The other names of steami, that the simulator runs as they are, or whose module is
+// changed below. A name of the library that is in neither list stops the build.
+const NOMS_SIMULES = [
+  ...['Steami', 'Release', 'Chip', 'Function', 'Status', 'Origin', 'Vector'],
+  ...['PAD_P24', 'PAD_P25', 'PAD_P28', 'PAD_P29'],
+  ...['Temperature', 'Humidity', 'Pressure', 'Buttons', 'Led', 'Screen', 'key_from_text'],
+  // Silent.
+  ...['tone', 'no_tone'],
+  // Not on the V1c: they answer as on the board.
+  ...['Light', 'Color', 'Gesture'],
+];
+
+function refuserInconnus(noms, connus, chemin, aFaire) {
+  const inconnus = noms.filter((nom) => !connus.includes(nom));
+  if (inconnus.length > 0) {
+    throw new Error(`${chemin}: unknown to the simulator: ${inconnus.join(', ')}. ${aFaire}`);
+  }
+}
+
+// The names that a module gives, but for its own (_timer).
+const nomsPublics = (source) =>
+  [
+    ...source
+      .replace(/"""[^]*?"""/g, '')
+      .matchAll(/^(?:(?:(?:async )?def|class) ([A-Za-z]\w*)|([A-Za-z]\w*)(?:: .+?)? = )/gm),
+  ].map(([, defini, affecte]) => defini ?? affecte);
+
+// The lines of _SUBMODULES; one that is written otherwise is given whole.
+function nomsDeSteami(source, chemin) {
+  const table = /^_SUBMODULES = \{\n(.*?)^\}$/ms.exec(source)?.[1];
+  if (table === undefined) throw new Error(`${chemin}: _SUBMODULES not found`);
+  const lignes = table.split('\n').filter((l) => l.trim() && !l.trim().startsWith('#'));
+  return lignes.map((l) => /^ {4}"(\w+)": "\w+",$/.exec(l)?.[1] ?? l.trim());
+}
+
 // The names stay loaded on first use: only the module they come from changes.
-const sansNonSimules = (source, chemin) =>
-  NON_SIMULES.reduce((s, nom) => {
-    const ancre = new RegExp(`^    "${nom}": "\\w+",$`, 'm').exec(s)?.[0] ?? `    "${nom}": `;
+function sansNonSimules(source, chemin) {
+  refuserInconnus(
+    [...nomsDeSteami(source, chemin), ...nomsPublics(source)],
+    [...NOMS_SIMULES, ...NON_SIMULES],
+    chemin,
+    'Try it in the simulator, then add it to NOMS_SIMULES (scripts/simulateur.mjs) if it works, or to NON_SIMULES (src/simulateur/nonSimules.mjs) and to simulateurNonSimule.noms (src/textes/fr.mjs) if it does not',
+  );
+  return NON_SIMULES.reduce((s, nom) => {
+    const ancre = ligneDe(s, nom)?.[0] ?? `    "${nom}": `;
     return remplacer(s, ancre, `    "${nom}": "${MODULE}",`, chemin);
   }, source);
+}
+
+// The methods raise for the program only: the board reads its configuration by itself when
+// it starts, and goes on without it.
+function methodesNonSimulees(source, chemin) {
+  for (const nom of Object.keys(METHODES_NON_SIMULEES)) {
+    const ancre = `\n    def ${nom}(self)`;
+    remplacer(source, ancre, ancre, chemin);
+  }
+  const appel = 'self.config()';
+  if (!source.includes(appel)) throw new Error(`${chemin}: ${appel} not found`);
+  return `${source.replaceAll(appel, 'self._config_interne()')}
+from steami.${MODULE} import METHODES as _METHODES  # noqa: E402
+
+_Board._config_interne = _Board.config
+for _nom, _methode in _METHODES.items():
+    setattr(_Board, _nom, _methode)
+`;
+}
+
+// The modules of the program that raise: those of the list, those of the library that go
+// with them (jacdac_slider), and the modules of steami that hold a function of NON_SIMULES.
+function modulesNonSimules(fichiers) {
+  const racines = Object.keys(fichiers).map((c) => /^\/lib\/(\w+)/.exec(c)[1]);
+  const noms = new Set([...Object.keys(MODULES_NON_SIMULES), ...racines]);
+  const modules = {};
+  for (const module of noms) {
+    const nom = moduleNonSimule(module);
+    if (nom) modules[module] = nom;
+  }
+  for (const nom of NON_SIMULES) {
+    const module = ligneDe(fichiers[INIT] ?? '', nom)?.[1];
+    if (module) modules[`steami.${module}`] ??= nom;
+  }
+  return modules;
+}
 
 // A string of JSON is one of Python too.
 const texte = JSON.stringify;
 
-// non_simule() also serves the files of src/simulateur/python/ (PWM of machine).
-const SOURCE_MODULE = `# The functions that the simulator does not simulate yet.
+// non_simule() also serves the files of src/simulateur/python/ (PWM of machine), and MODULES
+// the imports (_carte.py).
+const sourceModule = (modules) => `# The functions that the simulator does not simulate yet.
 
 
 def non_simule(nom):
     return OSError(${texte(messageNonSimule('{}'))}.format(nom))
+
+
+MODULES = ${texte(modules)}
+
+
+def _refuser(nom):
+    def methode(self, *args, **kwargs):
+        raise non_simule(nom)
+
+    return methode
+
+
+METHODES = {nom: _refuser(quoi) for nom, quoi in ${texte(METHODES_NON_SIMULEES)}.items()}
 ${NON_SIMULES.map(
   (nom) => `
 
@@ -130,6 +231,12 @@ def tone(frequency: float, duration_ms: int = 0) -> None:
 `;
 
 function sansSon(source, chemin) {
+  refuserInconnus(
+    nomsPublics(source),
+    nomsPublics(SOURCE_BUZZER),
+    chemin,
+    'SOURCE_BUZZER (scripts/simulateur.mjs) takes the place of this file: write it there too',
+  );
   for (const ancre of [
     '\ndef no_tone() -> None:\n',
     '\ndef tone(frequency: float, duration_ms: int = 0) -> None:\n',
@@ -169,7 +276,8 @@ function attenteAuRepos(source, chemin) {
 const TRANSFORMATIONS = {
   '/lib/steami_screen/gc9a01.py': sansViper,
   '/lib/gc9a01/device.py': ecranVersPage,
-  '/lib/steami/__init__.py': sansNonSimules,
+  [INIT]: sansNonSimules,
+  '/lib/steami/board.py': methodesNonSimulees,
   '/lib/steami/buzzer.py': sansSon,
   '/lib/asyncio/core.py': attenteAuRepos,
 };
@@ -189,7 +297,7 @@ function ajouter(fichiers, ajouts) {
 
 // { "/lib/…": text } of the library and of asyncio -> the files of the simulator.
 export function transformer(fichiers) {
-  const sortie = ajouter(fichiers, { [CHEMIN_MODULE]: SOURCE_MODULE });
+  const sortie = ajouter(fichiers, { [CHEMIN_MODULE]: sourceModule(modulesNonSimules(fichiers)) });
   for (const chemin of NON_LIVRES) delete sortie[chemin];
   for (const [chemin, transformation] of Object.entries(TRANSFORMATIONS)) {
     if (!(chemin in sortie)) throw new Error(`${chemin}: missing, the simulator changes it`);
@@ -209,6 +317,7 @@ export const nomSources = (version) => `steami-lib-sources-${version}.zip`;
 // The asyncio of the MicroPython of the firmware, that the engine does not have (only its
 // C part, not used): sha256 of its files at the tag.
 const VERSION_MICROPYTHON = 'v1.29.0';
+const UASYNCIO = 'uasyncio.py';
 const ASYNCIO = {
   '__init__.py': '9e4bf4461fa754d77a16a2b3dd04e62d814a4db7a1f079d4e0edd835d9bc35ef',
   'core.py': '7e20b32417b47c16b149467cbd047dc77184380ca7f5efad75e65e50ed7121a2',
@@ -217,6 +326,8 @@ const ASYNCIO = {
   'lock.py': '9afba3021a5c586b9b1605b8d4c51a31ba31148da870a2b9431e1c7acc39a3cd',
   'stream.py': '8d506b5ca027e1196b47b4bfd209e16644241f553ab04b4ea7119dac400d4ee4',
   'task.py': '46999c6993ea84ab0e813bd9fb417b0bafc8fd00b52daf4062d79fff1576fdde',
+  // The former name of asyncio, a module of its own beside it.
+  [UASYNCIO]: '01f002e26c3f570725f572451425472cced79bc3b36b4165de36430bcfa7ddfd',
 };
 
 export const urlAsyncio = (nom) =>
@@ -313,9 +424,11 @@ export async function preparerSimulateur({
   const version = zipLocal ? 'local' : pin.version;
   const nom = `simulator, library ${version}`;
   const ajouts = await lirePython(python);
-  // SOURCE_*: they hold texts of the interface, which the script does not import itself.
+  // They hold texts and lists of the interface, which the script only imports.
   const origine = [pin, zipLocal && empreinte(zipLocal), asyncio, ajouts, script];
-  const marque = empreinte(JSON.stringify([...origine, SOURCE_MODULE, SOURCE_BUZZER]));
+  const marque = empreinte(
+    JSON.stringify([...origine, sourceModule(MODULES_NON_SIMULES), SOURCE_BUZZER]),
+  );
   const marqueDe = (lib) => texteJson({ marque, lib: empreinte(lib) });
 
   const present = await lireSiPresent(join(dossier, 'lib.json'));
@@ -328,7 +441,7 @@ export async function preparerSimulateur({
   const sources = zipLocal ?? (await telechargerSources(pin, options));
   const fichiersAsyncio = {};
   for (const [fichier, sha256] of Object.entries(asyncio)) {
-    const ou = `asyncio/${fichier}`;
+    const ou = fichier === UASYNCIO ? fichier : `asyncio/${fichier}`;
     fichiersAsyncio[ou] = await telecharger(urlAsyncio(fichier), sha256, ou, options);
   }
   const bibliotheque = ajouter(
