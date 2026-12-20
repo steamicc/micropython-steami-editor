@@ -5,23 +5,23 @@ import { cleUsages, completer, dejaEcrit, insertion } from './completion.mjs';
 import { etatEssai } from './etatEssai.mjs';
 import { fausseApi } from './fausseApi.mjs';
 import { apiDuProjet, moduleDuFichier } from './fichiers.mjs';
+import { listeMontree } from './liste.mjs';
 import { completerApi } from './micropython.mjs';
 
 const source = completer(fausseApi());
 
-function proposer(texte, explicite = false) {
+// What the source gives, then what is on the screen: its options, or null.
+function proposer(texte, explicite = false, dans = source) {
   const etat = etatEssai(texte);
-  return source(new CompletionContext(etat, etat.selection.main.head, explicite));
+  return dans(new CompletionContext(etat, etat.selection.main.head, explicite));
 }
-// In the order shown before anything is typed.
-const ranger = (options) =>
-  [...options].sort(
-    (a, b) => (b.boost ?? 0) - (a.boost ?? 0) || (a.sortText < b.sortText ? -1 : 1),
-  );
-const labels = (texte, explicite) => {
-  const r = proposer(texte, explicite);
-  return r && ranger(r.options).map((o) => o.label);
-};
+const montrees = (texte, explicite, dans) =>
+  listeMontree(proposer(texte, explicite, dans), etatEssai(texte))?.options ?? null;
+// For the order.
+const labels = (...demande) => montrees(...demande)?.map((o) => o.label) ?? null;
+// For what is offered at a place, or not, whatever the letters typed: the screen would never
+// have « and » after co|.
+const offerts = (...demande) => proposer(...demande)?.options.map((o) => o.label) ?? null;
 
 // The program after the proposal is accepted, with the cursor.
 function accepter(texte, label) {
@@ -41,7 +41,7 @@ const DEBUT =
 
 test('after an object: its methods, the useful ones first, then the rest', () => {
   assert.deepEqual(labels(`${DEBUT}distance.|`), ['read', 'cm', 'set_mode', 'begin']);
-  assert.deepEqual(labels(`${DEBUT}led.o|`), ['on', 'off', 'RED', 'GREEN', 'BLUE']);
+  assert.deepEqual(labels(`${DEBUT}led.o|`), ['on', 'off']);
   assert.deepEqual(labels(`${DEBUT}ecran.|`), ['title', 'subtitle', 'show', 'width']);
   assert.deepEqual(labels(`${DEBUT}Steami.|`), ['begin']);
   assert.deepEqual(labels(`${DEBUT}s.Pad(1).|`), ['read']);
@@ -50,12 +50,8 @@ test('after an object: its methods, the useful ones first, then the rest', () =>
 test('the order is the one of the cards, whatever the one of the file', () => {
   const api = fausseApi();
   api.modules.steami.classes.Distance.methodes = { begin: [], autre: [], cm: [], read: [] };
-  const etat = etatEssai(`${DEBUT}distance.|`);
-  const { options } = completer(api)(new CompletionContext(etat, etat.doc.length, false));
-  assert.deepEqual(
-    ranger(options).map((o) => o.label),
-    ['read', 'cm', 'autre', 'begin'],
-  );
+  const lus = labels(`${DEBUT}distance.|`, false, completer(api));
+  assert.deepEqual(lus, ['read', 'cm', 'autre', 'begin']);
 });
 
 test('after a class: its constants, then its methods', () => {
@@ -66,7 +62,7 @@ test('after a class: its constants, then its methods', () => {
 test('after a module: its public names', () => {
   assert.deepEqual(labels('import random\nrandom.|'), ['randint']);
   assert.equal(labels(`${DEBUT}s.|`)[0], 'Screen');
-  assert.ok(labels(`${DEBUT}s.|`).includes('PAD_P24'));
+  assert.ok(offerts(`${DEBUT}s.|`).includes('PAD_P24'));
 });
 
 test('each proposal has its sentence', () => {
@@ -114,10 +110,11 @@ test('nothing where nothing is known', () => {
 });
 
 test('after import and from: the modules', () => {
-  const modules = ['steami', 'steami_screen', 'random'];
+  const modules = ['steami', 'steami_screen', 'random'].sort();
   for (const code of ['import |', 'from |', 'import s|', 'import outils, |', 'x = 1\nfrom ste|']) {
-    assert.deepEqual(labels(code), modules, code);
+    assert.deepEqual(offerts(code).sort(), modules, code);
   }
+  assert.deepEqual(labels('import |'), ['steami', 'steami_screen', 'random']);
   assert.deepEqual(labels('from steami im|'), ['import']);
   for (const code of [
     'import steami as s|',
@@ -147,7 +144,7 @@ test('an import that is finished is left alone: Enter goes to the next line', ()
 test('after from steami import: its public names, once each', () => {
   const tout = ['Distance', 'Led', 'Pad', 'Screen', 'Steami', 'tone', 'PAD_P24'];
   for (const code of ['from steami import |', 'from steami import Di|', 'from steami import (|']) {
-    assert.deepEqual([...labels(code)].sort(), [...tout].sort(), code);
+    assert.deepEqual(offerts(code).sort(), [...tout].sort(), code);
   }
   const reste = tout.filter((n) => n !== 'Led');
   for (const code of [
@@ -156,24 +153,25 @@ test('after from steami import: its public names, once each', () => {
     'from steami import (Led,\n    |',
     'from steami import (\n    Led,\n    S|\n)\n',
   ]) {
-    assert.deepEqual([...labels(code)].sort(), [...reste].sort(), code);
+    assert.deepEqual(offerts(code).sort(), [...reste].sort(), code);
   }
 });
 
 test('without a dot: the names of the program, Python, after two letters', () => {
   assert.equal(proposer(`${DEBUT}d|`), null);
   assert.equal(proposer(`${DEBUT}|`), null);
-  const vus = labels(`${DEBUT}def mesurer(seuil):\n    di|`);
+  const vus = offerts(`${DEBUT}def mesurer(seuil):\n    di|`);
   for (const nom of ['distance', 'seuil', 'mesurer', 'print', 'while', 's']) {
     assert.ok(vus.includes(nom), nom);
   }
-  assert.ok(vus.indexOf('seuil') < vus.indexOf('while'));
+  const tous = labels(`${DEBUT}def mesurer(seuil):\n    |`, true);
+  assert.ok(tous.indexOf('seuil') < tous.indexOf('while'));
   for (const nom of ['Humidity', 'breakpoint', 'UnicodeWarning']) assert.ok(!vus.includes(nom));
-  assert.ok(labels(`${DEBUT}|`, true).includes('distance'));
+  assert.ok(offerts(`${DEBUT}|`, true).includes('distance'));
 });
 
 test('an exception is offered where it is caught or raised only', () => {
-  const connue = (code) => labels(DEBUT + code)?.includes('ValueError') ?? false;
+  const connue = (code) => offerts(DEBUT + code)?.includes('ValueError') ?? false;
   for (const code of [
     'raise Val|',
     'if x: raise Val|',
@@ -365,7 +363,7 @@ test('an apostrophe in a text does not stop the list', () => {
 });
 
 test('a word of Python is offered where it is right only', () => {
-  const a = (code, mot) => labels(DEBUT + code)?.includes(mot) ?? false;
+  const a = (code, mot) => offerts(DEBUT + code)?.includes(mot) ?? false;
   for (const code of [
     'co|',
     'while True:\n    co|',
@@ -492,11 +490,7 @@ const sourceDebut = (() => {
 const IMPORTS =
   'import random\nfrom random import randint, seed\n' +
   'from steami import PAD_P24, Led, Steami, key_from_text, no_tone, tone, wait_key\n';
-const auDebut = (code) => {
-  const etat = etatEssai(code);
-  const r = sourceDebut(new CompletionContext(etat, etat.selection.main.head, true));
-  return r?.options.map((o) => o.label) ?? [];
-};
+const auDebut = (code) => offerts(code, true, sourceDebut) ?? [];
 // Each name is asked with its first two letters, with its import to write then already written.
 const verifierNoms = (noms, avant, attendu) => {
   for (const nom of noms) {
@@ -565,7 +559,7 @@ test('print typed whole as the last word of the program is still offered', () =>
   for (const avant of ['', 'x = 1\n', 'def f():\n    ']) {
     for (const apres of ['', '\n', '\nx = 1\n']) {
       const texte = `${avant}print|${apres}`;
-      assert.ok(labels(texte)?.includes('print'), JSON.stringify(texte));
+      assert.ok(offerts(texte)?.includes('print'), JSON.stringify(texte));
     }
   }
   assert.equal(accepter('print|', 'print'), 'print(|)');
@@ -603,11 +597,8 @@ test('a name typed whole: Enter goes to the next line, Tab imports it', () => {
 
 // What Enter does with the first row of the list: true, the next line.
 function passe(code, explicite = false) {
-  const r = proposer(code, explicite);
-  const mot = code.slice(0, code.indexOf('|')).match(/\w*$/)[0];
-  const options = ranger(r.options).filter((o) => o.label.startsWith(mot));
-  const option = options.find((o) => o.label === mot) ?? options[0];
-  return dejaEcrit(etatEssai(code), option, { entree: true });
+  const [premiere] = montrees(code, explicite);
+  return dejaEcrit(etatEssai(code), premiere, { entree: true });
 }
 
 test('Enter in an import between parentheses: the next line, until a letter is typed', () => {
@@ -662,11 +653,8 @@ const USAGES = {
   'module steami': { tone: 5, Screen: 3 },
   'objet .list': { pop: 1 },
 };
-const ranges = (texte, usages = USAGES, explicite = false) => {
-  const etat = etatEssai(texte);
-  const contexte = new CompletionContext(etat, etat.selection.main.head, explicite);
-  return ranger(completer(fausseApi(), usages)(contexte).options).map((o) => o.label);
-};
+const ranges = (texte, usages = USAGES, explicite = false) =>
+  labels(texte, explicite, completer(fausseApi(), usages));
 
 test('after a dot, the most used first, then the order of the cards', () => {
   assert.deepEqual(ranges(`${DEBUT}ecran.|`), ['show', 'width', 'title', 'subtitle']);
@@ -691,12 +679,8 @@ test('the files of the project stay above the modules, in their order', () => {
   }));
   const api = apiDuProjet(fausseApi(), fichiers, 'main.py');
   const usages = { modules: { steami: 20, random: 30, steami_screen: 4 } };
-  const etat = etatEssai('import |');
-  const { options } = completer(api, usages)(new CompletionContext(etat, 7, false));
-  assert.deepEqual(
-    ranger(options).map((o) => o.label),
-    ['zebre', 'random', 'abri', 'steami', 'steami_screen'],
-  );
+  const lus = labels('import |', false, completer(api, usages));
+  assert.deepEqual(lus, ['zebre', 'random', 'abri', 'steami', 'steami_screen']);
 });
 
 test('begin goes down once the program has called it on this object', () => {
@@ -721,11 +705,7 @@ test('cleUsages tells an object, a class, a module and a value of Python apart',
 // ---- After a dot, when the API file says nothing.
 
 const enPlus = completer(completerApi(fausseApi()));
-const apres = (texte, explicite = false) => {
-  const etat = etatEssai(texte);
-  const lu = enPlus(new CompletionContext(etat, etat.selection.main.head, explicite));
-  return lu && ranger(lu.options).map((o) => o.label);
-};
+const apres = (texte, explicite = false) => labels(texte, explicite, enPlus);
 
 test('asyncio, aioble and bluetooth have their names after the dot', () => {
   assert.ok(apres('import asyncio\nasyncio.|').includes('run'));
@@ -785,7 +765,7 @@ const IMPORTS_ASYNC = [
   'from aioble.central import scan\n',
   'try:\n    import aioble\nexcept ImportError:\n    pass\n',
 ];
-const aMot = (code, mot, explicite) => labels(code, explicite)?.includes(mot) ?? false;
+const aMot = (code, mot, explicite) => offerts(code, explicite)?.includes(mot) ?? false;
 
 // as is a word of Python: async comes one letter later.
 test('async and await, once asyncio or aioble is imported', () => {
@@ -877,12 +857,8 @@ test('utime has the names of time, and is never offered', () => {
     time: { ...api.modules.random, fonctions: { sleep: [['secs', null]], sleep_ms: enMs } },
   };
   const usages = { 'module time': { sleep_ms: 3 } };
-  const noms = (code, dans = modules, explicite = true) => {
-    const etat = etatEssai(code);
-    const contexte = new CompletionContext(etat, etat.selection.main.head, explicite);
-    const r = completer({ ...api, modules: dans }, usages)(contexte);
-    return r && ranger(r.options);
-  };
+  const noms = (code, dans = modules, explicite = true) =>
+    montrees(code, explicite, completer({ ...api, modules: dans }, usages));
   const ecrits = (...demande) => noms(...demande)?.map((o) => o.label) ?? null;
   const attendus = noms('import time\ntime.|', modules, false);
   assert.deepEqual(
@@ -981,14 +957,14 @@ test('self has the private names too, whatever its name', () => {
     ...tous.slice(2),
   ]);
   const moi = `${ROBOT}    @property\n    def autre(moi, r):\n        `;
-  assert.ok(labels(`${moi}moi.|`).includes('_cache'));
-  assert.deepEqual(labels(`${moi}moi._|`), labels(`${moi}moi.|`));
+  assert.ok(offerts(`${moi}moi.|`).includes('_cache'));
+  assert.deepEqual(labels(`${moi}moi._|`), ['_interne', '_cache']);
   // Not another object of the class, nor a name that is self no more.
-  assert.ok(!labels(`${moi}q = Robot('a')\n        q.|`).includes('_cache'));
+  assert.ok(!offerts(`${moi}q = Robot('a')\n        q.|`).includes('_cache'));
   assert.equal(labels(`${moi}r.|`), null);
   assert.equal(labels(`${moi}moi = f()\n        moi.|`), null);
   // In a function inside of the method, but not in a static one.
-  assert.ok(labels(`${moi}def f():\n            moi.|`).includes('_cache'));
+  assert.ok(offerts(`${moi}def f():\n            moi.|`).includes('_cache'));
   assert.equal(labels(`${ROBOT}    @staticmethod\n    def autre(a):\n        a.|`), null);
   assert.equal(labels('def f(self):\n    self.|'), null);
 });
@@ -1033,8 +1009,8 @@ test('what an attribute is given is followed', () => {
     'GREEN',
     'BLUE',
   ]);
-  assert.ok(labels(jeu(['self.a, self.b = 1, "a"'], 'self.b.|')).includes('upper'));
-  assert.ok(labels(jeu(['self.a = self.b = []'], 'self.a.|')).includes('append'));
+  assert.ok(offerts(jeu(['self.a, self.b = 1, "a"'], 'self.b.|')).includes('upper'));
+  assert.ok(offerts(jeu(['self.a = self.b = []'], 'self.a.|')).includes('append'));
   assert.equal(labels(jeu(['self.a = x'], 'self.a.|')), null);
   assert.equal(labels(jeu(['self.a = Led()', 'self.a, self.b = x'], 'self.a.|')), null);
   assert.equal(labels(jeu(['self.a = self.b', 'self.b = self.a'], 'self.a.|')), null);
@@ -1051,7 +1027,7 @@ test('a program being written still gives the names of its classes', () => {
     'def f(\n\nr = Robot("a")\nr.|',
     'r = Robot("a")\nx = = 3\nr.|',
   ]) {
-    assert.ok(labels(ROBOT + fin)?.includes('avancer'), fin);
+    assert.ok(offerts(ROBOT + fin)?.includes('avancer'), fin);
   }
   const debut = 'class A:\n    def __init__(self):\n        self.vitesse = 3\n\n    def f(self):\n';
   for (const fin of [
@@ -1099,14 +1075,14 @@ test('what may be several objects has nothing, not even with Ctrl+Space', () => 
   }
   // It may be a text.
   for (const suite of ['r = A()\nr = f()\nr.|', 'r = A()\nr = "a"\nr.|']) {
-    assert.ok(labels(debut + suite, true).includes('upper'), suite);
+    assert.ok(offerts(debut + suite, true).includes('upper'), suite);
   }
 });
 
 test('super() has the names of the only class above', () => {
   const petit = (dessus) => `class Petit(${dessus}):\n    def f(self):\n        super().|`;
   assert.deepEqual(labels(ROBOT + petit('Robot')), ['avancer', 'nom', 'MAX']);
-  assert.ok(labels(`from steami import Led\n${petit('Led')}`).includes('on'));
+  assert.ok(offerts(`from steami import Led\n${petit('Led')}`).includes('on'));
 });
 
 test('with gives what __enter__ gives', () => {
@@ -1129,7 +1105,7 @@ test('the elements of a list that an object holds', () => {
     labels(jeu('self.l = {}', "self.l['a'] = Robot('a')\n        self.l['a'].|")),
     noms,
   );
-  assert.ok(labels(jeu('self.l = []', 'self.l.ap|')).includes('append'));
+  assert.ok(offerts(jeu('self.l = []', 'self.l.ap|')).includes('append'));
   // Another one may be put in it.
   for (const ajout of ['self.l.append(x)', 'remplir(self.l)', 'm = self.l', 'x.l.append(3)']) {
     assert.equal(labels(jeu("self.l = [Robot('a')]", `${ajout}\n        ${boucle}`)), null, ajout);

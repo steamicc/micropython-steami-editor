@@ -1,6 +1,13 @@
 // The help on the code: the list of the completion, the help on the parameters, the
 // card on hover.
+import { readFileSync } from 'node:fs';
+import { CompletionContext } from '@codemirror/autocomplete';
+import { python } from '@codemirror/lang-python';
+import { EditorState } from '@codemirror/state';
 import { expect, test } from '@playwright/test';
+import { completer } from '../src/reference/completion.mjs';
+import { listeMontree } from '../src/reference/liste.mjs';
+import { completerApi } from '../src/reference/micropython.mjs';
 import { TEXTES } from '../src/textes/fr.mjs';
 import { agirFichier } from './menuFichiers.mjs';
 import { attendreAide } from './navigateurs.mjs';
@@ -72,6 +79,41 @@ async function ajouterFichier(page, nom) {
 
 test.describe('the list', () => {
   test.beforeEach(async ({ page }) => ouvrir(page));
+
+  // The unit tests and scripts/frappe.mjs do not have CodeMirror: they ask liste.mjs.
+  test('liste.mjs gives the order that CodeMirror shows', async ({ page }) => {
+    const lire = (chemin) => JSON.parse(readFileSync(new URL(chemin, import.meta.url), 'utf8'));
+    const api = completerApi(lire('../public/reference/api.json'));
+    const source = completer(api, lire('../src/reference/usages.json'));
+    for (const fin of [
+      'led.',
+      'x = re',
+      'x = LE',
+      'pri',
+      'import ',
+      "ecran.title('a', color=re",
+      "ecran.title('a', ",
+      'duree = 3\ntone(',
+      'len_max = 1\nx = len',
+    ]) {
+      const doc = DEBUT + fin;
+      const etat = EditorState.create({
+        doc,
+        selection: { anchor: doc.length },
+        extensions: [python()],
+      });
+      const attendue = listeMontree(source(new CompletionContext(etat, doc.length, true)), etat);
+      const labels = attendue.options.map((o) => o.label);
+      expect(labels.length, fin).toBeGreaterThan(1);
+      await page.keyboard.press('Escape');
+      await ecrire(page, fin);
+      await page.keyboard.press('Control+Space');
+      // CodeMirror draws the first 100.
+      await expect(liste(page).locator('.cm-completionLabel'), fin).toHaveText(
+        labels.slice(0, 100),
+      );
+    }
+  });
 
   test('distance. gives read() first, with its sentence, and Enter writes it', async ({ page }) => {
     await ecrire(page, 'mesure = ');

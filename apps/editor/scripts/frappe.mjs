@@ -27,6 +27,7 @@ import { Worker, isMainThread, parentPort, workerData } from 'node:worker_thread
 import { completer, dejaEcrit, insertion } from '../src/reference/completion.mjs';
 import { apiDuProjet } from '../src/reference/fichiers.mjs';
 import { changementsImport } from '../src/reference/insertion.mjs';
+import { listeMontree } from '../src/reference/liste.mjs';
 import { completerApi } from '../src/reference/micropython.mjs';
 import { compterUsages } from './usages.mjs';
 
@@ -40,21 +41,9 @@ const extensions = [python()];
 const etatA = (texte) =>
   EditorState.create({ doc: texte, selection: { anchor: texte.length }, extensions });
 
-// The list as CodeMirror shows it (filterStrict), or null.
-function liste(source, etat, explicite) {
-  const { head } = etat.selection.main;
-  const lu = source(new CompletionContext(etat, head, explicite));
-  if (!lu) return null;
-  const mot = etat.sliceDoc(lu.from, head);
-  const note = (o) =>
-    (o.label.startsWith(mot) ? 0 : -200) - (o.label === mot ? 0 : 100) + (o.boost ?? 0);
-  const options = lu.options
-    .filter((o) => o.label.toLowerCase().startsWith(mot.toLowerCase()))
-    .sort(
-      (a, b) => note(b) - note(a) || (a.sortText || a.label).localeCompare(b.sortText || b.label),
-    );
-  return options.length ? { from: lu.from, options } : null;
-}
+// The list on the screen, or null.
+const liste = (source, etat, explicite) =>
+  listeMontree(source(new CompletionContext(etat, etat.selection.main.head, explicite)), etat);
 
 // The rank of what the program goes on with, or -1. Gesture.LEFT counts for Gesture.
 function rang(code, l) {
