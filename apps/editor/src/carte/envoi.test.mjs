@@ -151,6 +151,27 @@ test('every file that would be replaced is named; refused, nothing is written', 
   assert.equal(session.etat.message, TEXTES.envoiAnnule);
 });
 
+test('the main.py of a new /flash is replaced without a question', async () => {
+  for (const contenu of ['# main.py -- put your code here!\r\n', '\n']) {
+    const { dependances, questions, repl } = preparerCarte({
+      fichiers: { 'main.py': contenu },
+      ...fini,
+    });
+    await envoyerSurCarte(PROJET, dependances);
+    assert.deepEqual(questions, []);
+    assert.equal(
+      repl.flash.get('main.py'),
+      PROJET.fichiers.find((f) => f.nom === 'main.py').contenu,
+    );
+  }
+  // With a line of the student, it is asked.
+  const { dependances, questions } = preparerCarte({
+    fichiers: { 'main.py': '# main.py -- put your code here!\r\nprint(1)\r\n' },
+  });
+  await envoyerSurCarte(PROJET, dependances);
+  assert.equal(questions.length, 1);
+});
+
 test('accepted: the files are replaced, the others stay', async () => {
   const { dependances, questions, repl } = preparerCarte({
     fichiers: { 'main.py': 'autre', 'CAPTEURS.PY': 'autre', 'donnees.csv': '1' },
