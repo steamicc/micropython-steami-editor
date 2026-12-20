@@ -10,7 +10,7 @@ import {
   verifierTaille,
 } from './archive.mjs';
 import { dateRelative } from './dateRelative.mjs';
-import { encoderPartage, ErreurPartage, LIMITE_LIEN, lireLienDeAdresse } from './partage.mjs';
+import { encoderPartage, ErreurPartage, LIMITE_LIEN } from './partage.mjs';
 import { Modale } from '../code/Dialogues.jsx';
 import {
   CopiesRestantes,
@@ -270,30 +270,6 @@ export function ActionsProjet({
   const [liste, setListe] = useState(false);
   const [partageOuvert, setPartageOuvert] = useState(false);
   const question = useSyncExternalStore(changement.abonner, changement.getEtat);
-
-  // A link pasted in the address bar of an open tab only changes the fragment:
-  // it goes the same way as at load, and opens a new project.
-  useEffect(() => {
-    async function surLien() {
-      const lien = await lireLienDeAdresse();
-      if (!lien) return;
-      if (lien.erreur) {
-        onAvis({ texte: lien.erreur, erreur: true });
-        return;
-      }
-      changement.creer(lien.projet, {
-        apres() {
-          if (lien.ignores?.length)
-            onAvis({ texte: TEXTES.lienIgnores(lien.ignores), persistant: true });
-        },
-        // The fragment is already gone from the address: say so, do not lose the link silently.
-        siOccupe: () => onAvis({ texte: TEXTES.lienNonOuvert, erreur: true }),
-        siAnnule: () => onAvis({ texte: TEXTES.lienAnnule }),
-      });
-    }
-    window.addEventListener('hashchange', surLien);
-    return () => window.removeEventListener('hashchange', surLien);
-  }, [changement, onAvis]);
 
   // A data file is added to the current project, like a file made with
   // « Ajouter un fichier »: the project checks the name, the duplicates and the count.

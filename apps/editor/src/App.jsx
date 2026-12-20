@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Bandeau } from './disposition/Bandeau.jsx';
 import { Disposition } from './disposition/Disposition.jsx';
 import { fermesApres, messageAffiche } from './disposition/messages.mjs';
@@ -33,13 +33,13 @@ import { Analyseur } from './analyseur/Analyseur.jsx';
 import { ECHANTILLONS_DEFAUT, FREQUENCE_DEFAUT } from './analyseur/script.mjs';
 import { Apercu } from './exemples/Apercu.jsx';
 import { avisCopie, idApercu } from './exemples/apercu.mjs';
-import { exempleAOuvrir, retirerExemple } from './exemples/catalogue.mjs';
 import { PanneauExemples } from './exemples/PanneauExemples.jsx';
 import { useExemples } from './exemples/useExemples.js';
 import { erreurExpliquee } from './erreurs/explications.mjs';
 import { conseilDejaVu, marquerConseilVu } from './projet/conseil.mjs';
 import { useOuverture } from './partage/useOuverture.js';
 import { FICHIER_PRINCIPAL, estPython } from './projet/projet.mjs';
+import { creerAdresse } from './adresse.mjs';
 import { creerChangement } from './projet/changement.mjs';
 import { useProjet } from './projet/useProjet.js';
 import { Preparer, peutQuitterPreparer, usePreparationEnCours } from './preparer/Preparer.jsx';
@@ -52,50 +52,35 @@ import { TEXTES } from './textes/fr.mjs';
 // The messages under the header.
 const SELECTEUR_MESSAGES = '.avis, .alerte, .lecture-seule, .conseil';
 
-// #preparer: « Préparer les cartes », a view of its own; the editor otherwise.
-const vueDeLAdresse = () => (window.location.hash === '#preparer' ? 'preparer' : 'editeur');
-
 export function App() {
-  const [vue, setVue] = useState(vueDeLAdresse);
+  const [adresse] = useState(() => creerAdresse({ peutQuitterPreparer }));
+  // « Préparer les cartes » is a view of its own.
+  const vue = useSyncExternalStore(adresse.abonner, adresse.vue);
   // The project lives above the views: back from #preparer, the student finds
   // the one left (a share link is not opened again), and the messages about it
   // already closed stay closed. A tab opened on #preparer opens it (and takes
   // its lock) only when it first shows the editor.
   const [editeurVu, setEditeurVu] = useState(vue === 'editeur');
   if (vue === 'editeur' && !editeurVu) setEditeurVu(true);
-  const etatProjet = useProjet(editeurVu);
+  const etatProjet = useProjet(adresse, editeurVu);
   const [vus, setVus] = useState({ lien: false, info: null });
-  useEffect(() => {
-    const suivre = (e) => {
-      // A board being prepared: stay, unless leaving is allowed (Preparer.jsx).
-      if (e.oldURL?.endsWith('#preparer') && vueDeLAdresse() !== 'preparer') {
-        if (!peutQuitterPreparer()) {
-          window.history.replaceState(window.history.state, '', '#preparer');
-          return;
-        }
-      }
-      setVue(vueDeLAdresse());
-    };
-    window.addEventListener('hashchange', suivre);
-    return () => window.removeEventListener('hashchange', suivre);
-  }, []);
   return vue === 'preparer' ? (
     <Preparer />
   ) : (
-    <VueEditeur etatProjet={etatProjet} vus={vus} onVus={setVus} />
+    <VueEditeur adresse={adresse} etatProjet={etatProjet} vus={vus} onVus={setVus} />
   );
 }
 
-function VueEditeur({ etatProjet, vus, onVus }) {
+function VueEditeur({ adresse, etatProjet, vus, onVus }) {
   // The example of the address (?exemple=), shown with its tab; the address is
   // cleaned at once.
-  const [demande] = useState(() => exempleAOuvrir());
+  const [demande] = useState(() => adresse.exemple());
   const miseEnPage = useMiseEnPage({ ongletGauche: demande?.id ? 'exemples' : null });
   const { prefs, places, visibles, agrandi } = miseEnPage;
   const vueApercu = useRef(null);
   useEffect(() => {
-    retirerExemple();
-  }, []);
+    adresse.retirerExemple();
+  }, [adresse]);
   // The project comes from App, above the layout (a hidden panel is unmounted)
   // and above the views (#preparer unmounts this one).
   const {
@@ -276,6 +261,7 @@ function VueEditeur({ etatProjet, vus, onVus }) {
     return texte ? { texte, persistant: true } : null;
   }, [info]);
   const ouverture = useOuverture({
+    adresse,
     pret: Boolean(projet),
     changement,
     onAvis: setAvis,
