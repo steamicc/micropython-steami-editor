@@ -1,0 +1,352 @@
+// Puts in public/simulateur/ (not versioned, .gitignore) what the simulator runs:
+// - micropython.mjs, micropython.wasm: MicroPython for the browser, copied from the
+//   npm package @micropython/micropython-webassembly-pyscript;
+// - lib.json: { version, fichiers: { "/lib/…": text } }, the Python files of /lib;
+// - marque.json: what the folder was built from.
+// The files of /lib are:
+// - the sources of the release of steamicc/micropython-steami-lib pinned in
+//   epinglage/firmware.json (steami-lib-sources-<version>.zip, whose root is the /lib
+//   of the board), checked against its SHA256SUMS;
+// - the asyncio of MicroPython, that the engine does not have (ASYNCIO);
+// - those of src/simulateur/python/, which take the place of nothing.
+// The sources are changed by transformer() only, a closed list: the build fails when
+// the library no longer looks as it expects.
+// SIMULATEUR_LIB=<zip>: local sources instead of those of the release, for a trial.
+// Refused in the workflows (CI): the site only serves a release.
+import { readFile, readdir } from 'node:fs/promises';
+import { createRequire } from 'node:module';
+import { dirname, join, relative, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { unzipSync } from 'fflate';
+import { NON_SIMULES, PHRASE_SON, messageNonSimule } from '../src/simulateur/nonSimules.mjs';
+import { sommesDeLaRelease, urlFichier } from './bibliotheques.mjs';
+import {
+  dejaLa,
+  empreinte,
+  empreinteScript,
+  lireEpinglage,
+  lireSiPresent,
+  remplacerDossier,
+  telecharger,
+  texteJson,
+} from './telecharger-firmware.mjs';
+
+const RACINE = join(dirname(fileURLToPath(import.meta.url)), '..');
+const SCRIPT = empreinteScript(fileURLToPath(import.meta.url));
+
+// --- Changes to the sources ----------------------------------------------------
+
+// Replaces ancre, which must be there exactly once.
+function remplacer(source, ancre, remplacement, chemin) {
+  const morceaux = source.split(ancre);
+  if (morceaux.length !== 2) {
+    throw new Error(
+      `${chemin}: ${JSON.stringify(ancre)} found ${morceaux.length - 1} times instead of once (the simulator must follow the change)`,
+    );
+  }
+  return morceaux.join(remplacement);
+}
+
+// The ARM machine code of these functions does not exist here: the same Python
+// source is compiled as any other.
+const sansViper = (source, chemin) => remplacer(source, '@micropython.viper\n', '', chemin);
+
+// The image goes to the page instead of the SPI bus: the JavaScript module
+// steami_sim reads lignes * ((largeur + 1) >> 1) bytes (GS4_HMSB, even x in the high
+// nibble) in the memory of the engine, from adresse, for the rows from y.
+const SHOW_ROWS = `
+
+# --- Simulator: the rows go to the page instead of the SPI bus ---
+def _show_rows(self, y, h):
+    import steami_sim
+    import uctypes
+
+    y0 = max(0, y)
+    y1 = min(self.height, y + h)
+    if y1 > y0:
+        debut = uctypes.addressof(self.buffer) + y0 * ((self.width + 1) // 2)
+        steami_sim.afficher(debut, y0, y1 - y0, self.width)
+
+
+GC9A01.show_rows = _show_rows
+`;
+
+function ecranVersPage(source, chemin) {
+  for (const ancre of ['\nclass GC9A01(object):\n', '\n    def show_rows(self, y: int, h: int)']) {
+    remplacer(source, ancre, ancre, chemin);
+  }
+  return sansViper(source, chemin) + SHOW_ROWS;
+}
+
+const MODULE = '_simulateur';
+const CHEMIN_MODULE = `/lib/steami/${MODULE}.py`;
+
+// The names stay loaded on first use: only the module they come from changes.
+const sansNonSimules = (source, chemin) =>
+  NON_SIMULES.reduce((s, nom) => {
+    const ancre = new RegExp(`^    "${nom}": "\\w+",$`, 'm').exec(s)?.[0] ?? `    "${nom}": `;
+    return remplacer(s, ancre, `    "${nom}": "${MODULE}",`, chemin);
+  }, source);
+
+// A string of JSON is one of Python too.
+const texte = JSON.stringify;
+
+// non_simule() also serves the files of src/simulateur/python/ (PWM of machine).
+const SOURCE_MODULE = `# The functions that the simulator does not simulate yet.
+
+
+def non_simule(nom):
+    return OSError(${texte(messageNonSimule('{}'))}.format(nom))
+${NON_SIMULES.map(
+  (nom) => `
+
+class ${nom}:
+    def __init__(self, *args, **kwargs):
+        raise non_simule("${nom}")
+`,
+).join('')}`;
+
+// Silent, and as in the library: tone() never waits for the end of the sound.
+const SOURCE_BUZZER = `# The buzzer of the simulator: silent, said once.
+
+_dit = False
+
+
+def _dire():
+    global _dit
+    if not _dit:
+        _dit = True
+        print(${texte(PHRASE_SON)})
+
+
+def no_tone() -> None:
+    _dire()
+
+
+def tone(frequency: float, duration_ms: int = 0) -> None:
+    # The comparisons of the library: a wrong type raises the same error.
+    frequency <= 0 or duration_ms > 0
+    _dire()
+`;
+
+function sansSon(source, chemin) {
+  for (const ancre of [
+    '\ndef no_tone() -> None:\n',
+    '\ndef tone(frequency: float, duration_ms: int = 0) -> None:\n',
+  ]) {
+    remplacer(source, ancre, ancre, chemin);
+  }
+  return SOURCE_BUZZER;
+}
+
+// With no stream to watch, poll() would wait in a busy loop. _time: the package
+// exports every name of core.py without a "_".
+function attenteAuRepos(source, chemin) {
+  const imports = 'from time import ticks_ms as ticks, ticks_diff, ticks_add\n';
+  const attente = '    def wait_io_event(self, dt):\n';
+  const avecPause = remplacer(source, imports, `${imports}import time as _time\n`, chemin);
+  return remplacer(
+    avecPause,
+    attente,
+    `${attente}        if not self.map and dt > 0:\n            _time.sleep_ms(dt)\n            return\n`,
+    chemin,
+  );
+}
+
+const TRANSFORMATIONS = {
+  '/lib/steami_screen/gc9a01.py': sansViper,
+  '/lib/gc9a01/device.py': ecranVersPage,
+  '/lib/steami/__init__.py': sansNonSimules,
+  '/lib/steami/buzzer.py': sansSon,
+  '/lib/asyncio/core.py': attenteAuRepos,
+};
+
+// Machine code for the board, with a plain Python version in jacdac.py.
+const NON_LIVRES = ['/lib/jacdac_native.py'];
+
+const CODE_MACHINE = /^[ \t]*@(?:micropython\.)?(?:viper|native|asm_\w+)\b/m;
+
+// Adds files, none of which may take the place of another.
+function ajouter(fichiers, ajouts) {
+  for (const chemin of Object.keys(ajouts)) {
+    if (chemin in fichiers) throw new Error(`${chemin}: already in the library`);
+  }
+  return { ...fichiers, ...ajouts };
+}
+
+// { "/lib/…": text } of the library and of asyncio -> the files of the simulator.
+export function transformer(fichiers) {
+  const sortie = ajouter(fichiers, { [CHEMIN_MODULE]: SOURCE_MODULE });
+  for (const chemin of NON_LIVRES) delete sortie[chemin];
+  for (const [chemin, transformation] of Object.entries(TRANSFORMATIONS)) {
+    if (!(chemin in sortie)) throw new Error(`${chemin}: missing, the simulator changes it`);
+    sortie[chemin] = transformation(sortie[chemin], chemin);
+  }
+  for (const [chemin, source] of Object.entries(sortie)) {
+    const reste = CODE_MACHINE.exec(source);
+    if (reste) throw new Error(`${chemin}: ${reste[0].trim()} cannot run in the simulator`);
+  }
+  return sortie;
+}
+
+// --- The folder ------------------------------------------------------------------
+
+export const nomSources = (version) => `steami-lib-sources-${version}.zip`;
+
+// The asyncio of the MicroPython of the firmware, whose engine has the C part only
+// (_asyncio): sha256 of its files at the tag.
+const VERSION_MICROPYTHON = 'v1.29.0';
+const ASYNCIO = {
+  '__init__.py': '9e4bf4461fa754d77a16a2b3dd04e62d814a4db7a1f079d4e0edd835d9bc35ef',
+  'core.py': '7e20b32417b47c16b149467cbd047dc77184380ca7f5efad75e65e50ed7121a2',
+  'event.py': '5a5f1737ebfd2bd5f8342c21adcc8565cc8316bbcc95d8dbe45bdbb4c90550bc',
+  'funcs.py': 'd6cb8867c71875f44356fd1faf628fc9bf3621bebe1c349cf3fa9595fabdfb5f',
+  'lock.py': '9afba3021a5c586b9b1605b8d4c51a31ba31148da870a2b9431e1c7acc39a3cd',
+  'stream.py': '8d506b5ca027e1196b47b4bfd209e16644241f553ab04b4ea7119dac400d4ee4',
+};
+
+export const urlAsyncio = (nom) =>
+  `https://raw.githubusercontent.com/micropython/micropython/${VERSION_MICROPYTHON}/extmod/asyncio/${nom}`;
+
+// The files of the engine: { name: Buffer }.
+export async function lireMoteur() {
+  const module = createRequire(import.meta.url).resolve(
+    '@micropython/micropython-webassembly-pyscript',
+  );
+  const moteur = {};
+  for (const nom of ['micropython.mjs', 'micropython.wasm']) {
+    moteur[nom] = await readFile(join(dirname(module), nom));
+  }
+  return moteur;
+}
+
+// The zip named by SIMULATEUR_LIB, null without it. env: process.env.
+export async function zipLocalDe(env) {
+  const chemin = env.SIMULATEUR_LIB;
+  if (!chemin) return null;
+  if (env.CI) throw new Error('SIMULATEUR_LIB is for local trials only, refused when CI is set');
+  const octets = await lireSiPresent(chemin);
+  if (!octets) throw new Error(`SIMULATEUR_LIB: no file ${chemin}`);
+  return octets;
+}
+
+const CHEMIN_PYTHON = /^(?:\w+\/)*\w+\.py$/;
+
+// { name: Buffer | Uint8Array }, from the root of /lib -> { "/lib/…": text }.
+function versLib(fichiers, origine) {
+  const decodeur = new TextDecoder('utf-8', { fatal: true });
+  return Object.fromEntries(
+    Object.entries(fichiers).map(([nom, octets]) => {
+      if (!CHEMIN_PYTHON.test(nom)) {
+        throw new Error(`${origine}: unexpected file ${JSON.stringify(nom)}`);
+      }
+      return [`/lib/${nom}`, decodeur.decode(octets)];
+    }),
+  );
+}
+
+function lireZip(octets, origine) {
+  const entrees = Object.entries(unzipSync(octets)).filter(([nom]) => !nom.endsWith('/'));
+  return versLib(Object.fromEntries(entrees), origine);
+}
+
+// The files that the simulator adds; the folder may be absent.
+async function lirePython(dossier) {
+  let entrees;
+  try {
+    entrees = await readdir(dossier, { recursive: true, withFileTypes: true });
+  } catch (err) {
+    if (err.code === 'ENOENT') return {};
+    throw err;
+  }
+  const fichiers = {};
+  for (const entree of entrees.filter((e) => e.isFile())) {
+    const chemin = join(entree.parentPath, entree.name);
+    fichiers[relative(dossier, chemin).replaceAll(sep, '/')] = await readFile(chemin);
+  }
+  return versLib(fichiers, 'src/simulateur/python');
+}
+
+async function telechargerSources({ version, sha256 }, options) {
+  const sommes = await sommesDeLaRelease({ version, sha256 }, options);
+  const nom = nomSources(version);
+  const attendue = sommes.get(nom);
+  if (!attendue) {
+    throw new Error(
+      `the release ${version} of micropython-steami-lib has no ${nom}: pin a release that has it in epinglage/firmware.json, or give a local zip with SIMULATEUR_LIB=<zip> for a trial`,
+    );
+  }
+  return telecharger(urlFichier(version, nom), attendue, nom, options);
+}
+
+// epinglage: the pinned firmware (firmware.json); python: the folder of the files
+// that the simulator adds; moteur: lireMoteur(); zipLocal: zipLocalDe(); asyncio:
+// { name: sha256 }. Returns { construit }. Throws when a download fails or when a
+// file is refused (the folder is left as it was).
+export async function preparerSimulateur({
+  epinglage,
+  dossier,
+  python,
+  moteur,
+  zipLocal = null,
+  asyncio = ASYNCIO,
+  recuperer = fetch,
+  journal = () => {},
+  script = SCRIPT,
+  ecrire,
+}) {
+  const pin = lireEpinglage(epinglage);
+  const version = zipLocal ? 'local' : pin.version;
+  const nom = `simulator, library ${version}`;
+  const ajouts = await lirePython(python);
+  // SOURCE_*: they hold texts of the interface, which the script does not import itself.
+  const origine = [pin, zipLocal && empreinte(zipLocal), asyncio, ajouts, script];
+  const marque = empreinte(JSON.stringify([...origine, SOURCE_MODULE, SOURCE_BUZZER]));
+  const marqueDe = (lib) => texteJson({ marque, lib: empreinte(lib) });
+
+  const present = await lireSiPresent(join(dossier, 'lib.json'));
+  if (present && (await dejaLa(dossier, { ...moteur, 'marque.json': marqueDe(present) }))) {
+    journal(`${nom}: already there, built from the same files`);
+    return { construit: false };
+  }
+
+  const options = { recuperer, journal };
+  const sources = zipLocal ?? (await telechargerSources(pin, options));
+  const fichiersAsyncio = {};
+  for (const [fichier, sha256] of Object.entries(asyncio)) {
+    const ou = `asyncio/${fichier}`;
+    fichiersAsyncio[ou] = await telecharger(urlAsyncio(fichier), sha256, ou, options);
+  }
+  const bibliotheque = ajouter(
+    lireZip(sources, zipLocal ? 'SIMULATEUR_LIB' : nomSources(version)),
+    versLib(fichiersAsyncio, 'asyncio'),
+  );
+  // With the files of the simulator, so that they too hold no machine code.
+  const fichiers = transformer(ajouter(bibliotheque, ajouts));
+  const lib = texteJson({ version, fichiers });
+  await remplacerDossier(
+    dossier,
+    { ...moteur, 'lib.json': lib, 'marque.json': marqueDe(lib) },
+    ecrire,
+  );
+  journal(`${nom}: ${Object.keys(fichiers).length} Python files, ${lib.length} characters`);
+  return { construit: true };
+}
+
+async function principal() {
+  await preparerSimulateur({
+    epinglage: JSON.parse(await readFile(join(RACINE, 'epinglage', 'firmware.json'), 'utf8')),
+    dossier: join(RACINE, 'public', 'simulateur'),
+    python: join(RACINE, 'src', 'simulateur', 'python'),
+    moteur: await lireMoteur(),
+    zipLocal: await zipLocalDe(process.env),
+    journal: (ligne) => console.log(`simulateur: ${ligne}`),
+  });
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+  principal().catch((err) => {
+    console.error(`simulateur: ${err.message}`);
+    process.exit(1);
+  });
+}
