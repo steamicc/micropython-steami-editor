@@ -683,6 +683,64 @@ test('a function not simulated, the code changed since: the board runs what is o
   expect(await page.evaluate(() => window.__carte.journal.codes.join())).not.toContain('Radio');
 });
 
+test.describe('from the preview of an example', () => {
+  const apercu = (page) => page.locator('.apercu');
+  const voir = async (page, id) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(`/?exemple=${encodeURIComponent(id)}`);
+    await expect(apercu(page).locator('.cm-content')).toBeVisible();
+  };
+
+  test('it runs on the simulated board, and the project stays as it is', async ({ page }) => {
+    await voir(page, 'io/led');
+    await expect(cible(page, 'simulateur')).toHaveAttribute('aria-pressed', 'true');
+    await essayer(page);
+    const { avant, apres } = TEXTES.exempleEnCours;
+    await expect(apercu(page).locator('.apercu-etat')).toHaveText(
+      `${avant.simulateur}Sans titre${apres}`,
+      CHARGEMENT,
+    );
+    await expect(led(page)).toHaveAttribute('aria-label', TEXTES.simulateurLed.bleue);
+    await arreter(page);
+    await expect(etat(page)).toContainText(TEXTES.simulateurFins.arret);
+    await expect(apercu(page).locator('.apercu-etat')).toHaveText('');
+
+    await bouton(page, TEXTES.exempleFermer).click();
+    await expect(page.locator('header .projet-nom')).toHaveText('Sans titre');
+    await expect(page.locator('.editeur-projet .cm-content')).not.toContainText('Led.BLUE');
+  });
+
+  test('a function not simulated: its line in the preview, then the board', async ({ page }) => {
+    await installerFausseCarte(page);
+    await voir(page, 'distance/mesure');
+    await essayer(page);
+    const titre = page.locator('.erreur-titre');
+    await expect(titre).toContainText(TEXTES.simulateurNonSimule.noms.Distance, CHARGEMENT);
+    await page.getByRole('button', { name: /^Voir la ligne/ }).click();
+    await expect(apercu(page).locator('.cm-ligne-erreur')).toContainText('Distance()');
+    await expect(apercu(page)).toBeFocused();
+
+    await bouton(page, TEXTES.essayerSurCarte).click();
+    await expect(cible(page, 'carte')).toHaveAttribute('aria-pressed', 'true');
+    await expect
+      .poll(() => page.evaluate(() => window.__carte.journal.codes.join()))
+      .toContain('Distance()');
+    await expect(apercu(page)).toContainText(TEXTES.exempleEnCours.avant.carte);
+    await expect(page.locator('header .projet-nom')).toHaveText('Sans titre');
+  });
+
+  test('the preview closed: the error has no link, and no way to the board', async ({ page }) => {
+    await installerFausseCarte(page);
+    await voir(page, 'distance/mesure');
+    await essayer(page);
+    await expect(bouton(page, TEXTES.essayerSurCarte)).toBeVisible(CHARGEMENT);
+    await bouton(page, TEXTES.exempleFermer).click();
+    await expect(page.locator('.erreur-titre')).toBeVisible();
+    await expect(bouton(page, TEXTES.essayerSurCarte)).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /^Voir la ligne/ })).toHaveCount(0);
+  });
+});
+
 test('neither WebUSB nor simulator: the simulator is not said available', async ({ page }) => {
   await page.addInitScript(() => {
     delete Navigator.prototype.usb;

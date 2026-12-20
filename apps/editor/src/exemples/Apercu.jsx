@@ -1,5 +1,5 @@
 import { useId, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
-import { BoutonArreter, BoutonEssayer } from '../carte/BoutonsCarte.jsx';
+import { BoutonArreter, BoutonEssayer, IconeEssayer } from '../carte/BoutonsCarte.jsx';
 import { Editeur } from '../code/Editeur.jsx';
 import { Onglets } from '../code/Onglets.jsx';
 import { FICHIER_PRINCIPAL } from '../projet/projet.mjs';
@@ -15,14 +15,14 @@ const ID_VOLET = 'volet-apercu';
 // What the example does, what it needs, its files, its page. Where the panel is too
 // low, only the start shows, with the warning in a few words: a button gives the rest
 // (hauteur.mjs, style.css).
-function Presentation({ exemple }) {
+function Presentation({ exemple, cible }) {
   const id = useId();
   const texte = useRef(null);
   const [ouvert, setOuvert] = useState(false);
   const { description, materiel, revisions } = exemple;
   const ajoutes = exemple.fichiers.filter((nom) => nom !== FICHIER_PRINCIPAL);
-  const refus = refusEssai(exemple);
-  const bref = avertissementBref(exemple);
+  const refus = refusEssai(exemple, cible);
+  const bref = avertissementBref(exemple, cible);
 
   // Opened again, it starts at its top: the browser keeps where it was.
   useLayoutEffect(() => {
@@ -75,10 +75,12 @@ function Presentation({ exemple }) {
 }
 
 // The example chosen, in place of the code of the project: what it does, its
-// files in read-only, a try on the board, a copy in a new project. To mount with
-// the id of the example as its key. fichiers: null while they load, or with
-// erreur. ouvrable: a project can be left. enCours: this example runs on the
-// board; nomProjet: the one that it leaves as it is.
+// files in read-only, a try, a copy in a new project. To mount with the id of the
+// example as its key. fichiers: null while they load, or with erreur. ouvrable: a
+// project can be left. cible: where it is tried, 'simulateur' or 'carte'; choix: the
+// choice between both; programme: its buttons (BoutonsCarte.jsx). enCours: where this
+// example runs, or null; nomProjet: the project that it leaves as it is. ligne: the line
+// of an error to show, { fichier, ligne, jeton }, or null.
 export function Apercu({
   exemple,
   groupe,
@@ -88,12 +90,13 @@ export function Apercu({
   onFermer,
   ouvrable,
   onOuvrir,
-  absent,
-  boutons,
+  cible,
+  choix,
+  programme,
   enCours,
   nomProjet,
   onEssayer,
-  programme,
+  ligne,
   onVoirReference,
   ref,
 }) {
@@ -101,8 +104,14 @@ export function Apercu({
   const tete = useRef(null);
   const idTitre = useId();
   const [choisi, setChoisi] = useState(FICHIER_PRINCIPAL);
+  // The file of the line asked for, once: adjusted during the render that sees it come.
+  const [ligneSuivie, setLigneSuivie] = useState(null);
+  if (ligne && ligne.jeton !== ligneSuivie) {
+    setLigneSuivie(ligne.jeton);
+    setChoisi(ligne.fichier);
+  }
   const fichier = fichiers?.find((f) => f.nom === choisi) ?? fichiers?.[0];
-  const refus = refusEssai(exemple);
+  const refus = refusEssai(exemple, cible);
   const pret = Boolean(fichier);
 
   useImperativeHandle(ref, () => ({ focus: () => racine.current?.focus() }), []);
@@ -139,7 +148,7 @@ export function Apercu({
             {TEXTES.exempleFermer}
           </button>
         </div>
-        <Presentation exemple={exemple} />
+        <Presentation exemple={exemple} cible={cible} />
         <div className="apercu-bas">
           <div className="apercu-actions">
             <button
@@ -150,16 +159,19 @@ export function Apercu({
             >
               {TEXTES.exempleOuvrir}
             </button>
+            {choix}
             {refus ? (
               <p className="apercu-refus">{refus}</p>
             ) : (
               <BoutonEssayer
-                className="bouton-bordure"
-                absent={absent}
-                inactif={!boutons.essayer || !fichiers}
+                className="bouton-bordure bouton-icone"
+                absent={programme.absent}
+                inactif={!programme.essayer || !fichiers}
+                titre={programme.titre}
                 onClick={() => onEssayer(projetApercu(exemple, fichiers))}
               >
-                {TEXTES.exempleEssayer}
+                <IconeEssayer />
+                {TEXTES.essayer}
               </BoutonEssayer>
             )}
             {(!refus || programme.arreter) && (
@@ -174,7 +186,7 @@ export function Apercu({
           <p className="apercu-etat" role="status">
             {enCours && (
               <span className="apercu-phrase">
-                <span>{TEXTES.exempleEnCours.avant}</span>
+                <span>{TEXTES.exempleEnCours.avant[enCours]}</span>
                 <span className="apercu-phrase-nom">{nomProjet}</span>
                 <span>{TEXTES.exempleEnCours.apres}</span>
               </span>
@@ -205,6 +217,7 @@ export function Apercu({
               fichier={fichier}
               fichiers={fichiers}
               lectureSeule
+              erreur={ligne}
               surModification={() => {}}
               idAide="apercu-aide"
               onVoirReference={onVoirReference}

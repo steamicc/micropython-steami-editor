@@ -74,15 +74,15 @@ test('the legend of a figure leaves its plot free', async ({ page }) => {
   expect(trace.height).toBeGreaterThan(40);
 });
 
-test('the empty console names the button on the screen', async ({ page }) => {
+test('the empty console names the button, with an example too', async ({ page }) => {
   await installerFausseCarte(page);
   await page.goto('/');
   const vide = page.locator('.console-vide');
   await expect(vide).toHaveText(TEXTES.consoleVide(TEXTES.essayer));
   await onglet(page, TEXTES.ongletExemples).click();
   await page.locator('.exemple').first().click();
-  await expect(bouton(page, TEXTES.exempleEssayer)).toBeVisible();
-  await expect(vide).toHaveText(TEXTES.consoleVide(TEXTES.exempleEssayer));
+  await expect(bouton(page, TEXTES.essayer)).toBeVisible();
+  await expect(vide).toHaveText(TEXTES.consoleVide(TEXTES.essayer));
 });
 
 test('deleting boot.py from the board says what it does; another file does not', async ({

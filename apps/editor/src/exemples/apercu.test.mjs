@@ -19,13 +19,24 @@ test('the project of a preview: an id of no project, the title, the confirmation
 });
 
 test('an example that cannot be tried: a sentence for each reason, nothing otherwise', () => {
-  assert.equal(refusEssai({ essai: 'taille' }), TEXTES.exempleSansEssai.taille);
-  assert.equal(refusEssai({}), null);
+  assert.equal(refusEssai({ essai: 'taille' }, 'carte'), TEXTES.exempleSansEssai.taille);
+  assert.equal(refusEssai({}, 'carte'), null);
+});
+
+test('files too large for the board only can be tried in the simulator', () => {
+  assert.equal(refusEssai({ essai: 'taille' }, 'simulateur'), null);
+  assert.equal(avertissementBref({ essai: 'taille' }, 'simulateur'), null);
+  const deux = { essai: 'taille', revisions: ['V1a'] };
+  assert.equal(
+    avertissementBref(deux, 'simulateur'),
+    TEXTES.exempleAvertissementBref(deux.revisions),
+  );
+  assert.equal(refusEssai({ essai: 'nouveau' }, 'simulateur'), TEXTES.exempleSansEssaiAutre);
 });
 
 test('a reason added after this page was opened refuses the try as well', () => {
   for (const essai of ['nouveau', 'jacdac', 'toString', '']) {
-    assert.equal(refusEssai({ essai }), TEXTES.exempleSansEssaiAutre, essai);
+    assert.equal(refusEssai({ essai }, 'carte'), TEXTES.exempleSansEssaiAutre, essai);
     assert.equal(avertissementBref({ essai }), TEXTES.exempleSansEssaiAutreBref, essai);
   }
   assert.ok(TEXTES.exempleSansEssaiAutre && TEXTES.exempleSansEssaiAutreBref);

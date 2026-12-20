@@ -21,6 +21,12 @@ export function BoutonCarte({ inactif, absent, onClick, className, children, ...
   );
 }
 
+export const IconeEssayer = () => (
+  <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
+    <path d="M3 2l9 5-9 5z" fill="currentColor" />
+  </svg>
+);
+
 // absent: text that says why the board is out of reach, null when it is not. titre: what
 // it does otherwise.
 export function BoutonEssayer({
@@ -78,9 +84,7 @@ export function BoutonsCarte({ absent, boutons, programme, onEnvoyer, children }
         titre={programme.titre}
         onClick={programme.onEssayer}
       >
-        <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
-          <path d="M3 2l9 5-9 5z" fill="currentColor" />
-        </svg>
+        <IconeEssayer />
         {TEXTES.essayer}
       </BoutonEssayer>
       <BoutonArreter
