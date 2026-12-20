@@ -423,6 +423,17 @@ test.describe('what the functions give', () => {
     await expect(derniereLigne(page)).toHaveText(/if boussole\.direction\(\) == 'N'$/);
   });
 
+  test('a variable that starts with an empty text; a comment after the cursor', async ({
+    page,
+  }) => {
+    await ecrire(page, `${CAPTEURS}sens = ''\nsens = boussole.direction()\nif sens == # nord`);
+    for (let i = 0; i < '# nord'.length + 1; i += 1) await page.keyboard.press('ArrowLeft');
+    await page.keyboard.type(' ');
+    await expect(choix(page)).toHaveAccessibleName(/^'N'.*Nord/);
+    await presser(page, 'Enter');
+    await expect(derniereLigne(page)).toHaveText(/if sens == 'N' # nord$/);
+  });
+
   test('nothing by itself for a number', async ({ page }) => {
     await ecrire(page, '');
     await page.keyboard.type('if distance.read() == ');
