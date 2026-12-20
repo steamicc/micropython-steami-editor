@@ -283,6 +283,17 @@ asyncio.run(main())
   assert.ok(ms < 200, `${ms} ms of processor`);
 });
 
+test('uasyncio is the former name of asyncio', async () => {
+  const { fin, texte } = await lancer(`import uasyncio
+async def tache():
+    await uasyncio.sleep_ms(1)
+    return 'faite'
+print(uasyncio.run(tache()))
+`);
+  assert.equal(fin, 'normale', texte);
+  assert.equal(texte, 'faite\n');
+});
+
 test('a task starts at once, however long ago the engine was loaded', async () => {
   const programme = `import asyncio
 from time import ticks_ms, ticks_diff

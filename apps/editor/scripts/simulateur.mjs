@@ -209,6 +209,7 @@ export const nomSources = (version) => `steami-lib-sources-${version}.zip`;
 // The asyncio of the MicroPython of the firmware, that the engine does not have (only its
 // C part, not used): sha256 of its files at the tag.
 const VERSION_MICROPYTHON = 'v1.29.0';
+const UASYNCIO = 'uasyncio.py';
 const ASYNCIO = {
   '__init__.py': '9e4bf4461fa754d77a16a2b3dd04e62d814a4db7a1f079d4e0edd835d9bc35ef',
   'core.py': '7e20b32417b47c16b149467cbd047dc77184380ca7f5efad75e65e50ed7121a2',
@@ -217,6 +218,8 @@ const ASYNCIO = {
   'lock.py': '9afba3021a5c586b9b1605b8d4c51a31ba31148da870a2b9431e1c7acc39a3cd',
   'stream.py': '8d506b5ca027e1196b47b4bfd209e16644241f553ab04b4ea7119dac400d4ee4',
   'task.py': '46999c6993ea84ab0e813bd9fb417b0bafc8fd00b52daf4062d79fff1576fdde',
+  // The former name of asyncio, a module of its own beside it.
+  [UASYNCIO]: '01f002e26c3f570725f572451425472cced79bc3b36b4165de36430bcfa7ddfd',
 };
 
 export const urlAsyncio = (nom) =>
@@ -328,7 +331,7 @@ export async function preparerSimulateur({
   const sources = zipLocal ?? (await telechargerSources(pin, options));
   const fichiersAsyncio = {};
   for (const [fichier, sha256] of Object.entries(asyncio)) {
-    const ou = `asyncio/${fichier}`;
+    const ou = fichier === UASYNCIO ? fichier : `asyncio/${fichier}`;
     fichiersAsyncio[ou] = await telecharger(urlAsyncio(fichier), sha256, ou, options);
   }
   const bibliotheque = ajouter(

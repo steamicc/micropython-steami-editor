@@ -221,6 +221,16 @@ test('a folder already right downloads nothing; anything it is built from builds
   }
 });
 
+test('uasyncio goes beside asyncio, not in it', async (t) => {
+  const lieu = await temporaire(t);
+  const texte = 'def __getattr__(a):\n    pass\n';
+  const asyncio = { ...SOMMES_ASYNCIO, 'uasyncio.py': empreinte(texte) };
+  await preparer(lieu, serveur({ [urlAsyncio('uasyncio.py')]: texte }), { asyncio });
+  const { fichiers } = await lireLib(lieu);
+  assert.equal(fichiers['/lib/uasyncio.py'], texte);
+  assert.ok(!('/lib/asyncio/uasyncio.py' in fichiers));
+});
+
 test('the files of the simulator go to /lib, and take the place of nothing', async (t) => {
   const lieu = await temporaire(t);
   await ecrirePython(lieu, { 'time.py': 'a = 1\n', 'paquet/__init__.py': '' });
