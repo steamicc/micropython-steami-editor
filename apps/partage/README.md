@@ -234,6 +234,31 @@ page is final. In this order:
 17. **Last check online**, right after the deployment: on <https://python.steami.cc>, create a link, open
     it in a private window, delete it, and read the information page.
 
+## Watching the service
+
+The workflow `surveiller-partage` runs `scripts/surveiller.mjs` twice a day. It checks that the service
+answers, reads its store, accepts the editor, and that its certificate has 14 days left at least. It creates
+nothing, so it does not see a key that can no longer write. When it fails, GitHub writes to the last person who
+changed its schedule. Then look at the state and the logs of the container ([Logs](#logs)).
+
+## Updating the service
+
+Merging a change never updates the service: the container keeps the exact image that it names. Update it when
+something that goes into the image changes (`apps/partage/src`, the `Dockerfile`, `aws4fetch`), in particular
+after the pull requests of Dependabot for Node. The `scripts/` and this notice are not in the image.
+
+1. Merge the change, with a green CI.
+2. Run the workflow `image-partage` from `main` (Actions tab). It tries the image, then publishes the next
+   `ghcr.io/steamicc/steami-partage:AAAA.MM.N`; its summary gives the exact name.
+3. **Outside class hours**, replace the image of the container by this one at Scaleway, and deploy. Leave the
+   variables as they are.
+4. Run the workflow `surveiller-partage`, then create, open and delete a link on <https://python.steami.cc>:
+   only this shows that the service can write.
+
+If something is wrong, put the previous version back in the container: the former images stay published. The
+copies are in the bucket: neither an update nor a return touches them. The counters of the limits start again
+from zero, as at each start.
+
 ## Going back
 
 Two ways, from the lighter one. Both outside class hours if it can wait.
