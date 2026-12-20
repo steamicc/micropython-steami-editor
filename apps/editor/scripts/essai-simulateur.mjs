@@ -56,8 +56,7 @@ function manquante(chemin, machine) {
   const [module, nom, membre] = chemin.split('.');
   if (module === 'machine') return machine.includes(nom) ? nom : null;
   if (module === 'steami') {
-    // Not in NON_SIMULES, but it reads the distance sensor, which the V1c has.
-    if (nom === 'Proximity' || NON_SIMULES.includes(nom)) return nom;
+    if (NON_SIMULES.includes(nom)) return nom;
     return nom === 'Steami' ? (PILOTES[membre] ?? null) : null;
   }
   if (/^jacdac(_|$)/.test(module)) return 'jacdac';

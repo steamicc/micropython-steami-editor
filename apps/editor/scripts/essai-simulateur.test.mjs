@@ -51,10 +51,6 @@ test('a driver counts for the function that it gives', () => {
   assert.deepEqual(manquantes('import aioble, bluetooth\n'), ['bluetooth']);
 });
 
-test('the proximity needs the distance sensor, that the V1c has', () => {
-  assert.deepEqual(manquantes('from steami import Proximity\n'), ['Proximity']);
-});
-
 test('every file of the project counts, and wins over a module of the same name', () => {
   assert.deepEqual(manquantes({ 'main.py': 'import robot\n', 'robot.py': 'import pyb\n' }), [
     'pyb',
