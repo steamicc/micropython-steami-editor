@@ -55,7 +55,7 @@ test.describe('the list', () => {
     await ecrire(page, 'mesure = ');
     await page.keyboard.type('distance.');
     await expect(choix(page)).toHaveAccessibleName(/read\s?\(\).*Donne la distance/);
-    await expect(liste(page).getByRole('option').nth(1)).toHaveAccessibleName(/^cm\s?\(\)$/);
+    await expect(liste(page).getByRole('option').nth(1)).toHaveAccessibleName(/^begin/);
     // A screen reader follows the choice from the code.
     const id = await choix(page).getAttribute('id');
     await expect(code(page)).toHaveAttribute('aria-activedescendant', id);
@@ -87,7 +87,12 @@ test.describe('the list', () => {
     await page.keyboard.type('distance.');
     await expect(choix(page)).toContainText('read');
     await presser(page, 'ArrowDown');
+    await expect(choix(page)).toContainText('begin');
+    await presser(page, 'ArrowDown');
+    await expect(choix(page)).toContainText('error');
+    await page.keyboard.type('c');
     await expect(choix(page)).toHaveAccessibleName(/centimètres/);
+    await page.waitForTimeout(100);
     await page.keyboard.press('Tab');
     await expect(derniereLigne(page)).toHaveText('distance.cm()');
     await page.keyboard.press('Enter');
@@ -99,13 +104,13 @@ test.describe('the list', () => {
   test('Escape closes the list only, and Ctrl+Space opens it', async ({ page }) => {
     await ecrire(page, '');
     await page.keyboard.type('led.');
-    await expect(choix(page)).toContainText('on');
+    await expect(choix(page)).toContainText('off');
     await page.keyboard.press('Escape');
     await expect(liste(page)).toHaveCount(0);
     await expect(code(page)).toBeFocused();
     await expect(derniereLigne(page)).toHaveText('led.');
     await page.keyboard.press('Control+Space');
-    await expect(choix(page)).toContainText('on');
+    await expect(choix(page)).toContainText('off');
   });
 
   test('scrolled out of view, the list closes: Enter goes to the next line', async ({ page }) => {
@@ -229,7 +234,7 @@ test.describe('the list', () => {
     await ecrire(page, '');
     const demandes = [];
     page.on('request', (r) => demandes.push(r.url()));
-    await page.keyboard.type('led.');
+    await page.keyboard.type('led.on');
     await presser(page, 'Enter');
     await expect(derniereLigne(page)).toHaveText('led.on()');
     await presser(page, 'Enter');
@@ -493,12 +498,38 @@ test.describe('a name with its import', () => {
   });
 });
 
+test.describe('the most used names first', () => {
+  test.beforeEach(async ({ page }) => ouvrir(page));
+  const premiers = async (page, n) =>
+    (await liste(page).getByRole('option').locator('.cm-completionLabel').allTextContents()).slice(
+      0,
+      n,
+    );
+
+  test('ecran. gives begin once, then clear, show and title', async ({ page }) => {
+    await ecrire(page, '');
+    await page.keyboard.type('ecran.');
+    await expect(choix(page)).toContainText('begin');
+    await presser(page, 'Enter');
+    await page.keyboard.type('\necran.');
+    await expect(choix(page)).toContainText('clear');
+    expect(await premiers(page, 4)).toEqual(['clear', 'show', 'title', 'subtitle']);
+  });
+
+  test('Pin. gives OUT and IN', async ({ page }) => {
+    await ecrire(page, 'from machine import Pin\n');
+    await page.keyboard.type("p = Pin('P0', mode=1)\nx = Pin.");
+    await expect(choix(page)).toContainText('OUT');
+    expect(await premiers(page, 3)).toEqual(['OUT', 'IN', 'PULL_UP']);
+  });
+});
+
 test.describe('the values of a parameter', () => {
   test.beforeEach(async ({ page }) => ouvrir(page));
 
   test('after a method that the list writes, and its ) is typed over', async ({ page }) => {
     await ecrire(page, '');
-    await page.keyboard.type('led.');
+    await page.keyboard.type('led.on');
     await presser(page, 'Enter');
     await expect(derniereLigne(page)).toHaveText('led.on()');
     await expect(choix(page)).toHaveAccessibleName(/^Led\.RED/);
@@ -792,7 +823,7 @@ test('each file has the help, also when it was shown before the help came', asyn
   await expect(liste(page)).toHaveCount(0);
   await code(page).press('Control+End');
   await page.keyboard.type('led.');
-  await expect(choix(page)).toContainText('on');
+  await expect(choix(page)).toContainText('off');
   await page.keyboard.press('Escape');
   await page.keyboard.press('Control+z');
   await expect(code(page)).not.toContainText('led.');
@@ -893,7 +924,7 @@ test('without the API file, the editor works, and tries again later', async ({ p
   await code(page).focus();
   await expect(page.locator('#bulles-code')).toBeAttached();
   await page.keyboard.type('\nled.');
-  await expect(choix(page)).toContainText('on');
+  await expect(choix(page)).toContainText('off');
 });
 
 test.describe('a narrow screen, with a finger', () => {

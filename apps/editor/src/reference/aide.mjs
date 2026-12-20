@@ -31,6 +31,7 @@ import { aideParametres, appelsAutour } from './parametres.mjs';
 import { ecrite, parenthesesEcrites, saute } from './parenthese.mjs';
 import { resoudre } from './portee.mjs';
 import { sansBouger } from './pose.mjs';
+import USAGES from './usages.json';
 
 export { apiValide } from './modele.mjs';
 
@@ -124,7 +125,9 @@ const origine = ({ module, nom }) =>
 
 const completion = () =>
   autocompletion({
-    override: [(contexte) => aAccepter(completer(contexte.state.facet(apiDuCode))(contexte))],
+    override: [
+      (contexte) => aAccepter(completer(contexte.state.facet(apiDuCode), USAGES)(contexte)),
+    ],
     // Only what starts with the letters typed: Enter after « x = age » is not range().
     filterStrict: true,
     // After on(|) and color=, the values come as if they had been typed.
