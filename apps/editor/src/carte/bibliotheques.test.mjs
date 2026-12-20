@@ -377,3 +377,85 @@ test('through the package: the right files are written, those of another deploym
     assert.match(erreur, /recharger la page/);
   }
 });
+
+// --- The drivers of the V1a and V1b boards -------------------------------------
+
+const PILOTE = {
+  nom: 'wsen_pads',
+  condition: 'v1ab',
+  fichiers: ['wsen_pads/__init__.mpy', 'wsen_pads/device.mpy'].map(fichier),
+};
+const AVEC_PILOTE = { ...INDEX, bibliotheques: [...INDEX.bibliotheques, PILOTE] };
+
+test('a driver of the V1a and V1b boards: files in its folder, one known condition', () => {
+  assert.equal(indexValide(AVEC_PILOTE), true);
+  const bon = fichier('a/b.mpy');
+  for (const b of [
+    { ...PILOTE, condition: 'v1c' },
+    { ...PILOTE, condition: true },
+    { ...PILOTE, fichiers: [fichier('a/b/c.mpy')] },
+    { ...PILOTE, fichiers: [fichier('../a.mpy')] },
+    { ...PILOTE, fichiers: [fichier('/a.mpy')] },
+    { ...PILOTE, fichiers: [fichier('a/')] },
+    { nom: 'a', condition: null, fichiers: [bon] },
+  ]) {
+    assert.equal(
+      indexValide({ ...INDEX, bibliotheques: [...INDEX.bibliotheques, b] }),
+      false,
+      JSON.stringify(b),
+    );
+  }
+});
+
+test('a driver is not one of the libraries that a program imports', () => {
+  const p = projet({ 'main.py': 'import wsen_pads\nimport jacdac' });
+  assert.deepEqual(bibliothequesDuProjet(p, AVEC_PILOTE), ['jacdac']);
+});
+
+test('the drivers go with every run, with their condition and their folder', async () => {
+  const appels = [];
+  const b = creerBibliotheques({
+    connues: AVEC_PILOTE.bibliotheques,
+    base: BASE,
+    version: VERSION,
+    recuperer: async (...a) => {
+      appels.push(a[0]);
+      return a[0].endsWith('index.json') ? reponse(AVEC_PILOTE) : reponse([1, 2, 3]);
+    },
+  });
+  const seul = b.pour(projet({ 'main.py': 'import os' }));
+  await seul.preparer();
+  assert.deepEqual(
+    seul.liste.map((d) => [d.nom, d.condition, d.fichiers.map((f) => f.nom)]),
+    [['wsen_pads', 'v1ab', ['wsen_pads/__init__.mpy', 'wsen_pads/device.mpy']]],
+  );
+  await seul.liste[0].fichiers[1].lire();
+  assert.equal(appels.at(-1), '/bibliotheques/wsen_pads/wsen_pads/device.mpy');
+
+  const deux = b.pour(projet({ 'main.py': 'import jacdac' }));
+  await deux.preparer();
+  assert.deepEqual(
+    deux.liste.map((d) => [d.nom, d.condition]),
+    [
+      ['jacdac', undefined],
+      ['wsen_pads', 'v1ab'],
+    ],
+  );
+});
+
+test('without the index, the drivers alone say nothing; a library still does', async () => {
+  const b = creerBibliotheques({
+    connues: AVEC_PILOTE.bibliotheques,
+    base: BASE,
+    version: VERSION,
+    recuperer: async () => {
+      throw new TypeError('offline');
+    },
+  });
+  const seul = b.pour(projet({ 'main.py': 'import os' }));
+  await seul.preparer();
+  assert.deepEqual(seul.liste, []);
+  await assert.rejects(b.pour(projet({ 'main.py': 'import jacdac' })).preparer(), {
+    message: TEXTES.bibliothequesIndisponibles(['jacdac'], TEXTES.bibliothequesReseau),
+  });
+});

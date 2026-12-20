@@ -282,6 +282,10 @@ export const SESSION_INITIALE = Object.freeze({
   // MicroPython est inconnu (nouvelle connexion, carte perdue ou libérée) :
   // le prochain essai commence par une remise à zéro.
   programmeLance: false,
+  // Réponse de la carte connectée à Steami.is_v1ab() : null tant qu'elle n'a pas
+  // été demandée. Oubliée avec la connexion, et après une installation de
+  // MicroPython.
+  v1ab: null,
 });
 
 // État partagé par les blocs de la page. Chaque essai reçoit un jeton :
@@ -416,7 +420,7 @@ export function creerSession({ planifier = planifierImage, limiteSortie = LIMITE
 // La carte suivante n'est peut-être pas la même : le choix de continuer
 // sans mise à jour est oublié.
 export function signalerDeconnexion(session) {
-  const oubli = { programmeLance: true, installationReportee: false };
+  const oubli = { programmeLance: true, installationReportee: false, v1ab: null };
   session.oublierRepl();
   if (EN_MARCHE.has(session.etat.etape) || session.etat.etape === 'arret') {
     session.terminer({ etape: 'fini', message: TEXTE_DECONNECTEE, ...oubli });
@@ -703,7 +707,7 @@ export async function travaillerSurCarte(
     if (!carte.etat.connectee) {
       session.oublierRepl();
       // Peut-être une autre carte : « Continuer sans mettre à jour » est oublié.
-      session.retenir({ programmeLance: true, installationReportee: false });
+      session.retenir({ programmeLance: true, installationReportee: false, v1ab: null });
       changer({ etape: 'connexion' });
       await carte.connecter(id, dependances.urls.dapjs);
       if (remplace()) return { fin: 'abandonne' };
@@ -830,7 +834,7 @@ export async function travaillerSurCarte(
             return { fin: 'installation' };
           }
           // MicroPython épinglé : plus rien à signaler sur sa version.
-          session.retenir({ programmeLance: false, installationReportee: false });
+          session.retenir({ programmeLance: false, installationReportee: false, v1ab: null });
           changer({ etape: 'redemarrage' });
           await guet.attendre(delais.redemarrage);
         } finally {
@@ -849,6 +853,25 @@ export async function travaillerSurCarte(
           return { fin: 'installation' };
         }
       }
+    }
+
+    // Bibliothèques des seules V1a/V1b (condition 'v1ab') : la carte dit sa
+    // révision une fois par connexion, avant la remise à zéro qui efface ce que
+    // la question a laissé. Sans réponse, elles ne sont pas installées ; une
+    // condition inconnue ne l'est jamais.
+    if (bibliotheques.some((b) => b.condition)) {
+      if (session.etat.v1ab === null) {
+        try {
+          session.retenir({ v1ab: (await repl.estV1ab()) === true });
+        } catch {
+          // Une autre fois : la réponse n'est pas retenue.
+        }
+        session.retenir({ programmeLance: true });
+        if (remplace()) return { fin: 'abandonne' };
+      }
+      bibliotheques = bibliotheques.filter(
+        (b) => !b.condition || (b.condition === 'v1ab' && session.etat.v1ab === true),
+      );
     }
 
     // Un programme a déjà tourné, ou la carte vient d'être connectée :

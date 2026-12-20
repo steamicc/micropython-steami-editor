@@ -1,9 +1,9 @@
 // Puts in public/bibliotheques/ (not versioned, .gitignore) the MicroPython
 // libraries that a program may need and that are not in the firmware, for the
 // editor to install them on the board:
-// - index.json: { format, version, bibliotheques: [{ nom, fichiers:
+// - index.json: { format, version, bibliotheques: [{ nom, condition?, fichiers:
 //   [{ nom, taille, sha256 }] }] } (src/carte/bibliotheques.mjs);
-// - <library>/<file>.mpy;
+// - <library>/<file>.mpy, or <library>/<package>/<file>.mpy for a driver;
 // - marque.json: what the folder was built from.
 // The files are those of the release of steamicc/micropython-steami-lib pinned in
 // epinglage/firmware.json, compiled for that firmware, never those of the latest
@@ -38,9 +38,20 @@ const RACINE = join(dirname(fileURLToPath(import.meta.url)), '..');
 // steamicc/micropython-steami-lib whose .mpy files are attached to its releases.
 export const BIBLIOTHEQUES = ['jacdac'];
 
+// The drivers of the V1a and V1b boards (folder of lib/, package name), served with
+// the condition 'v1ab' once the pinned release takes them out of the firmware: its
+// lib/<folder>/.not-frozen says so. Until then the firmware holds them.
+export const PILOTES_V1AB = [
+  { dossier: 'apds9960', nom: 'apds9960' },
+  { dossier: 'wsen-hids', nom: 'wsen_hids' },
+  { dossier: 'wsen-pads', nom: 'wsen_pads' },
+];
+
 const URL_DEPOT = 'https://raw.githubusercontent.com/steamicc/micropython-steami-lib';
 
 export const urlPaquet = (version, nom) => `${URL_DEPOT}/${version}/lib/${nom}/package.json`;
+export const urlNonGele = (version, dossier) =>
+  `${URL_DEPOT}/${version}/lib/${dossier}/.not-frozen`;
 export const urlFichier = (version, fichier) => `${URL_RELEASES}/${version}/${fichier}`;
 
 // --- package.json of an example ------------------------------------------------
@@ -105,7 +116,9 @@ export async function sommesDeLaRelease({ version, sha256 }, options) {
 }
 
 // The names of the files of a library, from its package.json. The addresses beside
-// them lead to the latest release: not used.
+// them lead to the latest release: not used. A file of a package folder
+// (wsen_pads/device.mpy) is attached to the release under a flat name
+// (wsen_pads.device.mpy).
 function nomsDuPaquet(texte, bibliotheque) {
   const ou = `lib/${bibliotheque}/package.json`;
   let json;
@@ -150,6 +163,21 @@ async function contenuIntact(dossier) {
   }
 }
 
+// Whether the pinned release takes a driver out of the firmware: 200 yes, 404 no,
+// anything else is an error (a doubt must not drop a driver).
+async function horsDuFirmware(version, dossier, recuperer) {
+  const url = urlNonGele(version, dossier);
+  let reponse;
+  try {
+    reponse = await recuperer(url);
+  } catch (err) {
+    throw new Error(`lib/${dossier}/.not-frozen: ${err.message}`);
+  }
+  if (reponse.status === 404) return false;
+  if (reponse.ok) return true;
+  throw new Error(`lib/${dossier}/.not-frozen: HTTP ${reponse.status}`);
+}
+
 // epinglage: the pinned firmware (firmware.json). Returns { telecharge }. Throws
 // when a download fails or when a file is refused (the folder is left as it was).
 export async function preparerBibliotheques({
@@ -174,20 +202,24 @@ export async function preparerBibliotheques({
 
   const fichiers = {};
   const bibliotheques = [];
-  for (const bibliotheque of BIBLIOTHEQUES) {
-    const paquet = await lireTexte(
-      urlPaquet(version, bibliotheque),
-      `lib/${bibliotheque}/package.json`,
-    );
+  const servies = BIBLIOTHEQUES.map((b) => ({ dossier: b, nom: b }));
+  for (const pilote of PILOTES_V1AB) {
+    if (await horsDuFirmware(version, pilote.dossier, recuperer)) {
+      servies.push({ ...pilote, condition: 'v1ab' });
+    }
+  }
+  for (const { dossier: source, nom: bibliotheque, condition } of servies) {
+    const paquet = await lireTexte(urlPaquet(version, source), `lib/${source}/package.json`);
     const liste = [];
-    for (const fichier of nomsDuPaquet(paquet, bibliotheque)) {
-      const attendue = sommes.get(fichier);
-      if (!attendue) throw new Error(`${fichier}: not in the SHA256SUMS of ${version}`);
-      const octets = await telecharger(urlFichier(version, fichier), attendue, fichier, options);
+    for (const fichier of nomsDuPaquet(paquet, source)) {
+      const publie = fichier.replace('/', '.');
+      const attendue = sommes.get(publie);
+      if (!attendue) throw new Error(`${publie}: not in the SHA256SUMS of ${version}`);
+      const octets = await telecharger(urlFichier(version, publie), attendue, publie, options);
       fichiers[`${bibliotheque}/${fichier}`] = octets;
       liste.push({ nom: fichier, taille: octets.length, sha256: attendue });
     }
-    bibliotheques.push({ nom: bibliotheque, fichiers: liste });
+    bibliotheques.push({ nom: bibliotheque, ...(condition && { condition }), fichiers: liste });
   }
   const index = { format: FORMAT_BIBLIOTHEQUES, version, bibliotheques };
   if (!indexValide(index)) {

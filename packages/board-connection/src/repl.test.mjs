@@ -998,11 +998,32 @@ test('empreintesLib : une seule commande, null pour un fichier absent', async ()
 test('empreintesLib : noms refusés et liste vide sans rien envoyer', async () => {
   const carte = fausseCarte();
   const { repl } = replSur(carte);
-  for (const nom of ['../main.py', 'a/b.mpy', "a'.mpy", '..', '', 'a.mpy.steami-tmp', null]) {
+  for (const nom of [
+    '../main.py',
+    'a/b/c.mpy',
+    'a/../b.mpy',
+    '/a.mpy',
+    'a/',
+    "a'.mpy",
+    '..',
+    '',
+    'a.mpy.steami-tmp',
+    null,
+  ]) {
     await assert.rejects(repl.empreintesLib(['jacdac.mpy', nom]), ErreurLecteur, String(nom));
   }
   assert.deepEqual(await repl.empreintesLib([]), {});
   assert.equal(carte.journal.ecritures.length, 0);
+});
+
+test('empreintesLib : un niveau de dossier, celui d’un paquet', async () => {
+  const disque = disqueFlash({ 'lib/wsen_pads/device.mpy': 'abc' });
+  const carte = fausseCarte({ programme: disque.commande });
+  const { repl } = replSur(carte);
+  assert.deepEqual(await repl.empreintesLib(['wsen_pads/device.mpy', 'wsen_pads/const.mpy']), {
+    'wsen_pads/device.mpy': sha256('abc'),
+    'wsen_pads/const.mpy': null,
+  });
 });
 
 test('empreintesLib : réponse illisible ou incomplète → erreur, arrêt → ArretDemande', async () => {
@@ -1016,6 +1037,42 @@ test('empreintesLib : réponse illisible ou incomplète → erreur, arrêt → A
   await jusqua(() => carte.journal.codes.length === 1);
   await repl.arreter();
   await lecture;
+});
+
+test('ecrireFichier : le dossier d’un paquet de /flash/lib est créé s’il manque, avec /flash/lib', async () => {
+  const disque = disqueFlash();
+  const carte = fausseCarte({ programme: disque.commande });
+  const { repl } = replSur(carte);
+  await repl.ecrireFichier('/flash/lib/wsen_pads/device.mpy', 'a');
+  await repl.ecrireFichier('/flash/lib/wsen_pads/const.mpy', 'b');
+  assert.equal(disque.texte('lib/wsen_pads/device.mpy'), 'a');
+  assert.equal(disque.texte('lib/wsen_pads/const.mpy'), 'b');
+  assert.deepEqual([...disque.dossiers].sort(), ['lib', 'lib/wsen_pads']);
+  // Deux niveaux sous /flash/lib : rien n'est créé, l'écriture échoue.
+  await assert.rejects(repl.ecrireFichier('/flash/lib/a/b/c.mpy', 'x'), ErreurLecteur);
+  assert.deepEqual([...disque.dossiers].sort(), ['lib', 'lib/wsen_pads']);
+});
+
+test('estV1ab : réponse de Steami.is_v1ab(), journal coupé puis Steami.end()', async () => {
+  for (const [sortie, attendu] of [
+    ['true\r\n', true],
+    ['false\r\n', false],
+    ['null\r\n', null],
+    ['[STeaMi] message\r\ntrue\r\n', true],
+  ]) {
+    const carte = fausseCarte({ programme: () => ({ sortie }) });
+    const { repl } = replSur(carte);
+    assert.equal(await repl.estV1ab(), attendu, sortie);
+    const [code] = carte.journal.codes;
+    assert.match(code, /Steami\.set_logger\(None\)/);
+    assert.match(code, /Steami\.is_v1ab\(\)/);
+    assert.match(code, /Steami\.end\(\)/);
+    assert.match(code, /finally:\n {4}del _revision\n$/);
+  }
+  for (const sortie of ['', '1', '"oui"']) {
+    const { repl } = replSur(fausseCarte({ programme: () => ({ sortie }) }));
+    await assert.rejects(repl.estV1ab(), /Réponse inattendue/, sortie);
+  }
 });
 
 test('ecrireFichier : /flash/lib est créé s’il manque, jamais pour un autre chemin', async () => {

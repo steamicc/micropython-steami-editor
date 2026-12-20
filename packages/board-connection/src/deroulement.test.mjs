@@ -152,6 +152,7 @@ function fauxRepl(journal, options = {}) {
     perdreAuSondage = false,
     lib = {},
     ecritureLib,
+    v1ab = [false],
   } = options;
   let enCours = null;
   let ecriture = null;
@@ -178,6 +179,12 @@ function fauxRepl(journal, options = {}) {
       if (fichiersBloques === 'rejette') {
         throw new ErreurLecteur(`Impossible de écrire ${nom} sur la carte (KeyboardInterrupt: ).`);
       }
+    },
+    async estV1ab() {
+      journal.push('estV1ab');
+      const reponse = v1ab.length ? v1ab.shift() : false;
+      if (reponse instanceof Error) throw reponse;
+      return reponse;
     },
     async empreintesLib(noms) {
       journal.push(`empreintesLib ${noms.join(',')}`);
@@ -1449,6 +1456,103 @@ test('bibliothèques : après la remise à zéro, avant les fichiers annexes et 
     'Programme en cours.',
     'Programme terminé.',
   ]);
+});
+
+// Pilotes des V1a/V1b : installés selon la réponse de la carte, quels que soient
+// les imports du programme.
+const PILOTE = () => ({
+  nom: 'wsen_pads',
+  condition: 'v1ab',
+  fichiers: ['wsen_pads/__init__.mpy', 'wsen_pads/device.mpy'].map((nom) => ({
+    nom,
+    sha256: sha256(nom),
+    lire: async () => new TextEncoder().encode(nom),
+  })),
+});
+const ECRITURES_PILOTE = [
+  'ecrireFichier /flash/lib/wsen_pads/__init__.mpy',
+  'ecrireFichier /flash/lib/wsen_pads/device.mpy',
+];
+
+test('pilote V1a/V1b sur une V1c : la carte est interrogée, rien n’est installé', async () => {
+  const { journal, dependances, session } = preparer({ connectee: false, v1ab: [false] });
+  const etapes = new Set();
+  session.abonner((etat) => etapes.add(etat.etape));
+  const r = await essayer({ ...BLOC, dependances: [PILOTE()] }, dependances);
+  assert.equal(r.fin, 'lance');
+  assert.deepEqual(journal, [
+    'connecter page#1',
+    'lireVersionDaplink',
+    'interrompre',
+    'lireVersion',
+    'estV1ab',
+    'arreter',
+    'executer print(1+1)',
+  ]);
+  assert.ok(!etapes.has('dependances'));
+});
+
+test('pilote V1a/V1b sur une V1b : installé avec les autres, avant le programme', async () => {
+  const { journal, dependances, session } = preparer({ connectee: false, v1ab: [true] });
+  const messages = suivreMessages(session);
+  const r = await essayer({ ...BLOC, dependances: [JACDAC(), PILOTE()] }, dependances);
+  assert.equal(r.fin, 'lance');
+  assert.deepEqual(journal.slice(-8), [
+    'estV1ab',
+    'arreter',
+    'empreintesLib jacdac.mpy,jacdac_slider.mpy,wsen_pads/__init__.mpy,wsen_pads/device.mpy',
+    ...ECRITURES,
+    ...ECRITURES_PILOTE,
+    'executer print(1+1)',
+  ]);
+  assert.ok(messages.includes('Installation de jacdac, wsen_pads…'));
+});
+
+test('pilote V1a/V1b : une question par connexion, posée de nouveau après une reconnexion', async () => {
+  const { journal, dependances, session, carte } = preparer({
+    v1ab: [true, false],
+    invites: [true, true, true],
+    versions: ['v0.29.0', 'v0.29.0', 'v0.29.0'],
+  });
+  await essayer({ ...BLOC, dependances: [PILOTE()] }, dependances);
+  await essayer({ ...BLOC, dependances: [PILOTE()] }, dependances);
+  assert.equal(journal.filter((l) => l === 'estV1ab').length, 1);
+  signalerDeconnexion(session);
+  carte.etat = { ...carte.etat, connectee: false };
+  journal.length = 0;
+  const r = await essayer({ ...BLOC, dependances: [PILOTE()] }, dependances);
+  assert.equal(r.fin, 'lance');
+  assert.equal(journal.filter((l) => l === 'estV1ab').length, 1);
+  assert.ok(!journal.some((l) => l.startsWith('ecrireFichier')));
+});
+
+test('pilote V1a/V1b : firmware sans réponse ou carte en erreur, rien d’installé', async () => {
+  for (const reponse of [null, new ErreurLecteur('Réponse inattendue de la carte.')]) {
+    const { journal, dependances } = preparer({ v1ab: [reponse] });
+    const r = await essayer({ ...BLOC, dependances: [PILOTE()] }, dependances);
+    assert.equal(r.fin, 'lance');
+    assert.ok(journal.includes('estV1ab'));
+    assert.ok(!journal.some((l) => /empreintesLib|ecrireFichier/.test(l)), String(reponse));
+  }
+});
+
+test('pilote V1a/V1b : condition inconnue, jamais installé ; sans condition, aucune question', async () => {
+  const { journal, dependances } = preparer({ v1ab: [true] });
+  await essayer({ ...BLOC, dependances: [{ ...PILOTE(), condition: 'v2' }] }, dependances);
+  assert.ok(!journal.some((l) => /empreintesLib|ecrireFichier/.test(l)));
+  const sans = preparer();
+  await essayer({ ...BLOC, dependances: [JACDAC()] }, sans.dependances);
+  assert.ok(!sans.journal.includes('estV1ab'));
+});
+
+test('pilote V1a/V1b : après l’installation de MicroPython, la question précède une remise à zéro', async () => {
+  const { journal, dependances } = preparer({ ...installation(), v1ab: [true] });
+  const r = await essayer({ ...BLOC, dependances: [PILOTE()] }, dependances);
+  assert.equal(r.fin, 'lance');
+  const question = journal.lastIndexOf('estV1ab');
+  assert.ok(question > journal.findIndex((l) => l.startsWith('flasherFirmware')));
+  assert.equal(journal[question + 1], 'arreter');
+  assert.deepEqual(journal.slice(-3), [...ECRITURES_PILOTE, 'executer print(1+1)']);
 });
 
 test('bibliothèques : firmware installé au même clic, installées après lui', async () => {

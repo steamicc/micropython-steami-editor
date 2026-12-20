@@ -40,8 +40,9 @@ function bibliotheques() {
   const index = JSON.parse(
     readFileSync(new URL('./public/bibliotheques/index.json', import.meta.url), 'utf8'),
   );
-  return index.bibliotheques.map(({ nom, fichiers }) => ({
+  return index.bibliotheques.map(({ nom, condition, fichiers }) => ({
     nom,
+    ...(condition && { condition }),
     fichiers: fichiers.map((f) => ({ nom: f.nom })),
   }));
 }
