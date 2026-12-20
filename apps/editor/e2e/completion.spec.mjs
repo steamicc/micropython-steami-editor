@@ -847,8 +847,13 @@ test('one bubble at a time', async ({ page }) => {
 test('an example is read only: hover, and no list', async ({ page }) => {
   await page.goto('/?exemple=activites/led-basic-toggle');
   const apercu = page.locator('.apercu .cm-content');
-  await apercu.getByText('Led', { exact: true }).first().hover();
-  await expect(page.locator('#bulles-code .cm-tooltip-hover')).toContainText('Led()');
+  // The help may come after the code, and nothing says so here: hover again until it is there.
+  await expect(async () => {
+    await page.mouse.move(5, 5);
+    await apercu.getByText('Led', { exact: true }).first().hover();
+    const carte = page.locator('#bulles-code .cm-tooltip-hover');
+    await expect(carte).toContainText('Led()', { timeout: 1000 });
+  }).toPass({ timeout: 10_000 });
   await apercu.click();
   await page.keyboard.press('Control+Space');
   await page.waitForTimeout(400);
