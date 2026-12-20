@@ -30,8 +30,8 @@ async function ecrire(page, code) {
 const journal = (page) => page.evaluate(() => window.__carte.journal);
 
 test.describe('without WebUSB', () => {
-  test.beforeEach(async ({ page }) => {
-    await page.addInitScript(() => {
+  test.beforeEach(async ({ context, page }) => {
+    await context.addInitScript(() => {
       delete Navigator.prototype.usb;
     });
     await ouvrir(page);
@@ -424,11 +424,53 @@ test('a console that gets smaller keeps following the output', async ({ page }) 
   await bouton(page, 'Essayer').click();
   const lignes = async () => (await sortie(page).textContent()).split('\n').length;
   await expect.poll(lignes).toBeGreaterThan(30);
-  await page.setViewportSize({ width: 1280, height: 560 });
-  await page.waitForTimeout(100);
-  const avant = await lignes();
-  await expect.poll(lignes).toBeGreaterThan(avant + 10);
-  await expect(page.getByText(/affichage en pause/)).toHaveCount(0);
+  for (const height of [560, 800, 600]) {
+    await page.setViewportSize({ width: 1280, height });
+    await page.waitForTimeout(100);
+    const avant = await lignes();
+    await expect.poll(lignes).toBeGreaterThan(avant + 10);
+    await expect(page.getByText(/affichage en pause/)).toHaveCount(0);
+  }
+  // Going up still stops it, at the new size.
+  await sortie(page).hover();
+  await page.mouse.wheel(0, -200);
+  await expect(page.getByText(/affichage en pause/)).toBeVisible();
+});
+
+const GESTES = {
+  'the wheel': [(page) => page.mouse.wheel(0, -200), (page) => page.mouse.wheel(0, 5000)],
+  'the keyboard': [(page) => page.keyboard.press('PageUp'), (page) => page.keyboard.press('End')],
+};
+for (const [nom, [monter, descendre]] of Object.entries(GESTES)) {
+  test(`going up with ${nom} while a program prints: the view goes up and stays`, async ({
+    page,
+  }) => {
+    await lancerBoucle(page);
+    // A click, not focus(): Safari sends the keys where its selection is.
+    await sortie(page).click();
+    await monter(page);
+    await expect(page.getByText(PAUSE)).toBeVisible();
+    await expect.poll(() => ecartAuBas(page)).toBeGreaterThan(50);
+    const avant = await nbLignes(page);
+    await page.waitForTimeout(300);
+    expect(await nbLignes(page)).toBe(avant);
+    expect(await ecartAuBas(page)).toBeGreaterThan(50);
+    await descendre(page);
+    await expect(page.getByText(PAUSE)).toHaveCount(0);
+    await expect.poll(() => nbLignes(page)).toBeGreaterThan(avant);
+  });
+}
+
+test('paused, a console made large enough to show its end follows again', async ({ page }) => {
+  await lancerBoucle(page);
+  await sortie(page).evaluate((el) => (el.scrollTop = el.scrollHeight - el.clientHeight - 60));
+  await expect(page.getByText(PAUSE)).toBeVisible();
+  const b = await page.locator('.poignee-horizontale').boundingBox();
+  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(b.x + b.width / 2, b.y - 120, { steps: 8 });
+  await page.mouse.up();
+  await expect(page.getByText(PAUSE)).toHaveCount(0);
 });
 
 // A program that prints without end, the reader being back at its first lines.
