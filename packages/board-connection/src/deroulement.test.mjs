@@ -19,6 +19,7 @@ import {
   essayer,
   erreurCarteAffichee,
   estOccupee,
+  finirProgramme,
   lireFichiers,
   messageSession,
   peutArreter,
@@ -27,6 +28,7 @@ import {
   statutPastille,
   texteConsole,
   traduireMessageCarte,
+  travaillerSurCarte,
 } from './deroulement.mjs';
 import { TEXTE_CARTE_OCCUPEE } from './micropython-logique.mjs';
 import { ArretDemande, TEXTE_FLASH_PLEINE } from './repl.mjs';
@@ -1756,4 +1758,168 @@ test('bibliothèques, fonction : essai remplacé, ou carte partie, pendant son a
     assert.equal((await essai).fin, fin);
     assert.deepEqual(p.journal, []);
   }
+});
+
+// --- Un autre travail que le lancement d'un bloc ------------------------------
+
+const TRAVAIL = { id: 'editeur' };
+
+test('travail : commence après la remise à zéro, son résultat est renvoyé', async () => {
+  const { journal, session, repl, dependances } = preparer();
+  session.retenir({ programmeLance: true });
+  const resultat = { fin: 'liste', noms: ['main.py'] };
+  const r = await travaillerSurCarte(TRAVAIL, dependances, async (outils) => {
+    journal.push('travail');
+    assert.equal(outils.repl, repl);
+    assert.equal(outils.jeton, session.jeton);
+    assert.equal(outils.installees, false);
+    assert.equal(outils.stoppe(), false);
+    assert.equal(outils.remplace(), false);
+    assert.equal(outils.libre(), true);
+    outils.changer({ etape: 'fini', message: 'Lu.' });
+    return resultat;
+  });
+  assert.equal(r, resultat);
+  assert.equal(session.etat.message, 'Lu.');
+  assert.equal(journal.at(-1), 'travail');
+  assert.equal(journal.at(-2), 'arreter');
+  assert.ok(!lance(journal));
+});
+
+test('travail : debut passe à la session, surDebut suit la confirmation', async () => {
+  const { journal, session, dependances } = preparer({ reponses: { confirmation: 'oui' } });
+  const commencer = session.commencer;
+  const recus = [];
+  session.commencer = (...args) => {
+    recus.push(args);
+    return commencer(...args);
+  };
+  const debut = { vider: true };
+  let jeton = null;
+  const surDebut = (j) => {
+    journal.push('debut');
+    jeton = j;
+  };
+  await travaillerSurCarte(
+    { ...TRAVAIL, confirmation: 'Efface.', debut, surDebut },
+    dependances,
+    async (outils) => assert.equal(outils.jeton, jeton),
+  );
+  assert.deepEqual(recus, [['editeur', debut]]);
+  assert.deepEqual(journal.slice(0, 2), ['demander confirmation', 'debut']);
+});
+
+test('travail refusé : ni début, ni travail', async () => {
+  const { journal, dependances } = preparer();
+  const jamais = () => assert.fail('ne doit pas être appelée');
+  const r = await travaillerSurCarte(
+    { ...TRAVAIL, surDebut: jamais },
+    { ...dependances, pileOccupee: () => true },
+    jamais,
+  );
+  assert.equal(r.fin, 'occupe');
+  assert.deepEqual(journal, []);
+});
+
+test('travail, installer: false : MicroPython ancien accepté, sans lire sa version', async () => {
+  const { journal, dependances } = preparer({ versions: ['v0.1.0'] });
+  const r = await travaillerSurCarte(
+    { ...TRAVAIL, installer: false },
+    dependances,
+    async () => 'ok',
+  );
+  assert.equal(r, 'ok');
+  assert.ok(!journal.includes('lireVersion'));
+  assert.ok(!journal.includes('demander installation'));
+});
+
+test('travail, installer: false : carte muette, aucune question, aucun texte', async () => {
+  const { journal, session, dependances } = preparer({ invites: [] });
+  const r = await travaillerSurCarte({ ...TRAVAIL, installer: false }, dependances, () =>
+    assert.fail('ne doit pas être appelée'),
+  );
+  assert.equal(r.fin, 'muette');
+  assert.equal(session.etat.etape, 'fini');
+  assert.equal(session.etat.erreur, null);
+  assert.ok(!journal.includes('demander installation'));
+});
+
+test('travail : installees dit si des bibliothèques viennent d’être écrites', async () => {
+  const lib = {};
+  for (const attendu of [true, false]) {
+    const { dependances } = preparer({ lib });
+    const r = await travaillerSurCarte(
+      { ...TRAVAIL, dependances: [JACDAC()] },
+      dependances,
+      async ({ installees }) => installees,
+    );
+    assert.equal(r, attendu);
+  }
+});
+
+test('travail : son erreur est affichée, sauf après Arrêter', async () => {
+  for (const arret of [false, true]) {
+    const { session, dependances } = preparer();
+    const r = await travaillerSurCarte(TRAVAIL, dependances, async ({ changer, stoppe }) => {
+      changer({ etape: 'programme' });
+      if (arret) await arreter(dependances);
+      assert.equal(stoppe(), arret);
+      throw new ErreurLecteur('Fichier illisible.');
+    });
+    assert.equal(r.fin, arret ? 'arrete' : 'erreur');
+    assert.equal(session.etat.erreur, arret ? null : 'Fichier illisible.');
+  }
+});
+
+test('travail remplacé : stoppe() et remplace() le disent, son état n’est plus affiché', async () => {
+  const { session, dependances } = preparer();
+  await travaillerSurCarte(TRAVAIL, dependances, async ({ changer, stoppe, remplace }) => {
+    session.commencer('autre');
+    assert.equal(stoppe(), true);
+    assert.equal(remplace(), true);
+    changer({ etape: 'fini', message: 'Trop tard.' });
+  });
+  assert.equal(session.etat.actif, 'autre');
+  assert.notEqual(session.etat.message, 'Trop tard.');
+});
+
+test('travail : carte prise entre-temps, finirPrise() le dit', async () => {
+  const { session, dependances } = preparer();
+  let prise = false;
+  const r = await travaillerSurCarte(
+    TRAVAIL,
+    { ...dependances, pileOccupee: () => prise },
+    async ({ libre, finirPrise }) => {
+      prise = true;
+      assert.equal(libre(), false);
+      return finirPrise();
+    },
+  );
+  assert.equal(r.fin, 'prise');
+  assert.equal(session.etat.erreur, TEXTE_CARTE_PRISE);
+});
+
+test('travail : carte prise pendant le sondage, il ne commence pas', async () => {
+  const { journal, dependances } = preparer();
+  const r = await travaillerSurCarte(
+    TRAVAIL,
+    { ...dependances, pileOccupee: () => journal.includes('lireVersion') },
+    () => assert.fail('ne doit pas être appelée'),
+  );
+  assert.equal(r.fin, 'prise');
+});
+
+test('finirProgramme : arrêté, en erreur, terminé', () => {
+  const finir = (resultat) => {
+    const vus = [];
+    return [finirProgramme(resultat, (partie) => vus.push(partie)).fin, vus];
+  };
+  assert.deepEqual(finir({ erreur: null, arrete: true }), ['arrete', []]);
+  const [fin, [etat]] = finir({ erreur: 'NameError: a', arrete: false });
+  assert.equal(fin, 'erreur-python');
+  assert.equal(etat.traceback, 'NameError: a');
+  assert.deepEqual(finir({ erreur: null, arrete: false }), [
+    'lance',
+    [{ etape: 'fini', message: 'Programme terminé.' }],
+  ]);
 });

@@ -518,14 +518,17 @@ async function obtenirInvite(repl, carte, { fenetre, guet, delais, remplace }) {
 // redémarrée une fois (dap.reset()), puis sondée de la même façon. Une
 // bannière vue n'est jamais suivie d'une proposition d'installation.
 // retenir : mémoire de la page (session.retenir).
+// installer : false, MicroPython n'est jamais installé, sa version n'est pas lue.
 async function sonder(
   repl,
   carte,
   epinglee,
-  { delais, changer, retenir, remplace, guetConnexion },
+  { delais, changer, retenir, remplace, guetConnexion, installer },
 ) {
   changer({ etape: 'sondage' });
   const lire = async () => {
+    // Rien à installer : la version ne change rien.
+    if (!installer) return 'dev';
     const version = await repl.lireVersion();
     return decisionFirmware({ micropython: true, version }, epinglee);
   };
@@ -583,30 +586,68 @@ async function remettreAZero(repl, session, changer) {
   return ok;
 }
 
-// Lance un bloc : étapes 0 à 5. Renvoie { fin, raison } :
+// Affiche la fin d'un programme suivi, { erreur, arrete } (repl.executer), et renvoie
+// celle de l'action. changer : celui du travail (travaillerSurCarte).
+export function finirProgramme({ erreur, arrete }, changer) {
+  // Arrêté par « Arrêter » ou par un autre bloc : ils affichent la suite.
+  if (arrete) return { fin: 'arrete' };
+  if (erreur) {
+    changer({
+      etape: 'fini',
+      traceback: erreur,
+      message: "Le programme s'est arrêté sur une erreur : lire le message dans la console.",
+    });
+    return { fin: 'erreur-python' };
+  }
+  changer({ etape: 'fini', message: 'Programme terminé.' });
+  return { fin: 'lance' };
+}
+
+// Prend la carte en main, puis fait un travail : étapes 0 à 3. Le travail commence
+// sur une carte au repos (REPL brut, MicroPython remis à zéro), avec ses
+// bibliothèques. Renvoie ce que renvoie travail(), ou { fin, raison } :
 // 'occupe' (un autre essai se prépare, ou la vérification de la pile radio
 // tient la carte : dependances.pileOccupee()), 'annule', 'connexion'
 // (la raison est dans carte.etat.raison), 'reset',
 // 'daplink' (étapes de mise à jour affichées), 'occupee' (carte tenue),
+// 'muette' (installer: false et MicroPython ne répond pas : à l'appelant de le dire),
 // 'prise' (une autre action a pris la carte pendant le lancement : plus rien
 // n'est envoyé), 'installation' (flash raté ou MicroPython muet ensuite), 'deconnectee'
 // (carte partie avant d'agir dessus), 'erreur' (avec sa raison : raisonErreur),
-// 'erreur-python' (traceback), 'arrete', 'abandonne' (essai remplacé, ou
-// terminé parce que son bloc a quitté la page), 'lance'.
+// 'arrete', 'abandonne' (essai remplacé, ou terminé parce que son bloc a quitté
+// la page).
 //
 // Un essai terminé de l'extérieur (remplace()) ne pose plus de question et
 // n'agit plus sur la carte : la vérification précède chaque question et
 // chaque action sur la carte qui suit une attente.
 //
-// Premier argument : dependances y désigne les bibliothèques du programme
-// (dependances.mjs), installées dans /flash/lib si besoin : un tableau, ou une
-// fonction asynchrone qui le donne, appelée une fois, carte connectée et avant
-// tout envoi. L'hôte peut ainsi lire son index après le choix de la carte, qui
-// doit suivre le clic. Son échec termine l'essai, avec son message s'il s'agit
-// d'une ErreurLecteur. Le second argument est celui des dépendances injectées.
-export async function essayer(
-  { id, code, fichiers = [], confirmation, dependances: bibliothequesDemandees = [] },
+// Premier argument :
+// - id : le bloc qui affiche l'action ; confirmation : texte à accepter avant tout ;
+// - dependances : les bibliothèques (dependances.mjs), installées dans /flash/lib
+//   si besoin : un tableau, ou une fonction asynchrone qui le donne, appelée une
+//   fois, carte connectée et avant tout envoi. L'hôte peut ainsi lire son index
+//   après le choix de la carte, qui doit suivre le clic. Son échec termine
+//   l'essai, avec son message s'il s'agit d'une ErreurLecteur ;
+// - installer : false pour un travail qui se contente du MicroPython de la carte,
+//   quelle que soit sa version ; il n'est alors jamais installé ;
+// - debut : second argument de session.commencer(), pour la session de l'hôte ;
+// - surDebut(jeton) : l'action a commencé. Avant, elle peut être refusée ou attendre
+//   sa confirmation.
+// Le second est celui des dépendances injectées.
+//
+// travail({ repl, jeton, changer, remplace, stoppe, libre, finirPrise, installees }) :
+// - changer(partie) : met à jour l'état de cette action. Le travail pose ses
+//   étapes ('programme', puis 'fini') et son message ;
+// - remplace() : une autre action a commencé ; stoppe() : elle, ou Arrêter. Plus
+//   rien ne doit alors partir vers la carte ;
+// - libre() : false si une autre action de la page a pris la carte ; le travail
+//   finit alors par return finirPrise() ;
+// - installees : des bibliothèques viennent d'être écrites dans /flash/lib.
+// Une erreur qu'il lève est affichée ; après un arrêt, elle ne l'est pas.
+export async function travaillerSurCarte(
+  { id, confirmation, dependances: bibliothequesDemandees = [], installer = true, debut, surDebut },
   dependances,
+  travail,
 ) {
   const { carte, session, demander } = dependances;
   const delais = { ...DELAIS_DEROULEMENT, ...dependances.delais };
@@ -627,7 +668,8 @@ export async function essayer(
 
   // Pendant un téléchargement, il n'y a rien à arrêter sur la carte.
   const enMarche = EN_MARCHE.has(session.etat.etape) && !session.etat.telechargement;
-  const jeton = session.commencer(id);
+  const jeton = session.commencer(id, debut);
+  surDebut?.(jeton);
   const changer = (partie) => session.changer(jeton, partie);
   const remplace = () => session.jeton !== jeton;
   // Arrêter, ou un autre bloc lancé : plus rien ne part vers la carte.
@@ -728,6 +770,7 @@ export async function essayer(
       retenir: session.retenir,
       remplace,
       guetConnexion,
+      installer,
     });
     guetConnexion?.fermer();
     guetConnexion = null;
@@ -739,6 +782,11 @@ export async function essayer(
     if (decision === 'occupee') {
       changer({ etape: 'fini', erreur: TEXTE_CARTE_OCCUPEE });
       return { fin: 'occupee' };
+    }
+
+    if (decision === 'muette' && !installer) {
+      changer({ etape: 'fini' });
+      return { fin: 'muette' };
     }
 
     // 3. Firmware absent ou ancien : installation après « Installer » seulement.
@@ -818,6 +866,7 @@ export async function essayer(
     // Bibliothèques du programme dans /flash/lib : après l'installation de
     // MicroPython, qui efface /flash. L'étape n'est affichée que s'il y a
     // quelque chose à installer.
+    let installees = false;
     if (bibliotheques.length) {
       const resultat = await installerDependances(repl, bibliotheques, {
         surEtape: (noms) =>
@@ -829,38 +878,21 @@ export async function essayer(
       if (stoppe()) return { fin: 'arrete' };
       if (!libre()) return finirPrise();
       if (resultat === 'arrete' && carteDisparue()) return { fin: 'deconnectee' };
+      installees = resultat === 'installees';
     }
 
-    // 4. Fichiers annexes dans le disque en RAM.
     if (!libre()) return finirPrise();
-    if (fichiers.length) {
-      changer({ etape: 'fichiers' });
-      for (const { nom, contenu } of fichiers) {
-        await repl.ecrireFichierRam(nom, contenu);
-        if (stoppe()) return { fin: 'arrete' };
-        if (!libre()) return finirPrise();
-      }
-    }
-
-    // 5. Lancement en RAM ; la sortie va dans la console du bloc. Jamais
-    // après un arrêt demandé pendant l'envoi des fichiers.
     if (stoppe()) return { fin: 'arrete' };
-    changer({ etape: 'programme' });
-    const { erreur, arrete } = await repl.executer(code, {
-      surSortie: (texte) => session.ajouterSortie(jeton, texte),
+    return await travail({
+      repl,
+      jeton,
+      changer,
+      remplace,
+      stoppe,
+      libre,
+      finirPrise,
+      installees,
     });
-    // Arrêté par « Arrêter » ou par un autre bloc : ils affichent la suite.
-    if (arrete) return { fin: 'arrete' };
-    if (erreur) {
-      changer({
-        etape: 'fini',
-        traceback: erreur,
-        message: "Le programme s'est arrêté sur une erreur : lire le message dans la console.",
-      });
-      return { fin: 'erreur-python' };
-    }
-    changer({ etape: 'fini', message: 'Programme terminé.' });
-    return { fin: 'lance' };
   } catch (err) {
     // Écriture refusée parce que la carte vient d'être prise (pendant le
     // programme, l'erreur garde son message).
@@ -875,6 +907,38 @@ export async function essayer(
   } finally {
     guetConnexion?.fermer();
   }
+}
+
+// Lance un bloc : prend la carte en main (travaillerSurCarte, qui décrit id,
+// confirmation, dependances et les fins), puis étapes 4 et 5. Renvoie aussi
+// 'erreur-python' (traceback) et 'lance'.
+export async function essayer(
+  { id, code, fichiers = [], confirmation, dependances: bibliotheques },
+  dependances,
+) {
+  const { session } = dependances;
+  return travaillerSurCarte(
+    { id, confirmation, dependances: bibliotheques },
+    dependances,
+    async ({ repl, jeton, changer, stoppe, libre, finirPrise }) => {
+      // 4. Fichiers annexes dans le disque en RAM.
+      if (fichiers.length) {
+        changer({ etape: 'fichiers' });
+        for (const { nom, contenu } of fichiers) {
+          await repl.ecrireFichierRam(nom, contenu);
+          if (stoppe()) return { fin: 'arrete' };
+          if (!libre()) return finirPrise();
+        }
+      }
+
+      // 5. Lancement en RAM ; la sortie va dans la console du bloc.
+      changer({ etape: 'programme' });
+      const resultat = await repl.executer(code, {
+        surSortie: (texte) => session.ajouterSortie(jeton, texte),
+      });
+      return finirProgramme(resultat, changer);
+    },
+  );
 }
 
 // Bouton « Arrêter » (étape 6) : Ctrl-C puis remise à zéro. Renvoie true si

@@ -98,7 +98,7 @@ export async function fichiersRemplaces(projet, repl, liste, { connu, continuer 
   return { remplaces, principalConserve, identiques };
 }
 
-export async function envoyerSurCarte(projet, dependances, lancer) {
+export async function envoyerSurCarte(projet, dependances) {
   const { carte, session, stockage } = dependances;
   // Refused when a file is added; an older project may hold such names, and the
   // second one would silently replace the first.
@@ -217,9 +217,5 @@ export async function envoyerSurCarte(projet, dependances, lancer) {
     return { message: `${TEXTES.envoiArrete} ${bilan()}` };
   }
 
-  return lancerTache(
-    { type: 'envoi', projet, installer: true, vider: true, travail },
-    dependances,
-    lancer,
-  );
+  return lancerTache({ type: 'envoi', projet, installer: true, vider: true, travail }, dependances);
 }
