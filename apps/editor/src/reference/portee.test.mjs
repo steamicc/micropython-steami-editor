@@ -47,7 +47,7 @@ test('import * gives every public name of the module', () => {
 test('a file of the project, or an unknown name, stays unknown', () => {
   assert.deepEqual(
     noms('import outils\nimport steami.led\nfrom outils import Led\nfrom steami import Robot\n|'),
-    { outils: null, steami: null, Led: null, Robot: null },
+    { outils: null, steami: 'module steami', Led: null, Robot: null },
   );
   // Nobody knows what this file brings over the names known before it.
   const n = noms(

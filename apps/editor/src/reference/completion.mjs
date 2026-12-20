@@ -30,7 +30,14 @@
 import { TEXTES } from '../textes/fr.mjs';
 import { changementsImport } from './insertion.mjs';
 import { RANGS } from './liste.mjs';
-import { importables, membres, moduleDe, modulesParUsage, typesDe } from './modele.mjs';
+import {
+  importables,
+  membres,
+  moduleDe,
+  modulesParUsage,
+  sousModules,
+  typesDe,
+} from './modele.mjs';
 import { parametresANommer, valeurAttendue } from './parametres.mjs';
 import {
   analyser,
@@ -116,7 +123,12 @@ function optionsDe(liste, { seul = false, genres = GENRES_OBJET, usages } = {}) 
     }));
 }
 
-// In an import, from its first word: { modules } to choose one, { module, pris } for
+// The modules of a package, after its names. connus: how many are above them.
+const optionsSousModules = (api, paquet, connus = 0) =>
+  sousModules(api, paquet).map((nom, i) => simple(nom, connus + i));
+
+// In an import, from its first word: { modules } to choose one, { paquet } to choose one of
+// its modules, { module, pris } for
 // the names of a module, { mot: 'import' }, {} when there is nothing to offer, or null
 // outside of an import.
 function lireImport(texte) {
@@ -124,6 +136,8 @@ function lireImport(texte) {
   if (!/^(from|import)\s/.test(t)) return null;
   if (/\bas\s+\S*$/.test(t)) return {};
   if (/^from\s+\w*$/.test(t) || /^import\s+(.*,\s*)?\w*$/.test(t)) return { modules: true };
+  const [, paquet] = t.match(/^(?:from\s+|import\s+(?:.*,\s*)?)([\w.]+)\.\w*$/) ?? [];
+  if (paquet) return { paquet };
   if (/^from\s+\S+\s+[a-z]*$/.test(t)) return { mot: 'import' };
   const [, module, noms] = t.match(/^from\s+(\S+)\s+import\s(.*)$/) ?? [];
   if (!module || !/(^|,)\s*\w*$/.test(noms)) return {};
@@ -421,13 +435,18 @@ function optionsA(etat, position, mot, api, { explicite, assez, attendue, nombre
   const demande = lireImport(etat.sliceDoc(Math.min(debut, position), position));
   if (demande) {
     if (demande.modules) return modulesParUsage(api, tous.modules).map((m, i) => simple(m, i));
+    if (demande.paquet) return optionsSousModules(api, demande.paquet);
     if (demande.mot) return mot || explicite ? [simple(demande.mot, 0)] : null;
     const { module, pris = [] } = demande;
     if (!module) return null;
     const lu = moduleDe(api, module);
     if (!lu) return null;
-    const libres = membres(api, lu, null).filter((m) => m.nom === mot || !pris.includes(m.nom));
-    return optionsDe(libres, { seul: true, usages: tous[`module ${lu}`] });
+    const libre = (nom) => nom === mot || !pris.includes(nom);
+    const libres = membres(api, lu, null).filter((m) => libre(m.nom));
+    return [
+      ...optionsDe(libres, { seul: true, usages: tous[`module ${lu}`] }),
+      ...optionsSousModules(api, lu, libres.length).filter((o) => libre(o.label)),
+    ];
   }
 
   const avantMot = etat.sliceDoc(Math.max(0, position - mot.length - 1), position - mot.length);
@@ -451,10 +470,14 @@ function optionsA(etat, position, mot, api, { explicite, assez, attendue, nombre
     // Once is enough.
     if (usages?.begin && dejaDemarre(analyse, acces)) usages = { ...usages, begin: 0 };
     const { module, classe = null, genre } = valeur;
-    return optionsDe(membres(api, module, classe), {
-      genres: genre === 'classe' ? GENRES_CLASSE : GENRES_OBJET,
-      usages,
-    });
+    const siennes = membres(api, module, classe);
+    return [
+      ...optionsDe(siennes, {
+        genres: genre === 'classe' ? GENRES_CLASSE : GENRES_OBJET,
+        usages,
+      }),
+      ...(genre === 'module' ? optionsSousModules(api, module, siennes.length) : []),
+    ];
   }
 
   if (/^\d/.test(mot) || !assez) return null;

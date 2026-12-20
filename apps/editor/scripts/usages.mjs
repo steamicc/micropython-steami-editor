@@ -53,7 +53,8 @@ function* nomsUtilises(code, api) {
 // The name must be in the API: a mistake of an example is not an advice.
 function estConnu(api, cle, nom) {
   if (cle === MODULES) return modules(api).includes(nom);
-  const [, module, classe] = cle.match(/^\w+ ([^.]*)\.?(.*)$/);
+  // A module may have a dot, bme280.const: the class is after the last one.
+  const [, module, classe] = cle.match(/^module (.*)$/) ?? cle.match(/^\w+ (.*)\.([^.]*)$/);
   return membres(api, module || null, classe || null).some((m) => m.nom === nom);
 }
 

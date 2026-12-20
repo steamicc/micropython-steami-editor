@@ -64,11 +64,20 @@
   "module bme280": {
     "BME280": 2
   },
+  "module bme280.const": {
+    "FILTER_16": 1,
+    "OSRS_X16": 1,
+    "OSRS_X2": 1,
+    "STANDBY_1000_MS": 1
+  },
   "module bq27441": {
     "BQ27441": 4
   },
   "module daplink_bridge": {
     "DaplinkBridge": 10
+  },
+  "module daplink_bridge.const": {
+    "DAPLINK_BRIDGE_WHO_AM_I_VAL": 3
   },
   "module daplink_flash": {
     "DaplinkFlash": 9
@@ -119,6 +128,16 @@
   },
   "module mcp23009e": {
     "MCP23009E": 1
+  },
+  "module mcp23009e.const": {
+    "MCP23009_BTN_UP": 2,
+    "MCP23009_I2C_ADDR": 2,
+    "MCP23009_BTN_DOWN": 1,
+    "MCP23009_BTN_LEFT": 1,
+    "MCP23009_BTN_RIGHT": 1,
+    "MCP23009_DIR_INPUT": 1,
+    "MCP23009_LOGIC_LOW": 1,
+    "MCP23009_PULLUP": 1
   },
   "module random": {
     "randint": 23,
@@ -196,6 +215,9 @@
   "module wsen_pads": {
     "WSEN_PADS": 1
   },
+  "module wsen_pads.const": {
+    "ODR_10_HZ": 1
+  },
   "modules": {
     "steami": 214,
     "time": 201,
@@ -256,6 +278,17 @@
   "objet aioble.Device": {
     "addr_hex": 3
   },
+  "objet aioble.central.ScanResult": {
+    "name": 16,
+    "adv_data": 9,
+    "rssi": 6,
+    "device": 5,
+    "resp_data": 2
+  },
+  "objet aioble.device.DeviceConnection": {
+    "device": 3,
+    "disconnected": 3
+  },
   "objet apds9960.uAPDS9960": {
     "ambient_light": 2,
     "enable_light_sensor": 2,
@@ -267,6 +300,9 @@
   "objet asyncio.ThreadSafeFlag": {
     "set": 1,
     "wait": 1
+  },
+  "objet asyncio.core.Task": {
+    "cancel": 2
   },
   "objet bluetooth.BLE": {
     "active": 15,
