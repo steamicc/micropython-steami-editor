@@ -92,6 +92,32 @@ test('a file to change that is missing, or that has changed, is an error that na
   assert.throws(() => transformer({ ...SOURCES, '/lib/steami/__init__.py': init }), /Radio/);
 });
 
+test('a new name in the library asks what the simulator does with it', () => {
+  const avec = (chemin, ajout) => ({
+    ...SOURCES,
+    [chemin]: SOURCES[chemin].replace('"Led": "led",\n', `"Led": "led",\n${ajout}`),
+  });
+  const init = '/lib/steami/__init__.py';
+  assert.throws(
+    () => transformer(avec(init, '    "Camera": "camera",\n')),
+    /steami\/__init__\.py.*Camera.*NOMS_SIMULES.*NON_SIMULES/s,
+  );
+  // Written in a way that the build does not read.
+  assert.throws(() => transformer(avec(init, "    'Camera': 'camera',\n")), /__init__\.py.*Camera/);
+  for (const ajout of ['def melodie(notes):\n', 'class Melodie:\n', 'VOLUME = 3\n']) {
+    const buzzer = '/lib/steami/buzzer.py';
+    const nom = /melodie|Melodie|VOLUME/.exec(ajout)[0];
+    assert.throws(
+      () => transformer({ ...SOURCES, [buzzer]: `${SOURCES[buzzer]}${ajout}` }),
+      new RegExp(`buzzer\\.py.*${nom}.*SOURCE_BUZZER`, 's'),
+    );
+  }
+  // What the library keeps for itself may change.
+  const prive = { ...SOURCES };
+  prive['/lib/steami/buzzer.py'] += '_volume = 3\ndef _couper():\n    volume = 2\n';
+  assert.doesNotThrow(() => transformer(prive));
+});
+
 test('the modules that are not simulated follow the files of the library', () => {
   const module = transformer({ ...SOURCES, '/lib/jacdac_moteur.py': '' })[
     '/lib/steami/_simulateur.py'

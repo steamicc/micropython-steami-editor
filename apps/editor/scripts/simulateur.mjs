@@ -91,8 +91,49 @@ const CHEMIN_MODULE = `/lib/steami/${MODULE}.py`;
 const INIT = '/lib/steami/__init__.py';
 const ligneDe = (source, nom) => new RegExp(`^    "${nom}": "(\\w+)",$`, 'm').exec(source);
 
+// The other names of steami, that the simulator runs as they are, or whose module is
+// changed below. A name of the library that is in neither list stops the build.
+const NOMS_SIMULES = [
+  ...['Steami', 'Release', 'Chip', 'Function', 'Status', 'Origin', 'Vector'],
+  ...['PAD_P24', 'PAD_P25', 'PAD_P28', 'PAD_P29'],
+  ...['Temperature', 'Humidity', 'Pressure', 'Buttons', 'Led', 'Screen', 'key_from_text'],
+  // Silent.
+  ...['tone', 'no_tone'],
+  // Not on the V1c: they answer as on the board.
+  ...['Light', 'Color', 'Gesture'],
+];
+
+function refuserInconnus(noms, connus, chemin, aFaire) {
+  const inconnus = noms.filter((nom) => !connus.includes(nom));
+  if (inconnus.length > 0) {
+    throw new Error(`${chemin}: unknown to the simulator: ${inconnus.join(', ')}. ${aFaire}`);
+  }
+}
+
+// The names that a module gives, but for its own (_timer).
+const nomsPublics = (source) =>
+  [
+    ...source
+      .replace(/"""[^]*?"""/g, '')
+      .matchAll(/^(?:(?:(?:async )?def|class) ([A-Za-z]\w*)|([A-Za-z]\w*)(?:: .+?)? = )/gm),
+  ].map(([, defini, affecte]) => defini ?? affecte);
+
+// The lines of _SUBMODULES; one that is written otherwise is given whole.
+function nomsDeSteami(source, chemin) {
+  const table = /^_SUBMODULES = \{\n(.*?)^\}$/ms.exec(source)?.[1];
+  if (table === undefined) throw new Error(`${chemin}: _SUBMODULES not found`);
+  const lignes = table.split('\n').filter((l) => l.trim() && !l.trim().startsWith('#'));
+  return lignes.map((l) => /^ {4}"(\w+)": "\w+",$/.exec(l)?.[1] ?? l.trim());
+}
+
 // The names stay loaded on first use: only the module they come from changes.
 function sansNonSimules(source, chemin) {
+  refuserInconnus(
+    [...nomsDeSteami(source, chemin), ...nomsPublics(source)],
+    [...NOMS_SIMULES, ...NON_SIMULES],
+    chemin,
+    'Try it in the simulator, then add it to NOMS_SIMULES (scripts/simulateur.mjs) if it works, or to NON_SIMULES (src/simulateur/nonSimules.mjs) and to simulateurNonSimule.noms (src/textes/fr.mjs) if it does not',
+  );
   return NON_SIMULES.reduce((s, nom) => {
     const ancre = ligneDe(s, nom)?.[0] ?? `    "${nom}": `;
     return remplacer(s, ancre, `    "${nom}": "${MODULE}",`, chemin);
@@ -190,6 +231,12 @@ def tone(frequency: float, duration_ms: int = 0) -> None:
 `;
 
 function sansSon(source, chemin) {
+  refuserInconnus(
+    nomsPublics(source),
+    nomsPublics(SOURCE_BUZZER),
+    chemin,
+    'SOURCE_BUZZER (scripts/simulateur.mjs) takes the place of this file: write it there too',
+  );
   for (const ancre of [
     '\ndef no_tone() -> None:\n',
     '\ndef tone(frequency: float, duration_ms: int = 0) -> None:\n',
