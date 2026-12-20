@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { etatEssai } from './etatEssai.mjs';
 import { fausseApi, fausseApiTypee } from './fausseApi.mjs';
+import { aideParametres, parametresANommer } from './parametres.mjs';
 import { portee, resoudre } from './portee.mjs';
 
 const api = fausseApi();
@@ -622,4 +623,27 @@ test('on hover: what a function gives, and what a variable is', () => {
   })) {
     assert.equal(phrase(code), attendue, code);
   }
+});
+
+test('nothing is said of an object of a class of the program, nor of its names', () => {
+  const classe =
+    'from steami import Led\nclass Robot(Led):\n    def __init__(self):\n        self.n = 1\n' +
+    '    def avancer(self, v):\n        return self\n\n';
+  const a = (texte) => {
+    const etat = etatEssai(texte);
+    return [etat, etat.selection.main.head, fausseApi()];
+  };
+  for (const fin of ['ro|bot = Robot()', 'robot = Robot()\nrobot.av|ancer(3)', 'Robot().n|']) {
+    assert.equal(resoudre(...a(classe + fin)), null, fin);
+  }
+  for (const fin of [
+    'Robot().avancer(|)',
+    'Robot(|)',
+    'robots = [Robot()]\nrobots[0].avancer(|)',
+  ]) {
+    assert.equal(aideParametres(...a(classe + fin)), null, fin);
+    assert.deepEqual(parametresANommer(...a(classe + fin)), [], fin);
+  }
+  // What it has from a class of the API is described as it is there.
+  assert.equal(resoudre(...a(`${classe}Robot().o|n()`)).classe, 'Led');
 });

@@ -21,6 +21,8 @@
 //   the module itself when classe is null; [] when unknown. A missing name proves
 //   no mistake of the student: the modules of MicroPython are not listed in full.
 //   module null: the methods of a type of Python, 'str' or 'list' (python.mjs).
+// membresDeClasse(classe) -> [Membre]: the same for a class that is in no module, in the format
+//   of the file.
 // typesDe(api, module, classe, nom) -> { parametres: { name: [form] }, retour: [form] }:
 //   what a name takes and gives; nom: '__init__' for the creation of an object. Both are
 //   empty when the file does not say it, as the files before the types. A form: 'int',
@@ -256,6 +258,9 @@ export function membres(api, module, classe) {
   if (!connues.has(nom)) connues.set(nom, lireMembres(api, module, classe));
   return connues.get(nom);
 }
+
+export const membresDeClasse = (classe) =>
+  lireMembres({ modules: { '': { classes: { '': classe } } } }, '', '');
 
 const membresPython = (type) => {
   const { methodes = {}, phrases } = propre(PYTHON, type) ?? {};

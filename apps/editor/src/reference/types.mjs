@@ -17,12 +17,15 @@
 //   The build checks that it has these texts (scripts/controle-reference.mjs).
 //
 // The values of the program (Valeur, portee.mjs), those of a type of Python being
-//   { genre: 'donnee', type }: type is a form of the API file (modele.mjs). And perhaps:
+//   { genre: 'donnee', type }: type is a form of the API file (modele.mjs), where an object of a
+//   class of the program is @ and the place of this class, and one of several classes @ alone:
+//   list[@120]. And perhaps:
 //   parfois: it may be None too, vide: a list or a dictionary with nothing in it yet,
 //   textes: [text], all that a text written in the program may be, parmi: [text], those of
 //   its type, when they are its only values.
 // donnee(type) -> Valeur. litteral(code) -> Valeur: a text written in the program.
 // estNombre(v) -> boolean. estRempli(v) -> boolean: a list or a dictionary.
+// autreChose(v) -> Valeur: the same, without what it is: nothing of Python, and no more.
 // cleDe(v) -> text: the same one for two values that are the same.
 // sansElements(v) -> Valeur: a list or a dictionary that nobody knows the elements of.
 // depuisFormes(api, formes) -> Valeur | null: several forms are unknown, but int and float,
@@ -202,6 +205,9 @@ function depuisForme(api, forme) {
       nomme.autres.filter((f) => !typeNomme(api, f)),
     );
   if (SIMPLES.includes(decouper(forme).base)) return donnee(forme);
+  // An object of a class of the program, in a list: see formeDe().
+  if (forme === '@') return { genre: 'autre' };
+  if (/^@\d+$/.test(forme)) return { genre: 'instance', de: Number(forme.slice(1)) };
   const [classe, ...module] = forme.split('.').reverse();
   const lieu = module.reverse().join('.');
   const connue = propre(propre(api.modules, lieu)?.classes, classe);
@@ -227,6 +233,9 @@ export function litteral(code) {
 }
 
 const estObjet = (v) => v.genre === 'objet' || v.genre === 'donnee';
+const estUnObjet = (v) => estObjet(v) || v.genre === 'instance' || v.genre === 'autre';
+const faitDesObjets = (v) => v.genre === 'classe' || Boolean(v.estClasse || v.cree);
+export const autreChose = (v) => ({ genre: 'autre', ...(faitDesObjets(v) && { cree: true }) });
 const estNone = (v) => v.genre === 'donnee' && v.type === 'None';
 export const estNombre = (v) => v?.genre === 'donnee' && (v.type === 'int' || v.type === 'float');
 const baseDe = (v) => (v?.genre === 'donnee' ? decouper(v.type).base : null);
@@ -259,22 +268,28 @@ export function fusion(a, b) {
 }
 
 function reunir(a, b) {
-  if (estNone(a) && estObjet(b)) return b;
-  if (estNone(b) && estObjet(a)) return a;
+  if (estNone(a) && estUnObjet(b)) return b;
+  if (estNone(b) && estUnObjet(a)) return a;
   if (a.genre === 'donnee' && b.genre === 'donnee') {
     if (estTexte(a) && estTexte(b)) return fusionTextes(a, b);
     if (baseDe(a) === baseDe(b) && (a.vide || b.vide)) return a.vide ? b : a;
     const type = fusionFormes(a.type, b.type);
     return type === INCONNUE ? null : donnee(type);
   }
-  return memeChose(a) === memeChose(b) ? a : null;
+  if (memeChose(a) === memeChose(b)) return a;
+  // Two things, and none of them has the methods of a text.
+  if (a.genre === 'donnee' || b.genre === 'donnee') return null;
+  return autreChose(faitDesObjets(a) ? b : a);
 }
+
+const estFormeObjet = (forme) => /^@\d*$|^[\w.]+\.\w+$/.test(forme);
 
 // Two lists of numbers are a list of numbers; of two things, a list.
 function fusionFormes(a, b) {
   if (a === b || b === 'None') return a;
   if (a === 'None') return b;
   if ([a, b].every((f) => f === 'int' || f === 'float')) return 'float';
+  if (estFormeObjet(a) && estFormeObjet(b)) return '@';
   const [un, deux] = [decouper(a), decouper(b)];
   if (un.base !== deux.base || !['list', 'tuple', 'dict'].includes(un.base)) return INCONNUE;
   const autant = un.dedans.length === deux.dedans.length && !/\.\.\./.test(a + b);
@@ -297,6 +312,8 @@ function sansDedans(forme) {
 // The form of a value, inside of another one.
 function formeDe(v) {
   if (v?.genre === 'donnee') return v.type;
+  if (v?.genre === 'instance') return `@${v.de}`;
+  if (v?.genre === 'autre') return '@';
   return v?.genre === 'objet' && !v.nom ? `${v.module}.${v.classe}` : INCONNUE;
 }
 
