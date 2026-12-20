@@ -22,7 +22,16 @@ const NB_ENTIERS = DEBUT_FILE + PLACES;
 
 export const BOUTONS = Object.freeze(['A', 'B', 'MENU', 'UP', 'DOWN', 'LEFT', 'RIGHT']);
 
-const DEFAUTS = { temperature: 21.5, humidite: 45, pression: 1013 };
+// The actions (secousse, chute) keep the time of their last button.
+const DEFAUTS = {
+  temperature: 21.5,
+  humidite: 45,
+  pression: 1013,
+  tangage: 0,
+  roulis: 0,
+  secousse: -Infinity,
+  chute: -Infinity,
+};
 const CAPTEURS = Object.keys(DEFAUTS);
 
 export const LARGEUR = 240;
@@ -117,9 +126,14 @@ export function creerMemoire({ horloge = horlogeCommune } = {}) {
     appuyer: (nom) => changerBouton(nom, true),
     relacher: (nom) => changerBouton(nom, false),
 
-    // capteur: 'temperature' (°C), 'humidite' (%) or 'pression' (hPa).
+    // capteur: 'temperature' (°C), 'humidite' (%), 'pression' (hPa), 'tangage' or 'roulis'
+    // (degrees, mouvement.mjs).
     regler(capteur, valeur) {
       vues.reglages[rangDe(CAPTEURS, capteur)] = valeur;
+    },
+    // action: 'secousse' or 'chute', which starts now.
+    declencher(action) {
+      vues.reglages[rangDe(CAPTEURS, action)] = horloge();
     },
     reglage: (capteur) => vues.reglages[rangDe(CAPTEURS, capteur)],
 

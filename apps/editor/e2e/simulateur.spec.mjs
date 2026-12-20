@@ -541,6 +541,50 @@ print('appui', b.wait_for_press())
   });
 });
 
+test('the motion of the board: two cursors and three buttons, first for a program that uses them', async ({
+  page,
+}) => {
+  const { tangage, roulis, retourner, secousse, chute } = TEXTES.simulateurCapteurs;
+  await ouvrir(page, {
+    programme: `from time import sleep_ms
+from steami import Accelerometer
+a = Accelerometer()
+while True:
+    print(a.orientation(), a.is_shaken(), a.is_falling())
+    sleep_ms(100)
+`,
+  });
+  await essayer(page);
+  await expect(sortie(page)).toContainText('SCREEN_UP False False', CHARGEMENT);
+  await expect(
+    page.getByRole('heading', { name: TEXTES.simulateurCapteursUtilises }),
+  ).toBeVisible();
+  await expect(reglage(page, 'Température')).toBeHidden();
+  for (const nom of [retourner.nom, secousse.nom, chute.nom]) {
+    const { width, height } = await bouton(page, nom).boundingBox();
+    expect(Math.min(width, height), nom).toBeGreaterThanOrEqual(24);
+  }
+
+  await reglage(page, tangage.nom).fill('-30');
+  await expect(reglage(page, tangage.nom)).toHaveAttribute('aria-valuetext', '30° vers l’arrière');
+  await bouton(page, retourner.nom).click();
+  await expect(bouton(page, retourner.nom)).toHaveAttribute('aria-pressed', 'true');
+  await expect(reglage(page, tangage.nom)).toHaveAttribute('aria-valuetext', 'écran vers le bas');
+  await expect(sortie(page)).toContainText('SCREEN_DOWN False False');
+  await bouton(page, retourner.nom).click();
+  await expect(bouton(page, retourner.nom)).toHaveAttribute('aria-pressed', 'false');
+  await expect(reglage(page, tangage.nom)).toHaveAttribute('aria-valuetext', 'à plat');
+  await reglage(page, roulis.nom).focus();
+  for (let i = 0; i < 60; i += 1) await page.keyboard.press('ArrowLeft');
+  await expect(reglage(page, roulis.nom)).toHaveAttribute('aria-valuetext', '60° à gauche');
+  await expect(sortie(page)).toContainText('LEFT_EDGE_DOWN False False');
+
+  await bouton(page, secousse.nom).click();
+  await expect(sortie(page)).toContainText('True False');
+  await bouton(page, chute.nom).click();
+  await expect(sortie(page)).toContainText('MOVING False True');
+});
+
 test('the panel is as the student left it, and the simulation goes on', async ({ page }) => {
   await ouvrir(page, { programme: PROGRAMME });
   await essayer(page);

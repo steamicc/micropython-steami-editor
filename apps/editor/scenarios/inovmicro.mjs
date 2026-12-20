@@ -67,6 +67,26 @@ export default {
   'inovmicro/i07-musique-mario': melodie,
   'inovmicro/i07-musique-pacman': melodie,
   'inovmicro/i07-musique-zelda': melodie,
+  'inovmicro/i09-inclinaison': [
+    // Flat, screen up.
+    { ecran: 'change' },
+    // Each face down in turn: the orientation and the three axes change on the screen.
+    { regler: { tangage: 90 } },
+    { ecran: 'change' },
+    { regler: { tangage: -90 } },
+    { ecran: 'change' },
+    { regler: { tangage: 0, roulis: 90 } },
+    { ecran: 'change' },
+    { regler: { roulis: -90 } },
+    { ecran: 'change' },
+    { regler: { roulis: 0, tangage: 180 } },
+    { ecran: 'change' },
+    { regler: { tangage: 0 } },
+    { ecran: 'change' },
+    // A shake is over 1,5 g: the beep.
+    { declencher: 'secousse' },
+    { texte: SON },
+  ],
   'inovmicro/i10-texte-ecran': [{ ecran: 'change' }, { fin: true }],
   'inovmicro/i11-thermometre': [
     { ecran: 'change' },

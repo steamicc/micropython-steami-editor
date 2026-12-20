@@ -4,7 +4,9 @@
 import { brocheMcu } from './broches.mjs';
 import { creerBme280 } from './puces/bme280.mjs';
 import { creerBus } from './puces/bus.mjs';
+import { creerIsm330dl } from './puces/ism330dl.mjs';
 import { creerMcp23009e } from './puces/mcp23009e.mjs';
+import { creerMouvement } from './puces/mouvement.mjs';
 
 // machine.Pin
 const SORTIE = 1;
@@ -160,6 +162,13 @@ export function creerCarte({ memoire, horloge }) {
   const internes = creerBus({
     0x20: croix,
     0x76: creerBme280((nom) => memoire.reglage(nom)),
+    0x6b: creerIsm330dl({
+      mesurer: creerMouvement({
+        reglage: (nom) => memoire.reglage(nom),
+        maintenant: () => origine + reel(),
+      }).mesurer,
+      temperature: () => memoire.reglage('temperature'),
+    }),
   });
   const externes = creerBus();
 

@@ -350,12 +350,16 @@ export function creerSimulateur({
       memoire?.relacher(nom);
       analyseur.changer(nom, false);
     },
-    // capteur: 'temperature' (°C), 'humidite' (%) or 'pression' (hPa). Kept from one
-    // program to the next. undefined in a page that is not isolated.
+    // capteur: one of capteurs.mjs that is not an action. Kept from one program to the
+    // next. undefined in a page that is not isolated.
     regler(capteur, valeur) {
       if (!memoire) return;
       memoire.regler(capteur, valeur);
       publier();
+    },
+    // action: one of capteurs.mjs that is an action ('secousse'), which starts now.
+    declencher(action) {
+      memoire?.declencher(action);
     },
     reglage: (capteur) => memoire?.reglage(capteur),
   };

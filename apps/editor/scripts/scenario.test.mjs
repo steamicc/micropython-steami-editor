@@ -18,6 +18,7 @@ function fauxBanc() {
       appuyer: (nom) => appuis.push(`+${nom}`),
       relacher: (nom) => appuis.push(`-${nom}`),
       regler: (capteur, valeur) => (reglages[capteur] = valeur),
+      declencher: (action) => appuis.push(`!${action}`),
       lireLed: () => led,
       lireImage() {
         const lue = nouvelle;
@@ -63,16 +64,17 @@ test('texts are found in order, each after the previous one', async () => {
   );
 });
 
-test('buttons are pressed, held and released; sensors are set', async () => {
+test('buttons are pressed, held and released; sensors are set; actions start', async () => {
   const banc = fauxBanc();
   const etapes = [
     { appuyer: 'A' },
     { tenir: 'B' },
     { regler: { temperature: 30, humidite: 80 } },
     { relacher: 'B' },
+    { declencher: 'secousse' },
   ];
   assert.equal(await jouer(banc, etapes), null);
-  assert.deepEqual(banc.appuis, ['+A', '-A', '+B', '-B']);
+  assert.deepEqual(banc.appuis, ['+A', '-A', '+B', '-B', '!secousse']);
   assert.deepEqual(banc.reglages, { temperature: 30, humidite: 80 });
 });
 
@@ -162,6 +164,22 @@ test('buttons read in the console are pressed again, or others instead', async (
   const vide = fauxBanc();
   vide.ecrire('À répéter\n');
   assert.match(await jouer(vide, [etape]), /no button in the console/);
+});
+
+test('a press waits a reaction time after the text that it answers, not after others', async () => {
+  const banc = fauxBanc();
+  const quand = [];
+  banc.page.appuyer = () => quand.push(Date.now());
+  banc.ecrire('pret\n');
+  const debut = Date.now();
+  assert.equal(await jouer(banc, [{ texte: 'pret' }, { appuyer: 'A' }, { tenir: 'B' }]), null);
+  assert.ok(quand[0] - debut >= 290, `the first press, after ${quand[0] - debut} ms`);
+  assert.ok(quand[1] - quand[0] < 250, 'the hold, not one more reaction time');
+  const sans = fauxBanc();
+  sans.page.appuyer = () => quand.push(Date.now());
+  const avant = Date.now();
+  assert.equal(await jouer(sans, [{ appuyer: 'A' }]), null);
+  assert.ok(quand[2] - avant < 50, 'no text: at once');
 });
 
 test('the end of the program: by itself, without error', async () => {

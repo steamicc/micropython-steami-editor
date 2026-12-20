@@ -10,7 +10,7 @@ const classe = { init: [], methodes: {}, proprietes: [], constantes: [] };
 const API = {
   modules: {
     steami: {
-      classes: Object.fromEntries(CAPTEURS.map((c) => [c.classe, classe])),
+      classes: Object.fromEntries(CAPTEURS.flatMap((c) => c.classes).map((n) => [n, classe])),
       instances: {},
       fonctions: {},
       constantes: [],
@@ -47,5 +47,5 @@ export function capteursUtilises(fichiers) {
     if (estPython(nom)) lus.set(contenu, avant.get(contenu) ?? classesNommees(contenu));
   }
   const noms = new Set([...lus.values()].flat());
-  return CAPTEURS.filter((c) => noms.has(c.classe)).map((c) => c.id);
+  return CAPTEURS.filter((c) => c.classes.some((n) => noms.has(n))).map((c) => c.id);
 }
