@@ -14,6 +14,7 @@
     "prepare": "husky",
     "test": "node --test --test-timeout=10000 \"packages/**/*.test.mjs\" \"apps/**/src/**/*.test.mjs\" \"apps/*/scripts/*.test.mjs\"",
     "test:simulateur": "node --test --test-timeout=60000 \"apps/editor/src/simulateur/*.essai.mjs\"",
+    "essai:simulateur": "node apps/editor/scripts/essai-simulateur.mjs",
     "lint": "eslint .",
     "lint:fix": "eslint --fix .",
     "format": "prettier --write .",

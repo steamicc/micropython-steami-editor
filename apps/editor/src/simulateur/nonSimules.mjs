@@ -4,10 +4,11 @@ import { TEXTES } from '../textes/fr.mjs';
 
 // The functions of steami that raise an OSError when they are created. Not here:
 // - tone and no_tone, silent, which never raise (PHRASE_SON, once per run);
-// - Light, Color, Gesture and Proximity: the V1c does not have their sensor, and
-//   the library answers as on the board.
+// - Light, Color and Gesture: the V1c does not have their sensor, and the library
+//   answers as on the board.
 export const NON_SIMULES = Object.freeze([
   'Distance',
+  'Proximity',
   'Battery',
   'Accelerometer',
   'Gyroscope',

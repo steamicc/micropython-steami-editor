@@ -979,6 +979,7 @@ export const TEXTES = {
     // Keys: NON_SIMULES (src/simulateur/nonSimules.mjs).
     noms: {
       Distance: 'le capteur de distance',
+      Proximity: 'la mesure de proximité',
       Battery: 'la jauge de batterie',
       Accelerometer: 'l’accéléromètre',
       Gyroscope: 'le gyroscope',

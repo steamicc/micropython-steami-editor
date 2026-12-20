@@ -21,8 +21,8 @@ test('another error is not a function that is not simulated', () => {
 });
 
 test('the sound and the sensors that the V1c does not have are not in the list', () => {
-  for (const nom of ['tone', 'no_tone', 'Light', 'Color', 'Gesture', 'Proximity', 'Screen']) {
+  for (const nom of ['tone', 'no_tone', 'Light', 'Color', 'Gesture', 'Screen']) {
     assert.ok(!NON_SIMULES.includes(nom), nom);
   }
-  assert.equal(NON_SIMULES.length, 10);
+  assert.equal(NON_SIMULES.length, 11);
 });
