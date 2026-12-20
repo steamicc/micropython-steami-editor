@@ -2179,13 +2179,16 @@ h2.section-titre {
 }
 
 .ligne-preparation-a-jour .ligne-preparation-etat,
-.ligne-preparation-fait .ligne-preparation-etat {
+.ligne-preparation-fait .ligne-preparation-etat,
+.ligne-preparation-ecrite .ligne-preparation-etat {
   color: #0b5a33;
 }
 
 .ligne-preparation-a-mettre-a-jour .ligne-preparation-etat,
 .ligne-preparation-a-installer .ligne-preparation-etat,
 .ligne-preparation-en-cours .ligne-preparation-etat,
+.ligne-preparation-ecriture .ligne-preparation-etat,
+.ligne-preparation-signalee .ligne-preparation-etat,
 .ligne-preparation-de-cote .ligne-preparation-etat {
   color: var(--alerte-encre);
 }

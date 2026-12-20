@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ETAT_INITIAL_PILE, textesPile } from '@steamicc/board-connection/pile-radio';
 import { TEXTES } from '../textes/fr.mjs';
+import { COMMANDE_LECTURE } from './revision.mjs';
+import { creerCopiesZone } from './copiesZone.mjs';
 import { creerSerie } from './serie.mjs';
 import { celluleVersion } from './recapitulatif.mjs';
 import { MESSAGE_DEBRANCHEE, MESSAGE_SANS_CARTE } from '@steamicc/board-connection/carte-logique';
@@ -33,9 +35,22 @@ function stockage() {
   };
 }
 
+// A Storage, for the copies of the zones.
+function coffre() {
+  const m = new Map();
+  return {
+    contenu: m,
+    getItem: (cle) => m.get(cle) ?? null,
+    setItem: (cle, v) => m.set(cle, v),
+    removeItem: (cle) => m.delete(cle),
+  };
+}
+
 // A board: { numeroSerie, daplink, micropython (version, null: none, 'muette'),
-// radio ({ fus, pile } or null: MicroPython without it) }. journal: what was
-// done to it.
+// radio ({ fus, pile } or null: MicroPython without it), capteurs, zone (the text of its
+// configuration zone), ecriture(apres): what a writing of the zone leaves there, or
+// null: the board leaves meanwhile, the zone is empty and the command never ends }.
+// journal: what was done to it.
 function fausseCarte(options = {}) {
   const c = {
     numeroSerie: STEAMI,
@@ -43,11 +58,20 @@ function fausseCarte(options = {}) {
     micropython: 'v0.75.0',
     radio: RADIO_A_JOUR,
     flashEchoue: false,
+    capteurs: 'V1c',
+    zone: '{"rev":131}',
+    ecriture: (apres) => apres,
     ...options,
   };
-  const journal = { flashs: [], codes: [], interruptions: 0 };
+  const journal = { flashs: [], codes: [], interruptions: 0, ecritures: [] };
+  const hexa = (texte) => Buffer.from(texte).toString('hex');
   const carte = {
     etat: { connectee: true, erreur: null },
+    abonnes: new Set(),
+    abonner(fn) {
+      carte.abonnes.add(fn);
+      return () => carte.abonnes.delete(fn);
+    },
     get numeroSerie() {
       return c.numeroSerie;
     },
@@ -75,6 +99,26 @@ function fausseCarte(options = {}) {
     },
     async executer(code, { surSortie } = {}) {
       journal.codes.push(code);
+      if (code === COMMANDE_LECTURE) {
+        if (c.zone === 'erreur') return { erreur: 'OSError: zone' };
+        surSortie(`CAPTEURS ${c.capteurs}\r\nZONE <${hexa(c.zone)}>\r\n`);
+        return { erreur: null };
+      }
+      if (code.includes('clear_config')) {
+        const [avant, apres] = [...code.matchAll(/unhexlify\('(.*?)'\)/g)].map((m) => m[1]);
+        assert.equal(avant, hexa(c.zone));
+        const texte = Buffer.from(apres, 'hex').toString();
+        journal.ecritures.push(texte);
+        surSortie('EFFACE\r\n');
+        c.zone = c.ecriture(texte) ?? '';
+        if (c.ecriture(texte) === null) {
+          carte.etat.connectee = false;
+          for (const fn of carte.abonnes) fn();
+          return new Promise(() => {});
+        }
+        surSortie(`ZONE <${hexa(c.zone)}>\r\n`);
+        return { erreur: null };
+      }
       if (!c.radio) return { erreur: 'AttributeError: rfcore_fw_version' };
       const t = (v) => `(${v.join(', ')}, 0, 0)`;
       surSortie(`FUS ${t(c.radio.fus)}\r\nPILE ${t(c.radio.pile)}\r\n`);
@@ -103,7 +147,10 @@ function fauxParcours(fin = 'fini', partie = {}) {
   return p;
 }
 
-function preparer(f, { parcours = fauxParcours(), serie, reponses = {}, ...autres } = {}) {
+function preparer(
+  f,
+  { parcours = fauxParcours(), serie, copies = coffre(), reponses = {}, ...autres } = {},
+) {
   const s = serie ?? creerSerie(stockage());
   s.commencer();
   const questions = [];
@@ -115,6 +162,7 @@ function preparer(f, { parcours = fauxParcours(), serie, reponses = {}, ...autre
     parcoursPile: parcours,
     depsPile: { urls: { operateur: '/pile-radio/operateur.hex' } },
     serie: s,
+    copiesZone: creerCopiesZone(copies),
     attendre: async () => {},
     demander: async (type, donnees) => {
       questions.push({ type, donnees });
@@ -124,7 +172,7 @@ function preparer(f, { parcours = fauxParcours(), serie, reponses = {}, ...autre
     changer: (vue) => vues.push(vue),
     ...autres,
   };
-  return { serie: s, questions, vues, parcours, resultat: preparerCarte(deps) };
+  return { serie: s, copies, questions, vues, parcours, resultat: preparerCarte(deps) };
 }
 
 const ligne = (serie, numero = STEAMI) => serie.etat.cartes.find((l) => l.numeroSerie === numero);
@@ -145,10 +193,11 @@ test('everything up to date: ready without any flash', async () => {
     daplink: '2026-11-29.5',
     pile: '1.20.0',
     micropython: 'v0.75.0',
+    revision: '131',
   });
   const l = ligne(p.serie);
   assert.equal(l.resultat, 'prete');
-  assert.deepEqual(l.avant, { daplink: '2026-11-29.5', pile: '1.20.0', micropython: 'v0.75.0' });
+  assert.deepEqual(l.avant, r.versionsApres);
 });
 
 test('an older DAPLink: step daplink, nothing else is done while it is not the pinned one', async () => {
@@ -194,7 +243,7 @@ test('the same board back after the DAPLink steps: new bilan, then radio stack a
   });
   const r = await p.resultat;
   assert.equal(r.resultat, 'prete');
-  assert.deepEqual(etapes, ['daplink', 'pile', 'micropython']);
+  assert.deepEqual(etapes, ['daplink', 'pile', 'micropython', 'revision']);
   assert.equal(parcours.appels.length, 1);
   assert.equal(parcours.appels[0].deps.automatique, true);
   assert.equal(parcours.appels[0].deps.carte, f.carte);
@@ -205,7 +254,12 @@ test('the same board back after the DAPLink steps: new bilan, then radio stack a
   const l = ligne(p.serie);
   assert.equal(l.avant.daplink, '2026-11-25.3');
   assert.equal(l.avant.pile, '1.13.0');
-  assert.deepEqual(l.apres, { daplink: '2026-11-29.5', pile: '1.20.0', micropython: 'v0.75.0' });
+  assert.deepEqual(l.apres, {
+    daplink: '2026-11-29.5',
+    pile: '1.20.0',
+    micropython: 'v0.75.0',
+    revision: '131',
+  });
 });
 
 test('another board after the DAPLink steps: the first one stays unfinished at DAPLink, the new one is a new board (Review Focus 2)', async () => {
@@ -308,7 +362,7 @@ test('MicroPython silent: the radio is unknown, the parcours reads it, then Micr
   const r = await p.resultat;
   assert.equal(r.resultat, 'prete');
   assert.equal(parcours.appels.length, 1);
-  assert.equal(f.journal.codes.length, 0);
+  assert.ok(!f.journal.codes.some((code) => code.includes('rfcore')));
   assert.deepEqual(f.journal.flashs, ['/firmware/steami.bin']);
   assert.equal(r.versionsApres.pile, '1.20.0');
   // Read by the parcours before it changes anything: the version before.
@@ -528,11 +582,17 @@ test('versions « après » on failures are only the ones read (review I3)', asy
   const parcours = fauxParcours('erreur', { etape: 'erreur', erreur: 'peut-être effacée' });
   const p = preparer(f, { parcours });
   const r = await p.resultat;
-  assert.deepEqual(r.versionsApres, { daplink: '2026-11-29.5', pile: null, micropython: null });
+  assert.deepEqual(r.versionsApres, {
+    daplink: '2026-11-29.5',
+    pile: null,
+    micropython: null,
+    revision: null,
+  });
   assert.deepEqual(ligne(p.serie).apres, {
     daplink: '2026-11-29.5',
     pile: null,
     micropython: null,
+    revision: null,
   });
 
   // FUS refused by the parcours: the stack read is kept, MicroPython is gone.
@@ -542,12 +602,22 @@ test('versions « après » on failures are only the ones read (review I3)', asy
     versions: { pile: { version: '1.13.0' }, fus: { majeur: 1, mineur: 1, sous: 0 } },
   });
   const s = await preparer(g, { parcours: fus }).resultat;
-  assert.deepEqual(s.versionsApres, { daplink: '2026-11-29.5', pile: '1.13.0', micropython: null });
+  assert.deepEqual(s.versionsApres, {
+    daplink: '2026-11-29.5',
+    pile: '1.13.0',
+    micropython: null,
+    revision: null,
+  });
 
   // MicroPython flash failed: MicroPython unknown, the stack untouched.
   const h = fausseCarte({ micropython: 'v0.50.0', flashEchoue: true });
   const t = await preparer(h).resultat;
-  assert.deepEqual(t.versionsApres, { daplink: '2026-11-29.5', pile: '1.20.0', micropython: null });
+  assert.deepEqual(t.versionsApres, {
+    daplink: '2026-11-29.5',
+    pile: '1.20.0',
+    micropython: null,
+    revision: null,
+  });
 });
 
 test('a DAPLink unreadable once is read again before the MAINTENANCE steps (review m3)', async () => {
@@ -696,6 +766,8 @@ test('« Laisser telle quelle »: the lines say what was so at its preparation (
     daplink: { etat: 'retenu', version: '2026-11-29.5' },
     pile: { etat: 'retenu', version: '1.20.0' },
     micropython: { etat: 'retenu', version: 'v0.75.0' },
+    // Prepared before the revision was looked at.
+    revision: { etat: 'non-lue', version: null },
   });
 });
 
@@ -713,6 +785,7 @@ test('MicroPython absent (another program): « absent » before, the stack read 
     daplink: '2026-11-29.5',
     pile: '1.13.0',
     micropython: TEXTES.versionAbsente,
+    revision: '131',
   });
   assert.equal(celluleVersion(l, 'pile'), '1.13.0 → 1.20.0');
   assert.equal(celluleVersion(l, 'micropython'), `${TEXTES.versionAbsente} → v0.75.0`);
@@ -801,4 +874,98 @@ test('a parcours that refuses at once (« occupe »): its old state is never the
   const p = preparer(f, { parcours });
   await p.resultat;
   assert.equal(ligne(p.serie).avant.pile, null);
+});
+
+// --- The revision code (revision.mjs) -----------------------------------------
+
+test('a V1c without a code: written at the end, the rest of the zone kept as it is', async () => {
+  const f = fausseCarte({ zone: '{"name":"Éa","tc":{"bme":{"g":1.0,"o":-0.50}}}' });
+  const p = preparer(f);
+  const r = await p.resultat;
+  assert.equal(r.resultat, 'prete');
+  assert.equal(r.raison, null);
+  assert.equal(f.c.zone, '{"rev":131,"name":"Éa","tc":{"bme":{"g":1.0,"o":-0.50}}}');
+  const l = ligne(p.serie);
+  assert.equal(l.avant.revision, 'aucune');
+  assert.equal(l.apres.revision, '131');
+  assert.deepEqual(l.installees, ['revision']);
+  assert.equal(p.copies.contenu.size, 0);
+  // « Do not unplug » while it is written only.
+  const pendant = p.vues.filter((v) => v.installation);
+  assert.deepEqual([...new Set(pendant.map((v) => v.lignes.revision.etat))], ['ecriture']);
+  assert.equal(p.vues.at(-1).installation, false);
+  assert.deepEqual(p.vues.at(-1).lignes.revision, { etat: 'ecrite', version: '131' });
+});
+
+test('a board that already has the code of its sensors: nothing is written', async () => {
+  const f = fausseCarte({ zone: '{"rev":130}' });
+  const p = preparer(f);
+  assert.equal((await p.resultat).resultat, 'prete');
+  assert.deepEqual(f.journal.ecritures, []);
+  assert.deepEqual(p.vues.at(-1).lignes.revision, { etat: 'a-jour', version: '130' });
+});
+
+test('nothing to write, something to tell: the board is ready, with a note', async () => {
+  for (const [options, note, version] of [
+    [{ capteurs: 'V1ab', zone: '' }, TEXTES.revisionV1ab, 'aucune'],
+    [{ zone: '{"rev":111}' }, TEXTES.revisionContraire('111'), '111'],
+    [{ zone: 'board_rev=3' }, TEXTES.revisionIllisible, null],
+    [{ zone: 'erreur' }, TEXTES.revisionNonLue, null],
+  ]) {
+    const f = fausseCarte(options);
+    const p = preparer(f);
+    const r = await p.resultat;
+    assert.equal(r.resultat, 'prete');
+    assert.equal(r.raison, note);
+    assert.deepEqual(f.journal.ecritures, []);
+    assert.equal(ligne(p.serie).raison, note);
+    assert.deepEqual(p.vues.at(-1).lignes.revision, { etat: 'signalee', version });
+  }
+});
+
+test('unplugged while the zone is erased: unfinished, and its settings come back (Review Focus)', async () => {
+  const depot = stockage();
+  const f = fausseCarte({ zone: '{"name":"A"}' });
+  f.c.ecriture = () => null;
+  const copies = coffre();
+  const p = preparer(f, { copies, serie: creerSerie(depot) });
+  const r = await p.resultat;
+  assert.equal(r.resultat, 'inachevee');
+  assert.equal(r.etape, 'revision');
+  assert.equal(ligne(p.serie).avant.revision, 'aucune');
+  assert.equal(p.vues.at(-1).installation, false);
+  assert.equal(f.carte.abonnes.size, 0);
+  // The page was even loaded again meanwhile.
+  f.carte.etat.connectee = true;
+  f.c.ecriture = (apres) => apres;
+  const q = preparer(f, { copies, serie: creerSerie(depot) });
+  assert.equal((await q.resultat).resultat, 'prete');
+  assert.equal(f.c.zone, '{"rev":131,"name":"A"}');
+  assert.equal(copies.contenu.size, 0);
+});
+
+test('the writing fails twice: a failure, the settings are kept for the next time', async () => {
+  const f = fausseCarte({ zone: '{"name":"A"}', ecriture: (apres) => apres.slice(0, 5) });
+  const p = preparer(f);
+  const r = await p.resultat;
+  assert.equal(r.resultat, 'echec');
+  assert.equal(r.raison, TEXTES.raisonRevision);
+  assert.equal(f.journal.ecritures.length, 2);
+  f.c.ecriture = (apres) => apres;
+  // « Nouvelle série » meanwhile: the copy is not in the summary.
+  const q = preparer(f, { copies: p.copies });
+  assert.equal((await q.resultat).resultat, 'prete');
+  assert.equal(f.c.zone, '{"rev":131,"name":"A"}');
+});
+
+test('the screen left before the writing: nothing is written, unfinished', async () => {
+  const f = fausseCarte({ zone: '{"name":"A"}' });
+  const p = preparer(f, {
+    abandon: () => f.journal.codes.includes(COMMANDE_LECTURE),
+  });
+  const r = await p.resultat;
+  assert.equal(r.resultat, 'inachevee');
+  assert.equal(r.etape, 'revision');
+  assert.equal(f.c.zone, '{"name":"A"}');
+  assert.equal(p.copies.contenu.size, 0);
 });

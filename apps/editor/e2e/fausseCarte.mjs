@@ -22,6 +22,9 @@
 // radio: { fus, pile } ([major, minor, sub] each) that stm.rfcore_fw_version
 // gives; null: a MicroPython without it. journal.radios: its readings;
 // dureeRadio (ms): the time each one takes.
+// capteurs ('V1c', 'V1ab' or null) and zone (the text of the configuration zone, null
+// without one): what « Préparer les cartes » reads of the revision; zoneEchoue: its
+// writings fail once it is erased; zonePerdue: the board is unplugged once its zone is erased. journal.zones: the texts written; zone(): the text it holds.
 // The normal REPL follows shared/readline/readline.c
 // and shared/runtime/pyexec.c: only the characters from 32 to 126 are kept.
 // window.__carte: { journal: { codes, flashs, connexions, lectures, ecritures, empreintes,
@@ -54,6 +57,10 @@ export function installerFausseCarte(page, options = {}) {
     numeroSerie: 'simulee',
     radio: null,
     dureeRadio: 0,
+    capteurs: 'V1c',
+    zone: '{"rev":131}',
+    zoneEchoue: false,
+    zonePerdue: false,
     periodeBoucle: 150,
     muette: false,
     fichiers: {},
@@ -95,6 +102,7 @@ function simuler(options, creerFlash) {
     commandes: [],
     resets: 0,
     radios: 0,
+    zones: [],
     captures: 0,
     capturesFinies: 0,
   };
@@ -415,6 +423,33 @@ function simuler(options, creerFlash) {
     else emettre([o]);
   }
 
+  // The reading and the writing of src/preparer/revision.mjs.
+  function commandeZone(code) {
+    const hexa = [...code.matchAll(/unhexlify\('([0-9a-f]*)'\)/g)].map((m) => m[1]);
+    const enHexa = (texte) =>
+      [...encodeur.encode(texte)].map((o) => o.toString(16).padStart(2, '0')).join('');
+    if (hexa.length) {
+      const erreur = ERREUR_PYTHON.replace(/ZeroDiv.*/, 'OSError: zone');
+      if (enHexa(etat.zone) !== hexa[0]) return ['', erreur];
+      if (etat.zoneEchoue) {
+        etat.zone = '';
+        return ['EFFACE\r\n', erreur];
+      }
+      if (etat.zonePerdue) {
+        etat.zone = '';
+        emettre('OKEFFACE\r\n');
+        setTimeout(() => window.__carte.debrancher());
+        return null;
+      }
+      const octets = (hexa[1].match(/../g) ?? []).map((h) => Number.parseInt(h, 16));
+      etat.zone = new TextDecoder().decode(Uint8Array.from(octets));
+      journal.zones.push(etat.zone);
+    }
+    const capteurs = etat.capteurs && !hexa.length ? `CAPTEURS ${etat.capteurs}\r\n` : '';
+    const zone = etat.zone === null ? 'ZONE absente' : `ZONE <${enHexa(etat.zone)}>`;
+    return [`${hexa.length ? 'EFFACE\r\n' : ''}${capteurs}${zone}\r\n`];
+  }
+
   function executer(code) {
     if (code.includes('steami.version')) return finir(`${JSON.stringify(etat.version)}\r\n`);
     if (code.includes('stm.rfcore_fw_version')) {
@@ -426,6 +461,10 @@ function simuler(options, creerFlash) {
       const sortie = `FUS ${tuple(etat.radio.fus)}\r\nPILE ${tuple(etat.radio.pile)}\r\n`;
       if (etat.dureeRadio) return plusTard(() => finir(sortie), etat.dureeRadio);
       return finir(sortie);
+    }
+    if (code.includes('read_config')) {
+      const sortie = commandeZone(code);
+      return sortie ? finir(...sortie) : undefined;
     }
     if (commandeFlash(code)) return undefined;
     if (code.includes('LA:DEBUT')) {

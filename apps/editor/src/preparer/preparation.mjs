@@ -1,6 +1,6 @@
 // The preparation of one board of a series, without DOM: bilan, then DAPLink,
-// radio stack and MicroPython, in this order (conception « Préparer les
-// cartes »). The screen (Preparer.jsx) gives the board, asks the questions and
+// radio stack, MicroPython and revision code, in this order (conception « Préparer
+// les cartes »). The screen (Preparer.jsx) gives the board, asks the questions and
 // shows what changer() tells; the series (serie.mjs) keeps the outcome.
 //
 // Rules:
@@ -21,6 +21,9 @@
 //   too); any other end is a failure with the message of the parcours;
 // - MicroPython when it is not the pinned one, and always after the radio
 //   stack step (the operator erases it); then its version is read back;
+// - the revision code last, by MicroPython: written on a V1c without one only
+//   (revision.mjs). Whatever else is found, the board is ready, with a note, unless
+//   settings of its zone are still to be put back (failure);
 // - the versions « après » are only the ones read after a step: a step that
 //   failed leaves its component (and MicroPython, erased by the operator or
 //   by the flash) unknown (null);
@@ -34,6 +37,8 @@ import {
 } from '@steamicc/board-connection/micropython-logique';
 import { estSteami } from '@steamicc/board-connection/daplink';
 import { TEXTES } from '../textes/fr.mjs';
+import { configurerRevision } from './revision.mjs';
+import { ETAPES } from './serie.mjs';
 
 // The id under which the board shows the errors of this screen.
 export const ID_PREPARER = 'preparer';
@@ -115,6 +120,7 @@ async function lireMicroPython(repl) {
 //   its verifier (urls, ...), completed here with carte, automatique: true
 //   (the start of the series is the only confirmation), forcer, libelles;
 // - serie: creerSerie() (serie.mjs);
+// - copiesZone: creerCopiesZone() (copiesZone.mjs);
 // - demander(type, donnees): a question of the screen, its answer.
 //   'deja-preparee' ('recommencer' or anything else), 'daplink' (the guided
 //   steps: 'reconnectee' once the screen connected a board again, anything
@@ -140,10 +146,11 @@ const LIGNES_VIDES = Object.freeze({
   daplink: { etat: 'attente', version: null },
   pile: { etat: 'attente', version: null },
   micropython: { etat: 'attente', version: null },
+  revision: { etat: 'attente', version: null },
 });
 
 // The view of a board. etape: 'bilan', 'daplink', 'pile', 'micropython',
-// 'fini'; installation: the board must not be unplugged.
+// 'revision', 'fini'; installation: the board must not be unplugged.
 export function vueInitiale(numeroSerie = null) {
   return {
     numeroSerie,
@@ -206,9 +213,12 @@ async function preparerUne(numero, deps) {
     // What the summary knows of it (« prête »), rather than lines « à vérifier ». The
     // board is not read again: it may have changed since (MicroPython erased).
     const lignes = {};
-    for (const nom of ['daplink', 'pile', 'micropython']) {
+    for (const nom of ETAPES) {
       lignes[nom] = { etat: 'retenu', version: ancienne?.apres?.[nom] ?? null };
     }
+    // Not read, or told, at its preparation (a series of an older editor has no code).
+    if (!lignes.revision.version) lignes.revision.etat = 'non-lue';
+    else if (ancienne.raison) lignes.revision.etat = 'signalee';
     changer({ etape: 'question', lignes });
     if ((await demander('deja-preparee', { numeroSerie: numero })) !== 'recommencer') {
       changer({ etape: 'fini', resultat: 'deja-preparee' });
@@ -230,6 +240,7 @@ async function preparerUne(numero, deps) {
     // its DAPLink, or resumed later).
     const avant = serie.etat.cartes.find((l) => l.numeroSerie === numero)?.avant ?? {};
     serie.noterBilan(numero, {
+      ...avant,
       daplink: avant.daplink ?? bilan.daplink.version,
       pile: avant.pile ?? bilan.pile.version,
       micropython:
@@ -244,6 +255,7 @@ async function preparerUne(numero, deps) {
     serie.noterEtape(numero, 'daplink');
     ligne('pile', { ...vue.lignes.pile, etat: 'bloque' });
     ligne('micropython', { ...vue.lignes.micropython, etat: 'bloque' });
+    ligne('revision', { ...vue.lignes.revision, etat: 'bloque' });
     changer({ etape: 'daplink', release: epingles.daplink.release });
     const reponse = await demander('daplink', {
       numeroSerie: numero,
@@ -360,13 +372,48 @@ async function preparerUne(numero, deps) {
     ligne('micropython', { etat: 'fait', version });
   }
 
-  return finir('prete', { versionsApres });
+  // 5. The revision code, in the configuration zone of the DAPLink.
+  if (abandonne()) return perdue('revision');
+  serie.noterEtape(numero, 'revision');
+  ligne('revision', { etat: 'lecture', version: null });
+  changer({ etape: 'revision' });
+  const carteSerie = serie.etat.cartes.find((l) => l.numeroSerie === numero);
+  const revision = await configurerRevision(deps.repl(), {
+    copies: deps.copiesZone(numero),
+    abandonne,
+    surPerte: (fn) =>
+      carte.abonner(() => {
+        if (!carte.etat.connectee) fn();
+      }),
+    delais: delais.revision,
+    surEcriture() {
+      ligne('revision', { etat: 'ecriture', version: null });
+      changer({ installation: true });
+    },
+  });
+  changer({ installation: false });
+  if (revision.avant && !carteSerie?.avant.revision) {
+    serie.noterBilan(numero, { ...carteSerie?.avant, revision: revision.avant });
+  }
+  if (!carte.etat.connectee || revision.abandon) return perdue('revision');
+  if (revision.echec) {
+    ligne('revision', { etat: 'echec', version: null });
+    return finir('echec', { raison: TEXTES.raisonRevision, etape: 'revision', versionsApres });
+  }
+  versionsApres.revision = revision.apres;
+  if (revision.ecrite) installees.push('revision');
+  ligne('revision', {
+    etat: revision.note ? 'signalee' : revision.ecrite ? 'ecrite' : 'a-jour',
+    version: revision.apres,
+  });
+  return finir('prete', { raison: revision.note, versionsApres });
 }
 
 const versionsDuBilan = (bilan) => ({
   daplink: bilan.daplink.version,
   pile: bilan.pile.version,
   micropython: bilan.micropython.version,
+  revision: null,
 });
 
 // Reads the DAPLink, MicroPython and, through it, the radio; nothing is

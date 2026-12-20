@@ -22,6 +22,7 @@ import {
 import { TEXTES } from '../textes/fr.mjs';
 import { CarteEnCours } from './CarteEnCours.jsx';
 import { Recapitulatif } from './Recapitulatif.jsx';
+import { creerCopiesZone } from './copiesZone.mjs';
 import { abonnerPreparation, course, parcours, preparationEnCours } from './course.mjs';
 import {
   messageConnexion,
@@ -77,6 +78,17 @@ function laSerie() {
   }
   return serieModule;
 }
+
+// Read at each use: access to it may be refused, or change.
+const copiesZone = (numero) => {
+  let storage = null;
+  try {
+    storage = window.localStorage;
+  } catch {
+    // No copy can be kept.
+  }
+  return creerCopiesZone(storage)(numero);
+};
 
 // Development flag, for the full test on a real board: with
 // localStorage['steami-pile-radio-forcer'] === '1', the radio stack step is
@@ -194,6 +206,7 @@ export function Preparer() {
         parcoursPile: parcours,
         depsPile: { urls: URLS_PILE },
         serie,
+        copiesZone,
         demander,
         changer: (v) => {
           course.changer({ installation: v.installation });

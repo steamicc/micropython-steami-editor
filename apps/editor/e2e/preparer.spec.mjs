@@ -47,6 +47,8 @@ test('a board up to date: ready without any flash, in the summary', async ({ pag
   await expect(lignes.locator('[data-ligne="daplink"]')).toContainText('à jour (2026-11-29.5)');
   await expect(lignes.locator('[data-ligne="pile"]')).toContainText('à jour (1.20.0)');
   await expect(lignes.locator('[data-ligne="micropython"]')).toContainText('à jour');
+  await expect(lignes.locator('[data-ligne="revision"]')).toContainText('à jour (131)');
+  expect((await journal(page)).zones).toEqual([]);
   await expect(ligneRecap(page, STEAMI)).toContainText('prête');
   await expect(page.locator('[data-compteur]')).toHaveText('1 carte · 1 prête');
   await expect(page.getByText(/brancher la suivante/)).toBeVisible();
@@ -326,6 +328,63 @@ test('the summary copied gives the versions before → after (V1c test)', async 
   await expect(resultat(page)).toHaveText('Carte prête.');
   await bouton(page, 'Copier').click();
   expect(await texteColle(context)).toBe(
-    `${STEAMI} : prête (DAPLink 2026-11-29.5 (inchangée), pile radio 1.20.0 (inchangée), MicroPython v0.50.0 → ${epinglage.version})\n`,
+    `${STEAMI} : prête (DAPLink 2026-11-29.5 (inchangée), pile radio 1.20.0 (inchangée), MicroPython v0.50.0 → ${epinglage.version}, révision 131 (inchangée))\n`,
   );
+});
+
+test('a V1c without a revision code: written in its configuration zone, the rest is kept', async ({
+  page,
+}) => {
+  await ouvrir(page, { zone: '{"name":"STeaMi-7","tc":{"bme":{"o":-0.50}}}' });
+  await bouton(page, 'Commencer la série').click();
+  await expect(resultat(page)).toHaveText('Carte prête.');
+  await expect(page.locator('[data-ligne="revision"]')).toContainText('écrite (131)');
+  expect((await journal(page)).zones).toEqual([
+    '{"rev":131,"name":"STeaMi-7","tc":{"bme":{"o":-0.50}}}',
+  ]);
+  await expect(ligneRecap(page, STEAMI)).toContainText('aucune → 131');
+  await capturer(page, '6-revision');
+});
+
+test('a V1a or V1b without a code: nothing written, ready with a note', async ({ page }) => {
+  await ouvrir(page, { capteurs: 'V1ab', zone: '' });
+  await bouton(page, 'Commencer la série').click();
+  await expect(resultat(page)).toContainText('Carte prête.');
+  await expect(resultat(page)).toContainText(TEXTES.revisionV1ab, { ignoreCase: true });
+  await expect(ligneRecap(page, STEAMI)).toContainText(`prête (${TEXTES.revisionV1ab})`);
+  expect((await journal(page)).zones).toEqual([]);
+  await capturer(page, '7-revision-note');
+});
+
+test('the writing of the code fails: a failure, done again when the board is plugged back', async ({
+  page,
+}) => {
+  await ouvrir(page, { zone: '{"name":"B"}', zoneEchoue: true });
+  await bouton(page, 'Commencer la série').click();
+  await expect(resultat(page)).toContainText(TEXTES.raisonRevision, { ignoreCase: true });
+  await page.evaluate(() => {
+    window.__carte.debrancher();
+    window.__carte.changer({ zoneEchoue: false });
+    window.__carte.rebrancher();
+  });
+  await bouton(page, 'Connecter une carte').click();
+  await expect(resultat(page)).toHaveText('Carte prête.');
+  expect((await journal(page)).zones).toEqual(['{"rev":131,"name":"B"}']);
+});
+
+test('unplugged while its zone is erased: unfinished, its settings come back, even in a new series', async ({
+  page,
+}) => {
+  await ouvrir(page, { zone: '{"name":"B"}', zonePerdue: true });
+  await bouton(page, 'Commencer la série').click();
+  await expect(ligneRecap(page, STEAMI)).toContainText('inachevée : code de révision');
+  await bouton(page, 'Nouvelle série').click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Effacer et recommencer' }).click();
+  await page.evaluate(() => {
+    window.__carte.changer({ zonePerdue: false });
+    window.__carte.rebrancher();
+  });
+  await bouton(page, 'Commencer la série').click();
+  await expect(resultat(page)).toHaveText('Carte prête.');
+  expect((await journal(page)).zones).toEqual(['{"rev":131,"name":"B"}']);
 });
