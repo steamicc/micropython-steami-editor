@@ -6,6 +6,7 @@
 //   { appuyer: 'A' }           presses then releases a button (BOUTONS of memoire.mjs)
 //   { tenir: 'A' }, { relacher: 'A' }
 //   { regler: { temperature: 30 } }   a sensor of the panel (capteurs.mjs)
+//   { declencher: 'secousse' } an action of the panel: secousse, chute
 //   { attendre: 500 }          waits, in ms
 //   { led: 'rouge' }           the LED shows this colour (couleurLed of peinture.mjs)
 //   { ecran: 'change' }        the screen shows an image other than at the previous
@@ -29,6 +30,7 @@ const CLES = [
   'tenir',
   'relacher',
   'regler',
+  'declencher',
   'attendre',
   'led',
   'ecran',
@@ -40,9 +42,9 @@ const OPTIONS = { repeter: ['jusqua', 'remplacer', 'reponse'] };
 const ECRANS = ['change', 'fige'];
 const DELAI_MS = 5000;
 const APPUI_MS = 100;
-// Before each press of repeter, as a pupil sees the text then presses: a program often
-// waits for the buttons to be released first, and takes a press just after the text for one
-// still held.
+// A press or a hold waits so long after the text found last, as a pupil reads it then
+// presses: a program often waits for the buttons to be released after it prints, and takes a
+// press made just as it prints for one still held.
 const REACTION_MS = 300;
 const FIGE_MS = 1000;
 const PAS_MS = 20;
@@ -80,6 +82,7 @@ export async function jouer(banc, etapes, { delai: delaiParDefaut = DELAI_MS } =
   etapes.forEach(cleDe);
   const { page } = banc;
   let lu = 0; // where the console is read from
+  let vu = -Infinity; // when the last text was found
   let reference = null; // the image of the previous { ecran } step
   let image = null; // the last image read
 
@@ -113,13 +116,19 @@ export async function jouer(banc, etapes, { delai: delaiParDefaut = DELAI_MS } =
         const position = banc.texte.indexOf(texte, lu);
         return position >= 0 ? { position } : null;
       });
-      if (trouve) lu = trouve.position + texte.length;
+      if (trouve) {
+        lu = trouve.position + texte.length;
+        vu = Date.now();
+      }
       return Boolean(trouve);
     };
+
+    const reagir = () => dormir(Math.max(0, vu + REACTION_MS - Date.now()));
 
     if (cle === 'texte') {
       if (!(await lire(valeur))) return decrire(`not seen in ${delai} ms`);
     } else if (cle === 'appuyer') {
+      await reagir();
       await appuyer(page, valeur);
     } else if (cle === 'repeter') {
       const { jusqua, remplacer = {}, reponse } = etape;
@@ -130,7 +139,7 @@ export async function jouer(banc, etapes, { delai: delaiParDefaut = DELAI_MS } =
       if (boutons.length === 0) return decrire('no button in the console');
       for (const [rangBouton, bouton] of boutons.entries()) {
         const faux = Object.hasOwn(remplacer, bouton);
-        await dormir(REACTION_MS);
+        await reagir();
         await appuyer(page, faux ? remplacer[bouton] : bouton);
         if (reponse && !(await lire(reponse))) {
           return decrire(`${reponse} not seen ${delai} ms after press ${rangBouton + 1}`);
@@ -138,11 +147,14 @@ export async function jouer(banc, etapes, { delai: delaiParDefaut = DELAI_MS } =
         if (faux) break;
       }
     } else if (cle === 'tenir') {
+      await reagir();
       page.appuyer(valeur);
     } else if (cle === 'relacher') {
       page.relacher(valeur);
     } else if (cle === 'regler') {
       for (const [capteur, mesure] of Object.entries(valeur)) page.regler(capteur, mesure);
+    } else if (cle === 'declencher') {
+      page.declencher(valeur);
     } else if (cle === 'attendre') {
       await dormir(valeur);
     } else if (cle === 'led') {

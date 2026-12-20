@@ -3634,7 +3634,10 @@ h2.section-titre {
 
 .simu-reglage {
   display: grid;
-  grid-template: 'nom curseur valeur' minmax(var(--cible), auto) / 84px minmax(0, 1fr) 68px;
+  grid-template: 'nom curseur valeur' minmax(var(--cible), auto) / 112px minmax(0, 1fr) minmax(
+      68px,
+      auto
+    );
   align-items: center;
   column-gap: 10px;
 }
@@ -3663,6 +3666,35 @@ h2.section-titre {
   font-weight: 500;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+
+/* The buttons of the actions: shake, fall. */
+.simu-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 4px 0;
+}
+
+.simu-action {
+  min-height: var(--cible);
+  padding: 0 14px;
+  border: 1px solid var(--bordure);
+  border-radius: 6px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.simu-action:active,
+.simu-action[aria-pressed='true'] {
+  background: var(--accent-fond);
+}
+
+.simu-action:focus-visible {
+  outline: 2px solid var(--accent-texte);
+  outline-offset: 2px;
 }
 
 /* At the bottom */

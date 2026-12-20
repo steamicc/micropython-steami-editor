@@ -12,8 +12,6 @@ export const NON_SIMULES = Object.freeze([
   'Distance',
   'Proximity',
   'Battery',
-  'Accelerometer',
-  'Gyroscope',
   'Magnetometer',
   'Compass',
   'Pad',
@@ -29,7 +27,6 @@ export const NON_SIMULES = Object.freeze([
 export const MODULES_NON_SIMULES = Object.freeze({
   vl53l1x: 'Distance',
   bq27441: 'Battery',
-  ism330dl: 'Accelerometer',
   lis2mdl: 'Magnetometer',
   im34dt05: 'Microphone',
   daplink_flash: 'UsbFile',
@@ -50,7 +47,6 @@ export const MODULES_NON_SIMULES = Object.freeze({
 export const METHODES_NON_SIMULEES = Object.freeze({
   vl53l1x: 'Distance',
   bq27441: 'Battery',
-  ism330dl: 'Accelerometer',
   lis2mdl: 'Magnetometer',
   imp34dt05: 'Microphone',
   daplink_flash: 'UsbFile',

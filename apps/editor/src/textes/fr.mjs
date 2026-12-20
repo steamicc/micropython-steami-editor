@@ -1123,6 +1123,21 @@ export const TEXTES = {
     },
     humidite: { nom: 'Humidité', valeur: (v) => `${v} %` },
     pression: { nom: 'Pression', valeur: (v) => `${v} hPa` },
+    // The board tilts; below 0, the other way. Beyond 90°, its screen looks down.
+    tangage: {
+      nom: 'Inclinaison avant / arrière',
+      valeur(v) {
+        if (Math.abs(v) === 180) return 'écran vers le bas';
+        return v ? `${Math.abs(v)}° vers l’${v > 0 ? 'avant' : 'arrière'}` : 'à plat';
+      },
+    },
+    roulis: {
+      nom: 'Inclinaison gauche / droite',
+      valeur: (v) => (v ? `${Math.abs(v)}° à ${v > 0 ? 'droite' : 'gauche'}` : 'à plat'),
+    },
+    retourner: { nom: 'Retourner' },
+    secousse: { nom: 'Secouer' },
+    chute: { nom: 'Faire tomber' },
   },
 
   // Why there is no simulator (src/simulateur/simulateur.mjs).
