@@ -1,6 +1,7 @@
 // The Exemples tab of the left panel. The titles and the numbers come from the
 // index built with the site: another release of the examples changes them.
 import { expect, test } from '@playwright/test';
+import { repondrePendantSaisie } from './navigateurs.mjs';
 import { LARGEUR_GAUCHE } from '../src/disposition/places.mjs';
 import { CLE_PREFERENCES } from '../src/disposition/preferences.mjs';
 import { CLE_DEBUT, chercher, FORMAT_INDEX } from '../src/exemples/catalogue.mjs';
@@ -112,6 +113,15 @@ test('a search opens the groups found and counts them; cleared, the groups are a
     const ouvert = g.cle === CLE_DEBUT || g.cle === main;
     await expect(entete(page, g.cle)).toHaveAttribute('aria-expanded', String(ouvert));
   }
+});
+
+test('the index comes during the typing: the text is kept', async ({ page }) => {
+  await repondrePendantSaisie(page, '/exemples/index.json');
+  await ouvrir(page);
+  await expect(bilan(page)).toHaveText(TEXTES.exemplesChargement);
+  await champ(page).fill('introuvable');
+  await expect(volet(page).getByText(TEXTES.exemplesAucun('introuvable'))).toBeVisible();
+  await expect(champ(page)).toHaveValue('introuvable');
 });
 
 test('a search without result says so', async ({ page }) => {

@@ -2,7 +2,7 @@
 import { expect, test } from '@playwright/test';
 import { CLE_PREFERENCES } from '../src/disposition/preferences.mjs';
 import { FICHES } from '../src/reference/phrases.mjs';
-import { attendreAide } from './navigateurs.mjs';
+import { attendreAide, repondrePendantSaisie } from './navigateurs.mjs';
 import { PROGRAMME_DEPART, TEXTES } from '../src/textes/fr.mjs';
 
 const ADRESSE_API = '**/reference/api.json';
@@ -104,6 +104,16 @@ test('a search: counted, insertable, kept with the card when the tab changes', a
   await champ(page).fill('girafe');
   await expect(volet(page).getByRole('status')).toHaveText(TEXTES.referenceTrouves(0));
   await expect(volet(page)).toContainText(TEXTES.referenceAucun('girafe'));
+});
+
+test('the help comes during the typing: the text is kept', async ({ page }) => {
+  await repondrePendantSaisie(page, '/reference/api.json');
+  await page.goto('/');
+  await onglet(page, TEXTES.ongletReference).click();
+  await expect(volet(page).getByRole('status')).toHaveText(TEXTES.referenceChargement);
+  await champ(page).fill('introuvable');
+  await expect(volet(page).getByRole('status')).toHaveText(TEXTES.referenceTrouves(0));
+  await expect(champ(page)).toHaveValue('introuvable');
 });
 
 test('« Insérer » adds what is missing, says it, and « Annuler » takes it all back', async ({
