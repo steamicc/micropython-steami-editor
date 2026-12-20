@@ -213,6 +213,25 @@ test('the Reset button pressed while a program runs is told, Arrêter still work
   await expect(page.getByText('Programme arrêté.')).toBeVisible();
 });
 
+test('the Reset button of a board without main.py ends the run: Arrêter is off, the console free', async ({
+  page,
+}) => {
+  await installerFausseCarte(page);
+  await ouvrir(page);
+  await ecrire(page, "while True: print('tour')");
+  await bouton(page, 'Essayer').click();
+  await expect(pastille(page)).toHaveText('Programme en cours');
+  await page.waitForTimeout(1500);
+  // The core restarts, and with no main.py the board shows its prompt.
+  await page.evaluate(() => {
+    window.__carte.appuyerReset();
+    window.__carte.finir();
+  });
+  await expect(page.getByText(TEXTES.resetFini)).toBeVisible();
+  await expect(bouton(page, 'Arrêter')).toBeDisabled();
+  await expect(pastille(page)).not.toHaveText('Programme en cours');
+});
+
 test('the Reset button is told too after MicroPython was installed from the page', async ({
   page,
 }) => {

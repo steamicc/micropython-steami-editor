@@ -8,12 +8,21 @@ import { surveillerReset } from './reset.mjs';
 // (then false); and a clock whose waits end when the test says so.
 function preparer(lectures = []) {
   const journal = [];
+  const ecouteurs = new Set();
   const carte = {
     etat: { connectee: true },
     async lireResetCoeur() {
       journal.push('lire');
       return lectures.length ? lectures.shift() : false;
     },
+    ecouterSerie(fn) {
+      ecouteurs.add(fn);
+      return () => ecouteurs.delete(fn);
+    },
+  };
+  // What the board sends on its serial port.
+  const envoyer = (texte) => {
+    for (const fn of [...ecouteurs]) fn(new TextEncoder().encode(texte));
   };
   const attentes = [];
   const attendre = () =>
@@ -21,7 +30,14 @@ function preparer(lectures = []) {
       attentes.push(resoudre);
     });
   const session = creerSession({ planifier: (fn) => fn() });
-  const arreter = surveillerReset({ carte, session, attendre });
+  // Arrêter, as the package does it once the board answers.
+  const arrets = [];
+  const arreterProgramme = async ({ session: s }) => {
+    arrets.push(s.jeton);
+    s.changer(s.jeton, { etape: 'fini', message: 'Programme arrêté.', erreur: null });
+    return true;
+  };
+  const arreter = surveillerReset({ carte, session, attendre, arreter: arreterProgramme });
   const tour = async () => {
     for (let i = 0; i < 5; i++) await Promise.resolve();
   };
@@ -35,7 +51,18 @@ function preparer(lectures = []) {
     await tour();
     return jeton;
   };
-  return { carte, session, journal, attentes, avancer, lancer, arreter };
+  return {
+    carte,
+    session,
+    journal,
+    attentes,
+    avancer,
+    lancer,
+    arreter,
+    envoyer,
+    arrets,
+    ecouteurs,
+  };
 }
 
 test('reset : la première lecture oublie un reset ancien, la suivante le repère', async () => {
@@ -94,5 +121,58 @@ test('reset : une lecture impossible (null) n’est pas un reset', async () => {
   await avancer();
   await avancer();
   assert.notEqual(session.etat.message, TEXTES.resetDetecte);
+  arreter();
+});
+
+const BANNIERE =
+  'MPY: soft reboot\r\nMicroPython v1.27.0 on 2026-12-01; STeaMi\r\nType "help()" for more information.\r\n>>> ';
+
+test('reset : la carte revient à son invite (pas de main.py) : l’essai finit, et le dit', async () => {
+  const { session, avancer, lancer, arreter, envoyer, arrets, ecouteurs } = preparer([false, true]);
+  const jeton = await lancer();
+  await avancer();
+  // The board restarts, and shows its prompt before the reset is read.
+  envoyer(BANNIERE);
+  await avancer();
+  assert.deepEqual(arrets, [jeton]);
+  assert.equal(session.etat.etape, 'fini');
+  assert.equal(session.etat.message, TEXTES.resetFini);
+  assert.equal(ecouteurs.size, 0);
+  arreter();
+});
+
+test('reset : un main.py qui tourne après le reset n’arrête pas l’essai, sa fin oui', async () => {
+  const { session, avancer, lancer, arreter, envoyer, arrets } = preparer([false, true]);
+  const jeton = await lancer();
+  await avancer();
+  envoyer('MPY: soft reboot\r\nMicroPython v1.27.0\r\ntour 1\r\n');
+  await avancer();
+  assert.equal(session.etat.message, TEXTES.resetDetecte);
+  assert.equal(session.etat.etape, 'programme');
+  assert.deepEqual(arrets, []);
+  envoyer('tour 2\r\n');
+  await avancer();
+  assert.deepEqual(arrets, []);
+  // main.py ends: the prompt comes.
+  envoyer('fin\r\n>>> ');
+  await avancer();
+  assert.deepEqual(arrets, [jeton]);
+  assert.equal(session.etat.message, TEXTES.resetFini);
+  arreter();
+});
+
+test('reset : stopped by Arrêter before the prompt, nothing more is done', async () => {
+  const { session, avancer, lancer, arreter, envoyer, arrets, ecouteurs } = preparer([false, true]);
+  const jeton = await lancer();
+  await avancer();
+  envoyer('MPY: soft reboot\r\ntour 1\r\n');
+  await avancer();
+  session.changer(jeton, { etape: 'fini', message: 'Programme arrêté.' });
+  await avancer();
+  envoyer('\r\n>>> ');
+  await avancer();
+  assert.deepEqual(arrets, []);
+  assert.equal(session.etat.message, 'Programme arrêté.');
+  assert.equal(ecouteurs.size, 0);
   arreter();
 });

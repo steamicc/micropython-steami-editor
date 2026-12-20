@@ -108,6 +108,7 @@ export const TEXTES = {
     'Envoi interrompu : une autre action de la page utilise la carte. Attendre qu’elle se termine, puis envoyer de nouveau.',
   resetDetecte:
     'La carte a redémarré (bouton Reset) : la console affiche maintenant le programme main.py enregistré sur la carte.',
+  resetFini: 'La carte a redémarré (bouton Reset), et aucun programme n’y tourne plus.',
   envoiDeconnecte:
     'Carte déconnectée : la console ne suit plus le programme, qui ne continue que si la carte a une batterie. Enregistré sur la carte, il démarre avec elle.',
   // restants: names not sent; the first may be the one that was refused.
