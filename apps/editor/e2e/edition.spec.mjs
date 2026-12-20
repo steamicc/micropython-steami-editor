@@ -452,6 +452,14 @@ test.describe('back in the code, on a page that is busy just then', () => {
     await page.waitForTimeout(300);
   }
 
+  // CodeMirror scrolls to the cursor at the next frame, perhaps after the test: once more then.
+  async function allerEnHaut(page) {
+    await expect(async () => {
+      await page.locator('.cm-scroller').evaluate((e) => e.scrollTo(0, 0));
+      await expect(page.locator('.cm-line').first()).toHaveText('x0 = 0', { timeout: 1000 });
+    }).toPass({ timeout: 10_000 });
+  }
+
   test.beforeEach(async ({ page }) => {
     await page.goto('/');
     await attendreEditeur(page);
@@ -468,8 +476,7 @@ test.describe('back in the code, on a page that is busy just then', () => {
 
   test('also when its line is out of the view', async ({ page }) => {
     await code(page).press('Control+End');
-    await page.locator('.cm-scroller').evaluate((e) => e.scrollTo(0, 0));
-    await expect(page.locator('.cm-line').first()).toHaveText('x0 = 0');
+    await allerEnHaut(page);
     await revenir(page);
     await page.keyboard.type('0');
     await expect(page.locator('.cm-line').last()).toHaveText('x299 = 2990');
@@ -481,7 +488,7 @@ test.describe('back in the code, on a page that is busy just then', () => {
     await revenir(page);
     await page.keyboard.type('y');
     await expect(page.locator('.cm-line').last()).toHaveText('y');
-    await page.locator('.cm-scroller').evaluate((e) => e.scrollTo(0, 0));
+    await allerEnHaut(page);
     await page.getByRole('tab', { name: 'main.py' }).focus();
     const ligne = page.locator('.cm-line', { hasText: /^x2 = 2$/ });
     const { width, height } = await ligne.boundingBox();
