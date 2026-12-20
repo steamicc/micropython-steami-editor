@@ -1,0 +1,48 @@
+diff --git a/ports/webassembly/mpconfigport.h b/ports/webassembly/mpconfigport.h
+index b4aad22db..239a5aeeb 100644
+--- a/ports/webassembly/mpconfigport.h
++++ b/ports/webassembly/mpconfigport.h
+@@ -50,7 +50,9 @@
+ #define MICROPY_ENABLE_DOC_STRING   (1)
+ #define MICROPY_WARNINGS            (1)
+ #define MICROPY_ERROR_PRINTER       (&mp_stderr_print)
++#ifndef MICROPY_FLOAT_IMPL
+ #define MICROPY_FLOAT_IMPL          (MICROPY_FLOAT_IMPL_DOUBLE)
++#endif
+ #define MICROPY_USE_INTERNAL_ERRNO  (1)
+ #define MICROPY_USE_INTERNAL_PRINTF (0)
+ 
+diff --git a/ports/webassembly/proxy_c.c b/ports/webassembly/proxy_c.c
+index 7b2b8a987..4de59c9f7 100644
+--- a/ports/webassembly/proxy_c.c
++++ b/ports/webassembly/proxy_c.c
+@@ -199,7 +199,7 @@ void proxy_convert_mp_to_js_obj_cside(mp_obj_t obj, uint32_t *out) {
+         out[1] = mp_obj_get_int_truncated(obj); // TODO support big int
+     } else if (mp_obj_is_float(obj)) {
+         kind = PROXY_KIND_MP_FLOAT;
+-        *(double *)&out[1] = mp_obj_get_float(obj);
++        *(double *)&out[1] = mp_obj_get_float_to_d(obj);
+     } else if (mp_obj_is_str(obj)) {
+         kind = PROXY_KIND_MP_STR;
+         size_t len;
+diff --git a/ports/webassembly/variants/steami/mpconfigvariant.h b/ports/webassembly/variants/steami/mpconfigvariant.h
+new file mode 100644
+index 000000000..5540d0598
+--- /dev/null
++++ b/ports/webassembly/variants/steami/mpconfigvariant.h
+@@ -0,0 +1,6 @@
++// As the board: floats in single precision.
++#define MICROPY_FLOAT_IMPL (MICROPY_FLOAT_IMPL_FLOAT)
++#define MICROPY_CONFIG_ROM_LEVEL                (MICROPY_CONFIG_ROM_LEVEL_FULL_FEATURES)
++#define MICROPY_GC_SPLIT_HEAP                   (1)
++#define MICROPY_GC_SPLIT_HEAP_AUTO              (1)
++#define MICROPY_PY_WEAKREF                      (1)
+diff --git a/ports/webassembly/variants/steami/mpconfigvariant.mk b/ports/webassembly/variants/steami/mpconfigvariant.mk
+new file mode 100644
+index 000000000..016b96a99
+--- /dev/null
++++ b/ports/webassembly/variants/steami/mpconfigvariant.mk
+@@ -0,0 +1,3 @@
++JSFLAGS += -s ALLOW_MEMORY_GROWTH
++
++FROZEN_MANIFEST ?= variants/pyscript/manifest.py

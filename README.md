@@ -73,8 +73,8 @@ npm run build -w apps/editor    # production build in apps/editor/dist
   merged by hand: check the titles of the new examples first, and correct the vague ones in the
   table `TITRES_PAR_ID` of `exemples.mjs`.
 - **Simulator**: the panel « Simulateur » runs the program without a board. `apps/editor/scripts/simulateur.mjs` puts in
-  `apps/editor/public/simulateur/` MicroPython for the browser (npm package
-  `@micropython/micropython-webassembly-pyscript`) and the Python sources of the pinned release of
+  `apps/editor/public/simulateur/` MicroPython for the browser (built by `apps/editor/moteur/construire.sh`,
+  with floats in single precision as on the board) and the Python sources of the pinned release of
   `micropython-steami-lib`, with a closed list of changes. It fails when the library no longer looks
   as the list expects. `SIMULATEUR_LIB=<zip>` gives local sources for a trial; it is refused when
   `CI` is set.

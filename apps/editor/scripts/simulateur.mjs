@@ -1,6 +1,6 @@
 // Puts in public/simulateur/ (not versioned, .gitignore) what the simulator runs:
-// - micropython.mjs, micropython.wasm: MicroPython for the browser, copied from the
-//   npm package @micropython/micropython-webassembly-pyscript;
+// - micropython.mjs, micropython.wasm: MicroPython for the browser, copied from moteur/
+//   (see its README.md);
 // - lib.json: { version, fichiers: { "/lib/…": text } }, the Python files of /lib;
 // - marque.json: what the folder was built from.
 // The files of /lib are:
@@ -14,7 +14,6 @@
 // SIMULATEUR_LIB=<zip>: local sources instead of those of the release, for a trial.
 // Refused in the workflows (CI): the site only serves a release.
 import { readFile, readdir } from 'node:fs/promises';
-import { createRequire } from 'node:module';
 import { dirname, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { unzipSync } from 'fflate';
@@ -333,14 +332,20 @@ const ASYNCIO = {
 export const urlAsyncio = (nom) =>
   `https://raw.githubusercontent.com/micropython/micropython/${VERSION_MICROPYTHON}/extmod/asyncio/${nom}`;
 
+// sha256 of the files that moteur/construire.sh builds.
+const MOTEUR = {
+  'micropython.mjs': '21d2e8c068fcbb73ef9fbfeff6b3992fe0a133444bcbcde87f8945843cd8994b',
+  'micropython.wasm': '8e17cf2fab13e5c59b0dab9aabc958563bb2daa53bcd114d38602888522dd96d',
+};
+
 // The files of the engine: { name: Buffer }.
-export async function lireMoteur() {
-  const module = createRequire(import.meta.url).resolve(
-    '@micropython/micropython-webassembly-pyscript',
-  );
+export async function lireMoteur(dossier = join(RACINE, 'moteur')) {
   const moteur = {};
-  for (const nom of ['micropython.mjs', 'micropython.wasm']) {
-    moteur[nom] = await readFile(join(dirname(module), nom));
+  for (const [nom, sha256] of Object.entries(MOTEUR)) {
+    moteur[nom] = await readFile(join(dossier, nom));
+    if (empreinte(moteur[nom]) !== sha256) {
+      throw new Error(`moteur/${nom}: not the file that moteur/construire.sh builds`);
+    }
   }
   return moteur;
 }
