@@ -1,5 +1,5 @@
-// For the tests: the REPL of repl.mjs on a real MicroPython, the engine of the simulator
-// in its npm package. Its raw REPL and its Python are those of the board; what differs:
+// For the tests: the REPL of repl.mjs on a real MicroPython, the engine of the simulator.
+// Its raw REPL and its Python are those of the board; what differs:
 // - raw paste is refused, as an older firmware does: the engine would wait for a keyboard;
 // - /flash is not FAT: the case of the names counts. A rename over a file that exists is
 //   refused, where the board replaces it: the scripts must never count on it;
@@ -7,7 +7,7 @@
 // - an unplugged board keeps its variables and /ram;
 // - there is no VfsLfs2: /ram is a plain folder, so its mounting is not run;
 // - a program cannot be interrupted.
-import { loadMicroPython } from '@micropython/micropython-webassembly-pyscript';
+import { loadMicroPython } from '../../moteur/micropython.mjs';
 import { creerPont } from './pont.mjs';
 
 // What the engine does in its own way, put back as on the board: the numbers of the

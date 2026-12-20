@@ -47,6 +47,7 @@ module.exports = [
       'node_modules/**',
       '**/vendor/**',
       'apps/editor/public/simulateur/**',
+      'apps/editor/moteur/micropython.mjs',
       'apps/editor/dist/**',
       'apps/editor/dist-partage/**',
       'apps/editor/test-results/**',

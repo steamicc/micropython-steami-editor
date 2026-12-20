@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { strToU8, zipSync } from 'fflate';
+import { loadMicroPython } from '../moteur/micropython.mjs';
 import { urlFichier } from './bibliotheques.mjs';
 import { METHODES_NON_SIMULEES, NON_SIMULES } from '../src/simulateur/nonSimules.mjs';
 import {
@@ -355,7 +357,7 @@ test('SIMULATEUR_LIB is refused in the workflows', async (t) => {
   await assert.rejects(zipLocalDe({ SIMULATEUR_LIB: join(racine, 'x.zip') }), /SIMULATEUR_LIB/);
 });
 
-test('the addresses, and the engine of the npm package', async () => {
+test('the addresses, and the engine', async () => {
   assert.equal(nomSources(VERSION), NOM_ZIP);
   assert.equal(
     urlAsyncio('core.py'),
@@ -364,4 +366,27 @@ test('the addresses, and the engine of the npm package', async () => {
   const moteur = await lireMoteur();
   assert.deepEqual(Object.keys(moteur), ['micropython.mjs', 'micropython.wasm']);
   assert.ok(moteur['micropython.wasm'].subarray(0, 4).equals(Buffer.from('\0asm')));
+});
+
+test('an engine that the recipe did not build is refused', async (t) => {
+  const racine = await mkdtemp(join(tmpdir(), 'moteur-'));
+  t.after(() => rm(racine, { recursive: true, force: true }));
+  await cp(join(dirname(fileURLToPath(import.meta.url)), '..', 'moteur'), join(racine, 'moteur'), {
+    recursive: true,
+  });
+  await lireMoteur(join(racine, 'moteur'));
+  await writeFile(join(racine, 'moteur', 'micropython.wasm'), 'other');
+  await assert.rejects(lireMoteur(join(racine, 'moteur')), /micropython\.wasm.*construire\.sh/);
+});
+
+test('the engine computes as the board, in single precision', async () => {
+  const lignes = [];
+  const mp = await loadMicroPython({ stdout: (ligne) => lignes.push(ligne) });
+  // Printed by a V1c.
+  const calculs = { '0.1 + 0.2': '0.3', '1 / 3': '0.33333334', '2**40': '1099511627776' };
+  for (const calcul of Object.keys(calculs)) mp.runPython(`print(${calcul})`);
+  assert.deepEqual(lignes, Object.values(calculs));
+  // What Python gives to JavaScript keeps its value.
+  mp.runPython('x = 21.5');
+  assert.equal(mp.globals.get('x'), 21.5);
 });
