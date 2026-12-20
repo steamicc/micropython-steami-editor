@@ -367,6 +367,7 @@ function preparer(
   const [ici] = porteesA(programme, place.parents);
   const nomsIci = dansFonction ? nomsDans(analyse, ici) : new Set();
   const siennes = enoncesDe(extrait, remplacements);
+  const choisis = new Map(); // name given by the extract -> the one written
   // Whether the program uses this name for something else than these same lines.
   function occupe(nom, base) {
     if (nouveaux.has(nom)) return true;
@@ -374,12 +375,13 @@ function preparer(
     if (!sien) return nomsIci.has(nom) || (nom !== base && programme.noms.has(nom));
     return !sien.positions.every((p) => {
       const enonce = enonceA(analyse.arbre, analyse.lire, p);
-      return siennes.get(base).some((motif) => motif(nom).test(enonce));
+      return siennes.get(base).some((motif) => motif(nom, choisis).test(enonce));
     });
   }
   for (const nom of extrait.donnes) {
     let choisi = nom;
     for (let n = 2; occupe(choisi, nom); n += 1) choisi = `${nom}_${n}`;
+    choisis.set(nom, choisi);
     nouveaux.set(choisi, { genre: 'donne' });
     if (choisi !== nom) remplacements.set(nom, choisi);
   }
@@ -508,8 +510,10 @@ function enonceA(arbre, lire, position) {
 }
 const plat = (texte) => texte.trim().replace(/\s+/g, ' ');
 
-// name given by the extract -> the statements that give it, as (name in the program) ->
-// RegExp: the other names may have been changed too, when they were inserted.
+// name given by the extract -> the statements that give it, as (name in the program, names
+// already chosen) -> RegExp. A statement made from another name of the extract is the same
+// only with the name chosen for that one: the mean of another list is another value. The
+// names still to choose may have been changed too, when they were inserted.
 function enoncesDe({ arbre, lire, donnes, noms }, remplacements) {
   const portee = analyserTexte(lire(arbre.topNode)).portees;
   const marques = new Map(remplacements);
@@ -531,10 +535,10 @@ function enoncesDe({ arbre, lire, donnes, noms }, remplacements) {
     const motifs = liaisons.map(({ position }) => {
       const texte = enonceA(arbre, (n) => ecrit(n.from, n.to), position);
       const echappe = texte.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      return (nom) =>
-        new RegExp(
-          `^${echappe.replace(/<<(\w+)>>/g, (_, n) => (n === base ? nom : `${n}(_\\d+)?`))}$`,
-        );
+      return (nom, choisis) => {
+        const ecritLa = (_, n) => (n === base ? nom : (choisis.get(n) ?? `${n}(_\\d+)?`));
+        return new RegExp(`^${echappe.replace(/<<(\w+)>>/g, ecritLa)}$`);
+      };
     });
     enonces.set(base, motifs);
   }
