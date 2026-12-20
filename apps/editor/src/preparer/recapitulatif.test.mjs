@@ -13,13 +13,13 @@ const ligne = (o) => ({
   ...o,
 });
 const ENTETE =
-  'numero_serie;daplink_avant;daplink_apres;pile_avant;pile_apres;micropython_avant;micropython_apres;revision_avant;revision_apres;resultat;raison';
+  'numero_serie;daplink_avant;daplink_apres;pile_avant;pile_apres;micropython_avant;micropython_apres;revision_avant;revision_apres;pilotes_avant;pilotes_apres;resultat;raison';
 
 test('CSV: header, one row per board, null versions empty, CRLF', () => {
   const csv = versCsv([
     ligne({ avant: v('d1', '1.19', null, 'aucune'), apres: v('d2', '1.20', 'm', '131') }),
   ]);
-  assert.equal(csv, `${ENTETE}\r\nA1;d1;d2;1.19;1.20;;m;aucune;131;prete;`);
+  assert.equal(csv, `${ENTETE}\r\nA1;d1;d2;1.19;1.20;;m;aucune;131;;;prete;`);
   assert.equal(versCsv([]), ENTETE);
 });
 
@@ -30,9 +30,9 @@ test('CSV quotes fields with ; " or newlines', () => {
     ligne({ numeroSerie: 'A3', resultat: 'echec', raison: 'l1\nl2' }),
   ]);
   const rows = csv.split('\r\n');
-  assert.equal(rows[1], 'A1;;;;;;;;;echec;"a;b"');
-  assert.equal(rows[2], 'A2;;;;;;;;;echec;"dit ""non"""');
-  assert.equal(rows[3], 'A3;;;;;;;;;echec;"l1\nl2"');
+  assert.equal(rows[1], 'A1;;;;;;;;;;;echec;"a;b"');
+  assert.equal(rows[2], 'A2;;;;;;;;;;;echec;"dit ""non"""');
+  assert.equal(rows[3], 'A3;;;;;;;;;;;echec;"l1\nl2"');
 });
 
 test('text: one line per board with the result in French', () => {
@@ -64,7 +64,7 @@ test('text: the versions before → after of each board (V1c test)', () => {
   ]);
   assert.equal(
     t,
-    'A1 : prête (DAPLink 2026-11-29.5 (inchangée), pile radio 1.13.0 → 1.20.0, MicroPython v0.50.0 → v0.75.0, révision aucune → 131)\n',
+    'A1 : prête (DAPLink 2026-11-29.5 (inchangée), pile radio 1.13.0 → 1.20.0, MicroPython v0.50.0 → v0.75.0, révision aucune → 131, pilotes V1a/V1b —)\n',
   );
   assert.equal(versTexte([]), '');
 });
@@ -81,7 +81,7 @@ test('a version installed again is « réinstallée », never « inchangée »; 
   assert.match(versTexte([carte]), /pile radio 1\.20\.0 → 1\.20\.0 \(réinstallée\)/);
   assert.equal(
     versCsv([carte]),
-    `${ENTETE}\r\nA1;2026-11-29.5;2026-11-29.5;1.20.0;1.20.0;v0.75.0;v0.75.0;;;prete;`,
+    `${ENTETE}\r\nA1;2026-11-29.5;2026-11-29.5;1.20.0;1.20.0;v0.75.0;v0.75.0;;;;;prete;`,
   );
 });
 

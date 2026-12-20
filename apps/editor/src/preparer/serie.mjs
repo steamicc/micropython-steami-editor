@@ -4,9 +4,10 @@
 // etat = { commencee, enCours: numeroSerie | null, cartes: Ligne[] }, replaced
 // (never mutated) on each change. A line: { numeroSerie, avant, apres,
 // resultat, raison, etape } with avant/apres = { daplink, pile, micropython,
-// revision } (null when unknown) and resultat 'prete' | 'inachevee' | 'a-mettre-de-cote'
+// revision, pilotes } (null when unknown) and resultat 'prete' | 'inachevee' | 'a-mettre-de-cote'
 // | 'echec', or null while the board is being prepared. etape is the step
-// reached ('daplink' | 'pile' | 'micropython' | 'revision'), set by noterEtape.
+// reached ('daplink' | 'pile' | 'micropython' | 'revision' | 'pilotes'), set by
+// noterEtape. A series stored by an older editor has no pilotes: null.
 // installees: the steps that installed something (['pile', 'micropython'],
 // even at the same version), set with the outcome.
 //
@@ -16,11 +17,17 @@
 // 'a-mettre-de-cote', as a retry); a 'prete' one is left untouched.
 export const CLE_SERIE = 'steami-preparer-serie-v1';
 const VERSION_STOCKAGE = 1;
-export const ETAPES = Object.freeze(['daplink', 'pile', 'micropython', 'revision']);
+export const ETAPES = Object.freeze(['daplink', 'pile', 'micropython', 'revision', 'pilotes']);
 const RESULTATS = ['prete', 'inachevee', 'a-mettre-de-cote', 'echec'];
 
 const VIDE = Object.freeze({ commencee: false, enCours: null, cartes: Object.freeze([]) });
-const versionsVides = () => ({ daplink: null, pile: null, micropython: null, revision: null });
+const versionsVides = () => ({
+  daplink: null,
+  pile: null,
+  micropython: null,
+  revision: null,
+  pilotes: null,
+});
 
 // The default stockage: { lire, ecrire } over a Storage. ecrire(null) removes.
 export function stockageLocal(storage) {

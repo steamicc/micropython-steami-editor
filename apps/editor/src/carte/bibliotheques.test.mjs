@@ -459,3 +459,32 @@ test('without the index, the drivers alone say nothing; a library still does', a
     message: TEXTES.bibliothequesIndisponibles(['jacdac'], TEXTES.bibliothequesReseau),
   });
 });
+
+test('pilotes(): null while no driver is served; otherwise the drivers, read from the index', async () => {
+  const sans = creerBibliotheques({
+    connues: INDEX.bibliotheques,
+    base: BASE,
+    version: VERSION,
+    recuperer: async () => reponse(INDEX),
+  });
+  assert.equal(sans.pilotes, null);
+  const avec = creerBibliotheques({
+    connues: AVEC_PILOTE.bibliotheques,
+    base: BASE,
+    version: VERSION,
+    recuperer: async () => reponse(AVEC_PILOTE),
+  });
+  assert.deepEqual(
+    (await avec.pilotes()).map((d) => [d.nom, d.condition, d.fichiers.map((f) => f.nom)]),
+    [['wsen_pads', 'v1ab', ['wsen_pads/__init__.mpy', 'wsen_pads/device.mpy']]],
+  );
+  const horsLigne = creerBibliotheques({
+    connues: AVEC_PILOTE.bibliotheques,
+    base: BASE,
+    version: VERSION,
+    recuperer: async () => {
+      throw new TypeError('offline');
+    },
+  });
+  await assert.rejects(horsLigne.pilotes(), { message: TEXTES.bibliothequesReseau });
+});

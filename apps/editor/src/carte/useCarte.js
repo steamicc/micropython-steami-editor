@@ -72,6 +72,10 @@ const bibliotheques = creerBibliotheques({
   version: FIRMWARE.version,
 });
 
+// The drivers of the V1a and V1b boards, for « Préparer les cartes »: null while the
+// pinned firmware holds them.
+export const PILOTES_V1AB = bibliotheques.pilotes;
+
 // One REPL per connection, created through the session by the first action and
 // used by all of them.
 const nouveauRepl = () => {

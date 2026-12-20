@@ -731,6 +731,7 @@ export const TEXTES = {
     pile: 'pile radio',
     micropython: 'MicroPython',
     revision: 'code de révision',
+    pilotes: 'pilotes V1a/V1b',
   },
   serieEnCours: 'en cours',
   seriePrete: 'prête',
@@ -749,7 +750,7 @@ export const TEXTES = {
   dejaDansRecap: (resultat) =>
     `Cette carte est déjà dans le récapitulatif (${resultat}) : sa préparation reprend.`,
   preparerIntro:
-    'Cet écran met les cartes STeaMi à niveau l’une après l’autre, dans cet ordre : le DAPLink (interface USB), puis la pile radio (BLE), puis MicroPython, puis le code de révision des cartes V1c. Une carte dont le DAPLink n’est pas à jour n’est pas préparée plus loin tant qu’il n’est pas mis à jour.',
+    'Cet écran met les cartes STeaMi à niveau l’une après l’autre, dans cet ordre : le DAPLink (interface USB), puis la pile radio (BLE), puis MicroPython, puis le code de révision des cartes V1c, puis les pilotes des cartes V1a et V1b quand MicroPython ne les contient plus. Une carte dont le DAPLink n’est pas à jour n’est pas préparée plus loin tant qu’il n’est pas mis à jour.',
   preparerEffacement:
     'Attention : la préparation efface le programme et les fichiers de chaque carte dont la pile radio ou MicroPython doit être installé. Copier avant les fichiers à garder.',
   preparerEditeurOccupe:
@@ -770,6 +771,7 @@ export const TEXTES = {
     pile: 'Pile radio',
     micropython: 'MicroPython',
     revision: 'Révision',
+    pilotes: 'Pilotes V1a/V1b',
   },
   etatsPreparation: {
     attente: 'à vérifier',
@@ -789,6 +791,9 @@ export const TEXTES = {
     ecrite: 'écrite',
     signalee: 'non modifiée',
     'non-lue': 'non lue',
+    // The drivers of the V1a and V1b boards only.
+    'sans-objet': 'sans objet',
+    installes: 'installés',
   },
   resultatsPreparation: {
     prete: 'Carte prête.',
@@ -811,6 +816,9 @@ export const TEXTES = {
   raisonInattendue: 'erreur inattendue de la préparation',
   raisonMicroPython: 'installation de MicroPython interrompue',
   raisonMicroPythonMuet: 'MicroPython ne répond pas après son installation',
+  // The drivers of the V1a and V1b boards: a V1c, or MicroPython holds them.
+  pilotesSansObjet: 'sans objet',
+  raisonPilotes: (erreur) => `pilotes V1a/V1b non installés (${erreur})`,
   // The revision code, in the configuration zone of the DAPLink (revision.mjs).
   raisonRevision:
     'écriture du code de révision ratée ; rebrancher la carte pour la recommencer, ses réglages sont gardés dans ce navigateur',
@@ -851,6 +859,7 @@ export const TEXTES = {
     pile: 'Pile radio',
     micropython: 'MicroPython',
     revision: 'Révision',
+    pilotes: 'Pilotes V1a/V1b',
     resultat: 'Résultat',
   },
   recapVide: 'Aucune carte pour l’instant.',
@@ -866,6 +875,7 @@ export const TEXTES = {
     pile: 'pile radio',
     micropython: 'MicroPython',
     revision: 'révision',
+    pilotes: 'pilotes V1a/V1b',
   },
   versionNonAtteinte: '—',
   copierRecap: 'Copier',

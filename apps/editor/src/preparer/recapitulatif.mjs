@@ -13,6 +13,8 @@ export const ENTETE_CSV = [
   'micropython_apres',
   'revision_avant',
   'revision_apres',
+  'pilotes_avant',
+  'pilotes_apres',
   'resultat',
   'raison',
 ].join(';');
@@ -37,6 +39,8 @@ export function versCsv(cartes) {
       c.apres?.micropython,
       c.avant?.revision,
       c.apres?.revision,
+      c.avant?.pilotes,
+      c.apres?.pilotes,
       c.resultat,
       c.raison,
     ]
@@ -55,6 +59,12 @@ export function celluleVersion(carte, cle) {
   const avant = carte.avant?.[cle] ?? TEXTES.versionInconnue;
   if (carte.resultat === null || carte.resultat === undefined) return avant;
   const apres = carte.apres?.[cle];
+  // The drivers of a V1c, or kept in the firmware: nothing before nor after.
+  if (apres === TEXTES.pilotesSansObjet) return apres;
+  // A board prepared by an older editor, which had no such step.
+  if (cle === 'pilotes' && !apres && !carte.avant?.pilotes && carte.etape !== 'pilotes') {
+    return TEXTES.versionNonAtteinte;
+  }
   if (apres) {
     if (apres !== carte.avant?.[cle]) return `${avant} → ${apres}`;
     return carte.installees?.includes(cle)
