@@ -1,0 +1,57 @@
+name: Simulator trial
+
+# Runs each pinned example that only uses simulated functions in the simulator, for
+# 3 s (apps/editor/scripts/essai-simulateur.mjs), and counts the others by missing
+# function. It blocks nothing: a red run says that an example which ran no longer
+# does, often after the examples, the library or the engine moved. The report is in
+# the summary of the run.
+#
+# Once a week, on demand, and on the pull requests that change the tool. GitHub
+# stops schedules after 60 days without any activity in the repository.
+
+on:
+  schedule:
+    - cron: '17 5 * * 1'
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/essai-simulateur.yml
+      - apps/editor/scripts/essai-simulateur.mjs
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  essai:
+    name: run the examples in the simulator
+    if: github.repository == 'steamicc/micropython-steami-editor'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26.15.0
+          cache: npm
+
+      - run: npm ci
+
+      # Puts the pinned examples and the simulator in public/.
+      - name: Build the editor
+        run: npm run build -w apps/editor
+
+      - name: Run the examples
+        run: |
+          set -o pipefail
+          {
+            echo '```'
+            npm run --silent essai:simulateur -- --processus="$(nproc)" 2>&1
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
