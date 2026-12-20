@@ -763,6 +763,7 @@ export const TEXTES = {
     attente: 'à vérifier',
     lecture: 'lecture…',
     'a-jour': 'à jour',
+    retenu: 'à jour lors de la préparation',
     'a-mettre-a-jour': 'à mettre à jour',
     'a-installer': 'à installer',
     inconnu: 'lue à l’étape de la pile radio',
