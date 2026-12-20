@@ -163,7 +163,7 @@ test('without a dot: the names of the program, Python, after two letters', () =>
   assert.equal(proposer(`${DEBUT}d|`), null);
   assert.equal(proposer(`${DEBUT}|`), null);
   const vus = labels(`${DEBUT}def mesurer(seuil):\n    di|`);
-  for (const nom of ['distance', 'Distance', 'seuil', 'mesurer', 'print', 'while', 'True', 's']) {
+  for (const nom of ['distance', 'seuil', 'mesurer', 'print', 'while', 's']) {
     assert.ok(vus.includes(nom), nom);
   }
   assert.ok(vus.indexOf('seuil') < vus.indexOf('while'));
@@ -471,6 +471,102 @@ test('at the start of a statement: functions and modules, not Screen()', () => {
   assert.ok(importe('ran|', 'random'));
   assert.ok(importe('Stea|', 'Steami'));
   assert.ok(importe('x = Scr|', 'Screen'));
+});
+
+// What the file says of the functions: cos() gives a number, tone() and seed() nothing.
+const sourceDebut = (() => {
+  const api = fausseApi();
+  const { steami, random } = api.modules;
+  steami.fonctions.no_tone = [];
+  steami.fonctions.key_from_text = [['text', null]];
+  steami.fonctions.wait_key = [];
+  steami.types = {
+    tone: { parametres: {}, retour: ['None'] },
+    key_from_text: { parametres: {}, retour: ['tuple[int, int]'] },
+    wait_key: { parametres: {}, retour: ['int', 'None'] },
+  };
+  random.fonctions.seed = [];
+  return completer(api);
+})();
+const IMPORTS =
+  'import random\nfrom random import randint, seed\n' +
+  'from steami import PAD_P24, Led, Steami, key_from_text, no_tone, tone, wait_key\n';
+const auDebut = (code) => {
+  const etat = etatEssai(code);
+  const r = sourceDebut(new CompletionContext(etat, etat.selection.main.head, true));
+  return r?.options.map((o) => o.label) ?? [];
+};
+// Each name is asked with its first two letters, with its import to write then already written.
+const verifierNoms = (noms, avant, attendu) => {
+  for (const nom of noms) {
+    for (const entete of ['', IMPORTS]) {
+      const code = `${entete}${avant}${nom.slice(0, 2)}|`;
+      assert.equal(auDebut(code).includes(nom), attendu, `${nom} in ${code}`);
+    }
+  }
+};
+const PERDUS = ['randint', 'key_from_text', 'Led', 'PAD_P24', 'len', 'str', 'True', 'None'];
+
+test('at the start of a statement: what does something alone', () => {
+  const utiles = ['tone', 'no_tone', 'seed', 'wait_key', 'Steami', 'random', 'print'];
+  for (const avant of ['', 'if x:\n    ', 'x = 1; ', 'if x: ']) {
+    verifierNoms([...utiles, 'setattr', 'super'], avant, true);
+  }
+  // in is a word of Python: one letter more.
+  assert.ok(auDebut('inp|').includes('input'));
+});
+
+test('at the start of a statement: not a name whose result would be lost', () => {
+  for (const avant of ['', 'if x:\n    ', 'x = 1; ', 'if x: ']) {
+    verifierNoms([...PERDUS, 'False', 'not', 'lambda'], avant, false);
+  }
+});
+
+test('where a value goes, all of them are there', () => {
+  for (const avant of ['x = ', 'print(', 'def f():\n    return ', 'if ']) {
+    verifierNoms([...PERDUS, 'False', 'not', 'lambda', 'tone', 'print'], avant, true);
+  }
+});
+
+test('at the start of a statement: the names of the student, whatever they hold', () => {
+  const siens =
+    `${IMPORTS}broche = PAD_P24\ncouleur = Led.RED\ntirage = randint\nModele = Led\n` +
+    'led = Led()\ndef jouer():\n    pass\n';
+  for (const nom of ['broche', 'couleur', 'tirage', 'Modele', 'led', 'jouer']) {
+    assert.ok(auDebut(`${siens}${nom.slice(0, 2)}|`).includes(nom), nom);
+    assert.ok(auDebut(`${siens}def f():\n    ${nom.slice(0, 2)}|`).includes(nom), nom);
+  }
+});
+
+// Otherwise Enter would write the longer name.
+test('at the start of a statement: a name typed whole is there, above a longer one', () => {
+  const cas = [
+    ['len_max = 1\nlen|', 'len'],
+    ['not_vu = 1\nnot|', null],
+    ['from random import randint\nrandint_x = 1\nrandint|', 'randint'],
+    ['from steami import Led\nled = Led()\nLed|', 'Led'],
+    ['Led_x = 1\nLed|', 'Led'],
+    ['None_x = 1\nNone|', null],
+  ];
+  for (const [code, attendu] of cas) {
+    const lus = auDebut(code);
+    assert.equal(lus.includes(code.match(/(\w*)\|$/)[1]), attendu !== null, code);
+    // The list that came with the first letters is asked again.
+    const mot = code.match(/(\w*)\|$/)[1];
+    const etat = etatEssai(code.replace(`${mot}|`, `${mot.slice(0, 2)}|`));
+    const lu = sourceDebut(new CompletionContext(etat, etat.selection.main.head, false));
+    assert.ok(!lu.validFor(mot), code);
+    assert.ok(lu.validFor(mot.slice(0, 2)), code);
+  }
+});
+
+test('at the start of a statement: an import with as or * changes nothing', () => {
+  const noms = auDebut(
+    'from steami import Led as Lampe, tone as son\nfrom random import *\nx = 1\n|',
+  );
+  assert.ok(noms.includes('son'));
+  assert.ok(noms.includes('seed'));
+  for (const nom of ['Lampe', 'randint']) assert.ok(!noms.includes(nom), nom);
 });
 
 test('no import where a name cannot be one, nor without a letter', () => {
