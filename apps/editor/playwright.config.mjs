@@ -24,6 +24,12 @@ const NAVIGATEUR = process.env.E2E_NAVIGATEUR || 'chromium';
 if (!NAVIGATEURS.includes(NAVIGATEUR)) {
   throw new Error(`E2E_NAVIGATEUR: ${NAVIGATEUR} is not one of ${NAVIGATEURS.join(', ')}`);
 }
+// Playwright's WebKit does not show page.route the requests of a page that has a
+// service worker (public/isolation.js), and many suites answer in place of the network.
+// So WebKit runs without it: its pages are not isolated, unlike those of Safari. A
+// suite that needs the isolation asks for it, and cannot use page.route in WebKit:
+// test.use({ serviceWorkers: 'allow' }).
+const serviceWorkers = NAVIGATEUR === 'webkit' ? 'block' : 'allow';
 const PORT_EDITEUR = process.env.PORT_EDITEUR || '4173';
 const PORT_EDITEUR_PARTAGE = process.env.PORT_EDITEUR_PARTAGE || '4174';
 const PORT_SERVICE = process.env.PORT_SERVICE_PARTAGE || '8091';
@@ -62,7 +68,7 @@ export default defineConfig({
     {
       name: 'principal',
       testIgnore: '**/*.service.spec.mjs',
-      use: { baseURL: URL_EDITEUR, browserName: NAVIGATEUR },
+      use: { baseURL: URL_EDITEUR, browserName: NAVIGATEUR, serviceWorkers },
     },
     ...(PREMIER_SEUL
       ? []
@@ -70,7 +76,7 @@ export default defineConfig({
           {
             name: 'partage',
             testMatch: '**/*.service.spec.mjs',
-            use: { baseURL: URL_EDITEUR_PARTAGE, browserName: NAVIGATEUR },
+            use: { baseURL: URL_EDITEUR_PARTAGE, browserName: NAVIGATEUR, serviceWorkers },
           },
         ]),
   ],

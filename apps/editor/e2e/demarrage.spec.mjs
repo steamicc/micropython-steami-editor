@@ -5,6 +5,8 @@ const BOUTON_BAS = 'Afficher ou masquer le panneau du bas';
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/');
+  // A first visit reloads the page by itself, after the load event: wait for the end.
+  await expect(page.getByRole('tab', { name: 'Fichiers' })).toBeVisible();
   await page.evaluate(() => localStorage.clear());
   await page.reload();
   // The app mounts after the load event: a key pressed sooner would hit <body>.

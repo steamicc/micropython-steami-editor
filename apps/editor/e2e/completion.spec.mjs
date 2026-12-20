@@ -1036,7 +1036,9 @@ test('without the API file, the editor works, and tries again later', async ({ p
   const erreurs = [];
   const avis = [];
   page.on('pageerror', (e) => erreurs.push(e.message));
-  page.on('console', (m) => m.type() === 'warning' && avis.push(m.text()));
+  // Where the configuration blocks the service workers, Playwright writes a warning of its own.
+  const dePlaywright = (m) => m.text().includes('blocked by Playwright');
+  page.on('console', (m) => m.type() === 'warning' && !dePlaywright(m) && avis.push(m.text()));
   let demandes = 0;
   let coupe = true;
   await page.route('**/reference/api.json', (route) => {
