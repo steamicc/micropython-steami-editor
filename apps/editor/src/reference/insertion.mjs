@@ -16,7 +16,7 @@
 //   refus: the reason, a sentence.
 // changementsImport(texte, position, { module, nom }) -> [{ from, to?, insert }] | null: the
 //   import alone, above the statement at this position, for the completion (completion.mjs).
-//   null when it has no safe place.
+//   nom null: import module. null when it has no safe place.
 import { pythonLanguage } from '@codemirror/lang-python';
 import { TEXTES } from '../textes/fr.mjs';
 import { finEnsemble, largeur } from './lignes.mjs';
@@ -612,13 +612,13 @@ function importerSeul(texte, position, { module, nom }) {
   const limite = (ligne.parents[0] ?? ligne).de;
   const haut = lireHaut(programme);
   const imports = haut.imports.filter((l) => l.a < limite);
-  const existant = imports.findLast((l) => peutRecevoir(l, module, analyse.lire));
+  const existant = nom !== null && imports.findLast((l) => peutRecevoir(l, module, analyse.lire));
   let changements;
   if (existant) changements = completerImport(programme, existant, [nom]);
   else {
     const n = imports.length > 0 ? imports.at(-1).a + 1 : haut.debut;
     if (n > limite) return null;
-    const nouvelles = [`from ${module} import ${nom}`];
+    const nouvelles = [nom === null ? `import ${module}` : `from ${module} import ${nom}`];
     if (imports.length === 0 && n > 0 && !programme.vide(n - 1)) nouvelles.unshift('');
     if (!programme.vide(n) && !estSurImport(lignes, n)) nouvelles.push('');
     changements = [{ from: debuts[n], insert: `${nouvelles.join('\n')}\n` }];
@@ -627,7 +627,7 @@ function importerSeul(texte, position, { module, nom }) {
   const juste =
     apres.erreurs <= programme.erreurs &&
     apres.retraitsFaux <= programme.retraitsFaux &&
-    nomDans(API, apres.analyse.portees, nom);
+    nomDans(API, apres.analyse.portees, nom ?? module);
   return juste ? changements : null;
 }
 

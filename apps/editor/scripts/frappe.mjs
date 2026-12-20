@@ -140,7 +140,7 @@ const appliquer = (texte, ajouts) =>
 
 // By hand: where the editor puts an import, or at the top.
 function importerALaMain(code, position, { module, nom }) {
-  const ajouts = nom && changementsImport(code.slice(0, position), position, { module, nom });
+  const ajouts = changementsImport(code.slice(0, position), position, { module, nom });
   if (ajouts) return appliquer(code, ajouts);
   const entete = code.match(/^\s*(?:"""[^]*?"""\n+)?/)[0].length;
   const ligne = nom ? `from ${module} import ${nom}\n` : `import ${module}\n`;
@@ -225,7 +225,7 @@ function observer(source, id, depart, imports = null) {
     if (!code.slice(code.lastIndexOf('\n', i - 1) + 1, i).trim()) continue;
     const etat = etatA(code.slice(0, i));
     const l = liste(source, etat, false);
-    if (l && !dejaEcrit(etat, l.options[0])) {
+    if (l && !dejaEcrit(etat, l.options[0], { entree: true })) {
       releves.push({ id, genre: 'entrée', mot: noms(l, 1)[0], ligne: contexte(code, i) });
     }
   }

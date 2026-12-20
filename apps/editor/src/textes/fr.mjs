@@ -869,6 +869,8 @@ export const TEXTES = {
   analyseurEchec: 'La capture n’a pas abouti : recommencer.',
 
   // The help on the code (src/reference/aide.mjs).
+  // At the right of a module in the list: choosing it writes import random.
+  codeModule: 'module',
   codeParametre: (nom) => `paramètre ${nom}`,
   // quoi: what to write, 'un nombre', or null. It may end with …
   codeParametreFacultatif: (defaut, quoi) => {

@@ -6,6 +6,9 @@
 //   do not throw on a valid api.
 // modules(api) -> [name]: the modules that a program can import: those of the cards
 //   first, then those of MicroPython, then the drivers, the old boards last.
+// importables(api) -> [{ module, nom, membre, place }]: the names that a program can import,
+//   once each, and the modules themselves (nom and membre null). place: 0 those of the cards,
+//   1 the others of MicroPython and of the modules of the cards, 2 the drivers.
 // apiSans(api, fichiers) -> api: without the modules that a file of the project hides,
 //   random.py for example. The same object when there is none.
 // membres(api, module, classe) -> [Membre]: every public name of a class, or of
@@ -134,6 +137,37 @@ export function modules(api) {
     return MODULES_DES_FICHES.length + (PUCES_ANCIENNES.includes(nom) ? 2 : 1);
   };
   return Object.keys(api.modules).sort((a, b) => rang(a) - rang(b));
+}
+
+const importablesDe = new WeakMap(); // api -> the list
+
+export function importables(api) {
+  if (!importablesDe.has(api)) importablesDe.set(api, lireImportables(api));
+  return importablesDe.get(api);
+}
+
+function lireImportables(api) {
+  const trouves = [];
+  for (const module of modules(api)) {
+    const deMicroPython = api.modules[module].source === 'micropython';
+    const desFiches = MODULES_DES_FICHES.includes(module);
+    const reste = deMicroPython || desFiches ? 1 : 2;
+    trouves.push({ module, nom: null, membre: null, place: deMicroPython ? 0 : reste });
+    for (const membre of membres(api, module, null)) {
+      // What a module of the library has for itself: registers, delays. Not steami.PAD_P24.
+      const interne = !deMicroPython && module !== 'steami' && membre.rang > 1;
+      if (interne && membre.genre === 'constante') continue;
+      trouves.push({ module, nom: membre.nom, membre, place: membre.rang <= 1 ? 0 : reste });
+    }
+  }
+  // A module before its member of the same name: time, random. Stable for the rest.
+  trouves.sort((a, b) => a.place - b.place);
+  const uniques = new Map();
+  for (const t of trouves.filter((u) => u.nom === null)) uniques.set(t.module, t);
+  for (const t of trouves) {
+    if (t.nom !== null && !uniques.has(t.nom)) uniques.set(t.nom, t);
+  }
+  return [...uniques.values()].sort((a, b) => a.place - b.place);
 }
 
 export function apiSans(api, fichiers) {
