@@ -1,5 +1,12 @@
 // The engine of the simulator: MicroPython with the drivers of the library, on a
 // simulated board. Neither DOM nor worker here: moteur.worker.mjs runs it in the page.
+// What differs from the board, on purpose:
+// - nothing can interrupt a computation: a callback runs when the program waits, or reads
+//   a pin, a bus or the time. So `while not appui: pass` never ends when a callback has to
+//   set `appui`; the page stops it by ending the worker;
+// - the callbacks of the pins and of the timers stop at the end of main.py;
+// - the floats are in double precision: 0.1 + 0.2 is not shown as on the board;
+// - the memory is larger: a program that runs here may lack some on the board.
 import { TEXTES } from '../textes/fr.mjs';
 import { creerCarte } from './carte.mjs';
 import { fermer, garderObjets } from './confinement.mjs';
