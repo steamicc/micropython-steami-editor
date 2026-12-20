@@ -561,6 +561,18 @@ test('at the start of a statement: a name typed whole is there, above a longer o
   }
 });
 
+test('print typed whole as the last word of the program is still offered', () => {
+  for (const avant of ['', 'x = 1\n', 'def f():\n    ']) {
+    for (const apres of ['', '\n', '\nx = 1\n']) {
+      const texte = `${avant}print|${apres}`;
+      assert.ok(labels(texte)?.includes('print'), JSON.stringify(texte));
+    }
+  }
+  assert.equal(accepter('print|', 'print'), 'print(|)');
+  // Enter goes to the next line.
+  assert.ok(passe('print|'));
+});
+
 test('at the start of a statement: an import with as or * changes nothing', () => {
   const noms = auDebut(
     'from steami import Led as Lampe, tone as son\nfrom random import *\nx = 1\n|',

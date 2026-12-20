@@ -133,6 +133,10 @@ function importAutour(noeud) {
   return n;
 }
 
+// For the parser, print alone at the end of the program is the statement of Python 2.
+const estNom = ({ name, parent }) =>
+  name === 'VariableName' || (name === 'print' && parent.name === 'PrintStatement');
+
 // Where the student gives a new name: def, class, for, as, a parameter.
 function estNouveau(noeud) {
   const { parent, prevSibling: avant } = noeud;
@@ -456,7 +460,7 @@ function optionsA(etat, position, mot, api, { explicite, assez, attendue, nombre
   }
 
   if (/^\d/.test(mot) || !assez) return null;
-  if (mot && (noeud.name !== 'VariableName' || estNouveau(noeud))) return null;
+  if (mot && (!estNom(noeud) || estNouveau(noeud))) return null;
   const nommees = optionsNommees(etat, position, api);
   const suite = etat.sliceDoc(position, ligne.to);
   // title('a', co|=RED): only the name of a parameter is right.
