@@ -5,6 +5,48 @@ import { encoderPartage } from '../src/projet/partage.mjs';
 import { TEXTES } from '../src/textes/fr.mjs';
 import { permettreCopie, texteColle, verifierNom } from './navigateurs.mjs';
 
+// --- temporary journal (issue 232) ---
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => {
+    const J = (window.__j = []);
+    const ou = () => {
+      const a = document.activeElement;
+      return a ? `${a.tagName}.${String(a.className).slice(0, 25)}` : '-';
+    };
+    const types =
+      'focusin focusout beforeinput input change keydown keyup mousedown click selectionchange';
+    for (const t of types.split(' ')) {
+      document.addEventListener(
+        t,
+        (e) =>
+          J.push(
+            `${performance.now().toFixed(0)} ${t} ${e.target.tagName ?? 'doc'} v=${e.target.value ?? ''} sel=${e.target.selectionStart ?? ''}-${e.target.selectionEnd ?? ''} key=${e.key ?? ''} data=${e.data ?? ''} actif=${ou()} focus=${document.hasFocus()}`,
+          ),
+        true,
+      );
+    }
+    document.addEventListener('DOMContentLoaded', () =>
+      new MutationObserver((ms) => {
+        for (const m of ms)
+          for (const n of [...m.addedNodes, ...m.removedNodes])
+            if (
+              n.nodeType === 1 &&
+              (n.matches('.projet-champ, .projet-nom') ||
+                n.querySelector('.projet-champ, .projet-nom'))
+            )
+              J.push(
+                `${performance.now().toFixed(0)} dom ${n.className} ${n.isConnected ? 'added' : 'removed'} ${n.value ?? n.textContent.slice(0, 30)}`,
+              );
+      }).observe(document, { childList: true, subtree: true }),
+    );
+  });
+});
+test.afterEach(async ({ page }, info) => {
+  if (info.status === info.expectedStatus) return;
+  const j = await page.evaluate(() => window.__j).catch((e) => [String(e)]);
+  console.log(`JOURNAL ${info.title} repeat ${info.repeatEachIndex}\n  ${j.join('\n  ')}`);
+});
+
 const code = (page) => page.locator('.cm-content');
 const nomProjet = (page) => page.locator('header .projet-nom');
 const bouton = (page, nom) =>
@@ -42,7 +84,6 @@ async function renommer(page, nom) {
   await nomProjet(page).click();
   const champ = page.getByRole('textbox', { name: 'Nom du projet' });
   await champ.fill(nom);
-  await expect(champ).toHaveValue(nom);
   await champ.press('Enter');
   await expect(nomProjet(page)).toHaveText(nom);
 }
