@@ -961,4 +961,14 @@ export const TEXTES = {
     `le fichier « ${nom} » ne peut pas être écrit. Un autre fichier porte peut-être le nom de son dossier.`,
   // raison: simulateurFichierRefuse(), or an error of the engine itself, in English.
   simulateurArrete: (raison) => `Le simulateur s’est arrêté : ${raison}`,
+
+  // Why there is no simulator (src/simulateur/simulateur.mjs).
+  simulateurEchec:
+    'Impossible de charger le simulateur : vérifier la connexion à Internet, puis réessayer. Si le problème continue, recharger la page.',
+  simulateurIsolation: {
+    cadre:
+      'Le simulateur ne peut pas démarrer dans une page intégrée à un autre site : ouvrir l’éditeur dans son propre onglet.',
+    refusee:
+      'Le simulateur ne peut pas démarrer : le navigateur a refusé un réglage dont il a besoin. La navigation privée peut en être la cause.',
+  },
 };

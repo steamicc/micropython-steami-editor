@@ -1,0 +1,499 @@
+// The controller with a fake worker, driven as the panel and the engine do.
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { creerJournal } from '../carte/journal.mjs';
+import { creerCourbes } from '../courbes/donnees.mjs';
+import { TEXTES } from '../textes/fr.mjs';
+import { LIMITE_NON_AFFICHE, coteMoteur } from './memoire.mjs';
+import { creerSimulateur } from './simulateur.mjs';
+
+const BASE = 'https://exemple.test/simulateur/';
+
+const projet = (contenu, id = 'p1') => ({
+  id,
+  nom: 'Serre',
+  fichiers: [
+    { nom: 'main.py', contenu },
+    { nom: 'robot.py', contenu: 'x = 1' },
+  ],
+});
+
+// A worker as the page sees it; the test plays its engine.
+class FauxWorker extends EventTarget {
+  recus = [];
+  termine = false;
+  postMessage(message) {
+    this.recus.push(message);
+    if (message.type === 'preparer') this.moteur = coteMoteur(message.tampon);
+  }
+  terminate() {
+    this.termine = true;
+  }
+  envoyer(type, donnees = {}) {
+    this.dispatchEvent(new MessageEvent('message', { data: { type, ...donnees } }));
+  }
+  casser(type, message) {
+    this.dispatchEvent(Object.assign(new Event(type), { message }));
+  }
+  get programmes() {
+    return this.recus.filter((m) => m.type === 'executer').map((m) => m.fichiers[0].contenu);
+  }
+}
+
+function banc(options = {}) {
+  const workers = [];
+  let images = [];
+  const planifier = (fn) => images.push(fn);
+  const journal = creerJournal({ planifier });
+  const courbes = creerCourbes({ planifier, maintenant: () => 0 });
+  const simulateur = creerSimulateur({
+    creerWorker() {
+      workers.push(new FauxWorker());
+      return workers.at(-1);
+    },
+    journal,
+    courbes,
+    isolation: 'ok',
+    base: BASE,
+    planifier,
+    ...options,
+  });
+  return {
+    simulateur,
+    journal,
+    courbes,
+    workers,
+    get worker() {
+      return workers.at(-1);
+    },
+    // One frame of the page.
+    image() {
+      const fns = images;
+      images = [];
+      for (const fn of fns) fn();
+    },
+    toutAfficher() {
+      while (images.length) this.image();
+    },
+    demarrer(contenu = 'a') {
+      simulateur.executer(projet(contenu));
+      this.worker.envoyer('pret');
+      return this.worker;
+    },
+  };
+}
+
+// A wait of the engine would block the test: it throws instead.
+const sansAttente = (t) =>
+  t.mock.method(Atomics, 'wait', () => {
+    throw new Error('the program waits');
+  });
+
+test('nothing is loaded before the page asks for it, then once', () => {
+  const b = banc();
+  const vus = [];
+  b.simulateur.abonner(() => vus.push(b.simulateur.etat));
+  assert.equal(b.simulateur.etat, 'absent');
+  assert.equal(b.workers.length, 0);
+  b.simulateur.preparer();
+  b.simulateur.preparer();
+  assert.equal(b.workers.length, 1);
+  b.worker.envoyer('pret');
+  b.simulateur.preparer();
+  assert.equal(b.workers.length, 1);
+  assert.deepEqual(vus, ['chargement', 'pret']);
+  assert.equal(b.worker.recus[0].base, BASE);
+});
+
+for (const cause of ['cadre', 'refusee']) {
+  test(`without isolation (${cause}), nothing is loaded and the reason is told`, (t) => {
+    // Such a page does not have it.
+    const { SharedArrayBuffer } = globalThis;
+    t.after(() => Object.assign(globalThis, { SharedArrayBuffer }));
+    delete globalThis.SharedArrayBuffer;
+    const b = banc({ isolation: cause });
+    b.simulateur.preparer();
+    b.simulateur.executer(projet('a'));
+    b.simulateur.appuyer('A');
+    b.simulateur.relacher('A');
+    b.simulateur.regler('temperature', 3);
+    b.simulateur.arreter();
+    assert.equal(b.workers.length, 0);
+    assert.equal(b.simulateur.etat, 'absent');
+    assert.equal(b.simulateur.probleme.cause, cause);
+    assert.ok(b.simulateur.probleme.message);
+    assert.equal(b.simulateur.image.length, 28800);
+    assert.deepEqual(b.simulateur.led, { rouge: false, vert: false, bleu: false });
+  });
+}
+
+test('a run asked during the loading starts when the engine is ready', () => {
+  const b = banc();
+  b.simulateur.executer(projet('a'));
+  assert.equal(b.simulateur.etat, 'chargement');
+  assert.equal(b.simulateur.arretPossible, true);
+  assert.deepEqual(b.worker.programmes, []);
+  b.worker.envoyer('pret');
+  assert.equal(b.simulateur.etat, 'execution');
+  assert.deepEqual(b.worker.recus.at(-1), {
+    type: 'executer',
+    fichiers: projet('a').fichiers,
+  });
+  assert.equal(b.simulateur.lancement.projet, 'p1');
+});
+
+test('two runs in a row give one program, the last one', () => {
+  const b = banc();
+  b.simulateur.executer(projet('a'));
+  b.simulateur.executer(projet('b'));
+  b.worker.envoyer('pret');
+  assert.equal(b.workers.length, 1);
+  assert.deepEqual(b.worker.programmes, ['b']);
+
+  // Also when the first one already runs.
+  const ancien = b.worker;
+  b.simulateur.executer(projet('c'));
+  assert.equal(ancien.termine, true);
+  ancien.envoyer('sortie', { texte: 'old\n' });
+  ancien.envoyer('fin', { raison: 'normale' });
+  b.worker.envoyer('pret');
+  assert.deepEqual(b.worker.programmes, ['c']);
+  assert.equal(b.simulateur.etat, 'execution');
+  b.worker.envoyer('sortie', { texte: 'new\n' });
+  b.toutAfficher();
+  assert.equal(b.journal.texte, 'new\n');
+});
+
+test('a stop during the loading cancels the run', () => {
+  const b = banc();
+  b.simulateur.executer(projet('a'));
+  b.simulateur.arreter();
+  assert.equal(b.simulateur.arretPossible, false);
+  b.worker.envoyer('pret');
+  assert.equal(b.simulateur.etat, 'pret');
+  assert.deepEqual(b.worker.programmes, []);
+});
+
+test('nothing comes after a stop during a flood of output', () => {
+  const b = banc();
+  const ancien = b.demarrer();
+  ancien.envoyer('sortie', { texte: '1\n' });
+  b.toutAfficher();
+  ancien.envoyer('sortie', { texte: '2\n' });
+  b.simulateur.arreter();
+  assert.equal(ancien.termine, true);
+  assert.equal(b.simulateur.fin, 'arret');
+  ancien.envoyer('sortie', { texte: '3\n' });
+  ancien.envoyer('fin', { raison: 'erreur' });
+  ancien.casser('error', 'late');
+  b.toutAfficher();
+  assert.equal(b.journal.texte, '1\n');
+  assert.equal(b.simulateur.fin, 'arret');
+  // The next engine is already on its way, for one program.
+  assert.equal(b.workers.length, 2);
+  assert.equal(b.simulateur.etat, 'chargement');
+  b.worker.envoyer('pret');
+  b.simulateur.executer(projet('b'));
+  assert.equal(b.workers.length, 2);
+  assert.equal(b.simulateur.etat, 'execution');
+});
+
+test('the end of a program shows all its output and prepares the next engine', () => {
+  const b = banc();
+  const ancien = b.demarrer();
+  ancien.envoyer('sortie', { texte: 'Temp: 21\n' });
+  ancien.envoyer('fin', { raison: 'normale' });
+  assert.equal(b.simulateur.fin, 'normale');
+  assert.equal(ancien.termine, true);
+  assert.equal(b.workers.length, 2);
+  assert.equal(b.simulateur.arretPossible, false);
+  b.toutAfficher();
+  assert.equal(b.journal.texte, 'Temp: 21\n');
+  assert.deepEqual(b.courbes.etat.graphiques[0].series[0].v, [21]);
+  // Only the next run empties them.
+  b.worker.envoyer('pret');
+  assert.equal(b.journal.texte, 'Temp: 21\n');
+  b.simulateur.executer(projet('b'));
+  assert.equal(b.journal.texte, '');
+  assert.deepEqual(b.courbes.etat.graphiques, []);
+  assert.equal(b.simulateur.fin, null);
+});
+
+const TRACE =
+  'Traceback (most recent call last):\n  File "main.py", line 3, in <module>\nOSError: 5\n';
+
+test('the error of a program is apart from its output, as with the board', () => {
+  const b = banc();
+  b.demarrer();
+  b.worker.envoyer('sortie', { texte: `bonjour\n${TRACE.slice(0, 50)}` });
+  b.toutAfficher();
+  b.worker.envoyer('sortie', { texte: TRACE.slice(50) });
+  b.worker.envoyer('fin', { raison: 'erreur' });
+  b.toutAfficher();
+  assert.equal(b.simulateur.fin, 'erreur');
+  assert.equal(b.simulateur.traceback, TRACE);
+  assert.equal(b.journal.texte, 'bonjour\n');
+  b.simulateur.effacer();
+  assert.equal(b.simulateur.traceback, null);
+  assert.equal(b.journal.texte, '');
+});
+
+test('an error without a line, or whose message has several lines, is whole', () => {
+  for (const trace of [
+    'Traceback (most recent call last):\nMemoryError: \n',
+    `${TRACE}second line\n\nthird\n`,
+  ]) {
+    const b = banc();
+    b.demarrer();
+    b.worker.envoyer('sortie', { texte: `${TRACE}handled\n${trace}` });
+    b.worker.envoyer('fin', { raison: 'erreur' });
+    b.toutAfficher();
+    assert.equal(b.simulateur.traceback, trace);
+    assert.equal(b.journal.texte, `${TRACE}handled\n`);
+  }
+});
+
+test('a trace that the program prints itself is only output', () => {
+  const b = banc();
+  b.demarrer();
+  b.worker.envoyer('sortie', { texte: TRACE });
+  b.worker.envoyer('fin', { raison: 'normale' });
+  b.toutAfficher();
+  assert.equal(b.simulateur.traceback, null);
+  assert.equal(b.journal.texte, TRACE);
+
+  const arret = `${TEXTES.simulateurArrete('memory access out of bounds')}\n`;
+  b.demarrer();
+  b.worker.envoyer('sortie', { texte: TRACE + arret });
+  b.worker.envoyer('fin', { raison: 'erreur' });
+  b.toutAfficher();
+  assert.equal(b.simulateur.traceback, null);
+  assert.equal(b.journal.texte, TRACE + arret);
+});
+
+for (const type of ['error', 'messageerror']) {
+  test(`a worker that breaks (${type}) ends the program with an error`, () => {
+    const b = banc();
+    const ancien = b.demarrer();
+    ancien.envoyer('sortie', { texte: 'abc' });
+    ancien.casser(type, type === 'error' ? 'out of memory' : undefined);
+    assert.equal(b.simulateur.fin, 'erreur');
+    assert.equal(ancien.termine, true);
+    assert.equal(b.simulateur.etat, 'chargement');
+    b.toutAfficher();
+    assert.ok(b.journal.texte.startsWith(`abc\n${TEXTES.simulateurArrete('')}`));
+    b.worker.envoyer('pret');
+    b.simulateur.executer(projet('b'));
+    assert.deepEqual(b.worker.programmes, ['b']);
+  });
+}
+
+test('a failed loading is told, and a new run tries again', () => {
+  const echouer = [
+    (w) => w.envoyer('echec', { message: 'lib.json: HTTP 404' }),
+    (w) => w.casser('error', 'script'),
+  ];
+  for (const echec of echouer) {
+    const b = banc();
+    b.simulateur.executer(projet('a'));
+    const ancien = b.worker;
+    echec(ancien);
+    assert.equal(b.simulateur.etat, 'absent');
+    assert.equal(b.simulateur.arretPossible, false);
+    assert.deepEqual(b.simulateur.probleme, {
+      cause: 'chargement',
+      message: TEXTES.simulateurEchec,
+    });
+    assert.equal(ancien.termine, true);
+    assert.equal(b.workers.length, 1); // no endless new tries
+    b.simulateur.executer(projet('b'));
+    assert.equal(b.simulateur.probleme, null);
+    b.worker.envoyer('pret');
+    assert.deepEqual(b.worker.programmes, ['b']);
+  }
+});
+
+test('a failed loading that nobody asked for is not told', () => {
+  const b = banc();
+  b.simulateur.preparer();
+  b.worker.envoyer('echec', { message: 'HTTP 404' });
+  assert.equal(b.simulateur.etat, 'absent');
+  assert.equal(b.simulateur.probleme, null);
+  // The next run loads it again, and tells this time.
+  b.simulateur.executer(projet('a'));
+  assert.equal(b.workers.length, 2);
+  b.worker.envoyer('echec', { message: 'HTTP 404' });
+  assert.equal(b.simulateur.probleme.cause, 'chargement');
+});
+
+test('after a program, the failed loading of the next engine is not told', () => {
+  const b = banc();
+  b.demarrer().envoyer('fin', { raison: 'normale' });
+  b.worker.casser('error', 'offline');
+  assert.equal(b.simulateur.probleme, null);
+  assert.equal(b.simulateur.fin, 'normale');
+  // Nor for a run cancelled before.
+  b.simulateur.executer(projet('b'));
+  b.simulateur.arreter();
+  b.worker.envoyer('echec', { message: 'HTTP 404' });
+  assert.equal(b.simulateur.probleme, null);
+});
+
+test('a loading that hangs fails after a time counted from the run', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const b = banc({ delaiChargement: 1000 });
+  b.simulateur.preparer();
+  t.mock.timers.tick(900);
+  b.simulateur.executer(projet('a'));
+  t.mock.timers.tick(900);
+  assert.equal(b.simulateur.etat, 'chargement');
+  t.mock.timers.tick(100);
+  assert.equal(b.simulateur.etat, 'absent');
+  assert.equal(b.simulateur.probleme.cause, 'chargement');
+  assert.equal(b.worker.termine, true);
+  assert.equal(b.workers.length, 1);
+});
+
+test('a program is never stopped by the time limit of the loading', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const b = banc({ delaiChargement: 1000 });
+  b.demarrer();
+  t.mock.timers.tick(5000);
+  assert.equal(b.simulateur.etat, 'execution');
+});
+
+test('a worker that cannot be made is a failed loading', () => {
+  const b = banc({
+    creerWorker() {
+      throw new Error('blocked');
+    },
+  });
+  b.simulateur.executer(projet('a'));
+  assert.equal(b.simulateur.etat, 'absent');
+  assert.equal(b.simulateur.probleme.cause, 'chargement');
+});
+
+test('the image and the LED stay until the next program starts', () => {
+  const b = banc();
+  const { moteur } = b.demarrer();
+  const noire = b.simulateur.image;
+  assert.equal(b.simulateur.image, noire);
+  moteur.montrer(new Uint8Array(120).fill(0x57), 0);
+  moteur.allumer(1);
+  const image = b.simulateur.image;
+  assert.equal(image[0], 0x57);
+  assert.notEqual(image, noire);
+  assert.equal(b.simulateur.image, image); // the same while nothing changes
+  const { led } = b.simulateur;
+  assert.deepEqual(led, { rouge: true, vert: false, bleu: false });
+  assert.equal(b.simulateur.led, led);
+  b.worker.envoyer('fin', { raison: 'normale' });
+  assert.equal(b.simulateur.image[0], 0x57);
+  assert.deepEqual(b.simulateur.led, led);
+  // What the former engine still writes is not seen.
+  moteur.allumer(7);
+  assert.deepEqual(b.simulateur.led, led);
+  b.worker.envoyer('pret');
+  b.simulateur.executer(projet('b'));
+  b.worker.moteur.demarrer();
+  assert.equal(b.simulateur.image[0], 0);
+  assert.equal(b.simulateur.led.rouge, false);
+});
+
+test('buttons and settings reach the program, whenever they change', () => {
+  const b = banc();
+  let appels = 0;
+  b.simulateur.abonner(() => appels++);
+  b.simulateur.regler('temperature', -5);
+  assert.equal(appels, 1);
+  assert.equal(b.simulateur.reglage('temperature'), -5);
+  b.demarrer();
+  assert.equal(b.worker.moteur.reglage('temperature'), -5);
+  assert.deepEqual(b.worker.moteur.demarrer(), []);
+  b.simulateur.appuyer('A');
+  assert.equal(b.worker.moteur.changement(Infinity).bouton, 'A');
+  b.simulateur.arreter();
+  b.worker.envoyer('pret');
+  b.simulateur.executer(projet('b'));
+  assert.deepEqual(b.worker.moteur.demarrer(), ['A']); // still held
+  b.simulateur.relacher('A');
+  assert.equal(b.worker.moteur.changement(Infinity).appuye, false);
+});
+
+test('the program waits until its output is displayed, not only received', (t) => {
+  sansAttente(t);
+  const b = banc();
+  const { moteur } = b.demarrer();
+  const texte = 'x'.repeat(LIMITE_NON_AFFICHE);
+  moteur.envoye(texte);
+  b.worker.envoyer('sortie', { texte });
+  assert.throws(() => moteur.envoye('y'), /the program waits/);
+  b.worker.envoyer('sortie', { texte: 'y' });
+  b.image(); // given to the console, which shows it at the next frame
+  assert.equal(b.journal.texte, '');
+  assert.throws(() => moteur.envoye('z'), /the program waits/);
+  b.toutAfficher();
+  assert.ok(b.journal.texte.length > 0);
+  moteur.envoye(texte.slice(2));
+});
+
+test('a flood of output is displayed a part at a time, in order', () => {
+  const b = banc();
+  b.demarrer();
+  let tout = '';
+  for (let i = 0; i < 40; i++) {
+    const texte = `${String(i).padEnd(3999, '.')}\n`;
+    tout += texte;
+    b.worker.envoyer('sortie', { texte });
+  }
+  b.image();
+  b.image();
+  const debut = b.journal.texte;
+  assert.ok(debut.length > 0 && debut.length < tout.length / 2);
+  assert.ok(tout.startsWith(debut));
+  b.toutAfficher();
+  assert.ok(tout.endsWith(b.journal.texte));
+  assert.ok(b.journal.texte.length <= 100_000); // as the console of the board
+});
+
+// What the page has, whose frames stop when its tab is hidden.
+function fausseFenetre(t, { hidden }) {
+  const noms = ['document', 'requestAnimationFrame'];
+  const avant = noms.map((nom) => Object.getOwnPropertyDescriptor(globalThis, nom));
+  t.after(() =>
+    noms.forEach((nom, i) => {
+      if (avant[i]) Object.defineProperty(globalThis, nom, avant[i]);
+      else delete globalThis[nom];
+    }),
+  );
+  globalThis.document = { hidden };
+  globalThis.requestAnimationFrame = () => 0;
+}
+
+test('in a hidden tab, the program goes on', (t) => {
+  sansAttente(t);
+  fausseFenetre(t, { hidden: true });
+  const b = banc({ planifier: undefined });
+  const { moteur } = b.demarrer();
+  const texte = 'x'.repeat(200 * 1024);
+  for (let i = 0; i < 5; i++) {
+    moteur.envoye(texte);
+    b.worker.envoyer('sortie', { texte });
+  }
+  b.toutAfficher();
+  assert.ok(b.journal.texte.length > 0);
+});
+
+test('a tab hidden while a frame was awaited does not block the program', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  sansAttente(t);
+  fausseFenetre(t, { hidden: false });
+  const b = banc({ planifier: undefined });
+  const { moteur } = b.demarrer();
+  const texte = 'x'.repeat(200 * 1024);
+  moteur.envoye(texte);
+  b.worker.envoyer('sortie', { texte });
+  globalThis.document.hidden = true;
+  t.mock.timers.tick(1000);
+  moteur.envoye(texte);
+});
