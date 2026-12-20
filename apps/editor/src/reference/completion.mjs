@@ -35,6 +35,7 @@ import {
   analyser,
   estPeutEtreValeur,
   membreDecrit,
+  membresSiens,
   portee,
   prudence,
   resultatDe,
@@ -365,7 +366,9 @@ function optionsDuType(programme, attendue, mot) {
 
 // A variable, whatever it holds: not a class, a function, a module nor what is imported.
 const estVariable = (valeur) =>
-  !valeur || valeur.genre === 'donnee' || (valeur.genre === 'objet' && !valeur.nom);
+  !valeur ||
+  ['donnee', 'instance'].includes(valeur.genre) ||
+  (valeur.genre === 'objet' && !valeur.nom);
 
 // In a text: what it can be, without the quotes.
 function optionsDuTexte(etat, position, { type, texte }) {
@@ -440,6 +443,10 @@ function optionsA(etat, position, mot, api, { explicite, assez, attendue, nombre
     if (!valeur && (explicite || mot.length >= LETTRES_MIN)) {
       if (!estPeutEtreValeur(analyse, acces.firstChild)) return null;
       return optionsSansType(api, mot, tous);
+    }
+    const siens = membresSiens(analyse, api, acces.firstChild, valeur);
+    if (siens) {
+      return optionsDe(siens, { genres: valeur.estClasse ? GENRES_CLASSE : GENRES_OBJET });
     }
     const cle = cleUsages(api, valeur);
     if (!cle) return null;

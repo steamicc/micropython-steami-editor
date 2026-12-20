@@ -4,7 +4,7 @@ import { CompletionContext } from '@codemirror/autocomplete';
 import { cleUsages, completer, dejaEcrit, insertion } from './completion.mjs';
 import { etatEssai } from './etatEssai.mjs';
 import { fausseApi } from './fausseApi.mjs';
-import { apiDuProjet } from './fichiers.mjs';
+import { apiDuProjet, moduleDuFichier } from './fichiers.mjs';
 import { completerApi } from './micropython.mjs';
 
 const source = completer(fausseApi());
@@ -895,4 +895,255 @@ test('utime has the names of time, and is never offered', () => {
   const projet = { ...api.modules.random, source: 'projet', fonctions };
   assert.deepEqual(ecrits('import utime\nutime.|', { ...modules, utime: projet }), ['randint']);
   assert.equal(ecrits('import utime\nutime.|', { ...modules, time: projet }, false), null);
+});
+
+const ROBOT = `class Robot:
+    MAX = 3
+
+    def __init__(self, nom):
+        self.nom = nom
+        self._cache = None
+
+    def avancer(self, vitesse=5):
+        pass
+
+    def _interne(self):
+        pass
+
+`;
+
+test('an object of a class of the program has its names', () => {
+  assert.deepEqual(labels(`${ROBOT}r = Robot('a')\nr.|`), ['avancer', 'nom', 'MAX']);
+});
+
+test('a class of the program: where its object is made, and how it is followed', () => {
+  const noms = ['avancer', 'nom', 'MAX'];
+  for (const suite of [
+    "def f():\n    r = Robot('a')\n    r.|",
+    'r = None\nr = Robot("a")\nr.|',
+    'r = Robot("a")\ns = r\ns.|',
+    'Robot("a").|',
+    'with_ = [Robot("a"), Robot("b")]\nfor r in with_:\n    r.|',
+    'def creer():\n    r = Robot("a")\n    return r\n\nr = creer()\nr.|',
+    'class Jeu:\n    def __init__(self):\n        self.robot = Robot("a")\n\n    def jouer(self):\n        self.robot.|',
+    'class Jeu:\n    def __init__(self):\n        self.robot = None\n        self.robot = Robot("a")\n\nj = Jeu()\nj.robot.|',
+    'class Jeu:\n    def robot(self):\n        return Robot("a")\n\nj = Jeu()\nj.robot().|',
+    'class Jeu:\n    @property\n    def robot(self):\n        return Robot("a")\n\nj = Jeu()\nj.robot.|',
+    'async def creer():\n    return Robot("a")\n\nasync def f():\n    r = await creer()\n    r.|',
+  ]) {
+    assert.deepEqual(labels(ROBOT + suite), noms, suite);
+    assert.deepEqual(labels(ROBOT + suite, true), noms, suite);
+  }
+});
+
+test('a class of the program has the names of those above it', () => {
+  const petit = `${ROBOT}class Petit(Robot):\n    def sauter(self):\n        self.saut = 1\n\n`;
+  assert.deepEqual(labels(`${petit}p = Petit('a')\np.|`), [
+    'avancer',
+    'sauter',
+    'nom',
+    'saut',
+    'MAX',
+  ]);
+  const led = 'from steami import Led\nclass MaLed(Led):\n    def alterner(self):\n        ';
+  assert.deepEqual(labels(`${led}pass\nm = MaLed()\nm.|`), [
+    'alterner',
+    'on',
+    'off',
+    'RED',
+    'GREEN',
+    'BLUE',
+  ]);
+  // What nobody knows above it takes nothing away, nor a circle.
+  const perdu = 'class A(Inconnue, metaclass=M):\n    def un(self):\n        pass\n\n';
+  assert.deepEqual(labels(`${perdu}a = A()\na.|`), ['un']);
+  assert.deepEqual(labels('class A(B):\n    x = 1\nclass B(A):\n    y = 1\nB().|'), ['x', 'y']);
+});
+
+test('self has the private names too, whatever its name', () => {
+  const tous = ['avancer', '_interne', 'nom', '_cache', 'MAX'];
+  assert.deepEqual(labels(`${ROBOT}    def autre(self):\n        self.|`), [
+    'avancer',
+    '_interne',
+    'autre',
+    ...tous.slice(2),
+  ]);
+  const moi = `${ROBOT}    @property\n    def autre(moi, r):\n        `;
+  assert.ok(labels(`${moi}moi.|`).includes('_cache'));
+  assert.deepEqual(labels(`${moi}moi._|`), labels(`${moi}moi.|`));
+  // Not another object of the class, nor a name that is self no more.
+  assert.ok(!labels(`${moi}q = Robot('a')\n        q.|`).includes('_cache'));
+  assert.equal(labels(`${moi}r.|`), null);
+  assert.equal(labels(`${moi}moi = f()\n        moi.|`), null);
+  // In a function inside of the method, but not in a static one.
+  assert.ok(labels(`${moi}def f():\n            moi.|`).includes('_cache'));
+  assert.equal(labels(`${ROBOT}    @staticmethod\n    def autre(a):\n        a.|`), null);
+  assert.equal(labels('def f(self):\n    self.|'), null);
+});
+
+test('the class itself has its methods and its constants only', () => {
+  assert.deepEqual(labels(`${ROBOT}Robot.|`), ['MAX', 'avancer']);
+  const cls = `${ROBOT}    @classmethod\n    def creer(cls):\n        cls.|`;
+  assert.deepEqual(labels(cls), ['MAX', 'avancer', '_interne', 'creer']);
+});
+
+test('an object that may be of two classes has nothing, not even the methods of a text', () => {
+  const deux = `${ROBOT}class Autre:\n    def un(self):\n        pass\n\n`;
+  for (const suite of [
+    'r = Robot("a")\nr = Autre()\nr.|',
+    'class J:\n    def f(self, a):\n        self.r = Robot("a")\n        self.r = Autre()\n        self.r.|',
+    'def f(a):\n    if a:\n        return Robot("a")\n    return Autre()\nr = f(1)\nr.|',
+    'class J:\n    def __init__(self):\n        self.r = Robot("a")\n\nj = J()\nj.r = f()\nj.r.|',
+  ]) {
+    assert.equal(labels(deux + suite), null, suite);
+  }
+  assert.equal(labels(`${deux}r = Robot("a")\nr = Autre()\nr.|`, true), null);
+  assert.equal(
+    labels(
+      `${deux}class J:\n    def f(self):\n        self.r = Robot("a")\n        self.r = Autre()\n        self.r.|`,
+      true,
+    ),
+    null,
+  );
+  // An empty class is known too.
+  assert.equal(labels('class Vide:\n    pass\nv = Vide()\nv.|', true), null);
+});
+
+test('what an attribute is given is followed', () => {
+  const jeu = (valeurs, fin) =>
+    `from steami import Led\nclass Jeu:\n    def __init__(self, x):\n${valeurs
+      .map((v) => `        ${v}\n`)
+      .join('')}\n    def f(self):\n        ${fin}`;
+  assert.deepEqual(labels(jeu(['self.led = Led()'], 'self.led.|')), [
+    'on',
+    'off',
+    'RED',
+    'GREEN',
+    'BLUE',
+  ]);
+  assert.ok(labels(jeu(['self.a, self.b = 1, "a"'], 'self.b.|')).includes('upper'));
+  assert.ok(labels(jeu(['self.a = self.b = []'], 'self.a.|')).includes('append'));
+  assert.equal(labels(jeu(['self.a = x'], 'self.a.|')), null);
+  assert.equal(labels(jeu(['self.a = Led()', 'self.a, self.b = x'], 'self.a.|')), null);
+  assert.equal(labels(jeu(['self.a = self.b', 'self.b = self.a'], 'self.a.|')), null);
+});
+
+test('a program being written still gives the names of its classes', () => {
+  for (const fin of [
+    'r = Robot("a")\nr.|\nprint(r.nom',
+    'r = Robot("a"\nif r.|\nx = 3',
+    'r = Robot("a")\nprint(r.|',
+    'r = Robot("a")\nfor i in range(r.|\n    pass',
+    'r = Robot("a")\nwhile r.av|',
+    'class Autre(\n\nr = Robot("a")\nr.|',
+    'def f(\n\nr = Robot("a")\nr.|',
+    'r = Robot("a")\nx = = 3\nr.|',
+  ]) {
+    assert.ok(labels(ROBOT + fin)?.includes('avancer'), fin);
+  }
+  const debut = 'class A:\n    def __init__(self):\n        self.vitesse = 3\n\n    def f(self):\n';
+  for (const fin of [
+    '        self.|\n        self.b = 3\n',
+    '        self.b = self.|\n\n    def g(self):\n        pass\n',
+    '        if self.|\n            pass\n',
+    '        print(self.|\n\n    def g(self):\n        pass\n',
+    '        x = [self.|\n        y = 3\n',
+    '        pass\n\n    def g(self\n        self.|',
+    '        pass\n\n    def (self):\n        self.|',
+  ]) {
+    const lus = labels(debut + fin);
+    assert.ok(lus?.includes('vitesse') && !lus.includes(''), fin);
+  }
+});
+
+test('an object of the program is a variable, and its method takes what it says', () => {
+  const r = `${ROBOT}    def stop(self):\n        pass\n\nr = Robot('a')\n`;
+  assert.equal(accepter(`${r}r.av|`, 'avancer'), 'r.avancer(|)');
+  assert.equal(accepter(`${r}r.st|`, 'stop'), 'r.stop()|');
+});
+
+test('what may be several objects has nothing, not even with Ctrl+Space', () => {
+  const debut =
+    'from steami import Led, Pad\nclass A:\n    def un(self):\n        pass\n\n' +
+    'class B:\n    def deux(self):\n        pass\n\n';
+  for (const suite of [
+    'r = A() if k else B()\nr.|',
+    'r = A() or Led()\nr.|',
+    'r = None\nr = A() if k else B()\nr.|',
+    'for r in [A(), B()]:\n    r.|',
+    'for r in [Led(), A()]:\n    r.|',
+    'm = [A()]\nm.append(B())\nm[0].|',
+    'def f(k):\n    if k:\n        return A()\n    return B()\n\nf(1).|',
+    'def f():\n    return Led()\n\nr = f()\nr.|',
+    'class A:\n    pass\n\nr = A()\nr.|',
+    'C = A if k else Pad\nr = C()\nr.|',
+    'with A() as r:\n    r.|',
+    'class C(A, B):\n    def f(self):\n        super().|',
+    'class C:\n    def f(self):\n        super().|',
+    'class C(Inconnue):\n    def f(self):\n        super().|',
+  ]) {
+    assert.equal(labels(debut + suite), null, suite);
+    assert.equal(labels(debut + suite, true), null, suite);
+  }
+  // It may be a text.
+  for (const suite of ['r = A()\nr = f()\nr.|', 'r = A()\nr = "a"\nr.|']) {
+    assert.ok(labels(debut + suite, true).includes('upper'), suite);
+  }
+});
+
+test('super() has the names of the only class above', () => {
+  const petit = (dessus) => `class Petit(${dessus}):\n    def f(self):\n        super().|`;
+  assert.deepEqual(labels(ROBOT + petit('Robot')), ['avancer', 'nom', 'MAX']);
+  assert.ok(labels(`from steami import Led\n${petit('Led')}`).includes('on'));
+});
+
+test('with gives what __enter__ gives', () => {
+  const entrer = `${ROBOT}    def __enter__(self):\n        return self\n\n`;
+  assert.deepEqual(labels(`${entrer}with Robot('a') as r:\n    r.|`), ['avancer', 'nom', 'MAX']);
+});
+
+test('the elements of a list that an object holds', () => {
+  const jeu = (avant, fin) =>
+    `${ROBOT}class Jeu:\n    def __init__(self):\n        ${avant}\n\n    def f(self):\n        ${fin}`;
+  const noms = ['avancer', 'nom', 'MAX'];
+  const boucle = 'for e in self.l:\n            e.|';
+  assert.deepEqual(labels(jeu("self.l = [Robot('a')]", boucle)), noms);
+  assert.deepEqual(labels(jeu("self.l = [Robot('a')]", 'self.l[0].|')), noms);
+  assert.deepEqual(
+    labels(jeu('self.l = []', `self.l.append(Robot('a'))\n        ${boucle}`)),
+    noms,
+  );
+  assert.deepEqual(
+    labels(jeu('self.l = {}', "self.l['a'] = Robot('a')\n        self.l['a'].|")),
+    noms,
+  );
+  assert.ok(labels(jeu('self.l = []', 'self.l.ap|')).includes('append'));
+  // Another one may be put in it.
+  for (const ajout of ['self.l.append(x)', 'remplir(self.l)', 'm = self.l', 'x.l.append(3)']) {
+    assert.equal(labels(jeu("self.l = [Robot('a')]", `${ajout}\n        ${boucle}`)), null, ajout);
+  }
+});
+
+test('self has all that the methods give it, however it is written', () => {
+  for (const [ligne, noms] of [
+    ['(self.a, self.b) = 1, 2', ['a', 'b']],
+    ['[self.a, (self.b, c)] = x', ['a', 'b']],
+    ['for self.a in range(3):\n            pass', ['a']],
+    ['for i, self.a in x:\n            pass', ['a']],
+    ['with open("f") as self.a:\n            pass', ['a']],
+    ['with open("f") as g, open("h") as self.a:\n            pass', ['a']],
+    ['self.a += 1', ['a']],
+    ['self.a: int = 3', ['a']],
+    ['self.a = self.b = 3', ['a', 'b']],
+  ]) {
+    const classe = `class Jeu:\n    def __init__(self):\n        ${ligne}\n`;
+    const methode = `${classe}\n    def f(self):\n        self.|`;
+    assert.deepEqual(labels(methode), ['f', ...noms], ligne);
+    assert.deepEqual(labels(`${classe}\nj = Jeu()\nj.|`), noms, ligne);
+    assert.deepEqual(moduleDuFichier(classe).classes.Jeu.proprietes, noms, ligne);
+  }
+  // What is written in the block of the with still knows self.
+  const avec =
+    'class Jeu:\n    def f(self):\n        with open("f") as self.a:\n            self.|';
+  assert.deepEqual(labels(avec), ['f', 'a']);
 });

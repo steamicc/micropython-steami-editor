@@ -647,3 +647,13 @@ test('a function called above the only import of a name: imported above', () => 
   }
   assert.equal(accepter(`${debut}${f('|', '')}f()\n`, 'RED'), `${debut}${f('RED|', '')}f()\n`);
 });
+
+test('an object of a class of the program is a variable that may hold the value', () => {
+  const code = `class A:\n    pass\nmonobjet = A()\n${DEBUT}ecran.title('a', color=|)`;
+  assert.ok(labels(code).includes('monobjet'));
+  // Nor one that may be of two classes, also when it is said global.
+  const deux = `class A:\n    pass\n${DEBUT}monobjet = A() if k else led\n`;
+  for (const fin of ['', 'def f():\n    global monobjet\n    ']) {
+    assert.ok(labels(`${deux}${fin}ecran.title('a', color=|)`).includes('monobjet'), fin);
+  }
+});
