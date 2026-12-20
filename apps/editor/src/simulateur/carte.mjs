@@ -9,12 +9,24 @@ import { creerMcp23009e } from './puces/mcp23009e.mjs';
 // machine.Pin
 const SORTIE = 1;
 const SORTIE_DRAIN_OUVERT = 17;
+const ANALOGIQUE = 3;
 const TIRAGE_HAUT = 1;
+
+// The pins that the firmware configures at the start (switch_init0() and led_init() of
+// ports/stm32): the others are analog.
+const DEPART = {
+  A7: { mode: 0, tirage: TIRAGE_HAUT },
+  C10: { mode: SORTIE },
+  C11: { mode: SORTIE },
+  C12: { mode: SORTIE },
+};
 
 const LEDS = { C12: 1, C11: 2, C10: 4 };
 // A, B and MENU pull a pin of the MCU down, the D-pad a pin of its expander.
 const BROCHES_BOUTONS = { A: 'A7', B: 'A8', MENU: 'A0' };
 const CROIX = { UP: 7, DOWN: 5, LEFT: 6, RIGHT: 4 };
+// 4.7 kOhm to 3.3 V on the four lines (R36 to R39, schematic FP9 of the V1c).
+const TIRAGES_CROIX = 0xf0;
 const RESET_CROIX = 'B1';
 const INT_CROIX = 'B0';
 
@@ -68,7 +80,7 @@ export function creerCarte({ memoire, horloge }) {
   function brocheNommee(mcu) {
     if (!numeros.has(mcu)) {
       numeros.set(mcu, broches.length);
-      broches.push({ nom: mcu, mode: 0, tirage: 0, sortie: 0 });
+      broches.push({ nom: mcu, mode: ANALOGIQUE, tirage: 0, sortie: 0, ...DEPART[mcu] });
     }
     return broches[numeros.get(mcu)];
   }
@@ -79,7 +91,7 @@ export function creerCarte({ memoire, horloge }) {
     const apres = niveau(broche);
     if (apres === avant) return;
     const ligne = ligneDe(broche);
-    const rappelLigne = lignes.get(ligne);
+    const rappelLigne = broche.mode === ANALOGIQUE ? null : lignes.get(ligne);
     if (rappelLigne?.broche === broche && rappelLigne.fronts & (apres ? MONTANT : DESCENDANT)) {
       // One flag a line, as on the board: a second event before the callback is lost.
       if (!attentes.has(ligne)) attentes.set(ligne, evenement);
@@ -97,6 +109,7 @@ export function creerCarte({ memoire, horloge }) {
   let evenementCroix; // of the change being applied to the expander
   const croix = creerMcp23009e({
     surInt: (valeur) => brancher(INT_CROIX, valeur, evenementCroix),
+    tirages: TIRAGES_CROIX,
   });
   // It answers until the program holds its reset pin down.
   croix.reset(1);
@@ -170,7 +183,10 @@ export function creerCarte({ memoire, horloge }) {
     ecrireBroche(numero, valeur) {
       varier(broches[numero], () => (broches[numero].sortie = valeur ? 1 : 0));
     },
-    lireBroche: (numero) => niveau(broches[numero]),
+    // The digital input of an analog pin is off.
+    lireBroche: (numero) => (broches[numero].mode === ANALOGIQUE ? 0 : niveau(broches[numero])),
+    modeBroche: (numero) => broches[numero].mode,
+    tirageBroche: (numero) => broches[numero].tirage,
 
     // Asks for the callback of a pin: suivant() gives its interrupt line, 0 to 15, which
     // this returns. fronts: 1 rising, 2 falling, 3 both, 0 none. -1 - n: the line is

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test, { after } from 'node:test';
 import { arreterTout, lancer, lancerDansWorker } from './banc.mjs';
 import { PALETTE } from './palette.mjs';
+import { TEXTES } from '../textes/fr.mjs';
 import { PHRASE_SON, messageNonSimule } from './nonSimules.mjs';
 
 after(arreterTout);
@@ -128,6 +129,55 @@ TypeError: can't convert float to int
   );
 });
 
+test('an argument of a wrong type is refused, as on the board', async () => {
+  for (const [instruction, message] of [
+    ["time.sleep('1')", "can't convert str to float"],
+    ["time.sleep('a')", "can't convert str to float"],
+    ["time.sleep_ms('1')", "can't convert str to int"],
+    ['machine.I2C(1).writeto_mem(0x20, 6, 5)', 'object with buffer protocol required'],
+    ['machine.I2C(1).writeto_mem(0x20, 6, [1])', 'object with buffer protocol required'],
+    ['machine.I2C(1).writeto(0x20, [1])', 'object with buffer protocol required'],
+    ['machine.Timer(period=10.5, callback=print)', "can't convert float to int"],
+    ["machine.Pin('P0', 'OUT')", "can't convert str to int"],
+    ["machine.Pin('P0').value(1, 2)", 'function expected at most 2 arguments, got 3'],
+    ["machine.Pin('P0')(1, 2)", 'function expected at most 1 arguments, got 2'],
+  ]) {
+    const { fin, texte } = await lancer(`import machine, time\n${instruction}\nprint('accepte')`);
+    assert.equal(fin, 'erreur', instruction);
+    assert.ok(texte.endsWith(`line 2, in <module>\nTypeError: ${message}\n`), texte);
+  }
+});
+
+test('a bus carries the bytes of an array, whatever its type', async () => {
+  const { texte } = await lancer(`from machine import I2C
+from array import array
+print(I2C(1).writeto(0x20, array('H', [0x0606])))
+lu = array('H', [0])
+I2C(1).readfrom_mem_into(0x20, 5, lu)
+print(lu)
+`);
+  // IOCON, 0, then GPPU, 6 as the first line wrote it.
+  assert.deepEqual(lignes(texte), ['2', "array('H', [1536])"]);
+});
+
+test('a pin that the program has not configured is analog, and reads 0', async () => {
+  // Except A, that the firmware makes an input at the start (MICROPY_HW_USRSW_PIN), and
+  // the LEDs, outputs.
+  const { texte } = await lancer(`from machine import Pin
+for nom in ('A_BUTTON', 'B_BUTTON', 'MENU_BUTTON', 'P0', 'LED_RED'):
+    print(Pin(nom).value(), Pin(nom))
+print(Pin('B_BUTTON', Pin.IN).value())
+`);
+  assert.deepEqual(lignes(texte), [
+    '1 Pin(Pin.cpu.A7, mode=Pin.IN, pull=Pin.PULL_UP)',
+    '0 Pin(Pin.cpu.A8, mode=Pin.ANALOG)',
+    '0 Pin(Pin.cpu.A0, mode=Pin.ANALOG)',
+    '0 Pin(Pin.cpu.C4, mode=Pin.ANALOG)',
+    '0 Pin(Pin.cpu.C12, mode=Pin.OUT)',
+    '1',
+  ]);
+});
+
 test('a syntax error names its line', async () => {
   const { fin, texte } = await lancer('x = 1\nif x\n    print(x)\n');
   assert.equal(fin, 'erreur');
@@ -154,6 +204,23 @@ test('input() does not wait for a keyboard that does not exist', async () => {
   const { fin, texte } = await lancer("nom = input('Nom ? ')\n");
   assert.equal(fin, 'erreur');
   assert.ok(texte.includes(messageNonSimule('input')), texte);
+});
+
+test('sys.stdin does not wait for a keyboard that does not exist', async () => {
+  for (const lecture of ['read(1)', 'readline()', 'readinto(bytearray(1))', 'buffer.read(1)']) {
+    const { fin, texte } = await lancer(`from sys import stdin\nstdin.${lecture}`);
+    assert.equal(fin, 'erreur');
+    assert.ok(texte.endsWith(`OSError: ${messageNonSimule('stdin')}\n`), texte);
+  }
+  // A program that looks for a key without waiting goes on.
+  const { fin, texte } = await lancer(`import select, sys
+p = select.poll()
+p.register(sys.stdin, select.POLLIN)
+print(p.poll(0), sys, sys.platform)
+sys.exit()
+`);
+  assert.equal(fin, 'normale', texte);
+  assert.match(texte, /^\[\] <module 'sys'> /);
 });
 
 test('a program that ends itself ends normally', async () => {
@@ -379,6 +446,16 @@ print(time.QUI, machine.QUI)
   assert.equal(sortie[0], 'mon temps ma machine');
   assert.ok(Math.abs(Number(sortie[1]) - 21.5) <= 0.5);
   assert.deepEqual(sortie.slice(2), ['False', 'mon temps ma machine']);
+});
+
+test('files that cannot be written end the program with a message', async () => {
+  const projet = { 'main.py': 'print(1)', a: 'x', 'a/b.py': 'y' };
+  const { fin, texte } = await lancer(projet);
+  assert.equal(fin, 'erreur');
+  assert.equal(texte, `${TEXTES.simulateurArrete(TEXTES.simulateurFichierRefuse('a/b.py'))}\n`);
+  const banc = await lancerDansWorker(projet);
+  assert.deepEqual(await banc.attendreFin(), { type: 'fin', raison: 'erreur' });
+  await banc.arreter();
 });
 
 test('a program writes and reads files, forgotten at the next run', async () => {

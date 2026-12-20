@@ -83,3 +83,15 @@ test('the reset pin silences the chip and forgets its settings', () => {
   assert.equal(lire(GPPU), 0);
   assert.equal(lire(0x00), 0xff);
 });
+
+test('a pull-up of the board makes 1 without GPPU, in the reset chip too', () => {
+  const puce = creerMcp23009e({ surInt() {}, tirages: 0xf0 });
+  const port = () => {
+    puce.ecrire([GPIO]);
+    return puce.lire(1)[0];
+  };
+  puce.reset(1);
+  assert.equal(port(), 0xf0);
+  puce.appuyer(4, true);
+  assert.equal(port(), 0xe0);
+});

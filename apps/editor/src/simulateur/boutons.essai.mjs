@@ -223,6 +223,17 @@ sleep_ms(300)
   assert.deepEqual(sortie, ['RIGHT 0', 'RIGHT 1']);
 });
 
+test('the D-pad reads 1 at rest without the pull-ups of its expander', async () => {
+  const { texte } = await lancer(
+    `from machine import I2C, Pin
+i2c = I2C(1)
+print(hex(i2c.readfrom_mem(0x20, 9, 1)[0]))
+`,
+    { preparer: (page) => page.appuyer('UP') },
+  );
+  assert.deepEqual(lignes(texte), ['0x70']);
+});
+
 test('two pins of the same interrupt line are refused, as on the board', async () => {
   const { texte } = await lancer(`from machine import Pin
 Pin('MENU_BUTTON', Pin.IN).irq(print)

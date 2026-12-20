@@ -19,16 +19,17 @@ const NB_REGISTRES = 11;
 const INTPOL = 0x02;
 const INTCC = 0x01;
 
-// surInt(niveau): the level of the INT pin has changed.
-export function creerMcp23009e({ surInt }) {
+// surInt(niveau): the level of the INT pin has changed. tirages: the pins that the board
+// pulls up itself, a bit each.
+export function creerMcp23009e({ surInt, tirages = 0 }) {
   const r = new Uint8Array(NB_REGISTRES);
   let appuyees = 0; // pins that a button pulls down
   let enService = false;
   let niveauInt = 1;
 
-  // What GPIO gives: the level of the inputs, high with a pull-up only, then the outputs.
+  // What GPIO gives: the level of the inputs, high with a pull-up only, of the chip or of the board, then the outputs.
   const port = () =>
-    ((r[GPPU] & ~appuyees & r[IODIR]) ^ (r[IPOL] & r[IODIR])) | (r[OLAT] & ~r[IODIR]);
+    (((r[GPPU] | tirages) & ~appuyees & r[IODIR]) ^ (r[IPOL] & r[IODIR])) | (r[OLAT] & ~r[IODIR]);
 
   function signaler() {
     const niveau = (r[INTF] !== 0) === ((r[IOCON] & INTPOL) !== 0) ? 1 : 0;

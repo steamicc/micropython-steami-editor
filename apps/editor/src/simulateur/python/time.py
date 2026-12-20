@@ -1,12 +1,14 @@
 # The time of the simulated board: same as the module of the firmware, whose waits
 # leave the processor at rest here.
+from math import ldexp
+
 from utime import gmtime as _gmtime
 from utime import mktime as _mktime
 from utime import ticks_add, ticks_diff
 from utime import time as _time
 
 import steami_sim
-from _carte import attendre, synchroniser
+from _carte import attendre, entier, synchroniser
 
 # The clock of the board starts in 2000.
 _EPOQUE = 946684800
@@ -17,18 +19,15 @@ _ticks_us = steami_sim.ticks_us
 
 
 def sleep_ms(ms):
-    # The engine checks the type: 1.5 is an error, as on the board.
-    ticks_add(0, ms)
-    attendre(ms)
+    attendre(entier(ms))
 
 
 def sleep(s):
-    attendre(int(1000 * float(s)))
+    attendre(int(1000 * ldexp(s, 0)))  # ldexp: refuses what is not a number
 
 
 def sleep_us(us):
-    ticks_add(0, us)
-    if us >= 1000:
+    if entier(us) >= 1000:
         attendre(us / 1000)
     else:
         synchroniser()

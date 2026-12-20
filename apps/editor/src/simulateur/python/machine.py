@@ -2,7 +2,7 @@
 import steami_sim
 from uctypes import addressof
 
-from _carte import attendre, rappels, synchroniser
+from _carte import attendre, entier, rappels, synchroniser
 
 _ENODEV = 19
 
@@ -37,6 +37,20 @@ dht_readinto = _NonSimule("dht_readinto")
 mem8 = _NonSimule("mem8")
 mem16 = _NonSimule("mem16")
 mem32 = _NonSimule("mem32")
+
+# --- Arguments: the errors of the board ---
+
+
+def _au_plus(attendus, recus):
+    if recus > attendus:
+        raise TypeError("function expected at most {} arguments, got {}".format(attendus, recus))
+
+
+def _octets(buf):
+    # bytes(5) and bytes([1]) would be accepted.
+    memoryview(buf)
+    return bytes(buf)
+
 
 # --- Pins ---
 
@@ -80,8 +94,6 @@ class Pin:
         if pin is None:
             pin = cls._toutes[numero] = object.__new__(cls)
             pin._numero = numero
-            pin._mode = cls.ANALOG
-            pin._pull = cls.PULL_NONE
         return pin
 
     def __init__(self, id, mode=None, pull=None, af=-1, *, value=None, alt=-1):
@@ -89,24 +101,24 @@ class Pin:
             self.init(mode, pull, value=value)
 
     def init(self, mode, pull=None, af=-1, *, value=None, alt=-1):
-        if mode not in (0, 1, 2, 3, 17, 18):
+        if entier(mode) not in (0, 1, 2, 3, 17, 18):
             raise ValueError("invalid pin mode: {}".format(mode))
-        pull = pull or 0
+        pull = 0 if pull is None else entier(pull)
         if pull not in (0, 1, 2):
             raise ValueError("invalid pin pull: {}".format(pull))
         if value is not None:
             steami_sim.ecrire_broche(self._numero, bool(value))
-        self._mode = mode
-        self._pull = pull
         steami_sim.configurer(self._numero, mode, pull)
 
     def value(self, *args):
+        _au_plus(2, 1 + len(args))
         synchroniser()
         if not args:
             return steami_sim.lire_broche(self._numero)
         steami_sim.ecrire_broche(self._numero, bool(args[0]))
 
     def __call__(self, *args):
+        _au_plus(1, len(args))
         return self.value(*args)
 
     def on(self):
@@ -146,15 +158,15 @@ class Pin:
         return steami_sim.nom_broche(self._numero)
 
     def mode(self):
-        return self._mode
+        return steami_sim.mode_broche(self._numero)
 
     def pull(self):
-        return self._pull
+        return steami_sim.tirage_broche(self._numero)
 
     def __repr__(self):
         modes = {0: "IN", 1: "OUT", 2: "ALT", 3: "ANALOG", 17: "OPEN_DRAIN", 18: "ALT_OPEN_DRAIN"}
-        pull = ("", ", pull=Pin.PULL_UP", ", pull=Pin.PULL_DOWN")[self._pull]
-        return "Pin(Pin.cpu.{}, mode=Pin.{}{})".format(self.name(), modes[self._mode], pull)
+        pull = ("", ", pull=Pin.PULL_UP", ", pull=Pin.PULL_DOWN")[self.pull()]
+        return "Pin(Pin.cpu.{}, mode=Pin.{}{})".format(self.name(), modes[self.mode()], pull)
 
 
 class Signal:
@@ -188,7 +200,9 @@ def _port(genre, id, ports):
 
 class I2C:
     def __init__(self, id, **kwargs):
-        self._bus = _port("I2C", id, {1: "I2CINT", "I2CINT": "I2CINT", 3: "I2CEXT", "I2CEXT": "I2CEXT"})
+        self._bus = _port(
+            "I2C", id, {1: "I2CINT", "I2CINT": "I2CINT", 3: "I2CEXT", "I2CEXT": "I2CEXT"}
+        )
 
     def init(self, **kwargs):
         pass
@@ -201,8 +215,9 @@ class I2C:
         return [a for a in range(0x08, 0x78) if steami_sim.i2c_repond(self._bus, a)]
 
     def writeto(self, addr, buf, stop=True):
+        buf = _octets(buf)
         synchroniser()
-        if not steami_sim.i2c_ecrire(self._bus, addr, addressof(buf), len(buf)):
+        if not steami_sim.i2c_ecrire(self._bus, entier(addr), addressof(buf), len(buf)):
             raise OSError(_ENODEV)
         return len(buf)
 
@@ -211,7 +226,7 @@ class I2C:
 
     def readfrom_into(self, addr, buf, stop=True):
         synchroniser()
-        if not steami_sim.i2c_lire(self._bus, addr, addressof(buf), len(buf)):
+        if not steami_sim.i2c_lire(self._bus, entier(addr), addressof(buf), len(_octets(buf))):
             raise OSError(_ENODEV)
 
     def readfrom(self, addr, nbytes, stop=True):
@@ -220,7 +235,7 @@ class I2C:
         return bytes(buf)
 
     def writeto_mem(self, addr, memaddr, buf, *, addrsize=8):
-        self.writeto(addr, memaddr.to_bytes(addrsize // 8, "big") + bytes(buf))
+        self.writeto(addr, memaddr.to_bytes(addrsize // 8, "big") + _octets(buf))
 
     def readfrom_mem_into(self, addr, memaddr, buf, *, addrsize=8):
         self.writeto(addr, memaddr.to_bytes(addrsize // 8, "big"))
@@ -302,7 +317,7 @@ class Timer:
         if freq is not None:
             self._periode = int(1000 / freq)
         elif period != -1:
-            self._periode = period * 1000 // tick_hz
+            self._periode = entier(period) * 1000 // entier(tick_hz)
         self._periode = max(1, self._periode)
         if self._periode >= 0x40000000:
             raise ValueError("period too large")

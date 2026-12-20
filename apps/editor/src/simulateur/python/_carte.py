@@ -1,5 +1,6 @@
 # The programs and the callbacks of the simulated board. steami_sim is the module of
 # moteur.mjs.
+import io
 import sys
 
 import steami_sim
@@ -69,10 +70,46 @@ def attendre_flux(sondeur, ms):
         _dormir(min(fin, _maintenant() + _PAS_FLUX))
 
 
+def entier(valeur):
+    """valeur, or the TypeError of the board when it is not a whole number."""
+    range(valeur)
+    return valeur
+
+
 def _saisie(*args):
     from steami._simulateur import non_simule
 
     raise non_simule("input")
+
+
+class _Clavier(io.IOBase):
+    def read(self, *args):
+        from steami._simulateur import non_simule
+
+        raise non_simule("stdin")
+
+    readline = readlines = readinto = read
+
+    def ioctl(self, requete, argument):
+        return 0  # no key to read, for poll()
+
+    @property
+    def buffer(self):
+        return self
+
+
+class _Sys:
+    # The module sys, whose stdin cannot be changed.
+    stdin = _Clavier()
+
+    def __getattr__(self, nom):
+        return getattr(sys, nom)
+
+    def __setattr__(self, nom, valeur):
+        setattr(sys, nom, valeur)
+
+    def __repr__(self):
+        return repr(sys)
 
 
 # The errors of files: numbers of Emscripten -> those of the board.
@@ -101,6 +138,7 @@ def preparer():
     # These names always give the module of the engine, whose waits are busy loops.
     sys.modules["utime"] = sys.modules["time"]
     sys.modules["umachine"] = sys.modules["machine"]
+    sys.modules["sys"] = _Sys()
     builtins.input = _saisie
     builtins.open = _erreurs_de_la_carte(open)
     for nom in ("chdir", "ilistdir", "listdir", "mkdir", "remove", "rename", "rmdir", "stat"):
@@ -132,7 +170,7 @@ def _laisser_place(projet):
 
     des_pilotes = {}
     for nom in list(sys.modules):
-        if nom.split(".")[0] in projet:
+        if nom != "sys" and nom.split(".")[0] in projet:
             des_pilotes[nom] = sys.modules.pop(nom)
     if not des_pilotes:
         return

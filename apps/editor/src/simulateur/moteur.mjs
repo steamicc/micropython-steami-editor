@@ -18,15 +18,26 @@ const MASQUE_TICKS = 0x3fffffff; // as on the board
 // after machine.reset(), as on the board.
 const REDEMARRAGE = new Error('reset');
 
-function ecrireFichiers(FS, fichiers) {
-  for (const [chemin, texte] of Object.entries(fichiers)) {
-    const dossiers = chemin.split('/').slice(1, -1);
-    dossiers.forEach((_, i) => {
-      const dossier = `/${dossiers.slice(0, i + 1).join('/')}`;
-      if (!FS.analyzePath(dossier).exists) FS.mkdir(dossier);
-    });
-    FS.writeFile(chemin, texte);
+function ecrireFichier(FS, chemin, texte) {
+  const dossiers = chemin.split('/').slice(1, -1);
+  dossiers.forEach((_, i) => {
+    const dossier = `/${dossiers.slice(0, i + 1).join('/')}`;
+    if (!FS.analyzePath(dossier).exists) FS.mkdir(dossier);
+  });
+  FS.writeFile(chemin, texte);
+}
+
+// fichiers: [{ nom, contenu }]. The errors of the file system have no message.
+function ecrireProjet(FS, fichiers) {
+  for (const { nom, contenu } of [{ nom: PRINCIPAL, contenu: '' }, ...fichiers]) {
+    try {
+      ecrireFichier(FS, `${PROJET}/${nom}`, contenu);
+    } catch {
+      throw new Error(TEXTES.simulateurFichierRefuse(nom));
+    }
   }
+  FS.symlink(PROJET, '/flash');
+  FS.chdir(PROJET);
 }
 
 // memoire: coteMoteur(tampon). charger(): { loadMicroPython, fichiers } of
@@ -93,6 +104,8 @@ export async function creerMoteur({ memoire, charger, sortie }) {
     configurer: (numero, mode, tirage) => carte.configurer(numero, mode, tirage),
     ecrire_broche: (numero, valeur) => carte.ecrireBroche(numero, valeur),
     lire_broche: (numero) => carte.lireBroche(numero),
+    mode_broche: (numero) => carte.modeBroche(numero),
+    tirage_broche: (numero) => carte.tirageBroche(numero),
     i2c_repond: (bus, adresse) => carte.bus[bus].repond(adresse),
     i2c_ecrire: (bus, adresse, ou, n) => carte.bus[bus].ecrire(adresse, octets(ou, n).slice()),
     i2c_lire(bus, adresse, ou, n) {
@@ -114,7 +127,7 @@ export async function creerMoteur({ memoire, charger, sortie }) {
   garderObjets(pont);
   mp.registerJsModule('steami_sim', pont);
 
-  ecrireFichiers(mp.FS, bibliotheque);
+  for (const [chemin, texte] of Object.entries(bibliotheque)) ecrireFichier(mp.FS, chemin, texte);
   mp.runPython('import sys\nsys.path[:] = ["/lib", ".frozen"]\nimport _carte\n_carte.preparer()');
 
   return {
@@ -123,19 +136,15 @@ export async function creerMoteur({ memoire, charger, sortie }) {
     executer(fichiers) {
       if (execute) throw new Error('simulator: an engine runs one program only');
       execute = true;
-      carte = creerCarte({ memoire, horloge: horlogeCommune });
-      ecrireFichiers(mp.FS, {
-        [`${PROJET}/${PRINCIPAL}`]: '',
-        ...Object.fromEntries(fichiers.map((f) => [`${PROJET}/${f.nom}`, f.contenu])),
-      });
-      mp.FS.symlink(PROJET, '/flash');
-      mp.FS.chdir(PROJET);
+      // Whatever happens, an end for the page, and the reason in the output.
       try {
+        carte = creerCarte({ memoire, horloge: horlogeCommune });
+        ecrireProjet(mp.FS, fichiers);
         mp.runPython('import _carte\n_carte.lancer()');
       } catch (err) {
         if (err !== REDEMARRAGE) {
           echec = true;
-          const message = `${TEXTES.simulateurArrete(err.message)}\n`;
+          const message = `${TEXTES.simulateurArrete(err?.message ?? err)}\n`;
           for (const octet of new TextEncoder().encode(message)) paquets.ecrire(octet);
         }
       }
