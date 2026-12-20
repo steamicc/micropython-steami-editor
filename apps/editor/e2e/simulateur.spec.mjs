@@ -355,6 +355,63 @@ test.describe('the buttons of the board', () => {
     await libre(page, A);
   });
 
+  test('the board in the focus: A and B together, Space for MENU, the arrows for the pad', async ({
+    page,
+  }) => {
+    await ouvrir(page, { programme: '' });
+    await expect(bouton(page, TEXTES.simulateurTousCapteurs)).toBeVisible();
+    const carte = page.getByRole('group', { name: TEXTES.simulateurCarte });
+    await carte.focus();
+    await expect(page.locator('.simu-clavier')).toBeVisible();
+    const haut = await page.evaluate(() => document.scrollingElement.scrollTop);
+    await page.keyboard.down('a');
+    await page.keyboard.down('B');
+    await tenu(page, A);
+    await tenu(page, B);
+    await page.keyboard.up('a');
+    await libre(page, A);
+    await tenu(page, B);
+    await page.keyboard.up('B');
+    await libre(page, B);
+    for (const [touche, nom] of [
+      [' ', TEXTES.simulateurBoutons.MENU],
+      ['ArrowUp', UP],
+      ['ArrowDown', TEXTES.simulateurBoutons.DOWN],
+      ['ArrowLeft', TEXTES.simulateurBoutons.LEFT],
+      ['ArrowRight', TEXTES.simulateurBoutons.RIGHT],
+    ]) {
+      await page.keyboard.down(touche === ' ' ? 'Space' : touche);
+      await tenu(page, nom);
+      await page.keyboard.up(touche === ' ' ? 'Space' : touche);
+      await libre(page, nom);
+    }
+    expect(await page.evaluate(() => document.scrollingElement.scrollTop)).toBe(haut);
+    await expect(carte).toBeFocused();
+
+    // On a button, Space presses that one; the letters still work.
+    await bouton(page, A).focus();
+    await page.keyboard.down('Space');
+    await tenu(page, A);
+    await libre(page, TEXTES.simulateurBoutons.MENU);
+    await page.keyboard.down('b');
+    await tenu(page, B);
+    await page.keyboard.up('Space');
+    await page.keyboard.up('b');
+    await libre(page, A);
+    await libre(page, B);
+
+    // A shortcut is not a press; leaving the board releases.
+    await carte.focus();
+    await page.keyboard.press('Control+b');
+    await libre(page, B);
+    await carte.focus();
+    await page.keyboard.down('a');
+    await tenu(page, A);
+    await bouton(page, TEXTES.simulateurTousCapteurs).focus();
+    await libre(page, A);
+    await page.keyboard.up('a');
+  });
+
   test('released with the key, whatever the other keys, and with the window', async ({ page }) => {
     await ouvrir(page, { programme: '' });
     await expect(bouton(page, TEXTES.simulateurTousCapteurs)).toBeVisible();
