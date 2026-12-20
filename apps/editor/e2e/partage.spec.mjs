@@ -85,7 +85,7 @@ test('the downloaded zip opens again with Open, as a new project', async ({ page
   await bouton(page, 'Ouvrir').click();
   await liste(page).locator('input[type=file]').setInputFiles(chemin);
   await expect(liste(page)).toHaveCount(0);
-  await expect(nomProjet(page)).toHaveText('Aller-retour');
+  await expect(nomProjet(page)).toHaveText('Aller-retour (2)');
   await expect(page.getByRole('tab', { name: 'aide.py' })).toBeVisible();
   await page.getByRole('tab', { name: 'main.py' }).click();
   await expect(code(page)).toContainText('print("dans le zip")');
