@@ -17,6 +17,18 @@ const choix = (page) => liste(page).getByRole('option', { selected: true });
 const parametres = (page) => page.locator('#bulles-code .bulle-aide:has(strong)');
 const bulles = (page) => page.locator('#bulles-code .cm-tooltip:visible');
 
+// Where a bubble or the list is, once CodeMirror has placed it: first it is drawn far above the
+// page, to be measured.
+async function placeDe(cible) {
+  let place = null;
+  const haut = async () => {
+    place = await cible.boundingBox();
+    return place?.y ?? -1;
+  };
+  await expect.poll(haut).toBeGreaterThanOrEqual(0);
+  return place;
+}
+
 // CodeMirror ignores a key that comes less than 75 ms after the list: it was meant for
 // the text.
 async function presser(page, touche) {
@@ -441,7 +453,7 @@ for (const largeur of [1280, 400]) {
         'distance',
         'led',
       ]);
-      const b = await liste(page).boundingBox();
+      const b = await placeDe(liste(page));
       expect(b.x).toBeGreaterThanOrEqual(0);
       expect(b.x + b.width).toBeLessThanOrEqual(largeur);
       await presser(page, 'ArrowDown');
@@ -507,7 +519,7 @@ for (const largeur of [1280, 400]) {
       await expect(choix(page)).toHaveAccessibleName(/^Screen\s?\(\)\s?steami/);
       const module = choix(page).locator('.choix-module');
       await expect(module).toHaveText('steami');
-      const [m, l] = [await module.boundingBox(), await liste(page).boundingBox()];
+      const [l, m] = [await placeDe(liste(page)), await module.boundingBox()];
       expect(m.x + m.width).toBeLessThanOrEqual(l.x + l.width);
       expect(l.x + l.width).toBeLessThanOrEqual(largeur);
       await presser(page, 'Enter');
@@ -736,7 +748,7 @@ for (const largeur of [1280, 400]) {
       await page.keyboard.type('if geste.read() == ');
       await expect(choix(page)).toHaveAccessibleName(/^Gesture\.LEFT/);
       await expect(bulles(page)).toHaveCount(1);
-      const b = await liste(page).boundingBox();
+      const b = await placeDe(liste(page));
       expect(b.x).toBeGreaterThanOrEqual(0);
       expect(b.x + b.width).toBeLessThanOrEqual(largeur);
       await presser(page, 'ArrowDown');
@@ -835,7 +847,7 @@ test.describe('the parameters', () => {
     await expect(parametres(page).locator('strong')).toHaveText('color=GRAY');
     await expect(page.locator('.bulles-annonce')).toHaveText(TEXTES.codeParametre('color'));
     // Above the line that is being written.
-    const bulle = await parametres(page).boundingBox();
+    const bulle = await placeDe(parametres(page));
     const ligne = await derniereLigne(page).boundingBox();
     expect(bulle.y + bulle.height).toBeLessThanOrEqual(ligne.y + 1);
   });
@@ -885,7 +897,7 @@ test('hover: the signature and the sentence, under the name', async ({ page }) =
   const carte = page.locator('#bulles-code .cm-tooltip-hover');
   await expect(carte).toContainText(/tone\(frequency, duration_ms=0\).*fréquence/);
   const dessus = await nom.boundingBox();
-  const bulle = await carte.boundingBox();
+  const bulle = await placeDe(carte);
   expect(bulle.y).toBeGreaterThanOrEqual(dessus.y + dessus.height - 1);
   await page.mouse.move(5, 5);
   await expect(carte).toHaveCount(0);
