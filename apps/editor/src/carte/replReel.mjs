@@ -8,12 +8,7 @@
 // - there is no VfsLfs2: /ram is a plain folder, so its mounting is not run;
 // - a program cannot be interrupted.
 import { loadMicroPython } from '@micropython/micropython-webassembly-pyscript';
-import { creerRepl } from '@steamicc/board-connection/repl';
-
-const CTRL_A = 1;
-const CTRL_D = 4;
-const CTRL_E = 5;
-const REFUS_RAW_PASTE = [0x52, 0];
+import { creerPont } from './pont.mjs';
 
 // What the engine does in its own way, put back as on the board: the numbers of the
 // errors that the scripts can meet (Emscripten has its own) and binascii, which is in
@@ -65,79 +60,24 @@ _preparer_essai()
 del _preparer_essai
 `;
 
-// fichiers: { path: text or bytes }, whose folders are made.
+// fichiers: { path, from /flash or whole: text or bytes }, whose folders are made.
 export async function ouvrirCarteReelle({ fichiers = {} } = {}) {
-  let sortie = [];
-  const garder = (octets) => sortie.push(...octets);
-  const mp = await loadMicroPython({ linebuffer: false, stdout: garder, stderr: garder });
+  const pont = creerPont((octet) => mp.replProcessChar(octet));
+  const { emettre } = pont;
+  const mp = await loadMicroPython({ linebuffer: false, stdout: emettre, stderr: emettre });
   const { FS } = mp;
   for (const dossier of ['/flash', '/ram', '/lib']) FS.mkdir(dossier);
-  for (const [chemin, contenu] of Object.entries(fichiers)) {
+  for (const [nom, contenu] of Object.entries(fichiers)) {
+    const chemin = nom.startsWith('/') ? nom : `/flash/${nom}`;
     FS.mkdirTree(chemin.slice(0, chemin.lastIndexOf('/')));
     FS.writeFile(chemin, contenu);
   }
   mp.runPython(PREPARATION);
   mp.replInit();
 
-  const commandes = [];
-  let ligne = [];
-  let brut = false;
-
-  // One byte for the board, as the port gives it.
-  function traiter(octet) {
-    if (brut && ligne.length === 0 && octet === CTRL_E) {
-      ligne.push(octet);
-      return;
-    }
-    if (ligne[0] === CTRL_E) {
-      ligne.push(octet);
-      if (ligne.length < 3) return;
-      ligne = [];
-      garder(REFUS_RAW_PASTE);
-      return;
-    }
-    if (octet === CTRL_A) brut = true;
-    else if (octet === 2) brut = false;
-    if (brut && octet === CTRL_D) {
-      commandes.push(new TextDecoder().decode(Uint8Array.from(ligne)));
-      ligne = [];
-    } else if (octet < 5) ligne = [];
-    else if (brut) ligne.push(octet);
-    mp.replProcessChar(octet);
-  }
-
   return {
-    // The code of every command that was run.
-    commandes,
-    // A connection to the board. couperAvant: the board is unplugged when the command of
-    // this rank (from 0) is about to run.
-    brancher({ couperAvant = Infinity, ...options } = {}) {
-      const ecouteurs = new Set();
-      const debut = commandes.length;
-      let branchee = true;
-      return creerRepl({
-        ecouter(fn) {
-          ecouteurs.add(fn);
-          return () => ecouteurs.delete(fn);
-        },
-        async ecrire(octets) {
-          for (const octet of octets) {
-            const lance = brut && octet === CTRL_D;
-            if (lance && commandes.length - debut === couperAvant) branchee = false;
-            if (!branchee) throw new Error('unplugged');
-            traiter(octet);
-          }
-          if (!sortie.length) return;
-          const recu = Uint8Array.from(sortie);
-          sortie = [];
-          setImmediate(() => {
-            for (const fn of [...ecouteurs]) fn(recu);
-          });
-        },
-        attendre: () => new Promise((resoudre) => setImmediate(resoudre)),
-        ...options,
-      });
-    },
+    commandes: pont.commandes,
+    brancher: pont.brancher,
     // What /flash holds: { path from /flash: bytes }, the folders with null.
     contenu(dossier = '/flash') {
       const trouve = {};

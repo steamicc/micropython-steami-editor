@@ -330,7 +330,7 @@ test('the list of the files, when it is known, gets the new folder before the pr
   assert.equal(session.etat.flash ?? null, null); // never read: not read now either
   assert.ok(!repl.journal.includes('lister'));
 
-  repl.bibliotheques.clear();
+  repl.vider();
   session.retenir({ flash: { liste: [], aJour: true } });
   await essayerProjet(JACDAC, dependances);
   assert.deepEqual(
