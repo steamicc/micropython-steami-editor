@@ -29,7 +29,8 @@ const SOURCES = {
   '/lib/steami_screen/gc9a01.py': `import micropython\n\n\n${VIPER}`,
   '/lib/gc9a01/device.py': `import micropython\n\n\n${VIPER}\n\nclass GC9A01(object):\n    def show_rows(self, y: int, h: int) -> None:\n        pass\n`,
   '/lib/asyncio/core.py':
-    'from time import ticks_ms as ticks, ticks_diff, ticks_add\n\n\nclass IOQueue:\n' +
+    'from time import ticks_ms as ticks, ticks_diff, ticks_add\n' +
+    'try:\n    from _asyncio import TaskQueue, Task\nexcept:\n    from .task import TaskQueue, Task\n\n\nclass IOQueue:\n' +
     '    def wait_io_event(self, dt):\n        for s, ev in self.poller.ipoll(dt):\n            pass\n',
 };
 

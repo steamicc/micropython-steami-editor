@@ -54,6 +54,21 @@ def attendre(ms):
             return
 
 
+# A stream written in Python may become ready with the time only.
+_PAS_FLUX = 20
+
+
+def attendre_flux(sondeur, ms):
+    """sondeur.poll(ms), callbacks included; the processor rests. ms < 0: no limit."""
+    fin = float("inf") if ms < 0 else _maintenant() + ms
+    while True:
+        synchroniser()
+        prets = sondeur.poll(0)
+        if prets or _maintenant() >= fin:
+            return prets
+        _dormir(min(fin, _maintenant() + _PAS_FLUX))
+
+
 def _saisie(*args):
     from steami._simulateur import non_simule
 

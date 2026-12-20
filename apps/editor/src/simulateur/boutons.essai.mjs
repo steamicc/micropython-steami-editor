@@ -270,3 +270,36 @@ print('reveil')
   await banc.attendreTexte('reveil\n');
   await banc.arreter();
 });
+
+test('asyncio waits at rest for a flag that a button sets', async () => {
+  const banc = await lancerDansWorker(`import asyncio
+from machine import Pin
+drapeau = asyncio.ThreadSafeFlag()
+Pin('A_BUTTON', Pin.IN, Pin.PULL_UP).irq(lambda p: drapeau.set(), Pin.IRQ_FALLING)
+
+async def main():
+    print('pret')
+    for i in range(3):
+        await drapeau.wait()
+        print('appui', i)
+    try:
+        await asyncio.wait_for_ms(drapeau.wait(), 1000)
+    except asyncio.TimeoutError:
+        print('delai')
+
+asyncio.run(main())
+`);
+  await banc.attendreTexte('pret\n');
+  const debut = process.cpuUsage();
+  for (let i = 0; i < 3; i++) {
+    await pause(50);
+    await taper(banc.page, 'A');
+    await banc.attendreTexte(`appui ${i}\n`);
+  }
+  assert.deepEqual(await banc.attendreFin(), { type: 'fin', raison: 'normale' });
+  const { user, system } = process.cpuUsage(debut);
+  assert.ok(banc.texte.endsWith('delai\n'), banc.texte);
+  // Of more than 1200 ms.
+  assert.ok((user + system) / 1000 < 300, `${(user + system) / 1000} ms of processor`);
+  await banc.arreter();
+});

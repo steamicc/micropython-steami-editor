@@ -215,6 +215,25 @@ asyncio.run(main())
   assert.ok(ms < 100, `${ms} ms of processor`);
 });
 
+test('a task starts at once, however long ago the engine was loaded', async () => {
+  const programme = `import asyncio
+from time import ticks_ms, ticks_diff
+
+async def tache():
+    print(ticks_diff(ticks_ms(), debut) < 400)
+
+async def main():
+    asyncio.create_task(tache())
+    await asyncio.sleep_ms(1200)
+
+debut = ticks_ms()
+asyncio.run(main())
+`;
+  const attendre = () => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 800);
+  const { texte } = await lancer(programme, { pret: attendre });
+  assert.deepEqual(lignes(texte), ['True']);
+});
+
 test('a periodic timer calls back during a wait, at its own times', async () => {
   const { texte, fin } = await lancer(`from machine import Timer
 from time import sleep_ms, ticks_ms, ticks_diff
