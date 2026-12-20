@@ -78,6 +78,9 @@ npm run build -w apps/editor    # production build in apps/editor/dist
   `micropython-steami-lib`, with a closed list of changes. It fails when the library no longer looks
   as the list expects. `SIMULATEUR_LIB=<zip>` gives local sources for a trial; it is refused when
   `CI` is set.
+  `npm run test:simulateur` runs programs on them, in the simulated board of
+  `apps/editor/src/simulateur/`. It needs that folder, which must be built again after each change
+  in `src/simulateur/python/`.
 - **DAP.js**: the WebUSB DAPLink library is vendored in `apps/editor/public/vendor/` (see License).
 - **Deployment**: `.github/workflows/deploy.yml` builds and publishes the site. It runs after each
   new `editor-vX.Y.Z` or `board-connection-vX.Y.Z` release (dispatched by `release.yml`, once per
