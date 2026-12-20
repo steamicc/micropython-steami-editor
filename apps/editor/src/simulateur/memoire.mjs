@@ -1,6 +1,7 @@
 // The memory that the page and the engine share: one SharedArrayBuffer, whose
 // layout is known here only. The page holds creerMemoire(); the worker builds
-// coteMoteur() from the buffer that it receives.
+// coteMoteur() from the buffer that it receives. Nothing is allocated on import: a page
+// that is not isolated has no SharedArrayBuffer, and imports this file too.
 
 // Signal: grows each time the page has something for an engine that waits.
 const SIGNAL = 0;
@@ -33,8 +34,6 @@ const DEBUT_REGLAGES = 8 * Math.ceil((4 * NB_ENTIERS) / 8);
 const DEBUT_HEURES = DEBUT_REGLAGES + 8 * CAPTEURS.length;
 const DEBUT_IMAGE = DEBUT_HEURES + 8 * PLACES;
 const TAILLE = DEBUT_IMAGE + TAILLE_IMAGE;
-
-const sansSignal = new Int32Array(new SharedArrayBuffer(4));
 
 // Beyond this output not yet displayed, the program waits for the page.
 export const LIMITE_NON_AFFICHE = 256 * 1024;
@@ -158,6 +157,7 @@ export function creerMemoire({ horloge = horlogeCommune } = {}) {
 // The side of the engine, in a thread that may wait.
 export function coteMoteur(tampon, { horloge = horlogeCommune } = {}) {
   const { entiers, reglages, heures, image } = vuesDe(tampon);
+  const sansSignal = new Int32Array(new SharedArrayBuffer(4));
   let envoyes = Atomics.load(entiers, AFFICHES);
   let tenus = 0; // the buttons as the engine knows them
   let vu = 0; // the signal when the changes were last looked at
