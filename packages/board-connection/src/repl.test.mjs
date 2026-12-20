@@ -371,6 +371,7 @@ test('executer : délai dépassé si MicroPython ne répond pas', async () => {
   await assert.rejects(repl.executer('print(1)'), (err) => {
     assert.ok(err instanceof ErreurLecteur);
     assert.match(err.message, /ne répond pas/);
+    assert.equal(err.raison, 'sans-reponse');
     return true;
   });
   assert.equal(carte.ecouteurs, 0);
@@ -510,10 +511,11 @@ test('ecrireFichierRam : erreur de la carte et nom invalide', async () => {
   });
   const { repl } = replSur(carte);
   // Le lecteur ne peut rien y faire : le message dit à qui le signaler.
-  await assert.rejects(
-    repl.ecrireFichierRam('gros.py', 'x'),
-    /plein.*Signaler le problème sur https:\/\/github\.com\/steamicc\/micropython-steami-editor\/issues\./,
-  );
+  await assert.rejects(repl.ecrireFichierRam('gros.py', 'x'), {
+    message:
+      /plein.*Signaler le problème sur https:\/\/github\.com\/steamicc\/micropython-steami-editor\/issues\./,
+    raison: 'disque-plein',
+  });
   await assert.rejects(repl.ecrireFichierRam('../main.py', 'x'), ErreurLecteur);
   await assert.rejects(repl.ecrireFichierRam("a'b.py", 'x'), ErreurLecteur);
 });
@@ -924,6 +926,7 @@ test('ecrireFichier : OSError 28 → mémoire de la carte pleine, fichier tempor
     assert.ok(err instanceof ErreurLecteur);
     assert.match(err.message, /mémoire de la carte est pleine/);
     assert.equal(err.message, TEXTE_FLASH_PLEINE);
+    assert.equal(err.raison, 'flash-pleine');
     return true;
   });
   assert.ok(carte.journal.codes.at(-1).includes("os.remove('/flash/main.py.steami-tmp')"));

@@ -27,7 +27,6 @@
 // - abandon() true (the screen was left): the run stops at the next step,
 //   the board « inachevée ».
 import { decisionFus } from '@steamicc/board-connection/pile-radio-logique';
-import { textesPile } from '@steamicc/board-connection/pile-radio';
 import { decisionRadio, lireRadio } from '@steamicc/board-connection/radio-repl';
 import {
   decisionFirmware,
@@ -426,9 +425,9 @@ async function faireBilan(deps, delais, ligne) {
   return { daplink, micropython, pile };
 }
 
-// The texts of the parcours with the words of this screen: the one of a board
-// lost before anything was erased (DELETE not sent).
-const CARTE_PERDUE_PILE = textesPile(TEXTES.libellesPile).TEXTE_CARTE_PERDUE_PILE;
+// The reasons of the parcours for a board that left before DELETE, the radio stack
+// untouched. 'transfert': a command failed before the board was known to be gone.
+const PERDUE_AVANT = new Set(['carte-perdue', 'connexion', 'transfert']);
 
 // The texts of the package keep the straight apostrophes of the wiki; the
 // editor shows its own (between two letters only).
@@ -458,8 +457,9 @@ async function installerPile(deps, pileLue = () => {}) {
     if (etat.encart?.type === 'daplink') parcoursPile.confirmer('annuler');
   });
   let fin;
+  let cause;
   try {
-    ({ fin } = await parcoursPile.verifier(ID_PREPARER, {
+    ({ fin, raison: cause } = await parcoursPile.verifier(ID_PREPARER, {
       ...deps.depsPile,
       carte,
       automatique: true,
@@ -486,13 +486,7 @@ async function installerPile(deps, pileLue = () => {}) {
       operateur,
     };
   }
-  // The board left before DELETE: the parcours says so with its own text (or
-  // the error of the connection), never with one of « peut-être effacée ».
-  if (
-    !carte.etat.connectee &&
-    etat.erreur &&
-    (etat.erreur === CARTE_PERDUE_PILE || etat.erreur === carte.etat.erreur)
-  ) {
+  if (!carte.etat.connectee && PERDUE_AVANT.has(cause)) {
     return { perdue: true, version: null, operateur };
   }
   // 'occupe': refused before anything, its state is the one of the last run.

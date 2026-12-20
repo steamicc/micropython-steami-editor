@@ -102,6 +102,29 @@ test('no board chosen: the message says so, and Essayer can be used again', asyn
   await expect(bouton(page, 'Essayer')).toBeFocused();
 });
 
+test('access refused by the system: the message comes with the link to the udev rule', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'usb', {
+      configurable: true,
+      value: {
+        getDevices: async () => [],
+        requestDevice: async () => {
+          throw new DOMException('Access denied.', 'SecurityError');
+        },
+        addEventListener: () => {},
+      },
+    });
+  });
+  await ouvrir(page);
+  const lien = page.getByRole('link', { name: TEXTES.reglesUdev });
+  await expect(lien).toHaveCount(0);
+  await bouton(page, 'Essayer').click();
+  await expect(page.getByText(/^Accès à la carte refusé par le système\./)).toBeVisible();
+  await expect(lien).toBeVisible();
+});
+
 test('the output stays when the console is hidden then shown', async ({ page }) => {
   await installerFausseCarte(page);
   await ouvrir(page);

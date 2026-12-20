@@ -40,6 +40,7 @@ import {
   TEXTE_ACCES_REFUSE,
   messageErreur,
   messageFrancais,
+  raisonErreur,
 } from './carte-logique.mjs';
 
 // Délais (ms) :
@@ -235,10 +236,10 @@ export async function chargerEpingles(urls, recuperer = fetch) {
   try {
     version = (await lireJson(urls.micropython, recuperer))?.version;
   } catch {
-    throw new ErreurLecteur(TEXTE_EPINGLAGE_ILLISIBLE);
+    throw new ErreurLecteur(TEXTE_EPINGLAGE_ILLISIBLE, 'epinglage-illisible');
   }
   if (typeof version !== 'string' || !/^v\d+\.\d+\.\d+$/.test(version)) {
-    throw new ErreurLecteur(TEXTE_EPINGLAGE_ILLISIBLE);
+    throw new ErreurLecteur(TEXTE_EPINGLAGE_ILLISIBLE, 'epinglage-illisible');
   }
   let daplink = null;
   try {
@@ -582,13 +583,14 @@ async function remettreAZero(repl, session, changer) {
   return ok;
 }
 
-// Lance un bloc : étapes 0 à 5. Renvoie { fin } :
+// Lance un bloc : étapes 0 à 5. Renvoie { fin, raison } :
 // 'occupe' (un autre essai se prépare, ou la vérification de la pile radio
-// tient la carte : dependances.pileOccupee()), 'annule', 'connexion', 'reset',
+// tient la carte : dependances.pileOccupee()), 'annule', 'connexion'
+// (la raison est dans carte.etat.raison), 'reset',
 // 'daplink' (étapes de mise à jour affichées), 'occupee' (carte tenue),
 // 'prise' (une autre action a pris la carte pendant le lancement : plus rien
 // n'est envoyé), 'installation' (flash raté ou MicroPython muet ensuite), 'deconnectee'
-// (carte partie avant d'agir dessus), 'erreur',
+// (carte partie avant d'agir dessus), 'erreur' (avec sa raison : raisonErreur),
 // 'erreur-python' (traceback), 'arrete', 'abandonne' (essai remplacé, ou
 // terminé parce que son bloc a quitté la page), 'lance'.
 //
@@ -869,7 +871,7 @@ export async function essayer(
     // l'autre bloc affichent la suite, pas de message d'erreur.
     if (stoppe()) return { fin: 'arrete' };
     changer({ etape: 'fini', erreur: traduireMessageCarte(messageFrancais(err, 'ecriture')) });
-    return { fin: 'erreur' };
+    return { fin: 'erreur', raison: raisonErreur(err) };
   } finally {
     guetConnexion?.fermer();
   }

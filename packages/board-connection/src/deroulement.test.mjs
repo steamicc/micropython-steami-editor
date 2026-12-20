@@ -666,11 +666,11 @@ test('erreur de la carte en cours de route : message du bouton MicroPython', asy
   const { dependances, session } = preparer();
   dependances.creerRepl = () => ({
     async interrompre() {
-      throw new ErreurLecteur(MESSAGE_SANS_CARTE);
+      throw new ErreurLecteur(MESSAGE_SANS_CARTE, 'sans-carte');
     },
   });
   const r = await essayer(BLOC, dependances);
-  assert.equal(r.fin, 'erreur');
+  assert.deepEqual(r, { fin: 'erreur', raison: 'sans-carte' });
   assert.equal(session.etat.erreur, TEXTE_CARTE_PERDUE);
 });
 
@@ -1503,7 +1503,7 @@ test('bibliothèques, hors ligne : message en français, rien d’écrit, progra
     throw new TypeError('Failed to fetch');
   };
   const r = await essayer({ ...BLOC, dependances: [jacdac] }, dependances);
-  assert.equal(r.fin, 'erreur');
+  assert.deepEqual(r, { fin: 'erreur', raison: 'telechargement' });
   assert.match(session.etat.erreur, /^Impossible de télécharger la bibliothèque jacdac :/);
   assert.equal(journal.at(-1), EMPREINTES);
 });

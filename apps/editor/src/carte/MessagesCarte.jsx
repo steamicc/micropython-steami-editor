@@ -1,9 +1,5 @@
 import { affichageProgression } from '@steamicc/board-connection/carte-logique';
-import {
-  TEXTE_ACCES_REFUSE_MICROPYTHON,
-  erreurCarteAffichee,
-  messageSession,
-} from '@steamicc/board-connection/deroulement';
+import { erreurCarteAffichee, messageSession } from '@steamicc/board-connection/deroulement';
 import { TEXTES } from '../textes/fr.mjs';
 import { ID_EDITEUR, adapterTexte, avertissementFirmware } from './essai.mjs';
 import { useAvertissementsCarte } from './useCarte.js';
@@ -102,7 +98,7 @@ export function MessagesCarte({ etatCarte, etatSession, onMontrer, children }) {
         {etatSession.installationCoupee && (
           <p className="message-carte message-carte-erreur">{TEXTES.installationCoupee}</p>
         )}
-        {brute === TEXTE_ACCES_REFUSE_MICROPYTHON && (
+        {brute && etatCarte.raison === 'acces-refuse' && (
           <p className="message-carte">
             <a href={URL_REGLES_UDEV} target="_blank" rel="noopener noreferrer">
               {TEXTES.reglesUdev}

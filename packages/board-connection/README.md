@@ -30,6 +30,44 @@ DAP.js is not bundled: the page must serve `dap.umd.js` itself, by default at
 `/vendor/dapjs-2.3.0/dap.umd.js`. Another URL can be given as the optional second argument of
 `carte.connecter(id, urlDapjs)`.
 
+## Reason codes
+
+A French text says what went wrong; a code beside it says which case it is. Act on the code, never on
+the words of the text, which may change.
+
+- `carte.etat.raison`, beside `carte.etat.erreur` (`null` together);
+- `raison` of an `ErreurLecteur`, and `raisonErreur(err)` (module `carte-logique`) for any error;
+- `essayer(...)` gives `{ fin, raison }`: `raison` comes with `fin: 'erreur'` only, the other ends say
+  their cause themselves. `carte.etat.raison` has the detail for `connexion`, and for
+  `installation` when the flash itself failed (`null` when MicroPython stays silent after it);
+- the same for `verifier(...)` of the radio stack.
+
+| Code                           | Cause                                                       |
+| ------------------------------ | ----------------------------------------------------------- |
+| `aucun-choix`                  | No board chosen in the browser's window.                    |
+| `usb-interdit`                 | The page is in a frame where USB is forbidden.              |
+| `acces-refuse`                 | The system refuses the access (Linux: the udev rule).       |
+| `deja-utilisee`                | Another tab or program holds the board.                     |
+| `sans-carte`, `debranchee`     | No board connected, board unplugged.                        |
+| `transfert`                    | A USB transfer failed: unplugged, or held by another tab.   |
+| `flash-en-cours`               | A program or a firmware is being written.                   |
+| `dapjs-introuvable`            | DAP.js could not be loaded.                                 |
+| `daplink-decale`               | The DAPLink does not answer in order.                       |
+| `telechargement`, `empreinte`  | A file could not be downloaded, or is not the expected one. |
+| `sans-reponse`                 | MicroPython does not answer.                                |
+| `flash-pleine`, `disque-plein` | `/flash`, or the RAM disk of the extra files, is full.      |
+| `epinglage-illisible`          | The pinned versions could not be read.                      |
+| `autre`                        | Anything else.                                              |
+
+The radio stack sequence adds `carte-perdue` (the board left before `DELETE`: the radio stack is
+untouched), `connexion` and `echec-operateur` (the board could not be connected, or the operator not
+written: see `carte.etat.raison`), `micropython-occupe`, `operateur-muet`, `installation-interrompue`
+(after `DELETE`: the stack may be erased) and `installation-ratee` (the FUS or the read-back says so).
+
+The same unplugged board can give `debranchee`, `sans-carte`, `transfert` or, in the radio stack
+sequence, `carte-perdue`: it depends on which command notices first. Treat them alike, and look at
+`carte.etat.connectee`.
+
 ## Board files
 
 `creerRepl(...)` (module `repl`) also reads and writes the files of the board's `/flash` file

@@ -24,11 +24,13 @@ async function telecharger({ nom, sha256, lire, bibliotheque }) {
   } catch {
     throw new ErreurLecteur(
       `Impossible de télécharger la bibliothèque ${bibliotheque} : vérifier la connexion à Internet, puis réessayer.`,
+      'telechargement',
     );
   }
   if ((await sha256Hex(contenu)) !== sha256) {
     throw new ErreurLecteur(
       `Le fichier ${nom} de la bibliothèque ${bibliotheque} n'est pas celui attendu : recharger la page, puis réessayer.`,
+      'empreinte',
     );
   }
   return { nom, contenu };

@@ -36,6 +36,7 @@ import {
   messageFrancais,
   peutDeconnecter,
   peutLiberer,
+  raisonErreur,
   progressionChangee,
   telechargerFirmware,
 } from './carte-logique.mjs';
@@ -73,6 +74,8 @@ export const ETAT_INITIAL = Object.freeze({
   programmeActif: null,
   lignes: [],
   erreur: null,
+  // Code de cette erreur (raisonErreur), null sans erreur.
+  raison: null,
   // Avancement du flash, de 0 à 1 ; null hors téléversement.
   progression: null,
   // Nombre de signaux d'activité série depuis le démarrage du programme :
@@ -148,7 +151,7 @@ function chargerDapjs(src) {
       script.onerror = () => {
         promesseDapjs = null; // permet de réessayer
         script.remove();
-        reject(new ErreurLecteur(MESSAGE_DAPJS_INTROUVABLE));
+        reject(new ErreurLecteur(MESSAGE_DAPJS_INTROUVABLE, 'dapjs-introuvable'));
       };
       document.head.append(script);
     });
@@ -190,10 +193,10 @@ function nouvellePerte() {
 // quand son tour vient.
 function executer(courant, commande) {
   if (!courant || dap !== courant) {
-    return Promise.reject(new ErreurLecteur(MESSAGE_SANS_CARTE));
+    return Promise.reject(new ErreurLecteur(MESSAGE_SANS_CARTE, 'sans-carte'));
   }
   const resultat = file.then(() => {
-    if (dap !== courant) throw new ErreurLecteur(MESSAGE_SANS_CARTE);
+    if (dap !== courant) throw new ErreurLecteur(MESSAGE_SANS_CARTE, 'sans-carte');
     return commande();
   });
   file = resultat.then(
@@ -214,7 +217,7 @@ function executerSansAttendre(courant, commande) {
 
 // La carte n'est plus utilisable (débranchée, lecture série en erreur) : on
 // repasse à « non connectée », sauf si une autre connexion a déjà pris le relais.
-function perdre(courant, message) {
+function perdre(courant, message, raison) {
   if (dap !== courant) return;
   const appareil = peripherique;
   dap = null;
@@ -223,12 +226,12 @@ function perdre(courant, message) {
   // arreterBoucle() ne rejette jamais.
   if (boucle) void arreterBoucle(boucle);
   boucle = null;
-  perte?.rejeter(new ErreurLecteur(message));
+  perte?.rejeter(new ErreurLecteur(message, raison));
   perte = null;
   // fermer() ne rejette jamais.
   void suivreLiberation(fermer(courant, appareil));
   oublierActivite();
-  changer({ connectee: false, erreur: message, activite: 0 });
+  changer({ connectee: false, erreur: message, raison, activite: 0 });
 }
 
 // Octets reçus de la carte : voyant d'activité, console (texte décodé en
@@ -278,7 +281,7 @@ function demarrerSerie() {
         else await pause(lecture);
       }
     } catch (err) {
-      if (!lecture.arret) perdre(courant, messageFrancais(err, 'console'));
+      if (!lecture.arret) perdre(courant, messageFrancais(err, 'console'), raisonErreur(err));
     }
   })();
   boucle = lecture;
@@ -305,7 +308,7 @@ function ecouterDeconnexion() {
   ecouteDeconnexion = true;
   navigator.usb.addEventListener('disconnect', (evenement) => {
     if (dap && evenement.device === peripherique) {
-      perdre(dap, MESSAGE_DEBRANCHEE);
+      perdre(dap, MESSAGE_DEBRANCHEE, 'debranchee');
       return;
     }
     // Carte débranchée pendant une lecture série : l'erreur de transfert
@@ -314,7 +317,7 @@ function ecouterDeconnexion() {
     // remplace, sauf si le lecteur a déjà relancé une connexion.
     if (!dap && evenement.device === appareilPerdu && !etat.connexion) {
       appareilPerdu = null;
-      changer({ erreur: MESSAGE_DEBRANCHEE });
+      changer({ erreur: MESSAGE_DEBRANCHEE, raison: 'debranchee' });
     }
   });
 }
@@ -331,7 +334,7 @@ async function relacher() {
   dap = null;
   peripherique = null;
   boucle = null;
-  perte?.rejeter(new ErreurLecteur(MESSAGE_SANS_CARTE));
+  perte?.rejeter(new ErreurLecteur(MESSAGE_SANS_CARTE, 'sans-carte'));
   perte = null;
   tampon.vider();
   oublierActivite();
@@ -424,7 +427,7 @@ async function connecter(id, urlDapjs = URL_DAPJS) {
     // Pas resynchronisé : DAP.js échouerait sur une réponse décalée, avec un
     // message brut (« Bad response for 8 -> 0 », issue #88).
     const { synchronisee } = await resynchroniser(new window.DAPjs.WebUSB(appareil));
-    if (!synchronisee) throw new ErreurLecteur(MESSAGE_DAPLINK_DECALE);
+    if (!synchronisee) throw new ErreurLecteur(MESSAGE_DAPLINK_DECALE, 'daplink-decale');
     nouvelle = new window.DAPjs.DAPLink(new window.DAPjs.WebUSB(appareil));
     const connexion = nouvelle;
     // DAP.js émet l'avancement du flash (de 0 à 1) après chaque paquet, puis
@@ -446,7 +449,11 @@ async function connecter(id, urlDapjs = URL_DAPJS) {
     // Connexion à moitié ouverte : la refermer, sinon l'interface reste prise
     // et la tentative suivante croit la carte utilisée par un autre onglet.
     if (nouvelle) await fermer(nouvelle, appareil);
-    changer({ connectee: false, erreur: messageFrancais(err, 'connexion') });
+    changer({
+      connectee: false,
+      erreur: messageFrancais(err, 'connexion'),
+      raison: raisonErreur(err),
+    });
   } finally {
     apresOperation({ connexion: false });
   }
@@ -467,7 +474,7 @@ async function flasher(id, obtenirDonnees) {
   if (!dap || etat.occupee) return false;
   const courant = dap;
   let reussi = false;
-  changer({ occupee: true, erreur: null, dernierClic: id });
+  changer({ occupee: true, erreur: null, raison: null, dernierClic: id });
   try {
     const donnees = await obtenirDonnees();
     // Carte perdue pendant le téléchargement : perdre() a posé le message,
@@ -489,7 +496,8 @@ async function flasher(id, obtenirDonnees) {
     }
   } catch (err) {
     // Carte débranchée entre-temps : perdre() a déjà posé le message.
-    if (dap === courant) changer({ erreur: messageFrancais(err, 'televersement') });
+    if (dap === courant)
+      changer({ erreur: messageFrancais(err, 'televersement'), raison: raisonErreur(err) });
   } finally {
     if (dap === courant && !boucle) demarrerSerie();
     // Réussi ou non, la barre de progression disparaît.
@@ -534,15 +542,15 @@ async function ecrireSerie(octets) {
         courant.serialWrite(String.fromCharCode(...paquet)),
       );
     } catch (err) {
-      throw new ErreurLecteur(messageFrancais(err, 'ecriture'));
+      throw new ErreurLecteur(messageFrancais(err, 'ecriture'), raisonErreur(err));
     }
   }
 }
 
 // La carte peut-elle recevoir une écriture série (avant chaque paquet) ?
 function verifierEcriture(courant) {
-  if (!courant || dap !== courant) throw new ErreurLecteur(MESSAGE_SANS_CARTE);
-  if (flashEnCours) throw new ErreurLecteur(MESSAGE_FLASH_EN_COURS);
+  if (!courant || dap !== courant) throw new ErreurLecteur(MESSAGE_SANS_CARTE, 'sans-carte');
+  if (flashEnCours) throw new ErreurLecteur(MESSAGE_FLASH_EN_COURS, 'flash-en-cours');
 }
 
 // fn(octets: Uint8Array) reçoit les octets bruts de la carte, tant que la
@@ -577,12 +585,12 @@ async function lireVersionDaplink() {
 // français sans carte, pendant un flash ou en cas d'échec.
 async function redemarrer() {
   const courant = dap;
-  if (!courant) throw new ErreurLecteur(MESSAGE_SANS_CARTE);
-  if (flashEnCours) throw new ErreurLecteur(MESSAGE_FLASH_EN_COURS);
+  if (!courant) throw new ErreurLecteur(MESSAGE_SANS_CARTE, 'sans-carte');
+  if (flashEnCours) throw new ErreurLecteur(MESSAGE_FLASH_EN_COURS, 'flash-en-cours');
   try {
     await executerSansAttendre(courant, () => courant.reset());
   } catch (err) {
-    throw new ErreurLecteur(messageFrancais(err, 'redemarrage'));
+    throw new ErreurLecteur(messageFrancais(err, 'redemarrage'), raisonErreur(err));
   }
 }
 

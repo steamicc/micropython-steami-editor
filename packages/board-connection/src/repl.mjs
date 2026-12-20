@@ -129,7 +129,11 @@ export function estBanniereMicroPython(texte) {
 }
 
 // Délai dépassé en attendant la carte.
-export class ErreurDelai extends ErreurLecteur {}
+export class ErreurDelai extends ErreurLecteur {
+  constructor(message) {
+    super(message, 'sans-reponse');
+  }
+}
 
 // L'opération a été arrêtée par arreter().
 export class ArretDemande extends Error {
@@ -724,14 +728,15 @@ export function creerRepl({
       const ligne = derniereLigne(erreur);
       const impossible = /^[aeéiou]/i.test(quoi) ? `Impossible d'${quoi}` : `Impossible de ${quoi}`;
       if (refusPlein && /OSError: (13|\[Errno 13\])(?!\d)/.test(ligne)) {
-        throw new ErreurLecteur(plein);
+        throw new ErreurLecteur(plein, 'flash-pleine');
       }
       // Le lecteur n'y peut rien (bloc trop gros pour le disque en RAM,
       // commande du paquet refusée) : le message dit à qui le signaler.
       if (/OSError: (28|\[Errno 28\])/.test(ligne)) {
-        if (plein) throw new ErreurLecteur(plein);
+        if (plein) throw new ErreurLecteur(plein, 'flash-pleine');
         throw new ErreurLecteur(
           `${impossible} : le disque en RAM de la carte est plein (${BLOCS_RAM / 2} ko). ${SIGNALER}`,
+          'disque-plein',
         );
       }
       if (/OSError: (2|\[Errno 2\])(?!\d)/.test(ligne)) {

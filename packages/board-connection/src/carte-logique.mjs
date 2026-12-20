@@ -28,40 +28,67 @@ export const MESSAGE_DEBRANCHEE =
 export const MESSAGE_DAPJS_INTROUVABLE =
   'Impossible de charger la bibliothèque de téléversement : vérifier la connexion à Internet, puis réessayer.';
 
-// Traduit les erreurs de Chrome (WebUSB et DAP.js) en français.
-export function messageErreur(err) {
+// Erreurs de Chrome (WebUSB et DAP.js) reconnues : leur raison et leur texte en
+// français ; null pour les autres.
+function reconnaitre(err) {
   const nom = err?.name || '';
   const message = err?.message || String(err);
 
   if (nom === 'NotFoundError' && /No device selected/i.test(message)) {
-    return 'Aucune carte choisie.';
+    return { raison: 'aucun-choix', erreur: 'Aucune carte choisie.' };
   }
   if (nom === 'NotFoundError' && /disconnected/i.test(message)) {
-    return 'La carte a été débranchée.';
+    return { raison: 'debranchee', erreur: 'La carte a été débranchée.' };
   }
   if (nom === 'SecurityError' && /permissions policy/i.test(message)) {
-    return "Le navigateur interdit l'USB dans cet aperçu : ouvrir la page dans un onglet du navigateur.";
+    return {
+      raison: 'usb-interdit',
+      erreur:
+        "Le navigateur interdit l'USB dans cet aperçu : ouvrir la page dans un onglet du navigateur.",
+    };
   }
-  if (nom === 'SecurityError') return TEXTE_ACCES_REFUSE;
+  if (nom === 'SecurityError') return { raison: 'acces-refuse', erreur: TEXTE_ACCES_REFUSE };
   if (nom === 'NetworkError' && /claim interface/i.test(message)) {
-    return 'La carte est déjà utilisée par un autre onglet ou un autre programme : le fermer, puis réessayer.';
+    return {
+      raison: 'deja-utilisee',
+      erreur:
+        'La carte est déjà utilisée par un autre onglet ou un autre programme : le fermer, puis réessayer.',
+    };
   }
   if (
     /transfer error|controlTransfer(In|Out)|transfer(In|Out)|device unavailable|disconnected/i.test(
       message,
     )
   ) {
-    return 'La carte a été débranchée ou elle est utilisée par un autre onglet : la rebrancher, puis réessayer.';
+    return {
+      raison: 'transfert',
+      erreur:
+        'La carte a été débranchée ou elle est utilisée par un autre onglet : la rebrancher, puis réessayer.',
+    };
   }
-  return message;
+  return null;
+}
+
+// Traduit les erreurs de Chrome (WebUSB et DAP.js) en français.
+export function messageErreur(err) {
+  return reconnaitre(err)?.erreur ?? (err?.message || String(err));
 }
 
 // Erreur dont le message est déjà en français et dit quoi faire : affichée telle quelle.
+// raison : son code (raisonErreur), pour agir selon la cause sans comparer le message.
 export class ErreurLecteur extends Error {
-  constructor(message) {
+  constructor(message, raison = 'autre') {
     super(message);
     this.name = 'ErreurLecteur';
+    this.raison = raison;
   }
+}
+
+// Raison d'une erreur : un code stable, alors que le texte peut changer. La liste
+// est dans le README ; 'autre' pour une erreur sans code.
+export function raisonErreur(err) {
+  if (err?.name === 'ErreurLecteur') return err.raison ?? 'autre';
+  return reconnaitre(err)?.raison ?? 'autre';
 }
 
 // Conseil ajouté aux erreurs de DAP.js. Avec une batterie branchée,
@@ -110,10 +137,12 @@ export async function telechargerBin(href, recuperer, { quoi, introuvable }) {
   } catch {
     throw new ErreurLecteur(
       `Impossible de télécharger ${quoi} : vérifier la connexion à Internet, puis réessayer.`,
+      'telechargement',
     );
   }
   throw new ErreurLecteur(
     `${introuvable} sur le site (erreur ${reponse.status}) : recharger la page, puis réessayer.`,
+    'telechargement',
   );
 }
 

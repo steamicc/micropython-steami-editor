@@ -361,7 +361,7 @@ describe('lectures', () => {
 
   it('index.json illisible : erreur, rien n est flashé', async () => {
     const p = preparer({ recuperer: fauxRecuperer({}) });
-    assert.deepEqual(await verifierConfirme(p), { fin: 'erreur' });
+    assert.deepEqual(await verifierConfirme(p), { fin: 'erreur', raison: 'epinglage-illisible' });
     assert.equal(p.parcours.etat.etape, 'erreur');
     assert.ok(p.parcours.etat.erreur);
     assert.ok(!p.journal.some((l) => l.startsWith('flash')));
@@ -369,14 +369,14 @@ describe('lectures', () => {
 
   it('flash de l operator raté : erreur, aucune commande envoyée', async () => {
     const p = preparer({ carte: { flash: () => false } });
-    assert.deepEqual(await verifierConfirme(p), { fin: 'erreur' });
+    assert.deepEqual(await verifierConfirme(p), { fin: 'erreur', raison: 'echec-operateur' });
     assert.deepEqual(p.journal, ['daplink', `flash ${URLS.operateur}`]);
     assert.ok(p.parcours.etat.erreur);
   });
 
   it('erreur de liaison série avant tout STATUS : pas de START', async () => {
     const p = preparer({ operateur: { version: [new ErreurDelaiOperateur('VERSION')] } });
-    assert.deepEqual(await verifierConfirme(p), { fin: 'erreur' });
+    assert.deepEqual(await verifierConfirme(p), { fin: 'erreur', raison: 'operateur-muet' });
     assert.ok(!p.journal.includes('START'));
     assert.ok(!p.journal.includes('STATUS'));
   });
@@ -659,7 +659,7 @@ describe('fins de parcours avant DELETE', () => {
     });
     const vues = [];
     p.parcours.abonner((etat) => vues.push([etat.etape, p.journal.at(-1)]));
-    assert.deepEqual(await verifierConfirme(p), { fin: 'erreur' });
+    assert.deepEqual(await verifierConfirme(p), { fin: 'erreur', raison: 'autre' });
     assert.deepEqual(p.journal.slice(-3), ['STATUS', 'VERSION', 'START']);
     // L'étape erreur n'arrive qu'après START.
     assert.deepEqual(
@@ -786,7 +786,7 @@ describe('installation', () => {
     const fin = verifierConfirme(p);
     await etape(p.parcours, 'proposition');
     p.parcours.confirmer('installer');
-    assert.deepEqual(await fin, { fin: 'erreur' });
+    assert.deepEqual(await fin, { fin: 'erreur', raison: 'installation-ratee' });
     assert.equal(p.parcours.etat.etape, 'erreur');
     assert.ok(p.parcours.etat.erreur.includes(texteErreurFus(4)));
     assert.match(p.parcours.etat.erreur, /EasyFlash/);
@@ -811,7 +811,7 @@ describe('installation', () => {
     const fin = verifierConfirme(p);
     await etape(p.parcours, 'proposition');
     p.parcours.confirmer('installer');
-    assert.deepEqual(await fin, { fin: 'erreur' });
+    assert.deepEqual(await fin, { fin: 'erreur', raison: 'installation-interrompue' });
     assert.equal(p.parcours.etat.erreur, TEXTE_PILE_PEUT_ETRE_EFFACEE);
     assert.equal(p.journal.filter((l) => l === `flash ${URLS.installation}`).length, 1);
     assert.deepEqual(apres(p.journal, `flash ${URLS.installation}`), []);
@@ -827,7 +827,7 @@ describe('installation', () => {
         p.carte.etat = { ...p.carte.etat, connectee: false };
     });
     p.parcours.confirmer('installer');
-    assert.deepEqual(await fin, { fin: 'erreur' });
+    assert.deepEqual(await fin, { fin: 'erreur', raison: 'installation-interrompue' });
     assert.equal(p.parcours.etat.erreur, TEXTE_PILE_PEUT_ETRE_EFFACEE);
     assert.deepEqual(apres(p.journal, 'UPGRADE'), []);
   });
@@ -845,7 +845,7 @@ describe('installation', () => {
       if (e.etape === 'relecture') p.carte.etat = { ...p.carte.etat, connectee: false };
     });
     p.parcours.confirmer('installer');
-    assert.deepEqual(await fin, { fin: 'erreur' });
+    assert.deepEqual(await fin, { fin: 'erreur', raison: 'installation-interrompue' });
     assert.equal(p.parcours.etat.erreur, TEXTE_PILE_PEUT_ETRE_EFFACEE);
     assert.ok(!apres(p.journal, 'DELETE').includes('START'));
   });
@@ -899,7 +899,7 @@ describe('relecture après UPGRADE', () => {
       const fin = verifierConfirme(p);
       await etape(p.parcours, 'proposition');
       p.parcours.confirmer('installer');
-      assert.deepEqual(await fin, { fin: 'erreur' });
+      assert.deepEqual(await fin, { fin: 'erreur', raison: 'installation-ratee' });
       assert.equal(p.parcours.etat.etape, 'erreur');
       assert.ok(p.parcours.etat.erreur.includes(texteErreurFus(code)));
       assert.match(p.parcours.etat.erreur, /Aucune pile radio/);
@@ -943,7 +943,7 @@ describe('relecture après UPGRADE', () => {
       const fin = verifierConfirme(p);
       await etape(p.parcours, 'proposition');
       p.parcours.confirmer('installer');
-      assert.deepEqual(await fin, { fin: 'erreur' });
+      assert.deepEqual(await fin, { fin: 'erreur', raison: 'installation-ratee' });
       const erreur = p.parcours.etat.erreur;
       assert.ok(erreur.includes(texteErreurFus(code)));
       assert.ok(erreur.includes(texteAutrePile('1.19.0', '1.20.0')));
@@ -961,7 +961,7 @@ describe('relecture après UPGRADE', () => {
       if (e.encart !== null) propositions.push(e.encart.type);
     });
     p.parcours.confirmer('installer');
-    assert.deepEqual(await fin, { fin: 'erreur' });
+    assert.deepEqual(await fin, { fin: 'erreur', raison: 'installation-ratee' });
     assert.equal(p.parcours.etat.erreur, TEXTE_PILE_ABSENTE_APRES);
     assert.deepEqual(apres(p.journal, 'UPGRADE'), ['STATUS', 'VERSION', 'START']);
     assert.equal(p.journal.filter((l) => l === 'DELETE').length, 1);
@@ -981,7 +981,7 @@ describe('relecture après UPGRADE', () => {
     const fin = verifierConfirme(p);
     await etape(p.parcours, 'proposition');
     p.parcours.confirmer('installer');
-    assert.deepEqual(await fin, { fin: 'erreur' });
+    assert.deepEqual(await fin, { fin: 'erreur', raison: 'installation-ratee' });
     assert.equal(p.parcours.etat.etape, 'erreur');
     assert.equal(p.parcours.etat.erreur, TEXTE_PILE_ABSENTE_APRES);
     assert.equal(p.parcours.etat.versions.relue, null);
@@ -1019,7 +1019,7 @@ describe('relecture après UPGRADE', () => {
     const fin = verifierConfirme(p);
     await etape(p.parcours, 'proposition');
     p.parcours.confirmer('installer');
-    assert.deepEqual(await fin, { fin: 'erreur' });
+    assert.deepEqual(await fin, { fin: 'erreur', raison: 'installation-ratee' });
     assert.match(p.parcours.etat.erreur, /16 secteurs/);
     assert.match(p.parcours.etat.erreur, /20 secteurs/);
     assert.deepEqual(apres(p.journal, 'UPGRADE'), ['STATUS', 'VERSION', 'START']);
@@ -1073,7 +1073,7 @@ describe('relecture après UPGRADE', () => {
     const fin = verifierConfirme(p);
     await etape(p.parcours, 'proposition');
     p.parcours.confirmer('installer');
-    assert.deepEqual(await fin, { fin: 'erreur' });
+    assert.deepEqual(await fin, { fin: 'erreur', raison: 'installation-ratee' });
     assert.notEqual(p.parcours.etat.erreur, TEXTE_PILE_PEUT_ETRE_EFFACEE);
     assert.match(p.parcours.etat.erreur, /1\.19\.0/);
   });
@@ -1112,7 +1112,7 @@ describe('UPGRADE sans réponse', () => {
     const fin = verifierConfirme(p);
     await etape(p.parcours, 'proposition');
     p.parcours.confirmer('installer');
-    assert.deepEqual(await fin, { fin: 'erreur' });
+    assert.deepEqual(await fin, { fin: 'erreur', raison: 'installation-ratee' });
     assert.equal(p.parcours.etat.erreur, TEXTE_PILE_ABSENTE_APRES);
     assert.match(p.parcours.etat.erreur, /EasyFlash/);
     assert.deepEqual(apres(p.journal, 'UPGRADE'), ['STATUS', 'VERSION', 'START']);
@@ -1132,7 +1132,7 @@ describe('UPGRADE sans réponse', () => {
     const fin = verifierConfirme(p);
     await etape(p.parcours, 'proposition');
     p.parcours.confirmer('installer');
-    assert.deepEqual(await fin, { fin: 'erreur' });
+    assert.deepEqual(await fin, { fin: 'erreur', raison: 'installation-ratee' });
     assert.equal(p.parcours.etat.erreur, texteAutrePile('1.19.0', '1.20.0'));
   });
 
@@ -1147,7 +1147,7 @@ describe('UPGRADE sans réponse', () => {
     const fin = verifierConfirme(p);
     await etape(p.parcours, 'proposition');
     p.parcours.confirmer('installer');
-    assert.deepEqual(await fin, { fin: 'erreur' });
+    assert.deepEqual(await fin, { fin: 'erreur', raison: 'installation-interrompue' });
     assert.equal(p.parcours.etat.erreur, TEXTE_PILE_PEUT_ETRE_ARRETEE);
     assert.deepEqual(apres(p.journal, 'UPGRADE'), ['STATUS']);
   });
@@ -1167,7 +1167,7 @@ describe('UPGRADE sans réponse', () => {
       if (e.etape === 'attente') p.carte.etat = { ...p.carte.etat, connectee: false };
     });
     p.parcours.confirmer('installer');
-    assert.deepEqual(await fin, { fin: 'erreur' });
+    assert.deepEqual(await fin, { fin: 'erreur', raison: 'installation-interrompue' });
     assert.equal(p.parcours.etat.erreur, TEXTE_PILE_PEUT_ETRE_EFFACEE);
     assert.deepEqual(apres(p.journal, 'UPGRADE'), []);
   });
@@ -1182,7 +1182,7 @@ describe('UPGRADE sans réponse', () => {
     const fin = verifierConfirme(p);
     await etape(p.parcours, 'proposition');
     p.parcours.confirmer('installer');
-    assert.deepEqual(await fin, { fin: 'erreur' });
+    assert.deepEqual(await fin, { fin: 'erreur', raison: 'installation-interrompue' });
     assert.equal(p.parcours.etat.erreur, TEXTE_PILE_PEUT_ETRE_EFFACEE);
     assert.deepEqual(apres(p.journal, 'UPGRADE'), ['STATUS', 'VERSION', 'START']);
   });
@@ -1198,7 +1198,7 @@ describe('UPGRADE sans réponse', () => {
     const fin = verifierConfirme(p);
     await etape(p.parcours, 'proposition');
     p.parcours.confirmer('installer');
-    assert.deepEqual(await fin, { fin: 'erreur' });
+    assert.deepEqual(await fin, { fin: 'erreur', raison: 'installation-interrompue' });
     assert.equal(p.parcours.etat.erreur, TEXTE_PILE_PEUT_ETRE_ARRETEE);
     assert.equal(apres(p.journal, 'UPGRADE').at(-1), 'START');
   });
@@ -1209,7 +1209,7 @@ describe('UPGRADE sans réponse', () => {
     await etape(p.parcours, 'proposition');
     const attentesAvant = p.attentes.length;
     p.parcours.confirmer('installer');
-    assert.deepEqual(await fin, { fin: 'erreur' });
+    assert.deepEqual(await fin, { fin: 'erreur', raison: 'installation-ratee' });
     assert.ok(p.parcours.etat.erreur.includes(texteErreurFus(4)));
     assert.deepEqual(apres(p.journal, 'UPGRADE'), []);
     assert.ok(!p.attentes.slice(attentesAvant).includes(1000));
@@ -1279,7 +1279,7 @@ describe('téléchargement avant DELETE', () => {
       const fin = verifierConfirme(p);
       await etape(p.parcours, 'proposition');
       p.parcours.confirmer('installer');
-      assert.deepEqual(await fin, { fin: 'erreur' });
+      assert.deepEqual(await fin, { fin: 'erreur', raison: 'telechargement' });
       assert.deepEqual(apres(p.journal, `get ${URLS.installation}`), ['START']);
       assert.ok(!p.journal.includes('DELETE'));
       assert.ok(!p.journal.includes(`flash ${URLS.installation}`));
@@ -1354,7 +1354,7 @@ describe('téléchargement avant DELETE', () => {
     const fin = verifierConfirme(p);
     await etape(p.parcours, 'proposition');
     p.parcours.confirmer('installer');
-    assert.deepEqual(await fin, { fin: 'erreur' });
+    assert.deepEqual(await fin, { fin: 'erreur', raison: 'telechargement' });
     assert.equal(p.parcours.etat.erreur, TEXTE_TELECHARGEMENT_PILE);
     assert.deepEqual(apres(p.journal, `get ${URLS.installation}`), ['START']);
   });
@@ -1370,7 +1370,7 @@ describe('téléchargement avant DELETE', () => {
     const fin = verifierConfirme(p);
     await etape(p.parcours, 'proposition');
     p.parcours.confirmer('installer');
-    assert.deepEqual(await fin, { fin: 'erreur' });
+    assert.deepEqual(await fin, { fin: 'erreur', raison: 'carte-perdue' });
     assert.ok(!p.journal.includes('DELETE'));
     assert.ok(!p.journal.includes(`flash ${URLS.installation}`));
   });
@@ -1400,7 +1400,7 @@ describe('empreinte du .hex d installation', () => {
     const fin = verifierConfirme(p);
     await etape(p.parcours, 'proposition');
     p.parcours.confirmer('installer');
-    assert.deepEqual(await fin, { fin: 'erreur' });
+    assert.deepEqual(await fin, { fin: 'erreur', raison: 'empreinte' });
     assert.deepEqual(apres(p.journal, `get ${URLS.installation}`), ['START']);
     assert.ok(!p.journal.includes('DELETE'));
     assert.ok(!p.journal.includes(`flash ${URLS.installation}`));
@@ -1522,7 +1522,7 @@ describe('carte perdue pendant une question', () => {
     const fin = p.parcours.verifier(ID, p.deps);
     await etape(p.parcours, 'confirmation-verification');
     perdre(p);
-    await fin;
+    assert.deepEqual(await fin, { fin: 'erreur', raison: 'carte-perdue' });
     assert.deepEqual(p.journal, []);
     assert.equal(p.parcours.etat.etape, 'erreur');
     assert.equal(p.parcours.etat.id, ID);
@@ -1539,7 +1539,7 @@ describe('carte perdue pendant une question', () => {
       const fin = verifierConfirme(p);
       await etape(p.parcours, question);
       perdre(p);
-      await fin;
+      assert.deepEqual(await fin, { fin: 'erreur', raison: 'carte-perdue' });
       assert.equal(p.parcours.etat.etape, 'erreur');
       assert.equal(p.parcours.etat.erreur, TEXTE_CARTE_PERDUE_PILE);
       assert.notEqual(p.parcours.etat.message, TEXTE_ANNULE);
@@ -1652,7 +1652,7 @@ describe('occupation', () => {
     await etape(p.parcours, 'confirmation-verification');
     occupe = true;
     p.parcours.confirmer('continuer');
-    assert.deepEqual(await fin, { fin: 'erreur' });
+    assert.deepEqual(await fin, { fin: 'erreur', raison: 'micropython-occupe' });
     assert.deepEqual(p.journal, []);
     assert.equal(p.parcours.etat.erreur, TEXTE_MICROPYTHON_OCCUPE);
   });
@@ -1705,7 +1705,7 @@ describe('occupation', () => {
     const fin = p.parcours.verifier(ID, p.deps);
     await etape(p.parcours, 'confirmation-verification');
     p.parcours.confirmer('continuer');
-    assert.deepEqual(await fin, { fin: 'erreur' });
+    assert.deepEqual(await fin, { fin: 'erreur', raison: 'connexion' });
     assert.equal(p.parcours.etat.erreur, 'Aucune carte choisie.');
     assert.deepEqual(p.journal, []);
   });
@@ -1856,7 +1856,7 @@ describe('avec le vrai operator', () => {
     const fin = verifierConfirme(p);
     await etape(p.parcours, 'proposition');
     p.parcours.confirmer('installer');
-    assert.deepEqual(await fin, { fin: 'erreur' });
+    assert.deepEqual(await fin, { fin: 'erreur', raison: 'installation-ratee' });
     assert.ok(p.parcours.etat.erreur.includes(texteErreurFus(3)));
     assert.deepEqual(apres(p.journal, 'UPGRADE'), []);
   });
@@ -2013,7 +2013,7 @@ describe('libellés de l hôte', () => {
     const etat = await etape(p.parcours, 'confirmation-verification');
     assert.equal(etat.encart.donnees.texte, TEXTES_PILE.TEXTE_CONFIRMATION_VERIFICATION);
     p.parcours.confirmer('continuer');
-    assert.deepEqual(await fin, { fin: 'erreur' });
+    assert.deepEqual(await fin, { fin: 'erreur', raison: 'echec-operateur' });
     assert.equal(p.parcours.etat.erreur, textesPile({ action: 'Préparer' }).TEXTE_ECHEC_OPERATEUR);
   });
 });
@@ -2050,7 +2050,7 @@ describe('mode automatique', () => {
     p.parcours.abonner((e) => {
       if (e.encart) encarts.push(e.encart.type);
     });
-    assert.deepEqual(await p.parcours.verifier(ID, p.deps), { fin: 'erreur' });
+    assert.deepEqual(await p.parcours.verifier(ID, p.deps), { fin: 'erreur', raison: 'empreinte' });
     assert.deepEqual(encarts, []);
     assert.ok(!p.journal.includes('DELETE'));
     assert.equal(p.journal.at(-1), 'START');
@@ -2098,7 +2098,7 @@ describe('carte perdue après DELETE', () => {
     const fin = verifierConfirme(p);
     await etape(p.parcours, 'proposition');
     p.parcours.confirmer('installer');
-    assert.deepEqual(await fin, { fin: 'erreur' });
+    assert.deepEqual(await fin, { fin: 'erreur', raison: 'installation-interrompue' });
     assert.equal(p.parcours.etat.etape, 'erreur');
     assert.match(p.parcours.etat.erreur, /peut-être effacée/);
     assert.equal(p.parcours.etat.erreur, TEXTE_PILE_PEUT_ETRE_EFFACEE);
