@@ -1,0 +1,39 @@
+name: Watch the sharing service
+
+# Checks https://partage.steami.cc twice a day, before the morning and the afternoon
+# classes: awake, able to read its store, open to the editor, certificate far from its end.
+# Nothing is created in the store. A failure turns the run red: GitHub then writes to the
+# last person who changed the schedule below. What to do: apps/partage/README.md, "Watching
+# the service". GitHub stops schedules after 60 days without any activity in the repository.
+
+on:
+  schedule:
+    # UTC: 6:23 and 12:23 in France in winter, one hour later in summer.
+    - cron: '23 5,11 * * *'
+  workflow_dispatch:
+  # The check itself is tried when it changes.
+  pull_request:
+    paths:
+      - .github/workflows/surveiller-partage.yml
+      - apps/partage/scripts/surveiller.mjs
+
+permissions:
+  contents: read
+
+jobs:
+  watch:
+    name: check the service
+    # Not in forks.
+    if: github.repository == 'steamicc/micropython-steami-editor'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26.15.0
+
+      - run: node apps/partage/scripts/surveiller.mjs
