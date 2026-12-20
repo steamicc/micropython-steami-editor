@@ -1,5 +1,6 @@
 // Layout preferences (visible panels, their sizes, and the tabs of the
 // left and bottom panels), kept in localStorage.
+import { stockageDuNavigateur } from '../stockageLocal.mjs';
 
 export const CLE_PREFERENCES = 'steami-editeur.disposition.v1';
 export const VERSION_PREFERENCES = 1;
@@ -33,7 +34,7 @@ function taillePermise(valeur, defaut) {
   return Number.isFinite(valeur) && valeur >= TAILLE_MIN && valeur <= TAILLE_MAX ? valeur : defaut;
 }
 
-export function lirePreferences(stockage = globalThis.localStorage) {
+export function lirePreferences(stockage = stockageDuNavigateur()) {
   const prefs = copieDefaut();
   let brut;
   try {
@@ -60,7 +61,7 @@ export function lirePreferences(stockage = globalThis.localStorage) {
   return prefs;
 }
 
-export function ecrirePreferences(prefs, stockage = globalThis.localStorage) {
+export function ecrirePreferences(prefs, stockage = stockageDuNavigateur()) {
   try {
     stockage.setItem(CLE_PREFERENCES, JSON.stringify({ version: VERSION_PREFERENCES, ...prefs }));
   } catch {
