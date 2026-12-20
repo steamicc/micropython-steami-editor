@@ -1,0 +1,125 @@
+// Scenarios of the I-Novmicro examples: what a pupil does on the board and what must be seen.
+// The sound is silent in the simulator: its message shows that the program reached tone().
+const SON = 'Le son n’est pas encore simulé';
+
+// A tune that loops: the first note is played, then the program is left running a while.
+const melodie = [{ texte: SON }, { attendre: 1500 }];
+
+export default {
+  'inovmicro/i01-led': [{ led: 'bleue' }, { led: 'eteinte' }, { led: 'bleue' }],
+  // The external LED are on pins that the simulated board does not show: the program must
+  // run its rounds without error.
+  'inovmicro/i02-premier-circuit-breadboard': [{ attendre: 2500 }],
+  'inovmicro/i03-boutons': [
+    { led: 'eteinte' },
+    // A first: red, and B has no effect while A is held.
+    { tenir: 'A' },
+    { led: 'rouge' },
+    { tenir: 'B' },
+    { attendre: 200 },
+    { led: 'rouge' },
+    // Releasing A only: B is still held, but the round is not over.
+    { relacher: 'A' },
+    { attendre: 200 },
+    { led: 'rouge' },
+    { relacher: 'B' },
+    { led: 'eteinte' },
+    // B first: blue, and A has no effect.
+    { tenir: 'B' },
+    { led: 'bleue' },
+    { tenir: 'A' },
+    { attendre: 200 },
+    { led: 'bleue' },
+    { relacher: 'B' },
+    { relacher: 'A' },
+    { led: 'eteinte' },
+  ],
+  'inovmicro/i06-code-morse': [
+    { texte: 'Émetteur Morse prêt' },
+    { appuyer: 'A' },
+    { texte: '.' },
+    { texte: SON },
+    { attendre: 200 },
+    { appuyer: 'B' },
+    { texte: '-' },
+    { attendre: 400 },
+    // SOS
+    { appuyer: 'A' },
+    { texte: '.' },
+    { attendre: 200 },
+    { appuyer: 'A' },
+    { texte: '.' },
+    { attendre: 200 },
+    { appuyer: 'A' },
+    { texte: '.' },
+    { attendre: 200 },
+    { appuyer: 'B' },
+    { texte: '-' },
+    { attendre: 400 },
+    { appuyer: 'B' },
+    { texte: '-' },
+    { attendre: 400 },
+    { appuyer: 'B' },
+    { texte: '-' },
+  ],
+  'inovmicro/i07-musique': melodie,
+  'inovmicro/i07-musique-kirby': melodie,
+  'inovmicro/i07-musique-mario': melodie,
+  'inovmicro/i07-musique-pacman': melodie,
+  'inovmicro/i07-musique-zelda': melodie,
+  'inovmicro/i10-texte-ecran': [{ ecran: 'change' }, { fin: true }],
+  'inovmicro/i11-thermometre': [
+    { ecran: 'change' },
+    // The gauge, the value and the comfort message follow the temperature.
+    { regler: { temperature: 10 } },
+    { ecran: 'change' },
+    { regler: { temperature: 18 } },
+    { ecran: 'change' },
+    { regler: { temperature: 23 } },
+    { ecran: 'change' },
+    { regler: { temperature: 28 } },
+    { ecran: 'change' },
+    { regler: { temperature: 40 } },
+    { ecran: 'change' },
+  ],
+  'inovmicro/i14-minuteur': [
+    { ecran: 'change' }, // the menu
+    { appuyer: 'UP' }, // ignored
+    { attendre: 300 },
+    { appuyer: 'A' },
+    { ecran: 'change' }, // 03:00
+    { attendre: 1200 },
+    { ecran: 'change' }, // the time goes down
+    // The shortest time is 3 min: the alarm, then the menu again.
+    { texte: 'Le son', delai: 190000 },
+    { ecran: 'fige', delai: 10000 },
+    { appuyer: 'UP' }, // the menu is back: ignored
+    { attendre: 300 },
+    { appuyer: 'B' },
+    { ecran: 'change' }, // 06:00
+  ],
+  'inovmicro/premier-programme': [
+    { led: 'eteinte' },
+    { tenir: 'A' },
+    { led: 'rouge' },
+    { tenir: 'B' },
+    { led: 'bleue' },
+    { relacher: 'A' },
+    { led: 'verte' },
+    { relacher: 'B' },
+    { led: 'eteinte' },
+  ],
+  'inovmicro/t06-bases-micropython': [
+    { texte: 'Rouge (A) ou bleu (B) ?' },
+    { appuyer: 'UP' }, // ignored
+    { attendre: 200 },
+    { appuyer: 'A' },
+    { led: 'rouge' },
+    // The draw is random: « Gagné ! » or « Perdu ! », both end with ' !'.
+    { texte: ' !', delai: 4000 },
+    { texte: 'Rouge (A) ou bleu (B) ?', delai: 4000 },
+    { appuyer: 'B' },
+    { led: 'bleue' },
+    { texte: ' !', delai: 4000 },
+  ],
+};

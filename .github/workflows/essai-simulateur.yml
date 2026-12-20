@@ -1,12 +1,13 @@
 name: Simulator trial
 
-# Runs each pinned example that only uses simulated functions in the simulator, for
-# 3 s (apps/editor/scripts/essai-simulateur.mjs), and counts the others by missing
+# Runs each pinned example that only uses simulated functions in the simulator, from
+# start to end with its scenario (apps/editor/scripts/essai-simulateur.mjs,
+# apps/editor/scenarios/), and counts the others by missing
 # function. It blocks nothing: a red run says that an example which ran no longer
 # does, often after the examples, the library or the engine moved. The report is in
 # the summary of the run.
 #
-# Once a week, on demand, and on the pull requests that change the tool. GitHub
+# Once a week, on demand, and on the pull requests that change the tool or the scenarios. GitHub
 # stops schedules after 60 days without any activity in the repository.
 
 on:
@@ -17,6 +18,8 @@ on:
     paths:
       - .github/workflows/essai-simulateur.yml
       - apps/editor/scripts/essai-simulateur.mjs
+      - apps/editor/scripts/scenario.mjs
+      - apps/editor/scenarios/**
 
 permissions:
   contents: read

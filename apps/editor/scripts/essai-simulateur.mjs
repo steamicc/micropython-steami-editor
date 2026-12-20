@@ -1,18 +1,19 @@
 // Runs the examples of the catalogue in the simulator, with the real engine under Node: each
-// example that only uses simulated functions, for 3 s. The others are counted by
-// missing function, to choose what to simulate next.
+// example that only uses simulated functions plays its scenario (scenarios/<group>.mjs,
+// scenario.mjs), from start to end. The others are counted by missing function, to choose
+// what to simulate next.
 //
 //   npm run essai:simulateur [-- --exemples=io/,ecran/ --processus=4]
 //
 // It needs public/exemples and public/simulateur (npm run build -w apps/editor). The exit code
-// is 1 when an example that should run fails, or when ECHECS_ATTENDUS is out of date.
-// Nobody presses the buttons and the sensors keep their first values: an example that still
-// runs after 3 s has shown that it starts, not that all of it works.
-import { readFile } from 'node:fs/promises';
+// is 1 when an example that should run fails or has no scenario, when a scenario names no
+// example of the catalogue, or when ECHECS_ATTENDUS is out of date.
+import { readFile, readdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { noeuds } from '../src/reference/programme.mjs';
 import { analyserTexte } from '../src/reference/portee.mjs';
 import { charger, lancerDansWorker } from '../src/simulateur/banc.mjs';
+import { jouer } from './scenario.mjs';
 import {
   METHODES_NON_SIMULEES,
   NON_SIMULES,
@@ -21,7 +22,9 @@ import {
 } from '../src/simulateur/nonSimules.mjs';
 
 const PUBLIC = new URL('../public/', import.meta.url);
-const DUREE_MS = 3000;
+const SCENARIOS = new URL('../scenarios/', import.meta.url);
+// What a program that no step waits for has, to show an error, after the last step.
+const APRES_MS = 200;
 
 // The examples that only use simulated functions and that the simulator cannot run. Their
 // error must stay this one.
@@ -114,7 +117,7 @@ export function fonctionsManquantes(fichiers, machine) {
 // The error of a run, or null. A traceback counts even when the program goes on: that of a
 // callback. So does a component that does not answer (E10 of steami): the program goes on with
 // a wrong value.
-function erreurDe({ raison, texte, panne }) {
+function erreurDe({ raison, texte, panne, scenario }) {
   if (panne) return panne;
   const lignes = texte.split('\n');
   const trace = lignes.findIndex((l) => l.startsWith('Traceback '));
@@ -124,11 +127,13 @@ function erreurDe({ raison, texte, panne }) {
   }
   const absent = lignes.find((l) => l.startsWith('[STeaMi] ') && l.endsWith('(E10)'));
   if (absent) return absent;
-  return raison === 'erreur' ? (lignes.filter(Boolean).at(-1) ?? 'no message') : null;
+  if (raison === 'erreur') return lignes.filter(Boolean).at(-1) ?? 'no message';
+  return scenario ?? null;
 }
 
 // raison: 'normale', 'erreur', or null when the program still ran; texte: what it printed;
-// panne: the error of the worker itself. Gives { verdict } with
+// panne: the error of the worker itself; scenario: what failed in it (jouer()). Gives
+// { verdict } with
 //   'reussi'; 'echec' and erreur; 'attendu', erreur and raison; 'manque' and nom, a function
 //   that fonctionsManquantes() did not see.
 export function juger(id, execution) {
@@ -198,20 +203,48 @@ export function rapport(resultats) {
 
 // --- The runs ----------------------------------------------------------------------
 
-async function executer(fichiers) {
+const dormir = (ms) => new Promise((resoudre) => setTimeout(resoudre, ms));
+
+// Plays a scenario on a program; it stops as soon as the program fails.
+async function executer(fichiers, etapes) {
   let banc;
   try {
     banc = await lancerDansWorker(fichiers);
   } catch (err) {
     return { raison: null, texte: '', panne: String(err?.message ?? err) };
   }
-  let minuterie;
-  const delai = new Promise((resoudre) => (minuterie = setTimeout(resoudre, DUREE_MS, null)));
-  const fin = await Promise.race([banc.attendreFin(), delai]);
-  clearTimeout(minuterie);
-  const panne = banc.messages.find((m) => m.type === 'erreur')?.message;
+  const echoue = (m) => m.type === 'erreur' || (m.type === 'fin' && m.raison === 'erreur');
+  let surveiller;
+  const panne = new Promise((resoudre) => {
+    surveiller = setInterval(() => banc.messages.some(echoue) && resoudre(null), 20);
+  });
+  let scenario;
+  try {
+    scenario = await Promise.race([jouer(banc, etapes), panne]);
+    if (!scenario) await Promise.race([dormir(APRES_MS), panne]);
+  } finally {
+    clearInterval(surveiller);
+  }
+  const fin = banc.messages.find((m) => m.type === 'fin');
+  const erreur = banc.messages.find((m) => m.type === 'erreur')?.message;
   await banc.arreter();
-  return { raison: fin?.raison ?? null, texte: banc.texte, panne };
+  return { raison: fin?.raison ?? null, texte: banc.texte, panne: erreur, scenario };
+}
+
+// The scenarios of scenarios/*.mjs: { id: [steps] }.
+export async function lireScenarios(dossier = SCENARIOS) {
+  const scenarios = {};
+  for (const nom of (await readdir(dossier)).filter((n) => n.endsWith('.mjs')).sort()) {
+    const { default: siens } = await import(new URL(nom, dossier));
+    for (const [id, etapes] of Object.entries(siens)) {
+      if (Object.hasOwn(scenarios, id)) throw new Error(`${nom}: ${id} has two scenarios`);
+      if (!Array.isArray(etapes) || etapes.length === 0) {
+        throw new Error(`${nom}: the scenario of ${id} has no step`);
+      }
+      scenarios[id] = etapes;
+    }
+  }
+  return scenarios;
 }
 
 function lireOptions(args) {
@@ -231,6 +264,7 @@ async function principal() {
   const lire = async (chemin) =>
     JSON.parse(await readFile(new URL(`exemples/${chemin}.json`, PUBLIC), 'utf8'));
   const machine = nonSimulesDeMachine((await charger()).fichiers['/lib/machine.py']);
+  const scenarios = await lireScenarios();
 
   const debut = performance.now();
   const { version, exemples } = await lire('index');
@@ -242,13 +276,25 @@ async function principal() {
       resultats.push({ id, verdict: 'echec', erreur: 'in ECHECS_ATTENDUS, not in the catalogue' });
     }
   }
+  for (const id of Object.keys(scenarios)) {
+    if (!exemples.some((e) => e.id === id)) {
+      resultats.push({ id, verdict: 'echec', erreur: 'a scenario, not in the catalogue' });
+    }
+  }
 
   async function essayer({ id, revisions }) {
     if (revisions) return { id, verdict: 'autre', revisions };
     const { fichiers } = await lire(id);
     const noms = fonctionsManquantes(fichiers, machine);
     if (noms.length > 0) return { id, verdict: 'manque', noms };
-    const { nom, ...verdict } = juger(id, await executer(fichiers));
+    const attendu = Object.hasOwn(ECHECS_ATTENDUS, id);
+    if (!attendu && !Object.hasOwn(scenarios, id)) {
+      return { id, verdict: 'echec', erreur: 'no scenario in apps/editor/scenarios/' };
+    }
+    const { nom, ...verdict } = juger(
+      id,
+      await executer(fichiers, scenarios[id] ?? [{ fin: true }]),
+    );
     return { id, ...verdict, ...(nom && { noms: [nom] }) };
   }
   const file = choisis.map((exemple, i) => ({ exemple, i }));
@@ -263,7 +309,7 @@ async function principal() {
   resultats.push(...ranges);
   console.log(rapport(resultats));
   const duree = ((performance.now() - debut) / 1000).toFixed(0);
-  console.log(`examples ${version}, ${DUREE_MS / 1000} s each, ${duree} s in all`);
+  console.log(`examples ${version}, ${duree} s in all`);
   if (resultats.some((r) => r.verdict === 'echec')) process.exitCode = 1;
 }
 

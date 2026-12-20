@@ -1,7 +1,17 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { messageNonSimule } from '../src/simulateur/nonSimules.mjs';
-import { fonctionsManquantes, juger, nonSimulesDeMachine, rapport } from './essai-simulateur.mjs';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import {
+  fonctionsManquantes,
+  juger,
+  lireScenarios,
+  nonSimulesDeMachine,
+  rapport,
+} from './essai-simulateur.mjs';
 
 const projet = (fichiers) =>
   Object.entries(typeof fichiers === 'string' ? { 'main.py': fichiers } : fichiers).map(
@@ -101,6 +111,41 @@ test('a component that does not answer is a failure, not one that the V1c does n
   });
   const v1ab = '[STeaMi] Light: this STeaMi is a V1c. (E20)\n';
   assert.equal(juger('io/led', { raison: null, texte: v1ab }).verdict, 'reussi');
+});
+
+test('a scenario that fails is a failure, after an error of the program', () => {
+  const scenario = 'step 2 {"texte":"ok"}: not seen in 5000 ms';
+  assert.deepEqual(juger('io/led', { raison: null, texte: '', scenario }), {
+    verdict: 'echec',
+    erreur: scenario,
+  });
+  const texte = `${TRACE}ValueError: x\n`;
+  assert.deepEqual(juger('io/led', { raison: 'erreur', texte, scenario }), {
+    verdict: 'echec',
+    erreur: 'ValueError: x',
+  });
+});
+
+test('the scenarios come from every file of the folder, each example once', async () => {
+  const dossier = await mkdtemp(join(tmpdir(), 'scenarios-'));
+  const ecrire = (nom, texte) => writeFile(join(dossier, nom), `export default ${texte};\n`);
+  const url = pathToFileURL(`${dossier}/`);
+  try {
+    await ecrire('io.mjs', "{ 'io/led': [{ led: 'rouge' }] }");
+    await ecrire('ecran.mjs', "{ 'ecran/texte': [{ texte: 'a' }, { fin: true }] }");
+    await writeFile(join(dossier, 'lisez-moi.txt'), 'not a scenario');
+    assert.deepEqual(await lireScenarios(url), {
+      'ecran/texte': [{ texte: 'a' }, { fin: true }],
+      'io/led': [{ led: 'rouge' }],
+    });
+    await ecrire('io2.mjs', "{ 'io/led': [{ fin: true }] }");
+    await assert.rejects(lireScenarios(url), /io2\.mjs: io\/led has two scenarios/);
+    await rm(join(dossier, 'io2.mjs'));
+    await ecrire('vide.mjs', "{ 'io/vide': [] }");
+    await assert.rejects(lireScenarios(url), /the scenario of io\/vide has no step/);
+  } finally {
+    await rm(dossier, { recursive: true });
+  }
 });
 
 test('a function that only the run finds missing is counted with the others', () => {

@@ -82,7 +82,9 @@ npm run build -w apps/editor    # production build in apps/editor/dist
   `apps/editor/src/simulateur/`. It needs that folder, which must be built again after each change
   in `src/simulateur/python/`.
   After a build, `npm run essai:simulateur` runs each example that only uses simulated functions
-  for 3 s, and counts the others by missing function. Run it when the pinned examples or the
+  from start to end: its scenario in `apps/editor/scenarios/` presses the buttons, sets the
+  sensors and says what the console, the LED and the screen must show. It counts the others by
+  missing function. Each example that runs needs a scenario. Run it when the pinned examples or the
   simulator change. `.github/workflows/essai-simulateur.yml` runs it every Monday, without
   blocking anything: a red run says that an example which ran no longer does.
 - **Isolation**: GitHub Pages cannot send the headers that the simulator needs, so a service worker
