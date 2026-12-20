@@ -10,6 +10,7 @@
 //   plusBas(nom): the program gives it below only, and what is written here runs before;
 //     in a function, when the program calls it above.
 //   inconnu: an import * of a module that nobody knows may give any name here.
+//   importe(nom): what it is here comes from an import only, not from the student;
 //   dAilleurs(nom): the program reads it besides here, and perhaps from such an import.
 // resoudre(etat, position, api) -> { module, classe, membre, phrase, de, a } | null: the
 //   name of the API written at this position (from de to a); membre: see modele.mjs.
@@ -769,10 +770,10 @@ function ajoutee(analyse, api, noeud, env) {
   return operation(a, calcul, b2);
 }
 
-export function estPeutEtreValeur(analyse, noeud) {
-  if (noeud.name !== 'VariableName') return true;
-  for (const p of visibles(analyse, noeud.from)) {
-    const liaisons = p.liaisons.get(analyse.lire(noeud));
+// Whether something else than an import gives this name.
+function estDonne(analyse, position, nom) {
+  for (const p of visibles(analyse, position, nom)) {
+    const liaisons = p.liaisons.get(nom);
     if (!liaisons) continue;
     return liaisons.some(
       (l) => analyse.arbre.resolveInner(l.position, 1).parent?.name !== 'ImportStatement',
@@ -780,6 +781,9 @@ export function estPeutEtreValeur(analyse, noeud) {
   }
   return false;
 }
+
+export const estPeutEtreValeur = (analyse, noeud) =>
+  noeud.name !== 'VariableName' || estDonne(analyse, noeud.from, analyse.lire(noeud));
 
 export function nomDans(api, portee, nom) {
   // At no position: every assignment counts.
@@ -1052,6 +1056,7 @@ export function prudence(etat, position, api) {
   return {
     inconnu,
     donne: (nom) => nomDans(api, portees, nom) !== null,
+    importe: (nom) => !estDonne(analyse, place, nom),
     plusBas(nom) {
       const donne = nomDans(api, portees, nom);
       if (!donne || !donne.positions.every((p) => p > place)) return false;

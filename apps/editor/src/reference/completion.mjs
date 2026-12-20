@@ -26,7 +26,7 @@
 //   Enter, which does not import a name typed whole: the student goes to the next line.
 import { TEXTES } from '../textes/fr.mjs';
 import { changementsImport } from './insertion.mjs';
-import { importables, membres, modules } from './modele.mjs';
+import { importables, membres, modules, typesDe } from './modele.mjs';
 import { parametresANommer, valeurAttendue } from './parametres.mjs';
 import {
   analyser,
@@ -41,7 +41,7 @@ import { estNombre, typePython } from './types.mjs';
 // The words of Python that this MicroPython knows and that a student may write: those
 // that start a statement, and those that go on with one.
 const MOTS_DEBUT =
-  'break class continue def del elif else except finally for from global if import lambda not pass raise return try while with yield'.split(
+  'break class continue def del elif else except finally for from global if import pass raise return try while with yield'.split(
     ' ',
   );
 const MOTS_SUITE = 'and as else for from if in is lambda not or yield'.split(' ');
@@ -53,6 +53,9 @@ const FONCTIONS =
   'abs all any bin bool bytearray bytes chr dict dir enumerate filter float getattr hasattr hex input int isinstance iter len list map max min next open ord pow print range reversed round set setattr sorted str sum super tuple type zip'.split(
     ' ',
   );
+// Those of use alone: super().__init__() too. The result of the others would be lost at the
+// start of a statement.
+const FONCTIONS_DEBUT = ['input', 'print', 'setattr', 'super'];
 const VALEURS = ['True', 'False', 'None'];
 const EXCEPTIONS =
   'Exception AttributeError ImportError IndexError KeyError KeyboardInterrupt NameError OSError RuntimeError TypeError ValueError ZeroDivisionError'.split(
@@ -199,27 +202,48 @@ function optionsNommees(etat, position, api) {
   });
 }
 
+// What is of use alone, as a whole statement: Steami, or a function that does something. Not
+// Screen(): the student writes ecran = first. When the file does not say what a function
+// gives, it stays. The others have ecartee: they are offered typed whole only, or Enter would
+// write a longer name, len_max for len.
+function sertAuDebut(api, module, membre) {
+  if (membre.genre === 'objet') return true;
+  if (membre.genre !== 'fonction') return false;
+  const { retour } = typesDe(api, module, null, membre.nom);
+  return retour.length === 0 || retour.includes('None');
+}
+
 // mots: the words of Python that are right here; null: nothing of Python. exceptions: after except or raise.
 // Elsewhere, x = val is not ValueError.
-function nomsDuProgramme(connus, api, { seul, exceptions, mots }) {
+// importe(nom): an import gives it. At the start of a statement, those of the student stay all.
+function nomsDuProgramme(connus, api, { seul, exceptions, mots, importe }) {
   const options = [];
+  const debut = mots === MOTS_DEBUT;
   for (const [nom, valeur] of connus) {
     const membre = membreDecrit(api, valeur);
+    const ecartee = debut && membre && importe(nom) && !sertAuDebut(api, valeur.module, membre);
     const sienne = valeur?.genre === 'sienne';
     options.push({
       ...simple(nom, options.length, 2),
       phrase: membre?.phrase ?? null,
       appel: !seul && (sienne || Boolean(membre && estAppel(membre.genre))),
       parametres: sienne ? valeur.parametres : Boolean(membre?.parametres.length),
+      ...(ecartee && { ecartee }),
     });
   }
   if (!mots) return options;
   const pris = new Set(options.map((o) => o.label));
   const python = [
     ...mots.map((m, i) => simple(m, i, 1)),
-    ...VALEURS.map((m, i) => simple(m, i)),
+    ...(debut ? MOTS_VALEUR : []).map((m, i) => ({ ...simple(m, i), ecartee: true })),
+    ...VALEURS.map((m, i) => ({ ...simple(m, i), ...(debut && { ecartee: true }) })),
     ...(exceptions ? EXCEPTIONS : []).map((m, i) => simple(m, i, 3)),
-    ...FONCTIONS.map((m, i) => ({ ...simple(m, i), appel: !seul, parametres: true })),
+    ...FONCTIONS.map((m, i) => ({
+      ...simple(m, i),
+      appel: !seul,
+      parametres: true,
+      ...(debut && !FONCTIONS_DEBUT.includes(m) && { ecartee: true }),
+    })),
   ];
   return [...options, ...python.filter((o) => !pris.has(o.label))];
 }
@@ -228,17 +252,14 @@ function nomsDuProgramme(connus, api, { seul, exceptions, mots }) {
 
 // Below everything else that starts with the same letters.
 const BOOST_IMPORT = [-1, -2, -3];
-// At the start of a statement: Screen() alone is no use, the student writes ecran = first.
-const GENRES_DEBUT = ['fonction', 'objet'];
 
 function nomsAImporter(programme, api, mot, { seul, debut, usages }) {
   const { connus, donne, dAilleurs } = programme;
   const usage = ({ module, nom }) => (nom ? nombreDans(usages[`module ${module}`], nom) : 0);
   return importables(api)
-    .filter(({ module, nom, membre }) => {
+    .filter(({ module, nom }) => {
       const ecrit = nom ?? module;
       if (!commence(ecrit, mot) || connus.has(ecrit) || donne(ecrit)) return false;
-      if (debut && membre && !GENRES_DEBUT.includes(membre.genre)) return false;
       return !dAilleurs(ecrit);
     })
     .sort((a, b) => a.place - b.place || usage(b) - usage(a))
@@ -248,6 +269,7 @@ function nomsAImporter(programme, api, mot, { seul, debut, usages }) {
       appel: !seul && Boolean(membre) && estAppel(membre.genre),
       parametres: Boolean(membre?.parametres.length),
       importe: { module, nom },
+      ...(debut && membre && !sertAuDebut(api, module, membre) && { ecartee: true }),
     }));
 }
 
@@ -430,7 +452,12 @@ function optionsA(etat, position, mot, api, { explicite, assez, attendue, nombre
   else if (attendue.comparee) mots = [];
   const seul = mot !== '' && sansAppel(noeud);
   const exceptions = /(^|:)\s*(except|raise)\b/.test(avant);
-  const noms = nomsDuProgramme(connus, api, { seul, exceptions, mots });
+  const noms = nomsDuProgramme(connus, api, {
+    seul,
+    exceptions,
+    mots,
+    importe: programme.importe,
+  });
   // Not at the right of ==, nor for an exception. Without a letter, they would be a thousand.
   if (mot && mots.length > 0 && !exceptions) {
     const pris = new Set(noms.map((o) => o.label));
@@ -480,13 +507,14 @@ export const completer = (api, usages = {}) => {
       const options = assez && optionsDuTexte(etat, position, attendue);
       return options?.length ? { from, options, update } : null;
     }
-    const options = optionsA(etat, position, mot, api, {
+    const trouvees = optionsA(etat, position, mot, api, {
       explicite,
       assez,
       attendue,
       nombre,
       usages,
     });
+    const options = trouvees?.filter((o) => !o.ecartee || o.label === mot);
     if (!options?.length) return null;
     // No value to open the list for (a file of the project hides the module): as elsewhere.
     if (seule && !explicite && mot.length < LETTRES_MIN && !options.some((o) => o.attendue)) {
@@ -494,7 +522,8 @@ export const completer = (api, usages = {}) => {
     }
     if (attendue) return { from, options, update };
     // The names to import are those that start with these letters.
-    const validFor = (lu) => MOT_ENTIER.test(lu) && commence(lu, mot);
+    const ecartees = new Set(trouvees.filter((o) => o.ecartee).map((o) => o.label));
+    const validFor = (lu) => MOT_ENTIER.test(lu) && commence(lu, mot) && !ecartees.has(lu);
     return { from, options, validFor };
   }
   return proposer;
