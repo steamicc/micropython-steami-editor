@@ -3,10 +3,13 @@
 // creerMemoire(); base: the absolute URL of the folder simulateur/ of the site.
 // Sent: pret, or echec { message } when the engine cannot be loaded; then
 // sortie { texte }, which the page acknowledges, and fin { raison }, 'normale' or 'erreur'.
+import { confiner } from './confinement.mjs';
 import { coteMoteur } from './memoire.mjs';
 import { creerMoteur } from './moteur.mjs';
 
-const envoyer = (type, donnees = {}) => self.postMessage({ type, ...donnees });
+// In a variable: confiner() takes it away from the rest.
+const poster = self.postMessage.bind(self);
+const envoyer = (type, donnees = {}) => poster({ type, ...donnees });
 
 async function charger(base) {
   const [{ loadMicroPython }, reponse] = await Promise.all([
@@ -27,6 +30,7 @@ async function preparer({ tampon, base }) {
       charger: () => charger(base),
       sortie: (texte) => envoyer('sortie', { texte }),
     });
+    confiner();
     envoyer('pret');
   } catch (err) {
     envoyer('echec', { message: String(err?.message ?? err) });

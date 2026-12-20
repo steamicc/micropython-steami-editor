@@ -13,7 +13,8 @@ const SAUT = 10;
 // names them. The drivers are in the firmware there, without the folder /lib.
 const CADRES_CACHES =
   /^ {2}File "\/lib\/(?:_carte|machine|time|steami\/_simulateur)\.py", line \d+.*\n/gm;
-const CADRES_LIB = /^( {2}File ")\/lib\//gm;
+// "./": a file js.py of the project (python/_carte.py).
+const CADRES_LIB = /^( {2}File ")(?:\/lib|\.)\//gm;
 
 // envoyer(texte) sends one packet; horloge() gives milliseconds; attendre(ms) waits with
 // the processor at rest.

@@ -107,6 +107,24 @@ def preparer():
         setattr(os, nom, _erreurs_de_la_carte(getattr(os, nom)))
 
 
+def _sans_javascript(projet):
+    # The modules of the engine that the board does not have. They win over the files of
+    # the project: a file js.py is loaded under another name.
+    import builtins
+
+    importer = builtins.__import__
+
+    def importer_de_la_carte(nom, globaux=None, locaux=None, noms=None, niveau=0):
+        racine = nom.split(".")[0]
+        if niveau == 0 and racine in ("js", "jsffi") and racine not in sys.modules:
+            if racine not in projet:
+                raise ImportError("no module named '{}'".format(racine))
+            sys.modules[racine] = importer("./" + racine)
+        return importer(nom, globaux, locaux, noms, niveau)
+
+    builtins.__import__ = importer_de_la_carte
+
+
 def _laisser_place(projet):
     # The files of the project win over the modules already imported, for the program
     # only: the drivers also import at their first use.
@@ -139,7 +157,9 @@ def lancer():
     """Run main.py, in the current folder."""
     import os
 
-    _laisser_place([nom.split(".")[0] for nom in os.listdir()])
+    projet = [nom.split(".")[0] for nom in os.listdir()]
+    _sans_javascript(projet)
+    _laisser_place(projet)
     # "" is the current folder, as on the board: a traceback names "robot.py".
     sys.path[:] = ["", ".frozen", "/projet", "/lib"]
     try:

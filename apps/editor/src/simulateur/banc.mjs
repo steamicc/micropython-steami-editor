@@ -92,6 +92,11 @@ export async function lancerDansWorker(
     },
     attendreTexte: (extrait) => attendre(() => texte.includes(extrait)),
     attendreFin: () => attendre((m) => m.type === 'fin'),
+    // What the thread of the program still has: { noms, code } (banc.worker.mjs).
+    etat() {
+      worker.postMessage({ type: 'etat' });
+      return attendre((m) => m.type === 'etat');
+    },
     arreter: () => worker.terminate(),
   };
   worker.postMessage({ type: 'preparer', tampon: page.tampon, base });

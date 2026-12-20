@@ -2,6 +2,7 @@
 // simulated board. Neither DOM nor worker here: moteur.worker.mjs runs it in the page.
 import { TEXTES } from '../textes/fr.mjs';
 import { creerCarte } from './carte.mjs';
+import { fermer, garderObjets } from './confinement.mjs';
 import { LARGEUR, horlogeCommune } from './memoire.mjs';
 import { creerPaquets } from './paquets.mjs';
 
@@ -65,7 +66,7 @@ export async function creerMoteur({ memoire, charger, sortie }) {
 
   // Called by python/_carte.py, machine.py and time.py. Only whole numbers below 2^31,
   // other numbers, texts and booleans go through: no object to free.
-  mp.registerJsModule('steami_sim', {
+  const pont = fermer({
     suivant() {
       paquets.relancer();
       return carte.suivant();
@@ -110,6 +111,8 @@ export async function creerMoteur({ memoire, charger, sortie }) {
       throw REDEMARRAGE;
     },
   });
+  garderObjets(pont);
+  mp.registerJsModule('steami_sim', pont);
 
   ecrireFichiers(mp.FS, bibliotheque);
   mp.runPython('import sys\nsys.path[:] = ["/lib", ".frozen"]\nimport _carte\n_carte.preparer()');
