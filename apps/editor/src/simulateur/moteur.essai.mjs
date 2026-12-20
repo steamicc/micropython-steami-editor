@@ -403,7 +403,7 @@ test('the output comes before a wait', async () => {
 });
 
 test('a program that prints without pause waits for the page', async () => {
-  const banc = await lancerDansWorker("while True: print('x' * 99)", { accuser: false });
+  const banc = await lancerDansWorker("while True: print('x' * 999)", { accuser: false });
   const recu = () => banc.texte.length;
   // Full: nothing more comes while the page displays nothing.
   while (recu() < 256 * 1024) await new Promise(setImmediate);
@@ -416,6 +416,30 @@ test('a program that prints without pause waits for the page', async () => {
   for (const m of banc.messages.filter((m) => m.type === 'sortie')) banc.page.accuser(m.texte);
   while (recu() < bloque + 100 * 1024) await new Promise(setImmediate);
   await banc.arreter();
+});
+
+test('every line printed before an endless computation reaches the page', async () => {
+  const banc = await lancerDansWorker('for i in range(200): print(i)\nwhile True: pass\n');
+  await banc.attendreTexte('\n199\n');
+  await banc.arreter();
+  assert.equal(banc.texte, Array.from({ length: 200 }, (_, i) => `${i}\n`).join(''));
+});
+
+test('a program that prints without pause sends few messages, and stops at once', async () => {
+  const banc = await lancerDansWorker('while True: print(1)');
+  await banc.attendreTexte('1');
+  const avant = banc.messages.length;
+  const debut = performance.now();
+  await new Promise((resoudre) => setTimeout(resoudre, 1000));
+  const parSeconde = ((banc.messages.length - avant) * 1000) / (performance.now() - debut);
+  assert.ok(parSeconde > 50 && parSeconde < 600, `${parSeconde} messages a second`);
+
+  const arret = performance.now();
+  await banc.arreter();
+  assert.ok(performance.now() - arret < 500);
+  const recus = banc.messages.length;
+  await new Promise((resoudre) => setTimeout(resoudre, 50));
+  assert.equal(banc.messages.length, recus);
 });
 
 test('the worker says the end of a program, and why', async () => {

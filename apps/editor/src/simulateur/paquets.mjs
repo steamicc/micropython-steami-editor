@@ -1,10 +1,11 @@
 // The output of a program, gathered in packets for the page.
 
-const TAILLE = 4096; // bytes
-const DELAI_MS = 16;
-// Lines sent at once in DELAI_MS: a program that prints a few lines, then computes for
-// long without any wait, has them displayed.
-const LIGNES_IMMEDIATES = 8;
+const TAILLE = 4096; // bytes, of a text without a line end
+// A complete line is always sent at once: a program that computes for ever after it
+// cannot send anything. So a program that prints without pause is slowed down instead, to
+// about the rate of the serial port of the board: 500 short lines a second.
+const FENETRE_MS = 16;
+const ENVOIS_PAR_FENETRE = 8;
 
 const SAUT = 10;
 
@@ -14,55 +15,58 @@ const CADRES_CACHES =
   /^ {2}File "\/lib\/(?:_carte|machine|time|steami\/_simulateur)\.py", line \d+.*\n/gm;
 const CADRES_LIB = /^( {2}File ")\/lib\//gm;
 
-// envoyer(texte) sends one packet; horloge() gives milliseconds.
-export function creerPaquets({ envoyer, horloge }) {
+// envoyer(texte) sends one packet; horloge() gives milliseconds; attendre(ms) waits with
+// the processor at rest.
+// A text without a line end leaves with the next wait, or the next relancer() after 16 ms.
+// It stays hidden if the program computes for ever first: the engine writes byte after
+// byte, and does not say where a print() ends.
+export function creerPaquets({ envoyer, horloge, attendre }) {
   const octets = new Uint8Array(TAILLE);
   // A character cut between two packets waits in the decoder for its end.
   const decodeur = new TextDecoder();
   let taille = 0;
-  let finLigne = 0; // after the last line end
-  let dernier = -Infinity;
-  let immediates = 0;
+  let debut = -Infinity; // of the window
+  let envois = 0; // in the window
 
-  function envoyerJusqua(fin, dernierPaquet = false) {
+  function ouvrirFenetre() {
+    const t = horloge();
+    if (t - debut < FENETRE_MS) return;
+    debut = t;
+    envois = 0;
+  }
+
+  function envoyerTout(dernier = false) {
     const texte = decodeur
-      .decode(octets.subarray(0, fin), { stream: !dernierPaquet })
+      .decode(octets.subarray(0, taille), { stream: !dernier })
       .replace(CADRES_CACHES, '')
       .replace(CADRES_LIB, '$1');
-    octets.copyWithin(0, fin, taille);
-    taille -= fin;
-    finLigne = 0;
+    taille = 0;
+    envois++;
     if (texte) envoyer(texte);
+  }
+
+  function vider() {
+    if (taille === 0) return;
+    ouvrirFenetre();
+    envoyerTout();
   }
 
   return {
     ecrire(octet) {
       octets[taille++] = octet;
-      if (octet === SAUT) {
-        finLigne = taille;
-        const t = horloge();
-        if (t - dernier >= DELAI_MS) {
-          dernier = t;
-          immediates = 0;
-        }
-        if (immediates < LIGNES_IMMEDIATES) {
-          immediates++;
-          envoyerJusqua(taille);
-        }
+      if (octet !== SAUT && taille < TAILLE) return;
+      ouvrirFenetre();
+      while (envois >= ENVOIS_PAR_FENETRE) {
+        attendre(debut + FENETRE_MS - horloge());
+        ouvrirFenetre();
       }
-      // Cut after a line when there is one: the frames above are whole lines.
-      if (taille === TAILLE) envoyerJusqua(finLigne || taille);
+      envoyerTout();
     },
     // Called often: sends what has waited long enough.
     relancer() {
-      if (taille > 0 && horloge() - dernier >= DELAI_MS) this.vider();
+      if (taille > 0 && horloge() - debut >= FENETRE_MS) vider();
     },
-    vider() {
-      if (taille === 0) return;
-      dernier = horloge();
-      immediates = 0;
-      envoyerJusqua(taille);
-    },
-    terminer: () => envoyerJusqua(taille, true),
+    vider,
+    terminer: () => envoyerTout(true),
   };
 }

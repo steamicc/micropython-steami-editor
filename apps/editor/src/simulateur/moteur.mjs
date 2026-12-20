@@ -37,6 +37,8 @@ export async function creerMoteur({ memoire, charger, sortie }) {
   const { loadMicroPython, fichiers: bibliotheque } = await charger();
   const paquets = creerPaquets({
     horloge: horlogeCommune,
+    // Nothing of the page ends it: the changes of the buttons wait, with their time.
+    attendre: (ms) => memoire.attendre(ms, false),
     envoyer(texte) {
       sortie(texte);
       memoire.envoye(texte);

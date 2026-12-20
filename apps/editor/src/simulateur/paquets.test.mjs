@@ -4,31 +4,37 @@ import { creerPaquets } from './paquets.mjs';
 
 function creer() {
   const banc = { t: 1000, envois: [] };
-  banc.paquets = creerPaquets({ envoyer: (p) => banc.envois.push(p), horloge: () => banc.t });
+  banc.paquets = creerPaquets({
+    envoyer: (p) => banc.envois.push(p),
+    horloge: () => banc.t,
+    attendre: (ms) => (banc.t += ms),
+  });
   banc.ecrire = (texte) => {
     for (const octet of new TextEncoder().encode(texte)) banc.paquets.ecrire(octet);
   };
   return banc;
 }
 
-test('the first lines are sent at once, a flood in packets of 4 KB at most', () => {
+test('every line is sent as soon as it is complete, some 500 a second at most', () => {
   const b = creer();
   b.ecrire('un\ndeux\n');
   assert.deepEqual(b.envois, ['un\n', 'deux\n']);
-  b.ecrire('123456789\n'.repeat(1000));
-  assert.ok(b.envois.length < 12, `${b.envois.length} packets`);
-  assert.ok(b.envois.every((p) => p.length <= 4096 && p.endsWith('\n')));
+  assert.equal(b.t, 1000, 'no wait');
+  b.ecrire('x\n'.repeat(998));
+  assert.equal(b.envois.join(''), `un\ndeux\n${'x\n'.repeat(998)}`);
+  assert.ok(b.t - 1000 >= 1900 && b.t - 1000 <= 2100, `${b.t - 1000} ms`);
 });
 
-test('a line held in a flood leaves after 16 ms', () => {
+test('a text without a line end leaves after 16 ms, or when it is long', () => {
   const b = creer();
-  b.ecrire('x\n'.repeat(20));
-  const avant = b.envois.length;
+  b.ecrire('un\n...');
   b.paquets.relancer();
-  assert.equal(b.envois.length, avant);
+  assert.deepEqual(b.envois, ['un\n']);
   b.t += 16;
   b.paquets.relancer();
-  assert.equal(b.envois.join(''), 'x\n'.repeat(20));
+  assert.deepEqual(b.envois, ['un\n', '...']);
+  b.ecrire('y'.repeat(5000));
+  assert.equal(b.envois[2], 'y'.repeat(4096));
 });
 
 test('a text without a line end leaves with vider()', () => {

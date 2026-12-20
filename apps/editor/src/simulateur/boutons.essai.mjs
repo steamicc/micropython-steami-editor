@@ -115,6 +115,23 @@ print(ticks_diff(instants[1][1], instants[0][1]) < 150, ticks_diff(ticks_ms(), i
   assert.deepEqual(sortie, ['1 [0, 1]', 'True True']);
 });
 
+test('a press while the program prints without pause counts once, with its time', async () => {
+  const sortie = await jouer(
+    `from machine import Pin
+from time import ticks_ms, ticks_diff
+instants = []
+p = Pin('A_BUTTON', Pin.IN, Pin.PULL_UP)
+p.irq(lambda p: instants.append(ticks_ms()), hard=True)
+print('pret')
+for i in range(200): print('x')
+p.value()
+print(len(instants), 40 < ticks_diff(instants[1], instants[0]) < 150)
+`,
+    (page) => taper(page, 'A', 60),
+  );
+  assert.equal(sortie.at(-1), '2 True');
+});
+
 test('a button held when the program starts is not a press', async () => {
   const { texte } = await lancer(
     `from steami import Buttons
