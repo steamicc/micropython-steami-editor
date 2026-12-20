@@ -10,9 +10,7 @@
 // dureeDemarrage (ms, during which a board that starts hears nothing).
 // captures: [text] what the capture script (LA:DEBUT in its code) prints, one text
 // per capture (the last one is repeated); dureeCapture (ms) how long it takes.
-// /flash is FAT: the case of the names does not count. Stricter than the
-// board on purpose: its FAT lets a file be renamed over another one, which it
-// replaces; here that is refused, for the editor must never count on it.
+// /flash is the one of flash-simulee.mjs, as in the other suites.
 // The current directory is /flash after every reset, and the RAM disk is gone.
 // A main.py with sys.exit() or raise SystemExit restarts for ever (boardctrl.c):
 // Ctrl-C only acts while it runs, for dureeBoucle (ms, 0: never) at each turn of
@@ -37,9 +35,10 @@
 // journal.commandes: what the normal REPL ran. journal.melanges: bytes received where a board would take them for something
 // else (a file command while a program runs).
 import epinglage from '../epinglage/firmware.json' with { type: 'json' };
+import { creerFlash } from '../../../packages/board-connection/essais/flash-simulee.mjs';
 
 export function installerFausseCarte(page, options = {}) {
-  return page.addInitScript(simuler, {
+  const reglages = {
     version: epinglage.version,
     epinglee: epinglage.version,
     dureeFlash: 300,
@@ -61,6 +60,10 @@ export function installerFausseCarte(page, options = {}) {
     captures: [],
     dureeCapture: 0,
     ...options,
+  };
+  // One script: Playwright does not promise the order of several.
+  return page.addInitScript({
+    content: `(${simuler})(${JSON.stringify(reglages)}, ${creerFlash});`,
   });
 }
 
@@ -70,7 +73,7 @@ export function installerFausseCarte(page, options = {}) {
 // has it.
 
 // Runs in the page: nothing from this module is visible here.
-function simuler(options) {
+function simuler(options, creerFlash) {
   const BANNIERE =
     'MicroPython v1.29.0 on 2026-12-01; STEAM32-WB55 with STM32WB55RGV6\r\n' +
     'Type "help()" for more information.\r\n';
@@ -136,19 +139,26 @@ function simuler(options) {
     emettre(sortie, [4], erreur, [4], '>');
     mode = 'brut';
   };
-  // /flash: name -> text. The case of a name does not count.
-  let flash = new Map(Object.entries(etat.fichiers));
-  const nomReel = (nom) => [...flash.keys()].find((n) => n.toLowerCase() === nom.toLowerCase());
-  const taille = (texte) => encodeur.encode(texte).length;
+  // /flash/lib holds bytes, the rest holds text.
   const deLib = (nom) => nom.startsWith('lib/');
-  const occupe = () =>
-    [...flash].reduce((n, [nom, t]) => n + (deLib(nom) ? t.length : taille(t)), 0);
-  let libCree = false;
-  const dossiers = () => [...etat.dossiers, ...(libCree ? ['lib'] : [])];
+  const enOctets = (texte) => Uint8Array.from(texte, (c) => c.charCodeAt(0));
+  const enTexte = (octets) => Array.from(octets, (o) => String.fromCharCode(o)).join('');
+  const flash = creerFlash({
+    fichiers: Object.fromEntries(
+      Object.entries(etat.fichiers).map(([nom, t]) => [nom, deLib(nom) ? enOctets(t) : t]),
+    ),
+    dossiers: etat.dossiers,
+    place: () => etat.placeFlash,
+    sha256: async (octets) =>
+      Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', octets)), (o) =>
+        o.toString(16).padStart(2, '0'),
+      ).join(''),
+  });
   // The first module of jacdac that is nowhere: the error of its import, or ''.
   const importRate = (code) => {
     for (const [, module] of code.matchAll(/^\s*(?:import|from) (jacdac\w*)/gm)) {
-      const la = ram.has(`${module}.py`) || nomReel(`${module}.py`) || nomReel(`lib/${module}.mpy`);
+      const la =
+        ram.has(`${module}.py`) || flash.reel(`${module}.py`) || flash.reel(`lib/${module}.mpy`);
       if (!la) return `ImportError: no module named '${module}'`;
     }
     return '';
@@ -163,117 +173,37 @@ function simuler(options) {
     const [, ou, nom] = /^(\/(?:ram|flash))\/(.+)$/.exec(
       chemin.startsWith('/') ? chemin : `${dossier}/${chemin}`,
     );
-    return ou === '/ram' ? ram.get(nom) : flash.get(nomReel(nom));
+    return ou === '/ram' ? ram.get(nom) : flash.texte(nom);
   };
   const depuisBase64 = (b) =>
     new TextDecoder().decode(Uint8Array.from(atob(b), (c) => c.charCodeAt(0)));
-  const erreurOS = (n) =>
-    `Traceback (most recent call last):\r\n  File "<stdin>", line 1, in <module>\r\nOSError: ${n}\r\n`;
-  // os.rename: the error, or ''.
-  const renommer = (de, vers) => {
-    if (!nomReel(de)) return erreurOS(2);
-    if (nomReel(vers)) return erreurOS(17);
-    const contenu = flash.get(nomReel(de));
-    flash.delete(nomReel(de));
-    flash.set(vers, contenu);
-    return '';
-  };
-  // What the editor does before it reads the list (sauvegarde.mjs): the names put back.
-  function reparer() {
-    const remis = [];
-    for (const suffixe of ['.steami-bak', '.steami-tmp']) {
-      for (const nom of [...flash.keys()]) {
-        if (deLib(nom) || !nom.toLowerCase().endsWith(suffixe)) continue;
-        const cible = nom.slice(0, -suffixe.length);
-        if (suffixe === '.steami-bak' && !nomReel(cible)) {
-          renommer(nom, cible);
-          remis.push(cible);
-        } else flash.delete(nom);
-      }
-    }
-    return remis;
-  }
   // Ctrl-C stops what takes time.
   const plusTard = (fn, duree) => {
     mode = 'execution';
     boucle = setTimeout(fn, duree);
   };
 
-  // The commands of repl.mjs on /flash. false: not one of them.
+  // The scripts of /flash. false: not one of them.
   function commandeFlash(code) {
-    const nom = /\/flash\/([^']+)'/.exec(code)?.[1];
-    if (code.includes('_empreintes()')) {
-      journal.empreintes += 1;
-      const noms = JSON.parse(/for nom in (\[.*\]):/.exec(code)[1]);
-      const lues = noms.map(async (n) => {
-        const contenu = flash.get(nomReel(`lib/${n}`));
-        if (contenu === undefined) return [n, null];
-        const octets = Uint8Array.from(contenu, (c) => c.charCodeAt(0));
-        const condense = new Uint8Array(await crypto.subtle.digest('SHA-256', octets));
-        return [n, [...condense].map((o) => o.toString(16).padStart(2, '0')).join('')];
-      });
+    const trouvee = flash.reconnaitre(code);
+    if (!trouvee) return false;
+    const { quoi, nom } = trouvee;
+    if (quoi === 'empreintes') journal.empreintes += 1;
+    if (quoi === 'lire') journal.lectures.push(nom);
+    if (quoi === 'preparer') journal.ecritures.push(nom);
+    const agir = async () => {
+      const { sortie, erreur } = flash.commande(code);
+      if (!(sortie instanceof Promise)) {
+        finir(sortie, erreur);
+        return;
+      }
       mode = 'execution';
-      Promise.all(lues).then((paires) => {
-        if (mode === 'execution') finir(`${JSON.stringify(Object.fromEntries(paires))}\r\n`);
-      });
-    } else if (code.includes('_lister()')) {
-      const liste = [
-        ...dossiers().map((d) => ({ nom: d, taille: 0, dossier: true })),
-        ...[...flash]
-          .filter(([n]) => !deLib(n))
-          .map(([n, t]) => ({ nom: n, taille: taille(t), dossier: false })),
-      ];
-      finir(`${JSON.stringify(liste)}\r\n`);
-    } else if (code.includes('_lire()')) {
-      journal.lectures.push(nom);
-      const debut = Number(/f\.seek\((\d+)\)/.exec(code)[1]);
-      const n = Number(/f\.read\((\d+)\)/.exec(code)[1]);
-      if (!nomReel(nom)) {
-        finir('', erreurOS(2));
-        return true;
-      }
-      const octets = encodeur.encode(flash.get(nomReel(nom))).slice(debut, debut + n);
-      const sortie = btoa(String.fromCharCode(...octets));
-      plusTard(() => finir(`${sortie}\r\n`), etat.dureeLecture);
-    } else if (code.includes('_preparer()')) {
-      if (code.includes("os.mkdir('/flash/lib')")) libCree = true;
-      const cible = /\/flash\/([^']+)\.steami-bak'/.exec(code)[1];
-      journal.ecritures.push(cible);
-      if (nomReel(`${cible}.steami-bak`)) {
-        if (nomReel(cible)) flash.delete(nomReel(`${cible}.steami-bak`));
-        else renommer(`${cible}.steami-bak`, cible);
-      }
-      flash.delete(nomReel(`${cible}.steami-tmp`));
-      finir('');
-    } else if (code.includes('_ecrire()')) {
-      const base64 = /a2b_base64\('([^']*)'\)/.exec(code)[1];
-      const ajoute = deLib(nom) ? atob(base64) : depuisBase64(base64);
-      const avant = code.includes("'ab'") ? (flash.get(nom) ?? '') : '';
-      plusTard(() => {
-        const poids = deLib(nom) ? ajoute.length : taille(ajoute);
-        if (occupe() + poids > etat.placeFlash) {
-          finir('', erreurOS(28));
-          return;
-        }
-        flash.set(nom, avant + ajoute);
-        finir('');
-      }, etat.dureeEcriture);
-    } else if (code.includes('_sauvegarder()')) {
-      finir('', nomReel(nom) ? renommer(nom, `${nom}.steami-bak`) : '');
-    } else if (code.includes('_installer()')) {
-      finir('', renommer(nom, nom.replace(/\.steami-tmp$/, '')));
-    } else if (code.includes('_reparer()')) {
-      finir(`${JSON.stringify(reparer())}\r\n`);
-    } else if (code.includes('_purger()') || code.includes('_nettoyer()')) {
-      flash.delete(nomReel(nom));
-      finir('');
-    } else if (code.includes('_supprimer()')) {
-      if (!nomReel(nom)) finir('', erreurOS(2));
-      else {
-        flash.delete(nomReel(nom));
-        finir('');
-      }
-    } else return false;
+      const lue = await sortie;
+      if (mode === 'execution') finir(lue, erreur);
+    };
+    if (quoi === 'lire') plusTard(agir, etat.dureeLecture);
+    else if (quoi === 'ecrire') plusTard(agir, etat.dureeEcriture);
+    else agir();
     return true;
   }
 
@@ -331,7 +261,7 @@ function simuler(options) {
     }, etat.dureeBoucle);
   }
   function lancerMain() {
-    const code = flash.get(nomReel('main.py') ?? '') ?? '';
+    const code = flash.texte('main.py') ?? '';
     const manque = importRate(code);
     if (manque) {
       invite(ERREUR_PYTHON.replace('<stdin>', 'main.py').replace(/ZeroDiv.*/, manque));
@@ -527,7 +457,8 @@ function simuler(options) {
     const manque = importRate(code);
     if (manque) return finir('', ERREUR_PYTHON.replace(/ZeroDiv.*/, manque));
     const lu = /print\(open\('([^']+)'\)\.read\(\)\)/.exec(code)?.[1];
-    if (lu && contenuDe(lu) === undefined) return finir('', erreurOS('[Errno 2] ENOENT'));
+    if (lu && contenuDe(lu) === undefined)
+      return finir('', ERREUR_PYTHON.replace(/ZeroDiv.*/, 'OSError: [Errno 2] ENOENT'));
     const imprimee = imprime(code) + (lu ? `${contenuDe(lu)}\r\n` : '');
     const avant = ajout;
     ajout = '';
@@ -672,8 +603,7 @@ function simuler(options) {
       }
       journal.flashs.push(donnees.byteLength);
       Object.assign(etat, { muette: false, version: etat.epinglee });
-      flash = new Map();
-      libCree = false;
+      flash.vider();
       clearInterval(boucle);
       fil = [];
       port = [];
@@ -708,7 +638,10 @@ function simuler(options) {
       clearInterval(boucle);
       finir('', ERREUR_PYTHON);
     },
-    fichiers: () => Object.fromEntries(flash),
+    fichiers: () =>
+      Object.fromEntries(
+        [...flash.fichiers].map(([nom, o]) => [nom, deLib(nom) ? enTexte(o) : flash.texte(nom)]),
+      ),
     dossier: () => dossier,
     changer(partie) {
       Object.assign(etat, partie);

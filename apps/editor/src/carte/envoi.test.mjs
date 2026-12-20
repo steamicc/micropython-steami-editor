@@ -58,7 +58,7 @@ test('sent: the output of the program restarted is followed until its end', asyn
   // The list is read once the files are there, before the program starts.
   assert.deepEqual(
     session.etat.flash.liste.map((f) => f.nom),
-    ['donnees.csv', 'capteurs.py', 'main.py'],
+    ['capteurs.py', 'donnees.csv', 'main.py'],
   );
   assert.equal(repl.journal.at(-1), 'redemarrer');
   assert.equal(journal.texte, 'bonjour\n');

@@ -1,10 +1,12 @@
 // The scripts that repl.mjs and sauvegarde.mjs send to the board, run by a real
-// MicroPython (replReel.mjs). The protocol and the messages are in repl.test.mjs.
+// MicroPython (replReel.mjs). The simulated /flash of the other suites
+// (flash-simulee.mjs) must give the same results. The protocol and the messages are in repl.test.mjs.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import test from 'node:test';
 import { MORCEAU_FICHIER, TEXTE_FLASH_PLEINE } from '@steamicc/board-connection/repl';
 import { ouvrirCarteReelle } from './replReel.mjs';
+import { ouvrirCarteSimulee } from './replSimule.mjs';
 import { reparer } from './sauvegarde.mjs';
 
 const encodeur = new TextEncoder();
@@ -14,59 +16,6 @@ const textes = (carte) =>
   Object.fromEntries(
     Object.entries(carte.contenu()).map(([nom, o]) => [nom, o && new TextDecoder().decode(o)]),
   );
-
-test('the list gives the size in bytes, and the folders', async () => {
-  const carte = await ouvrirCarteReelle({
-    fichiers: { '/flash/main.py': 'print("é")', '/flash/vide.txt': '', '/flash/lib/m.mpy': 'abc' },
-  });
-  const repl = carte.brancher();
-  assert.deepEqual(await repl.listerFichiers(), [
-    { nom: 'lib', taille: 0, dossier: true },
-    { nom: 'main.py', taille: 11, dossier: false },
-    { nom: 'vide.txt', taille: 0, dossier: false },
-  ]);
-  assert.deepEqual(await repl.listerFichiers('/flash/lib'), [
-    { nom: 'm.mpy', taille: 3, dossier: false },
-  ]);
-  await assert.rejects(repl.listerFichiers('/flash/absent'), /n'existe pas sur la carte/);
-});
-
-test('what is written is read back, whatever the size and the bytes', async () => {
-  const carte = await ouvrirCarteReelle();
-  const repl = carte.brancher();
-  const M = MORCEAU_FICHIER;
-  for (const n of [0, 1, 255, M - 1, M, M + 1, 2 * M + 5]) {
-    await repl.ecrireFichier('/flash/a.bin', octets(n));
-    assert.deepEqual(await repl.lireFichier('/flash/a.bin'), octets(n), `${n} bytes`);
-    assert.deepEqual(Object.keys(carte.contenu()), ['a.bin']);
-  }
-  await repl.ecrireFichier('/flash/main.py', 'print("21,5 °C 🌡")\n');
-  assert.equal(textes(carte)['main.py'], 'print("21,5 °C 🌡")\n');
-  await assert.rejects(repl.lireFichier('/flash/absent.py'), /n'existe pas sur la carte/);
-});
-
-test('a library: its folder is made once, and its hash is the one of its bytes', async () => {
-  const carte = await ouvrirCarteReelle();
-  const repl = carte.brancher();
-  const sha = (o) => createHash('sha256').update(o).digest('hex');
-  assert.deepEqual(await repl.empreintesLib(['a.mpy']), { 'a.mpy': null });
-  await repl.ecrireFichier('/flash/lib/a.mpy', octets(5000));
-  await repl.ecrireFichier('/flash/lib/vide.mpy', octets(0));
-  assert.deepEqual(await repl.empreintesLib(['a.mpy', 'vide.mpy', 'absent.mpy']), {
-    'a.mpy': sha(octets(5000)),
-    'vide.mpy': sha(octets(0)),
-    'absent.mpy': null,
-  });
-  assert.deepEqual(Object.keys(carte.contenu()).sort(), ['lib', 'lib/a.mpy', 'lib/vide.mpy']);
-});
-
-test('a file is deleted, and one that is not there is told', async () => {
-  const carte = await ouvrirCarteReelle({ fichiers: { '/flash/a.py': 'a', '/flash/b.py': 'b' } });
-  const repl = carte.brancher();
-  await repl.supprimerFichier('/flash/a.py');
-  assert.deepEqual(textes(carte), { 'b.py': 'b' });
-  await assert.rejects(repl.supprimerFichier('/flash/a.py'), /n'existe pas sur la carte/);
-});
 
 test('the version of the firmware, or null', async () => {
   const sans = await ouvrirCarteReelle();
@@ -94,7 +43,7 @@ test('a program imports the files of /ram before any other', async () => {
 });
 
 test('the scripts that end well leave no name to the program of the student', async () => {
-  const carte = await ouvrirCarteReelle({ fichiers: { '/flash/a.py': 'a' } });
+  const carte = await ouvrirCarteReelle({ fichiers: { 'a.py': 'a' } });
   const repl = carte.brancher();
   await repl.executer('pass'); // the engine names __file__ at its first command
   const avant = carte.noms();
@@ -121,102 +70,169 @@ test('a program: what it prints, and its error with the line', async () => {
   assert.match(erreur, /line 2, in <module>\s+ZeroDivisionError: /);
 });
 
-test('the repair of a folder: the only copies come back, the rest of the work goes', async () => {
-  const carte = await ouvrirCarteReelle({
-    fichiers: {
-      '/flash/main.py': 'main',
-      '/flash/main.py.steami-bak': 'out of date',
-      '/flash/seul.py.STEAMI-BAK': 'seul',
-      '/flash/neuf.py.steami-tmp': 'half',
-      '/flash/dossier.steami-tmp/a.py': 'a',
-      '/flash/photos.steami-bak/b.py': 'b',
-      '/flash/lib/m.mpy.steami-bak': 'not looked at',
-    },
+// --- the same cases for the simulated /flash ---
+
+for (const [moteur, ouvrir] of [
+  ['micropython', ouvrirCarteReelle],
+  ['simulated', ouvrirCarteSimulee],
+]) {
+  test(`${moteur}: the list gives the size in bytes, and the folders`, async () => {
+    const carte = await ouvrir({
+      fichiers: { 'main.py': 'print("é")', 'vide.txt': '', 'lib/m.mpy': 'abc' },
+    });
+    const repl = carte.brancher();
+    assert.deepEqual(await repl.listerFichiers(), [
+      { nom: 'lib', taille: 0, dossier: true },
+      { nom: 'main.py', taille: 11, dossier: false },
+      { nom: 'vide.txt', taille: 0, dossier: false },
+    ]);
+    assert.deepEqual(await repl.listerFichiers('/flash/lib'), [
+      { nom: 'm.mpy', taille: 3, dossier: false },
+    ]);
+    await assert.rejects(repl.listerFichiers('/flash/absent'), /n'existe pas sur la carte/);
   });
-  const remis = [];
-  const repl = carte.brancher();
-  repl.signalerRemis = (noms) => remis.push(...noms);
-  await reparer(repl);
-  assert.deepEqual(remis, ['seul.py']);
-  assert.deepEqual(textes(carte), {
-    'main.py': 'main',
-    'seul.py': 'seul',
-    'dossier.steami-tmp': null,
-    'dossier.steami-tmp/a.py': 'a',
-    'photos.steami-bak': null,
-    'photos.steami-bak/b.py': 'b',
-    lib: null,
-    'lib/m.mpy.steami-bak': 'not looked at',
+
+  test(`${moteur}: what is written is read back, whatever the size and the bytes`, async () => {
+    const carte = await ouvrir();
+    const repl = carte.brancher();
+    const M = MORCEAU_FICHIER;
+    for (const n of [0, 1, 255, M - 1, M, M + 1, 2 * M + 5]) {
+      await repl.ecrireFichier('/flash/a.bin', octets(n));
+      assert.deepEqual(await repl.lireFichier('/flash/a.bin'), octets(n), `${n} bytes`);
+      assert.deepEqual(Object.keys(carte.contenu()), ['a.bin']);
+    }
+    await repl.ecrireFichier('/flash/main.py', 'print("21,5 °C 🌡")\n');
+    assert.equal(textes(carte)['main.py'], 'print("21,5 °C 🌡")\n');
+    await assert.rejects(repl.lireFichier('/flash/absent.py'), /n'existe pas sur la carte/);
   });
-});
 
-// --- a write that does not end ---
-// After the preparation, each script changes one name of /flash at most: to cut between
-// them is to cut everywhere, but within the write of a piece, which only touches the
-// .steami-tmp.
+  test(`${moteur}: a library: its folder is made once, and its hash is the one of its bytes`, async () => {
+    const carte = await ouvrir();
+    const repl = carte.brancher();
+    const sha = (o) => createHash('sha256').update(o).digest('hex');
+    assert.deepEqual(await repl.empreintesLib(['a.mpy']), { 'a.mpy': null });
+    await repl.ecrireFichier('/flash/lib/a.mpy', octets(5000));
+    await repl.ecrireFichier('/flash/lib/vide.mpy', octets(0));
+    assert.deepEqual(await repl.empreintesLib(['a.mpy', 'vide.mpy', 'absent.mpy']), {
+      'a.mpy': sha(octets(5000)),
+      'vide.mpy': sha(octets(0)),
+      'absent.mpy': null,
+    });
+    assert.deepEqual(Object.keys(carte.contenu()).sort(), ['lib', 'lib/a.mpy', 'lib/vide.mpy']);
+  });
 
-// Two pieces: prepare, write, write, set the old one aside, install, purge.
-const ETAPES = 6;
-const ANCIEN = 'ancien\n';
-const NOUVEAU = 'n'.repeat(MORCEAU_FICHIER + 10);
+  test(`${moteur}: a file is deleted, and one that is not there is told`, async () => {
+    const carte = await ouvrir({ fichiers: { 'a.py': 'a', 'b.py': 'b' } });
+    const repl = carte.brancher();
+    await repl.supprimerFichier('/flash/a.py');
+    assert.deepEqual(textes(carte), { 'b.py': 'b' });
+    await assert.rejects(repl.supprimerFichier('/flash/a.py'), /n'existe pas sur la carte/);
+  });
 
-async function ecrireCoupee(couperAvant, fichiers = { '/flash/main.py': ANCIEN }) {
-  const carte = await ouvrirCarteReelle({ fichiers });
-  const ecriture = carte.brancher({ couperAvant }).ecrireFichier('/flash/main.py', NOUVEAU);
-  if (couperAvant < ETAPES) await assert.rejects(ecriture, /unplugged/);
-  else await ecriture;
-  assert.equal(carte.commandes.length, Math.min(couperAvant, ETAPES));
-  return carte;
-}
-
-for (let etape = 0; etape <= ETAPES; etape += 1) {
-  test(`unplugged before the step ${etape} of a write: a whole version is put back`, async () => {
-    const carte = await ecrireCoupee(etape);
+  test(`${moteur}: the repair of a folder: the only copies come back, the rest of the work goes`, async () => {
+    const carte = await ouvrir({
+      fichiers: {
+        'main.py': 'main',
+        'main.py.steami-bak': 'out of date',
+        'seul.py.STEAMI-BAK': 'seul',
+        'neuf.py.steami-tmp': 'half',
+        'dossier.steami-tmp/a.py': 'a',
+        'photos.steami-bak/b.py': 'b',
+        'notes/c.py': 'c',
+        'notes.steami-bak': 'not the copy of a folder',
+        'lib/m.mpy.steami-bak': 'not looked at',
+      },
+    });
     const remis = [];
     const repl = carte.brancher();
     repl.signalerRemis = (noms) => remis.push(...noms);
     await reparer(repl);
-    assert.deepEqual(textes(carte), { 'main.py': etape < 5 ? ANCIEN : NOUVEAU });
-    // Told only when the file was missing.
-    assert.deepEqual(remis, etape === 4 ? ['main.py'] : []);
-  });
-
-  test(`unplugged before the step ${etape} of a write: the next write ends well`, async () => {
-    const carte = await ecrireCoupee(etape);
-    // Its own first step already puts a whole version back.
-    await assert.rejects(
-      carte.brancher({ couperAvant: 1 }).ecrireFichier('/flash/main.py', 'x'),
-      /unplugged/,
-    );
-    assert.deepEqual(textes(carte), { 'main.py': etape < 5 ? ANCIEN : NOUVEAU });
-    await carte.brancher().ecrireFichier('/flash/main.py', 'encore');
-    assert.deepEqual(textes(carte), { 'main.py': 'encore' });
-  });
-
-  test(`unplugged before the step ${etape} of the first write of a file: whole, or none`, async () => {
-    const carte = await ecrireCoupee(etape, {});
-    await reparer(carte.brancher());
-    assert.deepEqual(textes(carte), etape < 5 ? {} : { 'main.py': NOUVEAU });
-  });
-}
-
-for (const [chemin, erreur] of [
-  ['/flash/main.py', 28],
-  ['/flash/lib/m.mpy', 28],
-  ['/flash/lib/m.mpy', 13],
-]) {
-  test(`no room for ${chemin} (OSError ${erreur}): told, and the old one stays alone`, async () => {
-    const carte = await ouvrirCarteReelle({ fichiers: { [chemin]: ANCIEN } });
-    const repl = carte.brancher();
-    const avant = textes(carte);
-    carte.remplir(erreur);
-    await assert.rejects(repl.ecrireFichier(chemin, NOUVEAU), {
-      message: TEXTE_FLASH_PLEINE,
-      raison: 'flash-pleine',
+    assert.deepEqual(remis, ['seul.py']);
+    assert.deepEqual(textes(carte), {
+      'main.py': 'main',
+      'seul.py': 'seul',
+      'dossier.steami-tmp': null,
+      'dossier.steami-tmp/a.py': 'a',
+      'photos.steami-bak': null,
+      'photos.steami-bak/b.py': 'b',
+      notes: null,
+      'notes/c.py': 'c',
+      'notes.steami-bak': 'not the copy of a folder',
+      lib: null,
+      'lib/m.mpy.steami-bak': 'not looked at',
     });
-    assert.deepEqual(textes(carte), avant);
-    carte.remplir(0);
-    await repl.ecrireFichier(chemin, NOUVEAU);
-    assert.deepEqual(encodeur.encode(NOUVEAU), await repl.lireFichier(chemin));
   });
+
+  // --- a write that does not end ---
+  // After the preparation, each script changes one name of /flash at most: to cut between
+  // them is to cut everywhere, but within the write of a piece, which only touches the
+  // .steami-tmp.
+
+  // Two pieces: prepare, write, write, set the old one aside, install, purge.
+  const ETAPES = 6;
+  const ANCIEN = 'ancien\n';
+  const NOUVEAU = 'n'.repeat(MORCEAU_FICHIER + 10);
+
+  async function ecrireCoupee(couperAvant, fichiers = { 'main.py': ANCIEN }) {
+    const carte = await ouvrir({ fichiers });
+    const ecriture = carte.brancher({ couperAvant }).ecrireFichier('/flash/main.py', NOUVEAU);
+    if (couperAvant < ETAPES) await assert.rejects(ecriture, /unplugged/);
+    else await ecriture;
+    assert.equal(carte.commandes.length, Math.min(couperAvant, ETAPES));
+    return carte;
+  }
+
+  for (let etape = 0; etape <= ETAPES; etape += 1) {
+    test(`${moteur}: unplugged before the step ${etape} of a write: a whole version is put back`, async () => {
+      const carte = await ecrireCoupee(etape);
+      const remis = [];
+      const repl = carte.brancher();
+      repl.signalerRemis = (noms) => remis.push(...noms);
+      await reparer(repl);
+      assert.deepEqual(textes(carte), { 'main.py': etape < 5 ? ANCIEN : NOUVEAU });
+      // Told only when the file was missing.
+      assert.deepEqual(remis, etape === 4 ? ['main.py'] : []);
+    });
+
+    test(`${moteur}: unplugged before the step ${etape} of a write: the next write ends well`, async () => {
+      const carte = await ecrireCoupee(etape);
+      // Its own first step already puts a whole version back.
+      await assert.rejects(
+        carte.brancher({ couperAvant: 1 }).ecrireFichier('/flash/main.py', 'x'),
+        /unplugged/,
+      );
+      assert.deepEqual(textes(carte), { 'main.py': etape < 5 ? ANCIEN : NOUVEAU });
+      await carte.brancher().ecrireFichier('/flash/main.py', 'encore');
+      assert.deepEqual(textes(carte), { 'main.py': 'encore' });
+    });
+
+    test(`${moteur}: unplugged before the step ${etape} of the first write of a file: whole, or none`, async () => {
+      const carte = await ecrireCoupee(etape, {});
+      await reparer(carte.brancher());
+      assert.deepEqual(textes(carte), etape < 5 ? {} : { 'main.py': NOUVEAU });
+    });
+  }
+
+  for (const [chemin, erreur] of [
+    ['/flash/main.py', 28],
+    ['/flash/lib/m.mpy', 28],
+    ['/flash/lib/m.mpy', 13],
+  ]) {
+    test(`${moteur}: no room for ${chemin} (OSError ${erreur}): told, and the old one stays alone`, async () => {
+      const carte = await ouvrir({
+        fichiers: { [chemin.slice('/flash/'.length)]: ANCIEN },
+      });
+      const repl = carte.brancher();
+      const avant = textes(carte);
+      carte.remplir(erreur);
+      await assert.rejects(repl.ecrireFichier(chemin, NOUVEAU), {
+        message: TEXTE_FLASH_PLEINE,
+        raison: 'flash-pleine',
+      });
+      assert.deepEqual(textes(carte), avant);
+      carte.remplir(0);
+      await repl.ecrireFichier(chemin, NOUVEAU);
+      assert.deepEqual(encodeur.encode(NOUVEAU), await repl.lireFichier(chemin));
+    });
+  }
 }

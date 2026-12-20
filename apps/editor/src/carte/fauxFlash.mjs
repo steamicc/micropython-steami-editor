@@ -1,10 +1,10 @@
-// For the tests: a board already connected and its REPL, over a fake /flash.
-// Like the FAT of the board, it ignores the case of the names.
+// For the tests: a board already connected and its REPL. What touches /flash is the real
+// REPL of the package, over the simulated /flash of every suite (replSimule.mjs).
 import { ETAT_INITIAL } from '@steamicc/board-connection/carte';
 import { creerSession } from '@steamicc/board-connection/deroulement';
 import { dependancesEssai, noterRemis } from './essai.mjs';
-import { empreinte } from './firmware.mjs';
 import { creerJournal, sessionAvecJournal } from './journal.mjs';
+import { ouvrirCarteSimulee } from './replSimule.mjs';
 
 const encodeur = new TextEncoder();
 
@@ -14,6 +14,29 @@ export function differee() {
     resoudre = r;
   });
   return { promesse, resoudre };
+}
+
+// The files of a folder of /flash, as a Map: { name -> text } at its root, { name -> bytes }
+// in lib/.
+function vue({ fichiers, texte }, debut = '') {
+  const ici = () => [...fichiers.keys()].filter((n) => n.startsWith(debut));
+  const noms = () =>
+    ici()
+      .map((n) => n.slice(debut.length))
+      .filter((n) => !n.includes('/'));
+  const lire = (nom) => (debut ? fichiers.get(debut + nom) : fichiers.has(nom) && texte(nom));
+  const paires = () => noms().map((nom) => [nom, lire(nom)]);
+  return {
+    get size() {
+      return noms().length;
+    },
+    keys: noms,
+    has: (nom) => fichiers.has(debut + nom),
+    get: lire,
+    set: (nom, contenu) => fichiers.set(debut + nom, debut ? contenu : encodeur.encode(contenu)),
+    clear: () => noms().forEach((nom) => fichiers.delete(debut + nom)),
+    [Symbol.iterator]: () => paires().values(),
+  };
 }
 
 // fichiers: { nom: text }; dossiers: names. avant(action, nom): called before
@@ -40,14 +63,20 @@ export function fauxRepl({
   programme = null,
 } = {}) {
   const sorties = [...captures];
-  const bibliotheques = new Map(Object.entries(lib));
-  const flash = new Map(Object.entries(fichiers));
+  const carte = ouvrirCarteSimulee({
+    fichiers: {
+      ...fichiers,
+      ...Object.fromEntries(Object.entries(lib).map(([nom, octets]) => [`lib/${nom}`, octets])),
+    },
+    dossiers,
+  });
+  const vrai = carte.brancher();
   const journal = [];
-  const vraiNom = (nom) => [...flash.keys()].find((n) => n.toLowerCase() === nom.toLowerCase());
   const nomDe = (chemin) => chemin.replace('/flash/', '');
   return {
-    flash,
-    bibliotheques,
+    flash: vue(carte.flash),
+    bibliotheques: vue(carte.flash, 'lib/'),
+    vider: carte.flash.vider,
     journal,
     async interrompre() {
       journal.push('interrompre');
@@ -60,51 +89,27 @@ export function fauxRepl({
       journal.push('arreter');
       return true;
     },
-    async listerFichiers() {
+    async listerFichiers(chemin) {
       await avant('lister');
       journal.push('lister');
-      return [
-        ...[...dossiers, ...(bibliotheques.size ? ['lib'] : [])].map((nom) => ({
-          nom,
-          taille: 0,
-          dossier: true,
-        })),
-        ...[...flash].map(([nom, contenu]) => ({
-          nom,
-          taille: encodeur.encode(contenu).length,
-          dossier: false,
-        })),
-      ];
+      return vrai.listerFichiers(chemin);
     },
     async lireFichier(chemin) {
       const nom = nomDe(chemin);
       await avant('lire', nom);
       journal.push(`lire ${nom}`);
-      if (!vraiNom(nom)) throw new Error(`${nom} does not exist`);
-      return encodeur.encode(flash.get(vraiNom(nom)));
+      return vrai.lireFichier(chemin);
     },
-    async ecrireFichier(chemin, contenu) {
+    async ecrireFichier(chemin, contenu, options) {
       const nom = nomDe(chemin);
       await avant('ecrire', nom);
       journal.push(`ecrire ${nom}`);
-      if (nom.startsWith('lib/')) {
-        bibliotheques.set(nom.slice(4), contenu);
-        return;
-      }
-      // As codePreparation, codeSauvegarde and codePurge of repl.mjs leave it.
-      for (const suffixe of ['', '.steami-bak', '.steami-tmp']) {
-        flash.delete(vraiNom(nom + suffixe));
-      }
-      flash.set(nom, contenu);
+      return vrai.ecrireFichier(chemin, contenu, options);
     },
     async empreintesLib(noms) {
       await avant('empreintes');
       journal.push('empreintes');
-      const lues = noms.map(async (nom) => {
-        const octets = bibliotheques.get(nom);
-        return [nom, octets ? await empreinte(octets) : null];
-      });
-      return Object.fromEntries(await Promise.all(lues));
+      return vrai.empreintesLib(noms);
     },
     async ecrireFichierRam(nom) {
       journal.push(`ram ${nom}`);
@@ -113,7 +118,7 @@ export function fauxRepl({
       const nom = nomDe(chemin);
       await avant('supprimer', nom);
       journal.push(`supprimer ${nom}`);
-      flash.delete(vraiNom(nom));
+      return vrai.supprimerFichier(chemin);
     },
     async redemarrerLogiciel() {
       await avant('redemarrer');
@@ -147,19 +152,7 @@ export function fauxRepl({
       await avant('reparer');
       journal.push('reparer');
       if (reparationRatee) return { erreur: 'OSError: 13\r\n', arrete: false };
-      const remis = [];
-      for (const nom of [...flash.keys()]) {
-        const suffixe = /\.steami-(?:bak|tmp)$/i.exec(nom)?.[0].toLowerCase();
-        if (!suffixe) continue;
-        const cible = nom.slice(0, -suffixe.length);
-        if (suffixe === '.steami-bak' && !vraiNom(cible)) {
-          flash.set(cible, flash.get(nom));
-          remis.push(cible);
-        }
-        flash.delete(nom);
-      }
-      surSortie(`${JSON.stringify(remis)}\r\n`);
-      return { erreur: null, arrete: false };
+      return vrai.executer(code, { surSortie });
     },
   };
 }
@@ -199,8 +192,7 @@ export function preparerCarte({
     },
     async flasherFirmware() {
       repl.journal.push('flasher');
-      repl.flash.clear();
-      repl.bibliotheques.clear();
+      repl.vider();
       return true;
     },
     async redemarrer() {},
