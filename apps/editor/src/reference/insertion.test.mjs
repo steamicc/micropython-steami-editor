@@ -808,6 +808,15 @@ test('a file of the project hides the module: refused, with its name', () => {
   assert.equal(inserer('|', SCORE, { fichiers: ['random.py'] }).refus, undefined);
 });
 
+test('a value computed from another list of the student is not replaced', () => {
+  const extrait = trouver('listes', 'Calculer une moyenne');
+  const eleve = 'mesures = [1, 2]\nmoyenne = sum(mesures) / len(mesures)\n';
+  assert.equal(
+    inserer(`${eleve}|\nprint(moyenne)\n`, extrait).texte,
+    `${eleve}mesures_2 = [12, 15, 9]\nmoyenne_2 = sum(mesures_2) / len(mesures_2)\nprint(moyenne_2)\nprint(moyenne)\n`,
+  );
+});
+
 // ---- Every extract, everywhere.
 
 const PROGRAMMES = [
