@@ -24,7 +24,8 @@ function vue({ fichiers, texte }, debut = '') {
     ici()
       .map((n) => n.slice(debut.length))
       .filter((n) => !n.includes('/'));
-  const lire = (nom) => (debut ? fichiers.get(debut + nom) : fichiers.has(nom) && texte(nom));
+  const lire = (nom) =>
+    debut ? fichiers.get(debut + nom) : fichiers.has(nom) ? texte(nom) : undefined;
   const paires = () => noms().map((nom) => [nom, lire(nom)]);
   return {
     get size() {

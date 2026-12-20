@@ -929,12 +929,16 @@ test('lister, lire, supprimer, lireVersion : un arrêt demandé donne ArretDeman
 });
 
 test('lireFichier : fichier absent → message sans renvoi vers les issues', async () => {
-  const carte = fausseCarte({ programme: disqueFlash().commande });
-  await assert.rejects(replSur(carte).repl.lireFichier('/flash/x.py'), (err) => {
-    assert.match(err.message, /n'existe pas sur la carte\.$/);
-    assert.doesNotMatch(err.message, /Signaler/);
-    return true;
-  });
+  // Le numéro seul, ou avec son nom : MicroPython écrit l'un ou l'autre.
+  const nomme = () => erreurPython('OSError: [Errno 2] ENOENT');
+  for (const programme of [disqueFlash().commande, nomme]) {
+    const carte = fausseCarte({ programme });
+    await assert.rejects(replSur(carte).repl.lireFichier('/flash/x.py'), (err) => {
+      assert.match(err.message, /n'existe pas sur la carte\.$/);
+      assert.doesNotMatch(err.message, /Signaler/);
+      return true;
+    });
+  }
 });
 
 test('ecrireFichier : un main.py.bak de l’élève reste intact, avec ou sans main.py', async () => {

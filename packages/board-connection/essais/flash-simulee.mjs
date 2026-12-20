@@ -83,6 +83,9 @@ export function creerFlash({
     }
     return 0;
   }
+  // The two names of the os.rename of a script.
+  const renommage = (code) =>
+    /os\.rename\('\/flash\/([^']+)', '\/flash\/([^']+)'\)/.exec(code).slice(1);
   const rendre = (numero) => (numero ? refuser(numero) : ok());
 
   const COMMANDES = {
@@ -148,8 +151,8 @@ export function creerFlash({
       fichiers.set(cle, contenu);
       return rendre(ecrits.length < recus.length ? ENOSPC : 0);
     },
-    sauvegarder: (_code, nom) => rendre(existe(nom) ? renommer(nom, `${nom}.steami-bak`) : 0),
-    installer: (_code, nom) => rendre(renommer(nom, nom.replace(/\.steami-tmp$/, ''))),
+    sauvegarder: (code, nom) => rendre(existe(nom) ? renommer(...renommage(code)) : 0),
+    installer: (code) => rendre(renommer(...renommage(code))),
     purger(_code, nom) {
       retirer(nom);
       return ok();
