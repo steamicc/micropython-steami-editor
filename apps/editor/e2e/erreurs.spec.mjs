@@ -4,7 +4,7 @@ import { expect, test } from '@playwright/test';
 import { encoderPartage } from '../src/projet/partage.mjs';
 import { TEXTES } from '../src/textes/fr.mjs';
 import { installerFausseCarte } from './fausseCarte.mjs';
-import { agirFichier } from './menuFichiers.mjs';
+import { agirFichier, choisirCarte } from './menuFichiers.mjs';
 import { verifierEnVue } from './navigateurs.mjs';
 
 const T = TEXTES.erreurs;
@@ -33,6 +33,7 @@ async function ouvrir(page, options, fichiers = {}) {
   };
   await page.goto(`/#${await encoderPartage(projet)}`);
   await expect(page.getByRole('tab', { name: 'capteurs.py' })).toBeVisible();
+  await choisirCarte(page);
 }
 
 const essayer = (page) => bouton(page, TEXTES.essayer).click();

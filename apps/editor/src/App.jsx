@@ -46,6 +46,7 @@ import { Preparer, peutQuitterPreparer, usePreparationEnCours } from './preparer
 import { MessageInsertion } from './reference/MessageInsertion.jsx';
 import { PanneauReference } from './reference/PanneauReference.jsx';
 import { useReference } from './reference/useReference.js';
+import { ChoixCible } from './simulateur/ChoixCible.jsx';
 import { cibleInitiale, cibleSuivante } from './simulateur/cible.mjs';
 import { etatIsolation } from './simulateur/isolation.mjs';
 import { MessagesSimulateur } from './simulateur/MessagesSimulateur.jsx';
@@ -692,7 +693,17 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
               boutons={boutons}
               programme={actions}
               onEnvoyer={() => liaison.envoyerProjet(projet)}
-            ></BoutonsCarte>
+            >
+              <ChoixCible
+                cible={cible}
+                raisons={{
+                  simulateur: isolation === 'ok' ? null : TEXTES.simulateurIsolation[isolation],
+                  carte: absent,
+                }}
+                onChoisir={viser}
+                onRefuser={(texte) => setAvis({ texte })}
+              />
+            </BoutonsCarte>
           )
         }
         carte={

@@ -1,0 +1,776 @@
+// The simulated board with the real engine and the real library, as a student uses it. A
+// slow machine takes seconds to load the engine: every check waits for a state.
+import { expect, test } from '@playwright/test';
+import { CLE_PREFERENCES } from '../src/disposition/preferences.mjs';
+import { TEXTES } from '../src/textes/fr.mjs';
+import { installerFausseCarte } from './fausseCarte.mjs';
+import { remplir, verifierEnVue } from './navigateurs.mjs';
+
+// The simulator needs it (playwright.config.mjs).
+test.use({ serviceWorkers: 'allow' });
+test.setTimeout(90_000);
+// The first run loads the engine, on a machine that runs other tests.
+const CHARGEMENT = { timeout: 45_000 };
+
+const bouton = (page, name) => page.getByRole('button', { name, exact: true });
+const onglet = (page, name) => page.getByRole('tab', { name, exact: true });
+const panneau = (page) => page.getByRole('region', { name: TEXTES.ongletSimulateur, exact: true });
+const sortie = (page) => page.getByRole('region', { name: TEXTES.consoleSortie });
+const ecran = (page) => page.locator('.simu-ecran');
+const led = (page) => page.locator('.simu-led');
+const cible = (page, nom) => bouton(page, TEXTES.cibles[nom].nom);
+const etat = (page) => page.locator('.messages-simulateur');
+const reglage = (page, nom) => page.getByRole('slider', { name: nom });
+const { A, B, UP } = TEXTES.simulateurBoutons;
+
+async function ouvrir(page, { largeur = 1440, hauteur = 900, programme, prefs } = {}) {
+  await page.setViewportSize({ width: largeur, height: hauteur });
+  if (prefs) {
+    await page.addInitScript(
+      ([cle, valeur]) => localStorage.getItem(cle) ?? localStorage.setItem(cle, valeur),
+      [CLE_PREFERENCES, JSON.stringify({ version: 1, ...prefs })],
+    );
+  }
+  await page.goto('/');
+  if (programme !== undefined) await remplir(page, programme);
+}
+
+const essayer = (page) => bouton(page, TEXTES.essayer).click();
+const arreter = (page) => bouton(page, TEXTES.arreter).click();
+
+// How many pixels of the screen have this colour, [red, green, blue].
+const pixels = (page, couleur) =>
+  ecran(page).evaluate((toile, [r, v, b]) => {
+    const { data } = toile.getContext('2d').getImageData(0, 0, toile.width, toile.height);
+    let n = 0;
+    for (let i = 0; i < data.length; i += 4) {
+      if (data[i + 3] && data[i] === r && data[i + 1] === v && data[i + 2] === b) n += 1;
+    }
+    return n;
+  }, couleur);
+const BLANC = [255, 255, 255];
+const dessine = (page) => expect.poll(() => pixels(page, BLANC), CHARGEMENT).toBeGreaterThan(0);
+const SURFACE = 240 * 240;
+
+// The screen is white while A is held, the LED is red above 25 degrees. Each change is
+// printed.
+const PROGRAMME = `from time import sleep_ms
+from steami import Buttons, Led, Screen, Temperature
+from steami_screen import BLACK, WHITE
+
+ecran = Screen()
+boutons = Buttons()
+led = Led()
+temperature = Temperature()
+avant = None
+while True:
+    a = boutons.is_pressed('A')
+    haut = boutons.is_pressed('UP')
+    t = round(temperature.read(), 1)
+    if (a, haut, t) != avant:
+        avant = (a, haut, t)
+        if t > 25:
+            led.on(Led.RED)
+        else:
+            led.off()
+        ecran.clear(WHITE if a else BLACK)
+        if not a:
+            ecran.title('Serre')
+            ecran.value(t, 'C')
+        ecran.show()
+        print(a, haut, t)
+    sleep_ms(20)
+`;
+
+for (const [largeur, hauteur] of [
+  [1440, 900],
+  [1000, 800],
+  [700, 900],
+  [400, 800],
+]) {
+  const enBas = largeur <= 1100;
+
+  test(`${largeur} px: the whole board shows, nothing overflows, the keyboard reaches all of it`, async ({
+    page,
+  }) => {
+    await ouvrir(page, { largeur, hauteur, programme: PROGRAMME });
+    if (enBas) {
+      // The first tab, and never over the code.
+      const onglets = page.getByRole('tablist', { name: TEXTES.panneauBasOnglets });
+      await expect(onglets.getByRole('tab').first()).toHaveText(TEXTES.ongletSimulateur);
+      await expect(onglet(page, TEXTES.ongletSimulateur)).toHaveAttribute('aria-selected', 'true');
+      await expect(bouton(page, TEXTES.panneauSimulateur)).toHaveCount(0);
+    } else {
+      await expect(onglet(page, TEXTES.ongletSimulateur)).toHaveCount(0);
+      await expect(bouton(page, TEXTES.panneauSimulateur)).toHaveAttribute('aria-pressed', 'true');
+    }
+    const photo = page.locator('.simu-photo');
+    await expect.poll(() => photo.evaluate((e) => e.naturalWidth)).toBe(700);
+    await verifierEnVue(photo);
+    await expect(page.locator('.cm-line').first()).toBeVisible();
+    const deborde = await page.evaluate(() => {
+      const boite = document.querySelector('.simu-reglages');
+      const bords = [...document.querySelectorAll('.bandeau button')].map(
+        (b) => b.getBoundingClientRect().right,
+      );
+      return {
+        page: document.documentElement.scrollWidth > window.innerWidth,
+        bandeau: Math.max(...bords) > window.innerWidth,
+        reglages: boite.scrollWidth > boite.clientWidth,
+      };
+    });
+    expect(deborde).toEqual({ page: false, bandeau: false, reglages: false });
+    for (const nom of Object.values(TEXTES.simulateurBoutons)) {
+      const { width, height } = await bouton(page, nom).boundingBox();
+      // 24 px: the minimum of WCAG 2.5.8.
+      expect(Math.min(width, height), nom).toBeGreaterThanOrEqual(24);
+    }
+
+    // From the board to the settings, then to those that are folded.
+    await expect(reglage(page, 'Température')).toBeVisible();
+    await bouton(page, TEXTES.simulateurBoutons.RIGHT).focus();
+    // Safari leaves buttons out of Tab, unless the student asks for them.
+    await reglage(page, 'Température').focus();
+    await verifierEnVue(reglage(page, 'Température'));
+    await page.keyboard.press('ArrowRight');
+    await expect(reglage(page, 'Température')).toHaveAttribute('aria-valuetext', '21,6 °C');
+    await bouton(page, TEXTES.simulateurAutresCapteurs).press('Enter');
+    await reglage(page, 'Pression').focus();
+    await verifierEnVue(reglage(page, 'Pression'));
+    await page.keyboard.press('ArrowLeft');
+    await expect(reglage(page, 'Pression')).toHaveValue('1012');
+  });
+
+  test(`${largeur} px: A and the temperature change the screen and the LED`, async ({ page }) => {
+    await ouvrir(page, { largeur, hauteur, programme: PROGRAMME });
+    await essayer(page);
+    await dessine(page);
+    expect(await pixels(page, BLANC)).toBeLessThan(SURFACE / 2);
+    await expect(led(page)).toHaveAttribute('aria-label', TEXTES.simulateurLed.eteinte);
+
+    // Where the photo shows it, not in the middle of its area.
+    const { x, y, width, height } = await page.locator('.simu-carte').boundingBox();
+    await page.mouse.move(x + (517 / 700) * width, y + (784 / 1064) * height);
+    await page.mouse.down();
+    await expect.poll(() => pixels(page, BLANC)).toBe(SURFACE);
+    await page.mouse.up();
+    await expect.poll(() => pixels(page, BLANC)).toBeLessThan(SURFACE / 2);
+
+    await reglage(page, 'Température').fill('27.3');
+    await expect(led(page)).toHaveAttribute('aria-label', TEXTES.simulateurLed.rouge);
+    await expect(page.locator('.simu-valeur').first()).toHaveText('27,3 °C');
+    if (enBas) await onglet(page, TEXTES.ongletConsole).click();
+    await expect(sortie(page)).toContainText('False False 27.3');
+    if (enBas) {
+      // The board painted again when its tab comes back.
+      await onglet(page, TEXTES.ongletSimulateur).click();
+      await dessine(page);
+      await expect(led(page)).toHaveAttribute('data-couleur', 'rouge');
+    }
+  });
+}
+
+test('a program is written, run and stopped, again and again', async ({ page }) => {
+  await ouvrir(page, { programme: "print('un')" });
+  await expect(bouton(page, TEXTES.arreter)).toHaveAttribute('aria-disabled', 'true');
+  await essayer(page);
+  await expect(sortie(page)).toContainText('un', CHARGEMENT);
+  await expect(etat(page)).toHaveText(TEXTES.simulateurFins.normale);
+  await expect(page.locator('.saisie')).toContainText(TEXTES.saisieCarteSeule);
+  await expect(page.locator('.saisie-champ')).toHaveCount(0);
+
+  await remplir(page, "import time\nprint('deux')\ntime.sleep(3600)");
+  await essayer(page);
+  await expect(sortie(page)).toContainText('deux', CHARGEMENT);
+  await expect(sortie(page)).not.toContainText('un');
+  await expect(etat(page)).toHaveText(TEXTES.simulateurEnCours);
+  await arreter(page);
+  await expect(etat(page)).toHaveText(TEXTES.simulateurFins.arret);
+
+  // Neither output nor wait.
+  await remplir(page, "print('trois')\nwhile True:\n    pass");
+  await essayer(page);
+  await expect(sortie(page)).toContainText('trois', CHARGEMENT);
+  await arreter(page);
+  await expect(etat(page)).toHaveText(TEXTES.simulateurFins.arret);
+  await expect(bouton(page, TEXTES.arreter)).toHaveAttribute('aria-disabled', 'true');
+});
+
+test('the page still answers to a program that prints and draws without pause', async ({
+  page,
+}) => {
+  await ouvrir(page, {
+    programme: `from steami import Screen
+ecran = Screen()
+n = 0
+while True:
+    n += 1
+    ecran.clear()
+    ecran.value(n)
+    ecran.show()
+    print('n:', n)
+`,
+  });
+  await essayer(page);
+  await expect(sortie(page)).toContainText('n: 20', CHARGEMENT);
+  await onglet(page, TEXTES.ongletCourbes).click();
+  await expect(page.locator('.courbes-nom')).toHaveText('n');
+  await remplir(page, 'x = 1');
+  await expect(page.locator('.cm-content')).toHaveText('x = 1');
+  await arreter(page);
+  await expect(etat(page)).toHaveText(TEXTES.simulateurFins.arret);
+});
+
+// The colours of the screen at some places, as 'r,v,b'.
+const couleurs = (page, places) =>
+  ecran(page).evaluate(
+    (toile, liste) =>
+      liste.map(([x, y]) =>
+        [...toile.getContext('2d').getImageData(x, y, 1, 1).data].slice(0, 3).join(),
+      ),
+    places,
+  );
+
+test('the screen shows what the program drew, in its place, and keeps it once stopped', async ({
+  page,
+}) => {
+  await ouvrir(page, {
+    programme: `import time
+from steami import Led, Screen
+from steami_screen import BLACK, BLUE, RED, WHITE
+ecran = Screen()
+ecran.clear(BLACK)
+ecran.circle(70, 100, 12, RED, fill=True)
+ecran.circle(170, 100, 12, BLUE, fill=True)
+ecran.line(60, 180, 180, 180, WHITE)
+ecran.show()
+Led().on(Led.BLUE)
+print('dessin')
+time.sleep(3600)
+`,
+  });
+  await essayer(page);
+  await expect(sortie(page)).toContainText('dessin', CHARGEMENT);
+  // The two discs and the line, then the background around them.
+  const places = [
+    [70, 100],
+    [170, 100],
+    [120, 180],
+    [70, 140],
+    [120, 100],
+    [120, 170],
+    [40, 180],
+  ];
+  const noir = '0,0,0';
+  const dessin = ['255,85,85', '85,85,255', '255,255,255', noir, noir, noir, noir];
+  await expect.poll(() => couleurs(page, places)).toEqual(dessin);
+  await expect(led(page)).toHaveAttribute('data-couleur', 'bleue');
+
+  await arreter(page);
+  await expect(etat(page)).toHaveText(TEXTES.simulateurFins.arret);
+  // The next engine is there: it has changed nothing.
+  await expect(bouton(page, TEXTES.arreter)).toHaveAttribute('aria-disabled', 'true');
+  expect(await couleurs(page, places)).toEqual(dessin);
+  await expect(led(page)).toHaveAttribute('data-couleur', 'bleue');
+  // Painted again when the panel comes back.
+  await bouton(page, TEXTES.panneauSimulateur).click();
+  await expect(panneau(page)).toHaveCount(0);
+  await bouton(page, TEXTES.panneauSimulateur).click();
+  await expect.poll(() => couleurs(page, places)).toEqual(dessin);
+  await expect(led(page)).toHaveAttribute('data-couleur', 'bleue');
+});
+
+// Too little height for the whole board: it keeps its size, and its view scrolls.
+for (const [largeur, hauteur] of [
+  [360, 640],
+  [320, 568],
+  [844, 390],
+]) {
+  test(`${largeur}×${hauteur}: every button is large enough for a finger, and can be reached`, async ({
+    page,
+  }) => {
+    await ouvrir(page, { largeur, hauteur, programme: PROGRAMME });
+    await expect(reglage(page, 'Température')).toBeVisible();
+    for (const nom of Object.values(TEXTES.simulateurBoutons)) {
+      await bouton(page, nom).evaluate((e) => e.scrollIntoView({ block: 'center' }));
+      const { width, height } = await bouton(page, nom).boundingBox();
+      expect(Math.min(width, height), nom).toBeGreaterThanOrEqual(24);
+      await verifierEnVue(bouton(page, nom));
+      await bouton(page, nom).click();
+    }
+    await ecran(page).scrollIntoViewIfNeeded();
+    const deborde = await page.evaluate(() => {
+      const boites = ['html', '.simu-vue', '.simu-reglages'].map((s) => document.querySelector(s));
+      return boites.map((b) => b.scrollWidth > b.clientWidth);
+    });
+    expect(deborde).toEqual([false, false, false]);
+    // The value of a sensor is not over its name.
+    const texte = (selecteur) =>
+      page
+        .locator(selecteur)
+        .first()
+        .evaluate((e) => {
+          const zone = document.createRange();
+          zone.selectNodeContents(e);
+          const { left, right, top, bottom } = zone.getBoundingClientRect();
+          return { left, right, top, bottom };
+        });
+    const nom = await texte('.simu-reglage label');
+    const valeur = await texte('.simu-valeur');
+    expect(nom.right <= valeur.left || nom.bottom <= valeur.top).toBe(true);
+    await reglage(page, 'Température').focus();
+    await verifierEnVue(reglage(page, 'Température'));
+  });
+}
+
+test('an error names its line, and the student goes to it', async ({ page }) => {
+  await ouvrir(page, { programme: 'x = 1\n\nprint(1 / 0)' });
+  await onglet(page, TEXTES.ongletCourbes).click();
+  await essayer(page);
+  await expect(page.locator('.erreur-titre')).toHaveText(TEXTES.erreurs.zero.titre, CHARGEMENT);
+  await expect(page.locator('.console-erreur')).toContainText('ZeroDivisionError');
+  await bouton(page, TEXTES.erreurVoir('main.py', 3)).click();
+  await expect(page.locator('.cm-content')).toBeFocused();
+});
+
+test.describe('the buttons of the board', () => {
+  const tenu = (page, nom) => expect(bouton(page, nom)).toHaveAttribute('data-tenu', 'true');
+  const libre = (page, nom) => expect(bouton(page, nom)).not.toHaveAttribute('data-tenu');
+
+  test('held with Space and Enter, released with the focus', async ({ page }) => {
+    await ouvrir(page, { programme: PROGRAMME });
+    await essayer(page);
+    await expect(sortie(page)).toContainText('False False 21.5', CHARGEMENT);
+    await bouton(page, UP).focus();
+    await page.keyboard.down('Space');
+    await expect(sortie(page)).toContainText('False True 21.5');
+    await bouton(page, A).focus();
+    await libre(page, UP);
+    await page.keyboard.up('Space');
+    await page.keyboard.down('Enter');
+    await expect(sortie(page)).toContainText('True False 21.5');
+    await page.keyboard.up('Enter');
+    await libre(page, A);
+  });
+
+  test('released with the key, whatever the other keys, and with the window', async ({ page }) => {
+    await ouvrir(page, { programme: '' });
+    await expect(bouton(page, TEXTES.simulateurTousCapteurs)).toBeVisible();
+    await bouton(page, A).focus();
+    for (const touche of ['Control', 'Alt', 'Meta']) {
+      await page.keyboard.down('Space');
+      await tenu(page, A);
+      await page.keyboard.down(touche);
+      await page.keyboard.up('Space');
+      await libre(page, A);
+      await page.keyboard.up(touche);
+    }
+    await page.keyboard.down('Space');
+    await tenu(page, A);
+    await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+    await libre(page, A);
+    await page.keyboard.up('Space');
+    await libre(page, A);
+  });
+
+  test('a program answers to B', async ({ page }) => {
+    await ouvrir(page, {
+      programme: `from time import sleep_ms
+from steami import Buttons, Led
+boutons = Buttons()
+led = Led()
+print('pret')
+while True:
+    if boutons.was_pressed('B'):
+        led.on(Led.GREEN)
+        print('appui sur B')
+    sleep_ms(20)
+`,
+    });
+    await essayer(page);
+    await expect(sortie(page)).toContainText('pret', CHARGEMENT);
+    await bouton(page, A).click();
+    await bouton(page, B).click();
+    await expect(sortie(page)).toContainText('appui sur B');
+    await expect(led(page)).toHaveAttribute('data-couleur', 'verte');
+  });
+
+  test('released when the pointer leaves, with the window and with the panel', async ({ page }) => {
+    await ouvrir(page, { programme: '' });
+    await expect(bouton(page, TEXTES.simulateurTousCapteurs)).toBeVisible();
+    const presser = async () => {
+      await bouton(page, B).hover();
+      await page.mouse.down();
+      await tenu(page, B);
+    };
+    await presser();
+    await page.mouse.move(5, 500);
+    await libre(page, B);
+    await page.mouse.up();
+
+    await presser();
+    await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+    await libre(page, B);
+    await page.mouse.up();
+
+    await presser();
+    await page.keyboard.press('Control+j'); // another panel: it stays held
+    await tenu(page, B);
+    await bouton(page, TEXTES.panneauSimulateur).evaluate((e) => e.click());
+    await expect(panneau(page)).toHaveCount(0);
+    await page.mouse.up();
+    await bouton(page, TEXTES.panneauSimulateur).click();
+    await libre(page, B);
+  });
+
+  test('several fingers hold several buttons, without moving nor selecting the page', async ({
+    page,
+  }) => {
+    await ouvrir(page, { programme: '' });
+    const doigt = (nom, type, pointerId) =>
+      bouton(page, nom).dispatchEvent(type, {
+        pointerId,
+        pointerType: 'touch',
+        button: 0,
+        isPrimary: pointerId === 1,
+      });
+    await doigt(A, 'pointerdown', 1);
+    await doigt(UP, 'pointerdown', 2);
+    await tenu(page, A);
+    await tenu(page, UP);
+    // The browser gives the focus to the last one.
+    await bouton(page, A).focus();
+    await bouton(page, UP).focus();
+    await tenu(page, A);
+    await doigt(A, 'pointerup', 1);
+    await libre(page, A);
+    await tenu(page, UP);
+    await doigt(UP, 'pointercancel', 2);
+    await libre(page, UP);
+
+    const style = await bouton(page, A).evaluate((e) => {
+      const { touchAction } = getComputedStyle(e);
+      const carte = getComputedStyle(e.closest('.simu-carte'));
+      return [touchAction, carte.userSelect || carte.webkitUserSelect];
+    });
+    expect(style).toEqual(['none', 'none']);
+    const menu = await bouton(page, A).evaluate((e) =>
+      e.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })),
+    );
+    expect(menu).toBe(false);
+  });
+
+  test('a tap on a touch screen presses the button', async ({ browser, baseURL }) => {
+    const context = await browser.newContext({ baseURL, hasTouch: true });
+    const page = await context.newPage();
+    await ouvrir(page, {
+      largeur: 700,
+      programme: `from steami import Buttons
+b = Buttons()
+print('pret')
+print('appui', b.wait_for_press())
+`,
+    });
+    await essayer(page);
+    await onglet(page, TEXTES.ongletConsole).click();
+    await expect(sortie(page)).toContainText('pret', CHARGEMENT);
+    await onglet(page, TEXTES.ongletSimulateur).click();
+    await bouton(page, UP).tap({ position: { x: 20, y: 4 } });
+    await onglet(page, TEXTES.ongletConsole).click();
+    await expect(sortie(page)).toContainText('appui UP');
+    await context.close();
+  });
+});
+
+test('the panel is as the student left it, and the simulation goes on', async ({ page }) => {
+  await ouvrir(page, { programme: PROGRAMME });
+  await essayer(page);
+  await dessine(page);
+  await reglage(page, 'Température').fill('30');
+  await page.setViewportSize({ width: 1000, height: 800 });
+  await onglet(page, TEXTES.ongletSimulateur).click();
+  await dessine(page);
+  await expect(reglage(page, 'Température')).toHaveValue('30');
+  await expect(led(page)).toHaveAttribute('data-couleur', 'rouge');
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await dessine(page);
+  await expect(etat(page)).toHaveText(TEXTES.simulateurEnCours);
+
+  await bouton(page, TEXTES.panneauSimulateur).click();
+  await expect(panneau(page)).toHaveCount(0);
+  await page.reload();
+  await expect(page.locator('.cm-content')).toBeVisible();
+  await expect(panneau(page)).toHaveCount(0);
+  await expect(bouton(page, TEXTES.panneauSimulateur)).toHaveAttribute('aria-pressed', 'false');
+});
+
+test('narrow: a run shows the board, unless another tab was chosen; an error shows the console', async ({
+  page,
+}) => {
+  // A student who came before the simulator.
+  await ouvrir(page, {
+    largeur: 1000,
+    programme: "print('a')",
+    prefs: { ongletBas: 'console', bas: true },
+  });
+  await expect(onglet(page, TEXTES.ongletConsole)).toHaveAttribute('aria-selected', 'true');
+  await essayer(page);
+  await expect(onglet(page, TEXTES.ongletSimulateur)).toHaveAttribute('aria-selected', 'true');
+  await expect(etat(page)).toHaveText(TEXTES.simulateurFins.normale, CHARGEMENT);
+  await remplir(page, 'x');
+  await essayer(page);
+  await expect(onglet(page, TEXTES.ongletConsole)).toHaveAttribute(
+    'aria-selected',
+    'true',
+    CHARGEMENT,
+  );
+  await expect(page.locator('.erreur-titre')).toHaveText(TEXTES.erreurs.nom.titre('x'));
+  await onglet(page, TEXTES.ongletConsole).click();
+  await remplir(page, "print('b')");
+  await essayer(page);
+  await expect(sortie(page)).toContainText('b', CHARGEMENT);
+});
+
+test.describe('the target', () => {
+  const estCible = (page, nom) => expect(cible(page, nom)).toHaveAttribute('aria-pressed', 'true');
+  const connecter = async (page) => {
+    await page.locator('.etat-carte').click();
+    await bouton(page, TEXTES.connecter).click();
+    await expect(page.locator('.etat-carte-connectee')).toBeVisible();
+    await page.keyboard.press('Escape');
+  };
+  const debrancher = (page) => page.evaluate(() => window.__carte.debrancher());
+
+  test('follows the board plugged and unplugged; each one keeps its output', async ({ page }) => {
+    await installerFausseCarte(page);
+    await ouvrir(page, { programme: "import time\nprint('simulation')\ntime.sleep(3600)" });
+    await estCible(page, 'simulateur');
+    await essayer(page);
+    await expect(sortie(page)).toContainText('simulation', CHARGEMENT);
+
+    await connecter(page);
+    await estCible(page, 'carte');
+    await expect(sortie(page)).not.toContainText('simulation');
+    await remplir(page, "print('sur la carte')");
+    await essayer(page);
+    await expect(sortie(page)).toContainText('sur la carte');
+    await expect(page.locator('.saisie-champ')).toBeVisible();
+
+    // The simulation was stopped, and its output is still there.
+    await cible(page, 'simulateur').click();
+    await expect(etat(page)).toHaveText(TEXTES.simulateurFins.arret);
+    await expect(sortie(page)).toContainText('simulation');
+    await expect(sortie(page)).not.toContainText('sur la carte');
+    await cible(page, 'carte').click();
+    await expect(sortie(page)).toContainText('sur la carte');
+  });
+
+  test('unplugging goes back to the simulator; a choice holds until the next connection', async ({
+    page,
+  }) => {
+    await installerFausseCarte(page);
+    await ouvrir(page);
+    await connecter(page);
+    await estCible(page, 'carte');
+    await remplir(page, "print('avant')");
+    await essayer(page);
+    await expect(sortie(page)).toContainText('avant');
+    await debrancher(page);
+    await estCible(page, 'simulateur');
+    // What the board printed stays, until a run in the simulator.
+    await expect(sortie(page)).toContainText('avant');
+    await remplir(page, "print('ensuite')");
+    await essayer(page);
+    await expect(sortie(page)).toContainText('ensuite', CHARGEMENT);
+    await expect(sortie(page)).not.toContainText('avant');
+    await cible(page, 'carte').click();
+    await estCible(page, 'carte');
+    await page.evaluate(() => window.__carte.rebrancher());
+    await connecter(page);
+    await cible(page, 'simulateur').click();
+    await debrancher(page);
+    await estCible(page, 'simulateur');
+  });
+
+  test('unplugged: the message says to choose « Carte » only when it is not', async ({ page }) => {
+    await installerFausseCarte(page);
+    await ouvrir(page, { programme: "while True: print('tour')" });
+    const message = page.locator('.messages-carte').getByText(/^Carte déconnectée/);
+    const perdre = async () => {
+      await essayer(page);
+      await expect(page.locator('.etat-carte')).toHaveText(TEXTES.etatsCarte.programme);
+      await expect(sortie(page)).toContainText('tour');
+      await debrancher(page);
+    };
+    await connecter(page);
+    await perdre();
+    await estCible(page, 'simulateur');
+    await expect(message).toContainText('après avoir choisi « Carte »');
+    await cible(page, 'carte').click();
+    await expect(message).toBeVisible();
+    await expect(message).not.toContainText('choisi');
+
+    await page.evaluate(() => window.__carte.rebrancher());
+    await connecter(page);
+    await cible(page, 'carte').click();
+    await perdre();
+    await estCible(page, 'carte');
+    await expect(message).toBeVisible();
+    await expect(message).not.toContainText('choisi');
+  });
+
+  test('leaving the board does not stop its program', async ({ page }) => {
+    await installerFausseCarte(page);
+    await ouvrir(page, { programme: 'while True:\n    pass' });
+    await connecter(page);
+    await essayer(page);
+    const pastille = page.locator('.etat-carte');
+    await expect(pastille).toHaveText(TEXTES.etatsCarte.programme);
+    await cible(page, 'simulateur').click();
+    await expect(bouton(page, TEXTES.arreter)).toHaveAttribute('aria-disabled', 'true');
+    await remplir(page, "print('ici')");
+    await essayer(page);
+    await expect(sortie(page)).toContainText('ici', CHARGEMENT);
+    await expect(etat(page)).toHaveText(TEXTES.simulateurFins.normale);
+    await expect(pastille).toHaveText(TEXTES.etatsCarte.programme);
+  });
+
+  test('a function not simulated: the way to the board', async ({ page }) => {
+    await installerFausseCarte(page);
+    await ouvrir(page, { programme: 'from steami import Radio\n\nradio = Radio()' });
+    await essayer(page);
+    await expect(page.locator('.erreur-titre')).toHaveText(
+      'Ligne 3 : la radio n’existe pas dans le simulateur',
+      CHARGEMENT,
+    );
+    await bouton(page, TEXTES.essayerSurCarte).click();
+    await estCible(page, 'carte');
+    await expect
+      .poll(() => page.evaluate(() => window.__carte.journal.codes.join()))
+      .toContain('Radio()');
+    await expect(page.locator('.erreur-titre')).toHaveCount(0);
+  });
+});
+
+test('a function not simulated: the board is offered for the project of the error only', async ({
+  page,
+}) => {
+  await installerFausseCarte(page);
+  await ouvrir(page, { programme: 'from steami import Radio\n\nradio = Radio()' });
+  await essayer(page);
+  const surCarte = bouton(page, TEXTES.essayerSurCarte);
+  await expect(surCarte).toBeVisible(CHARGEMENT);
+  await bouton(page, TEXTES.nouveau).click();
+  await expect(page.locator('.cm-content')).not.toContainText('Radio');
+  await expect(page.locator('.erreur-titre')).toContainText('la radio');
+  await expect(surCarte).toHaveCount(0);
+});
+
+test('a function not simulated, the code changed since: the board runs what is on screen', async ({
+  page,
+}) => {
+  await installerFausseCarte(page);
+  await ouvrir(page, { programme: 'from steami import Radio\n\nradio = Radio()' });
+  await essayer(page);
+  await expect(bouton(page, TEXTES.essayerSurCarte)).toBeVisible(CHARGEMENT);
+  await remplir(page, "print('corrige')");
+  await bouton(page, TEXTES.essayerSurCarte).click();
+  await expect
+    .poll(() => page.evaluate(() => window.__carte.journal.codes.join()))
+    .toContain('corrige');
+  expect(await page.evaluate(() => window.__carte.journal.codes.join())).not.toContain('Radio');
+});
+
+test('neither WebUSB nor simulator: the simulator is not said available', async ({ page }) => {
+  await page.addInitScript(() => {
+    delete Navigator.prototype.usb;
+    ServiceWorkerContainer.prototype.register = () =>
+      Promise.reject(new DOMException('denied', 'SecurityError'));
+  });
+  await ouvrir(page);
+  const message = page.locator('.messages-carte');
+  await expect(message).toContainText('utiliser Chrome ou Edge');
+  await expect(message).not.toContainText(/simulateur/i);
+  await page.locator('.etat-carte').click();
+  const boite = page.getByRole('group', { name: TEXTES.titreCarte, exact: true });
+  await expect(boite).toContainText('utiliser Chrome ou Edge');
+  await expect(boite).not.toContainText(/simulateur/i);
+});
+
+test('without WebUSB: the simulator runs the program, « Carte » says why it cannot', async ({
+  page,
+}) => {
+  await page.addInitScript(() => delete Navigator.prototype.usb);
+  await ouvrir(page, { programme: 'from steami import Compass\nCompass()' });
+  await expect(cible(page, 'carte')).toHaveAttribute('aria-disabled', 'true');
+  // Playwright waits for a button that is not aria-disabled: the keyboard goes to it.
+  await cible(page, 'carte').press('Enter');
+  await expect(page.locator('.avis')).toContainText(TEXTES.carteInaccessible.absentSimulateur);
+  await expect(cible(page, 'simulateur')).toHaveAttribute('aria-pressed', 'true');
+  await essayer(page);
+  await expect(page.locator('.erreur-titre')).toContainText('la boussole', CHARGEMENT);
+  await expect(bouton(page, TEXTES.essayerSurCarte)).toHaveCount(0);
+});
+
+test('a page that is not isolated: « Simulateur » says why, the board works', async ({ page }) => {
+  await page.addInitScript(() => {
+    ServiceWorkerContainer.prototype.register = () =>
+      Promise.reject(new DOMException('denied', 'SecurityError'));
+  });
+  await installerFausseCarte(page);
+  const demandes = [];
+  page.on('request', (r) => demandes.push(new URL(r.url()).pathname));
+  await ouvrir(page, { programme: "print('carte seule')" });
+  await expect(cible(page, 'carte')).toHaveAttribute('aria-pressed', 'true');
+  const raison = TEXTES.simulateurIsolation.refusee;
+  await expect(panneau(page)).toContainText(raison);
+  await expect(bouton(page, A)).toHaveCount(0);
+  await cible(page, 'simulateur').press('Enter');
+  await expect(page.locator('.avis')).toContainText(raison);
+  await essayer(page);
+  await expect(sortie(page)).toContainText('carte seule');
+  expect(demandes.filter((d) => d.startsWith('/simulateur/'))).toEqual([]);
+});
+
+test.describe('the loading', () => {
+  test('the editor does not wait for it, and a failure that nobody asked for is silent', async ({
+    page,
+    context,
+    browserName,
+  }) => {
+    test.skip(browserName === 'webkit', 'Playwright cannot cut these requests in WebKit');
+    let coupe = true;
+    let refus = 0;
+    await context.route('**/simulateur/**', (route) => {
+      if (!coupe) return route.continue();
+      refus += 1;
+      return route.abort();
+    });
+    await ouvrir(page, { programme: "print('enfin')" });
+    await expect.poll(() => refus, CHARGEMENT).toBeGreaterThan(0);
+    await expect(page.locator('.message-carte-erreur')).toHaveCount(0);
+
+    await essayer(page);
+    await expect(etat(page)).toContainText(TEXTES.simulateurEchec, CHARGEMENT);
+    coupe = false;
+    await bouton(etat(page), TEXTES.reessayer).click();
+    await expect(sortie(page)).toContainText('enfin', CHARGEMENT);
+    await expect(etat(page)).toHaveText(TEXTES.simulateurFins.normale);
+  });
+
+  test('where the data count, the engine comes with the first run only', async ({ page }) => {
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, 'connection', {
+        configurable: true,
+        value: { saveData: true, effectiveType: '4g' },
+      });
+    });
+    const demandes = [];
+    page.on('request', (r) => demandes.push(new URL(r.url()).pathname));
+    await ouvrir(page, { programme: "print('a')" });
+    await expect(bouton(page, TEXTES.simulateurTousCapteurs)).toBeVisible();
+    expect(demandes.filter((d) => /moteur\.worker/.test(d))).toEqual([]);
+    await essayer(page);
+    await expect(sortie(page)).toContainText('a', CHARGEMENT);
+  });
+});

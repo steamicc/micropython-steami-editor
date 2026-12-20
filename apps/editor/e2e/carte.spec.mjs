@@ -5,11 +5,11 @@ import epinglage from '../epinglage/firmware.json' with { type: 'json' };
 import { encoderPartage } from '../src/projet/partage.mjs';
 import { TEXTES } from '../src/textes/fr.mjs';
 import { installerFausseCarte } from './fausseCarte.mjs';
-import { agirLiaison } from './menuFichiers.mjs';
+import { agirLiaison, choisirCarte } from './menuFichiers.mjs';
 import { permettreCopie, texteColle } from './navigateurs.mjs';
 
 const SANS_WEBUSB =
-  'Ce navigateur ne sait pas parler à la carte : utiliser Chrome ou Edge. L’édition, l’enregistrement et le partage restent disponibles.';
+  'Ce navigateur ne sait pas parler à la carte : utiliser Chrome ou Edge. Le simulateur, l’édition, l’enregistrement et le partage restent disponibles.';
 const FICHIER = `steami-micropython-firmware-${epinglage.version}.bin`;
 const FIRMWARE_SERVI = new URL(`../dist/firmware/${FICHIER}`, import.meta.url);
 const ANCIENNE = 'v0.1.0';
@@ -18,9 +18,10 @@ const bouton = (page, name) => page.getByRole('button', { name, exact: true });
 const sortie = (page) => page.getByRole('region', { name: 'Sortie du programme' });
 const pastille = (page) => page.locator('.etat-carte');
 
-async function ouvrir(page) {
+async function ouvrir(page, { webusb = true } = {}) {
   await page.goto('/');
   await expect(page.getByRole('tab', { name: 'main.py' })).toBeVisible();
+  if (webusb) await choisirCarte(page);
 }
 
 async function ecrire(page, code) {
@@ -30,17 +31,22 @@ async function ecrire(page, code) {
 const journal = (page) => page.evaluate(() => window.__carte.journal);
 
 test.describe('without WebUSB', () => {
+  // The simulator is left, in WebKit too (playwright.config.mjs).
+  test.use({ serviceWorkers: 'allow' });
+
   test.beforeEach(async ({ context, page }) => {
     await context.addInitScript(() => {
       delete Navigator.prototype.usb;
     });
-    await ouvrir(page);
+    await ouvrir(page, { webusb: false });
   });
 
   test('the board buttons are disabled and the message says what still works', async ({ page }) => {
-    for (const nom of ['Essayer', 'Arrêter', 'Envoyer sur la carte']) {
+    for (const nom of ['Arrêter', 'Envoyer sur la carte']) {
       await expect(bouton(page, nom)).toBeDisabled();
     }
+    // In the simulator.
+    await expect(bouton(page, 'Essayer')).toBeEnabled();
     await expect(page.locator('.messages-carte').getByText(SANS_WEBUSB)).toBeVisible();
     await pastille(page).click();
     await expect(page.getByText(/copier le fichier sur le volume STeaMi/)).toBeVisible();
@@ -236,7 +242,7 @@ test('Connecter then Déconnecter, with the focus kept on the button', async ({ 
 });
 
 test('Essayer works in a read-only project', async ({ page, context }) => {
-  await ouvrir(page);
+  await ouvrir(page, { webusb: false });
   await ecrire(page, "print('partage')");
   await expect(page.getByText('Enregistré dans ce navigateur seulement').first()).toBeVisible();
   const seconde = await context.newPage();
@@ -332,6 +338,8 @@ test('an older MicroPython, « Continuer sans mettre à jour »: it runs, with a
   // Another connection may be another board: the question comes back.
   await agirLiaison(page, 'deconnecter');
   await expect(page.getByText(TEXTES.firmwareAncienBref)).toHaveCount(0);
+  // Without a board, « Essayer » is for the simulator again.
+  await choisirCarte(page);
   await bouton(page, 'Essayer').click();
   await expect(question).toBeVisible();
   await expect(page.getByText(TEXTES.firmwareAncienBref)).toHaveCount(0);
@@ -672,6 +680,7 @@ test('Déconnecter clears the status of the last run, the output stays', async (
 
   // During a program too.
   await ecrire(page, "while True: print('tour')");
+  await choisirCarte(page);
   await bouton(page, 'Essayer').click();
   await expect(sortie(page)).toContainText('tour');
   await agirLiaison(page, 'deconnecter');
@@ -700,8 +709,10 @@ test('Essayer with a data file reads the one of the project, not the one of the 
 }) => {
   await installerFausseCarte(page, { fichiers: { 'donnees.csv': 'carte' } });
   const code = "print(open('donnees.csv').read())";
-  const ouvrir = async (fichiers) =>
-    page.goto(`/?${fichiers.length}#${await encoderPartage({ nom: 'Mesures', fichiers })}`);
+  const ouvrir = async (fichiers) => {
+    await page.goto(`/?${fichiers.length}#${await encoderPartage({ nom: 'Mesures', fichiers })}`);
+    await choisirCarte(page);
+  };
   await ouvrir([
     { nom: 'main.py', contenu: code },
     { nom: 'donnees.csv', contenu: 'projet' },

@@ -3,6 +3,7 @@ import { expect, test } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { TEXTES } from '../src/textes/fr.mjs';
 import { installerFausseCarte } from './fausseCarte.mjs';
+import { choisirCarte } from './menuFichiers.mjs';
 import { verifierNom } from './navigateurs.mjs';
 
 const bouton = (page, name) => page.getByRole('button', { name, exact: true });
@@ -24,6 +25,7 @@ test.beforeEach(async ({ page }) => {
   await installerFausseCarte(page);
   await page.goto('/');
   await expect(page.getByRole('tab', { name: 'main.py' })).toBeVisible();
+  await choisirCarte(page);
 });
 
 test('the console is the tab shown first; the arrow keys go from one tab to the other', async ({

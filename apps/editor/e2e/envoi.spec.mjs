@@ -5,7 +5,7 @@ import { unzipSync } from 'fflate';
 import { readFile } from 'node:fs/promises';
 import { TEXTES } from '../src/textes/fr.mjs';
 import { installerFausseCarte } from './fausseCarte.mjs';
-import { agirCarte, agirLiaison } from './menuFichiers.mjs';
+import { agirCarte, agirLiaison, choisirCarte } from './menuFichiers.mjs';
 
 const bouton = (page, name) => page.getByRole('button', { name, exact: true });
 const sortie = (page) => page.getByRole('region', { name: 'Sortie du programme' });
@@ -25,6 +25,7 @@ async function ouvrir(page, options) {
   await installerFausseCarte(page, options);
   await page.goto('/');
   await expect(page.getByRole('tab', { name: 'main.py' })).toBeVisible();
+  await choisirCarte(page);
 }
 
 async function ecrire(page, code) {

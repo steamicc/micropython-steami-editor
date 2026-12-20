@@ -20,3 +20,8 @@ export async function agirLiaison(page, cle) {
   if (!(await bouton.isVisible())) await page.locator('.etat-carte').click();
   await bouton.click();
 }
+
+// « Essayer » goes to the simulator until a board is connected: the tests of the board
+// choose it first, as a student does.
+export const choisirCarte = (page) =>
+  page.getByRole('button', { name: TEXTES.cibles.carte.nom, exact: true }).click();

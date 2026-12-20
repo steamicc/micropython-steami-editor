@@ -2,7 +2,7 @@
 import { expect, test } from '@playwright/test';
 import { encoderPartage } from '../src/projet/partage.mjs';
 import { TEXTES } from '../src/textes/fr.mjs';
-import { agirCarte } from './menuFichiers.mjs';
+import { agirCarte, choisirCarte } from './menuFichiers.mjs';
 import { installerFausseCarte } from './fausseCarte.mjs';
 
 const bouton = (page, name) => page.getByRole('button', { name, exact: true });
@@ -63,6 +63,7 @@ test('the legend of a figure leaves its plot free', async ({ page }) => {
   await installerFausseCarte(page);
   await page.goto('/');
   await page.locator('.cm-content').fill('while True:\n    pass');
+  await choisirCarte(page);
   await bouton(page, TEXTES.essayer).click();
   await expect(page.locator('.etat-carte')).toHaveText(TEXTES.etatsCarte.programme);
   await page.evaluate(() => window.__carte.imprimer('temp: 21\r\ntemp: 22\r\n'));

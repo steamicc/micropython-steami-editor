@@ -3,6 +3,7 @@
 import { expect, test } from '@playwright/test';
 import { TEXTES } from '../src/textes/fr.mjs';
 import { installerFausseCarte } from './fausseCarte.mjs';
+import { choisirCarte } from './menuFichiers.mjs';
 
 const bouton = (page, name) => page.getByRole('button', { name, exact: true });
 const sortie = (page) => page.getByRole('region', { name: TEXTES.consoleSortie });
@@ -44,6 +45,7 @@ async function ouvrir(page, options) {
   });
   await page.goto('/');
   await expect(code(page)).toBeVisible();
+  await choisirCarte(page);
 }
 const messagesVus = (page) => page.evaluate(() => window.__messages);
 const oublierMessages = (page) =>
@@ -242,6 +244,8 @@ for (const [action, annule, interrompu] of [
       window.__carte.changer({ dureeEcriture: 0 });
       window.__carte.rebrancher();
     });
+    // Without a board, « Essayer » is for the simulator again.
+    await choisirCarte(page);
     await bouton(page, action).click();
     await attendreInstallation(page);
     await expect(sortie(page)).toHaveText('modules\n', { useInnerText: false });

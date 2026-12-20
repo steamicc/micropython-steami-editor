@@ -5,6 +5,7 @@ import { TEXTES } from '../src/textes/fr.mjs';
 import { CLE_PREFERENCES } from '../src/disposition/preferences.mjs';
 import { encoderPartage } from '../src/projet/partage.mjs';
 import { installerFausseCarte } from './fausseCarte.mjs';
+import { choisirCarte } from './menuFichiers.mjs';
 import { verifierEnVue } from './navigateurs.mjs';
 
 const bouton = (page, name) => page.getByRole('button', { name, exact: true });
@@ -86,6 +87,7 @@ for (const [width, height] of [
       await verifierBandeau(page);
       expect((await nom.boundingBox()).width).toBeGreaterThan(240);
       // The longest state of the board.
+      await choisirCarte(page);
       await bouton(page, 'Essayer').click();
       await page.getByRole('button', { name: /^Installer MicroPython/ }).click();
       await expect(page.locator('.etat-carte')).toHaveText(TEXTES.etatsCarte.televersement);
@@ -361,7 +363,7 @@ for (const gauche of [true, false]) {
       await page.setViewportSize({ width: 1280, height: 900 });
       await page.addInitScript(
         ([cle, prefs]) => localStorage.setItem(cle, prefs),
-        [CLE_PREFERENCES, JSON.stringify({ version: 1, gauche, bas })],
+        [CLE_PREFERENCES, JSON.stringify({ version: 1, gauche, bas, droite: false })],
       );
       await page.goto('/');
       await expect(page.getByRole('tab', { name: 'main.py' })).toBeVisible();
