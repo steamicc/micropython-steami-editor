@@ -59,6 +59,25 @@ for (const width of [1280, 1000, 700]) {
   });
 }
 
+test('a folder of the board is aligned with its files, even with a short name', async ({
+  page,
+}) => {
+  await installerFausseCarte(page, {
+    fichiers: { 'notes.txt': 'a' },
+    dossiers: ['lib', 'mesures_du_lycee'],
+  });
+  await page.goto('/');
+  await bouton(page, TEXTES.carteLire).click();
+  await expect(page.locator('.fichier-carte')).toHaveCount(3);
+  // Where the text of each name starts.
+  const departs = await page.locator('.fichier-carte-nom > :first-child').evaluateAll((noms) =>
+    noms.map((e) => {
+      return e.getBoundingClientRect().x + Number.parseFloat(getComputedStyle(e).paddingLeft);
+    }),
+  );
+  expect(new Set(departs.map(Math.round)).size).toBe(1);
+});
+
 test('the legend of a figure leaves its plot free', async ({ page }) => {
   await installerFausseCarte(page);
   await page.goto('/');

@@ -54,9 +54,14 @@ export async function envoyerProjet(
 
 const estVide = (texte) => texte.trim() === '';
 
+// The main.py that MicroPython writes itself in a new /flash (factoryreset.c): its
+// install has just erased the board, and there is nothing of the student in it.
+const PRINCIPAL_DE_MICROPYTHON = '# main.py -- put your code here!';
+const sansProgramme = (texte) => estVide(texte) || texte.trim() === PRINCIPAL_DE_MICROPYTHON;
+
 // What sending the project would do to the files of the board:
 // - remplaces: [{ nom, octets }], the ones replaced by something else, with the
-//   names of the board;
+//   names of the board; never a main.py without a program;
 // - principalConserve: the main.py of the project is empty (a file of the board
 //   opened alone has such a one), the one of the board is not and must stay;
 // - identiques: { nom: sha256 }, the files of the project that the board already
@@ -80,11 +85,9 @@ export async function fichiersRemplaces(projet, repl, liste, { connu, continuer 
     if (present.dossier) throw new ErreurLecteur(TEXTES.envoiDossier(present.nom));
     if (!continuer()) break;
     const octets = await repl.lireFichier(`/flash/${present.nom}`);
-    if (
-      nom === FICHIER_PRINCIPAL &&
-      estVide(contenu) &&
-      !estVide(new TextDecoder().decode(octets))
-    ) {
+    const aRemplacer =
+      nom !== FICHIER_PRINCIPAL || !sansProgramme(new TextDecoder().decode(octets));
+    if (nom === FICHIER_PRINCIPAL && estVide(contenu) && aRemplacer) {
       principalConserve = true;
       continue;
     }
@@ -92,7 +95,7 @@ export async function fichiersRemplaces(projet, repl, liste, { connu, continuer 
     const duProjet = await empreinte(octetsDe(contenu));
     // Under another case, it is written as before: the name changes on the board.
     if (surCarte === duProjet && present.nom === nom) identiques[nom] = duProjet;
-    if (surCarte === connu(nom) || surCarte === duProjet) continue;
+    if (!aRemplacer || surCarte === connu(nom) || surCarte === duProjet) continue;
     remplaces.push({ nom: present.nom, octets });
   }
   return { remplaces, principalConserve, identiques };

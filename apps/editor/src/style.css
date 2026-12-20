@@ -966,8 +966,8 @@ h2.section-titre {
   padding-right: 2px;
 }
 
-/* A folder, or a name that the editor does not open. */
-.fichier-carte-nom > .nom-court {
+/* A folder, or a name that the editor does not open (a short one has no class). */
+.fichier-carte-nom > span:first-child {
   padding-left: 10px;
 }
 
