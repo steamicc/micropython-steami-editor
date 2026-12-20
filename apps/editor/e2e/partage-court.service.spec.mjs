@@ -34,6 +34,7 @@ async function ouvrir(page, nom = 'Station météo') {
   await nomProjet(page).click();
   const champNom = page.getByRole('textbox', { name: 'Nom du projet' });
   await champNom.fill(nom);
+  await expect(champNom).toHaveValue(nom);
   await champNom.press('Enter');
   await expect(nomProjet(page)).toHaveText(nom);
 }

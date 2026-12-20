@@ -8,6 +8,7 @@ async function renommer(page, nom) {
   await page.getByRole('button', { name: 'Sans titre' }).click();
   const champ = page.getByRole('textbox', { name: 'Nom du projet' });
   await champ.fill(nom);
+  await expect(champ).toHaveValue(nom);
   await champ.press('Enter');
 }
 
