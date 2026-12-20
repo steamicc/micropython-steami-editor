@@ -1,19 +1,10 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Bandeau, idBascule } from './disposition/Bandeau.jsx';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Bandeau } from './disposition/Bandeau.jsx';
 import { Disposition } from './disposition/Disposition.jsx';
 import { fermesApres, messageAffiche } from './disposition/messages.mjs';
 import { PanneauBas } from './disposition/PanneauBas.jsx';
 import { PanneauGauche } from './disposition/PanneauGauche.jsx';
-import {
-  basculer,
-  choisirOnglet,
-  choisirOngletGauche,
-  ecrirePreferences,
-  lirePreferences,
-  montrerOngletGauche,
-} from './disposition/preferences.mjs';
-import { placer } from './disposition/places.mjs';
-import { aSaPlaceIci, useLibres } from './disposition/useLibres.js';
+import { useFocusDemande, useMiseEnPage } from './disposition/useMiseEnPage.js';
 import { ActionsProjet } from './projet/ActionsProjet.jsx';
 import { InfoBulle } from './interface/InfoBulle.jsx';
 import { ouvrirDeroulant } from './interface/Deroulant.jsx';
@@ -57,30 +48,8 @@ import { useReference } from './reference/useReference.js';
 import { telechargerOctets } from './telechargement.mjs';
 import { TEXTES } from './textes/fr.mjs';
 
-// Shortcuts of the layout, matched on the physical key (e.code) so they work
-// whatever the keyboard layout.
-function panneauDuRaccourci(e) {
-  // Cmd on macOS, Ctrl elsewhere.
-  if (!(e.ctrlKey || e.metaKey) || e.shiftKey) return null;
-  if (e.altKey) return null;
-  if (e.code === 'KeyB') return 'gauche';
-  if (e.code === 'KeyJ') return 'bas';
-  return null;
-}
-
 // The messages under the header.
 const SELECTEUR_MESSAGES = '.avis, .alerte, .lecture-seule, .conseil';
-
-// Where the focus goes in a side panel opened over the code: its tab, its first
-// button or its link.
-const SELECTEUR_ENTREE = '[role="tab"][aria-selected="true"], button:not(:disabled), a[href]';
-
-// The tab shown for the example of the address. In a narrow window the left panel
-// stays folded, as it would cover the preview, and its preference does not change.
-const preferencesDemande = (prefs) =>
-  aSaPlaceIci('gauche')
-    ? montrerOngletGauche(prefs, 'exemples')
-    : choisirOngletGauche(prefs, 'exemples');
 
 // #preparer: « Préparer les cartes », a view of its own; the editor otherwise.
 const vueDeLAdresse = () => (window.location.hash === '#preparer' ? 'preparer' : 'editeur');
@@ -120,41 +89,12 @@ function VueEditeur({ etatProjet, vus, onVus }) {
   // The example of the address (?exemple=), shown with its tab; the address is
   // cleaned at once.
   const [demande] = useState(() => exempleAOuvrir());
-  const [prefs, setPrefs] = useState(() =>
-    demande?.id ? preferencesDemande(lirePreferences()) : lirePreferences(),
-  );
-  // For what ends after a wait: the preferences may have changed since the click.
-  const prefsVues = useRef(prefs);
-  useEffect(() => {
-    prefsVues.current = prefs;
-  });
-  // The side panel opened over the code for lack of room, or null: never stored.
-  // Forgotten as soon as it has its room again, its preference decides then.
-  const libres = useLibres();
-  const [dessus, setDessus] = useState(null);
-  if (dessus && libres[dessus]) setDessus(null);
-  // The bottom panel in the place of the code and of the side panels: never stored.
-  // What shows something there ends it.
-  const [agrandiVoulu, setAgrandi] = useState(false);
-  const agrandi = agrandiVoulu && prefs.bas;
-  // Nothing on the right yet: the place of the simulator to come (places.mjs,
-  // Disposition.jsx). Its button and its shortcut come with it.
-  const places = { ...placer({ libres, prefs, dessus }), droite: 'masque' };
-  const visibles = {
-    gauche: !agrandi && places.gauche !== 'masque',
-    bas: prefs.bas,
-  };
-  const dessusVu = useRef(null);
-  useEffect(() => {
-    dessusVu.current = dessus;
-  });
-  const panneauDessus = useRef(null);
+  const miseEnPage = useMiseEnPage({ ongletGauche: demande?.id ? 'exemples' : null });
+  const { prefs, places, visibles, agrandi } = miseEnPage;
   const vueApercu = useRef(null);
   useEffect(() => {
     retirerExemple();
-    if (demande?.id) ecrirePreferences(prefsVues.current);
-  }, [demande]);
-  const racine = useRef(null);
+  }, []);
   // The project comes from App, above the layout (a hidden panel is unmounted)
   // and above the views (#preparer unmounts this one).
   const {
@@ -222,7 +162,6 @@ function VueEditeur({ etatProjet, vus, onVus }) {
   const [renommage, setRenommage] = useState(null);
   // The dialog of the Fichiers tab: see DialoguesFichiers.
   const [dialogue, setDialogue] = useState(null);
-  const [focusDemande, setFocusDemande] = useState(null);
   // The question goes with the file or the board: the next board could be another
   // one, with a file of that name too.
   if (
@@ -231,7 +170,7 @@ function VueEditeur({ etatProjet, vus, onVus }) {
   ) {
     setDialogue(null);
     // The title of the section takes the focus first; its panel may be hidden.
-    setFocusDemande({ cible: 'perdu' });
+    miseEnPage.donnerFocus('perdu');
   }
   const editeur = useRef(null);
   // Nothing typed would be saved when the project is read-only or in conflict.
@@ -257,10 +196,7 @@ function VueEditeur({ etatProjet, vus, onVus }) {
     cle: codeVu,
     onAvis: setInsertion,
     // As for an example chosen: what it changed, or why it did not, shows.
-    onRepondu() {
-      setAgrandi(false);
-      fermerDessus('editeur');
-    },
+    onRepondu: miseEnPage.degagerCode,
   });
   // What it says of an insertion is for this code, until it changes.
   if (insertion && insertion.insertion !== codeVu) setInsertion(null);
@@ -284,21 +220,13 @@ function VueEditeur({ etatProjet, vus, onVus }) {
     lienOuvrable && ligneVue?.lien === lien ? { ...lien, jeton: ligneVue.jeton } : null;
   // A Python error is explained in the console only: when one comes while
   // another tab is shown, show the console, kept like a click on its tab.
-  // Adjusted during the render that sees the error come, written once shown.
+  // Adjusted during the render that sees the error come.
   const erreurPresente = Boolean(traceback || traceConsole);
   const [erreurConnue, setErreurConnue] = useState(erreurPresente);
-  const [ongletParErreur, setOngletParErreur] = useState(null);
   if (erreurConnue !== erreurPresente) {
     setErreurConnue(erreurPresente);
-    if (erreurPresente && prefs.ongletBas !== 'console') {
-      const suivantes = choisirOnglet(prefs, 'console');
-      setPrefs(suivantes);
-      setOngletParErreur(suivantes);
-    }
+    if (erreurPresente) miseEnPage.choisirBas('console');
   }
-  useEffect(() => {
-    if (ongletParErreur) ecrirePreferences(ongletParErreur);
-  }, [ongletParErreur]);
   const [conseilVisible, setConseilVisible] = useState(() => !conseilDejaVu());
   // A closed message about the project comes back when its cause comes back
   // (fermesApres), adjusted during the render that sees the cause change.
@@ -313,23 +241,6 @@ function VueEditeur({ etatProjet, vus, onVus }) {
     setCauses(causesActuelles);
     setFermes(fermesApres(fermes, causes, causesActuelles));
   }
-
-  // Before the first paint: a key pressed as soon as the page shows must reach
-  // the container that listens to the shortcuts, not <body>.
-  useLayoutEffect(() => {
-    racine.current?.focus();
-  }, []);
-
-  // Hiding the panel that holds the focus, from its button or with a narrower
-  // window, drops it on <body>, outside the container that listens to the
-  // shortcuts: take it back.
-  function reprendreFocus() {
-    const racineEl = racine.current;
-    if (racineEl && !racineEl.contains(document.activeElement)) racineEl.focus();
-  }
-  useEffect(() => {
-    reprendreFocus();
-  }, [prefs, places.gauche, agrandi]);
 
   // The message of an unreadable link, or of the files a link brought and the
   // editor left out, shows until it is closed or replaced.
@@ -387,7 +298,7 @@ function VueEditeur({ etatProjet, vus, onVus }) {
           libelle: TEXTES.afficherExemples,
           executer() {
             fermerMessage(exemples.onIntrouvableVu);
-            montrerAvecOnglet('exemples');
+            miseEnPage.montrer('gauche', { onglet: 'exemples' });
           },
         },
   };
@@ -422,85 +333,25 @@ function VueEditeur({ etatProjet, vus, onVus }) {
     setIdVu(idProjet);
     if (idVu !== null) {
       exemples.fermer();
-      if (dessus) {
-        setDessus(null);
-        setFocusDemande({ cible: 'editeur' });
-      }
+      miseEnPage.fermerDessus('editeur');
     }
   }
+  const { reprendreFocus } = miseEnPage;
   // « Annuler » goes away when the shared project opens.
   useEffect(() => {
     if (ouverture.phase === 'ouverture') reprendreFocus();
-  }, [ouverture.phase]);
+  }, [ouverture.phase, reprendreFocus]);
   useEffect(() => {
     if (!idProjet) return undefined;
     reprendreFocus();
     const image = requestAnimationFrame(reprendreFocus);
     return () => cancelAnimationFrame(image);
-  }, [idProjet]);
-
-  function changer(suivantes) {
-    setPrefs(suivantes);
-    ecrirePreferences(suivantes);
-  }
-
-  // cible: where the focus goes; null: the panel puts it somewhere itself.
-  function ouvrirDessus(panneau, cible = 'dessus') {
-    setAgrandi(false);
-    setDessus(panneau);
-    if (cible) setFocusDemande({ cible });
-  }
-
-  // Nothing when no panel is over the code: the focus stays where it is.
-  function fermerDessus(cible, panneau = dessusVu.current) {
-    if (!dessusVu.current) return;
-    setDessus(null);
-    setFocusDemande({ cible, panneau });
-  }
-
-  // For a message that names what a hidden panel shows.
-  function montrerPanneau(panneau, suivantes = prefs, cible = 'dessus') {
-    setAgrandi(false);
-    if (libres[panneau]) {
-      changer({ ...suivantes, [panneau]: true });
-      if (dessus) {
-        setDessus(null);
-        setFocusDemande({ cible: 'bascule', panneau });
-      }
-      return;
-    }
-    if (suivantes !== prefs) changer(suivantes);
-    ouvrirDessus(panneau, cible);
-  }
-
-  // From a button of the header or a shortcut. Without its room, the panel opens
-  // over the code and the preference does not change. The left panel beside the
-  // code takes the place of the right one over it.
-  function basculerPanneau(panneau) {
-    if (agrandi) {
-      setAgrandi(false);
-      // Hidden by the enlarged panel: asked for, it shows.
-      if (panneau !== 'bas') {
-        montrerPanneau(panneau);
-        return;
-      }
-    }
-    if (panneau === 'bas') changer(basculer(prefs, panneau));
-    else if (libres[panneau]) {
-      changer(basculer(prefs, panneau));
-      fermerDessus('bascule', panneau);
-    } else if (dessus === panneau) fermerDessus('bascule');
-    else ouvrirDessus(panneau);
-  }
-
-  function montrerAvecOnglet(onglet) {
-    montrerPanneau('gauche', choisirOngletGauche(prefs, onglet));
-  }
+  }, [idProjet, reprendreFocus]);
 
   // From the help on a name of the code.
   function voirReference(cible) {
     reference.ouvrir(cible);
-    montrerPanneau('gauche', choisirOngletGauche(prefs, 'reference'), null);
+    miseEnPage.montrer('gauche', { onglet: 'reference', focus: false });
   }
 
   // A message closed from its button takes the focus with it: give it back to
@@ -509,7 +360,7 @@ function VueEditeur({ etatProjet, vus, onVus }) {
   function fermerMessage(fermer) {
     const dansMessage = document.activeElement?.closest(SELECTEUR_MESSAGES);
     fermer();
-    if (dansMessage) racine.current?.focus();
+    if (dansMessage) miseEnPage.racine.current?.focus();
   }
 
   function fermerConseil() {
@@ -541,12 +392,12 @@ function VueEditeur({ etatProjet, vus, onVus }) {
   function voirFichier(nom) {
     setFichierChoisi(nom);
     exemples.fermer();
-    fermerDessus('editeur');
+    miseEnPage.fermerDessus('editeur');
   }
 
   function voirExemple(id) {
     exemples.liste.onChoisir(id);
-    fermerDessus('apercu');
+    miseEnPage.fermerDessus('apercu');
   }
 
   function renommer(ancien, nouveau) {
@@ -567,17 +418,10 @@ function VueEditeur({ etatProjet, vus, onVus }) {
 
   // A dialog that closes leaves the focus on <body>, out of the container that
   // listens to the shortcuts: give it back once the new screen is drawn. It goes to
-  // the project: the preview makes way for it, and so does a panel over the code,
-  // unless the focus has nothing to do there (a file deleted).
+  // the project: the preview makes way for it.
   function rendreFocus(cible) {
     exemples.fermer();
-    setAgrandi(false);
-    if (cible === 'onglet' && dessus) {
-      setFocusDemande({ cible: 'dessus' });
-      return;
-    }
-    setDessus(null);
-    setFocusDemande({ cible });
+    miseEnPage.rendreFocus(cible);
   }
 
   // Added or renamed: the focus goes to the code. Deleted: to the active tab, as the
@@ -586,7 +430,7 @@ function VueEditeur({ etatProjet, vus, onVus }) {
   function fermerDialogue(reussi) {
     const type = dialogue?.type;
     setDialogue(null);
-    if (reussi !== true || type === 'suppressionCarte') setFocusDemande({ cible: 'perdu' });
+    if (reussi !== true || type === 'suppressionCarte') miseEnPage.donnerFocus('perdu');
     else rendreFocus(type === 'suppression' ? 'onglet' : 'editeur');
   }
 
@@ -596,20 +440,11 @@ function VueEditeur({ etatProjet, vus, onVus }) {
     rendreFocus('editeur');
   }
 
-  useEffect(() => {
-    if (!focusDemande) return;
-    const { cible, panneau } = focusDemande;
-    if (cible === 'editeur') editeur.current?.focus();
-    else if (cible === 'apercu') vueApercu.current?.focus();
-    else if (cible === 'perdu') reprendreFocus();
-    else if (cible === 'bascule') document.getElementById(idBascule(panneau))?.focus();
-    else if (cible === 'dessus') {
-      const zone = panneauDessus.current;
-      (zone?.querySelector(SELECTEUR_ENTREE) ?? zone)?.focus();
-    } else document.getElementById(idOnglet(nomActif))?.focus();
-  }, [focusDemande]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  const montrerAGauche = (onglet) => changer(choisirOngletGauche(prefsVues.current, onglet));
+  useFocusDemande(miseEnPage, {
+    editeur: () => editeur.current?.focus(),
+    apercu: () => vueApercu.current?.focus(),
+    onglet: () => document.getElementById(idOnglet(nomActif))?.focus(),
+  });
 
   // The example goes in a new project; the one left can be opened again.
   function ouvrirExemple({ nom, fichiers }) {
@@ -617,11 +452,13 @@ function VueEditeur({ etatProjet, vus, onVus }) {
     const revenir = (id) =>
       actionsProjet.current?.rouvrir(id, () => {
         setAvis(null);
-        montrerAGauche('exemples');
+        miseEnPage.choisirGauche('exemples');
+        // The button of the notice goes away with it.
+        miseEnPage.donnerFocus('perdu');
       });
     actionsProjet.current?.ouvrir({ nom, fichiers }, async () => {
       setFichierChoisi(FICHIER_PRINCIPAL);
-      montrerAGauche('fichiers');
+      miseEnPage.choisirGauche('fichiers');
       const projets = await listerProjets().catch(() => []);
       setAvis(avisCopie({ nom, quitte, projets, revenir }));
     });
@@ -641,7 +478,7 @@ function VueEditeur({ etatProjet, vus, onVus }) {
     }
     actionsProjet.current?.ouvrir(nouveau, () => {
       setFichierChoisi(nom);
-      fermerDessus('editeur');
+      miseEnPage.fermerDessus('editeur');
     });
   }
 
@@ -665,25 +502,6 @@ function VueEditeur({ etatProjet, vus, onVus }) {
     setAvis({ texte: phrases.join(' '), persistant: lu.ignores.length > 0 });
   }
 
-  function surTouche(e) {
-    // Not the Escape of a field that has its own use for it. In the search, the
-    // browser would clear the text.
-    if (e.key === 'Escape' && dessus && !e.defaultPrevented) {
-      e.preventDefault();
-      fermerDessus('bascule');
-      return;
-    }
-    if (e.key === 'Escape' && agrandi && !e.defaultPrevented) {
-      e.preventDefault();
-      setAgrandi(false);
-      return;
-    }
-    const panneau = panneauDuRaccourci(e);
-    if (!panneau) return;
-    e.preventDefault();
-    basculerPanneau(panneau);
-  }
-
   const messagesCarte = (premier = null) => (
     <MessagesCarte
       etatCarte={etatCarte}
@@ -692,7 +510,7 @@ function VueEditeur({ etatProjet, vus, onVus }) {
         fichiers:
           visibles.gauche && prefs.ongletGauche === 'fichiers'
             ? null
-            : () => montrerAvecOnglet('fichiers'),
+            : () => miseEnPage.montrer('gauche', { onglet: 'fichiers' }),
         carte: () => ouvrirDeroulant(ID_CARTE),
       }}
     >
@@ -701,10 +519,15 @@ function VueEditeur({ etatProjet, vus, onVus }) {
   );
 
   return (
-    <div className="application" ref={racine} tabIndex={-1} onKeyDown={surTouche}>
+    <div
+      className="application"
+      ref={miseEnPage.racine}
+      tabIndex={-1}
+      onKeyDown={miseEnPage.surTouche}
+    >
       <Bandeau
         visibles={visibles}
-        onBasculer={basculerPanneau}
+        onBasculer={miseEnPage.basculer}
         projet={projet}
         lectureSeule={lectureSeule}
         etatEnregistrement={etatEnregistrement}
@@ -806,14 +629,14 @@ function VueEditeur({ etatProjet, vus, onVus }) {
           prefs={prefs}
           places={places}
           agrandi={agrandi}
-          onFermerDessus={() => fermerDessus('bascule')}
-          refDessus={panneauDessus}
+          onFermerDessus={() => miseEnPage.fermerDessus('bascule')}
+          refDessus={miseEnPage.refDessus}
           messages={messagesCarte()}
-          onTailles={(tailles) => changer({ ...prefs, tailles })}
+          onTailles={miseEnPage.changerTailles}
           gauche={
             <PanneauGauche
               onglet={prefs.ongletGauche}
-              onChoisir={(onglet) => changer(choisirOngletGauche(prefs, onglet))}
+              onChoisir={miseEnPage.choisirGauche}
               fichiers={
                 <>
                   {projet && (
@@ -910,9 +733,9 @@ function VueEditeur({ etatProjet, vus, onVus }) {
           bas={
             <PanneauBas
               onglet={prefs.ongletBas}
-              onChoisir={(onglet) => changer(choisirOnglet(prefs, onglet))}
+              onChoisir={miseEnPage.choisirBas}
               agrandi={agrandi}
-              onAgrandir={setAgrandi}
+              onAgrandir={miseEnPage.agrandir}
               console={
                 <Console
                   generation={liaison.generation}
