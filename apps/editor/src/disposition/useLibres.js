@@ -7,7 +7,7 @@ const abonner = (fn) => {
 };
 
 // Whether the window has room for a panel now.
-export const aSaPlaceIci = (panneau) => aSaPlace(window.innerWidth, panneau);
+const aSaPlaceIci = (panneau) => aSaPlace(window.innerWidth, panneau);
 
 const gauche = () => aSaPlaceIci('gauche');
 const droite = () => aSaPlaceIci('droite');

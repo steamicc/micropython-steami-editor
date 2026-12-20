@@ -167,6 +167,30 @@ test('opened in a new project, with all its files; the notice goes back to the o
   await nombreDeProjets(page, 2);
 });
 
+test('« Revenir » to the project already shown: the shortcuts still answer', async ({ page }) => {
+  const { titre } = trouver(MONTRE);
+  await ouvrirPage(page);
+  await renommer(page, 'Mon projet');
+  await choisir(page, MONTRE);
+  await bouton(page, TEXTES.exempleOuvrir).click();
+  await expect(nomProjet(page)).toHaveText(titre);
+  const revenir = bouton(page, TEXTES.exempleRevenir('Mon projet'));
+  await expect(revenir).toBeVisible();
+  // Back by the list of the projects: the notice stays.
+  await page.getByRole('navigation').getByRole('button', { name: TEXTES.ouvrir }).click();
+  const liste = page.getByRole('dialog', { name: TEXTES.ouvrirTitre });
+  await liste
+    .locator('.projet-ligne', { hasText: 'Mon projet' })
+    .getByRole('button')
+    .first()
+    .click();
+  await expect(nomProjet(page)).toHaveText('Mon projet');
+  await onglet(page, TEXTES.ongletExemples).click();
+  await revenir.click();
+  await expect(avis(page)).toHaveCount(0);
+  await expect(page.locator('.application')).toBeFocused();
+});
+
 test('opened twice, an example gives two projects', async ({ page }) => {
   const { titre } = trouver(MONTRE);
   await ouvrirPage(page);
