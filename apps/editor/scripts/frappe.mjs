@@ -1,6 +1,7 @@
 // Types the examples of the catalogue letter by letter and looks at the list of the
 // completion at each step: a finished program says what the student meant to write.
-// A local tool, not a test: it finds where the list does not help, it judges nothing.
+// Not a test: it finds where the list does not help, it judges nothing. Run by hand, and once a
+// week by .github/workflows/completion.yml: compare the percentages, the examples change.
 //
 //   node scripts/frappe.mjs [--exemples=io/,ecran/] [--processus=3] [--sortie=file.json]
 //     [--moities=1]
@@ -30,6 +31,7 @@ import { completerApi } from '../src/reference/micropython.mjs';
 import { compterUsages } from './usages.mjs';
 
 const PUBLIC = new URL('../public/', import.meta.url);
+const EPINGLAGE = new URL('../epinglage/', import.meta.url);
 const lire = (chemin) => JSON.parse(readFileSync(new URL(chemin, PUBLIC), 'utf8'));
 const LETTRE = /[\w\u00a1-\uffff]/;
 const EN_VUE = 8; // rows that the list shows without scrolling
@@ -229,6 +231,7 @@ function observer(source, id, depart, imports = null) {
   // Enter at the end of a line, Tab never: a list still open writes something else.
   for (let i = code.indexOf('\n'); i >= 0; i = code.indexOf('\n', i + 1)) {
     if (!code.slice(code.lastIndexOf('\n', i - 1) + 1, i).trim()) continue;
+    releves.push({ id, genre: 'ligne' });
     const etat = etatA(code.slice(0, i));
     const l = liste(source, etat, false);
     if (l && !dejaEcrit(etat, l.options[0], { entree: true })) {
@@ -243,7 +246,13 @@ function observer(source, id, depart, imports = null) {
 function rapport(releves, total) {
   const de = (genre) => releves.filter((r) => r.genre === genre);
   const part = (n, sur) => `${sur ? Math.round((100 * n) / sur) : 0} %`;
-  const lignes = [`# ${total} programs typed`, ''];
+  const version = (nom) => JSON.parse(readFileSync(new URL(nom, EPINGLAGE), 'utf8')).version;
+  const lignes = [
+    `# ${total} programs typed`,
+    '',
+    `Examples ${version('exemples.json')}, library ${version('firmware.json')}.`,
+    '',
+  ];
   lignes.push('| word | places | offered while typing | first in the list | 8 or more above |');
   lignes.push('| --- | --- | --- | --- | --- |');
   for (const genre of ['nom', 'après un point', 'paramètre nommé', 'mot Python', 'import']) {
@@ -255,9 +264,10 @@ function rapport(releves, total) {
     );
   }
   // The cases of one kind, the most frequent first, with a line of code.
-  function cas(titre, choisis, cle, dit = () => '') {
+  function cas(titre, choisis, tous, cle, dit = () => '') {
     const groupes = Map.groupBy(choisis, cle);
-    lignes.push('', `## ${titre}: ${choisis.length}`, '');
+    const combien = `${part(choisis.length, tous.length)} (${choisis.length} of ${tous.length})`;
+    lignes.push('', `## ${titre}: ${combien}`, '');
     const tries = [...groupes].sort((a, b) => b[1].length - a[1].length);
     for (const [nom, [premier, ...autres]] of tries.slice(0, 20)) {
       const ligne = premier.ligne.length > 90 ? `${premier.ligne.slice(0, 90)}…` : premier.ligne;
@@ -267,35 +277,46 @@ function rapport(releves, total) {
   const jamais = (r) => r.offerte === null && (r.demande ?? -1) < 0;
   const imports = de('à importer');
   cas(
-    `Never offered with its import (of ${imports.length})`,
+    'Never offered with its import',
     imports.filter((r) => r.offerte === null),
+    imports,
     (r) => (r.nom ? `${r.module}.${r.nom}` : r.module),
   );
   cas(
     'Offered with the import of another module',
     imports.filter((r) => r.ailleurs),
+    imports,
     (r) => `${r.mot} of ${r.ailleurs}`,
   );
   const points = de('après un point');
-  cas('After a dot, never offered', points.filter(jamais), (r) => r.mot);
+  cas('After a dot, never offered', points.filter(jamais), points, (r) => r.mot);
   cas(
     'After a dot, too low in the list',
     points.filter((r) => r.rang >= EN_VUE),
+    points,
     (r) => r.mot,
     (r) => ` (row ${r.rang + 1})`,
   );
   cas(
     'Name never offered',
     de('nom').filter((r) => r.lettres > 1 && jamais(r)),
+    de('nom'),
     (r) => r.mot,
   );
-  cas('Word of Python never offered', de('mot Python').filter(jamais), (r) => r.mot);
+  cas(
+    'Word of Python never offered',
+    de('mot Python').filter(jamais),
+    de('mot Python'),
+    (r) => r.mot,
+  );
   cas(
     'New name of the student under a list that does not have it',
     de('nom nouveau').filter((r) => r.deTrop > 1),
+    de('nom nouveau'),
     (r) => r.autres.slice(0, 2).join(', '),
   );
-  cas('Enter at the end of a line would write', de('entrée'), (r) => r.mot);
+  // Of the lines that are not empty.
+  cas('Enter at the end of a line would write', de('entrée'), de('ligne'), (r) => r.mot);
   return lignes.join('\n');
 }
 
