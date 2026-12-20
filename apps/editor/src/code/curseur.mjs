@@ -21,4 +21,18 @@ const reposer = EditorView.updateListener.of(({ view, docChanged, transactions }
   selection.setBaseAndExtent(anchorNode, anchorOffset, focusNode, focusOffset);
 });
 
-export const curseurSuivi = estWebKit() ? reposer : [];
+// WebKit forgets the selection of the code when the focus leaves, and puts the cursor at the
+// start when it comes back, unless there is already a selection in the code. CodeMirror moves it
+// back, but not when the page was busy for 200 ms: the next letter went to the first line.
+const revenir = EditorView.domEventObservers({
+  focus(_, view) {
+    const selection = document.getSelection();
+    if (view.contentDOM.contains(selection.focusNode)) return;
+    const { anchor, head } = view.state.selection.main;
+    const debut = view.domAtPos(anchor);
+    const fin = view.domAtPos(head);
+    selection.setBaseAndExtent(debut.node, debut.offset, fin.node, fin.offset);
+  },
+});
+
+export const curseurSuivi = estWebKit() ? [reposer, revenir] : [];

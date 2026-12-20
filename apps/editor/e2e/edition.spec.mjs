@@ -427,6 +427,70 @@ test.describe('one page', () => {
   });
 });
 
+test.describe('back in the code, on a page that is busy just then', () => {
+  const PROGRAMME = Array.from({ length: 300 }, (_, i) => `x${i} = ${i}`).join('\n');
+
+  // The focus that comes with the keyboard, then a page that does nothing else for a while.
+  async function revenir(page) {
+    await page.evaluate(() => {
+      const zone = document.querySelector('.cm-content');
+      const occuper = () => {
+        const fin = performance.now() + 300;
+        while (performance.now() < fin);
+      };
+      zone.addEventListener('focus', occuper, { once: true });
+    });
+    const onglet = page.getByRole('tab', { name: 'main.py' });
+    await onglet.focus();
+    await expect(onglet).toBeFocused();
+    for (let i = 0; i < 10; i += 1) {
+      await page.keyboard.press('Tab');
+      if (await code(page).evaluate((e) => e === document.activeElement)) break;
+    }
+    await expect(code(page)).toBeFocused();
+    // After what CodeMirror does in its turn.
+    await page.waitForTimeout(300);
+  }
+
+  test.beforeEach(async ({ page }) => {
+    await page.goto('/');
+    await attendreEditeur(page);
+    await code(page).fill(PROGRAMME);
+    await expect(page.locator('.cm-line').last()).toHaveText('x299 = 299');
+  });
+
+  test('the cursor is where it was', async ({ page }) => {
+    await code(page).press('Control+End');
+    await revenir(page);
+    await page.keyboard.type('0');
+    await expect(page.locator('.cm-line').last()).toHaveText('x299 = 2990');
+  });
+
+  test('also when its line is out of the view', async ({ page }) => {
+    await code(page).press('Control+End');
+    await page.locator('.cm-scroller').evaluate((e) => e.scrollTo(0, 0));
+    await expect(page.locator('.cm-line').first()).toHaveText('x0 = 0');
+    await revenir(page);
+    await page.keyboard.type('0');
+    await expect(page.locator('.cm-line').last()).toHaveText('x299 = 2990');
+  });
+
+  test('what was selected still is, and a click still chooses its place', async ({ page }) => {
+    await code(page).press('Control+End');
+    await page.keyboard.press('Shift+Home');
+    await revenir(page);
+    await page.keyboard.type('y');
+    await expect(page.locator('.cm-line').last()).toHaveText('y');
+    await page.locator('.cm-scroller').evaluate((e) => e.scrollTo(0, 0));
+    await page.getByRole('tab', { name: 'main.py' }).focus();
+    const ligne = page.locator('.cm-line', { hasText: /^x2 = 2$/ });
+    const { width, height } = await ligne.boundingBox();
+    await ligne.click({ position: { x: width - 5, y: height / 2 } });
+    await page.keyboard.type('0');
+    await expect(page.locator('.cm-line').nth(2)).toHaveText('x2 = 20');
+  });
+});
+
 test('a second page is read-only: typing changes nothing', async ({ context }) => {
   const premiere = await context.newPage();
   await premiere.goto('/');
