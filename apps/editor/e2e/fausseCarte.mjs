@@ -123,6 +123,7 @@ function simuler(options, creerFlash) {
   let boucle = null;
   let ajout = '';
   let trace = null;
+  let echec = false;
   let dossier = '/flash';
   // A board that restarts in a loop: the bytes on the wire, with the time when
   // each one arrives, and the ones left in the buffer of the port.
@@ -464,6 +465,10 @@ function simuler(options, creerFlash) {
     ajout = '';
     const sortie = avant + imprimee;
     if (code.includes('while True')) {
+      if (echec) {
+        echec = false;
+        return finir(sortie, ERREUR_PYTHON);
+      }
       mode = 'execution';
       // Once, as if the program already ran: the page says so a little before.
       emettre(avant);
@@ -634,7 +639,13 @@ function simuler(options, creerFlash) {
     tracer(texte) {
       trace = texte.replace(/\r?\n/g, '\r\n');
     },
+    // The page says that the program runs a little before the board has it: then it ends as
+    // soon as it starts.
     echouer() {
+      if (mode !== 'execution' && mode !== 'main') {
+        echec = true;
+        return;
+      }
       clearInterval(boucle);
       finir('', ERREUR_PYTHON);
     },
