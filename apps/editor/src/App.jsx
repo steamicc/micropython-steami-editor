@@ -32,7 +32,7 @@ import { DUREE_DEFAUT } from './courbes/trace.mjs';
 import { Analyseur } from './analyseur/Analyseur.jsx';
 import { ECHANTILLONS_DEFAUT, FREQUENCE_DEFAUT } from './analyseur/script.mjs';
 import { Apercu } from './exemples/Apercu.jsx';
-import { avisCopie, idApercu } from './exemples/apercu.mjs';
+import { avisCopie, projetApercu, refusEssai } from './exemples/apercu.mjs';
 import { PanneauExemples } from './exemples/PanneauExemples.jsx';
 import { useExemples } from './exemples/useExemples.js';
 import { erreurExpliquee } from './erreurs/explications.mjs';
@@ -136,6 +136,11 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
   // And the Exemples tab: its search, its open groups, the example shown.
   const exemples = useExemples(visibles.gauche && prefs.ongletGauche === 'exemples', demande);
   const { apercu } = exemples;
+  // The example shown, as « Essayer » runs it; null without its files.
+  const exempleVu = useMemo(
+    () => (apercu?.fichiers ? projetApercu(apercu.exemple, apercu.fichiers) : null),
+    [apercu?.exemple, apercu?.fichiers],
+  );
   const { navigateur, webusb, etatSession, arretPossible } = liaison;
   // The simulated board, with an output of its own.
   const isolation = etatIsolation();
@@ -160,7 +165,7 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
   useEffect(() => {
     if (apresOuverture && simule && !donneesComptees()) simulateur.preparer();
   }, [apresOuverture, simule, simulateur]);
-  const capteurs = useCapteursUtilises(etatProjet.projet?.fichiers, apresOuverture);
+  const capteurs = useCapteursUtilises((exempleVu ?? etatProjet.projet)?.fichiers, apresOuverture);
   const [autresCapteurs, setAutresCapteurs] = useState(false);
   // A board being prepared (#preparer left during its bilan, confirmed): the
   // board actions of the editor wait for its end.
@@ -274,14 +279,18 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
   // What it says of an insertion is for this code, until it changes.
   if (insertion && insertion.insertion !== codeVu) setInsertion(null);
   // The Python error explained above the output. Its line can be shown as long as
-  // its project is on screen, with the file: it may have changed since the run.
+  // its project, or its example, is on screen, with the file: it may have changed since
+  // the run.
   const { simulee, traceback, traceConsole, lancement } = sortieVue;
   const explication = useMemo(
     () => erreurExpliquee({ traceback, traceConsole, lancement, simulee }),
     [traceback, traceConsole, lancement, simulee],
   );
   const lien = explication?.lien;
-  const lienOuvrable = Boolean(lien) && lien.projet === projet?.id && noms.includes(lien.fichier);
+  const montreDe = (vu) =>
+    Boolean(lien) && lien.projet === vu?.id && vu.fichiers.some((f) => f.nom === lien.fichier);
+  const lienExemple = montreDe(exempleVu);
+  const lienOuvrable = lienExemple || montreDe(projet);
   const erreurAffichee = useMemo(
     () => explication && { ...explication, lien: lienOuvrable ? explication.lien : null },
     [explication, lienOuvrable],
@@ -291,6 +300,8 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
   const [ligneVue, setLigneVue] = useState(null); // { lien, jeton }
   const erreurVue =
     lienOuvrable && ligneVue?.lien === lien ? { ...lien, jeton: ligneVue.jeton } : null;
+  const erreurExemple = lienExemple ? erreurVue : null;
+  const erreurProjet = lienExemple ? null : erreurVue;
   // A Python error is explained in the console only: when one comes while
   // another tab is shown, show the console, kept like a click on its tab.
   // Adjusted during the render that sees the error come.
@@ -510,8 +521,12 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
   }
 
   function voirLigne(cible) {
-    setFichierChoisi(cible.fichier);
     setLigneVue((vue) => ({ lien: cible, jeton: (vue?.jeton ?? 0) + 1 }));
+    if (lienExemple) {
+      miseEnPage.rendreFocus('apercu');
+      return;
+    }
+    setFichierChoisi(cible.fichier);
     rendreFocus('editeur');
   }
 
@@ -594,11 +609,14 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
     liaison.essayerProjet(aLancer);
   }
 
-  function essayerDansSimulateur() {
+  // The last one run in the simulator, for « Réessayer ».
+  const simuleEnDernier = useRef(null);
+  function essayerDansSimulateur(aLancer) {
+    simuleEnDernier.current = aLancer;
     lancer();
     miseEnPage.lancer('simulateur');
     liaison.oublierMessages();
-    simulateur.executer(projet);
+    simulateur.executer(aLancer);
   }
 
   // Where Essayer and Arrêter act.
@@ -608,7 +626,7 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
         essayer: true,
         arreter: simulateur.arretPossible,
         titre: TEXTES.essayerSimulateurTitre,
-        onEssayer: essayerDansSimulateur,
+        onEssayer: () => essayerDansSimulateur(projet),
         onArreter: simulateur.arreter,
       }
     : {
@@ -620,8 +638,12 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
       };
 
   // A function that the simulator does not have: the way to the board. As for the link to
-  // the line: while the project of the error is on screen, even if its code has changed.
-  // The board runs what is on screen, as « Essayer » does.
+  // the line: while the project of the error is on screen, even if its code has changed,
+  // or its example. The board runs what is on screen, as « Essayer » does.
+  const aEssayer = [
+    exempleVu && !refusEssai(apercu.exemple, 'carte') ? exempleVu : null,
+    projet,
+  ].find((p) => p && p.id === lancement?.projet);
   const erreurConsole = erreurAffichee?.nonSimule
     ? {
         ...erreurAffichee,
@@ -629,12 +651,12 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
           absent ?? (connectee ? '' : TEXTES.simulateurNonSimule.brancher)
         }`.trim(),
         action:
-          absent || lancement?.projet !== projet?.id
+          absent || !aEssayer
             ? null
             : {
                 libelle: TEXTES.essayerSurCarte,
                 executer() {
-                  essayerSurCarte(projet);
+                  essayerSurCarte(aEssayer);
                   // The button goes with the message.
                   miseEnPage.donnerFocus('perdu');
                 },
@@ -646,7 +668,8 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
     <MessagesSimulateur
       simulateur={simulateur}
       onReessayer={() => {
-        essayerDansSimulateur();
+        const dernier = simuleEnDernier.current;
+        essayerDansSimulateur(dernier?.id === projet?.id ? projet : dernier);
         miseEnPage.donnerFocus('perdu');
       }}
     />
@@ -662,6 +685,25 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
       onOuvrir={setAutresCapteurs}
     />
   );
+
+  const choixCible = (
+    <ChoixCible
+      cible={cible}
+      raisons={{
+        simulateur: isolation === 'ok' ? null : TEXTES.simulateurIsolation[isolation],
+        carte: absent,
+      }}
+      onChoisir={viser}
+      onRefuser={(texte) => setAvis({ texte })}
+    />
+  );
+  // Where the example shown runs.
+  const exempleTourne =
+    exempleVu &&
+    ((simulateur.etat === 'execution' &&
+      simulateur.lancement?.projet === exempleVu.id &&
+      'simulateur') ||
+      (programme && etatSession.lancement?.projet === exempleVu.id && 'carte'));
 
   const messagesCarte = (premier = null) => (
     <MessagesCarte
@@ -706,15 +748,7 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
               programme={actions}
               onEnvoyer={() => liaison.envoyerProjet(projet)}
             >
-              <ChoixCible
-                cible={cible}
-                raisons={{
-                  simulateur: isolation === 'ok' ? null : TEXTES.simulateurIsolation[isolation],
-                  carte: absent,
-                }}
-                onChoisir={viser}
-                onRefuser={(texte) => setAvis({ texte })}
-              />
+              {choixCible}
             </BoutonsCarte>
           )
         }
@@ -855,12 +889,13 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
                   onFermer={() => rendreFocus('editeur')}
                   ouvrable={Boolean(projet)}
                   onOuvrir={ouvrirExemple}
-                  absent={absent}
-                  boutons={boutons}
-                  enCours={programme && etatSession.lancement?.projet === idApercu(apercu.exemple)}
-                  nomProjet={projet?.nom ?? ''}
-                  onEssayer={essayerSurCarte}
+                  cible={cible}
+                  choix={choixCible}
                   programme={actions}
+                  enCours={exempleTourne || null}
+                  nomProjet={projet?.nom ?? ''}
+                  onEssayer={simule ? essayerDansSimulateur : essayerSurCarte}
+                  ligne={erreurExemple}
                   onVoirReference={voirReference}
                 />
               )}
@@ -894,7 +929,7 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
                         modifierFichier(nomActif, contenu);
                         setInsertion(null);
                       }}
-                      erreur={erreurVue}
+                      erreur={erreurProjet}
                       onVoirReference={voirReference}
                     />
                   </div>
@@ -921,7 +956,6 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
                   erreur={erreurConsole}
                   onVoir={voirLigne}
                   enCours={sortieVue.enCours}
-                  essayer={apercu ? TEXTES.exempleEssayer : TEXTES.essayer}
                   onEffacer={sortieVue.onEffacer}
                   saisie={sortieVue.saisie}
                 />

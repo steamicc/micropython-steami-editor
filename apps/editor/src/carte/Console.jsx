@@ -33,7 +33,6 @@ const auBas = (el) => el.scrollHeight - el.scrollTop - el.clientHeight <= MARGE_
 export function Console({
   generation,
   enCours,
-  essayer,
   onEffacer,
   saisie,
   erreur = null,
@@ -123,7 +122,7 @@ export function Console({
         onKeyDown={(e) => aller(e.currentTarget, sensTouche(e))}
       >
         {vide && !enCours ? (
-          <span className="console-vide">{TEXTES.consoleVide(essayer)}</span>
+          <span className="console-vide">{TEXTES.consoleVide(TEXTES.essayer)}</span>
         ) : (
           sortie
         )}

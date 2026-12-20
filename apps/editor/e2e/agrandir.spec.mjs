@@ -107,7 +107,7 @@ test('an example tried with the bottom panel enlarged', async ({ page }) => {
   await expect(page.locator('.apercu')).toBeVisible();
   await agrandir(page).click();
   await expect(page.locator('.apercu .volet-code')).toBeHidden();
-  await expect(bouton(page, TEXTES.exempleEssayer)).toBeInViewport({ ratio: 1 });
+  await expect(bouton(page, TEXTES.essayer)).toBeInViewport({ ratio: 1 });
   expect((await page.locator('.panneau-bas').boundingBox()).height).toBeGreaterThan(450);
 });
 

@@ -20,7 +20,7 @@ const apercu = (page, exemple) => page.getByRole('region', { name: exemple.titre
 const codeApercu = (page) => page.locator('.apercu .cm-content');
 const codeProjet = (page) => page.locator('.editeur-projet .cm-content');
 const sortie = (page) => page.getByRole('region', { name: TEXTES.consoleSortie });
-const enCours = (nom) => `${TEXTES.exempleEnCours.avant}${nom}${TEXTES.exempleEnCours.apres}`;
+const enCours = (nom) => `${TEXTES.exempleEnCours.avant.carte}${nom}${TEXTES.exempleEnCours.apres}`;
 const journal = (page) => page.evaluate(() => window.__carte.journal);
 const enregistre = (page) =>
   expect(page.locator('header')).toContainText(TEXTES.enregistreNavigateur);
@@ -287,7 +287,8 @@ test.describe('on the simulated board', () => {
     await ouvrirPage(page);
     await codeProjet(page).fill("print('le mien')");
     await choisir(page, MONTRE);
-    await bouton(page, TEXTES.exempleEssayer).click();
+    await choisirCarte(page);
+    await bouton(page, TEXTES.essayer).click();
     await expect(page.locator('.apercu')).toContainText(enCours('Sans titre'));
     // « En cours » shows a little before the board has the program.
     await expect.poll(async () => (await journal(page)).codes).toEqual([principal.contenu]);
@@ -303,16 +304,17 @@ test.describe('on the simulated board', () => {
     const exemple = index.exemples.find((e) => e.confirmation);
     await ouvrirPage(page);
     await choisir(page, exemple.id);
+    await choisirCarte(page);
     const question = page.getByRole('dialog', { name: TEXTES.confirmerEssaiTitre });
-    await bouton(page, TEXTES.exempleEssayer).click();
+    await bouton(page, TEXTES.essayer).click();
     await expect(question).toContainText(exemple.confirmation);
     await expect(question.getByRole('button', { name: TEXTES.annuler })).toBeFocused();
     await question.getByRole('button', { name: TEXTES.annuler }).click();
     await expect(question).toHaveCount(0);
-    await expect(bouton(page, TEXTES.exempleEssayer)).toBeFocused();
+    await expect(bouton(page, TEXTES.essayer)).toBeFocused();
     expect(await journal(page)).toMatchObject({ connexions: 0, codes: [] });
 
-    await bouton(page, TEXTES.exempleEssayer).click();
+    await bouton(page, TEXTES.essayer).click();
     await question.getByRole('button', { name: TEXTES.confirmerEssaiLancer }).click();
     await expect(question).toHaveCount(0);
     await expect.poll(async () => (await journal(page)).codes.length).toBe(1);
@@ -322,13 +324,14 @@ test.describe('on the simulated board', () => {
     await ouvrirPage(page);
     const exemple = index.exemples.find((e) => e.essai === 'taille');
     await choisir(page, exemple.id);
+    await choisirCarte(page);
     await expect(apercu(page, exemple)).toContainText(TEXTES.exempleSansEssai.taille);
-    await expect(bouton(page, TEXTES.exempleEssayer)).toHaveCount(0);
+    await expect(bouton(page, TEXTES.essayer)).toHaveCount(0);
     await expect(bouton(page, TEXTES.exempleOuvrir)).toBeEnabled();
 
     // The library of a Jacdac example is installed by the editor.
     await choisir(page, 'communication/jacdac-bouton');
-    await expect(bouton(page, TEXTES.exempleEssayer)).toBeEnabled();
+    await expect(bouton(page, TEXTES.essayer)).toBeEnabled();
   });
 
   test('the preview closed during the run: Arrêter stays, an error has no link', async ({
@@ -336,7 +339,8 @@ test.describe('on the simulated board', () => {
   }) => {
     await ouvrirPage(page);
     await choisir(page, MONTRE);
-    await bouton(page, TEXTES.exempleEssayer).click();
+    await choisirCarte(page);
+    await bouton(page, TEXTES.essayer).click();
     await expect(bouton(page, TEXTES.arreter)).not.toHaveAttribute('aria-disabled', 'true');
     await expect(page.locator('.etat-carte')).toHaveText(TEXTES.etatsCarte.programme);
     await bouton(page, TEXTES.exempleFermer).click();
@@ -350,7 +354,8 @@ test.describe('on the simulated board', () => {
     await expect(sortie(page)).toContainText('ZeroDivisionError');
 
     await choisir(page, MONTRE);
-    await bouton(page, TEXTES.exempleEssayer).click();
+    await choisirCarte(page);
+    await bouton(page, TEXTES.essayer).click();
     await expect(page.locator('.etat-carte')).toHaveText(TEXTES.etatsCarte.programme);
     await bouton(page, TEXTES.exempleFermer).click();
     await bouton(page, TEXTES.arreter).click();
@@ -598,6 +603,7 @@ for (const [width, height] of [
     await page.setViewportSize({ width, height });
     await installerFausseCarte(page);
     await ouvrirPage(page);
+    await choisirCarte(page);
     await expect(page.locator('.conseil')).toBeVisible();
     for (const [cas, exemple] of Object.entries(piresExemples())) {
       await test.step(`${cas}: ${exemple.id}`, async () => {
@@ -612,7 +618,9 @@ for (const [width, height] of [
           for (const nom of [
             TEXTES.exempleFermer,
             TEXTES.exempleOuvrir,
-            ...(refus ? [] : [TEXTES.exempleEssayer, TEXTES.arreter]),
+            TEXTES.cibles.simulateur.nom,
+            TEXTES.cibles.carte.nom,
+            ...(refus ? [] : [TEXTES.essayer, TEXTES.arreter]),
           ]) {
             await expect
               .soft(zone.getByRole('button', { name: nom, exact: true }), `${cas}: ${nom}`)

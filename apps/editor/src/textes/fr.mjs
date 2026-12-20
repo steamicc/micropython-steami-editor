@@ -509,7 +509,6 @@ export const TEXTES = {
   exempleLien: 'Pour aller plus loin :',
   exempleSite: (site) => `, sur le ${site}`,
   exempleOuvrir: 'Ouvrir dans un nouveau projet',
-  exempleEssayer: 'Essayer sur la carte',
   essayerSurCarte: 'Essayer sur la carte',
   // Keys: `essai` in the index.
   exempleSansEssai: {
@@ -528,7 +527,10 @@ export const TEXTES = {
   exempleAnnonce: (titre) => `Aperçu de l’exemple « ${titre} » ouvert.`,
   // Around the name of the project, which alone is cut when there is no room.
   exempleEnCours: {
-    avant: 'Programme en cours sur la carte. Le projet « ',
+    avant: {
+      simulateur: 'Programme en cours dans le simulateur. Le projet « ',
+      carte: 'Programme en cours sur la carte. Le projet « ',
+    },
     apres: ' » n’a pas changé.',
   },
   exempleOnglets: 'Fichiers de l’exemple',

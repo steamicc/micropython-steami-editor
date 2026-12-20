@@ -523,7 +523,8 @@ for (const width of [1000, 800, 700]) {
     await installerFausseCarte(page);
     await ouvrir(page, width, { adresse: `/?exemple=${encodeURIComponent(MONTRE)}` });
     await expect(page.locator('.conseil')).toBeVisible();
-    await bouton(page, TEXTES.exempleEssayer).click();
+    await choisirCarte(page);
+    await bouton(page, TEXTES.essayer).click();
     const phrase = page.locator('.apercu-etat');
     await expect(phrase).toContainText('Programme en cours');
     const coupe = () => phrase.evaluate((e) => e.scrollWidth - e.clientWidth);
@@ -539,7 +540,8 @@ for (const width of [1000, 800, 700]) {
     await installerFausseCarte(page, { version: 'v0.1.0' });
     const adresse = `/?exemple=${encodeURIComponent(MONTRE)}`;
     await ouvrir(page, width, { adresse });
-    await bouton(page, TEXTES.exempleEssayer).click();
+    await choisirCarte(page);
+    await bouton(page, TEXTES.essayer).click();
     await bouton(page, TEXTES.continuerSansMiseAJour).click();
     const afficher = bouton(page, TEXTES.afficherCarte);
     await expect(page.locator('.messages-carte')).toContainText('Programme en cours.');
@@ -547,12 +549,15 @@ for (const width of [1000, 800, 700]) {
     const { height } = await afficher.boundingBox();
     expect(height).toBeLessThanOrEqual(36);
     expect(await afficher.evaluate((e) => e.scrollHeight - e.clientHeight)).toBeLessThanOrEqual(0);
-    const avec = await lignesVues(page);
+    // Not the lines of code: the header of the preview is whole or short, as room allows.
+    expect(await lignesVues(page)).toBeGreaterThanOrEqual(2);
+    const hauteur = async () => (await page.locator('.messages-carte').boundingBox()).height;
+    const avec = await hauteur();
     // The message of before, without a button.
     await page.locator('.message-carte-avertissement').evaluate((e, texte) => {
       e.textContent = texte;
     }, TEXTES.firmwareAncien);
-    expect(avec).toBeGreaterThanOrEqual(Math.max(2, await lignesVues(page)));
+    expect(avec).toBeLessThanOrEqual((await hauteur()) + 1);
   });
 }
 
@@ -570,10 +575,11 @@ for (const width of [1280, 1101, 700]) {
       const nom = page.getByRole('textbox', { name: TEXTES.nomDuProjet });
       await nom.fill(projet);
       await nom.press('Enter');
-      await bouton(page, TEXTES.exempleEssayer).click();
+      await choisirCarte(page);
+      await bouton(page, TEXTES.essayer).click();
       const phrase = page.locator('.apercu-etat');
       const { avant, apres } = TEXTES.exempleEnCours;
-      await expect(phrase).toHaveText(`${avant}${projet}${apres}`);
+      await expect(phrase).toHaveText(`${avant.carte}${projet}${apres}`);
       expect(await phrase.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(1);
       // The start of the name shows, and all that is around it.
       const r = await phrase.evaluate((e) => {
