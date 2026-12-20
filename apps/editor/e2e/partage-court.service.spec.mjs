@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
 import { encoderPartage } from '../src/projet/partage.mjs';
 import { TEXTES } from '../src/textes/fr.mjs';
+import { permettreCopie, texteColle, verifierNom } from './navigateurs.mjs';
 
 const T = TEXTES.partage;
 const SERVICE = `http://localhost:${process.env.PORT_SERVICE_PARTAGE || '8091'}`;
@@ -92,18 +93,10 @@ function suivreDemandes(page) {
 async function projetLong(page) {
   await code(page).click();
   await page.keyboard.press('Control+a');
-  await page.evaluate(() => {
-    let texte = '';
-    for (let i = 0; i < 20000; i += 1)
-      texte += String.fromCharCode(33 + Math.floor(Math.random() * 90));
-    const donnees = new DataTransfer();
-    donnees.setData('text/plain', texte);
-    document
-      .querySelector('.cm-content')
-      .dispatchEvent(
-        new ClipboardEvent('paste', { clipboardData: donnees, bubbles: true, cancelable: true }),
-      );
-  });
+  const long = Array.from({ length: 20_000 }, () =>
+    String.fromCharCode(33 + Math.floor(Math.random() * 90)),
+  ).join('');
+  await page.keyboard.insertText(long);
   await expect(code(page)).not.toContainText('from steami');
 }
 
@@ -116,7 +109,7 @@ test('states 1 and 2: nothing is sent before the click, then the link is there',
   context,
   page,
 }) => {
-  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await permettreCopie(context);
   const demandes = suivreDemandes(page);
   await ouvrir(page);
   await ouvrirDialogue(page);
@@ -147,7 +140,7 @@ test('states 1 and 2: nothing is sent before the click, then the link is there',
   );
   await action(d, 'Copier').click();
   await expect(d.getByRole('status')).toHaveText(TEXTES.lienCopie);
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(lien);
+  expect(await texteColle(context)).toBe(lien);
 
   // Neither the slug nor the token leaves with the sending.
   expect(demandes.map((r) => r.method())).toEqual(['PUT']);
@@ -163,7 +156,7 @@ test('state 1 with copies: dated, a link copied again, a copy deleted', async ({
   context,
   page,
 }) => {
-  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await permettreCopie(context);
   await ouvrir(page);
   const [premier, second] = await partager(page, 2);
   expect(premier).not.toBe(second);
@@ -184,7 +177,7 @@ test('state 1 with copies: dated, a link copied again, a copy deleted', async ({
     .getByRole('button', { name: /^Copier le lien/ })
     .click();
   await expect(d.getByRole('status')).toHaveText(TEXTES.lienCopie);
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(premier);
+  expect(await texteColle(context)).toBe(premier);
 
   const ancienne = (await enBase(page)).find((c) => premier.endsWith(c.slug));
   expect(await statut(page, ancienne.id)).toBe(200);
@@ -251,7 +244,7 @@ test('state 3: the service is down, the long link instead, then a new try', asyn
   context,
   page,
 }) => {
-  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await permettreCopie(context);
   await ouvrir(page);
   await page.route(COPIES, (r) => r.abort());
   await ouvrirDialogue(page);
@@ -266,7 +259,7 @@ test('state 3: the service is down, the long link instead, then a new try', asyn
   await expect(action(d, 'Réessayer')).toBeFocused();
   await action(d, 'Copier le lien long').click();
   await expect(d.getByRole('status')).toHaveText(TEXTES.lienCopie);
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toContain('/#projet=');
+  expect(await texteColle(context)).toContain('/#projet=');
 
   await page.unroute(COPIES);
   let liberer;
@@ -309,7 +302,7 @@ test('a project too long for a long link: Save instead; the refusals have their 
     page.waitForEvent('download'),
     action(d, 'Enregistrer').click(),
   ]);
-  expect(telechargement.suggestedFilename()).toBe('Station météo.py');
+  verifierNom(telechargement, 'Station météo.py');
 
   reponse = { status: 429, headers, json: { erreur: 'quota-jour' } };
   await action(d, 'Réessayer').click();

@@ -3,6 +3,7 @@ import { expect, test } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { TEXTES } from '../src/textes/fr.mjs';
 import { installerFausseCarte } from './fausseCarte.mjs';
+import { verifierNom } from './navigateurs.mjs';
 
 const bouton = (page, name) => page.getByRole('button', { name, exact: true });
 const onglet = (page, name) => page.getByRole('tab', { name, exact: true });
@@ -125,7 +126,7 @@ test('Télécharger gives a CSV named after the project', async ({ page }) => {
   const telechargement = page.waitForEvent('download');
   await bouton(page, TEXTES.courbesTelecharger).click();
   const fichier = await telechargement;
-  expect(fichier.suggestedFilename()).toBe('Sans titre-courbes.csv');
+  verifierNom(fichier, 'Sans titre-courbes.csv');
   const texte = await readFile(await fichier.path(), 'utf8');
   expect(texte.startsWith('\uFEFF')).toBe(true);
   expect(texte.slice(1).split('\r\n')[0]).toBe('temps (s);temp;accel.x;accel.y;accel.z');

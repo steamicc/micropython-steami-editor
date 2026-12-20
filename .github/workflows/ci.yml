@@ -57,3 +57,32 @@ jobs:
       # What npm would publish: the sources, without the tests.
       - name: List the files of the package
         run: npm pack --dry-run -w packages/board-connection
+
+  # The same end-to-end tests in the other engines. Not in the job ci, whose name
+  # is the required check: they run beside it.
+  e2e:
+    name: e2e (${{ matrix.navigateur }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        navigateur: [firefox, webkit]
+    env:
+      E2E_NAVIGATEUR: ${{ matrix.navigateur }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26.15.0
+          cache: npm
+
+      - run: npm ci
+
+      - name: Install the browser
+        run: npx playwright install --with-deps "$E2E_NAVIGATEUR"
+
+      - name: End-to-end tests
+        run: npm run test:e2e -w apps/editor

@@ -6,6 +6,7 @@ import { encoderPartage } from '../src/projet/partage.mjs';
 import { TEXTES } from '../src/textes/fr.mjs';
 import { installerFausseCarte } from './fausseCarte.mjs';
 import { agirLiaison } from './menuFichiers.mjs';
+import { permettreCopie, texteColle } from './navigateurs.mjs';
 
 const SANS_WEBUSB =
   'Ce navigateur ne sait pas parler à la carte : utiliser Chrome ou Edge. L’édition, l’enregistrement et le partage restent disponibles.';
@@ -29,8 +30,8 @@ async function ecrire(page, code) {
 const journal = (page) => page.evaluate(() => window.__carte.journal);
 
 test.describe('without WebUSB', () => {
-  test.beforeEach(async ({ page }) => {
-    await page.addInitScript(() => {
+  test.beforeEach(async ({ context, page }) => {
+    await context.addInitScript(() => {
       delete Navigator.prototype.usb;
     });
     await ouvrir(page);
@@ -44,6 +45,28 @@ test.describe('without WebUSB', () => {
     await pastille(page).click();
     await expect(page.getByText(/copier le fichier sur le volume STeaMi/)).toBeVisible();
     await expect(bouton(page, 'Connecter la carte')).toHaveCount(0);
+  });
+
+  test('a program is still written, saved, downloaded and shared', async ({ context, page }) => {
+    expect(await page.evaluate(() => 'usb' in navigator)).toBe(false);
+    await permettreCopie(context);
+    const programme = "print('sans carte')";
+    await ecrire(page, programme);
+    await expect(page.locator('header')).toContainText(TEXTES.enregistreNavigateur);
+    await page.reload();
+    await expect(page.locator('.cm-content')).toHaveText(programme);
+
+    const projet = page.getByRole('navigation', { name: TEXTES.projetActions });
+    const telechargement = page.waitForEvent('download');
+    await bouton(projet, TEXTES.enregistrer).click();
+    expect(await readFile(await (await telechargement).path(), 'utf8')).toBe(programme);
+
+    await bouton(projet, TEXTES.partagerLien).click();
+    await expect(page.locator('.avis')).toContainText(TEXTES.lienCopie);
+    const autre = await context.newPage();
+    await autre.goto(await texteColle(context));
+    await expect(autre.locator('.cm-content')).toHaveText(programme);
+    await expect(autre.locator('.messages-carte').getByText(SANS_WEBUSB)).toBeVisible();
   });
 
   test('the pinned firmware can be downloaded', async ({ page }) => {
@@ -127,7 +150,7 @@ test('a short confirmation closes after its delay while a program prints', async
   context,
   page,
 }) => {
-  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await permettreCopie(context);
   await installerFausseCarte(page);
   await ouvrir(page);
   await ecrire(page, "while True: print('tour')");
@@ -401,11 +424,90 @@ test('a console that gets smaller keeps following the output', async ({ page }) 
   await bouton(page, 'Essayer').click();
   const lignes = async () => (await sortie(page).textContent()).split('\n').length;
   await expect.poll(lignes).toBeGreaterThan(30);
-  await page.setViewportSize({ width: 1280, height: 560 });
-  await page.waitForTimeout(100);
-  const avant = await lignes();
-  await expect.poll(lignes).toBeGreaterThan(avant + 10);
-  await expect(page.getByText(/affichage en pause/)).toHaveCount(0);
+  for (const height of [560, 800, 600]) {
+    await page.setViewportSize({ width: 1280, height });
+    await page.waitForTimeout(100);
+    const avant = await lignes();
+    await expect.poll(lignes).toBeGreaterThan(avant + 10);
+    await expect(page.getByText(/affichage en pause/)).toHaveCount(0);
+  }
+  // Going up still stops it, at the new size.
+  await sortie(page).hover();
+  await page.mouse.wheel(0, -200);
+  await expect(page.getByText(/affichage en pause/)).toBeVisible();
+});
+
+const GESTES = {
+  'the wheel': [(page) => page.mouse.wheel(0, -200), (page) => page.mouse.wheel(0, 5000)],
+  'the keyboard': [(page) => page.keyboard.press('PageUp'), (page) => page.keyboard.press('End')],
+  'Shift and the space bar': [
+    (page) => page.keyboard.press('Shift+Space'),
+    (page) => page.keyboard.press('End'),
+  ],
+};
+for (const [nom, [monter, descendre]] of Object.entries(GESTES)) {
+  test(`going up with ${nom} while a program prints: the view goes up and stays`, async ({
+    page,
+  }) => {
+    await lancerBoucle(page);
+    // A click, not focus(): Safari sends the keys where its selection is.
+    await sortie(page).click();
+    await monter(page);
+    await expect(page.getByText(PAUSE)).toBeVisible();
+    await expect.poll(() => ecartAuBas(page)).toBeGreaterThan(50);
+    const avant = await nbLignes(page);
+    await page.waitForTimeout(300);
+    expect(await nbLignes(page)).toBe(avant);
+    expect(await ecartAuBas(page)).toBeGreaterThan(50);
+    await descendre(page);
+    await expect(page.getByText(PAUSE)).toHaveCount(0);
+    await expect.poll(() => nbLignes(page)).toBeGreaterThan(avant);
+  });
+}
+
+const PETITS_GESTES = {
+  'a touch of the wheel': (page) => page.mouse.wheel(0, -2),
+  'the change of tab': (page) => page.keyboard.press('Control+PageUp'),
+};
+for (const [nom, faire] of Object.entries(PETITS_GESTES)) {
+  test(`${nom} leaves the end in sight: the output goes on`, async ({ page }) => {
+    await lancerBoucle(page);
+    await sortie(page).click();
+    await faire(page);
+    // Longer than the pause given to a gesture.
+    await page.waitForTimeout(600);
+    await expect(page.getByText(PAUSE)).toHaveCount(0);
+    const avant = await nbLignes(page);
+    await expect.poll(() => nbLignes(page)).toBeGreaterThan(avant);
+  });
+}
+
+// These keys scroll in one browser and not in another: whatever they do, the output
+// is paused when its end is out of sight, and only then.
+for (const touches of ['Shift+ArrowUp', 'Shift+Home']) {
+  test(`${touches}: paused only if the end is out of sight`, async ({ page }) => {
+    await lancerBoucle(page);
+    await sortie(page).click();
+    await page.keyboard.press(touches);
+    await page.waitForTimeout(600);
+    const horsDeVue = (await ecartAuBas(page)) > 8;
+    await expect(page.getByText(PAUSE)).toHaveCount(horsDeVue ? 1 : 0);
+    const avant = await nbLignes(page);
+    await page.waitForTimeout(300);
+    expect((await nbLignes(page)) > avant).toBe(!horsDeVue);
+  });
+}
+
+test('paused, a console made large enough to show its end follows again', async ({ page }) => {
+  await lancerBoucle(page);
+  await sortie(page).evaluate((el) => (el.scrollTop = el.scrollHeight - el.clientHeight - 60));
+  await expect(page.getByText(PAUSE)).toBeVisible();
+  const b = await page.locator('.poignee-horizontale').boundingBox();
+  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(b.x + b.width / 2, b.y - 120, { steps: 8 });
+  await page.mouse.up();
+  await expect(page.getByText(PAUSE)).toHaveCount(0);
 });
 
 // A program that prints without end, the reader being back at its first lines.

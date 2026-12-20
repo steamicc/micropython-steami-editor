@@ -5,6 +5,7 @@ import { encoderPartage } from '../src/projet/partage.mjs';
 import { TEXTES } from '../src/textes/fr.mjs';
 import { installerFausseCarte } from './fausseCarte.mjs';
 import { agirFichier } from './menuFichiers.mjs';
+import { verifierEnVue } from './navigateurs.mjs';
 
 const T = TEXTES.erreurs;
 const bouton = (page, name) => page.getByRole('button', { name, exact: true });
@@ -245,9 +246,9 @@ for (const [width, height] of [
       await ouvrir(page);
       await tracer(page, [`"/ram/capteurs.py", line ${ligne}`], erreur);
       await essayer(page);
-      await expect(page.locator('.erreur-titre')).toBeInViewport({ ratio: 0.99 });
-      await expect(voir(page, 'capteurs.py', ligne)).toBeInViewport({ ratio: 0.99 });
-      await expect(saisie(page)).toBeInViewport({ ratio: 0.99 });
+      await verifierEnVue(page.locator('.erreur-titre'));
+      await verifierEnVue(voir(page, 'capteurs.py', ligne));
+      await verifierEnVue(saisie(page));
       const lignes = await sortie(page).evaluate((e) => {
         const { paddingTop, paddingBottom } = getComputedStyle(e);
         return (e.clientHeight - parseFloat(paddingTop) - parseFloat(paddingBottom)) / 20;

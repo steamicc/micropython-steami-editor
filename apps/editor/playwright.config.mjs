@@ -12,11 +12,18 @@ import { defineConfig } from '@playwright/test';
 // The ports can be changed by environment variables (PORT_EDITEUR,
 // PORT_EDITEUR_PARTAGE, PORT_SERVICE_PARTAGE), so that several sessions can run
 // the suites at the same time.
+// E2E_NAVIGATEUR chooses the browser: chromium (default), firefox or webkit (the
+// engine of Safari). CI runs the three of them.
 // E2E_PREMIER_SITE_SEUL=1 runs the first site only (no second build, no service,
 // no "partage" project): a quick local run. CI always runs both. The second
 // site and the service never reuse a server already running: they must carry
 // this run's setting.
 const PREMIER_SEUL = !!process.env.E2E_PREMIER_SITE_SEUL && !process.env.CI;
+const NAVIGATEURS = ['chromium', 'firefox', 'webkit'];
+const NAVIGATEUR = process.env.E2E_NAVIGATEUR || 'chromium';
+if (!NAVIGATEURS.includes(NAVIGATEUR)) {
+  throw new Error(`E2E_NAVIGATEUR: ${NAVIGATEUR} is not one of ${NAVIGATEURS.join(', ')}`);
+}
 const PORT_EDITEUR = process.env.PORT_EDITEUR || '4173';
 const PORT_EDITEUR_PARTAGE = process.env.PORT_EDITEUR_PARTAGE || '4174';
 const PORT_SERVICE = process.env.PORT_SERVICE_PARTAGE || '8091';
@@ -55,7 +62,7 @@ export default defineConfig({
     {
       name: 'principal',
       testIgnore: '**/*.service.spec.mjs',
-      use: { baseURL: URL_EDITEUR, browserName: 'chromium' },
+      use: { baseURL: URL_EDITEUR, browserName: NAVIGATEUR },
     },
     ...(PREMIER_SEUL
       ? []
@@ -63,7 +70,7 @@ export default defineConfig({
           {
             name: 'partage',
             testMatch: '**/*.service.spec.mjs',
-            use: { baseURL: URL_EDITEUR_PARTAGE, browserName: 'chromium' },
+            use: { baseURL: URL_EDITEUR_PARTAGE, browserName: NAVIGATEUR },
           },
         ]),
   ],

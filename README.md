@@ -21,6 +21,21 @@ npm run lint
 npm run format:check
 ```
 
+The end-to-end tests of the editor run on the built site, with a simulated board. CI runs them in
+Chromium (job `ci`), in Firefox and in WebKit, the engine of Safari (jobs `e2e`):
+
+```bash
+npx playwright install chromium firefox webkit      # once; WebKit may ask for --with-deps
+npm run test:e2e -w apps/editor                     # Chromium
+E2E_NAVIGATEUR=firefox npm run test:e2e -w apps/editor
+E2E_NAVIGATEUR=webkit npm run test:e2e -w apps/editor
+```
+
+Firefox and Safari have no WebUSB: the simulated board adds it, so that the rest of the page is
+tested there too, and the tests "without WebUSB" of `carte.spec.mjs` show the page as it really is
+in these browsers. What the browsers do differently (clipboard, names of the downloads) is in
+`apps/editor/e2e/navigateurs.mjs`.
+
 `npm run dev -w apps/editor` and `npm run build -w apps/editor` first download the MicroPython
 firmware pinned in `apps/editor/epinglage/firmware.json` from the
 [`micropython-steami-lib`](https://github.com/steamicc/micropython-steami-lib) release, check its

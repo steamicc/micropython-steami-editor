@@ -56,6 +56,12 @@ const installes = async (page) =>
     .filter((nom) => nom.startsWith('lib/'))
     .map((nom) => nom.slice(4));
 
+// The install of the ten files takes about 5 s on the simulated board, the usual limit
+// of a check: followed file by file, each one has this limit.
+async function attendreInstallation(page) {
+  for (const nom of jacdac) await expect.poll(() => installes(page)).toContain(nom);
+}
+
 // A board must never get a command while a program runs, or the reverse.
 test.afterEach(async ({ page }) => {
   if (page.isClosed()) return;
@@ -71,6 +77,7 @@ test('Essayer installs, then runs; the second run writes nothing and says nothin
   await expect(messages(page)).toContainText(INSTALLATION);
   await expect(pastille(page)).toHaveText(TEXTES.etatsCarte.echange);
   await expect(bouton(page, TEXTES.essayer)).toBeDisabled();
+  await attendreInstallation(page);
   await expect(sortie(page)).toHaveText('modules\n', { useInnerText: false });
   await expect(messages(page)).toContainText(TEXTES.programmeTermine);
   expect(await installes(page)).toEqual(jacdac);
@@ -98,11 +105,14 @@ test('the files of the board, once read, show the new folder after an install', 
   await bouton(page, TEXTES.carteLire).click();
   await expect(section(page).getByRole('listitem')).toHaveCount(1);
   await bouton(page, TEXTES.essayer).click();
+  await attendreInstallation(page);
   await expect(section(page).getByRole('listitem')).toHaveCount(2);
   await expect(section(page).getByRole('listitem').filter({ hasText: 'lib' })).toContainText(
     TEXTES.carteDossier,
   );
   await expect(section(page)).toContainText(TEXTES.cartePerimeeProgramme);
+  // Stopped before it leaves, it would be cancelled instead.
+  await expect(sortie(page)).toContainText('tour');
   await bouton(page, TEXTES.arreter).click();
   await expect(messages(page)).toContainText('Programme arrêté.');
 });
@@ -111,6 +121,7 @@ test('Envoyer installs too: the program starts on its own', async ({ page }) => 
   await ouvrir(page);
   await code(page).fill(PROGRAMME);
   await bouton(page, TEXTES.envoyer).click();
+  await attendreInstallation(page);
   await expect(sortie(page)).toHaveText('modules\n', { useInnerText: false });
   await expect(messages(page)).toContainText(TEXTES.programmeTermine);
   expect(await messagesVus(page)).toContain(INSTALLATION);
@@ -162,6 +173,7 @@ for (const [action, annule, interrompu] of [
 
     await page.evaluate(() => window.__carte.changer({ dureeEcriture: 0 }));
     await bouton(page, action).click();
+    await attendreInstallation(page);
     await expect(sortie(page)).toHaveText('modules\n', { useInnerText: false });
     expect((await installes(page)).sort()).toEqual([...jacdac].sort());
   });
@@ -198,6 +210,7 @@ for (const [action, annule, interrompu] of [
 
     coupe = false;
     await bouton(page, action).click();
+    await attendreInstallation(page);
     await expect(sortie(page)).toHaveText('modules\n', { useInnerText: false });
     expect(await installes(page)).toEqual(jacdac);
   });
@@ -212,6 +225,7 @@ for (const [action, annule, interrompu] of [
     expect(Object.keys(await flash(page)).join()).not.toContain('steami');
     await page.evaluate(() => window.__carte.changer({ placeFlash: 200_000 }));
     await bouton(page, action).click();
+    await attendreInstallation(page);
     await expect(sortie(page)).toHaveText('modules\n', { useInnerText: false });
   });
 
@@ -229,6 +243,7 @@ for (const [action, annule, interrompu] of [
       window.__carte.rebrancher();
     });
     await bouton(page, action).click();
+    await attendreInstallation(page);
     await expect(sortie(page)).toHaveText('modules\n', { useInnerText: false });
     expect((await installes(page)).sort()).toEqual([...jacdac].sort());
   });

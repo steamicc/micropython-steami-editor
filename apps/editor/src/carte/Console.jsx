@@ -1,4 +1,4 @@
-import { useContext, useLayoutEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { texteConsole } from '@steamicc/board-connection/deroulement';
 import { OutilsOnglet } from '../disposition/PanneauBas.jsx';
@@ -19,6 +19,17 @@ const MARGE_PX = 8;
 // in its place (PanneauBas), unmounts this component.
 // saisie: the properties of the line typed for the board. erreur, onVoir: the
 // Python error explained (EncartErreur).
+const SENS = { ArrowUp: -1, PageUp: -1, Home: -1, ArrowDown: 1, PageDown: 1, End: 1 };
+// The keys held with another one select, change tab…: what scrolls is seen by onScroll.
+const sensTouche = ({ key, shiftKey, ctrlKey, altKey, metaKey }) => {
+  if (ctrlKey || altKey || metaKey) return 0;
+  if (key === ' ') return shiftKey ? -1 : 1;
+  return shiftKey ? 0 : (SENS[key] ?? 0);
+};
+// A gesture that left the end in sight is over after this time.
+const GESTE_MS = 300;
+const auBas = (el) => el.scrollHeight - el.scrollTop - el.clientHeight <= MARGE_PX;
+
 export function Console({
   generation,
   enCours,
@@ -33,6 +44,8 @@ export function Console({
   // Where the view was: only going up from there pauses it. A panel that gets
   // smaller also leaves the end out of sight, and must not.
   const hauteur = useRef(0);
+  // The size at that time: Firefox also goes up by itself when it changes.
+  const taille = useRef(0);
   const [arret, setArret] = useState(null); // { generation, sortie, traceback }
   // Paused on an error already received, the reader may go up and read again.
   const enPause = arret?.generation === generation && arret.traceback === recu.traceback;
@@ -46,8 +59,36 @@ export function Console({
     if (!el || fige) return;
     el.scrollTop = el.scrollHeight;
     hauteur.current = el.scrollTop;
+    taille.current = el.clientHeight;
     // The explanation makes the output smaller.
   }, [sortie, traceback, fige, erreur]);
+  useEffect(() => {
+    const el = ref.current;
+    const observateur = new ResizeObserver(() => {
+      if (!fige) el.scrollTop = el.scrollHeight;
+      // Made larger until the end is in sight: nothing left to scroll down.
+      else if (el.clientHeight !== taille.current && auBas(el)) setArret(null);
+      hauteur.current = el.scrollTop;
+      taille.current = el.clientHeight;
+    });
+    observateur.observe(el);
+    return () => observateur.disconnect();
+  }, [fige]);
+  // The gesture itself pauses: where the scroll is smooth (Firefox, Safari), the
+  // next line received cancels its first pixels, and the view never goes up. Too
+  // small to take the end out of sight, it must not hide what comes next.
+  const geste = useRef();
+  useEffect(() => () => clearTimeout(geste.current), []);
+  const attendreFin = (el) => {
+    clearTimeout(geste.current);
+    geste.current = setTimeout(() => auBas(el) && setArret(null), GESTE_MS);
+  };
+  const aller = (el, sens) => {
+    if (sens < 0 && el.scrollTop > 0) {
+      if (!fige) setArret({ generation, sortie, traceback });
+      attendreFin(el);
+    } else if (sens > 0 && auBas(el)) setArret(null);
+  };
   const vide = !sortie && !traceback;
   // On the row of the tabs (PanneauBas), not above the output.
   const outils = useContext(OutilsOnglet);
@@ -70,12 +111,16 @@ export function Console({
         aria-label={TEXTES.consoleSortie}
         tabIndex={0}
         onScroll={({ currentTarget: el }) => {
-          const enBas = el.scrollHeight - el.scrollTop - el.clientHeight <= MARGE_PX;
-          const remonte = el.scrollTop < hauteur.current;
+          const descend = el.scrollTop > hauteur.current;
+          const remonte = el.clientHeight === taille.current && el.scrollTop < hauteur.current;
           hauteur.current = el.scrollTop;
-          if (enBas) setArret(null);
-          else if (remonte && !fige) setArret({ generation, sortie, traceback });
+          if (descend && auBas(el)) setArret(null);
+          else if (remonte && !auBas(el) && !fige) setArret({ generation, sortie, traceback });
         }}
+        onWheel={({ currentTarget: el, deltaY, ctrlKey, shiftKey }) =>
+          !ctrlKey && !shiftKey && aller(el, deltaY)
+        }
+        onKeyDown={(e) => aller(e.currentTarget, sensTouche(e))}
       >
         {vide && !enCours ? (
           <span className="console-vide">{TEXTES.consoleVide(essayer)}</span>

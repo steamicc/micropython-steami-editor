@@ -3,6 +3,7 @@
 import { expect, test } from '@playwright/test';
 import { TEXTES } from '../src/textes/fr.mjs';
 import { agirFichier } from './menuFichiers.mjs';
+import { attendreAide } from './navigateurs.mjs';
 
 const DEBUT = `from steami import Distance, Led, Screen, tone
 
@@ -35,8 +36,7 @@ async function ouvrir(page) {
   await page.goto('/');
   await expect(page.getByRole('tab', { name: 'main.py' })).toBeVisible();
   await api;
-  // The help is there once its place is.
-  await expect(page.locator('#bulles-code')).toBeAttached();
+  await attendreAide(page);
 }
 
 const derniereLigne = (page) => page.locator('.cm-line').last();
@@ -228,6 +228,17 @@ test.describe('the list', () => {
     await page.keyboard.type('import ');
     await page.waitForTimeout(400);
     await expect(bulles(page)).toHaveCount(0);
+  });
+
+  test('what is typed after a choice goes after it, not before', async ({ page }) => {
+    await ecrire(page, '');
+    await page.keyboard.type('led.on');
+    await presser(page, 'Enter');
+    await expect(derniereLigne(page)).toHaveText('led.on()');
+    await presser(page, 'Enter');
+    await expect(derniereLigne(page)).toHaveText('led.on(Led.RED)');
+    await page.keyboard.type(', 2');
+    await expect(derniereLigne(page)).toHaveText('led.on(Led.RED, 2)');
   });
 
   test('no request while typing', async ({ page }) => {
@@ -863,7 +874,7 @@ test('each file has the help, also when it was shown before the help came', asyn
   await ecrire(page, '');
   await ajouterFichier(page, 'b.py');
   laisser();
-  await expect(page.locator('#bulles-code')).toBeAttached();
+  await attendreAide(page);
   await code(page).click();
   await page.keyboard.type('import ran');
   await expect(choix(page)).toHaveText('random');
@@ -898,7 +909,7 @@ test('the help comes without redrawing the code', async ({ page }) => {
   const numero = await page.locator('.cm-lineNumbers .cm-gutterElement').nth(1).elementHandle();
   const ligne = await page.locator('.cm-line').first().elementHandle();
   laisser();
-  await expect(page.locator('#bulles-code')).toBeAttached();
+  await attendreAide(page);
   await page.keyboard.type('import ran');
   await expect(choix(page)).toHaveText('random');
   expect(await numero.evaluate((e) => e.isConnected)).toBe(true);
@@ -974,7 +985,7 @@ test('without the API file, the editor works, and tries again later', async ({ p
   coupe = false;
   await page.getByRole('tab', { name: 'main.py' }).focus();
   await code(page).focus();
-  await expect(page.locator('#bulles-code')).toBeAttached();
+  await attendreAide(page);
   await page.keyboard.type('\nled.');
   await expect(choix(page)).toContainText('off');
 });
@@ -997,7 +1008,9 @@ test.describe('a narrow screen, with a finger', () => {
     await page.keyboard.type('ecran.');
     await dedans(liste(page));
     for (const rangee of await liste(page).getByRole('option').all()) {
-      expect((await rangee.boundingBox()).height).toBeGreaterThanOrEqual(36);
+      // To a hundredth: Firefox gives 35.99997 for 36, depending on the place of the row.
+      const { height } = await rangee.boundingBox();
+      expect(Math.round(height * 100) / 100).toBeGreaterThanOrEqual(36);
     }
     await page.keyboard.type('val');
     await expect(choix(page)).toContainText('value');

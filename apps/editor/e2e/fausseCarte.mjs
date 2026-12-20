@@ -32,7 +32,7 @@
 // rebrancher(), echouer() (the program that runs ends on a Python error),
 // finir() (main.py ends), changer(options) (another board, or the same one
 // changed: numeroSerie, daplink, radio...), imprimer(text) (printed now by the
-// program that runs, or by the next ones), tracer(text) (what the next programs or
+// program that runs, or all together by the next one when it starts), tracer(text) (what the next programs or
 // lines of the console end on: the text of a Python error, '' for none) }.
 // journal.commandes: what the normal REPL ran. journal.melanges: bytes received where a board would take them for something
 // else (a file command while a program runs).
@@ -529,11 +529,13 @@ function simuler(options) {
     const lu = /print\(open\('([^']+)'\)\.read\(\)\)/.exec(code)?.[1];
     if (lu && contenuDe(lu) === undefined) return finir('', erreurOS('[Errno 2] ENOENT'));
     const imprimee = imprime(code) + (lu ? `${contenuDe(lu)}\r\n` : '');
-    const sortie = ajout + imprimee;
+    const avant = ajout;
+    ajout = '';
+    const sortie = avant + imprimee;
     if (code.includes('while True')) {
       mode = 'execution';
       // Once, as if the program already ran: the page says so a little before.
-      emettre(ajout);
+      emettre(avant);
       const tour = () => emettre(imprimee);
       tour();
       boucle = setInterval(tour, 20);
@@ -693,11 +695,11 @@ function simuler(options) {
   });
   window.__carte = {
     journal,
-    // Printed at once by a program that runs, otherwise added to the output
-    // of the next programs.
+    // Printed at once by a program that runs, otherwise added to what the next
+    // program prints first.
     imprimer(texte) {
       if (mode === 'execution' || mode === 'main') emettre(`${texte}\r\n`);
-      else ajout = `${texte}\r\n`;
+      else ajout += `${texte}\r\n`;
     },
     tracer(texte) {
       trace = texte.replace(/\r?\n/g, '\r\n');

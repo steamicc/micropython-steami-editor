@@ -24,6 +24,7 @@ import { estPython } from '../projet/projet.mjs';
 import { chargeurAide } from '../reference/chargeurs.mjs';
 import { decaler, pose, poser, retirer } from '../reference/pose.mjs';
 import { TEXTES } from '../textes/fr.mjs';
+import { curseurSuivi } from './curseur.mjs';
 import { ligneAMarquer } from './erreur.mjs';
 
 // Colors of the mockup.
@@ -140,6 +141,7 @@ function etatPour(nom, contenu, figee, aide, idAide, surChangement) {
       syntaxHighlighting(COLORATION),
       ligneErreur,
       pose,
+      curseurSuivi,
       THEME,
       EditorView.contentAttributes.of({ 'aria-describedby': idAide }),
       RACCOURCIS_APPLICATION,
@@ -275,7 +277,9 @@ export function Editeur({
     vue.current?.dispatch({ effects: reglageLecture.reconfigure(lecture(lectureSeule)) });
   }, [lectureSeule]);
 
-  // The help comes at any time, also just after a selection, which it would undo.
+  // The help comes at any time, also just after a selection, which it would undo, or
+  // after a text that CodeMirror has not read yet, which it would erase (Firefox, an
+  // accent typed over several lines): never at once, the reading ends before a timer.
   useEffect(() => {
     let minuterie;
     function regler(essais) {
@@ -287,7 +291,7 @@ export function Editeur({
       }
       view.dispatch({ effects: reglageAide.reconfigure(aideDe.current(courant.current)) });
     }
-    regler(50);
+    minuterie = setTimeout(regler, 0, 50);
     return () => clearTimeout(minuterie);
   }, [aide, lectureSeule, liste]);
 

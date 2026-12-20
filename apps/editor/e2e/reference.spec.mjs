@@ -2,6 +2,7 @@
 import { expect, test } from '@playwright/test';
 import { CLE_PREFERENCES } from '../src/disposition/preferences.mjs';
 import { FICHES } from '../src/reference/phrases.mjs';
+import { attendreAide } from './navigateurs.mjs';
 import { PROGRAMME_DEPART, TEXTES } from '../src/textes/fr.mjs';
 
 const ADRESSE_API = '**/reference/api.json';
@@ -403,7 +404,7 @@ test('the file of the API is asked for once, for the help and the tab', async ({
 test.describe('from a name of the code', () => {
   const PROGRAMME = 'from steami import Radio\n\nradio = Radio()\nradio.rssi()\nradio.begin()\n';
   async function survoler(page, mot) {
-    await expect(page.locator('#bulles-code')).toBeAttached();
+    await attendreAide(page);
     await page.getByText(mot, { exact: true }).last().hover();
     await expect(page.locator('#bulles-code .bulle-aide')).toBeVisible();
   }

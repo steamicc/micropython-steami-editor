@@ -307,7 +307,8 @@ test('the box of the help: what Essayer does, the version; a click beside it clo
   await pastille(page).click();
   await expect(boite).toBeHidden();
   await expect(boiteCarte(page)).toBeVisible();
-  await code(page).click();
+  // Without WebUSB the box says more, and goes down over the middle of the code.
+  await code(page).click({ position: { x: 20, y: 60 } });
   await expect(boiteCarte(page)).toBeHidden();
 });
 
@@ -363,6 +364,8 @@ for (const width of [1280, 1000, 700]) {
 }
 
 test('1280 × 800: 20 lines of code in view, with the console open', async ({ page }) => {
+  // A board can be used: without WebUSB, a message takes a line of this place.
+  await installerFausseCarte(page);
   await ouvrir(page, 1280);
   await bouton(page, TEXTES.conseilFermer).click();
   await code(page).fill(Array.from({ length: 40 }, (_, i) => `x${i} = ${i}`).join('\n'));
@@ -545,9 +548,19 @@ for (const width of [1280, 1101, 700]) {
       // The start of the name shows, and all that is around it.
       const r = await phrase.evaluate((e) => {
         const [debut, milieu, fin] = [...e.querySelectorAll('span span')];
+        const zone = e.getBoundingClientRect();
+        // The text itself: a span in a line has no width of its own (clientWidth is 0).
+        const coupe = (x) => {
+          const texte = document.createRange();
+          texte.selectNodeContents(x);
+          const bord = x.clientWidth > 0 ? x.getBoundingClientRect() : zone;
+          return [...texte.getClientRects()].some(
+            (t) => t.left < bord.left - 1 || t.right > Math.min(bord.right, zone.right) + 1,
+          );
+        };
         return {
           nom: milieu.getBoundingClientRect().width,
-          coupes: [debut, fin].filter((x) => x.scrollWidth > x.clientWidth + 1).length,
+          coupes: [debut, fin].filter(coupe).length,
         };
       });
       expect(r.nom).toBeGreaterThan(30);

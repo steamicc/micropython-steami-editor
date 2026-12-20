@@ -6,6 +6,7 @@ import { ATTENTE_FRONT_S } from '../src/analyseur/script.mjs';
 import { TEXTES } from '../src/textes/fr.mjs';
 import { installerFausseCarte } from './fausseCarte.mjs';
 import { agirLiaison } from './menuFichiers.mjs';
+import { verifierNom } from './navigateurs.mjs';
 
 const bouton = (page, name) => page.getByRole('button', { name, exact: true });
 const onglet = (page, name) => page.getByRole('tab', { name, exact: true });
@@ -127,7 +128,7 @@ test('Télécharger (CSV) gives a CSV named after the project', async ({ page })
   const telechargement = page.waitForEvent('download');
   await bouton(page, TEXTES.analyseurTelecharger).click();
   const fichier = await telechargement;
-  expect(fichier.suggestedFilename()).toBe('Sans titre-analyseur.csv');
+  verifierNom(fichier, 'Sans titre-analyseur.csv');
   const texte = await readFile(await fichier.path(), 'utf8');
   expect(texte.startsWith('\uFEFF')).toBe(true);
   expect(texte.slice(1).split('\r\n')[0]).toBe('temps (ms);P1');
