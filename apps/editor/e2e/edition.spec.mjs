@@ -499,3 +499,36 @@ test('a read-only page shows what the holder types, then becomes editable', asyn
   await seconde.keyboard.type('!');
   await expect(code(seconde)).toHaveText('suivi = 1!');
 });
+
+// Cookies blocked in the settings of the browser: what Chromium then refuses.
+test('the browser refuses every storage: the page opens, and says that nothing is kept', async ({
+  context,
+  page,
+}) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  const erreurs = [];
+  page.on('pageerror', (e) => erreurs.push(e.message));
+  await page.addInitScript(() => {
+    const refuser = () => {
+      throw new DOMException('Access is denied for this document.', 'SecurityError');
+    };
+    for (const nom of ['localStorage', 'sessionStorage']) {
+      Object.defineProperty(window, nom, { configurable: true, get: refuser });
+    }
+    IDBFactory.prototype.open = refuser;
+    if (window.LockManager) {
+      LockManager.prototype.request = () =>
+        Promise.reject(new DOMException('denied', 'SecurityError'));
+    }
+  });
+  await page.goto('/');
+  await expect(page.getByText(TEXTES.erreurStockage)).toBeVisible();
+  await code(page).fill('print(1)');
+  await expect(code(page)).toHaveText('print(1)');
+  await page.getByRole('button', { name: 'Partager le lien' }).click();
+  // The link is the way to keep the program: it is copied all the same.
+  await expect
+    .poll(() => page.evaluate(() => navigator.clipboard.readText()))
+    .toContain('/#projet=');
+  expect(erreurs).toEqual([]);
+});

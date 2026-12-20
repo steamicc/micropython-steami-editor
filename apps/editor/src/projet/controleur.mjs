@@ -21,6 +21,7 @@ import {
   renommerProjet,
   supprimerFichier,
 } from './projet.mjs';
+import { stockageDuNavigateur } from '../stockageLocal.mjs';
 import { ouvrirStockage } from './stockage.mjs';
 import { creerVerrou, NOM_CANAL } from './verrou.mjs';
 import { creerVerrouProjet } from './verrouWeb.mjs';
@@ -46,7 +47,7 @@ export function creerControleur({
   ouvrirBase = ouvrirStockage,
   locks = globalThis.navigator?.locks,
   CanalImpl = globalThis.BroadcastChannel,
-  secours = globalThis.localStorage,
+  secours = stockageDuNavigateur(),
   minuteurs = { set: (f, d) => setTimeout(f, d), clear: (t) => clearTimeout(t) },
   creerProjet = nouveauProjet,
   persistance = () => globalThis.navigator?.storage?.persist?.(),
