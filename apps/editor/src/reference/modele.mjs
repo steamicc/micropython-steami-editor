@@ -7,6 +7,8 @@
 // modules(api) -> [name]: the modules that a program can import: those of the cards
 //   first, then those of MicroPython, then the drivers, the old boards last. The files of
 //   the project (fichiers.mjs) before them all.
+// moduleDe(api, nom) -> name | null: the module of the file that import nom gives: time for
+//   utime, its old name, which is never offered. null when the file does not have it.
 // importables(api) -> [{ module, nom, membre, place }]: the names that a program can import,
 //   once each, and the modules themselves (nom and membre null). place: 0 those of the project
 //   and of the cards,
@@ -142,6 +144,12 @@ export function modules(api) {
   return Object.keys(api.modules)
     .filter((nom) => !api.modules[nom].interne)
     .sort((a, b) => rang(a) - rang(b));
+}
+
+export function moduleDe(api, nom) {
+  if (Object.hasOwn(api.modules, nom)) return nom;
+  // Not a time.py of the project: utime is always the one of MicroPython.
+  return nom === 'utime' && propre(api.modules, 'time')?.source === 'micropython' ? 'time' : null;
 }
 
 const importablesDe = new WeakMap(); // api -> the list

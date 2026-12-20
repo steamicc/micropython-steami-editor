@@ -736,3 +736,140 @@ test('a name that nobody knows: the methods of Python, after two letters', () =>
     assert.equal(apres(code, true), null, code);
   }
 });
+
+// ---- async, await, nonlocal, SystemExit, __name__, utime.
+
+const IMPORTS_ASYNC = [
+  'import asyncio\n',
+  'import random, asyncio as a\n',
+  'from asyncio import sleep\n',
+  'from asyncio import *\n',
+  'import aioble\n',
+  'from aioble import scan\n',
+  'import aioble.central\n',
+  'from aioble.central import scan\n',
+  'try:\n    import aioble\nexcept ImportError:\n    pass\n',
+];
+const aMot = (code, mot, explicite) => labels(code, explicite)?.includes(mot) ?? false;
+
+// as is a word of Python: async comes one letter later.
+test('async and await, once asyncio or aioble is imported', () => {
+  for (const entete of IMPORTS_ASYNC) {
+    assert.ok(aMot(`${entete}asy|`, 'async'), entete);
+    assert.ok(aMot(`${entete}async def f():\n    aw|`, 'await'), entete);
+    assert.ok(aMot(`${entete}async def f():\n    x = aw|`, 'await'), entete);
+  }
+  for (const entete of ['', 'import random\n', 'import asyncio_outils\n', '# import asyncio\n']) {
+    for (const code of ['asy|', 'aw|', 'x = aw|', '|']) {
+      for (const mot of ['async', 'await']) {
+        assert.ok(!aMot(entete + code, mot, true), entete + code);
+      }
+    }
+  }
+});
+
+test('async starts a statement, await a statement or a value', () => {
+  const debut = 'import asyncio\nfrom steami import Led\nled = Led()\nasync def f(x):\n    ';
+  for (const avant of ['', 'x = 1; ', 'if x: ']) assert.ok(aMot(`${debut}${avant}asy|`, 'async'));
+  for (const avant of ['x = ', 'async ', 'print(']) {
+    assert.ok(!aMot(`${debut}${avant}asy|`, 'async'), avant);
+  }
+  for (const avant of [
+    'x = ',
+    'x += ',
+    'return ',
+    'assert ',
+    'if ',
+    'if not ',
+    'while x and ',
+    'print(',
+    'print(x, ',
+    'led.on(',
+    'x = [',
+    'x = {1: ',
+    'x = 1 + ',
+    'async with ',
+    'print(\n        ',
+  ]) {
+    assert.ok(aMot(`${debut}${avant}aw|`, 'await'), avant);
+  }
+  for (const avant of ['x ', 'if x ', 'print(x ', "x = 'a' ", 'x = f(1) ', 'async ']) {
+    assert.ok(!aMot(`${debut}${avant}aw|`, 'await'), avant);
+  }
+});
+
+test('SystemExit where an exception is caught or raised', () => {
+  for (const code of ['raise Sys|', 'try:\n    pass\nexcept Sys|']) {
+    assert.ok(aMot(code, 'SystemExit'), code);
+  }
+  for (const code of ['Sys|', 'x = Sys|']) assert.ok(!aMot(code, 'SystemExit'), code);
+});
+
+test('__name__ after if', () => {
+  assert.ok(aMot('if __|', '__name__'));
+  assert.ok(aMot('if |', '__name__', true));
+  for (const code of ['__|', 'x = __|', 'if x == __|', 'while __|', 'print(__|']) {
+    assert.ok(!aMot(code, '__name__'), code);
+  }
+});
+
+test('nonlocal in a function inside another one, at the start of a statement', () => {
+  for (const code of [
+    'def f():\n    n = 0\n    def g():\n        no|',
+    'def f():\n    class A:\n        def g(self):\n            no|',
+    'def f():\n    def g():\n        if n: no|',
+  ]) {
+    assert.ok(aMot(code, 'nonlocal'), code);
+  }
+  for (const code of [
+    'no|',
+    'def f():\n    no|',
+    'class A:\n    def g(self):\n        no|',
+    'def f():\n    class A:\n        no|',
+    'def f():\n    def g():\n        pass\n    no|',
+    'def f():\n    def g():\n        x = no|',
+  ]) {
+    assert.ok(!aMot(code, 'nonlocal'), code);
+  }
+});
+
+test('utime has the names of time, and is never offered', () => {
+  const api = fausseApi();
+  const { fonctions } = fausseApi().modules.random;
+  const enMs = [['ms', null]];
+  const modules = {
+    ...api.modules,
+    time: { ...api.modules.random, fonctions: { sleep: [['secs', null]], sleep_ms: enMs } },
+  };
+  const usages = { 'module time': { sleep_ms: 3 } };
+  const noms = (code, dans = modules, explicite = true) => {
+    const etat = etatEssai(code);
+    const contexte = new CompletionContext(etat, etat.selection.main.head, explicite);
+    const r = completer({ ...api, modules: dans }, usages)(contexte);
+    return r && ranger(r.options);
+  };
+  const ecrits = (...demande) => noms(...demande)?.map((o) => o.label) ?? null;
+  const attendus = noms('import time\ntime.|', modules, false);
+  assert.deepEqual(
+    attendus.map((o) => o.label),
+    ['sleep_ms', 'sleep'],
+  );
+  assert.ok(attendus[1].phrase);
+  for (const code of [
+    'import utime\nutime.|',
+    'import utime as u\nu.|',
+    'import utime as time\ntime.|',
+  ]) {
+    assert.deepEqual(noms(code, modules, false), attendus, code);
+  }
+  assert.deepEqual(ecrits('from utime import |'), ['sleep_ms', 'sleep']);
+  assert.ok(ecrits('from utime import *\nsl|').includes('sleep_ms'));
+  for (const code of ['import |', 'from ut|', 'ut|', 'x = ut|']) {
+    assert.ok(!(ecrits(code) ?? []).includes('utime'), code);
+  }
+  assert.ok(ecrits('import |').includes('time'));
+  // A file of the project: utime.py is itself, and time.py does not change utime.
+  const projet = { ...api.modules.random, source: 'projet', fonctions };
+  assert.deepEqual(ecrits('import utime\nutime.|', { ...modules, utime: projet }), ['randint']);
+  assert.equal(ecrits('import utime\nutime.|', { ...modules, time: projet }, false), null);
+});
