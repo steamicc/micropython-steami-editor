@@ -3,8 +3,11 @@
 // A local tool, not a test: it finds where the list does not help, it judges nothing.
 //
 //   node scripts/frappe.mjs [--exemples=io/,ecran/] [--processus=3] [--sortie=file.json]
+//     [--moities=1]
 //
-// It writes a report in Markdown; --sortie keeps every place looked at.
+// It writes a report in Markdown; --sortie keeps every place looked at. The order after a dot
+// comes from these same examples (usages.mjs): --moities=1 learns it from one half of them to
+// judge the other half, then the other way round. Only this says what a new program gets.
 //
 // Each program is typed twice: as it is, then without its imports at the top. There, the first
 // time a name is needed, the list should offer it with its import: the tool accepts it, as
@@ -22,6 +25,7 @@ import { fileURLToPath } from 'node:url';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { completer, dejaEcrit, insertion } from '../src/reference/completion.mjs';
 import { changementsImport } from '../src/reference/insertion.mjs';
+import { compterUsages } from './usages.mjs';
 
 const PUBLIC = new URL('../public/', import.meta.url);
 const lire = (chemin) => JSON.parse(readFileSync(new URL(chemin, PUBLIC), 'utf8'));
@@ -294,13 +298,15 @@ function rapport(releves, total) {
 }
 
 if (!isMainThread) {
-  const source = completer(lire('reference/api.json'));
-  parentPort.on('message', ({ id, code }) =>
+  const api = lire('reference/api.json');
+  const sources = workerData.usages.map((usages) => completer(api, usages));
+  parentPort.on('message', ({ id, code, moitie }) => {
+    const source = sources[moitie];
     parentPort.postMessage([
       ...observer(source, id, code),
       ...observer(source, id, ...Object.values(sansImports(code))),
-    ]),
-  );
+    ]);
+  });
 } else {
   const reglages = Object.fromEntries(
     process.argv.slice(2).map((a) => a.replace(/^--/, '').split('=')),
@@ -312,12 +318,22 @@ if (!isMainThread) {
       id,
       code: lire(`exemples/${id}.json`).fichiers.find((f) => f.nom === 'main.py').contenu,
     }))
+    .map((p, i) => ({ ...p, moitie: reglages.moities ? i % 2 : 0 }))
     .sort((a, b) => b.code.length - a.code.length);
+  // The half of a program gives the table learnt from the other one.
+  const usages = reglages.moities
+    ? [1, 0].map((autre) =>
+        compterUsages(
+          programmes.filter((p) => p.moitie === autre).map((p) => p.code),
+          lire('reference/api.json'),
+        ),
+      )
+    : [lire('../src/reference/usages.json')];
   const total = programmes.length;
   const releves = [];
   await Promise.all(
     Array.from({ length: Number(reglages.processus ?? 3) }, async () => {
-      const ouvrier = new Worker(fileURLToPath(import.meta.url), { workerData });
+      const ouvrier = new Worker(fileURLToPath(import.meta.url), { workerData: { usages } });
       for (let p = programmes.shift(); p; p = programmes.shift()) {
         releves.push(
           ...(await new Promise((oui, non) => {

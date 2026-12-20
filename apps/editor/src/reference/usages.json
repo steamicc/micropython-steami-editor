@@ -1,0 +1,525 @@
+{
+  "classe jacdac.KeycapButton": {
+    "choose": 1
+  },
+  "classe jacdac.Slider": {
+    "choose": 3
+  },
+  "classe machine.Pin": {
+    "OUT": 9,
+    "IN": 4,
+    "PULL_UP": 3,
+    "IRQ_FALLING": 2
+  },
+  "classe steami.Chip": {
+    "BME280": 1,
+    "WSEN_HIDS": 1
+  },
+  "classe steami.Function": {
+    "DISTANCE": 1,
+    "LIGHT": 1
+  },
+  "classe steami.Gesture": {
+    "RIGHT": 1
+  },
+  "classe steami.Led": {
+    "RED": 18,
+    "BLUE": 17,
+    "GREEN": 15
+  },
+  "classe steami.Release": {
+    "UNKNOWN": 1,
+    "V1C": 1
+  },
+  "classe steami.Status": {
+    "OK": 1
+  },
+  "classe wsen_hids.WSEN_HIDS": {
+    "ODR_1_HZ": 1
+  },
+  "module apds9960": {
+    "uAPDS9960": 2
+  },
+  "module bme280": {
+    "BME280": 2
+  },
+  "module bq27441": {
+    "BQ27441": 4
+  },
+  "module daplink_bridge": {
+    "DaplinkBridge": 10
+  },
+  "module daplink_flash": {
+    "DaplinkFlash": 9
+  },
+  "module gc": {
+    "collect": 1,
+    "mem_alloc": 1,
+    "mem_free": 1
+  },
+  "module im34dt05": {
+    "IMP34DT05": 2,
+    "rms_to_dbfs": 2,
+    "compute_rms": 1
+  },
+  "module ism330dl": {
+    "ISM330DL": 3
+  },
+  "module jacdac": {
+    "RgbRing": 17,
+    "KeycapButton": 13,
+    "RotaryButton": 10,
+    "Slider": 9,
+    "LightSensor": 5,
+    "MagnetSensor": 5,
+    "devices": 1
+  },
+  "module lis2mdl": {
+    "LIS2MDL": 3
+  },
+  "module machine": {
+    "Pin": 19,
+    "I2C": 6,
+    "PWM": 6,
+    "ADC": 3,
+    "SPI": 1,
+    "Timer": 1,
+    "UART": 1
+  },
+  "module math": {
+    "isnan": 6,
+    "sin": 3,
+    "sqrt": 3,
+    "atan2": 1,
+    "cos": 1,
+    "degrees": 1,
+    "log": 1,
+    "pi": 1
+  },
+  "module mcp23009e": {
+    "MCP23009E": 1
+  },
+  "module random": {
+    "randint": 23,
+    "getrandbits": 4,
+    "choice": 2,
+    "randrange": 2
+  },
+  "module steami": {
+    "Screen": 143,
+    "Buttons": 63,
+    "Radio": 42,
+    "Steami": 38,
+    "tone": 37,
+    "no_tone": 26,
+    "Led": 25,
+    "Temperature": 19,
+    "Battery": 17,
+    "Distance": 16,
+    "key_from_text": 16,
+    "Humidity": 10,
+    "Microphone": 9,
+    "Pressure": 6,
+    "Accelerometer": 5,
+    "Compass": 5,
+    "UsbFile": 3,
+    "Function": 2,
+    "Gesture": 2,
+    "Proximity": 2,
+    "Chip": 1,
+    "Color": 1,
+    "Gyroscope": 1,
+    "Light": 1,
+    "Magnetometer": 1,
+    "PAD_P24": 1,
+    "Pad": 1,
+    "Release": 1,
+    "Status": 1
+  },
+  "module steami_config": {
+    "SteamiConfigSaveError": 2,
+    "SteamiConfig": 1
+  },
+  "module steami_screen": {
+    "WHITE": 31,
+    "LIGHT": 21,
+    "RED": 18,
+    "YELLOW": 16,
+    "GREEN": 15,
+    "DARK": 13,
+    "GRAY": 12,
+    "BLUE": 10,
+    "BLACK": 5
+  },
+  "module struct": {
+    "pack": 12,
+    "unpack": 9
+  },
+  "module sys": {
+    "print_exception": 1
+  },
+  "module time": {
+    "sleep_ms": 157,
+    "ticks_ms": 41,
+    "ticks_diff": 36,
+    "sleep": 34,
+    "ticks_add": 4,
+    "ticks_us": 1
+  },
+  "module vl53l1x": {
+    "VL53L1X": 1
+  },
+  "module wsen_hids": {
+    "WSEN_HIDS": 2
+  },
+  "module wsen_pads": {
+    "WSEN_PADS": 1
+  },
+  "objet .dict": {
+    "items": 10,
+    "get": 5,
+    "keys": 1,
+    "setdefault": 1,
+    "values": 1
+  },
+  "objet .list": {
+    "append": 22,
+    "pop": 6,
+    "index": 3,
+    "insert": 2,
+    "remove": 2
+  },
+  "objet .str": {
+    "format": 48,
+    "split": 38,
+    "join": 26,
+    "encode": 2,
+    "upper": 2,
+    "find": 1,
+    "lower": 1,
+    "strip": 1
+  },
+  "objet apds9960.uAPDS9960": {
+    "ambient_light": 2,
+    "enable_light_sensor": 2,
+    "blue_light": 1,
+    "disable_light_sensor": 1,
+    "green_light": 1,
+    "red_light": 1
+  },
+  "objet bme280.BME280": {
+    "altitude": 1,
+    "read": 1,
+    "read_one_shot": 1,
+    "set_continuous": 1,
+    "set_iir_filter": 1,
+    "set_oversampling": 1,
+    "temperature": 1
+  },
+  "objet bq27441.BQ27441": {
+    "state_of_charge": 4,
+    "capacity_remaining": 2,
+    "current_average": 2,
+    "capacity_full": 1,
+    "voltage_mv": 1
+  },
+  "objet daplink_bridge.DaplinkBridge": {
+    "device_id": 3
+  },
+  "objet daplink_flash.DaplinkFlash": {
+    "set_filename": 8,
+    "write_line": 8,
+    "clear_flash": 5,
+    "read_sector": 4,
+    "get_filename": 2,
+    "read": 2,
+    "write": 1
+  },
+  "objet im34dt05.IMP34DT05": {
+    "begin": 2,
+    "end": 2,
+    "level": 1,
+    "level_ready": 1,
+    "readinto": 1,
+    "set_level_window_ms": 1
+  },
+  "objet ism330dl.ISM330DL": {
+    "acceleration_g": 4,
+    "power_off": 2
+  },
+  "objet jacdac.KeycapButton": {
+    "was_pressed": 10,
+    "get_presses": 3
+  },
+  "objet jacdac.LightSensor": {
+    "light_level": 5
+  },
+  "objet jacdac.MagnetSensor": {
+    "was_detected": 3,
+    "strength": 2,
+    "is_detected": 1
+  },
+  "objet jacdac.RgbRing": {
+    "clear": 17,
+    "set_pixel": 12,
+    "show": 12,
+    "fill": 10,
+    "set_brightness": 2,
+    "num_pixels": 1
+  },
+  "objet jacdac.RotaryButton": {
+    "position": 7,
+    "was_pressed": 5,
+    "get_presses": 3
+  },
+  "objet jacdac.Slider": {
+    "position": 9,
+    "is_connected": 1
+  },
+  "objet lis2mdl.LIS2MDL": {
+    "magnetic_field_ut": 2,
+    "calibrate_minmax_2d": 1,
+    "direction_label": 1,
+    "heading_flat_only": 1,
+    "magnitude_ut": 1,
+    "set_continuous": 1,
+    "set_heading_filter": 1,
+    "temperature": 1,
+    "unturned_axis": 1
+  },
+  "objet machine.ADC": {
+    "read_u16": 3
+  },
+  "objet machine.I2C": {
+    "scan": 3
+  },
+  "objet machine.PWM": {
+    "duty_u16": 6,
+    "deinit": 1
+  },
+  "objet machine.Pin": {
+    "off": 6,
+    "on": 5,
+    "value": 4,
+    "irq": 2,
+    "init": 1
+  },
+  "objet machine.SPI": {
+    "write_readinto": 1
+  },
+  "objet machine.Timer": {
+    "deinit": 1
+  },
+  "objet machine.UART": {
+    "read": 1,
+    "write": 1
+  },
+  "objet mcp23009e.MCP23009E": {
+    "interrupt_on_falling": 2,
+    "disable_interrupt": 1,
+    "get_level": 1,
+    "setup": 1
+  },
+  "objet steami.Accelerometer": {
+    "read": 4,
+    "begin": 3,
+    "error": 1,
+    "is_falling": 1,
+    "is_shaken": 1,
+    "orientation": 1,
+    "strength": 1
+  },
+  "objet steami.Battery": {
+    "current": 17,
+    "begin": 10,
+    "error": 10,
+    "is_charging": 1,
+    "percent": 1,
+    "voltage": 1
+  },
+  "objet steami.Buttons": {
+    "begin": 42,
+    "was_pressed": 41,
+    "is_pressed": 19,
+    "error": 8,
+    "wait_for_press": 8,
+    "get_presses": 2
+  },
+  "objet steami.Color": {
+    "begin": 1,
+    "read": 1
+  },
+  "objet steami.Compass": {
+    "heading": 5,
+    "calibrate": 3,
+    "begin": 2,
+    "direction": 1,
+    "error": 1,
+    "heading_tilt_compensated": 1
+  },
+  "objet steami.Distance": {
+    "read": 13,
+    "begin": 4,
+    "error": 2
+  },
+  "objet steami.Gesture": {
+    "read": 2,
+    "begin": 1
+  },
+  "objet steami.Gyroscope": {
+    "read": 1
+  },
+  "objet steami.Humidity": {
+    "read": 9,
+    "begin": 4,
+    "chip": 1,
+    "dew_point": 1
+  },
+  "objet steami.Led": {
+    "off": 22,
+    "on": 21,
+    "toggle": 1
+  },
+  "objet steami.Light": {
+    "begin": 1,
+    "error": 1,
+    "read": 1
+  },
+  "objet steami.Magnetometer": {
+    "read": 1
+  },
+  "objet steami.Microphone": {
+    "error": 8,
+    "begin": 7,
+    "read": 5,
+    "set_window": 5,
+    "level_ready": 4,
+    "frequency": 3,
+    "is_loud": 2,
+    "chip": 1,
+    "readinto": 1
+  },
+  "objet steami.Pad": {
+    "read": 1,
+    "set_input": 1
+  },
+  "objet steami.Pressure": {
+    "read": 6,
+    "begin": 3,
+    "altitude": 2,
+    "chip": 1
+  },
+  "objet steami.Proximity": {
+    "is_near": 2,
+    "begin": 1
+  },
+  "objet steami.Radio": {
+    "name": 42,
+    "set_group": 41,
+    "show_activity": 41,
+    "receive": 37,
+    "send_value": 31,
+    "send": 6,
+    "begin": 1,
+    "receive_frame": 1,
+    "sniff": 1
+  },
+  "objet steami.Screen": {
+    "begin": 143,
+    "clear": 136,
+    "show": 136,
+    "title": 100,
+    "subtitle": 93,
+    "text": 43,
+    "width": 40,
+    "value": 32,
+    "u": 23,
+    "text_height": 20,
+    "scroll": 18,
+    "rect": 17,
+    "height": 13,
+    "gauge": 10,
+    "menu": 9,
+    "text_width": 9,
+    "bar": 6,
+    "center": 6,
+    "circle": 6,
+    "k": 6,
+    "compass": 5,
+    "error": 5,
+    "face": 5,
+    "line": 5,
+    "max_chars": 4,
+    "radius": 3,
+    "graph": 2,
+    "pixel": 2,
+    "chip": 1,
+    "watch": 1
+  },
+  "objet steami.Steami": {
+    "i2c": 22,
+    "config": 10,
+    "begin": 3,
+    "bme280": 3,
+    "is_v1c": 3,
+    "release_name": 3,
+    "wsen_hids": 3,
+    "has": 2,
+    "print_info": 2,
+    "claim": 1,
+    "daplink_flash": 1,
+    "ism330dl": 1,
+    "lis2mdl": 1,
+    "mcp23009e": 1,
+    "origin": 1,
+    "vl53l1x": 1
+  },
+  "objet steami.Temperature": {
+    "read": 19,
+    "begin": 4,
+    "chip": 1
+  },
+  "objet steami.UsbFile": {
+    "clear": 3,
+    "set_name": 3,
+    "write_line": 3,
+    "is_empty": 1
+  },
+  "objet steami.Vector": {
+    "x": 1,
+    "y": 1,
+    "z": 1
+  },
+  "objet steami_config.SteamiConfig": {
+    "board_name": 5,
+    "board_revision": 4,
+    "is_empty": 4,
+    "load_strict": 4,
+    "save": 4,
+    "get_temperature_calibration": 2,
+    "clear_temperature_calibration": 1,
+    "get_accelerometer_calibration": 1,
+    "get_magnetometer_calibration": 1,
+    "get_microphone_calibration": 1,
+    "set_temperature_calibration": 1
+  },
+  "objet vl53l1x.VL53L1X": {
+    "data_ready": 1,
+    "distance_mm": 1,
+    "start_ranging": 1,
+    "stop_ranging": 1
+  },
+  "objet wsen_hids.WSEN_HIDS": {
+    "data_ready": 1,
+    "power_off": 1,
+    "read": 1,
+    "read_one_shot": 1,
+    "set_continuous": 1,
+    "temperature": 1
+  },
+  "objet wsen_pads.WSEN_PADS": {
+    "pressure_hpa": 1,
+    "set_continuous": 1,
+    "temperature": 1
+  }
+}

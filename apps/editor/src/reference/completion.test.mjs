@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { CompletionContext } from '@codemirror/autocomplete';
-import { completer, dejaEcrit, insertion } from './completion.mjs';
+import { cleUsages, completer, dejaEcrit, insertion } from './completion.mjs';
 import { etatEssai } from './etatEssai.mjs';
 import { fausseApi } from './fausseApi.mjs';
 
@@ -498,4 +498,47 @@ test('fewer letters: the list is asked again', () => {
   assert.ok(validFor('scree'));
   assert.ok(!validFor('sc'));
   assert.ok(!validFor('scr('));
+});
+
+// ---- The order that the examples give.
+
+const USAGES = {
+  'objet steami.Screen': { begin: 9, show: 8, width: 2 },
+  'objet steami.Distance': { begin: 5, cm: 3 },
+  'classe steami.Led': { BLUE: 2 },
+  'module steami': { tone: 5, Screen: 3 },
+  'objet .list': { pop: 1 },
+};
+const ranges = (texte, usages = USAGES, explicite = false) => {
+  const etat = etatEssai(texte);
+  const contexte = new CompletionContext(etat, etat.selection.main.head, explicite);
+  return ranger(completer(fausseApi(), usages)(contexte).options).map((o) => o.label);
+};
+
+test('after a dot, the most used first, then the order of the cards', () => {
+  assert.deepEqual(ranges(`${DEBUT}ecran.|`), ['show', 'width', 'title', 'subtitle']);
+  assert.deepEqual(ranges(`${DEBUT}Led.|`), ['BLUE', 'RED', 'GREEN', 'on', 'off']);
+  // Not those of the class.
+  assert.deepEqual(ranges(`${DEBUT}led.|`), ['on', 'off', 'RED', 'GREEN', 'BLUE']);
+  assert.deepEqual(ranges('noms = []\nnoms.|').slice(0, 2), ['pop', 'append']);
+  assert.deepEqual(ranges('from steami import |').slice(0, 2), ['tone', 'Screen']);
+});
+
+test('begin goes down once the program has called it on this object', () => {
+  const premier = (code) => ranges(DEBUT + code)[0];
+  assert.equal(premier('distance.|'), 'begin');
+  assert.equal(premier('distance.begin()\ndistance.|'), 'cm');
+  assert.equal(ranges(`${DEBUT}distance.begin()\ndistance.|`).at(-1), 'begin');
+  assert.equal(premier('def f():\n    distance.|\n\ndistance.begin()\n'), 'cm');
+  assert.equal(premier('autre = Distance()\nautre.begin()\ndistance.|'), 'begin');
+  // The one being written does not count.
+  assert.equal(premier('distance.be|gin()'), 'begin');
+});
+
+test('cleUsages tells an object, a class, a module and a value of Python apart', () => {
+  const cle = (valeur) => cleUsages(fausseApi(), valeur);
+  assert.equal(cle({ genre: 'objet', module: 'steami', classe: 'Led' }), 'objet steami.Led');
+  assert.equal(cle({ genre: 'classe', module: 'steami', classe: 'Led' }), 'classe steami.Led');
+  assert.equal(cle({ genre: 'module', module: 'random' }), 'module random');
+  assert.equal(cle(null), null);
 });

@@ -1,8 +1,9 @@
 // What the list of the completion offers. Pure: a state of the editor and the API
 // file, no DOM.
 //
-// completer(api) -> a source for @codemirror/autocomplete. Each option has, besides
-//   what CodeMirror reads:
+// completer(api, usages) -> a source for @codemirror/autocomplete. usages: how many examples use
+//   each name (usages.json, written by scripts/usages.mjs): the most used come first after a
+//   dot, the others in the order of the cards. Each option has, besides what CodeMirror reads:
 //   phrase: French sentence | null,
 //   appel: accepting it writes name(),
 //   parametres: the cursor then goes between the parentheses,
@@ -18,6 +19,9 @@
 //   ecrite: where the ) to type over is, in the new text, or null.
 //   avecImport: changes holds an import too, above.
 //   suite: a value comes next, on(|) or color=: the list may open again.
+// cleUsages(api, valeur) -> string | null: where usages has the names of a Valeur (portee.mjs):
+//   'objet steami.Led' after led, 'classe steami.Led' after Led, 'module random', and
+//   'objet .str' after a text.
 // dejaEcrit(etat, option, { entree }) -> boolean: accepting would change nothing. entree: with
 //   Enter, which does not import a name typed whole: the student goes to the next line.
 import { TEXTES } from '../textes/fr.mjs';
@@ -67,12 +71,26 @@ const estAppel = (genre) => ['classe', 'fonction', 'methode'].includes(genre);
 const GENRES_OBJET = ['classe', 'objet', 'fonction', 'methode', 'propriete', 'constante'];
 const GENRES_CLASSE = ['constante', 'propriete', 'methode'];
 
-// seul: the name alone, where a call would be wrong.
-function optionsDe(liste, { seul = false, genres = GENRES_OBJET } = {}) {
+export function cleUsages(api, valeur) {
+  const python = typePython(api, valeur);
+  if (python) return `objet .${python}`;
+  if (!['module', 'classe', 'objet'].includes(valeur?.genre)) return null;
+  const { genre, module, classe } = valeur;
+  return genre === 'module' ? `module ${module}` : `${genre} ${module}.${classe}`;
+}
+
+// Own names only: a method may be called toString.
+const nombreDans = (usages, nom) => (usages && Object.hasOwn(usages, nom) ? usages[nom] : 0);
+
+// seul: the name alone, where a call would be wrong. usages: { name: number } of this list.
+function optionsDe(liste, { seul = false, genres = GENRES_OBJET, usages } = {}) {
   return [...liste]
     .sort(
       (a, b) =>
-        genres.indexOf(a.genre) - genres.indexOf(b.genre) || a.rang - b.rang || a.place - b.place,
+        nombreDans(usages, b.nom) - nombreDans(usages, a.nom) ||
+        genres.indexOf(a.genre) - genres.indexOf(b.genre) ||
+        a.rang - b.rang ||
+        a.place - b.place,
     )
     .map((m, i) => ({
       ...simple(m.nom, i),
@@ -206,8 +224,9 @@ const BOOST_IMPORT = [-1, -2, -3];
 // At the start of a statement: Screen() alone is no use, the student writes ecran = first.
 const GENRES_DEBUT = ['fonction', 'objet'];
 
-function nomsAImporter(programme, api, mot, { seul, debut }) {
+function nomsAImporter(programme, api, mot, { seul, debut, usages }) {
   const { connus, donne, dAilleurs } = programme;
+  const usage = ({ module, nom }) => (nom ? nombreDans(usages[`module ${module}`], nom) : 0);
   return importables(api)
     .filter(({ module, nom, membre }) => {
       const ecrit = nom ?? module;
@@ -215,6 +234,7 @@ function nomsAImporter(programme, api, mot, { seul, debut }) {
       if (debut && membre && !GENRES_DEBUT.includes(membre.genre)) return false;
       return !dAilleurs(ecrit);
     })
+    .sort((a, b) => a.place - b.place || usage(b) - usage(a))
     .map(({ module, nom, membre, place }, i) => ({
       ...simple(nom ?? module, i, BOOST_IMPORT[place]),
       phrase: membre?.phrase ?? null,
@@ -303,8 +323,23 @@ function optionsDuTexte(etat, position, { type, texte }) {
     .map((v, i) => ({ ...simple(v.texte, i), phrase: v.phrase, texte: { guillemet, ferme } }));
 }
 
+// Whether the program calls begin() elsewhere, on the same object as this ecran.|
+function dejaDemarre({ arbre, lire }, acces) {
+  const appel = `${lire(acces.firstChild)}.begin`;
+  let trouve = false;
+  arbre.iterate({
+    enter: ({ name, node }) => {
+      if (name === 'CallExpression' && node.firstChild.from !== acces.from) {
+        trouve ||= lire(node.firstChild) === appel;
+      }
+      return !trouve;
+    },
+  });
+  return trouve;
+}
+
 // What can be written at this position, after `mot`, or null. nombre: a number is expected.
-function optionsA(etat, position, mot, api, { explicite, assez, attendue, nombre }) {
+function optionsA(etat, position, mot, api, { explicite, assez, attendue, nombre, usages: tous }) {
   const analyse = analyser(etat);
   const place = analyse.vers(position);
   const noeud = analyse.arbre.resolveInner(place, -1);
@@ -321,7 +356,7 @@ function optionsA(etat, position, mot, api, { explicite, assez, attendue, nombre
     const { module, pris = [] } = demande;
     if (!module) return null;
     const libres = membres(api, module, null).filter((m) => m.nom === mot || !pris.includes(m.nom));
-    return optionsDe(libres, { seul: true });
+    return optionsDe(libres, { seul: true, usages: tous[`module ${module}`] });
   }
 
   const avantMot = etat.sliceDoc(Math.max(0, position - mot.length - 1), position - mot.length);
@@ -329,12 +364,17 @@ function optionsA(etat, position, mot, api, { explicite, assez, attendue, nombre
     const acces = noeud.name === 'MemberExpression' ? noeud : noeud.parent;
     if (acces?.name !== 'MemberExpression') return null;
     const valeur = resultatDe(analyse, api, acces.firstChild);
+    const cle = cleUsages(api, valeur);
+    if (!cle) return null;
+    let usages = tous[cle];
     const python = typePython(api, valeur);
-    if (python) return optionsDe(membres(api, null, python));
-    if (!valeur || !['module', 'classe', 'objet'].includes(valeur.genre)) return null;
+    if (python) return optionsDe(membres(api, null, python), { usages });
+    // Once is enough.
+    if (usages?.begin && dejaDemarre(analyse, acces)) usages = { ...usages, begin: 0 };
     const { module, classe = null, genre } = valeur;
     return optionsDe(membres(api, module, classe), {
       genres: genre === 'classe' ? GENRES_CLASSE : GENRES_OBJET,
+      usages,
     });
   }
 
@@ -366,7 +406,11 @@ function optionsA(etat, position, mot, api, { explicite, assez, attendue, nombre
   // Not at the right of ==, nor for an exception. Without a letter, they would be a thousand.
   if (mot && mots.length > 0 && !exceptions) {
     const pris = new Set(noms.map((o) => o.label));
-    const aImporter = nomsAImporter(programme, api, mot, { seul, debut: mots === MOTS_DEBUT });
+    const aImporter = nomsAImporter(programme, api, mot, {
+      seul,
+      debut: mots === MOTS_DEBUT,
+      usages: tous,
+    });
     noms.push(...aImporter.filter((o) => !pris.has(o.label)));
   }
   if (nombre) {
@@ -389,7 +433,7 @@ function motAvant(etat, position) {
   return ligne.text.slice(0, position - ligne.from).match(MOT)[0];
 }
 
-export const completer = (api) => {
+export const completer = (api, usages = {}) => {
   function proposer({ state: etat, pos: position, explicit: explicite }) {
     const mot = motAvant(etat, position);
     const from = position - mot.length;
@@ -408,7 +452,13 @@ export const completer = (api) => {
       const options = assez && optionsDuTexte(etat, position, attendue);
       return options?.length ? { from, options, update } : null;
     }
-    const options = optionsA(etat, position, mot, api, { explicite, assez, attendue, nombre });
+    const options = optionsA(etat, position, mot, api, {
+      explicite,
+      assez,
+      attendue,
+      nombre,
+      usages,
+    });
     if (!options?.length) return null;
     // No value to open the list for (a file of the project hides the module): as elsewhere.
     if (seule && !explicite && mot.length < LETTRES_MIN && !options.some((o) => o.attendue)) {
