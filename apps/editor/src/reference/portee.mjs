@@ -22,6 +22,8 @@
 // phraseDe(api, valeur) -> French sentence | null, of the member that a Valeur names.
 // appeleeAvant(analyse, noeud, enonce) -> boolean: whether a function or a class (noeud) may
 //   run before this statement, of the block around it.
+// estPeutEtreValeur(analyse, noeud) -> boolean: of an expression that nobody knows: not a name
+//   that the program does not give, nor one that only comes from an import.
 // analyser(etat) -> Analyse: the tree of the program, that the functions above use.
 // analyserTexte(programme) -> Analyse: the same without an editor.
 // nomDans(api, portee, nom) -> { valeur, positions } | null: what this part of the program
@@ -225,6 +227,22 @@ function lirePortees(analyse) {
     for (const n of cibles ?? []) lierTout(portee, n);
   }
 
+  // async with scan() as a: what it gives is itself, for those of the API.
+  function lireAvec(portee, noeud) {
+    for (const n of enfants(noeud)) {
+      if (n.name === 'Body') break;
+      const cible = n.name === 'as' ? n.nextSibling : null;
+      if (cible?.name !== 'VariableName') continue;
+      const source = n.prevSibling;
+      const lu = (api, env) => {
+        const valeur = resultatDe(analyse, api, source, env);
+        const ouvert = valeur?.genre === 'objet' || /^iter\b/.test(valeur?.type ?? '');
+        return ouvert ? valeur : null;
+      };
+      lier(portee, cible, lu, null, { cite: citer([source]), avec: [lire(cible)] });
+    }
+  }
+
   // The names between two words: as a.
   function lireCibles(portee, noeud, apres, avant) {
     let dedans = false;
@@ -284,6 +302,8 @@ function lirePortees(analyse) {
         lireBoucles(portee, noeud);
         break;
       case 'WithStatement':
+        lireAvec(portee, noeud);
+        break;
       case 'TryStatement':
         lireCibles(portee, noeud, 'as', ['Body', ',', 'except']);
         break;
@@ -749,6 +769,18 @@ function ajoutee(analyse, api, noeud, env) {
   return operation(a, calcul, b2);
 }
 
+export function estPeutEtreValeur(analyse, noeud) {
+  if (noeud.name !== 'VariableName') return true;
+  for (const p of visibles(analyse, noeud.from)) {
+    const liaisons = p.liaisons.get(analyse.lire(noeud));
+    if (!liaisons) continue;
+    return liaisons.some(
+      (l) => analyse.arbre.resolveInner(l.position, 1).parent?.name !== 'ImportStatement',
+    );
+  }
+  return false;
+}
+
 export function nomDans(api, portee, nom) {
   // At no position: every assignment counts.
   const valeur = dansPortee(api, portee, nom, NaN);
@@ -841,6 +873,7 @@ function lireExpression(analyse, api, noeud, env) {
     case 'ParenthesizedExpression':
       return valeurDe(analyse, api, noeud.firstChild?.nextSibling, env);
     case 'NamedExpression':
+    case 'AwaitExpression':
       return valeur(noeud.lastChild);
     case 'CallExpression':
       return lireAppel(analyse, api, noeud, env);

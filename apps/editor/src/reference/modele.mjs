@@ -5,9 +5,11 @@
 // apiValide(donnees) -> boolean: ask it of the file fetched; the functions below
 //   do not throw on a valid api.
 // modules(api) -> [name]: the modules that a program can import: those of the cards
-//   first, then those of MicroPython, then the drivers, the old boards last.
+//   first, then those of MicroPython, then the drivers, the old boards last. The files of
+//   the project (fichiers.mjs) before them all.
 // importables(api) -> [{ module, nom, membre, place }]: the names that a program can import,
-//   once each, and the modules themselves (nom and membre null). place: 0 those of the cards,
+//   once each, and the modules themselves (nom and membre null). place: 0 those of the project
+//   and of the cards,
 //   1 the others of MicroPython and of the modules of the cards, 2 the drivers.
 // apiSans(api, fichiers) -> api: without the modules that a file of the project hides,
 //   random.py for example. The same object when there is none.
@@ -131,12 +133,15 @@ const MODULES_DES_FICHES = [...new Set(FICHES.map((f) => f.module))];
 
 export function modules(api) {
   const rang = (nom) => {
+    if (api.modules[nom].source === 'projet') return -1;
     const place = MODULES_DES_FICHES.indexOf(nom);
     if (place >= 0) return place;
     if (api.modules[nom].source === 'micropython') return MODULES_DES_FICHES.length;
     return MODULES_DES_FICHES.length + (PUCES_ANCIENNES.includes(nom) ? 2 : 1);
   };
-  return Object.keys(api.modules).sort((a, b) => rang(a) - rang(b));
+  return Object.keys(api.modules)
+    .filter((nom) => !api.modules[nom].interne)
+    .sort((a, b) => rang(a) - rang(b));
 }
 
 const importablesDe = new WeakMap(); // api -> the list
@@ -149,13 +154,16 @@ export function importables(api) {
 function lireImportables(api) {
   const trouves = [];
   for (const module of modules(api)) {
-    const deMicroPython = api.modules[module].source === 'micropython';
+    const { source, parModule } = api.modules[module];
+    const deMicroPython = source === 'micropython';
+    const duProjet = source === 'projet';
     const desFiches = MODULES_DES_FICHES.includes(module);
-    const reste = deMicroPython || desFiches ? 1 : 2;
+    const reste = [duProjet, deMicroPython || desFiches, true].indexOf(true);
     trouves.push({ module, nom: null, membre: null, place: deMicroPython ? 0 : reste });
+    if (parModule) continue;
     for (const membre of membres(api, module, null)) {
       // What a module of the library has for itself: registers, delays. Not steami.PAD_P24.
-      const interne = !deMicroPython && module !== 'steami' && membre.rang > 1;
+      const interne = source === 'lib' && module !== 'steami' && membre.rang > 1;
       if (interne && membre.genre === 'constante') continue;
       trouves.push({ module, nom: membre.nom, membre, place: membre.rang <= 1 ? 0 : reste });
     }
@@ -247,16 +255,19 @@ function lireMembres(api, module, classe) {
   const m = propre(api.modules, module);
   // The shared object gives every driver by the name of its chip.
   const partage = classe !== null && !propre(m?.classes, classe);
+  // Those of micropython.mjs come with their sentences.
+  const phrases = classe === null ? m?.phrases : propre(m?.classes, classe)?.phrases;
   const decrire = (genre, nom, parametres, commune) => {
     const decrit = DECRITS.get(cle(module, classe, nom));
     let rang = commune ? 3 : 2;
     if (decrit) rang = decrit.avancee ? 1 : 0;
+    else if (propre(phrases, nom)) rang = 1;
     else if (partage && estPuce(api, nom)) rang = PUCES_ANCIENNES.includes(nom) ? 5 : 4;
     return {
       nom,
       appel: parametres ? signature(nom, parametres) : nom,
       genre,
-      phrase: decrit?.phrase ?? commune ?? null,
+      phrase: decrit?.phrase ?? commune ?? propre(phrases, nom),
       detail: decrit?.detail ?? null,
       rang,
       place: decrit ? PLACES.get(decrit) : COULEURS.indexOf(nom),

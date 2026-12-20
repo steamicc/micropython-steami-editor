@@ -199,7 +199,7 @@ export function Apercu({
           >
             <Editeur
               fichier={fichier}
-              noms={fichiers.map((f) => f.nom)}
+              fichiers={fichiers}
               lectureSeule
               surModification={() => {}}
               idAide="apercu-aide"

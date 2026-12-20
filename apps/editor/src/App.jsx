@@ -890,7 +890,7 @@ function VueEditeur({ etatProjet, vus, onVus }) {
                       key={projet.id}
                       ref={editeur}
                       fichier={fichierActif}
-                      noms={noms}
+                      fichiers={projet.fichiers}
                       renommage={renommage}
                       lectureSeule={figee}
                       surModification={(contenu) => {

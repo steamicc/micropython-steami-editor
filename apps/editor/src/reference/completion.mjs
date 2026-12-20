@@ -28,7 +28,14 @@ import { TEXTES } from '../textes/fr.mjs';
 import { changementsImport } from './insertion.mjs';
 import { importables, membres, modules } from './modele.mjs';
 import { parametresANommer, valeurAttendue } from './parametres.mjs';
-import { analyser, membreDecrit, portee, prudence, resultatDe } from './portee.mjs';
+import {
+  analyser,
+  estPeutEtreValeur,
+  membreDecrit,
+  portee,
+  prudence,
+  resultatDe,
+} from './portee.mjs';
 import { estNombre, typePython } from './types.mjs';
 
 // The words of Python that this MicroPython knows and that a student may write: those
@@ -323,6 +330,23 @@ function optionsDuTexte(etat, position, { type, texte }) {
     .map((v, i) => ({ ...simple(v.texte, i), phrase: v.phrase, texte: { guillemet, ferme } }));
 }
 
+// After a name that nobody knows, what a text, a list and a dictionary have: nom.st gives
+// startswith. The most used first, each name once.
+const TYPES_POSSIBLES = ['str', 'list', 'dict'];
+function optionsSansType(api, mot, usages) {
+  const uniques = new Map();
+  const nombres = {};
+  for (const type of TYPES_POSSIBLES) {
+    for (const m of membres(api, null, type)) {
+      nombres[m.nom] = Math.max(nombres[m.nom] ?? 0, nombreDans(usages[`objet .${type}`], m.nom));
+      // count() of a text or of a list: its sentence would be wrong one time out of two.
+      uniques.set(m.nom, uniques.has(m.nom) ? { ...m, phrase: null } : m);
+    }
+  }
+  const choisis = [...uniques.values()].filter((m) => commence(m.nom, mot));
+  return optionsDe(choisis, { usages: nombres });
+}
+
 // Whether the program calls begin() elsewhere, on the same object as this ecran.|
 function dejaDemarre({ arbre, lire }, acces) {
   const appel = `${lire(acces.firstChild)}.begin`;
@@ -364,6 +388,10 @@ function optionsA(etat, position, mot, api, { explicite, assez, attendue, nombre
     const acces = noeud.name === 'MemberExpression' ? noeud : noeud.parent;
     if (acces?.name !== 'MemberExpression') return null;
     const valeur = resultatDe(analyse, api, acces.firstChild);
+    if (!valeur && (explicite || mot.length >= LETTRES_MIN)) {
+      if (!estPeutEtreValeur(analyse, acces.firstChild)) return null;
+      return optionsSansType(api, mot, tous);
+    }
     const cle = cleUsages(api, valeur);
     if (!cle) return null;
     let usages = tous[cle];

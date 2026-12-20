@@ -24,7 +24,9 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { completer, dejaEcrit, insertion } from '../src/reference/completion.mjs';
+import { apiDuProjet } from '../src/reference/fichiers.mjs';
 import { changementsImport } from '../src/reference/insertion.mjs';
+import { completerApi } from '../src/reference/micropython.mjs';
 import { compterUsages } from './usages.mjs';
 
 const PUBLIC = new URL('../public/', import.meta.url);
@@ -298,10 +300,9 @@ function rapport(releves, total) {
 }
 
 if (!isMainThread) {
-  const api = lire('reference/api.json');
-  const sources = workerData.usages.map((usages) => completer(api, usages));
-  parentPort.on('message', ({ id, code, moitie }) => {
-    const source = sources[moitie];
+  const api = completerApi(lire('reference/api.json'));
+  parentPort.on('message', ({ id, code, fichiers, moitie }) => {
+    const source = completer(apiDuProjet(api, fichiers, 'main.py'), workerData.usages[moitie]);
     parentPort.postMessage([
       ...observer(source, id, code),
       ...observer(source, id, ...Object.values(sansImports(code))),
@@ -314,18 +315,18 @@ if (!isMainThread) {
   const debuts = reglages.exemples?.split(',') ?? [''];
   const programmes = lire('exemples/index.json')
     .exemples.filter(({ id }) => debuts.some((d) => id.startsWith(d)))
-    .map(({ id }) => ({
-      id,
-      code: lire(`exemples/${id}.json`).fichiers.find((f) => f.nom === 'main.py').contenu,
-    }))
-    .map((p, i) => ({ ...p, moitie: reglages.moities ? i % 2 : 0 }))
+    .map(({ id }, i) => {
+      const { fichiers } = lire(`exemples/${id}.json`);
+      const code = fichiers.find((f) => f.nom === 'main.py').contenu;
+      return { id, code, fichiers, moitie: reglages.moities ? i % 2 : 0 };
+    })
     .sort((a, b) => b.code.length - a.code.length);
   // The half of a program gives the table learnt from the other one.
   const usages = reglages.moities
     ? [1, 0].map((autre) =>
         compterUsages(
           programmes.filter((p) => p.moitie === autre).map((p) => p.code),
-          lire('reference/api.json'),
+          completerApi(lire('reference/api.json')),
         ),
       )
     : [lire('../src/reference/usages.json')];

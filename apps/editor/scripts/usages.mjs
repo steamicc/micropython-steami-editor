@@ -12,6 +12,7 @@ import { EditorState } from '@codemirror/state';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { cleUsages } from '../src/reference/completion.mjs';
+import { completerApi } from '../src/reference/micropython.mjs';
 import { membres } from '../src/reference/modele.mjs';
 import { analyser, resoudre, resultatDe } from '../src/reference/portee.mjs';
 
@@ -71,7 +72,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const programmes = lire('exemples/index.json').exemples.map(
     ({ id }) => lire(`exemples/${id}.json`).fichiers.find((f) => f.nom === 'main.py').contenu,
   );
-  const usages = compterUsages(programmes, lire('reference/api.json'));
+  const usages = compterUsages(programmes, completerApi(lire('reference/api.json')));
   writeFileSync(SORTIE, `${JSON.stringify(usages, null, 2)}\n`);
   console.log(`usages: ${programmes.length} examples counted`);
 }

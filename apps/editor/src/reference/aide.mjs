@@ -1,8 +1,8 @@
 // The help on the code in CodeMirror: the list of the completion, the bubble of the
 // parameters, the card on hover. Loaded apart (chargement.mjs).
 //
-// creerAide(api) -> pour(fichiers, figee, voir) -> extensions: for a code of a project that
-//   has these files; figee: it is only read; voir(cible): shows a card in the
+// creerAide(api) -> pour(nom, fichiers, figee, voir) -> extensions: for the file nom of a
+//   project that has these files, [{ nom, contenu }]; figee: it is only read; voir(cible): shows a card in the
 //   « Référence » tab, cible as fichePour gives it.
 import {
   acceptCompletion,
@@ -26,7 +26,9 @@ import {
 } from '@codemirror/view';
 import { TEXTES } from '../textes/fr.mjs';
 import { completer, dejaEcrit, insertion } from './completion.mjs';
-import { apiSans, fichePour, morceaux } from './modele.mjs';
+import { apiDuProjet } from './fichiers.mjs';
+import { completerApi } from './micropython.mjs';
+import { fichePour, morceaux } from './modele.mjs';
 import { aideParametres, appelsAutour } from './parametres.mjs';
 import { ecrite, parenthesesEcrites, saute } from './parenthese.mjs';
 import { resoudre } from './portee.mjs';
@@ -298,7 +300,8 @@ const survoler = (aideMontree) =>
     { hoverTime: ATTENTE_SURVOL_MS, hideOnChange: true, hideOn: (tr) => listeOuverte(tr.state) },
   );
 
-export function creerAide(api) {
+export function creerAide(lue) {
+  const api = completerApi(lue);
   const { place, annonce } = creerPlace();
   const { champ, fermer } = parametres(annonce);
   const aideMontree = (view) => view.hasFocus && Boolean(view.state.field(champ, false)?.bulle);
@@ -324,8 +327,8 @@ export function creerAide(api) {
     ),
   ];
 
-  return (fichiers, figee, voir) => [
-    apiDuCode.of(apiSans(api, fichiers)),
+  return (nom, fichiers, figee, voir) => [
+    apiDuCode.of(apiDuProjet(api, fichiers, nom)),
     voir ? voirFiche.of(voir) : [],
     figee ? survol : saisie,
   ];
