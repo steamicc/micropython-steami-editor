@@ -7,6 +7,7 @@ import { usePhoto } from './usePhoto.js';
 
 // In pixels of the photo, as all the places below.
 const PHOTO = { largeur: 700, hauteur: 1064 };
+const ID_CLAVIER = 'simu-clavier';
 const ECRAN = { x: 357, y: 355, rayon: 212 };
 const LED = { x: 350, y: 729, rayon: 95 };
 
@@ -137,6 +138,23 @@ function useAppuis(simulateur) {
 
 const CLAVIER = 'clavier';
 const LECTEUR = 'lecteur';
+// The keys of the board in the focus, by e.key; MENU only on the board itself: on a
+// button, Space presses that button.
+const TOUCHES = {
+  a: 'A',
+  b: 'B',
+  ArrowUp: 'UP',
+  ArrowDown: 'DOWN',
+  ArrowLeft: 'LEFT',
+  ArrowRight: 'RIGHT',
+};
+const TOUCHE_MENU = ' ';
+const SOURCE_TOUCHE = 'touche';
+
+function boutonDeTouche(e) {
+  if (e.key === TOUCHE_MENU) return e.target === e.currentTarget ? 'MENU' : null;
+  return TOUCHES[e.key.length === 1 ? e.key.toLowerCase() : e.key] ?? null;
+}
 
 function Bouton({ nom, styles, tenu, appuis }) {
   const minuterie = useRef();
@@ -220,11 +238,39 @@ export function CarteSimulee({ simulateur, avecPhoto, actif }) {
   const led = useAffichage(simulateur, toile);
   const { appuis, tenus } = useAppuis(simulateur);
   const photo = usePhoto(avecPhoto);
+  // Keys held on the board: a key released elsewhere would leave its button held.
+  const touches = useRef(new Map());
+  const surTouche = (e) => {
+    const nom = boutonDeTouche(e);
+    if (!nom) return;
+    // A shortcut, not a press. A release counts whatever key came meanwhile.
+    if (e.type === 'keydown' && (e.ctrlKey || e.altKey || e.metaKey)) return;
+    // Neither a page that scrolls nor a click.
+    e.preventDefault();
+    if (e.type === 'keydown') {
+      touches.current.set(e.key.toLowerCase(), nom);
+      appuis.appuyer(nom, SOURCE_TOUCHE);
+    } else {
+      touches.current.delete(e.key.toLowerCase());
+      // Another key may still hold it (b and B).
+      if (![...touches.current.values()].includes(nom)) appuis.relacher(nom, SOURCE_TOUCHE);
+    }
+  };
+  const quitter = (e) => {
+    if (e.currentTarget.contains(e.relatedTarget)) return;
+    for (const nom of touches.current.values()) appuis.relacher(nom, SOURCE_TOUCHE);
+    touches.current.clear();
+  };
   return (
     <div
       className="simu-carte"
       role="group"
       aria-label={TEXTES.simulateurCarte}
+      aria-describedby={actif ? ID_CLAVIER : undefined}
+      tabIndex={actif ? 0 : undefined}
+      onKeyDown={actif ? surTouche : undefined}
+      onKeyUp={actif ? surTouche : undefined}
+      onBlur={quitter}
       onContextMenu={(e) => e.preventDefault()}
     >
       {photo && (
@@ -257,6 +303,11 @@ export function CarteSimulee({ simulateur, avecPhoto, actif }) {
         TOUS.map(({ nom, styles }) => (
           <Bouton key={nom} nom={nom} styles={styles} tenu={tenus.includes(nom)} appuis={appuis} />
         ))}
+      {actif && (
+        <p className="simu-clavier" id={ID_CLAVIER}>
+          {TEXTES.simulateurClavier}
+        </p>
+      )}
     </div>
   );
 }

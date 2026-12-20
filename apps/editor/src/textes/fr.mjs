@@ -1080,6 +1080,7 @@ export const TEXTES = {
 
   // The simulated board (src/simulateur/CarteSimulee.jsx).
   simulateurCarte: 'Carte STeaMi simulée',
+  simulateurClavier: 'Au clavier : A, B, Espace pour MENU, flèches pour la croix.',
   simulateurEcran: 'Écran de la carte simulée',
   simulateurBoutons: {
     A: 'Bouton A',
