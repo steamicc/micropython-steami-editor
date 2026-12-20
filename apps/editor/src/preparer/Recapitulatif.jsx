@@ -5,8 +5,7 @@ import { DialogueConfirmation } from '../code/Dialogues.jsx';
 import { telechargerOctets } from '../telechargement.mjs';
 import { TEXTES } from '../textes/fr.mjs';
 import { celluleVersion, libelle, versCsv, versTexte } from './recapitulatif.mjs';
-
-const COLONNES_VERSIONS = ['daplink', 'pile', 'micropython'];
+import { ETAPES } from './serie.mjs';
 
 export function Recapitulatif({ cartes, bloque, onNouvelleSerie }) {
   const [avis, setAvis] = useState(null);
@@ -46,7 +45,7 @@ export function Recapitulatif({ cartes, bloque, onNouvelleSerie }) {
             <thead>
               <tr>
                 <th scope="col">{TEXTES.recapColonnes.numero}</th>
-                {COLONNES_VERSIONS.map((c) => (
+                {ETAPES.map((c) => (
                   <th key={c} scope="col">
                     {TEXTES.recapColonnes[c]}
                   </th>
@@ -58,7 +57,7 @@ export function Recapitulatif({ cartes, bloque, onNouvelleSerie }) {
               {cartes.map((c) => (
                 <tr key={c.numeroSerie} data-carte={c.numeroSerie}>
                   <th scope="row">{c.numeroSerie}</th>
-                  {COLONNES_VERSIONS.map((cle) => (
+                  {ETAPES.map((cle) => (
                     <td key={cle}>{celluleVersion(c, cle)}</td>
                   ))}
                   <td className={`resultat-${c.resultat ?? 'en-cours'}`}>{libelle(c)}</td>

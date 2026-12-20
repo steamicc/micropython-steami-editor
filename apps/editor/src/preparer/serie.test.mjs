@@ -12,8 +12,8 @@ function faux(initial = null) {
   };
   return s;
 }
-const V = { daplink: '2026-11-29.5', pile: '1.20.0', micropython: 'v0.50.0' };
-const W = { daplink: '2026-12-01.1', pile: '1.20.0', micropython: 'v0.51.0' };
+const V = { daplink: '2026-11-29.5', pile: '1.20.0', micropython: 'v0.50.0', revision: null };
+const W = { daplink: '2026-12-01.1', pile: '1.20.0', micropython: 'v0.51.0', revision: '131' };
 
 test('a new board gets a line, a plugged-back one resumes it', () => {
   const serie = creerSerie(faux());

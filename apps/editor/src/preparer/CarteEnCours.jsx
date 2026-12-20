@@ -1,11 +1,10 @@
-// The board being prepared: its serial number, its three lines (DAPLink, radio
-// stack, MicroPython), the question or the DAPLink steps, and its outcome.
+// The board being prepared: its serial number, its lines (DAPLink, radio
+// stack, MicroPython, revision code), the question or the DAPLink steps, and its outcome.
 import { useEffect, useRef } from 'react';
 import { TEXTES } from '../textes/fr.mjs';
 import { EtapesDaplink } from './EtapesDaplink.jsx';
 import { libelle } from './recapitulatif.mjs';
-
-const LIGNES = ['daplink', 'pile', 'micropython'];
+import { ETAPES } from './serie.mjs';
 
 function Ligne({ nom, ligne, attendue }) {
   const { etat, version } = ligne;
@@ -74,7 +73,7 @@ export function CarteEnCours({
       {vue.deja && <p className="preparer-note">{TEXTES.dejaDansRecap(libelle(vue.deja))}</p>}
       {vue.resultat !== 'refusee' && (
         <ul className="lignes-preparation">
-          {LIGNES.map((nom) => (
+          {ETAPES.map((nom) => (
             <Ligne key={nom} nom={nom} ligne={vue.lignes[nom]} attendue={attendues[nom]} />
           ))}
         </ul>
@@ -97,7 +96,9 @@ export function CarteEnCours({
         {fin && (
           <p className={`resultat resultat-${vue.resultat}`}>
             {TEXTES.resultatsPreparation[vue.resultat]}
-            {vue.raison && vue.resultat !== 'refusee' ? ` ${vue.raison}` : ''}
+            {vue.raison && vue.resultat !== 'refusee'
+              ? ` ${vue.raison[0].toUpperCase()}${vue.raison.slice(1)}`
+              : ''}
           </p>
         )}
       </div>

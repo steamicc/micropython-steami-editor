@@ -725,9 +725,15 @@ export const TEXTES = {
   redimensionner: 'Redimensionner le panneau',
   pied: 'Éditeur MicroPython STeaMi',
   versionEditeur: 'version',
-  serieEtapes: { daplink: 'DAPLink', pile: 'pile radio', micropython: 'MicroPython' },
+  serieEtapes: {
+    daplink: 'DAPLink',
+    pile: 'pile radio',
+    micropython: 'MicroPython',
+    revision: 'code de révision',
+  },
   serieEnCours: 'en cours',
   seriePrete: 'prête',
+  seriePreteNote: (note) => `prête (${note})`,
   serieInachevee: (etape) => `inachevée : ${etape}`,
   serieInacheveeSansEtape: 'inachevée',
   serieAMettreDeCote: (raison) => `à mettre de côté : ${raison}`,
@@ -742,7 +748,7 @@ export const TEXTES = {
   dejaDansRecap: (resultat) =>
     `Cette carte est déjà dans le récapitulatif (${resultat}) : sa préparation reprend.`,
   preparerIntro:
-    'Cet écran met les cartes STeaMi à niveau l’une après l’autre, dans cet ordre : le DAPLink (interface USB), puis la pile radio (BLE), puis MicroPython. Une carte dont le DAPLink n’est pas à jour n’est pas préparée plus loin tant qu’il n’est pas mis à jour.',
+    'Cet écran met les cartes STeaMi à niveau l’une après l’autre, dans cet ordre : le DAPLink (interface USB), puis la pile radio (BLE), puis MicroPython, puis le code de révision des cartes V1c. Une carte dont le DAPLink n’est pas à jour n’est pas préparée plus loin tant qu’il n’est pas mis à jour.',
   preparerEffacement:
     'Attention : la préparation efface le programme et les fichiers de chaque carte dont la pile radio ou MicroPython doit être installé. Copier avant les fichiers à garder.',
   preparerEditeurOccupe:
@@ -758,7 +764,12 @@ export const TEXTES = {
   nePasDebrancher:
     'Installation en cours : ne pas débrancher la carte, ne pas appuyer sur Reset, ne pas fermer la page.',
   decompteInstallation: (s) => `Encore ${s} s avant la relecture de la pile radio.`,
-  lignesPreparation: { daplink: 'DAPLink', pile: 'Pile radio', micropython: 'MicroPython' },
+  lignesPreparation: {
+    daplink: 'DAPLink',
+    pile: 'Pile radio',
+    micropython: 'MicroPython',
+    revision: 'Révision',
+  },
   etatsPreparation: {
     attente: 'à vérifier',
     lecture: 'lecture…',
@@ -772,6 +783,11 @@ export const TEXTES = {
     fait: 'installée',
     echec: 'échec',
     'de-cote': 'à mettre de côté',
+    // The revision code only.
+    ecriture: 'écriture en cours…',
+    ecrite: 'écrite',
+    signalee: 'non modifiée',
+    'non-lue': 'non lue',
   },
   resultatsPreparation: {
     prete: 'Carte prête.',
@@ -794,6 +810,21 @@ export const TEXTES = {
   raisonInattendue: 'erreur inattendue de la préparation',
   raisonMicroPython: 'installation de MicroPython interrompue',
   raisonMicroPythonMuet: 'MicroPython ne répond pas après son installation',
+  // The revision code, in the configuration zone of the DAPLink (revision.mjs).
+  raisonRevision:
+    'écriture du code de révision ratée ; rebrancher la carte pour la recommencer, ses réglages sont gardés dans ce navigateur',
+  revisionAucune: 'aucune',
+  revisionV1ab: 'carte V1a ou V1b sans code de révision',
+  revisionContraire: (code) => `code de révision ${code} contraire aux capteurs`,
+  revisionInconnue: (code) => `code de révision ${code} inconnu`,
+  revisionNonVerifiee: (code) => `code de révision ${code} non vérifié : aucun capteur ne répond`,
+  revisionSansCopie:
+    'code de révision non écrit : ce navigateur ne peut pas garder une copie des réglages de la carte',
+  revisionCapteurs: 'code de révision non écrit : aucun capteur ne répond',
+  revisionIllisible: 'zone de configuration illisible',
+  revisionSansZone: 'DAPLink sans zone de configuration',
+  revisionPleine: 'zone de configuration pleine',
+  revisionNonLue: 'zone de configuration non lue',
   // The words of this screen in the texts of the radio stack parcours (package).
   libellesPile: {
     action: 'Connecter une carte',
@@ -818,6 +849,7 @@ export const TEXTES = {
     daplink: 'DAPLink',
     pile: 'Pile radio',
     micropython: 'MicroPython',
+    revision: 'Révision',
     resultat: 'Résultat',
   },
   recapVide: 'Aucune carte pour l’instant.',
@@ -828,7 +860,12 @@ export const TEXTES = {
   versionInchangee: (v) => `${v} (inchangée)`,
   versionReinstallee: (v) => `${v} → ${v} (réinstallée)`,
   // The versions in the text copied (« Copier »).
-  recapVersions: { daplink: 'DAPLink', pile: 'pile radio', micropython: 'MicroPython' },
+  recapVersions: {
+    daplink: 'DAPLink',
+    pile: 'pile radio',
+    micropython: 'MicroPython',
+    revision: 'révision',
+  },
   versionNonAtteinte: '—',
   copierRecap: 'Copier',
   recapCopie: 'Récapitulatif copié.',

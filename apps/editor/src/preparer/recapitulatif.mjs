@@ -1,6 +1,7 @@
 // The summary of a series of boards, as pure functions on the lines of
 // serie.mjs: a CSV to download and a text to copy.
 import { TEXTES } from '../textes/fr.mjs';
+import { ETAPES } from './serie.mjs';
 
 export const ENTETE_CSV = [
   'numero_serie',
@@ -10,6 +11,8 @@ export const ENTETE_CSV = [
   'pile_apres',
   'micropython_avant',
   'micropython_apres',
+  'revision_avant',
+  'revision_apres',
   'resultat',
   'raison',
 ].join(';');
@@ -32,6 +35,8 @@ export function versCsv(cartes) {
       c.apres?.pile,
       c.avant?.micropython,
       c.apres?.micropython,
+      c.avant?.revision,
+      c.apres?.revision,
       c.resultat,
       c.raison,
     ]
@@ -40,8 +45,6 @@ export function versCsv(cartes) {
   );
   return [ENTETE_CSV, ...lignes].join('\r\n');
 }
-
-const ORDRE = ['daplink', 'pile', 'micropython'];
 
 // One version cell of the summary: « avant → après », « avant (inchangée) »,
 // « avant → avant (réinstallée) » when its step installed the same version,
@@ -58,9 +61,10 @@ export function celluleVersion(carte, cle) {
       ? TEXTES.versionReinstallee(avant)
       : TEXTES.versionInchangee(avant);
   }
-  const etape = ORDRE.indexOf(carte.etape);
+  // A board that is ready went through them all.
+  const etape = carte.resultat === 'prete' ? ETAPES.length : ETAPES.indexOf(carte.etape);
   const atteinte =
-    etape >= 0 && (ORDRE.indexOf(cle) <= etape || (cle === 'micropython' && etape >= 1));
+    etape >= 0 && (ETAPES.indexOf(cle) <= etape || (cle === 'micropython' && etape >= 1));
   return `${avant} → ${atteinte ? TEXTES.versionInconnue : TEXTES.versionNonAtteinte}`;
 }
 
@@ -69,7 +73,8 @@ export function libelle({ resultat, raison, etape }) {
   const motif = raison || TEXTES.serieSansRaison;
   switch (resultat) {
     case 'prete':
-      return TEXTES.seriePrete;
+      // Ready, with something to tell (its revision code).
+      return raison ? TEXTES.seriePreteNote(raison) : TEXTES.seriePrete;
     case 'inachevee':
       return etape
         ? TEXTES.serieInachevee(TEXTES.serieEtapes[etape] ?? etape)
@@ -89,7 +94,7 @@ export function libelle({ resultat, raison, etape }) {
 export function versTexte(cartes) {
   return cartes
     .map((c) => {
-      const versions = ORDRE.map(
+      const versions = ETAPES.map(
         (cle) => `${TEXTES.recapVersions[cle]} ${celluleVersion(c, cle)}`,
       ).join(', ');
       return `${c.numeroSerie} : ${libelle(c)} (${versions})\n`;
