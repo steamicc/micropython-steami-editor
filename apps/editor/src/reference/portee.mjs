@@ -11,6 +11,8 @@
 //     in a function, when the program calls it above.
 //   inconnu: an import * of a module that nobody knows may give any name here.
 //   importe(nom): what it is here comes from an import only, not from the student;
+//   modules: Set of the names of the modules that the program imports, anywhere;
+//   imbriquee: this place is in a function written inside another one.
 //   dAilleurs(nom): the program reads it besides here, and perhaps from such an import.
 // resoudre(etat, position, api) -> { module, classe, membre, phrase, de, a } | null: the
 //   name of the API written at this position (from de to a); membre: see modele.mjs.
@@ -39,7 +41,7 @@
 //     with module: null, the type as classe, and sur: the value they are asked of.
 import { pythonLanguage } from '@codemirror/lang-python';
 import { ensureSyntaxTree, syntaxTree } from '@codemirror/language';
-import { membres, typesDe } from './modele.mjs';
+import { membres, moduleDe, typesDe } from './modele.mjs';
 import { FONCTIONS } from './python.mjs';
 import { reparer } from './reparer.mjs';
 import {
@@ -149,6 +151,7 @@ function lirePortees(analyse) {
           .map(lire)
           .join('')
       : null;
+    if (depuis) analyse.modules.add(module.split('.')[0]);
     if (place < 0) return;
     const suite = tout.slice(place + 1);
     for (let i = 0; i < suite.length; i += 1) {
@@ -162,6 +165,7 @@ function lirePortees(analyse) {
         nom += `.${suite[i + 2] ? lire(suite[i + 2]) : ''}`;
         i += 2;
       }
+      if (!depuis) analyse.modules.add(nom.split('.')[0]);
       if (suite[i + 1]?.name === 'as') {
         cible = suite[i + 2];
         i += 2;
@@ -439,6 +443,7 @@ export function analyserTexte(programme, intact = () => pythonLanguage.parser.pa
   const analyse = {
     arbre,
     texte,
+    modules: new Set(), // those that the program imports, anywhere: aioble for aioble.central
     lire: (noeud) => texte.slice(noeud.from, noeud.to),
     colonneDe: (p) => {
       const debut = texte.lastIndexOf('\n', p - 1) + 1;
@@ -457,8 +462,10 @@ export function analyserTexte(programme, intact = () => pythonLanguage.parser.pa
   return analyse;
 }
 
-const valeurModule = (api, module) =>
-  Object.hasOwn(api.modules, module) ? { genre: 'module', module } : null;
+function valeurModule(api, nom) {
+  const module = moduleDe(api, nom);
+  return module === null ? null : { genre: 'module', module };
+}
 
 function membreDe(api, valeur, nom) {
   const python = typePython(api, valeur);
@@ -993,7 +1000,10 @@ export function portee(etat, position, api) {
       resultat.set(nom, dansPortee(api, analyse.portees, nom, place) ?? null);
     }
     const noms = [...p.liaisons.keys()];
-    for (const { module } of p.etoiles) noms.push(...membres(api, module, null).map((m) => m.nom));
+    for (const { module } of p.etoiles) {
+      const lu = moduleDe(api, module);
+      if (lu) noms.push(...membres(api, lu, null).map((m) => m.nom));
+    }
     for (const nom of noms) {
       // _ is also what reparer() adds.
       if (nom === '_' || resultat.has(nom)) continue;
@@ -1055,6 +1065,9 @@ export function prudence(etat, position, api) {
   };
   return {
     inconnu,
+    modules: analyse.modules,
+    imbriquee:
+      autour[0].genre === 'fonction' && autour.slice(1).some((p) => p.genre === 'fonction'),
     donne: (nom) => nomDans(api, portees, nom) !== null,
     importe: (nom) => !estDonne(analyse, place, nom),
     plusBas(nom) {

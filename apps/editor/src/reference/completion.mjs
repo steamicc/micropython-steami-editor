@@ -28,7 +28,7 @@
 //   one: after a name typed whole, and before a name in the parentheses of an import.
 import { TEXTES } from '../textes/fr.mjs';
 import { changementsImport } from './insertion.mjs';
-import { importables, membres, modules, typesDe } from './modele.mjs';
+import { importables, membres, moduleDe, modules, typesDe } from './modele.mjs';
 import { parametresANommer, valeurAttendue } from './parametres.mjs';
 import {
   analyser,
@@ -60,7 +60,7 @@ const FONCTIONS =
 const FONCTIONS_DEBUT = ['input', 'print', 'setattr', 'super'];
 const VALEURS = ['True', 'False', 'None'];
 const EXCEPTIONS =
-  'Exception AttributeError ImportError IndexError KeyError KeyboardInterrupt NameError OSError RuntimeError TypeError ValueError ZeroDivisionError'.split(
+  'Exception AttributeError ImportError IndexError KeyError KeyboardInterrupt NameError OSError RuntimeError SystemExit TypeError ValueError ZeroDivisionError'.split(
     ' ',
   );
 
@@ -221,12 +221,29 @@ function sertAuDebut(api, module, membre) {
   return retour.length === 0 || retour.includes('None');
 }
 
+// After an operator, a bracket, a comma or a word of Python: a value starts here.
+const DEBUT_VALEUR =
+  /(^|[^\w\s)\]}'"@\u00a1-\uffff]|\b(and|or|not|in|is|if|elif|else|while|with|return|yield|assert))\s*$/;
+
+// The words of Python that only some programs or places have. avant: the line before the word.
+function motsEnPlus({ modules: importes, imbriquee }, avant, debut) {
+  const mots = [];
+  const apresAsync = /\basync\s*$/.test(avant);
+  if (!apresAsync && (importes.has('asyncio') || importes.has('aioble'))) {
+    if (debut) mots.push('async', 'await');
+    else if (DEBUT_VALEUR.test(avant)) mots.push('await');
+  }
+  if (debut && !apresAsync && imbriquee) mots.push('nonlocal');
+  if (/^\s*if\s+$/.test(avant)) mots.push('__name__');
+  return mots;
+}
+
 // mots: the words of Python that are right here; null: nothing of Python. exceptions: after except or raise.
 // Elsewhere, x = val is not ValueError.
-// importe(nom): an import gives it. At the start of a statement, those of the student stay all.
-function nomsDuProgramme(connus, api, { seul, exceptions, mots, importe }) {
+// debut: at the start of a statement. importe(nom): an import gives it; there, the names of
+// the student stay all.
+function nomsDuProgramme(connus, api, { seul, exceptions, mots, debut, importe }) {
   const options = [];
-  const debut = mots === MOTS_DEBUT;
   for (const [nom, valeur] of connus) {
     const membre = membreDecrit(api, valeur);
     const ecartee = debut && membre && importe(nom) && !sertAuDebut(api, valeur.module, membre);
@@ -408,8 +425,10 @@ function optionsA(etat, position, mot, api, { explicite, assez, attendue, nombre
     if (demande.mot) return mot || explicite ? [simple(demande.mot, 0)] : null;
     const { module, pris = [] } = demande;
     if (!module) return null;
-    const libres = membres(api, module, null).filter((m) => m.nom === mot || !pris.includes(m.nom));
-    return optionsDe(libres, { seul: true, usages: tous[`module ${module}`] });
+    const lu = moduleDe(api, module);
+    if (!lu) return null;
+    const libres = membres(api, lu, null).filter((m) => m.nom === mot || !pris.includes(m.nom));
+    return optionsDe(libres, { seul: true, usages: tous[`module ${lu}`] });
   }
 
   const avantMot = etat.sliceDoc(Math.max(0, position - mot.length - 1), position - mot.length);
@@ -457,12 +476,15 @@ function optionsA(etat, position, mot, api, { explicite, assez, attendue, nombre
   // if not x == …: at the left, as elsewhere. At the right, a word of Python is a mistake.
   if (!attendue || attendue.aGauche) mots = motsDe(noeud, place, avant, precedente);
   else if (attendue.comparee) mots = [];
+  const auDebut = mots === MOTS_DEBUT;
+  if (mots.length > 0) mots = [...mots, ...motsEnPlus(programme, avant, auDebut)];
   const seul = mot !== '' && sansAppel(noeud);
   const exceptions = /(^|:)\s*(except|raise)\b/.test(avant);
   const noms = nomsDuProgramme(connus, api, {
     seul,
     exceptions,
     mots,
+    debut: auDebut,
     importe: programme.importe,
   });
   // Not at the right of ==, nor for an exception. Without a letter, they would be a thousand.
@@ -470,7 +492,7 @@ function optionsA(etat, position, mot, api, { explicite, assez, attendue, nombre
     const pris = new Set(noms.map((o) => o.label));
     const aImporter = nomsAImporter(programme, api, mot, {
       seul,
-      debut: mots === MOTS_DEBUT,
+      debut: auDebut,
       usages: tous,
     });
     noms.push(...aImporter.filter((o) => !pris.has(o.label)));
