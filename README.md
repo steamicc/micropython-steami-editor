@@ -81,6 +81,21 @@ npm run build -w apps/editor    # production build in apps/editor/dist
   `npm run test:simulateur` runs programs on them, in the simulated board of
   `apps/editor/src/simulateur/`. It needs that folder, which must be built again after each change
   in `src/simulateur/python/`.
+- **Isolation**: GitHub Pages cannot send the headers that the simulator needs, so a service worker
+  (`apps/editor/public/isolation.js`) adds them to the pages and the workers of the site. The first
+  visit loads the page twice. It also stays in your browser for `localhost` and the port.
+- **Withdrawing the isolation**, if it breaks the site: never delete `isolation.js`, the browsers
+  that have it would keep it. In one pull request, then one deployment:
+  1. copy `apps/editor/src/simulateur/retraitIsolation.js` over `apps/editor/public/isolation.js`:
+     it unregisters itself;
+  2. in `apps/editor/src/main.jsx`, mount the application without `isolerPage()`, which would
+     register it again and reload the page at each visit;
+  3. remove `apps/editor/e2e/isolation.spec.mjs`, which expects the isolation.
+
+  A browser gets the new file on its next visit, which still goes through the old one; the visit
+  after that is free of it. Allow 10 minutes for the caches of GitHub Pages. Keep the file online
+  for good: a browser may come back months later.
+
 - **DAP.js**: the WebUSB DAPLink library is vendored in `apps/editor/public/vendor/` (see License).
 - **Deployment**: `.github/workflows/deploy.yml` builds and publishes the site. It runs after each
   new `editor-vX.Y.Z` or `board-connection-vX.Y.Z` release (dispatched by `release.yml`, once per

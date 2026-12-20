@@ -2,9 +2,9 @@
 // Chromium; elsewhere the editing, the saving and the sharing still work.
 import { etatWebUSB } from '@steamicc/board-connection/carte-logique';
 
-function estFenetrePrincipale() {
+export function estFenetrePrincipale(fenetre = globalThis) {
   try {
-    return typeof window === 'undefined' || window.top === window.self;
+    return fenetre.top === fenetre.self;
   } catch {
     // A cross-origin parent: the page is in a frame.
     return false;
