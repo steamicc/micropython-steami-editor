@@ -153,7 +153,7 @@ Without the link nothing can be read or found.
 
 ## Opening the service
 
-The service was opened on 2026-12-19, before the opinion of the DPO (step 15), which is still to come.
+The service was opened on 2026-12-19. The DPO has since agreed with the conditions kept here (step 15).
 The whole list stays here to open the service again elsewhere: each step needs an explicit agreement
 (account, spending, DNS). The editor is opened last, once the service has been tried and the information
 page is final. In this order:
