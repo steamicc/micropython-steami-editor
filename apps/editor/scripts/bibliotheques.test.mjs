@@ -7,8 +7,10 @@ import { indexValide } from '../src/carte/bibliotheques.mjs';
 import {
   BIBLIOTHEQUES,
   dependancesDeclarees,
+  PILOTES_V1AB,
   preparerBibliotheques,
   urlFichier,
+  urlNonGele,
   urlPaquet,
 } from './bibliotheques.mjs';
 import { empreinte } from './telecharger-firmware.mjs';
@@ -71,7 +73,10 @@ test('the files come from the pinned release, whatever address package.json give
     SOMMES,
     urlFichier(VERSION, 'jacdac.mpy'),
     urlFichier(VERSION, 'jacdac_slider.mpy'),
+    urlNonGele(VERSION, 'apds9960'),
     urlPaquet(VERSION, 'jacdac'),
+    urlNonGele(VERSION, 'wsen-hids'),
+    urlNonGele(VERSION, 'wsen-pads'),
   ]);
   assert.ok(s.appels.every((url) => url.includes(`/${VERSION}/`) && !url.includes('latest')));
 
@@ -89,7 +94,7 @@ test('the files come from the pinned release, whatever address package.json give
   );
   const lu = JSON.parse(index);
   assert.deepEqual(lu, {
-    format: 1,
+    format: 2,
     version: VERSION,
     bibliotheques: [
       {
@@ -178,7 +183,7 @@ const refus = {
 for (const nom of [
   '../jacdac.mpy',
   '/jacdac.mpy',
-  'a/jacdac.mpy',
+  'a/b/jacdac.mpy',
   'jacdac.py',
   '.mpy',
   'a b.mpy',
@@ -267,4 +272,88 @@ test('another form, or a library that the site does not serve, is an error that 
     );
   }
   assert.throws(() => dependancesDeclarees('{', 'a/b'), /^Error: a\/b: /);
+});
+
+// --- The drivers of the V1a and V1b boards ----------------------------------------
+
+const PADS = {
+  'wsen_pads/__init__.mpy': 'M\x06 init',
+  'wsen_pads/device.mpy': 'M\x06 device',
+};
+// Flat in the release: wsen_pads.device.mpy.
+const aplati = (nom) => nom.replace('/', '.');
+const PADS_RELEASE = Object.fromEntries(Object.entries(PADS).map(([n, c]) => [aplati(n), c]));
+const nonGeles = (dossiers) =>
+  Object.fromEntries(dossiers.map((d) => [urlNonGele(VERSION, d), '']));
+
+test('the drivers of the V1a and V1b boards are named once', () => {
+  assert.deepEqual(PILOTES_V1AB, [
+    { dossier: 'apds9960', nom: 'apds9960' },
+    { dossier: 'wsen-hids', nom: 'wsen_hids' },
+    { dossier: 'wsen-pads', nom: 'wsen_pads' },
+  ]);
+});
+
+test('a driver still in the firmware is not served', async (t) => {
+  const dossier = await dossierTemporaire(t);
+  const s = serveur();
+  await preparer(dossier, s);
+  for (const { dossier: d } of PILOTES_V1AB) assert.ok(s.appels.includes(urlNonGele(VERSION, d)));
+  const index = JSON.parse(await readFile(join(dossier, 'index.json'), 'utf8'));
+  assert.deepEqual(
+    index.bibliotheques.map((b) => b.nom),
+    ['jacdac'],
+  );
+});
+
+test('a driver out of the firmware is served for the V1a and V1b, in its folder', async (t) => {
+  const dossier = await dossierTemporaire(t);
+  const s = serveur({
+    ...nonGeles(['wsen-pads']),
+    [urlPaquet(VERSION, 'wsen-pads')]: paquet(Object.keys(PADS)),
+    [SOMMES]: sommes({ ...FICHIERS, ...PADS_RELEASE }),
+    ...Object.fromEntries(
+      Object.entries(PADS_RELEASE).map(([n, c]) => [urlFichier(VERSION, n), c]),
+    ),
+  });
+  assert.deepEqual(await preparer(dossier, s), { telecharge: true });
+  const { fichiers, index } = await lire(dossier);
+  assert.ok(fichiers.includes(join('wsen_pads', 'wsen_pads', 'device.mpy')));
+  assert.equal(
+    await readFile(join(dossier, 'wsen_pads', 'wsen_pads', 'device.mpy'), 'utf8'),
+    PADS['wsen_pads/device.mpy'],
+  );
+  const lu = JSON.parse(index);
+  assert.deepEqual(lu.bibliotheques[1], {
+    nom: 'wsen_pads',
+    condition: 'v1ab',
+    fichiers: Object.entries(PADS).map(([nom, c]) => ({
+      nom,
+      taille: c.length,
+      sha256: empreinte(c),
+    })),
+  });
+  assert.ok(indexValide(lu));
+  // Built again from the same pin: nothing downloaded.
+  assert.deepEqual(await preparer(dossier, serveur()), { telecharge: false });
+});
+
+test('a driver: a doubtful answer or a file missing from SHA256SUMS stops the build', async (t) => {
+  const dossier = await dossierTemporaire(t);
+  const panne = serveur();
+  const recuperer = async (url) =>
+    url === urlNonGele(VERSION, 'apds9960')
+      ? { ok: false, status: 500, arrayBuffer: async () => new ArrayBuffer(0) }
+      : panne.recuperer(url);
+  await assert.rejects(preparer(dossier, { recuperer }), /apds9960/);
+
+  const absent = serveur({
+    ...nonGeles(['wsen-pads']),
+    [urlPaquet(VERSION, 'wsen-pads')]: paquet(Object.keys(PADS)),
+  });
+  await assert.rejects(
+    preparer(dossier, absent),
+    /wsen_pads\.__init__\.mpy: not in the SHA256SUMS/,
+  );
+  await assert.rejects(readFile(join(dossier, 'index.json')));
 });

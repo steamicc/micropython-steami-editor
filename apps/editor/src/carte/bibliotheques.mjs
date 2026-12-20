@@ -8,11 +8,16 @@ import { TEXTES } from '../textes/fr.mjs';
 
 // The format of index.json, written by scripts/bibliotheques.mjs: increase it when
 // the code already published could not use the new index.
-export const FORMAT_BIBLIOTHEQUES = 1;
+export const FORMAT_BIBLIOTHEQUES = 2;
 
 const NOM_BIBLIOTHEQUE = /^[a-z][a-z0-9_]*$/;
-// One module each, in /flash/lib: the build script accepts no other name.
-export const FICHIER_BIBLIOTHEQUE = /^[A-Za-z_][A-Za-z0-9_]*\.mpy$/;
+// A module in /flash/lib, or in a package folder of it (wsen_pads/device.mpy): the
+// build script accepts no other name.
+export const FICHIER_BIBLIOTHEQUE = /^(?:[A-Za-z_][A-Za-z0-9_]*\/)?[A-Za-z_][A-Za-z0-9_]*\.mpy$/;
+// The only condition: 'v1ab', a driver of the V1a and V1b boards, out of the
+// firmware, that travaillerSurCarte() installs on those boards only, whatever the
+// program imports.
+const CONDITIONS = ['v1ab'];
 const SHA256 = /^[0-9a-f]{64}$/;
 
 export class ErreurBibliotheques extends Error {
@@ -40,6 +45,7 @@ export const indexValide = (d) =>
     d.bibliotheques,
     (b) =>
       correspond(b?.nom, NOM_BIBLIOTHEQUE) &&
+      (!('condition' in b) || CONDITIONS.includes(b.condition)) &&
       estListe(
         b.fichiers,
         (f) =>
@@ -136,13 +142,13 @@ const moduleDe = (nom) => nom.replace(/\.[^.]+$/, '');
 
 // The names of the libraries of the index that a project { fichiers: [{ nom,
 // contenu }] } needs: one of their modules is imported by a .py file, and no file
-// of the project provides it.
+// of the project provides it. The drivers (a condition) are not counted.
 export function bibliothequesDuProjet(projet, index) {
   const programmes = projet.fichiers.filter((f) => estPython(f.nom));
   const importes = new Set(programmes.flatMap((f) => [...modulesImportes(f.contenu)]));
   for (const { nom } of programmes) importes.delete(moduleDe(nom));
   return index.bibliotheques
-    .filter((b) => b.fichiers.some((f) => importes.has(moduleDe(f.nom))))
+    .filter((b) => !b.condition && b.fichiers.some((f) => importes.has(moduleDe(f.nom))))
     .map((b) => b.nom);
 }
 
@@ -160,7 +166,7 @@ async function lireFichier(url, recuperer) {
 }
 
 // The `dependances` of travaillerSurCarte() (@steamicc/board-connection) for these names:
-// [{ nom, fichiers: [{ nom, sha256, lire }] }]. Nothing is downloaded before
+// [{ nom, condition?, fichiers: [{ nom, sha256, lire }] }]. Nothing is downloaded before
 // lire(); the package checks the sha256. base: as above.
 export function dependancesPour(
   noms,
@@ -172,6 +178,7 @@ export function dependancesPour(
     if (!bibliotheque) throw new ErreurBibliotheques('format', TEXTES.bibliothequesMisAJour);
     return {
       nom,
+      ...(bibliotheque.condition && { condition: bibliotheque.condition }),
       fichiers: bibliotheque.fichiers.map(({ nom: fichier, sha256 }) => ({
         nom: fichier,
         sha256,
@@ -182,9 +189,12 @@ export function dependancesPour(
 }
 
 // The libraries of the page, for the runs (avecBibliotheques in essai.mjs).
-// connues: [{ nom, fichiers: [{ nom }] }], the names known at build time
-// (vite.config.mjs): they tell whether a project needs a library, so that one that
-// needs none runs without the index, even offline. The index gives the sha256.
+// connues: [{ nom, condition?, fichiers: [{ nom }] }], the names known at build
+// time (vite.config.mjs): they tell whether a project needs a library, so that one
+// that needs none runs without the index, even offline. The index gives the sha256.
+// The drivers go with every run, travaillerSurCarte() keeps them for a V1a or V1b
+// board; without the index they are left out silently: a V1c needs none, and an
+// old board without them says which module is missing.
 // - precharger(): reads the index early; a failure says nothing, it is asked again
 //   by the next run that needs it;
 // - pour(projet): null, or { liste, preparer }: the `dependances` of travaillerSurCarte(),
@@ -197,14 +207,22 @@ export function creerBibliotheques({ connues, base, version, recuperer, delai })
       chargeur.index().catch(() => {});
     },
     pour(projet) {
-      const noms = bibliothequesDuProjet(projet, { bibliotheques: connues });
+      const importees = bibliothequesDuProjet(projet, { bibliotheques: connues });
+      const pilotes = connues.filter((b) => b.condition).map((b) => b.nom);
+      const noms = [...importees, ...pilotes];
       if (!noms.length) return null;
       const liste = [];
       return {
         liste,
         async preparer() {
+          let index;
           try {
-            const index = await chargeur.index();
+            index = await chargeur.index();
+          } catch (err) {
+            if (!importees.length) return;
+            throw new ErreurLecteur(TEXTES.bibliothequesIndisponibles(importees, err.message));
+          }
+          try {
             liste.splice(0, liste.length, ...dependancesPour(noms, index, { base, recuperer }));
           } catch (err) {
             throw new ErreurLecteur(TEXTES.bibliothequesIndisponibles(noms, err.message));
