@@ -1,0 +1,162 @@
+// The engine of the simulator: MicroPython with the drivers of the library, on a
+// simulated board. Neither DOM nor worker here: moteur.worker.mjs runs it in the page.
+// What differs from the board, on purpose:
+// - nothing can interrupt a computation: a callback runs when the program waits, or reads
+//   a pin, a bus or the time. So `while not appui: pass` never ends when a callback has to
+//   set `appui`; the page stops it by ending the worker;
+// - the callbacks of the pins and of the timers stop at the end of main.py;
+// - the floats are in double precision: 0.1 + 0.2 is not shown as on the board;
+// - the memory is larger: a program that runs here may lack some on the board.
+import { TEXTES } from '../textes/fr.mjs';
+import { creerCarte } from './carte.mjs';
+import { fermer, garderObjets } from './confinement.mjs';
+import { LARGEUR, horlogeCommune } from './memoire.mjs';
+import { creerPaquets } from './paquets.mjs';
+
+const PRINCIPAL = 'main.py';
+const PROJET = '/projet';
+
+const TAS = 4 * 1024 * 1024; // bytes
+const PILE = 4096;
+
+const MASQUE_TICKS = 0x3fffffff; // as on the board
+
+// Thrown through MicroPython, which does not catch it: nothing of the program runs
+// after machine.reset(), as on the board.
+const REDEMARRAGE = new Error('reset');
+
+function ecrireFichier(FS, chemin, texte) {
+  const dossiers = chemin.split('/').slice(1, -1);
+  dossiers.forEach((_, i) => {
+    const dossier = `/${dossiers.slice(0, i + 1).join('/')}`;
+    if (!FS.analyzePath(dossier).exists) FS.mkdir(dossier);
+  });
+  FS.writeFile(chemin, texte);
+}
+
+// fichiers: [{ nom, contenu }]. The errors of the file system have no message.
+function ecrireProjet(FS, fichiers) {
+  for (const { nom, contenu } of [{ nom: PRINCIPAL, contenu: '' }, ...fichiers]) {
+    try {
+      ecrireFichier(FS, `${PROJET}/${nom}`, contenu);
+    } catch {
+      throw new Error(TEXTES.simulateurFichierRefuse(nom));
+    }
+  }
+  FS.symlink(PROJET, '/flash');
+  FS.chdir(PROJET);
+}
+
+// memoire: coteMoteur(tampon). charger(): { loadMicroPython, fichiers } of
+// public/simulateur/. sortie(texte) gives what the program prints; the page has to
+// acknowledge it (accuser() of memoire.mjs).
+// An engine runs one program only: its files, its modules and its messages said once
+// do not reach the next one.
+export async function creerMoteur({ memoire, charger, sortie }) {
+  const { loadMicroPython, fichiers: bibliotheque } = await charger();
+  const paquets = creerPaquets({
+    horloge: horlogeCommune,
+    // Nothing of the page ends it: the changes of the buttons wait, with their time.
+    attendre: (ms) => memoire.attendre(ms, false),
+    envoyer(texte) {
+      sortie(texte);
+      memoire.envoye(texte);
+    },
+  });
+  const ecrire = ([octet]) => paquets.ecrire(octet);
+  const mp = await loadMicroPython({
+    heapsize: TAS,
+    pystack: PILE,
+    linebuffer: false,
+    stdout: ecrire,
+    stderr: ecrire,
+    stdin() {
+      throw new Error('no keyboard');
+    },
+  });
+
+  let carte = null; // made when the program starts
+  let echec = false;
+  let execute = false;
+
+  // The memory of MicroPython, whose place changes when it grows.
+  const octets = (adresse, n) => mp._module.HEAPU8.subarray(adresse, adresse + n);
+
+  // Called by python/_carte.py, machine.py and time.py. Only whole numbers below 2^31,
+  // other numbers, texts and booleans go through: no object to free.
+  const pont = fermer({
+    suivant() {
+      paquets.relancer();
+      return carte.suivant();
+    },
+    fini: () => carte.fini(),
+    dormir: (fin) => carte.dormir(fin, () => paquets.vider()),
+    maintenant: () => carte.reel(),
+    evenements: () => carte.evenements(),
+    ticks_ms: () => Math.floor(carte.temps()) & MASQUE_TICKS,
+    ticks_us: () => Math.floor(carte.temps() * 1000) % (MASQUE_TICKS + 1),
+    patienter_us(duree) {
+      const fin = carte.reel() + duree / 1000;
+      while (carte.reel() < fin);
+    },
+    decalage_heure_s: () => -60 * new Date().getTimezoneOffset(),
+    masquer: (valeur) => carte.masquer(valeur),
+    ecouter: (numero, fronts) => carte.ecouter(numero, fronts),
+    armer: (numero, periode, unique) => carte.armer(numero, periode, unique),
+    desarmer(numero) {
+      carte.desarmer(numero);
+    },
+    broche: (nom) => carte.broche(nom),
+    nom_broche: (numero) => carte.nomBroche(numero),
+    configurer: (numero, mode, tirage) => carte.configurer(numero, mode, tirage),
+    ecrire_broche: (numero, valeur) => carte.ecrireBroche(numero, valeur),
+    lire_broche: (numero) => carte.lireBroche(numero),
+    mode_broche: (numero) => carte.modeBroche(numero),
+    tirage_broche: (numero) => carte.tirageBroche(numero),
+    i2c_repond: (bus, adresse) => carte.bus[bus].repond(adresse),
+    i2c_ecrire: (bus, adresse, ou, n) => carte.bus[bus].ecrire(adresse, octets(ou, n).slice()),
+    i2c_lire(bus, adresse, ou, n) {
+      const lus = carte.bus[bus].lire(adresse, n);
+      if (lus) octets(ou, n).set(lus);
+      return lus !== null;
+    },
+    // Rows of the screen, from show_rows() of the driver (scripts/simulateur.mjs).
+    afficher(adresse, y, lignes, largeur) {
+      if (largeur === LARGEUR) memoire.montrer(octets(adresse, (lignes * largeur) / 2), y);
+    },
+    echouer() {
+      echec = true;
+    },
+    redemarrer() {
+      throw REDEMARRAGE;
+    },
+  });
+  garderObjets(pont);
+  mp.registerJsModule('steami_sim', pont);
+
+  for (const [chemin, texte] of Object.entries(bibliotheque)) ecrireFichier(mp.FS, chemin, texte);
+  mp.runPython('import sys\nsys.path[:] = ["/lib", ".frozen"]\nimport _carte\n_carte.preparer()');
+
+  return {
+    // fichiers: those of a project, [{ nom, contenu }]. Runs main.py to its end, then
+    // gives { fin: 'normale' | 'erreur' }; the error is in the output.
+    executer(fichiers) {
+      if (execute) throw new Error('simulator: an engine runs one program only');
+      execute = true;
+      // Whatever happens, an end for the page, and the reason in the output.
+      try {
+        carte = creerCarte({ memoire, horloge: horlogeCommune });
+        ecrireProjet(mp.FS, fichiers);
+        mp.runPython('import _carte\n_carte.lancer()');
+      } catch (err) {
+        if (err !== REDEMARRAGE) {
+          echec = true;
+          const message = `${TEXTES.simulateurArrete(err?.message ?? err)}\n`;
+          for (const octet of new TextEncoder().encode(message)) paquets.ecrire(octet);
+        }
+      }
+      paquets.terminer();
+      return { fin: echec ? 'erreur' : 'normale' };
+    },
+  };
+}

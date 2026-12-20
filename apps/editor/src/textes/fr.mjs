@@ -957,4 +957,8 @@ export const TEXTES = {
   // Printed by a program in the simulator (src/simulateur/nonSimules.mjs).
   simulateurFonctionAbsente: (nom) => `La fonction ${nom} n’est pas encore simulée`,
   simulateurSansSon: 'Le son n’est pas encore simulé',
+  simulateurFichierRefuse: (nom) =>
+    `le fichier « ${nom} » ne peut pas être écrit. Un autre fichier porte peut-être le nom de son dossier.`,
+  // raison: simulateurFichierRefuse(), or an error of the engine itself, in English.
+  simulateurArrete: (raison) => `Le simulateur s’est arrêté : ${raison}`,
 };

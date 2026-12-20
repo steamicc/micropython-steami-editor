@@ -48,6 +48,10 @@ jobs:
       - name: Build the editor
         run: npm run build -w apps/editor
 
+      # The engine and the library that the build has just put in public/simulateur/.
+      - name: Test the simulator
+        run: npm run test:simulateur
+
       - name: Install Chromium for the end-to-end tests
         run: npx playwright install --with-deps chromium
 

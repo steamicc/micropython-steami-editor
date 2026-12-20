@@ -139,16 +139,29 @@ function sansSon(source, chemin) {
   return SOURCE_BUZZER;
 }
 
-// With no stream to watch, poll() would wait in a busy loop. _time: the package
-// exports every name of core.py without a "_".
+// poll() waits in a busy loop, where no callback runs: the flag that a button sets would
+// never be seen. "_": the package exports every name of core.py without one.
+// The tasks: in Python, because those in C read the clock of the engine, not that of the
+// board, and would start late by the time since the engine was loaded.
+const TACHES_C = `try:
+    from _asyncio import TaskQueue, Task
+except:
+    from .task import TaskQueue, Task
+`;
+
 function attenteAuRepos(source, chemin) {
   const imports = 'from time import ticks_ms as ticks, ticks_diff, ticks_add\n';
-  const attente = '    def wait_io_event(self, dt):\n';
-  const avecPause = remplacer(source, imports, `${imports}import time as _time\n`, chemin);
+  const avecImport = remplacer(
+    source,
+    imports,
+    `${imports}from _carte import attendre_flux as _attendre_flux\n`,
+    chemin,
+  );
+  const enPython = remplacer(avecImport, TACHES_C, 'from .task import TaskQueue, Task\n', chemin);
   return remplacer(
-    avecPause,
-    attente,
-    `${attente}        if not self.map and dt > 0:\n            _time.sleep_ms(dt)\n            return\n`,
+    enPython,
+    'in self.poller.ipoll(dt):\n',
+    'in _attendre_flux(self.poller, dt):\n',
     chemin,
   );
 }
@@ -193,8 +206,8 @@ export function transformer(fichiers) {
 
 export const nomSources = (version) => `steami-lib-sources-${version}.zip`;
 
-// The asyncio of the MicroPython of the firmware, whose engine has the C part only
-// (_asyncio): sha256 of its files at the tag.
+// The asyncio of the MicroPython of the firmware, that the engine does not have (only its
+// C part, not used): sha256 of its files at the tag.
 const VERSION_MICROPYTHON = 'v1.29.0';
 const ASYNCIO = {
   '__init__.py': '9e4bf4461fa754d77a16a2b3dd04e62d814a4db7a1f079d4e0edd835d9bc35ef',
@@ -203,6 +216,7 @@ const ASYNCIO = {
   'funcs.py': 'd6cb8867c71875f44356fd1faf628fc9bf3621bebe1c349cf3fa9595fabdfb5f',
   'lock.py': '9afba3021a5c586b9b1605b8d4c51a31ba31148da870a2b9431e1c7acc39a3cd',
   'stream.py': '8d506b5ca027e1196b47b4bfd209e16644241f553ab04b4ea7119dac400d4ee4',
+  'task.py': '46999c6993ea84ab0e813bd9fb417b0bafc8fd00b52daf4062d79fff1576fdde',
 };
 
 export const urlAsyncio = (nom) =>
