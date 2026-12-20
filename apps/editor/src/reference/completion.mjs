@@ -9,7 +9,7 @@
 //   nomme: it is a parameter, color=,
 //   attendue: it is a value expected here (types.mjs), by a parameter or after ==: they
 //     come first,
-//   importe: { module, nom } to import for it, or absent,
+//   importe: { module, nom } to import for it, nom null for import module, or absent,
 //   texte: { guillemet, ferme } of the text it is written in, or absent.
 // insertion(etat, option, de, a) -> { changes, avecImport, selection, ecrite, suite }:
 //   what accepting
@@ -18,10 +18,11 @@
 //   ecrite: where the ) to type over is, in the new text, or null.
 //   avecImport: changes holds an import too, above.
 //   suite: a value comes next, on(|) or color=: the list may open again.
-// dejaEcrit(etat, option) -> boolean: accepting would change nothing.
+// dejaEcrit(etat, option, { entree }) -> boolean: accepting would change nothing. entree: with
+//   Enter, which does not import a name typed whole: the student goes to the next line.
 import { TEXTES } from '../textes/fr.mjs';
 import { changementsImport } from './insertion.mjs';
-import { membres, modules } from './modele.mjs';
+import { importables, membres, modules } from './modele.mjs';
 import { parametresANommer, valeurAttendue } from './parametres.mjs';
 import { analyser, membreDecrit, portee, prudence, resultatDe } from './portee.mjs';
 import { estNombre, typePython } from './types.mjs';
@@ -198,6 +199,31 @@ function nomsDuProgramme(connus, api, { seul, exceptions, mots }) {
   return [...options, ...python.filter((o) => !pris.has(o.label))];
 }
 
+// ---- The names that the program does not have yet, with their import.
+
+// Below everything else that starts with the same letters.
+const BOOST_IMPORT = [-1, -2, -3];
+// At the start of a statement: Screen() alone is no use, the student writes ecran = first.
+const GENRES_DEBUT = ['fonction', 'objet'];
+
+function nomsAImporter(programme, api, mot, { seul, debut }) {
+  const { connus, donne, dAilleurs } = programme;
+  return importables(api)
+    .filter(({ module, nom, membre }) => {
+      const ecrit = nom ?? module;
+      if (!commence(ecrit, mot) || connus.has(ecrit) || donne(ecrit)) return false;
+      if (debut && membre && !GENRES_DEBUT.includes(membre.genre)) return false;
+      return !dAilleurs(ecrit);
+    })
+    .map(({ module, nom, membre, place }, i) => ({
+      ...simple(nom ?? module, i, BOOST_IMPORT[place]),
+      phrase: membre?.phrase ?? null,
+      appel: !seul && Boolean(membre) && estAppel(membre.genre),
+      parametres: Boolean(membre?.parametres.length),
+      importe: { module, nom },
+    }));
+}
+
 // ---- The values that a parameter expects.
 
 // Above any other boost and what CodeMirror takes off for the case of a letter (300):
@@ -235,6 +261,7 @@ function ecrireConstante(programme, { module, classe = null, nom }) {
   return { code: cible + fin, phrase, importe: { module, nom: cible } };
 }
 
+const memeMot = (a, b) => a.toLowerCase() === b.toLowerCase();
 const commence = (label, mot) => label.toLowerCase().startsWith(mot.toLowerCase());
 
 // '' and NONE, « nothing », are compared with, but seldom given: last, or not at all.
@@ -322,9 +349,8 @@ function optionsA(etat, position, mot, api, { explicite, assez, attendue, nombre
   const precedente = ligne.number > 1 ? etat.doc.line(ligne.number - 1).text : '';
   const connus = portee(etat, position, api);
   const entier = mot + suite.match(/^[\w\u00a1-\uffff]*/)[0];
-  const valeurs =
-    attendue &&
-    optionsDuType({ api, connus, entier, ...prudence(etat, position, api) }, attendue, mot);
+  const programme = { api, connus, entier, ...prudence(etat, position, api) };
+  const valeurs = attendue && optionsDuType(programme, attendue, mot);
   // The list opens by itself: the values, and what the program may have put one in.
   if (attendue && !mot && !explicite) {
     const variables = new Map([...connus].filter(([, valeur]) => estVariable(valeur)));
@@ -334,11 +360,15 @@ function optionsA(etat, position, mot, api, { explicite, assez, attendue, nombre
   // if not x == …: at the left, as elsewhere. At the right, a word of Python is a mistake.
   if (!attendue || attendue.aGauche) mots = motsDe(noeud, place, avant, precedente);
   else if (attendue.comparee) mots = [];
-  const noms = nomsDuProgramme(connus, api, {
-    seul: mot !== '' && sansAppel(noeud),
-    exceptions: /(^|:)\s*(except|raise)\b/.test(avant),
-    mots,
-  });
+  const seul = mot !== '' && sansAppel(noeud);
+  const exceptions = /(^|:)\s*(except|raise)\b/.test(avant);
+  const noms = nomsDuProgramme(connus, api, { seul, exceptions, mots });
+  // Not at the right of ==, nor for an exception. Without a letter, they would be a thousand.
+  if (mot && mots.length > 0 && !exceptions) {
+    const pris = new Set(noms.map((o) => o.label));
+    const aImporter = nomsAImporter(programme, api, mot, { seul, debut: mots === MOTS_DEBUT });
+    noms.push(...aImporter.filter((o) => !pris.has(o.label)));
+  }
   if (nombre) {
     // A parameter that may be left out: its name says what the number is for.
     const boost = nombre.demandee ? 0 : BOOST_NOMBRE + 1;
@@ -384,7 +414,10 @@ export const completer = (api) => {
     if (seule && !explicite && mot.length < LETTRES_MIN && !options.some((o) => o.attendue)) {
       return null;
     }
-    return attendue ? { from, options, update } : { from, options, validFor: MOT_ENTIER };
+    if (attendue) return { from, options, update };
+    // The names to import are those that start with these letters.
+    const validFor = (lu) => MOT_ENTIER.test(lu) && commence(lu, mot);
+    return { from, options, validFor };
   }
   return proposer;
 };
@@ -436,9 +469,10 @@ export function insertion(etat, option, de, a) {
   };
 }
 
-export function dejaEcrit(etat, option) {
+export function dejaEcrit(etat, option, { entree = false } = {}) {
   const { head } = etat.selection.main;
   const mot = motAvant(etat, head);
+  if (entree && option.importe && !option.attendue && memeMot(option.label, mot)) return true;
   const { changes, selection } = insertion(etat, option, head - mot.length, head);
   return selection.anchor === head && etat.changes(changes).apply(etat.doc).eq(etat.doc);
 }

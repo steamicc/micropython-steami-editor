@@ -103,7 +103,7 @@ function accepter(view, option, de, a) {
 const valider = (entree) => (view) => {
   const option = selectedCompletion(view.state);
   if (!option) return false;
-  if (dejaEcrit(view.state, option)) {
+  if (dejaEcrit(view.state, option, { entree })) {
     closeCompletion(view);
     return !entree;
   }
@@ -119,6 +119,9 @@ const aAccepter = (resultat) =>
     update: resultat.update && ((...lu) => aAccepter(resultat.update(...lu))),
   };
 
+const origine = ({ module, nom }) =>
+  element('span', 'choix-module', nom === null ? TEXTES.codeModule : module);
+
 const completion = () =>
   autocompletion({
     override: [(contexte) => aAccepter(completer(contexte.state.facet(apiDuCode))(contexte))],
@@ -130,6 +133,8 @@ const completion = () =>
     defaultKeymap: false,
     addToOptions: [
       { position: 51, render: (o) => (o.appel ? element('span', 'choix-appel', '()') : null) },
+      // Where it comes from: choosing it writes an import.
+      { position: 52, render: ({ importe }) => importe && origine(importe) },
       // Shown for the selected option only (style.css), and so part of its name for a
       // screen reader.
       { position: 90, render: (o) => (o.phrase ? element('p', 'aide-phrase', o.phrase) : null) },

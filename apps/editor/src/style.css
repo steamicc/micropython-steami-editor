@@ -2995,6 +2995,13 @@ h2.section-titre {
   overflow-wrap: anywhere;
 }
 
+#bulles-code .choix-module {
+  margin-left: auto;
+  padding-left: 12px;
+  color: #4a505c;
+  font-size: 12px;
+}
+
 #bulles-code .cm-completionMatchedText {
   text-decoration: none;
 }

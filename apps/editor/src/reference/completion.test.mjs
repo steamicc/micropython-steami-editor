@@ -399,3 +399,103 @@ test('a word of Python is offered where it is right only', () => {
   assert.ok(a('if x:\n    pass\nel|', 'else'));
   assert.ok(a('if x:\n    pass\nelse:\n    pa|', 'pass'));
 });
+
+// ---- The names to import.
+
+// The whole program once the proposal is accepted.
+function programme(texte, label) {
+  const etat = etatEssai(texte);
+  const r = proposer(texte);
+  const option = r.options.find((o) => o.label === label);
+  assert.ok(option, `${label} in ${texte}`);
+  return etat
+    .update(insertion(etat, option, r.from, etat.selection.main.head))
+    .state.doc.toString();
+}
+const importe = (texte, nom) =>
+  proposer(texte)?.options.find((o) => o.label === nom)?.importe ?? null;
+
+test('a name that the program does not have comes with its import', () => {
+  assert.equal(
+    programme('ecran = Scr|', 'Screen'),
+    'from steami import Screen\n\necran = Screen()',
+  );
+  assert.equal(
+    programme('from steami import Led\n\nled = Led()\nton|', 'tone'),
+    'from steami import Led, tone\n\nled = Led()\ntone()',
+  );
+  assert.equal(
+    programme('from steami import Led\n\nx = ran|', 'random'),
+    'from steami import Led\nimport random\n\nx = random',
+  );
+  assert.equal(
+    programme('def f():\n    x = randi|', 'randint'),
+    'from random import randint\n\ndef f():\n    x = randint()',
+  );
+});
+
+test('it comes after what the program and Python have, the cards first', () => {
+  assert.deepEqual(labels('discret = 1\nx = di|').slice(0, 1), ['discret']);
+  const vus = labels('discret = 1\nx = di|');
+  assert.ok(vus.indexOf('dict') < vus.indexOf('Distance'));
+  // Screen of steami, not the one of the module below it; once.
+  const api = fausseApi();
+  api.modules.steami_screen.classes.Screen = api.modules.steami.classes.Screen;
+  const etat = etatEssai('x = Scr|');
+  const { options } = completer(api)(new CompletionContext(etat, etat.doc.length, false));
+  const ecrans = options.filter((o) => o.label === 'Screen');
+  assert.deepEqual(
+    ecrans.map((o) => o.importe),
+    [{ module: 'steami', nom: 'Screen' }],
+  );
+});
+
+test('a name of the student is never hidden by an import', () => {
+  for (const code of [
+    'def tone(a):\n    pass\nton|',
+    'tone = 1\nx = ton|',
+    'from steami import tone\nton|',
+    // Given below.
+    'def f():\n    ton|\n\ndef tone(a):\n    pass\n',
+    'def f(tone):\n    ton|',
+    // Perhaps from a module that nobody knows.
+    'from outils import *\ntone(1)\nton|',
+  ]) {
+    assert.equal(importe(code, 'tone'), null, code);
+  }
+});
+
+test('at the start of a statement: functions and modules, not Screen()', () => {
+  assert.equal(importe('Scr|', 'Screen'), null);
+  assert.equal(importe('if x:\n    Dist|', 'Distance'), null);
+  assert.ok(importe('ton|', 'tone'));
+  assert.ok(importe('ran|', 'random'));
+  assert.ok(importe('Stea|', 'Steami'));
+  assert.ok(importe('x = Scr|', 'Screen'));
+});
+
+test('no import where a name cannot be one, nor without a letter', () => {
+  for (const code of ['def to|', 'for ra|', 'except Di|', 'raise Di|', "'to|", 'from steami im|']) {
+    assert.ok(!proposer(code)?.options.some((o) => o.importe), code);
+  }
+  assert.ok(!proposer('x = |', true).options.some((o) => o.importe));
+});
+
+test('a name typed whole: Enter goes to the next line, Tab imports it', () => {
+  for (const code of ['x = Screen|', 'x = screen|']) {
+    const etat = etatEssai(code);
+    const option = proposer(code).options.find((o) => o.label === 'Screen');
+    assert.ok(dejaEcrit(etat, option, { entree: true }), code);
+    assert.ok(!dejaEcrit(etat, option), code);
+  }
+  const etat = etatEssai('x = Scree|');
+  const option = proposer('x = Scree|').options.find((o) => o.label === 'Screen');
+  assert.ok(!dejaEcrit(etat, option, { entree: true }));
+});
+
+test('fewer letters: the list is asked again', () => {
+  const { validFor } = proposer('x = scr|');
+  assert.ok(validFor('scree'));
+  assert.ok(!validFor('sc'));
+  assert.ok(!validFor('scr('));
+});

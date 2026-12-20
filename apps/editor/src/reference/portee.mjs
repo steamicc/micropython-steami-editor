@@ -5,7 +5,8 @@
 //   position; null when it exists and nobody knows what it is. A variable that is
 //   given two different things is unknown: no help rather than the help of another
 //   class. None does not count, and int with float is a number.
-// prudence(etat, position, api) -> { plusBas, dAilleurs }, for a name to write here:
+// prudence(etat, position, api) -> { donne, plusBas, dAilleurs… }, for a name to write here:
+//   donne(nom): the program gives it somewhere, outside of its functions;
 //   plusBas(nom): the program gives it below only, and what is written here runs before;
 //     in a function, when the program calls it above.
 //   inconnu: an import * of a module that nobody knows may give any name here.
@@ -1017,6 +1018,7 @@ export function prudence(etat, position, api) {
   };
   return {
     inconnu,
+    donne: (nom) => nomDans(api, portees, nom) !== null,
     plusBas(nom) {
       const donne = nomDans(api, portees, nom);
       if (!donne || !donne.positions.every((p) => p > place)) return false;

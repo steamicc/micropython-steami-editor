@@ -411,6 +411,88 @@ for (const largeur of [1280, 400]) {
   });
 }
 
+for (const largeur of [1280, 400]) {
+  test.describe(`a name with its import, ${largeur} pixels`, () => {
+    test.use({ viewport: { width: largeur, height: 720 } });
+    test.beforeEach(async ({ page }) => ouvrir(page));
+
+    test('Scr gives Screen(), writes its import, and Ctrl+Z takes both back', async ({ page }) => {
+      await code(page).fill('# l\'eau\nprint("l\'eau")\n');
+      await code(page).press('Control+End');
+      await page.keyboard.type('ecran = Scr');
+      await expect(choix(page)).toHaveAccessibleName(/^Screen\s?\(\)\s?steami/);
+      const module = choix(page).locator('.choix-module');
+      await expect(module).toHaveText('steami');
+      const [m, l] = [await module.boundingBox(), await liste(page).boundingBox()];
+      expect(m.x + m.width).toBeLessThanOrEqual(l.x + l.width);
+      expect(l.x + l.width).toBeLessThanOrEqual(largeur);
+      await presser(page, 'Enter');
+      await expect(derniereLigne(page)).toHaveText('ecran = Screen()');
+      await expect(code(page)).toContainText('from steami import Screen');
+      await page.keyboard.press('Control+z');
+      await expect(derniereLigne(page)).toHaveText('ecran = Scr');
+      await expect(code(page)).not.toContainText('import');
+    });
+  });
+}
+
+test.describe('a name with its import', () => {
+  test.beforeEach(async ({ page }) => ouvrir(page));
+
+  test('a module is written with import, and its names come after the dot', async ({ page }) => {
+    await ecrire(page, 'x = ');
+    await page.keyboard.type('rand');
+    await expect(choix(page)).toHaveAccessibleName(/^random\s?module/);
+    await presser(page, 'Enter');
+    await expect(derniereLigne(page)).toHaveText('x = random');
+    await expect(code(page)).toContainText('import random');
+    await page.keyboard.type('.');
+    await expect(liste(page)).toContainText('randint');
+  });
+
+  test('typed whole: Enter goes to the next line, Tab imports', async ({ page }) => {
+    await ecrire(page, '');
+    await page.keyboard.type('x = Buttons');
+    await presser(page, 'Enter');
+    await expect(page.locator('.cm-line').nth(-2)).toHaveText('x = Buttons');
+    await expect(code(page)).not.toContainText('tone, Buttons');
+    await page.keyboard.type('y = Buttons');
+    await presser(page, 'Tab');
+    await expect(derniereLigne(page)).toHaveText('y = Buttons()');
+    await expect(code(page)).toContainText(
+      'from steami import Distance, Led, Screen, tone, Buttons',
+    );
+  });
+
+  test('the words of Python stay first, also after ;', async ({ page }) => {
+    await ecrire(page, '');
+    for (const [debut, mot] of [
+      ['wh', 'while'],
+      ['fo', 'for'],
+      ['im', 'import'],
+      ['x = 1; wh', 'while'],
+      ['x = 1; ret', 'return'],
+    ]) {
+      await page.keyboard.type(debut);
+      await expect(choix(page)).toHaveText(mot);
+      await page.keyboard.press('Escape');
+      await code(page).press('Control+End');
+      await page.keyboard.type('\n');
+    }
+  });
+
+  test('fewer letters, then others: the list follows', async ({ page }) => {
+    await ecrire(page, 'x = ');
+    await page.keyboard.type('Hum');
+    await expect(choix(page)).toHaveAccessibleName(/^Humidity/);
+    await page.keyboard.press('Backspace');
+    await page.keyboard.press('Backspace');
+    await page.keyboard.press('Backspace');
+    await page.keyboard.type('Pre');
+    await expect(choix(page)).toHaveAccessibleName(/^Pressure/);
+  });
+});
+
 test.describe('the values of a parameter', () => {
   test.beforeEach(async ({ page }) => ouvrir(page));
 
