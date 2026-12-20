@@ -108,6 +108,19 @@ test.describe('the list', () => {
     await expect(choix(page)).toContainText('on');
   });
 
+  test('scrolled out of view, the list closes: Enter goes to the next line', async ({ page }) => {
+    await ecrire(page, 'x = 1\n'.repeat(60));
+    await page.keyboard.type('ecran.ti');
+    await expect(choix(page)).toContainText('title');
+    const zone = await page.locator('.cm-scroller').boundingBox();
+    await page.mouse.move(zone.x + zone.width - 40, zone.y + 40);
+    await page.mouse.wheel(0, -200);
+    await expect(derniereLigne(page)).not.toBeInViewport();
+    await expect(liste(page)).toHaveCount(0);
+    await page.keyboard.press('Enter');
+    await expect(page.locator('.cm-line').nth(-2)).toHaveText('ecran.ti');
+  });
+
   test('a word typed whole: Enter goes to the next line', async ({ page }) => {
     await ecrire(page, 'while True:\n    ');
     await page.keyboard.type('bre');
@@ -573,6 +586,11 @@ test('an example is read only: hover, and no list', async ({ page }) => {
   await page.keyboard.press('Control+Space');
   await page.waitForTimeout(400);
   await expect(liste(page)).toHaveCount(0);
+});
+
+test('the code shows what is typed: != is not one sign', async ({ page }) => {
+  await ouvrir(page);
+  await expect(code(page)).toHaveCSS('font-variant-ligatures', 'none');
 });
 
 test('each file has the help, also when it was shown before the help came', async ({ page }) => {
