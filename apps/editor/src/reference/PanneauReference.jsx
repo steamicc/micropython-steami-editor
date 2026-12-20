@@ -297,13 +297,15 @@ export function PanneauReference({
         <>
           <div className="exemples-recherche">
             <label htmlFor={idChamp}>{TEXTES.referenceChercher}</label>
+            {/* Not "value": when the list comes during an "input" event, React would
+                write the old search back before it reads the new one (WebKit). */}
             <input
               id={idChamp}
               type="search"
               autoComplete="off"
               spellCheck={false}
               placeholder={TEXTES.referenceIndication}
-              value={recherche}
+              defaultValue={recherche}
               onChange={(e) => onRecherche(e.target.value)}
             />
             <span role="status">{bilan}</span>

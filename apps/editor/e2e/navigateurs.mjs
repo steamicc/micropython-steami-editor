@@ -66,3 +66,22 @@ export async function verifierEnVue(cible, { message, souple = false } = {}) {
 // bubbles comes a little before, and a letter typed in between shows nothing.
 export const attendreAide = (page) =>
   expect(page.locator('.cm-content')).toHaveAttribute('aria-autocomplete', 'list');
+
+// The answer for an address is given to the page in the middle of the next "input"
+// event, before React hears of that event. Call before page.goto.
+export async function repondrePendantSaisie(page, finAdresse) {
+  await page.addInitScript((fin) => {
+    const demander = window.fetch;
+    const saisie = new Promise((resolve) => {
+      window.addEventListener('input', resolve, { capture: true, once: true });
+    });
+    window.fetch = async (adresse, options) => {
+      const reponse = await demander(adresse, options);
+      if (String(adresse).endsWith(fin)) {
+        await reponse.clone().text();
+        await saisie;
+      }
+      return reponse;
+    };
+  }, finAdresse);
+}
