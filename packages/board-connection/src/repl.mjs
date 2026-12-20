@@ -246,8 +246,10 @@ const CODE_MONTAGE = `def _monter_ram():
         vfs.mount(vfs.VfsLfs2(bd), '/ram')
     if '/ram' not in sys.path:
         sys.path.insert(0, '/ram')
-_monter_ram()
-del _monter_ram
+try:
+    _monter_ram()
+finally:
+    del _monter_ram
 `;
 
 // Le contenu arrive en base64, jamais inséré tel quel dans le code Python.
@@ -256,8 +258,10 @@ function codeEcriture(nom, morceau, mode) {
     import binascii
     with open('/ram/${nom}', '${mode}') as f:
         f.write(binascii.a2b_base64('${base64(morceau)}'))
-_ecrire_ram()
-del _ecrire_ram
+try:
+    _ecrire_ram()
+finally:
+    del _ecrire_ram
 `;
 }
 
@@ -272,8 +276,10 @@ const codeListe = (dossier) => `def _lister():
         taille = 0 if est_dossier else os.stat(d + '/' + e[0])[6]
         r.append({'nom': e[0], 'taille': taille, 'dossier': est_dossier})
     print(json.dumps(r))
-_lister()
-del _lister
+try:
+    _lister()
+finally:
+    del _lister
 `;
 
 const codeLecture = (chemin, debut, taille) => `def _lire():
@@ -281,16 +287,20 @@ const codeLecture = (chemin, debut, taille) => `def _lire():
     with open('${chemin}', 'rb') as f:
         f.seek(${debut})
         print(binascii.b2a_base64(f.read(${taille})).decode().strip())
-_lire()
-del _lire
+try:
+    _lire()
+finally:
+    del _lire
 `;
 
 const codeEcritureFlash = (chemin, morceau, mode) => `def _ecrire():
     import binascii
     with open('${chemin}', '${mode}') as f:
         f.write(binascii.a2b_base64('${base64(morceau)}'))
-_ecrire()
-del _ecrire
+try:
+    _ecrire()
+finally:
+    del _ecrire
 `;
 
 // Dans codePreparation, pour un fichier de /flash/lib.
@@ -305,6 +315,7 @@ const CREATION_LIB = `    if not existe('${DOSSIER_LIB}'):
 // Avant l'écriture : reprend une coupure survenue entre les deux renommages
 // (« chemin.steami-bak » sans « chemin » : on le remet), retire un « chemin.steami-bak »
 // périmé (« chemin » est alors complet) et un « chemin.steami-tmp » interrompu.
+// Un dossier qui porte ce nom n'est jamais renommé : OSError 21 (EISDIR), rien ne change.
 // Pour un fichier de /flash/lib, crée d'abord ce dossier s'il manque.
 const codePreparation = (cible) => `def _preparer():
     import os
@@ -314,6 +325,8 @@ const codePreparation = (cible) => `def _preparer():
             return True
         except OSError:
             return False
+    if existe('${cible}') and os.stat('${cible}')[0] & 0x4000:
+        raise OSError(21)
 ${cible.startsWith(`${DOSSIER_LIB}/`) ? CREATION_LIB : ''}    if existe('${cible}.steami-bak'):
         if existe('${cible}'):
             os.remove('${cible}.steami-bak')
@@ -321,8 +334,10 @@ ${cible.startsWith(`${DOSSIER_LIB}/`) ? CREATION_LIB : ''}    if existe('${cible
             os.rename('${cible}.steami-bak', '${cible}')
     if existe('${cible}.steami-tmp'):
         os.remove('${cible}.steami-tmp')
-_preparer()
-del _preparer
+try:
+    _preparer()
+finally:
+    del _preparer
 `;
 
 const codeSauvegarde = (cible) => `def _sauvegarder():
@@ -332,15 +347,19 @@ const codeSauvegarde = (cible) => `def _sauvegarder():
     except OSError:
         return
     os.rename('${cible}', '${cible}.steami-bak')
-_sauvegarder()
-del _sauvegarder
+try:
+    _sauvegarder()
+finally:
+    del _sauvegarder
 `;
 
 const codeInstallation = (cible) => `def _installer():
     import os
     os.rename('${cible}.steami-tmp', '${cible}')
-_installer()
-del _installer
+try:
+    _installer()
+finally:
+    del _installer
 `;
 
 const codePurge = (cible) => `def _purger():
@@ -349,15 +368,19 @@ const codePurge = (cible) => `def _purger():
         os.remove('${cible}.steami-bak')
     except OSError:
         pass
-_purger()
-del _purger
+try:
+    _purger()
+finally:
+    del _purger
 `;
 
 const codeSuppression = (chemin) => `def _supprimer():
     import os
     os.remove('${chemin}')
-_supprimer()
-del _supprimer
+try:
+    _supprimer()
+finally:
+    del _supprimer
 `;
 
 // Empreintes sha256 de fichiers de /flash/lib (noms vérifiés), null pour un
@@ -381,8 +404,10 @@ const codeEmpreintes = (noms) => `def _empreintes():
         except OSError:
             r[nom] = None
     print(json.dumps(r))
-_empreintes()
-del _empreintes
+try:
+    _empreintes()
+finally:
+    del _empreintes
 `;
 
 // Nettoyage après un échec d'écriture : le fichier temporaire peut ne pas exister.
@@ -392,8 +417,10 @@ const codeNettoyage = (chemin) => `def _nettoyer():
         os.remove('${chemin}')
     except OSError:
         pass
-_nettoyer()
-del _nettoyer
+try:
+    _nettoyer()
+finally:
+    del _nettoyer
 `;
 
 // La version de la release, gravée dans le firmware par micropython-steami-lib
@@ -405,8 +432,10 @@ const CODE_VERSION = `def _version():
     except ImportError:
         VERSION = None
     print(json.dumps(VERSION))
-_version()
-del _version
+try:
+    _version()
+finally:
+    del _version
 `;
 
 const SIGNALER =
@@ -743,6 +772,9 @@ export function creerRepl({
         throw new ErreurLecteur(
           `${impossible} : le fichier ou le dossier n'existe pas sur la carte.`,
         );
+      }
+      if (/OSError: (21|\[Errno 21\])(?!\d)/.test(ligne)) {
+        throw new ErreurLecteur(`${impossible} : un dossier porte ce nom sur la carte.`);
       }
       throw new ErreurLecteur(`${impossible} sur la carte (${ligne}). ${SIGNALER}`);
     }

@@ -124,6 +124,7 @@ export function creerFlash({
       return ok(attendre ? Promise.all(lues).then(rendu) : rendu(lues));
     },
     preparer(code, nom) {
+      if (dossier(nom)) return refuser(EISDIR);
       if (code.includes("os.mkdir('/flash/lib')") && !existe('lib')) dossiers.add('lib');
       if (existe(`${nom}.steami-bak`)) {
         const erreur = existe(nom)

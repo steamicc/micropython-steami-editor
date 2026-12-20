@@ -65,8 +65,10 @@ const CODE_REPARATION = `def _reparer():
             except OSError:
                 pass
     print(json.dumps(remis))
-_reparer()
-del _reparer
+try:
+    _reparer()
+finally:
+    del _reparer
 `;
 function nomsLus(sortie) {
   try {
