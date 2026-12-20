@@ -81,7 +81,7 @@ function creerHeure() {
 test('the engine gets the changes of the buttons one by one, with their time', () => {
   const heure = creerHeure();
   const page = creerMemoire({ horloge: heure });
-  const moteur = coteMoteur(page.tampon, { horloge: heure });
+  const moteur = coteMoteur(page.tampon);
   moteur.demarrer();
   page.appuyer('UP');
   page.appuyer('UP');
@@ -140,4 +140,15 @@ test('a change that came before the wait is not waited for', () => {
   const debut = performance.now();
   moteur.attendre(5000);
   assert.ok(performance.now() - debut < 1000);
+});
+
+test('a change is never later than the time of the engine, whose clock may be behind', () => {
+  const heure = creerHeure();
+  const page = creerMemoire({ horloge: heure });
+  const moteur = coteMoteur(page.tampon);
+  moteur.demarrer();
+  heure.t = 1005;
+  page.appuyer('A');
+  assert.equal(moteur.changement(990, 1000), null);
+  assert.deepEqual(moteur.changement(1000, 1000), { bouton: 'A', appuye: true, temps: 1000 });
 });

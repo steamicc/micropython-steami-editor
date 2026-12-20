@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
-import test from 'node:test';
-import { lancer, lancerDansWorker } from './banc.mjs';
+import test, { after } from 'node:test';
+import { arreterTout, lancer, lancerDansWorker } from './banc.mjs';
 import { PALETTE } from './palette.mjs';
 import { PHRASE_SON, messageNonSimule } from './nonSimules.mjs';
+
+after(arreterTout);
 
 // What a program printed, without the messages of the library.
 const lignes = (texte) =>

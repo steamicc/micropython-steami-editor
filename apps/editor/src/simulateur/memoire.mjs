@@ -155,7 +155,7 @@ export function creerMemoire({ horloge = horlogeCommune } = {}) {
 }
 
 // The side of the engine, in a thread that may wait.
-export function coteMoteur(tampon, { horloge = horlogeCommune } = {}) {
+export function coteMoteur(tampon) {
   const { entiers, reglages, heures, image } = vuesDe(tampon);
   const sansSignal = new Int32Array(new SharedArrayBuffer(4));
   let envoyes = Atomics.load(entiers, AFFICHES);
@@ -186,15 +186,15 @@ export function coteMoteur(tampon, { horloge = horlogeCommune } = {}) {
       return BOUTONS.filter((_, rang) => tenus & (1 << rang));
     },
 
-    // The next change of a button, not later than avant (time of horlogeCommune), as
-    // { bouton, appuye, temps }; null without one.
-    changement(avant) {
+    // The next change of a button, not later than avant, as { bouton, appuye, temps };
+    // null without one. maintenant: the time of the engine, by which every change that
+    // is already there took place: the clock of the page may be a few ms ahead.
+    changement(avant, maintenant = Infinity) {
       vu = Atomics.load(entiers, SIGNAL);
       for (;;) {
         const lus = Atomics.load(entiers, LUS);
         if (lus === Atomics.load(entiers, ECRITS)) break;
-        // Already there, so in the past, whatever the clock of the page says.
-        const temps = Math.min(heures[lus % PLACES], horloge());
+        const temps = Math.min(heures[lus % PLACES], maintenant);
         if (temps > avant) return null;
         const code = entiers[DEBUT_FILE + (lus % PLACES)];
         Atomics.store(entiers, LUS, lus + 1);
@@ -208,7 +208,7 @@ export function coteMoteur(tampon, { horloge = horlogeCommune } = {}) {
         const rang = BOUTONS.findIndex((_, i) => ecart & (1 << i));
         if (rang >= 0) {
           Atomics.store(entiers, DEBORDE, 1); // perhaps not the only one
-          return changer(rang, !(tenus & (1 << rang)), horloge());
+          return changer(rang, !(tenus & (1 << rang)), Math.min(avant, maintenant));
         }
       }
       return null;
@@ -226,10 +226,13 @@ export function coteMoteur(tampon, { horloge = horlogeCommune } = {}) {
     },
 
     // Waits ms milliseconds at most, less when the page has something new since the last
-    // changement(); reveil false: whatever the page does.
+    // changement(), and not at all while a change has not been read; reveil false:
+    // whatever the page does.
     attendre(ms, reveil = true) {
-      if (reveil) Atomics.wait(entiers, SIGNAL, vu, ms);
-      else Atomics.wait(sansSignal, 0, 0, ms);
+      if (!reveil) Atomics.wait(sansSignal, 0, 0, ms);
+      else if (Atomics.load(entiers, LUS) === Atomics.load(entiers, ECRITS)) {
+        Atomics.wait(entiers, SIGNAL, vu, ms);
+      }
     },
 
     // texte was sent to the page: waits while too much of it is not displayed.

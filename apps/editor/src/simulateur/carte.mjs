@@ -40,8 +40,11 @@ export function creerCarte({ memoire, horloge }) {
   // --- Clock ---------------------------------------------------------------------
   // While a callback runs, the time is the one of its event, and goes on from there:
   // the program sees when the event took place, not when the simulator told it.
+  // It never goes back: an event older than what the program has read takes that time.
   let rappel = null; // { evenement, debut }
-  const temps = () => (rappel ? rappel.evenement + (reel() - rappel.debut) : reel());
+  let lu = 0; // the last time that the program has read
+  const instant = () => (rappel ? rappel.evenement + (reel() - rappel.debut) : reel());
+  const temps = () => (lu = instant());
 
   // --- Pins ----------------------------------------------------------------------
   const broches = [];
@@ -70,7 +73,7 @@ export function creerCarte({ memoire, horloge }) {
     return broches[numeros.get(mcu)];
   }
 
-  function varier(broche, changer, evenement = temps()) {
+  function varier(broche, changer, evenement = instant()) {
     const avant = niveau(broche);
     changer();
     const apres = niveau(broche);
@@ -99,8 +102,9 @@ export function creerCarte({ memoire, horloge }) {
   croix.reset(1);
   for (const nom of tenus) if (nom in CROIX) croix.appuyer(CROIX[nom], true);
 
-  function appliquer({ bouton, appuye, temps: instant }) {
-    const evenement = instant - origine;
+  function appliquer({ bouton, appuye, temps: t }) {
+    const evenement = t - origine;
+    evenements++;
     if (bouton in BROCHES_BOUTONS) {
       brancher(BROCHES_BOUTONS[bouton], appuye ? 0 : 1, evenement);
     } else {
@@ -123,17 +127,21 @@ export function creerCarte({ memoire, horloge }) {
 
   // --- Callbacks -----------------------------------------------------------------
   let masque = false; // interrupts disabled
+  let evenements = 0; // callbacks and changes of the buttons up to now
   let debutSerie = null; // of the calls of suivant() that follow one another
 
   function commencer(numero, evenement) {
-    rappel = { evenement, debut: reel() };
+    rappel = { evenement: Math.max(evenement, lu), debut: reel() };
+    evenements++;
     return numero;
   }
 
   // The levels follow the buttons, but no callback can run now: it will.
   function suivreBoutons() {
     if (rappel && reel() - rappel.debut < NIVEAUX_FIGES_MS) return;
-    for (let c; (c = memoire.changement(origine + temps()));) appliquer(c);
+    const avant = origine + instant();
+    const maintenant = origine + reel();
+    for (let c; (c = memoire.changement(avant, maintenant));) appliquer(c);
   }
 
   const internes = creerBus({
@@ -144,7 +152,8 @@ export function creerCarte({ memoire, horloge }) {
 
   return {
     reel,
-    temps,
+    temps, // for the program only
+    evenements: () => evenements,
     bus: { I2CINT: internes, I2CEXT: externes },
 
     // The number of a pin, -1 for an unknown name. The same pin has the same number.
@@ -179,7 +188,7 @@ export function creerCarte({ memoire, horloge }) {
 
     // numero: chosen by the caller, from 16 on.
     armer(numero, periode, unique) {
-      minuteries.set(numero, { echeance: temps() + periode, periode, unique });
+      minuteries.set(numero, { echeance: instant() + periode, periode, unique });
     },
     desarmer: (numero) => minuteries.delete(numero),
 
@@ -206,7 +215,7 @@ export function creerCarte({ memoire, horloge }) {
           attentes.delete(ligne);
           return commencer(ligne, evenement);
         }
-        const changement = memoire.changement(origine + limite);
+        const changement = memoire.changement(origine + limite, origine + maintenant);
         if (!changement) break;
         appliquer(changement);
       }

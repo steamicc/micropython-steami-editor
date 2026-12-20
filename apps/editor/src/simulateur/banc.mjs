@@ -46,12 +46,19 @@ export async function lancer(fichiers, { preparer = () => {}, pret = () => {} } 
   return { fin, paquets, texte: paquets.join('').replaceAll('\r', ''), page, moteur };
 }
 
+// The workers of the tests that failed before they ended theirs: they would keep the
+// process alive.
+const ouverts = new Set();
+export const arreterTout = () => Promise.all([...ouverts].map((worker) => worker.terminate()));
+
 // Runs a program in the real worker, while the test plays the page.
 export async function lancerDansWorker(
   fichiers,
   { accuser = true, page = creerMemoire(), base = DOSSIER.href } = {},
 ) {
   const worker = new Worker(new URL('./banc.worker.mjs', import.meta.url));
+  ouverts.add(worker);
+  worker.on('exit', () => ouverts.delete(worker));
   const messages = [];
   let texte = '';
   let reveiller = () => {};

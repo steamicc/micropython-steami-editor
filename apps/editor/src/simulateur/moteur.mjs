@@ -73,6 +73,7 @@ export async function creerMoteur({ memoire, charger, sortie }) {
     fini: () => carte.fini(),
     dormir: (fin) => carte.dormir(fin, () => paquets.vider()),
     maintenant: () => carte.reel(),
+    evenements: () => carte.evenements(),
     ticks_ms: () => Math.floor(carte.temps()) & MASQUE_TICKS,
     ticks_us: () => Math.floor(carte.temps() * 1000) % (MASQUE_TICKS + 1),
     patienter_us(duree) {

@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
-import test from 'node:test';
-import { lancer, lancerDansWorker } from './banc.mjs';
+import test, { after } from 'node:test';
+import { arreterTout, lancer, lancerDansWorker } from './banc.mjs';
+import { creerMemoire, horlogeCommune } from './memoire.mjs';
+
+after(arreterTout);
 
 const pause = (ms) => new Promise((resoudre) => setTimeout(resoudre, ms));
 const lignes = (texte) =>
@@ -226,4 +229,44 @@ Pin('MENU_BUTTON', Pin.IN).irq(print)
 Pin('INT_EXPANDER', Pin.IN).irq(print)
 `);
   assert.match(texte, /line 3, in <module>\nOSError: IRQ resource already taken by Pin\('A0'\)\n$/);
+});
+
+for (const avance of [5, -5]) {
+  test(`a press ends a long wait, the clock of the page at ${avance} ms`, async () => {
+    const page = creerMemoire({ horloge: () => horlogeCommune() + avance });
+    const banc = await lancerDansWorker(
+      `from machine import Pin
+from time import sleep_ms
+Pin('A_BUTTON', Pin.IN, Pin.PULL_UP).irq(lambda p: print('rappel'), Pin.IRQ_FALLING)
+print('pret')
+sleep_ms(5000)
+`,
+      { page },
+    );
+    await banc.attendreTexte('pret\n');
+    await pause(100);
+    const debut = performance.now();
+    page.appuyer('A');
+    await banc.attendreTexte('rappel\n');
+    // Far from the end of the wait, even on a loaded machine.
+    const duree = performance.now() - debut;
+    assert.ok(duree < 2000, `${duree} ms`);
+    await banc.arreter();
+  });
+}
+
+test('lightsleep() lasts until a press, not until the page shows what was printed', async () => {
+  const banc = await lancerDansWorker(`import machine
+print('pret')
+machine.lightsleep()
+print('reveil')
+`);
+  await banc.attendreTexte('pret\n');
+  await pause(100);
+  banc.page.accuser('');
+  await pause(100);
+  assert.ok(!banc.texte.includes('reveil'));
+  banc.page.appuyer('A');
+  await banc.attendreTexte('reveil\n');
+  await banc.arreter();
 });

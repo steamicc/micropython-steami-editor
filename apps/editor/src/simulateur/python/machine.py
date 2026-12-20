@@ -389,7 +389,10 @@ def idle():
 
 def lightsleep(time_ms=None):
     if time_ms is None:
-        _evenement(float("inf"))  # until something happens
+        # Until something happens; the page also ends a wait for its own needs.
+        avant = steami_sim.evenements()
+        while steami_sim.evenements() == avant:
+            _evenement(float("inf"))
     else:
         attendre(time_ms)
 
