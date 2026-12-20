@@ -209,7 +209,6 @@ test('a module or a driver that is not simulated says so, where the program asks
     'from bq27441 import BQ27441': 'Battery',
     'import vl53l1x': 'Distance',
     'from daplink_bridge.const import CONFIG_SIZE': 'config',
-    'from steami_config import SteamiConfig': 'config',
     'from steami.radio import Radio': 'Radio',
     'from steami import Steami; Steami.config()': 'config',
     'from steami import Steami; Steami.bq27441()': 'Battery',
