@@ -318,6 +318,33 @@ async function demanderInstallation(page, options = {}) {
 const installer = (question) =>
   bouton(question, `Installer MicroPython ${epinglage.version}`).click();
 
+test('the buttons of the installation hold their text at every width', async ({ page }) => {
+  const question = await demanderInstallation(page);
+  for (const width of [1440, 1060, 700, 400]) {
+    await page.setViewportSize({ width, height: 800 });
+    const boutons = await question.locator('.dialogue-actions').evaluate((actions) => {
+      const bord = actions.getBoundingClientRect();
+      return [...actions.querySelectorAll('button')].map((b) => {
+        const portee = document.createRange();
+        portee.selectNodeContents(b);
+        const texte = portee.getBoundingClientRect();
+        const boite = b.getBoundingClientRect();
+        return {
+          nom: b.textContent,
+          lignes: new Set([...portee.getClientRects()].map((r) => r.top)).size,
+          depasse:
+            texte.top < boite.top || texte.bottom > boite.bottom || texte.right > boite.right,
+          dehors: boite.left < bord.left - 1 || boite.right > bord.right + 1,
+        };
+      });
+    });
+    expect(boutons, `${width} px`).toHaveLength(3);
+    for (const { nom, ...mesure } of boutons) {
+      expect(mesure, `${nom}, ${width} px`).toEqual({ lignes: 1, depasse: false, dehors: false });
+    }
+  }
+});
+
 test('an older MicroPython, « Continuer sans mettre à jour »: it runs, with a warning, until Déconnecter', async ({
   page,
 }) => {
