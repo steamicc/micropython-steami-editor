@@ -3,6 +3,7 @@
 import { expect, test } from '@playwright/test';
 import { TEXTES } from '../src/textes/fr.mjs';
 import { agirFichier } from './menuFichiers.mjs';
+import { attendreAide } from './navigateurs.mjs';
 
 const DEBUT = `from steami import Distance, Led, Screen, tone
 
@@ -35,8 +36,7 @@ async function ouvrir(page) {
   await page.goto('/');
   await expect(page.getByRole('tab', { name: 'main.py' })).toBeVisible();
   await api;
-  // The help is there once its place is.
-  await expect(page.locator('#bulles-code')).toBeAttached();
+  await attendreAide(page);
 }
 
 const derniereLigne = (page) => page.locator('.cm-line').last();
@@ -874,7 +874,7 @@ test('each file has the help, also when it was shown before the help came', asyn
   await ecrire(page, '');
   await ajouterFichier(page, 'b.py');
   laisser();
-  await expect(page.locator('#bulles-code')).toBeAttached();
+  await attendreAide(page);
   await code(page).click();
   await page.keyboard.type('import ran');
   await expect(choix(page)).toHaveText('random');
@@ -909,7 +909,7 @@ test('the help comes without redrawing the code', async ({ page }) => {
   const numero = await page.locator('.cm-lineNumbers .cm-gutterElement').nth(1).elementHandle();
   const ligne = await page.locator('.cm-line').first().elementHandle();
   laisser();
-  await expect(page.locator('#bulles-code')).toBeAttached();
+  await attendreAide(page);
   await page.keyboard.type('import ran');
   await expect(choix(page)).toHaveText('random');
   expect(await numero.evaluate((e) => e.isConnected)).toBe(true);
@@ -985,7 +985,7 @@ test('without the API file, the editor works, and tries again later', async ({ p
   coupe = false;
   await page.getByRole('tab', { name: 'main.py' }).focus();
   await code(page).focus();
-  await expect(page.locator('#bulles-code')).toBeAttached();
+  await attendreAide(page);
   await page.keyboard.type('\nled.');
   await expect(choix(page)).toContainText('off');
 });

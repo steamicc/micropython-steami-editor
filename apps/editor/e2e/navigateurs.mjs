@@ -61,3 +61,8 @@ export async function verifierEnVue(cible, { message, souple = false } = {}) {
     .poll(part, { message: message ?? `${cible} in view` })
     .toBeGreaterThanOrEqual(0.99);
 }
+
+// The help on the code is in: the list answers to what is typed. The place of its
+// bubbles comes a little before, and a letter typed in between shows nothing.
+export const attendreAide = (page) =>
+  expect(page.locator('.cm-content')).toHaveAttribute('aria-autocomplete', 'list');
