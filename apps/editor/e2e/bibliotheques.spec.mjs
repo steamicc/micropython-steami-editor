@@ -111,6 +111,8 @@ test('the files of the board, once read, show the new folder after an install', 
     TEXTES.carteDossier,
   );
   await expect(section(page)).toContainText(TEXTES.cartePerimeeProgramme);
+  // Stopped before it leaves, it would be cancelled instead.
+  await expect(sortie(page)).toContainText('tour');
   await bouton(page, TEXTES.arreter).click();
   await expect(messages(page)).toContainText('Programme arrêté.');
 });
