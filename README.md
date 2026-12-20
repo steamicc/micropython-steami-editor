@@ -72,6 +72,12 @@ npm run build -w apps/editor    # production build in apps/editor/dist
   `.github/workflows/suivre-exemples.yml` updates both files once a day through a pull request,
   merged by hand: check the titles of the new examples first, and correct the vague ones in the
   table `TITRES_PAR_ID` of `exemples.mjs`.
+- **Simulator** (not visible yet): `apps/editor/scripts/simulateur.mjs` puts in
+  `apps/editor/public/simulateur/` MicroPython for the browser (npm package
+  `@micropython/micropython-webassembly-pyscript`) and the Python sources of the pinned release of
+  `micropython-steami-lib`, with a closed list of changes. It fails when the library no longer looks
+  as the list expects. `SIMULATEUR_LIB=<zip>` gives local sources for a trial; it is refused when
+  `CI` is set.
 - **DAP.js**: the WebUSB DAPLink library is vendored in `apps/editor/public/vendor/` (see License).
 - **Deployment**: `.github/workflows/deploy.yml` builds and publishes the site. It runs after each
   new `editor-vX.Y.Z` or `board-connection-vX.Y.Z` release (dispatched by `release.yml`, once per
@@ -118,3 +124,6 @@ GPL-3.0-or-later.
 `apps/editor/public/vendor/dap.umd.js` is an unmodified copy of
 [DAP.js](https://github.com/ARMmbed/dapjs) 2.3.0, under the MIT license
 (`apps/editor/public/vendor/LICENSE-dapjs`).
+
+The simulator serves [MicroPython](https://github.com/micropython/micropython) and its `asyncio`
+module (one change, in `apps/editor/scripts/simulateur.mjs`), under the MIT license.

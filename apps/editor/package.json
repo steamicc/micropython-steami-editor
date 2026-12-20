@@ -6,8 +6,8 @@
   "license": "GPL-3.0-or-later",
   "type": "module",
   "scripts": {
-    "dev": "node scripts/telecharger-firmware.mjs && node scripts/bibliotheques.mjs && node scripts/exemples.mjs && node scripts/reference.mjs && vite",
-    "build": "node scripts/telecharger-firmware.mjs && node scripts/bibliotheques.mjs && node scripts/exemples.mjs && node scripts/reference.mjs && vite build",
+    "dev": "node scripts/telecharger-firmware.mjs && node scripts/bibliotheques.mjs && node scripts/simulateur.mjs && node scripts/exemples.mjs && node scripts/reference.mjs && vite",
+    "build": "node scripts/telecharger-firmware.mjs && node scripts/bibliotheques.mjs && node scripts/simulateur.mjs && node scripts/exemples.mjs && node scripts/reference.mjs && vite build",
     "preview": "vite preview",
     "test:e2e": "playwright test"
   },
@@ -28,6 +28,7 @@
     "@fontsource/inter": "5.3.2",
     "@fontsource/jetbrains-mono": "5.3.1",
     "@lezer/highlight": "1.2.5",
+    "@micropython/micropython-webassembly-pyscript": "1.29.0-6",
     "@steamicc/board-connection": "*",
     "fflate": "0.8.4",
     "idb": "8.0.4",

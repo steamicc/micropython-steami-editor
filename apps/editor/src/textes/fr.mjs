@@ -953,4 +953,8 @@ export const TEXTES = {
   // After a deployment, in a page opened before it.
   bibliothequesMisAJour:
     'L’éditeur a été mis à jour depuis l’ouverture de cette page : la recharger pour installer les bibliothèques.',
+
+  // Printed by a program in the simulator (src/simulateur/nonSimules.mjs).
+  simulateurFonctionAbsente: (nom) => `La fonction ${nom} n’est pas encore simulée`,
+  simulateurSansSon: 'Le son n’est pas encore simulé',
 };

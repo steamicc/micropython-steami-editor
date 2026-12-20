@@ -46,6 +46,7 @@ module.exports = [
     ignores: [
       'node_modules/**',
       '**/vendor/**',
+      'apps/editor/public/simulateur/**',
       'apps/editor/dist/**',
       'apps/editor/dist-partage/**',
       'apps/editor/test-results/**',
