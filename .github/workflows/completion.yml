@@ -49,6 +49,7 @@ jobs:
       - name: Download the pinned examples and the API
         working-directory: apps/editor
         run: |
+          node scripts/bibliotheques.mjs
           node scripts/exemples.mjs
           node scripts/reference.mjs
 
