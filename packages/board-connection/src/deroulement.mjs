@@ -909,35 +909,50 @@ export async function travaillerSurCarte(
   }
 }
 
+// Travail de travaillerSurCarte() (étapes 4 et 5) : lance un programme, avec ses
+// fichiers annexes dans le disque en RAM. Renvoie { fin } : celles de la prise en
+// main, 'erreur-python' (traceback) ou 'lance'. outils : ceux du travail.
+// avant() : ce que l'hôte fait de la carte juste avant le programme, à l'étape
+// 'programme' ; son résultat { erreur, arrete }, s'il en donne un, tient lieu de
+// celui du programme, qui n'est pas lancé. Il ne l'est pas non plus après un arrêt.
+export async function lancerProgramme(
+  { code, fichiers = [], avant },
+  { session },
+  { repl, jeton, changer, stoppe, libre, finirPrise },
+) {
+  // 4. Fichiers annexes dans le disque en RAM.
+  if (fichiers.length) {
+    changer({ etape: 'fichiers' });
+    for (const { nom, contenu } of fichiers) {
+      await repl.ecrireFichierRam(nom, contenu);
+      if (stoppe()) return { fin: 'arrete' };
+      if (!libre()) return finirPrise();
+    }
+  }
+
+  // 5. Lancement en RAM ; la sortie va dans la console du bloc.
+  changer({ etape: 'programme' });
+  if (avant) {
+    const resultat = await avant();
+    if (stoppe()) return { fin: 'arrete' };
+    if (resultat) return finirProgramme(resultat, changer);
+  }
+  const resultat = await repl.executer(code, {
+    surSortie: (texte) => session.ajouterSortie(jeton, texte),
+  });
+  return finirProgramme(resultat, changer);
+}
+
 // Lance un bloc : prend la carte en main (travaillerSurCarte, qui décrit id,
-// confirmation, dependances et les fins), puis étapes 4 et 5. Renvoie aussi
-// 'erreur-python' (traceback) et 'lance'.
+// confirmation, dependances et les fins), puis lance son programme.
 export async function essayer(
-  { id, code, fichiers = [], confirmation, dependances: bibliotheques },
+  { id, code, fichiers, confirmation, dependances: bibliotheques },
   dependances,
 ) {
-  const { session } = dependances;
   return travaillerSurCarte(
     { id, confirmation, dependances: bibliotheques },
     dependances,
-    async ({ repl, jeton, changer, stoppe, libre, finirPrise }) => {
-      // 4. Fichiers annexes dans le disque en RAM.
-      if (fichiers.length) {
-        changer({ etape: 'fichiers' });
-        for (const { nom, contenu } of fichiers) {
-          await repl.ecrireFichierRam(nom, contenu);
-          if (stoppe()) return { fin: 'arrete' };
-          if (!libre()) return finirPrise();
-        }
-      }
-
-      // 5. Lancement en RAM ; la sortie va dans la console du bloc.
-      changer({ etape: 'programme' });
-      const resultat = await repl.executer(code, {
-        surSortie: (texte) => session.ajouterSortie(jeton, texte),
-      });
-      return finirProgramme(resultat, changer);
-    },
+    (outils) => lancerProgramme({ code, fichiers }, dependances, outils),
   );
 }
 

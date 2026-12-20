@@ -1,5 +1,5 @@
 // The editor side of "Essayer", with the real sequence of the package
-// (essayer, creerSession) over a fake board and a fake REPL, as in the tests
+// (travaillerSurCarte, creerSession) over a fake board and a fake REPL, as in the tests
 // of the package.
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
@@ -580,6 +580,15 @@ test('stopped between this setting and the program: cancelled, then a reset', as
   assert.equal(p.journal.at(-1), 'arreter');
 });
 
+test('the folder cannot be set: its error ends the run, the program does not start', async () => {
+  const p = preparer({
+    repl: { pendantInterne: () => ({ erreur: 'OSError: [Errno 2] ENOENT', arrete: false }) },
+  });
+  assert.equal((await essayerProjet(AVEC_DONNEES, p.dependances)).fin, 'erreur-python');
+  assert.equal(p.session.etat.traceback, 'OSError: [Errno 2] ENOENT');
+  assert.ok(!p.journal.some((l) => l.startsWith('executer')));
+});
+
 test('a board in a loop is not reset by the sequence of the package', async () => {
   const { journal, session, dependances } = preparer();
   await dependances.carte.redemarrer();
@@ -640,9 +649,11 @@ test('Arrêter during the reading of the radio: the program never starts', async
     },
   });
   p.session.retenir({ programmeParti: false });
-  const { fin } = await essayerProjet(PROJET, p.dependances);
+  // With a data file: its folder is not set after the stop either.
+  const { fin } = await essayerProjet(AVEC_DONNEES, p.dependances);
   await arret;
   assert.equal(fin, 'arrete');
+  assert.ok(!p.journal.includes(CHDIR));
   assert.ok(!p.journal.some((l) => l.startsWith('executer')));
 });
 
@@ -683,17 +694,10 @@ test('a radio reading that does not answer: given up, and Essayer goes on', asyn
   assert.deepEqual(suivi.avertissements, []);
 });
 
-test('the confirmation of an example reaches the sequence; without one, nothing changes', async () => {
-  const recus = [];
-  const lancer = async (bloc) => {
-    recus.push(bloc);
-    return { fin: 'lance' };
-  };
-  const { dependances } = preparer();
-  await essayerProjet({ ...PROJET, confirmation: 'Efface tout' }, dependances, lancer);
-  await essayerProjet(PROJET, dependances, lancer);
-  assert.equal(recus[0].confirmation, 'Efface tout');
-  assert.deepEqual(recus[1], { id: ID_EDITEUR, ...partiesDuProjet(PROJET) });
+test('a project without a confirmation is run without any question', async () => {
+  const { questions, dependances } = preparer();
+  assert.equal((await essayerProjet(PROJET, dependances)).fin, 'lance');
+  assert.deepEqual(questions, []);
 });
 
 test('a confirmation refused: the board gets nothing, the last run stays the one kept', async () => {

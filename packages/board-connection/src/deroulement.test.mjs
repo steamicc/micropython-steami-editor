@@ -20,6 +20,7 @@ import {
   erreurCarteAffichee,
   estOccupee,
   finirProgramme,
+  lancerProgramme,
   lireFichiers,
   messageSession,
   peutArreter,
@@ -1907,6 +1908,49 @@ test('travail : carte prise pendant le sondage, il ne commence pas', async () =>
     () => assert.fail('ne doit pas être appelée'),
   );
   assert.equal(r.fin, 'prise');
+});
+
+const lancerAvec = (p, avant) =>
+  travaillerSurCarte(TRAVAIL, p.dependances, (outils) =>
+    lancerProgramme(
+      { code: 'print(1+1)', fichiers: [{ nom: 'pins.py', contenu: 'A = 1' }], avant },
+      p.dependances,
+      outils,
+    ),
+  );
+
+test('lancerProgramme, avant : après les fichiers, juste avant le programme', async () => {
+  const p = preparer();
+  const r = await lancerAvec(p, async () => {
+    assert.equal(p.session.etat.etape, 'programme');
+    p.journal.push('avant');
+  });
+  assert.equal(r.fin, 'lance');
+  assert.deepEqual(p.journal.slice(-3), [
+    'ecrireFichierRam pins.py A = 1',
+    'avant',
+    'executer print(1+1)',
+  ]);
+  assert.equal(p.session.etat.sortie, '2\r\n');
+});
+
+test('lancerProgramme, avant : son résultat tient lieu de celui du programme', async () => {
+  const p = preparer();
+  const r = await lancerAvec(p, async () => ({ erreur: 'OSError: 2', arrete: false }));
+  assert.equal(r.fin, 'erreur-python');
+  assert.equal(p.session.etat.traceback, 'OSError: 2');
+  assert.ok(!lance(p.journal));
+});
+
+test('lancerProgramme, avant : arrêté ou remplacé pendant ce temps, rien n’est lancé', async () => {
+  for (const agir of [(p) => arreter(p.dependances), (p) => p.session.commencer('autre')]) {
+    const p = preparer();
+    const r = await lancerAvec(p, async () => {
+      await agir(p);
+    });
+    assert.equal(r.fin, 'arrete');
+    assert.ok(!lance(p.journal));
+  }
 });
 
 test('finirProgramme : arrêté, en erreur, terminé', () => {

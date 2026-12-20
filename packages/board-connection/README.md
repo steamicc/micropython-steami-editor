@@ -170,6 +170,10 @@ board: `return finirPrise()`. `installees` is true when libraries were just writ
 is shown, except after a stop. `finirProgramme({ erreur, arrete }, changer)` shows the end of a program
 it followed, as `essayer` does.
 
+`lancerProgramme({ code, fichiers, avant }, deps, outils)` is the work of `essayer`: a host that has
+something to do on the board just before the program gives it as `avant()`. If it resolves to
+`{ erreur, arrete }`, the program is not run and this is its end.
+
 ## Radio stack
 
 The radio stack (BLE firmware of the STM32WB55 coprocessor) is checked and installed through the
