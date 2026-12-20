@@ -77,7 +77,7 @@ test('the version of the firmware, or null', async () => {
   assert.equal(await avec.brancher().lireVersion(), 'v0.75.0');
 });
 
-test('a program imports the files of /ram before those of /flash', async () => {
+test('a program imports the files of /ram before any other', async () => {
   const carte = await ouvrirCarteReelle({
     fichiers: { '/lib/mesures.py': "print('lib')\n" },
   });
@@ -93,7 +93,7 @@ test('a program imports the files of /ram before those of /flash', async () => {
   assert.deepEqual(sortie.trim().split(/\r?\n/), ['ram', String(module.length)]);
 });
 
-test('the scripts leave no name to the program of the student', async () => {
+test('the scripts that end well leave no name to the program of the student', async () => {
   const carte = await ouvrirCarteReelle({ fichiers: { '/flash/a.py': 'a' } });
   const repl = carte.brancher();
   await repl.executer('pass'); // the engine names __file__ at its first command
@@ -151,8 +151,9 @@ test('the repair of a folder: the only copies come back, the rest of the work go
 });
 
 // --- a write that does not end ---
-// Each script changes one name of /flash at most: to cut between them is to cut
-// everywhere, but within a write (see the tests without room).
+// After the preparation, each script changes one name of /flash at most: to cut between
+// them is to cut everywhere, but within the write of a piece, which only touches the
+// .steami-tmp.
 
 // Two pieces: prepare, write, write, set the old one aside, install, purge.
 const ETAPES = 6;
@@ -202,7 +203,7 @@ for (let etape = 0; etape <= ETAPES; etape += 1) {
 for (const [chemin, erreur] of [
   ['/flash/main.py', 28],
   ['/flash/lib/m.mpy', 28],
-  ['/flash/lib/m.mpy', 13], // FAT without room for the folder
+  ['/flash/lib/m.mpy', 13],
 ]) {
   test(`no room for ${chemin} (OSError ${erreur}): told, and the old one stays alone`, async () => {
     const carte = await ouvrirCarteReelle({ fichiers: { [chemin]: ANCIEN } });

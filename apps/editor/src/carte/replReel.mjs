@@ -2,7 +2,9 @@
 // in its npm package. Its raw REPL and its Python are those of the board; what differs:
 // - raw paste is refused, as an older firmware does: the engine would wait for a keyboard;
 // - /flash is not FAT: the case of the names counts. A rename over a file that exists is
-//   refused, for the scripts must never count on it;
+//   refused, where the board replaces it: the scripts must never count on it;
+// - there is much more memory, and sys.path has neither /flash nor /flash/lib;
+// - an unplugged board keeps its variables and /ram;
 // - there is no VfsLfs2: /ram is a plain folder, so its mounting is not run;
 // - a program cannot be interrupted.
 import { loadMicroPython } from '@micropython/micropython-webassembly-pyscript';
@@ -14,8 +16,10 @@ const CTRL_E = 5;
 const REFUS_RAW_PASTE = [0x52, 0];
 
 // What the engine does in its own way, put back as on the board: the numbers of the
-// errors (Emscripten has its own) and binascii, which is in Python here and wants bytes.
-// plein: once set, a write fails with this number after half of its bytes.
+// errors that the scripts can meet (Emscripten has its own) and binascii, which is in
+// Python here and wants bytes.
+// plein: once set, no room. 28: a write fails after half of its bytes; 13: the file cannot
+// be made, as FAT says when the folder has no room for its name.
 const PREPARATION = `def _preparer_essai():
     import binascii, builtins, os
     def comme_la_carte(f):
@@ -23,9 +27,9 @@ const PREPARATION = `def _preparer_essai():
             try:
                 return f(*a)
             except OSError as e:
-                raise OSError({44: 2, 20: 17}.get(e.errno, e.errno))
+                raise OSError({44: 2, 20: 17, 31: 21}.get(e.errno, e.errno))
         return g
-    for nom in ('ilistdir', 'mkdir', 'remove', 'rename', 'stat'):
+    for nom in ('ilistdir', 'listdir', 'mkdir', 'remove', 'rename', 'stat'):
         setattr(os, nom, comme_la_carte(getattr(os, nom)))
     rename = os.rename
     def rename_strict(a, b):
@@ -51,6 +55,8 @@ const PREPARATION = `def _preparer_essai():
             return self.f.write(octets)
     ouvrir = comme_la_carte(open)
     def open_essai(chemin, mode='r'):
+        if os.plein == 13 and mode[0] != 'r':
+            raise OSError(13)
         f = ouvrir(chemin, mode)
         return f if mode[0] == 'r' else Fichier(f)
     os.plein = 0
@@ -144,7 +150,7 @@ export async function ouvrirCarteReelle({ fichiers = {} } = {}) {
       }
       return trouve;
     },
-    // erreur: the number of the OSError (28: no room, 13: what FAT says), 0 for none.
+    // erreur: the number of the OSError (28 or 13, see plein above), 0 for none.
     remplir(erreur = 28) {
       mp.runPython(`import os\nos.plein = ${erreur}\ndel os`);
     },
