@@ -175,6 +175,58 @@ test('a running program goes on while the console is hidden, and Arrêter stops 
   await expect(sortie(page)).not.toContainText('tour');
 });
 
+test('Essayer says when main.py is empty, or the project too big, before any exchange', async ({
+  page,
+}) => {
+  await installerFausseCarte(page);
+  await ouvrir(page);
+  await ecrire(page, '');
+  await bouton(page, 'Essayer').click();
+  await expect(page.getByText(TEXTES.mainVide)).toBeVisible();
+
+  const fichiers = [
+    { nom: 'main.py', contenu: "print('x')" },
+    { nom: 'donnees.csv', contenu: 'x'.repeat(33_000) },
+  ];
+  await page.goto(`/?2#${await encoderPartage({ nom: 'Gros', fichiers })}`);
+  await choisirCarte(page);
+  await bouton(page, 'Essayer').click();
+  await expect(page.getByText(TEXTES.essaiTropGros(32))).toBeVisible();
+  expect((await journal(page)).connexions).toBe(0);
+});
+
+test('the Reset button pressed while a program runs is told, Arrêter still works', async ({
+  page,
+}) => {
+  await installerFausseCarte(page);
+  await ouvrir(page);
+  await ecrire(page, "while True: print('tour')");
+  await bouton(page, 'Essayer').click();
+  await expect(pastille(page)).toHaveText('Programme en cours');
+  // A reset older than the run is forgotten.
+  await page.waitForTimeout(1500);
+  await expect(page.getByText(TEXTES.resetDetecte)).toHaveCount(0);
+  await page.evaluate(() => window.__carte.appuyerReset());
+  await expect(page.getByText(TEXTES.resetDetecte)).toBeVisible();
+  await expect(pastille(page)).toHaveText('Programme en cours');
+  await bouton(page, 'Arrêter').click();
+  await expect(page.getByText('Programme arrêté.')).toBeVisible();
+});
+
+test('the Reset button is told too after MicroPython was installed from the page', async ({
+  page,
+}) => {
+  await installerFausseCarte(page, { version: 'v0.1.0' });
+  await ouvrir(page);
+  await ecrire(page, "while True: print('tour')");
+  await bouton(page, 'Essayer').click();
+  await page.getByRole('button', { name: /^Installer MicroPython/ }).click();
+  await expect(pastille(page)).toHaveText('Programme en cours');
+  await page.waitForTimeout(1500);
+  await page.evaluate(() => window.__carte.appuyerReset());
+  await expect(page.getByText(TEXTES.resetDetecte)).toBeVisible();
+});
+
 test('a short confirmation closes after its delay while a program prints', async ({
   context,
   page,

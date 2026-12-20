@@ -239,8 +239,21 @@ test('nothing is sent without a board, or during a program', async () => {
   session.retenir({ etape: 'programme' });
   assert.equal(await saisie.envoyerLigne('x'), false);
   await saisie.interrompre();
-  await saisie.redemarrer();
   assert.deepEqual([...ecrits, ...repl.journal], []);
+});
+
+test('Ctrl-D while a program runs stops it, then restarts the board', async () => {
+  const { repl, saisie, session } = preparer({ sortie: 'tour\r\n' });
+  const premier = saisie.redemarrer();
+  await jusqua(() => repl.journal.includes('redemarrer'));
+  const second = saisie.redemarrer();
+  await jusqua(() => repl.journal.filter((e) => e === 'redemarrer').length === 2);
+  await premier;
+  assert.equal(session.etat.etape, 'programme');
+  assert.equal(session.etat.message, TEXTES.carteRedemarre);
+  assert.equal(await arreterEssai(session, { delai: 0 }), true);
+  await second;
+  assert.equal(session.etat.message, 'Programme arrêté.');
 });
 
 test('another action ends the typing: its exchanges never reach the console', async () => {
