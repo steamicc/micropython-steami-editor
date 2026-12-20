@@ -5,6 +5,7 @@ import { ErreurLecteur } from '@steamicc/board-connection/carte-logique';
 import { FICHIER_PRINCIPAL } from '../projet/projet.mjs';
 import { TEXTES } from '../textes/fr.mjs';
 import { lireEnvoi, retenirEnvoi } from './envoisConnus.mjs';
+import { listeAncienne } from './passages.mjs';
 import { ID_EDITEUR } from './essai.mjs';
 import { empreinte } from './firmware.mjs';
 import { redemarrerEtSuivre } from './suivi.mjs';
@@ -199,7 +200,7 @@ export async function envoyerSurCarte(projet, dependances) {
         changer({
           message: noms.length ? TEXTES.envoiTermine : TEXTES.carteRedemarre,
           programmeParti: true,
-          flash: flash && { ...flash, aJour: false },
+          flash: listeAncienne(flash),
         });
         suite = await redemarrerEtSuivre({ repl, carte, session, jeton });
         return suite !== 'muet';

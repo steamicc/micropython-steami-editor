@@ -109,7 +109,6 @@ export async function lancerTache(
       debut: { tache: { type, programme: false }, vider },
       surDebut(j) {
         jeton = j;
-        if (projet) session.retenir({ projet: { id: projet.id, nom: projet.nom } });
       },
     },
     sansAttente(avec),

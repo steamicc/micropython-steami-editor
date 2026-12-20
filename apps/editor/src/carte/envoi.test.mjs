@@ -64,7 +64,6 @@ test('sent: the output of the program restarted is followed until its end', asyn
   assert.equal(journal.texte, 'bonjour\n');
   assert.equal(session.etat.etape, 'fini');
   assert.equal(session.etat.message, 'Programme terminé.');
-  assert.deepEqual(session.etat.projet, { id: 'p1', nom: 'Distance' });
 });
 
 test('a Python error of the program sent is shown as one', async () => {

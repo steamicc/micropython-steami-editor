@@ -36,6 +36,12 @@ import { libererEditeur } from './occupation.mjs';
 import { creerSuiviCarte, relireConnexion, suivreConnexion } from './radio.mjs';
 import { etatNavigateur } from './navigateur.mjs';
 import { creerSaisie, nettoyer } from './saisie.mjs';
+import {
+  effacerErreurs,
+  oublierCarte,
+  oublierMessages as finirMessages,
+  oublierProgramme,
+} from './passages.mjs';
 import { surveillerReset } from './reset.mjs';
 
 const courbes = creerCourbes();
@@ -82,7 +88,7 @@ const nouveauRepl = () => {
 const dependances = dependancesEssai({
   carte: carteVerifiee(carte, {
     sha256: FIRMWARE.sha256,
-    avantFlash: () => session.retenir({ flash: null, boucle: false, repriseRatee: false }),
+    avantFlash: () => oublierProgramme(session),
     surCoupure: () => session.retenir({ installationCoupee: true }),
   }),
   session,
@@ -95,21 +101,6 @@ const dependances = dependancesEssai({
 });
 
 const saisie = creerSaisie({ carte, session, journal, creerRepl: nouveauRepl });
-
-// A board connected again, or changed by « Préparer les cartes »: its state is
-// unknown, the next run starts from a reset with a new REPL. The messages of
-// the last run are over, and so is « Continuer sans mettre à jour » (another
-// board, maybe).
-function oublierCarte() {
-  session.oublierRepl();
-  session.retenir({
-    programmeLance: true,
-    installationReportee: false,
-    message: null,
-    erreur: null,
-    remis: null,
-  });
-}
 
 // The files of the board (fichiersCarte.mjs).
 const ACTIONS_FICHIERS = Object.freeze({
@@ -181,7 +172,7 @@ export function useCarte() {
     const etats = { etatCarte: carte.etat, etatSession: session.etat };
     if (carte.etat.connectee || carteOccupee(etats)) return;
     // A new connection restarts the board.
-    oublierCarte();
+    oublierCarte(session);
     await carte.connecter(ID_EDITEUR, URLS.dapjs);
     suivreConnexion(suivi, carte);
   }, []);
@@ -210,11 +201,11 @@ export function useCarte() {
   // Before a run in the simulator: what the last action on the board said is over.
   const oublierMessages = useCallback(() => {
     if (sessionOccupee(session.etat) || peutArreterEssai(session)) return;
-    session.retenir({ message: null, erreur: null, remis: null });
+    finirMessages(session);
   }, []);
   const effacerConsole = useCallback(() => {
     journal.vider();
-    session.retenir({ traceback: null, traceConsole: null });
+    effacerErreurs(session);
   }, []);
 
   // The line typed in the console, and the ones before it.
@@ -286,7 +277,7 @@ export const libererPourPreparation = () =>
 // « Continuer sans mettre à jour » are over, and the DAPLink and the radio are
 // read again (radio.mjs).
 export function carteChangee() {
-  if (!sessionOccupee(session.etat)) oublierCarte();
+  if (!sessionOccupee(session.etat)) oublierCarte(session);
   return relireConnexion(suivi, carte);
 }
 
