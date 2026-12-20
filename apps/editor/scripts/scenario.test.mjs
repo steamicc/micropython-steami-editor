@@ -1,0 +1,180 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { cleDe, jouer } from './scenario.mjs';
+
+// A banc whose program is played by the test: ecrire() prints, finir() ends it.
+function fauxBanc() {
+  const appuis = [];
+  const reglages = {};
+  let led = { rouge: false, vert: false, bleu: false };
+  let image = new Uint8Array(4);
+  let nouvelle = null;
+  const banc = {
+    texte: '',
+    messages: [],
+    appuis,
+    reglages,
+    page: {
+      appuyer: (nom) => appuis.push(`+${nom}`),
+      relacher: (nom) => appuis.push(`-${nom}`),
+      regler: (capteur, valeur) => (reglages[capteur] = valeur),
+      lireLed: () => led,
+      lireImage() {
+        const lue = nouvelle;
+        nouvelle = null;
+        return lue;
+      },
+    },
+    ecrire: (texte) => (banc.texte += texte),
+    allumer: (couleurs) => (led = { rouge: false, vert: false, bleu: false, ...couleurs }),
+    peindre(octet) {
+      image = image.map(() => octet);
+      nouvelle = image.slice();
+    },
+    finir: (raison = 'normale') => banc.messages.push({ type: 'fin', raison }),
+  };
+  return banc;
+}
+
+const plusTard = (ms, faire) => setTimeout(faire, ms);
+
+test('a step has one known key, and may have a delay', () => {
+  assert.equal(cleDe({ texte: 'a', delai: 10 }), 'texte');
+  assert.throws(() => cleDe({ texte: 'a', led: 'rouge' }), /one of/);
+  assert.throws(() => cleDe({ voir: 'a' }), /one of/);
+  assert.throws(() => cleDe({}), /one of/);
+  assert.throws(() => cleDe({ texte: 'a', jusqua: 'b' }), /one of/);
+  assert.throws(() => cleDe({ ecran: 'noir' }), /change or fige/);
+  assert.throws(() => cleDe({ repeter: '(UP)' }), /needs jusqua/);
+  assert.equal(cleDe({ repeter: '(UP)', jusqua: 'b', remplacer: {} }), 'repeter');
+});
+
+test('texts are found in order, each after the previous one', async () => {
+  const banc = fauxBanc();
+  banc.ecrire('pret\n');
+  plusTard(30, () => banc.ecrire('valeur 1\nvaleur 2\n'));
+  assert.equal(
+    await jouer(banc, [{ texte: 'pret' }, { texte: 'valeur 1' }, { texte: 'valeur 2' }]),
+    null,
+  );
+  assert.match(
+    await jouer(banc, [{ texte: 'valeur 2' }, { texte: 'valeur 1', delai: 60 }]),
+    /^step 2 \{"texte":"valeur 1","delai":60\}: not seen in 60 ms$/,
+  );
+});
+
+test('buttons are pressed, held and released; sensors are set', async () => {
+  const banc = fauxBanc();
+  const etapes = [
+    { appuyer: 'A' },
+    { tenir: 'B' },
+    { regler: { temperature: 30, humidite: 80 } },
+    { relacher: 'B' },
+  ];
+  assert.equal(await jouer(banc, etapes), null);
+  assert.deepEqual(banc.appuis, ['+A', '-A', '+B', '-B']);
+  assert.deepEqual(banc.reglages, { temperature: 30, humidite: 80 });
+});
+
+test('the LED and the screen are waited for', async () => {
+  const banc = fauxBanc();
+  plusTard(30, () => banc.allumer({ rouge: true }));
+  plusTard(30, () => banc.peindre(3));
+  assert.equal(await jouer(banc, [{ led: 'rouge' }, { ecran: 'change' }]), null);
+  assert.match(await jouer(banc, [{ led: 'verte', delai: 40 }]), /the LED is rouge after 40 ms/);
+
+  // A second { ecran } step needs another image than the first one.
+  const autre = fauxBanc();
+  autre.peindre(3);
+  plusTard(30, () => autre.peindre(3));
+  assert.match(
+    await jouer(autre, [{ ecran: 'change' }, { ecran: 'change', delai: 80 }]),
+    /^step 2 .*did not change in 80 ms/,
+  );
+  plusTard(30, () => autre.peindre(5));
+  assert.equal(await jouer(autre, [{ ecran: 'change' }]), null);
+});
+
+test('a screen that stops changing is waited for', async () => {
+  const banc = fauxBanc();
+  let octet = 0;
+  const animation = setInterval(() => banc.peindre(++octet), 50);
+  setTimeout(() => clearInterval(animation), 300);
+  const debut = Date.now();
+  assert.equal(await jouer(banc, [{ ecran: 'fige' }]), null);
+  assert.ok(Date.now() - debut >= 1200, 'one second after the last image (at 250 ms)');
+  // { ecran: 'change' } after it needs another image than the frozen one.
+  assert.match(await jouer(banc, [{ ecran: 'fige' }, { ecran: 'change', delai: 60 }]), /step 2/);
+
+  const anime = fauxBanc();
+  const toujours = setInterval(() => anime.peindre(++octet % 250), 50);
+  try {
+    assert.match(
+      await jouer(anime, [{ ecran: 'fige', delai: 1500 }]),
+      /the screen still changes after 1500 ms/,
+    );
+  } finally {
+    clearInterval(toujours);
+  }
+});
+
+test('buttons read in the console are pressed again, or others instead', async () => {
+  const banc = fauxBanc();
+  banc.ecrire('Séquence :\n  UP\n  LEFT\n');
+  plusTard(30, () => banc.ecrire('À répéter :\n'));
+  const etape = { repeter: '  (\\w+)\n', jusqua: 'À répéter' };
+  assert.equal(await jouer(banc, [{ texte: 'Séquence' }, etape]), null);
+  assert.deepEqual(banc.appuis, ['+UP', '-UP', '+LEFT', '-LEFT']);
+
+  // A wrong answer stops at the first button replaced.
+  const faux = fauxBanc();
+  faux.ecrire('Séquence :\n  LEFT\n  UP\n  UP\nÀ répéter :\n');
+  assert.equal(await jouer(faux, [{ ...etape, remplacer: { UP: 'DOWN' } }]), null);
+  assert.deepEqual(faux.appuis, ['+LEFT', '-LEFT', '+DOWN', '-DOWN']);
+
+  // With reponse, each press waits for the reaction of the program.
+  const lent = fauxBanc();
+  lent.ecrire('  UP\n  UP\nÀ répéter :\n');
+  lent.page.relacher = (nom) => {
+    lent.appuis.push(`-${nom}`);
+    plusTard(150, () => lent.ecrire(`Appui : ${nom}\n`));
+  };
+  const avecReponse = { ...etape, reponse: 'Appui :' };
+  const presses = [];
+  lent.page.appuyer = () => presses.push(lent.texte.match(/Appui/g)?.length ?? 0);
+  assert.equal(await jouer(lent, [avecReponse]), null);
+  assert.deepEqual(presses, [0, 1], 'the second press after the reaction to the first');
+  assert.equal(lent.texte.match(/Appui/g).length, 2);
+  const muet = fauxBanc();
+  muet.ecrire('  UP\nÀ répéter :\n');
+  assert.match(
+    await jouer(muet, [{ ...avecReponse, delai: 50 }]),
+    /Appui : not seen 50 ms after press 1/,
+  );
+
+  // The text is read after the previous step only.
+  const deja = fauxBanc();
+  deja.ecrire('  UP\nÀ répéter :\n');
+  assert.match(
+    await jouer(deja, [{ texte: 'À répéter' }, { ...etape, delai: 40 }]),
+    /À répéter not seen in 40 ms/,
+  );
+  const vide = fauxBanc();
+  vide.ecrire('À répéter\n');
+  assert.match(await jouer(vide, [etape]), /no button in the console/);
+});
+
+test('the end of the program: by itself, without error', async () => {
+  const banc = fauxBanc();
+  plusTard(30, () => banc.finir());
+  assert.equal(await jouer(banc, [{ fin: true }]), null);
+  const erreur = fauxBanc();
+  erreur.finir('erreur');
+  assert.match(await jouer(erreur, [{ fin: true }]), /ended: erreur/);
+  assert.match(await jouer(fauxBanc(), [{ fin: true, delai: 30 }]), /still runs after 30 ms/);
+});
+
+test('a wrong step is refused before anything is done', async () => {
+  const banc = fauxBanc();
+  await assert.rejects(jouer(banc, [{ appuyer: 'A' }, { voir: 'x' }]), /one of/);
+});
