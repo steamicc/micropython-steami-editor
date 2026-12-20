@@ -113,25 +113,48 @@ test('supprimer: 204 is success, the token goes in Authorization', async () => {
   );
 });
 
-test('one retry after a wait on 503 and on 429 trop-a-la-fois, and no more', async () => {
-  const attentes = [];
-  const attendre = async (ms) => attentes.push(ms);
-  let f = faux(reponse(503, { erreur: 'comptage' }), reponse(201));
-  assert.deepEqual(await client(f, { attendre }).ranger(ID, OCTETS, EMPREINTE), { creee: true });
-  assert.equal(f.appels.length, 2);
-  assert.deepEqual(attentes, [1000]);
+test('a busy service is asked again up to four times, later and later', async () => {
+  for (const [statut, erreur, echec] of [
+    [429, 'trop-a-la-fois', 'trop'],
+    [503, 'occupe', 'panne'],
+    [503, 'comptage', 'panne'],
+  ]) {
+    const attentes = [];
+    const options = { attendre: async (ms) => attentes.push(ms), hasard: () => 0.5 };
+    let f = faux(() => reponse(statut, { erreur }));
+    await assert.rejects(client(f, options).lire(ID), code(echec), erreur);
+    assert.equal(f.appels.length, 5, erreur);
+    assert.deepEqual(attentes, [1000, 2000, 4000, 6000], erreur);
 
-  f = faux(reponse(429, { erreur: 'trop-a-la-fois' }), reponse(200, { corps: OCTETS }));
-  assert.equal((await client(f, { attendre }).lire(ID)).byteLength, 3);
-  assert.equal(f.appels.length, 2);
+    // Success at the last attempt.
+    const refus = Array.from({ length: 4 }, () => reponse(statut, { erreur }));
+    f = faux(...refus, reponse(201));
+    assert.deepEqual(await client(f, options).ranger(ID, OCTETS, EMPREINTE), { creee: true });
+    assert.equal(f.appels.length, 5, erreur);
+  }
+});
 
-  f = faux(reponse(503, { erreur: 'occupe' }));
-  await assert.rejects(client(f, { attendre }).lire(ID), code('panne'));
-  assert.equal(f.appels.length, 2);
+test('the waits are drawn at random, so that a class does not come back all at once', async () => {
+  const attentesPour = async (hasard) => {
+    const attentes = [];
+    const f = faux(() => reponse(429, { erreur: 'trop-a-la-fois' }));
+    const options = { attendre: async (ms) => attentes.push(ms), hasard };
+    await assert.rejects(client(f, options).lire(ID), code('trop'));
+    return attentes;
+  };
+  assert.deepEqual(await attentesPour(() => 0), [500, 1000, 2000, 3000]);
+  assert.deepEqual(await attentesPour(() => 1), [1500, 3000, 6000, 9000]);
+});
 
-  // A fresh answer each time: a body can be read once.
-  f = faux(() => reponse(429, { erreur: 'trop-a-la-fois' }));
-  await assert.rejects(client(f, { attendre }).lire(ID), code('trop'));
+test('a service out of order is asked again once only', async () => {
+  for (const corps of [{ erreur: 'indisponible' }, {}, { corps: '<html>' }]) {
+    const f = faux(() => reponse(503, corps));
+    await assert.rejects(client(f).lire(ID), code('panne'));
+    assert.equal(f.appels.length, 2);
+  }
+  // Busy first, then out of order: no more attempts than that.
+  const f = faux(reponse(503, { erreur: 'occupe' }), reponse(503, { erreur: 'indisponible' }));
+  await assert.rejects(client(f).lire(ID), code('panne'));
   assert.equal(f.appels.length, 2);
 });
 

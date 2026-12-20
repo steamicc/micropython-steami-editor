@@ -6,7 +6,12 @@
 // called unreadable because a page of another server answered 200.
 
 const TAILLE_MAX_COPIE = 1048576;
-const REPRISE = 1000;
+// Waits before asking a busy service again (ms), each drawn between half and one and a
+// half times the value: a whole class that opens the same link must not come back all
+// at once. Measured on the service: it serves about 12 readings per second.
+const REPRISES = [1000, 2000, 4000, 6000];
+// The service works, but has too much to do, or is still waking up.
+const OCCUPE = ['trop-a-la-fois', 'occupe', 'comptage'];
 
 export class ErreurService extends Error {
   // code: 'reseau' | 'panne' | 'plein' | 'trop' | 'introuvable' | 'supprimee' | 'annule'
@@ -39,8 +44,9 @@ export function creerClient({
   adresse,
   fetch: appeler = globalThis.fetch,
   delai = 15000,
-  // Waits before the single retry; injectable so that tests do not wait.
+  // Waits before a retry; injectable so that tests do not wait.
   attendre = pause,
+  hasard = Math.random,
 } = {}) {
   const base = String(adresse ?? '').replace(/\/+$/, '');
 
@@ -71,7 +77,7 @@ export function creerClient({
         return { statut, octets: lu };
       }
       let erreur = null;
-      if (statut === 429) {
+      if (statut === 429 || statut === 503) {
         // Only a body that is not JSON is ignored: an abort or a timeout while
         // reading must reach the caller (annule, reseau).
         const texte = await reponse.text();
@@ -95,15 +101,15 @@ export function creerClient({
     }
   }
 
-  // Runs the request, once more after a short wait if the service asks to come
-  // back shortly (503, or 429 `trop-a-la-fois`). Never more than twice.
+  // Runs the request, then again while the service says that it is busy, as many times
+  // as REPRISES. Any other 503 (store out of order) is worth one retry only.
   async function demander(methode, id, options) {
     let resultat = await essayer(methode, id, options);
-    if (
-      resultat.statut === 503 ||
-      (resultat.statut === 429 && resultat.erreur === 'trop-a-la-fois')
-    ) {
-      await attendre(REPRISE, options.signal);
+    for (const [n, attente] of REPRISES.entries()) {
+      const { statut, erreur } = resultat;
+      const occupe = (statut === 429 || statut === 503) && OCCUPE.includes(erreur);
+      if (!occupe && !(statut === 503 && n === 0)) break;
+      await attendre(attente * (0.5 + hasard()), options.signal);
       if (options.signal?.aborted) throw new ErreurService('annule');
       resultat = await essayer(methode, id, options);
     }
