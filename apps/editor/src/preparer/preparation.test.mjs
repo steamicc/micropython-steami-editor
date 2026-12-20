@@ -680,7 +680,7 @@ test('a message of the connection names the button of this screen, never « Essa
   assert.equal(messageConnexion(null, 'X'), null);
 });
 
-test('« Laisser telle quelle »: the lines show what the summary knows, never « à vérifier » (V1c test)', async () => {
+test('« Laisser telle quelle »: the lines say what was so at its preparation (V1c test)', async () => {
   const serie = creerSerie(stockage());
   serie.carteBranchee(STEAMI);
   serie.noterResultat(STEAMI, {
@@ -693,9 +693,9 @@ test('« Laisser telle quelle »: the lines show what the summary knows, never �
   const derniere = p.vues.at(-1);
   assert.equal(derniere.resultat, 'deja-preparee');
   assert.deepEqual(derniere.lignes, {
-    daplink: { etat: 'a-jour', version: '2026-11-29.5' },
-    pile: { etat: 'a-jour', version: '1.20.0' },
-    micropython: { etat: 'a-jour', version: 'v0.75.0' },
+    daplink: { etat: 'retenu', version: '2026-11-29.5' },
+    pile: { etat: 'retenu', version: '1.20.0' },
+    micropython: { etat: 'retenu', version: 'v0.75.0' },
   });
 });
 

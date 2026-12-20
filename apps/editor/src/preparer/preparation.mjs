@@ -203,10 +203,11 @@ async function preparerUne(numero, deps) {
       : null;
   if (deja) changer({ deja });
   if (serie.carteBranchee(numero) === 'deja-preparee') {
-    // What the summary knows of it (« prête »), rather than lines « à vérifier ».
+    // What the summary knows of it (« prête »), rather than lines « à vérifier ». The
+    // board is not read again: it may have changed since (MicroPython erased).
     const lignes = {};
     for (const nom of ['daplink', 'pile', 'micropython']) {
-      lignes[nom] = { etat: 'a-jour', version: ancienne?.apres?.[nom] ?? null };
+      lignes[nom] = { etat: 'retenu', version: ancienne?.apres?.[nom] ?? null };
     }
     changer({ etape: 'question', lignes });
     if ((await demander('deja-preparee', { numeroSerie: numero })) !== 'recommencer') {

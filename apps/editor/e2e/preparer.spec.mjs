@@ -61,9 +61,11 @@ test('a board up to date: ready without any flash, in the summary', async ({ pag
   await expect(page.getByText(`La carte ${STEAMI} est déjà préparée`)).toBeVisible();
   await bouton(page, 'Laisser telle quelle').click();
   await expect(resultat(page)).toContainText('déjà préparée');
-  // The lines say what the summary knows (V1c test), never « à vérifier ».
+  // The lines say what was so at its preparation: the board is not read again.
   await expect(page.locator('.lignes-preparation')).not.toContainText('à vérifier');
-  await expect(page.locator('[data-ligne="pile"]')).toContainText('à jour (1.20.0)');
+  await expect(page.locator('[data-ligne="pile"]')).toContainText(
+    'à jour lors de la préparation (1.20.0)',
+  );
   expect((await journal(page)).flashs).toHaveLength(0);
 
   // « Nouvelle série », confirmed, empties the summary.
