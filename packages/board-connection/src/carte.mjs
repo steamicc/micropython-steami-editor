@@ -59,6 +59,9 @@ export const PAUSE_LECTURE_MS = 5;
 // for 8 -> 255 »).
 export const PAQUET_SERIE = 62;
 
+// Commande vendeur du DAPLink qui ferme son flux d'écriture (ID_DAP_MSD_Close).
+const COMMANDE_FERMER_FLUX = 0x8b;
+
 // Commande vendeur du DAPLink STeaMi qui renvoie sa version.
 const COMMANDE_VERSION = 0x9f;
 
@@ -97,6 +100,8 @@ let file = Promise.resolve();
 // Rejetée quand la connexion est perdue ou fermée (voir executerSansAttendre).
 let perte = null;
 let flashEnCours = false;
+// Un paquet du flash en cours est parti (flasherFlux).
+let envoiCommence = false;
 // Appareil de la dernière connexion perdue (voir ecouterDeconnexion).
 let appareilPerdu = null;
 let promesseDapjs = null; // partagée : le script n'est injecté qu'une fois
@@ -433,6 +438,7 @@ async function connecter(id, urlDapjs = URL_DAPJS) {
     // DAP.js émet l'avancement du flash (de 0 à 1) après chaque paquet, puis
     // 1 à la fin. Ignoré hors téléversement (progression à null).
     nouvelle.on(window.DAPjs.DAPLink.EVENT_PROGRESS, (progression) => {
+      if (dap === connexion) envoiCommence = true;
       if (dap !== connexion || etat.progression === null) return;
       if (progressionChangee(etat.progression, progression)) changer({ progression });
     });
@@ -459,6 +465,29 @@ async function connecter(id, urlDapjs = URL_DAPJS) {
   }
 }
 
+// Un onglet fermé pendant un flash laisse ouvert le flux d'écriture du DAPLink,
+// qui refuse alors d'en ouvrir un autre (issue #226) : le fermer, puis
+// recommencer une fois. DAP.js donne « Flash error » à l'ouverture comme à la
+// fermeture du flux ; à l'ouverture, aucun octet n'est encore parti. Ne jamais
+// fermer un flux déjà fermé : le DAPLink lève une assertion et pose un
+// ASSERT.TXT sur son volume.
+async function flasherFlux(courant, donnees) {
+  envoiCommence = false;
+  try {
+    await courant.flash(donnees);
+  } catch (err) {
+    if (envoiCommence || err?.message !== 'Flash error' || dap !== courant) throw err;
+    try {
+      // Sa réponse ne compte pas : le flux est fermé même si le programme
+      // coupé est déclaré incomplet.
+      await courant.send(COMMANDE_FERMER_FLUX);
+    } catch {
+      throw err;
+    }
+    await courant.flash(donnees);
+  }
+}
+
 // Téléverse un .bin : chemin commun à televerser et flasherFirmware.
 // Le bouton est bloqué dès l'appel : obtenirDonnees() (le téléchargement du
 // .bin) se fait pendant que la carte est réservée. Si le téléchargement
@@ -466,8 +495,9 @@ async function connecter(id, urlDapjs = URL_DAPJS) {
 // lecture série, puis vide la console (dans cet ordre, pour que rien de
 // l'ancien programme n'y passe), téléverse en suivant la progression, et
 // relance la lecture. Pas de dap.reset() : le DAPLink redémarre déjà la
-// carte à la fin du flash. Jamais de nouvel essai automatique : après un
-// échec, le DAPLink peut être désynchronisé, le lecteur doit le réinitialiser.
+// carte à la fin du flash. Un seul cas de nouvel essai automatique : le flux
+// resté ouvert (flasherFlux). Après un autre échec, le DAPLink peut être
+// désynchronisé, le lecteur doit le réinitialiser.
 // Ne rejette jamais : l'erreur est dans l'état. Renvoie true si le flash a
 // réussi.
 async function flasher(id, obtenirDonnees) {
@@ -486,7 +516,7 @@ async function flasher(id, obtenirDonnees) {
     changer({ programmeActif: null, lignes: [], activite: 0, progression: 0 });
     flashEnCours = true;
     try {
-      await executer(courant, () => courant.flash(donnees));
+      await executer(courant, () => flasherFlux(courant, donnees));
     } finally {
       flashEnCours = false;
     }

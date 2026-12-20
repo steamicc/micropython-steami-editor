@@ -137,6 +137,7 @@ class FauxDAPLink {
     journal.push(`send 0x${code.toString(16)}`);
     return this.commande('send', async () => {
       if (pannes.send) throw new Error(pannes.send);
+      if (code === 0x8b) this.fluxOuvert = false;
       if (code === 2 && donnees?.[0] === 1) this.brochesSwd = true;
       return reponseVersion;
     });
@@ -164,6 +165,7 @@ class FauxDAPLink {
     journal.push('flash');
     this.donneesFlash = donnees;
     return this.commande('flash', async () => {
+      if (this.fluxOuvert) throw new Error('Flash error');
       for (const progression of etapesFlash) this.avancer(progression);
       if (attenteFlash) await retenue(attenteFlash);
       if (pannes.flash) throw new Error(pannes.flash);
@@ -1457,13 +1459,50 @@ test('flash firmware : téléchargement ou flash en échec, message en français
     arrayBuffer: async () => new ArrayBuffer(16),
   }));
   pannes.flash = 'Flash error';
+  etapesFlash = [0.1];
   assert.equal(await carte.flasherFirmware('M', URL_FIRMWARE), false);
   assert.match(carte.etat.erreur, /^Le téléversement a échoué : .*\(Flash error\)$/);
   assert.equal(carte.etat.raison, 'autre');
   assert.equal(carte.etat.connectee, true);
   assert.equal(journal.at(-1), 'serialRead');
-  // Un flash raté n'est pas retenté.
+  // Un flash raté en cours d'envoi n'est pas retenté, et son flux pas fermé.
   assert.equal(compter('flash'), 1);
+  assert.equal(compter('send 0x8b'), 0);
+  pannes = {};
+  await quitter(t, desabonner);
+});
+
+test('flash : un flux resté ouvert est fermé, puis le flash recommence une fois', async (t) => {
+  const desabonner = await demarrer(t);
+  derniere.fluxOuvert = true;
+  journal = [];
+  assert.equal(await carte.flasherDonnees('A', new ArrayBuffer(16)), true);
+  assert.deepEqual(sansLectures(), ['flash', 'send 0x8b', 'flash']);
+  assert.equal(carte.etat.erreur, null);
+  assert.deepEqual(derniere.chevauchements, []);
+
+  // Sans flux ouvert, la commande qui le ferme ne part jamais.
+  journal = [];
+  assert.equal(await carte.flasherDonnees('A', new ArrayBuffer(16)), true);
+  assert.deepEqual(sansLectures(), ['flash']);
+
+  // Toujours refusé après la fermeture : un seul nouvel essai.
+  pannes.flash = 'Flash error';
+  journal = [];
+  assert.equal(await carte.flasherDonnees('A', new ArrayBuffer(16)), false);
+  assert.deepEqual(sansLectures(), ['flash', 'send 0x8b', 'flash']);
+  assert.match(carte.etat.erreur, /\(Flash error\)$/);
+
+  // La fermeture échoue, ou l'erreur n'est pas un refus : l'erreur d'origine.
+  pannes = { flash: 'Flash error', send: 'Bad response for 139 -> 0' };
+  journal = [];
+  assert.equal(await carte.flasherDonnees('A', new ArrayBuffer(16)), false);
+  assert.deepEqual(sansLectures(), ['flash', 'send 0x8b']);
+  assert.match(carte.etat.erreur, /\(Flash error\)$/);
+  pannes = { flash: 'Bad response for 138 -> 0' };
+  journal = [];
+  assert.equal(await carte.flasherDonnees('A', new ArrayBuffer(16)), false);
+  assert.deepEqual(sansLectures(), ['flash']);
   pannes = {};
   await quitter(t, desabonner);
 });
