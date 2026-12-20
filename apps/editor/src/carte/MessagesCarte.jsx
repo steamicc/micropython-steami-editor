@@ -1,7 +1,8 @@
 import { affichageProgression } from '@steamicc/board-connection/carte-logique';
 import { erreurCarteAffichee, messageSession } from '@steamicc/board-connection/deroulement';
 import { TEXTES } from '../textes/fr.mjs';
-import { ID_EDITEUR, adapterTexte, avertissementFirmware } from './essai.mjs';
+import { ID_EDITEUR, adapterTexte } from './essai.mjs';
+import { avertissementFirmware, messagesCarte } from './situation.mjs';
 import { useAvertissementsCarte } from './useCarte.js';
 
 const URL_REGLES_UDEV = 'https://wiki.steami.cc/docs/software/preparer/linux-udev';
@@ -23,14 +24,7 @@ export function MessagesCarte({ etatCarte, etatSession, choisirCarte, onMontrer,
   const { tache } = etatSession;
   const adapter = (texte) => adapterTexte(texte, tache, { choisirCarte });
   const message = TEXTES_REPRISE[etatSession.reprise?.etat] ?? adapter(messageSession(etatSession));
-  // Already shown in the header and above the console: for screen readers only, which
-  // are not told of those.
-  const dejaDit = etatSession.etape === 'programme' && !etatSession.message && !etatSession.reprise;
-  const boucle =
-    etatSession.boucle &&
-    !etatSession.erreur &&
-    !etatSession.reprise &&
-    ['repos', 'fini'].includes(etatSession.etape);
+  const { dejaDit, boucle, installation: installe } = messagesCarte({ etatCarte, etatSession });
   const erreur = adapter(etatSession.erreur);
   // Unplugging a board that has its program is not an error.
   const brute =
@@ -42,7 +36,6 @@ export function MessagesCarte({ etatCarte, etatSession, choisirCarte, onMontrer,
   // DAPLink or radio stack behind (radio.mjs): closed for the connection.
   const avertissements = useAvertissementsCarte();
   const lignes = etatCarte.connectee ? avertissements.lignes : [];
-  const installe = etatSession.etape === 'installation' && etatCarte.occupee;
   const { valeur, texte } = affichageProgression(etatCarte.progression);
   const citeFichiers = [message, erreur, erreurCarte].some((t) => t?.includes(CITE_FICHIERS));
   const chemin = (libelle, montrer) => (

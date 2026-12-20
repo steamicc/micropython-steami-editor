@@ -1,15 +1,7 @@
 // The board is shared by the editor and « Préparer les cartes » (#preparer):
 // one of them at a time. Without DOM nor WebUSB: useCarte.js wires the session
 // and the follow-up of the board (radio.mjs) to it.
-import { carteOccupee, programmeTourne } from './essai.mjs';
-
-const CARTE_LIBRE = Object.freeze({ occupee: false });
-
-// The editor holds the board: a run being prepared, a question, files on their
-// way (Envoyer, the files of the board), a line typed in the console. A program
-// that runs is not counted: it can be stopped.
-export const sessionOccupee = (etatSession) =>
-  carteOccupee({ etatCarte: CARTE_LIBRE, etatSession });
+import { programmeTourne, sessionOccupee } from './situation.mjs';
 
 // The first Essayer or Envoyer of the connection reads the radio (radio.mjs).
 export const radioEnLecture = (etatSuivi) =>

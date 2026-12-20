@@ -18,17 +18,19 @@ import {
   ID_EDITEUR,
   adapterTexte,
   arreterEssai,
-  avertissementFirmware,
-  carteOccupee,
   deconnecterCarte,
   dependancesEssai,
   essayerProjet,
-  etatBoutons,
   partiesDuProjet,
-  peutArreterEssai,
   replSuivi,
-  statutBandeau,
 } from './essai.mjs';
+import {
+  avertissementFirmware,
+  carteOccupee,
+  etatBoutons,
+  peutArreterEssai,
+  statutBandeau,
+} from './situation.mjs';
 import { TEXTES } from '../textes/fr.mjs';
 import { COMMANDE_RADIO } from '@steamicc/board-connection/radio-repl';
 import { creerSuiviCarte } from './radio.mjs';

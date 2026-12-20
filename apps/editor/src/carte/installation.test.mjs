@@ -8,15 +8,8 @@ import { TEXTE_FLASH_PLEINE } from '@steamicc/board-connection/repl';
 import { TEXTES } from '../textes/fr.mjs';
 import { FORMAT_BIBLIOTHEQUES, creerBibliotheques } from './bibliotheques.mjs';
 import { envoyerSurCarte } from './envoi.mjs';
-import {
-  arreterEssai,
-  carteOccupee,
-  essayerProjet,
-  peutArreterEssai,
-  programmeTourne,
-  signalerPerte,
-  statutBandeau,
-} from './essai.mjs';
+import { arreterEssai, essayerProjet, signalerPerte } from './essai.mjs';
+import { carteOccupee, peutArreterEssai, programmeTourne, statutBandeau } from './situation.mjs';
 import { BANNIERE, differee, jusqua, preparerCarte } from './fauxFlash.mjs';
 import { empreinte } from './firmware.mjs';
 

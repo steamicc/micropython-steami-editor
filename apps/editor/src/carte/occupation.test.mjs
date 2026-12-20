@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { SESSION_INITIALE } from '@steamicc/board-connection/deroulement';
-import { libererEditeur, radioEnLecture, sessionOccupee } from './occupation.mjs';
+import { libererEditeur, radioEnLecture } from './occupation.mjs';
+import { sessionOccupee } from './situation.mjs';
 
 // A store as the session and the follow-up of the board: etat, abonner.
 function magasin(etat) {

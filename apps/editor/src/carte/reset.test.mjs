@@ -73,6 +73,21 @@ test('reset : rien n’est lu sans programme, ni après sa fin ou sans carte', a
   arreter();
 });
 
+test('reset : rien n’est lu avant l’étape « programme » : bibliothèques, puis fichiers d’Essayer', async () => {
+  const { session, journal, avancer, arreter } = preparer();
+  const jeton = session.commencer('editeur');
+  for (const etape of ['dependances', 'fichiers']) {
+    session.changer(jeton, { etape });
+    await avancer();
+    assert.deepEqual(journal, [], etape);
+  }
+  // The program itself starts: followed from now on.
+  session.changer(jeton, { etape: 'programme' });
+  await avancer();
+  assert.deepEqual(journal, ['lire']);
+  arreter();
+});
+
 test('reset : une lecture impossible (null) n’est pas un reset', async () => {
   const { session, avancer, lancer, arreter } = preparer([null, null, null]);
   await lancer();

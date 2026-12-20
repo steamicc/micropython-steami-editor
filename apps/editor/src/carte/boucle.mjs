@@ -4,6 +4,7 @@
 // back.
 import { ErreurLecteur } from '@steamicc/board-connection/carte-logique';
 import { TEXTES } from '../textes/fr.mjs';
+import { essaiTourne, ligneEnRoute } from './situation.mjs';
 
 // What the board says each time (main.c).
 const REDEMARRAGE = /MPY: sync filesystems\r?\nMPY: soft reboot\r?\n/;
@@ -63,14 +64,14 @@ export function surveillerBoucle({ carte, session, attendre = dormir, maintenant
       return;
     }
     // Essayer runs its program in the raw REPL, which never runs main.py.
-    if (session.etat.etape === 'programme' && !session.etat.tache) return;
+    if (essaiTourne(session.etat)) return;
     vus = [...vus, quand].filter((t) => quand - t <= FENETRE_MS).slice(-NOMBRE);
     if (vus.length < NOMBRE || session.etat.boucle) return;
     const { saisie } = session.etat;
     session.retenir({
       boucle: true,
       programmeLance: true,
-      saisie: ['ouverture', 'ecriture'].includes(saisie) ? saisie : null,
+      saisie: ligneEnRoute(session.etat) ? saisie : null,
     });
   });
   return {

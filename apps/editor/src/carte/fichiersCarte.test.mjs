@@ -12,7 +12,8 @@ import {
 } from './fichiersCarte.mjs';
 import { visibles } from './sauvegarde.mjs';
 import { differee, jusqua, preparerCarte } from './fauxFlash.mjs';
-import { arreterEssai, etatBoutons, peutArreterEssai, signalerPerte } from './essai.mjs';
+import { arreterEssai, signalerPerte } from './essai.mjs';
+import { etatBoutons, peutArreterEssai } from './situation.mjs';
 import { depuisFichier, versZip } from '../projet/archive.mjs';
 import { decoderPartage, encoderPartage } from '../projet/partage.mjs';
 import { TEXTES } from '../textes/fr.mjs';

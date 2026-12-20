@@ -4,7 +4,8 @@ import { ATTENTE_FRONT_S } from '../analyseur/script.mjs';
 import { capturer } from './capture.mjs';
 import { listerCarte } from './fichiersCarte.mjs';
 import { differee, jusqua, preparerCarte } from './fauxFlash.mjs';
-import { arreterEssai, peutArreterEssai } from './essai.mjs';
+import { arreterEssai } from './essai.mjs';
+import { peutArreterEssai } from './situation.mjs';
 import { TEXTES } from '../textes/fr.mjs';
 
 const reglages = { broches: ['P1', 'P3'], frequence: 1000, echantillons: 2000 };
