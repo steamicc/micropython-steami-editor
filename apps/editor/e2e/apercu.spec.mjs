@@ -159,7 +159,7 @@ test('opened in a new project, with all its files; the notice goes back to the o
   await expect(page.locator('.apercu')).toHaveCount(0);
   await expect(page.locator('.onglet-code')).toHaveText(exemple.fichiers);
   await expect(onglet(page, TEXTES.ongletFichiers)).toHaveAttribute('aria-selected', 'true');
-  await expect(avis(page)).toContainText(TEXTES.exempleCopie(exemple.titre, 'Mon projet'));
+  await expect(avis(page)).toContainText(TEXTES.exempleCopie('Mon projet'));
   await expect(codeProjet(page)).toHaveAttribute('contenteditable', 'true');
 
   await bouton(page, TEXTES.exempleRevenir('Mon projet')).click();
@@ -192,15 +192,14 @@ test('« Revenir » to the project already shown: the shortcuts still answer', a
   await expect(page.locator('.application')).toBeFocused();
 });
 
-test('opened twice, an example gives two projects', async ({ page }) => {
+test('opened twice, an example gives two projects, the second with a number', async ({ page }) => {
   const { titre } = trouver(MONTRE);
   await ouvrirPage(page);
-  for (let tour = 0; tour < 2; tour += 1) {
+  for (const nom of [titre, `${titre} (2)`]) {
     await choisir(page, MONTRE);
     await bouton(page, TEXTES.exempleOuvrir).click();
     await expect(page.locator('.apercu')).toHaveCount(0);
-    await expect(nomProjet(page)).toHaveText(titre);
-    // The second time, the name was there already: the files come back last.
+    await expect(nomProjet(page)).toHaveText(nom);
     await expect(onglet(page, TEXTES.ongletFichiers)).toHaveAttribute('aria-selected', 'true');
   }
   await nombreDeProjets(page, 3);

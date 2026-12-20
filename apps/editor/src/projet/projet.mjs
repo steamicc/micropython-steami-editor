@@ -36,6 +36,17 @@ export function avecSuffixe(nom, suffixe) {
   return `${base} ${suffixe}`;
 }
 
+// The name, or « <nom> (2) », (3)... when another project has it: two projects opened from
+// the same file would look the same in the list.
+export function nomLibre(nom, pris) {
+  const noms = new Set(pris.map((n) => n.trim()));
+  if (!noms.has(nom.trim())) return nom;
+  const base = nom.trim().replace(/ \(\d{1,3}\)$/, '');
+  let n = 2;
+  while (noms.has(avecSuffixe(base, `(${n})`))) n += 1;
+  return avecSuffixe(base, `(${n})`);
+}
+
 // Within what a share link or an archive can carry.
 export function projetPartageable(projet) {
   return (

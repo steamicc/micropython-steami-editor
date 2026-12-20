@@ -131,6 +131,24 @@ async function choisirFichier(page, fichier) {
   await liste(page).locator('input[type=file]').setInputFiles(fichier);
 }
 
+test('the same file opened again: its project has a number, and the list tells them apart', async ({
+  page,
+}) => {
+  await ouvrirPage(page);
+  const fichier = {
+    name: 'capteurs.py',
+    mimeType: 'text/x-python',
+    buffer: Buffer.from('x = 1\n'),
+  };
+  await choisirFichier(page, fichier);
+  await expect(nomProjet(page)).toHaveText('capteurs');
+  await choisirFichier(page, fichier);
+  await expect(nomProjet(page)).toHaveText('capteurs (2)');
+  await bouton(page, 'Ouvrir').click();
+  await expect(lignes(page).filter({ hasText: 'capteurs (2)' })).toHaveCount(1);
+  await expect(lignes(page).filter({ hasText: 'capteurs' })).toHaveCount(2);
+});
+
 test('opening a .csv adds it to the current project, no new project', async ({ page }) => {
   await ouvrirPage(page);
   await remplacer(page, 'print("reste")');

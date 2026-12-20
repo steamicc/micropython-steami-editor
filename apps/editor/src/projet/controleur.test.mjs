@@ -542,6 +542,34 @@ test('a new project with a name and files never overwrites the current one', asy
   await c.arreter();
 });
 
+test('a name that another project has gets a number; the starter project keeps its own', async () => {
+  const fabrique = new IDBFactory();
+  const { c } = onglet({ fabrique });
+  await c.demarrer();
+  const fichiers = [{ nom: 'main.py', contenu: 'a' }];
+  const noms = [];
+  for (const nom of ['Montre', 'Montre', 'Montre', 'Montre (2)']) {
+    assert.equal(await c.creerEtOuvrir({ nom, fichiers }), 'ok');
+    noms.push(c.getEtat().projet.nom);
+  }
+  assert.deepEqual(noms, ['Montre', 'Montre (2)', 'Montre (3)', 'Montre (4)']);
+  // A rename not saved yet counts, and frees the name it replaces.
+  c.renommerProjet('Boussole');
+  await c.creerEtOuvrir({ nom: 'Boussole', fichiers });
+  assert.equal(c.getEtat().projet.nom, 'Boussole (2)');
+  await c.creerEtOuvrir({ nom: 'Montre (4)', fichiers });
+  assert.equal(c.getEtat().projet.nom, 'Montre (4)');
+  const depart = (await c.creerEtOuvrir(), c.getEtat().projet.nom);
+  await c.creerEtOuvrir();
+  assert.equal(c.getEtat().projet.nom, depart);
+  await c.arreter();
+  // A link too.
+  const { c: d } = onglet({ fabrique });
+  await d.demarrer({ lien: Promise.resolve({ nom: 'Montre', fichiers }) });
+  assert.equal(d.getEtat().projet.nom, 'Montre (5)');
+  await d.arreter();
+});
+
 test('leaving a project in error asks first, and nothing is lost until the student chooses', async () => {
   const fabrique = new IDBFactory();
   const etat = { casse: false };

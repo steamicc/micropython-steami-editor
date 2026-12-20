@@ -35,11 +35,11 @@ export function avertissementBref(exemple, cible) {
 
 // The message after a copy. quitte: the id of the project left; projets: those of
 // the browser. Left without being saved, it may not be one of them.
-export function avisCopie({ nom, quitte, projets, revenir }) {
+export function avisCopie({ quitte, projets, revenir }) {
   const precedent = projets.find((p) => p.id === quitte);
-  if (!precedent) return { texte: TEXTES.exempleCopieSeule(nom), persistant: true };
+  if (!precedent) return { texte: TEXTES.exempleCopieSeule, persistant: true };
   return {
-    texte: TEXTES.exempleCopie(nom, precedent.nom),
+    texte: TEXTES.exempleCopie(precedent.nom),
     action: {
       libelle: TEXTES.exempleRevenir(precedent.nom),
       executer: () => revenir(precedent.id),
