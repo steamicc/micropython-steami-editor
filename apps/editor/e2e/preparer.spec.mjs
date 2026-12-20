@@ -6,6 +6,7 @@ import { expect, test } from '@playwright/test';
 import epinglage from '../epinglage/firmware.json' with { type: 'json' };
 import { TEXTES } from '../src/textes/fr.mjs';
 import { installerFausseCarte } from './fausseCarte.mjs';
+import { permettreCopie, texteColle } from './navigateurs.mjs';
 
 const STEAMI = '0839000012345678';
 const AUTRE_STEAMI = '0839000087654321';
@@ -162,7 +163,7 @@ test('FUS 1.1: set aside, DapLink-EasyFlash; the summary is copied and downloade
   page,
   context,
 }) => {
-  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await permettreCopie(context);
   await ouvrir(page, { radio: { fus: [1, 1, 0], pile: [1, 13, 0] }, version: 'v0.50.0' });
   await bouton(page, 'Commencer la série').click();
   await expect(resultat(page)).toContainText('Carte à mettre de côté. DapLink-EasyFlash');
@@ -174,9 +175,7 @@ test('FUS 1.1: set aside, DapLink-EasyFlash; the summary is copied and downloade
 
   await bouton(page, 'Copier').click();
   await expect(page.getByText('Récapitulatif copié.')).toBeVisible();
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toContain(
-    `${STEAMI} : à mettre de côté : DapLink-EasyFlash`,
-  );
+  expect(await texteColle(context)).toContain(`${STEAMI} : à mettre de côté : DapLink-EasyFlash`);
   const [telechargement] = await Promise.all([
     page.waitForEvent('download'),
     bouton(page, 'Télécharger en CSV').click(),
@@ -319,12 +318,12 @@ test('the summary copied gives the versions before → after (V1c test)', async 
   page,
   context,
 }) => {
-  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await permettreCopie(context);
   await ouvrir(page, { version: 'v0.50.0' });
   await bouton(page, 'Commencer la série').click();
   await expect(resultat(page)).toHaveText('Carte prête.');
   await bouton(page, 'Copier').click();
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+  expect(await texteColle(context)).toBe(
     `${STEAMI} : prête (DAPLink 2026-11-29.5 (inchangée), pile radio 1.20.0 (inchangée), MicroPython v0.50.0 → ${epinglage.version})\n`,
   );
 });

@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { fermerOnglet } from './navigateurs.mjs';
 
 const ENREGISTRE = 'Enregistré dans ce navigateur seulement';
 const LECTURE_SEULE = /lecture seule/;
@@ -125,7 +126,7 @@ test('the second page becomes editable when the first one closes', async ({ cont
   await seconde.goto('/');
   await expect(seconde.getByText(LECTURE_SEULE)).toBeVisible();
 
-  await premiere.close({ runBeforeUnload: true });
+  await fermerOnglet(premiere);
   await expect(seconde.getByText(LECTURE_SEULE)).toHaveCount(0);
   await expect(seconde.locator('header .projet-nom')).toHaveText('Premier');
   await expect(seconde.locator('header .projet-nom')).toBeEnabled();

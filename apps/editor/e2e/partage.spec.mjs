@@ -3,6 +3,7 @@ import { expect, test } from '@playwright/test';
 import { strToU8, unzipSync, zipSync } from 'fflate';
 import { encoderPartage } from '../src/projet/partage.mjs';
 import { TEXTES } from '../src/textes/fr.mjs';
+import { permettreCopie, texteColle, verifierNom } from './navigateurs.mjs';
 
 const code = (page) => page.locator('.cm-content');
 const nomProjet = (page) => page.locator('header .projet-nom');
@@ -59,13 +60,13 @@ test('Save downloads main.py as a .py, then a .zip as soon as there are two file
   await ouvrirPage(page);
   await remplacer(page, 'print("seul")');
   const py = await telecharger(page);
-  expect(py.suggestedFilename()).toBe('Sans titre.py');
+  verifierNom(py, 'Sans titre.py');
   expect(await readFile(await py.path(), 'utf8')).toBe('print("seul")');
 
   await renommer(page, 'Météo du lycée');
   await ajouterFichier(page, 'capteurs.py');
   const zip = await telecharger(page);
-  expect(zip.suggestedFilename()).toBe('Météo du lycée.zip');
+  verifierNom(zip, 'Météo du lycée.zip');
   const contenu = unzipSync(new Uint8Array(await readFile(await zip.path())));
   expect(Object.keys(contenu).sort()).toEqual(['capteurs.py', 'main.py', 'projet.json']);
 });
@@ -399,12 +400,12 @@ test.describe('share link', () => {
   });
 
   test('Share copies the full address to the clipboard', async ({ context, page }) => {
-    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await permettreCopie(context);
     await ouvrirPage(page);
     await remplacer(page, 'print("à partager")');
     await bouton(page, 'Partager le lien').click();
     await expect(avis(page)).toContainText(TEXTES.lienCopie);
-    const adresse = await page.evaluate(() => navigator.clipboard.readText());
+    const adresse = await texteColle(context);
     const debut = `${new URL(page.url()).origin}/#projet=`;
     expect(adresse.slice(0, debut.length)).toBe(debut);
     expect(adresse.slice(debut.length)).toMatch(/^[A-Za-z0-9_=-]+$/);
@@ -420,7 +421,7 @@ test.describe('share link', () => {
     context,
     page,
   }) => {
-    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await permettreCopie(context);
     await page.clock.install();
     await ouvrirPage(page);
     await remplacer(page, 'a = 1');
@@ -449,25 +450,14 @@ test.describe('share link', () => {
 
   test('a project too long for a link offers Save instead', async ({ page }) => {
     await ouvrirPage(page);
-    await page.evaluate(() => {
-      // Not compressible: random text of 20 kB.
-      let texte = '';
-      for (let i = 0; i < 20000; i += 1)
-        texte += String.fromCharCode(33 + Math.floor(Math.random() * 90));
-      window.__long = texte;
-    });
-    // Typing 20 kB would be slow: paste it through the clipboard of the page.
+    // Not compressible: random text of 20 kB. At once, typing it would be slow.
+    const long = Array.from({ length: 20_000 }, () =>
+      String.fromCharCode(33 + Math.floor(Math.random() * 90)),
+    ).join('');
     await code(page).click();
     await page.keyboard.press('Control+a');
-    await page.evaluate(() => {
-      const cible = document.querySelector('.cm-content');
-      const donnees = new DataTransfer();
-      donnees.setData('text/plain', window.__long);
-      cible.dispatchEvent(
-        new ClipboardEvent('paste', { clipboardData: donnees, bubbles: true, cancelable: true }),
-      );
-    });
-    // The starter program is gone: the text was pasted.
+    await page.keyboard.insertText(long);
+    // The starter program is gone: the text took its place.
     await expect(code(page)).not.toContainText('from steami');
     await bouton(page, 'Partager le lien').click();
     const alerte = page.getByRole('alert');
@@ -476,7 +466,7 @@ test.describe('share link', () => {
       page.waitForEvent('download'),
       alerte.getByRole('button', { name: 'Enregistrer' }).click(),
     ]);
-    expect(telechargement.suggestedFilename()).toBe('Sans titre.py');
+    verifierNom(telechargement, 'Sans titre.py');
   });
 });
 

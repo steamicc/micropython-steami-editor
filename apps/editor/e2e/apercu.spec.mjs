@@ -7,6 +7,7 @@ import { CLE_PREFERENCES } from '../src/disposition/preferences.mjs';
 import { encoderPartage } from '../src/projet/partage.mjs';
 import { TEXTES } from '../src/textes/fr.mjs';
 import { installerFausseCarte } from './fausseCarte.mjs';
+import { verifierEnVue } from './navigateurs.mjs';
 
 const MONTRE = 'ecran/montre';
 const bouton = (page, name) => page.getByRole('button', { name, exact: true });
@@ -174,6 +175,8 @@ test('opened twice, an example gives two projects', async ({ page }) => {
     await bouton(page, TEXTES.exempleOuvrir).click();
     await expect(page.locator('.apercu')).toHaveCount(0);
     await expect(nomProjet(page)).toHaveText(titre);
+    // The second time, the name was there already: the files come back last.
+    await expect(onglet(page, TEXTES.ongletFichiers)).toHaveAttribute('aria-selected', 'true');
   }
   await nombreDeProjets(page, 3);
 });
@@ -625,7 +628,7 @@ for (const [width, height] of [
         // Some code at least, while the text is read.
         await enVue(1);
         // Stuck to the bottom of a box of fractional height: a part of a pixel may stay out.
-        await expect.soft(reduire, cas).toBeInViewport({ ratio: 0.99 });
+        await verifierEnVue(reduire, { message: cas, souple: true });
         // Nothing is cut any more, up to the end of the text.
         const coupe = await zone
           .locator('.apercu-description')
@@ -635,7 +638,7 @@ for (const [width, height] of [
           await expect.soft(zone.getByText(refus).filter({ visible: true })).toHaveCount(1);
         await lien.scrollIntoViewIfNeeded();
         // Scrolled to: a part of a pixel may stay out.
-        await expect.soft(lien, cas).toBeInViewport({ ratio: 0.99 });
+        await verifierEnVue(lien, { message: cas, souple: true });
         await enVue(1, false);
         await reduire.click();
         await expect(suite).toBeFocused();

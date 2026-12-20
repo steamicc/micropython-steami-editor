@@ -1008,7 +1008,9 @@ test.describe('a narrow screen, with a finger', () => {
     await page.keyboard.type('ecran.');
     await dedans(liste(page));
     for (const rangee of await liste(page).getByRole('option').all()) {
-      expect((await rangee.boundingBox()).height).toBeGreaterThanOrEqual(36);
+      // To a hundredth: Firefox gives 35.99997 for 36, depending on the place of the row.
+      const { height } = await rangee.boundingBox();
+      expect(Math.round(height * 100) / 100).toBeGreaterThanOrEqual(36);
     }
     await page.keyboard.type('val');
     await expect(choix(page)).toContainText('value');

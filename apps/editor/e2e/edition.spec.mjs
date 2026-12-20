@@ -1,6 +1,8 @@
 import { expect, test } from '@playwright/test';
 import { TEXTES } from '../src/textes/fr.mjs';
+import { installerFausseCarte } from './fausseCarte.mjs';
 import { agirFichier } from './menuFichiers.mjs';
+import { fermerOnglet } from './navigateurs.mjs';
 
 const BOUTON_GAUCHE = 'Afficher ou masquer le panneau de gauche';
 const BOUTON_BAS = 'Afficher ou masquer le panneau du bas';
@@ -296,6 +298,11 @@ test.describe('one page', () => {
   });
 
   test('the menu of a file opens upwards at the bottom of the window', async ({ page }) => {
+    // With the section of the board, which a browser without WebUSB does not show, the
+    // panel is high enough to scroll.
+    await installerFausseCarte(page);
+    await page.reload();
+    await attendreEditeur(page);
     await ajouterFichier(page, 'capteurs.py');
     const menu = page.getByRole('button', { name: TEXTES.actionsFichier('capteurs.py') });
     const b = await menu.boundingBox();
@@ -492,7 +499,7 @@ test('a read-only page shows what the holder types, then becomes editable', asyn
   await remplacer(premiere, 'suivi = 1');
   await expect(seconde.locator('.cm-content')).toHaveText('suivi = 1');
 
-  await premiere.close({ runBeforeUnload: true });
+  await fermerOnglet(premiere);
   await expect(seconde.getByText(LECTURE_SEULE)).toHaveCount(0);
   await expect(code(seconde)).toHaveAttribute('contenteditable', 'true');
   await code(seconde).click();

@@ -6,6 +6,7 @@ import { encoderPartage } from '../src/projet/partage.mjs';
 import { TEXTES } from '../src/textes/fr.mjs';
 import { installerFausseCarte } from './fausseCarte.mjs';
 import { agirLiaison } from './menuFichiers.mjs';
+import { permettreCopie, texteColle } from './navigateurs.mjs';
 
 const SANS_WEBUSB =
   'Ce navigateur ne sait pas parler à la carte : utiliser Chrome ou Edge. L’édition, l’enregistrement et le partage restent disponibles.';
@@ -44,6 +45,28 @@ test.describe('without WebUSB', () => {
     await pastille(page).click();
     await expect(page.getByText(/copier le fichier sur le volume STeaMi/)).toBeVisible();
     await expect(bouton(page, 'Connecter la carte')).toHaveCount(0);
+  });
+
+  test('a program is still written, saved, downloaded and shared', async ({ context, page }) => {
+    expect(await page.evaluate(() => 'usb' in navigator)).toBe(false);
+    await permettreCopie(context);
+    const programme = "print('sans carte')";
+    await ecrire(page, programme);
+    await expect(page.locator('header')).toContainText(TEXTES.enregistreNavigateur);
+    await page.reload();
+    await expect(page.locator('.cm-content')).toHaveText(programme);
+
+    const projet = page.getByRole('navigation', { name: TEXTES.projetActions });
+    const telechargement = page.waitForEvent('download');
+    await bouton(projet, TEXTES.enregistrer).click();
+    expect(await readFile(await (await telechargement).path(), 'utf8')).toBe(programme);
+
+    await bouton(projet, TEXTES.partagerLien).click();
+    await expect(page.locator('.avis')).toContainText(TEXTES.lienCopie);
+    const autre = await context.newPage();
+    await autre.goto(await texteColle(context));
+    await expect(autre.locator('.cm-content')).toHaveText(programme);
+    await expect(autre.locator('.messages-carte').getByText(SANS_WEBUSB)).toBeVisible();
   });
 
   test('the pinned firmware can be downloaded', async ({ page }) => {
@@ -127,7 +150,7 @@ test('a short confirmation closes after its delay while a program prints', async
   context,
   page,
 }) => {
-  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await permettreCopie(context);
   await installerFausseCarte(page);
   await ouvrir(page);
   await ecrire(page, "while True: print('tour')");

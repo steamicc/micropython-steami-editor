@@ -5,6 +5,7 @@ import { TEXTES } from '../src/textes/fr.mjs';
 import { CLE_PREFERENCES } from '../src/disposition/preferences.mjs';
 import { encoderPartage } from '../src/projet/partage.mjs';
 import { installerFausseCarte } from './fausseCarte.mjs';
+import { verifierEnVue } from './navigateurs.mjs';
 
 const bouton = (page, name) => page.getByRole('button', { name, exact: true });
 const champ = (page) => page.locator('.saisie-champ');
@@ -43,7 +44,7 @@ async function verifierBandeau(page) {
 async function verifierBoutons(page) {
   for (const b of await page.getByRole('button').all()) {
     await b.scrollIntoViewIfNeeded();
-    await expect(b).toBeInViewport({ ratio: 0.99 });
+    await verifierEnVue(b);
   }
 }
 
@@ -98,7 +99,7 @@ for (const [width, height] of [
       // The help in the empty field shows whole.
       expect(await champ(page).evaluate((e) => e.scrollHeight - e.clientHeight)).toBe(0);
       for (const m of await page.locator('.message-carte').all()) {
-        await expect(m).toBeInViewport({ ratio: 0.99 });
+        await verifierEnVue(m);
       }
       await verifierBoutons(page);
     });
@@ -133,7 +134,7 @@ for (const [width, height] of [
       expect(Math.abs(avant - 100 - petite)).toBeLessThan(5);
       // The field shrinks rather than hide the output or go out of the panel.
       await champ(page).fill('a\nb\nc\nd\ne\nf');
-      await expect(champ(page)).toBeInViewport({ ratio: 0.99 });
+      await verifierEnVue(champ(page));
       await page.reload();
       await expect(page.locator('.console')).toBeVisible();
       expect(Math.abs((await hauteur()) - petite)).toBeLessThan(10);
@@ -203,7 +204,7 @@ async function verifierOnglets(page) {
   expect(r.hauteur).toBeLessThanOrEqual(34);
   expect(r.cache).toBeLessThanOrEqual(1);
   for (const nom of ['Essayer', 'Arrêter', TEXTES.envoyer]) {
-    await expect(bouton(page, nom)).toBeInViewport({ ratio: 0.99 });
+    await verifierEnVue(bouton(page, nom));
   }
 }
 
@@ -267,9 +268,9 @@ for (const [width, height] of [
         expect(await lignesCode(page)).toBeGreaterThanOrEqual(2);
         await verifierMessage(page);
         for (const nom of ['Essayer', 'Arrêter', TEXTES.envoyer]) {
-          await expect(bouton(page, nom)).toBeInViewport({ ratio: 0.99 });
+          await verifierEnVue(bouton(page, nom));
         }
-        await expect(champ(page)).toBeInViewport({ ratio: 0.99 });
+        await verifierEnVue(champ(page));
       };
       await verifier();
       // A letter and "…" (7.8 px each): a cut name does not pass for a whole one.
@@ -319,7 +320,7 @@ for (const width of [1280, 1366]) {
       await expect(colonne.getByTitle(nom, { exact: true })).toBeVisible();
       const fin = b.locator('.nom-court-fin');
       await expect(fin).toHaveText(nom.slice(-6));
-      await expect(fin).toBeInViewport({ ratio: 0.99 });
+      await verifierEnVue(fin);
     }
     await expect(colonne.getByTitle(surCarte, { exact: true })).toBeVisible();
     await expect(colonne.getByRole('listitem').filter({ hasText: surCarte })).toHaveCount(1);
