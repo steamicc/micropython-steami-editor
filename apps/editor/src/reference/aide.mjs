@@ -102,11 +102,22 @@ function accepter(view, option, de, a) {
   else ecrire();
 }
 
-// What is already written whole is not a choice: Enter goes to the next line.
+// The row that the arrows have reached, of each editor: a choice, also when it is the first.
+const choisies = new WeakMap();
+const deplacer = (touche) => ({
+  ...touche,
+  run: (view) => {
+    if (!touche.run(view)) return false;
+    choisies.set(view, selectedCompletion(view.state));
+    return true;
+  },
+});
+
+// Where a line may end, Enter goes to the next one, unless the student has chosen.
 const valider = (entree) => (view) => {
   const option = selectedCompletion(view.state);
   if (!option) return false;
-  if (dejaEcrit(view.state, option, { entree })) {
+  if (dejaEcrit(view.state, option, { entree: entree && choisies.get(view) !== option })) {
     closeCompletion(view);
     return !entree;
   }
@@ -306,7 +317,9 @@ export function creerAide(lue) {
   const { champ, fermer } = parametres(annonce);
   const aideMontree = (view) => view.hasFocus && Boolean(view.state.field(champ, false)?.bulle);
   const survol = [tooltips({ parent: place, tooltipSpace: espace }), survoler(aideMontree)];
-  const touches = completionKeymap.filter((t) => !['Enter', 'Escape'].includes(t.key));
+  const touches = completionKeymap
+    .filter((t) => !['Enter', 'Escape'].includes(t.key))
+    .map((t) => (/^(Arrow|Page)/.test(t.key) ? deplacer(t) : t));
   const saisie = [
     survol,
     completion(),

@@ -414,6 +414,18 @@ test('dejaEcrit: a value typed whole, but not one to import', () => {
   assert.ok(!deja(`${DEBUT}ecran.face('sad|')`, 'sad'));
 });
 
+test('Enter in a list of values chooses, whole name or not', () => {
+  const passe = (code, label) => {
+    const option = proposer(DEBUT + code).find((o) => o.label === label);
+    return dejaEcrit(etatEssai(DEBUT + code), option, { entree: true });
+  };
+  assert.ok(!passe("ecran.title('a', color=|)", 'RED'));
+  assert.ok(!passe("ecran.title('a', color=RED|)", 'RED'));
+  assert.ok(!passe("ecran.face('sad|')", 'sad'));
+  // Not one of the values: the name of something known, as elsewhere.
+  assert.ok(passe("def teinte():\n    pass\necran.title('a', color=teinte|)", 'teinte'));
+});
+
 test('each value has its sentence, when there is one', () => {
   const phrase = (code, label) => proposer(DEBUT + code).find((o) => o.label === label).phrase;
   assert.equal(phrase("ecran.title('a', color=|)", 'RED'), 'Rouge.');
