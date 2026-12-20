@@ -40,6 +40,7 @@ import { erreurExpliquee } from './erreurs/explications.mjs';
 import { conseilDejaVu, marquerConseilVu } from './projet/conseil.mjs';
 import { useOuverture } from './partage/useOuverture.js';
 import { FICHIER_PRINCIPAL, estPython } from './projet/projet.mjs';
+import { creerChangement } from './projet/changement.mjs';
 import { useProjet } from './projet/useProjet.js';
 import { Preparer, peutQuitterPreparer, usePreparationEnCours } from './preparer/Preparer.jsx';
 import { MessageInsertion } from './reference/MessageInsertion.jsx';
@@ -151,9 +152,20 @@ function VueEditeur({ etatProjet, vus, onVus }) {
           ? 'bloc'
           : 'possible'
         : 'occupee';
-  const actionsProjet = useRef(null);
   // A short message under the header (link copied, entries ignored...).
   const [avis, setAvis] = useState(null);
+  // Every change of project goes through it: the work is not lost.
+  const [changement] = useState(() =>
+    creerChangement({ ouvrirProjet, creerEtOuvrir, dire: setAvis }),
+  );
+  // False once #preparer has taken the place of this view.
+  const montee = useRef(false);
+  useEffect(() => {
+    montee.current = true;
+    return () => {
+      montee.current = false;
+    };
+  }, []);
   // What « Insérer » says, above the code (MessageInsertion.jsx). Meanwhile the message
   // under the header is hidden but keeps its room: nothing moves.
   const [insertion, setInsertion] = useState(null);
@@ -265,7 +277,7 @@ function VueEditeur({ etatProjet, vus, onVus }) {
   }, [info]);
   const ouverture = useOuverture({
     pret: Boolean(projet),
-    actionsProjet,
+    changement,
     onAvis: setAvis,
   });
   const avisOuverture = ouverture.avis && {
@@ -450,25 +462,33 @@ function VueEditeur({ etatProjet, vus, onVus }) {
   function ouvrirExemple({ nom, fichiers }) {
     const quitte = projet.id;
     const revenir = (id) =>
-      actionsProjet.current?.rouvrir(id, () => {
-        setAvis(null);
-        miseEnPage.choisirGauche('exemples');
-        // The button of the notice goes away with it.
-        miseEnPage.donnerFocus('perdu');
+      changement.ouvrir(id, {
+        apres() {
+          setAvis(null);
+          miseEnPage.choisirGauche('exemples');
+          // The button of the notice goes away with it.
+          miseEnPage.donnerFocus('perdu');
+        },
       });
-    actionsProjet.current?.ouvrir({ nom, fichiers }, async () => {
-      setFichierChoisi(FICHIER_PRINCIPAL);
-      miseEnPage.choisirGauche('fichiers');
-      const projets = await listerProjets().catch(() => []);
-      setAvis(avisCopie({ nom, quitte, projets, revenir }));
-    });
+    changement.creer(
+      { nom, fichiers },
+      {
+        async apres() {
+          setFichierChoisi(FICHIER_PRINCIPAL);
+          miseEnPage.choisirGauche('fichiers');
+          const projets = await listerProjets().catch(() => []);
+          setAvis(avisCopie({ nom, quitte, projets, revenir }));
+        },
+      },
+    );
   }
 
   // The files of the board. Reading gives null when it did not end: the reason
   // is under the code.
   async function ouvrirDeLaCarte(nom) {
     const octets = await liaison.fichiers.lire(nom);
-    if (!octets) return;
+    // Left meanwhile: the project must not change behind the student's back.
+    if (!octets || !montee.current) return;
     let nouveau;
     try {
       nouveau = projetDepuisCarte(nom, octets);
@@ -476,9 +496,11 @@ function VueEditeur({ etatProjet, vus, onVus }) {
       setAvis({ texte: e.message, erreur: true });
       return;
     }
-    actionsProjet.current?.ouvrir(nouveau, () => {
-      setFichierChoisi(nom);
-      miseEnPage.fermerDessus('editeur');
+    changement.creer(nouveau, {
+      apres() {
+        setFichierChoisi(nom);
+        miseEnPage.fermerDessus('editeur');
+      },
     });
   }
 
@@ -559,10 +581,8 @@ function VueEditeur({ etatProjet, vus, onVus }) {
         aide={<Aide />}
         actions={
           <ActionsProjet
-            ref={actionsProjet}
             projet={projet}
-            ouvrirProjet={ouvrirProjet}
-            creerEtOuvrir={creerEtOuvrir}
+            changement={changement}
             listerProjets={listerProjets}
             supprimerProjet={supprimerProjet}
             onAvis={setAvis}
