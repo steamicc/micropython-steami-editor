@@ -232,7 +232,7 @@ test.describe('the list', () => {
 
   test('what is typed after a choice goes after it, not before', async ({ page }) => {
     await ecrire(page, '');
-    await page.keyboard.type('led.');
+    await page.keyboard.type('led.on');
     await presser(page, 'Enter');
     await expect(derniereLigne(page)).toHaveText('led.on()');
     await presser(page, 'Enter');

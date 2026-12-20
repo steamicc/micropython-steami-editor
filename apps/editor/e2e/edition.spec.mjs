@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { TEXTES } from '../src/textes/fr.mjs';
 import { installerFausseCarte } from './fausseCarte.mjs';
 import { agirFichier } from './menuFichiers.mjs';
-import { fermerOnglet } from './navigateurs.mjs';
+import { fermerOnglet, permettreCopie, texteColle } from './navigateurs.mjs';
 
 const BOUTON_GAUCHE = 'Afficher ou masquer le panneau de gauche';
 const BOUTON_BAS = 'Afficher ou masquer le panneau du bas';
@@ -512,7 +512,7 @@ test('the browser refuses every storage: the page opens, and says that nothing i
   context,
   page,
 }) => {
-  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await permettreCopie(context);
   const erreurs = [];
   page.on('pageerror', (e) => erreurs.push(e.message));
   await page.addInitScript(() => {
@@ -534,8 +534,6 @@ test('the browser refuses every storage: the page opens, and says that nothing i
   await expect(code(page)).toHaveText('print(1)');
   await page.getByRole('button', { name: 'Partager le lien' }).click();
   // The link is the way to keep the program: it is copied all the same.
-  await expect
-    .poll(() => page.evaluate(() => navigator.clipboard.readText()))
-    .toContain('/#projet=');
+  await expect(async () => expect(await texteColle(context)).toContain('/#projet=')).toPass();
   expect(erreurs).toEqual([]);
 });

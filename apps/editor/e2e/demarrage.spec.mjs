@@ -85,12 +85,15 @@ test('the page makes no request outside its own origin', async ({ page, baseURL 
   expect(externes).toEqual([]);
 });
 
-test('the fonts are served by the site itself', async ({ page }) => {
+test('the fonts are served by the site itself', async ({ browser }) => {
+  // Opened for the first time: Firefox does not ask again for a font it has.
+  const context = await browser.newContext();
+  const page = await context.newPage();
   const polices = [];
   page.on('response', (reponse) => {
     if (/\.woff2?$/.test(reponse.url())) polices.push(reponse.url());
   });
-  await page.reload();
-  await page.waitForLoadState('networkidle');
-  expect(polices.length).toBeGreaterThan(0);
+  await page.goto('/');
+  await expect.poll(() => polices.length).toBeGreaterThan(0);
+  await context.close();
 });
