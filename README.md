@@ -81,6 +81,9 @@ npm run build -w apps/editor    # production build in apps/editor/dist
   `npm run test:simulateur` runs programs on them, in the simulated board of
   `apps/editor/src/simulateur/`. It needs that folder, which must be built again after each change
   in `src/simulateur/python/`.
+  After a build, `npm run essai:simulateur` runs each example that only uses simulated functions
+  for 3 s, and counts the others by missing function. Run it when the pinned examples or the
+  simulator change.
 - **Isolation**: GitHub Pages cannot send the headers that the simulator needs, so a service worker
   (`apps/editor/public/isolation.js`) adds them to the pages and the workers of the site. The first
   visit loads the page twice. It also stays in your browser for `localhost` and the port.

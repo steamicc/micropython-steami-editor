@@ -1,0 +1,160 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { messageNonSimule } from '../src/simulateur/nonSimules.mjs';
+import { fonctionsManquantes, juger, nonSimulesDeMachine, rapport } from './essai-simulateur.mjs';
+
+const projet = (fichiers) =>
+  Object.entries(typeof fichiers === 'string' ? { 'main.py': fichiers } : fichiers).map(
+    ([nom, contenu]) => ({ nom, contenu }),
+  );
+const manquantes = (fichiers) => fonctionsManquantes(projet(fichiers), ['PWM', 'ADC', 'UART']);
+
+test('a program that only uses simulated functions misses nothing', () => {
+  assert.deepEqual(
+    manquantes(`import time
+from machine import Pin, Timer
+from steami import Buttons, Light, Screen, Steami, tone
+from steami_screen import RED
+Steami.bme280().temperature()
+`),
+    [],
+  );
+});
+
+test('the functions of steami and of machine are found, however they are named', () => {
+  assert.deepEqual(manquantes('from steami import (\n    Led,\n    Radio,\n)\n'), ['Radio']);
+  assert.deepEqual(
+    manquantes('from steami import (\n    Led,  # a, b\n    Pad,\n)  # noqa: E402\n'),
+    ['Pad'],
+  );
+  assert.deepEqual(manquantes('from steami import Distance as D, Led\n'), ['Distance']);
+  assert.deepEqual(manquantes('import steami\nsteami.Battery()\n'), ['Battery']);
+  assert.deepEqual(manquantes('import machine as m\nm.PWM(m.Pin("P0"))\n'), ['PWM']);
+  assert.deepEqual(manquantes('def f():\n    from machine import ADC, UART\n'), ['ADC', 'UART']);
+});
+
+test('a name in a comment, a text or another object is not a use', () => {
+  assert.deepEqual(manquantes('# from steami import Radio\nx = "Radio"\nrobot.PWM = 1\n'), []);
+});
+
+test('a driver counts for the function that it gives', () => {
+  assert.deepEqual(manquantes('from vl53l1x import VL53L1X\n'), ['Distance']);
+  assert.deepEqual(manquantes('from steami import Steami\nSteami.lis2mdl().heading()\n'), [
+    'Magnetometer',
+  ]);
+  assert.deepEqual(manquantes('from bq27441.const import X\nimport daplink_flash\n'), [
+    'Battery',
+    'UsbFile',
+  ]);
+  assert.deepEqual(manquantes('from steami import Steami as S\nconfig = S.config()\n'), ['config']);
+  assert.deepEqual(manquantes('from jacdac_slider import Slider\n'), ['jacdac']);
+  assert.deepEqual(manquantes('import aioble, bluetooth\n'), ['bluetooth']);
+});
+
+test('the proximity needs the distance sensor, that the V1c has', () => {
+  assert.deepEqual(manquantes('from steami import Proximity\n'), ['Proximity']);
+});
+
+test('every file of the project counts, and wins over a module of the same name', () => {
+  assert.deepEqual(manquantes({ 'main.py': 'import robot\n', 'robot.py': 'import pyb\n' }), [
+    'pyb',
+  ]);
+  assert.deepEqual(manquantes({ 'main.py': 'import jacdac\njacdac.UART\n', 'jacdac.py': '' }), []);
+});
+
+test('the names of machine come from the machine.py of the simulator', () => {
+  const source =
+    'class _NonSimule:\n    pass\n\nPWM = _NonSimule("PWM")\nmem8 = _NonSimule("mem8")\n';
+  assert.deepEqual(nonSimulesDeMachine(source), ['PWM', 'mem8']);
+  assert.throws(() => nonSimulesDeMachine('class Pin:\n    pass\n'), /machine\.py/);
+});
+
+const TRACE = 'Traceback (most recent call last):\n  File "main.py", line 3, in <module>\n';
+
+test('an example that ends, or still runs, without an error passes', () => {
+  assert.deepEqual(juger('io/led', { raison: 'normale', texte: 'ok\n' }), { verdict: 'reussi' });
+  assert.deepEqual(juger('io/led', { raison: null, texte: '' }), { verdict: 'reussi' });
+});
+
+test('an error is a failure, even when the program goes on', () => {
+  const erreur = 'ValueError: x';
+  const attendu = { verdict: 'echec', erreur };
+  assert.deepEqual(juger('io/led', { raison: 'erreur', texte: `${TRACE}${erreur}\n` }), attendu);
+  assert.deepEqual(juger('io/led', { raison: null, texte: `a\n${TRACE}${erreur}\nb\n` }), attendu);
+});
+
+test('an end without a traceback, or a worker that stops, is a failure too', () => {
+  assert.deepEqual(
+    juger('io/led', { raison: 'erreur', texte: 'a\nLe simulateur s’est arrêté\n' }),
+    {
+      verdict: 'echec',
+      erreur: 'Le simulateur s’est arrêté',
+    },
+  );
+  assert.deepEqual(juger('io/led', { raison: null, texte: '', panne: 'RangeError' }), {
+    verdict: 'echec',
+    erreur: 'RangeError',
+  });
+});
+
+test('a component that does not answer is a failure, not one that the V1c does not have', () => {
+  const absent = '[STeaMi] Distance: the VL53L1X did not answer. (E10)';
+  assert.deepEqual(juger('io/led', { raison: null, texte: `${absent}\n` }), {
+    verdict: 'echec',
+    erreur: absent,
+  });
+  const v1ab = '[STeaMi] Light: this STeaMi is a V1c. (E20)\n';
+  assert.equal(juger('io/led', { raison: null, texte: v1ab }).verdict, 'reussi');
+});
+
+test('a function that only the run finds missing is counted with the others', () => {
+  const texte = `${TRACE}OSError: ${messageNonSimule('input')}\n`;
+  assert.deepEqual(juger('io/led', { raison: 'erreur', texte }), {
+    verdict: 'manque',
+    nom: 'input',
+  });
+});
+
+test('a failure that is expected has its reason, and must still happen', () => {
+  const id = 'avance/duree-boucle';
+  const texte = `${TRACE}SyntaxError: invalid micropython decorator\n`;
+  const { verdict, raison } = juger(id, { raison: 'erreur', texte });
+  assert.equal(verdict, 'attendu');
+  assert.match(raison, /ARM/);
+  assert.equal(juger(id, { raison: 'erreur', texte: `${TRACE}NameError: x\n` }).verdict, 'echec');
+  assert.deepEqual(juger(id, { raison: 'normale', texte: '' }), {
+    verdict: 'echec',
+    erreur: 'it runs now: take it out of ECHECS_ATTENDUS',
+  });
+});
+
+test('the report counts each missing function, and the examples that only miss it', () => {
+  const texte = rapport([
+    { id: 'io/led', verdict: 'reussi' },
+    { id: 'io/panne', verdict: 'echec', erreur: 'ValueError: x' },
+    { id: 'a/natif', verdict: 'attendu', erreur: 'SyntaxError: y', raison: 'ARM code' },
+    { id: 'ssd1327/b', verdict: 'autre', revisions: ['V1a', 'V1b'] },
+    { id: 'r/deux', verdict: 'manque', noms: ['Distance', 'Radio'] },
+    { id: 'r/un', verdict: 'manque', noms: ['Radio'] },
+  ]);
+  assert.equal(
+    texte,
+    `6 examples: 1 passed, 1 failed, 1 failed as expected, 2 not simulated, 1 not for the V1c
+
+Failed:
+  io/panne: ValueError: x
+
+Failed as expected:
+  a/natif: SyntaxError: y (ARM code)
+
+Not simulated, by missing function (examples that use it, those that only miss it):
+  Radio: 2, 1
+    r/deux, r/un
+  Distance: 1, 0
+    r/deux
+
+Not for the V1c, not run:
+  ssd1327/b (V1a, V1b)
+`,
+  );
+});
