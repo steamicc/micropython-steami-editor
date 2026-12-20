@@ -1,6 +1,6 @@
 // The libraries that the site serves for the programs, beside the pinned firmware
 // (scripts/bibliotheques.mjs -> public/bibliotheques/): the loading of their index,
-// those that a project imports, and what essayer() needs to install them.
+// those that a project imports, and what travaillerSurCarte() needs to install them.
 import { pythonLanguage } from '@codemirror/lang-python';
 import { ErreurLecteur } from '@steamicc/board-connection/carte-logique';
 import { estPython } from '../projet/projet.mjs';
@@ -159,7 +159,7 @@ async function lireFichier(url, recuperer) {
   }
 }
 
-// The `dependances` of essayer() (@steamicc/board-connection) for these names:
+// The `dependances` of travaillerSurCarte() (@steamicc/board-connection) for these names:
 // [{ nom, fichiers: [{ nom, sha256, lire }] }]. Nothing is downloaded before
 // lire(); the package checks the sha256. base: as above.
 export function dependancesPour(
@@ -187,7 +187,7 @@ export function dependancesPour(
 // needs none runs without the index, even offline. The index gives the sha256.
 // - precharger(): reads the index early; a failure says nothing, it is asked again
 //   by the next run that needs it;
-// - pour(projet): null, or { liste, preparer }: the `dependances` of essayer(),
+// - pour(projet): null, or { liste, preparer }: the `dependances` of travaillerSurCarte(),
 //   empty until preparer() has read the index. preparer() rejects with the message
 //   to show.
 export function creerBibliotheques({ connues, base, version, recuperer, delai }) {

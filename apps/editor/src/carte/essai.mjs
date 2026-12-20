@@ -4,11 +4,12 @@
 import {
   abandonnerBloc,
   arreter,
-  essayer,
   estOccupee,
+  lancerProgramme,
   peutArreter,
   signalerDeconnexion,
   statutPastille,
+  travaillerSurCarte,
 } from '@steamicc/board-connection/deroulement';
 import { BLOCS_RAM, creerRepl } from '@steamicc/board-connection/repl';
 import { peutDeconnecter } from '@steamicc/board-connection/carte-logique';
@@ -43,7 +44,7 @@ export function epinglesEditeur(version) {
   return () => Promise.resolve(epingles);
 }
 
-// The dependencies of essayer(). urls: { dapjs, firmware }. The package takes a
+// The dependencies of travaillerSurCarte(). urls: { dapjs, firmware }. The package takes a
 // board that could not be taken out of its loop for one without MicroPython: the
 // question says what it is (raison: 'boucle'). suivi: what the connection learnt
 // of the board (radio.mjs), told of a connection made by Essayer; its radio is
@@ -94,10 +95,10 @@ export function dependancesEssai({
   };
 }
 
-// What essayer() needs to install the libraries that the project imports: `bloc`,
+// What travaillerSurCarte() needs to install the libraries that the project imports: `bloc`,
 // for its first argument, and the dependencies. The index is awaited with the pins,
 // once the board is connected (the choice of the board must follow the click) and
-// before anything is asked or installed; Arrêter works meanwhile. essayer() reads
+// before anything is asked or installed; Arrêter works meanwhile. It reads
 // the list after that, when it is filled.
 export function avecBibliotheques(projet, dependances) {
   const besoin = dependances.bibliotheques?.pour(projet) ?? null;
@@ -150,29 +151,6 @@ export const texteSansReponse = ({ etat }) =>
 // goes back to /flash.
 const CODE_DOSSIER = "__import__('os').chdir('/ram')";
 
-// The session for a run: only the launch of the program changes.
-function sessionEnRam(session) {
-  return Object.create(session, {
-    obtenirRepl: {
-      value(creer) {
-        const repl = session.obtenirRepl(creer);
-        return {
-          ...repl,
-          async executer(code, options) {
-            const { jeton } = session;
-            const fin = await repl.executer(CODE_DOSSIER, { interne: true });
-            // Stopped just after it: the program would start after the stop.
-            if (session.jeton !== jeton || session.arretDemande(jeton)) {
-              return { erreur: null, arrete: true };
-            }
-            return fin.arrete || fin.erreur ? fin : repl.executer(code, options);
-          },
-        };
-      },
-    },
-  });
-}
-
 // An install adds /flash/lib: the list of the files, if it is shown, is read again.
 // It stays marked as old, for the program that starts may change the files.
 async function relireApresInstallation(session, jeton, repl) {
@@ -183,44 +161,6 @@ async function relireApresInstallation(session, jeton, repl) {
   } catch {
     // The old list stays, marked as old.
   }
-}
-
-// The session, whose REPL does two things just before the program: it reads the
-// radio of the board, once per connection (lireRadioUneFois), and the list of the
-// files after an install of libraries. The sequence holds then the raw REPL of a
-// board at rest, MicroPython checked (installed if needed), and no program of the
-// student runs. Stopped meanwhile: the program does not start.
-function sessionPreparee(session, base, suivi) {
-  return Object.create(base, {
-    obtenirRepl: {
-      value(creer) {
-        const repl = base.obtenirRepl(creer);
-        // The REPL of the session itself: nothing of the run (folder) before.
-        const brut = session.obtenirRepl(creer);
-        let installees = false;
-        return {
-          ...repl,
-          // A run writes nothing else in /flash than its libraries.
-          ecrireFichier(...args) {
-            installees = true;
-            return repl.ecrireFichier(...args);
-          },
-          async executer(code, options) {
-            if (options?.interne) return repl.executer(code, options);
-            const { jeton } = session;
-            await lireRadioUneFois(suivi, brut);
-            if (installees && session.jeton === jeton && !session.arretDemande(jeton)) {
-              await relireApresInstallation(session, jeton, brut);
-            }
-            if (session.jeton !== jeton || session.arretDemande(jeton)) {
-              return { erreur: null, arrete: true };
-            }
-            return repl.executer(code, options);
-          },
-        };
-      },
-    },
-  });
 }
 
 // The RAM disk of a run: the files other than main.py cannot be bigger, even
@@ -236,7 +176,7 @@ const taille = (fichiers) =>
 // tells what its errors are about (erreurExpliquee), and on which board (its serial
 // number, see oublierAutreCarte in saisie.mjs). projet.confirmation: what an example
 // changes on the board for good, asked before anything is sent.
-export async function essayerProjet(projet, dependances, lancer = essayer) {
+export async function essayerProjet(projet, dependances) {
   const { carte, session } = dependances;
   if (vientDeDemarrer(session.etat)) {
     const libre = await laisserDemarrer(session, dependances.delais?.programme);
@@ -254,9 +194,7 @@ export async function essayerProjet(projet, dependances, lancer = essayer) {
     return { fin: 'trop-gros' };
   }
   const donnees = projet.fichiers.some((f) => !estPython(f.nom));
-  const { confirmation } = projet;
   const { bloc, dependances: avec } = avecBibliotheques(projet, dependances);
-  const deps = sansAttente(avec);
   const noterLancement = () =>
     session.retenir({
       lancement: {
@@ -266,34 +204,36 @@ export async function essayerProjet(projet, dependances, lancer = essayer) {
         carte: carte.numeroSerie,
       },
     });
-  const base = sessionPreparee(
-    session,
-    donnees ? sessionEnRam(session) : session,
-    dependances.suivi,
-  );
-  const sessionEssai = Object.create(base, {
-    // Only then is it this run: before, it may be refused (another one is being
-    // prepared) or wait for its confirmation.
-    commencer: {
-      value(id) {
-        const jeton = base.commencer(id);
-        session.retenir({ projet: { id: projet.id, nom: projet.nom } });
-        noterLancement();
-        return jeton;
-      },
+  const prise = {
+    id: ID_EDITEUR,
+    ...bloc,
+    confirmation: projet.confirmation,
+    surDebut() {
+      session.retenir({ projet: { id: projet.id, nom: projet.nom } });
+      noterLancement();
     },
-    obtenirRepl: {
-      value(creer) {
-        // Connected: it may be another board than before the click.
-        noterLancement();
-        return base.obtenirRepl(creer);
-      },
+  };
+  const deps = {
+    ...sansAttente(avec),
+    // Asked once the board is connected: it may be another one than before the click.
+    epingles() {
+      noterLancement();
+      return avec.epingles();
     },
+  };
+  return travaillerSurCarte(prise, deps, (outils) => {
+    const { repl, jeton, stoppe, installees } = outils;
+    // The board is at rest, MicroPython checked (installed if needed), and no program
+    // of the student runs: its radio is read, once per connection.
+    async function avant() {
+      await lireRadioUneFois(dependances.suivi, repl);
+      if (installees && !stoppe()) await relireApresInstallation(session, jeton, repl);
+      if (!donnees || stoppe()) return null;
+      const fin = await repl.executer(CODE_DOSSIER, { interne: true });
+      return fin.arrete || fin.erreur ? fin : null;
+    }
+    return lancerProgramme({ code, fichiers, avant }, deps, outils);
   });
-  return lancer(
-    { id: ID_EDITEUR, ...partiesDuProjet(projet), ...bloc, ...(confirmation && { confirmation }) },
-    { ...deps, session: sessionEssai },
-  );
 }
 
 // « Continuer sans mettre à jour » was chosen for the older MicroPython of the board
