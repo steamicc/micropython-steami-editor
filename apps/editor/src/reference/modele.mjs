@@ -49,9 +49,9 @@
 //     its constants are useful; after an object (led.), everything is,
 //   phrase: French sentence | null,
 //   detail: more of it | null,
-//   rang: what to offer first: 0 in the cards, 1 in the cards but avancee, 2 the
-//     others, 3 common to every class (begin, is_available...), 4 the driver of a chip
-//     (Steami.bme280) or a register of its const module, 5 a chip that only the V1a and V1b
+//   rang: what to offer first: 0 in the cards, 1 in the cards but avancee, or a
+//     setting of a const module, 2 the others, 3 common to every class (begin,
+//     is_available...), 4 the driver of a chip (Steami.bme280) or a register of its const module, 5 a chip that only the V1a and V1b
 //     boards have,
 //   place: its order for the same rang, the most useful first,
 //   parametres: [{ nom, texte, obligatoire, nomme, multiple }]: texte as in
@@ -104,7 +104,7 @@ export const apiValide = (donnees) =>
   estTable(donnees.types ?? {}, estTypeNomme) &&
   estTable(donnees.modules, moduleValide) &&
   // Optional: a file made before them has none.
-  estTable(donnees.sous_modules ?? {}, moduleValide);
+  estTable(donnees.sous_modules ?? {}, (m) => moduleValide(m) && estListe(m.choix ?? [], estTexte));
 
 // A parameter of the file: [name, default, keyword only]. A null default means
 // required; '...' unknown; a name such as _MAX_AGE_MS says nothing to a student.
@@ -302,6 +302,8 @@ function lireMembres(api, module, classe) {
   if (module === null) return membresPython(classe);
   const m = lireModule(api, module);
   const estSousModule = Boolean(propre(api.sous_modules, module));
+  // The settings that a program chooses, in their order: FILTER_OFF, FILTER_2, FILTER_4.
+  const choix = classe === null ? (m?.choix ?? []) : [];
   // The shared object gives every driver by the name of its chip.
   const partage = classe !== null && !propre(m?.classes, classe);
   // Those of micropython.mjs come with their sentences.
@@ -311,6 +313,7 @@ function lireMembres(api, module, classe) {
     let rang = commune ? 3 : 2;
     if (decrit) rang = decrit.avancee ? 1 : 0;
     else if (propre(phrases, nom)) rang = 1;
+    else if (choix.includes(nom)) rang = 1;
     else if (estSousModule && REGISTRE.test(nom)) rang = 4;
     else if (partage && estPuce(api, nom)) rang = PUCES_ANCIENNES.includes(nom) ? 5 : 4;
     return {
@@ -320,7 +323,7 @@ function lireMembres(api, module, classe) {
       phrase: decrit?.phrase ?? commune ?? propre(phrases, nom),
       detail: decrit?.detail ?? null,
       rang,
-      place: decrit ? PLACES.get(decrit) : COULEURS.indexOf(nom),
+      place: decrit ? PLACES.get(decrit) : (choix.length ? choix : COULEURS).indexOf(nom),
       parametres: (parametres ?? []).map(parametre),
     };
   };

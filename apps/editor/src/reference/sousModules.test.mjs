@@ -67,6 +67,20 @@ test('its names, the most used first, the registers last', () => {
   ]);
 });
 
+test('the settings before what the driver keeps for itself, in their order', () => {
+  const avec = structuredClone(api);
+  avec.sous_modules['bme280.const'].choix = ['OSRS_X2', 'OSRS_X1'];
+  assert.ok(apiValide(avec));
+  const ordre = ['OSRS_X2', 'OSRS_X1', 'FILTER_16', 'WAIT_MS', 'FILTER_SHIFT', 'REG_ID'];
+  assert.deepEqual(labels('from bme280.const import |', { dans: avec }), ordre);
+  assert.deepEqual(labels('import bme280.const as c\nc.|', { dans: avec }), ordre);
+  // The used ones stay above.
+  const usages = { 'module bme280.const': { WAIT_MS: 1 } };
+  assert.equal(labels('from bme280.const import |', { dans: avec, usages })[0], 'WAIT_MS');
+  avec.sous_modules['bme280.const'].choix = 'OSRS_X2';
+  assert.ok(!apiValide(avec));
+});
+
 test('by every way to name it', () => {
   for (const code of [
     'import bme280.const\nbme280.const.|',
