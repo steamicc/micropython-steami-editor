@@ -95,7 +95,6 @@ test('a required or named parameter opens the list, its values first', () => {
     'boutons.was_pressed(|)': cites(BOUTONS),
     'boutons.was_released(|)': cites(BOUTONS),
     'boutons.get_presses(|)': cites(BOUTONS),
-    'geste.name(|)': ['Gesture.LEFT', 'Gesture.RIGHT', 'Gesture.UP', 'Gesture.DOWN'],
     'Pad(|)': ['PAD_P24', 'PAD_P25', 'PAD_P28', 'PAD_P29'],
     "ecran.text('a', at='|": POSITIONS,
     "ecran.face('|)": VISAGES,
@@ -103,6 +102,18 @@ test('a required or named parameter opens the list, its values first', () => {
     'while True:\n    led.on(|': LEDS,
   })) {
     assert.deepEqual(premiers(attendues.length, DEBUT + code), attendues, code);
+  }
+});
+
+test('a type with values, or a type of Python: the values', () => {
+  assert.equal(proposer(`${DEBUT}geste.name(|)`), null);
+  for (const formes of [
+    ['GestureName', 'str'],
+    ['str', 'GestureName'],
+  ]) {
+    const api = fausseApiTypee();
+    api.modules.steami.classes.Gesture.types.name.parametres.direction = formes;
+    assert.deepEqual(labels(`${DEBUT}geste.name(|)`, false, api).slice(0, 7), GESTES);
   }
 });
 
@@ -451,6 +462,23 @@ test('after == or !=, the values of the other side, and « nothing » last', () 
     "if boutons.wait_for_press() == '|'": BOUTONS,
     "if boussole.direction() == '|": DIRECTIONS.slice(0, -1).map((d) => d.slice(1, -1)),
     'if geste.read() == ge|': GESTES,
+    // A comment is not what is compared.
+    'if geste.read() == |  # vers la gauche': GESTES,
+    'if geste.read() == |  # vers la gauche\n    led.on()': GESTES,
+    'if geste.read() == |# vers la gauche\n    led.on()': GESTES,
+    'if geste.read() == |:  # vers la gauche\n    led.on()': GESTES,
+    'x = geste.read() == |  # vers la gauche\nled.on()': GESTES,
+    'if (geste.read() == |  # vers la gauche\n    or led):\n    led.on()': GESTES,
+    "if boutons.wait_for_press() == '|  # a\n    led.on()": BOUTONS,
+    'led.on(|  # rouge\nled.off()': LEDS,
+    "ecran.title('a', color= |  # rouge\nled.off()": COULEURS,
+    // The last of a chain.
+    "if 'A' == boutons.wait_for_press() == |": cites(BOUTONS),
+    "x = 'A' == boutons.wait_for_press() != |\n": cites(BOUTONS),
+    // A text that is one of the values does not change the type.
+    "direction = ''\nwhile True:\n    direction = boussole.direction()\n    if direction == |":
+      DIRECTIONS,
+    "bouton = 'A'\nbouton = boutons.wait_for_press()\nif bouton == |": cites(BOUTONS),
   })) {
     assert.deepEqual(premiers(attendues.length, CAPTEURS + code), attendues, code);
   }
@@ -467,6 +495,8 @@ test('after ==: not by itself without its space, for True, nor for a number', ()
     'if geste.read() == |g',
     'x = geste.read() == 3 |',
     'x = geste.read() ==\n|',
+    "bouton = 'Bonjour'\nbouton = boutons.wait_for_press()\nif bouton == |",
+    "if ('A' == boutons.wait_for_press()) == |",
   ]) {
     assert.equal(proposer(CAPTEURS + code), null, code);
   }

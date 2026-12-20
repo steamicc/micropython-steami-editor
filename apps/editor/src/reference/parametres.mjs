@@ -183,7 +183,9 @@ function valeurComparee(etat, analyse, place, position, api) {
   if (noeud.type.isError && noeud.parent?.name === 'String') noeud = noeud.parent;
   let texte = null;
   if (vide) {
-    if (signe.to > place || !estVide(signe.nextSibling)) return null;
+    let suite = signe.nextSibling;
+    while (suite?.name === 'Comment') suite = suite.nextSibling;
+    if (signe.to > place || !estVide(suite)) return null;
   } else if (noeud.name === 'String') {
     texte = texteAutour(etat, analyse, noeud, position);
     if (!texte) return null;
@@ -194,7 +196,10 @@ function valeurComparee(etat, analyse, place, position, api) {
   const egal = gauche.nextSibling;
   if (egal?.name !== 'CompareOp' || !['==', '!='].includes(analyse.lire(egal))) return null;
   const aGauche = noeud.from === gauche.from;
-  const type = typeDeValeur(api, resultatDe(analyse, api, aGauche ? droite : gauche));
+  // 'A' == b == : b is what is compared.
+  const chaine = gauche.name === 'BinaryExpression' && gauche.getChild('CompareOp');
+  const autre = chaine ? gauche.lastChild : gauche;
+  const type = typeDeValeur(api, resultatDe(analyse, api, aGauche ? droite : autre));
   if (!type) return null;
   const demandee = !aGauche && (!vide || fin < place);
   return { type, demandee, comparee: true, aGauche, texte };

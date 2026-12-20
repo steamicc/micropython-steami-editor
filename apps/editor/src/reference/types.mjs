@@ -17,9 +17,16 @@
 //   The build checks that it has these texts (scripts/controle-reference.mjs).
 //
 // The values of the program (Valeur, portee.mjs), those of a type of Python being
-//   { genre: 'donnee', type }: type is a form of the API file (modele.mjs).
-// depuisFormes(api, formes) -> Valeur | null: None does not count; several forms are
-//   unknown, but int and float, which give a number.
+//   { genre: 'donnee', type }: type is a form of the API file (modele.mjs). And perhaps:
+//   parfois: it may be None too, vide: a list or a dictionary with nothing in it yet,
+//   textes: [text], all that a text written in the program may be, parmi: [text], those of
+//   its type, when they are its only values.
+// donnee(type) -> Valeur. litteral(code) -> Valeur: a text written in the program.
+// estNombre(v) -> boolean. estRempli(v) -> boolean: a list or a dictionary.
+// cleDe(v) -> text: the same one for two values that are the same.
+// sansElements(v) -> Valeur: a list or a dictionary that nobody knows the elements of.
+// depuisFormes(api, formes) -> Valeur | null: several forms are unknown, but int and float,
+//   which give a number; None makes it parfois.
 // deConstante(api, { module, classe, nom }) -> Valeur | null: of the only type that has it.
 // fusion(a, b) -> Valeur | null: what is one or the other. undefined: nothing yet.
 // operation(a, signe, b), element(api, v, rang), tranche(v): of a + b, v[rang] and v[1:];
@@ -148,7 +155,7 @@ const SIMPLES =
   'int float bool str bytes bytearray memoryview tuple list dict iter None T K V'.split(' ');
 // A list of lists of lists… written again and again would grow without end.
 const LONGUEUR_MAX = 200;
-const donnee = (type) => ({ genre: 'donnee', type });
+export const donnee = (type) => ({ genre: 'donnee', type });
 const INCONNUE = '?';
 
 // 'tuple[int, list[str]]' -> { base: 'tuple', dedans: ['int', 'list[str]'] }.
@@ -166,8 +173,23 @@ function decouper(forme) {
   return { base: forme.slice(0, ouvrante), dedans: dedans.map((d) => d.trim()) };
 }
 
+// A value of a type that has a list of them.
+function duType(api, nom) {
+  const textes = lireTypes(api)
+    .types.get(nom)
+    .valeurs.map((v) => v.texte);
+  const parmi = textesSeuls(api, nom) ? textes : null;
+  return { ...donnee(nom), ...(parmi && { parmi }) };
+}
+
+function textesSeuls(api, nom) {
+  const { valeurs } = lireTypes(api).types.get(nom);
+  const { autres } = typeNomme(api, nom);
+  return autres.every((f) => f === 'str') && valeurs.every((a) => a.texte !== undefined);
+}
+
 function depuisForme(api, forme) {
-  if (lireTypes(api).types.has(forme)) return donnee(forme);
+  if (lireTypes(api).types.has(forme)) return duType(api, forme);
   const nomme = typeNomme(api, forme);
   if (nomme)
     return depuisFormes(
@@ -184,31 +206,87 @@ function depuisForme(api, forme) {
 export function depuisFormes(api, formes) {
   const pleines = formes.filter((f) => f !== 'None');
   if (pleines.length === 0) return formes.length > 0 ? donnee('None') : null;
-  return pleines.map((f) => depuisForme(api, f)).reduce(fusion);
+  const valeur = pleines.map((f) => depuisForme(api, f)).reduce(fusion);
+  return valeur && pleines.length < formes.length ? { ...valeur, parfois: true } : valeur;
 }
 
 export function deConstante(api, { module, classe, nom }) {
   const code = classe ? `${classe}.${nom}` : nom;
   const types = lireTypes(api).constantes.get(`${module}/${code}`) ?? [];
-  return types.length === 1 ? donnee(types[0]) : null;
+  return types.length === 1 ? duType(api, types[0]) : null;
+}
+
+export function litteral(code) {
+  const [, , texte] = code.match(/^(['"])([^\\'"]*)\1$/) ?? [];
+  return texte === undefined ? donnee('str') : { ...donnee('str'), textes: [texte] };
 }
 
 const estObjet = (v) => v.genre === 'objet' || v.genre === 'donnee';
 const estNone = (v) => v.genre === 'donnee' && v.type === 'None';
-const estNombre = (v) => v?.genre === 'donnee' && (v.type === 'int' || v.type === 'float');
+export const estNombre = (v) => v?.genre === 'donnee' && (v.type === 'int' || v.type === 'float');
 const baseDe = (v) => (v?.genre === 'donnee' ? decouper(v.type).base : null);
-const cleDe = (v) => [v.genre, v.module, v.classe, v.nom, v.de, v.type].join('/');
+const memeChose = (v) => [v.genre, v.module, v.classe, v.nom, v.de, v.type].join('/');
+export const cleDe = (v) =>
+  v ? [memeChose(v), v.parfois, v.vide, v.textes?.join('\n')].join('/') : String(v);
+export const estRempli = (v) => ['list', 'dict'].includes(baseDe(v));
+export const sansElements = (v) =>
+  estRempli(v) ? { ...donnee(baseDe(v)), ...(v.parfois && { parfois: true }) } : v;
 
-// parfois: it may be None too, at another moment.
+// More texts than this one are not those of a type.
+const TEXTES_MAX = 50;
+const estTexte = (v) => v.type === 'str' || Boolean(v.parmi);
+
+function fusionTextes(a, b) {
+  if (a.parmi && b.parmi) return a.type === b.type ? a : donnee('str');
+  const [type, autre] = a.parmi ? [a, b] : [b, a];
+  if (type.parmi) return autre.textes?.every((t) => type.parmi.includes(t)) ? type : donnee('str');
+  const textes = [...new Set([...(a.textes ?? []), ...(b.textes ?? [])])];
+  const connus = a.textes && b.textes && textes.length <= TEXTES_MAX;
+  return connus ? { ...donnee('str'), textes } : donnee('str');
+}
+
 export function fusion(a, b) {
   if (a === undefined) return b;
   if (!a || !b) return null;
-  if (cleDe(a) === cleDe(b)) return a.parfois ? a : b;
-  if (estNone(a) && estObjet(b)) return { ...b, parfois: true };
-  if (estNone(b) && estObjet(a)) return { ...a, parfois: true };
-  if (estNombre(a) && estNombre(b)) return donnee('float');
-  const base = baseDe(a);
-  return ['list', 'tuple', 'dict'].includes(base) && base === baseDe(b) ? donnee(base) : null;
+  const valeur = reunir(a, b);
+  const parfois = a.parfois || b.parfois || estNone(a) !== estNone(b);
+  return valeur && parfois && !valeur.parfois ? { ...valeur, parfois: true } : valeur;
+}
+
+function reunir(a, b) {
+  if (estNone(a) && estObjet(b)) return b;
+  if (estNone(b) && estObjet(a)) return a;
+  if (a.genre === 'donnee' && b.genre === 'donnee') {
+    if (estTexte(a) && estTexte(b)) return fusionTextes(a, b);
+    if (baseDe(a) === baseDe(b) && (a.vide || b.vide)) return a.vide ? b : a;
+    const type = fusionFormes(a.type, b.type);
+    return type === INCONNUE ? null : donnee(type);
+  }
+  return memeChose(a) === memeChose(b) ? a : null;
+}
+
+// Two lists of numbers are a list of numbers; of two things, a list.
+function fusionFormes(a, b) {
+  if (a === b || b === 'None') return a;
+  if (a === 'None') return b;
+  if ([a, b].every((f) => f === 'int' || f === 'float')) return 'float';
+  const [un, deux] = [decouper(a), decouper(b)];
+  if (un.base !== deux.base || !['list', 'tuple', 'dict'].includes(un.base)) return INCONNUE;
+  const autant = un.dedans.length === deux.dedans.length && !/\.\.\./.test(a + b);
+  if (!autant) return un.base;
+  return composer(
+    un.base,
+    un.dedans.map((f, i) => fusionFormes(f, deux.dedans[i])),
+  ).type;
+}
+
+// What is read in a list may be changed under its new name.
+function sansDedans(forme) {
+  const { base, dedans } = decouper(forme);
+  if (base === 'list' || base === 'dict') return base;
+  return base === 'tuple' && dedans.length > 0
+    ? composer(base, dedans.map(sansDedans)).type
+    : forme;
 }
 
 // The form of a value, inside of another one.
@@ -227,7 +305,7 @@ const commune = (valeurs) => valeurs.reduce(fusion, undefined);
 
 export function contenant(base, valeurs, cles = null) {
   if (base === 'tuple') return composer(base, valeurs.map(formeDe));
-  if (valeurs.length === 0) return donnee(base);
+  if (valeurs.length === 0) return { ...donnee(base), vide: true };
   const dedans = cles ? [commune(cles), commune(valeurs)] : [commune(valeurs)];
   return composer(base, dedans.map(formeDe));
 }
@@ -239,7 +317,7 @@ export function element(api, v, rang = null) {
   if (type === 'bytes' || type === 'bytearray') return donnee('int');
   const { dedans } = decouper(v.type);
   if (dedans.length === 0) return null;
-  const lire = (forme) => (forme === INCONNUE ? null : depuisFormes(api, [forme]));
+  const lire = (forme) => (forme === INCONNUE ? null : depuisFormes(api, [sansDedans(forme)]));
   if (type === 'dict') return lire(dedans[rang === null ? 0 : 1] ?? INCONNUE);
   if (type !== 'tuple') return lire(dedans[0]);
   if (dedans.at(-1) === '...') return lire(dedans[0]);
@@ -262,6 +340,8 @@ export function operation(a, signe, b) {
   if (signe === '+' && gauche === 'tuple') return donnee('tuple');
   const nombres = [a, b].every((v) => estNombre(v) || baseDe(v) === 'bool');
   if (!nombres) return null;
+  // 2 ** -1 is 0.5.
+  if (signe === '**') return donnee('float');
   return donnee(signe === '/' || gauche === 'float' || droite === 'float' ? 'float' : 'int');
 }
 
@@ -279,12 +359,8 @@ export function rendue(api, v, forme) {
 
 export function typePython(api, v) {
   if (v?.genre !== 'donnee') return null;
-  const type = lireTypes(api).types.get(v.type);
-  if (!type) return baseDe(v);
-  const { autres } = typeNomme(api, type.nom);
-  const textes =
-    autres.every((f) => f === 'str') && type.valeurs.every((a) => a.texte !== undefined);
-  return textes ? 'str' : null;
+  if (!lireTypes(api).types.has(v.type)) return baseDe(v);
+  return textesSeuls(api, v.type) ? 'str' : null;
 }
 
 // ---- What is said of a value.
@@ -334,7 +410,8 @@ export function phraseDuResultat(api, valeur, estAppel) {
   if (estNone(valeur)) return estAppel ? 'Ne donne rien.' : null;
   const nom = nommer(api, valeur);
   if (!nom) return null;
-  const fin = /…$/.test(nom) ? '' : '.';
+  const suite = valeur.parfois ? ', ou None.' : '.';
+  const fin = /…$/.test(nom) && !valeur.parfois ? '' : suite;
   if (estAppel) return `Donne ${nom}${fin}`;
   const seul = nom.replace(/^(un|une) /, '');
   return `${seul[0].toUpperCase()}${seul.slice(1)}${fin}`;

@@ -24,7 +24,7 @@ import { changementsImport } from './insertion.mjs';
 import { membres, modules } from './modele.mjs';
 import { parametresANommer, valeurAttendue } from './parametres.mjs';
 import { analyser, membreDecrit, portee, prudence, resultatDe } from './portee.mjs';
-import { typePython } from './types.mjs';
+import { estNombre, typePython } from './types.mjs';
 
 // The words of Python that this MicroPython knows and that a student may write: those
 // that start a statement, and those that go on with one.
@@ -204,7 +204,6 @@ const BOOST_ENTIER = 1000;
 
 // Above the parameters by name: a variable that holds a number, where one is expected.
 const BOOST_NOMBRE = 5;
-const estNombre = (v) => v?.genre === 'donnee' && (v.type === 'int' || v.type === 'float');
 
 // How this program writes a constant: { code, importe? }; null when it is not in the API, or
 // when its name is, or may be, something else. entier: the whole word at the cursor.

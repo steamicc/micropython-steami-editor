@@ -123,11 +123,8 @@ export function reparer(texte) {
     if (fin) fins.set(n, (fins.get(n) ?? '') + fin);
   }
   const morceaux = points.map((position) => ({ position, ajout: '_' }));
-  for (const [n, ajout] of fins) {
-    const commente = texte[lignes[n].fin] === '#';
-    const position = commente ? lignes[n].debut + contenu(n).length : lignes[n].fin;
-    morceaux.push({ position, ajout });
-  }
+  // Before the comment, but after the spaces: the cursor may be there.
+  for (const [n, ajout] of fins) morceaux.push({ position: lignes[n].fin, ajout });
   morceaux.sort((a, b) => a.position - b.position);
   let resultat = '';
   let fait = 0;

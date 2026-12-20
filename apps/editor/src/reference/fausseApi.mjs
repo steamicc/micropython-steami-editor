@@ -171,7 +171,7 @@ export function fausseApiTypee() {
       constantes: ['DOWN', 'FAR', 'LEFT', 'NEAR', 'NONE', 'RIGHT', 'UP'],
       types: {
         read: donner('GestureName'),
-        name: ecrire({ direction: ['GestureName'] }, ['str']),
+        name: ecrire({ direction: ['str'] }, ['str']),
       },
     }),
     Radio: classe({
