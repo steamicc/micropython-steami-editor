@@ -5,6 +5,7 @@ import { CompletionContext } from '@codemirror/autocomplete';
 import { completer, dejaEcrit, insertion } from './completion.mjs';
 import { etatEssai } from './etatEssai.mjs';
 import { fausseApiTypee } from './fausseApi.mjs';
+import { listeMontree } from './liste.mjs';
 import { apiSans } from './modele.mjs';
 import { typeDuParametre } from './types.mjs';
 
@@ -21,16 +22,8 @@ const cites = (noms) => noms.map((n) => `'${n}'`);
 
 function proposer(texte, explicite = false, api = API) {
   const etat = etatEssai(texte);
-  const { head } = etat.selection.main;
-  const resultat = completer(api)(new CompletionContext(etat, head, explicite));
-  if (!resultat) return null;
-  // As CodeMirror shows them (filterStrict).
-  const mot = etat.sliceDoc(resultat.from, head);
-  const note = (o) =>
-    (o.label.startsWith(mot) ? 0 : -200) - (o.label === mot ? 0 : 100) + (o.boost ?? 0);
-  return resultat.options
-    .filter((o) => o.label.toLowerCase().startsWith(mot.toLowerCase()))
-    .sort((a, b) => note(b) - note(a) || (a.sortText < b.sortText ? -1 : 1));
+  const contexte = new CompletionContext(etat, etat.selection.main.head, explicite);
+  return listeMontree(completer(api)(contexte), etat)?.options ?? null;
 }
 const labels = (...args) => proposer(...args)?.map((o) => o.label) ?? null;
 const premiers = (n, ...args) => labels(...args)?.slice(0, n) ?? null;

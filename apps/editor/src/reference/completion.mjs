@@ -29,6 +29,7 @@
 //   one: after a name typed whole, and before a name in the parentheses of an import.
 import { TEXTES } from '../textes/fr.mjs';
 import { changementsImport } from './insertion.mjs';
+import { RANGS } from './liste.mjs';
 import { importables, membres, moduleDe, modulesParUsage, typesDe } from './modele.mjs';
 import { parametresANommer, valeurAttendue } from './parametres.mjs';
 import {
@@ -71,9 +72,10 @@ const MOT_ENTIER = /^[\w\u00a1-\uffff]*$/;
 const LETTRES_MIN = 2;
 
 const ordre = (n) => String(n).padStart(4, '0');
-const simple = (label, i, boost = 0) => ({
+// rang: one of RANGS (liste.mjs). i: its place among those of this rank.
+const simple = (label, i, rang = RANGS.ORDINAIRE) => ({
   label,
-  boost,
+  boost: rang,
   sortText: ordre(i),
   phrase: null,
   appel: false,
@@ -206,7 +208,7 @@ function optionsNommees(etat, position, api) {
   return parametresANommer(etat, position, api).map((p, i) => {
     const defaut = p.texte.slice(p.nom.length + 1);
     return {
-      ...simple(`${p.nom}=`, i, 4),
+      ...simple(`${p.nom}=`, i, RANGS.PARAMETRE),
       phrase: TEXTES.codeParametreFacultatif(
         ['None', '…'].includes(defaut) ? null : defaut,
         p.quoi,
@@ -255,7 +257,7 @@ function nomsDuProgramme(connus, api, { seul, exceptions, mots, debut, importe }
     const ecartee = debut && membre && importe(nom) && !sertAuDebut(api, valeur.module, membre);
     const sienne = valeur?.genre === 'sienne';
     options.push({
-      ...simple(nom, options.length, 2),
+      ...simple(nom, options.length, RANGS.NOM_DU_PROGRAMME),
       phrase: membre?.phrase ?? null,
       appel: !seul && (sienne || Boolean(membre && estAppel(membre.genre))),
       parametres: sienne ? valeur.parametres : Boolean(membre?.parametres.length),
@@ -265,10 +267,10 @@ function nomsDuProgramme(connus, api, { seul, exceptions, mots, debut, importe }
   if (!mots) return options;
   const pris = new Set(options.map((o) => o.label));
   const python = [
-    ...mots.map((m, i) => simple(m, i, 1)),
+    ...mots.map((m, i) => simple(m, i, RANGS.MOT_PYTHON)),
     ...(debut ? MOTS_VALEUR : []).map((m, i) => ({ ...simple(m, i), ecartee: true })),
     ...VALEURS.map((m, i) => ({ ...simple(m, i), ...(debut && { ecartee: true }) })),
-    ...(exceptions ? EXCEPTIONS : []).map((m, i) => simple(m, i, 3)),
+    ...(exceptions ? EXCEPTIONS : []).map((m, i) => simple(m, i, RANGS.EXCEPTION)),
     ...FONCTIONS.map((m, i) => ({
       ...simple(m, i),
       appel: !seul,
@@ -281,9 +283,6 @@ function nomsDuProgramme(connus, api, { seul, exceptions, mots, debut, importe }
 
 // ---- The names that the program does not have yet, with their import.
 
-// Below everything else that starts with the same letters.
-const BOOST_IMPORT = [-1, -2, -3];
-
 function nomsAImporter(programme, api, mot, { seul, debut, usages }) {
   const { connus, donne, dAilleurs } = programme;
   const usage = ({ module, nom }) => (nom ? nombreDans(usages[`module ${module}`], nom) : 0);
@@ -295,7 +294,7 @@ function nomsAImporter(programme, api, mot, { seul, debut, usages }) {
     })
     .sort((a, b) => a.place - b.place || usage(b) - usage(a))
     .map(({ module, nom, membre, place }, i) => ({
-      ...simple(nom ?? module, i, BOOST_IMPORT[place]),
+      ...simple(nom ?? module, i, RANGS.A_IMPORTER[place]),
       phrase: membre?.phrase ?? null,
       appel: !seul && Boolean(membre) && estAppel(membre.genre),
       parametres: Boolean(membre?.parametres.length),
@@ -305,14 +304,6 @@ function nomsAImporter(programme, api, mot, { seul, debut, usages }) {
 }
 
 // ---- The values that a parameter expects.
-
-// Above any other boost and what CodeMirror takes off for the case of a letter (300):
-// color=re gives RED before result. A name typed whole stays first: Enter keeps it.
-const BOOST_VALEUR = 500;
-const BOOST_ENTIER = 1000;
-
-// Above the parameters by name: a variable that holds a number, where one is expected.
-const BOOST_NOMBRE = 5;
 
 // How this program writes a constant: { code, importe? }; null when it is not in the API, or
 // when its name is, or may be, something else. entier: the whole word at the cursor.
@@ -361,7 +352,7 @@ function optionsDuType(programme, attendue, mot) {
   return ecrites
     .filter((e) => e && commence(e.code, mot))
     .map(({ code, phrase, importe }, i) => ({
-      ...simple(code, i, BOOST_VALEUR),
+      ...simple(code, i, RANGS.VALEUR_ATTENDUE),
       phrase,
       attendue: true,
       ...(importe && { importe }),
@@ -510,17 +501,18 @@ function optionsA(etat, position, mot, api, { explicite, assez, attendue, nombre
     noms.push(...aImporter.filter((o) => !pris.has(o.label)));
   }
   if (nombre) {
-    // A parameter that may be left out: its name says what the number is for.
-    const boost = nombre.demandee ? 0 : BOOST_NOMBRE + 1;
+    const boost = nombre.demandee ? RANGS.PARAMETRE : RANGS.PARAMETRE_AVANT_NOMBRE;
     return [
-      ...nommees.map((o) => ({ ...o, boost: boost || o.boost })),
-      ...noms.map((o) => (estNombre(connus.get(o.label)) ? { ...o, boost: BOOST_NOMBRE } : o)),
+      ...nommees.map((o) => ({ ...o, boost })),
+      ...noms.map((o) =>
+        estNombre(connus.get(o.label)) ? { ...o, boost: RANGS.VARIABLE_NOMBRE } : o,
+      ),
     ];
   }
   if (!attendue) return [...nommees, ...noms];
   const pris = new Set(valeurs.map((o) => o.label));
   return [...valeurs, ...nommees, ...noms.filter((o) => !pris.has(o.label))].map((o) =>
-    o.label === mot ? { ...o, boost: BOOST_ENTIER } : o,
+    o.label === mot ? { ...o, boost: RANGS.MOT_ENTIER } : o,
   );
 }
 
