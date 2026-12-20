@@ -299,8 +299,8 @@ const CREATION_LIB = `    if not existe('${DOSSIER_LIB}'):
 `;
 
 // Remplacement d'un fichier en quatre commandes, qui laissent toujours une
-// copie complète sur la carte (le FAT de /flash refuse de renommer vers un
-// fichier existant) : « chemin » -> « chemin.steami-bak », « chemin.steami-tmp » ->
+// copie complète sur la carte (renommer vers un fichier existant supprime
+// d'abord celui-ci, sans copie en cas de coupure) : « chemin » -> « chemin.steami-bak », « chemin.steami-tmp » ->
 // « chemin », puis « chemin.steami-bak » est supprimé.
 // Avant l'écriture : reprend une coupure survenue entre les deux renommages
 // (« chemin.steami-bak » sans « chemin » : on le remet), retire un « chemin.steami-bak »
