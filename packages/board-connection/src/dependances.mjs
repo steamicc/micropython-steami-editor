@@ -3,9 +3,11 @@
 // téléchargés, puis écrits.
 //
 // Sans DOM ni accès au réseau : une bibliothèque est décrite par la page,
-// { nom, fichiers: [{ nom, sha256, lire }] }. nom : nom simple du fichier dans
-// /flash/lib ; sha256 : empreinte attendue, en hexadécimal ; lire() : ses
-// octets (Uint8Array), téléchargés au besoin.
+// { nom, fichiers: [{ nom, sha256, lire }], condition }. nom d'un fichier : relatif
+// à /flash/lib, avec au plus un dossier, créé au besoin (« wsen_pads/device.mpy ») ;
+// sha256 : empreinte attendue, en hexadécimal ; lire() : ses octets (Uint8Array),
+// téléchargés au besoin. condition, facultative : 'v1ab' pour une bibliothèque
+// installée sur les seules V1a/V1b, quels que soient les imports (travaillerSurCarte).
 import { ErreurLecteur } from './carte-logique.mjs';
 
 // Dossier des bibliothèques sur la carte, dans le sys.path de MicroPython.

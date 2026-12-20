@@ -75,6 +75,9 @@ const NOM_FICHIER = /^[A-Za-z0-9_][A-Za-z0-9_.-]*$/;
 const CHEMIN_FLASH = /^\/flash(?:\/[A-Za-z0-9_.-]+)*$/;
 // Dossier des bibliothèques, dans le sys.path par défaut de la carte.
 const DOSSIER_LIB = '/flash/lib';
+// Fichier d'une bibliothèque, relatif à /flash/lib : un module, ou un module d'un
+// paquet (« wsen_pads/device.mpy »). Jamais plus d'un niveau de dossier.
+const NOM_LIB = /^(?:[A-Za-z_][A-Za-z0-9_]*\/)?[A-Za-z0-9_][A-Za-z0-9_.-]*$/;
 const DOSSIERS_RELATIFS = new Set(['.', '..']);
 
 // Tri par point de code (pas par unité UTF-16).
@@ -303,10 +306,17 @@ finally:
     del _ecrire
 `;
 
-// Dans codePreparation, pour un fichier de /flash/lib.
-const CREATION_LIB = `    if not existe('${DOSSIER_LIB}'):
-        os.mkdir('${DOSSIER_LIB}')
-`;
+// Dans codePreparation, pour un fichier de /flash/lib : ce dossier, et celui de
+// son paquet s'il en a un (un seul niveau).
+function dossiersACreer(cible) {
+  if (!cible.startsWith(`${DOSSIER_LIB}/`)) return [];
+  const parties = cible.slice(DOSSIER_LIB.length + 1).split('/');
+  return parties.length === 2 ? [DOSSIER_LIB, `${DOSSIER_LIB}/${parties[0]}`] : [DOSSIER_LIB];
+}
+const codeCreation = (cible) =>
+  dossiersACreer(cible)
+    .map((d) => `    if not existe('${d}'):\n        os.mkdir('${d}')\n`)
+    .join('');
 
 // Remplacement d'un fichier en quatre commandes, qui laissent toujours une
 // copie complète sur la carte (renommer vers un fichier existant supprime
@@ -316,7 +326,8 @@ const CREATION_LIB = `    if not existe('${DOSSIER_LIB}'):
 // (« chemin.steami-bak » sans « chemin » : on le remet), retire un « chemin.steami-bak »
 // périmé (« chemin » est alors complet) et un « chemin.steami-tmp » interrompu.
 // Un dossier qui porte ce nom n'est jamais renommé : OSError 21 (EISDIR), rien ne change.
-// Pour un fichier de /flash/lib, crée d'abord ce dossier s'il manque.
+// Pour un fichier de /flash/lib, crée d'abord ce dossier s'il manque, et celui de
+// son paquet.
 const codePreparation = (cible) => `def _preparer():
     import os
     def existe(p):
@@ -327,7 +338,7 @@ const codePreparation = (cible) => `def _preparer():
             return False
     if existe('${cible}') and os.stat('${cible}')[0] & 0x4000:
         raise OSError(21)
-${cible.startsWith(`${DOSSIER_LIB}/`) ? CREATION_LIB : ''}    if existe('${cible}.steami-bak'):
+${codeCreation(cible)}    if existe('${cible}.steami-bak'):
         if existe('${cible}'):
             os.remove('${cible}.steami-bak')
         else:
@@ -425,6 +436,34 @@ finally:
 
 // La version de la release, gravée dans le firmware par micropython-steami-lib
 // (steami/version.py) ; null pour un firmware qui ne l'a pas.
+// La carte est-elle une V1a ou une V1b (Steami.is_v1ab()) ? true, false, ou null
+// pour un firmware qui ne sait pas le dire. Les messages de steami sont coupés le
+// temps de la question, et la carte est rendue (Steami.end()).
+const CODE_V1AB = `def _revision():
+    import json
+    r = None
+    try:
+        from steami import Steami
+        if hasattr(Steami, 'is_v1ab'):
+            journal = getattr(Steami, '_logger', print)
+            if hasattr(Steami, 'set_logger'):
+                Steami.set_logger(None)
+            try:
+                r = bool(Steami.is_v1ab())
+            finally:
+                if hasattr(Steami, 'end'):
+                    Steami.end()
+                if hasattr(Steami, 'set_logger'):
+                    Steami.set_logger(journal)
+    except Exception:
+        r = None
+    print(json.dumps(r))
+try:
+    _revision()
+finally:
+    del _revision
+`;
+
 const CODE_VERSION = `def _version():
     import json
     try:
@@ -959,7 +998,7 @@ export function creerRepl({
   function empreintesLib(noms) {
     try {
       for (const nom of noms) {
-        if (typeof nom !== 'string' || !NOM_FICHIER.test(nom)) {
+        if (typeof nom !== 'string' || !NOM_LIB.test(nom)) {
           throw new ErreurLecteur(`Nom de fichier refusé : « ${nom} ».`);
         }
         verifierChemin(`${DOSSIER_LIB}/${nom}`, { fichier: true });
@@ -1067,6 +1106,23 @@ export function creerRepl({
     });
   }
 
+  // La carte est-elle une V1a ou une V1b ? true, false, ou null (firmware qui ne
+  // le dit pas). Seule la dernière ligne compte : steami peut écrire avant.
+  function estV1ab() {
+    return enFileArretable(async (op) => {
+      await entrerBrut(op);
+      const sortie = await commande(op, CODE_V1AB, 'lire la révision de la carte');
+      let reponse;
+      try {
+        reponse = JSON.parse(sortie.trim().split('\n').pop());
+      } catch {
+        throw erreurProtocole('révision de la carte');
+      }
+      if (![true, false, null].includes(reponse)) throw erreurProtocole('révision de la carte');
+      return reponse;
+    });
+  }
+
   // Remise à zéro par un redémarrage logiciel (Ctrl-D) fait en REPL brut : il
   // oublie les variables et le disque en RAM, et ne relance pas le main.py de
   // l'utilisateur (en REPL normal, Ctrl-D le relancerait). La carte revient
@@ -1138,6 +1194,7 @@ export function creerRepl({
     supprimerFichier,
     redemarrerLogiciel,
     lireVersion,
+    estV1ab,
     arreter,
   };
 }
