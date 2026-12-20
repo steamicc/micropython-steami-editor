@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { test } from 'node:test';
 import { ETAT_INITIAL_PILE, textesPile } from '@steamicc/board-connection/pile-radio';
 import { TEXTES } from '../textes/fr.mjs';
@@ -194,6 +195,7 @@ test('everything up to date: ready without any flash', async () => {
     pile: '1.20.0',
     micropython: 'v0.75.0',
     revision: '131',
+    pilotes: TEXTES.pilotesSansObjet,
   });
   const l = ligne(p.serie);
   assert.equal(l.resultat, 'prete');
@@ -259,6 +261,7 @@ test('the same board back after the DAPLink steps: new bilan, then radio stack a
     pile: '1.20.0',
     micropython: 'v0.75.0',
     revision: '131',
+    pilotes: TEXTES.pilotesSansObjet,
   });
 });
 
@@ -587,12 +590,14 @@ test('versions « après » on failures are only the ones read (review I3)', asy
     pile: null,
     micropython: null,
     revision: null,
+    pilotes: null,
   });
   assert.deepEqual(ligne(p.serie).apres, {
     daplink: '2026-11-29.5',
     pile: null,
     micropython: null,
     revision: null,
+    pilotes: null,
   });
 
   // FUS refused by the parcours: the stack read is kept, MicroPython is gone.
@@ -607,6 +612,7 @@ test('versions « après » on failures are only the ones read (review I3)', asy
     pile: '1.13.0',
     micropython: null,
     revision: null,
+    pilotes: null,
   });
 
   // MicroPython flash failed: MicroPython unknown, the stack untouched.
@@ -617,6 +623,7 @@ test('versions « après » on failures are only the ones read (review I3)', asy
     pile: '1.20.0',
     micropython: null,
     revision: null,
+    pilotes: null,
   });
 });
 
@@ -768,6 +775,7 @@ test('« Laisser telle quelle »: the lines say what was so at its preparation (
     micropython: { etat: 'retenu', version: 'v0.75.0' },
     // Prepared before the revision was looked at.
     revision: { etat: 'non-lue', version: null },
+    pilotes: { etat: 'non-lue', version: null },
   });
 });
 
@@ -786,6 +794,7 @@ test('MicroPython absent (another program): « absent » before, the stack read 
     pile: '1.13.0',
     micropython: TEXTES.versionAbsente,
     revision: '131',
+    pilotes: TEXTES.pilotesSansObjet,
   });
   assert.equal(celluleVersion(l, 'pile'), '1.13.0 → 1.20.0');
   assert.equal(celluleVersion(l, 'micropython'), `${TEXTES.versionAbsente} → v0.75.0`);
@@ -968,4 +977,126 @@ test('the screen left before the writing: nothing is written, unfinished', async
   assert.equal(r.etape, 'revision');
   assert.equal(f.c.zone, '{"name":"A"}');
   assert.equal(p.copies.contenu.size, 0);
+});
+
+// --- The drivers of the V1a and V1b boards -------------------------------------------
+
+const SHA_PILOTE = createHash('sha256')
+  .update(new Uint8Array([1]))
+  .digest('hex');
+// The `dependances` of one driver, as bibliotheques.mjs gives them.
+const PILOTES = [
+  {
+    nom: 'wsen_pads',
+    condition: 'v1ab',
+    fichiers: [
+      { nom: 'wsen_pads/device.mpy', sha256: SHA_PILOTE, lire: async () => new Uint8Array([1]) },
+    ],
+  },
+];
+
+// The board of fausseCarte, answering estV1ab (true, false, null, or an Error) and
+// holding the files of /flash/lib (name -> sha256).
+function avecPilotes(f, { v1ab = true, presents = {}, debrancheeEnEcrivant = false } = {}) {
+  f.journal.questions = 0;
+  f.journal.fichiers = [];
+  f.repl.estV1ab = async () => {
+    f.journal.questions += 1;
+    if (v1ab instanceof Error) throw v1ab;
+    return v1ab;
+  };
+  f.repl.empreintesLib = async (noms) =>
+    Object.fromEntries(noms.map((n) => [n, presents[n] ?? null]));
+  f.repl.ecrireFichier = async (chemin) => {
+    if (debrancheeEnEcrivant) {
+      f.carte.etat.connectee = false;
+      throw new Error('carte débranchée');
+    }
+    f.journal.fichiers.push(chemin);
+  };
+  return f;
+}
+
+test('no driver served (the firmware holds them): « sans objet », the board is not asked', async () => {
+  const f = avecPilotes(fausseCarte());
+  const p = preparer(f);
+  const r = await p.resultat;
+  assert.equal(r.resultat, 'prete');
+  assert.equal(f.journal.questions, 0);
+  assert.deepEqual(p.vues.at(-1).lignes.pilotes, { etat: 'sans-objet', version: null });
+  assert.equal(celluleVersion(ligne(p.serie), 'pilotes'), TEXTES.pilotesSansObjet);
+});
+
+test('a V1c: asked once, nothing downloaded nor written, « sans objet »', async () => {
+  const f = avecPilotes(fausseCarte(), { v1ab: false });
+  let lus = 0;
+  const p = preparer(f, { pilotes: async () => (lus++, PILOTES) });
+  const r = await p.resultat;
+  assert.equal(r.resultat, 'prete');
+  assert.equal(f.journal.questions, 1);
+  assert.equal(lus, 0, 'the index is not read for a V1c');
+  assert.deepEqual(f.journal.fichiers, []);
+  assert.equal(r.versionsApres.pilotes, TEXTES.pilotesSansObjet);
+});
+
+test('a firmware without is_v1ab (it has the drivers): « sans objet »', async () => {
+  const f = avecPilotes(fausseCarte(), { v1ab: null });
+  const r = await preparer(f, { pilotes: async () => PILOTES }).resultat;
+  assert.equal(r.resultat, 'prete');
+  assert.deepEqual(f.journal.fichiers, []);
+});
+
+test('a V1b: the missing drivers are installed, the board must not be unplugged meanwhile', async () => {
+  const f = avecPilotes(fausseCarte({ capteurs: 'V1ab', zone: '{}' }));
+  const p = preparer(f, { pilotes: async () => PILOTES });
+  const r = await p.resultat;
+  assert.equal(r.resultat, 'prete', r.raison);
+  assert.deepEqual(f.journal.fichiers, ['/flash/lib/wsen_pads/device.mpy']);
+  assert.deepEqual(p.vues.at(-1).lignes.pilotes, { etat: 'installes', version: 'v0.75.0' });
+  assert.ok(p.vues.some((v) => v.etape === 'pilotes' && v.installation));
+  const l = ligne(p.serie);
+  assert.deepEqual(l.installees.includes('pilotes'), true);
+  assert.equal(celluleVersion(l, 'pilotes'), `${TEXTES.versionAbsente} → v0.75.0`);
+});
+
+test('a V1b already up to date: nothing written, « à jour »', async () => {
+  const f = avecPilotes(fausseCarte({ capteurs: 'V1ab', zone: '{}' }), {
+    presents: { 'wsen_pads/device.mpy': SHA_PILOTE },
+  });
+  const p = preparer(f, { pilotes: async () => PILOTES });
+  const r = await p.resultat;
+  assert.equal(r.resultat, 'prete');
+  assert.deepEqual(f.journal.fichiers, []);
+  assert.deepEqual(p.vues.at(-1).lignes.pilotes, { etat: 'a-jour', version: 'v0.75.0' });
+  assert.equal(celluleVersion(ligne(p.serie), 'pilotes'), 'v0.75.0 (inchangée)');
+});
+
+test('the drivers cannot be read (network): a failure that names them', async () => {
+  const f = avecPilotes(fausseCarte({ capteurs: 'V1ab', zone: '{}' }));
+  const p = preparer(f, {
+    pilotes: async () => {
+      throw new Error('réseau');
+    },
+  });
+  const r = await p.resultat;
+  assert.equal(r.resultat, 'echec');
+  assert.equal(r.raison, TEXTES.raisonPilotes('réseau'));
+  assert.equal(ligne(p.serie).etape, 'pilotes');
+  assert.deepEqual(p.vues.at(-1).lignes.pilotes, { etat: 'echec', version: null });
+});
+
+test('the question fails: a failure; the board unplugged: unfinished at the drivers', async () => {
+  const f = avecPilotes(fausseCarte(), { v1ab: new Error('pas de réponse') });
+  const r = await preparer(f, { pilotes: async () => PILOTES }).resultat;
+  assert.equal(r.resultat, 'echec');
+  assert.equal(r.raison, TEXTES.raisonPilotes('pas de réponse'));
+
+  const g = avecPilotes(fausseCarte({ capteurs: 'V1ab', zone: '{}' }), {
+    debrancheeEnEcrivant: true,
+  });
+  const p = preparer(g, { pilotes: async () => PILOTES });
+  const s = await p.resultat;
+  assert.equal(s.resultat, 'inachevee');
+  assert.equal(ligne(p.serie).etape, 'pilotes');
+  assert.equal(p.vues.at(-1).installation, false);
 });

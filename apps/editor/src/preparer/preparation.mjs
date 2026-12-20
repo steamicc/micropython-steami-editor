@@ -21,9 +21,14 @@
 //   too); any other end is a failure with the message of the parcours;
 // - MicroPython when it is not the pinned one, and always after the radio
 //   stack step (the operator erases it); then its version is read back;
-// - the revision code last, by MicroPython: written on a V1c without one only
+// - the revision code, by MicroPython: written on a V1c without one only
 //   (revision.mjs). Whatever else is found, the board is ready, with a note, unless
 //   settings of its zone are still to be put back (failure);
+// - the drivers of the V1a and V1b boards last, once the pinned firmware no longer
+//   holds them (deps.pilotes): the board is asked its revision (repl.estV1ab), and
+//   on a V1a or V1b the missing files are installed. « Sans objet » otherwise, the
+//   board asked nothing when no driver is served. A failure (network, writing) is
+//   a failure of the board, which a new preparation resumes;
 // - the versions « après » are only the ones read after a step: a step that
 //   failed leaves its component (and MicroPython, erased by the operator or
 //   by the flash) unknown (null);
@@ -36,6 +41,7 @@ import {
   decisionMiseAJour,
 } from '@steamicc/board-connection/micropython-logique';
 import { estSteami } from '@steamicc/board-connection/daplink';
+import { installerDependances } from '@steamicc/board-connection/dependances';
 import { TEXTES } from '../textes/fr.mjs';
 import { configurerRevision } from './revision.mjs';
 import { ETAPES } from './serie.mjs';
@@ -114,6 +120,9 @@ async function lireMicroPython(repl) {
 //   by default (the editor gives the one that checks the sha256 of the
 //   pinned firmware, firmware.mjs);
 // - repl(): the REPL of the current connection (another board, another REPL);
+// - pilotes: null when the pinned firmware holds the drivers, otherwise
+//   async () => the `dependances` of the drivers (bibliotheques.mjs), read from
+//   the index of the site;
 // - epingles: { daplink: { release, numero, date }, pile: { version,
 //   secteurs }, micropython: { version, url } };
 // - parcoursPile: creerParcoursPile() of the screen; depsPile: the deps of
@@ -147,10 +156,11 @@ const LIGNES_VIDES = Object.freeze({
   pile: { etat: 'attente', version: null },
   micropython: { etat: 'attente', version: null },
   revision: { etat: 'attente', version: null },
+  pilotes: { etat: 'attente', version: null },
 });
 
 // The view of a board. etape: 'bilan', 'daplink', 'pile', 'micropython',
-// 'revision', 'fini'; installation: the board must not be unplugged.
+// 'revision', 'pilotes', 'fini'; installation: the board must not be unplugged.
 export function vueInitiale(numeroSerie = null) {
   return {
     numeroSerie,
@@ -218,6 +228,7 @@ async function preparerUne(numero, deps) {
     }
     // Not read, or told, at its preparation (a series of an older editor has no code).
     if (!lignes.revision.version) lignes.revision.etat = 'non-lue';
+    if (!lignes.pilotes.version) lignes.pilotes.etat = 'non-lue';
     else if (ancienne.raison) lignes.revision.etat = 'signalee';
     changer({ etape: 'question', lignes });
     if ((await demander('deja-preparee', { numeroSerie: numero })) !== 'recommencer') {
@@ -256,6 +267,7 @@ async function preparerUne(numero, deps) {
     ligne('pile', { ...vue.lignes.pile, etat: 'bloque' });
     ligne('micropython', { ...vue.lignes.micropython, etat: 'bloque' });
     ligne('revision', { ...vue.lignes.revision, etat: 'bloque' });
+    ligne('pilotes', { ...vue.lignes.pilotes, etat: 'bloque' });
     changer({ etape: 'daplink', release: epingles.daplink.release });
     const reponse = await demander('daplink', {
       numeroSerie: numero,
@@ -406,7 +418,71 @@ async function preparerUne(numero, deps) {
     etat: revision.note ? 'signalee' : revision.ecrite ? 'ecrite' : 'a-jour',
     version: revision.apres,
   });
+
+  // 6. The drivers of the V1a and V1b boards.
+  const pilotes = await installerPilotes(deps, { numero, ligne, changer, abandonne });
+  if (pilotes.perdue) return perdue('pilotes');
+  const carteFinale = serie.etat.cartes.find((l) => l.numeroSerie === numero);
+  if (pilotes.avant !== undefined && !carteFinale?.avant.pilotes) {
+    serie.noterBilan(numero, { ...carteFinale?.avant, pilotes: pilotes.avant });
+  }
+  if (pilotes.echec) {
+    return finir('echec', { raison: pilotes.echec, etape: 'pilotes', versionsApres });
+  }
+  versionsApres.pilotes = pilotes.apres;
+  if (pilotes.installes) installees.push('pilotes');
   return finir('prete', { raison: revision.note, versionsApres });
+}
+
+// The step of the drivers: { avant, apres, installes } (the versions are the
+// release of the firmware, or « sans objet »), { echec: raison } or { perdue }.
+async function installerPilotes(deps, { numero, ligne, changer, abandonne }) {
+  const { carte, serie, epingles } = deps;
+  const sansObjet = () => {
+    ligne('pilotes', { etat: 'sans-objet', version: null });
+    return { avant: TEXTES.pilotesSansObjet, apres: TEXTES.pilotesSansObjet };
+  };
+  if (!deps.pilotes) return sansObjet();
+  if (abandonne()) return { perdue: true };
+  serie.noterEtape(numero, 'pilotes');
+  ligne('pilotes', { etat: 'lecture', version: null });
+  changer({ etape: 'pilotes' });
+  const repl = deps.repl();
+  let v1ab;
+  try {
+    v1ab = await repl.estV1ab();
+  } catch (err) {
+    if (!carte.etat.connectee) return { perdue: true };
+    ligne('pilotes', { etat: 'echec', version: null });
+    return { echec: TEXTES.raisonPilotes(err?.message ?? TEXTES.raisonInattendue) };
+  }
+  // A V1c, or a firmware without is_v1ab (it has the drivers).
+  if (v1ab !== true) return sansObjet();
+  const version = epingles.micropython.version;
+  const continuer = () => carte.etat.connectee && !abandonne();
+  let issue;
+  try {
+    const liste = await deps.pilotes();
+    issue = await installerDependances(repl, liste, {
+      continuer,
+      surEtape() {
+        ligne('pilotes', { etat: 'en-cours', version: null });
+      },
+      surEcriture() {
+        changer({ installation: true });
+      },
+    });
+  } catch (err) {
+    changer({ installation: false });
+    if (!carte.etat.connectee) return { perdue: true };
+    ligne('pilotes', { etat: 'echec', version: null });
+    return { echec: TEXTES.raisonPilotes(err?.message ?? TEXTES.raisonInattendue) };
+  }
+  changer({ installation: false });
+  if (issue === 'arrete') return { perdue: true };
+  const installes = issue === 'installees';
+  ligne('pilotes', { etat: installes ? 'installes' : 'a-jour', version });
+  return { avant: installes ? TEXTES.versionAbsente : version, apres: version, installes };
 }
 
 const versionsDuBilan = (bilan) => ({
@@ -414,6 +490,7 @@ const versionsDuBilan = (bilan) => ({
   pile: bilan.pile.version,
   micropython: bilan.micropython.version,
   revision: null,
+  pilotes: null,
 });
 
 // Reads the DAPLink, MicroPython and, through it, the radio; nothing is

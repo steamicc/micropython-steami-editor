@@ -197,12 +197,19 @@ export function dependancesPour(
 // old board without them says which module is missing.
 // - precharger(): reads the index early; a failure says nothing, it is asked again
 //   by the next run that needs it;
+// - pilotes: null while no driver is served, otherwise async () => the `dependances`
+//   of the drivers alone, for « Préparer les cartes » (the index is read; its
+//   failure rejects with the message to show);
 // - pour(projet): null, or { liste, preparer }: the `dependances` of travaillerSurCarte(),
 //   empty until preparer() has read the index. preparer() rejects with the message
 //   to show.
 export function creerBibliotheques({ connues, base, version, recuperer, delai }) {
   const chargeur = creerChargeurBibliotheques({ base, version, recuperer, delai });
+  const nomsPilotes = connues.filter((b) => b.condition).map((b) => b.nom);
   return {
+    pilotes: nomsPilotes.length
+      ? async () => dependancesPour(nomsPilotes, await chargeur.index(), { base, recuperer })
+      : null,
     precharger() {
       chargeur.index().catch(() => {});
     },

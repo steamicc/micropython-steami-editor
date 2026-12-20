@@ -12,6 +12,7 @@ import { carteVerifiee } from '../carte/firmware.mjs';
 import { lienSerie } from '../carte/lien.mjs';
 import {
   FIRMWARE,
+  PILOTES_V1AB,
   URLS,
   carteChangee,
   editeurOccupe,
@@ -201,6 +202,7 @@ export function Preparer() {
         carte,
         installerFirmware: (id, url) => carteMicroPython.flasherFirmware(id, url),
         repl: replCourant,
+        pilotes: PILOTES_V1AB,
         epingles: EPINGLES,
         parcoursPile: parcours,
         depsPile: { urls: URLS_PILE },
