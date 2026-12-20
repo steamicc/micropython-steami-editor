@@ -17,6 +17,7 @@ import { isolateHistory } from '@codemirror/commands';
 import { Facet, MapMode, Prec, StateEffect, StateField } from '@codemirror/state';
 import {
   EditorView,
+  ViewPlugin,
   closeHoverTooltips,
   hoverTooltip,
   keymap,
@@ -139,6 +140,19 @@ const passerDessus = EditorView.inputHandler.of((view, de, a, texte) => {
   if (texte !== ')' || de !== a || !saute(view.state)) return false;
   view.dispatch({ selection: { anchor: de + 1 }, scrollIntoView: true });
   return true;
+});
+
+// CodeMirror hides the list when its word is scrolled away, but keeps it open: Enter would
+// write a choice that nobody sees.
+const fermerHorsDeVue = ViewPlugin.define((view) => {
+  const defiler = () => {
+    if (!listeOuverte(view.state)) return;
+    const mot = view.coordsAtPos(view.state.selection.main.head);
+    const zone = view.scrollDOM.getBoundingClientRect();
+    if (!mot || mot.bottom <= zone.top || mot.top >= zone.bottom) closeCompletion(view);
+  };
+  view.scrollDOM.addEventListener('scroll', defiler, { passive: true });
+  return { destroy: () => view.scrollDOM.removeEventListener('scroll', defiler) };
 });
 
 // ---- The parameters.
@@ -285,6 +299,7 @@ export function creerAide(api) {
   const saisie = [
     survol,
     completion(),
+    fermerHorsDeVue,
     parenthesesEcrites,
     passerDessus,
     champ,

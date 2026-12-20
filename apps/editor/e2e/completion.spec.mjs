@@ -108,6 +108,19 @@ test.describe('the list', () => {
     await expect(choix(page)).toContainText('on');
   });
 
+  test('scrolled out of view, the list closes: Enter goes to the next line', async ({ page }) => {
+    await ecrire(page, 'x = 1\n'.repeat(60));
+    await page.keyboard.type('ecran.ti');
+    await expect(choix(page)).toContainText('title');
+    const zone = await page.locator('.cm-scroller').boundingBox();
+    await page.mouse.move(zone.x + zone.width - 40, zone.y + 40);
+    await page.mouse.wheel(0, -200);
+    await expect(derniereLigne(page)).not.toBeInViewport();
+    await expect(liste(page)).toHaveCount(0);
+    await page.keyboard.press('Enter');
+    await expect(page.locator('.cm-line').nth(-2)).toHaveText('ecran.ti');
+  });
+
   test('a word typed whole: Enter goes to the next line', async ({ page }) => {
     await ecrire(page, 'while True:\n    ');
     await page.keyboard.type('bre');
@@ -226,6 +239,97 @@ test.describe('the list', () => {
     await presser(page, 'Enter');
     await expect(code(page)).toContainText('import RED');
     expect(demandes).toEqual([]);
+  });
+});
+
+// Defects that students met in another editor (SQL): they must not come here.
+test.describe('the list does not surprise', () => {
+  test.beforeEach(async ({ page }) => ouvrir(page));
+
+  const commencer = async (page) => {
+    await ecrire(page, '');
+    await page.keyboard.type('ecran.ti');
+    await expect(choix(page)).toContainText('title');
+  };
+  const lignes = async (page) => (await programme(page)).split('\n');
+
+  for (const [geste, bouger] of [
+    ['a click elsewhere', (page) => page.locator('.cm-line').nth(3).click()],
+    ['the left arrow', (page) => page.keyboard.press('ArrowLeft')],
+    ['Home', (page) => page.keyboard.press('Home')],
+  ]) {
+    test(`the cursor moved by ${geste}: Enter only breaks the line`, async ({ page }) => {
+      await commencer(page);
+      const avant = await programme(page);
+      await bouger(page);
+      await expect(liste(page)).toHaveCount(0);
+      await page.keyboard.press('Enter');
+      await expect(page.locator('.cm-line')).toHaveCount(avant.split('\n').length + 1);
+      const serre = (texte) => texte.replace(/\s/g, '');
+      expect(serre(await programme(page))).toBe(serre(avant));
+    });
+  }
+
+  for (const touche of ['Enter', 'Tab']) {
+    test(`Ctrl+Z takes back the choice made with ${touche}, and keeps the letters`, async ({
+      page,
+    }) => {
+      await commencer(page);
+      await presser(page, touche);
+      await expect(derniereLigne(page)).toHaveText('ecran.title()');
+      await page.keyboard.press('ControlOrMeta+z');
+      await expect(derniereLigne(page)).toHaveText('ecran.ti');
+    });
+  }
+
+  test('Shift+Tab takes the indentation back, not the choice', async ({ page }) => {
+    await ecrire(page, 'while True:\n    ');
+    await page.keyboard.type('ecran.ti');
+    await expect(choix(page)).toContainText('title');
+    await page.waitForTimeout(100); // as in presser()
+    await page.keyboard.press('Shift+Tab');
+    await expect.poll(async () => (await lignes(page)).at(-1)).toBe('ecran.ti');
+  });
+
+  test('the chosen row keeps its colours under the mouse', async ({ page }) => {
+    await ecrire(page, '');
+    await page.keyboard.type('ecran.');
+    const couleurs = () =>
+      choix(page).evaluate((e) => {
+        const { color, backgroundColor } = getComputedStyle(e);
+        return [color, backgroundColor];
+      });
+    await expect(choix(page)).toBeVisible();
+    const avant = await couleurs();
+    await choix(page).hover();
+    expect(await choix(page).evaluate((e) => e.matches(':hover'))).toBe(true);
+    expect(await couleurs()).toEqual(avant);
+  });
+
+  test('a long list: the chosen row is whole, down and back to the top', async ({ page }) => {
+    await ecrire(page, '');
+    await page.keyboard.type('ecran.');
+    await expect(choix(page)).toBeVisible();
+    await page.waitForTimeout(100); // as in presser()
+    const depasse = () =>
+      choix(page).evaluate((e) => {
+        const ligne = e.getBoundingClientRect();
+        const cadre = e.parentElement.getBoundingClientRect();
+        return Math.max(cadre.top - ligne.top, ligne.bottom - cadre.bottom);
+      });
+    const premier = await choix(page).textContent();
+    const defile = () => choix(page).evaluate((e) => e.parentElement.scrollTop);
+    for (let i = 0; i < 15; i += 1) {
+      await page.keyboard.press('ArrowDown');
+      expect(await depasse()).toBeLessThanOrEqual(1);
+    }
+    expect(await defile()).toBeGreaterThan(0);
+    for (let i = 0; i < 15; i += 1) {
+      await page.keyboard.press('ArrowUp');
+      expect(await depasse()).toBeLessThanOrEqual(1);
+    }
+    await expect(choix(page)).toHaveText(premier);
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
   });
 });
 
@@ -573,6 +677,11 @@ test('an example is read only: hover, and no list', async ({ page }) => {
   await page.keyboard.press('Control+Space');
   await page.waitForTimeout(400);
   await expect(liste(page)).toHaveCount(0);
+});
+
+test('the code shows what is typed: != is not one sign', async ({ page }) => {
+  await ouvrir(page);
+  await expect(code(page)).toHaveCSS('font-variant-ligatures', 'none');
 });
 
 test('each file has the help, also when it was shown before the help came', async ({ page }) => {

@@ -338,6 +338,32 @@ test('accepting a parameter writes its =, once', () => {
   assert.equal(accepter(`${avant}co|l = RED)`, 'color='), "ecran.title('a', color| = RED)");
 });
 
+test('a statement starts with the words of Python, whatever is before', () => {
+  const debut = `${DEBUT}x = 1\n`;
+  for (const [code, mot] of Object.entries({
+    'wh|': 'while',
+    'fo|': 'for',
+    'led.off(); fo|': 'for',
+    'if x:\n    pass\nels|': 'else',
+    'try:\n    pass\nexc|': 'except',
+    'from steami im|': 'import',
+    'if x an|': 'and',
+    [`a = "l'eau"; wh|`]: 'while',
+  })) {
+    const tape = code.match(/(\w+)\|$/)[1];
+    const gardes = labels(debut + code).filter((l) => l.startsWith(tape));
+    assert.equal(gardes[0], mot, code);
+  }
+});
+
+test('an apostrophe in a text does not stop the list', () => {
+  for (const texte of [`"l'eau"`, `'l\\'eau'`, `"""l'eau"""`]) {
+    assert.equal(labels(`${DEBUT}a = ${texte}\ndistance.re|`)[0], 'read', texte);
+    assert.equal(labels(`${DEBUT}print(${texte}, distance.re|)`)[0], 'read', texte);
+    assert.equal(labels(`${DEBUT}a = ${texte.slice(0, -3)}|`), null, texte);
+  }
+});
+
 test('a word of Python is offered where it is right only', () => {
   const a = (code, mot) => labels(DEBUT + code)?.includes(mot) ?? false;
   for (const code of [
