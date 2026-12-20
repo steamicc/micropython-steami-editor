@@ -77,7 +77,7 @@ export default {
     { texte: '3' },
   ],
   'io/entree-numerique': [
-    // The simulator has no way to ground P1 (see the report): only the idle state is played.
+    // No setting grounds P1 yet (step 5 of issue 253): only the idle state is played.
     { texte: 'Relier P1 à GND' },
     { texte: "P1 en l'air" },
     { fin: true, delai: 16000 },
@@ -134,7 +134,7 @@ export default {
     { led: 'eteinte' },
   ],
   'io/sortie-numerique': [
-    // The simulator has no way to read P0 (see the report): only the end is checked.
+    // Nothing reads P0 yet (step 5 of issue 253): only the end is checked.
     { fin: true, delai: 7000 },
   ],
 };
