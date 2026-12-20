@@ -20,6 +20,14 @@ const MARGE_PX = 8;
 // saisie: the properties of the line typed for the board. erreur, onVoir: the
 // Python error explained (EncartErreur).
 const SENS = { ArrowUp: -1, PageUp: -1, Home: -1, ArrowDown: 1, PageDown: 1, End: 1 };
+// The keys held with another one select, change tab…: what scrolls is seen by onScroll.
+const sensTouche = ({ key, shiftKey, ctrlKey, altKey, metaKey }) => {
+  if (ctrlKey || altKey || metaKey) return 0;
+  if (key === ' ') return shiftKey ? -1 : 1;
+  return shiftKey ? 0 : (SENS[key] ?? 0);
+};
+// A gesture that left the end in sight is over after this time.
+const GESTE_MS = 300;
 const auBas = (el) => el.scrollHeight - el.scrollTop - el.clientHeight <= MARGE_PX;
 
 export function Console({
@@ -67,10 +75,19 @@ export function Console({
     return () => observateur.disconnect();
   }, [fige]);
   // The gesture itself pauses: where the scroll is smooth (Firefox, Safari), the
-  // next line received cancels its first pixels, and the view never goes up.
+  // next line received cancels its first pixels, and the view never goes up. Too
+  // small to take the end out of sight, it must not hide what comes next.
+  const geste = useRef();
+  useEffect(() => () => clearTimeout(geste.current), []);
+  const attendreFin = (el) => {
+    clearTimeout(geste.current);
+    geste.current = setTimeout(() => auBas(el) && setArret(null), GESTE_MS);
+  };
   const aller = (el, sens) => {
-    if (sens < 0 && el.scrollTop > 0 && !fige) setArret({ generation, sortie, traceback });
-    else if (sens > 0 && auBas(el)) setArret(null);
+    if (sens < 0 && el.scrollTop > 0) {
+      if (!fige) setArret({ generation, sortie, traceback });
+      attendreFin(el);
+    } else if (sens > 0 && auBas(el)) setArret(null);
   };
   const vide = !sortie && !traceback;
   // On the row of the tabs (PanneauBas), not above the output.
@@ -100,8 +117,10 @@ export function Console({
           if (descend && auBas(el)) setArret(null);
           else if (remonte && !auBas(el) && !fige) setArret({ generation, sortie, traceback });
         }}
-        onWheel={({ currentTarget: el, deltaY, ctrlKey }) => !ctrlKey && aller(el, deltaY)}
-        onKeyDown={({ currentTarget: el, key }) => aller(el, SENS[key] ?? 0)}
+        onWheel={({ currentTarget: el, deltaY, ctrlKey, shiftKey }) =>
+          !ctrlKey && !shiftKey && aller(el, deltaY)
+        }
+        onKeyDown={(e) => aller(e.currentTarget, sensTouche(e))}
       >
         {vide && !enCours ? (
           <span className="console-vide">{TEXTES.consoleVide(essayer)}</span>

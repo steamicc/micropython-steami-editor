@@ -717,6 +717,19 @@ test.describe('typing in the console', () => {
     await expect(sortie(page)).toHaveText('essai\n', { useInnerText: false });
   });
 
+  test('a touch of the wheel at the end of the output does not hide the answer', async ({
+    page,
+  }) => {
+    await connecter(page);
+    await ecrire(page, "print('essai');".repeat(200));
+    await bouton(page, 'Essayer').click();
+    await expect(messages(page)).toContainText('Programme terminé.');
+    await sortie(page).hover();
+    await page.mouse.wheel(0, -2);
+    await taper(page, '1+1');
+    await expect(sortie(page)).toContainText('>>> 1+1\n2\n>>> ', { useInnerText: false });
+  });
+
   test('accents reach the board, for a line or for several', async ({ page }) => {
     await connecter(page);
     await taper(page, "print('température °')");

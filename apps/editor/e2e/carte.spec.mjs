@@ -440,6 +440,10 @@ test('a console that gets smaller keeps following the output', async ({ page }) 
 const GESTES = {
   'the wheel': [(page) => page.mouse.wheel(0, -200), (page) => page.mouse.wheel(0, 5000)],
   'the keyboard': [(page) => page.keyboard.press('PageUp'), (page) => page.keyboard.press('End')],
+  'Shift and the space bar': [
+    (page) => page.keyboard.press('Shift+Space'),
+    (page) => page.keyboard.press('End'),
+  ],
 };
 for (const [nom, [monter, descendre]] of Object.entries(GESTES)) {
   test(`going up with ${nom} while a program prints: the view goes up and stays`, async ({
@@ -457,6 +461,24 @@ for (const [nom, [monter, descendre]] of Object.entries(GESTES)) {
     expect(await ecartAuBas(page)).toBeGreaterThan(50);
     await descendre(page);
     await expect(page.getByText(PAUSE)).toHaveCount(0);
+    await expect.poll(() => nbLignes(page)).toBeGreaterThan(avant);
+  });
+}
+
+const PETITS_GESTES = {
+  'a touch of the wheel': (page) => page.mouse.wheel(0, -2),
+  'Shift and an arrow': (page) => page.keyboard.press('Shift+ArrowUp'),
+  'the change of tab': (page) => page.keyboard.press('Control+PageUp'),
+};
+for (const [nom, faire] of Object.entries(PETITS_GESTES)) {
+  test(`${nom} leaves the end in sight: the output goes on`, async ({ page }) => {
+    await lancerBoucle(page);
+    await sortie(page).click();
+    await faire(page);
+    // Longer than the pause given to a gesture.
+    await page.waitForTimeout(600);
+    await expect(page.getByText(PAUSE)).toHaveCount(0);
+    const avant = await nbLignes(page);
     await expect.poll(() => nbLignes(page)).toBeGreaterThan(avant);
   });
 }
