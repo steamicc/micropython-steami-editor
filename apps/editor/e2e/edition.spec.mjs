@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { TEXTES } from '../src/textes/fr.mjs';
 import { installerFausseCarte } from './fausseCarte.mjs';
 import { agirFichier } from './menuFichiers.mjs';
-import { fermerOnglet, permettreCopie, texteColle } from './navigateurs.mjs';
+import { fermerOnglet, permettreCopie, saisir, texteColle } from './navigateurs.mjs';
 
 const BOUTON_GAUCHE = 'Afficher ou masquer le panneau de gauche';
 const BOUTON_BAS = 'Afficher ou masquer le panneau du bas';
@@ -28,7 +28,7 @@ async function remplacer(page, texte) {
 
 async function ajouterFichier(page, nom) {
   await page.getByRole('button', { name: TEXTES.ajouterFichier }).click();
-  await page.getByRole('textbox', { name: 'Nom du fichier' }).fill(nom);
+  await saisir(page.getByRole('textbox', { name: 'Nom du fichier' }), nom);
   await page.getByRole('textbox', { name: 'Nom du fichier' }).press('Enter');
 }
 
@@ -87,14 +87,14 @@ test.describe('one page', () => {
     const champ = page.getByRole('textbox', { name: 'Nom du fichier' });
     const couleurs = page.locator('.cm-line span[class]');
     await page.getByRole('button', { name: TEXTES.ajouterFichier }).click();
-    await champ.fill('projet.json');
+    await saisir(champ, 'projet.json');
     await champ.press('Enter');
     await expect(page.getByRole('dialog')).toContainText(TEXTES.erreurNomReserve);
     // The board runs boot.py at every start: never a file of the project.
-    await champ.fill('Boot.py');
+    await saisir(champ, 'Boot.py');
     await champ.press('Enter');
     await expect(page.getByRole('dialog')).toContainText(TEXTES.erreurNomDemarrage);
-    await champ.fill('mesures.csv');
+    await saisir(champ, 'mesures.csv');
     await champ.press('Enter');
     await expect(page.getByRole('tab', { name: 'mesures.csv' })).toHaveAttribute(
       'aria-selected',
@@ -109,7 +109,7 @@ test.describe('one page', () => {
     ]) {
       await agirFichier(page, 'renommer', ancien);
       ancien = nom;
-      await champ.fill(nom);
+      await saisir(champ, nom);
       await champ.press('Enter');
       await expect(page.getByRole('tab', { name: nom })).toBeVisible();
       if (colore) await expect(couleurs).not.toHaveCount(0);
@@ -121,7 +121,7 @@ test.describe('one page', () => {
     await ajouterFichier(page, 'a.py');
     await agirFichier(page, 'renommer', 'a.py');
     const champ = page.getByRole('textbox', { name: 'Nom du fichier' });
-    await champ.fill('b.py');
+    await saisir(champ, 'b.py');
     await champ.press('Enter');
     await expect(page.getByRole('tab', { name: 'b.py' })).toHaveAttribute('aria-selected', 'true');
     await expect(page.getByRole('tab', { name: 'a.py' })).toHaveCount(0);
@@ -135,10 +135,10 @@ test.describe('one page', () => {
   test('an invalid or duplicate name shows its error under the field', async ({ page }) => {
     await page.getByRole('button', { name: TEXTES.ajouterFichier }).click();
     const champ = page.getByRole('textbox', { name: 'Nom du fichier' });
-    await champ.fill('mon fichier.py');
+    await saisir(champ, 'mon fichier.py');
     await champ.press('Enter');
     await expect(page.getByRole('alert')).toContainText('Nom de fichier invalide');
-    await champ.fill('MAIN.py');
+    await saisir(champ, 'MAIN.py');
     await champ.press('Enter');
     await expect(page.getByRole('alert')).toContainText('Un fichier porte déjà ce nom');
     await page.keyboard.press('Escape');
@@ -324,7 +324,7 @@ test.describe('one page', () => {
   test('a refused name keeps the dialog open', async ({ page }) => {
     await page.getByRole('button', { name: TEXTES.ajouterFichier }).click();
     const champ = page.getByRole('textbox', { name: 'Nom du fichier' });
-    await champ.fill('1mauvais.py');
+    await saisir(champ, '1mauvais.py');
     await champ.press('Enter');
     await expect(page.getByRole('dialog')).toBeVisible();
     await expect(page.getByRole('alert')).toBeVisible();
@@ -335,7 +335,7 @@ test.describe('one page', () => {
     await page.keyboard.type('un');
     await agirFichier(page, 'renommer', 'a.py');
     const champ = page.getByRole('textbox', { name: 'Nom du fichier' });
-    await champ.fill('b.py');
+    await saisir(champ, 'b.py');
     await champ.press('Enter');
     await expect(code(page)).toHaveText('un');
     await page.keyboard.press('Control+z');
@@ -357,7 +357,7 @@ test.describe('one page', () => {
     await page.keyboard.type('un');
     await agirFichier(page, 'renommer', 'a.py');
     const champ = page.getByRole('textbox', { name: 'Nom du fichier' });
-    await champ.fill('b.py');
+    await saisir(champ, 'b.py');
     await champ.press('Enter');
     await page.keyboard.press('Control+z');
     await expect(code(page)).toHaveText('');

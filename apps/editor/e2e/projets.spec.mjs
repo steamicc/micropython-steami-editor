@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { fermerOnglet } from './navigateurs.mjs';
+import { fermerOnglet, saisir } from './navigateurs.mjs';
 
 const ENREGISTRE = 'Enregistré dans ce navigateur seulement';
 const LECTURE_SEULE = /lecture seule/;
@@ -7,7 +7,7 @@ const LECTURE_SEULE = /lecture seule/;
 async function renommer(page, nom) {
   await page.getByRole('button', { name: 'Sans titre' }).click();
   const champ = page.getByRole('textbox', { name: 'Nom du projet' });
-  await champ.fill(nom);
+  await saisir(champ, nom);
   await expect(champ).toHaveValue(nom);
   await champ.press('Enter');
 }
@@ -31,7 +31,7 @@ test('an empty name keeps the old one, and Escape cancels', async ({ page }) => 
   await renommer(page, '   ');
   await expect(page.locator('header .projet-nom')).toHaveText('Sans titre');
   await page.locator('header .projet-nom').click();
-  await page.getByRole('textbox', { name: 'Nom du projet' }).fill('Autre');
+  await saisir(page.getByRole('textbox', { name: 'Nom du projet' }), 'Autre');
   await page.keyboard.press('Escape');
   await expect(page.locator('header .projet-nom')).toHaveText('Sans titre');
 });
@@ -50,7 +50,7 @@ test('the name field takes as many characters as a project name (100)', async ({
 test('the name is also validated when the field loses the focus', async ({ page }) => {
   await page.goto('/');
   await page.locator('header .projet-nom').click();
-  await page.getByRole('textbox', { name: 'Nom du projet' }).fill('Au blur');
+  await saisir(page.getByRole('textbox', { name: 'Nom du projet' }), 'Au blur');
   await page.locator('.marque-logo').click();
   await expect(page.locator('header .projet-nom')).toHaveText('Au blur');
 });

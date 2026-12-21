@@ -6,6 +6,7 @@ import { readFile } from 'node:fs/promises';
 import { TEXTES } from '../src/textes/fr.mjs';
 import { installerFausseCarte } from './fausseCarte.mjs';
 import { agirCarte, agirLiaison, choisirCarte } from './menuFichiers.mjs';
+import { saisir } from './navigateurs.mjs';
 
 const bouton = (page, name) => page.getByRole('button', { name, exact: true });
 const sortie = (page) => page.getByRole('region', { name: 'Sortie du programme' });
@@ -34,7 +35,7 @@ async function ecrire(page, code) {
 
 async function ajouter(page, nom, code) {
   await bouton(page, TEXTES.ajouterFichier).click();
-  await page.getByRole('textbox', { name: 'Nom du fichier' }).fill(nom);
+  await saisir(page.getByRole('textbox', { name: 'Nom du fichier' }), nom);
   await page.keyboard.press('Enter');
   await expect(page.getByRole('tab', { name: nom })).toHaveAttribute('aria-selected', 'true');
   await ecrire(page, code);

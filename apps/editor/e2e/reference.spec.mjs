@@ -2,7 +2,7 @@
 import { expect, test } from '@playwright/test';
 import { CLE_PREFERENCES } from '../src/disposition/preferences.mjs';
 import { FICHES } from '../src/reference/phrases.mjs';
-import { attendreAide, repondrePendantSaisie } from './navigateurs.mjs';
+import { attendreAide, repondrePendantSaisie, saisir } from './navigateurs.mjs';
 import { PROGRAMME_DEPART, TEXTES } from '../src/textes/fr.mjs';
 
 const ADRESSE_API = '**/reference/api.json';
@@ -235,7 +235,7 @@ test('the message goes with the next change of the code, or another file', async
   await expect(avis(page)).toBeVisible();
   await onglet(page, TEXTES.ongletFichiers).click();
   await page.getByRole('button', { name: TEXTES.ajouterFichier }).click();
-  await page.getByRole('textbox', { name: TEXTES.nomDuFichier }).fill('notes.txt');
+  await saisir(page.getByRole('textbox', { name: TEXTES.nomDuFichier }), 'notes.txt');
   await page.getByRole('textbox', { name: TEXTES.nomDuFichier }).press('Enter');
   await expect(onglet(page, 'notes.txt')).toHaveAttribute('aria-selected', 'true');
   await expect(avis(page)).toHaveCount(0);

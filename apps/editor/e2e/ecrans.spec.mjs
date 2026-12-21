@@ -6,7 +6,7 @@ import { CLE_PREFERENCES } from '../src/disposition/preferences.mjs';
 import { encoderPartage } from '../src/projet/partage.mjs';
 import { installerFausseCarte } from './fausseCarte.mjs';
 import { choisirCarte } from './menuFichiers.mjs';
-import { verifierEnVue } from './navigateurs.mjs';
+import { saisir, verifierEnVue } from './navigateurs.mjs';
 
 const bouton = (page, name) => page.getByRole('button', { name, exact: true });
 const champ = (page) => page.locator('.saisie-champ');
@@ -79,7 +79,7 @@ for (const [width, height] of [
       );
       await verifierBandeau(page);
       await bouton(page, 'Sans titre').click();
-      await page.getByRole('textbox', { name: TEXTES.nomDuProjet }).fill(NOM_LONG);
+      await saisir(page.getByRole('textbox', { name: TEXTES.nomDuProjet }), NOM_LONG);
       await page.keyboard.press('Enter');
       // Cut on the screen only.
       const nom = bouton(page, NOM_LONG);

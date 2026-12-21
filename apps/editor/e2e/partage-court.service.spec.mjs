@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
 import { encoderPartage } from '../src/projet/partage.mjs';
 import { TEXTES } from '../src/textes/fr.mjs';
-import { permettreCopie, texteColle, verifierNom } from './navigateurs.mjs';
+import { permettreCopie, saisir, texteColle, verifierNom } from './navigateurs.mjs';
 
 const T = TEXTES.partage;
 const SERVICE = `http://localhost:${process.env.PORT_SERVICE_PARTAGE || '8091'}`;
@@ -33,7 +33,7 @@ async function ouvrir(page, nom = 'Station météo') {
   await expect(code(page)).toBeVisible();
   await nomProjet(page).click();
   const champNom = page.getByRole('textbox', { name: 'Nom du projet' });
-  await champNom.fill(nom);
+  await saisir(champNom, nom);
   await expect(champNom).toHaveValue(nom);
   await champNom.press('Enter');
   await expect(nomProjet(page)).toHaveText(nom);
@@ -475,7 +475,7 @@ test('the saved file and the storage of the projects hold neither slug nor token
   await partager(page);
   const [{ id, slug, jeton }] = await enBase(page);
   await page.getByRole('button', { name: TEXTES.ajouterFichier }).click();
-  await page.getByRole('textbox', { name: 'Nom du fichier' }).fill('b.py');
+  await saisir(page.getByRole('textbox', { name: 'Nom du fichier' }), 'b.py');
   await page.getByRole('textbox', { name: 'Nom du fichier' }).press('Enter');
   const [telechargement] = await Promise.all([
     page.waitForEvent('download'),

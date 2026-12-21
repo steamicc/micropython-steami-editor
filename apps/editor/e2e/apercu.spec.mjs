@@ -8,7 +8,7 @@ import { encoderPartage } from '../src/projet/partage.mjs';
 import { TEXTES } from '../src/textes/fr.mjs';
 import { installerFausseCarte } from './fausseCarte.mjs';
 import { choisirCarte } from './menuFichiers.mjs';
-import { verifierEnVue } from './navigateurs.mjs';
+import { saisir, verifierEnVue } from './navigateurs.mjs';
 
 const MONTRE = 'ecran/montre';
 const bouton = (page, name) => page.getByRole('button', { name, exact: true });
@@ -55,7 +55,7 @@ async function choisir(page, id) {
 async function renommer(page, nom) {
   await nomProjet(page).click();
   const saisie = page.getByRole('textbox', { name: TEXTES.nomDuProjet });
-  await saisie.fill(nom);
+  await saisir(saisie, nom);
   await saisie.press('Enter');
   await expect(nomProjet(page)).toHaveText(nom);
 }
@@ -106,7 +106,7 @@ test('an example chosen shows its header and its code, which cannot be changed',
 test('closing gives back the project, its file, its history and the focus', async ({ page }) => {
   await ouvrirPage(page);
   await bouton(page, TEXTES.ajouterFichier).click();
-  await page.getByRole('textbox', { name: TEXTES.nomDuFichier }).fill('aide.py');
+  await saisir(page.getByRole('textbox', { name: TEXTES.nomDuFichier }), 'aide.py');
   await page.keyboard.press('Enter');
   await codeProjet(page).click();
   await page.keyboard.type('x = 1');

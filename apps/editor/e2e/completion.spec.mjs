@@ -10,7 +10,7 @@ import { listeMontree } from '../src/reference/liste.mjs';
 import { completerApi } from '../src/reference/micropython.mjs';
 import { TEXTES } from '../src/textes/fr.mjs';
 import { agirFichier } from './menuFichiers.mjs';
-import { attendreAide, remplir } from './navigateurs.mjs';
+import { attendreAide, remplir, saisir } from './navigateurs.mjs';
 
 const DEBUT = `from steami import Distance, Led, Screen, tone
 
@@ -62,7 +62,7 @@ const derniereLigne = (page) => page.locator('.cm-line').last();
 
 async function ajouterFichier(page, nom) {
   await page.getByRole('button', { name: TEXTES.ajouterFichier }).click();
-  await page.getByRole('textbox', { name: 'Nom du fichier' }).fill(nom);
+  await saisir(page.getByRole('textbox', { name: 'Nom du fichier' }), nom);
   await page.getByRole('textbox', { name: 'Nom du fichier' }).press('Enter');
   await expect(page.getByRole('tab', { name: nom })).toHaveAttribute('aria-selected', 'true');
 }
@@ -310,7 +310,7 @@ test.describe('the list', () => {
     await page.waitForTimeout(400);
     await expect(liste(page)).toHaveCount(0);
     await agirFichier(page, 'renommer', 'random.py');
-    await page.getByRole('textbox', { name: 'Nom du fichier' }).fill('hasard.py');
+    await saisir(page.getByRole('textbox', { name: 'Nom du fichier' }), 'hasard.py');
     await page.getByRole('textbox', { name: 'Nom du fichier' }).press('Enter');
     await expect(page.getByRole('tab', { name: 'hasard.py' })).toBeVisible();
     await page.getByRole('tab', { name: 'main.py' }).click();
@@ -1080,6 +1080,9 @@ test('the help comes without losing a selection just made', async ({ page }) => 
     window.retenir = false;
     document.dispatchEvent(new Event('selectionchange'));
   });
+  // CodeMirror reads the selection a little after the event: a key pressed sooner
+  // would only delete one letter. It draws the selection once it has it.
+  await expect(page.locator('.cm-selectionBackground').first()).toBeAttached();
   await page.keyboard.press('Delete');
   await expect(code(page)).toHaveText('');
   await page.keyboard.type('import ran');
