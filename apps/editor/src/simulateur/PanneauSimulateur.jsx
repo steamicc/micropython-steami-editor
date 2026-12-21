@@ -56,7 +56,12 @@ export function PanneauSimulateur({
       )}
       <div className={`simu-corps ${enBas ? 'simu-corps-bas' : ''}`}>
         <div className="simu-vue" ref={vue}>
-          <CarteSimulee simulateur={simulateur} avecPhoto={avecPhoto} actif={!absent} />
+          <CarteSimulee
+            simulateur={simulateur}
+            avecPhoto={avecPhoto}
+            actif={!absent}
+            loupe={!enBas}
+          />
         </div>
         <div className="simu-reglages">
           {/* Not to be taken for the board. Without a simulator, one message: why. */}

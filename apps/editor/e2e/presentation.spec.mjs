@@ -593,6 +593,44 @@ test.describe('the simulator in mirror', () => {
 
   // For a look by eye, as the screenshots above: the legend while the mirror runs, and
   // the line of an error of the simulator alone.
+  // The trial on a V1c (#295): Chrome in a 1280 x 720 window leaves the page 633 px.
+  test('1280 x 633: the screen at its own size, and nothing cut', async ({ page }) => {
+    const programme = PROGRAMME.replace(
+      "print('miroir')",
+      'from steami import Temperature\nprint(Temperature().read())',
+    );
+    await enMiroir(page, programme);
+    await page.setViewportSize({ width: 1280, height: 633 });
+    await essayer(page);
+    await dessine(page);
+    // The same white screen, larger than on the photo.
+    const loupe = page.locator('.simu-loupe');
+    await expect(loupe).toBeVisible();
+    const [grande, petite] = await Promise.all(
+      [loupe, page.locator('.simu-ecran')].map((e) => e.boundingBox()),
+    );
+    expect(grande.width).toBeGreaterThanOrEqual(1.8 * petite.width);
+    await expect
+      .poll(() =>
+        loupe.evaluate((toile) => {
+          const { data } = toile.getContext('2d').getImageData(120, 120, 1, 1);
+          return [...data].join();
+        }),
+      )
+      .toBe('255,255,255,255');
+    // The state of the board: its dot, and its whole text for screen readers.
+    const pastille = page.locator('.etat-carte');
+    await expect(pastille).toHaveText(TEXTES.etatsCarte.programme);
+    expect(await pastille.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
+    // The help of the line typed, on its line.
+    const champ = page.locator('.saisie-champ');
+    await expect(champ).toHaveAttribute('placeholder', TEXTES.saisieAide.programme);
+    expect(await champ.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
+    // The sensors, whole without scrolling (the panel that scrolls clips them).
+    const autres = page.getByRole('button', { name: TEXTES.simulateurAutresCapteurs });
+    await expect(autres).toBeInViewport({ ratio: 1 });
+  });
+
   test('1280 x 720: screenshots of the mirror', async ({ page }) => {
     test.skip(!CAPTURES, 'CAPTURES_PRESENTATION is not set');
     mkdirSync(CAPTURES, { recursive: true });

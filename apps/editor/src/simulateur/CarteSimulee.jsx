@@ -204,7 +204,7 @@ function Bouton({ nom, styles, tenu, appuis }) {
 
 // Looks at the screen and at the LED once a frame while a program runs, and once more at
 // its end. Gives the colour of the LED; the screen is painted only when it has changed.
-function useAffichage(simulateur, toile) {
+function useAffichage(simulateur, toile, loupe) {
   const [led, setLed] = useState(() => couleurLed(simulateur.led));
   const { etat } = simulateur;
   // What the canvas shows: nothing yet when it has just been mounted.
@@ -219,6 +219,7 @@ function useAffichage(simulateur, toile) {
           toile.current
             .getContext('2d')
             .putImageData(new ImageData(pixelsDe(image), LARGEUR, HAUTEUR), 0, 0);
+          loupe.current?.getContext('2d').drawImage(toile.current, 0, 0);
         }
         peinte.current = image;
       }
@@ -227,15 +228,22 @@ function useAffichage(simulateur, toile) {
     };
     regarder();
     return () => cancelAnimationFrame(id);
-  }, [simulateur, etat, toile]);
+  }, [simulateur, etat, toile, loupe]);
   return led;
 }
 
 // The board of the simulator: the photo, with its screen, its LED and its buttons.
 // avecPhoto: it can be loaded. actif: false when there is no simulator in this page.
-export function CarteSimulee({ simulateur, avecPhoto, actif }) {
+// loupe: next to it, the screen again at its own size, shown only while presenting
+// (style.css): on the photo, what the program draws is too small for a classroom.
+export function CarteSimulee({ simulateur, avecPhoto, actif, loupe = false }) {
   const toile = useRef(null);
-  const led = useAffichage(simulateur, toile);
+  const grande = useRef(null);
+  const led = useAffichage(simulateur, toile, grande);
+  // Shown after a program: what the screen already shows.
+  useEffect(() => {
+    if (loupe) grande.current.getContext('2d').drawImage(toile.current, 0, 0);
+  }, [loupe]);
   const { appuis, tenus } = useAppuis(simulateur);
   const photo = usePhoto(avecPhoto);
   // Keys held on the board: a key released elsewhere would leave its button held.
@@ -261,7 +269,7 @@ export function CarteSimulee({ simulateur, avecPhoto, actif }) {
     for (const nom of touches.current.values()) appuis.relacher(nom, SOURCE_TOUCHE);
     touches.current.clear();
   };
-  return (
+  const carte = (
     <div
       className="simu-carte"
       role="group"
@@ -309,5 +317,19 @@ export function CarteSimulee({ simulateur, avecPhoto, actif }) {
         </p>
       )}
     </div>
+  );
+  if (!loupe) return carte;
+  return (
+    <>
+      {carte}
+      {/* The same screen as on the photo, which screen readers already have. */}
+      <canvas
+        ref={grande}
+        className="simu-loupe"
+        width={LARGEUR}
+        height={HAUTEUR}
+        aria-hidden="true"
+      />
+    </>
   );
 }
