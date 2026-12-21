@@ -51,6 +51,7 @@ import { useReference } from './reference/useReference.js';
 import { ChoixCible } from './simulateur/ChoixCible.jsx';
 import { etatIsolation } from './simulateur/isolation.mjs';
 import { MessagesSimulateur } from './simulateur/MessagesSimulateur.jsx';
+import { etatMiroir, miroirActif, texteArret } from './simulateur/miroir.mjs';
 import { PanneauSimulateur } from './simulateur/PanneauSimulateur.jsx';
 import { donneesComptees } from './simulateur/reseau.mjs';
 import { useApresOuverture } from './simulateur/useApresOuverture.js';
@@ -170,16 +171,22 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
     connectee,
   });
   const simule = cible === 'simulateur';
-  // A simulation that nobody looks at any more. The program of the board goes on.
+  // While presenting, the simulator runs what the board runs too (miroir.mjs).
+  const miroir = miroirActif({ presentation: presentation.actif, cible, connectee });
+  const suitCarte = etatMiroir({ actif: miroir, isolation, etatSimulateur: simulateur.etat });
+  // A simulation that nobody looks at any more. The program of the board goes on. Not
+  // the connection: unplugged in mirror, one render still aims at the board before
+  // going back to the simulator, which goes on.
+  const regarde = simule || (presentation.actif && cible === 'carte');
   useEffect(() => {
-    if (!simule) return undefined;
+    if (!regarde) return undefined;
     return () => simulateur.arreter();
-  }, [simule, simulateur]);
-  // Nothing of it before the editor is there.
+  }, [regarde, simulateur]);
+  // Nothing of it before the editor is there. The mirror asked for it: at once.
   const apresOuverture = useApresOuverture(Boolean(etatProjet.projet));
   useEffect(() => {
-    if (apresOuverture && simule && !donneesComptees()) simulateur.preparer();
-  }, [apresOuverture, simule, simulateur]);
+    if (apresOuverture && ((simule && !donneesComptees()) || miroir)) simulateur.preparer();
+  }, [apresOuverture, simule, miroir, simulateur]);
   const capteurs = useCapteursUtilises((exempleVu ?? etatProjet.projet)?.fichiers, apresOuverture);
   const [autresCapteurs, setAutresCapteurs] = useState(false);
   // A board being prepared (#preparer left during its bilan, confirmed): the
@@ -612,6 +619,15 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
     if (simule) viser('carte');
     miseEnPage.lancer('carte');
     liaison.essayerProjet(aLancer);
+    suivreCarte(aLancer);
+  }
+
+  // In mirror, after the board and without waiting for it: the same project in the
+  // simulator. The console stays that of the board. An engine not ready yet follows the
+  // next run.
+  function suivreCarte(aLancer) {
+    if (suitCarte === 'suit') simulateur.executer(aLancer);
+    else if (suitCarte === 'chargement') simulateur.preparer();
   }
 
   // The last one run in the simulator, for « Réessayer ».
@@ -637,9 +653,15 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
     : {
         absent,
         essayer: boutons.essayer,
-        arreter: boutons.arreter,
+        // In mirror, the simulator may go on after the board.
+        arreter: boutons.arreter || (miroir && simulateur.arretPossible),
         onEssayer: () => essayerSurCarte(projet),
-        onArreter: liaison.arreter,
+        onArreter: miroir
+          ? () => {
+              liaison.arreter();
+              simulateur.arreter();
+            }
+          : liaison.arreter,
       };
 
   // What the logic analyser observes.
@@ -697,9 +719,17 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
     />
   );
 
+  // An error of the simulator that the board did not have: told in its panel, not in
+  // the console of the board.
+  const arretMiroir =
+    miroir && simulateur.fin === 'erreur' && !(etatSession.traceback || etatSession.traceConsole)
+      ? texteArret({ traceback: simulateur.traceback, sortie: simulation.sortie })
+      : null;
   const panneauSimulateur = (enBas) => (
     <PanneauSimulateur
       simulateur={simulateur}
+      miroir={suitCarte}
+      arret={arretMiroir}
       enBas={enBas}
       avecPhoto={apresOuverture}
       utilises={capteurs}
@@ -719,13 +749,15 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
       onRefuser={(texte) => setAvis({ texte })}
     />
   );
-  // Where the example shown runs.
+  // Where the example shown runs; in mirror, the board first.
+  const exempleSimule =
+    simulateur.etat === 'execution' && simulateur.lancement?.projet === exempleVu?.id;
+  const exempleSurCarte = programme && etatSession.lancement?.projet === exempleVu?.id;
   const exempleTourne =
     exempleVu &&
-    ((simulateur.etat === 'execution' &&
-      simulateur.lancement?.projet === exempleVu.id &&
-      'simulateur') ||
-      (programme && etatSession.lancement?.projet === exempleVu.id && 'carte'));
+    (miroir
+      ? (exempleSurCarte && 'carte') || (exempleSimule && 'simulateur')
+      : (exempleSimule && 'simulateur') || (exempleSurCarte && 'carte'));
 
   const messagesCarte = (premier = null) => (
     <MessagesCarte
@@ -769,7 +801,10 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
               absent={absent}
               boutons={boutons}
               programme={actions}
-              onEnvoyer={() => liaison.envoyerProjet(projet)}
+              onEnvoyer={() => {
+                liaison.envoyerProjet(projet);
+                suivreCarte(projet);
+              }}
             >
               {choixCible}
             </BoutonsCarte>

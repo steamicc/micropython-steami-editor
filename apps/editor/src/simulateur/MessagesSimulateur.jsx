@@ -2,7 +2,16 @@ import { TEXTES } from '../textes/fr.mjs';
 
 // What the simulator is doing, under the code like what the board is doing
 // (MessagesCarte, which holds it). onReessayer: runs the program again after a failed loading.
-export function MessagesSimulateur({ simulateur, onReessayer }) {
+// In mirror (arret given, even null), in the panel of the simulator: only the line that
+// tells an error of the simulator alone, the console being that of the board.
+export function MessagesSimulateur({ simulateur, onReessayer, arret }) {
+  if (arret !== undefined) {
+    return (
+      <div className="messages-miroir" aria-live="polite">
+        {arret && <p>{arret}</p>}
+      </div>
+    );
+  }
   const { etat, fin, probleme, arretPossible } = simulateur;
   const echec = probleme?.cause === 'chargement';
   const enCours = etat === 'execution';
