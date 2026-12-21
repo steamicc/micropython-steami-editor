@@ -956,6 +956,7 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
                       }}
                       erreur={erreurProjet}
                       onVoirReference={voirReference}
+                      echelle={presentation.actif ? presentation.echelle : 1}
                     />
                   </div>
                 </div>

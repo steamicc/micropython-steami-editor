@@ -1,5 +1,5 @@
 import { useEffect, useRef, useSyncExternalStore } from 'react';
-import { Group, Panel, Separator, usePanelRef } from 'react-resizable-panels';
+import { Group, Panel, Separator, useGroupRef, usePanelRef } from 'react-resizable-panels';
 import { TAILLE_MAX, TAILLE_MIN } from './preferences.mjs';
 import { TEXTES } from '../textes/fr.mjs';
 
@@ -24,10 +24,11 @@ const abonner = (fn) => {
 const assezHaut = () => window.matchMedia(ASSEZ_HAUT).matches;
 const tailleConsole = () =>
   assezHaut() ? Math.max(CONSOLE, Math.round(window.innerHeight / 4)) : '45%';
-// In presentation mode: what is around the lines of the output (the tabs, the input
-// line), then 4 lines at the scale of the text.
-const CONSOLE_PRESENTATION = 120;
-const tailleConsolePresentation = (echelle) => Math.round(CONSOLE_PRESENTATION + 4 * 18 * echelle);
+// In presentation mode: what does not grow with the text (the tabs, 1.5 times larger at
+// every scale, the paddings and the borders), then 5 lines at the scale of the text:
+// 4 of output and the input line.
+const CONSOLE_PRESENTATION = 84;
+const tailleConsolePresentation = (echelle) => Math.round(CONSOLE_PRESENTATION + 5 * 18 * echelle);
 // The simulated board and its buttons, large enough for a finger.
 const tailleSimulateur = () => (assezHaut() ? '52%' : '50%');
 // The simulator on the right: the names of the sensors with their values.
@@ -73,8 +74,8 @@ function ParDessus({ contenu, messages, onFermer, ref }) {
 // places: see placer. refDessus: the panel over the code. agrandi: the bottom panel
 // takes the room of the code and of the side panels. They are hidden by style.css, not
 // unmounted: their sizes, and the history of the code, are there when they come back.
-// presentation, echelle: the presentation mode and its scale. droite: the simulator. ongletBas: the tab at the
-// bottom: the simulator has a height of its own there.
+// presentation, echelle: the presentation mode and its scale. droite: the simulator.
+// ongletBas: the tab at the bottom: the simulator has a height of its own there.
 export function Disposition({
   presentation,
   echelle,
@@ -116,6 +117,35 @@ export function Disposition({
     nomVu.current = { nomBas, presentation, echelle };
     panneauBas.current?.resize(hauteurBas);
   }, [nomBas, presentation, echelle, hauteurBas, panneauBas]);
+
+  // The widths of the mode entered. The group keeps one layout per set of panels, whatever
+  // the mode, and gives it back over defaultSize: without this, the panels shown in one
+  // mode would come back with the widths of the other.
+  const groupe = useGroupRef();
+  const largeurs = { centre: 100 };
+  for (const id of ['gauche', 'droite']) {
+    if (!aCote[id]) continue;
+    largeurs[id] = prefs.tailles[id];
+    largeurs.centre -= prefs.tailles[id];
+  }
+  const aImposer = useRef(null);
+  // Once the group has the panels of the mode (it may count them a render later).
+  const imposer = () => {
+    const voulues = aImposer.current;
+    const actuelles = groupe.current?.getLayout();
+    if (!voulues || !actuelles) return;
+    const ids = (layout) => Object.keys(layout).sort().join();
+    if (ids(actuelles) !== ids(voulues)) return;
+    aImposer.current = null;
+    groupe.current.setLayout(voulues);
+  };
+  const modeVu = useRef(presentation);
+  useEffect(() => {
+    if (modeVu.current === presentation) return;
+    modeVu.current = presentation;
+    aImposer.current = largeurs;
+    imposer();
+  });
   return (
     <>
       {dessus && (
@@ -125,6 +155,9 @@ export function Disposition({
         orientation="horizontal"
         className={classes.join(' ')}
         inert={dessus}
+        groupRef={groupe}
+        // After the group has done with its layout.
+        onLayoutChange={() => queueMicrotask(imposer)}
         onLayoutChanged={memoriser(prefs, onTailles, { gauche: 'gauche', droite: 'droite' })}
       >
         {aCote.gauche && (

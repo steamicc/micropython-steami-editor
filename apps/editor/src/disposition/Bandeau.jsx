@@ -121,6 +121,8 @@ export function Bandeau({
       {carte}
       {aide}
       <div className="presentation-boutons">
+        {/* At a bound, A− or A+ stays focusable (aria-disabled, not disabled): the
+            focus does not fall to the page when the last step is reached. */}
         {presentation.actif && (
           <>
             <button
@@ -128,8 +130,8 @@ export function Bandeau({
               className="bouton-ico bouton-texte"
               aria-label={TEXTES.texteMoins}
               data-bulle={TEXTES.texteMoins}
-              disabled={presentation.min}
-              onClick={presentation.moins}
+              aria-disabled={presentation.min}
+              onClick={presentation.min ? undefined : presentation.moins}
             >
               <span aria-hidden="true">A−</span>
             </button>
@@ -138,8 +140,8 @@ export function Bandeau({
               className="bouton-ico bouton-texte"
               aria-label={TEXTES.textePlus}
               data-bulle={TEXTES.textePlus}
-              disabled={presentation.max}
-              onClick={presentation.plus}
+              aria-disabled={presentation.max}
+              onClick={presentation.max ? undefined : presentation.plus}
             >
               <span aria-hidden="true">A+</span>
             </button>

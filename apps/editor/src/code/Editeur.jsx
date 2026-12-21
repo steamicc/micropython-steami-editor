@@ -168,6 +168,7 @@ export function Editeur({
   erreur = null,
   idAide = ID_AIDE,
   onVoirReference = null,
+  echelle = 1,
   ref,
 }) {
   const liste = fichiers.map((f) => f.nom).join('\n');
@@ -221,6 +222,13 @@ export function Editeur({
       cartes.clear();
     };
   }, []);
+
+  // The scale of the presentation mode changes the size of the text through a CSS
+  // variable, which CodeMirror does not see when no panel changes size: its heights of
+  // lines, and so its gutter, are measured again.
+  useEffect(() => {
+    vue.current?.requestMeasure();
+  }, [echelle]);
 
   const nouvelEtat = (nom, contenu) =>
     etatPour(nom, contenu, figee.current, aideDe.current(nom), description.current, (texte) =>
