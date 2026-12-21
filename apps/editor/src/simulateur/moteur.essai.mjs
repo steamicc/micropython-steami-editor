@@ -206,12 +206,9 @@ test('a module or a driver that is not simulated says so, where the program asks
     'import aioble': 'bluetooth',
     'from pyb import LED': 'pyb',
     'from jacdac_slider import Slider': 'jacdac',
-    'from bq27441 import BQ27441': 'Battery',
-    'import vl53l1x': 'Distance',
     'from daplink_bridge.const import CONFIG_SIZE': 'config',
     'from steami.radio import Radio': 'Radio',
     'from steami import Steami; Steami.config()': 'config',
-    'from steami import Steami; Steami.bq27441()': 'Battery',
     'from steami import Steami; Steami.imp34dt05()': 'Microphone',
   };
   for (const [instruction, nom] of Object.entries(cas)) {

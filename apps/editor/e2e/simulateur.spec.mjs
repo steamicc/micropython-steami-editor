@@ -619,6 +619,32 @@ while True:
   await expect(sortie(page)).toContainText('S 43');
 });
 
+test('the distance and the battery: two cursors and the USB cable', async ({ page }) => {
+  const { distance, batterie, enCharge } = TEXTES.simulateurCapteurs;
+  await ouvrir(page, {
+    programme: `from time import sleep_ms
+from steami import Battery, Distance
+b = Battery()
+d = Distance()
+while True:
+    print(d.read(), b.percent(), b.is_charging())
+    sleep_ms(100)
+`,
+  });
+  await essayer(page);
+  await expect(sortie(page)).toContainText('500 80 False', CHARGEMENT);
+  await reglage(page, distance.nom).fill('1200');
+  await expect(reglage(page, distance.nom)).toHaveAttribute('aria-valuetext', '1,20 m');
+  await expect(sortie(page)).toContainText('1200 80 False');
+  await reglage(page, distance.nom).fill('2000');
+  await expect(reglage(page, distance.nom)).toHaveAttribute('aria-valuetext', 'rien devant');
+  await expect(sortie(page)).toContainText('-1 80 False');
+  await reglage(page, batterie.nom).fill('35');
+  await bouton(page, enCharge.nom).click();
+  await expect(bouton(page, enCharge.nom)).toHaveAttribute('aria-pressed', 'true');
+  await expect(sortie(page)).toContainText('-1 35 True');
+});
+
 test('the panel is as the student left it, and the simulation goes on', async ({ page }) => {
   await ouvrir(page, { programme: PROGRAMME });
   await essayer(page);
@@ -847,26 +873,26 @@ test.describe('from the preview of an example', () => {
 
   test('a function not simulated: its line in the preview, then the board', async ({ page }) => {
     await installerFausseCarte(page);
-    await voir(page, 'distance/mesure');
+    await voir(page, 'communication/radio-texte');
     await essayer(page);
     const titre = page.locator('.erreur-titre');
-    await expect(titre).toContainText(TEXTES.simulateurNonSimule.noms.Distance, CHARGEMENT);
+    await expect(titre).toContainText(TEXTES.simulateurNonSimule.noms.Radio, CHARGEMENT);
     await page.getByRole('button', { name: /^Voir la ligne/ }).click();
-    await expect(apercu(page).locator('.cm-ligne-erreur')).toContainText('Distance()');
+    await expect(apercu(page).locator('.cm-ligne-erreur')).toContainText('Radio()');
     await expect(apercu(page)).toBeFocused();
 
     await bouton(page, TEXTES.essayerSurCarte).click();
     await expect(cible(page, 'carte')).toHaveAttribute('aria-pressed', 'true');
     await expect
       .poll(() => page.evaluate(() => window.__carte.journal.codes.join()))
-      .toContain('Distance()');
+      .toContain('Radio()');
     await expect(apercu(page)).toContainText(TEXTES.exempleEnCours.avant.carte);
     await expect(page.locator('header .projet-nom')).toHaveText('Sans titre');
   });
 
   test('the preview closed: the error has no link, and no way to the board', async ({ page }) => {
     await installerFausseCarte(page);
-    await voir(page, 'distance/mesure');
+    await voir(page, 'communication/radio-texte');
     await essayer(page);
     await expect(bouton(page, TEXTES.essayerSurCarte)).toBeVisible(CHARGEMENT);
     await bouton(page, TEXTES.exempleFermer).click();
@@ -896,14 +922,14 @@ test('without WebUSB: the simulator runs the program, « Carte » says why it ca
   page,
 }) => {
   await page.addInitScript(() => delete Navigator.prototype.usb);
-  await ouvrir(page, { programme: 'from steami import Distance\nDistance()' });
+  await ouvrir(page, { programme: 'from steami import Radio\nRadio()' });
   await expect(cible(page, 'carte')).toHaveAttribute('aria-disabled', 'true');
   // Playwright waits for a button that is not aria-disabled: the keyboard goes to it.
   await cible(page, 'carte').press('Enter');
   await expect(page.locator('.avis')).toContainText(TEXTES.carteInaccessible.absentSimulateur);
   await expect(cible(page, 'simulateur')).toHaveAttribute('aria-pressed', 'true');
   await essayer(page);
-  await expect(page.locator('.erreur-titre')).toContainText('le capteur de distance', CHARGEMENT);
+  await expect(page.locator('.erreur-titre')).toContainText('la radio', CHARGEMENT);
   await expect(bouton(page, TEXTES.essayerSurCarte)).toHaveCount(0);
 });
 

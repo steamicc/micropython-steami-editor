@@ -3,11 +3,14 @@
 // engine (coteMoteur), and the caller runs the callbacks that suivant() asks for.
 import { brocheMcu } from './broches.mjs';
 import { creerBme280 } from './puces/bme280.mjs';
+import { creerBq27441 } from './puces/bq27441.mjs';
+import { creerConsommation } from './puces/consommation.mjs';
 import { creerBus } from './puces/bus.mjs';
 import { creerIsm330dl } from './puces/ism330dl.mjs';
 import { creerLis2mdl } from './puces/lis2mdl.mjs';
 import { creerMcp23009e } from './puces/mcp23009e.mjs';
 import { creerMouvement } from './puces/mouvement.mjs';
+import { creerVl53l1x, DISTANCE_MAX } from './puces/vl53l1x.mjs';
 
 // machine.Pin
 const SORTIE = 1;
@@ -88,6 +91,7 @@ export function creerCarte({ memoire, horloge }) {
     return broches[numeros.get(mcu)];
   }
 
+  let bitsLed = 0; // the LED, as memoire.allumer() takes it
   function varier(broche, changer, evenement = instant()) {
     const avant = niveau(broche);
     changer();
@@ -101,7 +105,8 @@ export function creerCarte({ memoire, horloge }) {
     }
     if (broche.nom === RESET_CROIX) croix.reset(apres);
     if (LEDS[broche.nom]) {
-      memoire.allumer(broches.reduce((bits, b) => bits | (niveau(b) ? (LEDS[b.nom] ?? 0) : 0), 0));
+      bitsLed = broches.reduce((bits, b) => bits | (niveau(b) ? (LEDS[b.nom] ?? 0) : 0), 0);
+      memoire.allumer(bitsLed);
     }
   }
 
@@ -161,6 +166,13 @@ export function creerCarte({ memoire, horloge }) {
   }
 
   const reglage = (nom) => memoire.reglage(nom);
+  // The buzzer: its frequency, until sonJusqua (ms of reel()).
+  let frequence = 0;
+  let sonJusqua = 0;
+  const consommation = creerConsommation({
+    leds: () => bitsLed,
+    sonne: () => frequence > 0 && reel() < sonJusqua,
+  });
   const temperature = () => reglage('temperature');
   // One motion for the two chips that measure it.
   const mouvement = creerMouvement({ reglage, maintenant: () => origine + reel() });
@@ -169,12 +181,35 @@ export function creerCarte({ memoire, horloge }) {
     0x76: creerBme280(reglage),
     0x6b: creerIsm330dl({ mesurer: mouvement.mesurer, temperature }),
     0x1e: creerLis2mdl({ champ: mouvement.champ, temperature }),
+    0x29: creerVl53l1x({
+      // The end of the cursor: nothing in front of the board.
+      distance: () => (reglage('distance') >= DISTANCE_MAX ? Infinity : reglage('distance')),
+      maintenant: () => origine + reel(),
+    }),
+    0x55: creerBq27441({
+      etat: () => ({
+        charge: reglage('batterie'),
+        enCharge: reglage('enCharge') > 0,
+        temperature: temperature(),
+        consommation: consommation.courant(),
+      }),
+    }),
   });
   const externes = creerBus();
 
   return {
     reel,
     temps, // for the program only
+    // Rows of the screen, from the driver: to the page, and to what the board draws.
+    afficher(octets, y) {
+      consommation.afficher(octets, y);
+      memoire.montrer(octets, y);
+    },
+    // tone() and no_tone() of the buzzer (scripts/simulateur.mjs): duree 0, until the next.
+    son(hz, duree) {
+      frequence = hz;
+      sonJusqua = hz > 0 ? (duree > 0 ? reel() + duree : Infinity) : 0;
+    },
     evenements: () => evenements,
     bus: { I2CINT: internes, I2CEXT: externes },
 

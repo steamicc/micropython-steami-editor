@@ -37,8 +37,8 @@ test('the functions of steami and of machine are found, however they are named',
     manquantes('from steami import (\n    Led,  # a, b\n    Pad,\n)  # noqa: E402\n'),
     ['Pad'],
   );
-  assert.deepEqual(manquantes('from steami import Distance as D, Led\n'), ['Distance']);
-  assert.deepEqual(manquantes('import steami\nsteami.Battery()\n'), ['Battery']);
+  assert.deepEqual(manquantes('from steami import Microphone as M, Led\n'), ['Microphone']);
+  assert.deepEqual(manquantes('import steami\nsteami.UsbFile()\n'), ['UsbFile']);
   assert.deepEqual(manquantes('import machine as m\nm.PWM(m.Pin("P0"))\n'), ['PWM']);
   assert.deepEqual(manquantes('def f():\n    from machine import ADC, UART\n'), ['ADC', 'UART']);
 });
@@ -48,13 +48,13 @@ test('a name in a comment, a text or another object is not a use', () => {
 });
 
 test('a driver counts for the function that it gives', () => {
-  assert.deepEqual(manquantes('from vl53l1x import VL53L1X\n'), ['Distance']);
-  assert.deepEqual(manquantes('from steami import Steami\nSteami.vl53l1x().read()\n'), [
-    'Distance',
+  assert.deepEqual(manquantes('from im34dt05 import IM34DT05\n'), ['Microphone']);
+  assert.deepEqual(manquantes('from steami import Steami\nSteami.imp34dt05().read()\n'), [
+    'Microphone',
   ]);
-  assert.deepEqual(manquantes('from bq27441.const import X\nimport daplink_flash\n'), [
-    'Battery',
+  assert.deepEqual(manquantes('from daplink_bridge.const import X\nimport daplink_flash\n'), [
     'UsbFile',
+    'config',
   ]);
   assert.deepEqual(manquantes('from steami import Steami as S\nconfig = S.config()\n'), ['config']);
   assert.deepEqual(manquantes('from jacdac_slider import Slider\n'), ['jacdac']);

@@ -33,11 +33,6 @@ const ECHECS_ATTENDUS = {
     erreur: 'SyntaxError: invalid micropython decorator',
     raison: 'it compares native and viper code, ARM machine code that the engine does not have',
   },
-  'ism330dl/maze-game': {
-    erreur: 'SyntaxError: invalid micropython decorator',
-    raison:
-      'it draws with @micropython.native, ARM machine code: step 5 of issue 253 runs it as plain Python',
-  },
   'communication/bme280-externe': {
     erreur: 'BME280NotFound: BME280 not found at address 0x77',
     raison: 'it reads a second BME280 wired to the board, the simulated board has its own only',
