@@ -50,6 +50,27 @@ test('the view follows the address, and one listener serves everyone', () => {
   assert.equal(monter('#preparer').adresse.vue(), 'preparer');
 });
 
+// React subscribes after the first paint: an address changed in between is
+// caught at once, not lost until the next change.
+test('an address changed before anyone listens is followed at the first subscription', () => {
+  const { adresse, location } = monter('#preparer');
+  location.hash = '#projet=abc';
+  const vues = [];
+  adresse.abonner(() => vues.push(adresse.vue()));
+  assert.equal(adresse.vue(), 'editeur');
+  assert.deepEqual(vues, ['editeur']);
+});
+
+test('the same catch-up keeps a board being prepared on screen', () => {
+  const { adresse, location } = monter('#preparer', { quitter: () => false });
+  location.hash = '#projet=abc';
+  let appels = 0;
+  adresse.abonner(() => (appels += 1));
+  assert.equal(adresse.vue(), 'preparer');
+  assert.equal(location.hash, '#preparer');
+  assert.equal(appels, 0);
+});
+
 test('a board being prepared: the address comes back, and nobody is told', () => {
   let reponse = false;
   let demandes = 0;
