@@ -3,10 +3,18 @@
 //
 // A scenario is a list of steps, each an object with one of these keys:
 //   { texte: 'abc' }           the console shows abc after what the previous step found
-//   { appuyer: 'A' }           presses then releases a button (BOUTONS of memoire.mjs)
+//   { appuyer: 'A' }           presses then releases a button (BOUTONS of memoire.mjs), or
+//                              that of a Jacdac module: 'KeycapButton1', 'RotaryButton1'
 //   { tenir: 'A' }, { relacher: 'A' }
 //   { regler: { temperature: 30 } }   a sensor of the panel (capteurs.mjs), or a pin:
-//                              { tensionP2: 3.3 }, { masseP1: 1 } (memoire.mjs)
+//                              { tensionP2: 3.3 }, { masseP1: 1 } (memoire.mjs); a Jacdac
+//                              module: { Slider1: 40 } (%), { RotaryButton1: 5 } (clicks)
+//   { debrancher: 'Slider1' }, { brancher: 'Slider1' }
+//                              unplugs, plugs again a Jacdac module
+//   { anneau: 'rouge' }        the 8 LEDs of the RGB Ring are of this colour (couleurLed of
+//                              peinture.mjs); { anneau: 'allumee' }: one of them at least is
+//                              lit; { anneau: ['verte', 'eteinte'] }: these colours, each on
+//                              one LED at least, and no other
 //   { declencher: 'secousse' } an action of the panel: secousse, chute
 //   { attendre: 500 }          waits, in ms
 //   { led: 'rouge' }           the LED shows this colour (couleurLed of peinture.mjs)
@@ -27,7 +35,7 @@
 //                              and stops after it: a wrong answer
 //   { fin: true }              the program ends by itself, without error
 // A step that waits fails after `delai` ms (5000 by default), or its own: { texte, delai }.
-import { couleurLed } from '../src/simulateur/peinture.mjs';
+import { COULEURS_LED, couleurLed, couleurPixel } from '../src/simulateur/peinture.mjs';
 import { decrireSignal } from '../src/simulateur/signaux.mjs';
 
 const CLES = [
@@ -41,6 +49,9 @@ const CLES = [
   'led',
   'signal',
   'fichier',
+  'debrancher',
+  'brancher',
+  'anneau',
   'ecran',
   'repeter',
   'fin',
@@ -48,6 +59,7 @@ const CLES = [
 // The options of a step, besides delai.
 const OPTIONS = { repeter: ['jusqua', 'remplacer', 'reponse'] };
 const ECRANS = ['change', 'fige'];
+const ANNEAUX = [...COULEURS_LED, 'allumee'];
 const DELAI_MS = 5000;
 const APPUI_MS = 100;
 // A press or a hold waits so long after the text found last, as a pupil reads it then
@@ -69,6 +81,11 @@ export function cleDe(etape) {
   }
   if (cle === 'ecran' && !ECRANS.includes(etape.ecran)) {
     throw new Error(`ecran: ${ECRANS.join(' or ')}: ${JSON.stringify(etape)}`);
+  }
+  const couleurs = [etape.anneau].flat();
+  const liste = Array.isArray(etape.anneau);
+  if (cle === 'anneau' && !couleurs.every((c) => (liste ? COULEURS_LED : ANNEAUX).includes(c))) {
+    throw new Error(`anneau: ${ANNEAUX.join(', ')}: ${JSON.stringify(etape)}`);
   }
   if (cle === 'repeter' && typeof etape.jusqua !== 'string') {
     throw new Error(`repeter needs jusqua, the text after the buttons: ${JSON.stringify(etape)}`);
@@ -178,6 +195,25 @@ export async function jouer(banc, etapes, { delai: delaiParDefaut = DELAI_MS } =
       const texte = () => new TextDecoder().decode(page.stockage.contenu());
       if (!(await attendreQue(() => texte().includes(valeur)))) {
         return decrire(`the file holds ${JSON.stringify(texte().slice(-200))} after ${delai} ms`);
+      }
+    } else if (cle === 'debrancher' || cle === 'brancher') {
+      page.brancherJacdac(valeur, cle === 'brancher');
+    } else if (cle === 'anneau') {
+      const couleurs = () => {
+        const anneau = page.lireJacdac().modules.find((m) => m.genre === 'RgbRing')?.anneau;
+        if (!anneau) return [];
+        return Array.from({ length: anneau.pixels.length / 3 }, (_, i) =>
+          couleurPixel(anneau.pixels.slice(3 * i, 3 * i + 3)),
+        );
+      };
+      const vue = (liste) => {
+        if (liste.length === 0) return false;
+        if (valeur === 'allumee') return liste.some((c) => c !== 'eteinte');
+        if (!Array.isArray(valeur)) return liste.every((c) => c === valeur);
+        return liste.every((c) => valeur.includes(c)) && valeur.every((c) => liste.includes(c));
+      };
+      if (!(await attendreQue(() => vue(couleurs())))) {
+        return decrire(`the ring shows ${couleurs().join()} after ${delai} ms`);
       }
     } else if (cle === 'ecran' && valeur === 'fige') {
       let derniere = regarderImage()?.slice() ?? null;

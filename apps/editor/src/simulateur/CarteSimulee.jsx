@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { TEXTES } from '../textes/fr.mjs';
-import { creerAppuis } from './appuis.mjs';
 import { HAUTEUR, LARGEUR } from './memoire.mjs';
 import { couleurLed, pixelsDe } from './peinture.mjs';
+import { useAppuis, useGestes } from './useAppuis.js';
 import { usePhoto } from './usePhoto.js';
 
 // In pixels of the photo, as all the places below.
@@ -102,42 +102,6 @@ function stylesDe(bouton) {
 }
 const TOUS = BOUTONS.map((bouton) => ({ ...bouton, styles: stylesDe(bouton) }));
 
-// A press of a screen reader comes as a click alone: as long as a short press of a finger.
-const APPUI_MS = 150;
-
-// Holds the buttons for the pointers and the keys, and releases all of them when the window
-// loses the focus and when the board goes away.
-function useAppuis(simulateur) {
-  const [tenus, setTenus] = useState([]);
-  const appuis = useMemo(
-    () =>
-      creerAppuis({
-        appuyer(nom) {
-          simulateur.appuyer(nom);
-          setTenus((noms) => [...noms, nom]);
-        },
-        relacher(nom) {
-          simulateur.relacher(nom);
-          setTenus((noms) => noms.filter((n) => n !== nom));
-        },
-      }),
-    [simulateur],
-  );
-  useEffect(() => {
-    const cache = () => document.hidden && appuis.toutRelacher();
-    window.addEventListener('blur', appuis.toutRelacher);
-    document.addEventListener('visibilitychange', cache);
-    return () => {
-      window.removeEventListener('blur', appuis.toutRelacher);
-      document.removeEventListener('visibilitychange', cache);
-      appuis.toutRelacher();
-    };
-  }, [appuis]);
-  return { appuis, tenus };
-}
-
-const CLAVIER = 'clavier';
-const LECTEUR = 'lecteur';
 // The keys of the board in the focus, by e.key; MENU only on the board itself: on a
 // button, Space presses that button.
 const TOUCHES = {
@@ -157,18 +121,7 @@ function boutonDeTouche(e) {
 }
 
 function Bouton({ nom, styles, tenu, appuis }) {
-  const minuterie = useRef();
-  useEffect(() => () => clearTimeout(minuterie.current), []);
-  const relacher = (e) => appuis.relacher(nom, e.pointerId);
-  const surTouche = (e) => {
-    if (![' ', 'Enter'].includes(e.key)) return;
-    // A shortcut, not a press. A release counts whatever key came meanwhile.
-    if (e.type === 'keydown' && (e.ctrlKey || e.altKey || e.metaKey)) return;
-    // Neither a click nor a page that scrolls.
-    e.preventDefault();
-    if (e.type === 'keydown') appuis.appuyer(nom, CLAVIER);
-    else appuis.relacher(nom, CLAVIER);
-  };
+  const gestes = useGestes(nom, appuis);
   return (
     <button
       type="button"
@@ -177,25 +130,7 @@ function Bouton({ nom, styles, tenu, appuis }) {
       aria-label={TEXTES.simulateurBoutons[nom]}
       title={TEXTES.simulateurBoutons[nom]}
       data-tenu={tenu || undefined}
-      onPointerDown={(e) => {
-        if (e.button !== 0) return;
-        // A finger would keep the button as long as it touches the screen.
-        if (e.target.hasPointerCapture(e.pointerId)) e.target.releasePointerCapture(e.pointerId);
-        appuis.appuyer(nom, e.pointerId);
-      }}
-      onPointerUp={relacher}
-      onPointerCancel={relacher}
-      onPointerLeave={relacher}
-      onKeyDown={surTouche}
-      onKeyUp={surTouche}
-      // Not the pointers: a second finger takes the focus of the first one.
-      onBlur={() => appuis.relacher(nom, CLAVIER)}
-      onClick={(e) => {
-        if (e.detail !== 0) return;
-        appuis.appuyer(nom, LECTEUR);
-        clearTimeout(minuterie.current);
-        minuterie.current = setTimeout(() => appuis.relacher(nom, LECTEUR), APPUI_MS);
-      }}
+      {...gestes}
     >
       <span className="simu-rond" style={styles.rond} />
     </button>
@@ -244,7 +179,7 @@ export function CarteSimulee({ simulateur, avecPhoto, actif, loupe = false }) {
   useEffect(() => {
     if (loupe) grande.current.getContext('2d').drawImage(toile.current, 0, 0);
   }, [loupe]);
-  const { appuis, tenus } = useAppuis(simulateur);
+  const { appuis, tenus } = useAppuis(simulateur.appuyer, simulateur.relacher);
   const photo = usePhoto(avecPhoto);
   // Keys held on the board: a key released elsewhere would leave its button held.
   const touches = useRef(new Map());

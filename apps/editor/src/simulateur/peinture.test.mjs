@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { couleurLed, pixelsDe } from './peinture.mjs';
+import { couleurAffichee, couleurLed, couleurPixel, pixelsDe } from './peinture.mjs';
 
 test('two pixels a byte, the left one in the high bits, in the colours of the board', () => {
   const image = new Uint8Array((240 * 240) / 2);
@@ -25,4 +25,13 @@ test('the three lights of the LED mix', () => {
   assert.equal(led(false, true, true), 'cyan');
   assert.equal(led(true, false, true), 'magenta');
   assert.equal(led(true, true, true), 'blanche');
+});
+
+test('a pixel of the RGB Ring: its colour, and as the page draws it at its brightness', () => {
+  assert.equal(couleurPixel([255, 100, 0]), 'rouge');
+  assert.equal(couleurPixel([200, 0, 255]), 'magenta');
+  assert.equal(couleurPixel([21, 0, 0]), 'eteinte');
+  assert.equal(couleurAffichee([255, 0, 0], 255), 'rgb(255, 0, 0)');
+  assert.equal(couleurAffichee([255, 128, 0], 26), 'rgb(90, 45, 0)');
+  assert.equal(couleurAffichee([255, 255, 255], 0), 'rgb(0, 0, 0)');
 });

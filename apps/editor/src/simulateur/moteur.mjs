@@ -12,6 +12,7 @@ import { TEXTES } from '../textes/fr.mjs';
 import { creerCarte } from './carte.mjs';
 import { fermer, garderObjets } from './confinement.mjs';
 import { LARGEUR, horlogeCommune } from './memoire.mjs';
+import { modulesDuProgramme } from './modulesJacdac.mjs';
 import { creerPaquets } from './paquets.mjs';
 
 const PROJET = '/projet';
@@ -142,6 +143,22 @@ export async function creerMoteur({ memoire, stockage, charger, sortie }) {
       if (lus) octets(ou, n).set(lus);
       return lus !== null;
     },
+    // machine.UART(1), the Jacdac line, for python/machine.py.
+    uart_ouvrir(baud, taille) {
+      carte.jacdac.ouvrir(baud, taille);
+    },
+    uart_fermer() {
+      carte.jacdac.fermer();
+    },
+    uart_disponibles: () => carte.jacdac.disponibles(),
+    uart_lire(adresse, n) {
+      const lus = carte.jacdac.lire(n);
+      octets(adresse, lus.length).set(lus);
+      return lus.length;
+    },
+    uart_ecrire(adresse, n) {
+      carte.jacdac.ecrire(octets(adresse, n).slice());
+    },
     // Rows of the screen, from show_rows() of the driver (scripts/simulateur.mjs).
     afficher(adresse, y, lignes, largeur) {
       if (largeur === LARGEUR) carte.afficher(octets(adresse, (lignes * largeur) / 2), y);
@@ -179,7 +196,8 @@ export async function creerMoteur({ memoire, stockage, charger, sortie }) {
       execute = true;
       // Whatever happens, an end for the page, and the reason in the output.
       try {
-        carte = creerCarte({ memoire, stockage, horloge: horlogeCommune });
+        const jacdac = modulesDuProgramme(fichiers);
+        carte = creerCarte({ memoire, stockage, horloge: horlogeCommune, jacdac });
         if (ecrireProjet(mp.FS, fichiers)) ecrireTexte(`${TEXTES.simulateurCodeMachine}\n`);
         mp.runPython('import _carte\n_carte.lancer()');
       } catch (err) {

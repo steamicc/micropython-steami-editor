@@ -17,6 +17,7 @@ import { creerConsommation } from './puces/consommation.mjs';
 import { creerBus } from './puces/bus.mjs';
 import { creerDaplink } from './puces/daplink.mjs';
 import { creerIsm330dl } from './puces/ism330dl.mjs';
+import { creerLigneJacdac } from './puces/jacdac.mjs';
 import { creerLis2mdl } from './puces/lis2mdl.mjs';
 import { creerMcp23009e } from './puces/mcp23009e.mjs';
 import { creerMicro } from './puces/micro.mjs';
@@ -65,17 +66,29 @@ const DESCENDANT = 2;
 const NIVEAUX_FIGES_MS = 50;
 // A callback looks at the buttons this often while it waits.
 const PAS_RAPPEL_MS = 10;
+// A Jacdac module blinks so long after identify().
+const IDENTIFICATION_MS = 2000;
 
 // Late timers are caught up one call at a time, but for this long only: a callback
 // slower than its period leaves time to the program, as the full queue of the board does.
 const RATTRAPAGE_MS = 50;
 
 // stockage: the tampon of creerStockage(), kept from one program to the next; a new one by
-// default.
-export function creerCarte({ memoire, horloge, stockage = creerStockage().tampon }) {
+// default. jacdac: the Jacdac modules plugged for the program (modulesJacdac.mjs).
+export function creerCarte({ memoire, horloge, stockage = creerStockage().tampon, jacdac = [] }) {
   const origine = horloge();
   const tenus = memoire.demarrer();
   const reel = () => horloge() - origine;
+
+  // --- The Jacdac line, USART1: the modules are powered with the board ----------------
+  memoire.jacdac(jacdac);
+  const ligneJacdac = creerLigneJacdac({
+    modules: jacdac,
+    lire: (cle) => memoire.moduleJacdac(cle),
+    anneau: (cle, pixels, luminosite) => memoire.anneau(cle, pixels, luminosite),
+    identifier: (cle) => memoire.identifier(cle, origine + reel() + IDENTIFICATION_MS),
+    maintenant: reel,
+  });
 
   // --- Clock ---------------------------------------------------------------------
   // While a callback runs, the time is the one of its event, and goes on from there:
@@ -179,6 +192,10 @@ export function creerCarte({ memoire, horloge, stockage = creerStockage().tampon
   // It answers until the program holds its reset pin down.
   croix.reset(1);
   for (const nom of tenus) if (nom in CROIX) croix.appuyer(CROIX[nom], true);
+  // The button of a Jacdac module, held when the program starts.
+  for (const nom of tenus) {
+    if (!(nom in CROIX || nom in BROCHES_BOUTONS)) ligneJacdac.appuyer(nom, true, 0);
+  }
 
   // The wires to GND of the panel, on the pins of the edge connector and on the pads: read
   // when the program looks at the board. Only their changes act.
@@ -198,6 +215,8 @@ export function creerCarte({ memoire, horloge, stockage = creerStockage().tampon
     evenements++;
     if (bouton in BROCHES_BOUTONS) {
       brancher(BROCHES_BOUTONS[bouton], appuye ? 0 : 1, evenement);
+    } else if (!(bouton in CROIX)) {
+      ligneJacdac.appuyer(bouton, appuye, evenement);
     } else {
       evenementCroix = evenement;
       croix.appuyer(CROIX[bouton], appuye);
@@ -298,6 +317,8 @@ export function creerCarte({ memoire, horloge, stockage = creerStockage().tampon
     micro,
     evenements: () => evenements,
     bus: { I2CINT: internes, I2CEXT: externes },
+    // machine.UART(1): the Jacdac line (puces/jacdac.mjs).
+    jacdac: ligneJacdac,
 
     // The number of a pin, -1 for an unknown name. The same pin has the same number.
     broche(nom) {

@@ -3,6 +3,8 @@
 // coteMoteur() from the buffer that it receives. Nothing is allocated on import: a page
 // that is not isolated has no SharedArrayBuffer, and imports this file too.
 import { A_LA_MASSE, ANALOGIQUES, BORD, PADS } from './broches.mjs';
+import { nomsDesModules } from './modulesJacdac.mjs';
+import { EMPLACEMENTS } from './puces/jacdac.mjs';
 import { creerStockage } from './stockage.mjs';
 
 // Signal: grows each time the page has something for an engine that waits.
@@ -22,11 +24,18 @@ const DEBORDE = 7;
 // those that it reads with machine.ADC: a bit each, for the panel.
 const ENTREES = 8;
 const LUES = 9;
-const DEBUT_FILE = 10; // rank of the button * 2, + 1 when it is pressed
+// The Jacdac modules (EMPLACEMENTS of puces/jacdac.mjs), a bit each: those of the program,
+// those that the page has unplugged.
+const JACDAC = 10;
+const DEBRANCHES = 11;
+const DEBUT_FILE = 12; // rank of the button * 2, + 1 when it is pressed
 const PLACES = 64;
 const NB_ENTIERS = DEBUT_FILE + PLACES;
 
 export const BOUTONS = Object.freeze(['A', 'B', 'MENU', 'UP', 'DOWN', 'LEFT', 'RIGHT']);
+// The buttons of the Jacdac modules, which go through the same queue.
+const BOUTONS_JACDAC = ['KeycapButton1', 'KeycapButton2', 'RotaryButton1', 'RotaryButton2'];
+const TOUCHES = [...BOUTONS, ...BOUTONS_JACDAC];
 
 // The actions (secousse, chute) keep the time of their last button.
 const DEFAUTS = {
@@ -49,6 +58,12 @@ const DEFAUTS = {
   // The pins of the edge connector: a voltage (V), and a wire to GND (1) or not (0).
   ...Object.fromEntries(ANALOGIQUES.map((nom) => [`tension${nom}`, 1.65])),
   ...Object.fromEntries([...A_LA_MASSE, ...Object.keys(PADS)].map((nom) => [`masse${nom}`, 0])),
+  // The Jacdac modules: their cursor (%), the position of a Rotary Button (clicks).
+  ...Object.fromEntries(
+    EMPLACEMENTS.filter(({ genre }) => !['KeycapButton', 'RgbRing'].includes(genre)).map(
+      ({ cle, genre }) => [cle, genre === 'LightSensor' ? 50 : 0],
+    ),
+  ),
 };
 const CAPTEURS = Object.keys(DEFAUTS);
 
@@ -63,7 +78,13 @@ const DEBUT_HEURES = DEBUT_REGLAGES + 8 * CAPTEURS.length;
 // there is none), duty cycle (0 to 1), and the time of the page until which it holds.
 const PAR_SIGNAL = 3;
 const DEBUT_SIGNAUX = DEBUT_HEURES + 8 * PLACES;
-const DEBUT_IMAGE = DEBUT_SIGNAUX + 8 * PAR_SIGNAL * BORD.length;
+// Until when a Jacdac module blinks (time of the page), after identify().
+const DEBUT_IDENTIFIES = DEBUT_SIGNAUX + 8 * PAR_SIGNAL * BORD.length;
+// The RGB Rings: 8 pixels of 3 bytes, then the brightness, each.
+const PAR_ANNEAU = 25;
+const ANNEAUX = EMPLACEMENTS.filter(({ genre }) => genre === 'RgbRing').map(({ cle }) => cle);
+const DEBUT_ANNEAUX = DEBUT_IDENTIFIES + 8 * EMPLACEMENTS.length;
+const DEBUT_IMAGE = DEBUT_ANNEAUX + 8 * Math.ceil((PAR_ANNEAU * ANNEAUX.length) / 8);
 const TAILLE = DEBUT_IMAGE + TAILLE_IMAGE;
 
 // Beyond this output not yet displayed, the program waits for the page.
@@ -79,6 +100,8 @@ const vuesDe = (tampon) => ({
   reglages: new Float64Array(tampon, DEBUT_REGLAGES, CAPTEURS.length),
   heures: new Float64Array(tampon, DEBUT_HEURES, PLACES),
   signaux: new Float64Array(tampon, DEBUT_SIGNAUX, PAR_SIGNAL * BORD.length),
+  identifies: new Float64Array(tampon, DEBUT_IDENTIFIES, EMPLACEMENTS.length),
+  anneaux: new Uint8Array(tampon, DEBUT_ANNEAUX, PAR_ANNEAU * ANNEAUX.length),
   image: new Uint8Array(tampon, DEBUT_IMAGE, TAILLE_IMAGE),
 });
 
@@ -110,7 +133,7 @@ export function creerMemoire({ horloge = horlogeCommune } = {}) {
   }
 
   function changerBouton(nom, appuye) {
-    const rang = rangDe(BOUTONS, nom);
+    const rang = rangDe(TOUCHES, nom);
     const { entiers, heures } = vues;
     const bit = 1 << rang;
     if (!!(Atomics.load(entiers, TENUS) & bit) === appuye) return;
@@ -149,12 +172,15 @@ export function creerMemoire({ horloge = horlogeCommune } = {}) {
       Atomics.store(vues.entiers, IMAGE, (numero + (numero & 1)) | 0);
       Atomics.store(vues.entiers, LED, Atomics.load(avant.entiers, LED));
       Atomics.store(vues.entiers, TENUS, Atomics.load(avant.entiers, TENUS));
-      for (const i of [ENTREES, LUES])
+      for (const i of [ENTREES, LUES, JACDAC, DEBRANCHES])
         Atomics.store(vues.entiers, i, Atomics.load(avant.entiers, i));
       vues.signaux.set(avant.signaux);
+      vues.identifies.set(avant.identifies);
+      vues.anneaux.set(avant.anneaux);
     },
 
-    // nom: one of BOUTONS. Nothing happens when it is already so.
+    // nom: one of BOUTONS, or the button of a Jacdac module ('KeycapButton1',
+    // 'RotaryButton2'). Nothing happens when it is already so.
     appuyer: (nom) => changerBouton(nom, true),
     relacher: (nom) => changerBouton(nom, false),
 
@@ -203,6 +229,46 @@ export function creerMemoire({ horloge = horlogeCommune } = {}) {
       return { entrees: marquees(ENTREES), analogiques: marquees(LUES), signaux };
     },
 
+    // The Jacdac modules of the program, in the order of EMPLACEMENTS: [{ cle, genre, nom,
+    // branche, identifie (it blinks), anneau ({ pixels, luminosite } for a RGB Ring) }].
+    // maintenant: the time of the page.
+    lireJacdac(maintenant = horloge()) {
+      const { entiers, identifies, anneaux } = vues;
+      const presents = Atomics.load(entiers, JACDAC);
+      const debranches = Atomics.load(entiers, DEBRANCHES);
+      const emplacements = EMPLACEMENTS.filter((_, rang) => presents & (1 << rang));
+      const noms = nomsDesModules(emplacements.map(({ cle }) => cle));
+      const modules = emplacements.map(({ cle, genre }) => {
+        const rang = EMPLACEMENTS.findIndex((e) => e.cle === cle);
+        const module = {
+          cle,
+          genre,
+          nom: noms[cle],
+          branche: !(debranches & (1 << rang)),
+          identifie: maintenant < identifies[rang],
+        };
+        if (genre === 'RgbRing') {
+          const debut = PAR_ANNEAU * ANNEAUX.indexOf(cle);
+          const octets = anneaux.slice(debut, debut + PAR_ANNEAU);
+          module.anneau = { pixels: [...octets.subarray(0, 24)], luminosite: octets[24] };
+        }
+        return module;
+      });
+      return { modules };
+    },
+    // cle: of EMPLACEMENTS; plugged (branche true) or not.
+    brancherJacdac(cle, branche) {
+      const bit =
+        1 <<
+        rangDe(
+          EMPLACEMENTS.map((e) => e.cle),
+          cle,
+        );
+      if (branche) Atomics.and(vues.entiers, DEBRANCHES, ~bit);
+      else Atomics.or(vues.entiers, DEBRANCHES, bit);
+      reveiller();
+    },
+
     // { rouge, vert, bleu }: lit or not.
     lireLed() {
       const bits = Atomics.load(vues.entiers, LED);
@@ -220,7 +286,12 @@ export function creerMemoire({ horloge = horlogeCommune } = {}) {
 
 // The side of the engine, in a thread that may wait.
 export function coteMoteur(tampon) {
-  const { entiers, reglages, heures, image, signaux } = vuesDe(tampon);
+  const { entiers, reglages, heures, image, signaux, identifies, anneaux } = vuesDe(tampon);
+  const rangJacdac = (cle) =>
+    rangDe(
+      EMPLACEMENTS.map((e) => e.cle),
+      cle,
+    );
   const sansSignal = new Int32Array(new SharedArrayBuffer(4));
   let envoyes = Atomics.load(entiers, AFFICHES);
   let tenus = 0; // the buttons as the engine knows them
@@ -228,7 +299,7 @@ export function coteMoteur(tampon) {
 
   const changer = (rang, appuye, temps) => {
     tenus ^= 1 << rang;
-    return { bouton: BOUTONS[rang], appuye, temps };
+    return { bouton: TOUCHES[rang], appuye, temps };
   };
 
   function ecrireImage(changer) {
@@ -246,11 +317,15 @@ export function coteMoteur(tampon) {
       Atomics.store(entiers, ENTREES, 0);
       Atomics.store(entiers, LUES, 0);
       signaux.fill(0);
+      Atomics.store(entiers, JACDAC, 0);
+      Atomics.store(entiers, DEBRANCHES, 0);
+      identifies.fill(0);
+      anneaux.fill(0);
       Atomics.store(entiers, DEBORDE, 0);
       Atomics.store(entiers, LUS, Atomics.load(entiers, ECRITS));
       // After the queue: a change made meanwhile is in one or in both, never in none.
       tenus = Atomics.load(entiers, TENUS);
-      return BOUTONS.filter((_, rang) => tenus & (1 << rang));
+      return TOUCHES.filter((_, rang) => tenus & (1 << rang));
     },
 
     // The next change of a button, not later than avant, as { bouton, appuye, temps };
@@ -271,7 +346,7 @@ export function coteMoteur(tampon) {
       // The queue was too short: the buttons whose last change did not fit in it.
       if (Atomics.exchange(entiers, DEBORDE, 0)) {
         const ecart = tenus ^ Atomics.load(entiers, TENUS);
-        const rang = BOUTONS.findIndex((_, i) => ecart & (1 << i));
+        const rang = TOUCHES.findIndex((_, i) => ecart & (1 << i));
         if (rang >= 0) {
           Atomics.store(entiers, DEBORDE, 1); // perhaps not the only one
           return changer(rang, !(tenus & (1 << rang)), Math.min(avant, maintenant));
@@ -281,6 +356,33 @@ export function coteMoteur(tampon) {
     },
 
     reglage: (capteur) => reglages[rangDe(CAPTEURS, capteur)],
+
+    // The Jacdac modules of the program: keys of EMPLACEMENTS.
+    jacdac(cles) {
+      Atomics.store(
+        entiers,
+        JACDAC,
+        cles.reduce((bits, cle) => bits | (1 << rangJacdac(cle)), 0),
+      );
+    },
+    // What the page sets for a module: { branche, valeur }, its cursor (%) or the position
+    // of a Rotary Button (clicks).
+    moduleJacdac(cle) {
+      return {
+        branche: !(Atomics.load(entiers, DEBRANCHES) & (1 << rangJacdac(cle))),
+        valeur: CAPTEURS.includes(cle) ? reglages[rangDe(CAPTEURS, cle)] : 0,
+      };
+    },
+    // A RGB Ring shows pixels (24 bytes) at luminosite (u0.8).
+    anneau(cle, pixels, luminosite) {
+      const debut = PAR_ANNEAU * ANNEAUX.indexOf(cle);
+      anneaux.set(pixels.subarray(0, 24), debut);
+      anneaux[debut + 24] = luminosite;
+    },
+    // A module blinks until jusqua, a time of the page.
+    identifier(cle, jusqua) {
+      identifies[rangJacdac(cle)] = jusqua;
+    },
 
     // The board looks at the page: before it reads anything of it, so that a change made
     // meanwhile still wakes up attendre().

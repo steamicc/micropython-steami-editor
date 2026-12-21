@@ -18,17 +18,15 @@ export const MODULES_NON_SIMULES = Object.freeze({
   aioble: 'bluetooth',
   bluetooth: 'bluetooth',
   ubluetooth: 'bluetooth',
-  jacdac: 'jacdac',
   stm: 'stm',
   dht: 'dht',
   onewire: 'onewire',
 });
 
 // The name in the message for a module, null for one that works. module: its first name
-// (bq27441 for bq27441.const). Each Jacdac module has its own: jacdac_slider...
+// (bq27441 for bq27441.const).
 export function moduleNonSimule(module) {
-  const racine = module.startsWith('jacdac_') ? 'jacdac' : module;
-  return Object.hasOwn(MODULES_NON_SIMULES, racine) ? MODULES_NON_SIMULES[racine] : null;
+  return Object.hasOwn(MODULES_NON_SIMULES, module) ? MODULES_NON_SIMULES[module] : null;
 }
 
 export const PHRASE_SON = TEXTES.simulateurSansSon;

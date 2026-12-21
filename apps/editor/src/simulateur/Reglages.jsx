@@ -1,6 +1,10 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { TEXTES } from '../textes/fr.mjs';
 import { CAPTEURS, masseDe, tensionDe } from './capteurs.mjs';
+import { couleurAffichee } from './peinture.mjs';
+import { useAppuis, useGestes } from './useAppuis.js';
+
+const J = TEXTES.simulateurJacdac;
 
 function Reglage({ capteur, simulateur }) {
   const id = useId();
@@ -173,6 +177,129 @@ function Stockage({ simulateur }) {
   );
 }
 
+// A button held while it is pressed, as A and B of the board: the button of a module.
+function Appuyer({ cle, nom, appuis, tenu }) {
+  const gestes = useGestes(cle, appuis);
+  return (
+    <button
+      type="button"
+      className="simu-action"
+      aria-label={J.appuyer.nom(nom)}
+      aria-pressed={tenu}
+      {...gestes}
+    >
+      {J.appuyer.texte}
+    </button>
+  );
+}
+
+// The 8 LEDs, clockwise from the top, at the brightness that the program sets.
+function Anneau({ nom, anneau: { pixels, luminosite } }) {
+  const leds = Array.from({ length: pixels.length / 3 }, (_, i) => {
+    const angle = (2 * Math.PI * i) / (pixels.length / 3);
+    return {
+      x: 50 + 36 * Math.sin(angle),
+      y: 50 - 36 * Math.cos(angle),
+      couleur: couleurAffichee(pixels.slice(3 * i, 3 * i + 3), luminosite),
+    };
+  });
+  return (
+    <svg
+      className="simu-anneau"
+      viewBox="0 0 100 100"
+      role="img"
+      aria-label={J.anneau(nom, luminosite)}
+    >
+      <circle cx="50" cy="50" r="36" fill="none" strokeWidth="14" />
+      {leds.map(({ x, y, couleur }, i) => (
+        <circle key={i} className="simu-anneau-led" cx={x} cy={y} r="8" fill={couleur} />
+      ))}
+    </svg>
+  );
+}
+
+// regarder(): to show at once a module plugged or unplugged while no program runs.
+function ModuleJacdac({ module, simulateur, appuis, tenus, regarder }) {
+  const { cle, genre, nom, branche, identifie } = module;
+  const curseur = J.curseurs[genre];
+  return (
+    <li className="simu-module" data-identifie={identifie || undefined}>
+      <p className="simu-module-nom">{branche ? nom : J.debranche(nom)}</p>
+      {curseur && (
+        <Reglage
+          capteur={{
+            id: cle,
+            nom: curseur(nom),
+            min: 0,
+            max: 100,
+            pas: 1,
+            valeur: J.pourcent,
+          }}
+          simulateur={simulateur}
+        />
+      )}
+      {genre === 'RotaryButton' && <p className="simu-crans">{J.crans(simulateur.reglage(cle))}</p>}
+      {genre === 'RgbRing' && <Anneau nom={nom} anneau={module.anneau} />}
+      <div className="simu-actions">
+        {genre === 'RotaryButton' &&
+          [
+            [J.gauche, -1],
+            [J.droite, 1],
+          ].map(([texte, sens]) => (
+            <button
+              key={sens}
+              type="button"
+              className="simu-action"
+              aria-label={texte.nom(nom)}
+              onClick={() => simulateur.regler(cle, simulateur.reglage(cle) + sens)}
+            >
+              {texte.texte}
+            </button>
+          ))}
+        {['KeycapButton', 'RotaryButton'].includes(genre) && (
+          <Appuyer cle={cle} nom={nom} appuis={appuis} tenu={tenus.includes(cle)} />
+        )}
+        <button
+          type="button"
+          className="simu-action"
+          aria-label={(branche ? J.debrancher : J.brancher).nom(nom)}
+          onClick={() => {
+            simulateur.brancherJacdac(cle, !branche);
+            regarder();
+          }}
+        >
+          {(branche ? J.debrancher : J.brancher).texte}
+        </button>
+      </div>
+    </li>
+  );
+}
+
+// The Jacdac modules that the program names, plugged when it starts: each can be unplugged,
+// and set as the real one.
+function ModulesJacdac({ simulateur }) {
+  const [{ modules }, regarder] = useSuivi(simulateur, 'jacdac');
+  const { appuis, tenus } = useAppuis(simulateur.appuyerJacdac, simulateur.relacherJacdac);
+  if (modules.length === 0) return null;
+  return (
+    <>
+      <h3>{J.titre}</h3>
+      <ul className="simu-modules">
+        {modules.map((module) => (
+          <ModuleJacdac
+            key={module.cle}
+            module={module}
+            simulateur={simulateur}
+            appuis={appuis}
+            tenus={tenus}
+            regarder={regarder}
+          />
+        ))}
+      </ul>
+    </>
+  );
+}
+
 const ID_AUTRES = 'simu-autres';
 
 // The settings of the sensors: first those that the program uses (utilises, their ids;
@@ -182,6 +309,7 @@ export function Reglages({ simulateur, utilises, ouvert, onOuvrir }) {
   if (!utilises) {
     return (
       <>
+        <ModulesJacdac simulateur={simulateur} />
         <Broches simulateur={simulateur} />
         <Stockage simulateur={simulateur} />
         <h3>{TEXTES.simulateurTousCapteurs}</h3>
@@ -193,6 +321,7 @@ export function Reglages({ simulateur, utilises, ouvert, onOuvrir }) {
   const autres = CAPTEURS.filter((c) => !utilises.includes(c.id));
   return (
     <>
+      <ModulesJacdac simulateur={simulateur} />
       <Broches simulateur={simulateur} />
       <Stockage simulateur={simulateur} />
       {premiers.length > 0 && <h3>{TEXTES.simulateurCapteursUtilises}</h3>}

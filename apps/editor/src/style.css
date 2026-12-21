@@ -3760,6 +3760,66 @@ h2.section-titre {
   opacity: 0.5;
 }
 
+/* The Jacdac modules: a row each, its name first. */
+.simu-modules {
+  margin: 0 0 8px;
+  padding: 0;
+  list-style: none;
+}
+
+.simu-module {
+  padding: 4px 0;
+  border-bottom: 1px solid var(--bordure);
+}
+
+/* Under .simu-reglages, so that they win over its p { margin: 0 }. */
+.simu-reglages .simu-module-nom {
+  margin-top: 4px;
+  font-weight: 600;
+}
+
+.simu-reglages .simu-crans {
+  margin: 4px 0;
+  font-variant-numeric: tabular-nums;
+}
+
+/* identify() of the program: the row blinks for a while. */
+.simu-module[data-identifie] {
+  animation: simu-identifier 0.4s steps(2, jump-none) infinite;
+}
+
+@keyframes simu-identifier {
+  from {
+    background: var(--accent-fond);
+  }
+  to {
+    background: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .simu-module[data-identifie] {
+    animation: none;
+    background: var(--accent-fond);
+  }
+}
+
+.simu-anneau {
+  display: block;
+  width: 96px;
+  height: 96px;
+  margin: 4px 0;
+}
+
+.simu-anneau > circle:first-child {
+  stroke: #222;
+}
+
+.simu-anneau-led {
+  stroke: #555;
+  stroke-width: 1;
+}
+
 /* At the bottom */
 .simu-corps-bas {
   flex-direction: row;

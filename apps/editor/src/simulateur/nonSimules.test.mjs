@@ -29,12 +29,13 @@ test('the sound and the sensors that the V1c does not have are not in the list',
 
 test('a module that is not simulated has its name, the others have none', () => {
   assert.equal(moduleNonSimule('aioble'), 'bluetooth');
-  assert.equal(moduleNonSimule('jacdac_slider'), 'jacdac');
   // The last two: not on the V1c, they fail as on the board.
   for (const module of [
     'bme280',
     'daplink_flash',
     'daplink_bridge',
+    'jacdac',
+    'jacdac_slider',
     'mcp23009e',
     'bq27441',
     'vl53l1x',

@@ -750,6 +750,100 @@ print('fait')
   await expect(bouton(page, TEXTES.simulateurTelecharger.nom)).toBeDisabled();
 });
 
+test('the Jacdac modules: a press counted, a slider read, unplugged, a ring drawn', async ({
+  page,
+}) => {
+  const J = TEXTES.simulateurJacdac;
+  await ouvrir(page, {
+    programme: `from time import sleep_ms
+from jacdac import KeycapButton, RgbRing, Slider
+bouton = KeycapButton()
+curseur = Slider()
+anneau = RgbRing()
+anneau.set_brightness(100)
+anneau.fill((255, 0, 0))
+appuis = 0
+while True:
+    appuis += bouton.get_presses()
+    p = curseur.position()
+    print('appuis', appuis, 'curseur', round(p) if p == p else 'absent')
+    sleep_ms(100)
+`,
+  });
+  await essayer(page);
+  await expect(sortie(page)).toContainText('appuis 0 curseur 0', CHARGEMENT);
+  await expect(page.getByRole('heading', { name: J.titre })).toBeVisible();
+  // One module of each kind that the program names.
+  await expect(page.locator('.simu-module-nom')).toHaveText([
+    'Keycap Button',
+    'Slider',
+    'RGB Ring',
+  ]);
+
+  await bouton(page, J.appuyer.nom('Keycap Button')).click();
+  await expect(sortie(page)).toContainText('appuis 1 curseur 0');
+  await reglage(page, J.curseurs.Slider('Slider')).fill('40');
+  await expect(sortie(page)).toContainText('appuis 1 curseur 40');
+
+  const anneau = page.getByRole('img', { name: J.anneau('RGB Ring', 255) });
+  await expect(anneau).toBeVisible();
+  await expect(anneau.locator('.simu-anneau-led').first()).toHaveAttribute(
+    'fill',
+    'rgb(255, 0, 0)',
+  );
+
+  await bouton(page, J.debrancher.nom('Slider')).click();
+  await expect(sortie(page)).toContainText('[STeaMi] Slider: not on the Jacdac bus (J01)', {
+    timeout: 10_000,
+  });
+  await expect(page.getByText(J.debranche('Slider'), { exact: true })).toBeVisible();
+  await bouton(page, J.brancher.nom('Slider')).click();
+  await expect(sortie(page)).toContainText(/curseur absent[\s\S]*curseur 40/, { timeout: 10_000 });
+
+  // A program without jacdac has no module.
+  await remplir(page, "print('rien')");
+  await essayer(page);
+  await expect(sortie(page)).toContainText('rien', CHARGEMENT);
+  await expect(page.getByRole('heading', { name: J.titre })).toHaveCount(0);
+});
+
+test('the Jacdac modules: two of a kind numbered, a knob turned, a button held with Space', async ({
+  page,
+}) => {
+  const J = TEXTES.simulateurJacdac;
+  await ouvrir(page, {
+    programme: `from time import sleep_ms
+from jacdac import RotaryButton, Slider
+a = Slider(0)
+b = Slider(1)
+molette = RotaryButton()
+while True:
+    print('crans', molette.position(), 'tenu', molette.is_pressed())
+    sleep_ms(100)
+`,
+  });
+  await essayer(page);
+  await expect(sortie(page)).toContainText('crans 0 tenu False', CHARGEMENT);
+  await expect(page.locator('.simu-module-nom')).toHaveText([
+    'Rotary Button',
+    'Slider 1',
+    'Slider 2',
+  ]);
+  await expect(reglage(page, J.curseurs.Slider('Slider 2'))).toBeVisible();
+  await bouton(page, J.droite.nom('Rotary Button')).click();
+  await bouton(page, J.droite.nom('Rotary Button')).click();
+  await bouton(page, J.gauche.nom('Rotary Button')).click();
+  await expect(page.getByText(J.crans(1), { exact: true })).toBeVisible();
+  await expect(sortie(page)).toContainText('crans 1 tenu False');
+  const appuyer = bouton(page, J.appuyer.nom('Rotary Button'));
+  await appuyer.focus();
+  await page.keyboard.down(' ');
+  await expect(appuyer).toHaveAttribute('aria-pressed', 'true');
+  await expect(sortie(page)).toContainText('crans 1 tenu True');
+  await page.keyboard.up(' ');
+  await expect(appuyer).toHaveAttribute('aria-pressed', 'false');
+});
+
 test('the panel is as the student left it, and the simulation goes on', async ({ page }) => {
   await ouvrir(page, { programme: PROGRAMME });
   await essayer(page);
