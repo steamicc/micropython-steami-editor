@@ -188,9 +188,14 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
   // the connection: unplugged in mirror, one render still aims at the board before
   // going back to the simulator, which goes on.
   const regarde = simule || (presentation.actif && cible === 'carte');
+  // Stopped so, the run of the mirror is no longer the program of the board: back in the
+  // mirror, the panel waits for the next run (vueMiroir).
   useEffect(() => {
     if (!regarde) return undefined;
-    return () => simulateur.arreter();
+    return () => {
+      simulateur.arreter();
+      setLancementMiroir(null);
+    };
   }, [regarde, simulateur]);
   // Aimed at the board while presenting: what the simulator runs must be what the board
   // runs, not a program started under the target Simulateur.

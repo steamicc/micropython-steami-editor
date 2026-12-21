@@ -529,6 +529,21 @@ test.describe('the simulator in mirror', () => {
     await expect(page.locator('.etat-carte')).toHaveText(TEXTES.etatsCarte.programme);
   });
 
+  test('back in the presentation mode, the board still running: no legend over a stopped run', async ({
+    page,
+  }) => {
+    await enMiroir(page);
+    await essayer(page);
+    await dessine(page);
+    await bouton(page, TEXTES.presentation).click();
+    await expect(bouton(page, TEXTES.presentation)).toHaveAttribute('aria-pressed', 'false');
+    await bouton(page, TEXTES.presentation).click();
+    await expect(bouton(page, TEXTES.presentation)).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('.etat-carte')).toHaveText(TEXTES.etatsCarte.programme);
+    await expect(panneau(page)).toContainText(TEXTES.miroirProchain);
+    await expect(panneau(page)).not.toContainText(TEXTES.miroirLegende);
+  });
+
   test('a page without the simulator: the board runs alone, the panel says why, once', async ({
     page,
   }) => {
