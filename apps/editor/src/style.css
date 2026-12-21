@@ -3817,9 +3817,26 @@ h2.section-titre {
   font-weight: 700;
 }
 
+/* At the end of the layout buttons, apart from the panels. Pressed while presenting: the
+   way out, in the colour of the accent. */
+.bouton-presentation {
+  margin-left: 5px;
+  position: relative;
+}
+
+.bouton-presentation::before {
+  content: '';
+  position: absolute;
+  left: -4px;
+  top: 20%;
+  bottom: 20%;
+  border-left: 1px solid var(--bordure);
+}
+
 .bouton-presentation[aria-pressed='true'] {
-  border-color: var(--accent-texte);
   background: var(--accent-fond);
+  color: var(--accent-texte);
+  box-shadow: inset 0 0 0 1px var(--accent-texte);
 }
 
 [data-presentation] {
