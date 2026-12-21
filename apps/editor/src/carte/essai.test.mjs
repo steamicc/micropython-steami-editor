@@ -2,9 +2,9 @@
 // (travaillerSurCarte, creerSession) over a fake board and a fake REPL, as in the tests
 // of the package.
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { ETAT_INITIAL } from '@steamicc/board-connection/carte';
+import { ErreurLecteur } from '@steamicc/board-connection/carte-logique';
 import {
   SESSION_INITIALE,
   TEXTE_CARTE_PERDUE,
@@ -89,7 +89,13 @@ function fausseCarte(journal, { connectee = true, connexionReussie = true } = {}
 // runs until arreter().
 function fauxRepl(
   journal,
-  { version = 'v0.74.0', muette = false, bloquer = false, pendantInterne } = {},
+  {
+    version = 'v0.74.0',
+    muette = false,
+    bloquer = false,
+    pendantInterne,
+    disquePlein = false,
+  } = {},
 ) {
   let enCours = null;
   return {
@@ -108,6 +114,8 @@ function fauxRepl(
     },
     async ecrireFichierRam(nom, contenu) {
       journal.push(`ecrireFichierRam ${nom} ${contenu}`);
+      // The text of the package does not matter: only its code.
+      if (disquePlein) throw new ErreurLecteur('Impossible d’écrire.', 'disque-plein');
     },
     async executer(code, { surSortie, interne = false }) {
       journal.push(`${interne ? 'interne' : 'executer'} ${code}`);
@@ -530,18 +538,11 @@ test('Déconnecter clears the status, even during a program; a board that leaves
   assert.equal(session.etat.message, 'Programme terminé.');
 });
 
-test('a RAM disk too small is said in the words of the student', async () => {
-  // The text of repl.mjs for an OSError 28.
-  const source = await readFile(
-    new URL('../../../../packages/board-connection/src/repl.mjs', import.meta.url),
-    'utf8',
-  );
-  assert.ok(source.includes(' : le disque en RAM de la carte est plein (${BLOCS_RAM / 2} ko). '));
-  const texte = adapterTexte(
-    `Impossible d'écrire a.py : le disque en RAM de la carte est plein (${BLOCS_RAM / 2} ko). Signaler le problème sur https://github.com/x.`,
-  );
-  assert.match(texte, /^Impossible d’écrire a\.py : les fichiers du projet .* \(32 ko\)\./);
-  assert.ok(!texte.includes('github'));
+test('a RAM disk too small is said in the words of the student, by its code', async () => {
+  const { session, dependances } = preparer({ repl: { disquePlein: true } });
+  const resultat = await essayerProjet(PROJET, dependances);
+  assert.equal(resultat.raison, 'disque-plein');
+  assert.equal(session.etat.erreur, TEXTES.essaiTropGros(BLOCS_RAM / 2));
 });
 
 const AVEC_DONNEES = {
