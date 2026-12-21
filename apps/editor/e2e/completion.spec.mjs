@@ -981,7 +981,9 @@ test('an example is read only: hover, and no list', async ({ page }) => {
     const carte = page.locator('#bulles-code .cm-tooltip-hover');
     await expect(carte).toContainText('Led()', { timeout: 1000 });
   }).toPass({ timeout: 10_000 });
-  await apercu.click();
+  // Click a word of the code, not the centre of the preview: a longer example
+  // puts its centre under the bottom panel.
+  await apercu.getByText('Led', { exact: true }).first().click();
   await page.keyboard.press('Control+Space');
   await page.waitForTimeout(400);
   await expect(liste(page)).toHaveCount(0);
