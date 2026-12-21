@@ -377,6 +377,7 @@ export function creerCarte({ memoire, horloge, stockage = creerStockage().tampon
     // of the callback to run, then fini(), then suivant() again until it gives -1. Never a
     // callback while another one runs or with the interrupts disabled.
     suivant() {
+      memoire.regarder();
       suivreMasses();
       if (rappel || masque) {
         suivreBoutons();

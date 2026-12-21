@@ -224,7 +224,7 @@ export function coteMoteur(tampon) {
   const sansSignal = new Int32Array(new SharedArrayBuffer(4));
   let envoyes = Atomics.load(entiers, AFFICHES);
   let tenus = 0; // the buttons as the engine knows them
-  let vu = 0; // the signal when the changes were last looked at
+  let vu = 0; // the signal when the board last looked at the page
 
   const changer = (rang, appuye, temps) => {
     tenus ^= 1 << rang;
@@ -257,7 +257,6 @@ export function coteMoteur(tampon) {
     // null without one. maintenant: the time of the engine, by which every change that
     // is already there took place: the clock of the page may be a few ms ahead.
     changement(avant, maintenant = Infinity) {
-      vu = Atomics.load(entiers, SIGNAL);
       for (;;) {
         const lus = Atomics.load(entiers, LUS);
         if (lus === Atomics.load(entiers, ECRITS)) break;
@@ -282,6 +281,12 @@ export function coteMoteur(tampon) {
     },
 
     reglage: (capteur) => reglages[rangDe(CAPTEURS, capteur)],
+
+    // The board looks at the page: before it reads anything of it, so that a change made
+    // meanwhile still wakes up attendre().
+    regarder() {
+      vu = Atomics.load(entiers, SIGNAL);
+    },
 
     // octets: whole rows of the image, from the row y.
     montrer(octets, y) {
@@ -308,7 +313,7 @@ export function coteMoteur(tampon) {
     },
 
     // Waits ms milliseconds at most, less when the page has something new since the last
-    // changement(), and not at all while a change has not been read; reveil false:
+    // regarder(), and not at all while a change has not been read; reveil false:
     // whatever the page does.
     attendre(ms, reveil = true) {
       if (!reveil) Atomics.wait(sansSignal, 0, 0, ms);
