@@ -342,3 +342,305 @@ for (const largeur of [1280, 1024]) {
     await page.screenshot({ path: join(CAPTURES, `presentation-${largeur}x720-3.png`) });
   });
 }
+
+// The simulator in mirror: while presenting, aimed at the board, the board and the
+// simulator run the same program; the console is that of the board.
+test.describe('the simulator in mirror', () => {
+  // The simulator needs it (playwright.config.mjs).
+  test.use({ serviceWorkers: 'allow' });
+  test.setTimeout(90_000);
+  // Loading the engine takes seconds on a machine that runs other tests.
+  const CHARGEMENT = { timeout: 45_000 };
+
+  const panneau = (page) =>
+    page.getByRole('region', { name: TEXTES.ongletSimulateur, exact: true });
+  const sortie = (page) => page.getByRole('region', { name: TEXTES.consoleSortie });
+  const cible = (page, nom) => bouton(page, TEXTES.cibles[nom].nom);
+  const etatSimulateur = (page) => page.locator('.messages-simulateur');
+  const codes = (page) => page.evaluate(() => window.__carte.journal.codes.join('\n'));
+  const essayer = (page) => bouton(page, TEXTES.essayer).click();
+  const arreter = (page) => bouton(page, TEXTES.arreter).click();
+  // Painted white by the program: nothing is white before it runs.
+  const blancs = (page) =>
+    page.locator('.simu-ecran').evaluate((toile) => {
+      const { data } = toile.getContext('2d').getImageData(0, 0, toile.width, toile.height);
+      let n = 0;
+      for (let i = 0; i < data.length; i += 4) {
+        if (data[i + 3] && data[i] === 255 && data[i + 1] === 255 && data[i + 2] === 255) n += 1;
+      }
+      return n;
+    });
+  const dessine = (page) => expect.poll(() => blancs(page), CHARGEMENT).toBeGreaterThan(0);
+
+  // A white screen, then a loop (the fake board runs it until stopped).
+  const PROGRAMME = [
+    'from time import sleep_ms',
+    'from steami import Screen',
+    'from steami_screen import WHITE',
+    '',
+    'ecran = Screen()',
+    'ecran.clear(WHITE)',
+    'ecran.show()',
+    "print('miroir')",
+    'while True:',
+    '    sleep_ms(50)',
+  ].join('\n');
+
+  async function connecter(page) {
+    await page.locator('.etat-carte').click();
+    await bouton(page, TEXTES.connecter).click();
+    await expect(page.locator('.etat-carte-connectee')).toBeVisible();
+    await page.keyboard.press('Escape');
+  }
+
+  // The board connected, the program written; presenting, the simulator ready.
+  // The board connected, the program written; presenting, the simulator ready (pret).
+  async function enMiroir(page, programme = PROGRAMME, { presenter = true, pret = true } = {}) {
+    await ouvrir(page, 1280);
+    await remplir(page, programme);
+    await connecter(page);
+    await expect(cible(page, 'carte')).toHaveAttribute('aria-pressed', 'true');
+    if (!presenter) return;
+    await bouton(page, TEXTES.presentation).click();
+    if (pret) await expect(panneau(page)).toContainText(TEXTES.miroirLegende, CHARGEMENT);
+  }
+
+  // The engine made slow: from the loading numero (1 for the first), its « pret » is held
+  // back 3 s.
+  const retenirPret = (page, numero) =>
+    page.addInitScript((depuis) => {
+      let prets = 0;
+      window.Worker = class extends window.Worker {
+        addEventListener(type, ecouteur, ...reste) {
+          if (type !== 'message') return super.addEventListener(type, ecouteur, ...reste);
+          return super.addEventListener(
+            type,
+            (evenement) => {
+              if (evenement.data?.type !== 'pret') return ecouteur(evenement);
+              prets += 1;
+              return prets < depuis
+                ? ecouteur(evenement)
+                : setTimeout(() => ecouteur(evenement), 3000);
+            },
+            ...reste,
+          );
+        }
+      };
+    }, numero);
+
+  test('Essayer runs it on the board and in the simulator; Arrêter stops both', async ({
+    page,
+  }) => {
+    await enMiroir(page);
+    await essayer(page);
+    await expect.poll(() => codes(page)).toContain("print('miroir')");
+    await dessine(page);
+    await expect(page.locator('.etat-carte')).toHaveText(TEXTES.etatsCarte.programme);
+    await page.evaluate(() => window.__carte.imprimer('de la carte'));
+    await expect(sortie(page)).toContainText('de la carte');
+    await expect(panneau(page)).toContainText(TEXTES.miroirLegende);
+
+    await arreter(page);
+    await expect(page.locator('.etat-carte')).not.toHaveText(TEXTES.etatsCarte.programme);
+    await cible(page, 'simulateur').click();
+    await expect(etatSimulateur(page)).toHaveText(TEXTES.simulateurFins.arret);
+  });
+
+  // The engine is loaded again after each program: a run at once still goes to it. That
+  // reload is made slow here (its « pret » held back), to be sure the run comes during it.
+  test('Essayer, Arrêter, Essayer at once: both runs go to the simulator too', async ({ page }) => {
+    await retenirPret(page, 2);
+    await enMiroir(page);
+    await essayer(page);
+    await dessine(page);
+    await arreter(page);
+    // As soon as the board takes a run again: the engine of the simulator is reloading.
+    await expect(page.locator('.etat-carte')).toHaveText(TEXTES.etatsCarte.connectee);
+    await essayer(page);
+    // Read once, not waited for: the reload is still going on.
+    expect(await panneau(page).innerText()).not.toContain(TEXTES.miroirChargement);
+    // The board runs again.
+    await expect(page.locator('.etat-carte')).toHaveText(TEXTES.etatsCarte.programme);
+    await expect(panneau(page)).toContainText(TEXTES.miroirLegende);
+    // Not the screen: its pixels outlive the reload of the engine. Still running there:
+    // its state, shown with its output.
+    await cible(page, 'simulateur').click();
+    await expect(etatSimulateur(page)).toHaveText(TEXTES.simulateurEnCours, CHARGEMENT);
+  });
+
+  test('a run of the target Simulateur stops when the board is aimed at', async ({ page }) => {
+    await enMiroir(page);
+    await cible(page, 'simulateur').click();
+    await essayer(page);
+    await expect(etatSimulateur(page)).toHaveText(TEXTES.simulateurEnCours, CHARGEMENT);
+    await cible(page, 'carte').click();
+    await expect(bouton(page, TEXTES.arreter)).toHaveAttribute('aria-disabled', 'true');
+    await cible(page, 'simulateur').click();
+    await expect(etatSimulateur(page)).toHaveText(TEXTES.simulateurFins.arret);
+  });
+
+  test('the first loading: the board runs alone, the panel does not claim to follow it', async ({
+    page,
+  }) => {
+    await retenirPret(page, 1);
+    await enMiroir(page, PROGRAMME, { pret: false });
+    await expect(panneau(page)).toContainText(TEXTES.miroirChargement);
+    await essayer(page);
+    await expect(page.locator('.etat-carte')).toHaveText(TEXTES.etatsCarte.programme);
+    await expect(panneau(page)).toContainText(TEXTES.miroirProchain, CHARGEMENT);
+    await expect(panneau(page)).not.toContainText(TEXTES.miroirLegende);
+    // The next run goes to both.
+    await arreter(page);
+    await expect(page.locator('.etat-carte')).toHaveText(TEXTES.etatsCarte.connectee);
+    await essayer(page);
+    await dessine(page);
+    await expect(panneau(page)).toContainText(TEXTES.miroirLegende);
+  });
+
+  test('« Carte » chosen by hand, then unplugged: Arrêter still stops the simulator', async ({
+    page,
+  }) => {
+    await enMiroir(page);
+    await cible(page, 'simulateur').click();
+    await cible(page, 'carte').click();
+    await expect(panneau(page)).toContainText(TEXTES.miroirLegende);
+    await essayer(page);
+    await dessine(page);
+    await page.evaluate(() => window.__carte.debrancher());
+    await expect(page.locator('.etat-carte-connectee')).toHaveCount(0);
+    // The choice holds.
+    await expect(cible(page, 'carte')).toHaveAttribute('aria-pressed', 'true');
+    await expect(bouton(page, TEXTES.arreter)).not.toHaveAttribute('aria-disabled', 'true');
+    await arreter(page);
+    await expect(bouton(page, TEXTES.arreter)).toHaveAttribute('aria-disabled', 'true');
+    await cible(page, 'simulateur').click();
+    await expect(etatSimulateur(page)).toHaveText(TEXTES.simulateurFins.arret);
+  });
+
+  test('leaving the presentation mode stops the simulator; the board goes on', async ({ page }) => {
+    await enMiroir(page);
+    await essayer(page);
+    await dessine(page);
+    await bouton(page, TEXTES.presentation).click();
+    await expect(bouton(page, TEXTES.presentation)).toHaveAttribute('aria-pressed', 'false');
+    await expect(page.locator('.etat-carte')).toHaveText(TEXTES.etatsCarte.programme);
+    await cible(page, 'simulateur').click();
+    await expect(etatSimulateur(page)).toHaveText(TEXTES.simulateurFins.arret);
+    await expect(page.locator('.etat-carte')).toHaveText(TEXTES.etatsCarte.programme);
+  });
+
+  test('back in the presentation mode, the board still running: no legend over a stopped run', async ({
+    page,
+  }) => {
+    await enMiroir(page);
+    await essayer(page);
+    await dessine(page);
+    await bouton(page, TEXTES.presentation).click();
+    await expect(bouton(page, TEXTES.presentation)).toHaveAttribute('aria-pressed', 'false');
+    await bouton(page, TEXTES.presentation).click();
+    await expect(bouton(page, TEXTES.presentation)).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('.etat-carte')).toHaveText(TEXTES.etatsCarte.programme);
+    await expect(panneau(page)).toContainText(TEXTES.miroirProchain);
+    await expect(panneau(page)).not.toContainText(TEXTES.miroirLegende);
+  });
+
+  test('a page without the simulator: the board runs alone, the panel says why, once', async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      ServiceWorkerContainer.prototype.register = () =>
+        Promise.reject(new DOMException('denied', 'SecurityError'));
+    });
+    await enMiroir(page, PROGRAMME, { pret: false });
+    const raison = TEXTES.simulateurIsolation.refusee;
+    await expect(panneau(page)).toContainText(`${TEXTES.miroirIndisponible} ${raison}`);
+    await essayer(page);
+    await expect.poll(() => codes(page)).toContain("print('miroir')");
+    await expect(page.locator('.etat-carte')).toHaveText(TEXTES.etatsCarte.programme);
+    const texte = await panneau(page).innerText();
+    expect(texte.split(raison)).toHaveLength(2);
+    expect(texte).not.toContain(TEXTES.miroirLegende);
+  });
+
+  // For a look by eye, as the screenshots above: the legend while the mirror runs, and
+  // the line of an error of the simulator alone.
+  test('1280 x 720: screenshots of the mirror', async ({ page }) => {
+    test.skip(!CAPTURES, 'CAPTURES_PRESENTATION is not set');
+    mkdirSync(CAPTURES, { recursive: true });
+    await enMiroir(page);
+    await essayer(page);
+    await dessine(page);
+    await page.screenshot({ path: join(CAPTURES, 'miroir-1280x720-2.png') });
+    await arreter(page);
+    await expect(page.locator('.etat-carte')).toHaveText(TEXTES.etatsCarte.connectee);
+    await remplir(page, "print('avant')\nimport module_absent");
+    await essayer(page);
+    await expect(panneau(page)).toContainText(TEXTES.miroirArret(''), CHARGEMENT);
+    await page.screenshot({ path: join(CAPTURES, 'miroir-arret-1280x720-2.png') });
+  });
+
+  test('Envoyer writes main.py on the board and runs the project in the simulator', async ({
+    page,
+  }) => {
+    await enMiroir(page);
+    await bouton(page, TEXTES.envoyer).click();
+    await expect
+      .poll(() => page.evaluate(() => window.__carte.fichiers()['main.py']))
+      .toBe(PROGRAMME);
+    await dessine(page);
+  });
+
+  test('aimed at the simulator, the board gets nothing', async ({ page }) => {
+    await enMiroir(page);
+    await cible(page, 'simulateur').click();
+    await expect(panneau(page)).not.toContainText(TEXTES.miroirLegende);
+    await essayer(page);
+    await dessine(page);
+    expect(await codes(page)).not.toContain('miroir');
+  });
+
+  test('out of the presentation mode, the simulator does not run the program of the board', async ({
+    page,
+  }) => {
+    await enMiroir(page, PROGRAMME, { presenter: false });
+    await essayer(page);
+    await expect.poll(() => codes(page)).toContain("print('miroir')");
+    await expect(sortie(page)).toContainText('miroir');
+    await expect(panneau(page)).not.toContainText(TEXTES.miroirLegende);
+    await page.waitForTimeout(2000);
+    expect(await blancs(page)).toBe(0);
+  });
+
+  test('the board unplugged during the run: Arrêter stops the simulator', async ({ page }) => {
+    const erreurs = [];
+    page.on('pageerror', (e) => erreurs.push(e.message));
+    await enMiroir(page);
+    await essayer(page);
+    await dessine(page);
+    await page.evaluate(() => window.__carte.debrancher());
+    await expect(cible(page, 'simulateur')).toHaveAttribute('aria-pressed', 'true');
+    // The simulator went on: Arrêter acts on it, and nothing runs after it.
+    await expect(bouton(page, TEXTES.arreter)).not.toHaveAttribute('aria-disabled', 'true');
+    await arreter(page);
+    await expect(bouton(page, TEXTES.arreter)).toHaveAttribute('aria-disabled', 'true');
+    // Its state, shown with its output.
+    await cible(page, 'simulateur').click();
+    await expect(etatSimulateur(page)).toHaveText(TEXTES.simulateurFins.arret);
+    expect(erreurs).toEqual([]);
+  });
+
+  test('an error of the simulator alone is told in its panel, not in the console', async ({
+    page,
+  }) => {
+    // The fake board knows no module, and ends without an error.
+    await enMiroir(page, "print('avant')\nimport module_absent\nprint('apres')");
+    await essayer(page);
+    await expect(sortie(page)).toContainText('apres');
+    await expect(panneau(page)).toContainText(
+      TEXTES.miroirArret("ImportError: no module named 'module_absent'"),
+      CHARGEMENT,
+    );
+    await expect(sortie(page)).not.toContainText('ImportError');
+    await expect(page.locator('.erreur-titre')).toHaveCount(0);
+  });
+});

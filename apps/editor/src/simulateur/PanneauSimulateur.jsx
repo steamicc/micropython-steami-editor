@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef } from 'react';
 import { TEXTES } from '../textes/fr.mjs';
 import { CarteSimulee } from './CarteSimulee.jsx';
+import { MessagesSimulateur } from './MessagesSimulateur.jsx';
 import { Reglages } from './Reglages.jsx';
 
 // When there is too little height for the board, its view scrolls: the middle first, with
@@ -22,6 +23,16 @@ function useMilieu() {
 // of the bottom panel (enBas), which has its own title. avecPhoto: the page is open, the
 // photo can be loaded. utilises, ouvert, onOuvrir: see Reglages; utilises is undefined
 // until the program has been read. What it shows lives above the layout.
+// miroir: what the simulator does while presenting (vueMiroir, miroir.mjs), null out of
+// the mirror; arret: the line that tells an error of the simulator alone, or null.
+const MIROIR = {
+  suit: TEXTES.miroirLegende,
+  chargement: TEXTES.miroirChargement,
+  prochain: TEXTES.miroirProchain,
+  indisponible: TEXTES.miroirIndisponible,
+  echec: TEXTES.simulateurEchec,
+};
+
 export function PanneauSimulateur({
   simulateur,
   enBas = false,
@@ -29,6 +40,8 @@ export function PanneauSimulateur({
   utilises,
   ouvert,
   onOuvrir,
+  miroir = null,
+  arret = null,
 }) {
   const vue = useMilieu();
   const { probleme } = simulateur;
@@ -46,7 +59,14 @@ export function PanneauSimulateur({
           <CarteSimulee simulateur={simulateur} avecPhoto={avecPhoto} actif={!absent} />
         </div>
         <div className="simu-reglages">
-          {absent && <p>{absent}</p>}
+          {/* Not to be taken for the board. Without a simulator, one message: why. */}
+          {miroir && (
+            <p className="simu-miroir">
+              {miroir === 'indisponible' && absent ? `${MIROIR[miroir]} ${absent}` : MIROIR[miroir]}
+            </p>
+          )}
+          {miroir && <MessagesSimulateur simulateur={simulateur} arret={arret} />}
+          {absent && miroir !== 'indisponible' && <p>{absent}</p>}
           {!absent && utilises !== undefined && (
             <Reglages
               simulateur={simulateur}

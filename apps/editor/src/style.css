@@ -3608,6 +3608,24 @@ h2.section-titre {
   line-height: 1.45;
 }
 
+/* In mirror, while presenting: the simulator is not the board (encre on accent-fond,
+   more than 15:1; alerte-encre on alerte-fond, more than 7:1). */
+.simu-reglages .simu-miroir {
+  margin-bottom: 8px;
+  padding: 4px 10px;
+  border-left: 4px solid var(--accent);
+  background: var(--accent-fond);
+  color: var(--encre);
+  font-weight: 600;
+}
+
+.messages-miroir p {
+  margin-bottom: 8px;
+  padding: 4px 10px;
+  background: var(--alerte-fond);
+  color: var(--alerte-encre);
+}
+
 .simu-reglages h3,
 .simu-deplier {
   margin: 0;

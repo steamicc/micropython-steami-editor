@@ -1086,6 +1086,14 @@ export const TEXTES = {
   // raison: simulateurFichierRefuse(), or an error of the engine itself, in English.
   simulateurArrete: (raison) => `Le simulateur s’est arrêté : ${raison}`,
 
+  // The simulator in mirror, while presenting (src/simulateur/miroir.mjs).
+  miroirLegende: 'Simulateur : le même programme, piloté ici',
+  miroirIndisponible: 'Le simulateur ne peut pas suivre la carte dans ce navigateur.',
+  miroirChargement: 'Le simulateur se prépare : il suivra le prochain essai.',
+  miroirProchain: 'Le simulateur suivra le prochain essai.',
+  // message: the error that stopped the simulator alone.
+  miroirArret: (message) => `Le simulateur s’est arrêté : ${message}`,
+
   // Where « Essayer » runs the program (src/simulateur/ChoixCible.jsx).
   cible: 'Où lancer le programme',
   cibles: {
