@@ -96,7 +96,16 @@ const NOMS_SIMULES = [
   ...['Steami', 'Release', 'Chip', 'Function', 'Status', 'Origin', 'Vector'],
   ...['PAD_P24', 'PAD_P25', 'PAD_P28', 'PAD_P29'],
   ...['Temperature', 'Humidity', 'Pressure', 'Buttons', 'Led', 'Screen', 'key_from_text'],
-  ...['Accelerometer', 'Gyroscope', 'Magnetometer', 'Compass', 'Distance', 'Proximity', 'Battery'],
+  ...[
+    'Accelerometer',
+    'Gyroscope',
+    'Magnetometer',
+    'Compass',
+    'Distance',
+    'Proximity',
+    'Battery',
+    'Microphone',
+  ],
   // Silent.
   ...['tone', 'no_tone'],
   // Not on the V1c: they answer as on the board.

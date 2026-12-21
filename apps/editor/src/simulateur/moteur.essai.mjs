@@ -209,7 +209,7 @@ test('a module or a driver that is not simulated says so, where the program asks
     'from daplink_bridge.const import CONFIG_SIZE': 'config',
     'from steami.radio import Radio': 'Radio',
     'from steami import Steami; Steami.config()': 'config',
-    'from steami import Steami; Steami.imp34dt05()': 'Microphone',
+    'from steami import Steami; Steami.daplink_flash()': 'UsbFile',
   };
   for (const [instruction, nom] of Object.entries(cas)) {
     const { fin, texte } = await lancer(`print('avant')\n${instruction}\n`);

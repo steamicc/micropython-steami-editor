@@ -9,6 +9,7 @@ import { creerBus } from './puces/bus.mjs';
 import { creerIsm330dl } from './puces/ism330dl.mjs';
 import { creerLis2mdl } from './puces/lis2mdl.mjs';
 import { creerMcp23009e } from './puces/mcp23009e.mjs';
+import { creerMicro } from './puces/micro.mjs';
 import { creerMouvement } from './puces/mouvement.mjs';
 import { creerVl53l1x, DISTANCE_MAX } from './puces/vl53l1x.mjs';
 
@@ -169,6 +170,9 @@ export function creerCarte({ memoire, horloge }) {
   // The buzzer: its frequency, until sonJusqua (ms of reel()).
   let frequence = 0;
   let sonJusqua = 0;
+  // Its tones, for the microphone that hears them: [{ debut, fin, hz }], the last ones.
+  const sons = [];
+  const SONS_GARDES = 32;
   const consommation = creerConsommation({
     leds: () => bitsLed,
     sonne: () => frequence > 0 && reel() < sonJusqua,
@@ -196,6 +200,12 @@ export function creerCarte({ memoire, horloge }) {
     }),
   });
   const externes = creerBus();
+  const micro = creerMicro({
+    reglage,
+    // The time of the buttons is that of the page: the one of the board from it.
+    claquement: () => reglage('claquement') - origine,
+    sons: () => sons,
+  });
 
   return {
     reel,
@@ -207,9 +217,15 @@ export function creerCarte({ memoire, horloge }) {
     },
     // tone() and no_tone() of the buzzer (scripts/simulateur.mjs): duree 0, until the next.
     son(hz, duree) {
+      const maintenant = reel();
+      const dernier = sons.at(-1);
+      if (dernier) dernier.fin = Math.min(dernier.fin, maintenant);
       frequence = hz;
-      sonJusqua = hz > 0 ? (duree > 0 ? reel() + duree : Infinity) : 0;
+      sonJusqua = hz > 0 ? (duree > 0 ? maintenant + duree : Infinity) : 0;
+      if (hz > 0) sons.push({ debut: maintenant, fin: sonJusqua, hz });
+      if (sons.length > SONS_GARDES) sons.shift();
     },
+    micro,
     evenements: () => evenements,
     bus: { I2CINT: internes, I2CEXT: externes },
 

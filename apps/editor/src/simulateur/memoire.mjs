@@ -34,9 +34,12 @@ const DEFAUTS = {
   distance: 500,
   batterie: 80,
   enCharge: 0,
+  son: 40,
+  frequenceSon: 440,
   secousse: -Infinity,
   chute: -Infinity,
   tourner: -Infinity,
+  claquement: -Infinity,
 };
 const CAPTEURS = Object.keys(DEFAUTS);
 

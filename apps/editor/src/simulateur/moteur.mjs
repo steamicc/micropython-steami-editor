@@ -128,6 +128,14 @@ export async function creerMoteur({ memoire, charger, sortie }) {
     son(hz, duree) {
       carte.son(hz, duree);
     },
+    // The microphone, for python/_im34dt05.py: times in ms of maintenant().
+    micro_carre: (debut, fin, volume) => carte.micro.carre(debut, fin, volume),
+    micro_crete: (debut, fin, volume) => carte.micro.crete(debut, fin, volume),
+    micro_frequence: (debut, fin, volume) => carte.micro.frequence(debut, fin, volume),
+    micro_echantillons(adresse, n, debut, volume) {
+      const x = carte.micro.echantillons(debut, n, volume);
+      octets(adresse, 2 * n).set(new Uint8Array(x.buffer));
+    },
     echouer() {
       echec = true;
     },
