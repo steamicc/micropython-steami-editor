@@ -28,6 +28,8 @@ const tailleConsole = () =>
 const tailleSimulateur = () => (assezHaut() ? '52%' : '50%');
 // The simulator on the right: the names of the sensors with their values.
 const DROITE = 260;
+// In presentation mode the simulator takes at most this share (in %): the code keeps 55 %.
+const MAX_DROITE_PRESENTATION = 45;
 
 function Poignee({ orientation }) {
   return (
@@ -67,9 +69,10 @@ function ParDessus({ contenu, messages, onFermer, ref }) {
 // places: see placer. refDessus: the panel over the code. agrandi: the bottom panel
 // takes the room of the code and of the side panels. They are hidden by style.css, not
 // unmounted: their sizes, and the history of the code, are there when they come back.
-// droite: the simulator. ongletBas: the tab at the bottom: the simulator has a height of its
-// own there.
+// presentation: the presentation mode. droite: the simulator. ongletBas: the tab at the
+// bottom: the simulator has a height of its own there.
 export function Disposition({
+  presentation,
   prefs,
   places,
   ongletBas,
@@ -94,12 +97,14 @@ export function Disposition({
   const hauteurBas = choisie === null ? parDefaut() : `${choisie}%`;
   // defaultSize counts only when the panel comes.
   const panneauBas = usePanelRef();
-  const nomVu = useRef(nomBas);
+  // A new mode also gives it its height back: a percentage kept across the taller or
+  // shorter header would not be the same height.
+  const nomVu = useRef({ nomBas, presentation });
   useEffect(() => {
-    if (nomVu.current === nomBas) return;
-    nomVu.current = nomBas;
+    if (nomVu.current.nomBas === nomBas && nomVu.current.presentation === presentation) return;
+    nomVu.current = { nomBas, presentation };
     panneauBas.current?.resize(hauteurBas);
-  }, [nomBas, hauteurBas, panneauBas]);
+  }, [nomBas, presentation, hauteurBas, panneauBas]);
   return (
     <>
       {dessus && (
@@ -158,7 +163,7 @@ export function Disposition({
               className="panneau"
               defaultSize={`${prefs.tailles.droite}%`}
               minSize={DROITE}
-              maxSize={MAX}
+              maxSize={presentation ? `${MAX_DROITE_PRESENTATION}%` : MAX}
             >
               {droite}
             </Panel>

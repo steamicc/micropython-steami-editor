@@ -102,13 +102,18 @@ const ligneErreur = StateField.define({
 });
 
 const THEME = EditorView.theme({
-  '&': { height: '100%', fontSize: '13.5px', backgroundColor: '#ffffff', color: '#15171c' },
+  '&': {
+    height: '100%',
+    fontSize: 'calc(13.5px * var(--echelle, 1))',
+    backgroundColor: '#ffffff',
+    color: '#15171c',
+  },
   '&.cm-focused': { outline: '2px solid #916700', outlineOffset: '-2px' },
   '.cm-scroller': {
     fontFamily: "'JetBrains Mono', ui-monospace, monospace",
     // What is typed, as typed: != is not one sign.
     fontVariantLigatures: 'none',
-    lineHeight: '22px',
+    lineHeight: 'calc(22px * var(--echelle, 1))',
   },
   '.cm-content': { padding: '4px 0' },
   '.cm-gutters': {

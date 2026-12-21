@@ -83,6 +83,8 @@ export function useMiseEnPage({ ongletGauche = null, presentation = false } = {}
   );
   const { prefs } = etat;
   const ecrites = useRef(lues);
+  // Safe without presentation in the deps: a change of mode always gives prefs a new
+  // identity, so presentation is current whenever this runs.
   useEffect(() => {
     if (prefs === ecrites.current) return;
     ecrites.current = prefs;

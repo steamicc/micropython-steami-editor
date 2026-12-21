@@ -5,6 +5,7 @@ import { fermesApres, messageAffiche } from './disposition/messages.mjs';
 import { PanneauBas } from './disposition/PanneauBas.jsx';
 import { PanneauGauche } from './disposition/PanneauGauche.jsx';
 import { useFocusDemande, useMiseEnPage } from './disposition/useMiseEnPage.js';
+import { usePresentation } from './disposition/usePresentation.js';
 import { ActionsProjet } from './projet/ActionsProjet.jsx';
 import { InfoBulle } from './interface/InfoBulle.jsx';
 import { ouvrirDeroulant } from './interface/Deroulant.jsx';
@@ -95,7 +96,11 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
   // The example of the address (?exemple=), shown with its tab; the address is
   // cleaned at once.
   const [demande] = useState(() => adresse.exemple());
-  const miseEnPage = useMiseEnPage({ ongletGauche: demande?.id ? 'exemples' : null });
+  const presentation = usePresentation();
+  const miseEnPage = useMiseEnPage({
+    ongletGauche: demande?.id ? 'exemples' : null,
+    presentation: presentation.actif,
+  });
   const { prefs, places, visibles, agrandi } = miseEnPage;
   const vueApercu = useRef(null);
   useEffect(() => {
@@ -748,6 +753,7 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
       onKeyDown={miseEnPage.surTouche}
     >
       <Bandeau
+        presentation={presentation}
         visibles={visibles}
         avecDroite={miseEnPage.avecDroite}
         onBasculer={miseEnPage.basculer}
@@ -849,6 +855,7 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
       </div>
       <div className="corps">
         <Disposition
+          presentation={presentation.actif}
           prefs={prefs}
           places={places}
           ongletBas={miseEnPage.ongletBas}

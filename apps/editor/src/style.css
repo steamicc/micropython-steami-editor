@@ -3635,7 +3635,9 @@ h2.section-titre {
 .simu-reglage {
   display: grid;
   /* The same width of value on every row, so that the cursors line up. */
-  grid-template: 'nom curseur valeur' minmax(var(--cible), auto) / 112px minmax(0, 1fr) 8.5em;
+  grid-template:
+    'nom curseur valeur' minmax(var(--cible), auto) / var(--col-nom, 112px) minmax(0, 1fr)
+    8.5em;
   align-items: center;
   column-gap: 10px;
 }
@@ -3743,4 +3745,61 @@ h2.section-titre {
   .simu-corps-bas .simu-valeur {
     text-align: left;
   }
+}
+
+/* Presentation mode (usePresentation.js): the code, the output of the board and the
+   settings of the simulator grow with --echelle, the bar and the buttons up to 1.5
+   times: more would crowd out the code. Colours are unchanged: they already reach 4.5:1. */
+
+.presentation-boutons {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.bouton-texte {
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.bouton-presentation[aria-pressed='true'] {
+  border-color: var(--accent-texte);
+  background: var(--accent-fond);
+}
+
+[data-presentation] {
+  --cible: calc(28px * min(var(--echelle), 1.5));
+  --rangee: calc(26px * min(var(--echelle), 1.5));
+  --onglets: calc(33px * min(var(--echelle), 1.5));
+}
+
+[data-presentation] .bandeau,
+[data-presentation] .bouton,
+[data-presentation] .bouton-texte,
+[data-presentation] .etat-carte {
+  font-size: calc(13px * min(var(--echelle), 1.5));
+}
+
+[data-presentation] .console-sortie,
+[data-presentation] .saisie {
+  font-size: calc(13px * var(--echelle));
+}
+
+[data-presentation] .console-sortie,
+[data-presentation] .saisie-champ {
+  line-height: calc(18px * var(--echelle));
+}
+
+[data-presentation] .console-note {
+  font-size: calc(12px * var(--echelle));
+}
+
+[data-presentation] .simu-reglages {
+  --col-nom: calc(112px * var(--echelle));
+  font-size: calc(13px * var(--echelle));
+}
+
+[data-presentation] .simu-reglages h3,
+[data-presentation] .simu-deplier {
+  font-size: calc(12px * var(--echelle));
 }

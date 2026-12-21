@@ -82,8 +82,9 @@ export const idBascule = (panneau) => `bascule-${panneau}`;
 // The only bar above the panels: the project, the program, the board, the layout.
 // visibles: { gauche, bas, droite }, what is on screen, whatever the preferences.
 // avecDroite: the simulator has its place on the right; a tab at the bottom otherwise.
-// programme: Essayer, Arrêter, Envoyer, or null; carte, aide: the boxes that open.
+// presentation: usePresentation(). programme: Essayer, Arrêter, Envoyer, or null; carte, aide: the boxes that open.
 export function Bandeau({
+  presentation,
   visibles,
   avecDroite,
   onBasculer,
@@ -118,6 +119,41 @@ export function Bandeau({
       <div className="bandeau-espace" />
       {carte}
       {aide}
+      <div className="presentation-boutons">
+        {presentation.actif && (
+          <>
+            <button
+              type="button"
+              className="bouton-ico bouton-texte"
+              aria-label={TEXTES.texteMoins}
+              data-bulle={TEXTES.texteMoins}
+              disabled={presentation.min}
+              onClick={presentation.moins}
+            >
+              <span aria-hidden="true">A−</span>
+            </button>
+            <button
+              type="button"
+              className="bouton-ico bouton-texte"
+              aria-label={TEXTES.textePlus}
+              data-bulle={TEXTES.textePlus}
+              disabled={presentation.max}
+              onClick={presentation.plus}
+            >
+              <span aria-hidden="true">A+</span>
+            </button>
+          </>
+        )}
+        <button
+          type="button"
+          className="bouton bouton-bordure bouton-presentation"
+          aria-pressed={presentation.actif}
+          data-bulle={TEXTES.presentationTitre}
+          onClick={presentation.basculer}
+        >
+          {TEXTES.presentation}
+        </button>
+      </div>
       <div className="disposition-boutons" role="group" aria-label={TEXTES.disposition}>
         {BOUTONS.filter((b) => avecDroite || b.panneau !== 'droite').map(
           ({ panneau, label, titre }) => (
