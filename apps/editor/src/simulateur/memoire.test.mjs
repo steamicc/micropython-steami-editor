@@ -154,6 +154,20 @@ test('a change that came before the wait is not waited for', () => {
   assert.ok(performance.now() - debut < 1000);
 });
 
+test('a wire to GND set after the board was looked at is not waited for', () => {
+  const page = creerMemoire();
+  const moteur = coteMoteur(page.tampon);
+  moteur.demarrer();
+  moteur.regarder();
+  assert.equal(moteur.reglage('masseP1'), 0);
+  // Set by the panel between the reading of the wires and the changes of the buttons.
+  page.regler('masseP1', 1);
+  assert.equal(moteur.changement(Infinity), null);
+  const debut = performance.now();
+  moteur.attendre(5000);
+  assert.ok(performance.now() - debut < 1000);
+});
+
 test('a change is never later than the time of the engine, whose clock may be behind', () => {
   const heure = creerHeure();
   const page = creerMemoire({ horloge: heure });
