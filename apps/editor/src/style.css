@@ -3722,11 +3722,17 @@ h2.section-titre {
   line-height: 1.8;
 }
 
-.simu-fichier-nom,
-.simu-config {
+/* Under .simu-reglages, so that they win over its p { margin: 0 }. */
+.simu-reglages .simu-fichier-nom,
+.simu-reglages .simu-config {
   margin: 4px 0;
   overflow-wrap: anywhere;
   font-variant-numeric: tabular-nums;
+}
+
+/* The last line of storage: room before the next title, as the rows of the other blocks give. */
+.simu-reglages .simu-config {
+  margin-bottom: 12px;
 }
 
 .simu-config,
