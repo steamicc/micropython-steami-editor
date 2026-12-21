@@ -6,6 +6,13 @@ export default {
     { texte: 'Fronts descendants :', delai: 15000 },
     { fin: true },
   ],
+  // Native and viper run as plain Python, which the console says first.
+  'avance/duree-boucle': [
+    { texte: 'tournent ici en Python ordinaire' },
+    { texte: 'viper : 49995000 en' },
+    { texte: 'somme_viper(100000) : ' },
+    { fin: true },
+  ],
   'avance/memoire-libre': [
     { texte: 'Tas pour les objets :' },
     { texte: 'Libre au départ :' },

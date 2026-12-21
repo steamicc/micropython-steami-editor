@@ -24,7 +24,7 @@ test('the sound and the sensors that the V1c does not have are not in the list',
   for (const nom of ['tone', 'no_tone', 'Light', 'Color', 'Gesture', 'Screen']) {
     assert.ok(!NON_SIMULES.includes(nom), nom);
   }
-  assert.equal(NON_SIMULES.length, 3);
+  assert.equal(NON_SIMULES.length, 2);
 });
 
 test('a module that is not simulated has its name, the others have none', () => {

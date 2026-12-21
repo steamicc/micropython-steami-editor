@@ -77,10 +77,22 @@ export default {
     { texte: '3' },
   ],
   'io/entree-numerique': [
-    // No setting grounds P1 yet (step 5 of issue 253): only the idle state is played.
     { texte: 'Relier P1 à GND' },
     { texte: "P1 en l'air" },
+    { regler: { masseP1: 1 } },
+    { texte: 'P1 relié à GND' },
+    { regler: { masseP1: 0 } },
+    { texte: "P1 en l'air" },
     { fin: true, delai: 16000 },
+  ],
+  // 20 readings, one every 500 ms.
+  'io/entree-analogique': [
+    { texte: '32776  1.65 V' },
+    { regler: { tensionP2: 3.3 } },
+    { texte: '65535  3.30 V' },
+    { regler: { tensionP2: 0 } },
+    { texte: '    0  0.00 V' },
+    { fin: true, delai: 12000 },
   ],
   'io/jouer-son': [{ tenir: 'A' }, { attendre: 500 }, { relacher: 'A' }, { attendre: 300 }],
   'io/led': [{ led: 'bleue' }, { led: 'eteinte' }, { led: 'bleue' }],
@@ -115,6 +127,16 @@ export default {
     { relacher: 'MENU' },
     { led: 'eteinte' },
   ],
+  // A wire from P24 to GND.
+  'io/pads': [
+    { texte: '\n1\n' },
+    { regler: { masseP24: 1 } },
+    { texte: '\n0\n' },
+    { regler: { masseP24: 0 } },
+    { texte: '\n1\n' },
+  ],
+  // The duty cycle goes up and down, 30 ms a step.
+  'io/pwm': [{ signal: 'P10 : PWM 1 kHz' }, { fin: true, delai: 8000 }],
   'io/sept-couleurs': [
     { texte: 'rouge' },
     { led: 'rouge' },
@@ -133,8 +155,5 @@ export default {
     { fin: true },
     { led: 'eteinte' },
   ],
-  'io/sortie-numerique': [
-    // Nothing reads P0 yet (step 5 of issue 253): only the end is checked.
-    { fin: true, delai: 7000 },
-  ],
+  'io/sortie-numerique': [{ signal: 'P0 : PWM 2 Hz, 50 %' }, { fin: true, delai: 7000 }],
 };

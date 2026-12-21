@@ -34,17 +34,29 @@ function ecrireFichier(FS, chemin, texte) {
   FS.writeFile(chemin, texte);
 }
 
-// fichiers: [{ nom, contenu }]. The errors of the file system have no message.
+// The decorators of machine code that the engine runs as plain Python; a line of its own
+// each, which becomes empty: the numbers of the lines stay those of the program.
+const CODE_MACHINE = /^[ \t]*@(?:micropython\.)?(?:native|viper)[ \t]*(?:#.*)?$/gm;
+
+// fichiers: [{ nom, contenu }]. The errors of the file system have no message. Gives
+// whether a file had code for native or viper.
 function ecrireProjet(FS, fichiers) {
+  let machine = false;
   for (const { nom, contenu } of [{ nom: FICHIER_PRINCIPAL, contenu: '' }, ...fichiers]) {
+    let texte = contenu;
+    if (nom.endsWith('.py')) {
+      texte = contenu.replace(CODE_MACHINE, '');
+      machine ||= texte !== contenu;
+    }
     try {
-      ecrireFichier(FS, `${PROJET}/${nom}`, contenu);
+      ecrireFichier(FS, `${PROJET}/${nom}`, texte);
     } catch {
       throw new Error(TEXTES.simulateurFichierRefuse(nom));
     }
   }
   FS.symlink(PROJET, '/flash');
   FS.chdir(PROJET);
+  return machine;
 }
 
 // memoire: coteMoteur(tampon). charger(): { loadMicroPython, fichiers } of
@@ -64,6 +76,9 @@ export async function creerMoteur({ memoire, charger, sortie }) {
     },
   });
   const ecrire = ([octet]) => paquets.ecrire(octet);
+  const ecrireTexte = (texte) => {
+    for (const octet of new TextEncoder().encode(texte)) paquets.ecrire(octet);
+  };
   const mp = await loadMicroPython({
     heapsize: TAS,
     pystack: PILE,
@@ -102,7 +117,8 @@ export async function creerMoteur({ memoire, charger, sortie }) {
     decalage_heure_s: () => -60 * new Date().getTimezoneOffset(),
     masquer: (valeur) => carte.masquer(valeur),
     ecouter: (numero, fronts) => carte.ecouter(numero, fronts),
-    armer: (numero, periode, unique) => carte.armer(numero, periode, unique),
+    armer: (numero, periode, unique, depuisEvenement) =>
+      carte.armer(numero, periode, unique, depuisEvenement),
     desarmer(numero) {
       carte.desarmer(numero);
     },
@@ -113,6 +129,12 @@ export async function creerMoteur({ memoire, charger, sortie }) {
     lire_broche: (numero) => carte.lireBroche(numero),
     mode_broche: (numero) => carte.modeBroche(numero),
     tirage_broche: (numero) => carte.tirageBroche(numero),
+    adc_possible: (numero) => carte.adcPossible(numero),
+    lire_analogique: (numero) => carte.lireAnalogique(numero),
+    canal_pwm: (numero) => carte.canalPwm(numero),
+    pwm(numero, frequence, rapport) {
+      carte.pwm(numero, frequence, rapport);
+    },
     i2c_repond: (bus, adresse) => carte.bus[bus].repond(adresse),
     i2c_ecrire: (bus, adresse, ou, n) => carte.bus[bus].ecrire(adresse, octets(ou, n).slice()),
     i2c_lire(bus, adresse, ou, n) {
@@ -158,13 +180,12 @@ export async function creerMoteur({ memoire, charger, sortie }) {
       // Whatever happens, an end for the page, and the reason in the output.
       try {
         carte = creerCarte({ memoire, horloge: horlogeCommune });
-        ecrireProjet(mp.FS, fichiers);
+        if (ecrireProjet(mp.FS, fichiers)) ecrireTexte(`${TEXTES.simulateurCodeMachine}\n`);
         mp.runPython('import _carte\n_carte.lancer()');
       } catch (err) {
         if (err !== REDEMARRAGE) {
           echec = true;
-          const message = `${TEXTES.simulateurArrete(err?.message ?? err)}\n`;
-          for (const octet of new TextEncoder().encode(message)) paquets.ecrire(octet);
+          ecrireTexte(`${TEXTES.simulateurArrete(err?.message ?? err)}\n`);
         }
       }
       paquets.terminer();

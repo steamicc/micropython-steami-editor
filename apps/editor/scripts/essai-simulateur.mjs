@@ -29,10 +29,6 @@ const APRES_MS = 200;
 // The examples that only use simulated functions and that the simulator cannot run. Their
 // error must stay this one.
 const ECHECS_ATTENDUS = {
-  'avance/duree-boucle': {
-    erreur: 'SyntaxError: invalid micropython decorator',
-    raison: 'it compares native and viper code, ARM machine code that the engine does not have',
-  },
   'communication/bme280-externe': {
     erreur: 'BME280NotFound: BME280 not found at address 0x77',
     raison: 'it reads a second BME280 wired to the board, the simulated board has its own only',

@@ -5,6 +5,7 @@ import { GARDE } from '../carte/suivi.mjs';
 import { TEXTES } from '../textes/fr.mjs';
 import { creerAnalyseur } from './analyseur.mjs';
 import { HAUTEUR, LARGEUR, creerMemoire } from './memoire.mjs';
+import { decrireSignal } from './signaux.mjs';
 
 // Output given to the console and the curves at each frame, in characters: more would
 // hold the page for too long.
@@ -66,6 +67,7 @@ export function creerSimulateur({
   const memoire = isolation === 'ok' ? creerMemoire() : null;
   let image = new Uint8Array((LARGEUR * HAUTEUR) / 2);
   let led = Object.freeze({ rouge: false, vert: false, bleu: false });
+  let broches = Object.freeze({ entrees: [], analogiques: [], signaux: [] });
 
   let etat = 'absent';
   let probleme = memoire
@@ -279,6 +281,20 @@ export function creerSimulateur({
       const lue = memoire?.lireLed() ?? led;
       if (Object.keys(led).some((c) => led[c] !== lue[c])) led = Object.freeze(lue);
       return led;
+    },
+    // The pins of the edge connector that the program uses: { entrees, analogiques,
+    // signaux }, their names ('P2'), and the lines of the signals (signaux.mjs) while it
+    // runs. The same object as long as nothing changed.
+    get broches() {
+      const lues = memoire?.lireBroches();
+      if (!lues) return broches;
+      const suite = {
+        entrees: lues.entrees,
+        analogiques: lues.analogiques,
+        signaux: etat === 'execution' ? lues.signaux.map(decrireSignal) : [],
+      };
+      if (JSON.stringify(suite) !== JSON.stringify(broches)) broches = Object.freeze(suite);
+      return broches;
     },
     // Grows at each change that abonner() tells: all the above but the image and the LED,
     // to look at once a frame; the settings; and analyse.

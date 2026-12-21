@@ -1,5 +1,25 @@
-// Scenarios of the "activites" examples (LED, Dino Steam, Snake and Puissance 4).
+// Scenarios of the "activites" examples (LED, Dino Steam, Snake, Puissance 4, servo and the
+// KS4034F robot, which the simulated board does not have: its examples say so and end).
+const SANS_ROBOT = [
+  { texte: "Robot KS4034F introuvable (pas de réponse à l'adresse I2C 0x30)" },
+  { fin: true },
+];
+
 export default {
+  ...Object.fromEntries(
+    ['simple', 'complete', 'control-motors', 'line-follower', 'servo-scanner', 'ultrasonic'].map(
+      (nom) => [`activites/robot-ks4034f-${nom}`, SANS_ROBOT],
+    ),
+  ),
+  // The software servo of pyb.Timer on P0: from 1 ms to 2 ms, then back.
+  'activites/pwm-servo-sweep': [
+    { texte: '✓ Servo sur P0 à 50Hz' },
+    { signal: 'P0 : servo 1 ms' },
+    { texte: 'Angle :   90°', delai: 10000 },
+    { signal: 'P0 : servo 2 ms' },
+    { texte: '✓ Test réussi!', delai: 15000 },
+    { fin: true },
+  ],
   'activites/dino-steam': [
     { ecran: 'change' }, // the start screen
     { appuyer: 'MENU' },

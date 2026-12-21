@@ -164,3 +164,34 @@ test('a change is never later than the time of the engine, whose clock may be be
   assert.equal(moteur.changement(990, 1000), null);
   assert.deepEqual(moteur.changement(1000, 1000), { bouton: 'A', appuye: true, temps: 1000 });
 });
+
+test('the pins of the edge connector that the program uses, until the next one', () => {
+  let maintenant = 1000;
+  const page = creerMemoire({ horloge: () => maintenant });
+  const moteur = coteMoteur(page.tampon);
+  assert.equal(moteur.reglage('tensionP2'), 1.65);
+  assert.equal(moteur.reglage('masseP1'), 0);
+  assert.throws(() => page.regler('tensionP8', 1), /unknown name/);
+  moteur.entree(1, true); // P1
+  moteur.entree(3, true);
+  moteur.entree(3, false);
+  moteur.analogique(2); // P2
+  moteur.signal(10, 1000, 0.25); // P10, until it changes
+  moteur.signal(0, 50, 0.075, 1060); // P0, measured: until 1060
+  const vues = () => page.lireBroches();
+  assert.deepEqual(vues(), {
+    entrees: ['P1'],
+    analogiques: ['P2'],
+    signaux: [
+      { broche: 'P0', frequence: 50, rapport: 0.075 },
+      { broche: 'P10', frequence: 1000, rapport: 0.25 },
+    ],
+  });
+  maintenant = 1060;
+  moteur.signal(10, 0);
+  assert.deepEqual(vues().signaux, []);
+  page.renouveler();
+  assert.deepEqual(vues().entrees, ['P1'], 'kept until the next program starts');
+  coteMoteur(page.tampon).demarrer();
+  assert.deepEqual(vues(), { entrees: [], analogiques: [], signaux: [] });
+});

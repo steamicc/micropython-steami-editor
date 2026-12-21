@@ -1060,14 +1060,12 @@ export const TEXTES = {
       Gyroscope: 'le gyroscope',
       Magnetometer: 'le magnétomètre',
       Compass: 'la boussole',
-      Pad: 'la pastille tactile',
       UsbFile: 'le fichier du volume USB',
       Microphone: 'le microphone',
       Radio: 'la radio',
       config: 'la zone de configuration de la carte',
       bluetooth: 'le Bluetooth',
       jacdac: 'le bus Jacdac',
-      pyb: 'le module pyb',
       stm: 'le module stm',
       dht: 'le module dht',
       onewire: 'le module onewire',
@@ -1076,6 +1074,9 @@ export const TEXTES = {
     brancher: 'Brancher la carte, puis l’essayer dessus.',
   },
   simulateurSansSon: 'Le son n’est pas encore simulé',
+  // Once, before the output of a program with @micropython.native or viper.
+  simulateurCodeMachine:
+    'Simulateur : les fonctions @micropython.native et @micropython.viper tournent ici en Python ordinaire, leurs durées ne sont pas celles de la carte.',
   simulateurFichierRefuse: (nom) =>
     `le fichier « ${nom} » ne peut pas être écrit. Un autre fichier porte peut-être le nom de son dossier.`,
   // raison: simulateurFichierRefuse(), or an error of the engine itself, in English.
@@ -1116,6 +1117,16 @@ export const TEXTES = {
   simulateurCapteursUtilises: 'Capteurs utilisés par ce programme',
   simulateurAutresCapteurs: 'Autres capteurs',
   simulateurTousCapteurs: 'Capteurs',
+  // The pins of the edge connector that the program uses (src/simulateur/Reglages.jsx).
+  simulateurBroches: 'Broches utilisées par ce programme',
+  simulateurTension: {
+    nom: (broche) => `Tension de ${broche}`,
+    valeur: (v) => `${v.toFixed(2).replace('.', ',')} V`,
+  },
+  simulateurMasse: (broche) => `${broche} relié à GND`,
+  // What drives a pin (src/simulateur/signaux.mjs): frequence and largeur already written.
+  simulateurPwm: (broche, frequence, rapport) => `${broche} : PWM ${frequence}, ${rapport} %`,
+  simulateurServo: (broche, largeur) => `${broche} : servo ${largeur} ms`,
 
   // What the simulator is doing (src/simulateur/MessagesSimulateur.jsx).
   simulateurChargement: 'Chargement du simulateur…',
@@ -1182,6 +1193,10 @@ export const TEXTES = {
     secousse: { nom: 'Secouer' },
     chute: { nom: 'Faire tomber' },
     claquement: { nom: 'Taper dans les mains' },
+    masseP24: { nom: 'P24 relié à GND' },
+    masseP25: { nom: 'P25 relié à GND' },
+    masseP28: { nom: 'P28 relié à GND' },
+    masseP29: { nom: 'P29 relié à GND' },
   },
 
   // Why there is no simulator (src/simulateur/simulateur.mjs).

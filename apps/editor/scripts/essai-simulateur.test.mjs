@@ -17,7 +17,7 @@ const projet = (fichiers) =>
   Object.entries(typeof fichiers === 'string' ? { 'main.py': fichiers } : fichiers).map(
     ([nom, contenu]) => ({ nom, contenu }),
   );
-const manquantes = (fichiers) => fonctionsManquantes(projet(fichiers), ['PWM', 'ADC', 'UART']);
+const manquantes = (fichiers) => fonctionsManquantes(projet(fichiers), ['UART', 'RTC']);
 
 test('a program that only uses simulated functions misses nothing', () => {
   assert.deepEqual(
@@ -34,17 +34,17 @@ Steami.bme280().temperature()
 test('the functions of steami and of machine are found, however they are named', () => {
   assert.deepEqual(manquantes('from steami import (\n    Led,\n    Radio,\n)\n'), ['Radio']);
   assert.deepEqual(
-    manquantes('from steami import (\n    Led,  # a, b\n    Pad,\n)  # noqa: E402\n'),
-    ['Pad'],
+    manquantes('from steami import (\n    Led,  # a, b\n    Radio,\n)  # noqa: E402\n'),
+    ['Radio'],
   );
   assert.deepEqual(manquantes('from steami import UsbFile as U, Led\n'), ['UsbFile']);
   assert.deepEqual(manquantes('import steami\nsteami.UsbFile()\n'), ['UsbFile']);
-  assert.deepEqual(manquantes('import machine as m\nm.PWM(m.Pin("P0"))\n'), ['PWM']);
-  assert.deepEqual(manquantes('def f():\n    from machine import ADC, UART\n'), ['ADC', 'UART']);
+  assert.deepEqual(manquantes('import machine as m\nm.UART(m.Pin("P0"))\n'), ['UART']);
+  assert.deepEqual(manquantes('def f():\n    from machine import RTC, UART\n'), ['RTC', 'UART']);
 });
 
 test('a name in a comment, a text or another object is not a use', () => {
-  assert.deepEqual(manquantes('# from steami import Radio\nx = "Radio"\nrobot.PWM = 1\n'), []);
+  assert.deepEqual(manquantes('# from steami import Radio\nx = "Radio"\nrobot.UART = 1\n'), []);
 });
 
 test('a driver counts for the function that it gives', () => {
@@ -62,8 +62,8 @@ test('a driver counts for the function that it gives', () => {
 });
 
 test('every file of the project counts, and wins over a module of the same name', () => {
-  assert.deepEqual(manquantes({ 'main.py': 'import robot\n', 'robot.py': 'import pyb\n' }), [
-    'pyb',
+  assert.deepEqual(manquantes({ 'main.py': 'import robot\n', 'robot.py': 'import aioble\n' }), [
+    'bluetooth',
   ]);
   assert.deepEqual(manquantes({ 'main.py': 'import jacdac\njacdac.UART\n', 'jacdac.py': '' }), []);
 });
@@ -157,11 +157,11 @@ test('a function that only the run finds missing is counted with the others', ()
 });
 
 test('a failure that is expected has its reason, and must still happen', () => {
-  const id = 'avance/duree-boucle';
-  const texte = `${TRACE}SyntaxError: invalid micropython decorator\n`;
+  const id = 'communication/bme280-externe';
+  const texte = `${TRACE}BME280NotFound: BME280 not found at address 0x77\n`;
   const { verdict, raison } = juger(id, { raison: 'erreur', texte });
   assert.equal(verdict, 'attendu');
-  assert.match(raison, /ARM/);
+  assert.match(raison, /second BME280/);
   assert.equal(juger(id, { raison: 'erreur', texte: `${TRACE}NameError: x\n` }).verdict, 'echec');
   assert.deepEqual(juger(id, { raison: 'normale', texte: '' }), {
     verdict: 'echec',

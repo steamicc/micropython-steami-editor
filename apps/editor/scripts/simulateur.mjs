@@ -94,7 +94,7 @@ const ligneDe = (source, nom) => new RegExp(`^    "${nom}": "(\\w+)",$`, 'm').ex
 // changed below. A name of the library that is in neither list stops the build.
 const NOMS_SIMULES = [
   ...['Steami', 'Release', 'Chip', 'Function', 'Status', 'Origin', 'Vector'],
-  ...['PAD_P24', 'PAD_P25', 'PAD_P28', 'PAD_P29'],
+  ...['Pad', 'PAD_P24', 'PAD_P25', 'PAD_P28', 'PAD_P29'],
   ...['Temperature', 'Humidity', 'Pressure', 'Buttons', 'Led', 'Screen', 'key_from_text'],
   ...[
     'Accelerometer',

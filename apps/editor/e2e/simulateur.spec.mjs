@@ -676,6 +676,40 @@ while True:
   await expect(sortie(page)).toContainText(/75 880\.0 [1-3]\n/);
 });
 
+test('the pins: a voltage on P2, a wire from P1 to GND, the PWM of P10 and a pad', async ({
+  page,
+}) => {
+  await ouvrir(page, {
+    programme: `from time import sleep_ms
+from machine import ADC, PWM, Pin
+from steami import PAD_P24, Pad
+a = ADC(Pin('P2'))
+p = Pin('P1', Pin.IN, Pin.PULL_UP)
+pwm = PWM(Pin('P10'), freq=1000, duty_u16=16384)
+pad = Pad(PAD_P24)
+pad.set_input(True)
+while True:
+    print(a.read_u16(), p.value(), pad.read())
+    sleep_ms(100)
+`,
+  });
+  await essayer(page);
+  await expect(sortie(page)).toContainText('32776 1 1', CHARGEMENT);
+  await expect(page.getByRole('heading', { name: TEXTES.simulateurBroches })).toBeVisible();
+  await expect(page.getByText('P10 : PWM 1 kHz, 25 %')).toBeVisible();
+  const tension = reglage(page, TEXTES.simulateurTension.nom('P2'));
+  await tension.fill('3.3');
+  await expect(tension).toHaveAttribute('aria-valuetext', '3,30 V');
+  await bouton(page, TEXTES.simulateurMasse('P1')).click();
+  await expect(bouton(page, TEXTES.simulateurMasse('P1'))).toHaveAttribute('aria-pressed', 'true');
+  await bouton(page, TEXTES.simulateurCapteurs.masseP24.nom).click();
+  await expect(sortie(page)).toContainText('65535 0 0');
+  // Stopped: the settings stay for the next run, nothing drives P10 any more.
+  await arreter(page);
+  await expect(page.getByText('P10 : PWM 1 kHz, 25 %')).toHaveCount(0);
+  await expect(tension).toHaveValue('3.3');
+});
+
 test('the panel is as the student left it, and the simulation goes on', async ({ page }) => {
   await ouvrir(page, { programme: PROGRAMME });
   await essayer(page);

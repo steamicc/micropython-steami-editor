@@ -1,7 +1,16 @@
 // The simulated board: its clock, its pins, its timers and the chips of its buses.
 // Neither MicroPython nor the shared buffer is known here: memoire is the side of the
 // engine (coteMoteur), and the caller runs the callbacks that suivant() asks for.
-import { brocheMcu } from './broches.mjs';
+import {
+  A_LA_MASSE,
+  ANALOGIQUES,
+  BORD,
+  CANAUX_ADC,
+  CANAUX_PWM,
+  PADS,
+  bordDe,
+  brocheMcu,
+} from './broches.mjs';
 import { creerBme280 } from './puces/bme280.mjs';
 import { creerBq27441 } from './puces/bq27441.mjs';
 import { creerConsommation } from './puces/consommation.mjs';
@@ -17,7 +26,15 @@ import { creerVl53l1x, DISTANCE_MAX } from './puces/vl53l1x.mjs';
 const SORTIE = 1;
 const SORTIE_DRAIN_OUVERT = 17;
 const ANALOGIQUE = 3;
+const ENTREE = 0;
 const TIRAGE_HAUT = 1;
+
+// The ADC: 12 bits, from 0 to 3.3 V.
+const TENSION_MAX = 3.3;
+const PLEINE_ECHELLE = 4095;
+
+// A signal measured on an output holds for this many of its periods after its last edge.
+const PERIODES_GARDEES = 3;
 
 // The pins that the firmware configures at the start (switch_init0() and led_init() of
 // ports/stm32): the others are analog.
@@ -92,12 +109,42 @@ export function creerCarte({ memoire, horloge }) {
     return broches[numeros.get(mcu)];
   }
 
+  // --- Signals of the pins of the edge connector ----------------------------------
+  // Measured on the outputs that the program switches itself (a servo of pyb.Timer): from
+  // one rising edge to the next, and the falling edge between them.
+  const rangBord = (broche) => BORD.indexOf(bordDe(broche.nom));
+  const fronts = new Map(); // broche -> { montee, descente }
+  function mesurer(broche, niveauNouveau, t) {
+    const rang = rangBord(broche);
+    if (rang < 0) return;
+    const f = fronts.get(broche) ?? { montee: null, descente: null };
+    fronts.set(broche, f);
+    if (!niveauNouveau) {
+      f.descente = t;
+      return;
+    }
+    if (f.montee !== null && f.descente > f.montee && t > f.montee) {
+      const periode = t - f.montee;
+      const jusqua = origine + t + PERIODES_GARDEES * periode;
+      memoire.signal(rang, 1000 / periode, (f.descente - f.montee) / periode, jusqua);
+    }
+    f.montee = t;
+  }
+
   let bitsLed = 0; // the LED, as memoire.allumer() takes it
-  function varier(broche, changer, evenement = instant()) {
+  // The time of a callback that drives a pin is that of its event, as on the board,
+  // whose interrupts take a few microseconds: the simulator takes longer.
+  const instantFront = () => (rappel ? rappel.evenement : instant());
+
+  function varier(broche, changer, evenement) {
     const avant = niveau(broche);
     changer();
     const apres = niveau(broche);
     if (apres === avant) return;
+    if (broche.mode === SORTIE || broche.mode === SORTIE_DRAIN_OUVERT) {
+      mesurer(broche, apres, evenement ?? instantFront());
+    }
+    evenement ??= instant();
     const ligne = ligneDe(broche);
     const rappelLigne = broche.mode === ANALOGIQUE ? null : lignes.get(ligne);
     if (rappelLigne?.broche === broche && rappelLigne.fronts & (apres ? MONTANT : DESCENDANT)) {
@@ -111,8 +158,13 @@ export function creerCarte({ memoire, horloge }) {
     }
   }
 
+  // valeur null: nothing is wired any more.
   const brancher = (mcu, valeur, evenement) =>
-    varier(brocheNommee(mcu), () => branches.set(mcu, valeur), evenement);
+    varier(
+      brocheNommee(mcu),
+      () => (valeur === null ? branches.delete(mcu) : branches.set(mcu, valeur)),
+      evenement,
+    );
 
   // --- Buttons -------------------------------------------------------------------
   let evenementCroix; // of the change being applied to the expander
@@ -123,6 +175,19 @@ export function creerCarte({ memoire, horloge }) {
   // It answers until the program holds its reset pin down.
   croix.reset(1);
   for (const nom of tenus) if (nom in CROIX) croix.appuyer(CROIX[nom], true);
+
+  // The wires to GND of the panel, on the pins of the edge connector and on the pads: read
+  // when the program looks at the board. Only their changes act.
+  const masses = new Map(); // name -> wired or not
+  function suivreMasses() {
+    for (const nom of [...A_LA_MASSE, ...Object.keys(PADS)]) {
+      const relie = memoire.reglage(`masse${nom}`) > 0;
+      if (relie === (masses.get(nom) ?? false)) continue;
+      masses.set(nom, relie);
+      if (nom in PADS) croix.appuyer(PADS[nom], relie);
+      else brancher(brocheMcu(nom), relie ? 0 : null);
+    }
+  }
 
   function appliquer({ bouton, appuye, temps: t }) {
     const evenement = t - origine;
@@ -239,6 +304,8 @@ export function creerCarte({ memoire, horloge }) {
     nomBroche: (numero) => broches[numero].nom,
     configurer(numero, mode, tirage) {
       varier(broches[numero], () => Object.assign(broches[numero], { mode, tirage }));
+      const rang = rangBord(broches[numero]);
+      if (A_LA_MASSE.includes(BORD[rang])) memoire.entree(rang, mode === ENTREE);
     },
     ecrireBroche(numero, valeur) {
       varier(broches[numero], () => (broches[numero].sortie = valeur ? 1 : 0));
@@ -246,6 +313,30 @@ export function creerCarte({ memoire, horloge }) {
     // The digital input of an analog pin is off.
     lireBroche: (numero) => (broches[numero].mode === ANALOGIQUE ? 0 : niveau(broches[numero])),
     modeBroche: (numero) => broches[numero].mode,
+
+    // machine.ADC: whether the pin has one; then its reading, 0 to 4095, which the panel
+    // sets on the edge connector. The other pins give their level.
+    adcPossible: (numero) => broches[numero].nom in CANAUX_ADC,
+    lireAnalogique(numero) {
+      const broche = broches[numero];
+      const nom = bordDe(broche.nom);
+      if (ANALOGIQUES.includes(nom)) memoire.analogique(BORD.indexOf(nom));
+      const tension = ANALOGIQUES.includes(nom)
+        ? reglage(`tension${nom}`)
+        : (branches.get(broche.nom) ?? 0) * TENSION_MAX;
+      const brut = Math.round((tension / TENSION_MAX) * PLEINE_ECHELLE);
+      return Math.min(PLEINE_ECHELLE, Math.max(0, brut));
+    },
+    // machine.PWM: the timer of the pin, 16 * x + y for TIMx_CHy, -1 without one. Then its
+    // signal, for the panel: frequence in Hz, 0 when it stops; rapport from 0 to 1.
+    canalPwm(numero) {
+      const canal = CANAUX_PWM[broches[numero].nom];
+      return canal ? 16 * canal[0] + canal[1] : -1;
+    },
+    pwm(numero, frequence, rapport) {
+      const rang = rangBord(broches[numero]);
+      if (rang >= 0) memoire.signal(rang, frequence, rapport);
+    },
     tirageBroche: (numero) => broches[numero].tirage,
 
     // Asks for the callback of a pin: suivant() gives its interrupt line, 0 to 15, which
@@ -263,8 +354,11 @@ export function creerCarte({ memoire, horloge }) {
     },
 
     // numero: chosen by the caller, from 16 on.
-    armer(numero, periode, unique) {
-      minuteries.set(numero, { echeance: instant() + periode, periode, unique });
+    // depuisEvenement: from the event of the callback that runs, as a channel of a timer
+    // of pyb counts from the start of its period.
+    armer(numero, periode, unique, depuisEvenement = false) {
+      const debut = depuisEvenement ? instantFront() : instant();
+      minuteries.set(numero, { echeance: debut + periode, periode, unique });
     },
     desarmer: (numero) => minuteries.delete(numero),
 
@@ -278,6 +372,7 @@ export function creerCarte({ memoire, horloge }) {
     // of the callback to run, then fini(), then suivant() again until it gives -1. Never a
     // callback while another one runs or with the interrupts disabled.
     suivant() {
+      suivreMasses();
       if (rappel || masque) {
         suivreBoutons();
         return -1;

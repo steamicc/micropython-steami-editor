@@ -3695,6 +3695,15 @@ h2.section-titre {
   outline-offset: 2px;
 }
 
+/* What drives the outputs: PWM, servo. */
+.simu-signaux {
+  margin: 0;
+  padding: 4px 0;
+  list-style: none;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.8;
+}
+
 /* At the bottom */
 .simu-corps-bas {
   flex-direction: row;
