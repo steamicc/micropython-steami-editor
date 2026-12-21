@@ -51,11 +51,19 @@ export const ID_PREPARER = 'preparer';
 
 // Time given to the reading of the radio by MicroPython, and to MicroPython
 // to answer after its installation (attempts of interrompre, ms between).
+// essaisBilan, pauseBilan: the same for the first reading of the board. Its
+// connection has just restarted it (DELAIS_DEROULEMENT.demarrage of the
+// package), and MicroPython ignores Ctrl-C while it starts: a single attempt
+// read up-to-date boards as « non trouvé », then erased them to install
+// MicroPython again (micropython-steami-editor#281). Each attempt without an
+// answer lasts about 1.6 s: four of them cover the 6 s of « Essayer ».
 export const DELAIS_PREPARATION = Object.freeze({
   radio: 3000,
   relectureDaplink: 500,
   essaisMicroPython: 10,
   pauseMicroPython: 1000,
+  essaisBilan: 4,
+  pauseBilan: 100,
 });
 
 // { numero, date } of the command 0x9F -> « 2026-11-29.5 », null if unknown.
@@ -99,11 +107,19 @@ async function lireRadioLimitee(repl, delai) {
 }
 
 // MicroPython: { present, version } (version null without steami.version).
-async function lireMicroPython(repl) {
-  try {
-    if (!(await repl.interrompre())) return { present: false, version: null };
-  } catch {
-    return { present: false, version: null };
+// essais: attempts of interrompre while the board does not answer, pause (ms)
+// between them; they stop once the board is gone.
+async function lireMicroPython(repl, { essais = 1, pause = 0, attendre = dormir, carte } = {}) {
+  for (let essai = 1; ; essai++) {
+    try {
+      if (await repl.interrompre()) break;
+    } catch {
+      return { present: false, version: null };
+    }
+    if (essai >= essais || (carte && !carte.etat.connectee)) {
+      return { present: false, version: null };
+    }
+    await attendre(pause);
   }
   try {
     return { present: true, version: await repl.lireVersion() };
@@ -516,7 +532,12 @@ async function faireBilan(deps, delais, ligne) {
 
   ligne('micropython', { etat: 'lecture', version: null });
   const repl = deps.repl();
-  const mp = await lireMicroPython(repl);
+  const mp = await lireMicroPython(repl, {
+    essais: delais.essaisBilan,
+    pause: delais.pauseBilan,
+    attendre: deps.attendre ?? dormir,
+    carte: deps.carte,
+  });
   const decisionMp = decisionFirmware(
     { micropython: mp.present, version: mp.version },
     epingles.micropython.version,
