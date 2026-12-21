@@ -36,9 +36,11 @@ export const PAQUET = 62;
 export const PAUSE_MS = 5;
 // Pause après Ctrl-C, le temps que le programme en cours s'arrête.
 export const PAUSE_INTERRUPTION_MS = 100;
-// Disque en RAM : 64 blocs de 512 octets (32 ko), essayé sur la V1c. Assez
-// pour les fichiers annexes des samples (pins.py, mesh.py : quelques ko), sans
-// trop prendre au tas de MicroPython.
+// Disque en RAM : 64 blocs de 512 octets (32 ko au plus), essayé sur la V1c.
+// Assez pour les fichiers annexes des samples (pins.py, mesh.py : quelques ko).
+// Un bloc n'est pris au tas de MicroPython qu'une fois écrit, et lui est rendu
+// quand LittleFS l'efface : pas de grand bloc d'un seul tenant, que l'écran
+// (28,8 ko) ne trouverait plus.
 export const BLOCS_RAM = 64;
 // Contenu des fichiers envoyé par morceaux (multiple de 3 : base64 sans
 // remplissage au milieu), pour que la carte ne compile pas une chaîne géante.
@@ -227,19 +229,30 @@ class Tampon {
 // fait disparaître) et le place en tête de sys.path. Tout est rangé dans une
 // fonction, supprimée ensuite, pour ne pas laisser de noms au programme lancé.
 const CODE_MONTAGE = `def _monter_ram():
-    import os, sys, vfs
+    import gc, os, sys, vfs
     if 'ram' not in os.listdir('/'):
         class RAMBlock:
             def __init__(self, n, bs=512):
-                self.bs = bs; self.data = bytearray(n * bs)
+                self.n = n; self.bs = bs; self.blocs = {}
             def readblocks(self, num, buf, off=0):
-                a = num * self.bs + off; buf[:] = self.data[a:a + len(buf)]
+                b = self.blocs.get(num)
+                if b is None:
+                    for i in range(len(buf)): buf[i] = 0xff
+                else:
+                    buf[:] = memoryview(b)[off:off + len(buf)]
             def writeblocks(self, num, buf, off=None):
-                a = num * self.bs + (off or 0); self.data[a:a + len(buf)] = buf
+                b = self.blocs.get(num)
+                if b is None:
+                    # Tassé au bas du tas, loin des restes de l'écriture : la
+                    # place libre reste d'un seul tenant (l'écran : 28,8 ko).
+                    gc.collect()
+                    b = self.blocs[num] = bytearray(b'\\xff' * self.bs)
+                off = off or 0; b[off:off + len(buf)] = buf
             def ioctl(self, op, arg):
-                if op == 4: return len(self.data) // self.bs
+                if op == 4: return self.n
                 if op == 5: return self.bs
-                if op == 6: return 0
+                if op == 6:
+                    self.blocs.pop(arg, None); return 0
         try:
             vfs.umount('/ram')
         except OSError:
