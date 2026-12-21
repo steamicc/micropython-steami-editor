@@ -833,7 +833,9 @@ test.describe('the target', () => {
     await expect(sortie(page)).toContainText('sur la carte');
   });
 
-  test('unplugging goes back to the simulator; a choice holds until the next connection', async ({
+  // Issue 284: going back to the simulator by itself would run the next program there
+  // without the student noticing.
+  test('unplugged, the board stays the target; the simulator only by a choice', async ({
     page,
   }) => {
     await installerFausseCarte(page);
@@ -844,20 +846,40 @@ test.describe('the target', () => {
     await essayer(page);
     await expect(sortie(page)).toContainText('avant');
     await debrancher(page);
-    await estCible(page, 'simulateur');
-    // What the board printed stays, until a run in the simulator.
+    await expect(page.locator('.etat-carte-connectee')).toHaveCount(0);
+    await estCible(page, 'carte');
+    // What the board printed stays.
     await expect(sortie(page)).toContainText('avant');
+    await cible(page, 'simulateur').click();
     await remplir(page, "print('ensuite')");
     await essayer(page);
     await expect(sortie(page)).toContainText('ensuite', CHARGEMENT);
     await expect(sortie(page)).not.toContainText('avant');
-    await cible(page, 'carte').click();
-    await estCible(page, 'carte');
+    // A connection aims at the board again; the choice of the simulator then holds.
     await page.evaluate(() => window.__carte.rebrancher());
     await connecter(page);
+    await estCible(page, 'carte');
     await cible(page, 'simulateur').click();
     await debrancher(page);
     await estCible(page, 'simulateur');
+  });
+
+  test('« Déconnecter »: the board stays the target, and « Essayer » connects it again', async ({
+    page,
+  }) => {
+    await installerFausseCarte(page);
+    await ouvrir(page);
+    await connecter(page);
+    await page.locator('.etat-carte').click();
+    await bouton(page, TEXTES.deconnecter).click();
+    await expect(page.locator('.etat-carte-connectee')).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await estCible(page, 'carte');
+    await remplir(page, "print('de nouveau')");
+    await essayer(page);
+    await expect(page.locator('.etat-carte-connectee')).toBeVisible();
+    await expect(sortie(page)).toContainText('de nouveau');
+    await estCible(page, 'carte');
   });
 
   test('unplugged: the message says to choose « Carte » only when it is not', async ({ page }) => {
@@ -872,18 +894,13 @@ test.describe('the target', () => {
     };
     await connecter(page);
     await perdre();
-    await estCible(page, 'simulateur');
-    await expect(message).toContainText('après avoir choisi « Carte »');
-    await cible(page, 'carte').click();
-    await expect(message).toBeVisible();
-    await expect(message).not.toContainText('choisi');
-
-    await page.evaluate(() => window.__carte.rebrancher());
-    await connecter(page);
-    await cible(page, 'carte').click();
-    await perdre();
+    // The board stays the target: nothing to choose.
     await estCible(page, 'carte');
     await expect(message).toBeVisible();
+    await expect(message).not.toContainText('choisi');
+    await cible(page, 'simulateur').click();
+    await expect(message).toContainText('après avoir choisi « Carte »');
+    await cible(page, 'carte').click();
     await expect(message).not.toContainText('choisi');
   });
 

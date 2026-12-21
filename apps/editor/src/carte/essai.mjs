@@ -382,8 +382,8 @@ export async function arreterEssai(session, { delai } = {}) {
 // the editor, and its apostrophes (between two letters only: a quoted name keeps
 // its quotes). For every text of the package that is shown, never for what the
 // board prints. tache: another action than Essayer, which is not the button to
-// use again. choisirCarte: « Essayer » is for the simulator, as it is once the board is
-// lost (cible.mjs): « Carte » must be chosen again.
+// use again. choisirCarte: « Essayer » is for the simulator, chosen by the student after
+// the board was lost (cible.mjs): « Carte » must be chosen again.
 export function adapterTexte(texte, tache, { choisirCarte = false } = {}) {
   if (typeof texte !== 'string') return texte;
   const adapte = (

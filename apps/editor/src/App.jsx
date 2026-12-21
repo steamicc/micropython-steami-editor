@@ -163,8 +163,8 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
   const simulation = useSimulateur(isolation);
   const { simulateur } = simulation;
   const { connectee } = liaison.etatCarte;
-  // simule: where the program runs; montree: whose output shows (sortieVue, below).
-  const { cible, montree, viser, lancer } = useCible({
+  // simule: where the program runs, and whose output shows (sortieVue, below).
+  const { cible, viser } = useCible({
     visee,
     onVisee,
     possibles: { simulateur: isolation === 'ok', carte: webusb },
@@ -225,34 +225,33 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
   const programme = programmeTourne(etatSession);
   const saisie = etatSaisie({ etatCarte, etatSession }, boutons);
   // The output that shows, with its console, its curves and its error.
-  const sortieVue =
-    montree === 'simulateur'
-      ? {
-          simulee: true,
-          traceback: simulateur.traceback,
-          traceConsole: null,
-          lancement: simulateur.lancement,
-          enErreur: simulateur.fin === 'erreur',
-          enCours: simulateur.etat === 'execution',
-          generation: simulation.generation,
-          sortie: simulation.sortie,
-          courbes: simulation.courbes,
-          onEffacer: simulateur.effacer,
-          saisie: null,
-        }
-      : {
-          simulee: false,
-          traceback: etatSession.traceback,
-          traceConsole: etatSession.traceConsole,
-          lancement: etatSession.lancement,
-          enErreur: Boolean(etatSession.traceback || etatSession.traceConsole),
-          enCours: programme,
-          generation: liaison.generation,
-          sortie: liaison.sortie,
-          courbes: liaison.courbes,
-          onEffacer: liaison.effacerConsole,
-          saisie: { etat: saisie, ...liaison.saisie },
-        };
+  const sortieVue = simule
+    ? {
+        simulee: true,
+        traceback: simulateur.traceback,
+        traceConsole: null,
+        lancement: simulateur.lancement,
+        enErreur: simulateur.fin === 'erreur',
+        enCours: simulateur.etat === 'execution',
+        generation: simulation.generation,
+        sortie: simulation.sortie,
+        courbes: simulation.courbes,
+        onEffacer: simulateur.effacer,
+        saisie: null,
+      }
+    : {
+        simulee: false,
+        traceback: etatSession.traceback,
+        traceConsole: etatSession.traceConsole,
+        lancement: etatSession.lancement,
+        enErreur: Boolean(etatSession.traceback || etatSession.traceConsole),
+        enCours: programme,
+        generation: liaison.generation,
+        sortie: liaison.sortie,
+        courbes: liaison.courbes,
+        onEffacer: liaison.effacerConsole,
+        saisie: { etat: saisie, ...liaison.saisie },
+      };
   // A short message under the header (link copied, entries ignored...).
   const [avis, setAvis] = useState(null);
   // Every change of project goes through it: the work is not lost.
@@ -342,10 +341,10 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
   // Adjusted during the render that sees the error come.
   // Not for an error already there when the target changes.
   const erreurPresente = sortieVue.enErreur;
-  const [erreurConnue, setErreurConnue] = useState({ montree, presente: erreurPresente });
-  if (erreurConnue.montree !== montree || erreurConnue.presente !== erreurPresente) {
-    setErreurConnue({ montree, presente: erreurPresente });
-    if (erreurConnue.montree === montree && erreurPresente) miseEnPage.montrerConsole();
+  const [erreurConnue, setErreurConnue] = useState({ cible, presente: erreurPresente });
+  if (erreurConnue.cible !== cible || erreurConnue.presente !== erreurPresente) {
+    setErreurConnue({ cible, presente: erreurPresente });
+    if (erreurConnue.cible === cible && erreurPresente) miseEnPage.montrerConsole();
   }
   const [conseilVisible, setConseilVisible] = useState(() => !conseilDejaVu());
   // A closed message about the project comes back when its cause comes back
@@ -638,7 +637,6 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
   }
 
   function essayerSurCarte(aLancer) {
-    // Already there, it is not a choice: unplugging still goes back to the simulator.
     if (simule) viser('carte');
     miseEnPage.lancer('carte');
     liaison.essayerProjet(aLancer);
@@ -661,7 +659,6 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
   const simuleEnDernier = useRef(null);
   function essayerDansSimulateur(aLancer) {
     simuleEnDernier.current = aLancer;
-    lancer();
     miseEnPage.lancer('simulateur');
     liaison.oublierMessages();
     simulateur.executer(aLancer);
@@ -1040,7 +1037,7 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
               simulateur={panneauSimulateur(true)}
               console={
                 <Console
-                  key={montree}
+                  key={cible}
                   generation={sortieVue.generation}
                   sortie={sortieVue.sortie}
                   traceback={traceback}
@@ -1053,13 +1050,13 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
               }
               courbes={
                 <Courbes
-                  key={montree}
+                  key={cible}
                   courbes={sortieVue.courbes}
                   nomProjet={projet?.nom ?? ''}
                   duree={dureeCourbes}
                   onDuree={setDureeCourbes}
-                  pause={pausesCourbes[montree]}
-                  onPause={(pause) => setPausesCourbes((p) => ({ ...p, [montree]: pause }))}
+                  pause={pausesCourbes[cible]}
+                  onPause={(pause) => setPausesCourbes((p) => ({ ...p, [cible]: pause }))}
                 />
               }
               analyseur={

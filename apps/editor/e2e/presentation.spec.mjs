@@ -685,7 +685,9 @@ test.describe('the simulator in mirror', () => {
     await essayer(page);
     await dessine(page);
     await page.evaluate(() => window.__carte.debrancher());
-    await expect(cible(page, 'simulateur')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('.etat-carte-connectee')).toHaveCount(0);
+    // The board stays the target (issue 284).
+    await expect(cible(page, 'carte')).toHaveAttribute('aria-pressed', 'true');
     // The simulator went on: Arrêter acts on it, and nothing runs after it.
     await expect(bouton(page, TEXTES.arreter)).not.toHaveAttribute('aria-disabled', 'true');
     await arreter(page);
