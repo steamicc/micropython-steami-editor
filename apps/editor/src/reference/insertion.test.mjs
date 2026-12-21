@@ -945,6 +945,20 @@ function indentation(texte) {
   return null;
 }
 
+// Whether the line at this place is in the body of a def, however deep.
+function dansUneFonction(texte, place) {
+  const lignes = texte.slice(0, place).split('\n');
+  const retrait = (l) => l.match(/^\s*/)[0].length;
+  let niveau = retrait(lignes.pop() + texte.slice(place).split('\n')[0]);
+  for (const ligne of lignes.reverse()) {
+    if (!ligne.trim() || ligne.trim().startsWith('#') || retrait(ligne) >= niveau) continue;
+    if (/^\s*(async\s+)?def\s/.test(ligne)) return true;
+    niveau = retrait(ligne);
+    if (niveau === 0) return false;
+  }
+  return false;
+}
+
 function verifier(avant, curseur, fiche, fonction) {
   const ou = `${fiche.id}.${fonction.nom} at ${curseur} of:\n${avant}`;
   const resultat = preparerInsertion(avant, curseur, fiche, fonction);
@@ -968,11 +982,14 @@ function verifier(avant, curseur, fiche, fonction) {
   const fin = apres.slice(0, resultat.curseur);
   for (const { nom, code } of resultat.ajouts)
     assert.ok(fin.includes(nom ?? code), `${ou}\n${apres}`);
+  // In the body of a function, the object may be made further down the module: the
+  // function reads it when it is called, not when it is defined.
+  const portee = dansUneFonction(apres, resultat.curseur) ? apres : fin;
   const besoins = fonction.extrait.matchAll(/\b([a-z_]+)\.[a-z]/g);
   for (const [, nom] of besoins) {
     if (nom !== fiche.variable) continue;
     const objet = new RegExp(`^([a-z_0-9]+) = (\\w+\\.)?\\w+\\(\\)`, 'm');
-    assert.match(fin, objet, ou);
+    assert.match(portee, objet, ou);
   }
   return apres;
 }
