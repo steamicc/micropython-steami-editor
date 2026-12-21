@@ -95,3 +95,22 @@ export async function remplir(page, texte) {
     expect((await page.locator('.cm-line').allTextContents()).join('\n')).toBe(texte);
   }).toPass({ timeout: 10_000 });
 }
+
+// What React holds for a field: the value it rendered last. Enter and the blur validate
+// that one, not the one the page shows.
+const valeurReact = (champ) =>
+  champ.evaluate((e) => {
+    const cle = Object.keys(e).find((k) => k.startsWith('__reactProps'));
+    return cle ? e[cle].value : e.value;
+  });
+
+// Writes in a field of the page (a name). fill() selects the field, then inserts the
+// text in a second step; WebKit, on a loaded machine, sometimes shows the text while
+// React was never told (no onChange): Enter then gives the old name, and the next
+// render puts it back on the screen. Written again until React has it.
+export async function saisir(champ, texte) {
+  await expect(async () => {
+    await champ.fill(texte);
+    await expect.poll(() => valeurReact(champ), { timeout: 1000 }).toBe(texte);
+  }).toPass({ timeout: 10_000 });
+}

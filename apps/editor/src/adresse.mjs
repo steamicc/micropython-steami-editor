@@ -32,8 +32,12 @@ export function creerAdresse({ peutQuitterPreparer, fenetre = globalThis.window 
     vue: () => vue,
     // f is called at each change of the address that is followed.
     abonner(f) {
-      if (abonnes.size === 0) fenetre.addEventListener('hashchange', suivre);
+      const premier = abonnes.size === 0;
+      if (premier) fenetre.addEventListener('hashchange', suivre);
       abonnes.add(f);
+      // Nobody listened until now (React subscribes after the first paint): an
+      // address changed in between would wait for the next change.
+      if (premier && lireVue() !== vue) suivre();
       return () => {
         abonnes.delete(f);
         if (abonnes.size === 0) fenetre.removeEventListener('hashchange', suivre);

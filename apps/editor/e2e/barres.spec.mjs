@@ -5,6 +5,7 @@ import { CLE_PREFERENCES } from '../src/disposition/preferences.mjs';
 import { TEXTES } from '../src/textes/fr.mjs';
 import { installerFausseCarte } from './fausseCarte.mjs';
 import { agirCarte, agirFichier, choisirCarte } from './menuFichiers.mjs';
+import { saisir } from './navigateurs.mjs';
 
 const MONTRE = 'ecran/montre';
 const bouton = (page, name) => page.getByRole('button', { name, exact: true });
@@ -229,7 +230,7 @@ test('700 px: a file chosen or added closes the panel, the focus goes to the cod
   await expect(gauche(page)).toBeVisible();
   await expect(bouton(page, TEXTES.ajouterFichier)).toBeFocused();
   await bouton(page, TEXTES.ajouterFichier).click();
-  await page.getByRole('textbox', { name: TEXTES.nomDuFichier }).fill('aide.py');
+  await saisir(page.getByRole('textbox', { name: TEXTES.nomDuFichier }), 'aide.py');
   await page.keyboard.press('Enter');
   await expect(dessus(page)).toHaveCount(0);
   await expect(onglet(page, 'aide.py')).toHaveAttribute('aria-selected', 'true');
@@ -573,7 +574,7 @@ for (const width of [1280, 1101, 700]) {
       await ouvrir(page, width, { adresse: `/?exemple=${encodeURIComponent(MONTRE)}` });
       await page.locator('.projet-nom').click();
       const nom = page.getByRole('textbox', { name: TEXTES.nomDuProjet });
-      await nom.fill(projet);
+      await saisir(nom, projet);
       await nom.press('Enter');
       await choisirCarte(page);
       await bouton(page, TEXTES.essayer).click();
@@ -612,7 +613,7 @@ for (const width of [1000, 800]) {
     const colonne = gauche(page);
     const large = async () => (await colonne.boundingBox()).width;
     await bouton(page, TEXTES.ajouterFichier).click();
-    await page.getByRole('textbox', { name: TEXTES.nomDuFichier }).fill('capteurs.py');
+    await saisir(page.getByRole('textbox', { name: TEXTES.nomDuFichier }), 'capteurs.py');
     await page.keyboard.press('Enter');
     const menu = bouton(page, TEXTES.actionsFichier('capteurs.py'));
     await expect(menu).toBeInViewport({ ratio: 1 });
@@ -687,7 +688,7 @@ for (const [depart, arrivee] of [
     };
     const nom = page.getByRole('textbox', { name: TEXTES.nomDuFichier });
     await ajouter();
-    await nom.fill('aide.py');
+    await saisir(nom, 'aide.py');
     await largeur(page, arrivee);
     await expect(gauche(page)).toHaveCount(arrivee === 700 ? 0 : 1);
     await expect(nom).toHaveValue('aide.py');

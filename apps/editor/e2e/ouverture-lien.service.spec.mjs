@@ -10,6 +10,7 @@ import {
   tirerSlug,
 } from '../src/partage/chiffrement.mjs';
 import { TEXTES } from '../src/textes/fr.mjs';
+import { saisir } from './navigateurs.mjs';
 
 const T = TEXTES.partage;
 const E = T.ouverture.erreurs;
@@ -51,7 +52,7 @@ async function deposer(request, nom = 'Du professeur', contenu = 'print("prof")\
 async function renommer(page, nom) {
   await nomProjet(page).click();
   const champ = page.getByRole('textbox', { name: 'Nom du projet' });
-  await champ.fill(nom);
+  await saisir(champ, nom);
   await expect(champ).toHaveValue(nom);
   await champ.press('Enter');
   await expect(nomProjet(page)).toHaveText(nom);

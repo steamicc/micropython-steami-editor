@@ -4,6 +4,7 @@ import { expect, test } from '@playwright/test';
 import { TEXTES } from '../src/textes/fr.mjs';
 import { installerFausseCarte } from './fausseCarte.mjs';
 import { choisirCarte } from './menuFichiers.mjs';
+import { saisir } from './navigateurs.mjs';
 
 const bouton = (page, name) => page.getByRole('button', { name, exact: true });
 const sortie = (page) => page.getByRole('region', { name: TEXTES.consoleSortie });
@@ -145,7 +146,7 @@ test('a project with its own jacdac.py installs nothing', async ({ page }) => {
   await ouvrir(page);
   await code(page).fill(PROGRAMME);
   await bouton(page, TEXTES.ajouterFichier).click();
-  await page.getByRole('textbox', { name: TEXTES.nomDuFichier }).fill('jacdac.py');
+  await saisir(page.getByRole('textbox', { name: TEXTES.nomDuFichier }), 'jacdac.py');
   await page.keyboard.press('Enter');
   await bouton(page, TEXTES.essayer).click();
   await expect(sortie(page)).toHaveText('modules\n', { useInnerText: false });

@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test';
 import { strToU8, unzipSync, zipSync } from 'fflate';
 import { encoderPartage } from '../src/projet/partage.mjs';
 import { TEXTES } from '../src/textes/fr.mjs';
-import { permettreCopie, texteColle, verifierNom } from './navigateurs.mjs';
+import { permettreCopie, saisir, texteColle, verifierNom } from './navigateurs.mjs';
 
 const code = (page) => page.locator('.cm-content');
 const nomProjet = (page) => page.locator('header .projet-nom');
@@ -33,7 +33,7 @@ async function remplacer(page, texte) {
 
 async function ajouterFichier(page, nom) {
   await page.getByRole('button', { name: TEXTES.ajouterFichier }).click();
-  await page.getByRole('textbox', { name: 'Nom du fichier' }).fill(nom);
+  await saisir(page.getByRole('textbox', { name: 'Nom du fichier' }), nom);
   await page.getByRole('textbox', { name: 'Nom du fichier' }).press('Enter');
   await expect(page.getByRole('tab', { name: nom })).toBeVisible();
 }
@@ -41,7 +41,7 @@ async function ajouterFichier(page, nom) {
 async function renommer(page, nom) {
   await nomProjet(page).click();
   const champ = page.getByRole('textbox', { name: 'Nom du projet' });
-  await champ.fill(nom);
+  await saisir(champ, nom);
   await expect(champ).toHaveValue(nom);
   await champ.press('Enter');
   await expect(nomProjet(page)).toHaveText(nom);
@@ -688,11 +688,11 @@ test('a 51st file is refused with a clear message', async ({ page }) => {
   await ouvrirPage(page);
   for (let i = 1; i < 50; i += 1) {
     await page.getByRole('button', { name: TEXTES.ajouterFichier }).click();
-    await page.getByRole('textbox', { name: 'Nom du fichier' }).fill(`f${i}.py`);
+    await saisir(page.getByRole('textbox', { name: 'Nom du fichier' }), `f${i}.py`);
     await page.getByRole('textbox', { name: 'Nom du fichier' }).press('Enter');
   }
   await page.getByRole('button', { name: TEXTES.ajouterFichier }).click();
-  await page.getByRole('textbox', { name: 'Nom du fichier' }).fill('trop.py');
+  await saisir(page.getByRole('textbox', { name: 'Nom du fichier' }), 'trop.py');
   await page.getByRole('textbox', { name: 'Nom du fichier' }).press('Enter');
   await expect(page.getByRole('dialog')).toContainText(TEXTES.erreurTropDeFichiers);
 });
