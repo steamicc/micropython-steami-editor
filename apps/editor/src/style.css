@@ -3634,10 +3634,8 @@ h2.section-titre {
 
 .simu-reglage {
   display: grid;
-  grid-template: 'nom curseur valeur' minmax(var(--cible), auto) / 112px minmax(0, 1fr) minmax(
-      68px,
-      auto
-    );
+  /* The same width of value on every row, so that the cursors line up. */
+  grid-template: 'nom curseur valeur' minmax(var(--cible), auto) / 112px minmax(0, 1fr) 8.5em;
   align-items: center;
   column-gap: 10px;
 }

@@ -27,10 +27,13 @@ const DEFAUTS = {
   temperature: 21.5,
   humidite: 45,
   pression: 1013,
+  cap: 0,
   tangage: 0,
   roulis: 0,
+  aimant: 0,
   secousse: -Infinity,
   chute: -Infinity,
+  tourner: -Infinity,
 };
 const CAPTEURS = Object.keys(DEFAUTS);
 
@@ -67,6 +70,8 @@ function rangDe(liste, nom) {
 
 // The side of the page. The buffer serves one engine: renouveler() before the next.
 // horloge: of the page, for the time of the changes of the buttons.
+const ATTITUDE = ['cap', 'tangage', 'roulis'];
+
 export function creerMemoire({ horloge = horlogeCommune } = {}) {
   let vues;
   let imageLue = 0;
@@ -126,12 +131,14 @@ export function creerMemoire({ horloge = horlogeCommune } = {}) {
     appuyer: (nom) => changerBouton(nom, true),
     relacher: (nom) => changerBouton(nom, false),
 
-    // capteur: 'temperature' (°C), 'humidite' (%), 'pression' (hPa), 'tangage' or 'roulis'
-    // (degrees, mouvement.mjs).
+    // capteur: 'temperature' (°C), 'humidite' (%), 'pression' (hPa), 'cap', 'tangage' or
+    // 'roulis' (degrees), 'aimant' (µT) (mouvement.mjs).
+    // A change of the attitude stops the board that turns: the pupil holds it again.
     regler(capteur, valeur) {
       vues.reglages[rangDe(CAPTEURS, capteur)] = valeur;
+      if (ATTITUDE.includes(capteur)) vues.reglages[rangDe(CAPTEURS, 'tourner')] = -Infinity;
     },
-    // action: 'secousse' or 'chute', which starts now.
+    // action: 'secousse', 'chute' or 'tourner', which starts now.
     declencher(action) {
       vues.reglages[rangDe(CAPTEURS, action)] = horloge();
     },

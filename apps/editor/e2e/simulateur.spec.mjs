@@ -585,6 +585,40 @@ while True:
   await expect(sortie(page)).toContainText('MOVING False True');
 });
 
+test('the compass: the direction, a magnet and the button that turns the board', async ({
+  page,
+}) => {
+  const { cap, aimant, tourner, tangage, secousse } = TEXTES.simulateurCapteurs;
+  await ouvrir(page, {
+    programme: `from time import sleep_ms
+from steami import Compass, Magnetometer
+c = Compass()
+m = Magnetometer()
+while True:
+    print(c.direction(), round(m.z()))
+    sleep_ms(100)
+`,
+  });
+  await essayer(page);
+  await expect(sortie(page)).toContainText('N 43', CHARGEMENT);
+  await expect(reglage(page, tangage.nom)).toBeVisible();
+  await expect(bouton(page, secousse.nom)).toBeHidden();
+
+  await reglage(page, cap.nom).fill('90');
+  await expect(reglage(page, cap.nom)).toHaveAttribute('aria-valuetext', '90° (est)');
+  await expect(sortie(page)).toContainText('E 43');
+  await reglage(page, aimant.nom).fill('50');
+  await expect(reglage(page, aimant.nom)).toHaveAttribute('aria-valuetext', '50 µT');
+  await expect(sortie(page)).toContainText('E 93');
+  await reglage(page, aimant.nom).fill('0');
+  // Turned in every direction: the screen looks down at times, z changes sign.
+  await bouton(page, tourner.nom).click();
+  await expect(sortie(page)).toContainText(/\n[A-Z]+ -\d/);
+  // Held again: the board stops turning.
+  await reglage(page, cap.nom).fill('180');
+  await expect(sortie(page)).toContainText('S 43');
+});
+
 test('the panel is as the student left it, and the simulation goes on', async ({ page }) => {
   await ouvrir(page, { programme: PROGRAMME });
   await essayer(page);
@@ -862,14 +896,14 @@ test('without WebUSB: the simulator runs the program, « Carte » says why it ca
   page,
 }) => {
   await page.addInitScript(() => delete Navigator.prototype.usb);
-  await ouvrir(page, { programme: 'from steami import Compass\nCompass()' });
+  await ouvrir(page, { programme: 'from steami import Distance\nDistance()' });
   await expect(cible(page, 'carte')).toHaveAttribute('aria-disabled', 'true');
   // Playwright waits for a button that is not aria-disabled: the keyboard goes to it.
   await cible(page, 'carte').press('Enter');
   await expect(page.locator('.avis')).toContainText(TEXTES.carteInaccessible.absentSimulateur);
   await expect(cible(page, 'simulateur')).toHaveAttribute('aria-pressed', 'true');
   await essayer(page);
-  await expect(page.locator('.erreur-titre')).toContainText('la boussole', CHARGEMENT);
+  await expect(page.locator('.erreur-titre')).toContainText('le capteur de distance', CHARGEMENT);
   await expect(bouton(page, TEXTES.essayerSurCarte)).toHaveCount(0);
 });
 

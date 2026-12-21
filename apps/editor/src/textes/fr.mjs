@@ -1134,6 +1134,23 @@ export const TEXTES = {
     },
     humidite: { nom: 'Humidité', valeur: (v) => `${v} %` },
     pression: { nom: 'Pression', valeur: (v) => `${v} hPa` },
+    // Where the top of the board points, clockwise from the north.
+    cap: {
+      nom: 'Direction',
+      valeur(v) {
+        const points = [
+          'nord',
+          'nord-est',
+          'est',
+          'sud-est',
+          'sud',
+          'sud-ouest',
+          'ouest',
+          'nord-ouest',
+        ];
+        return `${v}° (${points[Math.round(v / 45) % 8]})`;
+      },
+    },
     // The board tilts; below 0, the other way. Beyond 90°, its screen looks down.
     tangage: {
       nom: 'Inclinaison avant / arrière',
@@ -1146,7 +1163,9 @@ export const TEXTES = {
       nom: 'Inclinaison gauche / droite',
       valeur: (v) => (v ? `${Math.abs(v)}° à ${v > 0 ? 'droite' : 'gauche'}` : 'à plat'),
     },
+    aimant: { nom: 'Aimant', valeur: (v) => (v ? `${v} µT` : 'loin') },
     retourner: { nom: 'Retourner' },
+    tourner: { nom: 'Tourner dans tous les sens' },
     secousse: { nom: 'Secouer' },
     chute: { nom: 'Faire tomber' },
   },
