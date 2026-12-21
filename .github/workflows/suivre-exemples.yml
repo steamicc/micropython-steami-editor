@@ -21,13 +21,18 @@ name: Follow the examples
 # becomes part of a script, the version is checked against a strict format, and
 # the token that can write is created after they have been read.
 #
-# No auto-merge, as in suivre-epinglages-wiki.yml: the titles of new examples
-# need a look. The pull request is opened with a token of the GitHub App of the
+# The pull request is opened with a token of the GitHub App of the
 # organization, so that the CI runs on it without a manual approval, and its
-# title is a fix(editor) commit: once merged, the editor is released.
+# title is a fix(editor) commit: once merged, the editor is released. It is then
+# merged automatically (squash) once the required checks are green: see the
+# last step, the common guard .github/scripts/garde-fusion-auto.sh. The titles of
+# new examples can be checked after the merge; the label garder-ouverte keeps a
+# pull request for a manual merge.
 #
-# Requires the secrets RELEASE_APP_ID and RELEASE_APP_SECRET, and the App
-# installed on this repository with Contents and Pull requests in write.
+# Requires the secrets RELEASE_APP_ID and RELEASE_APP_SECRET, the App installed
+# on this repository with Contents, Pull requests, Actions and Workflows in
+# write, « Allow auto-merge » checked, and the ruleset of main requiring ci and
+# pr-title with no bypass actor.
 
 on:
   schedule:
@@ -143,8 +148,14 @@ jobs:
           repositories: micropython-steami-editor
           permission-contents: write
           permission-pull-requests: write
+          # The guard of the auto-merge runs a red required check again once
+          # (Actions), and rebases a pull request behind main (Workflows: GitHub
+          # refuses that push without it when main changed .github/workflows/).
+          permission-actions: write
+          permission-workflows: write
 
       - name: Open a pull request
+        id: ouverture
         if: steps.diff.outputs.change == 'true'
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
@@ -164,7 +175,14 @@ jobs:
             deja=$(gh pr list --state all --limit 200 --head "$branche" --json isCrossRepository \
               --jq 'map(select(.isCrossRepository | not)) | length')
             if [ "$deja" -gt 0 ]; then
-              echo "Branch $branche already has a pull request: nothing to do."
+              # Still open: the guard looks at it again (a red check is rebased or run again).
+              ouverte=$(gh pr list --state open --limit 200 --head "$branche" \
+                --json number,isCrossRepository \
+                --jq 'map(select(.isCrossRepository | not)) | .[0].number // empty')
+              if [ -n "$ouverte" ]; then
+                echo "pr=$ouverte" >> "$GITHUB_OUTPUT"
+              fi
+              echo "Branch $branche already has a pull request: nothing to open."
               exit 0
             fi
             echo "Branch $branche was pushed without a pull request: opening it."
@@ -199,6 +217,7 @@ jobs:
             --body-file "$RUNNER_TEMP/corps.md")
           numero=${url##*/}
           echo "Opened $url"
+          echo "pr=$numero" >> "$GITHUB_OUTPUT"
           # The older pull requests of this workflow pin outdated files. Only its own:
           # opened by the App, from this repository.
           gh pr list --state open --limit 200 --json number,headRefName,isCrossRepository,author |
@@ -212,3 +231,18 @@ jobs:
                 echo "::warning::Pull request #${ancienne} could not be closed: close it by hand."
               fi
             done
+
+      # Common guard .github/scripts/garde-fusion-auto.sh, copied unchanged in every
+      # steamicc repository with a robot (its sha256 is checked by
+      # apps/editor/scripts/garde-fusion-auto.test.mjs): a pull request of the robot
+      # in this repository, ci and pr-title required on main with no possible bypass,
+      # neither a draft nor the label garder-ouverte, then auto-merge (squash). If it
+      # is already on and a required check is red, the guard rebases the branch when
+      # it is behind main, otherwise runs the check again once, then fails this run.
+      - name: Enable auto-merge
+        if: steps.ouverture.outputs.pr != ''
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          APP_SLUG: ${{ steps.app.outputs.app-slug }}
+          PR: ${{ steps.ouverture.outputs.pr }}
+        run: bash .github/scripts/garde-fusion-auto.sh "$GITHUB_REPOSITORY" "$PR" "$APP_SLUG" ci pr-title
