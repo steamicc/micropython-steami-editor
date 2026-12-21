@@ -779,6 +779,24 @@ test('a confirmation refused: the board gets nothing, the last run stays the one
   assert.equal(session.etat.lancement.projet, 'p1');
 });
 
+test('a confirmation refused after an error: the status says the run was cancelled', async () => {
+  const { session, dependances } = preparer();
+  session.retenir({ message: TEXTES.programmeErreur, erreur: 'E' });
+  const exemple = { ...PROJET, id: 'exemple:a/b', nom: 'Journal', confirmation: 'Efface tout' };
+  assert.equal((await essayerProjet(exemple, dependances)).fin, 'annule');
+  assert.equal(session.etat.message, TEXTES.essaiAnnule);
+  assert.equal(session.etat.erreur, null);
+});
+
+test('a confirmation refused while a program runs: its status stays', async () => {
+  const { session, dependances } = preparer();
+  const jeton = session.commencer(ID_EDITEUR);
+  session.changer(jeton, { etape: 'programme', message: 'Programme en cours.' });
+  const exemple = { ...PROJET, id: 'exemple:a/b', nom: 'Journal', confirmation: 'Efface tout' };
+  assert.equal((await essayerProjet(exemple, dependances)).fin, 'annule');
+  assert.equal(session.etat.message, 'Programme en cours.');
+});
+
 test('a confirmation accepted: the run is the one of the example', async () => {
   const { session, dependances } = preparer({ reponse: 'oui' });
   const exemple = { ...PROJET, id: 'exemple:a/b', nom: 'Journal', confirmation: 'Efface tout' };

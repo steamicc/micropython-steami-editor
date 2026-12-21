@@ -242,6 +242,12 @@ export async function essayerProjet(projet, dependances) {
   if (resultat?.raison === 'disque-plein' && session.etat.erreur) {
     session.retenir({ erreur: TEXTES.essaiTropGros(BLOCS_RAM / 2) });
   }
+  // « Annuler » in the confirmation: what the last run said is over, unless its
+  // program still runs.
+  if (resultat?.fin === 'annule' && !peutArreterEssai(session)) {
+    oublierMessages(session);
+    session.retenir({ message: TEXTES.essaiAnnule });
+  }
   return resultat;
 }
 
