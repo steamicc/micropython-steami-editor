@@ -165,4 +165,12 @@ export default {
     { led: 'bleue' },
     { texte: ' !', delai: 4000 },
   ],
+  'inovmicro/i15-collecte-donnees': [
+    { texte: 'Prêt. Appuyer sur A pour démarrer.' },
+    { appuyer: 'A' },
+    { texte: '0;21.5;1013.0;45.0' },
+    { fichier: 'temps_s;temperature_C;pression_hPa;humidite_pct\n0;21.5;1013.0;45.0\n' },
+    { appuyer: 'A' },
+    { texte: 'Pause.' },
+  ],
 };

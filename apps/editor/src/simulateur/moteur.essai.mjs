@@ -206,10 +206,7 @@ test('a module or a driver that is not simulated says so, where the program asks
     'import aioble': 'bluetooth',
     'from pyb import Switch': 'Switch',
     'from jacdac_slider import Slider': 'jacdac',
-    'from daplink_bridge.const import CONFIG_SIZE': 'config',
     'from steami.radio import Radio': 'Radio',
-    'from steami import Steami; Steami.config()': 'config',
-    'from steami import Steami; Steami.daplink_flash()': 'UsbFile',
   };
   for (const [instruction, nom] of Object.entries(cas)) {
     const { fin, texte } = await lancer(`print('avant')\n${instruction}\n`);

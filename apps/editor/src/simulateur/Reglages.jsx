@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { TEXTES } from '../textes/fr.mjs';
 import { CAPTEURS, masseDe, tensionDe } from './capteurs.mjs';
 
@@ -71,26 +71,27 @@ function Liste({ capteurs, simulateur }) {
   );
 }
 
-// Looks at the pins once a frame while a program runs, and once more at its end.
-function useBroches(simulateur) {
-  const [broches, setBroches] = useState(() => simulateur.broches);
+// Looks at simulateur[cle] (broches, stockage) once a frame while a program runs, and
+// once more at its end. regarder(): to look again at once.
+function useSuivi(simulateur, cle) {
+  const [valeur, setValeur] = useState(() => simulateur[cle]);
   const { etat } = simulateur;
   useEffect(() => {
     let id;
     const regarder = () => {
-      setBroches(simulateur.broches);
+      setValeur(simulateur[cle]);
       if (simulateur.etat === 'execution') id = requestAnimationFrame(regarder);
     };
     regarder();
     return () => cancelAnimationFrame(id);
-  }, [simulateur, etat]);
-  return broches;
+  }, [simulateur, etat, cle]);
+  return [valeur, () => setValeur(simulateur[cle])];
 }
 
 // The pins of the edge connector that the program uses: a voltage for those that it reads
 // with machine.ADC, a wire to GND for its inputs, and what drives its outputs.
 function Broches({ simulateur }) {
-  const { entrees, analogiques, signaux } = useBroches(simulateur);
+  const [{ entrees, analogiques, signaux }] = useSuivi(simulateur, 'broches');
   if (entrees.length + analogiques.length + signaux.length === 0) return null;
   return (
     <>
@@ -110,6 +111,68 @@ function Broches({ simulateur }) {
   );
 }
 
+// What the DAPLink chip keeps, once it is no more as on a prepared board: the file of the
+// USB drive, its last lines, and the config zone.
+function Stockage({ simulateur }) {
+  const [stockage, regarder] = useSuivi(simulateur, 'stockage');
+  const fin = useRef(null);
+  useEffect(() => {
+    if (fin.current) fin.current.scrollTop = fin.current.scrollHeight;
+  }, [stockage?.fin]);
+  if (!stockage) return null;
+  const { nom, taille, config } = stockage;
+  const telecharger = () => {
+    const url = URL.createObjectURL(new Blob([simulateur.contenuFichier()]));
+    const lien = Object.assign(document.createElement('a'), { href: url, download: nom ?? '' });
+    lien.click();
+    URL.revokeObjectURL(url);
+  };
+  const effacer = () => {
+    simulateur.effacerFichier();
+    regarder();
+  };
+  return (
+    <>
+      <h3>{TEXTES.simulateurFichierUsb}</h3>
+      <p className="simu-fichier-nom">
+        {TEXTES.simulateurFichierTaille(nom ?? TEXTES.simulateurFichierSansNom, taille)}
+      </p>
+      {taille > 0 && (
+        <pre
+          className="simu-fichier"
+          ref={fin}
+          tabIndex={0}
+          aria-label={TEXTES.simulateurFichierUsb}
+        >
+          {stockage.fin}
+        </pre>
+      )}
+      <div className="simu-actions">
+        <button
+          type="button"
+          className="simu-action"
+          disabled={taille === 0}
+          aria-label={TEXTES.simulateurTelecharger.nom}
+          onClick={telecharger}
+        >
+          {TEXTES.simulateurTelecharger.texte}
+        </button>
+        <button
+          type="button"
+          className="simu-action"
+          disabled={taille === 0}
+          aria-label={TEXTES.simulateurEffacerFichier.nom}
+          onClick={effacer}
+        >
+          {TEXTES.simulateurEffacerFichier.texte}
+        </button>
+      </div>
+      <h3>{TEXTES.simulateurZoneConfig}</h3>
+      <p className="simu-config">{config || TEXTES.simulateurZoneVide}</p>
+    </>
+  );
+}
+
 const ID_AUTRES = 'simu-autres';
 
 // The settings of the sensors: first those that the program uses (utilises, their ids;
@@ -120,6 +183,7 @@ export function Reglages({ simulateur, utilises, ouvert, onOuvrir }) {
     return (
       <>
         <Broches simulateur={simulateur} />
+        <Stockage simulateur={simulateur} />
         <h3>{TEXTES.simulateurTousCapteurs}</h3>
         {liste(CAPTEURS)}
       </>
@@ -130,6 +194,7 @@ export function Reglages({ simulateur, utilises, ouvert, onOuvrir }) {
   return (
     <>
       <Broches simulateur={simulateur} />
+      <Stockage simulateur={simulateur} />
       {premiers.length > 0 && <h3>{TEXTES.simulateurCapteursUtilises}</h3>}
       {liste(premiers)}
       {autres.length > 0 && (

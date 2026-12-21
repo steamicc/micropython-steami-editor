@@ -3722,6 +3722,33 @@ h2.section-titre {
   line-height: 1.8;
 }
 
+.simu-fichier-nom,
+.simu-config {
+  margin: 4px 0;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+
+.simu-config,
+.simu-fichier {
+  font-family: var(--police-code);
+  font-size: 12px;
+}
+
+.simu-fichier {
+  max-height: 10em;
+  margin: 4px 0;
+  padding: 4px 6px;
+  overflow: auto;
+  border: 1px solid var(--bordure);
+  border-radius: 6px;
+}
+
+.simu-action:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
 /* At the bottom */
 .simu-corps-bas {
   flex-direction: row;

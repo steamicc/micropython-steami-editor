@@ -33,13 +33,17 @@ function enProjet(programme) {
 
 // Runs a program (enProjet) in this thread.
 // preparer(page): before the engine is loaded; pret(): just before the program runs.
+// page: that of a former run, for what the board keeps (its storage).
 // Gives { fin, texte, paquets, page, moteur }.
-export async function lancer(fichiers, { preparer = () => {}, pret = () => {} } = {}) {
-  const page = creerMemoire();
+export async function lancer(
+  fichiers,
+  { preparer = () => {}, pret = () => {}, page = creerMemoire() } = {},
+) {
   preparer(page);
   const paquets = [];
   const moteur = await creerMoteur({
     memoire: coteMoteur(page.tampon),
+    stockage: page.stockage.tampon,
     charger,
     sortie(texte) {
       paquets.push(texte);
@@ -105,7 +109,12 @@ export async function lancerDansWorker(
     },
     arreter: () => worker.terminate(),
   };
-  worker.postMessage({ type: 'preparer', tampon: page.tampon, base });
+  worker.postMessage({
+    type: 'preparer',
+    tampon: page.tampon,
+    stockage: page.stockage.tampon,
+    base,
+  });
   const etat = await attendre((m) => ['pret', 'echec', 'erreur'].includes(m.type));
   if (etat.type !== 'pret') {
     await worker.terminate();

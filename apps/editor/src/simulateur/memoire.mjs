@@ -3,6 +3,7 @@
 // coteMoteur() from the buffer that it receives. Nothing is allocated on import: a page
 // that is not isolated has no SharedArrayBuffer, and imports this file too.
 import { A_LA_MASSE, ANALOGIQUES, BORD, PADS } from './broches.mjs';
+import { creerStockage } from './stockage.mjs';
 
 // Signal: grows each time the page has something for an engine that waits.
 const SIGNAL = 0;
@@ -100,6 +101,8 @@ export function creerMemoire({ horloge = horlogeCommune } = {}) {
   }
   nouveau();
   vues.reglages.set(Object.values(DEFAUTS));
+  // The config zone and the file of the DAPLink chip: kept for the whole session.
+  const stockage = creerStockage();
 
   function reveiller() {
     Atomics.add(vues.entiers, SIGNAL, 1);
@@ -130,6 +133,8 @@ export function creerMemoire({ horloge = horlogeCommune } = {}) {
     get tampon() {
       return vues.entiers.buffer;
     },
+    // creerStockage() of stockage.mjs: its tampon goes to the worker too.
+    stockage,
 
     // A new buffer for the next engine, that the former one cannot write to. The
     // settings, the held buttons, the image and the LED stay as they are until the next

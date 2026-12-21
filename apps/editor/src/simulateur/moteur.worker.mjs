@@ -1,6 +1,6 @@
 // The worker of the simulator: one engine, which runs one program.
-// Received: preparer { tampon, base }, then executer { fichiers }. tampon: that of
-// creerMemoire(); base: the absolute URL of the folder simulateur/ of the site.
+// Received: preparer { tampon, stockage, base }, then executer { fichiers }. tampon: that of
+// creerMemoire(), stockage: the tampon of its stockage; base: the absolute URL of the folder simulateur/ of the site.
 // Sent: pret, or echec { message } when the engine cannot be loaded; then
 // sortie { texte }, which the page acknowledges, and fin { raison }, 'normale' or 'erreur'.
 import { confiner } from './confinement.mjs';
@@ -23,10 +23,11 @@ async function charger(base) {
 
 let moteur = null;
 
-async function preparer({ tampon, base }) {
+async function preparer({ tampon, stockage, base }) {
   try {
     moteur = await creerMoteur({
       memoire: coteMoteur(tampon),
+      stockage,
       charger: () => charger(base),
       sortie: (texte) => envoyer('sortie', { texte }),
     });

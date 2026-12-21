@@ -710,6 +710,43 @@ while True:
   await expect(tension).toHaveValue('3.3');
 });
 
+test('the file of the USB drive: shown, downloaded, erased, kept for the next run', async ({
+  page,
+}) => {
+  await ouvrir(page, {
+    programme: `from steami import Steami, UsbFile
+f = UsbFile()
+f.set_name('mesures', 'csv')
+f.write_line('t;v')
+f.write_line('1;2')
+c = Steami.config()
+c.board_name = 'STeaMi-07'
+c.save()
+print('fait')
+`,
+  });
+  await essayer(page);
+  await expect(sortie(page)).toContainText('fait', CHARGEMENT);
+  await expect(page.getByRole('heading', { name: TEXTES.simulateurFichierUsb })).toBeVisible();
+  await expect(page.getByText(TEXTES.simulateurFichierTaille('MESURES.CSV', 8))).toBeVisible();
+  await expect(page.getByLabel(TEXTES.simulateurFichierUsb, { exact: true })).toHaveText(
+    /^t;v\s+1;2\s*$/,
+  );
+  await expect(page.getByText('{"rev":131,"name":"STeaMi-07"}')).toBeVisible();
+  const telechargement = page.waitForEvent('download');
+  await bouton(page, TEXTES.simulateurTelecharger.nom).click();
+  const fichier = await telechargement;
+  expect(fichier.suggestedFilename()).toBe('MESURES.CSV');
+  // Kept by the board for the next run, until the student erases it.
+  await essayer(page);
+  await expect(page.getByText(TEXTES.simulateurFichierTaille('MESURES.CSV', 16))).toBeVisible(
+    CHARGEMENT,
+  );
+  await bouton(page, TEXTES.simulateurEffacerFichier.nom).click();
+  await expect(page.getByText(TEXTES.simulateurFichierTaille('MESURES.CSV', 0))).toBeVisible();
+  await expect(bouton(page, TEXTES.simulateurTelecharger.nom)).toBeDisabled();
+});
+
 test('the panel is as the student left it, and the simulation goes on', async ({ page }) => {
   await ouvrir(page, { programme: PROGRAMME });
   await essayer(page);

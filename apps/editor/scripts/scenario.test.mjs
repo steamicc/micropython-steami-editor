@@ -9,6 +9,7 @@ function fauxBanc() {
   let led = { rouge: false, vert: false, bleu: false };
   let image = new Uint8Array(4);
   let nouvelle = null;
+  let fichier = '';
   const banc = {
     texte: '',
     messages: [],
@@ -20,6 +21,7 @@ function fauxBanc() {
       regler: (capteur, valeur) => (reglages[capteur] = valeur),
       declencher: (action) => appuis.push(`!${action}`),
       lireLed: () => led,
+      stockage: { contenu: () => new TextEncoder().encode(fichier) },
       lireImage() {
         const lue = nouvelle;
         nouvelle = null;
@@ -27,6 +29,7 @@ function fauxBanc() {
       },
     },
     ecrire: (texte) => (banc.texte += texte),
+    ajouterAuFichier: (texte) => (fichier += texte),
     allumer: (couleurs) => (led = { rouge: false, vert: false, bleu: false, ...couleurs }),
     peindre(octet) {
       image = image.map(() => octet);
@@ -95,6 +98,16 @@ test('the LED and the screen are waited for', async () => {
   );
   plusTard(30, () => autre.peindre(5));
   assert.equal(await jouer(autre, [{ ecran: 'change' }]), null);
+});
+
+test('the file of the USB drive is waited for', async () => {
+  const banc = fauxBanc();
+  plusTard(20, () => banc.ajouterAuFichier('t;v\n0;21.50\n'));
+  assert.equal(await jouer(banc, [{ fichier: '0;21.50' }]), null);
+  assert.match(
+    await jouer(banc, [{ fichier: '1;', delai: 40 }]),
+    /the file holds "t;v\\n0;21.50\\n"/,
+  );
 });
 
 test('a screen that stops changing is waited for', async () => {

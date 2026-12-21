@@ -16,4 +16,9 @@ export default {
     { texte: '3' },
   ],
   'carte/version': [{ texte: 'V1c' }, { ecran: 'change' }, { fin: true }],
+  // A file never named: get_filename() raises UnicodeError, the bridge has answered.
+  'carte/mes-drivers': [
+    { texte: 'Fichier du disque USB : pas encore nommé' },
+    { texte: 'Fichier du disque USB : pas encore nommé' },
+  ],
 };

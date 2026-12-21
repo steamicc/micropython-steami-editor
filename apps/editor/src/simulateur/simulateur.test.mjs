@@ -6,6 +6,7 @@ import { creerCourbes } from '../courbes/donnees.mjs';
 import { TEXTES } from '../textes/fr.mjs';
 import { LIMITE_NON_AFFICHE, coteMoteur } from './memoire.mjs';
 import { creerSimulateur } from './simulateur.mjs';
+import { coteCarte } from './stockage.mjs';
 
 const BASE = 'https://exemple.test/simulateur/';
 
@@ -24,7 +25,10 @@ class FauxWorker extends EventTarget {
   termine = false;
   postMessage(message) {
     this.recus.push(message);
-    if (message.type === 'preparer') this.moteur = coteMoteur(message.tampon);
+    if (message.type === 'preparer') {
+      this.moteur = coteMoteur(message.tampon);
+      this.stockage = coteCarte(message.stockage);
+    }
   }
   terminate() {
     this.termine = true;
@@ -414,6 +418,36 @@ test('the pins of the program: their signals while it runs, the others until the
   assert.equal(b.simulateur.broches, broches); // the same while nothing changes
   b.worker.envoyer('fin', { raison: 'normale' });
   assert.deepEqual(b.simulateur.broches, { entrees: [], analogiques: ['P2'], signaux: [] });
+});
+
+test('the storage: nothing to show on a prepared board, then the file and the zone', () => {
+  const b = banc();
+  const { stockage } = b.demarrer();
+  assert.equal(b.simulateur.stockage, null);
+  const octets = (texte) => new TextEncoder().encode(texte);
+  stockage.ecrireNom(octets('TEMP    CSV'));
+  stockage.ajouter(octets('a;b\n'));
+  const vu = b.simulateur.stockage;
+  assert.deepEqual(vu, { nom: 'TEMP.CSV', taille: 4, fin: 'a;b\n', config: '{"rev":131}' });
+  assert.equal(b.simulateur.stockage, vu); // the same while nothing changes
+  // Kept for the next program, with its own engine.
+  b.worker.envoyer('fin', { raison: 'normale' });
+  b.worker.envoyer('pret');
+  assert.equal(b.simulateur.stockage, vu);
+  // A long file: its last whole lines only.
+  const ligne = `${'x'.repeat(99)}\n`;
+  b.worker.stockage.ajouter(octets(ligne.repeat(30)));
+  const { fin, taille } = b.simulateur.stockage;
+  assert.equal(taille, 3004);
+  assert.equal(fin, ligne.repeat(20));
+  assert.equal(new TextDecoder().decode(b.simulateur.contenuFichier()).length, 3004);
+  b.simulateur.effacerFichier();
+  assert.deepEqual(b.simulateur.stockage, {
+    nom: 'TEMP.CSV',
+    taille: 0,
+    fin: '',
+    config: '{"rev":131}',
+  });
 });
 
 test('buttons and settings reach the program, whenever they change', () => {

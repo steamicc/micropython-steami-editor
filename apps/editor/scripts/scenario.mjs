@@ -13,6 +13,7 @@
 //   { signal: 'P10 : PWM 1 kHz, 50 %' }
 //                              the panel shows a line for a pin that begins with this
 //                              (signaux.mjs)
+//   { fichier: '0;21.50' }     the file of the USB drive holds this text (stockage.mjs)
 //   { ecran: 'change' }        the screen shows an image other than at the previous
 //                              { ecran } step (or than the black screen of the start)
 //   { ecran: 'fige' }          the screen stays the same for 1 s: a game is over
@@ -39,6 +40,7 @@ const CLES = [
   'attendre',
   'led',
   'signal',
+  'fichier',
   'ecran',
   'repeter',
   'fin',
@@ -171,6 +173,11 @@ export async function jouer(banc, etapes, { delai: delaiParDefaut = DELAI_MS } =
       const lignes = () => page.lireBroches().signaux.map(decrireSignal);
       if (!(await attendreQue(() => lignes().some((ligne) => ligne.startsWith(valeur))))) {
         return decrire(`the panel shows ${JSON.stringify(lignes())} after ${delai} ms`);
+      }
+    } else if (cle === 'fichier') {
+      const texte = () => new TextDecoder().decode(page.stockage.contenu());
+      if (!(await attendreQue(() => texte().includes(valeur)))) {
+        return decrire(`the file holds ${JSON.stringify(texte().slice(-200))} after ${delai} ms`);
       }
     } else if (cle === 'ecran' && valeur === 'fige') {
       let derniere = regarderImage()?.slice() ?? null;
