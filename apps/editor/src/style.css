@@ -3744,3 +3744,120 @@ h2.section-titre {
     text-align: left;
   }
 }
+
+/* Presentation mode (usePresentation.js): the code, the output of the board and the
+   settings of the simulator grow with --echelle; the bar and the buttons grow by --barre,
+   the same at every scale: more would crowd out the code. Colours are unchanged: they
+   already reach 4.5:1. */
+
+.presentation-boutons {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.bouton-texte {
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.bouton-presentation[aria-pressed='true'] {
+  border-color: var(--accent-texte);
+  background: var(--accent-fond);
+}
+
+[data-presentation] {
+  --barre: 1.5;
+  --cible: calc(28px * 1.5);
+  --rangee: calc(26px * 1.5);
+  --onglets: calc(33px * 1.5);
+}
+
+[data-presentation] .bandeau {
+  --cible: calc(28px * var(--barre));
+}
+
+[data-presentation] .bandeau,
+[data-presentation] .bouton,
+[data-presentation] .bouton-texte,
+[data-presentation] .etat-carte {
+  font-size: calc(13px * var(--barre));
+}
+
+/* Whatever the width and the font, no button of the bar off screen (Présentation is the
+   way out): a second row rather than that. The name and the state of the board start from
+   their smallest width, so that a row breaks only when even these do not fit; then they
+   grow up to their text. */
+[data-presentation] .bandeau-editeur {
+  flex-wrap: wrap;
+}
+
+[data-presentation] .bandeau-editeur > .projet {
+  flex: 1 1 90px;
+  max-width: max-content;
+}
+
+[data-presentation] .bandeau-editeur > .etat-carte {
+  flex: 1 1 26px;
+  max-width: max-content;
+}
+
+/* Narrower: a smaller bar and its buttons, Envoyer with its icon and its tooltip, so that
+   it keeps one row in most cases. */
+@media (max-width: 1199px) {
+  [data-presentation] {
+    --barre: 1.25;
+  }
+
+  [data-presentation] .bouton-envoyer {
+    padding: 0 6px;
+  }
+
+  [data-presentation] .bouton-envoyer span {
+    display: none;
+  }
+}
+
+[data-presentation] .console-sortie,
+[data-presentation] .saisie {
+  font-size: calc(13px * var(--echelle));
+}
+
+[data-presentation] .console-sortie,
+[data-presentation] .saisie-champ {
+  line-height: calc(18px * var(--echelle));
+}
+
+[data-presentation] .console-note {
+  font-size: calc(12px * var(--echelle));
+}
+
+[data-presentation] .simu-reglages {
+  font-size: calc(13px * var(--echelle));
+}
+
+/* At these sizes a name, a cursor and a value do not share one row, on the right as
+   at the bottom: the name and the value above a cursor as wide as the panel; the value
+   on a row of its own when the name leaves it no room (whatever the font). */
+[data-presentation] .simu-reglage {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 0.5em;
+  padding-top: 6px;
+}
+
+[data-presentation] .simu-valeur {
+  margin-left: auto;
+}
+
+[data-presentation] .simu-reglage input {
+  flex: 1 0 100%;
+}
+
+/* Titles of the sensors, up to twice their size: larger, they take two lines of a
+   panel where the cursors need the room. */
+[data-presentation] .simu-reglages h3,
+[data-presentation] .simu-deplier {
+  font-size: calc(12px * min(var(--echelle), 2));
+}

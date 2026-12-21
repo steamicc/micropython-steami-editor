@@ -102,13 +102,18 @@ const ligneErreur = StateField.define({
 });
 
 const THEME = EditorView.theme({
-  '&': { height: '100%', fontSize: '13.5px', backgroundColor: '#ffffff', color: '#15171c' },
+  '&': {
+    height: '100%',
+    fontSize: 'calc(13.5px * var(--echelle, 1))',
+    backgroundColor: '#ffffff',
+    color: '#15171c',
+  },
   '&.cm-focused': { outline: '2px solid #916700', outlineOffset: '-2px' },
   '.cm-scroller': {
     fontFamily: "'JetBrains Mono', ui-monospace, monospace",
     // What is typed, as typed: != is not one sign.
     fontVariantLigatures: 'none',
-    lineHeight: '22px',
+    lineHeight: 'calc(22px * var(--echelle, 1))',
   },
   '.cm-content': { padding: '4px 0' },
   '.cm-gutters': {
@@ -163,6 +168,7 @@ export function Editeur({
   erreur = null,
   idAide = ID_AIDE,
   onVoirReference = null,
+  echelle = 1,
   ref,
 }) {
   const liste = fichiers.map((f) => f.nom).join('\n');
@@ -216,6 +222,13 @@ export function Editeur({
       cartes.clear();
     };
   }, []);
+
+  // The scale of the presentation mode changes the size of the text through a CSS
+  // variable, which CodeMirror does not see when no panel changes size: its heights of
+  // lines, and so its gutter, are measured again.
+  useEffect(() => {
+    vue.current?.requestMeasure();
+  }, [echelle]);
 
   const nouvelEtat = (nom, contenu) =>
     etatPour(nom, contenu, figee.current, aideDe.current(nom), description.current, (texte) =>

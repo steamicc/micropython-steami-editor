@@ -27,23 +27,41 @@ export const PREFERENCES_DEFAUT = Object.freeze({
   ongletGauche: 'fichiers',
 });
 
+// Presentation mode (the classroom screen): the code first, the simulator beside it
+// and the console below, no left panel. Its own set, so leaving it gives back the
+// layout of the student.
+export const CLE_PREFERENCES_PRESENTATION = 'steami-editeur.disposition-presentation.v1';
+// The simulator takes at most this share (in %): the code keeps 55 % at least.
+const DROITE_MAX_PRESENTATION = 45;
+
+export const PREFERENCES_PRESENTATION_DEFAUT = Object.freeze({
+  ...PREFERENCES_DEFAUT,
+  gauche: false,
+  droite: true,
+  tailles: Object.freeze({ ...TAILLES, droite: 40 }),
+  ongletBas: 'console',
+});
+
 const PANNEAUX = ['gauche', 'bas', 'droite'];
 export const ONGLETS_BAS = ['simulateur', 'console', 'courbes', 'analyseur'];
 export const ONGLETS_GAUCHE = ['fichiers', 'exemples', 'reference'];
 
-function copieDefaut() {
-  return { ...PREFERENCES_DEFAUT, tailles: { ...PREFERENCES_DEFAUT.tailles } };
+function copieDefaut(defaut) {
+  return { ...defaut, tailles: { ...defaut.tailles } };
 }
 
 function taillePermise(valeur, defaut) {
   return Number.isFinite(valeur) && valeur >= TAILLE_MIN && valeur <= TAILLE_MAX ? valeur : defaut;
 }
 
-export function lirePreferences(stockage = stockageDuNavigateur()) {
-  const prefs = copieDefaut();
+export function lirePreferences(stockage = stockageDuNavigateur(), { presentation = false } = {}) {
+  const defaut = presentation ? PREFERENCES_PRESENTATION_DEFAUT : PREFERENCES_DEFAUT;
+  const prefs = copieDefaut(defaut);
   let brut;
   try {
-    brut = JSON.parse(stockage.getItem(CLE_PREFERENCES));
+    brut = JSON.parse(
+      stockage.getItem(presentation ? CLE_PREFERENCES_PRESENTATION : CLE_PREFERENCES),
+    );
   } catch {
     return prefs;
   }
@@ -53,9 +71,10 @@ export function lirePreferences(stockage = stockageDuNavigateur()) {
   for (const panneau of PANNEAUX) {
     if (typeof brut[panneau] === 'boolean') prefs[panneau] = brut[panneau];
   }
-  for (const [nom, defaut] of Object.entries(TAILLES)) {
-    prefs.tailles[nom] = taillePermise(brut.tailles?.[nom], defaut);
+  for (const [nom, valeur] of Object.entries(defaut.tailles)) {
+    prefs.tailles[nom] = taillePermise(brut.tailles?.[nom], valeur);
   }
+  if (presentation) prefs.tailles.droite = Math.min(prefs.tailles.droite, DROITE_MAX_PRESENTATION);
   if (prefs.tailles.bas === ANCIEN_BAS) prefs.tailles.bas = null;
   if (prefs.tailles.gauche === ANCIEN_GAUCHE) {
     prefs.tailles.gauche = PREFERENCES_DEFAUT.tailles.gauche;
@@ -65,9 +84,16 @@ export function lirePreferences(stockage = stockageDuNavigateur()) {
   return prefs;
 }
 
-export function ecrirePreferences(prefs, stockage = stockageDuNavigateur()) {
+export function ecrirePreferences(
+  prefs,
+  stockage = stockageDuNavigateur(),
+  { presentation = false } = {},
+) {
   try {
-    stockage.setItem(CLE_PREFERENCES, JSON.stringify({ version: VERSION_PREFERENCES, ...prefs }));
+    stockage.setItem(
+      presentation ? CLE_PREFERENCES_PRESENTATION : CLE_PREFERENCES,
+      JSON.stringify({ version: VERSION_PREFERENCES, ...prefs }),
+    );
   } catch {
     // Storage full or forbidden: the layout is just not remembered.
   }

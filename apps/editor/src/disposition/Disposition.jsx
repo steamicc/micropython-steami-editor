@@ -1,5 +1,5 @@
 import { useEffect, useRef, useSyncExternalStore } from 'react';
-import { Group, Panel, Separator, usePanelRef } from 'react-resizable-panels';
+import { Group, Panel, Separator, useGroupRef, usePanelRef } from 'react-resizable-panels';
 import { TAILLE_MAX, TAILLE_MIN } from './preferences.mjs';
 import { TEXTES } from '../textes/fr.mjs';
 
@@ -24,10 +24,17 @@ const abonner = (fn) => {
 const assezHaut = () => window.matchMedia(ASSEZ_HAUT).matches;
 const tailleConsole = () =>
   assezHaut() ? Math.max(CONSOLE, Math.round(window.innerHeight / 4)) : '45%';
+// In presentation mode: what does not grow with the text (the tabs, 1.5 times larger at
+// every scale, the paddings and the borders), then 5 lines at the scale of the text:
+// 4 of output and the input line.
+const CONSOLE_PRESENTATION = 84;
+const tailleConsolePresentation = (echelle) => Math.round(CONSOLE_PRESENTATION + 5 * 18 * echelle);
 // The simulated board and its buttons, large enough for a finger.
 const tailleSimulateur = () => (assezHaut() ? '52%' : '50%');
 // The simulator on the right: the names of the sensors with their values.
 const DROITE = 260;
+// In presentation mode the simulator takes at most this share (in %): the code keeps 55 %.
+const MAX_DROITE_PRESENTATION = 45;
 
 function Poignee({ orientation }) {
   return (
@@ -67,9 +74,11 @@ function ParDessus({ contenu, messages, onFermer, ref }) {
 // places: see placer. refDessus: the panel over the code. agrandi: the bottom panel
 // takes the room of the code and of the side panels. They are hidden by style.css, not
 // unmounted: their sizes, and the history of the code, are there when they come back.
-// droite: the simulator. ongletBas: the tab at the bottom: the simulator has a height of its
-// own there.
+// presentation, echelle: the presentation mode and its scale. droite: the simulator.
+// ongletBas: the tab at the bottom: the simulator has a height of its own there.
 export function Disposition({
+  presentation,
+  echelle,
   prefs,
   places,
   ongletBas,
@@ -90,16 +99,89 @@ export function Disposition({
   const dessus = places.gauche === 'dessus';
   const nomBas = ongletBas === 'simulateur' ? 'simulateur' : 'bas';
   const choisie = prefs.tailles[nomBas];
-  const parDefaut = nomBas === 'simulateur' ? tailleSimulateur : tailleConsole;
+  const parDefaut =
+    nomBas === 'simulateur'
+      ? tailleSimulateur
+      : presentation
+        ? () => tailleConsolePresentation(echelle)
+        : tailleConsole;
   const hauteurBas = choisie === null ? parDefaut() : `${choisie}%`;
   // defaultSize counts only when the panel comes.
   const panneauBas = usePanelRef();
-  const nomVu = useRef(nomBas);
+  // A new mode also gives it its height back: a percentage kept across the taller or
+  // shorter header would not be the same height. A mode seen before in this visit gets
+  // the share it had when it was left (the header is the same again): its default in
+  // pixels became a share once the page was drawn, and the page may have changed height
+  // since (the notice closed), so the default would not be the height of before.
+  const nomVu = useRef({ nomBas, presentation, echelle });
+  const basDesModes = useRef(new Map());
   useEffect(() => {
-    if (nomVu.current === nomBas) return;
-    nomVu.current = nomBas;
-    panneauBas.current?.resize(hauteurBas);
-  }, [nomBas, hauteurBas, panneauBas]);
+    const vu = nomVu.current;
+    if (vu.nomBas === nomBas && vu.presentation === presentation && vu.echelle === echelle) return;
+    nomVu.current = { nomBas, presentation, echelle };
+    const panneau = panneauBas.current;
+    if (!panneau) return;
+    let hauteur = hauteurBas;
+    if (vu.presentation !== presentation) {
+      // Not resized yet: still the share of the mode left.
+      basDesModes.current.set(`${vu.presentation} ${vu.nomBas}`, panneau.getSize().asPercentage);
+      const avant = basDesModes.current.get(`${presentation} ${nomBas}`);
+      if (avant !== undefined) hauteur = `${avant}%`;
+    }
+    panneau.resize(hauteur);
+  }, [nomBas, presentation, echelle, hauteurBas, panneauBas]);
+
+  // The default height is in pixels, but the group keeps it as a share of its height
+  // from its first layout. The fonts of the page (Inter, font-display: swap) may come
+  // after it: the header, drawn until then with a fallback font, changes height, and so
+  // does the group (252 px instead of 250 in CI). Once they are there, and the group has
+  // measured itself again (two frames), a console still at its default gets it back.
+  const defaut = useRef(null);
+  useEffect(() => {
+    defaut.current = choisie === null ? hauteurBas : null;
+  });
+  useEffect(() => {
+    let fini = false;
+    document.fonts?.ready.then(() =>
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => {
+          if (!fini && defaut.current !== null) panneauBas.current?.resize(defaut.current);
+        }),
+      ),
+    );
+    return () => {
+      fini = true;
+    };
+  }, [panneauBas]);
+
+  // The widths of the mode entered. The group keeps one layout per set of panels, whatever
+  // the mode, and gives it back over defaultSize: without this, the panels shown in one
+  // mode would come back with the widths of the other.
+  const groupe = useGroupRef();
+  const largeurs = { centre: 100 };
+  for (const id of ['gauche', 'droite']) {
+    if (!aCote[id]) continue;
+    largeurs[id] = prefs.tailles[id];
+    largeurs.centre -= prefs.tailles[id];
+  }
+  const aImposer = useRef(null);
+  // Once the group has the panels of the mode (it may count them a render later).
+  const imposer = () => {
+    const voulues = aImposer.current;
+    const actuelles = groupe.current?.getLayout();
+    if (!voulues || !actuelles) return;
+    const ids = (layout) => Object.keys(layout).sort().join();
+    if (ids(actuelles) !== ids(voulues)) return;
+    aImposer.current = null;
+    groupe.current.setLayout(voulues);
+  };
+  const modeVu = useRef(presentation);
+  useEffect(() => {
+    if (modeVu.current === presentation) return;
+    modeVu.current = presentation;
+    aImposer.current = largeurs;
+    imposer();
+  });
   return (
     <>
       {dessus && (
@@ -109,6 +191,9 @@ export function Disposition({
         orientation="horizontal"
         className={classes.join(' ')}
         inert={dessus}
+        groupRef={groupe}
+        // After the group has done with its layout.
+        onLayoutChange={() => queueMicrotask(imposer)}
         onLayoutChanged={memoriser(prefs, onTailles, { gauche: 'gauche', droite: 'droite' })}
       >
         {aCote.gauche && (
@@ -158,7 +243,7 @@ export function Disposition({
               className="panneau"
               defaultSize={`${prefs.tailles.droite}%`}
               minSize={DROITE}
-              maxSize={MAX}
+              maxSize={presentation ? `${MAX_DROITE_PRESENTATION}%` : MAX}
             >
               {droite}
             </Panel>
