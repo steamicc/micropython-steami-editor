@@ -10,6 +10,7 @@ import { celluleVersion } from './recapitulatif.mjs';
 import { MESSAGE_DEBRANCHEE, MESSAGE_SANS_CARTE } from '@steamicc/board-connection/carte-logique';
 import {
   messageConnexion,
+  DELAIS_PREPARATION,
   pastillePreparation,
   preparerCarte,
   texteDaplink,
@@ -62,6 +63,8 @@ function fausseCarte(options = {}) {
     capteurs: 'V1c',
     zone: '{"rev":131}',
     ecriture: (apres) => apres,
+    // Interruptions ignored first: the board starts, after its connection.
+    demarrage: 0,
     ...options,
   };
   const journal = { flashs: [], codes: [], interruptions: 0, ecritures: [] };
@@ -93,6 +96,7 @@ function fausseCarte(options = {}) {
     async interrompre() {
       journal.interruptions += 1;
       if (!carte.etat.connectee) throw new Error('sans carte');
+      if (journal.interruptions <= c.demarrage) return false;
       return c.micropython !== null && c.micropython !== 'muette';
     },
     async lireVersion() {
@@ -175,6 +179,28 @@ function preparer(
   };
   return { serie: s, copies, questions, vues, parcours, resultat: preparerCarte(deps) };
 }
+
+test('a board that starts after its connection: read again, up to date, nothing flashed (#281)', async () => {
+  const f = fausseCarte({ demarrage: 3 });
+  const p = preparer(f);
+  const r = await p.resultat;
+  assert.equal(r.resultat, 'prete');
+  assert.deepEqual(f.journal.flashs, []);
+  assert.equal(p.parcours.appels.length, 0);
+  assert.equal(r.versionsApres.micropython, 'v0.75.0');
+});
+
+test('a board without MicroPython: asked essaisBilan times, then installed', async () => {
+  const f = fausseCarte({ micropython: null });
+  const attentes = [];
+  const p = preparer(f, { attendre: async (ms) => attentes.push(ms) });
+  await p.resultat;
+  assert.equal(f.journal.flashs.length, 1);
+  assert.deepEqual(
+    attentes.slice(0, DELAIS_PREPARATION.essaisBilan - 1),
+    Array(DELAIS_PREPARATION.essaisBilan - 1).fill(DELAIS_PREPARATION.pauseBilan),
+  );
+});
 
 const ligne = (serie, numero = STEAMI) => serie.etat.cartes.find((l) => l.numeroSerie === numero);
 
