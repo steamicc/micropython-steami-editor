@@ -64,6 +64,31 @@ const ICONES = {
   ),
 };
 
+// The presentation mode: a projection screen on its stand, filled while presenting.
+const iconePresentation = (actif) => (
+  <svg width="20" height="16" viewBox="0 0 20 16" aria-hidden="true">
+    <line x1="1" y1="1.75" x2="19" y2="1.75" stroke="currentColor" strokeWidth="1.5" />
+    <rect
+      x="2.75"
+      y="1.75"
+      width="14.5"
+      height="8.5"
+      rx="0.5"
+      fill={actif ? 'currentColor' : 'none'}
+      stroke="currentColor"
+      strokeWidth="1.5"
+    />
+    <path
+      d="M10 10.25v2.5M6.5 15l3.5-2.5 3.5 2.5"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  </svg>
+);
+
 const BOUTONS = [
   { panneau: 'gauche', label: TEXTES.panneauGauche, titre: TEXTES.titreGauche },
   { panneau: 'bas', label: TEXTES.panneauBas, titre: TEXTES.titreBas },
@@ -147,15 +172,6 @@ export function Bandeau({
             </button>
           </>
         )}
-        <button
-          type="button"
-          className="bouton bouton-bordure bouton-presentation"
-          aria-pressed={presentation.actif}
-          data-bulle={TEXTES.presentationTitre}
-          onClick={presentation.basculer}
-        >
-          {TEXTES.presentation}
-        </button>
       </div>
       <div className="disposition-boutons" role="group" aria-label={TEXTES.disposition}>
         {BOUTONS.filter((b) => avecDroite || b.panneau !== 'droite').map(
@@ -174,6 +190,17 @@ export function Bandeau({
             </button>
           ),
         )}
+        {/* What the page shows, as the panels: for the teacher, an icon at their end. */}
+        <button
+          type="button"
+          className="bouton-ico bouton-presentation"
+          aria-pressed={presentation.actif}
+          aria-label={TEXTES.presentation}
+          data-bulle={TEXTES.presentationTitre}
+          onClick={presentation.basculer}
+        >
+          {iconePresentation(presentation.actif)}
+        </button>
       </div>
     </header>
   );
