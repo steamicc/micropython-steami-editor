@@ -131,6 +131,29 @@ export function Disposition({
     panneau.resize(hauteur);
   }, [nomBas, presentation, echelle, hauteurBas, panneauBas]);
 
+  // The default height is in pixels, but the group keeps it as a share of its height
+  // from its first layout. The fonts of the page (Inter, font-display: swap) may come
+  // after it: the header, drawn until then with a fallback font, changes height, and so
+  // does the group (252 px instead of 250 in CI). Once they are there, and the group has
+  // measured itself again (two frames), a console still at its default gets it back.
+  const defaut = useRef(null);
+  useEffect(() => {
+    defaut.current = choisie === null ? hauteurBas : null;
+  });
+  useEffect(() => {
+    let fini = false;
+    document.fonts?.ready.then(() =>
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => {
+          if (!fini && defaut.current !== null) panneauBas.current?.resize(defaut.current);
+        }),
+      ),
+    );
+    return () => {
+      fini = true;
+    };
+  }, [panneauBas]);
+
   // The widths of the mode entered. The group keeps one layout per set of panels, whatever
   // the mode, and gives it back over defaultSize: without this, the panels shown in one
   // mode would come back with the widths of the other.

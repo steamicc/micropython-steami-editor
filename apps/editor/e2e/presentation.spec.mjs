@@ -130,6 +130,35 @@ test('1000 px: the simulator is a tab at the bottom, the console shows 4 lines',
   await entier(page, bouton(page, TEXTES.presentation), 1000);
 });
 
+// The fonts of the page (Inter, font-display: swap) come after the first layout: until
+// then a fallback font draws the header, taller here (a wide font wraps the notice). The
+// console at its default height must still be its default in pixels once they are there,
+// or leaving the mode after a reload would not give it back (in CI: 252 px, then 250).
+test('1280 px: the console has its default height once the fonts are there', async ({ page }) => {
+  await page.route('**/assets/inter-*', async (route) => {
+    await new Promise((fin) => setTimeout(fin, 1500));
+    await route.continue();
+  });
+  await page.addInitScript(() => {
+    document.addEventListener('DOMContentLoaded', () => {
+      const style = document.createElement('style');
+      style.textContent = ":root { --police: 'Inter', monospace; }";
+      document.head.append(style);
+    });
+  });
+  await ouvrir(page, 1280);
+  await page.evaluate(() => document.fonts.ready);
+  await expect.poll(async () => (await boites(page)).bas[3]).toBe(250);
+  const avant = await boites(page);
+  await bouton(page, TEXTES.presentation).click();
+  await expect.poll(() => police(page)).toBe('27px');
+  await page.reload();
+  await expect.poll(() => police(page)).toBe('27px');
+  await bouton(page, TEXTES.presentation).click();
+  await expect.poll(() => police(page)).toBe('13.5px');
+  await expect.poll(() => boites(page)).toEqual(avant);
+});
+
 // The console at its default height is a share of the page, set once the page is drawn:
 // when the height above it changes afterwards (here the notice closed; in CI, the page
 // settling), it is no longer its default in pixels. Leaving the mode gives it back as it
