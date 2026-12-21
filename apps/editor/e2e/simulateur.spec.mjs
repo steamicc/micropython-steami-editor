@@ -651,13 +651,18 @@ test('the microphone: the sound of the room, its frequency and a clap', async ({
     programme: `from time import sleep_ms
 from steami import Microphone
 m = Microphone()
-m.set_window(10)
+# A window of 50 ms holds the whole clap (30 ms), looked at every 5 ms; frequency() blocks
+# 32 ms, once in 20 turns.
+m.set_window(50)
 claps = 0
+tour = 0
 while True:
     if m.level_ready() and m.is_loud(90):
         claps += 1
-    print(round(m.read()), m.frequency(60), claps)
-    sleep_ms(20)
+    tour += 1
+    if tour % 20 == 0:
+        print(round(m.read()), m.frequency(60), claps)
+    sleep_ms(5)
 `,
   });
   await essayer(page);
