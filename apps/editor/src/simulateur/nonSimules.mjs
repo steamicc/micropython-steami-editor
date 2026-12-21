@@ -8,14 +8,13 @@ import { TEXTES } from '../textes/fr.mjs';
 // - tone and no_tone, silent, which never raise (PHRASE_SON, once per run);
 // - Light, Color and Gesture: the V1c does not have their sensor, and the library
 //   answers as on the board.
-export const NON_SIMULES = Object.freeze(['Pad', 'UsbFile', 'Microphone', 'Radio']);
+export const NON_SIMULES = Object.freeze(['Pad', 'UsbFile', 'Radio']);
 
 // The modules of the board that have no chip to talk to here, or that the engine does not
 // have -> the name in the message. They raise when the program imports them, unless its
 // project has a file of this name. Not here: the drivers of the chips that the V1c does not
 // have (apds9960, wsen_hids...), whose error is that of the board.
 export const MODULES_NON_SIMULES = Object.freeze({
-  im34dt05: 'Microphone',
   daplink_flash: 'UsbFile',
   // The settings kept by the DAPLink chip.
   daplink_bridge: 'config',
@@ -31,7 +30,6 @@ export const MODULES_NON_SIMULES = Object.freeze({
 
 // The methods of Steami that give one of these drivers. They raise when they are called.
 export const METHODES_NON_SIMULEES = Object.freeze({
-  imp34dt05: 'Microphone',
   daplink_flash: 'UsbFile',
   daplink_bridge: 'config',
   config: 'config',

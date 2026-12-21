@@ -37,7 +37,7 @@ test('the functions of steami and of machine are found, however they are named',
     manquantes('from steami import (\n    Led,  # a, b\n    Pad,\n)  # noqa: E402\n'),
     ['Pad'],
   );
-  assert.deepEqual(manquantes('from steami import Microphone as M, Led\n'), ['Microphone']);
+  assert.deepEqual(manquantes('from steami import UsbFile as U, Led\n'), ['UsbFile']);
   assert.deepEqual(manquantes('import steami\nsteami.UsbFile()\n'), ['UsbFile']);
   assert.deepEqual(manquantes('import machine as m\nm.PWM(m.Pin("P0"))\n'), ['PWM']);
   assert.deepEqual(manquantes('def f():\n    from machine import ADC, UART\n'), ['ADC', 'UART']);
@@ -48,9 +48,9 @@ test('a name in a comment, a text or another object is not a use', () => {
 });
 
 test('a driver counts for the function that it gives', () => {
-  assert.deepEqual(manquantes('from im34dt05 import IM34DT05\n'), ['Microphone']);
-  assert.deepEqual(manquantes('from steami import Steami\nSteami.imp34dt05().read()\n'), [
-    'Microphone',
+  assert.deepEqual(manquantes('from daplink_flash import DaplinkFlash\n'), ['UsbFile']);
+  assert.deepEqual(manquantes('from steami import Steami\nSteami.daplink_flash().read()\n'), [
+    'UsbFile',
   ]);
   assert.deepEqual(manquantes('from daplink_bridge.const import X\nimport daplink_flash\n'), [
     'UsbFile',

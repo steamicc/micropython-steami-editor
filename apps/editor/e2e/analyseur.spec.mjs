@@ -64,7 +64,7 @@ test('before the first capture: what to do, the 3.3 V reminder and the settings'
   await expect(cases(page)).toHaveCount(8);
   await expect(page.getByRole('checkbox', { name: /^P1\b/ })).toBeChecked();
   await expect(page.getByRole('checkbox', { checked: true })).toHaveCount(1);
-  const frequence = page.getByLabel(TEXTES.analyseurFrequence);
+  const frequence = page.getByRole('combobox', { name: TEXTES.analyseurFrequence });
   await expect(frequence.locator('option:checked')).toHaveText('100 kHz');
   const duree = page.getByLabel(TEXTES.analyseurDuree);
   await expect(duree).toHaveValue('10000');
@@ -150,7 +150,9 @@ test('no edge on the trigger pin: the message says what to do', async ({ page })
 
 test('the capture and the settings outlive the tab and the hidden panel', async ({ page }) => {
   await ouvrir(page, { dureeCapture: 300 });
-  await page.getByLabel(TEXTES.analyseurFrequence).selectOption({ label: '10 kHz' });
+  await page
+    .getByRole('combobox', { name: TEXTES.analyseurFrequence })
+    .selectOption({ label: '10 kHz' });
   await page.getByLabel(TEXTES.analyseurDuree).selectOption('5000');
   await page.getByRole('checkbox', { name: /^P3\b/ }).check();
   await bouton(page, TEXTES.analyseurCapturer).click();
@@ -165,9 +167,9 @@ test('the capture and the settings outlive the tab and the hidden panel', async 
     await expect(chronogramme(page, 'P3')).toBeVisible();
     await expect(reglages(page)).toHaveText('P1, P3 · 10 kHz · 500 ms');
     await reglages(page).click();
-    await expect(page.getByLabel(TEXTES.analyseurFrequence).locator('option:checked')).toHaveText(
-      '10 kHz',
-    );
+    await expect(
+      page.getByRole('combobox', { name: TEXTES.analyseurFrequence }).locator('option:checked'),
+    ).toHaveText('10 kHz');
     await expect(page.getByLabel(TEXTES.analyseurDuree)).toHaveValue('5000');
     await expect(page.getByRole('checkbox', { checked: true })).toHaveCount(2);
   };
@@ -293,7 +295,7 @@ test('the small panel of a 1100 x 800 window shows the diagrams without scrollin
     ratio: 1,
   });
   // The settings are folded into a summary, and one click away.
-  const frequence = page.getByLabel(TEXTES.analyseurFrequence);
+  const frequence = page.getByRole('combobox', { name: TEXTES.analyseurFrequence });
   await expect(page.getByText('P1 · 100 kHz · 100 ms')).toBeVisible();
   await expect(bouton(page, TEXTES.analyseurCapturer)).toBeInViewport({ ratio: 1 });
   await expect(frequence).toBeHidden();
@@ -317,7 +319,7 @@ for (const width of [1280, 1000, 700]) {
     const vues = [
       page.getByText(TEXTES.analyseurTension),
       cases(page).last(),
-      page.getByLabel(TEXTES.analyseurFrequence),
+      page.getByRole('combobox', { name: TEXTES.analyseurFrequence }),
       page.getByLabel(TEXTES.analyseurDeclenchement),
       bouton(page, TEXTES.analyseurCapturer),
     ];

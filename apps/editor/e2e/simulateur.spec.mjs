@@ -645,6 +645,37 @@ while True:
   await expect(sortie(page)).toContainText('-1 35 True');
 });
 
+test('the microphone: the sound of the room, its frequency and a clap', async ({ page }) => {
+  const { son, frequenceSon, claquement } = TEXTES.simulateurCapteurs;
+  await ouvrir(page, {
+    programme: `from time import sleep_ms
+from steami import Microphone
+m = Microphone()
+# A window of 50 ms holds the whole clap (30 ms), looked at every 5 ms; frequency() blocks
+# 32 ms, once in 20 turns.
+m.set_window(50)
+claps = 0
+tour = 0
+while True:
+    if m.level_ready() and m.is_loud(90):
+        claps += 1
+    tour += 1
+    if tour % 20 == 0:
+        print(round(m.read()), m.frequency(60), claps)
+    sleep_ms(5)
+`,
+  });
+  await essayer(page);
+  await expect(sortie(page)).toContainText('40 nan 0', CHARGEMENT);
+  await reglage(page, son.nom).fill('75');
+  await expect(reglage(page, son.nom)).toHaveAttribute('aria-valuetext', '75 dB');
+  await reglage(page, frequenceSon.nom).fill('880');
+  await expect(reglage(page, frequenceSon.nom)).toHaveAttribute('aria-valuetext', '880 Hz');
+  await expect(sortie(page)).toContainText('75 880.0 0');
+  await bouton(page, claquement.nom).click();
+  await expect(sortie(page)).toContainText(/75 880\.0 [1-3]\n/);
+});
+
 test('the panel is as the student left it, and the simulation goes on', async ({ page }) => {
   await ouvrir(page, { programme: PROGRAMME });
   await essayer(page);

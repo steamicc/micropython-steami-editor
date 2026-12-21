@@ -1175,10 +1175,13 @@ export const TEXTES = {
     },
     batterie: { nom: 'Batterie', valeur: (v) => `${v} %` },
     enCharge: { nom: 'Brancher l’USB' },
+    son: { nom: 'Bruit', valeur: (v) => `${v} dB` },
+    frequenceSon: { nom: 'Fréquence du son', valeur: (v) => `${v} Hz` },
     retourner: { nom: 'Retourner' },
     tourner: { nom: 'Tourner dans tous les sens' },
     secousse: { nom: 'Secouer' },
     chute: { nom: 'Faire tomber' },
+    claquement: { nom: 'Taper dans les mains' },
   },
 
   // Why there is no simulator (src/simulateur/simulateur.mjs).
