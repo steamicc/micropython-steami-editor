@@ -53,6 +53,12 @@ export function carteOccupee({ etatCarte, etatSession }) {
   );
 }
 
+// « Arrêter » was clicked and the board is giving its prompt back: Essayer may be
+// clicked meanwhile, and waits for the end of the stop (essayerProjet). Not the
+// reset before a launch, which also has the stage 'arret'.
+export const arretEnCours = (session) =>
+  session.etat.etape === 'arret' && session.arretDemande(session.jeton);
+
 // The files of the board: never at the cost of a program, or of a line typed
 // in the console, that runs.
 export const fichiersPossibles = (etats) =>
@@ -108,11 +114,15 @@ export const aFinirAvantDeFermer = (etatSession) =>
 
 // Which board buttons can be used. webusb: the browser can reach the board.
 // arretPossible: peutArreterEssai(session).
-export function etatBoutons({ webusb, etatCarte, etatSession, arretPossible }) {
+export function etatBoutons({ webusb, etatCarte, etatSession, arretPossible, arretEnCours }) {
   const etats = { etatCarte, etatSession };
   const occupee = carteOccupee(etats);
+  // Free once the stop is over.
+  const apresArret =
+    Boolean(arretEnCours) &&
+    !carteOccupee({ etatCarte, etatSession: { ...etatSession, etape: 'fini' } });
   return {
-    essayer: webusb && !occupee,
+    essayer: webusb && (!occupee || apresArret),
     envoyer: webusb && !occupee,
     arreter: webusb && Boolean(arretPossible),
     connecter: webusb && !etatCarte.connectee && !occupee,

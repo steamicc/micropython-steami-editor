@@ -16,6 +16,7 @@ import {
 } from './essai.mjs';
 import {
   aFinirAvantDeFermer,
+  arretEnCours,
   attendLaCarte,
   carteOccupee,
   peutArreterEssai,
@@ -238,6 +239,7 @@ export function useCarte() {
     envoyerProjet: envoyer,
     arreter,
     arretPossible: peutArreterEssai(session),
+    arretEnCours: arretEnCours(session),
     connecter,
     deconnecter,
     repondre: session.repondre,

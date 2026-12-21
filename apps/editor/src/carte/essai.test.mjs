@@ -25,6 +25,7 @@ import {
   replSuivi,
 } from './essai.mjs';
 import {
+  arretEnCours,
   avertissementFirmware,
   carteOccupee,
   etatBoutons,
@@ -309,6 +310,69 @@ test('Arrêter stops the program that runs', async () => {
   assert.equal((await essai).fin, 'arrete');
   assert.equal(session.etat.etape, 'fini');
   assert.equal(session.etat.message, 'Programme arrêté.');
+});
+
+test('Essayer during the stop asked for: it waits for the stop, then runs', async () => {
+  const { journal, session, dependances } = preparer({ repl: { bloquer: true } });
+  const repl = dependances.creerRepl();
+  const arret = repl.arreter;
+  const remise = differee();
+  repl.arreter = async () => {
+    await remise.promesse;
+    return arret();
+  };
+  const premier = essayerProjet(PROJET, dependances);
+  await etape(session, 'programme');
+  const stop = arreterEssai(session);
+  await etape(session, 'arret');
+  assert.equal(arretEnCours(session), true);
+  const boutons = etatBoutons({
+    webusb: true,
+    arretPossible: peutArreterEssai(session),
+    arretEnCours: arretEnCours(session),
+    etatCarte: { ...ETAT_INITIAL, connectee: true },
+    etatSession: session.etat,
+  });
+  assert.equal(boutons.essayer, true);
+  assert.equal(boutons.envoyer, false);
+  journal.length = 0;
+  const second = essayerProjet(PROJET, dependances);
+  remise.resoudre();
+  assert.equal(await stop, true);
+  assert.equal((await premier).fin, 'arrete');
+  const limite = new Promise((_, refuser) =>
+    setTimeout(() => refuser(new Error('never ran')), 1000),
+  );
+  await Promise.race([etape(session, 'programme'), limite]);
+  assert.ok(journal.includes(`executer ${PROJET.fichiers[1].contenu}`));
+  repl.arreter = arret;
+  await arreterEssai(session);
+  assert.equal((await second).fin, 'arrete');
+});
+
+test('the reset before a launch is not a stop asked for: Essayer stays greyed', async () => {
+  const { session, dependances } = preparer({ carte: { connectee: false } });
+  const remise = differee();
+  const repl = dependances.creerRepl();
+  dependances.creerRepl = () => ({
+    ...repl,
+    arreter: async () => {
+      await remise.promesse;
+      return true;
+    },
+  });
+  const essai = essayerProjet(PROJET, dependances);
+  await etape(session, 'arret');
+  assert.equal(arretEnCours(session), false);
+  const boutons = etatBoutons({
+    webusb: true,
+    arretEnCours: arretEnCours(session),
+    etatCarte: { ...ETAT_INITIAL, connectee: true },
+    etatSession: session.etat,
+  });
+  assert.equal(boutons.essayer, false);
+  remise.resoudre();
+  await essai;
 });
 
 test('without WebUSB, no board button can be used', () => {

@@ -157,7 +157,7 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
     () => (apercu?.fichiers ? projetApercu(apercu.exemple, apercu.fichiers) : null),
     [apercu?.exemple, apercu?.fichiers],
   );
-  const { navigateur, webusb, etatSession, arretPossible } = liaison;
+  const { navigateur, webusb, etatSession, arretPossible, arretEnCours } = liaison;
   // The simulated board, with an output of its own.
   const isolation = etatIsolation();
   const simulation = useSimulateur(isolation);
@@ -220,7 +220,7 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
   const absent = webusb
     ? null
     : TEXTES.carteInaccessible[avecSimulateur ? 'absentSimulateur' : navigateur];
-  const boutons = etatBoutons({ webusb, etatCarte, etatSession, arretPossible });
+  const boutons = etatBoutons({ webusb, etatCarte, etatSession, arretPossible, arretEnCours });
   const statut = statutBandeau(etatCarte, etatSession);
   const programme = programmeTourne(etatSession);
   const saisie = etatSaisie({ etatCarte, etatSession }, boutons);

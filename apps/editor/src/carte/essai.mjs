@@ -15,6 +15,7 @@ import { lireRadioUneFois, suivreConnexion } from './radio.mjs';
 import {
   ID_EDITEUR,
   annulable,
+  arretEnCours,
   attendLaCarte,
   boucleSeule,
   carteOccupee,
@@ -22,6 +23,7 @@ import {
   peutArreterEssai,
   vientDeDemarrer,
 } from './situation.mjs';
+import { DELAI_LIBERATION_MS, attendre } from './occupation.mjs';
 import { oublierMessages } from './passages.mjs';
 import { listerFlash, visibles } from './sauvegarde.mjs';
 
@@ -176,6 +178,12 @@ const taille = (fichiers) =>
 // changes on the board for good, asked before anything is sent.
 export async function essayerProjet(projet, dependances) {
   const { carte, session } = dependances;
+  // Clicked while the board gives its prompt back after « Arrêter ».
+  if (arretEnCours(session)) {
+    const finArret = () => !arretEnCours(session);
+    const delai = dependances.delais?.arret ?? DELAI_LIBERATION_MS;
+    if (!(await attendre(finArret, (fn) => session.abonner(fn), delai))) return { fin: 'occupe' };
+  }
   if (vientDeDemarrer(session.etat)) {
     const libre = await laisserDemarrer(session, dependances.delais?.programme);
     if (!libre) return { fin: 'occupe' };
