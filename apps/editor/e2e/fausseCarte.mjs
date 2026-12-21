@@ -462,6 +462,11 @@ function simuler(options, creerFlash) {
 
   function executer(code) {
     if (code.includes('steami.version')) return finir(`${JSON.stringify(etat.version)}\r\n`);
+    // Steami.is_v1ab() (repl.estV1ab()): its sensors tell the revision.
+    if (code.includes('is_v1ab')) {
+      const v1ab = etat.capteurs === null ? null : etat.capteurs === 'V1ab';
+      return finir(`${JSON.stringify(v1ab)}\r\n`);
+    }
     if (code.includes('stm.rfcore_fw_version')) {
       journal.radios += 1;
       if (!etat.radio) {

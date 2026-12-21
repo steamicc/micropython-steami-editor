@@ -48,7 +48,7 @@ test('a board up to date: ready without any flash, in the summary', async ({ pag
   await expect(lignes.locator('[data-ligne="pile"]')).toContainText('à jour (1.20.0)');
   await expect(lignes.locator('[data-ligne="micropython"]')).toContainText('à jour');
   await expect(lignes.locator('[data-ligne="revision"]')).toContainText('à jour (131)');
-  // The pinned firmware holds the drivers of the V1a and V1b boards.
+  // A V1c needs none of the drivers of the V1a and V1b boards.
   await expect(lignes.locator('[data-ligne="pilotes"]')).toContainText('sans objet');
   expect((await journal(page)).zones).toEqual([]);
   await expect(ligneRecap(page, STEAMI)).toContainText('prête');
@@ -351,8 +351,15 @@ test('a V1c without a revision code: written in its configuration zone, the rest
 test('a V1a or V1b without a code: nothing written, ready with a note', async ({ page }) => {
   await ouvrir(page, { capteurs: 'V1ab', zone: '' });
   await bouton(page, 'Commencer la série').click();
-  await expect(resultat(page)).toContainText('Carte prête.');
+  // Once the pinned firmware no longer holds their drivers, they are installed first.
+  await expect(resultat(page)).toContainText('Carte prête.', { timeout: 20_000 });
   await expect(resultat(page)).toContainText(TEXTES.revisionV1ab, { ignoreCase: true });
+  const index = await (await page.request.get('/bibliotheques/index.json')).json();
+  const pilotes = index.bibliotheques.filter((b) => b.condition === 'v1ab');
+  const fichiers = Object.keys(await page.evaluate(() => window.__carte.fichiers()));
+  expect(fichiers.filter((nom) => nom.startsWith('lib/')).sort()).toEqual(
+    pilotes.flatMap((b) => b.fichiers.map((f) => `lib/${f.nom}`)).sort(),
+  );
   await expect(ligneRecap(page, STEAMI)).toContainText(`prête (${TEXTES.revisionV1ab})`);
   expect((await journal(page)).zones).toEqual([]);
   await capturer(page, '7-revision-note');
