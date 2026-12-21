@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { creerSession } from '@steamicc/board-connection/deroulement';
 import { TEXTES } from '../textes/fr.mjs';
+import { BOUCLE_MATERIELLE } from './boucle.mjs';
 import { surveillerReset } from './reset.mjs';
 
 // A board whose core flag gives, at each read, the next of `lectures`
@@ -174,5 +175,42 @@ test('reset : stopped by Arrêter before the prompt, nothing more is done', asyn
   assert.deepEqual(arrets, []);
   assert.equal(session.etat.message, 'Programme arrêté.');
   assert.equal(ecouteurs.size, 0);
+  arreter();
+});
+
+test('reset : le cœur redémarre encore avant l’invite : boucle de resets, Essayer finit', async () => {
+  const { session, avancer, lancer, arreter, arrets, ecouteurs } = preparer([
+    false,
+    true,
+    false,
+    true,
+  ]);
+  const jeton = await lancer();
+  await avancer();
+  assert.equal(session.etat.message, TEXTES.resetDetecte);
+  // One turn without a reset, then another one: main.py resets the board.
+  await avancer();
+  assert.equal(session.etat.boucle ?? false, false);
+  await avancer();
+  assert.equal(session.etat.boucle, BOUCLE_MATERIELLE);
+  assert.equal(session.etat.programmeLance, true);
+  assert.equal(session.etat.message, null);
+  // Nothing is sent to the board: boucle.mjs takes it back when asked.
+  assert.deepEqual(arrets, []);
+  assert.notEqual(session.jeton, jeton);
+  assert.equal(session.etat.etape, 'fini');
+  assert.equal(ecouteurs.size, 0);
+  arreter();
+});
+
+test('reset : boucle de resets pendant un envoi : dite, l’envoi finit de lui-même', async () => {
+  const { session, avancer, arreter, arrets } = preparer([false, true, true]);
+  const jeton = session.commencer('editeur');
+  session.changer(jeton, { etape: 'programme', tache: { type: 'envoi', programme: true } });
+  for (let i = 0; i < 3; i++) await avancer();
+  assert.equal(session.etat.boucle, BOUCLE_MATERIELLE);
+  // suivi.mjs ends the send once boucle is set: the run stays its own.
+  assert.equal(session.jeton, jeton);
+  assert.deepEqual(arrets, []);
   arreter();
 });

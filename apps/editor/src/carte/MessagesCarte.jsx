@@ -2,6 +2,7 @@ import { affichageProgression } from '@steamicc/board-connection/carte-logique';
 import { erreurCarteAffichee, messageSession } from '@steamicc/board-connection/deroulement';
 import { TEXTES } from '../textes/fr.mjs';
 import { ID_EDITEUR, adapterTexte } from './essai.mjs';
+import { BOUCLE_MATERIELLE } from './boucle.mjs';
 import { avertissementFirmware, messagesCarte } from './situation.mjs';
 import { useAvertissementsCarte } from './useCarte.js';
 
@@ -84,7 +85,11 @@ export function MessagesCarte({ etatCarte, etatSession, choisirCarte, onMontrer,
         )}
         {tache?.dejaSurCarte && <p className="message-carte">{TEXTES.envoiDejaSurCarte}</p>}
         {erreur && <p className="message-carte message-carte-erreur">{erreur}</p>}
-        {boucle && <p className="message-carte message-carte-erreur">{TEXTES.boucle}</p>}
+        {boucle && (
+          <p className="message-carte message-carte-erreur">
+            {etatSession.boucle === BOUCLE_MATERIELLE ? TEXTES.boucleReset : TEXTES.boucle}
+          </p>
+        )}
         {erreurCarte && <p className="message-carte message-carte-erreur">{erreurCarte}</p>}
         {citeFichiers && onMontrer.fichiers && (
           <p className="message-carte">{chemin(TEXTES.afficherFichiers, onMontrer.fichiers)}</p>

@@ -1,7 +1,9 @@
 // A main.py that ends with sys.exit() (or raise SystemExit, machine.soft_reset())
 // makes MicroPython restart, and run it again, for ever (boardctrl_run_main_py in
 // boardctrl.c): the prompt never comes. This file tells such a board, and takes it
-// back.
+// back. A main.py that resets the core (machine.reset()) loops too, but the board
+// prints nothing after a hardware reset (main.c): reset.mjs tells it by the flag
+// of the debug unit, and session.etat.boucle is then BOUCLE_MATERIELLE.
 import { ErreurLecteur } from '@steamicc/board-connection/carte-logique';
 import { TEXTES } from '../textes/fr.mjs';
 import { finirBoucle } from './passages.mjs';
@@ -51,8 +53,23 @@ const ecouter = (carte, maintenant, surEvenement, surOctets = () => {}) => {
   });
 };
 
+// session.etat.boucle of a loop of hardware resets (true for the others).
+export const BOUCLE_MATERIELLE = 'reset';
+// Longer than one turn of such a loop: about 2.3 s on a V1c, with MicroPython
+// v0.79.1 (trial of issue 260).
+const TOUR_MATERIEL_MS = 3000;
+
 const dormir = (ms) => new Promise((resoudre) => setTimeout(resoudre, ms));
 const horloge = () => performance.now();
+
+// Does the core restart again and again? Its flag is sticky: raised at the first
+// read, it may tell an old reset; raised again one turn later, it is a loop.
+// Not raised at first: no reset since the last read, nothing to wait for.
+async function resetsEnBoucle(carte, attendre) {
+  if (!carte.lireResetCoeur || (await carte.lireResetCoeur()) !== true) return false;
+  await attendre(TOUR_MATERIEL_MS);
+  return (await carte.lireResetCoeur()) === true && carte.etat.connectee;
+}
 
 // Follows the board as long as the page lives, and keeps session.etat.boucle:
 // true while its program restarts in a loop.
@@ -82,6 +99,9 @@ export function surveillerBoucle({ carte, session, attendre = dormir, maintenant
       while (!session.etat.boucle && vus.length && maintenant() - vus.at(-1) < RYTHME_MS) {
         await attendre(20);
       }
+      if (!session.etat.boucle && (await resetsEnBoucle(carte, attendre))) {
+        session.retenir({ boucle: BOUCLE_MATERIELLE, programmeLance: true });
+      }
       return Boolean(session.etat.boucle);
     },
   };
@@ -104,6 +124,13 @@ const ISSUE_MS = 4000;
 const CALME_MS = 150;
 
 export const LIMITE_REPRISE_MS = 30_000;
+
+// A loop of hardware resets empties the buffer of the port at each turn, and
+// nothing tells when main.py runs: one Ctrl-C at a time, a few ms apart, reaches
+// it before the buffer is full. Trial of issue 260 on a V1c: 2 to 8 ms stopped it
+// each time, in 2.4 to 7.4 s; 1 ms never did.
+const CTRL_C = Uint8Array.of(3);
+const ESPACEMENT_MS = 4;
 
 // The reset is only safe between "soft reboot" and main.py: later, main.py may be
 // writing a file, and a page of /flash being erased. So the page must have read
@@ -129,8 +156,10 @@ const saitRedemarrer = async (carte) =>
 // 'ralentie' (the page is too slow, or too late for any burst), 'annulee' (continuer()
 // says no) or 'perdue' (board unplugged). While the page is hidden (cachee()),
 // nothing leaves and the time does not count: surPause(true), then surPause(false).
+// materiel: a loop of hardware resets (BOUCLE_MATERIELLE).
 export async function reprendre({
   carte,
+  materiel = false,
   continuer = () => true,
   attendre = dormir,
   maintenant = horloge,
@@ -190,7 +219,16 @@ export async function reprendre({
       await attendre(PAS_MS);
     }
   }
+  async function essayerMateriel() {
+    for (;;) {
+      if (arret()) return arret();
+      if (temps() >= limite) return 'echec';
+      if (!cachee()) await carte.ecrireSerie(CTRL_C);
+      await patienter(ESPACEMENT_MS);
+    }
+  }
   async function essayer() {
+    if (materiel) return essayerMateriel();
     const redemarrable = await saitRedemarrer(carte);
     let tour = null;
     let vus = redemarrages.length;
@@ -279,6 +317,7 @@ export function avecReprise(repl, { carte, session, surveillance, reprendre: agi
     try {
       resultat = await agir({
         carte,
+        materiel: session.etat.boucle === BOUCLE_MATERIELLE,
         continuer: () => enCours() && session.jeton === jeton && session.repl === celui,
         surPause(oui) {
           if (enCours()) session.retenir({ reprise: { cle, etat: oui ? 'suspendue' : 'encours' } });
