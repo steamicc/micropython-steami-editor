@@ -21,9 +21,9 @@ export const ECHANTILLONS_DEFAUT = 10000;
 export const ATTENTE_FRONT_S = 10;
 
 // Reads of GPIOA_IDR per call of the viper wait, after which Python sees a
-// pending Ctrl-C. Estimated at about 60 to 80 ms per call at 64 MHz: to be
-// measured on the board.
-const LECTURES_PAR_APPEL = 200000;
+// pending Ctrl-C and checks the ATTENTE_FRONT_S limit. Measured on a V1c at
+// 64 MHz: 0.595 us per read (119 ms for 200000), so about 60 ms per call.
+const LECTURES_PAR_APPEL = 100000;
 // Bytes of packed samples per base64 line.
 const OCTETS_PAR_LIGNE = 3072;
 
