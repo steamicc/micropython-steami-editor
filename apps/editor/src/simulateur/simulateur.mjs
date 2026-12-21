@@ -5,6 +5,7 @@ import { GARDE } from '../carte/suivi.mjs';
 import { TEXTES } from '../textes/fr.mjs';
 import { creerAnalyseur } from './analyseur.mjs';
 import { HAUTEUR, LARGEUR, creerMemoire } from './memoire.mjs';
+import { CONFIG_DE_DEPART } from './stockage.mjs';
 import { decrireSignal } from './signaux.mjs';
 
 // Output given to the console and the curves at each frame, in characters: more would
@@ -52,6 +53,14 @@ function traceFinale(sortie) {
 // 'ok', nothing is ever loaded. planifier(fn): calls fn at the next frame.
 // delaiChargement: how long a loading may take, in ms. horloge, minuteur: those of the
 // logic analyser (analyseur.mjs).
+// The end of the file that the page shows: its last whole lines, in this many bytes.
+const FIN_OCTETS = 2048;
+function finDuFichier(page) {
+  const { taille } = page.lire();
+  const texte = new TextDecoder().decode(page.contenu(Math.max(0, taille - FIN_OCTETS)));
+  return taille > FIN_OCTETS ? texte.slice(texte.indexOf('\n') + 1) : texte;
+}
+
 export function creerSimulateur({
   creerWorker,
   journal,
@@ -68,6 +77,8 @@ export function creerSimulateur({
   let image = new Uint8Array((LARGEUR * HAUTEUR) / 2);
   let led = Object.freeze({ rouge: false, vert: false, bleu: false });
   let broches = Object.freeze({ entrees: [], analogiques: [], signaux: [] });
+  let stockage = null;
+  let versionStockage = -1;
 
   let etat = 'absent';
   let probleme = memoire
@@ -169,7 +180,12 @@ export function creerSimulateur({
       ecouter('message', ({ data }) => recevoir(data));
       ecouter('error', ({ message }) => casser(message));
       ecouter('messageerror', () => casser());
-      nouveau.postMessage({ type: 'preparer', tampon: memoire.tampon, base });
+      nouveau.postMessage({
+        type: 'preparer',
+        tampon: memoire.tampon,
+        stockage: memoire.stockage.tampon,
+        base,
+      });
       limiterChargement();
     } catch {
       echouerChargement();
@@ -309,6 +325,25 @@ export function creerSimulateur({
       };
       if (JSON.stringify(suite) !== JSON.stringify(broches)) broches = Object.freeze(suite);
       return broches;
+    },
+    // What the DAPLink chip keeps for the session: null while it is as on a prepared board
+    // (no file, the config zone of the start), else { nom ('TEMP.CSV', null before one is
+    // set), taille (bytes), fin (the text of its last lines), config (the text of the zone) }.
+    // The same object as long as nothing changed.
+    get stockage() {
+      const page = memoire?.stockage;
+      if (!page || page.version === versionStockage) return stockage;
+      versionStockage = page.version;
+      const { nom, taille, config } = page.lire();
+      const neuf = nom === null && taille === 0 && config === CONFIG_DE_DEPART;
+      stockage = neuf ? null : Object.freeze({ nom, taille, fin: finDuFichier(page), config });
+      return stockage;
+    },
+    // The bytes of the file of the USB drive.
+    contenuFichier: () => memoire?.stockage.contenu() ?? new Uint8Array(0),
+    // As deleting it from the USB drive.
+    effacerFichier() {
+      memoire?.stockage.effacerFichier();
     },
     // Grows at each change that abonner() tells: all the above but the image and the LED,
     // to look at once a frame; the settings; and analyse.

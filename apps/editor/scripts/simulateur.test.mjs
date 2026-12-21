@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { strToU8, zipSync } from 'fflate';
 import { loadMicroPython } from '../moteur/micropython.mjs';
 import { urlFichier } from './bibliotheques.mjs';
-import { METHODES_NON_SIMULEES, NON_SIMULES } from '../src/simulateur/nonSimules.mjs';
+import { NON_SIMULES } from '../src/simulateur/nonSimules.mjs';
 import {
   lireMoteur,
   nomSources,
@@ -27,10 +27,6 @@ const SOURCES = {
   '/lib/steami/buzzer.py':
     '"""Buzzer, with a\ntimer: one = it stops by itself.\n"""\nfrom pyb import Timer\n\n\ndef no_tone() -> None:\n    pass\n\n\n' +
     'def tone(frequency: float, duration_ms: int = 0) -> None:\n    pass\n',
-  '/lib/steami/board.py': `class _Board(object):
-${Object.keys(METHODES_NON_SIMULEES)
-  .map((nom) => `    def ${nom}(self):\n        pass\n`)
-  .join('')}    def begin(self):\n        self.config()\n`,
   '/lib/steami/led.py': 'class Led:\n    pass\n',
   '/lib/steami_screen/gc9a01.py': `import micropython\n\n\n${VIPER}`,
   '/lib/gc9a01/device.py': `import micropython\n\n\n${VIPER}\n\nclass GC9A01(object):\n    def show_rows(self, y: int, h: int) -> None:\n        pass\n`,

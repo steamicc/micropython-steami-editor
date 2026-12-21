@@ -15,12 +15,14 @@ import { creerBme280 } from './puces/bme280.mjs';
 import { creerBq27441 } from './puces/bq27441.mjs';
 import { creerConsommation } from './puces/consommation.mjs';
 import { creerBus } from './puces/bus.mjs';
+import { creerDaplink } from './puces/daplink.mjs';
 import { creerIsm330dl } from './puces/ism330dl.mjs';
 import { creerLis2mdl } from './puces/lis2mdl.mjs';
 import { creerMcp23009e } from './puces/mcp23009e.mjs';
 import { creerMicro } from './puces/micro.mjs';
 import { creerMouvement } from './puces/mouvement.mjs';
 import { creerVl53l1x, DISTANCE_MAX } from './puces/vl53l1x.mjs';
+import { coteCarte, creerStockage } from './stockage.mjs';
 
 // machine.Pin
 const SORTIE = 1;
@@ -68,7 +70,9 @@ const PAS_RAPPEL_MS = 10;
 // slower than its period leaves time to the program, as the full queue of the board does.
 const RATTRAPAGE_MS = 50;
 
-export function creerCarte({ memoire, horloge }) {
+// stockage: the tampon of creerStockage(), kept from one program to the next; a new one by
+// default.
+export function creerCarte({ memoire, horloge, stockage = creerStockage().tampon }) {
   const origine = horloge();
   const tenus = memoire.demarrer();
   const reel = () => horloge() - origine;
@@ -263,6 +267,7 @@ export function creerCarte({ memoire, horloge }) {
         consommation: consommation.courant(),
       }),
     }),
+    0x3b: creerDaplink({ stockage: coteCarte(stockage), maintenant: reel }),
   });
   const externes = creerBus();
   const micro = creerMicro({

@@ -14,12 +14,7 @@ import { noeuds } from '../src/reference/programme.mjs';
 import { analyserTexte } from '../src/reference/portee.mjs';
 import { charger, lancerDansWorker } from '../src/simulateur/banc.mjs';
 import { jouer } from './scenario.mjs';
-import {
-  METHODES_NON_SIMULEES,
-  NON_SIMULES,
-  moduleNonSimule,
-  nomNonSimule,
-} from '../src/simulateur/nonSimules.mjs';
+import { NON_SIMULES, moduleNonSimule, nomNonSimule } from '../src/simulateur/nonSimules.mjs';
 
 const PUBLIC = new URL('../public/', import.meta.url);
 const SCENARIOS = new URL('../scenarios/', import.meta.url);
@@ -39,11 +34,10 @@ const ECHECS_ATTENDUS = {
 
 // The name of what is missing behind a dotted name, or null.
 function manquante(chemin, machine) {
-  const [module, nom, membre] = chemin.split('.');
+  const [module, nom] = chemin.split('.');
   if (module === 'machine') return machine.includes(nom) ? nom : null;
   if (module === 'steami') {
-    if (NON_SIMULES.includes(nom)) return nom;
-    return nom === 'Steami' ? (METHODES_NON_SIMULEES[membre] ?? null) : null;
+    return NON_SIMULES.includes(nom) ? nom : null;
   }
   return moduleNonSimule(module);
 }

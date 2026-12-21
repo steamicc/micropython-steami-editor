@@ -64,7 +64,7 @@ function ecrireProjet(FS, fichiers) {
 // acknowledge it (accuser() of memoire.mjs).
 // An engine runs one program only: its files, its modules and its messages said once
 // do not reach the next one.
-export async function creerMoteur({ memoire, charger, sortie }) {
+export async function creerMoteur({ memoire, stockage, charger, sortie }) {
   const { loadMicroPython, fichiers: bibliotheque } = await charger();
   const paquets = creerPaquets({
     horloge: horlogeCommune,
@@ -179,7 +179,7 @@ export async function creerMoteur({ memoire, charger, sortie }) {
       execute = true;
       // Whatever happens, an end for the page, and the reason in the output.
       try {
-        carte = creerCarte({ memoire, horloge: horlogeCommune });
+        carte = creerCarte({ memoire, stockage, horloge: horlogeCommune });
         if (ecrireProjet(mp.FS, fichiers)) ecrireTexte(`${TEXTES.simulateurCodeMachine}\n`);
         mp.runPython('import _carte\n_carte.lancer()');
       } catch (err) {

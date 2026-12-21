@@ -18,7 +18,6 @@ import { dirname, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { unzipSync } from 'fflate';
 import {
-  METHODES_NON_SIMULEES,
   MODULES_NON_SIMULES,
   NON_SIMULES,
   PHRASE_SON,
@@ -94,7 +93,7 @@ const ligneDe = (source, nom) => new RegExp(`^    "${nom}": "(\\w+)",$`, 'm').ex
 // changed below. A name of the library that is in neither list stops the build.
 const NOMS_SIMULES = [
   ...['Steami', 'Release', 'Chip', 'Function', 'Status', 'Origin', 'Vector'],
-  ...['Pad', 'PAD_P24', 'PAD_P25', 'PAD_P28', 'PAD_P29'],
+  ...['Pad', 'PAD_P24', 'PAD_P25', 'PAD_P28', 'PAD_P29', 'UsbFile'],
   ...['Temperature', 'Humidity', 'Pressure', 'Buttons', 'Led', 'Screen', 'key_from_text'],
   ...[
     'Accelerometer',
@@ -149,24 +148,6 @@ function sansNonSimules(source, chemin) {
   }, source);
 }
 
-// The methods raise for the program only: the board reads its configuration by itself when
-// it starts, and goes on without it.
-function methodesNonSimulees(source, chemin) {
-  for (const nom of Object.keys(METHODES_NON_SIMULEES)) {
-    const ancre = `\n    def ${nom}(self)`;
-    remplacer(source, ancre, ancre, chemin);
-  }
-  const appel = 'self.config()';
-  if (!source.includes(appel)) throw new Error(`${chemin}: ${appel} not found`);
-  return `${source.replaceAll(appel, 'self._config_interne()')}
-from steami.${MODULE} import METHODES as _METHODES  # noqa: E402
-
-_Board._config_interne = _Board.config
-for _nom, _methode in _METHODES.items():
-    setattr(_Board, _nom, _methode)
-`;
-}
-
 // The modules of the program that raise: those of the list, those of the library that go
 // with them (jacdac_slider), and the modules of steami that hold a function of NON_SIMULES.
 function modulesNonSimules(fichiers) {
@@ -198,15 +179,6 @@ def non_simule(nom):
 
 MODULES = ${texte(modules)}
 
-
-def _refuser(nom):
-    def methode(self, *args, **kwargs):
-        raise non_simule(nom)
-
-    return methode
-
-
-METHODES = {nom: _refuser(quoi) for nom, quoi in ${texte(METHODES_NON_SIMULEES)}.items()}
 ${NON_SIMULES.map(
   (nom) => `
 
@@ -291,7 +263,6 @@ const TRANSFORMATIONS = {
   '/lib/steami_screen/gc9a01.py': sansViper,
   '/lib/gc9a01/device.py': ecranVersPage,
   [INIT]: sansNonSimules,
-  '/lib/steami/board.py': methodesNonSimulees,
   '/lib/steami/buzzer.py': sansSon,
   '/lib/asyncio/core.py': attenteAuRepos,
 };

@@ -37,8 +37,8 @@ test('the functions of steami and of machine are found, however they are named',
     manquantes('from steami import (\n    Led,  # a, b\n    Radio,\n)  # noqa: E402\n'),
     ['Radio'],
   );
-  assert.deepEqual(manquantes('from steami import UsbFile as U, Led\n'), ['UsbFile']);
-  assert.deepEqual(manquantes('import steami\nsteami.UsbFile()\n'), ['UsbFile']);
+  assert.deepEqual(manquantes('from steami import Radio as R, Led\n'), ['Radio']);
+  assert.deepEqual(manquantes('import steami\nsteami.Radio()\n'), ['Radio']);
   assert.deepEqual(manquantes('import machine as m\nm.UART(m.Pin("P0"))\n'), ['UART']);
   assert.deepEqual(manquantes('def f():\n    from machine import RTC, UART\n'), ['RTC', 'UART']);
 });
@@ -48,15 +48,8 @@ test('a name in a comment, a text or another object is not a use', () => {
 });
 
 test('a driver counts for the function that it gives', () => {
-  assert.deepEqual(manquantes('from daplink_flash import DaplinkFlash\n'), ['UsbFile']);
-  assert.deepEqual(manquantes('from steami import Steami\nSteami.daplink_flash().read()\n'), [
-    'UsbFile',
-  ]);
-  assert.deepEqual(manquantes('from daplink_bridge.const import X\nimport daplink_flash\n'), [
-    'UsbFile',
-    'config',
-  ]);
-  assert.deepEqual(manquantes('from steami import Steami as S\nconfig = S.config()\n'), ['config']);
+  assert.deepEqual(manquantes('from steami import Steami as S\nconfig = S.config()\n'), []);
+  assert.deepEqual(manquantes('from daplink_flash import DaplinkFlash\n'), []);
   assert.deepEqual(manquantes('from jacdac_slider import Slider\n'), ['jacdac']);
   assert.deepEqual(manquantes('import aioble, bluetooth\n'), ['bluetooth']);
 });

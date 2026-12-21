@@ -1064,10 +1064,8 @@ export const TEXTES = {
       Gyroscope: 'le gyroscope',
       Magnetometer: 'le magnétomètre',
       Compass: 'la boussole',
-      UsbFile: 'le fichier du volume USB',
       Microphone: 'le microphone',
       Radio: 'la radio',
-      config: 'la zone de configuration de la carte',
       bluetooth: 'le Bluetooth',
       jacdac: 'le bus Jacdac',
       stm: 'le module stm',
@@ -1131,6 +1129,14 @@ export const TEXTES = {
   simulateurTousCapteurs: 'Capteurs',
   // The pins of the edge connector that the program uses (src/simulateur/Reglages.jsx).
   simulateurBroches: 'Broches utilisées par ce programme',
+  simulateurFichierUsb: 'Fichier du disque USB',
+  simulateurFichierSansNom: 'Sans nom',
+  simulateurFichierTaille: (nom, octets) =>
+    `${nom} — ${octets.toLocaleString('fr-FR')} octet${octets > 1 ? 's' : ''}`,
+  simulateurTelecharger: { texte: 'Télécharger', nom: 'Télécharger le fichier du disque USB' },
+  simulateurEffacerFichier: { texte: 'Effacer', nom: 'Effacer le fichier du disque USB' },
+  simulateurZoneConfig: 'Zone de configuration',
+  simulateurZoneVide: '(vide)',
   simulateurTension: {
     nom: (broche) => `Tension de ${broche}`,
     valeur: (v) => `${v.toFixed(2).replace('.', ',')} V`,
