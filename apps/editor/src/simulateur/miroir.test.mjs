@@ -23,10 +23,36 @@ test('a page without isolation cannot follow the board', () => {
   }
 });
 
-test('an engine not ready yet follows the next run', () => {
+test('an engine never loaded yet follows the next run', () => {
   for (const etatSimulateur of ['absent', 'chargement']) {
     assert.equal(etatMiroir({ actif: true, isolation: 'ok', etatSimulateur }), 'chargement');
   }
+});
+
+test('the reload after a run follows the board: the run waits for it', () => {
+  assert.equal(
+    etatMiroir({ actif: true, isolation: 'ok', etatSimulateur: 'chargement', dejaCharge: true }),
+    'suit',
+  );
+});
+
+test('a failed loading is told, loaded before or not', () => {
+  for (const dejaCharge of [false, true]) {
+    assert.equal(
+      etatMiroir({
+        actif: true,
+        isolation: 'ok',
+        etatSimulateur: 'absent',
+        dejaCharge,
+        echec: true,
+      }),
+      'echec',
+    );
+  }
+  assert.equal(
+    etatMiroir({ actif: true, isolation: 'cadre', etatSimulateur: 'absent', echec: true }),
+    'indisponible',
+  );
 });
 
 test('a ready engine, or one that runs, follows the board', () => {

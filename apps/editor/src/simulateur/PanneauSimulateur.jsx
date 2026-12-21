@@ -29,6 +29,7 @@ const MIROIR = {
   suit: TEXTES.miroirLegende,
   chargement: TEXTES.miroirChargement,
   indisponible: TEXTES.miroirIndisponible,
+  echec: TEXTES.simulateurEchec,
 };
 
 export function PanneauSimulateur({

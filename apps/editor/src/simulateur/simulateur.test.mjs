@@ -569,3 +569,27 @@ test('without isolation, no capture', () => {
   b.simulateur.capturer(CAPTURE);
   assert.equal(b.simulateur.analyse.enCours, false);
 });
+
+// For the mirror (miroir.mjs): an engine already loaded once in the page is reloaded after
+// each program; a loading that failed, even unasked for, is known.
+test('what the page knows of the loadings: once ready, and a failure', () => {
+  const b = banc();
+  assert.equal(b.simulateur.dejaCharge, false);
+  assert.equal(b.simulateur.echecChargement, false);
+  b.simulateur.preparer();
+  assert.equal(b.simulateur.dejaCharge, false);
+  b.worker.envoyer('echec', { message: 'HTTP 404' });
+  assert.equal(b.simulateur.echecChargement, true);
+  assert.equal(b.simulateur.probleme, null);
+  b.simulateur.preparer();
+  assert.equal(b.simulateur.echecChargement, false);
+  b.worker.envoyer('pret');
+  assert.equal(b.simulateur.dejaCharge, true);
+  b.simulateur.executer(projet('a'));
+  b.worker.envoyer('fin', { raison: 'normale' });
+  assert.equal(b.simulateur.etat, 'chargement');
+  assert.equal(b.simulateur.dejaCharge, true);
+  b.worker.casser('error', 'offline');
+  assert.equal(b.simulateur.echecChargement, true);
+  assert.equal(b.simulateur.dejaCharge, true);
+});

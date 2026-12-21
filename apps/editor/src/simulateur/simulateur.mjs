@@ -78,6 +78,8 @@ export function creerSimulateur({
   let demande = null; // the project to run once the engine is ready
   let fin = null;
   let traceback = null;
+  let dejaCharge = false; // an engine was ready once in this page
+  let echecChargement = false; // the last loading failed, asked for or not
   let lancement = null;
 
   let recus = []; // output not yet given to the console
@@ -144,6 +146,7 @@ export function creerSimulateur({
   function echouerChargement() {
     quitterWorker();
     etat = 'absent';
+    echecChargement = true;
     if (demande) {
       probleme = Object.freeze({ cause: 'chargement', message: TEXTES.simulateurEchec });
     }
@@ -154,6 +157,7 @@ export function creerSimulateur({
     quitterWorker();
     probleme = null;
     etat = 'chargement';
+    echecChargement = false;
     memoire.renouveler();
     try {
       const nouveau = creerWorker();
@@ -197,6 +201,7 @@ export function creerSimulateur({
       case 'pret':
         clearTimeout(limite);
         etat = 'pret';
+        dejaCharge = true;
         if (demande) lancer();
         publier();
         break;
@@ -253,6 +258,15 @@ export function creerSimulateur({
     // without a word. null when nothing is wrong.
     get probleme() {
       return probleme;
+    },
+    // An engine was ready once in this page: the next ones are reloads after a program.
+    get dejaCharge() {
+      return dejaCharge;
+    },
+    // The last loading failed, even one that nobody asked for (told by probleme only
+    // for a run); the next loading forgets it.
+    get echecChargement() {
+      return echecChargement;
     },
     // A program runs, or will as soon as the engine is ready.
     get arretPossible() {

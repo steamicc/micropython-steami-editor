@@ -9,13 +9,24 @@ export const miroirActif = ({ presentation, cible, connectee }) =>
   Boolean(presentation && cible === 'carte' && connectee);
 
 // What the mirror can do now, null when it is not active: 'suit' (the next run goes to
-// the simulator too), 'chargement' (its engine is not ready: the board runs alone) or
+// the simulator too; during the reload that follows a program it waits for the engine,
+// the board does not), 'chargement' (its engine was never loaded yet: the board runs
+// alone), 'echec' (its loading failed: the board runs alone, the next run tries again) or
 // 'indisponible' (no simulator in this page). isolation: that of the page;
-// etatSimulateur: simulateur.etat ('absent', 'chargement', 'pret' or 'execution').
-export function etatMiroir({ actif, isolation, etatSimulateur }) {
+// etatSimulateur: simulateur.etat ('absent', 'chargement', 'pret' or 'execution');
+// dejaCharge, echec: simulateur.dejaCharge, simulateur.echecChargement.
+export function etatMiroir({
+  actif,
+  isolation,
+  etatSimulateur,
+  dejaCharge = false,
+  echec = false,
+}) {
   if (!actif) return null;
   if (isolation !== 'ok') return 'indisponible';
-  return etatSimulateur === 'pret' || etatSimulateur === 'execution' ? 'suit' : 'chargement';
+  if (etatSimulateur === 'pret' || etatSimulateur === 'execution') return 'suit';
+  if (echec) return 'echec';
+  return dejaCharge ? 'suit' : 'chargement';
 }
 
 const derniereLigne = (texte) =>
