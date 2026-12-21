@@ -10,6 +10,8 @@ function fauxBanc() {
   let image = new Uint8Array(4);
   let nouvelle = null;
   let fichier = '';
+  let pixels = new Array(24).fill(0);
+  const branches = [];
   const banc = {
     texte: '',
     messages: [],
@@ -22,6 +24,13 @@ function fauxBanc() {
       declencher: (action) => appuis.push(`!${action}`),
       lireLed: () => led,
       stockage: { contenu: () => new TextEncoder().encode(fichier) },
+      brancherJacdac: (cle, oui) => branches.push(`${oui ? '+' : '-'}${cle}`),
+      lireJacdac: () => ({
+        modules: [
+          { cle: 'Slider1', genre: 'Slider' },
+          { cle: 'RgbRing1', genre: 'RgbRing', anneau: { pixels, luminosite: 26 } },
+        ],
+      }),
       lireImage() {
         const lue = nouvelle;
         nouvelle = null;
@@ -30,6 +39,8 @@ function fauxBanc() {
     },
     ecrire: (texte) => (banc.texte += texte),
     ajouterAuFichier: (texte) => (fichier += texte),
+    branches,
+    colorer: (liste) => (pixels = liste),
     allumer: (couleurs) => (led = { rouge: false, vert: false, bleu: false, ...couleurs }),
     peindre(octet) {
       image = image.map(() => octet);
@@ -108,6 +119,28 @@ test('the file of the USB drive is waited for', async () => {
     await jouer(banc, [{ fichier: '1;', delai: 40 }]),
     /the file holds "t;v\\n0;21.50\\n"/,
   );
+});
+
+test('Jacdac modules are unplugged and plugged; the colour of the ring is waited for', async () => {
+  const banc = fauxBanc();
+  assert.equal(await jouer(banc, [{ debrancher: 'Slider1' }, { brancher: 'Slider1' }]), null);
+  assert.deepEqual(banc.branches, ['-Slider1', '+Slider1']);
+  plusTard(20, () => banc.colorer(new Array(8).fill([200, 0, 0]).flat()));
+  assert.equal(await jouer(banc, [{ anneau: 'rouge' }]), null);
+  banc.colorer([0, 0, 0, 0, 255, 0, ...new Array(18).fill(0)]);
+  assert.equal(await jouer(banc, [{ anneau: 'allumee' }]), null);
+  assert.equal(await jouer(banc, [{ anneau: ['eteinte', 'verte'] }]), null);
+  assert.match(await jouer(banc, [{ anneau: ['verte'], delai: 40 }]), /^step 1 /);
+  assert.match(
+    await jouer(banc, [{ anneau: ['verte', 'rouge', 'eteinte'], delai: 40 }]),
+    /^step 1 /,
+  );
+  assert.throws(() => cleDe({ anneau: ['allumee'] }), /anneau: /);
+  assert.match(
+    await jouer(banc, [{ anneau: 'verte', delai: 40 }]),
+    /^step 1 .*the ring shows eteinte,verte,eteinte,eteinte,eteinte,eteinte,eteinte,eteinte after 40 ms$/,
+  );
+  assert.throws(() => cleDe({ anneau: 'rose' }), /anneau: /);
 });
 
 test('a screen that stops changing is waited for', async () => {

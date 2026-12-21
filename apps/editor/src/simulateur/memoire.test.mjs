@@ -209,3 +209,60 @@ test('the pins of the edge connector that the program uses, until the next one',
   coteMoteur(page.tampon).demarrer();
   assert.deepEqual(vues(), { entrees: [], analogiques: [], signaux: [] });
 });
+
+test('the Jacdac modules: the engine says which, the page plugs, sets and reads them', () => {
+  const page = creerMemoire({ horloge: () => 5000 });
+  const moteur = coteMoteur(page.tampon);
+  assert.deepEqual(page.lireJacdac().modules, []);
+  moteur.demarrer();
+  moteur.jacdac(['Slider1', 'RgbRing1', 'KeycapButton1']);
+  assert.deepEqual(
+    page.lireJacdac().modules.map((m) => [m.cle, m.branche]),
+    [
+      ['KeycapButton1', true],
+      ['Slider1', true],
+      ['RgbRing1', true],
+    ],
+  );
+  page.regler('Slider1', 40);
+  page.brancherJacdac('Slider1', false);
+  assert.deepEqual(moteur.moduleJacdac('Slider1'), { branche: false, valeur: 40 });
+  page.regler('RotaryButton1', -3);
+  assert.equal(moteur.moduleJacdac('RotaryButton1').valeur, -3);
+  page.brancherJacdac('Slider1', true);
+  assert.equal(moteur.moduleJacdac('Slider1').branche, true);
+
+  const pixels = Uint8Array.from({ length: 24 }, (_, i) => i);
+  moteur.anneau('RgbRing1', pixels, 26);
+  moteur.identifier('Slider1', 7000);
+  const { modules } = page.lireJacdac();
+  assert.deepEqual(modules[2].anneau, { pixels: [...pixels], luminosite: 26 });
+  assert.equal(modules[1].identifie, true);
+  assert.equal(modules[0].identifie, false);
+  assert.equal(creerMemoire({ horloge: () => 8000 }).lireJacdac().modules.length, 0);
+
+  // Kept for the panel until the next program starts, which plugs all its modules again.
+  page.brancherJacdac('KeycapButton1', false);
+  page.renouveler();
+  const suivant = coteMoteur(page.tampon);
+  assert.equal(page.lireJacdac().modules.length, 3);
+  assert.equal(page.lireJacdac().modules[2].anneau.luminosite, 26);
+  suivant.demarrer();
+  assert.deepEqual(page.lireJacdac().modules, []);
+  suivant.jacdac(['KeycapButton1']);
+  assert.equal(suivant.moduleJacdac('KeycapButton1').branche, true);
+});
+
+test('the buttons of the Jacdac modules go through the queue of the buttons', () => {
+  const page = creerMemoire({ horloge: () => 1234 });
+  const moteur = coteMoteur(page.tampon);
+  moteur.demarrer();
+  page.appuyer('KeycapButton2');
+  page.relacher('KeycapButton2');
+  assert.deepEqual(moteur.changement(Infinity), {
+    bouton: 'KeycapButton2',
+    appuye: true,
+    temps: 1234,
+  });
+  assert.equal(moteur.changement(Infinity).appuye, false);
+});

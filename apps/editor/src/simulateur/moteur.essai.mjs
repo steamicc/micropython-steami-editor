@@ -205,7 +205,6 @@ test('a module or a driver that is not simulated says so, where the program asks
     'import bluetooth': 'bluetooth',
     'import aioble': 'bluetooth',
     'from pyb import Switch': 'Switch',
-    'from jacdac_slider import Slider': 'jacdac',
     'from steami.radio import Radio': 'Radio',
   };
   for (const [instruction, nom] of Object.entries(cas)) {

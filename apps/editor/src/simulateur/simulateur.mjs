@@ -79,6 +79,7 @@ export function creerSimulateur({
   let broches = Object.freeze({ entrees: [], analogiques: [], signaux: [] });
   let stockage = null;
   let versionStockage = -1;
+  let jacdac = Object.freeze({ modules: [] });
 
   let etat = 'absent';
   let probleme = memoire
@@ -338,6 +339,26 @@ export function creerSimulateur({
       const neuf = nom === null && taille === 0 && config === CONFIG_DE_DEPART;
       stockage = neuf ? null : Object.freeze({ nom, taille, fin: finDuFichier(page), config });
       return stockage;
+    },
+    // The Jacdac modules of the program (memoire.mjs, lireJacdac()): { modules: [{ cle, genre,
+    // nom, branche, identifie, anneau }] }, until the next program starts. The same object as
+    // long as nothing changed.
+    get jacdac() {
+      const lu = memoire?.lireJacdac();
+      if (lu && JSON.stringify(lu) !== JSON.stringify(jacdac)) jacdac = Object.freeze(lu);
+      return jacdac;
+    },
+    // cle: of a module ('Slider1'), plugged or not.
+    brancherJacdac(cle, branche) {
+      memoire?.brancherJacdac(cle, branche);
+      publier();
+    },
+    // The button of a Keycap Button or a Rotary Button: 'KeycapButton1'...
+    appuyerJacdac(cle) {
+      memoire?.appuyer(cle);
+    },
+    relacherJacdac(cle) {
+      memoire?.relacher(cle);
     },
     // The bytes of the file of the USB drive.
     contenuFichier: () => memoire?.stockage.contenu() ?? new Uint8Array(0),

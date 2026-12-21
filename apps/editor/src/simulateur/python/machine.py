@@ -25,7 +25,15 @@ class _NonSimule:
         self()
 
 
-UART = _NonSimule("UART")
+class _Memoire32(_NonSimule):
+    # Only the flag TC of USART1_ISR, which the jacdac library reads after a frame: the
+    # simulated line sends a frame at once.
+    def __getitem__(self, adresse):
+        if adresse == 0x4001381C:
+            return 0x40
+        self()
+
+
 RTC = _NonSimule("RTC")
 WDT = _NonSimule("WDT")
 I2S = _NonSimule("I2S")
@@ -34,7 +42,7 @@ bitstream = _NonSimule("bitstream")
 dht_readinto = _NonSimule("dht_readinto")
 mem8 = _NonSimule("mem8")
 mem16 = _NonSimule("mem16")
-mem32 = _NonSimule("mem32")
+mem32 = _Memoire32("mem32")
 
 # --- Arguments: the errors of the board ---
 
@@ -75,6 +83,7 @@ class Pin:
     PULL_DOWN = 2
     IRQ_RISING = 0x10110000
     IRQ_FALLING = 0x10210000
+    AF7_USART1 = 7
 
     board = _Noms()
     cpu = _Noms()
@@ -447,6 +456,115 @@ class SPI:
 
 class SoftSPI(SPI):
     def __init__(self, *args, **kwargs):
+        pass
+
+
+class UART:
+    # USART1 only, the line of the Jacdac connector (puces/jacdac.mjs): TX and RX share its
+    # data wire, so the board reads back what it writes, and the Jacdac modules answer.
+    def __init__(self, id, *args, **kwargs):
+        if id != 1:
+            from steami._simulateur import non_simule
+
+            raise non_simule("UART")
+        self.init(*args, **kwargs)
+
+    def init(
+        self,
+        baudrate=9600,
+        bits=8,
+        parity=None,
+        stop=1,
+        *,
+        timeout=0,
+        timeout_char=2,
+        rxbuf=64,
+        **kwargs
+    ):
+        self._debit = entier(baudrate)
+        if self._debit <= 0:
+            raise ValueError("baudrate too small")
+        self._timeout = entier(timeout)
+        # At least the time of a character, as the stm32 port.
+        self._timeout_char = max(entier(timeout_char), 13000 // self._debit + 1)
+        steami_sim.uart_ouvrir(self._debit, max(1, entier(rxbuf)))
+
+    def deinit(self):
+        steami_sim.uart_fermer()
+
+    def any(self):
+        synchroniser()
+        return steami_sim.uart_disponibles()
+
+    def _attendre(self, ms):
+        # Whether a byte is there within ms; the processor rests meanwhile.
+        fin = steami_sim.maintenant() + ms
+        while not self.any():
+            reste = fin - steami_sim.maintenant()
+            if reste <= 0:
+                return False
+            attendre(min(1, reste))
+        return True
+
+    def read(self, nbytes=None):
+        n = None if nbytes is None else entier(nbytes)
+        if n == 0:
+            return b""
+        if not self._attendre(self._timeout):
+            return None
+        recus = bytearray()
+        while n is None or len(recus) < n:
+            k = self.any()
+            if n is not None:
+                k = min(k, n - len(recus))
+            if k:
+                buf = bytearray(k)
+                steami_sim.uart_lire(addressof(buf), k)
+                recus.extend(buf)
+            elif not self._attendre(self._timeout_char):
+                break
+        return bytes(recus)
+
+    def readinto(self, buf, nbytes=None):
+        lus = self.read(len(buf) if nbytes is None else min(entier(nbytes), len(buf)))
+        if lus is None:
+            return None
+        buf[: len(lus)] = lus
+        return len(lus)
+
+    def readline(self):
+        if not self._attendre(self._timeout):
+            return None
+        ligne = bytearray()
+        while not ligne.endswith(b"\n"):
+            if not self.any() and not self._attendre(self._timeout_char):
+                break
+            buf = bytearray(1)
+            steami_sim.uart_lire(addressof(buf), 1)
+            ligne.extend(buf)
+        return bytes(ligne)
+
+    def write(self, buf):
+        buf = buf.encode() if isinstance(buf, str) else _octets(buf)
+        synchroniser()
+        if buf:
+            steami_sim.uart_ecrire(addressof(buf), len(buf))
+        # write() returns once the bytes are sent, as on the stm32 port.
+        duree_us = len(buf) * 10 * 1000000 // self._debit
+        if duree_us >= 1000:
+            attendre(duree_us / 1000)
+        elif duree_us:
+            steami_sim.patienter_us(duree_us)
+        return len(buf)
+
+    def sendbreak(self):
+        # The break of a Jacdac frame gives no byte here.
+        synchroniser()
+
+    def txdone(self):
+        return True
+
+    def flush(self):
         pass
 
 

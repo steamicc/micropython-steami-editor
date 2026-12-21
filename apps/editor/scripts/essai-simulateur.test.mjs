@@ -50,7 +50,7 @@ test('a name in a comment, a text or another object is not a use', () => {
 test('a driver counts for the function that it gives', () => {
   assert.deepEqual(manquantes('from steami import Steami as S\nconfig = S.config()\n'), []);
   assert.deepEqual(manquantes('from daplink_flash import DaplinkFlash\n'), []);
-  assert.deepEqual(manquantes('from jacdac_slider import Slider\n'), ['jacdac']);
+  assert.deepEqual(manquantes('from jacdac_slider import Slider\n'), []);
   assert.deepEqual(manquantes('import aioble, bluetooth\n'), ['bluetooth']);
 });
 

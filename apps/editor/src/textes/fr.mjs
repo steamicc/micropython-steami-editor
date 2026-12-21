@@ -1067,7 +1067,6 @@ export const TEXTES = {
       Microphone: 'le microphone',
       Radio: 'la radio',
       bluetooth: 'le Bluetooth',
-      jacdac: 'le bus Jacdac',
       stm: 'le module stm',
       dht: 'le module dht',
       onewire: 'le module onewire',
@@ -1137,6 +1136,35 @@ export const TEXTES = {
   simulateurEffacerFichier: { texte: 'Effacer', nom: 'Effacer le fichier du disque USB' },
   simulateurZoneConfig: 'Zone de configuration',
   simulateurZoneVide: '(vide)',
+  // The Jacdac modules of the program (src/simulateur/Reglages.jsx).
+  simulateurJacdac: {
+    titre: 'Modules Jacdac',
+    // The names of the products, as devices() of the library prints them.
+    produits: {
+      KeycapButton: 'Keycap Button',
+      RotaryButton: 'Rotary Button',
+      Slider: 'Slider',
+      LightSensor: 'Light Sensor',
+      MagnetSensor: 'Magnet Sensor',
+      RgbRing: 'RGB Ring',
+    },
+    debranche: (module) => `${module} (débranché)`,
+    appuyer: { texte: 'Appuyer', nom: (module) => `Appuyer sur ${module}` },
+    gauche: { texte: 'Tourner à gauche', nom: (module) => `Tourner ${module} à gauche` },
+    droite: { texte: 'Tourner à droite', nom: (module) => `Tourner ${module} à droite` },
+    crans: (n) => `Position : ${String(n).replace('-', '−')} cran${Math.abs(n) > 1 ? 's' : ''}`,
+    // The cursor of a module, by its kind.
+    curseurs: {
+      Slider: (module) => `${module} : position`,
+      LightSensor: (module) => `${module} : lumière`,
+      MagnetSensor: (module) => `${module} : force de l’aimant`,
+    },
+    pourcent: (v) => `${v} %`,
+    anneau: (module, luminosite) =>
+      `${module} : 8 LED, luminosité ${Math.round((luminosite * 100) / 255)} %`,
+    debrancher: { texte: 'Débrancher', nom: (module) => `Débrancher ${module}` },
+    brancher: { texte: 'Brancher', nom: (module) => `Brancher ${module}` },
+  },
   simulateurTension: {
     nom: (broche) => `Tension de ${broche}`,
     valeur: (v) => `${v.toFixed(2).replace('.', ',')} V`,

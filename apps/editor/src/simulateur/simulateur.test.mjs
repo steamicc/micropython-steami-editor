@@ -450,6 +450,40 @@ test('the storage: nothing to show on a prepared board, then the file and the zo
   });
 });
 
+test('the Jacdac modules of the program: plugged, set and pressed from the page', () => {
+  const b = banc();
+  assert.deepEqual(b.simulateur.jacdac, { modules: [] });
+  const { moteur } = b.demarrer();
+  moteur.demarrer();
+  moteur.jacdac(['KeycapButton1', 'Slider1']);
+  const { jacdac } = b.simulateur;
+  assert.deepEqual(
+    jacdac.modules.map((m) => [m.nom, m.branche]),
+    [
+      ['Keycap Button', true],
+      ['Slider', true],
+    ],
+  );
+  assert.equal(b.simulateur.jacdac, jacdac); // the same while nothing changes
+  let appels = 0;
+  b.simulateur.abonner(() => appels++);
+  b.simulateur.brancherJacdac('Slider1', false);
+  assert.equal(appels, 1);
+  assert.equal(moteur.moduleJacdac('Slider1').branche, false);
+  assert.equal(b.simulateur.jacdac.modules[1].branche, false);
+  b.simulateur.regler('Slider1', 70);
+  assert.equal(moteur.moduleJacdac('Slider1').valeur, 70);
+  b.simulateur.appuyerJacdac('KeycapButton1');
+  b.simulateur.relacherJacdac('KeycapButton1');
+  assert.deepEqual(
+    [moteur.changement(Infinity), moteur.changement(Infinity)].map((c) => [c.bouton, c.appuye]),
+    [
+      ['KeycapButton1', true],
+      ['KeycapButton1', false],
+    ],
+  );
+});
+
 test('buttons and settings reach the program, whenever they change', () => {
   const b = banc();
   let appels = 0;

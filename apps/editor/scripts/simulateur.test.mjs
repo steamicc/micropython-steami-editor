@@ -121,7 +121,8 @@ test('the modules that are not simulated follow the files of the library', () =>
     '/lib/steami/_simulateur.py'
   ];
   const modules = JSON.parse(/^MODULES = (.*)$/m.exec(module)[1]);
-  assert.equal(modules.jacdac_moteur, 'jacdac');
+  // The Jacdac modules are simulated, behind the real library.
+  assert.ok(!('jacdac_moteur' in modules) && !('jacdac' in modules));
   assert.equal(modules['steami.radio'], 'Radio');
   assert.equal(modules.bluetooth, 'bluetooth');
   assert.ok(!('steami' in modules) && !('steami.led' in modules) && !('gc9a01' in modules));
