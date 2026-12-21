@@ -3784,8 +3784,26 @@ h2.section-titre {
   font-size: calc(13px * var(--barre));
 }
 
-/* Narrower: the way out (Présentation) and the layout buttons stay on screen. A smaller
-   bar and its buttons, Envoyer with its icon and its tooltip; then a second row. */
+/* Whatever the width and the font, no button of the bar off screen (Présentation is the
+   way out): a second row rather than that. The name and the state of the board start from
+   their smallest width, so that a row breaks only when even these do not fit; then they
+   grow up to their text. */
+[data-presentation] .bandeau-editeur {
+  flex-wrap: wrap;
+}
+
+[data-presentation] .bandeau-editeur > .projet {
+  flex: 1 1 90px;
+  max-width: max-content;
+}
+
+[data-presentation] .bandeau-editeur > .etat-carte {
+  flex: 1 1 26px;
+  max-width: max-content;
+}
+
+/* Narrower: a smaller bar and its buttons, Envoyer with its icon and its tooltip, so that
+   it keeps one row in most cases. */
 @media (max-width: 1199px) {
   [data-presentation] {
     --barre: 1.25;
@@ -3797,12 +3815,6 @@ h2.section-titre {
 
   [data-presentation] .bouton-envoyer span {
     display: none;
-  }
-}
-
-@media (max-width: 1023px) {
-  [data-presentation] .bandeau-editeur {
-    flex-wrap: wrap;
   }
 }
 
@@ -3825,17 +3837,22 @@ h2.section-titre {
 }
 
 /* At these sizes a name, a cursor and a value do not share one row, on the right as
-   at the bottom: the name and the value above a cursor as wide as the panel. */
+   at the bottom: the name and the value above a cursor as wide as the panel; the value
+   on a row of its own when the name leaves it no room (whatever the font). */
 [data-presentation] .simu-reglage {
-  grid-template: 'nom valeur' auto 'curseur curseur' var(--cible) / minmax(0, 1fr) auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
   column-gap: 0.5em;
   padding-top: 6px;
 }
 
-@container (max-width: 340px) {
-  [data-presentation] .simu-corps-bas .simu-reglage {
-    grid-template: 'nom' auto 'valeur' auto 'curseur' var(--cible) / minmax(0, 1fr);
-  }
+[data-presentation] .simu-valeur {
+  margin-left: auto;
+}
+
+[data-presentation] .simu-reglage input {
+  flex: 1 0 100%;
 }
 
 /* Titles of the sensors, up to twice their size: larger, they take two lines of a

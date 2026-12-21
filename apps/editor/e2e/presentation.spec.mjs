@@ -271,6 +271,12 @@ test('1024 x 720 at 3: the Présentation button is whole on screen', async ({ pa
   await echelleTrois(page);
   await entier(page, bouton(page, TEXTES.presentation), 1024);
   await entier(page, bouton(page, TEXTES.panneauSimulateur), 1024);
+  // A wider font (DejaVu Sans on many classroom Linux PCs): the bar takes a second row
+  // rather than push a button off screen. Spacing the letters stands for it, whatever
+  // fonts the machine has.
+  await page.addStyleTag({ content: '.bandeau-editeur * { letter-spacing: 2px; }' });
+  await entier(page, bouton(page, TEXTES.presentation), 1024);
+  await entier(page, bouton(page, TEXTES.panneauSimulateur), 1024);
 });
 
 // Screenshots for a look by eye, written only when CAPTURES_PRESENTATION names a folder
