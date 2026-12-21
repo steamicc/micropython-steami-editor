@@ -109,13 +109,26 @@ export function Disposition({
   // defaultSize counts only when the panel comes.
   const panneauBas = usePanelRef();
   // A new mode also gives it its height back: a percentage kept across the taller or
-  // shorter header would not be the same height.
+  // shorter header would not be the same height. A mode seen before in this visit gets
+  // the share it had when it was left (the header is the same again): its default in
+  // pixels became a share once the page was drawn, and the page may have changed height
+  // since (the notice closed), so the default would not be the height of before.
   const nomVu = useRef({ nomBas, presentation, echelle });
+  const basDesModes = useRef(new Map());
   useEffect(() => {
     const vu = nomVu.current;
     if (vu.nomBas === nomBas && vu.presentation === presentation && vu.echelle === echelle) return;
     nomVu.current = { nomBas, presentation, echelle };
-    panneauBas.current?.resize(hauteurBas);
+    const panneau = panneauBas.current;
+    if (!panneau) return;
+    let hauteur = hauteurBas;
+    if (vu.presentation !== presentation) {
+      // Not resized yet: still the share of the mode left.
+      basDesModes.current.set(`${vu.presentation} ${vu.nomBas}`, panneau.getSize().asPercentage);
+      const avant = basDesModes.current.get(`${presentation} ${nomBas}`);
+      if (avant !== undefined) hauteur = `${avant}%`;
+    }
+    panneau.resize(hauteur);
   }, [nomBas, presentation, echelle, hauteurBas, panneauBas]);
 
   // The widths of the mode entered. The group keeps one layout per set of panels, whatever

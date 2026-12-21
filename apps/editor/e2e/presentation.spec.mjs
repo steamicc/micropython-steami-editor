@@ -130,6 +130,33 @@ test('1000 px: the simulator is a tab at the bottom, the console shows 4 lines',
   await entier(page, bouton(page, TEXTES.presentation), 1000);
 });
 
+// The console at its default height is a share of the page, set once the page is drawn:
+// when the height above it changes afterwards (here the notice closed; in CI, the page
+// settling), it is no longer its default in pixels. Leaving the mode gives it back as it
+// was, not at its default.
+test('1280 px: the console comes back with the height it had before', async ({ page }) => {
+  await ouvrir(page, 1280);
+  await page.getByRole('button', { name: TEXTES.conseilFermer, exact: true }).click();
+  await expect(page.getByRole('button', { name: TEXTES.conseilFermer, exact: true })).toHaveCount(
+    0,
+  );
+  const avant = await boites(page);
+  expect(avant.bas[3]).not.toBe(250);
+  await bouton(page, TEXTES.presentation).click();
+  await expect.poll(() => police(page)).toBe('27px');
+  await bouton(page, TEXTES.presentation).click();
+  await expect.poll(() => police(page)).toBe('13.5px');
+  await expect.poll(() => boites(page)).toEqual(avant);
+  // And the same for the mode itself, entered again.
+  await bouton(page, TEXTES.presentation).click();
+  await expect.poll(() => police(page)).toBe('27px');
+  const enPresentation = await boites(page);
+  await bouton(page, TEXTES.presentation).click();
+  await expect.poll(() => boites(page)).toEqual(avant);
+  await bouton(page, TEXTES.presentation).click();
+  await expect.poll(() => boites(page)).toEqual(enPresentation);
+});
+
 // The sizes of one mode never leak into the other: the panels are laid out again from
 // the sizes of the mode entered. The group keeps one layout per set of panels, so each
 // case starts from a reload, where the set is seen first in the other mode.
