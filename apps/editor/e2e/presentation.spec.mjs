@@ -56,11 +56,48 @@ async function entier(page, element, largeur, hauteur = 720) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(largeur);
 }
 
+// The fonts of the page (Inter, font-display: swap) held back 1.5 s, as on a slow
+// network: until then a fallback font draws the header, taller here (a wide font wraps
+// the notice).
+async function retarderPolices(page) {
+  await page.route('**/assets/inter-*', async (route) => {
+    await new Promise((fin) => setTimeout(fin, 1500));
+    await route.continue();
+  });
+  await page.addInitScript(() => {
+    document.addEventListener('DOMContentLoaded', () => {
+      const style = document.createElement('style');
+      style.textContent = ":root { --police: 'Inter', monospace; }";
+      document.head.append(style);
+    });
+  });
+}
+
+// The page laid out for good: its fonts there (Inter comes after the first layout and
+// changes the height of the header, #303), and its panels the same from one look to the
+// next. A layout read before would not be the one of the page.
+async function posee(page) {
+  await page.evaluate(() => document.fonts.ready);
+  let derniere = null;
+  await expect
+    .poll(
+      async () => {
+        const vue = JSON.stringify(await boites(page));
+        const meme = vue === derniere;
+        derniere = vue;
+        return meme;
+      },
+      { intervals: [100] },
+    )
+    .toBe(true);
+}
+
 async function ouvrir(page, width, height = 720) {
   await page.setViewportSize({ width, height });
   await installerFausseCarte(page);
   await page.goto('/');
   await expect(page.locator('.editeur-projet .onglet-code').first()).toBeAttached();
+  await posee(page);
 }
 
 test('1280 px: the mode, its scale, its memory and the way out', async ({ page }, testInfo) => {
@@ -135,17 +172,7 @@ test('1000 px: the simulator is a tab at the bottom, the console shows 4 lines',
 // console at its default height must still be its default in pixels once they are there,
 // or leaving the mode after a reload would not give it back (in CI: 252 px, then 250).
 test('1280 px: the console has its default height once the fonts are there', async ({ page }) => {
-  await page.route('**/assets/inter-*', async (route) => {
-    await new Promise((fin) => setTimeout(fin, 1500));
-    await route.continue();
-  });
-  await page.addInitScript(() => {
-    document.addEventListener('DOMContentLoaded', () => {
-      const style = document.createElement('style');
-      style.textContent = ":root { --police: 'Inter', monospace; }";
-      document.head.append(style);
-    });
-  });
+  await retarderPolices(page);
   await ouvrir(page, 1280);
   await page.evaluate(() => document.fonts.ready);
   await expect.poll(async () => (await boites(page)).bas[3]).toBe(250);
@@ -191,9 +218,11 @@ test('1280 px: the console comes back with the height it had before', async ({ p
 // case starts from a reload, where the set is seen first in the other mode.
 const droite = async (page) => (await boites(page)).droite[2];
 
+// The fonts held back: the layout of before is read once they are there (#303).
 test('1280 px: the left panel shown while presenting leaves the layout of before', async ({
   page,
 }) => {
+  await retarderPolices(page);
   await ouvrir(page, 1280);
   const avant = await boites(page);
   await bouton(page, TEXTES.presentation).click();
