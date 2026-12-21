@@ -51,7 +51,7 @@ import { useReference } from './reference/useReference.js';
 import { ChoixCible } from './simulateur/ChoixCible.jsx';
 import { etatIsolation } from './simulateur/isolation.mjs';
 import { MessagesSimulateur } from './simulateur/MessagesSimulateur.jsx';
-import { etatMiroir, miroirActif, texteArret } from './simulateur/miroir.mjs';
+import { etatMiroir, miroirActif, texteArret, vueMiroir } from './simulateur/miroir.mjs';
 import { PanneauSimulateur } from './simulateur/PanneauSimulateur.jsx';
 import { donneesComptees } from './simulateur/reseau.mjs';
 import { useApresOuverture } from './simulateur/useApresOuverture.js';
@@ -195,6 +195,8 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
   // Aimed at the board while presenting: what the simulator runs must be what the board
   // runs, not a program started under the target Simulateur.
   const surCarteEnPresentation = presentation.actif && cible === 'carte';
+  // Arrêter acts on the run of the mirror too, as long as it is aimed at the board.
+  const arreteMiroir = surCarteEnPresentation && parMiroir;
   useEffect(() => {
     if (surCarteEnPresentation && !parMiroir) simulateur.arreter();
   }, [surCarteEnPresentation, parMiroir, simulateur]);
@@ -642,11 +644,12 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
   // simulator. The console stays that of the board. An engine not ready yet follows the
   // next run.
   function suivreCarte(aLancer) {
-    if (suitCarte === 'suit') {
-      // During the reload after a program, the run waits for the engine (executer).
+    // During the reload after a program, the run waits for the engine (executer); after
+    // a failed loading, it loads it again, and a new failure is told again.
+    if (suitCarte === 'suit' || suitCarte === 'echec') {
       simulateur.executer(aLancer);
       setLancementMiroir(simulateur.lancement);
-    } else if (suitCarte === 'chargement' || suitCarte === 'echec') simulateur.preparer();
+    } else if (suitCarte === 'chargement') simulateur.preparer();
   }
 
   // The last one run in the simulator, for « Réessayer ».
@@ -672,10 +675,10 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
     : {
         absent,
         essayer: boutons.essayer,
-        // In mirror, the simulator may go on after the board.
-        arreter: boutons.arreter || (miroir && simulateur.arretPossible),
+        // The run of the mirror may go on after the board, even unplugged.
+        arreter: boutons.arreter || (arreteMiroir && simulateur.arretPossible),
         onEssayer: () => essayerSurCarte(projet),
-        onArreter: miroir
+        onArreter: arreteMiroir
           ? () => {
               liaison.arreter();
               simulateur.arreter();
@@ -750,7 +753,7 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
   const panneauSimulateur = (enBas) => (
     <PanneauSimulateur
       simulateur={simulateur}
-      miroir={suitCarte}
+      miroir={vueMiroir({ etat: suitCarte, carteTourne: programme, parMiroir })}
       arret={arretMiroir}
       enBas={enBas}
       avecPhoto={apresOuverture}

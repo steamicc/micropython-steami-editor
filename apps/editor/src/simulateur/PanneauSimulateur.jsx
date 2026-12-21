@@ -23,11 +23,12 @@ function useMilieu() {
 // of the bottom panel (enBas), which has its own title. avecPhoto: the page is open, the
 // photo can be loaded. utilises, ouvert, onOuvrir: see Reglages; utilises is undefined
 // until the program has been read. What it shows lives above the layout.
-// miroir: what the simulator does while presenting (etatMiroir, miroir.mjs), null out of
+// miroir: what the simulator does while presenting (vueMiroir, miroir.mjs), null out of
 // the mirror; arret: the line that tells an error of the simulator alone, or null.
 const MIROIR = {
   suit: TEXTES.miroirLegende,
   chargement: TEXTES.miroirChargement,
+  prochain: TEXTES.miroirProchain,
   indisponible: TEXTES.miroirIndisponible,
   echec: TEXTES.simulateurEchec,
 };
@@ -58,10 +59,14 @@ export function PanneauSimulateur({
           <CarteSimulee simulateur={simulateur} avecPhoto={avecPhoto} actif={!absent} />
         </div>
         <div className="simu-reglages">
-          {/* Not to be taken for the board. */}
-          {miroir && <p className="simu-miroir">{MIROIR[miroir]}</p>}
+          {/* Not to be taken for the board. Without a simulator, one message: why. */}
+          {miroir && (
+            <p className="simu-miroir">
+              {miroir === 'indisponible' && absent ? `${MIROIR[miroir]} ${absent}` : MIROIR[miroir]}
+            </p>
+          )}
           {miroir && <MessagesSimulateur simulateur={simulateur} arret={arret} />}
-          {absent && <p>{absent}</p>}
+          {absent && miroir !== 'indisponible' && <p>{absent}</p>}
           {!absent && utilises !== undefined && (
             <Reglages
               simulateur={simulateur}

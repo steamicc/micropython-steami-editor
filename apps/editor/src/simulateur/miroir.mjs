@@ -45,3 +45,10 @@ export function texteArret({ traceback, sortie }) {
     ? TEXTES.miroirArret(ligne.slice(dejaDit.length))
     : TEXTES.miroirArret(ligne);
 }
+
+// What the panel of the simulator says of the mirror: etatMiroir, except 'prochain' when
+// the board runs a program that the simulator did not get (its engine was loading):
+// it follows the next run. carteTourne: a program runs on the board; parMiroir: what the
+// simulator runs, or ran last, was started by the mirror.
+export const vueMiroir = ({ etat, carteTourne, parMiroir }) =>
+  etat === 'suit' && carteTourne && !parMiroir ? 'prochain' : etat;

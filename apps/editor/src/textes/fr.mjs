@@ -1090,6 +1090,7 @@ export const TEXTES = {
   miroirLegende: 'Simulateur : le même programme, piloté ici',
   miroirIndisponible: 'Le simulateur ne peut pas suivre la carte dans ce navigateur.',
   miroirChargement: 'Le simulateur se prépare : il suivra le prochain essai.',
+  miroirProchain: 'Le simulateur suivra le prochain essai.',
   // message: the error that stopped the simulator alone.
   miroirArret: (message) => `Le simulateur s’est arrêté : ${message}`,
 

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { TEXTES } from '../textes/fr.mjs';
-import { etatMiroir, miroirActif, texteArret } from './miroir.mjs';
+import { etatMiroir, miroirActif, texteArret, vueMiroir } from './miroir.mjs';
 
 test('the mirror runs only while presenting, aimed at a connected board', () => {
   assert.equal(miroirActif({ presentation: true, cible: 'carte', connectee: true }), true);
@@ -80,4 +80,14 @@ test('without a word of the engine, the last line of its output', () => {
     texteArret({ traceback: null, sortie: 'avant\nperdu\n\n' }),
     TEXTES.miroirArret('perdu'),
   );
+});
+
+test('the legend only over a run that the mirror started', () => {
+  assert.equal(vueMiroir({ etat: 'suit', carteTourne: true, parMiroir: true }), 'suit');
+  assert.equal(vueMiroir({ etat: 'suit', carteTourne: false, parMiroir: false }), 'suit');
+  // The board runs what the simulator did not get (its engine was loading).
+  assert.equal(vueMiroir({ etat: 'suit', carteTourne: true, parMiroir: false }), 'prochain');
+  for (const etat of ['chargement', 'echec', 'indisponible', null]) {
+    assert.equal(vueMiroir({ etat, carteTourne: true, parMiroir: false }), etat);
+  }
 });
