@@ -159,6 +159,8 @@ export const TEXTES = {
     'MicroPython ne répond pas sur cette carte : appuyer sur son bouton Reset, puis réessayer. S’il n’est pas installé, cliquer sur « Essayer » : l’installation sera proposée.',
   boucle:
     'Le programme redémarre en boucle : main.py se termine par sys.exit() ou une instruction équivalente. Retirer cette ligne, puis envoyer de nouveau.',
+  boucleReset:
+    'Le programme redémarre la carte en boucle : main.py appelle machine.reset() ou une instruction équivalente. « Arrêter » l’interrompt ; retirer ensuite cette ligne, puis envoyer de nouveau.',
   repriseEnCours:
     'Le programme de la carte redémarre en boucle : tentative pour l’interrompre, 30 secondes au plus. « Arrêter » annule.',
   repriseAnnulee:

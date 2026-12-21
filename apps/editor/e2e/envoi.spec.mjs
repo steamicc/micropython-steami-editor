@@ -691,6 +691,39 @@ test.describe('a main.py that ends with sys.exit()', () => {
   });
 });
 
+// main.py resets the core: the board loops, and prints nothing between two turns.
+test.describe('a main.py that resets the board with machine.reset()', () => {
+  const BOUCLE = "import machine\nprint('tour')\nmachine.reset()";
+
+  test('sent: the loop is told, Arrêter ends it, then the console answers', async ({ page }) => {
+    await ouvrir(page, { fichiers: { 'notes.txt': 'n' } });
+    await ecrire(page, BOUCLE);
+    await envoyer(page);
+    await expect(messages(page)).toContainText(TEXTES.boucleReset, { timeout: 15_000 });
+    await expect(messages(page)).not.toContainText(TEXTES.resetDetecte);
+    await expect(pastille(page)).toHaveText('Carte connectée');
+    await bouton(page, 'Arrêter').click();
+    await expect(messages(page)).toContainText('Programme arrêté.', { timeout: 30_000 });
+    await expect(messages(page)).not.toContainText(TEXTES.boucleReset);
+    await saisie(page).fill('1+1');
+    await saisie(page).press('Enter');
+    await expect(sortie(page)).toContainText('2\n', { useInnerText: false });
+    // Its files stay; MicroPython is not installed again.
+    expect(await flash(page)).toEqual({ 'notes.txt': 'n', 'main.py': BOUCLE });
+    expect((await journal(page)).flashs).toEqual([]);
+  });
+
+  test('a board already in this loop: Essayer takes it back, then runs', async ({ page }) => {
+    await ouvrir(page, { autonome: true, fichiers: { 'main.py': BOUCLE } });
+    await ecrire(page, "print('essai')");
+    await bouton(page, 'Essayer').click();
+    await expect(messages(page)).toContainText('Programme terminé.', { timeout: 30_000 });
+    await expect(sortie(page)).toHaveText('essai\n', { useInnerText: false });
+    expect(await flash(page)).toEqual({ 'main.py': BOUCLE });
+    expect((await journal(page)).flashs).toEqual([]);
+  });
+});
+
 test.describe('typing in the console', () => {
   async function connecter(page, options) {
     await ouvrir(page, options);
