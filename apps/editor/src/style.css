@@ -3515,6 +3515,11 @@ h2.section-titre {
   border-radius: 50%;
 }
 
+/* The screen again, at its own size: only while presenting. */
+.simu-loupe {
+  display: none;
+}
+
 .simu-led {
   --lumiere: transparent;
   --coeur: transparent;
@@ -3873,6 +3878,54 @@ h2.section-titre {
   line-height: calc(18px * var(--echelle));
 }
 
+/* The help of the line typed is for the teacher: the font of the page, at a size that
+   keeps it on its line, without a scrollbar. */
+[data-presentation] .saisie-champ::placeholder {
+  font-family: var(--police);
+  font-size: 16px;
+}
+
+/* The state of the board, as its dot: its text, cut at these sizes, stays for screen
+   readers, and in the panel the pill opens. */
+[data-presentation] .bandeau > .etat-carte {
+  flex: none;
+  min-width: 0;
+}
+
+[data-presentation] .etat-carte-texte {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* The board as small as its buttons allow, and next to it its screen at its own size
+   (240 px), larger than the photo would show it: what the program draws, read from the
+   back of the room. The sensors keep the height left. */
+[data-presentation] .simu-corps:not(.simu-corps-bas) .simu-vue {
+  --ecran: min(240px, 100cqw - var(--carte-min) - 40px);
+  flex: 0 1 calc(var(--carte-min) / (var(--rapport)) + 24px);
+  grid-auto-flow: column;
+  align-content: safe center;
+  gap: 16px;
+}
+
+[data-presentation] .simu-corps:not(.simu-corps-bas) .simu-carte {
+  width: max(var(--carte-min), min(100cqw - var(--ecran) - 40px, (100cqh - 16px) * var(--rapport)));
+}
+
+[data-presentation] .simu-loupe {
+  display: block;
+  width: var(--ecran);
+  height: auto;
+  aspect-ratio: 1;
+  border: 6px solid #1f232b;
+  border-radius: 50%;
+  background: #000;
+}
+
 [data-presentation] .console-note {
   font-size: calc(12px * var(--echelle));
 }
@@ -3898,6 +3951,12 @@ h2.section-titre {
 
 [data-presentation] .simu-reglage input {
   flex: 1 0 100%;
+}
+
+/* The caption of the mirror, up to 1.5 times its size: on one line, the sensors keep
+   their room under the screen. */
+[data-presentation] .simu-reglages .simu-miroir {
+  font-size: calc(13px * min(var(--echelle), 1.5));
 }
 
 /* Titles of the sensors, up to twice their size: larger, they take two lines of a
