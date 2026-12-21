@@ -216,7 +216,7 @@ export async function essayerProjet(projet, dependances) {
       return avec.epingles();
     },
   };
-  return travaillerSurCarte(prise, deps, (outils) => {
+  const resultat = await travaillerSurCarte(prise, deps, (outils) => {
     const { repl, jeton, stoppe, installees } = outils;
     // The board is at rest, MicroPython checked (installed if needed), and no program
     // of the student runs: its radio is read, once per connection.
@@ -229,6 +229,12 @@ export async function essayerProjet(projet, dependances) {
     }
     return lancerProgramme({ code, fichiers, avant }, deps, outils);
   });
+  // The files other than main.py go in a small RAM disk: too many of them is not a
+  // bug to report, as the package says, but something the student can fix.
+  if (resultat?.raison === 'disque-plein' && session.etat.erreur) {
+    session.retenir({ erreur: TEXTES.essaiTropGros(BLOCS_RAM / 2) });
+  }
+  return resultat;
 }
 
 // Files put back by the repair (sauvegarde.mjs), told until the next action.
@@ -357,10 +363,6 @@ export async function arreterEssai(session, { delai } = {}) {
   return arretee;
 }
 
-// The files other than main.py go in a small RAM disk: too many of them is not a
-// bug to report, as the package says, but something the student can fix.
-const DISQUE_PLEIN = /^(.*) : le disque en RAM de la carte est plein \((\d+) ko\)\..*$/s;
-
 // The texts of the package are written for the wiki, whose button is called
 // "Essayer sur la carte" under an example: the same texts, with the words of
 // the editor, and its apostrophes (between two letters only: a quoted name keeps
@@ -377,7 +379,6 @@ export function adapterTexte(texte, tache, { choisirCarte = false } = {}) {
   )
     .replaceAll('« Essayer sur la carte »', '« Essayer »')
     .replaceAll('cet exemple', 'ce programme')
-    .replace(DISQUE_PLEIN, (_, debut, taille) => `${debut} : ${TEXTES.projetTropGrosEssai(taille)}`)
     .replace(/(?<=\p{L})'(?=\p{L})/gu, '’');
   if (!choisirCarte) return adapte;
   return adapte
