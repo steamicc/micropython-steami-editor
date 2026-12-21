@@ -438,6 +438,8 @@ test.describe('the buttons of the board', () => {
 from steami import Buttons, Led
 boutons = Buttons()
 led = Led()
+# A press counts from the first call, which detects the board: listen before saying ready.
+boutons.begin()
 print('pret')
 while True:
     if boutons.was_pressed('B'):
@@ -526,6 +528,7 @@ while True:
       largeur: 700,
       programme: `from steami import Buttons
 b = Buttons()
+b.begin()
 print('pret')
 print('appui', b.wait_for_press())
 `,
