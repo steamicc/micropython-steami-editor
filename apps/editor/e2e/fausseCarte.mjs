@@ -16,6 +16,8 @@
 // Ctrl-C only acts while it runs, for dureeBoucle (ms, 0: never) at each turn of
 // periodeBoucle; elsewhere it stays in the buffer of the port, which a soft
 // restart does not empty and which stops listening once full (uart.c).
+// A main.py with machine.reset() loops the same way, but prints nothing between
+// two turns (main.c), raises the reset flag of the core, and empties the buffer.
 // daplinkAncien: it has neither the reset nor the version command, and says
 // nothing. daplink: { numero, date } of its version command (0x9F).
 // numeroSerie: of the USB device ('simulee', not a STeaMi, by default).
@@ -245,8 +247,9 @@ function simuler(options, creerFlash) {
     clearInterval(boucle);
     boucle = setTimeout(lancerMain, etat.dureeDemarrage);
   }
-  // One turn of a main.py that ends with SystemExit.
-  function tourner(sortie) {
+  // One turn of a main.py that ends with SystemExit, or that resets the core
+  // (materiel).
+  function tourner(sortie, materiel = false) {
     mode = 'boucle';
     const debut = performance.now();
     emettre(sortie);
@@ -264,7 +267,10 @@ function simuler(options, creerFlash) {
         }
         port.push(o);
       }
-      emettre('MPY: sync filesystems\r\nMPY: soft reboot\r\n');
+      if (materiel) {
+        resetCoeur = true;
+        port = [];
+      } else emettre('MPY: sync filesystems\r\nMPY: soft reboot\r\n');
       remettreAZero();
       boucle = setTimeout(lancerMain, etat.periodeBoucle - etat.dureeBoucle);
     }, etat.dureeBoucle);
@@ -279,6 +285,10 @@ function simuler(options, creerFlash) {
     const sortie = imprime(code);
     if (/sys\.exit\(|raise SystemExit/.test(code)) {
       tourner(sortie);
+      return;
+    }
+    if (/machine\.reset\(\)/.test(code)) {
+      tourner(sortie, true);
       return;
     }
     if (code.includes('while True')) {

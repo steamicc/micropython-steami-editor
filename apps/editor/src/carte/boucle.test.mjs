@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { creerSession } from '@steamicc/board-connection/deroulement';
 import { TEXTES } from '../textes/fr.mjs';
-import { avecReprise, reprendre, surveillerBoucle } from './boucle.mjs';
+import { BOUCLE_MATERIELLE, avecReprise, reprendre, surveillerBoucle } from './boucle.mjs';
 
 const TOUR = 'sortie\r\nMPY: sync filesystems\r\nMPY: soft reboot\r\n';
 const BANNIERE =
@@ -557,4 +557,155 @@ test('the console tries again after two failures of Essayer and no install', asy
   await assert.rejects(repl.interrompre(), { message: TEXTES.repriseEchec });
   assert.equal(await repl.interrompre(), true);
   assert.equal(appels.filter((a) => a === 'reprendre').length, 4);
+});
+
+// A board whose main.py resets the core, on a virtual clock: nothing is printed,
+// Ctrl-C acts during `fenetre` ms of each turn of `tour` ms, when main.py runs;
+// the port only keeps what came during the last `ecoute` ms before it (as seen on
+// a V1c), and stops listening once full.
+function carteEnBoucleMaterielle({ tour = 2300, fenetre = 3, ecoute = 300 } = {}) {
+  let t = 0;
+  let libre = false;
+  const ecouteurs = new Set();
+  const envois = [];
+  let lectures = 0;
+  const debutMain = (quand) => Math.floor(quand / tour) * tour + tour - 10;
+  const carte = {
+    etat: { connectee: true },
+    ecouterSerie(fn) {
+      ecouteurs.add(fn);
+      return () => ecouteurs.delete(fn);
+    },
+    async ecrireSerie(octets) {
+      envois.push(t);
+      if (libre) {
+        for (const fn of ecouteurs) fn(new TextEncoder().encode('\r\n>>> '));
+        return;
+      }
+      for (const o of octets) {
+        const main = debutMain(t);
+        const avant = envois.filter(
+          (q) => q >= main - ecoute && q < main && q > main - tour,
+        ).length;
+        if (o === 3 && t >= main && t < main + fenetre && avant < 259) {
+          libre = true;
+          for (const fn of ecouteurs) {
+            fn(new TextEncoder().encode(`KeyboardInterrupt: \r\n${BANNIERE}`));
+          }
+        }
+      }
+    },
+    async lireResetCoeur() {
+      lectures += 1;
+      return !libre;
+    },
+  };
+  return {
+    carte,
+    envois,
+    get lectures() {
+      return lectures;
+    },
+    maintenant: () => t,
+    attendre: async (ms) => {
+      for (let i = 0; i < 5; i++) await null;
+      t += ms;
+    },
+  };
+}
+
+test('hardware resets in a loop: Ctrl-C a few ms apart take the board back', async () => {
+  const b = carteEnBoucleMaterielle();
+  assert.equal(await reprendre({ ...b, materiel: true, cachee: () => false }), 'libre');
+  // One Ctrl-C at a time, never closer than 2 ms (1 ms never worked on a V1c).
+  const ecarts = b.envois.slice(1).map((q, i) => q - b.envois[i]);
+  assert.ok(Math.min(...ecarts) >= 2, String(Math.min(...ecarts)));
+  assert.ok(b.maintenant() < 10_000, String(b.maintenant()));
+});
+
+test('hardware resets in a loop, never reached: it stops at the limit', async () => {
+  const b = carteEnBoucleMaterielle({ fenetre: 0 });
+  assert.equal(
+    await reprendre({ ...b, materiel: true, cachee: () => false, limite: 5000 }),
+    'echec',
+  );
+});
+
+test('hardware resets in a loop: hidden, nothing leaves; cancelled, nothing more', async () => {
+  const b = carteEnBoucleMaterielle({ fenetre: 0 });
+  let cachee = true;
+  let suite = true;
+  const pauses = [];
+  const resultat = reprendre({
+    ...b,
+    materiel: true,
+    cachee: () => cachee,
+    continuer: () => suite,
+    surPause: (oui) => pauses.push(oui),
+  });
+  for (let i = 0; i < 50; i++) await null;
+  assert.equal(b.envois.length, 0);
+  cachee = false;
+  for (let i = 0; i < 200; i++) await null;
+  assert.ok(b.envois.length > 0);
+  suite = false;
+  assert.equal(await resultat, 'annulee');
+  const envoyes = b.envois.length;
+  await b.attendre(100);
+  assert.equal(b.envois.length, envoyes);
+  assert.deepEqual(pauses, [true, false]);
+});
+
+test('a silent board whose core resets again and again is a loop of resets', async () => {
+  const b = carteEnBoucleMaterielle();
+  const session = creerSession({ planifier: (fn) => fn() });
+  const surveillance = surveillerBoucle({ carte: b.carte, session, attendre: b.attendre });
+  assert.equal(await surveillance.confirmer(), true);
+  assert.equal(session.etat.boucle, BOUCLE_MATERIELLE);
+  assert.equal(session.etat.programmeLance, true);
+});
+
+test('a silent board without a recent reset: no wait, not a loop', async () => {
+  const session = creerSession({ planifier: (fn) => fn() });
+  let attente = 0;
+  const carte = {
+    etat: { connectee: true },
+    ecouterSerie: () => () => {},
+    lireResetCoeur: async () => false,
+  };
+  const surveillance = surveillerBoucle({
+    carte,
+    session,
+    attendre: async (ms) => {
+      attente += ms;
+    },
+  });
+  assert.equal(await surveillance.confirmer(), false);
+  assert.equal(attente, 0);
+  // One old reset only: read again one turn later, not a loop.
+  const lectures = [true, false];
+  carte.lireResetCoeur = async () => lectures.shift();
+  assert.equal(await surveillance.confirmer(), false);
+  assert.equal(session.etat.boucle ?? false, false);
+});
+
+test('a loop of resets is taken back the hardware way', async () => {
+  let materiel = null;
+  const session = creerSession({ planifier: (fn) => fn() });
+  session.retenir({ boucle: BOUCLE_MATERIELLE });
+  const repl = avecReprise(
+    { interrompre: async () => true, arreter: async () => true },
+    {
+      session: session,
+      carte: {},
+      surveillance: { confirmer: async () => true },
+      reprendre: async (options) => {
+        materiel = options.materiel;
+        return 'libre';
+      },
+    },
+  );
+  assert.equal(await repl.interrompre(), true);
+  assert.equal(materiel, true);
+  assert.equal(session.etat.boucle, false);
 });
