@@ -82,7 +82,8 @@ export const idBascule = (panneau) => `bascule-${panneau}`;
 // The only bar above the panels: the project, the program, the board, the layout.
 // visibles: { gauche, bas, droite }, what is on screen, whatever the preferences.
 // avecDroite: the simulator has its place on the right; a tab at the bottom otherwise.
-// presentation: usePresentation(). programme: Essayer, Arrêter, Envoyer, or null; carte, aide: the boxes that open.
+// presentation: usePresentation(). programme: Essayer, Arrêter, Envoyer, or null;
+// carte, aide: the boxes that open.
 export function Bandeau({
   presentation,
   visibles,

@@ -83,13 +83,16 @@ export function useMiseEnPage({ ongletGauche = null, presentation = false } = {}
   );
   const { prefs } = etat;
   const ecrites = useRef(lues);
-  // Safe without presentation in the deps: a change of mode always gives prefs a new
-  // identity, so presentation is current whenever this runs.
+  // The mode the prefs belong to: a change of mode always gives prefs a new identity.
+  const modeDesPrefs = useRef(presentation);
+  useEffect(() => {
+    modeDesPrefs.current = presentation;
+  }, [presentation]);
   useEffect(() => {
     if (prefs === ecrites.current) return;
     ecrites.current = prefs;
-    ecrirePreferences(prefs, undefined, { presentation });
-  }, [prefs]); // eslint-disable-line react-hooks/exhaustive-deps
+    ecrirePreferences(prefs, undefined, { presentation: modeDesPrefs.current });
+  }, [prefs]);
 
   const racine = useRef(null);
   const refDessus = useRef(null);

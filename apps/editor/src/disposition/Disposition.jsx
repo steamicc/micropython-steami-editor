@@ -24,6 +24,10 @@ const abonner = (fn) => {
 const assezHaut = () => window.matchMedia(ASSEZ_HAUT).matches;
 const tailleConsole = () =>
   assezHaut() ? Math.max(CONSOLE, Math.round(window.innerHeight / 4)) : '45%';
+// In presentation mode: what is around the lines of the output (the tabs, the input
+// line), then 4 lines at the scale of the text.
+const CONSOLE_PRESENTATION = 120;
+const tailleConsolePresentation = (echelle) => Math.round(CONSOLE_PRESENTATION + 4 * 18 * echelle);
 // The simulated board and its buttons, large enough for a finger.
 const tailleSimulateur = () => (assezHaut() ? '52%' : '50%');
 // The simulator on the right: the names of the sensors with their values.
@@ -69,10 +73,11 @@ function ParDessus({ contenu, messages, onFermer, ref }) {
 // places: see placer. refDessus: the panel over the code. agrandi: the bottom panel
 // takes the room of the code and of the side panels. They are hidden by style.css, not
 // unmounted: their sizes, and the history of the code, are there when they come back.
-// presentation: the presentation mode. droite: the simulator. ongletBas: the tab at the
+// presentation, echelle: the presentation mode and its scale. droite: the simulator. ongletBas: the tab at the
 // bottom: the simulator has a height of its own there.
 export function Disposition({
   presentation,
+  echelle,
   prefs,
   places,
   ongletBas,
@@ -93,18 +98,24 @@ export function Disposition({
   const dessus = places.gauche === 'dessus';
   const nomBas = ongletBas === 'simulateur' ? 'simulateur' : 'bas';
   const choisie = prefs.tailles[nomBas];
-  const parDefaut = nomBas === 'simulateur' ? tailleSimulateur : tailleConsole;
+  const parDefaut =
+    nomBas === 'simulateur'
+      ? tailleSimulateur
+      : presentation
+        ? () => tailleConsolePresentation(echelle)
+        : tailleConsole;
   const hauteurBas = choisie === null ? parDefaut() : `${choisie}%`;
   // defaultSize counts only when the panel comes.
   const panneauBas = usePanelRef();
   // A new mode also gives it its height back: a percentage kept across the taller or
   // shorter header would not be the same height.
-  const nomVu = useRef({ nomBas, presentation });
+  const nomVu = useRef({ nomBas, presentation, echelle });
   useEffect(() => {
-    if (nomVu.current.nomBas === nomBas && nomVu.current.presentation === presentation) return;
-    nomVu.current = { nomBas, presentation };
+    const vu = nomVu.current;
+    if (vu.nomBas === nomBas && vu.presentation === presentation && vu.echelle === echelle) return;
+    nomVu.current = { nomBas, presentation, echelle };
     panneauBas.current?.resize(hauteurBas);
-  }, [nomBas, presentation, hauteurBas, panneauBas]);
+  }, [nomBas, presentation, echelle, hauteurBas, panneauBas]);
   return (
     <>
       {dessus && (

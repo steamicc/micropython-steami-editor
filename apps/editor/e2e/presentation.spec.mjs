@@ -17,6 +17,17 @@ const boites = (page) =>
     ),
   );
 
+// The output of the board shows 4 lines at least, at the scale of the text (2: 36 px).
+async function quatreLignes(page) {
+  const sortie = page.getByRole('region', { name: TEXTES.consoleSortie });
+  const { height, ligne } = await sortie.evaluate((e) => ({
+    height: e.clientHeight,
+    ligne: parseFloat(getComputedStyle(e).lineHeight),
+  }));
+  expect(ligne).toBe(36);
+  expect(height).toBeGreaterThanOrEqual(4 * ligne);
+}
+
 async function ouvrir(page, width, height = 720) {
   await page.setViewportSize({ width, height });
   await installerFausseCarte(page);
@@ -41,6 +52,8 @@ test('1280 px: the mode, its scale, its memory and the way out', async ({ page }
   // The code keeps 55 % of the width at least.
   expect(enPresentation.centre[2]).toBeGreaterThanOrEqual(1280 * 0.55 - 2);
   await expect.poll(() => police(page)).toBe('27px');
+  await expect(page.getByRole('tab', { name: TEXTES.ongletConsole, exact: true })).toBeVisible();
+  await quatreLignes(page);
   await testInfo.attach('presentation-1280x720.png', {
     body: await page.screenshot(),
     contentType: 'image/png',
@@ -76,11 +89,5 @@ test('1000 px: the simulator is a tab at the bottom, the console shows 4 lines',
   await expect.poll(() => police(page)).toBe('27px');
   await expect(page.getByRole('tab', { name: TEXTES.ongletSimulateur, exact: true })).toBeVisible();
   await page.getByRole('tab', { name: TEXTES.ongletConsole, exact: true }).click();
-  const sortie = page.getByRole('region', { name: TEXTES.consoleSortie });
-  const { height, ligne } = await sortie.evaluate((e) => ({
-    height: e.clientHeight,
-    ligne: parseFloat(getComputedStyle(e).lineHeight),
-  }));
-  expect(ligne).toBe(36);
-  expect(height).toBeGreaterThanOrEqual(4 * ligne);
+  await quatreLignes(page);
 });

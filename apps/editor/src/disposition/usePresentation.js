@@ -27,6 +27,11 @@ export function usePresentation() {
       delete racine.dataset.presentation;
       racine.style.removeProperty('--echelle');
     }
+    // The other views (#preparer) are not enlarged.
+    return () => {
+      delete racine.dataset.presentation;
+      racine.style.removeProperty('--echelle');
+    };
   }, [etat]);
   const basculer = useCallback(() => setEtat(basculerPresentation), []);
   const plus = useCallback(() => setEtat((e) => changerEchelle(e, 1)), []);

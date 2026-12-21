@@ -856,6 +856,7 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
       <div className="corps">
         <Disposition
           presentation={presentation.actif}
+          echelle={presentation.echelle}
           prefs={prefs}
           places={places}
           ongletBas={miseEnPage.ongletBas}
