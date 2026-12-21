@@ -13,7 +13,7 @@ export const DELAI_LIBERATION_MS = 5000;
 
 // Waits until libre() is true, told by abonner(fn) (fn called on each change);
 // false past delai.
-function attendre(libre, abonner, delai) {
+export function attendre(libre, abonner, delai) {
   if (libre()) return Promise.resolve(true);
   return new Promise((resoudre) => {
     let desabonner = null;
