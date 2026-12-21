@@ -24,15 +24,24 @@ test('the sound and the sensors that the V1c does not have are not in the list',
   for (const nom of ['tone', 'no_tone', 'Light', 'Color', 'Gesture', 'Screen']) {
     assert.ok(!NON_SIMULES.includes(nom), nom);
   }
-  assert.equal(NON_SIMULES.length, 7);
+  assert.equal(NON_SIMULES.length, 4);
 });
 
 test('a module that is not simulated has its name, the others have none', () => {
-  assert.equal(moduleNonSimule('bq27441'), 'Battery');
+  assert.equal(moduleNonSimule('im34dt05'), 'Microphone');
   assert.equal(moduleNonSimule('aioble'), 'bluetooth');
   assert.equal(moduleNonSimule('jacdac_slider'), 'jacdac');
   // The last two: not on the V1c, they fail as on the board.
-  for (const module of ['bme280', 'mcp23009e', 'steami', 'toString', 'apds9960', 'wsen_hids']) {
+  for (const module of [
+    'bme280',
+    'mcp23009e',
+    'bq27441',
+    'vl53l1x',
+    'steami',
+    'toString',
+    'apds9960',
+    'wsen_hids',
+  ]) {
     assert.equal(moduleNonSimule(module), null, module);
   }
 });

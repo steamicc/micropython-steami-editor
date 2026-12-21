@@ -1164,6 +1164,17 @@ export const TEXTES = {
       valeur: (v) => (v ? `${Math.abs(v)}° à ${v > 0 ? 'droite' : 'gauche'}` : 'à plat'),
     },
     aimant: { nom: 'Aimant', valeur: (v) => (v ? `${v} µT` : 'loin') },
+    distance: {
+      nom: 'Distance',
+      valeur: (v) =>
+        v >= 2000
+          ? 'rien devant'
+          : v < 1000
+            ? `${v} mm`
+            : `${(v / 1000).toFixed(2).replace('.', ',')} m`,
+    },
+    batterie: { nom: 'Batterie', valeur: (v) => `${v} %` },
+    enCharge: { nom: 'Brancher l’USB' },
     retourner: { nom: 'Retourner' },
     tourner: { nom: 'Tourner dans tous les sens' },
     secousse: { nom: 'Secouer' },

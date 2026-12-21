@@ -122,7 +122,11 @@ export async function creerMoteur({ memoire, charger, sortie }) {
     },
     // Rows of the screen, from show_rows() of the driver (scripts/simulateur.mjs).
     afficher(adresse, y, lignes, largeur) {
-      if (largeur === LARGEUR) memoire.montrer(octets(adresse, (lignes * largeur) / 2), y);
+      if (largeur === LARGEUR) carte.afficher(octets(adresse, (lignes * largeur) / 2), y);
+    },
+    // tone() and no_tone() of the buzzer: hertz (0, silent) and ms (0, until the next).
+    son(hz, duree) {
+      carte.son(hz, duree);
     },
     echouer() {
       echec = true;

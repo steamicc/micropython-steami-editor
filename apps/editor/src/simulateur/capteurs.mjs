@@ -3,11 +3,13 @@
 // button, that starts something for a while (mouvement.mjs), instead of a cursor; bascule: a
 // button that sets a cursor to one of two values, and back.
 import { TEXTES } from '../textes/fr.mjs';
+import { DISTANCE_MAX } from './puces/vl53l1x.mjs';
 
 const T = TEXTES.simulateurCapteurs;
 
 const MOUVEMENT = ['Accelerometer', 'Gyroscope'];
 const CHAMP = ['Magnetometer', 'Compass'];
+const DISTANCE = ['Distance', 'Proximity'];
 
 export const CAPTEURS = Object.freeze([
   { id: 'temperature', classes: ['Temperature'], min: -10, max: 50, pas: 0.1, ...T.temperature },
@@ -17,12 +19,21 @@ export const CAPTEURS = Object.freeze([
   { id: 'tangage', classes: [...MOUVEMENT, ...CHAMP], min: -180, max: 180, pas: 1, ...T.tangage },
   { id: 'roulis', classes: [...MOUVEMENT, ...CHAMP], min: -90, max: 90, pas: 1, ...T.roulis },
   { id: 'aimant', classes: CHAMP, min: 0, max: 120, pas: 1, ...T.aimant },
+  { id: 'distance', classes: DISTANCE, min: 0, max: DISTANCE_MAX, pas: 10, ...T.distance },
+  { id: 'batterie', classes: ['Battery'], min: 0, max: 100, pas: 1, ...T.batterie },
   // Screen down, then up again.
   {
     id: 'retourner',
     classes: [...MOUVEMENT, ...CHAMP],
     bascule: { capteur: 'tangage', valeurs: [0, 180] },
     ...T.retourner,
+  },
+  // The USB cable: the battery charges.
+  {
+    id: 'enCharge',
+    classes: ['Battery'],
+    bascule: { capteur: 'enCharge', valeurs: [0, 1] },
+    ...T.enCharge,
   },
   // For the calibrations of the compass.
   { id: 'tourner', classes: CHAMP, action: true, ...T.tourner },
