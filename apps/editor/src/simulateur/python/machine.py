@@ -25,8 +25,6 @@ class _NonSimule:
         self()
 
 
-PWM = _NonSimule("PWM")
-ADC = _NonSimule("ADC")
 UART = _NonSimule("UART")
 RTC = _NonSimule("RTC")
 WDT = _NonSimule("WDT")
@@ -187,6 +185,169 @@ class Signal:
 
     def off(self):
         self.value(0)
+
+
+# --- PWM and ADC, as ports/stm32 (machine_pwm.c, machine_adc.c) ---
+
+SOURCE_HZ = 64000000  # the clock of the timers
+_TIMERS_32 = (2,)  # TIM2 counts on 32 bits, TIM1, TIM16 and TIM17 on 16
+_registres = {}  # timer -> [PSC + 1, ARR + 1], ARR + 1 = 0 until a frequency is set
+
+
+def _broche(dest):
+    return dest if isinstance(dest, Pin) else Pin(dest)
+
+
+class PWM:
+    # One object for each TIMx_CHy, whatever the pin that names it.
+    _canaux = {}
+
+    def __new__(cls, dest, *args, **kwargs):
+        pin = _broche(dest)
+        canal = steami_sim.canal_pwm(pin._numero)
+        if canal < 0:
+            raise ValueError("Pin({}) doesn't have PWM capabilities".format(pin.name()))
+        pwm = cls._canaux.get(canal)
+        if pwm is None:
+            pwm = cls._canaux[canal] = object.__new__(cls)
+            pwm._tim = canal >> 4
+            pwm._voie = canal & 15
+            pwm._rapport = None  # ("u16" or "ns", value) once it is set
+            pwm._inverse = False
+            pwm._actif = False
+            pwm._pin = None
+        if pwm._pin is not None and pwm._pin is not pin:
+            pwm._publier(0)
+        pwm._pin = pin
+        _registres.setdefault(pwm._tim, [1, 0])
+        return pwm
+
+    def __init__(self, dest, *args, **kwargs):
+        if args or kwargs:
+            self._rapport = None
+            self._inverse = False
+        self.init(*args, **kwargs)
+        steami_sim.configurer(self._pin._numero, Pin.ALT, 0)
+
+    def init(self, freq=-1, *, duty_u16=-1, duty_ns=-1, invert=-1):
+        if invert != -1:
+            self._inverse = bool(invert)
+        if freq != -1:
+            self.freq(freq)
+        if duty_u16 != -1:
+            self.duty_u16(duty_u16)
+        if duty_ns != -1:
+            self.duty_ns(duty_ns)
+        if self._valide():
+            self._demarrer()
+
+    def deinit(self):
+        self._actif = False
+        self._publier(0)
+
+    def _valide(self):
+        return _registres[self._tim][1] > 1
+
+    def _haut(self):
+        # The number of ticks at the high level, from 0 to ARR + 1.
+        prescaler, top = _registres[self._tim]
+        genre, valeur = self._rapport
+        if genre == "u16":
+            cc = (valeur * top + 65535 // 2) // 65535
+        else:
+            cc = (valeur * (SOURCE_HZ // prescaler) + 500000000) // 1000000000
+        return min(cc, top)
+
+    def _publier(self, frequence=None):
+        if frequence is None:
+            prescaler, top = _registres[self._tim]
+            frequence = SOURCE_HZ / (prescaler * top)
+            rapport = self._haut() / top
+            steami_sim.pwm(self._pin._numero, frequence, 1 - rapport if self._inverse else rapport)
+        else:
+            steami_sim.pwm(self._pin._numero, 0, 0)
+
+    def _demarrer(self):
+        if self._rapport is not None:
+            self._actif = True
+            self._publier()
+
+    def freq(self, value=None):
+        registres = _registres[self._tim]
+        if value is None:
+            if not self._valide():
+                return 0
+            return SOURCE_HZ // (registres[0] * registres[1])
+        value = entier(value)
+        if value <= 0:
+            raise ValueError("freq too small")
+        prescaler = 1
+        periode = (SOURCE_HZ + value // 2) // value
+        if self._tim not in _TIMERS_32:
+            while periode > 0xFFFF:
+                if periode % 5 == 0:
+                    prescaler *= 5
+                    periode //= 5
+                elif periode % 3 == 0:
+                    prescaler *= 3
+                    periode //= 3
+                else:
+                    prescaler <<= 1
+                    periode >>= 1
+        if periode <= 1:
+            raise ValueError("freq too large")
+        registres[:] = [prescaler, periode]
+        # Every channel of the timer with a duty cycle starts again with it, as on the board.
+        for autre in PWM._canaux.values():
+            if autre._tim == self._tim:
+                autre._demarrer()
+
+    def duty_u16(self, value=None):
+        if value is None:
+            if self._rapport is None or not self._valide():
+                return 0
+            top = _registres[self._tim][1]
+            return (self._haut() * 65535 + top // 2) // top
+        self._rapport = ("u16", entier(value))
+        if self._valide():
+            self._demarrer()
+
+    def duty_ns(self, value=None):
+        if value is None:
+            if self._rapport is None or not self._valide():
+                return 0
+            hz = SOURCE_HZ // _registres[self._tim][0]
+            return (self._haut() * 1000000000 + hz // 2) // hz
+        self._rapport = ("ns", entier(value))
+        if self._valide():
+            self._demarrer()
+
+    def __repr__(self):
+        return "<PWM TIM{}_CH{}>".format(self._tim, self._voie)
+
+
+def _lire_12_bits(pin):
+    synchroniser()
+    return steami_sim.lire_analogique(pin._numero)
+
+
+class ADC:
+    def __init__(self, source):
+        if isinstance(source, int):
+            # The channels inside the MCU: temperature, references.
+            from steami._simulateur import non_simule
+
+            raise non_simule("ADC")
+        pin = _broche(source)
+        if not steami_sim.adc_possible(pin._numero):
+            raise ValueError("Pin({}) does not have ADC capabilities".format(pin.name()))
+        steami_sim.configurer(pin._numero, Pin.ANALOG, 0)
+        self._pin = pin
+        _lire_12_bits(pin)  # the panel shows its setting now
+
+    def read_u16(self):
+        brut = _lire_12_bits(self._pin)
+        return brut << 4 | brut >> 8
 
 
 # --- Buses ---

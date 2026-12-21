@@ -400,6 +400,22 @@ test('the image and the LED stay until the next program starts', () => {
   assert.equal(b.simulateur.led.rouge, false);
 });
 
+test('the pins of the program: their signals while it runs, the others until the next', () => {
+  const b = banc();
+  const { moteur } = b.demarrer();
+  moteur.analogique(2);
+  moteur.signal(10, 1000, 0.5);
+  const { broches } = b.simulateur;
+  assert.deepEqual(broches, {
+    entrees: [],
+    analogiques: ['P2'],
+    signaux: ['P10 : PWM 1 kHz, 50 %'],
+  });
+  assert.equal(b.simulateur.broches, broches); // the same while nothing changes
+  b.worker.envoyer('fin', { raison: 'normale' });
+  assert.deepEqual(b.simulateur.broches, { entrees: [], analogiques: ['P2'], signaux: [] });
+});
+
 test('buttons and settings reach the program, whenever they change', () => {
   const b = banc();
   let appels = 0;

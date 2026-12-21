@@ -44,4 +44,28 @@ export const CAPTEURS = Object.freeze([
   { id: 'secousse', classes: MOUVEMENT, action: true, ...T.secousse },
   { id: 'chute', classes: ['Accelerometer'], action: true, ...T.chute },
   { id: 'claquement', classes: MICRO, action: true, ...T.claquement },
+  // The crocodile pads, wired to GND or not.
+  ...['P24', 'P25', 'P28', 'P29'].map((pad) => ({
+    id: `masse${pad}`,
+    classes: ['Pad'],
+    bascule: { capteur: `masse${pad}`, valeurs: [0, 1] },
+    ...T[`masse${pad}`],
+  })),
 ]);
+
+// The settings of a pin of the edge connector that the program uses (BORD of broches.mjs),
+// as those above: its voltage when it reads it with machine.ADC, a wire to GND when it is
+// an input.
+export const tensionDe = (broche) => ({
+  id: `tension${broche}`,
+  min: 0,
+  max: 3.3,
+  pas: 0.01,
+  nom: TEXTES.simulateurTension.nom(broche),
+  valeur: TEXTES.simulateurTension.valeur,
+});
+export const masseDe = (broche) => ({
+  id: `masse${broche}`,
+  bascule: { capteur: `masse${broche}`, valeurs: [0, 1] },
+  nom: TEXTES.simulateurMasse(broche),
+});

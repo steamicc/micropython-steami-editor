@@ -5,10 +5,14 @@
 //   { texte: 'abc' }           the console shows abc after what the previous step found
 //   { appuyer: 'A' }           presses then releases a button (BOUTONS of memoire.mjs)
 //   { tenir: 'A' }, { relacher: 'A' }
-//   { regler: { temperature: 30 } }   a sensor of the panel (capteurs.mjs)
+//   { regler: { temperature: 30 } }   a sensor of the panel (capteurs.mjs), or a pin:
+//                              { tensionP2: 3.3 }, { masseP1: 1 } (memoire.mjs)
 //   { declencher: 'secousse' } an action of the panel: secousse, chute
 //   { attendre: 500 }          waits, in ms
 //   { led: 'rouge' }           the LED shows this colour (couleurLed of peinture.mjs)
+//   { signal: 'P10 : PWM 1 kHz, 50 %' }
+//                              the panel shows a line for a pin that begins with this
+//                              (signaux.mjs)
 //   { ecran: 'change' }        the screen shows an image other than at the previous
 //                              { ecran } step (or than the black screen of the start)
 //   { ecran: 'fige' }          the screen stays the same for 1 s: a game is over
@@ -23,6 +27,7 @@
 //   { fin: true }              the program ends by itself, without error
 // A step that waits fails after `delai` ms (5000 by default), or its own: { texte, delai }.
 import { couleurLed } from '../src/simulateur/peinture.mjs';
+import { decrireSignal } from '../src/simulateur/signaux.mjs';
 
 const CLES = [
   'texte',
@@ -33,6 +38,7 @@ const CLES = [
   'declencher',
   'attendre',
   'led',
+  'signal',
   'ecran',
   'repeter',
   'fin',
@@ -160,6 +166,11 @@ export async function jouer(banc, etapes, { delai: delaiParDefaut = DELAI_MS } =
     } else if (cle === 'led') {
       if (!(await attendreQue(() => couleurLed(page.lireLed()) === valeur))) {
         return decrire(`the LED is ${couleurLed(page.lireLed())} after ${delai} ms`);
+      }
+    } else if (cle === 'signal') {
+      const lignes = () => page.lireBroches().signaux.map(decrireSignal);
+      if (!(await attendreQue(() => lignes().some((ligne) => ligne.startsWith(valeur))))) {
+        return decrire(`the panel shows ${JSON.stringify(lignes())} after ${delai} ms`);
       }
     } else if (cle === 'ecran' && valeur === 'fige') {
       let derniere = regarderImage()?.slice() ?? null;

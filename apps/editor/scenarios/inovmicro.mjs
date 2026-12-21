@@ -34,6 +34,22 @@ export default {
     { relacher: 'A' },
     { led: 'eteinte' },
   ],
+  // A voltage on P3 (0 to 3.3 V): 32776 at the 1.65 V of the start.
+  'inovmicro/i04-capteur-lumiere': [
+    { texte: '32776' },
+    { regler: { tensionP3: 3.3 } },
+    { texte: '65535' },
+    { regler: { tensionP3: 0 } },
+    { texte: '\n0\n' },
+  ],
+  // The LED on P10 follows the potentiometer on P3.
+  'inovmicro/i05-potentiometre': [
+    { texte: '32776' },
+    { signal: 'P10 : PWM 1 kHz, 50 %' },
+    { regler: { tensionP3: 3.3 } },
+    { texte: '65535' },
+    { signal: 'P10 : PWM 1 kHz, 100 %' },
+  ],
   'inovmicro/i06-code-morse': [
     { texte: 'Émetteur Morse prêt' },
     { appuyer: 'A' },
@@ -101,6 +117,13 @@ export default {
     { ecran: 'change' },
     { regler: { temperature: 40 } },
     { ecran: 'change' },
+  ],
+  // From one stop to the other: a pulse of 0.6 ms, then of 2.5 ms.
+  'inovmicro/i13-servomoteur': [
+    { texte: '-90' },
+    { signal: 'P10 : servo 0,6 ms' },
+    { texte: '\n90\n' },
+    { signal: 'P10 : servo 2,5 ms' },
   ],
   'inovmicro/i14-minuteur': [
     { ecran: 'change' }, // the menu

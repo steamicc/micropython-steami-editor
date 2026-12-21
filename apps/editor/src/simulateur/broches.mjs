@@ -70,3 +70,32 @@ export function brocheMcu(nom) {
   if (Object.hasOwn(CARTE, nom)) return CARTE[nom];
   return MCU.test(nom) ? nom : null;
 }
+
+// The pins of the edge connector, in the order of the panel.
+export const BORD = Object.freeze([...Array.from({ length: 17 }, (_, i) => `P${i}`), 'P19', 'P20']);
+
+// The name on the edge connector of a pin of the MCU ('C5' -> 'P2'), null for another.
+const BORD_DE = new Map(BORD.map((nom) => [CARTE[nom], nom]));
+export const bordDe = (mcu) => BORD_DE.get(mcu) ?? null;
+
+// The functions of the pins of the STM32WB55, from ports/stm32/boards/stm32wb55_af.csv of
+// steamicc/micropython-steami (AF and ADC columns).
+// The channel of ADC1 of each pin that has one.
+export const CANAUX_ADC = Object.freeze({
+  ...{ A0: 5, A1: 6, A2: 7, A3: 8, A4: 9, A5: 10, A6: 11, A7: 12, A8: 15, A9: 16 },
+  ...{ C0: 1, C1: 2, C2: 3, C3: 4, C4: 13, C5: 14 },
+});
+// The TIMx_CHy that machine.PWM takes for a pin, [x, y]: the second one when there are two
+// (pin_find_af_for_pwm() of machine_pwm.c); the CHyN do not count.
+export const CANAUX_PWM = Object.freeze({
+  ...{ A0: [2, 1], A1: [2, 2], A2: [2, 3], A3: [2, 4], A5: [2, 1], A6: [16, 1], A7: [17, 1] },
+  ...{ A8: [1, 1], A9: [1, 2], A10: [1, 3], A11: [1, 4], A15: [2, 1], B3: [2, 2] },
+  ...{ B8: [16, 1], B9: [17, 1], B10: [2, 3], B11: [2, 4] },
+});
+
+// The pins of the edge connector that the panel sets: a voltage for those of the ADC, a wire
+// to GND for the inputs, but those of the buttons A and B, which have their own.
+export const ANALOGIQUES = Object.freeze(BORD.filter((nom) => CARTE[nom] in CANAUX_ADC));
+export const A_LA_MASSE = Object.freeze(BORD.filter((nom) => !['A7', 'A8'].includes(CARTE[nom])));
+// The crocodile pads, pins of the expander of the D-pad: its GPx for each (const.py of steami).
+export const PADS = Object.freeze({ P28: 0, P29: 1, P24: 2, P25: 3 });

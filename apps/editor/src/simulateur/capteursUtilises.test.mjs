@@ -33,3 +33,12 @@ test('every Python file of the project counts, in the order of the panel', () =>
 test('a program being typed does not break the reading', () => {
   assert.deepEqual(utilises('from steami import Temperature, \nt = Temperature('), ['temperature']);
 });
+
+test('a pad gives the four wires to GND of the pads', () => {
+  assert.deepEqual(utilises('from steami import Pad, PAD_P24\np = Pad(PAD_P24)'), [
+    'masseP24',
+    'masseP25',
+    'masseP28',
+    'masseP29',
+  ]);
+});

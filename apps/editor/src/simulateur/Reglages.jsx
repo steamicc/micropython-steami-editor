@@ -1,6 +1,6 @@
-import { useId } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { TEXTES } from '../textes/fr.mjs';
-import { CAPTEURS } from './capteurs.mjs';
+import { CAPTEURS, masseDe, tensionDe } from './capteurs.mjs';
 
 function Reglage({ capteur, simulateur }) {
   const id = useId();
@@ -71,6 +71,45 @@ function Liste({ capteurs, simulateur }) {
   );
 }
 
+// Looks at the pins once a frame while a program runs, and once more at its end.
+function useBroches(simulateur) {
+  const [broches, setBroches] = useState(() => simulateur.broches);
+  const { etat } = simulateur;
+  useEffect(() => {
+    let id;
+    const regarder = () => {
+      setBroches(simulateur.broches);
+      if (simulateur.etat === 'execution') id = requestAnimationFrame(regarder);
+    };
+    regarder();
+    return () => cancelAnimationFrame(id);
+  }, [simulateur, etat]);
+  return broches;
+}
+
+// The pins of the edge connector that the program uses: a voltage for those that it reads
+// with machine.ADC, a wire to GND for its inputs, and what drives its outputs.
+function Broches({ simulateur }) {
+  const { entrees, analogiques, signaux } = useBroches(simulateur);
+  if (entrees.length + analogiques.length + signaux.length === 0) return null;
+  return (
+    <>
+      <h3>{TEXTES.simulateurBroches}</h3>
+      <Liste
+        capteurs={[...analogiques.map(tensionDe), ...entrees.map(masseDe)]}
+        simulateur={simulateur}
+      />
+      {signaux.length > 0 && (
+        <ul className="simu-signaux">
+          {signaux.map((ligne) => (
+            <li key={ligne}>{ligne}</li>
+          ))}
+        </ul>
+      )}
+    </>
+  );
+}
+
 const ID_AUTRES = 'simu-autres';
 
 // The settings of the sensors: first those that the program uses (utilises, their ids;
@@ -80,6 +119,7 @@ export function Reglages({ simulateur, utilises, ouvert, onOuvrir }) {
   if (!utilises) {
     return (
       <>
+        <Broches simulateur={simulateur} />
         <h3>{TEXTES.simulateurTousCapteurs}</h3>
         {liste(CAPTEURS)}
       </>
@@ -89,6 +129,7 @@ export function Reglages({ simulateur, utilises, ouvert, onOuvrir }) {
   const autres = CAPTEURS.filter((c) => !utilises.includes(c.id));
   return (
     <>
+      <Broches simulateur={simulateur} />
       {premiers.length > 0 && <h3>{TEXTES.simulateurCapteursUtilises}</h3>}
       {liste(premiers)}
       {autres.length > 0 && (

@@ -192,8 +192,8 @@ test('an error of the library shows its file as on the board', async () => {
   );
 });
 
-test('PWM, ADC and UART say that they are not simulated yet', async () => {
-  for (const nom of ['PWM', 'ADC', 'UART']) {
+test('UART and RTC say that they are not simulated yet', async () => {
+  for (const nom of ['UART', 'RTC']) {
     const { fin, texte } = await lancer(`from machine import ${nom}, Pin\n${nom}(Pin('P0'))\n`);
     assert.equal(fin, 'erreur');
     assert.ok(texte.endsWith(`line 2, in <module>\nOSError: ${messageNonSimule(nom)}\n`), texte);
@@ -204,7 +204,7 @@ test('a module or a driver that is not simulated says so, where the program asks
   const cas = {
     'import bluetooth': 'bluetooth',
     'import aioble': 'bluetooth',
-    'from pyb import LED': 'pyb',
+    'from pyb import Switch': 'Switch',
     'from jacdac_slider import Slider': 'jacdac',
     'from daplink_bridge.const import CONFIG_SIZE': 'config',
     'from steami.radio import Radio': 'Radio',

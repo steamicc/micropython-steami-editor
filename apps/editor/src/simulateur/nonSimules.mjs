@@ -8,7 +8,7 @@ import { TEXTES } from '../textes/fr.mjs';
 // - tone and no_tone, silent, which never raise (PHRASE_SON, once per run);
 // - Light, Color and Gesture: the V1c does not have their sensor, and the library
 //   answers as on the board.
-export const NON_SIMULES = Object.freeze(['Pad', 'UsbFile', 'Radio']);
+export const NON_SIMULES = Object.freeze(['UsbFile', 'Radio']);
 
 // The modules of the board that have no chip to talk to here, or that the engine does not
 // have -> the name in the message. They raise when the program imports them, unless its
@@ -22,7 +22,6 @@ export const MODULES_NON_SIMULES = Object.freeze({
   bluetooth: 'bluetooth',
   ubluetooth: 'bluetooth',
   jacdac: 'jacdac',
-  pyb: 'pyb',
   stm: 'stm',
   dht: 'dht',
   onewire: 'onewire',

@@ -2,6 +2,7 @@
 // layout is known here only. The page holds creerMemoire(); the worker builds
 // coteMoteur() from the buffer that it receives. Nothing is allocated on import: a page
 // that is not isolated has no SharedArrayBuffer, and imports this file too.
+import { A_LA_MASSE, ANALOGIQUES, BORD, PADS } from './broches.mjs';
 
 // Signal: grows each time the page has something for an engine that waits.
 const SIGNAL = 0;
@@ -16,7 +17,11 @@ const TENUS = 4;
 const ECRITS = 5;
 const LUS = 6;
 const DEBORDE = 7;
-const DEBUT_FILE = 8; // rank of the button * 2, + 1 when it is pressed
+// The pins of the edge connector (BORD of broches.mjs) that the program has made inputs, and
+// those that it reads with machine.ADC: a bit each, for the panel.
+const ENTREES = 8;
+const LUES = 9;
+const DEBUT_FILE = 10; // rank of the button * 2, + 1 when it is pressed
 const PLACES = 64;
 const NB_ENTIERS = DEBUT_FILE + PLACES;
 
@@ -40,6 +45,9 @@ const DEFAUTS = {
   chute: -Infinity,
   tourner: -Infinity,
   claquement: -Infinity,
+  // The pins of the edge connector: a voltage (V), and a wire to GND (1) or not (0).
+  ...Object.fromEntries(ANALOGIQUES.map((nom) => [`tension${nom}`, 1.65])),
+  ...Object.fromEntries([...A_LA_MASSE, ...Object.keys(PADS)].map((nom) => [`masse${nom}`, 0])),
 };
 const CAPTEURS = Object.keys(DEFAUTS);
 
@@ -50,7 +58,11 @@ const TAILLE_IMAGE = OCTETS_PAR_LIGNE * HAUTEUR;
 
 const DEBUT_REGLAGES = 8 * Math.ceil((4 * NB_ENTIERS) / 8);
 const DEBUT_HEURES = DEBUT_REGLAGES + 8 * CAPTEURS.length;
-const DEBUT_IMAGE = DEBUT_HEURES + 8 * PLACES;
+// The signals of the pins of the edge connector, three numbers each: frequency (Hz, 0 when
+// there is none), duty cycle (0 to 1), and the time of the page until which it holds.
+const PAR_SIGNAL = 3;
+const DEBUT_SIGNAUX = DEBUT_HEURES + 8 * PLACES;
+const DEBUT_IMAGE = DEBUT_SIGNAUX + 8 * PAR_SIGNAL * BORD.length;
 const TAILLE = DEBUT_IMAGE + TAILLE_IMAGE;
 
 // Beyond this output not yet displayed, the program waits for the page.
@@ -65,6 +77,7 @@ const vuesDe = (tampon) => ({
   entiers: new Int32Array(tampon, 0, NB_ENTIERS),
   reglages: new Float64Array(tampon, DEBUT_REGLAGES, CAPTEURS.length),
   heures: new Float64Array(tampon, DEBUT_HEURES, PLACES),
+  signaux: new Float64Array(tampon, DEBUT_SIGNAUX, PAR_SIGNAL * BORD.length),
   image: new Uint8Array(tampon, DEBUT_IMAGE, TAILLE_IMAGE),
 });
 
@@ -131,6 +144,9 @@ export function creerMemoire({ horloge = horlogeCommune } = {}) {
       Atomics.store(vues.entiers, IMAGE, (numero + (numero & 1)) | 0);
       Atomics.store(vues.entiers, LED, Atomics.load(avant.entiers, LED));
       Atomics.store(vues.entiers, TENUS, Atomics.load(avant.entiers, TENUS));
+      for (const i of [ENTREES, LUES])
+        Atomics.store(vues.entiers, i, Atomics.load(avant.entiers, i));
+      vues.signaux.set(avant.signaux);
     },
 
     // nom: one of BOUTONS. Nothing happens when it is already so.
@@ -138,11 +154,14 @@ export function creerMemoire({ horloge = horlogeCommune } = {}) {
     relacher: (nom) => changerBouton(nom, false),
 
     // capteur: 'temperature' (°C), 'humidite' (%), 'pression' (hPa), 'cap', 'tangage' or
-    // 'roulis' (degrees), 'aimant' (µT) (mouvement.mjs).
+    // 'roulis' (degrees), 'aimant' (µT) (mouvement.mjs)... 'tensionP2' (V) and 'masseP1'
+    // (1 wired to GND, 0 not) for the pins of the edge connector, 'masseP24' for a pad.
     // A change of the attitude stops the board that turns: the pupil holds it again.
     regler(capteur, valeur) {
       vues.reglages[rangDe(CAPTEURS, capteur)] = valeur;
       if (ATTITUDE.includes(capteur)) vues.reglages[rangDe(CAPTEURS, 'tourner')] = -Infinity;
+      // A wire to GND may call a callback of the program that waits.
+      if (capteur.startsWith('masse')) reveiller();
     },
     // action: 'secousse', 'chute' or 'tourner', which starts now.
     declencher(action) {
@@ -166,6 +185,19 @@ export function creerMemoire({ horloge = horlogeCommune } = {}) {
       return null;
     },
 
+    // The pins of the edge connector that the program uses, by their name ('P2'), in the
+    // order of BORD: { entrees, analogiques, signaux }; signaux: [{ broche, frequence,
+    // rapport }], frequence in Hz, rapport from 0 to 1. maintenant: the time of the page.
+    lireBroches(maintenant = horloge()) {
+      const marquees = (i) => BORD.filter((_, rang) => Atomics.load(vues.entiers, i) & (1 << rang));
+      const signaux = [];
+      BORD.forEach((broche, rang) => {
+        const [frequence, rapport, jusqua] = vues.signaux.subarray(PAR_SIGNAL * rang);
+        if (frequence > 0 && maintenant < jusqua) signaux.push({ broche, frequence, rapport });
+      });
+      return { entrees: marquees(ENTREES), analogiques: marquees(LUES), signaux };
+    },
+
     // { rouge, vert, bleu }: lit or not.
     lireLed() {
       const bits = Atomics.load(vues.entiers, LED);
@@ -183,7 +215,7 @@ export function creerMemoire({ horloge = horlogeCommune } = {}) {
 
 // The side of the engine, in a thread that may wait.
 export function coteMoteur(tampon) {
-  const { entiers, reglages, heures, image } = vuesDe(tampon);
+  const { entiers, reglages, heures, image, signaux } = vuesDe(tampon);
   const sansSignal = new Int32Array(new SharedArrayBuffer(4));
   let envoyes = Atomics.load(entiers, AFFICHES);
   let tenus = 0; // the buttons as the engine knows them
@@ -206,6 +238,9 @@ export function coteMoteur(tampon) {
     demarrer() {
       ecrireImage(() => image.fill(0));
       Atomics.store(entiers, LED, 0);
+      Atomics.store(entiers, ENTREES, 0);
+      Atomics.store(entiers, LUES, 0);
+      signaux.fill(0);
       Atomics.store(entiers, DEBORDE, 0);
       Atomics.store(entiers, LUS, Atomics.load(entiers, ECRITS));
       // After the queue: a change made meanwhile is in one or in both, never in none.
@@ -247,6 +282,21 @@ export function coteMoteur(tampon) {
     montrer(octets, y) {
       ecrireImage(() => image.set(octets, y * OCTETS_PAR_LIGNE));
     },
+    // rang: of a pin in BORD. It is an input, or not any more.
+    entree(rang, oui) {
+      if (oui) Atomics.or(entiers, ENTREES, 1 << rang);
+      else Atomics.and(entiers, ENTREES, ~(1 << rang));
+    },
+    // The program reads it with machine.ADC.
+    analogique(rang) {
+      Atomics.or(entiers, LUES, 1 << rang);
+    },
+    // Its signal: frequence in Hz (0: none), rapport from 0 to 1, jusqua: the time of the
+    // page until which it holds (Infinity: until the next change).
+    signal(rang, frequence, rapport = 0, jusqua = Infinity) {
+      signaux.set([frequence, rapport, jusqua], PAR_SIGNAL * rang);
+    },
+
     // bits: 1 red, 2 green, 4 blue.
     allumer(bits) {
       Atomics.store(entiers, LED, bits);
