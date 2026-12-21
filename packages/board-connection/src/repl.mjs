@@ -40,7 +40,9 @@ export const PAUSE_INTERRUPTION_MS = 100;
 // Assez pour les fichiers annexes des samples (pins.py, mesh.py : quelques ko).
 // Un bloc n'est pris au tas de MicroPython qu'une fois écrit, et lui est rendu
 // quand LittleFS l'efface : pas de grand bloc d'un seul tenant, que l'écran
-// (28,8 ko) ne trouverait plus.
+// (28,8 ko) ne trouverait plus. Un gc.collect() avant chaque nouveau bloc le
+// tasse au bas du tas, loin des restes de l'écriture : la place libre reste
+// d'un seul tenant. Le code envoyé à la carte reste en ASCII.
 export const BLOCS_RAM = 64;
 // Contenu des fichiers envoyé par morceaux (multiple de 3 : base64 sans
 // remplissage au milieu), pour que la carte ne compile pas une chaîne géante.
@@ -243,8 +245,6 @@ const CODE_MONTAGE = `def _monter_ram():
             def writeblocks(self, num, buf, off=None):
                 b = self.blocs.get(num)
                 if b is None:
-                    # Tassé au bas du tas, loin des restes de l'écriture : la
-                    # place libre reste d'un seul tenant (l'écran : 28,8 ko).
                     gc.collect()
                     b = self.blocs[num] = bytearray(b'\\xff' * self.bs)
                 off = off or 0; b[off:off + len(buf)] = buf
