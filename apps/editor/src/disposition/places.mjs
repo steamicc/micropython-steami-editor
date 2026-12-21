@@ -7,17 +7,21 @@
 export const LARGEUR_GAUCHE = 800;
 // ... and the right one above this one.
 export const LARGEUR_DROITE = 1100;
+// In presentation mode the simulator is the point of the screen: it has its room from
+// this width, included.
+export const LARGEUR_DROITE_PRESENTATION = 1024;
 
 const A_SA_PLACE = {
   gauche: (largeur) => largeur >= LARGEUR_GAUCHE,
   bas: () => true,
-  droite: (largeur) => largeur > LARGEUR_DROITE,
+  droite: (largeur, presentation) =>
+    presentation ? largeur >= LARGEUR_DROITE_PRESENTATION : largeur > LARGEUR_DROITE,
 };
 
 // Whether the preference of the student decides for this panel.
-export function aSaPlace(largeur, panneau) {
+export function aSaPlace(largeur, panneau, { presentation = false } = {}) {
   if (!Object.hasOwn(A_SA_PLACE, panneau)) throw new RangeError(`Panneau inconnu : ${panneau}`);
-  return A_SA_PLACE[panneau](largeur);
+  return A_SA_PLACE[panneau](largeur, presentation);
 }
 
 // libres: { gauche, droite }, from aSaPlace; dessus: the panel opened over the code

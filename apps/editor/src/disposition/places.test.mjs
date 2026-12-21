@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { LARGEUR_DROITE, LARGEUR_GAUCHE, aSaPlace, placer } from './places.mjs';
+import {
+  LARGEUR_DROITE,
+  LARGEUR_DROITE_PRESENTATION,
+  LARGEUR_GAUCHE,
+  aSaPlace,
+  placer,
+} from './places.mjs';
 
 const places = (largeur, prefs = {}, dessus = null) => {
   const { gauche, droite } = placer({
@@ -43,4 +49,13 @@ test('the bottom panel always has its room', () => {
   assert.equal(aSaPlace(1000, 'gauche'), true);
   assert.equal(aSaPlace(1000, 'droite'), false);
   assert.throws(() => aSaPlace(1000, 'haut'), RangeError);
+});
+
+test('the presentation mode gives the right panel its room from 1024 px', () => {
+  assert.equal(LARGEUR_DROITE_PRESENTATION, 1024);
+  assert.equal(aSaPlace(1024, 'droite', { presentation: true }), true);
+  assert.equal(aSaPlace(1023, 'droite', { presentation: true }), false);
+  assert.equal(aSaPlace(1100, 'droite'), false);
+  assert.equal(aSaPlace(1101, 'droite', { presentation: false }), true);
+  assert.equal(aSaPlace(1000, 'gauche', { presentation: true }), true);
 });

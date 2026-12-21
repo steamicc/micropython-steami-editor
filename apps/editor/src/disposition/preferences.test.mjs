@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   CLE_PREFERENCES,
+  CLE_PREFERENCES_PRESENTATION,
   PREFERENCES_DEFAUT,
+  PREFERENCES_PRESENTATION_DEFAUT,
   basculer,
   choisirOnglet,
   choisirOngletGauche,
@@ -195,4 +197,38 @@ test('montrerOngletGauche also shows the panel when it is hidden', () => {
   const apres = montrerOngletGauche(cachee, 'exemples');
   assert.deepEqual(apres, { ...PREFERENCES_DEFAUT, gauche: true, ongletGauche: 'exemples' });
   assert.equal(cachee.gauche, false);
+});
+
+test('presentation mode: its own key and defaults, code first', () => {
+  assert.equal(CLE_PREFERENCES_PRESENTATION, 'steami-editeur.disposition-presentation.v1');
+  assert.deepEqual(PREFERENCES_PRESENTATION_DEFAUT, {
+    ...PREFERENCES_DEFAUT,
+    gauche: false,
+    droite: true,
+    ongletBas: 'console',
+    tailles: { ...PREFERENCES_DEFAUT.tailles, droite: 40 },
+  });
+  assert.deepEqual(
+    lirePreferences(stockageFactice(), { presentation: true }),
+    PREFERENCES_PRESENTATION_DEFAUT,
+  );
+});
+
+test('presentation mode reads and writes its own key only', () => {
+  const stockage = stockageFactice();
+  ecrirePreferences({ ...PREFERENCES_DEFAUT, gauche: false }, stockage, { presentation: true });
+  assert.equal(stockage.getItem(CLE_PREFERENCES), null);
+  assert.equal(lirePreferences(stockage, { presentation: true }).gauche, false);
+  assert.deepEqual(lirePreferences(stockage), PREFERENCES_DEFAUT);
+  ecrirePreferences(PREFERENCES_DEFAUT, stockage);
+  assert.equal(JSON.parse(stockage.getItem(CLE_PREFERENCES_PRESENTATION)).gauche, false);
+});
+
+test('the right panel size is capped at 45 % in presentation mode only', () => {
+  const stockage = stockageFactice({
+    [CLE_PREFERENCES]: JSON.stringify({ version: 1, tailles: { droite: 50 } }),
+    [CLE_PREFERENCES_PRESENTATION]: JSON.stringify({ version: 1, tailles: { droite: 50 } }),
+  });
+  assert.equal(lirePreferences(stockage).tailles.droite, 50);
+  assert.equal(lirePreferences(stockage, { presentation: true }).tailles.droite, 45);
 });

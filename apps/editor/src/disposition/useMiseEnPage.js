@@ -52,17 +52,26 @@ const ACTIONS = [
 // - surTouche: what that container does of a key;
 // - reprendreFocus(): the focus dropped on <body> goes back to that container;
 // - focus: for useFocusDemande.
-// ongletGauche: see creerMiseEnPage.
-export function useMiseEnPage({ ongletGauche = null } = {}) {
-  const libres = useLibres();
-  const [lues] = useState(() => lirePreferences());
+// ongletGauche: see creerMiseEnPage. presentation: the presentation mode, which has its
+// own preferences and its own widths; changing it starts the layout again from the set of
+// the new mode (the one that is left is already written).
+export function useMiseEnPage({ ongletGauche = null, presentation = false } = {}) {
+  const libres = useLibres({ presentation });
+  const [lues] = useState(() => lirePreferences(undefined, { presentation }));
   const [etat, envoyer] = useReducer(
     (avant, regle) => regle(avant),
     { prefs: lues, libres, ongletGauche },
     regles.creerMiseEnPage,
   );
-  // Adjusted during the render that sees the window change.
-  if (etat.libres.gauche !== libres.gauche || etat.libres.droite !== libres.droite) {
+  // Adjusted during the render that sees the mode or the window change. A new mode
+  // replaces the whole state (nothing of the other one: no panel over the code, no
+  // enlarged console); ongletGauche only concerns the opening of the page.
+  const [modeVu, setModeVu] = useState(presentation);
+  if (modeVu !== presentation) {
+    setModeVu(presentation);
+    const prefsDuMode = lirePreferences(undefined, { presentation });
+    envoyer(() => regles.creerMiseEnPage({ prefs: prefsDuMode, libres }));
+  } else if (etat.libres.gauche !== libres.gauche || etat.libres.droite !== libres.droite) {
     envoyer((e) => regles.changerLibres(e, libres));
   }
   const actions = useMemo(
@@ -77,8 +86,8 @@ export function useMiseEnPage({ ongletGauche = null } = {}) {
   useEffect(() => {
     if (prefs === ecrites.current) return;
     ecrites.current = prefs;
-    ecrirePreferences(prefs);
-  }, [prefs]);
+    ecrirePreferences(prefs, undefined, { presentation });
+  }, [prefs]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const racine = useRef(null);
   const refDessus = useRef(null);
