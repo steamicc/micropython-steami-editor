@@ -12,9 +12,17 @@ import { readFile, readdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { noeuds } from '../src/reference/programme.mjs';
 import { analyserTexte } from '../src/reference/portee.mjs';
-import { charger, lancerDansWorker } from '../src/simulateur/banc.mjs';
-import { jouer } from './scenario.mjs';
-import { NON_SIMULES, moduleNonSimule, nomNonSimule } from '../src/simulateur/nonSimules.mjs';
+import { charger, lancerDansWorker, nouvelAir } from '../src/simulateur/banc.mjs';
+import { creerMemoire } from '../src/simulateur/memoire.mjs';
+import { MOI, jouer, normaliser } from './scenario.mjs';
+import {
+  APPAREILS_NON_SIMULES,
+  CONNEXIONS,
+  CONNEXIONS_AIOBLE,
+  NON_SIMULES,
+  moduleNonSimule,
+  nomNonSimule,
+} from '../src/simulateur/nonSimules.mjs';
 
 const PUBLIC = new URL('../public/', import.meta.url);
 const SCENARIOS = new URL('../scenarios/', import.meta.url);
@@ -70,9 +78,13 @@ function imports(noeud, lire) {
   return trouves;
 }
 
-// The dotted names of the modules that a program uses: steami.Steami.vl53l1x.
+// The dotted names of the modules that a program uses: steami.Steami.vl53l1x; and the last
+// name of each attribute that it reads, of any object: connect for device.connect().
 function nomsUtilises(contenu) {
   const { arbre, lire } = analyserTexte(contenu);
+  const attributs = noeuds(arbre.topNode, (n) => n.name === 'MemberExpression')
+    .map((n) => /\.\s*(\w+)$/.exec(lire(n))?.[1])
+    .filter(Boolean);
   const liste = noeuds(arbre.topNode, (n) => n.name === 'ImportStatement').flatMap((n) =>
     imports(n, lire),
   );
@@ -81,8 +93,10 @@ function nomsUtilises(contenu) {
     .map((n) => lire(n).split('.'))
     .filter(([premier]) => locaux.has(premier))
     .map(([premier, ...suite]) => [locaux.get(premier), ...suite].join('.'));
-  return [...liste.map(({ chemin }) => chemin), ...membres];
+  return { chemins: [...liste.map(({ chemin }) => chemin), ...membres], attributs };
 }
+
+const BLUETOOTH = ['aioble', 'bluetooth', 'ubluetooth'];
 
 // The names that the machine.py of the simulator (src/simulateur/python/) refuses.
 export function nonSimulesDeMachine(source) {
@@ -92,13 +106,23 @@ export function nonSimulesDeMachine(source) {
 }
 
 // fichiers: those of a project, [{ nom, contenu }]; machine: nonSimulesDeMachine().
-// Gives the functions that it uses and that are not simulated, sorted.
+// Gives the functions that it uses and that are not simulated, sorted: also the Bluetooth
+// connections of a program that imports Bluetooth, by their attributes, and the devices of
+// APPAREILS_NON_SIMULES by the modules of the project that talk to them.
 export function fonctionsManquantes(fichiers, machine) {
   const siens = new Set(fichiers.map(({ nom }) => nom.replace(/\.py$/, '')));
-  const noms = fichiers
-    .flatMap(({ contenu }) => nomsUtilises(contenu))
-    .filter((chemin) => !siens.has(chemin.split('.')[0]))
-    .map((chemin) => manquante(chemin, machine));
+  const utilises = fichiers.map(({ contenu }) => nomsUtilises(contenu));
+  const chemins = utilises
+    .flatMap((u) => u.chemins)
+    .filter((chemin) => !siens.has(chemin.split('.')[0]));
+  const noms = chemins.map((chemin) => manquante(chemin, machine));
+  if (chemins.some((chemin) => BLUETOOTH.includes(chemin.split('.')[0]))) {
+    const connexions = [...CONNEXIONS, ...CONNEXIONS_AIOBLE];
+    noms.push(...utilises.flatMap((u) => u.attributs).filter((a) => connexions.includes(a)));
+  }
+  for (const module of siens) {
+    if (Object.hasOwn(APPAREILS_NON_SIMULES, module)) noms.push(APPAREILS_NON_SIMULES[module]);
+  }
   return [...new Set(noms.filter(Boolean))].sort();
 }
 
@@ -195,43 +219,74 @@ export function rapport(resultats) {
 
 const dormir = (ms) => new Promise((resoudre) => setTimeout(resoudre, ms));
 
-// Plays a scenario on a program; it stops as soon as the program fails.
-async function executer(fichiers, etapes) {
-  let banc;
-  try {
-    banc = await lancerDansWorker(fichiers);
-  } catch (err) {
-    return { raison: null, texte: '', panne: String(err?.message ?? err) };
-  }
+// Plays a scenario on a program, and on the programs of the other boards (cartes) that
+// share its air; it stops as soon as one of them fails. lire(id): an example of the
+// catalogue.
+async function executer(fichiers, { cartes, retards, etapes }, lire) {
+  const air = Object.keys(cartes).length > 0 ? nouvelAir() : null;
+  const programmes = { [MOI]: fichiers };
+  for (const [nom, id] of Object.entries(cartes)) programmes[nom] = (await lire(id)).fichiers;
+  const pages = Object.fromEntries(Object.keys(programmes).map((nom) => [nom, creerMemoire()]));
+  const bancs = {};
+  const lances = Object.fromEntries(
+    Object.entries(programmes).map(([nom, f]) => [
+      nom,
+      dormir(retards[nom] ?? 0)
+        .then(() => lancerDansWorker(f, { air, page: pages[nom] }))
+        .then((banc) => (bancs[nom] = banc)),
+    ]),
+  );
+  const tous = Promise.all(Object.values(lances));
+  const arreter = async () => {
+    await tous.catch(() => {});
+    await Promise.all(Object.values(bancs).map((banc) => banc.arreter()));
+  };
   const echoue = (m) => m.type === 'erreur' || (m.type === 'fin' && m.raison === 'erreur');
   let surveiller;
   const panne = new Promise((resoudre) => {
-    surveiller = setInterval(() => banc.messages.some(echoue) && resoudre(null), 20);
+    surveiller = setInterval(
+      () => Object.values(bancs).some((banc) => banc.messages.some(echoue)) && resoudre(null),
+      20,
+    );
   });
   let scenario;
   try {
-    scenario = await Promise.race([jouer(banc, etapes), panne]);
+    scenario = await Promise.race([jouer(lances, etapes, { pages }), panne]);
+    await tous; // a board that starts after the last step
     if (!scenario) await Promise.race([dormir(APRES_MS), panne]);
+  } catch (err) {
+    await arreter();
+    return { raison: null, texte: '', panne: String(err?.message ?? err) };
   } finally {
     clearInterval(surveiller);
   }
-  const fin = banc.messages.find((m) => m.type === 'fin');
-  const erreur = banc.messages.find((m) => m.type === 'erreur')?.message;
-  await banc.arreter();
-  return { raison: fin?.raison ?? null, texte: banc.texte, panne: erreur, scenario };
+  const bilan = (banc) => ({
+    raison: banc.messages.find((m) => m.type === 'fin')?.raison ?? null,
+    texte: banc.texte,
+    panne: banc.messages.find((m) => m.type === 'erreur')?.message,
+  });
+  await arreter();
+  // The error of another board is told with its name.
+  for (const nom of Object.keys(cartes)) {
+    const erreur = erreurDe(bilan(bancs[nom]));
+    if (erreur) return { ...bilan(bancs[MOI]), panne: `board ${nom} (${cartes[nom]}): ${erreur}` };
+  }
+  return { ...bilan(bancs[MOI]), scenario };
 }
 
-// The scenarios of scenarios/*.mjs: { id: [steps] }.
+// The scenarios of scenarios/*.mjs: { id: [steps] or { cartes, etapes } } (scenario.mjs).
 export async function lireScenarios(dossier = SCENARIOS) {
   const scenarios = {};
   for (const nom of (await readdir(dossier)).filter((n) => n.endsWith('.mjs')).sort()) {
     const { default: siens } = await import(new URL(nom, dossier));
-    for (const [id, etapes] of Object.entries(siens)) {
+    for (const [id, scenario] of Object.entries(siens)) {
       if (Object.hasOwn(scenarios, id)) throw new Error(`${nom}: ${id} has two scenarios`);
-      if (!Array.isArray(etapes) || etapes.length === 0) {
-        throw new Error(`${nom}: the scenario of ${id} has no step`);
+      try {
+        normaliser(scenario);
+      } catch (err) {
+        throw new Error(`${nom}: ${id}: ${err.message}`);
       }
-      scenarios[id] = etapes;
+      scenarios[id] = scenario;
     }
   }
   return scenarios;
@@ -266,9 +321,15 @@ async function principal() {
       resultats.push({ id, verdict: 'echec', erreur: 'in ECHECS_ATTENDUS, not in the catalogue' });
     }
   }
-  for (const id of Object.keys(scenarios)) {
-    if (!exemples.some((e) => e.id === id)) {
+  const connu = (id) => exemples.some((e) => e.id === id);
+  for (const [id, scenario] of Object.entries(scenarios)) {
+    if (!connu(id)) {
       resultats.push({ id, verdict: 'echec', erreur: 'a scenario, not in the catalogue' });
+    }
+    for (const autre of Object.values(normaliser(scenario).cartes)) {
+      if (!connu(autre)) {
+        resultats.push({ id, verdict: 'echec', erreur: `${autre}: a board, not in the catalogue` });
+      }
     }
   }
 
@@ -283,7 +344,7 @@ async function principal() {
     }
     const { nom, ...verdict } = juger(
       id,
-      await executer(fichiers, scenarios[id] ?? [{ fin: true }]),
+      await executer(fichiers, normaliser(scenarios[id] ?? [{ fin: true }]), lire),
     );
     return { id, ...verdict, ...(nom && { noms: [nom] }) };
   }

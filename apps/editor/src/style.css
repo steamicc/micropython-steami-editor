@@ -3763,6 +3763,18 @@ h2.section-titre {
   opacity: 0.5;
 }
 
+/* The boards of the other tabs: a cursor each, for its distance. */
+.simu-voisins {
+  margin: 0 0 8px;
+  padding: 0;
+  list-style: none;
+}
+
+/* Under .simu-reglages, so that it wins over its p { margin: 0 }. */
+.simu-reglages .simu-voisins-aucune {
+  margin: 4px 0 12px;
+}
+
 /* The Jacdac modules: a row each, its name first. */
 .simu-modules {
   margin: 0 0 8px;

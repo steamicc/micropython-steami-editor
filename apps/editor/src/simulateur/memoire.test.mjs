@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { coteMoteur, creerMemoire } from './memoire.mjs';
+import { NB_VOISINS, coteMoteur, creerMemoire } from './memoire.mjs';
 
 const ligne = (valeur) => new Uint8Array(120).fill(valeur);
 
@@ -265,4 +265,104 @@ test('the buttons of the Jacdac modules go through the queue of the buttons', ()
     temps: 1234,
   });
   assert.equal(moteur.changement(Infinity).appuye, false);
+});
+
+test('the board has its address, random static, kept from one program to the next', () => {
+  const page = creerMemoire();
+  const adresse = page.adresse;
+  assert.equal(adresse.length, 6);
+  assert.equal(adresse[0] & 0xc0, 0xc0);
+  assert.deepEqual(coteMoteur(page.tampon).adresse(), adresse);
+  page.renouveler();
+  assert.deepEqual(coteMoteur(page.tampon).adresse(), adresse);
+  assert.notDeepEqual(creerMemoire().adresse, adresse);
+});
+
+test('the engine says that the program uses the radio, until the next one starts', () => {
+  const page = creerMemoire();
+  const moteur = coteMoteur(page.tampon);
+  assert.equal(page.radio, false);
+  moteur.radio();
+  assert.equal(page.radio, true);
+  page.renouveler();
+  assert.equal(page.radio, true);
+  coteMoteur(page.tampon).demarrer();
+  assert.equal(page.radio, false);
+});
+
+test('the other boards: the engine gets what changed, the next engine all of it', () => {
+  const page = creerMemoire();
+  const moteur = coteMoteur(page.tampon);
+  const autre = Uint8Array.of(0xc1, 2, 3, 4, 5, 6);
+  const troisieme = Uint8Array.of(0xc9, 9, 9, 9, 9, 9);
+  assert.deepEqual(moteur.voisins(), []);
+  const etat = {
+    depuis: 1234.5,
+    intervalle: 30,
+    connectable: false,
+    adv: Uint8Array.of(2, 1, 6),
+    resp: null,
+  };
+  page.voisin(autre, { etat });
+  page.voisin(troisieme, { distance: 0.5 });
+  assert.deepEqual(moteur.voisins(), [
+    { adresse: autre, distance: 1, etat },
+    { adresse: troisieme, distance: 0.5, etat: null },
+  ]);
+  assert.deepEqual(moteur.voisins(), []);
+  page.voisin(autre, { distance: 3 });
+  assert.deepEqual(moteur.voisins(), [{ adresse: autre, distance: 3, etat }]);
+  const suite = { ...etat, depuis: 2000, connectable: true, resp: Uint8Array.of(1, 9) };
+  page.voisin(autre, { etat: suite });
+  assert.deepEqual(moteur.voisins(), [{ adresse: autre, distance: 3, etat: suite }]);
+  const arret = {
+    depuis: 2500,
+    intervalle: 0,
+    connectable: false,
+    adv: new Uint8Array(0),
+    resp: null,
+  };
+  page.voisin(autre, { etat: { ...arret, adv: null } });
+  assert.deepEqual(moteur.voisins(), [{ adresse: autre, distance: 3, etat: arret }]);
+  page.voisin(autre, { etat: suite });
+  page.renouveler();
+  assert.deepEqual(coteMoteur(page.tampon).voisins(), [
+    { adresse: autre, distance: 3, etat: suite },
+    { adresse: troisieme, distance: 0.5, etat: null },
+  ]);
+});
+
+test('a full air gives the place of the board silent for the longest to a new one', () => {
+  const page = creerMemoire();
+  const moteur = coteMoteur(page.tampon);
+  const adresse = (n) => Uint8Array.of(0xc0, 0, 0, 0, 0, n);
+  const etat = (depuis, intervalle) => ({
+    depuis,
+    intervalle,
+    connectable: false,
+    adv: Uint8Array.of(2, 1, 6),
+    resp: null,
+  });
+  for (let n = 0; n < NB_VOISINS; n++) page.voisin(adresse(n), { etat: etat(100 + n, 30) });
+  moteur.voisins();
+  page.voisin(adresse(99), { etat: etat(500, 30), distance: 2 });
+  assert.deepEqual(moteur.voisins(), [], 'they all advertise: no place');
+  // As tabs reloaded: their old boards are silent.
+  page.voisin(adresse(5), { etat: etat(400, 0) });
+  page.voisin(adresse(3), { etat: etat(300, 0) });
+  moteur.voisins();
+  page.voisin(adresse(99), { etat: etat(500, 30) });
+  assert.deepEqual(moteur.voisins(), [{ adresse: adresse(99), distance: 1, etat: etat(500, 30) }]);
+  page.voisin(adresse(5), { distance: 4 });
+  assert.equal(moteur.voisins()[0].distance, 4, 'the other one keeps its place');
+});
+
+test('a new state of another board wakes up the engine that waits', () => {
+  const page = creerMemoire();
+  const moteur = coteMoteur(page.tampon);
+  moteur.regarder();
+  page.voisin(Uint8Array.of(0xc1, 2, 3, 4, 5, 6), { distance: 2 });
+  const debut = performance.now();
+  moteur.attendre(1000);
+  assert.ok(performance.now() - debut < 500);
 });

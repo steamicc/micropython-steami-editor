@@ -3,6 +3,7 @@
 // from those of the board. Without DOM: useSimulateur.js wires it to React.
 import { GARDE } from '../carte/suivi.mjs';
 import { TEXTES } from '../textes/fr.mjs';
+import { creerAir } from './air.mjs';
 import { creerAnalyseur } from './analyseur.mjs';
 import { HAUTEUR, LARGEUR, creerMemoire } from './memoire.mjs';
 import { CONFIG_DE_DEPART } from './stockage.mjs';
@@ -52,7 +53,8 @@ function traceFinale(sortie) {
 // creerCourbes). isolation: 'ok', 'cadre' (the page is in a frame) or 'refusee'; without
 // 'ok', nothing is ever loaded. planifier(fn): calls fn at the next frame.
 // delaiChargement: how long a loading may take, in ms. horloge, minuteur: those of the
-// logic analyser (analyseur.mjs).
+// logic analyser (analyseur.mjs). ouvrirCanal(): a BroadcastChannel to the other tabs, the
+// air of the radio (air.mjs); null without one: the board is alone.
 // The end of the file that the page shows: its last whole lines, in this many bytes.
 const FIN_OCTETS = 2048;
 function finDuFichier(page) {
@@ -71,9 +73,12 @@ export function creerSimulateur({
   delaiChargement = DELAI_CHARGEMENT_MS,
   horloge,
   minuteur,
+  ouvrirCanal = () => null,
 }) {
   // Only an isolated page has SharedArrayBuffer.
   const memoire = isolation === 'ok' ? creerMemoire() : null;
+  const canal = memoire && ouvrirCanal();
+  const air = canal && creerAir({ memoire, canal, surChangement: () => publier() });
   let image = new Uint8Array((LARGEUR * HAUTEUR) / 2);
   let led = Object.freeze({ rouge: false, vert: false, bleu: false });
   let broches = Object.freeze({ entrees: [], analogiques: [], signaux: [] });
@@ -195,6 +200,7 @@ export function creerSimulateur({
 
   // An engine runs one program only: the next one is prepared at once.
   function terminer(raison) {
+    air?.arreter();
     oublierSortie();
     fin = raison;
     charger();
@@ -225,6 +231,9 @@ export function creerSimulateur({
       case 'echec':
         echouerChargement();
         publier();
+        break;
+      case 'annonce':
+        air?.publier(message.etat);
         break;
       case 'sortie':
         recus.push(message.texte);
@@ -359,6 +368,23 @@ export function creerSimulateur({
     },
     relacherJacdac(cle) {
       memoire?.relacher(cle);
+    },
+    // The program uses the radio (steami.Radio, bluetooth, aioble), until the next one starts.
+    get radio() {
+      return memoire?.radio ?? false;
+    },
+    // The other tabs whose board advertises: [{ adresse, nom, distance }] (air.mjs). The
+    // same array as long as nothing changed.
+    get voisins() {
+      return air?.voisins ?? [];
+    },
+    // The distance to the board adresse, in meters, the same in its tab.
+    reglerDistance(adresse, metres) {
+      air?.regler(adresse, metres);
+    },
+    // The tab closes: its board leaves the air.
+    fermerAir() {
+      air?.fermer();
     },
     // The bytes of the file of the USB drive.
     contenuFichier: () => memoire?.stockage.contenu() ?? new Uint8Array(0),

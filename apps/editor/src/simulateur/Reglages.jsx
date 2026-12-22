@@ -300,6 +300,54 @@ function ModulesJacdac({ simulateur }) {
   );
 }
 
+const V = TEXTES.simulateurVoisins;
+
+// The distance to another board, from 10 cm to 10 m.
+function Distance({ voisin, simulateur }) {
+  const id = useId();
+  const texte = V.metres(voisin.distance);
+  return (
+    <li className="simu-reglage">
+      <label htmlFor={id}>{V.distance(voisin.nom)}</label>
+      <span className="simu-valeur" aria-hidden="true">
+        {texte}
+      </span>
+      <input
+        id={id}
+        type="range"
+        min={0.1}
+        max={10}
+        step={0.1}
+        value={voisin.distance}
+        aria-valuetext={texte}
+        onChange={(e) => simulateur.reglerDistance(voisin.adresse, e.target.valueAsNumber)}
+      />
+    </li>
+  );
+}
+
+// The boards of the other tabs that advertise, while the program uses the radio: the
+// distance of each sets the strength at which it is heard, in both tabs.
+function CartesVoisines({ simulateur }) {
+  const [radio] = useSuivi(simulateur, 'radio');
+  if (!radio) return null;
+  const { voisins } = simulateur;
+  return (
+    <>
+      <h3>{V.titre}</h3>
+      {voisins.length === 0 ? (
+        <p className="simu-voisins-aucune">{V.aucune}</p>
+      ) : (
+        <ul className="simu-voisins">
+          {voisins.map((voisin) => (
+            <Distance key={voisin.adresse} voisin={voisin} simulateur={simulateur} />
+          ))}
+        </ul>
+      )}
+    </>
+  );
+}
+
 const ID_AUTRES = 'simu-autres';
 
 // The settings of the sensors: first those that the program uses (utilises, their ids;
@@ -310,6 +358,7 @@ export function Reglages({ simulateur, utilises, ouvert, onOuvrir }) {
     return (
       <>
         <ModulesJacdac simulateur={simulateur} />
+        <CartesVoisines simulateur={simulateur} />
         <Broches simulateur={simulateur} />
         <Stockage simulateur={simulateur} />
         <h3>{TEXTES.simulateurTousCapteurs}</h3>
@@ -322,6 +371,7 @@ export function Reglages({ simulateur, utilises, ouvert, onOuvrir }) {
   return (
     <>
       <ModulesJacdac simulateur={simulateur} />
+      <CartesVoisines simulateur={simulateur} />
       <Broches simulateur={simulateur} />
       <Stockage simulateur={simulateur} />
       {premiers.length > 0 && <h3>{TEXTES.simulateurCapteursUtilises}</h3>}

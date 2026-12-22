@@ -5,6 +5,7 @@ import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { Worker } from 'node:worker_threads';
 import { FICHIER_PRINCIPAL } from '../projet/projet.mjs';
+import { creerAir } from './air.mjs';
 import { coteMoteur, creerMemoire } from './memoire.mjs';
 import { creerMoteur } from './moteur.mjs';
 
@@ -60,15 +61,25 @@ export async function lancer(
 const ouverts = new Set();
 export const arreterTout = () => Promise.all([...ouverts].map((worker) => worker.terminate()));
 
-// Runs a program in the real worker, while the test plays the page.
+// A name of the air for boards that talk together, and with no other ones.
+let airs = 0;
+export const nouvelAir = () => `steami-banc-${process.pid}-${airs++}`;
+
+// Runs a program in the real worker, while the test plays the page. air: the name of the
+// air (nouvelAir()) that the boards of the same test share; the bench relays what the radio
+// of the board advertises, as the page does between the tabs.
 export async function lancerDansWorker(
   fichiers,
-  { accuser = true, page = creerMemoire(), base = DOSSIER.href } = {},
+  { accuser = true, page = creerMemoire(), base = DOSSIER.href, air = null } = {},
 ) {
   verifierDossier();
   const worker = new Worker(new URL('./banc.worker.mjs', import.meta.url));
   ouverts.add(worker);
-  worker.on('exit', () => ouverts.delete(worker));
+  const relais = air && creerAir({ memoire: page, canal: new BroadcastChannel(air) });
+  worker.on('exit', () => {
+    ouverts.delete(worker);
+    relais?.fermer();
+  });
   const messages = [];
   let texte = '';
   let reveiller = () => {};
@@ -78,6 +89,8 @@ export async function lancerDansWorker(
       texte += message.texte.replaceAll('\r', '');
       if (accuser) page.accuser(message.texte);
     }
+    if (message.type === 'annonce') relais?.publier(message.etat);
+    if (message.type === 'fin') relais?.arreter();
     reveiller();
   });
   worker.on('error', (err) => {
@@ -96,6 +109,8 @@ export async function lancerDansWorker(
   }
   const banc = {
     page,
+    // creerAir() of air.mjs, null without an air.
+    air: relais,
     messages,
     get texte() {
       return texte;

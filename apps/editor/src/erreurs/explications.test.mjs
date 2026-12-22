@@ -241,22 +241,22 @@ test('a function that is not simulated asks for the board, not for a correction'
   const lire = (traceback, simulee = true) =>
     erreurExpliquee({ traceback, traceConsole: null, lancement, simulee });
 
-  const radio = lire(trace('main.py', 'Radio'));
-  assert.equal(radio.titre, 'Ligne 3 : la radio n’existe pas dans le simulateur');
-  assert.match(radio.conseil, /^Le programme est juste/);
-  assert.equal(radio.nonSimule, 'Radio');
-  assert.deepEqual(radio.lien, { projet: 'p1', fichier: 'main.py', ligne: 3 });
-  assert.match(lire(trace('robot.py', 'Radio')).titre, /^Ligne 3 de robot\.py : /);
+  const dht = lire(trace('main.py', 'dht'));
+  assert.equal(dht.titre, 'Ligne 3 : le module dht n’existe pas dans le simulateur');
+  assert.match(dht.conseil, /^Le programme est juste/);
+  assert.equal(dht.nonSimule, 'dht');
+  assert.deepEqual(dht.lien, { projet: 'p1', fichier: 'main.py', ligne: 3 });
+  assert.match(lire(trace('robot.py', 'dht')).titre, /^Ligne 3 de robot\.py : /);
   assert.equal(
     lire(trace('main.py', 'PWM')).titre,
     'Ligne 3 : « PWM » n’existe pas dans le simulateur',
   );
-  assert.equal(
-    lire(trace('main.py', 'bluetooth')).titre,
-    'Ligne 3 : le Bluetooth n’existe pas dans le simulateur',
-  );
+  // The connections share their name.
+  const connexion = lire(trace('main.py', 'gatts_register_services'));
+  assert.equal(connexion.titre, 'Ligne 3 : la connexion Bluetooth n’existe pas dans le simulateur');
+  assert.equal(connexion.nonSimule, 'gatts_register_services');
   // On the board, it is only a message of the program.
-  assert.equal(lire(trace('main.py', 'Radio'), false).nonSimule, undefined);
+  assert.equal(lire(trace('main.py', 'dht'), false).nonSimule, undefined);
   // Another error in the simulator keeps its explanation.
   const zero =
     'Traceback (most recent call last):\n  File "main.py", line 2, in <module>\nZeroDivisionError: divide by zero\n';

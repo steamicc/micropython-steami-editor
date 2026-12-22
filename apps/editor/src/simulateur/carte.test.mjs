@@ -90,3 +90,93 @@ test('the time that the program reads never goes back', () => {
   }
   lire();
 });
+
+// A board with a radio: { heure, page, carte, annonces }, its clock from 1000 on.
+function avecRadio() {
+  const heure = { t: 1000 };
+  const page = creerMemoire({ horloge: () => heure.t });
+  const annonces = [];
+  const carte = creerCarte({
+    memoire: coteMoteur(page.tampon),
+    horloge: () => heure.t,
+    annoncer: (etat) => annonces.push(etat),
+  });
+  return { heure, page, carte, annonces };
+}
+const AUTRE = Uint8Array.of(0xc1, 2, 3, 4, 5, 6);
+const ADV = Uint8Array.of(2, 1, 6);
+
+test('the radio: the address of the board, and the page knows that it is used', () => {
+  const { page, carte } = avecRadio();
+  assert.deepEqual(carte.radio.adresse, page.adresse);
+  assert.equal(page.radio, false);
+  carte.radio.activer(true);
+  assert.equal(page.radio, true);
+});
+
+test('an advertisement of the board goes to the page, in the time of the page', () => {
+  const { heure, carte, annonces } = avecRadio();
+  carte.radio.activer(true);
+  heure.t = 1500;
+  carte.radio.annoncer(100000, ADV, null, false);
+  assert.equal(annonces.length, 1);
+  assert.equal(annonces[0].depuis, 1500);
+  assert.equal(annonces[0].intervalle, 100);
+});
+
+test('what the other boards advertise comes as callbacks of the radio, in the order of time', () => {
+  const { heure, page, carte } = avecRadio();
+  carte.radio.activer(true);
+  carte.radio.irq(true);
+  page.voisin(AUTRE, {
+    etat: { depuis: 1000, intervalle: 100, connectable: false, adv: ADV, resp: null },
+  });
+  carte.radio.scanner(1000, 30000, 30000, false);
+  carte.armer(16, 150, true);
+  heure.t = 1300;
+  const vus = [];
+  const series = [];
+  for (let serie = 0; serie < 10; serie++) {
+    const avant = vus.length;
+    for (let n = carte.suivant(); n !== -1; n = carte.suivant()) {
+      vus.push(n === carte.radio.numero ? carte.radio.lire().evenement : n);
+      carte.fini();
+    }
+    if (vus.length > avant) series.push(vus.length - avant);
+    // The program waits a little: the radio may give its next event.
+    carte.dormir(0, () => {});
+  }
+  // Results at about 0, 100 and 200 ms; the timer at 150.
+  assert.deepEqual(vus, [5, 5, 16, 5]);
+  // One event of the radio per wait of the program, which runs between them.
+  assert.deepEqual(series, [1, 2, 1]);
+});
+
+test('without a handler, the events of the radio are lost', () => {
+  const { heure, page, carte } = avecRadio();
+  carte.radio.activer(true);
+  page.voisin(AUTRE, {
+    etat: { depuis: 1000, intervalle: 100, connectable: false, adv: ADV, resp: null },
+  });
+  carte.radio.scanner(1000, 30000, 30000, false);
+  heure.t = 1300;
+  assert.equal(carte.suivant(), -1);
+  carte.radio.irq(true);
+  assert.equal(carte.suivant(), -1);
+  // Those that come next are given.
+  heure.t = 1450;
+  assert.equal(carte.suivant(), carte.radio.numero);
+});
+
+test('a board that scans sleeps until the next event of the air', () => {
+  const page = creerMemoire();
+  // The real clock: the board waits for real.
+  const vraie = creerCarte({ memoire: coteMoteur(page.tampon), horloge: () => performance.now() });
+  vraie.radio.activer(true);
+  vraie.radio.irq(true);
+  vraie.radio.scanner(150, 30000, 30000, false);
+  const debut = performance.now();
+  vraie.dormir(vraie.reel() + 1000, () => {});
+  const duree = performance.now() - debut;
+  assert.ok(duree >= 100 && duree < 400, `${duree} ms`);
+});

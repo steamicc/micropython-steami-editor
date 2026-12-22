@@ -8,6 +8,7 @@
 //   epinglage/firmware.json (steami-lib-sources-<version>.zip, whose root is the /lib
 //   of the board), checked against its SHA256SUMS;
 // - the asyncio of MicroPython, that the engine does not have (ASYNCIO);
+// - aioble, that the firmware freezes (AIOBLE);
 // - those of src/simulateur/python/, which take the place of nothing.
 // The sources are changed by transformer() only, a closed list: the build fails when
 // the library no longer looks as it expects.
@@ -18,6 +19,7 @@ import { dirname, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { unzipSync } from 'fflate';
 import {
+  CONNEXIONS,
   MODULES_NON_SIMULES,
   NON_SIMULES,
   PHRASE_SON,
@@ -104,6 +106,7 @@ const NOMS_SIMULES = [
     'Proximity',
     'Battery',
     'Microphone',
+    'Radio',
   ],
   // Silent.
   ...['tone', 'no_tone'],
@@ -178,6 +181,9 @@ def non_simule(nom):
 
 
 MODULES = ${texte(modules)}
+
+# The functions of bluetooth.BLE for the connections (python/bluetooth.py).
+CONNEXIONS = ${texte(CONNEXIONS)}
 
 ${NON_SIMULES.map(
   (nom) => `
@@ -318,6 +324,25 @@ const ASYNCIO = {
 export const urlAsyncio = (nom) =>
   `https://raw.githubusercontent.com/micropython/micropython/${VERSION_MICROPYTHON}/extmod/asyncio/${nom}`;
 
+// aioble 0.6.2, frozen in the firmware by require("aioble") of the manifest of the board:
+// micropython-lib at the commit of the submodule lib/micropython-lib of micropython-steami
+// (stm32-steami-rev1d-final). sha256 of its files.
+const MICROPYTHON_LIB = 'ee4bb8ff139e24c42b739935fbd8ec7c4d061e02';
+const AIOBLE = {
+  '__init__.py': '735eb2f71c857b5f13db3b7f7179e49bfe8438bed42b8e6c89ac796121fe193c',
+  'central.py': '3ffca35829b2ba978b5f72ab785514d2da2d11c7ada2395a021cf76d5dbe8502',
+  'client.py': 'b117e9070d19eed1ffb4728b3c50515b4a7377b9b4d5b116cf9989849b81852c',
+  'core.py': '966d147542de50b8d4cbe06671a2a6d0633c0e426083b0ad2d6a888a03569414',
+  'device.py': '056708daee94d94d1fbba22566b9cd3591ed002e1325a2baa8d8c922282108a7',
+  'l2cap.py': 'ca504df10240621f44854321a05e2b0354c36740cf83a8102669bd97c52edd88',
+  'peripheral.py': '4aea6302bc0cc703a9f0b1fa44db0c0089daac736460ccd64dc33b9725e73b6c',
+  'security.py': 'bf550386331b9c35459ab626acce3e8d84f8799e2911ef420507a73f42d5fe9f',
+  'server.py': '6253b57dd3d4fcdad4cc0226c3501fbcc63f7780e48b610f83b0de80f1d5bec4',
+};
+
+export const urlAioble = (nom) =>
+  `https://raw.githubusercontent.com/micropython/micropython-lib/${MICROPYTHON_LIB}/micropython/bluetooth/aioble/aioble/${nom}`;
+
 // sha256 of the files that moteur/construire.sh builds.
 const MOTEUR = {
   'micropython.mjs': '21d2e8c068fcbb73ef9fbfeff6b3992fe0a133444bcbcde87f8945843cd8994b',
@@ -396,7 +421,7 @@ async function telechargerSources({ version, sha256 }, options) {
 }
 
 // epinglage: the pinned firmware (firmware.json); python: the folder of the files
-// that the simulator adds; moteur: lireMoteur(); zipLocal: zipLocalDe(); asyncio:
+// that the simulator adds; moteur: lireMoteur(); zipLocal: zipLocalDe(); asyncio, aioble:
 // { name: sha256 }. Returns { construit }. Throws when a download fails or when a
 // file is refused (the folder is left as it was).
 export async function preparerSimulateur({
@@ -406,6 +431,7 @@ export async function preparerSimulateur({
   moteur,
   zipLocal = null,
   asyncio = ASYNCIO,
+  aioble = AIOBLE,
   recuperer = fetch,
   journal = () => {},
   script = SCRIPT,
@@ -416,9 +442,9 @@ export async function preparerSimulateur({
   const nom = `simulator, library ${version}`;
   const ajouts = await lirePython(python);
   // They hold texts and lists of the interface, which the script only imports.
-  const origine = [pin, zipLocal && empreinte(zipLocal), asyncio, ajouts, script];
+  const origine = [pin, zipLocal && empreinte(zipLocal), asyncio, aioble, ajouts, script];
   const marque = empreinte(
-    JSON.stringify([...origine, sourceModule(MODULES_NON_SIMULES), SOURCE_BUZZER]),
+    JSON.stringify([...origine, sourceModule(MODULES_NON_SIMULES), SOURCE_BUZZER, CONNEXIONS]),
   );
   const marqueDe = (lib) => texteJson({ marque, lib: empreinte(lib) });
 
@@ -430,14 +456,18 @@ export async function preparerSimulateur({
 
   const options = { recuperer, journal };
   const sources = zipLocal ?? (await telechargerSources(pin, options));
-  const fichiersAsyncio = {};
+  const deMicroPython = {};
   for (const [fichier, sha256] of Object.entries(asyncio)) {
     const ou = fichier === UASYNCIO ? fichier : `asyncio/${fichier}`;
-    fichiersAsyncio[ou] = await telecharger(urlAsyncio(fichier), sha256, ou, options);
+    deMicroPython[ou] = await telecharger(urlAsyncio(fichier), sha256, ou, options);
+  }
+  for (const [fichier, sha256] of Object.entries(aioble)) {
+    const ou = `aioble/${fichier}`;
+    deMicroPython[ou] = await telecharger(urlAioble(fichier), sha256, ou, options);
   }
   const bibliotheque = ajouter(
     lireZip(sources, zipLocal ? 'SIMULATEUR_LIB' : nomSources(version)),
-    versLib(fichiersAsyncio, 'asyncio'),
+    versLib(deMicroPython, 'MicroPython'),
   );
   // With the files of the simulator, so that they too hold no machine code.
   const fichiers = transformer(ajouter(bibliotheque, ajouts));

@@ -1,9 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { cleDe, jouer } from './scenario.mjs';
+import { hexDe } from '../src/simulateur/air.mjs';
+import { cleDe, groupe, jouer, normaliser } from './scenario.mjs';
 
 // A banc whose program is played by the test: ecrire() prints, finir() ends it.
+let adresses = 0;
 function fauxBanc() {
+  const adresse = Uint8Array.of(0xc0, 0, 0, 0, 0, ++adresses);
+  const distances = {};
   const appuis = [];
   const reglages = {};
   let led = { rouge: false, vert: false, bleu: false };
@@ -17,7 +21,10 @@ function fauxBanc() {
     messages: [],
     appuis,
     reglages,
+    distances,
+    air: { regler: (hex, metres) => (distances[hex] = metres) },
     page: {
+      adresse,
       appuyer: (nom) => appuis.push(`+${nom}`),
       relacher: (nom) => appuis.push(`-${nom}`),
       regler: (capteur, valeur) => (reglages[capteur] = valeur),
@@ -241,4 +248,120 @@ test('the end of the program: by itself, without error', async () => {
 test('a wrong step is refused before anything is done', async () => {
   const banc = fauxBanc();
   await assert.rejects(jouer(banc, [{ appuyer: 'A' }, { voir: 'x' }]), /one of/);
+});
+
+test('a scenario of several boards: the others by name, each step on one of them', () => {
+  assert.deepEqual(normaliser([{ fin: true }]), {
+    cartes: {},
+    retards: {},
+    etapes: [{ fin: true }],
+  });
+  const scenario = {
+    cartes: { serveur: 'kit-cyber/ch04-serveur' },
+    retards: { moi: 2000 },
+    etapes: [{ texte: 'a', carte: 'serveur' }, { distance: { serveur: 2 } }],
+  };
+  assert.deepEqual(normaliser(scenario), scenario);
+  assert.throws(() => normaliser({ etapes: [] }), /no step/);
+  assert.throws(() => normaliser([]), /no step/);
+  assert.throws(() => normaliser({ cartes: { moi: 'a/b' }, etapes: [{ fin: true }] }), /moi/);
+  assert.throws(() => normaliser({ cartes: { b: 3 }, etapes: [{ fin: true }] }), /example id/);
+  assert.throws(
+    () => normaliser({ cartes: {}, etapes: [{ texte: 'a', carte: 'autre' }] }),
+    /no board autre/,
+  );
+  assert.throws(
+    () => normaliser({ cartes: { b: 'a/b' }, etapes: [{ distance: { c: 1 } }] }),
+    /no board c/,
+  );
+  assert.throws(
+    () => normaliser({ cartes: { b: 'a/b' }, etapes: [{ distance: { b: 20 } }] }),
+    /0\.1 to 10/,
+  );
+  assert.throws(
+    () => normaliser({ cartes: {}, retards: { b: 10 }, etapes: [{ fin: true }] }),
+    /no board b/,
+  );
+  assert.throws(() => normaliser({ retards: { moi: 'x' }, etapes: [{ fin: true }] }), /in ms/);
+  assert.equal(cleDe({ appuyer: 'A', carte: 'b' }), 'appuyer');
+});
+
+test('each board has its own console, and the distance of a pair is set', async () => {
+  const moi = fauxBanc();
+  const serveur = fauxBanc();
+  moi.ecrire('client pret\n');
+  plusTard(30, () => serveur.ecrire('serveur pret\nrecu\n'));
+  plusTard(30, () => moi.ecrire('envoye\n'));
+  assert.equal(
+    await jouer({ moi, serveur }, [
+      { texte: 'serveur pret', carte: 'serveur' },
+      { texte: 'client pret' },
+      { appuyer: 'A', carte: 'serveur' },
+      { distance: { serveur: 0.5 } },
+      { distance: { moi: 3 }, carte: 'serveur' },
+      { texte: 'envoye' },
+      { texte: 'recu', carte: 'serveur' },
+    ]),
+    null,
+  );
+  assert.deepEqual(serveur.appuis, ['+A', '-A']);
+  assert.deepEqual(moi.appuis, []);
+  assert.deepEqual(moi.distances, { [hexDe(serveur.page.adresse)]: 0.5 });
+  assert.deepEqual(serveur.distances, { [hexDe(moi.page.adresse)]: 3 });
+  assert.match(
+    await jouer({ moi, serveur }, [{ texte: 'client pret', carte: 'serveur', delai: 30 }]),
+    /^step 1 .*: not seen in 30 ms$/,
+  );
+});
+
+test('a group of boards gives the scenario of each one that is tried, the others by role', () => {
+  const scenarios = groupe(
+    { client: 'k/client', serveur: 'k/serveur', espion: 'k/espion' },
+    [
+      { texte: 'pret', carte: 'serveur' },
+      { appuyer: 'A', carte: 'client' },
+      { distance: { serveur: 2 }, carte: 'client' },
+    ],
+    { client: 1000 },
+  )('client', 'serveur');
+  assert.deepEqual(Object.keys(scenarios), ['k/client', 'k/serveur']);
+  assert.deepEqual(scenarios['k/client'], {
+    cartes: { serveur: 'k/serveur', espion: 'k/espion' },
+    retards: { moi: 1000 },
+    etapes: [{ texte: 'pret', carte: 'serveur' }, { appuyer: 'A' }, { distance: { serveur: 2 } }],
+  });
+  assert.deepEqual(scenarios['k/serveur'], {
+    cartes: { client: 'k/client', espion: 'k/espion' },
+    retards: { client: 1000 },
+    etapes: [
+      { texte: 'pret' },
+      { appuyer: 'A', carte: 'client' },
+      { distance: { moi: 2 }, carte: 'client' },
+    ],
+  });
+  assert.throws(() => groupe({ a: 'k/a' }, [{ fin: true }])('a'), /names no board/);
+  assert.throws(() => groupe({ a: 'k/a' }, [{ fin: true, carte: 'a' }])('b'), /no role b/);
+});
+
+test('a board that starts later: a step on it waits for it, its distance is set before', async () => {
+  const moi = fauxBanc();
+  const tard = fauxBanc();
+  let lance = false;
+  const promesse = new Promise((resoudre) =>
+    plusTard(40, () => {
+      lance = true;
+      tard.ecrire('pret\n');
+      resoudre(tard);
+    }),
+  );
+  assert.equal(
+    await jouer(
+      { moi, tard: promesse },
+      [{ distance: { tard: 4 } }, { texte: 'pret', carte: 'tard', delai: 1000 }],
+      { pages: { tard: tard.page } },
+    ),
+    null,
+  );
+  assert.ok(lance);
+  assert.deepEqual(moi.distances, { [hexDe(tard.page.adresse)]: 4 });
 });

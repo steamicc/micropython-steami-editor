@@ -12,6 +12,7 @@ import {
   brocheMcu,
 } from './broches.mjs';
 import { creerBme280 } from './puces/bme280.mjs';
+import { creerBle } from './puces/ble.mjs';
 import { creerBq27441 } from './puces/bq27441.mjs';
 import { creerConsommation } from './puces/consommation.mjs';
 import { creerBus } from './puces/bus.mjs';
@@ -73,9 +74,22 @@ const IDENTIFICATION_MS = 2000;
 // slower than its period leaves time to the program, as the full queue of the board does.
 const RATTRAPAGE_MS = 50;
 
+// The number of the callback of the radio, as suivant() gives it (python/bluetooth.py).
+const NUMERO_RADIO = 999;
+// The events of the radio come at least so far apart while the program does not wait.
+const ECART_RADIO_MS = 5;
+
 // stockage: the tampon of creerStockage(), kept from one program to the next; a new one by
 // default. jacdac: the Jacdac modules plugged for the program (modulesJacdac.mjs).
-export function creerCarte({ memoire, horloge, stockage = creerStockage().tampon, jacdac = [] }) {
+// annoncer(etat): what the radio of the board advertises from now on, for the other boards
+// (air.mjs), depuis in the time of the page.
+export function creerCarte({
+  memoire,
+  horloge,
+  stockage = creerStockage().tampon,
+  jacdac = [],
+  annoncer = () => {},
+}) {
   const origine = horloge();
   const tenus = memoire.demarrer();
   const reel = () => horloge() - origine;
@@ -235,10 +249,52 @@ export function creerCarte({ memoire, horloge, stockage = creerStockage().tampon
     return premiere;
   }
 
+  // --- Radio ---------------------------------------------------------------------
+  // The air, as the page writes it: the other boards, in the time of this board.
+  const ble = creerBle({
+    maintenant: reel,
+    publier: (etat) => annoncer({ ...etat, depuis: origine + etat.depuis }),
+  });
+  let irqRadio = false; // the program has a handler
+  function suivreAir() {
+    for (const { adresse, distance, etat } of memoire.voisins()) {
+      ble.entendre(adresse, distance, etat && { ...etat, depuis: etat.depuis - origine });
+    }
+  }
+  // The first event of the radio up to t, null without one; lost without a handler.
+  function evenementRadio(t) {
+    suivreAir();
+    if (!irqRadio) {
+      while (ble.prochain(t) !== null) ble.lire();
+      return null;
+    }
+    return ble.prochain(t);
+  }
+  const radio = {
+    numero: NUMERO_RADIO,
+    adresse: memoire.adresse(),
+    activer(oui) {
+      if (oui) memoire.radio();
+      return ble.activer(oui);
+    },
+    get actif() {
+      return ble.actif;
+    },
+    irq(oui) {
+      irqRadio = oui;
+    },
+    annoncer: (...args) => ble.annoncer(...args),
+    scanner: (...args) => ble.scanner(...args),
+    arreterScan: () => ble.arreterScan(),
+    lire: () => ble.lire(),
+  };
+
   // --- Callbacks -----------------------------------------------------------------
   let masque = false; // interrupts disabled
   let evenements = 0; // callbacks and changes of the buttons up to now
   let debutSerie = null; // of the calls of suivant() that follow one another
+  let radioDonnee = -Infinity; // when the last event of the radio was given (reel())
+  let radioLibre = true; // the program has waited since
 
   function commencer(numero, evenement) {
     rappel = { evenement: Math.max(evenement, lu), debut: reel() };
@@ -315,6 +371,8 @@ export function creerCarte({ memoire, horloge, stockage = creerStockage().tampon
       if (sons.length > SONS_GARDES) sons.shift();
     },
     micro,
+    // The radio: bluetooth.BLE of python/bluetooth.py (puces/ble.mjs).
+    radio,
     evenements: () => evenements,
     bus: { I2CINT: internes, I2CEXT: externes },
     // machine.UART(1): the Jacdac line (puces/jacdac.mjs).
@@ -417,6 +475,19 @@ export function creerCarte({ memoire, horloge, stockage = creerStockage().tampon
         if (!changement) break;
         appliquer(changement);
       }
+      // The program runs between two events of the radio, as on the board where they come
+      // a few hundred µs apart (an advertisement, then its scan response): the next one
+      // waits until it has waited, or for ECART_RADIO_MS.
+      const air = evenementRadio(limite);
+      if (air !== null) {
+        if (!radioLibre && reel() - radioDonnee < ECART_RADIO_MS) {
+          debutSerie = null;
+          return -1;
+        }
+        radioLibre = false;
+        radioDonnee = reel();
+        return commencer(NUMERO_RADIO, air);
+      }
       const enRetard = maintenant - debutSerie > RATTRAPAGE_MS;
       if (enRetard) {
         for (const autre of minuteries.values()) {
@@ -438,6 +509,7 @@ export function creerCarte({ memoire, horloge, stockage = creerStockage().tampon
     // Waits until `fin` (reel()) at most, less when there may be something to do.
     // False: it is over.
     dormir(fin, avantAttente) {
+      radioLibre = true;
       const reste = fin - reel();
       if (reste <= 0) return false;
       avantAttente();
@@ -446,7 +518,9 @@ export function creerCarte({ memoire, horloge, stockage = creerStockage().tampon
         return true;
       }
       const m = masque ? null : prochaineMinuterie();
-      const duree = Math.min(fin, m?.echeance ?? Infinity) - reel();
+      suivreAir();
+      const air = masque || !irqRadio ? null : ble.echeance();
+      const duree = Math.min(fin, m?.echeance ?? Infinity, air ?? Infinity) - reel();
       if (duree > 0) memoire.attendre(duree);
       return true;
     },
