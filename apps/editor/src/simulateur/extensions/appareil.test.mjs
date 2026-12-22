@@ -477,7 +477,8 @@ test('values: announcing and listening alternate alone, and each one stops', asy
     assert.deepEqual(vus.at(-1).donnees, [2, 9, 83, 3, 255, 1, 0]);
     const tours = await depuis('ecouter', 2500);
     const ecoutes = tours.filter((e, i) => e.scanne && !tours[i - 1]?.scanne);
-    assert.ok(ecoutes.length >= 3 && ecoutes.length <= 5, `${ecoutes.length} times`);
+    // Turns of 80 to 200 ms: from 6 to 16 cycles, fewer on a loaded machine.
+    assert.ok(ecoutes.length >= 4 && ecoutes.length <= 16, `${ecoutes.length} times`);
     assert.ok(tours.every((e) => !(e.donnees && e.scanne)));
     // Values that change all the time do not keep it from listening.
     const presses = await depuis('suite', 2000);
