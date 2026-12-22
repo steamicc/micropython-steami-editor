@@ -31,6 +31,8 @@ export const PAUSE_LONGUE_MS = 3000;
 // Beyond, a check would take seconds.
 const LONGUEUR_MAX = 200_000;
 const ATTENTE_SURVOL_MS = 300;
+// Of the unknown names of a program, those that the help reads.
+const NOMS_MAX = 20;
 
 // ---- Which mistake to show.
 
@@ -405,13 +407,17 @@ class Verifications {
   avecNom(noms) {
     const { state } = this.view;
     const aider = state.facet(aideNom);
-    const trouve = aider && nomAMontrer(noms, fauteMontree(state));
+    if (!aider) return { faute: null, enCours: false };
+    const surs = noms.slice(0, NOMS_MAX).flatMap((n) => {
+      const aide = aider(state, n);
+      return aide ? [{ ...n, ...aide }] : [];
+    });
+    const trouve = nomAMontrer(surs, fauteMontree(state));
     if (!trouve) return { faute: null, enCours: false };
-    const { nom, de, a } = trouve;
+    const { nom, de, a, aide, proposition, objet = null } = trouve;
     const ligne = state.doc.lineAt(de).number;
-    const { aide, proposition } = aider(state, trouve);
     const enCours = this.ecrit && state.doc.lineAt(state.selection.main.head).number === ligne;
-    const faute = { cause: 'nomInconnu', detail: nom, aide, proposition, de, a, ligne };
+    const faute = { cause: 'nomInconnu', detail: nom, aide, proposition, objet, de, a, ligne };
     return { faute: { ...faute, ligneMoteur: null }, enCours };
   }
 

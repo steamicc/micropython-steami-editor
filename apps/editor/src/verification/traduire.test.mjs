@@ -385,6 +385,14 @@ test('the names of MicroPython', async () => {
   assert.deepEqual((await lire(`${lus.join('\n')}\n`)).noms, []);
 });
 
-test('a name after a dot is not reported yet', async () => {
-  assert.deepEqual((await lire('import time\ntime.slep(1)\n')).noms, []);
+test('the kind of each name, in the order of the text', async () => {
+  const texte = 'import time\nfrom steami import Ledd\nfoo()\ntime.slep(1)\n';
+  assert.deepEqual(
+    (await lire(texte)).noms.map(({ nom, genre }) => [nom, genre]),
+    [
+      ['Ledd', 'import'],
+      ['foo', 'nom'],
+      ['slep', 'membre'],
+    ],
+  );
 });

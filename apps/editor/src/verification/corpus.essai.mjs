@@ -4,13 +4,15 @@ import assert from 'node:assert/strict';
 import { readFile, readdir } from 'node:fs/promises';
 import test, { after } from 'node:test';
 import { charger } from '../simulateur/banc.mjs';
-import { creerWorker } from './bancPyright.mjs';
+import { completerApi } from '../reference/micropython.mjs';
+import { creerWorker, nomsMontres } from './bancPyright.mjs';
 import { creerCompilateur } from './compilation.mjs';
 import { creerPyright } from './pyright.mjs';
 import { traduire } from './traduire.mjs';
 import { trancher } from './trancher.mjs';
 
 const EXEMPLES = new URL('../../public/exemples/', import.meta.url);
+const API = new URL('../../public/reference/api.json', import.meta.url);
 const TYPES = new URL('../../public/pyright/types.json', import.meta.url);
 
 const pyright = creerPyright({
@@ -33,12 +35,15 @@ async function projets() {
 }
 
 test('nothing is said of the examples and of the drivers', { timeout: 300_000 }, async () => {
-  const { loadMicroPython, fichiers: lib } = await charger();
+  const { loadMicroPython, fichiers: fichiersDuSimulateur } = await charger();
   const compiler = creerCompilateur(await loadMicroPython({ stdout() {}, stderr() {} }));
-  const pilotes = Object.entries(lib).map(([chemin, contenu]) => ({
+  // The pyb of the simulator is over a machine of its own.
+  const lib = Object.entries(fichiersDuSimulateur).filter(([nom]) => nom !== '/lib/pyb.py');
+  const pilotes = lib.map(([chemin, contenu]) => ({
     chemin,
     fichiers: [{ nom: chemin.split('/').at(-1), contenu }],
   }));
+  const api = completerApi(JSON.parse(await readFile(API, 'utf8')));
   let lus = 0;
   const signales = [];
   // As in the editor, with the other files of the project.
@@ -47,7 +52,8 @@ test('nothing is said of the examples and of the drivers', { timeout: 300_000 },
       lus += 1;
       const erreurs = await pyright.analyser({ nom, contenu, fichiers });
       assert.ok(erreurs, `${chemin}: ${nom}: no answer`);
-      const { ecriture, noms } = traduire(contenu, erreurs, nom);
+      const { ecriture } = traduire(contenu, erreurs, nom);
+      const noms = nomsMontres({ nom, contenu, fichiers }, erreurs, api);
       const faute = trancher(contenu, ecriture, compiler);
       if (faute) signales.push([chemin, nom, faute]);
       signales.push(...noms.map((n) => [chemin, nom, n.nom]));

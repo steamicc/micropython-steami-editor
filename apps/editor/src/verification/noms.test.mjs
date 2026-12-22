@@ -1,0 +1,199 @@
+// The unknown names that the editor shows, whole: Pyright, then the help over the API of the
+// board. The real types of the build: corpus.essai.mjs.
+import assert from 'node:assert/strict';
+import test, { after } from 'node:test';
+import { loadMicroPython } from '../../moteur/micropython.mjs';
+import { fausseApi } from '../reference/fausseApi.mjs';
+import { completerApi } from '../reference/micropython.mjs';
+import { membres } from '../reference/modele.mjs';
+import { nomsMontres, ouvrirBanc } from './bancPyright.mjs';
+import { messageDe } from './message.mjs';
+
+const petite = fausseApi();
+const banc = ouvrirBanc({ api: petite });
+after(() => banc.arreter());
+
+const deMicroPython = (fonctions) => ({
+  source: 'micropython',
+  classes: {},
+  instances: {},
+  fonctions,
+  constantes: [],
+});
+const api = completerApi({
+  ...petite,
+  modules: {
+    ...petite.modules,
+    time: deMicroPython({ sleep: [['seconds', null]] }),
+    machine: deMicroPython({ reset: [] }),
+  },
+});
+
+async function lire(texte, autres = {}) {
+  const fichiers = Object.entries({ ...autres, 'main.py': texte }).map(([nom, contenu]) => ({
+    nom,
+    contenu,
+  }));
+  const demande = { nom: 'main.py', contenu: texte, fichiers };
+  return nomsMontres(demande, await banc.analyser(demande), api);
+}
+const message = ({ nom, ...reste }) => messageDe({ cause: 'nomInconnu', detail: nom, ...reste });
+
+// [program, [name, objet, proposition] of the first one after a dot, or null]
+const CAS = [
+  ['from steami import Led\nled = Led()\nled.onn(1)\n', ['onn', 'led', 'on']],
+  ['from steami import Led\nled = Led()\nled.allumer()\n', ['allumer', 'led', null]],
+  ['from steami import Led\nled = Led()\nled.on(Led.RDE)\n', ['RDE', 'Led', 'RED']],
+  ['from steami import Screen\necran = Screen()\necran.Show()\n', ['Show', 'ecran', 'show']],
+  ['import time\ntime.slep(1)\n', ['slep', 'time', 'sleep']],
+  ['x = "a"\nprint(x.uper())\n', ['uper', 'x', 'upper']],
+  ['t = [1]\nt.push(2)\n', ['push', 't', null]],
+  ['print("a,b".splitt(","))\n', ['splitt', null, 'split']],
+  // Not sure: nothing.
+  ['import machine\nmachine.mem32[0] = 1\n', null],
+  ['def f(led):\n    led.onn()\n', null],
+  ['from steami import Led\nled = Led()\nled = 3\nled.onn()\n', null],
+  [
+    'from steami import Screen\nclass E(Screen):\n    def f(self):\n        self.titel("a")\nE().titel("a")\n',
+    ['titel', 'self', 'title'],
+  ],
+  ['from steami import Led\nled = Led()\nled.compteur = 0\nprint(led.compteur)\n', null],
+  ['from steami import Led\nled = Led()\nif hasattr(led, "bleu"):\n    led.bleu()\n', null],
+  ['from steami import Led\nled = Led()\nled._pin()\n', null],
+  [
+    'from steami import Led\nled = Led()\ntry:\n    led.bleu()\nexcept AttributeError:\n    pass\n',
+    null,
+  ],
+  ['x = 3\nx.bit_length()\nb = b"a"\nb.hex()\n', null],
+  ['ecran.titel("a")\n', null],
+  ['from capteurs import *\nx = "a"\nx.uper()\n', null],
+  ['x = "a"\nexec("x = 3")\nx.uper()\n', null],
+  ['from steami import Led\nled = Led()\nled.on.bleu()\n', ['bleu', 'led.on', null]],
+  ['from steami import Screen\necran = Screen()\necran.title("a").onn()\n', null],
+  // What a class of the program holds: its base may change it (an Enum gives .value to a text).
+  [
+    'class E(Base):\n    A = "a"\nclass B:\n    def f(self):\n        self.e = E.A\n        print(self.e.value)\n',
+    null,
+  ],
+  ['class E(Base):\n    A = "a"\nprint(E.A.value)\ne = E.A\nprint(e.value)\n', null],
+  // An object of the board stays what it is.
+  [
+    'from steami import Led\nclass B:\n    def __init__(self):\n        self.led = Led()\n        self.led.onn()\n',
+    ['onn', 'self.led', 'on'],
+  ],
+  ['import bluetooth\nble = bluetooth.BLE()\nble.gattc_read(0, 12)\n', null],
+  ['x = ("a" + "b")\nx.upperr()\n', ['upperr', 'x', 'upper']],
+  [
+    'class R:\n    nom: str\n    def f(self):\n        self.nom.uper()\n',
+    ['uper', 'self.nom', null],
+  ],
+  ['l = []\nwhile len(l := input()) > 0:\n    print(l.uper())\n', ['uper', 'l', null]],
+  ['class V:\n    pass\nw = V() * [3]\nw.norme()\nt = V() + "b"\nt.montrer()\n', null],
+  ['n = "a"\nfor i in range(3):\n    n = N(n) if isinstance(n, str) else n.suivant()\n', null],
+  ['import steami.radio\nsteami.radio.Radio()\n', null],
+  ['from steami import Led\nx = "a"\nx.uper\nx = Led()\n', null],
+  ['x = "a"\nfor x in y:\n    x.uper()\n', null],
+  ['from steami import Led\nled = Led()\ntry:\n    led.bleu()\nexcept:\n    pass\n', null],
+  [
+    'from steami import Led\nled = Led()\ntry:\n    led.bleu()\nexcept (OSError,\n        Exception):\n    pass\n',
+    null,
+  ],
+  ['from steami import Led\nled = Led()\nif "bleu" in dir(led):\n    led.bleu()\n', null],
+  ['from steami import Led\nled = Led()\nsetattr(led, n, f)\nled.bleu()\n', null],
+  [
+    'from steami import Led, Screen\nclass A:\n    s = Led()\n    def f(self):\n        self.s.title("a")\nclass B(A):\n    s = Screen()\n',
+    null,
+  ],
+  [
+    'from steami import Led, Screen\nclass A:\n    def f(self):\n        self.s = Led()\n        self.s.title("a")\na = A()\na.s = Screen()\n',
+    null,
+  ],
+  // Sure, though another function has a parameter with this name, or a copy.
+  [
+    'from steami import Led\nled = Led()\ndef f(led):\n    led.bleu()\nled.onn()\n',
+    ['onn', 'led', 'on'],
+  ],
+  ['from steami import Led\nled = Led()\nl2 = led\nl2.onn()\n', ['onn', 'l2', 'on']],
+  ['x: str = "a"\nx.uper()\n', ['uper', 'x', 'upper']],
+  ['x = "a".upper()\nx.lowerr()\n', ['lowerr', 'x', 'lower']],
+  ['class E(Base):\n    pass\nx = "a"\nx.uper()\n', null],
+  // A short name is close to too many others.
+  ['d = {}\nd.set("a", 1)\n', ['set', 'd', null]],
+  ['l = []\nl.top()\n', ['top', 'l', null]],
+];
+
+for (const [texte, attendu] of CAS) {
+  test(`${JSON.stringify(texte)}: ${attendu ? attendu[0] : 'nothing'}`, async () => {
+    const [trouve] = (await lire(texte)).filter((n) => n.genre === 'membre');
+    if (!attendu) return assert.equal(trouve, undefined);
+    const { nom, objet, proposition, de, a } = trouve;
+    assert.deepEqual([nom, objet, proposition], attendu);
+    assert.equal(texte.slice(de, a), nom);
+  });
+}
+
+const LED = 'from steami import Led\nled = Led()\n';
+for (const [texte, attendu] of [
+  [`${LED}led.onn(1)\n`, 'Nom inconnu après led : onn. Peut-être on ?'],
+  [
+    `${LED}led.allumer()\n`,
+    'Nom inconnu après led : allumer. Effacer jusqu’au point et le retaper montre ce qui existe.',
+  ],
+  ['x = 3\nstr(x).uper()\n', 'Nom inconnu après le point : uper. Peut-être upper ?'],
+  ['from steami import Ledd\n', 'Nom inconnu dans steami : Ledd. Peut-être Led ?'],
+  [
+    'from steami import Robot\n',
+    'Nom inconnu dans steami : Robot. Effacer ce nom et le retaper montre ce qui existe.',
+  ],
+  ['from time import slep\n', 'Nom inconnu dans time : slep. Peut-être sleep ?'],
+  [
+    'class A:\n    def f(self):\n        self.compteru = 1\n        print(self.compteur)\n',
+    'Nom inconnu après self : compteur. Peut-être compteru ?',
+  ],
+  [
+    'class A:\n    def __init__(self):\n        self._pas = 1\n    def f(self):\n        return self._pa\n',
+    'Nom inconnu après self : _pa. Peut-être _pas ?',
+  ],
+]) {
+  test(`message: ${JSON.stringify(texte)}`, async () => {
+    assert.deepEqual((await lire(texte)).map(message), [attendu]);
+  });
+}
+
+// Correct programs that Pyright alone would report.
+for (const texte of [
+  "class A:\n    def __init__(self):\n        self.v = 0\n    def f(self):\n        self.v = 'a'\n    def g(self):\n        return self.v.upper()\n",
+  "x = 0\ndef f():\n    global x\n    x = 'a'\ndef g():\n    return x.upper()\n",
+  "def f(x=0):\n    return x.upper()\nf('a')\n",
+  "def f():\n    return 1 if x else 'a'\nx = 1\nf().upper()\n",
+  `${LED}led.compte = 1\nprint(led.compte)\n`,
+  'class A:\n    pass\na = A()\na.x = 1\nprint(a.x)\n',
+  'class A:\n    def f(self):\n        return self.nom()\nclass B(A):\n    def nom(self):\n        return 1\n',
+  'class A:\n    def f(self):\n        self.poser(3)\n        return self.n\n    def poser(self, n):\n        setattr(self, "n", n)\n',
+  'from steami import Led\nclass L(Led):\n    def f(self):\n        return self._pin\n',
+  'class A:\n    pass\ndef f():\n    a = A()\n    return a._n\n',
+  'try:\n    from steami import Robot\nexcept ImportError:\n    Robot = None\n',
+  'try:\n    from time import sleep_us\nexcept:\n    pass\n',
+]) {
+  test(`correct: ${JSON.stringify(texte)}`, async () => assert.deepEqual(await lire(texte), []));
+}
+
+test('the names of another file of the project', async () => {
+  const autres = { 'mesure.py': 'def lire():\n    return 1\nSEUIL = 3\n' };
+  const texte = 'import mesure\nfrom mesure import SEUIl\nmesure.lir()\nmesure.lire()\n';
+  assert.deepEqual((await lire(texte, autres)).map(message), [
+    'Nom inconnu dans mesure : SEUIl. Peut-être SEUIL ?',
+    'Nom inconnu après mesure : lir. Peut-être lire ?',
+  ]);
+});
+
+test('the methods of Python are those of MicroPython', async () => {
+  let sortie = '';
+  const mp = await loadMicroPython({ stdout: (t) => (sortie += t), stderr() {} });
+  for (const [type, valeur] of Object.entries({ str: "''", list: '[]', dict: '{}', tuple: '()' })) {
+    sortie = '';
+    mp.runPython(`print(' '.join(n for n in dir(${valeur}) if n[0] != '_'))`);
+    const connus = membres(api, null, type).map(({ nom }) => nom);
+    assert.deepEqual(connus.sort(), sortie.trim().split(/\s+/).sort(), type);
+  }
+});

@@ -3,7 +3,11 @@
 import { fileURLToPath } from 'node:url';
 import { Worker } from 'node:worker_threads';
 import { fichiersDe, lirePyright } from '../../scripts/pyright.mjs';
+import { aideDuNom } from '../reference/aideDuNom.mjs';
+import { apiDuProjet } from '../reference/fichiers.mjs';
+import { analyserTexte } from '../reference/portee.mjs';
 import { creerPyright } from './pyright.mjs';
+import { traduire } from './traduire.mjs';
 
 const CHEMIN = fileURLToPath(new URL('../../pyright/pyright.worker.js', import.meta.url));
 
@@ -39,3 +43,16 @@ export async function lireTypes(api = PETITE_API) {
 // options: those of creerPyright.
 export const ouvrirBanc = ({ api, ...options } = {}) =>
   creerPyright({ creerWorker, lireTypes: () => lireTypes(api), delaiMs: 10_000, ...options });
+
+// The unknown names that the editor may show for these errors of Pyright, with their help.
+// demande: { nom, contenu, fichiers }; api: read by completerApi().
+export function nomsMontres({ nom, contenu, fichiers }, erreurs, api) {
+  const { noms } = traduire(contenu, erreurs, nom);
+  if (noms.length === 0) return [];
+  const analyse = analyserTexte(contenu);
+  const duProjet = apiDuProjet(api, fichiers, nom);
+  return noms.flatMap((n) => {
+    const aide = aideDuNom(analyse, duProjet, n);
+    return aide ? [{ ...n, ...aide }] : [];
+  });
+}

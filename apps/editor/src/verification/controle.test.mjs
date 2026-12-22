@@ -63,7 +63,7 @@ test('a correct program: its unknown names', async () => {
   await tour();
   assert.equal(moteur[0].recu[2], null);
   moteur[0].repondre({ faute: null, enCours: false });
-  assert.deepEqual((await reponse).noms, [{ nom: 'pritn', de: 0, a: 5 }]);
+  assert.deepEqual((await reponse).noms, [{ nom: 'pritn', de: 0, a: 5, genre: 'nom' }]);
 });
 
 test('without Pyright, MicroPython alone', async () => {

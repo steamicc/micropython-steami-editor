@@ -80,6 +80,9 @@ function fichierDuModule(module, fichiers, enConsole) {
 // "%" and bytes() are about the values.
 const APPEL = /^(?!format string|string argument).*\bargument/;
 
+const NOM_SEUL = /^[A-Za-z_]\w*$/;
+const nomDeLImport = (message) => /^can't import name (.+)$/.exec(message)?.[1];
+
 const CAS = {
   SyntaxError: () => T.syntaxe,
   IndentationError: () => T.decalage,
@@ -91,7 +94,7 @@ const CAS = {
   TypeError: (message) => (APPEL.test(message) ? T.appel : T.operation),
   AttributeError(message) {
     // The __getattr__ of a package of the board (steami) raises the name alone.
-    if (/^[A-Za-z_]\w*$/.test(message)) {
+    if (NOM_SEUL.test(message)) {
       return { titre: T.attribut.titre(court(message)), conseil: T.attribut.conseil };
     }
     const [objet, nom] = entreApostrophes(message);
@@ -103,7 +106,7 @@ const CAS = {
     };
   },
   ImportError(message, fichiers, enConsole) {
-    const nom = /^can't import name (.+)$/.exec(message)?.[1];
+    const nom = nomDeLImport(message);
     if (nom) return { titre: T.importe.titre(court(nom)), conseil: T.importe.conseil };
     const [module] = entreApostrophes(message);
     if (!module) return generique('ImportError', message);
@@ -136,9 +139,17 @@ export function expliquer({ type, message = '', fichiers = [], ligne = true, enC
   return { titre, conseil: ligne ? conseil : (sansLigne ?? conseil) };
 }
 
+// The name that the error does not know, by its type.
+const NOMS = {
+  NameError: (message) => entreApostrophes(message)[0],
+  // See CAS.AttributeError.
+  AttributeError: (message) => (NOM_SEUL.test(message) ? message : entreApostrophes(message)[1]),
+  ImportError: nomDeLImport,
+};
+
 // What to show for the error of the session, or null:
-// { titre, conseil, type, nom?, lien: { projet, fichier, ligne } | null }. nom: the one that a
-// NameError does not know.
+// { titre, conseil, type, nom?, lien: { projet, fichier, ligne } | null }. nom: the one that
+// the error does not know (NOMS).
 // traceback: the one of a program. traceConsole: the one of a line typed in the
 // console, whose "<stdin>" is that line. lancement: the last project run from
 // here, { projet (id), fichiers (names), enMemoire, carte }: Essayer gives main.py to the
@@ -169,7 +180,7 @@ export function erreurExpliquee({ traceback, traceConsole, lancement, simulee = 
     enConsole: !traceback,
   });
   if (!conseil) return null;
-  const nom = type === 'NameError' ? entreApostrophes(message)[0] : undefined;
+  const nom = Object.hasOwn(NOMS, type) ? NOMS[type](message) : undefined;
   return { titre, conseil, type, ...(nom && { nom }), lien };
 }
 
@@ -181,9 +192,12 @@ export function preciser(explication, faute) {
   const { type, lien } = explication;
   if (!faute || faute.cause === 'autre' || !lien) return explication;
   if (faute.cause === 'nomInconnu') {
-    const meme =
-      type === 'NameError' && faute.detail === explication.nom && faute.ligne === lien.ligne;
-    return meme && faute.aide ? { ...explication, conseil: aideDe(faute) } : explication;
+    // After a dot or in an import, without a close name, the advice of the error says more.
+    const { aide, proposition } = faute;
+    const attendu = { membre: 'AttributeError', importe: 'ImportError' }[aide] ?? 'NameError';
+    const utile = attendu === 'NameError' ? aide : proposition;
+    const meme = type === attendu && faute.detail === explication.nom && faute.ligne === lien.ligne;
+    return meme && utile ? { ...explication, conseil: aideDe(faute) } : explication;
   }
   if (type !== 'SyntaxError' && type !== 'IndentationError') return explication;
   if (faute.ligneMoteur !== lien.ligne) return explication;

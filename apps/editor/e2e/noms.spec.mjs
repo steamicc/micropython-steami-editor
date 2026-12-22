@@ -189,6 +189,35 @@ test('the other files: those of this project only, as they are now', async ({ pa
   await montre(page, 3, 'pritn');
 });
 
+test('a name after a dot: in orange, until it is right; the good one is never shown', async ({
+  page,
+}) => {
+  await ouvrir(page, 'from steami import Led\nled = Led()\nled.onn(Led.RED)\n');
+  await montre(page, 3, 'onn');
+  await bouton(page, T.nomLigne(3)).click();
+  await expect(message(page)).toHaveText('Nom inconnu après led : onn. Peut-être on ?');
+  await capturer(page, 'membre');
+  await remplir(page, 'from steami import Led\nled = Led()\nled.on(Led.RED)\nled.compte = 1\n');
+  await page.waitForTimeout(PAUSE_COURTE + 700);
+  await rien(page);
+  await remplir(page, 'from steami import Ledd\n');
+  await montre(page, 1, 'Ledd');
+  await bouton(page, T.nomLigne(1)).click();
+  await expect(message(page)).toHaveText('Nom inconnu dans steami : Ledd. Peut-être Led ?');
+  await capturer(page, 'import');
+});
+
+test('a name being written after a dot waits for the long pause', async ({ page }) => {
+  await ouvrir(page, PRITN);
+  await montre(page, 2, 'pritn');
+  await remplir(page, 'from steami import Led\nled = Led()\n');
+  await code(page).press('Control+End');
+  await page.keyboard.type('led.t');
+  await page.waitForTimeout(PAUSE_LONGUE / 2);
+  await rien(page);
+  await montre(page, 3, 't');
+});
+
 test('« Essayer » still runs the program', async ({ page }) => {
   await installerFausseCarte(page);
   await ouvrir(page, 'x = 1\nif x > 5:\n    pritn(x)\n');
