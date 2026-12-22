@@ -55,6 +55,9 @@ export function PanneauSimulateur({
   programme,
   ouvert,
   onOuvrir,
+  cle,
+  choix,
+  onChoisir,
   miroir = null,
   arret = null,
 }) {
@@ -99,6 +102,9 @@ export function PanneauSimulateur({
             <Reglages
               simulateur={simulateur}
               programme={programme}
+              cle={cle}
+              choix={choix}
+              onChoisir={onChoisir}
               ouvert={ouvert}
               onOuvrir={onOuvrir}
             />

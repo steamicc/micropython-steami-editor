@@ -3783,6 +3783,29 @@ h2.section-titre {
   line-height: 1.45;
 }
 
+/* The tabs stay in view above the settings that scroll. */
+.simu-onglets {
+  position: sticky;
+  z-index: 1;
+  top: -10px;
+  display: flex;
+  height: var(--onglets);
+  margin: 0 -14px 10px;
+  padding: 0 2px;
+  border-bottom: 1px solid var(--bordure);
+  background: var(--surface);
+}
+
+.simu-onglets:first-child {
+  margin-top: -10px;
+}
+
+/* The board keeps its size from one tab to the other, and the settings have the rest. */
+.simu-corps:not(.simu-corps-bas) > .simu-reglages:has(> .simu-onglets) {
+  flex: 1 0 45cqh;
+  max-height: none;
+}
+
 /* In mirror, while presenting: the simulator is not the board (encre on accent-fond,
    more than 15:1; alerte-encre on alerte-fond, more than 7:1). */
 .simu-reglages .simu-miroir {
@@ -4282,7 +4305,7 @@ h2.section-titre {
 }
 
 /* Little room beside the board: the name and the value above the cursor. */
-@container (max-width: 560px) {
+@container (max-width: 660px) {
   .simu-corps-bas .simu-reglages {
     padding-inline: 10px;
   }

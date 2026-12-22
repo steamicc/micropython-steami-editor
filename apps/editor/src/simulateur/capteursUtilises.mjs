@@ -11,7 +11,7 @@ const API = {
   modules: {
     steami: {
       classes: Object.fromEntries(
-        [...CAPTEURS.flatMap((c) => c.classes), 'Radio'].map((n) => [n, classe]),
+        [...CAPTEURS.flatMap((c) => c.classes), 'Radio', 'UsbFile'].map((n) => [n, classe]),
       ),
       instances: {},
       fonctions: {},
@@ -51,7 +51,8 @@ let lus = new Map();
 const MODULES_RADIO = ['aioble', 'bluetooth', 'ubluetooth'];
 
 // fichiers: those of a project, [{ nom, contenu }]. Gives { capteurs: ids of capteurs.mjs, in
-// its order; radio: the program uses the radio, by steami.Radio or by Bluetooth; noms: { classes (of
+// its order; radio: the program uses the radio, by steami.Radio or by Bluetooth; jacdac: the
+// Jacdac modules; fichierUsb: the file of the USB drive; noms: { classes (of
 // steami), fonctions (called), modules } that it names, for the devices (extensions/catalogue.mjs) }.
 export function lireProgramme(fichiers) {
   const avant = lus;
@@ -62,9 +63,15 @@ export function lireProgramme(fichiers) {
   const tous = (cle) => [...new Set([...lus.values()].flatMap((lu) => lu[cle]))];
   const classes = tous('classes');
   const modules = tous('modules');
+  const fonctions = tous('fonctions');
   return {
     capteurs: CAPTEURS.filter((c) => c.classes.some((n) => classes.includes(n))).map((c) => c.id),
     radio: classes.includes('Radio') || MODULES_RADIO.some((m) => modules.includes(m)),
-    noms: { classes, fonctions: tous('fonctions'), modules },
+    jacdac: modules.some((m) => m.startsWith('jacdac')),
+    fichierUsb:
+      classes.includes('UsbFile') ||
+      fonctions.includes('daplink_flash') ||
+      modules.includes('daplink_flash'),
+    noms: { classes, fonctions, modules },
   };
 }

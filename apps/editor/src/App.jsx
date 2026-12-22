@@ -216,6 +216,7 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
     apresOuverture,
   );
   const [autresCapteurs, setAutresCapteurs] = useState(false);
+  const [ongletReglages, setOngletReglages] = useState(null);
   // A board being prepared (#preparer left during its bilan, confirmed): the
   // board actions of the editor wait for its end.
   const preparation = usePreparationEnCours();
@@ -773,6 +774,9 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
       programme={programmeLu}
       ouvert={autresCapteurs}
       onOuvrir={setAutresCapteurs}
+      cle={(exempleVu ?? etatProjet.projet)?.id}
+      choix={ongletReglages}
+      onChoisir={setOngletReglages}
     />
   );
 

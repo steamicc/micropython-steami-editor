@@ -1193,6 +1193,13 @@ export const TEXTES = {
     cyan: 'LED cyan',
     blanche: 'LED blanche',
   },
+  // The tabs under the simulated board (src/simulateur/Reglages.jsx).
+  simulateurOnglets: {
+    nom: 'Réglages du simulateur',
+    capteurs: 'Capteurs',
+    voisins: 'Voisins',
+    stockage: 'Stockage',
+  },
   simulateurCapteursUtilises: 'Capteurs utilisés par ce programme',
   simulateurAutresCapteurs: 'Autres capteurs',
   simulateurTousCapteurs: 'Capteurs',

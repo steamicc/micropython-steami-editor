@@ -80,3 +80,19 @@ test('what a program names, for the devices that it needs', () => {
     'math',
   ]);
 });
+
+test('a program names the Jacdac modules, and writes the file of the USB drive', () => {
+  const lu = (contenu) => {
+    const { jacdac, fichierUsb } = lireProgramme([{ nom: 'main.py', contenu }]);
+    return { jacdac, fichierUsb };
+  };
+  assert.deepEqual(lu('from jacdac import Slider\n'), { jacdac: true, fichierUsb: false });
+  for (const contenu of [
+    'from steami import UsbFile\nf = UsbFile()\n',
+    'import steami\nsteami.UsbFile()\n',
+    'from steami import Steami\nSteami.daplink_flash().clear_flash()\n',
+    'from daplink_flash import DaplinkFlash\n',
+  ]) {
+    assert.deepEqual(lu(contenu), { jacdac: false, fichierUsb: true }, contenu);
+  }
+});
