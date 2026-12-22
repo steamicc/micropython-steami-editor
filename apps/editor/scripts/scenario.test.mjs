@@ -365,3 +365,125 @@ test('a board that starts later: a step on it waits for it, its distance is set 
   assert.ok(lance);
   assert.deepEqual(moi.distances, { [hexDe(tard.page.adresse)]: 4 });
 });
+
+// A device as poserAppareil() gives it, that remembers what the pupil does.
+function fauxAppareil(adresse) {
+  const actions = [];
+  const controles = [
+    { type: 'curseur', id: 'temperature', min: -10, max: 50 },
+    { type: 'bouton', id: 'alerte' },
+    {
+      type: 'groupe',
+      id: 'plus',
+      contenu: [{ type: 'champ', id: 'message', bouton: 'Envoyer' }],
+    },
+  ];
+  const agir = (id, valeur, { envoyer }) => actions.push([id, valeur, envoyer]);
+  return { adresse, actions, appareil: { controles, agir } };
+}
+
+test('a device added beside the board: its panel, its distance', async () => {
+  const banc = fauxBanc();
+  const pose = fauxAppareil('c0:00:00:00:01:00');
+  const demandes = [];
+  const ajouter = async (...args) => {
+    demandes.push(args);
+    return pose;
+  };
+  const debut = { ajouter: 'thermometre', appareil: 'thermo' };
+  const thermo = (etape) => ({ ...etape, appareil: 'thermo' });
+  assert.equal(
+    await jouer(
+      banc,
+      [
+        debut,
+        thermo({ regler: { temperature: 25, message: 'Salut' } }),
+        thermo({ appuyer: 'alerte' }),
+        { distance: { thermo: 2 } },
+      ],
+      { ajouter },
+    ),
+    null,
+  );
+  assert.deepEqual(demandes, [['thermometre', 'thermo']]);
+  assert.deepEqual(pose.actions, [
+    ['temperature', 25, false],
+    ['message', 'Salut', true],
+    ['alerte', null, false],
+  ]);
+  assert.deepEqual(banc.distances, { [pose.adresse]: 2 });
+  assert.deepEqual([banc.appuis, banc.reglages], [[], {}], 'not the board');
+
+  const refus = (etape) => jouer(banc, [debut, thermo(etape)], { ajouter });
+  assert.match(await refus({ regler: { pression: 1 } }), /^step 2 .*: no setting pression in/);
+  assert.match(await refus({ regler: { alerte: 1 } }), /no setting alerte/);
+  assert.match(await refus({ appuyer: 'temperature' }), /no button temperature/);
+  assert.match(await refus({ regler: { temperature: 60 } }), /temperature goes from -10 to 50/);
+});
+
+test('a device is set before a board that starts later', async () => {
+  const pose = fauxAppareil('c0:00:00:00:01:01');
+  const moi = fauxBanc();
+  const promesse = new Promise((resoudre) =>
+    plusTard(60, () => {
+      moi.ecrire(`${pose.actions.length} action\n`);
+      resoudre(moi);
+    }),
+  );
+  const etapes = [
+    { ajouter: 'thermometre', appareil: 'thermo' },
+    { regler: { temperature: 5 }, appareil: 'thermo' },
+    { texte: '1 action' },
+  ];
+  assert.equal(await jouer({ moi: promesse }, etapes, { ajouter: async () => pose }), null);
+});
+
+test('a step on a device: added before, under its own name, and no board', () => {
+  const ajouter = { ajouter: 'thermometre', appareil: 'thermo' };
+  const regler = { regler: { t: 1 }, appareil: 'thermo' };
+  assert.deepEqual(normaliser([ajouter, regler]).etapes, [ajouter, regler]);
+  assert.throws(() => normaliser([regler, ajouter]), /no device thermo added before/);
+  assert.throws(() => normaliser([{ distance: { thermo: 1 } }, ajouter]), /no board thermo/);
+  assert.throws(() => normaliser([ajouter, ajouter]), /thermo is already there/);
+  assert.throws(
+    () => normaliser({ cartes: { thermo: 'a/b' }, etapes: [ajouter] }),
+    /thermo is already there/,
+  );
+  assert.throws(() => normaliser([{ ajouter: 'thermometre' }]), /needs appareil/);
+  assert.throws(() => normaliser([ajouter, { ...regler, carte: 'moi' }]), /on a board or on a/);
+  assert.throws(() => normaliser([ajouter, { texte: 'a', appareil: 'thermo' }]), /one of/);
+});
+
+test('only some rows of the screen count', async () => {
+  // Two bytes a row: the clock is on the last rows.
+  const banc = fauxBanc();
+  const image = new Uint8Array(480);
+  let nouvelle = null;
+  banc.page.lireImage = () => {
+    const lue = nouvelle;
+    nouvelle = null;
+    return lue;
+  };
+  const peindre = (rang, octet) => {
+    image[2 * rang] = octet;
+    nouvelle = image.slice();
+  };
+  let secondes = 0;
+  const horloge = setInterval(() => peindre(200, ++secondes), 50);
+  try {
+    const lignes = [0, 186];
+    peindre(10, 1);
+    assert.equal(await jouer(banc, [{ ecran: 'change', lignes }]), null);
+    assert.equal(await jouer(banc, [{ ecran: 'fige', lignes }]), null);
+    assert.match(await jouer(banc, [{ ecran: 'fige', delai: 1200 }]), /still changes/);
+    const etapes = [{ ecran: 'change' }, { ecran: 'change', lignes, delai: 200 }];
+    assert.match(await jouer(banc, etapes), /^step 2 .*did not change/);
+    plusTard(100, () => peindre(185, 1));
+    assert.equal(await jouer(banc, [etapes[0], { ecran: 'change', lignes }]), null);
+  } finally {
+    clearInterval(horloge);
+  }
+  assert.throws(() => cleDe({ ecran: 'change', lignes: [0, 300] }), /of 240/);
+  assert.throws(() => cleDe({ ecran: 'change', lignes: [20, 20] }), /of 240/);
+  assert.throws(() => cleDe({ ecran: 'change', lignes: [20] }), /of 240/);
+});

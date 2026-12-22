@@ -42,12 +42,6 @@ export const AVEC_TELEPHONE = Object.freeze([
   'communication/ble-temperature',
 ]);
 
-// The modules of a project that talk to a device that the simulator does not have,
-// for the trial of the examples: the program runs, and finds nothing.
-export const APPAREILS_NON_SIMULES = Object.freeze({
-  xiaomi_ble: 'Xiaomi',
-});
-
 // The key of a name in TEXTES.simulateurNonSimule.noms: the functions of pairing share one,
 // those of L2CAP too.
 export function familleDe(nom) {

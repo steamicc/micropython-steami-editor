@@ -63,4 +63,9 @@ test('what a program names, for the devices that it needs', () => {
   });
   assert.deepEqual(lire('import aioble').noms, { classes: [], modules: ['aioble'] });
   assert.deepEqual(lire('print(1)').noms, { classes: [], modules: [] });
+  // A module of the project counts: that of the Xiaomi thermometers comes with its example.
+  assert.deepEqual(lire('from xiaomi_ble import decode', 'import math').noms.modules, [
+    'xiaomi_ble',
+    'math',
+  ]);
 });

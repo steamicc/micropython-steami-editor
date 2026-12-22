@@ -25,6 +25,8 @@
 //   { ecran: 'change' }        the screen shows an image other than at the previous
 //                              { ecran } step (or than the black screen of the start)
 //   { ecran: 'fige' }          the screen stays the same for 1 s: a game is over
+//                              With lignes: [0, 186], only these rows of the 240 count: a
+//                              clock at the bottom of the screen changes all the time
 //   { repeter: '  (\\w+)', jusqua: 'À répéter' }
 //                              waits for the text jusqua, then presses in turn the buttons
 //                              that the group of the pattern names in the console, from the
@@ -36,7 +38,17 @@
 //   { fin: true }              the program ends by itself, without error
 //   { distance: { serveur: 2 } }
 //                              the distance in meters, from 0.1 to 10, between the board of
-//                              the step and the board serveur, in the air of both
+//                              the step and the board serveur, in the air of both. A device
+//                              (below) has a distance too
+//   { ajouter: 'thermometre-xiaomi', appareil: 'thermo' }
+//                              adds this extension (public/extensions/) beside the board of
+//                              the example, as the pupil from « + Ajouter »; thermo is its
+//                              name for the next steps
+//   { regler: { temperature: 25 }, appareil: 'thermo' }
+//                              the controls of its panel, by their id: a cursor, a number or a
+//                              text; a text with a button is sent
+//   { appuyer: 'alerte', appareil: 'thermo' }
+//                              a button of its panel
 // A step that waits fails after `delai` ms (5000 by default), or its own: { texte, delai }.
 //
 // Several boards talk by radio: the scenario is then { cartes, etapes }. cartes names the
@@ -44,10 +56,13 @@
 // the same example as the one tried is allowed); they start with it, and share its air.
 // The board of the example is moi. A step acts on moi, or on the board of its option carte:
 // { texte: 'Prêt', carte: 'serveur' }. retards: { moi: 2000 } starts a board so many ms
-// after the others, as a pupil starts the server first: a step on it waits for its start.
+// after the others, as a pupil starts the server first: a step on it waits for its start. A step
+// on a device waits for no board: retards also lets the pupil set a device before the program.
 // A list of steps alone is a scenario of one board.
 import { hexDe } from '../src/simulateur/air.mjs';
 import { COULEURS_LED, couleurLed, couleurPixel } from '../src/simulateur/peinture.mjs';
+import { trouver } from '../src/simulateur/extensions/appareil.mjs';
+import { HAUTEUR } from '../src/simulateur/memoire.mjs';
 import { decrireSignal } from '../src/simulateur/signaux.mjs';
 
 const CLES = [
@@ -68,12 +83,19 @@ const CLES = [
   'repeter',
   'fin',
   'distance',
+  'ajouter',
 ];
 export const MOI = 'moi';
 const DISTANCE_MIN = 0.1;
 const DISTANCE_MAX = 10;
 // The options of a step, besides delai and carte.
-const OPTIONS = { repeter: ['jusqua', 'remplacer', 'reponse'] };
+const OPTIONS = {
+  repeter: ['jusqua', 'remplacer', 'reponse'],
+  ecran: ['lignes'],
+  ajouter: ['appareil'],
+  regler: ['appareil'],
+  appuyer: ['appareil'],
+};
 const ECRANS = ['change', 'fige'];
 const ANNEAUX = [...COULEURS_LED, 'allumee'];
 const DELAI_MS = 5000;
@@ -97,6 +119,16 @@ export function cleDe(etape) {
   }
   if (cle === 'ecran' && !ECRANS.includes(etape.ecran)) {
     throw new Error(`ecran: ${ECRANS.join(' or ')}: ${JSON.stringify(etape)}`);
+  }
+  const [haut, bas] = etape.lignes ?? [0, HAUTEUR];
+  if (![haut, bas].every(Number.isInteger) || !(haut >= 0 && haut < bas && bas <= HAUTEUR)) {
+    throw new Error(`lignes: [first, after the last] of ${HAUTEUR}: ${JSON.stringify(etape)}`);
+  }
+  if (cle === 'ajouter' && typeof etape.appareil !== 'string') {
+    throw new Error(`ajouter needs appareil, the name of the device: ${JSON.stringify(etape)}`);
+  }
+  if (etape.appareil !== undefined && etape.carte !== undefined) {
+    throw new Error(`a step is on a board or on a device: ${JSON.stringify(etape)}`);
   }
   const couleurs = [etape.anneau].flat();
   const liste = Array.isArray(etape.anneau);
@@ -122,21 +154,30 @@ export function normaliser(scenario) {
     if (nom === MOI) throw new Error(`cartes: ${MOI} is the board of the example itself`);
     if (typeof id !== 'string') throw new Error(`cartes: ${nom} needs an example id`);
   }
+  const carteConnue = (nom) => nom === MOI || Object.hasOwn(cartes, nom);
   const connue = (nom, etape) => {
-    if (nom !== MOI && !Object.hasOwn(cartes, nom)) {
-      throw new Error(`no board ${nom} in cartes: ${JSON.stringify(etape)}`);
-    }
+    if (!carteConnue(nom)) throw new Error(`no board ${nom} in cartes: ${JSON.stringify(etape)}`);
   };
+  const appareils = new Set(); // those that the steps before have added
   for (const [nom, ms] of Object.entries(retards)) {
     connue(nom, { retards });
     if (!(ms >= 0)) throw new Error(`retards: ${nom} needs a time in ms`);
   }
   for (const etape of etapes) {
     const cle = cleDe(etape);
+    const { appareil } = etape;
     if (etape.carte !== undefined) connue(etape.carte, etape);
+    if (cle === 'ajouter') {
+      if (carteConnue(appareil) || appareils.has(appareil)) {
+        throw new Error(`${appareil} is already there: ${JSON.stringify(etape)}`);
+      }
+      appareils.add(appareil);
+    } else if (appareil !== undefined && !appareils.has(appareil)) {
+      throw new Error(`no device ${appareil} added before: ${JSON.stringify(etape)}`);
+    }
     if (cle !== 'distance') continue;
     for (const [nom, metres] of Object.entries(etape.distance)) {
-      connue(nom, etape);
+      if (!appareils.has(nom)) connue(nom, etape);
       if (!(metres >= DISTANCE_MIN && metres <= DISTANCE_MAX)) {
         throw new Error(`distance: ${DISTANCE_MIN} to ${DISTANCE_MAX} m: ${JSON.stringify(etape)}`);
       }
@@ -182,6 +223,23 @@ async function appuyer(page, bouton) {
 }
 
 const memeImage = (a, b) => a.length === b.length && a.every((octet, i) => octet === b[i]);
+// The rows [first, after the last] of an image.
+const extraire = (image, [haut, bas] = [0, HAUTEUR]) =>
+  image.subarray((image.length * haut) / HAUTEUR, (image.length * bas) / HAUTEUR);
+
+// The pupil on the panel of a device: null, or why it cannot be done.
+function agirSurAppareil(appareil, { appuyer: idBouton, regler = {} }) {
+  const reglages = idBouton === undefined ? Object.entries(regler) : [[idBouton, null]];
+  for (const [id, valeur] of reglages) {
+    const c = trouver(appareil.controles, id);
+    if (!c || (c.type === 'bouton') !== (valeur === null)) {
+      return `no ${valeur === null ? 'button' : 'setting'} ${id} in its panel`;
+    }
+    if (valeur < c.min || valeur > c.max) return `${id} goes from ${c.min} to ${c.max}`;
+    appareil.agir(id, valeur, { envoyer: Boolean(c.bouton) });
+  }
+  return null;
+}
 
 // What a scenario knows of a board: where its console is read from (lu), when its last text
 // was found (vu), the image of its previous { ecran } step and its last image read.
@@ -190,16 +248,31 @@ const suivi = (banc) => ({ banc, lu: 0, vu: -Infinity, reference: null, image: n
 // bancs: { moi, serveur... }, each { page, texte, messages, air } of lancerDansWorker, or the
 // promise of one that starts later (retards): a step on it waits for it. pages: the memory of
 // each board (creerMemoire()), for the address of one that has not started yet. One banc alone
-// is moi. Gives null when the scenario passed, or what failed: 'step 3 { texte: "abc" }: not
-// seen in 5000 ms'.
-export async function jouer(bancs, etapes, { delai: delaiParDefaut = DELAI_MS, pages = {} } = {}) {
+// is moi. ajouter(id, name): adds a device, as poserAppareil() of piece.banc.mjs. Gives null when
+// the scenario passed, or what failed: 'step 3 { texte: "abc" }: not seen in 5000 ms'.
+export async function jouer(
+  bancs,
+  etapes,
+  { delai: delaiParDefaut = DELAI_MS, pages = {}, ajouter } = {},
+) {
   const parNom = bancs.page ? { [MOI]: bancs } : bancs;
   const autres = Object.keys(parNom).filter((nom) => nom !== MOI);
   if (etapes.length) normaliser({ cartes: Object.fromEntries(autres.map((n) => [n, n])), etapes });
   const suivis = Object.fromEntries(Object.entries(parNom).map(([nom, b]) => [nom, suivi(b)]));
+  const appareils = {}; // name -> what ajouter() gave
 
   for (const [rang, etape] of etapes.entries()) {
     const cle = cleDe(etape);
+    const decrire = (raison) => `step ${rang + 1} ${JSON.stringify(etape)}: ${raison}`;
+    if (cle === 'ajouter') {
+      appareils[etape.appareil] = await ajouter(etape.ajouter, etape.appareil);
+      continue;
+    }
+    if (etape.appareil !== undefined) {
+      const raison = agirSurAppareil(appareils[etape.appareil].appareil, etape);
+      if (raison) return decrire(raison);
+      continue;
+    }
     const carte = suivis[etape.carte ?? MOI];
     carte.banc = await carte.banc;
     const { banc } = carte;
@@ -212,7 +285,7 @@ export async function jouer(bancs, etapes, { delai: delaiParDefaut = DELAI_MS, p
     const fini = () => banc.messages.find((m) => m.type === 'fin');
     const valeur = etape[cle];
     const delai = etape.delai ?? delaiParDefaut;
-    const decrire = (raison) => `step ${rang + 1} ${JSON.stringify(etape)}: ${raison}`;
+    const partie = (image) => extraire(image, etape.lignes);
 
     // Waits for condition(); its value, or null after the delay.
     const attendreQue = async (condition) => {
@@ -310,7 +383,7 @@ export async function jouer(bancs, etapes, { delai: delaiParDefaut = DELAI_MS, p
       let depuis = Date.now();
       const vue = await attendreQue(() => {
         const actuelle = regarderImage();
-        if (actuelle && (!derniere || !memeImage(actuelle, derniere))) {
+        if (actuelle && (!derniere || !memeImage(partie(actuelle), partie(derniere)))) {
           derniere = actuelle.slice();
           depuis = Date.now();
         }
@@ -324,15 +397,17 @@ export async function jouer(bancs, etapes, { delai: delaiParDefaut = DELAI_MS, p
       const vue = await attendreQue(() => {
         const actuelle = regarderImage();
         if (!actuelle) return null;
-        const changee = avant ? !memeImage(actuelle, avant) : actuelle.some(Boolean);
+        const vues = partie(actuelle);
+        const changee = avant ? !memeImage(vues, partie(avant)) : vues.some(Boolean);
         return changee ? actuelle : null;
       });
       if (!vue) return decrire(`the screen did not change in ${delai} ms`);
       carte.reference = vue.slice();
     } else if (cle === 'distance') {
       for (const [nom, metres] of Object.entries(valeur)) {
-        const autre = pages[nom] ?? suivis[nom].banc.page;
-        banc.air.regler(hexDe(autre.adresse), metres);
+        const adresse =
+          appareils[nom]?.adresse ?? hexDe((pages[nom] ?? suivis[nom].banc.page).adresse);
+        banc.air.regler(adresse, metres);
       }
     } else if (cle === 'fin') {
       const fin = await attendreQue(fini);

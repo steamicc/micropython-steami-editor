@@ -1,22 +1,15 @@
 // The devices of « Appareils voisins » with the real engine: a program with the real
 // steami.Radio in its worker, and the radio board on the same air: the extension that
-// scripts/extensions.mjs has put in public/extensions/, beside the real harness.
+// scripts/extensions.mjs has put in public/extensions/, beside the real harness. The other
+// extensions are tried with the examples (scripts/essai-simulateur.mjs).
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
 import test, { after } from 'node:test';
 import { hexDe } from './air.mjs';
 import { arreterTout, lancerDansWorker, nouvelAir } from './banc.mjs';
-import { creerAppareil } from './extensions/appareil.mjs';
-import { fermerPieces, ouvrirPiece } from './extensions/piece.banc.mjs';
-import { creerPair } from './pair.mjs';
+import { fermerPieces, poserAppareil } from './extensions/piece.banc.mjs';
 
 after(arreterTout);
 after(fermerPieces);
-
-const CARTE_RADIO = await readFile(
-  new URL('../../public/extensions/carte-radio.mjs', import.meta.url),
-  'utf8',
-);
 
 async function attendreQue(condition, message, delai = 20_000) {
   const limite = Date.now() + delai;
@@ -47,19 +40,13 @@ while True:
 async function banc() {
   const air = nouvelAir();
   const carte = await lancerDansWorker(PROGRAMME, { air });
-  const radio = creerPair({ canal: new BroadcastChannel(air) });
   const adresse = hexDe(carte.page.adresse);
-  const appareil = creerAppareil({
-    ...{ radio, adresseCarte: adresse, code: CARTE_RADIO, ouvrirPiece },
+  const { appareil, nom, fermer } = await poserAppareil('carte-radio', {
+    ...{ air, adresseCarte: adresse, fichiers: [{ nom: 'main.py', contenu: PROGRAMME }] },
   });
-  appareil.programme([{ nom: 'main.py', contenu: PROGRAMME }]);
-  await attendreQue(
-    () => appareil.controles.length > 0,
-    () => JSON.stringify(appareil.arret),
-  );
   return {
     ...{ carte, appareil },
-    nomAppareil: radio.nom,
+    nomAppareil: nom,
     messages: () => appareil.messages('messages'),
     // As the pupil: with a name, the group of the value is unfolded.
     envoyer(nom, texte) {
@@ -69,8 +56,7 @@ async function banc() {
     },
     nom: `STeaMi-${adresse.replaceAll(':', '').slice(-4).toUpperCase()}`,
     async fermer() {
-      appareil.fermer();
-      radio.fermer();
+      fermer();
       await carte.arreter();
     },
   };

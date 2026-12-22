@@ -1,6 +1,7 @@
 // The room of an extension under Node, for the tests: the same harness and the same messages in
 // a worker of Node. It shuts nothing in: only the browser does (piece.js).
 import { readFileSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import { Worker } from 'node:worker_threads';
 import { creerPair } from '../pair.mjs';
 import { creerAppareil } from './appareil.mjs';
@@ -42,6 +43,34 @@ export function ouvrirPiece(depart) {
 
 // The rooms that a failed test left open.
 export const fermerPieces = () => Promise.all([...ouvertes].map((worker) => worker.terminate()));
+
+const DEMARRAGE_MS = 20_000;
+
+// Adds an extension of the site (public/extensions/, scripts/extensions.mjs) on the air of a
+// board (nouvelAir() of ../banc.mjs), beside this board (adresseCarte) and its program; its
+// panel is there. Gives { adresse, nom, appareil, fermer() }.
+export async function poserAppareil(id, { air, adresseCarte, fichiers }) {
+  const url = new URL(`../../../public/extensions/${id}.mjs`, import.meta.url);
+  const code = await readFile(url, 'utf8').catch(() => {
+    throw new Error(`no extension ${id} in public/extensions/: see epinglage/extensions.json`);
+  });
+  const radio = creerPair({ canal: new BroadcastChannel(air) });
+  const appareil = creerAppareil({ radio, adresseCarte, code, ouvrirPiece });
+  appareil.programme(fichiers);
+  const fermer = () => {
+    appareil.fermer();
+    radio.fermer();
+  };
+  const limite = Date.now() + DEMARRAGE_MS;
+  while (appareil.controles.length === 0) {
+    if (appareil.arret || Date.now() > limite) {
+      fermer();
+      throw new Error(`extension ${id}: ${appareil.arret?.detail ?? 'no panel'}`);
+    }
+    await new Promise((r) => setTimeout(r, 20));
+  }
+  return { adresse: radio.adresse, nom: radio.nom, appareil, fermer };
+}
 
 // Those of creerAppareils() (../appareils.mjs), under Node.
 export const modulesDeBanc = async () => ({ creerPair, creerAppareil, ouvrirPiece });
