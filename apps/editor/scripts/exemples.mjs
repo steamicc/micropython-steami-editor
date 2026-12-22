@@ -40,9 +40,11 @@ export function urlExemples(version) {
 
 // "Pour commencer" is a selection (DEBUT), not a group.
 export const GROUPES = [
+  { cle: 'bases', nom: 'Bases de Python' },
   { cle: 'io', nom: 'LED, boutons et son' },
   { cle: 'ecran', nom: 'Écran' },
   { cle: 'capteurs', nom: 'Capteurs' },
+  { cle: 'projets', nom: 'Petits projets' },
   { cle: 'activites', nom: 'Activités et jeux' },
   { cle: 'radio', nom: 'Radio et Bluetooth' },
   { cle: 'jacdac', nom: 'Modules Jacdac' },
@@ -71,6 +73,8 @@ const DOSSIERS_CAPTEURS = new Set(
 );
 const DOSSIERS_ANCIENS = ['apds9960', 'lumiere', 'wsen-hids', 'wsen-pads', 'ssd1327'];
 const AUTRES_DOSSIERS = {
+  bases: 'bases',
+  projets: 'projets',
   inovmicro: 'inovmicro',
   'kit-cyber': 'cyber',
   stockage: 'stockage',

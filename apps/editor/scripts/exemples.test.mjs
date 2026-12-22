@@ -209,6 +209,8 @@ test('the group of an example comes from its folder, then from its name', () => 
     'kit-cyber/ch03-premier-programme': 'cyber',
     'daplink-flash/sensor-log': 'stockage',
     'avance/timer': 'avance',
+    'bases/listes': 'bases',
+    'projets/lucioles': 'projets',
   };
   for (const [id, groupe] of Object.entries(attendus)) assert.equal(groupeExemple(id), groupe, id);
 });
@@ -217,9 +219,11 @@ test('the groups are in the order of the catalogue', () => {
   assert.deepEqual(
     GROUPES.map((g) => g.cle),
     [
+      'bases',
       'io',
       'ecran',
       'capteurs',
+      'projets',
       'activites',
       'radio',
       'jacdac',
