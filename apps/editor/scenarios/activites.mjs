@@ -377,5 +377,9 @@ export default {
       { led: 'verte', carte: 'p1', delai: TRES_LONG },
       { texte: ' relaie 250 mm de STeaMi-P', carte: 'r1', delai: TRES_LONG },
     ],
+    // Started at once, the boards keep in step (1.5 s for each peripheral): all three
+    // advertise together, and a message can take more than 30 s. A third of the period apart,
+    // and the relays apart too, 2 s are enough.
+    { p2: 500, p3: 1000, r2: 350, r3: 700 },
   )('p1', 'p2', 'p3', 'r1', 'r2', 'r3'),
 };
