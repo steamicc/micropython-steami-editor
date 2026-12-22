@@ -392,6 +392,23 @@ test('a V1a or V1b without a code: nothing written, ready with a note', async ({
   await capturer(page, '7-revision-note');
 });
 
+test('the summary fits in its frame with a V1a or V1b, « Résultat » stays readable (#321)', async ({
+  page,
+}) => {
+  // The serial number of a real DAPLink: 48 characters.
+  const numeroSerie = '0839000012345678'.repeat(3);
+  await ouvrir(page, { numeroSerie, capteurs: 'V1ab', zone: '', version: 'v0.50.0' });
+  await bouton(page, 'Commencer la série').click();
+  await expect(ligneRecap(page, numeroSerie)).toContainText(`prête (${TEXTES.revisionV1ab})`, {
+    timeout: 20_000,
+  });
+  const cadre = page.locator('.recapitulatif-defilement');
+  expect(await cadre.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);
+  const colonne = ligneRecap(page, numeroSerie).locator('td').last();
+  expect((await colonne.boundingBox()).width).toBeGreaterThanOrEqual(200);
+  await capturer(page, '8-largeur');
+});
+
 test('the writing of the code fails: a failure, done again when the board is plugged back', async ({
   page,
 }) => {
