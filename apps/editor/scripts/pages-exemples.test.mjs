@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { strToU8, zipSync } from 'fflate';
-import { avecBibliotheques, pagesExemples, verifierPages } from './pages-exemples.mjs';
+import { avecBibliotheques, pagesExemples, rubriques, verifierPages } from './pages-exemples.mjs';
 
 const W = 'https://wiki.steami.cc/docs/software/micropython';
 const L = 'https://wiki.labaixbidouille.com/ressources/inovmicro-exao';
@@ -14,12 +14,8 @@ const page = (chemin, titre, corps) => ({
 const bloc = (id, meta = '') =>
   `\`\`\`python file=${SAMPLE}/${id}/main.py${meta}\nprint(1)\n\`\`\``;
 
-// The home page and the page of the folder "io" are always there, as in the real wiki.
-const BASE = [
-  page('index.md', 'MicroPython', '# MicroPython'),
-  page('io/index.md', 'Entrées-sorties', '# Entrées-sorties'),
-  page('io/leds.md', 'LED', '# LED'),
-];
+// The home page is always there, as in the real wiki.
+const BASE = [page('index.md', 'MicroPython', '# MicroPython')];
 
 const resoudre = (ids, wiki, lab = [], declarent = new Set()) =>
   pagesExemples({ ids, wiki: [...BASE, ...wiki], lab, declarent });
@@ -83,15 +79,19 @@ test('a heading inside a code fence is not a heading', () => {
   assert.equal(r['capteurs/a'].url, `${W}/capteurs/a#vrai-titre`);
 });
 
-test('an example shown in two places: the Activités page comes first', () => {
-  const r = resoudre(
-    ['activites/x'],
-    [
-      page('a-premier.md', 'Premier', `## Ici {#ici}\n\n${bloc('activites/x')}`),
-      page('activites/x.md', 'Activité X', `## Là {#la}\n\n<LienSample id="activites/x" />`),
-    ],
-  );
-  assert.equal(r['activites/x'].url, `${W}/activites/x#la`);
+test('an example shown in several places: the page of its group comes first, then the code', () => {
+  const wiki = [
+    page('a-premier.md', 'Premier', `## Ici {#ici}\n\n<LienSample id="activites/x" />`),
+    page('b-code.md', 'Code', `## Code {#code}\n\n${bloc('activites/x')}`),
+    page('projets/jeux/x.md', 'Jeu X', `# Jeu X\n\n<LienSample id="activites/x" />`),
+  ];
+  const url = (rubriqueDe) =>
+    pagesExemples({ ids: ['activites/x'], wiki: [...BASE, ...wiki], lab: [], rubriqueDe })[
+      'activites/x'
+    ].url;
+  assert.equal(url(new Map([['activites/x', 'projets/jeux']])), `${W}/projets/jeux/x`);
+  assert.equal(url(undefined), `${W}/b-code#code`);
+  assert.equal(url(new Map([['activites/x', 'projets/jeu']])), `${W}/b-code#code`);
 });
 
 test('confirm="…" on any block of the example is kept', () => {
@@ -233,15 +233,40 @@ test('the wiki STeaMi wins over the Wiki@LAB', () => {
   assert.equal(r['inovmicro/x'].site, 'wiki STeaMi');
 });
 
-test('an example nothing covers: table by id, then by folder, then home page', () => {
-  const r = resoudre(['io/led', 'io/autre', 'nouveau/essai'], []);
-  assert.deepEqual(r['io/led'], { url: `${W}/io/leds`, page: 'LED', site: 'wiki STeaMi' });
-  assert.equal(r['io/autre'].url, `${W}/io`);
+test('an example nothing shows: twin of its page of blocks, then its group, then the home page', () => {
+  const blocs = (chemin, id) => ({
+    chemin: `docs/software/blocs/${chemin}`,
+    texte: `<Blocs sample="${id}" alt="…" />`,
+  });
+  const ids = ['distance/mesure', 'distance/seule', 'nouveau/essai'];
+  const r = pagesExemples({
+    ids,
+    wiki: [
+      ...BASE,
+      page('explorer/distance/index.md', 'Distance', '# Distance'),
+      page('explorer/distance/mesurer.md', 'Mesurer', '# Mesurer'),
+      blocs('avance.md', 'distance/mesure'),
+      blocs('explorer/distance/mesurer.md', 'distance/mesure'),
+      blocs('explorer/distance/seule.md', 'distance/seule'),
+    ],
+    lab: [],
+    rubriqueDe: new Map(ids.slice(0, 2).map((id) => [id, 'explorer/distance'])),
+  });
+  assert.equal(r['distance/mesure'].url, `${W}/explorer/distance/mesurer`);
+  assert.equal(r['distance/seule'].url, `${W}/explorer/distance`);
   assert.deepEqual(r['nouveau/essai'], { url: W, page: 'MicroPython', site: 'wiki STeaMi' });
 });
 
-test('a table entry whose page does not exist is an error', () => {
-  assert.throws(() => pagesExemples({ ids: ['carte/x'], wiki: BASE, lab: [] }), /carte/);
+test('rubriques: folder of each group, the variants with their program', () => {
+  const places = rubriques({
+    entrees: [
+      { cle: 'apprendre', rubriques: [{ cle: 'premiers', programmes: ['io/led'] }] },
+      { cle: 'projet', rubriques: [{ cle: 'jeux', programmes: ['activites/x'] }] },
+    ],
+    variantes: { 'activites/x-radio': 'activites/x' },
+  });
+  assert.equal(places.get('io/led'), 'apprendre/premiers-programmes');
+  assert.equal(places.get('activites/x-radio'), 'projets/jeux');
 });
 
 test('an invalid id is refused before an address is built', () => {

@@ -107,7 +107,7 @@ jobs:
             git -C "$2" sparse-checkout set "$3"
             echo "$1: $(git -C "$2" rev-parse HEAD)"
           }
-          lire steamicc/wiki_steami "$RUNNER_TEMP/wiki" docs/software/micropython
+          lire steamicc/wiki_steami "$RUNNER_TEMP/wiki" docs/software
           lire LabAixBidouille/wikilab "$RUNNER_TEMP/lab" site/docs/inovmicro-exao
 
       # pages-exemples.json is written only once every page has answered.

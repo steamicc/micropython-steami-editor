@@ -12,6 +12,7 @@ import {
   preparerLocale,
   preparerReference,
 } from './reference.mjs';
+import { URL_WIKI } from './pages-exemples.mjs';
 import { empreinte } from './telecharger-firmware.mjs';
 
 const VERSION = 'v0.76.0';
@@ -164,6 +165,16 @@ test('the known pages are those of the examples, with and without their anchor',
   assert.ok(pages.has(url));
   assert.ok(pages.has(`${url}#avec-les-broches`));
   assert.ok(!pages.has(`${url}#autre`));
+});
+
+test('the home page of a group is known from the pages under it', () => {
+  const pages = pagesConnues({
+    'distance/mesure': { url: `${URL_WIKI}/explorer/distance/mesurer` },
+  });
+  assert.ok(pages.has(`${URL_WIKI}/explorer/distance`));
+  assert.ok(pages.has(`${URL_WIKI}/explorer`));
+  assert.ok(!pages.has(`${URL_WIKI}/explorer/dist`));
+  assert.ok(!pages.has('https://wiki.steami.cc/docs/software'));
 });
 
 test('the options', () => {

@@ -25,6 +25,7 @@ const SORTIE = join(RACINE, 'epinglage', 'pages-exemples.json');
 export const SITE_WIKI = 'wiki STeaMi';
 const SITE_LAB = 'Wiki@LAB';
 const DOSSIER_WIKI = 'docs/software/micropython/';
+const DOSSIER_BLOCS = 'docs/software/blocs/';
 const DOSSIER_LAB = 'site/docs/inovmicro-exao/';
 export const URL_WIKI = 'https://wiki.steami.cc/docs/software/micropython';
 const URL_LAB = 'https://wiki.labaixbidouille.com/ressources/inovmicro-exao';
@@ -33,36 +34,35 @@ const EXEMPLES_LAB = /^(?:inovmicro|kit-cyber)\//;
 export const ID = ID_EXEMPLE;
 const PROGRAMME = /micropython-steami-sample\/examples\/([^/\s]+\/[^/\s]+)\/main\.py$/;
 
-// Pages for the examples that no page places, by id then by folder.
-const PAGE_PAR_ID = {
-  'io/led': 'io/leds',
-  'io/clignoter-led': 'io/leds',
-  'io/jouer-son': 'io/buzzer',
-  'io/roi-de-la-montagne': 'io/buzzer',
-  'io/lire-boutons': 'io/boutons',
-  'ecran/titre-valeur-barre': 'ecran/widgets/titre-valeur-barre',
-  'activites/calibration-verifier-cap': 'activites/calibration',
-  'stockage/usb': 'stockage/disque-usb',
-  'io/entree-analogique': 'io/broches',
-  'io/entree-numerique': 'io/broches',
-  'io/sortie-numerique': 'io/broches',
-  'io/pwm': 'io/broches',
-  'io/pads': 'io/pads',
+// The folders of the wiki are named after the classification of the examples
+// (classement.json of the archive): the program of a group is on the page
+// <entry>/<group>, or on a page under it.
+const DOSSIER_ENTREE = {
+  apprendre: 'apprendre',
+  explorer: 'explorer',
+  projet: 'projets',
+  parcours: 'parcours',
 };
-const PAGE_PAR_DOSSIER = {
-  distance: 'capteurs/distance',
-  boussole: 'capteurs/boussole',
-  environnement: 'capteurs/environnement',
-  lumiere: 'capteurs/lumiere',
-  microphone: 'capteurs/microphone',
-  mouvement: 'capteurs/mouvement',
-  carte: 'carte',
-  communication: 'communication',
-  ecran: 'ecran',
-  stockage: 'stockage',
-  activites: 'activites',
-  io: 'io',
+// Groups whose page has another name.
+const DOSSIER_RUBRIQUE = {
+  premiers: 'apprendre/premiers-programmes',
+  cyber: 'parcours/fiches-lab',
 };
+
+// Map id -> folder of its group in the wiki, the variants with their program.
+export function rubriques({ entrees, variantes = {} }) {
+  const places = new Map();
+  for (const { cle, rubriques: liste } of entrees) {
+    for (const r of liste) {
+      const dossier = DOSSIER_RUBRIQUE[r.cle] ?? `${DOSSIER_ENTREE[cle]}/${r.cle}`;
+      for (const id of r.programmes) places.set(id, dossier);
+    }
+  }
+  for (const [id, de] of Object.entries(variantes)) {
+    if (places.has(de)) places.set(id, places.get(de));
+  }
+  return places;
+}
 
 // Tokens of the meta of a code block: key=value (quotes allowed) or a bare
 // word. Same grammar as plugins/remark-micropython-run.js of the wiki.
@@ -159,23 +159,32 @@ function adressePage(chemin) {
   return sans ? `${URL_WIKI}/${sans}` : URL_WIKI;
 }
 
-// The page of the table for an example nothing places, or the home page.
-function pageParTable(id, pagesWiki) {
-  const cible = PAGE_PAR_ID[id] ?? PAGE_PAR_DOSSIER[id.split('/')[0]] ?? '';
-  const chemin = [`${cible}.md`, `${cible}/index.md`]
-    .map((f) => DOSSIER_WIKI + f.replace(/^\/|^\.md$/, ''))
-    .find((f) => pagesWiki.has(f));
-  if (!chemin) throw new Error(`${id}: no page ${cible || 'index'} in the wiki`);
+// The page of an example that no MicroPython page shows: the twin of the page of
+// blocks that shows it, or the page of its group, or the home page.
+function pageDeRepli(id, place, pagesWiki, pagesBlocs) {
+  const jumelles = [...pagesBlocs]
+    .filter(([, texte]) => texte.includes(` sample="${id}"`))
+    .map(([chemin]) => chemin.slice(DOSSIER_BLOCS.length));
+  const candidats = [
+    ...jumelles.filter((c) => place && dansDossier(c, place)),
+    ...jumelles,
+    ...(place ? [`${place}/index.md`, `${place}.md`] : []),
+    'index.md',
+  ].map((c) => DOSSIER_WIKI + c);
+  const chemin = candidats.find((c) => pagesWiki.has(c));
   return { url: adressePage(chemin), page: titreDePage(pagesWiki.get(chemin)), site: SITE_WIKI };
 }
 
-const estActivites = (chemin) => chemin.startsWith(`${DOSSIER_WIKI}activites/`);
+// True for the page of the folder, `explorer/distance.md`, and those under it.
+const dansDossier = (chemin, dossier) =>
+  chemin === `${dossier}.md` || chemin.startsWith(`${dossier}/`);
 
 // wiki and lab: [{ chemin, texte }], paths from the root of each repository.
 // declarent: Set of the ids that declare libraries, which the editor installs: a
 // norun in the wiki is no reason not to try them here.
+// places: Map id -> folder of its group in the wiki (see rubriques).
 // Returns { [id]: { url, page, site, confirmation?, essai? } }.
-export function pagesExemples({ ids, wiki, lab, declarent = new Set() }) {
+export function pagesExemples({ ids, wiki, lab, declarent = new Set(), rubriqueDe = new Map() }) {
   for (const id of ids) {
     if (!ID.test(id)) throw new Error(`invalid example id ${JSON.stringify(id)}`);
   }
@@ -189,12 +198,16 @@ export function pagesExemples({ ids, wiki, lab, declarent = new Set() }) {
       const dernier = (f) => /\/c0[12]-/.test(f.chemin);
       return dernier(a) - dernier(b) || (a.chemin < b.chemin ? -1 : 1);
     });
-  const chemins = [...pagesWiki.keys()].sort();
-  const ordreWiki = [...chemins.filter(estActivites), ...chemins.filter((c) => !estActivites(c))];
+  const pagesBlocs = new Map(
+    wiki
+      .filter((f) => f.chemin.startsWith(DOSSIER_BLOCS))
+      .sort((a, b) => (a.chemin < b.chemin ? -1 : 1))
+      .map((f) => [f.chemin, f.texte]),
+  );
 
   // Every place of an example, in order of preference.
   const places = new Map(ids.map((id) => [id, []]));
-  for (const chemin of ordreWiki) {
+  for (const chemin of [...pagesWiki.keys()].sort()) {
     const texte = pagesWiki.get(chemin);
     for (const p of lirePage(texte, connus)) {
       places.get(p.id).push({ ...p, chemin, site: SITE_WIKI, pageTitre: titreDePage(texte) });
@@ -210,11 +223,19 @@ export function pagesExemples({ ids, wiki, lab, declarent = new Set() }) {
 
   const resultat = {};
   for (const id of ids) {
-    const lieux = places.get(id);
+    const rubrique = rubriqueDe.get(id);
+    // The page of its group first, then one that shows the code, then the others.
+    const rang = (p) => {
+      const lien = p.norun === undefined ? 1 : 0;
+      if (p.site !== SITE_WIKI) return 4 + lien;
+      const chemin = p.chemin.slice(DOSSIER_WIKI.length);
+      return (rubrique && dansDossier(chemin, rubrique) ? 0 : 2) + lien;
+    };
+    const lieux = places.get(id).sort((a, b) => rang(a) - rang(b));
     const lieu = lieux[0];
     let entree;
     if (!lieu) {
-      entree = pageParTable(id, pagesWiki);
+      entree = pageDeRepli(id, rubrique, pagesWiki, pagesBlocs);
     } else if (lieu.site === SITE_LAB) {
       const nom = lieu.chemin.slice(DOSSIER_LAB.length).replace(/\.md$/, '');
       entree = { url: `${URL_LAB}/${nom}`, page: lieu.pageTitre, site: SITE_LAB };
@@ -318,6 +339,15 @@ export function avecBibliotheques(octets) {
   );
 }
 
+// The classification at the root of the archive.
+export function classementDeLArchive(octets) {
+  const { 'classement.json': contenu } = unzipSync(octets, {
+    filter: (f) => f.name === 'classement.json',
+  });
+  if (!contenu) throw new Error('classement.json missing in the archive');
+  return JSON.parse(strFromU8(contenu));
+}
+
 async function lireMarkdown(racine, dossier) {
   let noms;
   try {
@@ -359,9 +389,13 @@ async function principal(argv) {
   const ids = idsDeLArchive(archive);
   const entrees = pagesExemples({
     ids,
-    wiki: await lireMarkdown(options.wiki, DOSSIER_WIKI),
+    wiki: [
+      ...(await lireMarkdown(options.wiki, DOSSIER_WIKI)),
+      ...(await lireMarkdown(options.wiki, DOSSIER_BLOCS)),
+    ],
     lab: await lireMarkdown(options.lab, DOSSIER_LAB),
     declarent: avecBibliotheques(archive),
+    rubriqueDe: rubriques(classementDeLArchive(archive)),
   });
   if (options.verifier) await verifierPages(entrees);
   await writeFile(options.sortie, `${JSON.stringify(entrees, null, 2)}\n`);
