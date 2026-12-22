@@ -244,6 +244,38 @@ test('the cursors move with the keyboard, the level at A follows', async ({ page
   await expect(repere('B')).toHaveText('B 1,990 ms');
 });
 
+test('Maj+arrows place the cursors on the edges, and tell what happens there', async ({ page }) => {
+  await ouvrir(page, { captures: [capturePwm(200)] });
+  await capturer(page);
+  const repere = (nom) => page.getByRole('slider', { name: TEXTES.analyseurRepere(nom) });
+  const annonce = (nom, texte) => expect(repere(nom)).toHaveAttribute('aria-valuetext', texte);
+  await repere('A').press('Shift+ArrowRight');
+  await annonce('A', '0,250 ms, P1 passe à 0');
+  await repere('B').press('Shift+ArrowLeft');
+  await annonce('B', '1,250 ms, P1 passe à 0, écart avec A : 1,000 ms');
+  await expect(
+    page.getByText(TEXTES.analyseurMesure('1,000 ms', '1,00 kHz'), { exact: true }),
+  ).toBeVisible();
+  // No edge after this one: the cursor stays.
+  await repere('B').press('Shift+ArrowRight');
+  await expect(repere('B')).toHaveText('B 1,250 ms');
+  await repere('A').press('Home');
+  await annonce('A', '0,000 ms, P1 à 1, écart avec B : 1,250 ms');
+});
+
+test('Maj+arrows without any edge: the cursor stays where it is, or not placed', async ({
+  page,
+}) => {
+  await ouvrir(page, { captures: [capturePwm(20)] });
+  await capturer(page);
+  const repere = page.getByRole('slider', { name: TEXTES.analyseurRepere('A') });
+  await repere.press('Shift+ArrowRight');
+  await expect(repere).toHaveAttribute('aria-valuetext', TEXTES.analyseurRepereAbsent);
+  await repere.press('Home');
+  await repere.press('Shift+ArrowRight');
+  await expect(repere).toHaveText('A 0,000 ms');
+});
+
 test('a triggered capture tells the edge at 0 ms, another one does not', async ({ page }) => {
   await ouvrir(page);
   const depart = page.getByText(TEXTES.analyseurDepart('P1', 1));
