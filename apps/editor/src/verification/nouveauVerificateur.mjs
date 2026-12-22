@@ -1,7 +1,8 @@
 // The check of the page (controle.mjs), with its workers and the addresses of their files.
 // Apart from client.mjs, which loads after the page: the errors of the output need it too.
 import { creerControle } from './controle.mjs';
-import { creerPyright } from './pyright.mjs';
+import { creerMoteurDeVerification } from './moteurDeVerification.mjs';
+import { adaptateurPyright } from './pyright/adaptateur.mjs';
 import { creerVerificateur } from './verificateur.mjs';
 
 const adresse = (chemin) =>
@@ -15,9 +16,12 @@ async function lireTypes() {
 
 const creer = () =>
   creerControle({
-    creerPyright: (options) =>
-      creerPyright({
-        creerWorker: () => new Worker(adresse('pyright/pyright.worker.js')),
+    creerChercheur: (options) =>
+      creerMoteurDeVerification({
+        // The only place that chooses the checker: see CHECKER.md.
+        demarrer: adaptateurPyright({
+          creerWorker: () => new Worker(adresse('pyright/pyright.worker.js')),
+        }),
         lireTypes,
         ...options,
       }),

@@ -5,9 +5,9 @@ import { readFile, readdir } from 'node:fs/promises';
 import test, { after } from 'node:test';
 import { charger } from '../simulateur/banc.mjs';
 import { completerApi } from '../reference/micropython.mjs';
-import { creerWorker, nomsMontres } from './bancPyright.mjs';
+import { dansNode, nomsMontres } from './banc.mjs';
 import { creerCompilateur } from './compilation.mjs';
-import { creerPyright } from './pyright.mjs';
+import { creerMoteurDeVerification } from './moteurDeVerification.mjs';
 import { traduire } from './traduire.mjs';
 import { trancher } from './trancher.mjs';
 
@@ -15,12 +15,12 @@ const EXEMPLES = new URL('../../public/exemples/', import.meta.url);
 const API = new URL('../../public/reference/api.json', import.meta.url);
 const TYPES = new URL('../../public/pyright/types.json', import.meta.url);
 
-const pyright = creerPyright({
-  creerWorker,
+const chercheur = creerMoteurDeVerification({
+  demarrer: dansNode,
   lireTypes: async () => JSON.parse(await readFile(TYPES, 'utf8')),
   delaiMs: 20_000,
 });
-after(() => pyright.arreter());
+after(() => chercheur.arreter());
 
 // { chemin, fichiers: [{ nom, contenu }] } of the examples: each one is a JSON file, with its
 // files in it.
@@ -50,16 +50,16 @@ test('nothing is said of the examples and of the drivers', { timeout: 300_000 },
   for (const { chemin, fichiers } of [...(await projets()), ...pilotes]) {
     for (const { nom, contenu } of fichiers.filter((f) => f.nom.endsWith('.py'))) {
       lus += 1;
-      const erreurs = await pyright.analyser({ nom, contenu, fichiers });
-      assert.ok(erreurs, `${chemin}: ${nom}: no answer`);
-      const { ecriture } = traduire(contenu, erreurs, nom);
-      const noms = nomsMontres({ nom, contenu, fichiers }, erreurs, api);
+      const constats = await chercheur.analyser({ nom, contenu, fichiers });
+      assert.ok(constats, `${chemin}: ${nom}: no answer`);
+      const { ecriture } = traduire(contenu, constats, nom);
+      const noms = nomsMontres({ nom, contenu, fichiers }, constats, api);
       const faute = trancher(contenu, ecriture, compiler);
       if (faute) signales.push([chemin, nom, faute]);
       signales.push(...noms.map((n) => [chemin, nom, n.nom]));
-      // Pyright alone, on the examples: none of its errors has to be hidden there.
+      // The checker alone, on the examples: none of its findings has to be hidden there.
       if (!chemin.startsWith('/lib/'))
-        signales.push(...erreurs.map((e) => [chemin, nom, e.code, ...e.valeurs]));
+        signales.push(...constats.map((c) => [chemin, nom, c.sorte, c.nom]));
     }
   }
   assert.ok(lus >= 400, `${lus}`);

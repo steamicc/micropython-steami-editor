@@ -1,8 +1,8 @@
-// What to write instead of a name that Pyright does not know after a dot, led.onn, or in an
+// What to write instead of a name that the checker does not know after a dot, led.onn, or in an
 // import, from steami import Ledd. Over the analysis of portee.mjs. Pure.
 //
 // aideDuMembre(analyse, api, { nom, de }) -> { aide: 'membre', objet, proposition }, or null:
-//   not sure, nothing is to be said. Pyright and the completion have to agree, and the name must
+//   not sure, nothing is to be said. The checker and the completion have to agree, and the name must
 //   exist nowhere: neither in Python, nor on the board, nor in the project.
 //   objet: what is written before the dot, null when it is long; proposition: the only close
 //   name, or null.

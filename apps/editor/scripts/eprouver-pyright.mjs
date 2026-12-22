@@ -9,9 +9,9 @@ import { readFile, readdir } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 import { loadMicroPython } from '../moteur/micropython.mjs';
 import { completerApi } from '../src/reference/micropython.mjs';
-import { creerWorker, nomsMontres } from '../src/verification/bancPyright.mjs';
+import { dansNode, nomsMontres } from '../src/verification/banc.mjs';
 import { creerCompilateur } from '../src/verification/compilation.mjs';
-import { creerPyright } from '../src/verification/pyright.mjs';
+import { creerMoteurDeVerification } from '../src/verification/moteurDeVerification.mjs';
 
 // A folder with more files is not a project.
 const VOISINS_MAX = 12;
@@ -20,8 +20,8 @@ const TYPES = new URL('../public/pyright/types.json', import.meta.url);
 
 const api = completerApi(JSON.parse(await readFile(API, 'utf8')));
 const compiler = creerCompilateur(await loadMicroPython({ stdout() {}, stderr() {} }));
-const pyright = creerPyright({
-  creerWorker,
+const pyright = creerMoteurDeVerification({
+  demarrer: dansNode,
   lireTypes: async () => JSON.parse(await readFile(TYPES, 'utf8')),
   delaiMs: 20_000,
 });

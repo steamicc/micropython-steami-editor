@@ -1,4 +1,4 @@
-// Among the names that Pyright does not know, those to report. When in doubt, a name is known:
+// Among the names that the checker does not know, those to report. When in doubt, a name is known:
 // a correct program is never reported. Pure.
 import { cacheDesNoms } from '../reference/cacheDesNoms.mjs';
 import { connuSansImport } from '../reference/nomsDeLaCarte.mjs';
@@ -36,7 +36,7 @@ function estPermis({ texte, lire }, noeud, genre) {
   return false;
 }
 
-// Pyright leaves out the branches of « if sys.version_info », that the board may take.
+// The checker leaves out the branches of « if sys.version_info », that the board may take.
 const SELON_LA_VERSION = /\b(version_info|TYPE_CHECKING)\b/;
 function estCree({ portees }, nom) {
   const creer = (p) => p.liaisons.has(nom) || p.dedans.some(creer);

@@ -1,8 +1,8 @@
 // Whether a mistake may only be what the student has not written yet.
 import { estDansLeSens } from './compilation.mjs';
+import { aDeuxPoints, deuxPointsFinal, estEntete, motDe } from './entetes.mjs';
 import { fermetures, lire, margeDe } from './lecture.mjs';
 
-const ENTETES = /^(if|elif|else|for|while|with|try|except|finally|def|class)$/;
 // What MicroPython says of a word out of its place.
 const HORS_DE_PLACE = /^('\w+'(?:\/'\w+')*) outside (function|loop)$/;
 
@@ -46,36 +46,6 @@ function faitAvancer(texte, changements, { ligne, avant, compiler }) {
 }
 
 const ajout = (position, par) => ({ de: position, a: position, par });
-
-// The word that says what an instruction is, the one after async.
-function motDe(instruction) {
-  const [premier, second] = instruction?.jetons ?? [];
-  const jeton = premier?.texte === 'async' && second ? second : premier;
-  return jeton?.sorte === 'mot' ? jeton.texte : '';
-}
-
-const estEntete = (instruction) => ENTETES.test(motDe(instruction));
-
-// The tokens of an instruction that are in none of its brackets.
-const dehors = ({ jetons }) => jetons.filter((j) => !j.dans || j.dans.de < jetons[0].de);
-
-// The colon at the end of a header, before its block.
-function deuxPointsFinal(instruction) {
-  if (!estEntete(instruction)) return null;
-  const dernier = instruction.jetons.at(-1);
-  return dernier.texte === ':' && dehors(instruction).includes(dernier) ? dernier : null;
-}
-
-// Whether a header has its colon, which is not the one of a lambda.
-function aDeuxPoints(instruction) {
-  let lambdas = 0;
-  for (const { texte } of dehors(instruction)) {
-    if (texte === 'lambda') lambdas += 1;
-    else if (texte === ':' && lambdas === 0) return true;
-    else if (texte === ':') lambdas -= 1;
-  }
-  return false;
-}
 
 const finDeLigne = (texte, position) => {
   const fin = texte.indexOf('\n', position);

@@ -6,7 +6,7 @@ import { loadMicroPython } from '../../moteur/micropython.mjs';
 import { fausseApi } from '../reference/fausseApi.mjs';
 import { completerApi } from '../reference/micropython.mjs';
 import { membres } from '../reference/modele.mjs';
-import { nomsMontres, ouvrirBanc } from './bancPyright.mjs';
+import { nomsMontres, ouvrirBanc } from './banc.mjs';
 import { messageDe } from './message.mjs';
 
 const petite = fausseApi();
