@@ -31,7 +31,7 @@ export const PAUSE_LONGUE_MS = 3000;
 // Beyond, a check would take seconds.
 const LONGUEUR_MAX = 200_000;
 const ATTENTE_SURVOL_MS = 300;
-// Of the unknown names of a program, those that the help reads.
+// Of the unknown names of a program, those among which one is shown.
 const NOMS_MAX = 20;
 
 // ---- Which mistake to show.
@@ -69,6 +69,17 @@ export function aMontrer({ montree, reponse, inactifMs }) {
   const { faute, enCours } = reponse;
   if (!enCours || meme(montree, faute) || inactifMs >= PAUSE_LONGUE_MS) return faute;
   return montree && peutEtreCachee(montree, faute) ? montree : null;
+}
+
+// The first unknown names that the help is sure of, with what it says of them.
+export function nomsSurs(noms, aider) {
+  const surs = [];
+  for (const n of noms) {
+    const aide = aider(n);
+    if (aide) surs.push({ ...n, ...aide });
+    if (surs.length === NOMS_MAX) break;
+  }
+  return surs;
 }
 
 // Among these unknown names, the one to show: the first one, or the one shown until now while
@@ -408,10 +419,7 @@ class Verifications {
     const { state } = this.view;
     const aider = state.facet(aideNom);
     if (!aider) return { faute: null, enCours: false };
-    const surs = noms.slice(0, NOMS_MAX).flatMap((n) => {
-      const aide = aider(state, n);
-      return aide ? [{ ...n, ...aide }] : [];
-    });
+    const surs = nomsSurs(noms, (n) => aider(state, n));
     const trouve = nomAMontrer(surs, fauteMontree(state));
     if (!trouve) return { faute: null, enCours: false };
     const { nom, de, a, aide, proposition, objet = null } = trouve;

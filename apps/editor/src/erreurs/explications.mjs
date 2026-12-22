@@ -184,6 +184,13 @@ export function erreurExpliquee({ traceback, traceConsole, lancement, simulee = 
   return { titre, conseil, type, ...(nom && { nom }), lien };
 }
 
+// The errors that an unknown name gives, by the aide of aideDuNom.mjs.
+const ERREURS_DE = {
+  membre: ['AttributeError'],
+  // steami raises an AttributeError for a name that it does not have.
+  importe: ['ImportError', 'AttributeError'],
+};
+
 // The cause that the checker found in the text, in place of the general advice, when it
 // is the same mistake: the line of MicroPython is the one of the error. With cause
 // « autre » the list of things to check says more, so it stays. An unknown name is in the
@@ -194,9 +201,10 @@ export function preciser(explication, faute) {
   if (faute.cause === 'nomInconnu') {
     // After a dot or in an import, without a close name, the advice of the error says more.
     const { aide, proposition } = faute;
-    const attendu = { membre: 'AttributeError', importe: 'ImportError' }[aide] ?? 'NameError';
-    const utile = attendu === 'NameError' ? aide : proposition;
-    const meme = type === attendu && faute.detail === explication.nom && faute.ligne === lien.ligne;
+    const attendus = ERREURS_DE[aide] ?? ['NameError'];
+    const utile = aide in ERREURS_DE ? proposition : aide;
+    const meme =
+      attendus.includes(type) && faute.detail === explication.nom && faute.ligne === lien.ligne;
     return meme && utile ? { ...explication, conseil: aideDe(faute) } : explication;
   }
   if (type !== 'SyntaxError' && type !== 'IndentationError') return explication;

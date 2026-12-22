@@ -178,6 +178,45 @@ for (const texte of [
   test(`correct: ${JSON.stringify(texte)}`, async () => assert.deepEqual(await lire(texte), []));
 }
 
+// Correct projects: [{ name: text }], the first one is shown.
+const JEU = 'class Jeu:\n    def lancer(self):\n        self.dessiner()\n';
+const ROBOT =
+  'class Robot:\n    def __init__(self):\n        self.x = 0\n    def f(self):\n        print(self.couleur)\n';
+for (const [texte, autres] of [
+  [
+    JEU,
+    { 'mon_jeu.py': 'from jeu import Jeu\nclass M(Jeu):\n    def dessiner(self):\n        pass\n' },
+  ],
+  [
+    'import config\nprint(config.vitesse)\n',
+    { 'config.py': 'x = 1\n', 'b.py': 'import config\nconfig.vitesse = 3\n' },
+  ],
+  [ROBOT, { 'b.py': 'from robot import Robot\nr = Robot()\nr.couleur = "rouge"\n' }],
+  [ROBOT, { 'b.py': 'def f(r, n):\n    setattr(r, n, 1)\n' }],
+  [
+    'class J:\n    def __init__(self):\n        self.nom = 0\n    def f(self):\n        return self.nom.upper()\n',
+    { 'b.py': 'from main import J\nj = J()\nj.nom = "Zoe"\n' },
+  ],
+  ['from regl import seuil\nprint(seuil)\n', { 'regl.py': 'globals()["seuil"] = 3\n' }],
+  ['import regl\nprint(regl.seuil)\n', { 'regl.py': 'exec("seuil = 3")\n' }],
+  ['from tout import lire\nlire()\n', { 'tout.py': 'from ailleurs import *\n' }],
+  // Alone.
+  [
+    'class A:\n    def __init__(self):\n        self.d = 0\n        self.prep()\n    def prep(self):\n        pass\n    def f(self):\n        return self.d.items()\nclass B(A):\n    def prep(self):\n        self.d = {}\n',
+  ],
+  ['import time\nd = time.ticks_us()\nd.to_bytes(4, "big")\n'],
+  ['x = b"{}".format(3)\n'],
+  // The description of a module of MicroPython leaves names out.
+  ['import time\nprint(time.strftime("%H", time.localtime()))\n'],
+  ['import sys, time\nif sys.implementation.name != "micropython":\n    time.perf_counter()\n'],
+  ['from time import monotonic\n'],
+  ['import machine\nmachine.Trucmuche(1)\n'],
+]) {
+  test(`correct project: ${JSON.stringify([texte, autres])}`, async () => {
+    assert.deepEqual(await lire(texte, autres), []);
+  });
+}
+
 test('the names of another file of the project', async () => {
   const autres = { 'mesure.py': 'def lire():\n    return 1\nSEUIL = 3\n' };
   const texte = 'import mesure\nfrom mesure import SEUIl\nmesure.lir()\nmesure.lire()\n';

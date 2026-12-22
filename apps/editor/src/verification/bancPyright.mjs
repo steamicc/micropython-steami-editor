@@ -3,6 +3,7 @@
 import { fileURLToPath } from 'node:url';
 import { Worker } from 'node:worker_threads';
 import { fichiersDe, lirePyright } from '../../scripts/pyright.mjs';
+import { autresFichiers } from '../reference/aideDuMembre.mjs';
 import { aideDuNom } from '../reference/aideDuNom.mjs';
 import { apiDuProjet } from '../reference/fichiers.mjs';
 import { analyserTexte } from '../reference/portee.mjs';
@@ -51,8 +52,9 @@ export function nomsMontres({ nom, contenu, fichiers }, erreurs, api) {
   if (noms.length === 0) return [];
   const analyse = analyserTexte(contenu);
   const duProjet = apiDuProjet(api, fichiers, nom);
+  const autres = autresFichiers(fichiers, nom);
   return noms.flatMap((n) => {
-    const aide = aideDuNom(analyse, duProjet, n);
+    const aide = aideDuNom(analyse, duProjet, n, { autres });
     return aide ? [{ ...n, ...aide }] : [];
   });
 }

@@ -8,10 +8,12 @@
 //   name, or null.
 // aideDeLImport(analyse, api, { nom, de }) -> { aide: 'importe', objet, proposition }, or null;
 //   objet: the module.
-// sure: the program has just failed there, there is nothing to be careful of.
+// options: { sure, autres }. sure: the program has just failed there, there is nothing to be
+//   careful of; autres: what autresFichiers(fichiers, ouvert) gives, the analyses of the other
+//   files of the project: they may give names to the objects of this one.
 import { meresDe } from './classes.mjs';
 import { membres } from './modele.mjs';
-import { membresSiens, resultatDe } from './portee.mjs';
+import { analyserTexte, membresSiens, resultatDe } from './portee.mjs';
 import { typePython } from './types.mjs';
 import { aLesMemesLettres, aUneLettre, seul } from './voisins.mjs';
 
@@ -19,15 +21,18 @@ import { aLesMemesLettres, aUneLettre, seul } from './voisins.mjs';
 // another name; not RDE, which has the letters of RED.
 const LETTRES_MIN = 3;
 const LETTRES_MIN_CHANGEE = 4;
+// The module of our library that is described whole (scripts/pyright.mjs).
+const COMPLET = 'steami';
 const OBJET_COURT = /^[A-Za-z_\u00a1-\uffff][\w.\u00a1-\uffff]{0,19}$/;
 
 const noeudA = ({ arbre }, position) => arbre.resolveInner(position, 1);
 
 function nomProche(nom, noms) {
-  const memes = noms.filter((n) => aLesMemesLettres(n, nom));
+  const autres = noms.filter((n) => n !== nom);
+  const memes = autres.filter((n) => aLesMemesLettres(n, nom));
   if (memes.length > 0) return seul(memes);
   return seul(
-    noms.filter((n) => {
+    autres.filter((n) => {
       const changee = n.length === nom.length && [...n].sort().join() !== [...nom].sort().join();
       const min = changee ? LETTRES_MIN_CHANGEE : LETTRES_MIN;
       return nom.length >= min && aUneLettre(nom, n);
@@ -42,7 +47,12 @@ const meres = (analyse, api) =>
 const sansMereDAilleurs = (analyse, api) =>
   meres(analyse, api).every((mere) => mere?.genre === 'sienne');
 
-// The names after the dot, as the completion gives them; null when it does not know.
+// The description of this module, and of its classes, has every name. In those of MicroPython,
+// some are missing: time.strftime, asyncio.Loop.
+const estComplet = (api, module) => module === COMPLET || api.modules[module]?.source === 'projet';
+
+// { noms, complet }: the names after the dot, as the completion gives them; null when it does
+// not know. complet: there is no other one.
 function nomsApres(analyse, api, avant, prive) {
   const valeur = resultatDe(analyse, api, avant);
   const { genre, module, classe = null } = valeur ?? {};
@@ -51,57 +61,95 @@ function nomsApres(analyse, api, avant, prive) {
   // The private names are not described: only those of self, without a class of the library above.
   if (prive && !(siens && analyse.lire(avant) === 'self' && sansMereDAilleurs(analyse, api)))
     return null;
-  if (siens) return siens.map(({ nom }) => nom);
-  if (genre === 'donnee') {
-    const type = typePython(api, valeur);
-    return type ? membres(api, null, type).map(({ nom }) => nom) : null;
-  }
-  return module ? membres(api, module, classe).map(({ nom }) => nom) : null;
+  if (siens) return { noms: siens.map(({ nom }) => nom), complet: true };
+  const type = genre === 'donnee' ? typePython(api, valeur) : null;
+  if (genre === 'donnee' ? !type : !module) return null;
+  const noms = membres(api, type ? null : module, type ?? classe).map(({ nom }) => nom);
+  // A number, bytes: nobody has described them.
+  return noms.length > 0 ? { noms, complet: type !== null || estComplet(api, module) } : null;
 }
 
-const classesQuiDonnent = (portee, nom) =>
-  portee.dedans.reduce(
-    (n, p) => n + classesQuiDonnent(p, nom),
-    portee.genre === 'classe' && portee.liaisons.has(nom) ? 1 : 0,
+// ---- What the program does elsewhere, in this file and in the others of the project.
+
+// They give names, or read those of an object, without writing them.
+const CACHENT = /\b(exec|execfile|globals|locals|setattr|dir)\s*\(|\bimport\s*\*/;
+
+function* classesDe(portee) {
+  if (portee.genre === 'classe') yield portee;
+  for (const p of portee.dedans) yield* classesDe(p);
+}
+
+// Whether one of these files gives this name to some object, or asks whether it is there.
+function estDonne(analyses, nom) {
+  const demande = new RegExp(`\\b(has|get|del)attr\\s*\\([^)]*['"]${nom}['"]`);
+  return analyses.some(
+    ({ texte, attributs, portees }) =>
+      attributs.has(nom) ||
+      demande.test(texte) ||
+      [...classesDe(portees)].some((c) => c.liaisons.has(nom)),
   );
-
-// Whether the program gives this name to some object, or asks which ones there are.
-function estDonne({ texte, attributs, portees }, nom) {
-  if (attributs.has(nom) || /\b(setattr|dir)\s*\(/.test(texte)) return true;
-  if (new RegExp(`\\b(has|get|del)attr\\s*\\([^)]*['"]${nom}['"]`).test(texte)) return true;
-  return classesQuiDonnent(portees, nom) > 0;
 }
 
-// What nobody knows of the classes of the program: a base from elsewhere changes what they
-// hold, and a class below may give another object to self.ecran.
-function estChangeant(analyse, api, avant) {
-  const nom = avant.getChild('PropertyName');
-  if (nom && classesQuiDonnent(analyse.portees, analyse.lire(nom)) > 1) return true;
-  return meres(analyse, api).some((mere) => !mere);
+// The class around this place; where it starts, or null.
+function classeAutour(noeud) {
+  for (let n = noeud; n; n = n.parent) if (n.name === 'ClassDefinition') return n.from;
+  return null;
 }
 
-export function aideDuMembre(analyse, api, { nom, de }, { sure = false } = {}) {
+// Whether x.nom may be something else than what this file says: two classes give it, one of
+// them perhaps below the other, or another file does; or a base from elsewhere.
+function estChangeant(analyse, api, avant, autres) {
+  if (meres(analyse, api).some((mere) => !mere)) return true;
+  const ecrit = avant.getChild('PropertyName');
+  if (!ecrit) return false;
+  const nom = analyse.lire(ecrit);
+  if (autres.length > 0 && estDonne(autres, nom)) return true;
+  const places = [
+    ...(analyse.attributs.get(nom) ?? []).map(({ objet }) => objet),
+    ...[...classesDe(analyse.portees)].flatMap((c) =>
+      (c.liaisons.get(nom) ?? []).map((l) => noeudA(analyse, l.position)),
+    ),
+  ];
+  return new Set(places.map(classeAutour).filter((c) => c !== null)).size > 1;
+}
+
+export function aideDuMembre(analyse, api, { nom, de }, { sure = false, autres = [] } = {}) {
   const noeud = noeudA(analyse, analyse.vers(de)).parent;
   if (noeud?.name !== 'MemberExpression') return null;
   const avant = noeud.firstChild;
   const connus = nomsApres(analyse, api, avant, nom.startsWith('_'));
+  const proposition = nomProche(nom, connus?.noms ?? []);
   if (!sure) {
-    if (!connus || connus.includes(nom) || estDonne(analyse, nom)) return null;
-    if (estChangeant(analyse, api, avant)) return null;
+    if (!connus || connus.noms.includes(nom) || (!proposition && !connus.complet)) return null;
+    if ([analyse, ...autres].some(({ texte }) => CACHENT.test(texte))) return null;
+    if (estDonne([analyse, ...autres], nom)) return null;
+    if (estChangeant(analyse, api, avant, autres)) return null;
   }
   const ecrit = analyse.lire(avant);
-  return {
-    aide: 'membre',
-    objet: OBJET_COURT.test(ecrit) ? ecrit : null,
-    proposition: nomProche(nom, connus ?? []),
-  };
+  return { aide: 'membre', objet: OBJET_COURT.test(ecrit) ? ecrit : null, proposition };
 }
 
-export function aideDeLImport(analyse, api, { nom, de }) {
+export function aideDeLImport(analyse, api, { nom, de }, { autres = [] } = {}) {
   const noeud = noeudA(analyse, analyse.vers(de)).parent;
+  if (noeud?.name !== 'ImportStatement') return null;
   const [, module] = /^from\s+([\w.]+)\s+import\b/.exec(analyse.lire(noeud)) ?? [];
-  if (noeud.name !== 'ImportStatement' || !module) return null;
+  if (!module || nom.startsWith('_')) return null;
   const connus = membres(api, module, null).map((m) => m.nom);
-  if (connus.includes(nom) || nom.startsWith('_')) return null;
-  return { aide: 'importe', objet: module, proposition: nomProche(nom, connus) };
+  const proposition = nomProche(nom, connus);
+  if (connus.includes(nom) || (!proposition && !estComplet(api, module))) return null;
+  if (autres.some(({ texte }) => CACHENT.test(texte))) return null;
+  return { aide: 'importe', objet: module, proposition };
+}
+
+// The analyses of the other files of a project, once for each text.
+const analyses = new Map(); // text -> Analyse
+const ANALYSES_MAX = 50;
+export function autresFichiers(fichiers, ouvert) {
+  return fichiers
+    .filter(({ nom }) => nom.endsWith('.py') && nom !== ouvert)
+    .map(({ contenu }) => {
+      if (analyses.size > ANALYSES_MAX) analyses.clear();
+      if (!analyses.has(contenu)) analyses.set(contenu, analyserTexte(contenu));
+      return analyses.get(contenu);
+    });
 }

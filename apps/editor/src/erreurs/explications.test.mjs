@@ -357,5 +357,7 @@ test('preciser: a name unknown after a dot, or in an import', () => {
   assert.equal(importe.nom, 'Ledd');
   const dImport = { ...faute, detail: 'Ledd', aide: 'importe', objet: 'steami' };
   assert.equal(preciser(importe, { ...dImport, proposition: 'Led' }).conseil, 'Peut-être Led ?');
+  const parSteami = pour('AttributeError: Ledd');
+  assert.equal(preciser(parSteami, { ...dImport, proposition: 'Led' }).conseil, 'Peut-être Led ?');
   assert.equal(pour("ImportError: no module named 'numpy'").nom, undefined);
 });
