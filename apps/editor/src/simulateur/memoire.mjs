@@ -182,6 +182,18 @@ export function creerMemoire({ horloge = horlogeCommune } = {}) {
     reveiller();
   }
 
+  // The slot of the board silent for the longest, -1 when they all advertise: a tab
+  // reloaded has a new address, and its old one is silent for ever.
+  function plusSilencieux() {
+    let choisi = -1;
+    for (let r = 0; r < NB_VOISINS; r++) {
+      const [depuis, intervalle] = vues.nombres.subarray(3 * r, 3 * r + 2);
+      if (intervalle > 0) continue;
+      if (choisi < 0 || depuis < vues.nombres[3 * choisi]) choisi = r;
+    }
+    return choisi;
+  }
+
   return {
     // What the worker receives.
     get tampon() {
@@ -227,8 +239,9 @@ export function creerMemoire({ horloge = horlogeCommune } = {}) {
       const octets = (rang) => voisins.subarray(PAR_VOISIN * rang, PAR_VOISIN * (rang + 1));
       let rang = versions.findIndex((v, r) => v !== 0 && memeAdresse(adresse, octets(r)));
       if (rang < 0) rang = versions.indexOf(0);
-      if (rang < 0) return; // the air is full
-      const neuf = Atomics.load(versions, rang) === 0;
+      const neuf = rang < 0 || Atomics.load(versions, rang) === 0;
+      if (rang < 0) rang = plusSilencieux();
+      if (rang < 0) return; // the air is full of boards that advertise
       Atomics.add(versions, rang, 1);
       const zone = octets(rang);
       if (neuf) {

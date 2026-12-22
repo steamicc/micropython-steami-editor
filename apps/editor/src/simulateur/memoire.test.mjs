@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { coteMoteur, creerMemoire } from './memoire.mjs';
+import { NB_VOISINS, coteMoteur, creerMemoire } from './memoire.mjs';
 
 const ligne = (valeur) => new Uint8Array(120).fill(valeur);
 
@@ -330,6 +330,31 @@ test('the other boards: the engine gets what changed, the next engine all of it'
     { adresse: autre, distance: 3, etat: suite },
     { adresse: troisieme, distance: 0.5, etat: null },
   ]);
+});
+
+test('a full air gives the place of the board silent for the longest to a new one', () => {
+  const page = creerMemoire();
+  const moteur = coteMoteur(page.tampon);
+  const adresse = (n) => Uint8Array.of(0xc0, 0, 0, 0, 0, n);
+  const etat = (depuis, intervalle) => ({
+    depuis,
+    intervalle,
+    connectable: false,
+    adv: Uint8Array.of(2, 1, 6),
+    resp: null,
+  });
+  for (let n = 0; n < NB_VOISINS; n++) page.voisin(adresse(n), { etat: etat(100 + n, 30) });
+  moteur.voisins();
+  page.voisin(adresse(99), { etat: etat(500, 30), distance: 2 });
+  assert.deepEqual(moteur.voisins(), [], 'they all advertise: no place');
+  // As tabs reloaded: their old boards are silent.
+  page.voisin(adresse(5), { etat: etat(400, 0) });
+  page.voisin(adresse(3), { etat: etat(300, 0) });
+  moteur.voisins();
+  page.voisin(adresse(99), { etat: etat(500, 30) });
+  assert.deepEqual(moteur.voisins(), [{ adresse: adresse(99), distance: 1, etat: etat(500, 30) }]);
+  page.voisin(adresse(5), { distance: 4 });
+  assert.equal(moteur.voisins()[0].distance, 4, 'the other one keeps its place');
 });
 
 test('a new state of another board wakes up the engine that waits', () => {
