@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { pythonLanguage } from '@codemirror/lang-python';
 import { loadMicroPython } from '../../moteur/micropython.mjs';
 import { fausseApi } from './fausseApi.mjs';
+import { apiDuProjet } from './fichiers.mjs';
 import { completerApi } from './micropython.mjs';
 import { aideDuNom, nomAMontrer, nomDuProgramme, nomsInconnus } from './nomsInconnus.mjs';
 import { analyserTexte } from './portee.mjs';
@@ -20,8 +22,9 @@ const api = completerApi({
   ...petite,
   modules: {
     ...petite.modules,
+    random: deMicroPython({ randint: petite.modules.random.fonctions.randint, random: [] }),
     time: deMicroPython({ sleep: [['seconds', null]], sleep_ms: [['ms', null]] }),
-    machine: deMicroPython({ reset: [] }),
+    machine: deMicroPython({ reset: [], Pin: [['id', null]] }),
   },
 });
 const lire = (texte, fichier = 'main.py') => nomsInconnus(analyserTexte(texte), api, fichier);
@@ -55,6 +58,32 @@ const CAS = [
   ['exec("x = 1")\nprint(x)\n', null],
   ['try:\n    tour\nexcept NameError:\n    tour = 0\n', null],
   ['@micropython.viper\ndef f(b: ptr8):\n    pass\n', null],
+  ['@micropython.asm_thumb\ndef f(r0):\n    label(LOOP)\n    add(r0, r2)\n', null],
+  ['_X = const(3)\nprint(_X)\n', null],
+  ['class A:\n    print(__qualname__, __module__)\nprint(__debug__)\n', null],
+  // Never a function of Python for an object, nor for a short name.
+  ['led.on()\n', ['led', null, null]],
+  ['print(sec)\n', ['sec', null, null]],
+  ['lenn("a")\n', ['lenn', 'proche', 'len']],
+  // A colour of the LED is not one of the screen.
+  ['from steami import Led\nled = Led()\nled.on(RED)\n', ['RED', 'module', 'Led.RED']],
+  ['ecran.title("a", RED)\n', ['ecran', null, null]],
+  ['x = RED\n', ['RED', 'import', 'from steami_screen import RED']],
+  // A module is not called.
+  ['x = random()\n', ['random', 'import', 'from random import random']],
+  // The name that this very line creates is not the right one.
+  ['led = LED()\n', ['LED', 'import', 'from steami import Led']],
+  ['compte = COMPTE + 1\n', ['COMPTE', null, null]],
+  ['from steami import Led\nled = LED()\n', ['LED', 'proche', 'Led']],
+  // The modules that the API does not describe.
+  ['print(os.listdir())\n', ['os', 'import', 'import os']],
+  ['data = json.loads("[]")\n', ['json', 'import', 'import json']],
+  ['print(e)\n', ['e', null, null]],
+  // await is needed there.
+  ['import asyncio\nsleep(1)\n', ['sleep', 'import', 'from time import sleep']],
+  ['import asyncio\nasync def f():\n    await sleep(1)\n', ['sleep', 'module', 'asyncio.sleep']],
+  ['class A:\n    def f():\n        self.x = 1\n', ['self', 'soi', 'def f(self)']],
+  ['class A:\n    def f(x, y=2):\n        self.x = x\n', ['self', 'soi', 'def f(self, x, y=2)']],
 ];
 for (const [texte, attendu] of CAS) {
   test(`${JSON.stringify(texte)}: ${attendu ? attendu[0] : 'nothing'}`, () => {
@@ -63,7 +92,7 @@ for (const [texte, attendu] of CAS) {
     const [nom, aide, proposition] = attendu;
     assert.equal(trouve?.nom, nom);
     assert.equal(texte.slice(trouve.de, trouve.a), nom);
-    assert.deepEqual(aideDuNom(analyserTexte(texte), api, nom), { aide, proposition });
+    assert.deepEqual(aideDuNom(analyserTexte(texte), api, trouve), { aide, proposition });
   });
 }
 
@@ -84,12 +113,26 @@ test('in the order of the text, each time it is read', () => {
 
 test('two close names: none is proposed', () => {
   const texte = 'pas1 = 1\npas2 = 2\nprint(pas3)\n';
-  assert.deepEqual(aideDuNom(analyserTexte(texte), api, 'pas3'), { aide: null, proposition: null });
+  const [trouve] = lire(texte);
+  assert.deepEqual(aideDuNom(analyserTexte(texte), api, trouve), { aide: null, proposition: null });
 });
 
-test('a file of the project gives its names', () => {
-  const texte = 'from steami_screen import *\nprint(RED, WHITE)\n';
-  assert.deepEqual(noms(texte), []);
+test('import *: no list of names is complete, nothing is said', () => {
+  const capteurs = { nom: 'capteurs.py', contenu: 'from machine import Pin\n' };
+  const duProjet = apiDuProjet(api, [capteurs], 'main.py');
+  const texte = 'from capteurs import *\nled = Pin(3)\n';
+  assert.deepEqual(nomsInconnus(analyserTexte(texte), duProjet, 'main.py'), []);
+  assert.deepEqual(noms('from machine import *\nmem32[0x40] = 1\n'), []);
+  assert.deepEqual(noms('from steami_screen import *\nprint(RED)\n'), []);
+});
+
+test('a program that is not read to its end: nobody knows', () => {
+  const entiere = analyserTexte('fin()\ndef fin():\n    pass\n');
+  assert.deepEqual(nomsInconnus(entiere, api, 'main.py'), []);
+  const debut = pythonLanguage.parser.parse('fin()\n');
+  const coupee = analyserTexte('fin()\ndef fin():\n    pass\n', () => debut);
+  assert.equal(nomsInconnus(coupee, api, 'main.py'), null);
+  assert.equal(nomAMontrer(coupee, api, 'main.py', null), undefined);
 });
 
 test('the names of MicroPython', async () => {

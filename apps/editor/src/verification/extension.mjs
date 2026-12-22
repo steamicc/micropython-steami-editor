@@ -1,6 +1,6 @@
 // The mistake of the program in CodeMirror: its line underlined, its cause on a red
-// background, its mark beside the line number and its message. Loaded apart, after the
-// editor (client.mjs).
+// background, its mark beside the line number and its message. Without a mistake, a name that
+// nothing gives, in orange (code/noms.mjs). Loaded apart, after the editor (client.mjs).
 //
 // verification({ verifier, surFaute }) -> the extension of a .py file. verifier: the one of
 //   verificateur.mjs; surFaute(faute | null, nouvelle): at each change of the mistake shown,
@@ -381,15 +381,19 @@ class Verifications {
     this.attendue = false;
     this.reponse = { reponse };
     this.decider();
+    if (reponse?.incomplete) this.minuterie = setTimeout(() => this.demander(), PAUSE_COURTE_MS);
   }
 
   // MicroPython takes the program: is there a name that nothing gives?
   chercherNom() {
     const { state } = this.view;
-    const faute = state.facet(chercheNom)?.(state, fauteMontree(state)) ?? null;
+    const trouvee = state.facet(chercheNom)?.(state, fauteMontree(state));
+    const faute = trouvee ?? null;
+    // Not read to its end: again in a moment.
+    const incomplete = trouvee === undefined && state.facet(chercheNom) !== null;
     const { head } = state.selection.main;
     const enCours = this.ecrit && faute !== null && state.doc.lineAt(head).number === faute.ligne;
-    return { faute, enCours };
+    return { faute, enCours, incomplete };
   }
 
   decider() {

@@ -96,6 +96,10 @@ test('the sentences of an unknown name', () => {
   );
   assert.equal(dire('pritn', 'proche', 'print'), 'Nom inconnu : pritn. Peut-être print ?');
   assert.equal(
+    dire('self', 'soi', 'def f(self)'),
+    'Nom inconnu : self. Il manque self entre les parenthèses de la fonction : def f(self)',
+  );
+  assert.equal(
     dire('bonjour'),
     'Nom inconnu : bonjour. Le créer avant de s’en servir, ou le mettre entre guillemets si c’est un texte.',
   );

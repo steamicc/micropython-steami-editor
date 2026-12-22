@@ -989,6 +989,7 @@ export const TEXTES = {
       module: (ecrit) => `Écrire ${ecrit} ?`,
       import: (ligne) => `Il manque peut-être un import : ${ligne}`,
       proche: (autre) => `Peut-être ${autre} ?`,
+      soi: (ecrit) => `Il manque self entre les parenthèses de la fonction : ${ecrit}`,
       seul: () => 'Le créer avant de s’en servir, ou le mettre entre guillemets si c’est un texte.',
     },
     deuxPoints: () => 'Il manque : à la fin de cette ligne.',

@@ -490,7 +490,8 @@ export function analyser(etat) {
     etat.doc.toString(),
     () => ensureSyntaxTree(etat, etat.doc.length, 100) ?? syntaxTree(etat),
   );
-  memoire.set(etat.doc, analyse);
+  // The parser had no time to finish: the next one asks it to go on.
+  if (analyse.arbre.length >= analyse.texte.length) memoire.set(etat.doc, analyse);
   return analyse;
 }
 

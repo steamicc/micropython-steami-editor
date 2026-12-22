@@ -198,3 +198,22 @@ test('read-only and presentation mode', async ({ page }) => {
   await expect(message(page)).toHaveText(PROCHE);
   await capturer(page, 'presentation');
 });
+
+test('a long program: nothing is said of its end before it is read, then its name shows', async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  const long = Array.from({ length: 4000 }, (_, i) => `v${i} = [${i}, "abc", (${i} + 1) * 2]\n`);
+  await page.addInitScript(() => {
+    window.__noms = new Set();
+    new MutationObserver(() => {
+      const nom = document.querySelector('.cm-marque-faute.cm-nom');
+      if (nom) window.__noms.add(document.querySelector('.code-erreur')?.textContent ?? '');
+    }).observe(document, { subtree: true, childList: true, attributes: true });
+  });
+  await ouvrir(page, `fin()\n${long.join('')}def fin():\n    pritn(1)\n`);
+  await expect(bouton(page, T.nomLigne(4003))).toBeVisible({ timeout: 40_000 });
+  expect(await page.evaluate(() => [...window.__noms].filter((t) => /ligne 1$/.test(t)))).toEqual(
+    [],
+  );
+});

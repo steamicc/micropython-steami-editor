@@ -12,7 +12,6 @@ export const chargeurReference = creerChargeurReference({
 
 // See nomDuProgramme() of nomsInconnus.mjs; null when something cannot be loaded.
 export const chercherNomDuProgramme = (demande) =>
-  Promise.all([import('./nomsInconnus.mjs'), lireApi()]).then(
-    ([{ nomDuProgramme }, lue]) => nomDuProgramme(lue, demande),
-    () => null,
-  );
+  Promise.all([import('./nomsInconnus.mjs'), lireApi()])
+    .then(([{ nomDuProgramme }, lue]) => nomDuProgramme(lue, demande))
+    .catch(() => null);

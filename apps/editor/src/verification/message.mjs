@@ -1,5 +1,5 @@
-// The sentence for a mistake of diagnostic.mjs, or for an unknown name. Apart from extension.mjs, which loads
-// after the page: the console needs it too.
+// The sentence for a mistake of diagnostic.mjs, or for an unknown name. Apart from
+// extension.mjs, which loads after the page: the console needs it too.
 import { TEXTES } from '../textes/fr.mjs';
 
 const T = TEXTES.verification;
