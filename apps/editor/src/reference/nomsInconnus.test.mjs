@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { loadMicroPython } from '../../moteur/micropython.mjs';
 import { fausseApi } from './fausseApi.mjs';
 import { completerApi } from './micropython.mjs';
-import { aideDuNom, nomsInconnus } from './nomsInconnus.mjs';
+import { aideDuNom, nomAMontrer, nomsInconnus } from './nomsInconnus.mjs';
 import { analyserTexte } from './portee.mjs';
 import { NATIFS } from './python.mjs';
 
@@ -102,4 +102,25 @@ test('the names of MicroPython', async () => {
     duMoteur.filter((nom) => !NATIFS.has(nom)),
     [],
   );
+});
+
+test('nomAMontrer: the first one, or the one shown while it is still unknown', () => {
+  const texte = 'pritn(1)\nx = foo\npritn(2)\n';
+  const montrer = (montree) => nomAMontrer(analyserTexte(texte), api, 'main.py', montree);
+  const premier = montrer(null);
+  assert.deepEqual(premier, {
+    cause: 'nomInconnu',
+    detail: 'pritn',
+    aide: 'proche',
+    proposition: 'print',
+    de: 0,
+    a: 5,
+    ligne: 1,
+    ligneMoteur: null,
+  });
+  assert.equal(montrer({ cause: 'nomInconnu', detail: 'foo', de: 13 }).detail, 'foo');
+  assert.equal(montrer({ cause: 'nomInconnu', detail: 'pritn', de: 17 }).ligne, 3);
+  assert.equal(montrer({ cause: 'nomInconnu', detail: 'bar', de: 13 }).ligne, 1);
+  assert.equal(montrer({ cause: 'ouvert', detail: '(', de: 13 }).ligne, 1);
+  assert.equal(nomAMontrer(analyserTexte('x = 1\n'), api, 'main.py', premier), null);
 });

@@ -194,3 +194,27 @@ test('reprendre: the mistake goes to the state of the new text', () => {
   // Without a mistake shown.
   assert.equal(reprendre(etat(DOC), etat(DOC)), null);
 });
+
+const nom = (detail, ligne, plus) =>
+  faute('nomInconnu', ligne, { detail, ligneMoteur: null, aide: null, proposition: null, ...plus });
+
+test('aMontrer: an unknown name waits while its line is written', () => {
+  const n = nom('pritn', 2);
+  assert.equal(montrer(null, lue(n)), n);
+  assert.equal(montrer(null, lue(n, true), PAUSE_LONGUE_MS - 1), null);
+  assert.equal(montrer(null, lue(n, true), PAUSE_LONGUE_MS), n);
+  assert.equal(montrer(n, lue(n, true)), n);
+  // Another name on the same line is another mistake.
+  assert.equal(montrer(n, lue(nom('foo', 2), true)), null);
+});
+
+test('aMontrer: a name shown stays while a syntax error is being written', () => {
+  const n = nom('pritn', 2);
+  for (const ligne of [1, 2, 5]) {
+    const f = faute('ouvert', ligne);
+    assert.equal(montrer(n, lue(f, true)), n);
+    assert.equal(montrer(n, lue(f, true), PAUSE_LONGUE_MS), f);
+  }
+  // The program is right for MicroPython: the syntax error is gone.
+  assert.equal(montrer(faute('ouvert', 2), lue(n, true)), null);
+});

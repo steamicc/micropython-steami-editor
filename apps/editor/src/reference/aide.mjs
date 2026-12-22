@@ -31,6 +31,7 @@ import {
   placeDesBulles,
   placerBulles,
 } from '../code/bulles.mjs';
+import { chercheNom } from '../code/noms.mjs';
 import { TEXTES } from '../textes/fr.mjs';
 import { completer, dejaEcrit, insertion } from './completion.mjs';
 import { apiDuProjet } from './fichiers.mjs';
@@ -38,7 +39,8 @@ import { completerApi } from './micropython.mjs';
 import { fichePour, morceaux } from './modele.mjs';
 import { aideParametres, appelsAutour } from './parametres.mjs';
 import { ecrite, parenthesesEcrites, saute } from './parenthese.mjs';
-import { resoudre } from './portee.mjs';
+import { nomAMontrer } from './nomsInconnus.mjs';
+import { analyser, resoudre } from './portee.mjs';
 import { sansBouger } from './pose.mjs';
 import USAGES from './usages.json';
 
@@ -329,6 +331,9 @@ export function creerAide(lue) {
 
   return (nom, fichiers, figee, voir) => [
     apiDuCode.of(apiDuProjet(api, fichiers, nom)),
+    chercheNom.of((etat, montree) =>
+      nomAMontrer(analyser(etat), etat.facet(apiDuCode), nom, montree),
+    ),
     voir ? voirFiche.of(voir) : [],
     figee ? survol : saisie,
   ];

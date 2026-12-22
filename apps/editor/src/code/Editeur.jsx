@@ -378,8 +378,13 @@ export function Editeur({
       }
       const { ligne } = montree;
       const message = messageDe(montree);
-      setFaute((f) => (f?.ligne === ligne && f.message === message ? f : { ligne, message }));
-      if (nouvelle && !enReprise.current) setAnnonce(TEXTES.verification.annonce(ligne, message));
+      const estNom = montree.cause === 'nomInconnu';
+      setFaute((f) =>
+        f?.ligne === ligne && f.message === message ? f : { ligne, message, estNom },
+      );
+      const { annonce: erreur, nomAnnonce } = TEXTES.verification;
+      if (nouvelle && !enReprise.current)
+        setAnnonce((estNom ? nomAnnonce : erreur)(ligne, message));
     };
     const charger = () =>
       import('../verification/client.mjs').then(
@@ -461,11 +466,11 @@ export function Editeur({
         {faute && (
           <button
             type="button"
-            className="code-erreur"
+            className={faute.estNom ? 'code-erreur cm-nom' : 'code-erreur'}
             aria-description={faute.message}
             onClick={() => verificateur.allerALaFaute(vue.current)}
           >
-            {TEXTES.verification.ligne(faute.ligne)}
+            {TEXTES.verification[faute.estNom ? 'nomLigne' : 'ligne'](faute.ligne)}
           </button>
         )}
       </div>

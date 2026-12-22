@@ -7,6 +7,9 @@
 // aideDuNom(analyse, api, nom) -> { aide, proposition }: what to write instead.
 //   'module': time.sleep, of a module already imported; 'import': the line of the import;
 //   'proche': a name of the program, or of Python, one letter away; null, null: nobody knows.
+// nomAMontrer(analyse, api, fichier, montree) -> the one to show, as a mistake of
+//   verification/diagnostic.mjs, or null. montree: the mistake shown until now, or null: its
+//   name stays while it is unknown, though another one comes above it.
 import { importables, membres, moduleDe } from './modele.mjs';
 import { NATIFS } from './python.mjs';
 
@@ -151,4 +154,18 @@ export function aideDuNom(analyse, api, nom) {
   }
   const proche = nomProche(analyse, nom);
   return proche ? a('proche', proche) : a(null, null);
+}
+
+export function nomAMontrer(analyse, api, fichier, montree) {
+  const inconnus = nomsInconnus(analyse, api, fichier);
+  const deja = montree?.cause === 'nomInconnu' ? montree : null;
+  const choisi =
+    inconnus.find(({ nom, de }) => nom === deja?.detail && de === deja.de) ??
+    inconnus.find(({ nom }) => nom === deja?.detail) ??
+    inconnus[0];
+  if (!choisi) return null;
+  const { nom, de, a } = choisi;
+  const ligne = analyse.texte.slice(0, analyse.vers(de)).split('\n').length;
+  const aide = aideDuNom(analyse, api, nom);
+  return { cause: 'nomInconnu', detail: nom, ...aide, de, a, ligne, ligneMoteur: null };
 }
