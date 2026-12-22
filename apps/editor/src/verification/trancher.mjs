@@ -40,11 +40,19 @@ function ligneEntiere(texte, ligneMoteur) {
   return { cause: 'autre', detail: null, de, a: debut + derniere.trimEnd().length };
 }
 
-export function trancher(texte, candidate, compiler) {
+// Tabs mixed with spaces may be right for MicroPython: they explain what it says of their line,
+// or of the margins.
+const explique = (candidate, refus) =>
+  candidate?.detail !== 'tabulation' ||
+  refus.type === 'IndentationError' ||
+  refus.ligne === candidate.ligne;
+
+export function trancher(texte, trouvee, compiler) {
   const refus = compiler(texte);
   const lecture = lire(texte);
   const courbe = guillemetCourbe(lecture);
   if (!refus && !courbe) return null;
+  const candidate = refus && explique(trouvee, refus) ? trouvee : null;
   const { cause, detail, de, a } =
     courbe ?? candidate ?? horsDePlace(refus, lecture) ?? ligneEntiere(texte, refus.ligne);
   return { cause, detail, de, a, ligne: ligneDe(texte, de), ligneMoteur: refus?.ligne ?? null };

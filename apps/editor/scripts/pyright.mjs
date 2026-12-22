@@ -39,7 +39,8 @@ export const REGLAGES = {
   reportMissingModuleSource: false,
   reportWildcardImportFromLibrary: false,
   typeshedPath: '/typeshed/',
-  pythonPlatform: 'Linux',
+  // Neither linux nor another one: both branches of « if sys.platform » count.
+  pythonPlatform: 'All',
   pythonVersion: '3.8',
 };
 

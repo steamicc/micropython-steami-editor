@@ -254,10 +254,76 @@ while True:
   }
 });
 
+// [program]: no sentence is sure, or none is true.
+const SANS_PHRASE = [
+  'if y:\n    x = 1 else:\n    x = 2\n',
+  'x = 1\nprint(x) else:\n',
+  'y = 1\nx = else\n',
+  'if x => 3:\n    pass\n',
+  'if x =< 3:\n    pass\n',
+  'if x =! 3:\n    pass\n',
+  'def f(x) = x*2\n',
+  'class A = 3\n',
+  'for i in t = 3:\n    pass\n',
+  'print(f"{t")\n',
+  'print(f"T = {t C")\n',
+];
+for (const texte of SANS_PHRASE) {
+  test(`not sure: ${JSON.stringify(texte)}`, async () => {
+    assert.equal((await lire(texte)).ecriture, null);
+  });
+}
+
+test('an error in a comment is not the mistake', async () => {
+  const { ecriture } = await lire("t = 2  # type: température en degrés\nprint('a'\n");
+  assert.deepEqual([ecriture.cause, ecriture.ligne], ['ouvert', 2]);
+});
+
+test('a string cut below does not explain a bracket above', async () => {
+  const { ecriture } = await lire("print('a'\nx = 1\ny = 'b\n");
+  assert.deepEqual([ecriture.cause, ecriture.ligne], ['ouvert', 1]);
+});
+
+// Lines joined, characters lost or doubled, as in any edit.
+test('any edit: no exception, and a place inside the text', async () => {
+  const texte = `import time
+def f(x, t=[1, 2]):
+    try:
+        if x == 'é' and (t[0] > 1):
+            print("a", f'{x:.1f}', {'a': 1})
+        else:
+            return x
+    except OSError as e:
+        pass
+while True:
+    f("b")
+`;
+  const copies = [];
+  for (let i = 0; i < texte.length; i += 1) {
+    copies.push(texte.slice(0, i) + texte.slice(i + 1));
+    if (i % 3 === 0) copies.push(texte.slice(0, i) + texte.slice(i + 6));
+    if (texte[i] === '\n') copies.push(texte.slice(0, i) + texte.slice(i + 1).trimStart());
+  }
+  for (const copie of copies) {
+    const { ecriture } = await lire(copie);
+    if (!ecriture) continue;
+    const { de, a } = ecriture;
+    assert.ok(0 <= de && de <= a && a <= copie.length, JSON.stringify(copie));
+  }
+});
+
 // ---- The names.
 
 // [program, the names that are reported]
 const NOMS = [
+  // On the board, neither linux nor a recent Python: both branches count.
+  ["import sys\nif sys.platform == 'pyboard':\n    nom = 1\nprint(nom)\n", []],
+  ["import sys\nif sys.platform == 'linux':\n    z = 2\nelse:\n    w = 3\nprint(w)\n", []],
+  ['import sys\nif sys.version_info < (3, 5):\n    c = 1\nprint(c)\n', []],
+  ['import sys\nif sys.version_info < (3, 5):\n    c = 1\nprint(d)\n', ['d']],
+  // Pyright reads the types of these comments.
+  ['t = 21.5  # type: température en degrés\n', []],
+  ['m = []  # type: List[int]\ndef f(a):\n    # type: (Truc) -> Machin\n    pass\n', []],
   ['pritn(3)\n', ['pritn']],
   ['b\na\nb\n', ['b', 'a', 'b']],
   ['basee += 1\n', ['basee']],

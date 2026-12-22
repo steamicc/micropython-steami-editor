@@ -27,4 +27,5 @@ For another version:
 3. run `npm test`, then, after a build, `npm run test:simulateur`: no example may be reported;
 4. run the end-to-end tests.
 
-All of this is under the MIT licence: see `LICENSE` and `LICENSE-micropython-stubs`.
+basedpyright and the types of MicroPython are under the MIT licence, and some of what they include
+under the Apache 2.0 and BSD ones: see `LICENSE` and `LICENSE-micropython-stubs`.

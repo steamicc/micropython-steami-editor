@@ -76,6 +76,16 @@ test('without Pyright, MicroPython alone', async () => {
   assert.deepEqual(await reponse, { faute: FAUTE, enCours: false, noms: [] });
 });
 
+test('a text that breaks our reading: MicroPython alone, and the next checks work', async () => {
+  const { controle, pyright, moteur } = banc();
+  const reponse = controle.verifier(demande());
+  pyright[0].repondre([{ code: 'x' }, null]);
+  await tour();
+  assert.equal(moteur[0].recu[2], null);
+  moteur[0].repondre({ faute: FAUTE, enCours: false });
+  assert.equal((await reponse).faute, FAUTE);
+});
+
 test('a request replaced gives null, during either engine', async () => {
   const { controle, pyright, moteur } = banc();
   const une = controle.verifier(demande('a\n'));

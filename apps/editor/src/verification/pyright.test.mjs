@@ -58,6 +58,11 @@ test('the other files of the project: changed, those of another project, taken a
   assert.deepEqual(codes(await banc.analyser(seul(texte))), []);
 });
 
+test('a file of the project cannot take the names of Python away', async () => {
+  const fichiers = [{ nom: '__builtins__.py', contenu: 'x = 1\n' }];
+  assert.deepEqual(await banc.analyser({ ...seul('print(len([]))\n'), fichiers }), []);
+});
+
 test('only the latest request is answered', async () => {
   const [une, deux, trois] = await Promise.all(
     ['aa()\n', 'bb()\n', 'cc()\n'].map((texte) => banc.analyser(seul(texte))),
@@ -153,13 +158,21 @@ function docile() {
   return { creer, recus, faits: () => faits };
 }
 
-test('too slow twice running: it is ended for good', async () => {
+const attendre = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+test('too slow: a new one, which says when it is ready; twice running: ended for good', async () => {
   const { creer, faits } = docile();
-  const client = creerPyright({ creerWorker: creer, lireTypes: async () => ({}), delaiMs: 20 });
+  let prets = 0;
+  const client = creerPyright({
+    creerWorker: creer,
+    lireTypes: async () => ({}),
+    delaiMs: 20,
+    surPret: () => (prets += 1),
+  });
   assert.equal(await client.analyser(seul('a\n')), null);
-  assert.equal(faits(), 1);
+  await attendre(10);
+  assert.deepEqual([faits(), prets], [2, 1]);
   assert.equal(await client.analyser(seul('b\n')), null);
-  assert.equal(faits(), 2);
   assert.equal(await client.analyser(seul('c\n')), null);
   client.reessayer();
   assert.equal(await client.analyser(seul('d\n')), null);
@@ -171,6 +184,8 @@ test('a long text that takes long says nothing of the computer', async () => {
   const client = creerPyright({ creerWorker: creer, lireTypes: async () => ({}), delaiMs: 20 });
   const long = seul('x = 1\n'.repeat(5000));
   for (let i = 0; i < 3; i += 1) assert.equal(await client.analyser(long), null);
-  assert.equal(faits(), 3);
+  await attendre(10);
+  // Asked once: a text as long would only take the place of the others.
+  assert.equal(faits(), 2);
   client.arreter();
 });

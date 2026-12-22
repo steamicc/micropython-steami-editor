@@ -11,6 +11,16 @@ import { traduire } from './traduire.mjs';
 
 const ESSAIS_MAX = 5;
 
+// A text that our reading does not stand: the general message, never a check that stops.
+function lire(...recu) {
+  try {
+    return traduire(...recu);
+  } catch (erreur) {
+    console.error(erreur);
+    return { ecriture: null, noms: [] };
+  }
+}
+
 export function creerControle({ creerPyright, moteur }) {
   const ecoutes = new Set();
   const pyright = creerPyright({ surPret: () => ecoutes.forEach((fn) => fn()) });
@@ -23,7 +33,7 @@ export function creerControle({ creerPyright, moteur }) {
     moteur.preparer(); // both load at the same time
     const erreurs = await pyright.analyser({ nom, contenu, fichiers });
     if (mien !== numero) return null;
-    const { ecriture, noms } = traduire(contenu, erreurs ?? [], nom);
+    const { ecriture, noms } = lire(contenu, erreurs ?? [], nom);
     const reponse = await moteur.verifier(contenu, curseur, ecriture);
     if (mien !== numero || !reponse) return null;
     return { ...reponse, noms: reponse.faute ? [] : noms };

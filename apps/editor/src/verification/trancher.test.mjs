@@ -54,6 +54,16 @@ test('a word out of its place, that only MicroPython sees', () => {
   assert.deepEqual([cause, detail, ligne], ['horsBoucle', 'break', 3]);
 });
 
+test('mixed tabs that MicroPython accepts do not explain a mistake elsewhere', () => {
+  const texte = 'def f():\n    if 1:\n\ta = 1\nz = 0777\n';
+  const tabulation = { cause: 'decalageInconnu', detail: 'tabulation', de: 23, a: 24, ligne: 3 };
+  const { cause, ligne } = trancher(texte, tabulation, compiler);
+  assert.deepEqual([cause, ligne], ['autre', 4]);
+  const refuse = 'if 1:\n\ta = 1\n        b = 1\n\t  c = 1\n';
+  const vraie = { ...tabulation, de: 28, a: 31, ligne: 4 };
+  assert.equal(trancher(refuse, vraie, compiler).detail, 'tabulation');
+});
+
 test('the result goes through postMessage', () => {
   const faute = trancher("print('a'\nx = 1\n", null, compiler);
   assert.deepEqual(structuredClone(faute), faute);

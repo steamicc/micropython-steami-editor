@@ -21,6 +21,7 @@ const MOT_FAUTIF = {
   breakOutsideLoop: 'horsBoucle',
   continueOutsideLoop: 'horsBoucle',
 };
+const CONDITIONS = /^(if|elif|while)$/;
 const SUITE = /^(else|elif|except|finally)$/;
 const AVANT_UNE_SUITE = /^(if|elif|else|for|while|try|except|finally)$/;
 const TABULATION = 'inconsistentTabs';
@@ -59,10 +60,11 @@ function blocAttendu(texte, { instructions }, de) {
 // An else that follows an else, a line between a try and its except: the word is not alone.
 function motSeul({ instructions }, de) {
   const rang = instructions.findIndex((i) => i.jetons[0].de === de);
+  if (rang < 0) return false;
   const dessus = instructions
     .slice(0, rang)
     .findLast((i) => i.colonne <= instructions[rang].colonne);
-  return rang >= 0 && !AVANT_UNE_SUITE.test(dessus?.jetons[0].texte);
+  return !AVANT_UNE_SUITE.test(dessus?.jetons[0].texte);
 }
 function tryCoupe({ instructions }, de, erreurs) {
   const { colonne } = instructions.find((i) => i.jetons.some((j) => j.de === de)) ?? {};
@@ -74,15 +76,21 @@ function tryCoupe({ instructions }, de, erreurs) {
   );
 }
 
+const instructionDe = ({ instructions }, position) =>
+  instructions.find((i) => i.jetons.some((j) => j.de <= position && position < j.a));
+
 function sansGuillemet(texte, { de: debut, guillemet }) {
   const de = texte.indexOf(guillemet, debut); // after its f
-  return { cause: 'guillemet', detail: guillemet, de, a: finDeLigne(texte, de) };
+  const a = finDeLigne(texte, de);
+  // f"{t": the quote is there, a brace is missing.
+  if (de > debut && texte.slice(de + guillemet.length, a).includes(guillemet)) return null;
+  return { cause: 'guillemet', detail: guillemet, de, a };
 }
 
 // if (x = 3): the bracket is closed, and is not the one of a call.
-function egalEntreParentheses({ instructions }, position) {
-  const { jetons } = instructions.find((i) => i.jetons.some((j) => j.de === position)) ?? {};
-  if (!/^(if|elif|while)$/.test(jetons?.[0].texte)) return null;
+function egalEntreParentheses(lecture, position) {
+  const { jetons } = instructionDe(lecture, position) ?? {};
+  if (!CONDITIONS.test(jetons?.[0].texte)) return null;
   const rang = jetons.findIndex((j) => j.de === position);
   const signe = jetons.find((j) => j.texte === '=' && j.dans?.de === position);
   if (!signe || !/^(if|elif|while|and|or|not|\()$/.test(jetons[rang - 1].texte)) return null;
@@ -94,7 +102,12 @@ function egalEntreParentheses({ instructions }, position) {
 function causeDe(texte, lecture, { code, de, a }, erreurs) {
   const signe = texte[de] ?? '';
   if (code === 'expectedColon') {
-    if (signe === '=') return { cause: 'egal', detail: null, de, a: de + 1 };
+    if (signe === '=') {
+      // Not def f(x) = 2, nor x => 3, written for x >= 3.
+      const [premier] = instructionDe(lecture, de)?.jetons ?? [];
+      const compare = CONDITIONS.test(premier?.texte) && !/[<>!]/.test(texte[de + 1] ?? '');
+      return compare ? { cause: 'egal', detail: null, de, a: de + 1 } : null;
+    }
     if (!/^\s*(#.*)?$/.test(texte.slice(de, finDeLigne(texte, de)))) return null;
     const dernier = lecture.jetons.findLast((j) => j.a <= de);
     if (!dernier || dernier.texte === ':') return null;
@@ -102,7 +115,7 @@ function causeDe(texte, lecture, { code, de, a }, erreurs) {
   }
   if (FERMETURES.includes(code)) {
     // A string without its end takes the bracket with it.
-    const texteCoupe = lecture.jetons.find((j) => j.ouvert && j.de > de);
+    const texteCoupe = instructionDe(lecture, de)?.jetons.find((j) => j.ouvert && j.de > de);
     if (texteCoupe) return sansGuillemet(texte, texteCoupe);
     // The margins tell the row of a table from the table. All closed: a comma is missing, ...
     const { ouverts } = lecture;
@@ -154,7 +167,20 @@ function ecritureDe(texte, erreurs) {
   return null;
 }
 
-export function traduire(texte, erreurs, fichier) {
+// Pyright reads the types in the comments, « # type: int »; MicroPython does not.
+function horsDesCommentaires(texte, erreurs) {
+  if (!texte.includes('#')) return erreurs;
+  const { jetons } = lire(texte);
+  return erreurs.filter(({ de }) => {
+    if (de === finDeLigne(texte, de)) return true; // a colon missing before the comment
+    const debut = texte.lastIndexOf('\n', de - 1) + 1;
+    const avant = jetons.findLast((j) => j.de <= de);
+    return !texte.slice(Math.max(debut, avant?.a ?? 0), de).includes('#');
+  });
+}
+
+export function traduire(texte, recues, fichier) {
+  const erreurs = recues.length > 0 ? horsDesCommentaires(texte, recues) : recues;
   const ecriture = ecritureDe(
     texte,
     erreurs.filter(({ regle }) => regle === null),

@@ -47,12 +47,21 @@ function donneDesNoms({ arbre, lire }) {
   return trouve;
 }
 
+// Pyright leaves out the branches of « if sys.version_info », that the board may take.
+const SELON_LA_VERSION = /\b(version_info|TYPE_CHECKING)\b/;
+function estCree({ portees }, nom) {
+  const creer = (p) => p.liaisons.has(nom) || p.dedans.some(creer);
+  return creer(portees);
+}
+
 // noms: [{ nom, de, a }], positions in texte; fichier: the name of the file.
 export function nomsPermis(texte, noms, fichier) {
   if (noms.length === 0) return [];
   const analyse = analyserTexte(texte);
   if (donneDesNoms(analyse)) return [];
+  const selonLaVersion = SELON_LA_VERSION.test(texte);
   return noms.filter(({ nom, de }) => {
+    if (selonLaVersion && estCree(analyse, nom)) return false;
     if (TOUJOURS_CONNUS.test(nom)) return false;
     if (fichier === FICHIER_DU_DEMARRAGE && DU_DEMARRAGE.has(nom)) return false;
     return !estPermis(analyse, analyse.arbre.resolveInner(analyse.vers(de), 1));

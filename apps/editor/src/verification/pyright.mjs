@@ -15,7 +15,8 @@
 // in /src/.
 const RACINE = 'file:///src/';
 const uriDe = (nom) => RACINE + encodeURIComponent(nom);
-const estPython = (nom) => nom.endsWith('.py');
+// Pyright would take its names in the place of those of Python.
+const estLu = (nom) => nom.endsWith('.py') && nom !== '__builtins__.py';
 
 const ERREUR = 1; // DiagnosticSeverity
 
@@ -122,7 +123,7 @@ function demarrer({ creerWorker, types, surPanne }) {
 
   // Promise of the errors of this file, or null when Pyright refuses to say.
   async function analyser({ nom, contenu, fichiers }) {
-    const projet = new Map(fichiers.filter((f) => estPython(f.nom)).map((f) => [f.nom, f.contenu]));
+    const projet = new Map(fichiers.filter((f) => estLu(f.nom)).map((f) => [f.nom, f.contenu]));
     projet.set(nom, contenu);
     for (const pose of [...poses.keys()]) if (!projet.has(pose)) retirer(pose);
     for (const [n, texte] of projet) poser(n, texte);
@@ -159,16 +160,17 @@ export function creerPyright({
   lireTypes,
   surPret = () => {},
   delaiMs = 2000,
-  delaiChargementMs = 30_000,
+  delaiChargementMs = 120_000,
 }) {
   let etat = 'absent'; // absent, chargement, pret, echec, or abandon: never again
   let serveur = null;
   let generation = 0; // of the server: what comes from an older one is dropped
   let minuteurChargement = null;
-  let enVol = null; // { resolve, minuteur }: its answer is awaited even when replaced
+  let enVol = null; // { resolve, minuteur, longueur }: its answer is awaited even when replaced
   let suivante = null; // { demande, resolve, minuteur }: the latest, not sent yet
   let manquee = false; // a request could not wait for the end of the loading
   let lenteurs = 0;
+  let longueurMax = Infinity; // of the texts that it can read in time
 
   function repondreSuivante(valeur) {
     clearTimeout(suivante?.minuteur);
@@ -193,13 +195,15 @@ export function creerPyright({
     repondreSuivante(null);
   }
 
-  // Too slow, or broken by a text: the newest request goes to a new server.
-  function relancer(compte) {
-    if (compte) lenteurs += 1;
+  // Too slow, or broken, with a text of this length: a new server, which says when it is ready.
+  function relancer(longueur) {
+    if (longueur > LONGUEUR_USUELLE) longueurMax = Math.min(longueurMax, longueur);
+    else lenteurs += 1;
     const fini = lenteurs >= LENTEURS_MAX;
     terminer(fini ? 'abandon' : 'absent');
-    if (fini) repondreSuivante(null);
-    else if (suivante) charger();
+    if (fini) return repondreSuivante(null);
+    manquee = true;
+    charger();
   }
 
   async function charger() {
@@ -213,7 +217,7 @@ export function creerPyright({
       const surPanne = () => {
         if (mienne !== generation) return;
         if (etat === 'chargement') echouer();
-        else relancer(true);
+        else relancer(enVol?.longueur ?? 0);
       };
       serveur = demarrer({ creerWorker, types, surPanne });
       await serveur.preparer();
@@ -234,9 +238,9 @@ export function creerPyright({
     const { demande, resolve, minuteur: attente } = suivante;
     suivante = null;
     clearTimeout(attente);
-    const usuel = demande.contenu.length <= LONGUEUR_USUELLE;
-    const minuteur = setTimeout(() => relancer(usuel), delaiMs);
-    const mienne = { resolve, minuteur };
+    const { length: longueur } = demande.contenu;
+    const minuteur = setTimeout(() => relancer(longueur), delaiMs);
+    const mienne = { resolve, minuteur, longueur };
     enVol = mienne;
     const erreurs = await serveur.analyser(demande);
     if (enVol !== mienne) return;
@@ -251,6 +255,7 @@ export function creerPyright({
     return new Promise((resolve) => {
       if (etat === 'echec' || etat === 'abandon') return resolve(null);
       repondreSuivante(null);
+      if (demande.contenu.length >= longueurMax) return resolve(null);
       if (enVol) {
         enVol.resolve(null);
         enVol.resolve = () => {};
