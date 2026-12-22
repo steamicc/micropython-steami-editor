@@ -100,6 +100,32 @@ test('an older MicroPython: installed (do not unplug, beforeunload), then ready'
   await expect(ligneRecap(page, STEAMI)).toContainText(`v0.50.0 → ${epinglage.version}`);
 });
 
+test('« Déconnecter » between two boards: the board is released, then the series goes on (#283)', async ({
+  page,
+}) => {
+  await ouvrir(page);
+  // No board connected yet: nothing to disconnect.
+  await expect(bouton(page, 'Déconnecter')).toHaveCount(0);
+  await bouton(page, 'Commencer la série').click();
+  await expect(resultat(page)).toHaveText('Carte prête.');
+  await expect(page.locator('.etat-carte')).toHaveText('Carte connectée');
+
+  await bouton(page, 'Déconnecter').click();
+  await expect(page.locator('.etat-carte')).toHaveText('Carte non connectée');
+  await expect(bouton(page, 'Déconnecter')).toHaveCount(0);
+  // The focus is not lost with the button: it goes to the next action.
+  await expect(bouton(page, 'Connecter une carte')).toBeFocused();
+  // The result of the board prepared stays, and the series goes on.
+  await expect(resultat(page)).toHaveText('Carte prête.');
+  await expect(ligneRecap(page, STEAMI)).toContainText('prête');
+  await bouton(page, 'Connecter une carte').click();
+  await expect(page.getByText(`La carte ${STEAMI} est déjà préparée`)).toBeVisible();
+  // Waiting for an answer is a step: no disconnection then.
+  await expect(bouton(page, 'Déconnecter')).toHaveCount(0);
+  await bouton(page, 'Laisser telle quelle').click();
+  await expect(bouton(page, 'Déconnecter')).toBeEnabled();
+});
+
 test('a board that is not a STeaMi: refused, nothing done, not in the series', async ({ page }) => {
   await ouvrir(page, { numeroSerie: '9900000000000001', version: 'v0.50.0' });
   await bouton(page, 'Commencer la série').click();
@@ -121,8 +147,9 @@ test('an older DAPLink: guided steps, nothing else, then the same board goes on'
   await expect(
     etapesDaplink(page).getByRole('link', { name: 'Télécharger le firmware' }),
   ).toHaveAttribute('href', /daplink\/firmware\.bin$/);
-  // No way to skip the DAPLink.
+  // No way to skip the DAPLink, nor to disconnect while a step runs.
   await expect(page.getByRole('button', { name: /Passer|Plus tard/ })).toHaveCount(0);
+  await expect(bouton(page, 'Déconnecter')).toHaveCount(0);
   await expect(page.locator('[data-ligne="pile"]')).toContainText('en attente du DAPLink');
   await expect(page.locator('[data-ligne="micropython"]')).toContainText('en attente du DAPLink');
   expect((await journal(page)).flashs).toHaveLength(0);

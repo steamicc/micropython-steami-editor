@@ -150,6 +150,8 @@ export function Preparer() {
   const enCoursRef = useRef(false);
   // The editor did not leave the board in time (libererPourPreparation).
   const [refus, setRefus] = useState(false);
+  // The main button, which takes the focus once the board is disconnected.
+  const principal = useRef(null);
 
   useEffect(() => {
     if (!etatCarte.connectee) oublierRepl();
@@ -278,6 +280,14 @@ export function Preparer() {
     if (await connecter()) question.repondre('reconnectee');
   }
 
+  // Between two boards: another tool (mpremote, another tab) can take it.
+  async function deconnecter() {
+    if (enCoursRef.current || occupee()) return;
+    oublierRepl();
+    await liaison.deconnecter();
+    principal.current?.focus();
+  }
+
   function nouvelleSerie() {
     serie.nouvelleSerie();
     setVue(null);
@@ -346,6 +356,7 @@ export function Preparer() {
           <div className="preparer-actions">
             {!etatSerie.commencee && (
               <button
+                ref={principal}
                 type="button"
                 className="bouton bouton-principal"
                 onClick={commencer}
@@ -356,12 +367,23 @@ export function Preparer() {
             )}
             {etatSerie.commencee && !enCours && (
               <button
+                ref={principal}
                 type="button"
                 className="bouton bouton-principal"
                 onClick={() => connecterEtPreparer()}
                 disabled={!connexionPossible}
               >
                 {TEXTES.connecterCarte}
+              </button>
+            )}
+            {etatCarte.connectee && !enCours && (
+              <button
+                type="button"
+                className="bouton bouton-bordure"
+                onClick={deconnecter}
+                disabled={!connexionPossible}
+              >
+                {TEXTES.deconnecter}
               </button>
             )}
           </div>
