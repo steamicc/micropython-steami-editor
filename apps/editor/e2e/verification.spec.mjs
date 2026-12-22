@@ -51,6 +51,12 @@ async function pret(page, texte) {
   await code(page).press('Control+End');
 }
 
+async function auDessusDuBouton(page) {
+  const curseur = await page.locator('.cm-cursor-primary').boundingBox();
+  const { y } = await page.locator('.code-erreur').boundingBox();
+  return curseur.y + curseur.height <= y;
+}
+
 async function aucune(page) {
   await expect(cause(page)).toHaveCount(0);
   await expect(faute(page)).toHaveCount(0);
@@ -58,6 +64,64 @@ async function aucune(page) {
   await expect(page.locator('.code-erreur')).toHaveCount(0);
   await expect(message(page)).toHaveCount(0);
 }
+
+// Looks at each image: absences, without the underline or the mark; causes, the texts shown as
+// the cause; annonces, those put in the status region. Gives a function that reads them.
+async function surveiller(page) {
+  await page.evaluate(() => {
+    window.__vu = { absences: 0, causes: [], annonces: [] };
+    const regarder = () => {
+      if (!document.querySelector('.cm-faute') || !document.querySelector('.cm-marque-faute'))
+        window.__vu.absences += 1;
+      const cause = document.querySelector('.cm-cause')?.textContent;
+      if (!window.__vu.causes.includes(cause)) window.__vu.causes.push(cause);
+      requestAnimationFrame(regarder);
+    };
+    regarder();
+    const region = document.querySelector('.editeur-projet .code-conteneur > [role="status"]');
+    new MutationObserver(() => window.__vu.annonces.push(region.textContent)).observe(region, {
+      childList: true,
+      characterData: true,
+      subtree: true,
+    });
+  });
+  return () => page.evaluate(() => window.__vu);
+}
+
+// The answers of the checker come 1 s late.
+const ralentir = (page) =>
+  page.addInitScript(() => {
+    const ecouter = Worker.prototype.addEventListener;
+    Worker.prototype.addEventListener = function (type, agir, ...reste) {
+      const tard = (e) =>
+        e.data?.type === 'reponse'
+          ? setTimeout(() => agir.call(this, e), 1000)
+          : agir.call(this, e);
+      return ecouter.call(this, type, type === 'message' ? tard : agir, ...reste);
+    };
+  });
+
+// window.__attente: the time in ms from the last change of the code to the mark.
+const chronometrer = (page) =>
+  page.addInitScript(() => {
+    let derniere = 0;
+    window.__attente = null;
+    addEventListener(
+      'input',
+      () => {
+        derniere = performance.now();
+        window.__attente = null;
+      },
+      true,
+    );
+    const regarder = () => {
+      if (window.__attente === null && document.querySelector('.cm-marque-faute'))
+        window.__attente = performance.now() - derniere;
+      requestAnimationFrame(regarder);
+    };
+    requestAnimationFrame(regarder);
+  });
+const attente = (page) => page.evaluate(() => window.__attente);
 
 test('a bracket never closed: shown where it is, until it is closed', async ({ page }) => {
   await ouvrir(page, PARENTHESE);
@@ -116,12 +180,17 @@ test('the whole text of the line is underlined, and moves nothing', async ({ pag
 });
 
 test('a block being written: nothing before the long pause', async ({ page }) => {
+  await chronometrer(page);
   await pret(page, 'x = 3\n');
   await page.keyboard.type('if x > 2:');
   await page.keyboard.press('Enter');
   await page.waitForTimeout(1500);
   await aucune(page);
   await montree(page, 2, ':');
+  const ms = await attente(page);
+  expect(ms).toBeGreaterThanOrEqual(PAUSE_LONGUE - 100);
+  // On a loaded machine too.
+  expect(ms).toBeLessThan(PAUSE_LONGUE + 1500);
   await essaiDe(page, 2).click();
   await expect(message(page)).toHaveText(T.blocVideFin());
 });
@@ -140,16 +209,7 @@ test('a mistake that waited comes when the cursor leaves, without a key', async 
 test('once shown, it stays while other lines are written, and under the list', async ({ page }) => {
   await ouvrir(page, PARENTHESE);
   await montree(page, 2, '(');
-  // Any moment without the underline or the mark is caught.
-  await page.evaluate(() => {
-    window.__absences = 0;
-    const regarder = () => {
-      if (!document.querySelector('.cm-faute') || !document.querySelector('.cm-marque-faute'))
-        window.__absences += 1;
-      requestAnimationFrame(regarder);
-    };
-    regarder();
-  });
+  const vu = await surveiller(page);
   await code(page).press('Control+End');
   for (const texte of ['if x', ' > 2:', '\n', 'pri']) {
     if (texte === '\n') await page.keyboard.press('Enter');
@@ -169,13 +229,96 @@ test('once shown, it stays while other lines are written, and under the list', a
   await montree(page, 2, '(');
   await page.keyboard.press('Escape');
   await expect(message(page)).toBeVisible();
-  expect(await page.evaluate(() => window.__absences)).toBe(0);
+  expect((await vu()).absences).toBe(0);
   // A line above: it follows, and is not told again.
   await page.keyboard.press('Control+Home');
   await page.keyboard.type('# a');
   await page.keyboard.press('Enter');
   await montree(page, 3, '(');
   await expect(annonce(page)).toHaveText(T.annonce(2, T.ouvert('(')));
+});
+
+test('typing on the line of the mistake keeps it, until it is fixed', async ({ page }) => {
+  for (const suite of [" and y == 'a", ' and (y']) {
+    await page.goto('about:blank');
+    await ouvrir(page, 'x = 3\ny = 2\nif x > 2\n    x = 1\n');
+    await montree(page, 3, '2');
+    const vu = await surveiller(page);
+    await ligne(page, 3).click();
+    await page.keyboard.press('End');
+    await page.keyboard.type(suite);
+    await page.waitForTimeout(PAUSE_COURTE + 700);
+    await expect(essaiDe(page, 3)).toBeVisible();
+    expect((await vu()).absences, suite).toBe(0);
+  }
+  await page.keyboard.type(' > 1):');
+  await aucune(page);
+});
+
+test('typed before the checker comes: it waits as well', async ({ page }) => {
+  await chronometrer(page);
+  let laisser;
+  const retenu = new Promise((resolve) => {
+    laisser = resolve;
+  });
+  await page.route('**/assets/client-*.js', async (route) => {
+    await retenu;
+    await route.continue();
+  });
+  await ouvrir(page, 'x = 1\n');
+  await code(page).press('Control+End');
+  await page.keyboard.type("print('a'");
+  laisser();
+  await montree(page, 2, '(');
+  expect(await attente(page)).toBeGreaterThanOrEqual(PAUSE_LONGUE - 100);
+});
+
+test('undo and redo: the mistake comes and goes with the text', async ({ page }) => {
+  await ouvrir(page, PARENTHESE);
+  await montree(page, 2, '(');
+  await ligne(page, 2).click();
+  await page.keyboard.press('End');
+  await page.keyboard.type(')');
+  await aucune(page);
+  await page.keyboard.press('Control+z');
+  await expect(ligne(page, 2)).toHaveText("print('a'");
+  await montree(page, 2, '(');
+  await page.keyboard.press('Control+y');
+  await expect(ligne(page, 2)).toHaveText("print('a')");
+  await aucune(page);
+});
+
+test('cut and paste: the mistake goes and comes with its line', async ({ page }) => {
+  await ouvrir(page, PARENTHESE);
+  await montree(page, 2, '(');
+  await ligne(page, 2).click();
+  await page.keyboard.press('Home');
+  await page.keyboard.press('Shift+ArrowDown');
+  await page.keyboard.press('ControlOrMeta+x');
+  await expect(ligne(page, 2)).toHaveText('y = 2');
+  await aucune(page);
+  await code(page).press('Control+Home');
+  await page.keyboard.press('ControlOrMeta+v');
+  await expect(ligne(page, 1)).toHaveText("print('a'");
+  await montree(page, 1, '(');
+});
+
+test('« Insérer » adds lines above: the mistake follows', async ({ page }) => {
+  await ouvrir(page, "from steami import Screen\n\necran = Screen()\nprint('a'\ny = 2\n");
+  await montree(page, 4, '(');
+  const vu = await surveiller(page);
+  await code(page).press('Control+End');
+  await page.getByRole('tab', { name: TEXTES.ongletReference, exact: true }).click();
+  await page.locator('.reference-rangee-nom').getByText('Microphone', { exact: true }).click();
+  await bouton(page, TEXTES.referenceInsererNom('read', 'Microphone')).click();
+  await expect(code(page)).toContainText('Microphone()');
+  const n = (await page.locator('.editeur-projet .cm-line').allTextContents()).indexOf("print('a'");
+  expect(n).toBeGreaterThan(3);
+  await montree(page, n + 1, '(');
+  await page.waitForTimeout(PAUSE_COURTE + 300);
+  await montree(page, n + 1, '(');
+  // Also before the next check.
+  expect(await vu()).toMatchObject({ absences: 0, causes: ['('] });
 });
 
 test('the mark, the underline and the message under the mouse; Escape', async ({ page }) => {
@@ -222,21 +365,43 @@ test('in a call, the button still shows the message', async ({ page }) => {
   await expect(message(page)).toHaveText(T.virgule());
 });
 
+test('in a call on several lines, the button and the mark show the message', async ({ page }) => {
+  await ouvrir(page, 'from steami import tone\nduree = 3\ntone(\n    duree 20,\n    1)\nx = 1\n');
+  await montree(page, 4, 'e');
+  for (const cible of [essaiDe(page, 4), marque(page)]) {
+    await cible.click();
+    await expect(message(page)).toHaveText(T.virgule());
+    // Then the help comes first again.
+    await page.keyboard.press('ArrowRight');
+    await expect(message(page)).toHaveCount(0);
+    await cible.click();
+    await expect(message(page)).toBeVisible();
+    await page.keyboard.press('Control+Space');
+    await expect(liste(page)).toBeVisible();
+    await expect(message(page)).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await code(page).press('Control+Home');
+  }
+});
+
+test('the button that comes does not cover the end of the line being written', async ({ page }) => {
+  await page.setViewportSize({ width: 700, height: 600 });
+  const lignes = Array.from({ length: 40 }, (_, i) => `x${i} = ${i}`).join('\n');
+  await pret(page, `${lignes}\n`);
+  const texte = `'${'a'.repeat(90)}`;
+  await page.keyboard.type(`y = ${texte}`);
+  await montree(page, 41, texte);
+  await expect.poll(() => auDessusDuBouton(page)).toBe(true);
+});
+
 test('the line being written does not stay under the button', async ({ page }) => {
   await page.setViewportSize({ width: 700, height: 600 });
   const lignes = Array.from({ length: 40 }, (_, i) => `x${i} = ${i}`).join('\n');
   await ouvrir(page, `print('a'\n${lignes}\n`);
-  const b = page.locator('.code-erreur');
   await montree(page, 1, '(');
   await code(page).press('Control+End');
   await page.keyboard.type(`y = '${'a'.repeat(90)}`);
-  await expect
-    .poll(async () => {
-      const curseur = await page.locator('.cm-cursor-primary').boundingBox();
-      const { y } = await b.boundingBox();
-      return curseur.y + curseur.height <= y;
-    })
-    .toBe(true);
+  await expect.poll(() => auDessusDuBouton(page)).toBe(true);
 });
 
 test('« Essayer » still runs a program with a mistake', async ({ page }) => {
@@ -314,17 +479,7 @@ test('each file has its own mistake, and a .csv has none', async ({ page }) => {
 test('a slow checker: a request replaced erases nothing, nor draws on another file', async ({
   page,
 }) => {
-  // Only the answers of the checker are held back.
-  await page.addInitScript(() => {
-    const ecouter = Worker.prototype.addEventListener;
-    Worker.prototype.addEventListener = function (type, agir, ...reste) {
-      const tard = (e) =>
-        e.data?.type === 'reponse'
-          ? setTimeout(() => agir.call(this, e), 1000)
-          : agir.call(this, e);
-      return ecouter.call(this, type, type === 'message' ? tard : agir, ...reste);
-    };
-  });
+  await ralentir(page);
   await ouvrir(page, PARENTHESE, { 'autre.py': 'a = 1\nb = 2\n' });
   await montree(page, 2, '(');
   await code(page).press('Control+End');
@@ -353,6 +508,88 @@ test('a project that is only read: the mistake is shown', async ({ context }) =>
   await montree(seconde, 2, '(');
   await ligne(seconde, 2).click();
   await expect(message(seconde)).toHaveText(T.ouvert('('));
+});
+
+test('only read: the mistake stays in view while the other tab writes', async ({ context }) => {
+  const premiere = await context.newPage();
+  await ouvrir(premiere, PARENTHESE);
+  await montree(premiere, 2, '(');
+  await expect(premiere.locator('header')).toContainText('Enregistré');
+  const seconde = await context.newPage();
+  await seconde.goto('/');
+  await montree(seconde, 2, '(');
+  const vu = await surveiller(seconde);
+  await code(premiere).press('Control+End');
+  for (const n of [1, 2]) {
+    await premiere.keyboard.type(`# ${n}`);
+    await premiere.keyboard.press('Enter');
+    await expect(code(seconde)).toContainText(`# ${n}`);
+  }
+  // Above it: it follows.
+  await code(premiere).press('Control+Home');
+  await premiere.keyboard.type('# 3');
+  await premiere.keyboard.press('Enter');
+  await montree(seconde, 3, '(');
+  await seconde.waitForTimeout(PAUSE_COURTE);
+  expect(await vu()).toEqual({ absences: 0, causes: ['('], annonces: [] });
+  // Fixed by the writer, it goes.
+  await ligne(premiere, 3).click();
+  await premiere.keyboard.press('End');
+  await premiere.keyboard.type(')');
+  await aucune(seconde);
+});
+
+test('a project changed during a check: nothing on the new one', async ({ page }) => {
+  const erreurs = [];
+  page.on('pageerror', (e) => erreurs.push(String(e)));
+  await ralentir(page);
+  await page.addInitScript(() => {
+    window.__finis = 0;
+    const finir = Worker.prototype.terminate;
+    Worker.prototype.terminate = function () {
+      window.__finis += 1;
+      finir.call(this);
+    };
+  });
+  await ouvrir(page, 'x = 1\n');
+  await code(page).press('Control+End');
+  await page.waitForTimeout(3000);
+  await page.keyboard.type("print('a'");
+  await code(page).press('Control+Home');
+  // The request is sent, its answer is held back.
+  await page.waitForTimeout(PAUSE_COURTE + 300);
+  await bouton(page, TEXTES.nouveau).click();
+  await expect(code(page)).not.toContainText("print('a'");
+  for (let i = 0; i < 6; i += 1) {
+    await aucune(page);
+    await page.waitForTimeout(250);
+  }
+  await expect(annonce(page)).toHaveText('');
+  // The checker of the project left does not stay behind.
+  expect(await page.evaluate(() => window.__finis)).toBe(1);
+  expect(erreurs).toEqual([]);
+});
+
+test('a text of more than 200 000 characters is not checked', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.__tailles = [];
+    const poster = Worker.prototype.postMessage;
+    Worker.prototype.postMessage = function (m, ...reste) {
+      if (m?.type === 'verifier') window.__tailles.push(m.texte.length);
+      return poster.call(this, m, ...reste);
+    };
+  });
+  const remplissage = `# ${'a'.repeat(97)}\n`;
+  await ouvrir(page, PARENTHESE + remplissage.repeat(2000), { 'court.py': PARENTHESE });
+  await page.waitForTimeout(PAUSE_COURTE + 500);
+  await aucune(page);
+  // The checker is there.
+  await page.getByRole('tab', { name: 'court.py' }).click();
+  await montree(page, 2, '(');
+  await page.getByRole('tab', { name: 'main.py' }).click();
+  await page.waitForTimeout(PAUSE_COURTE + 500);
+  await aucune(page);
+  expect(await page.evaluate(() => window.__tailles)).toEqual([PARENTHESE.length]);
 });
 
 test('presentation mode: the message grows with the text', async ({ page }) => {

@@ -5,6 +5,7 @@
 //   verificateur.mjs; surFaute(faute | null, nouvelle): at each change of the mistake shown,
 //   also when it only follows the text; nouvelle: it is another one than before.
 // allerALaFaute(view): the cursor on its line, with its message.
+import { undoDepth } from '@codemirror/commands';
 import { Prec, RangeSet, StateEffect, StateField, findClusterBreak } from '@codemirror/state';
 import {
   Decoration,
@@ -15,8 +16,9 @@ import {
   keymap,
   showTooltip,
 } from '@codemirror/view';
-import { ECART, aideOuverte, element, placerBulles } from '../code/bulles.mjs';
+import { ECART, aideOuverte, element, listeOuverte, placerBulles } from '../code/bulles.mjs';
 import { apresLecture } from '../code/curseur.mjs';
+import { exterieur } from '../code/remplacement.mjs';
 import { lire } from './lecture.mjs';
 import { messageDe } from './message.mjs';
 
@@ -28,19 +30,20 @@ const ATTENTE_SURVOL_MS = 300;
 
 // ---- Which mistake to show.
 
+const HORS_DE_PLACE = /^hors/; // horsFonction, horsBoucle
+
 // The same one, for the student: writing more on its line may move it a little.
 const meme = (une, autre) => une?.cause === autre?.cause && une?.ligne === autre?.ligne;
 
-// Whether the mistake shown may still be there, though the check gives another one:
-// MicroPython stops at the first it meets.
+// Whether the mistake shown may still be there, though the check gives another one, which is
+// being written: MicroPython stops at the first it meets.
 function peutEtreCachee(montree, faute) {
-  // The curly quotes are looked for before anything else.
-  if (montree.cause === 'guillemetCourbe') return false;
-  if (faute.cause === 'guillemetCourbe') return true;
-  // Only looked for once the whole text is read.
-  if (/^hors/.test(montree.cause)) return true;
-  if (faute.ligneMoteur === montree.ligneMoteur) return faute.cause === 'autre';
-  return faute.ligneMoteur < montree.ligneMoteur;
+  // Looked for before anything else, a curly quote that is not found is gone; looked for once
+  // the rest is right, a word out of its place says that the others are.
+  if (montree.cause === 'guillemetCourbe' || HORS_DE_PLACE.test(faute.cause)) return false;
+  if (faute.cause === 'guillemetCourbe' || HORS_DE_PLACE.test(montree.cause)) return true;
+  if (faute.ligne === montree.ligne || faute.ligneMoteur < montree.ligneMoteur) return true;
+  return faute.ligneMoteur === montree.ligneMoteur && faute.cause === 'autre';
 }
 
 // montree: the mistake shown until now, or null, followed in the text; reponse: the one of
@@ -56,7 +59,7 @@ export function aMontrer({ montree, reponse, inactifMs }) {
 // ---- In the state.
 
 export const poserFaute = StateEffect.define(); // the mistake to show, or null
-const reglerMessage = StateEffect.define(); // { survol, ferme }, one or both
+const reglerMessage = StateEffect.define(); // { survol, ferme, demande }, some of them
 
 // The mistake after a change of the text; null when what is at fault was deleted. A missing
 // sign (de === a) stays behind the character before it.
@@ -101,30 +104,34 @@ export function ligneFautive(doc, faute) {
 }
 
 // survol: the pointer is on the mistake, or on its message; ferme: Escape closed the
-// message, until the cursor leaves the line.
-const RIEN = { faute: null, survol: false, ferme: false, bulle: null };
+// message, until the cursor leaves the line; demande: asked for with the button or the mark,
+// it comes before the help on the parameters, until the cursor moves or the text changes.
+const RIEN = { faute: null, survol: false, ferme: false, demande: false, bulle: null };
+const cedeALAide = (etat, demande) => (demande ? listeOuverte(etat) : aideOuverte(etat));
 const etatFaute = StateField.define({
   create: () => RIEN,
   update(valeur, tr) {
-    let { faute, survol, ferme } = valeur;
+    let { faute, survol, ferme, demande } = valeur;
+    if (tr.docChanged || !tr.newSelection.eq(tr.startState.selection)) demande = false;
     if (faute && tr.docChanged) faute = suivre(faute, tr);
     for (const e of tr.effects) {
       if (e.is(poserFaute)) {
         if (!meme(faute, e.value)) survol = ferme = false;
         faute = e.value;
       }
-      if (e.is(reglerMessage)) ({ survol, ferme } = { survol, ferme, ...e.value });
+      if (e.is(reglerMessage))
+        ({ survol, ferme, demande } = { survol, ferme, demande, ...e.value });
     }
     if (!faute) return RIEN;
     const { head } = tr.state.selection.main;
     const surSaLigne = tr.state.doc.lineAt(head).number === faute.ligne;
     ferme &&= surSaLigne;
     // The help comes first.
-    const montre = survol || (surSaLigne && !ferme && !aideOuverte(tr.state));
+    const montre = survol || (surSaLigne && !ferme && !cedeALAide(tr.state, demande));
     const pos = causeDe(tr.state.doc, faute)?.de ?? faute.de;
     let bulle = null;
     if (montre) bulle = valeur.bulle?.pos === pos ? valeur.bulle : { pos, create: creerMessage };
-    return { faute, survol, ferme, bulle };
+    return { faute, survol, ferme, demande, bulle };
   },
 });
 
@@ -144,9 +151,9 @@ function creerMessage(view) {
   const texte = element('p');
   const dom = element('div', 'bulle-faute', texte);
   function peindre() {
-    const { faute, survol } = view.state.field(etatFaute);
+    const { faute, survol, demande } = view.state.field(etatFaute);
     // Not for a code that nobody writes in, nor over the help.
-    dom.hidden = view.hasFocus ? aideOuverte(view.state) : !survol;
+    dom.hidden = view.hasFocus ? cedeALAide(view.state, demande) : !survol;
     const message = faute ? messageDe(faute) : '';
     if (texte.textContent !== message) texte.textContent = message;
   }
@@ -246,7 +253,10 @@ const fermer = Prec.high(
       key: 'Escape',
       run(view) {
         const { bulle } = view.state.field(etatFaute);
-        if (bulle) view.dispatch({ effects: reglerMessage.of({ survol: false, ferme: true }) });
+        if (bulle)
+          view.dispatch({
+            effects: reglerMessage.of({ survol: false, ferme: true, demande: false }),
+          });
         return false;
       },
     },
@@ -256,19 +266,14 @@ const fermer = Prec.high(
 export function allerALaFaute(view) {
   const faute = fauteMontree(view.state);
   if (!faute) return;
-  const aller = (anchor) =>
-    view.state.update({
-      selection: { anchor },
-      effects: [
-        reglerMessage.of({ ferme: false }),
-        EditorView.scrollIntoView(anchor, { y: 'center' }),
-      ],
-      userEvent: 'select',
-    });
-  let tr = aller(faute.de);
-  // In a call, the help on its parameters would hide the message: the start of the line.
-  if (aideOuverte(tr.state)) tr = aller(view.state.doc.line(faute.ligne).from);
-  view.dispatch(tr);
+  view.dispatch({
+    selection: { anchor: faute.de },
+    effects: [
+      reglerMessage.of({ ferme: false, demande: true }),
+      EditorView.scrollIntoView(faute.de, { y: 'center' }),
+    ],
+    userEvent: 'select',
+  });
   view.focus();
 }
 
@@ -279,8 +284,9 @@ class Verifications {
     this.view = view;
     this.verifier = verifier;
     this.surFaute = surFaute;
-    this.derniere = 0; // the time of the last key or move of the cursor
-    this.ecrit = false; // something was written since the file is shown
+    // The time of the last key or move of the cursor: maybe just before this came.
+    this.derniere = performance.now();
+    this.ecrit = undoDepth(view.state) > 0; // something was written here
     this.numero = 0; // of the last request: an older answer is dropped
     this.attendue = false; // a request has no answer yet
     this.reponse = null; // { reponse } that waits for the long pause
@@ -291,17 +297,19 @@ class Verifications {
     // The state of a file shown again still has its mistake.
     const faute = fauteMontree(view.state);
     if (faute) surFaute(faute, true);
-    this.planifier(0);
+    this.planifier(this.ecrit ? PAUSE_COURTE_MS : 0);
   }
 
   update(u) {
-    if (u.docChanged) {
+    if (u.transactions.some((tr) => tr.annotation(exterieur))) {
+      this.planifier(0);
+    } else if (u.docChanged) {
       this.ecrit = true;
-      this.derniere = Date.now();
+      this.derniere = performance.now();
       this.planifier(PAUSE_COURTE_MS);
     } else if (u.selectionSet && this.ecrit && (this.attendue || this.reponse)) {
       // The cursor may have left the line being written.
-      this.derniere = Date.now();
+      this.derniere = performance.now();
       this.planifier(PAUSE_COURTE_MS);
     }
     const avant = fauteMontree(u.startState);
@@ -345,7 +353,7 @@ class Verifications {
     this.annuler = apresLecture(this.view, () => {
       const { reponse } = this.reponse;
       const montree = fauteMontree(this.view.state);
-      const inactifMs = Date.now() - this.derniere;
+      const inactifMs = performance.now() - this.derniere;
       const faute = aMontrer({ montree, reponse, inactifMs });
       const attend = faute !== (reponse?.faute ?? null);
       if (!attend) this.reponse = null;

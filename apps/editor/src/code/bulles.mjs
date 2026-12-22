@@ -45,3 +45,6 @@ export const placerBulles = () => tooltips({ parent: placeDesBulles(), tooltipSp
 // of a mistake.
 export const bulleOuverte = Facet.define();
 export const aideOuverte = (etat) => etat.facet(bulleOuverte).some((ouverte) => ouverte(etat));
+// The same, for the list of the completion only.
+export const choixOuvert = Facet.define();
+export const listeOuverte = (etat) => etat.facet(choixOuvert).some((ouverte) => ouverte(etat));

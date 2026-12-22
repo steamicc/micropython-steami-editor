@@ -61,6 +61,22 @@ test('aMontrer: a mistake shown stays while another one, being written, may hide
   assert.equal(montrer(courbe, lue(faute('deuxPoints', 2), true)), null);
 });
 
+test('aMontrer: a mistake shown stays while its own line is written', () => {
+  const montree = faute('deuxPoints', 3);
+  for (const cause of ['guillemet', 'ouvert', 'autre'])
+    assert.equal(montrer(montree, lue(faute(cause, 3, { ligneMoteur: 4 }), true)), montree);
+  assert.equal(montrer(montree, lue(faute('ouvert', 3), true), PAUSE_LONGUE_MS).cause, 'ouvert');
+});
+
+test('aMontrer: a return outside a function says that the rest is right', () => {
+  for (const cause of ['horsFonction', 'horsBoucle']) {
+    const nouvelle = faute(cause, 2);
+    assert.equal(montrer(faute('ouvert', 4), lue(nouvelle, true)), null);
+    assert.equal(montrer(faute('deuxPoints', 2), lue(nouvelle, true)), null);
+    assert.equal(montrer(faute('horsFonction', 5), lue(nouvelle, true)), null);
+  }
+});
+
 test('aMontrer: a mistake shown goes when MicroPython is past it', () => {
   const montree = faute('ouvert', 2, { ligneMoteur: 3 });
   assert.equal(montrer(montree, lue(faute('deuxPoints', 5), true)), null);

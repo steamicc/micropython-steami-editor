@@ -23,7 +23,14 @@ import {
   keymap,
   showTooltip,
 } from '@codemirror/view';
-import { ECART, bulleOuverte, element, placeDesBulles, placerBulles } from '../code/bulles.mjs';
+import {
+  ECART,
+  bulleOuverte,
+  choixOuvert,
+  element,
+  placeDesBulles,
+  placerBulles,
+} from '../code/bulles.mjs';
 import { TEXTES } from '../textes/fr.mjs';
 import { completer, dejaEcrit, insertion } from './completion.mjs';
 import { apiDuProjet } from './fichiers.mjs';
@@ -296,7 +303,7 @@ export function creerAide(lue) {
     listeOuverte(etat) ||
     Boolean(etat.field(champ, false)?.bulle) ||
     etat.field(cartes.active, false)?.length > 0;
-  const survol = [placerBulles(), cartes, bulleOuverte.of(ouverte)];
+  const survol = [placerBulles(), cartes, bulleOuverte.of(ouverte), choixOuvert.of(listeOuverte)];
   const touches = completionKeymap
     .filter((t) => !['Enter', 'Escape'].includes(t.key))
     .map((t) => (/^(Arrow|Page)/.test(t.key) ? deplacer(t) : t));
