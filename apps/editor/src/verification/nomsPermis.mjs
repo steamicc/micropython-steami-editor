@@ -20,6 +20,8 @@ function* autourDe(noeud) {
 function estPermis({ texte, lire }, noeud) {
   for (const n of autourDe(noeud)) {
     const { name, parent } = n;
+    // MicroPython never reads a type: def f(x: "I2C") -> Bus.
+    if (name === 'TypeDef') return true;
     if (name === 'Decorator') return /^@\s*micropython\b/.test(lire(n));
     if (name === 'Body' && parent.name === 'TryStatement') {
       const suite = texte.slice(n.to, parent.to);

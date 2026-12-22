@@ -1,9 +1,11 @@
 // The logic of the worker of the check, apart from the worker so that it runs in Node.
 // charger(base): promise of compiler(texte) (creerCompilateur); repondre(message): posts to
-// the page. Received through recevoir(): preparer { base }, verifier { numero, texte, curseur }.
+// the page. Received through recevoir(): preparer { base }, verifier { numero, texte, curseur,
+// candidate } (trancher.mjs).
 // Sent: pret, or echec when the engine cannot be loaded; then reponse { numero, faute, enCours },
 // or casse { numero } when the engine throws: it is not used again.
-import { diagnostiquer, enCours } from './diagnostic.mjs';
+import { enCours } from './enCours.mjs';
+import { trancher } from './trancher.mjs';
 
 export function creerService({ charger, repondre }) {
   let base = null;
@@ -17,13 +19,13 @@ export function creerService({ charger, repondre }) {
     });
   }
 
-  async function verifier({ numero, texte, curseur }) {
+  async function verifier({ numero, texte, curseur, candidate }) {
     const compiler = await moteur;
     if (!compiler) return;
     let faute = null;
     let encours = false;
     try {
-      faute = diagnostiquer(texte, compiler);
+      faute = trancher(texte, candidate, compiler);
       if (faute && curseur !== null) encours = enCours(texte, faute, curseur, compiler);
     } catch {
       // An error of the engine (a RangeError on a very deep nesting, ...): its state may be

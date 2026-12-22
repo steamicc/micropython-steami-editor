@@ -7,12 +7,15 @@ import { messageDe } from './message.mjs';
 const T = TEXTES.verification;
 const faute = (cause, detail = null, ligne = 2) => ({ cause, detail, ligne });
 
-// The causes as diagnostic.mjs has them: a new one without a message fails here.
+// The causes as these modules have them: a new one without a message fails here.
+const SOURCES = ['traduire.mjs', 'trancher.mjs'];
 function causes() {
-  const source = readFileSync(new URL('./diagnostic.mjs', import.meta.url), 'utf8');
-  const [, regles] = source.match(/const REGLES = \{([^}]*)\}/);
-  const autres = [...source.matchAll(/cause: '(\w+)'/g)].map(([, cause]) => cause);
-  return new Set([...regles.match(/\w+/g), ...autres, 'horsBoucle', 'horsFonction']);
+  const lire = (nom) => readFileSync(new URL(nom, import.meta.url), 'utf8');
+  const lues = SOURCES.flatMap((nom) => [...lire(nom).matchAll(/'(\w+)'/g)].map(([, mot]) => mot));
+  const connues = new Set(lues.filter((mot) => mot in T && mot !== 'tabulation'));
+  const ecrites = SOURCES.flatMap((nom) => [...lire(nom).matchAll(/cause: '(\w+)'/g)]);
+  for (const [, cause] of ecrites) connues.add(cause);
+  return connues;
 }
 
 const DETAILS = {
@@ -30,7 +33,7 @@ const DETAILS = {
 
 test('every cause has a message', () => {
   const toutes = causes();
-  assert.equal(toutes.size, 16);
+  assert.equal(toutes.size, 15);
   for (const cause of toutes) {
     for (const detail of DETAILS[cause] ?? [null]) {
       const message = messageDe(faute(cause, detail));

@@ -11,7 +11,6 @@
 import { lire } from './lecture.mjs';
 import { nomsPermis } from './nomsPermis.mjs';
 
-const COURBE = /[“”„‟‘’‚‛«»]/;
 const FERMETURES = ['expectedCloseParen', 'expectedCloseBracket', 'expectedCloseBrace'];
 // The word at fault is the place of the error.
 const MOT_FAUTIF = {
@@ -138,14 +137,6 @@ function causeDe(texte, lecture, { code, de, a }, erreurs) {
 function ecritureDe(texte, erreurs) {
   if (erreurs.length === 0) return null;
   const lecture = lire(texte);
-  // Below a """ that never ends, it may be in a string.
-  const courbe =
-    lecture.texteOuvert?.guillemet.length !== 3 &&
-    erreurs.find(({ de }) => COURBE.test(texte[de] ?? ''));
-  if (courbe) {
-    const { de } = courbe;
-    return { cause: 'guillemetCourbe', detail: texte[de], de, a: de + 1 };
-  }
   const triees = erreurs.toSorted((x, y) => x.de - y.de);
   const numero = ({ de }) => ligneDe(texte, de);
   // Mixed tabs may be right for MicroPython: they come after any other error, but explain

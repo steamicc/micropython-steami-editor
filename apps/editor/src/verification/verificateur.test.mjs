@@ -59,6 +59,17 @@ describe('verificateur', () => {
     assert.deepEqual(workers[0].recus, [{ type: 'preparer', base: 'http://site/simulateur/' }]);
   });
 
+  test('preparer() makes the worker, once, and not after echec', () => {
+    const { workers, verificateur } = ouvrir();
+    verificateur.preparer();
+    verificateur.preparer();
+    verificateur.verifier('x', null);
+    assert.equal(workers.length, 1);
+    workers[0].envoyer('echec');
+    verificateur.preparer();
+    assert.equal(workers.length, 1);
+  });
+
   test('the answer arrives once the worker is ready', async () => {
     const { workers, verificateur } = ouvrir();
     const reponse = verificateur.verifier('x = (', 3);
@@ -66,7 +77,13 @@ describe('verificateur', () => {
     assert.equal(w.verifications.length, 0);
     w.envoyer('pret');
     assert.deepEqual(w.verifications, [
-      { type: 'verifier', numero: w.verifications[0].numero, texte: 'x = (', curseur: 3 },
+      {
+        type: 'verifier',
+        numero: w.verifications[0].numero,
+        texte: 'x = (',
+        curseur: 3,
+        candidate: null,
+      },
     ]);
     w.envoyer('reponse', { numero: w.verifications[0].numero, faute: FAUTE, enCours: true });
     assert.deepEqual(await reponse, { faute: FAUTE, enCours: true });

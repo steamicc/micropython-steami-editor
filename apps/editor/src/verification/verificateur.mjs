@@ -1,13 +1,15 @@
-// The client of the worker of the check, on the page. One worker at most, made at the first
+// The client of the worker of MicroPython (verification.worker.mjs), on the page. One worker at most, made at the first
 // request and kept; one request in the worker at a time, and only the latest waits.
 // creerWorker(): a Worker of verification.worker.mjs; base: the absolute URL of the folder
 // simulateur/. delaiMs: what an answer may take, counted from the moment the request is
 // sent, so from a worker that is ready: a slow network never restarts the download.
 //
-// verifier(texte, curseur) -> { faute, enCours }, or null: no checker (not loaded, failed,
-// stopped, too slow), or a more recent request took the place. curseur may be null.
+// verifier(texte, curseur, candidate) -> { faute, enCours }, or null: no checker (not loaded, failed,
+// stopped, too slow), or a more recent request took the place. curseur may be null; candidate:
+// see trancher.mjs.
 // A worker that is too slow, or whose engine throws on a text ('casse'), is ended without
 // being a failure of loading: the newest request goes to a new worker.
+// preparer(): makes the worker, before the first request.
 // reessayer(): after a failure of loading, tries again (the page is online again).
 // arreter(): ends the worker.
 export function creerVerificateur({ creerWorker, base, delaiMs = 5000 }) {
@@ -17,7 +19,7 @@ export function creerVerificateur({ creerWorker, base, delaiMs = 5000 }) {
   // The request in the worker, answered or not: its answer is awaited even when replaced,
   // as the engine is busy until then. resolve is null once replaced.
   let enVol = null; // { numero, resolve, minuteur }
-  let suivante = null; // { numero, texte, curseur, resolve }, the latest, not sent yet
+  let suivante = null; // { numero, texte, curseur, candidate, resolve }, the latest, not sent yet
 
   // Ends the worker and answers null to the request in flight. The one that waits is
   // answered null too, unless the worker ends only because it is slow or broken (garder):
@@ -39,12 +41,12 @@ export function creerVerificateur({ creerWorker, base, delaiMs = 5000 }) {
 
   function avancer() {
     if (etat !== 'pret' || enVol || !suivante) return;
-    const { numero: n, texte, curseur, resolve } = suivante;
+    const { numero: n, resolve, ...demande } = suivante;
     suivante = null;
     const minuteur = setTimeout(() => abandonner('absent', true), delaiMs);
     minuteur.unref?.(); // Node, for the tests: it does not wait for it
     enVol = { numero: n, resolve, minuteur };
-    worker.postMessage({ type: 'verifier', numero: n, texte, curseur });
+    worker.postMessage({ type: 'verifier', numero: n, ...demande });
   }
 
   function recevoir({ type, numero: n, faute, enCours }) {
@@ -82,7 +84,11 @@ export function creerVerificateur({ creerWorker, base, delaiMs = 5000 }) {
     }
   }
 
-  function verifier(texte, curseur) {
+  function preparer() {
+    if (!worker && etat === 'absent') demarrer();
+  }
+
+  function verifier(texte, curseur, candidate = null) {
     return new Promise((resolve) => {
       if (etat === 'echec') return resolve(null);
       suivante?.resolve(null);
@@ -90,7 +96,7 @@ export function creerVerificateur({ creerWorker, base, delaiMs = 5000 }) {
         enVol.resolve?.(null);
         enVol.resolve = null;
       }
-      suivante = { numero: ++numero, texte, curseur, resolve };
+      suivante = { numero: ++numero, texte, curseur, candidate, resolve };
       if (!worker) demarrer();
       avancer();
     });
@@ -103,5 +109,5 @@ export function creerVerificateur({ creerWorker, base, delaiMs = 5000 }) {
     }
   }
 
-  return { verifier, reessayer, arreter: () => abandonner('absent') };
+  return { verifier, preparer, reessayer, arreter: () => abandonner('absent') };
 }

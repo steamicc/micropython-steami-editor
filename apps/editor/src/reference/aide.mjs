@@ -31,16 +31,16 @@ import {
   placeDesBulles,
   placerBulles,
 } from '../code/bulles.mjs';
-import { chercheNom } from '../code/noms.mjs';
+import { aideNom } from '../code/noms.mjs';
 import { TEXTES } from '../textes/fr.mjs';
 import { completer, dejaEcrit, insertion } from './completion.mjs';
 import { apiDuProjet } from './fichiers.mjs';
 import { completerApi } from './micropython.mjs';
 import { fichePour, morceaux } from './modele.mjs';
+import { aideDuNom } from './aideDuNom.mjs';
 import { aideParametres, appelsAutour } from './parametres.mjs';
 import { ecrite, parenthesesEcrites, saute } from './parenthese.mjs';
-import { nomAMontrer } from './nomsInconnus.mjs';
-import { analyser, resoudre } from './portee.mjs';
+import { analyser, analyserTexte, resoudre } from './portee.mjs';
 import { sansBouger } from './pose.mjs';
 import USAGES from './usages.json';
 
@@ -331,9 +331,12 @@ export function creerAide(lue) {
 
   return (nom, fichiers, figee, voir) => [
     apiDuCode.of(apiDuProjet(api, fichiers, nom)),
-    chercheNom.of((etat, montree) =>
-      nomAMontrer(analyser(etat), etat.facet(apiDuCode), nom, montree),
-    ),
+    aideNom.of((etat, trouve) => {
+      const lue = analyser(etat);
+      // The parser had no time to come to the end of a long program.
+      const entiere = lue.arbre.length < lue.texte.length ? analyserTexte(lue.texte) : lue;
+      return aideDuNom(entiere, etat.facet(apiDuCode), trouve);
+    }),
     voir ? voirFiche.of(voir) : [],
     figee ? survol : saisie,
   ];

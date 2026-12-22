@@ -984,7 +984,7 @@ export const TEXTES = {
     nomLigne: (n) => `Nom inconnu ligne ${n}`,
     nomAnnonce: (n, message) => `Ligne ${n}. ${message}`,
     nomInconnu: (nom, aide) => `Nom inconnu : ${nom}. ${aide}`,
-    // What to do with it, by the aide of nomsInconnus.mjs.
+    // What to do with it, by the aide of aideDuNom.mjs.
     nomAide: {
       module: (ecrit) => `Écrire ${ecrit} ?`,
       import: (ligne) => `Il manque peut-être un import : ${ligne}`,
@@ -1026,7 +1026,6 @@ export const TEXTES = {
     horsFonctionAsync: (mot) => `${mot} ne sert que dans une fonction async def.`,
     horsBoucle: (mot) => `${mot} ne sert que dans une boucle (for ou while).`,
     guillemetCourbe: () => 'Remplacer ce guillemet par \' ou ".',
-    virgule: () => 'Il manque peut-être une virgule ici.',
     autre: () => 'Erreur d’écriture sur cette ligne ou tout près.',
   },
 

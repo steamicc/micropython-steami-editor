@@ -1,8 +1,12 @@
-// The unknown names of the code, between the help (reference/aide.mjs), which has the API of the
-// board, and the check of the program (verification/extension.mjs), which shows them. They load
-// apart, in any order.
+// What the check of the program (verification/extension.mjs) asks of the rest of the editor.
+// They load apart, in any order.
 import { Facet } from '@codemirror/state';
 
-// (state, the mistake shown or null) -> the unknown name to show, as a mistake, or null;
-// undefined: the program is not read to its end yet, ask again.
-export const chercheNom = Facet.define({ combine: ([chercher = null]) => chercher });
+const dernier = { combine: ([valeur = null]) => valeur };
+
+// { nom, fichiers }: the file shown, and those of its project, [{ nom, contenu }].
+export const projetOuvert = Facet.define(dernier);
+
+// The help (reference/aide.mjs), which has the API of the board: (state, { nom, de }) ->
+// { aide, proposition }, what to write instead of an unknown name (reference/aideDuNom.mjs).
+export const aideNom = Facet.define(dernier);

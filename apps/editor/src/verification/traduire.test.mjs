@@ -34,7 +34,6 @@ const CAS = [
   ['x = 1\n‹else›:\n    pass\n', 'orphelin', 'else'],
   ['x = 1\n‹return› x\n', 'horsFonction', 'return'],
   ['‹break›\n', 'horsBoucle', 'break'],
-  ['print(‹“›bonjour”)\n', 'guillemetCourbe', '“'],
   ["print('a' 3)\n", null],
   ['retrun x\n', null],
   ["print 'a'\n", null],
@@ -144,11 +143,6 @@ const CAS = [
   ['print(3 cm)\n', null],
   ['x = y = 1\nprint(x == 3 y == 4)\n', null],
 
-  // French quotes: MicroPython takes « for a letter, so it accepts the first one.
-  ['print(‹«›a»)\n', 'guillemetCourbe', '«'],
-  ['print(‹«› il fait beau »)\n', 'guillemetCourbe', '«'],
-  ["print('a', b»)\n", null],
-
   // Tabs mixed with spaces: a tab is 8 columns for MicroPython, 4 in the editor.
   ['while True:\n\tx = 1\n‹    ›y = 2\n', 'decalageInconnu', 'tabulation'],
   ['while True:\n    x = 1\n‹\t›y = 2\n', 'decalageInconnu', 'tabulation'],
@@ -228,11 +222,6 @@ for (const [marque, cause, detail] of CAS) {
   });
 }
 
-test('a curly quote below a string that never ends may be in a string', async () => {
-  const { ecriture } = await lire('"""Doc\ndef f():\n    """Dire “a”."""\n');
-  assert.notEqual(ecriture?.cause, 'guillemetCourbe');
-});
-
 // Each cut is a program being written.
 test('a correct program cut at any point: a known cause, inside the text', async () => {
   const texte = `"""Doc."""
@@ -253,7 +242,7 @@ while True:
     break
 `;
   assert.deepEqual(await lire(texte), { ecriture: null, noms: [] });
-  const jamais = ['fermeEnTrop', 'egal', 'blocVide', 'tropDecale', 'orphelin', 'guillemetCourbe'];
+  const jamais = ['fermeEnTrop', 'egal', 'blocVide', 'tropDecale', 'orphelin'];
   for (let n = 0; n < texte.length; n += 1) {
     const debut = texte.slice(0, n);
     const { ecriture } = await lire(debut);
@@ -289,6 +278,9 @@ const NOMS = [
   ['exec("x = 1")\nprint(x)\n', []],
   ['try:\n    tour\nexcept NameError:\n    tour = 0\n', []],
   ['try:\n    pass\nexcept NameError:\n    tour()\n', ['tour']],
+  // A type is not read.
+  ['def f(i2c: "I2C", n: Nombre = 3) -> "Bus":\n    x: Nombre = n\n', []],
+  ['def f(n: Nombre = trois):\n    pass\n', ['trois']],
   // What the compiler gives.
   ['@micropython.viper\ndef f(b: ptr8) -> uint:\n    return uint(b[0])\n', []],
   ['@micropython.asm_thumb\ndef f(r0):\n    label(LOOP)\n    add(r0, r2)\n', []],

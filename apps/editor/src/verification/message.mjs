@@ -1,10 +1,10 @@
-// The sentence for a mistake of diagnostic.mjs, or for an unknown name. Apart from
+// The sentence for a mistake of trancher.mjs, or for an unknown name. Apart from
 // extension.mjs, which loads after the page: the console needs it too.
 import { TEXTES } from '../textes/fr.mjs';
 
 const T = TEXTES.verification;
 
-// aide, proposition: see reference/nomsInconnus.mjs.
+// aide, proposition: see reference/aideDuNom.mjs.
 export const aideDe = ({ aide, proposition }) => T.nomAide[aide ?? 'seul'](proposition);
 
 export function messageDe(faute) {
