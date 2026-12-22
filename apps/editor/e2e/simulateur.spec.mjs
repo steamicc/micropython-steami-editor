@@ -1515,7 +1515,11 @@ test('a page that is not isolated: « Simulateur » says why, the board works', 
   await expect(page.locator('.avis')).toContainText(raison);
   await essayer(page);
   await expect(sortie(page)).toContainText('carte seule');
-  expect(demandes.filter((d) => d.startsWith('/simulateur/'))).toEqual([]);
+  // The checker of the editor loads and works there: only its two files are allowed.
+  const permis = ['/simulateur/micropython.mjs', '/simulateur/micropython.wasm'];
+  expect(demandes.filter((d) => d.startsWith('/simulateur/') && !permis.includes(d))).toEqual([]);
+  await remplir(page, "x = 1\nprint('a'\ny = 2\n");
+  await expect(bouton(page, TEXTES.verification.ligne(2))).toBeVisible(CHARGEMENT);
 });
 
 test.describe('the loading', () => {

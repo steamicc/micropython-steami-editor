@@ -307,17 +307,19 @@ test('a syntax error: the console gives the cause, and its button the line befor
   await expect(ligneRouge(page)).toContainText("print('a'");
 });
 
-test('a text changed since: the lines no longer match, the general advice stays', async ({
-  page,
-}) => {
+test('a click before the answer: the red line stays, and moves to the cause', async ({ page }) => {
+  let liberer;
+  const attente = new Promise((resolve) => (liberer = resolve));
+  await page.route('**/simulateur/micropython.wasm', async (route) => {
+    await attente;
+    await route.continue();
+  });
   await ouvrir(page, {}, { 'main.py': PARENTHESE });
-  // One line more above: MicroPython would say line 4, the board said 3.
-  await remplir(page, `a = 0\n${PARENTHESE}`);
   await tracer(page, ...SYNTAXE);
   await essayer(page);
-  await expect(encart(page)).toContainText(T.syntaxe.conseil);
-  // The checker has had time to answer: its own mark is there.
-  await expect(bouton(page, TEXTES.verification.ligne(3))).toBeVisible(CHARGEMENT);
-  await expect(encart(page)).toContainText(T.syntaxe.conseil);
-  await expect(voir(page, 'main.py', 3)).toBeVisible();
+  await voir(page, 'main.py', 3).click();
+  await expect(ligneRouge(page)).toHaveText('y = 2');
+  liberer();
+  await expect(voir(page, 'main.py', 2)).toBeVisible(CHARGEMENT);
+  await expect(ligneRouge(page)).toHaveText("print('a'");
 });

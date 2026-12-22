@@ -16,7 +16,7 @@ export function deplacer(faute, ancien, nouveau) {
       de: faute.de + decalage,
       a: faute.a + decalage,
       ligne: ligne.number,
-      ligneMoteur: faute.ligneMoteur && faute.ligneMoteur + lignes,
+      ligneMoteur: faute.ligneMoteur && Math.max(1, faute.ligneMoteur + lignes),
     };
   };
   const memeDebut = apres.startsWith(avant.slice(0, to)) ? placer(0, 0) : null;

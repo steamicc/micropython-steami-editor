@@ -338,11 +338,13 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
     () => explication && { ...explication, lien: lienOuvrable ? explication.lien : null },
     [explication, lienOuvrable],
   );
-  // The line asked for, marked until the error goes. Another jeton at each click:
+  // The line asked for, marked until the error goes, whatever line the cause gives it. Another jeton at each click:
   // the cursor goes back to the line, even if it is the same.
-  const [ligneVue, setLigneVue] = useState(null); // { lien, jeton }
+  const [ligneVue, setLigneVue] = useState(null); // { explication, jeton }
   const erreurVue =
-    lienOuvrable && ligneVue?.lien === lien ? { ...lien, jeton: ligneVue.jeton } : null;
+    lienOuvrable && ligneVue?.explication === explicationGenerale
+      ? { ...lien, jeton: ligneVue.jeton }
+      : null;
   const erreurExemple = lienExemple ? erreurVue : null;
   const erreurProjet = lienExemple ? null : erreurVue;
   // A Python error is explained in the console only: when one comes while
@@ -564,7 +566,7 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
   }
 
   function voirLigne(cible) {
-    setLigneVue((vue) => ({ lien: cible, jeton: (vue?.jeton ?? 0) + 1 }));
+    setLigneVue((vue) => ({ explication: explicationGenerale, jeton: (vue?.jeton ?? 0) + 1 }));
     if (lienExemple) {
       miseEnPage.rendreFocus('apercu');
       return;

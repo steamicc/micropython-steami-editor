@@ -25,3 +25,11 @@ test('its line changed, or changes on both sides: null', () => {
   ])
     assert.equal(dans(nouveau), null, nouveau);
 });
+
+// MicroPython counts from line 1: lines removed above never take it lower.
+test('the line of MicroPython stays at 1 at least', () => {
+  const faute = { ...FAUTE, ligne: 3, ligneMoteur: 2, de: 9, a: 10 };
+  const r = deplacer(faute, texte(`a\nb\n${"print('a'"}\ny = 2`), texte("print('a'\ny = 2"));
+  assert.equal(r.ligne, 1);
+  assert.equal(r.ligneMoteur, 1);
+});
