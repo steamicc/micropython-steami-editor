@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { erreurExpliquee, expliquer } from './explications.mjs';
+import { erreurExpliquee, expliquer, preciser } from './explications.mjs';
 
 // The messages are those of MicroPython (MP_ERROR_TEXT in py/), as the stm32 port
 // gives them: MICROPY_ERROR_REPORTING_NORMAL (py/mpconfig.h).
@@ -261,4 +261,41 @@ test('a function that is not simulated asks for the board, not for a correction'
   const zero =
     'Traceback (most recent call last):\n  File "main.py", line 2, in <module>\nZeroDivisionError: divide by zero\n';
   assert.deepEqual(lire(zero), lire(zero, false));
+});
+
+// The cause found by the checker replaces the general advice, for the same line.
+const FAUTE = { cause: 'ouvert', detail: '(', de: 0, a: 1, ligne: 2, ligneMoteur: 3 };
+const EXPLICATION = {
+  titre: 'T',
+  conseil: 'C',
+  type: 'SyntaxError',
+  lien: { projet: 'p1', fichier: 'main.py', ligne: 3 },
+};
+
+test('preciser: the cause and its line replace the advice and the line', () => {
+  assert.deepEqual(preciser(EXPLICATION, FAUTE), {
+    ...EXPLICATION,
+    conseil: 'Cette parenthèse n’est jamais fermée.',
+    lien: { projet: 'p1', fichier: 'main.py', ligne: 2 },
+  });
+  const decalage = { ...EXPLICATION, type: 'IndentationError' };
+  assert.equal(preciser(decalage, FAUTE).conseil, 'Cette parenthèse n’est jamais fermée.');
+});
+
+test('preciser: not for another line of MicroPython, another type, no link, no mistake', () => {
+  const pas = (explication, faute) => assert.equal(preciser(explication, faute), explication);
+  pas(EXPLICATION, { ...FAUTE, ligneMoteur: 4 });
+  pas({ ...EXPLICATION, type: 'NameError' }, FAUTE);
+  pas({ ...EXPLICATION, lien: null }, FAUTE);
+  pas(EXPLICATION, null);
+  // No cause sure: the list of things to check says more.
+  pas(EXPLICATION, { ...FAUTE, cause: 'autre', detail: null });
+});
+
+test('erreurExpliquee gives the type', () => {
+  const r = erreurExpliquee({
+    traceback: TRACE('"<stdin>", line 3, in <module>', 'SyntaxError: invalid syntax'),
+    lancement: essai,
+  });
+  assert.equal(r.type, 'SyntaxError');
 });

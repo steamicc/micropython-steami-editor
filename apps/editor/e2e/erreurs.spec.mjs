@@ -19,6 +19,7 @@ const trace = (cadres, erreur) =>
   `Traceback (most recent call last):\n${cadres.map((c) => `  File ${c}\n`).join('')}${erreur}\n`;
 const tracer = (page, ...args) => page.evaluate((t) => window.__carte.tracer(t), trace(...args));
 
+const PARENTHESE = "x = 1\nprint('a'\ny = 2\nz = 3\n";
 const PRINCIPAL = 'import capteurs\n\nx = 1\nprint(x)\ncapteurs.lire()\necran2.show()\n';
 const CAPTEURS = 'SEUIL = 3\n\ndef lire():\n    return 1 / 0\n';
 const NOM_INCONNU = [['"<stdin>", line 6, in <module>'], "NameError: name 'ecran2' isn't defined"];
@@ -286,3 +287,39 @@ for (const [width, height] of [
     });
   }
 }
+
+// The real engine answers: its load takes a while on a loaded machine.
+const CHARGEMENT = { timeout: 20_000 };
+const SYNTAXE = [['"<stdin>", line 3, in <module>'], 'SyntaxError: invalid syntax'];
+
+test('a syntax error: the console gives the cause, and its button the line before', async ({
+  page,
+}) => {
+  await ouvrir(page, {}, { 'main.py': PARENTHESE });
+  await tracer(page, ...SYNTAXE);
+  await essayer(page);
+  await expect(encart(page)).toContainText(T.syntaxe.titre);
+  await expect(encart(page)).toContainText(TEXTES.verification.ouvert('('), CHARGEMENT);
+  await expect(encart(page)).not.toContainText(T.syntaxe.conseil);
+  await expect(voir(page, 'main.py', 2)).toBeVisible();
+  await expect(voir(page, 'main.py', 3)).toHaveCount(0);
+  await voir(page, 'main.py', 2).click();
+  await expect(ligneRouge(page)).toContainText("print('a'");
+});
+
+test('a click before the answer: the red line stays, and moves to the cause', async ({ page }) => {
+  let liberer;
+  const attente = new Promise((resolve) => (liberer = resolve));
+  await page.route('**/simulateur/micropython.wasm', async (route) => {
+    await attente;
+    await route.continue();
+  });
+  await ouvrir(page, {}, { 'main.py': PARENTHESE });
+  await tracer(page, ...SYNTAXE);
+  await essayer(page);
+  await voir(page, 'main.py', 3).click();
+  await expect(ligneRouge(page)).toHaveText('y = 2');
+  liberer();
+  await expect(voir(page, 'main.py', 2)).toBeVisible(CHARGEMENT);
+  await expect(ligneRouge(page)).toHaveText("print('a'");
+});

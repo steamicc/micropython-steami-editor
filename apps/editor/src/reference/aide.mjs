@@ -22,8 +22,15 @@ import {
   hoverTooltip,
   keymap,
   showTooltip,
-  tooltips,
 } from '@codemirror/view';
+import {
+  ECART,
+  bulleOuverte,
+  choixOuvert,
+  element,
+  placeDesBulles,
+  placerBulles,
+} from '../code/bulles.mjs';
 import { TEXTES } from '../textes/fr.mjs';
 import { completer, dejaEcrit, insertion } from './completion.mjs';
 import { apiDuProjet } from './fichiers.mjs';
@@ -38,39 +45,15 @@ import USAGES from './usages.json';
 export { apiValide } from './modele.mjs';
 
 const ATTENTE_SURVOL_MS = 300;
-const MARGE = 4;
-const ECART = { x: 0, y: 4 };
 
-function element(balise, classe, ...contenu) {
-  const el = document.createElement(balise);
-  if (classe) el.className = classe;
-  el.append(...contenu);
-  return el;
-}
-
-// The bubbles are out of the panels, which would cut them (on iOS, CodeMirror does
-// not use position: fixed). One place for the page, with what is said of them.
-function creerPlace() {
+// What is said of the bubbles to a screen reader.
+function creerAnnonce() {
   const annonce = element('div', 'bulles-annonce');
   annonce.setAttribute('aria-live', 'polite');
-  const place = element('div', '', annonce);
-  place.id = 'bulles-code';
-  document.body.append(place);
+  placeDesBulles().prepend(annonce);
   // The bold of the current parameter: now, not while typing.
   document.fonts.load("500 13px 'JetBrains Mono'").catch(() => {});
-  return { place, annonce };
-}
-
-// Not over the tabs above the code, nor under the keyboard of a tablet.
-function espace(view) {
-  const { clientWidth, clientHeight } = document.documentElement;
-  const visible = window.visualViewport;
-  return {
-    top: Math.max(0, view.dom.getBoundingClientRect().top),
-    left: MARGE,
-    right: clientWidth - MARGE,
-    bottom: Math.min(clientHeight, visible ? visible.offsetTop + visible.height : Infinity) - MARGE,
-  };
+  return annonce;
 }
 
 // The API as this code sees it: a file of the project hides the module of its name.
@@ -313,10 +296,14 @@ const survoler = (aideMontree) =>
 
 export function creerAide(lue) {
   const api = completerApi(lue);
-  const { place, annonce } = creerPlace();
-  const { champ, fermer } = parametres(annonce);
+  const { champ, fermer } = parametres(creerAnnonce());
   const aideMontree = (view) => view.hasFocus && Boolean(view.state.field(champ, false)?.bulle);
-  const survol = [tooltips({ parent: place, tooltipSpace: espace }), survoler(aideMontree)];
+  const cartes = survoler(aideMontree);
+  const ouverte = (etat) =>
+    listeOuverte(etat) ||
+    Boolean(etat.field(champ, false)?.bulle) ||
+    etat.field(cartes.active, false)?.length > 0;
+  const survol = [placerBulles(), cartes, bulleOuverte.of(ouverte), choixOuvert.of(listeOuverte)];
   const touches = completionKeymap
     .filter((t) => !['Enter', 'Escape'].includes(t.key))
     .map((t) => (/^(Arrow|Page)/.test(t.key) ? deplacer(t) : t));

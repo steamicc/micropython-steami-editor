@@ -221,6 +221,7 @@ export function Apercu({
               surModification={() => {}}
               idAide="apercu-aide"
               onVoirReference={onVoirReference}
+              verifiee={false}
             />
           </div>
         </>

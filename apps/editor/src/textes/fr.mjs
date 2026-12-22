@@ -976,6 +976,48 @@ export const TEXTES = {
   // What CodeMirror says in English (EditorState.phrases).
   codePhrases: { Completions: 'Propositions' },
 
+  // The mistakes shown while typing (src/verification/message.mjs), by cause.
+  verification: {
+    ligne: (n) => `Erreur ligne ${n}`,
+    annonce: (n, message) => `Erreur ligne ${n} : ${message}`,
+    deuxPoints: () => 'Il manque : à la fin de cette ligne.',
+    ouvert: (s) =>
+      ({
+        '(': 'Cette parenthèse n’est jamais fermée.',
+        '[': 'Ce crochet n’est jamais fermé.',
+        '{': 'Cette accolade n’est jamais fermée.',
+      })[s],
+    fermeEnTrop: (s) =>
+      ({
+        ')': 'Cette parenthèse ferme sans avoir été ouverte.',
+        ']': 'Ce crochet ferme sans avoir été ouvert.',
+        '}': 'Cette accolade ferme sans avoir été ouverte.',
+      })[s],
+    guillemet: () => 'Ce texte n’a pas de guillemet à la fin.',
+    egal: () => 'Pour comparer, écrire == (deux signes égal).',
+    blocVide: () =>
+      'Décaler cette ligne de quatre espaces : elle suit une ligne qui finit par deux-points.',
+    blocVideFin: () =>
+      'Il manque la suite : au moins une ligne décalée de quatre espaces sous celle-ci.',
+    blocVideFinCommentaire: () =>
+      'Il manque la suite : au moins une ligne décalée de quatre espaces sous celle-ci. Un commentaire ne compte pas.',
+    trySeul: () => 'Ce try n’a pas de except au même décalage.',
+    tropDecale: () => 'Cette ligne est trop décalée : l’aligner avec la ligne d’avant.',
+    tropDecaleDebut: () =>
+      'Cette ligne est trop décalée : la première ligne commence au bord, sans espace.',
+    decalageInconnu: () => 'Ce décalage ne correspond à aucun bloc au-dessus.',
+    tabulation: () =>
+      'Des tabulations et des espaces sont mélangés au début des lignes : remplacer chaque tabulation par quatre espaces.',
+    orphelin: (mot) =>
+      `Ce ${mot} ne suit aucun ${mot === 'except' || mot === 'finally' ? 'try' : 'if'} au même décalage.`,
+    horsFonction: (mot) => `${mot} ne sert que dans une fonction (def).`,
+    horsFonctionAsync: (mot) => `${mot} ne sert que dans une fonction async def.`,
+    horsBoucle: (mot) => `${mot} ne sert que dans une boucle (for ou while).`,
+    guillemetCourbe: () => 'Remplacer ce guillemet par \' ou ".',
+    virgule: () => 'Il manque peut-être une virgule ici.',
+    autre: () => 'Erreur d’écriture sur cette ligne ou tout près.',
+  },
+
   // The « Référence » tab (src/reference/).
   referenceChercher: 'Que doit faire la carte ?',
   referenceIndication: 'allumer, distance, titre…',

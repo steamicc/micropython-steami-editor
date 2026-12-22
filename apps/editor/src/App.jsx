@@ -38,6 +38,7 @@ import { avisCopie, projetApercu, refusEssai } from './exemples/apercu.mjs';
 import { PanneauExemples } from './exemples/PanneauExemples.jsx';
 import { useExemples } from './exemples/useExemples.js';
 import { erreurExpliquee } from './erreurs/explications.mjs';
+import { texteDuLien, usePrecision } from './erreurs/usePrecision.js';
 import { conseilDejaVu, marquerConseilVu } from './projet/conseil.mjs';
 import { useOuverture } from './partage/useOuverture.js';
 import { FICHIER_PRINCIPAL, estPython } from './projet/projet.mjs';
@@ -319,9 +320,14 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
   // its project, or its example, is on screen, with the file: it may have changed since
   // the run.
   const { simulee, traceback, traceConsole, lancement } = sortieVue;
-  const explication = useMemo(
+  const explicationGenerale = useMemo(
     () => erreurExpliquee({ traceback, traceConsole, lancement, simulee }),
     [traceback, traceConsole, lancement, simulee],
+  );
+  // A syntax error gets the cause that the editor shows, once the checker has answered.
+  const explication = usePrecision(
+    explicationGenerale,
+    texteDuLien(explicationGenerale?.lien, exempleVu, projet),
   );
   const lien = explication?.lien;
   const montreDe = (vu) =>
@@ -332,11 +338,13 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
     () => explication && { ...explication, lien: lienOuvrable ? explication.lien : null },
     [explication, lienOuvrable],
   );
-  // The line asked for, marked until the error goes. Another jeton at each click:
-  // the cursor goes back to the line, even if it is the same.
-  const [ligneVue, setLigneVue] = useState(null); // { lien, jeton }
+  // The line asked for, marked until the error goes, whatever line the cause gives it.
+  // Another jeton at each click: the cursor goes back to the line, even if it is the same.
+  const [ligneVue, setLigneVue] = useState(null); // { explication, jeton }
   const erreurVue =
-    lienOuvrable && ligneVue?.lien === lien ? { ...lien, jeton: ligneVue.jeton } : null;
+    lienOuvrable && ligneVue?.explication === explicationGenerale
+      ? { ...lien, jeton: ligneVue.jeton }
+      : null;
   const erreurExemple = lienExemple ? erreurVue : null;
   const erreurProjet = lienExemple ? null : erreurVue;
   // A Python error is explained in the console only: when one comes while
@@ -558,7 +566,7 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
   }
 
   function voirLigne(cible) {
-    setLigneVue((vue) => ({ lien: cible, jeton: (vue?.jeton ?? 0) + 1 }));
+    setLigneVue((vue) => ({ explication: explicationGenerale, jeton: (vue?.jeton ?? 0) + 1 }));
     if (lienExemple) {
       miseEnPage.rendreFocus('apercu');
       return;
