@@ -1,6 +1,8 @@
 // Scenarios of the Mouvement examples: the board is tilted, shaken and dropped from the panel.
-// The sound is silent in the simulator: its message shows that the program reached tone().
-const SON = 'Le son n’est pas encore simulé';
+// The page is muted: its message shows that the program reached tone().
+import { TEXTES } from '../src/textes/fr.mjs';
+
+const SON = TEXTES.simulateurSonCoupe;
 
 export default {
   'mouvement/chute': [

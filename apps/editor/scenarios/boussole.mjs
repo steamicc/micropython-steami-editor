@@ -1,7 +1,9 @@
 // Scenarios of the examples of the compass (LIS2MDL): the pupil turns the board from the panel
 // (regler cap, 0 when the top of the screen points north), brings a magnet near it (regler
 // aimant), or turns it in every direction for a calibration (declencher tourner, 25 s).
-const SON = 'Le son n’est pas encore simulé';
+import { TEXTES } from '../src/textes/fr.mjs';
+
+const SON = TEXTES.simulateurSonCoupe;
 
 export default {
   'boussole/cap': [

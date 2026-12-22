@@ -1131,7 +1131,9 @@ export const TEXTES = {
     conseil: 'Le programme est juste, mais il lui faut une vraie carte.',
     brancher: 'Brancher la carte, puis l’essayer dessus.',
   },
-  simulateurSansSon: 'Le son n’est pas encore simulé',
+  // Once a run, when the buzzer sounds while the page is muted.
+  simulateurSonCoupe:
+    'Le buzzer joue, mais le son du simulateur est coupé : pour l’entendre, cliquer sur « Activer le son » dans le panneau Simulateur.',
   // Once, before the output of a program with @micropython.native or viper.
   simulateurCodeMachine:
     'Simulateur : les fonctions @micropython.native et @micropython.viper tournent ici en Python ordinaire, leurs durées ne sont pas celles de la carte.',
@@ -1155,6 +1157,10 @@ export const TEXTES = {
     carte: { nom: 'Carte', bulle: 'Lancer le programme sur la carte' },
   },
   essayerSimulateurTitre: 'Lancer le programme dans le simulateur, sans carte',
+
+  // The sound of the buzzer, in the header of the simulator.
+  simulateurActiverSon: 'Activer le son',
+  simulateurCouperSon: 'Couper le son',
 
   // The simulated board (src/simulateur/CarteSimulee.jsx).
   simulateurCarte: 'Carte STeaMi simulée',

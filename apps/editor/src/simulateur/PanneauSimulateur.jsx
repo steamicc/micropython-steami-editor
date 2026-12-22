@@ -1,4 +1,7 @@
-import { useLayoutEffect, useRef } from 'react';
+import { useContext, useLayoutEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
+import { OutilsOnglet } from '../disposition/PanneauBas.jsx';
+import { BoutonIcone } from '../interface/Icone.jsx';
 import { TEXTES } from '../textes/fr.mjs';
 import { CarteSimulee } from './CarteSimulee.jsx';
 import { MessagesSimulateur } from './MessagesSimulateur.jsx';
@@ -17,6 +20,18 @@ function useMilieu() {
     return () => observateur.disconnect();
   }, []);
   return vue;
+}
+
+// The sound of the buzzer, muted at each opening of the page.
+function BoutonSon({ simulateur }) {
+  const { sonActif } = simulateur;
+  return (
+    <BoutonIcone
+      icone={sonActif ? 'son' : 'sonCoupe'}
+      nom={sonActif ? TEXTES.simulateurCouperSon : TEXTES.simulateurActiverSon}
+      onClick={sonActif ? simulateur.couperSon : simulateur.activerSon}
+    />
+  );
 }
 
 // The simulated board and the settings of its sensors: on the right of the code, or a tab
@@ -44,16 +59,24 @@ export function PanneauSimulateur({
   arret = null,
 }) {
   const vue = useMilieu();
+  const outils = useContext(OutilsOnglet);
   const { probleme } = simulateur;
   // Not the failure of a loading, told under the code: the next run tries again.
   const absent = probleme && probleme.cause !== 'chargement' ? probleme.message : null;
+  const boutonSon = !absent && (
+    <div className="simu-outils">
+      <BoutonSon simulateur={simulateur} />
+    </div>
+  );
   return (
     <section className="simulateur" aria-label={TEXTES.ongletSimulateur}>
       {!enBas && (
         <div className="simu-titre">
           <h2>{TEXTES.ongletSimulateur}</h2>
+          {boutonSon}
         </div>
       )}
+      {enBas && outils && createPortal(boutonSon, outils)}
       <div className={`simu-corps ${enBas ? 'simu-corps-bas' : ''}`}>
         <div className="simu-vue" ref={vue}>
           <CarteSimulee

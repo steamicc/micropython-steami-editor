@@ -40,8 +40,8 @@ function obtenir(isolation) {
     ouvrirCanal,
     extensions: { lireSite: lireExtensionDuSite, gardees: creerGardees() },
   });
-  // The other tabs hear at once that its board is gone.
-  window.addEventListener('pagehide', simulateur.fermerAir, { once: true });
+  // Silence, and the other tabs hear at once that its board is gone.
+  window.addEventListener('pagehide', simulateur.fermer, { once: true });
   return simulateur;
 }
 

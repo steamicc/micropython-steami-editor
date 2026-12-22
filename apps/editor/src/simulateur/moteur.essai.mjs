@@ -3,7 +3,7 @@ import test, { after } from 'node:test';
 import { arreterTout, lancer, lancerDansWorker } from './banc.mjs';
 import { PALETTE } from './palette.mjs';
 import { TEXTES } from '../textes/fr.mjs';
-import { PHRASE_SON, messageNonSimule } from './nonSimules.mjs';
+import { messageNonSimule } from './nonSimules.mjs';
 
 after(arreterTout);
 
@@ -462,9 +462,13 @@ suite
   );
 });
 
-test('tone is silent, returns at once, and says it once per run', async () => {
+test('muted, tone() returns at once, and how to hear it is said once per run', async () => {
   const programme = `from steami import tone, no_tone
 from time import ticks_ms, ticks_diff
+no_tone()
+tone(0)
+tone(30000, 5)
+print('rien', end='')
 t = ticks_ms()
 tone(440, 2000)
 tone(880)
@@ -473,8 +477,144 @@ print(ticks_diff(ticks_ms(), t) < 1000)
 `;
   for (let i = 0; i < 2; i++) {
     const { texte } = await lancer(programme);
-    assert.deepEqual(lignes(texte), [PHRASE_SON, 'True']);
+    assert.deepEqual(lignes(texte), ['rien', TEXTES.simulateurSonCoupe, 'True']);
   }
+});
+
+// The notes of a program that the page hears: [hz, start in ms from the first one, length].
+async function notesDe(programme, sortie = /^$/) {
+  let recu;
+  const { texte, page } = await lancer(programme, {
+    preparer: (p) => {
+      recu = p;
+      p.ecouter(true);
+    },
+  });
+  assert.match(texte, sortie);
+  assert.equal(page, recu);
+  const notes = page.lireNotes();
+  return notes
+    .map(({ debut, hz, fin }, i) => [
+      Math.round(hz),
+      debut - notes[0].debut,
+      Math.min(fin, notes[i + 1]?.debut ?? Infinity) - debut,
+    ])
+    .filter(([hz]) => hz > 0);
+}
+// Within ms: the program is not alone on the machine.
+function verifierNotes(notes, attendues, ms = 8) {
+  assert.deepEqual(
+    notes.map(([hz]) => hz),
+    attendues.map(([hz]) => hz),
+  );
+  notes.forEach(([, ...temps], i) => {
+    temps.forEach((t, j) => {
+      const attendu = attendues[i][j + 1];
+      assert.ok(Math.abs(t - attendu) <= ms, `note ${i}: ${temps} instead of ${attendues[i]}`);
+    });
+  });
+}
+
+test('a melody of short notes keeps its frequencies and its rhythm', async () => {
+  const notes = await notesDe(`from steami import tone
+from time import sleep_ms, ticks_ms, ticks_add, ticks_diff
+t = ticks_ms()
+for i, f in enumerate((262, 262, 330, 392, 392)):
+    sleep_ms(max(0, ticks_diff(ticks_add(t, 30 * i), ticks_ms())))
+    tone(f, 20)
+sleep_ms(30)
+`);
+  verifierNotes(notes, [
+    [262, 0, 20],
+    [262, 30, 20],
+    [330, 60, 20],
+    [392, 90, 20],
+    [392, 120, 20],
+  ]);
+});
+
+test('tone() lasts until no_tone(), the next note or the end of the program', async () => {
+  const notes = await notesDe(`from steami import tone, no_tone
+from time import sleep_ms
+tone(440)
+tone(440)
+sleep_ms(40)
+no_tone()
+no_tone()
+sleep_ms(40)
+tone(500.5, 1000)
+sleep_ms(40)
+tone(600)
+sleep_ms(40)
+`);
+  verifierNotes(
+    notes,
+    [
+      [440, 0, 40],
+      [501, 80, 40],
+      [600, 120, 40],
+    ],
+    15,
+  );
+});
+
+test('after the program, a note that has an end plays up to it, but after an error or a reset', async () => {
+  const debut = 'from steami import tone\ntone(440, 500)\n';
+  verifierNotes(await notesDe(debut), [[440, 0, 500]]);
+  verifierNotes(await notesDe(`${debut}raise SystemExit\n`), [[440, 0, 500]]);
+  verifierNotes(await notesDe('from steami import tone\ntone(440)\n'), [[440, 0, 0]], 15);
+  verifierNotes(await notesDe(`${debut}import machine\nmachine.reset()\n`), [[440, 0, 0]], 15);
+  verifierNotes(await notesDe(`${debut}1 / 0\n`, /ZeroDivisionError/), [[440, 0, 0]], 15);
+});
+
+test('SPEAKER is heard without tone(): pyb.Timer, machine.PWM', async () => {
+  const notes = await notesDe(`from pyb import Pin, Timer
+from machine import PWM
+import machine
+from time import sleep_ms
+t = Timer(1, freq=440)
+c = t.channel(4, Timer.PWM, pin=Pin('SPEAKER'), pulse_width_percent=50)
+sleep_ms(40)
+c.pulse_width_percent(0)
+sleep_ms(40)
+t.freq(880)
+c.pulse_width_percent(50)
+sleep_ms(40)
+t.deinit()
+sleep_ms(40)
+p = PWM(machine.Pin('SPEAKER'), freq=1000, duty_u16=32768)
+sleep_ms(40)
+p.duty_u16(0)
+sleep_ms(40)
+p.duty_u16(10000)
+sleep_ms(40)
+machine.Pin('SPEAKER', machine.Pin.OUT)
+sleep_ms(40)
+`);
+  verifierNotes(
+    notes,
+    [
+      [440, 0, 40],
+      [880, 80, 40],
+      [1000, 160, 40],
+      [1000, 240, 40],
+    ],
+    15,
+  );
+});
+
+test('notes played by a timer keep its rhythm', async () => {
+  const notes = await notesDe(`from machine import Timer
+from steami import tone
+from time import sleep_ms
+Timer(-1, period=50, callback=lambda t: tone(700, 20))
+for _ in range(23):
+    sleep_ms(10)
+`);
+  verifierNotes(
+    notes,
+    [0, 1, 2, 3].map((i) => [700, 50 * i, 20]),
+  );
 });
 
 test('the files of a project are found, and an error names them', async () => {

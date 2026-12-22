@@ -2,6 +2,7 @@
 // of the panel (son, frequenceSon), the buzzer and a clap, as steami and im34dt05 read them.
 import assert from 'node:assert/strict';
 import test, { after } from 'node:test';
+import { TEXTES } from '../textes/fr.mjs';
 import { arreterTout, lancerDansWorker } from './banc.mjs';
 
 after(arreterTout);
@@ -20,7 +21,7 @@ async function jouer(programme, gestes) {
         const lignes = banc.texte
           .split('pret\n')[1]
           .split('\n')
-          .filter((l) => !l.startsWith('[STeaMi]'));
+          .filter((l) => l !== TEXTES.simulateurSonCoupe);
         if (lignes.length - 1 > vues) resoudre(lignes[vues]);
         else if (Date.now() - debut > 5000) rejeter(new Error(banc.texte));
         else setTimeout(regarder, 10);
@@ -70,7 +71,6 @@ test('the level and the frequency of the panel, as Microphone reads them', async
 
 test('the microphone hears the buzzer of the board', async () => {
   const programme = boucle(
-    // no_tone() says once, before pret, that the sound is silent.
     'from steami import Microphone, tone, no_tone\nm = Microphone()\nm.begin()\nm.set_window(20)\nno_tone()',
     "m.frequency(), '%.1f' % m.read()",
   ).replace(

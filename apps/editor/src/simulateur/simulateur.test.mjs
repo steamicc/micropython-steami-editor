@@ -4,7 +4,7 @@ import test from 'node:test';
 import { creerJournal } from '../carte/journal.mjs';
 import { creerCourbes } from '../courbes/donnees.mjs';
 import { TEXTES } from '../textes/fr.mjs';
-import { LIMITE_NON_AFFICHE, coteMoteur } from './memoire.mjs';
+import { LIMITE_NON_AFFICHE, coteMoteur, horlogeCommune } from './memoire.mjs';
 import { creerPair } from './pair.mjs';
 import { creerSimulateur } from './simulateur.mjs';
 import { coteCarte } from './stockage.mjs';
@@ -718,8 +718,8 @@ test('the radio: what the program advertises reaches the other tabs, with their 
   assert.equal(a.simulateur.radio, true); // until the next program
   a.demarrer().moteur.demarrer();
   assert.equal(a.simulateur.radio, false);
-  b.simulateur.fermerAir();
-  b.simulateur.fermerAir();
+  b.simulateur.fermer();
+  b.simulateur.fermer();
 });
 
 test('the radio: the messages of a connection go to the other tab, which shows it', () => {
@@ -758,7 +758,7 @@ test('without a channel, the radio is alone', () => {
   b.worker.envoyer('annonce', { etat: { depuis: 1, intervalle: 100, adv: new Uint8Array(0) } });
   assert.deepEqual(b.simulateur.voisins, []);
   b.simulateur.reglerDistance('c0:00:00:00:00:01', 2);
-  b.simulateur.fermerAir();
+  b.simulateur.fermer();
 });
 
 test('a device added is a neighbour of the board, and of the other tabs', async () => {
@@ -793,7 +793,7 @@ test('a device added is a neighbour of the board, and of the other tabs', async 
   a.simulateur.retirerAppareil(cle);
   for (const x of [a, b]) assert.deepEqual(x.simulateur.voisins, []);
   await a.simulateur.extensions.ajouterDuSite('x');
-  a.simulateur.fermerAir();
+  a.simulateur.fermer();
   assert.deepEqual(b.simulateur.voisins, []);
 });
 
@@ -801,4 +801,84 @@ test('without a channel, no device', () => {
   const b = banc();
   assert.deepEqual(b.simulateur.appareils, []);
   assert.equal(b.simulateur.extensions, null);
+});
+
+// The least of an AudioContext: the gains asked for.
+class FauxContexte extends EventTarget {
+  state = 'running';
+  currentTime = 0;
+  gains = [];
+  #parametre = (appels) => ({
+    cancelScheduledValues() {},
+    setValueAtTime() {},
+    setTargetAtTime: (valeur) => appels.push(valeur),
+  });
+  createOscillator = () => ({
+    frequency: this.#parametre([]),
+    connect: (noeud) => noeud,
+    start() {},
+  });
+  createGain = () => ({ gain: this.#parametre(this.gains), connect: (noeud) => noeud });
+  resume = async () => {};
+  close = async () => (this.state = 'closed');
+}
+
+test('the sound: muted, then asked for, kept by the next programs, silent when stopped', () => {
+  const contextes = [];
+  const b = banc({ creerContexte: () => contextes[contextes.push(new FauxContexte()) - 1] });
+  const { simulateur } = b;
+  const jouer = () => {
+    if (b.worker.moteur.noter(horlogeCommune(), 440, Infinity)) b.worker.envoyer('son');
+  };
+  b.demarrer();
+  jouer();
+  assert.equal(simulateur.sonActif, false);
+  assert.equal(contextes.length, 0);
+  const { version } = simulateur;
+  simulateur.activerSon();
+  assert.equal(simulateur.sonActif, true);
+  assert.ok(simulateur.version > version);
+  assert.equal(b.worker.moteur.ecoute(), true);
+  const [{ gains }] = contextes;
+  assert.ok(gains.at(-1) > 0, 'the note that sounds');
+  simulateur.arreter();
+  assert.equal(gains.at(-1), 0);
+  b.demarrer();
+  assert.equal(b.worker.moteur.ecoute(), true);
+  jouer();
+  assert.ok(gains.at(-1) > 0);
+  b.worker.casser('error', 'x');
+  assert.equal(gains.at(-1), 0);
+  b.demarrer();
+  jouer();
+  assert.ok(gains.at(-1) > 0);
+  b.demarrer('b');
+  assert.equal(gains.at(-1), 0, 'another program takes its place');
+  jouer();
+  simulateur.fermer();
+  assert.equal(gains.at(-1), 0);
+  assert.equal(contextes[0].state, 'closed');
+  assert.equal(simulateur.sonActif, false);
+  assert.equal(contextes.length, 1);
+});
+
+test('a note that outlasts its program goes on, until the next run', () => {
+  const contexte = new FauxContexte();
+  const b = banc({ creerContexte: () => contexte });
+  b.demarrer();
+  b.simulateur.activerSon();
+  b.worker.moteur.noter(horlogeCommune(), 440, horlogeCommune() + 500);
+  b.worker.envoyer('son');
+  const { length } = contexte.gains;
+  assert.ok(contexte.gains.at(-2) > 0, 'its start, then its end');
+  b.worker.envoyer('fin', { raison: 'normale' });
+  assert.equal(contexte.gains.length, length);
+  b.demarrer();
+  assert.deepEqual(contexte.gains.slice(length), [0]);
+});
+
+test('without isolation, the sound cannot be turned on', () => {
+  const b = banc({ isolation: 'cadre', creerContexte: () => assert.fail('a context') });
+  b.simulateur.activerSon();
+  assert.equal(b.simulateur.sonActif, false);
 });

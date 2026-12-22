@@ -1,8 +1,10 @@
 // Scenarios of the examples of the time-of-flight sensor (VL53L1X): the pupil moves a hand in
 // front of the board from the panel (regler distance, in mm; 2000, the end of the cursor:
-// nothing in front). The sound is silent in the simulator: its message shows that the
-// program reached tone().
-const SON = 'Le son n’est pas encore simulé';
+// nothing in front). The page is muted: its message shows that the program reached
+// tone().
+import { TEXTES } from '../src/textes/fr.mjs';
+
+const SON = TEXTES.simulateurSonCoupe;
 const RIEN = 2000;
 
 export default {
@@ -26,12 +28,11 @@ export default {
     { regler: { distance: 200 } },
     { ecran: 'change' },
   ],
-  // no_tone() at the start already says that the sound is silent.
   'vl53l1x/parking-sensor': [
-    { texte: SON },
     { texte: 'VL53L1X : radar de recul' },
     { texte: 'Distance : 500 mm' },
     { regler: { distance: 100 } },
+    { texte: SON },
     { texte: 'Distance : 100 mm' },
     // Nothing in front: the driver gives 0.
     { regler: { distance: RIEN } },
@@ -39,9 +40,9 @@ export default {
   ],
   'vl53l1x/proximity-alert': [
     { texte: 'Distance : 500 mm' },
-    { texte: SON },
     { regler: { distance: 100 } },
     { texte: 'Distance : 100 mm' },
+    { texte: SON },
     { regler: { distance: RIEN } },
     { texte: 'Distance : -1 mm' },
   ],

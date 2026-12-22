@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { NB_VOISINS, TAILLE_LIENS, coteMoteur, creerMemoire } from './memoire.mjs';
+import { NB_VOISINS, PLACES_NOTES, TAILLE_LIENS, coteMoteur, creerMemoire } from './memoire.mjs';
 
 const ligne = (valeur) => new Uint8Array(120).fill(valeur);
 
@@ -442,4 +442,49 @@ test('a program does not get the messages for the one before', () => {
   const suivant = coteMoteur(page.tampon);
   page.deposerTout();
   assert.deepEqual(suivant.messages(), []);
+});
+
+test('the notes of the buzzer go to the page in their order, which is told once', () => {
+  const page = creerMemoire();
+  const moteur = coteMoteur(page.tampon);
+  assert.deepEqual(page.lireNotes(), []);
+  assert.equal(moteur.noter(10, 440, 30), true);
+  assert.equal(moteur.noter(40, 440.5, Infinity), false, 'already told');
+  assert.deepEqual(page.lireNotes(), [
+    { debut: 10, hz: 440, fin: 30 },
+    { debut: 40, hz: 440.5, fin: Infinity },
+  ]);
+  assert.deepEqual(page.lireNotes(), []);
+  // More than the queue, over several readings.
+  for (let i = 0; i < 3 * PLACES_NOTES; i++) {
+    assert.equal(moteur.noter(i, i, i), true);
+    assert.deepEqual(page.lireNotes(), [{ debut: i, hz: i, fin: i }]);
+  }
+  // The next engine starts with an empty one.
+  moteur.noter(1, 1, 1);
+  page.renouveler();
+  assert.deepEqual(page.lireNotes(), []);
+  assert.equal(coteMoteur(page.tampon).noter(2, 2, 2), true);
+  assert.equal(page.lireNotes().length, 1);
+});
+
+test('too many notes: the last ones stay, and the engine never waits', () => {
+  const page = creerMemoire();
+  const moteur = coteMoteur(page.tampon);
+  const n = 2 * PLACES_NOTES + 5;
+  for (let i = 0; i < n; i++) moteur.noter(i, i, i);
+  const notes = page.lireNotes();
+  assert.ok(notes.length >= PLACES_NOTES - 1 && notes.length <= PLACES_NOTES);
+  notes.forEach(({ hz }, i) => assert.equal(hz, n - notes.length + i));
+});
+
+test('the page is muted at first; its choice stays for the next engines', () => {
+  const page = creerMemoire();
+  assert.equal(coteMoteur(page.tampon).ecoute(), false);
+  page.ecouter(true);
+  coteMoteur(page.tampon).demarrer();
+  page.renouveler();
+  assert.equal(coteMoteur(page.tampon).ecoute(), true);
+  page.ecouter(false);
+  assert.equal(coteMoteur(page.tampon).ecoute(), false);
 });

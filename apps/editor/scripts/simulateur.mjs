@@ -22,7 +22,6 @@ import {
   CONNEXIONS,
   MODULES_NON_SIMULES,
   NON_SIMULES,
-  PHRASE_SON,
   messageNonSimule,
   moduleNonSimule,
 } from '../src/simulateur/nonSimules.mjs';
@@ -108,7 +107,6 @@ const NOMS_SIMULES = [
     'Microphone',
     'Radio',
   ],
-  // Silent.
   ...['tone', 'no_tone'],
   // Not on the V1c: they answer as on the board.
   ...['Light', 'Color', 'Gesture'],
@@ -194,35 +192,24 @@ class ${nom}:
 `,
 ).join('')}`;
 
-// Silent, and as in the library: tone() never waits for the end of the sound. The board
-// knows when it sounds, for what it draws from the battery (puces/consommation.mjs).
-const SOURCE_BUZZER = `# The buzzer of the simulator: silent, said once.
+// As in the library, tone() never waits for the end of the sound. The board (carte.mjs) is told
+// the end with the start: the note lasts what it should, even when the program is busy.
+const SOURCE_BUZZER = `# The buzzer of the simulator.
 
 import steami_sim
 
-_dit = False
-
-
-def _dire():
-    global _dit
-    if not _dit:
-        _dit = True
-        print(${texte(PHRASE_SON)})
-
 
 def no_tone() -> None:
-    _dire()
     steami_sim.son(0, 0)
 
 
 def tone(frequency: float, duration_ms: int = 0) -> None:
     # The comparisons of the library: a wrong type raises the same error.
     frequency <= 0 or duration_ms > 0
-    _dire()
-    steami_sim.son(max(0, min(int(frequency), 100000)), max(0, min(int(duration_ms), 3600000)))
+    steami_sim.son(max(0, min(frequency, 100000)), max(0, min(int(duration_ms), 3600000)))
 `;
 
-function sansSon(source, chemin) {
+function sonVersPage(source, chemin) {
   refuserInconnus(
     nomsPublics(source),
     nomsPublics(SOURCE_BUZZER),
@@ -269,7 +256,7 @@ const TRANSFORMATIONS = {
   '/lib/steami_screen/gc9a01.py': sansViper,
   '/lib/gc9a01/device.py': ecranVersPage,
   [INIT]: sansNonSimules,
-  '/lib/steami/buzzer.py': sansSon,
+  '/lib/steami/buzzer.py': sonVersPage,
   '/lib/asyncio/core.py': attenteAuRepos,
 };
 

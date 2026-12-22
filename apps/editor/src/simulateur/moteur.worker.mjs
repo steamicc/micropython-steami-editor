@@ -4,7 +4,8 @@
 // Sent: pret, or echec { message } when the engine cannot be loaded; then
 // sortie { texte }, which the page acknowledges, annonce { etat }, what the radio advertises
 // from now on (air.mjs), lien { a, message }, a message of a connection for the board a
-// (liaison.mjs), place, when the queue of those that come has room again, and fin { raison }, 'normale' or 'erreur'.
+// (liaison.mjs), place, when the queue of those that come has room again, son, when there are
+// notes of the buzzer to read (memoire.mjs), and fin { raison }, 'normale' or 'erreur'.
 import { confiner } from './confinement.mjs';
 import { coteMoteur } from './memoire.mjs';
 import { creerMoteur } from './moteur.mjs';
@@ -35,6 +36,7 @@ async function preparer({ tampon, stockage, base }) {
       annoncer: (etat) => envoyer('annonce', { etat }),
       transmettre: (a, message) => envoyer('lien', { a, message }),
       reclamer: () => envoyer('place'),
+      sonner: () => envoyer('son'),
     });
     confiner();
     envoyer('pret');

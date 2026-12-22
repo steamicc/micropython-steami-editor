@@ -4,7 +4,9 @@
 // 20 mA more while the buzzer sounds (puces/consommation.mjs); it takes 250 mA while it
 // charges. The sensors draw nothing more: battery-distance and battery-temp-humidity find no
 // difference.
-const SON = 'Le son n’est pas encore simulé';
+import { TEXTES } from '../src/textes/fr.mjs';
+
+const SON = TEXTES.simulateurSonCoupe;
 
 export default {
   'batterie/niveau': [
