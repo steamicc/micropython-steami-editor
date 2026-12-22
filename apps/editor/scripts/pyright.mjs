@@ -1,15 +1,15 @@
 // Puts in public/pyright/ (not versioned, .gitignore) what checks the programs:
 // - pyright.worker.js: Pyright for the browser, copied from pyright/ (see its README.md);
 // - types.json: { path: text }, its files: the types of MicroPython (pyright/micropython.json),
-//   those of the board, made from the API of the pinned firmware (public/reference/api.json,
+//   those of the board (types.mjs), made from the API of the pinned firmware (public/reference/api.json,
 //   scripts/reference.mjs comes before), and its settings;
 // - LICENSE.txt: the licences of all this.
 // Usage: node pyright.mjs
 import { readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { aLaPlaceDe } from '../src/reference/nomsDeLaCarte.mjs';
 import { empreinte, remplacerDossier } from './telecharger-firmware.mjs';
+import { typesDe } from './types.mjs';
 
 const RACINE = join(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -45,76 +45,10 @@ export const REGLAGES = {
   pythonVersion: '3.8',
 };
 
-// The API describes this module whole. Any name is taken in the others, and in Vector, whose
-// names depend on the sensor.
-const COMPLET = 'steami';
-const CLASSES_OUVERTES = ['Vector'];
-// Given by the firmware, not described.
-const NON_DECRITS = ['aioble', 'bluetooth'];
-
-const SIMPLES = ['int', 'float', 'str', 'bool', 'bytes', 'None'];
-const TOUT = 'def __getattr__(nom: str) -> Any: ...';
-const cheminDe = (module) => `/typeshed/stdlib/${module}.pyi`;
-
-function classe(nom, { methodes = {}, proprietes = [], constantes = [], types = {} }, ouverte) {
-  const mere = /(Error|Exception)$/.test(nom) ? '(Exception)' : '';
-  const retourDe = (methode) => {
-    const retours = types[methode]?.retour ?? [];
-    return retours.length === 1 && SIMPLES.includes(retours[0]) ? retours[0] : 'Any';
-  };
-  return [
-    `class ${nom}${mere}:`,
-    '    def __init__(self, *a: Any, **k: Any) -> None: ...',
-    ...Object.keys(methodes).map(
-      (m) => `    def ${m}(self, *a: Any, **k: Any) -> ${retourDe(m)}: ...`,
-    ),
-    ...[...proprietes, ...constantes].map((n) => `    ${n}: Any`),
-    ...(ouverte ? ['    def __getattr__(self, nom: str) -> Any: ...'] : []),
-  ];
-}
-
-function moduleDe(nom, { classes = {}, instances = {}, fonctions = {}, constantes = [] }) {
-  const ouvert = nom !== COMPLET;
-  const lignes = [
-    'from typing import Any',
-    ...Object.entries(classes).flatMap(([n, c]) =>
-      classe(n, c, ouvert || CLASSES_OUVERTES.includes(n)),
-    ),
-    ...Object.entries(instances ?? {}).flatMap(([n, c]) => [
-      ...classe(`_${n}`, c, ouvert),
-      `${n}: _${n}`,
-    ]),
-    ...Object.keys(fonctions).map((n) => `def ${n}(*a: Any, **k: Any) -> Any: ...`),
-    ...constantes.map((n) => `${n}: Any`),
-    ...(ouvert ? [TOUT] : []),
-  ];
-  return `${lignes.join('\n')}\n`;
-}
-
-// api: api.json -> { path: text }, the types of the modules of our library.
-export function typesDeLaCarte(api) {
-  const types = {};
-  for (const nom of NON_DECRITS) types[cheminDe(nom)] = `from typing import Any\n${TOUT}\n`;
-  for (const [nom, module] of Object.entries(api.modules)) {
-    if (module.source === 'lib') types[cheminDe(nom)] = moduleDe(nom, module);
-  }
-  return types;
-}
-
-// The types of MicroPython declare names that only Python on a computer has: they would never be
-// reported. Each one goes with its decorators and its body.
-const PYTHON = '/typeshed/stdlib/builtins.pyi';
-const DEFINITION = /^(?:@.*\n)*(?:class|def) (\w+)\b.*\n(?:(?:[ \t].*)?\n)*|^(\w+):.*\n/gm;
-const sansAbsents = (texte) =>
-  texte.replace(DEFINITION, (bloc, defini, donne) =>
-    aLaPlaceDe(defini ?? donne) === undefined ? bloc : '',
-  );
-
-// All the files of the checker. micropython: micropython.json, read.
+// All the files of the checker: the types of the board, and its settings. micropython:
+// micropython.json, read.
 export const fichiersDe = (micropython, api) => ({
-  ...micropython,
-  [PYTHON]: sansAbsents(micropython[PYTHON]),
-  ...typesDeLaCarte(api),
+  ...typesDe(micropython, api),
   '/src/pyrightconfig.json': JSON.stringify(REGLAGES),
 });
 
