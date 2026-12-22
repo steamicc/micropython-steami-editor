@@ -54,6 +54,10 @@
       {
         "fichiers": "/main\\.py$",
         "raison": "names given by boot.py, that a project of the editor cannot have"
+      },
+      {
+        "fichiers": "^code/WiFi/Send_Email_BME280/umail\\.py$",
+        "raison": "resp read before it has a value; Pyright does not see it"
       }
     ]
   },

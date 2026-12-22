@@ -61,3 +61,12 @@ test('a file reported for a known reason is not a failure', async () => {
   const { exterieurs } = await mesurer(bavard, { ...corpus, raisons });
   assert.deepEqual(exterieurs.fautifs, []);
 });
+
+test('it says which mistakes of writing are badly explained', async () => {
+  const { ecriture } = await mesurer(
+    adaptateur(() => [{ sorte: 'autre', de: 0, a: 1 }]),
+    corpus,
+  );
+  assert.equal(ecriture.vues, 1);
+  assert.deepEqual(ecriture.fautifs, ['"if x‹›\\n    pass\\n": nothing']);
+});

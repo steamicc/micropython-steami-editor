@@ -74,7 +74,7 @@ export async function mesurer({ demarrer, poids }, corpus) {
     corpus.exterieurs,
     (chemin) => raisonDe(chemin, corpus.raisons) !== null,
   );
-  const ecriture = { total: corpus.cas.length, vues: 0, bien: 0 };
+  const ecriture = { total: corpus.cas.length, vues: 0, bien: 0, fautifs: [] };
   for (const [marque, cause, detail] of corpus.cas) {
     const contenu = marque.replace(/[‹›]/g, '');
     const constats = (await analyser({ nom: 'main.py', contenu, fichiers: [] })) ?? [];
@@ -83,6 +83,7 @@ export async function mesurer({ demarrer, poids }, corpus) {
     const attendue = cause && [cause, detail, marque.indexOf('‹'), marque.indexOf('›') - 1];
     const trouvee = lue && [lue.cause, lue.detail, lue.de, lue.a];
     if (JSON.stringify(trouvee) === JSON.stringify(attendue)) ecriture.bien += 1;
+    else ecriture.fautifs.push(`${JSON.stringify(marque)}: ${trouvee?.join(' ') ?? 'nothing'}`);
   }
   const fautes = { total: corpus.fautes.length, vues: 0 };
   for (const { fichier, contenu, fichiers, mis } of corpus.fautes) {
@@ -234,7 +235,7 @@ async function principal(args) {
   console.log(
     `     an answer, half of the time: ${mesure.mediane} ms, editor: ${reference.mediane} ms`,
   );
-  for (const liste of [mesure.justes, mesure.exterieurs])
+  for (const liste of [mesure.justes, mesure.exterieurs, mesure.ecriture])
     for (const fautif of liste.fautifs.slice(0, 40)) console.log(`     ${fautif}`);
   process.exitCode = conditions.every(({ tenue }) => tenue) ? 0 : 1;
 }
