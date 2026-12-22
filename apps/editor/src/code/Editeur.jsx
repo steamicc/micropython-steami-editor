@@ -1,13 +1,7 @@
 // CodeMirror 6 editor. One EditorState is kept per file, so that the undo
 // history stays specific to each file; a single EditorView shows the active one.
 import { useEffect, useEffectEvent, useImperativeHandle, useRef, useState } from 'react';
-import {
-  defaultKeymap,
-  history,
-  historyKeymap,
-  indentWithTab,
-  undoDepth,
-} from '@codemirror/commands';
+import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
 import { python } from '@codemirror/lang-python';
 import {
   HighlightStyle,
@@ -33,7 +27,6 @@ import { TEXTES } from '../textes/fr.mjs';
 import { messageDe } from '../verification/message.mjs';
 import { apresLecture, curseurSuivi } from './curseur.mjs';
 import { ligneAMarquer } from './erreur.mjs';
-import { exterieur, remplacement } from './remplacement.mjs';
 
 // Colors of the mockup.
 const COLORATION = HighlightStyle.define([
@@ -158,8 +151,7 @@ function degager(view) {
 const degagement = EditorView.updateListener.of(
   ({ view, docChanged, selectionSet, transactions }) => {
     if (!docChanged && !selectionSet) return;
-    if (transactions.some((t) => t.isUserEvent('select.pointer') || t.annotation(exterieur)))
-      return;
+    if (transactions.some((t) => t.isUserEvent('select.pointer'))) return;
     degager(view);
   },
 );
@@ -192,8 +184,7 @@ function etatPour({ nom, contenu, figee, aide, verification, idAide, surChangeme
       keymap.of([indentWithTab, ...historyKeymap, ...defaultKeymap]),
       reglageLecture.of(lecture(figee)),
       EditorView.updateListener.of((u) => {
-        if (!u.docChanged || u.transactions.some((tr) => tr.annotation(exterieur))) return;
-        surChangement(u.state.doc.toString());
+        if (u.docChanged) surChangement(u.state.doc.toString());
       }),
     ],
   });
@@ -234,6 +225,8 @@ export function Editeur({
   // what is said of it, once: its line may move afterwards.
   const [verificateur, setVerificateur] = useState(null);
   const verificationDe = useRef(null);
+  const reprendre = useRef(null);
+  const enReprise = useRef(false);
   const [faute, setFaute] = useState(null);
   const [annonce, setAnnonce] = useState('');
 
@@ -258,6 +251,7 @@ export function Editeur({
     const voir = avecReference ? (cible) => voirReference.current(cible) : null;
     aideDe.current = (nom) => aidePour(nom, fichiers, lectureSeule, voir, aide);
     verificationDe.current = (nom) => verificationPour(nom, verificateur);
+    reprendre.current = verificateur?.reprendre;
   });
 
   useEffect(() => {
@@ -332,10 +326,12 @@ export function Editeur({
       view.setState(etat ?? nouvelEtat(nom, contenu));
     } else if (figee.current && contenu !== view.state.doc.toString()) {
       cartes.delete(nom);
-      // Not over what was written here before it became read-only: that history would mix with
-      // the text of the other tab.
-      if (undoDepth(view.state) > 0) view.setState(nouvelEtat(nom, contenu));
-      else view.dispatch(remplacement(view.state, contenu));
+      const etat = nouvelEtat(nom, contenu);
+      // The mistake shown goes to it, neither hidden for a moment nor told again.
+      const avecFaute = reprendre.current?.(view.state, etat) ?? null;
+      enReprise.current = avecFaute !== null;
+      view.setState(avecFaute ?? etat);
+      enReprise.current = false;
     }
     // A deleted file takes its history with it.
     const presents = new Set(liste.split('\n'));
@@ -375,6 +371,8 @@ export function Editeur({
     let fini = false;
     const surFaute = (montree, nouvelle) => {
       if (!montree) {
+        // The old state goes, the new one gives its mistake at once.
+        if (enReprise.current) return;
         setFaute(null);
         setAnnonce('');
         return;
@@ -382,7 +380,7 @@ export function Editeur({
       const { ligne } = montree;
       const message = messageDe(montree);
       setFaute((f) => (f?.ligne === ligne && f.message === message ? f : { ligne, message }));
-      if (nouvelle) setAnnonce(TEXTES.verification.annonce(ligne, message));
+      if (nouvelle && !enReprise.current) setAnnonce(TEXTES.verification.annonce(ligne, message));
     };
     const charger = () =>
       import('../verification/client.mjs').then(

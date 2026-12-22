@@ -9,6 +9,7 @@ import {
   causeDe,
   fauteMontree,
   poserFaute,
+  reprendre,
   ligneFautive,
   signaler,
 } from './extension.mjs';
@@ -73,7 +74,10 @@ test('aMontrer: a return outside a function says that the rest is right', () => 
     const nouvelle = faute(cause, 2);
     assert.equal(montrer(faute('ouvert', 4), lue(nouvelle, true)), null);
     assert.equal(montrer(faute('deuxPoints', 2), lue(nouvelle, true)), null);
-    assert.equal(montrer(faute('horsFonction', 5), lue(nouvelle, true)), null);
+    // Between two of them, the first one found hides the other.
+    const plusBas = faute('horsFonction', 4);
+    assert.equal(montrer(plusBas, lue(nouvelle, true)), plusBas);
+    assert.equal(montrer(faute('horsFonction', 1), lue(nouvelle, true)), null);
   }
 });
 
@@ -168,4 +172,25 @@ test('no message while the help on the code is open', () => {
   ouverte = false;
   s = s.update({}).state;
   assert.equal(bulles(s).length, 1);
+});
+
+test('reprendre: the mistake goes to the state of the new text', () => {
+  const ancien = poser(etat(DOC), PARENTHESE);
+  const reprise = (texte) => {
+    const s = reprendre(ancien, etat(texte));
+    return s && { ...fauteMontree(s), cause: cause(s) };
+  };
+  const ici = { ...PARENTHESE, cause: '(' };
+  assert.deepEqual(reprise(DOC), ici);
+  assert.deepEqual(reprise(`${DOC}z = 3\n`), ici);
+  // Above it, with Windows line endings or not.
+  const plusBas = { ...ici, de: 15, a: 16, ligne: 3, ligneMoteur: 4 };
+  assert.deepEqual(reprise(`# a\n${DOC}`), plusBas);
+  assert.deepEqual(reprise(`# a\n${DOC}`.replaceAll('\n', '\r\n')), plusBas);
+  // Its line has changed, or is gone.
+  assert.equal(reprise("x = 1\nprint('a')\ny = 2\n"), null);
+  assert.equal(reprise('x = 1\n'), null);
+  assert.equal(reprise(''), null);
+  // Without a mistake shown.
+  assert.equal(reprendre(etat(DOC), etat(DOC)), null);
 });

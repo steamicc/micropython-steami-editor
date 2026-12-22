@@ -5,6 +5,8 @@
 //   verificateur.mjs; surFaute(faute | null, nouvelle): at each change of the mistake shown,
 //   also when it only follows the text; nouvelle: it is another one than before.
 // allerALaFaute(view): the cursor on its line, with its message.
+// reprendre(ancien, nouveau): the state nouveau, of the same file with another text, with the
+//   mistake shown in ancien; null when there is none to take.
 import { undoDepth } from '@codemirror/commands';
 import { Prec, RangeSet, StateEffect, StateField, findClusterBreak } from '@codemirror/state';
 import {
@@ -18,7 +20,7 @@ import {
 } from '@codemirror/view';
 import { ECART, aideOuverte, element, listeOuverte, placerBulles } from '../code/bulles.mjs';
 import { apresLecture } from '../code/curseur.mjs';
-import { exterieur } from '../code/remplacement.mjs';
+import { deplacer } from '../code/remplacement.mjs';
 import { lire } from './lecture.mjs';
 import { messageDe } from './message.mjs';
 
@@ -38,10 +40,12 @@ const meme = (une, autre) => une?.cause === autre?.cause && une?.ligne === autre
 // Whether the mistake shown may still be there, though the check gives another one, which is
 // being written: MicroPython stops at the first it meets.
 function peutEtreCachee(montree, faute) {
-  // Looked for before anything else, a curly quote that is not found is gone; looked for once
-  // the rest is right, a word out of its place says that the others are.
-  if (montree.cause === 'guillemetCourbe' || HORS_DE_PLACE.test(faute.cause)) return false;
-  if (faute.cause === 'guillemetCourbe' || HORS_DE_PLACE.test(montree.cause)) return true;
+  // The curly quotes are looked for before anything else.
+  if (montree.cause === 'guillemetCourbe') return false;
+  if (faute.cause === 'guillemetCourbe') return true;
+  // The words out of their place, once the rest is right.
+  const horsDePlace = HORS_DE_PLACE.test(montree.cause);
+  if (horsDePlace !== HORS_DE_PLACE.test(faute.cause)) return horsDePlace;
   if (faute.ligne === montree.ligne || faute.ligneMoteur < montree.ligneMoteur) return true;
   return faute.ligneMoteur === montree.ligneMoteur && faute.cause === 'autre';
 }
@@ -136,6 +140,12 @@ const etatFaute = StateField.define({
 });
 
 export const fauteMontree = (etat) => etat.field(etatFaute, false)?.faute ?? null;
+
+export function reprendre(ancien, nouveau) {
+  const montree = fauteMontree(ancien);
+  const faute = montree && deplacer(montree, ancien.doc, nouveau.doc);
+  return faute && nouveau.update({ effects: poserFaute.of(faute) }).state;
+}
 
 // ---- On the screen.
 
@@ -301,9 +311,7 @@ class Verifications {
   }
 
   update(u) {
-    if (u.transactions.some((tr) => tr.annotation(exterieur))) {
-      this.planifier(0);
-    } else if (u.docChanged) {
+    if (u.docChanged) {
       this.ecrit = true;
       this.derniere = performance.now();
       this.planifier(PAUSE_COURTE_MS);

@@ -1,20 +1,27 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { EditorState } from '@codemirror/state';
-import { remplacement } from './remplacement.mjs';
+import { Text } from '@codemirror/state';
+import { deplacer } from './remplacement.mjs';
 
-test('only what differs is replaced', () => {
-  for (const [ancien, nouveau, changement] of [
-    ['x = 1\ny = 2', 'x = 1\n# a\ny = 2', { from: 6, to: 6, insert: '# a\n' }],
-    ['aaa', 'aa', { from: 2, to: 3, insert: '' }],
-    ['aa', 'aaa', { from: 2, to: 2, insert: 'a' }],
-    ['', 'abc', { from: 0, to: 0, insert: 'abc' }],
-    ['abc', '', { from: 0, to: 3, insert: '' }],
-    ['print(1)', 'print(23)', { from: 6, to: 7, insert: '23' }],
-  ]) {
-    const etat = EditorState.create({ doc: ancien });
-    const transaction = remplacement(etat, nouveau);
-    assert.deepEqual(transaction.changes, changement);
-    assert.equal(etat.update(transaction).state.doc.toString(), nouveau);
-  }
+const texte = (t) => Text.of(t.split('\n'));
+const ANCIEN = "x = 1\nprint('a'\ny = 2";
+const FAUTE = { cause: 'ouvert', detail: '(', de: 11, a: 12, ligne: 2, ligneMoteur: 3 };
+const dans = (nouveau) => deplacer(FAUTE, texte(ANCIEN), texte(nouveau));
+
+test('a change below or above: the mistake keeps its place on its line', () => {
+  assert.deepEqual(dans(ANCIEN), FAUTE);
+  assert.deepEqual(dans("x = 1\nprint('a'\ny = 23\nz = 4"), FAUTE);
+  assert.deepEqual(dans(`# a\n${ANCIEN}`), { ...FAUTE, de: 15, a: 16, ligne: 3, ligneMoteur: 4 });
+  assert.deepEqual(dans("print('a'\ny = 2"), { ...FAUTE, de: 5, a: 6, ligne: 1, ligneMoteur: 2 });
+});
+
+test('its line changed, or changes on both sides: null', () => {
+  for (const nouveau of [
+    "x = 1\nprint('a')\ny = 2",
+    "x = 1\n print('a'\ny = 2",
+    "# a\nx = 1\nprint('a'\ny = 3",
+    'x = 1',
+    '',
+  ])
+    assert.equal(dans(nouveau), null, nouveau);
 });

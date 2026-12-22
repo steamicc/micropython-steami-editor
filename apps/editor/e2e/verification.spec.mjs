@@ -4,7 +4,7 @@ import { encoderPartage } from '../src/projet/partage.mjs';
 import { TEXTES } from '../src/textes/fr.mjs';
 import { installerFausseCarte } from './fausseCarte.mjs';
 import { choisirCarte } from './menuFichiers.mjs';
-import { attendreAide, remplir } from './navigateurs.mjs';
+import { attendreAide, fermerOnglet, remplir, saisir } from './navigateurs.mjs';
 
 const T = TEXTES.verification;
 const bouton = (page, name) => page.getByRole('button', { name, exact: true });
@@ -537,6 +537,60 @@ test('only read: the mistake stays in view while the other tab writes', async ({
   await premiere.keyboard.press('End');
   await premiere.keyboard.type(')');
   await aucune(seconde);
+});
+
+// Two tabs on the same project: the second one only reads it.
+async function deuxOnglets(context, texte) {
+  const premiere = await context.newPage();
+  await ouvrir(premiere, texte);
+  await expect(premiere.locator('header')).toContainText('Enregistré');
+  const seconde = await context.newPage();
+  await seconde.goto('/');
+  await expect(code(seconde)).toHaveAttribute('contenteditable', 'false');
+  return [premiere, seconde];
+}
+const lignes = (page) => page.locator('.editeur-projet .cm-line').allTextContents();
+
+test('the reader becomes the writer: « Insérer » still goes at the end', async ({ context }) => {
+  const programme = 'from steami import Screen\n\necran = Screen()\necran.show()\n';
+  const [premiere, seconde] = await deuxOnglets(context, programme);
+  await code(premiere).press('Control+End');
+  await premiere.keyboard.type('x = 1');
+  await expect(code(seconde)).toContainText('x = 1');
+  await fermerOnglet(premiere);
+  await expect(code(seconde)).toHaveAttribute('contenteditable', 'true');
+  await seconde.getByRole('tab', { name: TEXTES.ongletReference, exact: true }).click();
+  await seconde.locator('.reference-rangee-nom').getByText('Microphone', { exact: true }).click();
+  await bouton(seconde, TEXTES.referenceInsererNom('read', 'Microphone')).click();
+  await expect(code(seconde)).toContainText('.read()');
+  const apres = await lignes(seconde);
+  const rang = (texte) => apres.findIndex((l) => l.includes(texte));
+  expect(rang('.read()'), apres.join('\n')).toBeGreaterThan(rang('x = 1'));
+});
+
+test('Windows line endings: the reader keeps the lines, also once it writes', async ({
+  context,
+}) => {
+  const attendues = ['a = 1', 'b = 2', 'c = 3', ''];
+  const [premiere, seconde] = await deuxOnglets(context, attendues.join('\r\n'));
+  await expect.poll(() => lignes(seconde)).toEqual(attendues);
+  for (const nom of ['un.py', 'deux.py']) {
+    await bouton(premiere, TEXTES.ajouterFichier).click();
+    const champ = premiere.getByRole('textbox', { name: 'Nom du fichier' });
+    await saisir(champ, nom);
+    await champ.press('Enter');
+    await expect(seconde.getByRole('tab', { name: nom })).toBeVisible();
+    expect(await lignes(seconde)).toEqual(attendues);
+  }
+  await fermerOnglet(premiere);
+  await expect(code(seconde)).toHaveAttribute('contenteditable', 'true');
+  await seconde.getByRole('tab', { name: 'main.py' }).click();
+  await code(seconde).press('Control+End');
+  await seconde.keyboard.type('d = 4');
+  await expect(seconde.locator('header')).toContainText('Enregistré');
+  await seconde.waitForTimeout(1000);
+  await seconde.reload();
+  await expect.poll(() => lignes(seconde)).toEqual([...attendues.slice(0, 3), 'd = 4']);
 });
 
 test('a project changed during a check: nothing on the new one', async ({ page }) => {
