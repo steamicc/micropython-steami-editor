@@ -163,3 +163,29 @@ test('nomDuProgramme: after a dot, and in an import', () => {
     assert.deepEqual([ledd.aide, ledd.objet, ledd.proposition], ['importe', 'steami', 'Led']);
   }
 });
+
+test('nomDuProgramme: the drivers, of which some names may be missing', () => {
+  const pilote = {
+    source: 'lib',
+    classes: {
+      BME280: { init: [], methodes: { temperature: [] }, proprietes: [], constantes: [] },
+    },
+    instances: {},
+    fonctions: {},
+    constantes: [],
+  };
+  const lue = fausseApi();
+  lue.modules.bme280 = pilote;
+  const contenu =
+    'from bme280 import BME280\nc = BME280(1)\nc.temperatur()\nfrom bme280 import BME28\n';
+  const chercher = (nom, genre, ligne) =>
+    nomDuProgramme(lue, {
+      fichiers: [{ nom: 'main.py', contenu }],
+      fichier: 'main.py',
+      nom,
+      genre,
+      ligne,
+    });
+  assert.equal(chercher('temperatur', 'membre', 3).proposition, 'temperature');
+  assert.equal(chercher('BME28', 'import', 4).proposition, 'BME280');
+});

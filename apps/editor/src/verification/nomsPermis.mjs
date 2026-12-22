@@ -1,15 +1,8 @@
 // Among the names that Pyright does not know, those to report. When in doubt, a name is known:
 // a correct program is never reported. Pure.
+import { cacheDesNoms } from '../reference/cacheDesNoms.mjs';
+import { connuSansImport } from '../reference/nomsDeLaCarte.mjs';
 import { analyserTexte } from '../reference/portee.mjs';
-
-// The start of the board (boot.py) imports them, in the same place as main.py.
-const DU_DEMARRAGE = new Set(['machine', 'pyb']);
-const FICHIER_DU_DEMARRAGE = 'main.py';
-// They give names, or read those of the program, without writing them.
-const CACHENT_LES_NOMS = /^(exec|execfile|globals|locals)$/;
-// The types of the machine code (viper) and const(), which the compiler knows without an import,
-// and names of Python that the types of MicroPython forget.
-const TOUJOURS_CONNUS = /^(ptr|ptr8|ptr16|ptr32|uint|const|NotImplemented|__\w+__)$/;
 
 function* autourDe(noeud) {
   for (let n = noeud; n; n = n.parent) yield n;
@@ -43,18 +36,6 @@ function estPermis({ texte, lire }, noeud, genre) {
   return false;
 }
 
-// Nobody knows what import *, or exec(), gives.
-function donneDesNoms({ arbre, lire }) {
-  let trouve = false;
-  arbre.iterate({
-    enter({ name, node }) {
-      if (name === 'ImportStatement') trouve ||= node.getChild('*') !== null;
-      if (name === 'VariableName') trouve ||= CACHENT_LES_NOMS.test(lire(node));
-    },
-  });
-  return trouve;
-}
-
 // Pyright leaves out the branches of « if sys.version_info », that the board may take.
 const SELON_LA_VERSION = /\b(version_info|TYPE_CHECKING)\b/;
 function estCree({ portees }, nom) {
@@ -66,14 +47,11 @@ function estCree({ portees }, nom) {
 export function nomsPermis(texte, noms, fichier) {
   if (noms.length === 0) return [];
   const analyse = analyserTexte(texte);
-  if (donneDesNoms(analyse)) return [];
+  if (cacheDesNoms(analyse).noms) return [];
   const selonLaVersion = SELON_LA_VERSION.test(texte);
   return noms.filter(({ nom, de, genre }) => {
     if (selonLaVersion && estCree(analyse, nom)) return false;
-    if (genre === 'nom') {
-      if (TOUJOURS_CONNUS.test(nom)) return false;
-      if (fichier === FICHIER_DU_DEMARRAGE && DU_DEMARRAGE.has(nom)) return false;
-    }
+    if (genre === 'nom' && connuSansImport(nom, fichier)) return false;
     return !estPermis(analyse, analyse.arbre.resolveInner(analyse.vers(de), 1), genre);
   });
 }

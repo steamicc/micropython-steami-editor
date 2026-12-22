@@ -167,6 +167,7 @@ for (const [texte, attendu] of [
     OUVRIR('FileNotFoundError'),
     'FileNotFoundError n’existe pas dans MicroPython. Utiliser OSError à la place.',
   ],
+  [OUVRIR('IOError'), 'IOError n’existe pas dans MicroPython. Utiliser OSError à la place.'],
   [
     OUVRIR('(ValueError, RecursionError)'),
     'RecursionError n’existe pas dans MicroPython. Utiliser RuntimeError à la place.',
@@ -302,6 +303,11 @@ test('a name written in a text may exist: namedtuple("P", ("largeur", "hauteur")
   const texte =
     'from collections import namedtuple\nP = namedtuple("P", ("largeur", "hauteur"))\nx = []\nx.hauteur\n';
   assert.deepEqual(await lire(texte), []);
+});
+
+test('a file of the project with the name of a module of the board', async () => {
+  const autres = { 'time.py': 'def dormir():\n    pass\n' };
+  assert.deepEqual(await lire('import time\ntime.dormir()\n', autres), []);
 });
 
 test('the names of another file of the project', async () => {

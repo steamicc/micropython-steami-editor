@@ -15,14 +15,11 @@ import { aideDeLImport, aideDuMembre } from './aideDuMembre.mjs';
 import { apiDuProjet } from './fichiers.mjs';
 import { completerApi } from './micropython.mjs';
 import { apiValide, importables, membres } from './modele.mjs';
+import { NOMS_DE_PYTHON, aLaPlaceDe, moduleExiste } from './nomsDeLaCarte.mjs';
 import { analyserTexte, resultatDe } from './portee.mjs';
-import { ABSENTS, NATIFS } from './python.mjs';
 import { aLesMemesLettres, aUneLettre, seul } from './voisins.mjs';
 
 const VALEURS = ['True', 'False', 'None'];
-// The modules of MicroPython on the board that the API does not describe.
-const AUTRES_MODULES =
-  /^(array|binascii|collections|errno|framebuf|io|json|micropython|os|pyb|re)$/;
 const LETTRES_MIN = 3;
 // A short name is close to too many functions of Python: led to len, sec to set.
 const LETTRES_MIN_NATIF = 4;
@@ -103,7 +100,7 @@ function ligneDImport(api, nom, noeud) {
     return fonction ? `from ${module} import ${nom}` : `import ${module}`;
   }
   if (nom === 'array' && estAppele(noeud)) return 'from array import array';
-  if (AUTRES_MODULES.test(nom)) return `import ${nom}`;
+  if (moduleExiste(api, nom)) return `import ${nom}`;
   // LED(): the class Led. distance() may be a function still to be written.
   const memes = connus.filter((i) => i.nom?.toLowerCase() === nom.toLowerCase());
   return estAppele(noeud) && /^[A-Z]/.test(nom) && memes.length === 1
@@ -131,7 +128,7 @@ function nomsVoisins(analyse, nom, noeud) {
     .map(([n]) => n);
   // A function of Python is called: liste is a French word, not list. What comes before a dot
   // is an object.
-  const natifs = [...NATIFS, ...VALEURS].filter((n) =>
+  const natifs = [...NOMS_DE_PYTHON, ...VALEURS].filter((n) =>
     /^[a-z]/.test(n) ? estAppele(noeud) : /^[A-Z]/.test(n) && !suitLePoint(noeud),
   );
   const garder = (noms, voisin) => [...new Set(noms)].filter((n) => n !== nom && voisin(n));
@@ -176,14 +173,14 @@ function aideDUnNomSeul(analyse, api, { nom, de }) {
     ['soi', manque],
     ['proche', mal],
     ['module', deCeQuiEstImporte(analyse, api, nom, noeud, voulu?.module)],
-    ['absent', Object.hasOwn(ABSENTS, nom)],
+    ['absent', aLaPlaceDe(nom) !== undefined],
     // Before an import that only looks like it: Led, already there, for LED.
     ['proche', voulu ? null : seul(memes)],
     ['import', ligneDImport(api, nom, noeud)],
     ['proche', seul(memes.length > 0 ? memes : proches)],
   ];
   const [aide, proposition] = essais.find(([, trouve]) => trouve) ?? [null, null];
-  return { aide, proposition: aide === 'absent' ? ABSENTS[nom] : proposition };
+  return { aide, proposition: aide === 'absent' ? aLaPlaceDe(nom) : proposition };
 }
 
 const PAR_GENRE = { nom: aideDUnNomSeul, membre: aideDuMembre, import: aideDeLImport };

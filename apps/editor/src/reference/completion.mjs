@@ -61,7 +61,7 @@ const MOTS_SUITE = 'and as else for from if in is lambda not or yield'.split(' '
 const MOTS_ENTRE_CROCHETS = MOTS_SUITE.filter((m) => m !== 'as' && m !== 'from');
 // At the start of a value.
 const MOTS_VALEUR = ['lambda', 'not'];
-const FONCTIONS =
+export const FONCTIONS =
   'abs all any bin bool bytearray bytes chr dict dir enumerate filter float getattr hasattr hex input int isinstance iter len list map max min next open ord pow print range reversed round set setattr sorted str sum super tuple type zip'.split(
     ' ',
   );
@@ -69,7 +69,7 @@ const FONCTIONS =
 // start of a statement.
 const FONCTIONS_DEBUT = ['input', 'print', 'setattr', 'super'];
 const VALEURS = ['True', 'False', 'None'];
-const EXCEPTIONS =
+export const EXCEPTIONS =
   'Exception AttributeError ImportError IndexError KeyError KeyboardInterrupt NameError OSError RuntimeError SystemExit TypeError ValueError ZeroDivisionError'.split(
     ' ',
   );

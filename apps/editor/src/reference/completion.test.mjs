@@ -1,7 +1,15 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { CompletionContext } from '@codemirror/autocomplete';
-import { cleUsages, completer, dejaEcrit, insertion } from './completion.mjs';
+import {
+  cleUsages,
+  completer,
+  dejaEcrit,
+  insertion,
+  EXCEPTIONS,
+  FONCTIONS,
+} from './completion.mjs';
+import { existeDansPython } from './nomsDeLaCarte.mjs';
 import { etatEssai } from './etatEssai.mjs';
 import { fausseApi } from './fausseApi.mjs';
 import { apiDuProjet, moduleDuFichier } from './fichiers.mjs';
@@ -1134,4 +1142,11 @@ test('self has all that the methods give it, however it is written', () => {
   const avec =
     'class Jeu:\n    def f(self):\n        with open("f") as self.a:\n            self.|';
   assert.deepEqual(labels(avec), ['f', 'a']);
+});
+
+test('the functions and the exceptions that are proposed exist on the board', () => {
+  assert.deepEqual(
+    [...FONCTIONS, ...EXCEPTIONS].filter((nom) => !existeDansPython(nom)),
+    [],
+  );
 });
