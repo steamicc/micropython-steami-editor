@@ -61,6 +61,17 @@ const dialogue = ({ connecte, deconnecte }) => [
   { texte: 'Distance: 850', carte: 'central' },
 ];
 
+// The screen of the thermometer scanner without its clock, at the bottom.
+const SANS_HORLOGE = [0, 186];
+// A button held until the screen shows what it does: the program reads them every 100 ms, but
+// not while it draws.
+const jusquaLEcran = (bouton) => [
+  { tenir: bouton },
+  { ecran: 'change', lignes: SANS_HORLOGE },
+  { relacher: bouton },
+  { attendre: 500 },
+];
+
 export default {
   ...Object.fromEntries(
     ['simple', 'complete', 'control-motors', 'line-follower', 'servo-scanner', 'ultrasonic'].map(
@@ -239,6 +250,30 @@ export default {
       { texte: '-63 dBm STeaMi-', carte: 'voisins', delai: 10_000 },
     ],
   },
+  // Two Xiaomi thermometers, one after the other. As long as nobody sets them, only a button or
+  // a new thermometer changes the screen, apart from its clock.
+  'activites/ble-thermometer-scanner': [
+    { ajouter: 'thermometre-xiaomi', appareil: 'dedans' },
+    { texte: '---Début du scan---' },
+    { ecran: 'change' }, // « Recherche... »
+    { texte: ' : 21.0 C, 50.0 %, pile 90 %', delai: LONG },
+    { texte: '-> ATC_', delai: LONG }, // its name, from the scan response
+    { ecran: 'change', lignes: SANS_HORLOGE, delai: LONG }, // 1/1, its name, its temperature
+    { ecran: 'fige', lignes: SANS_HORLOGE },
+    { ajouter: 'thermometre-xiaomi', appareil: 'dehors' },
+    { ecran: 'change', lignes: [0, 52], delai: LONG }, // 1/2
+    ...jusquaLEcran('A'), // the other one
+    ...jusquaLEcran('A'), // the first one again
+    ...jusquaLEcran('B'), // humidity
+    ...jusquaLEcran('B'), // voltage
+    ...jusquaLEcran('B'), // battery
+    ...jusquaLEcran('B'), // temperature
+    { regler: { temperature: -5.5, humidite: 80 }, appareil: 'dehors' },
+    { texte: ' : -5.5 C, 80.0 %, pile 90 %', delai: LONG },
+    { regler: { temperature: 25.5, pile: 40 }, appareil: 'dedans' },
+    { texte: ' : 25.5 C, 50.0 %, pile 40 %', delai: LONG },
+    { ecran: 'change', lignes: SANS_HORLOGE }, // the curve
+  ],
   // The BLE menu (the last one, before LED): a scan finds the beacon.
   'activites/demo': {
     cartes: { balise: 'activites/ble-beacon' },

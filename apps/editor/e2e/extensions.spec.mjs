@@ -1,10 +1,11 @@
 // The extensions that a pupil adds to the simulator, from the address of a repository or from a
 // file, and the closed room where their code runs (src/simulateur/extensions/).
+import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { expect, test } from '@playwright/test';
 import { TEXTES } from '../src/textes/fr.mjs';
-import { CARTE_RADIO } from './carteRadio.mjs';
 import { remplir, saisir } from './navigateurs.mjs';
+import { THERMOMETRE } from './thermometreXiaomi.mjs';
 
 // The simulator needs it (playwright.config.mjs).
 test.use({ serviceWorkers: 'allow' });
@@ -19,6 +20,9 @@ const champ = (page, name) => page.getByLabel(name, { exact: true });
 const sortie = (page) => page.getByRole('region', { name: TEXTES.consoleSortie });
 const rangs = (page) => page.locator('.simu-appareil');
 
+const { catalogue: DU_SITE } = JSON.parse(
+  readFileSync(new URL('../public/extensions/index.json', import.meta.url), 'utf8'),
+);
 const BLUETOOTH = 'import bluetooth\n';
 // It prints the third byte of what it hears, when it changes.
 const ECOUTE = `from time import sleep_ms
@@ -282,8 +286,10 @@ test('a file: added, opened again with « Recharger », kept after a reload, tak
 
   // With the keyboard: the cross is after its entry.
   await bouton(page, V.ajouter.nom).press('Enter');
-  await expect(entree(page, CARTE_RADIO.nom)).toBeFocused();
-  await page.keyboard.press('ArrowDown');
+  for (const { nom: nomDuSite } of DU_SITE) {
+    await expect(entree(page, nomDuSite)).toBeFocused();
+    await page.keyboard.press('ArrowDown');
+  }
   await expect(entree(page, V.nomUtile(nom))).toBeFocused();
   await page.keyboard.press('ArrowDown');
   await expect(entree(page, E.oublier(nom))).toBeFocused();
@@ -530,4 +536,30 @@ test('an extension that loops does not hold the page, and leaves nothing behind'
     timeout: 20_000,
   });
   await expect(page.locator('iframe')).toHaveCount(0);
+});
+
+test('the Xiaomi thermometer: first in the menu for the example that reads it, and followed', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/?exemple=activites/ble-thermometer-scanner');
+  await bouton(page, TEXTES.exempleOuvrir).click(CHARGEMENT);
+  await bouton(page, V.ajouter.nom).click(CHARGEMENT);
+  const premiere = page.getByRole('menuitem').first();
+  await expect(premiere).toHaveAccessibleName(V.nomUtile(THERMOMETRE.nom));
+  await premiere.click();
+  const panneau = page.getByRole('group', { name: THERMOMETRE.nom, exact: true });
+  const curseur = (nom) => panneau.getByRole('slider', { name: nom, exact: true });
+  await expect(curseur(THERMOMETRE.temperature)).toHaveAttribute('aria-valuetext', '21,0 °C');
+  await expect(curseur(THERMOMETRE.humidite)).toHaveAttribute('aria-valuetext', '50 %');
+  await expect(curseur(THERMOMETRE.pile)).toHaveAttribute('aria-valuetext', '90 %');
+
+  await bouton(page, TEXTES.essayer).click();
+  await expect(sortie(page)).toContainText(
+    /-> ATC_[0-9A-F]{6} : 21\.0 C, 50\.0 %, pile 90 %/,
+    CHARGEMENT,
+  );
+  await curseur(THERMOMETRE.temperature).fill('-3.5');
+  await expect(curseur(THERMOMETRE.temperature)).toHaveAttribute('aria-valuetext', '−3,5 °C');
+  await expect(sortie(page)).toContainText(/ : -3\.5 C, 50\.0 %, pile 90 %/, { timeout: 20_000 });
 });

@@ -12,11 +12,12 @@ import { readFile, readdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { noeuds } from '../src/reference/programme.mjs';
 import { analyserTexte } from '../src/reference/portee.mjs';
+import { hexDe } from '../src/simulateur/air.mjs';
 import { charger, lancerDansWorker, nouvelAir } from '../src/simulateur/banc.mjs';
+import { poserAppareil } from '../src/simulateur/extensions/piece.banc.mjs';
 import { creerMemoire } from '../src/simulateur/memoire.mjs';
 import { MOI, jouer, normaliser } from './scenario.mjs';
 import {
-  APPAREILS_NON_SIMULES,
   AVEC_TELEPHONE,
   CONNEXIONS,
   CONNEXIONS_AIOBLE,
@@ -108,8 +109,7 @@ export function nonSimulesDeMachine(source) {
 
 // fichiers: those of a project, [{ nom, contenu }]; machine: nonSimulesDeMachine().
 // id: of the example. Gives the functions that it uses and that are not simulated, sorted: also
-// the pairing and the L2CAP of a program that imports Bluetooth, by their attributes, the
-// devices of APPAREILS_NON_SIMULES by the modules of the project that talk to them, and the
+// the pairing and the L2CAP of a program that imports Bluetooth, by their attributes, and the
 // phone of AVEC_TELEPHONE.
 export function fonctionsManquantes(fichiers, machine, id = null) {
   const siens = new Set(fichiers.map(({ nom }) => nom.replace(/\.py$/, '')));
@@ -121,9 +121,6 @@ export function fonctionsManquantes(fichiers, machine, id = null) {
   if (chemins.some((chemin) => BLUETOOTH.includes(chemin.split('.')[0]))) {
     const connexions = [...CONNEXIONS, ...CONNEXIONS_AIOBLE];
     noms.push(...utilises.flatMap((u) => u.attributs).filter((a) => connexions.includes(a)));
-  }
-  for (const module of siens) {
-    if (Object.hasOwn(APPAREILS_NON_SIMULES, module)) noms.push(APPAREILS_NON_SIMULES[module]);
   }
   if (AVEC_TELEPHONE.includes(id)) noms.push('phone');
   return [...new Set(noms.filter(Boolean))].sort();
@@ -223,10 +220,11 @@ export function rapport(resultats) {
 const dormir = (ms) => new Promise((resoudre) => setTimeout(resoudre, ms));
 
 // Plays a scenario on a program, and on the programs of the other boards (cartes) that
-// share its air; it stops as soon as one of them fails. lire(id): an example of the
-// catalogue.
+// share its air, with the devices that its steps add; it stops as soon as one of them fails.
+// lire(id): an example of the catalogue.
 async function executer(fichiers, { cartes, retards, etapes }, lire) {
-  const air = Object.keys(cartes).length > 0 ? nouvelAir() : null;
+  const seule = Object.keys(cartes).length === 0 && !etapes.some((e) => e.ajouter);
+  const air = seule ? null : nouvelAir();
   const programmes = { [MOI]: fichiers };
   for (const [nom, id] of Object.entries(cartes)) programmes[nom] = (await lire(id)).fichiers;
   const pages = Object.fromEntries(Object.keys(programmes).map((nom) => [nom, creerMemoire()]));
@@ -240,21 +238,35 @@ async function executer(fichiers, { cartes, retards, etapes }, lire) {
     ]),
   );
   const tous = Promise.all(Object.values(lances));
+  const poses = []; // { nom, id, appareil, fermer }
+  let fini = false;
+  const ajouter = async (id, nom) => {
+    const adresseCarte = hexDe(pages[MOI].adresse);
+    const pose = await poserAppareil(id, { air, adresseCarte, fichiers });
+    if (fini) pose.fermer();
+    else poses.push({ ...pose, nom, id });
+    return pose;
+  };
+  const arrete = () => poses.find(({ appareil }) => appareil.arret);
   const arreter = async () => {
+    fini = true;
     await tous.catch(() => {});
+    poses.forEach(({ fermer }) => fermer());
     await Promise.all(Object.values(bancs).map((banc) => banc.arreter()));
   };
   const echoue = (m) => m.type === 'erreur' || (m.type === 'fin' && m.raison === 'erreur');
   let surveiller;
   const panne = new Promise((resoudre) => {
     surveiller = setInterval(
-      () => Object.values(bancs).some((banc) => banc.messages.some(echoue)) && resoudre(null),
+      () =>
+        (arrete() || Object.values(bancs).some((banc) => banc.messages.some(echoue))) &&
+        resoudre(null),
       20,
     );
   });
   let scenario;
   try {
-    scenario = await Promise.race([jouer(lances, etapes, { pages }), panne]);
+    scenario = await Promise.race([jouer(lances, etapes, { pages, ajouter }), panne]);
     await tous; // a board that starts after the last step
     if (!scenario) await Promise.race([dormir(APRES_MS), panne]);
   } catch (err) {
@@ -268,7 +280,13 @@ async function executer(fichiers, { cartes, retards, etapes }, lire) {
     texte: banc.texte,
     panne: banc.messages.find((m) => m.type === 'erreur')?.message,
   });
+  const enPanne = arrete();
   await arreter();
+  if (enPanne) {
+    const { nom, id, appareil } = enPanne;
+    const { cause, detail } = appareil.arret;
+    return { ...bilan(bancs[MOI]), panne: `device ${nom} (${id}): ${detail ?? cause}` };
+  }
   // The error of another board is told with its name.
   for (const nom of Object.keys(cartes)) {
     const erreur = erreurDe(bilan(bancs[nom]));

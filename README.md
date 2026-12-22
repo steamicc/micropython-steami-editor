@@ -91,8 +91,8 @@ npm run build -w apps/editor    # production build in apps/editor/dist
   lists those that Ruff sees and the editor does not. It needs `ruff`, and is not part of CI.
   After a build, `npm run essai:simulateur` runs each example that only uses simulated functions
   from start to end: its scenario in `apps/editor/scenarios/` presses the buttons, sets the
-  sensors and says what the console, the LED and the screen must show. It counts the others by
-  missing function. Each example that runs needs a scenario. Run it when the pinned examples or the
+  sensors, adds the virtual devices (an extension, below) and says what the console, the LED and the
+  screen must show. It counts the others by missing function. Each example that runs needs a scenario. Run it when the pinned examples or the
   simulator change. `.github/workflows/essai-simulateur.yml` runs it every Monday, without
   blocking anything: a red run says that an example which ran no longer does.
 - **Extensions of the simulator**: the devices of « Appareils voisins » come from a pinned release of

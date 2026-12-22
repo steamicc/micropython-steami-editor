@@ -76,16 +76,6 @@ test('an example that waits for a phone is not played', () => {
   assert.deepEqual(fonctionsManquantes(fichiers, [], 'communication/ble-voisins'), []);
 });
 
-test('a module of the project for a device that is not simulated', () => {
-  assert.deepEqual(
-    manquantes({
-      'main.py': 'import aioble\nfrom xiaomi_ble import decode\n',
-      'xiaomi_ble.py': '',
-    }),
-    ['Xiaomi'],
-  );
-});
-
 test('every file of the project counts, and wins over a module of the same name', () => {
   assert.deepEqual(manquantes({ 'main.py': 'import robot\n', 'robot.py': 'import dht\n' }), [
     'dht',

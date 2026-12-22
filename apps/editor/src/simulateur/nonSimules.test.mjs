@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { TEXTES } from '../textes/fr.mjs';
 import {
-  APPAREILS_NON_SIMULES,
   AVEC_TELEPHONE,
   CONNEXIONS,
   CONNEXIONS_AIOBLE,
@@ -56,10 +55,6 @@ test('the radio is simulated with its connections, not pairing nor L2CAP', () =>
 
 test('the examples that wait for a phone', () => {
   assert.ok(AVEC_TELEPHONE.includes('communication/ble-temperature'));
-});
-
-test('the modules of a project that talk to a device that is not simulated', () => {
-  assert.ok(Object.hasOwn(APPAREILS_NON_SIMULES, 'xiaomi_ble'));
 });
 
 test('a module that is not simulated has its name, the others have none', () => {
