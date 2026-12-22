@@ -90,3 +90,13 @@ test('a bracket cut by the one around it', () => {
 test('what closes the brackets', () => {
   assert.equal(fermetures(lire('f([{').ouverts), '}])');
 });
+
+test('a row of a table that is never closed is not the whole table', () => {
+  const ouverts = (texte) => lire(texte).ouverts.map((o) => o.ligne);
+  assert.deepEqual(ouverts('t = [\n  [1, 2],\n  [3, 4\n]\n'), [3]);
+  assert.deepEqual(ouverts('t = [\n  [1, 2\n  [3, 4]]\n'), [2]);
+  assert.deepEqual(ouverts('t = [\n  [1, 2],\n  [3, 4]\nx = 1\n'), [1]);
+  // Odd, but every bracket is closed.
+  const { ouverts: aucun, enTrop } = lire('t = [\n  [1,\n  [2]\n],\n  3\n]\n');
+  assert.deepEqual([aucun, enTrop], [[], []]);
+});

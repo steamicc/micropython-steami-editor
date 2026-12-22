@@ -48,7 +48,8 @@ export function margeDe(texte, { de }) {
 // a line. A string also has guillemet and ouvert (it never ends); an opening bracket has
 // ferme, the bracket that closes it, or null, and then coupePar, the bracket that closes
 // one around it: the ) of « (t[0) ».
-function lireJetons(texte) {
+// parMarges: the margins tell which bracket is not closed, see lire().
+function lireJetons(texte, parMarges = false) {
   const jetons = [];
   const enTrop = [];
   const pile = [];
@@ -90,12 +91,22 @@ function lireJetons(texte) {
     jeton.texte = texte.slice(i, jeton.a);
     if (jeton.sorte === 'texte') ligne += jeton.texte.split('\n').length - 1;
     jeton.fin = ligne;
+    const commence = parMarges && jetons.at(-1)?.fin !== ligne; // the first one of its line
     if (FERMANTES[car]) {
+      // A row under a row: the first one is over, without its end.
+      if (commence && memeRang(texte, pile.at(-1), jeton) && pile.at(-1).texte === car)
+        jeton.dans = pile.pop().dans;
       jeton.ferme = null;
       jeton.coupePar = null;
       pile.push(jeton);
     } else if (')]}'.includes(car)) {
-      const place = pile.findLastIndex((o) => FERMANTES[o.texte] === car);
+      const ferme = (o) => FERMANTES[o.texte] === car;
+      let place = pile.findLastIndex(ferme);
+      if (commence) {
+        // At the margin of the line of [, a ] is the one of this [.
+        const alignee = pile.findLastIndex((o) => ferme(o) && memeMarge(texte, o, jeton));
+        if (alignee >= 0) place = alignee;
+      }
       if (place < 0) enTrop.push(jeton);
       else {
         for (const perdu of pile.splice(place + 1)) perdu.coupePar = jeton;
@@ -111,6 +122,15 @@ function lireJetons(texte) {
   return { jetons, enTrop };
 }
 
+const memeMarge = (texte, x, y) => margeDe(texte, x).colonne === margeDe(texte, y).colonne;
+
+// Whether these two brackets each start their line, at the same column.
+function memeRang(texte, x, y) {
+  if (!x) return false;
+  const debut = ({ debut, marge }) => debut + marge.length;
+  return debut(margeDe(texte, x)) === x.de && memeMarge(texte, x, y);
+}
+
 function dansUnePaire(jeton) {
   if (jeton.ouvrant) return true;
   for (let o = jeton.dans; o; o = o.dans) if (o.ferme) return true;
@@ -121,10 +141,16 @@ function dansUnePaire(jeton) {
 // ouverts: the brackets that are never closed; enTrop: those that close nothing;
 // texteOuvert: the string that goes to the end of the text without its quote, or null.
 // instructions: { jetons, ligne, fin, debut, marge, colonne }, with debut the position of
-// its first line, marge the spaces there and colonne their column. A bracket that is never closed does not join
-// the lines below it.
+// its first line, marge the spaces there and colonne their column. A bracket that is
+// never closed does not join the lines below it.
 export function lire(texte) {
-  const { jetons, enTrop } = lireJetons(texte);
+  let { jetons, enTrop } = lireJetons(texte);
+  if (jetons.some((j) => j.ferme === null)) {
+    // In a table, a row that is never closed would take the end of the table, and the
+    // table would be the one that is never closed. The margins say better.
+    const autre = lireJetons(texte, true);
+    if (autre.enTrop.length <= enTrop.length) ({ jetons, enTrop } = autre);
+  }
   const instructions = [];
   for (const jeton of jetons) {
     const derniere = instructions.at(-1);

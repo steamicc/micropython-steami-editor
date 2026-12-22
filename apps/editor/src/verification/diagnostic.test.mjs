@@ -62,7 +62,12 @@ const CAS = [
   // Shifting the next line would not help.
   ['if x‹:›\nelse:\n    a = 1\n', 'blocVideFin', null],
   ['def f():\n    if x‹:›\nprint(1)\n', 'blocVideFin', null],
-  ['if x‹:›\n    # rien\nprint(1)\n', 'blocVideFin', null],
+  // A comment is not a block.
+  ['if x‹:›\n    # rien\nprint(1)\n', 'blocVideFin', 'commentaire'],
+  ['if x‹:›\n    # rien\nelse:\n    pass\n', 'blocVideFin', 'commentaire'],
+  ['if x‹:›\n\n    # rien\n', 'blocVideFin', 'commentaire'],
+  ['if x‹:›  # rien\n', 'blocVideFin', null],
+  ['if x:\n# rien\n‹print›(1)\n', 'blocVide', null],
   ['try‹:›\n', 'blocVideFin', null],
   ['‹try›:\n    x = 1\n', 'trySeul', null],
   ['def f():\n    ‹try›:\n        x\nexcept OSError:\n    y\n', 'trySeul', null],
@@ -89,6 +94,41 @@ const CAS = [
   ['if x:\n    pass\n‹else if y:›\n    pass\n', 'autre', null],
   // After a ) too many, the end of a list is not a line too far right.
   ['t = (\n    (1, 2)),\n    ‹(3, 4),›\n)\n', 'autre', null],
+
+  // A string cut by Enter: its bracket is closed, on the next line.
+  ["print(‹'Bonjour›\n')\nx = 1\n", 'guillemet', "'"],
+  ["ecran.text(‹'Bonjour›\n', 10, 20)\n", 'guillemet', "'"],
+  ['while True:\n    print(‹"a›\n", x)\n', 'guillemet', '"'],
+  ['print(f‹"{x}›\n")\n', 'guillemet', '"'],
+  ["print(‹'Bonjour›\n\n')\n", 'guillemet', "'"],
+  ["print(‹'Bonjour›\nle monde')\n", 'guillemet', "'"],
+  // A colon forgotten in a dictionary that has others.
+  ["d = {\n    'a': 1,\n    ‹'b' 2,›\n}\n", 'autre', null],
+  ["‹d = {'a': 1, 'b' 2}›\n", 'autre', null],
+  ["vert = 1\n‹d = {'rouge': 1, vert 2}›\n", 'autre', null],
+  ["‹d = {'a' 0, 'b': 0}›\n", 'autre', null],
+  // The try has its except: the line between them is at fault.
+  ['try:\n    a()\n‹b()›\nexcept OSError:\n    c()\n', 'autre', null],
+  ['try:\n    a()\n‹b()›\nfinally:\n    c()\n', 'autre', null],
+  [
+    'while x:\n    try:\n        a()\n    ‹b()›\n    # c\n    except OSError:\n        c()\n',
+    'autre',
+    null,
+  ],
+  // This except is the one of another try, or of another block.
+  ['‹try›:\n    a()\nb()\ntry:\n    c()\nexcept OSError:\n    d()\n', 'trySeul', null],
+  ['try:\n    ‹try›:\n        a()\n    b()\nexcept OSError:\n    c()\n', 'trySeul', null],
+  // A row of a table without its end: not the bracket of the whole table.
+  ['t = [\n    [0, 1],\n    ‹[›1, 0\n    [0, 1],\n]\nprint(t)\n', 'ouvert', '['],
+  ["t = (\n    ('do', 262),\n    ‹(›'re', 294\n    ('mi', 330),\n)\nprint(t)\n", 'ouvert', '('],
+  ['t = [\n    [0, 1],\n    ‹[›1, 0\n]\nprint(t)\n', 'ouvert', '['],
+  ['t = [\n    [0, 1],\n    ‹[›1, 0\n    [0, 1]]\nprint(t)\n', 'ouvert', '['],
+  ["d = {\n    'a': ‹{›'x': 1,\n    'b': {'x': 2},\n}\nprint(d)\n", 'ouvert', '{'],
+  // A unit, or a sign between two comparisons.
+  ['‹sleep_ms(500 ms)›\n', 'autre', null],
+  ['‹tone(440 Hz, 500)›\n', 'autre', null],
+  ['‹print(3 cm)›\n', 'autre', null],
+  ['x = y = 1\n‹print(x == 3 y == 4)›\n', 'autre', null],
 ];
 
 function verifier([marque, cause, detail]) {
@@ -158,4 +198,14 @@ while True:
     assert.ok(!jamais.includes(faute?.cause), `${faute?.cause}: ${JSON.stringify(debut)}`);
     assert.ok(essais <= 40, `${essais}: ${JSON.stringify(debut)}`);
   }
+});
+
+test('at most 40 compilations for one text', () => {
+  let essais = 0;
+  const faute = diagnostiquer('if (x\n'.repeat(1000), (texte) => {
+    essais += 1;
+    return compiler(texte);
+  });
+  assert.equal(faute.cause, 'autre');
+  assert.ok(essais <= 40, `${essais}`);
 });

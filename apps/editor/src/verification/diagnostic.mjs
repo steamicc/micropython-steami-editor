@@ -3,11 +3,16 @@
 import { estDansLeSens } from './compilation.mjs';
 import { fermetures, lire, margeDe } from './lecture.mjs';
 
+// What one text may cost: a check must stay short.
+const COMPILATIONS_MAX = 40;
+
 const COURBE = /[“”„‟‘’‚‛]/;
 const ENTETES = /^(if|elif|else|for|while|with|try|except|finally|def|class)$/;
 const CONDITIONS = /^(if|elif|while)$/;
 const MOTS_CLES =
   /^(and|as|assert|async|await|break|class|continue|def|del|elif|else|except|finally|for|from|global|if|import|in|is|lambda|nonlocal|not|or|pass|raise|return|try|while|with|yield)$/i;
+
+const LOGIQUE = /^([<>]=?|[=!]=|and|or|not|in|is)$/;
 
 // What an else, or an except, may follow. When one is there, the word is not alone: it is
 // refused for another reason (a second else, ...).
@@ -21,7 +26,7 @@ const CHAINES = {
 // --- The rule of proof ---
 
 // A copy of the text with these changes, [{ de, a, par }]. ligneDe gives the line of the
-// text for a line of the copy: a repair may add lines.
+// text for a line of the copy: a repair may add lines, or join two.
 function reparerCopie(texte, changements) {
   const tries = [...changements].sort((x, y) => x.de - y.de);
   const ajouts = [];
@@ -30,7 +35,7 @@ function reparerCopie(texte, changements) {
   for (const { de, a, par } of tries) {
     copie += texte.slice(fait, de) + par;
     fait = a;
-    const lignes = par.split('\n').length - 1;
+    const lignes = par.split('\n').length - texte.slice(de, a).split('\n').length;
     if (lignes) ajouts.push({ fin: copie.split('\n').length, lignes });
   }
   const ligneDe = (ligne) => {
@@ -109,16 +114,28 @@ function deuxPoints({ suspectes }) {
   });
 }
 
+// When the string without its quote on this line was cut by Enter: what starts the next
+// line, where the quote is; else null.
+function suiteDuTexte(jetons, ligne) {
+  const seul = jetons.find((j) => j.ouvert && j.ligne === ligne);
+  const suite = seul && jetons.find((j) => j.ligne > ligne);
+  const fin = suite && jetons.find((j) => j.ouvert && j.ligne === suite.ligne);
+  return fin && fin.guillemet === seul.guillemet ? suite : null;
+}
+
 // All those of an instruction together: « print(int(x » needs both.
 function ouvert({ ligneMoteur, instructions, jetons, ouverts }) {
   // A string without its quote on the line of MicroPython may hide what closes a bracket
   // of the lines above.
   const douteux = jetons.some((j) => j.ouvert && j.ligne === ligneMoteur);
   const premiere = douteux ? ligneMoteur : 1;
+  // What closes the brackets of a string cut by Enter is on the next line.
+  const coupee = suiteDuTexte(jetons, ligneMoteur) ? ligneMoteur : 0;
   return instructions.flatMap((instruction, n) => {
     const siens = ouverts.filter((o) => dansInstruction(o, instruction)).reverse();
     const premier = siens.at(-1);
     if (!premier || premier.ligne > ligneMoteur || premier.ligne < premiere) return [];
+    if (premier.ligne === coupee) return [];
     // Where the lines stop being more to the right than the one of the bracket.
     let suite = n;
     while (instructions[suite + 1]?.colonne > instruction.colonne) suite += 1;
@@ -161,13 +178,10 @@ function guillemet({ texte, ligneMoteur, jetons, texteOuvert }) {
     );
     // Is it a quote that ends something? (a, b'), or 'l'arbre', or 'C:\' where the \ takes it.
     if (/\\['"]$|^[a-z]+['"]$/i.test(contenu) || (voisin && contenu.length === 1)) return [];
-    const places = [simple.a, simple.de + fin];
-    return [
-      hypothese(
-        simple,
-        places.map((p) => [ajout(p, simple.guillemet)]),
-      ),
-    ];
+    const essais = [simple.a, simple.de + fin].map((p) => [ajout(p, simple.guillemet)]);
+    const coupe = suiteDuTexte(jetons, ligneMoteur);
+    if (coupe) essais.push([{ de: simple.a, a: coupe.de, par: ' ' }]);
+    return [hypothese(simple, essais)];
   }
   if (texteOuvert?.guillemet.length !== 3) return [];
   const hypotheses = [
@@ -206,6 +220,11 @@ function sansBloc({ texte, instructions, ici, rang }) {
   if (!signe || ici?.colonne > entete.colonne) return null;
   const mot = motDe(entete);
   const suivant = motDe(ici);
+  const dessous = texte.slice(0, ici?.debut);
+  const commente = [...dessous.slice(signe.a).matchAll(/\n[ \t]*#/g)].some(
+    ({ 0: { length }, index }) =>
+      margeDe(dessous, { de: signe.a + index + length - 1 }).colonne > entete.colonne,
+  );
   // Shifting this line would not make it the block of the header.
   const autreChose =
     !ici ||
@@ -214,8 +233,8 @@ function sansBloc({ texte, instructions, ici, rang }) {
     suivant === 'class' ||
     (suivant === 'def' && mot !== 'class') ||
     (ici.jetons[0].texte === '@' && mot !== 'class') ||
-    /\n[ \t]+#/.test(texte.slice(signe.a, ici.debut));
-  return { entete, signe, mot, suivant, decalable: !autreChose };
+    commente;
+  return { entete, signe, mot, suivant, commente, decalable: !autreChose };
 }
 
 function blocVide(lu) {
@@ -232,11 +251,15 @@ function blocVide(lu) {
 function blocVideFin(lu) {
   const trouve = sansBloc(lu);
   if (!trouve || trouve.decalable) return [];
-  const { entete, signe, mot, suivant } = trouve;
+  const { entete, signe, mot, suivant, commente } = trouve;
+  const detail = commente ? 'commentaire' : null;
   const seul = mot === 'try' && !/^(except|finally)$/.test(suivant);
   const bloc = seul ? ` pass\n${entete.marge}except: pass` : ' pass';
-  return [{ de: signe.de, a: signe.a, essais: [[ajout(signe.a, bloc)]] }];
+  return [{ detail, de: signe.de, a: signe.a, essais: [[ajout(signe.a, bloc)]] }];
 }
+
+const finDuTry = (instruction, colonne) =>
+  instruction.colonne === colonne && /^(try|except|finally)$/.test(motDe(instruction));
 
 function trySeul({ texte, instructions, ici, rang }) {
   let plusProche = Infinity;
@@ -247,6 +270,11 @@ function trySeul({ texte, instructions, ici, rang }) {
     plusProche = Math.min(plusProche, colonne);
     if (!dedans || motDe(instruction) !== 'try' || colonne < (ici?.colonne ?? 0)) continue;
     if (n === rang - 1 && deuxPointsFinal(instruction)) return []; // blocVideFin
+    // Its except is there, further down: the line between them is at fault.
+    const suivante = instructions
+      .slice(rang)
+      .find((i) => i.colonne < colonne || finDuTry(i, colonne));
+    if (suivante?.colonne === colonne && motDe(suivante) !== 'try') return [];
     const fin = finDeLigne(texte, instructions[rang - 1].jetons.at(-1).a);
     const essais = [[ajout(fin, `\n${marge}except: pass`)]];
     if (/^(except|finally)$/.test(motDe(ici)))
@@ -310,7 +338,16 @@ function virgule({ texte, ligneMoteur, jetons, instructions }) {
   if (rang < 0) return [];
   const [avant, apres, suivant] = jetons.slice(rang - 1, rang + 2);
   const signe = apres.dans;
-  const contient = (car) => jetons.some((j) => j.dans === signe && j.texte === car);
+  const voisins = jetons.filter((j) => j.dans === signe && j !== signe.ferme);
+  const contient = (car) => voisins.some((j) => j.texte === car);
+  // The value or the entry where the comma would go, on each side.
+  const estVirgule = (j) => j.texte === ',';
+  const gauche = voisins.filter((j) => j.de < apres.de);
+  const droite = voisins.filter((j) => j.de >= apres.de);
+  const morceaux = [
+    gauche.slice(gauche.findLastIndex(estVirgule) + 1),
+    droite.slice(0, droite.some(estVirgule) ? droite.findIndex(estVirgule) : undefined),
+  ];
   const instruction = instructions.find((i) => dansInstruction(apres, i));
   const connu = (mot) => jetons.filter((j) => j.texte === mot.texte).length > 1;
   const colles = avant.a === apres.de;
@@ -326,8 +363,12 @@ function virgule({ texte, ligneMoteur, jetons, instructions }) {
     (avant.sorte === 'mot' &&
       apres.sorte === 'mot' &&
       !(connu(avant) && (connu(apres) || suivant?.texte === '='))) ||
+    // 500 ms: a unit.
+    (avant.sorte === 'nombre' && apres.sorte === 'mot' && suivant?.texte !== '=') ||
+    // x == 3 y == 4: an « and ».
+    morceaux.flat().some((j) => LOGIQUE.test(j.texte)) ||
     // {'a' 1}: a colon.
-    (signe.texte === '{' && !contient(':')) ||
+    (signe.texte === '{' && !morceaux.every((m) => m.some((j) => j.texte === ':'))) ||
     // (a b) * 2 or t[i 1]: maybe another sign, unless there are several values.
     (signe.texte === (suitUneValeur(signe, jetons) ? '[' : '(') && !contient(','));
   if (douteux) return [];
@@ -396,17 +437,25 @@ function ligneEntiere(texte, ligneMoteur) {
   return { cause: 'autre', detail: null, de, a: debut + derniere.trimEnd().length };
 }
 
-function chercher(texte, lecture, avant, compiler) {
+function chercher(texte, lecture, avant, compilerCopie) {
+  let reste = COMPILATIONS_MAX - 1; // the text itself
   const lu = contexte(texte, lecture, avant);
   const hypotheses = Object.entries(REGLES).flatMap(([cause, regle]) =>
     regle(lu).map((h) => ({ cause, detail: null, ligne: ligneDe(texte, h.de), ...h })),
   );
+  const compiler = (copie) => {
+    reste -= 1;
+    return compilerCopie(copie);
+  };
   const prouvee = ({ ligne, ligneAPasser = ligne }, essais) =>
-    essais.some((essai) => faitAvancer(texte, essai, { ligne: ligneAPasser, avant, compiler }));
+    essais.some(
+      (essai) => reste > 0 && faitAvancer(texte, essai, { ligne: ligneAPasser, avant, compiler }),
+    );
   const seule = hypotheses.find((h) => prouvee(h, h.essais));
   if (seule) return seule;
   // Two mistakes on the same line: only both repairs go further.
   for (const [n, h] of hypotheses.entries()) {
+    if (reste === 0) break;
     for (const autre of hypotheses.slice(n + 1)) {
       if (autre.ligne !== h.ligne || autre.cause === h.cause) continue;
       // At the same place, a quote goes before a bracket, and a bracket before a colon.
