@@ -488,6 +488,15 @@ test.describe('the ?exemple= address', () => {
     await expect(titre).toHaveAttribute('aria-expanded', 'false');
   });
 
+  test('of a variant: the list shows the example that it is close to', async ({ page }) => {
+    const variante = index.exemples.filter((e) => e.varianteDe).at(-1);
+    await ouvrirPage(page, `/?exemple=${variante.id}`);
+    await expect(apercu(page, variante)).toBeVisible();
+    await expect(page.locator(`[data-exemple="${variante.varianteDe}"]`)).toBeInViewport({
+      ratio: 1,
+    });
+  });
+
   for (const [cas, adresse] of [
     ['renamed', 'nexiste/pas'],
     ['malformed', '../montre'],

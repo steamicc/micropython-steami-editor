@@ -532,6 +532,12 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
     miseEnPage.fermerDessus('apercu');
   }
 
+  // From the preview of another one: the button goes with it, the focus stays in the preview.
+  function voirVersion(id) {
+    exemples.liste.onChoisir(id);
+    miseEnPage.rendreFocus('apercu');
+  }
+
   function renommer(ancien, nouveau) {
     siModifiable();
     renommerFichier(ancien, nouveau);
@@ -987,7 +993,7 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
                 <Apercu
                   key={apercu.exemple.id}
                   {...apercu}
-                  onVersion={voirExemple}
+                  onVersion={voirVersion}
                   ref={vueApercu}
                   onFermer={() => rendreFocus('editeur')}
                   ouvrable={Boolean(projet)}

@@ -286,6 +286,11 @@ test('an example that is not classified is an error that names it, and so is a m
     /io\/neuf.*classement\.json/,
   );
   assert.throws(() => construire(avecBase({}, { autres: ['io/parti'] })), /io\/parti.*archive/);
+  const seule = { 'examples/io/seule/main.py': programme('A : b.') };
+  assert.throws(
+    () => construire(avecBase(seule, { autres: [], variantes: { 'io/seule': 'io/parti' } })),
+    /io\/seule.*io\/parti/,
+  );
 });
 
 test('the components come from the imports of the program', () => {
@@ -295,7 +300,16 @@ test('the components come from the imports of the program', () => {
   assert.deepEqual(de('from steami import Steami\n\nSteami.vl53l1x().read()\n'), ['distance']);
   assert.deepEqual(de('import aioble\n'), ['radio']);
   assert.deepEqual(de('from machine import ADC, Pin\n\nADC(Pin("P2"))\n'), ['broches']);
-  assert.deepEqual(de('from machine import Pin\n\nPin("LED_RED")\n'), []);
+  // The LED and the buttons of the board, by their pins.
+  assert.deepEqual(de('from machine import Pin\n\nPin("LED_RED")\n'), ['led']);
+  assert.deepEqual(de("import machine\n\nmachine.Pin('A_BUTTON', machine.Pin.IN)\n"), ['boutons']);
+  assert.deepEqual(de("from machine import I2C\n\nI2C('I2CEXT').scan()\n"), ['broches']);
+  // A comment in the import, or beside it.
+  assert.deepEqual(de('from steami import Led  # not Screen\n'), ['led']);
+  assert.deepEqual(de('from steami import (  # (two)\n    Led,  # (not Screen)\n    tone,\n)\n'), [
+    'led',
+    'son',
+  ]);
   assert.deepEqual(de('print("from steami import Led")\n'), []);
 });
 

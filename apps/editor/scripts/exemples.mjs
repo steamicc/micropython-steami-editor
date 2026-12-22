@@ -67,31 +67,40 @@ const COMPOSANTS = [
 
 const IMPORT =
   /^[ \t]*(?:from[ \t]+(\w+)[\w.]*[ \t]+import[ \t]+(\([^)]*\)|.*)|import[ \t]+(.*))$/gm;
-// A pin of the edge connector, or a function of machine that only serves one.
-const BROCHE = /\bPin\(\s*['"]P\d+['"]|\b(?:ADC|PWM|SPI)\(/;
+// What a program uses by its pins: those of the board by their names, those of the edge
+// connector, or a function of machine that only serves the latter.
+const PAR_BROCHES = {
+  led: /\bPin\(\s*['"]LED_/,
+  boutons: /\bPin\(\s*['"]\w+_BUTTON['"]/,
+  broches: /\bPin\(\s*['"]P\d+['"]|\b(?:ADC|PWM|SPI)\(|\bI2C\(\s*['"]I2CEXT['"]/,
+};
 
-// The keys of COMPOSANTS that a program uses, from its imports. fichiers: [{ contenu }].
+// The keys of COMPOSANTS that a program uses: what it imports, the drivers that it asks
+// Steami for, its pins. fichiers: [{ contenu }].
 export function composantsDe(fichiers) {
   const modules = new Set();
   const noms = new Set();
   const pilotes = new Set();
-  let broches = false;
+  const parBroches = new Set();
   for (const { contenu } of fichiers) {
-    const code = contenu.replace(/^(\s*(?:#.*\n\s*)*)"""[\s\S]*?"""/, '$1');
+    // Without its docstring nor its comments. A # in a text cuts its line: no harm here.
+    const code = contenu.replace(/^(\s*(?:#.*\n\s*)*)"""[\s\S]*?"""/, '$1').replace(/#.*/g, '');
     for (const [, module, liste, directs] of code.matchAll(IMPORT)) {
       for (const m of module ? [module] : directs.split(','))
         modules.add(m.trim().split(/[ .]/)[0]);
       if (module === 'steami') for (const n of liste.match(/\w+/g) ?? []) noms.add(n);
     }
     for (const [, pilote] of code.matchAll(/\bSteami\.(\w+)\(/g)) pilotes.add(pilote);
-    broches ||= BROCHE.test(code);
+    for (const [cle, motif] of Object.entries(PAR_BROCHES)) {
+      if (motif.test(code)) parBroches.add(cle);
+    }
   }
   return COMPOSANTS.filter(
     ([cle, , siens, sesModules = [], sesPilotes = []]) =>
       siens.some((n) => noms.has(n)) ||
       sesModules.some((m) => modules.has(m)) ||
       sesPilotes.some((q) => pilotes.has(q)) ||
-      (cle === 'broches' && broches),
+      parBroches.has(cle),
   ).map(([cle]) => cle);
 }
 
@@ -261,7 +270,9 @@ function lireClassement(octets, connus) {
     for (const [id, principal] of Object.entries(variantes)) {
       // The variants of arduino-steami-sample are not in this archive.
       if (!connus.has(id)) continue;
-      placer(id, { groupe: places.get(principal).groupe, varianteDe: principal }, principal);
+      const place = places.get(principal);
+      if (!place) throw new Error(`${id} is a variant of ${principal}, which is in no list`);
+      placer(id, { groupe: place.groupe, varianteDe: principal }, principal);
     }
   } catch (err) {
     throw new Error(`classement.json of the archive cannot be read: ${err.message}`);

@@ -17,7 +17,8 @@ export function useExemples(visible, demande = null) {
   // null until the index says which group is the first one.
   const [ouverts, setOuverts] = useState(null);
   const [choisi, setChoisi] = useState(demande?.id ?? null); // the id of an example
-  // The example of the address, until its group is open, then until the list shows it.
+  // The example of the address, until its group is open, then until the list shows it, or
+  // the example that it is a variant of.
   const [aOuvrir, setAOuvrir] = useState(choisi);
   const [aMontrer, setAMontrer] = useState(choisi);
   const [introuvable, setIntrouvable] = useState(Boolean(demande?.introuvable));

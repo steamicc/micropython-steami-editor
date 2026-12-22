@@ -74,9 +74,9 @@ npm run build -w apps/editor    # production build in apps/editor/dist
   `.github/workflows/suivre-exemples.yml` updates both files once a day through a pull request,
   merged automatically once `ci` and `pr-title` are green (common guard
   `.github/scripts/garde-fusion-auto.sh`, label `garder-ouverte` to keep it open): check the titles
-  of the new examples, and correct the vague ones in the table `TITRES_PAR_ID` of `exemples.mjs`. The entries, the groups and the order of the
-  list come from `classement.json`, in the same release: to move an example, change that file in
-  the sample.
+  of the new examples, and correct the vague ones in the table `TITRES_PAR_ID` of `exemples.mjs`.
+  The entries, the groups and the order of the list come from `classement.json`, in the same
+  release: to move an example, change that file in the sample.
 - **Simulator**: the panel « Simulateur » runs the program without a board. `apps/editor/scripts/simulateur.mjs` puts in
   `apps/editor/public/simulateur/` MicroPython for the browser (built by `apps/editor/moteur/construire.sh`,
   with floats in single precision as on the board) and the Python sources of the pinned release of

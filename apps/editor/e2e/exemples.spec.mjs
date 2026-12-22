@@ -23,9 +23,11 @@ const exemples = (page, cle) => groupe(page, cle).getByRole('listitem').getByRol
 
 let index;
 let demandes;
+let total; // of the lists: the variants are in none
 
 test.beforeEach(async ({ page, request }) => {
   index = await (await request.get('/exemples/index.json')).json();
+  total = index.exemples.filter((e) => !e.varianteDe).length;
   demandes = 0;
   page.on('request', (r) => {
     if (new URL(r.url()).pathname.endsWith('/exemples/index.json')) demandes += 1;
@@ -52,12 +54,12 @@ test('the index is loaded once, when the tab is first shown', async ({ page }) =
   await expect(page.locator('.cm-content')).toBeVisible();
   expect(demandes).toBe(0);
   await onglet(page, TEXTES.ongletExemples).click();
-  await expect(bilan(page)).toHaveText(TEXTES.exemplesTotal(index.exemples.length));
+  await expect(bilan(page)).toHaveText(TEXTES.exemplesTotal(total));
   await onglet(page, TEXTES.ongletFichiers).click();
   await onglet(page, TEXTES.ongletExemples).click();
   await page.keyboard.press('Control+b');
   await page.keyboard.press('Control+b');
-  await expect(bilan(page)).toHaveText(TEXTES.exemplesTotal(index.exemples.length));
+  await expect(bilan(page)).toHaveText(TEXTES.exemplesTotal(total));
   expect(demandes).toBe(1);
 });
 
@@ -68,7 +70,7 @@ test('the tab is remembered, and loads its index at the start only if it shows',
   await expect(bilan(page)).not.toBeEmpty();
   await page.reload();
   await expect(onglet(page, TEXTES.ongletExemples)).toHaveAttribute('aria-selected', 'true');
-  await expect(bilan(page)).toHaveText(TEXTES.exemplesTotal(index.exemples.length));
+  await expect(bilan(page)).toHaveText(TEXTES.exemplesTotal(total));
   expect(demandes).toBe(2);
   await page.keyboard.press('Control+b');
   await expect(volet(page)).toHaveCount(0);
@@ -111,7 +113,7 @@ test('a search opens what it finds and counts it; cleared, the list is as before
   const groupes = groupesDe(trouves);
   const nombre = groupes.reduce((n, g) => n + g.exemples.length, 0);
   await champ(page).fill('temperature');
-  await expect(bilan(page)).toHaveText(TEXTES.exemplesTrouves(nombre, index.exemples.length));
+  await expect(bilan(page)).toHaveText(TEXTES.exemplesTrouves(nombre, total));
   await expect(volet(page).locator('[aria-expanded="true"]')).toHaveCount(
     trouves.length + groupes.length,
   );
@@ -123,7 +125,7 @@ test('a search opens what it finds and counts it; cleared, the list is as before
   await champ(page).fill('température');
   await expect(exemples(page, main)).toHaveCount(groupes[0].exemples.length);
   await champ(page).fill('');
-  await expect(bilan(page)).toHaveText(TEXTES.exemplesTotal(index.exemples.length));
+  await expect(bilan(page)).toHaveText(TEXTES.exemplesTotal(total));
   const [premiere, ...autres] = index.entrees;
   await expect(entree(page, premiere.cle)).toHaveAttribute('aria-expanded', 'true');
   for (const { cle } of autres) {
@@ -137,7 +139,7 @@ test('the filters: a component, what needs only the board, both, then none', asy
   const sansAjout = page.getByLabel(TEXTES.exemplesSansAjout);
   const verifier = async (filtres) => {
     const n = groupesDe(chercher(index, '', filtres)).reduce((s, g) => s + g.exemples.length, 0);
-    await expect(bilan(page)).toHaveText(TEXTES.exemplesTrouves(n, index.exemples.length));
+    await expect(bilan(page)).toHaveText(TEXTES.exemplesTrouves(n, total));
     await expect(volet(page).locator('.exemples-liste .exemple')).toHaveCount(n);
   };
   await composant.selectOption('radio');
@@ -147,7 +149,7 @@ test('the filters: a component, what needs only the board, both, then none', asy
   await composant.selectOption('');
   await verifier({ composant: null, sansAjout: true });
   await sansAjout.uncheck();
-  await expect(bilan(page)).toHaveText(TEXTES.exemplesTotal(index.exemples.length));
+  await expect(bilan(page)).toHaveText(TEXTES.exemplesTotal(total));
 });
 
 test('a variant is not in the lists, a search finds it, its preview leads to the others', async ({
@@ -166,6 +168,7 @@ test('a variant is not in the lists, a search finds it, its preview leads to the
   await expect(apercu(variante)).toContainText(TEXTES.exemplePrincipal);
   await apercu(variante).getByRole('button', { name: principal.titre, exact: true }).click();
   await expect(apercu(principal)).toContainText(TEXTES.exempleVersions);
+  await expect(apercu(principal)).toBeFocused();
   await apercu(principal).getByRole('button', { name: variante.titre, exact: true }).click();
   await expect(apercu(variante)).toBeVisible();
 });
@@ -182,7 +185,7 @@ test('the index comes during the typing: the text is kept', async ({ page }) => 
 test('a search without result says so', async ({ page }) => {
   await ouvrir(page);
   await champ(page).fill(' zzzz ');
-  await expect(bilan(page)).toHaveText(TEXTES.exemplesTrouves(0, index.exemples.length));
+  await expect(bilan(page)).toHaveText(TEXTES.exemplesTrouves(0, total));
   await expect(volet(page)).toContainText(TEXTES.exemplesAucun('zzzz'));
   await expect(volet(page).locator('[aria-expanded]')).toHaveCount(0);
 });
@@ -213,7 +216,7 @@ test('the index on its way, then refused: the reason, and Réessayer asks again'
   panne = false;
   await reessayer.focus();
   await page.keyboard.press('Enter');
-  await expect(bilan(page)).toHaveText(TEXTES.exemplesTotal(index.exemples.length));
+  await expect(bilan(page)).toHaveText(TEXTES.exemplesTotal(total));
   await expect(alerte).toHaveCount(0);
   expect(demandes).toBe(3);
   // The button is gone, the focus still in the panel: the next key goes on.
@@ -237,7 +240,7 @@ test('an index of another format: reload the page, and the project is still ther
   // Reloaded before the delay of the automatic save.
   await code.fill('print("a ne pas perdre")');
   await volet(page).getByRole('button', { name: TEXTES.rechargerPage }).click();
-  await expect(bilan(page)).toHaveText(TEXTES.exemplesTotal(index.exemples.length));
+  await expect(bilan(page)).toHaveText(TEXTES.exemplesTotal(total));
   await expect(code).toContainText('print("a ne pas perdre")');
 });
 
@@ -341,7 +344,7 @@ for (const [width, height] of [
     if (width < LARGEUR_GAUCHE) {
       await page.getByRole('button', { name: TEXTES.panneauGauche }).click();
     }
-    await expect(bilan(page)).toHaveText(TEXTES.exemplesTotal(index.exemples.length));
+    await expect(bilan(page)).toHaveText(TEXTES.exemplesTotal(total));
     for (const { cle } of index.groupes) await deplier(page, cle);
     await expect(volet(page).getByRole('listitem')).toHaveCount(
       index.exemples.filter((e) => !e.varianteDe).length,

@@ -45,6 +45,7 @@ function Groupe({ groupe: { cle, nom, exemples }, ouvert, choisi, onBasculer, on
               <button
                 type="button"
                 className="exemple"
+                data-exemple={e.id}
                 aria-current={e.id === choisi ? 'true' : undefined}
                 onClick={() => onChoisir(e.id)}
               >
@@ -95,24 +96,28 @@ export function PanneauExemples({
 
   let bilan = TEXTES.exemplesChargement;
   if (index) {
-    const total = index.exemples.length;
+    // The variants are in no list: they do not count, except those that a search finds.
+    const total = index.exemples.filter((e) => !e.varianteDe).length;
     const trouves = entrees.reduce((n, e) => n + compter(e.groupes), 0);
     bilan = actif ? TEXTES.exemplesTrouves(trouves, total) : TEXTES.exemplesTotal(total);
   }
 
   // In its own group, which useExemples opened. Only the list scrolls, and the focus
   // stays where it is.
-  const groupe = index?.exemples.find((e) => e.id === aMontrer)?.groupe;
+  // A variant is in no list: the example that it is close to stands for it.
+  const montre = index?.exemples.find((e) => e.id === aMontrer);
+  const groupe = montre?.groupe;
+  const rangee = montre?.varianteDe ?? montre?.id;
   useEffect(() => {
     if (!groupe) return;
-    const entree = liste.current?.querySelector(`[data-groupe="${groupe}"] [aria-current]`);
+    const entree = liste.current?.querySelector(`[data-exemple="${rangee}"]`);
     if (entree) {
       const cadre = liste.current.getBoundingClientRect();
       const { top, height } = entree.getBoundingClientRect();
       liste.current.scrollTop += top - cadre.top - (cadre.height - height) / 2;
     }
     onMontre();
-  }, [groupe, onMontre]);
+  }, [groupe, rangee, onMontre]);
 
   // The button goes with the message: the focus stays in the panel.
   function reessayer() {
