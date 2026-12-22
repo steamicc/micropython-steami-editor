@@ -169,8 +169,10 @@ export function creerAppareil({
       });
     },
     arreterScan() {
+      // What it heard comes first, the turns of radio.ecouterValeurs() (harnais.js) being short.
+      const statut = radio.agir((ble) => ble.arreterScan());
       scan = null;
-      return radio.agir((ble) => ble.arreterScan());
+      return statut;
     },
     // As on the board, connecting ends the scan.
     connecter(demande) {

@@ -55,3 +55,36 @@ test('the controls are those of interface.json', () => {
     },
   );
 });
+
+// Its frames are those of the library: valeurs.essai.mjs asks it for them.
+test('the values are announced as interface.json says', async () => {
+  const code = `export default { interface: ${INTERFACE.version}, nom: 'Contrat', demarrer({ panneau, radio }) {
+    panneau.decrire([{ type: 'champ', id: 'c', nom: 'C', bouton: 'B', action(texte) {
+      radio.annoncerValeur(...JSON.parse(texte));
+    } }]);
+  } };`;
+  const radio = creerPair({ canal: new BroadcastChannel('contrat-valeurs') });
+  let annonce = null;
+  const { agir } = radio;
+  radio.agir = (fn) =>
+    agir((ble) => {
+      const resultat = fn(ble);
+      annonce = ble.annonce && Buffer.from(ble.annonce.adv).toString('hex');
+      return resultat;
+    });
+  const appareil = creerAppareil({ radio, adresseCarte: 'x', code, ouvrirPiece });
+  const attendre = async (condition) => {
+    for (let i = 0; i < 500 && !condition(); i++) await new Promise((r) => setTimeout(r, 10));
+  };
+  try {
+    await attendre(() => appareil.controles.length === 1);
+    for (const { nom, valeur, octets } of INTERFACE.valeurs) {
+      appareil.agir('c', JSON.stringify([nom, valeur]), { envoyer: true });
+      await attendre(() => annonce === octets);
+      assert.equal(annonce, octets, `${nom} ${valeur}`);
+    }
+  } finally {
+    appareil.fermer();
+    radio.fermer();
+  }
+});
