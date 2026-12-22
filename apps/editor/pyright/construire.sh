@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Builds the checker of the programs: basedpyright for the browser, from its unchanged sources,
-# without the types of desktop Python and with codes for texts (montage.config.cjs), then the
-# types of MicroPython (types-micropython.py). Writes beside this script pyright.worker.js,
+# Builds the checker of the programs: basedpyright for the browser, with one line added
+# (basedpyright-steami.patch), without the types of desktop Python and with codes for texts
+# (montage.config.cjs), then the types of MicroPython (types-micropython.py). Writes beside this script pyright.worker.js,
 # micropython.json, LICENSE and LICENSE-micropython-stubs; git shows whether they changed.
 #   apps/editor/pyright/construire.sh
 # Needs git, curl, Docker and the network. Another version: see README.md.
@@ -30,6 +30,7 @@ if [ "$(git -C "$TRAVAIL/pyright" rev-parse HEAD)" != "$COMMIT" ]; then
   echo "$VERSION is not the commit $COMMIT" >&2
   exit 1
 fi
+git -C "$TRAVAIL/pyright" apply "$ICI/basedpyright-steami.patch"
 # Their configuration reads this folder, which their release makes: no types of desktop Python.
 mkdir -p "$TRAVAIL/pyright/docstubs"
 cp "$ICI/montage.config.cjs" "$TRAVAIL/pyright/packages/browser-pyright/"

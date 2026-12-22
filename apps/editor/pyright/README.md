@@ -13,15 +13,18 @@ Both files are built, never edited. `./construire.sh` builds them again (Docker 
 the same bytes each time; `scripts/pyright.mjs` holds their sha256 and adds the types of our
 library, made from its API.
 
-The sources of basedpyright are not changed: `montage.config.cjs` takes away the types of desktop
-Python (3.2 MB compressed become 0.55 MB) and replaces the texts by codes, which
-`src/verification/traduire.mjs` reads. So there is no fork to keep up to date.
+`montage.config.cjs` takes away the types of desktop Python (3.2 MB compressed become 0.55 MB) and
+replaces the texts by codes, which `src/verification/traduire.mjs` reads, without a change in the
+sources. `basedpyright-steami.patch` adds the one line that they miss: without it, a browser never
+has the answer to `textDocument/diagnostic` (Node has it, so only the end-to-end tests see it). So
+there is no fork to keep up to date.
 
 For another version:
 
 1. change `VERSION`, `COMMIT` and `PNPM` (the `packageManager` of their `package.json`), or the
    `TYPES`, in `construire.sh`;
-2. run `./construire.sh`, and put the new sha256 in `PYRIGHT`, in `scripts/pyright.mjs`;
-3. run `npm test`, then, after a build, `npm run test:simulateur`: no example may be reported.
+2. run `./construire.sh` (without the patch, if the new version has its line), and put the new sha256 in `PYRIGHT`, in `scripts/pyright.mjs`;
+3. run `npm test`, then, after a build, `npm run test:simulateur`: no example may be reported;
+4. run the end-to-end tests.
 
 All of this is under the MIT licence: see `LICENSE` and `LICENSE-micropython-stubs`.

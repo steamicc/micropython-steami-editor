@@ -14,7 +14,7 @@ const RACINE = join(dirname(fileURLToPath(import.meta.url)), '..');
 
 // sha256 of the files that pyright/construire.sh builds.
 const PYRIGHT = {
-  'pyright.worker.js': '345fe87e7c3eb878f6ae9809bb82b264aab3cf20dec0eb29d43e105677b85903',
+  'pyright.worker.js': '80b0d84cf7c428afd405edfdcc8f81f09d69d5aa0a6ef89ff29588eef55f59e6',
   'micropython.json': 'cab0c6e64c07957aaec7ee69571a4fce3368b18df73d05b47d6206a0bb81a4ad',
 };
 

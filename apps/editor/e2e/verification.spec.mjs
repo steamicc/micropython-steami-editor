@@ -360,17 +360,17 @@ test('typing goes on where it was when the mistake comes', async ({ page }) => {
 
 test('in a call, the button still shows the message', async ({ page }) => {
   await ouvrir(page, 'from steami import tone\n\ntone(440 20, 1)\nx = 1\n');
-  await montree(page, 3, '0');
+  await montree(page, 3, 'tone(440 20, 1)');
   await essaiDe(page, 3).click();
-  await expect(message(page)).toHaveText(T.virgule());
+  await expect(message(page)).toHaveText(T.autre());
 });
 
 test('in a call on several lines, the button and the mark show the message', async ({ page }) => {
   await ouvrir(page, 'from steami import tone\nduree = 3\ntone(\n    duree 20,\n    1)\nx = 1\n');
-  await montree(page, 4, 'e');
+  await montree(page, 4, 'duree 20,');
   for (const cible of [essaiDe(page, 4), marque(page)]) {
     await cible.click();
-    await expect(message(page)).toHaveText(T.virgule());
+    await expect(message(page)).toHaveText(T.autre());
     // Then the help comes first again.
     await page.keyboard.press('ArrowRight');
     await expect(message(page)).toHaveCount(0);
@@ -453,6 +453,77 @@ test('without the engine: no message, and one can write', async ({ page }) => {
   await page.unroute('**/simulateur/micropython.wasm');
   await page.evaluate(() => window.dispatchEvent(new Event('online')));
   await montree(page, 2, '(');
+});
+
+const GENERAL = "x = 1\nprint('a'\ny = 2\nz = 3\n";
+
+test('without Pyright: the line of MicroPython, no name, then the cause once it is there', async ({
+  page,
+}) => {
+  await installerFausseCarte(page);
+  await page.route('**/pyright/**', (route) => route.abort());
+  await ouvrir(page, GENERAL);
+  await montree(page, 3, 'y = 2');
+  await essaiDe(page, 3).click();
+  await expect(message(page)).toHaveText(T.autre());
+  await remplir(page, 'pritn(1)\n');
+  await page.waitForTimeout(PAUSE_COURTE + 700);
+  await aucune(page);
+  await remplir(page, 'x = 3\nprint(x)\n');
+  await choisirCarte(page);
+  await bouton(page, TEXTES.essayer).click();
+  await expect(page.getByText('Programme terminé.')).toBeVisible({ timeout: 15_000 });
+  await remplir(page, GENERAL);
+  await montree(page, 3, 'y = 2');
+
+  await page.unroute('**/pyright/**');
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await montree(page, 2, '(');
+});
+
+test('a Pyright that never answers: the general message comes, and one can write', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const poster = Worker.prototype.postMessage;
+    Worker.prototype.postMessage = function (m, ...reste) {
+      if (!m?.jsonrpc) poster.call(this, m, ...reste);
+    };
+  });
+  await ouvrir(page, GENERAL);
+  await montree(page, 3, 'y = 2');
+  await code(page).press('Control+End');
+  await page.keyboard.type('t = 4');
+  await expect(page.locator('.cm-line').last()).toHaveText('t = 4');
+  await expect(marque(page)).toHaveText('3');
+});
+
+test('Pyright comes late: the general message becomes the cause, without a key', async ({
+  page,
+}) => {
+  let liberer;
+  const retenue = new Promise((resolve) => (liberer = resolve));
+  await page.route('**/pyright/types.json', async (route) => {
+    await retenue;
+    await route.continue();
+  });
+  await ouvrir(page, GENERAL);
+  await montree(page, 3, 'y = 2');
+  liberer();
+  await montree(page, 2, '(');
+});
+
+test('nothing leaves the site', async ({ page }) => {
+  const demandes = [];
+  page.on('request', (r) => demandes.push(r.url()));
+  await page.goto('/');
+  await expect(code(page)).toBeVisible();
+  await expect.poll(() => demandes.some((u) => u.includes('/pyright/types.json'))).toBe(true);
+  await remplir(page, PARENTHESE);
+  await montree(page, 2, '(');
+  const { origin } = new URL(page.url());
+  const dehors = demandes.filter((u) => /^https?:/.test(u) && new URL(u).origin !== origin);
+  expect(dehors).toEqual([]);
 });
 
 test('each file has its own mistake, and a .csv has none', async ({ page }) => {
