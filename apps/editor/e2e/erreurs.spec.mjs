@@ -336,3 +336,45 @@ test('an unknown name: the console gives the missing import', async ({ page }) =
   await expect(encart(page)).not.toContainText(T.nom.conseil('sleep'));
   await expect(voir(page, 'main.py', 2)).toBeVisible();
 });
+
+// The colour under the pointer of the reader: red, green, blue.
+async function couleur(page, x, y) {
+  const image = await page.screenshot({ clip: { x, y, width: 1, height: 1 } });
+  return page.evaluate(async (base64) => {
+    const octets = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+    const dessin = new OffscreenCanvas(1, 1).getContext('2d');
+    dessin.drawImage(await createImageBitmap(new Blob([octets], { type: 'image/png' })), 0, 0);
+    return [...dessin.getImageData(0, 0, 1, 1).data.slice(0, 3)];
+  }, image.toString('base64'));
+}
+
+test('the selection shows on the line of the cursor, and on the red line', async ({ page }) => {
+  await ouvrir(page, {}, { 'main.py': 'if True:\n    a = 1\n    b()\n    c = 1\n' });
+  await tracer(page, ['"<stdin>", line 3, in <module>'], "NameError: name 'b' isn't defined");
+  await essayer(page);
+  await voir(page, 'main.py', 3).click();
+  await expect(ligneRouge(page)).toHaveText('    b()');
+  // In the spaces at the start of a line, where no letter is drawn.
+  const lire = async (n) => {
+    const { x, y, height } = await page
+      .locator('.cm-line')
+      .nth(n - 1)
+      .boundingBox();
+    return couleur(page, Math.round(x) + 14, Math.round(y + height / 2));
+  };
+  const code = page.locator('.cm-content');
+  await code.press('Control+Home');
+  await code.press('ArrowDown');
+  const enCours = await lire(2);
+  const rouge = await lire(3);
+  // From the end of the program up to the start of line 2, where the cursor stays.
+  await code.press('Control+End');
+  for (let i = 0; i < 3; i += 1) await code.press('Shift+ArrowUp');
+  await expect(page.locator('.cm-activeLine')).toHaveText('    a = 1');
+  const bleu = ([r, , b]) => b - r;
+  const [ligne2, ligne3, ligne4] = [await lire(2), await lire(3), await lire(4)];
+  expect(bleu(ligne4)).toBeGreaterThan(10);
+  // Each one as much bluer than without the selection, but for the tint over it.
+  expect(bleu(ligne2) - bleu(enCours)).toBeGreaterThan(10);
+  expect(bleu(ligne3) - bleu(rouge)).toBeGreaterThan(10);
+});

@@ -118,9 +118,10 @@ const THEME = EditorView.theme({
   },
   // On the left, the room of the mark of a mistake: it moves nothing when it comes.
   '.cm-lineNumbers .cm-gutterElement': { paddingLeft: '1.2em' },
-  '.cm-activeLine': { backgroundColor: '#fffbeb' },
+  // See-through: the selection is drawn under the lines. #fffbeb, and #fde8e8 below, on white.
+  '.cm-activeLine': { backgroundColor: 'rgb(255 235 155 / 20%)' },
   '.cm-activeLineGutter': { backgroundColor: '#fff5cc', color: '#5b6270' },
-  '.cm-ligne-erreur': { backgroundColor: '#fde8e8' },
+  '.cm-ligne-erreur': { backgroundColor: 'rgb(235 25 25 / 10%)' },
 });
 
 // « Erreur ligne N » lies over the end of the code: the line being written does not stay
