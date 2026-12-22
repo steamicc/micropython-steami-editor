@@ -211,7 +211,19 @@ test('a long program: nothing is said of its end before it is read, then its nam
       if (nom) window.__noms.add(document.querySelector('.code-erreur')?.textContent ?? '');
     }).observe(document, { subtree: true, childList: true, attributes: true });
   });
-  await ouvrir(page, `fin()\n${long.join('')}def fin():\n    pritn(1)\n`);
+  // From a file: too long for a link.
+  await page.goto('/');
+  await expect(code(page)).toBeVisible();
+  await bouton(page, TEXTES.ouvrir).click();
+  await page
+    .getByRole('dialog', { name: TEXTES.ouvrirTitre })
+    .locator('input[type=file]')
+    .setInputFiles({
+      name: 'long.py',
+      mimeType: 'text/x-python',
+      buffer: Buffer.from(`fin()\n${long.join('')}def fin():\n    pritn(1)\n`),
+    });
+  await expect(code(page)).toContainText('fin()');
   await expect(bouton(page, T.nomLigne(4003))).toBeVisible({ timeout: 40_000 });
   expect(await page.evaluate(() => [...window.__noms].filter((t) => /ligne 1$/.test(t)))).toEqual(
     [],
