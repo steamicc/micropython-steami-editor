@@ -167,6 +167,7 @@ for (const [texte, attendu] of [
     OUVRIR('FileNotFoundError'),
     'FileNotFoundError n’existe pas dans MicroPython. Utiliser OSError à la place.',
   ],
+  [OUVRIR('IOError'), 'IOError n’existe pas dans MicroPython. Utiliser OSError à la place.'],
   [
     OUVRIR('(ValueError, RecursionError)'),
     'RecursionError n’existe pas dans MicroPython. Utiliser RuntimeError à la place.',

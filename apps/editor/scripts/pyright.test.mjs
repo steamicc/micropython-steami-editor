@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { gzipSync } from 'node:zlib';
-import { ABSENTS, NATIFS } from '../src/reference/python.mjs';
+import { existeDansPython } from '../src/reference/nomsDeLaCarte.mjs';
 import { REGLAGES, fichiersDe, lirePyright, typesDeLaCarte } from './pyright.mjs';
 
 // What a visitor downloads: the checker and all its types.
@@ -74,11 +74,10 @@ test('Python has the names of MicroPython only', async () => {
   // The types of the types, and what the compiler knows.
   const autres = /^(else|_\w+|function|Const_T|const|uint|ptr\d*)$/;
   assert.deepEqual(
-    declares.filter((nom) => !NATIFS.has(nom) && !autres.test(nom)),
+    declares.filter((nom) => !existeDansPython(nom) && !autres.test(nom)),
     [],
   );
   assert.ok(declares.includes('OSError') && declares.includes('print'));
   // Nothing is left of what was taken away.
   assert.doesNotMatch(texte, /^@.*\n(?!@|async def|def|class)/m);
-  assert.ok(Object.keys(ABSENTS).every((nom) => !NATIFS.has(nom)));
 });

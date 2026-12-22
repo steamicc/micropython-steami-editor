@@ -8,7 +8,7 @@
 import { readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ABSENTS } from '../src/reference/python.mjs';
+import { aLaPlaceDe } from '../src/reference/nomsDeLaCarte.mjs';
 import { empreinte, remplacerDossier } from './telecharger-firmware.mjs';
 
 const RACINE = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -107,7 +107,7 @@ const PYTHON = '/typeshed/stdlib/builtins.pyi';
 const DEFINITION = /^(?:@.*\n)*(?:class|def) (\w+)\b.*\n(?:(?:[ \t].*)?\n)*|^(\w+):.*\n/gm;
 const sansAbsents = (texte) =>
   texte.replace(DEFINITION, (bloc, defini, donne) =>
-    Object.hasOwn(ABSENTS, defini ?? donne) ? '' : bloc,
+    aLaPlaceDe(defini ?? donne) === undefined ? bloc : '',
   );
 
 // All the files of the checker. micropython: micropython.json, read.

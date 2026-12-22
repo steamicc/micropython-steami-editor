@@ -13,8 +13,8 @@
 //   files of the project: they may give names to the objects of this one.
 import { meresDe } from './classes.mjs';
 import { membres } from './modele.mjs';
+import { etatDe, existeSurLaCarte } from './nomsDeLaCarte.mjs';
 import { analyserTexte, membresSiens, resultatDe } from './portee.mjs';
-import { PYTHON } from './python.mjs';
 import { typePython } from './types.mjs';
 import { aLesMemesLettres, aUneLettre, seul } from './voisins.mjs';
 
@@ -22,8 +22,6 @@ import { aLesMemesLettres, aUneLettre, seul } from './voisins.mjs';
 // another name; not RDE, which has the letters of RED.
 const LETTRES_MIN = 3;
 const LETTRES_MIN_CHANGEE = 4;
-// The module of our library that is described whole (scripts/pyright.mjs).
-const COMPLET = 'steami';
 const OBJET_COURT = /^[A-Za-z_\u00a1-\uffff][\w.\u00a1-\uffff]{0,19}$/;
 
 const noeudA = ({ arbre }, position) => arbre.resolveInner(position, 1);
@@ -40,10 +38,6 @@ function nomProche(nom, noms) {
     }),
   );
 }
-
-// The description of this module, and of its classes, has every name. In those of MicroPython,
-// some are missing: time.strftime, asyncio.Loop.
-const estComplet = (api, module) => module === COMPLET || api.modules[module]?.source === 'projet';
 
 // { noms, complet }: the names after the dot, as the completion gives them; null when it does
 // not know. complet: there is no other one.
@@ -65,43 +59,15 @@ function nomsApres(analyse, api, avant, prive) {
   if (prive) return null;
   const type = genre === 'donnee' ? typePython(api, valeur) : null;
   if (genre === 'donnee' ? !type : !module) return null;
+  const etat = type ? 'complet' : etatDe(api, module, classe);
+  if (etat === 'present') return null;
   const noms = membres(api, type ? null : module, type ?? classe).map(({ nom }) => nom);
   // A number, bytes: nobody has described them.
-  return noms.length > 0 ? { noms, complet: type !== null || estComplet(api, module) } : null;
+  return noms.length > 0 ? { noms, complet: etat === 'complet' } : null;
 }
 
 // ---- A name that exists for something else is never reported: nobody can follow all that a
 // variable holds, through the other classes and the other files.
-
-// Those that the types of Pyright leave out (it knows the others, see existe in pyright.mjs):
-// bluetooth, aioble, and a few.
-const NON_DECRITS =
-  'gap_advertise gap_scan gap_connect gap_disconnect gap_pair gap_passkey ' +
-  'gatts_register_services gatts_read gatts_write gatts_notify gatts_indicate gatts_set_buffer ' +
-  'gattc_discover_services gattc_discover_characteristics gattc_discover_descriptors ' +
-  'gattc_read gattc_write gattc_exchange_mtu l2cap_listen l2cap_accept l2cap_connect ' +
-  'l2cap_disconnect l2cap_send l2cap_recvinto ' +
-  'addr addr_hex addr_type adv_data authenticated bonded characteristic characteristics ' +
-  'connectable connection descriptor descriptors device disconnect disconnected encrypted ' +
-  'exchange_mtu indicate indicated key_size manufacturer mtu notified on_read our_mtu pair ' +
-  'peer_mtu properties recvinto resp_data service services uuid written ' +
-  'getvalue pend_throw';
-
-const partout = new WeakMap(); // api -> Set: all the names of Python and of the board
-function existeAilleurs(api, nom) {
-  if (!partout.has(api)) {
-    const noms = new Set(NON_DECRITS.split(' '));
-    const ajouter = (liste) => liste.forEach((m) => noms.add(m.nom));
-    for (const type of Object.keys(PYTHON)) ajouter(membres(api, null, type));
-    for (const [module, { classes = {}, instances }] of Object.entries(api.modules)) {
-      ajouter(membres(api, module, null));
-      for (const c of [...Object.keys(classes), ...Object.keys(instances ?? {})])
-        ajouter(membres(api, module, c));
-    }
-    partout.set(api, noms);
-  }
-  return partout.get(api).has(nom);
-}
 
 // They give names, or read those of an object, without writing them; or the program also runs
 // on something else than the board.
@@ -145,7 +111,7 @@ export function aideDuMembre(analyse, api, { nom, de }, { sure = false, autres =
   const proposition = nomProche(nom, connus?.noms ?? []);
   if (!sure) {
     if (!connus || connus.noms.includes(nom) || (!proposition && !connus.complet)) return null;
-    if (existeAilleurs(api, nom) || existeDansLeProjet([analyse, ...autres], nom)) return null;
+    if (existeSurLaCarte(api, nom) || existeDansLeProjet([analyse, ...autres], nom)) return null;
   }
   const ecrit = analyse.lire(avant);
   return { aide: 'membre', objet: OBJET_COURT.test(ecrit) ? ecrit : null, proposition };
@@ -156,9 +122,11 @@ export function aideDeLImport(analyse, api, { nom, de }, { autres = [] } = {}) {
   if (noeud?.name !== 'ImportStatement') return null;
   const [, module] = /^from\s+([\w.]+)\s+import\b/.exec(analyse.lire(noeud)) ?? [];
   if (!module || nom.startsWith('_')) return null;
+  const etat = etatDe(api, module);
+  if (etat === 'present') return null;
   const connus = membres(api, module, null).map((m) => m.nom);
   const proposition = nomProche(nom, connus);
-  if (connus.includes(nom) || (!proposition && !estComplet(api, module))) return null;
+  if (connus.includes(nom) || (!proposition && etat !== 'complet')) return null;
   if (existeDansLeProjet([analyse, ...autres], nom)) return null;
   return { aide: 'importe', objet: module, proposition };
 }
