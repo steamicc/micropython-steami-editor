@@ -195,6 +195,8 @@ export function traduire(texte, recues, fichier) {
   );
   const inconnus = erreurs
     .filter(({ regle, code }) => regle !== null && code in GENRES)
+    // A variable may hold more than what Pyright sees: this name is right for something else.
+    .filter(({ code, existe }) => !(existe && GENRES[code] === 'membre'))
     .map(({ code, valeurs, de, a }) => ({ nom: valeurs[0], de, a, genre: GENRES[code] }))
     .sort((x, y) => x.de - y.de);
   return {

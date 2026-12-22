@@ -47,7 +47,7 @@ const CAS = [
   ['from steami import Screen\necran = Screen()\necran.Show()\n', ['Show', 'ecran', 'show']],
   ['import time\ntime.slep(1)\n', ['slep', 'time', 'sleep']],
   ['x = "a"\nprint(x.uper())\n', ['uper', 'x', 'upper']],
-  ['t = [1]\nt.push(2)\n', ['push', 't', null]],
+  ['t = [1]\nt.ajouter(2)\n', ['ajouter', 't', null]],
   ['print("a,b".splitt(","))\n', ['splitt', null, 'split']],
   // Not sure: nothing.
   ['import machine\nmachine.mem32[0] = 1\n', null],
@@ -248,6 +248,30 @@ for (const [texte, autres] of [
     assert.deepEqual(await lire(texte, autres), []);
   });
 }
+
+// Those that an object of MicroPython has, the description of the board or not: a list here may
+// be anything elsewhere.
+test('a name of MicroPython is never reported', async () => {
+  const noms = (
+    'appendleft popleft hline vline ellipse poly group span match search sub digest getvalue ' +
+    'register unregister modify ipoll step itemsize difference_update pend_throw gattc_read ' +
+    'gattc_write gattc_discover_services l2cap_listen gatts_indicate gap_pair readexactly drain ' +
+    'wait_closed set_exception_handler state data coro board cpu channel callback counter period ' +
+    'pulse_width_percent intensity measure readbyte to_bytes readinto discard'
+  ).split(' ');
+  const signales = [];
+  for (const nom of noms) {
+    const texte = `class File:\n    def __init__(self):\n        self.file = []\n        self.creer()\n    def creer(self):\n        pass\n    def f(self):\n        f = self.file\n        return f${'.'}${nom}()\n`;
+    if ((await lire(texte)).length > 0) signales.push(nom);
+  }
+  assert.deepEqual(signales, []);
+});
+
+test('a name written in a text may exist: namedtuple("P", ("largeur", "hauteur"))', async () => {
+  const texte =
+    'from collections import namedtuple\nP = namedtuple("P", ("largeur", "hauteur"))\nx = []\nx.hauteur\n';
+  assert.deepEqual(await lire(texte), []);
+});
 
 test('the names of another file of the project', async () => {
   const autres = { 'mesure.py': 'def lire():\n    return 1\nSEUIL = 3\n' };

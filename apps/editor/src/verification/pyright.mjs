@@ -3,11 +3,11 @@
 // text }; surPret(): it is ready, after a request that could not wait for it; delaiMs: what an
 // answer may take; delaiChargementMs: what it may take to get ready.
 //
-// analyser({ nom, contenu, fichiers }) -> [{ code, valeurs, regle, de, a }], the errors in the
+// analyser({ nom, contenu, fichiers }) -> [{ code, valeurs, regle, existe, de, a }], the errors in the
 //   order of Pyright; or null: no checker (not loaded, failed, too slow), or a more recent
 //   request took the place. nom, contenu: the file; fichiers: [{ nom, contenu }], those of its
 //   project, itself or not. code, valeurs: « symbolIsUndefined », ['pritn'] (pyright/README.md);
-//   regle: null for a syntax error; de, a: positions in contenu.
+//   regle: null for a syntax error; existe: some type has the name valeurs[0]; de, a: positions in contenu.
 // reessayer(): after a failure of loading, tries again (the page is online again).
 // arreter(): ends it.
 //
@@ -26,6 +26,17 @@ const LONGUEUR_USUELLE = 20_000;
 // Reads the types that most programs use, before the first request.
 const ECHAUFFEMENT = { nom: '_.py', contenu: 'import machine, steami, time\nprint(1)\n' };
 
+const NOM_DE_TYPE = /^\s*(?:(?:async\s+)?(?:def|class)\s+(\w+)|(\w+)\s*[:=])/gm;
+// All the names that the types give, to a class or to a module.
+function nomsDesTypes(types) {
+  const noms = new Set();
+  for (const [chemin, texte] of Object.entries(types)) {
+    if (!chemin.endsWith('.pyi')) continue;
+    for (const [, defini, donne] of texte.matchAll(NOM_DE_TYPE)) noms.add(defini ?? donne);
+  }
+  return noms;
+}
+
 const CAPACITES = {
   textDocument: {
     // Asked, not pushed: the answer comes at once.
@@ -35,7 +46,7 @@ const CAPACITES = {
   workspace: { configuration: true, workspaceFolders: true },
 };
 
-function lireErreurs(contenu, elements) {
+function lireErreurs(contenu, elements, noms) {
   const debuts = [0];
   for (const { index, 0: fin } of contenu.matchAll(/\r\n?|\n/g)) debuts.push(index + fin.length);
   const position = ({ line, character }) =>
@@ -48,6 +59,7 @@ function lireErreurs(contenu, elements) {
         code: cle,
         valeurs,
         regle: code ?? null,
+        existe: noms.has(valeurs[0]),
         de: position(range.start),
         a: position(range.end),
       };
@@ -59,6 +71,7 @@ function demarrer({ creerWorker, types, surPanne }) {
   const workers = [];
   const attendus = new Map(); // id -> resolve
   const poses = new Map(); // name -> text
+  const noms = nomsDesTypes(types);
   let id = 0;
   let version = 0;
 
@@ -130,7 +143,7 @@ function demarrer({ creerWorker, types, surPanne }) {
     const reponse = await demander('textDocument/diagnostic', {
       textDocument: { uri: uriDe(nom) },
     });
-    return reponse ? lireErreurs(contenu, reponse.items ?? []) : null;
+    return reponse ? lireErreurs(contenu, reponse.items ?? [], noms) : null;
   }
 
   async function preparer() {

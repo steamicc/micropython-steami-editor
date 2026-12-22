@@ -73,16 +73,24 @@ function nomsApres(analyse, api, avant, prive) {
 // ---- A name that exists for something else is never reported: nobody can follow all that a
 // variable holds, through the other classes and the other files.
 
-// The types that nobody has described: int, bytes, bytearray, array, set, a file, a generator.
-const AUTRES_TYPES =
-  'to_bytes from_bytes decode hex fromhex append extend add discard remove pop clear copy update ' +
-  'union difference intersection symmetric_difference issubset issuperset isdisjoint read ' +
-  'readinto readline readlines write seek tell flush close send throw real imag args value errno';
+// Those that the types of Pyright leave out (it knows the others, see existe in pyright.mjs):
+// bluetooth, aioble, and a few.
+const NON_DECRITS =
+  'gap_advertise gap_scan gap_connect gap_disconnect gap_pair gap_passkey ' +
+  'gatts_register_services gatts_read gatts_write gatts_notify gatts_indicate gatts_set_buffer ' +
+  'gattc_discover_services gattc_discover_characteristics gattc_discover_descriptors ' +
+  'gattc_read gattc_write gattc_exchange_mtu l2cap_listen l2cap_accept l2cap_connect ' +
+  'l2cap_disconnect l2cap_send l2cap_recvinto ' +
+  'addr addr_hex addr_type adv_data authenticated bonded characteristic characteristics ' +
+  'connectable connection descriptor descriptors device disconnect disconnected encrypted ' +
+  'exchange_mtu indicate indicated key_size manufacturer mtu notified on_read our_mtu pair ' +
+  'peer_mtu properties recvinto resp_data service services uuid written ' +
+  'getvalue pend_throw';
 
 const partout = new WeakMap(); // api -> Set: all the names of Python and of the board
 function existeAilleurs(api, nom) {
   if (!partout.has(api)) {
-    const noms = new Set(AUTRES_TYPES.split(' '));
+    const noms = new Set(NON_DECRITS.split(' '));
     const ajouter = (liste) => liste.forEach((m) => noms.add(m.nom));
     for (const type of Object.keys(PYTHON)) ajouter(membres(api, null, type));
     for (const [module, { classes = {}, instances }] of Object.entries(api.modules)) {
@@ -100,15 +108,32 @@ function existeAilleurs(api, nom) {
 const CACHENT =
   /\b(exec|execfile|globals|locals|dir)\s*\(|\bsetattr\b|__(setattr|dict)__|\bimport\s*\*|\bsys\s*\.\s*(implementation|platform|version)/;
 
-// Whether a file of the project gives this name to some object or in some class, or asks
-// whether it is there.
+const textes = new WeakMap(); // Analyse -> the texts of the program, with those of its f-strings
+function textesDe(analyse) {
+  if (!textes.has(analyse)) {
+    const lus = [];
+    analyse.arbre.iterate({
+      enter({ name, node }) {
+        if (/String$/.test(name)) lus.push(analyse.lire(node));
+      },
+    });
+    textes.set(analyse, lus.join('\n'));
+  }
+  return textes.get(analyse);
+}
+
+// Whether a file of the project gives this name to some object or in some class, or has it in a
+// text: hasattr(led, 'bleu'), namedtuple('P', 'largeur hauteur').
 function existeDansLeProjet(analyses, nom) {
-  const demande = new RegExp(`\\b(has|get|del)attr\\s*\\([^)]*['"]${nom}['"]`);
+  const mot = new RegExp(`\\b${nom}\\b`);
   const dansUneClasse = (p) =>
     (p.genre === 'classe' && p.liaisons.has(nom)) || p.dedans.some(dansUneClasse);
   return analyses.some(
-    ({ texte, attributs, portees }) =>
-      attributs.has(nom) || demande.test(texte) || CACHENT.test(texte) || dansUneClasse(portees),
+    (analyse) =>
+      analyse.attributs.has(nom) ||
+      CACHENT.test(analyse.texte) ||
+      mot.test(textesDe(analyse)) ||
+      dansUneClasse(analyse.portees),
   );
 }
 
