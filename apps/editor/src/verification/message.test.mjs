@@ -19,8 +19,8 @@ const DETAILS = {
   ouvert: ['(', '[', '{'],
   fermeEnTrop: [')', ']', '}'],
   orphelin: ['else', 'elif', 'except', 'finally', 'tabulation'],
-  horsFonction: ['return', 'yield', 'await'],
-  horsBoucle: ['break', 'continue'],
+  horsFonction: ['return', 'yield', 'await', 'tabulation'],
+  horsBoucle: ['break', 'continue', 'tabulation'],
   blocVide: [null, 'tabulation'],
   blocVideFin: [null, 'commentaire', 'tabulation'],
   trySeul: [null, 'tabulation'],
@@ -77,6 +77,8 @@ test('tabs mixed with spaces: one sentence, whatever the cause', () => {
     'tropDecale',
     'decalageInconnu',
     'orphelin',
+    'horsFonction',
+    'horsBoucle',
   ])
     assert.equal(
       messageDe(faute(cause, 'tabulation')),

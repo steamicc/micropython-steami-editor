@@ -174,7 +174,19 @@ const CAS = [
     'trySeul',
     'tabulation',
   ],
+  // A word that looks inside its function, or its loop.
+  ['class A:\n\tdef f(self):\n\t\tx = 1\n‹        ›return x\n', 'horsFonction', 'tabulation'],
+  ['def f():\n\tfor i in t:\n\t\tx = 1\n‹        ›break\n', 'horsBoucle', 'tabulation'],
+  [
+    'class A:\n\tdef f(self):\n\t\tx = 1\n        y = 2\n‹        ›return x\n',
+    'horsFonction',
+    'tabulation',
+  ],
+  ['def f():\n\tfor i in t:\n\t\tx = 1\n‹        ›if x: break\n', 'horsBoucle', 'tabulation'],
   // All in tabs, a real mistake: its own sentence.
+  ['class A:\n\tdef f(self):\n\t\tx = 1\n\t‹return› x\n', 'horsFonction', 'return'],
+  ['def f():\n\tfor i in t:\n\t\tx = 1\n\t‹break›\n', 'horsBoucle', 'break'],
+  ['for i in t:\n\tdef f():\n\t\t‹break›\n', 'horsBoucle', 'break'],
   ['if a:\n\t\tx = 1\n‹\t›y = 2\n', 'decalageInconnu', null],
   ['if a:\n\tx = 1\n‹\t\t›y = 2\n', 'tropDecale', null],
   ['if a:\n\tif b:\n\t‹x› = 1\n', 'blocVide', null],
@@ -185,6 +197,8 @@ const CAS = [
   ['if a:\n    x = 1\n‹    \t›y = 2\n', 'tropDecale', null],
   ['if a:\n\t  x = 1\n‹\t›y = 2\n', 'decalageInconnu', null],
   // A mixed margin that MicroPython accepts, far from another mistake.
+  ['if a:\n\tif b:\n\t\tx = 1\n        ‹return› x\n', 'horsFonction', 'return'],
+  ['def f():\n    if x:\n\ta = 1\n\nif y:\n    ‹break›\n', 'horsBoucle', 'break'],
   ['def f():\n    if x:\n\ta = 1\n\nif y:\n    a = 1\n‹  ›b = 2\n', 'decalageInconnu', null],
   ['def f():\n    if x:\n\ta = 1\n        b = 1\n‹      ›c = 2\n', 'decalageInconnu', null],
   ['def f():\n    if x:\n\ta = 1\n\nif y‹›\n    a = 1\n', 'deuxPoints', null],

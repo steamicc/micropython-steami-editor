@@ -472,12 +472,32 @@ function guillemetCourbe({ jetons, texteOuvert }) {
 // 'return' outside function, 'break'/'continue' outside loop: MicroPython says it all.
 const HORS_DE_PLACE = /^('\w+'(?:\/'\w+')*) outside (function|loop)$/;
 
-function horsDePlace({ message, ligne }, { jetons }) {
+// Whether the function, or the loop, is around this instruction on the screen only: tabs
+// mixed with spaces.
+function dedansALEcran(instructions, ici, cause) {
+  const [bornes, voulu] =
+    cause === 'horsBoucle'
+      ? [/^(for|while|def|class)$/, /^(for|while)$/]
+      : [/^(def|class)$/, /^def$/];
+  let limite = colonneVue(ici);
+  const autour = instructions.slice(0, instructions.indexOf(ici)).findLast((i) => {
+    if (colonneVue(i) >= limite) return false;
+    limite = colonneVue(i);
+    return bornes.test(motDe(i));
+  });
+  return !!autour && voulu.test(motDe(autour)) && autour.colonne >= ici.colonne;
+}
+
+function horsDePlace({ message, ligne }, { jetons, instructions }) {
   const mots = message.match(HORS_DE_PLACE);
   if (!mots) return null;
   const mot = jetons.find((j) => j.ligne === ligne && mots[1].includes(`'${j.texte}'`));
   if (!mot) return null;
   const cause = mots[2] === 'loop' ? 'horsBoucle' : 'horsFonction';
+  // Each token is in an instruction.
+  const ici = instructions.find((i) => i.jetons.includes(mot));
+  if (dedansALEcran(instructions, ici, cause))
+    return { cause, detail: 'tabulation', ...lieuDeMarge(ici) };
   return { cause, detail: mot.texte, de: mot.de, a: mot.a };
 }
 
