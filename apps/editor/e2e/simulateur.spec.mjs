@@ -40,6 +40,23 @@ async function ouvrir(page, { largeur = 1440, hauteur = 900, programme, prefs } 
   if (programme !== undefined) await remplir(page, programme);
 }
 
+// The projects in the base of the browser, as text.
+const projetsEnregistres = (page) =>
+  page.evaluate(async () => {
+    const attendre = (requete) =>
+      new Promise((resoudre, rejeter) => {
+        requete.onsuccess = () => resoudre(requete.result);
+        requete.onerror = () => rejeter(requete.error);
+      });
+    const base = await attendre(indexedDB.open('steami-editeur'));
+    try {
+      const projets = base.transaction('projets').objectStore('projets');
+      return JSON.stringify(await attendre(projets.getAll()));
+    } finally {
+      base.close();
+    }
+  });
+
 const essayer = (page) => bouton(page, TEXTES.essayer).click();
 const arreter = (page) => bouton(page, TEXTES.arreter).click();
 
@@ -856,7 +873,9 @@ test('the radio between two tabs: a text received, the other board and its dista
   );
   const premiere = await context.newPage();
   await ouvrir(premiere, { programme: exemple.fichiers.find((f) => f.nom === 'main.py').contenu });
-  await expect(premiere.locator('header')).toContainText('Enregistré');
+  // In the base, that the second tab reads: the header may still say « Enregistré » of the
+  // version before.
+  await expect.poll(() => projetsEnregistres(premiere)).toContain('radio = Radio()');
   // The same project in a second tab: read-only, it runs in the simulator all the same.
   const seconde = await context.newPage();
   await ouvrir(seconde);
