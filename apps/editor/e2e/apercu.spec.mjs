@@ -471,7 +471,7 @@ test.describe('the ?exemple= address', () => {
   test('shows its entry in the list, then leaves the groups to the student', async ({ page }) => {
     // Far down the list: the last one of the last group.
     const { cle } = index.groupes.at(-1);
-    const exemple = index.exemples.filter((e) => e.groupe === cle).at(-1);
+    const exemple = index.exemples.filter((e) => e.groupe === cle && !e.varianteDe).at(-1);
     await ouvrirPage(page, `/?exemple=${exemple.id}`);
     await expect(apercu(page, exemple)).toBeVisible();
     const groupe = page.locator(`[data-groupe="${cle}"]`);
@@ -486,6 +486,15 @@ test.describe('the ?exemple= address', () => {
     await onglet(page, TEXTES.ongletFichiers).click();
     await onglet(page, TEXTES.ongletExemples).click();
     await expect(titre).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  test('of a variant: the list shows the example that it is close to', async ({ page }) => {
+    const variante = index.exemples.filter((e) => e.varianteDe).at(-1);
+    await ouvrirPage(page, `/?exemple=${variante.id}`);
+    await expect(apercu(page, variante)).toBeVisible();
+    await expect(page.locator(`[data-exemple="${variante.varianteDe}"]`)).toBeInViewport({
+      ratio: 1,
+    });
   });
 
   for (const [cas, adresse] of [

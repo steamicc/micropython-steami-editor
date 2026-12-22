@@ -1,5 +1,11 @@
 // Scenarios of the "avance" examples (interrupts, free memory, timer, asyncio tasks).
 export default {
+  // idle() waits for the next interrupt, every ms: far fewer turns than without it.
+  'avance/attente': [
+    { texte: 'Réveils avec idle() :' },
+    { texte: 'Tours sans idle() :' },
+    { fin: true },
+  ],
   'avance/interruption': [
     { texte: 'Appuyer sur A pendant 10 secondes' },
     { appuyer: 'A' },

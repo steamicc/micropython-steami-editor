@@ -12,10 +12,24 @@ import { ajusterHauteur } from './hauteur.mjs';
 const idOnglet = (nom) => `onglet-apercu-${nom}`;
 const ID_VOLET = 'volet-apercu';
 
+// The examples close to this one, each opening its own preview.
+function Versions({ titre, exemples, onVersion }) {
+  return (
+    <p className="apercu-detail apercu-versions">
+      <strong>{titre}</strong>
+      {exemples.map(({ id, titre: nom }) => (
+        <button key={id} type="button" className="apercu-version" onClick={() => onVersion(id)}>
+          {nom}
+        </button>
+      ))}
+    </p>
+  );
+}
+
 // What the example does, what it needs, its files, its page. Where the panel is too
 // low, only the start shows, with the warning in a few words: a button gives the rest
 // (hauteur.mjs, style.css).
-function Presentation({ exemple, cible }) {
+function Presentation({ exemple, principal, variantes, cible, onVersion }) {
   const id = useId();
   const texte = useRef(null);
   const [ouvert, setOuvert] = useState(false);
@@ -63,6 +77,12 @@ function Presentation({ exemple, cible }) {
           <strong>{TEXTES.exempleFichiers}</strong> {ajoutes.join(', ')}
         </p>
       )}
+      {principal && (
+        <Versions titre={TEXTES.exemplePrincipal} exemples={[principal]} onVersion={onVersion} />
+      )}
+      {variantes.length > 0 && (
+        <Versions titre={TEXTES.exempleVersions} exemples={variantes} onVersion={onVersion} />
+      )}
       <p className="apercu-detail">
         <strong>{TEXTES.exempleLien}</strong>{' '}
         <a href={exemple.lien.url} target="_blank" rel="noopener">
@@ -76,7 +96,8 @@ function Presentation({ exemple, cible }) {
 
 // The example chosen, in place of the code of the project: what it does, its
 // files in read-only, a try, a copy in a new project. To mount with the id of the
-// example as its key. fichiers: null while they load, or with erreur. ouvrable: a
+// example as its key. principal, variantes: see versions(); onVersion(id) shows one of them.
+// fichiers: null while they load, or with erreur. ouvrable: a
 // project can be left. cible: where it is tried, 'simulateur' or 'carte'; choix: the
 // choice between both; programme: its buttons (BoutonsCarte.jsx). enCours: where this
 // example runs, or null; nomProjet: the project that it leaves as it is. ligne: the line
@@ -84,6 +105,9 @@ function Presentation({ exemple, cible }) {
 export function Apercu({
   exemple,
   groupe,
+  principal,
+  variantes,
+  onVersion,
   fichiers,
   erreur,
   onReessayer,
@@ -148,7 +172,13 @@ export function Apercu({
             {TEXTES.exempleFermer}
           </button>
         </div>
-        <Presentation exemple={exemple} cible={cible} />
+        <Presentation
+          exemple={exemple}
+          principal={principal}
+          variantes={variantes}
+          cible={cible}
+          onVersion={onVersion}
+        />
         <div className="apercu-bas">
           <div className="apercu-actions">
             <button

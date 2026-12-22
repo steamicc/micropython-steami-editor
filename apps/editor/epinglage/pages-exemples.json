@@ -282,6 +282,16 @@
     "page": "Exemples APDS9960",
     "site": "wiki STeaMi"
   },
+  "avance/attente": {
+    "url": "https://wiki.steami.cc/docs/software/micropython",
+    "page": "MicroPython",
+    "site": "wiki STeaMi"
+  },
+  "avance/chien-de-garde": {
+    "url": "https://wiki.steami.cc/docs/software/micropython",
+    "page": "MicroPython",
+    "site": "wiki STeaMi"
+  },
   "avance/duree-boucle": {
     "url": "https://wiki.steami.cc/docs/software/micropython/avance/native-viper",
     "page": "Aller plus vite : native et viper",
@@ -447,6 +457,11 @@
   "carte/drivers-partages": {
     "url": "https://wiki.steami.cc/docs/software/micropython/carte#aller-plus-loin--les-drivers-partagés",
     "page": "Aller plus loin : les drivers partagés",
+    "site": "wiki STeaMi"
+  },
+  "carte/forcer-release": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/carte",
+    "page": "Reconnaître la carte",
     "site": "wiki STeaMi"
   },
   "carte/mes-drivers": {
@@ -921,6 +936,11 @@
     "page": "Boutons et D-PAD",
     "site": "wiki STeaMi"
   },
+  "io/melodie": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/io",
+    "page": "Entrées et sorties",
+    "site": "wiki STeaMi"
+  },
   "io/pads": {
     "url": "https://wiki.steami.cc/docs/software/micropython/io/pads",
     "page": "Pads",
@@ -1225,6 +1245,11 @@
   "microphone/claquements": {
     "url": "https://wiki.steami.cc/docs/software/micropython/capteurs/microphone#la-fenêtre",
     "page": "La fenêtre",
+    "site": "wiki STeaMi"
+  },
+  "microphone/driver-partage": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/capteurs/microphone",
+    "page": "Microphone",
     "site": "wiki STeaMi"
   },
   "microphone/echantillons": {

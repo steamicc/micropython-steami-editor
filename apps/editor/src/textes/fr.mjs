@@ -499,7 +499,14 @@ export const TEXTES = {
   exemplesTrouves: (n, total) => `${n} exemple${n > 1 ? 's' : ''} sur ${total}`,
   exemplesAucun: (texte) =>
     `Aucun exemple ne contient « ${texte} ». Essayer un mot plus court, ou le nom d’un capteur.`,
+  exemplesAucunFiltre: 'Aucun exemple avec ces filtres : en retirer un.',
+  exemplesComposant: 'Composant',
+  exemplesTousComposants: 'Tous',
+  exemplesSansAjout: 'Rien à ajouter à la carte',
   exempleRevisions: (revisions) => revisions.join(' et '),
+  // Programs close to the one shown, which the lists leave out.
+  exempleVersions: 'Autres versions :',
+  exemplePrincipal: 'Version proche de :',
   // The preview of an example. One revision: the program is written for it. Two:
   // it uses a component that the V1c does not have.
   exempleAvertissement: (revisions) =>
@@ -555,7 +562,6 @@ export const TEXTES = {
     'Exemple introuvable : le lien est incomplet, ou l’exemple a changé de nom. Le chercher dans l’onglet « Exemples ».',
   reessayer: 'Réessayer',
   rechargerPage: 'Recharger la page',
-  exemplesDebut: 'Pour commencer',
   exempleIntrouvable: 'Cet exemple n’existe pas.',
   // After a deployment, in a page opened before it.
   exemplesMisAJour:

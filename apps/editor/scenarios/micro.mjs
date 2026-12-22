@@ -7,6 +7,7 @@ import { TEXTES } from '../src/textes/fr.mjs';
 const SON = TEXTES.simulateurSonCoupe;
 
 export default {
+  'microphone/driver-partage': [{ texte: 'Lus : 16' }, { texte: 'Lus : 16' }],
   'microphone/niveau': [
     { ecran: 'change' },
     { texte: '\n40.0' },

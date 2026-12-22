@@ -1,5 +1,9 @@
 // Scenarios of the "carte" examples (shared drivers, first program, board revision).
 export default {
+  'carte/forcer-release': [
+    { texte: '[STeaMi] Board V1c (forced by Steami.begin())' },
+    { fin: true },
+  ],
   'carte/drivers-partages': [
     { texte: 'Pas de capteur de lumière sur cette carte' },
     { regler: { temperature: 20 } },
