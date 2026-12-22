@@ -1,0 +1,161 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { loadMicroPython } from '../../moteur/micropython.mjs';
+import { creerCompilateur } from './compilation.mjs';
+import { diagnostiquer } from './diagnostic.mjs';
+
+const mp = await loadMicroPython({ stdout() {}, stderr() {} });
+const compiler = creerCompilateur(mp);
+
+// ‹ and › are around the place that is expected.
+const CAS = [
+  // [program, cause, detail]
+  ['x = 3\nif x > 2‹›\n    print(x)\n', 'deuxPoints', null],
+  ['if x[1:2] == 3‹›\n    pass\n', 'deuxPoints', null],
+  ['if x > 2‹›  # grand\n    pass\n', 'deuxPoints', null],
+  ['def f()‹›', 'deuxPoints', null],
+  ["from time import sleep\nprint‹(›'a'\nsleep(1)\nx = 2\n", 'ouvert', '('],
+  ['t = ‹[›1, 2, 3\nfor i in t:\n    print(i)\n', 'ouvert', '['],
+  ["d = ‹{›'a': 1\nx = 2\n", 'ouvert', '{'],
+  ["print('a')‹)›\nx = 1\n", 'fermeEnTrop', ')'],
+  ["nom = ‹'Lea›\nprint(nom)\n", 'guillemet', "'"],
+  ['x = 1\n‹"""abc›\nx = 1\n', 'guillemet', '"""'],
+  ['if x ‹=› 3:\n    print(x)\n', 'egal', null],
+  ['for i in range(3):\n‹print›(i)\n', 'blocVide', null],
+  ['for i in range(3)‹:›\n', 'blocVideFin', null],
+  ['‹try›:\n    x = 1\nprint(x)\n', 'trySeul', null],
+  ['x = 1\n‹  ›y = 2\n', 'tropDecale', null],
+  ['if x:\n    a = 1\n\n# c\n\n‹  ›b = 2\n', 'decalageInconnu', null],
+  ['x = 1\n‹else›:\n    pass\n', 'orphelin', 'else'],
+  ['x = 1\n‹return› x\n', 'horsFonction', 'return'],
+  ['‹break›\n', 'horsBoucle', 'break'],
+  ['print(‹“›bonjour”)\n', 'guillemetCourbe', '“'],
+  ["print('a'‹› 3)\n", 'virgule', null],
+  ['‹retrun x›\n', 'autre', null],
+  ["‹print 'a'›\n", 'autre', null],
+  // Two mistakes: one at a time.
+  ["print‹(›'a'\nif x > 2\n    pass\n", 'ouvert', '('],
+  ['if x ‹=› 3\n    pass\n', 'egal', null],
+  ['x = 1\nreturn x\nif x‹›\n    pass\n', 'deuxPoints', null],
+  // The place, after accents, an emoji and a tab.
+  ["é = '😀'\nif é:\n\tprint‹(›'a'\n", 'ouvert', '('],
+
+  // Other mistakes of beginners.
+  ['if (x > 2)‹›\n    pass\n', 'deuxPoints', null],
+  ['if x:\n    pass\nelse‹›\n    pass\n', 'deuxPoints', null],
+  ['if ‹(›x > 2:\n    pass\n', 'ouvert', '('],
+  ['if ‹(›x > 2\n    pass\n', 'ouvert', '('],
+  ['x = 1\nprint‹(›int(x\nx = 2\n', 'ouvert', '('],
+  ['print(t‹[›0)\n', 'ouvert', '['],
+  ['t = ‹[›\n    1,\n    2,\n\nprint(t)\n', 'ouvert', '['],
+  ["d = {\n    'a': f‹(›1,\n    'b': 2,\n}\n", 'ouvert', '('],
+  ['x = (1, 2‹]›\n', 'fermeEnTrop', ']'],
+  ["print('a')‹)›))\n", 'fermeEnTrop', ')'],
+  ["if x == ‹'a:›\n    pass\n", 'guillemet', "'"],
+  ["COULEURS = (\n    ('rouge', 1),\n    (‹'bleu, 2),›\n    ('vert', 3),\n)\n", 'guillemet', "'"],
+  // A """ forgotten above, seen at the next one.
+  ['‹"""Doc›\ndef f():\n    """Autre"""\n    pass\n', 'guillemet', '"""'],
+  ['if x ‹=› 3 and y = 4:\n    pass\n', 'egal', null],
+  ['if (x ‹=› 3):\n    pass\n', 'egal', null],
+  ['if f(a = 3) ‹=› 4:\n    pass\n', 'egal', null],
+  ['class A:\n‹def› f(self):\n    pass\n', 'blocVide', null],
+  // Shifting the next line would not help.
+  ['if x‹:›\nelse:\n    a = 1\n', 'blocVideFin', null],
+  ['def f():\n    if x‹:›\nprint(1)\n', 'blocVideFin', null],
+  ['if x‹:›\n    # rien\nprint(1)\n', 'blocVideFin', null],
+  ['try‹:›\n', 'blocVideFin', null],
+  ['‹try›:\n    x = 1\n', 'trySeul', null],
+  ['def f():\n    ‹try›:\n        x\nexcept OSError:\n    y\n', 'trySeul', null],
+  ['if x:\n    a = 1\n‹  ›else:\n    a = 2\n', 'decalageInconnu', null],
+  ['‹except› OSError as e:\n    pass\n', 'orphelin', 'except'],
+  ['‹else›\n    pass\n', 'orphelin', 'else'],
+  ['for i in t:\n    def f():\n        ‹continue›\n', 'horsBoucle', 'continue'],
+  ["x = 1\nprint(x‹› end='')\n", 'virgule', null],
+  ["d = {\n    'a': 1‹›\n    'b': 2,\n}\n", 'virgule', null],
+
+  // Not sure: the general message, and not an explanation that may be wrong.
+  ["‹print('l'arbre')›\n", 'autre', null],
+  ["‹print(Lea')›\n", 'autre', null],
+  ["‹print(a, b')›\n", 'autre', null],
+  ["‹x = 'C:\\'›\n", 'autre', null],
+  ["‹print('a', end=')›\n", 'autre', null],
+  ['‹print(il fait beau)›\n', 'autre', null],
+  ['‹print(bonjour monde)›\n', 'autre', null],
+  ['‹sleep_ms(1 000)›\n', 'autre', null],
+  ["‹x = {'a' 1}›\n", 'autre', null],
+  ['x = 1\n‹y = (x x) * 2›\n', 'autre', null],
+  ["print('a'\n‹print('b'))›\n", 'autre', null],
+  ['if x:\n    pass\nelse:\n    pass\n‹else:›\n    pass\n', 'autre', null],
+  ['if x:\n    pass\n‹else if y:›\n    pass\n', 'autre', null],
+  // After a ) too many, the end of a list is not a line too far right.
+  ['t = (\n    (1, 2)),\n    ‹(3, 4),›\n)\n', 'autre', null],
+];
+
+function verifier([marque, cause, detail]) {
+  const de = marque.indexOf('‹');
+  const a = marque.indexOf('›') - 1;
+  const texte = marque.replace(/[‹›]/g, '');
+  const { ligneMoteur, ...faute } = diagnostiquer(texte, compiler);
+  const ligne = texte.slice(0, de).split('\n').length;
+  assert.deepEqual(faute, { cause, detail, de, a, ligne });
+  assert.equal(ligneMoteur, compiler(texte)?.ligne ?? null);
+}
+
+for (const cas of CAS) test(`${cas[1]}: ${JSON.stringify(cas[0])}`, () => verifier(cas));
+
+test('nothing is said of a correct text', () => {
+  for (const t of [
+    '',
+    'x = 1',
+    '# “a”\n',
+    "print('“a”')\n",
+    'print(end = 3)\n',
+    'if (y := 3) == 3:\n    pass\n',
+  ])
+    assert.equal(diagnostiquer(t, compiler), null, t);
+});
+
+test('a curly quote below a string that never ends may be in a string', () => {
+  const texte = '"""Doc\ndef f():\n    """Dire “a”."""\n';
+  assert.equal(diagnostiquer(texte, compiler).cause, 'guillemet');
+});
+
+test('the result goes through postMessage', () => {
+  const faute = diagnostiquer("print('a'\nx = 1\n", compiler);
+  assert.deepEqual(structuredClone(faute), faute);
+});
+
+// Each cut is a program being written. A cause that needs a sign that is there, or many
+// compilations, would show here.
+test('a correct program cut at any point', () => {
+  const texte = `"""Doc."""
+from time import sleep
+
+def f(x, t=[1, 2]):
+    """L'aide."""
+    try:
+        if x == 'a' and (t[0] > 1):
+            print('l\\'eau', f'{x:.1f}', {'a': 1})
+        else:
+            return x
+    except OSError as e:
+        pass
+
+while True:
+    f("b")
+    break
+`;
+  assert.equal(diagnostiquer(texte, compiler), null);
+  const jamais = ['fermeEnTrop', 'egal', 'blocVide', 'tropDecale', 'orphelin', 'virgule'];
+  for (let n = 0; n < texte.length; n += 1) {
+    let essais = 0;
+    const compter = (copie) => {
+      essais += 1;
+      return compiler(copie);
+    };
+    const debut = texte.slice(0, n);
+    const faute = diagnostiquer(debut, compter);
+    assert.ok(!jamais.includes(faute?.cause), `${faute?.cause}: ${JSON.stringify(debut)}`);
+    assert.ok(essais <= 40, `${essais}: ${JSON.stringify(debut)}`);
+  }
+});
