@@ -4,16 +4,10 @@
 // creerVerification({ surFaute }) -> { extension, allerALaFaute, reprendre, reessayer, arreter };
 //   surFaute, allerALaFaute, reprendre: see extension.mjs; reessayer, arreter: see verificateur.mjs.
 import { allerALaFaute, reprendre, verification } from './extension.mjs';
-import { creerVerificateur } from './verificateur.mjs';
-
-const creerWorker = () =>
-  new Worker(new URL('./verification.worker.mjs', import.meta.url), { type: 'module' });
+import { nouveauVerificateur } from './nouveauVerificateur.mjs';
 
 export function creerVerification({ surFaute }) {
-  const { verifier, reessayer, arreter } = creerVerificateur({
-    creerWorker,
-    base: new URL(`${import.meta.env.BASE_URL}simulateur/`, window.location.href).href,
-  });
+  const { verifier, reessayer, arreter } = nouveauVerificateur();
   return {
     extension: verification({ verifier, surFaute }),
     allerALaFaute,

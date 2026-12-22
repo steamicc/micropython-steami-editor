@@ -1,5 +1,6 @@
 // The mistake of the program in CodeMirror: its line underlined, its cause on a red
-// background, its mark beside the line number and its message. Loaded apart, after the editor (client.mjs).
+// background, its mark beside the line number and its message. Loaded apart, after the
+// editor (client.mjs).
 //
 // verification({ verifier, surFaute }) -> the extension of a .py file. verifier: the one of
 //   verificateur.mjs; surFaute(faute | null, nouvelle): at each change of the mistake shown,

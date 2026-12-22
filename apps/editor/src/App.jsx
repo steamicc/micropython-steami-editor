@@ -338,8 +338,8 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
     () => explication && { ...explication, lien: lienOuvrable ? explication.lien : null },
     [explication, lienOuvrable],
   );
-  // The line asked for, marked until the error goes, whatever line the cause gives it. Another jeton at each click:
-  // the cursor goes back to the line, even if it is the same.
+  // The line asked for, marked until the error goes, whatever line the cause gives it.
+  // Another jeton at each click: the cursor goes back to the line, even if it is the same.
   const [ligneVue, setLigneVue] = useState(null); // { explication, jeton }
   const erreurVue =
     lienOuvrable && ligneVue?.explication === explicationGenerale

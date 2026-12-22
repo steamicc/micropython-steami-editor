@@ -81,7 +81,9 @@ npm run build -w apps/editor    # production build in apps/editor/dist
   `CI` is set.
   `npm run test:simulateur` runs programs on them, in the simulated board of
   `apps/editor/src/simulateur/`. It needs that folder, which must be built again after each change
-  in `src/simulateur/python/`.
+  in `src/simulateur/python/`. The same engine also checks the programs while they are typed
+  (`apps/editor/src/verification/`), and `test:simulateur` checks that it reports none of the
+  examples and drivers.
   After a build, `npm run essai:simulateur` runs each example that only uses simulated functions
   from start to end: its scenario in `apps/editor/scenarios/` presses the buttons, sets the
   sensors and says what the console, the LED and the screen must show. It counts the others by

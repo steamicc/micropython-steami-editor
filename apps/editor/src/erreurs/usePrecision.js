@@ -1,11 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { creerVerificateur } from '../verification/verificateur.mjs';
+import { nouveauVerificateur } from '../verification/nouveauVerificateur.mjs';
 import { preciser } from './explications.mjs';
-
-const creerWorker = () =>
-  new Worker(new URL('../verification/verification.worker.mjs', import.meta.url), {
-    type: 'module',
-  });
 
 // The text of the file that a link points at, in the project or the example that is
 // shown, or null.
@@ -39,10 +34,7 @@ export function usePrecision(explication, texte) {
   useEffect(() => {
     if (!demande) return undefined;
     let vivant = true;
-    const verificateur = creerVerificateur({
-      creerWorker,
-      base: new URL(`${import.meta.env.BASE_URL}simulateur/`, window.location.href).href,
-    });
+    const verificateur = nouveauVerificateur();
     verificateur.verifier(dernierTexte.current, null).then((resultat) => {
       verificateur.arreter();
       if (vivant && resultat?.faute) setReponse({ explication, faute: resultat.faute });
