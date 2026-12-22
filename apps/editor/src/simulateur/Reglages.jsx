@@ -391,12 +391,12 @@ export function Reglages({ simulateur, programme, cle, choix, onChoisir, ouvert,
       </>
     ),
     voisins: <AppareilsVoisins simulateur={simulateur} programme={programme} visible={voisins} />,
-    fichiers: stockage && (
+    stockage: stockage && (
       <Stockage
         simulateur={simulateur}
         stockage={stockage}
         regarder={regarder}
-        montre={montre === 'fichiers'}
+        montre={montre === 'stockage'}
       />
     ),
   };

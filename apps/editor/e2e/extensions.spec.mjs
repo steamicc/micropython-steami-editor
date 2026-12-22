@@ -172,7 +172,6 @@ test('from the repository of a teacher: added by its address, heard by a program
   await expect.poll(() => gardees(page)).toContain("'K'");
   const avant = demandes.length;
   await page.reload();
-  await page.getByRole('tab', { name: TEXTES.simulateurOnglets.voisins }).click(CHARGEMENT);
   await expect(bouton(page, V.ajouter.nom)).toBeVisible(CHARGEMENT);
   const nom = V.nomUtile(`Thermomètre, ${LIEU}`);
   await bouton(page, V.ajouter.nom).click();
@@ -617,6 +616,8 @@ async function ouvrirAvecTelephone(page, exemple, programme) {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(`/?exemple=${exemple}`);
   await bouton(page, TEXTES.exempleOuvrir).click(CHARGEMENT);
+  // These examples read sensors too: their tab is the one shown.
+  await page.getByRole('tab', { name: TEXTES.simulateurOnglets.voisins }).click(CHARGEMENT);
   await expect(bouton(page, V.ajouter.nom)).toBeVisible(CHARGEMENT);
   if (programme) await remplir(page, programme);
   await bouton(page, V.ajouter.nom).click();
@@ -634,6 +635,12 @@ test('the phone and a thermometer: found, connected, followed, left, connected a
     name: TEXTES.simulateurCapteurs.temperature.nom,
     exact: true,
   });
+  // The sensors have their own tab.
+  const regler = async (degres) => {
+    await page.getByRole('tab', { name: TEXTES.simulateurOnglets.capteurs }).click();
+    await temperature.fill(degres);
+    await page.getByRole('tab', { name: TEXTES.simulateurOnglets.voisins }).click();
+  };
   await expect(bouton(panneau, TELEPHONE.chercher)).toBeVisible();
   await expect(bouton(panneau, TELEPHONE.connecter)).toHaveCount(0);
   await bouton(page, TEXTES.essayer).click();
@@ -647,9 +654,9 @@ test('the phone and a thermometer: found, connected, followed, left, connected a
   await expect(panneau).toContainText(TELEPHONE.connecte('STeaMi-temp'));
   await expect(panneau.locator('.ext-panneau')).toBeFocused();
   await expect(rangs(page).getByText(V.connexion, { exact: true })).toBeVisible();
-  await temperature.fill('25');
+  await regler('25');
   await expect(panneau).toContainText('Température : 25 °C');
-  await temperature.fill('-3.5');
+  await regler('-3.5');
   await expect(panneau).toContainText('Température : -3,5 °C');
   await expect(sortie(page)).toContainText('Connexion de');
 

@@ -799,9 +799,9 @@ test('the tabs under the board: those that serve, the one of the program, with t
   await expect(rangee).toHaveCount(0);
   await essayer(page);
   await expect(sortie(page)).toContainText('fait', CHARGEMENT);
-  await choisi(noms.fichiers);
+  await choisi(noms.stockage);
   await expect(fichier).toBeVisible();
-  await expect(rangee.getByRole('tab')).toHaveText([noms.capteurs, noms.fichiers]);
+  await expect(rangee.getByRole('tab')).toHaveText([noms.capteurs, noms.stockage]);
 
   // The file is kept, and takes no room from a program that does not use it.
   await remplir(page, 'from steami import Radio, Temperature\nt = Temperature()\nr = Radio()\n');
@@ -820,7 +820,7 @@ test('the tabs under the board: those that serve, the one of the program, with t
   await o(noms.voisins).press('End');
   await expect(fichier).toBeVisible();
   await expect(adresse).toBeHidden();
-  await o(noms.fichiers).press('ArrowLeft');
+  await o(noms.stockage).press('ArrowLeft');
   await expect(adresse).toHaveValue('https://github.com/');
 
   // The radio alone: its tab, without a choice.

@@ -1198,7 +1198,7 @@ export const TEXTES = {
     nom: 'Réglages du simulateur',
     capteurs: 'Capteurs',
     voisins: 'Voisins',
-    fichiers: 'Fichiers',
+    stockage: 'Stockage',
   },
   simulateurCapteursUtilises: 'Capteurs utilisés par ce programme',
   simulateurAutresCapteurs: 'Autres capteurs',
