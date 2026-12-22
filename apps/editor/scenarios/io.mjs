@@ -27,6 +27,14 @@ export default {
     { fin: true },
   ],
   'io/au-clair-de-la-lune': [{ fin: true, delai: 8000 }],
+  // 42 s of music.
+  'io/roi-de-la-montagne': [
+    { texte: 'Tour 1 : une croche dure 230 ms' },
+    { texte: 'Tour 2 : une croche dure 151 ms', delai: 25_000 },
+    { texte: 'Tour 3 :', delai: 17_000 },
+    { texte: 'Les accords de la fin', delai: 13_000 },
+    { fin: true },
+  ],
   'io/callbacks-dpad': [
     { texte: 'Appuyer sur UP pendant 15 secondes' },
     { appuyer: 'UP' },

@@ -308,93 +308,93 @@
     "site": "wiki STeaMi"
   },
   "bases/binaire": {
-    "url": "https://wiki.steami.cc/docs/software/micropython",
-    "page": "MicroPython",
+    "url": "https://wiki.steami.cc/docs/software/micropython/bases-python/variables#binaire",
+    "page": "Compter en binaire",
     "site": "wiki STeaMi"
   },
   "bases/booleens": {
-    "url": "https://wiki.steami.cc/docs/software/micropython",
-    "page": "MicroPython",
+    "url": "https://wiki.steami.cc/docs/software/micropython/bases-python/variables#booleens",
+    "page": "Vrai ou faux",
     "site": "wiki STeaMi"
   },
   "bases/boucle-for": {
-    "url": "https://wiki.steami.cc/docs/software/micropython",
-    "page": "MicroPython",
+    "url": "https://wiki.steami.cc/docs/software/micropython/bases-python/boucles#boucle-for",
+    "page": "La boucle for",
     "site": "wiki STeaMi"
   },
   "bases/boucle-while": {
-    "url": "https://wiki.steami.cc/docs/software/micropython",
-    "page": "MicroPython",
+    "url": "https://wiki.steami.cc/docs/software/micropython/bases-python/boucles#boucle-while",
+    "page": "La boucle while",
     "site": "wiki STeaMi"
   },
   "bases/boucles-imbriquees": {
-    "url": "https://wiki.steami.cc/docs/software/micropython",
-    "page": "MicroPython",
+    "url": "https://wiki.steami.cc/docs/software/micropython/bases-python/boucles#boucles-imbriquees",
+    "page": "Une boucle dans une boucle",
     "site": "wiki STeaMi"
   },
   "bases/code-secret": {
-    "url": "https://wiki.steami.cc/docs/software/micropython",
-    "page": "MicroPython",
+    "url": "https://wiki.steami.cc/docs/software/micropython/bases-python/listes-et-textes#code-secret",
+    "page": "Les lettres sont des nombres",
     "site": "wiki STeaMi"
   },
   "bases/conditions": {
-    "url": "https://wiki.steami.cc/docs/software/micropython",
-    "page": "MicroPython",
+    "url": "https://wiki.steami.cc/docs/software/micropython/bases-python/conditions#conditions",
+    "page": "Si, sinon si, sinon",
     "site": "wiki STeaMi"
   },
   "bases/erreurs": {
-    "url": "https://wiki.steami.cc/docs/software/micropython",
-    "page": "MicroPython",
+    "url": "https://wiki.steami.cc/docs/software/micropython/bases-python/fonctions#erreurs",
+    "page": "Rattraper une erreur",
     "site": "wiki STeaMi"
   },
   "bases/et-ou-non": {
-    "url": "https://wiki.steami.cc/docs/software/micropython",
-    "page": "MicroPython",
+    "url": "https://wiki.steami.cc/docs/software/micropython/bases-python/conditions#et-ou-non",
+    "page": "Et, ou, non",
     "site": "wiki STeaMi"
   },
   "bases/fonctions": {
-    "url": "https://wiki.steami.cc/docs/software/micropython",
-    "page": "MicroPython",
+    "url": "https://wiki.steami.cc/docs/software/micropython/bases-python/fonctions#fonctions",
+    "page": "Les fonctions",
     "site": "wiki STeaMi"
   },
   "bases/fonctions-resultat": {
-    "url": "https://wiki.steami.cc/docs/software/micropython",
-    "page": "MicroPython",
+    "url": "https://wiki.steami.cc/docs/software/micropython/bases-python/fonctions#fonctions-resultat",
+    "page": "Une fonction qui donne un résultat",
     "site": "wiki STeaMi"
   },
   "bases/hasard": {
-    "url": "https://wiki.steami.cc/docs/software/micropython",
-    "page": "MicroPython",
+    "url": "https://wiki.steami.cc/docs/software/micropython/bases-python/variables#hasard",
+    "page": "Le hasard",
     "site": "wiki STeaMi"
   },
   "bases/listes": {
-    "url": "https://wiki.steami.cc/docs/software/micropython",
-    "page": "MicroPython",
+    "url": "https://wiki.steami.cc/docs/software/micropython/bases-python/listes-et-textes#listes",
+    "page": "Les listes",
     "site": "wiki STeaMi"
   },
   "bases/listes-calculs": {
-    "url": "https://wiki.steami.cc/docs/software/micropython",
-    "page": "MicroPython",
+    "url": "https://wiki.steami.cc/docs/software/micropython/bases-python/listes-et-textes#listes-calculs",
+    "page": "Calculer avec une liste",
     "site": "wiki STeaMi"
   },
   "bases/texte": {
-    "url": "https://wiki.steami.cc/docs/software/micropython",
-    "page": "MicroPython",
+    "url": "https://wiki.steami.cc/docs/software/micropython/bases-python/listes-et-textes#texte",
+    "page": "Découper un texte",
     "site": "wiki STeaMi"
   },
   "bases/texte-formate": {
-    "url": "https://wiki.steami.cc/docs/software/micropython",
-    "page": "MicroPython",
+    "url": "https://wiki.steami.cc/docs/software/micropython/bases-python/listes-et-textes#texte-formate",
+    "page": "Écrire une valeur dans un texte",
     "site": "wiki STeaMi"
   },
   "bases/trigonometrie": {
-    "url": "https://wiki.steami.cc/docs/software/micropython",
-    "page": "MicroPython",
+    "url": "https://wiki.steami.cc/docs/software/micropython/bases-python/fonctions#trigonometrie",
+    "page": "Cosinus et sinus",
     "site": "wiki STeaMi"
   },
   "bases/variables": {
-    "url": "https://wiki.steami.cc/docs/software/micropython",
-    "page": "MicroPython",
+    "url": "https://wiki.steami.cc/docs/software/micropython/bases-python/variables#variables",
+    "page": "Les variables",
     "site": "wiki STeaMi"
   },
   "batterie/niveau": {
@@ -931,6 +931,11 @@
     "page": "Sortie PWM",
     "site": "wiki STeaMi"
   },
+  "io/roi-de-la-montagne": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/io/buzzer",
+    "page": "Buzzer",
+    "site": "wiki STeaMi"
+  },
   "io/sept-couleurs": {
     "url": "https://wiki.steami.cc/docs/software/micropython/io/leds#avec-les-broches",
     "page": "Avec les broches",
@@ -1248,133 +1253,133 @@
     "site": "wiki STeaMi"
   },
   "projets/alarme-porte": {
-    "url": "https://wiki.steami.cc/docs/software/micropython",
-    "page": "MicroPython",
+    "url": "https://wiki.steami.cc/docs/software/micropython/petits-projets/plusieurs-cartes#alarme-porte",
+    "page": "Une alarme de porte",
     "site": "wiki STeaMi"
   },
   "projets/badge": {
-    "url": "https://wiki.steami.cc/docs/software/micropython",
-    "page": "MicroPython",
+    "url": "https://wiki.steami.cc/docs/software/micropython/petits-projets/creer#badge",
+    "page": "Un badge animé",
     "site": "wiki STeaMi"
   },
   "projets/bougie": {
-    "url": "https://wiki.steami.cc/docs/software/micropython",
-    "page": "MicroPython",
+    "url": "https://wiki.steami.cc/docs/software/micropython/petits-projets/creer#bougie",
+    "page": "Une bougie à souffler",
     "site": "wiki STeaMi"
   },
   "projets/boule-magique": {
-    "url": "https://wiki.steami.cc/docs/software/micropython",
-    "page": "MicroPython",
+    "url": "https://wiki.steami.cc/docs/software/micropython/petits-projets/jeux#boule-magique",
+    "page": "Une boule magique",
     "site": "wiki STeaMi"
   },
   "projets/de": {
-    "url": "https://wiki.steami.cc/docs/software/micropython",
-    "page": "MicroPython",
+    "url": "https://wiki.steami.cc/docs/software/micropython/petits-projets/jeux#de",
+    "page": "Un dé à secouer",
     "site": "wiki STeaMi"
   },
   "projets/epidemie": {
-    "url": "https://wiki.steami.cc/docs/software/micropython",
-    "page": "MicroPython",
+    "url": "https://wiki.steami.cc/docs/software/micropython/petits-projets/plusieurs-cartes#epidemie",
+    "page": "Simuler une épidémie par radio",
     "site": "wiki STeaMi"
   },
   "projets/etages": {
-    "url": "https://wiki.steami.cc/docs/software/micropython",
-    "page": "MicroPython",
+    "url": "https://wiki.steami.cc/docs/software/micropython/petits-projets/mesurer#etages",
+    "page": "Compter les étages montés",
     "site": "wiki STeaMi"
   },
   "projets/etats-matiere": {
-    "url": "https://wiki.steami.cc/docs/software/micropython",
-    "page": "MicroPython",
+    "url": "https://wiki.steami.cc/docs/software/micropython/petits-projets/modeles#etats-matiere",
+    "page": "Solide, liquide, gaz",
     "site": "wiki STeaMi"
   },
   "projets/isolant-phonique": {
-    "url": "https://wiki.steami.cc/docs/software/micropython",
-    "page": "MicroPython",
+    "url": "https://wiki.steami.cc/docs/software/micropython/petits-projets/mesurer#isolant-phonique",
+    "page": "Quel matériau arrête le mieux le bruit ?",
     "site": "wiki STeaMi"
   },
   "projets/jeu-de-la-vie": {
-    "url": "https://wiki.steami.cc/docs/software/micropython",
-    "page": "MicroPython",
+    "url": "https://wiki.steami.cc/docs/software/micropython/petits-projets/modeles#jeu-de-la-vie",
+    "page": "Le jeu de la vie",
     "site": "wiki STeaMi"
   },
   "projets/lucioles": {
-    "url": "https://wiki.steami.cc/docs/software/micropython",
-    "page": "MicroPython",
+    "url": "https://wiki.steami.cc/docs/software/micropython/petits-projets/plusieurs-cartes#lucioles",
+    "page": "Des lucioles qui s'accordent",
     "site": "wiki STeaMi"
   },
   "projets/metronome": {
-    "url": "https://wiki.steami.cc/docs/software/micropython",
-    "page": "MicroPython",
+    "url": "https://wiki.steami.cc/docs/software/micropython/petits-projets/creer#metronome",
+    "page": "Un métronome",
     "site": "wiki STeaMi"
   },
   "projets/mot-sur-le-front": {
-    "url": "https://wiki.steami.cc/docs/software/micropython",
-    "page": "MicroPython",
+    "url": "https://wiki.steami.cc/docs/software/micropython/petits-projets/jeux#mot-sur-le-front",
+    "page": "Deviner le mot sur son front",
     "site": "wiki STeaMi"
   },
   "projets/oeuf-cuillere": {
-    "url": "https://wiki.steami.cc/docs/software/micropython",
-    "page": "MicroPython",
+    "url": "https://wiki.steami.cc/docs/software/micropython/petits-projets/jeux#oeuf-cuillere",
+    "page": "La course à l'œuf",
     "site": "wiki STeaMi"
   },
   "projets/patate-chaude": {
-    "url": "https://wiki.steami.cc/docs/software/micropython",
-    "page": "MicroPython",
+    "url": "https://wiki.steami.cc/docs/software/micropython/petits-projets/plusieurs-cartes#patate-chaude",
+    "page": "La patate chaude",
     "site": "wiki STeaMi"
   },
   "projets/pi-au-hasard": {
-    "url": "https://wiki.steami.cc/docs/software/micropython",
-    "page": "MicroPython",
+    "url": "https://wiki.steami.cc/docs/software/micropython/petits-projets/modeles#pi-au-hasard",
+    "page": "Trouver pi au hasard",
     "site": "wiki STeaMi"
   },
   "projets/pierre-feuille-ciseaux": {
-    "url": "https://wiki.steami.cc/docs/software/micropython",
-    "page": "MicroPython",
+    "url": "https://wiki.steami.cc/docs/software/micropython/petits-projets/jeux#pierre-feuille-ciseaux",
+    "page": "Pierre, feuille, ciseaux",
     "site": "wiki STeaMi"
   },
   "projets/podometre": {
-    "url": "https://wiki.steami.cc/docs/software/micropython",
-    "page": "MicroPython",
+    "url": "https://wiki.steami.cc/docs/software/micropython/petits-projets/mesurer#podometre",
+    "page": "Un podomètre",
     "site": "wiki STeaMi"
   },
   "projets/quiz-tables": {
-    "url": "https://wiki.steami.cc/docs/software/micropython",
-    "page": "MicroPython",
+    "url": "https://wiki.steami.cc/docs/software/micropython/petits-projets/jeux#quiz-tables",
+    "page": "Un quiz des tables de multiplication",
     "site": "wiki STeaMi"
   },
   "projets/respiration": {
-    "url": "https://wiki.steami.cc/docs/software/micropython",
-    "page": "MicroPython",
+    "url": "https://wiki.steami.cc/docs/software/micropython/petits-projets/creer#respiration",
+    "page": "Une respiration guidée",
     "site": "wiki STeaMi"
   },
   "projets/sept-secondes": {
-    "url": "https://wiki.steami.cc/docs/software/micropython",
-    "page": "MicroPython",
+    "url": "https://wiki.steami.cc/docs/software/micropython/petits-projets/jeux#sept-secondes",
+    "page": "Sept secondes, pile",
     "site": "wiki STeaMi"
   },
   "projets/thermometre-mini-maxi": {
-    "url": "https://wiki.steami.cc/docs/software/micropython",
-    "page": "MicroPython",
+    "url": "https://wiki.steami.cc/docs/software/micropython/petits-projets/mesurer#thermometre-mini-maxi",
+    "page": "Un thermomètre mini-maxi",
     "site": "wiki STeaMi"
   },
   "projets/tir-a-la-corde": {
-    "url": "https://wiki.steami.cc/docs/software/micropython",
-    "page": "MicroPython",
+    "url": "https://wiki.steami.cc/docs/software/micropython/petits-projets/jeux#tir-a-la-corde",
+    "page": "Un tir à la corde à deux",
     "site": "wiki STeaMi"
   },
   "projets/tortue": {
-    "url": "https://wiki.steami.cc/docs/software/micropython",
-    "page": "MicroPython",
+    "url": "https://wiki.steami.cc/docs/software/micropython/petits-projets/creer#tortue",
+    "page": "Une tortue qui dessine",
     "site": "wiki STeaMi"
   },
   "projets/tour-de-magie": {
-    "url": "https://wiki.steami.cc/docs/software/micropython",
-    "page": "MicroPython",
+    "url": "https://wiki.steami.cc/docs/software/micropython/petits-projets/creer#tour-de-magie",
+    "page": "Un tour de magie",
     "site": "wiki STeaMi"
   },
   "projets/vitesse": {
-    "url": "https://wiki.steami.cc/docs/software/micropython",
-    "page": "MicroPython",
+    "url": "https://wiki.steami.cc/docs/software/micropython/petits-projets/mesurer#vitesse",
+    "page": "Mesurer une vitesse sans contact",
     "site": "wiki STeaMi"
   },
   "ssd1327/blink-animation": {

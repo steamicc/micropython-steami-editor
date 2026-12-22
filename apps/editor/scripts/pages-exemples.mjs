@@ -38,6 +38,7 @@ const PAGE_PAR_ID = {
   'io/led': 'io/leds',
   'io/clignoter-led': 'io/leds',
   'io/jouer-son': 'io/buzzer',
+  'io/roi-de-la-montagne': 'io/buzzer',
   'io/lire-boutons': 'io/boutons',
   'ecran/titre-valeur-barre': 'ecran/widgets/titre-valeur-barre',
   'activites/calibration-verifier-cap': 'activites/calibration',
