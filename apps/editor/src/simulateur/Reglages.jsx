@@ -1,7 +1,9 @@
 import { useEffect, useId, useRef } from 'react';
 import { TEXTES } from '../textes/fr.mjs';
-import { AppareilsVoisins } from './AppareilsVoisins.jsx';
+import { ongletVise } from '../disposition/clavierOnglets.mjs';
+import { AppareilsVoisins, useVoisinsVisibles } from './AppareilsVoisins.jsx';
 import { CAPTEURS, masseDe, tensionDe } from './capteurs.mjs';
+import { ONGLETS_REGLAGES, ongletMontre, ongletsPresents } from './ongletsReglages.mjs';
 import { couleurAffichee } from './peinture.mjs';
 import { useAppuis, useGestes } from './useAppuis.js';
 import { useSuivi } from './useSuivi.js';
@@ -101,14 +103,12 @@ function Broches({ simulateur }) {
 }
 
 // What the DAPLink chip keeps, once it is no more as on a prepared board: the file of the
-// USB drive, its last lines, and the config zone.
-function Stockage({ simulateur }) {
-  const [stockage, regarder] = useSuivi(simulateur, 'stockage');
+// USB drive, its last lines, and the config zone. montre: its tab is the one shown.
+function Stockage({ simulateur, stockage, regarder, montre }) {
   const fin = useRef(null);
   useEffect(() => {
     if (fin.current) fin.current.scrollTop = fin.current.scrollHeight;
-  }, [stockage?.fin]);
-  if (!stockage) return null;
+  }, [stockage.fin, montre]);
   const { nom, taille, config } = stockage;
   const telecharger = () => {
     const url = URL.createObjectURL(new Blob([simulateur.contenuFichier()]));
@@ -289,15 +289,11 @@ const ID_AUTRES = 'simu-autres';
 
 // The settings of the sensors: first those that the program uses (programme.capteurs, their
 // ids; programme is null when nobody could read it: then all of them show), the others folded.
-export function Reglages({ simulateur, programme, ouvert, onOuvrir }) {
+function Capteurs({ simulateur, programme, ouvert, onOuvrir }) {
   const liste = (capteurs) => <Liste capteurs={capteurs} simulateur={simulateur} />;
   if (!programme) {
     return (
       <>
-        <ModulesJacdac simulateur={simulateur} />
-        <AppareilsVoisins simulateur={simulateur} programme={programme} />
-        <Broches simulateur={simulateur} />
-        <Stockage simulateur={simulateur} />
         <h3>{TEXTES.simulateurTousCapteurs}</h3>
         {liste(CAPTEURS)}
       </>
@@ -307,10 +303,6 @@ export function Reglages({ simulateur, programme, ouvert, onOuvrir }) {
   const autres = CAPTEURS.filter((c) => !programme.capteurs.includes(c.id));
   return (
     <>
-      <ModulesJacdac simulateur={simulateur} />
-      <AppareilsVoisins simulateur={simulateur} programme={programme} />
-      <Broches simulateur={simulateur} />
-      <Stockage simulateur={simulateur} />
       {premiers.length > 0 && <h3>{TEXTES.simulateurCapteursUtilises}</h3>}
       {liste(premiers)}
       {autres.length > 0 && (
@@ -332,6 +324,102 @@ export function Reglages({ simulateur, programme, ouvert, onOuvrir }) {
           </div>
         </>
       )}
+    </>
+  );
+}
+
+const idOnglet = (onglet) => `onglet-reglages-${onglet}`;
+const idVolet = (onglet) => `volet-reglages-${onglet}`;
+
+// The same keyboard as the other rows of tabs (PanneauBas.jsx).
+function Onglets({ presents, montre, onChoisir }) {
+  const liste = useRef(null);
+  function surTouche(e) {
+    const cible = ongletVise(e.key, presents.indexOf(montre), presents.length);
+    if (cible === null) return;
+    e.preventDefault();
+    onChoisir(presents[cible]);
+    liste.current?.querySelectorAll('[role="tab"]')[cible]?.focus();
+  }
+  return (
+    <div
+      role="tablist"
+      aria-label={TEXTES.simulateurOnglets.nom}
+      className="simu-onglets"
+      ref={liste}
+      onKeyDown={surTouche}
+    >
+      {presents.map((o) => (
+        <button
+          key={o}
+          type="button"
+          role="tab"
+          id={idOnglet(o)}
+          aria-selected={o === montre}
+          aria-controls={idVolet(o)}
+          tabIndex={o === montre ? 0 : -1}
+          className="onglet-bas"
+          onClick={() => onChoisir(o)}
+        >
+          {TEXTES.simulateurOnglets[o]}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+// Under the board, a tab for each kind of settings (ongletsReglages.mjs). All stay mounted: an
+// address being typed is not lost, and the devices are read for the program. cle: the project
+// shown; choix, onChoisir: the tab chosen by the user, kept above the layout.
+export function Reglages({ simulateur, programme, cle, choix, onChoisir, ouvert, onOuvrir }) {
+  const [stockage, regarder] = useSuivi(simulateur, 'stockage');
+  const voisins = useVoisinsVisibles(simulateur, programme);
+  const presents = ongletsPresents({ voisins, stockage: Boolean(stockage) });
+  const montre = ongletMontre({ presents, programme, choix, cle });
+  const seul = presents.length === 1;
+  const volets = {
+    capteurs: (
+      <>
+        <ModulesJacdac simulateur={simulateur} />
+        <Broches simulateur={simulateur} />
+        <Capteurs
+          simulateur={simulateur}
+          programme={programme}
+          ouvert={ouvert}
+          onOuvrir={onOuvrir}
+        />
+      </>
+    ),
+    voisins: <AppareilsVoisins simulateur={simulateur} programme={programme} visible={voisins} />,
+    fichiers: stockage && (
+      <Stockage
+        simulateur={simulateur}
+        stockage={stockage}
+        regarder={regarder}
+        montre={montre === 'fichiers'}
+      />
+    ),
+  };
+  return (
+    <>
+      {!seul && (
+        <Onglets
+          presents={presents}
+          montre={montre}
+          onChoisir={(onglet) => onChoisir({ cle, onglet })}
+        />
+      )}
+      {ONGLETS_REGLAGES.map((o) => (
+        <div
+          key={o}
+          id={idVolet(o)}
+          className="simu-volet"
+          hidden={o !== montre}
+          {...(!seul && { role: 'tabpanel', 'aria-labelledby': idOnglet(o) })}
+        >
+          {volets[o]}
+        </div>
+      ))}
     </>
   );
 }

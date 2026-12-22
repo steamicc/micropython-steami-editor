@@ -783,6 +783,51 @@ print('fait')
   await expect(bouton(page, TEXTES.simulateurTelecharger.nom)).toBeDisabled();
 });
 
+test('the tabs under the board: those that serve, the one of the program, with the keyboard', async ({
+  page,
+}) => {
+  const { nom, ...noms } = TEXTES.simulateurOnglets;
+  const rangee = page.getByRole('tablist', { name: nom, exact: true });
+  const o = (name) => rangee.getByRole('tab', { name, exact: true });
+  const choisi = (name) => expect(o(name)).toHaveAttribute('aria-selected', 'true');
+  const fichier = page.getByRole('heading', { name: TEXTES.simulateurFichierUsb });
+  await ouvrir(page, {
+    programme: "from steami import UsbFile\nf = UsbFile()\nf.write_line('1')\nprint('fait')\n",
+  });
+  // Nothing but the sensors: no row of tabs.
+  await expect(bouton(page, TEXTES.simulateurTousCapteurs)).toBeVisible(CHARGEMENT);
+  await expect(rangee).toHaveCount(0);
+  await essayer(page);
+  await expect(sortie(page)).toContainText('fait', CHARGEMENT);
+  await choisi(noms.fichiers);
+  await expect(fichier).toBeVisible();
+  await expect(rangee.getByRole('tab')).toHaveText([noms.capteurs, noms.fichiers]);
+
+  // The file is kept, and takes no room from a program that does not use it.
+  await remplir(page, 'from steami import Radio, Temperature\nt = Temperature()\nr = Radio()\n');
+  await choisi(noms.capteurs);
+  await expect(rangee.getByRole('tab')).toHaveText(Object.values(noms));
+  await expect(reglage(page, 'Température')).toBeInViewport();
+  await expect(fichier).toBeHidden();
+
+  // An address being typed is still there after another tab.
+  await o(noms.capteurs).press('ArrowRight');
+  await expect(o(noms.voisins)).toBeFocused();
+  await bouton(page, V.ajouter.nom).click();
+  await page.getByRole('menuitem', { name: TEXTES.simulateurExtensions.parAdresse }).click();
+  const adresse = page.getByLabel(TEXTES.simulateurExtensions.adresse, { exact: true });
+  await saisir(adresse, 'https://github.com/');
+  await o(noms.voisins).press('End');
+  await expect(fichier).toBeVisible();
+  await expect(adresse).toBeHidden();
+  await o(noms.fichiers).press('ArrowLeft');
+  await expect(adresse).toHaveValue('https://github.com/');
+
+  // The radio alone: its tab, without a choice.
+  await remplir(page, 'from steami import Radio\nr = Radio()\n');
+  await choisi(noms.voisins);
+});
+
 test('the Jacdac modules: a press counted, a slider read, unplugged, a ring drawn', async ({
   page,
 }) => {

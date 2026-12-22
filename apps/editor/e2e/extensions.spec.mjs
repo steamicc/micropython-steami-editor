@@ -172,6 +172,7 @@ test('from the repository of a teacher: added by its address, heard by a program
   await expect.poll(() => gardees(page)).toContain("'K'");
   const avant = demandes.length;
   await page.reload();
+  await page.getByRole('tab', { name: TEXTES.simulateurOnglets.voisins }).click(CHARGEMENT);
   await expect(bouton(page, V.ajouter.nom)).toBeVisible(CHARGEMENT);
   const nom = V.nomUtile(`Thermomètre, ${LIEU}`);
   await bouton(page, V.ajouter.nom).click();

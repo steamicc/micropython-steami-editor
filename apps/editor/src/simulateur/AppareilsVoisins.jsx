@@ -270,12 +270,20 @@ function actionsDuMenu({ extensions, noms, ajouter, onAdresse, onFichier }) {
   ];
 }
 
-// The neighbours that the radio of the board hears: the boards of the other tabs, and the
-// devices that the pupil adds. Shown for a program that uses the radio, before it runs too, and
-// while a device is there. programme: see useCapteursUtilises.js; null when nobody could read
-// it: then once the program has turned the radio on.
-export function AppareilsVoisins({ simulateur, programme }) {
+// The neighbours are shown for a program that uses the radio, before it runs too, and while a
+// device is there. programme: see useCapteursUtilises.js; null when nobody could read it: then
+// once the program has turned the radio on.
+export function useVoisinsVisibles(simulateur, programme) {
   const [radio] = useSuivi(simulateur, 'radio');
+  const { appareils, extensions } = simulateur;
+  // The program that runs may not be the one shown any more.
+  const parLaCarte = radio && (!programme || simulateur.etat === 'execution');
+  return Boolean(extensions && (parLaCarte || programme?.radio || appareils.length > 0));
+}
+
+// The neighbours that the radio of the board hears: the boards of the other tabs, and the
+// devices that the pupil adds. visible: useVoisinsVisibles().
+export function AppareilsVoisins({ simulateur, programme, visible }) {
   const bloc = useRef(null);
   const champFichier = useRef(null);
   const [echec, setEchec] = useState(false);
@@ -286,14 +294,11 @@ export function AppareilsVoisins({ simulateur, programme }) {
   }, [simulateur, fichiers]);
 
   const { appareils, voisins, extensions } = simulateur;
-  // The program that runs may not be the one shown any more.
-  const parLaCarte = radio && (!programme || simulateur.etat === 'execution');
-  const visible = parLaCarte || programme?.radio || appareils.length > 0;
   // Those that the pupil has kept: read when the menu is there.
   useEffect(() => {
     if (visible) extensions?.preparer();
   }, [visible, extensions]);
-  if (!visible || !extensions) return null;
+  if (!visible) return null;
 
   const noms = nomsDesAppareils(appareils, V.numerote);
   const cartes = voisins.filter((v) => !appareils.some((a) => a.adresse === v.adresse));
