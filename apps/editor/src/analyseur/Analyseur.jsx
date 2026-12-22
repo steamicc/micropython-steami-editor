@@ -1,9 +1,11 @@
 import { useContext, useId, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
+  allerAuFront,
   changeEntre,
   csvDeCapture,
   deplacer,
+  etatA,
   marches,
   mesurer,
   niveauA,
@@ -31,6 +33,9 @@ const COULEUR_A = '#1d4ed8';
 const COULEUR_B = '#c2410c';
 const MAX_BROCHES = 4;
 const NOTES = Object.fromEntries(BROCHES_PORT_A.map((b) => [b.nom, b.note ?? '']));
+
+// Maj with these keys goes to the next edge (1) or to the previous one (-1).
+const SENS_FRONT = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 };
 
 const valeurDeclenchement = (d) => (d ? `${d.broche}:${d.niveau}` : '');
 
@@ -299,8 +304,26 @@ function Voie({ capture, voie, vue, onPlacer }) {
   );
 }
 
-// A cursor and its time, moved with the keyboard.
-function Repere({ nom, couleur, position, capture, onTouche }) {
+// What a cursor tells: its time, the edges or the levels there, then the time to the
+// other cursor.
+function annonceDe(position, autre, capture) {
+  const phrases = [
+    formaterInstant(position, capture.frequence),
+    ...etatA(capture, position).map(({ broche, niveau, change }) =>
+      change
+        ? TEXTES.analyseurRepereChange(broche, niveau)
+        : TEXTES.analyseurRepereNiveau(broche, niveau),
+    ),
+  ];
+  if (autre.position !== null && autre.position !== position) {
+    const duree = Math.abs(position - autre.position) / capture.frequence;
+    phrases.push(TEXTES.analyseurRepereEcart(autre.nom, formaterMesure(duree)));
+  }
+  return phrases.join(', ');
+}
+
+// A cursor and its time, moved with the keyboard. autre: the other one, { nom, position }.
+function Repere({ nom, couleur, position, autre, capture, onTouche }) {
   const temps = position === null ? null : formaterInstant(position, capture.frequence);
   return (
     <span
@@ -311,10 +334,12 @@ function Repere({ nom, couleur, position, capture, onTouche }) {
       aria-valuemin={0}
       aria-valuemax={capture.echantillons.length}
       aria-valuenow={position ?? 0}
-      aria-valuetext={temps ?? TEXTES.analyseurRepereAbsent}
+      aria-valuetext={
+        position === null ? TEXTES.analyseurRepereAbsent : annonceDe(position, autre, capture)
+      }
       onKeyDown={(e) => {
         if (e.ctrlKey || e.altKey || e.metaKey) return;
-        if (onTouche(e.key)) e.preventDefault();
+        if (onTouche(e.key, e.shiftKey)) e.preventDefault();
       }}
     >
       <strong style={{ color: couleur }}>{nom}</strong> {temps ?? '–'}
@@ -334,15 +359,17 @@ function Mesures({ capture, vue, onTouche }) {
         nom={TEXTES.analyseurRepereA}
         couleur={COULEUR_A}
         position={A}
+        autre={{ nom: TEXTES.analyseurRepereB, position: B }}
         capture={capture}
-        onTouche={(touche) => onTouche('A', touche)}
+        onTouche={(touche, maj) => onTouche('A', touche, maj)}
       />
       <Repere
         nom={TEXTES.analyseurRepereB}
         couleur={COULEUR_B}
         position={B}
+        autre={{ nom: TEXTES.analyseurRepereA, position: A }}
         capture={capture}
-        onTouche={(touche) => onTouche('B', touche)}
+        onTouche={(touche, maj) => onTouche('B', touche, maj)}
       />
       {mesures && (
         <>
@@ -419,9 +446,13 @@ export function Analyseur({
   const largeurMin = avant.a - avant.de === vue.a - vue.de;
 
   // Moves the cursor; false for a key that does nothing.
-  function deplacerRepere(repere, touche) {
-    const suite = deplacer(vue, vue[repere], touche, n);
-    if (!suite) return false;
+  function deplacerRepere(repere, touche, maj) {
+    const sens = maj ? SENS_FRONT[touche] : undefined;
+    const suite = sens
+      ? allerAuFront(capture, vue, vue[repere], sens)
+      : deplacer(vue, vue[repere], touche, n);
+    // Without an edge on that side the cursor stays, but the key is still its own.
+    if (!suite) return Boolean(sens);
     setVue({ ...vue, de: suite.de, a: suite.a, [repere]: suite.i });
     return true;
   }

@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
+  allerAuFront,
   changeEntre,
   csvDeCapture,
   deplacer,
+  etatA,
   marches,
   mesurer,
   niveauA,
@@ -133,4 +135,44 @@ test('deplacer: steps of the window, kept in the capture, the window follows', (
   assert.deepEqual(deplacer(zoom, 120, 'ArrowRight', 2000), { i: 121, de: 101, a: 121 });
   assert.deepEqual(deplacer(zoom, 110, 'Home', 2000), { i: 0, de: 0, a: 20 });
   assert.deepEqual(deplacer(zoom, 110, 'End', 2000), { i: 2000, de: 1980, a: 2000 });
+});
+
+const fronts = { broches: ['P1', 'P2'], echantillons: new Uint8Array(1000) };
+fronts.echantillons.fill(1, 100, 400); // P1 up at 100
+fronts.echantillons.fill(2, 400, 900); // P1 down and P2 up at 400, P2 down at 900
+
+test('allerAuFront: the next edge on any channel, exactly', () => {
+  const vue = { de: 0, a: 1000 };
+  assert.deepEqual(allerAuFront(fronts, vue, 0, 1), { i: 100, ...vue });
+  assert.deepEqual(allerAuFront(fronts, vue, 100, 1), { i: 400, ...vue });
+  assert.deepEqual(allerAuFront(fronts, vue, 400, -1), { i: 100, ...vue });
+  assert.deepEqual(allerAuFront(fronts, vue, 1000, -1), { i: 900, ...vue });
+  assert.equal(allerAuFront(fronts, vue, 900, 1), null);
+  assert.equal(allerAuFront(fronts, vue, 100, -1), null);
+  assert.equal(allerAuFront({ echantillons: new Uint8Array(50) }, { de: 0, a: 50 }, null, 1), null);
+});
+
+test('allerAuFront: a cursor not placed yet starts from the edges of the window', () => {
+  const vue = { de: 200, a: 950 };
+  assert.deepEqual(allerAuFront(fronts, vue, null, 1), { i: 400, ...vue });
+  assert.deepEqual(allerAuFront(fronts, vue, null, -1), { i: 900, ...vue });
+});
+
+test('allerAuFront: the window centres on an edge outside it, within the capture', () => {
+  assert.deepEqual(allerAuFront(fronts, { de: 100, a: 200 }, 150, 1), { i: 400, de: 350, a: 450 });
+  assert.deepEqual(allerAuFront(fronts, { de: 600, a: 900 }, 400, -1), { i: 100, de: 0, a: 300 });
+  assert.deepEqual(allerAuFront(fronts, { de: 400, a: 700 }, 500, 1), { i: 900, de: 700, a: 1000 });
+});
+
+test('etatA: what changes at a sample, or every level', () => {
+  assert.deepEqual(etatA(fronts, 100), [{ broche: 'P1', niveau: 1, change: true }]);
+  assert.deepEqual(etatA(fronts, 400), [
+    { broche: 'P1', niveau: 0, change: true },
+    { broche: 'P2', niveau: 1, change: true },
+  ]);
+  assert.deepEqual(etatA(fronts, 0), [
+    { broche: 'P1', niveau: 0, change: false },
+    { broche: 'P2', niveau: 0, change: false },
+  ]);
+  assert.deepEqual(etatA(fronts, 1000), []);
 });
