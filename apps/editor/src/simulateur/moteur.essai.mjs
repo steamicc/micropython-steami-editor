@@ -106,13 +106,13 @@ test('the LED takes the colours of the program, and is off at the start', async 
 });
 
 test('an error names main.py and the line, without the lines of the simulator', async () => {
-  const { fin, texte } = await lancer('from steami import Radio\n\nradio = Radio()\n');
+  const { fin, texte } = await lancer("from machine import UART, Pin\n\nUART(Pin('P0'))\n");
   assert.equal(fin, 'erreur');
   assert.equal(
     texte,
     `Traceback (most recent call last):
   File "main.py", line 3, in <module>
-OSError: ${messageNonSimule('Radio')}
+OSError: ${messageNonSimule('UART')}
 `,
   );
 });
@@ -202,10 +202,8 @@ test('UART and RTC say that they are not simulated yet', async () => {
 
 test('a module or a driver that is not simulated says so, where the program asks for it', async () => {
   const cas = {
-    'import bluetooth': 'bluetooth',
-    'import aioble': 'bluetooth',
+    'import dht': 'dht',
     'from pyb import Switch': 'Switch',
-    'from steami.radio import Radio': 'Radio',
   };
   for (const [instruction, nom] of Object.entries(cas)) {
     const { fin, texte } = await lancer(`print('avant')\n${instruction}\n`);
@@ -220,15 +218,15 @@ test('a module or a driver that is not simulated says so, where the program asks
 
 test('a module of the project wins over the one that is not simulated', async () => {
   const { fin, texte } = await lancer({
-    'main.py': 'import bluetooth, jacdac\nprint(bluetooth.QUI, jacdac.QUI)\n',
-    'bluetooth.py': "QUI = 'le mien'\n",
+    'main.py': 'import dht, jacdac\nprint(dht.QUI, jacdac.QUI)\n',
+    'dht.py': "QUI = 'le mien'\n",
     'jacdac/__init__.py': "QUI = 'aussi'\n",
   });
   assert.equal(fin, 'normale', texte);
   assert.equal(texte, 'le mien aussi\n');
   // A file of data is not a module.
-  const donnees = await lancer({ 'main.py': 'import bluetooth\n', 'bluetooth.txt': '' });
-  assert.ok(donnees.texte.endsWith(`OSError: ${messageNonSimule('bluetooth')}\n`), donnees.texte);
+  const donnees = await lancer({ 'main.py': 'import dht\n', 'dht.txt': '' });
+  assert.ok(donnees.texte.endsWith(`OSError: ${messageNonSimule('dht')}\n`), donnees.texte);
 });
 
 test('the drivers of the simulated chips answer, and a wrong address is still an error', async () => {
@@ -619,5 +617,16 @@ test('a loading that fails is told to the page', async () => {
   await assert.rejects(
     lancerDansWorker('', { base: new URL('absent/', import.meta.url).href }),
     /absent/,
+  );
+});
+
+test('a Bluetooth connection says that it is not simulated, where the program asks for it', async () => {
+  const { fin, texte } = await lancer(
+    "import bluetooth\nble = bluetooth.BLE()\nble.active(True)\nble.gap_connect(0, b'123456')\n",
+  );
+  assert.equal(fin, 'erreur');
+  assert.ok(
+    texte.endsWith(`line 4, in <module>\nOSError: ${messageNonSimule('gap_connect')}\n`),
+    texte,
   );
 });

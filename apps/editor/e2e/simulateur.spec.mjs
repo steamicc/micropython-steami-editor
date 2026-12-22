@@ -1,5 +1,6 @@
 // The simulated board with the real engine and the real library, as a student uses it. A
 // slow machine takes seconds to load the engine: every check waits for a state.
+import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { setTimeout as attendre } from 'node:timers/promises';
 import { expect, test } from '@playwright/test';
@@ -24,6 +25,8 @@ const cible = (page, nom) => bouton(page, TEXTES.cibles[nom].nom);
 const etat = (page) => page.locator('.messages-simulateur');
 const reglage = (page, nom) => page.getByRole('slider', { name: nom });
 const { A, B, UP } = TEXTES.simulateurBoutons;
+// A program that the simulator cannot run, at its line 3.
+const NON_SIMULE = "print('avant')\n\nimport dht\n";
 
 async function ouvrir(page, { largeur = 1440, hauteur = 900, programme, prefs } = {}) {
   await page.setViewportSize({ width: largeur, height: hauteur });
@@ -844,6 +847,52 @@ while True:
   await expect(appuyer).toHaveAttribute('aria-pressed', 'false');
 });
 
+test('the radio between two tabs: a text received, the other board and its distance', async ({
+  context,
+}) => {
+  const V = TEXTES.simulateurVoisins;
+  const exemple = JSON.parse(
+    readFileSync(new URL('../public/exemples/communication/radio-texte.json', import.meta.url)),
+  );
+  const premiere = await context.newPage();
+  await ouvrir(premiere, { programme: exemple.fichiers.find((f) => f.nom === 'main.py').contenu });
+  await expect(premiere.locator('header')).toContainText('Enregistré');
+  // The same project in a second tab: read-only, it runs in the simulator all the same.
+  const seconde = await context.newPage();
+  await ouvrir(seconde);
+  await expect(seconde.getByText(/lecture seule/)).toBeVisible();
+  await expect(seconde.locator('.cm-content')).toContainText('radio = Radio()');
+
+  await essayer(premiere);
+  await essayer(seconde);
+  for (const page of [premiere, seconde]) {
+    await expect(page.getByText(V.aucune, { exact: true })).toBeVisible(CHARGEMENT);
+  }
+  // A message of each board: each one hears the other, named by its address.
+  await bouton(premiere, A).click();
+  await expect(sortie(seconde)).toContainText(/[0-9A-F]{4} : Bonjour !/, { timeout: 20_000 });
+  await bouton(seconde, B).click();
+  await expect(sortie(premiere)).toContainText(/[0-9A-F]{4} : Salut !/, { timeout: 20_000 });
+  const emetteur = (await sortie(seconde).textContent()).match(/([0-9A-F]{4}) : Bonjour !/)[1];
+  const [, debut, fin] = emetteur.toLowerCase().match(/(..)(..)/);
+  const curseur = seconde.getByRole('slider', {
+    name: new RegExp(`^${V.distance('')}([0-9a-f]{2}:){4}${debut}:${fin}$`),
+  });
+  await expect(curseur).toHaveAttribute('aria-valuetext', V.metres(1));
+  const autre = premiere.getByRole('slider', { name: new RegExp(`^${V.distance('')}`) });
+  await expect(autre).toHaveAttribute('aria-valuetext', V.metres(1));
+
+  // The distance of the pair, set in one tab, is the same in the other.
+  await curseur.focus();
+  for (let i = 0; i < 5; i += 1) await curseur.press('ArrowLeft');
+  await expect(curseur).toHaveAttribute('aria-valuetext', V.metres(0.5));
+  await expect(autre).toHaveAttribute('aria-valuetext', V.metres(0.5));
+
+  // Stopped, the board leaves the list of the other tab.
+  await arreter(premiere);
+  await expect(seconde.getByText(V.aucune, { exact: true })).toBeVisible({ timeout: 10_000 });
+});
+
 test('the panel is as the student left it, and the simulation goes on', async ({ page }) => {
   await ouvrir(page, { programme: PROGRAMME });
   await essayer(page);
@@ -1016,17 +1065,17 @@ test.describe('the target', () => {
 
   test('a function not simulated: the way to the board', async ({ page }) => {
     await installerFausseCarte(page);
-    await ouvrir(page, { programme: 'from steami import Radio\n\nradio = Radio()' });
+    await ouvrir(page, { programme: NON_SIMULE });
     await essayer(page);
     await expect(page.locator('.erreur-titre')).toHaveText(
-      'Ligne 3 : la radio n’existe pas dans le simulateur',
+      'Ligne 3 : le module dht n’existe pas dans le simulateur',
       CHARGEMENT,
     );
     await bouton(page, TEXTES.essayerSurCarte).click();
     await estCible(page, 'carte');
     await expect
       .poll(() => page.evaluate(() => window.__carte.journal.codes.join()))
-      .toContain('Radio()');
+      .toContain('import dht');
     await expect(page.locator('.erreur-titre')).toHaveCount(0);
   });
 });
@@ -1035,13 +1084,13 @@ test('a function not simulated: the board is offered for the project of the erro
   page,
 }) => {
   await installerFausseCarte(page);
-  await ouvrir(page, { programme: 'from steami import Radio\n\nradio = Radio()' });
+  await ouvrir(page, { programme: NON_SIMULE });
   await essayer(page);
   const surCarte = bouton(page, TEXTES.essayerSurCarte);
   await expect(surCarte).toBeVisible(CHARGEMENT);
   await bouton(page, TEXTES.nouveau).click();
-  await expect(page.locator('.cm-content')).not.toContainText('Radio');
-  await expect(page.locator('.erreur-titre')).toContainText('la radio');
+  await expect(page.locator('.cm-content')).not.toContainText('dht');
+  await expect(page.locator('.erreur-titre')).toContainText('le module dht');
   await expect(surCarte).toHaveCount(0);
 });
 
@@ -1049,7 +1098,7 @@ test('a function not simulated, the code changed since: the board runs what is o
   page,
 }) => {
   await installerFausseCarte(page);
-  await ouvrir(page, { programme: 'from steami import Radio\n\nradio = Radio()' });
+  await ouvrir(page, { programme: NON_SIMULE });
   await essayer(page);
   await expect(bouton(page, TEXTES.essayerSurCarte)).toBeVisible(CHARGEMENT);
   await remplir(page, "print('corrige')");
@@ -1057,7 +1106,7 @@ test('a function not simulated, the code changed since: the board runs what is o
   await expect
     .poll(() => page.evaluate(() => window.__carte.journal.codes.join()))
     .toContain('corrige');
-  expect(await page.evaluate(() => window.__carte.journal.codes.join())).not.toContain('Radio');
+  expect(await page.evaluate(() => window.__carte.journal.codes.join())).not.toContain('dht');
 });
 
 test.describe('from the preview of an example', () => {
@@ -1089,19 +1138,21 @@ test.describe('from the preview of an example', () => {
 
   test('a function not simulated: its line in the preview, then the board', async ({ page }) => {
     await installerFausseCarte(page);
-    await voir(page, 'communication/radio-texte');
+    await voir(page, 'communication/ble-temperature');
     await essayer(page);
     const titre = page.locator('.erreur-titre');
-    await expect(titre).toContainText(TEXTES.simulateurNonSimule.noms.Radio, CHARGEMENT);
+    await expect(titre).toContainText(TEXTES.simulateurNonSimule.noms.connexion, CHARGEMENT);
     await page.getByRole('button', { name: /^Voir la ligne/ }).click();
-    await expect(apercu(page).locator('.cm-ligne-erreur')).toContainText('Radio()');
+    await expect(apercu(page).locator('.cm-ligne-erreur')).toContainText(
+      'aioble.register_services(service)',
+    );
     await expect(apercu(page)).toBeFocused();
 
     await bouton(page, TEXTES.essayerSurCarte).click();
     await expect(cible(page, 'carte')).toHaveAttribute('aria-pressed', 'true');
     await expect
       .poll(() => page.evaluate(() => window.__carte.journal.codes.join()))
-      .toContain('Radio()');
+      .toContain('aioble.register_services(service)');
     await expect(apercu(page)).toContainText(TEXTES.exempleEnCours.avant.carte);
     await expect(page.locator('header .projet-nom')).toHaveText('Sans titre');
   });
@@ -1138,14 +1189,14 @@ test('without WebUSB: the simulator runs the program, « Carte » says why it ca
   page,
 }) => {
   await page.addInitScript(() => delete Navigator.prototype.usb);
-  await ouvrir(page, { programme: 'from steami import Radio\nRadio()' });
+  await ouvrir(page, { programme: NON_SIMULE });
   await expect(cible(page, 'carte')).toHaveAttribute('aria-disabled', 'true');
   // Playwright waits for a button that is not aria-disabled: the keyboard goes to it.
   await cible(page, 'carte').press('Enter');
   await expect(page.locator('.avis')).toContainText(TEXTES.carteInaccessible.absentSimulateur);
   await expect(cible(page, 'simulateur')).toHaveAttribute('aria-pressed', 'true');
   await essayer(page);
-  await expect(page.locator('.erreur-titre')).toContainText('la radio', CHARGEMENT);
+  await expect(page.locator('.erreur-titre')).toContainText('le module dht', CHARGEMENT);
   await expect(bouton(page, TEXTES.essayerSurCarte)).toHaveCount(0);
 });
 

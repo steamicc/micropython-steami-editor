@@ -1065,8 +1065,7 @@ export const TEXTES = {
       Magnetometer: 'le magnétomètre',
       Compass: 'la boussole',
       Microphone: 'le microphone',
-      Radio: 'la radio',
-      bluetooth: 'le Bluetooth',
+      connexion: 'la connexion Bluetooth',
       stm: 'le module stm',
       dht: 'le module dht',
       onewire: 'le module onewire',
@@ -1164,6 +1163,14 @@ export const TEXTES = {
       `${module} : 8 LED, luminosité ${Math.round((luminosite * 100) / 255)} %`,
     debrancher: { texte: 'Débrancher', nom: (module) => `Débrancher ${module}` },
     brancher: { texte: 'Brancher', nom: (module) => `Brancher ${module}` },
+  },
+  // The other tabs of the editor, each a simulated board, that the radio of the program hears.
+  simulateurVoisins: {
+    titre: 'Cartes voisines',
+    aucune:
+      'Aucune autre carte n’émet. Pour en ajouter une, ouvrir l’éditeur dans un autre onglet et y lancer un programme qui utilise la radio.',
+    distance: (carte) => `Distance de ${carte}`,
+    metres: (m) => `${m.toFixed(1).replace('.', ',')} m`,
   },
   simulateurTension: {
     nom: (broche) => `Tension de ${broche}`,

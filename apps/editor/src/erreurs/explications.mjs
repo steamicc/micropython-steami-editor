@@ -2,7 +2,7 @@
 // in fr.mjs; here, the messages of MicroPython are told apart (MP_ERROR_TEXT in
 // py/). The error as the board printed it always stays under it.
 import { FICHIER_PRINCIPAL } from '../projet/projet.mjs';
-import { nomNonSimule } from '../simulateur/nonSimules.mjs';
+import { familleDe, nomNonSimule } from '../simulateur/nonSimules.mjs';
 import { TEXTES } from '../textes/fr.mjs';
 import { analyserTraceback } from './traceback.mjs';
 
@@ -157,7 +157,7 @@ export function erreurExpliquee({ traceback, traceConsole, lancement, simulee = 
   if (nonSimule) {
     const T = TEXTES.simulateurNonSimule;
     const lieu = lien && T.lieu(ligne, fichier === FICHIER_PRINCIPAL ? null : fichier);
-    return { titre: T.titre(lieu, nonSimule), conseil: T.conseil, lien, nonSimule };
+    return { titre: T.titre(lieu, familleDe(nonSimule)), conseil: T.conseil, lien, nonSimule };
   }
   const { titre, conseil } = expliquer({
     type,

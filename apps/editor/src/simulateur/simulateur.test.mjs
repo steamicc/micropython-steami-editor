@@ -661,3 +661,67 @@ test('what the page knows of the loadings: once ready, and a failure', () => {
   assert.equal(b.simulateur.echecChargement, true);
   assert.equal(b.simulateur.dejaCharge, true);
 });
+
+// A channel between two tabs of the same browser, without a real BroadcastChannel.
+function canaux() {
+  const tous = [];
+  return () => {
+    const canal = {
+      onmessage: null,
+      ferme: false,
+      postMessage(data) {
+        for (const autre of tous) {
+          if (autre !== canal && !autre.ferme) autre.onmessage?.({ data: structuredClone(data) });
+        }
+      },
+      close() {
+        canal.ferme = true;
+      },
+    };
+    tous.push(canal);
+    return canal;
+  };
+}
+
+test('the radio: what the program advertises reaches the other tabs, with their distance', () => {
+  const ouvrirCanal = canaux();
+  const a = banc({ ouvrirCanal });
+  const b = banc({ ouvrirCanal });
+  assert.equal(a.simulateur.radio, false);
+  assert.deepEqual(a.simulateur.voisins, []);
+  const { moteur } = a.demarrer();
+  moteur.demarrer();
+  moteur.radio();
+  assert.equal(a.simulateur.radio, true);
+  let appels = 0;
+  b.simulateur.abonner(() => appels++);
+  const nom = [7, 0x09, ...new TextEncoder().encode('STeaMi')];
+  a.worker.envoyer('annonce', {
+    etat: { depuis: 1, intervalle: 100, connectable: false, adv: Uint8Array.from(nom), resp: null },
+  });
+  assert.equal(appels, 1);
+  const [voisin] = b.simulateur.voisins;
+  assert.deepEqual(voisin, { adresse: voisin.adresse, nom: 'STeaMi', distance: 1 });
+  assert.equal(a.simulateur.voisins.length, 0); // it does not hear itself
+  // The distance of the pair, set in one tab, is the same in the other.
+  b.simulateur.reglerDistance(voisin.adresse, 0.5);
+  assert.equal(b.simulateur.voisins[0].distance, 0.5);
+  // The program ends: its board is silent.
+  a.worker.envoyer('fin', { raison: 'normale' });
+  assert.deepEqual(b.simulateur.voisins, []);
+  assert.equal(a.simulateur.radio, true); // until the next program
+  a.demarrer().moteur.demarrer();
+  assert.equal(a.simulateur.radio, false);
+  b.simulateur.fermerAir();
+  b.simulateur.fermerAir();
+});
+
+test('without a channel, the radio is alone', () => {
+  const b = banc();
+  const { moteur } = b.demarrer();
+  moteur.demarrer();
+  b.worker.envoyer('annonce', { etat: { depuis: 1, intervalle: 100, adv: new Uint8Array(0) } });
+  assert.deepEqual(b.simulateur.voisins, []);
+  b.simulateur.reglerDistance('c0:00:00:00:00:01', 2);
+  b.simulateur.fermerAir();
+});

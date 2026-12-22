@@ -28,7 +28,9 @@ const LUES = 9;
 // those that the page has unplugged.
 const JACDAC = 10;
 const DEBRANCHES = 11;
-const DEBUT_FILE = 12; // rank of the button * 2, + 1 when it is pressed
+// The program has turned the radio on (1) or not (0).
+const RADIO = 12;
+const DEBUT_FILE = 13; // rank of the button * 2, + 1 when it is pressed
 const PLACES = 64;
 const NB_ENTIERS = DEBUT_FILE + PLACES;
 
@@ -84,8 +86,23 @@ const DEBUT_IDENTIFIES = DEBUT_SIGNAUX + 8 * PAR_SIGNAL * BORD.length;
 const PAR_ANNEAU = 25;
 const ANNEAUX = EMPLACEMENTS.filter(({ genre }) => genre === 'RgbRing').map(({ cle }) => cle);
 const DEBUT_ANNEAUX = DEBUT_IDENTIFIES + 8 * EMPLACEMENTS.length;
-const DEBUT_IMAGE = DEBUT_ANNEAUX + 8 * Math.ceil((PAR_ANNEAU * ANNEAUX.length) / 8);
+// The radio (puces/ble.mjs): the address of the board (6 bytes), then the other boards of
+// the air (air.mjs), a slot each, which the page writes: a version, odd while it writes
+// (Int32), then depuis (time of the page), intervalle (ms, 0: it does not advertise) and
+// distance (m) (Float64), then the address, connectable, the lengths of adv and of resp
+// (RESP_ABSENTE: none) and their bytes.
+const DEBUT_ADRESSE = DEBUT_ANNEAUX + 8 * Math.ceil((PAR_ANNEAU * ANNEAUX.length) / 8);
+export const NB_VOISINS = 16;
+const DONNEES_MAX = 31;
+const RESP_ABSENTE = 255;
+const PAR_VOISIN = 6 + 3 + 2 * DONNEES_MAX;
+const DEBUT_VERSIONS = DEBUT_ADRESSE + 8;
+const DEBUT_NOMBRES = DEBUT_VERSIONS + 4 * NB_VOISINS;
+const DEBUT_VOISINS = DEBUT_NOMBRES + 8 * 3 * NB_VOISINS;
+const DEBUT_IMAGE = DEBUT_VOISINS + 8 * Math.ceil((PAR_VOISIN * NB_VOISINS) / 8);
 const TAILLE = DEBUT_IMAGE + TAILLE_IMAGE;
+// The distance of another board until the pupil sets it (m).
+export const DISTANCE_DEFAUT = 1;
 
 // Beyond this output not yet displayed, the program waits for the page.
 export const LIMITE_NON_AFFICHE = 256 * 1024;
@@ -102,8 +119,21 @@ const vuesDe = (tampon) => ({
   signaux: new Float64Array(tampon, DEBUT_SIGNAUX, PAR_SIGNAL * BORD.length),
   identifies: new Float64Array(tampon, DEBUT_IDENTIFIES, EMPLACEMENTS.length),
   anneaux: new Uint8Array(tampon, DEBUT_ANNEAUX, PAR_ANNEAU * ANNEAUX.length),
+  adresse: new Uint8Array(tampon, DEBUT_ADRESSE, 6),
+  versions: new Int32Array(tampon, DEBUT_VERSIONS, NB_VOISINS),
+  nombres: new Float64Array(tampon, DEBUT_NOMBRES, 3 * NB_VOISINS),
+  voisins: new Uint8Array(tampon, DEBUT_VOISINS, PAR_VOISIN * NB_VOISINS),
   image: new Uint8Array(tampon, DEBUT_IMAGE, TAILLE_IMAGE),
 });
+
+const memeAdresse = (a, b) => a.every((octet, i) => octet === b[i]);
+
+// A random static address: the two high bits of its first byte set.
+function nouvelleAdresse() {
+  const adresse = crypto.getRandomValues(new Uint8Array(6));
+  adresse[0] |= 0xc0;
+  return adresse;
+}
 
 function rangDe(liste, nom) {
   const rang = liste.indexOf(nom);
@@ -124,6 +154,7 @@ export function creerMemoire({ horloge = horlogeCommune } = {}) {
   }
   nouveau();
   vues.reglages.set(Object.values(DEFAUTS));
+  vues.adresse.set(nouvelleAdresse());
   // The config zone and the file of the DAPLink chip: kept for the whole session.
   const stockage = creerStockage();
 
@@ -172,11 +203,53 @@ export function creerMemoire({ horloge = horlogeCommune } = {}) {
       Atomics.store(vues.entiers, IMAGE, (numero + (numero & 1)) | 0);
       Atomics.store(vues.entiers, LED, Atomics.load(avant.entiers, LED));
       Atomics.store(vues.entiers, TENUS, Atomics.load(avant.entiers, TENUS));
-      for (const i of [ENTREES, LUES, JACDAC, DEBRANCHES])
+      for (const i of [ENTREES, LUES, JACDAC, DEBRANCHES, RADIO])
         Atomics.store(vues.entiers, i, Atomics.load(avant.entiers, i));
       vues.signaux.set(avant.signaux);
       vues.identifies.set(avant.identifies);
       vues.anneaux.set(avant.anneaux);
+      for (const nom of ['adresse', 'versions', 'nombres', 'voisins']) vues[nom].set(avant[nom]);
+    },
+
+    // The address of the board, 6 bytes, for the whole session.
+    get adresse() {
+      return vues.adresse.slice();
+    },
+    // The program has turned the radio on, until the next one starts.
+    get radio() {
+      return Atomics.load(vues.entiers, RADIO) === 1;
+    },
+    // What the air says of another board (adresse, 6 bytes): what it advertises, etat
+    // { depuis (time of the page), intervalle (ms, 0: nothing), connectable, adv, resp
+    // (Uint8Array, resp null without one) }, and its distance (m). Either may be left out.
+    voisin(adresse, { etat, distance } = {}) {
+      const { versions, nombres, voisins } = vues;
+      const octets = (rang) => voisins.subarray(PAR_VOISIN * rang, PAR_VOISIN * (rang + 1));
+      let rang = versions.findIndex((v, r) => v !== 0 && memeAdresse(adresse, octets(r)));
+      if (rang < 0) rang = versions.indexOf(0);
+      if (rang < 0) return; // the air is full
+      const neuf = Atomics.load(versions, rang) === 0;
+      Atomics.add(versions, rang, 1);
+      const zone = octets(rang);
+      if (neuf) {
+        zone.fill(0);
+        zone.set(adresse);
+        zone[8] = RESP_ABSENTE;
+        nombres.set([0, 0, DISTANCE_DEFAUT], 3 * rang);
+      }
+      if (distance !== undefined) nombres[3 * rang + 2] = distance;
+      // A board that stops advertising tells it too: intervalle 0.
+      if (etat) {
+        nombres[3 * rang] = etat.depuis;
+        nombres[3 * rang + 1] = etat.intervalle;
+        zone[6] = etat.connectable ? 1 : 0;
+        zone[7] = etat.adv?.length ?? 0;
+        zone[8] = etat.resp ? etat.resp.length : RESP_ABSENTE;
+        zone.set(etat.adv ?? [], 9);
+        zone.set(etat.resp ?? [], 9 + DONNEES_MAX);
+      }
+      Atomics.add(versions, rang, 1);
+      reveiller();
     },
 
     // nom: one of BOUTONS, or the button of a Jacdac module ('KeycapButton1',
@@ -287,6 +360,8 @@ export function creerMemoire({ horloge = horlogeCommune } = {}) {
 // The side of the engine, in a thread that may wait.
 export function coteMoteur(tampon) {
   const { entiers, reglages, heures, image, signaux, identifies, anneaux } = vuesDe(tampon);
+  const { adresse, versions, nombres, voisins } = vuesDe(tampon);
+  const versionsLues = new Int32Array(NB_VOISINS);
   const rangJacdac = (cle) =>
     rangDe(
       EMPLACEMENTS.map((e) => e.cle),
@@ -319,6 +394,7 @@ export function coteMoteur(tampon) {
       signaux.fill(0);
       Atomics.store(entiers, JACDAC, 0);
       Atomics.store(entiers, DEBRANCHES, 0);
+      Atomics.store(entiers, RADIO, 0);
       identifies.fill(0);
       anneaux.fill(0);
       Atomics.store(entiers, DEBORDE, 0);
@@ -356,6 +432,44 @@ export function coteMoteur(tampon) {
     },
 
     reglage: (capteur) => reglages[rangDe(CAPTEURS, capteur)],
+
+    // The address of the board, 6 bytes.
+    adresse: () => adresse.slice(),
+    // The program turns the radio on.
+    radio() {
+      Atomics.store(entiers, RADIO, 1);
+    },
+    // The other boards whose slot changed since the last call: [{ adresse, distance, etat }],
+    // as voisin() of the page writes them; etat null before the board advertised once.
+    voisins() {
+      const changes = [];
+      for (let rang = 0; rang < NB_VOISINS; rang++) {
+        for (;;) {
+          const version = Atomics.load(versions, rang);
+          if (version === versionsLues[rang] || version & 1) break;
+          const zone = voisins.slice(PAR_VOISIN * rang, PAR_VOISIN * (rang + 1));
+          const [depuis, intervalle, distance] = nombres.slice(3 * rang, 3 * rang + 3);
+          if (Atomics.load(versions, rang) !== version) continue;
+          versionsLues[rang] = version;
+          // depuis 0: the board never told what it advertises.
+          const etat = depuis
+            ? {
+                depuis,
+                intervalle,
+                connectable: zone[6] === 1,
+                adv: zone.slice(9, 9 + zone[7]),
+                resp:
+                  zone[8] === RESP_ABSENTE
+                    ? null
+                    : zone.slice(9 + DONNEES_MAX, 9 + DONNEES_MAX + zone[8]),
+              }
+            : null;
+          changes.push({ adresse: zone.slice(0, 6), distance, etat });
+          break;
+        }
+      }
+      return changes;
+    },
 
     // The Jacdac modules of the program: keys of EMPLACEMENTS.
     jacdac(cles) {

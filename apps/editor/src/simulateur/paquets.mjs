@@ -9,10 +9,10 @@ const ENVOIS_PAR_FENETRE = 8;
 
 const SAUT = 10;
 
-// The functions of machine, pyb and time are in C on the board: no line of a traceback
+// The functions of machine, pyb, time and bluetooth are in C on the board: no line of a traceback
 // names them. The drivers are in the firmware there, without the folder /lib.
 const CADRES_CACHES =
-  /^ {2}File "\/lib\/(?:_carte|machine|pyb|time|steami\/_simulateur)\.py", line \d+.*\n/gm;
+  /^ {2}File "\/lib\/(?:_carte|bluetooth|machine|pyb|time|steami\/_simulateur)\.py", line \d+.*\n/gm;
 // "./": a file js.py of the project (python/_carte.py).
 const CADRES_LIB = /^( {2}File ")(?:\/lib|\.)\//gm;
 

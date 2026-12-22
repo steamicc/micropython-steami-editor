@@ -9,6 +9,11 @@ import { creerSimulateur } from './simulateur.mjs';
 const creerWorker = () =>
   new Worker(new URL('./moteur.worker.mjs', import.meta.url), { type: 'module' });
 
+// The air of the radio: every tab of the editor in this browser, each a board.
+const CANAL_RADIO = 'steami-radio';
+const ouvrirCanal = () =>
+  typeof BroadcastChannel === 'function' ? new BroadcastChannel(CANAL_RADIO) : null;
+
 const courbes = creerCourbes();
 const journal = creerJournal();
 let simulateur = null;
@@ -16,13 +21,17 @@ let simulateur = null;
 // isolation: that of the page, known before the application is mounted ('ok', 'cadre' or
 // 'refusee'): the first one counts.
 function obtenir(isolation) {
-  simulateur ??= creerSimulateur({
+  if (simulateur) return simulateur;
+  simulateur = creerSimulateur({
     creerWorker,
     journal,
     courbes,
     isolation,
     base: new URL(`${import.meta.env.BASE_URL}simulateur/`, window.location.href).href,
+    ouvrirCanal,
   });
+  // The other tabs hear at once that its board is gone.
+  window.addEventListener('pagehide', simulateur.fermerAir, { once: true });
   return simulateur;
 }
 

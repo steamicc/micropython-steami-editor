@@ -7,12 +7,13 @@ import { fileURLToPath } from 'node:url';
 import { strToU8, zipSync } from 'fflate';
 import { loadMicroPython } from '../moteur/micropython.mjs';
 import { urlFichier } from './bibliotheques.mjs';
-import { NON_SIMULES } from '../src/simulateur/nonSimules.mjs';
+import { CONNEXIONS, NON_SIMULES } from '../src/simulateur/nonSimules.mjs';
 import {
   lireMoteur,
   nomSources,
   preparerSimulateur,
   transformer,
+  urlAioble,
   urlAsyncio,
   zipLocalDe,
 } from './simulateur.mjs';
@@ -21,7 +22,7 @@ import { empreinte } from './telecharger-firmware.mjs';
 // The anchors of the library and of asyncio, around as little as possible.
 const VIPER = '@micropython.viper\ndef _rapide(p: ptr8, n: int):\n    pass\n';
 const SOURCES = {
-  '/lib/steami/__init__.py': `_SUBMODULES = {\n${[...NON_SIMULES, 'Led', 'tone', 'no_tone']
+  '/lib/steami/__init__.py': `_SUBMODULES = {\n${[...NON_SIMULES, 'Radio', 'Led', 'tone', 'no_tone']
     .map((nom) => `    "${nom}": "${nom.toLowerCase()}",\n`)
     .join('')}}\n`,
   '/lib/steami/buzzer.py':
@@ -123,8 +124,11 @@ test('the modules that are not simulated follow the files of the library', () =>
   const modules = JSON.parse(/^MODULES = (.*)$/m.exec(module)[1]);
   // The Jacdac modules are simulated, behind the real library.
   assert.ok(!('jacdac_moteur' in modules) && !('jacdac' in modules));
-  assert.equal(modules['steami.radio'], 'Radio');
-  assert.equal(modules.bluetooth, 'bluetooth');
+  // The radio and Bluetooth are simulated, behind the real steami.Radio and aioble.
+  assert.ok(!('steami.radio' in modules) && !('bluetooth' in modules) && !('aioble' in modules));
+  assert.equal(modules.stm, 'stm');
+  // The connections, for python/bluetooth.py.
+  assert.deepEqual(JSON.parse(/^CONNEXIONS = (.*)$/m.exec(module)[1]), CONNEXIONS);
   assert.ok(!('steami' in modules) && !('steami.led' in modules) && !('gc9a01' in modules));
 });
 
@@ -147,6 +151,10 @@ const CORE = SOURCES['/lib/asyncio/core.py'];
 const ASYNCIO = { '__init__.py': 'from .core import *\n', 'core.py': CORE };
 const SOMMES_ASYNCIO = Object.fromEntries(
   Object.entries(ASYNCIO).map(([nom, texte]) => [nom, empreinte(texte)]),
+);
+const AIOBLE = { '__init__.py': 'from .core import ble\n', 'core.py': 'ble = None\n' };
+const SOMMES_AIOBLE = Object.fromEntries(
+  Object.entries(AIOBLE).map(([nom, texte]) => [nom, empreinte(texte)]),
 );
 const MOTEUR = {
   'micropython.mjs': Buffer.from('moteur'),
@@ -173,6 +181,7 @@ function serveur(autres = {}, octets = zip(BIBLIOTHEQUE)) {
     [SOMMES]: sommes(octets),
     [ADRESSE_ZIP]: octets,
     ...Object.fromEntries(Object.entries(ASYNCIO).map(([n, t]) => [urlAsyncio(n), t])),
+    ...Object.fromEntries(Object.entries(AIOBLE).map(([n, t]) => [urlAioble(n), t])),
     ...autres,
   };
   const appels = [];
@@ -203,6 +212,7 @@ const preparer = ({ dossier, python }, { recuperer }, autres = {}) =>
     python,
     moteur: MOTEUR,
     asyncio: SOMMES_ASYNCIO,
+    aioble: SOMMES_AIOBLE,
     recuperer,
     ...autres,
   });
@@ -232,8 +242,16 @@ test('the engine and the library of the pinned release are put together', async 
   assert.equal(version, VERSION);
   assert.deepEqual(
     Object.keys(fichiers).sort(),
-    [...Object.keys(SOURCES), '/lib/asyncio/__init__.py', '/lib/steami/_simulateur.py'].sort(),
+    [
+      ...Object.keys(SOURCES),
+      '/lib/asyncio/__init__.py',
+      '/lib/aioble/__init__.py',
+      '/lib/aioble/core.py',
+      '/lib/steami/_simulateur.py',
+    ].sort(),
   );
+  // aioble, as the firmware freezes it.
+  assert.equal(fichiers['/lib/aioble/core.py'], AIOBLE['core.py']);
   assert.equal(fichiers['/lib/steami/led.py'], SOURCES['/lib/steami/led.py']);
   assert.ok(!fichiers['/lib/gc9a01/device.py'].includes('viper'));
 });
@@ -298,6 +316,7 @@ const refus = {
   ],
   'another asyncio': [{ [urlAsyncio('core.py')]: `${CORE}\n` }, /core\.py: sha256/],
   'no asyncio': [{ [urlAsyncio('__init__.py')]: null }, /404/],
+  'another aioble': [{ [urlAioble('core.py')]: 'ble = 1\n' }, /aioble\/core\.py: sha256/],
 };
 for (const [cas, [autres, message]] of Object.entries(refus)) {
   test(`refused, the folder left as it was: ${cas}`, async (t) => {
@@ -359,6 +378,11 @@ test('the addresses, and the engine', async () => {
   assert.equal(
     urlAsyncio('core.py'),
     'https://raw.githubusercontent.com/micropython/micropython/v1.29.0/extmod/asyncio/core.py',
+  );
+  // The micropython-lib of the firmware: the submodule of micropython-steami.
+  assert.equal(
+    urlAioble('central.py'),
+    'https://raw.githubusercontent.com/micropython/micropython-lib/ee4bb8ff139e24c42b739935fbd8ec7c4d061e02/micropython/bluetooth/aioble/aioble/central.py',
   );
   const moteur = await lireMoteur();
   assert.deepEqual(Object.keys(moteur), ['micropython.mjs', 'micropython.wasm']);

@@ -62,10 +62,11 @@ function ecrireProjet(FS, fichiers) {
 
 // memoire: coteMoteur(tampon). charger(): { loadMicroPython, fichiers } of
 // public/simulateur/. sortie(texte) gives what the program prints; the page has to
-// acknowledge it (accuser() of memoire.mjs).
+// acknowledge it (accuser() of memoire.mjs). annoncer(etat): what the radio of the board
+// advertises from now on (puces/ble.mjs), for the page to tell the other boards (air.mjs).
 // An engine runs one program only: its files, its modules and its messages said once
 // do not reach the next one.
-export async function creerMoteur({ memoire, stockage, charger, sortie }) {
+export async function creerMoteur({ memoire, stockage, charger, sortie, annoncer = () => {} }) {
   const { loadMicroPython, fichiers: bibliotheque } = await charger();
   const paquets = creerPaquets({
     horloge: horlogeCommune,
@@ -175,6 +176,41 @@ export async function creerMoteur({ memoire, stockage, charger, sortie }) {
       const x = carte.micro.echantillons(debut, n, volume);
       octets(adresse, 2 * n).set(new Uint8Array(x.buffer));
     },
+    // The radio, for python/bluetooth.py: errors as OSError numbers, 0 without one. A
+    // length of -1: None.
+    ble_activer: (oui) => carte.radio.activer(oui),
+    ble_actif: () => carte.radio.actif,
+    ble_adresse(adresse) {
+      octets(adresse, 6).set(carte.radio.adresse);
+    },
+    ble_irq(oui) {
+      carte.radio.irq(oui);
+    },
+    ble_annoncer(intervalle, adv, nAdv, resp, nResp, connectable) {
+      const lus = (ou, n) => (n < 0 ? null : octets(ou, n).slice());
+      return carte.radio.annoncer(
+        intervalle,
+        intervalle > 0 ? lus(adv, nAdv) : null,
+        lus(resp, nResp),
+        connectable,
+      );
+    },
+    ble_scanner: (duree, intervalle, fenetre, actif) =>
+      carte.radio.scanner(duree, intervalle, fenetre, actif),
+    ble_arreter_scan: () => carte.radio.arreterScan(),
+    // The next event in 41 bytes from adresse: address type, address, advertising type,
+    // RSSI, length, data. Gives its number, -1 without one.
+    ble_lire(adresse) {
+      const evenement = carte.radio.lire();
+      if (!evenement) return -1;
+      const { donnees } = evenement;
+      if (donnees) {
+        const tampon = octets(adresse, 10 + donnees.donnees.length);
+        tampon.set([donnees.typeAdresse, ...donnees.adresse, donnees.typeAnnonce]);
+        tampon.set([donnees.rssi & 0xff, donnees.donnees.length, ...donnees.donnees], 8);
+      }
+      return evenement.evenement;
+    },
     echouer() {
       echec = true;
     },
@@ -197,7 +233,7 @@ export async function creerMoteur({ memoire, stockage, charger, sortie }) {
       // Whatever happens, an end for the page, and the reason in the output.
       try {
         const jacdac = modulesDuProgramme(fichiers);
-        carte = creerCarte({ memoire, stockage, horloge: horlogeCommune, jacdac });
+        carte = creerCarte({ memoire, stockage, horloge: horlogeCommune, jacdac, annoncer });
         if (ecrireProjet(mp.FS, fichiers)) ecrireTexte(`${TEXTES.simulateurCodeMachine}\n`);
         mp.runPython('import _carte\n_carte.lancer()');
       } catch (err) {

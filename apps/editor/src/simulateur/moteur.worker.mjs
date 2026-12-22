@@ -2,7 +2,8 @@
 // Received: preparer { tampon, stockage, base }, then executer { fichiers }. tampon: that of
 // creerMemoire(), stockage: the tampon of its stockage; base: the absolute URL of the folder simulateur/ of the site.
 // Sent: pret, or echec { message } when the engine cannot be loaded; then
-// sortie { texte }, which the page acknowledges, and fin { raison }, 'normale' or 'erreur'.
+// sortie { texte }, which the page acknowledges, annonce { etat }, what the radio advertises
+// from now on (air.mjs), and fin { raison }, 'normale' or 'erreur'.
 import { confiner } from './confinement.mjs';
 import { coteMoteur } from './memoire.mjs';
 import { creerMoteur } from './moteur.mjs';
@@ -30,6 +31,7 @@ async function preparer({ tampon, stockage, base }) {
       stockage,
       charger: () => charger(base),
       sortie: (texte) => envoyer('sortie', { texte }),
+      annoncer: (etat) => envoyer('annonce', { etat }),
     });
     confiner();
     envoyer('pret');
