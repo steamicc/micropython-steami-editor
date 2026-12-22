@@ -248,6 +248,26 @@ const EN_COURS = [
   ["d = {\n    a|\n    'b': 2,\n}\n", true],
   ['def f():\n    """Une doc\n    "|', true],
   ['def f():\n    """Une doc\n    ""|\n    return 1\n', true],
+  // Inside a bracket that is closed below: an element is added.
+  ["d = {\n    'a': 1,\n    'b'|\n}\n", true],
+  ['scan(\n    a=1,\n    c|\n)\n', true],
+  ['scan(\n    a=1,\n    c|\n    d=2,\n)\n', true],
+  ["show([\n    f'T: {t|\n    f'H: {h}',\n])\n", true],
+  ["show([\n    f'T: {|\n    f'H: {h}',\n])\n", true],
+  ["show([\n    'a|\n    3,\n])\n", true],
+  ['t = [\n    f(1|\n    3,\n]\n', true],
+  ['d = {\n    "do": (262, 1|\n    "re": (294, 1),\n}\n', true],
+  ['f(\n    a,\n    g(\n        |\n    c,\n)\n', true],
+  ['t = [\n    {"a": 1},\n    {\n        |\n    {"c": 6},\n]\n', true],
+  ['text(\n    "a" +\n    |\n)\n', true],
+  ['d = {\n    "a":\n    |\n}\n', true],
+  ['f(\n    a,\n    b=\n    |\n)\n', true],
+  ['f(\n    a,\n    [x for x|\n    c,\n)\n', true],
+  ['if (a or|\n):\n    b()\n', true],
+  // The same, below a real mistake.
+  ['if x\n    pass\nt = [\n    f(1|\n    3,\n]\n', false],
+  ['f() = 1\nt = [\n    1,\n    |\n]\n', false],
+  ['return x\nt = [\n    1,\n    |\n]\n', false],
   // Blocks, with correct code below.
   ['if x:\n|\ny = 1\n', true],
   ['def f():\n    for i in t:\n        |\n    return 1\n', true],
@@ -304,13 +324,17 @@ for (const mot of ['except OSError:', 'finally:']) {
 }
 
 test('a few compilations, however long the text is', () => {
-  const debut = `${'f(\n'.repeat(200)}try:\n    e`;
-  const texte = `${debut}\n${'x = 1\n'.repeat(200)}`;
-  const faute = diagnostiquer(texte, compiler);
-  let essais = 0;
-  enCours(texte, faute, debut.length, (copie) => {
-    essais += 1;
-    return compiler(copie);
-  });
-  assert.ok(essais <= 6, `${essais}`);
+  for (const [debut, suite] of [
+    [`${'f(\n'.repeat(200)}try:\n    e`, 'x = 1\n'.repeat(200)],
+    ['if x > 2\n    pass\nt = [\n    f(1', `${'    3,\n'.repeat(200)}]\n`],
+  ]) {
+    const texte = `${debut}\n${suite}`;
+    const faute = diagnostiquer(texte, compiler);
+    let essais = 0;
+    enCours(texte, faute, debut.length, (copie) => {
+      essais += 1;
+      return compiler(copie);
+    });
+    assert.ok(essais <= 15, `${essais}`);
+  }
 });

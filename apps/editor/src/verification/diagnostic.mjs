@@ -430,8 +430,10 @@ function guillemetCourbe({ jetons, texteOuvert }) {
 }
 
 // 'return' outside function, 'break'/'continue' outside loop: MicroPython says it all.
+const HORS_DE_PLACE = /^('\w+'(?:\/'\w+')*) outside (function|loop)$/;
+
 function horsDePlace({ message, ligne }, { jetons }) {
-  const mots = message.match(/^('\w+'(?:\/'\w+')*) outside (function|loop)$/);
+  const mots = message.match(HORS_DE_PLACE);
   if (!mots) return null;
   const mot = jetons.find((j) => j.ligne === ligne && mots[1].includes(`'${j.texte}'`));
   if (!mot) return null;
@@ -511,7 +513,6 @@ function trySansFin(instructions, dessous) {
     if (colonne >= plusProche) continue;
     plusProche = colonne;
     if (motDe(instruction) !== 'try' || dessous?.colonne > colonne) continue;
-    if (dessous && finDuTry(dessous, colonne) && motDe(dessous) !== 'try') continue;
     trouves.push(instruction);
   }
   return trouves;
@@ -519,9 +520,9 @@ function trySansFin(instructions, dessous) {
 
 // What ends the blocks at the end of this text: the one of a header, then the try.
 function finDesBlocs(debut, dessous) {
-  const { instructions } = lire(debut);
+  const { instructions, ouverts } = lire(debut);
   const derniere = instructions.at(-1);
-  if (!derniere) return '';
+  if (!derniere || ouverts.length) return ''; // a bracket is closed below: not the end
   const { marge, jetons } = derniere;
   const bloc = dessous?.colonne > derniere.colonne; // it is there, below
   let fin = '';
@@ -558,69 +559,81 @@ function finDuTexte({ texte, guillemet }) {
   return guillemet.slice(ecrits);
 }
 
+// What may be left to write of a value: a name, the value of an argument or of a key, or
+// both of them. In a string on one line, the end of a {} of an f-string.
+const FINS_DE_VALEUR = ['', ' a', '=a', ': a', ' a: a'];
+const FINS_DE_TEXTE = ['', '}', ' a}'];
+
+// What may be written in the place of the element at the end of this text, in this bracket:
+// « x for x ». None when it does not start on this line, or starts as the line of the
+// bracket: it is rather the next instruction.
+function autreElement(debut, { jetons }, signe, ligne) {
+  const rang = jetons.findLastIndex((j) => j === signe || (j.dans === signe && j.texte === ','));
+  const premier = jetons[rang + 1];
+  if (premier?.ligne !== ligne) return [];
+  const colonne = (jeton) => margeDe(debut, jeton).colonne;
+  if (signe.ligne !== ligne && colonne(premier) <= colonne(signe)) return [];
+  return [{ de: jetons[rang].a, a: debut.length, par: signe.texte === '{' ? '' : ' a' }];
+}
+
 // What the student may still write at the end of the line of the cursor, each one a change.
 function suites(texte, fin, ligne) {
   const debut = texte.slice(0, fin);
   const lecture = lire(debut);
   const { jetons, texteOuvert } = lecture;
   const dessous = lire(texte.slice(fin)).instructions[0];
-  // Those that the text below closes need nothing. Below an open string, nobody knows.
+  const signe = lecture.ouverts.at(-1);
+  const surUneLigne = texteOuvert?.guillemet.length === 1;
+  // Those that the text below closes need nothing. Below an open """, nobody knows.
   const jamaisFermes = new Set(lire(texte).ouverts.map(({ de }) => de));
-  const ouverts = lecture.ouverts.filter(({ de }) => texteOuvert || jamaisFermes.has(de));
+  const ouverts = lecture.ouverts.filter(
+    ({ de }) => (texteOuvert && !surUneLigne) || jamaisFermes.has(de),
+  );
   const signes = fermetures(ouverts);
   // After a comment, only the next line counts.
   const commente = !texteOuvert && debut.slice(jetons.at(-1)?.a ?? 0).includes('#');
-  const saut = commente ? '\n' : '';
-  const changements = [ajout(fin, (texteOuvert ? finDuTexte(texteOuvert) : saut) + signes)];
 
-  const signe = lecture.ouverts.at(-1);
-  if (signe && !texteOuvert) {
-    // The value being written in the bracket may not be one yet: « 'b' » in a dictionary,
-    // « b. ». Another one in its place when it starts on this line, else a name to end it.
-    const rang = jetons.findLastIndex((j) => j === signe || (j.dans === signe && j.texte === ','));
-    // Values below, in the same bracket: the comma is not written yet.
-    const valeur = ouverts.includes(signe) ? ' a' : ' a,';
-    const suivant = jetons[rang + 1];
-    // A line that starts as the one of the bracket is rather the next instruction.
-    const dedans =
-      suivant?.ligne === signe.ligne ||
-      (suivant && margeDe(debut, suivant).colonne > margeDe(debut, signe).colonne);
-    if (suivant?.ligne === ligne && dedans)
-      changements.push({
-        de: jetons[rang].a,
-        a: fin,
-        par: (signe.texte === '{' ? '' : valeur) + signes,
-      });
-    else if (signes) changements.push(ajout(fin, `${saut} a${signes}`));
+  let changements;
+  if (texteOuvert) {
+    const guillemet = finDuTexte(texteOuvert);
+    const fins = surUneLigne ? FINS_DE_TEXTE : [''];
+    changements = fins.map((par) => ajout(fin, par + guillemet));
+  } else if (signe) {
+    changements = [
+      ...FINS_DE_VALEUR.map((par) => ajout(fin, (commente ? '\n' : '') + par)),
+      ...autreElement(debut, lecture, signe, ligne),
+    ];
+  } else {
+    changements = [ajout(fin, ''), ...(commente ? [] : finsDuMot(lecture, ligne, dessous))];
   }
-  if (!signe && !texteOuvert && !commente) changements.push(...finsDuMot(lecture, ligne, dessous));
-
-  return changements
-    .map(({ de, a, par }) => {
-      const copie = debut.slice(0, de) + par;
-      return { de, a, par: par + finDesBlocs(copie, dessous) };
-    })
-    .filter(({ de, a, par }) => par.trim() || de < a);
+  // In a bracket closed below, other elements may follow.
+  const virgules = ouverts.length < lecture.ouverts.length ? ['', ','] : [''];
+  return changements.flatMap(({ de, a, par }) =>
+    virgules.map((virgule) => {
+      const ecrit = par + signes + virgule;
+      return { de, a, par: ecrit + finDesBlocs(debut.slice(0, de) + ecrit, dessous) };
+    }),
+  );
 }
 
 // enCours(texte, faute, curseur, compiler) -> whether this mistake, from diagnostiquer(), may
 // only be what the student has not written yet: the cursor is on its line, or something
 // written at the cursor passes the rule of proof (what closes the brackets and the string,
-// a block, an except). It takes a few compilations, whatever the length of the text.
+// the end of a value, a block, an except). It takes 15 compilations at most.
 export function enCours(texte, faute, curseur, compiler) {
   const ligne = ligneDe(texte, curseur);
   if (ligne === faute.ligne) return true;
   // Writing more does not take away a curly quote, nor a return outside a function.
   if (faute.cause === 'guillemetCourbe') return false;
   const avant = compiler(texte);
-  if (!avant || estDansLeSens(avant)) return false;
+  if (!avant || HORS_DE_PLACE.test(avant.message)) return false;
   // At the end of the line: the editor writes the closing brackets after the cursor.
-  const fin = finDeLigne(texte, curseur);
-  // MicroPython must go past its own line too: a sign too many would stop it before. But a
-  // string that never ends may hide another mistake above that line.
-  const cache = lire(texte).texteOuvert?.de < curseur;
-  const aPasser = cache ? ligne : Math.max(ligne, avant.ligne);
-  return suites(texte, fin, ligne).some((changement) =>
-    faitAvancer(texte, [changement], { ligne: aPasser, avant, compiler }),
-  );
+  const changements = suites(texte, finDeLigne(texte, curseur), ligne);
+  // Any other refusal about the meaning (a key without its value, ...) comes once the whole
+  // text is read: only a correct copy proves something.
+  if (estDansLeSens(avant))
+    return changements.some((c) => !compiler(reparerCopie(texte, [c]).texte));
+  // MicroPython must go past its own line too: a sign too many would stop it before.
+  const aPasser = Math.max(ligne, avant.ligne);
+  return changements.some((c) => faitAvancer(texte, [c], { ligne: aPasser, avant, compiler }));
 }
