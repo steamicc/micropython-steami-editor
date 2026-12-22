@@ -972,6 +972,9 @@ test('one tab: a radio board added sends a text and a value to the program, and 
   await expect(champ(page, RADIO.message)).toHaveValue('');
   await expect(sortie(page)).toContainText(/[0-9A-F]{4} : Salut la carte/, { timeout: 20_000 });
   await saisir(champ(page, RADIO.message), '21,5');
+  // Its name is asked for on demand only.
+  await expect(champ(page, RADIO.nomValeur)).toBeHidden();
+  await bouton(page, RADIO.envoyerValeur).click();
   await saisir(champ(page, RADIO.nomValeur), 'temperature');
   await bouton(page, RADIO.envoyer.nom).click();
   await expect(sortie(page)).toContainText('valeur temperature 21.5', { timeout: 20_000 });
@@ -979,6 +982,12 @@ test('one tab: a radio board added sends a text and a value to the program, and 
     `${RADIO.envoye} Salut la carte`,
     `${RADIO.envoye} temperature = 21.5`,
   ]);
+  // Folded again: a text alone, whatever the name left there.
+  await bouton(page, RADIO.envoyerValeur).click();
+  await saisir(champ(page, RADIO.message), 'Fin');
+  await champ(page, RADIO.message).press('Enter');
+  await expect(journal.locator('p').last()).toHaveText(`${RADIO.envoye} Fin`);
+  await expect(sortie(page)).toContainText(/[0-9A-F]{4} : Fin/, { timeout: 20_000 });
   await bouton(page, A).click();
   await expect(journal.locator('p').last()).toHaveText(/^STeaMi-[0-9A-F]{4} Bonjour !$/, {
     timeout: 20_000,
@@ -990,7 +999,7 @@ test('one tab: a radio board added sends a text and a value to the program, and 
   await expect(appareil(page, RADIO.nom).getByText(/envoie dans le groupe 1 /)).toBeVisible({
     timeout: 20_000,
   });
-  await expect(journal.locator('p')).toHaveCount(3);
+  await expect(journal.locator('p')).toHaveCount(4);
 
   // Folded, its distance stays.
   await bouton(page, RADIO.nom).click();
@@ -1069,12 +1078,13 @@ test('a radio board is a neighbour in the other tab too, without its settings', 
   await ouvrir(premiere, { programme: 'from steami import Radio\nradio = Radio()\n' });
   await expect.poll(() => projetsEnregistres(premiere)).toContain('radio = Radio()');
   await ajouterCarteRadio(premiere);
-  const nom = (await premiere.locator('.radio-identite').textContent()).match(/STeaMi-\w{4}/)[0];
   const seconde = await context.newPage();
   await ouvrir(seconde);
-  const curseur = reglage(seconde, V.distance(nom));
+  const curseur = seconde.getByRole('slider', {
+    name: new RegExp(`^${V.distance('STeaMi-')}[0-9A-F]{4}$`),
+  });
   await expect(curseur).toBeVisible(CHARGEMENT);
-  await expect(bouton(seconde, V.retirer(nom))).toHaveCount(0);
+  await expect(seconde.locator('.simu-retirer')).toHaveCount(0);
   await premiere.close();
   await expect(curseur).toHaveCount(0);
 });

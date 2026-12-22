@@ -40,16 +40,17 @@ function Groupe({ appareil }) {
   );
 }
 
-// A text, or a value when it has a name.
+// A text, or a value when it has a name: the field of the name is folded until asked for.
 function Envoi({ appareil }) {
   const id = useId();
   const champ = useRef(null);
   const [texte, setTexte] = useState('');
   const [nom, setNom] = useState('');
+  const [valeur, setValeur] = useState(false);
   const [erreur, setErreur] = useState(null);
   const envoyer = (e) => {
     e.preventDefault();
-    const octets = texte === '' ? 0 : appareil.envoyer(nom, texte);
+    const octets = texte === '' ? 0 : appareil.envoyer(valeur ? nom : '', texte);
     if (octets === null) setTexte('');
     setErreur(octets === null ? null : octets === 0 ? T.vide : T.tropLong(octets));
     champ.current.focus();
@@ -83,21 +84,35 @@ function Envoi({ appareil }) {
           {erreur}
         </p>
       )}
-      <div className="radio-ligne">
-        <label htmlFor={`${id}-nom`}>{T.nomValeur}</label>
-        <input
-          id={`${id}-nom`}
-          className="radio-champ"
-          type="text"
-          autoComplete="off"
-          value={nom}
-          aria-describedby={`${id}-aide`}
-          onChange={ecrire(setNom)}
-        />
+      <button
+        type="button"
+        className="simu-deplier radio-deplier"
+        aria-expanded={valeur}
+        aria-controls={`${id}-valeur`}
+        onClick={() => setValeur(!valeur)}
+      >
+        <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
+          <path d="M3 1l4 4-4 4" fill="none" stroke="currentColor" strokeWidth="1.6" />
+        </svg>
+        {T.envoyerValeur}
+      </button>
+      <div id={`${id}-valeur`} hidden={!valeur}>
+        <div className="radio-ligne">
+          <label htmlFor={`${id}-nom`}>{T.nomValeur}</label>
+          <input
+            id={`${id}-nom`}
+            className="radio-champ"
+            type="text"
+            autoComplete="off"
+            value={nom}
+            aria-describedby={`${id}-aide`}
+            onChange={ecrire(setNom)}
+          />
+        </div>
+        <p id={`${id}-aide`} className="radio-aide">
+          {T.aideNom}
+        </p>
       </div>
-      <p id={`${id}-aide`} className="radio-aide">
-        {T.aideNom}
-      </p>
     </form>
   );
 }
@@ -144,9 +159,6 @@ export function Vue({ appareil }) {
       {/* Always there: a screen reader tells what comes in it. */}
       <p className="radio-ailleurs" aria-live="polite">
         {ailleurs && T.ailleurs(ailleurs.de, ailleurs.groupe)}
-      </p>
-      <p className="radio-identite">
-        {T.identite} <span className="radio-nom">{appareil.nom}</span>
       </p>
     </>
   );

@@ -3837,10 +3837,15 @@ h2.section-titre {
   column-gap: 8px;
 }
 
-.simu-appareil .simu-deplier {
+.simu-appareil-tete .simu-deplier {
   margin-top: 0;
   color: inherit;
   font-size: inherit;
+}
+
+.simu-appareil .radio-deplier {
+  align-self: flex-start;
+  margin-top: 0;
 }
 
 .simu-retirer {
@@ -3906,12 +3911,15 @@ h2.section-titre {
   margin-top: 10px;
 }
 
-.simu-reglages .radio-identite {
+.simu-reglages .radio-aide {
+  margin-top: 4px;
+}
+
+.simu-reglages .radio-ailleurs {
   margin: 4px 0 8px;
 }
 
-.radio-aide,
-.radio-identite {
+.radio-aide {
   color: var(--gris);
 }
 
@@ -3928,10 +3936,6 @@ h2.section-titre {
   border: 1px solid var(--bordure);
   border-radius: 6px;
   overflow-wrap: anywhere;
-}
-
-.radio-nom {
-  white-space: nowrap;
 }
 
 .radio-de {

@@ -1190,13 +1190,12 @@ export const TEXTES = {
   // The device « Carte radio » (src/simulateur/appareils/carte-radio/).
   simulateurCarteRadio: {
     nom: 'Carte radio',
-    // Then 'STeaMi-6A6A', as the programs show it.
-    identite: 'Son nom pour les autres cartes :',
     groupe: 'Groupe',
     groupeFaux: 'Un nombre entier, de 0 à 255.',
     message: 'Envoyer un message',
-    nomValeur: 'Nom (facultatif)',
-    aideNom: 'Avec un nom, un nombre est envoyé comme une valeur : temperature = 21.',
+    envoyerValeur: 'Envoyer une valeur',
+    nomValeur: 'Nom de la valeur',
+    aideNom: 'Avec le nom temperature, le message 21 devient temperature = 21.',
     envoyer: { texte: 'Envoyer', nom: 'Envoyer le message' },
     vide: 'Écrire d’abord un message.',
     tropLong: (octets) =>
