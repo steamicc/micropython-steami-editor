@@ -3763,7 +3763,46 @@ h2.section-titre {
   opacity: 0.5;
 }
 
-/* The boards of the other tabs: a cursor each, for its distance. */
+/* The neighbours: the title and « + Ajouter », then a row for each, with its distance. */
+.simu-voisins-tete {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  column-gap: 8px;
+}
+
+.simu-ajouter {
+  min-height: var(--cible);
+  padding: 0 6px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--accent-texte);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.simu-ajouter:hover,
+.simu-ajouter[aria-expanded='true'] {
+  background: var(--surface-douce);
+}
+
+.simu-ajouter:focus-visible,
+.simu-retirer:focus-visible,
+.radio-champ:focus-visible,
+.radio-messages:focus-visible {
+  outline: 2px solid var(--accent-texte);
+  outline-offset: -1px;
+}
+
+.simu-utile {
+  margin-left: 6px;
+  color: var(--gris);
+  font-size: 12px;
+}
+
 .simu-voisins {
   margin: 0 0 8px;
   padding: 0;
@@ -3781,8 +3820,134 @@ h2.section-titre {
 }
 
 /* Under .simu-reglages, so that it wins over its p { margin: 0 }. */
-.simu-reglages .simu-voisins-aucune {
-  margin: 4px 0 12px;
+.simu-reglages .simu-voisins-note {
+  margin: 0 0 12px;
+}
+
+/* A device added by the pupil. */
+.simu-appareil {
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--bordure);
+}
+
+.simu-appareil-tete {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 8px;
+}
+
+.simu-appareil-tete .simu-deplier {
+  margin-top: 0;
+  color: inherit;
+  font-size: inherit;
+}
+
+.simu-appareil .radio-deplier {
+  align-self: flex-start;
+  margin-top: 0;
+}
+
+.simu-retirer {
+  display: grid;
+  place-items: center;
+  width: var(--cible);
+  height: var(--cible);
+  margin-left: auto;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--gris);
+  cursor: pointer;
+}
+
+.simu-retirer:hover {
+  background: var(--surface-douce);
+  color: var(--encre);
+}
+
+/* The settings of « Carte radio » (appareils/carte-radio/Vue.jsx). */
+.radio-envoi {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+/* On two lines when the text is large, or the panel narrow. */
+.radio-ligne {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+
+.radio-champ {
+  flex: 1 1 7em;
+  min-width: 0;
+  height: var(--cible);
+  padding: 0 8px;
+  border: 1px solid var(--bordure-champ);
+  border-radius: 6px;
+  background: var(--surface);
+  color: inherit;
+  font: inherit;
+}
+
+.radio-champ[aria-invalid='true'] {
+  border-color: #8a1c1c;
+}
+
+.radio-groupe {
+  margin-top: 8px;
+}
+
+.radio-groupe .radio-champ {
+  flex: 0 0 5.5em;
+}
+
+/* Under .simu-reglages, so that they win over its p { margin: 0 }. */
+.simu-reglages .radio-titre {
+  margin-top: 10px;
+}
+
+.simu-reglages .radio-aide {
+  margin-top: 4px;
+}
+
+.simu-reglages .radio-ailleurs {
+  margin: 4px 0 8px;
+}
+
+.radio-aide {
+  color: var(--gris);
+}
+
+.radio-erreur {
+  color: #8a1c1c;
+}
+
+/* A height of its own: the panel does not grow with the messages. */
+.radio-messages {
+  max-height: 9em;
+  margin-top: 4px;
+  padding: 4px 6px;
+  overflow: auto;
+  border: 1px solid var(--bordure);
+  border-radius: 6px;
+  overflow-wrap: anywhere;
+}
+
+.radio-de {
+  white-space: nowrap;
+  color: var(--gris);
+  font-weight: 600;
+}
+
+/* Sent by the device: at the right, as in a conversation; it says « Envoyé » too. */
+.radio-envoye {
+  padding-left: 1.5em;
+  text-align: right;
 }
 
 /* The Jacdac modules: a row each, its name first. */
@@ -4070,6 +4235,17 @@ h2.section-titre {
 /* Titles of the sensors, up to twice their size: larger, they take two lines of a
    panel where the cursors need the room. */
 [data-presentation] .simu-reglages h3,
+[data-presentation] .simu-ajouter,
 [data-presentation] .simu-deplier {
   font-size: calc(12px * min(var(--echelle), 2));
+}
+
+/* As the buttons of the bar. MenuActions.jsx knows this height too. */
+[data-presentation] .fichier-menu-entree {
+  height: calc(32px * var(--barre));
+  font-size: calc(13px * var(--barre));
+}
+
+[data-presentation] .simu-utile {
+  font-size: calc(12px * var(--barre));
 }

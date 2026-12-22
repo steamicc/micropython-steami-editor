@@ -210,7 +210,10 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
   useEffect(() => {
     if (apresOuverture && ((simule && !donneesComptees()) || miroir)) simulateur.preparer();
   }, [apresOuverture, simule, miroir, simulateur]);
-  const capteurs = useCapteursUtilises((exempleVu ?? etatProjet.projet)?.fichiers, apresOuverture);
+  const programmeLu = useCapteursUtilises(
+    (exempleVu ?? etatProjet.projet)?.fichiers,
+    apresOuverture,
+  );
   const [autresCapteurs, setAutresCapteurs] = useState(false);
   // A board being prepared (#preparer left during its bilan, confirmed): the
   // board actions of the editor wait for its end.
@@ -759,7 +762,7 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
       arret={arretMiroir}
       enBas={enBas}
       avecPhoto={apresOuverture}
-      utilises={capteurs}
+      programme={programmeLu}
       ouvert={autresCapteurs}
       onOuvrir={setAutresCapteurs}
     />

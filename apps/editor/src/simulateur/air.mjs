@@ -49,7 +49,13 @@ export function nomDans(...donnees) {
   return null;
 }
 
-const silence = (depuis) => ({ depuis, intervalle: 0, connectable: false, adv: null, resp: null });
+export const silence = (depuis) => ({
+  depuis,
+  intervalle: 0,
+  connectable: false,
+  adv: null,
+  resp: null,
+});
 
 // memoire: creerMemoire() of the page; canal: a BroadcastChannel, the same name in every
 // tab; horloge: that of the page (horlogeCommune). surChangement(): the list of voisins or

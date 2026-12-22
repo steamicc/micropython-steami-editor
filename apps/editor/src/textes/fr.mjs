@@ -1169,14 +1169,43 @@ export const TEXTES = {
     debrancher: { texte: 'Débrancher', nom: (module) => `Débrancher ${module}` },
     brancher: { texte: 'Brancher', nom: (module) => `Brancher ${module}` },
   },
-  // The other tabs of the editor, each a simulated board, that the radio of the program hears.
+  // What the radio of the program hears: the boards of the other tabs of the editor, and the
+  // devices that the pupil adds (src/simulateur/AppareilsVoisins.jsx).
   simulateurVoisins: {
-    titre: 'Cartes voisines',
-    aucune:
-      'Aucune autre carte n’émet. Pour en ajouter une, ouvrir l’éditeur dans un autre onglet et y lancer un programme qui utilise la radio.',
-    distance: (carte) => `Distance de ${carte}`,
+    titre: 'Appareils voisins',
+    aucun:
+      'Aucun appareil voisin. Pour en avoir un : « + Ajouter », ou un programme qui utilise la radio dans un autre onglet de l’éditeur.',
+    ajouter: { texte: 'Ajouter', nom: 'Ajouter un appareil voisin' },
+    utile: 'utile pour ce programme',
+    nomUtile: (appareil) => `${appareil} (utile pour ce programme)`,
+    numerote: (appareil, numero) => `${appareil} ${numero}`,
+    retirer: (appareil) => `Retirer ${appareil}`,
+    echec: 'Impossible de charger cet appareil : vérifier la connexion à Internet, puis réessayer.',
+    // Of an added device, under its name.
+    distanceCourte: 'Distance',
+    distance: (appareil) => `Distance de ${appareil}`,
     metres: (m) => `${m.toFixed(1).replace('.', ',')} m`,
     connectee: 'connectée',
+  },
+  // The device « Carte radio » (src/simulateur/appareils/carte-radio/).
+  simulateurCarteRadio: {
+    nom: 'Carte radio',
+    groupe: 'Groupe',
+    groupeFaux: 'Un nombre entier, de 0 à 255.',
+    message: 'Envoyer un message',
+    envoyerValeur: 'Envoyer une valeur',
+    nomValeur: 'Nom de la valeur',
+    aideNom: 'Avec le nom temperature, le message 21 devient temperature = 21.',
+    envoyer: { texte: 'Envoyer', nom: 'Envoyer le message' },
+    vide: 'Écrire d’abord un message.',
+    tropLong: (octets) =>
+      `Message trop long : ${octets} octets, 128 au plus (une lettre accentuée en prend 2).`,
+    messages: 'Messages',
+    aucunMessage: 'Aucun message pour l’instant.',
+    envoye: 'Envoyé',
+    valeur: (nom, valeur) => `${nom} = ${valeur}`,
+    ailleurs: (expediteur, groupe) =>
+      `${expediteur} envoie dans le groupe ${groupe} : choisir ce groupe pour voir ses messages.`,
   },
   simulateurTension: {
     nom: (broche) => `Tension de ${broche}`,

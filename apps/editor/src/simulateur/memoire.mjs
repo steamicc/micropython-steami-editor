@@ -141,7 +141,7 @@ const vuesDe = (tampon) => ({
 const memeAdresse = (a, b) => a.every((octet, i) => octet === b[i]);
 
 // A random static address: the two high bits of its first byte set.
-function nouvelleAdresse() {
+export function nouvelleAdresse() {
   const adresse = crypto.getRandomValues(new Uint8Array(6));
   adresse[0] |= 0xc0;
   return adresse;

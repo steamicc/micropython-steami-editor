@@ -759,3 +759,40 @@ test('without a channel, the radio is alone', () => {
   b.simulateur.reglerDistance('c0:00:00:00:00:01', 2);
   b.simulateur.fermerAir();
 });
+
+test('a device added is a neighbour of the board, and of the other tabs', async () => {
+  const ouvrirCanal = canaux();
+  const appareil = { fermer() {} };
+  const extension = { Vue: () => null, creer: () => appareil };
+  const catalogue = [
+    { id: 'x', nom: 'X', utile: () => false, charger: () => Promise.resolve(extension) },
+  ];
+  const a = banc({ ouvrirCanal, catalogue });
+  const b = banc({ ouvrirCanal });
+  assert.deepEqual(a.simulateur.appareils, []);
+  await a.simulateur.ajouterAppareil('x');
+  const [{ cle, adresse }] = a.simulateur.appareils;
+  for (const x of [a, b])
+    assert.deepEqual(
+      x.simulateur.voisins.map((v) => v.adresse),
+      [adresse],
+    );
+  assert.deepEqual(b.simulateur.appareils, [], 'its settings are in the tab that added it');
+  // It stays when a program starts and ends.
+  a.demarrer().moteur.demarrer();
+  a.worker.envoyer('fin', { raison: 'normale' });
+  assert.equal(a.simulateur.appareils.length, 1);
+  a.simulateur.deplierAppareil(cle, false);
+  assert.equal(a.simulateur.appareils[0].ouvert, false);
+  a.simulateur.retirerAppareil(cle);
+  for (const x of [a, b]) assert.deepEqual(x.simulateur.voisins, []);
+  await a.simulateur.ajouterAppareil('x');
+  a.simulateur.fermerAir();
+  assert.deepEqual(b.simulateur.voisins, []);
+});
+
+test('without a channel, no device', async () => {
+  const b = banc();
+  assert.deepEqual(b.simulateur.appareils, []);
+  await assert.rejects(b.simulateur.ajouterAppareil('carte-radio'));
+});
