@@ -1,7 +1,8 @@
 // The checker of the programs, on the page, whatever it is: one request at a time, given up when
 // it is too slow, started again when it breaks. What it is comes from an adapter.
 // demarrer({ types, surPanne }) -> { preparer, analyser, arreter }, the adapter:
-//   types: { path: text }, the files .pyi of the board; surPanne(): it broke;
+//   types: { path: text }, the files .pyi of the board, in /typeshed/stdlib/ (typesDe, in
+//   scripts/types.mjs); surPanne(): it broke;
 //   preparer(): promise, it is ready; analyser({ nom, contenu, fichiers }): promise of the
 //   findings (constats.mjs) in a file, or null; arreter(): ends it.
 // lireTypes(): promise of types; surPret(): it is ready, after a request that could not wait
@@ -117,12 +118,18 @@ export function creerMoteurDeVerification({
     const minuteur = setTimeout(() => relancer(longueur), delaiMs);
     const mienne = { resolve, minuteur, longueur };
     enVol = mienne;
-    const constats = await serveur.analyser(demande);
+    let constats = null;
+    try {
+      const trouves = await serveur.analyser(demande);
+      constats = trouves?.map((c) => ({ ...c, existe: noms.has(c.nom) })) ?? null;
+    } catch {
+      // This text is too much for it; the next one may not be.
+    }
     if (enVol !== mienne) return;
     clearTimeout(minuteur);
     enVol = null;
     lenteurs = 0;
-    mienne.resolve(constats?.map((c) => ({ ...c, existe: noms.has(c.nom) })) ?? null);
+    mienne.resolve(constats);
     avancer();
   }
 

@@ -50,6 +50,15 @@ test('an adapter that refuses to say: null', async () => {
   assert.equal(faits.length, 1);
 });
 
+test('an adapter that fails on a text: null at once, and it goes on', async () => {
+  const { moteur, faits } = essai({
+    delaiMs: 5000,
+    repond: ({ contenu }) => (contenu === 'nul' ? [null] : Promise.reject(new Error(contenu))),
+  });
+  for (const texte of ['a', 'nul', 'b']) assert.equal(await moteur.analyser(seul(texte)), null);
+  assert.equal(faits.length, 1);
+});
+
 test('only the latest request is answered', async () => {
   const { moteur, faits } = essai();
   const [une, deux, trois] = await Promise.all(

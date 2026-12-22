@@ -63,9 +63,7 @@ function motSeul({ instructions }, de) {
 function tryCoupe({ instructions }, rang) {
   const { colonne } = instructions[rang];
   const suite = instructions.slice(rang + 1);
-  const fin = suite.findIndex(
-    (i) => i.colonne < colonne || (i.colonne === colonne && motDe(i) === 'try'),
-  );
+  const fin = suite.findIndex((i) => i.colonne === colonne && motDe(i) === 'try');
   const alignees = (fin < 0 ? suite : suite.slice(0, fin)).filter((i) => i.colonne === colonne);
   return alignees.some((i) => /^(except|finally)$/.test(motDe(i)));
 }
@@ -116,6 +114,9 @@ function signeOuvert(texte, lecture, de) {
 }
 
 const apresLeDernier = ({ a }) => ({ cause: 'deuxPoints', detail: null, de: a, a });
+// A string or a bracket without its end takes the colon with it.
+const resteOuvert = ({ ouverts }, { jetons }) =>
+  jetons.some((j) => j.ouvert || ouverts.includes(j));
 function deuxPoints(texte, lecture, de) {
   if (texte[de] === '=') {
     // Not def f(x) = 2, nor x => 3, written for x >= 3.
@@ -129,7 +130,7 @@ function deuxPoints(texte, lecture, de) {
   const entete = instructions[rang - 1];
   if (rang > 0 && estEntete(entete) && !aDeuxPoints(entete)) {
     const egal = entete.jetons.some((j) => j.texte === '=');
-    return egal ? null : apresLeDernier(entete.jetons.at(-1));
+    return egal || resteOuvert(lecture, entete) ? null : apresLeDernier(entete.jetons.at(-1));
   }
   if (!/^\s*(#.*)?$/.test(texte.slice(de, finDeLigne(texte, de)))) return null;
   const dernier = jetons.findLast((j) => j.a <= de);
