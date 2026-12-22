@@ -30,6 +30,21 @@ if (!NAVIGATEURS.includes(NAVIGATEUR)) {
 // suite that needs the isolation asks for it, and cannot use page.route in WebKit:
 // test.use({ serviceWorkers: 'allow' }).
 const serviceWorkers = NAVIGATEUR === 'webkit' ? 'block' : 'allow';
+// No sound from the tests, in a window either: those of the buzzer (e2e/son.spec.mjs) would play
+// on the loudspeakers of the machine. Firefox: no audio device, and a volume of 0. WebKit has no
+// setting for it: under Linux, its sound goes to a sink that throws it away.
+const launchOptions = {
+  chromium: { args: ['--mute-audio'] },
+  firefox: {
+    firefoxUserPrefs: { 'media.cubeb.force_null_context': true, 'media.volume_scale': '0.0' },
+  },
+  webkit: {
+    env: {
+      ...process.env,
+      GST_PLUGIN_FEATURE_RANK: 'fakeaudiosink:MAX,pulsesink:NONE,alsasink:NONE,pipewiresink:NONE',
+    },
+  },
+}[NAVIGATEUR];
 const PORT_EDITEUR = process.env.PORT_EDITEUR || '4173';
 const PORT_EDITEUR_PARTAGE = process.env.PORT_EDITEUR_PARTAGE || '4174';
 const PORT_SERVICE = process.env.PORT_SERVICE_PARTAGE || '8091';
@@ -68,7 +83,7 @@ export default defineConfig({
     {
       name: 'principal',
       testIgnore: '**/*.service.spec.mjs',
-      use: { baseURL: URL_EDITEUR, browserName: NAVIGATEUR, serviceWorkers },
+      use: { baseURL: URL_EDITEUR, browserName: NAVIGATEUR, serviceWorkers, launchOptions },
     },
     ...(PREMIER_SEUL
       ? []
@@ -76,7 +91,12 @@ export default defineConfig({
           {
             name: 'partage',
             testMatch: '**/*.service.spec.mjs',
-            use: { baseURL: URL_EDITEUR_PARTAGE, browserName: NAVIGATEUR, serviceWorkers },
+            use: {
+              baseURL: URL_EDITEUR_PARTAGE,
+              browserName: NAVIGATEUR,
+              serviceWorkers,
+              launchOptions,
+            },
           },
         ]),
   ],

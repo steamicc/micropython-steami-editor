@@ -21,6 +21,7 @@ const PROJET = '/projet';
 const TAS = 4 * 1024 * 1024; // bytes
 const PILE = 4096;
 
+const SAUT = 10; // the end of a line
 const MASQUE_TICKS = 0x3fffffff; // as on the board
 
 // Thrown through MicroPython, which does not catch it: nothing of the program runs
@@ -77,7 +78,8 @@ function ecrireProjet(FS, fichiers) {
 // acknowledge it (accuser() of memoire.mjs). annoncer(etat): what the radio of the board
 // advertises from now on (puces/ble.mjs), for the page to tell the other boards (air.mjs);
 // transmettre(adresse, message): a message of a connection for one of them; reclamer(): the
-// queue of theirs has room again (deposerTout() of memoire.mjs).
+// queue of theirs has room again (deposerTout() of memoire.mjs). sonner(): there are notes of
+// the buzzer to read (lireNotes()).
 // An engine runs one program only: its files, its modules and its messages said once
 // do not reach the next one.
 export async function creerMoteur({
@@ -88,6 +90,7 @@ export async function creerMoteur({
   annoncer = () => {},
   transmettre = () => {},
   reclamer = () => {},
+  sonner = () => {},
 }) {
   const { loadMicroPython, fichiers: bibliotheque } = await charger();
   const paquets = creerPaquets({
@@ -99,9 +102,20 @@ export async function creerMoteur({
       memoire.envoye(texte);
     },
   });
-  const ecrire = ([octet]) => paquets.ecrire(octet);
+  let finDeLigne = true;
+  const ecrire = ([octet]) => {
+    finDeLigne = octet === SAUT;
+    paquets.ecrire(octet);
+  };
   const ecrireTexte = (texte) => {
-    for (const octet of new TextEncoder().encode(texte)) paquets.ecrire(octet);
+    for (const octet of new TextEncoder().encode(texte)) ecrire([octet]);
+  };
+  // Once: how to hear the program, which sounds while the page is muted.
+  let muetDit = false;
+  const sonMuet = () => {
+    if (muetDit) return;
+    muetDit = true;
+    ecrireTexte(`${finDeLigne ? '' : '\n'}${TEXTES.simulateurSonCoupe}\n`);
   };
   const mp = await loadMicroPython({
     heapsize: TAS,
@@ -306,21 +320,24 @@ export async function creerMoteur({
     executer(fichiers) {
       if (execute) throw new Error('simulator: an engine runs one program only');
       execute = true;
+      let seule = false;
       // Whatever happens, an end for the page, and the reason in the output.
       try {
         const jacdac = modulesDuProgramme(fichiers);
         carte = creerCarte({
           ...{ memoire, stockage, horloge: horlogeCommune, jacdac },
-          ...{ annoncer, transmettre, reclamer },
+          ...{ annoncer, transmettre, reclamer, sonner, sonMuet },
         });
         if (ecrireProjet(mp.FS, fichiers)) ecrireTexte(`${TEXTES.simulateurCodeMachine}\n`);
         mp.runPython('import _carte\n_carte.lancer()');
+        seule = !echec;
       } catch (err) {
         if (err !== REDEMARRAGE) {
           echec = true;
           ecrireTexte(`${TEXTES.simulateurArrete(err?.message ?? err)}\n`);
         }
       }
+      carte?.finir(seule);
       paquets.terminer();
       return { fin: echec ? 'erreur' : 'normale' };
     },

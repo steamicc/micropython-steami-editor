@@ -261,8 +261,7 @@ class Timer:
         else:
             raise TypeError("must specify either freq, period, or prescaler and period")
         self.callback(callback)
-        for canal in self._canaux.values():
-            canal._publier()
+        self._publier()
 
     def deinit(self):
         self._rappel = None
@@ -270,6 +269,10 @@ class Timer:
             canal._arreter()
         self._canaux = {}
         self._armer()
+
+    def _publier(self):
+        for canal in self._canaux.values():
+            canal._publier()
 
     def _tick_ms(self):
         return (self._psc + 1) * 1000 / SOURCE_HZ
@@ -351,12 +354,14 @@ class Timer:
             return self._arr
         self._arr = value
         self._armer()
+        self._publier()
 
     def prescaler(self, value=None):
         if value is None:
             return self._psc
         self._psc = value
         self._armer()
+        self._publier()
 
     def __repr__(self):
         return "Timer({}, freq={}, prescaler={}, period={}, mode=UP, div=1)".format(

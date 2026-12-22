@@ -30,14 +30,14 @@ export function amplitude(db, volume) {
 }
 
 // reglage(nom): son (dB SPL), frequenceSon (Hz). claquement(): the time of the last clap,
-// in ms of the board (-Infinity: none). sons(): the tones of the buzzer, [{ debut, fin,
-// hz }], oldest first.
+// in ms of the board (-Infinity: none). sons(): the notes of the buzzer, [{ debut, fin,
+// hz }], oldest first; hz 0: silence.
 export function creerMicro({ reglage, claquement, sons }) {
   // The sources at the time t: [{ db, hz, bruit }].
   function sources(t) {
     const liste = [{ db: reglage('son'), hz: reglage('frequenceSon'), bruit: false }];
     for (const { debut, fin, hz } of sons()) {
-      if (debut <= t && t < fin) liste.push({ db: BUZZER_DB, hz, bruit: false });
+      if (hz > 0 && debut <= t && t < fin) liste.push({ db: BUZZER_DB, hz, bruit: false });
     }
     const clap = claquement();
     if (clap <= t && t < clap + CLAQUEMENT_MS) {

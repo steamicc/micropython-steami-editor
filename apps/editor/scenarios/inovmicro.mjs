@@ -1,6 +1,8 @@
 // Scenarios of the I-Novmicro examples: what a pupil does on the board and what must be seen.
-// The sound is silent in the simulator: its message shows that the program reached tone().
-const SON = 'Le son n’est pas encore simulé';
+// The page is muted: its message shows that the program reached tone().
+import { TEXTES } from '../src/textes/fr.mjs';
+
+const SON = TEXTES.simulateurSonCoupe;
 
 // A tune that loops: the first note is played, then the program is left running a while.
 const melodie = [{ texte: SON }, { attendre: 1500 }];
@@ -134,7 +136,7 @@ export default {
     { attendre: 1200 },
     { ecran: 'change' }, // the time goes down
     // The shortest time is 3 min: the alarm, then the menu again.
-    { texte: 'Le son', delai: 190000 },
+    { texte: SON, delai: 190000 },
     { ecran: 'fige', delai: 10000 },
     { appuyer: 'UP' }, // the menu is back: ignored
     { attendre: 300 },

@@ -2,7 +2,9 @@
 // room from the panel (regler son, in dB SPL, 40 at the start, a quiet room; frequenceSon, in
 // Hz, 440 at the start) and claps the hands (declencher claquement: 100 dB for 30 ms). The
 // microphone also hears the buzzer of the board (90 dB SPL, puces/micro.mjs).
-const SON = 'Le son n’est pas encore simulé';
+import { TEXTES } from '../src/textes/fr.mjs';
+
+const SON = TEXTES.simulateurSonCoupe;
 
 export default {
   'microphone/niveau': [

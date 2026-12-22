@@ -1737,10 +1737,42 @@ h2.section-titre {
   }
 }
 
-/* The four tabs and the button that enlarges, on a phone. */
-@media (max-width: 440px) {
+/* The button of the sound, alone, never takes a row of its own: the board needs the height. */
+@media (max-width: 640px) {
+  .barre-bas:has(.simu-outils) {
+    position: relative;
+    flex-wrap: nowrap;
+  }
+
+  .barre-bas > .outils-bas:has(.simu-outils) {
+    flex: none;
+    order: 0;
+    padding-bottom: 0;
+  }
+}
+
+/* No room next to the tabs: over the corner of the view of the board, which is empty. */
+@media (max-width: 389px) {
+  .barre-bas > .outils-bas:has(.simu-outils) {
+    position: absolute;
+    z-index: 1;
+    top: calc(100% + 4px);
+    left: 4px;
+    border-radius: 6px;
+    background: var(--surface);
+  }
+}
+
+/* The four tabs, the button of the sound and the one that enlarges, on a phone. */
+@media (max-width: 480px) {
   .onglets-bas > .onglet-bas {
     padding-inline: 7px;
+  }
+}
+
+@media (max-width: 415px) {
+  .onglets-bas > .onglet-bas {
+    padding-inline: 3px;
   }
 }
 
@@ -3558,6 +3590,14 @@ h2.section-titre {
   height: var(--onglets);
   padding: 0 4px;
   border-bottom: 1px solid var(--bordure);
+}
+
+/* The button of the sound, at the end of the title or of the tabs. */
+.simu-outils {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
 }
 
 /* Like a tab. */

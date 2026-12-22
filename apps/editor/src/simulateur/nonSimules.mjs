@@ -4,10 +4,8 @@
 // python/machine.py, and the keyboard in python/_carte.py; they give the same message.
 import { TEXTES } from '../textes/fr.mjs';
 
-// The functions of steami that raise an OSError when they are created. Not here:
-// - tone and no_tone, silent, which never raise (PHRASE_SON, once per run);
-// - Light, Color and Gesture: the V1c does not have their sensor, and the library
-//   answers as on the board.
+// The functions of steami that raise an OSError when they are created. Not here: Light, Color
+// and Gesture, whose sensor the V1c does not have; the library answers as on the board.
 export const NON_SIMULES = Object.freeze([]);
 
 // The modules of the board that have no chip to talk to here, or that the engine does not
@@ -47,8 +45,6 @@ export function familleDe(nom) {
 export function moduleNonSimule(module) {
   return Object.hasOwn(MODULES_NON_SIMULES, module) ? MODULES_NON_SIMULES[module] : null;
 }
-
-export const PHRASE_SON = TEXTES.simulateurSansSon;
 
 // The message of the OSError, for a name above or another one (PWM of machine).
 export const messageNonSimule = (nom) => TEXTES.simulateurFonctionAbsente(nom);

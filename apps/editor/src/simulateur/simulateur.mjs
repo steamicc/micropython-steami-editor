@@ -7,7 +7,8 @@ import { creerAir, hexDe } from './air.mjs';
 import { creerAnalyseur } from './analyseur.mjs';
 import { creerAppareils } from './appareils.mjs';
 import { creerExtensions } from './extensions/extensions.mjs';
-import { HAUTEUR, LARGEUR, creerMemoire } from './memoire.mjs';
+import { HAUTEUR, LARGEUR, creerMemoire, horlogeCommune } from './memoire.mjs';
+import { creerSon } from './son.mjs';
 import { CONFIG_DE_DEPART } from './stockage.mjs';
 import { decrireSignal } from './signaux.mjs';
 
@@ -60,7 +61,7 @@ function traceFinale(sortie) {
 // logic analyser (analyseur.mjs). ouvrirCanal(): a BroadcastChannel to the other tabs, the
 // air of the radio (air.mjs), a new one at each call; null without one: the board is alone.
 // extensions: what creerExtensions() needs of the page (extensions/extensions.mjs), and modules
-// of creerAppareils() under Node.
+// of creerAppareils() under Node. creerContexte(): a new AudioContext, for the buzzer (son.mjs).
 // The end of the file that the page shows: its last whole lines, in this many bytes.
 const FIN_OCTETS = 2048;
 function finDuFichier(page) {
@@ -80,10 +81,12 @@ export function creerSimulateur({
   horloge,
   minuteur,
   ouvrirCanal = () => null,
+  creerContexte = () => new AudioContext(),
   extensions: { modules, ...venues } = {},
 }) {
   // Only an isolated page has SharedArrayBuffer.
   const memoire = isolation === 'ok' ? creerMemoire() : null;
+  const son = creerSon({ creerContexte, horloge: horlogeCommune });
   const canal = memoire && ouvrirCanal();
   const air = canal && creerAir({ memoire, canal, surChangement: () => publier() });
   const appareils =
@@ -263,7 +266,11 @@ export function creerSimulateur({
         recus.push(message.texte);
         demanderImage();
         break;
+      case 'son':
+        son.jouer(memoire.lireNotes());
+        break;
       case 'fin':
+        // Its notes go on as they are planned: the last one may have an end after it.
         finirSortie();
         if (message.raison === 'erreur') traceback = traceFinale(derniers);
         if (traceback) {
@@ -282,16 +289,27 @@ export function creerSimulateur({
       publier();
       return;
     }
+    son.arreter();
     finirSortie();
     const saut = journal.finDeLigne ? '' : '\n';
     journal.ajouter(`${saut}${TEXTES.simulateurArrete(raison || 'worker error')}\n`);
     terminer('erreur');
   }
 
+  function reglerSon(oui) {
+    if (!memoire || son.actif === oui) return;
+    if (oui) son.activer();
+    else son.couper();
+    memoire.ecouter(oui);
+    publier();
+  }
+
   // Stops the program at once, or cancels the one that waits for the engine.
   function arreterProgramme() {
-    if (etat === 'execution') terminer('arret');
-    else if (demande) {
+    if (etat === 'execution') {
+      son.arreter();
+      terminer('arret');
+    } else if (demande) {
       demande = null;
       fin = 'arret';
       publier();
@@ -425,8 +443,17 @@ export function creerSimulateur({
     lireProgramme(fichiers) {
       appareils?.programme(fichiers);
     },
-    // The tab closes: its board and its devices leave the air.
-    fermerAir() {
+    // The sound of the buzzer is played by the page. False at first, whatever was chosen in the
+    // page before; then kept from one program to the next.
+    get sonActif() {
+      return son.actif;
+    },
+    // From a click only (son.mjs).
+    activerSon: () => reglerSon(true),
+    couperSon: () => reglerSon(false),
+    // The tab closes: silence, and its board and its devices leave the air.
+    fermer() {
+      reglerSon(false);
       appareils?.fermer();
       air?.fermer();
     },
@@ -457,6 +484,7 @@ export function creerSimulateur({
     executer(projet) {
       if (!memoire) return;
       analyseur.annuler();
+      son.arreter();
       demande = { fichiers: projet.fichiers.map(({ nom, contenu }) => ({ nom, contenu })) };
       lancement = Object.freeze({
         projet: projet.id,

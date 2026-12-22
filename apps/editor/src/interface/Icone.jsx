@@ -21,6 +21,8 @@ const TRACES = {
   enAttente: 'M3.5 8h.1M8 8h.1M12.5 8h.1',
   pause: 'M5.5 3.5v9M10.5 3.5v9',
   reprendre: 'M5 3l8 5-8 5z',
+  son: 'M2.5 6v4H5l3.5 3V3L5 6zM10.8 5.8a3.2 3.2 0 0 1 0 4.4M12.6 4a5.7 5.7 0 0 1 0 8',
+  sonCoupe: 'M2.5 6v4H5l3.5 3V3L5 6zM10.8 6.2l3.4 3.6M14.2 6.2l-3.4 3.6',
 };
 
 export function Icone({ nom }) {

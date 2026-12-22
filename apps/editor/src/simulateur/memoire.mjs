@@ -37,7 +37,14 @@ const RADIO = 12;
 const LIENS_ECRITS = 13;
 const LIENS_LUS = 14;
 const PLACE = 15;
-const DEBUT_FILE = 16; // rank of the button * 2, + 1 when it is pressed
+// The buzzer. ECOUTE: the page plays its sound (1) or is muted (0). Its notes, a queue that
+// the engine writes at NOTES_ECRITES (a counter that wraps); it never waits for the page: the
+// last PLACES_NOTES stay. SONNETTE: the page has been told that there are some, and has not
+// read them yet.
+const ECOUTE = 16;
+const NOTES_ECRITES = 17;
+const SONNETTE = 18;
+const DEBUT_FILE = 19; // rank of the button * 2, + 1 when it is pressed
 const PLACES = 64;
 const NB_ENTIERS = DEBUT_FILE + PLACES;
 
@@ -110,7 +117,12 @@ const DEBUT_VOISINS = DEBUT_NOMBRES + 8 * 3 * NB_VOISINS;
 // their way (puces/gatt.mjs), take less.
 export const TAILLE_LIENS = 32 * 1024;
 const DEBUT_LIENS = DEBUT_VOISINS + 8 * Math.ceil((PAR_VOISIN * NB_VOISINS) / 8);
-const DEBUT_IMAGE = DEBUT_LIENS + TAILLE_LIENS;
+// The notes of the buzzer, three numbers each: start (time of the page), frequency (Hz, 0:
+// silence) and end (Infinity: until the next one). A power of two.
+export const PLACES_NOTES = 256;
+const PAR_NOTE = 3;
+const DEBUT_NOTES = DEBUT_LIENS + TAILLE_LIENS;
+const DEBUT_IMAGE = DEBUT_NOTES + 8 * PAR_NOTE * PLACES_NOTES;
 const TAILLE = DEBUT_IMAGE + TAILLE_IMAGE;
 // The distance of another board until the pupil sets it (m).
 export const DISTANCE_DEFAUT = 1;
@@ -135,6 +147,7 @@ const vuesDe = (tampon) => ({
   nombres: new Float64Array(tampon, DEBUT_NOMBRES, 3 * NB_VOISINS),
   voisins: new Uint8Array(tampon, DEBUT_VOISINS, PAR_VOISIN * NB_VOISINS),
   liens: new Uint8Array(tampon, DEBUT_LIENS, TAILLE_LIENS),
+  notes: new Float64Array(tampon, DEBUT_NOTES, PAR_NOTE * PLACES_NOTES),
   image: new Uint8Array(tampon, DEBUT_IMAGE, TAILLE_IMAGE),
 });
 
@@ -160,6 +173,7 @@ const ATTITUDE = ['cap', 'tangage', 'roulis'];
 export function creerMemoire({ horloge = horlogeCommune } = {}) {
   let vues;
   let imageLue = 0;
+  let notesLues = 0;
   let enAttente = []; // messages of the connections that did not fit, in their order
 
   function nouveau() {
@@ -251,6 +265,7 @@ export function creerMemoire({ horloge = horlogeCommune } = {}) {
       const avant = vues;
       nouveau();
       enAttente = [];
+      notesLues = 0;
       vues.reglages.set(avant.reglages);
       vues.image.set(avant.image);
       // Even: an engine stopped while it wrote the image left an odd number.
@@ -258,7 +273,7 @@ export function creerMemoire({ horloge = horlogeCommune } = {}) {
       Atomics.store(vues.entiers, IMAGE, (numero + (numero & 1)) | 0);
       Atomics.store(vues.entiers, LED, Atomics.load(avant.entiers, LED));
       Atomics.store(vues.entiers, TENUS, Atomics.load(avant.entiers, TENUS));
-      for (const i of [ENTREES, LUES, JACDAC, DEBRANCHES, RADIO])
+      for (const i of [ENTREES, LUES, JACDAC, DEBRANCHES, RADIO, ECOUTE])
         Atomics.store(vues.entiers, i, Atomics.load(avant.entiers, i));
       vues.signaux.set(avant.signaux);
       vues.identifies.set(avant.identifies);
@@ -407,6 +422,29 @@ export function creerMemoire({ horloge = horlogeCommune } = {}) {
       reveiller();
     },
 
+    // The page plays the sound of the buzzer, or is muted, as at first.
+    ecouter(oui) {
+      Atomics.store(vues.entiers, ECOUTE, oui ? 1 : 0);
+    },
+    // The notes of the buzzer since the last call, in their order: [{ debut, hz, fin }], as
+    // noter() of the engine writes them; the last ones only when there were too many.
+    lireNotes() {
+      const { entiers, notes } = vues;
+      // Before the queue: a note that comes meanwhile rings again.
+      Atomics.store(entiers, SONNETTE, 0);
+      const ecrites = Atomics.load(entiers, NOTES_ECRITES);
+      const nombre = Math.min((ecrites - notesLues) | 0, PLACES_NOTES);
+      const lues = Array.from({ length: nombre }, (_, i) => {
+        const rang = (ecrites - nombre + i) & (PLACES_NOTES - 1);
+        const [debut, hz, fin] = notes.slice(PAR_NOTE * rang, PAR_NOTE * (rang + 1));
+        return { debut, hz, fin };
+      });
+      notesLues = ecrites;
+      // The engine may have written over the oldest ones, and be writing over the next.
+      const ajoutees = (Atomics.load(entiers, NOTES_ECRITES) - ecrites) | 0;
+      return lues.slice(Math.max(0, nombre + ajoutees + 1 - PLACES_NOTES));
+    },
+
     // { rouge, vert, bleu }: lit or not.
     lireLed() {
       const bits = Atomics.load(vues.entiers, LED);
@@ -425,7 +463,7 @@ export function creerMemoire({ horloge = horlogeCommune } = {}) {
 // The side of the engine, in a thread that may wait.
 export function coteMoteur(tampon) {
   const { entiers, reglages, heures, image, signaux, identifies, anneaux } = vuesDe(tampon);
-  const { adresse, versions, nombres, voisins, liens } = vuesDe(tampon);
+  const { adresse, versions, nombres, voisins, liens, notes } = vuesDe(tampon);
   const versionsLues = new Int32Array(NB_VOISINS);
   const rangJacdac = (cle) =>
     rangDe(
@@ -608,6 +646,17 @@ export function coteMoteur(tampon) {
     signal(rang, frequence, rapport = 0, jusqua = Infinity) {
       signaux.set([frequence, rapport, jusqua], PAR_SIGNAL * rang);
     },
+
+    // The buzzer plays hz (0: silence) from debut to fin, times of the page, or until the next
+    // note. True: the page does not know yet that there are notes to read (lireNotes()).
+    noter(debut, hz, fin) {
+      const ecrites = Atomics.load(entiers, NOTES_ECRITES);
+      notes.set([debut, hz, fin], PAR_NOTE * (ecrites & (PLACES_NOTES - 1)));
+      Atomics.store(entiers, NOTES_ECRITES, (ecrites + 1) | 0);
+      return Atomics.exchange(entiers, SONNETTE, 1) === 0;
+    },
+    // The page plays the sound of the buzzer.
+    ecoute: () => Atomics.load(entiers, ECOUTE) === 1,
 
     // bits: 1 red, 2 green, 4 blue.
     allumer(bits) {

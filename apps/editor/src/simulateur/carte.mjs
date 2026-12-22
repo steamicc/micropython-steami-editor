@@ -24,11 +24,13 @@ import { creerMcp23009e } from './puces/mcp23009e.mjs';
 import { creerMicro } from './puces/micro.mjs';
 import { creerMouvement } from './puces/mouvement.mjs';
 import { creerVl53l1x, DISTANCE_MAX } from './puces/vl53l1x.mjs';
+import { audible } from './son.mjs';
 import { coteCarte, creerStockage } from './stockage.mjs';
 
 // machine.Pin
 const SORTIE = 1;
 const SORTIE_DRAIN_OUVERT = 17;
+const ALTERNATIF = 2;
 const ANALOGIQUE = 3;
 const ENTREE = 0;
 const TIRAGE_HAUT = 1;
@@ -56,6 +58,7 @@ const CROIX = { UP: 7, DOWN: 5, LEFT: 6, RIGHT: 4 };
 // 4.7 kOhm to 3.3 V on the four lines (R36 to R39, schematic FP9 of the V1c).
 const TIRAGES_CROIX = 0xf0;
 const RESET_CROIX = 'B1';
+const BUZZER = brocheMcu('SPEAKER');
 const INT_CROIX = 'B0';
 
 // machine.Pin.IRQ_RISING and IRQ_FALLING, as python/machine.py gives them.
@@ -74,6 +77,10 @@ const IDENTIFICATION_MS = 2000;
 // slower than its period leaves time to the program, as the full queue of the board does.
 const RATTRAPAGE_MS = 50;
 
+// A note played by a callback starts at the time of its event, for its rhythm, but not
+// earlier than this: the page would drop the start of a note older than its delay (son.mjs).
+const RETARD_NOTE_MS = 20;
+
 // The number of the callback of the radio, as suivant() gives it (python/bluetooth.py).
 const NUMERO_RADIO = 999;
 // The events of the radio come at least so far apart while the program does not wait.
@@ -84,7 +91,8 @@ const ECART_RADIO_MS = 5;
 // annoncer(etat): what the radio of the board advertises from now on, for the other boards
 // (air.mjs), depuis in the time of the page. transmettre(adresse, message): a message of a
 // connection for the board adresse (liaison.mjs). reclamer(): the queue of those that come has
-// room again (placeAttendue() of memoire.mjs).
+// room again (placeAttendue() of memoire.mjs). sonner(): the page has notes of the buzzer to
+// read (lireNotes() of memoire.mjs); sonMuet(): a note that it does not play, being muted.
 export function creerCarte({
   memoire,
   horloge,
@@ -93,6 +101,8 @@ export function creerCarte({
   annoncer = () => {},
   transmettre = () => {},
   reclamer = () => {},
+  sonner = () => {},
+  sonMuet = () => {},
 }) {
   const origine = horloge();
   const tenus = memoire.demarrer();
@@ -329,15 +339,27 @@ export function creerCarte({
   }
 
   const reglage = (nom) => memoire.reglage(nom);
-  // The buzzer: its frequency, until sonJusqua (ms of reel()).
-  let frequence = 0;
-  let sonJusqua = 0;
-  // Its tones, for the microphone that hears them: [{ debut, fin, hz }], the last ones.
-  const sons = [];
+  // The notes of the buzzer, for the microphone that hears them: [{ debut, fin, hz }] in ms
+  // of reel(), the last ones. hz 0: silence.
+  const sons = [{ debut: 0, fin: 0, hz: 0 }];
   const SONS_GARDES = 32;
+  const sonneA = (t) => sons.at(-1).hz > 0 && t < sons.at(-1).fin;
+  // hz (0: silence) for duree ms (0: until the next note). Nothing when it changes nothing: a
+  // program may say it again at each round of its loop.
+  function jouer(hz, duree = 0) {
+    const dernier = sons.at(-1);
+    const debut = Math.max(instant(), reel() - RETARD_NOTE_MS, dernier.debut);
+    const fin = duree > 0 ? debut + duree : Infinity;
+    if (hz > 0 ? sonneA(debut) && hz === dernier.hz && fin === dernier.fin : !sonneA(debut)) return;
+    dernier.fin = Math.min(dernier.fin, debut);
+    sons.push({ debut, fin, hz });
+    if (sons.length > SONS_GARDES) sons.shift();
+    if (memoire.noter(origine + debut, hz, origine + fin)) sonner();
+    if (audible(hz) && !memoire.ecoute()) sonMuet();
+  }
   const consommation = creerConsommation({
     leds: () => bitsLed,
-    sonne: () => frequence > 0 && reel() < sonJusqua,
+    sonne: () => sonneA(reel()),
   });
   const temperature = () => reglage('temperature');
   // One motion for the two chips that measure it.
@@ -379,14 +401,11 @@ export function creerCarte({
       memoire.montrer(octets, y);
     },
     // tone() and no_tone() of the buzzer (scripts/simulateur.mjs): duree 0, until the next.
-    son(hz, duree) {
-      const maintenant = reel();
-      const dernier = sons.at(-1);
-      if (dernier) dernier.fin = Math.min(dernier.fin, maintenant);
-      frequence = hz;
-      sonJusqua = hz > 0 ? (duree > 0 ? maintenant + duree : Infinity) : 0;
-      if (hz > 0) sons.push({ debut: maintenant, fin: sonJusqua, hz });
-      if (sons.length > SONS_GARDES) sons.shift();
+    son: jouer,
+    // The program has ended. By itself (seule), a note that has an end plays up to it, as the
+    // soft timer of the library does on the board; otherwise, silence.
+    finir(seule) {
+      if (!seule || sons.at(-1).fin === Infinity) jouer(0);
     },
     micro,
     // The radio: bluetooth.BLE of python/bluetooth.py (puces/ble.mjs).
@@ -408,6 +427,8 @@ export function creerCarte({
       varier(broches[numero], () => Object.assign(broches[numero], { mode, tirage }));
       const rang = rangBord(broches[numero]);
       if (A_LA_MASSE.includes(BORD[rang])) memoire.entree(rang, mode === ENTREE);
+      // Taken away from its timer.
+      if (broches[numero].nom === BUZZER && mode !== ALTERNATIF) jouer(0);
     },
     ecrireBroche(numero, valeur) {
       varier(broches[numero], () => (broches[numero].sortie = valeur ? 1 : 0));
@@ -438,6 +459,8 @@ export function creerCarte({
     pwm(numero, frequence, rapport) {
       const rang = rangBord(broches[numero]);
       if (rang >= 0) memoire.signal(rang, frequence, rapport);
+      // The buzzer without tone(). A level that does not change makes no sound.
+      if (broches[numero].nom === BUZZER) jouer(rapport > 0 && rapport < 1 ? frequence : 0);
     },
     tirageBroche: (numero) => broches[numero].tirage,
 
