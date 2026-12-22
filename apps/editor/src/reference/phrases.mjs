@@ -111,7 +111,7 @@ export const FICHES = [
     avant: ['radio', 'micro'],
     affichage: 'show',
     phrase: 'Affiche du texte, des mesures et des dessins.',
-    page: `${WIKI}/ecran`,
+    page: `${WIKI}/explorer/ecran`,
     titrePage: 'Écran',
     anciennes: false,
     fonctions: [
@@ -299,7 +299,7 @@ export const FICHES = [
     variable: null,
     phrase:
       'Les couleurs à donner au paramètre color. Un écran gris les montre en nuances de gris.',
-    page: `${WIKI}/ecran/dessiner/couleurs`,
+    page: `${WIKI}/explorer/ecran/dessiner/couleurs`,
     titrePage: 'Les couleurs',
     anciennes: false,
     fonctions: [
@@ -327,7 +327,7 @@ export const FICHES = [
     classe: 'Buttons',
     variable: 'boutons',
     phrase: 'Les boutons A, B et MENU et la croix : UP, DOWN, LEFT, RIGHT.',
-    page: `${WIKI}/io/boutons`,
+    page: `${WIKI}/explorer/led-boutons/boutons`,
     titrePage: 'Boutons et D-PAD',
     anciennes: false,
     fonctions: [
@@ -373,7 +373,7 @@ export const FICHES = [
     classe: 'Led',
     variable: 'led',
     phrase: 'La LED de couleur. Deux couleurs allumées ensemble se mélangent.',
-    page: `${WIKI}/io/leds`,
+    page: `${WIKI}/explorer/led-boutons/leds`,
     titrePage: 'LEDs',
     anciennes: false,
     fonctions: [
@@ -404,7 +404,7 @@ export const FICHES = [
     classe: null,
     variable: null,
     phrase: 'Joue des notes sur le buzzer.',
-    page: `${WIKI}/io/buzzer`,
+    page: `${WIKI}/explorer/son/buzzer`,
     titrePage: 'Buzzer',
     anciennes: false,
     fonctions: [
@@ -426,7 +426,7 @@ export const FICHES = [
     classe: 'Distance',
     variable: 'distance',
     phrase: 'Mesure la distance de l’objet placé devant la carte.',
-    page: `${WIKI}/capteurs/distance`,
+    page: `${WIKI}/explorer/distance`,
     titrePage: 'Distance',
     anciennes: false,
     fonctions: [
@@ -450,7 +450,7 @@ export const FICHES = [
     classe: 'Proximity',
     variable: 'proximite',
     phrase: 'Dit si un objet est proche de la carte.',
-    page: `${WIKI}/capteurs/distance`,
+    page: `${WIKI}/explorer/distance`,
     titrePage: 'Distance',
     anciennes: false,
     fonctions: [
@@ -476,7 +476,7 @@ export const FICHES = [
     classe: 'Temperature',
     variable: 'temperature',
     phrase: 'Mesure la température en degrés Celsius.',
-    page: `${WIKI}/capteurs/environnement`,
+    page: `${WIKI}/explorer/environnement`,
     titrePage: 'Température, humidité, pression',
     anciennes: false,
     fonctions: [
@@ -502,7 +502,7 @@ export const FICHES = [
     classe: 'Humidity',
     variable: 'humidite',
     phrase: 'Mesure l’humidité de l’air.',
-    page: `${WIKI}/capteurs/environnement`,
+    page: `${WIKI}/explorer/environnement`,
     titrePage: 'Température, humidité, pression',
     anciennes: false,
     fonctions: [
@@ -523,7 +523,7 @@ export const FICHES = [
     classe: 'Pressure',
     variable: 'pression',
     phrase: 'Mesure la pression de l’air et estime l’altitude.',
-    page: `${WIKI}/capteurs/environnement`,
+    page: `${WIKI}/explorer/environnement`,
     titrePage: 'Température, humidité, pression',
     anciennes: false,
     fonctions: [
@@ -545,7 +545,7 @@ export const FICHES = [
     classe: 'Accelerometer',
     variable: 'accelerometre',
     phrase: 'Mesure les mouvements et l’inclinaison de la carte.',
-    page: `${WIKI}/capteurs/mouvement`,
+    page: `${WIKI}/explorer/mouvement`,
     titrePage: 'Mouvement',
     anciennes: false,
     fonctions: [
@@ -591,7 +591,7 @@ export const FICHES = [
     classe: 'Gyroscope',
     variable: 'gyroscope',
     phrase: 'Mesure la vitesse de rotation de la carte.',
-    page: `${WIKI}/capteurs/mouvement`,
+    page: `${WIKI}/explorer/mouvement`,
     titrePage: 'Mouvement',
     anciennes: false,
     fonctions: [
@@ -611,7 +611,7 @@ export const FICHES = [
     classe: 'Compass',
     variable: 'boussole',
     phrase: 'Donne la direction du nord. Tenir la carte à plat.',
-    page: `${WIKI}/capteurs/boussole`,
+    page: `${WIKI}/explorer/mouvement/boussole`,
     titrePage: 'Boussole',
     anciennes: false,
     fonctions: [
@@ -656,7 +656,7 @@ export const FICHES = [
     classe: 'Microphone',
     variable: 'micro',
     phrase: 'Mesure le niveau sonore et la hauteur des sons.',
-    page: `${WIKI}/capteurs/microphone`,
+    page: `${WIKI}/explorer/son/microphone`,
     titrePage: 'Microphone',
     anciennes: false,
     fonctions: [
@@ -749,7 +749,7 @@ export const FICHES = [
     classe: 'Battery',
     variable: 'batterie',
     phrase: 'Donne la charge et la tension de la batterie.',
-    page: `${WIKI}/capteurs/batterie`,
+    page: `${WIKI}/explorer/batterie`,
     titrePage: 'Batterie',
     anciennes: false,
     fonctions: [
@@ -815,7 +815,7 @@ export const FICHES = [
     classe: 'Light',
     variable: 'lumiere',
     phrase: 'Mesure la lumière ambiante.',
-    page: `${WIKI}/capteurs/lumiere`,
+    page: `${WIKI}/explorer/lumiere`,
     titrePage: 'Lumière, couleur et gestes',
     anciennes: true,
     fonctions: [
@@ -835,7 +835,7 @@ export const FICHES = [
     classe: 'Color',
     variable: 'couleur',
     phrase: 'Mesure la couleur d’un objet.',
-    page: `${WIKI}/capteurs/lumiere`,
+    page: `${WIKI}/explorer/lumiere`,
     titrePage: 'Lumière, couleur et gestes',
     anciennes: true,
     fonctions: [
@@ -879,7 +879,7 @@ export const FICHES = [
     classe: 'Gesture',
     variable: 'geste',
     phrase: 'Reconnaît un mouvement de la main.',
-    page: `${WIKI}/capteurs/lumiere`,
+    page: `${WIKI}/explorer/lumiere`,
     titrePage: 'Lumière, couleur et gestes',
     anciennes: true,
     fonctions: [
@@ -906,7 +906,7 @@ export const FICHES = [
     classe: 'Radio',
     variable: 'radio',
     phrase: 'Échange des messages entre cartes, sans fil.',
-    page: `${WIKI}/communication/radio-bluetooth`,
+    page: `${WIKI}/explorer/radio`,
     titrePage: 'Radio et Bluetooth',
     anciennes: false,
     fonctions: [
@@ -1051,7 +1051,7 @@ export const FICHES = [
     classe: 'UsbFile',
     variable: 'fichier',
     phrase: 'Écrit des lignes dans un fichier visible depuis l’ordinateur.',
-    page: `${WIKI}/stockage/disque-usb`,
+    page: `${WIKI}/explorer/fichiers/disque-usb`,
     titrePage: 'Fichier du disque USB',
     anciennes: false,
     fonctions: [
@@ -1147,7 +1147,7 @@ export const FICHES = [
     classe: 'KeycapButton',
     variable: 'bouton',
     phrase: 'Le bouton carré à brancher sur le connecteur Jacdac.',
-    page: `${WIKI}/communication/jacdac/boutons`,
+    page: `${WIKI}/parcours/jacdac/boutons`,
     titrePage: 'Boutons',
     anciennes: false,
     fonctions: appuisJacdac('bouton'),
@@ -1160,7 +1160,7 @@ export const FICHES = [
     classe: 'RotaryButton',
     variable: 'molette',
     phrase: 'Le bouton à tourner et à enfoncer, à brancher sur le connecteur Jacdac.',
-    page: `${WIKI}/communication/jacdac/boutons`,
+    page: `${WIKI}/parcours/jacdac/boutons`,
     titrePage: 'Boutons',
     anciennes: false,
     fonctions: [
@@ -1181,7 +1181,7 @@ export const FICHES = [
     classe: 'Slider',
     variable: 'curseur',
     phrase: 'Le curseur à glisser, à brancher sur le connecteur Jacdac.',
-    page: `${WIKI}/communication/jacdac/curseur`,
+    page: `${WIKI}/parcours/jacdac/curseur`,
     titrePage: 'Curseur',
     anciennes: false,
     fonctions: [
@@ -1201,7 +1201,7 @@ export const FICHES = [
     classe: 'RgbRing',
     variable: 'anneau',
     phrase: 'L’anneau de LED de couleur à brancher sur le connecteur Jacdac.',
-    page: `${WIKI}/communication/jacdac/anneau`,
+    page: `${WIKI}/parcours/jacdac/anneau`,
     titrePage: 'Anneau de LED',
     anciennes: false,
     fonctions: [
@@ -1245,7 +1245,7 @@ export const FICHES = [
     classe: 'LightSensor',
     variable: 'capteur_lumiere',
     phrase: 'Le capteur de lumière à brancher sur le connecteur Jacdac.',
-    page: `${WIKI}/communication/jacdac/lumiere`,
+    page: `${WIKI}/parcours/jacdac/lumiere`,
     titrePage: 'Capteur de lumière',
     anciennes: false,
     fonctions: [
@@ -1265,7 +1265,7 @@ export const FICHES = [
     classe: 'MagnetSensor',
     variable: 'capteur_aimant',
     phrase: 'Le capteur d’aimant à brancher sur le connecteur Jacdac.',
-    page: `${WIKI}/communication/jacdac/aimant`,
+    page: `${WIKI}/parcours/jacdac/aimant`,
     titrePage: 'Capteur d’aimant',
     anciennes: false,
     fonctions: [
