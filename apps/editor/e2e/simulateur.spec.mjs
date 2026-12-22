@@ -1062,12 +1062,12 @@ test('the menu of the devices with the keyboard, two of a kind, one removed', as
     await expect(ajouter).toBeFocused();
     await expect(page.locator('.simu-appareil')).toHaveCount(i);
   }
-  await expect(page.locator('.simu-appareil .simu-deplier')).toHaveText([
+  await expect(page.locator('.simu-appareil-tete .simu-deplier')).toHaveText([
     V.numerote(RADIO.nom, 1),
     V.numerote(RADIO.nom, 2),
   ]);
   await bouton(page, V.retirer(V.numerote(RADIO.nom, 1))).click();
-  await expect(page.locator('.simu-appareil .simu-deplier')).toHaveText([RADIO.nom]);
+  await expect(page.locator('.simu-appareil-tete .simu-deplier')).toHaveText([RADIO.nom]);
   await expect(ajouter).toBeFocused();
 });
 
