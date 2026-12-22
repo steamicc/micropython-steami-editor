@@ -299,3 +299,38 @@ test('erreurExpliquee gives the type', () => {
   });
   assert.equal(r.type, 'SyntaxError');
 });
+
+test('preciser: what to do with an unknown name, when the program still has it there', () => {
+  const generale = erreurExpliquee({
+    traceback: TRACE('"<stdin>", line 3, in <module>', "NameError: name 'sleep' isn't defined"),
+    lancement: essai,
+  });
+  assert.equal(generale.nom, 'sleep');
+  const nom = { cause: 'nomInconnu', detail: 'sleep', ligne: 3, ligneMoteur: null };
+  const importe = { ...nom, aide: 'import', proposition: 'from time import sleep' };
+  assert.deepEqual(preciser(generale, importe), {
+    ...generale,
+    conseil: 'Il manque peut-être un import : from time import sleep',
+  });
+  const proche = { ...nom, aide: 'proche', proposition: 'sleep_ms' };
+  assert.equal(preciser(generale, proche).conseil, 'Peut-être sleep_ms ?');
+  // Nobody knows, another name, another line, another error: the general advice.
+  const pas = (faute, explication = generale) =>
+    assert.equal(preciser(explication, faute), explication);
+  pas({ ...nom, aide: null, proposition: null });
+  pas({ ...importe, detail: 'sleep_ms' });
+  pas({ ...importe, ligne: 4 });
+  pas(null);
+  pas(importe, { ...generale, type: 'SyntaxError' });
+});
+
+test('a local variable without a value is not an unknown name', () => {
+  const r = erreurExpliquee({
+    traceback: TRACE(
+      '"<stdin>", line 3, in f',
+      'NameError: local variable referenced before assignment',
+    ),
+    lancement: essai,
+  });
+  assert.equal(r.nom, undefined);
+});

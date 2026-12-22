@@ -177,3 +177,22 @@ export const MODULES = {
     ...memes('tuple', 'frexp modf'),
   },
 };
+
+// The names that Python gives without an import: dir(builtins) of this MicroPython. More than
+// the board may have, as they only tell which names are known.
+export const NATIFS = new Set(
+  `ArithmeticError AssertionError AttributeError BaseException EOFError Ellipsis
+Exception GeneratorExit ImportError IndentationError IndexError KeyError
+KeyboardInterrupt LookupError MemoryError NameError NotImplemented
+NotImplementedError OSError OverflowError RuntimeError StopAsyncIteration
+StopIteration SyntaxError SystemExit TypeError UnicodeError ValueError
+ZeroDivisionError abs all any bin bool bytearray bytes callable chr classmethod
+compile complex delattr dict dir divmod enumerate eval exec execfile filter float
+frozenset getattr globals hasattr hash help hex id input int isinstance issubclass
+iter len list locals map max memoryview min next object oct open ord pow print
+property range repr reversed round set setattr slice sorted staticmethod str sum
+super tuple type zip
+__name__ __file__ __class__ __dict__ __import__ __build_class__ __repl_print__ __template__ __repr__`.split(
+    /\s+/,
+  ),
+);

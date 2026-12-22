@@ -733,11 +733,24 @@ button:focus-visible,
 
 /* The mistake shown while typing: its line underlined, its cause in red, its mark beside the
    line number, the button to it, and its message (#bulles-code .bulle-faute). The mark is a
-   triangle: never the colour alone. */
+   triangle: never the colour alone. An unknown name (.cm-nom): in orange, with a round mark. */
 :root {
   --faute: #c42b2b;
+  --texte-faute: #8a1c1c;
+  --survol-faute: #fde8e8;
+  --fond-cause: rgb(196 43 43 / 16%);
   --vague-faute: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 6 3'%3E%3Cpath d='M-1.5 1.5Q0 -.7 1.5 1.5T4.5 1.5T7.5 1.5' fill='none' stroke='%23c42b2b' stroke-width='.9'/%3E%3C/svg%3E");
   --marque-faute: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M8 1.2 15.4 14.6H.6Z' fill='%23c42b2b' stroke='%23c42b2b' stroke-width='1' stroke-linejoin='round'/%3E%3Cpath d='M8 5.6v4.6M8 12v1.2' stroke='%23fff' stroke-width='1.8'/%3E%3C/svg%3E");
+}
+
+.cm-nom,
+.bulle-nom {
+  --faute: #b45309;
+  --texte-faute: #7c3a06;
+  --survol-faute: #fef3c7;
+  --fond-cause: rgb(245 158 11 / 28%);
+  --vague-faute: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 6 3'%3E%3Cpath d='M-1.5 1.5Q0 -.7 1.5 1.5T4.5 1.5T7.5 1.5' fill='none' stroke='%23b45309' stroke-width='.9'/%3E%3C/svg%3E");
+  --marque-faute: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='7.4' fill='%23b45309'/%3E%3Cpath d='M5.6 6.2a2.4 2.4 0 1 1 3.6 2.1c-.8.5-1.2.9-1.2 1.7M8 11.4v1.4' fill='none' stroke='%23fff' stroke-width='1.6'/%3E%3C/svg%3E");
 }
 
 .cm-faute {
@@ -750,7 +763,7 @@ button:focus-visible,
 
 .cm-cause {
   border-radius: 2px;
-  background: rgb(196 43 43 / 16%);
+  background: var(--fond-cause);
 }
 
 .cm-marque-faute {
@@ -765,7 +778,7 @@ button:focus-visible,
   border: 1px solid var(--faute);
   border-radius: 6px;
   background: var(--surface) var(--marque-faute) 8px center / 14px no-repeat;
-  color: #8a1c1c;
+  color: var(--texte-faute);
   font-size: calc(13px * var(--barre, 1));
   font-weight: 500;
   cursor: pointer;
@@ -773,7 +786,7 @@ button:focus-visible,
 }
 
 .code-erreur:hover {
-  background-color: #fde8e8;
+  background-color: var(--survol-faute);
 }
 
 /* State of the board, under the code. Long messages scroll, so that the code
@@ -3248,7 +3261,7 @@ h2.section-titre {
   padding: 6px 0.9em 6px 2.4em;
   border-color: var(--faute);
   background: var(--surface) var(--marque-faute) 0.8em calc(6px + 0.12em) / 1.1em no-repeat;
-  color: #8a1c1c;
+  color: var(--texte-faute);
   font-size: calc(13px * var(--echelle, 1));
 }
 

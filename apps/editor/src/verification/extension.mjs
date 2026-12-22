@@ -1,6 +1,6 @@
 // The mistake of the program in CodeMirror: its line underlined, its cause on a red
-// background, its mark beside the line number and its message. Loaded apart, after the
-// editor (client.mjs).
+// background, its mark beside the line number and its message. Without a mistake, a name that
+// nothing gives, in orange (code/noms.mjs). Loaded apart, after the editor (client.mjs).
 //
 // verification({ verifier, surFaute }) -> the extension of a .py file. verifier: the one of
 //   verificateur.mjs; surFaute(faute | null, nouvelle): at each change of the mistake shown,
@@ -21,6 +21,7 @@ import {
 } from '@codemirror/view';
 import { ECART, aideOuverte, element, listeOuverte, placerBulles } from '../code/bulles.mjs';
 import { apresLecture } from '../code/curseur.mjs';
+import { chercheNom } from '../code/noms.mjs';
 import { deplacer } from '../code/remplacement.mjs';
 import { lire } from './lecture.mjs';
 import { messageDe } from './message.mjs';
@@ -36,11 +37,18 @@ const ATTENTE_SURVOL_MS = 300;
 const HORS_DE_PLACE = /^hors/; // horsFonction, horsBoucle
 
 // The same one, for the student: writing more on its line may move it a little.
-const meme = (une, autre) => une?.cause === autre?.cause && une?.ligne === autre?.ligne;
+const estNom = (faute) => faute?.cause === 'nomInconnu';
+const meme = (une, autre) =>
+  une?.cause === autre?.cause &&
+  une?.ligne === autre?.ligne &&
+  (!estNom(une) || une.detail === autre.detail);
 
 // Whether the mistake shown may still be there, though the check gives another one, which is
 // being written: MicroPython stops at the first it meets.
 function peutEtreCachee(montree, faute) {
+  // The names are looked for in a program that MicroPython takes.
+  if (estNom(faute)) return false;
+  if (estNom(montree)) return true;
   // The curly quotes are looked for before anything else.
   if (montree.cause === 'guillemetCourbe') return false;
   if (faute.cause === 'guillemetCourbe') return true;
@@ -154,9 +162,17 @@ const souligne = Decoration.mark({ class: 'cm-faute' });
 const rouge = Decoration.mark({ class: 'cm-cause' });
 const decorer = (marque, lieu) =>
   lieu ? Decoration.set(marque.range(lieu.de, lieu.a)) : Decoration.none;
-const marque = new (class extends GutterMarker {
-  elementClass = 'cm-marque-faute';
-})();
+// An unknown name has other colours, and another mark.
+const soulignePale = Decoration.mark({ class: 'cm-faute cm-nom' });
+const orange = Decoration.mark({ class: 'cm-cause cm-nom' });
+class Marque extends GutterMarker {
+  constructor(classe) {
+    super();
+    this.elementClass = classe;
+  }
+}
+const marque = new Marque('cm-marque-faute');
+const marqueNom = new Marque('cm-marque-faute cm-nom');
 
 function creerMessage(view) {
   const texte = element('p');
@@ -165,6 +181,7 @@ function creerMessage(view) {
     const { faute, survol, demande } = view.state.field(etatFaute);
     // Not for a code that nobody writes in, nor over the help.
     dom.hidden = view.hasFocus ? cedeALAide(view.state, demande) : !survol;
+    dom.classList.toggle('bulle-nom', estNom(faute));
     const message = faute ? messageDe(faute) : '';
     if (texte.textContent !== message) texte.textContent = message;
   }
@@ -202,14 +219,18 @@ export const signaler = [
   showTooltip.from(etatFaute, ({ bulle }) => bulle),
   // Around the colours of the words, in one piece: the wave is not cut.
   EditorView.outerDecorations.compute([etatFaute], (etat) =>
-    decorer(souligne, ligneFautive(etat.doc, fauteMontree(etat))),
+    decorer(
+      estNom(fauteMontree(etat)) ? soulignePale : souligne,
+      ligneFautive(etat.doc, fauteMontree(etat)),
+    ),
   ),
   EditorView.decorations.compute([etatFaute], (etat) =>
-    decorer(rouge, causeDe(etat.doc, fauteMontree(etat))),
+    decorer(estNom(fauteMontree(etat)) ? orange : rouge, causeDe(etat.doc, fauteMontree(etat))),
   ),
   gutterLineClass.compute([etatFaute], (etat) => {
     const faute = fauteMontree(etat);
-    return faute ? RangeSet.of(marque.range(etat.doc.line(faute.ligne).from)) : RangeSet.empty;
+    if (!faute) return RangeSet.empty;
+    return RangeSet.of((estNom(faute) ? marqueNom : marque).range(etat.doc.line(faute.ligne).from));
   }),
 ];
 
@@ -320,6 +341,9 @@ class Verifications {
       // The cursor may have left the line being written.
       this.derniere = performance.now();
       this.planifier(PAUSE_COURTE_MS);
+    } else if (u.startState.facet(chercheNom) !== u.state.facet(chercheNom)) {
+      // The help has come, or the files of the project have changed.
+      this.planifier(PAUSE_COURTE_MS);
     }
     const avant = fauteMontree(u.startState);
     const faute = fauteMontree(u.state);
@@ -353,9 +377,28 @@ class Verifications {
       reponse = await this.verifier(doc.toString(), this.ecrit ? selection.main.head : null);
     }
     if (numero !== this.numero) return;
+    if (reponse?.faute === null) reponse = this.chercherNom();
     this.attendue = false;
     this.reponse = { reponse };
     this.decider();
+    if (!reponse?.incomplete) return;
+    this.minuterie = setTimeout(() => {
+      this.annuler();
+      this.demander();
+    }, PAUSE_COURTE_MS);
+  }
+
+  // MicroPython takes the program: is there a name that nothing gives?
+  chercherNom() {
+    const { state } = this.view;
+    const montree = fauteMontree(state);
+    const trouvee = state.facet(chercheNom)?.(state, montree);
+    // Not read to its end: again in a moment, and a name shown stays.
+    const incomplete = trouvee === undefined && state.facet(chercheNom) !== null;
+    const faute = trouvee ?? (incomplete && estNom(montree) ? montree : null);
+    const { head } = state.selection.main;
+    const enCours = this.ecrit && faute !== null && state.doc.lineAt(head).number === faute.ligne;
+    return { faute, enCours, incomplete };
   }
 
   decider() {

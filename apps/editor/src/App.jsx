@@ -38,7 +38,7 @@ import { avisCopie, projetApercu, refusEssai } from './exemples/apercu.mjs';
 import { PanneauExemples } from './exemples/PanneauExemples.jsx';
 import { useExemples } from './exemples/useExemples.js';
 import { erreurExpliquee } from './erreurs/explications.mjs';
-import { texteDuLien, usePrecision } from './erreurs/usePrecision.js';
+import { fichiersDuLien, usePrecision } from './erreurs/usePrecision.js';
 import { conseilDejaVu, marquerConseilVu } from './projet/conseil.mjs';
 import { useOuverture } from './partage/useOuverture.js';
 import { FICHIER_PRINCIPAL, estPython } from './projet/projet.mjs';
@@ -324,10 +324,10 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
     () => erreurExpliquee({ traceback, traceConsole, lancement, simulee }),
     [traceback, traceConsole, lancement, simulee],
   );
-  // A syntax error gets the cause that the editor shows, once the checker has answered.
+  // A syntax error or an unknown name gets what the editor says of it, once it is known.
   const explication = usePrecision(
     explicationGenerale,
-    texteDuLien(explicationGenerale?.lien, exempleVu, projet),
+    fichiersDuLien(explicationGenerale?.lien, exempleVu, projet),
   );
   const lien = explication?.lien;
   const montreDe = (vu) =>

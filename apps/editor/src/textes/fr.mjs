@@ -980,6 +980,18 @@ export const TEXTES = {
   verification: {
     ligne: (n) => `Erreur ligne ${n}`,
     annonce: (n, message) => `Erreur ligne ${n} : ${message}`,
+    // An unknown name: the program can start.
+    nomLigne: (n) => `Nom inconnu ligne ${n}`,
+    nomAnnonce: (n, message) => `Ligne ${n}. ${message}`,
+    nomInconnu: (nom, aide) => `Nom inconnu : ${nom}. ${aide}`,
+    // What to do with it, by the aide of nomsInconnus.mjs.
+    nomAide: {
+      module: (ecrit) => `Écrire ${ecrit} ?`,
+      import: (ligne) => `Il manque peut-être un import : ${ligne}`,
+      proche: (autre) => `Peut-être ${autre} ?`,
+      soi: (ecrit) => `Il manque self entre les parenthèses de la fonction : ${ecrit}`,
+      seul: () => 'Le créer avant de s’en servir, ou le mettre entre guillemets si c’est un texte.',
+    },
     deuxPoints: () => 'Il manque : à la fin de cette ligne.',
     ouvert: (s) =>
       ({

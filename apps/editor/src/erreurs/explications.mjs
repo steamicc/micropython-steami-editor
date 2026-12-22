@@ -4,7 +4,7 @@
 import { FICHIER_PRINCIPAL } from '../projet/projet.mjs';
 import { familleDe, nomNonSimule } from '../simulateur/nonSimules.mjs';
 import { TEXTES } from '../textes/fr.mjs';
-import { messageDe } from '../verification/message.mjs';
+import { aideDe, messageDe } from '../verification/message.mjs';
 import { analyserTraceback } from './traceback.mjs';
 
 const T = TEXTES.erreurs;
@@ -137,7 +137,8 @@ export function expliquer({ type, message = '', fichiers = [], ligne = true, enC
 }
 
 // What to show for the error of the session, or null:
-// { titre, conseil, type, lien: { projet, fichier, ligne } | null }.
+// { titre, conseil, type, nom?, lien: { projet, fichier, ligne } | null }. nom: the one that a
+// NameError does not know.
 // traceback: the one of a program. traceConsole: the one of a line typed in the
 // console, whose "<stdin>" is that line. lancement: the last project run from
 // here, { projet (id), fichiers (names), enMemoire, carte }: Essayer gives main.py to the
@@ -168,15 +169,22 @@ export function erreurExpliquee({ traceback, traceConsole, lancement, simulee = 
     enConsole: !traceback,
   });
   if (!conseil) return null;
-  return { titre, conseil, type, lien };
+  const nom = type === 'NameError' ? entreApostrophes(message)[0] : undefined;
+  return { titre, conseil, type, ...(nom && { nom }), lien };
 }
 
 // The cause that the checker found in the text, in place of the general advice, when it
 // is the same mistake: the line of MicroPython is the one of the error. With cause
-// « autre » the list of things to check says more, so it stays.
+// « autre » the list of things to check says more, so it stays. An unknown name is in the
+// title: what to do with it is the advice.
 export function preciser(explication, faute) {
   const { type, lien } = explication;
   if (!faute || faute.cause === 'autre' || !lien) return explication;
+  if (faute.cause === 'nomInconnu') {
+    const meme =
+      type === 'NameError' && faute.detail === explication.nom && faute.ligne === lien.ligne;
+    return meme && faute.aide ? { ...explication, conseil: aideDe(faute) } : explication;
+  }
   if (type !== 'SyntaxError' && type !== 'IndentationError') return explication;
   if (faute.ligneMoteur !== lien.ligne) return explication;
   return { ...explication, conseil: messageDe(faute), lien: { ...lien, ligne: faute.ligne } };

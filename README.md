@@ -86,6 +86,9 @@ npm run build -w apps/editor    # production build in apps/editor/dist
   in `src/simulateur/python/`. The same engine also checks the programs while they are typed
   (`apps/editor/src/verification/`), and `test:simulateur` checks that it reports none of the
   examples and drivers.
+  A name that nothing gives is found by `apps/editor/src/reference/nomsInconnus.mjs`. After a
+  build, `node apps/editor/scripts/comparer-ruff.mjs` puts typing mistakes in the examples and
+  lists those that Ruff sees and the editor does not. It needs `ruff`, and is not part of CI.
   After a build, `npm run essai:simulateur` runs each example that only uses simulated functions
   from start to end: its scenario in `apps/editor/scenarios/` presses the buttons, sets the
   sensors and says what the console, the LED and the screen must show. It counts the others by

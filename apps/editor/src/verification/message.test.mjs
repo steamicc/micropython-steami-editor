@@ -85,3 +85,22 @@ test('tabs mixed with spaces: one sentence, whatever the cause', () => {
       'Des tabulations et des espaces sont mélangés au début des lignes : remplacer chaque tabulation par quatre espaces.',
     );
 });
+
+test('the sentences of an unknown name', () => {
+  const dire = (detail, aide = null, proposition = null) =>
+    messageDe({ cause: 'nomInconnu', detail, aide, proposition, ligne: 1 });
+  assert.equal(dire('sleep', 'module', 'time.sleep'), 'Nom inconnu : sleep. Écrire time.sleep ?');
+  assert.equal(
+    dire('sleep', 'import', 'from time import sleep'),
+    'Nom inconnu : sleep. Il manque peut-être un import : from time import sleep',
+  );
+  assert.equal(dire('pritn', 'proche', 'print'), 'Nom inconnu : pritn. Peut-être print ?');
+  assert.equal(
+    dire('self', 'soi', 'def f(self)'),
+    'Nom inconnu : self. Il manque self entre les parenthèses de la fonction : def f(self)',
+  );
+  assert.equal(
+    dire('bonjour'),
+    'Nom inconnu : bonjour. Le créer avant de s’en servir, ou le mettre entre guillemets si c’est un texte.',
+  );
+});
