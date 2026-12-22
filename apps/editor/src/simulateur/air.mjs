@@ -7,10 +7,19 @@
 //
 // The messages of the channel, de and a the addresses (hexDe()):
 //   { type: 'annonce', de, etat }   what the board de advertises from now on (ble.mjs)
+//   { type: 'lien', de, a, message }  a message of a connection (liaison.mjs) for the board a
+//                                  only; the others ignore it
 //   { type: 'fin', de }            its program has ended
 //   { type: 'distance', de, a, metres }
 //   { type: 'bonjour', de }        a new tab: the others tell it what they advertise
 //   { type: 'adieu', de }          a tab closes: its board is silent
+//
+// The board of a tab that closes or whose program ends cannot say that it disconnects: the
+// page of the other one tells its engine (rompre), for each connection between them.
+//
+// memoire: what the air needs of it is adresse, voisin() and recevoir(); so a peer that has no
+// engine may be on the air too, with a radio of its own (creerBle()) behind these three.
+import { RAISONS } from './liaison.mjs';
 import { DISTANCE_DEFAUT, horlogeCommune } from './memoire.mjs';
 
 const NOM_COMPLET = 0x09;
@@ -51,6 +60,9 @@ export function creerAir({ memoire, canal, horloge = horlogeCommune, surChangeme
   // The other boards, those heard and those whose distance was set: address -> { etat, nom,
   // distance, present }. present: its program has advertised, and goes on.
   const voisins = new Map();
+  // The connections of this board, from the messages that go by: lien -> { hex (the other
+  // board), etabli }.
+  const liens = new Map();
   let liste = [];
   let ferme = false;
 
@@ -63,15 +75,19 @@ export function creerAir({ memoire, canal, horloge = horlogeCommune, surChangeme
     return voisins.get(hex);
   }
 
-  // The boards whose program advertises, even between two advertisements, in the order they
-  // were heard.
+  const connectee = (hex) => [...liens.values()].some((l) => l.etabli && l.hex === hex);
+
+  // The boards whose program advertises, even between two advertisements, and those connected
+  // to this one (a central never advertises), in the order they were heard.
   function revoir() {
     const suite = [...voisins.entries()]
-      .filter(([, v]) => v.present)
-      .map(([adresse, v]) => ({
+      .map(([adresse, v]) => ({ adresse, v, connectee: connectee(adresse) }))
+      .filter(({ v, connectee: oui }) => v.present || oui)
+      .map(({ adresse, v, connectee: oui }) => ({
         adresse,
         nom: v.nom ?? nomParDefaut(adresse),
         distance: v.distance,
+        connectee: oui,
       }));
     if (JSON.stringify(suite) === JSON.stringify(liste)) return;
     liste = suite;
@@ -87,6 +103,28 @@ export function creerAir({ memoire, canal, horloge = horlogeCommune, surChangeme
     revoir();
   }
 
+  // A message of a connection goes by, to or from the board hex.
+  function suivre(hex, { type, lien }) {
+    if (type === 'connecter') {
+      if (!liens.has(lien)) liens.set(lien, { hex, etabli: false });
+    } else if (type === 'rompre') liens.delete(lien);
+    else if (type === 'accepter' && liens.get(lien)?.hex === hex) {
+      liens.get(lien).etabli = true;
+      voisin(hex);
+    } else return;
+    revoir();
+  }
+
+  // The board hex is gone, with its connections.
+  function perdre(hex, raison) {
+    for (const [lien, { hex: autre }] of [...liens]) {
+      if (autre !== hex) continue;
+      liens.delete(lien);
+      memoire.recevoir(octetsDe(hex), { type: 'rompre', lien, a: raison });
+    }
+    if (voisins.has(hex)) entendre(hex, silence(horloge()), false);
+  }
+
   function distance(hex, metres) {
     voisin(hex).distance = metres;
     memoire.voisin(octetsDe(hex), { distance: metres });
@@ -98,7 +136,11 @@ export function creerAir({ memoire, canal, horloge = horlogeCommune, surChangeme
     if (typeof de !== 'string' || de === moi) return;
     if (type === 'annonce') entendre(de, data.etat);
     else if (type === 'distance' && data.a === moi) distance(de, data.metres);
-    else if (type === 'fin' || type === 'adieu') entendre(de, silence(horloge()), false);
+    else if (type === 'lien' && data.a === moi) {
+      suivre(de, data.message);
+      memoire.recevoir(octetsDe(de), data.message);
+    } else if (type === 'fin') perdre(de, RAISONS.parLePair);
+    else if (type === 'adieu') perdre(de, RAISONS.perdue);
     else if (type === 'bonjour') {
       if (annonce) envoyer({ type: 'annonce', etat: annonce });
       const v = voisins.get(de);
@@ -116,14 +158,23 @@ export function creerAir({ memoire, canal, horloge = horlogeCommune, surChangeme
       annonce = etat;
       envoyer({ type: 'annonce', etat });
     },
-    // The program has ended: the board is silent.
-    arreter() {
-      if (!annonce) return;
-      annonce = null;
-      envoyer({ type: 'fin' });
+    // A message of a connection (liaison.mjs) of this board, for the board adresse (6 bytes).
+    transmettre(adresse, message) {
+      const hex = hexDe(adresse);
+      suivre(hex, message);
+      envoyer({ type: 'lien', a: hex, message });
     },
-    // The other boards whose program advertises: [{ adresse (hexDe()), nom (nomParDefaut() without one),
-    // distance (m) }]. The same array as long as nothing changed.
+    // The program has ended: the board is silent, and disconnected.
+    arreter() {
+      if (!annonce && liens.size === 0) return;
+      annonce = null;
+      liens.clear();
+      envoyer({ type: 'fin' });
+      revoir();
+    },
+    // The other boards whose program advertises, or connected to this one: [{ adresse
+    // (hexDe()), nom (nomParDefaut() without one), distance (m), connectee (to this board) }].
+    // The same array as long as nothing changed.
     get voisins() {
       return liste;
     },

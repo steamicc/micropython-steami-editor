@@ -108,7 +108,9 @@ test('aioble: a scan sees the other board, with the RSSI of its distance', async
     assert.ok(
       await attendreQue(() => balise.air.voisins.length === 0 && scanner.air.voisins.length === 1),
     );
-    assert.deepEqual(scanner.air.voisins, [{ adresse, nom: 'Balise', distance: 0.1 }]);
+    assert.deepEqual(scanner.air.voisins, [
+      { adresse, nom: 'Balise', distance: 0.1, connectee: false },
+    ]);
     // The beacon stops: it leaves the list.
     await balise.arreter();
     assert.ok(await attendreQue(() => scanner.air.voisins.length === 0));

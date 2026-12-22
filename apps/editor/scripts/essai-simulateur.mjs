@@ -17,6 +17,7 @@ import { creerMemoire } from '../src/simulateur/memoire.mjs';
 import { MOI, jouer, normaliser } from './scenario.mjs';
 import {
   APPAREILS_NON_SIMULES,
+  AVEC_TELEPHONE,
   CONNEXIONS,
   CONNEXIONS_AIOBLE,
   NON_SIMULES,
@@ -106,10 +107,11 @@ export function nonSimulesDeMachine(source) {
 }
 
 // fichiers: those of a project, [{ nom, contenu }]; machine: nonSimulesDeMachine().
-// Gives the functions that it uses and that are not simulated, sorted: also the Bluetooth
-// connections of a program that imports Bluetooth, by their attributes, and the devices of
-// APPAREILS_NON_SIMULES by the modules of the project that talk to them.
-export function fonctionsManquantes(fichiers, machine) {
+// id: of the example. Gives the functions that it uses and that are not simulated, sorted: also
+// the pairing and the L2CAP of a program that imports Bluetooth, by their attributes, the
+// devices of APPAREILS_NON_SIMULES by the modules of the project that talk to them, and the
+// phone of AVEC_TELEPHONE.
+export function fonctionsManquantes(fichiers, machine, id = null) {
   const siens = new Set(fichiers.map(({ nom }) => nom.replace(/\.py$/, '')));
   const utilises = fichiers.map(({ contenu }) => nomsUtilises(contenu));
   const chemins = utilises
@@ -123,6 +125,7 @@ export function fonctionsManquantes(fichiers, machine) {
   for (const module of siens) {
     if (Object.hasOwn(APPAREILS_NON_SIMULES, module)) noms.push(APPAREILS_NON_SIMULES[module]);
   }
+  if (AVEC_TELEPHONE.includes(id)) noms.push('phone');
   return [...new Set(noms.filter(Boolean))].sort();
 }
 
@@ -322,6 +325,11 @@ async function principal() {
     }
   }
   const connu = (id) => exemples.some((e) => e.id === id);
+  for (const id of AVEC_TELEPHONE) {
+    if (!connu(id)) {
+      resultats.push({ id, verdict: 'echec', erreur: 'in AVEC_TELEPHONE, not in the catalogue' });
+    }
+  }
   for (const [id, scenario] of Object.entries(scenarios)) {
     if (!connu(id)) {
       resultats.push({ id, verdict: 'echec', erreur: 'a scenario, not in the catalogue' });
@@ -336,7 +344,7 @@ async function principal() {
   async function essayer({ id, revisions }) {
     if (revisions) return { id, verdict: 'autre', revisions };
     const { fichiers } = await lire(id);
-    const noms = fonctionsManquantes(fichiers, machine);
+    const noms = fonctionsManquantes(fichiers, machine, id);
     if (noms.length > 0) return { id, verdict: 'manque', noms };
     const attendu = Object.hasOwn(ECHECS_ATTENDUS, id);
     if (!attendu && !Object.hasOwn(scenarios, id)) {

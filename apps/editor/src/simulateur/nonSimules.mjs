@@ -20,26 +20,11 @@ export const MODULES_NON_SIMULES = Object.freeze({
   onewire: 'onewire',
 });
 
-// The Bluetooth connections (GATT, L2CAP, pairing), for step 8b: the functions of
-// bluetooth.BLE that raise (python/bluetooth.py), each with its own name in the message.
-// Advertising and scanning are simulated.
+// What the Bluetooth connections lack, pairing and L2CAP: the functions of bluetooth.BLE that
+// raise (python/bluetooth.py), each with its own name in the message.
 export const CONNEXIONS = Object.freeze([
-  'gap_connect',
-  'gap_disconnect',
   'gap_pair',
   'gap_passkey',
-  'gatts_register_services',
-  'gatts_read',
-  'gatts_write',
-  'gatts_notify',
-  'gatts_indicate',
-  'gatts_set_buffer',
-  'gattc_discover_services',
-  'gattc_discover_characteristics',
-  'gattc_discover_descriptors',
-  'gattc_read',
-  'gattc_write',
-  'gattc_exchange_mtu',
   'l2cap_listen',
   'l2cap_connect',
   'l2cap_disconnect',
@@ -47,16 +32,14 @@ export const CONNEXIONS = Object.freeze([
   'l2cap_recvinto',
 ]);
 
-// What a program names of aioble for a connection, for the trial of the examples
-// (scripts/essai-simulateur.mjs), which does not run it: it would wait for ever for a board
-// that cannot connect. connect: Device.connect() of a scan result.
-export const CONNEXIONS_AIOBLE = Object.freeze([
-  'Service',
-  'Characteristic',
-  'BufferedCharacteristic',
-  'Descriptor',
-  'register_services',
-  'connect',
+// The same behind aioble, by the methods of a connection that a program names.
+export const CONNEXIONS_AIOBLE = Object.freeze(['pair', 'l2cap_accept']);
+
+// The examples that wait for a phone, which the simulator does not have (step 8c): they start,
+// advertise and wait. The trial of the examples does not play them.
+export const AVEC_TELEPHONE = Object.freeze([
+  'communication/ble-telephone',
+  'communication/ble-temperature',
 ]);
 
 // The modules of a project that talk to a device that the simulator does not have (step 8c),
@@ -65,8 +48,12 @@ export const APPAREILS_NON_SIMULES = Object.freeze({
   xiaomi_ble: 'Xiaomi',
 });
 
-// The key of a name in TEXTES.simulateurNonSimule.noms: the connections share one.
-export const familleDe = (nom) => (CONNEXIONS.includes(nom) ? 'connexion' : nom);
+// The key of a name in TEXTES.simulateurNonSimule.noms: the functions of pairing share one,
+// those of L2CAP too.
+export function familleDe(nom) {
+  if (!CONNEXIONS.includes(nom)) return nom;
+  return nom.startsWith('l2cap') ? 'l2cap' : 'appairage';
+}
 
 // The name in the message for a module, null for one that works. module: its first name
 // (bq27441 for bq27441.const).

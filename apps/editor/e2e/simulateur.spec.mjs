@@ -912,6 +912,91 @@ test('the radio between two tabs: a text received, the other board and its dista
   await expect(seconde.getByText(V.aucune, { exact: true })).toBeVisible({ timeout: 10_000 });
 });
 
+// A thermometer: another board connects to it, reads its value and writes in it.
+const PERIPHERIQUE = `import asyncio
+import aioble
+import bluetooth
+service = aioble.Service(bluetooth.UUID(0x181A))
+valeur = aioble.Characteristic(service, bluetooth.UUID(0x2A6E), read=True, write=True)
+aioble.register_services(service)
+valeur.write(b'21 degres')
+async def principal():
+    while True:
+        print('annonce')
+        connexion = await aioble.advertise(100_000, name='Thermo')
+        print('client connecte')
+        await valeur.written()
+        print('recu', valeur.read())
+        await connexion.disconnected()
+        print('client parti')
+asyncio.run(principal())
+`;
+const CENTRAL = `import asyncio
+import aioble
+import bluetooth
+async def trouver():
+    while True:
+        async with aioble.scan(1000, 30000, 30000, True) as scanner:
+            async for resultat in scanner:
+                if resultat.name() == 'Thermo':
+                    return resultat.device
+async def principal():
+    connexion = await (await trouver()).connect()
+    service = await connexion.service(bluetooth.UUID(0x181A))
+    valeur = await service.characteristic(bluetooth.UUID(0x2A6E))
+    print('lu', await valeur.read())
+    await valeur.write(b'merci')
+    await connexion.disconnected()
+    print('deconnecte')
+asyncio.run(principal())
+`;
+
+test('Bluetooth between two tabs: connected, a value read, then one of them stops', async ({
+  context,
+}) => {
+  const V = TEXTES.simulateurVoisins;
+  const peripherique = await context.newPage();
+  await ouvrir(peripherique, { programme: PERIPHERIQUE });
+  await expect.poll(() => projetsEnregistres(peripherique)).toContain('client connecte');
+  // A project of its own in the second tab: it opens that of the first one, read-only.
+  const central = await context.newPage();
+  await ouvrir(central);
+  await expect(central.getByText(/lecture seule/)).toBeVisible();
+  await bouton(central, TEXTES.nouveau).click();
+  await expect(central.getByText(/lecture seule/)).toHaveCount(0);
+  await expect(central.locator('.cm-content')).not.toContainText('aioble');
+  await remplir(central, CENTRAL);
+
+  await essayer(peripherique);
+  await expect(sortie(peripherique)).toContainText('annonce', CHARGEMENT);
+  await essayer(central);
+  await expect(sortie(central)).toContainText("lu b'21 degres'", CHARGEMENT);
+  await expect(sortie(peripherique)).toContainText("recu b'merci'");
+  // Each panel shows the other board, connected: said for its cursor too.
+  for (const page of [peripherique, central]) {
+    await expect(
+      page.locator('.simu-voisins').getByText(V.connectee, { exact: true }),
+    ).toBeVisible();
+    const curseur = page.locator('.simu-voisins').getByRole('slider');
+    await expect(curseur).toHaveCount(1);
+    await expect(curseur).toHaveAccessibleDescription(V.connectee);
+  }
+  await expect(reglage(central, V.distance('Thermo'))).toBeVisible();
+
+  await arreter(peripherique);
+  await expect(sortie(central)).toContainText('deconnecte', { timeout: 10_000 });
+  await expect(central.getByText(V.connectee, { exact: true })).toHaveCount(0);
+
+  // The other way: the central stops, and the thermometer advertises again.
+  await essayer(peripherique);
+  await expect(sortie(peripherique)).toContainText('annonce', CHARGEMENT);
+  await essayer(central);
+  await expect(sortie(peripherique)).toContainText("recu b'merci'", CHARGEMENT);
+  await arreter(central);
+  await expect(sortie(peripherique)).toContainText(/client parti\s*annonce/, { timeout: 10_000 });
+  await expect(peripherique.getByText(V.connectee, { exact: true })).toHaveCount(0);
+});
+
 test('the panel is as the student left it, and the simulation goes on', async ({ page }) => {
   await ouvrir(page, { programme: PROGRAMME });
   await essayer(page);
@@ -1135,6 +1220,23 @@ test.describe('from the preview of an example', () => {
     await page.goto(`/?exemple=${encodeURIComponent(id)}`);
     await expect(apercu(page).locator('.cm-content')).toBeVisible();
   };
+  // Every example of the catalogue only uses simulated functions: this one is given to the
+  // page with a first line more. Not by page.route, which WebKit does not let see this request.
+  const EXEMPLE = 'io/led';
+  const avecDht = (page) =>
+    page.addInitScript((fin) => {
+      const demander = window.fetch;
+      window.fetch = async (adresse, options) => {
+        const reponse = await demander(adresse, options);
+        if (!String(adresse).endsWith(fin)) return reponse;
+        const exemple = await reponse.json();
+        const principal = exemple.fichiers.find((f) => f.nom === 'main.py');
+        principal.contenu = `import dht\n${principal.contenu}`;
+        return new Response(JSON.stringify(exemple), {
+          headers: { 'content-type': 'application/json' },
+        });
+      };
+    }, `${EXEMPLE}.json`);
 
   test('it runs on the simulated board, and the project stays as it is', async ({ page }) => {
     await voir(page, 'io/led');
@@ -1157,28 +1259,28 @@ test.describe('from the preview of an example', () => {
 
   test('a function not simulated: its line in the preview, then the board', async ({ page }) => {
     await installerFausseCarte(page);
-    await voir(page, 'communication/ble-temperature');
+    await avecDht(page);
+    await voir(page, EXEMPLE);
     await essayer(page);
     const titre = page.locator('.erreur-titre');
-    await expect(titre).toContainText(TEXTES.simulateurNonSimule.noms.connexion, CHARGEMENT);
+    await expect(titre).toContainText(TEXTES.simulateurNonSimule.noms.dht, CHARGEMENT);
     await page.getByRole('button', { name: /^Voir la ligne/ }).click();
-    await expect(apercu(page).locator('.cm-ligne-erreur')).toContainText(
-      'aioble.register_services(service)',
-    );
+    await expect(apercu(page).locator('.cm-ligne-erreur')).toContainText('import dht');
     await expect(apercu(page)).toBeFocused();
 
     await bouton(page, TEXTES.essayerSurCarte).click();
     await expect(cible(page, 'carte')).toHaveAttribute('aria-pressed', 'true');
     await expect
       .poll(() => page.evaluate(() => window.__carte.journal.codes.join()))
-      .toContain('aioble.register_services(service)');
+      .toContain('import dht');
     await expect(apercu(page)).toContainText(TEXTES.exempleEnCours.avant.carte);
     await expect(page.locator('header .projet-nom')).toHaveText('Sans titre');
   });
 
   test('the preview closed: the error has no link, and no way to the board', async ({ page }) => {
     await installerFausseCarte(page);
-    await voir(page, 'communication/ble-temperature');
+    await avecDht(page);
+    await voir(page, EXEMPLE);
     await essayer(page);
     await expect(bouton(page, TEXTES.essayerSurCarte)).toBeVisible(CHARGEMENT);
     await bouton(page, TEXTES.exempleFermer).click();

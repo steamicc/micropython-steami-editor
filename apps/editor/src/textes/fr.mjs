@@ -1069,7 +1069,8 @@ export const TEXTES = {
       Magnetometer: 'le magnétomètre',
       Compass: 'la boussole',
       Microphone: 'le microphone',
-      connexion: 'la connexion Bluetooth',
+      appairage: 'l’appairage Bluetooth',
+      l2cap: 'le canal L2CAP du Bluetooth',
       stm: 'le module stm',
       dht: 'le module dht',
       onewire: 'le module onewire',
@@ -1175,6 +1176,7 @@ export const TEXTES = {
       'Aucune autre carte n’émet. Pour en ajouter une, ouvrir l’éditeur dans un autre onglet et y lancer un programme qui utilise la radio.',
     distance: (carte) => `Distance de ${carte}`,
     metres: (m) => `${m.toFixed(1).replace('.', ',')} m`,
+    connectee: 'connectée',
   },
   simulateurTension: {
     nom: (broche) => `Tension de ${broche}`,

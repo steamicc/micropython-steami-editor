@@ -90,6 +90,8 @@ export async function lancerDansWorker(
       if (accuser) page.accuser(message.texte);
     }
     if (message.type === 'annonce') relais?.publier(message.etat);
+    if (message.type === 'lien') relais?.transmettre(message.a, message.message);
+    if (message.type === 'place') page.deposerTout();
     if (message.type === 'fin') relais?.arreter();
     reveiller();
   });

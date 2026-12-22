@@ -39,6 +39,21 @@ function ecrireFichier(FS, chemin, texte) {
 // each, which becomes empty: the numbers of the lines stay those of the program.
 const CODE_MACHINE = /^[ \t]*@(?:micropython\.)?(?:native|viper)[ \t]*(?:#.*)?$/gm;
 
+// An event of the radio (puces/ble.mjs) for ble_lire(): the numbers of its tuple, its bytes
+// and their kind. Those of a scan result: the address (6), then the data.
+function decrireEvenement({ donnees, nombres, octets, uuid }) {
+  if (nombres) {
+    const contenu = octets ?? uuid ?? new Uint8Array(0);
+    return { nombres, contenu, genre: octets ? 1 : uuid ? 2 : 0 };
+  }
+  if (!donnees) return { nombres: [], contenu: new Uint8Array(0), genre: 0 };
+  return {
+    nombres: [donnees.typeAdresse, donnees.typeAnnonce, donnees.rssi],
+    contenu: Uint8Array.of(...donnees.adresse, ...donnees.donnees),
+    genre: 1,
+  };
+}
+
 // fichiers: [{ nom, contenu }]. The errors of the file system have no message. Gives
 // whether a file had code for native or viper.
 function ecrireProjet(FS, fichiers) {
@@ -63,10 +78,20 @@ function ecrireProjet(FS, fichiers) {
 // memoire: coteMoteur(tampon). charger(): { loadMicroPython, fichiers } of
 // public/simulateur/. sortie(texte) gives what the program prints; the page has to
 // acknowledge it (accuser() of memoire.mjs). annoncer(etat): what the radio of the board
-// advertises from now on (puces/ble.mjs), for the page to tell the other boards (air.mjs).
+// advertises from now on (puces/ble.mjs), for the page to tell the other boards (air.mjs);
+// transmettre(adresse, message): a message of a connection for one of them; reclamer(): the
+// queue of theirs has room again (deposerTout() of memoire.mjs).
 // An engine runs one program only: its files, its modules and its messages said once
 // do not reach the next one.
-export async function creerMoteur({ memoire, stockage, charger, sortie, annoncer = () => {} }) {
+export async function creerMoteur({
+  memoire,
+  stockage,
+  charger,
+  sortie,
+  annoncer = () => {},
+  transmettre = () => {},
+  reclamer = () => {},
+}) {
   const { loadMicroPython, fichiers: bibliotheque } = await charger();
   const paquets = creerPaquets({
     horloge: horlogeCommune,
@@ -98,6 +123,9 @@ export async function creerMoteur({ memoire, stockage, charger, sortie, annoncer
 
   // The memory of MicroPython, whose place changes when it grows.
   const octets = (adresse, n) => mp._module.HEAPU8.subarray(adresse, adresse + n);
+  // Its bytes, to keep; null for a length of -1.
+  const copie = (adresse, n) => (n < 0 ? null : octets(adresse, n).slice());
+  let octetsEvenement = new Uint8Array(0); // those that ble_octets() gives
 
   // Called by python/_carte.py, machine.py and time.py. Only whole numbers below 2^31,
   // other numbers, texts and booleans go through: no object to free.
@@ -186,31 +214,82 @@ export async function creerMoteur({ memoire, stockage, charger, sortie, annoncer
     ble_irq(oui) {
       carte.radio.irq(oui);
     },
-    ble_annoncer(intervalle, adv, nAdv, resp, nResp, connectable) {
-      const lus = (ou, n) => (n < 0 ? null : octets(ou, n).slice());
-      return carte.radio.annoncer(
+    ble_annoncer: (intervalle, adv, nAdv, resp, nResp, connectable) =>
+      carte.radio.annoncer(
         intervalle,
-        intervalle > 0 ? lus(adv, nAdv) : null,
-        lus(resp, nResp),
+        intervalle > 0 ? copie(adv, nAdv) : null,
+        copie(resp, nResp),
         connectable,
-      );
-    },
+      ),
     ble_scanner: (duree, intervalle, fenetre, actif) =>
       carte.radio.scanner(duree, intervalle, fenetre, actif),
     ble_arreter_scan: () => carte.radio.arreterScan(),
-    // The next event in 41 bytes from adresse: address type, address, advertising type,
-    // RSSI, length, data. Gives its number, -1 without one.
+    ble_scan_fini: () => carte.radio.scanFini,
+    // The next event: its number, -1 without one. adresse: where the numbers of its tuple go,
+    // 5 of 32 bits, then how many they are and the kind of its bytes (0: none, 1: bytes, 2: a
+    // UUID) in a byte each, then their length in 16 bits. ble_octets() copies the bytes. Once
+    // the handler has returned, ble_repondre().
     ble_lire(adresse) {
       const evenement = carte.radio.lire();
       if (!evenement) return -1;
-      const { donnees } = evenement;
-      if (donnees) {
-        const tampon = octets(adresse, 10 + donnees.donnees.length);
-        tampon.set([donnees.typeAdresse, ...donnees.adresse, donnees.typeAnnonce]);
-        tampon.set([donnees.rssi & 0xff, donnees.donnees.length, ...donnees.donnees], 8);
-      }
+      const { nombres, contenu, genre } = decrireEvenement(evenement);
+      const entete = new DataView(new ArrayBuffer(24));
+      nombres.forEach((nombre, i) => entete.setInt32(4 * i, nombre, true));
+      entete.setUint8(20, nombres.length);
+      entete.setUint8(21, genre);
+      entete.setUint16(22, contenu.length, true);
+      octets(adresse, 24).set(new Uint8Array(entete.buffer));
+      octetsEvenement = contenu;
       return evenement.evenement;
     },
+    ble_octets(adresse) {
+      octets(adresse, octetsEvenement.length).set(octetsEvenement);
+    },
+    ble_repondre(resultat) {
+      carte.radio.repondre(resultat);
+    },
+    // The connections (puces/ble.mjs), then the attributes (puces/gatt.mjs).
+    ble_connecter: (type, adresse, duree) => carte.radio.connecter(type, copie(adresse, 6), duree),
+    ble_annuler_connexion: () => carte.radio.annulerConnexion(),
+    ble_deconnecter: (conn) => carte.radio.gatt.deconnecter(conn),
+    ble_nommer(adresse, n) {
+      carte.radio.gatt.nommer(octets(adresse, n));
+    },
+    ble_mtu: () => carte.radio.gatt.mtu,
+    ble_regler_mtu: (mtu) => carte.radio.gatt.reglerMtu(mtu),
+    ble_inscrire: () => carte.radio.inscrire(),
+    ble_service: (uuid, n) => carte.radio.gatt.service(octets(uuid, n)),
+    ble_caracteristique: (uuid, n, droits) =>
+      carte.radio.gatt.caracteristique(octets(uuid, n), droits),
+    ble_descripteur: (uuid, n, droits) => carte.radio.gatt.descripteur(octets(uuid, n), droits),
+    // gatts_read(): the length of the value, that ble_octets() copies.
+    ble_lire_valeur(handle) {
+      octetsEvenement = carte.radio.gatt.lireValeur(handle);
+      return octetsEvenement.length;
+    },
+    ble_ecrire_valeur: (handle, adresse, n) =>
+      carte.radio.gatt.ecrireValeur(handle, copie(adresse, n)),
+    ble_regler_tampon: (handle, n, ajout) => carte.radio.gatt.reglerTampon(handle, n, ajout),
+    ble_demandee: (handle) => carte.radio.gatt.demandee(handle),
+    ble_changer(handle) {
+      carte.radio.gatt.changer(handle);
+    },
+    ble_a_prevenir: (handle) => carte.radio.gatt.aPrevenir(handle),
+    ble_prevenir(handle, refuse) {
+      carte.radio.gatt.prevenir(handle, refuse);
+    },
+    ble_notifier: (conn, handle, adresse, n, indiquer) =>
+      carte.radio.gatt.notifier(conn, handle, copie(adresse, n), indiquer),
+    ble_chercher_services: (conn, uuid, n) =>
+      carte.radio.gatt.chercherServices(conn, copie(uuid, n)),
+    ble_chercher_caracteristiques: (conn, debut, fin, uuid, n) =>
+      carte.radio.gatt.chercherCaracteristiques(conn, debut, fin, copie(uuid, n)),
+    ble_chercher_descripteurs: (conn, debut, fin) =>
+      carte.radio.gatt.chercherDescripteurs(conn, debut, fin),
+    ble_lire_distant: (conn, handle) => carte.radio.gatt.lireDistant(conn, handle),
+    ble_ecrire_distant: (conn, handle, adresse, n, mode) =>
+      carte.radio.gatt.ecrireDistant(conn, handle, copie(adresse, n), mode),
+    ble_echanger_mtu: (conn) => carte.radio.gatt.echangerMtu(conn),
     echouer() {
       echec = true;
     },
@@ -233,7 +312,10 @@ export async function creerMoteur({ memoire, stockage, charger, sortie, annoncer
       // Whatever happens, an end for the page, and the reason in the output.
       try {
         const jacdac = modulesDuProgramme(fichiers);
-        carte = creerCarte({ memoire, stockage, horloge: horlogeCommune, jacdac, annoncer });
+        carte = creerCarte({
+          ...{ memoire, stockage, horloge: horlogeCommune, jacdac },
+          ...{ annoncer, transmettre, reclamer },
+        });
         if (ecrireProjet(mp.FS, fichiers)) ecrireTexte(`${TEXTES.simulateurCodeMachine}\n`);
         mp.runPython('import _carte\n_carte.lancer()');
       } catch (err) {

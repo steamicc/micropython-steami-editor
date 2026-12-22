@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { TEXTES } from '../textes/fr.mjs';
 import {
   APPAREILS_NON_SIMULES,
+  AVEC_TELEPHONE,
   CONNEXIONS,
   CONNEXIONS_AIOBLE,
   NON_SIMULES,
@@ -38,20 +40,22 @@ test('the sound and the sensors that the V1c does not have are not in the list',
   assert.equal(NON_SIMULES.length, 0);
 });
 
-test('the radio is simulated, not the Bluetooth connections', () => {
+test('the radio is simulated with its connections, not pairing nor L2CAP', () => {
   for (const module of ['aioble', 'bluetooth', 'ubluetooth']) {
     assert.equal(moduleNonSimule(module), null, module);
   }
-  for (const nom of ['gap_connect', 'gatts_register_services', 'gattc_read', 'l2cap_connect']) {
-    assert.ok(CONNEXIONS.includes(nom), nom);
-    assert.equal(familleDe(nom), 'connexion');
-  }
-  for (const nom of ['gap_advertise', 'gap_scan', 'active', 'config', 'irq']) {
+  for (const nom of ['gap_advertise', 'gap_connect', 'gatts_register_services', 'gattc_read']) {
     assert.ok(!CONNEXIONS.includes(nom), nom);
   }
-  assert.ok(CONNEXIONS_AIOBLE.includes('register_services'));
-  assert.ok(CONNEXIONS_AIOBLE.includes('connect'));
+  assert.equal(familleDe('gap_pair'), 'appairage');
+  assert.equal(familleDe('l2cap_connect'), 'l2cap');
   assert.equal(familleDe('PWM'), 'PWM');
+  for (const nom of CONNEXIONS) assert.ok(TEXTES.simulateurNonSimule.noms[familleDe(nom)], nom);
+  assert.ok(CONNEXIONS_AIOBLE.includes('pair') && !CONNEXIONS_AIOBLE.includes('connect'));
+});
+
+test('the examples that wait for a phone', () => {
+  assert.ok(AVEC_TELEPHONE.includes('communication/ble-temperature'));
 });
 
 test('the modules of a project that talk to a device that is not simulated', () => {

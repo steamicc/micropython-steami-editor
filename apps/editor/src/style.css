@@ -3770,6 +3770,16 @@ h2.section-titre {
   list-style: none;
 }
 
+.simu-voisin-nom {
+  grid-area: nom;
+}
+
+/* Under the name of the board: connected to this one. */
+.simu-voisin-connectee {
+  display: block;
+  font-weight: 500;
+}
+
 /* Under .simu-reglages, so that it wins over its p { margin: 0 }. */
 .simu-reglages .simu-voisins-aucune {
   margin: 4px 0 12px;

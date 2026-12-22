@@ -620,13 +620,13 @@ test('a loading that fails is told to the page', async () => {
   );
 });
 
-test('a Bluetooth connection says that it is not simulated, where the program asks for it', async () => {
+test('the Bluetooth pairing says that it is not simulated, where the program asks for it', async () => {
   const { fin, texte } = await lancer(
-    "import bluetooth\nble = bluetooth.BLE()\nble.active(True)\nble.gap_connect(0, b'123456')\n",
+    'import bluetooth\nble = bluetooth.BLE()\nble.active(True)\nble.gap_pair(0)\n',
   );
   assert.equal(fin, 'erreur');
   assert.ok(
-    texte.endsWith(`line 4, in <module>\nOSError: ${messageNonSimule('gap_connect')}\n`),
+    texte.endsWith(`line 4, in <module>\nOSError: ${messageNonSimule('gap_pair')}\n`),
     texte,
   );
 });

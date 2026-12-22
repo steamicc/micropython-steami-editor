@@ -82,13 +82,17 @@ const ECART_RADIO_MS = 5;
 // stockage: the tampon of creerStockage(), kept from one program to the next; a new one by
 // default. jacdac: the Jacdac modules plugged for the program (modulesJacdac.mjs).
 // annoncer(etat): what the radio of the board advertises from now on, for the other boards
-// (air.mjs), depuis in the time of the page.
+// (air.mjs), depuis in the time of the page. transmettre(adresse, message): a message of a
+// connection for the board adresse (liaison.mjs). reclamer(): the queue of those that come has
+// room again (placeAttendue() of memoire.mjs).
 export function creerCarte({
   memoire,
   horloge,
   stockage = creerStockage().tampon,
   jacdac = [],
   annoncer = () => {},
+  transmettre = () => {},
+  reclamer = () => {},
 }) {
   const origine = horloge();
   const tenus = memoire.demarrer();
@@ -254,18 +258,24 @@ export function creerCarte({
   const ble = creerBle({
     maintenant: reel,
     publier: (etat) => annoncer({ ...etat, depuis: origine + etat.depuis }),
+    transmettre,
   });
   let irqRadio = false; // the program has a handler
   function suivreAir() {
     for (const { adresse, distance, etat } of memoire.voisins()) {
       ble.entendre(adresse, distance, etat && { ...etat, depuis: etat.depuis - origine });
     }
+    for (const { adresse, message } of memoire.messages()) ble.recevoir(adresse, message);
+    if (memoire.placeAttendue()) reclamer();
   }
   // The first event of the radio up to t, null without one; lost without a handler.
   function evenementRadio(t) {
     suivreAir();
     if (!irqRadio) {
-      while (ble.prochain(t) !== null) ble.lire();
+      while (ble.prochain(t) !== null) {
+        ble.lire();
+        ble.repondre(0);
+      }
       return null;
     }
     return ble.prochain(t);
@@ -286,7 +296,15 @@ export function creerCarte({
     annoncer: (...args) => ble.annoncer(...args),
     scanner: (...args) => ble.scanner(...args),
     arreterScan: () => ble.arreterScan(),
+    connecter: (...args) => ble.connecter(...args),
+    annulerConnexion: () => ble.annulerConnexion(),
+    inscrire: () => ble.inscrire(),
+    gatt: ble.gatt,
     lire: () => ble.lire(),
+    repondre: (resultat) => ble.repondre(resultat),
+    get scanFini() {
+      return ble.scanFini;
+    },
   };
 
   // --- Callbacks -----------------------------------------------------------------

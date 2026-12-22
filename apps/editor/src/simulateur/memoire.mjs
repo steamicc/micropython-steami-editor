@@ -3,6 +3,7 @@
 // coteMoteur() from the buffer that it receives. Nothing is allocated on import: a page
 // that is not isolated has no SharedArrayBuffer, and imports this file too.
 import { A_LA_MASSE, ANALOGIQUES, BORD, PADS } from './broches.mjs';
+import { decoder, encoder } from './liaison.mjs';
 import { nomsDesModules } from './modulesJacdac.mjs';
 import { EMPLACEMENTS } from './puces/jacdac.mjs';
 import { creerStockage } from './stockage.mjs';
@@ -30,7 +31,13 @@ const JACDAC = 10;
 const DEBRANCHES = 11;
 // The program has turned the radio on (1) or not (0).
 const RADIO = 12;
-const DEBUT_FILE = 13; // rank of the button * 2, + 1 when it is pressed
+// The messages of the Bluetooth connections (liaison.mjs), a queue of bytes: the page writes at
+// LIENS_ECRITS, the engine reads at LIENS_LUS, two counters that wrap. PLACE: the page keeps
+// messages that did not fit, and the engine asks for them once it has made room.
+const LIENS_ECRITS = 13;
+const LIENS_LUS = 14;
+const PLACE = 15;
+const DEBUT_FILE = 16; // rank of the button * 2, + 1 when it is pressed
 const PLACES = 64;
 const NB_ENTIERS = DEBUT_FILE + PLACES;
 
@@ -99,7 +106,11 @@ const PAR_VOISIN = 6 + 3 + 2 * DONNEES_MAX;
 const DEBUT_VERSIONS = DEBUT_ADRESSE + 8;
 const DEBUT_NOMBRES = DEBUT_VERSIONS + 4 * NB_VOISINS;
 const DEBUT_VOISINS = DEBUT_NOMBRES + 8 * 3 * NB_VOISINS;
-const DEBUT_IMAGE = DEBUT_VOISINS + 8 * Math.ceil((PAR_VOISIN * NB_VOISINS) / 8);
+// A power of two. The 4 connections of a board, each with 12 updates of the largest size on
+// their way (puces/gatt.mjs), take less.
+export const TAILLE_LIENS = 32 * 1024;
+const DEBUT_LIENS = DEBUT_VOISINS + 8 * Math.ceil((PAR_VOISIN * NB_VOISINS) / 8);
+const DEBUT_IMAGE = DEBUT_LIENS + TAILLE_LIENS;
 const TAILLE = DEBUT_IMAGE + TAILLE_IMAGE;
 // The distance of another board until the pupil sets it (m).
 export const DISTANCE_DEFAUT = 1;
@@ -123,6 +134,7 @@ const vuesDe = (tampon) => ({
   versions: new Int32Array(tampon, DEBUT_VERSIONS, NB_VOISINS),
   nombres: new Float64Array(tampon, DEBUT_NOMBRES, 3 * NB_VOISINS),
   voisins: new Uint8Array(tampon, DEBUT_VOISINS, PAR_VOISIN * NB_VOISINS),
+  liens: new Uint8Array(tampon, DEBUT_LIENS, TAILLE_LIENS),
   image: new Uint8Array(tampon, DEBUT_IMAGE, TAILLE_IMAGE),
 });
 
@@ -148,6 +160,7 @@ const ATTITUDE = ['cap', 'tangage', 'roulis'];
 export function creerMemoire({ horloge = horlogeCommune } = {}) {
   let vues;
   let imageLue = 0;
+  let enAttente = []; // messages of the connections that did not fit, in their order
 
   function nouveau() {
     vues = vuesDe(new SharedArrayBuffer(TAILLE));
@@ -182,6 +195,35 @@ export function creerMemoire({ horloge = horlogeCommune } = {}) {
     reveiller();
   }
 
+  // A message, after its length (2 bytes): false when there is no room for it.
+  function deposer(trame) {
+    const { entiers, liens } = vues;
+    const ecrits = Atomics.load(entiers, LIENS_ECRITS);
+    const occupes = (ecrits - Atomics.load(entiers, LIENS_LUS)) | 0;
+    if (occupes + 2 + trame.length > TAILLE_LIENS) return false;
+    const mettre = (rang, octet) => (liens[(ecrits + rang) & (TAILLE_LIENS - 1)] = octet);
+    mettre(0, trame.length >> 8);
+    mettre(1, trame.length & 0xff);
+    trame.forEach((octet, i) => mettre(2 + i, octet));
+    Atomics.store(entiers, LIENS_ECRITS, (ecrits + 2 + trame.length) | 0);
+    return true;
+  }
+
+  function deposerTout() {
+    const avant = enAttente.length;
+    const essayer = () => {
+      while (enAttente.length > 0 && deposer(enAttente[0])) enAttente.shift();
+    };
+    essayer();
+    if (enAttente.length > 0) {
+      // Then again: the engine tells the room that it makes after it has seen PLACE, not
+      // that of just before.
+      Atomics.store(vues.entiers, PLACE, 1);
+      essayer();
+    }
+    if (enAttente.length < avant) reveiller();
+  }
+
   // The slot of the board silent for the longest, -1 when they all advertise: a tab
   // reloaded has a new address, and its old one is silent for ever.
   function plusSilencieux() {
@@ -208,6 +250,7 @@ export function creerMemoire({ horloge = horlogeCommune } = {}) {
     renouveler() {
       const avant = vues;
       nouveau();
+      enAttente = [];
       vues.reglages.set(avant.reglages);
       vues.image.set(avant.image);
       // Even: an engine stopped while it wrote the image left an odd number.
@@ -264,6 +307,15 @@ export function creerMemoire({ horloge = horlogeCommune } = {}) {
       Atomics.add(versions, rang, 1);
       reveiller();
     },
+
+    // A message of a connection (liaison.mjs) that the board adresse (6 bytes) sent. None is
+    // lost: those that do not fit wait here.
+    recevoir(adresse, message) {
+      enAttente.push(encoder(adresse, message));
+      deposerTout();
+    },
+    // The engine has made room for them.
+    deposerTout,
 
     // nom: one of BOUTONS, or the button of a Jacdac module ('KeycapButton1',
     // 'RotaryButton2'). Nothing happens when it is already so.
@@ -373,7 +425,7 @@ export function creerMemoire({ horloge = horlogeCommune } = {}) {
 // The side of the engine, in a thread that may wait.
 export function coteMoteur(tampon) {
   const { entiers, reglages, heures, image, signaux, identifies, anneaux } = vuesDe(tampon);
-  const { adresse, versions, nombres, voisins } = vuesDe(tampon);
+  const { adresse, versions, nombres, voisins, liens } = vuesDe(tampon);
   const versionsLues = new Int32Array(NB_VOISINS);
   const rangJacdac = (cle) =>
     rangDe(
@@ -412,6 +464,8 @@ export function coteMoteur(tampon) {
       anneaux.fill(0);
       Atomics.store(entiers, DEBORDE, 0);
       Atomics.store(entiers, LUS, Atomics.load(entiers, ECRITS));
+      // Messages for the program before.
+      Atomics.store(entiers, LIENS_LUS, Atomics.load(entiers, LIENS_ECRITS));
       // After the queue: a change made meanwhile is in one or in both, never in none.
       tenus = Atomics.load(entiers, TENUS);
       return TOUCHES.filter((_, rang) => tenus & (1 << rang));
@@ -483,6 +537,25 @@ export function coteMoteur(tampon) {
       }
       return changes;
     },
+
+    // The messages of the connections that came since the last call, in their order:
+    // [{ adresse, message }] (liaison.mjs).
+    messages() {
+      const recus = [];
+      let lus = Atomics.load(entiers, LIENS_LUS);
+      const ecrits = Atomics.load(entiers, LIENS_ECRITS);
+      const octet = (rang) => liens[(lus + rang) & (TAILLE_LIENS - 1)];
+      while (lus !== ecrits) {
+        const taille = (octet(0) << 8) | octet(1);
+        recus.push(decoder(Uint8Array.from({ length: taille }, (_, i) => octet(2 + i))));
+        lus = (lus + 2 + taille) | 0;
+      }
+      if (recus.length > 0) Atomics.store(entiers, LIENS_LUS, lus);
+      return recus;
+    },
+    // After messages(): the page has others that did not fit, to ask for (deposerTout()).
+    // True once for each time that it keeps some.
+    placeAttendue: () => Atomics.exchange(entiers, PLACE, 0) === 1,
 
     // The Jacdac modules of the program: keys of EMPLACEMENTS.
     jacdac(cles) {
