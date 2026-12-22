@@ -1,7 +1,7 @@
 // The mistake to show, once MicroPython has decided whether there is one.
 //
 // trancher(texte, candidate, compiler) -> null for a correct text, else { cause, detail, de, a,
-//   ligne, ligneMoteur }. candidate: the cause that Pyright gives (traduire.mjs), or null: it
+//   ligne, ligneMoteur }. candidate: the cause that the checker gives (traduire.mjs), or null: it
 //   sees nothing, is not sure, or is not there. ligneMoteur: the line of MicroPython, null when
 //   it accepts the text. Without a cause, « autre » on its line.
 import { lire } from './lecture.mjs';

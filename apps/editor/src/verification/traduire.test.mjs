@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test, { after } from 'node:test';
 import { loadMicroPython } from '../../moteur/micropython.mjs';
 import { TEXTES } from '../textes/fr.mjs';
-import { ouvrirBanc } from './bancPyright.mjs';
+import { ouvrirBanc } from './banc.mjs';
 import { messageDe } from './message.mjs';
 import { traduire } from './traduire.mjs';
 
@@ -310,6 +310,56 @@ while True:
     const { de, a } = ecriture;
     assert.ok(0 <= de && de <= a && a <= copie.length, JSON.stringify(copie));
   }
+});
+
+// Another checker stops elsewhere: on the line below, or at the end. One finding only.
+const SORTES = {
+  ouvert: 'signeOuvert',
+  guillemet: 'texteSansFin',
+  deuxPoints: 'deuxPoints',
+  blocVideFin: 'bloc',
+  trySeul: 'trySeul',
+};
+for (const [marque, cause] of CAS.filter(([, c]) => c in SORTES)) {
+  test(`${cause}, found further: ${JSON.stringify(marque)}`, () => {
+    const texte = marque.replace(/[‹›]/g, '');
+    const attendu = { cause, de: marque.indexOf('‹'), a: marque.indexOf('›') - 1 };
+    const dessous = texte.indexOf('\n', attendu.a);
+    const ligneSuivante =
+      dessous < 0 ? texte.length : dessous + 1 + /^\s*/.exec(texte.slice(dessous + 1))[0].length;
+    for (const de of [ligneSuivante, texte.length]) {
+      const { ecriture } = traduire(texte, [{ sorte: SORTES[cause], de, a: de }], 'main.py');
+      // At the end, it may be too far: the general message, on the line of MicroPython.
+      if (ecriture === null && de !== ligneSuivante) continue;
+      assert.ok(ecriture, `nothing at ${de}`);
+      const { cause: vue, de: ici, a } = ecriture;
+      assert.deepEqual({ cause: vue, de: ici, a }, attendu, `at ${de}`);
+    }
+  });
+}
+
+// [program, finding]: only the general message is right.
+const PHRASES_FAUSSES = [
+  // Its except is there, below the line with a wrong margin.
+  ['def f():\n    try:\n        a = 1\nb = 2\n    except OSError:\n        pass\n', 'trySeul', 'b'],
+  // The colon is there too: a string or a bracket hides it.
+  ['if tou"t:\n    pass\n', 'deuxPoints', 'pass'],
+  ['if a[0:\n    pass\n', 'deuxPoints', 'pass'],
+];
+for (const [texte, sorte, mot] of PHRASES_FAUSSES) {
+  test(`no false sentence: ${JSON.stringify(texte)}`, () => {
+    const de = texte.indexOf(mot);
+    assert.equal(traduire(texte, [{ sorte, de, a: de + 1 }], 'main.py').ecriture, null);
+  });
+}
+
+test('a finding of an unknown kind, or out of the text: the general message', () => {
+  for (const constat of [
+    { sorte: 'inconnue', de: 0, a: 1 },
+    { sorte: 'autre', de: 0, a: 1 },
+    { sorte: 'signeOuvert', de: 99, a: 99 },
+  ])
+    assert.equal(traduire('x = 1\n', [constat], 'main.py').ecriture, null);
 });
 
 // ---- The names.

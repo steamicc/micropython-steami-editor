@@ -1,12 +1,13 @@
-// The check of a program: Pyright says where the mistake is and which names are unknown,
+// The check of a program: the checker says where the mistake is and which names are unknown,
 // MicroPython decides whether there is a mistake. On the page, one for all.
-// creerPyright({ surPret }): see pyright.mjs; moteur: the client of verificateur.mjs.
+// creerChercheur({ surPret }): the checker, see moteurDeVerification.mjs; moteur: MicroPython,
+// the client of verificateur.mjs.
 //
 // verifier({ nom, contenu, fichiers, curseur }) -> { faute, enCours, noms }, or null: no
 //   checker, or a more recent request took the place. faute, enCours: see trancher.mjs and
-//   enCours.mjs; noms: see traduire.mjs, empty with a mistake, or without Pyright.
+//   enCours.mjs; noms: see traduire.mjs, empty with a mistake, or without the checker.
 // verifierApres(demande) -> the same, for the output: never in the place of what is typed.
-// ecouterPret(fn) -> stop(): fn() when Pyright gets ready after requests made without it.
+// ecouterPret(fn) -> stop(): fn() when the checker gets ready after requests made without it.
 import { traduire } from './traduire.mjs';
 
 const ESSAIS_MAX = 5;
@@ -21,9 +22,9 @@ function lire(...recu) {
   }
 }
 
-export function creerControle({ creerPyright, moteur }) {
+export function creerControle({ creerChercheur, moteur }) {
   const ecoutes = new Set();
-  const pyright = creerPyright({ surPret: () => ecoutes.forEach((fn) => fn()) });
+  const chercheur = creerChercheur({ surPret: () => ecoutes.forEach((fn) => fn()) });
   let numero = 0;
   let derniere = null; // promise of the answer to the latest request
 
@@ -31,9 +32,9 @@ export function creerControle({ creerPyright, moteur }) {
     numero += 1;
     const mien = numero;
     moteur.preparer(); // both load at the same time
-    const erreurs = await pyright.analyser({ nom, contenu, fichiers });
+    const constats = await chercheur.analyser({ nom, contenu, fichiers });
     if (mien !== numero) return null;
-    const { ecriture, noms } = lire(contenu, erreurs ?? [], nom);
+    const { ecriture, noms } = lire(contenu, constats ?? [], nom);
     const reponse = await moteur.verifier(contenu, curseur, ecriture);
     if (mien !== numero || !reponse) return null;
     return { ...reponse, noms: reponse.faute ? [] : noms };
@@ -65,7 +66,7 @@ export function creerControle({ creerPyright, moteur }) {
       return () => ecoutes.delete(fn);
     },
     reessayer() {
-      pyright.reessayer();
+      chercheur.reessayer();
       moteur.reessayer();
     },
   };

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test, { after } from 'node:test';
 import { loadMicroPython } from '../../moteur/micropython.mjs';
-import { ouvrirBanc } from './bancPyright.mjs';
+import { ouvrirBanc } from './banc.mjs';
 import { creerCompilateur } from './compilation.mjs';
 import { enCours } from './enCours.mjs';
 import { traduire } from './traduire.mjs';
