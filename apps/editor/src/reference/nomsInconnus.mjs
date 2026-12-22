@@ -10,7 +10,12 @@
 // nomAMontrer(analyse, api, fichier, montree) -> the one to show, as a mistake of
 //   verification/diagnostic.mjs, or null. montree: the mistake shown until now, or null: its
 //   name stays while it is unknown, though another one comes above it.
-import { importables, membres, moduleDe } from './modele.mjs';
+// nomDuProgramme(lue, { fichiers, fichier, nom, ligne }) -> the same, for the name of an error
+//   on this line, or null. lue: api.json as it was read; fichiers: those of the project.
+import { apiDuProjet } from './fichiers.mjs';
+import { completerApi } from './micropython.mjs';
+import { apiValide, importables, membres, moduleDe } from './modele.mjs';
+import { analyserTexte } from './portee.mjs';
 import { NATIFS } from './python.mjs';
 
 // The start of the board (boot.py) imports them, in the same place as main.py.
@@ -156,6 +161,12 @@ export function aideDuNom(analyse, api, nom) {
   return proche ? a('proche', proche) : a(null, null);
 }
 
+function enFaute(analyse, api, { nom, de, a }) {
+  const ligne = analyse.texte.slice(0, analyse.vers(de)).split('\n').length;
+  const aide = aideDuNom(analyse, api, nom);
+  return { cause: 'nomInconnu', detail: nom, ...aide, de, a, ligne, ligneMoteur: null };
+}
+
 export function nomAMontrer(analyse, api, fichier, montree) {
   const inconnus = nomsInconnus(analyse, api, fichier);
   const deja = montree?.cause === 'nomInconnu' ? montree : null;
@@ -163,9 +174,18 @@ export function nomAMontrer(analyse, api, fichier, montree) {
     inconnus.find(({ nom, de }) => nom === deja?.detail && de === deja.de) ??
     inconnus.find(({ nom }) => nom === deja?.detail) ??
     inconnus[0];
-  if (!choisi) return null;
-  const { nom, de, a } = choisi;
-  const ligne = analyse.texte.slice(0, analyse.vers(de)).split('\n').length;
-  const aide = aideDuNom(analyse, api, nom);
-  return { cause: 'nomInconnu', detail: nom, ...aide, de, a, ligne, ligneMoteur: null };
+  return choisi ? enFaute(analyse, api, choisi) : null;
+}
+
+export function nomDuProgramme(lue, { fichiers, fichier, nom, ligne }) {
+  const ouvert = fichiers.find((f) => f.nom === fichier);
+  if (!ouvert || !apiValide(lue)) return null;
+  const api = apiDuProjet(completerApi(lue), fichiers, fichier);
+  const analyse = analyserTexte(ouvert.contenu);
+  return (
+    nomsInconnus(analyse, api, fichier)
+      .filter((n) => n.nom === nom)
+      .map((n) => enFaute(analyse, api, n))
+      .find((f) => f.ligne === ligne) ?? null
+  );
 }

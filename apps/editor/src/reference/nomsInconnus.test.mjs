@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { loadMicroPython } from '../../moteur/micropython.mjs';
 import { fausseApi } from './fausseApi.mjs';
 import { completerApi } from './micropython.mjs';
-import { aideDuNom, nomAMontrer, nomsInconnus } from './nomsInconnus.mjs';
+import { aideDuNom, nomAMontrer, nomDuProgramme, nomsInconnus } from './nomsInconnus.mjs';
 import { analyserTexte } from './portee.mjs';
 import { NATIFS } from './python.mjs';
 
@@ -123,4 +123,19 @@ test('nomAMontrer: the first one, or the one shown while it is still unknown', (
   assert.equal(montrer({ cause: 'nomInconnu', detail: 'bar', de: 13 }).ligne, 1);
   assert.equal(montrer({ cause: 'ouvert', detail: '(', de: 13 }).ligne, 1);
   assert.equal(nomAMontrer(analyserTexte('x = 1\n'), api, 'main.py', premier), null);
+});
+
+test('nomDuProgramme: the name of an error, on its line, with the files of the project', () => {
+  const fichiers = [
+    { nom: 'main.py', contenu: 'x = 1\npritn(x)\npritn(2)\nmesurer()\n' },
+    { nom: 'capteurs.py', contenu: 'def mesurer():\n    return 1\n' },
+  ];
+  const chercher = (nom, ligne) =>
+    nomDuProgramme(fausseApi(), { fichiers, fichier: 'main.py', nom, ligne });
+  assert.equal(chercher('pritn', 3).ligne, 3);
+  assert.equal(chercher('pritn', 3).proposition, 'print');
+  assert.equal(chercher('mesurer', 4).proposition, 'from capteurs import mesurer');
+  assert.equal(chercher('pritn', 1), null);
+  assert.equal(chercher('x', 1), null);
+  assert.equal(nomDuProgramme({}, { fichiers, fichier: 'main.py', nom: 'pritn', ligne: 2 }), null);
 });

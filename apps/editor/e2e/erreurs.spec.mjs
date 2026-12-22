@@ -323,3 +323,16 @@ test('a click before the answer: the red line stays, and moves to the cause', as
   await expect(voir(page, 'main.py', 2)).toBeVisible(CHARGEMENT);
   await expect(ligneRouge(page)).toHaveText("print('a'");
 });
+
+test('an unknown name: the console gives the missing import', async ({ page }) => {
+  await ouvrir(page, {}, { 'main.py': 'x = 1\nsleep(x)\n' });
+  await tracer(page, ['"<stdin>", line 2, in <module>'], "NameError: name 'sleep' isn't defined");
+  await essayer(page);
+  await expect(encart(page)).toContainText(T.nom.titre('sleep'));
+  await expect(encart(page)).toContainText(
+    TEXTES.verification.nomAide.import('from time import sleep'),
+    CHARGEMENT,
+  );
+  await expect(encart(page)).not.toContainText(T.nom.conseil('sleep'));
+  await expect(voir(page, 'main.py', 2)).toBeVisible();
+});
