@@ -316,6 +316,64 @@ test('a read-only tab shows what the holder saves', async () => {
   await b.c.arreter();
 });
 
+test('a tab that opens read-only takes a save made while it waited for the lock', async () => {
+  const fabrique = new IDBFactory();
+  const CanalImpl = fauxCanaux();
+  const sansVerrou = () => ({ initial: Promise.resolve(false), fermer: async () => {} });
+  const a = onglet({ fabrique, CanalImpl, fabriqueVerrou: sansVerrou });
+  await a.c.demarrer();
+  // B reads the base, then waits for the lock: its channel is not open yet.
+  let repondre;
+  const b = onglet({
+    fabrique,
+    CanalImpl,
+    fabriqueVerrou: () => ({
+      initial: new Promise((resolve) => {
+        repondre = resolve;
+      }),
+      fermer: async () => {},
+    }),
+  });
+  const demarrage = b.c.demarrer();
+  while (!repondre) await attendre(1);
+  a.c.renommerProjet('Tape pendant l’ouverture');
+  await attendre();
+  repondre(true);
+  await demarrage;
+  await attendre();
+  assert.equal(b.c.getEtat().lectureSeule, true);
+  assert.equal(b.c.getEtat().projet.nom, 'Tape pendant l’ouverture');
+  await a.c.arreter();
+  await b.c.arreter();
+});
+
+test('a tab that goes read-only takes a save it ignored while it could edit', async () => {
+  const fabrique = new IDBFactory();
+  const CanalImpl = fauxCanaux();
+  const sansVerrou = () => ({ initial: Promise.resolve(false), fermer: async () => {} });
+  let basculer;
+  const b = onglet({
+    fabrique,
+    CanalImpl,
+    fabriqueVerrou: (_id, surChangement) => {
+      basculer = surChangement;
+      return { initial: Promise.resolve(false), fermer: async () => {} };
+    },
+  });
+  await b.c.demarrer();
+  const a = onglet({ fabrique, CanalImpl, fabriqueVerrou: sansVerrou });
+  await a.c.demarrer();
+  // Both believed they held the project (BroadcastChannel lock, before the answers).
+  a.c.renommerProjet('Enregistre par A');
+  await attendre();
+  await basculer(true);
+  await attendre();
+  assert.equal(b.c.getEtat().lectureSeule, true);
+  assert.equal(b.c.getEtat().projet.nom, 'Enregistre par A');
+  await a.c.arreter();
+  await b.c.arreter();
+});
+
 test('without Web Locks the BroadcastChannel lock takes over', async () => {
   const fabrique = new IDBFactory();
   const CanalImpl = fauxCanaux();

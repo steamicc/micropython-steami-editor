@@ -273,6 +273,24 @@ export function creerControleur({
     };
   }
 
+  // A tab that becomes read-only may have missed a save of the holder: the
+  // channel was not open yet (opening), or ignored it (the tab could edit).
+  // Take what the base holds when it is newer and nothing waits to be written.
+  async function rattraper(g) {
+    if (g !== generation || !etat.lectureSeule || !courant || courant.modifieLe !== connu) return;
+    const id = courant.id;
+    try {
+      const frais = await base?.lire(id);
+      if (g !== generation || !etat.lectureSeule || courant?.id !== id) return;
+      if (!frais || frais.modifieLe <= connu || courant.modifieLe !== connu) return;
+      courant = frais;
+      connu = frais.modifieLe;
+      publier({ projet: courant });
+    } catch {
+      // Keep what is shown.
+    }
+  }
+
   function fermerCanal() {
     canal?.close();
     canal = null;
@@ -286,6 +304,7 @@ export function creerControleur({
       // Never drop pending keystrokes: write them before going read-only.
       await sauver();
       if (g === generation) publier({ lectureSeule: true });
+      await rattraper(g);
       return;
     }
     // The other tab left: take what it saved before allowing edits.
@@ -373,6 +392,7 @@ export function creerControleur({
     infoEnAttente = null;
     publie();
     if (enAttente) await sauver();
+    if (seule) await rattraper(g);
   }
 
   // --- changing project ---
