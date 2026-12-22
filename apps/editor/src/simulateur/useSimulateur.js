@@ -4,6 +4,7 @@
 import { useSyncExternalStore } from 'react';
 import { creerJournal } from '../carte/journal.mjs';
 import { creerCourbes } from '../courbes/donnees.mjs';
+import { creerGardees } from './extensions/gardees.mjs';
 import { creerSimulateur } from './simulateur.mjs';
 
 const creerWorker = () =>
@@ -13,6 +14,14 @@ const creerWorker = () =>
 const CANAL_RADIO = 'steami-radio';
 const ouvrirCanal = () =>
   typeof BroadcastChannel === 'function' ? new BroadcastChannel(CANAL_RADIO) : null;
+
+// The text of an extension of the site (scripts/extensions.mjs), that of its pinned release.
+async function lireExtensionDuSite(id) {
+  const { version } = __EXTENSIONS__;
+  const reponse = await fetch(`${import.meta.env.BASE_URL}extensions/${id}.mjs?v=${version}`);
+  if (!reponse.ok) throw new Error(`extension ${id}: ${reponse.status}`);
+  return reponse.text();
+}
 
 const courbes = creerCourbes();
 const journal = creerJournal();
@@ -29,6 +38,7 @@ function obtenir(isolation) {
     isolation,
     base: new URL(`${import.meta.env.BASE_URL}simulateur/`, window.location.href).href,
     ouvrirCanal,
+    extensions: { lireSite: lireExtensionDuSite, gardees: creerGardees() },
   });
   // The other tabs hear at once that its board is gone.
   window.addEventListener('pagehide', simulateur.fermerAir, { once: true });

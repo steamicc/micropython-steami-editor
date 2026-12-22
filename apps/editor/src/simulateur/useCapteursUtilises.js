@@ -5,7 +5,7 @@ const PAUSE_MS = 300;
 
 // What the simulator shows for the program (capteursUtilises.mjs, loaded once the page is open:
 // apres): { fichiers (those read), capteurs (the ids of the sensors that it uses), radio (it
-// uses the radio), utiles (the ids of the devices of the catalogue that it needs) }. undefined
+// uses the radio), noms (what it names, for the devices that it needs) }. undefined
 // until then, null when that file could not be loaded.
 export function useCapteursUtilises(fichiers, apres) {
   const [programme, setProgramme] = useState(undefined);

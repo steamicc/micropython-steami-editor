@@ -1,27 +1,27 @@
 // The devices that the pupil adds to the neighbourhood of the board: each is a peer on the air
-// of the tabs (pair.mjs) led by an extension (appareils/catalogue.mjs). Nothing here knows
-// what a device does. pair.mjs and the extension are loaded with the first one: they are not in
-// the page before.
-//
-// An extension exports:
-//   creer({ radio, carte, surChangement }) -> appareil: starts the device. radio: that of
-//     creerPair() (pair.mjs), to advertise, listen, connect. carte: the address of the board of
-//     this tab ('c0:01:02:03:04:05'). surChangement(): to call when what Vue shows has changed.
-//   Vue({ appareil }): its settings, a React component, in the unfolded row.
-// appareil: whatever Vue needs, and
-//   programme(fichiers), optional: the files of the program shown, [{ nom, contenu }], when
-//     the device is added and at each change;
-//   fermer(): it is removed, or the page closes; its radio is closed after it.
-import { CATALOGUE } from './appareils/catalogue.mjs';
+// of the tabs (pair.mjs) led by the code of an extension, in a closed room
+// (extensions/appareil.mjs). Nothing here knows what a device does. Both modules are loaded
+// with the first device: they are not in the page before.
 
-// ouvrirCanal(): a BroadcastChannel of the air, a new one for each device. surChangement():
-// liste, or what a device shows, changed.
+const chargerModules = async () => {
+  const [{ creerPair }, { creerAppareil }, piece] = await Promise.all([
+    import('./pair.mjs'),
+    import('./extensions/appareil.mjs'),
+    import('./extensions/piece.js'),
+  ]);
+  return { creerPair, creerAppareil, ...piece };
+};
+
+// ouvrirCanal(): a BroadcastChannel of the air, a new one for each device. carte: the address of
+// the board of this tab. surChangement(): liste, or what a device shows, changed. planifier(fn):
+// calls fn at the next image. modules(): those of chargerModules(), other ones under Node.
 export function creerAppareils({
   ouvrirCanal,
   carte,
   horloge,
   surChangement = () => {},
-  catalogue = CATALOGUE,
+  planifier,
+  modules = chargerModules,
 }) {
   let liste = Object.freeze([]);
   let suivant = 1;
@@ -32,6 +32,8 @@ export function creerAppareils({
     liste = Object.freeze(suite);
     surChangement();
   }
+  const modifier = (cle, champs) =>
+    changer(liste.map((a) => (a.cle === cle ? { ...a, ...champs } : a)));
 
   function quitter({ appareil, radio }) {
     appareil.fermer();
@@ -39,29 +41,43 @@ export function creerAppareils({
   }
 
   return {
-    // [{ cle, id, numero, nom, adresse, ouvert, appareil, Vue }], in the order they were added.
-    // numero: among those of its kind. ouvert: its settings show. The same array as long as
-    // no device comes or goes, folds or unfolds.
+    // [{ cle, id, numero, nom, adresse, ouvert, appareil, ... }], in the order they were added.
+    // numero: among those of its kind (id). ouvert: its settings show. appareil: see
+    // extensions/appareil.mjs. The same array as long as no device comes, goes or changes one
+    // of these.
     get liste() {
       return liste;
     },
-    // id: of the catalogue. Rejects when the extension cannot be loaded.
-    async ajouter(id) {
-      const { charger, nom } = catalogue.find((e) => e.id === id);
-      const [{ creerPair }, { creer, Vue }] = await Promise.all([import('./pair.mjs'), charger()]);
-      if (ferme) return;
+    // extension: { id, nom, code }, and what the list keeps with it for the screen (origine).
+    // surPret(says, cle): what the extension says of itself, { nom, utile }. Rejects when the
+    // modules cannot be loaded.
+    async ajouter({ id, nom, code, ...reste }, surPret = () => {}) {
+      const { creerPair, creerAppareil, ouvrirPiece, ligneDeSyntaxe } = await modules();
+      if (ferme) return null;
+      const cle = suivant++;
       const radio = creerPair({ canal: ouvrirCanal(), horloge });
-      const appareil = creer({ radio, carte, surChangement });
-      if (fichiers) appareil.programme?.(fichiers);
+      const appareil = creerAppareil({
+        ...{
+          radio,
+          adresseCarte: carte,
+          code,
+          ouvrirPiece,
+          ligneDeSyntaxe,
+          surChangement,
+          planifier,
+        },
+        surPret: (dit) => surPret(dit, cle),
+      });
+      if (fichiers) appareil.programme(fichiers);
       const pareils = liste.filter((a) => a.id === id);
       // Alone, it is shown without its number (nomsDesAppareils): the count starts again.
       const avant = pareils.length === 1 ? [{ ...pareils[0], numero: 1 }] : pareils;
       const numero = Math.max(0, ...avant.map((a) => a.numero)) + 1;
-      const cle = suivant++;
       changer([
         ...liste.map((a) => avant.find((b) => b.cle === a.cle) ?? a),
-        { cle, id, numero, nom, adresse: radio.adresse, ouvert: true, appareil, Vue, radio },
+        { ...reste, cle, id, numero, nom, adresse: radio.adresse, ouvert: true, appareil, radio },
       ]);
+      return cle;
     },
     retirer(cle) {
       const parti = liste.find((a) => a.cle === cle);
@@ -69,14 +85,14 @@ export function creerAppareils({
       quitter(parti);
       changer(liste.filter((a) => a !== parti));
     },
-    deplier(cle, ouvert) {
-      changer(liste.map((a) => (a.cle === cle ? { ...a, ouvert } : a)));
-    },
+    deplier: (cle, ouvert) => modifier(cle, { ouvert }),
+    // champs: of a device of the list (nom, origine...).
+    modifier,
     // The files of the program shown.
     programme(nouveaux) {
       if (nouveaux === fichiers) return;
       fichiers = nouveaux;
-      for (const { appareil } of liste) appareil.programme?.(fichiers);
+      for (const { appareil } of liste) appareil.programme(fichiers);
     },
     // The page closes.
     fermer() {

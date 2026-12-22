@@ -12,7 +12,7 @@ const GARDE = new URL('.github/scripts/garde-fusion-auto.sh', RACINE);
 const REFERENCE = '35c146bd209a4127ede43aabed5907e6e03c67c7efb0cbc4fa2ffda4cc10515d';
 const APPEL =
   'bash .github/scripts/garde-fusion-auto.sh "$GITHUB_REPOSITORY" "$PR" "$APP_SLUG" ci pr-title';
-const ROBOTS = ['suivre-exemples.yml', 'suivre-epinglages-wiki.yml'];
+const ROBOTS = ['suivre-exemples.yml', 'suivre-extensions.yml', 'suivre-epinglages-wiki.yml'];
 
 test('the guard is the common source, unchanged', async () => {
   const empreinte = createHash('sha256')

@@ -1,12 +1,15 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { MenuActions } from '../code/MenuActions.jsx';
 import { TEXTES } from '../textes/fr.mjs';
-import { menuDesAppareils } from './appareils/catalogue.mjs';
 import { nomsDesAppareils } from './appareils.mjs';
+import { ordonner } from './extensions/catalogue.mjs';
+import { choisirFichier } from './extensions/fichier.js';
+import { PanneauExtension } from './extensions/PanneauExtension.jsx';
 import { DISTANCE_DEFAUT } from './memoire.mjs';
 import { useSuivi } from './useSuivi.js';
 
 const V = TEXTES.simulateurVoisins;
+const E = TEXTES.simulateurExtensions;
 
 // The distance to a board or a device, from 10 cm to 10 m. libelle: a shorter
 // label, when the name is just above; children: beside the label.
@@ -57,12 +60,54 @@ function Carte({ voisin, simulateur }) {
   );
 }
 
-// A device added here: its settings fold, those of its extension.
+// Why its extension is stopped, with the message for its author, and how to start it again.
+function Arret({ appareil, nom }) {
+  const { cause, detail, ligne } = appareil.arret;
+  return (
+    <>
+      <div role="alert">
+        <p className="ext-erreur">{E.arrets[cause]}</p>
+        {detail && <p className="ext-detail">{ligne === null ? detail : E.ligne(ligne, detail)}</p>}
+      </div>
+      <button
+        type="button"
+        className="simu-action"
+        aria-label={E.relancer.nom(nom)}
+        onClick={() => appareil.relancer()}
+      >
+        {E.relancer.texte}
+      </button>
+    </>
+  );
+}
+
+// Of an extension that the pupil has added: whose code it is, and how to have its last version.
+function Origine({ origine, nom, onRecharger }) {
+  const action = origine.genre === 'depot' ? E.mettreAJour : E.recharger;
+  return (
+    <div className="simu-origine">
+      <p>
+        {E.personnelle} <span className="simu-lieu">{origine.lieu}</span>
+      </p>
+      <button
+        type="button"
+        className="simu-action"
+        aria-label={action.nom(nom)}
+        onClick={onRecharger}
+      >
+        {action.texte}
+      </button>
+    </div>
+  );
+}
+
+// A device added here: its settings fold, those that its extension describes.
 function Appareil({
-  appareil: { cle, ouvert, appareil, Vue },
+  appareil: { cle, ouvert, origine, note, appareil },
   voisin,
   nom,
   simulateur,
+  onRecharger,
   onRetirer,
 }) {
   const id = useId();
@@ -89,11 +134,16 @@ function Appareil({
           title={V.retirer(nom)}
           onClick={onRetirer}
         >
-          <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
-            <path d="M2 2l8 8M10 2l-8 8" fill="none" stroke="currentColor" strokeWidth="1.6" />
-          </svg>
+          <Croix />
         </button>
       </div>
+      {origine && <Origine origine={origine} nom={nom} onRecharger={onRecharger} />}
+      {origine && (
+        <p className={note?.alerte ? 'ext-erreur' : 'ext-aide'} role="status">
+          {note?.texte}
+        </p>
+      )}
+      {appareil.etat === 'arret' && <Arret appareil={appareil} nom={nom} />}
       <div className="simu-reglage">
         <Distance
           voisin={voisin}
@@ -110,10 +160,114 @@ function Appareil({
         aria-label={nom}
         hidden={!ouvert}
       >
-        <Vue appareil={appareil} />
+        {appareil.etat === 'demarrage' && <p className="ext-aide">{E.demarrage}</p>}
+        {appareil.etat === 'marche' && <PanneauExtension appareil={appareil} />}
       </div>
     </li>
   );
+}
+
+const Croix = () => (
+  <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
+    <path d="M2 2l8 8M10 2l-8 8" fill="none" stroke="currentColor" strokeWidth="1.6" />
+  </svg>
+);
+
+// The address of a repository, that a teacher gives. onFermer(): given up, or added.
+function FormulaireAdresse({ extensions, onFermer }) {
+  const id = useId();
+  const champ = useRef(null);
+  const [adresse, setAdresse] = useState('');
+  const { demande } = extensions;
+  const erreur = demande?.etat === 'erreur';
+  useEffect(() => champ.current.focus(), []);
+  return (
+    <form
+      className="simu-adresse"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        if (await extensions.ajouterParAdresse(adresse)) onFermer();
+        else champ.current?.focus();
+      }}
+      onKeyDown={(e) => {
+        if (e.key !== 'Escape') return;
+        // Prevented: the panel open over the code stays (App.jsx).
+        e.preventDefault();
+        onFermer();
+      }}
+    >
+      <label htmlFor={id}>{E.adresse}</label>
+      <input
+        id={id}
+        ref={champ}
+        className="ext-champ"
+        type="text"
+        inputMode="url"
+        autoComplete="off"
+        autoCapitalize="off"
+        spellCheck={false}
+        value={adresse}
+        aria-invalid={erreur}
+        aria-describedby={`${id}-aide ${id}-etat`}
+        onChange={(e) => {
+          setAdresse(e.target.value);
+          if (erreur) extensions.annuler();
+        }}
+      />
+      <p id={`${id}-aide`} className="ext-aide">
+        {E.aideAdresse}
+      </p>
+      <p id={`${id}-etat`} className={erreur ? 'ext-erreur' : undefined} role="status">
+        {demande?.texte}
+      </p>
+      <div className="ext-ligne">
+        <button type="submit" className="simu-action" aria-label={E.ajouter.nom}>
+          {E.ajouter.texte}
+        </button>
+        <button type="button" className="simu-action" onClick={onFermer}>
+          {E.annuler}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+// What « + Ajouter » lists: the devices of the site, those of the pupil, then how to add one.
+function actionsDuMenu({ extensions, noms, ajouter, onAdresse, onFichier }) {
+  const libelle = (nom, utile, lieu) => (
+    <>
+      {nom}
+      {lieu && <span className="simu-utile">{lieu}</span>}
+      {utile && <span className="simu-utile">{V.utile}</span>}
+    </>
+  );
+  const nomComplet = (nom, utile) => (utile ? V.nomUtile(nom) : nom);
+  const site = ordonner(extensions.catalogue, noms).map(({ id, nom, utile }) => ({
+    cle: id,
+    nom: nomComplet(nom, utile),
+    libelle: libelle(nom, utile),
+    agir: () => ajouter(() => extensions.ajouterDuSite(id)),
+  }));
+  const mes = ordonner(extensions.mes, noms).map(({ cle, nom, lieu, utile }) => {
+    const deux = nom === lieu ? nom : `${nom}, ${lieu}`;
+    return {
+      cle,
+      nom: nomComplet(deux, utile),
+      libelle: libelle(nom, utile, nom === lieu ? null : lieu),
+      agir: () => ajouter(() => extensions.ajouterGardee(cle)),
+      retirer: {
+        nom: E.oublier(deux),
+        contenu: <Croix />,
+        agir: () => extensions.oublier(cle),
+      },
+    };
+  });
+  return [
+    ...site,
+    ...(mes.length > 0 ? [{ cle: 'mes', titre: E.mes }, ...mes] : []),
+    { cle: 'adresse', nom: E.parAdresse, libelle: E.parAdresse, agir: onAdresse, trait: true },
+    { cle: 'fichier', nom: E.parFichier, libelle: E.parFichier, agir: onFichier },
+  ];
 }
 
 // The neighbours that the radio of the board hears: the boards of the other tabs, and the
@@ -123,27 +277,55 @@ function Appareil({
 export function AppareilsVoisins({ simulateur, programme }) {
   const [radio] = useSuivi(simulateur, 'radio');
   const bloc = useRef(null);
+  const champFichier = useRef(null);
   const [echec, setEchec] = useState(false);
+  const [parAdresse, setParAdresse] = useState(false);
   const fichiers = programme?.fichiers;
   useEffect(() => {
     if (fichiers) simulateur.lireProgramme(fichiers);
   }, [simulateur, fichiers]);
 
-  const { appareils, voisins } = simulateur;
+  const { appareils, voisins, extensions } = simulateur;
   // The program that runs may not be the one shown any more.
   const parLaCarte = radio && (!programme || simulateur.etat === 'execution');
-  if (!parLaCarte && !programme?.radio && appareils.length === 0) return null;
+  const visible = parLaCarte || programme?.radio || appareils.length > 0;
+  // Those that the pupil has kept: read when the menu is there.
+  useEffect(() => {
+    if (visible) extensions?.preparer();
+  }, [visible, extensions]);
+  if (!visible || !extensions) return null;
 
   const noms = nomsDesAppareils(appareils, V.numerote);
   const cartes = voisins.filter((v) => !appareils.some((a) => a.adresse === v.adresse));
-  const ajouter = (id) => {
+  const { demande } = extensions;
+  const rendreFocus = () => bloc.current?.querySelector('.simu-ajouter')?.focus();
+  const fermerAdresse = () => {
+    extensions.annuler();
+    setParAdresse(false);
+    rendreFocus();
+  };
+  const ajouter = (fn) => {
     setEchec(false);
-    simulateur.ajouterAppareil(id).catch(() => setEchec(true));
+    setParAdresse(false);
+    extensions.annuler();
+    fn().catch(() => setEchec(true));
   };
   const retirer = (cle) => {
     simulateur.retirerAppareil(cle);
     // Its button goes away with the focus.
-    bloc.current?.querySelector('.simu-ajouter')?.focus();
+    rendreFocus();
+  };
+  const ouvrirFichier = async () => {
+    const fichier = await choisirFichier(champFichier.current);
+    if (fichier) ajouter(() => extensions.ajouterFichier(fichier));
+  };
+  const recharger = async ({ cle, origine }) => {
+    if (origine.genre === 'depot' || extensions.relisible(cle)) {
+      extensions.recharger(cle);
+      return;
+    }
+    const fichier = await choisirFichier(champFichier.current);
+    if (fichier) extensions.recharger(cle, fichier);
   };
   return (
     <div ref={bloc}>
@@ -152,30 +334,34 @@ export function AppareilsVoisins({ simulateur, programme }) {
         <MenuActions
           nom={V.ajouter.nom}
           classe="simu-ajouter"
-          actions={menuDesAppareils(programme?.utiles ?? []).map(({ id, nom, utile }) => ({
-            cle: id,
-            nom: utile ? V.nomUtile(nom) : nom,
-            libelle: utile ? (
-              <>
-                {nom} <span className="simu-utile">{V.utile}</span>
-              </>
-            ) : (
-              nom
-            ),
-            agir: () => ajouter(id),
-          }))}
+          actions={actionsDuMenu({
+            ...{ extensions, ajouter, noms: programme?.noms ?? null },
+            onAdresse() {
+              setEchec(false);
+              extensions.annuler();
+              setParAdresse(true);
+            },
+            onFichier: ouvrirFichier,
+          })}
         >
           <span aria-hidden="true">+ </span>
           {V.ajouter.texte}
         </MenuActions>
+        <input ref={champFichier} type="file" accept=".mjs,.js" hidden aria-label={E.parFichier} />
       </div>
+      {parAdresse && <FormulaireAdresse extensions={extensions} onFermer={fermerAdresse} />}
+      {!parAdresse && demande && (
+        <p className="simu-voisins-note" role={demande.etat === 'erreur' ? 'alert' : 'status'}>
+          {demande.texte}
+        </p>
+      )}
       {echec && (
         <p className="simu-voisins-note" role="alert">
           {V.echec}
         </p>
       )}
       {cartes.length + appareils.length === 0 ? (
-        !echec && <p className="simu-voisins-note">{V.aucun}</p>
+        !echec && !demande && !parAdresse && <p className="simu-voisins-note">{V.aucun}</p>
       ) : (
         <ul className="simu-voisins">
           {cartes.map((voisin) => (
@@ -195,6 +381,7 @@ export function AppareilsVoisins({ simulateur, programme }) {
               }
               nom={noms.get(appareil.cle)}
               simulateur={simulateur}
+              onRecharger={() => recharger(appareil)}
               onRetirer={() => retirer(appareil.cle)}
             />
           ))}

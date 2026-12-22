@@ -1229,25 +1229,68 @@ export const TEXTES = {
     metres: (m) => `${m.toFixed(1).replace('.', ',')} m`,
     connectee: 'connectée',
   },
-  // The device « Carte radio » (src/simulateur/appareils/carte-radio/).
-  simulateurCarteRadio: {
-    nom: 'Carte radio',
-    groupe: 'Groupe',
-    groupeFaux: 'Un nombre entier, de 0 à 255.',
-    message: 'Envoyer un message',
-    envoyerValeur: 'Envoyer une valeur',
-    nomValeur: 'Nom de la valeur',
-    aideNom: 'Avec le nom temperature, le message 21 devient temperature = 21.',
-    envoyer: { texte: 'Envoyer', nom: 'Envoyer le message' },
-    vide: 'Écrire d’abord un message.',
-    tropLong: (octets) =>
-      `Message trop long : ${octets} octets, 128 au plus (une lettre accentuée en prend 2).`,
-    messages: 'Messages',
-    aucunMessage: 'Aucun message pour l’instant.',
+  // The extensions of « Appareils voisins » (src/simulateur/extensions/).
+  simulateurExtensions: {
+    mes: 'Mes extensions',
+    parAdresse: 'Ajouter par une adresse…',
+    parFichier: 'Ouvrir un fichier…',
+    oublier: (extension) => `Retirer ${extension} du menu`,
+    // The form of an address.
+    adresse: 'Adresse du dépôt de l’extension',
+    aideAdresse:
+      'Par exemple https://github.com/compte/depot, ou un dépôt de forge.apps.education.fr. L’extension s’exécute à part, sans accès aux projets ni à Internet.',
+    ajouter: { texte: 'Ajouter', nom: 'Ajouter l’extension' },
+    annuler: 'Annuler',
+    telechargement: 'Téléchargement de l’extension…',
+    attente: (secondes) =>
+      `La forge reçoit trop de demandes : nouvel essai automatique dans ${secondes} s.`,
+    erreurs: {
+      adresse:
+        'Ce n’est pas l’adresse d’un dépôt. Exemple : https://github.com/compte/depot, ou l’adresse d’un de ses dossiers.',
+      https: 'L’adresse doit commencer par https://.',
+      forge:
+        'Forge non reconnue. Les dépôts de github.com, gitlab.com, forge.apps.education.fr et codeberg.org sont acceptés.',
+      introuvable: 'Dépôt introuvable : vérifier l’adresse, et que le dépôt est public.',
+      introuvableOuVide:
+        'Rien à cette adresse : le dépôt n’existe pas, n’est pas public, ou ne contient pas de fichier extension.mjs.',
+      sansFichier: 'Le dépôt existe, mais il n’y a pas de fichier extension.mjs à cet endroit.',
+      occupee: 'La forge reçoit trop de demandes : réessayer dans quelques minutes.',
+      taille: 'Fichier trop gros : 256 Ko au plus pour une extension.',
+      reseau: 'La forge ne répond pas : vérifier la connexion à Internet, puis réessayer.',
+      forgeEnPanne: 'La forge a répondu par une erreur : réessayer plus tard.',
+      fichier: 'Ce fichier ne peut pas être lu : l’ouvrir de nouveau.',
+    },
+    // In the row of a device.
+    personnelle: 'Extension personnelle',
+    demarrage: 'Démarrage…',
+    mettreAJour: { texte: 'Mettre à jour', nom: (appareil) => `Mettre à jour ${appareil}` },
+    recharger: { texte: 'Recharger', nom: (appareil) => `Recharger ${appareil}` },
+    relancer: { texte: 'Relancer', nom: (appareil) => `Relancer ${appareil}` },
+    aJour: 'Déjà la dernière version.',
+    misAJour: 'Dernière version chargée.',
+    gardee: (raison, date) => `${raison} Version gardée ici le ${date}.`,
+    // Why it is stopped, then the message for its author.
+    arrets: {
+      erreur: 'Extension arrêtée : son code a une erreur.',
+      boucle: 'Extension arrêtée : elle ne répondait plus (une boucle sans fin ?).',
+      refus: 'Extension arrêtée : elle a fait une demande refusée.',
+      ouverture: 'Extension non démarrée : le navigateur n’a pas pu l’exécuter à part.',
+    },
+    ligne: (numero, message) => `Ligne ${numero} : ${message}`,
+    // The panel that an extension describes.
     envoye: 'Envoyé',
-    valeur: (nom, valeur) => `${nom} = ${valeur}`,
-    ailleurs: (expediteur, groupe) =>
-      `${expediteur} envoie dans le groupe ${groupe} : choisir ce groupe pour voir ses messages.`,
+    entier: (min, max) => `Un nombre entier, de ${min} à ${max}.`,
+    nombre: (min, max) => `Un nombre, de ${min} à ${max}.`,
+    // For its author.
+    controleInconnu: (id) => `aucun contrôle « ${id} » dans le panneau`,
+    pasUnJournal: (id) => `aucun journal « ${id} » dans le panneau`,
+    messageInattendu: 'message inattendu',
+    tropDeSuivis: (max) => `programme.suivreAppel : ${max} fonctions au plus`,
+    radio: {
+      annoncePendantScan: 'La radio écoute : appeler arreterScan() avant annoncer().',
+      scanPendantAnnonce: 'La radio annonce : appeler arreterAnnonce() avant scanner().',
+      refus: (statut) => `La radio refuse (erreur ${statut}).`,
+    },
   },
   simulateurTension: {
     nom: (broche) => `Tension de ${broche}`,

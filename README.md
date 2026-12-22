@@ -40,7 +40,9 @@ in these browsers. What the browsers do differently (clipboard, names of the dow
 firmware pinned in `apps/editor/epinglage/firmware.json` from the
 [`micropython-steami-lib`](https://github.com/steamicc/micropython-steami-lib) release, check its
 sha256 and put it in `apps/editor/public/firmware/` (not versioned). They do the same with the
-examples pinned in `apps/editor/epinglage/exemples.json`, built into `apps/editor/public/exemples/`.
+examples pinned in `apps/editor/epinglage/exemples.json`, built into `apps/editor/public/exemples/`,
+and with the extensions of the simulator pinned in `apps/editor/epinglage/extensions.json`, put in
+`apps/editor/public/extensions/`.
 
 ## Sharing service
 
@@ -90,6 +92,19 @@ npm run build -w apps/editor    # production build in apps/editor/dist
   missing function. Each example that runs needs a scenario. Run it when the pinned examples or the
   simulator change. `.github/workflows/essai-simulateur.yml` runs it every Monday, without
   blocking anything: a red run says that an example which ran no longer does.
+- **Extensions of the simulator**: the devices of « Appareils voisins » come from a pinned release of
+  [`steami-simulator-extensions`](https://github.com/steamicc/steami-simulator-extensions), named in
+  `apps/editor/epinglage/extensions.json` (version and sha256). `apps/editor/scripts/extensions.mjs`
+  puts them in `apps/editor/public/extensions/` at each dev or build run, and fails when they were
+  made for another version of the interface than that of
+  `apps/editor/src/simulateur/extensions/harnais.js`. `EXTENSIONS_LOCALES=<folder or zip>` gives a
+  local clone of that repository, or an archive that it built, for a trial; it is refused when `CI`
+  is set. `.github/workflows/suivre-extensions.yml` follows the releases, as for the examples.
+  A pupil may also add an extension from the repository of its author (GitHub, GitLab, the forge of
+  the French ministry, Codeberg) or from a file. All of them run in a closed room, without access to
+  the page, to the projects nor to the network (`extensions/piece.js`), and the page checks all that
+  comes out of it (`extensions/controle.mjs`). A change of the interface goes in both repositories:
+  `interface.json` there and `contrat.essai.mjs` here fail when they differ.
 - **Isolation**: GitHub Pages cannot send the headers that the simulator needs, so a service worker
   (`apps/editor/public/isolation.js`) adds them to the pages and the workers of the site. The first
   visit loads the page twice. It also stays in your browser for `localhost` and the port.

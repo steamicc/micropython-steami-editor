@@ -47,6 +47,11 @@ function bibliotheques() {
   }));
 }
 
+// The extensions of the simulator that the site offers, { version, catalogue }, which the
+// build has just put in public/extensions/ (scripts/extensions.mjs).
+const extensions = () =>
+  JSON.parse(readFileSync(new URL('./public/extensions/index.json', import.meta.url), 'utf8'));
+
 // The sharing service: null while epinglage/partage.json is empty (nothing changes
 // in the editor), otherwise { adresse, responsable, contact, joursJournaux }.
 // PARTAGE_REGLAGE names another file, for the trials.
@@ -77,6 +82,8 @@ export default defineConfig({
     __FIRMWARE__: JSON.stringify(firmware()),
     // Which programs need a library, known without its index (src/carte/bibliotheques.mjs).
     __BIBLIOTHEQUES__: JSON.stringify(bibliotheques()),
+    // The menu of « Appareils voisins » (src/simulateur/extensions/catalogue.mjs).
+    __EXTENSIONS__: JSON.stringify(extensions()),
     // The DAPLink and the radio stack the board should have (src/carte/radio.mjs).
     __EPINGLES_CARTE__: JSON.stringify(
       epinglesCarte({ daplink: lireJson('daplink.json'), pile: lireJson('pile-radio.json') }),

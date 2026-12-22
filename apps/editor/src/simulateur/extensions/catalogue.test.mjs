@@ -1,0 +1,26 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { estUtile, ordonner } from './catalogue.mjs';
+
+const A = { id: 'a', nom: 'A', utile: { modules: ['xiaomi_ble'] } };
+const B = { id: 'b', nom: 'B', utile: { classes: ['Radio'] } };
+const C = { id: 'c', nom: 'C' };
+
+test('useful: a class of steami or a module that the program names', () => {
+  assert.ok(estUtile(A, { modules: ['time', 'xiaomi_ble'], classes: [] }));
+  assert.ok(estUtile(B, { modules: ['steami'], classes: ['Radio'] }));
+  assert.ok(!estUtile(B, { modules: ['Radio'], classes: [] }));
+  assert.ok(!estUtile(C, { modules: ['time'], classes: ['Radio'] }));
+  assert.ok(!estUtile(B, null), 'nobody read the program');
+});
+
+test('the kinds that the program needs come first in the menu, marked', () => {
+  assert.deepEqual(
+    ordonner([A, C, B], { modules: [], classes: ['Radio'] }).map((e) => [e.id, e.utile]),
+    [
+      ['b', true],
+      ['a', false],
+      ['c', false],
+    ],
+  );
+});

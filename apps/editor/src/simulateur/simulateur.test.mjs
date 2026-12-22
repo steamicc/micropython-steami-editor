@@ -5,6 +5,7 @@ import { creerJournal } from '../carte/journal.mjs';
 import { creerCourbes } from '../courbes/donnees.mjs';
 import { TEXTES } from '../textes/fr.mjs';
 import { LIMITE_NON_AFFICHE, coteMoteur } from './memoire.mjs';
+import { creerPair } from './pair.mjs';
 import { creerSimulateur } from './simulateur.mjs';
 import { coteCarte } from './stockage.mjs';
 
@@ -762,16 +763,21 @@ test('without a channel, the radio is alone', () => {
 
 test('a device added is a neighbour of the board, and of the other tabs', async () => {
   const ouvrirCanal = canaux();
-  const appareil = { fermer() {} };
-  const extension = { Vue: () => null, creer: () => appareil };
-  const catalogue = [
-    { id: 'x', nom: 'X', utile: () => false, charger: () => Promise.resolve(extension) },
-  ];
-  const a = banc({ ouvrirCanal, catalogue });
+  const modules = async () => ({
+    creerPair,
+    creerAppareil: () => ({ programme() {}, fermer() {} }),
+  });
+  const extensions = {
+    modules,
+    lireSite: async () => '',
+    catalogue: [{ id: 'x', nom: 'X' }],
+  };
+  const a = banc({ ouvrirCanal, extensions });
   const b = banc({ ouvrirCanal });
   assert.deepEqual(a.simulateur.appareils, []);
-  await a.simulateur.ajouterAppareil('x');
-  const [{ cle, adresse }] = a.simulateur.appareils;
+  await a.simulateur.extensions.ajouterDuSite('x');
+  const [{ cle, adresse, nom }] = a.simulateur.appareils;
+  assert.equal(nom, 'X');
   for (const x of [a, b])
     assert.deepEqual(
       x.simulateur.voisins.map((v) => v.adresse),
@@ -786,13 +792,13 @@ test('a device added is a neighbour of the board, and of the other tabs', async 
   assert.equal(a.simulateur.appareils[0].ouvert, false);
   a.simulateur.retirerAppareil(cle);
   for (const x of [a, b]) assert.deepEqual(x.simulateur.voisins, []);
-  await a.simulateur.ajouterAppareil('x');
+  await a.simulateur.extensions.ajouterDuSite('x');
   a.simulateur.fermerAir();
   assert.deepEqual(b.simulateur.voisins, []);
 });
 
-test('without a channel, no device', async () => {
+test('without a channel, no device', () => {
   const b = banc();
   assert.deepEqual(b.simulateur.appareils, []);
-  await assert.rejects(b.simulateur.ajouterAppareil('carte-radio'));
+  assert.equal(b.simulateur.extensions, null);
 });
