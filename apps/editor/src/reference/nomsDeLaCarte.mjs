@@ -9,7 +9,8 @@
 // connuSansImport(nom, fichier) -> boolean: the compiler, or the start of the board, gives it.
 // etatDe(api, module, classe) -> how much is known of a module, or of one of its classes:
 //   'complet': all its names, another one does not exist; 'partiel': some may be missing;
-//   'present': it is there, or may be, without a list. When in doubt, 'present'.
+//   'present': it is there, or may be, and
+//   the checker takes any name in it, though some may be described. When in doubt, 'present'.
 // moduleExiste(api, module) -> boolean, also without a description.
 // existeSurLaCarte(api, nom) -> boolean: something has this name, whatever it is.
 import { membres } from './modele.mjs';

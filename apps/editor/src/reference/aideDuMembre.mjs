@@ -61,7 +61,6 @@ function nomsApres(analyse, api, avant, prive) {
   const type = genre === 'donnee' ? typePython(api, valeur) : null;
   if (genre === 'donnee' ? !type : !module) return null;
   const etat = type ? 'complet' : etatDe(api, module, classe);
-  if (etat === 'present') return null;
   const noms = membres(api, type ? null : module, type ?? classe).map(({ nom }) => nom);
   // A number, bytes: nobody has described them.
   return noms.length > 0 ? { noms, complet: etat === 'complet' } : null;
@@ -119,7 +118,6 @@ export function aideDeLImport(analyse, api, { nom, de }, { autres = [] } = {}) {
   const [, module] = /^from\s+([\w.]+)\s+import\b/.exec(analyse.lire(noeud)) ?? [];
   if (!module || nom.startsWith('_')) return null;
   const etat = etatDe(api, module);
-  if (etat === 'present') return null;
   const connus = membres(api, module, null).map((m) => m.nom);
   const proposition = nomProche(nom, connus);
   if (connus.includes(nom) || (!proposition && etat !== 'complet')) return null;

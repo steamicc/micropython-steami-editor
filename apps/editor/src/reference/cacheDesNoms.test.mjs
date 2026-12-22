@@ -18,11 +18,15 @@ for (const [texte, noms, membres] of [
   ['import sys\nif sys.platform == "linux":\n    pass\n', false, true],
   ['import sys\nif sys.version_info > (3, 5):\n    pass\n', false, true],
   ['from sys import platform\n', false, true],
+  ['import builtins\nbuiltins.setattr(b, nom, 1)\n', false, true],
+  ['import builtins\nbuiltins.exec("x = 1")\n', true, true],
+  ['from sys import (\n    platform,\n)\n', false, true],
   // Nothing hidden.
   ['', false, false],
   ['import sys\nsys.exit()\n', false, false],
   ['dir = 3\nprint(dir)\n', false, false],
-  ['curseur.exec("SELECT 1")\n', false, false],
+  // Whose exec? Nobody is sure.
+  ['curseur.exec("SELECT 1")\n', false, true],
   ['# exec() and setattr() are not used\nx = "globals() import *"\n', false, false],
   ['from capteurs import lire\n', false, false],
 ]) {
