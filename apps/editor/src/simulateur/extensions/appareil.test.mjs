@@ -344,3 +344,205 @@ test('started again: with another code, its panel new, on the same place of the 
     b.fermer();
   }
 });
+
+// The radio that carries values (radio.annoncerValeur, radio.ecouterValeurs).
+const carteDe = (nom, valeur) => {
+  const octets = new TextEncoder().encode(nom);
+  const donnees = valeur === null ? [] : [valeur.length + 1, 0xff, ...valeur];
+  return Uint8Array.of(octets.length + 1, 0x09, ...octets, ...donnees);
+};
+const JOURNAL = `panneau.decrire([{ type: 'journal', id: 'j', nom: 'J' }]);
+  const dire = (...mots) => panneau.ajouter('j', { texte: JSON.stringify(mots) });`;
+const journal = (b) => b.appareil.messages('j').map((m) => JSON.parse(m.texte));
+const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+
+test('values: heard at the first time, when they change, and again after a silence', async () => {
+  const b = banc(
+    enExtension(`${JOURNAL}
+      radio.ecouterValeurs(({ nom, valeur, rssi, deLaCarte }) => dire(nom, valeur, rssi, deLaCarte));`),
+  );
+  const annoncer = (nom, valeur) =>
+    b.autre.agir((ble) => ble.annoncer(20_000, carteDe(nom, valeur), null, false));
+  const vu = (n) => attendre(() => journal(b).length === n, `${n}: ${JSON.stringify(journal(b))}`);
+  try {
+    await attendre(() => b.appareil.etat === 'marche');
+    annoncer('CARTE', [0xfb, 0xff]);
+    await vu(1);
+    await pause(300);
+    annoncer('CARTE', [0xfb]); // the same value, in one byte
+    await pause(200);
+    annoncer('CARTE', [0x02, 0xc3, 0xa9, 0x00]);
+    await vu(2);
+    annoncer('CARTE', null);
+    await vu(3);
+    annoncer('CARTE', [0xff, 0xff, 0x01]); // not a value
+    await pause(200);
+    annoncer('AUTRE', [0x02, 0x00, 0x00]);
+    await vu(4);
+    // Without a name, or with one that is not a text: nothing.
+    b.autre.agir((ble) => ble.annoncer(20_000, Uint8Array.of(2, 0xff, 1), null, false));
+    await pause(200);
+    b.autre.agir((ble) => ble.annoncer(20_000, Uint8Array.of(2, 0x09, 0xff), null, false));
+    await pause(200);
+    b.autre.agir((ble) => ble.annoncer(0, null));
+    await pause(3100);
+    annoncer('AUTRE', [0x02, 0x00, 0x00]);
+    await vu(5);
+    assert.deepEqual(journal(b), [
+      ['CARTE', -5, -75, false],
+      ['CARTE', 'é', -75, false],
+      ['CARTE', null, -75, false],
+      ['AUTRE', '', -75, false],
+      ['AUTRE', '', -75, false],
+    ]);
+    assert.equal(b.appareil.arret, null);
+  } finally {
+    b.fermer();
+  }
+});
+
+test('values: those of the board of the tab are marked', async () => {
+  const nom = `extension-test-${numero++}`;
+  const [radio, carte] = [0, 1].map(() => creerPair({ canal: new BroadcastChannel(nom) }));
+  const code = enExtension(`${JOURNAL}
+    radio.ecouterValeurs(({ nom, deLaCarte }) => dire(nom, deLaCarte));`);
+  const appareil = creerAppareil({ radio, adresseCarte: carte.adresse, code, ouvrirPiece });
+  try {
+    carte.agir((ble) => ble.annoncer(20_000, carteDe('X', null), null, false));
+    await attendre(() => appareil.messages('j').length === 1);
+    assert.equal(appareil.messages('j')[0].texte, '["X",true]');
+  } finally {
+    for (const x of [appareil, radio, carte]) x.fermer();
+  }
+});
+
+// What the air sees of the radio of the device: [{ t, annonce, ecoute }], each change.
+function observer(radio) {
+  const vus = [];
+  const agir = radio.agir;
+  radio.agir = (fn) =>
+    agir((ble) => {
+      const resultat = fn(ble);
+      const donnees = ble.annonce && [...ble.annonce.adv];
+      vus.push({ t: performance.now(), donnees, scanne: ble.scanne });
+      return resultat;
+    });
+  return vus;
+}
+
+test('values: announcing and listening alternate alone, and each one stops', async () => {
+  const b = banc(
+    enExtension(`${JOURNAL}
+      const boutons = {
+        annoncer: () => radio.annoncerValeur('S', 1),
+        ecouter: () => radio.ecouterValeurs(({ valeur }) => dire(valeur)),
+        taire: () => radio.arreterAnnonce(),
+        finir: () => radio.arreterScan(),
+        suite() { let n = 0; setInterval(() => radio.annoncerValeur('S', (n += 1)), 20); },
+      };
+      panneau.decrire([{ type: 'journal', id: 'j', nom: 'J' },
+        ...Object.entries(boutons).map(([id, action]) => ({ type: 'bouton', id, nom: id, action }))]);`),
+  );
+  const { appareil } = b;
+  const vus = observer(b.radio);
+  const depuis = async (id, ms) => {
+    appareil.agir(id, null);
+    await pause(100);
+    const debut = vus.length;
+    await pause(ms);
+    return vus.slice(debut);
+  };
+  try {
+    await attendre(() => appareil.controles.length === 6);
+    assert.deepEqual(await depuis('annoncer', 900), [], 'alone: announced without a break');
+    assert.deepEqual(vus.at(-1).donnees, [2, 9, 83, 3, 255, 1, 0]);
+    const tours = await depuis('ecouter', 2500);
+    const ecoutes = tours.filter((e, i) => e.scanne && !tours[i - 1]?.scanne);
+    assert.ok(ecoutes.length >= 3 && ecoutes.length <= 5, `${ecoutes.length} times`);
+    assert.ok(tours.every((e) => !(e.donnees && e.scanne)));
+    // Values that change all the time do not keep it from listening.
+    const presses = await depuis('suite', 2000);
+    assert.ok(presses.filter((e, i) => e.scanne && !presses[i - 1]?.scanne).length >= 2);
+    b.autre.agir((ble) => ble.annoncer(50_000, carteDe('A', [7]), null, false));
+    await attendre(() => journal(b).length === 1);
+    appareil.relancer();
+    await attendre(() => appareil.controles.length === 6);
+    await depuis('ecouter', 0);
+    await depuis('annoncer', 400);
+    const seule = await depuis('taire', 900);
+    assert.deepEqual(seule, [], 'listens without a break');
+    assert.deepEqual([vus.at(-1).donnees, vus.at(-1).scanne], [null, true]);
+    await depuis('finir', 0);
+    assert.equal(vus.at(-1).scanne, false);
+    assert.equal(appareil.arret, null);
+  } finally {
+    b.fermer();
+  }
+});
+
+test('values: a connection waits for no turn, and the turns go on after it', async () => {
+  const b = banc(
+    enExtension(`${JOURNAL}
+      radio.annoncerValeur('S', 1);
+      radio.ecouterValeurs(({ valeur }) => dire(valeur));
+      setTimeout(() => radio.connecter('c0:00:00:00:00:09', { delai: 1200 }).catch((e) => dire(e.message)), 400);`),
+  );
+  const vus = observer(b.radio);
+  try {
+    await attendre(() => journal(b).length === 1);
+    const { t } = vus.at(-1);
+    assert.match(journal(b)[0][0], /Pas de réponse/);
+    b.autre.agir((ble) => ble.annoncer(50_000, carteDe('A', [7]), null, false));
+    await attendre(() => journal(b).length === 2);
+    assert.deepEqual(journal(b)[1], [7]);
+    await attendre(() => vus.some((e) => e.t > t && e.donnees));
+    assert.equal(b.appareil.arret, null);
+  } finally {
+    b.fermer();
+  }
+});
+
+test('values: what cannot be announced, and the bytes at the same time, say why', async () => {
+  const lire = async (corps) => {
+    const { cause, detail, ligne } = await arret(enExtension(corps));
+    return [cause, detail, ligne];
+  };
+  assert.deepEqual(await lire("\nradio.annoncerValeur('S', 40000);"), [
+    ...['erreur', 'Error: 40000 ne peut pas être annoncé : de -32768 à 32767.', 4],
+  ]);
+  const melange =
+    'Error: annoncerValeur() et ecouterValeurs() ne vont pas avec annoncer() et scanner() : arrêter les uns (arreterAnnonce(), arreterScan()) avant les autres.';
+  for (const corps of [
+    "radio.annoncerValeur('S', 1);\nradio.scanner(() => {});",
+    "radio.scanner(() => {});\nradio.annoncerValeur('S', 1);",
+    'radio.ecouterValeurs(() => {});\nradio.annoncer(new Uint8Array(1));',
+    'radio.annoncer(new Uint8Array(1));\nradio.ecouterValeurs(() => {});',
+  ]) {
+    assert.deepEqual(await lire(corps), ['erreur', melange, 4], corps);
+  }
+  // One after the other.
+  const b = banc(
+    enExtension(`${JOURNAL}
+      (async () => {
+        radio.annoncerValeur('S', 1);
+        await radio.arreterAnnonce();
+        await radio.scanner(() => {});
+        await radio.arreterScan();
+        await radio.annoncer(Uint8Array.of(1, 9));
+        await radio.arreterAnnonce();
+        radio.ecouterValeurs(() => {});
+        await radio.arreterScan();
+        await radio.annoncer(Uint8Array.of(1, 9));
+        await radio.scanner(() => {}).catch(() => dire('refusé'));
+        await radio.arreterAnnonce();
+        radio.annoncerValeur('S', 2);
+        dire('fini');
+      })();`),
+  );
+  try {
+    await attendre(() => journal(b).length === 2 || b.appareil.arret);
+    assert.deepEqual(journal(b), [['refusé'], ['fini']]);
+  } finally {
+    b.fermer();
+  }
+});

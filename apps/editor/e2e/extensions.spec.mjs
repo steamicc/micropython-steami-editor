@@ -197,6 +197,52 @@ test('from the repository of a teacher: added by its address, heard by a program
   expect(new Set(demandes)).toEqual(new Set([BRUT]));
 });
 
+test('values: a station announces its temperature and shows the answer of the board', async ({
+  page,
+}) => {
+  await ouvrir(
+    page,
+    `from time import sleep_ms
+from steami import Radio
+radio = Radio()
+radio.listen()
+while True:
+    t = radio.value('STATION')
+    print('vu', t)
+    if t is not None:
+        radio.advertise('CARTE', 'Gel !' if t <= 0 else 'Pas de gel')
+    sleep_ms(200)
+`,
+  );
+  await ajouterFichier(
+    page,
+    'station.mjs',
+    `export default {
+  interface: 1,
+  nom: 'Station',
+  demarrer({ radio, panneau }) {
+    const annoncer = (t) => radio.annoncerValeur('STATION', t);
+    panneau.decrire([
+      { type: 'curseur', id: 't', nom: 'Chaleur', min: -10, max: 40, valeur: 20, action: annoncer },
+      { type: 'ligne', id: 'l', texte: 'rien' },
+    ]);
+    annoncer(20);
+    radio.ecouterValeurs(({ valeur, deLaCarte }) => {
+      if (deLaCarte) panneau.changer('l', { texte: 'La carte dit : ' + valeur });
+    });
+  },
+};
+`,
+  );
+  await expect(rangs(page).getByText('rien', { exact: true })).toBeVisible();
+  await bouton(page, TEXTES.essayer).click();
+  await expect(sortie(page)).toContainText('vu 20', CHARGEMENT);
+  await expect(rangs(page)).toContainText('La carte dit : Pas de gel');
+  await champ(page, 'Chaleur').fill('-7');
+  await expect(sortie(page)).toContainText('vu -7');
+  await expect(rangs(page)).toContainText('La carte dit : Gel !');
+});
+
 // The codes kept in the base of the browser, as text.
 const gardees = (page) =>
   page.evaluate(async () => {
