@@ -305,6 +305,11 @@ test('a name written in a text may exist: namedtuple("P", ("largeur", "hauteur")
   assert.deepEqual(await lire(texte), []);
 });
 
+test('a file of the project with the name of a module of the board', async () => {
+  const autres = { 'time.py': 'def dormir():\n    pass\n' };
+  assert.deepEqual(await lire('import time\ntime.dormir()\n', autres), []);
+});
+
 test('the names of another file of the project', async () => {
   const autres = { 'mesure.py': 'def lire():\n    return 1\nSEUIL = 3\n' };
   const texte = 'import mesure\nfrom mesure import SEUIl\nmesure.lir()\nmesure.lire()\n';

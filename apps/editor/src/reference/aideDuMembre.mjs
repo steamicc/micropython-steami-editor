@@ -11,6 +11,7 @@
 // options: { sure, autres }. sure: the program has just failed there, there is nothing to be
 //   careful of; autres: what autresFichiers(fichiers, ouvert) gives, the analyses of the other
 //   files of the project: they may give names to the objects of this one.
+import { cacheDesNoms } from './cacheDesNoms.mjs';
 import { meresDe } from './classes.mjs';
 import { membres } from './modele.mjs';
 import { etatDe, existeSurLaCarte } from './nomsDeLaCarte.mjs';
@@ -69,11 +70,6 @@ function nomsApres(analyse, api, avant, prive) {
 // ---- A name that exists for something else is never reported: nobody can follow all that a
 // variable holds, through the other classes and the other files.
 
-// They give names, or read those of an object, without writing them; or the program also runs
-// on something else than the board.
-const CACHENT =
-  /\b(exec|execfile|globals|locals|dir)\s*\(|\bsetattr\b|__(setattr|dict)__|\bimport\s*\*|\bsys\s*\.\s*(implementation|platform|version)/;
-
 const textes = new WeakMap(); // Analyse -> the texts of the program, with those of its f-strings
 function textesDe(analyse) {
   if (!textes.has(analyse)) {
@@ -97,7 +93,7 @@ function existeDansLeProjet(analyses, nom) {
   return analyses.some(
     (analyse) =>
       analyse.attributs.has(nom) ||
-      CACHENT.test(analyse.texte) ||
+      cacheDesNoms(analyse).membres ||
       mot.test(textesDe(analyse)) ||
       dansUneClasse(analyse.portees),
   );
