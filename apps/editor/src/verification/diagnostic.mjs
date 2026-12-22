@@ -562,6 +562,8 @@ function finDuTexte({ texte, guillemet }) {
 // What may be left to write of a value: a name, the value of an argument or of a key, or
 // both of them. In a string on one line, the end of a {} of an f-string.
 const FINS_DE_VALEUR = ['', ' a', '=a', ': a', ' a: a'];
+// On a line where nothing is written, a sign first would be the one forgotten on the line above.
+const FINS_LIGNE_VIDE = ['', ' a'];
 const FINS_DE_TEXTE = ['', '}', ' a}'];
 
 // What may be written in the place of the element at the end of this text, in this bracket:
@@ -583,37 +585,41 @@ function suites(texte, fin, ligne) {
   const { jetons, texteOuvert } = lecture;
   const dessous = lire(texte.slice(fin)).instructions[0];
   const signe = lecture.ouverts.at(-1);
-  const surUneLigne = texteOuvert?.guillemet.length === 1;
+  const triple = texteOuvert?.guillemet.length === 3;
   // Those that the text below closes need nothing. Below an open """, nobody knows.
   const jamaisFermes = new Set(lire(texte).ouverts.map(({ de }) => de));
-  const ouverts = lecture.ouverts.filter(
-    ({ de }) => (texteOuvert && !surUneLigne) || jamaisFermes.has(de),
-  );
-  const signes = fermetures(ouverts);
+  const aFermer = lecture.ouverts.filter(({ de }) => triple || jamaisFermes.has(de));
+  const signes = fermetures(aFermer);
   // After a comment, only the next line counts.
   const commente = !texteOuvert && debut.slice(jetons.at(-1)?.a ?? 0).includes('#');
+  const ligneVide = jetons.at(-1)?.fin !== ligne;
 
   let changements;
   if (texteOuvert) {
     const guillemet = finDuTexte(texteOuvert);
-    const fins = surUneLigne ? FINS_DE_TEXTE : [''];
+    const fins = triple ? [''] : FINS_DE_TEXTE;
     changements = fins.map((par) => ajout(fin, par + guillemet));
   } else if (signe) {
     changements = [
-      ...FINS_DE_VALEUR.map((par) => ajout(fin, (commente ? '\n' : '') + par)),
+      ...(ligneVide ? FINS_LIGNE_VIDE : FINS_DE_VALEUR).map((par) =>
+        ajout(fin, (commente ? '\n' : '') + par),
+      ),
       ...autreElement(debut, lecture, signe, ligne),
     ];
   } else {
     changements = [ajout(fin, ''), ...(commente ? [] : finsDuMot(lecture, ligne, dessous))];
   }
   // In a bracket closed below, other elements may follow.
-  const virgules = ouverts.length < lecture.ouverts.length ? ['', ','] : [''];
-  return changements.flatMap(({ de, a, par }) =>
-    virgules.map((virgule) => {
-      const ecrit = par + signes + virgule;
+  const virgules = aFermer.length < lecture.ouverts.length ? ['', ','] : [''];
+  return changements.flatMap(({ de, a, par }) => {
+    const element = par + signes;
+    // Nor a comma alone: see FINS_LIGNE_VIDE.
+    const fins = ligneVide && !element.trim() ? [''] : virgules;
+    return fins.map((virgule) => {
+      const ecrit = element + virgule;
       return { de, a, par: ecrit + finDesBlocs(debut.slice(0, de) + ecrit, dessous) };
-    }),
-  );
+    });
+  });
 }
 
 // enCours(texte, faute, curseur, compiler) -> whether this mistake, from diagnostiquer(), may

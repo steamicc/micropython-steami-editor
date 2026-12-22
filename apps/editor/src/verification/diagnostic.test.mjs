@@ -264,7 +264,11 @@ const EN_COURS = [
   ['f(\n    a,\n    b=\n    |\n)\n', true],
   ['f(\n    a,\n    [x for x|\n    c,\n)\n', true],
   ['if (a or|\n):\n    b()\n', true],
-  // The same, below a real mistake.
+  // A comma forgotten on the row above.
+  ['t = [\n    1\n    |\n    3,\n]\n', false],
+  ["d = {\n    'a': 1\n    |\n    'b': 3,\n}\n", false],
+  ['f(\n    a\n    |\n    c,\n)\n', false],
+  // An element being added, below a real mistake.
   ['if x\n    pass\nt = [\n    f(1|\n    3,\n]\n', false],
   ['f() = 1\nt = [\n    1,\n    |\n]\n', false],
   ['return x\nt = [\n    1,\n    |\n]\n', false],
