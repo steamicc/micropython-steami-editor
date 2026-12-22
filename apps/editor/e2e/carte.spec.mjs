@@ -131,6 +131,23 @@ test('access refused by the system: the message comes with the link to the udev 
   await expect(lien).toBeVisible();
 });
 
+test('a board whose main.py runs: found without waiting for a loop of resets (#285)', async ({
+  page,
+}) => {
+  await installerFausseCarte(page, {
+    autonome: true,
+    fichiers: { 'main.py': "while True: print('x')" },
+  });
+  await ouvrir(page);
+  await ecrire(page, "print('ok')");
+  const debut = Date.now();
+  await bouton(page, 'Essayer').click();
+  await expect(page.getByText('Programme terminé.')).toBeVisible({ timeout: 15_000 });
+  // The reset of the connection raised the flag of the core: before, it was read
+  // again 3 s later, to tell a loop of resets: about 6.5 s here, 3.5 s now.
+  expect(Date.now() - debut).toBeLessThan(5000);
+});
+
 test('the output stays when the console is hidden then shown', async ({ page }) => {
   await installerFausseCarte(page);
   await ouvrir(page);
