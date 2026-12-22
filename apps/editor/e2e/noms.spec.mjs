@@ -205,6 +205,10 @@ test('a long program: nothing is said of its end before it is read, then its nam
   test.setTimeout(60_000);
   const long = Array.from({ length: 4000 }, (_, i) => `v${i} = [${i}, "abc", (${i} + 1) * 2]\n`);
   await page.addInitScript(() => {
+    // A slow computer: the parser of the editor looks at this clock, and stops in the middle.
+    const depart = Date.now();
+    const heure = Date.now.bind(Date);
+    Date.now = () => depart + (heure() - depart) * 8;
     window.__noms = new Set();
     new MutationObserver(() => {
       const nom = document.querySelector('.cm-marque-faute.cm-nom');
