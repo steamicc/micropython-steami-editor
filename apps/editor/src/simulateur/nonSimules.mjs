@@ -35,14 +35,14 @@ export const CONNEXIONS = Object.freeze([
 // The same behind aioble, by the methods of a connection that a program names.
 export const CONNEXIONS_AIOBLE = Object.freeze(['pair', 'l2cap_accept']);
 
-// The examples that wait for a phone, which the simulator does not have (step 8c): they start,
+// The examples that wait for a phone, which the simulator does not have: they start,
 // advertise and wait. The trial of the examples does not play them.
 export const AVEC_TELEPHONE = Object.freeze([
   'communication/ble-telephone',
   'communication/ble-temperature',
 ]);
 
-// The modules of a project that talk to a device that the simulator does not have (step 8c),
+// The modules of a project that talk to a device that the simulator does not have,
 // for the trial of the examples: the program runs, and finds nothing.
 export const APPAREILS_NON_SIMULES = Object.freeze({
   xiaomi_ble: 'Xiaomi',

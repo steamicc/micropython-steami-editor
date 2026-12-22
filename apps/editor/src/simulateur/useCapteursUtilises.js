@@ -3,33 +3,31 @@ import { useEffect, useRef, useState } from 'react';
 // Not at each letter.
 const PAUSE_MS = 300;
 
-// The ids of the sensors that the program uses (capteursUtilises.mjs, loaded once the page
-// is open: apres). undefined until then, null when that file could not be loaded.
+// What the simulator shows for the program (capteursUtilises.mjs, loaded once the page is open:
+// apres): { fichiers (those read), capteurs (the ids of the sensors that it uses), radio (it
+// uses the radio), utiles (the ids of the devices of the catalogue that it needs) }. undefined
+// until then, null when that file could not be loaded.
 export function useCapteursUtilises(fichiers, apres) {
-  const [utilises, setUtilises] = useState(undefined);
+  const [programme, setProgramme] = useState(undefined);
   const lire = useRef(null);
   useEffect(() => {
     if (!apres || !fichiers) return undefined;
     let voulu = true;
-    const analyser = () => {
-      const ids = lire.current(fichiers);
-      // The same array: nothing is drawn again.
-      setUtilises((avant) => (avant?.join() === ids.join() ? avant : ids));
-    };
+    const analyser = () => setProgramme({ fichiers, ...lire.current(fichiers) });
     if (lire.current) {
       const minuterie = setTimeout(analyser, PAUSE_MS);
       return () => clearTimeout(minuterie);
     }
     import('./capteursUtilises.mjs').then(
       (module) => {
-        lire.current = module.capteursUtilises;
+        lire.current = module.lireProgramme;
         if (voulu) analyser();
       },
-      () => voulu && setUtilises(null),
+      () => voulu && setProgramme(null),
     );
     return () => {
       voulu = false;
     };
   }, [fichiers, apres]);
-  return utilises;
+  return programme;
 }

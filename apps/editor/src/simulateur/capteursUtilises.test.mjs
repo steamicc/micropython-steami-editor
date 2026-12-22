@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { capteursUtilises } from './capteursUtilises.mjs';
+import { lireProgramme } from './capteursUtilises.mjs';
 
-const utilises = (...contenus) =>
-  capteursUtilises(contenus.map((contenu, i) => ({ nom: `m${i}.py`, contenu })));
+const lire = (...contenus) =>
+  lireProgramme(contenus.map((contenu, i) => ({ nom: `m${i}.py`, contenu })));
+const utilises = (...contenus) => lire(...contenus).capteurs;
 
 test('a program uses the sensors whose class of steami it names', () => {
   assert.deepEqual(utilises('from steami import Temperature\nt = Temperature()'), ['temperature']);
@@ -27,7 +28,7 @@ test('every Python file of the project counts, in the order of the panel', () =>
   const pression = 'from steami import Pressure';
   const temperature = 'def lire():\n    from steami import Temperature\n    return Temperature()';
   assert.deepEqual(utilises(pression, temperature, pression), ['temperature', 'pression']);
-  assert.deepEqual(capteursUtilises([{ nom: 'notes.txt', contenu: pression }]), []);
+  assert.deepEqual(lireProgramme([{ nom: 'notes.txt', contenu: pression }]).capteurs, []);
 });
 
 test('a program being typed does not break the reading', () => {
@@ -41,4 +42,22 @@ test('a pad gives the four wires to GND of the pads', () => {
     'masseP28',
     'masseP29',
   ]);
+});
+
+test('a program uses the radio by steami.Radio, bluetooth or aioble', () => {
+  const radio = (...contenus) => lire(...contenus).radio;
+  assert.equal(radio('from steami import Radio\nr = Radio()\nr.receive()'), true);
+  assert.equal(radio('import steami\nr = steami.Radio()'), true);
+  assert.equal(radio('import aioble.central'), true);
+  assert.equal(radio('def f():\n    import bluetooth as b'), true);
+  assert.equal(radio('import ubluetooth'), true);
+  assert.equal(radio('print(1)', 'from aioble import scan'), true, 'in a module of the project');
+  assert.equal(radio('# import bluetooth\nprint("Radio")\nfrom steami import Led'), false);
+  assert.equal(radio('class Radio:\n    pass\nr = Radio()'), false);
+});
+
+test('the devices that a program needs', () => {
+  assert.deepEqual(lire('from steami import Radio\nr = Radio()').utiles, ['carte-radio']);
+  assert.deepEqual(lire('import aioble').utiles, []);
+  assert.deepEqual(lire('print(1)').utiles, []);
 });

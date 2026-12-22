@@ -3,14 +3,31 @@ import { useEffect, useId, useRef, useState } from 'react';
 // Height of an item, and the padding and gap of the menu, in style.css.
 const ENTREE = 32;
 const MARGES = 14;
+// --barre of the presentation mode.
+const AGRANDI = 1.5;
+
+const TroisPoints = () => (
+  <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+    <circle cx="3" cy="8" r="1.4" />
+    <circle cx="8" cy="8" r="1.4" />
+    <circle cx="13" cy="8" r="1.4" />
+  </svg>
+);
 
 // The "…" button of a row, and the menu it opens. actions: [{ cle, libelle, nom,
 // agir }], nom being what a screen reader says. inactif: the button does not open,
-// and an open menu does not act; like BoutonCarte, the button keeps the focus.
+// and an open menu does not act; like BoutonCarte, the button keeps the focus. classe,
+// children: another look and another content of the button.
 //
 // A native popover: drawn above the page, the scrolling of the panel does not cut
 // it, and a click beside it closes it.
-export function MenuActions({ nom, actions, inactif }) {
+export function MenuActions({
+  nom,
+  actions,
+  inactif,
+  classe = 'fichier-action fichier-menu-bouton',
+  children = <TroisPoints />,
+}) {
   const id = useId();
   const bouton = useRef(null);
   const menu = useRef(null);
@@ -34,7 +51,8 @@ export function MenuActions({ nom, actions, inactif }) {
   function placer() {
     const b = bouton.current.getBoundingClientRect();
     const { style } = menu.current;
-    const enHaut = window.innerHeight - b.bottom < actions.length * ENTREE + MARGES;
+    const entree = 'presentation' in document.documentElement.dataset ? ENTREE * AGRANDI : ENTREE;
+    const enHaut = window.innerHeight - b.bottom < actions.length * entree + MARGES;
     style.right = `${document.documentElement.clientWidth - b.right}px`;
     style.top = enHaut ? 'auto' : `${b.bottom + 2}px`;
     style.bottom = enHaut ? `${window.innerHeight - b.top + 2}px` : 'auto';
@@ -70,18 +88,14 @@ export function MenuActions({ nom, actions, inactif }) {
       <button
         type="button"
         ref={bouton}
-        className="fichier-action fichier-menu-bouton"
+        className={classe}
         aria-label={nom}
         aria-haspopup="menu"
         aria-expanded={ouvert}
         aria-disabled={inactif ? 'true' : undefined}
         popoverTarget={inactif ? undefined : id}
       >
-        <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
-          <circle cx="3" cy="8" r="1.4" />
-          <circle cx="8" cy="8" r="1.4" />
-          <circle cx="13" cy="8" r="1.4" />
-        </svg>
+        {children}
       </button>
       <div
         ref={menu}

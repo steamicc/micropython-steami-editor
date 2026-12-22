@@ -21,7 +21,7 @@ function useMilieu() {
 
 // The simulated board and the settings of its sensors: on the right of the code, or a tab
 // of the bottom panel (enBas), which has its own title. avecPhoto: the page is open, the
-// photo can be loaded. utilises, ouvert, onOuvrir: see Reglages; utilises is undefined
+// photo can be loaded. programme, ouvert, onOuvrir: see Reglages; programme is undefined
 // until the program has been read. What it shows lives above the layout.
 // miroir: what the simulator does while presenting (vueMiroir, miroir.mjs), null out of
 // the mirror; arret: the line that tells an error of the simulator alone, or null.
@@ -37,7 +37,7 @@ export function PanneauSimulateur({
   simulateur,
   enBas = false,
   avecPhoto,
-  utilises,
+  programme,
   ouvert,
   onOuvrir,
   miroir = null,
@@ -72,10 +72,10 @@ export function PanneauSimulateur({
           )}
           {miroir && <MessagesSimulateur simulateur={simulateur} arret={arret} />}
           {absent && miroir !== 'indisponible' && <p>{absent}</p>}
-          {!absent && utilises !== undefined && (
+          {!absent && programme !== undefined && (
             <Reglages
               simulateur={simulateur}
-              utilises={utilises}
+              programme={programme}
               ouvert={ouvert}
               onOuvrir={onOuvrir}
             />

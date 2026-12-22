@@ -7,7 +7,7 @@ import { expect, test } from '@playwright/test';
 import { CLE_PREFERENCES } from '../src/disposition/preferences.mjs';
 import { TEXTES } from '../src/textes/fr.mjs';
 import { installerFausseCarte } from './fausseCarte.mjs';
-import { remplir, verifierEnVue } from './navigateurs.mjs';
+import { remplir, saisir, verifierEnVue } from './navigateurs.mjs';
 
 // The simulator needs it (playwright.config.mjs).
 test.use({ serviceWorkers: 'allow' });
@@ -73,6 +73,18 @@ const pixels = (page, couleur) =>
 const BLANC = [255, 255, 255];
 const dessine = (page) => expect.poll(() => pixels(page, BLANC), CHARGEMENT).toBeGreaterThan(0);
 const SURFACE = 240 * 240;
+// Whatever its colour.
+const allume = (page) =>
+  expect
+    .poll(
+      () =>
+        ecran(page).evaluate((toile) => {
+          const { data } = toile.getContext('2d').getImageData(0, 0, toile.width, toile.height);
+          return data.some((octet, i) => i % 4 < 3 && octet > 0);
+        }),
+      CHARGEMENT,
+    )
+    .toBe(true);
 
 // The screen is white while A is held, the LED is red above 25 degrees. Each change is
 // printed.
@@ -885,7 +897,9 @@ test('the radio between two tabs: a text received, the other board and its dista
   await essayer(premiere);
   await essayer(seconde);
   for (const page of [premiere, seconde]) {
-    await expect(page.getByText(V.aucune, { exact: true })).toBeVisible(CHARGEMENT);
+    await expect(page.getByText(V.aucun, { exact: true })).toBeVisible(CHARGEMENT);
+    // The block is there before the program runs: its radio is on once it has drawn.
+    await allume(page);
   }
   // A message of each board: each one hears the other, named by the end of its address.
   await bouton(premiere, A).click();
@@ -909,7 +923,160 @@ test('the radio between two tabs: a text received, the other board and its dista
 
   // Stopped, the board leaves the list of the other tab.
   await arreter(premiere);
-  await expect(seconde.getByText(V.aucune, { exact: true })).toBeVisible({ timeout: 10_000 });
+  await expect(seconde.getByText(V.aucun, { exact: true })).toBeVisible({ timeout: 10_000 });
+});
+
+// The devices added by the pupil (src/simulateur/appareils/).
+const V = TEXTES.simulateurVoisins;
+const RADIO = TEXTES.simulateurCarteRadio;
+const ajouterAppareil = (page) => bouton(page, V.ajouter.nom);
+const titreVoisins = (page) => page.getByRole('heading', { name: V.titre, exact: true });
+const appareil = (page, nom) => page.getByRole('group', { name: nom, exact: true });
+const champ = (page, nom) => page.getByLabel(nom, { exact: true });
+
+async function ajouterCarteRadio(page) {
+  await ajouterAppareil(page).click();
+  await page.getByRole('menuitem', { name: V.nomUtile(RADIO.nom), exact: true }).click();
+}
+
+test('one tab: a radio board added sends a text and a value to the program, and hears it', async ({
+  page,
+}) => {
+  const exemple = JSON.parse(
+    readFileSync(new URL('../public/exemples/communication/radio-texte.json', import.meta.url)),
+  );
+  // It ignores the values: one more line prints them.
+  const programme = exemple.fichiers
+    .find((f) => f.nom === 'main.py')
+    .contenu.replace(
+      '        # Genre 0',
+      "        print('valeur', _nom, texte)\n        # Genre 0",
+    );
+  await ouvrir(page, { programme });
+  // Before any run: the program names the radio.
+  await expect(titreVoisins(page)).toBeVisible(CHARGEMENT);
+  await expect(page.getByText(V.aucun, { exact: true })).toBeVisible();
+  await ajouterCarteRadio(page);
+  await expect(appareil(page, RADIO.nom)).toBeVisible();
+  await expect(page.getByText(V.aucun, { exact: true })).toHaveCount(0);
+  await expect(reglage(page, V.distance(RADIO.nom))).toHaveAttribute('aria-valuetext', V.metres(1));
+  // The group of the program.
+  await expect(champ(page, RADIO.groupe)).toHaveValue('1');
+
+  await essayer(page);
+  await expect(etat(page)).toHaveText(TEXTES.simulateurEnCours, CHARGEMENT);
+  await allume(page);
+  const journal = page.getByRole('log', { name: RADIO.messages, exact: true });
+  await saisir(champ(page, RADIO.message), 'Salut la carte');
+  await champ(page, RADIO.message).press('Enter');
+  await expect(champ(page, RADIO.message)).toHaveValue('');
+  await expect(sortie(page)).toContainText(/[0-9A-F]{4} : Salut la carte/, { timeout: 20_000 });
+  await saisir(champ(page, RADIO.message), '21,5');
+  await saisir(champ(page, RADIO.nomValeur), 'temperature');
+  await bouton(page, RADIO.envoyer.nom).click();
+  await expect(sortie(page)).toContainText('valeur temperature 21.5', { timeout: 20_000 });
+  await expect(journal.locator('p')).toHaveText([
+    `${RADIO.envoye} Salut la carte`,
+    `${RADIO.envoye} temperature = 21.5`,
+  ]);
+  await bouton(page, A).click();
+  await expect(journal.locator('p').last()).toHaveText(/^STeaMi-[0-9A-F]{4} Bonjour !$/, {
+    timeout: 20_000,
+  });
+
+  // Another group: nothing comes, and a line says why.
+  await saisir(champ(page, RADIO.groupe), '7');
+  await bouton(page, B).click();
+  await expect(appareil(page, RADIO.nom).getByText(/envoie dans le groupe 1 /)).toBeVisible({
+    timeout: 20_000,
+  });
+  await expect(journal.locator('p')).toHaveCount(3);
+
+  // Folded, its distance stays.
+  await bouton(page, RADIO.nom).click();
+  await expect(bouton(page, RADIO.nom)).toHaveAttribute('aria-expanded', 'false');
+  await expect(journal).toBeHidden();
+  await expect(reglage(page, V.distance(RADIO.nom))).toBeVisible();
+
+  // A program without the radio: the block stays with the device, then goes away with it.
+  await arreter(page);
+  await remplir(page, "print('rien')");
+  await expect(bouton(page, RADIO.nom)).toBeVisible();
+  await bouton(page, V.retirer(RADIO.nom)).click();
+  await expect(titreVoisins(page)).toHaveCount(0);
+});
+
+test('the errors of a message: nothing written, too long; a group that is not one', async ({
+  page,
+}) => {
+  await ouvrir(page, { programme: 'from steami import Radio\nradio = Radio()\n' });
+  await expect(ajouterAppareil(page)).toBeVisible(CHARGEMENT);
+  await ajouterCarteRadio(page);
+  const message = champ(page, RADIO.message);
+  await bouton(page, RADIO.envoyer.nom).click();
+  await expect(page.getByText(RADIO.vide, { exact: true })).toBeVisible();
+  await expect(message).toBeFocused();
+  await saisir(message, 'é'.repeat(70));
+  await expect(page.getByText(RADIO.vide, { exact: true })).toHaveCount(0);
+  await message.press('Enter');
+  await expect(page.getByText(RADIO.tropLong(140), { exact: true })).toBeVisible();
+  await expect(message).toHaveValue('é'.repeat(70));
+  await expect(page.getByText(RADIO.aucunMessage, { exact: true })).toBeVisible();
+  const groupe = champ(page, RADIO.groupe);
+  await saisir(groupe, '256');
+  await expect(page.getByText(RADIO.groupeFaux, { exact: true })).toBeVisible();
+  await groupe.press('Tab');
+  await expect(groupe).toHaveValue('0');
+});
+
+test('the menu of the devices with the keyboard, two of a kind, one removed', async ({ page }) => {
+  await ouvrir(page, { programme: "print('rien')" });
+  await expect(
+    reglage(page, 'Température').or(bouton(page, TEXTES.simulateurTousCapteurs)).first(),
+  ).toBeVisible(CHARGEMENT);
+  await expect(titreVoisins(page)).toHaveCount(0);
+  await remplir(page, 'import aioble\n');
+  const ajouter = ajouterAppareil(page);
+  await expect(ajouter).toBeVisible();
+  await ajouter.focus();
+  await page.keyboard.press('Enter');
+  // Bluetooth without steami.Radio: not marked.
+  const entree = page.getByRole('menuitem', { name: RADIO.nom, exact: true });
+  await expect(entree).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(entree).toBeHidden();
+  await expect(ajouter).toBeFocused();
+  for (let i = 1; i <= 2; i += 1) {
+    await page.keyboard.press('Enter');
+    await expect(entree).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(ajouter).toBeFocused();
+    await expect(page.locator('.simu-appareil')).toHaveCount(i);
+  }
+  await expect(page.locator('.simu-appareil .simu-deplier')).toHaveText([
+    V.numerote(RADIO.nom, 1),
+    V.numerote(RADIO.nom, 2),
+  ]);
+  await bouton(page, V.retirer(V.numerote(RADIO.nom, 1))).click();
+  await expect(page.locator('.simu-appareil .simu-deplier')).toHaveText([RADIO.nom]);
+  await expect(ajouter).toBeFocused();
+});
+
+test('a radio board is a neighbour in the other tab too, without its settings', async ({
+  context,
+}) => {
+  const premiere = await context.newPage();
+  await ouvrir(premiere, { programme: 'from steami import Radio\nradio = Radio()\n' });
+  await expect.poll(() => projetsEnregistres(premiere)).toContain('radio = Radio()');
+  await ajouterCarteRadio(premiere);
+  const nom = (await premiere.locator('.radio-identite').textContent()).match(/STeaMi-\w{4}/)[0];
+  const seconde = await context.newPage();
+  await ouvrir(seconde);
+  const curseur = reglage(seconde, V.distance(nom));
+  await expect(curseur).toBeVisible(CHARGEMENT);
+  await expect(bouton(seconde, V.retirer(nom))).toHaveCount(0);
+  await premiere.close();
+  await expect(curseur).toHaveCount(0);
 });
 
 // A thermometer: another board connects to it, reads its value and writes in it.

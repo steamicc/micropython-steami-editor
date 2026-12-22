@@ -3,8 +3,9 @@
 // from those of the board. Without DOM: useSimulateur.js wires it to React.
 import { GARDE } from '../carte/suivi.mjs';
 import { TEXTES } from '../textes/fr.mjs';
-import { creerAir } from './air.mjs';
+import { creerAir, hexDe } from './air.mjs';
 import { creerAnalyseur } from './analyseur.mjs';
+import { creerAppareils } from './appareils.mjs';
 import { HAUTEUR, LARGEUR, creerMemoire } from './memoire.mjs';
 import { CONFIG_DE_DEPART } from './stockage.mjs';
 import { decrireSignal } from './signaux.mjs';
@@ -19,6 +20,8 @@ const DELAI_IMAGE_MS = 500;
 // Beyond, a loading has failed: a network that accepts the request and sends nothing.
 // Generous: 1.3 MB for a slow mobile network.
 const DELAI_CHARGEMENT_MS = 120_000;
+
+const AUCUN = Object.freeze([]);
 
 const ENTETE_TRACE = 'Traceback (most recent call last):';
 
@@ -54,7 +57,8 @@ function traceFinale(sortie) {
 // 'ok', nothing is ever loaded. planifier(fn): calls fn at the next frame.
 // delaiChargement: how long a loading may take, in ms. horloge, minuteur: those of the
 // logic analyser (analyseur.mjs). ouvrirCanal(): a BroadcastChannel to the other tabs, the
-// air of the radio (air.mjs); null without one: the board is alone.
+// air of the radio (air.mjs), a new one at each call; null without one: the board is alone.
+// catalogue: the devices that may be added (appareils/catalogue.mjs).
 // The end of the file that the page shows: its last whole lines, in this many bytes.
 const FIN_OCTETS = 2048;
 function finDuFichier(page) {
@@ -74,11 +78,20 @@ export function creerSimulateur({
   horloge,
   minuteur,
   ouvrirCanal = () => null,
+  catalogue,
 }) {
   // Only an isolated page has SharedArrayBuffer.
   const memoire = isolation === 'ok' ? creerMemoire() : null;
   const canal = memoire && ouvrirCanal();
   const air = canal && creerAir({ memoire, canal, surChangement: () => publier() });
+  const appareils =
+    air &&
+    creerAppareils({
+      ouvrirCanal,
+      catalogue,
+      carte: hexDe(memoire.adresse),
+      surChangement: () => publier(),
+    });
   let image = new Uint8Array((LARGEUR * HAUTEUR) / 2);
   let led = Object.freeze({ rouge: false, vert: false, bleu: false });
   let broches = Object.freeze({ entrees: [], analogiques: [], signaux: [] });
@@ -388,8 +401,29 @@ export function creerSimulateur({
     reglerDistance(adresse, metres) {
       air?.regler(adresse, metres);
     },
-    // The tab closes: its board leaves the air.
+    // The devices added by the pupil, kept from one program to the next (appareils.mjs, liste).
+    get appareils() {
+      return appareils?.liste ?? AUCUN;
+    },
+    // id: of the catalogue. Rejects when it cannot be loaded, or without an air.
+    async ajouterAppareil(id) {
+      if (!appareils) throw new Error('simulator: no air for a device');
+      await appareils.ajouter(id);
+    },
+    // cle: of a device of appareils.
+    retirerAppareil(cle) {
+      appareils?.retirer(cle);
+    },
+    deplierAppareil(cle, ouvert) {
+      appareils?.deplier(cle, ouvert);
+    },
+    // The files of the program shown, [{ nom, contenu }], for the devices.
+    lireProgramme(fichiers) {
+      appareils?.programme(fichiers);
+    },
+    // The tab closes: its board and its devices leave the air.
     fermerAir() {
+      appareils?.fermer();
       air?.fermer();
     },
     // The bytes of the file of the USB drive.

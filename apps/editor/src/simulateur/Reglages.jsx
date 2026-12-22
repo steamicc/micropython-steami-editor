@@ -1,8 +1,10 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef } from 'react';
 import { TEXTES } from '../textes/fr.mjs';
+import { AppareilsVoisins } from './AppareilsVoisins.jsx';
 import { CAPTEURS, masseDe, tensionDe } from './capteurs.mjs';
 import { couleurAffichee } from './peinture.mjs';
 import { useAppuis, useGestes } from './useAppuis.js';
+import { useSuivi } from './useSuivi.js';
 
 const J = TEXTES.simulateurJacdac;
 
@@ -73,23 +75,6 @@ function Liste({ capteurs, simulateur }) {
       )}
     </>
   );
-}
-
-// Looks at simulateur[cle] (broches, stockage) once a frame while a program runs, and
-// once more at its end. regarder(): to look again at once.
-function useSuivi(simulateur, cle) {
-  const [valeur, setValeur] = useState(() => simulateur[cle]);
-  const { etat } = simulateur;
-  useEffect(() => {
-    let id;
-    const regarder = () => {
-      setValeur(simulateur[cle]);
-      if (simulateur.etat === 'execution') id = requestAnimationFrame(regarder);
-    };
-    regarder();
-    return () => cancelAnimationFrame(id);
-  }, [simulateur, etat, cle]);
-  return [valeur, () => setValeur(simulateur[cle])];
 }
 
 // The pins of the edge connector that the program uses: a voltage for those that it reads
@@ -300,75 +285,17 @@ function ModulesJacdac({ simulateur }) {
   );
 }
 
-const V = TEXTES.simulateurVoisins;
-
-// The distance to another board, from 10 cm to 10 m, and whether it is connected to this one
-// by Bluetooth.
-function Distance({ voisin, simulateur }) {
-  const id = useId();
-  const texte = V.metres(voisin.distance);
-  const idEtat = `${id}-etat`;
-  return (
-    <li className="simu-reglage">
-      <span className="simu-voisin-nom">
-        <label htmlFor={id}>{V.distance(voisin.nom)}</label>
-        {voisin.connectee && (
-          <span id={idEtat} className="simu-voisin-connectee">
-            {V.connectee}
-          </span>
-        )}
-      </span>
-      <span className="simu-valeur" aria-hidden="true">
-        {texte}
-      </span>
-      <input
-        id={id}
-        type="range"
-        min={0.1}
-        max={10}
-        step={0.1}
-        value={voisin.distance}
-        aria-valuetext={texte}
-        aria-describedby={voisin.connectee ? idEtat : undefined}
-        onChange={(e) => simulateur.reglerDistance(voisin.adresse, e.target.valueAsNumber)}
-      />
-    </li>
-  );
-}
-
-// The boards of the other tabs that advertise, while the program uses the radio: the
-// distance of each sets the strength at which it is heard, in both tabs.
-function CartesVoisines({ simulateur }) {
-  const [radio] = useSuivi(simulateur, 'radio');
-  if (!radio) return null;
-  const { voisins } = simulateur;
-  return (
-    <>
-      <h3>{V.titre}</h3>
-      {voisins.length === 0 ? (
-        <p className="simu-voisins-aucune">{V.aucune}</p>
-      ) : (
-        <ul className="simu-voisins">
-          {voisins.map((voisin) => (
-            <Distance key={voisin.adresse} voisin={voisin} simulateur={simulateur} />
-          ))}
-        </ul>
-      )}
-    </>
-  );
-}
-
 const ID_AUTRES = 'simu-autres';
 
-// The settings of the sensors: first those that the program uses (utilises, their ids;
-// null when nobody could read it: then all of them show), the others folded.
-export function Reglages({ simulateur, utilises, ouvert, onOuvrir }) {
+// The settings of the sensors: first those that the program uses (programme.capteurs, their
+// ids; programme is null when nobody could read it: then all of them show), the others folded.
+export function Reglages({ simulateur, programme, ouvert, onOuvrir }) {
   const liste = (capteurs) => <Liste capteurs={capteurs} simulateur={simulateur} />;
-  if (!utilises) {
+  if (!programme) {
     return (
       <>
         <ModulesJacdac simulateur={simulateur} />
-        <CartesVoisines simulateur={simulateur} />
+        <AppareilsVoisins simulateur={simulateur} programme={programme} />
         <Broches simulateur={simulateur} />
         <Stockage simulateur={simulateur} />
         <h3>{TEXTES.simulateurTousCapteurs}</h3>
@@ -376,12 +303,12 @@ export function Reglages({ simulateur, utilises, ouvert, onOuvrir }) {
       </>
     );
   }
-  const premiers = CAPTEURS.filter((c) => utilises.includes(c.id));
-  const autres = CAPTEURS.filter((c) => !utilises.includes(c.id));
+  const premiers = CAPTEURS.filter((c) => programme.capteurs.includes(c.id));
+  const autres = CAPTEURS.filter((c) => !programme.capteurs.includes(c.id));
   return (
     <>
       <ModulesJacdac simulateur={simulateur} />
-      <CartesVoisines simulateur={simulateur} />
+      <AppareilsVoisins simulateur={simulateur} programme={programme} />
       <Broches simulateur={simulateur} />
       <Stockage simulateur={simulateur} />
       {premiers.length > 0 && <h3>{TEXTES.simulateurCapteursUtilises}</h3>}
