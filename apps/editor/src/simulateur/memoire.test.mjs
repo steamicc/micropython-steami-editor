@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { NB_VOISINS, coteMoteur, creerMemoire } from './memoire.mjs';
+import { NB_VOISINS, TAILLE_LIENS, coteMoteur, creerMemoire } from './memoire.mjs';
 
 const ligne = (valeur) => new Uint8Array(120).fill(valeur);
 
@@ -365,4 +365,81 @@ test('a new state of another board wakes up the engine that waits', () => {
   const debut = performance.now();
   moteur.attendre(1000);
   assert.ok(performance.now() - debut < 500);
+});
+
+const PAIR = Uint8Array.of(0xc1, 2, 3, 4, 5, 6);
+const notification = (n, taille = 2) => ({
+  type: 'notifier',
+  lien: 1,
+  a: n,
+  octets: new Uint8Array(taille).fill(n),
+});
+
+test('the messages of the connections come in their order, whole, once', () => {
+  const page = creerMemoire();
+  const moteur = coteMoteur(page.tampon);
+  page.recevoir(PAIR, notification(1));
+  page.recevoir(PAIR, notification(2, 500));
+  const recus = moteur.messages();
+  assert.deepEqual(
+    recus.map(({ message }) => [message.a, message.octets.length]),
+    [
+      [1, 2],
+      [2, 500],
+    ],
+  );
+  assert.deepEqual(recus[1].adresse, PAIR);
+  assert.ok(recus[1].message.octets.every((octet) => octet === 2));
+  assert.deepEqual(moteur.messages(), []);
+});
+
+test('a full queue loses nothing: the page keeps the rest until the engine makes room', () => {
+  const page = creerMemoire();
+  const moteur = coteMoteur(page.tampon);
+  const total = Math.ceil((3 * TAILLE_LIENS) / 500);
+  for (let n = 0; n < total; n++) page.recevoir(PAIR, notification(n % 256, 500));
+  const recus = [];
+  let tours = 0;
+  for (;;) {
+    const lus = moteur.messages();
+    if (lus.length === 0) break;
+    recus.push(...lus);
+    tours += 1;
+    // What the worker asks the page for.
+    if (moteur.placeAttendue()) page.deposerTout();
+  }
+  assert.ok(tours > 1);
+  assert.deepEqual(
+    recus.map(({ message }) => message.a),
+    Array.from({ length: total }, (_, n) => n % 256),
+  );
+  assert.equal(moteur.placeAttendue(), false);
+  // The queue has gone round: it still works.
+  page.recevoir(PAIR, notification(7));
+  assert.equal(moteur.messages()[0].message.a, 7);
+});
+
+test('a message that came before the wait is not waited for', () => {
+  const page = creerMemoire();
+  const moteur = coteMoteur(page.tampon);
+  moteur.demarrer();
+  moteur.regarder();
+  assert.deepEqual(moteur.messages(), []);
+  // Between the look at the queue and the wait.
+  page.recevoir(PAIR, notification(1));
+  const debut = performance.now();
+  moteur.attendre(5000);
+  assert.ok(performance.now() - debut < 1000);
+});
+
+test('a program does not get the messages for the one before', () => {
+  const page = creerMemoire();
+  for (let n = 0; n < 200; n++) page.recevoir(PAIR, notification(1, 500));
+  const moteur = coteMoteur(page.tampon);
+  moteur.demarrer();
+  assert.deepEqual(moteur.messages(), []);
+  page.renouveler();
+  const suivant = coteMoteur(page.tampon);
+  page.deposerTout();
+  assert.deepEqual(suivant.messages(), []);
 });

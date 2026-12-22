@@ -55,24 +55,25 @@ test('a driver counts for the function that it gives', () => {
   assert.deepEqual(manquantes('from steami import Radio\nimport aioble, bluetooth\n'), []);
 });
 
-test('the Bluetooth connections are not simulated, advertising and scanning are', () => {
+test('the Bluetooth connections are simulated, not pairing nor L2CAP', () => {
   const avecAioble = (code) => manquantes(`import aioble\nimport bluetooth\n${code}`);
   assert.deepEqual(avecAioble('aioble.scan(500)\nawait aioble.advertise(100)\n'), []);
-  assert.deepEqual(avecAioble('s = aioble.Service(bluetooth.UUID(0x181A))\n'), ['Service']);
-  assert.deepEqual(avecAioble('aioble.register_services(s)\n'), ['register_services']);
-  // The method of a scan result.
-  assert.deepEqual(avecAioble('c = await r.device.connect(timeout_ms=5000)\n'), ['connect']);
-  assert.deepEqual(
-    manquantes('import bluetooth\nble = bluetooth.BLE()\nble.gatts_register_services(s)\n'),
-    ['gatts_register_services'],
-  );
+  assert.deepEqual(avecAioble('aioble.register_services(aioble.Service(u))\n'), []);
+  assert.deepEqual(avecAioble('c = await r.device.connect(timeout_ms=5000)\n'), []);
+  assert.deepEqual(avecAioble('await c.pair(bond=True)\n'), ['pair']);
   // In a file of the project.
   assert.deepEqual(
-    manquantes({ 'main.py': 'import uart\n', 'uart.py': 'import bluetooth\nb.gap_connect(0)\n' }),
-    ['gap_connect'],
+    manquantes({ 'main.py': 'import uart\n', 'uart.py': 'import bluetooth\nb.gap_pair(0)\n' }),
+    ['gap_pair'],
   );
-  // Without Bluetooth, another connect.
-  assert.deepEqual(manquantes('wifi.connect("ssid")\n'), []);
+  // Without Bluetooth, another pair.
+  assert.deepEqual(manquantes('chaussures.pair()\n'), []);
+});
+
+test('an example that waits for a phone is not played', () => {
+  const fichiers = projet('import aioble\nimport bluetooth\n');
+  assert.deepEqual(fonctionsManquantes(fichiers, [], 'communication/ble-temperature'), ['phone']);
+  assert.deepEqual(fonctionsManquantes(fichiers, [], 'communication/ble-voisins'), []);
 });
 
 test('a module of the project for a device that is not simulated', () => {

@@ -253,3 +253,14 @@ test('a program that does not look for long loses the old events, as a full queu
   assert.ok(lus.length <= 64, `${lus.length}`);
   assert.ok(lus[0].temps > 58000);
 });
+
+test('an advertisement started in the tick of the end of the one before is heard', () => {
+  const { ble, horloge } = radio();
+  ble.activer(true);
+  ble.scanner(1000, 30000, 30000, false);
+  ble.entendre(AUTRE, 1, etat(10, 0));
+  ble.entendre(AUTRE, 1, etat(10, 100));
+  ble.entendre(AUTRE, 1, etat(10, 100));
+  horloge.t = 100;
+  assert.equal(lireTout(ble, 100).length, 1);
+});

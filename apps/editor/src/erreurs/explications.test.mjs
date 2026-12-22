@@ -251,10 +251,10 @@ test('a function that is not simulated asks for the board, not for a correction'
     lire(trace('main.py', 'PWM')).titre,
     'Ligne 3 : « PWM » n’existe pas dans le simulateur',
   );
-  // The connections share their name.
-  const connexion = lire(trace('main.py', 'gatts_register_services'));
-  assert.equal(connexion.titre, 'Ligne 3 : la connexion Bluetooth n’existe pas dans le simulateur');
-  assert.equal(connexion.nonSimule, 'gatts_register_services');
+  // The functions of pairing share their name.
+  const appairage = lire(trace('main.py', 'gap_pair'));
+  assert.equal(appairage.titre, 'Ligne 3 : l’appairage Bluetooth n’existe pas dans le simulateur');
+  assert.equal(appairage.nonSimule, 'gap_pair');
   // On the board, it is only a message of the program.
   assert.equal(lire(trace('main.py', 'dht'), false).nonSimule, undefined);
   // Another error in the simulator keeps its explanation.

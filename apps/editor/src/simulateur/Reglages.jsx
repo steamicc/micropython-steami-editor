@@ -302,13 +302,22 @@ function ModulesJacdac({ simulateur }) {
 
 const V = TEXTES.simulateurVoisins;
 
-// The distance to another board, from 10 cm to 10 m.
+// The distance to another board, from 10 cm to 10 m, and whether it is connected to this one
+// by Bluetooth.
 function Distance({ voisin, simulateur }) {
   const id = useId();
   const texte = V.metres(voisin.distance);
+  const idEtat = `${id}-etat`;
   return (
     <li className="simu-reglage">
-      <label htmlFor={id}>{V.distance(voisin.nom)}</label>
+      <span className="simu-voisin-nom">
+        <label htmlFor={id}>{V.distance(voisin.nom)}</label>
+        {voisin.connectee && (
+          <span id={idEtat} className="simu-voisin-connectee">
+            {V.connectee}
+          </span>
+        )}
+      </span>
       <span className="simu-valeur" aria-hidden="true">
         {texte}
       </span>
@@ -320,6 +329,7 @@ function Distance({ voisin, simulateur }) {
         step={0.1}
         value={voisin.distance}
         aria-valuetext={texte}
+        aria-describedby={voisin.connectee ? idEtat : undefined}
         onChange={(e) => simulateur.reglerDistance(voisin.adresse, e.target.valueAsNumber)}
       />
     </li>

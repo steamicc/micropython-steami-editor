@@ -61,7 +61,7 @@ test('an advertisement of a board reaches the engine of the other one', async ()
     a.air.publier(etat(NOM));
     await attendre(() => b.air.voisins.length === 1);
     assert.deepEqual(b.air.voisins, [
-      { adresse: hexDe(a.memoire.adresse), nom: 'Alice', distance: 1 },
+      { adresse: hexDe(a.memoire.adresse), nom: 'Alice', distance: 1, connectee: false },
     ]);
     const [vu] = b.moteur.voisins();
     assert.deepEqual(vu.adresse, a.memoire.adresse);
@@ -166,3 +166,89 @@ test('a change of the list is told', async () => {
     b.fermer();
   }
 });
+
+// a (the central) connects to b, which advertises; both engines have read the messages.
+async function connecter(a, b, lien = 5) {
+  b.air.publier({ ...etat(NOM), connectable: true });
+  await attendre(() => a.air.voisins.length === 1);
+  a.air.transmettre(b.memoire.adresse, { type: 'connecter', lien });
+  await attendre(() => b.moteur.messages().length === 1);
+  b.air.transmettre(a.memoire.adresse, { type: 'accepter', lien });
+  await attendre(() => a.moteur.messages().length === 1);
+}
+const connectees = ({ air }) => air.voisins.map((v) => [v.nom, v.connectee]);
+
+test('a connection: said on both sides, even for a central, which never advertises', async () => {
+  const { cartes, fermer } = deuxCartes();
+  const [a, b] = cartes;
+  try {
+    await connecter(a, b);
+    assert.deepEqual(connectees(a), [['Alice', true]]);
+    assert.deepEqual(connectees(b), [[nomParDefaut(hexDe(a.memoire.adresse)), true]]);
+    a.air.transmettre(b.memoire.adresse, { type: 'rompre', lien: 5, a: 0x13 });
+    await attendre(() => b.moteur.messages().length === 1);
+    assert.deepEqual(connectees(a), [['Alice', false]]);
+    assert.deepEqual(connectees(b), []);
+  } finally {
+    fermer();
+  }
+});
+
+test('a connection is between two boards: the messages reach only one', async () => {
+  const { cartes, fermer } = deuxCartes();
+  const [a, b] = cartes;
+  const nom = `air-test-${numero - 1}`;
+  const memoire = creerMemoire();
+  const troisieme = creerAir({ memoire, canal: new BroadcastChannel(nom) });
+  try {
+    await connecter(a, b);
+    await attendre(() => troisieme.voisins.length === 1);
+    assert.equal(troisieme.voisins[0].connectee, false);
+    assert.deepEqual(coteMoteur(memoire.tampon).messages(), []);
+  } finally {
+    troisieme.fermer();
+    fermer();
+  }
+});
+
+test('a connect given up is not a connection, whatever comes later', async () => {
+  const { cartes, fermer } = deuxCartes();
+  const [a, b] = cartes;
+  try {
+    b.air.publier(etat(NOM));
+    await attendre(() => a.air.voisins.length === 1);
+    a.air.transmettre(b.memoire.adresse, { type: 'connecter', lien: 5 });
+    a.air.transmettre(b.memoire.adresse, { type: 'rompre', lien: 5, a: 0x3e });
+    b.air.transmettre(a.memoire.adresse, { type: 'accepter', lien: 5 });
+    await attendre(() => a.moteur.messages().length === 1);
+    assert.deepEqual(connectees(a), [['Alice', false]]);
+  } finally {
+    fermer();
+  }
+});
+
+for (const [quoi, finir, raison] of [
+  ['whose program ends', ({ air }) => air.arreter(), 0x13],
+  ['whose tab closes', ({ air }) => air.fermer(), 0x08],
+]) {
+  test(`a board ${quoi} is disconnected for the other one`, async () => {
+    for (const parLeCentral of [true, false]) {
+      const { cartes, fermer } = deuxCartes();
+      const [a, b] = cartes;
+      try {
+        await connecter(a, b);
+        const [fini, autre] = parLeCentral ? [a, b] : [b, a];
+        finir(fini);
+        let recus = [];
+        await attendre(() => (recus = autre.moteur.messages()).length > 0);
+        assert.equal(recus.length, 1);
+        assert.deepEqual(recus[0].adresse, fini.memoire.adresse);
+        const { type, lien, a: motif } = recus[0].message;
+        assert.deepEqual([type, lien, motif], ['rompre', 5, raison]);
+        assert.deepEqual(autre.air.voisins, []);
+      } finally {
+        fermer();
+      }
+    }
+  });
+}

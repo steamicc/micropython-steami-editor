@@ -701,7 +701,12 @@ test('the radio: what the program advertises reaches the other tabs, with their 
   });
   assert.equal(appels, 1);
   const [voisin] = b.simulateur.voisins;
-  assert.deepEqual(voisin, { adresse: voisin.adresse, nom: 'STeaMi', distance: 1 });
+  assert.deepEqual(voisin, {
+    adresse: voisin.adresse,
+    nom: 'STeaMi',
+    distance: 1,
+    connectee: false,
+  });
   assert.equal(a.simulateur.voisins.length, 0); // it does not hear itself
   // The distance of the pair, set in one tab, is the same in the other.
   b.simulateur.reglerDistance(voisin.adresse, 0.5);
@@ -714,6 +719,35 @@ test('the radio: what the program advertises reaches the other tabs, with their 
   assert.equal(a.simulateur.radio, false);
   b.simulateur.fermerAir();
   b.simulateur.fermerAir();
+});
+
+test('the radio: the messages of a connection go to the other tab, which shows it', () => {
+  const ouvrirCanal = canaux();
+  const a = banc({ ouvrirCanal });
+  const b = banc({ ouvrirCanal });
+  const moteurs = [a, b].map((x) => x.demarrer().moteur);
+  for (const moteur of moteurs) moteur.demarrer();
+  const [adresseA, adresseB] = moteurs.map((moteur) => moteur.adresse());
+  a.worker.envoyer('lien', { a: adresseB, message: { type: 'connecter', lien: 7 } });
+  assert.deepEqual(
+    moteurs[1].messages().map(({ adresse, message }) => [adresse, message.type, message.lien]),
+    [[adresseA, 'connecter', 7]],
+  );
+  assert.deepEqual(b.simulateur.voisins, []);
+  b.worker.envoyer('lien', { a: adresseA, message: { type: 'accepter', lien: 7 } });
+  assert.equal(moteurs[0].messages()[0].message.type, 'accepter');
+  for (const x of [a, b]) {
+    assert.deepEqual(
+      x.simulateur.voisins.map((v) => v.connectee),
+      [true],
+    );
+  }
+  // The pupil stops the program of a: the engine of b hears that the connection is over.
+  a.simulateur.arreter();
+  assert.deepEqual(a.simulateur.voisins, []);
+  assert.deepEqual(b.simulateur.voisins, []);
+  const [{ message }] = moteurs[1].messages();
+  assert.deepEqual([message.type, message.lien], ['rompre', 7]);
 });
 
 test('without a channel, the radio is alone', () => {

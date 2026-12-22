@@ -3,7 +3,8 @@
 // creerMemoire(), stockage: the tampon of its stockage; base: the absolute URL of the folder simulateur/ of the site.
 // Sent: pret, or echec { message } when the engine cannot be loaded; then
 // sortie { texte }, which the page acknowledges, annonce { etat }, what the radio advertises
-// from now on (air.mjs), and fin { raison }, 'normale' or 'erreur'.
+// from now on (air.mjs), lien { a, message }, a message of a connection for the board a
+// (liaison.mjs), place, when the queue of those that come has room again, and fin { raison }, 'normale' or 'erreur'.
 import { confiner } from './confinement.mjs';
 import { coteMoteur } from './memoire.mjs';
 import { creerMoteur } from './moteur.mjs';
@@ -32,6 +33,8 @@ async function preparer({ tampon, stockage, base }) {
       charger: () => charger(base),
       sortie: (texte) => envoyer('sortie', { texte }),
       annoncer: (etat) => envoyer('annonce', { etat }),
+      transmettre: (a, message) => envoyer('lien', { a, message }),
+      reclamer: () => envoyer('place'),
     });
     confiner();
     envoyer('pret');

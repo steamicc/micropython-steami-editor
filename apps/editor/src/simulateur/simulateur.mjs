@@ -235,6 +235,12 @@ export function creerSimulateur({
       case 'annonce':
         air?.publier(message.etat);
         break;
+      case 'lien':
+        air?.transmettre(message.a, message.message);
+        break;
+      case 'place':
+        memoire.deposerTout();
+        break;
       case 'sortie':
         recus.push(message.texte);
         demanderImage();
@@ -373,8 +379,8 @@ export function creerSimulateur({
     get radio() {
       return memoire?.radio ?? false;
     },
-    // The other tabs whose board advertises: [{ adresse, nom, distance }] (air.mjs). The
-    // same array as long as nothing changed.
+    // The other tabs whose board advertises, or is connected to this one: [{ adresse, nom,
+    // distance, connectee }] (air.mjs). The same array as long as nothing changed.
     get voisins() {
       return air?.voisins ?? [];
     },
