@@ -593,16 +593,19 @@ test('Windows line endings: the reader keeps the lines, also once it writes', as
   await expect.poll(() => lignes(seconde)).toEqual([...attendues.slice(0, 3), 'd = 4']);
 });
 
-test('a project changed during a check: nothing on the new one', async ({ page }) => {
+test('a project changed during a check: nothing on the new one, and the same checker', async ({
+  page,
+}) => {
   const erreurs = [];
   page.on('pageerror', (e) => erreurs.push(String(e)));
   await ralentir(page);
   await page.addInitScript(() => {
-    window.__finis = 0;
-    const finir = Worker.prototype.terminate;
-    Worker.prototype.terminate = function () {
-      window.__finis += 1;
-      finir.call(this);
+    // The checkers made: the worker of the simulator also gets a tampon.
+    window.__verificateurs = 0;
+    const poster = Worker.prototype.postMessage;
+    Worker.prototype.postMessage = function (m, ...reste) {
+      if (m?.type === 'preparer' && !m.tampon) window.__verificateurs += 1;
+      return poster.call(this, m, ...reste);
     };
   });
   await ouvrir(page, 'x = 1\n');
@@ -619,8 +622,10 @@ test('a project changed during a check: nothing on the new one', async ({ page }
     await page.waitForTimeout(250);
   }
   await expect(annonce(page)).toHaveText('');
-  // The checker of the project left does not stay behind.
-  expect(await page.evaluate(() => window.__finis)).toBe(1);
+  // The same checker serves the new project: its engine is not loaded again.
+  await remplir(page, PARENTHESE);
+  await montree(page, 2, '(');
+  expect(await page.evaluate(() => window.__verificateurs)).toBe(1);
   expect(erreurs).toEqual([]);
 });
 

@@ -364,7 +364,6 @@ export function Editeur({
   }, [verificateur]);
 
   // Without the network nothing is checked and nothing is said: another try when it is back.
-  // The view is destroyed by an effect above, so before the checker: nothing asks it again.
   useEffect(() => {
     if (!verifiee) return;
     let charge = null;
@@ -397,7 +396,6 @@ export function Editeur({
     return () => {
       fini = true;
       window.removeEventListener('online', surRetour);
-      charge?.arreter();
     };
   }, [verifiee]);
 
