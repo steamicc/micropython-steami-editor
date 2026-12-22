@@ -12,9 +12,8 @@ export const ID_EXEMPLE = /^[a-z0-9]+(?:-[a-z0-9]+)*\/[a-z0-9]+(?:-[a-z0-9]+)*$/
 // hours, and may read the index of a later deployment: increase it when the code
 // already published could not use the new index. A new field, group or reason in
 // `essai` needs no other format. 2: a Jacdac example has no `essai` any more, the
-// page must install its library.
-export const FORMAT_INDEX = 2;
-export const CLE_DEBUT = 'debut';
+// page must install its library. 3: the groups are in entries, and there are variants.
+export const FORMAT_INDEX = 3;
 const PARAMETRE = 'exemple';
 
 export class ErreurExemple extends Error {
@@ -54,21 +53,23 @@ const entreeValide = (e, cles) =>
   e.lien.url.startsWith('https://') &&
   siPresent(e.revisions, (r) => estListe(r, estRempli)) &&
   siPresent(e.confirmation, estTexte) &&
-  siPresent(e.essai, estTexte);
+  siPresent(e.essai, estTexte) &&
+  siPresent(e.aAjouter, estRempli) &&
+  Array.isArray(e.composants) &&
+  e.composants.every(estTexte);
 
 // The index can be shown by this code, which the build checks too.
 export function indexValide(d) {
   if (d?.format !== FORMAT_INDEX) return false;
-  if (!estListe(d.groupes, (g) => estTexte(g?.cle) && CLE_GROUPE.test(g.cle) && estRempli(g.nom))) {
-    return false;
-  }
+  const nommes = (l) =>
+    estListe(l, (g) => estTexte(g?.cle) && CLE_GROUPE.test(g.cle) && estRempli(g.nom));
+  if (!nommes(d.entrees) || !nommes(d.groupes) || !nommes(d.composants)) return false;
+  const entrees = new Set(d.entrees.map((e) => e.cle));
+  if (!d.groupes.every((g) => entrees.has(g.entree))) return false;
   const cles = new Set(d.groupes.map((g) => g.cle));
-  return (
-    Array.isArray(d.debut) &&
-    d.debut.every(estTexte) &&
-    Array.isArray(d.exemples) &&
-    d.exemples.every((e) => entreeValide(e, cles))
-  );
+  if (!Array.isArray(d.exemples) || !d.exemples.every((e) => entreeValide(e, cles))) return false;
+  const listes = new Set(d.exemples.filter((e) => !e.varianteDe).map((e) => e.id));
+  return d.exemples.every((e) => siPresent(e.varianteDe, (id) => listes.has(id)));
 }
 
 const exempleValide = (d, id) =>
@@ -84,28 +85,46 @@ export function normaliser(texte) {
     .toLowerCase();
 }
 
-// [{ cle, nom, exemples }]. An empty search gives the starting section, then
-// every group; otherwise the examples holding every word (accents and case
-// ignored) in their title, description, hardware, id or group name. Empty
-// groups are left out, the starting section too when searching.
-export function chercher(index, texte) {
+export const SANS_FILTRE = Object.freeze({ composant: null, sansAjout: false });
+
+// Something is asked for: the list only holds what was found, and shows it.
+export const enRecherche = (texte, { composant, sansAjout } = SANS_FILTRE) =>
+  texte.trim() !== '' || composant !== null || sansAjout;
+
+// [{ cle, nom, groupes: [{ cle, nom, exemples }] }], in the order of the index; what is empty
+// is left out. A search keeps the examples holding every word (accents and case ignored) in
+// their title, description, hardware, id, or in the name of their group; a filter, those
+// that use the component of this key, or that need nothing besides the board. The variants
+// only come with the words of a search.
+export function chercher(index, texte, filtres = SANS_FILTRE) {
   const mots = normaliser(texte).split(/\s+/).filter(Boolean);
-  const exemples = index.exemples;
-  const sortie = [];
-  if (mots.length === 0) {
-    const parId = new Map(exemples.map((e) => [e.id, e]));
-    const debut = index.debut.map((id) => parId.get(id)).filter(Boolean);
-    if (debut.length) sortie.push({ cle: CLE_DEBUT, nom: TEXTES.exemplesDebut, exemples: debut });
-  }
-  for (const groupe of index.groupes) {
-    const siens = exemples.filter((e) => {
-      if (e.groupe !== groupe.cle) return false;
-      const meule = normaliser([e.titre, e.description, e.materiel, e.id, groupe.nom].join('\n'));
-      return mots.every((m) => meule.includes(m));
-    });
-    if (siens.length) sortie.push({ cle: groupe.cle, nom: groupe.nom, exemples: siens });
-  }
-  return sortie;
+  const { composant, sansAjout } = filtres;
+  const garder = (groupe) => (e) => {
+    if (e.groupe !== groupe.cle || (e.varianteDe && mots.length === 0)) return false;
+    if ((composant && !e.composants.includes(composant)) || (sansAjout && e.aAjouter)) return false;
+    const meule = normaliser([e.titre, e.description, e.materiel, e.id, groupe.nom].join('\n'));
+    return mots.every((m) => meule.includes(m));
+  };
+  return index.entrees
+    .map(({ cle, nom }) => ({
+      cle,
+      nom,
+      groupes: index.groupes
+        .filter((g) => g.entree === cle)
+        .map((g) => ({ cle: g.cle, nom: g.nom, exemples: index.exemples.filter(garder(g)) }))
+        .filter((g) => g.exemples.length > 0),
+    }))
+    .filter((e) => e.groupes.length > 0);
+}
+
+// The examples close to this one: { principal, variantes }. principal: the one of the lists,
+// when this one is a variant, or null; variantes: the others of the same one.
+export function versions(index, exemple) {
+  const principal = exemple.varianteDe ?? exemple.id;
+  return {
+    principal: exemple.varianteDe ? index.exemples.find((e) => e.id === principal) : null,
+    variantes: index.exemples.filter((e) => e.varianteDe === principal && e.id !== exemple.id),
+  };
 }
 
 // Loads the index and the examples under `base` (the address of the exemples

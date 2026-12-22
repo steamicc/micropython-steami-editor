@@ -2,7 +2,8 @@
 // steamicc/micropython-steami-sample pinned in epinglage/exemples.json, and puts
 // it in public/exemples/ (not versioned, .gitignore):
 // - index.json: what the list and the preview show (title, description, hardware,
-//   group, link to the wiki), without the code;
+//   group, link to the wiki), without the code, in the order of the file classement.json of
+//   the release;
 // - <page>/<example>.json: { id, fichiers: [{ nom, contenu }] }, main.py first,
 //   read when an example is opened;
 // - marque.json: what the folder was built from (see preparerExemples).
@@ -36,63 +37,65 @@ export function urlExemples(version) {
   return `${URL_RELEASES}/${version}/steami-micropython-exemples-${version}.zip`;
 }
 
-// --- Groups ------------------------------------------------------------------
+// --- Components ----------------------------------------------------------------
 
-// "Pour commencer" is a selection (DEBUT), not a group.
-export const GROUPES = [
-  { cle: 'bases', nom: 'Bases de Python' },
-  { cle: 'io', nom: 'LED, boutons et son' },
-  { cle: 'ecran', nom: 'Écran' },
-  { cle: 'capteurs', nom: 'Capteurs' },
-  { cle: 'projets', nom: 'Petits projets' },
-  { cle: 'activites', nom: 'Activités et jeux' },
-  { cle: 'radio', nom: 'Radio et Bluetooth' },
-  { cle: 'jacdac', nom: 'Modules Jacdac' },
-  { cle: 'robot', nom: 'Servomoteur et robot' },
-  { cle: 'inovmicro', nom: 'Fiches I-Novmicro' },
-  { cle: 'cyber', nom: 'Kit cybersécurité' },
-  { cle: 'stockage', nom: 'Fichiers et réglages' },
-  { cle: 'avance', nom: 'Aller plus loin' },
+// What the list can be filtered by, in the order of the menu: a key, the name shown, then
+// what a program imports from steami, the modules that it imports, and the drivers that it
+// asks for (Steami.vl53l1x()).
+const COMPOSANTS = [
+  ['ecran', 'Écran', ['Screen'], ['steami_screen', 'gc9a01', 'ssd1327']],
+  ['led', 'LED', ['Led']],
+  ['boutons', 'Boutons', ['Buttons'], ['mcp23009e'], ['mcp23009e']],
+  ['son', 'Buzzer et microphone', ['tone', 'Microphone'], ['im34dt05'], ['imp34dt05']],
+  ['distance', 'Distance', ['Distance', 'Proximity'], ['vl53l1x'], ['vl53l1x']],
+  ['mouvement', 'Mouvement', ['Accelerometer', 'Gyroscope'], ['ism330dl'], ['ism330dl']],
+  ['boussole', 'Boussole', ['Compass', 'Magnetometer'], ['lis2mdl'], ['lis2mdl']],
+  [
+    'environnement',
+    'Température, humidité, pression',
+    ['Temperature', 'Humidity', 'Pressure'],
+    ['bme280', 'wsen_hids', 'wsen_pads'],
+    ['bme280', 'wsen_hids', 'wsen_pads'],
+  ],
+  ['lumiere', 'Lumière et gestes', ['Light', 'Color', 'Gesture'], ['apds9960'], ['apds9960']],
+  ['batterie', 'Batterie', ['Battery'], ['bq27441'], ['bq27441']],
+  ['radio', 'Radio et Bluetooth', ['Radio'], ['aioble', 'bluetooth', 'xiaomi_ble']],
+  ['broches', 'Broches et pads', ['Pad'], ['servo', 'ks4034f']],
+  ['fichiers', 'Fichier du disque USB', ['UsbFile'], ['daplink_flash']],
+  ['jacdac', 'Modules Jacdac', [], ['jacdac']],
 ];
 
-export const DEBUT = [
-  'io/led',
-  'io/lire-boutons',
-  'io/jouer-son',
-  'ecran/premier-programme',
-  'ecran/montre',
-  'distance/mesure',
-  'mouvement/imu',
-  'environnement/meteo',
-];
+const IMPORT =
+  /^[ \t]*(?:from[ \t]+(\w+)[\w.]*[ \t]+import[ \t]+(\([^)]*\)|.*)|import[ \t]+(.*))$/gm;
+// A pin of the edge connector, or a function of machine that only serves one.
+const BROCHE = /\bPin\(\s*['"]P\d+['"]|\b(?:ADC|PWM|SPI)\(/;
 
-const DOSSIERS_ECRAN = ['ecran', 'gc9a01', 'ssd1327', 'steami-screen', 'steami-board'];
-const DOSSIERS_CAPTEURS = new Set(
-  `environnement lumiere distance mouvement boussole microphone batterie bme280 wsen-hids
-   wsen-pads apds9960 vl53l1x ism330dl lis2mdl bq27441 imp34dt05`.split(/\s+/),
-);
-const DOSSIERS_ANCIENS = ['apds9960', 'lumiere', 'wsen-hids', 'wsen-pads', 'ssd1327'];
-const AUTRES_DOSSIERS = {
-  bases: 'bases',
-  projets: 'projets',
-  inovmicro: 'inovmicro',
-  'kit-cyber': 'cyber',
-  stockage: 'stockage',
-  'daplink-flash': 'stockage',
-};
-
-// The group of an example: its folder first, then the start of its name.
-export function groupeExemple(id) {
-  const [dossier, nom] = id.split('/');
-  if (dossier === 'io' || dossier === 'mcp23009e') return 'io';
-  if (DOSSIERS_ECRAN.includes(dossier)) return 'ecran';
-  if (DOSSIERS_CAPTEURS.has(dossier)) return 'capteurs';
-  if (/^(robot-|pwm-servo)/.test(nom)) return 'robot';
-  if (dossier === 'ble' || /^(ble-|radio-|scenario-)/.test(nom)) return 'radio';
-  if (dossier === 'activites') return 'activites';
-  if (nom.startsWith('jacdac')) return 'jacdac';
-  return AUTRES_DOSSIERS[dossier] ?? 'avance';
+// The keys of COMPOSANTS that a program uses, from its imports. fichiers: [{ contenu }].
+export function composantsDe(fichiers) {
+  const modules = new Set();
+  const noms = new Set();
+  const pilotes = new Set();
+  let broches = false;
+  for (const { contenu } of fichiers) {
+    const code = contenu.replace(/^(\s*(?:#.*\n\s*)*)"""[\s\S]*?"""/, '$1');
+    for (const [, module, liste, directs] of code.matchAll(IMPORT)) {
+      for (const m of module ? [module] : directs.split(','))
+        modules.add(m.trim().split(/[ .]/)[0]);
+      if (module === 'steami') for (const n of liste.match(/\w+/g) ?? []) noms.add(n);
+    }
+    for (const [, pilote] of code.matchAll(/\bSteami\.(\w+)\(/g)) pilotes.add(pilote);
+    broches ||= BROCHE.test(code);
+  }
+  return COMPOSANTS.filter(
+    ([cle, , siens, sesModules = [], sesPilotes = []]) =>
+      siens.some((n) => noms.has(n)) ||
+      sesModules.some((m) => modules.has(m)) ||
+      sesPilotes.some((q) => pilotes.has(q)) ||
+      (cle === 'broches' && broches),
+  ).map(([cle]) => cle);
 }
+
+const DOSSIERS_ANCIENS = ['apds9960', 'lumiere', 'wsen-hids', 'wsen-pads', 'ssd1327'];
 
 // The boards of an example that is not for the V1c, or null: one revision when its
 // name says so, V1a and V1b when it uses a component that the V1c does not have.
@@ -132,7 +135,7 @@ const TITRES_PAR_ID = {
   'bme280/weather-station': 'La station météo (BME280)',
   'boussole/cap': 'Rose des vents',
   'boussole/inclinee': 'Boussole avec la carte inclinée',
-  'carte/premier-programme': 'Carte : premier programme en blocs',
+  'carte/premier-programme': 'Dire bonjour et afficher la température',
   'communication/jacdac': 'Tester le connecteur',
   'communication/jacdac-aimant': "Capteur d'aimant (Magnet Sensor)",
   'communication/jacdac-anneau': 'Anneau de LED (RGB Ring)',
@@ -230,10 +233,50 @@ function comparerVersions(a, b) {
 
 const LIEN_ACCUEIL = { url: URL_WIKI, page: 'MicroPython', site: SITE_WIKI };
 
+const CLASSEMENT = 'classement.json';
 const NOM_FICHIER = /^[A-Za-z0-9_][A-Za-z0-9_.-]*\.py$/;
 
+// Where each example goes: the file classement.json of the archive, which the CI of the sample
+// checks. Returns { entrees, groupes, places }: places maps the id of each example that the
+// lists hold, in their order, then of each variant that the archive holds, to { groupe,
+// varianteDe?, aAjouter? }.
+function lireClassement(octets, connus) {
+  if (!octets) throw new Error('classement.json is missing from the archive');
+  const places = new Map();
+  const entrees = [];
+  const groupes = [];
+  try {
+    const { entrees: lues, variantes, materiel } = JSON.parse(strFromU8(octets));
+    const placer = (id, place, principal = id) => {
+      const aAjouter = materiel[principal];
+      places.set(id, { ...place, ...(aAjouter && { aAjouter }) });
+    };
+    for (const { cle: entree, nom, rubriques } of lues) {
+      entrees.push({ cle: entree, nom });
+      for (const { cle, nom: nomGroupe, niveau, programmes } of rubriques) {
+        groupes.push({ cle, nom: nomGroupe, entree, niveau });
+        for (const id of programmes) placer(id, { groupe: cle });
+      }
+    }
+    for (const [id, principal] of Object.entries(variantes)) {
+      // The variants of arduino-steami-sample are not in this archive.
+      if (!connus.has(id)) continue;
+      placer(id, { groupe: places.get(principal).groupe, varianteDe: principal }, principal);
+    }
+  } catch (err) {
+    throw new Error(`classement.json of the archive cannot be read: ${err.message}`);
+  }
+  for (const id of places.keys()) {
+    if (!connus.has(id)) throw new Error(`${id}: in classement.json, but not in the archive`);
+  }
+  for (const id of connus) {
+    if (!places.has(id)) throw new Error(`${id}: has no place in classement.json`);
+  }
+  return { entrees, groupes, places };
+}
+
 // What the archive holds, per example: exemples, { [id]: { [file]: string } }, only
-// the .py files beside main.py, and declarees, { [id]: [library…] }, from the
+// the .py files beside main.py, declarees, { [id]: [library…] }, from the
 // package.json there, which is left out of the files. Everything outside examples/
 // is left out; a path that leaves examples/<page>/<example>/ is an error.
 function lireArchive(octets) {
@@ -244,14 +287,16 @@ function lireArchive(octets) {
         throw new Error(`unexpected path in the archive: ${f.name}`);
       }
       return (
-        f.name.startsWith('examples/') &&
-        (f.name.endsWith('.py') || segments.at(-1) === 'package.json')
+        f.name === CLASSEMENT ||
+        (f.name.startsWith('examples/') &&
+          (f.name.endsWith('.py') || segments.at(-1) === 'package.json'))
       );
     },
   });
   const exemples = {};
   const declarees = {};
-  for (const [nom, contenu] of Object.entries(fichiers)) {
+  const { [CLASSEMENT]: classement, ...reste } = fichiers;
+  for (const [nom, contenu] of Object.entries(reste)) {
     const segments = nom.split('/');
     if (segments.length !== 4) throw new Error(`unexpected path in the archive: ${nom}`);
     const id = `${segments[1]}/${segments[2]}`;
@@ -269,7 +314,7 @@ function lireArchive(octets) {
     if (segments[3] === 'main-vittascience.py') continue;
     (exemples[id] ??= {})[segments[3]] = strFromU8(contenu);
   }
-  return { exemples, declarees };
+  return { exemples, declarees, classement };
 }
 
 // The editor installs what a program imports, and the others (mpremote mip) what it
@@ -290,12 +335,13 @@ function verifierBibliotheques(id, fichiers, declarees, bibliotheques) {
 // served (public/bibliotheques/index.json). Returns { index, exemples }: exemples maps
 // each id to { id, fichiers: [{ nom, contenu }] }.
 export function construireCatalogue({ archive, pages, version, firmware, bibliotheques }) {
-  const { exemples: sources, declarees } = lireArchive(archive);
+  const { exemples: sources, declarees, classement } = lireArchive(archive);
+  const connus = new Set(Object.keys(sources).filter((id) => 'main.py' in sources[id]));
+  const { entrees, groupes, places } = lireClassement(classement, connus);
   const exemples = new Map();
   const liste = [];
-  for (const id of Object.keys(sources).sort()) {
+  for (const [id, place] of places) {
     const fichiers = sources[id];
-    if (!('main.py' in fichiers)) continue;
     const entete = lireEnTete(fichiers['main.py'], id);
     if (!entete.titre) throw new Error(`${id}: no docstring in main.py`);
     const demande = firmwareDemande(fichiers['main.py']);
@@ -316,8 +362,9 @@ export function construireCatalogue({ archive, pages, version, firmware, bibliot
     const revisions = revisionsExemple(id);
     liste.push({
       id,
-      groupe: groupeExemple(id),
+      ...place,
       ...entete,
+      composants: composantsDe(contenus),
       fichiers: noms,
       lien: { url, page, site },
       ...(revisions && { revisions }),
@@ -327,25 +374,21 @@ export function construireCatalogue({ archive, pages, version, firmware, bibliot
     exemples.set(id, { id, fichiers: contenus });
   }
 
-  for (const id of DEBUT) {
-    if (!exemples.has(id))
-      throw new Error(`${id}: example of the selection missing from the archive`);
-  }
   const titres = new Map();
-  for (const e of liste) {
+  // A variant only shows next to the example that it is close to, or in a search.
+  for (const e of liste.filter(({ varianteDe }) => !varianteDe)) {
     const cle = `${e.groupe}\n${e.titre}`;
     if (titres.has(cle)) {
       throw new Error(`${titres.get(cle)} and ${e.id} have the same title: ${e.titre}`);
     }
     titres.set(cle, e.id);
   }
-  const ordre = GROUPES.map((g) => g.cle);
-  liste.sort((a, b) => ordre.indexOf(a.groupe) - ordre.indexOf(b.groupe) || (a.id < b.id ? -1 : 1));
   const index = {
     format: FORMAT_INDEX,
     version,
-    debut: DEBUT,
-    groupes: GROUPES,
+    entrees,
+    groupes,
+    composants: COMPOSANTS.map(([cle, nom]) => ({ cle, nom })),
     exemples: liste,
   };
   if (!indexValide(index)) {

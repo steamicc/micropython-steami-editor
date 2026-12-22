@@ -11,6 +11,9 @@ import {
   ID_EXEMPLE,
   indexValide,
   retirerExemple,
+  enRecherche,
+  SANS_FILTRE,
+  versions,
 } from './catalogue.mjs';
 
 const ex = (id, groupe, titre, description = '', materiel = '') => ({
@@ -19,6 +22,7 @@ const ex = (id, groupe, titre, description = '', materiel = '') => ({
   titre,
   description,
   materiel,
+  composants: [],
   fichiers: ['main.py'],
   lien: { url: 'https://wiki.steami.cc/x', page: 'P', site: 'wiki STeaMi' },
 });
@@ -26,54 +30,116 @@ const ex = (id, groupe, titre, description = '', materiel = '') => ({
 const index = {
   format: FORMAT_INDEX,
   version: 'v1',
-  debut: ['ecran/montre', 'capteurs/meteo'],
+  entrees: [
+    { cle: 'apprendre', nom: 'Apprendre' },
+    { cle: 'explorer', nom: 'Explorer la carte' },
+    { cle: 'projet', nom: 'Réaliser un projet' },
+  ],
   groupes: [
+    { cle: 'ecran', nom: 'Écran', entree: 'explorer', niveau: 'debutant' },
+    { cle: 'premiers', nom: 'Premiers programmes', entree: 'apprendre', niveau: 'debutant' },
+    { cle: 'capteurs', nom: 'Capteurs', entree: 'explorer', niveau: 'debutant' },
+    { cle: 'vide', nom: 'Vide', entree: 'projet', niveau: 'debutant' },
+  ],
+  composants: [
     { cle: 'ecran', nom: 'Écran' },
-    { cle: 'capteurs', nom: 'Capteurs' },
-    { cle: 'vide', nom: 'Vide' },
+    { cle: 'distance', nom: 'Distance' },
   ],
   exemples: [
-    ex('capteurs/meteo', 'capteurs', 'Station météo', 'Lit la Température.', 'BME280'),
-    ex('capteurs/distance', 'capteurs', 'Mesure', 'Affiche la distance sur l’écran.'),
+    {
+      ...ex('capteurs/meteo', 'capteurs', 'Station météo', 'Lit la Température.', 'BME280'),
+      composants: ['ecran'],
+      aAjouter: 'une batterie',
+    },
+    {
+      ...ex('capteurs/distance', 'capteurs', 'Mesure', 'Affiche la distance sur l’écran.'),
+      composants: ['ecran', 'distance'],
+    },
     ex('ecran/montre', 'ecran', 'Montre'),
+    ex('io/led', 'premiers', 'Clignoter'),
+    { ...ex('io/led-bleue', 'premiers', 'La LED bleue'), varianteDe: 'io/led' },
+    { ...ex('io/led-verte', 'premiers', 'La LED verte'), varianteDe: 'io/led' },
   ],
 };
 
-test('an empty search gives the starting section first, in the order of debut', () => {
+// [[entry, [[group, [ids]]]]]
+const forme = (resultat) =>
+  resultat.map((e) => [e.cle, e.groupes.map((g) => [g.cle, g.exemples.map((x) => x.id)])]);
+
+test('an empty search gives the entries, their groups and their examples, without the variants', () => {
   const r = chercher(index, '  ');
-  assert.deepEqual(
-    r.map((g) => g.cle),
-    ['debut', 'ecran', 'capteurs'],
-  );
-  assert.equal(r[0].nom, TEXTES.exemplesDebut);
-  assert.deepEqual(
-    r[0].exemples.map((e) => e.id),
-    ['ecran/montre', 'capteurs/meteo'],
-  );
-  assert.deepEqual(
-    r[2].exemples.map((e) => e.id),
-    ['capteurs/meteo', 'capteurs/distance'],
-  );
+  assert.deepEqual(forme(r), [
+    ['apprendre', [['premiers', ['io/led']]]],
+    [
+      'explorer',
+      [
+        ['ecran', ['ecran/montre']],
+        ['capteurs', ['capteurs/meteo', 'capteurs/distance']],
+      ],
+    ],
+  ]);
+  assert.equal(r[1].nom, 'Explorer la carte');
+  assert.equal(r[1].groupes[0].nom, 'Écran');
 });
 
 test('a search ignores accents and case and looks in every field', () => {
-  assert.deepEqual(
-    chercher(index, 'TEMPERATURE')[0].exemples.map((e) => e.id),
-    ['capteurs/meteo'],
-  );
-  assert.equal(chercher(index, 'bme280').length, 1);
-  assert.equal(chercher(index, 'capteurs/dist').length, 1);
-  assert.equal(chercher(index, 'ecran')[0].cle, 'ecran');
+  const ids = (texte) => forme(chercher(index, texte)).flatMap(([, g]) => g.flatMap(([, l]) => l));
+  assert.deepEqual(ids('TEMPERATURE'), ['capteurs/meteo']);
+  assert.deepEqual(ids('bme280'), ['capteurs/meteo']);
+  assert.deepEqual(ids('capteurs/dist'), ['capteurs/distance']);
+  // The name of a group, not that of an entry.
+  assert.deepEqual(ids('ecran'), ['ecran/montre', 'capteurs/distance']);
+  assert.deepEqual(ids('explorer'), []);
 });
 
-test('every word must match, and the starting section is not repeated', () => {
-  const r = chercher(index, 'distance ecran');
-  assert.deepEqual(
-    r.map((g) => [g.cle, g.exemples.map((e) => e.id)]),
-    [['capteurs', ['capteurs/distance']]],
-  );
+test('every word must match', () => {
+  assert.deepEqual(forme(chercher(index, 'distance ecran')), [
+    ['explorer', [['capteurs', ['capteurs/distance']]]],
+  ]);
   assert.deepEqual(chercher(index, 'distance volcan'), []);
   assert.deepEqual(chercher(index, 'zzz'), []);
+});
+
+test('a search finds a variant, under its own title', () => {
+  const [{ groupes }] = chercher(index, 'led bleue');
+  assert.deepEqual(
+    groupes[0].exemples.map((e) => e.titre),
+    ['La LED bleue'],
+  );
+});
+
+test('the filters keep a component, what needs only the board, and join the search', () => {
+  const avec = (texte, filtres) => forme(chercher(index, texte, { ...SANS_FILTRE, ...filtres }));
+  assert.deepEqual(avec('', { composant: 'distance' }), [
+    ['explorer', [['capteurs', ['capteurs/distance']]]],
+  ]);
+  assert.deepEqual(avec('', { composant: 'ecran', sansAjout: true }), [
+    ['explorer', [['capteurs', ['capteurs/distance']]]],
+  ]);
+  // Still no variant: nothing was asked for by name.
+  assert.deepEqual(avec('', { sansAjout: true })[0], ['apprendre', [['premiers', ['io/led']]]]);
+  assert.deepEqual(avec('station', { sansAjout: true }), []);
+});
+
+test('something is searched for: words, a component or the box', () => {
+  assert.equal(enRecherche('  '), false);
+  assert.equal(enRecherche('  ', SANS_FILTRE), false);
+  assert.equal(enRecherche('led', SANS_FILTRE), true);
+  assert.equal(enRecherche('', { composant: 'ecran', sansAjout: false }), true);
+  assert.equal(enRecherche('', { composant: null, sansAjout: true }), true);
+});
+
+test('the versions of an example, from the one of the lists and from a variant', () => {
+  const de = (id) => {
+    const v = versions(
+      index,
+      index.exemples.find((e) => e.id === id),
+    );
+    return [v.principal?.id ?? null, v.variantes.map((e) => e.id)];
+  };
+  assert.deepEqual(de('io/led'), [null, ['io/led-bleue', 'io/led-verte']]);
+  assert.deepEqual(de('io/led-bleue'), ['io/led', ['io/led-verte']]);
+  assert.deepEqual(de('ecran/montre'), [null, []]);
 });
 
 const reponse = (corps, status = 200) => ({
@@ -158,9 +224,9 @@ test('an index of another format asks to reload the page', async () => {
   await assert.rejects(lireIndex(null), (e) => e.type === 'reseau' && !e.recharger);
 });
 
-test('a page that cannot install the libraries refuses this index, and the other way round', () => {
-  assert.equal(FORMAT_INDEX, 2);
-  assert.equal(indexValide({ ...index, format: 1 }), false);
+test('a page that does not know the entries refuses this index, and the other way round', () => {
+  assert.equal(FORMAT_INDEX, 3);
+  assert.equal(indexValide({ ...index, format: 2 }), false);
 });
 
 test('one malformed entry refuses the index, with the same message', async () => {
@@ -184,6 +250,11 @@ test('one malformed entry refuses the index, with the same message', async () =>
     { ...bonne, revisions: [] },
     { ...bonne, confirmation: {} },
     { ...bonne, essai: { taille: 1 } },
+    { ...bonne, composants: undefined },
+    { ...bonne, aAjouter: '' },
+    { ...bonne, varianteDe: 'io/inconnu' },
+    // A variant of a variant.
+    { ...bonne, varianteDe: 'io/led-bleue' },
   ];
   for (const mauvaise of mauvaises) {
     const recu = { ...index, exemples: [...index.exemples, mauvaise] };
@@ -195,8 +266,9 @@ test('one malformed entry refuses the index, with the same message', async () =>
     { groupes: [...index.groupes, null] },
     { groupes: [...index.groupes, { cle: 'a"b', nom: 'A' }] },
     { groupes: [...index.groupes, { cle: 'a' }] },
-    { debut: undefined },
-    { debut: [null] },
+    { groupes: [...index.groupes, { cle: 'a', nom: 'A', entree: 'inconnue' }] },
+    { entrees: undefined },
+    { composants: [{ cle: 'ecran' }] },
   ]) {
     await assert.rejects(
       lireIndex({ ...index, ...champs }),
@@ -214,7 +286,7 @@ test('what a later release may add is accepted: an unknown reason, a field, a gr
     essai: 'nouveau',
     niveau: 2,
   };
-  const groupes = [...index.groupes, { cle: 'nouveau', nom: 'Nouveau' }];
+  const groupes = [...index.groupes, { cle: 'nouveau', nom: 'Nouveau', entree: 'projet' }];
   assert.equal(indexValide({ ...index, groupes, exemples: [entree] }), true);
 });
 

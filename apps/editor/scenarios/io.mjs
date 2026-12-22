@@ -1,5 +1,10 @@
 // Scenarios of the io examples: what a pupil does on the board, and what must be seen.
 export default {
+  'io/melodie': [
+    { texte: 'A : joyeuse, B : triste, MENU : épique' },
+    { appuyer: 'B' },
+    { texte: 'Mélodie triste' },
+  ],
   'io/appuis-boucle-lente': [
     { texte: 'Taper plusieurs fois' },
     { appuyer: 'A' },

@@ -5,9 +5,8 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { strToU8, zipSync } from 'fflate';
 import {
-  GROUPES,
+  composantsDe,
   construireCatalogue,
-  groupeExemple,
   lireEnTete,
   preparerExemples,
   urlExemples,
@@ -18,7 +17,8 @@ import { empreinte, empreinteScript, lireEpinglage } from './telecharger-firmwar
 const ACCUEIL = 'https://wiki.steami.cc/docs/software/micropython';
 const LIEN = { url: `${ACCUEIL}/io/leds#led`, page: 'LED', site: 'wiki STeaMi' };
 
-const DEBUT = [
+// The examples of every archive here, in the order of their classification.
+const BASE = [
   'io/led',
   'io/lire-boutons',
   'io/jouer-son',
@@ -29,24 +29,55 @@ const DEBUT = [
   'environnement/meteo',
 ];
 
+// premiers: the ids of the first group; autres: those of the second one.
+const classement = ({ premiers = BASE, autres = [], variantes = {}, materiel = {} } = {}) => ({
+  entrees: [
+    {
+      cle: 'apprendre',
+      nom: 'Apprendre',
+      rubriques: [
+        { cle: 'premiers', nom: 'Premiers programmes', niveau: 'debutant', programmes: premiers },
+      ],
+    },
+    {
+      cle: 'explorer',
+      nom: 'Explorer la carte',
+      rubriques: [
+        { cle: 'broches', nom: 'Broches et bus', niveau: 'intermediaire', programmes: autres },
+      ],
+    },
+  ],
+  variantes,
+  arduino: { 'io/boutons': 'broches' },
+  materiel,
+});
+
 const programme = (titre, corps = '') =>
   `"""${titre}\n\n${corps}\n\nFirmware STeaMi MicroPython v0.63.3 ou plus récent.\n"""\n\nprint(1)\n`;
 
-// An archive as the release builds it: examples/<page>/<example>/<file>.
-function archive(fichiers) {
+// An archive as the release builds it: examples/<page>/<example>/<file>, and where they go.
+function archive(fichiers, ordre = classement()) {
   return zipSync({
     SHA256SUMS: strToU8('x'),
     'interfaces.json': strToU8('{}'),
+    ...(ordre && { 'classement.json': strToU8(JSON.stringify(ordre)) }),
     ...Object.fromEntries(Object.entries(fichiers).map(([nom, texte]) => [nom, strToU8(texte)])),
   });
 }
 
-// The eight examples of the selection, plus what each test adds.
-function avecDebut(autres = {}) {
-  const base = Object.fromEntries(
-    DEBUT.map((id) => [`examples/${id}/main.py`, programme(`Titre : ${id}.`)]),
-  );
-  return archive({ ...base, ...autres });
+const deBase = () =>
+  Object.fromEntries(BASE.map((id) => [`examples/${id}/main.py`, programme(`Titre : ${id}.`)]));
+const idsDe = (fichiers) => [
+  ...new Set(
+    Object.keys(fichiers)
+      .map((nom) => /^examples\/([^/]+\/[^/]+)\/main\.py$/.exec(nom)?.[1])
+      .filter(Boolean),
+  ),
+];
+
+// The eight examples of the base, plus what each test adds, in the second group.
+function avecBase(autres = {}, ordre = {}) {
+  return archive({ ...deBase(), ...autres }, classement({ autres: idsDe(autres), ...ordre }));
 }
 
 const FIRMWARE = { version: 'v0.75.0', sha256: 'a'.repeat(64) };
@@ -187,59 +218,90 @@ test('a program without a docstring has no title', () => {
   assert.equal(lireEnTete('print(1)\n', 'io/x').titre, '');
 });
 
-test('the group of an example comes from its folder, then from its name', () => {
-  const attendus = {
-    'io/led': 'io',
-    'mcp23009e/simon': 'io',
-    'ecran/montre': 'ecran',
-    'gc9a01/cube-3d': 'ecran',
-    'distance/mesure': 'capteurs',
-    'bq27441/tamagotchi': 'capteurs',
-    'activites/snake': 'activites',
-    'activites/ble-beacon': 'radio',
-    'activites/scenario-1-relay': 'radio',
-    'ble/reference-xiaomi': 'radio',
-    'communication/radio-texte': 'radio',
-    'communication/jacdac-aimant': 'jacdac',
-    'communication/jacdac': 'jacdac',
-    'communication/i2c-interne': 'avance',
-    'activites/robot-ks4034f-simple': 'robot',
-    'activites/pwm-servo-sweep': 'robot',
-    'inovmicro/i01-led': 'inovmicro',
-    'kit-cyber/ch03-premier-programme': 'cyber',
-    'daplink-flash/sensor-log': 'stockage',
-    'avance/timer': 'avance',
-    'bases/listes': 'bases',
-    'projets/lucioles': 'projets',
-  };
-  for (const [id, groupe] of Object.entries(attendus)) assert.equal(groupeExemple(id), groupe, id);
-});
-
-test('the groups are in the order of the catalogue', () => {
+test('the entries, the groups and the examples are in the order of the classification', () => {
+  const { index } = construire(
+    avecBase(
+      { 'examples/io/a/main.py': programme('IO : a.'), 'examples/io/b/main.py': programme('B.') },
+      { premiers: [...BASE].reverse(), autres: ['io/b', 'io/a'] },
+    ),
+  );
+  assert.deepEqual(index.entrees, [
+    { cle: 'apprendre', nom: 'Apprendre' },
+    { cle: 'explorer', nom: 'Explorer la carte' },
+  ]);
+  assert.deepEqual(index.groupes, [
+    { cle: 'premiers', nom: 'Premiers programmes', entree: 'apprendre', niveau: 'debutant' },
+    { cle: 'broches', nom: 'Broches et bus', entree: 'explorer', niveau: 'intermediaire' },
+  ]);
   assert.deepEqual(
-    GROUPES.map((g) => g.cle),
+    index.exemples.map((e) => [e.id, e.groupe]),
     [
-      'bases',
-      'io',
-      'ecran',
-      'capteurs',
-      'projets',
-      'activites',
-      'radio',
-      'jacdac',
-      'robot',
-      'inovmicro',
-      'cyber',
-      'stockage',
-      'avance',
+      ...[...BASE].reverse().map((id) => [id, 'premiers']),
+      ['io/b', 'broches'],
+      ['io/a', 'broches'],
     ],
   );
-  assert.ok(GROUPES.every((g) => g.nom));
+});
+
+test('a variant follows the examples, in the group of the one that it is close to', () => {
+  const { index, exemples } = construire(
+    avecBase(
+      { 'examples/io/clignoter/main.py': programme('Titre : io/led.') },
+      {
+        autres: [],
+        // The second one is a sketch of arduino-steami-sample: the archive does not have it.
+        variantes: { 'io/clignoter': 'io/led', 'io/led-radio': 'io/led' },
+        materiel: { 'io/led': 'une LED et une résistance' },
+      },
+    ),
+  );
+  const { id, groupe, varianteDe, aAjouter } = index.exemples.at(-1);
+  assert.deepEqual(
+    { id, groupe, varianteDe, aAjouter },
+    {
+      id: 'io/clignoter',
+      groupe: 'premiers',
+      varianteDe: 'io/led',
+      aAjouter: 'une LED et une résistance',
+    },
+  );
+  assert.equal(index.exemples[0].aAjouter, 'une LED et une résistance');
+  assert.equal('varianteDe' in index.exemples[0], false);
+  assert.equal('aAjouter' in index.exemples[1], false);
+  assert.ok(exemples.has('io/clignoter'));
+  assert.equal(index.exemples.length, BASE.length + 1);
+});
+
+test('an archive without its classification, or with a broken one, is an error', () => {
+  assert.throws(
+    () => construire(archive(deBase(), null)),
+    /classement\.json is missing from the archive/,
+  );
+  assert.throws(() => construire(archive(deBase(), { entrees: 1 })), /classement\.json/);
+});
+
+test('an example that is not classified is an error that names it, and so is a missing one', () => {
+  assert.throws(
+    () => construire(avecBase({ 'examples/io/neuf/main.py': programme('A : b.') }, { autres: [] })),
+    /io\/neuf.*classement\.json/,
+  );
+  assert.throws(() => construire(avecBase({}, { autres: ['io/parti'] })), /io\/parti.*archive/);
+});
+
+test('the components come from the imports of the program', () => {
+  const de = (texte) => composantsDe([{ nom: 'main.py', contenu: texte }]);
+  assert.deepEqual(de('from steami import Screen, tone\n'), ['ecran', 'son']);
+  assert.deepEqual(de('from steami import (\n    Distance,\n    Led,\n)\n'), ['led', 'distance']);
+  assert.deepEqual(de('from steami import Steami\n\nSteami.vl53l1x().read()\n'), ['distance']);
+  assert.deepEqual(de('import aioble\n'), ['radio']);
+  assert.deepEqual(de('from machine import ADC, Pin\n\nADC(Pin("P2"))\n'), ['broches']);
+  assert.deepEqual(de('from machine import Pin\n\nPin("LED_RED")\n'), []);
+  assert.deepEqual(de('print("from steami import Led")\n'), []);
 });
 
 test('the catalogue lists the examples, their modules and their link', () => {
   const { index, exemples } = construire(
-    avecDebut({
+    avecBase({
       'examples/io/leds-boutons/main.py': programme(
         'Activité « LED et boutons » : A allume.',
         'Appuyer.',
@@ -256,10 +318,11 @@ test('the catalogue lists the examples, their modules and their link', () => {
   const e = index.exemples.find((x) => x.id === 'io/leds-boutons');
   assert.deepEqual(e, {
     id: 'io/leds-boutons',
-    groupe: 'io',
+    groupe: 'broches',
     titre: 'LED et boutons',
     description: 'Appuyer.',
     materiel: '',
+    composants: [],
     fichiers: ['main.py', 'aide.py', 'zz.py'],
     lien: LIEN,
     confirmation: 'Débrancher',
@@ -271,13 +334,11 @@ test('the catalogue lists the examples, their modules and their link', () => {
   );
   assert.equal(exemples.get('io/leds-boutons').fichiers[1].contenu, 'x = 1\n');
   assert.equal(exemples.get('io/leds-boutons').id, 'io/leds-boutons');
-  assert.deepEqual(index.debut, DEBUT);
-  assert.equal(index.exemples.length, DEBUT.length + 1);
-  assert.deepEqual(index.groupes, GROUPES);
+  assert.equal(index.exemples.length, BASE.length + 1);
 });
 
 test('an example with no entry in the pages gets the home page of the wiki', () => {
-  const { index } = construire(avecDebut());
+  const { index } = construire(avecBase());
   assert.deepEqual(index.exemples[0].lien, {
     url: ACCUEIL,
     page: 'MicroPython',
@@ -288,7 +349,7 @@ test('an example with no entry in the pages gets the home page of the wiki', () 
 
 test('an index that the editor would refuse is an error', () => {
   assert.throws(
-    () => construire(avecDebut(), { 'io/led': { ...LIEN, url: 'ftp://wiki' } }),
+    () => construire(avecBase(), { 'io/led': { ...LIEN, url: 'ftp://wiki' } }),
     /the editor would refuse/,
   );
 });
@@ -306,7 +367,7 @@ test('examples written for the older boards are marked', () => {
     'bme280/weather-station',
   ];
   const { index } = construire(
-    avecDebut(
+    avecBase(
       Object.fromEntries(
         ids.map((id, i) => [`examples/${id}/main.py`, programme(`A : titre ${i}.`)]),
       ),
@@ -334,7 +395,7 @@ test('a path outside examples/, a malformed id or a malformed file name is an er
     'examples/io/a/Boot.py': /boot\.py is not allowed.*io\/a/,
   };
   for (const [nom, message] of Object.entries(cas)) {
-    assert.throws(() => construire(avecDebut({ [nom]: programme('A : b.') })), message, nom);
+    assert.throws(() => construire(avecBase({ [nom]: programme('A : b.') })), message, nom);
   }
 });
 
@@ -342,7 +403,7 @@ const PAQUET = '{ "deps": [["github:steamicc/micropython-steami-lib/lib/jacdac",
 
 test('an example that declares a served library is listed, without its package.json', () => {
   const { index, exemples } = construire(
-    avecDebut({
+    avecBase({
       'examples/io/module/main.py': `${programme('IO : module.')}import jacdac_slider\n`,
       'examples/io/module/package.json': PAQUET,
     }),
@@ -359,7 +420,7 @@ test('an example that declares a served library is listed, without its package.j
 test('the libraries declared are those that the program imports, or the build fails', () => {
   const avec = (main, autres = {}) =>
     construire(
-      avecDebut({
+      avecBase({
         'examples/io/module/main.py': `${programme('IO : module.')}${main}`,
         ...autres,
       }),
@@ -384,7 +445,7 @@ test('another package.json, or one out of an example, is an error', () => {
     assert.throws(
       () =>
         construire(
-          avecDebut({ 'examples/io/module/main.py': programme('IO : module.'), [nom]: texte }),
+          avecBase({ 'examples/io/module/main.py': programme('IO : module.'), [nom]: texte }),
         ),
       (e) => message.test(e.message),
       `${nom} ${texte}`,
@@ -392,14 +453,9 @@ test('another package.json, or one out of an example, is an error', () => {
   }
 });
 
-test('an example of the selection missing from the archive is an error', () => {
-  const sans = zipSync({ 'examples/io/led/main.py': strToU8(programme('IO : a.')) });
-  assert.throws(() => construire(sans), /io\/lire-boutons/);
-});
-
 test('an example without a docstring is an error that names it', () => {
   assert.throws(
-    () => construire(avecDebut({ 'examples/io/vide/main.py': 'print(1)\n' })),
+    () => construire(avecBase({ 'examples/io/vide/main.py': 'print(1)\n' })),
     /io\/vide.*docstring/,
   );
 });
@@ -407,7 +463,7 @@ test('an example without a docstring is an error that names it', () => {
 test('an example that needs a firmware newer than the pinned one is an error that names it', () => {
   const avec = (firmware) =>
     construire(
-      avecDebut({
+      avecBase({
         'examples/io/neuf/main.py': `"""IO : neuf.\n\nFirmware STeaMi\nMicroPython ${firmware} ou plus récent.\n"""\n`,
       }),
     );
@@ -425,7 +481,7 @@ test('two examples of a group with the same title are an error', () => {
   assert.throws(
     () =>
       construire(
-        avecDebut({
+        avecBase({
           'examples/io/a/main.py': programme('IO : pareil.'),
           'examples/io/b/main.py': programme('IO : pareil.'),
         }),
@@ -447,7 +503,7 @@ test('the pinned file of the repository is valid', async () => {
 
 // --- preparerExemples ---------------------------------------------------------
 
-const ZIP = avecDebut();
+const ZIP = avecBase();
 const EPINGLAGE = { version: 'v1.38.0', sha256: empreinte(ZIP) };
 
 const reponse = (contenu, status = 200) => ({

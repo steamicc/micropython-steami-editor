@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { creerChargeur } from './catalogue.mjs';
-import { GROUPES_DEFAUT, ouvrirGroupe, toutRouvrir } from './groupes.mjs';
+import { creerChargeur, SANS_FILTRE, versions } from './catalogue.mjs';
+import { AUCUN_GROUPE, groupesDefaut, ouvrirGroupe, toutRouvrir } from './groupes.mjs';
 
 // One for the page: the index loaded is kept when #preparer unmounts the editor.
 const chargeur = creerChargeur({ base: `${import.meta.env.BASE_URL}exemples/` });
@@ -13,7 +13,9 @@ export function useExemples(visible, demande = null) {
   const [index, setIndex] = useState(null);
   const [erreur, setErreur] = useState(null);
   const [recherche, setRecherche] = useState('');
-  const [ouverts, setOuverts] = useState(GROUPES_DEFAUT);
+  const [filtres, setFiltres] = useState(SANS_FILTRE);
+  // null until the index says which group is the first one.
+  const [ouverts, setOuverts] = useState(null);
   const [choisi, setChoisi] = useState(demande?.id ?? null); // the id of an example
   // The example of the address, until its group is open, then until the list shows it.
   const [aOuvrir, setAOuvrir] = useState(choisi);
@@ -37,14 +39,16 @@ export function useExemples(visible, demande = null) {
 
   // The entry of the index for the example chosen: what the preview shows.
   const exemple = (choisi !== null && index?.exemples.find((e) => e.id === choisi)) || null;
+  if (index && !ouverts) setOuverts(groupesDefaut(index));
+  const groupe = exemple && index.groupes.find((g) => g.cle === exemple.groupe);
   // An address kept from before the example changed its name.
   if (index && choisi !== null && !exemple) {
     setChoisi(null);
     setIntrouvable(true);
   }
-  if (exemple && aOuvrir !== null) {
+  if (exemple && ouverts && aOuvrir !== null) {
     setAOuvrir(null);
-    if (aOuvrir === exemple.id) setOuverts(ouvrirGroupe(ouverts, exemple.groupe));
+    if (aOuvrir === exemple.id) setOuverts(ouvrirGroupe(ouverts, groupe));
   }
 
   // Another example chosen meanwhile: what comes for the first one is left out.
@@ -71,9 +75,14 @@ export function useExemples(visible, demande = null) {
       recherche,
       onRecherche(texte) {
         setRecherche(texte);
-        setOuverts(toutRouvrir);
+        setOuverts((o) => o && toutRouvrir(o));
       },
-      ouverts,
+      filtres,
+      onFiltres(partie) {
+        setFiltres({ ...filtres, ...partie });
+        setOuverts((o) => o && toutRouvrir(o));
+      },
+      ouverts: ouverts ?? AUCUN_GROUPE,
       onOuverts: setOuverts,
       onChoisir(id) {
         setChoisi(id);
@@ -87,7 +96,8 @@ export function useExemples(visible, demande = null) {
     // For Apercu, null when no example is shown. fichiers: null while they load.
     apercu: exemple && {
       exemple,
-      groupe: index.groupes.find((g) => g.cle === exemple.groupe)?.nom,
+      groupe: groupe.nom,
+      ...versions(index, exemple),
       fichiers: sien?.fichiers ?? null,
       erreur: sien?.erreur ?? null,
       onReessayer: () => setLu(null),

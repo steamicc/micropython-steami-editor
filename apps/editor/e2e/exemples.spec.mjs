@@ -4,7 +4,7 @@ import { expect, test } from '@playwright/test';
 import { repondrePendantSaisie } from './navigateurs.mjs';
 import { LARGEUR_GAUCHE } from '../src/disposition/places.mjs';
 import { CLE_PREFERENCES } from '../src/disposition/preferences.mjs';
-import { CLE_DEBUT, chercher, FORMAT_INDEX } from '../src/exemples/catalogue.mjs';
+import { chercher, FORMAT_INDEX } from '../src/exemples/catalogue.mjs';
 import { TEXTES } from '../src/textes/fr.mjs';
 
 const ADRESSE_INDEX = '**/exemples/index.json';
@@ -15,6 +15,10 @@ const bilan = (page) => volet(page).getByRole('status');
 // A group by its key: its button, and the list under it.
 const groupe = (page, cle) => volet(page).locator(`[data-groupe="${cle}"]`);
 const entete = (page, cle) => groupe(page, cle).locator('[aria-expanded]');
+// An entry by its key: its button.
+const entree = (page, cle) =>
+  volet(page).locator(`[data-entree="${cle}"] .exemples-entree[aria-expanded]`);
+const groupesDe = (resultat) => resultat.flatMap((e) => e.groupes);
 const exemples = (page, cle) => groupe(page, cle).getByRole('listitem').getByRole('button');
 
 let index;
@@ -33,9 +37,12 @@ async function ouvrir(page) {
   await onglet(page, TEXTES.ongletExemples).click();
 }
 
-async function seuleOuverte(page, cle) {
-  for (const g of [{ cle: CLE_DEBUT }, ...index.groupes]) {
-    await expect(entete(page, g.cle)).toHaveAttribute('aria-expanded', String(g.cle === cle));
+// Opens a group, and its entry when it is closed.
+async function deplier(page, cle) {
+  const parent = entree(page, index.groupes.find((g) => g.cle === cle).entree);
+  if ((await parent.getAttribute('aria-expanded')) === 'false') await parent.click();
+  if ((await entete(page, cle).getAttribute('aria-expanded')) === 'false') {
+    await entete(page, cle).click();
   }
 }
 
@@ -70,49 +77,97 @@ test('the tab is remembered, and loads its index at the start only if it shows',
   expect(demandes).toBe(2);
 });
 
-test('the starting section is open, the groups closed, each with its number', async ({ page }) => {
+test('the first group of the first entry is open, each title with its number', async ({ page }) => {
   await ouvrir(page);
-  await seuleOuverte(page, CLE_DEBUT);
-  for (const { cle, nom, exemples: siens } of chercher(index, '')) {
+  const attendu = chercher(index, '');
+  const [premiere] = attendu;
+  for (const { cle, nom, groupes } of attendu) {
+    await expect(entree(page, cle)).toContainText(nom);
+    await expect(entree(page, cle)).toHaveAttribute('aria-expanded', String(cle === premiere.cle));
+    const nombre = groupes.reduce((n, g) => n + g.exemples.length, 0);
+    await expect(entree(page, cle).locator('.exemples-nombre')).toHaveText(String(nombre));
+  }
+  for (const [i, { cle, nom, exemples: siens }] of premiere.groupes.entries()) {
     await expect(entete(page, cle)).toContainText(nom);
+    await expect(entete(page, cle)).toHaveAttribute('aria-expanded', String(i === 0));
     await expect(entete(page, cle).locator('.exemples-nombre')).toHaveText(String(siens.length));
   }
-  await expect(exemples(page, CLE_DEBUT)).toHaveCount(index.debut.length);
-  const { cle } = index.groupes[1];
-  await entete(page, cle).click();
-  await expect(exemples(page, cle).locator('.exemple-titre')).toHaveText(
-    index.exemples.filter((e) => e.groupe === cle).map((e) => e.titre),
-  );
+  const [{ cle, exemples: siens }] = premiere.groupes;
+  await expect(exemples(page, cle).locator('.exemple-titre')).toHaveText(siens.map((e) => e.titre));
   await entete(page, cle).click();
   await expect(exemples(page, cle)).toHaveCount(0);
+  // The groups go with their entry, and come back as they were.
+  await entree(page, premiere.cle).click();
+  await expect(volet(page).locator('[data-groupe]')).toHaveCount(0);
+  await entree(page, premiere.cle).click();
+  await expect(entete(page, cle)).toHaveAttribute('aria-expanded', 'false');
 });
 
-test('a search opens the groups found and counts them; cleared, the groups are as before', async ({
+test('a search opens what it finds and counts it; cleared, the list is as before', async ({
   page,
 }) => {
   await ouvrir(page);
   const trouves = chercher(index, 'temperature');
-  const nombre = trouves.reduce((n, g) => n + g.exemples.length, 0);
-  // Opened by hand, one that the search finds.
-  const main = trouves[0].cle;
-  await entete(page, main).click();
+  const groupes = groupesDe(trouves);
+  const nombre = groupes.reduce((n, g) => n + g.exemples.length, 0);
   await champ(page).fill('temperature');
   await expect(bilan(page)).toHaveText(TEXTES.exemplesTrouves(nombre, index.exemples.length));
-  await expect(volet(page).locator('[aria-expanded]')).toHaveCount(trouves.length);
-  for (const g of trouves) await expect(exemples(page, g.cle)).toHaveCount(g.exemples.length);
+  await expect(volet(page).locator('[aria-expanded="true"]')).toHaveCount(
+    trouves.length + groupes.length,
+  );
+  for (const g of groupes) await expect(exemples(page, g.cle)).toHaveCount(g.exemples.length);
   // One closed during the search: open again with the next one.
+  const main = groupes[0].cle;
   await entete(page, main).click();
   await expect(exemples(page, main)).toHaveCount(0);
   await champ(page).fill('température');
-  await expect(exemples(page, main)).toHaveCount(trouves[0].exemples.length);
-  await entete(page, main).click();
-
+  await expect(exemples(page, main)).toHaveCount(groupes[0].exemples.length);
   await champ(page).fill('');
   await expect(bilan(page)).toHaveText(TEXTES.exemplesTotal(index.exemples.length));
-  for (const g of [{ cle: CLE_DEBUT }, ...index.groupes]) {
-    const ouvert = g.cle === CLE_DEBUT || g.cle === main;
-    await expect(entete(page, g.cle)).toHaveAttribute('aria-expanded', String(ouvert));
+  const [premiere, ...autres] = index.entrees;
+  await expect(entree(page, premiere.cle)).toHaveAttribute('aria-expanded', 'true');
+  for (const { cle } of autres) {
+    await expect(entree(page, cle)).toHaveAttribute('aria-expanded', 'false');
   }
+});
+
+test('the filters: a component, what needs only the board, both, then none', async ({ page }) => {
+  await ouvrir(page);
+  const composant = page.getByLabel(TEXTES.exemplesComposant);
+  const sansAjout = page.getByLabel(TEXTES.exemplesSansAjout);
+  const verifier = async (filtres) => {
+    const n = groupesDe(chercher(index, '', filtres)).reduce((s, g) => s + g.exemples.length, 0);
+    await expect(bilan(page)).toHaveText(TEXTES.exemplesTrouves(n, index.exemples.length));
+    await expect(volet(page).locator('.exemples-liste .exemple')).toHaveCount(n);
+  };
+  await composant.selectOption('radio');
+  await verifier({ composant: 'radio', sansAjout: false });
+  await sansAjout.check();
+  await verifier({ composant: 'radio', sansAjout: true });
+  await composant.selectOption('');
+  await verifier({ composant: null, sansAjout: true });
+  await sansAjout.uncheck();
+  await expect(bilan(page)).toHaveText(TEXTES.exemplesTotal(index.exemples.length));
+});
+
+test('a variant is not in the lists, a search finds it, its preview leads to the others', async ({
+  page,
+}) => {
+  // High enough for the whole header.
+  await page.setViewportSize({ width: 1280, height: 860 });
+  await ouvrir(page);
+  const variante = index.exemples.find((e) => e.varianteDe);
+  const principal = index.exemples.find((e) => e.id === variante.varianteDe);
+  await deplier(page, principal.groupe);
+  await expect(exemples(page, principal.groupe).filter({ hasText: variante.titre })).toHaveCount(0);
+  await champ(page).fill(variante.id);
+  await exemples(page, principal.groupe).filter({ hasText: variante.titre }).click();
+  const apercu = (e) => page.getByRole('region', { name: e.titre, exact: true });
+  await expect(apercu(variante)).toContainText(TEXTES.exemplePrincipal);
+  await apercu(variante).getByRole('button', { name: principal.titre, exact: true }).click();
+  await expect(apercu(principal)).toContainText(TEXTES.exempleVersions);
+  await apercu(principal).getByRole('button', { name: variante.titre, exact: true }).click();
+  await expect(apercu(variante)).toBeVisible();
 });
 
 test('the index comes during the typing: the text is kept', async ({ page }) => {
@@ -229,14 +284,12 @@ test('the search, the groups and the example chosen outlive the tab and the pane
   page,
 }) => {
   await ouvrir(page);
-  const id = index.debut[1];
-  const exemple = index.exemples.find((e) => e.id === id);
-  await entete(page, exemple.groupe).click();
-  await exemples(page, CLE_DEBUT).nth(1).click();
-  // In the starting section and in its group.
+  const exemple = index.exemples.find((e) => e.groupe === index.groupes.at(-1).cle);
+  await deplier(page, exemple.groupe);
+  await exemples(page, exemple.groupe).first().click();
   const courants = volet(page).locator('[aria-current="true"]');
-  await expect(courants).toHaveCount(2);
-  await expect(courants.first()).toContainText(exemple.titre);
+  await expect(courants).toHaveCount(1);
+  await expect(courants).toContainText(exemple.titre);
   await champ(page).fill(exemple.id);
 
   const verifier = async () => {
@@ -255,14 +308,14 @@ test('the search, the groups and the example chosen outlive the tab and the pane
   await verifier();
   await champ(page).fill('');
   await expect(entete(page, exemple.groupe)).toHaveAttribute('aria-expanded', 'true');
-  await expect(courants).toHaveCount(2);
+  await expect(courants).toHaveCount(1);
 });
 
 test('an example for the older boards names them, the others say nothing', async ({ page }) => {
   await ouvrir(page);
-  for (const cle of ['capteurs', 'stockage']) {
-    await entete(page, cle).click();
-    const siens = index.exemples.filter((e) => e.groupe === cle);
+  for (const cle of ['lumiere', 'fichiers']) {
+    await deplier(page, cle);
+    const siens = index.exemples.filter((e) => e.groupe === cle && !e.varianteDe);
     expect(siens.some((e) => e.revisions)).toBe(true);
     for (const [i, e] of siens.entries()) {
       const mention = exemples(page, cle).nth(i).locator('.exemple-revisions');
@@ -288,16 +341,17 @@ for (const [width, height] of [
     if (width < LARGEUR_GAUCHE) {
       await page.getByRole('button', { name: TEXTES.panneauGauche }).click();
     }
-    for (const { cle } of index.groupes) await entete(page, cle).click();
+    await expect(bilan(page)).toHaveText(TEXTES.exemplesTotal(index.exemples.length));
+    for (const { cle } of index.groupes) await deplier(page, cle);
     await expect(volet(page).getByRole('listitem')).toHaveCount(
-      index.debut.length + index.exemples.length,
+      index.exemples.filter((e) => !e.varianteDe).length,
     );
     const r = await volet(page).evaluate((e) => {
       const ids = [...document.querySelectorAll('[id]')].map((x) => x.id);
       return {
-        basses: [...e.querySelectorAll('button, input')].filter(
-          (b) => b.getBoundingClientRect().height < 28,
-        ).length,
+        basses: [
+          ...e.querySelectorAll('button, select, input:not([type="checkbox"]), .exemples-case'),
+        ].filter((b) => b.getBoundingClientRect().height < 28).length,
         coupes: [...e.querySelectorAll('button')]
           .filter((b) => b.scrollWidth > b.clientWidth || b.scrollHeight > b.clientHeight + 1)
           .map((b) => b.textContent),

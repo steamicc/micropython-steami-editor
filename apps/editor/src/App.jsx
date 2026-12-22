@@ -987,6 +987,7 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
                 <Apercu
                   key={apercu.exemple.id}
                   {...apercu}
+                  onVersion={voirExemple}
                   ref={vueApercu}
                   onFermer={() => rendreFocus('editeur')}
                   ouvrable={Boolean(projet)}
