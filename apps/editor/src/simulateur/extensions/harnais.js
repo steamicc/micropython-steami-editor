@@ -86,12 +86,12 @@
     return { nom, valeur: valeurDans(donnee) };
   }
 
-  // The turns of the radio, which cannot advertise and listen at once: those of steami.Radio.
-  // The random part keeps two devices from talking at the same moments forever.
-  const ANNONCE_MS = 300;
-  const ECOUTE_MS = 300;
-  const HASARD_MS = 127;
-  const INTERVALLE_MS = 100;
+  // The turns of the radio, which cannot advertise and listen at once. Shorter than those of
+  // steami.Radio (300 ms), and all random: with the same ones, a board and a device that talk at
+  // the same moments did not hear each other for more than 3 s, 75 times an hour.
+  const TOUR_MIN_MS = 80;
+  const TOUR_MAX_MS = 200;
+  const INTERVALLE_MS = 30;
   // A device silent for longer is heard as a new one: the age of steami.Radio.
   const SILENCE_MS = 3000;
 
@@ -131,7 +131,7 @@
             passer(tour === 'annonce' ? 'ecoute' : 'annonce');
             ajuster();
           },
-          tour === 'annonce' ? ANNONCE_MS : ECOUTE_MS + Math.random() * HASARD_MS,
+          TOUR_MIN_MS + Math.random() * (TOUR_MAX_MS - TOUR_MIN_MS),
         );
       } else {
         clearTimeout(minuterie);
