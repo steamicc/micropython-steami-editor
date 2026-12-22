@@ -5,7 +5,7 @@ import { encoderPartage } from '../src/projet/partage.mjs';
 import { TEXTES } from '../src/textes/fr.mjs';
 import { installerFausseCarte } from './fausseCarte.mjs';
 import { agirFichier, choisirCarte } from './menuFichiers.mjs';
-import { remplir, verifierEnVue } from './navigateurs.mjs';
+import { verifierEnVue } from './navigateurs.mjs';
 
 const T = TEXTES.erreurs;
 const bouton = (page, name) => page.getByRole('button', { name, exact: true });
