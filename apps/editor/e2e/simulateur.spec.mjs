@@ -1159,7 +1159,7 @@ test.describe('from the preview of an example', () => {
 
   test('the preview closed: the error has no link, and no way to the board', async ({ page }) => {
     await installerFausseCarte(page);
-    await voir(page, 'communication/radio-texte');
+    await voir(page, 'communication/ble-temperature');
     await essayer(page);
     await expect(bouton(page, TEXTES.essayerSurCarte)).toBeVisible(CHARGEMENT);
     await bouton(page, TEXTES.exempleFermer).click();
