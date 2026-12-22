@@ -49,6 +49,8 @@ module.exports = [
       '**/vendor/**',
       'apps/editor/public/simulateur/**',
       'apps/editor/moteur/micropython.mjs',
+      'apps/editor/public/pyright/**',
+      'apps/editor/pyright/pyright.worker.js',
       'apps/editor/dist/**',
       'apps/editor/dist-partage/**',
       'apps/editor/test-results/**',

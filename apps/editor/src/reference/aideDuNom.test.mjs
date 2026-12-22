@@ -1,13 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { pythonLanguage } from '@codemirror/lang-python';
-import { loadMicroPython } from '../../moteur/micropython.mjs';
 import { fausseApi } from './fausseApi.mjs';
-import { apiDuProjet } from './fichiers.mjs';
 import { completerApi } from './micropython.mjs';
-import { aideDuNom, nomAMontrer, nomDuProgramme, nomsInconnus } from './nomsInconnus.mjs';
+import { aideDuNom, nomDuProgramme } from './aideDuNom.mjs';
 import { analyserTexte } from './portee.mjs';
-import { NATIFS } from './python.mjs';
 
 // The small API of the tests, with the two modules that students use most.
 const petite = fausseApi();
@@ -27,10 +23,21 @@ const api = completerApi({
     machine: deMicroPython({ reset: [], Pin: [['id', null]] }),
   },
 });
-const lire = (texte, fichier = 'main.py') => nomsInconnus(analyserTexte(texte), api, fichier);
-const noms = (texte, fichier) => lire(texte, fichier).map(({ nom }) => nom);
 
-// [program, [name, aide, proposition] of the first one, or null]
+// The help for the first place of this name.
+function aider(texte, nom) {
+  const analyse = analyserTexte(texte);
+  let de = null;
+  analyse.arbre.iterate({
+    enter({ name, node }) {
+      if (de === null && name === 'VariableName' && analyse.lire(node) === nom)
+        de = analyse.depuis(node.from);
+    },
+  });
+  return aideDuNom(analyse, api, { nom, de });
+}
+
+// [program, [name, aide, proposition]]
 const CAS = [
   ['pritn(3)\n', ['pritn', 'proche', 'print']],
   ['x = 1\nif x > 5:\n    pritn(x)\n', ['pritn', 'proche', 'print']],
@@ -45,22 +52,6 @@ const CAS = [
   ['print(random.randint(1, 6))\n', ['random', 'import', 'import random']],
   ['print(bonjour)\n', ['bonjour', null, null]],
   ['basee += 1\n', ['basee', null, null]],
-  // Known, or not sure: nothing.
-  ['', null],
-  ['def f():\n    g()\ndef g():\n    pass\n', null],
-  ['print(x)\nx = 1\n', null],
-  ['def f(a, *b, **c):\n    return [a + i for i in b], c, lambda z: z\n', null],
-  ['try:\n    x = 1\nexcept OSError as e:\n    print(e)\n', null],
-  ['with open("a") as f:\n    print(f.read())\n', null],
-  ['class A:\n    n = 1\n    def f(self):\n        return A.n\n', null],
-  ['f = print\nf(end="")\n', null],
-  ['from inconnu import *\nmachin()\n', null],
-  ['exec("x = 1")\nprint(x)\n', null],
-  ['try:\n    tour\nexcept NameError:\n    tour = 0\n', null],
-  ['@micropython.viper\ndef f(b: ptr8):\n    pass\n', null],
-  ['@micropython.asm_thumb\ndef f(r0):\n    label(LOOP)\n    add(r0, r2)\n', null],
-  ['_X = const(3)\nprint(_X)\n', null],
-  ['class A:\n    print(__qualname__, __module__)\nprint(__debug__)\n', null],
   // Never a function of Python for an object, nor for a short name.
   ['led.on()\n', ['led', null, null]],
   ['print(sec)\n', ['sec', null, null]],
@@ -125,87 +116,15 @@ const CAS = [
   ['class A:\n    async def f(x):\n        self.x = x\n', ['self', 'soi', 'async def f(self, x)']],
   ['class A:\n    def f(x, # a\n          y):\n        self.x = x\n', ['self', null, null]],
 ];
-for (const [texte, attendu] of CAS) {
-  test(`${JSON.stringify(texte)}: ${attendu ? attendu[0] : 'nothing'}`, () => {
-    const [trouve] = lire(texte);
-    if (!attendu) return assert.equal(trouve, undefined);
-    const [nom, aide, proposition] = attendu;
-    assert.equal(trouve?.nom, nom);
-    assert.equal(texte.slice(trouve.de, trouve.a), nom);
-    assert.deepEqual(aideDuNom(analyserTexte(texte), api, trouve), { aide, proposition });
+for (const [texte, [nom, aide, proposition]] of CAS) {
+  test(`${JSON.stringify(texte)}: ${proposition}`, () => {
+    assert.deepEqual(aider(texte, nom), { aide, proposition });
   });
 }
 
-test('machine and pyb: imported by the board for main.py only', () => {
-  assert.deepEqual(noms('machine.reset()\npyb.delay(1)\n', 'main.py'), []);
-  assert.deepEqual(noms('machine.reset()\n', 'capteurs.py'), ['machine']);
-});
-
-test('the place, after an accent, an emoji and a tab', () => {
-  const texte = "é = '😀'\nif é:\n\tpritn(é)\n";
-  const [{ de, a }] = lire(texte);
-  assert.deepEqual([de, a], [texte.indexOf('pritn'), texte.indexOf('pritn') + 5]);
-});
-
-test('in the order of the text, each time it is read', () => {
-  assert.deepEqual(noms('b\na\nb\n'), ['b', 'a', 'b']);
-});
-
 test('two close names: none is proposed', () => {
   const texte = 'pas1 = 1\npas2 = 2\nprint(pas3)\n';
-  const [trouve] = lire(texte);
-  assert.deepEqual(aideDuNom(analyserTexte(texte), api, trouve), { aide: null, proposition: null });
-});
-
-test('import *: no list of names is complete, nothing is said', () => {
-  const capteurs = { nom: 'capteurs.py', contenu: 'from machine import Pin\n' };
-  const duProjet = apiDuProjet(api, [capteurs], 'main.py');
-  const texte = 'from capteurs import *\nled = Pin(3)\n';
-  assert.deepEqual(nomsInconnus(analyserTexte(texte), duProjet, 'main.py'), []);
-  assert.deepEqual(noms('from machine import *\nmem32[0x40] = 1\n'), []);
-  assert.deepEqual(noms('from steami_screen import *\nprint(RED)\n'), []);
-});
-
-test('a program that is not read to its end: nobody knows', () => {
-  const entiere = analyserTexte('fin()\ndef fin():\n    pass\n');
-  assert.deepEqual(nomsInconnus(entiere, api, 'main.py'), []);
-  const debut = pythonLanguage.parser.parse('fin()\n');
-  const coupee = analyserTexte('fin()\ndef fin():\n    pass\n', () => debut);
-  assert.equal(nomsInconnus(coupee, api, 'main.py'), null);
-  assert.equal(nomAMontrer(coupee, api, 'main.py', null), undefined);
-});
-
-test('the names of MicroPython', async () => {
-  let sortie = '';
-  const mp = await loadMicroPython({ stdout: (t) => (sortie += `${t}\n`), stderr() {} });
-  mp.runPython("import builtins\nprint(' '.join(dir(builtins)))");
-  const duMoteur = sortie.trim().split(/\s+/);
-  assert.ok(duMoteur.length > 80);
-  assert.deepEqual(
-    duMoteur.filter((nom) => !NATIFS.has(nom)),
-    [],
-  );
-});
-
-test('nomAMontrer: the first one, or the one shown while it is still unknown', () => {
-  const texte = 'pritn(1)\nx = foo\npritn(2)\n';
-  const montrer = (montree) => nomAMontrer(analyserTexte(texte), api, 'main.py', montree);
-  const premier = montrer(null);
-  assert.deepEqual(premier, {
-    cause: 'nomInconnu',
-    detail: 'pritn',
-    aide: 'proche',
-    proposition: 'print',
-    de: 0,
-    a: 5,
-    ligne: 1,
-    ligneMoteur: null,
-  });
-  assert.equal(montrer({ cause: 'nomInconnu', detail: 'foo', de: 13 }).detail, 'foo');
-  assert.equal(montrer({ cause: 'nomInconnu', detail: 'pritn', de: 17 }).ligne, 3);
-  assert.equal(montrer({ cause: 'nomInconnu', detail: 'bar', de: 13 }).ligne, 1);
-  assert.equal(montrer({ cause: 'ouvert', detail: '(', de: 13 }).ligne, 1);
-  assert.equal(nomAMontrer(analyserTexte('x = 1\n'), api, 'main.py', premier), null);
+  assert.deepEqual(aider(texte, 'pas3'), { aide: null, proposition: null });
 });
 
 test('nomDuProgramme: the name of an error, on its line, with the files of the project', () => {
@@ -219,6 +138,8 @@ test('nomDuProgramme: the name of an error, on its line, with the files of the p
   assert.equal(chercher('pritn', 3).proposition, 'print');
   assert.equal(chercher('mesurer', 4).proposition, 'from capteurs import mesurer');
   assert.equal(chercher('pritn', 1), null);
-  assert.equal(chercher('x', 1), null);
+  assert.equal(chercher('y', 1), null);
+  // Read before it is created: to be created first.
+  assert.deepEqual([chercher('x', 2).ligne, chercher('x', 2).aide], [2, null]);
   assert.equal(nomDuProgramme({}, { fichiers, fichier: 'main.py', nom: 'pritn', ligne: 2 }), null);
 });

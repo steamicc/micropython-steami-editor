@@ -1,9 +1,9 @@
 // The mistake of the program in CodeMirror: its line underlined, its cause on a red
 // background, its mark beside the line number and its message. Without a mistake, a name that
-// nothing gives, in orange (code/noms.mjs). Loaded apart, after the editor (client.mjs).
+// nothing gives, in orange. Loaded apart, after the editor (client.mjs).
 //
-// verification({ verifier, surFaute }) -> the extension of a .py file. verifier: the one of
-//   verificateur.mjs; surFaute(faute | null, nouvelle): at each change of the mistake shown,
+// verification({ verifier, ecouterPret, surFaute }) -> the extension of a .py file, which also
+//   needs projetOuvert (code/noms.mjs). verifier, ecouterPret: those of controle.mjs; surFaute(faute | null, nouvelle): at each change of the mistake shown,
 //   also when it only follows the text; nouvelle: it is another one than before.
 // allerALaFaute(view): the cursor on its line, with its message.
 // reprendre(ancien, nouveau): the state nouveau, of the same file with another text, with the
@@ -21,7 +21,7 @@ import {
 } from '@codemirror/view';
 import { ECART, aideOuverte, element, listeOuverte, placerBulles } from '../code/bulles.mjs';
 import { apresLecture } from '../code/curseur.mjs';
-import { chercheNom } from '../code/noms.mjs';
+import { aideNom, projetOuvert } from '../code/noms.mjs';
 import { deplacer } from '../code/remplacement.mjs';
 import { lire } from './lecture.mjs';
 import { messageDe } from './message.mjs';
@@ -67,6 +67,18 @@ export function aMontrer({ montree, reponse, inactifMs }) {
   const { faute, enCours } = reponse;
   if (!enCours || meme(montree, faute) || inactifMs >= PAUSE_LONGUE_MS) return faute;
   return montree && peutEtreCachee(montree, faute) ? montree : null;
+}
+
+// Among these unknown names, the one to show: the first one, or the one shown until now while
+// it is still unknown, though another one comes above it.
+export function nomAMontrer(noms, montree) {
+  const deja = estNom(montree) ? montree : null;
+  return (
+    noms.find(({ nom, de }) => nom === deja?.detail && de === deja.de) ??
+    noms.find(({ nom }) => nom === deja?.detail) ??
+    noms[0] ??
+    null
+  );
 }
 
 // ---- In the state.
@@ -312,7 +324,7 @@ export function allerALaFaute(view) {
 // ---- The checks.
 
 class Verifications {
-  constructor(view, { verifier, surFaute }) {
+  constructor(view, { verifier, ecouterPret, surFaute }) {
     this.view = view;
     this.verifier = verifier;
     this.surFaute = surFaute;
@@ -326,6 +338,7 @@ class Verifications {
     this.annuler = () => {};
     this.surRetour = () => this.planifier(PAUSE_COURTE_MS);
     window.addEventListener('online', this.surRetour);
+    this.quitterPret = ecouterPret(this.surRetour);
     // The state of a file shown again still has its mistake.
     const faute = fauteMontree(view.state);
     if (faute) surFaute(faute, true);
@@ -341,7 +354,7 @@ class Verifications {
       // The cursor may have left the line being written.
       this.derniere = performance.now();
       this.planifier(PAUSE_COURTE_MS);
-    } else if (u.startState.facet(chercheNom) !== u.state.facet(chercheNom)) {
+    } else if ([aideNom, projetOuvert].some((f) => u.startState.facet(f) !== u.state.facet(f))) {
       // The help has come, or the files of the project have changed.
       this.planifier(PAUSE_COURTE_MS);
     }
@@ -374,31 +387,32 @@ class Verifications {
     if (doc.length <= LONGUEUR_MAX) {
       this.attendue = true;
       // Nothing written yet: no mistake is being written.
-      reponse = await this.verifier(doc.toString(), this.ecrit ? selection.main.head : null);
+      reponse = await this.verifier({
+        ...this.view.state.facet(projetOuvert),
+        contenu: doc.toString(),
+        curseur: this.ecrit ? selection.main.head : null,
+      });
     }
     if (numero !== this.numero) return;
-    if (reponse?.faute === null) reponse = this.chercherNom();
+    if (reponse?.faute === null) reponse = this.avecNom(reponse.noms);
     this.attendue = false;
     this.reponse = { reponse };
     this.decider();
-    if (!reponse?.incomplete) return;
-    this.minuterie = setTimeout(() => {
-      this.annuler();
-      this.demander();
-    }, PAUSE_COURTE_MS);
   }
 
-  // MicroPython takes the program: is there a name that nothing gives?
-  chercherNom() {
+  // MicroPython takes the program: is there a name that nothing gives? Without the help, nothing
+  // is said of it: it comes soon.
+  avecNom(noms) {
     const { state } = this.view;
-    const montree = fauteMontree(state);
-    const trouvee = state.facet(chercheNom)?.(state, montree);
-    // Not read to its end: again in a moment, and a name shown stays.
-    const incomplete = trouvee === undefined && state.facet(chercheNom) !== null;
-    const faute = trouvee ?? (incomplete && estNom(montree) ? montree : null);
-    const { head } = state.selection.main;
-    const enCours = this.ecrit && faute !== null && state.doc.lineAt(head).number === faute.ligne;
-    return { faute, enCours, incomplete };
+    const aider = state.facet(aideNom);
+    const trouve = aider && nomAMontrer(noms, fauteMontree(state));
+    if (!trouve) return { faute: null, enCours: false };
+    const { nom, de, a } = trouve;
+    const ligne = state.doc.lineAt(de).number;
+    const { aide, proposition } = aider(state, trouve);
+    const enCours = this.ecrit && state.doc.lineAt(state.selection.main.head).number === ligne;
+    const faute = { cause: 'nomInconnu', detail: nom, aide, proposition, de, a, ligne };
+    return { faute: { ...faute, ligneMoteur: null }, enCours };
   }
 
   decider() {
@@ -417,6 +431,7 @@ class Verifications {
   destroy() {
     this.arreter();
     window.removeEventListener('online', this.surRetour);
+    this.quitterPret();
     this.surFaute(null, false);
   }
 }

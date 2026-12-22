@@ -7,6 +7,7 @@ apps/editor/public/pile-radio/
 apps/editor/public/exemples/
 apps/editor/public/bibliotheques/
 apps/editor/public/reference/
+apps/editor/public/pyright/
 apps/editor/public/simulateur/
 apps/editor/public/extensions/
 # Written beside, then renamed (scripts/telecharger-firmware.mjs).

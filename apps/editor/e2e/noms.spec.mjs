@@ -105,10 +105,10 @@ test('the line being written waits for the long pause', async ({ page }) => {
 test('a function called before it is written: shown, then gone', async ({ page }) => {
   await ouvrir(page, PRITN);
   await montre(page, 2, 'pritn');
-  await remplir(page, 'mesurer()\n');
+  await remplir(page, 'def lancer():\n    mesurer()\n\n');
   await code(page).press('Control+End');
   await page.keyboard.type('y = 1');
-  await montre(page, 1, 'mesurer');
+  await montre(page, 2, 'mesurer');
   await page.keyboard.press('Enter');
   await page.keyboard.type('def mesurer():');
   await page.keyboard.press('Enter');
@@ -176,6 +176,19 @@ test('machine without an import: right in main.py, unknown in another file', asy
   await montre(page, 1, 'machine');
 });
 
+test('the other files: those of this project only, as they are now', async ({ page }) => {
+  const MAIN = 'from mesure import lire\nlire()\npritn(1)\n';
+  await ouvrir(page, MAIN, { 'mesure.py': 'def lire():\n    return bidule\n' });
+  await montre(page, 3, 'pritn');
+  await page.getByRole('tab', { name: 'mesure.py' }).click();
+  await montre(page, 2, 'bidule');
+  await remplir(page, 'bidule = 3\ndef lire():\n    return bidule\n');
+  await page.waitForTimeout(PAUSE_COURTE + 700);
+  await rien(page);
+  await page.getByRole('tab', { name: 'main.py' }).click();
+  await montre(page, 3, 'pritn');
+});
+
 test('« Essayer » still runs the program', async ({ page }) => {
   await installerFausseCarte(page);
   await ouvrir(page, 'x = 1\nif x > 5:\n    pritn(x)\n');
@@ -199,7 +212,7 @@ test('read-only and presentation mode', async ({ page }) => {
   await capturer(page, 'presentation');
 });
 
-test('a long program: nothing is said of its end before it is read, then its name shows', async ({
+test('a long program: the help is right, though the parser of the editor is not at the end', async ({
   page,
 }) => {
   test.setTimeout(60_000);
@@ -225,11 +238,11 @@ test('a long program: nothing is said of its end before it is read, then its nam
     .setInputFiles({
       name: 'long.py',
       mimeType: 'text/x-python',
-      buffer: Buffer.from(`fin()\n${long.join('')}def fin():\n    pritn(1)\n`),
+      buffer: Buffer.from(`def debut():\n    fin()\n${long.join('')}def fin():\n    pritn(1)\n`),
     });
   await expect(code(page)).toContainText('fin()');
-  await expect(bouton(page, T.nomLigne(4003))).toBeVisible({ timeout: 40_000 });
-  expect(await page.evaluate(() => [...window.__noms].filter((t) => /ligne 1$/.test(t)))).toEqual(
+  await expect(bouton(page, T.nomLigne(4004))).toBeVisible({ timeout: 40_000 });
+  expect(await page.evaluate(() => [...window.__noms].filter((t) => /ligne 2$/.test(t)))).toEqual(
     [],
   );
 });

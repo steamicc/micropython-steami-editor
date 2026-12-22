@@ -355,17 +355,19 @@ test.describe('the list', () => {
 
   test('no request while typing', async ({ page }) => {
     // What loads by itself after the opening: the photo of the board, what finds the
-    // sensors, the engine of the simulator.
+    // sensors, the engine of the simulator, the checker and its second worker.
     const recues = [];
     page.on('requestfinished', (r) => recues.push(r.url()));
     await ouvrir(page);
-    const attendues = [/steami-v1c-recto/, /capteursUtilises/];
+    const attendues = [/steami-v1c-recto/, /capteursUtilises/, /pyright\/types\.json/];
     if (await page.evaluate(() => window.crossOriginIsolated)) {
       attendues.push(/simulateur\/lib\.json/, /micropython\.mjs/, /micropython\.wasm/);
     }
     await expect
       .poll(() => attendues.filter((a) => !recues.some((url) => a.test(url))), { timeout: 20_000 })
       .toEqual([]);
+    const dePyright = () => page.workers().filter((w) => /pyright/.test(w.url())).length;
+    await expect.poll(dePyright, { timeout: 20_000 }).toBe(2);
     await ecrire(page, '');
     const demandes = [];
     page.on('request', (r) => demandes.push(r.url()));

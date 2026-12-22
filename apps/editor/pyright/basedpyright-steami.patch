@@ -1,0 +1,12 @@
+A port that is listened to with addEventListener() gives nothing before start(), which Node calls
+by itself: in a browser, textDocument/diagnostic never had its answer.
+--- a/packages/browser-pyright/src/browserWorkersHost.ts
++++ b/packages/browser-pyright/src/browserWorkersHost.ts
+@@ -75,6 +75,7 @@
+                 const data = e.data;
+                 listener(wrapOnReceive(data));
+             });
++            this._delegate.start();
+         }
+     }
+     start() {

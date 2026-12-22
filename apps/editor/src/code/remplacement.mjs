@@ -1,5 +1,5 @@
 // A text replaced as a whole by the one of the other tab: where a mistake of
-// verification/diagnostic.mjs is in the new one. Pure; ancien, nouveau: the texts as CodeMirror
+// verification/trancher.mjs is in the new one. Pure; ancien, nouveau: the texts as CodeMirror
 // holds them.
 //
 // Its line is as far from the start, or from the end, as it was, when all that is on that side

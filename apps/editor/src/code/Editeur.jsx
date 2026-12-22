@@ -63,8 +63,8 @@ const aidePour = (nom, fichiers, figee, voir, aide) =>
 
 // The mistakes shown while typing: they come after the editor too.
 const reglageVerification = new Compartment();
-const verificationPour = (nom, verificateur) =>
-  verificateur && estPython(nom) ? verificateur.extension : [];
+const verificationPour = (nom, fichiers, verificateur) =>
+  verificateur && estPython(nom) ? verificateur.pour(nom, fichiers) : [];
 
 const reglageLecture = new Compartment();
 // Read-only: the code stays reachable with the keyboard (to read and select it).
@@ -251,7 +251,7 @@ export function Editeur({
     voirReference.current = onVoirReference;
     const voir = avecReference ? (cible) => voirReference.current(cible) : null;
     aideDe.current = (nom) => aidePour(nom, fichiers, lectureSeule, voir, aide);
-    verificationDe.current = (nom) => verificationPour(nom, verificateur);
+    verificationDe.current = (nom) => verificationPour(nom, fichiers, verificateur);
     reprendre.current = verificateur?.reprendre;
   });
 
@@ -362,7 +362,7 @@ export function Editeur({
         effects: reglageVerification.reconfigure(verificationDe.current(courant.current)),
       }),
     );
-  }, [verificateur]);
+  }, [verificateur, liste]);
 
   // Without the network nothing is checked and nothing is said: another try when it is back.
   useEffect(() => {

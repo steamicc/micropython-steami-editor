@@ -1,5 +1,5 @@
 // The worker of the check: one engine of MicroPython, which only compiles.
-// Received: preparer { base }, then verifier { numero, texte, curseur }. base: the absolute
+// Received: preparer { base }, then verifier (service.mjs). base: the absolute
 // URL of the folder simulateur/ of the site; only micropython.mjs and its wasm are read there.
 // Sent: pret, or echec { message }; then reponse { numero, faute, enCours } (service.mjs).
 import { creerCompilateur } from './compilation.mjs';
