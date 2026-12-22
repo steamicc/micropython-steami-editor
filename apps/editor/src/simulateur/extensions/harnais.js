@@ -20,6 +20,11 @@
     const demandes = new Map(); // number -> { resolve, reject, erreur }
     let numero = 0;
     let surAnnonce = null;
+    const listes = new Map(); // id of a control « choix » -> its options
+    const liens = new Map(); // number of a connection -> { fini, surDepart }
+    const notifications = new Map(); // number of the request -> what listens to it
+    // The errors of a connection that is over: the board has left, it is no fault of the code.
+    const finies = new WeakSet();
 
     function ligneDans(pile) {
       const debut = adresse === null ? -1 : String(pile).indexOf(`${adresse}:`);
@@ -32,7 +37,7 @@
       if (!fini) port.postMessage({ type, ligne: ligneDans(new Error().stack), ...champs });
     };
     function echouer(e) {
-      if (fini) return;
+      if (fini || finies.has(e)) return;
       const erreur = e !== null && typeof e === 'object' && 'message' in e ? e : null;
       const ligne = ligneDans(erreur?.stack) ?? erreur?.lineNumber ?? erreur?.line ?? null;
       dire('erreur', {
@@ -74,14 +79,69 @@
         const { id, type } = champs;
         if (action !== undefined) actions.set(id, fonction(action, 'action'));
         if (id !== undefined) {
-          const depart = { champ: '', nombre: champs.min ?? 0, curseur: champs.min ?? 0 }[type];
+          const depart = {
+            choix: '',
+            champ: '',
+            nombre: champs.min ?? 0,
+            curseur: champs.min ?? 0,
+          }[type];
           valeurs.set(id, type === 'groupe' ? Boolean(champs.ouvert) : (champs.valeur ?? depart));
+          if (type === 'choix') choisir(id, champs.liste ?? []);
         }
         return {
           ...champs,
           ...(contenu !== undefined && { contenu: sansActions(contenu) }),
           ...(options !== undefined && { options: sansActions(options) }),
         };
+      });
+    }
+
+    // Nothing is chosen when the value is not in the list, as the page does (controle.mjs).
+    function choisir(id, liste) {
+      listes.set(id, liste);
+      if (![...liste].some((o) => o?.valeur === valeurs.get(id))) valeurs.set(id, '');
+    }
+
+    // What radio.connecter() gives, from { lien, max, services } of the page.
+    function lienDe(adresse, { lien, max, services }) {
+      const etat = { fini: false, surDepart: null };
+      liens.set(lien, etat);
+      const demanderAuLien = (action, service, caracteristique, champs) =>
+        demander(action, { lien, service, caracteristique, ...champs });
+      return Object.freeze({
+        adresse,
+        services,
+        lire: (service, caracteristique) => demanderAuLien('lire', service, caracteristique),
+        async ecrire(service, caracteristique, octets, { reponse = null } = {}) {
+          if (!(octets instanceof Uint8Array)) {
+            throw new TypeError('lien.ecrire : un Uint8Array est attendu');
+          }
+          if (octets.length > max) {
+            throw new Error(`Trop long : ${octets.length} octets, ${max} au plus.`);
+          }
+          await demanderAuLien('ecrire', service, caracteristique, { octets, reponse });
+        },
+        async suivre(service, caracteristique, fn) {
+          fonction(fn, 'lien.suivre');
+          const promesse = demanderAuLien('suivre', service, caracteristique);
+          // Before the answer: the first value may come with it.
+          const n = numero;
+          notifications.set(n, fn);
+          try {
+            await promesse;
+          } catch (e) {
+            notifications.delete(n);
+            throw e;
+          }
+        },
+        surDepart(fn) {
+          etat.surDepart = fonction(fn, 'lien.surDepart');
+          if (etat.fini) queueMicrotask(fn);
+        },
+        async fermer() {
+          liens.delete(lien);
+          await demander('fermer', { lien });
+        },
       });
     }
 
@@ -99,16 +159,22 @@
           surAnnonce = null;
           return demander('arreterScan');
         },
+        async connecter(adresse, { delai = 10_000 } = {}) {
+          surAnnonce = null;
+          return lienDe(adresse, await demander('connecter', { adresse, delai }));
+        },
       },
       panneau: {
         decrire(liste) {
           actions.clear();
           valeurs.clear();
+          listes.clear();
           dire('panneau', { controles: sansActions(liste) });
         },
         changer(id, champs) {
           connu(id);
           if (champs?.valeur !== undefined) valeurs.set(id, champs.valeur);
+          if (listes.has(id)) choisir(id, champs?.liste ?? listes.get(id));
           dire('changer', { id, champs });
         },
         lire(id) {
@@ -134,11 +200,23 @@
       ping: () => dire('vivant'),
       annonce: ({ annonce }) => surAnnonce?.(annonce),
       appel: ({ nom, valeur }) => suivis.get(nom)?.(valeur),
-      fait({ n, erreur }) {
+      // finie: of a connection that is over.
+      fait({ n, erreur, resultat, finie }) {
         const demande = demandes.get(n);
         demandes.delete(n);
-        if (erreur === null) demande?.resolve();
-        else if (demande) demande.reject(Object.assign(demande.erreur, { message: erreur }));
+        if (erreur === null) demande?.resolve(resultat);
+        else if (demande) {
+          if (finie) finies.add(demande.erreur);
+          demande.reject(Object.assign(demande.erreur, { message: erreur }));
+        }
+      },
+      notification: ({ n, octets }) => notifications.get(n)?.(octets),
+      depart({ lien }) {
+        const etat = liens.get(lien);
+        liens.delete(lien);
+        if (!etat) return;
+        etat.fini = true;
+        etat.surDepart?.();
       },
       async action({ id, valeur, n, vider }) {
         valeurs.set(id, valeur);

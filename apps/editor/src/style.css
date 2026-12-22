@@ -4001,6 +4001,10 @@ h2.section-titre {
   gap: 4px;
 }
 
+.ext-panneau > .ext-envoi:not(:first-child) {
+  margin-top: 8px;
+}
+
 /* On two lines when the text is large, or the panel narrow. */
 .ext-ligne {
   display: flex;
@@ -4056,6 +4060,43 @@ h2.section-titre {
   overflow-wrap: anywhere;
 }
 
+/* Focused by the page only, when the control in use goes away. */
+.ext-panneau:focus {
+  outline: none;
+}
+
+.ext-choix {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.ext-choix legend {
+  padding: 0;
+}
+
+/* A height of its own: the panel does not grow with the devices found. */
+.ext-options {
+  max-height: calc(4 * var(--cible));
+  overflow: auto;
+}
+
+.ext-options label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--cible);
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.ext-options input {
+  flex: none;
+  margin: 0 0 0 4px;
+  accent-color: var(--accent-texte);
+}
+
 /* A height of its own: the panel does not grow with the messages. */
 .ext-messages {
   max-height: 9em;
@@ -4080,9 +4121,10 @@ h2.section-titre {
 }
 
 /* One line under the other, whatever the control. */
-.simu-appareil-reglages > .ext-ligne:not(:first-child),
+.ext-panneau > .ext-ligne:not(:first-child),
 .ext-curseur,
 .ext-bouton,
+.ext-choix,
 .simu-reglages .ext-valeur {
   margin-top: 8px;
 }

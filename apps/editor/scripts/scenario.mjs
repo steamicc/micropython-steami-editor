@@ -48,7 +48,11 @@
 //                              the controls of its panel, by their id: a cursor, a number or a
 //                              text; a text with a button is sent
 //   { appuyer: 'alerte', appareil: 'thermo' }
-//                              a button of its panel
+//                              a button of its panel. Both wait until the control is shown
+//   { montre: { temperature: '21,5 °C' }, appareil: 'thermo' }
+//                              waits until its panel shows these texts, each in the control of
+//                              this id: a value with its unit, a line, one message at least of a
+//                              list, the option chosen
 // A step that waits fails after `delai` ms (5000 by default), or its own: { texte, delai }.
 //
 // Several boards talk by radio: the scenario is then { cartes, etapes }. cartes names the
@@ -84,6 +88,7 @@ const CLES = [
   'fin',
   'distance',
   'ajouter',
+  'montre',
 ];
 export const MOI = 'moi';
 const DISTANCE_MIN = 0.1;
@@ -95,6 +100,7 @@ const OPTIONS = {
   ajouter: ['appareil'],
   regler: ['appareil'],
   appuyer: ['appareil'],
+  montre: ['appareil'],
 };
 const ECRANS = ['change', 'fige'];
 const ANNEAUX = [...COULEURS_LED, 'allumee'];
@@ -126,6 +132,9 @@ export function cleDe(etape) {
   }
   if (cle === 'ajouter' && typeof etape.appareil !== 'string') {
     throw new Error(`ajouter needs appareil, the name of the device: ${JSON.stringify(etape)}`);
+  }
+  if (cle === 'montre' && typeof etape.appareil !== 'string') {
+    throw new Error(`montre needs appareil, the name of the device: ${JSON.stringify(etape)}`);
   }
   if (etape.appareil !== undefined && etape.carte !== undefined) {
     throw new Error(`a step is on a board or on a device: ${JSON.stringify(etape)}`);
@@ -227,10 +236,46 @@ const memeImage = (a, b) => a.length === b.length && a.every((octet, i) => octet
 const extraire = (image, [haut, bas] = [0, HAUTEUR]) =>
   image.subarray((image.length * haut) / HAUTEUR, (image.length * bas) / HAUTEUR);
 
-// The pupil on the panel of a device: null, or why it cannot be done.
-function agirSurAppareil(appareil, { appuyer: idBouton, regler = {} }) {
+// Waits for condition(), at most delai ms; its value, or null after that.
+async function attendre(condition, delai) {
+  const limite = Date.now() + delai;
+  for (;;) {
+    const resultat = condition();
+    if (resultat) return resultat;
+    if (Date.now() >= limite) return null;
+    await dormir(PAS_MS);
+  }
+}
+
+// Whether a control of a panel is shown: with the groups that hold it.
+const estMontre = (controles, id) =>
+  controles.some(
+    (c) => c.visible !== false && (c.id === id || estMontre(c.contenu ?? c.options ?? [], id)),
+  );
+
+// The texts that a control shows.
+function textesDe(appareil, id) {
+  if (!estMontre(appareil.controles, id)) return [];
+  const c = trouver(appareil.controles, id);
+  if (c.type === 'journal') return appareil.messages(id).map((m) => m.texte);
+  if (c.type === 'choix') return c.liste.filter((o) => o.valeur === c.valeur).map((o) => o.nom);
+  return [c.texte ?? [c.valeur, c.unite].filter(Boolean).join(' ')];
+}
+
+// The pupil on the panel of a device, or what he sees there: null, or what fails.
+async function agirSurAppareil(appareil, { appuyer: idBouton, regler = {}, montre = {} }, delai) {
+  for (const [id, texte] of Object.entries(montre)) {
+    const vu = () => textesDe(appareil, id).some((t) => t.includes(texte));
+    if (!(await attendre(vu, delai))) {
+      return `${id} shows ${JSON.stringify(textesDe(appareil, id))} after ${delai} ms`;
+    }
+  }
   const reglages = idBouton === undefined ? Object.entries(regler) : [[idBouton, null]];
   for (const [id, valeur] of reglages) {
+    if (trouver(appareil.controles, id)) {
+      const montree = await attendre(() => estMontre(appareil.controles, id), delai);
+      if (!montree) return `${id} is not shown after ${delai} ms`;
+    }
     const c = trouver(appareil.controles, id);
     if (!c || (c.type === 'bouton') !== (valeur === null)) {
       return `no ${valeur === null ? 'button' : 'setting'} ${id} in its panel`;
@@ -269,7 +314,8 @@ export async function jouer(
       continue;
     }
     if (etape.appareil !== undefined) {
-      const raison = agirSurAppareil(appareils[etape.appareil].appareil, etape);
+      const { appareil } = appareils[etape.appareil];
+      const raison = await agirSurAppareil(appareil, etape, etape.delai ?? delaiParDefaut);
       if (raison) return decrire(raison);
       continue;
     }
@@ -287,16 +333,7 @@ export async function jouer(
     const delai = etape.delai ?? delaiParDefaut;
     const partie = (image) => extraire(image, etape.lignes);
 
-    // Waits for condition(); its value, or null after the delay.
-    const attendreQue = async (condition) => {
-      const limite = Date.now() + delai;
-      for (;;) {
-        const resultat = condition();
-        if (resultat) return resultat;
-        if (Date.now() >= limite) return null;
-        await dormir(PAS_MS);
-      }
-    };
+    const attendreQue = (condition) => attendre(condition, delai);
 
     // Waits for a text after lu, then reads after it; false after the delay.
     const lire = async (texte) => {

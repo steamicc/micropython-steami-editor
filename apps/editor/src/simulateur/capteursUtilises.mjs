@@ -22,6 +22,10 @@ const API = {
 
 const estNom = (n) => n.name === 'VariableName' || n.name === 'MemberExpression';
 
+// The last name of what a call calls: register_services for aioble.register_services().
+const nomAppele = ({ firstChild: appelee }) =>
+  appelee.name === 'MemberExpression' ? appelee.lastChild : appelee;
+
 const toutes = (portee) => [portee, ...portee.dedans.flatMap(toutes)];
 
 function lire(contenu) {
@@ -35,7 +39,10 @@ function lire(contenu) {
   const classes = valeurs
     .filter((v) => v?.module === 'steami' && ['classe', 'objet'].includes(v.genre))
     .map((v) => v.classe);
-  return { classes, modules: [...analyse.modules] };
+  const fonctions = noeuds(analyse.arbre.topNode, (n) => n.name === 'CallExpression').map((n) =>
+    analyse.lire(nomAppele(n)),
+  );
+  return { classes, fonctions, modules: [...analyse.modules] };
 }
 
 // The last texts read: only the file being typed changes.
@@ -45,7 +52,7 @@ const MODULES_RADIO = ['aioble', 'bluetooth', 'ubluetooth'];
 
 // fichiers: those of a project, [{ nom, contenu }]. Gives { capteurs: ids of capteurs.mjs, in
 // its order; radio: the program uses the radio, by steami.Radio or by Bluetooth; noms: { classes (of
-// steami), modules } that it names, for the devices (extensions/catalogue.mjs) }.
+// steami), fonctions (called), modules } that it names, for the devices (extensions/catalogue.mjs) }.
 export function lireProgramme(fichiers) {
   const avant = lus;
   lus = new Map();
@@ -58,6 +65,6 @@ export function lireProgramme(fichiers) {
   return {
     capteurs: CAPTEURS.filter((c) => c.classes.some((n) => classes.includes(n))).map((c) => c.id),
     radio: classes.includes('Radio') || MODULES_RADIO.some((m) => modules.includes(m)),
-    noms: { classes, modules },
+    noms: { classes, fonctions: tous('fonctions'), modules },
   };
 }

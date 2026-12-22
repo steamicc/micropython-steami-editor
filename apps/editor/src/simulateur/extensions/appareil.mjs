@@ -6,9 +6,10 @@
 // any more (an endless loop), or when it sends what controle.mjs refuses. It stays on the air,
 // silent, until it is started again or removed.
 import { hexDe } from '../air.mjs';
-import { ERREURS, IRQ_SCAN_RESULT, SCAN_RSP } from '../puces/ble.mjs';
+import { ADV_IND, ERREURS, IRQ_SCAN_RESULT, SCAN_RSP } from '../puces/ble.mjs';
 import { TEXTES } from '../../textes/fr.mjs';
 import { argumentDe } from './appels.mjs';
+import { ErreurConnexion, creerConnexions } from './connexions.mjs';
 import { Refus, changerControle, creerDebit, ligneDe, lireMessage } from './controle.mjs';
 
 // It is asked for a sign of life every PING_MS, and stopped after SILENCES of them without an
@@ -110,6 +111,7 @@ export function creerAppareil({
     piece?.fermer();
     piece = null;
     scan = null;
+    connexions.oublier();
     // Active again: the firmware stops what the radio does.
     radio.agir((ble) => ble.activer(true));
   }
@@ -130,6 +132,12 @@ export function creerAppareil({
 
   const envoyer = (message) => piece?.port.postMessage(message);
 
+  const connexions = creerConnexions({
+    radio,
+    surNotification: (n, octets) => envoyer({ type: 'notification', n, octets }),
+    surDepart: (lien) => envoyer({ type: 'depart', lien }),
+  });
+
   function donnerAppels() {
     if (!fichiers) return;
     for (const [nom, avant] of suivis) {
@@ -148,6 +156,7 @@ export function creerAppareil({
     return c;
   }
 
+  // Each gives the status of the radio, 0 when it is done, or a promise (connexions.mjs).
   const RADIO = {
     annoncer: ({ donnees, reponse, intervalle }) =>
       radio.agir((ble) => ble.annoncer(intervalle * 1000, donnees, reponse, false)),
@@ -163,6 +172,15 @@ export function creerAppareil({
       scan = null;
       return radio.agir((ble) => ble.arreterScan());
     },
+    // As on the board, connecting ends the scan.
+    connecter(demande) {
+      scan = null;
+      return connexions.connecter(demande);
+    },
+    lire: (demande) => connexions.lire(demande),
+    ecrire: (demande) => connexions.ecrire(demande),
+    suivre: (demande, n) => connexions.suivre(demande, n),
+    fermer: (demande) => connexions.fermer(demande),
   };
 
   const MESSAGES = {
@@ -225,8 +243,19 @@ export function creerAppareil({
       redessiner();
     },
     radio({ action, n, ...demande }) {
-      const statut = RADIO[action](demande);
-      envoyer({ type: 'fait', n, erreur: statut === 0 ? null : refusDeLaRadio(statut) });
+      const fait = proteger(essai, (champs) => envoyer({ type: 'fait', n, ...champs }));
+      const resultat = RADIO[action](demande, n);
+      if (typeof resultat === 'number') {
+        fait({ erreur: resultat === 0 ? null : refusDeLaRadio(resultat) });
+        return;
+      }
+      resultat.then(
+        (donne) => fait({ erreur: null, resultat: donne }),
+        (e) => {
+          if (!(e instanceof ErreurConnexion)) console.error(e);
+          fait({ erreur: e.message, finie: Boolean(e.finie) });
+        },
+      );
     },
   };
 
@@ -245,14 +274,17 @@ export function creerAppareil({
     );
   }
 
-  radio.ecouter(({ evenement, donnees }) => {
+  radio.ecouter((e) => {
+    const { evenement, donnees } = e;
+    connexions.evenement(e);
     if (evenement !== IRQ_SCAN_RESULT || !scan) return;
     const reponse = donnees.typeAnnonce === SCAN_RSP;
     if (reponse && !scan.reponses) return;
-    const { adresse, rssi } = donnees;
+    const { adresse, rssi, typeAnnonce } = donnees;
+    const connectable = typeAnnonce === ADV_IND;
     envoyer({
       type: 'annonce',
-      annonce: { adresse: hexDe(adresse), rssi, reponse, donnees: donnees.donnees },
+      annonce: { adresse: hexDe(adresse), rssi, reponse, connectable, donnees: donnees.donnees },
     });
   });
 

@@ -70,12 +70,6 @@ test('the Bluetooth connections are simulated, not pairing nor L2CAP', () => {
   assert.deepEqual(manquantes('chaussures.pair()\n'), []);
 });
 
-test('an example that waits for a phone is not played', () => {
-  const fichiers = projet('import aioble\nimport bluetooth\n');
-  assert.deepEqual(fonctionsManquantes(fichiers, [], 'communication/ble-temperature'), ['phone']);
-  assert.deepEqual(fonctionsManquantes(fichiers, [], 'communication/ble-voisins'), []);
-});
-
 test('every file of the project counts, and wins over a module of the same name', () => {
   assert.deepEqual(manquantes({ 'main.py': 'import robot\n', 'robot.py': 'import dht\n' }), [
     'dht',

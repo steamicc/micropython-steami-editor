@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { TEXTES } from '../../textes/fr.mjs';
 
 const T = TEXTES.simulateurExtensions;
@@ -175,6 +175,32 @@ function Bouton({ c, appareil }) {
   );
 }
 
+// One among several, all in view: the list may grow while it is read (devices found).
+function Choix({ c, appareil }) {
+  const nom = useId();
+  const erreur = appareil.erreur(c.id);
+  return (
+    <fieldset className="ext-choix" aria-describedby={erreur ? `${nom}-erreur` : undefined}>
+      <legend>{c.nom}</legend>
+      <div className="ext-options">
+        {c.liste.map((option) => (
+          <label key={option.valeur}>
+            <input
+              type="radio"
+              name={nom}
+              value={option.valeur}
+              checked={option.valeur === c.valeur}
+              onChange={() => appareil.agir(c.id, option.valeur)}
+            />
+            {option.nom}
+          </label>
+        ))}
+      </div>
+      {erreur && <Erreur id={`${nom}-erreur`} texte={erreur} />}
+    </fieldset>
+  );
+}
+
 const Valeur = ({ c }) => (
   <p className="ext-valeur">
     {c.nom} : <strong>{[c.valeur, c.unite].filter(Boolean).join(' ')}</strong>
@@ -252,6 +278,7 @@ const COMPOSANTS = {
   nombre: Nombre,
   curseur: Curseur,
   bouton: Bouton,
+  choix: Choix,
   valeur: Valeur,
   journal: Journal,
   ligne: Ligne,
@@ -260,6 +287,7 @@ const COMPOSANTS = {
 
 function Controles({ controles, appareil }) {
   return controles.map((c) => {
+    if (!c.visible) return null;
     const Composant = COMPOSANTS[c.type];
     return <Composant key={c.id} c={c} appareil={appareil} />;
   });
@@ -267,6 +295,25 @@ function Controles({ controles, appareil }) {
 
 // The panel that an extension describes (controle.mjs), drawn by the editor: its texts are
 // texts, never HTML. appareil: see appareil.mjs.
-export const PanneauExtension = ({ appareil }) => (
-  <Controles controles={appareil.controles} appareil={appareil} />
-);
+export function PanneauExtension({ appareil }) {
+  const panneau = useRef(null);
+  const actif = useRef(null); // the control that has the focus
+  // It may hide the control that was just used: the focus stays in the panel, where Tab goes on
+  // from.
+  useLayoutEffect(() => {
+    if (!actif.current || actif.current.isConnected) return;
+    actif.current = null;
+    if (document.activeElement === document.body) panneau.current.focus({ preventScroll: true });
+  });
+  return (
+    <div
+      ref={panneau}
+      className="ext-panneau"
+      tabIndex={-1}
+      onFocus={(e) => (actif.current = e.target)}
+      onBlur={() => (actif.current = null)}
+    >
+      <Controles controles={appareil.controles} appareil={appareil} />
+    </div>
+  );
+}

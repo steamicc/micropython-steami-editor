@@ -42,9 +42,9 @@ function Distance({ voisin, nom, libelle, simulateur, idEtat, children }) {
 }
 
 // By Bluetooth, to the board of this tab.
-const Connectee = ({ id }) => (
+const Connectee = ({ id, texte = V.connectee }) => (
   <span id={id} className="simu-voisin-connectee">
-    {V.connectee}
+    {texte}
   </span>
 );
 
@@ -126,7 +126,7 @@ function Appareil({
           </svg>
           {nom}
         </button>
-        {voisin.connectee && <Connectee id={`${id}-etat`} />}
+        {voisin.connectee && <Connectee id={`${id}-etat`} texte={V.connexion} />}
         <button
           type="button"
           className="simu-retirer"

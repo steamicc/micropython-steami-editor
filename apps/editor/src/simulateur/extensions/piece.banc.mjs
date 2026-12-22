@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { Worker } from 'node:worker_threads';
 import { creerPair } from '../pair.mjs';
+import { IRQ } from '../puces/gatt.mjs';
 import { creerAppareil } from './appareil.mjs';
 
 const HARNAIS = readFileSync(new URL('./harnais.js', import.meta.url), 'utf8');
@@ -70,6 +71,54 @@ export async function poserAppareil(id, { air, adresseCarte, fichiers }) {
     await new Promise((r) => setTimeout(r, 20));
   }
   return { adresse: radio.adresse, nom: radio.nom, appareil, fermer };
+}
+
+// Flags of a characteristic (extmod/modbluetooth.h).
+export const DROITS = Object.freeze({
+  ...{ lire: 0x02, ecrireSansReponse: 0x04, ecrire: 0x08, notifier: 0x10, indiquer: 0x20 },
+});
+export const octetsUuid = (texte) =>
+  Uint8Array.from(texte.replaceAll('-', '').match(/../g).reverse(), (o) => parseInt(o, 16));
+
+// A board without an engine, that serves GATT on the air of nouvelAir(): services
+// { '181a': { '2a6e': droits } }. It advertises until it is connected, and again after, as the
+// examples do. Gives { adresse, radio, poignees: { '2a6e': handle }, ecrits: [[uuid, bytes]],
+// connexions (since the start), ecrire(uuid, octets) (told to the subscribers), taire(),
+// fermer() }.
+export function poserCarte(services, { canal, adv = Uint8Array.of(2, 0x01, 0x06) }) {
+  const radio = creerPair({ canal });
+  const poignees = {};
+  const carte = { radio, poignees, ecrits: [], connexions: 0, adresse: radio.adresse };
+  const annoncer = () => radio.agir((ble) => ble.annoncer(50_000, adv, null, true));
+  radio.agir((ble) => {
+    ble.inscrire();
+    for (const [service, siennes] of Object.entries(services)) {
+      ble.gatt.service(octetsUuid(service));
+      for (const [uuid, droits] of Object.entries(siennes)) {
+        poignees[uuid] = ble.gatt.caracteristique(octetsUuid(uuid), droits);
+        ble.gatt.reglerTampon(poignees[uuid], 600, false);
+      }
+    }
+  });
+  radio.ecouter(({ evenement, nombres }) => {
+    if (evenement === IRQ.centralConnecte) carte.connexions += 1;
+    if (evenement === IRQ.centralParti) annoncer();
+    if (evenement !== IRQ.ecriture) return;
+    const [uuid, poignee] = Object.entries(poignees).find(([, p]) => p === nombres[1]);
+    radio.agir((ble) => carte.ecrits.push([uuid, [...ble.gatt.lireValeur(poignee)]]));
+  });
+  annoncer();
+  return Object.assign(carte, {
+    ecrire(uuid, octets) {
+      radio.agir(({ gatt }) => {
+        gatt.ecrireValeur(poignees[uuid], Uint8Array.from(octets));
+        gatt.changer(poignees[uuid]);
+        while (gatt.aPrevenir(poignees[uuid])) gatt.prevenir(poignees[uuid], false);
+      });
+    },
+    taire: () => radio.agir((ble) => ble.annoncer(0, null)),
+    fermer: () => radio.fermer(),
+  });
 }
 
 // Those of creerAppareils() (../appareils.mjs), under Node.

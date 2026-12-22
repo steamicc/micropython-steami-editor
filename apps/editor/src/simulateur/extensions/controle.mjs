@@ -18,7 +18,10 @@ const TEXTE_MAX = 500;
 const CONTROLES_MAX = 40;
 const PROFONDEUR_MAX = 3;
 const UTILES_MAX = 20;
+const CHOIX_MAX = 50; // the options of a list
 const DONNEES_MAX = 31; // of an advertisement
+const VALEUR_MAX = 512; // of a characteristic, as the specification says
+const DELAI_MAX_MS = 30_000; // of a connection
 const INTERVALLE_MAX_MS = 10_240; // of the specification
 
 // An object is never turned into a text: it may hold a toString() of its own.
@@ -87,11 +90,11 @@ function liste(valeur, quoi, max) {
 
 const entier = (valeur) => (Number.isSafeInteger(valeur) && valeur > 0 ? valeur : null);
 
-// Up to DONNEES_MAX bytes, a copy.
-function donnees(valeur, quoi) {
+// Up to max bytes, a copy.
+function donnees(valeur, quoi, max = DONNEES_MAX) {
   if (!(valeur instanceof Uint8Array)) throw new Refus(`${quoi} : un Uint8Array est attendu`);
-  if (valeur.length > DONNEES_MAX) {
-    throw new Refus(`${quoi} : ${valeur.length} octets, ${DONNEES_MAX} au plus`);
+  if (valeur.length > max) {
+    throw new Refus(`${quoi} : ${valeur.length} octets, ${max} au plus`);
   }
   return Uint8Array.from(valeur);
 }
@@ -109,6 +112,18 @@ function bornes(c, ou) {
 
 const unite = (c, ou) => texteOuRien(c.unite, `${ou}, unite`, 10);
 const aide = (c, ou) => texteOuRien(c.aide, `${ou}, aide`);
+
+// The options of a list, [{ valeur, nom }], each valeur once.
+function optionsDe(c, ou) {
+  const vues = new Set();
+  return liste(c.liste ?? [], `${ou}, liste`, CHOIX_MAX).map((element) => {
+    const { valeur, nom } = objet(element, `${ou}, liste`);
+    const lue = libelle(valeur, `${ou}, liste, valeur`);
+    if (vues.has(lue)) throw new Refus(`${ou}, liste : deux fois la valeur « ${lue} »`);
+    vues.add(lue);
+    return Object.freeze({ valeur: lue, nom: libelle(nom, `${ou}, liste, nom`) });
+  });
+}
 
 // What each kind of control keeps of its description. dedans(list): the controls inside.
 const CONTROLES = {
@@ -132,6 +147,16 @@ const CONTROLES = {
     unite: unite(c, ou),
   }),
   bouton: (c, ou) => ({ nom: libelle(c.nom, `${ou}, nom`) }),
+  // valeur: '' when nothing is chosen, or when what was chosen is no longer in the list.
+  choix(c, ou) {
+    const options = optionsDe(c, ou);
+    const valeur = texteOuRien(c.valeur, `${ou}, valeur`) ?? '';
+    return {
+      nom: libelle(c.nom, `${ou}, nom`),
+      liste: Object.freeze(options),
+      valeur: options.some((o) => o.valeur === valeur) ? valeur : '',
+    };
+  },
   valeur: (c, ou) => ({
     nom: libelle(c.nom, `${ou}, nom`),
     valeur: typeof c.valeur === 'number' ? String(c.valeur) : (texteOuRien(c.valeur, ou) ?? ''),
@@ -148,6 +173,9 @@ const CONTROLES = {
     contenu: dedans(c.contenu ?? [], `${ou}, contenu`),
   }),
 };
+
+// What every control has. visible: false hides it, with what it holds.
+const commun = (c) => ({ type: c.type, id: c.id, visible: c.visible !== false });
 
 // The controls of a panel, [{ type, id, ... }]: those of CONTROLES, with their defaults. One
 // without an id (a line that never changes) gets one that no author can write.
@@ -175,7 +203,10 @@ export function lirePanneau(description) {
       if (ids.has(id)) throw new Refus(`deux contrôles ont l’id « ${id} »`);
       ids.add(id);
       const dedans = (suite, ou) => lire(suite, ou, profondeur + 1);
-      return Object.freeze({ type: c.type, id, ...CONTROLES[c.type](c, `« ${id} »`, dedans) });
+      return Object.freeze({
+        ...commun({ ...c, id }),
+        ...CONTROLES[c.type](c, `« ${id} »`, dedans),
+      });
     });
   return Object.freeze(lire(description, 'panneau.decrire', 1));
 }
@@ -183,20 +214,43 @@ export function lirePanneau(description) {
 // A control with these fields changed, checked as at first. What it holds stays.
 export function changerControle(controle, champs) {
   const { contenu, options } = controle;
-  const lu = CONTROLES[controle.type](
-    { ...controle, ...objet(champs, 'panneau.changer') },
-    `« ${controle.id} »`,
-    () => contenu ?? options,
-  );
-  return Object.freeze({ type: controle.type, id: controle.id, ...lu });
+  const { type, id } = controle;
+  const change = { ...controle, ...objet(champs, 'panneau.changer'), type, id };
+  const lu = CONTROLES[type](change, `« ${id} »`, () => contenu ?? options);
+  return Object.freeze({ ...commun(change), ...lu });
 }
 
 function utiles(valeur) {
   if (absent(valeur)) return {};
-  const { classes, modules } = objet(valeur, 'utile');
+  const { classes, fonctions, modules } = objet(valeur, 'utile');
   const noms = (l, quoi) => liste(l ?? [], quoi, UTILES_MAX).map((n) => texte(n, quoi, 60));
-  return { classes: noms(classes, 'utile.classes'), modules: noms(modules, 'utile.modules') };
+  return {
+    classes: noms(classes, 'utile.classes'),
+    fonctions: noms(fonctions, 'utile.fonctions'),
+    modules: noms(modules, 'utile.modules'),
+  };
 }
+
+// The Bluetooth numbers written in 128 bits all end like this.
+const COURT = /^0000([\da-f]{4})-0000-1000-8000-00805f9b34fb$/;
+
+// An UUID as text, in one way of the several ones: '181a', else 128 bits with dashes.
+export function uuid(valeur, quoi) {
+  const lu = typeof valeur === 'string' ? valeur.trim().toLowerCase() : '';
+  if (!/^([\da-f]{4}|[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12})$/.test(lu)) {
+    throw new Refus(
+      `${quoi} : un UUID est attendu, comme '181a' ou '6e400001-b5a3-f393-e0a9-e50e24dcca9e', pas ${montrer(valeur)}`,
+    );
+  }
+  return COURT.exec(lu)?.[1] ?? lu;
+}
+
+// Of a connection: lien null is one that does not exist.
+const caracteristiqueDe = (m, quoi) => ({
+  lien: entier(m.lien),
+  service: uuid(m.service, `${quoi}, service`),
+  caracteristique: uuid(m.caracteristique, `${quoi}, caracteristique`),
+});
 
 const RADIO = {
   annoncer(m) {
@@ -213,6 +267,27 @@ const RADIO = {
   arreterAnnonce: () => ({}),
   scanner: (m) => ({ reponses: Boolean(m.reponses) }),
   arreterScan: () => ({}),
+  connecter(m) {
+    const adresse = typeof m.adresse === 'string' ? m.adresse.toLowerCase() : '';
+    if (!/^[\da-f]{2}(:[\da-f]{2}){5}$/.test(adresse)) {
+      throw new Refus(
+        `radio.connecter : une adresse est attendue, comme 'c0:01:02:03:04:05', pas ${montrer(m.adresse)}`,
+      );
+    }
+    const delai = nombre(m.delai, 'radio.connecter, delai');
+    if (delai < 100 || delai > DELAI_MAX_MS) {
+      throw new Refus(`radio.connecter, delai : de 100 à ${DELAI_MAX_MS} ms`);
+    }
+    return { adresse, delai };
+  },
+  lire: (m) => caracteristiqueDe(m, 'lien.lire'),
+  ecrire: (m) => ({
+    ...caracteristiqueDe(m, 'lien.ecrire'),
+    octets: donnees(m.octets, 'lien.ecrire', VALEUR_MAX),
+    reponse: typeof m.reponse === 'boolean' ? m.reponse : null,
+  }),
+  suivre: (m) => caracteristiqueDe(m, 'lien.suivre'),
+  fermer: (m) => ({ lien: entier(m.lien) }),
 };
 
 const MESSAGES = {

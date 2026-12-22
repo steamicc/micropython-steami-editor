@@ -59,7 +59,7 @@ test('the pinned archive: its catalogue and its codes, downloaded once', async (
   ]);
   assert.deepEqual(JSON.parse(await b.lire('index.json')), {
     version: 'v0.1.0',
-    catalogue: [{ ...CATALOGUE[0], utile: { classes: ['Radio'], modules: [] } }],
+    catalogue: [{ ...CATALOGUE[0], utile: { classes: ['Radio'], fonctions: [], modules: [] } }],
   });
   assert.equal(await b.lire('carte-radio.mjs'), 'export default {};\n');
   assert.deepEqual(await b.preparer(), { telecharge: false });
