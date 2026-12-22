@@ -401,6 +401,25 @@ test('values: heard at the first time, when they change, and again after a silen
   }
 });
 
+test('values: heard in a hidden tab too, where the timers of the page are slow', async () => {
+  const b = banc(
+    enExtension(`${JOURNAL}
+      radio.annoncerValeur('S', 1);
+      radio.ecouterValeurs(({ valeur }) => dire(valeur));`),
+  );
+  const { setTimeout: minuterie } = globalThis;
+  try {
+    await attendre(() => b.appareil.etat === 'marche');
+    globalThis.setTimeout = (fn, ms, ...reste) => minuterie(fn, Math.max(ms, 60_000), ...reste);
+    b.autre.agir((ble) => ble.annoncer(100_000, carteDe('A', [7]), null, false));
+    await new Promise((r) => minuterie(r, 2000));
+    assert.deepEqual(journal(b), [[7]]);
+  } finally {
+    globalThis.setTimeout = minuterie;
+    b.fermer();
+  }
+});
+
 test('values: those of the board of the tab are marked', async () => {
   const nom = `extension-test-${numero++}`;
   const [radio, carte] = [0, 1].map(() => creerPair({ canal: new BroadcastChannel(nom) }));
