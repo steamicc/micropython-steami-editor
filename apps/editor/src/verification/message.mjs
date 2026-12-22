@@ -17,7 +17,9 @@ export function messageDe(faute) {
     const aide = aideDe(faute);
     if (faute.aide === 'membre') return T.membreInconnu(detail, objet, aide);
     if (faute.aide === 'importe') return T.importInconnu(detail, objet, aide);
-    return T.nomInconnu(detail, aide);
+    return faute.aide === 'absent'
+      ? T.nomAbsent(detail, faute.proposition)
+      : T.nomInconnu(detail, aide);
   }
   if (detail === 'tabulation') return T.tabulation();
   if (cause === 'tropDecale' && ligne === 1) return T.tropDecaleDebut();

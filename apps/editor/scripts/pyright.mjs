@@ -8,6 +8,7 @@
 import { readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { ABSENTS } from '../src/reference/python.mjs';
 import { empreinte, remplacerDossier } from './telecharger-firmware.mjs';
 
 const RACINE = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -100,9 +101,19 @@ export function typesDeLaCarte(api) {
   return types;
 }
 
+// The types of MicroPython declare names that only Python on a computer has: they would never be
+// reported. Each one goes with its decorators and its body.
+const PYTHON = '/typeshed/stdlib/builtins.pyi';
+const DEFINITION = /^(?:@.*\n)*(?:class|def) (\w+)\b.*\n(?:(?:[ \t].*)?\n)*|^(\w+):.*\n/gm;
+const sansAbsents = (texte) =>
+  texte.replace(DEFINITION, (bloc, defini, donne) =>
+    Object.hasOwn(ABSENTS, defini ?? donne) ? '' : bloc,
+  );
+
 // All the files of the checker. micropython: micropython.json, read.
 export const fichiersDe = (micropython, api) => ({
   ...micropython,
+  [PYTHON]: sansAbsents(micropython[PYTHON]),
   ...typesDeLaCarte(api),
   '/src/pyrightconfig.json': JSON.stringify(REGLAGES),
 });

@@ -196,3 +196,32 @@ __name__ __file__ __class__ __dict__ __import__ __build_class__ __repl_print__ _
     /\s+/,
   ),
 );
+
+// The names that Python gives on a computer, and not on the board -> what to write there
+// instead, or null.
+const vers = (autre, noms) => Object.fromEntries(noms.split(' ').map((nom) => [nom, autre]));
+export const ABSENTS = {
+  ...vers(
+    'OSError',
+    `BlockingIOError ChildProcessError ConnectionError BrokenPipeError ConnectionAbortedError
+ConnectionRefusedError ConnectionResetError FileExistsError FileNotFoundError InterruptedError
+IsADirectoryError NotADirectoryError PermissionError ProcessLookupError TimeoutError`.replaceAll(
+      '\n',
+      ' ',
+    ),
+  ),
+  ...vers('ImportError', 'ModuleNotFoundError'),
+  ...vers('NameError', 'UnboundLocalError'),
+  ...vers('RuntimeError', 'RecursionError'),
+  ...vers('IndentationError', 'TabError'),
+  ...vers('UnicodeError', 'UnicodeDecodeError UnicodeEncodeError UnicodeTranslateError'),
+  ...vers('sys.exit', 'exit quit'),
+  ...vers(
+    null,
+    `aiter anext ascii breakpoint copyright credits format license vars BufferError
+FloatingPointError ReferenceError SystemError Warning UserWarning DeprecationWarning
+SyntaxWarning RuntimeWarning FutureWarning PendingDeprecationWarning ImportWarning
+UnicodeWarning BytesWarning ResourceWarning EncodingWarning BaseExceptionGroup
+ExceptionGroup PythonFinalizationError`.replaceAll('\n', ' '),
+  ),
+};

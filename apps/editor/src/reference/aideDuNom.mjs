@@ -6,7 +6,8 @@
 //   is always one:
 //   'module': time.sleep or Led.RED, of what is already imported; 'import': the line of the
 //   import; 'proche': a name of the program, or of Python, one letter away; 'soi': the first
-//   line of a method without its self; null, null: nobody knows.
+//   line of a method without its self; 'absent': only on a computer, with the name to
+//   write instead, or null; null, null: nobody knows.
 // nomDuProgramme(lue, { fichiers, fichier, nom, genre, ligne }) -> the mistake to show for the
 //   name of an error on this line (NameError, AttributeError, ImportError), or null. lue: api.json as it was read; fichiers: those of the
 //   project.
@@ -15,7 +16,7 @@ import { apiDuProjet } from './fichiers.mjs';
 import { completerApi } from './micropython.mjs';
 import { apiValide, importables, membres } from './modele.mjs';
 import { analyserTexte, resultatDe } from './portee.mjs';
-import { NATIFS } from './python.mjs';
+import { ABSENTS, NATIFS } from './python.mjs';
 import { aLesMemesLettres, aUneLettre, seul } from './voisins.mjs';
 
 const VALEURS = ['True', 'False', 'None'];
@@ -175,13 +176,14 @@ function aideDUnNomSeul(analyse, api, { nom, de }) {
     ['soi', manque],
     ['proche', mal],
     ['module', deCeQuiEstImporte(analyse, api, nom, noeud, voulu?.module)],
+    ['absent', Object.hasOwn(ABSENTS, nom)],
     // Before an import that only looks like it: Led, already there, for LED.
     ['proche', voulu ? null : seul(memes)],
     ['import', ligneDImport(api, nom, noeud)],
     ['proche', seul(memes.length > 0 ? memes : proches)],
   ];
   const [aide, proposition] = essais.find(([, trouve]) => trouve) ?? [null, null];
-  return { aide, proposition };
+  return { aide, proposition: aide === 'absent' ? ABSENTS[nom] : proposition };
 }
 
 const PAR_GENRE = { nom: aideDUnNomSeul, membre: aideDuMembre, import: aideDeLImport };
