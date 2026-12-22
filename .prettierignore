@@ -7,3 +7,5 @@ apps/editor/dist-partage/
 apps/editor/test-results/
 apps/editor/playwright-report/
 apps/editor/moteur/micropython.mjs
+apps/editor/pyright/pyright.worker.js
+apps/editor/pyright/micropython.json

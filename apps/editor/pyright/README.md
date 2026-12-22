@@ -1,0 +1,27 @@
+# Checker of the programs
+
+While one types, the editor asks Pyright where the mistakes of the program are
+(`src/verification/pyright.mjs`). MicroPython decides whether there is one.
+
+- `pyright.worker.js`: [basedpyright](https://github.com/DetachHead/basedpyright) v1.40.2 for the
+  browser. Its package comes from the work of the Micro:bit Educational Foundation on
+  [Pyright](https://github.com/microbit-foundation/pyright), thanks to them.
+- `micropython.json`: the [types of MicroPython](https://github.com/Josverl/micropython-stubs) for
+  STM32, without their docstrings.
+
+Both files are built, never edited. `./construire.sh` builds them again (Docker needed) and gives
+the same bytes each time; `scripts/pyright.mjs` holds their sha256 and adds the types of our
+library, made from its API.
+
+The sources of basedpyright are not changed: `montage.config.cjs` takes away the types of desktop
+Python (3.2 MB compressed become 0.55 MB) and replaces the texts by codes, which
+`src/verification/traduire.mjs` reads. So there is no fork to keep up to date.
+
+For another version:
+
+1. change `VERSION`, `COMMIT` and `PNPM` (the `packageManager` of their `package.json`), or the
+   `TYPES`, in `construire.sh`;
+2. run `./construire.sh`, and put the new sha256 in `PYRIGHT`, in `scripts/pyright.mjs`;
+3. run `npm test`, then, after a build, `npm run test:simulateur`: no example may be reported.
+
+All of this is under the MIT licence: see `LICENSE` and `LICENSE-micropython-stubs`.
