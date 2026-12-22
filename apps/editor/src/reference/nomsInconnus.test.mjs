@@ -69,8 +69,40 @@ const CAS = [
   ['from steami import Led\nled = Led()\nled.on(RED)\n', ['RED', 'module', 'Led.RED']],
   ['ecran.title("a", RED)\n', ['ecran', null, null]],
   ['x = RED\n', ['RED', 'import', 'from steami_screen import RED']],
+  [
+    'from steami import Led, Screen\nled = Led()\necran = Screen()\necran.title("a", RED)\n',
+    ['RED', 'import', 'from steami_screen import RED'],
+  ],
+  [
+    'from steami import Led, Screen\nled = Led()\necran = Screen()\necran.title("a", color=RED)\n',
+    ['RED', 'import', 'from steami_screen import RED'],
+  ],
+  [
+    'from steami import Led, Screen\nled = Led()\necran = Screen()\nc = RED\n',
+    ['RED', 'import', 'from steami_screen import RED'],
+  ],
+  [
+    'from steami import Led, Screen\nled = Led()\necran = Screen()\nled.on(color=RED)\n',
+    ['RED', 'module', 'Led.RED'],
+  ],
+  // No other module gives it.
+  ['from steami import Led\nc = GREEN\n', ['GREEN', 'module', 'Led.GREEN']],
   // A module is not called.
   ['x = random()\n', ['random', 'import', 'from random import random']],
+  ['a = array("h", [1])\n', ['array', 'import', 'from array import array']],
+  ['import asyncio\nasync def f():\n    pass\nrun(f())\n', ['run', 'module', 'asyncio.run']],
+  // A French word is not a function of Python, unless it is called.
+  ['for x in liste:\n    pass\n', ['liste', null, null]],
+  ['print(maxi, objet)\n', ['maxi', null, null]],
+  ['for i in rang(3):\n    pass\n', ['rang', 'proche', 'range']],
+  ['prnt("a")\n', ['prnt', 'proche', 'print']],
+  ['try:\n    x = 1\nexcept Exeption:\n    pass\n', ['Exeption', 'proche', 'Exception']],
+  // A function still to be written.
+  ['x = distance()\n', ['distance', null, null]],
+  // What the statement creates for itself is a good answer.
+  ['x = [nombr for nombre in range(3)]\n', ['nombr', 'proche', 'nombre']],
+  ['f = lambda valeur: valeu + 1\n', ['valeu', 'proche', 'valeur']],
+  ['while temprature < 3:\n    temperature = 2\n', ['temprature', 'proche', 'temperature']],
   // The name that this very line creates is not the right one.
   ['led = LED()\n', ['LED', 'import', 'from steami import Led']],
   ['compte = COMPTE + 1\n', ['COMPTE', null, null]],
@@ -84,6 +116,14 @@ const CAS = [
   ['import asyncio\nasync def f():\n    await sleep(1)\n', ['sleep', 'module', 'asyncio.sleep']],
   ['class A:\n    def f():\n        self.x = 1\n', ['self', 'soi', 'def f(self)']],
   ['class A:\n    def f(x, y=2):\n        self.x = x\n', ['self', 'soi', 'def f(self, x, y=2)']],
+  // self is there, misspelt.
+  [
+    'class A:\n    def __init__(sefl, nom):\n        self.nom = nom\n',
+    ['self', 'proche', 'def __init__(self, nom)'],
+  ],
+  ['class A:\n    def f(this):\n        self.x = 1\n', ['self', 'proche', 'def f(self)']],
+  ['class A:\n    async def f(x):\n        self.x = x\n', ['self', 'soi', 'async def f(self, x)']],
+  ['class A:\n    def f(x, # a\n          y):\n        self.x = x\n', ['self', null, null]],
 ];
 for (const [texte, attendu] of CAS) {
   test(`${JSON.stringify(texte)}: ${attendu ? attendu[0] : 'nothing'}`, () => {

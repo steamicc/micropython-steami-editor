@@ -18,7 +18,7 @@
 import { apiDuProjet } from './fichiers.mjs';
 import { completerApi } from './micropython.mjs';
 import { apiValide, importables, membres } from './modele.mjs';
-import { analyserTexte } from './portee.mjs';
+import { analyserTexte, resultatDe } from './portee.mjs';
 import { NATIFS } from './python.mjs';
 
 // The start of the board (boot.py) imports them, in the same place as main.py.
@@ -126,17 +126,29 @@ const estAppele = ({ parent }) => parent.name === 'CallExpression';
 const estAsync = (noeud) =>
   [...parents(noeud)].some((n) => n.name === 'FunctionDefinition' && n.getChild('async'));
 
+// The class of the API whose object has a method called with this name: led.on(RED).
+function classeServie(analyse, api, noeud) {
+  if (noeud.parent.name !== 'ArgList') return null;
+  const methode = noeud.parent.parent.firstChild;
+  if (methode.name !== 'MemberExpression') return null;
+  const objet = resultatDe(analyse, api, methode.firstChild);
+  return objet?.genre === 'objet' ? objet.classe : null;
+}
+
 // The name to write for one of a module or of a class that the program imports: time.sleep,
 // Led.RED. voulu: the module that the completion would import for it.
 function deCeQuiEstImporte(analyse, api, nom, noeud, voulu) {
   const trouves = [];
+  const servie = classeServie(analyse, api, noeud);
   for (const { liaisons } of portees(analyse.portees)) {
     for (const [ici, places] of liaisons) {
       for (const l of places) {
         if (noeudA(analyse, l.position).parent?.name !== 'ImportStatement') continue;
         const { genre, module, classe } = l.valeur(api) ?? {};
-        // Without await, asyncio.sleep() does not wait.
-        if (genre === 'module' && module === 'asyncio' && !estAsync(noeud)) continue;
+        // Without await, asyncio.sleep() does not wait: the one of time.
+        if (genre === 'module' && module === 'asyncio' && voulu && !estAsync(noeud)) continue;
+        // Led.RED is not a colour of the screen.
+        if (genre === 'classe' && voulu && classe !== servie) continue;
         if (genre !== 'module' && genre !== 'classe') continue;
         const membre = membres(api, module, classe ?? null).find((m) => m.nom === nom);
         if (!membre || (genre === 'classe' && membre.genre !== 'constante')) continue;
@@ -159,10 +171,11 @@ function ligneDImport(api, nom, noeud) {
     const fonction = estAppele(noeud) && membres(api, module, null).some((m) => m.nom === nom);
     return fonction ? `from ${module} import ${nom}` : `import ${module}`;
   }
+  if (nom === 'array' && estAppele(noeud)) return 'from array import array';
   if (AUTRES_MODULES.test(nom)) return `import ${nom}`;
-  // LED(): the class Led.
+  // LED(): the class Led. distance() may be a function still to be written.
   const memes = connus.filter((i) => i.nom?.toLowerCase() === nom.toLowerCase());
-  return estAppele(noeud) && memes.length === 1
+  return estAppele(noeud) && /^[A-Z]/.test(nom) && memes.length === 1
     ? `from ${memes[0].module} import ${memes[0].nom}`
     : null;
 }
@@ -178,19 +191,29 @@ function aUneLettre(un, autre) {
   return un[i] === autre[i + 1] && un[i + 1] === autre[i] && un.slice(i + 2) === autre.slice(i + 2);
 }
 
+// A name for the inside of its expression: [x for x in y], lambda x: x.
+const estASoi = (noeud) => {
+  for (const { name } of parents(noeud)) {
+    if (/Comprehension|Lambda/.test(name)) return true;
+    if (name.endsWith('Statement')) return false;
+  }
+  return false;
+};
 const enonceDe = (noeud) => [...parents(noeud)].find((n) => n.name.endsWith('Statement'));
 
 // { memes, proches }: the names that differ by their capitals only, and those one letter away.
 function nomsVoisins(analyse, nom, noeud) {
   // Not the name that this very statement creates: led = LED().
   const enonce = enonceDe(noeud);
-  const ailleurs = ([, places]) =>
-    places.some((n) => !enonce || n.from < enonce.from || n.to > enonce.to);
-  const siens = [...nomsDonnes(analyse)].filter(ailleurs).map(([n]) => n);
-  // What comes before a dot is an object: print. is never right.
-  const natifs = suitLePoint(noeud)
-    ? []
-    : [...NATIFS, ...VALEURS].filter((n) => !n.startsWith('__'));
+  const estCible = (n) => enonceDe(n)?.from === enonce?.from && !estASoi(n);
+  const siens = [...nomsDonnes(analyse)]
+    .filter(([, places]) => !places.every(estCible))
+    .map(([n]) => n);
+  // A function of Python is called: liste is a French word, not list. What comes before a dot
+  // is an object.
+  const natifs = [...NATIFS, ...VALEURS].filter((n) =>
+    /^[a-z]/.test(n) ? estAppele(noeud) : /^[A-Z]/.test(n) && !suitLePoint(noeud),
+  );
   const garder = (noms, voisin) => [...new Set(noms)].filter((n) => n !== nom && voisin(n));
   return {
     memes: garder([...siens, ...natifs], (n) => n.toLowerCase() === nom.toLowerCase()),
@@ -204,17 +227,24 @@ function nomsVoisins(analyse, nom, noeud) {
   };
 }
 
-// def f(self, x), for a method that reads self and does not have it; null for anything else.
+// For a method that reads self and does not have it, its first line: { manque: 'def f(self, x)' };
+// { mal } when it is there, misspelt; {} for anything else.
 function methodeSansSoi(analyse, nom, noeud) {
-  if (nom !== 'self') return null;
+  if (nom !== 'self') return {};
   const autour = [...parents(noeud)];
   const i = autour.findIndex((n) => n.name === 'FunctionDefinition');
-  if (i < 0 || autour[i + 2]?.name !== 'ClassDefinition') return null;
+  if (i < 0 || autour[i + 2]?.name !== 'ClassDefinition') return {};
   const nomme = autour[i].getChild('VariableName');
   const parametres = autour[i].getChild('ParamList');
-  if (!nomme || !parametres) return null;
+  if (!nomme || !parametres) return {};
   const autres = analyse.lire(parametres).slice(1, -1).trim();
-  return `def ${analyse.lire(nomme)}(${autres ? `self, ${autres}` : 'self'})`;
+  if (/[\n#]/.test(autres)) return {};
+  const ecrire = (dedans) =>
+    `${estAsync(noeud) ? 'async ' : ''}def ${analyse.lire(nomme)}(${dedans})`;
+  const [premier] = autres.match(/^\w*/);
+  if (premier === 'this' || aUneLettre('self', premier))
+    return { mal: ecrire(`self${autres.slice(premier.length)}`) };
+  return { manque: ecrire(autres ? `self, ${autres}` : 'self') };
 }
 
 export function aideDuNom(analyse, api, { nom, de }) {
@@ -222,8 +252,10 @@ export function aideDuNom(analyse, api, { nom, de }) {
   const voulu = importables(api).find((i) => (i.nom ?? i.module) === nom);
   const { memes, proches } = nomsVoisins(analyse, nom, noeud);
   const seul = (noms) => (noms.length === 1 ? noms[0] : null);
+  const { manque, mal } = methodeSansSoi(analyse, nom, noeud);
   const essais = [
-    ['soi', methodeSansSoi(analyse, nom, noeud)],
+    ['soi', manque],
+    ['proche', mal],
     ['module', deCeQuiEstImporte(analyse, api, nom, noeud, voulu?.module)],
     // Before an import that only looks like it: Led, already there, for LED.
     ['proche', voulu ? null : seul(memes)],

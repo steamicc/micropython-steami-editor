@@ -381,16 +381,21 @@ class Verifications {
     this.attendue = false;
     this.reponse = { reponse };
     this.decider();
-    if (reponse?.incomplete) this.minuterie = setTimeout(() => this.demander(), PAUSE_COURTE_MS);
+    if (!reponse?.incomplete) return;
+    this.minuterie = setTimeout(() => {
+      this.annuler();
+      this.demander();
+    }, PAUSE_COURTE_MS);
   }
 
   // MicroPython takes the program: is there a name that nothing gives?
   chercherNom() {
     const { state } = this.view;
-    const trouvee = state.facet(chercheNom)?.(state, fauteMontree(state));
-    const faute = trouvee ?? null;
-    // Not read to its end: again in a moment.
+    const montree = fauteMontree(state);
+    const trouvee = state.facet(chercheNom)?.(state, montree);
+    // Not read to its end: again in a moment, and a name shown stays.
     const incomplete = trouvee === undefined && state.facet(chercheNom) !== null;
+    const faute = trouvee ?? (incomplete && estNom(montree) ? montree : null);
     const { head } = state.selection.main;
     const enCours = this.ecrit && faute !== null && state.doc.lineAt(head).number === faute.ligne;
     return { faute, enCours, incomplete };

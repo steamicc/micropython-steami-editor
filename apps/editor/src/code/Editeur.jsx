@@ -227,7 +227,7 @@ export function Editeur({
   const verificationDe = useRef(null);
   const reprendre = useRef(null);
   const enReprise = useRef(false);
-  const [faute, setFaute] = useState(null);
+  const [faute, setFaute] = useState(null); // { ligne, message, estNom }
   const [annonce, setAnnonce] = useState('');
 
   const voirReference = useRef(onVoirReference);
