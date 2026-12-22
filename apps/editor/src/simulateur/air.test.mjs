@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { creerAir, hexDe, nomDans } from './air.mjs';
+import { creerAir, hexDe, nomDans, nomParDefaut } from './air.mjs';
 import { coteMoteur, creerMemoire } from './memoire.mjs';
 
 let numero = 0;
@@ -39,6 +39,19 @@ test('the name of an advertisement: complete or short, else null', () => {
   assert.equal(nomDans(Uint8Array.of(2, 1, 6), null), null);
   assert.equal(nomDans(Uint8Array.of(9, 0x09, 0x41), null), null, 'cut');
   assert.equal(hexDe(Uint8Array.of(0xc1, 2, 0xab, 4, 5, 6)), 'c1:02:ab:04:05:06');
+});
+
+test('a board without a name has that of the library, from the end of its address', async () => {
+  assert.equal(nomParDefaut('d8:49:df:8c:bb:62'), 'STeaMi-BB62');
+  const { cartes, fermer } = deuxCartes();
+  const [a, b] = cartes;
+  try {
+    a.air.publier(etat(Uint8Array.of(2, 1, 6)));
+    await attendre(() => b.air.voisins.length === 1);
+    assert.equal(b.air.voisins[0].nom, nomParDefaut(hexDe(a.memoire.adresse)));
+  } finally {
+    fermer();
+  }
 });
 
 test('an advertisement of a board reaches the engine of the other one', async () => {

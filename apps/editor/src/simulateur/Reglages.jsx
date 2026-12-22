@@ -305,11 +305,10 @@ const V = TEXTES.simulateurVoisins;
 // The distance to another board, from 10 cm to 10 m.
 function Distance({ voisin, simulateur }) {
   const id = useId();
-  const nom = voisin.nom ?? voisin.adresse;
   const texte = V.metres(voisin.distance);
   return (
     <li className="simu-reglage">
-      <label htmlFor={id}>{V.distance(nom)}</label>
+      <label htmlFor={id}>{V.distance(voisin.nom)}</label>
       <span className="simu-valeur" aria-hidden="true">
         {texte}
       </span>

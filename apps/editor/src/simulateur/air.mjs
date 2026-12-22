@@ -20,6 +20,10 @@ export const hexDe = (adresse) =>
   Array.from(adresse, (o) => o.toString(16).padStart(2, '0')).join(':');
 const octetsDe = (hex) => Uint8Array.from(hex.split(':'), (o) => parseInt(o, 16));
 
+// The name of a board that gives none in its advertisements, as those of messages: that of
+// Radio.name() of the library, which its program shows on the screen.
+export const nomParDefaut = (hex) => `STeaMi-${hex.split(':').slice(-2).join('').toUpperCase()}`;
+
 // The name that an advertisement gives (AD 0x09, else 0x08), null without one.
 export function nomDans(...donnees) {
   for (const octets of donnees) {
@@ -64,7 +68,11 @@ export function creerAir({ memoire, canal, horloge = horlogeCommune, surChangeme
   function revoir() {
     const suite = [...voisins.entries()]
       .filter(([, v]) => v.present)
-      .map(([adresse, { nom, distance }]) => ({ adresse, nom, distance }));
+      .map(([adresse, v]) => ({
+        adresse,
+        nom: v.nom ?? nomParDefaut(adresse),
+        distance: v.distance,
+      }));
     if (JSON.stringify(suite) === JSON.stringify(liste)) return;
     liste = suite;
     surChangement();
@@ -114,7 +122,7 @@ export function creerAir({ memoire, canal, horloge = horlogeCommune, surChangeme
       annonce = null;
       envoyer({ type: 'fin' });
     },
-    // The other boards whose program advertises: [{ adresse (hexDe()), nom (null without one),
+    // The other boards whose program advertises: [{ adresse (hexDe()), nom (nomParDefaut() without one),
     // distance (m) }]. The same array as long as nothing changed.
     get voisins() {
       return liste;

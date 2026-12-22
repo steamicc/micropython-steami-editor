@@ -868,15 +868,15 @@ test('the radio between two tabs: a text received, the other board and its dista
   for (const page of [premiere, seconde]) {
     await expect(page.getByText(V.aucune, { exact: true })).toBeVisible(CHARGEMENT);
   }
-  // A message of each board: each one hears the other, named by its address.
+  // A message of each board: each one hears the other, named by the end of its address.
   await bouton(premiere, A).click();
   await expect(sortie(seconde)).toContainText(/[0-9A-F]{4} : Bonjour !/, { timeout: 20_000 });
   await bouton(seconde, B).click();
   await expect(sortie(premiere)).toContainText(/[0-9A-F]{4} : Salut !/, { timeout: 20_000 });
   const emetteur = (await sortie(seconde).textContent()).match(/([0-9A-F]{4}) : Bonjour !/)[1];
-  const [, debut, fin] = emetteur.toLowerCase().match(/(..)(..)/);
   const curseur = seconde.getByRole('slider', {
-    name: new RegExp(`^${V.distance('')}([0-9a-f]{2}:){4}${debut}:${fin}$`),
+    name: V.distance(`STeaMi-${emetteur}`),
+    exact: true,
   });
   await expect(curseur).toHaveAttribute('aria-valuetext', V.metres(1));
   const autre = premiere.getByRole('slider', { name: new RegExp(`^${V.distance('')}`) });
