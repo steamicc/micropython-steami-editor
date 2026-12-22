@@ -6,7 +6,7 @@ import { fermetures, lire, margeDe } from './lecture.mjs';
 // What one text may cost: a check must stay short.
 const COMPILATIONS_MAX = 40;
 
-const COURBE = /[“”„‟‘’‚‛]/;
+const COURBE = /[“”„‟‘’‚‛«»]/;
 const ENTETES = /^(if|elif|else|for|while|with|try|except|finally|def|class)$/;
 const CONDITIONS = /^(if|elif|while)$/;
 const MOTS_CLES =
@@ -113,6 +113,31 @@ const finDeLigne = (texte, position) => {
   const fin = texte.indexOf('\n', position);
   return fin < 0 ? texte.length : fin;
 };
+
+// The margin of an instruction, from its line to its first word.
+const lieuDeMarge = ({ debut, marge }) => ({ de: debut, a: debut + marge.length });
+
+// Tabs mixed with spaces: neither margin starts as the other, so the lines may not be where
+// they look. A tab goes to a multiple of 8 for MicroPython, of 4 on the screen.
+const melangees = (x, y) => !x.marge.startsWith(y.marge) && !y.marge.startsWith(x.marge);
+
+const colonneVue = ({ marge }) =>
+  [...marge].reduce((n, car) => (car === '\t' ? n - (n % 4) + 4 : n + 1), 0);
+const paraissentAlignees = (x, y) => x.colonne !== y.colonne && colonneVue(x) === colonneVue(y);
+
+// The instructions above this rank whose margins count for it, the nearest first: those of
+// the blocks that are not over just before it.
+function auDessus(instructions, rang) {
+  let plusProche = Infinity;
+  return instructions
+    .slice(0, rang)
+    .reverse()
+    .filter(({ colonne }) => {
+      if (colonne > plusProche) return false;
+      plusProche = colonne;
+      return true;
+    });
+}
 
 function deuxPoints({ suspectes }) {
   return suspectes.filter(estEntete).flatMap((instruction) => {
@@ -245,7 +270,8 @@ function sansBloc({ texte, instructions, ici, rang }) {
     (suivant === 'def' && mot !== 'class') ||
     (ici.jetons[0].texte === '@' && mot !== 'class') ||
     commente;
-  return { entete, signe, mot, suivant, commente, decalable: !autreChose };
+  const melange = !!ici && melangees(ici, entete);
+  return { entete, signe, mot, suivant, commente, melange, decalable: !autreChose };
 }
 
 function blocVide(lu) {
@@ -254,19 +280,24 @@ function blocVide(lu) {
   const { debut, jetons } = lu.ici;
   const { de, a } = jetons[0];
   const marge = `${trouve.entete.marge}    `;
-  return [
-    { de, a: Math.min(a, finDeLigne(lu.texte, de)), essais: [[{ de: debut, a: de, par: marge }]] },
-  ];
+  const essais = [[{ de: debut, a: de, par: marge }]];
+  if (trouve.melange) return [{ detail: 'tabulation', ...lieuDeMarge(lu.ici), essais }];
+  return [{ de, a: Math.min(a, finDeLigne(lu.texte, de)), essais }];
 }
 
 function blocVideFin(lu) {
   const trouve = sansBloc(lu);
   if (!trouve || trouve.decalable) return [];
-  const { entete, signe, mot, suivant, commente } = trouve;
+  const { entete, signe, mot, suivant, commente, melange } = trouve;
   const detail = commente ? 'commentaire' : null;
   const seul = mot === 'try' && !/^(except|finally)$/.test(suivant);
   const bloc = seul ? ` pass\n${entete.marge}except: pass` : ' pass';
-  return [{ detail, de: signe.de, a: signe.a, essais: [[ajout(signe.a, bloc)]] }];
+  const essais = [[ajout(signe.a, bloc)]];
+  if (melange) {
+    const ligneAPasser = signe.ligne;
+    return [{ detail: 'tabulation', ...lieuDeMarge(lu.ici), essais, ligneAPasser }];
+  }
+  return [{ detail, de: signe.de, a: signe.a, essais }];
 }
 
 const finDuTry = (instruction, colonne) =>
@@ -290,6 +321,10 @@ function trySeul({ texte, instructions, ici, rang }) {
     const essais = [[ajout(fin, `\n${marge}except: pass`)]];
     if (/^(except|finally)$/.test(motDe(ici)))
       essais.push([{ de: ici.debut, a: ici.jetons[0].de, par: marge }]);
+    if (ici && melangees(ici, instruction)) {
+      const ligneAPasser = jetons[0].ligne;
+      return [{ detail: 'tabulation', ...lieuDeMarge(ici), essais, ligneAPasser }];
+    }
     return [{ de: jetons[0].de, a: jetons[0].a, essais }];
   }
   return [];
@@ -299,10 +334,10 @@ function tropDecale({ avant, instructions, enTrop, ici, rang }) {
   if (avant.message !== 'unexpected indent' || !ici) return [];
   // The lines of a list are read alone after a ) too many: they are not too far right.
   if (enTrop.some((j) => j.ligne >= ici.ligne)) return [];
-  const { debut, jetons } = ici;
-  const { de } = jetons[0];
-  const marge = instructions[rang - 1]?.marge ?? '';
-  return [{ de: debut, a: de, essais: [[{ de: debut, a: de, par: marge }]] }];
+  const lieu = lieuDeMarge(ici);
+  const precedente = instructions[rang - 1];
+  const detail = precedente && melangees(ici, precedente) ? 'tabulation' : null;
+  return [{ detail, ...lieu, essais: [[{ ...lieu, par: precedente?.marge ?? '' }]] }];
 }
 
 // MicroPython gives the line before the mistake.
@@ -310,17 +345,17 @@ function decalageInconnu({ avant, ligneMoteur, instructions }) {
   if (!avant.message.startsWith('unindent')) return [];
   const rang = instructions.findIndex((i) => i.ligne > ligneMoteur);
   if (rang < 0) return [];
-  const { debut, jetons, colonne } = instructions[rang];
-  const { de } = jetons[0];
-  const blocs = [];
-  for (let n = rang - 1; n >= 0; n -= 1) {
-    if (instructions[n].colonne < (blocs.at(-1)?.colonne ?? Infinity)) blocs.push(instructions[n]);
-  }
-  const ecart = (bloc) => Math.abs(bloc.colonne - colonne);
+  const fautive = instructions[rang];
+  const lieu = lieuDeMarge(fautive);
+  const lignes = auDessus(instructions, rang);
+  const blocs = lignes.filter(({ colonne }, n) => colonne !== lignes[n - 1]?.colonne);
+  const melange =
+    blocs.some((bloc) => melangees(fautive, bloc)) ||
+    lignes.some((ligne) => paraissentAlignees(fautive, ligne));
+  const ecart = (bloc) => Math.abs(bloc.colonne - fautive.colonne);
   const proches = blocs.sort((x, y) => ecart(x) - ecart(y)).slice(0, 3);
-  return [
-    { de: debut, a: de, essais: proches.map(({ marge }) => [{ de: debut, a: de, par: marge }]) },
-  ];
+  const essais = proches.map(({ marge }) => [{ ...lieu, par: marge }]);
+  return [{ detail: melange ? 'tabulation' : null, ...lieu, essais }];
 }
 
 function orphelin({ instructions, ici, rang }) {
@@ -333,7 +368,12 @@ function orphelin({ instructions, ici, rang }) {
   const signe = dehors(ici).find((j) => j.texte === ':');
   const fin = mot === 'except' ? (signe?.de ?? ici.jetons.at(-1).a) : a;
   const par = mot === 'elif' ? 'if' : 'if 1';
-  return [{ detail: mot, de, a, essais: [[{ de, a: fin, par }]] }];
+  const essais = [[{ de, a: fin, par }]];
+  // The line that it follows is there, but only looks aligned with it.
+  const sien = (i) => CHAINES[mot].test(motDe(i)) && paraissentAlignees(ici, i);
+  if (auDessus(instructions, rang).some(sien))
+    return [{ detail: 'tabulation', ...lieuDeMarge(ici), essais }];
+  return [{ detail: mot, de, a, essais }];
 }
 
 // Two values side by side, the second one where MicroPython stops. Only when nothing else
@@ -486,8 +526,9 @@ const ligneDe = (texte, position) => texte.slice(0, position).split('\n').length
 //   { cause, detail, de, a, ligne, ligneMoteur }
 // de, a: the place of the cause, equal for a missing sign; ligne: the line of de;
 // ligneMoteur: the one of MicroPython, null when it accepts the text; detail: the sign or
-// the word at fault, or null. One mistake at a time, and « autre » when no cause is sure:
-// a wrong explanation is worse than a general message.
+// the word at fault, 'tabulation' for tabs mixed with spaces, or null. One mistake at a
+// time, and « autre » when no cause is sure: a wrong explanation is worse than a general
+// message.
 export function diagnostiquer(texte, compiler) {
   const avant = compiler(texte);
   const lecture = lire(texte);

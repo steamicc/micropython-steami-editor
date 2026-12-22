@@ -142,6 +142,54 @@ const CAS = [
   ['‹tone(440 Hz, 500)›\n', 'autre', null],
   ['‹print(3 cm)›\n', 'autre', null],
   ['x = y = 1\n‹print(x == 3 y == 4)›\n', 'autre', null],
+
+  // French quotes: MicroPython takes « for a letter, so it accepts the first one.
+  ['print(‹«›a»)\n', 'guillemetCourbe', '«'],
+  ['print(‹«› il fait beau »)\n', 'guillemetCourbe', '«'],
+  ["print('a', b‹»›)\n", 'guillemetCourbe', '»'],
+
+  // Tabs mixed with spaces: a tab is 8 columns for MicroPython, 4 in the editor.
+  ['while True:\n\tx = 1\n‹    ›y = 2\n', 'decalageInconnu', 'tabulation'],
+  ['while True:\n    x = 1\n‹\t›y = 2\n', 'tropDecale', 'tabulation'],
+  ['while True:\n    x = 1\n‹  \t›y = 2\n', 'tropDecale', 'tabulation'],
+  [
+    'class A:\n\tdef f(self):\n\t\ta = 1\n‹    ›def g(self):\n\t\tb = 1\n',
+    'decalageInconnu',
+    'tabulation',
+  ],
+  // The margin of a blank line or of a comment does not count.
+  ['if a:\n\tx = 1\n\n    # c\n    \n‹    ›y = 2\n', 'decalageInconnu', 'tabulation'],
+  ['if a:\n    x = 1\n\t\n\t# c\n‹      ›y = 2\n', 'tropDecale', null],
+  ['if a:\n\tx = 1\n    # c\n‹\t\t›y = 2\n', 'tropDecale', null],
+  // It looks aligned with the if, not with the line just above.
+  ['if a:\n\tif b:\n\t\tx()\n        y()\n‹    ›else:\n\t\tz()\n', 'decalageInconnu', 'tabulation'],
+  // A line that looks like the block of its header, or a word that looks aligned with its own.
+  ['def f():\n\tif x:\n‹        ›a = 1\n', 'blocVide', 'tabulation'],
+  ['class A:\n\tdef f(self):\n‹        ›def g(self):\n\t\tb = 1\n', 'blocVideFin', 'tabulation'],
+  ['def f():\n    if x:\n\ta = 1\n‹\t›else:\n\tb = 1\n', 'orphelin', 'tabulation'],
+  ['def f():\n    try:\n        a()\n‹\t›except OSError:\n        b()\n', 'orphelin', 'tabulation'],
+  ['for i in t:\n    with y:\n\tif x:\n\t\ta()\n‹    ›else:\n\t\tb()\n', 'orphelin', 'tabulation'],
+  [
+    'with y:\n    a()\n    with z:\n\ttry:\n\t\ta()\n‹    ›except OSError:\n\t\tb()\n',
+    'trySeul',
+    'tabulation',
+  ],
+  // All in tabs, a real mistake: its own sentence.
+  ['if a:\n\t\tx = 1\n‹\t›y = 2\n', 'decalageInconnu', null],
+  ['if a:\n\tx = 1\n‹\t\t›y = 2\n', 'tropDecale', null],
+  ['if a:\n\tif b:\n\t‹x› = 1\n', 'blocVide', null],
+  ['def f():\n\tif x‹:›\n\telse:\n\t\ty = 1\n', 'blocVideFin', null],
+  ['if a:\n\tx = 1\n\t‹else›:\n\t\ty = 1\n', 'orphelin', 'else'],
+  ['def f():\n\t‹try›:\n\t\ta()\n\tb()\n', 'trySeul', null],
+  // One margin starts as the other: the lines are where they look.
+  ['if a:\n    x = 1\n‹    \t›y = 2\n', 'tropDecale', null],
+  ['if a:\n\t  x = 1\n‹\t›y = 2\n', 'decalageInconnu', null],
+  // A mixed margin that MicroPython accepts, far from another mistake.
+  ['def f():\n    if x:\n\ta = 1\n\nif y:\n    a = 1\n‹  ›b = 2\n', 'decalageInconnu', null],
+  ['def f():\n    if x:\n\ta = 1\n        b = 1\n‹      ›c = 2\n', 'decalageInconnu', null],
+  ['def f():\n    if x:\n\ta = 1\n\nif y‹›\n    a = 1\n', 'deuxPoints', null],
+  ['def f():\n    if x:\n\ta = 1\n\n‹try›:\n    a = 1\nb = 1\n', 'trySeul', null],
+  ['class A:\n    def f(self):\n\tx = 1\n\t‹else›:\n\t\tx = 2\n', 'orphelin', 'else'],
 ];
 
 function verifier([marque, cause, detail]) {
@@ -162,6 +210,8 @@ test('nothing is said of a correct text', () => {
     'x = 1',
     '# “a”\n',
     "print('“a”')\n",
+    "print('« a »')  # « a »\n",
+    'def f():\n    if x:\n\ta = 1\n        b = 1\n    c = 1\n',
     'print(end = 3)\n',
     'if (y := 3) == 3:\n    pass\n',
   ])

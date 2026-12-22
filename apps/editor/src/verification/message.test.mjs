@@ -18,10 +18,14 @@ function causes() {
 const DETAILS = {
   ouvert: ['(', '[', '{'],
   fermeEnTrop: [')', ']', '}'],
-  orphelin: ['else', 'elif', 'except', 'finally'],
+  orphelin: ['else', 'elif', 'except', 'finally', 'tabulation'],
   horsFonction: ['return', 'yield', 'await'],
   horsBoucle: ['break', 'continue'],
-  blocVideFin: [null, 'commentaire'],
+  blocVide: [null, 'tabulation'],
+  blocVideFin: [null, 'commentaire', 'tabulation'],
+  trySeul: [null, 'tabulation'],
+  tropDecale: [null, 'tabulation'],
+  decalageInconnu: [null, 'tabulation'],
 };
 
 test('every cause has a message', () => {
@@ -63,4 +67,19 @@ test('three mistakes have a message of their own', () => {
     messageDe(faute('horsFonction', 'await')),
     'await ne sert que dans une fonction async def.',
   );
+});
+
+test('tabs mixed with spaces: one sentence, whatever the cause', () => {
+  for (const cause of [
+    'blocVide',
+    'blocVideFin',
+    'trySeul',
+    'tropDecale',
+    'decalageInconnu',
+    'orphelin',
+  ])
+    assert.equal(
+      messageDe(faute(cause, 'tabulation')),
+      'Des tabulations et des espaces sont mélangés au début des lignes : remplacer chaque tabulation par quatre espaces.',
+    );
 });

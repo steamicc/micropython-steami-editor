@@ -1006,6 +1006,8 @@ export const TEXTES = {
     tropDecaleDebut: () =>
       'Cette ligne est trop décalée : la première ligne commence au bord, sans espace.',
     decalageInconnu: () => 'Ce décalage ne correspond à aucun bloc au-dessus.',
+    tabulation: () =>
+      'Des tabulations et des espaces sont mélangés au début des lignes : remplacer chaque tabulation par quatre espaces.',
     orphelin: (mot) =>
       `Ce ${mot} ne suit aucun ${mot === 'except' || mot === 'finally' ? 'try' : 'if'} au même décalage.`,
     horsFonction: (mot) => `${mot} ne sert que dans une fonction (def).`,
