@@ -41,10 +41,17 @@ const AUTRES_PAGES = [`${URL_WIKI}/communication/radio-bluetooth`];
 export const nomApi = (version) => `steami-api-${version}.json`;
 
 // The addresses that a card may use, from pages-exemples.json: a page alone, or
-// with an anchor that an example uses.
+// with an anchor that an example uses, or the home page of a group, above them.
 export function pagesConnues(exemples) {
   const urls = Object.values(exemples).map((e) => e.url);
-  return new Set([...urls, ...urls.map((u) => u.split('#')[0]), ...AUTRES_PAGES]);
+  const connues = new Set([...urls, ...AUTRES_PAGES]);
+  for (const url of urls) {
+    for (let page = url.split('#')[0]; ; page = page.slice(0, page.lastIndexOf('/'))) {
+      connues.add(page);
+      if (!page.startsWith(`${URL_WIKI}/`)) break;
+    }
+  }
+  return connues;
 }
 
 // version: the expected one, or null for any.
