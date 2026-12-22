@@ -96,6 +96,8 @@ function suitUneValeur(signe, jetons) {
   return !!avant && finitUneValeur(avant);
 }
 
+const estOuvrant = (jeton) => /^[([{]$/.test(jeton?.texte);
+
 const finDeLigne = (texte, position) => {
   const fin = texte.indexOf('\n', position);
   return fin < 0 ? texte.length : fin;
@@ -144,14 +146,17 @@ function ouvert({ ligneMoteur, instructions, jetons, ouverts }) {
       instructions[suite].jetons.at(-1).a,
       jetons.findLast((j) => j.fin < ligneMoteur)?.a,
     ].filter((position) => position >= siens[0].a);
-    const fermer = (place) => siens.map((o) => ajout(place(o), fermetures([o])));
-    const essais = [...new Set(fins)].map((fin) => fermer((o) => o.coupePar?.de ?? fin));
+    // Between two rows of a table, the comma went with the bracket.
+    const signes = (o) => fermetures([o]) + (estOuvrant(o.coupePar) ? ',' : '');
+    const essais = [...new Set(fins)].map((fin) =>
+      siens.map((o) => ajout(o.coupePar?.de ?? fin, signes(o))),
+    );
     // At the end of its line, before the colon of a header or the comma of a list.
     const finDeSaLigne = (o) => {
       const dernier = jetons.findLast((j) => j.ligne === o.ligne);
       return /^[,:]$/.test(dernier.texte) ? dernier.de : dernier.a;
     };
-    essais.push(fermer(finDeSaLigne));
+    essais.push(siens.map((o) => ajout(finDeSaLigne(o), fermetures([o]))));
     return [{ detail: premier.texte, de: premier.de, a: premier.a, essais }];
   });
 }
@@ -353,6 +358,7 @@ function virgule({ texte, ligneMoteur, jetons, instructions }) {
   const colles = avant.a === apres.de;
   const douteux =
     !signe.ferme ||
+    avant.dans !== signe || // the end of a row that is never closed
     // A line that starts as the one of the bracket: « print('a' », then « print('b')) ».
     (apres.ligne > avant.fin && margeDe(texte, apres).colonne <= instruction.colonne) ||
     instruction.jetons.some((j) => j.ouvert) ||

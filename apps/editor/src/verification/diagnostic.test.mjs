@@ -124,6 +124,19 @@ const CAS = [
   ['t = [\n    [0, 1],\n    ‹[›1, 0\n]\nprint(t)\n', 'ouvert', '['],
   ['t = [\n    [0, 1],\n    ‹[›1, 0\n    [0, 1]]\nprint(t)\n', 'ouvert', '['],
   ["d = {\n    'a': ‹{›'x': 1,\n    'b': {'x': 2},\n}\nprint(d)\n", 'ouvert', '{'],
+  // The same, with rows that MicroPython cannot read as an index: the comma is missing too.
+  [
+    "quiz = [\n    {'q': 'a', 'r': 'b'},\n    ‹{›'q': 'c', 'r': 'd'\n    {'q': 'e', 'r': 'f'},\n]\nprint(quiz)\n",
+    'ouvert',
+    '{',
+  ],
+  ["t = [\n    ‹{›'x': 1, 'y': 2\n    {'x': 3, 'y': 4},\n]\n", 'ouvert', '{'],
+  ["t = [\n    ‹{›'x': f(1)\n    {'x': 2},\n]\n", 'ouvert', '{'],
+  ["t = [\n    ‹{›\n        'x': 1\n    {\n        'x': 2,\n    },\n]\n", 'ouvert', '{'],
+  ['t = [\n    ‹{›1, 2\n    {3, 4},\n]\n', 'ouvert', '{'],
+  ["def f():\n    return [\n        ‹{›'x': 1\n        {'x': 2},\n    ]\n", 'ouvert', '{'],
+  // Closing the row is not enough here: no comma is asked for inside it.
+  ["t = [\n    {'x': 1\n    ‹{'x' 2},›\n]\n", 'autre', null],
   // A unit, or a sign between two comparisons.
   ['‹sleep_ms(500 ms)›\n', 'autre', null],
   ['‹tone(440 Hz, 500)›\n', 'autre', null],

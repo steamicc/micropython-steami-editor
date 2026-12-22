@@ -100,3 +100,8 @@ test('a row of a table that is never closed is not the whole table', () => {
   const { ouverts: aucun, enTrop } = lire('t = [\n  [1,\n  [2]\n],\n  3\n]\n');
   assert.deepEqual([aucun, enTrop], [[], []]);
 });
+
+test('a row that is never closed is cut by the next one', () => {
+  const [rangee] = lire('t = [\n  {1\n  {2},\n]\n').ouverts;
+  assert.deepEqual([rangee.ligne, rangee.coupePar?.texte, rangee.coupePar?.ligne], [2, '{', 3]);
+});

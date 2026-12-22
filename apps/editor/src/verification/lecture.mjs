@@ -46,8 +46,9 @@ export function margeDe(texte, { de }) {
 //   { sorte: 'mot' | 'nombre' | 'texte' | 'signe', texte, de, a, ligne, fin, dans, suite }
 // fin: its last line; dans: the bracket it is in, or null; suite: after a \ at the end of
 // a line. A string also has guillemet and ouvert (it never ends); an opening bracket has
-// ferme, the bracket that closes it, or null, and then coupePar, the bracket that closes
-// one around it: the ) of « (t[0) ».
+// ferme, the bracket that closes it, or null, and then coupePar, the bracket before which it
+// had to be closed: the ) of « (t[0) », which closes one around it, or the one that opens
+// the next row of a table.
 // parMarges: the margins tell which bracket is not closed, see lire().
 function lireJetons(texte, parMarges = false) {
   const jetons = [];
@@ -94,8 +95,11 @@ function lireJetons(texte, parMarges = false) {
     const commence = parMarges && jetons.at(-1)?.fin !== ligne; // the first one of its line
     if (FERMANTES[car]) {
       // A row under a row: the first one is over, without its end.
-      if (commence && memeRang(texte, pile.at(-1), jeton) && pile.at(-1).texte === car)
-        jeton.dans = pile.pop().dans;
+      if (commence && memeRang(texte, pile.at(-1), jeton) && pile.at(-1).texte === car) {
+        const rangee = pile.pop();
+        rangee.coupePar = jeton;
+        jeton.dans = rangee.dans;
+      }
       jeton.ferme = null;
       jeton.coupePar = null;
       pile.push(jeton);
