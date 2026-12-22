@@ -971,7 +971,9 @@ button:focus-visible,
 .fichier-menu {
   position: fixed;
   inset: auto;
+  box-sizing: border-box;
   min-width: 140px;
+  max-width: calc(100vw - 8px);
   margin: 0;
   padding: 4px;
   border: 1px solid var(--bordure);
@@ -1003,6 +1005,43 @@ button:focus-visible,
 .fichier-menu-entree[aria-disabled='true'] {
   cursor: default;
   opacity: 0.4;
+}
+
+/* A title of a menu, a line above an entry, and an entry with a second action. */
+.fichier-menu-titre {
+  margin: 4px 0 0;
+  padding: 6px 10px 2px;
+  border-top: 1px solid var(--bordure);
+  color: var(--gris);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.fichier-menu-entree.avec-trait {
+  position: relative;
+  margin-top: 5px;
+}
+
+.avec-trait::before {
+  position: absolute;
+  inset: -3px 0 auto;
+  border-top: 1px solid var(--bordure);
+  content: '';
+}
+
+.fichier-menu-rang {
+  display: flex;
+}
+
+.fichier-menu-rang .fichier-menu-entree {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fichier-menu-rang .entree-retirer {
+  flex: none;
+  width: auto;
 }
 
 /* Files of the board: the name, its size and its actions on one row. */
@@ -3866,8 +3905,8 @@ h2.section-titre {
 
 .simu-ajouter:focus-visible,
 .simu-retirer:focus-visible,
-.radio-champ:focus-visible,
-.radio-messages:focus-visible {
+.ext-champ:focus-visible,
+.ext-messages:focus-visible {
   outline: 2px solid var(--accent-texte);
   outline-offset: -1px;
 }
@@ -3918,7 +3957,7 @@ h2.section-titre {
   font-size: inherit;
 }
 
-.simu-appareil .radio-deplier {
+.simu-appareil .ext-deplier {
   align-self: flex-start;
   margin-top: 0;
 }
@@ -3942,22 +3981,22 @@ h2.section-titre {
   color: var(--encre);
 }
 
-/* The settings of « Carte radio » (appareils/carte-radio/Vue.jsx). */
-.radio-envoi {
+/* The panel that an extension describes (extensions/PanneauExtension.jsx). */
+.ext-envoi {
   display: flex;
   flex-direction: column;
   gap: 4px;
 }
 
 /* On two lines when the text is large, or the panel narrow. */
-.radio-ligne {
+.ext-ligne {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 4px 8px;
 }
 
-.radio-champ {
+.ext-champ {
   flex: 1 1 7em;
   min-width: 0;
   height: var(--cible);
@@ -3969,41 +4008,43 @@ h2.section-titre {
   font: inherit;
 }
 
-.radio-champ[aria-invalid='true'] {
+.ext-champ[aria-invalid='true'] {
   border-color: #8a1c1c;
 }
 
-.radio-groupe {
+.ext-nombre {
   margin-top: 8px;
 }
 
-.radio-groupe .radio-champ {
+.ext-nombre .ext-champ {
   flex: 0 0 5.5em;
 }
 
 /* Under .simu-reglages, so that they win over its p { margin: 0 }. */
-.simu-reglages .radio-titre {
+.simu-reglages .ext-titre {
   margin-top: 10px;
 }
 
-.simu-reglages .radio-aide {
+.simu-reglages .ext-aide {
   margin-top: 4px;
 }
 
-.simu-reglages .radio-ailleurs {
+.simu-reglages .ext-texte {
   margin: 4px 0 8px;
 }
 
-.radio-aide {
+.ext-aide {
   color: var(--gris);
+  overflow-wrap: anywhere;
 }
 
-.radio-erreur {
+.ext-erreur {
   color: #8a1c1c;
+  overflow-wrap: anywhere;
 }
 
 /* A height of its own: the panel does not grow with the messages. */
-.radio-messages {
+.ext-messages {
   max-height: 9em;
   margin-top: 4px;
   padding: 4px 6px;
@@ -4013,16 +4054,58 @@ h2.section-titre {
   overflow-wrap: anywhere;
 }
 
-.radio-de {
+.ext-de {
   white-space: nowrap;
   color: var(--gris);
   font-weight: 600;
 }
 
 /* Sent by the device: at the right, as in a conversation; it says « Envoyé » too. */
-.radio-envoye {
+.ext-envoye {
   padding-left: 1.5em;
   text-align: right;
+}
+
+/* One line under the other, whatever the control. */
+.simu-appareil-reglages > .ext-ligne:not(:first-child),
+.ext-curseur,
+.ext-bouton,
+.simu-reglages .ext-valeur {
+  margin-top: 8px;
+}
+
+/* Whose code it is, under the name of the device. */
+.simu-origine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 8px;
+}
+
+.simu-lieu {
+  color: var(--gris);
+  overflow-wrap: anywhere;
+}
+
+/* The message for the author of an extension, with the spaces of its code. */
+.simu-reglages .ext-detail {
+  margin: 4px 0 8px;
+  font-family: var(--police-code);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.simu-adresse {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 12px;
+}
+
+.simu-adresse .ext-champ {
+  flex: none;
 }
 
 /* The Jacdac modules: a row each, its name first. */
@@ -4321,6 +4404,7 @@ h2.section-titre {
   font-size: calc(13px * var(--barre));
 }
 
+[data-presentation] .fichier-menu-titre,
 [data-presentation] .simu-utile {
   font-size: calc(12px * var(--barre));
 }

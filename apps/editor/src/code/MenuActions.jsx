@@ -3,6 +3,8 @@ import { useEffect, useId, useRef, useState } from 'react';
 // Height of an item, and the padding and gap of the menu, in style.css.
 const ENTREE = 32;
 const MARGES = 14;
+// Kept between the menu and the edge of the window.
+const BORD = 4;
 // --barre of the presentation mode.
 const AGRANDI = 1.5;
 
@@ -15,7 +17,8 @@ const TroisPoints = () => (
 );
 
 // The "…" button of a row, and the menu it opens. actions: [{ cle, libelle, nom,
-// agir }], nom being what a screen reader says. inactif: the button does not open,
+// agir }], nom being what a screen reader says; trait: a line above it; retirer { nom, contenu,
+// agir }: a second action at the end of its row. { cle, titre }: a title between them. inactif: the button does not open,
 // and an open menu does not act; like BoutonCarte, the button keeps the focus. classe,
 // children: another look and another content of the button.
 //
@@ -58,6 +61,14 @@ export function MenuActions({
     style.bottom = enHaut ? `${window.innerHeight - b.top + 2}px` : 'auto';
   }
 
+  // A wide menu, on the left of a narrow window: its size is known once it is open.
+  function garderEnVue() {
+    const { left } = menu.current.getBoundingClientRect();
+    if (left >= BORD) return;
+    const { style } = menu.current;
+    style.right = `${Math.max(BORD, parseFloat(style.right) - (BORD - left))}px`;
+  }
+
   // The focus goes back to the button first: a dialog that opens next gives it back there.
   function fermer() {
     bouton.current.focus();
@@ -82,6 +93,25 @@ export function MenuActions({
       fermer();
     } else if (e.key === 'Tab') fermer(); // then goes on from the button
   }
+
+  const entree = ({ libelle, nom: nomAction, agir }, classeEntree, cle) => (
+    <button
+      key={cle}
+      type="button"
+      role="menuitem"
+      tabIndex={-1}
+      className={classeEntree}
+      aria-label={nomAction}
+      aria-disabled={inactif ? 'true' : undefined}
+      onClick={() => {
+        if (inactif) return;
+        fermer();
+        agir();
+      }}
+    >
+      {libelle}
+    </button>
+  );
 
   return (
     <>
@@ -109,28 +139,32 @@ export function MenuActions({
         }}
         onToggle={(e) => {
           setOuvert(e.newState === 'open');
-          if (e.newState === 'open') menu.current.querySelector('[role="menuitem"]').focus();
+          if (e.newState !== 'open') return;
+          garderEnVue();
+          menu.current.querySelector('[role="menuitem"]').focus();
         }}
         onKeyDown={surTouche}
       >
-        {actions.map(({ cle, libelle, nom: nomAction, agir }) => (
-          <button
-            key={cle}
-            type="button"
-            role="menuitem"
-            tabIndex={-1}
-            className="fichier-menu-entree"
-            aria-label={nomAction}
-            aria-disabled={inactif ? 'true' : undefined}
-            onClick={() => {
-              if (inactif) return;
-              fermer();
-              agir();
-            }}
-          >
-            {libelle}
-          </button>
-        ))}
+        {actions.map(({ cle, titre, trait, retirer, ...action }) => {
+          if (titre) {
+            return (
+              <p key={cle} role="presentation" className="fichier-menu-titre">
+                {titre}
+              </p>
+            );
+          }
+          if (!retirer)
+            return entree(action, `fichier-menu-entree${trait ? ' avec-trait' : ''}`, cle);
+          return (
+            <div key={cle} role="presentation" className="fichier-menu-rang">
+              {entree(action, 'fichier-menu-entree')}
+              {entree(
+                { ...retirer, libelle: retirer.contenu },
+                'fichier-menu-entree entree-retirer',
+              )}
+            </div>
+          );
+        })}
       </div>
     </>
   );

@@ -6,6 +6,7 @@ import { setTimeout as attendre } from 'node:timers/promises';
 import { expect, test } from '@playwright/test';
 import { CLE_PREFERENCES } from '../src/disposition/preferences.mjs';
 import { TEXTES } from '../src/textes/fr.mjs';
+import { CARTE_RADIO } from './carteRadio.mjs';
 import { installerFausseCarte } from './fausseCarte.mjs';
 import { remplir, saisir, verifierEnVue } from './navigateurs.mjs';
 
@@ -926,9 +927,9 @@ test('the radio between two tabs: a text received, the other board and its dista
   await expect(seconde.getByText(V.aucun, { exact: true })).toBeVisible({ timeout: 10_000 });
 });
 
-// The devices added by the pupil (src/simulateur/appareils/).
+// The devices added by the pupil: the radio board (public/extensions/carte-radio.mjs).
 const V = TEXTES.simulateurVoisins;
-const RADIO = TEXTES.simulateurCarteRadio;
+const RADIO = CARTE_RADIO;
 const ajouterAppareil = (page) => bouton(page, V.ajouter.nom);
 const titreVoisins = (page) => page.getByRole('heading', { name: V.titre, exact: true });
 const appareil = (page, nom) => page.getByRole('group', { name: nom, exact: true });

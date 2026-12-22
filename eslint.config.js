@@ -28,6 +28,7 @@ module.exports = [
         __VERSION_EDITEUR__: 'readonly',
         __FIRMWARE__: 'readonly',
         __BIBLIOTHEQUES__: 'readonly',
+        __EXTENSIONS__: 'readonly',
         __EPINGLES_CARTE__: 'readonly',
         __PARTAGE__: 'readonly',
       },

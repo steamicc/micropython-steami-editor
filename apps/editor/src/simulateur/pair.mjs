@@ -1,6 +1,6 @@
 // A device of the neighbourhood without an engine: a radio of its own (puces/ble.mjs) on the
 // air of the tabs (air.mjs), in the page. appareils.mjs makes one for each device added; what
-// the device does with it is in its extension (appareils/).
+// the device does with it is in its extension (extensions/).
 //
 // Its time goes on with what it hears: each message of the air makes it read what came before,
 // so that it hears a board even when its timers are slow (hidden tab: one a second, or less).

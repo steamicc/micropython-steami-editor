@@ -1,0 +1,216 @@
+name: Follow the extensions
+
+# The devices that the simulator offers under « Appareils voisins » come from a pinned
+# release of steamicc/steami-simulator-extensions: apps/editor/epinglage/extensions.json
+# (version, and sha256 of its archive). Once a day and on demand (that repository runs this
+# workflow after each release), it looks at the latest release, never older than the
+# pinned one, and, when the pin differs, opens a pull request on a branch named after its
+# content (chore/suivre-extensions-<sha256 prefix>), unless that branch already had one,
+# open or closed. Older pull requests of this workflow still open are closed as
+# superseded.
+#
+# The archive is read by the script of the build before anything is pushed: a release made
+# for another version of the interface (src/simulateur/extensions/harnais.js) fails the
+# run. The CI of the pull request then downloads it, checks its sha256 and tests the
+# extensions with the real engine and in the browsers.
+#
+# The release and its archive are data only: their content never becomes part of a script,
+# the version is checked against a strict format, and the token that can write is created
+# after they have been read.
+#
+# The pull request is opened with a token of the GitHub App of the
+# organization, so that the CI runs on it without a manual approval, and its
+# title is a fix(editor) commit: once merged, the editor is released. It is then
+# merged automatically (squash) once the required checks are green: see the
+# last step, the common guard .github/scripts/garde-fusion-auto.sh. The label
+# garder-ouverte keeps a pull request for a manual merge.
+#
+# Requires the secrets RELEASE_APP_ID and RELEASE_APP_SECRET, the App installed
+# on this repository with Contents, Pull requests, Actions and Workflows in
+# write, « Allow auto-merge » checked, and the ruleset of main requiring ci and
+# pr-title with no bypass actor.
+
+on:
+  schedule:
+    - cron: '26 6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Two runs at once would push the same branch.
+concurrency:
+  group: suivre-extensions
+  cancel-in-progress: false
+
+jobs:
+  suivre:
+    name: extensions changed?
+    if: github.repository == 'steamicc/micropython-steami-editor'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      # The pull request is made against main, whatever branch a manual run is on.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26.15.0
+          cache: npm
+
+      - run: npm ci --ignore-scripts
+
+      # Both repositories are public: the token of this run can read them.
+      - name: Choose the release and download its archive
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          format='^v[0-9]+\.[0-9]+\.[0-9]+$'
+          epinglee=$(jq -r .version apps/editor/epinglage/extensions.json)
+          sha_epingle=$(jq -r .sha256 apps/editor/epinglage/extensions.json)
+          derniere=$(gh api repos/steamicc/steami-simulator-extensions/releases/latest --jq .tag_name)
+          for version in "$epinglee" "$derniere"; do
+            if ! [[ "$version" =~ $format ]]; then
+              echo "::error::The pinned version or the latest release is not named vX.Y.Z."
+              exit 1
+            fi
+          done
+          version=$(printf '%s\n' "$epinglee" "$derniere" | sort -V | tail -n 1)
+          echo "Pinned: $epinglee, latest release: $derniere, used: $version"
+          gh release download "$version" --repo steamicc/steami-simulator-extensions \
+            --pattern "steami-simulator-extensions-${version}.zip" --output "$RUNNER_TEMP/extensions.zip"
+          sha=$(sha256sum "$RUNNER_TEMP/extensions.zip" | cut -d' ' -f1)
+          if [ "$version" = "$epinglee" ] && [ "$sha" != "$sha_epingle" ]; then
+            echo "::error::The archive of $version is not the pinned one any more (sha256 $sha)."
+            exit 1
+          fi
+          {
+            echo "version=$version"
+            echo "sha256=$sha"
+          } >> "$GITHUB_OUTPUT"
+
+      # The same reading as the build, on this archive.
+      - name: Write the pin
+        env:
+          VERSION: ${{ steps.release.outputs.version }}
+          SHA256: ${{ steps.release.outputs.sha256 }}
+        run: |
+          set -euo pipefail
+          if ! node apps/editor/scripts/extensions.mjs --verifier "$RUNNER_TEMP/extensions.zip"; then
+            echo "::error::The extensions of $VERSION cannot be used by this editor (see above): no pull request."
+            exit 1
+          fi
+          jq -n --arg version "$VERSION" --arg sha256 "$SHA256" '{$version, $sha256}' \
+            > apps/editor/epinglage/extensions.json
+
+      - name: Say whether it changed
+        id: diff
+        run: |
+          set -euo pipefail
+          if git diff --quiet -- apps/editor/epinglage; then
+            echo "The extensions are up to date."
+            echo "change=false" >> "$GITHUB_OUTPUT"
+          else
+            git diff --stat -- apps/editor/epinglage
+            echo "change=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Generate token
+        id: app
+        if: steps.diff.outputs.change == 'true'
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ secrets.RELEASE_APP_ID }}
+          private-key: ${{ secrets.RELEASE_APP_SECRET }}
+          owner: steamicc
+          repositories: micropython-steami-editor
+          permission-contents: write
+          permission-pull-requests: write
+          # The guard of the auto-merge runs a red required check again once
+          # (Actions), and rebases a pull request behind main (Workflows: GitHub
+          # refuses that push without it when main changed .github/workflows/).
+          permission-actions: write
+          permission-workflows: write
+
+      - name: Open a pull request
+        id: ouverture
+        if: steps.diff.outputs.change == 'true'
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          APP_SLUG: ${{ steps.app.outputs.app-slug }}
+          VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          set -euo pipefail
+          cible=apps/editor/epinglage
+          gh auth setup-git
+          empreinte=$(sha256sum "$cible/extensions.json" | cut -c1-12)
+          branche="chore/suivre-extensions-${empreinte}"
+          titre='fix(editor): follow the extensions of the simulator'
+          if git ls-remote --exit-code --heads origin "$branche" > /dev/null; then
+            # A fork may have a branch of the same name: its pull requests do not count.
+            deja=$(gh pr list --state all --limit 200 --head "$branche" --json isCrossRepository \
+              --jq 'map(select(.isCrossRepository | not)) | length')
+            if [ "$deja" -gt 0 ]; then
+              # Still open: the guard looks at it again (a red check is rebased or run again).
+              ouverte=$(gh pr list --state open --limit 200 --head "$branche" \
+                --json number,isCrossRepository \
+                --jq 'map(select(.isCrossRepository | not)) | .[0].number // empty')
+              if [ -n "$ouverte" ]; then
+                echo "pr=$ouverte" >> "$GITHUB_OUTPUT"
+              fi
+              echo "Branch $branche already has a pull request: nothing to open."
+              exit 0
+            fi
+            echo "Branch $branche was pushed without a pull request: opening it."
+          else
+            id=$(gh api "users/${APP_SLUG}[bot]" --jq .id)
+            git config user.name "${APP_SLUG}[bot]"
+            git config user.email "${id}+${APP_SLUG}[bot]@users.noreply.github.com"
+            git switch -c "$branche"
+            git add "$cible/extensions.json"
+            git commit -m "$titre"
+            git push origin "$branche"
+          fi
+          cat > "$RUNNER_TEMP/corps.md" <<MD
+          Pins the devices of
+          [steamicc/steami-simulator-extensions ${VERSION}](https://github.com/steamicc/steami-simulator-extensions/releases/tag/${VERSION})
+          that the simulator offers under « Appareils voisins ».
+          MD
+          url=$(gh pr create --base main --head "$branche" --title "$titre" \
+            --body-file "$RUNNER_TEMP/corps.md")
+          numero=${url##*/}
+          echo "Opened $url"
+          echo "pr=$numero" >> "$GITHUB_OUTPUT"
+          # The older pull requests of this workflow pin an outdated release. Only its own:
+          # opened by the App, from this repository.
+          gh pr list --state open --limit 200 --json number,headRefName,isCrossRepository,author |
+            jq -r --arg auteur "app/${APP_SLUG}" --argjson numero "$numero" '.[]
+              | select(.headRefName | startswith("chore/suivre-extensions-"))
+              | select((.isCrossRepository | not) and .author.login == $auteur)
+              | select(.number != $numero)
+              | .number' |
+            while read -r ancienne; do
+              if ! gh pr close "$ancienne" --delete-branch --comment "Superseded by #${numero}."; then
+                echo "::warning::Pull request #${ancienne} could not be closed: close it by hand."
+              fi
+            done
+
+      # Common guard .github/scripts/garde-fusion-auto.sh, copied unchanged in every
+      # steamicc repository with a robot (its sha256 is checked by
+      # apps/editor/scripts/garde-fusion-auto.test.mjs): a pull request of the robot
+      # in this repository, ci and pr-title required on main with no possible bypass,
+      # neither a draft nor the label garder-ouverte, then auto-merge (squash). If it
+      # is already on and a required check is red, the guard rebases the branch when
+      # it is behind main, otherwise runs the check again once, then fails this run.
+      - name: Enable auto-merge
+        if: steps.ouverture.outputs.pr != ''
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          APP_SLUG: ${{ steps.app.outputs.app-slug }}
+          PR: ${{ steps.ouverture.outputs.pr }}
+        run: bash .github/scripts/garde-fusion-auto.sh "$GITHUB_REPOSITORY" "$PR" "$APP_SLUG" ci pr-title

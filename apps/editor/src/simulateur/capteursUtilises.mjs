@@ -3,7 +3,6 @@
 import { noeuds } from '../reference/programme.mjs';
 import { analyserTexte, resultatDe } from '../reference/portee.mjs';
 import { estPython } from '../projet/projet.mjs';
-import { appareilsUtiles } from './appareils/catalogue.mjs';
 import { CAPTEURS } from './capteurs.mjs';
 
 const classe = { init: [], methodes: {}, proprietes: [], constantes: [] };
@@ -45,8 +44,8 @@ let lus = new Map();
 const MODULES_RADIO = ['aioble', 'bluetooth', 'ubluetooth'];
 
 // fichiers: those of a project, [{ nom, contenu }]. Gives { capteurs: ids of capteurs.mjs, in
-// its order; radio: the program uses the radio, by steami.Radio or by Bluetooth; utiles: ids of
-// appareils/catalogue.mjs }.
+// its order; radio: the program uses the radio, by steami.Radio or by Bluetooth; noms: { classes (of
+// steami), modules } that it names, for the devices (extensions/catalogue.mjs) }.
 export function lireProgramme(fichiers) {
   const avant = lus;
   lus = new Map();
@@ -59,6 +58,6 @@ export function lireProgramme(fichiers) {
   return {
     capteurs: CAPTEURS.filter((c) => c.classes.some((n) => classes.includes(n))).map((c) => c.id),
     radio: classes.includes('Radio') || MODULES_RADIO.some((m) => modules.includes(m)),
-    utiles: appareilsUtiles({ classes, modules }),
+    noms: { classes, modules },
   };
 }

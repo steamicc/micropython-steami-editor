@@ -1,13 +1,22 @@
 // The devices of « Appareils voisins » with the real engine: a program with the real
-// steami.Radio in its worker, and the radio board of the page on the same air.
+// steami.Radio in its worker, and the radio board on the same air: the extension that
+// scripts/extensions.mjs has put in public/extensions/, beside the real harness.
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import test, { after } from 'node:test';
-import { creerCarteRadio } from './appareils/carte-radio/appareil.mjs';
 import { hexDe } from './air.mjs';
 import { arreterTout, lancerDansWorker, nouvelAir } from './banc.mjs';
+import { creerAppareil } from './extensions/appareil.mjs';
+import { fermerPieces, ouvrirPiece } from './extensions/piece.banc.mjs';
 import { creerPair } from './pair.mjs';
 
 after(arreterTout);
+after(fermerPieces);
+
+const CARTE_RADIO = await readFile(
+  new URL('../../public/extensions/carte-radio.mjs', import.meta.url),
+  'utf8',
+);
 
 async function attendreQue(condition, message, delai = 20_000) {
   const limite = Date.now() + delai;
@@ -40,9 +49,24 @@ async function banc() {
   const carte = await lancerDansWorker(PROGRAMME, { air });
   const radio = creerPair({ canal: new BroadcastChannel(air) });
   const adresse = hexDe(carte.page.adresse);
-  const appareil = creerCarteRadio({ radio, carte: adresse, surChangement: () => {} });
+  const appareil = creerAppareil({
+    ...{ radio, adresseCarte: adresse, code: CARTE_RADIO, ouvrirPiece },
+  });
+  appareil.programme([{ nom: 'main.py', contenu: PROGRAMME }]);
+  await attendreQue(
+    () => appareil.controles.length > 0,
+    () => JSON.stringify(appareil.arret),
+  );
   return {
     ...{ carte, appareil },
+    nomAppareil: radio.nom,
+    messages: () => appareil.messages('messages'),
+    // As the pupil: with a name, the group of the value is unfolded.
+    envoyer(nom, texte) {
+      appareil.agir('avecNom', nom !== '');
+      appareil.agir('nom', nom);
+      appareil.agir('message', texte, { envoyer: true });
+    },
     nom: `STeaMi-${adresse.replaceAll(':', '').slice(-4).toUpperCase()}`,
     async fermer() {
       appareil.fermer();
@@ -53,17 +77,16 @@ async function banc() {
 }
 
 test('the radio board: its texts and values reach the program, and it shows the answers', async () => {
-  const { carte, appareil, nom, fermer } = await banc();
+  const { carte, nomAppareil, messages, envoyer, nom, fermer } = await banc();
   try {
     await carte.attendreTexte('pret\n');
-    appareil.programme([{ nom: 'main.py', contenu: PROGRAMME }]);
-    const de = appareil.nom.slice(-4);
+    const de = nomAppareil.slice(-4);
     const long = 'Un texte de plusieurs trames, avec des lettres accentuées : é, è, à.';
-    appareil.envoyer('', long);
-    appareil.envoyer('temperature', '21');
-    appareil.envoyer('niveau', '2,5');
-    appareil.envoyer('nom', 'Zoé');
-    appareil.envoyer('', 'ping');
+    envoyer('', long);
+    envoyer('temperature', '21');
+    envoyer('niveau', '2,5');
+    envoyer('nom', 'Zoé');
+    envoyer('', 'ping');
     const attendus = [
       `recu (0, None, '${long}', '${de}')`,
       `recu (1, 'temperature', 21, '${de}')`,
@@ -76,17 +99,17 @@ test('the radio board: its texts and values reach the program, and it shows the 
       () => carte.texte,
     );
     assert.equal(carte.texte.match(/recu/g).length, attendus.length, 'once each');
-    const recus = () => appareil.messages.filter((m) => m.de !== null);
+    const recus = () => messages().filter((m) => !m.envoye);
     await attendreQue(
       () => recus().length === 3,
-      () => JSON.stringify(appareil.messages),
+      () => JSON.stringify(messages()),
     );
     assert.deepEqual(
-      recus().map((m) => [m.de, m.nom, m.texte]),
+      recus().map((m) => [m.de, m.texte]),
       [
-        [nom, null, `pong ${'é'.repeat(40)}`],
-        [nom, 'temperature', '21.5'],
-        [nom, 'n', '7'],
+        [nom, `pong ${'é'.repeat(40)}`],
+        [nom, 'temperature = 21.5'],
+        [nom, 'n = 7'],
       ],
     );
   } finally {
@@ -95,13 +118,13 @@ test('the radio board: its texts and values reach the program, and it shows the 
 });
 
 test('in another group, the program receives nothing', async () => {
-  const { carte, appareil, fermer } = await banc();
+  const { carte, appareil, envoyer, fermer } = await banc();
   try {
     await carte.attendreTexte('pret\n');
-    appareil.choisirGroupe(5);
-    appareil.envoyer('', 'perdu');
-    appareil.choisirGroupe(4);
-    appareil.envoyer('', 'entendu');
+    appareil.agir('groupe', 5);
+    envoyer('', 'perdu');
+    appareil.agir('groupe', 4);
+    envoyer('', 'entendu');
     await attendreQue(
       () => carte.texte.includes("'entendu'"),
       () => carte.texte,

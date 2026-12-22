@@ -56,8 +56,11 @@ test('a program uses the radio by steami.Radio, bluetooth or aioble', () => {
   assert.equal(radio('class Radio:\n    pass\nr = Radio()'), false);
 });
 
-test('the devices that a program needs', () => {
-  assert.deepEqual(lire('from steami import Radio\nr = Radio()').utiles, ['carte-radio']);
-  assert.deepEqual(lire('import aioble').utiles, []);
-  assert.deepEqual(lire('print(1)').utiles, []);
+test('what a program names, for the devices that it needs', () => {
+  assert.deepEqual(lire('from steami import Radio\nr = Radio()').noms, {
+    classes: ['Radio'],
+    modules: ['steami'],
+  });
+  assert.deepEqual(lire('import aioble').noms, { classes: [], modules: ['aioble'] });
+  assert.deepEqual(lire('print(1)').noms, { classes: [], modules: [] });
 });

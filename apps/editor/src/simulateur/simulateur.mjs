@@ -6,6 +6,7 @@ import { TEXTES } from '../textes/fr.mjs';
 import { creerAir, hexDe } from './air.mjs';
 import { creerAnalyseur } from './analyseur.mjs';
 import { creerAppareils } from './appareils.mjs';
+import { creerExtensions } from './extensions/extensions.mjs';
 import { HAUTEUR, LARGEUR, creerMemoire } from './memoire.mjs';
 import { CONFIG_DE_DEPART } from './stockage.mjs';
 import { decrireSignal } from './signaux.mjs';
@@ -58,7 +59,8 @@ function traceFinale(sortie) {
 // delaiChargement: how long a loading may take, in ms. horloge, minuteur: those of the
 // logic analyser (analyseur.mjs). ouvrirCanal(): a BroadcastChannel to the other tabs, the
 // air of the radio (air.mjs), a new one at each call; null without one: the board is alone.
-// catalogue: the devices that may be added (appareils/catalogue.mjs).
+// extensions: what creerExtensions() needs of the page (extensions/extensions.mjs), and modules
+// of creerAppareils() under Node.
 // The end of the file that the page shows: its last whole lines, in this many bytes.
 const FIN_OCTETS = 2048;
 function finDuFichier(page) {
@@ -78,7 +80,7 @@ export function creerSimulateur({
   horloge,
   minuteur,
   ouvrirCanal = () => null,
-  catalogue,
+  extensions: { modules, ...venues } = {},
 }) {
   // Only an isolated page has SharedArrayBuffer.
   const memoire = isolation === 'ok' ? creerMemoire() : null;
@@ -88,10 +90,13 @@ export function creerSimulateur({
     air &&
     creerAppareils({
       ouvrirCanal,
-      catalogue,
+      modules,
+      planifier,
       carte: hexDe(memoire.adresse),
       surChangement: () => publier(),
     });
+  const extensions =
+    appareils && creerExtensions({ ...venues, appareils, surChangement: () => publier() });
   let image = new Uint8Array((LARGEUR * HAUTEUR) / 2);
   let led = Object.freeze({ rouge: false, vert: false, bleu: false });
   let broches = Object.freeze({ entrees: [], analogiques: [], signaux: [] });
@@ -405,10 +410,9 @@ export function creerSimulateur({
     get appareils() {
       return appareils?.liste ?? AUCUN;
     },
-    // id: of the catalogue. Rejects when it cannot be loaded, or without an air.
-    async ajouterAppareil(id) {
-      if (!appareils) throw new Error('simulator: no air for a device');
-      await appareils.ajouter(id);
+    // How they are added: extensions/extensions.mjs; null without an air.
+    get extensions() {
+      return extensions;
     },
     // cle: of a device of appareils.
     retirerAppareil(cle) {
