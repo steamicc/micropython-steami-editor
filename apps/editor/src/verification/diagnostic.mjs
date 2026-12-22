@@ -85,6 +85,17 @@ function deuxPointsFinal(instruction) {
   return dernier.texte === ':' && dehors(instruction).includes(dernier) ? dernier : null;
 }
 
+// Whether a header has its colon, which is not the one of a lambda.
+function aDeuxPoints(instruction) {
+  let lambdas = 0;
+  for (const { texte } of dehors(instruction)) {
+    if (texte === 'lambda') lambdas += 1;
+    else if (texte === ':' && lambdas === 0) return true;
+    else if (texte === ':') lambdas -= 1;
+  }
+  return false;
+}
+
 const estNom = ({ sorte, texte }) =>
   sorte === 'mot' && /^[\p{L}_][\p{L}\w]*$/u.test(texte) && !MOTS_CLES.test(texte);
 const estValeur = (j) => estNom(j) || j.sorte === 'nombre' || j.sorte === 'texte';
@@ -105,12 +116,7 @@ const finDeLigne = (texte, position) => {
 
 function deuxPoints({ suspectes }) {
   return suspectes.filter(estEntete).flatMap((instruction) => {
-    let lambdas = 0;
-    for (const { texte } of dehors(instruction)) {
-      if (texte === 'lambda') lambdas += 1;
-      else if (texte === ':' && lambdas === 0) return [];
-      else if (texte === ':') lambdas -= 1;
-    }
+    if (aDeuxPoints(instruction)) return [];
     const { a } = instruction.jetons.at(-1);
     return [{ de: a, a, essais: [[ajout(a, ':')]] }];
   });
@@ -491,4 +497,130 @@ export function diagnostiquer(texte, compiler) {
       : chercher(texte, lecture, avant, compiler);
   const { cause, detail, de, a } = faute ?? ligneEntiere(texte, avant.ligne);
   return { cause, detail, de, a, ligne: ligneDe(texte, de), ligneMoteur: avant?.ligne ?? null };
+}
+
+// --- The line being written ---
+
+// The try around the last instruction that nothing ends, the inner one first. dessous: the
+// instruction below the cursor.
+function trySansFin(instructions, dessous) {
+  const trouves = [];
+  let plusProche = Infinity;
+  for (const instruction of instructions.toReversed()) {
+    const { colonne } = instruction;
+    if (colonne >= plusProche) continue;
+    plusProche = colonne;
+    if (motDe(instruction) !== 'try' || dessous?.colonne > colonne) continue;
+    if (dessous && finDuTry(dessous, colonne) && motDe(dessous) !== 'try') continue;
+    trouves.push(instruction);
+  }
+  return trouves;
+}
+
+// What ends the blocks at the end of this text: the one of a header, then the try.
+function finDesBlocs(debut, dessous) {
+  const { instructions } = lire(debut);
+  const derniere = instructions.at(-1);
+  if (!derniere) return '';
+  const { marge, jetons } = derniere;
+  const bloc = dessous?.colonne > derniere.colonne; // it is there, below
+  let fin = '';
+  if (estEntete(derniere) && !aDeuxPoints(derniere)) fin = bloc ? ':' : ': pass';
+  else if (deuxPointsFinal(derniere) && !bloc) fin = `\n${marge}    pass`;
+  else if (jetons[0].texte === '@') fin = `\n${marge}def a(): pass`;
+  const excepts = trySansFin(instructions, dessous).map((t) => `\n${t.marge}except: pass`);
+  return fin + excepts.join('');
+}
+
+// The words that start a block and follow nothing.
+const DEBUTS = ['if', 'for', 'while', 'with', 'try', 'def', 'class'];
+
+// What the word alone on the line of the cursor may become: exc -> except below a try, or the
+// header of the block below.
+function finsDuMot({ instructions }, ligne, dessous) {
+  const derniere = instructions.at(-1);
+  if (derniere?.ligne !== ligne || derniere.jetons.length > 1) return [];
+  const { texte, de, a } = derniere.jetons[0];
+  if (dessous?.colonne > derniere.colonne && DEBUTS.some((mot) => mot.startsWith(texte)))
+    return [{ de, a, par: 'if a' }];
+  const voisin = instructions.slice(0, -1).findLast((i) => i.colonne <= derniere.colonne);
+  if (voisin?.colonne !== derniere.colonne) return [];
+  return Object.keys(CHAINES)
+    .filter((mot) => mot.startsWith(texte) && CHAINES[mot].test(motDe(voisin)))
+    .map((mot) => ({ de, a, par: mot === 'elif' ? 'elif a' : mot }));
+}
+
+// What is left to write of the quote of this string: the end of a """ is typed in three times.
+function finDuTexte({ texte, guillemet }) {
+  const contenu = texte.slice(texte.indexOf(guillemet) + guillemet.length);
+  let ecrits = guillemet.length - 1;
+  while (!contenu.endsWith(guillemet.slice(0, ecrits))) ecrits -= 1;
+  return guillemet.slice(ecrits);
+}
+
+// What the student may still write at the end of the line of the cursor, each one a change.
+function suites(texte, fin, ligne) {
+  const debut = texte.slice(0, fin);
+  const lecture = lire(debut);
+  const { jetons, texteOuvert } = lecture;
+  const dessous = lire(texte.slice(fin)).instructions[0];
+  // Those that the text below closes need nothing. Below an open string, nobody knows.
+  const jamaisFermes = new Set(lire(texte).ouverts.map(({ de }) => de));
+  const ouverts = lecture.ouverts.filter(({ de }) => texteOuvert || jamaisFermes.has(de));
+  const signes = fermetures(ouverts);
+  // After a comment, only the next line counts.
+  const commente = !texteOuvert && debut.slice(jetons.at(-1)?.a ?? 0).includes('#');
+  const saut = commente ? '\n' : '';
+  const changements = [ajout(fin, (texteOuvert ? finDuTexte(texteOuvert) : saut) + signes)];
+
+  const signe = lecture.ouverts.at(-1);
+  if (signe && !texteOuvert) {
+    // The value being written in the bracket may not be one yet: « 'b' » in a dictionary,
+    // « b. ». Another one in its place when it starts on this line, else a name to end it.
+    const rang = jetons.findLastIndex((j) => j === signe || (j.dans === signe && j.texte === ','));
+    // Values below, in the same bracket: the comma is not written yet.
+    const valeur = ouverts.includes(signe) ? ' a' : ' a,';
+    const suivant = jetons[rang + 1];
+    // A line that starts as the one of the bracket is rather the next instruction.
+    const dedans =
+      suivant?.ligne === signe.ligne ||
+      (suivant && margeDe(debut, suivant).colonne > margeDe(debut, signe).colonne);
+    if (suivant?.ligne === ligne && dedans)
+      changements.push({
+        de: jetons[rang].a,
+        a: fin,
+        par: (signe.texte === '{' ? '' : valeur) + signes,
+      });
+    else if (signes) changements.push(ajout(fin, `${saut} a${signes}`));
+  }
+  if (!signe && !texteOuvert && !commente) changements.push(...finsDuMot(lecture, ligne, dessous));
+
+  return changements
+    .map(({ de, a, par }) => {
+      const copie = debut.slice(0, de) + par;
+      return { de, a, par: par + finDesBlocs(copie, dessous) };
+    })
+    .filter(({ de, a, par }) => par.trim() || de < a);
+}
+
+// enCours(texte, faute, curseur, compiler) -> whether this mistake, from diagnostiquer(), may
+// only be what the student has not written yet: the cursor is on its line, or something
+// written at the cursor passes the rule of proof (what closes the brackets and the string,
+// a block, an except). It takes a few compilations, whatever the length of the text.
+export function enCours(texte, faute, curseur, compiler) {
+  const ligne = ligneDe(texte, curseur);
+  if (ligne === faute.ligne) return true;
+  // Writing more does not take away a curly quote, nor a return outside a function.
+  if (faute.cause === 'guillemetCourbe') return false;
+  const avant = compiler(texte);
+  if (!avant || estDansLeSens(avant)) return false;
+  // At the end of the line: the editor writes the closing brackets after the cursor.
+  const fin = finDeLigne(texte, curseur);
+  // MicroPython must go past its own line too: a sign too many would stop it before. But a
+  // string that never ends may hide another mistake above that line.
+  const cache = lire(texte).texteOuvert?.de < curseur;
+  const aPasser = cache ? ligne : Math.max(ligne, avant.ligne);
+  return suites(texte, fin, ligne).some((changement) =>
+    faitAvancer(texte, [changement], { ligne: aPasser, avant, compiler }),
+  );
 }
