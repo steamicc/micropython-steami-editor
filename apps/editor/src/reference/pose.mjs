@@ -101,8 +101,9 @@ export function sansBouger(view, changer) {
     const curseur = view.coordsAtPos(view.state.selection.main.head);
     const zone = scrollDOM.getBoundingClientRect();
     if (!curseur) return;
-    const trop = curseur.bottom + MARGE - zone.bottom;
-    if (trop > 0) scrollDOM.scrollTop += trop;
+    // Without the scrollbar.
+    const bas = zone.top + scrollDOM.clientHeight;
+    if (curseur.bottom > bas + 1) scrollDOM.scrollTop += curseur.bottom + MARGE - bas;
     else if (curseur.top < zone.top) scrollDOM.scrollTop -= zone.top - curseur.top;
   });
 }

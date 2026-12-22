@@ -36,3 +36,30 @@ const revenir = EditorView.domEventObservers({
 });
 
 export const curseurSuivi = estWebKit() ? [reposer, revenir] : [];
+
+// Whether CodeMirror knows the selection that the browser shows: it is told a little
+// later, and a transaction in between puts the old one back.
+function selectionLue(view) {
+  const { anchorNode, anchorOffset, focusNode, focusOffset } = document.getSelection();
+  const dedans = (noeud) => view.contentDOM.contains(noeud);
+  if (!view.hasFocus || !dedans(anchorNode) || !dedans(focusNode)) return true;
+  const { anchor, head } = view.state.selection.main;
+  return (
+    view.posAtDOM(anchorNode, anchorOffset) === anchor &&
+    view.posAtDOM(focusNode, focusOffset) === head
+  );
+}
+
+// For a transaction that comes at any time: also just after a selection, which it would
+// undo, or after a text that CodeMirror has not read yet, which it would erase (Firefox, an
+// accent typed over several lines). So never at once: the reading ends before a timer.
+// Gives the function that cancels it.
+export function apresLecture(view, agir) {
+  let minuterie;
+  function essayer(essais) {
+    if (essais > 0 && !selectionLue(view)) minuterie = setTimeout(essayer, 20, essais - 1);
+    else agir();
+  }
+  minuterie = setTimeout(essayer, 0, 50);
+  return () => clearTimeout(minuterie);
+}

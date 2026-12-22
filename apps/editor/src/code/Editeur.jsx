@@ -24,7 +24,8 @@ import { estPython } from '../projet/projet.mjs';
 import { chargeurAide } from '../reference/chargeurs.mjs';
 import { decaler, pose, poser, retirer } from '../reference/pose.mjs';
 import { TEXTES } from '../textes/fr.mjs';
-import { curseurSuivi } from './curseur.mjs';
+import { messageDe } from '../verification/message.mjs';
+import { apresLecture, curseurSuivi } from './curseur.mjs';
 import { ligneAMarquer } from './erreur.mjs';
 
 // Colors of the mockup.
@@ -60,6 +61,11 @@ const reglageAide = new Compartment();
 const aidePour = (nom, fichiers, figee, voir, aide) =>
   aide && estPython(nom) ? aide(nom, fichiers, figee, voir) : [];
 
+// The mistakes shown while typing: they come after the editor too.
+const reglageVerification = new Compartment();
+const verificationPour = (nom, verificateur) =>
+  verificateur && estPython(nom) ? verificateur.extension : [];
+
 const reglageLecture = new Compartment();
 // Read-only: the code stays reachable with the keyboard (to read and select it).
 const lecture = (figee) => [
@@ -67,19 +73,6 @@ const lecture = (figee) => [
   EditorView.editable.of(!figee),
   ...(figee ? [EditorView.contentAttributes.of({ tabindex: '0' })] : []),
 ];
-
-// Whether CodeMirror knows the selection that the browser shows: it is told a little
-// later, and a transaction in between puts the old one back.
-function selectionLue(view) {
-  const { anchorNode, anchorOffset, focusNode, focusOffset } = document.getSelection();
-  const dedans = (noeud) => view.contentDOM.contains(noeud);
-  if (!view.hasFocus || !dedans(anchorNode) || !dedans(focusNode)) return true;
-  const { anchor, head } = view.state.selection.main;
-  return (
-    view.posAtDOM(anchorNode, anchorOffset) === anchor &&
-    view.posAtDOM(focusNode, focusOffset) === head
-  );
-}
 
 const poserLigne = StateEffect.define();
 const ligneErreur = StateField.define({
@@ -115,19 +108,50 @@ const THEME = EditorView.theme({
     fontVariantLigatures: 'none',
     lineHeight: 'calc(22px * var(--echelle, 1))',
   },
-  '.cm-content': { padding: '4px 0' },
+  // At the end, the room of « Erreur ligne N », which lies over the code.
+  '.cm-content': { padding: '4px 0 calc(var(--cible) + 12px)' },
   '.cm-gutters': {
     backgroundColor: '#fafbfc',
     // 4.7:1 on this background (the mockup's #9aa1ad gave 2.5:1).
     color: '#6b7280',
     borderRight: '1px solid #eef0f3',
   },
+  // On the left, the room of the mark of a mistake: it moves nothing when it comes.
+  '.cm-lineNumbers .cm-gutterElement': { paddingLeft: '1.2em' },
   '.cm-activeLine': { backgroundColor: '#fffbeb' },
   '.cm-activeLineGutter': { backgroundColor: '#fff5cc', color: '#5b6270' },
   '.cm-ligne-erreur': { backgroundColor: '#fde8e8' },
 });
 
-function etatPour(nom, contenu, figee, aide, idAide, surChangement) {
+// « Erreur ligne N » lies over the end of the code: the line being written does not stay
+// under it. After the scrolling of CodeMirror itself, which comes with the next image.
+const degager = EditorView.updateListener.of(({ view, docChanged, selectionSet, transactions }) => {
+  if (!docChanged && !selectionSet) return;
+  if (transactions.some((tr) => tr.isUserEvent('select.pointer'))) return;
+  const trouver = () => view.dom.closest('.code-conteneur')?.querySelector('.code-erreur');
+  if (!trouver()) return;
+  requestAnimationFrame(() =>
+    view.requestMeasure({
+      key: 'degager',
+      read() {
+        const { head } = view.state.selection.main;
+        const curseur = view.coordsAtPos(head);
+        const fin = view.coordsAtPos(view.state.doc.lineAt(head).to);
+        const bouton = trouver()?.getBoundingClientRect();
+        if (!curseur || !fin || !bouton) return 0;
+        const dessous =
+          fin.right > bouton.left && curseur.bottom > bouton.top && curseur.top < bouton.bottom;
+        const place = curseur.top - view.scrollDOM.getBoundingClientRect().top;
+        return dessous ? Math.min(place, curseur.bottom - bouton.top + 4) : 0;
+      },
+      write(hauteur) {
+        if (hauteur > 0) view.scrollDOM.scrollTop += hauteur;
+      },
+    }),
+  );
+});
+
+function etatPour({ nom, contenu, figee, aide, verification, idAide, surChangement }) {
   return EditorState.create({
     doc: contenu,
     extensions: [
@@ -141,12 +165,14 @@ function etatPour(nom, contenu, figee, aide, idAide, surChangement) {
       indentUnit.of('    '),
       reglageLangage.of(langage(nom)),
       reglageAide.of(aide),
+      reglageVerification.of(verification),
       // Not with the help: CodeMirror redraws everything when they change.
       EditorState.phrases.of(TEXTES.codePhrases),
       syntaxHighlighting(COLORATION),
       ligneErreur,
       pose,
       curseurSuivi,
+      degager,
       THEME,
       EditorView.contentAttributes.of({ 'aria-describedby': idAide }),
       RACCOURCIS_APPLICATION,
@@ -169,6 +195,7 @@ export function Editeur({
   idAide = ID_AIDE,
   onVoirReference = null,
   echelle = 1,
+  verifiee = true,
   ref,
 }) {
   const liste = fichiers.map((f) => f.nom).join('\n');
@@ -188,6 +215,13 @@ export function Editeur({
   const description = useRef(idAide);
   const [aide, setAide] = useState(null);
   const aideDe = useRef(null);
+
+  // The checker, once it has come, and the mistake shown: { ligne, message } or null. annonce:
+  // what is said of it, once: its line may move afterwards.
+  const [verificateur, setVerificateur] = useState(null);
+  const verificationDe = useRef(null);
+  const [faute, setFaute] = useState(null);
+  const [annonce, setAnnonce] = useState('');
 
   const voirReference = useRef(onVoirReference);
   const avecReference = onVoirReference !== null;
@@ -209,6 +243,7 @@ export function Editeur({
     voirReference.current = onVoirReference;
     const voir = avecReference ? (cible) => voirReference.current(cible) : null;
     aideDe.current = (nom) => aidePour(nom, fichiers, lectureSeule, voir, aide);
+    verificationDe.current = (nom) => verificationPour(nom, verificateur);
   });
 
   useEffect(() => {
@@ -231,9 +266,15 @@ export function Editeur({
   }, [echelle]);
 
   const nouvelEtat = (nom, contenu) =>
-    etatPour(nom, contenu, figee.current, aideDe.current(nom), description.current, (texte) =>
-      rappel.current(texte),
-    );
+    etatPour({
+      nom,
+      contenu,
+      figee: figee.current,
+      aide: aideDe.current(nom),
+      verification: verificationDe.current(nom),
+      idAide: description.current,
+      surChangement: (texte) => rappel.current(texte),
+    });
 
   // Show the file, or follow a change of its text that comes from outside
   // (read-only tab following the writer). The text of an editable editor is
@@ -267,8 +308,9 @@ export function Editeur({
           effects: [
             reglageLecture.reconfigure(lecture(figee.current)),
             reglageLangage.reconfigure(langage(nom)),
-            // This state may be older than the help.
+            // This state may be older than the help, and than the checker.
             reglageAide.reconfigure(aideDe.current(nom)),
+            reglageVerification.reconfigure(verificationDe.current(nom)),
           ],
         }).state;
       }
@@ -290,23 +332,59 @@ export function Editeur({
     vue.current?.dispatch({ effects: reglageLecture.reconfigure(lecture(lectureSeule)) });
   }, [lectureSeule]);
 
-  // The help comes at any time, also just after a selection, which it would undo, or
-  // after a text that CodeMirror has not read yet, which it would erase (Firefox, an
-  // accent typed over several lines): never at once, the reading ends before a timer.
+  // The help and the checker come at any time.
   useEffect(() => {
-    let minuterie;
-    function regler(essais) {
-      const view = vue.current;
-      if (!view) return;
-      if (essais > 0 && !selectionLue(view)) {
-        minuterie = setTimeout(regler, 20, essais - 1);
+    const view = vue.current;
+    return apresLecture(view, () =>
+      view.dispatch({ effects: reglageAide.reconfigure(aideDe.current(courant.current)) }),
+    );
+  }, [aide, lectureSeule, liste]);
+
+  useEffect(() => {
+    if (!verificateur) return;
+    const view = vue.current;
+    return apresLecture(view, () =>
+      view.dispatch({
+        effects: reglageVerification.reconfigure(verificationDe.current(courant.current)),
+      }),
+    );
+  }, [verificateur]);
+
+  // Without the network nothing is checked and nothing is said: another try when it is back.
+  // The view is destroyed by an effect above, so before the checker: nothing asks it again.
+  useEffect(() => {
+    if (!verifiee) return;
+    let charge = null;
+    let fini = false;
+    const surFaute = (montree, nouvelle) => {
+      if (!montree) {
+        setFaute(null);
+        setAnnonce('');
         return;
       }
-      view.dispatch({ effects: reglageAide.reconfigure(aideDe.current(courant.current)) });
-    }
-    minuterie = setTimeout(regler, 0, 50);
-    return () => clearTimeout(minuterie);
-  }, [aide, lectureSeule, liste]);
+      const { ligne } = montree;
+      const message = messageDe(montree);
+      setFaute((f) => (f?.ligne === ligne && f.message === message ? f : { ligne, message }));
+      if (nouvelle) setAnnonce(TEXTES.verification.annonce(ligne, message));
+    };
+    const charger = () =>
+      import('../verification/client.mjs').then(
+        ({ creerVerification }) => {
+          if (fini || charge) return;
+          charge = creerVerification({ surFaute });
+          setVerificateur(charge);
+        },
+        () => {},
+      );
+    const surRetour = () => (charge ? charge.reessayer() : charger());
+    charger();
+    window.addEventListener('online', surRetour);
+    return () => {
+      fini = true;
+      window.removeEventListener('online', surRetour);
+      charge?.arreter();
+    };
+  }, [verifiee]);
 
   function chargerAide() {
     if (aide) return;
@@ -357,9 +435,27 @@ export function Editeur({
       onBlur={() => setTabule(false)}
     >
       <div className="code" ref={hote} role="group" aria-label={TEXTES.zoneDeCode(nom)} />
-      <p id={idAide} className={tabule ? 'code-aide code-aide-visible' : 'code-aide'}>
-        {lectureSeule ? TEXTES.aideCodeLectureSeule : TEXTES.aideSortieCode(RACCOURCI_SORTIE)}
-      </p>
+      <div className="code-bas">
+        <p id={idAide} className={tabule ? 'code-aide code-aide-visible' : 'code-aide'}>
+          {lectureSeule ? TEXTES.aideCodeLectureSeule : TEXTES.aideSortieCode(RACCOURCI_SORTIE)}
+        </p>
+        {faute && (
+          <button
+            type="button"
+            className="code-erreur"
+            aria-description={faute.message}
+            onClick={() => verificateur.allerALaFaute(vue.current)}
+          >
+            {TEXTES.verification.ligne(faute.ligne)}
+          </button>
+        )}
+      </div>
+      {/* Always there: a live region added with its text is not announced. */}
+      {verifiee && (
+        <p className="sr-seul" role="status">
+          {annonce}
+        </p>
+      )}
     </div>
   );
 }
