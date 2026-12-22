@@ -312,6 +312,11 @@ test('preciser: what to do with an unknown name, when the program still has it t
     ...generale,
     conseil: 'Il manque peut-être un import : from time import sleep',
   });
+  const absent = { ...nom, aide: 'absent', proposition: 'OSError' };
+  assert.equal(
+    preciser(generale, absent).conseil,
+    'Ce nom n’existe pas dans MicroPython. Utiliser OSError à la place.',
+  );
   const proche = { ...nom, aide: 'proche', proposition: 'sleep_ms' };
   assert.equal(preciser(generale, proche).conseil, 'Peut-être sleep_ms ?');
   // Nobody knows, another name, another line, another error: the general advice.

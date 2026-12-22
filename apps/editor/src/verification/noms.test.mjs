@@ -160,6 +160,37 @@ for (const [texte, attendu] of [
   });
 }
 
+// The names of Python on a computer.
+const OUVRIR = (erreur) => `try:\n    f = open('a.txt')\nexcept ${erreur}:\n    pass\n`;
+for (const [texte, attendu] of [
+  [
+    OUVRIR('FileNotFoundError'),
+    'FileNotFoundError n’existe pas dans MicroPython. Utiliser OSError à la place.',
+  ],
+  [
+    OUVRIR('(ValueError, RecursionError)'),
+    'RecursionError n’existe pas dans MicroPython. Utiliser RuntimeError à la place.',
+  ],
+  [
+    'exit()\n',
+    'exit n’existe pas dans MicroPython. Utiliser sys.exit à la place, avec import sys.',
+  ],
+  ['print(vars())\n', 'vars n’existe pas dans MicroPython.'],
+]) {
+  test(`message: ${JSON.stringify(texte)}`, async () => {
+    assert.deepEqual((await lire(texte)).map(message), [attendu]);
+  });
+}
+
+test('a program that gives one of them itself', async () => {
+  for (const texte of [
+    'class FileNotFoundError(OSError):\n    pass\ntry:\n    pass\nexcept FileNotFoundError:\n    pass\n',
+    'try:\n    FileNotFoundError\nexcept NameError:\n    FileNotFoundError = OSError\n',
+    'def vars():\n    return 1\nvars()\n',
+  ])
+    assert.deepEqual(await lire(texte), []);
+});
+
 // Correct programs that Pyright alone would report.
 for (const texte of [
   "class A:\n    def __init__(self):\n        self.v = 0\n    def f(self):\n        self.v = 'a'\n    def g(self):\n        return self.v.upper()\n",

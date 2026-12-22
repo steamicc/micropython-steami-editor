@@ -984,6 +984,14 @@ export const TEXTES = {
     nomLigne: (n) => `Nom inconnu ligne ${n}`,
     nomAnnonce: (n, message) => `Ligne ${n}. ${message}`,
     nomInconnu: (nom, aide) => `Nom inconnu : ${nom}. ${aide}`,
+    // Of Python on a computer; autre: what to write instead, or null.
+    nomAbsent: (nom, autre) =>
+      [
+        `${nom} n’existe pas dans MicroPython.`,
+        autre && `Utiliser ${autre} à la place${autre === 'sys.exit' ? ', avec import sys' : ''}.`,
+      ]
+        .filter(Boolean)
+        .join(' '),
     // led.onn; objet: what is before the dot, null when it is long.
     membreInconnu: (nom, objet, aide) =>
       `Nom inconnu après ${objet ?? 'le point'} : ${nom}. ${aide}`,
@@ -991,6 +999,7 @@ export const TEXTES = {
     importInconnu: (nom, module, aide) => `Nom inconnu dans ${module} : ${nom}. ${aide}`,
     // What to do with it, by the aide of aideDuNom.mjs.
     nomAide: {
+      absent: (autre) => TEXTES.verification.nomAbsent('Ce nom', autre),
       module: (ecrit) => `Écrire ${ecrit} ?`,
       import: (ligne) => `Il manque peut-être un import : ${ligne}`,
       proche: (autre) => `Peut-être ${autre} ?`,
