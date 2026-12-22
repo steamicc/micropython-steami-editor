@@ -261,6 +261,11 @@ test('Maj+arrows place the cursors on the edges, and tell what happens there', a
   await expect(repere('B')).toHaveText('B 1,250 ms');
   await repere('A').press('Home');
   await annonce('A', '0,000 ms, P1 à 1, écart avec B : 1,250 ms');
+  // Up and down as right and left.
+  await repere('A').press('Shift+ArrowUp');
+  await expect(repere('A')).toHaveText('A 0,250 ms');
+  await repere('B').press('Shift+ArrowDown');
+  await expect(repere('B')).toHaveText('B 1,000 ms');
 });
 
 test('Maj+arrows without any edge: the cursor stays where it is, or not placed', async ({
@@ -274,6 +279,19 @@ test('Maj+arrows without any edge: the cursor stays where it is, or not placed',
   await repere.press('Home');
   await repere.press('Shift+ArrowRight');
   await expect(repere).toHaveText('A 0,000 ms');
+  // The key is still the one of the cursor: it does not select the text of the page.
+  const prise = await repere.evaluate(
+    (e) =>
+      !e.dispatchEvent(
+        new KeyboardEvent('keydown', {
+          key: 'ArrowRight',
+          shiftKey: true,
+          bubbles: true,
+          cancelable: true,
+        }),
+      ),
+  );
+  expect(prise).toBe(true);
 });
 
 test('a triggered capture tells the edge at 0 ms, another one does not', async ({ page }) => {
