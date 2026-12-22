@@ -378,3 +378,13 @@ test('the selection shows on the line of the cursor, and on the red line', async
   expect(bleu(ligne2) - bleu(enCours)).toBeGreaterThan(10);
   expect(bleu(ligne3) - bleu(rouge)).toBeGreaterThan(10);
 });
+
+test('an unknown name after a dot: the console gives the close one', async ({ page }) => {
+  await ouvrir(page, {}, { 'main.py': 'from steami import Led\nled = Led()\nled.onn(1)\n' });
+  const erreur = "AttributeError: 'Led' object has no attribute 'onn'";
+  await tracer(page, ['"<stdin>", line 3, in <module>'], erreur);
+  await essayer(page);
+  await expect(encart(page)).toContainText(T.attribut.titre('onn'));
+  await expect(encart(page)).toContainText(TEXTES.verification.nomAide.proche('on'), CHARGEMENT);
+  await expect(voir(page, 'main.py', 3)).toBeVisible();
+});

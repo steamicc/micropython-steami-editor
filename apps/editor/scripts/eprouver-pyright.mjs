@@ -2,18 +2,23 @@
 // takes: on programs written by others, each line is a mistake to understand. By hand, after a
 // build (it reads public/pyright/types.json).
 //   node apps/editor/scripts/eprouver-pyright.mjs <folder> [folder...]
+//   node apps/editor/scripts/eprouver-pyright.mjs --fautes <list.json>
+// --fautes counts the misspelt names that it sees: [{ d, f, n }], the name n in the file f of the
+// folder mut/<d>, beside the list.
 import { readFile, readdir } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 import { loadMicroPython } from '../moteur/micropython.mjs';
-import { creerWorker } from '../src/verification/bancPyright.mjs';
+import { completerApi } from '../src/reference/micropython.mjs';
+import { creerWorker, nomsMontres } from '../src/verification/bancPyright.mjs';
 import { creerCompilateur } from '../src/verification/compilation.mjs';
 import { creerPyright } from '../src/verification/pyright.mjs';
-import { traduire } from '../src/verification/traduire.mjs';
 
 // A folder with more files is not a project.
 const VOISINS_MAX = 12;
+const API = new URL('../public/reference/api.json', import.meta.url);
 const TYPES = new URL('../public/pyright/types.json', import.meta.url);
 
+const api = completerApi(JSON.parse(await readFile(API, 'utf8')));
 const compiler = creerCompilateur(await loadMicroPython({ stdout() {}, stderr() {} }));
 const pyright = creerPyright({
   creerWorker,
@@ -31,22 +36,41 @@ async function projetDe(chemin) {
   return Promise.all(noms.map(async (nom) => ({ nom, contenu: await lire(join(dossier, nom)) })));
 }
 
-let lus = 0;
-let signales = 0;
-for (const dossier of process.argv.slice(2)) {
-  for (const relatif of (await readdir(dossier, { recursive: true })).filter(estPython).sort()) {
-    const chemin = join(dossier, relatif);
-    const contenu = await lire(chemin);
-    if (compiler(contenu)) continue;
-    lus += 1;
-    const nom = basename(chemin);
-    const erreurs = await pyright.analyser({ nom, contenu, fichiers: await projetDe(chemin) });
-    if (!erreurs) console.log(`${chemin}: no answer`);
-    const { noms } = traduire(contenu, erreurs ?? [], nom);
-    if (noms.length === 0) continue;
-    signales += 1;
-    console.log(`${chemin}: ${[...new Set(noms.map((n) => n.nom))].join(' ')}`);
-  }
+// The names shown for this file; null: no answer.
+async function montrer(chemin, contenu) {
+  const demande = { nom: basename(chemin), contenu, fichiers: await projetDe(chemin) };
+  const erreurs = await pyright.analyser(demande);
+  return erreurs && nomsMontres(demande, erreurs, api).map(({ nom }) => nom);
 }
-console.log(`${lus} programs, ${signales} reported`);
+
+async function eprouver(dossiers) {
+  let lus = 0;
+  let signales = 0;
+  for (const dossier of dossiers) {
+    for (const relatif of (await readdir(dossier, { recursive: true })).filter(estPython).sort()) {
+      const chemin = join(dossier, relatif);
+      const contenu = await lire(chemin);
+      if (compiler(contenu)) continue;
+      lus += 1;
+      const noms = await montrer(chemin, contenu);
+      if (noms?.length === 0) continue;
+      signales += 1;
+      console.log(`${chemin}: ${noms ? [...new Set(noms)].join(' ') : 'no answer'}`);
+    }
+  }
+  console.log(`${lus} programs, ${signales} reported`);
+}
+
+async function compterFautes(liste) {
+  const fautes = JSON.parse(await readFile(liste, 'utf8'));
+  let vues = 0;
+  for (const { d, f, n } of fautes) {
+    const chemin = join(dirname(liste), 'mut', d, f);
+    vues += (await montrer(chemin, await lire(chemin)))?.includes(n) ?? 0;
+  }
+  console.log(`${vues} of ${fautes.length} seen`);
+}
+
+const [premier, ...reste] = process.argv.slice(2);
+await (premier === '--fautes' ? compterFautes(reste[0]) : eprouver([premier, ...reste]));
 pyright.arreter();

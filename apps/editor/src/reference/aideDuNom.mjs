@@ -1,18 +1,22 @@
 // What to write instead of a name that the program reads and that nothing gives. Over the
 // analysis of portee.mjs. Pure.
 //
-// aideDuNom(analyse, api, { nom, de }) -> { aide, proposition }.
+// aideDuNom(analyse, api, { nom, de, genre }) -> { aide, proposition }, or null: not sure that
+//   it is a mistake. genre: 'membre' and 'import', see aideDuMembre.mjs; 'nom', a name alone,
+//   is always one:
 //   'module': time.sleep or Led.RED, of what is already imported; 'import': the line of the
 //   import; 'proche': a name of the program, or of Python, one letter away; 'soi': the first
 //   line of a method without its self; null, null: nobody knows.
-// nomDuProgramme(lue, { fichiers, fichier, nom, ligne }) -> the mistake to show for the name of
-//   a NameError on this line, or null. lue: api.json as it was read; fichiers: those of the
+// nomDuProgramme(lue, { fichiers, fichier, nom, genre, ligne }) -> the mistake to show for the
+//   name of an error on this line (NameError, AttributeError, ImportError), or null. lue: api.json as it was read; fichiers: those of the
 //   project.
+import { aideDeLImport, aideDuMembre } from './aideDuMembre.mjs';
 import { apiDuProjet } from './fichiers.mjs';
 import { completerApi } from './micropython.mjs';
 import { apiValide, importables, membres } from './modele.mjs';
 import { analyserTexte, resultatDe } from './portee.mjs';
 import { NATIFS } from './python.mjs';
+import { aLesMemesLettres, aUneLettre, seul } from './voisins.mjs';
 
 const VALEURS = ['True', 'False', 'None'];
 // The modules of MicroPython on the board that the API does not describe.
@@ -106,17 +110,6 @@ function ligneDImport(api, nom, noeud) {
     : null;
 }
 
-// One letter more, less or changed, or two neighbours in the wrong order.
-function aUneLettre(un, autre) {
-  if (un.length > autre.length) return aUneLettre(autre, un);
-  if (autre.length - un.length > 1) return false;
-  let i = 0;
-  while (i < un.length && un[i] === autre[i]) i += 1;
-  if (un.length < autre.length) return un.slice(i) === autre.slice(i + 1);
-  if (un.slice(i + 1) === autre.slice(i + 1)) return true;
-  return un[i] === autre[i + 1] && un[i + 1] === autre[i] && un.slice(i + 2) === autre.slice(i + 2);
-}
-
 // A name for the inside of its expression: [x for x in y], lambda x: x.
 const estASoi = (noeud) => {
   for (const { name } of parents(noeud)) {
@@ -142,7 +135,7 @@ function nomsVoisins(analyse, nom, noeud) {
   );
   const garder = (noms, voisin) => [...new Set(noms)].filter((n) => n !== nom && voisin(n));
   return {
-    memes: garder([...siens, ...natifs], (n) => n.toLowerCase() === nom.toLowerCase()),
+    memes: garder([...siens, ...natifs], (n) => aLesMemesLettres(n, nom)),
     proches: garder(
       [
         ...(nom.length < LETTRES_MIN ? [] : siens),
@@ -173,11 +166,10 @@ function methodeSansSoi(analyse, nom, noeud) {
   return { manque: ecrire(autres ? `self, ${autres}` : 'self') };
 }
 
-export function aideDuNom(analyse, api, { nom, de }) {
+function aideDUnNomSeul(analyse, api, { nom, de }) {
   const noeud = noeudA(analyse, analyse.vers(de));
   const voulu = importables(api).find((i) => (i.nom ?? i.module) === nom);
   const { memes, proches } = nomsVoisins(analyse, nom, noeud);
-  const seul = (noms) => (noms.length === 1 ? noms[0] : null);
   const { manque, mal } = methodeSansSoi(analyse, nom, noeud);
   const essais = [
     ['soi', manque],
@@ -192,28 +184,38 @@ export function aideDuNom(analyse, api, { nom, de }) {
   return { aide, proposition };
 }
 
-// The first place of this line where the name is.
-function placeDuNom(analyse, nom, ligne) {
-  let place = null;
+const PAR_GENRE = { nom: aideDUnNomSeul, membre: aideDuMembre, import: aideDeLImport };
+export const aideDuNom = (analyse, api, trouve, options) =>
+  PAR_GENRE[trouve.genre ?? 'nom'](analyse, api, trouve, options);
+
+// Where the name is on this line, { nom, genre, de, a }; null when it is there twice.
+function placeDuNom(analyse, nom, genre, ligne) {
+  const places = [];
   analyse.arbre.iterate({
     enter({ name, node }) {
-      if (place || name !== 'VariableName' || analyse.lire(node) !== nom) return;
-      if (analyse.texte.slice(0, node.from).split('\n').length === ligne) {
-        place = { nom, de: analyse.depuis(node.from), a: analyse.depuis(node.to) };
-      }
+      if (!/^(VariableName|PropertyName)$/.test(name) || analyse.lire(node) !== nom) return;
+      if (analyse.texte.slice(0, node.from).split('\n').length !== ligne) return;
+      const dansUnImport = node.parent.name === 'ImportStatement';
+      // steami raises an AttributeError for from steami import Ledd.
+      if (genre !== 'nom' && dansUnImport) places.push([node, 'import']);
+      else if ((name === 'PropertyName') === (genre === 'membre')) places.push([node, genre]);
     },
   });
-  return place;
+  // Of a name alone, the first one is as good.
+  if (places.length === 0 || (genre !== 'nom' && places.length > 1)) return null;
+  const [[node, trouve]] = places;
+  return { nom, genre: trouve, de: analyse.depuis(node.from), a: analyse.depuis(node.to) };
 }
 
-export function nomDuProgramme(lue, { fichiers, fichier, nom, ligne }) {
+export function nomDuProgramme(lue, { fichiers, fichier, nom, genre = 'nom', ligne }) {
   const ouvert = fichiers.find((f) => f.nom === fichier);
   if (!ouvert || !apiValide(lue)) return null;
   const analyse = analyserTexte(ouvert.contenu);
-  const place = placeDuNom(analyse, nom, ligne);
+  const place = placeDuNom(analyse, nom, genre, ligne);
   if (!place) return null;
   const api = apiDuProjet(completerApi(lue), fichiers, fichier);
   const { de, a } = place;
-  const aide = aideDuNom(analyse, api, place);
+  const aide = aideDuNom(analyse, api, place, { sure: true });
+  if (!aide) return null;
   return { cause: 'nomInconnu', detail: nom, ...aide, de, a, ligne, ligneMoteur: null };
 }

@@ -37,6 +37,7 @@ import { completer, dejaEcrit, insertion } from './completion.mjs';
 import { apiDuProjet } from './fichiers.mjs';
 import { completerApi } from './micropython.mjs';
 import { fichePour, morceaux } from './modele.mjs';
+import { autresFichiers } from './aideDuMembre.mjs';
 import { aideDuNom } from './aideDuNom.mjs';
 import { aideParametres, appelsAutour } from './parametres.mjs';
 import { ecrite, parenthesesEcrites, saute } from './parenthese.mjs';
@@ -335,7 +336,9 @@ export function creerAide(lue) {
       const lue = analyser(etat);
       // The parser had no time to come to the end of a long program.
       const entiere = lue.arbre.length < lue.texte.length ? analyserTexte(lue.texte) : lue;
-      return aideDuNom(entiere, etat.facet(apiDuCode), trouve);
+      return aideDuNom(entiere, etat.facet(apiDuCode), trouve, {
+        autres: autresFichiers(fichiers, nom),
+      });
     }),
     voir ? voirFiche.of(voir) : [],
     figee ? survol : saisie,

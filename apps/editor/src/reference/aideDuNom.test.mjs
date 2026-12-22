@@ -143,3 +143,23 @@ test('nomDuProgramme: the name of an error, on its line, with the files of the p
   assert.deepEqual([chercher('x', 2).ligne, chercher('x', 2).aide], [2, null]);
   assert.equal(nomDuProgramme({}, { fichiers, fichier: 'main.py', nom: 'pritn', ligne: 2 }), null);
 });
+
+test('nomDuProgramme: after a dot, and in an import', () => {
+  const contenu =
+    'from steami import Led, Ledd\nled = Led()\nled.onn(1)\nprint(led.offf, led.offf)\nled.on\n';
+  const fichiers = [{ nom: 'main.py', contenu }];
+  const chercher = (nom, genre, ligne) =>
+    nomDuProgramme(fausseApi(), { fichiers, fichier: 'main.py', nom, genre, ligne });
+  const onn = chercher('onn', 'membre', 3);
+  assert.deepEqual([onn.aide, onn.objet, onn.proposition], ['membre', 'led', 'on']);
+  assert.equal(contenu.slice(onn.de, onn.a), 'onn');
+  // Twice on the line: nobody knows which one.
+  assert.equal(chercher('offf', 'membre', 4), null);
+  // It is there: the object is not what one thinks, but no other name is better.
+  assert.equal(chercher('on', 'membre', 5).proposition, null);
+  // steami raises an AttributeError for a name that it does not have.
+  for (const genre of ['import', 'membre']) {
+    const ledd = chercher('Ledd', genre, 1);
+    assert.deepEqual([ledd.aide, ledd.objet, ledd.proposition], ['importe', 'steami', 'Led']);
+  }
+});

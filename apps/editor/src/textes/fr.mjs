@@ -984,12 +984,19 @@ export const TEXTES = {
     nomLigne: (n) => `Nom inconnu ligne ${n}`,
     nomAnnonce: (n, message) => `Ligne ${n}. ${message}`,
     nomInconnu: (nom, aide) => `Nom inconnu : ${nom}. ${aide}`,
+    // led.onn; objet: what is before the dot, null when it is long.
+    membreInconnu: (nom, objet, aide) =>
+      `Nom inconnu après ${objet ?? 'le point'} : ${nom}. ${aide}`,
+    // from steami import Ledd
+    importInconnu: (nom, module, aide) => `Nom inconnu dans ${module} : ${nom}. ${aide}`,
     // What to do with it, by the aide of aideDuNom.mjs.
     nomAide: {
       module: (ecrit) => `Écrire ${ecrit} ?`,
       import: (ligne) => `Il manque peut-être un import : ${ligne}`,
       proche: (autre) => `Peut-être ${autre} ?`,
       soi: (ecrit) => `Il manque self entre les parenthèses de la fonction : ${ecrit}`,
+      membre: () => 'Effacer jusqu’au point et le retaper montre ce qui existe.',
+      importe: () => 'Effacer ce nom et le retaper montre ce qui existe.',
       seul: () => 'Le créer avant de s’en servir, ou le mettre entre guillemets si c’est un texte.',
     },
     deuxPoints: () => 'Il manque : à la fin de cette ligne.',

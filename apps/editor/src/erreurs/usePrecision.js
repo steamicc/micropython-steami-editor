@@ -14,12 +14,15 @@ export function fichiersDuLien(lien, ...vus) {
   return null;
 }
 
+const GENRES = { NameError: 'nom', AttributeError: 'membre', ImportError: 'import' };
+
 // What the editor would show for this error: the promise of a mistake or null; or null when it
 // has nothing to say of it.
 function chercher({ type, nom, lien }, fichiers) {
   const { fichier, ligne } = lien;
-  if (type === 'NameError' && nom) {
-    return chercherNomDuProgramme({ fichiers, fichier, nom, ligne });
+  const genre = GENRES[type];
+  if (genre && nom) {
+    return chercherNomDuProgramme({ fichiers, fichier, nom, genre, ligne });
   }
   if (type !== 'SyntaxError' && type !== 'IndentationError') return null;
   const { contenu } = fichiers.find((f) => f.nom === fichier);

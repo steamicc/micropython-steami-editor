@@ -7,7 +7,9 @@
 //   a missing sign; ligne: the line of de; detail: the sign or the word at fault, 'tabulation'
 //   for tabs mixed with spaces, or null. One mistake at a time, the first one of the text; null
 //   also when no sentence is sure: a wrong explanation is worse than a general one.
-// noms: [{ nom, de, a }], in the order of the text.
+// noms: [{ nom, de, a, genre }], in the order of the text. genre: 'nom'; 'membre' after a dot;
+//   'import' for one that a module does not have. The last two are still to be confirmed by the
+//   help (reference/aideDuMembre.mjs).
 import { lire } from './lecture.mjs';
 import { nomsPermis } from './nomsPermis.mjs';
 
@@ -25,7 +27,13 @@ const CONDITIONS = /^(if|elif|while)$/;
 const SUITE = /^(else|elif|except|finally)$/;
 const AVANT_UNE_SUITE = /^(if|elif|else|for|while|try|except|finally)$/;
 const TABULATION = 'inconsistentTabs';
-const NOM_INCONNU = 'reportUndefinedVariable';
+// Not memberSet: led.compteur = 3 is right, the object takes it.
+const GENRES = {
+  symbolIsUndefined: 'nom',
+  memberAccess: 'membre',
+  moduleUnknownMember: 'membre',
+  importSymbolUnknown: 'import',
+};
 
 const ligneDe = (texte, position) => texte.slice(0, position).split('\n').length;
 const finDeLigne = (texte, position) => {
@@ -186,8 +194,11 @@ export function traduire(texte, recues, fichier) {
     erreurs.filter(({ regle }) => regle === null),
   );
   const inconnus = erreurs
-    .filter(({ regle }) => regle === NOM_INCONNU)
-    .map(({ valeurs, de, a }) => ({ nom: valeurs[0], de, a }));
+    .filter(({ regle, code }) => regle !== null && code in GENRES)
+    // A variable may hold more than what Pyright sees: this name is right for something else.
+    .filter(({ code, existe }) => !(existe && GENRES[code] === 'membre'))
+    .map(({ code, valeurs, de, a }) => ({ nom: valeurs[0], de, a, genre: GENRES[code] }))
+    .sort((x, y) => x.de - y.de);
   return {
     ecriture: ecriture && { ...ecriture, ligne: ligneDe(texte, ecriture.de) },
     noms: nomsPermis(texte, inconnus, fichier),

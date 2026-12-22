@@ -334,3 +334,30 @@ test('a local variable without a value is not an unknown name', () => {
   });
   assert.equal(r.nom, undefined);
 });
+
+test('preciser: a name unknown after a dot, or in an import', () => {
+  const pour = (message) =>
+    erreurExpliquee({
+      traceback: TRACE('"<stdin>", line 3, in <module>', message),
+      lancement: essai,
+    });
+  const attribut = pour("AttributeError: 'Led' object has no attribute 'onn'");
+  assert.equal(attribut.nom, 'onn');
+  assert.equal(pour('AttributeError: Ledd').nom, 'Ledd');
+  const faute = { cause: 'nomInconnu', detail: 'onn', aide: 'membre', objet: 'led', ligne: 3 };
+  const conseil = (proposition) => preciser(attribut, { ...faute, proposition }).conseil;
+  assert.equal(conseil('on'), 'Peut-être on ?');
+  // The advice of the error says more than how to see the names.
+  assert.equal(conseil(null), attribut.conseil);
+  assert.equal(preciser(attribut, { ...faute, proposition: 'on', ligne: 4 }), attribut);
+  // A name alone is not the one of an AttributeError, nor the other way round.
+  assert.equal(preciser(attribut, { ...faute, aide: 'proche', proposition: 'on' }), attribut);
+
+  const importe = pour("ImportError: can't import name Ledd");
+  assert.equal(importe.nom, 'Ledd');
+  const dImport = { ...faute, detail: 'Ledd', aide: 'importe', objet: 'steami' };
+  assert.equal(preciser(importe, { ...dImport, proposition: 'Led' }).conseil, 'Peut-être Led ?');
+  const parSteami = pour('AttributeError: Ledd');
+  assert.equal(preciser(parSteami, { ...dImport, proposition: 'Led' }).conseil, 'Peut-être Led ?');
+  assert.equal(pour("ImportError: no module named 'numpy'").nom, undefined);
+});

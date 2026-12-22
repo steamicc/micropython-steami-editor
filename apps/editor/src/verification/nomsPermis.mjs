@@ -15,9 +15,17 @@ function* autourDe(noeud) {
   for (let n = noeud; n; n = n.parent) yield n;
 }
 
-// In a try that catches NameError, the program asks whether the name is there. The body of a
+// The errors that say that the name is not there. For a name alone, a bare except is too wide: it
+// also hides mistakes.
+const ATTRAPE = {
+  nom: /\bexcept\b[^:]*\bNameError\b/,
+  membre: /\bexcept\s*(:|[^:]*\b(AttributeError|Exception|BaseException)\b)/,
+  import: /\bexcept\s*(:|[^:]*\b(ImportError|Exception|BaseException)\b)/,
+};
+
+// In a try that catches such an error, the program asks whether the name is there. The body of a
 // function in assembler has the names of the assembler, and the compiler knows its decorator.
-function estPermis({ texte, lire }, noeud) {
+function estPermis({ texte, lire }, noeud, genre) {
   for (const n of autourDe(noeud)) {
     const { name, parent } = n;
     // MicroPython never reads a type: def f(x: "I2C") -> Bus.
@@ -26,7 +34,7 @@ function estPermis({ texte, lire }, noeud) {
     if (name === 'Body' && parent.name === 'TryStatement') {
       const suite = texte.slice(n.to, parent.to);
       const essaye = n.from === parent.getChild('Body').from;
-      if (essaye && /\bexcept\b[^\n]*\bNameError\b/.test(suite)) return true;
+      if (essaye && ATTRAPE[genre].test(suite)) return true;
     }
     if (name === 'DecoratedStatement') {
       if (n.getChildren('Decorator').some((d) => /\basm_/.test(lire(d)))) return true;
@@ -54,16 +62,18 @@ function estCree({ portees }, nom) {
   return creer(portees);
 }
 
-// noms: [{ nom, de, a }], positions in texte; fichier: the name of the file.
+// noms: [{ nom, de, a, genre }], positions in texte; genre: 'nom', 'membre' or 'import'; fichier: the name of the file.
 export function nomsPermis(texte, noms, fichier) {
   if (noms.length === 0) return [];
   const analyse = analyserTexte(texte);
   if (donneDesNoms(analyse)) return [];
   const selonLaVersion = SELON_LA_VERSION.test(texte);
-  return noms.filter(({ nom, de }) => {
+  return noms.filter(({ nom, de, genre }) => {
     if (selonLaVersion && estCree(analyse, nom)) return false;
-    if (TOUJOURS_CONNUS.test(nom)) return false;
-    if (fichier === FICHIER_DU_DEMARRAGE && DU_DEMARRAGE.has(nom)) return false;
-    return !estPermis(analyse, analyse.arbre.resolveInner(analyse.vers(de), 1));
+    if (genre === 'nom') {
+      if (TOUJOURS_CONNUS.test(nom)) return false;
+      if (fichier === FICHIER_DU_DEMARRAGE && DU_DEMARRAGE.has(nom)) return false;
+    }
+    return !estPermis(analyse, analyse.arbre.resolveInner(analyse.vers(de), 1), genre);
   });
 }

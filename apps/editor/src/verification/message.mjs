@@ -4,12 +4,21 @@ import { TEXTES } from '../textes/fr.mjs';
 
 const T = TEXTES.verification;
 
-// aide, proposition: see reference/aideDuNom.mjs.
-export const aideDe = ({ aide, proposition }) => T.nomAide[aide ?? 'seul'](proposition);
+// aide, proposition, objet: see reference/aideDuNom.mjs.
+export function aideDe({ aide, proposition }) {
+  if ((aide === 'membre' || aide === 'importe') && proposition)
+    return T.nomAide.proche(proposition);
+  return T.nomAide[aide ?? 'seul'](proposition);
+}
 
 export function messageDe(faute) {
-  const { cause, detail, ligne } = faute;
-  if (cause === 'nomInconnu') return T.nomInconnu(detail, aideDe(faute));
+  const { cause, detail, ligne, objet } = faute;
+  if (cause === 'nomInconnu') {
+    const aide = aideDe(faute);
+    if (faute.aide === 'membre') return T.membreInconnu(detail, objet, aide);
+    if (faute.aide === 'importe') return T.importInconnu(detail, objet, aide);
+    return T.nomInconnu(detail, aide);
+  }
   if (detail === 'tabulation') return T.tabulation();
   if (cause === 'tropDecale' && ligne === 1) return T.tropDecaleDebut();
   if (cause === 'blocVideFin' && detail === 'commentaire') return T.blocVideFinCommentaire();
