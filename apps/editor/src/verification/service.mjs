@@ -1,7 +1,8 @@
 // The logic of the worker of the check, apart from the worker so that it runs in Node.
 // charger(base): promise of compiler(texte) (creerCompilateur); repondre(message): posts to
 // the page. Received through recevoir(): preparer { base }, verifier { numero, texte, curseur }.
-// Sent: pret, or echec when the engine cannot be loaded; then reponse { numero, faute, enCours }.
+// Sent: pret, or echec when the engine cannot be loaded; then reponse { numero, faute, enCours },
+// or casse { numero } when the engine throws: it is not used again.
 import { diagnostiquer, enCours } from './diagnostic.mjs';
 
 export function creerService({ charger, repondre }) {
@@ -25,11 +26,10 @@ export function creerService({ charger, repondre }) {
       faute = diagnostiquer(texte, compiler);
       if (faute && curseur !== null) encours = enCours(texte, faute, curseur, compiler);
     } catch {
-      // An error of the engine (a RangeError on a very deep nesting, ...): no message,
-      // and the engine is made again, as its state may be broken.
-      faute = null;
-      encours = false;
-      moteur = demarrer();
+      // An error of the engine (a RangeError on a very deep nesting, ...): its state may be
+      // broken. The page ends this worker and makes a new one for the next request.
+      repondre({ type: 'casse', numero });
+      return;
     }
     repondre({ type: 'reponse', numero, faute, enCours: encours });
   }

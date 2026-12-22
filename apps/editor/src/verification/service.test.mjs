@@ -43,38 +43,17 @@ describe('service of the worker', () => {
     assert.notEqual(b.faute, null);
   });
 
-  test('an error thrown by the engine answers without a mistake, and the engine is made again', async () => {
+  test('an error thrown by the engine says casse, and the engine is not made again', async () => {
     let charges = 0;
     const { envoyes, recevoir } = banc(async () => {
       charges++;
-      return (texte) => {
-        if (charges === 1) throw new RangeError('Maximum call stack size exceeded');
-        return compilateur(texte);
+      return () => {
+        throw new RangeError('Maximum call stack size exceeded');
       };
     });
     recevoir({ type: 'preparer', base: 'b' });
     await recevoir({ type: 'verifier', numero: 1, texte: 'ok', curseur: 0 });
-    assert.deepEqual(envoyes.at(-1), { type: 'reponse', numero: 1, faute: null, enCours: false });
-    assert.equal(charges, 2);
-    await recevoir({ type: 'verifier', numero: 2, texte: 'ok', curseur: 0 });
-    assert.deepEqual(envoyes.at(-1), { type: 'reponse', numero: 2, faute: null, enCours: false });
-    assert.equal(charges, 2);
-  });
-
-  test('when the engine cannot be made again, echec is sent', async () => {
-    let charges = 0;
-    const { envoyes, recevoir } = banc(async () => {
-      if (++charges > 1) throw new Error('out of memory');
-      return () => {
-        throw new RangeError('deep');
-      };
-    });
-    recevoir({ type: 'preparer', base: 'b' });
-    await recevoir({ type: 'verifier', numero: 1, texte: 'x', curseur: 0 });
-    await new Promise(setImmediate);
-    assert.deepEqual(
-      envoyes.map((m) => m.type),
-      ['pret', 'reponse', 'echec'],
-    );
+    assert.deepEqual(envoyes, [{ type: 'pret' }, { type: 'casse', numero: 1 }]);
+    assert.equal(charges, 1);
   });
 });

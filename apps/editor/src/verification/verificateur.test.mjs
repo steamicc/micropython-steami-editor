@@ -205,17 +205,101 @@ describe('verificateur', () => {
     assert.equal(workers[0].termine, false);
   });
 
-  test('a replaced request keeps watching a stuck worker', async () => {
+  test('a stuck worker ends: the request in flight gives null, the newest goes to a new worker', async () => {
+    const { workers, verificateur } = ouvrir({ delaiMs: 5000 });
+    const premiere = verificateur.verifier('a', null);
+    workers[0].envoyer('pret');
+    const seconde = verificateur.verifier('b', null);
+    assert.equal(await premiere, null);
+    mock.timers.tick(5000);
+    assert.equal(workers[0].termine, true);
+    assert.equal(workers.length, 2);
+    assert.deepEqual(workers[1].recus, [{ type: 'preparer', base: 'http://site/simulateur/' }]);
+    workers[1].envoyer('pret');
+    assert.deepEqual(
+      workers[1].verifications.map((m) => m.texte),
+      ['b'],
+    );
+    workers[1].envoyer('reponse', {
+      numero: workers[1].verifications[0].numero,
+      faute: FAUTE,
+      enCours: false,
+    });
+    assert.deepEqual(await seconde, { faute: FAUTE, enCours: false });
+  });
+
+  test('no loop: a request is sent once, so a second stuck worker gives it null', async () => {
     const { workers, verificateur } = ouvrir({ delaiMs: 5000 });
     verificateur.verifier('a', null);
     workers[0].envoyer('pret');
     const seconde = verificateur.verifier('b', null);
     mock.timers.tick(5000);
+    workers[1].envoyer('pret');
+    mock.timers.tick(5000);
     assert.equal(await seconde, null);
-    assert.equal(workers[0].termine, true);
+    assert.equal(workers[1].termine, true);
+    assert.equal(workers.length, 2);
   });
 
-  test('a late answer of an old worker is ignored', async () => {
+  test('casse: the request in flight gives null, the worker ends, the newest goes to a new worker', async () => {
+    const { workers, verificateur } = ouvrir();
+    const premiere = verificateur.verifier('a', null);
+    workers[0].envoyer('pret');
+    const seconde = verificateur.verifier('b', null);
+    workers[0].envoyer('casse', { numero: workers[0].verifications[0].numero });
+    assert.equal(await premiere, null);
+    assert.equal(workers[0].termine, true);
+    workers[1].envoyer('pret');
+    workers[1].envoyer('reponse', {
+      numero: workers[1].verifications[0].numero,
+      faute: null,
+      enCours: false,
+    });
+    assert.deepEqual(await seconde, { faute: null, enCours: false });
+  });
+
+  test('casse is not an echec: the next request makes a new worker and waits for pret', async () => {
+    const { workers, verificateur } = ouvrir();
+    const attente = verificateur.verifier('a', null);
+    workers[0].envoyer('pret');
+    workers[0].envoyer('casse', { numero: workers[0].verifications[0].numero });
+    assert.equal(await attente, null);
+    assert.equal(workers.length, 1);
+    const suite = verificateur.verifier('b', null);
+    assert.equal(workers.length, 2);
+    assert.equal(workers[1].verifications.length, 0);
+    workers[1].envoyer('pret');
+    workers[1].envoyer('reponse', {
+      numero: workers[1].verifications[0].numero,
+      faute: null,
+      enCours: false,
+    });
+    assert.deepEqual(await suite, { faute: null, enCours: false });
+  });
+
+  test('an old timer never ends a healthy worker (after arreter, after echec, after a delay)', async () => {
+    for (const fin of ['arreter', 'echec', 'delai']) {
+      const { workers, verificateur } = ouvrir({ delaiMs: 5000 });
+      const ancienne = verificateur.verifier('a', null);
+      workers[0].envoyer('pret'); // the timer of 'a' runs out at 5000
+      mock.timers.tick(1000);
+      if (fin === 'arreter') verificateur.arreter();
+      if (fin === 'echec') workers[0].envoyer('echec');
+      if (fin === 'delai') mock.timers.tick(4000);
+      assert.equal(await ancienne, null);
+      if (fin === 'echec') verificateur.reessayer();
+      const suite = verificateur.verifier('b', null);
+      const w = workers.at(-1);
+      assert.notEqual(w, workers[0]);
+      w.envoyer('pret'); // its own timer runs out at 5000 more
+      mock.timers.tick(fin === 'delai' ? 4999 : 4000); // past the old timer
+      assert.equal(w.termine, false, fin);
+      w.envoyer('reponse', { numero: w.verifications[0].numero, faute: null, enCours: false });
+      assert.deepEqual(await suite, { faute: null, enCours: false }, fin);
+    }
+  });
+
+  test('a late message of an old worker is ignored: reponse, echec, error, casse', async () => {
     const { workers, verificateur } = ouvrir({ delaiMs: 100 });
     verificateur.verifier('a', null);
     workers[0].envoyer('pret');
@@ -223,6 +307,12 @@ describe('verificateur', () => {
     const suite = verificateur.verifier('b', null);
     workers[1].envoyer('pret');
     workers[0].envoyer('reponse', { numero: 1, faute: FAUTE, enCours: true });
+    workers[0].envoyer('echec');
+    workers[0].envoyer('casse', { numero: 2 });
+    workers[0].dispatchEvent(new Event('error'));
+    workers[0].dispatchEvent(new Event('messageerror'));
+    assert.equal(workers[1].termine, false);
+    assert.equal(workers.length, 2);
     workers[1].envoyer('reponse', {
       numero: workers[1].verifications[0].numero,
       faute: null,
@@ -248,5 +338,50 @@ describe('verificateur', () => {
     workers[0].envoyer('pret');
     assert.equal(workers.length, 1);
     assert.equal(workers[0].verifications.length, 1);
+  });
+
+  test('a messageerror counts as echec', async () => {
+    const { workers, verificateur } = ouvrir();
+    const attente = verificateur.verifier('a', null);
+    workers[0].dispatchEvent(new Event('messageerror'));
+    assert.equal(await attente, null);
+    assert.equal(workers[0].termine, true);
+    assert.equal(await verificateur.verifier('b', null), null);
+    assert.equal(workers.length, 1);
+  });
+
+  test('the default delay is 5000 ms', () => {
+    const { workers, verificateur } = ouvrir({});
+    verificateur.verifier('a', null);
+    workers[0].envoyer('pret');
+    mock.timers.tick(4999);
+    assert.equal(workers[0].termine, false);
+    mock.timers.tick(1);
+    assert.equal(workers[0].termine, true);
+  });
+
+  test('reessayer() does nothing after a delay ran out', async () => {
+    const { workers, verificateur } = ouvrir({ delaiMs: 100 });
+    const attente = verificateur.verifier('a', null);
+    workers[0].envoyer('pret');
+    mock.timers.tick(100);
+    assert.equal(await attente, null);
+    verificateur.reessayer();
+    assert.equal(workers.length, 1);
+  });
+
+  test('a request after arreter() makes a new worker', async () => {
+    const { workers, verificateur } = ouvrir();
+    verificateur.verifier('a', null);
+    verificateur.arreter();
+    const suite = verificateur.verifier('b', null);
+    assert.equal(workers.length, 2);
+    workers[1].envoyer('pret');
+    workers[1].envoyer('reponse', {
+      numero: workers[1].verifications[0].numero,
+      faute: null,
+      enCours: false,
+    });
+    assert.deepEqual(await suite, { faute: null, enCours: false });
   });
 });
