@@ -65,8 +65,11 @@ const horloge = () => performance.now();
 // Does the core restart again and again? Its flag is sticky: raised at the first
 // read, it may tell an old reset; raised again one turn later, it is a loop.
 // Not raised at first: no reset since the last read, nothing to wait for.
-async function resetsEnBoucle(carte, attendre) {
+// ancien: a reset is known to have come before (the connection): the flag is only
+// read, to forget it; the next failure tells a loop.
+async function resetsEnBoucle(carte, attendre, ancien) {
   if (!carte.lireResetCoeur || (await carte.lireResetCoeur()) !== true) return false;
+  if (ancien) return false;
   await attendre(TOUR_MATERIEL_MS);
   return (await carte.lireResetCoeur()) === true && carte.etat.connectee;
 }
@@ -94,12 +97,12 @@ export function surveillerBoucle({ carte, session, attendre = dormir, maintenant
   });
   return {
     // Is it a loop, when the board did not answer? Waits for the next restarts if
-    // there was one just before.
-    async confirmer() {
+    // there was one just before. resetAncien: see resetsEnBoucle.
+    async confirmer({ resetAncien = false } = {}) {
       while (!session.etat.boucle && vus.length && maintenant() - vus.at(-1) < RYTHME_MS) {
         await attendre(20);
       }
-      if (!session.etat.boucle && (await resetsEnBoucle(carte, attendre))) {
+      if (!session.etat.boucle && (await resetsEnBoucle(carte, attendre, resetAncien))) {
         session.retenir({ boucle: BOUCLE_MATERIELLE, programmeLance: true });
       }
       return Boolean(session.etat.boucle);
@@ -307,6 +310,12 @@ export async function reprendre({
 // to install it (dependancesEssai tells why).
 export function avecReprise(repl, { carte, session, surveillance, reprendre: agir = reprendre }) {
   let renonce = null; // the action that could not take the board back
+  // One REPL per connection, and the connection resets the core (DAPLink): the
+  // first time the board does not answer, the flag of the core tells that reset,
+  // not a loop. Forgotten at once, rather than read again one turn later
+  // (TOUR_MATERIEL_MS): 3 s more to find the prompt of a board whose main.py runs
+  // (trial of issue 285). A flash before it (install) resets the core too.
+  let resetConnexion = true;
   async function liberer() {
     const { jeton, repl: celui } = session;
     const cle = Symbol('reprise');
@@ -342,10 +351,10 @@ export function avecReprise(repl, { carte, session, surveillance, reprendre: agi
     finirBoucle(session, { programmeLance: true });
     return true;
   }
-  async function avec(action) {
+  async function avec(action, { resetAncien = false } = {}) {
     if (!session.etat.boucle) {
       if (await action()) return true;
-      if (!(await surveillance.confirmer())) return false;
+      if (!(await surveillance.confirmer({ resetAncien }))) return false;
     }
     // MicroPython may just have been installed, and its prompt be on its way.
     // The console keeps the run of before: each line is another attempt.
@@ -354,7 +363,13 @@ export function avecReprise(repl, { carte, session, surveillance, reprendre: agi
   }
   return {
     ...repl,
-    interrompre: () => avec(repl.interrompre),
+    // Only the first Ctrl-C of the REPL, just after the connection (the search for
+    // MicroPython): Arrêter must tell a loop at once.
+    interrompre: () => {
+      const resetAncien = resetConnexion;
+      resetConnexion = false;
+      return avec(repl.interrompre, { resetAncien });
+    },
     async arreter() {
       if (await avec(repl.arreter)) return true;
       // "Press Reset" would be of no use.

@@ -617,6 +617,8 @@ function simuler(options, creerFlash) {
       port = [];
       clearInterval(boucle);
       remettreAZero();
+      // The connection resets the core (DAPLink: SendBreak, nRESET): its flag.
+      resetCoeur = true;
       if (etat.muette) return;
       if (etat.autonome) demarrer();
       else emettre(BANNIERE, '>>> ');

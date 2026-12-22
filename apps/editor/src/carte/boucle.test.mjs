@@ -689,6 +689,65 @@ test('a silent board without a recent reset: no wait, not a loop', async () => {
   assert.equal(session.etat.boucle ?? false, false);
 });
 
+test('a reset before this REPL (its connection) raises the flag: forgotten without a wait (#285)', async () => {
+  const session = creerSession({ planifier: (fn) => fn() });
+  let attente = 0;
+  // The connection reset the core: the flag is raised once, then no more.
+  const lectures = [true];
+  const carte = {
+    etat: { connectee: true },
+    ecouterSerie: () => () => {},
+    lireResetCoeur: async () => lectures.shift() ?? false,
+  };
+  const surveillance = surveillerBoucle({
+    carte,
+    session,
+    attendre: async (ms) => {
+      attente += ms;
+    },
+  });
+  const repl = avecReprise(
+    { interrompre: async () => false, arreter: async () => false },
+    { session, carte, surveillance },
+  );
+  assert.equal(await repl.interrompre(), false);
+  assert.equal(attente, 0);
+  assert.deepEqual(lectures, []);
+  assert.equal(await repl.interrompre(), false);
+  assert.equal(attente, 0);
+  assert.equal(session.etat.boucle ?? false, false);
+});
+
+test('a loop of resets after the connection: found at the next failure', async () => {
+  const session = creerSession({ planifier: (fn) => fn() });
+  const carte = {
+    etat: { connectee: true },
+    ecouterSerie: () => () => {},
+    // Raised at each read: the core keeps restarting.
+    lireResetCoeur: async () => true,
+  };
+  const surveillance = surveillerBoucle({ carte, session, attendre: async () => {} });
+  let repris = 0;
+  const repl = avecReprise(
+    { interrompre: async () => repris > 0, arreter: async () => true },
+    {
+      session,
+      carte,
+      surveillance,
+      reprendre: async ({ materiel }) => {
+        assert.equal(materiel, true);
+        repris += 1;
+        return 'libre';
+      },
+    },
+  );
+  // The first failure only forgets the reset of the connection.
+  assert.equal(await repl.interrompre(), false);
+  assert.equal(repris, 0);
+  assert.equal(await repl.interrompre(), true);
+  assert.equal(repris, 1);
+});
+
 test('a loop of resets is taken back the hardware way', async () => {
   let materiel = null;
   const session = creerSession({ planifier: (fn) => fn() });
