@@ -31,6 +31,36 @@ const LONG = 15_000;
 // Six boards at once share the processor of the trial: slower.
 const TRES_LONG = 30_000;
 
+// A central that finds the peripheral, connects with MENU, writes its name and reads the
+// distance each second. The list of the menu is that of the scan before: the next one has
+// started when it is there. connecte, deconnecte: steps of the peripheral once it has the
+// name, and once it advertises again.
+const trouver = [
+  { texte: 'Trouvé : STeaMi-', carte: 'central', delai: LONG },
+  { texte: '--- Scan en cours ---', carte: 'central' },
+  { appuyer: 'MENU', carte: 'central' },
+  { texte: 'Connexion à STeaMi-', carte: 'central' },
+  { texte: 'Nom envoyé : Client-', carte: 'central', delai: LONG },
+  { texte: 'Connexion de Device(', carte: 'peripherique' },
+  { texte: 'Nom du client reçu : Client-', carte: 'peripherique' },
+];
+const dialogue = ({ connecte, deconnecte }) => [
+  { regler: { distance: 320 }, carte: 'peripherique' },
+  { texte: 'Nom de la carte : STeaMi-', carte: 'peripherique' },
+  { texte: 'Nom du central : Client-', carte: 'central' },
+  ...trouver,
+  { texte: 'Distance: 320', carte: 'central' },
+  { regler: { distance: 850 }, carte: 'peripherique' },
+  { texte: 'Distance: 850', carte: 'central' },
+  ...connecte,
+  { appuyer: 'MENU', carte: 'central' },
+  { texte: 'Déconnexion...', carte: 'central' },
+  { texte: 'Déconnecté', carte: 'central' },
+  ...deconnecte,
+  ...trouver,
+  { texte: 'Distance: 850', carte: 'central' },
+];
+
 export default {
   ...Object.fromEntries(
     ['simple', 'complete', 'control-motors', 'line-follower', 'servo-scanner', 'ultrasonic'].map(
@@ -239,6 +269,29 @@ export default {
       { texte: 'Annonce terminée. Valeur aléatoire envoyée :', delai: LONG },
     ],
   },
+
+  // Two boards connected, twice. The peripheral says on its screen that it has no client any
+  // more, or measures its advertisement again.
+  ...groupe(
+    {
+      central: 'activites/ble-steami-talk-central',
+      peripherique: 'activites/ble-steami-talk-peripheral',
+    },
+    dialogue({
+      connecte: [{ ecran: 'fige', carte: 'peripherique' }],
+      deconnecte: [{ ecran: 'change', carte: 'peripherique' }],
+    }),
+  )('central', 'peripherique'),
+  ...groupe(
+    {
+      central: 'activites/battery-ble-talk-central',
+      peripherique: 'activites/battery-ble-talk-peripheral',
+    },
+    dialogue({
+      connecte: [{ texte: '[Connexion] Moyenne', carte: 'peripherique', delai: LONG }],
+      deconnecte: [{ texte: '[Annonce] Moyenne', carte: 'peripherique', delai: LONG }],
+    }),
+  )('central', 'peripherique'),
 
   // Hot and cold: the treasure chosen with UP then RIGHT, the seeker with RIGHT. It gets warm
   // close to the treasure, and cold far from it.
