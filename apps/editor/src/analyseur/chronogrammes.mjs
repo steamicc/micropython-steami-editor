@@ -121,6 +121,36 @@ export function deplacer({ de, a }, position, touche, n) {
   return { i, de: debut, a: debut + largeur };
 }
 
+// An edge: the first sample where a channel is no longer at the level before it.
+const estFront = (echantillons, i) =>
+  i > 0 && i < echantillons.length && echantillons[i] !== echantillons[i - 1];
+
+// Moves a cursor to the next edge (sens 1) or the previous one (-1), on any channel;
+// null without any. A cursor not placed yet finds the first or the last edge of the
+// window. The window centres on an edge outside it, to show the levels around.
+export function allerAuFront({ echantillons }, { de, a }, position, sens) {
+  const n = echantillons.length;
+  let i = (position ?? (sens > 0 ? de - 1 : a + 1)) + sens;
+  while (i >= 0 && i <= n && !estFront(echantillons, i)) i += sens;
+  if (i < 0 || i > n) return null;
+  if (i >= de && i <= a) return { i, de, a };
+  const largeur = a - de;
+  const debut = Math.min(Math.max(0, Math.round(i - largeur / 2)), n - largeur);
+  return { i, de: debut, a: debut + largeur };
+}
+
+// What a cursor at sample i shows: the channels that change there, or else the level
+// of each one. Nothing past the last sample.
+export function etatA({ broches, echantillons }, i) {
+  if (i >= echantillons.length) return [];
+  const change = estFront(echantillons, i);
+  const touchees = change ? echantillons[i] ^ echantillons[i - 1] : ~0;
+  return broches
+    .map((broche, voie) => ({ broche, voie }))
+    .filter(({ voie }) => (touchees >> voie) & 1)
+    .map(({ broche, voie }) => ({ broche, niveau: (echantillons[i] >> voie) & 1, change }));
+}
+
 // The interval is [min(a, b), max(a, b)); a and b are sample indexes.
 export function mesurer({ frequence, echantillons }, { a, b, voie }) {
   const debut = Math.min(a, b);
