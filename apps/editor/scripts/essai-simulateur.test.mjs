@@ -31,32 +31,63 @@ Steami.bme280().temperature()
   );
 });
 
-test('the functions of steami and of machine are found, however they are named', () => {
-  assert.deepEqual(manquantes('from steami import (\n    Led,\n    Radio,\n)\n'), ['Radio']);
+test('the functions of machine and the modules are found, however they are named', () => {
+  assert.deepEqual(manquantes('from machine import (\n    Pin,\n    UART,\n)\n'), ['UART']);
   assert.deepEqual(
-    manquantes('from steami import (\n    Led,  # a, b\n    Radio,\n)  # noqa: E402\n'),
-    ['Radio'],
+    manquantes('from machine import (\n    Pin,  # a, b\n    UART,\n)  # noqa: E402\n'),
+    ['UART'],
   );
-  assert.deepEqual(manquantes('from steami import Radio as R, Led\n'), ['Radio']);
-  assert.deepEqual(manquantes('import steami\nsteami.Radio()\n'), ['Radio']);
+  assert.deepEqual(manquantes('from machine import UART as U, Pin\n'), ['UART']);
+  assert.deepEqual(manquantes('import machine\nmachine.UART(1)\n'), ['UART']);
+  assert.deepEqual(manquantes('import dht as capteur\n'), ['dht']);
   assert.deepEqual(manquantes('import machine as m\nm.UART(m.Pin("P0"))\n'), ['UART']);
   assert.deepEqual(manquantes('def f():\n    from machine import RTC, UART\n'), ['RTC', 'UART']);
 });
 
 test('a name in a comment, a text or another object is not a use', () => {
-  assert.deepEqual(manquantes('# from steami import Radio\nx = "Radio"\nrobot.UART = 1\n'), []);
+  assert.deepEqual(manquantes('# from machine import UART\nx = "UART"\nrobot.UART = 1\n'), []);
 });
 
 test('a driver counts for the function that it gives', () => {
   assert.deepEqual(manquantes('from steami import Steami as S\nconfig = S.config()\n'), []);
   assert.deepEqual(manquantes('from daplink_flash import DaplinkFlash\n'), []);
   assert.deepEqual(manquantes('from jacdac_slider import Slider\n'), []);
-  assert.deepEqual(manquantes('import aioble, bluetooth\n'), ['bluetooth']);
+  assert.deepEqual(manquantes('from steami import Radio\nimport aioble, bluetooth\n'), []);
+});
+
+test('the Bluetooth connections are not simulated, advertising and scanning are', () => {
+  const avecAioble = (code) => manquantes(`import aioble\nimport bluetooth\n${code}`);
+  assert.deepEqual(avecAioble('aioble.scan(500)\nawait aioble.advertise(100)\n'), []);
+  assert.deepEqual(avecAioble('s = aioble.Service(bluetooth.UUID(0x181A))\n'), ['Service']);
+  assert.deepEqual(avecAioble('aioble.register_services(s)\n'), ['register_services']);
+  // The method of a scan result.
+  assert.deepEqual(avecAioble('c = await r.device.connect(timeout_ms=5000)\n'), ['connect']);
+  assert.deepEqual(
+    manquantes('import bluetooth\nble = bluetooth.BLE()\nble.gatts_register_services(s)\n'),
+    ['gatts_register_services'],
+  );
+  // In a file of the project.
+  assert.deepEqual(
+    manquantes({ 'main.py': 'import uart\n', 'uart.py': 'import bluetooth\nb.gap_connect(0)\n' }),
+    ['gap_connect'],
+  );
+  // Without Bluetooth, another connect.
+  assert.deepEqual(manquantes('wifi.connect("ssid")\n'), []);
+});
+
+test('a module of the project for a device that is not simulated', () => {
+  assert.deepEqual(
+    manquantes({
+      'main.py': 'import aioble\nfrom xiaomi_ble import decode\n',
+      'xiaomi_ble.py': '',
+    }),
+    ['Xiaomi'],
+  );
 });
 
 test('every file of the project counts, and wins over a module of the same name', () => {
-  assert.deepEqual(manquantes({ 'main.py': 'import robot\n', 'robot.py': 'import aioble\n' }), [
-    'bluetooth',
+  assert.deepEqual(manquantes({ 'main.py': 'import robot\n', 'robot.py': 'import dht\n' }), [
+    'dht',
   ]);
   assert.deepEqual(manquantes({ 'main.py': 'import jacdac\njacdac.UART\n', 'jacdac.py': '' }), []);
 });
@@ -135,7 +166,7 @@ test('the scenarios come from every file of the folder, each example once', asyn
     await assert.rejects(lireScenarios(url), /io2\.mjs: io\/led has two scenarios/);
     await rm(join(dossier, 'io2.mjs'));
     await ecrire('vide.mjs', "{ 'io/vide': [] }");
-    await assert.rejects(lireScenarios(url), /the scenario of io\/vide has no step/);
+    await assert.rejects(lireScenarios(url), /vide\.mjs: io\/vide: a scenario with no step/);
   } finally {
     await rm(dossier, { recursive: true });
   }

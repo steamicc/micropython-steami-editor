@@ -1,9 +1,35 @@
 // Scenarios of the "activites" examples (LED, Dino Steam, Snake, Puissance 4, servo and the
-// KS4034F robot, which the simulated board does not have: its examples say so and end).
+// KS4034F robot, which the simulated board does not have: its examples say so and end; and
+// those of the radio, with the other boards that they talk to: scenario.mjs, cartes).
+import { groupe } from '../scripts/scenario.mjs';
 const SANS_ROBOT = [
   { texte: "Robot KS4034F introuvable (pas de réponse à l'adresse I2C 0x30)" },
   { fin: true },
 ];
+
+// A press of the D-PAD long enough for a menu that reads the buttons every 150 ms.
+// Then a pause: the menu draws itself again before it reads the next one.
+const appui = (carte, bouton) => [
+  { tenir: bouton, carte },
+  { attendre: 300 },
+  { relacher: bouton, carte },
+  { attendre: 700 },
+];
+// The board has started; its buttons are read a little later.
+const demarree = (carte) => [{ texte: '[STeaMi] Board V1c', carte }, { attendre: 1500 }];
+// The menus of the beacons: BALISE (the second line), then Beacon_M1, M2 or M3.
+const balise = (carte, rang) => [
+  ...demarree(carte),
+  ...appui(carte, 'DOWN'),
+  ...appui(carte, 'RIGHT'),
+  ...Array.from({ length: rang - 1 }, () => appui(carte, 'DOWN')).flat(),
+  ...appui(carte, 'RIGHT'),
+  { texte: `Mode balise : annonce sous le nom Beacon_M${rang}`, carte },
+];
+// Their scans and their advertisements take turns: seconds before a board hears another.
+const LONG = 15_000;
+// Six boards at once share the processor of the trial: slower.
+const TRES_LONG = 30_000;
 
 export default {
   ...Object.fromEntries(
@@ -162,4 +188,194 @@ export default {
     { texte: 'Enregistré et relu : bme280 gain=1.0000 décalage=+0.10 °C.' },
     { fin: true },
   ],
+
+  // Radio, alone.
+  'activites/battery-ble-mode': [
+    { texte: '>> TÉMOIN (repos)' },
+    { texte: '[TÉMOIN] Consommation :', delai: LONG },
+    { texte: '>> Annonce rapide (intervalle 100 ms)' },
+    { texte: '[ADV RAPIDE] Consommation :', delai: LONG },
+    { texte: '>> Annonce lente (intervalle 1 s)' },
+    { texte: '[ADV LENT] Consommation :', delai: LONG },
+  ],
+  // The beacon, heard by a scan.
+  'activites/ble-beacon': {
+    cartes: { voisins: 'communication/ble-voisins' },
+    retards: { voisins: 1000 },
+    etapes: [
+      { texte: 'Nom de la carte : STeaMi-' },
+      { ecran: 'change' },
+      { distance: { moi: 0.5 }, carte: 'voisins' },
+      { texte: '-63 dBm STeaMi-', carte: 'voisins', delai: 10_000 },
+    ],
+  },
+  // The BLE menu (the last one, before LED): a scan finds the beacon.
+  'activites/demo': {
+    cartes: { balise: 'activites/ble-beacon' },
+    etapes: [
+      { texte: '> LED' },
+      { appuyer: 'A' },
+      { texte: '> BLE' },
+      { appuyer: 'MENU' },
+      { texte: '--- BLE ---' },
+      { appuyer: 'MENU' },
+      { texte: 'DÉBUT DU SCAN BLE' },
+      { texte: 'RÉSULTATS DU SCAN BLE' },
+      { texte: '1/1 : ' },
+      { texte: 'rssi=-75 nom=STeaMi-' },
+    ],
+  },
+  // Each board measures between scans and advertisements; the second one starts so late that
+  // it scans while the first one advertises.
+  'activites/battery-ble-scan-adv': {
+    cartes: { autre: 'activites/battery-ble-scan-adv' },
+    retards: { moi: 7000 },
+    etapes: [
+      { texte: '[Conso TÉMOIN]', delai: LONG },
+      { texte: '>> SCAN : début' },
+      { texte: 'Reçu de STeaMi-', delai: LONG },
+      { texte: '[Conso SCAN]', delai: LONG },
+      { texte: '>> ADV : début' },
+      { texte: 'Annonce terminée. Valeur aléatoire envoyée :', delai: LONG },
+    ],
+  },
+
+  // Hot and cold: the treasure chosen with UP then RIGHT, the seeker with RIGHT. It gets warm
+  // close to the treasure, and cold far from it.
+  ...groupe({ chercheur: 'activites/ble-hot-cold', tresor: 'activites/ble-hot-cold' }, [
+    ...demarree('tresor'),
+    ...demarree('chercheur'),
+    ...appui('tresor', 'UP'),
+    ...appui('tresor', 'RIGHT'),
+    { texte: 'Mode trésor : annonce sous le nom Beacon_M1', carte: 'tresor' },
+    ...appui('chercheur', 'RIGHT'),
+    { distance: { tresor: 0.1 }, carte: 'chercheur' },
+    { texte: '-> BRÛLANT', carte: 'chercheur', delai: LONG },
+    { distance: { tresor: 10 }, carte: 'chercheur' },
+    { texte: '-> FROID', carte: 'chercheur', delai: LONG },
+  ])('chercheur'),
+  // UP held during the countdown: the beacon; the other one scans.
+  ...groupe({ scanner: 'activites/ble-rssi-proximity', balise: 'activites/ble-rssi-proximity' }, [
+    { texte: 'Tenir le bouton HAUT', carte: 'balise' },
+    { tenir: 'UP', carte: 'balise' },
+    { texte: 'Bouton HAUT tenu -> mode BALISE', carte: 'balise', delai: LONG },
+    { relacher: 'UP', carte: 'balise' },
+    { texte: 'Mode balise : annonce sous le nom Beacon_M1', carte: 'balise' },
+    { texte: 'Bouton HAUT relâché -> mode SCANNER', carte: 'scanner', delai: LONG },
+    { texte: 'RSSI : -75 dBm', carte: 'scanner', delai: LONG },
+    { distance: { balise: 0.5 }, carte: 'scanner' },
+    { texte: 'RSSI : -63 dBm', carte: 'scanner', delai: LONG },
+  ])('scanner'),
+  // A point of the map: the RSSI of the three beacons, at their distances, in the file.
+  ...groupe(
+    {
+      scanner: 'activites/ble-room-mapper',
+      m1: 'activites/ble-room-mapper',
+      m2: 'activites/ble-room-mapper',
+      m3: 'activites/ble-room-mapper',
+    },
+    [
+      ...balise('m1', 1),
+      ...balise('m2', 2),
+      ...balise('m3', 3),
+      { distance: { m1: 0.5, m2: 2, m3: 4 }, carte: 'scanner' },
+      ...demarree('scanner'),
+      ...appui('scanner', 'RIGHT'),
+      { attendre: 3000 },
+      ...appui('scanner', 'RIGHT'),
+      { texte: '1,Beacon_M', carte: 'scanner' },
+      { fichier: '1,Beacon_M1,-63', carte: 'scanner' },
+      { fichier: '1,Beacon_M2,-87', carte: 'scanner' },
+      { fichier: '1,Beacon_M3,-99', carte: 'scanner' },
+      ...appui('scanner', 'LEFT'),
+      { ecran: 'change', carte: 'scanner' },
+    ],
+  )('scanner'),
+  // The mobile board hears the three beacons.
+  ...groupe(
+    {
+      mobile: 'activites/ble-trilateration',
+      m1: 'activites/ble-trilateration',
+      m2: 'activites/ble-trilateration',
+      m3: 'activites/ble-trilateration',
+    },
+    [
+      ...balise('m1', 1),
+      ...balise('m2', 2),
+      ...balise('m3', 3),
+      ...demarree('mobile'),
+      ...appui('mobile', 'RIGHT'),
+      { texte: "RSSI: {'Beacon_M", carte: 'mobile', delai: LONG },
+      { texte: 'Beacon_M1', carte: 'mobile', delai: LONG },
+    ],
+  )('mobile'),
+  // Two boards a little apart in time: each hears the distance of the other.
+  ...groupe(
+    { a: 'activites/ble-steami-adv', b: 'activites/ble-steami-adv' },
+    [
+      { regler: { distance: 320 }, carte: 'a' },
+      { regler: { distance: 640 }, carte: 'b' },
+      { texte: 'Nom de la carte : STeaMi-', carte: 'a' },
+      { texte: ' : 320 mm', carte: 'b', delai: LONG },
+      { texte: ' : 640 mm', carte: 'a', delai: LONG },
+    ],
+    { b: 450 },
+  )('a'),
+
+  // Scenario 1: the sensor, the relay that makes a command of its distance, and the actuator.
+  ...groupe(
+    {
+      capteur: 'activites/scenario-1-peripheral-1',
+      relais: 'activites/scenario-1-relay',
+      actionneur: 'activites/scenario-1-peripheral-2',
+    },
+    [
+      { regler: { distance: 200 }, carte: 'capteur' },
+      { texte: 'Nom de la carte : STeaMi-S', carte: 'capteur' },
+      { texte: 'Reçu de STeaMi-S : 200 mm', carte: 'relais', delai: LONG },
+      { texte: 'Présence détectée !', carte: 'actionneur', delai: LONG },
+      { regler: { distance: 800 }, carte: 'capteur' },
+      { texte: 'Reçu de STeaMi-S : 800 mm', carte: 'relais', delai: LONG },
+      { texte: 'Aucune présence détectée.', carte: 'actionneur', delai: LONG },
+    ],
+  )('capteur', 'relais', 'actionneur'),
+  // Scenario 2: two relays in a row; 450 mm is code 1, the green LED.
+  ...groupe(
+    {
+      capteur: 'activites/scenario-2-peripheral-1',
+      r1: 'activites/scenario-2-relay-1',
+      r2: 'activites/scenario-2-relay-2',
+      actionneur: 'activites/scenario-2-peripheral-2',
+    },
+    [
+      { regler: { distance: 450 }, carte: 'capteur' },
+      { texte: 'Nom de la carte : STeaMi-S', carte: 'capteur' },
+      { texte: 'STeaMi-R1 annonce la distance : 450 mm', carte: 'r1', delai: LONG },
+      { texte: 'STeaMi-R2 annonce la présence : 1', carte: 'r2', delai: LONG },
+      { texte: 'Présence détectée entre 300 mm et 600 mm !', carte: 'actionneur', delai: LONG },
+    ],
+  )('capteur', 'r1', 'r2', 'actionneur'),
+  // Scenario 3: the mesh; each peripheral receives the distance of the previous one, through
+  // a relay.
+  ...groupe(
+    {
+      p1: 'activites/scenario-3-peripheral-1',
+      p2: 'activites/scenario-3-peripheral-2',
+      p3: 'activites/scenario-3-peripheral-3',
+      r1: 'activites/scenario-3-relay-1',
+      r2: 'activites/scenario-3-relay-2',
+      r3: 'activites/scenario-3-relay-3',
+    },
+    [
+      { regler: { distance: 250 }, carte: 'p1' },
+      { regler: { distance: 250 }, carte: 'p2' },
+      { regler: { distance: 250 }, carte: 'p3' },
+      { texte: 'Relais STeaMi-R1 actif', carte: 'r1' },
+      { texte: 'STeaMi-P2 a reçu 250 mm de STeaMi-P1 via STeaMi-R', carte: 'p2', delai: TRES_LONG },
+      { texte: 'STeaMi-P3 a reçu 250 mm de STeaMi-P2 via STeaMi-R', carte: 'p3', delai: TRES_LONG },
+      { texte: 'STeaMi-P1 a reçu 250 mm de STeaMi-P3 via STeaMi-R', carte: 'p1', delai: TRES_LONG },
+      { led: 'verte', carte: 'p1', delai: TRES_LONG },
+      { texte: ' relaie 250 mm de STeaMi-P', carte: 'r1', delai: TRES_LONG },
+    ],
+  )('p1', 'p2', 'p3', 'r1', 'r2', 'r3'),
 };
