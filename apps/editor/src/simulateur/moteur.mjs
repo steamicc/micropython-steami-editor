@@ -10,6 +10,7 @@
 import { FICHIER_PRINCIPAL } from '../projet/projet.mjs';
 import { TEXTES } from '../textes/fr.mjs';
 import { creerCarte } from './carte.mjs';
+import { sansCodeMachine } from './codeMachine.mjs';
 import { fermer, garderObjets } from './confinement.mjs';
 import { LARGEUR, horlogeCommune } from './memoire.mjs';
 import { modulesDuProgramme } from './modulesJacdac.mjs';
@@ -35,10 +36,6 @@ function ecrireFichier(FS, chemin, texte) {
   FS.writeFile(chemin, texte);
 }
 
-// The decorators of machine code that the engine runs as plain Python; a line of its own
-// each, which becomes empty: the numbers of the lines stay those of the program.
-const CODE_MACHINE = /^[ \t]*@(?:micropython\.)?(?:native|viper)[ \t]*(?:#.*)?$/gm;
-
 // An event of the radio (puces/ble.mjs) for ble_lire(): the numbers of its tuple, its bytes
 // and their kind. Those of a scan result: the address (6), then the data.
 function decrireEvenement({ donnees, nombres, octets, uuid }) {
@@ -61,7 +58,7 @@ function ecrireProjet(FS, fichiers) {
   for (const { nom, contenu } of [{ nom: FICHIER_PRINCIPAL, contenu: '' }, ...fichiers]) {
     let texte = contenu;
     if (nom.endsWith('.py')) {
-      texte = contenu.replace(CODE_MACHINE, '');
+      texte = sansCodeMachine(contenu);
       machine ||= texte !== contenu;
     }
     try {
