@@ -116,9 +116,9 @@ const CAS = [
   ['from steami import Led\nled = Led()\nl2 = led\nl2.onn()\n', ['onn', 'l2', 'on']],
   ['x: str = "a"\nx.uper()\n', ['uper', 'x', 'upper']],
   ['x = "a".upper()\nx.lowerr()\n', ['lowerr', 'x', 'lower']],
-  ['class E(Base):\n    pass\nx = "a"\nx.uper()\n', null],
+  ['class E(Base):\n    pass\nx = "a"\nx.uper()\n', ['uper', 'x', 'upper']],
   // A short name is close to too many others.
-  ['d = {}\nd.set("a", 1)\n', ['set', 'd', null]],
+  ['d = {}\nd.set("a", 1)\n', null],
   ['l = []\nl.top()\n', ['top', 'l', null]],
 ];
 
@@ -200,6 +200,38 @@ for (const [texte, autres] of [
   ['from regl import seuil\nprint(seuil)\n', { 'regl.py': 'globals()["seuil"] = 3\n' }],
   ['import regl\nprint(regl.seuil)\n', { 'regl.py': 'exec("seuil = 3")\n' }],
   ['from tout import lire\nlire()\n', { 'tout.py': 'from ailleurs import *\n' }],
+  // What a variable holds may come from anywhere: these names exist for something else.
+  [
+    'class B:\n    def __init__(self):\n        self.v = []\n        self.prep()\n    def prep(self):\n        pass\n    def f(self):\n        d = self.v\n        return d.items()\nclass F(B):\n    def prep(self):\n        self.v = {"a": 1}\nF().f()\n',
+  ],
+  [
+    'class B:\n    def __init__(self):\n        self.v = []\n        self.prep()\n    def prep(self):\n        pass\n    def f(self):\n        return (self.v).items()\nclass F(B):\n    def prep(self):\n        self.v = {"a": 1}\nF().f()\n',
+  ],
+  [
+    'class B:\n    def __init__(self):\n        self.v = []\n        self.prep()\n    def prep(self):\n        pass\n    def f(self):\n        return self.v.copy().items()\nclass F(B):\n    def prep(self):\n        self.v = {"a": 1}\nF().f()\n',
+  ],
+  [
+    'class B:\n    def __init__(self):\n        self.v = []\n        self.prep()\n    def prep(self):\n        pass\n    def f(self):\n        return [d.items() for d in [self.v]]\nclass F(B):\n    def prep(self):\n        self.v = {"a": 1}\nF().f()\n',
+  ],
+  [
+    'class B:\n    def __init__(self):\n        self.v = [[1]]\n    def f(self):\n        for x in self.v:\n            x.upper()\n',
+    { 'b.py': 'from main import B\nb = B()\nb.v.clear()\nb.v.append("a")\nb.f()\n' },
+  ],
+  ['mode = []\ndef f():\n    return mode.items()\n', { 'b.py': 'import main\nmain.mode = {}\n' }],
+  [
+    'from jeu import score\nprint(score)\n',
+    { 'jeu.py': 'x = 1\n', 'b.py': 'import jeu\njeu.score = 3\n' },
+  ],
+  ['def f(l):\n    l = [1]\n    l.add(2)\ntry:\n    f(0)\nexcept AttributeError:\n    pass\n'],
+  [
+    'import sys\ns = "abc"\nif sys.implementation.name == "cpython":\n    s = s.removeprefix("a")\n',
+  ],
+  [ROBOT, { 'b.py': 'def f(r, n):\n    object.__setattr__(r, n, 1)\n' }],
+  [ROBOT, { 'b.py': 'poser = setattr\n' }],
+  [
+    'import config\nprint(config.gain)\n',
+    { 'config.py': 'x = 1\n', 'b.py': 'import config\nconfig.__dict__["gain"] = 3\n' },
+  ],
   // Alone.
   [
     'class A:\n    def __init__(self):\n        self.d = 0\n        self.prep()\n    def prep(self):\n        pass\n    def f(self):\n        return self.d.items()\nclass B(A):\n    def prep(self):\n        self.d = {}\n',

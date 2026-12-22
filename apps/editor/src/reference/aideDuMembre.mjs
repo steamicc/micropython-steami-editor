@@ -2,8 +2,8 @@
 // import, from steami import Ledd. Over the analysis of portee.mjs. Pure.
 //
 // aideDuMembre(analyse, api, { nom, de }) -> { aide: 'membre', objet, proposition }, or null:
-//   not sure, nothing is to be said. Pyright and the completion have to agree: a variable that
-//   is given a number, then a text, has the names of both, and Pyright reports it.
+//   not sure, nothing is to be said. Pyright and the completion have to agree, and the name must
+//   exist nowhere: neither in Python, nor on the board, nor in the project.
 //   objet: what is written before the dot, null when it is long; proposition: the only close
 //   name, or null.
 // aideDeLImport(analyse, api, { nom, de }) -> { aide: 'importe', objet, proposition }, or null;
@@ -14,6 +14,7 @@
 import { meresDe } from './classes.mjs';
 import { membres } from './modele.mjs';
 import { analyserTexte, membresSiens, resultatDe } from './portee.mjs';
+import { PYTHON } from './python.mjs';
 import { typePython } from './types.mjs';
 import { aLesMemesLettres, aUneLettre, seul } from './voisins.mjs';
 
@@ -40,13 +41,6 @@ function nomProche(nom, noms) {
   );
 }
 
-const meres = (analyse, api) =>
-  [...analyse.siennes.values()]
-    .filter(({ valeur }) => valeur.estClasse)
-    .flatMap(({ noeud }) => meresDe(noeud).map((mere) => resultatDe(analyse, api, mere)));
-const sansMereDAilleurs = (analyse, api) =>
-  meres(analyse, api).every((mere) => mere?.genre === 'sienne');
-
 // The description of this module, and of its classes, has every name. In those of MicroPython,
 // some are missing: time.strftime, asyncio.Loop.
 const estComplet = (api, module) => module === COMPLET || api.modules[module]?.source === 'projet';
@@ -58,10 +52,17 @@ function nomsApres(analyse, api, avant, prive) {
   const { genre, module, classe = null } = valeur ?? {};
   if (!genre || genre === 'autre') return null;
   const siens = membresSiens(analyse, api, avant, valeur);
-  // The private names are not described: only those of self, without a class of the library above.
-  if (prive && !(siens && analyse.lire(avant) === 'self' && sansMereDAilleurs(analyse, api)))
-    return null;
-  if (siens) return { noms: siens.map(({ nom }) => nom), complet: true };
+  if (siens) {
+    const meres = [...analyse.siennes.values()]
+      .filter((s) => s.valeur.estClasse)
+      .flatMap(({ noeud }) => meresDe(noeud).map((mere) => resultatDe(analyse, api, mere)));
+    // Nobody knows what a class from elsewhere has, nor the private names of the library.
+    if (meres.some((mere) => !mere)) return null;
+    if (prive && !(analyse.lire(avant) === 'self' && meres.every((m) => m.genre === 'sienne')))
+      return null;
+    return { noms: siens.map(({ nom }) => nom), complet: true };
+  }
+  if (prive) return null;
   const type = genre === 'donnee' ? typePython(api, valeur) : null;
   if (genre === 'donnee' ? !type : !module) return null;
   const noms = membres(api, type ? null : module, type ?? classe).map(({ nom }) => nom);
@@ -69,48 +70,46 @@ function nomsApres(analyse, api, avant, prive) {
   return noms.length > 0 ? { noms, complet: type !== null || estComplet(api, module) } : null;
 }
 
-// ---- What the program does elsewhere, in this file and in the others of the project.
+// ---- A name that exists for something else is never reported: nobody can follow all that a
+// variable holds, through the other classes and the other files.
 
-// They give names, or read those of an object, without writing them.
-const CACHENT = /\b(exec|execfile|globals|locals|setattr|dir)\s*\(|\bimport\s*\*/;
+// The types that nobody has described: int, bytes, bytearray, array, set, a file, a generator.
+const AUTRES_TYPES =
+  'to_bytes from_bytes decode hex fromhex append extend add discard remove pop clear copy update ' +
+  'union difference intersection symmetric_difference issubset issuperset isdisjoint read ' +
+  'readinto readline readlines write seek tell flush close send throw real imag args value errno';
 
-function* classesDe(portee) {
-  if (portee.genre === 'classe') yield portee;
-  for (const p of portee.dedans) yield* classesDe(p);
+const partout = new WeakMap(); // api -> Set: all the names of Python and of the board
+function existeAilleurs(api, nom) {
+  if (!partout.has(api)) {
+    const noms = new Set(AUTRES_TYPES.split(' '));
+    const ajouter = (liste) => liste.forEach((m) => noms.add(m.nom));
+    for (const type of Object.keys(PYTHON)) ajouter(membres(api, null, type));
+    for (const [module, { classes = {}, instances }] of Object.entries(api.modules)) {
+      ajouter(membres(api, module, null));
+      for (const c of [...Object.keys(classes), ...Object.keys(instances ?? {})])
+        ajouter(membres(api, module, c));
+    }
+    partout.set(api, noms);
+  }
+  return partout.get(api).has(nom);
 }
 
-// Whether one of these files gives this name to some object, or asks whether it is there.
-function estDonne(analyses, nom) {
+// They give names, or read those of an object, without writing them; or the program also runs
+// on something else than the board.
+const CACHENT =
+  /\b(exec|execfile|globals|locals|dir)\s*\(|\bsetattr\b|__(setattr|dict)__|\bimport\s*\*|\bsys\s*\.\s*(implementation|platform|version)/;
+
+// Whether a file of the project gives this name to some object or in some class, or asks
+// whether it is there.
+function existeDansLeProjet(analyses, nom) {
   const demande = new RegExp(`\\b(has|get|del)attr\\s*\\([^)]*['"]${nom}['"]`);
+  const dansUneClasse = (p) =>
+    (p.genre === 'classe' && p.liaisons.has(nom)) || p.dedans.some(dansUneClasse);
   return analyses.some(
     ({ texte, attributs, portees }) =>
-      attributs.has(nom) ||
-      demande.test(texte) ||
-      [...classesDe(portees)].some((c) => c.liaisons.has(nom)),
+      attributs.has(nom) || demande.test(texte) || CACHENT.test(texte) || dansUneClasse(portees),
   );
-}
-
-// The class around this place; where it starts, or null.
-function classeAutour(noeud) {
-  for (let n = noeud; n; n = n.parent) if (n.name === 'ClassDefinition') return n.from;
-  return null;
-}
-
-// Whether x.nom may be something else than what this file says: two classes give it, one of
-// them perhaps below the other, or another file does; or a base from elsewhere.
-function estChangeant(analyse, api, avant, autres) {
-  if (meres(analyse, api).some((mere) => !mere)) return true;
-  const ecrit = avant.getChild('PropertyName');
-  if (!ecrit) return false;
-  const nom = analyse.lire(ecrit);
-  if (autres.length > 0 && estDonne(autres, nom)) return true;
-  const places = [
-    ...(analyse.attributs.get(nom) ?? []).map(({ objet }) => objet),
-    ...[...classesDe(analyse.portees)].flatMap((c) =>
-      (c.liaisons.get(nom) ?? []).map((l) => noeudA(analyse, l.position)),
-    ),
-  ];
-  return new Set(places.map(classeAutour).filter((c) => c !== null)).size > 1;
 }
 
 export function aideDuMembre(analyse, api, { nom, de }, { sure = false, autres = [] } = {}) {
@@ -121,9 +120,7 @@ export function aideDuMembre(analyse, api, { nom, de }, { sure = false, autres =
   const proposition = nomProche(nom, connus?.noms ?? []);
   if (!sure) {
     if (!connus || connus.noms.includes(nom) || (!proposition && !connus.complet)) return null;
-    if ([analyse, ...autres].some(({ texte }) => CACHENT.test(texte))) return null;
-    if (estDonne([analyse, ...autres], nom)) return null;
-    if (estChangeant(analyse, api, avant, autres)) return null;
+    if (existeAilleurs(api, nom) || existeDansLeProjet([analyse, ...autres], nom)) return null;
   }
   const ecrit = analyse.lire(avant);
   return { aide: 'membre', objet: OBJET_COURT.test(ecrit) ? ecrit : null, proposition };
@@ -137,7 +134,7 @@ export function aideDeLImport(analyse, api, { nom, de }, { autres = [] } = {}) {
   const connus = membres(api, module, null).map((m) => m.nom);
   const proposition = nomProche(nom, connus);
   if (connus.includes(nom) || (!proposition && !estComplet(api, module))) return null;
-  if (autres.some(({ texte }) => CACHENT.test(texte))) return null;
+  if (existeDansLeProjet([analyse, ...autres], nom)) return null;
   return { aide: 'importe', objet: module, proposition };
 }
 
