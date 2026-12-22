@@ -35,13 +35,6 @@ export const CONNEXIONS = Object.freeze([
 // The same behind aioble, by the methods of a connection that a program names.
 export const CONNEXIONS_AIOBLE = Object.freeze(['pair', 'l2cap_accept']);
 
-// The examples that wait for a phone, which the simulator does not have: they start,
-// advertise and wait. The trial of the examples does not play them.
-export const AVEC_TELEPHONE = Object.freeze([
-  'communication/ble-telephone',
-  'communication/ble-temperature',
-]);
-
 // The key of a name in TEXTES.simulateurNonSimule.noms: the functions of pairing share one,
 // those of L2CAP too.
 export function familleDe(nom) {

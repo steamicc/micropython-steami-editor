@@ -12,6 +12,9 @@ test('useful: a class of steami or a module that the program names', () => {
   assert.ok(!estUtile(B, { modules: ['Radio'], classes: [] }));
   assert.ok(!estUtile(C, { modules: ['time'], classes: ['Radio'] }));
   assert.ok(!estUtile(B, null), 'nobody read the program');
+  const D = { id: 'd', utile: { fonctions: ['register_services'] } };
+  assert.ok(estUtile(D, { modules: [], classes: [], fonctions: ['print', 'register_services'] }));
+  assert.ok(!estUtile(D, { modules: ['aioble'], classes: [], fonctions: ['scan'] }));
 });
 
 test('the kinds that the program needs come first in the menu, marked', () => {

@@ -38,13 +38,13 @@ export const urlExtensions = (version) =>
 const ID = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const RESERVES = ['index', 'interface', 'marque'];
 
-function lireUtile({ classes = [], modules = [] } = {}) {
-  for (const noms of [classes, modules]) {
+function lireUtile({ classes = [], fonctions = [], modules = [] } = {}) {
+  for (const noms of [classes, fonctions, modules]) {
     if (!Array.isArray(noms) || noms.some((nom) => !/^\w+$/.test(nom))) {
       throw new Error('catalogue.json: "utile" holds lists of names');
     }
   }
-  return { classes, modules };
+  return { classes, fonctions, modules };
 }
 
 // lire(name): the bytes of a file of the archive, or null. versionInterface: that of the editor.

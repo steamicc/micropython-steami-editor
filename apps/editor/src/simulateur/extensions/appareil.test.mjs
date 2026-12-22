@@ -72,7 +72,9 @@ test('a cursor, a field with its error, a list, a line: described, then changed'
   try {
     await attendre(() => appareil.controles.length === 4);
     assert.equal(appareil.etat, 'marche');
-    assert.deepEqual(b.pret, [{ nom: 'Essai', utile: { classes: [], modules: ['x'] } }]);
+    assert.deepEqual(b.pret, [
+      { nom: 'Essai', utile: { classes: [], fonctions: [], modules: ['x'] } },
+    ]);
     appareil.agir('t', 25);
     assert.equal(b.controle('t').valeur, 25, 'at once');
     await attendre(() => b.controle('l').texte === 'reçu 25 25');
@@ -93,6 +95,41 @@ test('a cursor, a field with its error, a list, a line: described, then changed'
     await attendre(() => appareil.messages('j').length === 2);
     await new Promise((r) => setTimeout(r, 50));
     assert.equal(b.controle('m').valeur, 'ab');
+  } finally {
+    b.fermer();
+  }
+});
+
+test('a list to choose in, and a control hidden: the extension reads what the page shows', async () => {
+  const b = banc(
+    enExtension(`const liste = ['a', 'b'].map((valeur) => ({ valeur, nom: valeur }));
+      const montrer = () => panneau.changer('l', { texte: '<' + panneau.lire('c') + '>' });
+      panneau.decrire([
+        { type: 'choix', id: 'c', nom: 'C', liste, valeur: 'z', action: montrer },
+        { type: 'bouton', id: 'plus', nom: 'P', action() {
+          panneau.changer('c', { liste: [{ valeur: 'n', nom: 'N' }, ...liste] }); montrer(); } },
+        { type: 'bouton', id: 'moins', nom: 'M', action() {
+          panneau.changer('c', { liste: [liste[0]] }); montrer();
+          panneau.changer('moins', { visible: false }); } },
+        { type: 'ligne', id: 'l' },
+      ]);
+      montrer();`),
+  );
+  const { appareil } = b;
+  const vu = (valeur) => attendre(() => b.controle('l')?.texte === `<${valeur}>`, valeur);
+  try {
+    await vu('');
+    assert.equal(b.controle('c').valeur, '');
+    appareil.agir('c', 'b');
+    await vu('b');
+    appareil.agir('plus', null);
+    await attendre(() => b.controle('c').liste.length === 3);
+    await vu('b');
+    assert.equal(b.controle('c').valeur, 'b');
+    appareil.agir('moins', null);
+    await vu('');
+    assert.equal(b.controle('c').valeur, '');
+    await attendre(() => !b.controle('moins').visible);
   } finally {
     b.fermer();
   }

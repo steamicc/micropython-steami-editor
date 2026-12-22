@@ -18,7 +18,6 @@ import { poserAppareil } from '../src/simulateur/extensions/piece.banc.mjs';
 import { creerMemoire } from '../src/simulateur/memoire.mjs';
 import { MOI, jouer, normaliser } from './scenario.mjs';
 import {
-  AVEC_TELEPHONE,
   CONNEXIONS,
   CONNEXIONS_AIOBLE,
   NON_SIMULES,
@@ -108,10 +107,9 @@ export function nonSimulesDeMachine(source) {
 }
 
 // fichiers: those of a project, [{ nom, contenu }]; machine: nonSimulesDeMachine().
-// id: of the example. Gives the functions that it uses and that are not simulated, sorted: also
-// the pairing and the L2CAP of a program that imports Bluetooth, by their attributes, and the
-// phone of AVEC_TELEPHONE.
-export function fonctionsManquantes(fichiers, machine, id = null) {
+// Gives the functions that it uses and that are not simulated, sorted: also the pairing and the
+// L2CAP of a program that imports Bluetooth, by their attributes.
+export function fonctionsManquantes(fichiers, machine) {
   const siens = new Set(fichiers.map(({ nom }) => nom.replace(/\.py$/, '')));
   const utilises = fichiers.map(({ contenu }) => nomsUtilises(contenu));
   const chemins = utilises
@@ -122,7 +120,6 @@ export function fonctionsManquantes(fichiers, machine, id = null) {
     const connexions = [...CONNEXIONS, ...CONNEXIONS_AIOBLE];
     noms.push(...utilises.flatMap((u) => u.attributs).filter((a) => connexions.includes(a)));
   }
-  if (AVEC_TELEPHONE.includes(id)) noms.push('phone');
   return [...new Set(noms.filter(Boolean))].sort();
 }
 
@@ -343,11 +340,6 @@ async function principal() {
     }
   }
   const connu = (id) => exemples.some((e) => e.id === id);
-  for (const id of AVEC_TELEPHONE) {
-    if (!connu(id)) {
-      resultats.push({ id, verdict: 'echec', erreur: 'in AVEC_TELEPHONE, not in the catalogue' });
-    }
-  }
   for (const [id, scenario] of Object.entries(scenarios)) {
     if (!connu(id)) {
       resultats.push({ id, verdict: 'echec', erreur: 'a scenario, not in the catalogue' });
@@ -362,7 +354,7 @@ async function principal() {
   async function essayer({ id, revisions }) {
     if (revisions) return { id, verdict: 'autre', revisions };
     const { fichiers } = await lire(id);
-    const noms = fonctionsManquantes(fichiers, machine, id);
+    const noms = fonctionsManquantes(fichiers, machine);
     if (noms.length > 0) return { id, verdict: 'manque', noms };
     const attendu = Object.hasOwn(ECHECS_ATTENDUS, id);
     if (!attendu && !Object.hasOwn(scenarios, id)) {

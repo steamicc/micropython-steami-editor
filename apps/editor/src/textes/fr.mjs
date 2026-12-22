@@ -1240,6 +1240,8 @@ export const TEXTES = {
     distance: (appareil) => `Distance de ${appareil}`,
     metres: (m) => `${m.toFixed(1).replace('.', ',')} m`,
     connectee: 'connectée',
+    // Of a device, whose name may be masculine.
+    connexion: 'connexion active',
   },
   // The extensions of « Appareils voisins » (src/simulateur/extensions/).
   simulateurExtensions: {
@@ -1302,6 +1304,25 @@ export const TEXTES = {
       annoncePendantScan: 'La radio écoute : appeler arreterScan() avant annoncer().',
       scanPendantAnnonce: 'La radio annonce : appeler arreterAnnonce() avant scanner().',
       refus: (statut) => `La radio refuse (erreur ${statut}).`,
+      // Of a connection: an extension may show them to the pupil.
+      connexionFinie: 'La connexion est terminée.',
+      connexionEnCours: 'Une autre connexion est en train de se faire.',
+      dejaConnecte: 'Déjà connecté à cet appareil.',
+      tropDeConnexions: 'Trop de connexions en même temps : 4 au plus.',
+      sansReponse: 'Pas de réponse de l’autre appareil.',
+      refusDuPair: (statut) => `L’autre appareil refuse (erreur ${statut}).`,
+      sansService: (service) => `L’autre appareil n’a pas de service ${service}.`,
+      sansCaracteristique: (caracteristique, service) =>
+        `L’autre appareil n’a pas de caractéristique ${caracteristique} dans le service ${service}.`,
+      nonLisible: (caracteristique) => `La caractéristique ${caracteristique} ne se lit pas.`,
+      nonEcrite: (caracteristique) => `La caractéristique ${caracteristique} ne s’écrit pas.`,
+      ecritureAutre: (caracteristique, reponse) =>
+        `La caractéristique ${caracteristique} ne s’écrit ${reponse ? 'que sans' : 'qu’avec'} réponse.`,
+      nonSuivie: (caracteristique) =>
+        `La caractéristique ${caracteristique} n’annonce pas ses changements : la lire.`,
+      tropLong: (octets, max) => `Trop long : ${octets} octets, ${max} au plus.`,
+      tropDeDemandes: (max) =>
+        `Trop de demandes à la fois : ${max} au plus, attendre les réponses.`,
     },
   },
   simulateurTension: {

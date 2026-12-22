@@ -421,6 +421,66 @@ test('a device added beside the board: its panel, its distance', async () => {
   assert.match(await refus({ regler: { temperature: 60 } }), /temperature goes from -10 to 50/);
 });
 
+test('what a device shows is waited for, and a control that is not shown yet', async () => {
+  const appuis = [];
+  let messages = [];
+  const appareil = {
+    controles: [
+      { type: 'ligne', id: 'etat', texte: 'Recherche', visible: true },
+      { type: 'bouton', id: 'connecter', visible: false },
+      { type: 'valeur', id: 't', valeur: '21,5', unite: '°C', visible: false },
+      { type: 'journal', id: 'messages', visible: true },
+      {
+        ...{ type: 'choix', id: 'appareils', valeur: 'b', visible: true },
+        liste: [
+          { valeur: 'a', nom: 'Un' },
+          { valeur: 'b', nom: 'Deux' },
+        ],
+      },
+      {
+        ...{ type: 'groupe', id: 'plus', visible: false },
+        contenu: [{ type: 'ligne', id: 'dedans', texte: 'ici', visible: true }],
+      },
+    ],
+    messages: () => messages,
+    agir: (id) => appuis.push(id),
+  };
+  const montrer = (id, champs) => {
+    appareil.controles = appareil.controles.map((c) => (c.id === id ? { ...c, ...champs } : c));
+  };
+  const jouerAvec = (...etapes) =>
+    jouer(
+      fauxBanc(),
+      [
+        { ajouter: 'telephone', appareil: 'tel' },
+        ...etapes.map((etape) => ({ delai: 60, ...etape, appareil: 'tel' })),
+      ],
+      { ajouter: async () => ({ adresse: 'c0:00:00:00:01:02', appareil }) },
+    );
+  assert.equal(await jouerAvec({ montre: { etat: 'Rech', appareils: 'Deux' } }), null);
+  assert.match(
+    await jouerAvec({ montre: { appareils: 'Un' } }),
+    /appareils shows \["Deux"\] after/,
+  );
+  assert.match(await jouerAvec({ montre: { t: '21,5' } }), /t shows \[\] after 60 ms/);
+  assert.match(await jouerAvec({ montre: { dedans: 'ici' } }), /dedans shows \[\]/);
+  assert.match(await jouerAvec({ appuyer: 'connecter' }), /connecter is not shown after 60 ms/);
+  assert.deepEqual(appuis, []);
+
+  plusTard(30, () => montrer('connecter', { visible: true }));
+  plusTard(60, () => montrer('t', { visible: true }));
+  plusTard(90, () => (messages = [{ texte: 'un' }, { texte: 'deux' }]));
+  assert.equal(
+    await jouerAvec(
+      { appuyer: 'connecter', delai: 1000 },
+      { montre: { t: '21,5 °C', messages: 'deux' }, delai: 1000 },
+    ),
+    null,
+  );
+  assert.deepEqual(appuis, ['connecter']);
+  assert.throws(() => normaliser([{ montre: { t: '1' } }]), /montre needs appareil/);
+});
+
 test('a device is set before a board that starts later', async () => {
   const pose = fauxAppareil('c0:00:00:00:01:01');
   const moi = fauxBanc();

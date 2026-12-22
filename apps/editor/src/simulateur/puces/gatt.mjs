@@ -45,8 +45,8 @@ export const ERRNO = Object.freeze({
 });
 
 // Status of an operation: BLE_HS_ENOTCONN, BLE_HS_ETIMEOUT, and the ATT errors + 0x100.
-const NON_CONNECTE = 7;
-const DEPASSE = 13;
+export const NON_CONNECTE = 7;
+export const DEPASSE = 13;
 const ATT = 0x100;
 const ERREURS_ATT = Object.freeze({
   poignee: ATT + 0x01, // no such handle

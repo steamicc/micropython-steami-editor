@@ -337,7 +337,7 @@ test('the low level, with the UART of ble-telephone', async () => {
   });
 });
 
-test('the examples that wait for a phone advertise, without an error', async () => {
+test('the examples for a phone advertise, without an error', async () => {
   await jouer(
     {
       temperature: exemple('communication/ble-temperature'),

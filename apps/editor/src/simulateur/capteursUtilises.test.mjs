@@ -59,10 +59,21 @@ test('a program uses the radio by steami.Radio, bluetooth or aioble', () => {
 test('what a program names, for the devices that it needs', () => {
   assert.deepEqual(lire('from steami import Radio\nr = Radio()').noms, {
     classes: ['Radio'],
+    fonctions: ['Radio'],
     modules: ['steami'],
   });
-  assert.deepEqual(lire('import aioble').noms, { classes: [], modules: ['aioble'] });
-  assert.deepEqual(lire('print(1)').noms, { classes: [], modules: [] });
+  assert.deepEqual(lire('import aioble').noms, {
+    ...{ classes: [], fonctions: [], modules: ['aioble'] },
+  });
+  assert.deepEqual(lire('print(1)').noms, { classes: [], fonctions: ['print'], modules: [] });
+  // Called, whatever the object; not only named, nor in a text.
+  assert.deepEqual(
+    lire(
+      'aioble.register_services(s)',
+      '# gap_scan()\nble().gatts_register_services((a,))\nf = ble.gap_connect\nprint("x()")',
+    ).noms.fonctions,
+    ['register_services', 'gatts_register_services', 'ble', 'print'],
+  );
   // A module of the project counts: that of the Xiaomi thermometers comes with its example.
   assert.deepEqual(lire('from xiaomi_ble import decode', 'import math').noms.modules, [
     'xiaomi_ble',

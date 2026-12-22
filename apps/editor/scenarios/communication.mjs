@@ -1,10 +1,20 @@
-// Scenarios of the "communication" examples (console and graph, I2C buses, SPI, radio).
+// Scenarios of the "communication" examples (console and graph, I2C buses, SPI, radio,
+// a phone: an extension of the simulator).
 import { groupe } from '../scripts/scenario.mjs';
 
 // Each board has started; its buttons and its radio are ready a little later.
 const prets = (...cartes) => [
   ...cartes.map((carte) => ({ texte: '[STeaMi] Board V1c', carte })),
   { attendre: 2000 },
+];
+
+// The pupil takes the phone, looks for the board, and connects: the only board is chosen.
+const telephone = (nom) => [
+  { ajouter: 'telephone', appareil: 'telephone' },
+  { appuyer: 'chercher', appareil: 'telephone' },
+  { montre: { appareils: nom }, appareil: 'telephone' },
+  { appuyer: 'connecter', appareil: 'telephone' },
+  { montre: { etat: `Connecté à ${nom}` }, appareil: 'telephone' },
 ];
 
 export default {
@@ -56,6 +66,31 @@ export default {
     { texte: 'Envoi hum = ', carte: 'b' },
     { texte: ' hum : ', carte: 'a' },
   ])('a'),
+  // The value is read, then followed; the board advertises again for a second connection.
+  'communication/ble-temperature': [
+    { regler: { temperature: 25 } },
+    { texte: 'Température : 25.0 °C' },
+    ...telephone('STeaMi-temp'),
+    { texte: 'Connexion de' },
+    { montre: { temperature: '25 °C' }, appareil: 'telephone' },
+    { regler: { temperature: -3.5 } },
+    { montre: { temperature: '-3,5 °C' }, appareil: 'telephone' },
+    { appuyer: 'deconnecter', appareil: 'telephone' },
+    { texte: 'Déconnexion' },
+    { appuyer: 'connecter', appareil: 'telephone' },
+    { texte: 'Connexion de' },
+    { montre: { temperature: '-3,5 °C' }, appareil: 'telephone' },
+  ],
+  'communication/ble-telephone': [
+    { regler: { temperature: 25 } },
+    { texte: 'Adresse MAC : ' },
+    ...telephone('WB55-UART'),
+    { montre: { textes: '25.0' }, appareil: 'telephone' },
+    { regler: { temperature: 30 } },
+    { montre: { textes: '30.0' }, appareil: 'telephone' },
+    { regler: { envoi: 'Bonjour' }, appareil: 'telephone' },
+    { montre: { textes: 'Bonjour' }, appareil: 'telephone' },
+  ],
   // A beacon at 2 m: the scan finds it, with the strength of its signal at that distance.
   'communication/ble-voisins': {
     cartes: { balise: 'activites/ble-beacon' },

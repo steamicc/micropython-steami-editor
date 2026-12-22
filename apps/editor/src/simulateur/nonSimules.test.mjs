@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { TEXTES } from '../textes/fr.mjs';
 import {
-  AVEC_TELEPHONE,
   CONNEXIONS,
   CONNEXIONS_AIOBLE,
   NON_SIMULES,
@@ -51,10 +50,6 @@ test('the radio is simulated with its connections, not pairing nor L2CAP', () =>
   assert.equal(familleDe('PWM'), 'PWM');
   for (const nom of CONNEXIONS) assert.ok(TEXTES.simulateurNonSimule.noms[familleDe(nom)], nom);
   assert.ok(CONNEXIONS_AIOBLE.includes('pair') && !CONNEXIONS_AIOBLE.includes('connect'));
-});
-
-test('the examples that wait for a phone', () => {
-  assert.ok(AVEC_TELEPHONE.includes('communication/ble-temperature'));
 });
 
 test('a module that is not simulated has its name, the others have none', () => {

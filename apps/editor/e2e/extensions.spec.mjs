@@ -5,6 +5,7 @@ import { createServer } from 'node:http';
 import { expect, test } from '@playwright/test';
 import { TEXTES } from '../src/textes/fr.mjs';
 import { remplir, saisir } from './navigateurs.mjs';
+import { TELEPHONE } from './telephone.mjs';
 import { THERMOMETRE } from './thermometreXiaomi.mjs';
 
 // The simulator needs it (playwright.config.mjs).
@@ -562,4 +563,150 @@ test('the Xiaomi thermometer: first in the menu for the example that reads it, a
   await curseur(THERMOMETRE.temperature).fill('-3.5');
   await expect(curseur(THERMOMETRE.temperature)).toHaveAttribute('aria-valuetext', '−3,5 °C');
   await expect(sortie(page)).toContainText(/ : -3\.5 C, 50\.0 %, pile 90 %/, { timeout: 20_000 });
+});
+
+// Opens an example, with the phone, that the menu gives first. Gives its panel.
+async function ouvrirAvecTelephone(page, exemple, programme) {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`/?exemple=${exemple}`);
+  await bouton(page, TEXTES.exempleOuvrir).click(CHARGEMENT);
+  await expect(bouton(page, V.ajouter.nom)).toBeVisible(CHARGEMENT);
+  if (programme) await remplir(page, programme);
+  await bouton(page, V.ajouter.nom).click();
+  const premiere = page.getByRole('menuitem').first();
+  await expect(premiere).toHaveAccessibleName(V.nomUtile(TELEPHONE.nom));
+  await premiere.click();
+  return page.getByRole('group', { name: TELEPHONE.nom, exact: true });
+}
+
+test('the phone and a thermometer: found, connected, followed, left, connected again', async ({
+  page,
+}) => {
+  const panneau = await ouvrirAvecTelephone(page, 'communication/ble-temperature');
+  const temperature = page.getByRole('slider', {
+    name: TEXTES.simulateurCapteurs.temperature.nom,
+    exact: true,
+  });
+  await expect(bouton(panneau, TELEPHONE.chercher)).toBeVisible();
+  await expect(bouton(panneau, TELEPHONE.connecter)).toHaveCount(0);
+  await bouton(page, TEXTES.essayer).click();
+  await expect(sortie(page)).toContainText('Température : ', CHARGEMENT);
+
+  // With the keyboard: each button used goes away, the focus stays in the panel.
+  await bouton(panneau, TELEPHONE.chercher).press('Enter');
+  const trouve = panneau.getByRole('radio', { name: 'STeaMi-temp', exact: true });
+  await expect(trouve).toBeChecked();
+  await bouton(panneau, TELEPHONE.connecter).press('Enter');
+  await expect(panneau).toContainText(TELEPHONE.connecte('STeaMi-temp'));
+  await expect(panneau.locator('.ext-panneau')).toBeFocused();
+  await expect(rangs(page).getByText(V.connexion, { exact: true })).toBeVisible();
+  await temperature.fill('25');
+  await expect(panneau).toContainText('Température : 25 °C');
+  await temperature.fill('-3.5');
+  await expect(panneau).toContainText('Température : -3,5 °C');
+  await expect(sortie(page)).toContainText('Connexion de');
+
+  await bouton(page, TEXTES.arreter).click();
+  await expect(panneau).toContainText(TELEPHONE.parti);
+  await expect(panneau).not.toContainText('Température');
+  await bouton(page, TEXTES.essayer).click();
+  await expect(sortie(page)).toContainText('Température : -3.5 °C', CHARGEMENT);
+  await bouton(panneau, TELEPHONE.connecter).click();
+  await expect(panneau).toContainText('Température : -3,5 °C');
+  await bouton(panneau, TELEPHONE.deconnecter).click();
+  await expect(sortie(page)).toContainText('Déconnexion');
+  await expect(bouton(panneau, TELEPHONE.connecter)).toBeVisible();
+});
+
+const ECHO = `import utime
+import bluetooth
+from stm32_ble_uart import UART_BLE
+uart = UART_BLE(bluetooth.BLE())
+while True:
+    if uart.any():
+        texte = uart.read().decode()
+        print('recu', texte)
+        uart.write('echo ' + texte)
+    utime.sleep_ms(50)
+`;
+
+test('the phone and a serial link: the values of the example, then texts both ways', async ({
+  page,
+}) => {
+  const panneau = await ouvrirAvecTelephone(page, 'communication/ble-telephone');
+  const connecter = async () => {
+    await bouton(page, TEXTES.essayer).click();
+    await expect(sortie(page)).toContainText('Adresse MAC : ', CHARGEMENT);
+    await bouton(panneau, TELEPHONE.chercher).click();
+    await bouton(panneau, TELEPHONE.connecter).click();
+    await expect(panneau).toContainText(TELEPHONE.connecte('WB55-UART'));
+  };
+  const textes = panneau.getByRole('log', { name: TELEPHONE.textes, exact: true });
+  await connecter();
+  await expect(textes).toContainText('21.5');
+  await bouton(page, TEXTES.arreter).click();
+  await expect(panneau).toContainText(TELEPHONE.parti);
+
+  await remplir(page, ECHO);
+  await connecter();
+  const envoi = panneau.getByLabel(TELEPHONE.envoi, { exact: true });
+  await saisir(envoi, 'Été');
+  await envoi.press('Enter');
+  await expect(textes).toContainText('echo Été');
+  await expect(textes.locator('.ext-envoye')).toHaveText(`${E.envoye} Été`);
+  await expect(envoi).toHaveValue('');
+  await expect(sortie(page)).toContainText('recu Été');
+});
+
+// A list that grows by itself, at its start.
+const LISTE = `export default {
+  interface: 1,
+  nom: 'Liste',
+  demarrer({ panneau }) {
+    const liste = ['un', 'deux', 'trois'].map((valeur) => ({ valeur, nom: valeur }));
+    const dire = () => panneau.changer('dit', { texte: 'choix ' + panneau.lire('c') + ', ' + liste.length });
+    panneau.decrire([
+      { type: 'choix', id: 'c', nom: 'Lieu', liste, action: dire },
+      { type: 'ligne', id: 'dit' },
+      { type: 'bouton', id: 'vider', nom: 'Vider', action() {
+        clearInterval(ajout);
+        panneau.changer('c', { visible: false });
+        panneau.changer('vider', { visible: false });
+      } },
+    ]);
+    const ajout = setInterval(() => {
+      if (liste.length === 40) return;
+      const valeur = 'n' + liste.length;
+      liste.unshift({ valeur, nom: valeur });
+      panneau.changer('c', { liste });
+      dire();
+    }, 100);
+  },
+};
+`;
+
+test('a list to choose in, with the keyboard: neither the choice nor the focus is lost', async ({
+  page,
+}) => {
+  await ouvrir(page);
+  await ajouterFichier(page, 'liste.mjs', LISTE);
+  const lieu = page.getByRole('group', { name: 'Lieu', exact: true });
+  const option = (name) => lieu.getByRole('radio', { name, exact: true });
+  await expect(option('deux')).toBeVisible();
+  await option('deux').focus();
+  await page.keyboard.press('Space');
+  await expect(option('deux')).toBeChecked();
+  await page.keyboard.press('ArrowDown');
+  await expect(option('trois')).toBeChecked();
+  await expect(option('n10')).toHaveCount(1);
+  await expect(option('trois')).toBeFocused();
+  await expect(option('trois')).toBeChecked();
+  await expect(rangs(page)).toContainText('choix trois, ');
+  await page.keyboard.press('ArrowUp');
+  await expect(option('deux')).toBeChecked();
+  await expect(rangs(page)).toContainText('choix deux, ');
+
+  await bouton(page, 'Vider').press('Enter');
+  await expect(lieu).toHaveCount(0);
+  await expect(page.locator('.ext-panneau')).toBeFocused();
 });
