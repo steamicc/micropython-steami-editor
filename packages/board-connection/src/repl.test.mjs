@@ -46,6 +46,7 @@ const decoder = (octets) => new TextDecoder().decode(Uint8Array.from(octets));
 // - fenetre : taille de la fenêtre de raw paste ;
 // - arduino : la carte fait tourner un programme Arduino (ne répond pas au REPL) ;
 // - decoupe : tailles successives des morceaux livrés à l'écouteur ;
+// - octetApres : en raw paste, la carte envoie un octet inattendu après n octets ;
 // - abandonApres : en raw paste, la carte abandonne après n octets (erreur de syntaxe) ;
 // - programme(code) : ce que fait le code reçu, { sortie, erreur }, { infini: ligne }
 //   (imprime sans fin jusqu'à Ctrl-C) ou { bloque: true } (ignore Ctrl-C).
@@ -55,6 +56,7 @@ function fausseCarte({
   arduino = false,
   decoupe = [1, 7, 3, 64],
   abandonApres = null,
+  octetApres = null,
   programme = () => ({}),
 } = {}) {
   const ecouteurs = new Set();
@@ -196,6 +198,7 @@ function fausseCarte({
           if (recus > accorde) journal.depassements++;
           ligne.push(o);
           if (recus % fenetre === 0) accorder();
+          if (recus === octetApres) emettre([7]);
           if (recus === abandonApres) {
             emettre([4]);
             mode = 'vidange';
@@ -940,6 +943,15 @@ test('lireFichier : fichier absent → message sans renvoi vers les issues', asy
       return true;
     });
   }
+});
+
+test('executer : un octet inattendu pendant l’envoi est nommé', async () => {
+  const { repl } = replSur(fausseCarte({ octetApres: 5 }));
+  await assert.rejects(repl.executer(`x = '${'a'.repeat(600)}'`), (err) => {
+    assert.deepEqual(err.dit, dire('reponse-inattendue', { quoi: 'octet', octet: 7 }));
+    assert.match(err.message, /\(octet 7 pendant l’envoi\)/);
+    return true;
+  });
 });
 
 test('chaque erreur de la carte porte ce qu’elle dit', async () => {

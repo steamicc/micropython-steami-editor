@@ -2,7 +2,16 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import * as paquet from './index.mjs';
-import { ATTENTES, CODES_DITS, accorder, dire, pourMicropython, texteDe } from './dits.mjs';
+import {
+  ACTIONS,
+  ATTENTES,
+  REPONSES,
+  CODES_DITS,
+  accorder,
+  dire,
+  pourMicropython,
+  texteDe,
+} from './dits.mjs';
 
 // Des données pour chaque code qui en demande.
 const FICHIER = { action: 'ecrire', nom: '/flash/a.py' };
@@ -108,6 +117,30 @@ test('accorder : un dit ne survit pas à sa phrase', () => {
   const accordee = { message: 'a', messageDit: dit };
   assert.deepEqual(accorder(accordee, paires), accordee);
   assert.deepEqual(accorder({ sortie: 'a' }, paires), { sortie: 'a' });
+});
+
+// Une clé inconnue s'afficherait « undefined ».
+test('repl.mjs ne donne que des clés connues', async () => {
+  const source = await readFile(new URL('repl.mjs', import.meta.url), 'utf8');
+  const cles = (motif) => [...source.matchAll(motif)].map(([, cle]) => cle);
+  const attentes = cles(/(?:attendreMotif|attendreOctets)\([^;]*?, '([a-z-]+)'\)/g);
+  attentes.push(...cles(/(?:d\.reponse|delaiSortie),\s*'([a-z-]+)',?\s*\)/g));
+  for (const [vues, connues] of [
+    [attentes, ATTENTES],
+    [cles(/erreurProtocole\('([^']*)'/g), REPONSES],
+    [cles(/action: '([^']*)'/g), ACTIONS],
+  ])
+    assert.deepEqual([...new Set(vues)].sort(), [...connues].sort());
+});
+
+test('un dit fait à la main, et une mise à jour vide', () => {
+  const dit = { code: 'sans-carte' };
+  assert.equal(texteDe(dit), paquet.MESSAGE_SANS_CARTE);
+  assert.equal(pourMicropython(dit).donnees.micropython, true);
+  // Le dit d'un hôte, que le paquet ne connaît pas.
+  const autre = { code: 'x' };
+  assert.equal(pourMicropython(autre), autre);
+  assert.equal(accorder(undefined, { message: 'messageDit' }), undefined);
 });
 
 // Une phrase écrite sur place n'aurait pas de dit : l'hôte ne pourrait pas la traduire.

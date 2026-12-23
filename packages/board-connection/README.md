@@ -72,7 +72,8 @@ sequence, `carte-perdue`: it depends on which command notices first. Treat them 
 
 ## Message codes
 
-Beside each French sentence that the package shows, a "dit" says what it says: `{ code, donnees }`. A
+Beside each French sentence about the connection, a run, and the files of the board, a "dit" says what it
+says: `{ code, donnees }`. A
 host can then write its own sentence, in its words or in another language, instead of changing the
 French one. One code per sentence. It is not the reason code above: a reason says the cause, to act on
 it, and several sentences share it.
@@ -89,6 +90,12 @@ it, and several sentences share it.
 `null` means that there is no sentence, or that the host wrote it. When a host puts its own `message` or
 `erreur` in the session (`changer`, `retenir`, `terminer`), the "dit" of the former one is
 erased.
+
+A host that throws its own `ErreurLecteur(message, raison, dit)` may give the third one. Without a "dit":
+the radio stack and the steps of the DAPLink, whose words are given by the host, and the box that
+offers to install MicroPython, which gets its data (`version`, `raison`, `autreCause`).
+`preparation-carte` is in no state: it is the sentence of `affichageProgression` while its `valeur` is
+`null`.
 
 The module `dits` has `texteDe(dit)`, the French sentence, `CODES_DITS`, the list of the codes, and
 `pourMicropython(dit)`: some sentences of the connection are written for the Arduino pages, and have
@@ -116,7 +123,8 @@ another version for the MicroPython button (`donnees.micropython`).
 
 `action`, `attente`, `quoi` and `etape` are keys, to be translated: `ACTIONS`, `ATTENTES`, `REPONSES` and
 `Object.keys(ECHECS)` list them. `brut` is the text of a tool, as it is. `nom` is the name or the path of
-a file.
+a file; an `action` on no file has none (`monter-ram`, `lire-bibliotheques`, `lire-version`,
+`lire-revision`).
 
 ## Board files
 

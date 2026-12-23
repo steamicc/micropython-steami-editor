@@ -41,6 +41,7 @@ import {
   MESSAGE_DEBRANCHEE,
   MESSAGE_FLASH_EN_COURS,
   MESSAGE_SANS_CARTE,
+  erreurPour,
   messageErreur,
   messageFrancais,
 } from './carte-logique.mjs';
@@ -692,7 +693,7 @@ test('erreur de la carte en cours de route : message du bouton MicroPython', asy
   const { dependances, session } = preparer();
   dependances.creerRepl = () => ({
     async interrompre() {
-      throw new ErreurLecteur(MESSAGE_SANS_CARTE, 'sans-carte');
+      throw erreurPour(dire('sans-carte'), 'sans-carte');
     },
   });
   const r = await essayer(BLOC, dependances);
@@ -1608,7 +1609,7 @@ test('bibliothèques : liste vide, même déroulement que sans elle', async () =
 test('bibliothèques, flash pleine : message existant, programme non lancé', async () => {
   const { journal, dependances, session } = preparer({
     ecritureLib: () => {
-      throw new ErreurLecteur(TEXTE_FLASH_PLEINE);
+      throw erreurPour(dire('flash-pleine'), 'flash-pleine');
     },
   });
   const r = await essayer({ ...BLOC, dependances: [JACDAC()] }, dependances);
@@ -2149,12 +2150,9 @@ test('ditDeLaCarte : ce que dit erreurCarteAffichee', () => {
 });
 
 test('les phrases sans dit de tous ces essais viennent des hôtes', () => {
-  // Les deux premières sont levées par la fausse carte et le faux REPL.
   assert.deepEqual(
     sansDit,
     new Set([
-      TEXTE_CARTE_PERDUE,
-      TEXTE_FLASH_PLEINE,
       'Impossible de lire la version de MicroPython proposée par le wiki.',
       'Index illisible.',
       'Lu.',

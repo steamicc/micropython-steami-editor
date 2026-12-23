@@ -216,20 +216,21 @@ export function dire(code, donnees = {}) {
 // Sa phrase française ; null pour null.
 export function texteDe(dit) {
   if (!dit) return null;
-  const { code, donnees } = dit;
+  const { code, donnees = {} } = dit;
   return (donnees.micropython ? MICROPYTHON : PHRASES)[code](donnees);
 }
 
 // Le même dit, avec la phrase du bouton MicroPython s'il en a une (donnees.micropython).
 export function pourMicropython(dit) {
-  if (!dit || dit.donnees.micropython || !Object.hasOwn(MICROPYTHON, dit.code)) return dit;
-  if (dit.code === 'echec' && dit.donnees.etape !== 'televersement') return dit;
+  if (!dit || dit.donnees?.micropython || !Object.hasOwn(MICROPYTHON, dit.code)) return dit;
+  if (dit.code === 'echec' && dit.donnees?.etape !== 'televersement') return dit;
   return dire(dit.code, { ...dit.donnees, micropython: true });
 }
 
 // partie : une mise à jour d'un état ; paires : { phrase: dit }, les clés qui vont
 // ensemble. Une phrase posée sans son dit (celle d'un hôte, ou null) efface l'ancien.
 export function accorder(partie, paires) {
+  if (!partie) return partie;
   const oublies = Object.entries(paires).filter(
     ([phrase, dit]) => Object.hasOwn(partie, phrase) && !Object.hasOwn(partie, dit),
   );
