@@ -290,6 +290,14 @@ for (const [texte, autres] of [
   ['import time\nimport time as t\nhasattr(time, "time_ns")\nt.time_ms()\n'],
   ['import time\nfrom time import time_ms\nhasattr(time, "time_ns")\n'],
   ['import time\nf = getattr(time, "time_ns", None) or time.time_ms\n'],
+  ['import time\nf = getattr(time, "time_ns", lambda: 0)\ntime.time_ms()\n'],
+  ['import time\nf = getattr(time, "time_ns", not 1)\ntime.time_ms()\n'],
+  ['import sys, \\\n    time\nhasattr(time, "time_ns")\ntime.time_ms()\n'],
+  ['import time\nhasattr((time), "time_ns")\n(time).time_ms()\n'],
+  [
+    'try:\n    import time as t\nexcept ImportError:\n    import utime as t\nhasattr(t, "time_ns")\nfrom time import time_ms\n',
+  ],
+  ['import steami.radio\nhasattr(steami, "Lidar")\nsteami.Ledd()\n'],
 ]) {
   test(`correct project: ${JSON.stringify([texte, autres])}`, async () => {
     assert.deepEqual(await lire(texte, autres), []);
@@ -323,6 +331,7 @@ test('a program that asks what a module has: the others are still checked', asyn
     // An object is not a module.
     [`${LED}hasattr(led, "bleu")\nled.onn()\n`, ['onn', 'on']],
     // Without a default value, the name has to be there.
+    ['import time\ngetattr(time, "sleep",)(1)\ntime.slep(1)\n', ['slep', 'sleep']],
     ['import time\ngetattr(time, "sleep")(1)\ntime.slep(1)\n', ['slep', 'sleep']],
     ['import time\ndef hasattr_(m):\n    pass\nhasattr_(time)\ntime.slep(1)\n', ['slep', 'sleep']],
   ])
@@ -331,6 +340,19 @@ test('a program that asks what a module has: the others are still checked', asyn
       [attendu],
       texte,
     );
+});
+
+test('a program that asks, cut at any point: no exception', () => {
+  const texte =
+    'import time as t, \\\n  steami.radio\nf = getattr((t), "x", lambda: 0)\nif hasattr(t, "y"):\n    t.z(((t)).z)\n';
+  for (let n = 0; n <= texte.length; n += 1) {
+    const contenu = texte.slice(0, n);
+    // As if the checker knew no name of it.
+    const constats = [...contenu.matchAll(/\w+/g)].flatMap(({ 0: nom, index: de }) =>
+      ['membre', 'import'].map((sorte) => ({ sorte, nom, de, a: de + nom.length, existe: false })),
+    );
+    duProgramme(constats, { nom: 'main.py', contenu, fichiers: [] });
+  }
 });
 
 test('a name written in a text may exist: namedtuple("P", ("largeur", "hauteur"))', async () => {
