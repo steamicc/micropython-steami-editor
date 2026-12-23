@@ -328,6 +328,17 @@ test('under the title of the page, no anchor', () => {
   });
 });
 
+test('an anchor written by hand may have accents', () => {
+  const titre =
+    '## Aller plus loin : les pilotes partagés {#aller-plus-loin--les-drivers-partagés}';
+  const { 'capteurs/a': lue } = resoudre(
+    ['capteurs/a'],
+    [page('capteurs/a.md', 'Capteur A', `${titre}\n\n${bloc('capteurs/a')}`)],
+  );
+  assert.equal(lue.url, `${W}/capteurs/a#aller-plus-loin--les-drivers-partagés`);
+  assert.equal(lue.page, 'Aller plus loin : les pilotes partagés');
+});
+
 test('a heading with an explicit anchor does not use up a slug', () => {
   const r = resoudre(
     ['capteurs/a'],
