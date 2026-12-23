@@ -69,6 +69,14 @@ export function MenuActions({
     style.right = `${Math.max(BORD, parseFloat(style.right) - (BORD - left))}px`;
   }
 
+  // An item that comes, or grows, in the open menu makes it wider.
+  useEffect(() => {
+    if (!ouvert) return undefined;
+    const taille = new ResizeObserver(garderEnVue);
+    taille.observe(menu.current);
+    return () => taille.disconnect();
+  }, [ouvert]);
+
   // The focus goes back to the button first: a dialog that opens next gives it back there.
   function fermer() {
     bouton.current.focus();
