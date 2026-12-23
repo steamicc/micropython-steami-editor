@@ -10,7 +10,8 @@ ecran.title('Bonjour')
 ecran.show()
 `;
 
-// What the board was asked to do, what it did not send, what was wrong in its answer: the keys of
+// Functions, so that a key unknown here is an error, never « undefined » (phraseDe() then shows
+// another sentence). What the board was asked to do, what it did not send, what was wrong in its answer: the keys of
 // @steamicc/board-connection.
 const ACTIONS_CARTE = {
   'monter-ram': () => 'de monter le disque en RAM',
@@ -24,16 +25,16 @@ const ACTIONS_CARTE = {
 };
 const impossible = ({ action, nom }) => `Impossible ${ACTIONS_CARTE[action](nom)}`;
 const ATTENTES_CARTE = {
-  'invite-brut': 'l’invite du REPL brut',
-  invite: 'l’invite >>>',
-  'raw-paste': 'la réponse au raw paste',
-  fenetre: 'la taille de la fenêtre',
-  place: 'la place pour la suite du programme',
-  'fin-envoi': 'la fin de l’envoi',
-  ok: '« OK »',
-  'fin-programme': 'la fin du programme',
-  'message-erreur': 'le message d’erreur',
-  redemarrage: 'le redémarrage',
+  'invite-brut': () => 'l’invite du REPL brut',
+  invite: () => 'l’invite >>>',
+  'raw-paste': () => 'la réponse au raw paste',
+  fenetre: () => 'la taille de la fenêtre',
+  place: () => 'la place pour la suite du programme',
+  'fin-envoi': () => 'la fin de l’envoi',
+  ok: () => '« OK »',
+  'fin-programme': () => 'la fin du programme',
+  'message-erreur': () => 'le message d’erreur',
+  redemarrage: () => 'le redémarrage',
 };
 const REPONSES_CARTE = {
   'raw-paste': () => 'raw paste',
@@ -47,11 +48,11 @@ const REPONSES_CARTE = {
   revision: () => 'révision de la carte',
 };
 const ECHECS_CARTE = {
-  connexion: 'La connexion à la carte a échoué',
-  televersement: 'L’installation de MicroPython a échoué',
-  console: 'La lecture de la console série a échoué',
-  ecriture: 'L’envoi à la carte a échoué',
-  redemarrage: 'Le redémarrage de la carte a échoué',
+  connexion: () => 'La connexion à la carte a échoué',
+  televersement: () => 'L’installation de MicroPython a échoué',
+  console: () => 'La lecture de la console série a échoué',
+  ecriture: () => 'L’envoi à la carte a échoué',
+  redemarrage: () => 'Le redémarrage de la carte a échoué',
 };
 const REINITIALISER =
   'débrancher le câble USB et, s’il y en a une, la batterie, attendre quelques secondes, puis rebrancher et réessayer.';
@@ -328,7 +329,7 @@ export const TEXTES = {
       'Installation de MicroPython (moins d’une minute) : ne pas débrancher la carte ni fermer la page…',
     'etape-redemarrage': () => 'Redémarrage de la carte…',
     'etape-dependances': ({ bibliotheques }) =>
-      bibliotheques.length
+      bibliotheques?.length
         ? `Installation de ${bibliotheques.join(', ')}…`
         : 'Installation des bibliothèques…',
     'etape-fichiers': () => 'Envoi des fichiers annexes…',
@@ -362,7 +363,7 @@ export const TEXTES = {
       'Impossible de charger la bibliothèque USB : vérifier la connexion à Internet, puis réessayer.',
     'daplink-decale': () =>
       `La connexion à la carte a échoué : son interface USB (DAPLink) ne répond pas dans l’ordre. Réessayer ; si l’erreur revient, ${REINITIALISER}`,
-    echec: ({ etape, brut }) => `${ECHECS_CARTE[etape]} : ${REINITIALISER} (${brut})`,
+    echec: ({ etape, brut }) => `${ECHECS_CARTE[etape]()} : ${REINITIALISER} (${brut})`,
 
     'carte-perdue': cartePerdue,
     'carte-prise': (_, situation) =>
@@ -401,7 +402,7 @@ export const TEXTES = {
     'nom-refuse-ram': ({ nom }) => `Nom de fichier refusé pour le disque en RAM : « ${nom} ».`,
 
     'sans-reponse': ({ attente }) =>
-      `MicroPython ne répond pas (attente de ${ATTENTES_CARTE[attente]}) : appuyer sur le bouton Reset de la carte, puis réessayer.`,
+      `MicroPython ne répond pas (attente de ${ATTENTES_CARTE[attente]()}) : appuyer sur le bouton Reset de la carte, puis réessayer.`,
     'reponse-inattendue': ({ quoi, octet }) =>
       `Réponse inattendue de MicroPython (${REPONSES_CARTE[quoi](octet)}) : appuyer sur le bouton Reset de la carte, puis réessayer.`,
 

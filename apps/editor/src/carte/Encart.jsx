@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Modale } from '../code/Dialogues.jsx';
 import { telechargerOctets } from '../telechargement.mjs';
 import { TEXTES } from '../textes/fr.mjs';
-import { texteErreur } from './tache.mjs';
+import { phraseDe } from './phrases.mjs';
 import { lireFichiersCarte, zipFichiersCarte } from './sauvegarde.mjs';
 
 // The install erases the board: its files can be downloaded first, when
@@ -45,7 +45,8 @@ function Installation({ donnees, repl, onRepondre }) {
       if (ignores.length) phrases.push(TEXTES.copieIgnores(ignores));
       setCopie({ texte: phrases.join(' ') });
     } catch (err) {
-      if (!controleur.signal.aborted) setCopie({ texte: texteErreur(err), erreur: true });
+      if (controleur.signal.aborted) return;
+      setCopie({ texte: phraseDe(err.dit, err.message, { tache: true }), erreur: true });
     } finally {
       abandon.current = null;
     }

@@ -7,11 +7,16 @@ import { ETAT_INITIAL } from '@steamicc/board-connection/carte';
 import { ErreurLecteur } from '@steamicc/board-connection/carte-logique';
 import {
   SESSION_INITIALE,
+  TEXTE_AUTRE_CAUSE,
   creerSession,
   messageSession,
 } from '@steamicc/board-connection/deroulement';
 import { BLOCS_RAM } from '@steamicc/board-connection/repl';
-import { texteInstallation } from '@steamicc/board-connection/micropython-logique';
+import {
+  TEXTE_DUREE_INSTALLATION,
+  TEXTE_EFFACEMENT,
+  texteInstallation,
+} from '@steamicc/board-connection/micropython-logique';
 import {
   ID_EDITEUR,
   arreterEssai,
@@ -424,6 +429,12 @@ test('the dialog that offers to install MicroPython: the same data as the packag
     const texte = texteInstallation('v0.74.0', raison).replace('cet exemple', 'ce programme');
     assert.equal(TEXTES.installationProposee('v0.74.0', raison), texte);
   }
+  for (const [texte, sien] of [
+    [TEXTES.installationDuree, TEXTE_DUREE_INSTALLATION],
+    [TEXTES.installationEfface, TEXTE_EFFACEMENT],
+    [TEXTES.installationAutreCause, TEXTE_AUTRE_CAUSE],
+  ])
+    assert.equal(texte, sien.replaceAll("'", '’'));
 });
 
 // Waits for a stage of the run.
