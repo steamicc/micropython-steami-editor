@@ -122,3 +122,13 @@ test('les erreurs de la carte sont toutes levées avec leur dit', async () => {
     );
   }
 });
+
+test('le README décrit tous les codes', async () => {
+  const lisez = await readFile(new URL('../README.md', import.meta.url), 'utf8');
+  const table = lisez.slice(lisez.indexOf('| Codes'), lisez.indexOf('`Object.keys(ECHECS)`'));
+  const decrits = table
+    .split('\n')
+    .filter((l) => l.startsWith('| `'))
+    .flatMap((l) => [...l.split('|')[1].matchAll(/`([^`]+)`/g)].map(([, code]) => code));
+  assert.deepEqual(decrits.sort(), [...CODES_DITS].sort());
+});

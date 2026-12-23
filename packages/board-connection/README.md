@@ -18,6 +18,7 @@ re-exports all of them.
 - `etapes-daplink`: the steps of the guided DAPLink update (the browser cannot flash it), as
   pieces of text (`{ texte }`, `{ fort }`, `{ code }`, `{ lien, texte }`) that each host renders;
   host words in `etapesDaplink(libelles)`: `telecharger`, `derniereEtape`, `depannage`.
+- `dits`: what each message says, as a code and its data, and its French sentence (see below).
 - `resynchro`: recovery of a DAPLink that lost sync with the host.
 - `repl`: the MicroPython raw REPL over the serial port.
 - `deroulement`: the "try on the board" sequence for MicroPython (firmware check, install, run, stop),
@@ -68,6 +69,54 @@ written: see `carte.etat.raison`), `micropython-occupe`, `operateur-muet`, `inst
 The same unplugged board can give `debranchee`, `sans-carte`, `transfert` or, in the radio stack
 sequence, `carte-perdue`: it depends on which command notices first. Treat them alike, and look at
 `carte.etat.connectee`.
+
+## Message codes
+
+Beside each French sentence that the package shows, a "dit" says what it says: `{ code, donnees }`. A
+host can then write its own sentence, in its words or in another language, instead of changing the
+French one. One code per sentence. It is not the reason code above: a reason says the cause, to act on
+it, and several sentences share it.
+
+| The sentence                        | What it says                             |
+| ----------------------------------- | ---------------------------------------- |
+| `carte.etat.erreur`                 | `carte.etat.erreurDite`                  |
+| `session.etat.message`, `.erreur`   | `session.etat.messageDit`, `.erreurDite` |
+| `messageSession(etat)`              | `ditDeSession(etat)`                     |
+| `erreurCarteAffichee(...)`          | `ditDeLaCarte(...)`                      |
+| `err.message` of an `ErreurLecteur` | `err.dit`                                |
+| `messageFrancais(err, etape)`       | `ditDe(err, etape)`                      |
+
+`null` means that there is no sentence, or that the host wrote it. When a host puts its own `message` or
+`erreur` in the session (`changer`, `retenir`, `terminer`), the "dit" of the former one is
+erased.
+
+The module `dits` has `texteDe(dit)`, the French sentence, `CODES_DITS`, the list of the codes, and
+`pourMicropython(dit)`: some sentences of the connection are written for the Arduino pages, and have
+another version for the MicroPython button (`donnees.micropython`).
+
+| Codes                                                                                                                                                                                            | Data                               |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------- |
+| `etape-preparation`, `etape-connexion`, `etape-arret`, `etape-verification`, `etape-sondage`, `etape-diagnostic`, `etape-installation`, `etape-redemarrage`, `etape-fichiers`, `etape-programme` | none                               |
+| `etape-dependances`                                                                                                                                                                              | `bibliotheques`: names, maybe none |
+| `programme-termine`, `programme-erreur`, `programme-arrete`, `essai-annule`, `deconnectee`, `daplink-reporte`, `daplink-etapes`                                                                  | none                               |
+| `aucun-choix`, `usb-interdit`, `acces-refuse`, `deja-utilisee`, `sans-carte`, `debranchee`, `debranchee-usb`, `transfert`, `flash-en-cours`, `dapjs-introuvable`, `daplink-decale`               | none                               |
+| `echec`                                                                                                                                                                                          | `etape`, `brut`                    |
+| `carte-perdue`, `carte-prise`, `carte-occupee`, `reset`, `apres-installation`, `epinglage-illisible`                                                                                             | none                               |
+| `telechargement-micropython`, `flash-pleine`, `preparation-carte`                                                                                                                                | none                               |
+| `introuvable-micropython`                                                                                                                                                                        | `statut`: of HTTP                  |
+| `telechargement-bibliotheque`                                                                                                                                                                    | `bibliotheque`                     |
+| `empreinte-bibliotheque`                                                                                                                                                                         | `bibliotheque`, `nom`              |
+| `bibliotheques-incompatibles`                                                                                                                                                                    | `une`, `autre`, `nom`              |
+| `disque-plein`                                                                                                                                                                                   | `action`, `nom`, `taille` (kB)     |
+| `fichier-absent`, `est-un-dossier`                                                                                                                                                               | `action`, `nom`                    |
+| `commande-refusee`                                                                                                                                                                               | `action`, `nom`, `brut`            |
+| `chemin-refuse`, `nom-refuse`, `nom-refuse-ram`                                                                                                                                                  | `nom`                              |
+| `sans-reponse`                                                                                                                                                                                   | `attente`                          |
+| `reponse-inattendue`                                                                                                                                                                             | `quoi`, and `octet` for `octet`    |
+
+`action`, `attente`, `quoi` and `etape` are keys, to be translated: `ACTIONS`, `ATTENTES`, `REPONSES` and
+`Object.keys(ECHECS)` list them. `brut` is the text of a tool, as it is. `nom` is the name or the path of
+a file.
 
 ## Board files
 
