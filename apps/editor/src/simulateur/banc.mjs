@@ -127,6 +127,8 @@ export async function lancerDansWorker(
     },
     attendreTexte: (extrait) => attendre(() => texte.includes(extrait)),
     attendreFin: () => attendre((m) => m.type === 'fin'),
+    // A line typed in the console once the program has ended.
+    commander: (texte, mode = 'single') => worker.postMessage({ type: 'commander', texte, mode }),
     // What the thread of the program still has: { noms, code } (banc.worker.mjs).
     etat() {
       worker.postMessage({ type: 'etat' });

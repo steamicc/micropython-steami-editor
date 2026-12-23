@@ -205,14 +205,56 @@ for (const [largeur, hauteur] of [
   });
 }
 
+test('a line typed in the console runs on the simulated board', async ({ page }) => {
+  const champ = page.getByRole('textbox', { name: TEXTES.saisieEtiquetteSimulateur });
+  const taper = async (texte) => {
+    await champ.fill(texte);
+    await champ.press('Enter');
+  };
+  await ouvrir(page, { programme: "import time\nx = 41\nprint('go')\ntime.sleep(3600)" });
+  // Before any program.
+  await expect(champ).toBeEditable(CHARGEMENT);
+  await taper('20 + 22');
+  await expect(sortie(page)).toHaveText('>>> 20 + 22\n42\n', { useInnerText: false });
+
+  await essayer(page);
+  await expect(sortie(page)).toContainText('go', CHARGEMENT);
+  await expect(champ).not.toBeEditable();
+  await expect(champ).toHaveAttribute('placeholder', TEXTES.saisieAide.programme);
+
+  // Stopped, its variables are still there.
+  await bouton(page, TEXTES.arreter).click();
+  await expect(champ).toBeEditable();
+  await taper('x + 1');
+  await expect(sortie(page)).toHaveText('go\n>>> x + 1\n42\n', { useInnerText: false });
+  await taper('from steami import Led; Led().on(Led.RED)');
+  await expect(led(page)).toHaveAttribute('data-couleur', 'rouge');
+
+  // A block, whose next line is proposed with its indentation.
+  await taper('for i in range(2):');
+  await expect(page.locator('.saisie-invite')).toHaveText('...');
+  await expect(champ).toHaveValue('    ');
+  await taper('    print(i)');
+  await taper('');
+  await expect(sortie(page)).toContainText('...     print(i)\n... \n0\n1\n', {
+    useInnerText: false,
+  });
+
+  // A line without end is stopped by Ctrl-C, even when its engine must go with it.
+  await taper('while True: pass');
+  await expect(bouton(page, TEXTES.arreter)).not.toHaveAttribute('aria-disabled', 'true');
+  await champ.press('Control+c');
+  await expect(champ).toBeEditable(CHARGEMENT);
+  await taper('1 / 0');
+  await expect(sortie(page)).toContainText('ZeroDivisionError');
+});
+
 test('a program is written, run and stopped, again and again', async ({ page }) => {
   await ouvrir(page, { programme: "print('un')" });
   await expect(bouton(page, TEXTES.arreter)).toHaveAttribute('aria-disabled', 'true');
   await essayer(page);
   await expect(sortie(page)).toContainText('un', CHARGEMENT);
   await expect(etat(page)).toHaveText(TEXTES.simulateurFins.normale);
-  await expect(page.locator('.saisie')).toContainText(TEXTES.saisieCarteSeule);
-  await expect(page.locator('.saisie-champ')).toHaveCount(0);
 
   await remplir(page, "import time\nprint('deux')\ntime.sleep(3600)");
   await essayer(page);

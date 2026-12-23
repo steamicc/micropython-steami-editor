@@ -315,7 +315,7 @@ asyncio.run(main())
     await taper(banc.page, 'A');
     await banc.attendreTexte(`appui ${i}\n`);
   }
-  assert.deepEqual(await banc.attendreFin(), { type: 'fin', raison: 'normale' });
+  assert.deepEqual(await banc.attendreFin(), { type: 'fin', raison: 'normale', perdu: false });
   const { user, system } = process.cpuUsage(debut);
   assert.ok(banc.texte.endsWith('delai\n'), banc.texte);
   // Of more than 1200 ms.

@@ -11,9 +11,10 @@ const LIGNES_MAX = 6;
 // they are before they leave. Its text and its history come from above the
 // layout (useCarte): hiding the console unmounts this component.
 // etat: 'possible', 'bloc' (the rest of a block), 'carte' (none), 'programme' or
-// 'occupee'.
+// 'occupee'. simulee: for the simulated board, whose engine may also be 'absente'.
 export function Saisie({
   etat,
+  simulee = false,
   texte,
   onTexte,
   onMonter,
@@ -25,6 +26,7 @@ export function Saisie({
   const possible = etat === 'possible' || etat === 'bloc';
   // Ctrl-D also stops a program that runs, then restarts the board.
   const redemarrable = possible || etat === 'programme';
+  const aide = { ...TEXTES.saisieAide, ...(simulee && TEXTES.saisieAideSimulateur) };
   const lignes = texte.split('\n').length;
   const champ = useRef(null);
   // ↑ and ↓ put another text in the field: the cursor goes to its end.
@@ -96,9 +98,9 @@ export function Saisie({
         ref={champ}
         className="saisie-champ"
         rows={Math.min(lignes, LIGNES_MAX)}
-        aria-label={TEXTES.saisieEtiquette}
-        placeholder={TEXTES.saisieAide[etat]}
-        title={etat === 'bloc' ? TEXTES.saisieAide.bloc : undefined}
+        aria-label={simulee ? TEXTES.saisieEtiquetteSimulateur : TEXTES.saisieEtiquette}
+        placeholder={aide[etat]}
+        title={etat === 'bloc' ? aide.bloc : undefined}
         spellCheck={false}
         autoComplete="off"
         autoCapitalize="off"
@@ -118,7 +120,7 @@ export function Saisie({
       <BoutonCarte
         className="bouton-discret bouton-petit"
         inactif={!redemarrable}
-        title={TEXTES.saisieCtrlD}
+        title={simulee ? TEXTES.saisieCtrlDSimulateur : TEXTES.saisieCtrlD}
         onClick={onCtrlD}
       >
         Ctrl-D

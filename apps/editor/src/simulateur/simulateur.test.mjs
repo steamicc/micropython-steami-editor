@@ -230,21 +230,167 @@ test('nothing comes after a stop during a flood of output', () => {
   b.toutAfficher();
   ancien.envoyer('sortie', { texte: '2\n' });
   b.simulateur.arreter();
-  assert.equal(ancien.termine, true);
+  assert.equal(ancien.moteur.interrompu(), true);
+  assert.equal(b.simulateur.arretPossible, false);
   assert.equal(b.simulateur.fin, 'arret');
   ancien.envoyer('sortie', { texte: '3\n' });
-  ancien.envoyer('fin', { raison: 'erreur' });
-  ancien.casser('error', 'late');
   b.toutAfficher();
   assert.equal(b.journal.texte, '1\n');
   assert.equal(b.simulateur.fin, 'arret');
   // The next engine is already on its way, for one program.
   assert.equal(b.workers.length, 2);
   assert.equal(b.simulateur.etat, 'chargement');
+  ancien.envoyer('fin', { raison: 'erreur', perdu: false });
+  assert.equal(b.simulateur.etat, 'pret');
+  assert.equal(b.simulateur.traceback, null);
   b.worker.envoyer('pret');
   b.simulateur.executer(projet('b'));
+  assert.equal(ancien.termine, true);
   assert.equal(b.workers.length, 2);
   assert.equal(b.simulateur.etat, 'execution');
+  assert.deepEqual(b.worker.programmes, ['b']);
+});
+
+test('a program that does not listen to a stop is ended with its engine', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const b = banc({ delaiArret: 500 });
+  const ancien = b.demarrer();
+  b.simulateur.arreter();
+  t.mock.timers.tick(499);
+  assert.equal(ancien.termine, false);
+  t.mock.timers.tick(1);
+  assert.equal(ancien.termine, true);
+  assert.equal(b.simulateur.etat, 'chargement');
+  assert.equal(b.simulateur.fin, 'arret');
+  b.worker.envoyer('pret');
+  assert.equal(b.simulateur.etat, 'pret');
+  assert.equal(b.workers.length, 2);
+});
+
+test('a run just after a stop does not wait for it', () => {
+  const b = banc();
+  const ancien = b.demarrer();
+  b.simulateur.arreter();
+  b.worker.envoyer('pret');
+  b.simulateur.executer(projet('b'));
+  assert.equal(ancien.termine, true);
+  assert.equal(b.simulateur.etat, 'execution');
+  assert.deepEqual(b.worker.programmes, ['b']);
+});
+
+const commandes = (worker) =>
+  worker.recus.filter((m) => m.type === 'commander').map(({ texte, mode }) => [texte, mode]);
+
+test('a line typed after a program runs in its engine, and shows as at its prompt', () => {
+  const b = banc();
+  const moteur = b.demarrer();
+  assert.equal(b.simulateur.saisie, 'programme');
+  assert.equal(b.simulateur.commander('x'), false);
+  moteur.envoyer('sortie', { texte: 'sans fin de ligne' });
+  moteur.envoyer('fin', { raison: 'normale', perdu: false });
+  assert.equal(b.simulateur.saisie, 'possible');
+  assert.equal(b.simulateur.commander('1+1'), true);
+  assert.deepEqual(commandes(moteur), [['1+1', 'single']]);
+  assert.equal(b.simulateur.etat, 'execution');
+  assert.equal(b.simulateur.saisie, 'possible'); // the next one can be typed
+  assert.equal(b.simulateur.commander('2'), false); // but not sent
+  moteur.envoyer('sortie', { texte: '2\n' });
+  moteur.envoyer('fin', { raison: 'normale', perdu: false });
+  b.toutAfficher();
+  assert.equal(b.journal.texte, 'sans fin de ligne\n>>> 1+1\n2\n');
+  assert.equal(b.simulateur.fin, null);
+  assert.equal(moteur.termine, false);
+});
+
+test('a line typed before any program runs in the engine that is ready', () => {
+  const b = banc();
+  b.simulateur.preparer();
+  assert.equal(b.simulateur.saisie, 'occupee');
+  b.worker.envoyer('pret');
+  const moteur = b.worker;
+  b.simulateur.commander('a = 1\nb = 2');
+  assert.deepEqual(commandes(moteur), [['a = 1\nb = 2', 'exec']]);
+  moteur.envoyer('fin', { raison: 'normale', perdu: false });
+  // The next program has a new board.
+  b.worker.envoyer('pret');
+  b.simulateur.executer(projet('b'));
+  assert.equal(moteur.termine, true);
+  assert.deepEqual(b.worker.programmes, ['b']);
+});
+
+test('a block is gathered line by line, and Ctrl-C leaves it', () => {
+  const b = banc();
+  b.simulateur.preparer();
+  b.worker.envoyer('pret');
+  b.simulateur.commander('for i in range(2):');
+  assert.equal(b.simulateur.saisie, 'bloc');
+  assert.deepEqual(b.simulateur.proposition, { texte: '    ' });
+  b.simulateur.commander('    print(i)', b.simulateur.proposition);
+  b.simulateur.commander('    ', b.simulateur.proposition);
+  assert.deepEqual(commandes(b.workers[0]), [['for i in range(2):\n    print(i)\n', 'single']]);
+  b.workers[0].envoyer('fin', { raison: 'normale', perdu: false });
+  b.toutAfficher();
+  assert.equal(b.journal.texte, '>>> for i in range(2):\n...     print(i)\n... \n');
+  b.simulateur.commander('while True:');
+  b.simulateur.interrompre();
+  assert.equal(b.simulateur.saisie, 'possible');
+  assert.equal(commandes(b.workers[0]).length, 1);
+});
+
+test('the error of a line stays in the output, after that of the program', () => {
+  const b = banc();
+  const moteur = b.demarrer();
+  moteur.envoyer('sortie', { texte: TRACE });
+  moteur.envoyer('fin', { raison: 'erreur', perdu: false });
+  assert.equal(b.simulateur.traceback, TRACE);
+  b.simulateur.commander('1/0');
+  assert.equal(b.simulateur.traceback, null);
+  moteur.envoyer('sortie', { texte: TRACE });
+  moteur.envoyer('fin', { raison: 'erreur', perdu: false });
+  b.toutAfficher();
+  assert.equal(b.simulateur.traceback, null);
+  assert.equal(b.simulateur.traceConsole, TRACE);
+  assert.equal(b.journal.texte, `${TRACE}>>> 1/0\n${TRACE}`);
+});
+
+test('Ctrl-C stops a line, and a line that restarts the board gives a new one', () => {
+  const b = banc();
+  const moteur = b.demarrer();
+  moteur.envoyer('fin', { raison: 'normale', perdu: false });
+  b.simulateur.commander('f()');
+  b.simulateur.interrompre();
+  assert.equal(moteur.moteur.interrompu(), true);
+  moteur.envoyer('fin', { raison: 'erreur', perdu: false });
+  assert.equal(b.simulateur.saisie, 'possible');
+  assert.equal(moteur.termine, false);
+  b.simulateur.commander('machine.reset()');
+  moteur.envoyer('fin', { raison: 'normale', perdu: true });
+  assert.equal(moteur.termine, true);
+  assert.equal(b.simulateur.saisie, 'occupee');
+  b.worker.envoyer('pret');
+  assert.equal(b.simulateur.saisie, 'possible');
+});
+
+test('Ctrl-D runs the last program again on a new board', () => {
+  const b = banc();
+  const moteur = b.demarrer('a');
+  moteur.envoyer('fin', { raison: 'normale', perdu: false });
+  b.worker.envoyer('pret');
+  const { redemarrer } = b.simulateur;
+  redemarrer();
+  assert.equal(moteur.termine, true);
+  assert.deepEqual(b.worker.programmes, ['a']);
+});
+
+test('the output of a program shown or not, its engine does not wait for it afterwards', (t) => {
+  sansAttente(t);
+  const b = banc();
+  const { moteur } = b.demarrer();
+  const texte = 'x'.repeat(LIMITE_NON_AFFICHE - 1);
+  moteur.envoye(texte);
+  b.worker.envoyer('sortie', { texte });
+  b.worker.envoyer('fin', { raison: 'normale', perdu: false });
+  moteur.envoye(texte);
 });
 
 test('the end of a program shows all its output and prepares the next engine', () => {
@@ -253,7 +399,7 @@ test('the end of a program shows all its output and prepares the next engine', (
   ancien.envoyer('sortie', { texte: 'Temp: 21\n' });
   ancien.envoyer('fin', { raison: 'normale' });
   assert.equal(b.simulateur.fin, 'normale');
-  assert.equal(ancien.termine, true);
+  assert.equal(ancien.termine, false); // for the console
   assert.equal(b.workers.length, 2);
   assert.equal(b.simulateur.arretPossible, false);
   b.toutAfficher();
@@ -424,7 +570,8 @@ test('a worker that cannot be made is a failed loading', () => {
 
 test('the image and the LED stay until the next program starts', () => {
   const b = banc();
-  const { moteur } = b.demarrer();
+  const ancien = b.demarrer();
+  const { moteur } = ancien;
   const noire = b.simulateur.image;
   assert.equal(b.simulateur.image, noire);
   moteur.montrer(new Uint8Array(120).fill(0x57), 0);
@@ -439,11 +586,14 @@ test('the image and the LED stay until the next program starts', () => {
   b.worker.envoyer('fin', { raison: 'normale' });
   assert.equal(b.simulateur.image[0], 0x57);
   assert.deepEqual(b.simulateur.led, led);
-  // What the former engine still writes is not seen.
-  moteur.allumer(7);
-  assert.deepEqual(b.simulateur.led, led);
+  // Until the next program, a line typed may change them.
+  moteur.allumer(3);
+  assert.equal(b.simulateur.led.vert, true);
   b.worker.envoyer('pret');
   b.simulateur.executer(projet('b'));
+  // What the former engine still writes is not seen.
+  moteur.allumer(7);
+  assert.equal(b.simulateur.led.bleu, false);
   b.worker.moteur.demarrer();
   assert.equal(b.simulateur.image[0], 0);
   assert.equal(b.simulateur.led.rouge, false);
@@ -655,7 +805,8 @@ test('a capture stops the program, sees the buttons and leaves the output', () =
   b.toutAfficher();
   b.simulateur.appuyer('A');
   b.simulateur.capturer(CAPTURE);
-  assert.equal(worker.termine, true);
+  assert.equal(worker.moteur.interrompu(), true);
+  assert.equal(b.simulateur.saisie, 'occupee');
   assert.equal(b.simulateur.fin, 'arret');
   assert.equal(b.simulateur.analyse.enCours, true);
   const avant = b.simulateur.version;
@@ -683,7 +834,7 @@ test('without isolation, no capture', () => {
   assert.equal(b.simulateur.analyse.enCours, false);
 });
 
-// For the mirror (miroir.mjs): an engine already loaded once in the page is reloaded after
+// For the mirror (miroir.mjs): an engine already loaded once in the page is loaded again for
 // each program; a loading that failed, even unasked for, is known.
 test('what the page knows of the loadings: once ready, and a failure', () => {
   const b = banc();
@@ -700,8 +851,12 @@ test('what the page knows of the loadings: once ready, and a failure', () => {
   assert.equal(b.simulateur.dejaCharge, true);
   b.simulateur.executer(projet('a'));
   b.worker.envoyer('fin', { raison: 'normale' });
+  // The next engine fails: the board of the program is still there.
+  b.worker.envoyer('echec', { message: 'offline' });
+  assert.equal(b.simulateur.etat, 'pret');
+  assert.equal(b.simulateur.echecChargement, false);
+  b.simulateur.executer(projet('b'));
   assert.equal(b.simulateur.etat, 'chargement');
-  assert.equal(b.simulateur.dejaCharge, true);
   b.worker.casser('error', 'offline');
   assert.equal(b.simulateur.echecChargement, true);
   assert.equal(b.simulateur.dejaCharge, true);

@@ -29,14 +29,13 @@ import { capturer } from './capture.mjs';
 import { envoyerSurCarte } from './envoi.mjs';
 import { lireDeLaCarte, listerCarte, supprimerDeLaCarte, toutLire } from './fichiersCarte.mjs';
 import { carteVerifiee } from './firmware.mjs';
-import { HISTORIQUE_VIDE, ajouter, descendre, monter, proposer } from './historique.mjs';
 import { creerJournal, sessionAvecJournal } from './journal.mjs';
 import { creerCourbes } from '../courbes/donnees.mjs';
 import { lienSerie } from './lien.mjs';
 import { libererEditeur } from './occupation.mjs';
 import { creerSuiviCarte, relireConnexion, suivreConnexion } from './radio.mjs';
 import { etatNavigateur } from './navigateur.mjs';
-import { creerSaisie, nettoyer } from './saisie.mjs';
+import { creerSaisie } from './saisie.mjs';
 import {
   effacerErreurs,
   oublierCarte,
@@ -44,6 +43,7 @@ import {
   oublierProgramme,
 } from './passages.mjs';
 import { surveillerReset } from './reset.mjs';
+import { useLigne } from './useLigne.js';
 
 const courbes = creerCourbes();
 const journal = creerJournal();
@@ -213,21 +213,8 @@ export function useCarte() {
     effacerErreurs(session);
   }, []);
 
-  // The line typed in the console, and the ones before it.
-  const [ligne, setLigne] = useState({
-    historique: HISTORIQUE_VIDE,
-    texte: '',
-    proposition: null,
-  });
   const proposition = etatSession.saisie === 'bloc' ? (etatSession.proposition ?? null) : null;
-  if (ligne.proposition !== proposition) setLigne(proposer(ligne, proposition));
-  const envoyerLigne = useCallback(async (texte, vue) => {
-    // Emptied at once, not to lose what is typed while it leaves.
-    setLigne((l) => ({ ...l, historique: ajouter(l.historique, texte), texte: '' }));
-    if (await saisie.envoyerLigne(texte, vue)) return;
-    // Refused: it comes back, unless another one was started.
-    setLigne((l) => (l.texte === '' ? { ...l, texte } : l));
-  }, []);
+  const ligne = useLigne(proposition, saisie.envoyerLigne);
 
   return {
     // 'ok', 'absent' (no WebUSB) or 'iframe'.
@@ -248,11 +235,7 @@ export function useCarte() {
     fichiers: ACTIONS_FICHIERS,
     analyseur: { capturer: capturerAnalyse, ...analyse },
     saisie: {
-      texte: ligne.texte,
-      onTexte: (texte) => setLigne((l) => ({ ...l, texte: nettoyer(texte) })),
-      onMonter: () => setLigne((l) => ({ ...l, ...monter(l.historique, l.texte) })),
-      onDescendre: () => setLigne((l) => ({ ...l, ...descendre(l.historique, l.texte) })),
-      onEnvoyer: (texte) => envoyerLigne(texte, ligne.proposition),
+      ...ligne,
       onCtrlC: saisie.interrompre,
       onCtrlD: saisie.redemarrer,
     },

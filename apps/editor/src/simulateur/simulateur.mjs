@@ -6,6 +6,7 @@ import { TEXTES } from '../textes/fr.mjs';
 import { creerAir, hexDe } from './air.mjs';
 import { creerAnalyseur } from './analyseur.mjs';
 import { creerAppareils } from './appareils.mjs';
+import { creerCommandes } from './commandes.mjs';
 import { creerExtensions } from './extensions/extensions.mjs';
 import { HAUTEUR, LARGEUR, creerMemoire, horlogeCommune } from './memoire.mjs';
 import { creerSon } from './son.mjs';
@@ -22,6 +23,10 @@ const DELAI_IMAGE_MS = 500;
 // Beyond, a loading has failed: a network that accepts the request and sends nothing.
 // Generous: 1.3 MB for a slow mobile network.
 const DELAI_CHARGEMENT_MS = 120_000;
+
+// A program asked to stop that goes on (it computes without looking at the board, or it
+// catches the KeyboardInterrupt) is ended with its engine after this time.
+const DELAI_ARRET_MS = 500;
 
 const AUCUN = Object.freeze([]);
 
@@ -58,8 +63,8 @@ function traceFinale(sortie) {
 // the folder simulateur/ of the site. journal, courbes: those of the simulator (creerJournal,
 // creerCourbes). isolation: 'ok', 'cadre' (the page is in a frame) or 'refusee'; without
 // 'ok', nothing is ever loaded. planifier(fn): calls fn at the next frame.
-// delaiChargement: how long a loading may take, in ms. horloge, minuteur: those of the
-// logic analyser (analyseur.mjs). ouvrirCanal(): a BroadcastChannel to the other tabs, the
+// delaiChargement: how long a loading may take, delaiArret: a stop, in ms. horloge,
+// minuteur: those of the logic analyser (analyseur.mjs). ouvrirCanal(): a BroadcastChannel to the other tabs, the
 // air of the radio (air.mjs), a new one at each call; null without one: the board is alone.
 // extensions: what creerExtensions() needs of the page (extensions/extensions.mjs), and modules
 // of creerAppareils() under Node. creerContexte(): a new AudioContext, for the buzzer (son.mjs).
@@ -79,6 +84,7 @@ export function creerSimulateur({
   base,
   planifier = parImage,
   delaiChargement = DELAI_CHARGEMENT_MS,
+  delaiArret = DELAI_ARRET_MS,
   horloge,
   minuteur,
   ouvrirCanal = () => null,
@@ -113,11 +119,16 @@ export function creerSimulateur({
   let probleme = memoire
     ? null
     : Object.freeze({ cause: isolation, message: TEXTES.simulateurIsolation[isolation] });
-  let worker = null; // the only one whose messages count
-  let limite = null; // the timer of its loading
+  // The engines, { worker, pret, neuf, limite }: pret, it is loaded; neuf, nothing has run in
+  // it; limite: the timer of its loading, or of its stop.
+  let moteur = null; // the board
+  let releve = null; // the next one, loaded in advance
+  let arretEnCours = false; // moteur was asked to stop: what it still says is dropped
+  let commande = false; // what runs was typed in the console
+  let traceConsole = null;
+  let projet = []; // the files of the last run
   let demande = null; // the project to run once the engine is ready
   let lecture = null; // what chargerLecture() gave, kept from one engine to the next
-  let pret = false; // the engine of worker
   let fin = null;
   let traceback = null;
   let dejaCharge = false; // an engine was ready once in this page
@@ -147,7 +158,7 @@ export function creerSimulateur({
 
   function donner(texte) {
     journal.ajouter(texte);
-    courbes.ajouter(texte);
+    if (!commande) courbes.ajouter(texte);
     derniers = (derniers + texte).slice(-GARDE);
   }
 
@@ -169,19 +180,17 @@ export function creerSimulateur({
     });
   }
 
-  function limiterChargement() {
-    clearTimeout(limite);
-    limite = setTimeout(() => {
-      echouerChargement();
-      publier();
-    }, delaiChargement);
-    limite.unref?.(); // Node, for the tests: it does not wait for it
+  function limiter(lequel, duree, fn) {
+    clearTimeout(lequel.limite);
+    lequel.limite = setTimeout(fn, duree);
+    lequel.limite.unref?.(); // Node, for the tests: it does not wait for it
   }
+  const limiterChargement = (lequel) =>
+    limiter(lequel, delaiChargement, () => perdreChargement(lequel));
 
-  function quitterWorker() {
-    clearTimeout(limite);
-    worker?.terminate();
-    worker = null;
+  function quitter(lequel) {
+    clearTimeout(lequel?.limite);
+    lequel?.worker.terminate();
   }
 
   // Once for all the engines; tried again with the next one when it fails.
@@ -191,14 +200,14 @@ export function creerSimulateur({
       lecture = venue;
       ouvrir();
     };
-    const pour = worker;
+    const pour = moteur;
     const venue = chargerLecture();
     if (typeof venue?.then !== 'function') {
       suite(venue);
       return;
     }
     venue.then(suite, () => {
-      if (worker !== pour) return;
+      if (moteur !== pour) return;
       echouerChargement();
       publier();
     });
@@ -206,8 +215,8 @@ export function creerSimulateur({
 
   // The board is ready: its engine, and the reading of the programs.
   function ouvrir() {
-    if (!pret || !lecture || etat !== 'chargement') return;
-    clearTimeout(limite);
+    if (!moteur?.neuf || !moteur.pret || !lecture || etat !== 'chargement') return;
+    clearTimeout(moteur.limite);
     etat = 'pret';
     dejaCharge = true;
     if (demande) lancer();
@@ -216,7 +225,8 @@ export function creerSimulateur({
 
   // Told only to a student who waits for it: the next run tries again.
   function echouerChargement() {
-    quitterWorker();
+    quitter(moteur);
+    moteur = null;
     etat = 'absent';
     echecChargement = true;
     if (demande) {
@@ -225,68 +235,147 @@ export function creerSimulateur({
     demande = null;
   }
 
+  // An engine that could not be loaded. The next one: the next run tries again.
+  function perdreChargement(lequel) {
+    if (lequel === moteur) {
+      echouerChargement();
+      publier();
+    } else if (lequel === releve) {
+      quitter(releve);
+      releve = null;
+    }
+  }
+
+  // Throws when the worker cannot be made.
+  function ouvrirMoteur(tampon) {
+    const nouveau = { worker: creerWorker(), pret: false, neuf: true, limite: null };
+    const { worker } = nouveau;
+    worker.addEventListener('message', ({ data }) => {
+      if (data.type === 'pret' && [moteur, releve].includes(nouveau)) {
+        nouveau.pret = true;
+        clearTimeout(nouveau.limite);
+        if (nouveau === moteur) ouvrir();
+      } else if (data.type === 'echec') perdreChargement(nouveau);
+      else if (nouveau === moteur) recevoir(data);
+    });
+    const surPanne = (message) => {
+      if (nouveau === moteur) casser(message);
+      else perdreChargement(nouveau);
+    };
+    worker.addEventListener('error', ({ message }) => surPanne(message));
+    worker.addEventListener('messageerror', () => surPanne());
+    worker.postMessage({ type: 'preparer', tampon, stockage: memoire.stockage.tampon, base });
+    limiterChargement(nouveau);
+    return nouveau;
+  }
+
+  // The engine that has run something stays for the console: the one of the next program is
+  // loaded meanwhile.
+  function preparerReleve() {
+    if (releve) return;
+    try {
+      releve = ouvrirMoteur(memoire.preparerSuivante());
+    } catch {
+      releve = null;
+    }
+  }
+
+  // Another board, in place of this one.
   function charger() {
-    quitterWorker();
+    air?.arreter();
+    quitter(moteur);
+    moteur = releve;
+    releve = null;
+    arretEnCours = false;
+    commandes.abandonner();
     probleme = null;
     etat = 'chargement';
     echecChargement = false;
     memoire.renouveler();
-    pret = false;
     try {
-      const nouveau = creerWorker();
-      worker = nouveau;
-      const ecouter = (type, fn) =>
-        nouveau.addEventListener(type, (evenement) => {
-          if (worker === nouveau) fn(evenement);
-        });
-      ecouter('message', ({ data }) => recevoir(data));
-      ecouter('error', ({ message }) => casser(message));
-      ecouter('messageerror', () => casser());
-      nouveau.postMessage({
-        type: 'preparer',
-        tampon: memoire.tampon,
-        stockage: memoire.stockage.tampon,
-        base,
-      });
-      limiterChargement();
+      moteur ??= ouvrirMoteur(memoire.tampon);
       chargerAussiLecture();
+      ouvrir();
     } catch {
       echouerChargement();
     }
   }
 
-  // An engine runs one program only: the next one is prepared at once.
-  function terminer(raison) {
-    air?.arreter();
+  // What ran is over. The board stays, for the console, unless its engine is lost.
+  function terminer(raison, { perdu = false } = {}) {
+    if (!commande) air?.arreter();
     oublierSortie();
-    fin = raison;
-    charger();
+    fin = commande ? null : raison;
+    commande = false;
+    if (perdu) charger();
+    else {
+      etat = 'pret';
+      preparerReleve();
+    }
     publier();
   }
 
+  // All of it has been read: the engine may be used again.
   function finirSortie() {
-    if (recus.length) donner(recus.join(''));
+    const reste = recus.join('');
+    if (reste) donner(reste);
+    if (donne || reste) memoire.accuser(donne + reste);
+    donne = '';
     recus = [];
   }
 
   function lancer() {
     const { fichiers } = demande;
     demande = null;
+    projet = fichiers;
+    envoyer({ type: 'executer' });
+  }
+
+  // In a new engine, the files are those of the last run.
+  function envoyer(message) {
+    const { modulesJacdac: jacdac } = lecture.lireProgramme(projet);
     etat = 'execution';
-    const { modulesJacdac: jacdac } = lecture.lireProgramme(fichiers);
-    worker.postMessage({ type: 'executer', fichiers, jacdac });
+    moteur.neuf = false;
+    moteur.worker.postMessage({ ...message, fichiers: projet, jacdac });
+  }
+
+  const allerALaLigne = () => (journal.finDeLigne ? '' : '\n');
+
+  const commandes = creerCommandes({
+    ecrire(texte) {
+      journal.ajouter(allerALaLigne() + texte);
+    },
+    lancer(texte, mode) {
+      commande = true;
+      envoyer({ type: 'commander', texte, mode });
+    },
+  });
+
+  // The error of the program goes back to its place in the output, before what is typed.
+  function rangerTrace() {
+    if (traceback) journal.ajouter(allerALaLigne() + traceback);
+    traceback = null;
+    traceConsole = null;
+    fin = null;
+  }
+
+  // What an engine asked to stop still says.
+  function recevoirArret(message) {
+    if (message.type === 'sortie') memoire.accuser(message.texte);
+    if (message.type !== 'fin') return;
+    clearTimeout(moteur.limite);
+    arretEnCours = false;
+    if (message.perdu) charger();
+    else etat = 'pret';
+    publier();
   }
 
   function recevoir(message) {
+    if (arretEnCours) {
+      recevoirArret(message);
+      return;
+    }
     switch (message.type) {
-      case 'pret':
-        pret = true;
-        ouvrir();
-        break;
-      case 'echec':
-        echouerChargement();
-        publier();
-        break;
       case 'annonce':
         air?.publier(message.etat);
         break;
@@ -306,18 +395,26 @@ export function creerSimulateur({
       case 'fin':
         // Its notes go on as they are planned: the last one may have an end after it.
         finirSortie();
-        if (message.raison === 'erreur') traceback = traceFinale(derniers);
+        if (message.raison === 'erreur') {
+          if (commande) traceConsole = traceFinale(derniers);
+          else traceback = traceFinale(derniers);
+        }
         if (traceback) {
           journal.retirerFin(traceback);
           courbes.retirerFin(traceback);
         }
-        terminer(message.raison);
+        terminer(message.raison, message);
         break;
     }
   }
 
   // The worker itself broke: it sends nothing more.
   function casser(raison) {
+    if (arretEnCours) {
+      charger();
+      publier();
+      return;
+    }
     if (etat !== 'execution') {
       echouerChargement();
       publier();
@@ -325,9 +422,8 @@ export function creerSimulateur({
     }
     son.arreter();
     finirSortie();
-    const saut = journal.finDeLigne ? '' : '\n';
-    journal.ajouter(`${saut}${TEXTES.simulateurArrete(raison || 'worker error')}\n`);
-    terminer('erreur');
+    journal.ajouter(`${allerALaLigne()}${TEXTES.simulateurArrete(raison || 'worker error')}\n`);
+    terminer('erreur', { perdu: true });
   }
 
   function reglerSon(oui) {
@@ -338,16 +434,58 @@ export function creerSimulateur({
     publier();
   }
 
-  // Stops the program at once, or cancels the one that waits for the engine.
+  // Stops what runs at once for the page, or cancels the program that waits for the engine.
+  // The engine gets a KeyboardInterrupt, to keep its variables for the console; it is ended
+  // when it goes on.
   function arreterProgramme() {
     if (etat === 'execution') {
       son.arreter();
-      terminer('arret');
+      air?.arreter();
+      const restent = donne + recus.join('');
+      if (restent) memoire.accuser(restent);
+      oublierSortie();
+      fin = commande ? null : 'arret';
+      commande = false;
+      arretEnCours = true;
+      etat = 'chargement';
+      memoire.interrompre();
+      limiter(moteur, delaiArret, () => {
+        charger();
+        publier();
+      });
+      preparerReleve();
+      publier();
     } else if (demande) {
       demande = null;
       fin = 'arret';
       publier();
     }
+  }
+
+  function executer({ id, fichiers }) {
+    if (!memoire) return;
+    analyseur.annuler();
+    son.arreter();
+    demande = { fichiers: fichiers.map(({ nom, contenu }) => ({ nom, contenu })) };
+    lancement = Object.freeze({
+      projet: id,
+      fichiers: fichiers.map((f) => f.nom),
+      enMemoire: false,
+    });
+    oublierSortie();
+    journal.vider();
+    courbes.vider();
+    traceback = null;
+    traceConsole = null;
+    fin = null;
+    commande = false;
+    commandes.abandonner();
+    if (!moteur?.neuf) {
+      charger();
+      if (etat === 'chargement') limiterChargement(moteur);
+    } else if (etat === 'pret') lancer();
+    else limiterChargement(moteur);
+    publier();
   }
 
   return {
@@ -381,6 +519,54 @@ export function creerSimulateur({
     // The Python error that ended the program, taken out of the output, or null.
     get traceback() {
       return traceback;
+    },
+    // That of the last line typed in the console, which stays in the output, or null.
+    get traceConsole() {
+      return traceConsole;
+    },
+    // What runs was typed in the console.
+    get enCommande() {
+      return commande;
+    },
+    // The line typed in the console: 'possible' (even while the one before runs), 'bloc',
+    // 'programme', 'occupee' or 'absente' (the engine is not loaded); null when the board cannot be there.
+    get saisie() {
+      if (!memoire) return null;
+      if (analyseur.etat.enCours) return 'occupee';
+      if (etat === 'execution' && !commande) return 'programme';
+      if (etat === 'absent') return 'absente';
+      if (etat === 'chargement') return 'occupee';
+      return commandes.proposition ? 'bloc' : 'possible';
+    },
+    get proposition() {
+      return commandes.proposition;
+    },
+    // What was typed. false: refused, something runs.
+    commander(texte, vue) {
+      if (etat !== 'pret' || analyseur.etat.enCours) return false;
+      rangerTrace();
+      commandes.envoyer(texte, vue);
+      publier();
+      return true;
+    },
+    // Ctrl-C: stops the line that runs, or leaves the block.
+    interrompre() {
+      if (commande) arreterProgramme();
+      else if (commandes.proposition) {
+        commandes.abandonner();
+        publier();
+      }
+    },
+    // Ctrl-D: a new board, which runs the last program again.
+    redemarrer() {
+      if (!memoire) return;
+      if (lancement) executer({ id: lancement.projet, fichiers: projet });
+      else {
+        son.arreter();
+        rangerTrace();
+        charger();
+        publier();
+      }
     },
     // The last project run, for erreurExpliquee() (erreurs/explications.mjs), or null.
     get lancement() {
@@ -515,26 +701,7 @@ export function creerSimulateur({
       publier();
     },
     // Runs a project, in place of the program or of the capture that runs.
-    executer(projet) {
-      if (!memoire) return;
-      analyseur.annuler();
-      son.arreter();
-      demande = { fichiers: projet.fichiers.map(({ nom, contenu }) => ({ nom, contenu })) };
-      lancement = Object.freeze({
-        projet: projet.id,
-        fichiers: projet.fichiers.map((f) => f.nom),
-        enMemoire: false,
-      });
-      oublierSortie();
-      journal.vider();
-      courbes.vider();
-      traceback = null;
-      fin = null;
-      if (etat === 'pret') lancer();
-      else if (etat === 'chargement') limiterChargement();
-      else charger();
-      publier();
-    },
+    executer,
     // Stops what runs: a program, or a capture.
     arreter() {
       analyseur.annuler();
@@ -544,6 +711,7 @@ export function creerSimulateur({
     effacer() {
       journal.vider();
       traceback = null;
+      traceConsole = null;
       publier();
     },
 

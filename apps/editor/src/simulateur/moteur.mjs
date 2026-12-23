@@ -19,6 +19,7 @@ const PROJET = '/projet';
 
 const TAS = 4 * 1024 * 1024; // bytes
 const PILE = 4096;
+const INTERRUPTION = -2; // of suivant(), for python/_carte.py
 
 const SAUT = 10; // the end of a line
 const MASQUE_TICKS = 0x3fffffff; // as on the board
@@ -80,7 +81,7 @@ function ecrireProjet(FS, fichiers) {
 // queue of theirs has room again (deposerTout() of memoire.mjs). sonner(): there are notes of
 // the buzzer to read (lireNotes()).
 // An engine runs one program only: its files, its modules and its messages said once
-// do not reach the next one.
+// do not reach the next one. Then it stays there for the lines typed in the console.
 export async function creerMoteur({
   memoire,
   stockage,
@@ -129,7 +130,8 @@ export async function creerMoteur({
 
   let carte = null; // made when the program starts
   let echec = false;
-  let execute = false;
+  let demarre = false; // the project is written, the board made
+  let perdu = false; // the engine cannot run anything more
 
   // The memory of MicroPython, whose place changes when it grows.
   const octets = (adresse, n) => mp._module.HEAPU8.subarray(adresse, adresse + n);
@@ -140,9 +142,10 @@ export async function creerMoteur({
   // Called by python/_carte.py, machine.py and time.py. Only whole numbers below 2^31,
   // other numbers, texts and booleans go through: no object to free.
   const pont = fermer({
+    // -2: the page asks for a KeyboardInterrupt.
     suivant() {
       paquets.relancer();
-      return carte.suivant();
+      return memoire.interrompu() ? INTERRUPTION : carte.suivant();
     },
     fini: () => carte.fini(),
     dormir: (fin) => carte.dormir(fin, () => paquets.vider()),
@@ -313,32 +316,62 @@ export async function creerMoteur({
   for (const [chemin, texte] of Object.entries(bibliotheque)) ecrireFichier(mp.FS, chemin, texte);
   mp.runPython('import sys\nsys.path[:] = ["/lib", ".frozen"]\nimport _carte\n_carte.preparer()');
 
+  function demarrer(fichiers, jacdac) {
+    demarre = true;
+    carte = creerCarte({
+      ...{ memoire, stockage, horloge: horlogeCommune, jacdac },
+      ...{ annoncer, transmettre, reclamer, sonner, sonMuet },
+    });
+    if (ecrireProjet(mp.FS, fichiers)) ecrireTexte(`${TEXTES.simulateurCodeMachine}\n`);
+    mp.runPython('import _carte\n_carte.ouvrir()');
+  }
+
+  // Whatever happens, an end for the page, and the reason in the output.
+  function tenter(travail) {
+    if (perdu) throw new Error('simulator: this engine is broken');
+    echec = false;
+    try {
+      travail();
+    } catch (err) {
+      perdu = true;
+      if (err !== REDEMARRAGE) {
+        echec = true;
+        ecrireTexte(`${TEXTES.simulateurArrete(err?.message ?? err)}\n`);
+      }
+    }
+  }
+
+  const finir = () => {
+    paquets.terminer();
+    return { fin: echec ? 'erreur' : 'normale', perdu };
+  };
+
   return {
     // fichiers: those of a project, [{ nom, contenu }]; jacdac: the modules to plug, that
     // the page read in them (modulesJacdac.mjs). Runs main.py to its end, then
-    // gives { fin: 'normale' | 'erreur' }; the error is in the output.
+    // gives { fin: 'normale' | 'erreur', perdu }; the error is in the output. perdu: the
+    // engine takes no line after it (it broke, or the program restarted the board).
     executer(fichiers, { jacdac = [] } = {}) {
-      if (execute) throw new Error('simulator: an engine runs one program only');
-      execute = true;
-      let seule = false;
-      // Whatever happens, an end for the page, and the reason in the output.
-      try {
-        carte = creerCarte({
-          ...{ memoire, stockage, horloge: horlogeCommune, jacdac },
-          ...{ annoncer, transmettre, reclamer, sonner, sonMuet },
-        });
-        if (ecrireProjet(mp.FS, fichiers)) ecrireTexte(`${TEXTES.simulateurCodeMachine}\n`);
+      if (demarre) throw new Error('simulator: an engine runs one program only');
+      tenter(() => {
+        demarrer(fichiers, jacdac);
         mp.runPython('import _carte\n_carte.lancer()');
-        seule = !echec;
-      } catch (err) {
-        if (err !== REDEMARRAGE) {
-          echec = true;
-          ecrireTexte(`${TEXTES.simulateurArrete(err?.message ?? err)}\n`);
-        }
-      }
-      carte?.finir(seule);
-      paquets.terminer();
-      return { fin: echec ? 'erreur' : 'normale' };
+      });
+      carte?.finir(!echec && !perdu);
+      return finir();
+    },
+    // Runs what was typed in the console, with the variables of the program, and gives the
+    // same as executer(). mode: 'single' (a line or a block, whose value is shown) or 'exec'
+    // (several lines). fichiers, jacdac: those of the board when nothing has run in it yet.
+    commander(texte, { mode = 'single', fichiers = [], jacdac = [] } = {}) {
+      memoire.interrompu(); // one that came after the end of the program
+      tenter(() => {
+        if (!demarre) demarrer(fichiers, jacdac);
+        mp.globals.set('_commande', texte);
+        mp.runPython(`import _carte\n_carte.commander(_commande, '${mode}')`);
+      });
+      if (perdu) carte?.finir(false);
+      return finir();
     },
   };
 }
