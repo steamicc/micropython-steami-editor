@@ -114,8 +114,10 @@ test('deLErreur: after a dot, and in an import', () => {
   const onn = chercher('AttributeError', 'onn', 3);
   assert.deepEqual([onn.aide, onn.objet, onn.proposition], ['membre', 'led', 'on']);
   assert.equal(contenu.slice(onn.de, onn.a), 'onn');
-  // Twice on the line: nobody knows which one.
-  assert.equal(chercher('AttributeError', 'offf', 4), null);
+  // Twice on the line, with the same advice: the first one.
+  const offf = chercher('AttributeError', 'offf', 4);
+  assert.deepEqual([offf.aide, offf.objet, offf.proposition], ['membre', 'led', 'off']);
+  assert.equal(offf.de, contenu.indexOf('offf'));
   // It is there: the object is not what one thinks, but no other name is better.
   assert.equal(chercher('AttributeError', 'on', 5), null);
   // steami raises an AttributeError for a name that it does not have.
@@ -141,6 +143,26 @@ test('deLErreur: a name of elsewhere, also in a program that runs there', () => 
   assert.deepEqual(lire('ImportError', 'I2S', 7), ['autreCarte', '', null]);
   // Nothing to write instead: to know that it is not there is enough.
   assert.deepEqual(lire('AttributeError', 'gauss', 8), ['ordinateur', 'random.', null]);
+});
+
+test('deLErreur: twice on the line, the same advice or none', () => {
+  const chercher = chercherDans(
+    { deLErreur },
+    `${LED}m = Led()\nprint(l.onn, m.onn)\nprint(l.onn, x.onn)\nprint(x.onn, l.onn)\n`,
+  );
+  // Nobody knows which one failed: the objects are not the same.
+  for (const ligne of [4, 5, 6]) assert.equal(chercher('AttributeError', 'onn', ligne), null);
+
+  const time = { source: 'micropython', classes: {}, instances: {}, fonctions: {}, constantes: [] };
+  const lue = fausseApi();
+  lue.modules.time = { ...time, noms: ['sleep', 'ticks_ms', 'ticks_diff'] };
+  const contenu =
+    'import time\nimport time as t\nprint(time.monotonic() - time.monotonic())\nprint(time.monotonic() - t.monotonic())\n';
+  const duTemps = chercherDans(creerNomsInconnus(lue), contenu);
+  const { aide, avant, de } = duTemps('AttributeError', 'monotonic', 3);
+  assert.deepEqual([aide, avant, de], ['ordinateur', 'time.', contenu.indexOf('monotonic')]);
+  // What to write is not the same.
+  assert.equal(duTemps('AttributeError', 'monotonic', 4), null);
 });
 
 test('deLErreur: the kind of the name is the one of the error', () => {
