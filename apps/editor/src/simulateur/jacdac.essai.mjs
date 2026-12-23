@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import test, { after } from 'node:test';
 import { arreterTout, lancer, lancerDansWorker } from './banc.mjs';
+import { messageNonSimule } from './nonSimules.mjs';
 
 after(arreterTout);
 
@@ -141,4 +142,17 @@ print('pret')
   await banc.attendreTexte('pret\n');
   assert.equal(banc.page.lireJacdac().modules[0].identifie, true);
   await banc.arreter();
+});
+
+test('GPIOB_MODER: the pin of the Jacdac line only, as the library drives it', async () => {
+  const { fin, texte } = await lancer(`from machine import mem32
+mem32[0x48000400] ^= 0x3000
+print(hex(mem32[0x48000400]))
+mem32[0x48000400] ^= 0x3000
+print(mem32[0x48000400])
+mem32[0x48000400] ^= 1
+`);
+  assert.equal(fin, 'erreur');
+  assert.match(texte, /^0x3000\n0\n/);
+  assert.ok(texte.includes(messageNonSimule('mem32')), texte);
 });
