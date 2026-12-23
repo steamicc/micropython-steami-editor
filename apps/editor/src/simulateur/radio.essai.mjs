@@ -101,10 +101,10 @@ test('aioble: a scan sees the other board, with the RSSI of its distance', async
   try {
     await balise.attendreTexte('pret\n');
     const adresse = hexDe(balise.page.adresse);
-    assert.ok(await attendreQue(() => scanner.texte.includes(`vu -75 ${adresse}`)), scanner.texte);
+    assert.ok(await attendreQue(() => scanner.texte.includes(`vu -64 ${adresse}`)), scanner.texte);
     // The pupil moves the beacon to 10 cm: the same distance on both boards.
     scanner.air.regler(adresse, 0.1);
-    assert.ok(await attendreQue(() => scanner.texte.includes(`vu -35 ${adresse}`)), scanner.texte);
+    assert.ok(await attendreQue(() => scanner.texte.includes(`vu -34 ${adresse}`)), scanner.texte);
     assert.ok(
       await attendreQue(() => balise.air.voisins.length === 0 && scanner.air.voisins.length === 1),
     );

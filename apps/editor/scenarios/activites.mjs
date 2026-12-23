@@ -247,7 +247,7 @@ export default {
       { texte: 'Nom de la carte : STeaMi-' },
       { ecran: 'change' },
       { distance: { moi: 0.5 }, carte: 'voisins' },
-      { texte: '-63 dBm STeaMi-', carte: 'voisins', delai: 10_000 },
+      { texte: '-55 dBm STeaMi-', carte: 'voisins', delai: 10_000 },
     ],
   },
   // Two Xiaomi thermometers, one after the other. As long as nobody sets them, only a button or
@@ -287,7 +287,7 @@ export default {
       { texte: 'DÉBUT DU SCAN BLE' },
       { texte: 'RÉSULTATS DU SCAN BLE' },
       { texte: '1/1 : ' },
-      { texte: 'rssi=-75 nom=STeaMi-' },
+      { texte: 'rssi=-64 nom=STeaMi-' },
     ],
   },
   // Each board measures between scans and advertisements; the second one starts so late that
@@ -350,9 +350,9 @@ export default {
     { relacher: 'UP', carte: 'balise' },
     { texte: 'Mode balise : annonce sous le nom Beacon_M1', carte: 'balise' },
     { texte: 'Bouton HAUT relâché -> mode SCANNER', carte: 'scanner', delai: LONG },
-    { texte: 'RSSI : -75 dBm', carte: 'scanner', delai: LONG },
+    { texte: 'RSSI : -64 dBm', carte: 'scanner', delai: LONG },
     { distance: { balise: 0.5 }, carte: 'scanner' },
-    { texte: 'RSSI : -63 dBm', carte: 'scanner', delai: LONG },
+    { texte: 'RSSI : -55 dBm', carte: 'scanner', delai: LONG },
   ])('scanner'),
   // A point of the map: the RSSI of the three beacons, at their distances, in the file.
   ...groupe(
@@ -372,9 +372,9 @@ export default {
       { attendre: 3000 },
       ...appui('scanner', 'RIGHT'),
       { texte: '1,Beacon_M', carte: 'scanner' },
-      { fichier: '1,Beacon_M1,-63', carte: 'scanner' },
-      { fichier: '1,Beacon_M2,-87', carte: 'scanner' },
-      { fichier: '1,Beacon_M3,-99', carte: 'scanner' },
+      { fichier: '1,Beacon_M1,-55', carte: 'scanner' },
+      { fichier: '1,Beacon_M2,-73', carte: 'scanner' },
+      { fichier: '1,Beacon_M3,-82', carte: 'scanner' },
       ...appui('scanner', 'LEFT'),
       { ecran: 'change', carte: 'scanner' },
     ],

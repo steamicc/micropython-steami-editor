@@ -40,11 +40,11 @@ const etat = (depuis, intervalle, autres = {}) => ({
   ...autres,
 });
 
-test('the RSSI: -75 dBm at 1 m, 40 dB less for each tenfold distance', () => {
-  assert.equal(rssiA(1), -75);
-  assert.equal(rssiA(10), -115);
-  assert.equal(rssiA(0.1), -35);
-  assert.equal(rssiA(2), -87);
+test('the RSSI: -64 dBm at 1 m, 30 dB less for each tenfold distance', () => {
+  assert.equal(rssiA(1), -64);
+  assert.equal(rssiA(10), -94);
+  assert.equal(rssiA(0.1), -34);
+  assert.equal(rssiA(2), -73);
 });
 
 test('an inactive radio refuses to advertise and to scan', () => {
@@ -107,7 +107,7 @@ test('a scan hears each advertising event of another board, then ends', () => {
     assert.ok(temps > 0 && temps <= 1000);
     assert.deepEqual([...donnees.adresse], [...AUTRE]);
     assert.equal(donnees.typeAnnonce, ADV_SCAN_IND);
-    assert.equal(donnees.rssi, -75);
+    assert.equal(donnees.rssi, -64);
     assert.deepEqual([...donnees.donnees], [...ADV]);
   }
   assert.deepEqual(lus.at(-1), { temps: 1000, evenement: IRQ_SCAN_DONE, donnees: null });
@@ -190,11 +190,11 @@ test('the RSSI follows the distance of the other board', () => {
   ble.activer(true);
   ble.entendre(AUTRE, 0.1, etat(0, 50));
   ble.scanner(0, 30000, 30000, false);
-  assert.equal(lireTout(ble, 100)[0].donnees.rssi, -35);
+  assert.equal(lireTout(ble, 100)[0].donnees.rssi, -34);
   ble.entendre(AUTRE, 10, null);
   const lus = lireTout(ble, 300);
   assert.ok(lus.length > 0);
-  for (const e of lus) assert.equal(e.donnees.rssi, -115);
+  for (const e of lus) assert.equal(e.donnees.rssi, -94);
 });
 
 test('stopping a scan gives what it heard, then its end at once', () => {

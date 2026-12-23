@@ -95,7 +95,7 @@ while True:
         () => station.entendus().at(-1)?.[1] === valeur,
         () => `${JSON.stringify(valeur)}: ${JSON.stringify(station.entendus())}\n${carte.texte}`,
       );
-      assert.deepEqual(station.entendus().at(-1), ['CARTE', valeur, -75, true]);
+      assert.deepEqual(station.entendus().at(-1), ['CARTE', valeur, -64, true]);
     }
     assert.equal(station.entendus().length, valeurs.length, 'once each');
   } finally {
@@ -123,12 +123,12 @@ while True:
     a.annoncer('A', -300);
     b.annoncer('B', 'été');
     const lus = (x) => JSON.stringify(x.entendus().sort());
-    const attendus = (autre) => JSON.stringify([autre, ['CARTE', 'ici', -75, true]]);
+    const attendus = (autre) => JSON.stringify([autre, ['CARTE', 'ici', -64, true]]);
     await attendreQue(
       () =>
         carte.texte.includes('-300 été\n') &&
-        lus(a) === attendus(['B', 'été', -75, false]) &&
-        lus(b) === attendus(['A', -300, -75, false]),
+        lus(a) === attendus(['B', 'été', -64, false]) &&
+        lus(b) === attendus(['A', -300, -64, false]),
       () => `${lus(a)}\n${lus(b)}\n${carte.texte}`,
     );
     // The turns go on: none is silent for 3 s, the age of steami.Radio.

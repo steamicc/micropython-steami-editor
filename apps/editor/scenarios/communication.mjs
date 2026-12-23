@@ -98,7 +98,7 @@ export default {
     etapes: [
       { distance: { moi: 2 }, carte: 'balise' },
       // It listens for 5 s first.
-      { texte: '-87 dBm STeaMi-', delai: 10_000 },
+      { texte: '-73 dBm STeaMi-', delai: 10_000 },
       { texte: '1 appareils trouvés' },
       { fin: true },
     ],

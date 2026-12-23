@@ -58,11 +58,11 @@ const FILE_MAX = 64;
 const CONNEXION_MS = 30_000;
 const PAS_D_ADRESSE = 0xff; // the address type of a connection that failed
 
-// The RSSI at a distance (m): log-distance model, -75 dBm at 1 m and an exponent of 4, as
-// measured with a STeaMi receiver in activites/ble-trilateration of the sample (Beacon_M1:
-// -75 dBm at 1 m, n = 3.99).
-export const RSSI_1M = -75;
-export const EXPOSANT = 4;
+// The RSSI at a distance (m): log-distance model, -64 dBm at 1 m and an exponent of 3, as
+// measured between two V1c in one room (2026-12-23: -56, -64, -69 and -84 dBm at 0.5, 1, 2 and
+// 4 m). It depends on the room: activites/ble-trilateration of the sample has -75 dBm and 3.99.
+export const RSSI_1M = -64;
+export const EXPOSANT = 3;
 export const rssiA = (metres) =>
   Math.max(-127, Math.min(20, Math.round(RSSI_1M - 10 * EXPOSANT * Math.log10(metres))));
 

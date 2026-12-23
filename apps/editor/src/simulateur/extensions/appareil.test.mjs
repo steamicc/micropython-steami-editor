@@ -170,8 +170,8 @@ test('the radio: it advertises, hears, and is told when it may not', async () =>
   try {
     b.autre.agir((ble) => ble.annoncer(100_000, Uint8Array.of(1, 9), Uint8Array.of(1, 8), false));
     await attendre(() => textes().some((t) => t.startsWith('La radio écoute')));
-    await attendre(() => textes().includes(`${b.autre.adresse} 1,9 -75 false`));
-    await attendre(() => textes().includes(`${b.autre.adresse} 1,8 -75 true`));
+    await attendre(() => textes().includes(`${b.autre.adresse} 1,9 -64 false`));
+    await attendre(() => textes().includes(`${b.autre.adresse} 1,8 -64 true`));
     const entendus = [];
     b.autre.agir((ble) => ble.annoncer(0, null));
     b.autre.ecouter(({ donnees }) => void entendus.push(donnees?.donnees.join()));
@@ -390,11 +390,11 @@ test('values: heard at the first time, when they change, and again after a silen
     annoncer('AUTRE', [0x02, 0x00, 0x00]);
     await vu(5);
     assert.deepEqual(journal(b), [
-      ['CARTE', -5, -75, false],
-      ['CARTE', 'é', -75, false],
-      ['CARTE', null, -75, false],
-      ['AUTRE', '', -75, false],
-      ['AUTRE', '', -75, false],
+      ['CARTE', -5, -64, false],
+      ['CARTE', 'é', -64, false],
+      ['CARTE', null, -64, false],
+      ['AUTRE', '', -64, false],
+      ['AUTRE', '', -64, false],
     ]);
     assert.equal(b.appareil.arret, null);
   } finally {
