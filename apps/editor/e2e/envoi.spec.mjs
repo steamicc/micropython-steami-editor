@@ -228,6 +228,7 @@ test.describe('Envoyer', () => {
     await ecrire(page, "print('neuf')");
     await envoyer(page);
     const installation = page.getByRole('dialog', { name: 'Installer MicroPython' });
+    await expect(installation).toContainText('plus ancien que celui de l’éditeur');
     await installation.getByRole('button', { name: /^Installer MicroPython/ }).click();
     await expect(sortie(page)).toContainText('neuf');
     expect((await journal(page)).flashs).toHaveLength(1);

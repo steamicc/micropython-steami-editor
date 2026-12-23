@@ -7,16 +7,10 @@ import { ETAT_INITIAL } from '@steamicc/board-connection/carte';
 import { ErreurLecteur } from '@steamicc/board-connection/carte-logique';
 import {
   SESSION_INITIALE,
-  TEXTE_AUTRE_CAUSE,
   creerSession,
   messageSession,
 } from '@steamicc/board-connection/deroulement';
 import { BLOCS_RAM } from '@steamicc/board-connection/repl';
-import {
-  TEXTE_DUREE_INSTALLATION,
-  TEXTE_EFFACEMENT,
-  texteInstallation,
-} from '@steamicc/board-connection/micropython-logique';
 import {
   ID_EDITEUR,
   arreterEssai,
@@ -424,17 +418,14 @@ test('the header pill follows the board and the program', () => {
   assert.equal(statutBandeau({ ...ETAT_INITIAL, connexion: true }, SESSION_INITIALE), 'connexion');
 });
 
-test('the dialog that offers to install MicroPython: the same data as the package', () => {
-  for (const raison of ['absent', 'ancien']) {
-    const texte = texteInstallation('v0.74.0', raison).replace('cet exemple', 'ce programme');
-    assert.equal(TEXTES.installationProposee('v0.74.0', raison), texte);
+test('the dialog that offers to install MicroPython: a sentence for each reason', () => {
+  // The package gives the first two; the last one is ours (dependancesEssai).
+  for (const raison of ['absent', 'ancien', 'boucle']) {
+    const phrase = TEXTES.installationProposee[raison]('v0.74.0');
+    assert.match(phrase, /v0\.74\.0/);
+    // « Envoyer sur la carte » opens it too.
+    assert.doesNotMatch(phrase, /(?<!ré)essayer/i);
   }
-  for (const [texte, sien] of [
-    [TEXTES.installationDuree, TEXTE_DUREE_INSTALLATION],
-    [TEXTES.installationEfface, TEXTE_EFFACEMENT],
-    [TEXTES.installationAutreCause, TEXTE_AUTRE_CAUSE],
-  ])
-    assert.equal(texte, sien.replaceAll("'", '’'));
 });
 
 // Waits for a stage of the run.

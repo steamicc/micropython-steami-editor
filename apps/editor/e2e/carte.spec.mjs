@@ -351,6 +351,7 @@ test('no MicroPython: nothing is installed without a yes', async ({ page }) => {
   await bouton(page, 'Essayer').click();
   const question = page.getByRole('dialog', { name: 'Installer MicroPython' });
   await expect(question).toBeVisible({ timeout: 20_000 });
+  await expect(question).toContainText(TEXTES.installationProposee.absent(epinglage.version));
   await expect(question).toContainText(
     'efface tout ce que contient la carte, le programme présent',
   );

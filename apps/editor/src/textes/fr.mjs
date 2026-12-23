@@ -227,8 +227,6 @@ export const TEXTES = {
     'Le programme de la carte redémarre en boucle et n’a pas pu être interrompu : le navigateur ralentit cette page. Les fichiers de la carte n’ont pas changé. Garder la fenêtre visible, fermer les autres onglets et programmes, puis réessayer. Si cela ne suffit pas, recharger la page.',
   repriseDaplink:
     'Le programme de la carte redémarre en boucle et n’a pas pu être interrompu ; ses fichiers n’ont pas changé. L’éditeur n’a fait qu’une tentative, car le logiciel DAPLink de la carte est ancien : appuyer sur le bouton Reset de la carte, puis réessayer.',
-  installationBoucle: (version) =>
-    `MicroPython est présent sur cette carte, mais son programme redémarre en boucle et n’a pas pu être interrompu. Fermer cette fenêtre permet de réessayer. En dernier recours, réinstaller MicroPython ${version} supprime ce programme.`,
   effacementBoucle:
     'Attention : l’installation efface tous les fichiers de la carte, et l’éditeur ne peut pas les copier avant.',
   carteRedemarre: 'La carte a redémarré : son programme est en cours.',
@@ -302,13 +300,16 @@ export const TEXTES = {
     'Sur la carte, si le projet contient un fichier .txt, .json ou .csv, le programme lit et écrit ses fichiers en mémoire, comme la console ensuite : un fichier écrit ainsi disparaît aussi au redémarrage.',
   reglesUdev: 'Linux : accès à la carte (wiki, nouvel onglet)',
   progressionInstallation: 'Progression de l’installation',
-  // The dialog that offers to install MicroPython. raison: 'absent' or 'ancien'.
-  installationProposee: (version, raison) =>
-    `${
-      raison === 'absent'
-        ? 'Cette carte ne semble pas avoir MicroPython.'
-        : 'La version de MicroPython de cette carte est plus ancienne que celle attendue.'
-    } Installer MicroPython ${version} pour essayer ce programme.`,
+  // The dialog that offers to install MicroPython, for « Essayer » and for « Envoyer sur la carte ».
+  // By what is known of the board: no answer, an older version, a program that restarts in a loop.
+  installationProposee: {
+    absent: (version) =>
+      `MicroPython ne répond pas sur cette carte : il n’est sans doute pas installé. L’installer (${version}) permet d’y lancer des programmes.`,
+    ancien: (version) =>
+      `Le MicroPython de cette carte est plus ancien que celui de l’éditeur. Le mettre à jour (${version}) évite que des modules manquent ou se comportent différemment.`,
+    boucle: (version) =>
+      `MicroPython est présent sur cette carte, mais son programme redémarre en boucle et n’a pas pu être interrompu. Fermer cette fenêtre permet de réessayer. En dernier recours, réinstaller MicroPython ${version} supprime ce programme.`,
+  },
   installationDuree:
     'L’installation dure moins d’une minute : pendant ce temps, ne pas débrancher la carte ni fermer la page.',
   installationEfface:
