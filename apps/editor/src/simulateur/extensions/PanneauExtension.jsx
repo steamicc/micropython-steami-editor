@@ -1,5 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { TEXTES } from '../../textes/fr.mjs';
+import { dedans, valeurEcrite } from './panneau.mjs';
 
 const T = TEXTES.simulateurExtensions;
 
@@ -54,7 +55,7 @@ function Envoi({ c, appareil }) {
   const erreur = appareil.erreur(c.id);
   const envoyer = (e) => {
     e.preventDefault();
-    appareil.agir(c.id, c.valeur, { envoyer: true });
+    appareil.agir(c.id, c.valeur);
     champ.current.focus();
   };
   return (
@@ -83,7 +84,7 @@ function Envoi({ c, appareil }) {
           {c.aide}
         </p>
       )}
-      <Controles controles={c.options} appareil={appareil} />
+      <Controles controles={dedans(c)} appareil={appareil} />
     </form>
   );
 }
@@ -92,16 +93,14 @@ function Envoi({ c, appareil }) {
 function Nombre({ c, appareil }) {
   const id = useId();
   const [saisi, setSaisi] = useState(null);
-  const entier = [c.min, c.max, c.pas].every(Number.isInteger);
-  const juste = (texte) => {
-    const n = Number(texte);
-    return texte !== '' && n >= c.min && n <= c.max && (!entier || Number.isInteger(n));
-  };
-  const faux = saisi !== null && !juste(saisi);
-  const erreur = faux ? (entier ? T.entier : T.nombre)(c.min, c.max) : appareil.erreur(c.id);
+  const lire = (texte) => (texte === '' ? NaN : Number(texte));
+  const phrase = { entier: T.entier, bornes: T.nombre }[
+    saisi === null ? null : appareil.refus(c.id, lire(saisi))
+  ];
+  const erreur = phrase ? phrase(c.min, c.max) : appareil.erreur(c.id);
   const changer = (texte) => {
     setSaisi(texte);
-    if (juste(texte)) appareil.agir(c.id, Number(texte));
+    appareil.agir(c.id, lire(texte));
   };
   return (
     <>
@@ -134,9 +133,7 @@ function Nombre({ c, appareil }) {
 
 function Curseur({ c, appareil }) {
   const id = useId();
-  const decimales = String(c.pas).split('.')[1]?.length ?? 0;
-  const nombre = c.valeur.toFixed(decimales).replace('.', ',').replace('-', '−');
-  const texte = c.unite ? `${nombre} ${c.unite}` : nombre;
+  const texte = valeurEcrite(c);
   return (
     <div className="simu-reglage ext-curseur">
       <label htmlFor={id} className="simu-voisin-nom">
@@ -203,7 +200,7 @@ function Choix({ c, appareil }) {
 
 const Valeur = ({ c }) => (
   <p className="ext-valeur">
-    {c.nom} : <strong>{[c.valeur, c.unite].filter(Boolean).join(' ')}</strong>
+    {c.nom} : <strong>{valeurEcrite(c)}</strong>
   </p>
 );
 
@@ -259,7 +256,7 @@ function Groupe({ c, appareil }) {
         {c.nom}
       </button>
       <div id={id} hidden={!c.valeur}>
-        <Controles controles={c.contenu} appareil={appareil} />
+        <Controles controles={dedans(c)} appareil={appareil} />
       </div>
     </>
   );

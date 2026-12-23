@@ -79,7 +79,7 @@ test('the values are announced as interface.json says', async () => {
   try {
     await attendre(() => appareil.controles.length === 1);
     for (const { nom, valeur, octets } of INTERFACE.valeurs) {
-      appareil.agir('c', JSON.stringify([nom, valeur]), { envoyer: true });
+      appareil.agir('c', JSON.stringify([nom, valeur]));
       await attendre(() => annonce === octets);
       assert.equal(annonce, octets, `${nom} ${valeur}`);
     }

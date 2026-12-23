@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { hexDe } from '../src/simulateur/air.mjs';
+import { lirePanneau } from '../src/simulateur/extensions/controle.mjs';
+import { refusDe, textesMontres } from '../src/simulateur/extensions/panneau.mjs';
 import { cleDe, groupe, jouer, normaliser } from './scenario.mjs';
 
 // A banc whose program is played by the test: ecrire() prints, finir() ends it.
@@ -370,16 +372,33 @@ test('a board that starts later: a step on it waits for it, its distance is set 
 function fauxAppareil(adresse) {
   const actions = [];
   const controles = [
-    { type: 'curseur', id: 'temperature', min: -10, max: 50 },
-    { type: 'bouton', id: 'alerte' },
+    { type: 'curseur', id: 'temperature', nom: 'T', min: -10, max: 50, pas: 0.5 },
+    { type: 'bouton', id: 'alerte', nom: 'A' },
     {
-      type: 'groupe',
-      id: 'plus',
-      contenu: [{ type: 'champ', id: 'message', bouton: 'Envoyer' }],
+      ...{ type: 'groupe', id: 'plus', nom: 'P', ouvert: true },
+      contenu: [{ type: 'champ', id: 'message', nom: 'M', bouton: 'Envoyer' }],
+    },
+    {
+      ...{ type: 'groupe', id: 'replie', nom: 'R' },
+      contenu: [{ type: 'nombre', id: 'groupe', nom: 'G', min: 0, max: 255 }],
     },
   ];
-  const agir = (id, valeur, { envoyer }) => actions.push([id, valeur, envoyer]);
-  return { adresse, actions, appareil: { controles, agir } };
+  return { adresse, actions, appareil: fauxPanneau(controles, (...a) => actions.push(a)) };
+}
+
+// The panel of a device, with the real rules (panneau.mjs) but no extension behind it.
+function fauxPanneau(description, surAction, messages = () => []) {
+  const appareil = {
+    controles: lirePanneau(description),
+    textes: (id) => textesMontres(appareil.controles, id, messages()),
+    refus: (id, valeur) => refusDe(appareil.controles, id, valeur),
+    agir(id, valeur) {
+      const refus = appareil.refus(id, valeur);
+      if (!refus) surAction(id, valeur);
+      return refus;
+    },
+  };
+  return appareil;
 }
 
 test('a device added beside the board: its panel, its distance', async () => {
@@ -407,44 +426,49 @@ test('a device added beside the board: its panel, its distance', async () => {
   );
   assert.deepEqual(demandes, [['thermometre', 'thermo']]);
   assert.deepEqual(pose.actions, [
-    ['temperature', 25, false],
-    ['message', 'Salut', true],
-    ['alerte', null, false],
+    ['temperature', 25],
+    ['message', 'Salut'],
+    ['alerte', null],
   ]);
   assert.deepEqual(banc.distances, { [pose.adresse]: 2 });
   assert.deepEqual([banc.appuis, banc.reglages], [[], {}], 'not the board');
 
   const refus = (etape) => jouer(banc, [debut, thermo(etape)], { ajouter });
-  assert.match(await refus({ regler: { pression: 1 } }), /^step 2 .*: no setting pression in/);
-  assert.match(await refus({ regler: { alerte: 1 } }), /no setting alerte/);
-  assert.match(await refus({ appuyer: 'temperature' }), /no button temperature/);
+  assert.match(
+    await refus({ regler: { pression: 1 } }),
+    /^step 2 .*: pression is not in its panel/,
+  );
+  assert.match(await refus({ regler: { alerte: 1 } }), /alerte is a bouton, that/);
+  assert.match(await refus({ appuyer: 'temperature' }), /temperature is a curseur, that/);
   assert.match(await refus({ regler: { temperature: 60 } }), /temperature goes from -10 to 50/);
+  assert.match(await refus({ regler: { temperature: 20.2 } }), /temperature goes by steps of 0.5/);
+  assert.match(await refus({ regler: { groupe: 5 }, delai: 60 }), /groupe is not shown after 60/);
 });
 
 test('what a device shows is waited for, and a control that is not shown yet', async () => {
   const appuis = [];
   let messages = [];
-  const appareil = {
-    controles: [
-      { type: 'ligne', id: 'etat', texte: 'Recherche', visible: true },
-      { type: 'bouton', id: 'connecter', visible: false },
-      { type: 'valeur', id: 't', valeur: '21,5', unite: '°C', visible: false },
-      { type: 'journal', id: 'messages', visible: true },
+  const appareil = fauxPanneau(
+    [
+      { type: 'ligne', id: 'etat', texte: 'Recherche' },
+      { type: 'bouton', id: 'connecter', nom: 'Se connecter', visible: false },
+      { type: 'valeur', id: 't', nom: 'T', valeur: '21,5', unite: '°C', visible: false },
+      { type: 'journal', id: 'messages', nom: 'Messages' },
       {
-        ...{ type: 'choix', id: 'appareils', valeur: 'b', visible: true },
+        ...{ type: 'choix', id: 'appareils', nom: 'Appareils', valeur: 'b' },
         liste: [
           { valeur: 'a', nom: 'Un' },
           { valeur: 'b', nom: 'Deux' },
         ],
       },
       {
-        ...{ type: 'groupe', id: 'plus', visible: false },
-        contenu: [{ type: 'ligne', id: 'dedans', texte: 'ici', visible: true }],
+        ...{ type: 'groupe', id: 'plus', nom: 'Plus' },
+        contenu: [{ type: 'ligne', id: 'dedans', texte: 'ici' }],
       },
     ],
-    messages: () => messages,
-    agir: (id) => appuis.push(id),
-  };
+    (id) => appuis.push(id),
+    () => messages,
+  );
   const montrer = (id, champs) => {
     appareil.controles = appareil.controles.map((c) => (c.id === id ? { ...c, ...champs } : c));
   };
