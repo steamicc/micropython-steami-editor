@@ -43,15 +43,61 @@ function estCree({ portees }, nom) {
   return creer(portees);
 }
 
+// The modules that the program asks about, hasattr(time, 'time_ns') or getattr(time, 'x', None): it
+// also runs where they have other names. -> { parNom, demandes }: name in the program -> [module];
+// the modules asked about.
+function modulesDemandes({ arbre, lire }) {
+  const parNom = new Map();
+  const noter = (nom, module) => parNom.set(nom, [...(parNom.get(nom) ?? []), module]);
+  const cites = [];
+  arbre.iterate({
+    enter({ name, node }) {
+      if (name === 'ImportStatement') {
+        const [, liste] = /^import\s+([^]*)$/.exec(lire(node).replaceAll('\\', ' ')) ?? [];
+        for (const un of liste?.split(',') ?? []) {
+          const [module, , alias] = un.trim().split(/\s+/);
+          noter(alias ?? module, module);
+          // import steami.radio gives steami too.
+          if (!alias && module.includes('.')) noter(module.split('.')[0], module.split('.')[0]);
+        }
+      } else if (name === 'CallExpression') {
+        const fonction = lire(node.firstChild);
+        const recus = node.getChild('ArgList');
+        if (!recus || !/^(has|get)attr$/.test(fonction)) return;
+        // With a value for when the name is not there: getattr(time, 'x', None).
+        const defaut = recus.getChildren(',')[1]?.nextSibling;
+        if (fonction === 'hasattr' || (defaut && defaut.name !== ')'))
+          cites.push(lire(sansParentheses(recus.firstChild.nextSibling)));
+      }
+    },
+  });
+  return { parNom, demandes: new Set(cites.flatMap((nom) => parNom.get(nom) ?? [])) };
+}
+
+function sansParentheses(noeud) {
+  let n = noeud;
+  while (n?.name === 'ParenthesizedExpression') n = n.firstChild.nextSibling;
+  return n ?? noeud;
+}
+
+function estDemande({ lire }, { parent }, genre, { parNom, demandes }) {
+  if (demandes.size === 0 || genre === 'nom' || !parent) return false;
+  if (genre === 'import') return demandes.has(/^from\s+([\w.]+)/.exec(lire(parent))?.[1]);
+  const modules = parNom.get(lire(sansParentheses(parent.firstChild)));
+  return modules?.some((m) => demandes.has(m)) ?? false;
+}
+
 // noms: [{ nom, de, a, genre }], positions in texte; genre: 'nom', 'membre' or 'import'; fichier: the name of the file.
 export function nomsPermis(texte, noms, fichier) {
   if (noms.length === 0) return [];
   const analyse = analyserTexte(texte);
   if (cacheDesNoms(analyse).noms) return [];
+  const modules = modulesDemandes(analyse);
   const selonLaVersion = SELON_LA_VERSION.test(texte);
   return noms.filter(({ nom, de, genre }) => {
     if (selonLaVersion && estCree(analyse, nom)) return false;
     if (genre === 'nom' && connuSansImport(nom, fichier)) return false;
-    return !estPermis(analyse, analyse.arbre.resolveInner(analyse.vers(de), 1), genre);
+    const noeud = analyse.arbre.resolveInner(analyse.vers(de), 1);
+    return !estPermis(analyse, noeud, genre) && !estDemande(analyse, noeud, genre, modules);
   });
 }
