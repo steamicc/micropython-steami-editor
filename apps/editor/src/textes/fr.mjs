@@ -1179,9 +1179,9 @@ export const TEXTES = {
     // the program writes before the names of the module, « time. », « t. » or nothing.
     remplacements: {
       chronoMs: (avant) =>
-        `Utiliser ${avant}ticks_ms() à la place : le temps est en millisecondes, pas en secondes.`,
+        `Utiliser ${avant}ticks_ms() à la place : le temps est en millisecondes, pas en secondes. Pour une durée : ${avant}ticks_diff(fin, debut).`,
       chronoUs: (avant) =>
-        `Utiliser ${avant}ticks_us() à la place : le temps est en microsecondes, pas en nanosecondes.`,
+        `Utiliser ${avant}ticks_us() à la place : le temps est en microsecondes, pas en nanosecondes. Pour une durée : ${avant}ticks_diff(fin, debut).`,
       hypotenuse: (avant) => `Écrire ${avant}sqrt(x**2 + y**2).`,
       racineEntiere: (avant) => `Écrire int(${avant}sqrt(n)).`,
       pgcd: () => 'Écrire une fonction qui calcule le PGCD.',

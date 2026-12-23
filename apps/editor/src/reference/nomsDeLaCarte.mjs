@@ -88,8 +88,8 @@ export const connuSansImport = (nom, fichier) =>
 
 // The names of the board that each sentence uses (remplacements, in the texts).
 export const REMPLACEMENTS = {
-  chronoMs: ['time.ticks_ms'],
-  chronoUs: ['time.ticks_us'],
+  chronoMs: ['time.ticks_ms', 'time.ticks_diff'],
+  chronoUs: ['time.ticks_us', 'time.ticks_diff'],
   hypotenuse: ['math.sqrt'],
   racineEntiere: ['math.sqrt'],
   pgcd: [],
