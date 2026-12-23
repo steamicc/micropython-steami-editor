@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { strToU8, zipSync } from 'fflate';
 import { loadMicroPython } from '../moteur/micropython.mjs';
 import { urlFichier } from './bibliotheques.mjs';
-import { CONNEXIONS, NON_SIMULES } from '../src/simulateur/nonSimules.mjs';
+import { CONNEXIONS } from '../src/simulateur/nonSimules.mjs';
 import {
   lireMoteur,
   nomSources,
@@ -22,7 +22,7 @@ import { empreinte } from './telecharger-firmware.mjs';
 // The anchors of the library and of asyncio, around as little as possible.
 const VIPER = '@micropython.viper\ndef _rapide(p: ptr8, n: int):\n    pass\n';
 const SOURCES = {
-  '/lib/steami/__init__.py': `_SUBMODULES = {\n${[...NON_SIMULES, 'Radio', 'Led', 'tone', 'no_tone']
+  '/lib/steami/__init__.py': `_SUBMODULES = {\n${['Radio', 'Led', 'tone', 'no_tone']
     .map((nom) => `    "${nom}": "${nom.toLowerCase()}",\n`)
     .join('')}}\n`,
   '/lib/steami/buzzer.py':
@@ -67,15 +67,11 @@ test('the native Jacdac module is left out', () => {
   assert.ok('/lib/jacdac.py' in sortie);
 });
 
-test('each function that is not simulated leads to the module that raises, the others do not', () => {
+test('steami stays as in the library, and the modules that raise are named beside it', () => {
   const sortie = transformer(SOURCES);
-  const init = sortie['/lib/steami/__init__.py'];
-  for (const nom of NON_SIMULES) assert.ok(init.includes(`    "${nom}": "_simulateur",\n`), nom);
-  assert.ok(init.includes('    "Led": "led",\n'));
-  // Loaded by its first use only, as in the library.
-  assert.ok(!/^\s*(import|from)\b/m.test(init));
-  const module = sortie['/lib/steami/_simulateur.py'];
-  for (const nom of NON_SIMULES) assert.ok(module.includes(`class ${nom}:`), nom);
+  const init = '/lib/steami/__init__.py';
+  assert.equal(sortie[init], SOURCES[init]);
+  assert.match(sortie['/lib/steami/_simulateur.py'], /^MODULES = \{"stm":"stm","dht":"dht"/m);
 });
 
 test('a file to change that is missing, or that has changed, is an error that names it', () => {
@@ -99,7 +95,7 @@ test('a new name in the library asks what the simulator does with it', () => {
   const init = '/lib/steami/__init__.py';
   assert.throws(
     () => transformer(avec(init, '    "Camera": "camera",\n')),
-    /steami\/__init__\.py.*Camera.*NOMS_SIMULES.*NON_SIMULES/s,
+    /steami\/__init__\.py.*Camera.*NOMS_SIMULES/s,
   );
   // Written in a way that the build does not read.
   assert.throws(() => transformer(avec(init, "    'Camera': 'camera',\n")), /__init__\.py.*Camera/);

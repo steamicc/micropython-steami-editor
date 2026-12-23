@@ -1,12 +1,8 @@
-// What the simulator does not simulate yet, in steami and in the modules of the firmware:
+// What the simulator does not simulate yet in the modules of the firmware (all of steami runs):
 // the only list of it, for the build (scripts/simulateur.mjs), the message of the error, the
 // page and the trial of the examples (scripts/essai-simulateur.mjs). What machine lacks is in
 // python/machine.py, and the keyboard in python/_carte.py; they give the same message.
 import { TEXTES } from '../textes/fr.mjs';
-
-// The functions of steami that raise an OSError when they are created. Not here: Light, Color
-// and Gesture, whose sensor the V1c does not have; the library answers as on the board.
-export const NON_SIMULES = Object.freeze([]);
 
 // The modules of the board that have no chip to talk to here, or that the engine does not
 // have -> the name in the message. They raise when the program imports them, unless its

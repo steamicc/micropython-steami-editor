@@ -7,28 +7,20 @@ import { EMPLACEMENTS, GENRES } from './puces/jacdac.mjs';
 
 const PRODUITS = TEXTES.simulateurJacdac.produits;
 
-// The comments and the texts of Python: what is left is code.
-const NON_CODE = /"""[\s\S]*?"""|'''[\s\S]*?'''|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|#[^\n]*/g;
-const IMPORT = /^[ \t]*(?:from[ \t]+jacdac\w*[ \t]+import\b|import[ \t]+[^\n]*\bjacdac\w*)/m;
-
-const compter = (code, motif) => (code.match(motif) ?? []).length;
-
-// fichiers: [{ nom, contenu }]. Gives keys of EMPLACEMENTS, in their order.
-export function modulesDuProgramme(fichiers) {
-  const code = fichiers
-    .filter(({ nom }) => nom.endsWith('.py'))
-    .map(({ contenu }) => contenu.replace(NON_CODE, ''))
-    .join('\n');
-  if (!IMPORT.test(code)) return [];
+// lus: the files of the program (lireProjet() of lecture.mjs). Gives keys of EMPLACEMENTS, in
+// their order.
+export function modulesDuProgramme(lus) {
+  if (!lus.some(({ modules }) => modules.some((m) => m.startsWith('jacdac')))) return [];
+  const appels = lus.flatMap((lu) => lu.appels);
   const nombres = {};
   for (const genre of Object.keys(GENRES)) {
-    if (!new RegExp(`\\b${genre}\\b`).test(code)) continue;
-    const appels =
-      compter(code, new RegExp(`\\b${genre}\\s*\\(`, 'g')) +
-      compter(code, new RegExp(`\\b${genre}\\s*\\.\\s*choose\\s*\\(`, 'g'));
-    nombres[genre] = Math.min(2, Math.max(1, appels));
+    if (!lus.some(({ noms }) => noms.has(genre))) continue;
+    const objets = appels.filter(
+      ({ nom, sur }) => nom === genre || (nom === 'choose' && sur === genre),
+    );
+    nombres[genre] = Math.min(2, Math.max(1, objets.length));
   }
-  if (Object.keys(nombres).length === 0 && /\bdevices\s*\(/.test(code)) {
+  if (Object.keys(nombres).length === 0 && appels.some(({ nom }) => nom === 'devices')) {
     for (const genre of Object.keys(GENRES)) nombres[genre] = 1;
   }
   return EMPLACEMENTS.filter(({ genre, numero }) => numero <= (nombres[genre] ?? 0)).map(

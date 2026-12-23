@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { creerJournal } from '../carte/journal.mjs';
+import * as LECTURE from './capteursUtilises.mjs';
 import { creerCourbes } from '../courbes/donnees.mjs';
 import { TEXTES } from '../textes/fr.mjs';
 import { LIMITE_NON_AFFICHE, coteMoteur, horlogeCommune } from './memoire.mjs';
@@ -61,6 +62,7 @@ function banc(options = {}) {
     isolation: 'ok',
     base: BASE,
     planifier,
+    chargerLecture: () => LECTURE,
     ...options,
   });
   return {
@@ -143,8 +145,50 @@ test('a run asked during the loading starts when the engine is ready', () => {
   assert.deepEqual(b.worker.recus.at(-1), {
     type: 'executer',
     fichiers: projet('a').fichiers,
+    jacdac: [],
   });
   assert.equal(b.simulateur.lancement.projet, 'p1');
+});
+
+test('the Jacdac modules that the program names go with it', () => {
+  const b = banc();
+  b.simulateur.executer(projet('from jacdac import Slider\ns = Slider()\n'));
+  b.worker.envoyer('pret');
+  assert.deepEqual(b.worker.recus.at(-1).jacdac, ['Slider1']);
+});
+
+test('a program waits for its reading, loaded once for all the engines', async () => {
+  let venir;
+  let demandes = 0;
+  const chargerLecture = () => {
+    demandes += 1;
+    return new Promise((resoudre) => (venir = () => resoudre(LECTURE)));
+  };
+  const b = banc({ chargerLecture });
+  b.simulateur.executer(projet('a'));
+  b.worker.envoyer('pret');
+  assert.equal(b.simulateur.etat, 'chargement');
+  venir();
+  await new Promise(setImmediate);
+  assert.equal(b.simulateur.etat, 'execution');
+  b.worker.envoyer('fin', { raison: 'normale' });
+  b.worker.envoyer('pret');
+  assert.equal(b.simulateur.etat, 'pret');
+  assert.equal(demandes, 1);
+});
+
+test('a reading that cannot be loaded is told, and tried again with the next run', async () => {
+  let venue = () => Promise.reject(new Error('offline'));
+  const b = banc({ chargerLecture: () => venue() });
+  b.simulateur.executer(projet('a'));
+  b.worker.envoyer('pret');
+  await new Promise(setImmediate);
+  assert.equal(b.simulateur.etat, 'absent');
+  assert.equal(b.simulateur.probleme.cause, 'chargement');
+  venue = () => LECTURE;
+  b.simulateur.executer(projet('b'));
+  b.worker.envoyer('pret');
+  assert.deepEqual(b.worker.programmes, ['b']);
 });
 
 test('two runs in a row give one program, the last one', () => {

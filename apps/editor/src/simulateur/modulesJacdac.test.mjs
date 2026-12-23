@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { lireProjet } from './lecture.mjs';
 import { modulesDuProgramme, nomsDesModules } from './modulesJacdac.mjs';
 
 const programme = (...textes) => textes.map((contenu, i) => ({ nom: `f${i}.py`, contenu }));
-const modules = (...textes) => modulesDuProgramme(programme(...textes));
+const modules = (...textes) => modulesDuProgramme(lireProjet(programme(...textes)));
 
 test('a program without jacdac has no module, whatever it names', () => {
   assert.deepEqual(modules('slider = Slider()\nprint(devices())\n'), []);
@@ -41,7 +42,7 @@ test('the other files of the project count, not the comments nor the texts', () 
     ['Slider1'],
   );
   assert.deepEqual(
-    modulesDuProgramme([{ nom: 'notes.txt', contenu: 'from jacdac import Slider' }]),
+    modulesDuProgramme(lireProjet([{ nom: 'notes.txt', contenu: 'from jacdac import Slider' }])),
     [],
   );
 });

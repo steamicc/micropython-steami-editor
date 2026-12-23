@@ -53,8 +53,9 @@ function traceFinale(sortie) {
   return sortie.slice(debut);
 }
 
-// creerWorker(): a new worker of moteur.worker.mjs; base: the absolute URL of the folder
-// simulateur/ of the site. journal, courbes: those of the simulator (creerJournal,
+// creerWorker(): a new worker of moteur.worker.mjs; chargerLecture(): capteursUtilises.mjs, or
+// its promise: what the program needs is read there before it runs; base: the absolute URL of
+// the folder simulateur/ of the site. journal, courbes: those of the simulator (creerJournal,
 // creerCourbes). isolation: 'ok', 'cadre' (the page is in a frame) or 'refusee'; without
 // 'ok', nothing is ever loaded. planifier(fn): calls fn at the next frame.
 // delaiChargement: how long a loading may take, in ms. horloge, minuteur: those of the
@@ -82,6 +83,7 @@ export function creerSimulateur({
   minuteur,
   ouvrirCanal = () => null,
   creerContexte = () => new AudioContext(),
+  chargerLecture = () => import('./capteursUtilises.mjs'),
   extensions: { modules, ...venues } = {},
 }) {
   // Only an isolated page has SharedArrayBuffer.
@@ -114,6 +116,8 @@ export function creerSimulateur({
   let worker = null; // the only one whose messages count
   let limite = null; // the timer of its loading
   let demande = null; // the project to run once the engine is ready
+  let lecture = null; // what chargerLecture() gave, kept from one engine to the next
+  let pret = false; // the engine of worker
   let fin = null;
   let traceback = null;
   let dejaCharge = false; // an engine was ready once in this page
@@ -180,6 +184,36 @@ export function creerSimulateur({
     worker = null;
   }
 
+  // Once for all the engines; tried again with the next one when it fails.
+  function chargerAussiLecture() {
+    if (lecture) return;
+    const suite = (venue) => {
+      lecture = venue;
+      ouvrir();
+    };
+    const pour = worker;
+    const venue = chargerLecture();
+    if (typeof venue?.then !== 'function') {
+      suite(venue);
+      return;
+    }
+    venue.then(suite, () => {
+      if (worker !== pour) return;
+      echouerChargement();
+      publier();
+    });
+  }
+
+  // The board is ready: its engine, and the reading of the programs.
+  function ouvrir() {
+    if (!pret || !lecture || etat !== 'chargement') return;
+    clearTimeout(limite);
+    etat = 'pret';
+    dejaCharge = true;
+    if (demande) lancer();
+    publier();
+  }
+
   // Told only to a student who waits for it: the next run tries again.
   function echouerChargement() {
     quitterWorker();
@@ -197,6 +231,7 @@ export function creerSimulateur({
     etat = 'chargement';
     echecChargement = false;
     memoire.renouveler();
+    pret = false;
     try {
       const nouveau = creerWorker();
       worker = nouveau;
@@ -214,6 +249,7 @@ export function creerSimulateur({
         base,
       });
       limiterChargement();
+      chargerAussiLecture();
     } catch {
       echouerChargement();
     }
@@ -237,17 +273,15 @@ export function creerSimulateur({
     const { fichiers } = demande;
     demande = null;
     etat = 'execution';
-    worker.postMessage({ type: 'executer', fichiers });
+    const { modulesJacdac: jacdac } = lecture.lireProgramme(fichiers);
+    worker.postMessage({ type: 'executer', fichiers, jacdac });
   }
 
   function recevoir(message) {
     switch (message.type) {
       case 'pret':
-        clearTimeout(limite);
-        etat = 'pret';
-        dejaCharge = true;
-        if (demande) lancer();
-        publier();
+        pret = true;
+        ouvrir();
         break;
       case 'echec':
         echouerChargement();

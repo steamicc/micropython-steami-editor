@@ -21,9 +21,7 @@ import { unzipSync } from 'fflate';
 import {
   CONNEXIONS,
   MODULES_NON_SIMULES,
-  NON_SIMULES,
   messageNonSimule,
-  moduleNonSimule,
 } from '../src/simulateur/nonSimules.mjs';
 import { sommesDeLaRelease, urlFichier } from './bibliotheques.mjs';
 import {
@@ -88,10 +86,9 @@ const MODULE = '_simulateur';
 const CHEMIN_MODULE = `/lib/steami/${MODULE}.py`;
 
 const INIT = '/lib/steami/__init__.py';
-const ligneDe = (source, nom) => new RegExp(`^    "${nom}": "(\\w+)",$`, 'm').exec(source);
 
-// The other names of steami, that the simulator runs as they are, or whose module is
-// changed below. A name of the library that is in neither list stops the build.
+// The names of steami, that the simulator runs as they are, or whose module is changed below.
+// A name of the library that is not in the list stops the build.
 const NOMS_SIMULES = [
   ...['Steami', 'Release', 'Chip', 'Function', 'Status', 'Origin', 'Vector'],
   ...['Pad', 'PAD_P24', 'PAD_P25', 'PAD_P28', 'PAD_P29', 'UsbFile'],
@@ -135,35 +132,15 @@ function nomsDeSteami(source, chemin) {
   return lignes.map((l) => /^ {4}"(\w+)": "\w+",$/.exec(l)?.[1] ?? l.trim());
 }
 
-// The names stay loaded on first use: only the module they come from changes.
-function sansNonSimules(source, chemin) {
+// The file stays as it is, once each of its names is known.
+function initConnu(source, chemin) {
   refuserInconnus(
     [...nomsDeSteami(source, chemin), ...nomsPublics(source)],
-    [...NOMS_SIMULES, ...NON_SIMULES],
+    NOMS_SIMULES,
     chemin,
-    'Try it in the simulator, then add it to NOMS_SIMULES (scripts/simulateur.mjs) if it works, or to NON_SIMULES (src/simulateur/nonSimules.mjs) and to simulateurNonSimule.noms (src/textes/fr.mjs) if it does not',
+    'Try it in the simulator, then add it to NOMS_SIMULES (scripts/simulateur.mjs)',
   );
-  return NON_SIMULES.reduce((s, nom) => {
-    const ancre = ligneDe(s, nom)?.[0] ?? `    "${nom}": `;
-    return remplacer(s, ancre, `    "${nom}": "${MODULE}",`, chemin);
-  }, source);
-}
-
-// The modules of the program that raise: those of the list, those of the library that go
-// with them (jacdac_slider), and the modules of steami that hold a function of NON_SIMULES.
-function modulesNonSimules(fichiers) {
-  const racines = Object.keys(fichiers).map((c) => /^\/lib\/(\w+)/.exec(c)[1]);
-  const noms = new Set([...Object.keys(MODULES_NON_SIMULES), ...racines]);
-  const modules = {};
-  for (const module of noms) {
-    const nom = moduleNonSimule(module);
-    if (nom) modules[module] = nom;
-  }
-  for (const nom of NON_SIMULES) {
-    const module = ligneDe(fichiers[INIT] ?? '', nom)?.[1];
-    if (module) modules[`steami.${module}`] ??= nom;
-  }
-  return modules;
+  return source;
 }
 
 // A string of JSON is one of Python too.
@@ -182,15 +159,7 @@ MODULES = ${texte(modules)}
 
 # The functions of bluetooth.BLE for the connections (python/bluetooth.py).
 CONNEXIONS = ${texte(CONNEXIONS)}
-
-${NON_SIMULES.map(
-  (nom) => `
-
-class ${nom}:
-    def __init__(self, *args, **kwargs):
-        raise non_simule("${nom}")
-`,
-).join('')}`;
+`;
 
 // As in the library, tone() never waits for the end of the sound. The board (carte.mjs) is told
 // the end with the start: the note lasts what it should, even when the program is busy.
@@ -255,7 +224,7 @@ function attenteAuRepos(source, chemin) {
 const TRANSFORMATIONS = {
   '/lib/steami_screen/gc9a01.py': sansViper,
   '/lib/gc9a01/device.py': ecranVersPage,
-  [INIT]: sansNonSimules,
+  [INIT]: initConnu,
   '/lib/steami/buzzer.py': sonVersPage,
   '/lib/asyncio/core.py': attenteAuRepos,
 };
@@ -275,7 +244,7 @@ function ajouter(fichiers, ajouts) {
 
 // { "/lib/…": text } of the library and of asyncio -> the files of the simulator.
 export function transformer(fichiers) {
-  const sortie = ajouter(fichiers, { [CHEMIN_MODULE]: sourceModule(modulesNonSimules(fichiers)) });
+  const sortie = ajouter(fichiers, { [CHEMIN_MODULE]: sourceModule(MODULES_NON_SIMULES) });
   for (const chemin of NON_LIVRES) delete sortie[chemin];
   for (const [chemin, transformation] of Object.entries(TRANSFORMATIONS)) {
     if (!(chemin in sortie)) throw new Error(`${chemin}: missing, the simulator changes it`);
