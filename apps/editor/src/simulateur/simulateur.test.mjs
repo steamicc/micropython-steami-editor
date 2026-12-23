@@ -371,6 +371,28 @@ test('Ctrl-C stops a line, and a line that restarts the board gives a new one', 
   assert.equal(b.simulateur.saisie, 'possible');
 });
 
+test('a program that reads the keyboard gets the line, until its end', () => {
+  const b = banc();
+  const moteur = b.demarrer();
+  assert.equal(b.simulateur.saisie, 'programme');
+  moteur.envoyer('clavier', { attend: true });
+  assert.equal(b.simulateur.saisie, 'entree');
+  assert.equal(b.simulateur.attendReponse, true);
+  assert.equal(b.simulateur.commander('Zoé'), true);
+  const typed = moteur.moteur.frappes().map((o) => new TextDecoder().decode(o));
+  assert.deepEqual(typed, ['Zoé\n']);
+  moteur.envoyer('clavier', { attend: false });
+  assert.equal(b.simulateur.attendReponse, false);
+  assert.equal(b.simulateur.saisie, 'entree'); // typed before it is asked for
+  b.simulateur.interrompre();
+  assert.equal(moteur.moteur.interrompu(), true);
+  moteur.envoyer('fin', { raison: 'erreur', perdu: false });
+  assert.equal(b.simulateur.saisie, 'possible');
+  // Another one does not read it.
+  b.simulateur.commander('f()');
+  assert.equal(b.simulateur.saisie, 'possible');
+});
+
 test('Ctrl-D runs the last program again on a new board', () => {
   const b = banc();
   const moteur = b.demarrer('a');

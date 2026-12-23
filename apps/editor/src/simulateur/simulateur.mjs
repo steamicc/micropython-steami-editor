@@ -1,6 +1,7 @@
 // The simulated board as the page sees it: it loads the engine in a worker, runs and
 // stops the programs, and gives their output to a console and curves of its own, apart
 // from those of the board. Without DOM: useSimulateur.js wires it to React.
+import { nettoyer } from '../carte/saisie.mjs';
 import { GARDE } from '../carte/suivi.mjs';
 import { TEXTES } from '../textes/fr.mjs';
 import { creerAir, hexDe } from './air.mjs';
@@ -126,6 +127,9 @@ export function creerSimulateur({
   let arretEnCours = false; // moteur was asked to stop: what it still says is dropped
   let commande = false; // what runs was typed in the console
   let traceConsole = null;
+  // The keyboard, for what runs: null until it looks at it, then { attend }, whether it waits
+  // for a line.
+  let clavier = null;
   let projet = []; // the files of the last run
   let demande = null; // the project to run once the engine is ready
   let lecture = null; // what chargerLecture() gave, kept from one engine to the next
@@ -335,6 +339,7 @@ export function creerSimulateur({
   function envoyer(message) {
     const { modulesJacdac: jacdac } = lecture.lireProgramme(projet);
     etat = 'execution';
+    clavier = null;
     moteur.neuf = false;
     moteur.worker.postMessage({ ...message, fichiers: projet, jacdac });
   }
@@ -388,6 +393,10 @@ export function creerSimulateur({
       case 'sortie':
         recus.push(message.texte);
         demanderImage();
+        break;
+      case 'clavier':
+        clavier = Object.freeze({ attend: message.attend });
+        publier();
         break;
       case 'son':
         son.jouer(memoire.lireNotes());
@@ -529,29 +538,40 @@ export function creerSimulateur({
       return commande;
     },
     // The line typed in the console: 'possible' (even while the one before runs), 'bloc',
-    // 'programme', 'occupee' or 'absente' (the engine is not loaded); null when the board cannot be there.
+    // 'entree' (it goes to what runs), 'programme', 'occupee' or 'absente' (the engine is not
+    // loaded); null when the board cannot be there.
     get saisie() {
       if (!memoire) return null;
       if (analyseur.etat.enCours) return 'occupee';
+      if (etat === 'execution' && clavier) return 'entree';
       if (etat === 'execution' && !commande) return 'programme';
       if (etat === 'absent') return 'absente';
       if (etat === 'chargement') return 'occupee';
       return commandes.proposition ? 'bloc' : 'possible';
+    },
+    // The program waits for a line (input()).
+    get attendReponse() {
+      return etat === 'execution' && Boolean(clavier?.attend);
     },
     get proposition() {
       return commandes.proposition;
     },
     // What was typed. false: refused, something runs.
     commander(texte, vue) {
+      if (etat === 'execution' && clavier) {
+        memoire.taper(`${nettoyer(texte)}\n`);
+        return true;
+      }
       if (etat !== 'pret' || analyseur.etat.enCours) return false;
       rangerTrace();
       commandes.envoyer(texte, vue);
       publier();
       return true;
     },
-    // Ctrl-C: stops the line that runs, or leaves the block.
+    // Ctrl-C: stops the line that runs, or the program that reads the keyboard, or leaves the
+    // block.
     interrompre() {
-      if (commande) arreterProgramme();
+      if (commande || (etat === 'execution' && clavier)) arreterProgramme();
       else if (commandes.proposition) {
         commandes.abandonner();
         publier();

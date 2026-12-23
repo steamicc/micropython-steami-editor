@@ -75,6 +75,8 @@ const RESP_ABSENTE = 255;
 // The 4 connections of a board, each with 12 updates of the largest size on
 // their way (puces/gatt.mjs), take less.
 export const TAILLE_LIENS = 32 * 1024;
+const TAILLE_CLAVIER = 4096;
+const TAILLE_FRAPPE = 1024; // of one message: a longer text makes several of them
 export const PLACES_NOTES = 256;
 
 const REVEIL = { reveil: true };
@@ -130,6 +132,10 @@ const ECHANGES = disposer({
   // --- The output -----------------------------------------------------------------------
   // Characters that the page has displayed (the counter wraps).
   affiches: mot('moteur', REVEIL),
+
+  // --- The keyboard ---------------------------------------------------------------------
+  // What is typed in the console for the program, in UTF-8.
+  clavier: messages(TAILLE_CLAVIER, REVEIL),
 
   // --- The end --------------------------------------------------------------------------
   // The page asks for a KeyboardInterrupt, as Ctrl-C does on the board.
@@ -294,6 +300,14 @@ export function creerMemoire({ horloge = horlogeCommune } = {}) {
     // The engine has made room for them.
     deposerTout() {
       e.liens.deposerTout();
+      e.clavier.deposerTout();
+    },
+    // What is typed for the program, as its sys.stdin gives it.
+    taper(texte) {
+      const saisi = new TextEncoder().encode(texte);
+      for (let i = 0; i < saisi.length; i += TAILLE_FRAPPE) {
+        e.clavier.deposer(saisi.slice(i, i + TAILLE_FRAPPE));
+      }
     },
 
     // nom: one of BOUTONS, or the button of a Jacdac module ('KeycapButton1',
@@ -493,6 +507,11 @@ export function coteMoteur(tampon) {
     // After messages(): the page has others that did not fit, to ask for (deposerTout()).
     // True once for each time that it keeps some.
     placeAttendue: () => e.liens.attendus(),
+
+    // What was typed since the last call: Uint8Array, one after the other. Then whether the
+    // page has more, to ask for (deposerTout()).
+    frappes: () => e.clavier.lireTout(),
+    frappesAttendues: () => e.clavier.attendus(),
 
     // The Jacdac modules of the program: keys of EMPLACEMENTS.
     jacdac(cles) {

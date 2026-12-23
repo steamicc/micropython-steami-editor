@@ -12,11 +12,12 @@ export function MessagesSimulateur({ simulateur, onReessayer, arret }) {
       </div>
     );
   }
-  const { etat, fin, probleme, arretPossible, enCommande } = simulateur;
+  const { etat, fin, probleme, arretPossible, enCommande, attendReponse } = simulateur;
   const echec = probleme?.cause === 'chargement';
   const enCours = etat === 'execution';
   // A line typed in the console says nothing here, as with the board.
   const message =
+    (attendReponse && TEXTES.simulateurAttend) ||
     (!enCommande &&
       ((enCours && TEXTES.simulateurEnCours) ||
         (arretPossible && TEXTES.simulateurChargement) ||
@@ -27,7 +28,9 @@ export function MessagesSimulateur({ simulateur, onReessayer, arret }) {
     <div className="messages-simulateur" aria-live="polite">
       {message && !echec && (
         // That a program runs is seen in the bar, and on the simulated board.
-        <p className={enCours ? 'sr-seul' : 'message-carte message-carte-etat'}>{message}</p>
+        <p className={enCours && !attendReponse ? 'sr-seul' : 'message-carte message-carte-etat'}>
+          {message}
+        </p>
       )}
       {echec && (
         <p className="message-carte message-carte-erreur message-carte-fermable">
