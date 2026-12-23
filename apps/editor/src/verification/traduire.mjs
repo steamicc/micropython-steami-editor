@@ -75,12 +75,19 @@ function sansGuillemet(texte, { de: debut, guillemet }) {
   return { cause: 'guillemet', detail: guillemet, de, a };
 }
 
+// lambda x=1: the default value of a parameter.
+function dansUnLambda(jetons, signe) {
+  const avant = jetons.slice(0, jetons.indexOf(signe)).filter((j) => j.dans === signe.dans);
+  const lambda = avant.findLastIndex((j) => j.texte === 'lambda');
+  return lambda >= 0 && avant.slice(lambda).every((j) => j.texte !== ':');
+}
+
 // if (x = 3): the bracket is closed, and is not the one of a call.
 function egalEntreParentheses(lecture, position) {
   const { jetons } = instructionAvant(lecture, position) ?? {};
   if (!CONDITIONS.test(jetons?.[0].texte)) return null;
   const signe = jetons.find((j) => {
-    if (j.texte !== '=' || !j.dans) return false;
+    if (j.texte !== '=' || !j.dans || dansUnLambda(jetons, j)) return false;
     const avant = jetons[jetons.indexOf(j.dans) - 1];
     return /^(if|elif|while|and|or|not|\()$/.test(avant?.texte);
   });
@@ -135,7 +142,11 @@ function trySeul(texte, lecture, de) {
   const { instructions } = lecture;
   const rang = instructions.findLastIndex((i) => i.jetons[0].de <= de && motDe(i) === 'try');
   if (rang < 0) return null;
-  if (rang === instructions.length - 1) return blocAttendu(texte, lecture, texte.length);
+  if (rang === instructions.length - 1) {
+    const bloc = blocAttendu(texte, lecture, texte.length);
+    // try: x = 1, its block is there.
+    if (bloc || !aDeuxPoints(instructions[rang])) return bloc;
+  }
   if (tryCoupe(lecture, rang)) return null;
   const [mot] = instructions[rang].jetons;
   return { cause: 'trySeul', detail: null, de: mot.de, a: mot.a };
