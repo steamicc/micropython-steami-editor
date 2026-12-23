@@ -125,6 +125,7 @@ test('another format or version, or wrong cards: nothing is written', async (t) 
   await assert.rejects(avec({ ...fausseApi(VERSION), format: 2 }), /format 2/);
   await assert.rejects(avec(fausseApi('v0.75.0')), /v0\.75\.0/);
   await assert.rejects(avec({ format: 1, version: VERSION }), /shape/);
+  await assert.rejects(avec({ ...fausseApi(VERSION), python: ['nouveau'] }), /NOMS_DE_PYTHON/);
   const casse = fausseApi(VERSION);
   casse.modules.steami.fonctions.tone = 'x';
   await assert.rejects(avec(casse), /shape/);

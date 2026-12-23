@@ -18,6 +18,7 @@ import { etatDe, existeSurLaCarte, nomsDuModule } from '../reference/nomsDeLaCar
 import { analyserTexte, membresSiens, resultatDe } from '../reference/portee.mjs';
 import { typePython } from '../reference/types.mjs';
 import { aLesMemesLettres, aUneLettre, seul } from '../reference/voisins.mjs';
+import { tourneAussiAilleurs } from './ailleurs.mjs';
 
 // top is one letter away from pop, and set from get: a short name with another letter is
 // another name; not RDE, which has the letters of RED.
@@ -40,9 +41,21 @@ function nomProche(nom, noms) {
   );
 }
 
+// Whether a name that is not in this module, or in this class, exists nowhere. A program that also
+// runs elsewhere may name what MicroPython, or Python, has there. analyses: those of the project.
+function aTousSesNoms(api, module, classe, analyses) {
+  if (etatDe(api, module, classe) !== 'complet') return false;
+  const deMicroPython = api.modules[module].source === 'micropython';
+  return !deMicroPython || !analyses.some(({ texte }) => tourneAussiAilleurs(texte));
+}
+
+// machine.DEEPSLEEP, of another board, is not machine.deepsleep misspelt.
+const estUneAutreConstante = (nom, proposition) =>
+  /^[A-Z][A-Z\d_]+$/.test(nom) && proposition?.toUpperCase() === nom && proposition !== nom;
+
 // { noms, complet }: the names after the dot, as the completion gives them; null when it does
-// not know. complet: there is no other one.
-function nomsApres(analyse, api, avant, prive) {
+// not know. complet: there is no other one; duModule: they are those of a module.
+function nomsApres(analyse, api, avant, prive, autres) {
   const valeur = resultatDe(analyse, api, avant);
   const { genre, module, classe = null } = valeur ?? {};
   if (!genre || genre === 'autre') return null;
@@ -60,13 +73,14 @@ function nomsApres(analyse, api, avant, prive) {
   if (prive) return null;
   const type = genre === 'donnee' ? typePython(api, valeur) : null;
   if (genre === 'donnee' ? !type : !module) return null;
-  const etat = type ? 'complet' : etatDe(api, module, classe);
   const noms =
     type || classe
       ? membres(api, type ? null : module, type ?? classe).map(({ nom }) => nom)
       : nomsDuModule(api, module);
   // A number, bytes: nobody has described them.
-  return noms.length > 0 ? { noms, complet: etat === 'complet' } : null;
+  if (noms.length === 0) return null;
+  const complet = !!type || aTousSesNoms(api, module, classe, [analyse, ...autres]);
+  return { noms, complet, duModule: !type && !classe };
 }
 
 // ---- A name that exists for something else is never reported: nobody can follow all that a
@@ -105,10 +119,11 @@ export function conseilDuMembre(analyse, api, { nom, de }, { sure = false, autre
   const noeud = noeudA(analyse, analyse.vers(de)).parent;
   if (noeud?.name !== 'MemberExpression') return null;
   const avant = noeud.firstChild;
-  const connus = nomsApres(analyse, api, avant, nom.startsWith('_'));
+  const connus = nomsApres(analyse, api, avant, nom.startsWith('_'), autres);
   const proposition = nomProche(nom, connus?.noms ?? []);
   if (!sure) {
     if (!connus || connus.noms.includes(nom) || (!proposition && !connus.complet)) return null;
+    if (connus.duModule && !connus.complet && estUneAutreConstante(nom, proposition)) return null;
     if (existeSurLaCarte(api, nom) || existeDansLeProjet([analyse, ...autres], nom)) return null;
   }
   const ecrit = analyse.lire(avant);
@@ -120,10 +135,11 @@ export function conseilDeLImport(analyse, api, { nom, de }, { autres = [] } = {}
   if (noeud?.name !== 'ImportStatement') return null;
   const [, module] = /^from\s+([\w.]+)\s+import\b/.exec(analyse.lire(noeud)) ?? [];
   if (!module || nom.startsWith('_')) return null;
-  const etat = etatDe(api, module);
   const connus = nomsDuModule(api, module);
   const proposition = nomProche(nom, connus);
-  if (connus.includes(nom) || (!proposition && etat !== 'complet')) return null;
+  if (connus.includes(nom)) return null;
+  const sur = proposition && !estUneAutreConstante(nom, proposition);
+  if (!sur && !aTousSesNoms(api, module, null, [analyse, ...autres])) return null;
   if (existeDansLeProjet([analyse, ...autres], nom)) return null;
   return { aide: 'importe', objet: module, proposition };
 }

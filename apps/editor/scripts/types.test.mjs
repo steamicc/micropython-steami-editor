@@ -58,6 +58,10 @@ test('a module whose names are all known has these names only', () => {
   assert.doesNotMatch(texte, /^(class I2S|IDLE:|def freq)\b/m);
   assert.match(texte, /^class Pin\b/m);
   assert.match(texte, /^def reset\(/m);
+  // freq() goes with its decorators.
+  const surcharges = (t) => t.match(/^@overload$/gm)?.length ?? 0;
+  const deFreq = micropython[chemin].match(/^def freq\b/gm).length;
+  assert.ok(deFreq > 1 && surcharges(micropython[chemin]) - surcharges(texte) >= deFreq);
   // Without a type.
   assert.match(texte, /^truc: Any$/m);
   // What the types use among themselves.

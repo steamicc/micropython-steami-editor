@@ -16,11 +16,6 @@
         "raison": "a base class whose methods come from another package"
       },
       {
-        "fichiers": "^micropython/usb/usb-device/usb/device/core\\.py$",
-        "noms": ["USBDevice"],
-        "raison": "names that the board does not have"
-      },
-      {
         "fichiers": "^unix-ffi/_markupbase/",
         "raison": "a base class whose methods come from another package"
       },

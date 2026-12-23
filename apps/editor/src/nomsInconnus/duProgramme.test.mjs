@@ -170,6 +170,8 @@ for (const [texte, attendu] of [
     'Nom inconnu dans steami : Robot. Effacer ce nom et le retaper montre ce qui existe.',
   ],
   ['from time import slep\n', 'Nom inconnu dans time : slep. Peut-être sleep ?'],
+  // A name without a description is proposed too.
+  ['from machine import mme8\n', 'Nom inconnu dans machine : mme8. Peut-être mem8 ?'],
   [
     'from time import monotonic\n',
     'Nom inconnu dans time : monotonic. Effacer ce nom et le retaper montre ce qui existe.',
@@ -303,6 +305,30 @@ for (const [texte, autres] of [
   ['from machine import mem8, Pin\n'],
   ['try:\n    from time import monotonic\nexcept ImportError:\n    pass\n'],
   ['import time\nhasattr(time, "monotonic") and time.monotonic()\n'],
+  // The program also runs on a computer, or on another board: nothing tells which place is for it.
+  ['try:\n    from utime import ticks_ms\nexcept ImportError:\n    from time import monotonic\n'],
+  [
+    'import time\ntry:\n    t = time.ticks_ms()\nexcept AttributeError:\n    t = time.monotonic()\n',
+  ],
+  ['import time\ntry:\n    t = time.ticks_ms()\nexcept:\n    t = time.monotonic()\n'],
+  [
+    'import time\ntry:\n    t = time.ticks_ms()\nexcept (OSError,\n        AttributeError):\n    t = time.monotonic()\n',
+  ],
+  [
+    'try:\n    import utime\nexcept ImportError:\n    import time\ndef ms():\n    return time.perf_counter()\n',
+  ],
+  ['import os, machine\nif os.uname().sysname == "esp32":\n    machine.TouchPad(4)\n'],
+  ['import os, machine\nif os.uname().sysname == "esp8266":\n    print(machine.FREQ)\n'],
+  ['import os\nif os.uname().sysname == "esp8266":\n    from machine import FREQ\n'],
+  ['import time, sys as s\nif s.implementation.name != "micropython":\n    time.monotonic()\n'],
+  ['import os, time\nif os.name == "nt":\n    time.monotonic()\n'],
+  [
+    'import time\ndef f():\n    return time.monotonic()\ntry:\n    f()\nexcept AttributeError:\n    pass\n',
+  ],
+  [
+    'import time\nfrom lieu import PC\nif PC:\n    time.monotonic()\n',
+    { 'lieu.py': 'import os\nPC = os.uname().sysname == "Linux"\n' },
+  ],
   // It asks what a module has: its names may be right elsewhere.
   [
     'import time\nif hasattr(time, "time_ns"):\n    t = time.time_ns()\nelse:\n    t = time.time_ms()\n',
@@ -359,6 +385,28 @@ test('a program that asks what a module has: the others are still checked', asyn
     assert.deepEqual(
       (await lire(texte)).map(({ nom, proposition }) => [nom, proposition]),
       [attendu],
+      texte,
+    );
+});
+
+test('a program that also runs elsewhere: a misspelt name is still reported', async () => {
+  const ailleurs = 'import time\ntry:\n    import neopixel\nexcept ImportError:\n    pass\n';
+  assert.deepEqual((await lire(`${ailleurs}time.slep(1)\n`)).map(message), [
+    'Nom inconnu après time : slep. Peut-être sleep ?',
+  ]);
+  // Our library is on this board only: nothing changes for it.
+  const [trouve] = await lire(`${ailleurs}from steami import Robot\n`);
+  assert.equal(trouve.nom, 'Robot');
+});
+
+test('other errors, and a comment, say nothing of another board', async () => {
+  for (const texte of [
+    'import time\ntry:\n    x = 1\nexcept OSError:\n    pass\ntime.monotonic()\n',
+    'import time\n# except ImportError, sys.platform\ntime.monotonic()\n',
+  ])
+    assert.deepEqual(
+      (await lire(texte)).map(({ nom }) => nom),
+      ['monotonic'],
       texte,
     );
 });
