@@ -2,9 +2,10 @@
 // To count those that a checker sees (controler-verificateur.mjs). Pure.
 //
 // glisserFautes(projets, api, { graine, parFichier }) -> [{ fichier, contenu, fichiers, nom,
-//   mis }]. projets: [{ fichiers: [{ nom, contenu }] }]; api: completerApi(). Always the same
+//   mis, de }]. projets: [{ fichiers: [{ nom, contenu }] }]; api: completerApi(). Always the same
 //   ones for a seed. fichier: the name of the file; contenu: its text, with the mistake;
-//   fichiers: those of the project, with it; nom, mis: the name, and what is written instead.
+//   fichiers: those of the project, with it; nom, mis: the name, and what is written instead;
+//   de: where.
 import { apiDuProjet } from '../src/reference/fichiers.mjs';
 import { analyserTexte, resultatDe } from '../src/reference/portee.mjs';
 
@@ -60,7 +61,7 @@ export function glisserFautes(projets, api, { graine = 11, parFichier = 6 } = {}
         const autres = fichiers.map((f) =>
           f.nom === fichier ? { nom: fichier, contenu: abime } : f,
         );
-        fautes.push({ fichier, contenu: abime, fichiers: autres, nom, mis });
+        fautes.push({ fichier, contenu: abime, fichiers: autres, nom, mis, de });
       }
     }
   }
