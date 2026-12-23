@@ -63,6 +63,13 @@ export const CAS = [
   ['if x:\n# rien\n‹print›(1)\n', 'blocVide', null],
   ['try‹:›\n', 'blocVideFin', null],
   ['‹try›:\n    x = 1\n', 'trySeul', null],
+  // Its block on its line, and nothing below.
+  ['‹try›: x = 1\n', 'trySeul', null],
+  ['‹try›: x = 1', 'trySeul', null],
+  ['def f():\n    ‹try›: x = 1  # essai\n', 'trySeul', null],
+  // The = of a lambda gives a default value; the one after it compares.
+  ['if (lambda x=1: x) ‹=› 2:\n    pass\n', 'egal', null],
+  ['if ((lambda x=1: x) ‹=› y):\n    pass\n', 'egal', null],
   ['def f():\n    ‹try›:\n        x\nexcept OSError:\n    y\n', 'trySeul', null],
   ['if x:\n    a = 1\n‹  ›else:\n    a = 2\n', 'decalageInconnu', null],
   ['‹except› OSError as e:\n    pass\n', 'orphelin', 'except'],
