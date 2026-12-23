@@ -234,15 +234,15 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
     ? {
         simulee: true,
         traceback: simulateur.traceback,
-        traceConsole: null,
+        traceConsole: simulateur.traceConsole,
         lancement: simulateur.lancement,
-        enErreur: simulateur.fin === 'erreur',
+        enErreur: simulateur.fin === 'erreur' || Boolean(simulateur.traceConsole),
         enCours: simulateur.etat === 'execution',
         generation: simulation.generation,
         sortie: simulation.sortie,
         courbes: simulation.courbes,
         onEffacer: simulateur.effacer,
-        saisie: null,
+        saisie: simulateur.saisie && simulation.saisie,
       }
     : {
         simulee: false,
@@ -799,7 +799,9 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
   );
   // Where the example shown runs; in mirror, the board first.
   const exempleSimule =
-    simulateur.etat === 'execution' && simulateur.lancement?.projet === exempleVu?.id;
+    simulateur.etat === 'execution' &&
+    !simulateur.enCommande &&
+    simulateur.lancement?.projet === exempleVu?.id;
   const exempleSurCarte = programme && etatSession.lancement?.projet === exempleVu?.id;
   const exempleTourne =
     exempleVu &&

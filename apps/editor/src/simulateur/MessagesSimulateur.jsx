@@ -12,13 +12,15 @@ export function MessagesSimulateur({ simulateur, onReessayer, arret }) {
       </div>
     );
   }
-  const { etat, fin, probleme, arretPossible } = simulateur;
+  const { etat, fin, probleme, arretPossible, enCommande } = simulateur;
   const echec = probleme?.cause === 'chargement';
   const enCours = etat === 'execution';
+  // A line typed in the console says nothing here, as with the board.
   const message =
-    (enCours && TEXTES.simulateurEnCours) ||
-    (arretPossible && TEXTES.simulateurChargement) ||
-    (fin && TEXTES.simulateurFins[fin]) ||
+    (!enCommande &&
+      ((enCours && TEXTES.simulateurEnCours) ||
+        (arretPossible && TEXTES.simulateurChargement) ||
+        (fin && TEXTES.simulateurFins[fin]))) ||
     null;
   return (
     // Always there: a live region added with its text is not announced.

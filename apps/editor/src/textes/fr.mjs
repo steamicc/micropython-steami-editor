@@ -448,7 +448,8 @@ export const TEXTES = {
   consoleVide: (bouton) =>
     `La sortie du programme s’affiche ici. Cliquer sur « ${bouton} » pour le lancer.`,
   saisieEtiquette: 'Commande Python pour la carte',
-  // In place of the line, for the output of the simulator.
+  saisieEtiquetteSimulateur: 'Commande Python pour la carte simulée',
+  // In place of the line, when this page has no simulator.
   saisieCarteSeule: 'Seulement sur la carte',
   // Keys: what the line waits for.
   saisieAide: {
@@ -457,6 +458,10 @@ export const TEXTES = {
     carte: 'Connecter la carte pour saisir une commande',
     programme: 'Saisie possible une fois le programme arrêté',
     occupee: 'Échange en cours avec la carte…',
+  },
+  saisieAideSimulateur: {
+    occupee: 'La carte simulée se prépare…',
+    absente: 'Lancer un programme pour démarrer la carte simulée',
   },
   saisieRefusReponse:
     'La commande en cours n’est pas terminée : la carte n’accepte qu’une ligne sans accent ni caractère spécial. Modifier la ligne, ou attendre la fin de la commande.',
@@ -469,6 +474,7 @@ export const TEXTES = {
   saisieInterrompue: '(Commande interrompue : la carte a été déconnectée.)',
   saisieCtrlC: 'Interrompre la commande en cours',
   saisieCtrlD: 'Redémarrer la carte et lancer son programme main.py',
+  saisieCtrlDSimulateur: 'Redémarrer la carte simulée et relancer le dernier programme',
   consoleEnPause: 'affichage en pause : revenir en bas pour suivre la sortie',
   panneauBasOnglets: 'Panneau du bas',
   panneauBasAgrandir: 'Agrandir le panneau du bas',

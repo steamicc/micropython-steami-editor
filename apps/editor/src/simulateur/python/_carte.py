@@ -33,11 +33,19 @@ _MODULES = (
 # Number of an interrupt line (0 to 15) or of a timer -> function that runs its callback.
 rappels = {}
 
+# What steami_sim.suivant() gives when the page asks to stop, as Ctrl-C on the board.
+_INTERRUPTION = -2
+
+# The variables of the program, then of the lines typed in the console.
+_globaux = {"__name__": "__main__"}
+
 
 def synchroniser():
     """Run the callbacks of what has happened up to now."""
     while True:
         numero = _suivant()
+        if numero == _INTERRUPTION:
+            raise KeyboardInterrupt
         if numero < 0:
             return
         try:
@@ -204,8 +212,8 @@ def _laisser_place(projet):
     builtins.__import__ = importer_selon
 
 
-def lancer():
-    """Run main.py, in the current folder."""
+def ouvrir():
+    """The files of the project, in the current folder, are those of the board."""
     import os
 
     # The modules and the packages; not the files of data.
@@ -214,10 +222,28 @@ def lancer():
     _laisser_place(projet)
     # "" is the current folder, as on the board: a traceback names "robot.py".
     sys.path[:] = ["", ".frozen", "/projet", "/lib"]
+
+
+def lancer():
+    """Run main.py, in the current folder."""
     try:
         with open("main.py") as fichier:
             source = fichier.read()
-        exec(compile(source, "main.py", "exec"), {"__name__": "__main__"})
+    except OSError as erreur:
+        sys.print_exception(erreur)
+        steami_sim.echouer()
+        return
+    _executer(source, "main.py", "exec")
+
+
+def commander(source, mode):
+    """Run what was typed in the console."""
+    _executer(source, "<stdin>", mode)
+
+
+def _executer(source, nom, mode):
+    try:
+        exec(compile(source, nom, mode), _globaux)
     except SystemExit:
         pass
     except BaseException as erreur:

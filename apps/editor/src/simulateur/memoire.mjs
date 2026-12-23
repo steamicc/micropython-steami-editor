@@ -130,6 +130,10 @@ const ECHANGES = disposer({
   // --- The output -----------------------------------------------------------------------
   // Characters that the page has displayed (the counter wraps).
   affiches: mot('moteur', REVEIL),
+
+  // --- The end --------------------------------------------------------------------------
+  // The page asks for a KeyboardInterrupt, as Ctrl-C does on the board.
+  interruption: mot('moteur', REVEIL),
 });
 
 // The distance of another board until the pupil sets it (m).
@@ -182,6 +186,7 @@ export function creerMemoire({ horloge = horlogeCommune } = {}) {
 
   const nouveau = () => ECHANGES.ouvrir(new SharedArrayBuffer(ECHANGES.taille), { page: true });
   let e = nouveau(); // the exchanges, seen by the page
+  let suivante = null; // those of an engine that is being prepared
   // Not as the page: the engine has nothing to wake up for yet.
   const depart = ECHANGES.ouvrir(e.$tampon);
   for (const nom of CAPTEURS) ecrireReglage(depart, nom, DEFAUTS[nom]);
@@ -220,12 +225,23 @@ export function creerMemoire({ horloge = horlogeCommune } = {}) {
     // creerStockage() of stockage.mjs: its tampon goes to the worker too.
     stockage,
 
-    // A new buffer for the next engine, that the former one cannot write to: ECHANGES says what
-    // it finds there.
+    // The buffer of the next engine, loaded while this one is still used: nothing of the page
+    // goes there before renouveler().
+    preparerSuivante() {
+      suivante = nouveau();
+      return suivante.$tampon;
+    },
+    // Another buffer for the next engine, that the former one cannot write to: that of
+    // preparerSuivante(), or a new one. ECHANGES says what it finds there.
     renouveler() {
       const avant = e;
-      e = nouveau();
+      e = suivante ?? nouveau();
+      suivante = null;
       e.$reprendre(avant);
+    },
+    // Ctrl-C: the program gets a KeyboardInterrupt when it next looks at the board or waits.
+    interrompre() {
+      e.interruption.ecrire(1);
     },
 
     // The address of the board, 6 bytes, for the whole session.
@@ -433,6 +449,9 @@ export function coteMoteur(tampon) {
     },
 
     reglage: (capteur) => lireReglage(e, capteur),
+
+    // Whether the page has asked for a KeyboardInterrupt since the last call.
+    interrompu: () => e.interruption.echanger(0) === 1,
 
     // The address of the board, 6 bytes.
     adresse: () => e.adresse.vue.slice(),

@@ -3,6 +3,7 @@
 // only wires it to React.
 import { useSyncExternalStore } from 'react';
 import { creerJournal } from '../carte/journal.mjs';
+import { useLigne } from '../carte/useLigne.js';
 import { creerCourbes } from '../courbes/donnees.mjs';
 import { creerGardees } from './extensions/gardees.mjs';
 import { creerSimulateur } from './simulateur.mjs';
@@ -45,12 +46,18 @@ function obtenir(isolation) {
   return simulateur;
 }
 
-// Gives { simulateur, sortie, generation, courbes }. simulateur: the controller itself
+// Gives { simulateur, sortie, generation, courbes, saisie }. simulateur: the controller itself
 // (simulateur.mjs), always the same object, whose changes render the component again; its
-// image and its LED are to look at once a frame. sortie, generation: for the console.
+// image and its LED are to look at once a frame. sortie, generation, saisie: for the console.
 export function useSimulateur(isolation) {
   const controleur = obtenir(isolation);
   useSyncExternalStore(controleur.abonner, () => controleur.version);
   const sortie = useSyncExternalStore(journal.abonner, () => journal.texte);
-  return { simulateur: controleur, sortie, generation: journal.generation, courbes };
+  const ligne = useLigne(controleur.proposition, controleur.commander);
+  const saisie = {
+    ...{ etat: controleur.saisie, simulee: true, ...ligne },
+    onCtrlC: controleur.interrompre,
+    onCtrlD: controleur.redemarrer,
+  };
+  return { simulateur: controleur, sortie, generation: journal.generation, courbes, saisie };
 }

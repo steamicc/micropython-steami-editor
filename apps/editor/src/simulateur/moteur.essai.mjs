@@ -658,7 +658,7 @@ test('files that cannot be written end the program with a message', async () => 
   assert.equal(fin, 'erreur');
   assert.equal(texte, `${TEXTES.simulateurArrete(TEXTES.simulateurFichierRefuse('a/b.py'))}\n`);
   const banc = await lancerDansWorker(projet);
-  assert.deepEqual(await banc.attendreFin(), { type: 'fin', raison: 'erreur' });
+  assert.deepEqual(await banc.attendreFin(), { type: 'fin', raison: 'erreur', perdu: true });
   await banc.arreter();
 });
 
@@ -746,10 +746,10 @@ test('a program that prints without pause sends few messages, and stops at once'
 
 test('the worker says the end of a program, and why', async () => {
   const normale = await lancerDansWorker("print('ok')");
-  assert.deepEqual(await normale.attendreFin(), { type: 'fin', raison: 'normale' });
+  assert.deepEqual(await normale.attendreFin(), { type: 'fin', raison: 'normale', perdu: false });
   assert.equal(normale.texte, 'ok\n');
   const erreur = await lancerDansWorker('1/0');
-  assert.deepEqual(await erreur.attendreFin(), { type: 'fin', raison: 'erreur' });
+  assert.deepEqual(await erreur.attendreFin(), { type: 'fin', raison: 'erreur', perdu: false });
   await Promise.all([normale.arreter(), erreur.arreter()]);
 });
 
