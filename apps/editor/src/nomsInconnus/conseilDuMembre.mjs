@@ -14,7 +14,7 @@
 import { cacheDesNoms } from '../reference/cacheDesNoms.mjs';
 import { meresDe } from '../reference/classes.mjs';
 import { membres } from '../reference/modele.mjs';
-import { etatDe, existeSurLaCarte } from '../reference/nomsDeLaCarte.mjs';
+import { etatDe, existeSurLaCarte, nomsDuModule } from '../reference/nomsDeLaCarte.mjs';
 import { analyserTexte, membresSiens, resultatDe } from '../reference/portee.mjs';
 import { typePython } from '../reference/types.mjs';
 import { aLesMemesLettres, aUneLettre, seul } from '../reference/voisins.mjs';
@@ -61,7 +61,10 @@ function nomsApres(analyse, api, avant, prive) {
   const type = genre === 'donnee' ? typePython(api, valeur) : null;
   if (genre === 'donnee' ? !type : !module) return null;
   const etat = type ? 'complet' : etatDe(api, module, classe);
-  const noms = membres(api, type ? null : module, type ?? classe).map(({ nom }) => nom);
+  const noms =
+    type || classe
+      ? membres(api, type ? null : module, type ?? classe).map(({ nom }) => nom)
+      : nomsDuModule(api, module);
   // A number, bytes: nobody has described them.
   return noms.length > 0 ? { noms, complet: etat === 'complet' } : null;
 }
@@ -118,7 +121,7 @@ export function conseilDeLImport(analyse, api, { nom, de }, { autres = [] } = {}
   const [, module] = /^from\s+([\w.]+)\s+import\b/.exec(analyse.lire(noeud)) ?? [];
   if (!module || nom.startsWith('_')) return null;
   const etat = etatDe(api, module);
-  const connus = membres(api, module, null).map((m) => m.nom);
+  const connus = nomsDuModule(api, module);
   const proposition = nomProche(nom, connus);
   if (connus.includes(nom) || (!proposition && etat !== 'complet')) return null;
   if (existeDansLeProjet([analyse, ...autres], nom)) return null;

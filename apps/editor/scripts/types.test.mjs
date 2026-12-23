@@ -49,6 +49,26 @@ test('the modules of MicroPython keep their types', () => {
   assert.doesNotMatch(types['/typeshed/stdlib/bluetooth.pyi'], /class BLE/);
 });
 
+test('a module whose names are all known has these names only', () => {
+  const machine = { source: 'micropython', classes: {}, noms: ['Pin', 'mem8', 'reset', 'truc'] };
+  const chemin = '/typeshed/stdlib/machine.pyi';
+  const complets = typesDe(micropython, { modules: { machine } });
+  const texte = complets[chemin];
+  assert.match(micropython[chemin], /^class I2S\b[^]*^IDLE: |^IDLE: [^]*^class I2S\b/m);
+  assert.doesNotMatch(texte, /^(class I2S|IDLE:|def freq)\b/m);
+  assert.match(texte, /^class Pin\b/m);
+  assert.match(texte, /^def reset\(/m);
+  // Without a type.
+  assert.match(texte, /^truc: Any$/m);
+  // What the types use among themselves.
+  assert.match(texte, /^_PinLike: TypeAlias/m);
+  assert.match(texte, /^ID_T: TypeAlias/m);
+  // Nothing is left of what was taken away.
+  assert.doesNotMatch(texte, /^@.*\n(?!@|async def|def|class)/m);
+  const autres = Object.keys(complets).filter((c) => complets[c] !== micropython[c]);
+  assert.ok(!autres.includes('/typeshed/stdlib/time.pyi'));
+});
+
 test('the types are those of any checker', () => {
   for (const [chemin, texte] of Object.entries(types)) {
     assert.match(chemin, /\.pyi$|\/VERSIONS$/);

@@ -11,6 +11,8 @@
 //   'complet': all its names, another one does not exist; 'partiel': some may be missing;
 //   'present': it is there, or may be, and
 //   the checker takes any name in it, though some may be described. When in doubt, 'present'.
+// nomsDuModule(api, module) -> [name]: those described, and those that the firmware has without a
+//   description (noms, in api.json), once each.
 // moduleExiste(api, module) -> boolean, also without a description.
 // existeSurLaCarte(api, nom) -> boolean: something has this name, whatever it is.
 import { membres } from './modele.mjs';
@@ -20,24 +22,27 @@ const mots = (texte) => texte.trim().split(/\s+/);
 
 // ---- Python.
 
-// The table of py/modbuiltins.c, with the options of the board, and the names that every
-// module or object has.
-export const NOMS_DE_PYTHON = new Set(
-  mots(`
+// The names that every module or object has.
+export const DE_CHAQUE_OBJET = mots('__file__ __class__ __dict__ __template__ __repr__');
+// And the table of py/modbuiltins.c, with the options of the board: the build checks it against
+// the firmware (controlerPython, scripts/controle-reference.mjs).
+export const NOMS_DE_PYTHON = new Set([
+  ...DE_CHAQUE_OBJET,
+  ...mots(`
 ArithmeticError AssertionError AttributeError BaseException EOFError Ellipsis
 Exception GeneratorExit ImportError IndentationError IndexError KeyError
 KeyboardInterrupt LookupError MemoryError NameError NotImplemented
 NotImplementedError OSError OverflowError RuntimeError StopAsyncIteration
-StopIteration SyntaxError SystemExit TypeError UnicodeError ValueError
+StopIteration SyntaxError SystemExit TypeError UnicodeError ValueError ViperTypeError
 ZeroDivisionError abs all any bin bool bytearray bytes callable chr classmethod
 compile complex delattr dict dir divmod enumerate eval exec execfile filter float
 frozenset getattr globals hasattr hash help hex id input int isinstance issubclass
 iter len list locals map max memoryview min next object oct open ord pow print
 property range repr reversed round set setattr slice sorted staticmethod str sum
 super tuple type zip
-__name__ __file__ __class__ __dict__ __import__ __build_class__ __repl_print__ __template__ __repr__
+__name__ __import__ __build_class__ __repl_print__
 `),
-);
+]);
 
 const vers = (autre, noms) => Object.fromEntries(mots(noms).map((nom) => [nom, autre]));
 const D_UN_ORDINATEUR = {
@@ -88,12 +93,20 @@ const NON_DECRITS = 'array binascii collections errno framebuf io json micropyth
 const racineDe = (module) => module.split('.')[0];
 
 export function etatDe(api, module, classe = null) {
-  const source = api.modules[module]?.source;
+  const { source, noms } = api.modules[module] ?? {};
   if (source === 'projet') return 'complet';
   if (source === undefined || SANS_LISTE.includes(racineDe(module))) return 'present';
-  if (source === 'micropython') return 'partiel';
+  // Its classes may have more than what is described.
+  if (source === 'micropython') return noms && !classe ? 'complet' : 'partiel';
   return module === COMPLET && !CLASSES_SANS_LISTE.includes(classe) ? 'complet' : 'present';
 }
+
+export const nomsDuModule = (api, module) => [
+  ...new Set([
+    ...membres(api, module, null).map(({ nom }) => nom),
+    ...(api.modules[module]?.noms ?? []),
+  ]),
+];
 
 export const moduleExiste = (api, module) =>
   Object.hasOwn(api.modules, module) || mots(NON_DECRITS).includes(module);
@@ -120,7 +133,7 @@ export function existeSurLaCarte(api, nom) {
     const ajouter = (liste) => liste.forEach((m) => noms.add(m.nom));
     for (const type of Object.keys(PYTHON)) ajouter(membres(api, null, type));
     for (const [module, { classes = {}, instances }] of Object.entries(api.modules)) {
-      ajouter(membres(api, module, null));
+      nomsDuModule(api, module).forEach((nom) => noms.add(nom));
       for (const c of [...Object.keys(classes), ...Object.keys(instances ?? {})])
         ajouter(membres(api, module, c));
     }

@@ -21,7 +21,7 @@ import { FICHES, PHRASES_COMMUNES } from '../src/reference/phrases.mjs';
 import { MODULES } from '../src/reference/python.mjs';
 import { PHRASES } from '../src/reference/types.mjs';
 import { sommesDeLaRelease, urlFichier } from './bibliotheques.mjs';
-import { controlerReference, controlerTypes } from './controle-reference.mjs';
+import { controlerPython, controlerReference, controlerTypes } from './controle-reference.mjs';
 import { URL_WIKI, verifierPages } from './pages-exemples.mjs';
 import {
   empreinte,
@@ -81,6 +81,12 @@ function controler(donnees) {
   if (faux.length > 0) {
     throw new Error(
       `src/reference/types.mjs or python.mjs does not fit the API:\n${faux.join('\n')}`,
+    );
+  }
+  const noms = controlerPython(donnees.api);
+  if (noms.length > 0) {
+    throw new Error(
+      `src/reference/nomsDeLaCarte.mjs, NOMS_DE_PYTHON does not fit the API:\n${noms.join('\n')}`,
     );
   }
 }

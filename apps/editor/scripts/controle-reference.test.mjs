@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { fausseApi, fausseApiTypee } from '../src/reference/fausseApi.mjs';
 import { PHRASES } from '../src/reference/types.mjs';
-import { controlerReference, controlerTypes } from './controle-reference.mjs';
+import { DE_CHAQUE_OBJET, NOMS_DE_PYTHON } from '../src/reference/nomsDeLaCarte.mjs';
+import { controlerPython, controlerReference, controlerTypes } from './controle-reference.mjs';
 
 const PAGE = 'https://wiki.steami.cc/docs/software/micropython/capteurs/distance';
 
@@ -222,4 +223,13 @@ test('what we add to the types of the API exists in it', () => {
   assert.deepEqual(types({ resultats: { random: { randint: 'int' } } }), []);
   refuse(types({ resultats: { random: { des: 'int' } } }), /random\.des does not exist/);
   refuse(types({ resultats: { maths: { pi: 'float' } } }), /maths\.pi/);
+});
+
+test('the names of Python are those of the firmware', () => {
+  const python = [...NOMS_DE_PYTHON].filter((nom) => !DE_CHAQUE_OBJET.includes(nom));
+  assert.deepEqual(controlerPython({ python }), []);
+  refuse(controlerPython({ python: [...python, 'nouveau'] }), /nouveau.*missing/);
+  refuse(controlerPython({ python: python.slice(1) }), new RegExp(`${python[0]}.*firmware`));
+  // A file made before them.
+  assert.deepEqual(controlerPython(fausseApi()), []);
 });

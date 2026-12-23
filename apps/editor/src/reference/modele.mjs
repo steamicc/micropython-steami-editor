@@ -96,7 +96,9 @@ const moduleValide = (m) =>
   estTable(m.classes, (c) => classeValide(c) && sontParametres(c.init)) &&
   estTable(m.instances, classeValide) &&
   estTable(m.fonctions, sontParametres) &&
-  estListe(m.constantes, estTexte);
+  estListe(m.constantes, estTexte) &&
+  // Optional: all the names of a module of MicroPython.
+  estListe(m.noms ?? [], estTexte);
 
 export const apiValide = (donnees) =>
   donnees?.format === FORMAT_API &&

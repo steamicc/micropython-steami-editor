@@ -12,24 +12,29 @@ import { traduire } from '../verification/traduire.mjs';
 import { creerNomsInconnus } from './nomsInconnus.mjs';
 
 const petite = fausseApi();
-const banc = ouvrirBanc({ api: petite });
-after(() => banc.arreter());
-
-const deMicroPython = (fonctions) => ({
+// noms: all those of the module, as the firmware gives them.
+const deMicroPython = (fonctions, noms) => ({
   source: 'micropython',
   classes: {},
   instances: {},
   fonctions,
   constantes: [],
+  noms: [...Object.keys(fonctions), ...noms.split(' ')],
 });
 const lue = {
   ...petite,
   modules: {
     ...petite.modules,
-    time: deMicroPython({ sleep: [['seconds', null]], time_ns: [] }),
-    machine: deMicroPython({ reset: [] }),
+    time: deMicroPython(
+      { sleep: [['seconds', null]], time_ns: [] },
+      'localtime strftime ticks_ms ticks_us',
+    ),
+    machine: deMicroPython({ reset: [] }, 'Pin I2C freq mem8 mem32'),
+    random: { ...petite.modules.random, noms: ['randint'] },
   },
 };
+const banc = ouvrirBanc({ api: lue });
+after(() => banc.arreter());
 const api = completerApi(lue);
 const { duProgramme } = creerNomsInconnus(lue);
 
@@ -56,6 +61,18 @@ const CAS = [
   ['x = "a"\nprint(x.uper())\n', ['uper', 'x', 'upper']],
   ['t = [1]\nt.ajouter(2)\n', ['ajouter', 't', null]],
   ['print("a,b".splitt(","))\n', ['splitt', null, 'split']],
+  // All the names of these modules are known.
+  ['import time\ntime.monotonic()\n', ['monotonic', 'time', null]],
+  ['import utime\nutime.monotonic()\n', ['monotonic', 'utime', null]],
+  ['import time as t\nt.perf_counter()\n', ['perf_counter', 't', null]],
+  ['import machine\nmachine.Trucmuche(1)\n', ['Trucmuche', 'machine', null]],
+  ['import machine\nmachine.Pinn(1)\n', ['Pinn', 'machine', 'Pin']],
+  ['import machine\nmachine.I2S(1)\n', ['I2S', 'machine', null]],
+  // Those that no signature describes, those of a class, and those of something else.
+  ['import machine\nprint(machine.mem8[0])\n', null],
+  ['import time\nprint(time.strftime("%H", time.localtime()))\n', null],
+  ['import machine\nmachine.Pin(1).truc()\n', null],
+  ['import random\nrandom.sleep(1)\n', null],
   // Not sure: nothing.
   ['import machine\nmachine.mem32[0] = 1\n', null],
   ['def f(led):\n    led.onn()\n', null],
@@ -153,6 +170,10 @@ for (const [texte, attendu] of [
     'Nom inconnu dans steami : Robot. Effacer ce nom et le retaper montre ce qui existe.',
   ],
   ['from time import slep\n', 'Nom inconnu dans time : slep. Peut-être sleep ?'],
+  [
+    'from time import monotonic\n',
+    'Nom inconnu dans time : monotonic. Effacer ce nom et le retaper montre ce qui existe.',
+  ],
   [
     'class A:\n    def f(self):\n        self.compteru = 1\n        print(self.compteur)\n',
     'Nom inconnu après self : compteur. Peut-être compteru ?',
@@ -277,11 +298,11 @@ for (const [texte, autres] of [
   ],
   ['import time\nd = time.ticks_us()\nd.to_bytes(4, "big")\n'],
   ['x = b"{}".format(3)\n'],
-  // The description of a module of MicroPython leaves names out.
-  ['import time\nprint(time.strftime("%H", time.localtime()))\n'],
+  // The names that a computer has are asked for on a computer only.
   ['import sys, time\nif sys.implementation.name != "micropython":\n    time.perf_counter()\n'],
-  ['from time import monotonic\n'],
-  ['import machine\nmachine.Trucmuche(1)\n'],
+  ['from machine import mem8, Pin\n'],
+  ['try:\n    from time import monotonic\nexcept ImportError:\n    pass\n'],
+  ['import time\nhasattr(time, "monotonic") and time.monotonic()\n'],
   // It asks what a module has: its names may be right elsewhere.
   [
     'import time\nif hasattr(time, "time_ns"):\n    t = time.time_ns()\nelse:\n    t = time.time_ms()\n',

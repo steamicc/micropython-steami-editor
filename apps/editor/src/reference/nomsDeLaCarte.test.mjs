@@ -11,6 +11,7 @@ import {
   existeDansPython,
   existeSurLaCarte,
   moduleExiste,
+  nomsDuModule,
 } from './nomsDeLaCarte.mjs';
 
 const petite = fausseApi();
@@ -24,7 +25,20 @@ const api = completerApi({
       classes: { ...petite.modules.steami.classes, Vector: vecteur },
     },
     bme280: { source: 'lib', classes: {}, fonctions: {}, constantes: [] },
-    time: { source: 'micropython', classes: {}, fonctions: { sleep: [] }, constantes: [] },
+    time: {
+      source: 'micropython',
+      classes: {},
+      fonctions: { sleep: [] },
+      constantes: [],
+      noms: ['sleep', 'strftime'],
+    },
+    machine: {
+      source: 'micropython',
+      classes: { Pin: { ...vecteur, proprietes: [] } },
+      fonctions: {},
+      constantes: [],
+      noms: ['Pin', 'mem8'],
+    },
   },
 });
 
@@ -60,7 +74,10 @@ test('how much is known of a module, or of a class', () => {
     ['steami', null, 'complet'],
     ['steami', 'Led', 'complet'],
     ['steami', 'Vector', 'present'],
-    ['time', null, 'partiel'],
+    ['time', null, 'complet'],
+    ['machine', 'Pin', 'partiel'],
+    // Without all its names in the file.
+    ['random', null, 'partiel'],
     ['asyncio', null, 'partiel'],
     ['bme280', null, 'present'],
     ['aioble', null, 'present'],
@@ -74,11 +91,20 @@ test('how much is known of a module, or of a class', () => {
 
 test('a file of the project comes before the module of the board', () => {
   const fichiers = [{ nom: 'time.py', contenu: 'def dormir():\n    pass\n' }];
-  assert.equal(etatDe(apiDuProjet(api, fichiers, 'main.py'), 'time'), 'complet');
+  const duProjet = apiDuProjet(api, fichiers, 'main.py');
+  assert.equal(etatDe(duProjet, 'time'), 'complet');
+  assert.deepEqual(nomsDuModule(duProjet, 'time'), ['dormir']);
+});
+
+test('all the names of a module, once each, described or not', () => {
+  assert.deepEqual(nomsDuModule(api, 'time').sort(), ['sleep', 'strftime']);
+  assert.deepEqual(nomsDuModule(api, 'machine').sort(), ['Pin', 'mem8']);
+  assert.deepEqual(nomsDuModule(api, 'random'), ['randint']);
+  assert.deepEqual(nomsDuModule(api, 'numpy'), []);
 });
 
 test('a name that exists somewhere on the board', () => {
-  for (const nom of ['sleep', 'upper', 'on', 'RED', 'gattc_read', 'getvalue'])
+  for (const nom of ['sleep', 'upper', 'on', 'RED', 'gattc_read', 'getvalue', 'mem8'])
     assert.ok(existeSurLaCarte(api, nom), nom);
   assert.ok(!existeSurLaCarte(api, 'onn'));
 });

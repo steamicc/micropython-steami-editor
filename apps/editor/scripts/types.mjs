@@ -1,7 +1,7 @@
 // The types of the board, for any checker: { path: text }, files .pyi as Python defines them.
 // micropython: pyright/micropython.json, read: the types of MicroPython; api: api.json. They
 // give the signatures; src/reference/nomsDeLaCarte.mjs says what exists.
-import { SANS_LISTE, aLaPlaceDe, etatDe } from '../src/reference/nomsDeLaCarte.mjs';
+import { SANS_LISTE, aLaPlaceDe, etatDe, nomsDuModule } from '../src/reference/nomsDeLaCarte.mjs';
 
 const SIMPLES = ['int', 'float', 'str', 'bool', 'bytes', 'None'];
 // Any name is taken there.
@@ -60,8 +60,36 @@ const sansAbsents = (texte) =>
     aLaPlaceDe(defini ?? donne) === undefined ? bloc : '',
   );
 
+// The same for a module of MicroPython whose names are all known: the types are those of any board.
+// The private names and the aliases of types stay: the others are written with them.
+function duModuleComplet(texte, noms) {
+  const types = new Set();
+  const reste = texte.replace(DEFINITION, (bloc, defini, donne) => {
+    const nom = defini ?? donne;
+    types.add(nom);
+    const interne = nom.startsWith('_') || /^\w+: TypeAlias\b/.test(bloc);
+    return interne || noms.includes(nom) ? bloc : '';
+  });
+  const sansType = noms.filter((nom) => !types.has(nom));
+  if (sansType.length === 0) return reste;
+  return [reste, 'from typing import Any', ...sansType.map((nom) => `${nom}: Any`), ''].join('\n');
+}
+
+function modulesComplets(micropython, api) {
+  const complets = Object.keys(api.modules)
+    .filter((nom) => api.modules[nom].source === 'micropython' && etatDe(api, nom) === 'complet')
+    .filter((nom) => micropython[cheminDe(nom)]);
+  return Object.fromEntries(
+    complets.map((nom) => {
+      const chemin = cheminDe(nom);
+      return [chemin, duModuleComplet(micropython[chemin], nomsDuModule(api, nom))];
+    }),
+  );
+}
+
 export const typesDe = (micropython, api) => ({
   ...micropython,
+  ...modulesComplets(micropython, api),
   [PYTHON]: sansAbsents(micropython[PYTHON]),
   ...typesDeLaCarte(api),
 });
