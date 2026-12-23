@@ -26,12 +26,22 @@ class _NonSimule:
 
 
 class _Memoire32(_NonSimule):
-    # Only the flag TC of USART1_ISR, which the jacdac library reads after a frame: the
-    # simulated line sends a frame at once.
+    # What the jacdac library uses: the flag TC of USART1_ISR, read after a frame, which the
+    # simulated line sends at once, and GPIOB_MODER, by which it turns PB6 (TX) into a low
+    # output and back, a few µs that no simulated module sees.
+    _moder = 0
+
     def __getitem__(self, adresse):
         if adresse == 0x4001381C:
             return 0x40
+        if adresse == 0x48000400:
+            return self._moder
         self()
+
+    def __setitem__(self, adresse, valeur):
+        if adresse != 0x48000400 or (valeur ^ self._moder) & ~0x3000:
+            self()
+        self._moder = valeur
 
 
 RTC = _NonSimule("RTC")
