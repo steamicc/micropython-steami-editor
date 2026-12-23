@@ -35,7 +35,7 @@ jobs:
       id-token: write
     environment:
       name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+      url: ${{ steps.deploy-1.outputs.page_url || steps.deploy-2.outputs.page_url || steps.deploy-3.outputs.page_url }}
     steps:
       # The whole history: the footer shows the version read from git describe.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -60,6 +60,29 @@ jobs:
         with:
           path: apps/editor/dist
 
+      # GitHub looks for the artifact within half a second, and at times does not list it yet
+      # (« Found 0 artifact(s) », twice on 2026-12-23): the same one is then deployed again, twice
+      # at most, after a wait. Only the last failure is one of the job.
       - name: Deploy
-        id: deployment
+        id: deploy-1
+        continue-on-error: true
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+
+      - name: Wait before the second try
+        if: steps.deploy-1.outcome == 'failure'
+        run: sleep 20
+
+      - name: Deploy, second try
+        id: deploy-2
+        if: steps.deploy-1.outcome == 'failure'
+        continue-on-error: true
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+
+      - name: Wait before the last try
+        if: steps.deploy-2.outcome == 'failure'
+        run: sleep 60
+
+      - name: Deploy, last try
+        id: deploy-3
+        if: steps.deploy-2.outcome == 'failure'
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
