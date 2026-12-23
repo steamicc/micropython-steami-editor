@@ -11,6 +11,7 @@ import {
   lireEpinglage,
   lireEpinglageDaplink,
   lireEpinglagePile,
+  lireOctets,
   nomFirmware,
   preparerDaplink,
   preparerFirmware,
@@ -408,4 +409,26 @@ test('the pins of the page and the files the radio stack parcours reads agree (s
   const index = lirePileEpinglee(indexPile(lireEpinglagePile(pile), 'a'.repeat(64)));
   assert.equal(index.version, page.pile.version);
   assert.equal(index.secteurs, page.pile.secteurs);
+});
+
+test('a network that fails for a moment: asked again, three times at most', async () => {
+  const essayer = async (reponses) => {
+    const attentes = [];
+    let appels = 0;
+    const recuperer = async () => {
+      const r = reponses[appels++];
+      if (r instanceof Error) throw r;
+      return new Response('ok', { status: r });
+    };
+    const attendre = async (ms) => attentes.push(ms);
+    const options = { recuperer, attendre, journal() {} };
+    const lu = await lireOctets('https://x.fr/a', 'a', options).then(String, (e) => e.message);
+    return [lu, appels, attentes.length];
+  };
+  const panne = new TypeError('fetch failed');
+  assert.deepEqual(await essayer([panne, 503, 200]), ['ok', 3, 2]);
+  assert.deepEqual(await essayer([panne, panne, panne, 200]), ['fetch failed', 3, 2]);
+  assert.deepEqual(await essayer([502, 502, 502, 200]), ['https://x.fr/a: HTTP 502', 3, 2]);
+  // Asking again changes nothing.
+  assert.deepEqual(await essayer([404, 200]), ['https://x.fr/a: HTTP 404', 1, 0]);
 });

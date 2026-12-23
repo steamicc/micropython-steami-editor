@@ -81,15 +81,7 @@ export async function preparerFirmware(
     return { fichier: chemin, telecharge: false };
   }
 
-  const url = urlFirmware(version);
-  journal(`${nom}: downloading ${url}`);
-  const reponse = await recuperer(url);
-  if (!reponse.ok) throw new Error(`${url}: HTTP ${reponse.status}`);
-  const octets = Buffer.from(await reponse.arrayBuffer());
-  const recue = empreinte(octets);
-  if (recue !== sha256) {
-    throw new Error(`${nom}: sha256 ${recue} differs from the pinned ${sha256}`);
-  }
+  const octets = await telecharger(urlFirmware(version), sha256, nom, { recuperer, journal });
   // Written beside, then renamed: an interrupted build never leaves half a file.
   const provisoire = `${chemin}.part`;
   await writeFile(provisoire, octets);
@@ -182,12 +174,27 @@ export function indexPile({ release, version, secteurs }, sha256Installation) {
 
 // --- Folders replaced as a whole ---------------------------------------------
 
-// The bytes at this address. nom: what is downloaded, for the journal.
-export async function lireOctets(url, nom, { recuperer, journal }) {
+const ESSAIS = 3;
+const ATTENTE_MS = 2000;
+const patienter = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+// The bytes at this address. nom: what is downloaded, for the journal. Asked again when the
+// network, or the server, fails: often for a moment only.
+export async function lireOctets(url, nom, { recuperer, journal, attendre = patienter }) {
   journal(`${nom}: downloading ${url}`);
-  const reponse = await recuperer(url);
-  if (!reponse.ok) throw new Error(`${url}: HTTP ${reponse.status}`);
-  return Buffer.from(await reponse.arrayBuffer());
+  for (let essai = 1; ; essai += 1) {
+    let definitif = false;
+    try {
+      const reponse = await recuperer(url);
+      if (reponse.ok) return Buffer.from(await reponse.arrayBuffer());
+      definitif = reponse.status < 500;
+      throw new Error(`${url}: HTTP ${reponse.status}`);
+    } catch (erreur) {
+      if (definitif || essai === ESSAIS) throw erreur;
+      journal(`${nom}: ${erreur.message}, asked again`);
+      await attendre(essai * ATTENTE_MS);
+    }
+  }
 }
 
 export async function telecharger(url, sha256, nom, options) {
