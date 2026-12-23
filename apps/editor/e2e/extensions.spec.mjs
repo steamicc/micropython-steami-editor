@@ -350,6 +350,11 @@ test('a file: added, opened again with « Recharger », kept after a reload, tak
   await expect.poll(() => gardees(page)).toBe('[]');
 });
 
+const dansLaFenetre = async (page) => {
+  const { x, width } = await page.getByRole('menu').boundingBox();
+  return x >= 0 && x + width <= page.viewportSize().width;
+};
+
 test('narrow: the menu with a long address stays in the window', async ({ page }) => {
   const url =
     'https://raw.githubusercontent.com/college-jean-jaures/thermometre/HEAD/extension.mjs';
@@ -359,12 +364,20 @@ test('narrow: the menu with a long address stays in the window', async ({ page }
   await ajouterParAdresse(page, 'https://github.com/college-jean-jaures/thermometre');
   await expect(rangs(page)).toHaveCount(1);
   await bouton(page, V.ajouter.nom).click();
-  await expect
-    .poll(async () => {
-      const { x, width } = await page.getByRole('menu').boundingBox();
-      return x >= 0 && x + width <= 400;
-    })
-    .toBe(true);
+  await expect.poll(() => dansLaFenetre(page)).toBe(true);
+
+  // Also when its name comes once the menu is open. WebKit keeps the width, and cuts the name.
+  const long = page.getByRole('menuitem', {
+    name: /^Thermomètre de la salle/,
+    includeHidden: true,
+  });
+  const ecrire = (texte) => long.evaluate((e, mis) => (e.textContent = mis), texte);
+  const nom = await long.textContent();
+  await page.keyboard.press('Escape');
+  await ecrire('T');
+  await bouton(page, V.ajouter.nom).click();
+  await ecrire(nom);
+  await expect.poll(() => dansLaFenetre(page)).toBe(true);
   await page.getByRole('menuitem', { name: /^Retirer Thermomètre de la salle/ }).click();
   await expect(bouton(page, V.ajouter.nom)).toBeFocused();
 });
