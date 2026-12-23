@@ -59,9 +59,7 @@ function Installation({ donnees, repl, onRepondre }) {
       enfants={
         <>
           <p className="dialogue-message">
-            {boucle
-              ? TEXTES.installationBoucle(donnees.version)
-              : TEXTES.installationProposee(donnees.version, donnees.raison)}
+            {TEXTES.installationProposee[donnees.raison](donnees.version)}
           </p>
           <p className="dialogue-message">{TEXTES.installationDuree}</p>
           <p className="dialogue-message">
