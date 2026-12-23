@@ -34,7 +34,7 @@ const DECALAGE_CAPACITE = 10;
 export const CAPACITE_MAH = 650;
 // Average current: charging from USB, and the board alone by default (consommation.mjs).
 export const COURANT_CHARGE_MA = 250;
-export const COURANT_DECHARGE_MA = -60;
+export const COURANT_DECHARGE_MA = -75;
 // The voltage of a LiPo cell: 3.3 V empty, 4.2 V full.
 const TENSION_MV = (charge) => Math.round(3300 + 9 * charge);
 

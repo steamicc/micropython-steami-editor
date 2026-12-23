@@ -1,15 +1,15 @@
 // What the board draws from its battery, in mA, for the gauge (bq27441.mjs): a base, plus
-// the LEDs that are on, the light of the screen and the buzzer while it sounds. Estimates of
-// the simulator, to be confirmed by a measure on a V1c (the activities battery-led,
-// battery-screen and battery-buzzer of the sample measure them).
+// the LEDs that are on, the light of the screen and the buzzer while it sounds. Measured on
+// a V1c on battery (2026-12-23, one board, Bluetooth off, the gauge itself), to about 1 mA.
 import { PALETTE } from '../palette.mjs';
 
-export const BASE_MA = 60;
-// One LED at full brightness, as the firmware drives it.
-export const LED_MA = 5;
-// The whole screen white, over the black one: the backlight stays on in both.
-export const ECRAN_MA = 8;
-export const BUZZER_MA = 20;
+export const BASE_MA = 75;
+// Red, green, blue, each at full brightness, as the firmware drives it. They add up.
+export const LED_MA = [9, 14, 13];
+// The whole screen white, over the black one: the backlight, which draws the most, stays on in both.
+export const ECRAN_MA = 0.5;
+// At 440 Hz.
+export const BUZZER_MA = 63;
 
 const LIGNES = 240;
 const PIXELS = LIGNES * LIGNES;
@@ -40,8 +40,8 @@ export function creerConsommation({ leds, sonne }) {
     },
     courant() {
       const bits = leds();
-      const allumees = (bits & 1) + ((bits >> 1) & 1) + ((bits >> 2) & 1);
-      return BASE_MA + LED_MA * allumees + (ECRAN_MA * totale) / PIXELS + (sonne() ? BUZZER_MA : 0);
+      const allumees = LED_MA.reduce((somme, ma, i) => somme + (bits & (1 << i) ? ma : 0), 0);
+      return BASE_MA + allumees + (ECRAN_MA * totale) / PIXELS + (sonne() ? BUZZER_MA : 0);
     },
   };
 }

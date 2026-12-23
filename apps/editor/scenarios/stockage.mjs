@@ -32,8 +32,8 @@ export default {
     { fichier: 'temperature;pression;humidite;altitude\n21.5;1013.0;45.0;2\n' },
   ],
   'bq27441/battery-logger': [
-    { texte: 'Enregistré : 0,4020,80,-60,520' },
-    { fichier: 'seconds,voltage_mv,charge_percent,current_ma,remaining_mah\n0,4020,80,-60,520\n' },
+    { texte: 'Enregistré : 0,4020,80,-75,520' },
+    { fichier: 'seconds,voltage_mv,charge_percent,current_ma,remaining_mah\n0,4020,80,-75,520\n' },
   ],
   'imp34dt05/sound-logger': [
     { texte: 'Fichier : SOUND.CSV' },
