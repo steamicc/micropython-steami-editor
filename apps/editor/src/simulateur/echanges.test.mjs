@@ -3,7 +3,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Worker } from 'node:worker_threads';
-import { disposer, instantanes, mot, nombres, octets } from './echanges.mjs';
+import * as SORTES from './echanges.mjs';
+
+const { derniers, disposer, file, instantanes, messages, mot, nombres, octets } = SORTES;
 
 const deuxCotes = (declarations) => {
   const disposition = disposer(declarations);
@@ -138,11 +140,72 @@ test('an engine stopped while it wrote leaves a snapshot that the next one can u
   assert.ok(suivant.photo.lire(0, 0));
 });
 
+// The counters close to the end of their 32 bits, as after a very long time.
+function presqueAuBout(cote, nom, zones = ['ecrits', 'lus']) {
+  for (const zone of zones) Atomics.store(cote.$vues[nom][zone], 0, 2 ** 31 - 2);
+}
+
+test('a queue refuses what does not fit, and goes round, even its counters', () => {
+  const { page, moteur } = deuxCotes({ f: file({ places: 4, nombres: 2 }, { reveil: true }) });
+  presqueAuBout(page, 'f');
+  assert.equal(moteur.f.premier(), null);
+  for (let tour = 0; tour < 5; tour++) {
+    for (let i = 0; i < 4; i++) assert.equal(page.f.deposer([i, tour]), true);
+    const avant = moteur.$signal.numero();
+    assert.equal(page.f.deposer([9, 9]), false);
+    assert.equal(moteur.$signal.numero(), avant, 'nothing to wake up for');
+    for (let i = 0; i < 4; i++) {
+      assert.deepEqual(moteur.f.premier(), [i, tour]);
+      assert.deepEqual(moteur.f.premier(), [i, tour], 'it stays until it is taken out');
+      moteur.f.retirer();
+    }
+    assert.ok(moteur.f.vide());
+  }
+  page.f.deposer([1, 1]);
+  moteur.f.vider();
+  assert.equal(moteur.f.premier(), null);
+  assert.throws(() => file({ places: 5, nombres: 1 }), /not a power of two/);
+});
+
+test('messages of any length: none is lost, those that do not fit are asked for', () => {
+  const { page, moteur } = deuxCotes({ m: messages(16, { reveil: true }) });
+  presqueAuBout(page, 'm');
+  const envoyes = [
+    [1],
+    [],
+    [2, 2, 2, 2, 2],
+    [3, 3, 3],
+    [4],
+    [5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5],
+  ];
+  for (const message of envoyes) page.m.deposer(Uint8Array.from(message));
+  const recus = [];
+  let tours = 0;
+  for (let lus; (lus = moteur.m.lireTout()).length > 0; tours++) {
+    recus.push(...lus.map((m) => [...m]));
+    if (moteur.m.attendus()) page.m.deposerTout();
+  }
+  assert.deepEqual(recus, envoyes);
+  assert.ok(tours > 1);
+  assert.equal(moteur.m.attendus(), false);
+});
+
+test('the last ones of a series: told once, then those that stay', () => {
+  const { page, moteur } = deuxCotes({ d: derniers({ places: 4, nombres: 1 }) });
+  assert.deepEqual(page.d.lire(), []);
+  assert.equal(moteur.d.ecrire([1]), true);
+  assert.equal(moteur.d.ecrire([2]), false, 'already told');
+  assert.deepEqual(page.d.lire(), [[1], [2]]);
+  assert.deepEqual(page.d.lire(), []);
+  for (let i = 0; i < 10; i++) moteur.d.ecrire([i]);
+  assert.deepEqual(page.d.lire(), [[7], [8], [9]], 'the oldest place may be half written');
+});
+
 // A thread that runs code on its side, e, until the test sets the word fini. declarations: text,
 // since both threads declare the same exchanges.
 async function autreFil(declarations, code) {
-  const declarer = `({ mot, nombres, octets, instantanes }) => (${declarations})`;
-  const disposition = disposer((0, eval)(declarer)({ mot, nombres, octets, instantanes }));
+  const declarer = `({ ${Object.keys(SORTES).join(', ')} }) => (${declarations})`;
+  const disposition = disposer((0, eval)(declarer)(SORTES));
   const tampon = new SharedArrayBuffer(disposition.taille);
   const source = `
     import { parentPort, workerData } from 'node:worker_threads';
@@ -187,4 +250,42 @@ test('two threads: a snapshot is always whole', async () => {
   await finir();
   assert.ok(lues > 0, 'read at least once');
   assert.equal(dechirees, 0);
+});
+
+// The test writes, the other thread reads and gives back what it read.
+test('two threads: a queue and messages lose nothing, nor change their order', async () => {
+  const { page, finir } = await autreFil(
+    `{
+      fini: mot('moteur'),
+      f: file({ places: 8, nombres: 2 }, { reveil: true }),
+      m: messages(256, { reveil: true }),
+      place: mot('moteur'),
+      total: mot('moteur'),
+      faux: mot('moteur'),
+    }`,
+    `let [n, m] = [0, 0];
+    while (e.fini.lire() === 0) {
+      const vu = e.$signal.numero();
+      for (let v; (v = e.f.premier()); e.f.retirer()) if (v[0] !== n || v[1] !== n++ / 2) e.faux.ecrire(1);
+      for (const t of e.m.lireTout()) {
+        if (t.length !== m % 100 || !t.every((o) => o === m % 256)) e.faux.ecrire(1);
+        m += 1;
+      }
+      if (e.m.attendus()) e.place.ecrire(1);
+      e.total.ecrire(n + m);
+      e.$signal.attendre(vu, 5);
+    }`,
+  );
+  const N = 3000;
+  for (let i = 0; i < N; i++) page.m.deposer(new Uint8Array(i % 100).fill(i % 256));
+  const limite = performance.now() + 8000;
+  let deposes = 0;
+  while (page.total.lire() < 2 * N && performance.now() < limite) {
+    while (deposes < N && page.f.deposer([deposes, deposes / 2])) deposes += 1;
+    if (page.place.echanger(0)) page.m.deposerTout();
+  }
+  const total = page.total.lire();
+  await finir();
+  assert.equal(total, 2 * N);
+  assert.equal(page.faux.lire(), 0);
 });

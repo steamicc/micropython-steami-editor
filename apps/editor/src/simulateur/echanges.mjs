@@ -49,7 +49,6 @@ const tableau = (type) => (taille, vie, options) => ({
     },
   }),
 });
-export const mots = tableau('mots');
 export const nombres = tableau('nombres');
 export const octets = tableau('octets');
 
@@ -110,6 +109,148 @@ export const instantanes = ({ places = 1, nombres: n = 0, octets: o = 0 }, vie, 
         os.fill(0);
       });
     }
+  },
+});
+
+// The three queues below: one side writes, the other reads, and each has its counter, which only
+// it changes and which wraps. places, taille: a power of two, so that the counters may wrap.
+const COMPTEURS = { ecrits: ['mots', 1], lus: ['mots', 1] };
+
+function verifier(places) {
+  if ((places & (places - 1)) !== 0) throw new Error(`a queue of ${places}: not a power of two`);
+  return places;
+}
+
+// Changes, each one n numbers. A full queue refuses the new one.
+export const file = ({ places, nombres: n }, options) => ({
+  ...{ vie: 'moteur', ...options },
+  zones: { ...COMPTEURS, places: ['nombres', n * verifier(places)] },
+  ouvrir({ ecrits, lus, places: zone }, prevenir) {
+    const debut = (compteur) => n * (compteur & (places - 1));
+    const vide = () => Atomics.load(lus, 0) === Atomics.load(ecrits, 0);
+    return {
+      // Of the side that writes. False when there is no room.
+      deposer(valeurs) {
+        const rang = Atomics.load(ecrits, 0);
+        if (((rang - Atomics.load(lus, 0)) | 0) >= places) return false;
+        zone.set(valeurs, debut(rang));
+        Atomics.store(ecrits, 0, (rang + 1) | 0);
+        prevenir();
+        return true;
+      },
+      // Of the side that reads.
+      vide,
+      // The oldest one, which stays until retirer(); null without one.
+      premier() {
+        if (vide()) return null;
+        const rang = debut(Atomics.load(lus, 0));
+        return [...zone.subarray(rang, rang + n)];
+      },
+      retirer() {
+        Atomics.add(lus, 0, 1);
+      },
+      vider() {
+        Atomics.store(lus, 0, Atomics.load(ecrits, 0));
+      },
+    };
+  },
+});
+
+// Messages of any length up to taille - 2 bytes, none of which is lost: those that do not fit
+// wait on the side that writes, until the other one has made room and asks for them.
+export const messages = (taille, options) => ({
+  ...{ vie: 'moteur', ...options },
+  // attendus: 1 when some of them wait.
+  zones: { ...COMPTEURS, attendus: ['mots', 1], trames: ['octets', verifier(taille)] },
+  ouvrir({ ecrits, lus, attendus, trames }, prevenir) {
+    const enAttente = [];
+    // After its length, 2 bytes: false when there is no room.
+    function deposerUn(trame) {
+      const debut = Atomics.load(ecrits, 0);
+      const occupes = (debut - Atomics.load(lus, 0)) | 0;
+      if (occupes + 2 + trame.length > taille) return false;
+      const mettre = (rang, octet) => (trames[(debut + rang) & (taille - 1)] = octet);
+      mettre(0, trame.length >> 8);
+      mettre(1, trame.length & 0xff);
+      trame.forEach((octet, i) => mettre(2 + i, octet));
+      Atomics.store(ecrits, 0, (debut + 2 + trame.length) | 0);
+      prevenir();
+      return true;
+    }
+    const essayer = () => {
+      while (enAttente.length > 0 && deposerUn(enAttente[0])) enAttente.shift();
+    };
+    // Of the side that writes: those that wait, once the other side has asked for them.
+    function deposerTout() {
+      essayer();
+      if (enAttente.length === 0) return;
+      // Then again: the reader tells the room that it makes after it has seen attendus, not
+      // that of just before.
+      Atomics.store(attendus, 0, 1);
+      essayer();
+    }
+    return {
+      deposer(trame) {
+        enAttente.push(trame);
+        deposerTout();
+      },
+      deposerTout,
+      // Of the side that reads: all of them, in their order.
+      lireTout() {
+        const recus = [];
+        let debut = Atomics.load(lus, 0);
+        const fin = Atomics.load(ecrits, 0);
+        const octet = (rang) => trames[(debut + rang) & (taille - 1)];
+        while (debut !== fin) {
+          const longueur = (octet(0) << 8) | octet(1);
+          recus.push(Uint8Array.from({ length: longueur }, (_, i) => octet(2 + i)));
+          debut = (debut + 2 + longueur) | 0;
+        }
+        if (recus.length > 0) Atomics.store(lus, 0, debut);
+        return recus;
+      },
+      // After lireTout(): others wait, to ask for. True once for each time.
+      attendus: () => Atomics.exchange(attendus, 0, 0) === 1,
+      vider() {
+        Atomics.store(lus, 0, Atomics.load(ecrits, 0));
+      },
+    };
+  },
+});
+
+// The last ones of a series, each one n numbers: the side that writes never waits, and writes
+// over the oldest ones when the other one is late.
+export const derniers = ({ places, nombres: n }, options) => ({
+  ...{ vie: 'moteur', ...options },
+  // dits: 1 when the reader has been told that there are some, and has not read them yet.
+  zones: { ecrits: ['mots', 1], dits: ['mots', 1], places: ['nombres', n * verifier(places)] },
+  ouvrir({ ecrits, dits, places: zone }, prevenir) {
+    let lus = 0; // of the side that reads, which has a new handle for each engine
+    return {
+      // True: the reader does not know yet that there are some.
+      ecrire(valeurs) {
+        const rang = Atomics.load(ecrits, 0);
+        zone.set(valeurs, n * (rang & (places - 1)));
+        Atomics.store(ecrits, 0, (rang + 1) | 0);
+        prevenir();
+        return Atomics.exchange(dits, 0, 1) === 0;
+      },
+      // Those since the last call, in their order.
+      lire() {
+        // Before the counter: one that comes meanwhile is told again.
+        Atomics.store(dits, 0, 0);
+        const fin = Atomics.load(ecrits, 0);
+        const nombre = Math.min((fin - lus) | 0, places);
+        const recus = Array.from({ length: nombre }, (_, i) => {
+          const debut = n * ((fin - nombre + i) & (places - 1));
+          return [...zone.subarray(debut, debut + n)];
+        });
+        lus = fin;
+        // The oldest ones may have been written over, and the next one be half written.
+        const ajoutes = (Atomics.load(ecrits, 0) - fin) | 0;
+        return recus.slice(Math.max(0, nombre + ajoutes + 1 - places));
+      },
+    };
   },
 });
 
