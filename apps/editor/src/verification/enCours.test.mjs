@@ -14,7 +14,7 @@ after(() => banc.arreter());
 // The mistake that the editor shows.
 async function lire(texte) {
   const erreurs = await banc.analyser({ nom: 'main.py', contenu: texte, fichiers: [] });
-  return trancher(texte, traduire(texte, erreurs, 'main.py').ecriture, compiler);
+  return trancher(texte, traduire(texte, erreurs), compiler);
 }
 
 // | is the cursor.

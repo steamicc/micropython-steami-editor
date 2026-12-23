@@ -9,7 +9,6 @@ import {
   causeDe,
   fauteMontree,
   nomAMontrer,
-  nomsSurs,
   poserFaute,
   reprendre,
   ligneFautive,
@@ -219,17 +218,6 @@ test('aMontrer: a name shown stays while a syntax error is being written', () =>
   }
   // The program is right for MicroPython: the syntax error is gone.
   assert.equal(montrer(faute('ouvert', 2), lue(n, true)), null);
-});
-
-test('nomsSurs: past those that the help is not sure of', () => {
-  const noms = Array.from({ length: 60 }, (_, i) => ({ nom: `n${i}`, de: i, a: i + 1 }));
-  const vus = [];
-  const aider = ({ nom: n }) => (vus.push(n), n === 'n40' || n === 'n50' ? { aide: null } : null);
-  assert.deepEqual(
-    nomsSurs(noms, aider).map((n) => n.nom),
-    ['n40', 'n50'],
-  );
-  assert.equal(nomsSurs(noms, () => ({ aide: null })).length, 20);
 });
 
 test('nomAMontrer: the first one, or the one shown while it is still unknown', () => {

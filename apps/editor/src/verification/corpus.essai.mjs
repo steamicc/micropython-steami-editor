@@ -52,7 +52,7 @@ test('nothing is said of the examples and of the drivers', { timeout: 300_000 },
       lus += 1;
       const constats = await chercheur.analyser({ nom, contenu, fichiers });
       assert.ok(constats, `${chemin}: ${nom}: no answer`);
-      const { ecriture } = traduire(contenu, constats, nom);
+      const ecriture = traduire(contenu, constats);
       const noms = duProgramme(constats, { nom, contenu, fichiers });
       const faute = trancher(contenu, ecriture, compiler);
       if (faute) signales.push([chemin, nom, faute]);

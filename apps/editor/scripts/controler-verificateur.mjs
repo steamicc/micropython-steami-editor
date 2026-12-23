@@ -120,7 +120,7 @@ export async function mesurer({ demarrer, poids }, corpus) {
     const contenu = marque.replace(/[‹›]/g, '');
     const constats = await analyser({ nom: 'main.py', contenu, fichiers: [] });
     if (constats?.some(estDEcriture)) ecriture.vues += 1;
-    const { ecriture: lue } = traduire(contenu, constats ?? [], 'main.py');
+    const lue = traduire(contenu, constats ?? []);
     const attendue = cause && [cause, detail, marque.indexOf('‹'), marque.indexOf('›') - 1];
     const trouvee = lue && [lue.cause, lue.detail, lue.de, lue.a];
     if (constats && JSON.stringify(trouvee) === JSON.stringify(attendue)) ecriture.bien += 1;

@@ -31,17 +31,14 @@ import {
   placeDesBulles,
   placerBulles,
 } from '../code/bulles.mjs';
-import { aideNom } from '../code/noms.mjs';
 import { TEXTES } from '../textes/fr.mjs';
 import { completer, dejaEcrit, insertion } from './completion.mjs';
 import { apiDuProjet } from './fichiers.mjs';
 import { completerApi } from './micropython.mjs';
 import { fichePour, morceaux } from './modele.mjs';
-import { autresFichiers } from '../nomsInconnus/conseilDuMembre.mjs';
-import { conseilDuNom } from '../nomsInconnus/conseilDuNom.mjs';
 import { aideParametres, appelsAutour } from './parametres.mjs';
 import { ecrite, parenthesesEcrites, saute } from './parenthese.mjs';
-import { analyser, analyserTexte, resoudre } from './portee.mjs';
+import { resoudre } from './portee.mjs';
 import { sansBouger } from './pose.mjs';
 import USAGES from './usages.json';
 
@@ -332,14 +329,6 @@ export function creerAide(lue) {
 
   return (nom, fichiers, figee, voir) => [
     apiDuCode.of(apiDuProjet(api, fichiers, nom)),
-    aideNom.of((etat, trouve) => {
-      const lue = analyser(etat);
-      // The parser had no time to come to the end of a long program.
-      const entiere = lue.arbre.length < lue.texte.length ? analyserTexte(lue.texte) : lue;
-      return conseilDuNom(entiere, etat.facet(apiDuCode), trouve, {
-        autres: autresFichiers(fichiers, nom),
-      });
-    }),
     voir ? voirFiche.of(voir) : [],
     figee ? survol : saisie,
   ];

@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { creerChargeurAide, creerChargeurApi, creerChargeurReference } from './chargement.mjs';
+import {
+  creerChargeurAide,
+  creerChargeurApi,
+  creerChargeurNoms,
+  creerChargeurReference,
+} from './chargement.mjs';
 
 const module = {
   creerAide: (api) => ({ de: api.version }),
@@ -107,4 +112,43 @@ test('the tab says why it failed, and what to do', async () => {
   });
   await assert.rejects(sans.onglet.charger(), { recharger: true });
   assert.equal(sans.appels.length, 0);
+});
+
+const nomsDe = (reponses) => {
+  let demandes = 0;
+  const lireApi = creerChargeurApi({
+    base: '/reference/',
+    recuperer: async () => {
+      demandes += 1;
+      const suite = reponses.shift();
+      if (suite instanceof Error) throw suite;
+      return suite;
+    },
+  });
+  const importer = async () => ({ ...module, creerNomsInconnus: (api) => ({ de: api.version }) });
+  return { chargeur: creerChargeurNoms({ lireApi, importer }), demandes: () => demandes };
+};
+
+test('the unknown names: asked for once, and there without waiting then', async () => {
+  const { chargeur, demandes } = nomsDe([reponse({ version: 'v1' })]);
+  assert.equal(chargeur.deja(), null);
+  const [un, deux] = await Promise.all([chargeur.charger(), chargeur.charger()]);
+  assert.deepEqual(un, { de: 'v1' });
+  assert.equal(un, deux);
+  assert.equal(chargeur.deja(), un);
+  assert.equal(demandes(), 1);
+});
+
+test('the unknown names: a failure gives null, and another call tries again', async () => {
+  const { chargeur, demandes } = nomsDe([
+    new Error('offline'),
+    reponse({ autre: 'format' }),
+    reponse({ version: 'v2' }),
+  ]);
+  for (let i = 0; i < 2; i += 1) {
+    assert.equal(await chargeur.charger(), null);
+    assert.equal(chargeur.deja(), null);
+  }
+  assert.deepEqual(await chargeur.charger(), { de: 'v2' });
+  assert.equal(demandes(), 3);
 });

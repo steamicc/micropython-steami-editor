@@ -191,7 +191,7 @@ export const finDeLigne = (texte, position) => {
 
 // Some checkers read the types in the comments, « # type: int »; MicroPython does not.
 export function horsDesCommentaires(texte, constats) {
-  if (!texte.includes('#')) return constats;
+  if (constats.length === 0 || !texte.includes('#')) return constats;
   const { jetons } = lire(texte);
   return constats.filter(({ de }) => {
     if (de === finDeLigne(texte, de)) return true; // a colon missing before the comment

@@ -1,20 +1,16 @@
 // What the checker finds in a program, in terms of the student: the mistake of writing to show,
-// with its cause (fr.mjs, verification), and the names that nothing gives. Pure.
+// with its cause (fr.mjs, verification). Pure. The unknown names: nomsInconnus.mjs.
 //
-// traduire(texte, constats, fichier) -> { ecriture, noms }. constats: see constats.mjs, with
-//   existe (moteurDeVerification.mjs); fichier: the name of the file. A single finding is
-//   enough, and its place is only where the checker stopped: the one to show is looked for here.
-// ecriture: { cause, detail, de, a, ligne }, or null. de, a: the place of the cause, equal for
-//   a missing sign; ligne: the line of de; detail: the sign or the word at fault, 'tabulation'
-//   for tabs mixed with spaces, or null. One mistake at a time, the first one of the text; null
-//   also when no sentence is sure: a wrong explanation is worse than a general one.
-// noms: [{ nom, de, a, genre }], in the order of the text. genre: 'nom'; 'membre' after a dot;
-//   'import' for one that a module does not have. The last two are still to be confirmed by the
-//   help (nomsInconnus/conseilDuMembre.mjs).
+// traduire(texte, constats) -> { cause, detail, de, a, ligne }, or null. constats: see
+//   constats.mjs. A single finding is enough, and its place is only where the checker stopped: the
+//   one to show is looked for here.
+// de, a: the place of the cause, equal for a missing sign; ligne: the line of de; detail: the sign
+//   or the word at fault, 'tabulation' for tabs mixed with spaces, or null. One mistake at a time,
+//   the first one of the text; null also when no sentence is sure: a wrong explanation is worse
+//   than a general one.
 import { DE_NOMS } from './constats.mjs';
 import { aDeuxPoints, estEntete, motDe } from './entetes.mjs';
 import { finDeLigne, horsDesCommentaires, lire } from './lecture.mjs';
-import { nomsPermis } from '../nomsInconnus/permis.mjs';
 
 const CONDITIONS = /^(if|elif|while)$/;
 const SUITE = /^(else|elif|except|finally)$/;
@@ -207,21 +203,13 @@ function ecritureDe(texte, constats) {
   return null;
 }
 
-export function traduire(texte, recus, fichier) {
-  const constats = recus.length > 0 ? horsDesCommentaires(texte, recus) : recus;
-  const estUnNom = ({ sorte }) => DE_NOMS.includes(sorte);
+export function traduire(texte, constats) {
   const ecriture = ecritureDe(
     texte,
-    constats.filter((c) => !estUnNom(c)),
+    horsDesCommentaires(
+      texte,
+      constats.filter(({ sorte }) => !DE_NOMS.includes(sorte)),
+    ),
   );
-  const inconnus = constats
-    .filter(estUnNom)
-    // A variable may hold more than what the checker sees: this name is right for something else.
-    .filter(({ sorte, existe }) => !(existe && sorte === 'membre'))
-    .map(({ sorte, nom, de, a }) => ({ nom, de, a, genre: sorte }))
-    .sort((x, y) => x.de - y.de);
-  return {
-    ecriture: ecriture && { ...ecriture, ligne: ligneDe(texte, ecriture.de) },
-    noms: nomsPermis(texte, inconnus, fichier),
-  };
+  return ecriture && { ...ecriture, ligne: ligneDe(texte, ecriture.de) };
 }

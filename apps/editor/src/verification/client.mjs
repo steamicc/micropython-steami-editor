@@ -4,8 +4,7 @@
 // creerVerification({ surFaute }) -> { pour, allerALaFaute, reprendre, reessayer };
 //   pour(nom, fichiers): the extension of this file of a project that has these files;
 //   surFaute, allerALaFaute, reprendre: see extension.mjs; reessayer: the page is online again.
-import { projetOuvert } from '../code/noms.mjs';
-import { allerALaFaute, reprendre, verification } from './extension.mjs';
+import { allerALaFaute, projetOuvert, reprendre, verification } from './extension.mjs';
 import { leVerificateur } from './nouveauVerificateur.mjs';
 
 export function creerVerification({ surFaute }) {
