@@ -6,7 +6,8 @@
 // sortie { texte }, which the page acknowledges, annonce { etat }, what the radio advertises
 // from now on (air.mjs), lien { a, message }, a message of a connection for the board a
 // (liaison.mjs), place, when the queue of those that come has room again, son, when there are
-// notes of the buzzer to read (memoire.mjs), and fin { raison, perdu }, raison
+// notes of the buzzer to read (memoire.mjs), clavier { attend }, when the program looks at
+// the keyboard, or starts or stops waiting for a line, and fin { raison, perdu }, raison
 // 'normale' or 'erreur', after each.
 import { confiner } from './confinement.mjs';
 import { coteMoteur } from './memoire.mjs';
@@ -39,6 +40,7 @@ async function preparer({ tampon, stockage, base }) {
       transmettre: (a, message) => envoyer('lien', { a, message }),
       reclamer: () => envoyer('place'),
       sonner: () => envoyer('son'),
+      ecouterClavier: (attend) => envoyer('clavier', { attend }),
     });
     confiner();
     envoyer('pret');

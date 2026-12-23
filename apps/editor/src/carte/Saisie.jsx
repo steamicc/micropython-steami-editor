@@ -11,7 +11,8 @@ const LIGNES_MAX = 6;
 // they are before they leave. Its text and its history come from above the
 // layout (useCarte): hiding the console unmounts this component.
 // etat: 'possible', 'bloc' (the rest of a block), 'carte' (none), 'programme' or
-// 'occupee'. simulee: for the simulated board, whose engine may also be 'absente'.
+// 'occupee'. simulee: for the simulated board, whose engine may also be 'absente', and whose
+// program may read the line: 'entree'.
 export function Saisie({
   etat,
   simulee = false,
@@ -23,7 +24,7 @@ export function Saisie({
   onCtrlC,
   onCtrlD,
 }) {
-  const possible = etat === 'possible' || etat === 'bloc';
+  const possible = ['possible', 'bloc', 'entree'].includes(etat);
   // Ctrl-D also stops a program that runs, then restarts the board.
   const redemarrable = possible || etat === 'programme';
   const aide = { ...TEXTES.saisieAide, ...(simulee && TEXTES.saisieAideSimulateur) };
@@ -91,7 +92,7 @@ export function Saisie({
   return (
     <div className="saisie">
       <span className="saisie-invite" aria-hidden="true">
-        {etat === 'bloc' ? '...' : '>>>'}
+        {{ bloc: '...', entree: '?' }[etat] ?? '>>>'}
       </span>
       {/* Read-only rather than disabled: the focus and the text stay. */}
       <textarea

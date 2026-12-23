@@ -246,19 +246,40 @@ BME280(I2C(1), 0x77)
   assert.match(texte, /BME280NotFound: .*0x77\n$/);
 });
 
-test('input() does not wait for a keyboard that does not exist', async () => {
-  const { fin, texte } = await lancer("nom = input('Nom ? ')\n");
-  assert.equal(fin, 'erreur');
-  assert.ok(texte.includes(messageNonSimule('input')), texte);
+test('input() gets the lines typed, and shows them', async () => {
+  const ecoutes = [];
+  const { fin, texte } = await lancer(
+    "nom = input('Nom ? ')\nage = int(input())\nprint(nom, age + 1)\n",
+    {
+      preparer: (page) => page.taper('Zoé\n12\n'),
+      ecouterClavier: (attend) => ecoutes.push(attend),
+    },
+  );
+  assert.equal(fin, 'normale', texte);
+  assert.equal(texte, 'Nom ? Zoé\n12\nZoé 13\n');
+  assert.deepEqual(ecoutes, [], 'nothing to wait for');
 });
 
-test('sys.stdin does not wait for a keyboard that does not exist', async () => {
-  for (const lecture of ['read(1)', 'readline()', 'readinto(bytearray(1))', 'buffer.read(1)']) {
-    const { fin, texte } = await lancer(`from sys import stdin\nstdin.${lecture}`);
-    assert.equal(fin, 'erreur');
-    assert.ok(texte.endsWith(`OSError: ${messageNonSimule('stdin')}\n`), texte);
-  }
-  // A program that looks for a key without waiting goes on.
+test('sys.stdin gives characters, bytes and lines', async () => {
+  const { fin, texte } = await lancer(
+    `import select
+from sys import stdin
+print(stdin.read(3), repr(stdin.readline()), stdin.buffer.read(2))
+b = bytearray(2)
+stdin.readinto(b)
+print(b)
+p = select.poll()
+p.register(stdin, select.POLLIN)
+while p.poll(0):
+    print(stdin.read(1), end='-')
+`,
+    { preparer: (page) => page.taper('éàxyz\nabcdef') },
+  );
+  assert.equal(fin, 'normale', texte);
+  assert.equal(texte, "éàx 'yz\\n' b'ab'\nbytearray(b'cd')\ne-f-");
+});
+
+test('a program that looks for a key without waiting goes on', async () => {
   const { fin, texte } = await lancer(`import select, sys
 p = select.poll()
 p.register(sys.stdin, select.POLLIN)
@@ -267,6 +288,27 @@ sys.exit()
 `);
   assert.equal(fin, 'normale', texte);
   assert.match(texte, /^\[\] <module 'sys'> /);
+});
+
+test('input() waits for its line, tells the page, and can be interrupted', async () => {
+  const banc = await lancerDansWorker("print('>', input('A ? '))\ninput('B ? ')\n");
+  await banc.attendreTexte('A ? ');
+  await banc.attendre((m) => m.type === 'clavier' && m.attend);
+  banc.page.taper('o');
+  banc.page.taper('ui\n');
+  await banc.attendreTexte('A ? oui\n> oui\nB ? ');
+  banc.page.interrompre();
+  assert.deepEqual(await banc.attendreFin(), { type: 'fin', raison: 'erreur', perdu: false });
+  assert.match(banc.texte, /KeyboardInterrupt/);
+  await banc.arreter();
+});
+
+test('a long text typed at once arrives whole', async () => {
+  const banc = await lancerDansWorker('t = input()\nprint(len(t), t[-1])\n');
+  await banc.attendre((m) => m.type === 'clavier');
+  banc.page.taper(`${'a'.repeat(20000)}b\n`);
+  await banc.attendreTexte('20001 b');
+  await banc.arreter();
 });
 
 test('a program that ends itself ends normally', async () => {

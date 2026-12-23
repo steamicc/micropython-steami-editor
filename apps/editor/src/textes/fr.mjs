@@ -462,6 +462,7 @@ export const TEXTES = {
   saisieAideSimulateur: {
     occupee: 'La carte simulée se prépare…',
     absente: 'Lancer un programme pour démarrer la carte simulée',
+    entree: 'Réponse au programme, puis Entrée',
   },
   saisieRefusReponse:
     'La commande en cours n’est pas terminée : la carte n’accepte qu’une ligne sans accent ni caractère spécial. Modifier la ligne, ou attendre la fin de la commande.',
@@ -1531,6 +1532,7 @@ export const TEXTES = {
   // What the simulator is doing (src/simulateur/MessagesSimulateur.jsx).
   simulateurChargement: 'Chargement du simulateur…',
   simulateurEnCours: 'Programme en cours dans le simulateur.',
+  simulateurAttend: 'Le programme attend une réponse : la taper sous la console, puis Entrée.',
   simulateurFins: {
     normale: 'Simulation terminée.',
     arret: 'Simulation arrêtée.',

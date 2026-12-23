@@ -80,6 +80,7 @@ function ecrireProjet(FS, fichiers) {
 // transmettre(adresse, message): a message of a connection for one of them; reclamer(): the
 // queue of theirs has room again (deposerTout() of memoire.mjs). sonner(): there are notes of
 // the buzzer to read (lireNotes()).
+// ecouterClavier(attend): the program looks at the keyboard; attend: it waits for a line.
 // An engine runs one program only: its files, its modules and its messages said once
 // do not reach the next one. Then it stays there for the lines typed in the console.
 export async function creerMoteur({
@@ -91,6 +92,7 @@ export async function creerMoteur({
   transmettre = () => {},
   reclamer = () => {},
   sonner = () => {},
+  ecouterClavier = () => {},
 }) {
   const { loadMicroPython, fichiers: bibliotheque } = await charger();
   const paquets = creerPaquets({
@@ -139,6 +141,18 @@ export async function creerMoteur({
   const copie = (adresse, n) => (n < 0 ? null : octets(adresse, n).slice());
   let octetsEvenement = new Uint8Array(0); // those that ble_octets() gives
 
+  // What was typed and not read yet.
+  let frappes = new Uint8Array(0);
+  function recevoirFrappes() {
+    for (const venues of memoire.frappes()) {
+      const suite = new Uint8Array(frappes.length + venues.length);
+      suite.set(frappes);
+      suite.set(venues, frappes.length);
+      frappes = suite;
+    }
+    if (memoire.frappesAttendues()) reclamer();
+  }
+
   // Called by python/_carte.py, machine.py and time.py. Only whole numbers below 2^31,
   // other numbers, texts and booleans go through: no object to free.
   const pont = fermer({
@@ -148,6 +162,18 @@ export async function creerMoteur({
       return memoire.interrompu() ? INTERRUPTION : carte.suivant();
     },
     fini: () => carte.fini(),
+    // The keyboard, for sys.stdin: how many bytes are there, then the first n of them.
+    clavier() {
+      recevoirFrappes();
+      return frappes.length;
+    },
+    clavier_lire(adresse, n) {
+      octets(adresse, n).set(frappes.subarray(0, n));
+      frappes = frappes.slice(n);
+    },
+    clavier_ecouter(attend) {
+      ecouterClavier(attend);
+    },
     dormir: (fin) => carte.dormir(fin, () => paquets.vider()),
     maintenant: () => carte.reel(),
     evenements: () => carte.evenements(),
@@ -365,6 +391,8 @@ export async function creerMoteur({
     // (several lines). fichiers, jacdac: those of the board when nothing has run in it yet.
     commander(texte, { mode = 'single', fichiers = [], jacdac = [] } = {}) {
       memoire.interrompu(); // one that came after the end of the program
+      recevoirFrappes();
+      frappes = new Uint8Array(0); // for the program before
       tenter(() => {
         if (!demarre) demarrer(fichiers, jacdac);
         mp.globals.set('_commande', texte);

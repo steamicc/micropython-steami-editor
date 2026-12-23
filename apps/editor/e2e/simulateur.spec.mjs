@@ -249,6 +249,32 @@ test('a line typed in the console runs on the simulated board', async ({ page })
   await expect(sortie(page)).toContainText('ZeroDivisionError');
 });
 
+test('input(): the program waits for the answer typed under the console', async ({ page }) => {
+  const champ = page.getByRole('textbox', { name: TEXTES.saisieEtiquetteSimulateur });
+  await ouvrir(page, {
+    programme: "nom = input('Nom ? ')\nprint('Bonjour', nom)\ninput('Encore ? ')\n",
+  });
+  await essayer(page);
+  await expect(sortie(page)).toContainText('Nom ? ', CHARGEMENT);
+  await expect(etat(page)).toHaveText(TEXTES.simulateurAttend);
+  await expect(champ).toHaveAttribute('placeholder', TEXTES.saisieAideSimulateur.entree);
+  await champ.fill('Zoé');
+  await champ.press('Enter');
+  await expect(sortie(page)).toHaveText('Nom ? Zoé\nBonjour Zoé\nEncore ? ', {
+    useInnerText: false,
+  });
+  await expect(champ).toHaveValue('');
+  await expect(champ).toBeFocused();
+
+  // Stopped while it waits: the line is that of the commands again.
+  await bouton(page, TEXTES.arreter).click();
+  await expect(etat(page)).toHaveText(TEXTES.simulateurFins.arret);
+  await expect(champ).toBeEditable();
+  await champ.fill('nom');
+  await champ.press('Enter');
+  await expect(sortie(page)).toContainText("'Zoé'");
+});
+
 test('a program is written, run and stopped, again and again', async ({ page }) => {
   await ouvrir(page, { programme: "print('un')" });
   await expect(bouton(page, TEXTES.arreter)).toHaveAttribute('aria-disabled', 'true');

@@ -2,6 +2,7 @@
 # moteur.mjs.
 import io
 import sys
+from uctypes import addressof
 
 import steami_sim
 
@@ -84,26 +85,102 @@ def entier(valeur):
     return valeur
 
 
-def _saisie(*args):
-    from steami._simulateur import non_simule
+_ecoute = False  # the page knows that the program looks at the keyboard
 
-    raise non_simule("input")
+
+def _clavier_pret():
+    # Whether something was typed, without waiting.
+    global _ecoute
+    if not _ecoute:
+        _ecoute = True
+        steami_sim.clavier_ecouter(False)
+    return steami_sim.clavier() > 0
+
+
+def _frappes(n):
+    # The first n bytes typed, once they are all there.
+    global _ecoute
+    if steami_sim.clavier() < n:
+        _ecoute = True
+        steami_sim.clavier_ecouter(True)
+        try:
+            while steami_sim.clavier() < n:
+                synchroniser()
+                _dormir(_maintenant() + 1000)
+        finally:
+            steami_sim.clavier_ecouter(False)
+    octets = bytearray(n)
+    steami_sim.clavier_lire(addressof(octets), n)
+    return octets
+
+
+def _caractere():
+    # In UTF-8, the first byte tells how many follow.
+    octets = _frappes(1)
+    suite = 3 if octets[0] >= 0xF0 else 2 if octets[0] >= 0xE0 else 1 if octets[0] >= 0xC0 else 0
+    return octets + _frappes(suite) if suite else octets
 
 
 class _Clavier(io.IOBase):
-    def read(self, *args):
-        from steami._simulateur import non_simule
+    """sys.stdin: the lines typed in the console. texte: gives str, else bytes."""
 
-        raise non_simule("stdin")
+    def __init__(self, texte=True):
+        self._texte = texte
 
-    readline = readlines = readinto = read
+    def _rendre(self, octets):
+        return octets.decode() if self._texte else bytes(octets)
+
+    def _prendre(self):
+        return _caractere() if self._texte else _frappes(1)
+
+    def read(self, n=-1):
+        # Without n, up to an end that never comes, as on the board.
+        lus = bytearray()
+        while n != 0:
+            lus.extend(self._prendre())
+            n -= 1
+        return self._rendre(lus)
+
+    def readline(self, n=-1):
+        lus = bytearray()
+        while n != 0:
+            lus.extend(self._prendre())
+            if lus[-1] == 10:
+                break
+            n -= 1
+        return self._rendre(lus)
+
+    def readlines(self):
+        lignes = []
+        while True:
+            lignes.append(self.readline())
+
+    def readinto(self, tampon, n=None):
+        n = len(tampon) if n is None else n
+        tampon[:n] = _frappes(n)
+        return n
+
+    def __iter__(self):
+        return self
+
+    def __next__(self):
+        return self.readline()
 
     def ioctl(self, requete, argument):
-        return 0  # no key to read, for poll()
+        # 3: poll(), whose bit 1 asks whether there is something to read.
+        return 1 if requete == 3 and argument & 1 and _clavier_pret() else 0
 
     @property
     def buffer(self):
-        return self
+        return _Clavier(False)
+
+
+def _saisie(invite=""):
+    """input(): the line shows in the console when the program gets it, as on the board."""
+    print(invite, end="")
+    ligne = sys.modules["sys"].stdin.readline()[:-1]
+    print(ligne)
+    return ligne
 
 
 class _Sys:

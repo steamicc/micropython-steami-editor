@@ -41,11 +41,12 @@ function demandeDe(programme) {
 
 // Runs a program (enProjet) in this thread.
 // preparer(page): before the engine is loaded; pret(): just before the program runs.
-// page: that of a former run, for what the board keeps (its storage).
+// page: that of a former run, for what the board keeps (its storage). suite: other functions
+// of creerMoteur().
 // Gives { fin, texte, paquets, page, moteur }.
 export async function lancer(
   fichiers,
-  { preparer = () => {}, pret = () => {}, page = creerMemoire() } = {},
+  { preparer = () => {}, pret = () => {}, page = creerMemoire(), ...suite } = {},
 ) {
   preparer(page);
   const paquets = [];
@@ -57,6 +58,7 @@ export async function lancer(
       paquets.push(texte);
       page.accuser(texte);
     },
+    ...suite,
   });
   pret();
   const demande = demandeDe(fichiers);
@@ -126,6 +128,8 @@ export async function lancerDansWorker(
       return texte;
     },
     attendreTexte: (extrait) => attendre(() => texte.includes(extrait)),
+    // The first message that a function accepts.
+    attendre,
     attendreFin: () => attendre((m) => m.type === 'fin'),
     // A line typed in the console once the program has ended.
     commander: (texte, mode = 'single') => worker.postMessage({ type: 'commander', texte, mode }),
