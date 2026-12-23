@@ -8,12 +8,13 @@
 //   a correct program is never reported. nom, contenu: the file; fichiers: [{ nom, contenu }],
 //   those of its project.
 // deLErreur({ type, nom, ligne }, { fichier, fichiers }) -> { nom, de, a, ligne, aide,
-//   proposition, objet }, or null when there is nothing to write instead: the name of an error of
+//   proposition, objet }, or null when there is nothing to say of it: the name of an error of
 //   the program, on this line of the file fichier. It has just failed there: no doubt is left, and
 //   more is said than by duProgramme.
 // aide: what to do about the name, see conseilDuNom.mjs and conseilDuMembre.mjs; proposition: what
-//   to write, or null; objet: what is before the dot, or the module of the import, or null;
-//   avant: only for a name that a module has elsewhere, see conseilDuMembre.mjs.
+//   to write, or null; objet: what is before the dot, or the module of the import, or null.
+//   For a name that a module only has elsewhere, aide 'ordinateur' or 'autreCarte': avant too, and
+//   proposition is a key of the texts, see conseilDuMembre.mjs.
 import { apiDuProjet } from '../reference/fichiers.mjs';
 import { completerApi } from '../reference/micropython.mjs';
 import { analyserTexte } from '../reference/portee.mjs';

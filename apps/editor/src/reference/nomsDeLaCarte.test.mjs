@@ -66,7 +66,11 @@ test('what to write instead of a name of a computer', () => {
 test('a name that a module has on a computer, or on another board', () => {
   for (const [module, nom, remplacement] of [
     ['time', 'monotonic', 'chronoMs'],
+    ['time', 'perf_counter', 'chronoMs'],
+    ['time', 'process_time', 'chronoMs'],
+    ['time', 'monotonic_ns', 'chronoUs'],
     ['time', 'perf_counter_ns', 'chronoUs'],
+    ['time', 'process_time_ns', 'chronoUs'],
     ['math', 'hypot', 'hypotenuse'],
     ['math', 'isqrt', 'racineEntiere'],
     ['math', 'gcd', 'pgcd'],
@@ -77,7 +81,8 @@ test('a name that a module has on a computer, or on another board', () => {
     ['time', 'ctime', null],
   ])
     assert.deepEqual(venuDAilleurs(module, nom), { lieu: 'ordinateur', remplacement }, nom);
-  assert.deepEqual(venuDAilleurs('machine', 'DAC'), { lieu: 'autreCarte', remplacement: null });
+  for (const nom of ['DAC', 'SDCard', 'TouchPad', 'I2S'])
+    assert.deepEqual(venuDAilleurs('machine', nom), { lieu: 'autreCarte', remplacement: null });
   for (const [module, nom] of [
     ['time', 'sleep'],
     ['time', 'slep'],

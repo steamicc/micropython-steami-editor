@@ -147,7 +147,7 @@ export function conseilDuMembre(analyse, api, { nom, de }, { sure = false, autre
     const venu = conseilDAilleurs(api, connus.duModule, nom, {
       sure,
       analyses: [analyse, ...autres],
-      avant: `${objet ?? connus.duModule}.`,
+      avant: `${ecrit.replace(/^[(\s]+|[)\s]+$/g, '')}.`,
     });
     if (venu !== undefined) return venu;
   }

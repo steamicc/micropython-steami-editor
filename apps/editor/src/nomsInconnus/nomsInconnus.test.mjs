@@ -28,6 +28,13 @@ test('duProgramme: after a dot, not a name that some type has', () => {
   const texte = `${LED}l.onn()\n`;
   assert.equal(demander(texte, [constat(texte, 'membre', 'onn')]).length, 1);
   assert.deepEqual(demander(texte, [constat(texte, 'membre', 'onn', true)]), []);
+  // It does not hide the next one, nor count.
+  const suite = `${texte}l.offf()\n`;
+  const constats = [constat(suite, 'membre', 'onn', true), constat(suite, 'membre', 'offf')];
+  assert.deepEqual(
+    demander(suite, constats, { max: 1 }).map(({ nom }) => nom),
+    ['offf'],
+  );
 });
 
 test('duProgramme: not what is in a comment', () => {
@@ -123,7 +130,7 @@ test('deLErreur: a name of elsewhere, also in a program that runs there', () => 
   const machine = { ...random, fonctions: {}, noms: ['ADC', 'Pin'] };
   const lue = { ...fausseApi(), modules: { ...fausseApi().modules, random, machine } };
   const contenu =
-    'try:\n    import numpy\nexcept ImportError:\n    import random, machine\nrandom.shuffle([1])\nmachine.DAC(1)\nfrom machine import I2S\n';
+    'try:\n    import numpy\nexcept ImportError:\n    import random, machine\nrandom.shuffle([1])\nmachine.DAC(1)\nfrom machine import I2S\nrandom.gauss(0, 1)\n';
   const chercher = chercherDans(creerNomsInconnus(lue), contenu);
   const lire = (...erreur) => {
     const { aide, avant, proposition } = chercher(...erreur) ?? {};
@@ -132,6 +139,8 @@ test('deLErreur: a name of elsewhere, also in a program that runs there', () => 
   assert.deepEqual(lire('AttributeError', 'shuffle', 5), ['ordinateur', 'random.', 'unParUn']);
   assert.deepEqual(lire('AttributeError', 'DAC', 6), ['autreCarte', 'machine.', null]);
   assert.deepEqual(lire('ImportError', 'I2S', 7), ['autreCarte', '', null]);
+  // Nothing to write instead: to know that it is not there is enough.
+  assert.deepEqual(lire('AttributeError', 'gauss', 8), ['ordinateur', 'random.', null]);
 });
 
 test('deLErreur: the kind of the name is the one of the error', () => {

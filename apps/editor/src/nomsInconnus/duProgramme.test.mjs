@@ -198,6 +198,12 @@ for (const [texte, ...attendu] of [
   ['import time\ntime.monotonic()\n', 'ordinateur', 'time', 'time.', 'chronoMs'],
   ['import time as t\nt.perf_counter()\n', 'ordinateur', 'time', 't.', 'chronoMs'],
   ['import utime\nutime.monotonic()\n', 'ordinateur', 'time', 'utime.', 'chronoMs'],
+  // Written as the program does, however long: time is not there.
+  [
+    'import time as chronometre_de_la_partie\nchronometre_de_la_partie.monotonic()\n',
+    ...['ordinateur', 'time', 'chronometre_de_la_partie.', 'chronoMs'],
+  ],
+  ['import time as t\n(t).monotonic()\n', 'ordinateur', 'time', 't.', 'chronoMs'],
   ['from time import monotonic\n', 'ordinateur', 'time', '', 'chronoMs'],
   ['from utime import monotonic\n', 'ordinateur', 'time', '', 'chronoMs'],
   ['import math\nmath.log1p(1)\n', 'ordinateur', 'math', 'math.', null],
@@ -274,6 +280,16 @@ print(sorted(b) == [1, 2, 3, 4], random.choice([1, 2]) in (1, 2))
 print(time.ticks_ms() >= 0, time.ticks_us() >= 0)
 `);
   assert.deepEqual(sortie.trim().split(/\s+/), Array(6).fill('True'));
+});
+
+test('a name of elsewhere is one of a module of the board only', async () => {
+  // Not of its classes.
+  assert.deepEqual(await lire('import machine\nmachine.Pin.DAC\n'), []);
+  // Not of a file of the project with the same name.
+  const [trouve] = await lire('import time\ntime.monotonic()\n', {
+    'time.py': 'def lire(): pass\n',
+  });
+  assert.equal(trouve.aide, 'membre');
 });
 
 test('a name of elsewhere that the project gives', async () => {
