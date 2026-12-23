@@ -377,33 +377,4 @@ export async function arreterEssai(session, { delai } = {}) {
   return arretee;
 }
 
-// The texts of the package are written for the wiki, whose button is called
-// "Essayer sur la carte" under an example: the same texts, with the words of
-// the editor, and its apostrophes (between two letters only: a quoted name keeps
-// its quotes). For every text of the package that is shown, never for what the
-// board prints. tache: another action than Essayer, which is not the button to
-// use again. choisirCarte: « Essayer » is for the simulator, chosen by the student after
-// the board was lost (cible.mjs): « Carte » must be chosen again.
-export function adapterTexte(texte, tache, { choisirCarte = false } = {}) {
-  if (typeof texte !== 'string') return texte;
-  const adapte = (
-    tache
-      ? texte.replace(/cliquer (?:de nouveau )?sur « Essayer sur la carte »/, 'réessayer')
-      : texte
-  )
-    .replaceAll('« Essayer sur la carte »', '« Essayer »')
-    .replaceAll('cet exemple', 'ce programme')
-    .replace(/(?<=\p{L})'(?=\p{L})/gu, '’');
-  if (!choisirCarte) return adapte;
-  return adapte
-    .replace(
-      'si besoin, puis cliquer de nouveau',
-      'si besoin, puis choisir « Carte » et cliquer de nouveau',
-    )
-    .replace(
-      '« Essayer » pour le relancer.',
-      '« Essayer » pour le relancer, après avoir choisi « Carte ».',
-    );
-}
-
 export { ID_EDITEUR };

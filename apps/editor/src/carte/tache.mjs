@@ -3,27 +3,23 @@
 // program stopped, MicroPython looked for, installed if needed, reset), then does
 // the work given (travaillerSurCarte). So the session allows one action at a time,
 // whatever it is.
-import { messageFrancais } from '@steamicc/board-connection/carte-logique';
-import {
-  finirProgramme,
-  traduireMessageCarte,
-  travaillerSurCarte,
-} from '@steamicc/board-connection/deroulement';
+import { ditDe, messageFrancais } from '@steamicc/board-connection/carte-logique';
+import { finirProgramme, travaillerSurCarte } from '@steamicc/board-connection/deroulement';
 import { ErreurDelai } from '@steamicc/board-connection/repl';
 import { TEXTES } from '../textes/fr.mjs';
 import {
   ID_EDITEUR,
-  adapterTexte,
   avecBibliotheques,
   laisserDemarrer,
   sansAttente,
   texteSansReponse,
 } from './essai.mjs';
 import { carteOccupee, fichiersPossibles, vientDeDemarrer } from './situation.mjs';
+import { phraseDe } from './phrases.mjs';
 import { listerFlash, visibles } from './sauvegarde.mjs';
 
 export const texteErreur = (err) =>
-  adapterTexte(traduireMessageCarte(messageFrancais(err, 'ecriture')), true);
+  phraseDe(ditDe(err, 'ecriture'), messageFrancais(err, 'ecriture'), { tache: true });
 
 // Reads the list of the files again, for the panel. `apres`: the error that
 // ended the action; a board that no longer answers is not asked again.

@@ -13,3 +13,6 @@ Words that the code and its documentation use in one sense only.
   tell the student. One module says it, `apps/editor/src/nomsInconnus/nomsInconnus.mjs`, from the findings of the checker
   or from the error of a run.
 - **Advice** (_conseil_): what to write instead of an unknown name, or what to do about it.
+- **Said** (_dit_): what the package `@steamicc/board-connection` has to tell about the board, as a code and its data,
+  without the sentence. `apps/editor/src/carte/phrases.mjs` writes it. Not the reason (_raison_) of an error: its cause,
+  to act on it.

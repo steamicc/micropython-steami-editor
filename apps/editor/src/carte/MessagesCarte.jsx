@@ -1,8 +1,15 @@
 import { affichageProgression } from '@steamicc/board-connection/carte-logique';
-import { erreurCarteAffichee, messageSession } from '@steamicc/board-connection/deroulement';
+import {
+  ditDeLaCarte,
+  ditDeSession,
+  erreurCarteAffichee,
+  messageSession,
+} from '@steamicc/board-connection/deroulement';
+import { dire } from '@steamicc/board-connection/dits';
 import { TEXTES } from '../textes/fr.mjs';
-import { ID_EDITEUR, adapterTexte } from './essai.mjs';
+import { ID_EDITEUR } from './essai.mjs';
 import { BOUCLE_MATERIELLE } from './boucle.mjs';
+import { phraseDe } from './phrases.mjs';
 import { avertissementFirmware, messagesCarte } from './situation.mjs';
 import { useAvertissementsCarte } from './useCarte.js';
 
@@ -23,21 +30,24 @@ const TEXTES_REPRISE = {
 // message; fichiers is null while they are in view.
 export function MessagesCarte({ etatCarte, etatSession, choisirCarte, onMontrer, children }) {
   const { tache } = etatSession;
-  const adapter = (texte) => adapterTexte(texte, tache, { choisirCarte });
-  const message = TEXTES_REPRISE[etatSession.reprise?.etat] ?? adapter(messageSession(etatSession));
+  const phrase = (dit, texte) => phraseDe(dit, texte, { tache, choisirCarte });
+  const message =
+    TEXTES_REPRISE[etatSession.reprise?.etat] ??
+    phrase(ditDeSession(etatSession), messageSession(etatSession));
   const { dejaDit, boucle, installation: installe } = messagesCarte({ etatCarte, etatSession });
-  const erreur = adapter(etatSession.erreur);
+  const erreur = phrase(etatSession.erreurDite, etatSession.erreur);
   // Unplugging a board that has its program is not an error.
   const brute =
     etatSession.message === TEXTES.envoiDeconnecte
       ? null
       : erreurCarteAffichee(etatCarte, etatSession, ID_EDITEUR);
-  const erreurCarte = adapter(brute);
+  const erreurCarte = brute && phrase(ditDeLaCarte(etatCarte, etatSession, ID_EDITEUR), brute);
   const ancien = avertissementFirmware({ etatCarte, etatSession });
   // DAPLink or radio stack behind (radio.mjs): closed for the connection.
   const avertissements = useAvertissementsCarte();
   const lignes = etatCarte.connectee ? avertissements.lignes : [];
   const { valeur, texte } = affichageProgression(etatCarte.progression);
+  const progression = valeur === null ? phrase(dire('preparation-carte'), texte) : texte;
   const citeFichiers = [message, erreur, erreurCarte].some((t) => t?.includes(CITE_FICHIERS));
   const chemin = (libelle, montrer) => (
     <button type="button" className="bouton bouton-bordure bouton-petit" onClick={montrer}>
@@ -114,7 +124,7 @@ export function MessagesCarte({ etatCarte, etatSession, choisirCarte, onMontrer,
             value={valeur ?? undefined}
             aria-label={TEXTES.progressionInstallation}
           />
-          <span>{texte}</span>
+          <span>{progression}</span>
         </div>
       )}
     </div>

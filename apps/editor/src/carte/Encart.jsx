@@ -1,14 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import {
-  TEXTE_DUREE_INSTALLATION,
-  TEXTE_EFFACEMENT,
-  texteInstallation,
-} from '@steamicc/board-connection/micropython-logique';
-import { TEXTE_AUTRE_CAUSE } from '@steamicc/board-connection/deroulement';
 import { Modale } from '../code/Dialogues.jsx';
 import { telechargerOctets } from '../telechargement.mjs';
 import { TEXTES } from '../textes/fr.mjs';
-import { adapterTexte } from './essai.mjs';
+import { texteErreur } from './tache.mjs';
 import { lireFichiersCarte, zipFichiersCarte } from './sauvegarde.mjs';
 
 // The install erases the board: its files can be downloaded first, when
@@ -51,7 +45,7 @@ function Installation({ donnees, repl, onRepondre }) {
       if (ignores.length) phrases.push(TEXTES.copieIgnores(ignores));
       setCopie({ texte: phrases.join(' ') });
     } catch (err) {
-      if (!controleur.signal.aborted) setCopie({ texte: adapterTexte(err.message), erreur: true });
+      if (!controleur.signal.aborted) setCopie({ texte: texteErreur(err), erreur: true });
     } finally {
       abandon.current = null;
     }
@@ -66,14 +60,14 @@ function Installation({ donnees, repl, onRepondre }) {
           <p className="dialogue-message">
             {boucle
               ? TEXTES.installationBoucle(donnees.version)
-              : adapterTexte(texteInstallation(donnees.version, donnees.raison))}
+              : TEXTES.installationProposee(donnees.version, donnees.raison)}
           </p>
-          <p className="dialogue-message">{adapterTexte(TEXTE_DUREE_INSTALLATION)}</p>
+          <p className="dialogue-message">{TEXTES.installationDuree}</p>
           <p className="dialogue-message">
-            <strong>{lisible ? adapterTexte(TEXTE_EFFACEMENT) : effacement}</strong>
+            <strong>{lisible ? TEXTES.installationEfface : effacement}</strong>
           </p>
           {donnees.autreCause && (
-            <p className="dialogue-message">{adapterTexte(TEXTE_AUTRE_CAUSE)}</p>
+            <p className="dialogue-message">{TEXTES.installationAutreCause}</p>
           )}
           {lisible && (
             <button

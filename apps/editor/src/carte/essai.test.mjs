@@ -7,8 +7,6 @@ import { ETAT_INITIAL } from '@steamicc/board-connection/carte';
 import { ErreurLecteur } from '@steamicc/board-connection/carte-logique';
 import {
   SESSION_INITIALE,
-  TEXTE_CARTE_PERDUE,
-  TEXTE_DECONNECTEE,
   creerSession,
   messageSession,
 } from '@steamicc/board-connection/deroulement';
@@ -16,7 +14,6 @@ import { BLOCS_RAM } from '@steamicc/board-connection/repl';
 import { texteInstallation } from '@steamicc/board-connection/micropython-logique';
 import {
   ID_EDITEUR,
-  adapterTexte,
   arreterEssai,
   deconnecterCarte,
   dependancesEssai,
@@ -422,18 +419,11 @@ test('the header pill follows the board and the program', () => {
   assert.equal(statutBandeau({ ...ETAT_INITIAL, connexion: true }, SESSION_INITIALE), 'connexion');
 });
 
-test('the texts of the package use the words of the editor', () => {
-  assert.match(adapterTexte(TEXTE_CARTE_PERDUE), /cliquer de nouveau sur « Essayer »\./);
-  assert.match(adapterTexte(TEXTE_DECONNECTEE), /« Essayer » pour le relancer\.$/);
-  // « Essayer » went back to the simulator.
-  const aChoisir = (texte) => adapterTexte(texte, null, { choisirCarte: true });
-  assert.match(aChoisir(TEXTE_CARTE_PERDUE), /choisir « Carte » et cliquer de nouveau/);
-  assert.match(aChoisir(TEXTE_DECONNECTEE), /« Essayer » pour le relancer, .* « Carte »\.$/);
-  assert.match(
-    adapterTexte(texteInstallation('v0.74.0', 'absent')),
-    /Installer MicroPython v0\.74\.0 pour essayer ce programme\./,
-  );
-  assert.equal(adapterTexte(null), null);
+test('the dialog that offers to install MicroPython: the same data as the package', () => {
+  for (const raison of ['absent', 'ancien']) {
+    const texte = texteInstallation('v0.74.0', raison).replace('cet exemple', 'ce programme');
+    assert.equal(TEXTES.installationProposee('v0.74.0', raison), texte);
+  }
 });
 
 // Waits for a stage of the run.
@@ -513,13 +503,6 @@ test('what was run, and where its files are, is kept for its errors', async () =
     enMemoire: true,
     carte: 'A1',
   });
-});
-
-test('the texts of the package get the apostrophes of the editor, between letters only', () => {
-  assert.equal(
-    adapterTexte("L'installation n'a pas abouti : 'main.py' reste à l'écran."),
-    "L’installation n’a pas abouti : 'main.py' reste à l’écran.",
-  );
 });
 
 // A run whose REPL is the real one, over a board that only records the bytes:
