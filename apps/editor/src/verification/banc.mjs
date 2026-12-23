@@ -4,13 +4,8 @@ import { fileURLToPath } from 'node:url';
 import { Worker } from 'node:worker_threads';
 import { lirePyright } from '../../scripts/pyright.mjs';
 import { typesDe } from '../../scripts/types.mjs';
-import { autresFichiers } from '../reference/aideDuMembre.mjs';
-import { aideDuNom } from '../reference/aideDuNom.mjs';
-import { apiDuProjet } from '../reference/fichiers.mjs';
-import { analyserTexte } from '../reference/portee.mjs';
 import { creerMoteurDeVerification } from './moteurDeVerification.mjs';
 import { adaptateurPyright } from './pyright/adaptateur.mjs';
-import { traduire } from './traduire.mjs';
 
 const CHEMIN = fileURLToPath(new URL('../../pyright/pyright.worker.js', import.meta.url));
 
@@ -53,17 +48,3 @@ export const ouvrirBanc = ({ api, ...options } = {}) =>
     delaiMs: 10_000,
     ...options,
   });
-
-// The unknown names that the editor may show for these findings, with their help.
-// demande: { nom, contenu, fichiers }; api: read by completerApi().
-export function nomsMontres({ nom, contenu, fichiers }, constats, api) {
-  const { noms } = traduire(contenu, constats, nom);
-  if (noms.length === 0) return [];
-  const analyse = analyserTexte(contenu);
-  const duProjet = apiDuProjet(api, fichiers, nom);
-  const autres = autresFichiers(fichiers, nom);
-  return noms.flatMap((n) => {
-    const aide = aideDuNom(analyse, duProjet, n, { autres });
-    return aide ? [{ ...n, ...aide }] : [];
-  });
-}

@@ -183,3 +183,20 @@ export function fermetures(ouverts) {
     .reverse()
     .join('');
 }
+
+export const finDeLigne = (texte, position) => {
+  const fin = texte.indexOf('\n', position);
+  return fin < 0 ? texte.length : fin;
+};
+
+// Some checkers read the types in the comments, « # type: int »; MicroPython does not.
+export function horsDesCommentaires(texte, constats) {
+  if (constats.length === 0 || !texte.includes('#')) return constats;
+  const { jetons } = lire(texte);
+  return constats.filter(({ de }) => {
+    if (de === finDeLigne(texte, de)) return true; // a colon missing before the comment
+    const debut = texte.lastIndexOf('\n', de - 1) + 1;
+    const avant = jetons.findLast((j) => j.de <= de);
+    return !texte.slice(Math.max(debut, avant?.a ?? 0), de).includes('#');
+  });
+}

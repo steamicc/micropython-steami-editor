@@ -6,8 +6,10 @@ import { loadMicroPython } from '../../moteur/micropython.mjs';
 import { fausseApi } from '../reference/fausseApi.mjs';
 import { completerApi } from '../reference/micropython.mjs';
 import { membres } from '../reference/modele.mjs';
-import { nomsMontres, ouvrirBanc } from './banc.mjs';
-import { messageDe } from './message.mjs';
+import { ouvrirBanc } from '../verification/banc.mjs';
+import { messageDe } from '../verification/message.mjs';
+import { traduire } from '../verification/traduire.mjs';
+import { creerNomsInconnus } from './nomsInconnus.mjs';
 
 const petite = fausseApi();
 const banc = ouvrirBanc({ api: petite });
@@ -20,22 +22,27 @@ const deMicroPython = (fonctions) => ({
   fonctions,
   constantes: [],
 });
-const api = completerApi({
+const lue = {
   ...petite,
   modules: {
     ...petite.modules,
     time: deMicroPython({ sleep: [['seconds', null]] }),
     machine: deMicroPython({ reset: [] }),
   },
-});
+};
+const api = completerApi(lue);
+const { duProgramme } = creerNomsInconnus(lue);
 
-async function lire(texte, autres = {}) {
-  const fichiers = Object.entries({ ...autres, 'main.py': texte }).map(([nom, contenu]) => ({
+async function lire(texte, autres = {}, ouvert = 'main.py') {
+  const fichiers = Object.entries({ ...autres, [ouvert]: texte }).map(([nom, contenu]) => ({
     nom,
     contenu,
   }));
-  const demande = { nom: 'main.py', contenu: texte, fichiers };
-  return nomsMontres(demande, await banc.analyser(demande), api);
+  const demande = { nom: ouvert, contenu: texte, fichiers };
+  const constats = await banc.analyser(demande);
+  // None of these programs is badly written.
+  assert.equal(traduire(texte, constats), null);
+  return duProgramme(constats, demande);
 }
 const message = ({ nom, ...reste }) => messageDe({ cause: 'nomInconnu', detail: nom, ...reste });
 
@@ -124,7 +131,7 @@ const CAS = [
 
 for (const [texte, attendu] of CAS) {
   test(`${JSON.stringify(texte)}: ${attendu ? attendu[0] : 'nothing'}`, async () => {
-    const [trouve] = (await lire(texte)).filter((n) => n.genre === 'membre');
+    const [trouve] = (await lire(texte)).filter((n) => n.aide === 'membre');
     if (!attendu) return assert.equal(trouve, undefined);
     const { nom, objet, proposition, de, a } = trouve;
     assert.deepEqual([nom, objet, proposition], attendu);
@@ -328,4 +335,88 @@ test('the methods of Python are those of MicroPython', async () => {
     const connus = membres(api, null, type).map(({ nom }) => nom);
     assert.deepEqual(connus.sort(), sortie.trim().split(/\s+/).sort(), type);
   }
+});
+
+// ---- Those that are reported, whatever their advice.
+
+// [program, the names that are reported]
+const NOMS = [
+  // On the board, neither linux nor a recent Python: both branches count.
+  ["import sys\nif sys.platform == 'pyboard':\n    nom = 1\nprint(nom)\n", []],
+  ["import sys\nif sys.platform == 'linux':\n    z = 2\nelse:\n    w = 3\nprint(w)\n", []],
+  ['import sys\nif sys.version_info < (3, 5):\n    c = 1\nprint(c)\n', []],
+  ['import sys\nif sys.version_info < (3, 5):\n    c = 1\nprint(d)\n', ['d']],
+  // Pyright reads the types of these comments.
+  ['t = 21.5  # type: température en degrés\n', []],
+  ['m = []  # type: List[int]\ndef f(a):\n    # type: (Truc) -> Machin\n    pass\n', []],
+  ['pritn(3)\n', ['pritn']],
+  ['b\na\nb\n', ['b', 'a', 'b']],
+  ['basee += 1\n', ['basee']],
+  ["é = '😀'\nif é:\n\tpritn(é)\n", ['pritn']],
+  // Python gives it to nobody outside f.
+  ['def f():\n    y = 1\nprint(y)\n', ['y']],
+  ['', []],
+  ['température = 3\nprint(température)\n', []],
+  ['def f():\n    g()\ndef g():\n    pass\n', []],
+  ['def f(a, *b, **c):\n    return [a + i for i in b], c, lambda z: z\n', []],
+  ['try:\n    x = 1\nexcept OSError as e:\n    print(e)\n', []],
+  ['class A:\n    n = 1\n    def f(self):\n        return A.n\n', []],
+  ['f = print\nf(end="")\n', []],
+  ['class A:\n    print(__qualname__, __module__)\nprint(__debug__)\n', []],
+  // Nobody knows.
+  ['from inconnu import *\nmachin()\n', []],
+  ['from machine import *\nmem32[0x40] = 1\nmachin()\n', []],
+  ['exec("x = 1")\nprint(x)\n', []],
+  ['try:\n    tour\nexcept NameError:\n    tour = 0\n', []],
+  ['try:\n    pass\nexcept NameError:\n    tour()\n', ['tour']],
+  // A type is not read.
+  ['def f(i2c: "I2C", n: Nombre = 3) -> "Bus":\n    x: Nombre = n\n', []],
+  ['def f(n: Nombre = trois):\n    pass\n', ['trois']],
+  // What the compiler gives.
+  ['@micropython.viper\ndef f(b: ptr8) -> uint:\n    return uint(b[0])\n', []],
+  ['@micropython.asm_thumb\ndef f(r0):\n    label(LOOP)\n    add(r0, r2)\n', []],
+  ['@rp2.asm_pio()\ndef f():\n    pull(block)\n', ['rp2']],
+  ['_X = const(3)\nprint(_X)\n', []],
+  ['machine.reset()\npyb.delay(1)\n', []],
+];
+for (const [texte, attendus] of NOMS) {
+  test(`names, ${attendus.join(' ') || 'none'}: ${JSON.stringify(texte)}`, async () => {
+    const noms = await lire(texte);
+    assert.deepEqual(
+      noms.map(({ nom }) => nom),
+      attendus,
+    );
+    for (const { nom, de, a } of noms) assert.equal(texte.slice(de, a), nom);
+  });
+}
+
+test('machine and pyb: imported by the board for main.py only', async () => {
+  const noms = await lire('machine.reset()\n', {}, 'capteurs.py');
+  assert.deepEqual(
+    noms.map(({ nom }) => nom),
+    ['machine'],
+  );
+});
+
+test('the names of MicroPython', async () => {
+  let sortie = '';
+  const mp = await loadMicroPython({ stdout: (t) => (sortie += `${t}\n`), stderr() {} });
+  mp.runPython("import builtins\nprint(' '.join(dir(builtins)))");
+  const duMoteur = sortie.trim().split(/\s+/);
+  assert.ok(duMoteur.length > 80);
+  // execfile() alone would hide the others.
+  const lus = duMoteur.filter((nom) => !/^(exec|execfile|globals|locals)$/.test(nom));
+  assert.deepEqual(await lire(`${lus.join('\n')}\n`), []);
+});
+
+test('the kind of each name, in the order of the text', async () => {
+  const texte = 'import time\nfrom steami import Ledd\nfoo()\ntime.slep(1)\n';
+  assert.deepEqual(
+    (await lire(texte)).map(({ nom, aide }) => [nom, aide]),
+    [
+      ['Ledd', 'importe'],
+      ['foo', null],
+      ['slep', 'membre'],
+    ],
+  );
 });

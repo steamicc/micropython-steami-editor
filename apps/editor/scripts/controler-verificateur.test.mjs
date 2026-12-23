@@ -3,14 +3,12 @@ import { execFile } from 'node:child_process';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { fausseApi } from '../src/reference/fausseApi.mjs';
-import { completerApi } from '../src/reference/micropython.mjs';
 import { inattendus, juger, mesurer } from './controler-verificateur.mjs';
 
-const api = completerApi(fausseApi());
 const JUSTE = { nom: 'main.py', contenu: 'x = 1\nprint(x)\n', fichiers: [] };
 const MARQUE = 'if x‹›\n    pass\n';
 const corpus = {
-  api,
+  lue: fausseApi(),
   types: { '/a.pyi': 'x: int\n' },
   justes: [JUSTE],
   exterieurs: [{ ...JUSTE, chemin: 'depot/a.py' }],

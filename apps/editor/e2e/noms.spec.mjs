@@ -166,6 +166,23 @@ test('without the API of the board: no name is reported, the code is written as 
   await expect(page.getByRole('alert')).toHaveCount(0);
 });
 
+test('the API of the board fails, then comes with the help: the name shows without a key', async ({
+  page,
+}) => {
+  let coupe = true;
+  await page.route('**/reference/api.json', (route) => (coupe ? route.abort() : route.continue()));
+  await ouvrir(page, "print('a'\nx = 1\n");
+  await expect(bouton(page, T.ligne(1))).toBeVisible(CHARGEMENT);
+  await remplir(page, PRITN);
+  await page.waitForTimeout(PAUSE_COURTE + 700);
+  await rien(page);
+  coupe = false;
+  // Back in the code: the help is asked for again.
+  await page.getByRole('tab', { name: 'main.py' }).focus();
+  await code(page).focus();
+  await montre(page, 2, 'pritn');
+});
+
 test('machine without an import: right in main.py, unknown in another file', async ({ page }) => {
   await ouvrir(page, PRITN, { 'capteurs.py': 'machine.reset()\n' });
   await montre(page, 2, 'pritn');
@@ -239,6 +256,27 @@ test('read-only and presentation mode', async ({ page }) => {
   await bouton(page, T.nomLigne(2)).click();
   await expect(message(page)).toHaveText(PROCHE);
   await capturer(page, 'presentation');
+});
+
+test('a tab that takes the project over: the other files as they are now', async ({ page }) => {
+  await ouvrir(page, 'mesurer()\n', { 'capteurs.py': 'x = 1\n' });
+  await montre(page, 1, 'mesurer');
+  const seconde = await page.context().newPage();
+  await seconde.goto('/');
+  await expect(seconde.getByText(TEXTES.projetOuvertAilleurs)).toBeVisible();
+  await montre(seconde, 1, 'mesurer');
+  await page.getByRole('tab', { name: 'capteurs.py' }).click();
+  await remplir(page, 'def mesurer():\n    pass\n');
+  await page.getByRole('tab', { name: 'main.py' }).click();
+  const conseil =
+    'Nom inconnu : mesurer. Il manque peut-être un import : from capteurs import mesurer';
+  await bouton(page, T.nomLigne(1)).click();
+  await expect(message(page)).toHaveText(conseil);
+  await expect(page.locator('header')).toContainText('Enregistré');
+  await fermerOnglet(page);
+  await expect(seconde.getByText(TEXTES.projetOuvertAilleurs)).toHaveCount(0);
+  await bouton(seconde, T.nomLigne(1)).click();
+  await expect(message(seconde)).toHaveText(conseil);
 });
 
 test('a long program: the help is right, though the parser of the editor is not at the end', async ({

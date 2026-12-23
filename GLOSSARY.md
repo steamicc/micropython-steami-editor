@@ -9,3 +9,7 @@ Words that the code and its documentation use in one sense only.
 - **Checker**: what reads a program and says where it is wrong. Pyright today, behind an adapter.
 - **Finding**: what a checker says, in our own words: a kind, a place, a name. Not yet what the student sees.
 - **Mistake**: what the student sees, once MicroPython and our rules have decided: one at a time, with its sentence.
+- **Unknown name**: a name that nothing gives, neither the program, nor its project, nor the board, surely enough to
+  tell the student. One module says it, `apps/editor/src/nomsInconnus/nomsInconnus.mjs`, from the findings of the checker
+  or from the error of a run.
+- **Advice** (_conseil_): what to write instead of an unknown name, or what to do about it.

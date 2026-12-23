@@ -1003,7 +1003,7 @@ export const TEXTES = {
       `Nom inconnu après ${objet ?? 'le point'} : ${nom}. ${aide}`,
     // from steami import Ledd
     importInconnu: (nom, module, aide) => `Nom inconnu dans ${module} : ${nom}. ${aide}`,
-    // What to do with it, by the aide of aideDuNom.mjs.
+    // What to do with it, by the aide of conseilDuNom.mjs.
     nomAide: {
       absent: (autre) => TEXTES.verification.nomAbsent('Ce nom', autre),
       module: (ecrit) => `Écrire ${ecrit} ?`,

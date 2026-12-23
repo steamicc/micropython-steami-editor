@@ -1,6 +1,11 @@
-// The loaders of the page: one for the help on the code, one for the tab, one for the name of
-// an error, one api.json.
-import { creerChargeurAide, creerChargeurApi, creerChargeurReference } from './chargement.mjs';
+// The loaders of the page: one for the help on the code, one for the tab, one for the unknown
+// names, one api.json.
+import {
+  creerChargeurAide,
+  creerChargeurApi,
+  creerChargeurNoms,
+  creerChargeurReference,
+} from './chargement.mjs';
 
 const lireApi = creerChargeurApi({ base: `${import.meta.env.BASE_URL}reference/` });
 
@@ -9,9 +14,7 @@ export const chargeurReference = creerChargeurReference({
   lireApi,
   importer: () => import('./onglet.mjs'),
 });
-
-// See nomDuProgramme() of aideDuNom.mjs; null when something cannot be loaded.
-export const chercherNomDuProgramme = (demande) =>
-  Promise.all([import('./aideDuNom.mjs'), lireApi()])
-    .then(([{ nomDuProgramme }, lue]) => nomDuProgramme(lue, demande))
-    .catch(() => null);
+export const chargeurNoms = creerChargeurNoms({
+  lireApi,
+  importer: () => import('../nomsInconnus/nomsInconnus.mjs'),
+});

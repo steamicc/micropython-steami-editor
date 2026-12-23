@@ -354,6 +354,8 @@ export function Editeur({
     );
   }, [aide, lectureSeule, liste]);
 
+  // Its files are those of now: also when this page takes over a project that another one was
+  // writing. When the help comes after a failure, the names may come too.
   useEffect(() => {
     if (!verificateur) return;
     const view = vue.current;
@@ -362,7 +364,7 @@ export function Editeur({
         effects: reglageVerification.reconfigure(verificationDe.current(courant.current)),
       }),
     );
-  }, [verificateur, liste]);
+  }, [verificateur, aide, lectureSeule, liste]);
 
   // Without the network nothing is checked and nothing is said: another try when it is back.
   useEffect(() => {

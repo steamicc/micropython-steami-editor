@@ -11,8 +11,21 @@ const demande = (contenu = 'pritn(1)\n') => ({
   curseur: null,
 });
 
-// Two engines that answer what the test says, when it says it.
-function banc() {
+const PRITN = { nom: 'pritn', de: 0, a: 5, aide: 'proche', proposition: 'print', objet: null };
+const NOMS = { duProgramme: () => [PRITN] };
+
+// Two engines that answer what the test says, when it says it. noms: the unknown names, there from
+// the start; null: chargements.at(-1) brings them.
+function banc(noms = NOMS) {
+  const chargements = [];
+  let deja = noms;
+  const chargeurNoms = {
+    deja: () => deja,
+    charger: () =>
+      new Promise((resolve) => {
+        chargements.push((venus) => resolve((deja = venus)));
+      }),
+  };
   const appels = { chercheur: [], moteur: [] };
   let surPret;
   const moteur = {
@@ -23,6 +36,7 @@ function banc() {
   };
   const controle = creerControle({
     moteur,
+    chargeurNoms,
     creerChercheur(options) {
       surPret = options.surPret;
       return {
@@ -32,12 +46,13 @@ function banc() {
       };
     },
   });
-  return { controle, ...appels, pret: () => surPret() };
+  return { controle, ...appels, chargements, pret: () => surPret() };
 }
 const tour = () => new Promise(setImmediate);
 
 test('a mistake: what the checker found goes to MicroPython, and the names are not told', async () => {
-  const { controle, chercheur, moteur } = banc();
+  let demandes = 0;
+  const { controle, chercheur, moteur } = banc({ duProgramme: () => ((demandes += 1), [PRITN]) });
   const texte = 'print(1\n';
   const reponse = controle.verifier({ ...demande(texte), curseur: 3 });
   assert.equal(chercheur[0].recu.contenu, texte);
@@ -48,16 +63,89 @@ test('a mistake: what the checker found goes to MicroPython, and the names are n
   assert.deepEqual([lu, curseur, candidate.cause, candidate.de], [texte, 3, 'ouvert', 5]);
   moteur[0].repondre({ faute: FAUTE, enCours: true });
   assert.deepEqual(await reponse, { faute: FAUTE, enCours: true, noms: [] });
+  assert.equal(demandes, 0);
 });
 
-test('a correct program: its unknown names', async () => {
-  const { controle, chercheur, moteur } = banc();
+test('a correct program: its unknown names, with their advice', async () => {
+  const recus = [];
+  const { controle, chercheur, moteur } = banc({
+    duProgramme: (...recu) => (recus.push(recu), [PRITN]),
+  });
   const reponse = controle.verifier(demande());
   chercheur[0].repondre([INCONNU]);
   await tour();
   assert.equal(moteur[0].recu[2], null);
   moteur[0].repondre({ faute: null, enCours: false });
-  assert.deepEqual((await reponse).noms, [{ nom: 'pritn', de: 0, a: 5, genre: 'nom' }]);
+  assert.deepEqual((await reponse).noms, [PRITN]);
+  const { nom, contenu, fichiers } = demande();
+  assert.deepEqual(recus, [[[INCONNU], { nom, contenu, fichiers }, { max: 20 }]]);
+});
+
+// The answer of a check of a correct program with an unknown name.
+async function verifier({ controle, chercheur, moteur }) {
+  const reponse = controle.verifier(demande());
+  chercheur.at(-1).repondre([INCONNU]);
+  await tour();
+  moteur.at(-1).repondre({ faute: null, enCours: false });
+  return reponse;
+}
+
+test('the names load with the first check, before one is needed', async () => {
+  const { controle, chargements } = banc(null);
+  assert.equal(chargements.length, 0);
+  controle.verifier(demande('x = 1\n'));
+  controle.verifier(demande('x = 2\n'));
+  assert.equal(chargements.length, 1);
+});
+
+test('the names are not there yet: no wait, and those who listen check again once', async () => {
+  const essai = banc(null);
+  let fois = 0;
+  essai.controle.ecouterPret(() => (fois += 1));
+  for (let i = 0; i < 2; i += 1)
+    assert.deepEqual(await verifier(essai), { faute: null, enCours: false, noms: [] });
+  assert.equal(fois, 0);
+  essai.chargements.forEach((venir) => venir(NOMS));
+  await tour();
+  assert.equal(fois, 1);
+  assert.deepEqual((await verifier(essai)).noms, [PRITN]);
+});
+
+test('the names could not be loaded: a check that needs them asks again', async () => {
+  const essai = banc(null);
+  let fois = 0;
+  essai.controle.ecouterPret(() => (fois += 1));
+  await verifier(essai);
+  essai.chargements.forEach((venir) => venir(null));
+  await tour();
+  assert.equal(fois, 0);
+  const avant = essai.chargements.length;
+  // Nothing to confirm: no request.
+  const reponse = essai.controle.verifier(demande('x = 1\n'));
+  essai.chercheur.at(-1).repondre([]);
+  await tour();
+  essai.moteur.at(-1).repondre({ faute: null, enCours: false });
+  await reponse;
+  assert.equal(essai.chargements.length, avant);
+  await verifier(essai);
+  assert.equal(essai.chargements.length, avant + 1);
+  essai.chargements.at(-1)(NOMS);
+  await tour();
+  assert.equal(fois, 1);
+});
+
+test('the names break on a text: none, and the next checks work', async (t) => {
+  t.mock.method(console, 'error', () => {});
+  let casse = true;
+  const essai = banc({
+    duProgramme() {
+      if (casse) throw new Error('text');
+      return [PRITN];
+    },
+  });
+  assert.deepEqual((await verifier(essai)).noms, []);
+  casse = false;
+  assert.deepEqual((await verifier(essai)).noms, [PRITN]);
 });
 
 test('without the checker, MicroPython alone', async () => {

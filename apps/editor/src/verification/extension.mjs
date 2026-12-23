@@ -3,13 +3,23 @@
 // nothing gives, in orange. Loaded apart, after the editor (client.mjs).
 //
 // verification({ verifier, ecouterPret, surFaute }) -> the extension of a .py file, which also
-//   needs projetOuvert (code/noms.mjs). verifier, ecouterPret: those of controle.mjs; surFaute(faute | null, nouvelle): at each change of the mistake shown,
-//   also when it only follows the text; nouvelle: it is another one than before.
+//   needs projetOuvert. verifier, ecouterPret: those of controle.mjs; surFaute(faute | null,
+//   nouvelle): at each change of the mistake shown, also when it only follows the text; nouvelle:
+//   it is another one than before.
+// projetOuvert: a facet, { nom, fichiers }: the file shown, and those of its project, [{ nom,
+//   contenu }].
 // allerALaFaute(view): the cursor on its line, with its message.
 // reprendre(ancien, nouveau): the state nouveau, of the same file with another text, with the
 //   mistake shown in ancien; null when there is none to take.
 import { undoDepth } from '@codemirror/commands';
-import { Prec, RangeSet, StateEffect, StateField, findClusterBreak } from '@codemirror/state';
+import {
+  Facet,
+  Prec,
+  RangeSet,
+  StateEffect,
+  StateField,
+  findClusterBreak,
+} from '@codemirror/state';
 import {
   Decoration,
   EditorView,
@@ -21,18 +31,17 @@ import {
 } from '@codemirror/view';
 import { ECART, aideOuverte, element, listeOuverte, placerBulles } from '../code/bulles.mjs';
 import { apresLecture } from '../code/curseur.mjs';
-import { aideNom, projetOuvert } from '../code/noms.mjs';
 import { deplacer } from '../code/remplacement.mjs';
 import { lire } from './lecture.mjs';
 import { messageDe } from './message.mjs';
+
+export const projetOuvert = Facet.define({ combine: ([ouvert = null]) => ouvert });
 
 export const PAUSE_COURTE_MS = 500;
 export const PAUSE_LONGUE_MS = 3000;
 // Beyond, a check would take seconds.
 const LONGUEUR_MAX = 200_000;
 const ATTENTE_SURVOL_MS = 300;
-// Of the unknown names of a program, those among which one is shown.
-const NOMS_MAX = 20;
 
 // ---- Which mistake to show.
 
@@ -69,17 +78,6 @@ export function aMontrer({ montree, reponse, inactifMs }) {
   const { faute, enCours } = reponse;
   if (!enCours || meme(montree, faute) || inactifMs >= PAUSE_LONGUE_MS) return faute;
   return montree && peutEtreCachee(montree, faute) ? montree : null;
-}
-
-// The first unknown names that the help is sure of, with what it says of them.
-export function nomsSurs(noms, aider) {
-  const surs = [];
-  for (const n of noms) {
-    const aide = aider(n);
-    if (aide) surs.push({ ...n, ...aide });
-    if (surs.length === NOMS_MAX) break;
-  }
-  return surs;
 }
 
 // Among these unknown names, the one to show: the first one, or the one shown until now while
@@ -367,8 +365,8 @@ class Verifications {
       // The cursor may have left the line being written.
       this.derniere = performance.now();
       this.planifier(PAUSE_COURTE_MS);
-    } else if ([aideNom, projetOuvert].some((f) => u.startState.facet(f) !== u.state.facet(f))) {
-      // The help has come, or the files of the project have changed.
+    } else if (u.startState.facet(projetOuvert) !== u.state.facet(projetOuvert)) {
+      // The files of the project have changed.
       this.planifier(PAUSE_COURTE_MS);
     }
     const avant = fauteMontree(u.startState);
@@ -413,16 +411,12 @@ class Verifications {
     this.decider();
   }
 
-  // MicroPython takes the program: is there a name that nothing gives? Without the help, nothing
-  // is said of it: it comes soon.
+  // MicroPython takes the program: is there a name that nothing gives?
   avecNom(noms) {
     const { state } = this.view;
-    const aider = state.facet(aideNom);
-    if (!aider) return { faute: null, enCours: false };
-    const surs = nomsSurs(noms, (n) => aider(state, n));
-    const trouve = nomAMontrer(surs, fauteMontree(state));
+    const trouve = nomAMontrer(noms, fauteMontree(state));
     if (!trouve) return { faute: null, enCours: false };
-    const { nom, de, a, aide, proposition, objet = null } = trouve;
+    const { nom, de, a, aide, proposition, objet } = trouve;
     const ligne = state.doc.lineAt(de).number;
     const enCours = this.ecrit && state.doc.lineAt(state.selection.main.head).number === ligne;
     const faute = { cause: 'nomInconnu', detail: nom, aide, proposition, objet, de, a, ligne };

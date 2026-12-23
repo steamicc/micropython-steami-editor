@@ -4,7 +4,7 @@ import { TEXTES } from '../textes/fr.mjs';
 
 const T = TEXTES.verification;
 
-// aide, proposition, objet: see reference/aideDuNom.mjs.
+// aide, proposition, objet: see nomsInconnus/nomsInconnus.mjs.
 export function aideDe({ aide, proposition }) {
   if ((aide === 'membre' || aide === 'importe') && proposition)
     return T.nomAide.proche(proposition);

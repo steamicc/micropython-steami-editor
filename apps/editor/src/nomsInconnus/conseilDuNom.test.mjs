@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { fausseApi } from './fausseApi.mjs';
-import { completerApi } from './micropython.mjs';
-import { aideDuNom, nomDuProgramme } from './aideDuNom.mjs';
-import { analyserTexte } from './portee.mjs';
+import { fausseApi } from '../reference/fausseApi.mjs';
+import { completerApi } from '../reference/micropython.mjs';
+import { conseilDuNom } from './conseilDuNom.mjs';
+import { analyserTexte } from '../reference/portee.mjs';
 
 // The small API of the tests, with the two modules that students use most.
 const petite = fausseApi();
@@ -34,7 +34,7 @@ function aider(texte, nom) {
         de = analyse.depuis(node.from);
     },
   });
-  return aideDuNom(analyse, api, { nom, de });
+  return conseilDuNom(analyse, api, { nom, de });
 }
 
 // [program, [name, aide, proposition]]
@@ -125,67 +125,4 @@ for (const [texte, [nom, aide, proposition]] of CAS) {
 test('two close names: none is proposed', () => {
   const texte = 'pas1 = 1\npas2 = 2\nprint(pas3)\n';
   assert.deepEqual(aider(texte, 'pas3'), { aide: null, proposition: null });
-});
-
-test('nomDuProgramme: the name of an error, on its line, with the files of the project', () => {
-  const fichiers = [
-    { nom: 'main.py', contenu: 'x = 1\npritn(x)\npritn(2)\nmesurer()\n' },
-    { nom: 'capteurs.py', contenu: 'def mesurer():\n    return 1\n' },
-  ];
-  const chercher = (nom, ligne) =>
-    nomDuProgramme(fausseApi(), { fichiers, fichier: 'main.py', nom, ligne });
-  assert.equal(chercher('pritn', 3).ligne, 3);
-  assert.equal(chercher('pritn', 3).proposition, 'print');
-  assert.equal(chercher('mesurer', 4).proposition, 'from capteurs import mesurer');
-  assert.equal(chercher('pritn', 1), null);
-  assert.equal(chercher('y', 1), null);
-  // Read before it is created: to be created first.
-  assert.deepEqual([chercher('x', 2).ligne, chercher('x', 2).aide], [2, null]);
-  assert.equal(nomDuProgramme({}, { fichiers, fichier: 'main.py', nom: 'pritn', ligne: 2 }), null);
-});
-
-test('nomDuProgramme: after a dot, and in an import', () => {
-  const contenu =
-    'from steami import Led, Ledd\nled = Led()\nled.onn(1)\nprint(led.offf, led.offf)\nled.on\n';
-  const fichiers = [{ nom: 'main.py', contenu }];
-  const chercher = (nom, genre, ligne) =>
-    nomDuProgramme(fausseApi(), { fichiers, fichier: 'main.py', nom, genre, ligne });
-  const onn = chercher('onn', 'membre', 3);
-  assert.deepEqual([onn.aide, onn.objet, onn.proposition], ['membre', 'led', 'on']);
-  assert.equal(contenu.slice(onn.de, onn.a), 'onn');
-  // Twice on the line: nobody knows which one.
-  assert.equal(chercher('offf', 'membre', 4), null);
-  // It is there: the object is not what one thinks, but no other name is better.
-  assert.equal(chercher('on', 'membre', 5).proposition, null);
-  // steami raises an AttributeError for a name that it does not have.
-  for (const genre of ['import', 'membre']) {
-    const ledd = chercher('Ledd', genre, 1);
-    assert.deepEqual([ledd.aide, ledd.objet, ledd.proposition], ['importe', 'steami', 'Led']);
-  }
-});
-
-test('nomDuProgramme: the drivers, of which some names may be missing', () => {
-  const pilote = {
-    source: 'lib',
-    classes: {
-      BME280: { init: [], methodes: { temperature: [] }, proprietes: [], constantes: [] },
-    },
-    instances: {},
-    fonctions: {},
-    constantes: [],
-  };
-  const lue = fausseApi();
-  lue.modules.bme280 = pilote;
-  const contenu =
-    'from bme280 import BME280\nc = BME280(1)\nc.temperatur()\nfrom bme280 import BME28\n';
-  const chercher = (nom, genre, ligne) =>
-    nomDuProgramme(lue, {
-      fichiers: [{ nom: 'main.py', contenu }],
-      fichier: 'main.py',
-      nom,
-      genre,
-      ligne,
-    });
-  assert.equal(chercher('temperatur', 'membre', 3).proposition, 'temperature');
-  assert.equal(chercher('BME28', 'import', 4).proposition, 'BME280');
 });

@@ -1,23 +1,23 @@
 // What to write instead of a name that the checker does not know after a dot, led.onn, or in an
 // import, from steami import Ledd. Over the analysis of portee.mjs. Pure.
 //
-// aideDuMembre(analyse, api, { nom, de }) -> { aide: 'membre', objet, proposition }, or null:
+// conseilDuMembre(analyse, api, { nom, de }) -> { aide: 'membre', objet, proposition }, or null:
 //   not sure, nothing is to be said. The checker and the completion have to agree, and the name must
 //   exist nowhere: neither in Python, nor on the board, nor in the project.
 //   objet: what is written before the dot, null when it is long; proposition: the only close
 //   name, or null.
-// aideDeLImport(analyse, api, { nom, de }) -> { aide: 'importe', objet, proposition }, or null;
+// conseilDeLImport(analyse, api, { nom, de }) -> { aide: 'importe', objet, proposition }, or null;
 //   objet: the module.
 // options: { sure, autres }. sure: the program has just failed there, there is nothing to be
 //   careful of; autres: what autresFichiers(fichiers, ouvert) gives, the analyses of the other
 //   files of the project: they may give names to the objects of this one.
-import { cacheDesNoms } from './cacheDesNoms.mjs';
-import { meresDe } from './classes.mjs';
-import { membres } from './modele.mjs';
-import { etatDe, existeSurLaCarte } from './nomsDeLaCarte.mjs';
-import { analyserTexte, membresSiens, resultatDe } from './portee.mjs';
-import { typePython } from './types.mjs';
-import { aLesMemesLettres, aUneLettre, seul } from './voisins.mjs';
+import { cacheDesNoms } from '../reference/cacheDesNoms.mjs';
+import { meresDe } from '../reference/classes.mjs';
+import { membres } from '../reference/modele.mjs';
+import { etatDe, existeSurLaCarte } from '../reference/nomsDeLaCarte.mjs';
+import { analyserTexte, membresSiens, resultatDe } from '../reference/portee.mjs';
+import { typePython } from '../reference/types.mjs';
+import { aLesMemesLettres, aUneLettre, seul } from '../reference/voisins.mjs';
 
 // top is one letter away from pop, and set from get: a short name with another letter is
 // another name; not RDE, which has the letters of RED.
@@ -98,7 +98,7 @@ function existeDansLeProjet(analyses, nom) {
   );
 }
 
-export function aideDuMembre(analyse, api, { nom, de }, { sure = false, autres = [] } = {}) {
+export function conseilDuMembre(analyse, api, { nom, de }, { sure = false, autres = [] } = {}) {
   const noeud = noeudA(analyse, analyse.vers(de)).parent;
   if (noeud?.name !== 'MemberExpression') return null;
   const avant = noeud.firstChild;
@@ -112,7 +112,7 @@ export function aideDuMembre(analyse, api, { nom, de }, { sure = false, autres =
   return { aide: 'membre', objet: OBJET_COURT.test(ecrit) ? ecrit : null, proposition };
 }
 
-export function aideDeLImport(analyse, api, { nom, de }, { autres = [] } = {}) {
+export function conseilDeLImport(analyse, api, { nom, de }, { autres = [] } = {}) {
   const noeud = noeudA(analyse, analyse.vers(de)).parent;
   if (noeud?.name !== 'ImportStatement') return null;
   const [, module] = /^from\s+([\w.]+)\s+import\b/.exec(analyse.lire(noeud)) ?? [];

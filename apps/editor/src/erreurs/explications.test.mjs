@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { erreurExpliquee, expliquer, preciser } from './explications.mjs';
+import { erreurExpliquee, expliquer, preciser, preciserNom } from './explications.mjs';
 
 // The messages are those of MicroPython (MP_ERROR_TEXT in py/), as the stm32 port
 // gives them: MICROPY_ERROR_REPORTING_NORMAL (py/mpconfig.h).
@@ -300,33 +300,25 @@ test('erreurExpliquee gives the type', () => {
   assert.equal(r.type, 'SyntaxError');
 });
 
-test('preciser: what to do with an unknown name, when the program still has it there', () => {
+test('preciserNom: what to write instead of an unknown name', () => {
   const generale = erreurExpliquee({
     traceback: TRACE('"<stdin>", line 3, in <module>', "NameError: name 'sleep' isn't defined"),
     lancement: essai,
   });
   assert.equal(generale.nom, 'sleep');
-  const nom = { cause: 'nomInconnu', detail: 'sleep', ligne: 3, ligneMoteur: null };
-  const importe = { ...nom, aide: 'import', proposition: 'from time import sleep' };
-  assert.deepEqual(preciser(generale, importe), {
-    ...generale,
-    conseil: 'Il manque peut-être un import : from time import sleep',
-  });
-  const absent = { ...nom, aide: 'absent', proposition: 'OSError' };
-  assert.equal(
-    preciser(generale, absent).conseil,
-    'Ce nom n’existe pas dans MicroPython. Utiliser OSError à la place.',
-  );
-  const proche = { ...nom, aide: 'proche', proposition: 'sleep_ms' };
-  assert.equal(preciser(generale, proche).conseil, 'Peut-être sleep_ms ?');
-  // Nobody knows, another name, another line, another error: the general advice.
-  const pas = (faute, explication = generale) =>
-    assert.equal(preciser(explication, faute), explication);
-  pas({ ...nom, aide: null, proposition: null });
-  pas({ ...importe, detail: 'sleep_ms' });
-  pas({ ...importe, ligne: 4 });
-  pas(null);
-  pas(importe, { ...generale, type: 'SyntaxError' });
+  for (const [aide, proposition, conseil] of [
+    ['import', 'from time import sleep', 'Il manque peut-être un import : from time import sleep'],
+    ['absent', 'OSError', 'Ce nom n’existe pas dans MicroPython. Utiliser OSError à la place.'],
+    ['proche', 'sleep_ms', 'Peut-être sleep_ms ?'],
+    ['membre', 'on', 'Peut-être on ?'],
+    ['importe', 'Led', 'Peut-être Led ?'],
+  ])
+    assert.deepEqual(preciserNom(generale, { nom: 'sleep', ligne: 3, aide, proposition }), {
+      ...generale,
+      conseil,
+    });
+  // Nothing better than the general advice.
+  assert.equal(preciserNom(generale, null), generale);
 });
 
 test('a local variable without a value is not an unknown name', () => {
@@ -340,29 +332,14 @@ test('a local variable without a value is not an unknown name', () => {
   assert.equal(r.nom, undefined);
 });
 
-test('preciser: a name unknown after a dot, or in an import', () => {
+test('the name of an error after a dot, or in an import', () => {
   const pour = (message) =>
     erreurExpliquee({
       traceback: TRACE('"<stdin>", line 3, in <module>', message),
       lancement: essai,
     });
-  const attribut = pour("AttributeError: 'Led' object has no attribute 'onn'");
-  assert.equal(attribut.nom, 'onn');
+  assert.equal(pour("AttributeError: 'Led' object has no attribute 'onn'").nom, 'onn');
   assert.equal(pour('AttributeError: Ledd').nom, 'Ledd');
-  const faute = { cause: 'nomInconnu', detail: 'onn', aide: 'membre', objet: 'led', ligne: 3 };
-  const conseil = (proposition) => preciser(attribut, { ...faute, proposition }).conseil;
-  assert.equal(conseil('on'), 'Peut-être on ?');
-  // The advice of the error says more than how to see the names.
-  assert.equal(conseil(null), attribut.conseil);
-  assert.equal(preciser(attribut, { ...faute, proposition: 'on', ligne: 4 }), attribut);
-  // A name alone is not the one of an AttributeError, nor the other way round.
-  assert.equal(preciser(attribut, { ...faute, aide: 'proche', proposition: 'on' }), attribut);
-
-  const importe = pour("ImportError: can't import name Ledd");
-  assert.equal(importe.nom, 'Ledd');
-  const dImport = { ...faute, detail: 'Ledd', aide: 'importe', objet: 'steami' };
-  assert.equal(preciser(importe, { ...dImport, proposition: 'Led' }).conseil, 'Peut-être Led ?');
-  const parSteami = pour('AttributeError: Ledd');
-  assert.equal(preciser(parSteami, { ...dImport, proposition: 'Led' }).conseil, 'Peut-être Led ?');
+  assert.equal(pour("ImportError: can't import name Ledd").nom, 'Ledd');
   assert.equal(pour("ImportError: no module named 'numpy'").nom, undefined);
 });

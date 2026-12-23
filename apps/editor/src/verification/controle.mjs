@@ -1,43 +1,68 @@
 // The check of a program: the checker says where the mistake is and which names are unknown,
 // MicroPython decides whether there is a mistake. On the page, one for all.
 // creerChercheur({ surPret }): the checker, see moteurDeVerification.mjs; moteur: MicroPython,
-// the client of verificateur.mjs.
+// the client of verificateur.mjs; chargeurNoms: the unknown names, see creerChargeurNoms() of
+// reference/chargement.mjs.
 //
 // verifier({ nom, contenu, fichiers, curseur }) -> { faute, enCours, noms }, or null: no
 //   checker, or a more recent request took the place. faute, enCours: see trancher.mjs and
-//   enCours.mjs; noms: see traduire.mjs, empty with a mistake, or without the checker.
+//   enCours.mjs; noms: the unknown names to show, with what to write instead, see duProgramme()
+//   of nomsInconnus.mjs; empty with a mistake, without the checker, or while they load.
 // verifierApres(demande) -> the same, for the output: never in the place of what is typed.
-// ecouterPret(fn) -> stop(): fn() when the checker gets ready after requests made without it.
+// ecouterPret(fn) -> stop(): fn() when the checker, or the names, get ready after requests
+//   made without them.
+import { DE_NOMS } from './constats.mjs';
 import { traduire } from './traduire.mjs';
 
 const ESSAIS_MAX = 5;
+// Among them, one is shown.
+const NOMS_MAX = 20;
 
 // A text that our reading does not stand: the general message, never a check that stops.
-function lire(...recu) {
+function essayer(lire, defaut) {
   try {
-    return traduire(...recu);
+    return lire();
   } catch (erreur) {
     console.error(erreur);
-    return { ecriture: null, noms: [] };
+    return defaut;
   }
 }
 
-export function creerControle({ creerChercheur, moteur }) {
+export function creerControle({ creerChercheur, moteur, chargeurNoms }) {
   const ecoutes = new Set();
-  const chercheur = creerChercheur({ surPret: () => ecoutes.forEach((fn) => fn()) });
+  const prevenir = () => ecoutes.forEach((fn) => fn());
+  const chercheur = creerChercheur({ surPret: prevenir });
+  let attendus = false; // an answer went without the names, which are loading
   let numero = 0;
   let derniere = null; // promise of the answer to the latest request
 
+  // No answer waits for them: they load with the first check, then when one needs them.
+  function nomsDe(constats, demande) {
+    if (!constats.some(({ sorte }) => DE_NOMS.includes(sorte))) return [];
+    const noms = chargeurNoms.deja();
+    if (noms) return noms.duProgramme(constats, demande, { max: NOMS_MAX });
+    if (!attendus) {
+      attendus = true;
+      chargeurNoms.charger().then((venus) => {
+        attendus = false;
+        if (venus) prevenir();
+      });
+    }
+    return [];
+  }
+
   async function demander({ nom, contenu, fichiers, curseur }) {
+    if (numero === 0) chargeurNoms.charger();
     numero += 1;
     const mien = numero;
-    moteur.preparer(); // both load at the same time
+    moteur.preparer(); // all load at the same time
     const constats = await chercheur.analyser({ nom, contenu, fichiers });
     if (mien !== numero) return null;
-    const { ecriture, noms } = lire(contenu, constats ?? [], nom);
+    const ecriture = essayer(() => traduire(contenu, constats ?? []), null);
     const reponse = await moteur.verifier(contenu, curseur, ecriture);
     if (mien !== numero || !reponse) return null;
-    return { ...reponse, noms: reponse.faute ? [] : noms };
+    if (reponse.faute || !constats) return { ...reponse, noms: [] };
+    return { ...reponse, noms: essayer(() => nomsDe(constats, { nom, contenu, fichiers }), []) };
   }
 
   function verifier(demande) {

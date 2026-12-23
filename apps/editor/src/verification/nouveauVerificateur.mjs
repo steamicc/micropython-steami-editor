@@ -1,5 +1,6 @@
 // The check of the page (controle.mjs), with its workers and the addresses of their files.
 // Apart from client.mjs, which loads after the page: the errors of the output need it too.
+import { chargeurNoms } from '../reference/chargeurs.mjs';
 import { creerControle } from './controle.mjs';
 import { creerMoteurDeVerification } from './moteurDeVerification.mjs';
 import { adaptateurPyright } from './pyright/adaptateur.mjs';
@@ -16,6 +17,7 @@ async function lireTypes() {
 
 const creer = () =>
   creerControle({
+    chargeurNoms,
     creerChercheur: (options) =>
       creerMoteurDeVerification({
         // The only place that chooses the checker: see CHECKER.md.

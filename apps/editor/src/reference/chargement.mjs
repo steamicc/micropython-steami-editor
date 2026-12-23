@@ -10,6 +10,9 @@
 //   gives the module aide.mjs.
 // creerChargeurReference(...).charger() -> { ...onglet.mjs, api }, for the tab; throws an
 //   ErreurReference. importer gives the module onglet.mjs.
+// creerChargeurNoms({ lireApi, importer }) -> { deja(), charger() }, for the unknown names: what
+//   creerNomsInconnus(api) gives. deja(): null until it is there; charger(): its promise, or
+//   null after a failure, and the next call tries again. importer gives nomsInconnus.mjs.
 import { TEXTES } from '../textes/fr.mjs';
 
 export function creerChargeurApi({ base, recuperer = (...a) => globalThis.fetch(...a) }) {
@@ -67,6 +70,30 @@ export function creerChargeurAide({
         if (!perdu) promesse = null;
         if (!averti) avertir('No help on the code:', erreur);
         averti = true;
+        return null;
+      });
+      return promesse;
+    },
+  };
+}
+
+export function creerChargeurNoms({ lireApi, importer }) {
+  let promesse = null;
+  let noms = null;
+
+  async function lire() {
+    const module = await importer();
+    const api = await lireApi();
+    verifier(module, api, lireApi);
+    noms = module.creerNomsInconnus(api);
+    return noms;
+  }
+
+  return {
+    deja: () => noms,
+    charger() {
+      promesse ??= lire().catch(() => {
+        promesse = null;
         return null;
       });
       return promesse;

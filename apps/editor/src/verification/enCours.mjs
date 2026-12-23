@@ -1,7 +1,7 @@
 // Whether a mistake may only be what the student has not written yet.
 import { estDansLeSens } from './compilation.mjs';
 import { aDeuxPoints, deuxPointsFinal, estEntete, motDe } from './entetes.mjs';
-import { fermetures, lire, margeDe } from './lecture.mjs';
+import { fermetures, finDeLigne, lire, margeDe } from './lecture.mjs';
 
 // What MicroPython says of a word out of its place.
 const HORS_DE_PLACE = /^('\w+'(?:\/'\w+')*) outside (function|loop)$/;
@@ -46,11 +46,6 @@ function faitAvancer(texte, changements, { ligne, avant, compiler }) {
 }
 
 const ajout = (position, par) => ({ de: position, a: position, par });
-
-const finDeLigne = (texte, position) => {
-  const fin = texte.indexOf('\n', position);
-  return fin < 0 ? texte.length : fin;
-};
 
 const ligneDe = (texte, position) => texte.slice(0, position).split('\n').length;
 
