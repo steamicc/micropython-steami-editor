@@ -415,7 +415,7 @@ export const TEXTES = {
   copierFichiersCarte: 'Télécharger les fichiers de la carte d’abord',
   continuerSansMiseAJour: 'Continuer sans mettre à jour',
   sansMiseAJourExplication:
-    'Il est aussi possible de continuer avec le MicroPython de la carte, sans réinstaller ni rien effacer : certains modules risquent alors de manquer ou de se comporter différemment.',
+    'Il est aussi possible de continuer avec le MicroPython de la carte, sans rien effacer.',
   firmwareAncien:
     'MicroPython de la carte plus ancien que celui de l’éditeur : certains modules peuvent manquer ou se comporter différemment. Pour le mettre à jour, déconnecter puis reconnecter la carte, et cliquer sur « Essayer ».',
   // Next to the button that opens the box of the board, where the rest is said.
