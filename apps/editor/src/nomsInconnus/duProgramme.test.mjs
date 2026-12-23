@@ -226,11 +226,11 @@ for (const [texte, ...attendu] of [
 for (const [texte, attendu] of [
   [
     'import time\ntime.monotonic()\n',
-    'monotonic n’existe pas dans MicroPython. Utiliser time.ticks_ms() à la place : le temps est en millisecondes, pas en secondes.',
+    'monotonic n’existe pas dans MicroPython. Utiliser time.ticks_ms() à la place : le temps est en millisecondes, pas en secondes. Pour une durée : time.ticks_diff(fin, debut).',
   ],
   [
     'from time import perf_counter_ns\n',
-    'perf_counter_ns n’existe pas dans MicroPython. Utiliser ticks_us() à la place : le temps est en microsecondes, pas en nanosecondes.',
+    'perf_counter_ns n’existe pas dans MicroPython. Utiliser ticks_us() à la place : le temps est en microsecondes, pas en nanosecondes. Pour une durée : ticks_diff(fin, debut).',
   ],
   [
     'import math\nmath.hypot(3, 4)\n',
@@ -278,8 +278,11 @@ while a:
     b.append(a.pop(random.randrange(len(a))))
 print(sorted(b) == [1, 2, 3, 4], random.choice([1, 2]) in (1, 2))
 print(time.ticks_ms() >= 0, time.ticks_us() >= 0)
+# Also when the counter has gone back to zero in between.
+debut = time.ticks_add(0, -5)
+print(time.ticks_diff(3, debut) == 8, 3 - debut != 8)
 `);
-  assert.deepEqual(sortie.trim().split(/\s+/), Array(6).fill('True'));
+  assert.deepEqual(sortie.trim().split(/\s+/), Array(8).fill('True'));
 });
 
 test('a name of elsewhere is one of a module of the board only', async () => {

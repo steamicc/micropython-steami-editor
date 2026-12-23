@@ -244,7 +244,7 @@ test('the names of elsewhere are not on the board, and what replaces them is', (
     modules: Object.fromEntries(Object.entries(noms).map(([m, n]) => [m, { noms: n }])),
   });
   const carte = {
-    time: ['ticks_ms', 'ticks_us'],
+    time: ['ticks_ms', 'ticks_us', 'ticks_diff'],
     math: ['sqrt'],
     random: ['choice', 'randrange'],
     machine: ['Pin'],
@@ -252,7 +252,10 @@ test('the names of elsewhere are not on the board, and what replaces them is', (
   assert.deepEqual(controlerAilleurs(avec(carte)), []);
   refuse(controlerAilleurs(avec({ ...carte, math: ['sqrt', 'gcd'] })), /math\.gcd.*on the board/);
   refuse(controlerAilleurs(avec({ ...carte, machine: ['DAC'] })), /machine\.DAC/);
-  refuse(controlerAilleurs(avec({ ...carte, time: ['ticks_us'] })), /chronoMs.*time\.ticks_ms/);
+  refuse(
+    controlerAilleurs(avec({ ...carte, time: ['ticks_us', 'ticks_diff'] })),
+    /chronoMs.*time\.ticks_ms/,
+  );
   // A file made before the lists of names.
   assert.deepEqual(controlerAilleurs(fausseApi()), []);
 });
