@@ -12,6 +12,7 @@ import {
   existeSurLaCarte,
   moduleExiste,
   nomsDuModule,
+  venuDAilleurs,
 } from './nomsDeLaCarte.mjs';
 
 const petite = fausseApi();
@@ -60,6 +61,31 @@ test('what to write instead of a name of a computer', () => {
     assert.equal(aLaPlaceDe(nom), 'OSError');
   assert.equal(aLaPlaceDe('vars'), null);
   for (const nom of ['pritn', 'OSError', 'constructor']) assert.equal(aLaPlaceDe(nom), undefined);
+});
+
+test('a name that a module has on a computer, or on another board', () => {
+  for (const [module, nom, remplacement] of [
+    ['time', 'monotonic', 'chronoMs'],
+    ['time', 'perf_counter_ns', 'chronoUs'],
+    ['math', 'hypot', 'hypotenuse'],
+    ['math', 'isqrt', 'racineEntiere'],
+    ['math', 'gcd', 'pgcd'],
+    ['random', 'choices', 'tirages'],
+    ['random', 'shuffle', 'unParUn'],
+    ['random', 'sample', 'unParUn'],
+    ['random', 'gauss', null],
+    ['time', 'ctime', null],
+  ])
+    assert.deepEqual(venuDAilleurs(module, nom), { lieu: 'ordinateur', remplacement }, nom);
+  assert.deepEqual(venuDAilleurs('machine', 'DAC'), { lieu: 'autreCarte', remplacement: null });
+  for (const [module, nom] of [
+    ['time', 'sleep'],
+    ['time', 'slep'],
+    ['time', 'constructor'],
+    ['json', 'gauss'],
+    ['constructor', 'gauss'],
+  ])
+    assert.equal(venuDAilleurs(module, nom), null, `${module}.${nom}`);
 });
 
 test('known without an import', () => {

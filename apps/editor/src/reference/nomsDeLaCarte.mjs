@@ -11,6 +11,9 @@
 //   'complet': all its names, another one does not exist; 'partiel': some may be missing;
 //   'present': it is there, or may be, and
 //   the checker takes any name in it, though some may be described. When in doubt, 'present'.
+// venuDAilleurs(module, nom) -> { lieu, remplacement }, or null: a name that this module of
+//   MicroPython only has elsewhere. lieu: 'ordinateur', in Python on a computer, or 'autreCarte';
+//   remplacement: what to write instead, a key of REMPLACEMENTS and of the texts, or null.
 // nomsDuModule(api, module) -> [name]: those described, and those that the firmware has without a
 //   description (noms, in api.json), once each.
 // moduleExiste(api, module) -> boolean, also without a description.
@@ -79,6 +82,65 @@ const DU_COMPILATEUR = /^(ptr|ptr8|ptr16|ptr32|uint|const|NotImplemented|__\w+__
 const DU_DEMARRAGE = ['machine', 'pyb'];
 export const connuSansImport = (nom, fichier) =>
   DU_COMPILATEUR.test(nom) || (fichier === 'main.py' && DU_DEMARRAGE.includes(nom));
+
+// ---- What a module has elsewhere. The build checks that the board does not have these names, and
+// has those that replace them (controlerAilleurs, scripts/controle-reference.mjs).
+
+// The names of the board that each sentence uses (remplacements, in the texts).
+export const REMPLACEMENTS = {
+  chronoMs: ['time.ticks_ms'],
+  chronoUs: ['time.ticks_us'],
+  hypotenuse: ['math.sqrt'],
+  racineEntiere: ['math.sqrt'],
+  pgcd: [],
+  tirages: ['random.choice'],
+  unParUn: ['random.randrange'],
+};
+
+export const AILLEURS = {
+  time: {
+    ...vers('chronoMs', 'monotonic perf_counter process_time'),
+    ...vers('chronoUs', 'monotonic_ns perf_counter_ns process_time_ns'),
+    ...vers(
+      null,
+      `asctime ctime strptime struct_time timezone altzone tzname daylight tzset clock
+thread_time thread_time_ns get_clock_info clock_gettime clock_settime clock_getres`,
+    ),
+  },
+  random: {
+    ...vers('tirages', 'choices'),
+    // Not by sorting with a random key: some orders come three times as often here.
+    ...vers('unParUn', 'shuffle sample'),
+    ...vers(
+      null,
+      `Random SystemRandom gauss normalvariate lognormvariate expovariate triangular betavariate
+binomialvariate gammavariate paretovariate vonmisesvariate weibullvariate randbytes getstate
+setstate`,
+    ),
+  },
+  math: {
+    hypot: 'hypotenuse',
+    isqrt: 'racineEntiere',
+    gcd: 'pgcd',
+    ...vers(
+      null,
+      'cbrt comb dist exp2 fma fsum lcm log1p nextafter perm prod remainder sumprod ulp',
+    ),
+  },
+  // Read in the documentation and the ports of MicroPython, in December 2026.
+  machine: vers(
+    null,
+    `ADCBlock ADCWiPy CAN Counter DAC DEEPSLEEP Encoder EXT0_WAKE EXT1_WAKE I2S IDLE LED PIN_WAKE
+RTCounter RTC_WAKE SD SDCard SLEEP Temp TIMER_WAKE TimerWiPy TOUCHPAD_WAKE TouchPad ULP_WAKE
+USBDevice WLAN_WAKE wake_reason DEBUG_IF_RESET LOCKUP_RESET LPCOMP_RESET NFC_RESET`,
+  ),
+};
+
+export function venuDAilleurs(module, nom) {
+  const noms = Object.hasOwn(AILLEURS, module) ? AILLEURS[module] : {};
+  if (!Object.hasOwn(noms, nom)) return null;
+  return { lieu: module === 'machine' ? 'autreCarte' : 'ordinateur', remplacement: noms[nom] };
+}
 
 // ---- The modules.
 

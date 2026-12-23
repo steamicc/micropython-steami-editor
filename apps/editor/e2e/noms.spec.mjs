@@ -224,12 +224,12 @@ test('a name after a dot: in orange, until it is right; the good one is never sh
   await capturer(page, 'import');
 });
 
-test('a name of Python on a computer that time does not have on the board', async ({ page }) => {
+test('a name of Python on a computer: what to write instead', async ({ page }) => {
   await ouvrir(page, 'import time\ndebut = time.monotonic()\n');
   await montre(page, 2, 'monotonic');
   await bouton(page, T.nomLigne(2)).click();
   await expect(message(page)).toHaveText(
-    'Nom inconnu après time : monotonic. Effacer jusqu’au point et le retaper montre ce qui existe.',
+    `monotonic n’existe pas dans MicroPython. ${T.remplacements.chronoMs('time.')}`,
   );
   await capturer(page, 'module');
   // machine.mem8 has no description, and is on the board.

@@ -118,6 +118,22 @@ test('deLErreur: after a dot, and in an import', () => {
   }
 });
 
+test('deLErreur: a name of elsewhere, also in a program that runs there', () => {
+  const random = { ...fausseApi().modules.random, noms: ['randint', 'choice', 'randrange'] };
+  const machine = { ...random, fonctions: {}, noms: ['ADC', 'Pin'] };
+  const lue = { ...fausseApi(), modules: { ...fausseApi().modules, random, machine } };
+  const contenu =
+    'try:\n    import numpy\nexcept ImportError:\n    import random, machine\nrandom.shuffle([1])\nmachine.DAC(1)\nfrom machine import I2S\n';
+  const chercher = chercherDans(creerNomsInconnus(lue), contenu);
+  const lire = (...erreur) => {
+    const { aide, avant, proposition } = chercher(...erreur) ?? {};
+    return [aide, avant, proposition];
+  };
+  assert.deepEqual(lire('AttributeError', 'shuffle', 5), ['ordinateur', 'random.', 'unParUn']);
+  assert.deepEqual(lire('AttributeError', 'DAC', 6), ['autreCarte', 'machine.', null]);
+  assert.deepEqual(lire('ImportError', 'I2S', 7), ['autreCarte', '', null]);
+});
+
 test('deLErreur: the kind of the name is the one of the error', () => {
   const chercher = chercherDans({ deLErreur }, `${LED}l.onn(pritn)\n`);
   assert.equal(chercher('NameError', 'onn', 3), null);

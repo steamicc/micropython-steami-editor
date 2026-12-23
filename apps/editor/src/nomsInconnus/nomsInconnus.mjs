@@ -12,7 +12,8 @@
 //   the program, on this line of the file fichier. It has just failed there: no doubt is left, and
 //   more is said than by duProgramme.
 // aide: what to do about the name, see conseilDuNom.mjs and conseilDuMembre.mjs; proposition: what
-//   to write, or null; objet: what is before the dot, or the module of the import, or null.
+//   to write, or null; objet: what is before the dot, or the module of the import, or null;
+//   avant: only for a name that a module has elsewhere, see conseilDuMembre.mjs.
 import { apiDuProjet } from '../reference/fichiers.mjs';
 import { completerApi } from '../reference/micropython.mjs';
 import { analyserTexte } from '../reference/portee.mjs';
@@ -24,6 +25,9 @@ import { nomsPermis } from './permis.mjs';
 import { placeDuNom } from './place.mjs';
 
 export { apiValide } from '../reference/modele.mjs';
+
+// The name is not on the board: to know it is enough, without anything to write instead.
+const SANS_DOUTE = ['absent', 'ordinateur', 'autreCarte'];
 
 // The errors that an unknown name gives. steami also raises an AttributeError for a name that it
 // does not have, in an import: placeDuNom() sees it.
@@ -37,9 +41,7 @@ const GENRES = new Map([
 function nomsAConfirmer(constats, nom, contenu) {
   const inconnus = constats
     .filter(({ sorte }) => DE_NOMS.includes(sorte))
-    // A variable may hold more than what the checker sees: this name is right for something else.
-    .filter(({ sorte, existe }) => !(existe && sorte === 'membre'))
-    .map((c) => ({ nom: c.nom, de: c.de, a: c.a, genre: c.sorte }))
+    .map((c) => ({ nom: c.nom, de: c.de, a: c.a, genre: c.sorte, existe: c.existe }))
     .sort((x, y) => x.de - y.de);
   return nomsPermis(contenu, horsDesCommentaires(contenu, inconnus), nom);
 }
@@ -57,7 +59,10 @@ export function creerNomsInconnus(lue) {
     for (const trouve of noms) {
       if (surs.length >= max) break;
       const conseil = conseilDuNom(analyse, duProjet, trouve, { autres });
-      const { de, a } = trouve;
+      const { de, a, genre, existe } = trouve;
+      // A variable may hold more than what the checker sees: this name is right for something else.
+      // Not after a module.
+      if (existe && genre === 'membre' && !SANS_DOUTE.includes(conseil?.aide)) continue;
       if (conseil) surs.push({ nom: trouve.nom, de, a, objet: null, ...conseil });
     }
     return surs;
@@ -71,8 +76,7 @@ export function creerNomsInconnus(lue) {
     if (!place) return null;
     const duProjet = apiDuProjet(api, fichiers, fichier);
     const conseil = conseilDuNom(analyse, duProjet, place, { sure: true });
-    // A name of a computer only: to know it is enough.
-    if (!conseil?.proposition && conseil?.aide !== 'absent') return null;
+    if (!conseil?.proposition && !SANS_DOUTE.includes(conseil?.aide)) return null;
     return { nom, de: place.de, a: place.a, ligne, objet: null, ...conseil };
   }
 

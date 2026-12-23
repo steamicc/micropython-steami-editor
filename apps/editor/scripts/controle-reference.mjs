@@ -2,7 +2,7 @@
 // their modules, classes and functions exist, and their extracts parse, call
 // what exists with parameters that fit, and use only names that they declare.
 // Checks what we add to the types of the API too (controlerTypes), and the names of Python
-// (controlerPython).
+// (controlerPython), and those that a module only has elsewhere (controlerAilleurs).
 // The student's programs are never checked so: the API of most modules of
 // MicroPython is not complete.
 // An extract stays simple, since no type is followed: the objects of the cards
@@ -12,7 +12,12 @@
 // card given as an argument, and the order in which the names are defined.
 import { pythonLanguage } from '@codemirror/lang-python';
 import { membres, modules, typeNomme } from '../src/reference/modele.mjs';
-import { DE_CHAQUE_OBJET, NOMS_DE_PYTHON } from '../src/reference/nomsDeLaCarte.mjs';
+import {
+  AILLEURS,
+  DE_CHAQUE_OBJET,
+  NOMS_DE_PYTHON,
+  REMPLACEMENTS,
+} from '../src/reference/nomsDeLaCarte.mjs';
 
 // The functions of Python that the extracts may use.
 const PREDEFINIS = new Set(
@@ -210,6 +215,27 @@ export function controlerPython({ python }) {
     ...python.filter((nom) => !NOMS_DE_PYTHON.has(nom)).map((nom) => `${nom} is missing`),
     ...attendus.filter((nom) => !python.includes(nom)).map((nom) => `${nom}: not in the firmware`),
   ];
+}
+
+// The problems of the names that a module only has elsewhere (AILLEURS and REMPLACEMENTS,
+// src/reference/nomsDeLaCarte.mjs), one sentence each. A module without all its names in the API
+// says nothing.
+export function controlerAilleurs(api) {
+  const nomsDe = (module) => api.modules[module]?.noms;
+  const venus = Object.entries(AILLEURS).flatMap(([module, noms]) =>
+    Object.keys(noms)
+      .filter((nom) => nomsDe(module)?.includes(nom))
+      .map((nom) => `${module}.${nom} is on the board now`),
+  );
+  const partis = Object.entries(REMPLACEMENTS).flatMap(([cle, utiles]) =>
+    utiles
+      .filter((ecrit) => {
+        const [module, nom] = ecrit.split('.');
+        return nomsDe(module) && !nomsDe(module).includes(nom);
+      })
+      .map((ecrit) => `${cle}: ${ecrit} is not on the board`),
+  );
+  return [...venus, ...partis];
 }
 
 // The problems of the cards, one sentence each; [] when all is right. communes:
