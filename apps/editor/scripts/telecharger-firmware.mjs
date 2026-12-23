@@ -81,15 +81,7 @@ export async function preparerFirmware(
     return { fichier: chemin, telecharge: false };
   }
 
-  const url = urlFirmware(version);
-  journal(`${nom}: downloading ${url}`);
-  const reponse = await recuperer(url);
-  if (!reponse.ok) throw new Error(`${url}: HTTP ${reponse.status}`);
-  const octets = Buffer.from(await reponse.arrayBuffer());
-  const recue = empreinte(octets);
-  if (recue !== sha256) {
-    throw new Error(`${nom}: sha256 ${recue} differs from the pinned ${sha256}`);
-  }
+  const octets = await telecharger(urlFirmware(version), sha256, nom, { recuperer, journal });
   // Written beside, then renamed: an interrupted build never leaves half a file.
   const provisoire = `${chemin}.part`;
   await writeFile(provisoire, octets);
