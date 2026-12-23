@@ -2,7 +2,7 @@ import { useEffect, useId, useRef } from 'react';
 import { TEXTES } from '../textes/fr.mjs';
 import { ongletVise } from '../disposition/clavierOnglets.mjs';
 import { AppareilsVoisins, useVoisinsVisibles } from './AppareilsVoisins.jsx';
-import { CAPTEURS, masseDe, tensionDe } from './capteurs.mjs';
+import { CAPTEURS, cranDe, masseDe, tensionDe } from './capteurs.mjs';
 import { ONGLETS_REGLAGES, ongletMontre, ongletsPresents } from './ongletsReglages.mjs';
 import { couleurAffichee } from './peinture.mjs';
 import { useAppuis, useGestes } from './useAppuis.js';
@@ -14,6 +14,7 @@ function Reglage({ capteur, simulateur }) {
   const id = useId();
   const valeur = simulateur.reglage(capteur.id);
   const texte = capteur.valeur(valeur);
+  const { crans } = capteur;
   return (
     <div className="simu-reglage">
       <label htmlFor={id}>{capteur.nom}</label>
@@ -23,12 +24,14 @@ function Reglage({ capteur, simulateur }) {
       <input
         id={id}
         type="range"
-        min={capteur.min}
-        max={capteur.max}
-        step={capteur.pas}
-        value={valeur}
+        min={crans ? 0 : capteur.min}
+        max={crans ? crans.length - 1 : capteur.max}
+        step={crans ? 1 : capteur.pas}
+        value={crans ? cranDe(crans, valeur) : valeur}
         aria-valuetext={texte}
-        onChange={(e) => simulateur.regler(capteur.id, e.target.valueAsNumber)}
+        onChange={({ target: { valueAsNumber: v } }) =>
+          simulateur.regler(capteur.id, crans ? crans[v] : v)
+        }
       />
     </div>
   );
