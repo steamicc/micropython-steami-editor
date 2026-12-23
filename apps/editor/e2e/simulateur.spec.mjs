@@ -257,7 +257,7 @@ test('input(): the program waits for the answer typed under the console', async 
   await essayer(page);
   await expect(sortie(page)).toContainText('Nom ? ', CHARGEMENT);
   await expect(etat(page)).toHaveText(TEXTES.simulateurAttend);
-  await expect(champ).toHaveAttribute('placeholder', TEXTES.saisieAideSimulateur.entree);
+  await expect(champ).toHaveAttribute('placeholder', TEXTES.saisieAide.entree);
   await champ.fill('Zoé');
   await champ.press('Enter');
   await expect(sortie(page)).toHaveText('Nom ? Zoé\nBonjour Zoé\nEncore ? ', {

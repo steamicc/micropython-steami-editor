@@ -457,15 +457,17 @@ export const TEXTES = {
     bloc: 'Suite du bloc, ou Entrée sur une ligne vide pour le terminer',
     carte: 'Connecter la carte pour saisir une commande',
     programme: 'Saisie possible une fois le programme arrêté',
+    entree: 'Réponse au programme, puis Entrée',
     occupee: 'Échange en cours avec la carte…',
   },
   saisieAideSimulateur: {
     occupee: 'La carte simulée se prépare…',
     absente: 'Lancer un programme pour démarrer la carte simulée',
-    entree: 'Réponse au programme, puis Entrée',
   },
   saisieRefusReponse:
     'La commande en cours n’est pas terminée : la carte n’accepte qu’une ligne sans accent ni caractère spécial. Modifier la ligne, ou attendre la fin de la commande.',
+  saisieRefusEntree:
+    'La carte n’accepte ici qu’une réponse sans accent ni caractère spécial : modifier la ligne.',
   saisieRefusBloc:
     'Un bloc est commencé : la carte n’y accepte qu’une ligne sans accent ni caractère spécial. Pour en utiliser, interrompre ce bloc avec Ctrl-C, puis saisir le bloc entier (Maj+Entrée : nouvelle ligne).',
   saisieRefusDebut:

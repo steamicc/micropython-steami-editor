@@ -503,6 +503,7 @@ test('what was run, and where its files are, is kept for its errors', async () =
     projet: 'p1',
     fichiers: ['capteurs.py', 'main.py'],
     enMemoire: true,
+    clavier: false,
     carte: 'A1',
   });
 });

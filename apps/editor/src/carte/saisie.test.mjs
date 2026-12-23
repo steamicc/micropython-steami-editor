@@ -457,3 +457,54 @@ for (const [nom, serie, garde] of [
     await fin;
   });
 }
+
+// A program of the editor that runs and calls input().
+function enProgramme(options) {
+  const p = preparer(options);
+  p.session.commencer('editeur');
+  p.session.retenir({
+    etape: 'programme',
+    programmeParti: true,
+    lancement: { projet: 'p1', fichiers: ['main.py'], enMemoire: true, clavier: true },
+  });
+  return p;
+}
+
+test('the answer to input() goes to the program that runs', async () => {
+  const { ecrits, repl, saisie, session } = enProgramme();
+  assert.equal(await saisie.envoyerLigne('Zoe'), true);
+  assert.equal(await saisie.envoyerLigne(''), true);
+  assert.equal(ecrits.join(''), 'Zoe\r\r');
+  assert.deepEqual(repl.journal, [], 'the program is not interrupted');
+  assert.equal(session.etat.etape, 'programme');
+  assert.equal(session.etat.saisie, null);
+});
+
+test('an accent is refused, until the next answer', async () => {
+  const { ecrits, saisie, session } = enProgramme();
+  assert.equal(await saisie.envoyerLigne('Zoé'), false);
+  assert.equal(session.etat.erreur, TEXTES.saisieRefusEntree);
+  assert.deepEqual(ecrits, []);
+  assert.equal(await saisie.envoyerLigne('Zoe'), true);
+  assert.equal(session.etat.erreur, null);
+});
+
+test('nothing goes to a program that does not read the keyboard, or has not left yet', async () => {
+  for (const autre of [{ lancement: { clavier: false } }, { programmeParti: false }]) {
+    const { ecrits, saisie, session } = enProgramme();
+    session.retenir(autre);
+    assert.equal(await saisie.envoyerLigne('1'), false);
+    assert.deepEqual(ecrits, []);
+  }
+});
+
+test('the program ends between two lines: the rest is not typed at the prompt', async () => {
+  const { carte, ecrits, saisie, session } = enProgramme();
+  const { ecrireSerie } = carte;
+  carte.ecrireSerie = async (octets) => {
+    await ecrireSerie(octets);
+    session.retenir({ etape: 'fini' });
+  };
+  assert.equal(await saisie.envoyerLigne('1\n2'), false);
+  assert.equal(ecrits.join(''), '1\r');
+});

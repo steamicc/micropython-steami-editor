@@ -95,6 +95,7 @@ test('what was sent is kept for the errors of the program, once it is on the boa
     projet: 'p1',
     fichiers: ['a.py'],
     enMemoire: false,
+    clavier: false,
     carte: 'A1',
   });
 });
