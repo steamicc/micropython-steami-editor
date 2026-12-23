@@ -317,6 +317,15 @@ test('preciserNom: what to write instead of an unknown name', () => {
       ...generale,
       conseil,
     });
+  const conseilDe = (reste) => preciserNom(generale, { nom: 'x', ligne: 3, ...reste }).conseil;
+  assert.equal(
+    conseilDe({ aide: 'ordinateur', objet: 'time', avant: 't.', proposition: 'chronoMs' }),
+    'Ce nom n’existe pas dans MicroPython. Utiliser t.ticks_ms() à la place : le temps est en millisecondes, pas en secondes.',
+  );
+  assert.equal(
+    conseilDe({ aide: 'autreCarte', objet: 'machine', avant: 'machine.', proposition: null }),
+    'Ce nom n’existe pas sur cette carte.',
+  );
   // Nothing better than the general advice.
   assert.equal(preciserNom(generale, null), generale);
 });

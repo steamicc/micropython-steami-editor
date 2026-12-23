@@ -416,10 +416,10 @@ class Verifications {
     const { state } = this.view;
     const trouve = nomAMontrer(noms, fauteMontree(state));
     if (!trouve) return { faute: null, enCours: false };
-    const { nom, de, a, aide, proposition, objet } = trouve;
-    const ligne = state.doc.lineAt(de).number;
+    const { nom, ...reste } = trouve;
+    const ligne = state.doc.lineAt(trouve.de).number;
     const enCours = this.ecrit && state.doc.lineAt(state.selection.main.head).number === ligne;
-    const faute = { cause: 'nomInconnu', detail: nom, aide, proposition, objet, de, a, ligne };
+    const faute = { cause: 'nomInconnu', detail: nom, ...reste, ligne };
     return { faute: { ...faute, ligneMoteur: null }, enCours };
   }
 

@@ -6,6 +6,8 @@ import { loadMicroPython } from '../../moteur/micropython.mjs';
 import { fausseApi } from '../reference/fausseApi.mjs';
 import { completerApi } from '../reference/micropython.mjs';
 import { membres } from '../reference/modele.mjs';
+import { REMPLACEMENTS } from '../reference/nomsDeLaCarte.mjs';
+import { TEXTES } from '../textes/fr.mjs';
 import { ouvrirBanc } from '../verification/banc.mjs';
 import { messageDe } from '../verification/message.mjs';
 import { traduire } from '../verification/traduire.mjs';
@@ -30,7 +32,8 @@ const lue = {
       'localtime strftime ticks_ms ticks_us',
     ),
     machine: deMicroPython({ reset: [] }, 'Pin I2C freq mem8 mem32'),
-    random: { ...petite.modules.random, noms: ['randint'] },
+    random: { ...petite.modules.random, noms: ['randint', 'choice', 'randrange', 'random'] },
+    math: deMicroPython({ sqrt: [] }, 'log10 exp pi'),
   },
 };
 const banc = ouvrirBanc({ api: lue });
@@ -62,12 +65,11 @@ const CAS = [
   ['t = [1]\nt.ajouter(2)\n', ['ajouter', 't', null]],
   ['print("a,b".splitt(","))\n', ['splitt', null, 'split']],
   // All the names of these modules are known.
-  ['import time\ntime.monotonic()\n', ['monotonic', 'time', null]],
-  ['import utime\nutime.monotonic()\n', ['monotonic', 'utime', null]],
-  ['import time as t\nt.perf_counter()\n', ['perf_counter', 't', null]],
+  ['import time\ntime.attendre()\n', ['attendre', 'time', null]],
+  ['import utime\nutime.attendre()\n', ['attendre', 'utime', null]],
+  ['import random\nrandom.choic([1])\n', ['choic', 'random', 'choice']],
   ['import machine\nmachine.Trucmuche(1)\n', ['Trucmuche', 'machine', null]],
   ['import machine\nmachine.Pinn(1)\n', ['Pinn', 'machine', 'Pin']],
-  ['import machine\nmachine.I2S(1)\n', ['I2S', 'machine', null]],
   // Those that no signature describes, those of a class, and those of something else.
   ['import machine\nprint(machine.mem8[0])\n', null],
   ['import time\nprint(time.strftime("%H", time.localtime()))\n', null],
@@ -173,8 +175,8 @@ for (const [texte, attendu] of [
   // A name without a description is proposed too.
   ['from machine import mme8\n', 'Nom inconnu dans machine : mme8. Peut-être mem8 ?'],
   [
-    'from time import monotonic\n',
-    'Nom inconnu dans time : monotonic. Effacer ce nom et le retaper montre ce qui existe.',
+    'from time import attendre\n',
+    'Nom inconnu dans time : attendre. Effacer ce nom et le retaper montre ce qui existe.',
   ],
   [
     'class A:\n    def f(self):\n        self.compteru = 1\n        print(self.compteur)\n',
@@ -189,6 +191,117 @@ for (const [texte, attendu] of [
     assert.deepEqual((await lire(texte)).map(message), [attendu]);
   });
 }
+
+// The names that a module has on a computer, or on another board.
+const PORTABLE = 'try:\n    import numpy\nexcept ImportError:\n    pass\n';
+for (const [texte, ...attendu] of [
+  ['import time\ntime.monotonic()\n', 'ordinateur', 'time', 'time.', 'chronoMs'],
+  ['import time as t\nt.perf_counter()\n', 'ordinateur', 'time', 't.', 'chronoMs'],
+  ['import utime\nutime.monotonic()\n', 'ordinateur', 'time', 'utime.', 'chronoMs'],
+  // Written as the program does, however long: time is not there.
+  [
+    'import time as chronometre_de_la_partie\nchronometre_de_la_partie.monotonic()\n',
+    ...['ordinateur', 'time', 'chronometre_de_la_partie.', 'chronoMs'],
+  ],
+  ['import time as t\n(t).monotonic()\n', 'ordinateur', 'time', 't.', 'chronoMs'],
+  ['from time import monotonic\n', 'ordinateur', 'time', '', 'chronoMs'],
+  ['from utime import monotonic\n', 'ordinateur', 'time', '', 'chronoMs'],
+  ['import math\nmath.log1p(1)\n', 'ordinateur', 'math', 'math.', null],
+  ['import random\nrandom.gauss(0, 1)\n', 'ordinateur', 'random', 'random.', null],
+  ['import random\nrandom.choices([1])\n', 'ordinateur', 'random', 'random.', 'tirages'],
+  ['import machine\nmachine.DAC(1)\n', 'autreCarte', 'machine', 'machine.', null],
+  ['from machine import DAC\n', 'autreCarte', 'machine', '', null],
+]) {
+  test(`from elsewhere: ${JSON.stringify(texte)}`, async () => {
+    const trouves = await lire(texte);
+    assert.deepEqual(
+      trouves.map(({ aide, objet, avant, proposition }) => [aide, objet, avant, proposition]),
+      [attendu],
+    );
+    // The program also runs elsewhere, or asks: it is right.
+    assert.deepEqual(await lire(PORTABLE + texte), []);
+  });
+}
+
+for (const [texte, attendu] of [
+  [
+    'import time\ntime.monotonic()\n',
+    'monotonic n’existe pas dans MicroPython. Utiliser time.ticks_ms() à la place : le temps est en millisecondes, pas en secondes.',
+  ],
+  [
+    'from time import perf_counter_ns\n',
+    'perf_counter_ns n’existe pas dans MicroPython. Utiliser ticks_us() à la place : le temps est en microsecondes, pas en nanosecondes.',
+  ],
+  [
+    'import math\nmath.hypot(3, 4)\n',
+    'hypot n’existe pas dans MicroPython. Écrire math.sqrt(x**2 + y**2).',
+  ],
+  ['import math as m\nm.isqrt(3)\n', 'isqrt n’existe pas dans MicroPython. Écrire int(m.sqrt(n)).'],
+  [
+    'import math\nmath.gcd(4, 6)\n',
+    'gcd n’existe pas dans MicroPython. Écrire une fonction qui calcule le PGCD.',
+  ],
+  [
+    'import random\nrandom.choices([1])\n',
+    'choices n’existe pas dans MicroPython. Utiliser random.choice, une fois par tirage.',
+  ],
+  [
+    'import random\nrandom.shuffle([1])\n',
+    'shuffle n’existe pas dans MicroPython. Tirer les éléments un par un avec random.randrange et pop.',
+  ],
+  ['import random\nrandom.gauss(0, 1)\n', 'gauss n’existe pas dans MicroPython.'],
+  ['from machine import DAC\n', 'machine.DAC n’existe pas sur cette carte.'],
+]) {
+  test(`message: ${JSON.stringify(texte)}`, async () => {
+    assert.deepEqual((await lire(texte)).map(message), [attendu]);
+  });
+}
+
+test('what to write instead: a sentence for each key, right on the board', async () => {
+  const phrases = TEXTES.verification.remplacements;
+  assert.deepEqual(Object.keys(phrases).sort(), Object.keys(REMPLACEMENTS).sort());
+  // The sentence names what the build looks for on the board.
+  for (const [cle, utiles] of Object.entries(REMPLACEMENTS))
+    for (const ecrit of utiles) {
+      const [module, nom] = ecrit.split('.');
+      assert.match(phrases[cle](`${module}.`), new RegExp(`\\b${module}\\.${nom}\\b`));
+    }
+  let sortie = '';
+  const mp = await loadMicroPython({ stdout: (t) => (sortie += `${t}\n`), stderr() {} });
+  mp.runPython(`
+import math, random, time
+print(math.sqrt(3**2 + 4**2) == 5)
+print(all(int(math.sqrt(n))**2 <= n < (int(math.sqrt(n)) + 1)**2 for n in range(2000)))
+a = [1, 2, 3, 4]
+b = []
+while a:
+    b.append(a.pop(random.randrange(len(a))))
+print(sorted(b) == [1, 2, 3, 4], random.choice([1, 2]) in (1, 2))
+print(time.ticks_ms() >= 0, time.ticks_us() >= 0)
+`);
+  assert.deepEqual(sortie.trim().split(/\s+/), Array(6).fill('True'));
+});
+
+test('a name of elsewhere is one of a module of the board only', async () => {
+  // Not of its classes.
+  assert.deepEqual(await lire('import machine\nmachine.Pin.DAC\n'), []);
+  // Not of a file of the project with the same name.
+  const [trouve] = await lire('import time\ntime.monotonic()\n', {
+    'time.py': 'def lire(): pass\n',
+  });
+  assert.equal(trouve.aide, 'membre');
+});
+
+test('a name of elsewhere that the project gives', async () => {
+  for (const [texte, autres] of [
+    ['import time\ntime.monotonic = time.ticks_ms\ntime.monotonic()\n'],
+    ['import time\ntime.monotonic()\n', { 'time.py': 'def monotonic():\n    return 1\n' }],
+    ['import math\nmath.gcd(4, 6)\n', { 'b.py': 'import math\nmath.gcd = max\n' }],
+    ['import time\ntry:\n    t = time.monotonic()\nexcept AttributeError:\n    t = 0\n'],
+    ['import time\nif hasattr(time, "monotonic"):\n    time.monotonic()\n'],
+  ])
+    assert.deepEqual(await lire(texte, autres), [], texte);
+});
 
 // The names of Python on a computer.
 const OUVRIR = (erreur) => `try:\n    f = open('a.txt')\nexcept ${erreur}:\n    pass\n`;

@@ -436,6 +436,15 @@ test('an error names its line, and the student goes to it', async ({ page }) => 
   await expect(page.locator('.cm-content')).toBeFocused();
 });
 
+test('a name of Python on a computer: the console says what to write instead', async ({ page }) => {
+  await ouvrir(page, { programme: 'import random\ncartes = [1, 2, 3]\nrandom.shuffle(cartes)' });
+  await essayer(page);
+  const conseil = `Ce nom n’existe pas dans MicroPython. ${TEXTES.verification.remplacements.unParUn('random.')}`;
+  await expect(page.locator('.erreur-texte')).toContainText(conseil, CHARGEMENT);
+  if (process.env.CAPTURES_NOMS)
+    await page.screenshot({ path: `${process.env.CAPTURES_NOMS}/console-1280.png` });
+});
+
 test.describe('the buttons of the board', () => {
   const tenu = (page, nom) => expect(bouton(page, nom)).toHaveAttribute('data-tenu', 'true');
   const libre = (page, nom) => expect(bouton(page, nom)).not.toHaveAttribute('data-tenu');

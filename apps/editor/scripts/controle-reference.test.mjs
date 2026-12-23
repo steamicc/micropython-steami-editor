@@ -3,7 +3,12 @@ import test from 'node:test';
 import { fausseApi, fausseApiTypee } from '../src/reference/fausseApi.mjs';
 import { PHRASES } from '../src/reference/types.mjs';
 import { DE_CHAQUE_OBJET, NOMS_DE_PYTHON } from '../src/reference/nomsDeLaCarte.mjs';
-import { controlerPython, controlerReference, controlerTypes } from './controle-reference.mjs';
+import {
+  controlerAilleurs,
+  controlerPython,
+  controlerReference,
+  controlerTypes,
+} from './controle-reference.mjs';
 
 const PAGE = 'https://wiki.steami.cc/docs/software/micropython/capteurs/distance';
 
@@ -232,4 +237,22 @@ test('the names of Python are those of the firmware', () => {
   refuse(controlerPython({ python: python.slice(1) }), new RegExp(`${python[0]}.*firmware`));
   // A file made before them.
   assert.deepEqual(controlerPython(fausseApi()), []);
+});
+
+test('the names of elsewhere are not on the board, and what replaces them is', () => {
+  const avec = (noms) => ({
+    modules: Object.fromEntries(Object.entries(noms).map(([m, n]) => [m, { noms: n }])),
+  });
+  const carte = {
+    time: ['ticks_ms', 'ticks_us'],
+    math: ['sqrt'],
+    random: ['choice', 'randrange'],
+    machine: ['Pin'],
+  };
+  assert.deepEqual(controlerAilleurs(avec(carte)), []);
+  refuse(controlerAilleurs(avec({ ...carte, math: ['sqrt', 'gcd'] })), /math\.gcd.*on the board/);
+  refuse(controlerAilleurs(avec({ ...carte, machine: ['DAC'] })), /machine\.DAC/);
+  refuse(controlerAilleurs(avec({ ...carte, time: ['ticks_us'] })), /chronoMs.*time\.ticks_ms/);
+  // A file made before the lists of names.
+  assert.deepEqual(controlerAilleurs(fausseApi()), []);
 });

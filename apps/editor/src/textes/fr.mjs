@@ -1169,6 +1169,25 @@ export const TEXTES = {
       ]
         .filter(Boolean)
         .join(' '),
+    // A name that a module only has elsewhere. nom: null in the console, where the title gives it.
+    nomDOrdinateur: (nom, suite) =>
+      [`${nom ?? 'Ce nom'} n’existe pas dans MicroPython.`, suite].filter(Boolean).join(' '),
+    // With its module: the board has a LED, but no machine.LED.
+    nomDAutreCarte: (nom, module) =>
+      `${nom ? `${module}.${nom}` : 'Ce nom'} n’existe pas sur cette carte.`,
+    // What to write suite: the keys of REMPLACEMENTS, reference/nomsDeLaCarte.mjs. avant: what
+    // the program writes before the names of the module, « time. », « t. » or nothing.
+    remplacements: {
+      chronoMs: (avant) =>
+        `Utiliser ${avant}ticks_ms() à la place : le temps est en millisecondes, pas en secondes.`,
+      chronoUs: (avant) =>
+        `Utiliser ${avant}ticks_us() à la place : le temps est en microsecondes, pas en nanosecondes.`,
+      hypotenuse: (avant) => `Écrire ${avant}sqrt(x**2 + y**2).`,
+      racineEntiere: (avant) => `Écrire int(${avant}sqrt(n)).`,
+      pgcd: () => 'Écrire une fonction qui calcule le PGCD.',
+      tirages: (avant) => `Utiliser ${avant}choice, une fois par tirage.`,
+      unParUn: (avant) => `Tirer les éléments un par un avec ${avant}randrange et pop.`,
+    },
     // led.onn; objet: what is before the dot, null when it is long.
     membreInconnu: (nom, objet, aide) =>
       `Nom inconnu après ${objet ?? 'le point'} : ${nom}. ${aide}`,
