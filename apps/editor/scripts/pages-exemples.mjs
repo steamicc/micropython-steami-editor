@@ -79,11 +79,14 @@ function lireMeta(meta) {
   return resultat;
 }
 
+// The anchor written after a heading, {#mesure}: accents are allowed.
+const ANCRE_ECRITE = /\s*\{#([^\s{}]+)\}\s*$/;
+
 function titreDePage(texte) {
   const entete = texte.match(/^---\r?\n([\s\S]*?)\r?\n---/);
   const titre = entete?.[1].match(/^title:\s*(.+)$/m)?.[1] ?? texte.match(/^# (.+)$/m)?.[1];
   return titre
-    ?.replace(/\s*\{#[\w-]+\}\s*$/, '')
+    ?.replace(ANCRE_ECRITE, '')
     .replace(/^(['"])(.*)\1$/, '$2')
     .trim();
 }
@@ -91,7 +94,7 @@ function titreDePage(texte) {
 // Text of a heading as the site shows it: no anchor mark, no link target.
 function texteTitre(brut) {
   return brut
-    .replace(/\s*\{#[\w-]+\}\s*$/, '')
+    .replace(ANCRE_ECRITE, '')
     .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
     .trim();
 }
@@ -127,7 +130,7 @@ function lirePage(texte, ids) {
     }
     const entete = ligne.match(/^(#{1,6})\s+(.*?)\s*#*\s*$/);
     if (entete) {
-      const explicite = entete[2].match(/\{#([\w-]+)\}\s*$/)?.[1];
+      const explicite = entete[2].match(ANCRE_ECRITE)?.[1];
       if (entete[1].length === 1) {
         // The title of the page: the site gives it no anchor.
         titre = undefined;
