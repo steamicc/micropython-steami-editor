@@ -318,6 +318,7 @@ test('a Jacdac example: tried from its preview, then from the project opened', a
   await bouton(page, TEXTES.essayer).click();
   await expect(messages(page)).toContainText(INSTALLATION);
   await expect(apercu).not.toContainText(TEXTES.exempleEnCours.avant.carte);
+  await attendreInstallation(page);
   await expect.poll(async () => (await journal(page)).codes.length).toBe(1);
   expect(await installes(page)).toEqual(jacdac);
   await expect(page.locator('.console-erreur')).toHaveCount(0);
