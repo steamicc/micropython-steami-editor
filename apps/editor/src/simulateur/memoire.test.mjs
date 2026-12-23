@@ -16,6 +16,17 @@ test('the engine reads the settings of the page', () => {
   assert.throws(() => page.regler('vent', 3), /unknown name "vent"/);
 });
 
+test('a new memory has nothing to wake up the engine for', () => {
+  const page = creerMemoire();
+  const debut = performance.now();
+  coteMoteur(page.tampon).attendre(50);
+  assert.ok(performance.now() - debut >= 45);
+  page.renouveler();
+  const suite = performance.now();
+  coteMoteur(page.tampon).attendre(50);
+  assert.ok(performance.now() - suite >= 45);
+});
+
 test('the board turns until the pupil changes its attitude', () => {
   const page = creerMemoire({ horloge: () => 1000 });
   page.declencher('tourner');
