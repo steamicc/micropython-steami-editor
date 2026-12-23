@@ -2,7 +2,7 @@
 import { expect, test } from '@playwright/test';
 import { CLE_PREFERENCES } from '../src/disposition/preferences.mjs';
 import { FICHES } from '../src/reference/phrases.mjs';
-import { attendreAide, repondrePendantSaisie, saisir } from './navigateurs.mjs';
+import { attendreAide, repondrePendantSaisie, saisir, remplir } from './navigateurs.mjs';
 import { PROGRAMME_DEPART, TEXTES } from '../src/textes/fr.mjs';
 
 const ADRESSE_API = '**/reference/api.json';
@@ -28,7 +28,7 @@ async function ouvrir(page, programme = null) {
   await page.goto('/');
   await expect(code(page)).toBeVisible();
   if (programme !== null) {
-    await code(page).fill(programme);
+    await remplir(page, programme);
     await code(page).press('Control+End');
   }
 }
