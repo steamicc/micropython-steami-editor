@@ -14,8 +14,9 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import { gzipSync } from 'node:zlib';
 import { loadMicroPython } from '../moteur/micropython.mjs';
+import { creerNomsInconnus } from '../src/nomsInconnus/nomsInconnus.mjs';
 import { completerApi } from '../src/reference/micropython.mjs';
-import { dansNode, nomsMontres } from '../src/verification/banc.mjs';
+import { dansNode } from '../src/verification/banc.mjs';
 import { CAS } from '../src/verification/cas.mjs';
 import { creerCompilateur } from '../src/verification/compilation.mjs';
 import { DE_NOMS } from '../src/verification/constats.mjs';
@@ -41,13 +42,14 @@ function raisonDe(chemin, raisons) {
 
 const dire = (chemin, noms) => `${chemin}: ${noms ? noms.join(' ') : 'no answer'}`;
 
-// corpus: { api, types, justes, exterieurs, cas, fautes, raisons }. justes, exterieurs: [{ nom,
+// corpus: { lue, types, justes, exterieurs, cas, fautes, raisons }. lue: api.json; justes, exterieurs: [{ nom,
 //   contenu, fichiers, chemin }]; cas: those of cas.mjs; fautes: see fautes.mjs; raisons: those of
 //   programmes-exterieurs.json, [{ depot, fichiers, noms, raison }]. noms: those that may be
 //   reported there, besides those that the checker of the editor reports.
 // In the measure, exterieurs: { lus, fautifs, excuses, douteux }. excuses: how many files are
 //   reported for a known reason; douteux: { path: names }, to compare (inattendus).
 export async function mesurer({ demarrer, poids }, corpus) {
+  const { duProgramme } = creerNomsInconnus(corpus.lue);
   const pannes = new Set();
   const noter = (erreur) => {
     pannes.add(erreur?.message ?? String(erreur));
@@ -80,7 +82,7 @@ export async function mesurer({ demarrer, poids }, corpus) {
     return constats;
   }
   const nomsDe = (programme, constats) => [
-    ...new Set(nomsMontres(programme, constats, corpus.api).map(({ nom }) => nom)),
+    ...new Set(duProgramme(constats, programme).map(({ nom }) => nom)),
   ];
   const estDEcriture = ({ sorte }) => !DE_NOMS.includes(sorte);
 
@@ -129,7 +131,7 @@ export async function mesurer({ demarrer, poids }, corpus) {
   for (const { fichier, contenu, fichiers, mis, de } of corpus.fautes) {
     const demande = { nom: fichier, contenu, fichiers };
     const constats = (await analyser(demande)) ?? [];
-    const vue = nomsMontres(demande, constats, corpus.api).some(
+    const vue = duProgramme(constats, demande).some(
       (n) => n.nom === mis && n.de === de && n.a === de + mis.length,
     );
     if (vue) fautes.vues += 1;
@@ -278,7 +280,7 @@ async function lireDepot({ depot, commit }, compiler) {
 }
 
 async function lireCorpus({ sansReseau, nbFautes }) {
-  const api = completerApi(await lireJson('public/reference/api.json'));
+  const lue = await lireJson('public/reference/api.json');
   const projets = await lireExemples();
   const depots = await lireJson('scripts/programmes-exterieurs.json');
   const compiler = creerCompilateur(await loadMicroPython({ stdout() {}, stderr() {} }));
@@ -286,7 +288,7 @@ async function lireCorpus({ sansReseau, nbFautes }) {
   for (const depot of sansReseau ? [] : depots)
     exterieurs.push(...(await lireDepot(depot, compiler)));
   return {
-    api,
+    lue,
     types: await lireJson('public/pyright/types.json'),
     justes: projets.flatMap(({ chemin, fichiers }) =>
       fichiers
@@ -295,7 +297,7 @@ async function lireCorpus({ sansReseau, nbFautes }) {
     ),
     exterieurs,
     cas: CAS,
-    fautes: glisserFautes(projets, api).slice(0, nbFautes),
+    fautes: glisserFautes(projets, completerApi(lue)).slice(0, nbFautes),
     raisons: depots.flatMap(({ depot, signales }) =>
       signales.map((s) => ({ depot: basename(depot), ...s })),
     ),

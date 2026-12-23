@@ -10,8 +10,8 @@ export const chargeurReference = creerChargeurReference({
   importer: () => import('./onglet.mjs'),
 });
 
-// See nomDuProgramme() of aideDuNom.mjs; null when something cannot be loaded.
+// See nomDuProgramme() of conseilDuNom.mjs; null when something cannot be loaded.
 export const chercherNomDuProgramme = (demande) =>
-  Promise.all([import('./aideDuNom.mjs'), lireApi()])
+  Promise.all([import('../nomsInconnus/conseilDuNom.mjs'), lireApi()])
     .then(([{ nomDuProgramme }, lue]) => nomDuProgramme(lue, demande))
     .catch(() => null);

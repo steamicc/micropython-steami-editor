@@ -10,21 +10,17 @@
 //   also when no sentence is sure: a wrong explanation is worse than a general one.
 // noms: [{ nom, de, a, genre }], in the order of the text. genre: 'nom'; 'membre' after a dot;
 //   'import' for one that a module does not have. The last two are still to be confirmed by the
-//   help (reference/aideDuMembre.mjs).
+//   help (nomsInconnus/conseilDuMembre.mjs).
 import { DE_NOMS } from './constats.mjs';
 import { aDeuxPoints, estEntete, motDe } from './entetes.mjs';
-import { lire } from './lecture.mjs';
-import { nomsPermis } from './nomsPermis.mjs';
+import { finDeLigne, horsDesCommentaires, lire } from './lecture.mjs';
+import { nomsPermis } from '../nomsInconnus/permis.mjs';
 
 const CONDITIONS = /^(if|elif|while)$/;
 const SUITE = /^(else|elif|except|finally)$/;
 const AVANT_UNE_SUITE = /^(if|elif|else|for|while|try|except|finally)$/;
 
 const ligneDe = (texte, position) => texte.slice(0, position).split('\n').length;
-const finDeLigne = (texte, position) => {
-  const fin = texte.indexOf('\n', position);
-  return fin < 0 ? texte.length : fin;
-};
 const margeDeLigne = (texte, position) => {
   const de = texte.lastIndexOf('\n', position - 1) + 1;
   return { de, a: de + /^[ \t]*/.exec(texte.slice(de))[0].length };
@@ -209,18 +205,6 @@ function ecritureDe(texte, constats) {
     if (cause) return cause;
   }
   return null;
-}
-
-// Some checkers read the types in the comments, « # type: int »; MicroPython does not.
-function horsDesCommentaires(texte, constats) {
-  if (!texte.includes('#')) return constats;
-  const { jetons } = lire(texte);
-  return constats.filter(({ de }) => {
-    if (de === finDeLigne(texte, de)) return true; // a colon missing before the comment
-    const debut = texte.lastIndexOf('\n', de - 1) + 1;
-    const avant = jetons.findLast((j) => j.de <= de);
-    return !texte.slice(Math.max(debut, avant?.a ?? 0), de).includes('#');
-  });
 }
 
 export function traduire(texte, recus, fichier) {

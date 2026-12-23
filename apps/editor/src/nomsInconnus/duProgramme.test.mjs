@@ -6,8 +6,9 @@ import { loadMicroPython } from '../../moteur/micropython.mjs';
 import { fausseApi } from '../reference/fausseApi.mjs';
 import { completerApi } from '../reference/micropython.mjs';
 import { membres } from '../reference/modele.mjs';
-import { nomsMontres, ouvrirBanc } from './banc.mjs';
-import { messageDe } from './message.mjs';
+import { ouvrirBanc } from '../verification/banc.mjs';
+import { messageDe } from '../verification/message.mjs';
+import { creerNomsInconnus } from './nomsInconnus.mjs';
 
 const petite = fausseApi();
 const banc = ouvrirBanc({ api: petite });
@@ -20,14 +21,16 @@ const deMicroPython = (fonctions) => ({
   fonctions,
   constantes: [],
 });
-const api = completerApi({
+const lue = {
   ...petite,
   modules: {
     ...petite.modules,
     time: deMicroPython({ sleep: [['seconds', null]] }),
     machine: deMicroPython({ reset: [] }),
   },
-});
+};
+const api = completerApi(lue);
+const { duProgramme } = creerNomsInconnus(lue);
 
 async function lire(texte, autres = {}) {
   const fichiers = Object.entries({ ...autres, 'main.py': texte }).map(([nom, contenu]) => ({
@@ -35,7 +38,7 @@ async function lire(texte, autres = {}) {
     contenu,
   }));
   const demande = { nom: 'main.py', contenu: texte, fichiers };
-  return nomsMontres(demande, await banc.analyser(demande), api);
+  return duProgramme(await banc.analyser(demande), demande);
 }
 const message = ({ nom, ...reste }) => messageDe({ cause: 'nomInconnu', detail: nom, ...reste });
 
@@ -124,7 +127,7 @@ const CAS = [
 
 for (const [texte, attendu] of CAS) {
   test(`${JSON.stringify(texte)}: ${attendu ? attendu[0] : 'nothing'}`, async () => {
-    const [trouve] = (await lire(texte)).filter((n) => n.genre === 'membre');
+    const [trouve] = (await lire(texte)).filter((n) => n.aide === 'membre');
     if (!attendu) return assert.equal(trouve, undefined);
     const { nom, objet, proposition, de, a } = trouve;
     assert.deepEqual([nom, objet, proposition], attendu);

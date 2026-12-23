@@ -4,8 +4,8 @@ import assert from 'node:assert/strict';
 import { readFile, readdir } from 'node:fs/promises';
 import test, { after } from 'node:test';
 import { charger } from '../simulateur/banc.mjs';
-import { completerApi } from '../reference/micropython.mjs';
-import { dansNode, nomsMontres } from './banc.mjs';
+import { creerNomsInconnus } from '../nomsInconnus/nomsInconnus.mjs';
+import { dansNode } from './banc.mjs';
 import { creerCompilateur } from './compilation.mjs';
 import { creerMoteurDeVerification } from './moteurDeVerification.mjs';
 import { traduire } from './traduire.mjs';
@@ -43,7 +43,7 @@ test('nothing is said of the examples and of the drivers', { timeout: 300_000 },
     chemin,
     fichiers: [{ nom: chemin.split('/').at(-1), contenu }],
   }));
-  const api = completerApi(JSON.parse(await readFile(API, 'utf8')));
+  const { duProgramme } = creerNomsInconnus(JSON.parse(await readFile(API, 'utf8')));
   let lus = 0;
   const signales = [];
   // As in the editor, with the other files of the project.
@@ -53,7 +53,7 @@ test('nothing is said of the examples and of the drivers', { timeout: 300_000 },
       const constats = await chercheur.analyser({ nom, contenu, fichiers });
       assert.ok(constats, `${chemin}: ${nom}: no answer`);
       const { ecriture } = traduire(contenu, constats, nom);
-      const noms = nomsMontres({ nom, contenu, fichiers }, constats, api);
+      const noms = duProgramme(constats, { nom, contenu, fichiers });
       const faute = trancher(contenu, ecriture, compiler);
       if (faute) signales.push([chemin, nom, faute]);
       signales.push(...noms.map((n) => [chemin, nom, n.nom]));

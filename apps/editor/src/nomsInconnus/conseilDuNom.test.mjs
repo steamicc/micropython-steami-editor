@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { fausseApi } from './fausseApi.mjs';
-import { completerApi } from './micropython.mjs';
-import { aideDuNom, nomDuProgramme } from './aideDuNom.mjs';
-import { analyserTexte } from './portee.mjs';
+import { fausseApi } from '../reference/fausseApi.mjs';
+import { completerApi } from '../reference/micropython.mjs';
+import { conseilDuNom, nomDuProgramme } from './conseilDuNom.mjs';
+import { analyserTexte } from '../reference/portee.mjs';
 
 // The small API of the tests, with the two modules that students use most.
 const petite = fausseApi();
@@ -34,7 +34,7 @@ function aider(texte, nom) {
         de = analyse.depuis(node.from);
     },
   });
-  return aideDuNom(analyse, api, { nom, de });
+  return conseilDuNom(analyse, api, { nom, de });
 }
 
 // [program, [name, aide, proposition]]
