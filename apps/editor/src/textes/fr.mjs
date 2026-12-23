@@ -10,6 +10,60 @@ ecran.title('Bonjour')
 ecran.show()
 `;
 
+// Functions, so that a key unknown here is an error, never « undefined » (phraseDe() then shows
+// another sentence). What the board was asked to do, what it did not send, what was wrong in its answer: the keys of
+// @steamicc/board-connection.
+const ACTIONS_CARTE = {
+  'monter-ram': () => 'de monter le disque en RAM',
+  ecrire: (nom) => `d’écrire ${nom}`,
+  lire: (nom) => `de lire ${nom}`,
+  supprimer: (nom) => `de supprimer ${nom}`,
+  lister: (nom) => `de lister ${nom}`,
+  'lire-bibliotheques': () => 'de lire les bibliothèques',
+  'lire-version': () => 'de lire la version du firmware',
+  'lire-revision': () => 'de lire la révision de la carte',
+};
+const impossible = ({ action, nom }) => `Impossible ${ACTIONS_CARTE[action](nom)}`;
+const ATTENTES_CARTE = {
+  'invite-brut': () => 'l’invite du REPL brut',
+  invite: () => 'l’invite >>>',
+  'raw-paste': () => 'la réponse au raw paste',
+  fenetre: () => 'la taille de la fenêtre',
+  place: () => 'la place pour la suite du programme',
+  'fin-envoi': () => 'la fin de l’envoi',
+  ok: () => '« OK »',
+  'fin-programme': () => 'la fin du programme',
+  'message-erreur': () => 'le message d’erreur',
+  redemarrage: () => 'le redémarrage',
+};
+const REPONSES_CARTE = {
+  'raw-paste': () => 'raw paste',
+  'fenetre-vide': () => 'fenêtre vide',
+  octet: (octet) => `octet ${octet} pendant l’envoi`,
+  ok: () => '« OK » attendu',
+  contenu: () => 'contenu du fichier',
+  empreintes: () => 'empreintes des bibliothèques',
+  liste: () => 'liste des fichiers',
+  version: () => 'version du firmware',
+  revision: () => 'révision de la carte',
+};
+const ECHECS_CARTE = {
+  connexion: () => 'La connexion à la carte a échoué',
+  televersement: () => 'L’installation de MicroPython a échoué',
+  console: () => 'La lecture de la console série a échoué',
+  ecriture: () => 'L’envoi à la carte a échoué',
+  redemarrage: () => 'Le redémarrage de la carte a échoué',
+};
+const REINITIALISER =
+  'débrancher le câble USB et, s’il y en a une, la batterie, attendre quelques secondes, puis rebrancher et réessayer.';
+const SIGNALER =
+  'Signaler le problème sur https://github.com/steamicc/micropython-steami-editor/issues.';
+
+// tache, choisirCarte: see phraseDe() of carte/phrases.mjs.
+const relancer = ({ tache }) => (tache ? 'réessayer' : 'cliquer de nouveau sur « Essayer »');
+const cartePerdue = (_, { tache, choisirCarte }) =>
+  `La carte a été déconnectée : la rebrancher si besoin, puis ${choisirCarte && !tache ? 'choisir « Carte » et ' : ''}${relancer({ tache })}.`;
+
 export const TEXTES = {
   titrePage: 'STeaMi Python : éditeur MicroPython',
   marque: 'STeaMi',
@@ -248,6 +302,113 @@ export const TEXTES = {
     'Sur la carte, si le projet contient un fichier .txt, .json ou .csv, le programme lit et écrit ses fichiers en mémoire, comme la console ensuite : un fichier écrit ainsi disparaît aussi au redémarrage.',
   reglesUdev: 'Linux : accès à la carte (wiki, nouvel onglet)',
   progressionInstallation: 'Progression de l’installation',
+  // The dialog that offers to install MicroPython. raison: 'absent' or 'ancien'.
+  installationProposee: (version, raison) =>
+    `${
+      raison === 'absent'
+        ? 'Cette carte ne semble pas avoir MicroPython.'
+        : 'La version de MicroPython de cette carte est plus ancienne que celle attendue.'
+    } Installer MicroPython ${version} pour essayer ce programme.`,
+  installationDuree:
+    'L’installation dure moins d’une minute : pendant ce temps, ne pas débrancher la carte ni fermer la page.',
+  installationEfface:
+    'Attention : l’installation efface les fichiers enregistrés sur la carte. Les copier avant de continuer.',
+  installationAutreCause:
+    'Si MicroPython est déjà installé, un autre outil (Thonny, mpremote) ou un programme en cours tient peut-être la carte : fermer l’outil, ou appuyer sur Reset, puis réessayer au lieu d’installer.',
+
+  // What @steamicc/board-connection says of the board: code -> (data, situation) -> sentence. See
+  // carte/phrases.mjs, and the README of the package for the codes.
+  carteDits: {
+    'etape-preparation': () => 'Préparation…',
+    'etape-connexion': () => 'Connexion à la carte…',
+    'etape-arret': () => 'Arrêt du programme en cours…',
+    'etape-verification': () => 'Vérification de la carte…',
+    'etape-sondage': () => 'Recherche de MicroPython sur la carte…',
+    'etape-diagnostic': () => 'La carte ne répond pas : redémarrage de la carte…',
+    'etape-installation': () =>
+      'Installation de MicroPython (moins d’une minute) : ne pas débrancher la carte ni fermer la page…',
+    'etape-redemarrage': () => 'Redémarrage de la carte…',
+    'etape-dependances': ({ bibliotheques }) =>
+      bibliotheques?.length
+        ? `Installation de ${bibliotheques.join(', ')}…`
+        : 'Installation des bibliothèques…',
+    'etape-fichiers': () => 'Envoi des fichiers annexes…',
+    'etape-programme': () => 'Programme en cours.',
+
+    'programme-termine': () => 'Programme terminé.',
+    'programme-erreur': () =>
+      'Le programme s’est arrêté sur une erreur : lire le message dans la console.',
+    'programme-arrete': () => 'Programme arrêté.',
+    'essai-annule': () => 'Essai annulé.',
+    deconnectee: (_, { choisirCarte }) =>
+      `Carte déconnectée : la console ne suit plus le programme, qui ne continue que si la carte a une batterie. Cliquer sur « Essayer » pour le relancer${choisirCarte ? ', après avoir choisi « Carte »' : ''}.`,
+    'daplink-reporte': (_, situation) =>
+      `Mise à jour du DAPLink reportée : ${relancer(situation)} pour lancer le programme.`,
+    'daplink-etapes': () => 'Suivre les étapes ci-dessous pour mettre à jour le DAPLink.',
+
+    'aucun-choix': () => 'Aucune carte choisie.',
+    'usb-interdit': () =>
+      'Le navigateur interdit l’USB dans cet aperçu : ouvrir la page dans un onglet du navigateur.',
+    'acces-refuse': () =>
+      'Accès à la carte refusé par le système. Sous Linux, il manque sans doute la règle udev de la carte (voir la page « Linux : accès à la carte » ci-dessous). Sinon, un autre onglet ou programme utilise la carte (un autre onglet, un Codespace…) : le fermer, puis réessayer. En attendant, Thonny ou mpremote peuvent lancer le programme.',
+    'deja-utilisee': () =>
+      'La carte est déjà utilisée par un autre onglet ou un autre programme : le fermer, puis réessayer.',
+    'sans-carte': cartePerdue,
+    debranchee: cartePerdue,
+    'debranchee-usb': cartePerdue,
+    transfert: () =>
+      'La carte a été débranchée ou elle est utilisée par un autre onglet : la rebrancher, puis réessayer.',
+    'flash-en-cours': () => 'Installation en cours : attendre la fin, puis réessayer.',
+    'dapjs-introuvable': () =>
+      'Impossible de charger la bibliothèque USB : vérifier la connexion à Internet, puis réessayer.',
+    'daplink-decale': () =>
+      `La connexion à la carte a échoué : son interface USB (DAPLink) ne répond pas dans l’ordre. Réessayer ; si l’erreur revient, ${REINITIALISER}`,
+    echec: ({ etape, brut }) => `${ECHECS_CARTE[etape]()} : ${REINITIALISER} (${brut})`,
+
+    'carte-perdue': cartePerdue,
+    'carte-prise': (_, situation) =>
+      `Essai interrompu : une autre action de la page utilise la carte. Attendre qu’elle se termine, puis ${relancer(situation)}.`,
+    'carte-occupee': () =>
+      'La carte ne répond pas : un autre outil (Thonny, mpremote) ou un programme en cours peut la tenir. Fermer l’outil, ou appuyer sur Reset, puis réessayer.',
+    reset: () =>
+      'La carte ne répond pas : appuyer sur le bouton Reset de la carte, puis réessayer.',
+    'apres-installation': () =>
+      'MicroPython ne répond pas après l’installation : appuyer sur le bouton Reset de la carte, puis réessayer.',
+    'epinglage-illisible': () =>
+      'Impossible de lire la version de MicroPython attendue par la page : vérifier la connexion à Internet, puis recharger la page.',
+
+    'telechargement-micropython': () =>
+      'Impossible de télécharger MicroPython : vérifier la connexion à Internet, puis réessayer.',
+    'introuvable-micropython': ({ statut }) =>
+      `Firmware MicroPython introuvable sur le site (erreur ${statut}) : recharger la page, puis réessayer.`,
+    'telechargement-bibliotheque': ({ bibliotheque }) =>
+      `Impossible de télécharger la bibliothèque ${bibliotheque} : vérifier la connexion à Internet, puis réessayer.`,
+    'empreinte-bibliotheque': ({ bibliotheque, nom }) =>
+      `Le fichier ${nom} de la bibliothèque ${bibliotheque} n’est pas celui attendu : recharger la page, puis réessayer.`,
+    'bibliotheques-incompatibles': ({ une, autre, nom }) =>
+      `Les bibliothèques ${une} et ${autre} demandent deux versions différentes du fichier ${nom} : elles ne peuvent pas être installées ensemble.`,
+
+    'flash-pleine': () =>
+      'La mémoire de la carte est pleine : supprimer des fichiers de la carte, puis réessayer.',
+    'disque-plein': (donnees) =>
+      `${impossible(donnees)} : le disque en RAM de la carte est plein (${donnees.taille} ko). ${SIGNALER}`,
+    'fichier-absent': (donnees) =>
+      `${impossible(donnees)} : le fichier ou le dossier n’existe pas sur la carte.`,
+    'est-un-dossier': (donnees) => `${impossible(donnees)} : un dossier porte ce nom sur la carte.`,
+    'commande-refusee': (donnees) =>
+      `${impossible(donnees)} sur la carte (${donnees.brut}). ${SIGNALER}`,
+    'chemin-refuse': ({ nom }) => `Chemin refusé : « ${nom} ».`,
+    'nom-refuse': ({ nom }) => `Nom de fichier refusé : « ${nom} ».`,
+    'nom-refuse-ram': ({ nom }) => `Nom de fichier refusé pour le disque en RAM : « ${nom} ».`,
+
+    'sans-reponse': ({ attente }) =>
+      `MicroPython ne répond pas (attente de ${ATTENTES_CARTE[attente]()}) : appuyer sur le bouton Reset de la carte, puis réessayer.`,
+    'reponse-inattendue': ({ quoi, octet }) =>
+      `Réponse inattendue de MicroPython (${REPONSES_CARTE[quoi](octet)}) : appuyer sur le bouton Reset de la carte, puis réessayer.`,
+
+    'preparation-carte': () => 'Préparation de la carte…',
+  },
+
   installationTitre: 'Installer MicroPython',
   installer: (version) => `Installer MicroPython ${version}`,
   copierFichiersCarte: 'Télécharger les fichiers de la carte d’abord',

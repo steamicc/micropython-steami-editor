@@ -1,8 +1,6 @@
-import { affichageProgression } from '@steamicc/board-connection/carte-logique';
-import { erreurCarteAffichee, messageSession } from '@steamicc/board-connection/deroulement';
 import { TEXTES } from '../textes/fr.mjs';
-import { ID_EDITEUR, adapterTexte } from './essai.mjs';
 import { BOUCLE_MATERIELLE } from './boucle.mjs';
+import { phrasesDeLaCarte } from './phrases.mjs';
 import { avertissementFirmware, messagesCarte } from './situation.mjs';
 import { useAvertissementsCarte } from './useCarte.js';
 
@@ -23,21 +21,17 @@ const TEXTES_REPRISE = {
 // message; fichiers is null while they are in view.
 export function MessagesCarte({ etatCarte, etatSession, choisirCarte, onMontrer, children }) {
   const { tache } = etatSession;
-  const adapter = (texte) => adapterTexte(texte, tache, { choisirCarte });
-  const message = TEXTES_REPRISE[etatSession.reprise?.etat] ?? adapter(messageSession(etatSession));
+  const { erreur, erreurCarte, progression, ...phrases } = phrasesDeLaCarte({
+    etatCarte,
+    etatSession,
+    choisirCarte,
+  });
+  const message = TEXTES_REPRISE[etatSession.reprise?.etat] ?? phrases.message;
   const { dejaDit, boucle, installation: installe } = messagesCarte({ etatCarte, etatSession });
-  const erreur = adapter(etatSession.erreur);
-  // Unplugging a board that has its program is not an error.
-  const brute =
-    etatSession.message === TEXTES.envoiDeconnecte
-      ? null
-      : erreurCarteAffichee(etatCarte, etatSession, ID_EDITEUR);
-  const erreurCarte = adapter(brute);
   const ancien = avertissementFirmware({ etatCarte, etatSession });
   // DAPLink or radio stack behind (radio.mjs): closed for the connection.
   const avertissements = useAvertissementsCarte();
   const lignes = etatCarte.connectee ? avertissements.lignes : [];
-  const { valeur, texte } = affichageProgression(etatCarte.progression);
   const citeFichiers = [message, erreur, erreurCarte].some((t) => t?.includes(CITE_FICHIERS));
   const chemin = (libelle, montrer) => (
     <button type="button" className="bouton bouton-bordure bouton-petit" onClick={montrer}>
@@ -99,7 +93,7 @@ export function MessagesCarte({ etatCarte, etatSession, choisirCarte, onMontrer,
             {TEXTES.installationCoupee(choisirCarte)}
           </p>
         )}
-        {brute && etatCarte.raison === 'acces-refuse' && (
+        {erreurCarte && etatCarte.raison === 'acces-refuse' && (
           <p className="message-carte">
             <a href={URL_REGLES_UDEV} target="_blank" rel="noopener noreferrer">
               {TEXTES.reglesUdev}
@@ -111,10 +105,10 @@ export function MessagesCarte({ etatCarte, etatSession, choisirCarte, onMontrer,
         <div className="message-carte progression">
           <progress
             max="100"
-            value={valeur ?? undefined}
+            value={progression.valeur ?? undefined}
             aria-label={TEXTES.progressionInstallation}
           />
-          <span>{texte}</span>
+          <span>{progression.texte}</span>
         </div>
       )}
     </div>
