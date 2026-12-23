@@ -163,7 +163,7 @@ for (const [action, annule, interrompu] of [
   [TEXTES.envoyer, TEXTES.envoiAnnule, TEXTES.envoiAnnuleProjet],
 ]) {
   test(`${action}: Arrêter during the install, then it completes`, async ({ page }) => {
-    await ouvrir(page, { dureeEcriture: 60 });
+    await ouvrir(page, { dureeEcriture: 300 });
     await code(page).fill(PROGRAMME);
     await bouton(page, action).click();
     await expect(messages(page)).toContainText(INSTALLATION);
