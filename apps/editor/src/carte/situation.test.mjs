@@ -7,6 +7,7 @@ import {
   essaiTourne,
   etatSaisie,
   ligneEnRoute,
+  lisLeClavier,
   messagesCarte,
   programmeEnMarche,
   programmeTourne,
@@ -60,11 +61,24 @@ test('situation: the field of the console', () => {
     etatSaisie({ etatCarte, etatSession: session(champs) }, { saisie });
   assert.equal(champ({ connectee: false }, {}), 'carte');
   assert.equal(champ(connectee, { etape: 'programme' }), 'programme');
+  // One that reads the keyboard gets the line, once it has left for the board.
+  const lit = { etape: 'programme', lancement: { clavier: true } };
+  assert.equal(champ(connectee, lit), 'programme');
+  assert.equal(champ(connectee, { ...lit, programmeParti: true }), 'entree');
+  assert.equal(champ(connectee, { ...lit, programmeParti: true, boucle: {} }), 'programme');
   assert.equal(champ(connectee, {}), 'possible');
   assert.equal(champ(connectee, { saisie: 'bloc' }), 'bloc');
   assert.equal(champ(connectee, {}, false), 'occupee');
   // A line on its way keeps the field open for the next one.
   assert.equal(champ(connectee, { saisie: 'ecriture' }, false), 'possible');
+});
+
+test('situation: the programs that read the keyboard', () => {
+  const lit = (contenu, nom = 'main.py') => lisLeClavier([{ nom, contenu }]);
+  for (const texte of ["nom = input('Nom ? ')", 'input ()', 'import sys\nsys.stdin.read(1)'])
+    assert.equal(lit(texte), true, texte);
+  for (const texte of ['print(1)', 'set_input(1)', 'input_1(2)']) assert.equal(lit(texte), false);
+  assert.equal(lit('input(', 'notes.txt'), false);
 });
 
 test('situation: what the messages under the code show', () => {

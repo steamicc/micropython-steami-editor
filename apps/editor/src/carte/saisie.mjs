@@ -12,13 +12,15 @@
 // Such a line, like several lines at once, goes by the paste mode instead
 // (pyexec_friendly_repl: Ctrl-E, the text, Ctrl-D), which keeps every byte. It
 // only exists at ">>> ", and does not show the value of an expression.
+//
+// While a program of the editor runs, a line goes to its keyboard (input()), which echoes it.
 import { ErreurLecteur } from '@steamicc/board-connection/carte-logique';
 import { commenceUnBloc, indentationApres, ouvreUnBloc } from './bloc.mjs';
 import { texteErreur } from './tache.mjs';
 import { TEXTES } from '../textes/fr.mjs';
 import { ID_EDITEUR, arreterEssai, texteSansReponse } from './essai.mjs';
 import { listeAncienne } from './passages.mjs';
-import { programmeTourne, saisiePossible } from './situation.mjs';
+import { entreePossible, programmeTourne, saisiePossible } from './situation.mjs';
 import { GARDE, TRACE, redemarrerEtSuivre } from './suivi.mjs';
 
 const encodeur = new TextEncoder();
@@ -85,7 +87,8 @@ export function creerSaisie({ carte, session, journal, creerRepl, attendre = dor
     }
   });
 
-  const possible = () => saisiePossible({ etatCarte: carte.etat, etatSession: session.etat });
+  const etats = () => ({ etatCarte: carte.etat, etatSession: session.etat });
+  const possible = () => saisiePossible(etats());
 
   // The trace is shown after the output: what comes next would be above it.
   function rangerTrace() {
@@ -321,7 +324,31 @@ export function creerSaisie({ carte, session, journal, creerRepl, attendre = dor
     }
   }
 
+  // Refused with an accent, which input() would drop without a word. The error of the refusal
+  // goes with the next answer.
+  async function repondre(saisi) {
+    const texte = nettoyer(saisi).replaceAll('\t', '    ');
+    if (HORS_ASCII.test(texte)) {
+      session.retenir({ erreur: TEXTES.saisieRefusEntree });
+      return false;
+    }
+    if (session.etat.erreur === TEXTES.saisieRefusEntree) session.retenir({ erreur: null });
+    const { jeton } = session;
+    try {
+      for (const ligne of texte.split('\n')) {
+        // The program may end between two lines: the rest would be typed at the prompt.
+        if (session.jeton !== jeton || !entreePossible(etats())) return false;
+        await parPaquets(encodeur.encode(`${ligne}\r`));
+      }
+    } catch (err) {
+      if (session.jeton === jeton) session.retenir({ erreur: texteErreur(err) });
+      return false;
+    }
+    return true;
+  }
+
   async function envoyerLigne(saisi, vue) {
+    if (entreePossible(etats())) return repondre(saisi);
     if (!possible()) return false;
     let texte = nettoyer(saisi).replace(/\n\s*$/, '');
     if (ouverte() && suiteAttendue) await attendreBloc();
@@ -355,6 +382,10 @@ export function creerSaisie({ carte, session, journal, creerRepl, attendre = dor
     // Ctrl-C.
     interrompre: () =>
       enFile(async () => {
+        if (entreePossible(etats())) {
+          await arreterEssai(session);
+          return;
+        }
         if (!possible()) return;
         if (ouverte()) await ecrire(() => carte.ecrireSerie(Uint8Array.of(3)));
         else await ouvrir();

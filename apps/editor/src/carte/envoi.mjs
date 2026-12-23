@@ -10,6 +10,7 @@ import { ID_EDITEUR } from './essai.mjs';
 import { empreinte } from './firmware.mjs';
 import { redemarrerEtSuivre } from './suivi.mjs';
 import { lireRadioUneFois } from './radio.mjs';
+import { lisLeClavier } from './situation.mjs';
 import { listerFlash, seuleCopieDe } from './sauvegarde.mjs';
 import { lancerTache, relireListe, texteErreur } from './tache.mjs';
 
@@ -196,7 +197,14 @@ export async function envoyerSurCarte(projet, dependances) {
         // change the files of the board.
         const { flash } = session.etat;
         noter({ programme: true, depuis: Date.now() });
-        session.retenir({ lancement: { ...ou, fichiers: surCarte, enMemoire: false } });
+        session.retenir({
+          lancement: {
+            ...ou,
+            fichiers: surCarte,
+            enMemoire: false,
+            clavier: lisLeClavier(projet.fichiers),
+          },
+        });
         changer({
           message: noms.length ? TEXTES.envoiTermine : TEXTES.carteRedemarre,
           programmeParti: true,

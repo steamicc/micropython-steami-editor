@@ -127,6 +127,7 @@ function simuler(options, creerFlash) {
   let indentee = false;
   let collage = null;
   let reponse = null; // input(): what to do with the line
+  let entreeBrute = false; // that of a program of Essayer
   let enAttente = []; // received while the board flashes its LEDs
   let entete = [];
   let recus = 0;
@@ -373,6 +374,12 @@ function simuler(options, creerFlash) {
     const dejaIndentee = indentee;
     indentee = false;
     if (o === 3) {
+      if (entreeBrute) {
+        entreeBrute = false;
+        bloc = '';
+        finir('\r\n', ERREUR_INTERRUPTION);
+        return;
+      }
       emettre('\r\n');
       if (mode === 'input') emettre(ERREUR_INTERRUPTION);
       mode = 'normal';
@@ -509,6 +516,19 @@ function simuler(options, creerFlash) {
       return finir('');
     }
     journal.codes.push(code);
+    const demande = /^nom = input\('([^']*)'\)\nprint\('([^']*)', nom\)/.exec(code);
+    if (demande) {
+      emettre(demande[1]);
+      mode = 'input';
+      bloc = '';
+      debutLigne = 0;
+      entreeBrute = true;
+      reponse = (lue) => {
+        entreeBrute = false;
+        finir(`${demande[2]} ${lue}\r\n`);
+      };
+      return undefined;
+    }
     const manque = importRate(code);
     if (manque) return finir('', ERREUR_PYTHON.replace(/ZeroDiv.*/, manque));
     const lu = /print\(open\('([^']+)'\)\.read\(\)\)/.exec(code)?.[1];

@@ -11,8 +11,8 @@ const LIGNES_MAX = 6;
 // they are before they leave. Its text and its history come from above the
 // layout (useCarte): hiding the console unmounts this component.
 // etat: 'possible', 'bloc' (the rest of a block), 'carte' (none), 'programme' or
-// 'occupee'. simulee: for the simulated board, whose engine may also be 'absente', and whose
-// program may read the line: 'entree'.
+// 'occupee', or 'entree' (the program that runs reads the line). simulee: for the simulated
+// board, whose engine may also be 'absente'.
 export function Saisie({
   etat,
   simulee = false,

@@ -903,6 +903,31 @@ test.describe('typing in the console', () => {
     await expect(sortie(page)).toContainText('Nom ? Zoe\nZoe\n>>> ');
   });
 
+  test('input() in a program: the line takes the answer', async ({ page }) => {
+    const programme = "nom = input('Nom ? ')\nprint('Bonjour', nom)\n";
+    await connecter(page);
+    await ecrire(page, programme);
+    await bouton(page, 'Essayer').click();
+    await expect(sortie(page)).toContainText('Nom ? ');
+    await expect(saisie(page)).toHaveAttribute('placeholder', TEXTES.saisieAide.entree);
+    await expect(page.locator('.saisie-invite')).toHaveText('?');
+    await saisie(page).fill('Zoé');
+    await saisie(page).press('Enter');
+    await expect(messages(page)).toContainText(TEXTES.saisieRefusEntree);
+    await expect(saisie(page)).toHaveValue('Zoé');
+    await taper(page, 'Zoe');
+    await expect(sortie(page)).toContainText('Nom ? Zoe\nBonjour Zoe\n', { useInnerText: false });
+    await expect(messages(page)).not.toContainText(TEXTES.saisieRefusEntree);
+    await expect(messages(page)).toContainText(TEXTES.programmeTermine);
+
+    // Ctrl-C stops the one that waits.
+    await bouton(page, 'Essayer').click();
+    await expect(saisie(page)).toHaveAttribute('placeholder', TEXTES.saisieAide.entree);
+    await expect(sortie(page)).toHaveText('Nom ? ', { useInnerText: false });
+    await bouton(page, 'Ctrl-C').click();
+    await expect(messages(page)).toContainText('Programme arrêté.');
+  });
+
   test('what is typed while the prompt is looked for is kept', async ({ page }) => {
     await connecter(page);
     await saisie(page).fill('1+1');

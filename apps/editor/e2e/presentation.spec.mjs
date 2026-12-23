@@ -657,6 +657,22 @@ test.describe('the simulator in mirror', () => {
     await dessine(page);
   });
 
+  test('input(): the answer goes to the board and to the simulator', async ({ page }) => {
+    await enMiroir(page);
+    await remplir(
+      page,
+      "nom = input('Nom ? ')\nprint('Bonjour', nom)\nfrom steami import Led\nLed().on(Led.RED)\n",
+    );
+    await essayer(page);
+    const champ = page.locator('.saisie-champ');
+    await expect(champ).toHaveAttribute('placeholder', TEXTES.saisieAide.entree);
+    await expect(page.locator('.simu-led')).not.toHaveAttribute('data-couleur', 'rouge');
+    await champ.fill('Zoe');
+    await champ.press('Enter');
+    await expect(page.locator('.console-sortie')).toContainText('Bonjour Zoe');
+    await expect(page.locator('.simu-led')).toHaveAttribute('data-couleur', 'rouge');
+  });
+
   test('aimed at the simulator, the board gets nothing', async ({ page }) => {
     await enMiroir(page);
     await cible(page, 'simulateur').click();

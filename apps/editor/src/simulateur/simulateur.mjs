@@ -344,6 +344,12 @@ export function creerSimulateur({
     moteur.worker.postMessage({ ...message, fichiers: projet, jacdac });
   }
 
+  function repondre(texte) {
+    if (etat !== 'execution') return false;
+    memoire.taper(`${nettoyer(texte)}\n`);
+    return true;
+  }
+
   const allerALaLigne = () => (journal.finDeLigne ? '' : '\n');
 
   const commandes = creerCommandes({
@@ -556,12 +562,11 @@ export function creerSimulateur({
     get proposition() {
       return commandes.proposition;
     },
+    // A line for the keyboard of the program, kept until it reads it. false: none runs.
+    repondre,
     // What was typed. false: refused, something runs.
     commander(texte, vue) {
-      if (etat === 'execution' && clavier) {
-        memoire.taper(`${nettoyer(texte)}\n`);
-        return true;
-      }
+      if (clavier && repondre(texte)) return true;
       if (etat !== 'pret' || analyseur.etat.enCours) return false;
       rangerTrace();
       commandes.envoyer(texte, vue);

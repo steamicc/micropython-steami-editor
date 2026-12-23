@@ -21,6 +21,17 @@ export const attendLaCarte = (etat) =>
 // The program of Essayer runs, in the raw REPL (which never runs main.py).
 export const essaiTourne = ({ etape, tache }) => etape === 'programme' && !tache;
 
+// The program of the editor that runs on the board names the keyboard (input(), sys.stdin):
+// a line can be sent to it. Not before it has left: the bytes would go into its code.
+export const lisLeClavier = (fichiers) =>
+  fichiers.some(({ nom, contenu }) => /\.py$/.test(nom) && /\binput\s*\(|\bstdin\b/.test(contenu));
+export const entreePossible = ({ etatCarte, etatSession }) =>
+  etatCarte.connectee &&
+  programmeTourne(etatSession) &&
+  Boolean(etatSession.programmeParti && etatSession.lancement?.clavier) &&
+  !etatSession.boucle &&
+  !etatSession.reprise;
+
 // Waited for only then: a first connection must follow the click at once.
 export const vientDeDemarrer = ({ etape, tache }) =>
   etape === 'programme' && Boolean(tache?.depuis) && tache.programme;
@@ -139,11 +150,12 @@ export function statutBandeau(etatCarte, etatSession) {
 }
 
 // The field of the console: 'carte' (none connected), 'programme' (its input
-// goes to the program), 'bloc' (a block is being typed), 'possible' or
+// goes nowhere), 'entree' (it goes to the program), 'bloc' (a block is being typed), 'possible' or
 // 'occupee'. A line on its way, or the prompt looked for, does not close the
 // field: the next line can be typed.
 export function etatSaisie({ etatCarte, etatSession }, boutons) {
   if (!etatCarte.connectee) return 'carte';
+  if (entreePossible({ etatCarte, etatSession })) return 'entree';
   if (programmeTourne(etatSession)) return 'programme';
   if (!boutons.saisie && !ligneEnRoute(etatSession)) return 'occupee';
   return etatSession.saisie === 'bloc' ? 'bloc' : 'possible';

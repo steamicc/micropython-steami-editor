@@ -255,7 +255,15 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
         sortie: liaison.sortie,
         courbes: liaison.courbes,
         onEffacer: liaison.effacerConsole,
-        saisie: { etat: saisie, ...liaison.saisie },
+        saisie: {
+          etat: saisie,
+          ...liaison.saisie,
+          // The run of the mirror asks the same question, and nobody can answer it there.
+          onEnvoyer(texte) {
+            if (saisie === 'entree' && parMiroir) simulateur.repondre(texte);
+            liaison.saisie.onEnvoyer(texte);
+          },
+        },
       };
   // A short message under the header (link copied, entries ignored...).
   const [avis, setAvis] = useState(null);

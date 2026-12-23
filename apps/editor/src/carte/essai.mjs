@@ -20,6 +20,7 @@ import {
   boucleSeule,
   carteOccupee,
   enEchange,
+  lisLeClavier,
   peutArreterEssai,
   vientDeDemarrer,
 } from './situation.mjs';
@@ -207,6 +208,7 @@ export async function essayerProjet(projet, dependances) {
         projet: projet.id,
         fichiers: projet.fichiers.map((f) => f.nom),
         enMemoire: true,
+        clavier: lisLeClavier(projet.fichiers),
         carte: carte.numeroSerie,
       },
     });
