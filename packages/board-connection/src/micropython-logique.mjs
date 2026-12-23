@@ -1,5 +1,6 @@
 // Décisions pures du bouton « Essayer sur la carte » (MicroPython), sans
 // accès à la carte ni au DOM : le composant les appelle avant de lancer le code.
+import { dire, texteDe } from './dits.mjs';
 
 // --- Firmware MicroPython ---------------------------------------------------
 
@@ -93,8 +94,7 @@ export const TEXTE_DUREE_INSTALLATION =
 export const TEXTE_EFFACEMENT =
   "Attention : l'installation efface les fichiers enregistrés sur la carte. Les copier avant de continuer.";
 
-export const TEXTE_CARTE_OCCUPEE =
-  "La carte ne répond pas : un autre outil (Thonny, mpremote) ou un programme en cours peut la tenir. Fermer l'outil, ou appuyer sur Reset, puis réessayer.";
+export const TEXTE_CARTE_OCCUPEE = texteDe(dire('carte-occupee'));
 
 export function texteMiseAJourDaplink(release) {
   return `Une mise à jour du DAPLink de cette carte est disponible (release ${release}).`;

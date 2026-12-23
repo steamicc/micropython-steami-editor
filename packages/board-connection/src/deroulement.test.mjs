@@ -16,6 +16,8 @@ import {
   arreter,
   chargerEpingles,
   creerSession,
+  ditDeLaCarte,
+  ditDeSession,
   essayer,
   erreurCarteAffichee,
   estOccupee,
@@ -39,9 +41,11 @@ import {
   MESSAGE_DEBRANCHEE,
   MESSAGE_FLASH_EN_COURS,
   MESSAGE_SANS_CARTE,
+  erreurPour,
   messageErreur,
   messageFrancais,
 } from './carte-logique.mjs';
+import { CODES_DITS, dire, texteDe } from './dits.mjs';
 
 const BANNIERE = 'MicroPython v1.29.0 on 2026-11-26; STeaMi with STM32WB55RGV6\r\n>>> ';
 const EPINGLES = {
@@ -215,12 +219,25 @@ function fauxRepl(journal, options = {}) {
 }
 
 // Dépendances du déroulement ; reponses : réponse à chaque type d'encart.
+// Phrases posées sans leur dit, dans tous les essais de ce fichier : celles des hôtes.
+const sansDit = new Set();
+function verifierDits(etat) {
+  for (const [phrase, dit] of [
+    [etat.message, etat.messageDit],
+    [etat.erreur, etat.erreurDite],
+  ]) {
+    if (dit) assert.equal(texteDe(dit), phrase);
+    else if (phrase) sansDit.add(phrase);
+  }
+}
+
 function preparer(options = {}) {
   const journal = [];
   const questions = [];
   const carte = options.carte ?? fausseCarte(journal, options);
   const repl = fauxRepl(journal, { carte, ...options });
   const session = options.session ?? creerSession({ planifier: (fn) => fn() });
+  session.abonner(verifierDits);
   const reponses = options.reponses ?? {};
   const dependances = {
     carte,
@@ -676,7 +693,7 @@ test('erreur de la carte en cours de route : message du bouton MicroPython', asy
   const { dependances, session } = preparer();
   dependances.creerRepl = () => ({
     async interrompre() {
-      throw new ErreurLecteur(MESSAGE_SANS_CARTE, 'sans-carte');
+      throw erreurPour(dire('sans-carte'), 'sans-carte');
     },
   });
   const r = await essayer(BLOC, dependances);
@@ -1592,7 +1609,7 @@ test('bibliothèques : liste vide, même déroulement que sans elle', async () =
 test('bibliothèques, flash pleine : message existant, programme non lancé', async () => {
   const { journal, dependances, session } = preparer({
     ecritureLib: () => {
-      throw new ErreurLecteur(TEXTE_FLASH_PLEINE);
+      throw erreurPour(dire('flash-pleine'), 'flash-pleine');
     },
   });
   const r = await essayer({ ...BLOC, dependances: [JACDAC()] }, dependances);
@@ -2068,6 +2085,78 @@ test('finirProgramme : arrêté, en erreur, terminé', () => {
   assert.equal(etat.traceback, 'NameError: a');
   assert.deepEqual(finir({ erreur: null, arrete: false }), [
     'lance',
-    [{ etape: 'fini', message: 'Programme terminé.' }],
+    [{ etape: 'fini', message: 'Programme terminé.', messageDit: dire('programme-termine') }],
   ]);
+});
+
+test('session : une phrase posée sans son dit efface l’ancien', () => {
+  const session = creerSession({ planifier: (fn) => fn() });
+  const jeton = session.commencer('page#1');
+  const dit = dire('carte-perdue');
+  const phrases = {
+    message: texteDe(dit),
+    messageDit: dit,
+    erreur: texteDe(dit),
+    erreurDite: dit,
+  };
+  const dits = () => [session.etat.messageDit, session.etat.erreurDite];
+  // Une mise à jour qui n'y touche pas les garde.
+  session.changer(jeton, phrases);
+  session.changer(jeton, { etape: 'programme' });
+  assert.deepEqual(dits(), [dit, dit]);
+  session.changer(jeton, { message: 'Fichiers envoyés.' });
+  assert.deepEqual(dits(), [null, dit]);
+  session.retenir({ erreur: null });
+  assert.deepEqual(dits(), [null, null]);
+  session.changer(jeton, phrases);
+  session.terminer({ etape: 'fini', message: 'Fin.', erreur: 'Raté.' });
+  assert.deepEqual(dits(), [null, null]);
+  session.retenir(phrases);
+  session.commencer('page#1');
+  assert.deepEqual(dits(), [null, null]);
+});
+
+test('ditDeSession : ce que dit messageSession', () => {
+  const etapes = CODES_DITS.filter((code) => code.startsWith('etape-'));
+  assert.equal(etapes.length, 11);
+  for (const code of etapes) {
+    const etat = { etape: code.slice('etape-'.length), message: null, bibliotheques: ['jacdac'] };
+    assert.equal(ditDeSession(etat).code, code);
+    assert.equal(texteDe(ditDeSession(etat)), messageSession(etat));
+  }
+  for (const etape of ['repos', 'question', 'fini'])
+    assert.equal(ditDeSession({ etape, message: null }), null);
+  // Le message l'emporte sur l'étape ; celui d'un hôte n'a pas de dit.
+  const messageDit = dire('programme-termine');
+  assert.equal(ditDeSession({ etape: 'programme', message: 'x', messageDit }), messageDit);
+  assert.equal(ditDeSession({ etape: 'programme', message: 'x', messageDit: null }), null);
+});
+
+test('ditDeLaCarte : ce que dit erreurCarteAffichee', () => {
+  const erreurDite = dire('debranchee');
+  const carte = { erreur: texteDe(erreurDite), erreurDite, dernierClic: 'page#1' };
+  const session = { actif: 'page#1', erreur: null, message: 'Suivre…', messageDit: null };
+  const dit = ditDeLaCarte(carte, session, 'page#1');
+  assert.equal(dit.code, 'debranchee');
+  assert.equal(texteDe(dit), erreurCarteAffichee(carte, session, 'page#1'));
+  assert.equal(ditDeLaCarte(carte, session, 'page#2'), null);
+  assert.equal(ditDeLaCarte(carte, { ...session, erreur: 'x' }, 'page#1'), null);
+  assert.equal(ditDeLaCarte({ ...carte, erreur: null, erreurDite: null }, session, 'page#1'), null);
+  // Débranchée pendant un programme : un seul message, reconnu à son code, même si
+  // l'hôte a remplacé la phrase.
+  const partie = { ...session, message: 'Board gone.', messageDit: dire('deconnectee') };
+  assert.equal(ditDeLaCarte(carte, partie, 'page#1'), null);
+  assert.equal(erreurCarteAffichee(carte, partie, 'page#1'), null);
+});
+
+test('les phrases sans dit de tous ces essais viennent des hôtes', () => {
+  assert.deepEqual(
+    sansDit,
+    new Set([
+      'Impossible de lire la version de MicroPython proposée par le wiki.',
+      'Index illisible.',
+      'Lu.',
+      'Fichier illisible.',
+    ]),
+  );
 });

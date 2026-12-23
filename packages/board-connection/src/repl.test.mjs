@@ -5,6 +5,7 @@
 // Lancer : npm run test:js
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { dire, texteDe } from './dits.mjs';
 import { createHash } from 'node:crypto';
 
 import { creerFlash } from '../essais/flash-simulee.mjs';
@@ -45,6 +46,7 @@ const decoder = (octets) => new TextDecoder().decode(Uint8Array.from(octets));
 // - fenetre : taille de la fenêtre de raw paste ;
 // - arduino : la carte fait tourner un programme Arduino (ne répond pas au REPL) ;
 // - decoupe : tailles successives des morceaux livrés à l'écouteur ;
+// - octetApres : en raw paste, la carte envoie un octet inattendu après n octets ;
 // - abandonApres : en raw paste, la carte abandonne après n octets (erreur de syntaxe) ;
 // - programme(code) : ce que fait le code reçu, { sortie, erreur }, { infini: ligne }
 //   (imprime sans fin jusqu'à Ctrl-C) ou { bloque: true } (ignore Ctrl-C).
@@ -54,6 +56,7 @@ function fausseCarte({
   arduino = false,
   decoupe = [1, 7, 3, 64],
   abandonApres = null,
+  octetApres = null,
   programme = () => ({}),
 } = {}) {
   const ecouteurs = new Set();
@@ -195,6 +198,7 @@ function fausseCarte({
           if (recus > accorde) journal.depassements++;
           ligne.push(o);
           if (recus % fenetre === 0) accorder();
+          if (recus === octetApres) emettre([7]);
           if (recus === abandonApres) {
             emettre([4]);
             mode = 'vidange';
@@ -936,6 +940,52 @@ test('lireFichier : fichier absent → message sans renvoi vers les issues', asy
     await assert.rejects(replSur(carte).repl.lireFichier('/flash/x.py'), (err) => {
       assert.match(err.message, /n'existe pas sur la carte\.$/);
       assert.doesNotMatch(err.message, /Signaler/);
+      return true;
+    });
+  }
+});
+
+test('executer : un octet inattendu pendant l’envoi est nommé', async () => {
+  const { repl } = replSur(fausseCarte({ octetApres: 5 }));
+  await assert.rejects(repl.executer(`x = '${'a'.repeat(600)}'`), (err) => {
+    assert.deepEqual(err.dit, dire('reponse-inattendue', { quoi: 'octet', octet: 7 }));
+    assert.match(err.message, /\(octet 7 pendant l’envoi\)/);
+    return true;
+  });
+});
+
+test('chaque erreur de la carte porte ce qu’elle dit', async () => {
+  const ram = { action: 'ecrire', nom: 'a.py' };
+  const flash = { action: 'lire', nom: '/flash/a.py' };
+  const cas = [
+    ['OSError: 28', 'ecrireFichierRam', 'disque-plein', { ...ram, taille: 32 }],
+    ['OSError: 28', 'ecrireFichier', 'flash-pleine', {}],
+    ['OSError: 2', 'lireFichier', 'fichier-absent', flash],
+    ['OSError: 21', 'lireFichier', 'est-un-dossier', flash],
+    ['OSError: 5', 'lireFichier', 'commande-refusee', { ...flash, brut: 'OSError: 5' }],
+  ];
+  for (const [python, commande, code, donnees] of cas) {
+    const carte = fausseCarte({
+      programme: (c) => (/def _(preparer|monter)|VfsLfs/.test(c) ? {} : erreurPython(python)),
+    });
+    const { repl } = replSur(carte);
+    const nom = commande === 'ecrireFichierRam' ? 'a.py' : '/flash/a.py';
+    await assert.rejects(repl[commande](nom, 'x'), (err) => {
+      assert.deepEqual(err.dit, dire(code, donnees));
+      assert.equal(err.message, texteDe(err.dit));
+      return true;
+    });
+  }
+  const { repl } = replSur(fausseCarte({ programme: () => ({ sortie: 'pas du JSON' }) }));
+  for (const [demander, dit] of [
+    [() => repl.listerFichiers(), dire('reponse-inattendue', { quoi: 'liste' })],
+    [() => repl.lireVersion(), dire('reponse-inattendue', { quoi: 'version' })],
+    [() => repl.lireFichier('/ram/x'), dire('chemin-refuse', { nom: '/ram/x' })],
+    [() => repl.empreintesLib(['../x']), dire('nom-refuse', { nom: '../x' })],
+    [() => repl.ecrireFichierRam('../x', ''), dire('nom-refuse-ram', { nom: '../x' })],
+  ]) {
+    await assert.rejects(demander(), (err) => {
+      assert.deepEqual(err.dit, dit);
       return true;
     });
   }

@@ -26,7 +26,8 @@
 //   perdent sans pause), puis « \x04 » et « OK » ;
 // - ensuite : sortie, « \x04 », erreurs (traceback), « \x04 », « > ».
 // Même protocole que mpremote (pyboard.py, raw_paste_write).
-import { ErreurLecteur } from './carte-logique.mjs';
+import { ErreurLecteur, erreurPour } from './carte-logique.mjs';
+import { dire, texteDe } from './dits.mjs';
 
 // Délai d'attente de l'invite « >>> » après Ctrl-C (interrompre).
 export const DELAI_INVITE_MS = 1500;
@@ -60,8 +61,7 @@ export const DELAIS = Object.freeze({
 });
 
 // Message quand la flash de la carte (/flash) n'a plus de place.
-export const TEXTE_FLASH_PLEINE =
-  'La mémoire de la carte est pleine : supprimer des fichiers de la carte, puis réessayer.';
+export const TEXTE_FLASH_PLEINE = texteDe(dire('flash-pleine'));
 
 const CTRL_A = 0x01;
 const CTRL_B = 0x02;
@@ -108,7 +108,7 @@ function verifierChemin(chemin, { fichier }) {
     !chemin.split('/').some((segment) => DOSSIERS_RELATIFS.has(segment)) &&
     (!fichier || chemin !== '/flash') &&
     !SUFFIXES_RESERVES.some((suffixe) => chemin.toLowerCase().endsWith(suffixe));
-  if (!valide) throw new ErreurLecteur(`Chemin refusé : « ${chemin} ».`);
+  if (!valide) throw erreurPour(dire('chemin-refuse', { nom: chemin }));
   return chemin;
 }
 
@@ -137,8 +137,8 @@ export function estBanniereMicroPython(texte) {
 
 // Délai dépassé en attendant la carte.
 export class ErreurDelai extends ErreurLecteur {
-  constructor(message) {
-    super(message, 'sans-reponse');
+  constructor(message, dit = null) {
+    super(message, 'sans-reponse', dit);
   }
 }
 
@@ -154,16 +154,15 @@ function verifierArret(op) {
   if (op.arretDemande) throw new ArretDemande();
 }
 
-function erreurDelai(quoi) {
-  return new ErreurDelai(
-    `MicroPython ne répond pas (attente de ${quoi}) : appuyer sur le bouton Reset de la carte, puis réessayer.`,
-  );
+// attente : une clé d'ATTENTES (dits.mjs).
+function erreurDelai(attente) {
+  const dit = dire('sans-reponse', { attente });
+  return new ErreurDelai(texteDe(dit), dit);
 }
 
-function erreurProtocole(quoi) {
-  return new ErreurLecteur(
-    `Réponse inattendue de MicroPython (${quoi}) : appuyer sur le bouton Reset de la carte, puis réessayer.`,
-  );
+// quoi : une clé de REPONSES (dits.mjs).
+function erreurProtocole(quoi, donnees) {
+  return erreurPour(dire('reponse-inattendue', { quoi, ...donnees }));
 }
 
 const dormir = (ms) => new Promise((resoudre) => setTimeout(resoudre, ms));
@@ -490,9 +489,6 @@ finally:
     del _version
 `;
 
-const SIGNALER =
-  'Signaler le problème sur https://github.com/steamicc/micropython-steami-editor/issues.';
-
 function derniereLigne(texte) {
   const lignes = texte.trim().split(/\r?\n/);
   return lignes[lignes.length - 1];
@@ -572,7 +568,7 @@ export function creerRepl({
         return BANNIERE.test(decodeur.decode(tampon.octets)) ? true : undefined;
       },
       d.reponse,
-      'le redémarrage',
+      'redemarrage',
     );
   }
 
@@ -654,23 +650,23 @@ export function creerRepl({
     await attendre(PAUSE_INTERRUPTION_MS);
     tampon.vider();
     await envoyer([CTRL_A]);
-    await attendreMotif(INVITE_BRUT, d.reponse, 'l’invite du REPL brut');
+    await attendreMotif(INVITE_BRUT, d.reponse, 'invite-brut');
   }
 
   // Envoi en raw paste. Renvoie false si la carte ne le connaît pas.
   async function envoyerRawPaste(op, donnees) {
     await envoyer([CTRL_E, 0x41, CTRL_A]);
-    const entete = await attendreOctets(2, 'la réponse au raw paste');
+    const entete = await attendreOctets(2, 'raw-paste');
     if (entete[0] === 0x52 && entete[1] === 0) return false; // « R\x00 »
     if (entete[0] === 0x72 && entete[1] === 0x61) {
       // « ra » : firmware sans raw paste, qui a repris le REPL brut.
-      await attendreMotif('w REPL; CTRL-B to exit\r\n>', d.reponse, 'l’invite du REPL brut');
+      await attendreMotif('w REPL; CTRL-B to exit\r\n>', d.reponse, 'invite-brut');
       return false;
     }
-    if (entete[0] !== 0x52 || entete[1] !== 1) throw erreurProtocole('raw paste');
-    const f = await attendreOctets(2, 'la taille de la fenêtre');
+    if (entete[0] !== 0x52 || entete[1] !== 1) throw erreurProtocole('raw-paste');
+    const f = await attendreOctets(2, 'fenetre');
     const fenetre = f[0] | (f[1] << 8);
-    if (fenetre === 0) throw erreurProtocole('fenêtre vide');
+    if (fenetre === 0) throw erreurProtocole('fenetre-vide');
 
     let credit = fenetre;
     let abandon = false;
@@ -680,7 +676,7 @@ export function creerRepl({
         const o = tampon.prendre(1)[0];
         if (o === CTRL_A) credit += fenetre;
         else if (o === CTRL_D) abandon = true;
-        else throw erreurProtocole(`octet ${o} pendant l’envoi`);
+        else throw erreurProtocole('octet', { octet: o });
       }
     };
     let i = 0;
@@ -695,7 +691,7 @@ export function creerRepl({
             return credit > 0 || abandon ? true : undefined;
           },
           d.reponse,
-          'la place pour la suite du programme',
+          'place',
         );
         continue;
       }
@@ -719,7 +715,7 @@ export function creerRepl({
           return true;
         },
         d.reponse,
-        'la fin de l’envoi',
+        'fin-envoi',
       );
     }
     return true;
@@ -734,8 +730,8 @@ export function creerRepl({
     verifierArret(op);
     await attendre(pause);
     await envoyer([CTRL_D]);
-    const ok = await attendreOctets(2, '« OK »');
-    if (ok[0] !== 0x4f || ok[1] !== 0x4b) throw erreurProtocole('« OK » attendu');
+    const ok = await attendreOctets(2, 'ok');
+    if (ok[0] !== 0x4f || ok[1] !== 0x4b) throw erreurProtocole('ok');
   }
 
   // Sortie au fil de l'eau jusqu'au premier « \x04 », puis erreurs jusqu'au
@@ -758,7 +754,7 @@ export function creerRepl({
         return true;
       },
       delaiSortie,
-      'la fin du programme',
+      'fin-programme',
     );
     const reste = decodeur.decode();
     if (reste && surSortie) surSortie(reste);
@@ -771,9 +767,9 @@ export function creerRepl({
         return e;
       },
       d.reponse,
-      'le message d’erreur',
+      'message-erreur',
     );
-    await attendreMotif('>', d.reponse, 'l’invite du REPL brut');
+    await attendreMotif('>', d.reponse, 'invite-brut');
     const erreur = new TextDecoder('utf-8').decode(octetsErreur);
     return { erreur: erreur === '' ? null : erreur };
   }
@@ -791,7 +787,8 @@ export function creerRepl({
   }
 
   // Commande interne : sortie renvoyée, erreur de la carte levée en français.
-  // plein : texte levé si la carte répond « OSError 28 » (par défaut, celui du
+  // quoi : { action, nom }, une clé d'ACTIONS (dits.mjs) et le fichier.
+  // plein : dit levé si la carte répond « OSError 28 » (par défaut, celui du
   // disque en RAM). refusPlein : « OSError 13 » veut dire la même chose, car le
   // FAT de la carte répond EACCES quand il n'a plus de place pour créer un
   // dossier ou agrandir celui qui reçoit le fichier.
@@ -807,28 +804,20 @@ export function creerRepl({
     );
     if (erreur) {
       const ligne = derniereLigne(erreur);
-      const impossible = /^[aeéiou]/i.test(quoi) ? `Impossible d'${quoi}` : `Impossible de ${quoi}`;
       if (refusPlein && /OSError: (13|\[Errno 13\])(?!\d)/.test(ligne)) {
-        throw new ErreurLecteur(plein, 'flash-pleine');
+        throw erreurPour(plein, 'flash-pleine');
       }
-      // Le lecteur n'y peut rien (bloc trop gros pour le disque en RAM,
-      // commande du paquet refusée) : le message dit à qui le signaler.
       if (/OSError: (28|\[Errno 28\])/.test(ligne)) {
-        if (plein) throw new ErreurLecteur(plein, 'flash-pleine');
-        throw new ErreurLecteur(
-          `${impossible} : le disque en RAM de la carte est plein (${BLOCS_RAM / 2} ko). ${SIGNALER}`,
-          'disque-plein',
-        );
+        if (plein) throw erreurPour(plein, 'flash-pleine');
+        throw erreurPour(dire('disque-plein', { ...quoi, taille: BLOCS_RAM / 2 }), 'disque-plein');
       }
       if (/OSError: (2|\[Errno 2\])(?!\d)/.test(ligne)) {
-        throw new ErreurLecteur(
-          `${impossible} : le fichier ou le dossier n'existe pas sur la carte.`,
-        );
+        throw erreurPour(dire('fichier-absent', quoi));
       }
       if (/OSError: (21|\[Errno 21\])(?!\d)/.test(ligne)) {
-        throw new ErreurLecteur(`${impossible} : un dossier porte ce nom sur la carte.`);
+        throw erreurPour(dire('est-un-dossier', quoi));
       }
-      throw new ErreurLecteur(`${impossible} sur la carte (${ligne}). ${SIGNALER}`);
+      throw erreurPour(dire('commande-refusee', { ...quoi, brut: ligne }));
     }
     return sortie;
   }
@@ -842,7 +831,7 @@ export function creerRepl({
       await attendre(PAUSE_INTERRUPTION_MS);
       await envoyer('\x02');
       try {
-        await attendreMotif(INVITE, d.invite, 'l’invite >>>');
+        await attendreMotif(INVITE, d.invite, 'invite');
         return true;
       } catch (err) {
         if (err instanceof ErreurDelai) return false;
@@ -874,20 +863,21 @@ export function creerRepl({
   // si besoin. contenu : texte (encodé en UTF-8) ou octets.
   function ecrireFichierRam(nom, contenu) {
     if (!NOM_FICHIER.test(nom)) {
-      return Promise.reject(
-        new ErreurLecteur(`Nom de fichier refusé pour le disque en RAM : « ${nom} ».`),
-      );
+      return Promise.reject(erreurPour(dire('nom-refuse-ram', { nom })));
     }
     const donnees = octetsDeContenu(contenu);
     return enFile(async (op) => {
       try {
         await entrerBrut(op);
-        await commande(op, CODE_MONTAGE, 'monter le disque en RAM');
+        await commande(op, CODE_MONTAGE, { action: 'monter-ram' });
         let i = 0;
         do {
           verifierArret(op);
           const morceau = donnees.subarray(i, i + MORCEAU_FICHIER);
-          await commande(op, codeEcriture(nom, morceau, i === 0 ? 'wb' : 'ab'), `écrire ${nom}`);
+          await commande(op, codeEcriture(nom, morceau, i === 0 ? 'wb' : 'ab'), {
+            action: 'ecrire',
+            nom,
+          });
           i += MORCEAU_FICHIER;
         } while (i < donnees.length);
         // Ctrl-C arrivé après la fin de la dernière commande : elle s'est
@@ -915,12 +905,15 @@ export function creerRepl({
       let total = 0;
       for (;;) {
         verifierArret(op);
-        const sortie = await commande(op, codeLecture(chemin, total, morceau), `lire ${chemin}`);
+        const sortie = await commande(op, codeLecture(chemin, total, morceau), {
+          action: 'lire',
+          nom: chemin,
+        });
         let octets;
         try {
           octets = Uint8Array.from(atob(sortie.trim()), (c) => c.charCodeAt(0));
         } catch {
-          throw erreurProtocole('contenu du fichier');
+          throw erreurProtocole('contenu');
         }
         parties.push(octets);
         total += octets.length;
@@ -955,13 +948,13 @@ export function creerRepl({
     const temporaire = `${chemin}.steami-tmp`;
     const donnees = octetsDeContenu(contenu);
     const options = {
-      plein: TEXTE_FLASH_PLEINE,
+      plein: dire('flash-pleine'),
       refusPlein: chemin.startsWith(`${DOSSIER_LIB}/`),
     };
     return enFile(async (op) => {
       const etape = (code) => {
         if (!libre()) throw new ArretDemande();
-        return commande(op, code, `écrire ${chemin}`, options);
+        return commande(op, code, { action: 'ecrire', nom: chemin }, options);
       };
       // Une fois l'ancien fichier renommé, on ne supprime plus rien en cas
       // d'erreur : le .steami-bak et le .steami-tmp sont tout ce qui reste.
@@ -988,7 +981,7 @@ export function creerRepl({
         const refus = err instanceof ErreurLecteur && !(err instanceof ErreurDelai);
         if (refus && !sauvegardeEnvoyee && libre()) {
           try {
-            await commande(op, codeNettoyage(temporaire), `supprimer ${temporaire}`);
+            await commande(op, codeNettoyage(temporaire), { action: 'supprimer', nom: temporaire });
           } catch {
             // sans effet : l'erreur d'origine est la seule utile
           }
@@ -998,7 +991,7 @@ export function creerRepl({
       // Le fichier est en place ; un .steami-bak qui reste sera retiré à la prochaine écriture.
       if (!libre()) return;
       try {
-        await commande(op, codePurge(chemin), `supprimer ${chemin}.steami-bak`);
+        await commande(op, codePurge(chemin), { action: 'supprimer', nom: `${chemin}.steami-bak` });
       } catch (err) {
         // Le fichier est installé : une purge sans réponse ne change pas le résultat.
         if (!(err instanceof ErreurLecteur)) throw err;
@@ -1012,7 +1005,7 @@ export function creerRepl({
     try {
       for (const nom of noms) {
         if (typeof nom !== 'string' || !NOM_LIB.test(nom)) {
-          throw new ErreurLecteur(`Nom de fichier refusé : « ${nom} ».`);
+          throw erreurPour(dire('nom-refuse', { nom }));
         }
         verifierChemin(`${DOSSIER_LIB}/${nom}`, { fichier: true });
       }
@@ -1022,17 +1015,17 @@ export function creerRepl({
     if (!noms.length) return Promise.resolve({});
     return enFileArretable(async (op) => {
       await entrerBrut(op);
-      const sortie = await commande(op, codeEmpreintes(noms), 'lire les bibliothèques');
+      const sortie = await commande(op, codeEmpreintes(noms), { action: 'lire-bibliotheques' });
       let empreintes;
       try {
         empreintes = JSON.parse(sortie.trim());
       } catch {
-        throw erreurProtocole('empreintes des bibliothèques');
+        throw erreurProtocole('empreintes');
       }
       const valide = noms.every(
         (nom) => empreintes?.[nom] === null || typeof empreintes?.[nom] === 'string',
       );
-      if (!valide) throw erreurProtocole('empreintes des bibliothèques');
+      if (!valide) throw erreurProtocole('empreintes');
       return Object.fromEntries(noms.map((nom) => [nom, empreintes[nom]]));
     });
   }
@@ -1046,12 +1039,12 @@ export function creerRepl({
     }
     return enFileArretable(async (op) => {
       await entrerBrut(op);
-      const sortie = await commande(op, codeListe(dossier), `lister ${dossier}`);
+      const sortie = await commande(op, codeListe(dossier), { action: 'lister', nom: dossier });
       let liste;
       try {
         liste = JSON.parse(sortie.trim());
       } catch {
-        throw erreurProtocole('liste des fichiers');
+        throw erreurProtocole('liste');
       }
       const valide =
         Array.isArray(liste) &&
@@ -1062,7 +1055,7 @@ export function creerRepl({
             Number.isFinite(f.taille) &&
             typeof f.dossier === 'boolean',
         );
-      if (!valide) throw erreurProtocole('liste des fichiers');
+      if (!valide) throw erreurProtocole('liste');
       return liste
         .map(({ nom, taille, dossier: estDossier }) => ({ nom, taille, dossier: estDossier }))
         .sort((a, b) => comparerNoms(a.nom, b.nom));
@@ -1077,7 +1070,7 @@ export function creerRepl({
     }
     return enFileArretable(async (op) => {
       await entrerBrut(op);
-      await commande(op, codeSuppression(chemin), `supprimer ${chemin}`);
+      await commande(op, codeSuppression(chemin), { action: 'supprimer', nom: chemin });
     });
   }
 
@@ -1092,7 +1085,7 @@ export function creerRepl({
       rawPaste = null; // un redémarrage peut suivre une mise à jour du firmware
       try {
         await envoyer([CTRL_B]);
-        await attendreMotif(INVITE, d.reponse, 'l’invite >>>');
+        await attendreMotif(INVITE, d.reponse, 'invite');
         await envoyer([CTRL_D]);
         await attendreRedemarrage();
         return true;
@@ -1108,12 +1101,12 @@ export function creerRepl({
   function lireVersion() {
     return enFileArretable(async (op) => {
       await entrerBrut(op);
-      const sortie = await commande(op, CODE_VERSION, 'lire la version du firmware');
+      const sortie = await commande(op, CODE_VERSION, { action: 'lire-version' });
       let version;
       try {
         version = JSON.parse(sortie.trim());
       } catch {
-        throw erreurProtocole('version du firmware');
+        throw erreurProtocole('version');
       }
       return typeof version === 'string' ? version : null;
     });
@@ -1124,14 +1117,14 @@ export function creerRepl({
   function estV1ab() {
     return enFileArretable(async (op) => {
       await entrerBrut(op);
-      const sortie = await commande(op, CODE_V1AB, 'lire la révision de la carte');
+      const sortie = await commande(op, CODE_V1AB, { action: 'lire-revision' });
       let reponse;
       try {
         reponse = JSON.parse(sortie.trim().split('\n').pop());
       } catch {
-        throw erreurProtocole('révision de la carte');
+        throw erreurProtocole('revision');
       }
-      if (![true, false, null].includes(reponse)) throw erreurProtocole('révision de la carte');
+      if (![true, false, null].includes(reponse)) throw erreurProtocole('revision');
       return reponse;
     });
   }
@@ -1148,21 +1141,21 @@ export function creerRepl({
       await attendre(PAUSE_INTERRUPTION_MS);
       tampon.vider();
       await envoyer([CTRL_A]);
-      await attendreMotif(INVITE_BRUT, d.reponse, 'l’invite du REPL brut');
+      await attendreMotif(INVITE_BRUT, d.reponse, 'invite-brut');
     } catch (err) {
       if (err instanceof ErreurDelai) return false;
       throw err;
     }
     try {
       await envoyer([CTRL_D]);
-      await attendreMotif(REDEMARRAGE, d.reponse, 'le redémarrage');
-      await attendreMotif(INVITE_BRUT, d.reponse, 'l’invite du REPL brut');
+      await attendreMotif(REDEMARRAGE, d.reponse, 'redemarrage');
+      await attendreMotif(INVITE_BRUT, d.reponse, 'invite-brut');
     } catch (err) {
       if (!(err instanceof ErreurDelai)) throw err;
     }
     try {
       await envoyer([CTRL_B]);
-      await attendreMotif(INVITE, d.reponse, 'l’invite >>>');
+      await attendreMotif(INVITE, d.reponse, 'invite');
       return true;
     } catch (err) {
       if (err instanceof ErreurDelai) return false;
