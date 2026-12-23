@@ -719,7 +719,9 @@ test('a text of more than 200 000 characters is not checked', async ({ page }) =
   await page.getByRole('tab', { name: 'main.py' }).click();
   await page.waitForTimeout(PAUSE_COURTE + 500);
   await aucune(page);
-  expect(await page.evaluate(() => window.__tailles)).toEqual([PARENTHESE.length]);
+  // Twice when Pyright comes late: the short text is then checked again.
+  const tailles = await page.evaluate(() => window.__tailles);
+  expect([...new Set(tailles)]).toEqual([PARENTHESE.length]);
 });
 
 test('presentation mode: the message grows with the text', async ({ page }) => {

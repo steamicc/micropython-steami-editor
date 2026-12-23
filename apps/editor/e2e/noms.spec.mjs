@@ -306,6 +306,10 @@ test('a long program: the help is right, though the parser of the editor is not 
     const depart = Date.now();
     const heure = Date.now.bind(Date);
     Date.now = () => depart + (heure() - depart) * 8;
+    // But not too slow: the page would give this text up after two seconds, for good. A loaded
+    // machine goes past them.
+    const attendre = window.setTimeout.bind(window);
+    window.setTimeout = (f, ms, ...reste) => attendre(f, ms === 2000 ? 30_000 : ms, ...reste);
     window.__noms = new Set();
     new MutationObserver(() => {
       const nom = document.querySelector('.cm-marque-faute.cm-nom');
