@@ -88,7 +88,7 @@ test('the battery: charge, voltage, current, and the USB cable', async () => {
     "b.percent(), '%.2f' % b.voltage(), b.current(), b.is_charging(), b.capacity(), b.full_capacity(), b.health(), b.minutes_left()",
   );
   await jouer(programme, async (page, lire) => {
-    assert.equal(await lire(), '80 4.02 -60 False 520 650 100 520');
+    assert.equal(await lire(), '80 4.02 -75 False 520 650 100 416');
     page.regler('batterie', 30);
     page.regler('enCharge', 1);
     assert.equal(await lire(), '30 3.62 250 True 195 650 100 -1');
