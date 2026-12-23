@@ -3,7 +3,16 @@
 // the worker builds coteMoteur() from the buffer that it receives. Nothing is allocated on
 // import: a page that is not isolated has no SharedArrayBuffer, and imports this file too.
 import { A_LA_MASSE, ANALOGIQUES, BORD, PADS } from './broches.mjs';
-import { disposer, instantanes, mot, mots, nombres, octets } from './echanges.mjs';
+import {
+  derniers,
+  disposer,
+  file,
+  instantanes,
+  messages,
+  mot,
+  nombres,
+  octets,
+} from './echanges.mjs';
 import { decoder, encoder } from './liaison.mjs';
 import { nomsDesModules } from './modulesJacdac.mjs';
 import { EMPLACEMENTS } from './puces/jacdac.mjs';
@@ -54,7 +63,6 @@ const estFil = (nom) => nom.startsWith('masse');
 const FILS = CAPTEURS.filter(estFil);
 const REGLAGES = CAPTEURS.filter((nom) => !estFil(nom));
 
-const PLACES = 64; // of the queue of the buttons
 // The signal of a pin of the edge connector: frequency (Hz, 0 when there is none), duty cycle
 // (0 to 1), and the time of the page until which it holds.
 const PAR_SIGNAL = 3;
@@ -64,12 +72,10 @@ const ANNEAUX = EMPLACEMENTS.filter(({ genre }) => genre === 'RgbRing').map(({ c
 export const NB_VOISINS = 16;
 const DONNEES_MAX = 31;
 const RESP_ABSENTE = 255;
-// A power of two. The 4 connections of a board, each with 12 updates of the largest size on
+// The 4 connections of a board, each with 12 updates of the largest size on
 // their way (puces/gatt.mjs), take less.
 export const TAILLE_LIENS = 32 * 1024;
-// A power of two.
 export const PLACES_NOTES = 256;
-const PAR_NOTE = 3;
 
 const REVEIL = { reveil: true };
 const ECHANGES = disposer({
@@ -98,14 +104,11 @@ const ECHANGES = disposer({
   ecoute: mot('session'),
 
   // --- The buttons ----------------------------------------------------------------------
-  // Those held, a bit each; then the queue of their changes, with their times: the page writes at
-  // ecrits, the engine reads at lus; deborde: changes did not fit in it.
-  deborde: mot('moteur', REVEIL),
-  ecrits: mot('moteur', REVEIL),
-  lus: mot('moteur'),
-  file: mots(PLACES, 'moteur'), // rank of the button * 2, + 1 when it is pressed
-  heures: nombres(PLACES, 'moteur'),
+  // Those held, a bit each, and their changes: [rank of the button * 2, + 1 when it is pressed;
+  // time of the page]. deborde: changes did not fit in the queue.
   tenus: mot('session'),
+  boutons: file({ places: 64, nombres: 2 }, REVEIL),
+  deborde: mot('moteur', REVEIL),
 
   // --- The radio (puces/ble.mjs) --------------------------------------------------------
   // The address of the board, then the other boards of the air (air.mjs): depuis (time of the
@@ -116,22 +119,13 @@ const ECHANGES = disposer({
     { places: NB_VOISINS, nombres: 3, octets: 6 + 3 + 2 * DONNEES_MAX },
     ...['session', REVEIL],
   ),
-  // The messages of the connections (liaison.mjs), a queue of bytes: the page writes at
-  // liensEcrits, the engine reads at liensLus, two counters that wrap. place: the page keeps
-  // messages that did not fit, and the engine asks for them once it has made room.
-  liensEcrits: mot('moteur', REVEIL),
-  liensLus: mot('moteur'),
-  place: mot('moteur'),
-  liens: octets(TAILLE_LIENS, 'moteur'),
+  // The messages of the connections (liaison.mjs).
+  liens: messages(TAILLE_LIENS, REVEIL),
 
   // --- The buzzer -----------------------------------------------------------------------
-  // Its notes, start (time of the page), frequency (Hz, 0: silence) and end (Infinity: until the
-  // next one): a queue that the engine writes at notesEcrites (a counter that wraps); it never
-  // waits for the page: the last PLACES_NOTES stay. sonnette: the page has been told that there
-  // are some, and has not read them yet.
-  notesEcrites: mot('moteur'),
-  sonnette: mot('moteur'),
-  notes: nombres(PAR_NOTE * PLACES_NOTES, 'moteur'),
+  // Its notes: start (time of the page), frequency (Hz, 0: silence) and end (Infinity: until the
+  // next one).
+  notes: derniers({ places: PLACES_NOTES, nombres: 3 }),
 
   // --- The output -----------------------------------------------------------------------
   // Characters that the page has displayed (the counter wraps).
@@ -185,8 +179,6 @@ const ATTITUDE = ['cap', 'tangage', 'roulis'];
 // horloge: of the page, for the time of the changes of the buttons.
 export function creerMemoire({ horloge = horlogeCommune } = {}) {
   let imageLue = 0;
-  let notesLues = 0;
-  let enAttente = []; // messages of the connections that did not fit, in their order
 
   const nouveau = () => ECHANGES.ouvrir(new SharedArrayBuffer(ECHANGES.taille), { page: true });
   let e = nouveau(); // the exchanges, seen by the page
@@ -203,42 +195,8 @@ export function creerMemoire({ horloge = horlogeCommune } = {}) {
     if (!!(e.tenus.lire() & bit) === appuye) return;
     if (appuye) e.tenus.lever(bit);
     else e.tenus.baisser(bit);
-    const ecrits = e.ecrits.lire();
-    if (ecrits - e.lus.lire() < PLACES) {
-      e.heures.vue[ecrits % PLACES] = horloge();
-      e.file.vue[ecrits % PLACES] = 2 * rang + (appuye ? 1 : 0);
-      e.ecrits.ecrire(ecrits + 1);
-    } else {
-      // Lost, but not its result: tenus is right.
-      e.deborde.ecrire(1);
-    }
-  }
-
-  // A message, after its length (2 bytes): false when there is no room for it.
-  function deposer(trame) {
-    const liens = e.liens.vue;
-    const ecrits = e.liensEcrits.lire();
-    const occupes = (ecrits - e.liensLus.lire()) | 0;
-    if (occupes + 2 + trame.length > TAILLE_LIENS) return false;
-    const mettre = (rang, octet) => (liens[(ecrits + rang) & (TAILLE_LIENS - 1)] = octet);
-    mettre(0, trame.length >> 8);
-    mettre(1, trame.length & 0xff);
-    trame.forEach((octet, i) => mettre(2 + i, octet));
-    e.liensEcrits.ecrire((ecrits + 2 + trame.length) | 0);
-    return true;
-  }
-
-  function deposerTout() {
-    const essayer = () => {
-      while (enAttente.length > 0 && deposer(enAttente[0])) enAttente.shift();
-    };
-    essayer();
-    if (enAttente.length > 0) {
-      // Then again: the engine tells the room that it makes after it has seen place, not
-      // that of just before.
-      e.place.ecrire(1);
-      essayer();
-    }
+    // Lost when the queue is full, but not its result: tenus is right.
+    if (!e.boutons.deposer([2 * rang + (appuye ? 1 : 0), horloge()])) e.deborde.ecrire(1);
   }
 
   // The slot of the board silent for the longest, -1 when they all advertise: a tab
@@ -268,8 +226,6 @@ export function creerMemoire({ horloge = horlogeCommune } = {}) {
       const avant = e;
       e = nouveau();
       e.$reprendre(avant);
-      enAttente = [];
-      notesLues = 0;
     },
 
     // The address of the board, 6 bytes, for the whole session.
@@ -317,11 +273,12 @@ export function creerMemoire({ horloge = horlogeCommune } = {}) {
     // A message of a connection (liaison.mjs) that the board adresse (6 bytes) sent. None is
     // lost: those that do not fit wait here.
     recevoir(adresse, message) {
-      enAttente.push(encoder(adresse, message));
-      deposerTout();
+      e.liens.deposer(encoder(adresse, message));
     },
     // The engine has made room for them.
-    deposerTout,
+    deposerTout() {
+      e.liens.deposerTout();
+    },
 
     // nom: one of BOUTONS, or the button of a Jacdac module ('KeycapButton1',
     // 'RotaryButton2'). Nothing happens when it is already so.
@@ -405,19 +362,7 @@ export function creerMemoire({ horloge = horlogeCommune } = {}) {
     // The notes of the buzzer since the last call, in their order: [{ debut, hz, fin }], as
     // noter() of the engine writes them; the last ones only when there were too many.
     lireNotes() {
-      // Before the queue: a note that comes meanwhile rings again.
-      e.sonnette.ecrire(0);
-      const ecrites = e.notesEcrites.lire();
-      const nombre = Math.min((ecrites - notesLues) | 0, PLACES_NOTES);
-      const lues = Array.from({ length: nombre }, (_, i) => {
-        const rang = (ecrites - nombre + i) & (PLACES_NOTES - 1);
-        const [debut, hz, fin] = e.notes.vue.slice(PAR_NOTE * rang, PAR_NOTE * (rang + 1));
-        return { debut, hz, fin };
-      });
-      notesLues = ecrites;
-      // The engine may have written over the oldest ones, and be writing over the next.
-      const ajoutees = (e.notesEcrites.lire() - ecrites) | 0;
-      return lues.slice(Math.max(0, nombre + ajoutees + 1 - PLACES_NOTES));
+      return e.notes.lire().map(([debut, hz, fin]) => ({ debut, hz, fin }));
     },
 
     // { rouge, vert, bleu }: lit or not.
@@ -454,9 +399,9 @@ export function coteMoteur(tampon) {
     demarrer() {
       e.$commencer();
       e.deborde.ecrire(0);
-      e.lus.ecrire(e.ecrits.lire());
+      e.boutons.vider();
       // Messages for the program before.
-      e.liensLus.ecrire(e.liensEcrits.lire());
+      e.liens.vider();
       // After the queue: a change made meanwhile is in one or in both, never in none.
       tenus = e.tenus.lire();
       return TOUCHES.filter((_, rang) => tenus & (1 << rang));
@@ -466,13 +411,11 @@ export function coteMoteur(tampon) {
     // null without one. maintenant: the time of the engine, by which every change that
     // is already there took place: the clock of the page may be a few ms ahead.
     changement(avant, maintenant = Infinity) {
-      for (;;) {
-        const lus = e.lus.lire();
-        if (lus === e.ecrits.lire()) break;
-        const temps = Math.min(e.heures.vue[lus % PLACES], maintenant);
+      for (let premier; (premier = e.boutons.premier());) {
+        const [code, heure] = premier;
+        const temps = Math.min(heure, maintenant);
         if (temps > avant) return null;
-        const code = e.file.vue[lus % PLACES];
-        e.lus.ecrire(lus + 1);
+        e.boutons.retirer();
         const rang = code >> 1;
         const appuye = !!(code & 1);
         if (!!(tenus & (1 << rang)) !== appuye) return changer(rang, appuye, temps);
@@ -527,22 +470,10 @@ export function coteMoteur(tampon) {
 
     // The messages of the connections that came since the last call, in their order:
     // [{ adresse, message }] (liaison.mjs).
-    messages() {
-      const recus = [];
-      let lus = e.liensLus.lire();
-      const ecrits = e.liensEcrits.lire();
-      const octet = (rang) => e.liens.vue[(lus + rang) & (TAILLE_LIENS - 1)];
-      while (lus !== ecrits) {
-        const taille = (octet(0) << 8) | octet(1);
-        recus.push(decoder(Uint8Array.from({ length: taille }, (_, i) => octet(2 + i))));
-        lus = (lus + 2 + taille) | 0;
-      }
-      if (recus.length > 0) e.liensLus.ecrire(lus);
-      return recus;
-    },
+    messages: () => e.liens.lireTout().map(decoder),
     // After messages(): the page has others that did not fit, to ask for (deposerTout()).
     // True once for each time that it keeps some.
-    placeAttendue: () => e.place.echanger(0) === 1,
+    placeAttendue: () => e.liens.attendus(),
 
     // The Jacdac modules of the program: keys of EMPLACEMENTS.
     jacdac(cles) {
@@ -594,10 +525,7 @@ export function coteMoteur(tampon) {
     // The buzzer plays hz (0: silence) from debut to fin, times of the page, or until the next
     // note. True: the page does not know yet that there are notes to read (lireNotes()).
     noter(debut, hz, fin) {
-      const ecrites = e.notesEcrites.lire();
-      e.notes.poser([debut, hz, fin], PAR_NOTE * (ecrites & (PLACES_NOTES - 1)));
-      e.notesEcrites.ecrire((ecrites + 1) | 0);
-      return e.sonnette.echanger(1) === 0;
+      return e.notes.ecrire([debut, hz, fin]);
     },
     // The page plays the sound of the buzzer.
     ecoute: () => e.ecoute.lire() === 1,
@@ -612,7 +540,7 @@ export function coteMoteur(tampon) {
     // whatever the page does.
     attendre(ms, reveil = true) {
       if (!reveil) Atomics.wait(sansSignal, 0, 0, ms);
-      else if (e.lus.lire() === e.ecrits.lire()) {
+      else if (e.boutons.vide()) {
         e.$signal.attendre(vu, ms);
       }
     },
