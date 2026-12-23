@@ -13,7 +13,6 @@ import { creerCarte } from './carte.mjs';
 import { sansCodeMachine } from './codeMachine.mjs';
 import { fermer, garderObjets } from './confinement.mjs';
 import { LARGEUR, horlogeCommune } from './memoire.mjs';
-import { modulesDuProgramme } from './modulesJacdac.mjs';
 import { creerPaquets } from './paquets.mjs';
 
 const PROJET = '/projet';
@@ -315,15 +314,15 @@ export async function creerMoteur({
   mp.runPython('import sys\nsys.path[:] = ["/lib", ".frozen"]\nimport _carte\n_carte.preparer()');
 
   return {
-    // fichiers: those of a project, [{ nom, contenu }]. Runs main.py to its end, then
+    // fichiers: those of a project, [{ nom, contenu }]; jacdac: the modules to plug, that
+    // the page read in them (modulesJacdac.mjs). Runs main.py to its end, then
     // gives { fin: 'normale' | 'erreur' }; the error is in the output.
-    executer(fichiers) {
+    executer(fichiers, { jacdac = [] } = {}) {
       if (execute) throw new Error('simulator: an engine runs one program only');
       execute = true;
       let seule = false;
       // Whatever happens, an end for the page, and the reason in the output.
       try {
-        const jacdac = modulesDuProgramme(fichiers);
         carte = creerCarte({
           ...{ memoire, stockage, horloge: horlogeCommune, jacdac },
           ...{ annoncer, transmettre, reclamer, sonner, sonMuet },

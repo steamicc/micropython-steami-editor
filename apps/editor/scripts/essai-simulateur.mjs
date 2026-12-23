@@ -10,17 +10,15 @@
 // example of the catalogue, or when ECHECS_ATTENDUS is out of date.
 import { readFile, readdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
-import { noeuds } from '../src/reference/programme.mjs';
-import { analyserTexte } from '../src/reference/portee.mjs';
 import { hexDe } from '../src/simulateur/air.mjs';
 import { charger, lancerDansWorker, nouvelAir } from '../src/simulateur/banc.mjs';
 import { poserAppareil } from '../src/simulateur/extensions/piece.banc.mjs';
+import { lireProjet } from '../src/simulateur/lecture.mjs';
 import { creerMemoire } from '../src/simulateur/memoire.mjs';
 import { MOI, jouer, normaliser } from './scenario.mjs';
 import {
   CONNEXIONS,
   CONNEXIONS_AIOBLE,
-  NON_SIMULES,
   moduleNonSimule,
   nomNonSimule,
 } from '../src/simulateur/nonSimules.mjs';
@@ -45,56 +43,7 @@ const ECHECS_ATTENDUS = {
 function manquante(chemin, machine) {
   const [module, nom] = chemin.split('.');
   if (module === 'machine') return machine.includes(nom) ? nom : null;
-  if (module === 'steami') {
-    return NON_SIMULES.includes(nom) ? nom : null;
-  }
   return moduleNonSimule(module);
-}
-
-const SEPARATEURS = ['.', ',', '(', ')'];
-
-// The imports of a statement: [{ local, chemin }], the name in the program and the dotted one.
-function imports(noeud, lire) {
-  const mots = noeuds(noeud, (n) => !n.firstChild && n.name !== 'Comment').map(lire);
-  const depuis = mots[0] === 'from';
-  const milieu = depuis ? mots.indexOf('import') : 0;
-  const module = mots.slice(1, milieu).join('');
-  const trouves = depuis ? [{ local: null, chemin: module }] : [];
-  for (const partie of mots
-    .slice(milieu + 1)
-    .join(' ')
-    .split(',')) {
-    const [nom, alias] = partie.split(' as ').map((m) =>
-      m
-        .split(' ')
-        .filter((x) => x === '.' || !SEPARATEURS.includes(x))
-        .join(''),
-    );
-    if (!nom) continue;
-    const chemin = depuis ? `${module}.${nom}` : nom;
-    // import a.b gives the name a.
-    if (alias || depuis) trouves.push({ local: alias ?? nom, chemin });
-    else trouves.push({ local: nom.split('.')[0], chemin: nom.split('.')[0] });
-  }
-  return trouves;
-}
-
-// The dotted names of the modules that a program uses: steami.Steami.vl53l1x; and the last
-// name of each attribute that it reads, of any object: connect for device.connect().
-function nomsUtilises(contenu) {
-  const { arbre, lire } = analyserTexte(contenu);
-  const attributs = noeuds(arbre.topNode, (n) => n.name === 'MemberExpression')
-    .map((n) => /\.\s*(\w+)$/.exec(lire(n))?.[1])
-    .filter(Boolean);
-  const liste = noeuds(arbre.topNode, (n) => n.name === 'ImportStatement').flatMap((n) =>
-    imports(n, lire),
-  );
-  const locaux = new Map(liste.map(({ local, chemin }) => [local, chemin]));
-  const membres = noeuds(arbre.topNode, (n) => n.name === 'MemberExpression')
-    .map((n) => lire(n).split('.'))
-    .filter(([premier]) => locaux.has(premier))
-    .map(([premier, ...suite]) => [locaux.get(premier), ...suite].join('.'));
-  return { chemins: [...liste.map(({ chemin }) => chemin), ...membres], attributs };
 }
 
 const BLUETOOTH = ['aioble', 'bluetooth', 'ubluetooth'];
@@ -111,7 +60,7 @@ export function nonSimulesDeMachine(source) {
 // L2CAP of a program that imports Bluetooth, by their attributes.
 export function fonctionsManquantes(fichiers, machine) {
   const siens = new Set(fichiers.map(({ nom }) => nom.replace(/\.py$/, '')));
-  const utilises = fichiers.map(({ contenu }) => nomsUtilises(contenu));
+  const utilises = lireProjet(fichiers);
   const chemins = utilises
     .flatMap((u) => u.chemins)
     .filter((chemin) => !siens.has(chemin.split('.')[0]));

@@ -4,7 +4,6 @@ import { TEXTES } from '../textes/fr.mjs';
 import {
   CONNEXIONS,
   CONNEXIONS_AIOBLE,
-  NON_SIMULES,
   familleDe,
   messageNonSimule,
   moduleNonSimule,
@@ -14,7 +13,7 @@ import {
 test('the message names the function, and the page finds the name back', () => {
   assert.equal(messageNonSimule('Radio'), 'La fonction Radio n’est pas encore simulée');
   assert.equal(nomNonSimule('La fonction Radio n’est pas encore simulée'), 'Radio');
-  for (const nom of [...NON_SIMULES, ...CONNEXIONS, 'PWM']) {
+  for (const nom of [...CONNEXIONS, 'PWM']) {
     assert.equal(nomNonSimule(messageNonSimule(nom)), nom);
   }
 });
@@ -29,13 +28,6 @@ test('another error is not a function that is not simulated', () => {
   ]) {
     assert.equal(nomNonSimule(message), null, message);
   }
-});
-
-test('the sound and the sensors that the V1c does not have are not in the list', () => {
-  for (const nom of ['tone', 'no_tone', 'Light', 'Color', 'Gesture', 'Screen', 'Radio']) {
-    assert.ok(!NON_SIMULES.includes(nom), nom);
-  }
-  assert.equal(NON_SIMULES.length, 0);
 });
 
 test('the radio is simulated with its connections, not pairing nor L2CAP', () => {

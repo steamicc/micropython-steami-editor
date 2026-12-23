@@ -1,5 +1,6 @@
 // The worker of the simulator: one engine, which runs one program.
-// Received: preparer { tampon, stockage, base }, then executer { fichiers }. tampon: that of
+// Received: preparer { tampon, stockage, base }, then executer { fichiers, jacdac }
+// (moteur.mjs). tampon: that of
 // creerMemoire(), stockage: the tampon of its stockage; base: the absolute URL of the folder simulateur/ of the site.
 // Sent: pret, or echec { message } when the engine cannot be loaded; then
 // sortie { texte }, which the page acknowledges, annonce { etat }, what the radio advertises
@@ -48,6 +49,6 @@ async function preparer({ tampon, stockage, base }) {
 self.addEventListener('message', ({ data }) => {
   if (data.type === 'preparer') preparer(data);
   if (data.type === 'executer') {
-    envoyer('fin', { raison: moteur.executer(data.fichiers).fin });
+    envoyer('fin', { raison: moteur.executer(data.fichiers, data).fin });
   }
 });

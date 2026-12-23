@@ -6,6 +6,7 @@ import { readFile } from 'node:fs/promises';
 import { Worker } from 'node:worker_threads';
 import { FICHIER_PRINCIPAL } from '../projet/projet.mjs';
 import { creerAir } from './air.mjs';
+import { lireProgramme } from './capteursUtilises.mjs';
 import { coteMoteur, creerMemoire } from './memoire.mjs';
 import { creerMoteur } from './moteur.mjs';
 
@@ -32,6 +33,12 @@ function enProjet(programme) {
   return Object.entries(textes).map(([nom, contenu]) => ({ nom, contenu }));
 }
 
+// What the engine is asked to run, as the page does (simulateur.mjs).
+function demandeDe(programme) {
+  const fichiers = enProjet(programme);
+  return { fichiers, jacdac: lireProgramme(fichiers).modulesJacdac };
+}
+
 // Runs a program (enProjet) in this thread.
 // preparer(page): before the engine is loaded; pret(): just before the program runs.
 // page: that of a former run, for what the board keeps (its storage).
@@ -52,7 +59,8 @@ export async function lancer(
     },
   });
   pret();
-  const { fin } = moteur.executer(enProjet(fichiers));
+  const demande = demandeDe(fichiers);
+  const { fin } = moteur.executer(demande.fichiers, demande);
   return { fin, paquets, texte: paquets.join('').replaceAll('\r', ''), page, moteur };
 }
 
@@ -137,6 +145,6 @@ export async function lancerDansWorker(
     await worker.terminate();
     throw new Error(etat.message);
   }
-  worker.postMessage({ type: 'executer', fichiers: enProjet(fichiers) });
+  worker.postMessage({ type: 'executer', ...demandeDe(fichiers) });
   return banc;
 }

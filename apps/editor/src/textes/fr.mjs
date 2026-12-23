@@ -1136,14 +1136,6 @@ export const TEXTES = {
     },
     // Keys: the names of src/simulateur/nonSimules.mjs.
     noms: {
-      Distance: 'le capteur de distance',
-      Proximity: 'la mesure de proximité',
-      Battery: 'la jauge de batterie',
-      Accelerometer: 'l’accéléromètre',
-      Gyroscope: 'le gyroscope',
-      Magnetometer: 'le magnétomètre',
-      Compass: 'la boussole',
-      Microphone: 'le microphone',
       appairage: 'l’appairage Bluetooth',
       l2cap: 'le canal L2CAP du Bluetooth',
       stm: 'le module stm',
