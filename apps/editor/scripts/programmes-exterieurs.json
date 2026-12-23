@@ -60,6 +60,16 @@
         "fichiers": "^code/WiFi/Send_Email_BME280/umail\\.py$",
         "noms": ["resp"],
         "raison": "read before it has a value; Pyright does not see it"
+      },
+      {
+        "fichiers": "^code/GPIOs/Deep_sleep/deep_sleep_esp8266\\.py$",
+        "noms": ["DEEPSLEEP"],
+        "raison": "names that the board does not have"
+      },
+      {
+        "fichiers": "^code/GPIOs/ESP32_Touch_Pin/main_esp32\\.py$",
+        "noms": ["TouchPad"],
+        "raison": "names that the board does not have"
       }
     ]
   },

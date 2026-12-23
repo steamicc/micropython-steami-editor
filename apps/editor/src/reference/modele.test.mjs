@@ -256,6 +256,7 @@ test('apiValide accepts the format that membres reads, and nothing else', () => 
     (_, m) => (m.instances.Steami = 'x'),
     (_, m) => (m.fonctions.tone = null),
     (_, m) => (m.constantes = 'PAD'),
+    (_, m) => (m.noms = [1]),
   ]) {
     assert.ok(!avec(changer), String(changer));
   }

@@ -463,8 +463,11 @@ test.describe('back in the code, on a page that is busy just then', () => {
   test.beforeEach(async ({ page }) => {
     await page.goto('/');
     await attendreEditeur(page);
-    await code(page).fill(PROGRAMME);
-    await expect(page.locator('.cm-line').last()).toHaveText('x299 = 299');
+    // As remplir() does, for a text too long to be shown whole.
+    await expect(async () => {
+      await code(page).fill(PROGRAMME);
+      await expect(page.locator('.cm-line').last()).toHaveText('x299 = 299', { timeout: 1000 });
+    }).toPass({ timeout: 10_000 });
   });
 
   test('the cursor is where it was', async ({ page }) => {

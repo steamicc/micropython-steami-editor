@@ -1,8 +1,9 @@
 // Checks our cards (src/reference/phrases.mjs) against the API of the firmware:
 // their modules, classes and functions exist, and their extracts parse, call
 // what exists with parameters that fit, and use only names that they declare.
-// Checks what we add to the types of the API too (controlerTypes).
-// The student's programs are never checked so: the API of the modules of
+// Checks what we add to the types of the API too (controlerTypes), and the names of Python
+// (controlerPython).
+// The student's programs are never checked so: the API of most modules of
 // MicroPython is not complete.
 // An extract stays simple, since no type is followed: the objects of the cards
 // keep their name, and members are asked of a name only. Not checked: the types
@@ -11,6 +12,7 @@
 // card given as an argument, and the order in which the names are defined.
 import { pythonLanguage } from '@codemirror/lang-python';
 import { membres, modules, typeNomme } from '../src/reference/modele.mjs';
+import { DE_CHAQUE_OBJET, NOMS_DE_PYTHON } from '../src/reference/nomsDeLaCarte.mjs';
 
 // The functions of Python that the extracts may use.
 const PREDEFINIS = new Set(
@@ -197,6 +199,17 @@ export function controlerTypes({ phrases, resultats, api }) {
     }
   }
   return problemes;
+}
+
+// The problems of the names of Python (NOMS_DE_PYTHON, src/reference/nomsDeLaCarte.mjs), one
+// sentence each: python, in the API, gives those of the firmware. A file made before it says nothing.
+export function controlerPython({ python }) {
+  if (!python) return [];
+  const attendus = [...NOMS_DE_PYTHON].filter((nom) => !DE_CHAQUE_OBJET.includes(nom));
+  return [
+    ...python.filter((nom) => !NOMS_DE_PYTHON.has(nom)).map((nom) => `${nom} is missing`),
+    ...attendus.filter((nom) => !python.includes(nom)).map((nom) => `${nom}: not in the firmware`),
+  ];
 }
 
 // The problems of the cards, one sentence each; [] when all is right. communes:

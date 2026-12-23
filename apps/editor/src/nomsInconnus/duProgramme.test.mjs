@@ -12,24 +12,29 @@ import { traduire } from '../verification/traduire.mjs';
 import { creerNomsInconnus } from './nomsInconnus.mjs';
 
 const petite = fausseApi();
-const banc = ouvrirBanc({ api: petite });
-after(() => banc.arreter());
-
-const deMicroPython = (fonctions) => ({
+// noms: all those of the module, as the firmware gives them.
+const deMicroPython = (fonctions, noms) => ({
   source: 'micropython',
   classes: {},
   instances: {},
   fonctions,
   constantes: [],
+  noms: [...Object.keys(fonctions), ...noms.split(' ')],
 });
 const lue = {
   ...petite,
   modules: {
     ...petite.modules,
-    time: deMicroPython({ sleep: [['seconds', null]], time_ns: [] }),
-    machine: deMicroPython({ reset: [] }),
+    time: deMicroPython(
+      { sleep: [['seconds', null]], time_ns: [] },
+      'localtime strftime ticks_ms ticks_us',
+    ),
+    machine: deMicroPython({ reset: [] }, 'Pin I2C freq mem8 mem32'),
+    random: { ...petite.modules.random, noms: ['randint'] },
   },
 };
+const banc = ouvrirBanc({ api: lue });
+after(() => banc.arreter());
 const api = completerApi(lue);
 const { duProgramme } = creerNomsInconnus(lue);
 
@@ -56,6 +61,18 @@ const CAS = [
   ['x = "a"\nprint(x.uper())\n', ['uper', 'x', 'upper']],
   ['t = [1]\nt.ajouter(2)\n', ['ajouter', 't', null]],
   ['print("a,b".splitt(","))\n', ['splitt', null, 'split']],
+  // All the names of these modules are known.
+  ['import time\ntime.monotonic()\n', ['monotonic', 'time', null]],
+  ['import utime\nutime.monotonic()\n', ['monotonic', 'utime', null]],
+  ['import time as t\nt.perf_counter()\n', ['perf_counter', 't', null]],
+  ['import machine\nmachine.Trucmuche(1)\n', ['Trucmuche', 'machine', null]],
+  ['import machine\nmachine.Pinn(1)\n', ['Pinn', 'machine', 'Pin']],
+  ['import machine\nmachine.I2S(1)\n', ['I2S', 'machine', null]],
+  // Those that no signature describes, those of a class, and those of something else.
+  ['import machine\nprint(machine.mem8[0])\n', null],
+  ['import time\nprint(time.strftime("%H", time.localtime()))\n', null],
+  ['import machine\nmachine.Pin(1).truc()\n', null],
+  ['import random\nrandom.sleep(1)\n', null],
   // Not sure: nothing.
   ['import machine\nmachine.mem32[0] = 1\n', null],
   ['def f(led):\n    led.onn()\n', null],
@@ -153,6 +170,12 @@ for (const [texte, attendu] of [
     'Nom inconnu dans steami : Robot. Effacer ce nom et le retaper montre ce qui existe.',
   ],
   ['from time import slep\n', 'Nom inconnu dans time : slep. Peut-être sleep ?'],
+  // A name without a description is proposed too.
+  ['from machine import mme8\n', 'Nom inconnu dans machine : mme8. Peut-être mem8 ?'],
+  [
+    'from time import monotonic\n',
+    'Nom inconnu dans time : monotonic. Effacer ce nom et le retaper montre ce qui existe.',
+  ],
   [
     'class A:\n    def f(self):\n        self.compteru = 1\n        print(self.compteur)\n',
     'Nom inconnu après self : compteur. Peut-être compteru ?',
@@ -277,11 +300,35 @@ for (const [texte, autres] of [
   ],
   ['import time\nd = time.ticks_us()\nd.to_bytes(4, "big")\n'],
   ['x = b"{}".format(3)\n'],
-  // The description of a module of MicroPython leaves names out.
-  ['import time\nprint(time.strftime("%H", time.localtime()))\n'],
+  // The names that a computer has are asked for on a computer only.
   ['import sys, time\nif sys.implementation.name != "micropython":\n    time.perf_counter()\n'],
-  ['from time import monotonic\n'],
-  ['import machine\nmachine.Trucmuche(1)\n'],
+  ['from machine import mem8, Pin\n'],
+  ['try:\n    from time import monotonic\nexcept ImportError:\n    pass\n'],
+  ['import time\nhasattr(time, "monotonic") and time.monotonic()\n'],
+  // The program also runs on a computer, or on another board: nothing tells which place is for it.
+  ['try:\n    from utime import ticks_ms\nexcept ImportError:\n    from time import monotonic\n'],
+  [
+    'import time\ntry:\n    t = time.ticks_ms()\nexcept AttributeError:\n    t = time.monotonic()\n',
+  ],
+  ['import time\ntry:\n    t = time.ticks_ms()\nexcept:\n    t = time.monotonic()\n'],
+  [
+    'import time\ntry:\n    t = time.ticks_ms()\nexcept (OSError,\n        AttributeError):\n    t = time.monotonic()\n',
+  ],
+  [
+    'try:\n    import utime\nexcept ImportError:\n    import time\ndef ms():\n    return time.perf_counter()\n',
+  ],
+  ['import os, machine\nif os.uname().sysname == "esp32":\n    machine.TouchPad(4)\n'],
+  ['import os, machine\nif os.uname().sysname == "esp8266":\n    print(machine.FREQ)\n'],
+  ['import os\nif os.uname().sysname == "esp8266":\n    from machine import FREQ\n'],
+  ['import time, sys as s\nif s.implementation.name != "micropython":\n    time.monotonic()\n'],
+  ['import os, time\nif os.name == "nt":\n    time.monotonic()\n'],
+  [
+    'import time\ndef f():\n    return time.monotonic()\ntry:\n    f()\nexcept AttributeError:\n    pass\n',
+  ],
+  [
+    'import time\nfrom lieu import PC\nif PC:\n    time.monotonic()\n',
+    { 'lieu.py': 'import os\nPC = os.uname().sysname == "Linux"\n' },
+  ],
   // It asks what a module has: its names may be right elsewhere.
   [
     'import time\nif hasattr(time, "time_ns"):\n    t = time.time_ns()\nelse:\n    t = time.time_ms()\n',
@@ -338,6 +385,28 @@ test('a program that asks what a module has: the others are still checked', asyn
     assert.deepEqual(
       (await lire(texte)).map(({ nom, proposition }) => [nom, proposition]),
       [attendu],
+      texte,
+    );
+});
+
+test('a program that also runs elsewhere: a misspelt name is still reported', async () => {
+  const ailleurs = 'import time\ntry:\n    import neopixel\nexcept ImportError:\n    pass\n';
+  assert.deepEqual((await lire(`${ailleurs}time.slep(1)\n`)).map(message), [
+    'Nom inconnu après time : slep. Peut-être sleep ?',
+  ]);
+  // Our library is on this board only: nothing changes for it.
+  const [trouve] = await lire(`${ailleurs}from steami import Robot\n`);
+  assert.equal(trouve.nom, 'Robot');
+});
+
+test('other errors, and a comment, say nothing of another board', async () => {
+  for (const texte of [
+    'import time\ntry:\n    x = 1\nexcept OSError:\n    pass\ntime.monotonic()\n',
+    'import time\n# except ImportError, sys.platform\ntime.monotonic()\n',
+  ])
+    assert.deepEqual(
+      (await lire(texte)).map(({ nom }) => nom),
+      ['monotonic'],
       texte,
     );
 });

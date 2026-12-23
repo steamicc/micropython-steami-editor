@@ -50,7 +50,7 @@ The script checks these, against the current checker:
 | Size, compressed, with the types                    | 1 MB          |
 | The slowest answer, on your computer                | 2 s           |
 
-The programs of others come from six public repositories, at a fixed commit. [`programmes-exterieurs.json`](../../scripts/programmes-exterieurs.json) gives the reason for the files that are rightly reported: 211 today. In them, only the names that it lists, or that the current checker reports, may be reported.
+The programs of others come from six public repositories, at a fixed commit. [`programmes-exterieurs.json`](../../scripts/programmes-exterieurs.json) gives the reason for the files that are rightly reported: 213 today. In them, only the names that it lists, or that the current checker reports, may be reported.
 
 One more condition, by hand: an answer in less than 2 seconds on a Raspberry Pi 3. The page gives up after that, and for good after two slow answers.
 
