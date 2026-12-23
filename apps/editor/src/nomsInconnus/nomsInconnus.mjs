@@ -10,7 +10,8 @@
 // deLErreur({ type, nom, ligne }, { fichier, fichiers }) -> { nom, de, a, ligne, aide,
 //   proposition, objet }, or null when there is nothing to say of it: the name of an error of
 //   the program, on this line of the file fichier. It has just failed there: no doubt is left, and
-//   more is said than by duProgramme.
+//   more is said than by duProgramme. The name twice on the line: the first one, when the advice is
+//   the same for both, or null, as nobody knows which one failed.
 // aide: what to do about the name, see conseilDuNom.mjs and conseilDuMembre.mjs; proposition: what
 //   to write, or null; objet: what is before the dot, or the module of the import, or null.
 //   For a name that a module only has elsewhere, aide 'ordinateur' or 'autreCarte': avant too, and
@@ -23,15 +24,18 @@ import { horsDesCommentaires } from '../verification/lecture.mjs';
 import { autresFichiers } from './conseilDuMembre.mjs';
 import { conseilDuNom } from './conseilDuNom.mjs';
 import { nomsPermis } from './permis.mjs';
-import { placeDuNom } from './place.mjs';
+import { placesDuNom } from './place.mjs';
 
 export { apiValide } from '../reference/modele.mjs';
 
 // The name is not on the board: to know it is enough, without anything to write instead.
 const SANS_DOUTE = ['absent', 'ordinateur', 'autreCarte'];
 
+const memeConseil = (x, y) =>
+  ['aide', 'objet', 'avant', 'proposition'].every((cle) => x?.[cle] === y?.[cle]);
+
 // The errors that an unknown name gives. steami also raises an AttributeError for a name that it
-// does not have, in an import: placeDuNom() sees it.
+// does not have, in an import: placesDuNom() sees it.
 const GENRES = new Map([
   ['NameError', 'nom'],
   ['AttributeError', 'membre'],
@@ -73,12 +77,16 @@ export function creerNomsInconnus(lue) {
     const ouvert = fichiers.find((f) => f.nom === fichier);
     if (!ouvert || !nom || !GENRES.has(type)) return null;
     const analyse = analyserTexte(ouvert.contenu);
-    const place = placeDuNom(analyse, nom, GENRES.get(type), ligne);
-    if (!place) return null;
+    const places = placesDuNom(analyse, nom, GENRES.get(type), ligne);
+    if (places.length === 0) return null;
     const duProjet = apiDuProjet(api, fichiers, fichier);
-    const conseil = conseilDuNom(analyse, duProjet, place, { sure: true });
+    const [conseil, ...suivants] = places.map((place) =>
+      conseilDuNom(analyse, duProjet, place, { sure: true }),
+    );
+    if (suivants.some((autre) => !memeConseil(autre, conseil))) return null;
     if (!conseil?.proposition && !SANS_DOUTE.includes(conseil?.aide)) return null;
-    return { nom, de: place.de, a: place.a, ligne, objet: null, ...conseil };
+    const [{ de, a }] = places;
+    return { nom, de, a, ligne, objet: null, ...conseil };
   }
 
   return { duProgramme, deLErreur };

@@ -1,9 +1,9 @@
 // Where the name of an error is in the program, which only gives its line. Over the analysis of
 // portee.mjs. Pure.
 //
-// placeDuNom(analyse, nom, genre, ligne) -> { nom, genre, de, a }, or null when it is not there, or
-//   there twice. genre: 'nom', 'membre' or 'import'; a 'membre' may come back as an 'import'.
-export function placeDuNom(analyse, nom, genre, ligne) {
+// placesDuNom(analyse, nom, genre, ligne) -> [{ nom, genre, de, a }], in the order of the text.
+//   genre: 'nom', 'membre' or 'import'; a 'membre' may come back as an 'import'.
+export function placesDuNom(analyse, nom, genre, ligne) {
   const places = [];
   analyse.arbre.iterate({
     enter({ name, node }) {
@@ -16,7 +16,8 @@ export function placeDuNom(analyse, nom, genre, ligne) {
     },
   });
   // Of a name alone, the first one is as good.
-  if (places.length === 0 || (genre !== 'nom' && places.length > 1)) return null;
-  const [[node, trouve]] = places;
-  return { nom, genre: trouve, de: analyse.depuis(node.from), a: analyse.depuis(node.to) };
+  return (genre === 'nom' ? places.slice(0, 1) : places).map(([node, trouve]) => ({
+    ...{ nom, genre: trouve },
+    ...{ de: analyse.depuis(node.from), a: analyse.depuis(node.to) },
+  }));
 }
