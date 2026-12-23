@@ -51,8 +51,8 @@ async function banc() {
     // As the pupil: with a name, the group of the value is unfolded.
     envoyer(nom, texte) {
       appareil.agir('avecNom', nom !== '');
-      appareil.agir('nom', nom);
-      appareil.agir('message', texte, { envoyer: true });
+      if (nom !== '') appareil.agir('nom', nom);
+      appareil.agir('message', texte);
     },
     nom: `STeaMi-${adresse.replaceAll(':', '').slice(-4).toUpperCase()}`,
     async fermer() {

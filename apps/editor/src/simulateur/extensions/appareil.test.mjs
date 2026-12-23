@@ -2,7 +2,8 @@
 import assert from 'node:assert/strict';
 import test, { after } from 'node:test';
 import { creerPair } from '../pair.mjs';
-import { creerAppareil, MESSAGES_MAX, trouver } from './appareil.mjs';
+import { creerAppareil, MESSAGES_MAX } from './appareil.mjs';
+import { trouver } from './panneau.mjs';
 import { fermerPieces, ouvrirPiece } from './piece.banc.mjs';
 
 after(fermerPieces);
@@ -79,18 +80,18 @@ test('a cursor, a field with its error, a list, a line: described, then changed'
     assert.equal(b.controle('t').valeur, 25, 'at once');
     await attendre(() => b.controle('l').texte === 'reçu 25 25');
 
-    appareil.agir('m', '', { envoyer: true });
+    appareil.agir('m', '');
     await attendre(() => appareil.erreur('m') === 'Rien');
     appareil.agir('g', true);
     appareil.agir('n', 'é');
     appareil.ecrire('m', 'ok');
     assert.equal(appareil.erreur('m'), null, 'forgotten while it is written');
-    appareil.agir('m', 'ok', { envoyer: true });
+    appareil.agir('m', 'ok');
     await attendre(() => appareil.messages('j').length === 1);
     assert.equal(appareil.messages('j')[0].texte, 'oktrueé');
     await attendre(() => b.controle('m').valeur === '');
     // What is written meanwhile stays.
-    appareil.agir('m', 'a', { envoyer: true });
+    appareil.agir('m', 'a');
     appareil.ecrire('m', 'ab');
     await attendre(() => appareil.messages('j').length === 2);
     await new Promise((r) => setTimeout(r, 50));

@@ -11,6 +11,7 @@ import { TEXTES } from '../../textes/fr.mjs';
 import { argumentDe } from './appels.mjs';
 import { ErreurConnexion, creerConnexions } from './connexions.mjs';
 import { Refus, changerControle, creerDebit, ligneDe, lireMessage } from './controle.mjs';
+import { refusDe, textesMontres, trouver } from './panneau.mjs';
 
 // It is asked for a sign of life every PING_MS, and stopped after SILENCES of them without an
 // answer. Counted, not timed: a computer that wakes up, or a hidden tab whose timers are
@@ -44,14 +45,6 @@ function remplacer(controles, id, changer) {
     return c;
   });
   return change ? Object.freeze(suite) : controles;
-}
-
-export function trouver(controles, id) {
-  for (const c of controles) {
-    const trouve = c.id === id ? c : trouver(c.contenu ?? c.options ?? [], id);
-    if (trouve) return trouve;
-  }
-  return null;
 }
 
 // What the author reads when the radio refuses.
@@ -319,6 +312,9 @@ export function creerAppareil({
     );
   }
 
+  // 'arret' when it does not run, else as refusDe() (panneau.mjs).
+  const refus = (id, valeur) => (etat === 'marche' ? refusDe(controles, id, valeur) : 'arret');
+
   demarrer();
 
   return {
@@ -340,19 +336,28 @@ export function creerAppareil({
     erreur: (id) => erreurs.get(id) ?? null,
     // [{ cle, de, texte, envoye }], the newest last, MESSAGES_MAX at most.
     messages: (id) => messages.get(id) ?? [],
+    // The texts that the pupil reads in a control, [] when it is not shown.
+    textes: (id) => textesMontres(controles, id, messages.get(id)),
 
+    // Why agir() would do nothing, null when it would do it.
+    refus,
     // By the pupil: a value written, a cursor moved, a button pressed (valeur null), a group
-    // unfolded. envoyer: the button of a field, which empties once its text is accepted.
-    agir(id, valeur, { envoyer: vider = false } = {}) {
-      if (etat !== 'marche') return;
+    // unfolded, a field sent with its button, which empties it once its text is accepted.
+    // What the panel does not let them do is refused: gives why, else null.
+    agir(id, valeur) {
+      const raison = refus(id, valeur);
+      if (raison) return raison;
+      const vider = Boolean(trouver(controles, id).bouton);
       if (valeur !== null) controles = remplacer(controles, id, (c) => ({ ...c, valeur }));
       numero += 1;
       actions.set(numero, { id, valeur, vider });
       envoyer({ type: 'action', id, valeur, n: numero, vider });
       surChangement();
+      return null;
     },
     // A field with a button is being written: told with the button only.
     ecrire(id, valeur) {
+      if (refus(id, valeur)) return;
       controles = remplacer(controles, id, (c) => ({ ...c, valeur }));
       erreurs.delete(id);
       surChangement();

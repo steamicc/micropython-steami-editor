@@ -45,7 +45,7 @@ async function poser(air, carte) {
   );
   return {
     appareil,
-    annoncer: (nom, valeur) => appareil.agir('c', JSON.stringify([nom, valeur]), { envoyer: true }),
+    annoncer: (nom, valeur) => appareil.agir('c', JSON.stringify([nom, valeur])),
     entendus: () => appareil.messages('j').map((m) => JSON.parse(m.texte)),
     fermer() {
       appareil.fermer();

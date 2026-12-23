@@ -45,8 +45,10 @@
 //                              the example, as the pupil from « + Ajouter »; thermo is its
 //                              name for the next steps
 //   { regler: { temperature: 25 }, appareil: 'thermo' }
-//                              the controls of its panel, by their id: a cursor, a number or a
-//                              text; a text with a button is sent
+//                              the controls of its panel, by their id: a cursor, a number, a
+//                              text, an option by its valeur; a text with a button is sent;
+//                              true unfolds a group. What the pupil could not do fails: a
+//                              value between two steps, a control in a folded group
 //   { appuyer: 'alerte', appareil: 'thermo' }
 //                              a button of its panel. Both wait until the control is shown
 //   { montre: { temperature: '21,5 °C' }, appareil: 'thermo' }
@@ -65,7 +67,7 @@
 // A list of steps alone is a scenario of one board.
 import { hexDe } from '../src/simulateur/air.mjs';
 import { COULEURS_LED, couleurLed, couleurPixel } from '../src/simulateur/peinture.mjs';
-import { trouver } from '../src/simulateur/extensions/appareil.mjs';
+import { trouver } from '../src/simulateur/extensions/panneau.mjs';
 import { HAUTEUR } from '../src/simulateur/memoire.mjs';
 import { decrireSignal } from '../src/simulateur/signaux.mjs';
 
@@ -247,41 +249,31 @@ async function attendre(condition, delai) {
   }
 }
 
-// Whether a control of a panel is shown: with the groups that hold it.
-const estMontre = (controles, id) =>
-  controles.some(
-    (c) => c.visible !== false && (c.id === id || estMontre(c.contenu ?? c.options ?? [], id)),
-  );
-
-// The texts that a control shows.
-function textesDe(appareil, id) {
-  if (!estMontre(appareil.controles, id)) return [];
-  const c = trouver(appareil.controles, id);
-  if (c.type === 'journal') return appareil.messages(id).map((m) => m.texte);
-  if (c.type === 'choix') return c.liste.filter((o) => o.valeur === c.valeur).map((o) => o.nom);
-  return [c.texte ?? [c.valeur, c.unite].filter(Boolean).join(' ')];
-}
+// Why the panel refuses (refusDe() of panneau.mjs), for whoever writes the scenario.
+const RAISONS = {
+  inconnu: () => 'is not in its panel',
+  cache: (c, delai) => `is not shown after ${delai} ms`,
+  arret: () => 'cannot be used: the device is stopped',
+  valeur: (c) => `is a ${c.type}, that does not take this`,
+  entier: (c) => `takes whole numbers from ${c.min} to ${c.max}`,
+  bornes: (c) => `goes from ${c.min} to ${c.max}`,
+  pas: (c) => `goes by steps of ${c.pas} from ${c.min}`,
+  liste: (c) => `has only ${JSON.stringify(c.liste.map((o) => o.valeur))}`,
+};
 
 // The pupil on the panel of a device, or what he sees there: null, or what fails.
 async function agirSurAppareil(appareil, { appuyer: idBouton, regler = {}, montre = {} }, delai) {
   for (const [id, texte] of Object.entries(montre)) {
-    const vu = () => textesDe(appareil, id).some((t) => t.includes(texte));
+    const vu = () => appareil.textes(id).some((t) => t.includes(texte));
     if (!(await attendre(vu, delai))) {
-      return `${id} shows ${JSON.stringify(textesDe(appareil, id))} after ${delai} ms`;
+      return `${id} shows ${JSON.stringify(appareil.textes(id))} after ${delai} ms`;
     }
   }
   const reglages = idBouton === undefined ? Object.entries(regler) : [[idBouton, null]];
   for (const [id, valeur] of reglages) {
-    if (trouver(appareil.controles, id)) {
-      const montree = await attendre(() => estMontre(appareil.controles, id), delai);
-      if (!montree) return `${id} is not shown after ${delai} ms`;
-    }
-    const c = trouver(appareil.controles, id);
-    if (!c || (c.type === 'bouton') !== (valeur === null)) {
-      return `no ${valeur === null ? 'button' : 'setting'} ${id} in its panel`;
-    }
-    if (valeur < c.min || valeur > c.max) return `${id} goes from ${c.min} to ${c.max}`;
-    appareil.agir(id, valeur, { envoyer: Boolean(c.bouton) });
+    await attendre(() => appareil.refus(id, valeur) !== 'cache', delai);
+    const raison = appareil.agir(id, valeur);
+    if (raison) return `${id} ${RAISONS[raison](trouver(appareil.controles, id), delai)}`;
   }
   return null;
 }

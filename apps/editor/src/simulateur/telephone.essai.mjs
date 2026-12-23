@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import test, { after } from 'node:test';
 import { hexDe } from './air.mjs';
 import { arreterTout, lancerDansWorker, nouvelAir } from './banc.mjs';
-import { trouver } from './extensions/appareil.mjs';
+import { trouver } from './extensions/panneau.mjs';
 import { fermerPieces, poserAppareil } from './extensions/piece.banc.mjs';
 
 after(arreterTout);
@@ -65,10 +65,10 @@ test('the UART of ble-telephone: texts both ways, then the program ends', async 
     );
     appareil.agir('connecter', null);
     await attendreQue(() => voir('envoi').visible, etat);
-    appareil.agir('envoi', 'Été 21 °C', { envoyer: true });
+    appareil.agir('envoi', 'Été 21 °C');
     await attendreQue(() => recus().includes('echo Été 21 °C'), etat);
     assert.ok(carte.texte.includes('recu Été 21 °C\n'), carte.texte);
-    appareil.agir('envoi', 'fin', { envoyer: true });
+    appareil.agir('envoi', 'fin');
     await attendreQue(() => voir('etat').texte.startsWith('La carte est partie'), etat);
     assert.ok(voir('connecter').visible);
     assert.equal(appareil.arret, null);
