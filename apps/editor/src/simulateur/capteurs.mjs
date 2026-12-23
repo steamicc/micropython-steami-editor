@@ -1,7 +1,8 @@
 // The settings of the simulated sensors, in the order of the panel. id: the name that
 // the controller knows (simulateur.mjs); classes: those of steami that read it; action: a
 // button, that starts something for a while (mouvement.mjs), instead of a cursor; bascule: a
-// button that sets a cursor to one of two values, and back.
+// button that sets a cursor to one of two values, and back; crans: the values of the notches
+// of a cursor, when they are not evenly spaced, in place of min, max and pas.
 import { TEXTES } from '../textes/fr.mjs';
 import { DISTANCE_MAX } from './puces/vl53l1x.mjs';
 
@@ -12,6 +13,19 @@ const CHAMP = ['Magnetometer', 'Compass'];
 const DISTANCE = ['Distance', 'Proximity'];
 const MICRO = ['Microphone'];
 
+// A small magnet: measured on a V1c, about 300 µT a few centimetres away, 2000 and more
+// against the board. A tenth of the first is enough to disturb the compass: one µT a notch
+// there, then larger steps.
+const CRANS_AIMANT = Object.freeze([
+  ...Array.from({ length: 100 }, (_, i) => i),
+  ...Array.from({ length: 40 }, (_, i) => 100 + 10 * i),
+  ...Array.from({ length: 51 }, (_, i) => 500 + 50 * i),
+]);
+
+// The notch of a value set otherwise: the nearest one.
+export const cranDe = (crans, valeur) =>
+  crans.reduce((r, v, i) => (Math.abs(v - valeur) < Math.abs(crans[r] - valeur) ? i : r), 0);
+
 export const CAPTEURS = Object.freeze([
   { id: 'temperature', classes: ['Temperature'], min: -10, max: 50, pas: 0.1, ...T.temperature },
   { id: 'humidite', classes: ['Humidity'], min: 0, max: 100, pas: 1, ...T.humidite },
@@ -19,7 +33,7 @@ export const CAPTEURS = Object.freeze([
   { id: 'cap', classes: [...CHAMP, 'Gyroscope'], min: 0, max: 359, pas: 1, ...T.cap },
   { id: 'tangage', classes: [...MOUVEMENT, ...CHAMP], min: -180, max: 180, pas: 1, ...T.tangage },
   { id: 'roulis', classes: [...MOUVEMENT, ...CHAMP], min: -90, max: 90, pas: 1, ...T.roulis },
-  { id: 'aimant', classes: CHAMP, min: 0, max: 120, pas: 1, ...T.aimant },
+  { id: 'aimant', classes: CHAMP, crans: CRANS_AIMANT, ...T.aimant },
   { id: 'distance', classes: DISTANCE, min: 0, max: DISTANCE_MAX, pas: 10, ...T.distance },
   { id: 'batterie', classes: ['Battery'], min: 0, max: 100, pas: 1, ...T.batterie },
   // The sound of the room, a tone: the buzzer of the board and a clap add to it.

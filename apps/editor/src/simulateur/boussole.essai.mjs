@@ -81,6 +81,8 @@ test('the magnetometer reads the field of the Earth, and of a magnet near the bo
     assert.equal(await lire(), '0 20 43 47');
     page.regler('aimant', 100);
     assert.equal(await lire(), '0 20 143 144', 'a magnet under the board adds to z');
+    page.regler('aimant', 3000);
+    assert.equal(await lire(), '0 20 3043 3043', 'the strongest one stays in the range');
   });
 });
 

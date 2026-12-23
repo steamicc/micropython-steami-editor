@@ -688,6 +688,10 @@ while True:
   await reglage(page, aimant.nom).fill('50');
   await expect(reglage(page, aimant.nom)).toHaveAttribute('aria-valuetext', '50 µT');
   await expect(sortie(page)).toContainText('E 93');
+  // As strong as a real one against the board, at the end of the cursor.
+  await reglage(page, aimant.nom).press('End');
+  await expect(reglage(page, aimant.nom)).toHaveAttribute('aria-valuetext', '3000 µT');
+  await expect(sortie(page)).toContainText('E 3043');
   await reglage(page, aimant.nom).fill('0');
   // Turned in every direction: the screen looks down at times, z changes sign.
   await bouton(page, tourner.nom).click();
