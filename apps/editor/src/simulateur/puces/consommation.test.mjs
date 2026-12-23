@@ -13,10 +13,13 @@ function conso() {
 test('the base, the LEDs and the buzzer add up', () => {
   const { c, etat } = conso();
   assert.equal(c.courant(), BASE_MA);
+  etat.leds = 0b010;
+  assert.equal(c.courant(), BASE_MA + LED_MA[1]);
   etat.leds = 0b101;
-  assert.equal(c.courant(), BASE_MA + 2 * LED_MA);
+  const deux = LED_MA[0] + LED_MA[2];
+  assert.equal(c.courant(), BASE_MA + deux);
   etat.sonne = true;
-  assert.equal(c.courant(), BASE_MA + 2 * LED_MA + BUZZER_MA);
+  assert.equal(c.courant(), BASE_MA + deux + BUZZER_MA);
 });
 
 test('the screen draws with its light, row by row', () => {
