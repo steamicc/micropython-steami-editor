@@ -6,6 +6,7 @@ export * from './daplink.mjs';
 export * from './etapes-daplink.mjs';
 export * from './dependances.mjs';
 export * from './deroulement.mjs';
+export * from './dits.mjs';
 export * from './micropython-logique.mjs';
 export * from './pile-radio.mjs';
 export * from './pile-radio-logique.mjs';

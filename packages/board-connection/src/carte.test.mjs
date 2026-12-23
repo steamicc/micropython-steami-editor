@@ -9,6 +9,7 @@ import assert from 'node:assert/strict';
 
 import { DELAI_LIBERATION_MS, ETAT_INITIAL, PAUSE_LECTURE_MS, carte } from './carte.mjs';
 import { ErreurLecteur, MESSAGE_DAPLINK_DECALE } from './carte-logique.mjs';
+import { texteDe } from './dits.mjs';
 
 let journal = [];
 let pannes = {};
@@ -284,8 +285,13 @@ const attendre = () => new Promise((resolve) => setImmediate(resolve));
 // Composants abonnés et pas encore désabonnés : afterEach désabonne ceux
 // qu'un test raté a laissés.
 const abonnements = new Set();
+const ecarts = [];
 function abonner(fn) {
-  const desabonner = carte.abonner(fn);
+  // Toujours vrai : une erreur va avec ce qu'elle dit.
+  const desabonner = carte.abonner((etat) => {
+    if (texteDe(etat.erreurDite) !== etat.erreur) ecarts.push(etat.erreur);
+    fn(etat);
+  });
   const une = () => {
     if (abonnements.delete(une)) desabonner();
   };
@@ -297,6 +303,7 @@ function abonner(fn) {
 // laissée prise (échec en route) : carte débranchée, attentes débloquées,
 // composants désabonnés. Sans effet après un test réussi.
 afterEach(async (t) => {
+  assert.deepEqual(ecarts.splice(0), []);
   if (carte.etat.connectee) debrancher();
   nettoyer();
   await attendre();
@@ -529,6 +536,9 @@ test('téléversement : téléchargement en échec, message en français et anci
     throw new ErreurLecteur("Impossible de télécharger l'exemple.");
   });
   assert.equal(carte.etat.erreur, "Impossible de télécharger l'exemple.");
+  // Celle de la page : le paquet ne sait pas ce qu'elle dit.
+  assert.equal(carte.etat.erreurDite, null);
+  assert.deepEqual(new Set(ecarts.splice(0)), new Set([carte.etat.erreur]));
   assert.equal(carte.etat.dernierClic, 'B');
   // La console de A continue : rien n'a été arrêté ni téléversé.
   assert.equal(carte.etat.programmeActif, 'A');

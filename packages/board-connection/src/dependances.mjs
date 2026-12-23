@@ -8,7 +8,8 @@
 // sha256 : empreinte attendue, en hexadécimal ; lire() : ses octets (Uint8Array),
 // téléchargés au besoin. condition, facultative : 'v1ab' pour une bibliothèque
 // installée sur les seules V1a/V1b, quels que soient les imports (travaillerSurCarte).
-import { ErreurLecteur } from './carte-logique.mjs';
+import { erreurPour } from './carte-logique.mjs';
+import { dire } from './dits.mjs';
 
 // Dossier des bibliothèques sur la carte, dans le sys.path de MicroPython.
 const DOSSIER = '/flash/lib';
@@ -24,16 +25,10 @@ async function telecharger({ nom, sha256, lire, bibliotheque }) {
   try {
     contenu = await lire();
   } catch {
-    throw new ErreurLecteur(
-      `Impossible de télécharger la bibliothèque ${bibliotheque} : vérifier la connexion à Internet, puis réessayer.`,
-      'telechargement',
-    );
+    throw erreurPour(dire('telechargement-bibliotheque', { bibliotheque }), 'telechargement');
   }
   if ((await sha256Hex(contenu)) !== sha256) {
-    throw new ErreurLecteur(
-      `Le fichier ${nom} de la bibliothèque ${bibliotheque} n'est pas celui attendu : recharger la page, puis réessayer.`,
-      'empreinte',
-    );
+    throw erreurPour(dire('empreinte-bibliotheque', { bibliotheque, nom }), 'empreinte');
   }
   return { nom, contenu };
 }
@@ -50,8 +45,12 @@ function rassembler(dependances) {
       const deja = fichiers.get(cle);
       if (!deja) fichiers.set(cle, { ...f, sha256, bibliotheque });
       else if (deja.sha256 !== sha256) {
-        throw new ErreurLecteur(
-          `Les bibliothèques ${deja.bibliotheque} et ${bibliotheque} demandent deux versions différentes du fichier ${f.nom} : elles ne peuvent pas être installées ensemble.`,
+        throw erreurPour(
+          dire('bibliotheques-incompatibles', {
+            une: deja.bibliotheque,
+            autre: bibliotheque,
+            nom: f.nom,
+          }),
         );
       }
     }

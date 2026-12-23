@@ -26,13 +26,10 @@
 // vidée entre l'ancien programme et le nouveau.
 import {
   ErreurLecteur,
-  MESSAGE_DAPJS_INTROUVABLE,
-  MESSAGE_DAPLINK_DECALE,
-  MESSAGE_DEBRANCHEE,
-  MESSAGE_FLASH_EN_COURS,
-  MESSAGE_SANS_CARTE,
   TamponLignes,
   activiteASignaler,
+  ditDe,
+  erreurPour,
   messageFrancais,
   peutDeconnecter,
   peutLiberer,
@@ -40,6 +37,7 @@ import {
   progressionChangee,
   telechargerFirmware,
 } from './carte-logique.mjs';
+import { accorder, dire } from './dits.mjs';
 import { lireVersionSteami } from './micropython-logique.mjs';
 import { resynchroniser } from './resynchro.mjs';
 
@@ -79,6 +77,8 @@ export const ETAT_INITIAL = Object.freeze({
   erreur: null,
   // Code de cette erreur (raisonErreur), null sans erreur.
   raison: null,
+  // Ce qu'elle dit (dits.mjs), null sans erreur.
+  erreurDite: null,
   // Avancement du flash, de 0 à 1 ; null hors téléversement.
   progression: null,
   // Nombre de signaux d'activité série depuis le démarrage du programme :
@@ -113,8 +113,9 @@ let derniereActivite = null; // instant (ms) du dernier signal d'activité séri
 
 let etat = ETAT_INITIAL;
 
+// Seul endroit où l'état change : un dit n'y survit pas à sa phrase.
 function changer(partie) {
-  etat = { ...etat, ...partie };
+  etat = { ...etat, ...accorder(partie, { erreur: 'erreurDite' }) };
   for (const fn of [...abonnes]) fn(etat);
 }
 
@@ -156,7 +157,7 @@ function chargerDapjs(src) {
       script.onerror = () => {
         promesseDapjs = null; // permet de réessayer
         script.remove();
-        reject(new ErreurLecteur(MESSAGE_DAPJS_INTROUVABLE, 'dapjs-introuvable'));
+        reject(erreurPour(dire('dapjs-introuvable'), 'dapjs-introuvable'));
       };
       document.head.append(script);
     });
@@ -182,6 +183,14 @@ function suivreLiberation(promesse) {
   return suivie;
 }
 
+// L'erreur d'une étape (messageFrancais), en ErreurLecteur : sa phrase, sa raison et ce
+// qu'elle dit.
+const francaise = (err, etape) =>
+  new ErreurLecteur(messageFrancais(err, etape), raisonErreur(err), ditDe(err, etape));
+
+// Une ErreurLecteur dans l'état.
+const poserErreur = ({ message, raison, dit }) => ({ erreur: message, raison, erreurDite: dit });
+
 // Promesse rejetée à la perte de la connexion, avec le message à afficher.
 function nouvellePerte() {
   let rejeter;
@@ -198,10 +207,10 @@ function nouvellePerte() {
 // quand son tour vient.
 function executer(courant, commande) {
   if (!courant || dap !== courant) {
-    return Promise.reject(new ErreurLecteur(MESSAGE_SANS_CARTE, 'sans-carte'));
+    return Promise.reject(erreurPour(dire('sans-carte'), 'sans-carte'));
   }
   const resultat = file.then(() => {
-    if (dap !== courant) throw new ErreurLecteur(MESSAGE_SANS_CARTE, 'sans-carte');
+    if (dap !== courant) throw erreurPour(dire('sans-carte'), 'sans-carte');
     return commande();
   });
   file = resultat.then(
@@ -222,7 +231,7 @@ function executerSansAttendre(courant, commande) {
 
 // La carte n'est plus utilisable (débranchée, lecture série en erreur) : on
 // repasse à « non connectée », sauf si une autre connexion a déjà pris le relais.
-function perdre(courant, message, raison) {
+function perdre(courant, erreur) {
   if (dap !== courant) return;
   const appareil = peripherique;
   dap = null;
@@ -231,12 +240,12 @@ function perdre(courant, message, raison) {
   // arreterBoucle() ne rejette jamais.
   if (boucle) void arreterBoucle(boucle);
   boucle = null;
-  perte?.rejeter(new ErreurLecteur(message, raison));
+  perte?.rejeter(erreur);
   perte = null;
   // fermer() ne rejette jamais.
   void suivreLiberation(fermer(courant, appareil));
   oublierActivite();
-  changer({ connectee: false, erreur: message, raison, activite: 0 });
+  changer({ connectee: false, ...poserErreur(erreur), activite: 0 });
 }
 
 // Octets reçus de la carte : voyant d'activité, console (texte décodé en
@@ -286,7 +295,7 @@ function demarrerSerie() {
         else await pause(lecture);
       }
     } catch (err) {
-      if (!lecture.arret) perdre(courant, messageFrancais(err, 'console'), raisonErreur(err));
+      if (!lecture.arret) perdre(courant, francaise(err, 'console'));
     }
   })();
   boucle = lecture;
@@ -313,7 +322,7 @@ function ecouterDeconnexion() {
   ecouteDeconnexion = true;
   navigator.usb.addEventListener('disconnect', (evenement) => {
     if (dap && evenement.device === peripherique) {
-      perdre(dap, MESSAGE_DEBRANCHEE, 'debranchee');
+      perdre(dap, erreurPour(dire('debranchee'), 'debranchee'));
       return;
     }
     // Carte débranchée pendant une lecture série : l'erreur de transfert
@@ -322,7 +331,7 @@ function ecouterDeconnexion() {
     // remplace, sauf si le lecteur a déjà relancé une connexion.
     if (!dap && evenement.device === appareilPerdu && !etat.connexion) {
       appareilPerdu = null;
-      changer({ erreur: MESSAGE_DEBRANCHEE, raison: 'debranchee' });
+      changer(poserErreur(erreurPour(dire('debranchee'), 'debranchee')));
     }
   });
 }
@@ -339,7 +348,7 @@ async function relacher() {
   dap = null;
   peripherique = null;
   boucle = null;
-  perte?.rejeter(new ErreurLecteur(MESSAGE_SANS_CARTE, 'sans-carte'));
+  perte?.rejeter(erreurPour(dire('sans-carte'), 'sans-carte'));
   perte = null;
   tampon.vider();
   oublierActivite();
@@ -432,7 +441,7 @@ async function connecter(id, urlDapjs = URL_DAPJS) {
     // Pas resynchronisé : DAP.js échouerait sur une réponse décalée, avec un
     // message brut (« Bad response for 8 -> 0 », issue #88).
     const { synchronisee } = await resynchroniser(new window.DAPjs.WebUSB(appareil));
-    if (!synchronisee) throw new ErreurLecteur(MESSAGE_DAPLINK_DECALE, 'daplink-decale');
+    if (!synchronisee) throw erreurPour(dire('daplink-decale'), 'daplink-decale');
     nouvelle = new window.DAPjs.DAPLink(new window.DAPjs.WebUSB(appareil));
     const connexion = nouvelle;
     // DAP.js émet l'avancement du flash (de 0 à 1) après chaque paquet, puis
@@ -457,8 +466,7 @@ async function connecter(id, urlDapjs = URL_DAPJS) {
     if (nouvelle) await fermer(nouvelle, appareil);
     changer({
       connectee: false,
-      erreur: messageFrancais(err, 'connexion'),
-      raison: raisonErreur(err),
+      ...poserErreur(francaise(err, 'connexion')),
     });
   } finally {
     apresOperation({ connexion: false });
@@ -526,8 +534,7 @@ async function flasher(id, obtenirDonnees) {
     }
   } catch (err) {
     // Carte débranchée entre-temps : perdre() a déjà posé le message.
-    if (dap === courant)
-      changer({ erreur: messageFrancais(err, 'televersement'), raison: raisonErreur(err) });
+    if (dap === courant) changer(poserErreur(francaise(err, 'televersement')));
   } finally {
     if (dap === courant && !boucle) demarrerSerie();
     // Réussi ou non, la barre de progression disparaît.
@@ -572,15 +579,15 @@ async function ecrireSerie(octets) {
         courant.serialWrite(String.fromCharCode(...paquet)),
       );
     } catch (err) {
-      throw new ErreurLecteur(messageFrancais(err, 'ecriture'), raisonErreur(err));
+      throw francaise(err, 'ecriture');
     }
   }
 }
 
 // La carte peut-elle recevoir une écriture série (avant chaque paquet) ?
 function verifierEcriture(courant) {
-  if (!courant || dap !== courant) throw new ErreurLecteur(MESSAGE_SANS_CARTE, 'sans-carte');
-  if (flashEnCours) throw new ErreurLecteur(MESSAGE_FLASH_EN_COURS, 'flash-en-cours');
+  if (!courant || dap !== courant) throw erreurPour(dire('sans-carte'), 'sans-carte');
+  if (flashEnCours) throw erreurPour(dire('flash-en-cours'), 'flash-en-cours');
 }
 
 // fn(octets: Uint8Array) reçoit les octets bruts de la carte, tant que la
@@ -679,12 +686,12 @@ async function lireVersionDaplink() {
 // français sans carte, pendant un flash ou en cas d'échec.
 async function redemarrer() {
   const courant = dap;
-  if (!courant) throw new ErreurLecteur(MESSAGE_SANS_CARTE, 'sans-carte');
-  if (flashEnCours) throw new ErreurLecteur(MESSAGE_FLASH_EN_COURS, 'flash-en-cours');
+  if (!courant) throw erreurPour(dire('sans-carte'), 'sans-carte');
+  if (flashEnCours) throw erreurPour(dire('flash-en-cours'), 'flash-en-cours');
   try {
     await executerSansAttendre(courant, () => courant.reset());
   } catch (err) {
-    throw new ErreurLecteur(messageFrancais(err, 'redemarrage'), raisonErreur(err));
+    throw francaise(err, 'redemarrage');
   }
 }
 

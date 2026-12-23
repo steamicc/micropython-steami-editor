@@ -5,6 +5,7 @@
 // Lancer : npm run test:js
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { dire, texteDe } from './dits.mjs';
 import { createHash } from 'node:crypto';
 
 import { creerFlash } from '../essais/flash-simulee.mjs';
@@ -936,6 +937,43 @@ test('lireFichier : fichier absent → message sans renvoi vers les issues', asy
     await assert.rejects(replSur(carte).repl.lireFichier('/flash/x.py'), (err) => {
       assert.match(err.message, /n'existe pas sur la carte\.$/);
       assert.doesNotMatch(err.message, /Signaler/);
+      return true;
+    });
+  }
+});
+
+test('chaque erreur de la carte porte ce qu’elle dit', async () => {
+  const ram = { action: 'ecrire', nom: 'a.py' };
+  const flash = { action: 'lire', nom: '/flash/a.py' };
+  const cas = [
+    ['OSError: 28', 'ecrireFichierRam', 'disque-plein', { ...ram, taille: 32 }],
+    ['OSError: 28', 'ecrireFichier', 'flash-pleine', {}],
+    ['OSError: 2', 'lireFichier', 'fichier-absent', flash],
+    ['OSError: 21', 'lireFichier', 'est-un-dossier', flash],
+    ['OSError: 5', 'lireFichier', 'commande-refusee', { ...flash, brut: 'OSError: 5' }],
+  ];
+  for (const [python, commande, code, donnees] of cas) {
+    const carte = fausseCarte({
+      programme: (c) => (/def _(preparer|monter)|VfsLfs/.test(c) ? {} : erreurPython(python)),
+    });
+    const { repl } = replSur(carte);
+    const nom = commande === 'ecrireFichierRam' ? 'a.py' : '/flash/a.py';
+    await assert.rejects(repl[commande](nom, 'x'), (err) => {
+      assert.deepEqual(err.dit, dire(code, donnees));
+      assert.equal(err.message, texteDe(err.dit));
+      return true;
+    });
+  }
+  const { repl } = replSur(fausseCarte({ programme: () => ({ sortie: 'pas du JSON' }) }));
+  for (const [demander, dit] of [
+    [() => repl.listerFichiers(), dire('reponse-inattendue', { quoi: 'liste' })],
+    [() => repl.lireVersion(), dire('reponse-inattendue', { quoi: 'version' })],
+    [() => repl.lireFichier('/ram/x'), dire('chemin-refuse', { nom: '/ram/x' })],
+    [() => repl.empreintesLib(['../x']), dire('nom-refuse', { nom: '../x' })],
+    [() => repl.ecrireFichierRam('../x', ''), dire('nom-refuse-ram', { nom: '../x' })],
+  ]) {
+    await assert.rejects(demander(), (err) => {
+      assert.deepEqual(err.dit, dit);
       return true;
     });
   }

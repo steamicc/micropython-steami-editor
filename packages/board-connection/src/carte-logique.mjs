@@ -4,6 +4,10 @@
 // messageErreur s'en écartent volontairement : ton neutre (infinitifs, sans « vous »), comme le
 // reste du wiki, et conseil corrigé pour un accès refusé (SecurityError).
 
+import { ECHECS, dire, texteDe } from './dits.mjs';
+
+export { CONSEIL_REINITIALISATION, ECHECS } from './dits.mjs';
+
 // 'absent' : le navigateur n'a pas WebUSB (Firefox, Safari) ;
 // 'iframe' : WebUSB existe mais la page est dans un cadre (aperçu de
 // Codespaces), où l'accès USB est interdit.
@@ -13,104 +17,65 @@ export function etatWebUSB(nav, estFenetrePrincipale) {
   return 'ok';
 }
 
-// La fenêtre de choix a déjà donné l'accès au site : un refus vient du
-// système (Linux sans règle udev) ou d'un autre programme qui tient la carte.
-export const TEXTE_ACCES_REFUSE =
-  "Accès à la carte refusé par le système. Sous Linux, il manque sans doute la règle udev de la carte : l'installer (voir la page « Linux : accès à la carte » ci-dessous), ou glisser le .bin ci-dessous sur le lecteur STEAMI. Sinon, un autre programme ou onglet utilise la carte (Arduino IDE, Codespace…) : le fermer, puis réessayer.";
+export const TEXTE_ACCES_REFUSE = texteDe(dire('acces-refuse'));
 
 // Messages de la connexion partagée (carte.mjs), écrits pour les pages
 // Arduino. Exportés pour que le composant MicroPython les reformule
 // (traduireMessageCarte) : il n'a pas de .bin.
-export const MESSAGE_SANS_CARTE = 'Aucune carte connectée : cliquer sur « Essayer sur la carte ».';
-export const MESSAGE_FLASH_EN_COURS = 'Téléversement en cours : attendre la fin, puis réessayer.';
-export const MESSAGE_DEBRANCHEE =
-  'La carte a été débranchée : la rebrancher, puis cliquer sur « Essayer sur la carte ».';
-export const MESSAGE_DAPJS_INTROUVABLE =
-  'Impossible de charger la bibliothèque de téléversement : vérifier la connexion à Internet, puis réessayer.';
+export const MESSAGE_SANS_CARTE = texteDe(dire('sans-carte'));
+export const MESSAGE_FLASH_EN_COURS = texteDe(dire('flash-en-cours'));
+export const MESSAGE_DEBRANCHEE = texteDe(dire('debranchee'));
+export const MESSAGE_DAPJS_INTROUVABLE = texteDe(dire('dapjs-introuvable'));
 
-// Erreurs de Chrome (WebUSB et DAP.js) reconnues : leur raison et leur texte en
-// français ; null pour les autres.
+// Le dit d'une erreur de Chrome (WebUSB ou DAP.js) reconnue ; null pour les autres.
 function reconnaitre(err) {
   const nom = err?.name || '';
   const message = err?.message || String(err);
 
-  if (nom === 'NotFoundError' && /No device selected/i.test(message)) {
-    return { raison: 'aucun-choix', erreur: 'Aucune carte choisie.' };
-  }
-  if (nom === 'NotFoundError' && /disconnected/i.test(message)) {
-    return { raison: 'debranchee', erreur: 'La carte a été débranchée.' };
-  }
-  if (nom === 'SecurityError' && /permissions policy/i.test(message)) {
-    return {
-      raison: 'usb-interdit',
-      erreur:
-        "Le navigateur interdit l'USB dans cet aperçu : ouvrir la page dans un onglet du navigateur.",
-    };
-  }
-  if (nom === 'SecurityError') return { raison: 'acces-refuse', erreur: TEXTE_ACCES_REFUSE };
-  if (nom === 'NetworkError' && /claim interface/i.test(message)) {
-    return {
-      raison: 'deja-utilisee',
-      erreur:
-        'La carte est déjà utilisée par un autre onglet ou un autre programme : le fermer, puis réessayer.',
-    };
-  }
+  if (nom === 'NotFoundError' && /No device selected/i.test(message)) return dire('aucun-choix');
+  if (nom === 'NotFoundError' && /disconnected/i.test(message)) return dire('debranchee-usb');
+  if (nom === 'SecurityError' && /permissions policy/i.test(message)) return dire('usb-interdit');
+  if (nom === 'SecurityError') return dire('acces-refuse');
+  if (nom === 'NetworkError' && /claim interface/i.test(message)) return dire('deja-utilisee');
   if (
     /transfer error|controlTransfer(In|Out)|transfer(In|Out)|device unavailable|disconnected/i.test(
       message,
     )
   ) {
-    return {
-      raison: 'transfert',
-      erreur:
-        'La carte a été débranchée ou elle est utilisée par un autre onglet : la rebrancher, puis réessayer.',
-    };
+    return dire('transfert');
   }
   return null;
 }
 
 // Traduit les erreurs de Chrome (WebUSB et DAP.js) en français.
 export function messageErreur(err) {
-  return reconnaitre(err)?.erreur ?? (err?.message || String(err));
+  return texteDe(reconnaitre(err)) ?? (err?.message || String(err));
 }
 
 // Erreur dont le message est déjà en français et dit quoi faire : affichée telle quelle.
 // raison : son code (raisonErreur), pour agir selon la cause sans comparer le message.
+// dit : ce que dit le message (dits.mjs), null pour celui d'un hôte.
 export class ErreurLecteur extends Error {
-  constructor(message, raison = 'autre') {
+  constructor(message, raison = 'autre', dit = null) {
     super(message);
     this.name = 'ErreurLecteur';
     this.raison = raison;
+    this.dit = dit;
   }
 }
+
+// Une ErreurLecteur du paquet : son message est la phrase du dit.
+export const erreurPour = (dit, raison) => new ErreurLecteur(texteDe(dit), raison, dit);
 
 // Raison d'une erreur : un code stable, alors que le texte peut changer. La liste
 // est dans le README ; 'autre' pour une erreur sans code.
 export function raisonErreur(err) {
   if (err?.name === 'ErreurLecteur') return err.raison ?? 'autre';
-  return reconnaitre(err)?.raison ?? 'autre';
+  const code = reconnaitre(err)?.code ?? 'autre';
+  return code === 'debranchee-usb' ? 'debranchee' : code;
 }
 
-// Conseil ajouté aux erreurs de DAP.js. Avec une batterie branchée,
-// l'interface USB de la carte (son DAPLink) reste alimentée quand on débranche
-// le câble : seule, cette coupure ne la remet pas à zéro, et le dialogue
-// USB peut rester décalé (« Bad response for 8 -> 17 ») tant que l'interface
-// n'a pas redémarré.
-export const CONSEIL_REINITIALISATION =
-  "débrancher le câble USB et, s'il y en a une, la batterie, attendre quelques secondes, puis rebrancher et réessayer.";
-
-// Le DAPLink ne répond pas dans l'ordre (réponses orphelines en trop ou
-// réponse trop lente) : la connexion n'est pas tentée, elle échouerait sur
-// « Bad response for 8 -> 0 » (issue #88). Un nouvel essai suffit souvent.
-export const MESSAGE_DAPLINK_DECALE = `La connexion à la carte a échoué : son interface USB (DAPLink) ne répond pas dans l'ordre. Réessayer ; si l'erreur revient, ${CONSEIL_REINITIALISATION}`;
-
-export const ECHECS = Object.freeze({
-  connexion: 'La connexion à la carte a échoué',
-  televersement: 'Le téléversement a échoué',
-  console: 'La lecture de la console série a échoué',
-  ecriture: "L'envoi à la carte a échoué",
-  redemarrage: 'Le redémarrage de la carte a échoué',
-});
+export const MESSAGE_DAPLINK_DECALE = texteDe(dire('daplink-decale'));
 
 // Message à afficher pour une erreur survenue pendant une étape (connexion,
 // televersement, console, ecriture ou redemarrage). Ce que messageErreur ne traduit pas (erreurs de
@@ -118,18 +83,26 @@ export const ECHECS = Object.freeze({
 // faire, suivie du message d'origine.
 export function messageFrancais(err, etape = 'televersement') {
   if (err?.name === 'ErreurLecteur') return err.message;
-  const brut = err?.message || String(err);
-  const traduit = messageErreur(err);
-  if (traduit !== brut) return traduit;
-  const echec = ECHECS[etape] ?? ECHECS.televersement;
-  return `${echec} : ${CONSEIL_REINITIALISATION} (${brut})`;
+  return texteDe(ditDe(err, etape));
+}
+
+// Ce que dit ce message : null pour une ErreurLecteur d'un hôte, qui a écrit le sien.
+export function ditDe(err, etape = 'televersement') {
+  if (err?.name === 'ErreurLecteur') return err.dit ?? null;
+  const connue = reconnaitre(err);
+  if (connue) return connue;
+  return dire('echec', {
+    etape: Object.hasOwn(ECHECS, etape) ? etape : 'televersement',
+    brut: err?.message || String(err),
+  });
 }
 
 // Télécharge un .bin servi par le site. cache: 'no-cache' revalide auprès du
 // serveur : après un changement de version, on n'envoie pas un ancien .bin
 // gardé par le navigateur. quoi / introuvable : ce qui est téléchargé, pour
-// les messages d'erreur.
-export async function telechargerBin(href, recuperer, { quoi, introuvable }) {
+// les messages d'erreur. dits : { echec, introuvable(statut) }, ce qu'ils disent, s'ils
+// sont du paquet.
+export async function telechargerBin(href, recuperer, { quoi, introuvable, dits }) {
   let reponse;
   try {
     reponse = await recuperer(href, { cache: 'no-cache' });
@@ -138,11 +111,13 @@ export async function telechargerBin(href, recuperer, { quoi, introuvable }) {
     throw new ErreurLecteur(
       `Impossible de télécharger ${quoi} : vérifier la connexion à Internet, puis réessayer.`,
       'telechargement',
+      dits?.echec,
     );
   }
   throw new ErreurLecteur(
     `${introuvable} sur le site (erreur ${reponse.status}) : recharger la page, puis réessayer.`,
     'telechargement',
+    dits?.introuvable(reponse.status),
   );
 }
 
@@ -151,6 +126,10 @@ export function telechargerFirmware(href, recuperer = fetch) {
   return telechargerBin(href, recuperer, {
     quoi: 'MicroPython',
     introuvable: 'Firmware MicroPython introuvable',
+    dits: {
+      echec: dire('telechargement-micropython'),
+      introuvable: (statut) => dire('introuvable-micropython', { statut }),
+    },
   });
 }
 
@@ -264,7 +243,7 @@ export function pourcentage(progression) {
   return Math.min(100, Math.max(0, Math.floor(valeur * 100)));
 }
 
-export const TEXTE_PREPARATION = 'Préparation de la carte…';
+export const TEXTE_PREPARATION = texteDe(dire('preparation-carte'));
 
 // Ce qu'affiche la barre pendant un téléversement. DAP.js n'émet de
 // progression qu'une fois l'écriture commencée : avant (téléchargement du

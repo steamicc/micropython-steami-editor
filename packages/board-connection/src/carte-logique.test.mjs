@@ -13,6 +13,8 @@ import {
   activiteASignaler,
   telechargerBin,
   affichageProgression,
+  ditDe,
+  erreurPour,
   etatWebUSB,
   messageErreur,
   messageFrancais,
@@ -26,6 +28,7 @@ import {
   telechargerFirmware,
   voyantVisible,
 } from './carte-logique.mjs';
+import { dire, texteDe } from './dits.mjs';
 
 test('TamponLignes : ne renvoie que les lignes complètes', () => {
   const t = new TamponLignes();
@@ -374,4 +377,51 @@ test('telechargerBin : exportée, messages construits avec quoi et introuvable',
         'Programme introuvable sur le site (erreur 404) : recharger la page, puis réessayer.',
     },
   );
+});
+
+test('ditDe : ce que dit messageFrancais, pour chaque erreur', () => {
+  const erreurs = [
+    ['aucun-choix', { name: 'NotFoundError', message: 'No device selected.' }],
+    ['debranchee-usb', { name: 'NotFoundError', message: 'The device was disconnected.' }],
+    ['usb-interdit', { name: 'SecurityError', message: 'Blocked by permissions policy' }],
+    ['acces-refuse', { name: 'SecurityError', message: 'Access denied.' }],
+    ['deja-utilisee', { name: 'NetworkError', message: 'Unable to claim interface.' }],
+    ['transfert', { name: 'NetworkError', message: 'A transfer error has occurred.' }],
+    ['echec', new Error('Flash error')],
+    ['echec', 'texte brut'],
+    ['sans-carte', erreurPour(dire('sans-carte'), 'sans-carte')],
+  ];
+  for (const [code, err] of erreurs) {
+    for (const etape of [undefined, 'connexion', 'console', 'constructor']) {
+      const dit = ditDe(err, etape);
+      assert.equal(dit.code, code);
+      assert.equal(texteDe(dit), messageFrancais(err, etape), code);
+    }
+  }
+  assert.deepEqual(ditDe(new Error('Flash error'), 'console').donnees, {
+    etape: 'console',
+    brut: 'Flash error',
+  });
+  // Un hôte a écrit la sienne : on ne sait pas ce qu'elle dit.
+  assert.equal(ditDe(new ErreurLecteur('Index illisible.')), null);
+});
+
+test('erreurPour : la phrase, la raison et le dit', () => {
+  const dit = dire('flash-pleine');
+  const err = erreurPour(dit, 'flash-pleine');
+  assert.ok(err instanceof ErreurLecteur);
+  assert.deepEqual([err.message, err.raison, err.dit], [texteDe(dit), 'flash-pleine', dit]);
+  assert.equal(erreurPour(dit).raison, 'autre');
+});
+
+test('telechargerFirmware : ce que disent ses deux erreurs', async () => {
+  const code = (recuperer) =>
+    telechargerFirmware('/a.bin', recuperer).then(assert.fail, (err) => [err.dit, err.message]);
+  const [coupe, texte] = await code(async () => {
+    throw new Error('offline');
+  });
+  assert.deepEqual([coupe, texte], [dire('telechargement-micropython'), texteDe(coupe)]);
+  const [absent, autre] = await code(async () => ({ ok: false, status: 404 }));
+  assert.deepEqual(absent, dire('introuvable-micropython', { statut: 404 }));
+  assert.equal(autre, texteDe(absent));
 });

@@ -22,7 +22,6 @@
 // redémarre sur la bannière de MicroPython n'est jamais déclarée sans
 // MicroPython.
 import {
-  TEXTE_CARTE_OCCUPEE,
   decisionFirmware,
   decisionMiseAJour,
   diagnosticSansInvite,
@@ -30,18 +29,8 @@ import {
 } from './micropython-logique.mjs';
 import { installerDependances } from './dependances.mjs';
 import { ArretDemande, estBanniereMicroPython } from './repl.mjs';
-import {
-  ECHECS,
-  ErreurLecteur,
-  MESSAGE_DAPJS_INTROUVABLE,
-  MESSAGE_DEBRANCHEE,
-  MESSAGE_FLASH_EN_COURS,
-  MESSAGE_SANS_CARTE,
-  TEXTE_ACCES_REFUSE,
-  messageErreur,
-  messageFrancais,
-  raisonErreur,
-} from './carte-logique.mjs';
+import { ECHECS, ditDe, erreurPour, messageFrancais, raisonErreur } from './carte-logique.mjs';
+import { CODES_DITS, accorder, dire, pourMicropython, texteDe } from './dits.mjs';
 
 // Délais (ms) :
 // - demarrage : fenêtre pendant laquelle Ctrl-C est renvoyé à une carte qui
@@ -66,39 +55,28 @@ export const DELAIS_DEROULEMENT = Object.freeze({
 // Taille maximale de la sortie gardée dans la console (caractères).
 export const LIMITE_SORTIE = 100_000;
 
-export const TEXTE_RESET =
-  'La carte ne répond pas : appuyer sur le bouton Reset de la carte, puis réessayer.';
+export const TEXTE_RESET = texteDe(dire('reset'));
 
-export const TEXTE_APRES_INSTALLATION =
-  "MicroPython ne répond pas après l'installation : appuyer sur le bouton Reset de la carte, puis réessayer.";
+export const TEXTE_APRES_INSTALLATION = texteDe(dire('apres-installation'));
 
 export const TEXTE_AUTRE_CAUSE =
   "Si MicroPython est déjà installé, un autre outil (Thonny, mpremote) ou un programme en cours tient peut-être la carte : fermer l'outil, ou appuyer sur Reset, puis réessayer au lieu d'installer.";
 
-export const TEXTE_EPINGLAGE_ILLISIBLE =
-  'Impossible de lire la version de MicroPython attendue par la page : vérifier la connexion à Internet, puis recharger la page.';
+export const TEXTE_EPINGLAGE_ILLISIBLE = texteDe(dire('epinglage-illisible'));
 
-export const TEXTE_CARTE_PERDUE =
-  'La carte a été déconnectée : la rebrancher si besoin, puis cliquer de nouveau sur « Essayer sur la carte ».';
+export const TEXTE_CARTE_PERDUE = texteDe(dire('carte-perdue'));
 
-export const TEXTE_ACCES_REFUSE_MICROPYTHON =
-  'Accès à la carte refusé par le système. Sous Linux, il manque sans doute la règle udev de la carte (voir la page « Linux : accès à la carte » ci-dessous). Sinon, un autre onglet ou programme utilise la carte (un autre onglet, un Codespace…) : le fermer, puis réessayer. En attendant, Thonny ou mpremote peuvent lancer le programme.';
+export const TEXTE_ACCES_REFUSE_MICROPYTHON = texteDe(pourMicropython(dire('acces-refuse')));
 
-// Messages de la connexion partagée (carte.mjs) écrits pour les pages
-// Arduino, qui renvoient à « Connecter la carte », au .bin ou au
-// téléversement : leur version pour le bouton MicroPython. Les pages
-// Arduino gardent les leurs.
-const MESSAGES_MICROPYTHON = new Map([
-  [MESSAGE_SANS_CARTE, TEXTE_CARTE_PERDUE],
-  [MESSAGE_DEBRANCHEE, TEXTE_CARTE_PERDUE],
-  [messageErreur({ name: 'NotFoundError', message: 'disconnected' }), TEXTE_CARTE_PERDUE],
-  [TEXTE_ACCES_REFUSE, TEXTE_ACCES_REFUSE_MICROPYTHON],
-  [MESSAGE_FLASH_EN_COURS, 'Installation en cours : attendre la fin, puis réessayer.'],
-  [
-    MESSAGE_DAPJS_INTROUVABLE,
-    'Impossible de charger la bibliothèque USB : vérifier la connexion à Internet, puis réessayer.',
-  ],
-]);
+// Phrases de la connexion partagée (carte.mjs) écrites pour les pages Arduino : leur
+// version pour le bouton MicroPython (pourMicropython).
+const MESSAGES_MICROPYTHON = new Map(
+  CODES_DITS.filter((code) => code !== 'echec')
+    .map((code) => dire(code))
+    .map((dit) => [dit, pourMicropython(dit)])
+    .filter(([dit, autre]) => autre !== dit)
+    .map(([dit, autre]) => [texteDe(dit), texteDe(autre)]),
+);
 
 // Message de la connexion partagée, tel qu'affiché sous un bloc MicroPython.
 export function traduireMessageCarte(texte) {
@@ -111,47 +89,42 @@ export function traduireMessageCarte(texte) {
   return texte;
 }
 
+// La console ne suit plus un programme : dit par le paquet, ou par un hôte avec sa phrase.
+const estDeconnectee = ({ message, messageDit }) =>
+  messageDit?.code === 'deconnectee' || message === TEXTE_DECONNECTEE;
+
 // Erreur de la connexion partagée à afficher sous le bloc id : sous le bloc
 // MicroPython actif, sinon sous le dernier bloc cliqué ; jamais en double
 // d'une erreur de l'essai, ni de l'avis « Carte déconnectée » (un seul
 // message quand la carte part pendant un programme).
-export function erreurCarteAffichee(etatCarte, etatSession, id) {
+function erreurCarteVisible(etatCarte, etatSession, id) {
   const bloc = etatSession.actif ?? etatCarte.dernierClic;
-  if (bloc !== id) return null;
-  if (etatSession.actif === id) {
-    if (etatSession.erreur || etatSession.message === TEXTE_DECONNECTEE) return null;
-  }
+  if (bloc !== id) return false;
+  return !(etatSession.actif === id && (etatSession.erreur || estDeconnectee(etatSession)));
+}
+
+export function erreurCarteAffichee(etatCarte, etatSession, id) {
+  if (!erreurCarteVisible(etatCarte, etatSession, id)) return null;
   return traduireMessageCarte(etatCarte.erreur ?? null);
 }
 
-export const TEXTE_CARTE_PRISE =
-  "Essai interrompu : une autre action de la page utilise la carte. Attendre qu'elle se termine, puis cliquer de nouveau sur « Essayer sur la carte ».";
+// Ce qu'elle dit : null quand elle n'est pas affichée.
+export function ditDeLaCarte(etatCarte, etatSession, id) {
+  if (!erreurCarteVisible(etatCarte, etatSession, id)) return null;
+  return pourMicropython(etatCarte.erreurDite ?? null);
+}
 
-export const TEXTE_DAPLINK_REPORTE =
-  'Mise à jour du DAPLink reportée : cliquer de nouveau sur « Essayer sur la carte » pour lancer le programme.';
+export const TEXTE_CARTE_PRISE = texteDe(dire('carte-prise'));
 
-export const TEXTE_DECONNECTEE =
-  'Carte déconnectée : la console ne suit plus le programme, qui ne continue que si la carte a une batterie. Cliquer sur « Essayer sur la carte » pour le relancer.';
+export const TEXTE_DAPLINK_REPORTE = texteDe(dire('daplink-reporte'));
+
+export const TEXTE_DECONNECTEE = texteDe(dire('deconnectee'));
 
 // Étape affichée par la session :
 // - 'repos' : rien n'a été lancé ; 'fini' : le dernier essai est terminé ;
 // - 'dependances', 'fichiers', 'programme' : le programme est lancé (Arrêter,
 //   ou un autre bloc, l'arrête) ;
 // - les autres : préparation en cours, les boutons « Essayer » sont grisés.
-const TEXTES_ETAPES = Object.freeze({
-  preparation: 'Préparation…',
-  connexion: 'Connexion à la carte…',
-  arret: 'Arrêt du programme en cours…',
-  verification: 'Vérification de la carte…',
-  sondage: 'Recherche de MicroPython sur la carte…',
-  diagnostic: 'La carte ne répond pas : redémarrage de la carte…',
-  installation:
-    "Installation de MicroPython (moins d'une minute) : ne pas débrancher la carte ni fermer la page…",
-  redemarrage: 'Redémarrage de la carte…',
-  dependances: 'Installation des bibliothèques…',
-  fichiers: 'Envoi des fichiers annexes…',
-  programme: 'Programme en cours.',
-});
 
 // Étapes pendant lesquelles un programme (ou ses bibliothèques, ou ses
 // fichiers) occupe le REPL.
@@ -174,12 +147,28 @@ export function peutArreter(etat) {
 
 // Texte d'état sous le bloc actif (région aria-live), null s'il n'y en a pas.
 export function messageSession(etat) {
-  const installees =
-    etat.etape === 'dependances' && etat.bibliotheques?.length
-      ? `Installation de ${etat.bibliotheques.join(', ')}…`
-      : null;
-  return etat.message ?? installees ?? TEXTES_ETAPES[etat.etape] ?? null;
+  return etat.message ?? texteDe(ditDeSession(etat));
 }
+
+// Ce que dit ce texte : null sans texte, ou pour celui d'un hôte.
+export function ditDeSession(etat) {
+  if (etat.message !== null && etat.message !== undefined) return etat.messageDit ?? null;
+  const code = `etape-${etat.etape}`;
+  if (!CODES_DITS.includes(code)) return null;
+  return etat.etape === 'dependances'
+    ? dire(code, { bibliotheques: etat.bibliotheques ?? [] })
+    : dire(code);
+}
+
+// Une phrase du paquet dans l'état, avec ce qu'elle dit.
+const poserMessage = (dit) => ({ message: texteDe(dit), messageDit: dit });
+const poserErreur = (dit) => ({ erreur: texteDe(dit), erreurDite: dit });
+
+// L'erreur d'une commande de la carte, qui peut être celle d'un hôte.
+const poserErreurDe = (err) => ({
+  erreur: traduireMessageCarte(messageFrancais(err, 'ecriture')),
+  erreurDite: pourMicropython(ditDe(err, 'ecriture')),
+});
 
 // Pastille d'état du bloc id (clés de LIBELLES_STATUT d'EssayerExemple).
 export function statutPastille(etatCarte, etatSession, id) {
@@ -236,10 +225,10 @@ export async function chargerEpingles(urls, recuperer = fetch) {
   try {
     version = (await lireJson(urls.micropython, recuperer))?.version;
   } catch {
-    throw new ErreurLecteur(TEXTE_EPINGLAGE_ILLISIBLE, 'epinglage-illisible');
+    throw erreurPour(dire('epinglage-illisible'), 'epinglage-illisible');
   }
   if (typeof version !== 'string' || !/^v\d+\.\d+\.\d+$/.test(version)) {
-    throw new ErreurLecteur(TEXTE_EPINGLAGE_ILLISIBLE, 'epinglage-illisible');
+    throw erreurPour(dire('epinglage-illisible'), 'epinglage-illisible');
   }
   let daplink = null;
   try {
@@ -253,6 +242,9 @@ export async function chargerEpingles(urls, recuperer = fetch) {
 const planifierImage = (fn) =>
   (typeof requestAnimationFrame === 'function' ? requestAnimationFrame : setTimeout)(fn);
 
+// Les phrases de l'état, et ce qu'elles disent.
+const PHRASES_DITES = { message: 'messageDit', erreur: 'erreurDite' };
+
 export const SESSION_INITIALE = Object.freeze({
   // Bloc dont la console, les encarts et les messages sont affichés.
   actif: null,
@@ -264,6 +256,9 @@ export const SESSION_INITIALE = Object.freeze({
   traceback: null,
   message: null,
   erreur: null,
+  // Ce qu'ils disent (dits.mjs), null pour une phrase de l'hôte.
+  messageDit: null,
+  erreurDite: null,
   // Noms des bibliothèques installées à l'étape 'dependances'.
   bibliotheques: [],
   // Elles se téléchargent : rien n'est envoyé à la carte, qu'une autre action
@@ -302,8 +297,9 @@ export function creerSession({ planifier = planifierImage, limiteSortie = LIMITE
   let sortiePlanifiee = false;
   const abonnes = new Set();
 
+  // Seul endroit où l'état change : un dit n'y survit pas à sa phrase.
   function poser(partie) {
-    etat = { ...etat, ...partie };
+    etat = { ...etat, ...accorder(partie, PHRASES_DITES) };
     for (const fn of [...abonnes]) fn(etat);
   }
 
@@ -386,7 +382,7 @@ export function creerSession({ planifier = planifierImage, limiteSortie = LIMITE
       poser({
         daplink: null,
         daplinkReporte: true,
-        message: etat.daplink ? TEXTE_DAPLINK_REPORTE : etat.message,
+        ...(etat.daplink && poserMessage(dire('daplink-reporte'))),
       });
     },
     // Arrêter : l'essai en cours ne doit plus rien envoyer à la carte, même
@@ -423,10 +419,10 @@ export function signalerDeconnexion(session) {
   const oubli = { programmeLance: true, installationReportee: false, v1ab: null };
   session.oublierRepl();
   if (EN_MARCHE.has(session.etat.etape) || session.etat.etape === 'arret') {
-    session.terminer({ etape: 'fini', message: TEXTE_DECONNECTEE, ...oubli });
+    session.terminer({ etape: 'fini', ...poserMessage(dire('deconnectee')), ...oubli });
   } else if (session.etat.etape === 'question') {
     // Question (DAPLink, installation) sur une carte partie : sans objet.
-    session.terminer({ etape: 'fini', erreur: TEXTE_CARTE_PERDUE, ...oubli });
+    session.terminer({ etape: 'fini', ...poserErreur(dire('carte-perdue')), ...oubli });
   } else {
     session.retenir(oubli);
   }
@@ -442,7 +438,7 @@ export function signalerDeconnexion(session) {
 export function abandonnerBloc(session, id) {
   const etat = session.etat;
   if (etat.actif === id && estOccupee(etat)) {
-    session.terminer({ etape: 'fini', message: 'Essai annulé.' });
+    session.terminer({ etape: 'fini', ...poserMessage(dire('essai-annule')) });
   } else if (etat.encart?.donnees.id === id) {
     session.repondre('non');
   }
@@ -586,7 +582,7 @@ async function remettreAZero(repl, session, changer) {
   changer({ etape: 'arret' });
   const ok = await repl.arreter();
   if (ok) session.retenir({ programmeLance: false });
-  else changer({ etape: 'fini', erreur: TEXTE_RESET });
+  else changer({ etape: 'fini', ...poserErreur(dire('reset')) });
   return ok;
 }
 
@@ -599,11 +595,11 @@ export function finirProgramme({ erreur, arrete }, changer) {
     changer({
       etape: 'fini',
       traceback: erreur,
-      message: "Le programme s'est arrêté sur une erreur : lire le message dans la console.",
+      ...poserMessage(dire('programme-erreur')),
     });
     return { fin: 'erreur-python' };
   }
-  changer({ etape: 'fini', message: 'Programme terminé.' });
+  changer({ etape: 'fini', ...poserMessage(dire('programme-termine')) });
   return { fin: 'lance' };
 }
 
@@ -681,7 +677,7 @@ export async function travaillerSurCarte(
   // Avant d'agir sur la carte après une attente : est-elle toujours là ?
   const carteDisparue = () => {
     if (carte.etat.connectee) return false;
-    changer({ etape: 'fini', erreur: TEXTE_CARTE_PERDUE });
+    changer({ etape: 'fini', ...poserErreur(dire('carte-perdue')) });
     return true;
   };
   // Une autre action (vérification de la pile radio, téléversement) a pris la
@@ -693,7 +689,7 @@ export async function travaillerSurCarte(
     return !prise;
   };
   const finirPrise = () => {
-    changer({ etape: 'fini', erreur: TEXTE_CARTE_PRISE });
+    changer({ etape: 'fini', ...poserErreur(dire('carte-prise')) });
     return { fin: 'prise' };
   };
   // Bannière de démarrage guettée depuis une nouvelle connexion.
@@ -753,7 +749,7 @@ export async function travaillerSurCarte(
           changer({
             etape: 'fini',
             daplink: { release },
-            message: 'Suivre les étapes ci-dessous pour mettre à jour le DAPLink.',
+            ...poserMessage(dire('daplink-etapes')),
           });
           return { fin: 'daplink' };
         }
@@ -780,11 +776,11 @@ export async function travaillerSurCarte(
     guetConnexion = null;
     if (decision === 'abandonne' || remplace()) return { fin: 'abandonne' };
     if (decision === 'perdue' || !carte.etat.connectee) {
-      changer({ etape: 'fini', erreur: TEXTE_CARTE_PERDUE });
+      changer({ etape: 'fini', ...poserErreur(dire('carte-perdue')) });
       return { fin: 'deconnectee' };
     }
     if (decision === 'occupee') {
-      changer({ etape: 'fini', erreur: TEXTE_CARTE_OCCUPEE });
+      changer({ etape: 'fini', ...poserErreur(dire('carte-occupee')) });
       return { fin: 'occupee' };
     }
 
@@ -849,7 +845,7 @@ export async function travaillerSurCarte(
           ? decisionFirmware({ micropython: true, version }, epinglee)
           : 'absent';
         if (apres === 'absent' || apres === 'ancien') {
-          changer({ etape: 'fini', erreur: TEXTE_APRES_INSTALLATION });
+          changer({ etape: 'fini', ...poserErreur(dire('apres-installation')) });
           return { fin: 'installation' };
         }
       }
@@ -925,7 +921,7 @@ export async function travaillerSurCarte(
     // Erreur due à l'arrêt (KeyboardInterrupt d'une commande) : Arrêter ou
     // l'autre bloc affichent la suite, pas de message d'erreur.
     if (stoppe()) return { fin: 'arrete' };
-    changer({ etape: 'fini', erreur: traduireMessageCarte(messageFrancais(err, 'ecriture')) });
+    changer({ etape: 'fini', ...poserErreurDe(err) });
     return { fin: 'erreur', raison: raisonErreur(err) };
   } finally {
     guetConnexion?.fermer();
@@ -991,7 +987,7 @@ export async function arreter({ session }) {
   // Téléchargement des bibliothèques : la carte n'a rien reçu, et une autre
   // action l'a peut-être prise.
   if (session.etat.telechargement) {
-    changer({ etape: 'fini', message: 'Programme arrêté.', erreur: null });
+    changer({ etape: 'fini', ...poserMessage(dire('programme-arrete')), erreur: null });
     return true;
   }
   changer({ etape: 'arret', message: null });
@@ -999,14 +995,14 @@ export async function arreter({ session }) {
   try {
     ok = await repl.arreter();
   } catch (err) {
-    changer({ etape: 'fini', erreur: traduireMessageCarte(messageFrancais(err, 'ecriture')) });
+    changer({ etape: 'fini', ...poserErreurDe(err) });
     return false;
   }
   if (ok) {
     session.retenir({ programmeLance: false });
-    changer({ etape: 'fini', message: 'Programme arrêté.', erreur: null });
+    changer({ etape: 'fini', ...poserMessage(dire('programme-arrete')), erreur: null });
   } else {
-    changer({ etape: 'fini', erreur: TEXTE_RESET });
+    changer({ etape: 'fini', ...poserErreur(dire('reset')) });
   }
   return ok;
 }
