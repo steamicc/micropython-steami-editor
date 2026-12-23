@@ -163,7 +163,7 @@ for (const [action, annule, interrompu] of [
   [TEXTES.envoyer, TEXTES.envoiAnnule, TEXTES.envoiAnnuleProjet],
 ]) {
   test(`${action}: Arrêter during the install, then it completes`, async ({ page }) => {
-    await ouvrir(page, { dureeEcriture: 300 });
+    await ouvrir(page, { dureeEcriture: 60 });
     await code(page).fill(PROGRAMME);
     await bouton(page, action).click();
     await expect(messages(page)).toContainText(INSTALLATION);
@@ -318,6 +318,7 @@ test('a Jacdac example: tried from its preview, then from the project opened', a
   await bouton(page, TEXTES.essayer).click();
   await expect(messages(page)).toContainText(INSTALLATION);
   await expect(apercu).not.toContainText(TEXTES.exempleEnCours.avant.carte);
+  await attendreInstallation(page);
   await expect.poll(async () => (await journal(page)).codes.length).toBe(1);
   expect(await installes(page)).toEqual(jacdac);
   await expect(page.locator('.console-erreur')).toHaveCount(0);
