@@ -3,8 +3,9 @@
 // nothing gives, in orange. Loaded apart, after the editor (client.mjs).
 //
 // verification({ verifier, ecouterPret, surFaute }) -> the extension of a .py file, which also
-//   needs projetOuvert. verifier, ecouterPret: those of controle.mjs; surFaute(faute | null, nouvelle): at each change of the mistake shown,
-//   also when it only follows the text; nouvelle: it is another one than before.
+//   needs projetOuvert. verifier, ecouterPret: those of controle.mjs; surFaute(faute | null,
+//   nouvelle): at each change of the mistake shown, also when it only follows the text; nouvelle:
+//   it is another one than before.
 // projetOuvert: a facet, { nom, fichiers }: the file shown, and those of its project, [{ nom,
 //   contenu }].
 // allerALaFaute(view): the cursor on its line, with its message.

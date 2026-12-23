@@ -8,6 +8,7 @@ import { completerApi } from '../reference/micropython.mjs';
 import { membres } from '../reference/modele.mjs';
 import { ouvrirBanc } from '../verification/banc.mjs';
 import { messageDe } from '../verification/message.mjs';
+import { traduire } from '../verification/traduire.mjs';
 import { creerNomsInconnus } from './nomsInconnus.mjs';
 
 const petite = fausseApi();
@@ -38,7 +39,10 @@ async function lire(texte, autres = {}, ouvert = 'main.py') {
     contenu,
   }));
   const demande = { nom: ouvert, contenu: texte, fichiers };
-  return duProgramme(await banc.analyser(demande), demande);
+  const constats = await banc.analyser(demande);
+  // None of these programs is badly written.
+  assert.equal(traduire(texte, constats), null);
+  return duProgramme(constats, demande);
 }
 const message = ({ nom, ...reste }) => messageDe({ cause: 'nomInconnu', detail: nom, ...reste });
 

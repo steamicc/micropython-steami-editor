@@ -51,7 +51,8 @@ function banc(noms = NOMS) {
 const tour = () => new Promise(setImmediate);
 
 test('a mistake: what the checker found goes to MicroPython, and the names are not told', async () => {
-  const { controle, chercheur, moteur } = banc();
+  let demandes = 0;
+  const { controle, chercheur, moteur } = banc({ duProgramme: () => ((demandes += 1), [PRITN]) });
   const texte = 'print(1\n';
   const reponse = controle.verifier({ ...demande(texte), curseur: 3 });
   assert.equal(chercheur[0].recu.contenu, texte);
@@ -62,6 +63,7 @@ test('a mistake: what the checker found goes to MicroPython, and the names are n
   assert.deepEqual([lu, curseur, candidate.cause, candidate.de], [texte, 3, 'ouvert', 5]);
   moteur[0].repondre({ faute: FAUTE, enCours: true });
   assert.deepEqual(await reponse, { faute: FAUTE, enCours: true, noms: [] });
+  assert.equal(demandes, 0);
 });
 
 test('a correct program: its unknown names, with their advice', async () => {
@@ -87,6 +89,14 @@ async function verifier({ controle, chercheur, moteur }) {
   moteur.at(-1).repondre({ faute: null, enCours: false });
   return reponse;
 }
+
+test('the names load with the first check, before one is needed', async () => {
+  const { controle, chargements } = banc(null);
+  assert.equal(chargements.length, 0);
+  controle.verifier(demande('x = 1\n'));
+  controle.verifier(demande('x = 2\n'));
+  assert.equal(chargements.length, 1);
+});
 
 test('the names are not there yet: no wait, and those who listen check again once', async () => {
   const essai = banc(null);

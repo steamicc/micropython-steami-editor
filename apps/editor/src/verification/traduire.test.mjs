@@ -8,8 +8,8 @@ import { traduire } from './traduire.mjs';
 
 const banc = ouvrirBanc();
 after(() => banc.arreter());
-const lire = async (texte) =>
-  traduire(texte, await banc.analyser({ nom: 'main.py', contenu: texte, fichiers: [] }));
+const trouver = (texte) => banc.analyser({ nom: 'main.py', contenu: texte, fichiers: [] });
+const lire = async (texte) => traduire(texte, await trouver(texte));
 
 for (const [marque, cause, detail] of CAS) {
   test(`${cause}: ${JSON.stringify(marque)}`, async () => {
@@ -43,7 +43,7 @@ while True:
     f("b")
     break
 `;
-  assert.equal(await lire(texte), null);
+  assert.deepEqual(await trouver(texte), []);
   const jamais = ['fermeEnTrop', 'egal', 'blocVide', 'tropDecale', 'orphelin'];
   for (let n = 0; n < texte.length; n += 1) {
     const debut = texte.slice(0, n);
