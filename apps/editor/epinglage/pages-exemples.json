@@ -456,8 +456,8 @@
     "site": "wiki STeaMi"
   },
   "carte/drivers-partages": {
-    "url": "https://wiki.steami.cc/docs/software/micropython/explorer/avance/carte/toutes-les-cartes#aller-plus-loin--les-drivers-partagés",
-    "page": "Aller plus loin : les pilotes partagés",
+    "url": "https://wiki.steami.cc/docs/software/micropython/explorer/avance/carte/pilotes-partages",
+    "page": "Les pilotes partagés",
     "site": "wiki STeaMi"
   },
   "carte/forcer-release": {
@@ -481,8 +481,8 @@
     "site": "wiki STeaMi"
   },
   "carte/version": {
-    "url": "https://wiki.steami.cc/docs/software/micropython/explorer/avance/carte/toutes-les-cartes",
-    "page": "Un programme pour toutes les cartes",
+    "url": "https://wiki.steami.cc/docs/software/micropython/explorer/avance/carte/toutes-les-cartes#savoir-sur-quelle-carte-on-est",
+    "page": "Savoir sur quelle carte on est",
     "site": "wiki STeaMi"
   },
   "communication/ble-telephone": {
