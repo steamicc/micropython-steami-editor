@@ -1,12 +1,16 @@
 // The unknown names of a program, those that nothing gives, and what to write instead: all that
 // decides it is behind this module. Pure.
 //
-// creerNomsInconnus(lue) -> { duProgramme }. lue: api.json as it was read, that apiValide() takes.
+// creerNomsInconnus(lue) -> { duProgramme, deLErreur }. lue: api.json as it was read, that apiValide() takes.
 // duProgramme(constats, { nom, contenu, fichiers }, { max }) -> [{ nom, de, a, aide, proposition,
 //   objet }], in the order of the text, at most max: what the checker finds (constats.mjs, with
 //   existe, see moteurDeVerification.mjs) and that is surely wrong. When in doubt, a name is known:
 //   a correct program is never reported. nom, contenu: the file; fichiers: [{ nom, contenu }],
 //   those of its project.
+// deLErreur({ type, nom, ligne }, { fichier, fichiers }) -> { nom, de, a, ligne, aide,
+//   proposition, objet }, or null when there is nothing to write instead: the name of an error of
+//   the program, on this line of the file fichier. It has just failed there: no doubt is left, and
+//   more is said than by duProgramme.
 // aide: what to do about the name, see conseilDuNom.mjs and conseilDuMembre.mjs; proposition: what
 //   to write, or null; objet: what is before the dot, or the module of the import, or null.
 import { apiDuProjet } from '../reference/fichiers.mjs';
@@ -17,8 +21,17 @@ import { horsDesCommentaires } from '../verification/lecture.mjs';
 import { autresFichiers } from './conseilDuMembre.mjs';
 import { conseilDuNom } from './conseilDuNom.mjs';
 import { nomsPermis } from './permis.mjs';
+import { placeDuNom } from './place.mjs';
 
 export { apiValide } from '../reference/modele.mjs';
+
+// The errors that an unknown name gives. steami also raises an AttributeError for a name that it
+// does not have, in an import: placeDuNom() sees it.
+const GENRES = new Map([
+  ['NameError', 'nom'],
+  ['AttributeError', 'membre'],
+  ['ImportError', 'import'],
+]);
 
 // The names that the checker does not know, and that the program may not explain.
 function nomsAConfirmer(constats, nom, contenu) {
@@ -50,5 +63,18 @@ export function creerNomsInconnus(lue) {
     return surs;
   }
 
-  return { duProgramme };
+  function deLErreur({ type, nom, ligne }, { fichier, fichiers }) {
+    const ouvert = fichiers.find((f) => f.nom === fichier);
+    if (!ouvert || !nom || !GENRES.has(type)) return null;
+    const analyse = analyserTexte(ouvert.contenu);
+    const place = placeDuNom(analyse, nom, GENRES.get(type), ligne);
+    if (!place) return null;
+    const duProjet = apiDuProjet(api, fichiers, fichier);
+    const conseil = conseilDuNom(analyse, duProjet, place, { sure: true });
+    // A name of a computer only: to know it is enough.
+    if (!conseil?.proposition && conseil?.aide !== 'absent') return null;
+    return { nom, de: place.de, a: place.a, ligne, objet: null, ...conseil };
+  }
+
+  return { duProgramme, deLErreur };
 }

@@ -18,9 +18,3 @@ export const chargeurNoms = creerChargeurNoms({
   lireApi,
   importer: () => import('../nomsInconnus/nomsInconnus.mjs'),
 });
-
-// See nomDuProgramme() of conseilDuNom.mjs; null when something cannot be loaded.
-export const chercherNomDuProgramme = (demande) =>
-  Promise.all([import('../nomsInconnus/conseilDuNom.mjs'), lireApi()])
-    .then(([{ nomDuProgramme }, lue]) => nomDuProgramme(lue, demande))
-    .catch(() => null);

@@ -3,7 +3,7 @@ import test from 'node:test';
 import { fausseApi } from '../reference/fausseApi.mjs';
 import { creerNomsInconnus } from './nomsInconnus.mjs';
 
-const { duProgramme } = creerNomsInconnus(fausseApi());
+const { duProgramme, deLErreur } = creerNomsInconnus(fausseApi());
 
 const LED = 'from steami import Led\nl = Led()\n';
 const constat = (texte, sorte, nom, existe = false) => {
@@ -65,4 +65,92 @@ test('duProgramme: the files of the project are read only when a name has to be 
   const texte = 'pritn(1)\n';
   assert.equal(duProgramme([constat(texte, 'nom', 'pritn')], demande(texte)).length, 1);
   assert.ok(lus > 0);
+});
+
+// The name of an error of the program main.py.
+const chercherDans =
+  (noms, contenu, autres = []) =>
+  (type, nom, ligne) =>
+    noms.deLErreur(
+      { type, nom, ligne },
+      { fichier: 'main.py', fichiers: [{ nom: 'main.py', contenu }, ...autres] },
+    );
+
+test('deLErreur: a name alone, on its line, with the files of the project', () => {
+  const contenu = 'x = 1\npritn(x)\npritn(2)\nmesurer()\nascii(3)\nbidule()\n';
+  const autres = [{ nom: 'capteurs.py', contenu: 'def mesurer():\n    return 1\n' }];
+  const chercher = chercherDans({ deLErreur }, contenu, autres);
+  const de = contenu.lastIndexOf('pritn');
+  assert.deepEqual(chercher('NameError', 'pritn', 3), {
+    ...{ nom: 'pritn', de, a: de + 5, ligne: 3 },
+    ...{ aide: 'proche', proposition: 'print', objet: null },
+  });
+  assert.equal(chercher('NameError', 'mesurer', 4).proposition, 'from capteurs import mesurer');
+  const { aide, proposition } = chercher('NameError', 'ascii', 5);
+  assert.deepEqual([aide, proposition], ['absent', null]);
+  // It is not on this line, or not in the program, or the file is not there.
+  assert.equal(chercher('NameError', 'pritn', 1), null);
+  assert.equal(chercher('NameError', 'y', 1), null);
+  assert.equal(
+    deLErreur({ type: 'NameError', nom: 'x', ligne: 1 }, { fichier: 'b.py', fichiers: autres }),
+    null,
+  );
+  // Nothing to write instead: nobody knows it, or it is read before it is created.
+  assert.equal(chercher('NameError', 'bidule', 6), null);
+  assert.equal(chercher('NameError', 'x', 2), null);
+});
+
+test('deLErreur: after a dot, and in an import', () => {
+  const contenu =
+    'from steami import Led, Ledd\nled = Led()\nled.onn(1)\nprint(led.offf, led.offf)\nled.on\n';
+  const chercher = chercherDans({ deLErreur }, contenu);
+  const onn = chercher('AttributeError', 'onn', 3);
+  assert.deepEqual([onn.aide, onn.objet, onn.proposition], ['membre', 'led', 'on']);
+  assert.equal(contenu.slice(onn.de, onn.a), 'onn');
+  // Twice on the line: nobody knows which one.
+  assert.equal(chercher('AttributeError', 'offf', 4), null);
+  // It is there: the object is not what one thinks, but no other name is better.
+  assert.equal(chercher('AttributeError', 'on', 5), null);
+  // steami raises an AttributeError for a name that it does not have.
+  for (const type of ['ImportError', 'AttributeError']) {
+    const ledd = chercher(type, 'Ledd', 1);
+    assert.deepEqual([ledd.aide, ledd.objet, ledd.proposition], ['importe', 'steami', 'Led']);
+  }
+});
+
+test('deLErreur: the kind of the name is the one of the error', () => {
+  const chercher = chercherDans({ deLErreur }, `${LED}l.onn(pritn)\n`);
+  assert.equal(chercher('NameError', 'onn', 3), null);
+  assert.equal(chercher('AttributeError', 'pritn', 3), null);
+  for (const type of ['ValueError', 'toString', undefined])
+    assert.equal(chercher(type, 'pritn', 3), null);
+  assert.equal(chercher('NameError', undefined, 3), null);
+});
+
+test('deLErreur: sure, where duProgramme is not', () => {
+  // The name is written in a text: it may exist.
+  const texte = `${LED}t = 'onn'\nl.onn()\n`;
+  const de = texte.lastIndexOf('onn');
+  assert.deepEqual(demander(texte, [{ ...constat(texte, 'membre', 'onn'), de, a: de + 3 }]), []);
+  assert.equal(chercherDans({ deLErreur }, texte)('AttributeError', 'onn', 4).proposition, 'on');
+});
+
+test('deLErreur: the drivers, of which some names may be missing', () => {
+  const pilote = {
+    source: 'lib',
+    classes: {
+      BME280: { init: [], methodes: { temperature: [] }, proprietes: [], constantes: [] },
+    },
+    instances: {},
+    fonctions: {},
+    constantes: [],
+  };
+  const lue = fausseApi();
+  lue.modules.bme280 = pilote;
+  const chercher = chercherDans(
+    creerNomsInconnus(lue),
+    'from bme280 import BME280\nc = BME280(1)\nc.temperatur()\nfrom bme280 import BME28\n',
+  );
+  assert.equal(chercher('AttributeError', 'temperatur', 3).proposition, 'temperature');
+  assert.equal(chercher('ImportError', 'BME28', 4).proposition, 'BME280');
 });

@@ -8,15 +8,10 @@
 //   import; 'proche': a name of the program, or of Python, one letter away; 'soi': the first
 //   line of a method without its self; 'absent': only on a computer, with the name to
 //   write instead, or null; null, null: nobody knows.
-// nomDuProgramme(lue, { fichiers, fichier, nom, genre, ligne }) -> the mistake to show for the
-//   name of an error on this line (NameError, AttributeError, ImportError), or null. lue: api.json as it was read; fichiers: those of the
-//   project.
 import { conseilDeLImport, conseilDuMembre } from './conseilDuMembre.mjs';
-import { apiDuProjet } from '../reference/fichiers.mjs';
-import { completerApi } from '../reference/micropython.mjs';
-import { apiValide, importables, membres } from '../reference/modele.mjs';
+import { importables, membres } from '../reference/modele.mjs';
 import { NOMS_DE_PYTHON, aLaPlaceDe, moduleExiste } from '../reference/nomsDeLaCarte.mjs';
-import { analyserTexte, resultatDe } from '../reference/portee.mjs';
+import { resultatDe } from '../reference/portee.mjs';
 import { aLesMemesLettres, aUneLettre, seul } from '../reference/voisins.mjs';
 
 const VALEURS = ['True', 'False', 'None'];
@@ -186,35 +181,3 @@ function conseilDUnNomSeul(analyse, api, { nom, de }) {
 const PAR_GENRE = { nom: conseilDUnNomSeul, membre: conseilDuMembre, import: conseilDeLImport };
 export const conseilDuNom = (analyse, api, trouve, options) =>
   PAR_GENRE[trouve.genre ?? 'nom'](analyse, api, trouve, options);
-
-// Where the name is on this line, { nom, genre, de, a }; null when it is there twice.
-function placeDuNom(analyse, nom, genre, ligne) {
-  const places = [];
-  analyse.arbre.iterate({
-    enter({ name, node }) {
-      if (!/^(VariableName|PropertyName)$/.test(name) || analyse.lire(node) !== nom) return;
-      if (analyse.texte.slice(0, node.from).split('\n').length !== ligne) return;
-      const dansUnImport = node.parent.name === 'ImportStatement';
-      // steami raises an AttributeError for from steami import Ledd.
-      if (genre !== 'nom' && dansUnImport) places.push([node, 'import']);
-      else if ((name === 'PropertyName') === (genre === 'membre')) places.push([node, genre]);
-    },
-  });
-  // Of a name alone, the first one is as good.
-  if (places.length === 0 || (genre !== 'nom' && places.length > 1)) return null;
-  const [[node, trouve]] = places;
-  return { nom, genre: trouve, de: analyse.depuis(node.from), a: analyse.depuis(node.to) };
-}
-
-export function nomDuProgramme(lue, { fichiers, fichier, nom, genre = 'nom', ligne }) {
-  const ouvert = fichiers.find((f) => f.nom === fichier);
-  if (!ouvert || !apiValide(lue)) return null;
-  const analyse = analyserTexte(ouvert.contenu);
-  const place = placeDuNom(analyse, nom, genre, ligne);
-  if (!place) return null;
-  const api = apiDuProjet(completerApi(lue), fichiers, fichier);
-  const { de, a } = place;
-  const aide = conseilDuNom(analyse, api, place, { sure: true });
-  if (!aide) return null;
-  return { cause: 'nomInconnu', detail: nom, ...aide, de, a, ligne, ligneMoteur: null };
-}
