@@ -8,7 +8,7 @@ import { usePhoto } from './usePhoto.js';
 // In pixels of the photo, as all the places below.
 const PHOTO = { largeur: 700, hauteur: 1064 };
 const ID_CLAVIER = 'simu-clavier';
-const ECRAN = { x: 353, y: 363, rayon: 206 };
+const ECRAN = { x: 353, y: 363, rayon: 207 };
 const LED = { x: 350, y: 729, rayon: 95 };
 
 const CROIX = { x: 196, y: 827 };
