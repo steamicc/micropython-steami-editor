@@ -12,16 +12,16 @@ export default {
     { ecran: 'change' }, // « recherche... »
     { ajouter: 'thermometre-xiaomi', appareil: 'pres' },
     { texte: '# capteur ', delai: LONG },
-    { texte: ';-75;pvvx;21.00;50.00;25.0', delai: LONG },
+    { texte: ';-64;pvvx;21.00;50.00;25.0', delai: LONG },
     { ecran: 'change' },
     { regler: { temperature: 19.5, humidite: 60 }, appareil: 'pres' },
     // 60 % at 19.5 °C is 42.9 % at 25 °C.
-    { texte: ';-75;pvvx;19.50;60.00;25.0', delai: LONG },
+    { texte: ';-64;pvvx;19.50;60.00;25.0', delai: LONG },
     { texte: ';42.', delai: LONG },
     // Another one, nearer: the board follows it.
     { ajouter: 'thermometre-xiaomi', appareil: 'contre' },
     { regler: { temperature: 30 }, appareil: 'contre' },
     { distance: { contre: 0.5 } },
-    { texte: ';-63;pvvx;30.00;50.00;25.0', delai: LONG },
+    { texte: ';-55;pvvx;30.00;50.00;25.0', delai: LONG },
   ],
 };

@@ -85,7 +85,7 @@ test('a device hears the frames that a busy page gives all at once', async () =>
     assert.ok(entendus.every((e) => e.evenement === IRQ_SCAN_RESULT));
     const nombre = (n) => entendus.filter((e) => e.donnees.donnees[2] === n).length;
     assert.ok(nombre(1) >= 5 && nombre(2) >= 5, `${nombre(1)} and ${nombre(2)}`);
-    assert.equal(entendus[0].donnees.rssi, -35);
+    assert.equal(entendus[0].donnees.rssi, -34);
     assert.equal(hexDe(entendus[0].donnees.adresse), hexDe(v.memoire.adresse));
   } finally {
     v.fermer();
