@@ -104,7 +104,12 @@ export function creerModulesExternes({ memoire, surChangement = () => {} }) {
   // To the copy of the page, once the engine has read it, or when nothing runs. An event leaves
   // nothing, nor does a module taken away.
   function appliquer(demandes) {
-    const rebranches = [];
+    const dits = []; // [module, plugged]
+    const direBranchement = (m, oui) => {
+      if (m.alimente === oui) return;
+      m.alimente = oui;
+      dits.push([m, oui]);
+    };
     for (const { genre, module, cle, service, code, octets } of demandes) {
       if (genre === 'registre') {
         const registre = registreDe(cle, service, code);
@@ -116,12 +121,18 @@ export function creerModulesExternes({ memoire, surChangement = () => {} }) {
         m.posee = module.version;
         if (m.rebranche && m.posee === m.version) {
           m.rebranche = false;
-          rebranches.push(m);
+          // The engine may not have seen it unplugged.
+          direBranchement(m, false);
+          direBranchement(m, true);
         }
+      } else if (genre === 'retirer') {
+        const m = modules.get(cle);
+        // Not when its extension, relaunched meanwhile, has it plugged.
+        if (m && (!m.branche || m.rebranche)) direBranchement(m, false);
       }
     }
     // At the end: what they ask for comes after all this.
-    for (const { surBranchement } of rebranches) surBranchement?.();
+    for (const [{ surBranchement }, oui] of dits) surBranchement?.(oui);
   }
 
   function demander(nom, demande) {
@@ -171,10 +182,10 @@ export function creerModulesExternes({ memoire, surChangement = () => {} }) {
   }
 
   // What the engine says of a module (courrier.mjs). A module being plugged again or relaunched
-  // is still the former one there: what it says is lost with it.
+  // is still the former one there: what it says is lost with it. Nor is an unplugged one heard.
   function entendre({ cle, service, genre, code, octets, duProgramme }) {
     const m = modules.get(cle);
-    if (!m || m.posee !== m.version) return;
+    if (!m || m.posee !== m.version || !m.alimente) return;
     if (genre === 'registre') {
       const registre = registreDe(cle, service, code);
       if (registre) registre.octets = octets;
@@ -205,7 +216,8 @@ export function creerModulesExternes({ memoire, surChangement = () => {} }) {
     // key. Throws 'plein' when there are not enough ids left.
     // surEcriture(service, numero, octets): the program wrote a register, whose bytes are as
     // they came, perhaps not as many as before. surCommande(service, commande, octets).
-    // surBranchement(): plugged again, it has its first values.
+    // surBranchement(oui): plugged again, it has its first values; or unplugged, after all that the
+    // program wrote before: nothing more comes until it is plugged again. In turn.
     poser(
       { nom, produit = null, services, appareils = 1 },
       { surEcriture, surCommande, surBranchement } = {},
@@ -224,6 +236,8 @@ export function creerModulesExternes({ memoire, surChangement = () => {} }) {
         ...{ surEcriture, surCommande, surBranchement },
         // parExtension: who has plugged or unplugged it last.
         ...{ branche: true, parExtension: false },
+        // As the engine has it: what surBranchement() said last.
+        alimente: true,
         ...{ identifie: false, minuterie: null, rebranche: false },
         // depart: its services with their first values; copie: with those of now.
         ...{ depart: enTable(services), copie: [] },
@@ -246,7 +260,7 @@ export function creerModulesExternes({ memoire, surChangement = () => {} }) {
       publier();
     },
     // Its extension is relaunched: the same ids, with these services. Plugged or not as it was, but
-    // plugged again when it had unplugged itself.
+    // plugged again when it had unplugged itself. surBranchement() says nothing of it: see liste.
     reposer(cle, services) {
       verifierServices(services);
       const m = modules.get(cle);
@@ -255,6 +269,7 @@ export function creerModulesExternes({ memoire, surChangement = () => {} }) {
       m.rebranche = false;
       const revient = !m.branche && m.parExtension;
       if (revient) m.branche = true;
+      m.alimente = m.branche;
       poser(m);
       if (revient) publier();
     },

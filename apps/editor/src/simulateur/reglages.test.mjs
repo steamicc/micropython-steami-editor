@@ -54,3 +54,23 @@ test('the neighbours: the panel that is given, for a simulator that has some', (
     assert.doesNotMatch(page, /the neighbours/);
   }
 });
+
+test('the Jacdac modules: the panel that is given, for a program that imports jacdac', () => {
+  const PanneauModules = ({ visible }) => (visible ? 'the modules' : null);
+  const programme = { ...PROGRAMME, jacdac: true };
+  const voisinage = (liste) => () => ({ air: null, appareils: { liste }, extensions: {} });
+  const venus = voisinage([{ cle: 1, place: 'jacdac' }]);
+  const PanneauVoisins = () => 'the neighbours';
+  const page = dessiner({ programme, PanneauModules, PanneauVoisins }, { air: venus });
+  assert.match(page, /the modules/);
+  assert.doesNotMatch(page, /role="tab"/, 'a module is no neighbour');
+  for (const [props, options] of [
+    [{ PanneauModules }, { air: venus }],
+    [{ programme }, { air: venus }],
+    [{ programme, PanneauModules }],
+  ]) {
+    const sans = dessiner(props, options);
+    assert.doesNotMatch(sans, /the modules/);
+    assert.doesNotMatch(sans, new RegExp(TEXTES.simulateurJacdac.titre));
+  }
+});

@@ -6,6 +6,7 @@ import { TEXTES_SIMULATEUR as TEXTES } from '../textes/simulateur.fr.mjs';
 import { AppareilsVoisins } from './AppareilsVoisins.jsx';
 import { CarteSimulee } from './CarteSimulee.jsx';
 import { MessagesSimulateur } from './MessagesSimulateur.jsx';
+import { PanneauModules } from './PanneauModules.jsx';
 import { Reglages } from './Reglages.jsx';
 
 // When there is too little height for the board, its view scrolls: the middle first, with
@@ -104,6 +105,7 @@ export function PanneauSimulateur({
               simulateur={simulateur}
               programme={programme}
               PanneauVoisins={AppareilsVoisins}
+              PanneauModules={PanneauModules}
               cle={cle}
               choix={choix}
               onChoisir={onChoisir}

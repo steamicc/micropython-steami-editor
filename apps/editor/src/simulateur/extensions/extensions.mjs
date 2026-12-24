@@ -1,14 +1,17 @@
-// How an extension comes to « Appareils voisins »: from the site, from the repository whose
+// How an extension comes to the simulated board: from the site, from the repository whose
 // address the pupil pastes (forges.mjs), or from a file, for its author who writes it. The last
 // two are kept in this browser (gardees.mjs), to be there next time, without a network too.
 import { TEXTES_SIMULATEUR as TEXTES } from '../../textes/simulateur.fr.mjs';
+import { CATALOGUE, placeDe } from './catalogue.mjs';
 import { BRANCHEMENTS_DEFAUT, CODE_MAX } from './controle.mjs';
 import { ErreurDepot, lireAdresse, telecharger } from './forges.mjs';
-import { CATALOGUE } from './catalogue.mjs';
 
 const T = TEXTES.simulateurExtensions;
 // An extension kept starts with its last version, or without it after this.
 const DELAI_GARDEE_MS = 8000;
+
+// Those of an extension whose code has said nothing yet: the menu where it was asked for.
+const branchementsDe = (place) => (place === 'jacdac' ? ['jacdac'] : BRANCHEMENTS_DEFAUT);
 
 const phraseDe = (e) => T.erreurs[e instanceof ErreurDepot ? e.code : 'reseau'];
 const dateDe = (le) => new Date(le).toLocaleDateString('fr-FR');
@@ -27,6 +30,7 @@ export function creerExtensions({
 }) {
   let mes = Object.freeze([]);
   let demande = null;
+  let depuis = null; // the place whose menu made demande
   let abandon = null; // of the request of the form
   let lecture = null;
   const fichiers = new Map(); // cle of a device -> its file, which may be read again
@@ -46,14 +50,21 @@ export function creerExtensions({
     return gardees.garder(extension);
   }
 
-  // A device of an extension kept. note: a sentence in its row.
-  function demarrer({ cle: id, nom, code, genre, lieu, adresse }, note = null) {
+  // A device of an extension kept. place: of the menu where it was asked for, it shows there until
+  // its code runs. note: a sentence in its row.
+  function demarrer({ cle: id, nom, code, genre, lieu, adresse }, place, note = null) {
     const origine = Object.freeze({ genre, lieu, adresse });
-    return appareils.ajouter({ id, nom, code, note, origine }, (dit, cle) => {
+    return appareils.ajouter({ id, nom, code, note, origine, place }, (dit, cle) => {
       // Its name is known once its code runs. Taken out of the menu meanwhile: it stays out.
       const actuelle = gardee(id);
       if (actuelle) garder({ ...actuelle, ...dit });
       appareils.modifier(cle, { nom: dit.nom });
+      // The pupil does not see it where they are.
+      const avant = place;
+      place = placeDe(dit);
+      if (place === avant || (demande && demande.etat !== 'ailleurs')) return;
+      depuis = avant;
+      dire({ etat: 'ailleurs', cle, nom: dit.nom, place });
     });
   }
 
@@ -66,7 +77,8 @@ export function creerExtensions({
   }
 
   // One request of the form or of the menu at a time: a new one gives up the one before.
-  async function demander(fn) {
+  async function demander(place, fn) {
+    depuis = place;
     abandon?.abort();
     const controleur = new AbortController();
     abandon = controleur;
@@ -102,9 +114,14 @@ export function creerExtensions({
     get mes() {
       return mes;
     },
-    // What the pupil waits for: null, or { etat: 'telechargement' | 'erreur', texte }.
+    // What the pupil waits for: null, or { etat: 'telechargement' | 'erreur', texte }; or where the
+    // device cle has gone, { etat: 'ailleurs', cle, nom, place }.
     get demande() {
       return demande;
+    },
+    // Where the pupil is told: the place (placeDe()) whose menu asked for it.
+    get depuis() {
+      return depuis;
     },
     // Reads those of this browser, once.
     preparer() {
@@ -117,51 +134,56 @@ export function creerExtensions({
 
     // id: of the catalogue. Rejects when it cannot be loaded.
     async ajouterDuSite(id) {
-      const { nom } = catalogue.find((e) => e.id === id);
-      await appareils.ajouter({ id, nom, code: await lireSite(id), note: null, origine: null });
+      const entree = catalogue.find((e) => e.id === id);
+      const { nom } = entree;
+      const code = await lireSite(id);
+      await appareils.ajouter({
+        ...{ id, nom, code, note: null, origine: null, place: placeDe(entree) },
+      });
     },
 
     // texte: the address of a repository. Resolves to true once the device is there; else
-    // demande says why.
-    ajouterParAdresse(texte) {
-      return demander(async (options) => {
+    // demande says why. place: of the menu.
+    ajouterParAdresse(texte, place = 'voisins') {
+      return demander(place, async (options) => {
         const depot = lireAdresse(texte);
         const code = await telechargerDepot(depot, options);
         const { cle, lieu } = depot;
         const avant = gardee(cle);
         const extension = {
           ...{ cle, genre: 'depot', nom: avant?.nom ?? lieu, utile: avant?.utile ?? {} },
-          branchements: avant?.branchements ?? BRANCHEMENTS_DEFAUT,
+          branchements: avant?.branchements ?? branchementsDe(place),
           ...{ lieu, adresse: texte.trim(), code, le: Date.now() },
         };
         garder(extension);
-        await demarrer(extension);
+        await demarrer(extension, place);
       });
     },
     // fichier: { nom, lire() -> text, relisible (lire() gives what it holds now) }.
-    ajouterFichier(fichier) {
-      return demander(async () => {
+    ajouterFichier(fichier, place = 'voisins') {
+      return demander(place, async () => {
         const code = await lireFichier(fichier);
         const { nom } = fichier;
         const cle = `fichier:${nom}`;
         const avant = gardee(cle);
         const extension = {
           ...{ cle, genre: 'fichier', nom: avant?.nom ?? nom, utile: avant?.utile ?? {} },
-          branchements: avant?.branchements ?? BRANCHEMENTS_DEFAUT,
+          branchements: avant?.branchements ?? branchementsDe(place),
           ...{ lieu: nom, adresse: null, code, le: Date.now() },
         };
         garder(extension);
-        const appareil = await demarrer(extension);
+        const appareil = await demarrer(extension, place);
         if (fichier.relisible) fichiers.set(appareil, fichier);
       });
     },
     // One of mes: the last version of its repository, else the one that is kept, and its row
     // says so. No wait when the forge is busy: there is one to start with.
     ajouterGardee(cle) {
-      return demander(async ({ signal }) => {
-        const extension = gardee(cle);
+      const extension = gardee(cle);
+      const place = placeDe(extension);
+      return demander(place, async ({ signal }) => {
         if (extension.genre === 'fichier') {
-          await demarrer(extension);
+          await demarrer(extension, place);
           return;
         }
         let note = null;
@@ -174,7 +196,7 @@ export function creerExtensions({
           signal.throwIfAborted();
           note = { alerte: true, texte: T.gardee(phraseDe(e), dateDe(extension.le)) };
         }
-        await demarrer(gardee(cle) ?? extension, note);
+        await demarrer(gardee(cle) ?? extension, place, note);
       });
     },
     // The pupil gives up, or has read the error.

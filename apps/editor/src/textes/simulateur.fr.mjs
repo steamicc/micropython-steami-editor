@@ -114,6 +114,10 @@ export const TEXTES_SIMULATEUR = {
       MagnetSensor: 'Magnet Sensor',
       RgbRing: 'RGB Ring',
     },
+    // Those that extensions bring (src/simulateur/PanneauModules.jsx).
+    ajouter: { nom: 'Ajouter un module Jacdac' },
+    // Of a device with several modules, when there are two of this kind.
+    moduleDe: (module, appareil) => `${module} (${appareil})`,
     debranche: (module) => `${module} (débranché)`,
     appuyer: { texte: 'Appuyer', nom: (module) => `Appuyer sur ${module}` },
     gauche: { texte: 'Tourner à gauche', nom: (module) => `Tourner ${module} à gauche` },
@@ -137,6 +141,9 @@ export const TEXTES_SIMULATEUR = {
     titre: 'Appareils voisins',
     aucun:
       'Aucun appareil voisin. Pour en avoir un : « + Ajouter », ou un programme qui utilise la radio dans un autre onglet de l’éditeur.',
+    // A radio device is there, under « Modules Jacdac ».
+    aucunAutre:
+      'Aucun autre appareil voisin. Un appareil radio qui est aussi un module Jacdac apparaît dans l’onglet Capteurs, sous « Modules Jacdac », avec un programme qui importe jacdac.',
     ajouter: { texte: 'Ajouter', nom: 'Ajouter un appareil voisin' },
     utile: 'utile pour ce programme',
     nomUtile: (appareil) => `${appareil} (utile pour ce programme)`,
@@ -151,7 +158,7 @@ export const TEXTES_SIMULATEUR = {
     // Of a device, whose name may be masculine.
     connexion: 'connexion active',
   },
-  // The extensions of « Appareils voisins » (src/simulateur/extensions/).
+  // The extensions of « Appareils voisins » and of « Modules Jacdac » (src/simulateur/extensions/).
   simulateurExtensions: {
     mes: 'Mes extensions',
     parAdresse: 'Ajouter par une adresse…',
@@ -182,6 +189,18 @@ export const TEXTES_SIMULATEUR = {
       forgeEnPanne: 'La forge a répondu par une erreur : réessayer plus tard.',
       fichier: 'Ce fichier ne peut pas être lu : l’ouvrir de nouveau.',
     },
+    // Asked for under one title, shown under the other one. montre: it is there now, else once the
+    // program imports jacdac.
+    ailleurs: {
+      jacdac: (nom, montre) =>
+        `«\u00a0${nom}\u00a0» est un module Jacdac\u00a0: ${montre ? 'il est' : 'avec un programme qui importe jacdac, il apparaît'} dans l’onglet Capteurs, sous «\u00a0Modules Jacdac\u00a0».`,
+      voisins: (nom) =>
+        `«\u00a0${nom}\u00a0» est un appareil radio\u00a0: il est dans l’onglet Voisins, sous «\u00a0Appareils voisins\u00a0».`,
+    },
+    // The same, under « Appareils voisins », for a device with both connections and a program that
+    // uses neither.
+    ailleursOuIci: (nom) =>
+      `«\u00a0${nom}\u00a0» est un appareil radio et un module Jacdac\u00a0: il apparaît ici avec un programme qui utilise la radio, et dans l’onglet Capteurs, sous «\u00a0Modules Jacdac\u00a0», avec un programme qui importe jacdac.`,
     // In the row of a device.
     personnelle: 'Extension personnelle',
     demarrage: 'Démarrage…',
@@ -205,6 +224,9 @@ export const TEXTES_SIMULATEUR = {
     envoye: 'Envoyé',
     entier: (min, max) => `Un nombre entier, de ${min} à ${max}.`,
     nombre: (min, max) => `Un nombre, de ${min} à ${max}.`,
+    // Of a dial: what it shows is not driven.
+    repos: 'au repos',
+    cadranRepos: (valeur) => `${valeur}, au repos`,
     // For its author.
     controleInconnu: (id) => `aucun contrôle « ${id} » dans le panneau`,
     pasUnJournal: (id) => `aucun journal « ${id} » dans le panneau`,

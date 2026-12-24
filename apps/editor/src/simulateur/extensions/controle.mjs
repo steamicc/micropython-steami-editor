@@ -110,15 +110,32 @@ export function donnees(valeur, quoi, max) {
   return Uint8Array.from(valeur);
 }
 
-// min, max, pas and valeur of a number, valeur in between.
-function bornes(c, ou) {
+function positif(valeur, quoi) {
+  if (nombre(valeur, quoi) <= 0) throw new Refus(`${quoi} : un nombre positif est attendu`);
+  return valeur;
+}
+
+// min, max and valeur of a number, valeur in between.
+function entreBornes(c, ou) {
   const min = nombre(c.min, `${ou}, min`);
   const max = nombre(c.max, `${ou}, max`);
   if (min >= max) throw new Refus(`${ou} : min doit être plus petit que max`);
-  const pas = absent(c.pas) ? 1 : nombre(c.pas, `${ou}, pas`);
-  if (pas <= 0) throw new Refus(`${ou}, pas : un nombre positif est attendu`);
+  if (!Number.isFinite(max - min)) {
+    throw new Refus(`${ou} : l’écart entre min et max est trop grand`);
+  }
   const valeur = absent(c.valeur) ? min : nombre(c.valeur, `${ou}, valeur`);
-  return { min, max, pas, valeur: Math.min(max, Math.max(min, valeur)) };
+  return { min, max, valeur: Math.min(max, Math.max(min, valeur)) };
+}
+// The same with its step.
+const bornes = (c, ou) => ({
+  ...entreBornes(c, ou),
+  pas: absent(c.pas) ? 1 : positif(c.pas, `${ou}, pas`),
+});
+
+function vraiOuFaux(valeur, quoi) {
+  if (absent(valeur)) return false;
+  if (typeof valeur === 'boolean') return valeur;
+  throw new Refus(`${quoi} : true ou false est attendu, pas ${montrer(valeur)}`);
 }
 
 const unite = (c, ou) => texteOuRien(c.unite, `${ou}, unite`, 10);
@@ -172,6 +189,14 @@ const CONTROLES = {
     nom: libelle(c.nom, `${ou}, nom`),
     valeur: typeof c.valeur === 'number' ? String(c.valeur) : (texteOuRien(c.valeur, ou) ?? ''),
     unite: unite(c, ou),
+  }),
+  // vitesse: of its needle, in units per second; null, it is there at once. repos: greyed.
+  cadran: (c, ou) => ({
+    nom: libelle(c.nom, `${ou}, nom`),
+    ...entreBornes(c, ou),
+    unite: unite(c, ou),
+    vitesse: absent(c.vitesse) ? null : positif(c.vitesse, `${ou}, vitesse`),
+    repos: vraiOuFaux(c.repos, `${ou}, repos`),
   }),
   journal: (c, ou) => ({
     nom: libelle(c.nom, `${ou}, nom`),

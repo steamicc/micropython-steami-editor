@@ -6,7 +6,8 @@
 //     in its order, one message every GROUPE_MS at most. genre: 'ecriture', it wrote these octets in
 //     a register, the last ones between two commands; lus: what it would read there now; 'commande',
 //     without lus nor rang: it sent this one;
-//   branchement { module, registres: [[service, numero, lus]], rang }  plugged again.
+//   branchement { module, oui, registres: [[service, numero, lus]], rang }  plugged again, with
+//     all its registers; or unplugged, without any, after all that the program wrote before.
 // rang: of the last change of this module that the page has: the extension keeps what it has
 // asked for since.
 import { TEXTES_SIMULATEUR as TEXTES } from '../../../textes/simulateur.fr.mjs';
@@ -169,13 +170,16 @@ export function creerBranchementJacdac({
         faits.push({ genre: 'commande', m, service, numero, octets });
         envoyerSiDu();
       },
-      surBranchement() {
+      surBranchement(oui) {
         if (m.numero === null) return;
         envoyerGroupe();
         const registres = m.services.flatMap(({ registres: siens }, service) =>
           siens.map(([numero]) => [service, numero, externes.lire(m.cle, service, numero)]),
         );
-        envoyer({ type: 'branchement', module: m.numero, registres, rang: m.rang });
+        envoyer({
+          ...{ type: 'branchement', module: m.numero, oui },
+          ...{ registres: oui ? registres : [], rang: m.rang },
+        });
       },
     });
 
@@ -223,6 +227,10 @@ export function creerBranchementJacdac({
         }
         m.numero = numero;
         modules.push(m);
+        // brancher() plugs it, for the extension: the pupil had left this one unplugged.
+        if (!externes.liste.find(({ cle }) => cle === m.cle).branche) {
+          suivre(m).surBranchement(false);
+        }
       },
       changer({ rang, ...demande }) {
         const m = cible(demande);
@@ -246,7 +254,17 @@ export function creerBranchementJacdac({
       modules = [];
     }
 
+    const siens = () => [...modules, ...anciens].map(({ cle }) => cle);
+
     return {
+      // Those of this extension, as in creerModulesExternes().liste, stopped or not.
+      get modules() {
+        return siens().flatMap((cle) => externes.liste.find((m) => m.cle === cle) ?? []);
+      },
+      // By the pupil.
+      brancher(cle, oui) {
+        if (siens().includes(cle)) externes.brancher(cle, oui);
+      },
       // At each start: the table may not have come before.
       get depart() {
         return lireTable().then((services) => ({

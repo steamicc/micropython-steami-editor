@@ -36,7 +36,7 @@ function banc() {
         {
           surEcriture: (...recu) => appels.push(['ecriture', ...recu]),
           surCommande: (...recu) => appels.push(['commande', ...recu]),
-          surBranchement: () => appels.push(['branchement']),
+          surBranchement: (oui) => appels.push(['branchement', oui]),
         },
       ),
     // The engine reads what is there, and says so.
@@ -323,8 +323,19 @@ test('unplugged, it stays so for the next program; plugged again, it has its fir
   b.externes.enMarche(true);
   b.dire(cle, ANGLE, [0, 0, 8, 0]);
   b.externes.brancher(cle, false);
+  // The engine has not read it yet: what the program writes meanwhile comes before.
+  b.dire(cle, ANGLE, [0, 0, 9, 0]);
+  assert.deepEqual(
+    b.appels.map(([genre]) => genre),
+    ['ecriture', 'ecriture'],
+  );
   assert.deepEqual(b.lire(), [[{ genre: 'retirer', cle }]]);
+  assert.deepEqual(b.appels.slice(2), [['branchement', false]]);
   assert.equal(b.externes.liste[0].branche, false);
+  // Nothing is told of it any more, even if something came.
+  b.dire(cle, ANGLE, [0, 0, 10, 0]);
+  b.dire(cle, 0x80, [], true, { genre: 'commande' });
+  assert.equal(b.appels.length, 3);
   b.externes.enMarche(false);
   assert.equal(b.externes.etat()[0].branche, false);
 
@@ -339,7 +350,7 @@ test('unplugged, it stays so for the next program; plugged again, it has its fir
   assert.equal(genre, 'poser');
   assert.equal(module.branche, true);
   assert.deepEqual(b.registre(ANGLE, 0, module), [0, 0, 90, 0]);
-  assert.deepEqual(b.appels, [['branchement']]);
+  assert.deepEqual(b.appels, [['branchement', true]]);
   assert.deepEqual(b.registre(ANGLE), [0, 0, 90, 0]);
   // Already so: nothing.
   b.externes.brancher(cle, true);
@@ -363,7 +374,10 @@ test('unplugged and plugged while a program computes: what was asked before is f
     lot.map((op) => op.genre),
     ['poser', 'registre'],
   );
-  assert.deepEqual(b.appels, [['branchement']]);
+  assert.deepEqual(b.appels, [
+    ['branchement', false],
+    ['branchement', true],
+  ]);
   assert.deepEqual(b.registre(ANGLE), [0, 0, 90, 0]);
   assert.deepEqual(b.registre(ANGLE, 1), [0, 0, 7, 0]);
 });
@@ -381,7 +395,53 @@ test('relaunched: the same ids, new services, plugged or not as before', () => {
   assert.equal(module.branche, false);
   assert.equal(module.services.length, 1);
   assert.deepEqual(b.registre(ANGLE), [0, 0, 45, 0]);
+  assert.deepEqual(b.appels, [['branchement', false]]);
+});
+
+test('plugged or not: told in turn, whatever the engine has read', () => {
+  const b = banc();
+  const cle = b.poser();
+  const brancher = (oui) => b.externes.brancher(cle, oui);
+  const dits = () => b.appels.splice(0).map(([, oui]) => oui);
+  // Without a program: at once.
+  brancher(false);
+  brancher(true);
+  assert.deepEqual(dits(), [false, true]);
+
+  b.externes.enMarche(true);
+  brancher(false); // on its way
+  brancher(true);
+  brancher(false);
+  b.lire();
+  assert.deepEqual(dits(), [false]);
+  b.lire();
+  assert.deepEqual(dits(), [], 'plugged and unplugged before the engine looked');
+  brancher(true); // on its way
+  brancher(false);
+  b.lire();
+  b.lire();
+  assert.deepEqual(dits(), []);
+  brancher(true);
+  b.lire();
+  assert.deepEqual(dits(), [true]);
+  // The program ends before the engine reads it.
+  brancher(false);
+  assert.deepEqual(dits(), []);
+  b.externes.enMarche(false);
+  assert.deepEqual(dits(), [false]);
+});
+
+test('relaunched while its unplugging is on its way: plugged again, nothing is told', () => {
+  const b = banc();
+  const cle = b.poser();
+  b.externes.enMarche(true);
+  b.externes.brancher(cle, false, { parExtension: true });
+  b.externes.reposer(cle, [servo(45)]);
+  b.lire();
+  b.lire();
   assert.deepEqual(b.appels, []);
+  b.dire(cle, ANGLE, [0, 0, 1, 0]);
+  assert.equal(b.appels.length, 1, 'it hears the program');
 });
 
 test('relaunched, a module that its extension had unplugged is plugged again, while a program runs too', () => {

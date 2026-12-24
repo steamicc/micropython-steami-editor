@@ -151,6 +151,7 @@
             champ: '',
             nombre: champs.min ?? 0,
             curseur: champs.min ?? 0,
+            cadran: champs.min ?? 0,
           }[type];
           valeurs.set(id, type === 'groupe' ? Boolean(champs.ouvert) : (champs.valeur ?? depart));
           if (type === 'choix') choisir(id, champs.liste ?? []);

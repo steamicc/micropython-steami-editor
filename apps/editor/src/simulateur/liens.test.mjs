@@ -43,7 +43,7 @@ const PAQUETS_DEMO = [
 // their extensions and the Jacdac modules of the page, and what reads a program.
 const DONNES = [
   /^simulateur\/extensions\//,
-  /^simulateur\/(?:AppareilsVoisins\.jsx|(?:air|appareils|modulesExternes|voisinage|pair)\.mjs)$/,
+  /^simulateur\/(?:(?:AppareilsVoisins|PanneauModules)\.jsx|(?:air|appareils|modulesExternes|voisinage|pair)\.mjs)$/,
   /^simulateur\/(?:lecture|capteursUtilises)\.mjs$/,
 ];
 

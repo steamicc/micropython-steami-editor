@@ -586,6 +586,82 @@
   accent-color: var(--accent-texte);
 }
 
+/* Beside each other, as long as there is room. */
+.ext-cadran {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  /* Two of them on a phone too; larger with the text of the presentation mode. */
+  width: min(7em, calc(50% - 9px));
+  min-width: 56px;
+  margin: 8px 8px 0 0;
+  /* Of the name (below): the drawings are level when one name takes two lines. */
+  vertical-align: baseline;
+  line-height: 1.45;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+/* Without the baseline of its text, that of the dial is the bottom of its name. */
+.ext-cadran > span:first-child {
+  contain: layout;
+}
+
+.ext-cadran svg {
+  display: block;
+  width: 100%;
+  max-width: 6.5em;
+  height: auto;
+  margin-top: 4px;
+  fill: none;
+  stroke-linecap: round;
+}
+
+.ext-cadran strong {
+  font-variant-numeric: tabular-nums;
+}
+
+.ext-cadran-fond {
+  stroke: var(--bordure);
+  stroke-width: 6;
+}
+
+.ext-cadran-reperes {
+  stroke: var(--gris);
+  stroke-linecap: butt;
+  stroke-width: 2;
+}
+
+.ext-aiguille {
+  fill: var(--accent-texte);
+  stroke: var(--accent-texte);
+  stroke-width: 4;
+}
+
+.ext-cadran-repos {
+  white-space: nowrap;
+}
+
+.ext-cadran[data-repos] > span:last-child {
+  color: var(--gris);
+}
+
+.ext-cadran[data-repos] .ext-aiguille {
+  fill: var(--gris);
+  stroke: var(--gris);
+  opacity: 0.6;
+}
+
+/* Drawings keep their own colours: the one of the text can be read on any background. */
+@media (forced-colors: active) {
+  .ext-aiguille,
+  .ext-cadran[data-repos] .ext-aiguille {
+    fill: currentcolor;
+    stroke: currentcolor;
+    opacity: 1;
+  }
+}
+
 /* A height of its own: the panel does not grow with the messages. */
 .ext-messages {
   max-height: 9em;
@@ -675,7 +751,27 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* The modules of a device: the name and its button on one line, under the name of the device. */
+.simu-appareil > .simu-modules {
+  margin: 0;
+}
+
+.simu-appareil .simu-module {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 8px;
+  border-bottom: 0;
+}
+
+.simu-reglages .simu-appareil .simu-module-nom {
+  margin: 0;
+  font-weight: 400;
+}
+
 /* identify() of the program: the row blinks for a while. */
+.simu-appareil[data-identifie],
 .simu-module[data-identifie] {
   animation: simu-identifier 0.4s steps(2, jump-none) infinite;
 }
@@ -690,6 +786,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .simu-appareil[data-identifie],
   .simu-module[data-identifie] {
     animation: none;
     background: var(--accent-fond);

@@ -121,6 +121,28 @@ test('a list to choose in: its options, each once, and a choice that is one of t
   refuse(() => lire({ liste: trop }), /51 éléments, 50 au plus/);
 });
 
+test('a dial: a value between two bounds, its speed, at rest or not', () => {
+  const lire = (champs) =>
+    lirePanneau([{ type: 'cadran', id: 'a', nom: 'Bras', min: 0, max: 180, ...champs }])[0];
+  assert.deepEqual(lire({}), {
+    ...{ type: 'cadran', id: 'a', visible: true, nom: 'Bras', min: 0, max: 180, valeur: 0 },
+    ...{ unite: null, vitesse: null, repos: false },
+  });
+  const cadran = lire({ valeur: 45.5, unite: '°', vitesse: 400, repos: true });
+  assert.deepEqual([cadran.valeur, cadran.vitesse, cadran.repos], [45.5, 400, true]);
+  assert.equal(changerControle(cadran, { valeur: 200 }).valeur, 180);
+  assert.equal(changerControle(cadran, { repos: false }).repos, false);
+  refuse(() => lire({ max: 0 }), /min doit être plus petit que max/);
+  refuse(
+    () => lire({ min: -1e308, max: 1e308 }),
+    /« a » : l’écart entre min et max est trop grand/,
+  );
+  refuse(() => lire({ vitesse: 0 }), /« a », vitesse : un nombre positif est attendu/);
+  refuse(() => lire({ vitesse: 'vite' }), /« a », vitesse : un nombre est attendu/);
+  refuse(() => lire({ repos: 1 }), /« a », repos : true ou false est attendu, pas 1/);
+  refuse(() => changerControle(cadran, { valeur: '90' }), /un nombre est attendu/);
+});
+
 test('every control may be hidden, and shown again', () => {
   const [ligne, bouton] = lirePanneau([
     { type: 'ligne', id: 'l', visible: false },

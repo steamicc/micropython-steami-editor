@@ -99,6 +99,10 @@ export function creerExternes({ ligne, memoire, courrier, maintenant }) {
     suivre() {
       const lots = memoire.lotsModules();
       for (let i = 0; i < lots.length; i++) {
+        // A module that goes away: what the program wrote there comes first.
+        for (const { genre, cle } of lots[i]) {
+          if (genre === 'retirer' && attentes.has(cle)) dire(attentes.get(cle), true);
+        }
         // Before all that comes of it: the page knows in which order.
         courrier.place('modules');
         const t = maintenant();

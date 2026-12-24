@@ -98,6 +98,21 @@ test('the name that an extension gives itself reaches its device', async () => {
   }
 });
 
+test('its place: where it was asked for, then that of its connections', async () => {
+  const b = banc();
+  try {
+    await b.appareils.ajouter({ id: 'a', nom: 'Alpha', code: '', place: 'jacdac' });
+    await b.ajouter('b');
+    const places = () => b.appareils.liste.map((a) => a.place);
+    assert.deepEqual(places(), ['jacdac', 'voisins']);
+    b.crees[0].args.surPret({ nom: 'Alpha', branchements: ['radio'] });
+    b.crees[1].args.surPret({ nom: 'Beta', branchements: ['radio', 'jacdac'] });
+    assert.deepEqual(places(), ['voisins', 'jacdac']);
+  } finally {
+    b.appareils.fermer();
+  }
+});
+
 test('modules that do not load leave the list as it was', async () => {
   const b = banc({ modules: () => Promise.reject(new Error('network')) });
   await assert.rejects(b.ajouter('a'), /network/);
