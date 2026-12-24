@@ -63,7 +63,8 @@ function ligne(modules = [servos()]) {
     maintenant: () => t,
     surEcriture: (...args) =>
       dit.ecritures.push(args.map((a) => (a instanceof Uint8Array ? [...a] : a))),
-    surCommande: (...args) => dit.commandes.push(args),
+    surCommande: (...args) =>
+      dit.commandes.push(args.map((a) => (a instanceof Uint8Array ? [...a] : a))),
     identifier: (cle) => dit.identifies.push(cle),
   });
   for (const m of modules) l.poser(m);
@@ -202,12 +203,115 @@ test('unplugged: no frame; plugged again: its announces start again at 1', () =>
   assert.equal(b.reponses()[0].paquets[0].charge[0], 0x11);
 });
 
-test('retirer forgets a module and its frames on the line', () => {
+// An event sent at 1000 has copies at 1000, 1020 and 1040: at 1025 two have arrived, one is on
+// its way. Unplugging or removing keeps what arrived and drops what is on its way.
+function avecEvenement(agir) {
   const b = ligne();
-  b.aller(600);
-  b.l.retirer('bras');
-  b.aller(5000);
-  assert.deepEqual(b.reponses(), []);
+  b.aller(1000);
+  b.l.evenement('bras', 1, 0x05, [], 1000);
+  b.aller(1025);
+  agir(b);
+  b.aller(1100);
+  return b.reponses().filter((f) => f.paquets[0].commande & 0x8000).length;
+}
+
+test('unplugged: the frames that arrived stay, those on their way are lost', () => {
+  assert.equal(
+    avecEvenement((b) => b.l.brancher('bras', false)),
+    2,
+  );
+});
+
+test('retirer forgets a module: the frames that arrived stay, those on their way are lost', () => {
+  assert.equal(
+    avecEvenement((b) => b.l.retirer('bras')),
+    2,
+  );
+});
+
+test('the first announce comes after premiereAnnonce ms, 37 by default', () => {
+  const premiere = (module) => {
+    const b = ligne([module]);
+    for (let ms = 0; ms < 1000; ms++) {
+      b.aller(ms);
+      if (b.reponses().length) return ms;
+    }
+    return null;
+  };
+  // The frame takes a fraction of a millisecond on the line.
+  assert.equal(premiere(servos()), 38);
+  assert.equal(premiere(servos({ premiereAnnonce: 100 })), 101);
+});
+
+test('an event of an unknown service, or of a code outside 0-255, sends nothing', () => {
+  const b = ligne();
+  for (const [service, code] of [
+    [2, 5],
+    [-1, 5],
+    [0.5, 5],
+    [0, -1],
+    [0, 256],
+    [0, 1.5],
+  ]) {
+    b.l.evenement('bras', service, code, [], 100);
+  }
+  b.aller(1000);
+  assert.deepEqual(
+    b.reponses().filter((f) => f.paquets[0].commande & 0x8000),
+    [],
+  );
+});
+
+test('what is told of a set or of a command is a copy: changing it changes no register', () => {
+  const copies = [];
+  let t = 0;
+  const l = creerLigne({
+    maintenant: () => t,
+    surEcriture: (cle, service, numero, octets) => {
+      assert.ok(octets instanceof Uint8Array);
+      copies.push(octets);
+      octets.fill(0xee);
+    },
+    surCommande: (cle, service, commande, octets) => {
+      assert.ok(octets instanceof Uint8Array);
+      octets.fill(0xee);
+    },
+    identifier: () => {},
+  });
+  l.poser(servos());
+  l.ouvrir(1000000, 4096);
+  l.ecrire(trame(ID, CMD, [{ index: 1, commande: 0x2002, charge: [1, 2, 3, 4] }]));
+  l.ecrire(trame(ID, CMD, [{ index: 1, commande: 0x80, charge: [1, 2] }]));
+  l.ecrire(trame(ID, CMD, [{ index: 1, commande: 0x1002, charge: [] }]));
+  t = 100;
+  const lu = decoder(l.lire(1 << 20)).filter((f) => !(f.flags & CMD));
+  const reponse = lu.find((f) => f.paquets[0].commande === 0x1002);
+  assert.deepEqual(reponse.paquets[0].charge, [1, 2, 3, 4]);
+});
+
+test('a behaviour that throws does not leave the line stuck in its step', () => {
+  let t = 0;
+  let casse = false;
+  const l = creerLigne({
+    maintenant: () => t,
+    surEcriture: () => {},
+    surCommande: () => {},
+    identifier: () => {},
+  });
+  l.poser(servos({ branche: false }), {
+    avant: () => {
+      if (casse) throw new Error('boom');
+    },
+  });
+  l.ouvrir(1000000, 4096);
+  casse = true;
+  assert.throws(() => l.avancer(500), /boom/);
+  casse = false;
+  t = 2000;
+  // Out of a step, a plug is at the time of the clock (2000), not at that of the failed step.
+  l.brancher('bras', true);
+  t = 2040;
+  assert.equal(decoder(l.lire(1 << 20)).length, 1);
 });
 
 test('changer sets a register without telling it, and the behaviour can reshape a write', () => {

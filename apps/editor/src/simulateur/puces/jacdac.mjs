@@ -99,12 +99,17 @@ const LECTURES = {
   [AIMANT]: ({ valeur }) => octetsDe(intensite(valeur), 2),
 };
 
+// The first announce after the module is powered: spread up to about 518 ms (measured).
+const premiereAnnonce = (rang) => 37 + ((rang * 167) % 480);
+
 function moduleDe({ cle, genre }) {
   const { services, produit } = GENRES[genre];
+  const rang = EMPLACEMENTS.findIndex((e) => e.cle === cle);
   return {
     cle,
-    id: idDe(EMPLACEMENTS.findIndex((e) => e.cle === cle)),
+    id: idDe(rang),
     produit,
+    premiereAnnonce: premiereAnnonce(rang),
     branche: false,
     services: services.map((classe) => ({ classe, registres: REGISTRES[classe] })),
   };

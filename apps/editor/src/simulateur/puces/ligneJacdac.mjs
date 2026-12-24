@@ -6,7 +6,8 @@
 // services = [{ classe, registres: [[numero, octets: Uint8Array, ecriture: boolean], ...] }].
 // produit is the answer to the product request (0x181), null for a module that does not answer
 // it. ecriture: whether the program may write the register, a const or read-only one is
-// ignored when written. In this interface a service counts from 0; in the frames it is index
+// ignored when written. premiereAnnonce, optional: ms from the power to the first announce, 37
+// by default; it is what spreads the modules of a bus. In this interface a service counts from 0; in the frames it is index
 // + 1, 0 being the control service.
 //
 // A behaviour, optional, is what depends on time or on the page. It is an object of
@@ -24,6 +25,7 @@
 // kit). The board reads back all that it writes: TX and RX share the line.
 //
 // surEcriture(cle, service, numero, octets): the program wrote a register that it may write.
+// Both get their own Uint8Array: changing it changes nothing in the line.
 // surCommande(cle, service, commande, octets): the program sent a command (below 0x1000).
 // identifier(cle): the program asked a module to identify itself. maintenant(): ms.
 
@@ -42,6 +44,9 @@ const PRODUIT = 0x181;
 const DRAPEAUX_ANNONCE = 0x0310;
 const ANNONCES_MAX = 15;
 const PERIODE_ANNONCE_MS = 500;
+// The first announce after the module is powered, by default (measured: spread up to about
+// 518 ms between modules, which the caller gives with premiereAnnonce).
+const PREMIERE_ANNONCE_MS = 37;
 const COPIES = 3;
 const ECART_COPIES_MS = 20;
 // A module answers a get or a set this long after the end of the frame (à confirmer).
@@ -90,10 +95,6 @@ function finDeTrame(octets, debut, n) {
 const octetsDe = (n, taille) => Array.from({ length: taille }, (_, i) => (n >> (8 * i)) & 0xff);
 const memeId = (a, b) => a.every((octet, i) => octet === b[i]);
 
-// The first announce after the module is powered: spread up to about 518 ms (measured). The
-// ids of the kit rise by 0x13 with the slot of the module, which gives its rank.
-const premiereAnnonce = (id) => 37 + ((Math.max(0, (id[0] - 0x10) / 0x13) * 167) % 480);
-
 export function creerLigne({ maintenant, surEcriture, surCommande, identifier }) {
   let ouverte = false;
   let baud = 9600;
@@ -133,7 +134,7 @@ export function creerLigne({ maintenant, surEcriture, surCommande, identifier })
     Object.assign(m, {
       branche: true,
       annonces: 0,
-      prochaine: heure() + premiereAnnonce(m.id),
+      prochaine: heure() + (m.module.premiereAnnonce ?? PREMIERE_ANNONCE_MS),
       compteurs: [],
       registres: registresDe(m.module),
     });
@@ -147,7 +148,8 @@ export function creerLigne({ maintenant, surEcriture, surCommande, identifier })
 
   function evenement(cle, service, code, charge, t) {
     const m = trouver(cle);
-    if (!m?.branche) return;
+    if (!m?.branche || !m.services[service]) return;
+    if (!Number.isInteger(code) || code < 0 || code > 255) return;
     m.compteurs[service] = ((m.compteurs[service] ?? 0) % 127) + 1;
     const commande = EVENEMENT | (m.compteurs[service] << 8) | code;
     for (let k = 0; k < COPIES; k++) {
@@ -158,18 +160,21 @@ export function creerLigne({ maintenant, surEcriture, surCommande, identifier })
   // What happened to a module up to t: plugged or not, its announces, its events.
   function suivre(m, t) {
     ici = t;
-    m.comportement.avant?.(t);
-    if (m.branche) {
-      while (m.prochaine <= t) {
-        m.annonces = Math.min(ANNONCES_MAX, m.annonces + 1);
-        const drapeaux = octetsDe(DRAPEAUX_ANNONCE | m.annonces, 2);
-        const charge = [...drapeaux, 0, 0, ...m.services.flatMap((s) => octetsDe(s.classe, 4))];
-        emettre(m, m.prochaine, [{ index: CONTROLE, commande: 0, charge }]);
-        m.prochaine += PERIODE_ANNONCE_MS;
+    try {
+      m.comportement.avant?.(t);
+      if (m.branche) {
+        while (m.prochaine <= t) {
+          m.annonces = Math.min(ANNONCES_MAX, m.annonces + 1);
+          const drapeaux = octetsDe(DRAPEAUX_ANNONCE | m.annonces, 2);
+          const charge = [...drapeaux, 0, 0, ...m.services.flatMap((s) => octetsDe(s.classe, 4))];
+          emettre(m, m.prochaine, [{ index: CONTROLE, commande: 0, charge }]);
+          m.prochaine += PERIODE_ANNONCE_MS;
+        }
+        m.comportement.apres?.(t);
       }
-      m.comportement.apres?.(t);
+    } finally {
+      ici = null;
     }
-    ici = null;
   }
 
   function repondre(m, index, commande, charge, t) {
@@ -192,8 +197,8 @@ export function creerLigne({ maintenant, surEcriture, surCommande, identifier })
       const octets = ecriture ? ecriture(service, numero, charge) : charge;
       if (octets === null) return;
       registre.octets = Uint8Array.from(octets);
-      surEcriture(m.cle, service, numero, registre.octets);
-    } else if (type === 0) surCommande(m.cle, service, commande, charge);
+      surEcriture(m.cle, service, numero, Uint8Array.from(registre.octets));
+    } else if (type === 0) surCommande(m.cle, service, commande, Uint8Array.from(charge));
   }
 
   // A frame of the board, whose end is on the line at t.
@@ -280,9 +285,11 @@ export function creerLigne({ maintenant, surEcriture, surCommande, identifier })
       etats.push(m);
       if (module.branche) allumer(m);
     },
+    // The frames that already arrived stay on the line, as when a module is unplugged.
     retirer(cle) {
       etats = etats.filter((e) => e.cle !== cle);
-      enRoute = enRoute.filter((e) => e.cle !== cle);
+      const t = heure();
+      enRoute = enRoute.filter((e) => e.cle !== cle || e.temps <= t);
     },
     // Plugs a module, its registers back to their start and its announces from 1, or
     // unplugs it: it is silent.
