@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { creerSession } from '@steamicc/board-connection/deroulement';
+import * as PAQUET from '@steamicc/board-connection/deroulement';
 import { LIMITE_LIGNES, creerJournal, sessionAvecJournal } from './journal.mjs';
+import { LIMITE_SORTIE, texteConsole } from './journalTexte.mjs';
 
+const { creerSession } = PAQUET;
 const direct = { planifier: (fn) => fn() };
 
 test('the output is added, with plain line ends', () => {
@@ -82,4 +84,10 @@ test('the line limit also holds for one large chunk and an unfinished last line'
   assert.equal(journal.texte, 'a\nb\nc\n');
   journal.ajouter('\n');
   assert.equal(journal.texte, 'b\nc\n\n');
+});
+
+test('the text of an output is that of the package', () => {
+  assert.equal(LIMITE_SORTIE, PAQUET.LIMITE_SORTIE);
+  for (const texte of ['a\r\nb', 'a\rb\n', '\r\r\n', 'a\n'])
+    assert.equal(texteConsole(texte), PAQUET.texteConsole(texte));
 });

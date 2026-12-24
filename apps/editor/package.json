@@ -8,6 +8,7 @@
   "scripts": {
     "dev": "node scripts/telecharger-firmware.mjs && node scripts/bibliotheques.mjs && node scripts/simulateur.mjs && node scripts/extensions.mjs && node scripts/exemples.mjs && node scripts/reference.mjs && node scripts/pyright.mjs && vite",
     "build": "node scripts/telecharger-firmware.mjs && node scripts/bibliotheques.mjs && node scripts/simulateur.mjs && node scripts/extensions.mjs && node scripts/exemples.mjs && node scripts/reference.mjs && node scripts/pyright.mjs && vite build",
+    "build:demo": "node scripts/simulateur.mjs && vite build --config demo/vite.config.mjs",
     "preview": "vite preview",
     "test:e2e": "playwright test"
   },

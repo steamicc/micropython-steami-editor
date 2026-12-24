@@ -2,3 +2,4 @@ dist/
 dist-partage/
 test-results/
 playwright-report/
+dist-demo/
