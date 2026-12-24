@@ -117,9 +117,9 @@ test('Lire les boutons: hold A, stop, run again', async ({ page }) => {
   await page.keyboard.up('b');
   await expect(led(cadre)).toHaveAttribute('data-couleur', 'eteinte');
 
-  expect(await recus(page, 'prete')).toEqual([
-    { type: 'steami-demo:prete', contrat: 1, isolation: 'ok' },
-  ]);
+  await expect
+    .poll(() => recus(page, 'prete'))
+    .toEqual([{ type: 'steami-demo:prete', contrat: 1, isolation: 'ok' }]);
   const etats = (await recus(page, 'etat')).map((m) => m.etat);
   expect(etats.slice(0, 3)).toEqual(['chargement', 'marche', 'arret']);
   expect(etats.at(-1)).toBe('marche');
@@ -166,7 +166,9 @@ test('Dino Steam: Space starts it, lose, play again; the page of the wiki does n
   await changeApres(cadre, () => page.keyboard.press(' '));
   await expect(etat(cadre, 'marche')).toBeVisible();
   expect(await page.evaluate(() => window.scrollY)).toBe(haut);
-  expect((await recus(page, 'etat')).map((m) => m.etat)).toEqual(['chargement', 'marche']);
+  await expect
+    .poll(async () => (await recus(page, 'etat')).map((m) => m.etat))
+    .toEqual(['chargement', 'marche']);
 });
 
 test('Dino Steam: Space just after « Simuler », before the program reads the buttons', async ({
@@ -279,7 +281,7 @@ test('input(): a field for the answer, then the end', async ({ page }) => {
   await expect(texte(cadre)).toContainText('12 ans');
   await expect(message(cadre)).toHaveText(DEMO.etats.fin);
   await expect(champ).toHaveCount(0);
-  expect((await recus(page, 'etat')).at(-1).etat).toBe('fin');
+  await expect.poll(async () => (await recus(page, 'etat')).at(-1)?.etat).toBe('fin');
 });
 
 test('an error of the program: told in French, its text below', async ({ page }) => {
@@ -287,7 +289,7 @@ test('an error of the program: told in French, its text below', async ({ page })
   await expect(message(cadre)).toHaveText(DEMO.etats.erreur, CHARGEMENT);
   await expect(texte(cadre)).toContainText('avant');
   await expect(texte(cadre)).toContainText("NameError: name 'temperature' isn't defined");
-  expect((await recus(page, 'etat')).at(-1).etat).toBe('erreur');
+  await expect.poll(async () => (await recus(page, 'etat')).at(-1)?.etat).toBe('erreur');
 });
 
 test('the button of the sound, for a program that plays some', async ({ page }) => {
@@ -330,6 +332,25 @@ test('a program that goes on writing: its beginning can be read again', async ({
   const fin = (await zone()).haut;
   await expect.poll(async () => (await zone()).haut).toBeGreaterThan(fin + 30);
   expect((await zone()).reste).toBeLessThan(2);
+});
+
+test('going up in the text while a line arrives: the text stays there', async ({ page }) => {
+  const cadre = await ouvrir(page, 'lignes');
+  await enMarche(cadre);
+  await expect(texte(cadre)).toContainText('suite 3');
+  // The wheel turns after the page has followed a line, before the browser tells that scroll.
+  await texte(cadre).evaluate(
+    (e) =>
+      new Promise((resolve) => {
+        const molette = () => {
+          e.dispatchEvent(new WheelEvent('wheel', { deltaY: -200, bubbles: true }));
+          resolve();
+        };
+        window.addEventListener('scroll', molette, { capture: true, once: true });
+      }),
+  );
+  const reste = () => texte(cadre).evaluate((e) => e.scrollHeight - e.scrollTop - e.clientHeight);
+  await expect.poll(reste).toBeGreaterThan(30);
 });
 
 test('what a reader downloads: from this site only, and light', async ({ page }) => {
@@ -376,7 +397,9 @@ test('the loading shows what has come; without the engine, it fails', async ({ p
     await expect.poll(() => lib !== undefined).toBe(true);
     lib.writeHead(404).end();
     await expect(cadre.getByRole('alert')).toHaveText('Le simulateur ne s’est pas chargé.');
-    expect(await recus(page, 'echec')).toEqual([{ type: 'steami-demo:echec', code: 'chargement' }]);
+    await expect
+      .poll(() => recus(page, 'echec'))
+      .toEqual([{ type: 'steami-demo:echec', code: 'chargement' }]);
   } finally {
     await lent.fermer();
   }
@@ -387,12 +410,16 @@ test('a page that is not isolated, or a wiki of another version: told, and nothi
 }) => {
   let cadre = await ouvrir(page, 'boutons', { nu: '' });
   await expect(cadre.getByRole('alert')).toHaveText(DEMO.echecs.isolation);
-  expect(await recus(page, 'prete')).toMatchObject([{ isolation: 'refusee' }]);
-  expect(await recus(page, 'echec')).toEqual([{ type: 'steami-demo:echec', code: 'isolation' }]);
+  await expect.poll(() => recus(page, 'prete')).toMatchObject([{ isolation: 'refusee' }]);
+  await expect
+    .poll(() => recus(page, 'echec'))
+    .toEqual([{ type: 'steami-demo:echec', code: 'isolation' }]);
 
   cadre = await ouvrir(page, 'boutons', { contrat: 2 });
   await expect(cadre.getByRole('alert')).toHaveText(DEMO.echecs.contrat);
-  expect(await recus(page, 'echec')).toEqual([{ type: 'steami-demo:echec', code: 'contrat' }]);
+  await expect
+    .poll(() => recus(page, 'echec'))
+    .toEqual([{ type: 'steami-demo:echec', code: 'contrat' }]);
 });
 
 test('opened alone: where to open it from, for the readers only', async ({ page }) => {
