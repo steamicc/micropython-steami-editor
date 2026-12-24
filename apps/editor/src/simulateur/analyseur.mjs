@@ -2,7 +2,7 @@
 // pins of the analyser, without the engine, as no program runs during a capture. The
 // changes keep the time when they happened: a timer that comes late changes nothing.
 import { ATTENTE_FRONT_S } from '../analyseur/script.mjs';
-import { TEXTES } from '../textes/fr.mjs';
+import { TEXTES_SIMULATEUR as TEXTES } from '../textes/simulateur.fr.mjs';
 import { horlogeCommune } from './memoire.mjs';
 
 // The pin of each button: 1 at rest, 0 while it is pressed.

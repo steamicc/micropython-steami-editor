@@ -3,7 +3,7 @@
 // button, that starts something for a while (mouvement.mjs), instead of a cursor; bascule: a
 // button that sets a cursor to one of two values, and back; crans: the values of the notches
 // of a cursor, when they are not evenly spaced, in place of min, max and pas.
-import { TEXTES } from '../textes/fr.mjs';
+import { TEXTES_SIMULATEUR as TEXTES } from '../textes/simulateur.fr.mjs';
 import { DISTANCE_MAX } from './puces/vl53l1x.mjs';
 
 const T = TEXTES.simulateurCapteurs;

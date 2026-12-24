@@ -1,3 +1,5 @@
+import { GARDE } from './garde.mjs';
+
 // Follows main.py after a soft restart of the board, over the normal REPL:
 // its output comes as it is, and its end is the banner of MicroPython followed
 // by the prompt.
@@ -16,8 +18,6 @@ export const TRACE =
 const TRACE_LONGUE =
   /Traceback \(most recent call last\):\r?\n(?: +[^\r\n]*\r?\n)+[^\s][^\r\n]*\r?\n[\s\S]*$/;
 const CLIGNOTEMENT_MS = [1200, 3000];
-// Enough for the trace of a recursion that went too deep.
-export const GARDE = 16 * 1024;
 
 // ajouter(text, time of arrival) gives { sortie, fin }: the output to show, and
 // at the end { trace, aRetirer }: the Python error or null, and the end of the

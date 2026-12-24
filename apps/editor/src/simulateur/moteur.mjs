@@ -7,8 +7,8 @@
 // - the callbacks of the pins and of the timers stop at the end of main.py;
 // - the floats are in double precision: 0.1 + 0.2 is not shown as on the board;
 // - the memory is larger: a program that runs here may lack some on the board.
-import { FICHIER_PRINCIPAL } from '../projet/projet.mjs';
-import { TEXTES } from '../textes/fr.mjs';
+import { FICHIER_PRINCIPAL } from '../projet/principal.mjs';
+import { TEXTES_SIMULATEUR as TEXTES } from '../textes/simulateur.fr.mjs';
 import { creerCarte } from './carte.mjs';
 import { sansCodeMachine } from './codeMachine.mjs';
 import { fermer, garderObjets } from './confinement.mjs';

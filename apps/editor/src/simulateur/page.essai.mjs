@@ -9,7 +9,9 @@ import { creerJournal } from '../carte/journal.mjs';
 import { creerCourbes } from '../courbes/donnees.mjs';
 import { FICHIER_PRINCIPAL } from '../projet/projet.mjs';
 import { DOSSIER, nouvelAir, verifierDossier } from './banc.mjs';
+import * as LECTURE from './capteursUtilises.mjs';
 import { creerSimulateur } from './simulateur.mjs';
+import { creerVoisinage } from './voisinage.mjs';
 
 const IMAGE_MS = 16;
 const ATTENTE_MS = 20_000;
@@ -76,7 +78,9 @@ function ouvrirPage({ air = null } = {}) {
     // A busy machine: the engine must not be replaced because it takes time to stop.
     delaiArret: ATTENTE_MS,
     creerContexte: () => contexte,
-    ouvrirCanal: () => air && new BroadcastChannel(air),
+    chargerLecture: () => LECTURE,
+    air: (simule) =>
+      creerVoisinage({ ...simule, ouvrirCanal: () => air && new BroadcastChannel(air) }),
   });
   const page = {
     simulateur,

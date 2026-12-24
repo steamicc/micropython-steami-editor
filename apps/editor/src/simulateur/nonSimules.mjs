@@ -2,7 +2,7 @@
 // the only list of it, for the build (scripts/simulateur.mjs), the message of the error, the
 // page and the trial of the examples (scripts/essai-simulateur.mjs). What machine lacks is in
 // python/machine.py, and the keyboard in python/_carte.py; they give the same message.
-import { TEXTES } from '../textes/fr.mjs';
+import { TEXTES_SIMULATEUR as TEXTES } from '../textes/simulateur.fr.mjs';
 
 // The modules of the board that have no chip to talk to here, or that the engine does not
 // have -> the name in the message. They raise when the program imports them, unless its

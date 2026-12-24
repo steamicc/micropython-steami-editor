@@ -2,7 +2,8 @@ import { useContext, useLayoutEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { OutilsOnglet } from '../disposition/PanneauBas.jsx';
 import { BoutonIcone } from '../interface/Icone.jsx';
-import { TEXTES } from '../textes/fr.mjs';
+import { TEXTES_SIMULATEUR as TEXTES } from '../textes/simulateur.fr.mjs';
+import { AppareilsVoisins } from './AppareilsVoisins.jsx';
 import { CarteSimulee } from './CarteSimulee.jsx';
 import { MessagesSimulateur } from './MessagesSimulateur.jsx';
 import { Reglages } from './Reglages.jsx';
@@ -102,6 +103,7 @@ export function PanneauSimulateur({
             <Reglages
               simulateur={simulateur}
               programme={programme}
+              PanneauVoisins={AppareilsVoisins}
               cle={cle}
               choix={choix}
               onChoisir={onChoisir}

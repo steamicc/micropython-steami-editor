@@ -9,6 +9,7 @@ import { LIMITE_NON_AFFICHE, coteMoteur, horlogeCommune } from './memoire.mjs';
 import { creerPair } from './pair.mjs';
 import { creerSimulateur } from './simulateur.mjs';
 import { coteCarte } from './stockage.mjs';
+import { creerVoisinage } from './voisinage.mjs';
 
 const BASE = 'https://exemple.test/simulateur/';
 
@@ -918,6 +919,9 @@ test('what the page knows of the loadings: once ready, and a failure', () => {
   assert.equal(b.simulateur.dejaCharge, true);
 });
 
+// The air of a tab of the editor.
+const entourer = (options) => ({ air: (simule) => creerVoisinage({ ...simule, ...options }) });
+
 // A channel between two tabs of the same browser, without a real BroadcastChannel.
 function canaux() {
   const tous = [];
@@ -941,8 +945,8 @@ function canaux() {
 
 test('the radio: what the program advertises reaches the other tabs, with their distance', () => {
   const ouvrirCanal = canaux();
-  const a = banc({ ouvrirCanal });
-  const b = banc({ ouvrirCanal });
+  const a = banc(entourer({ ouvrirCanal }));
+  const b = banc(entourer({ ouvrirCanal }));
   assert.equal(a.simulateur.radio, false);
   assert.deepEqual(a.simulateur.voisins, []);
   const { moteur } = a.demarrer();
@@ -979,8 +983,8 @@ test('the radio: what the program advertises reaches the other tabs, with their 
 
 test('the radio: the messages of a connection go to the other tab, which shows it', () => {
   const ouvrirCanal = canaux();
-  const a = banc({ ouvrirCanal });
-  const b = banc({ ouvrirCanal });
+  const a = banc(entourer({ ouvrirCanal }));
+  const b = banc(entourer({ ouvrirCanal }));
   const moteurs = [a, b].map((x) => x.demarrer().moteur);
   for (const moteur of moteurs) moteur.demarrer();
   const [adresseA, adresseB] = moteurs.map((moteur) => moteur.adresse());
@@ -1006,15 +1010,33 @@ test('the radio: the messages of a connection go to the other tab, which shows i
   assert.deepEqual([message.type, message.lien], ['rompre', 7]);
 });
 
-test('without a channel, the radio is alone', () => {
-  const b = banc();
-  const { moteur } = b.demarrer();
-  moteur.demarrer();
-  b.worker.envoyer('annonce', { etat: { depuis: 1, intervalle: 100, adv: new Uint8Array(0) } });
-  assert.deepEqual(b.simulateur.voisins, []);
-  b.simulateur.reglerDistance('c0:00:00:00:00:01', 2);
-  b.simulateur.fermer();
-});
+// A browser without BroadcastChannel, and a page that does not want any neighbour.
+const SEULES = { 'a channel': entourer({ ouvrirCanal: () => null }), 'an air': {} };
+
+for (const [quoi, options] of Object.entries(SEULES)) {
+  test(`without ${quoi}, the radio is alone`, () => {
+    const b = banc(options);
+    const { moteur } = b.demarrer();
+    moteur.demarrer();
+    moteur.radio();
+    assert.equal(b.simulateur.radio, true);
+    b.worker.envoyer('annonce', { etat: { depuis: 1, intervalle: 100, adv: new Uint8Array(0) } });
+    b.worker.envoyer('lien', { a: 'c0:00:00:00:00:01', message: { type: 'connecter', lien: 7 } });
+    assert.deepEqual(b.simulateur.voisins, []);
+    b.simulateur.reglerDistance('c0:00:00:00:00:01', 2);
+    b.simulateur.arreter();
+    b.simulateur.fermer();
+  });
+
+  test(`without ${quoi}, no device`, () => {
+    const b = banc(options);
+    assert.deepEqual(b.simulateur.appareils, []);
+    assert.equal(b.simulateur.extensions, null);
+    b.simulateur.lireProgramme([]);
+    b.simulateur.deplierAppareil(1, true);
+    b.simulateur.retirerAppareil(1);
+  });
+}
 
 test('a device added is a neighbour of the board, and of the other tabs', async () => {
   const ouvrirCanal = canaux();
@@ -1027,8 +1049,8 @@ test('a device added is a neighbour of the board, and of the other tabs', async 
     lireSite: async () => '',
     catalogue: [{ id: 'x', nom: 'X' }],
   };
-  const a = banc({ ouvrirCanal, extensions });
-  const b = banc({ ouvrirCanal });
+  const a = banc(entourer({ ouvrirCanal, extensions }));
+  const b = banc(entourer({ ouvrirCanal }));
   assert.deepEqual(a.simulateur.appareils, []);
   await a.simulateur.extensions.ajouterDuSite('x');
   const [{ cle, adresse, nom }] = a.simulateur.appareils;
@@ -1050,12 +1072,6 @@ test('a device added is a neighbour of the board, and of the other tabs', async 
   await a.simulateur.extensions.ajouterDuSite('x');
   a.simulateur.fermer();
   assert.deepEqual(b.simulateur.voisins, []);
-});
-
-test('without a channel, no device', () => {
-  const b = banc();
-  assert.deepEqual(b.simulateur.appareils, []);
-  assert.equal(b.simulateur.extensions, null);
 });
 
 // The least of an AudioContext: the gains asked for.

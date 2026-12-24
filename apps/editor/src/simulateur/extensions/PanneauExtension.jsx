@@ -1,5 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
-import { TEXTES } from '../../textes/fr.mjs';
+import { TEXTES_SIMULATEUR as TEXTES } from '../../textes/simulateur.fr.mjs';
 import { dedans, valeurEcrite } from './panneau.mjs';
 
 const T = TEXTES.simulateurExtensions;

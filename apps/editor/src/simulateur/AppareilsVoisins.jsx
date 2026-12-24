@@ -1,12 +1,11 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { MenuActions } from '../code/MenuActions.jsx';
-import { TEXTES } from '../textes/fr.mjs';
+import { TEXTES_SIMULATEUR as TEXTES } from '../textes/simulateur.fr.mjs';
 import { nomsDesAppareils } from './appareils.mjs';
 import { ordonner } from './extensions/catalogue.mjs';
 import { choisirFichier } from './extensions/fichier.js';
 import { PanneauExtension } from './extensions/PanneauExtension.jsx';
 import { DISTANCE_DEFAUT } from './memoire.mjs';
-import { useSuivi } from './useSuivi.js';
 
 const V = TEXTES.simulateurVoisins;
 const E = TEXTES.simulateurExtensions;
@@ -268,17 +267,6 @@ function actionsDuMenu({ extensions, noms, ajouter, onAdresse, onFichier }) {
     { cle: 'adresse', nom: E.parAdresse, libelle: E.parAdresse, agir: onAdresse, trait: true },
     { cle: 'fichier', nom: E.parFichier, libelle: E.parFichier, agir: onFichier },
   ];
-}
-
-// The neighbours are shown for a program that uses the radio, before it runs too, and while a
-// device is there. programme: see useCapteursUtilises.js; null when nobody could read it: then
-// once the program has turned the radio on.
-export function useVoisinsVisibles(simulateur, programme) {
-  const [radio] = useSuivi(simulateur, 'radio');
-  const { appareils, extensions } = simulateur;
-  // The program that runs may not be the one shown any more.
-  const parLaCarte = radio && (!programme || simulateur.etat === 'execution');
-  return Boolean(extensions && (parLaCarte || programme?.radio || appareils.length > 0));
 }
 
 // The neighbours that the radio of the board hears: the boards of the other tabs, and the

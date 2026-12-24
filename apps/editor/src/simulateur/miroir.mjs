@@ -18,7 +18,7 @@
 // erreurSeule({ carteEnErreur, sortie }): the line that tells an error that the board did not
 //   have, or null. sortie: the output of the simulator.
 // quitter(): the page closes. version, abonner: of what the mirror itself changes.
-import { TEXTES } from '../textes/fr.mjs';
+import { TEXTES_SIMULATEUR as TEXTES } from '../textes/simulateur.fr.mjs';
 
 const PERSONNE = Object.freeze({
   ...{ presentation: false, cible: null, connectee: false },

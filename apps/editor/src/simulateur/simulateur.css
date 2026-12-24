@@ -1,0 +1,754 @@
+/* The simulator (src/simulateur/PanneauSimulateur.jsx): the board and the settings of its
+   sensors, one above the other on the right, side by side at the bottom. The board takes
+   the room that is left, whole. */
+.simulateur {
+  flex: 1;
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+}
+
+.simu-titre {
+  flex: none;
+  display: flex;
+  height: var(--onglets);
+  padding: 0 4px;
+  border-bottom: 1px solid var(--bordure);
+}
+
+/* The button of the sound, at the end of the title or of the tabs. */
+.simu-outils {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+/* Like a tab. */
+.simu-titre h2 {
+  display: flex;
+  align-items: center;
+  margin: 0;
+  padding: 2px 12px 0;
+  border-bottom: 2px solid var(--accent);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.simu-corps {
+  --rapport: 700 / 1064;
+  /* Below, a finger would miss the buttons: the smallest area would be under 24 px. */
+  --carte-min: 170px;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  container-type: size;
+}
+
+.simu-vue {
+  --largeur: min(100cqw - 24px, 380px);
+  flex: 0 1 calc(var(--largeur) / (var(--rapport)) + 24px);
+  min-height: 0;
+  display: grid;
+  align-items: safe center;
+  justify-content: center;
+  overflow: hidden auto;
+  scrollbar-width: thin;
+  container-type: size;
+  background: var(--fond);
+  border-bottom: 1px solid var(--bordure);
+}
+
+.simu-carte {
+  position: relative;
+  width: max(var(--carte-min), min(100cqw - 24px, (100cqh - 16px) * var(--rapport)));
+  aspect-ratio: var(--rapport);
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+/* The keys of the board, shown while it has the focus, over the bottom of the photo. */
+.simu-clavier {
+  display: none;
+  position: absolute;
+  left: 4%;
+  right: 4%;
+  bottom: 2%;
+  margin: 0;
+  padding: 4px 8px;
+  border-radius: 4px;
+  background: rgb(0 0 0 / 0.75);
+  color: #fff;
+  font-size: 12px;
+  line-height: 1.3;
+  text-align: center;
+  pointer-events: none;
+}
+
+.simu-carte:focus-within .simu-clavier {
+  display: block;
+}
+
+.simu-photo {
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.simu-ecran,
+.simu-led,
+.simu-bouton,
+.simu-rond {
+  position: absolute;
+}
+
+.simu-ecran {
+  border-radius: 50%;
+}
+
+/* The screen again, at its own size: only while presenting. */
+.simu-loupe {
+  display: none;
+}
+
+.simu-led {
+  --lumiere: transparent;
+  --coeur: transparent;
+  border-radius: 50%;
+  background: radial-gradient(
+    closest-side,
+    var(--coeur) 15%,
+    var(--lumiere) 19%,
+    color-mix(in srgb, var(--lumiere) 75%, transparent) 36%,
+    transparent
+  );
+  pointer-events: none;
+}
+
+.simu-led:not([data-couleur='eteinte']) {
+  --coeur: color-mix(in srgb, var(--lumiere) 22%, white);
+}
+
+.simu-led[data-couleur='rouge'] {
+  --lumiere: #ff2d20;
+}
+
+.simu-led[data-couleur='verte'] {
+  --lumiere: #2be04a;
+}
+
+.simu-led[data-couleur='bleue'] {
+  --lumiere: #2f6bff;
+}
+
+.simu-led[data-couleur='jaune'] {
+  --lumiere: #ffd21f;
+}
+
+.simu-led[data-couleur='cyan'] {
+  --lumiere: #2fe6e6;
+}
+
+.simu-led[data-couleur='magenta'] {
+  --lumiere: #ff3de0;
+}
+
+.simu-led[data-couleur='blanche'] {
+  --lumiere: #ffffff;
+}
+
+/* Its area is wider than what shows (CarteSimulee.jsx). A finger held on it neither
+   scrolls nor zooms the page. */
+.simu-bouton {
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Cut by the area: the round shows it. */
+.simu-bouton:focus-visible {
+  outline: none;
+}
+
+.simu-rond {
+  border-radius: 50%;
+}
+
+.simu-bouton:hover .simu-rond {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+.simu-bouton:focus-visible .simu-rond {
+  box-shadow:
+    inset 0 0 0 3px var(--accent),
+    inset 0 0 0 5px var(--encre);
+}
+
+.simu-bouton[data-tenu] .simu-rond {
+  background: rgb(255 191 35 / 55%);
+}
+
+.simu-reglages {
+  flex: none;
+  max-height: 45cqh;
+  overflow: auto;
+  padding: 10px 14px 12px;
+  font-size: 13px;
+}
+
+.simu-reglages p {
+  margin: 0;
+  line-height: 1.45;
+}
+
+/* The tabs stay in view above the settings that scroll. */
+.simu-onglets {
+  position: sticky;
+  z-index: 1;
+  top: -10px;
+  display: flex;
+  height: var(--onglets);
+  margin: 0 -14px 10px;
+  padding: 0 2px;
+  border-bottom: 1px solid var(--bordure);
+  background: var(--surface);
+}
+
+.simu-onglets:first-child {
+  margin-top: -10px;
+}
+
+/* The board keeps its size from one tab to the other, and the settings have the rest. */
+.simu-corps:not(.simu-corps-bas) > .simu-reglages:has(> .simu-onglets) {
+  flex: 1 0 45cqh;
+  max-height: none;
+}
+
+/* In mirror, while presenting: the simulator is not the board (encre on accent-fond,
+   more than 15:1; alerte-encre on alerte-fond, more than 7:1). */
+.simu-reglages .simu-miroir {
+  margin-bottom: 8px;
+  padding: 4px 10px;
+  border-left: 4px solid var(--accent);
+  background: var(--accent-fond);
+  color: var(--encre);
+  font-weight: 600;
+}
+
+.messages-miroir p {
+  margin-bottom: 8px;
+  padding: 4px 10px;
+  background: var(--alerte-fond);
+  color: var(--alerte-encre);
+}
+
+.simu-reglages h3,
+.simu-deplier {
+  margin: 0;
+  color: var(--gris);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.simu-deplier {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--cible);
+  margin-top: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.simu-deplier[aria-expanded='true'] svg {
+  transform: rotate(90deg);
+}
+
+.simu-reglage {
+  display: grid;
+  /* The same width of value on every row, so that the cursors line up. */
+  grid-template: 'nom curseur valeur' minmax(var(--cible), auto) / 112px minmax(0, 1fr) 8.5em;
+  align-items: center;
+  column-gap: 10px;
+}
+
+.simu-reglage label {
+  grid-area: nom;
+}
+
+.simu-reglage input {
+  grid-area: curseur;
+  width: 100%;
+  height: var(--cible);
+  margin: 0;
+  accent-color: var(--accent-texte);
+  cursor: pointer;
+}
+
+.simu-reglage input:focus-visible {
+  outline: 2px solid var(--accent-texte);
+  outline-offset: -2px;
+}
+
+.simu-valeur {
+  grid-area: valeur;
+  text-align: right;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* The buttons of the actions: shake, fall. */
+.simu-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 4px 0;
+}
+
+.simu-action {
+  min-height: var(--cible);
+  padding: 0 14px;
+  border: 1px solid var(--bordure);
+  border-radius: 6px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.simu-action:active,
+.simu-action[aria-pressed='true'] {
+  background: var(--accent-fond);
+}
+
+.simu-action:focus-visible {
+  outline: 2px solid var(--accent-texte);
+  outline-offset: 2px;
+}
+
+/* What drives the outputs: PWM, servo. */
+.simu-signaux {
+  margin: 0;
+  padding: 4px 0;
+  list-style: none;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.8;
+}
+
+/* Under .simu-reglages, so that they win over its p { margin: 0 }. */
+.simu-reglages .simu-fichier-nom,
+.simu-reglages .simu-config {
+  margin: 4px 0;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The last line of storage: room before the next title, as the rows of the other blocks give. */
+.simu-reglages .simu-config {
+  margin-bottom: 12px;
+}
+
+.simu-config,
+.simu-fichier {
+  font-family: var(--police-code);
+  font-size: 12px;
+}
+
+.simu-fichier {
+  max-height: 10em;
+  margin: 4px 0;
+  padding: 4px 6px;
+  overflow: auto;
+  border: 1px solid var(--bordure);
+  border-radius: 6px;
+}
+
+.simu-action:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+/* The neighbours: the title and « + Ajouter », then a row for each, with its distance. */
+.simu-voisins-tete {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  column-gap: 8px;
+}
+
+.simu-ajouter {
+  min-height: var(--cible);
+  padding: 0 6px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--accent-texte);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.simu-ajouter:hover,
+.simu-ajouter[aria-expanded='true'] {
+  background: var(--surface-douce);
+}
+
+.simu-ajouter:focus-visible,
+.simu-retirer:focus-visible,
+.ext-champ:focus-visible,
+.ext-messages:focus-visible {
+  outline: 2px solid var(--accent-texte);
+  outline-offset: -1px;
+}
+
+.simu-utile {
+  margin-left: 6px;
+  color: var(--gris);
+  font-size: 12px;
+}
+
+.simu-voisins {
+  margin: 0 0 8px;
+  padding: 0;
+  list-style: none;
+}
+
+.simu-voisin-nom {
+  grid-area: nom;
+}
+
+/* Under the name of the board: connected to this one. */
+.simu-voisin-connectee {
+  display: block;
+  font-weight: 500;
+}
+
+/* Under .simu-reglages, so that it wins over its p { margin: 0 }. */
+.simu-reglages .simu-voisins-note {
+  margin: 0 0 12px;
+}
+
+/* A device added by the pupil. */
+.simu-appareil {
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--bordure);
+}
+
+.simu-appareil-tete {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 8px;
+}
+
+.simu-appareil-tete .simu-deplier {
+  margin-top: 0;
+  color: inherit;
+  font-size: inherit;
+}
+
+.simu-appareil .ext-deplier {
+  align-self: flex-start;
+  margin-top: 0;
+}
+
+.simu-retirer {
+  display: grid;
+  place-items: center;
+  width: var(--cible);
+  height: var(--cible);
+  margin-left: auto;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--gris);
+  cursor: pointer;
+}
+
+.simu-retirer:hover {
+  background: var(--surface-douce);
+  color: var(--encre);
+}
+
+/* The panel that an extension describes (extensions/PanneauExtension.jsx). */
+.ext-envoi {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.ext-panneau > .ext-envoi:not(:first-child) {
+  margin-top: 8px;
+}
+
+/* On two lines when the text is large, or the panel narrow. */
+.ext-ligne {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+
+.ext-champ {
+  flex: 1 1 7em;
+  min-width: 0;
+  height: var(--cible);
+  padding: 0 8px;
+  border: 1px solid var(--bordure-champ);
+  border-radius: 6px;
+  background: var(--surface);
+  color: inherit;
+  font: inherit;
+}
+
+.ext-champ[aria-invalid='true'] {
+  border-color: var(--erreur-encre);
+}
+
+.ext-nombre {
+  margin-top: 8px;
+}
+
+.ext-nombre .ext-champ {
+  flex: 0 0 5.5em;
+}
+
+/* Under .simu-reglages, so that they win over its p { margin: 0 }. */
+.simu-reglages .ext-titre {
+  margin-top: 10px;
+}
+
+.simu-reglages .ext-aide {
+  margin-top: 4px;
+}
+
+.simu-reglages .ext-texte {
+  margin: 4px 0 8px;
+}
+
+.ext-aide {
+  color: var(--gris);
+  overflow-wrap: anywhere;
+}
+
+.ext-erreur {
+  color: var(--erreur-encre);
+  overflow-wrap: anywhere;
+}
+
+/* Focused by the page only, when the control in use goes away. */
+.ext-panneau:focus {
+  outline: none;
+}
+
+.ext-choix {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.ext-choix legend {
+  padding: 0;
+}
+
+/* A height of its own: the panel does not grow with the devices found. */
+.ext-options {
+  max-height: calc(4 * var(--cible));
+  overflow: auto;
+}
+
+.ext-options label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--cible);
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.ext-options input {
+  flex: none;
+  margin: 0 0 0 4px;
+  accent-color: var(--accent-texte);
+}
+
+/* A height of its own: the panel does not grow with the messages. */
+.ext-messages {
+  max-height: 9em;
+  margin-top: 4px;
+  padding: 4px 6px;
+  overflow: auto;
+  border: 1px solid var(--bordure);
+  border-radius: 6px;
+  overflow-wrap: anywhere;
+}
+
+.ext-de {
+  white-space: nowrap;
+  color: var(--gris);
+  font-weight: 600;
+}
+
+/* Sent by the device: at the right, as in a conversation; it says « Envoyé » too. */
+.ext-envoye {
+  padding-left: 1.5em;
+  text-align: right;
+}
+
+/* One line under the other, whatever the control. */
+.ext-panneau > .ext-ligne:not(:first-child),
+.ext-curseur,
+.ext-bouton,
+.ext-choix,
+.simu-reglages .ext-valeur {
+  margin-top: 8px;
+}
+
+/* Whose code it is, under the name of the device. */
+.simu-origine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 8px;
+}
+
+.simu-lieu {
+  color: var(--gris);
+  overflow-wrap: anywhere;
+}
+
+/* The message for the author of an extension, with the spaces of its code. */
+.simu-reglages .ext-detail {
+  margin: 4px 0 8px;
+  font-family: var(--police-code);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.simu-adresse {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 12px;
+}
+
+.simu-adresse .ext-champ {
+  flex: none;
+}
+
+/* The Jacdac modules: a row each, its name first. */
+.simu-modules {
+  margin: 0 0 8px;
+  padding: 0;
+  list-style: none;
+}
+
+.simu-module {
+  padding: 4px 0;
+  border-bottom: 1px solid var(--bordure);
+}
+
+/* Under .simu-reglages, so that they win over its p { margin: 0 }. */
+.simu-reglages .simu-module-nom {
+  margin-top: 4px;
+  font-weight: 600;
+}
+
+.simu-reglages .simu-crans {
+  margin: 4px 0;
+  font-variant-numeric: tabular-nums;
+}
+
+/* identify() of the program: the row blinks for a while. */
+.simu-module[data-identifie] {
+  animation: simu-identifier 0.4s steps(2, jump-none) infinite;
+}
+
+@keyframes simu-identifier {
+  from {
+    background: var(--accent-fond);
+  }
+  to {
+    background: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .simu-module[data-identifie] {
+    animation: none;
+    background: var(--accent-fond);
+  }
+}
+
+.simu-anneau {
+  display: block;
+  width: 96px;
+  height: 96px;
+  margin: 4px 0;
+}
+
+.simu-anneau > circle:first-child {
+  stroke: #222;
+}
+
+.simu-anneau-led {
+  stroke: #555;
+  stroke-width: 1;
+}
+
+/* At the bottom */
+.simu-corps-bas {
+  flex-direction: row;
+}
+
+.simu-corps-bas .simu-vue {
+  flex: 0 0 max(var(--carte-min) + 16px, min(58cqw, 100cqh * var(--rapport) + 24px));
+  height: 100%;
+  border-right: 1px solid var(--bordure);
+  border-bottom: 0;
+}
+
+.simu-corps-bas .simu-reglages {
+  flex: 1;
+  min-width: 0;
+  max-height: none;
+}
+
+/* Little room beside the board: the name and the value above the cursor. */
+@container (max-width: 660px) {
+  .simu-corps-bas .simu-reglages {
+    padding-inline: 10px;
+  }
+
+  .simu-corps-bas .simu-reglage {
+    grid-template: 'nom valeur' auto 'curseur curseur' var(--cible) / minmax(0, 1fr) auto;
+    padding-top: 6px;
+  }
+}
+
+/* Less still: the value on a line of its own. */
+@container (max-width: 340px) {
+  .simu-corps-bas .simu-reglage {
+    grid-template: 'nom' auto 'valeur' auto 'curseur' var(--cible) / minmax(0, 1fr);
+  }
+
+  .simu-corps-bas .simu-valeur {
+    text-align: left;
+  }
+}

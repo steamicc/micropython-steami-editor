@@ -91,6 +91,9 @@ npm run build -w apps/editor    # production build in apps/editor/dist
   A name that nothing gives is found by `apps/editor/src/reference/nomsInconnus.mjs`. After a
   build, `node apps/editor/scripts/comparer-ruff.mjs` puts typing mistakes in the examples and
   lists those that Ruff sees and the editor does not. It needs `ruff`, and is not part of CI.
+  The simulator can be shown without the editor: `src/simulateur/liens.test.mjs` lists the few files
+  that it takes from the rest of `src/`, and what the editor gives it (the neighbours, the reading of
+  a program).
   After a build, `npm run essai:simulateur` runs each example that only uses simulated functions
   from start to end: its scenario in `apps/editor/scenarios/` presses the buttons, sets the
   sensors, adds the virtual devices (an extension, below) and says what the console, the LED and the

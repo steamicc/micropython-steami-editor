@@ -1,8 +1,9 @@
 // Pure functions on a project { id, nom, fichiers: [{ nom, contenu }], modifieLe }.
 // Each one returns a new object and never modifies its input.
 import { PROGRAMME_DEPART, TEXTES } from '../textes/fr.mjs';
+import { FICHIER_PRINCIPAL } from './principal.mjs';
 
-export const FICHIER_PRINCIPAL = 'main.py';
+export { FICHIER_PRINCIPAL };
 // What the editor lets a project grow to (a link or an archive made from it
 // stays readable), and what the screen can still take at start.
 export const NB_MAX_FICHIERS = 50;

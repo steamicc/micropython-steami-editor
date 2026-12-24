@@ -1,6 +1,6 @@
 // The line of the panel for what drives a pin: a PWM, or a servo when it has the frame of
 // one (a pulse of 0.4 to 2.6 ms every 20 ms or so).
-import { TEXTES } from '../textes/fr.mjs';
+import { TEXTES_SIMULATEUR as TEXTES } from '../textes/simulateur.fr.mjs';
 
 const nombre = (n, decimales) =>
   n.toLocaleString('fr-FR', { maximumFractionDigits: decimales, useGrouping: false });

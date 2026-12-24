@@ -5,7 +5,7 @@
 //
 // A request that fails is an ErreurConnexion, whose message is for the author of the extension
 // and may be shown to the pupil.
-import { TEXTES } from '../../textes/fr.mjs';
+import { TEXTES_SIMULATEUR as TEXTES } from '../../textes/simulateur.fr.mjs';
 import {
   ADRESSE_ALEATOIRE,
   DEPASSE,
