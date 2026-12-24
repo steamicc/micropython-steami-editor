@@ -33,7 +33,7 @@ import { ECART, aideOuverte, element, listeOuverte, placerBulles } from '../code
 import { apresLecture } from '../code/curseur.mjs';
 import { deplacer } from '../code/remplacement.mjs';
 import { lire } from './lecture.mjs';
-import { messageDe } from './message.mjs';
+import { estNom, messageDe } from './message.mjs';
 
 export const projetOuvert = Facet.define({ combine: ([ouvert = null]) => ouvert });
 
@@ -48,7 +48,6 @@ const ATTENTE_SURVOL_MS = 300;
 const HORS_DE_PLACE = /^hors/; // horsFonction, horsBoucle
 
 // The same one, for the student: writing more on its line may move it a little.
-const estNom = (faute) => faute?.cause === 'nomInconnu';
 const meme = (une, autre) =>
   une?.cause === autre?.cause &&
   une?.ligne === autre?.ligne &&
@@ -78,18 +77,6 @@ export function aMontrer({ montree, reponse, inactifMs }) {
   const { faute, enCours } = reponse;
   if (!enCours || meme(montree, faute) || inactifMs >= PAUSE_LONGUE_MS) return faute;
   return montree && peutEtreCachee(montree, faute) ? montree : null;
-}
-
-// Among these unknown names, the one to show: the first one, or the one shown until now while
-// it is still unknown, though another one comes above it.
-export function nomAMontrer(noms, montree) {
-  const deja = estNom(montree) ? montree : null;
-  return (
-    noms.find(({ nom, de }) => nom === deja?.detail && de === deja.de) ??
-    noms.find(({ nom }) => nom === deja?.detail) ??
-    noms[0] ??
-    null
-  );
 }
 
 // ---- In the state.
@@ -402,25 +389,14 @@ class Verifications {
         ...this.view.state.facet(projetOuvert),
         contenu: doc.toString(),
         curseur: this.ecrit ? selection.main.head : null,
+        // It cannot change before the answer without another request.
+        montree: fauteMontree(this.view.state),
       });
     }
     if (numero !== this.numero) return;
-    if (reponse?.faute === null) reponse = this.avecNom(reponse.noms);
     this.attendue = false;
     this.reponse = { reponse };
     this.decider();
-  }
-
-  // MicroPython takes the program: is there a name that nothing gives?
-  avecNom(noms) {
-    const { state } = this.view;
-    const trouve = nomAMontrer(noms, fauteMontree(state));
-    if (!trouve) return { faute: null, enCours: false };
-    const { nom, ...reste } = trouve;
-    const ligne = state.doc.lineAt(trouve.de).number;
-    const enCours = this.ecrit && state.doc.lineAt(state.selection.main.head).number === ligne;
-    const faute = { cause: 'nomInconnu', detail: nom, ...reste, ligne };
-    return { faute: { ...faute, ligneMoteur: null }, enCours };
   }
 
   decider() {

@@ -31,8 +31,8 @@ export { apiValide } from '../reference/modele.mjs';
 // The name is not on the board: to know it is enough, without anything to write instead.
 const SANS_DOUTE = ['absent', 'ordinateur', 'autreCarte'];
 
-const memeConseil = (x, y) =>
-  ['aide', 'objet', 'avant', 'proposition'].every((cle) => x?.[cle] === y?.[cle]);
+// All of it: a new key counts too.
+const memeConseil = (x, y) => JSON.stringify(x) === JSON.stringify(y);
 
 // The errors that an unknown name gives. steami also raises an AttributeError for a name that it
 // does not have, in an import: placesDuNom() sees it.

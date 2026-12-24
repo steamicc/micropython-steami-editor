@@ -37,8 +37,7 @@ import { Apercu } from './exemples/Apercu.jsx';
 import { avisCopie, projetApercu, refusEssai } from './exemples/apercu.mjs';
 import { PanneauExemples } from './exemples/PanneauExemples.jsx';
 import { useExemples } from './exemples/useExemples.js';
-import { erreurExpliquee } from './erreurs/explications.mjs';
-import { fichiersDuLien, usePrecision } from './erreurs/usePrecision.js';
+import { useErreur } from './erreurs/useErreur.js';
 import { conseilDejaVu, marquerConseilVu } from './projet/conseil.mjs';
 import { useOuverture } from './partage/useOuverture.js';
 import { FICHIER_PRINCIPAL, estPython } from './projet/projet.mjs';
@@ -293,37 +292,15 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
   });
   // What it says of an insertion is for this code, until it changes.
   if (insertion && insertion.insertion !== codeVu) setInsertion(null);
-  // The Python error explained above the output. Its line can be shown as long as
-  // its project, or its example, is on screen, with the file: it may have changed since
-  // the run.
-  const { simulee, traceback, traceConsole, lancement } = sortieVue;
-  const explicationGenerale = useMemo(
-    () => erreurExpliquee({ traceback, traceConsole, lancement, simulee }),
-    [traceback, traceConsole, lancement, simulee],
-  );
-  // A syntax error or an unknown name gets what the editor says of it, once it is known.
-  const explication = usePrecision(
-    explicationGenerale,
-    fichiersDuLien(explicationGenerale?.lien, exempleVu, projet),
-  );
-  const lien = explication?.lien;
-  const montreDe = (vu) =>
-    Boolean(lien) && lien.projet === vu?.id && vu.fichiers.some((f) => f.nom === lien.fichier);
-  const lienExemple = montreDe(exempleVu);
-  const lienOuvrable = lienExemple || montreDe(projet);
-  const erreurAffichee = useMemo(
-    () => explication && { ...explication, lien: lienOuvrable ? explication.lien : null },
-    [explication, lienOuvrable],
-  );
-  // The line asked for, marked until the error goes, whatever line the cause gives it.
-  // Another jeton at each click: the cursor goes back to the line, even if it is the same.
-  const [ligneVue, setLigneVue] = useState(null); // { explication, jeton }
-  const erreurVue =
-    lienOuvrable && ligneVue?.explication === explicationGenerale
-      ? { ...lien, jeton: ligneVue.jeton }
-      : null;
-  const erreurExemple = lienExemple ? erreurVue : null;
-  const erreurProjet = lienExemple ? null : erreurVue;
+  // The Python error explained above the output, and its line in what is on screen.
+  const { simulee, traceback, lancement } = sortieVue;
+  const {
+    erreur: erreurAffichee,
+    vu: vuErreur,
+    ligne: ligneErreur,
+    voirLigne: marquerLigne,
+  } = useErreur(sortieVue, [exempleVu, projet]);
+  const dansLExemple = vuErreur !== null && vuErreur === exempleVu;
   // A Python error is explained in the console only: when one comes while
   // another tab is shown, show the console, kept like a click on its tab.
   // Adjusted during the render that sees the error come.
@@ -549,8 +526,8 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
   }
 
   function voirLigne(cible) {
-    setLigneVue((vue) => ({ explication: explicationGenerale, jeton: (vue?.jeton ?? 0) + 1 }));
-    if (lienExemple) {
+    marquerLigne();
+    if (dansLExemple) {
       miseEnPage.rendreFocus('apercu');
       return;
     }
@@ -955,7 +932,7 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
                   enCours={exempleTourne || null}
                   nomProjet={projet?.nom ?? ''}
                   onEssayer={simule ? essayerDansSimulateur : essayerSurCarte}
-                  ligne={erreurExemple}
+                  ligne={dansLExemple ? ligneErreur : null}
                   onVoirReference={voirReference}
                 />
               )}
@@ -989,7 +966,7 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
                         modifierFichier(nomActif, contenu);
                         setInsertion(null);
                       }}
-                      erreur={erreurProjet}
+                      erreur={dansLExemple ? null : ligneErreur}
                       onVoirReference={voirReference}
                       echelle={presentation.actif ? presentation.echelle : 1}
                     />

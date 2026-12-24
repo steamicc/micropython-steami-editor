@@ -8,7 +8,6 @@ import {
   aMontrer,
   causeDe,
   fauteMontree,
-  nomAMontrer,
   poserFaute,
   reprendre,
   ligneFautive,
@@ -218,20 +217,4 @@ test('aMontrer: a name shown stays while a syntax error is being written', () =>
   }
   // The program is right for MicroPython: the syntax error is gone.
   assert.equal(montrer(faute('ouvert', 2), lue(n, true)), null);
-});
-
-test('nomAMontrer: the first one, or the one shown while it is still unknown', () => {
-  const noms = [
-    { nom: 'pritn', de: 0, a: 5 },
-    { nom: 'foo', de: 13, a: 16 },
-    { nom: 'pritn', de: 17, a: 22 },
-  ];
-  const montrer = (detail, de) => nomAMontrer(noms, detail && nom(detail, 1, { de }));
-  assert.equal(montrer(null), noms[0]);
-  assert.equal(montrer('foo', 13), noms[1]);
-  assert.equal(montrer('pritn', 17), noms[2]);
-  assert.equal(montrer('pritn', 18), noms[0]);
-  assert.equal(montrer('bar', 13), noms[0]);
-  assert.equal(nomAMontrer(noms, faute('ouvert', 1, { de: 13 })), noms[0]);
-  assert.equal(nomAMontrer([], nom('foo', 1)), null);
 });
