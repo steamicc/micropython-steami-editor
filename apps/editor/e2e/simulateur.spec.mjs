@@ -1003,6 +1003,17 @@ while True:
   await expect(appuyer).toHaveAttribute('aria-pressed', 'false');
 });
 
+test('a Jacdac module that identify() makes blink stops, also after the end of the program', async ({
+  page,
+}) => {
+  await ouvrir(page, { programme: 'from jacdac import Slider\nSlider().identify()\n' });
+  await essayer(page);
+  const module = page.locator('.simu-module');
+  await expect(module).toHaveAttribute('data-identifie', 'true', CHARGEMENT);
+  await expect(etat(page)).toHaveText(TEXTES.simulateurFins.normale);
+  await expect(module).not.toHaveAttribute('data-identifie');
+});
+
 test('the radio between two tabs: a text received, the other board and its distance', async ({
   context,
 }) => {
