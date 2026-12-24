@@ -76,8 +76,9 @@ jobs:
         timeout-minutes: 3
         run: npm run archive:demo -w apps/editor
 
+      # Half a minute, but the mirror of Ubuntu is very slow at times.
       - name: Install the three browsers
-        timeout-minutes: 5
+        timeout-minutes: 10
         run: npx playwright install --with-deps chromium firefox webkit
 
       # The archive itself, unzipped by the tests: a failure in one browser keeps it back.
