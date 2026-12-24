@@ -133,6 +133,10 @@ test('a dial: a value between two bounds, its speed, at rest or not', () => {
   assert.equal(changerControle(cadran, { valeur: 200 }).valeur, 180);
   assert.equal(changerControle(cadran, { repos: false }).repos, false);
   refuse(() => lire({ max: 0 }), /min doit être plus petit que max/);
+  refuse(
+    () => lire({ min: -1e308, max: 1e308 }),
+    /« a » : l’écart entre min et max est trop grand/,
+  );
   refuse(() => lire({ vitesse: 0 }), /« a », vitesse : un nombre positif est attendu/);
   refuse(() => lire({ vitesse: 'vite' }), /« a », vitesse : un nombre est attendu/);
   refuse(() => lire({ repos: 1 }), /« a », repos : true ou false est attendu, pas 1/);

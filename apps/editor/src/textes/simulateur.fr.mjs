@@ -141,6 +141,9 @@ export const TEXTES_SIMULATEUR = {
     titre: 'Appareils voisins',
     aucun:
       'Aucun appareil voisin. Pour en avoir un : « + Ajouter », ou un programme qui utilise la radio dans un autre onglet de l’éditeur.',
+    // A radio device is there, under « Modules Jacdac ».
+    aucunAutre:
+      'Aucun autre appareil voisin. Un appareil radio qui est aussi un module Jacdac apparaît dans l’onglet Capteurs, sous « Modules Jacdac », avec un programme qui importe jacdac.',
     ajouter: { texte: 'Ajouter', nom: 'Ajouter un appareil voisin' },
     utile: 'utile pour ce programme',
     nomUtile: (appareil) => `${appareil} (utile pour ce programme)`,
@@ -190,9 +193,9 @@ export const TEXTES_SIMULATEUR = {
     // program imports jacdac.
     ailleurs: {
       jacdac: (nom, montre) =>
-        `« ${nom} » est un module Jacdac : ${montre ? 'il est' : 'avec un programme qui importe jacdac, il apparaît'} dans l’onglet Capteurs, sous « Modules Jacdac ».`,
+        `«\u00a0${nom}\u00a0» est un module Jacdac\u00a0: ${montre ? 'il est' : 'avec un programme qui importe jacdac, il apparaît'} dans l’onglet Capteurs, sous «\u00a0Modules Jacdac\u00a0».`,
       voisins: (nom) =>
-        `« ${nom} » est un appareil radio : il est dans l’onglet Voisins, sous « Appareils voisins ».`,
+        `«\u00a0${nom}\u00a0» est un appareil radio\u00a0: il est dans l’onglet Voisins, sous «\u00a0Appareils voisins\u00a0».`,
     },
     // In the row of a device.
     personnelle: 'Extension personnelle',

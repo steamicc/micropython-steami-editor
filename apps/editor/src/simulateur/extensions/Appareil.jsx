@@ -1,4 +1,4 @@
-import { useId } from 'react';
+import { useId, useLayoutEffect, useRef } from 'react';
 import { TEXTES_SIMULATEUR as TEXTES } from '../../textes/simulateur.fr.mjs';
 import { PanneauExtension } from './PanneauExtension.jsx';
 
@@ -147,10 +147,27 @@ export function Appareil({
   onRetirer,
 }) {
   const id = useId();
+  const rang = useRef(null);
+  const actif = useRef(null); // what has the focus in the row
+  // « Relancer », or a button of the panel that stops the extension, goes away with the focus: it
+  // stays in the row, where Tab goes on from.
+  useLayoutEffect(() => {
+    if (!actif.current || actif.current.isConnected) return;
+    actif.current = null;
+    if (document.activeElement === document.body) {
+      rang.current.querySelector('.simu-deplier').focus({ preventScroll: true });
+    }
+  });
   const { modules } = appareil;
   const seul = modules.length === 1 && modules[0].nom === nomSimple ? modules[0] : null;
   return (
-    <li className="simu-appareil" data-identifie={seul?.identifie || undefined}>
+    <li
+      ref={rang}
+      className="simu-appareil"
+      data-identifie={seul?.identifie || undefined}
+      onFocus={(e) => (actif.current = e.target)}
+      onBlur={() => (actif.current = null)}
+    >
       <div className="simu-appareil-tete">
         <button
           type="button"

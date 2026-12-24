@@ -120,6 +120,9 @@ function entreBornes(c, ou) {
   const min = nombre(c.min, `${ou}, min`);
   const max = nombre(c.max, `${ou}, max`);
   if (min >= max) throw new Refus(`${ou} : min doit être plus petit que max`);
+  if (!Number.isFinite(max - min)) {
+    throw new Refus(`${ou} : l’écart entre min et max est trop grand`);
+  }
   const valeur = absent(c.valeur) ? min : nombre(c.valeur, `${ou}, valeur`);
   return { min, max, valeur: Math.min(max, Math.max(min, valeur)) };
 }

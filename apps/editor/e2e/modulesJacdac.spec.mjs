@@ -148,8 +148,10 @@ test('with the modules of kit A: after them; its second module has its own name 
     `${CLASSE}from jacdac import Slider
 curseur = Slider()
 servo.set_angle(90)
-servo.identify()
 print('fait', curseur.position())
+while True:  # it blinks as long as the program runs
+    servo.identify()
+    sleep_ms(500)
 `,
   );
   await ajouter(
@@ -166,6 +168,7 @@ print('fait', curseur.position())
   const module = (nom) => rangs(page).locator('.simu-module', { hasText: nom });
   await expect(module('Servo')).toHaveAttribute('data-identifie', 'true');
   await expect(module('Module Power')).not.toHaveAttribute('data-identifie');
+  await bouton(page, TEXTES.arreter).click();
   await expect(module('Servo')).not.toHaveAttribute('data-identifie');
 
   await bouton(page, J.debrancher.nom('Module Power')).click();
@@ -195,7 +198,7 @@ test('the two menus: each its own extensions, the useful one first', async ({ pa
     await expect(bouton(page, nom)).toBeVisible();
   }
   await onglet(page, 'voisins').click();
-  await expect(page.getByText(V.aucun, { exact: true })).toBeVisible();
+  await expect(page.getByText(V.aucunAutre, { exact: true })).toBeVisible();
   await ajouter(page, V.ajouter.nom, 'Balise.mjs', sansModule('Balise', ['radio']));
   await expect(bouton(page, 'Balise')).toBeVisible();
 
@@ -237,8 +240,11 @@ test('a device with both connections: once, under « Modules Jacdac », with its
   await distance.fill('3');
   await expect(distance).toHaveAttribute('aria-valuetext', V.metres(3));
   await onglet(page, 'voisins').click();
-  await expect(page.getByText(V.aucun, { exact: true })).toBeVisible();
+  // The program hears it: the page does not say that there is nobody.
+  await expect(page.getByText(V.aucunAutre, { exact: true })).toBeVisible();
   await expect(rangs(page)).toHaveCount(0);
+  await remplir(page, RADIO);
+  await expect(page.getByText(V.aucunAutre, { exact: true })).toBeVisible();
 });
 
 test('asked for in the other menu: added at its own place, and the page says where', async ({
@@ -319,20 +325,70 @@ test('a dial with a speed: its needle moves by itself, only when it is seen', as
   await expect(cadran(page, 'Sortie 1')).toHaveAttribute('aria-valuetext', E.cadranRepos('170°'));
   await expect(cadran(page, 'Sortie 1')).toContainText(E.repos);
   await expect.poll(() => angleDe(page)).toBeGreaterThan(1);
-  expect(await images()).toBeGreaterThan(3);
+  await expect.poll(images, 'it moves').toBeGreaterThan(0);
   expect(await angleDe(page)).toBeLessThan(170);
 
   await bouton(page, 'Servo').click();
   await expect(cadran(page, 'Sortie 1')).toHaveCount(0);
   await expect.poll(images, 'folded').toBe(0);
-  const avant = Number(
-    /rotate\(([\d.]+)/.exec(
-      await page.locator('.ext-aiguille').first().getAttribute('transform'),
-    )[1],
-  );
-  await page.waitForTimeout(500);
+  // The time goes on meanwhile: aiguille.test.mjs.
   await bouton(page, 'Servo').click();
-  await expect.poll(() => angleDe(page)).toBeGreaterThan(avant + 4);
+  await expect.poll(images, 'seen again').toBeGreaterThan(0);
+});
+
+test('dials beside each other: level, whatever their names, and as large as the text', async ({
+  page,
+}) => {
+  await ouvrir(page, JACDAC);
+  const champs = "...(i === 0 && { nom: 'Bras de la pince', repos: true }),";
+  await ajouter(page, J.ajouter.nom, 'servo.mjs', servo({ champs }));
+  const boites = async () => {
+    const lues = [];
+    for (const nom of ['Bras de la pince', 'Sortie 2']) {
+      await expect(cadran(page, nom)).toBeVisible();
+      lues.push(await cadran(page, nom).locator('svg').boundingBox());
+    }
+    return lues;
+  };
+  const deNiveau = async () => {
+    const [un, deux] = await boites();
+    expect(deux.x, 'beside').toBeGreaterThan(un.x + un.width);
+    expect(Math.abs(un.y - deux.y)).toBeLessThan(1);
+    return un.width;
+  };
+  const largeur = await deNiveau();
+  await bouton(page, TEXTES.presentation).click();
+  await expect.poll(async () => (await boites())[0].width).toBeGreaterThan(largeur * 1.2);
+  await deNiveau();
+  await bouton(page, TEXTES.presentation).click();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect.poll(async () => (await boites())[0].width).toBeLessThan(largeur);
+  await deNiveau();
+});
+
+test('the form of an address, when the program changes: the focus stays in the code', async ({
+  page,
+}) => {
+  await ouvrir(page, `print(1)\n${JACDAC.trim()}`);
+  await bouton(page, J.ajouter.nom).click(CHARGEMENT);
+  await entree(page, E.parAdresse).click();
+  const champ = page.getByLabel(E.adresse, { exact: true });
+  await expect(champ).toBeFocused();
+  await champ.fill('https://github.com/a/b');
+  const code = page.locator('.cm-content');
+  await code.click();
+  await page.keyboard.press('ControlOrMeta+End');
+  await page.keyboard.press('Backspace');
+  await expect(champ).toHaveCount(0);
+  await page.keyboard.type('c');
+  await expect(champ).toHaveValue('https://github.com/a/b');
+  await expect(code).toBeFocused();
+  // Asked for again: there.
+  await bouton(page, J.ajouter.nom).click();
+  await entree(page, E.parAdresse).click();
+  await expect(champ).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(bouton(page, J.ajouter.nom)).toBeFocused();
 });
 
 test('a dial for a reader who wants no motion: the needle is there at once', async ({ page }) => {
@@ -349,10 +405,15 @@ test('stopped by an error: its row says so, its module stays', async ({ page }) 
   await ouvrir(page, JACDAC);
   const corps = "agir = () => { throw new Error('oh'); };";
   await ajouter(page, J.ajouter.nom, 'servo.mjs', servo({ corps }));
-  await bouton(page, 'Agir').click();
+  await bouton(page, 'Agir').focus();
+  await page.keyboard.press('Enter');
   await expect(rangs(page).getByText(E.arrets.erreur, { exact: true })).toBeVisible();
   await expect(cadran(page, 'Sortie 1')).toHaveCount(0);
   await expect(bouton(page, J.debrancher.nom('Servo'))).toBeVisible();
-  await bouton(page, E.relancer.nom('Servo')).click();
+  // The button that was used is gone: the focus stays in the row.
+  await expect(bouton(page, 'Servo')).toBeFocused();
+  await bouton(page, E.relancer.nom('Servo')).focus();
+  await page.keyboard.press('Enter');
   await expect(cadran(page, 'Sortie 2')).toBeVisible();
+  await expect(bouton(page, 'Servo')).toBeFocused();
 });

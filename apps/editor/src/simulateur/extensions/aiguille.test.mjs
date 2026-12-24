@@ -88,3 +88,13 @@ test('out of sight: no image, and the time goes on', () => {
   b.aiguille.fermer();
   assert.ok(!b.attend());
 });
+
+test('a speed too great to be a number: at once', () => {
+  const b = banc();
+  b.aiguille.montrer(true);
+  b.aiguille.viser(0, Infinity);
+  b.aiguille.viser(1, Infinity);
+  b.aiguille.viser(0.5, Infinity);
+  assert.deepEqual(b.dessins, [0, 1, 0.5]);
+  assert.ok(!b.attend());
+});

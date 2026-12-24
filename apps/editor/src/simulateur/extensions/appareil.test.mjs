@@ -472,6 +472,29 @@ test('the changes of a turn leave in one message, before any other one', async (
   }
 });
 
+test('a dial: read before any change, and changed twice in a turn', async () => {
+  const recus = [];
+  const b = banc(
+    enExtension2(`panneau.decrire([{ type: 'cadran', id: 'a', nom: 'A', min: 10, max: 180 },
+        { type: 'ligne', id: 'l' }]);
+      const avant = panneau.lire('a');
+      panneau.changer('a', { valeur: 90 });
+      panneau.changer('a', { repos: true });
+      panneau.changer('l', { texte: avant + ' ' + panneau.lire('a') });`),
+    { ouvrirPiece: ecouterPiece(recus) },
+  );
+  try {
+    await attendre(() => recus.some((m) => m.type === 'changer'));
+    const [{ changements }] = recus.filter((m) => m.type === 'changer');
+    assert.deepEqual(changements.find((c) => c.id === 'a').champs, { valeur: 90, repos: true });
+    await attendre(() => b.controle('a').repos);
+    assert.equal(b.controle('a').valeur, 90);
+    assert.equal(b.controle('l').texte, '10 90');
+  } finally {
+    b.fermer();
+  }
+});
+
 test('a control that changes more than 64 times in a turn: each one is sent, a loop is stopped', async () => {
   const recus = [];
   const b = banc(

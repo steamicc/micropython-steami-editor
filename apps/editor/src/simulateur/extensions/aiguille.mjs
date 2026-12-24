@@ -36,8 +36,10 @@ export function creerAiguille({
   }
 
   return {
-    // From where it is now. The first value is there at once.
-    viser(part, allure) {
+    // From where it is now. The first value is there at once. allure: parts per second; null, or
+    // too great to be a number: at once.
+    viser(part, demandee) {
+      const allure = Number.isFinite(demandee) ? demandee : null;
       if (part === cible && allure === vitesse) return;
       depart = cible === null ? part : position();
       debut = maintenant();

@@ -28,12 +28,14 @@ export function AppareilsVoisins({ simulateur, programme, visible }) {
 
   const { appareils, voisins } = simulateur;
   const cartes = voisins.filter((v) => !appareils.some((a) => a.adresse === v.adresse));
+  // One that is under « Modules Jacdac », and that the board hears.
+  const ailleurs = appareils.some((a) => a.place !== 'voisins' && a.adresse);
   return (
     <BlocAppareils
       place="voisins"
       titre={V.titre}
       ajouter={V.ajouter.nom}
-      vide={V.aucun}
+      vide={ailleurs ? V.aucunAutre : V.aucun}
       simulateur={simulateur}
       programme={programme}
       visible={visible}

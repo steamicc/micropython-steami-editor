@@ -591,20 +591,26 @@
   display: inline-flex;
   flex-direction: column;
   align-items: center;
-  /* Two of them on a phone too. */
-  width: min(92px, calc(50% - 9px));
+  /* Two of them on a phone too; larger with the text of the presentation mode. */
+  width: min(7em, calc(50% - 9px));
   min-width: 56px;
   margin: 8px 8px 0 0;
-  vertical-align: top;
+  /* Of the name (below): the drawings are level when one name takes two lines. */
+  vertical-align: baseline;
   line-height: 1.45;
   text-align: center;
   overflow-wrap: anywhere;
 }
 
+/* Without the baseline of its text, that of the dial is the bottom of its name. */
+.ext-cadran > span:first-child {
+  contain: layout;
+}
+
 .ext-cadran svg {
   display: block;
   width: 100%;
-  max-width: 84px;
+  max-width: 6.5em;
   height: auto;
   margin-top: 4px;
   fill: none;
@@ -644,6 +650,16 @@
   fill: var(--gris);
   stroke: var(--gris);
   opacity: 0.6;
+}
+
+/* Drawings keep their own colours: the one of the text can be read on any background. */
+@media (forced-colors: active) {
+  .ext-aiguille,
+  .ext-cadran[data-repos] .ext-aiguille {
+    fill: currentcolor;
+    stroke: currentcolor;
+    opacity: 1;
+  }
 }
 
 /* A height of its own: the panel does not grow with the messages. */

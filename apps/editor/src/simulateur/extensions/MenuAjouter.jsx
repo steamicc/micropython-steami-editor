@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useId, useRef } from 'react';
 import { TEXTES_SIMULATEUR as TEXTES } from '../../textes/simulateur.fr.mjs';
 import { Croix } from './Appareil.jsx';
 import { ordonner, placeDe } from './catalogue.mjs';
@@ -7,13 +7,11 @@ const V = TEXTES.simulateurVoisins;
 const E = TEXTES.simulateurExtensions;
 
 // The address of a repository, that a teacher gives. place: of the menu (placeDe()). demande: what
-// it waits for. onFermer(): given up, or added.
-export function FormulaireAdresse({ extensions, place, demande, onFermer }) {
+// it waits for. adresse, onAdresse(text): what is written. onFermer(): given up, or added.
+export function FormulaireAdresse({ extensions, place, demande, adresse, onAdresse, onFermer }) {
   const id = useId();
   const champ = useRef(null);
-  const [adresse, setAdresse] = useState('');
   const erreur = demande?.etat === 'erreur';
-  useEffect(() => champ.current.focus(), []);
   return (
     <form
       className="simu-adresse"
@@ -43,7 +41,7 @@ export function FormulaireAdresse({ extensions, place, demande, onFermer }) {
         aria-invalid={erreur}
         aria-describedby={`${id}-aide ${id}-etat`}
         onChange={(e) => {
-          setAdresse(e.target.value);
+          onAdresse(e.target.value);
           if (erreur) extensions.annuler();
         }}
       />

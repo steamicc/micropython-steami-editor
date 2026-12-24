@@ -37,7 +37,16 @@ export function BlocAppareils({
   const bloc = useRef(null);
   const champFichier = useRef(null);
   const [echec, setEchec] = useState(false);
-  const [parAdresse, setParAdresse] = useState(false);
+  const [adresse, setAdresse] = useState(null); // being written, null without its form
+  const parAdresse = adresse !== null;
+  // The form takes the focus when it is asked for, not when it comes back with the program, that the
+  // pupil is writing.
+  const viserAdresse = useRef(false);
+  useEffect(() => {
+    if (!viserAdresse.current) return;
+    viserAdresse.current = false;
+    bloc.current?.querySelector('.simu-adresse input').focus();
+  });
   const { appareils: tous, voisins, extensions } = simulateur;
   // Those that the pupil has kept: read when the menu is there.
   useEffect(() => {
@@ -53,12 +62,12 @@ export function BlocAppareils({
   const rendreFocus = () => bloc.current?.querySelector('.simu-ajouter')?.focus();
   const fermerAdresse = () => {
     extensions.annuler();
-    setParAdresse(false);
+    setAdresse(null);
     rendreFocus();
   };
   const ajouter = (fn) => {
     setEchec(false);
-    setParAdresse(false);
+    setAdresse(null);
     extensions.annuler();
     fn().catch(() => setEchec(true));
   };
@@ -91,7 +100,8 @@ export function BlocAppareils({
             onAdresse() {
               setEchec(false);
               extensions.annuler();
-              setParAdresse(true);
+              viserAdresse.current = true;
+              setAdresse((ecrite) => ecrite ?? '');
             },
             onFichier: ouvrirFichier,
           })}
@@ -106,6 +116,8 @@ export function BlocAppareils({
           extensions={extensions}
           place={place}
           demande={demande}
+          adresse={adresse}
+          onAdresse={setAdresse}
           onFermer={fermerAdresse}
         />
       )}
