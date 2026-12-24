@@ -1,0 +1,41 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { SANS_PAGE, creerCourrier, relayer } from './courrier.mjs';
+
+test('each message of the engine, as the page gets it', () => {
+  const recus = [];
+  const courrier = creerCourrier((message) => recus.push(message));
+  courrier.pret();
+  courrier.sortie('a');
+  courrier.lien('c1', { type: 'connecter' });
+  courrier.clavier(true);
+  courrier.fin({ fin: 'erreur', perdu: true });
+  assert.deepEqual(recus, [
+    { type: 'pret' },
+    { type: 'sortie', texte: 'a' },
+    { type: 'lien', a: 'c1', message: { type: 'connecter' } },
+    { type: 'clavier', attend: true },
+    { type: 'fin', raison: 'erreur', perdu: true },
+  ]);
+  for (const dire of Object.values(SANS_PAGE)) dire({});
+});
+
+test('relayer: the radio to the air, the room to the memory, and nothing for the others', () => {
+  const faits = [];
+  const memoire = { deposerTout: () => faits.push('place') };
+  const air = {
+    publier: (etat) => faits.push(['annonce', etat]),
+    transmettre: (...recu) => faits.push(['lien', ...recu]),
+  };
+  const courrier = creerCourrier((message) => {
+    relayer(message, { memoire, air });
+    relayer(message, { memoire, air: null });
+  });
+  courrier.annonce(1);
+  courrier.lien('c1', 2);
+  courrier.place();
+  courrier.sortie('a');
+  courrier.son();
+  courrier.fin({ fin: 'normale', perdu: false });
+  assert.deepEqual(faits, [['annonce', 1], ['lien', 'c1', 2], 'place', 'place']);
+});

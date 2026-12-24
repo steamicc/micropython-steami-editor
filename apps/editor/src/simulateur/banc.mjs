@@ -7,6 +7,7 @@ import { Worker } from 'node:worker_threads';
 import { FICHIER_PRINCIPAL } from '../projet/projet.mjs';
 import { creerAir } from './air.mjs';
 import { lireProgramme } from './capteursUtilises.mjs';
+import { SANS_PAGE, relayer } from './courrier.mjs';
 import { coteMoteur, creerMemoire } from './memoire.mjs';
 import { creerMoteur } from './moteur.mjs';
 
@@ -41,12 +42,12 @@ function demandeDe(programme) {
 
 // Runs a program (enProjet) in this thread.
 // preparer(page): before the engine is loaded; pret(): just before the program runs.
-// page: that of a former run, for what the board keeps (its storage). suite: other functions
-// of creerMoteur().
+// page: that of a former run, for what the board keeps (its storage). courrier: functions for
+// other messages than the output (courrier.mjs).
 // Gives { fin, texte, paquets, page, moteur }.
 export async function lancer(
   fichiers,
-  { preparer = () => {}, pret = () => {}, page = creerMemoire(), ...suite } = {},
+  { preparer = () => {}, pret = () => {}, page = creerMemoire(), courrier = {} } = {},
 ) {
   preparer(page);
   const paquets = [];
@@ -54,11 +55,14 @@ export async function lancer(
     memoire: coteMoteur(page.tampon),
     stockage: page.stockage.tampon,
     charger,
-    sortie(texte) {
-      paquets.push(texte);
-      page.accuser(texte);
+    courrier: {
+      ...SANS_PAGE,
+      sortie(texte) {
+        paquets.push(texte);
+        page.accuser(texte);
+      },
+      ...courrier,
     },
-    ...suite,
   });
   pret();
   const demande = demandeDe(fichiers);
@@ -95,13 +99,11 @@ export async function lancerDansWorker(
   let reveiller = () => {};
   worker.on('message', (message) => {
     messages.push(message);
+    relayer(message, { memoire: page, air: relais });
     if (message.type === 'sortie') {
       texte += message.texte.replaceAll('\r', '');
       if (accuser) page.accuser(message.texte);
     }
-    if (message.type === 'annonce') relais?.publier(message.etat);
-    if (message.type === 'lien') relais?.transmettre(message.a, message.message);
-    if (message.type === 'place') page.deposerTout();
     if (message.type === 'fin') relais?.arreter();
     reveiller();
   });

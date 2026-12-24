@@ -252,7 +252,7 @@ test('input() gets the lines typed, and shows them', async () => {
     "nom = input('Nom ? ')\nage = int(input())\nprint(nom, age + 1)\n",
     {
       preparer: (page) => page.taper('Zoé\n12\n'),
-      ecouterClavier: (attend) => ecoutes.push(attend),
+      courrier: { clavier: (attend) => ecoutes.push(attend) },
     },
   );
   assert.equal(fin, 'normale', texte);

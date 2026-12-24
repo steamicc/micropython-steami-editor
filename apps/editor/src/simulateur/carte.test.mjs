@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { creerCarte } from './carte.mjs';
+import { SANS_PAGE } from './courrier.mjs';
 import { coteMoteur, creerMemoire } from './memoire.mjs';
 
 const DESCENDANT = 2;
@@ -99,7 +100,7 @@ function avecRadio() {
   const carte = creerCarte({
     memoire: coteMoteur(page.tampon),
     horloge: () => heure.t,
-    annoncer: (etat) => annonces.push(etat),
+    courrier: { ...SANS_PAGE, annonce: (etat) => annonces.push(etat) },
   });
   return { heure, page, carte, annonces };
 }

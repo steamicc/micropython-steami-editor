@@ -74,33 +74,18 @@ function ecrireProjet(FS, fichiers) {
 }
 
 // memoire: coteMoteur(tampon). charger(): { loadMicroPython, fichiers } of
-// public/simulateur/. sortie(texte) gives what the program prints; the page has to
-// acknowledge it (accuser() of memoire.mjs). annoncer(etat): what the radio of the board
-// advertises from now on (puces/ble.mjs), for the page to tell the other boards (air.mjs);
-// transmettre(adresse, message): a message of a connection for one of them; reclamer(): the
-// queue of theirs has room again (deposerTout() of memoire.mjs). sonner(): there are notes of
-// the buzzer to read (lireNotes()).
-// ecouterClavier(attend): the program looks at the keyboard; attend: it waits for a line.
+// public/simulateur/. courrier: the messages to the page (courrier.mjs), which acknowledges those
+// of the output.
 // An engine runs one program only: its files, its modules and its messages said once
 // do not reach the next one. Then it stays there for the lines typed in the console.
-export async function creerMoteur({
-  memoire,
-  stockage,
-  charger,
-  sortie,
-  annoncer = () => {},
-  transmettre = () => {},
-  reclamer = () => {},
-  sonner = () => {},
-  ecouterClavier = () => {},
-}) {
+export async function creerMoteur({ memoire, stockage, charger, courrier }) {
   const { loadMicroPython, fichiers: bibliotheque } = await charger();
   const paquets = creerPaquets({
     horloge: horlogeCommune,
     // Nothing of the page ends it: the changes of the buttons wait, with their time.
     attendre: (ms) => memoire.attendre(ms, false),
     envoyer(texte) {
-      sortie(texte);
+      courrier.sortie(texte);
       memoire.envoye(texte);
     },
   });
@@ -150,7 +135,7 @@ export async function creerMoteur({
       suite.set(venues, frappes.length);
       frappes = suite;
     }
-    if (memoire.frappesAttendues()) reclamer();
+    if (memoire.frappesAttendues()) courrier.place();
   }
 
   // Called by python/_carte.py, machine.py and time.py. Only whole numbers below 2^31,
@@ -171,9 +156,7 @@ export async function creerMoteur({
       octets(adresse, n).set(frappes.subarray(0, n));
       frappes = frappes.slice(n);
     },
-    clavier_ecouter(attend) {
-      ecouterClavier(attend);
-    },
+    clavier_ecouter: (attend) => courrier.clavier(attend),
     dormir: (fin) => carte.dormir(fin, () => paquets.vider()),
     maintenant: () => carte.reel(),
     evenements: () => carte.evenements(),
@@ -346,7 +329,7 @@ export async function creerMoteur({
     demarre = true;
     carte = creerCarte({
       ...{ memoire, stockage, horloge: horlogeCommune, jacdac },
-      ...{ annoncer, transmettre, reclamer, sonner, sonMuet },
+      ...{ courrier, sonMuet },
     });
     if (ecrireProjet(mp.FS, fichiers)) ecrireTexte(`${TEXTES.simulateurCodeMachine}\n`);
     mp.runPython('import _carte\n_carte.ouvrir()');
