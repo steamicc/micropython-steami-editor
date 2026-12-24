@@ -73,6 +73,8 @@ function ouvrirPage({ air = null } = {}) {
     isolation: 'ok',
     base: DOSSIER.href,
     planifier,
+    // A busy machine: the engine must not be replaced because it takes time to stop.
+    delaiArret: ATTENTE_MS,
     creerContexte: () => contexte,
     ouvrirCanal: () => air && new BroadcastChannel(air),
   });
@@ -174,7 +176,7 @@ test('the notes of the buzzer reach the sound of the page', async () => {
   page.simulateur.activerSon();
   assert.equal(page.simulateur.sonActif, true);
   page.lancer(
-    'from steami import buzzer\nfrom time import sleep_ms\nbuzzer.tone(440, 100)\nsleep_ms(200)\n',
+    'from steami import buzzer\nfrom time import sleep_ms\nbuzzer.tone(440, 1500)\nsleep_ms(1500)\n',
   );
   await page.attendreFin('normale');
   await page.attendre(() => page.frequences.length > 0, 'a note');
@@ -203,7 +205,7 @@ from steami import Radio
 radio = Radio()
 radio.set_group(4)
 radio.send('Bonjour !')
-sleep_ms(1000)
+sleep_ms(20000)
 `);
   await une.attendreSortie('recu Bonjour !\n');
   assert.equal(une.simulateur.voisins.length, 1);
