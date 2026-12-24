@@ -214,3 +214,8 @@ The simulator serves [MicroPython](https://github.com/micropython/micropython) a
 `uasyncio` modules (`asyncio/core.py` is changed by `apps/editor/scripts/simulateur.mjs`), under the
 MIT license. The engine also holds parts of others (re1.5, uzlib, micropython-lib, Emscripten, musl):
 their notices are in `apps/editor/moteur/NOTICES.txt`.
+
+`apps/editor/src/simulateur/extensions/servicesJacdac.json` holds the names, the numbers, the formats
+and the first values of the services of [Jacdac](https://github.com/microsoft/jacdac), under the MIT
+license (`apps/editor/public/vendor/LICENSE-jacdac`). `apps/editor/scripts/servicesJacdac.mjs`
+writes it.

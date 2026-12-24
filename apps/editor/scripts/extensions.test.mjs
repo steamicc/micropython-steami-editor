@@ -93,7 +93,7 @@ test('refused: another sha256, no pin yet, another interface, a strange catalogu
     ],
     [
       { 'catalogue.json': '[{"id":"carte-radio","nom":"X","branchements":["radio","x"]}]' },
-      /carte-radio asks for the connection "x", the editor has radio$/,
+      /carte-radio asks for the connection "x", the editor has radio, jacdac$/,
     ],
     [{ 'extensions/carte-radio/extension.mjs': ' '.repeat(300_000) }, /bytes at most/],
   ]) {

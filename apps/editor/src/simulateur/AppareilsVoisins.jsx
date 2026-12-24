@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { MenuActions } from '../code/MenuActions.jsx';
 import { TEXTES_SIMULATEUR as TEXTES } from '../textes/simulateur.fr.mjs';
 import { nomsDesAppareils } from './appareils.mjs';
-import { ordonner } from './extensions/catalogue.mjs';
+import { estVoisin, ordonner } from './extensions/catalogue.mjs';
 import { choisirFichier } from './extensions/fichier.js';
 import { PanneauExtension } from './extensions/PanneauExtension.jsx';
 import { DISTANCE_DEFAUT } from './memoire.mjs';
@@ -244,13 +244,13 @@ function actionsDuMenu({ extensions, noms, ajouter, onAdresse, onFichier }) {
     </>
   );
   const nomComplet = (nom, utile) => (utile ? V.nomUtile(nom) : nom);
-  const site = ordonner(extensions.catalogue, noms).map(({ id, nom, utile }) => ({
+  const site = ordonner(extensions.catalogue.filter(estVoisin), noms).map(({ id, nom, utile }) => ({
     cle: id,
     nom: nomComplet(nom, utile),
     libelle: libelle(nom, utile),
     agir: () => ajouter(() => extensions.ajouterDuSite(id)),
   }));
-  const mes = ordonner(extensions.mes, noms).map(({ cle, nom, lieu, utile }) => {
+  const mes = ordonner(extensions.mes.filter(estVoisin), noms).map(({ cle, nom, lieu, utile }) => {
     const deux = nom === lieu ? nom : `${nom}, ${lieu}`;
     return {
       cle,

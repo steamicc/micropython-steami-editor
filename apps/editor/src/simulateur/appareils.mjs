@@ -4,20 +4,23 @@
 // the first device: they are not in the page before.
 
 const chargerModules = async () => {
-  const [{ creerBranchementRadio }, { creerAppareil }, piece] = await Promise.all([
+  const [radio, jacdac, { creerAppareil }, piece] = await Promise.all([
     import('./extensions/branchements/radio.mjs'),
+    import('./extensions/branchements/jacdac.mjs'),
     import('./extensions/appareil.mjs'),
     import('./extensions/piece.js'),
   ]);
-  return { creerBranchementRadio, creerAppareil, ...piece };
+  return { ...radio, ...jacdac, creerAppareil, ...piece };
 };
 
 // ouvrirCanal(): a BroadcastChannel of the air, a new one for each device. carte: the address of
-// the board of this tab. surChangement(): liste, or what a device shows, changed. planifier(fn):
-// calls fn at the next image. modules(): those of chargerModules(), other ones under Node.
+// the board of this tab. externes: creerModulesExternes(). surChangement(): liste, or what a device
+// shows, changed. planifier(fn): calls fn at the next image. modules(): those of chargerModules(),
+// other ones under Node.
 export function creerAppareils({
   ouvrirCanal,
   carte,
+  externes,
   horloge,
   surChangement = () => {},
   planifier,
@@ -49,13 +52,17 @@ export function creerAppareils({
     // surPret(says, cle): what the extension says of itself (extensions/appareil.mjs). Rejects
     // when the modules cannot be loaded.
     async ajouter({ id, nom, code, ...reste }, surPret = () => {}) {
-      const { creerBranchementRadio, creerAppareil, ouvrirPiece, ligneDeSyntaxe } = await modules();
+      const venus = await modules();
       if (ferme) return null;
+      const { creerAppareil, ouvrirPiece, ligneDeSyntaxe } = venus;
       const cle = suivant++;
-      const radio = creerBranchementRadio({ ouvrirCanal, adresseCarte: carte, horloge });
+      const branchements = {
+        radio: venus.creerBranchementRadio({ ouvrirCanal, adresseCarte: carte, horloge }),
+        jacdac: venus.creerBranchementJacdac({ externes }),
+      };
       const appareil = creerAppareil({
         ...{
-          branchements: { radio },
+          branchements,
           code,
           ouvrirPiece,
           ligneDeSyntaxe,

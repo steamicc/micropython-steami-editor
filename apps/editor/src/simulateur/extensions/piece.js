@@ -12,9 +12,10 @@
 //
 // e2e/extensions.spec.mjs tries the walls in the three browsers.
 import HARNAIS_COMMUN from './harnais.js?raw';
+import HARNAIS_JACDAC from './harnais.jacdac.js?raw';
 import HARNAIS_RADIO from './harnais.radio.js?raw';
 
-const HARNAIS = [HARNAIS_COMMUN, HARNAIS_RADIO].join('\n');
+const HARNAIS = [HARNAIS_COMMUN, HARNAIS_RADIO, HARNAIS_JACDAC].join('\n');
 
 const POLITIQUE = "default-src 'none'; script-src 'unsafe-inline' blob:; worker-src blob:";
 

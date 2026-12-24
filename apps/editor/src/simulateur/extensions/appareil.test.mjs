@@ -1,6 +1,7 @@
 // The device of an extension, with the real harness (harnais.js) in a worker of Node.
 import assert from 'node:assert/strict';
 import test, { after } from 'node:test';
+import { setEnvironmentData } from 'node:worker_threads';
 import { creerPair } from '../pair.mjs';
 import { creerAppareil, MESSAGES_MAX } from './appareil.mjs';
 import { ErreurConnexion } from './connexions.mjs';
@@ -8,6 +9,10 @@ import { trouver } from './panneau.mjs';
 import { brancherRadio, fermerPieces, ouvrirPiece } from './piece.banc.mjs';
 
 after(fermerPieces);
+
+// An extension waits for it: Atomics.wait().
+const feu = new Int32Array(new SharedArrayBuffer(4));
+setEnvironmentData('feu', feu);
 
 let numero = 0;
 async function attendre(condition, message = 'not seen') {
@@ -407,6 +412,158 @@ test('every request to the radio keeps the line of the author, the longest ways 
   } finally {
     b.fermer();
   }
+});
+
+// What the page gets from the room, in order.
+function ecouterPiece(recus) {
+  return (depart) => {
+    const piece = ouvrirPiece(depart);
+    piece.port.addEventListener('message', ({ data }) => recus.push(data));
+    return piece;
+  };
+}
+
+// What the page gets after the panel: the changes of a message, or its kind.
+const suiteDe = (recus) =>
+  recus
+    .slice(recus.findIndex((m) => m.type === 'panneau') + 1)
+    .filter((m) => !['demarree', 'vivant'].includes(m.type))
+    .map(({ type, changements }) =>
+      changements ? changements.map((c) => c.id + c.champs.texte).join() : type,
+    );
+const enExtension2 = (corps) =>
+  `export default { interface: 2, nom: 'Essai', branchements: ['radio'],\n  demarrer({ radio, panneau, programme }) {\n${corps}\n} };`;
+const LIGNES = `panneau.decrire([...'abc'].map((id) => ({ type: 'ligne', id })).concat({ type: 'journal', id: 'j', nom: 'J' }));`;
+
+test('the changes of a turn leave in one message, before any other one', async () => {
+  const recus = [];
+  const b = banc(
+    enExtension2(`${LIGNES}
+      const champs = { texte: '1' };
+      panneau.changer('a', champs);
+      champs.texte = '2';
+      panneau.changer('b', champs);
+      panneau.changer('c', { texte: '3' });
+      panneau.ajouter('j', { texte: 'x' });
+      panneau.changer('a', { texte: '4' });
+      panneau.changer('b', { visible: false });
+      panneau.changer('a', { visible: false });
+      panneau.changer('b', { texte: '5' });
+      panneau.changer('a', { texte: '6' });
+      setTimeout(() => { panneau.changer('c', { texte: '7' }); radio.arreterScan(); }, 20);`),
+    { ouvrirPiece: ecouterPiece(recus) },
+  );
+  try {
+    await attendre(() => recus.some((m) => m.type === 'radio'));
+    // A control that changes again keeps its last fields, and the line of the last call.
+    assert.deepEqual(suiteDe(recus), ['a1,b2,c3', 'ajouter', 'a6,b5', 'c7', 'radio']);
+    const [a] = recus.filter((m) => m.type === 'changer')[1].changements;
+    assert.deepEqual([a.champs, a.ligne], [{ texte: '6', visible: false }, 14]);
+    assert.deepEqual(
+      [...'abc'].map((id) => [b.controle(id).texte, b.controle(id).visible]),
+      [
+        ['6', false],
+        ['5', false],
+        ['7', true],
+      ],
+    );
+  } finally {
+    b.fermer();
+  }
+});
+
+test('a control that changes more than 64 times in a turn: each one is sent, a loop is stopped', async () => {
+  const recus = [];
+  const b = banc(
+    enExtension2(`${LIGNES}
+      for (let i = 0; i <= 66; i++) panneau.changer('a', { texte: String(i) });
+      setTimeout(() => {
+        for (let i = 100; i < 160; i++) panneau.changer('a', { texte: String(i) });
+        panneau.ajouter('j', { texte: 'x' });
+      }, 5);`),
+    { ouvrirPiece: ecouterPiece(recus) },
+  );
+  try {
+    await attendre(() => recus.some((m) => m.type === 'ajouter'));
+    assert.deepEqual(suiteDe(recus), ['a64', 'a65', 'a66', 'a159', 'ajouter']);
+  } finally {
+    b.fermer();
+  }
+  for (const boucle of [
+    "for (;;) panneau.changer('a', { texte: 'x' });",
+    "for (;;) for (const id of 'abc') panneau.changer(id, { texte: 'x' });",
+  ]) {
+    const { cause, detail, ligne } = await arret(enExtension2(`${LIGNES}\n${boucle}`));
+    assert.deepEqual([cause, ligne], ['refus', 4]);
+    assert.match(detail, /trop de messages/);
+  }
+});
+
+test('changes put together show the same as one after the other', async () => {
+  // The value chosen leaves with the first list; what is no field is refused.
+  const b = banc(
+    enExtension2(`const liste = (...noms) => ({ liste: noms.map((valeur) => ({ valeur, nom: valeur })) });
+      panneau.decrire([{ type: 'choix', id: 'c', nom: 'C', ...liste('x', 'y'), valeur: 'x' }, { type: 'ligne', id: 'l' }]);
+      panneau.changer('c', liste('y'));
+      panneau.changer('c', liste('x', 'y'));
+      panneau.changer('l', { texte: '<' + panneau.lire('c') + '>' });`),
+  );
+  try {
+    await attendre(() => b.controle('l')?.texte);
+    assert.deepEqual([b.controle('l').texte, b.controle('c').valeur], ['<>', '']);
+  } finally {
+    b.fermer();
+  }
+  const { cause, detail, ligne } = await arret(
+    enExtension2(`${LIGNES}\npanneau.changer('a', { texte: 'A' });\npanneau.changer('a');`),
+  );
+  assert.deepEqual([cause, ligne], ['refus', 5]);
+  assert.match(detail, /un objet est attendu/);
+});
+
+test('an extension of the interface 1 shows its changes at once', async () => {
+  const recus = [];
+  const b = banc(
+    enExtension(`${LIGNES}
+      panneau.changer('a', { texte: 'Calcul' });
+      const feu = process.getBuiltinModule('node:worker_threads').getEnvironmentData('feu');
+      Atomics.wait(feu, 0, 0);
+      panneau.changer('b', { texte: 'fini' });
+      panneau.changer('b', { texte: 'fini2' });`),
+    { ouvrirPiece: ecouterPiece(recus) },
+  );
+  try {
+    await attendre(() => b.controle('a')?.texte === 'Calcul', 'shown during the loop');
+    assert.equal(b.controle('b').texte, '');
+    Atomics.store(feu, 0, 1);
+    Atomics.notify(feu, 0);
+    await attendre(() => b.controle('b').texte === 'fini2');
+    assert.deepEqual(suiteDe(recus), ['aCalcul', 'bfini', 'bfini2']);
+  } finally {
+    Atomics.store(feu, 0, 1);
+    Atomics.notify(feu, 0);
+    b.fermer();
+  }
+});
+
+test('a change refused among others is said with its own line', async () => {
+  assert.deepEqual(
+    await arret(
+      enExtension2(`panneau.decrire([{ type: 'ligne', id: 'a' }, { type: 'ligne', id: 'b' }]);
+        panneau.changer('a', { texte: 'A' });
+        panneau.changer('b', { texte: 5 });`),
+    ),
+    {
+      ...{ cause: 'refus', detail: '« b », texte : un texte est attendu, pas 5', ligne: 5 },
+    },
+  );
+  const { cause, detail, ligne } = await arret(
+    enExtension2(`panneau.decrire([{ type: 'ligne', id: 'a' }, { type: 'ligne', id: 'b' }]);
+      panneau.changer('a', { texte: 'A' });
+      panneau.changer('b');`),
+  );
+  assert.deepEqual([cause, ligne], ['refus', 5]);
+  assert.match(detail, /panneau.changer : un objet est attendu/);
 });
 
 // A connection that does what its messages say, and its part of the harness, made by the extension.

@@ -384,6 +384,25 @@ test('relaunched: the same ids, new services, plugged or not as before', () => {
   assert.deepEqual(b.appels, []);
 });
 
+test('relaunched, a module that its extension had unplugged is plugged again, while a program runs too', () => {
+  const b = banc();
+  const cle = b.poser();
+  b.externes.enMarche(true);
+  b.externes.brancher(cle, false, { parExtension: true });
+  b.lire();
+  assert.equal(b.externes.liste[0].branche, false);
+  b.externes.reposer(cle, [servo(45)]);
+  assert.equal(b.externes.liste[0].branche, true);
+  const [[{ genre, module }]] = b.lire();
+  assert.deepEqual([genre, module.branche], ['poser', true]);
+  // By the pupil: it stays unplugged.
+  b.externes.brancher(cle, false);
+  b.lire();
+  b.externes.brancher(cle, false, { parExtension: true });
+  b.externes.reposer(cle, [servo(45)]);
+  assert.equal(b.externes.liste[0].branche, false);
+});
+
 test('the list: the same while nothing changes; it blinks for two seconds', (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const b = banc();

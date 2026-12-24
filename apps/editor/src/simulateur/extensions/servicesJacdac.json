@@ -1,0 +1,1633 @@
+{
+  "origine": {
+    "depot": "https://github.com/microsoft/jacdac",
+    "commit": "0c480fa7d79025f23ec18fd5bcb2f48b3b3056c6",
+    "licence": "MIT, Copyright (c) Microsoft Corporation: vendor/LICENSE-jacdac"
+  },
+  "services": {
+    "accelerometer": [
+      521405449,
+      [
+        ["const", "instance_name", 265, "s", true],
+        ["ro", "status_code", 259, "u16 u16", true],
+        ["rw", "client_variant", 9, "s", true],
+        ["event", "status_code_changed", 4, "u16 u16", true],
+        ["rw", "streaming_samples", 3, "u8", false],
+        ["rw", "streaming_interval", 4, "u32", false, 100],
+        ["const", "streaming_preferred_interval", 258, "u32", true],
+        ["ro", "forces", 257, "i12.20 i12.20 i12.20", false],
+        ["ro", "forces_error", 262, "u12.20", true],
+        ["rw", "max_force", 8, "u12.20", true],
+        ["const", "max_forces_supported", 266, "r: u12.20", true],
+        ["event", "tilt_up", 129, "", false],
+        ["event", "tilt_down", 130, "", false],
+        ["event", "tilt_left", 131, "", false],
+        ["event", "tilt_right", 132, "", false],
+        ["event", "face_up", 133, "", false],
+        ["event", "face_down", 134, "", false],
+        ["event", "freefall", 135, "", false],
+        ["event", "shake", 139, "", false],
+        ["event", "force_2g", 140, "", false],
+        ["event", "force_3g", 136, "", false],
+        ["event", "force_6g", 137, "", false],
+        ["event", "force_8g", 138, "", false]
+      ]
+    ],
+    "acidity": [
+      513243333,
+      [
+        ["const", "instance_name", 265, "s", true],
+        ["ro", "status_code", 259, "u16 u16", true],
+        ["rw", "client_variant", 9, "s", true],
+        ["event", "status_code_changed", 4, "u16 u16", true],
+        ["rw", "streaming_samples", 3, "u8", false],
+        ["rw", "streaming_interval", 4, "u32", false, 100],
+        ["const", "streaming_preferred_interval", 258, "u32", true],
+        ["ro", "acidity", 257, "u4.12", false],
+        ["ro", "acidity_error", 262, "u4.12", true],
+        ["const", "min_acidity", 260, "u4.12", true],
+        ["const", "max_acidity", 261, "u4.12", true]
+      ]
+    ],
+    "airpressure": [
+      504462570,
+      [
+        ["const", "instance_name", 265, "s", true],
+        ["ro", "status_code", 259, "u16 u16", true],
+        ["rw", "client_variant", 9, "s", true],
+        ["event", "status_code_changed", 4, "u16 u16", true],
+        ["rw", "streaming_samples", 3, "u8", false],
+        ["rw", "streaming_interval", 4, "u32", false, 100],
+        ["const", "streaming_preferred_interval", 258, "u32", true],
+        ["ro", "pressure", 257, "u22.10", false],
+        ["ro", "pressure_error", 262, "u22.10", true],
+        ["const", "min_pressure", 260, "u22.10", true],
+        ["const", "max_pressure", 261, "u22.10", true]
+      ]
+    ],
+    "airqualityindex": [
+      346844886,
+      [
+        ["const", "instance_name", 265, "s", true],
+        ["ro", "status_code", 259, "u16 u16", true],
+        ["rw", "client_variant", 9, "s", true],
+        ["event", "status_code_changed", 4, "u16 u16", true],
+        ["rw", "streaming_samples", 3, "u8", false],
+        ["rw", "streaming_interval", 4, "u32", false, 100],
+        ["const", "streaming_preferred_interval", 258, "u32", true],
+        ["ro", "aqi_index", 257, "u16.16", false],
+        ["ro", "aqi_index_error", 262, "u16.16", true],
+        ["const", "min_aqi_index", 260, "u16.16", false],
+        ["const", "max_aqi_index", 261, "u16.16", false]
+      ]
+    ],
+    "arcadesound": [
+      533083654,
+      [
+        ["const", "instance_name", 265, "s", true],
+        ["ro", "status_code", 259, "u16 u16", true],
+        ["rw", "client_variant", 9, "s", true],
+        ["event", "status_code_changed", 4, "u16 u16", true],
+        ["command", "play", 128, "b", false],
+        ["rw", "sample_rate", 128, "u22.10", false, 44100],
+        ["const", "buffer_size", 384, "u32", false],
+        ["ro", "buffer_pending", 385, "u32", false]
+      ]
+    ],
+    "barcodereader": [
+      477339244,
+      [
+        ["const", "instance_name", 265, "s", true],
+        ["ro", "status_code", 259, "u16 u16", true],
+        ["rw", "client_variant", 9, "s", true],
+        ["event", "status_code_changed", 4, "u16 u16", true],
+        ["rw", "enabled", 1, "bool", false],
+        ["const", "formats", 384, "r: u8", true],
+        ["event", "detect", 1, "u8 s", false]
+      ]
+    ],
+    "bitradio": [
+      449414863,
+      [
+        ["const", "instance_name", 265, "s", true],
+        ["ro", "status_code", 259, "u16 u16", true],
+        ["rw", "client_variant", 9, "s", true],
+        ["event", "status_code_changed", 4, "u16 u16", true],
+        ["rw", "enabled", 1, "bool", false],
+        ["rw", "group", 128, "u8", false],
+        ["rw", "transmission_power", 129, "u8", false, 6],
+        ["rw", "frequency_band", 130, "u8", false, 7],
+        ["command", "send_string", 128, "s", false],
+        ["command", "send_number", 129, "f64", false],
+        ["command", "send_value", 130, "f64 s", false],
+        ["command", "send_buffer", 131, "b", false]
+      ]
+    ],
+    "bootloader": [
+      536516936,
+      [
+        ["const", "instance_name", 265, "s", true],
+        ["ro", "status_code", 259, "u16 u16", true],
+        ["rw", "client_variant", 9, "s", true],
+        ["event", "status_code_changed", 4, "u16 u16", true],
+        ["command", "info", 0, "", false],
+        ["command", "set_session", 129, "u32", false],
+        ["command", "page_data", 128, "u32 u16 u8 u8 u32 u32 u32 u32 u32 b[208]", false]
+      ]
+    ],
+    "brailledisplay": [
+      331331532,
+      [
+        ["const", "instance_name", 265, "s", true],
+        ["ro", "status_code", 259, "u16 u16", true],
+        ["rw", "client_variant", 9, "s", true],
+        ["event", "status_code_changed", 4, "u16 u16", true],
+        ["rw", "enabled", 1, "bool", false],
+        ["rw", "patterns", 2, "s", false],
+        ["const", "length", 385, "u8", false]
+      ]
+    ],
+    "bridge": [
+      535147631,
+      [
+        ["const", "instance_name", 265, "s", true],
+        ["ro", "status_code", 259, "u16 u16", true],
+        ["rw", "client_variant", 9, "s", true],
+        ["event", "status_code_changed", 4, "u16 u16", true],
+        ["rw", "enabled", 1, "bool", false]
+      ]
+    ],
+    "button": [
+      343122531,
+      [
+        ["const", "instance_name", 265, "s", true],
+        ["ro", "status_code", 259, "u16 u16", true],
+        ["rw", "client_variant", 9, "s", true],
+        ["event", "status_code_changed", 4, "u16 u16", true],
+        ["rw", "streaming_samples", 3, "u8", false],
+        ["rw", "streaming_interval", 4, "u32", false, 100],
+        ["const", "streaming_preferred_interval", 258, "u32", true],
+        ["ro", "pressure", 257, "u0.16", false],
+        ["const", "analog", 384, "bool", true],
+        ["ro", "pressed", 385, "bool", false],
+        ["event", "down", 1, "", false],
+        ["event", "up", 2, "u32", false],
+        ["event", "hold", 129, "u32", false]
+      ]
+    ],
+    "buzzer": [
+      458731991,
+      [
+        ["const", "instance_name", 265, "s", true],
+        ["ro", "status_code", 259, "u16 u16", true],
+        ["rw", "client_variant", 9, "s", true],
+        ["event", "status_code_changed", 4, "u16 u16", true],
+        ["rw", "volume", 1, "u0.8", false, 1],
+        ["command", "play_tone", 128, "u16 u16 u16", false],
+        ["command", "play_note", 129, "u16 u0.16 u16", false]
+      ]
+    ],
+    "capacitivebutton": [
+      677752265,
+      [
+        ["const", "instance_name", 265, "s", true],
+        ["ro", "status_code", 259, "u16 u16", true],
+        ["rw", "client_variant", 9, "s", true],
+        ["event", "status_code_changed", 4, "u16 u16", true],
+        ["rw", "threshold", 6, "u0.16", false],
+        ["command", "calibrate", 2, "", false]
+      ]
+    ],
+    "characterscreen": [
+      523748714,
+      [
+        ["const", "instance_name", 265, "s", true],
+        ["ro", "status_code", 259, "u16 u16", true],
+        ["rw", "client_variant", 9, "s", true],
+        ["event", "status_code_changed", 4, "u16 u16", true],
+        ["rw", "message", 2, "s", false],
+        ["rw", "brightness", 1, "u0.16", true],
+        ["const", "variant", 263, "u8", true],
+        ["rw", "text_direction", 130, "u8", true],
+        ["const", "rows", 384, "u8", false],
+        ["const", "columns", 385, "u8", false]
+      ]
+    ],
+    "cloudadapter": [
+      341864092,
+      [
+        ["const", "instance_name", 265, "s", true],
+        ["ro", "status_code", 259, "u16 u16", true],
+        ["rw", "client_variant", 9, "s", true],
+        ["event", "status_code_changed", 4, "u16 u16", true],
+        ["command", "upload_json", 128, "z s", false],
+        ["command", "upload_binary", 129, "z b", false],
+        ["ro", "connected", 384, "bool", false],
+        ["ro", "connection_name", 385, "s", false],
+        ["event", "on_json", 128, "z s", false],
+        ["event", "on_binary", 129, "z b", false],
+        ["event", "change", 3, "", false]
+      ]
+    ],
+    "cloudconfiguration": [
+      342028028,
+      [
+        ["const", "instance_name", 265, "s", true],
+        ["ro", "status_code", 259, "u16 u16", true],
+        ["rw", "client_variant", 9, "s", true],
+        ["event", "status_code_changed", 4, "u16 u16", true],
+        ["ro", "server_name", 384, "s", true],
+        ["ro", "cloud_device_id", 385, "s", true],
+        ["const", "cloud_type", 387, "s", true],
+        ["ro", "connection_status", 386, "u16", false],
+        ["rw", "push_period", 128, "u32", false, 5000],
+        ["rw", "push_watchdog_period", 129, "u32", false],
+        ["command", "connect", 129, "", false],
+        ["command", "disconnect", 130, "", false],
+        ["command", "set_connection_string", 134, "s", false],
+        ["event", "connection_status_change", 3, "u16", false],
+        ["event", "message_sent", 128, "", false]
+      ]
+    ],
+    "codalmessagebus": [
+      304085021,
+      [
+        ["const", "instance_name", 265, "s", true],
+        ["ro", "status_code", 259, "u16 u16", true],
+        ["rw", "client_variant", 9, "s", true],
+        ["event", "status_code_changed", 4, "u16 u16", true],
+        ["command", "send", 128, "u16 u16", false],
+        ["event", "message", 128, "u16 u16", false]
+      ]
+    ],
+    "color": [
+      372299111,
+      [
+        ["const", "instance_name", 265, "s", true],
+        ["ro", "status_code", 259, "u16 u16", true],
+        ["rw", "client_variant", 9, "s", true],
+        ["event", "status_code_changed", 4, "u16 u16", true],
+        ["rw", "streaming_samples", 3, "u8", false],
+        ["rw", "streaming_interval", 4, "u32", false, 100],
+        ["const", "streaming_preferred_interval", 258, "u32", true],
+        ["ro", "color", 257, "u0.16 u0.16 u0.16", false]
+      ]
+    ],
+    "compass": [
+      364362175,
+      [
+        ["const", "instance_name", 265, "s", true],
+        ["ro", "status_code", 259, "u16 u16", true],
+        ["rw", "client_variant", 9, "s", true],
+        ["event", "status_code_changed", 4, "u16 u16", true],
+        ["rw", "streaming_samples", 3, "u8", false],
+        ["rw", "streaming_interval", 4, "u32", false, 100],
+        ["const", "streaming_preferred_interval", 258, "u32", true],
+        ["ro", "heading", 257, "u16.16", false],
+        ["rw", "enabled", 1, "bool", false],
+        ["ro", "heading_error", 262, "u16.16", true],
+        ["command", "calibrate", 2, "", false]
+      ]
+    ],
+    "control": [
+      0,
+      [
+        ["const", "instance_name", 265, "s", true],
+        ["ro", "status_code", 259, "u16 u16", true],
+        ["rw", "client_variant", 9, "s", true],
+        ["event", "status_code_changed", 4, "u16 u16", true],
+        ["command", "services", 0, "", false],
+        ["command", "noop", 128, "", false],
+        ["command", "identify", 129, "", true],
+        ["command", "reset", 130, "", true],
+        ["command", "flood_ping", 131, "u32 u32 u8", true],
+        ["command", "set_status_light", 132, "u8 u8 u8 u8", false],
+        ["command", "proxy", 133, "", true],
+        ["command", "reliable_commands", 134, "u32", true],
+        ["command", "standby", 135, "u32", true],
+        ["rw", "reset_in", 128, "u32", true],
+        ["const", "device_description", 384, "s", true],
+        ["const", "product_identifier", 385, "u32", true],
+        ["const", "bootloader_product_identifier", 388, "u32", true],
+        ["const", "firmware_version", 389, "s", true],
+        ["ro", "mcu_temperature", 386, "i16", true],
+        ["ro", "uptime", 390, "u64", true]
+      ]
+    ],
+    "dashboard": [
+      468029703,
+      [
+        ["const", "instance_name", 265, "s", true],
+        ["ro", "status_code", 259, "u16 u16", true],
+        ["rw", "client_variant", 9, "s", true],
+        ["event", "status_code_changed", 4, "u16 u16", true]
+      ]
+    ],
+    "dccurrentmeasurement": [
+      420661422,
+      [
+        ["const", "instance_name", 265, "s", true],
+        ["ro", "status_code", 259, "u16 u16", true],
+        ["rw", "client_variant", 9, "s", true],
+        ["event", "status_code_changed", 4, "u16 u16", true],
+        ["rw", "streaming_samples", 3, "u8", false],
+        ["rw", "streaming_interval", 4, "u32", false, 100],
+        ["const", "streaming_preferred_interval", 258, "u32", true],
+        ["const", "measurement_name", 386, "s", false],
+        ["ro", "measurement", 257, "f64", false],
+        ["ro", "measurement_error", 262, "f64", true],
+        ["const", "min_measurement", 260, "f64", true],
+        ["const", "max_measurement", 261, "f64", true]
+      ]
+    ],
+    "dcvoltagemeasurement": [
+      372485145,
+      [
+        ["const", "instance_name", 265, "s", true],
+        ["ro", "status_code", 259, "u16 u16", true],
+        ["rw", "client_variant", 9, "s", true],
+        ["event", "status_code_changed", 4, "u16 u16", true],
+        ["rw", "streaming_samples", 3, "u8", false],
+        ["rw", "streaming_interval", 4, "u32", false, 100],
+        ["const", "streaming_preferred_interval", 258, "u32", true],
+        ["const", "measurement_type", 385, "u8", false],
+        ["const", "measurement_name", 386, "s", false],
+        ["ro", "measurement", 257, "f64", false],
+        ["ro", "measurement_error", 262, "f64", true],
+        ["const", "min_measurement", 260, "f64", true],
+        ["const", "max_measurement", 261, "f64", true]
+      ]
+    ],
+    "devicescriptdebugger": [
+      358308672,
+      [
+        ["const", "instance_name", 265, "s", true],
+        ["ro", "status_code", 259, "u16 u16", true],
+        ["rw", "client_variant", 9, "s", true],
+        ["event", "status_code_changed", 4, "u16 u16", true],
+        ["command", "read_fibers", 128, "b[12]", false],
+        ["command", "read_stack", 129, "b[12] u32", false],
+        ["command", "read_indexed_values", 130, "b[12] u32 u8 u8 u16 u16", false],
+        ["command", "read_named_values", 131, "b[12] u32 u8", false],
+        ["command", "read_value", 132, "u32 u8", false],
+        ["command", "read_bytes", 133, "b[12] u32 u8 u8 u16 u16", false],
+        ["command", "set_breakpoints", 144, "r: u32", false],
+        ["command", "clear_breakpoints", 145, "r: u32", false],
+        ["command", "clear_all_breakpoints", 146, "", false],
+        ["command", "resume", 147, "", false],
+        ["command", "halt", 148, "", false],
+        ["command", "restart_and_halt", 149, "", false],
+        ["command", "step", 150, "u32 u16 u16 r: u32", false],
+        ["rw", "enabled", 1, "bool", false],
+        ["rw", "break_at_unhandled_exn", 128, "bool", false],
+        ["rw", "break_at_handled_exn", 129, "bool", false],
+        ["ro", "is_suspended", 384, "bool", false],
+        ["event", "suspended", 128, "u32 u8", false]
+      ]
+    ],
+    "devicescriptmanager": [
+      288680491,
+      [
+        ["const", "instance_name", 265, "s", true],
+        ["ro", "status_code", 259, "u16 u16", true],
+        ["rw", "client_variant", 9, "s", true],
+        ["event", "status_code_changed", 4, "u16 u16", true],
+        ["command", "deploy_bytecode", 128, "u32", false],
+        ["command", "read_bytecode", 129, "b[12]", false],
+        ["rw", "running", 128, "bool", false],
+        ["rw", "autostart", 129, "bool", false],
+        ["ro", "program_size", 384, "u32", false],
+        ["ro", "program_hash", 385, "u32", false],
+        ["ro", "program_sha256", 386, "b[32]", false],
+        ["const", "runtime_version", 387, "u16 u8 u8", true],
+        ["ro", "program_name", 388, "s", false],
+        ["ro", "program_version", 389, "s", false],
+        ["event", "program_panic", 128, "u32 u32", false],
+        ["event", "program_change", 3, "", false]
+      ]
+    ],
+    "distance": [
+      337275786,
+      [
+        ["const", "instance_name", 265, "s", true],
+        ["ro", "status_code", 259, "u16 u16", true],
+        ["rw", "client_variant", 9, "s", true],
+        ["event", "status_code_changed", 4, "u16 u16", true],
+        ["rw", "streaming_samples", 3, "u8", false],
+        ["rw", "streaming_interval", 4, "u32", false, 100],
+        ["const", "streaming_preferred_interval", 258, "u32", true],
+        ["ro", "distance", 257, "u16.16", false],
+        ["ro", "distance_error", 262, "u16.16", true],
+        ["const", "min_range", 260, "u16.16", true],
+        ["const", "max_range", 261, "u16.16", true],
+        ["const", "variant", 263, "u8", true]
+      ]
+    ],
+    "dmx": [
+      298814469,
+      [
+        ["const", "instance_name", 265, "s", true],
+        ["ro", "status_code", 259, "u16 u16", true],
+        ["rw", "client_variant", 9, "s", true],
+        ["event", "status_code_changed", 4, "u16 u16", true],
+        ["rw", "enabled", 1, "bool", false],
+        ["command", "send", 128, "b", false]
+      ]
+    ],
+    "dotmatrix": [
+      286070091,
+      [
+        ["const", "instance_name", 265, "s", true],
+        ["ro", "status_code", 259, "u16 u16", true],
+        ["rw", "client_variant", 9, "s", true],
+        ["event", "status_code_changed", 4, "u16 u16", true],
+        ["rw", "dots", 2, "b", false],
+        ["rw", "brightness", 1, "u0.8", true],
+        ["const", "rows", 385, "u16", false],
+        ["const", "columns", 386, "u16", false],
+        ["const", "variant", 263, "u8", true]
+      ]
+    ],
+    "dualmotors": [
+      355063095,
+      [
+        ["const", "instance_name", 265, "s", true],
+        ["ro", "status_code", 259, "u16 u16", true],
+        ["rw", "client_variant", 9, "s", true],
+        ["event", "status_code_changed", 4, "u16 u16", true],
+        ["rw", "speed", 2, "i1.15 i1.15", false],
+        ["rw", "enabled", 1, "bool", false],
+        ["const", "load_torque", 384, "u16.16", true],
+        ["const", "load_rotation_speed", 385, "u16.16", true],
+        ["const", "reversible", 386, "bool", true]
+      ]
+    ],
+    "eco2": [
+      379362758,
+      [
+        ["const", "instance_name", 265, "s", true],
+        ["ro", "status_code", 259, "u16 u16", true],
+        ["rw", "client_variant", 9, "s", true],
+        ["event", "status_code_changed", 4, "u16 u16", true],
+        ["rw", "streaming_samples", 3, "u8", false],
+        ["rw", "streaming_interval", 4, "u32", false, 100],
+        ["const", "streaming_preferred_interval", 258, "u32", true],
+        ["ro", "e_CO2", 257, "u22.10", false],
+        ["ro", "e_CO2_error", 262, "u22.10", true],
+        ["const", "min_e_CO2", 260, "u22.10", false],
+        ["const", "max_e_CO2", 261, "u22.10", false],
+        ["const", "variant", 263, "u8", true]
+      ]
+    ],
+    "flex": [
+      524797638,
+      [
+        ["const", "instance_name", 265, "s", true],
+        ["ro", "status_code", 259, "u16 u16", true],
+        ["rw", "client_variant", 9, "s", true],
+        ["event", "status_code_changed", 4, "u16 u16", true],
+        ["rw", "streaming_samples", 3, "u8", false],
+        ["rw", "streaming_interval", 4, "u32", false, 100],
+        ["const", "streaming_preferred_interval", 258, "u32", true],
+        ["ro", "bending", 257, "i1.15", false],
+        ["const", "length", 384, "u16", true]
+      ]
+    ],
+    "gamepad": [
+      277836886,
+      [
+        ["const", "instance_name", 265, "s", true],
+        ["ro", "status_code", 259, "u16 u16", true],
+        ["rw", "client_variant", 9, "s", true],
+        ["event", "status_code_changed", 4, "u16 u16", true],
+        ["rw", "streaming_samples", 3, "u8", false],
+        ["rw", "streaming_interval", 4, "u32", false, 100],
+        ["const", "streaming_preferred_interval", 258, "u32", true],
+        ["ro", "direction", 257, "u32 i1.15 i1.15", false],
+        ["const", "variant", 263, "u8", true],
+        ["const", "buttons_available", 384, "u32", false],
+        ["event", "buttons_changed", 3, "u32", false]
+      ]
+    ],
+    "gpio": [
+      282614377,
+      [
+        ["const", "instance_name", 265, "s", true],
+        ["ro", "status_code", 259, "u16 u16", true],
+        ["rw", "client_variant", 9, "s", true],
+        ["event", "status_code_changed", 4, "u16 u16", true],
+        ["rw", "streaming_samples", 3, "u8", false],
+        ["rw", "streaming_interval", 4, "u32", false, 100],
+        ["const", "streaming_preferred_interval", 258, "u32", true],
+        ["ro", "state", 257, "b", false],
+        ["ro", "num_pins", 384, "u8", false],
+        ["command", "configure", 128, "r: u8 u8", false],
+        ["command", "pin_info", 129, "u8", false],
+        ["command", "pin_by_label", 131, "s", false],
+        ["command", "pin_by_hw_pin", 132, "u8", false]
+      ]
+    ],
+    "gyroscope": [
+      505087730,
+      [
+        ["const", "instance_name", 265, "s", true],
+        ["ro", "status_code", 259, "u16 u16", true],
+        ["rw", "client_variant", 9, "s", true],
+        ["event", "status_code_changed", 4, "u16 u16", true],
+        ["rw", "streaming_samples", 3, "u8", false],
+        ["rw", "streaming_interval", 4, "u32", false, 100],
+        ["const", "streaming_preferred_interval", 258, "u32", true],
+        ["ro", "rotation_rates", 257, "i12.20 i12.20 i12.20", false],
+        ["ro", "rotation_rates_error", 262, "u12.20", true],
+        ["rw", "max_rate", 8, "u12.20", true],
+        ["const", "max_rates_supported", 266, "r: u12.20", true]
+      ]
+    ],
+    "heartrate": [
+      376204740,
+      [
+        ["const", "instance_name", 265, "s", true],
+        ["ro", "status_code", 259, "u16 u16", true],
+        ["rw", "client_variant", 9, "s", true],
+        ["event", "status_code_changed", 4, "u16 u16", true],
+        ["rw", "streaming_samples", 3, "u8", false],
+        ["rw", "streaming_interval", 4, "u32", false, 100],
+        ["const", "streaming_preferred_interval", 258, "u32", true],
+        ["ro", "heart_rate", 257, "u16.16", false],
+        ["ro", "heart_rate_error", 262, "u16.16", true],
+        ["const", "variant", 263, "u8", true]
+      ]
+    ],
+    "hidjoystick": [
+      437330261,
+      [
+        ["const", "instance_name", 265, "s", true],
+        ["ro", "status_code", 259, "u16 u16", true],
+        ["rw", "client_variant", 9, "s", true],
+        ["event", "status_code_changed", 4, "u16 u16", true],
+        ["const", "button_count", 384, "u8", false],
+        ["const", "buttons_analog", 385, "u32", false],
+        ["const", "axis_count", 386, "u8", false],
+        ["command", "set_buttons", 128, "r: u0.8", false],
+        ["command", "set_axis", 129, "r: i1.15", false]
+      ]
+    ],
+    "hidkeyboard": [
+      414210922,
+      [
+        ["const", "instance_name", 265, "s", true],
+        ["ro", "status_code", 259, "u16 u16", true],
+        ["rw", "client_variant", 9, "s", true],
+        ["event", "status_code_changed", 4, "u16 u16", true],
+        ["command", "key", 128, "r: u16 u8 u8", false],
+        ["command", "clear", 129, "", false]
+      ]
+    ],
+    "hidmouse": [
+      411425820,
+      [
+        ["const", "instance_name", 265, "s", true],
+        ["ro", "status_code", 259, "u16 u16", true],
+        ["rw", "client_variant", 9, "s", true],
+        ["event", "status_code_changed", 4, "u16 u16", true],
+        ["command", "set_button", 128, "u16 u8", false],
+        ["command", "move", 129, "i16 i16 u16", false],
+        ["command", "wheel", 130, "i16 u16", false]
+      ]
+    ],
+    "humidity": [
+      382210232,
+      [
+        ["const", "instance_name", 265, "s", true],
+        ["ro", "status_code", 259, "u16 u16", true],
+        ["rw", "client_variant", 9, "s", true],
+        ["event", "status_code_changed", 4, "u16 u16", true],
+        ["rw", "streaming_samples", 3, "u8", false],
+        ["rw", "streaming_interval", 4, "u32", false, 100],
+        ["const", "streaming_preferred_interval", 258, "u32", true],
+        ["ro", "humidity", 257, "u22.10", false],
+        ["ro", "humidity_error", 262, "u22.10", true],
+        ["const", "min_humidity", 260, "u22.10", false],
+        ["const", "max_humidity", 261, "u22.10", false]
+      ]
+    ],
+    "i2c": [
+      471386691,
+      [
+        ["const", "instance_name", 265, "s", true],
+        ["ro", "status_code", 259, "u16 u16", true],
+        ["rw", "client_variant", 9, "s", true],
+        ["event", "status_code_changed", 4, "u16 u16", true],
+        ["ro", "ok", 384, "bool", false],
+        ["command", "transaction", 128, "u8 u8 b", false]
+      ]
+    ],
+    "illuminance": [
+      510577394,
+      [
+        ["const", "instance_name", 265, "s", true],
+        ["ro", "status_code", 259, "u16 u16", true],
+        ["rw", "client_variant", 9, "s", true],
+        ["event", "status_code_changed", 4, "u16 u16", true],
+        ["rw", "streaming_samples", 3, "u8", false],
+        ["rw", "streaming_interval", 4, "u32", false, 100],
+        ["const", "streaming_preferred_interval", 258, "u32", true],
+        ["ro", "illuminance", 257, "u22.10", false],
+        ["ro", "illuminance_error", 262, "u22.10", true]
+      ]
+    ],
+    "indexedscreen": [
+      385496805,
+      [
+        ["const", "instance_name", 265, "s", true],
+        ["ro", "status_code", 259, "u16 u16", true],
+        ["rw", "client_variant", 9, "s", true],
+        ["event", "status_code_changed", 4, "u16 u16", true],
+        ["command", "start_update", 129, "u16 u16 u16 u16", false],
+        ["command", "set_pixels", 131, "b", false],
+        ["rw", "brightness", 1, "u0.8", false],
+        ["rw", "palette", 128, "b", false],
+        ["const", "bits_per_pixel", 384, "u8", false],
+        ["const", "width", 385, "u16", false],
+        ["const", "height", 386, "u16", false],
+        ["rw", "width_major", 129, "bool", true],
+        ["rw", "up_sampling", 130, "u8", true],
+        ["rw", "rotation", 131, "u16", true]
+      ]
+    ],
+    "infrastructure": [
+      504728043,
+      [
+        ["const", "instance_name", 265, "s", true],
+        ["ro", "status_code", 259, "u16 u16", true],
+        ["rw", "client_variant", 9, "s", true],
+        ["event", "status_code_changed", 4, "u16 u16", true]
+      ]
+    ],
+    "keyboardclient": [
+      289210942,
+      [
+        ["const", "instance_name", 265, "s", true],
+        ["ro", "status_code", 259, "u16 u16", true],
+        ["rw", "client_variant", 9, "s", true],
+        ["event", "status_code_changed", 4, "u16 u16", true],
+        ["event", "down", 1, "u16", false],
+        ["event", "hold", 129, "u16", false]
+      ]
+    ],
+    "led": [
+      369743088,
+      [
+        ["const", "instance_name", 265, "s", true],
+        ["ro", "status_code", 259, "u16 u16", true],
+        ["rw", "client_variant", 9, "s", true],
+        ["event", "status_code_changed", 4, "u16 u16", true],
+        ["rw", "pixels", 2, "b", false],
+        ["rw", "brightness", 1, "u0.8", false, 0.05],
+        ["ro", "actual_brightness", 384, "u0.8", false],
+        ["const", "num_pixels", 386, "u16", false],
+        ["const", "num_columns", 387, "u16", true],
+        ["rw", "max_power", 7, "u16", true, 200],
+        ["const", "leds_per_pixel", 388, "u16", true],
+        ["const", "wave_length", 389, "u16", true],
+        ["const", "luminous_intensity", 390, "u16", true],
+        ["const", "variant", 263, "u8", true]
+      ]
+    ],
+    "ledstrip": [
+      309264608,
+      [
+        ["const", "instance_name", 265, "s", true],
+        ["ro", "status_code", 259, "u16 u16", true],
+        ["rw", "client_variant", 9, "s", true],
+        ["event", "status_code_changed", 4, "u16 u16", true],
+        ["rw", "brightness", 1, "u0.8", false, 0.05],
+        ["ro", "actual_brightness", 384, "u0.8", false],
+        ["rw", "light_type", 128, "u8", false],
+        ["rw", "num_pixels", 129, "u16", false, 15],
+        ["rw", "num_columns", 131, "u16", true],
+        ["rw", "max_power", 7, "u16", false, 200],
+        ["const", "max_pixels", 385, "u16", false],
+        ["rw", "num_repeats", 130, "u16", false, 1],
+        ["const", "variant", 263, "u8", true],
+        ["command", "run", 129, "b", false]
+      ]
+    ],
+    "lightbulb": [
+      480970060,
+      [
+        ["const", "instance_name", 265, "s", true],
+        ["ro", "status_code", 259, "u16 u16", true],
+        ["rw", "client_variant", 9, "s", true],
+        ["event", "status_code_changed", 4, "u16 u16", true],
+        ["rw", "brightness", 1, "u0.16", false],
+        ["const", "dimmable", 384, "bool", true]
+      ]
+    ],
+    "lightlevel": [
+      400333340,
+      [
+        ["const", "instance_name", 265, "s", true],
+        ["ro", "status_code", 259, "u16 u16", true],
+        ["rw", "client_variant", 9, "s", true],
+        ["event", "status_code_changed", 4, "u16 u16", true],
+        ["rw", "streaming_samples", 3, "u8", false],
+        ["rw", "streaming_interval", 4, "u32", false, 100],
+        ["const", "streaming_preferred_interval", 258, "u32", true],
+        ["ro", "light_level", 257, "u0.16", false],
+        ["ro", "light_level_error", 262, "u0.16", true],
+        ["const", "variant", 263, "u8", true]
+      ]
+    ],
+    "logger": [
+      316415946,
+      [
+        ["const", "instance_name", 265, "s", true],
+        ["ro", "status_code", 259, "u16 u16", true],
+        ["rw", "client_variant", 9, "s", true],
+        ["event", "status_code_changed", 4, "u16 u16", true],
+        ["rw", "min_priority", 128, "u8", false, 1]
+      ]
+    ],
+    "magneticfieldlevel": [
+      318642191,
+      [
+        ["const", "instance_name", 265, "s", true],
+        ["ro", "status_code", 259, "u16 u16", true],
+        ["rw", "client_variant", 9, "s", true],
+        ["event", "status_code_changed", 4, "u16 u16", true],
+        ["rw", "streaming_samples", 3, "u8", false],
+        ["rw", "streaming_interval", 4, "u32", false, 100],
+        ["const", "streaming_preferred_interval", 258, "u32", true],
+        ["ro", "strength", 257, "i1.15", false],
+        ["ro", "detected", 385, "bool", false],
+        ["const", "variant", 263, "u8", true],
+        ["event", "active", 1, "", false],
+        ["event", "inactive", 2, "", false]
+      ]
+    ],
+    "magnetomer": [
+      318935176,
+      [
+        ["const", "instance_name", 265, "s", true],
+        ["ro", "status_code", 259, "u16 u16", true],
+        ["rw", "client_variant", 9, "s", true],
+        ["event", "status_code_changed", 4, "u16 u16", true],
+        ["rw", "streaming_samples", 3, "u8", false],
+        ["rw", "streaming_interval", 4, "u32", false, 100],
+        ["const", "streaming_preferred_interval", 258, "u32", true],
+        ["ro", "forces", 257, "i32 i32 i32", false],
+        ["ro", "forces_error", 262, "i32", true],
+        ["command", "calibrate", 2, "", false]
+      ]
+    ],
+    "matrixkeypad": [
+      319172040,
+      [
+        ["const", "instance_name", 265, "s", true],
+        ["ro", "status_code", 259, "u16 u16", true],
+        ["rw", "client_variant", 9, "s", true],
+        ["event", "status_code_changed", 4, "u16 u16", true],
+        ["rw", "streaming_samples", 3, "u8", false],
+        ["rw", "streaming_interval", 4, "u32", false, 100],
+        ["const", "streaming_preferred_interval", 258, "u32", true],
+        ["ro", "pressed", 257, "r: u8", false],
+        ["const", "rows", 384, "u8", false],
+        ["const", "columns", 385, "u8", false],
+        ["const", "labels", 386, "r: z", true],
+        ["const", "variant", 263, "u8", true],
+        ["event", "down", 1, "u8", false],
+        ["event", "up", 2, "u8", false],
+        ["event", "click", 128, "u8", false],
+        ["event", "long_click", 129, "u8", false]
+      ]
+    ],
+    "microphone": [
+      289254534,
+      [
+        ["const", "instance_name", 265, "s", true],
+        ["ro", "status_code", 259, "u16 u16", true],
+        ["rw", "client_variant", 9, "s", true],
+        ["event", "status_code_changed", 4, "u16 u16", true],
+        ["command", "sample", 129, "b[12] u32", false],
+        ["rw", "sampling_period", 128, "u32", false]
+      ]
+    ],
+    "midioutput": [
+      444894423,
+      [
+        ["const", "instance_name", 265, "s", true],
+        ["ro", "status_code", 259, "u16 u16", true],
+        ["rw", "client_variant", 9, "s", true],
+        ["event", "status_code_changed", 4, "u16 u16", true],
+        ["rw", "enabled", 1, "bool", false],
+        ["command", "clear", 128, "", false],
+        ["command", "send", 129, "b", false]
+      ]
+    ],
+    "modelrunner": [
+      336566904,
+      [
+        ["const", "instance_name", 265, "s", true],
+        ["ro", "status_code", 259, "u16 u16", true],
+        ["rw", "client_variant", 9, "s", true],
+        ["event", "status_code_changed", 4, "u16 u16", true],
+        ["command", "set_model", 128, "u32", false],
+        ["command", "predict", 129, "b[12]", false],
+        ["rw", "auto_invoke_every", 128, "u16", false],
+        ["ro", "outputs", 257, "r: f32", false],
+        ["ro", "input_shape", 384, "r: u16", false],
+        ["ro", "output_shape", 385, "r: u16", false],
+        ["ro", "last_run_time", 386, "u32", false],
+        ["ro", "allocated_arena_size", 387, "u32", false],
+        ["ro", "model_size", 388, "u32", false],
+        ["ro", "last_error", 389, "s", false],
+        ["const", "format", 390, "u32", false],
+        ["const", "format_version", 391, "u32", false],
+        ["const", "parallel", 392, "bool", true]
+      ]
+    ],
+    "motion": [
+      293185353,
+      [
+        ["const", "instance_name", 265, "s", true],
+        ["ro", "status_code", 259, "u16 u16", true],
+        ["rw", "client_variant", 9, "s", true],
+        ["event", "status_code_changed", 4, "u16 u16", true],
+        ["rw", "streaming_samples", 3, "u8", false],
+        ["rw", "streaming_interval", 4, "u32", false, 100],
+        ["const", "streaming_preferred_interval", 258, "u32", true],
+        ["ro", "moving", 257, "bool", false],
+        ["const", "max_distance", 384, "u16.16", true],
+        ["const", "angle", 385, "u16", true],
+        ["const", "variant", 263, "u8", true],
+        ["event", "movement", 1, "", false]
+      ]
+    ],
+    "motor": [
+      385895640,
+      [
+        ["const", "instance_name", 265, "s", true],
+        ["ro", "status_code", 259, "u16 u16", true],
+        ["rw", "client_variant", 9, "s", true],
+        ["event", "status_code_changed", 4, "u16 u16", true],
+        ["rw", "speed", 2, "i1.15", false],
+        ["rw", "enabled", 1, "bool", false],
+        ["const", "load_torque", 384, "u16.16", true],
+        ["const", "load_rotation_speed", 385, "u16.16", true],
+        ["const", "reversible", 386, "bool", true]
+      ]
+    ],
+    "multitouch": [
+      487664309,
+      [
+        ["const", "instance_name", 265, "s", true],
+        ["ro", "status_code", 259, "u16 u16", true],
+        ["rw", "client_variant", 9, "s", true],
+        ["event", "status_code_changed", 4, "u16 u16", true],
+        ["rw", "streaming_samples", 3, "u8", false],
+        ["rw", "streaming_interval", 4, "u32", false, 100],
+        ["const", "streaming_preferred_interval", 258, "u32", true],
+        ["ro", "capacity", 257, "r: i16", false],
+        ["event", "touch", 1, "u8", false],
+        ["event", "release", 2, "u8", false],
+        ["event", "tap", 128, "u8", false],
+        ["event", "long_press", 129, "u8", false],
+        ["event", "swipe_pos", 144, "u16 u8 u8", false],
+        ["event", "swipe_neg", 145, "u16 u8 u8", false]
+      ]
+    ],
+    "pccontroller": [
+      289212807,
+      [
+        ["const", "instance_name", 265, "s", true],
+        ["ro", "status_code", 259, "u16 u16", true],
+        ["rw", "client_variant", 9, "s", true],
+        ["event", "status_code_changed", 4, "u16 u16", true],
+        ["command", "open_url", 128, "s", false],
+        ["command", "start_app", 129, "s", false],
+        ["command", "send_text", 130, "s", false],
+        ["command", "run_script", 131, "s", false]
+      ]
+    ],
+    "pcmonitor": [
+      409107221,
+      [
+        ["const", "instance_name", 265, "s", true],
+        ["ro", "status_code", 259, "u16 u16", true],
+        ["rw", "client_variant", 9, "s", true],
+        ["event", "status_code_changed", 4, "u16 u16", true],
+        ["ro", "cpu_usage", 400, "u8", false],
+        ["ro", "cpu_temperature", 401, "u8", false],
+        ["ro", "ram_usage", 402, "u8", false],
+        ["ro", "gpu_information", 403, "u8 u8", false],
+        ["ro", "network_information", 405, "u16 u16", false]
+      ]
+    ],
+    "planarposition": [
+      499351381,
+      [
+        ["const", "instance_name", 265, "s", true],
+        ["ro", "status_code", 259, "u16 u16", true],
+        ["rw", "client_variant", 9, "s", true],
+        ["event", "status_code_changed", 4, "u16 u16", true],
+        ["rw", "streaming_samples", 3, "u8", false],
+        ["rw", "streaming_interval", 4, "u32", false, 100],
+        ["const", "streaming_preferred_interval", 258, "u32", true],
+        ["ro", "position", 257, "i22.10 i22.10", false],
+        ["const", "variant", 263, "u8", true]
+      ]
+    ],
+    "potentiometer": [
+      522667846,
+      [
+        ["const", "instance_name", 265, "s", true],
+        ["ro", "status_code", 259, "u16 u16", true],
+        ["rw", "client_variant", 9, "s", true],
+        ["event", "status_code_changed", 4, "u16 u16", true],
+        ["rw", "streaming_samples", 3, "u8", false],
+        ["rw", "streaming_interval", 4, "u32", false, 100],
+        ["const", "streaming_preferred_interval", 258, "u32", true],
+        ["ro", "position", 257, "u0.16", false],
+        ["const", "variant", 263, "u8", true]
+      ]
+    ],
+    "power": [
+      530893146,
+      [
+        ["const", "instance_name", 265, "s", true],
+        ["ro", "status_code", 259, "u16 u16", true],
+        ["rw", "client_variant", 9, "s", true],
+        ["event", "status_code_changed", 4, "u16 u16", true],
+        ["rw", "allowed", 1, "bool", false, true],
+        ["rw", "max_power", 7, "u16", true, 900],
+        ["ro", "power_status", 385, "u8", false],
+        ["ro", "current_draw", 257, "u16", true],
+        ["ro", "battery_voltage", 384, "u16", true],
+        ["ro", "battery_charge", 386, "u0.16", true],
+        ["const", "battery_capacity", 387, "u32", true],
+        ["rw", "keep_on_pulse_duration", 128, "u16", true, 600],
+        ["rw", "keep_on_pulse_period", 129, "u16", true, 20000],
+        ["command", "shutdown", 128, "", false],
+        ["event", "power_status_changed", 3, "u8", false]
+      ]
+    ],
+    "powersupply": [
+      524302175,
+      [
+        ["const", "instance_name", 265, "s", true],
+        ["ro", "status_code", 259, "u16 u16", true],
+        ["rw", "client_variant", 9, "s", true],
+        ["event", "status_code_changed", 4, "u16 u16", true],
+        ["rw", "enabled", 1, "bool", false],
+        ["rw", "output_voltage", 2, "f64", false],
+        ["const", "minimum_voltage", 272, "f64", false],
+        ["const", "maximum_voltage", 273, "f64", false]
+      ]
+    ],
+    "pressurebutton": [
+      672612547,
+      [
+        ["const", "instance_name", 265, "s", true],
+        ["ro", "status_code", 259, "u16 u16", true],
+        ["rw", "client_variant", 9, "s", true],
+        ["event", "status_code_changed", 4, "u16 u16", true],
+        ["rw", "threshold", 6, "u0.16", false]
+      ]
+    ],
+    "prototest": [
+      382158442,
+      [
+        ["const", "instance_name", 265, "s", true],
+        ["ro", "status_code", 259, "u16 u16", true],
+        ["rw", "client_variant", 9, "s", true],
+        ["event", "status_code_changed", 4, "u16 u16", true],
+        ["rw", "rw_bool", 129, "bool", false],
+        ["ro", "ro_bool", 385, "bool", false],
+        ["rw", "rw_u32", 130, "u32", false],
+        ["ro", "ro_u32", 386, "u32", false],
+        ["rw", "rw_i32", 131, "i32", false],
+        ["ro", "ro_i32", 387, "i32", false],
+        ["rw", "rw_string", 132, "s", false],
+        ["ro", "ro_string", 388, "s", false],
+        ["rw", "rw_bytes", 133, "b", false],
+        ["ro", "ro_bytes", 389, "b", false],
+        ["rw", "rw_i8_u8_u16_i32", 134, "i8 u8 u16 i32", false],
+        ["ro", "ro_i8_u8_u16_i32", 390, "i8 u8 u16 i32", false],
+        ["rw", "rw_u8_string", 135, "u8 s", false],
+        ["ro", "ro_u8_string", 391, "u8 s", false],
+        ["event", "e_bool", 129, "bool", false],
+        ["event", "e_u32", 130, "u32", false],
+        ["event", "e_i32", 131, "i32", false],
+        ["event", "e_string", 132, "s", false],
+        ["event", "e_bytes", 133, "b", false],
+        ["event", "e_i8_u8_u16_i32", 134, "i8 u8 u16 i32", false],
+        ["event", "e_u8_string", 135, "u8 s", false],
+        ["command", "c_bool", 129, "bool", false],
+        ["command", "c_u32", 130, "u32", false],
+        ["command", "c_i32", 131, "i32", false],
+        ["command", "c_string", 132, "s", false],
+        ["command", "c_bytes", 133, "b", false],
+        ["command", "c_i8_u8_u16_i32", 134, "i8 u8 u16 i32", false],
+        ["command", "c_u8_string", 135, "u8 s", false],
+        ["command", "c_report_pipe", 144, "b[12]", false]
+      ]
+    ],
+    "proxy": [
+      384932169,
+      [
+        ["const", "instance_name", 265, "s", true],
+        ["ro", "status_code", 259, "u16 u16", true],
+        ["rw", "client_variant", 9, "s", true],
+        ["event", "status_code_changed", 4, "u16 u16", true]
+      ]
+    ],
+    "pulseoximeter": [
+      280710838,
+      [
+        ["const", "instance_name", 265, "s", true],
+        ["ro", "status_code", 259, "u16 u16", true],
+        ["rw", "client_variant", 9, "s", true],
+        ["event", "status_code_changed", 4, "u16 u16", true],
+        ["rw", "streaming_samples", 3, "u8", false],
+        ["rw", "streaming_interval", 4, "u32", false, 100],
+        ["const", "streaming_preferred_interval", 258, "u32", true],
+        ["ro", "oxygen", 257, "u8.8", false],
+        ["ro", "oxygen_error", 262, "u8.8", true]
+      ]
+    ],
+    "raingauge": [
+      326323349,
+      [
+        ["const", "instance_name", 265, "s", true],
+        ["ro", "status_code", 259, "u16 u16", true],
+        ["rw", "client_variant", 9, "s", true],
+        ["event", "status_code_changed", 4, "u16 u16", true],
+        ["rw", "streaming_samples", 3, "u8", false],
+        ["rw", "streaming_interval", 4, "u32", false, 100],
+        ["const", "streaming_preferred_interval", 258, "u32", true],
+        ["ro", "precipitation", 257, "u16.16", false],
+        ["const", "precipitation_precision", 264, "u16.16", true]
+      ]
+    ],
+    "realtimeclock": [
+      445323816,
+      [
+        ["const", "instance_name", 265, "s", true],
+        ["ro", "status_code", 259, "u16 u16", true],
+        ["rw", "client_variant", 9, "s", true],
+        ["event", "status_code_changed", 4, "u16 u16", true],
+        ["rw", "streaming_samples", 3, "u8", false],
+        ["rw", "streaming_interval", 4, "u32", false, 100],
+        ["const", "streaming_preferred_interval", 258, "u32", true],
+        ["ro", "local_time", 257, "u16 u8 u8 u8 u8 u8 u8", false],
+        ["ro", "drift", 384, "u16.16", true],
+        ["const", "precision", 385, "u16.16", true],
+        ["const", "variant", 263, "u8", true],
+        ["command", "set_time", 128, "u16 u8 u8 u8 u8 u8 u8", false]
+      ]
+    ],
+    "reflectedlight": [
+      309087410,
+      [
+        ["const", "instance_name", 265, "s", true],
+        ["ro", "status_code", 259, "u16 u16", true],
+        ["rw", "client_variant", 9, "s", true],
+        ["event", "status_code_changed", 4, "u16 u16", true],
+        ["rw", "streaming_samples", 3, "u8", false],
+        ["rw", "streaming_interval", 4, "u32", false, 100],
+        ["const", "streaming_preferred_interval", 258, "u32", true],
+        ["ro", "brightness", 257, "u0.16", false],
+        ["const", "variant", 263, "u8", true]
+      ]
+    ],
+    "relay": [
+      406840918,
+      [
+        ["const", "instance_name", 265, "s", true],
+        ["ro", "status_code", 259, "u16 u16", true],
+        ["rw", "client_variant", 9, "s", true],
+        ["event", "status_code_changed", 4, "u16 u16", true],
+        ["rw", "active", 1, "bool", false],
+        ["const", "variant", 263, "u8", true],
+        ["const", "max_switching_current", 384, "u32", true]
+      ]
+    ],
+    "rng": [
+      394916002,
+      [
+        ["const", "instance_name", 265, "s", true],
+        ["ro", "status_code", 259, "u16 u16", true],
+        ["rw", "client_variant", 9, "s", true],
+        ["event", "status_code_changed", 4, "u16 u16", true],
+        ["ro", "random", 384, "b", false],
+        ["const", "variant", 263, "u8", true]
+      ]
+    ],
+    "rolemanager": [
+      508264038,
+      [
+        ["const", "instance_name", 265, "s", true],
+        ["ro", "status_code", 259, "u16 u16", true],
+        ["rw", "client_variant", 9, "s", true],
+        ["event", "status_code_changed", 4, "u16 u16", true],
+        ["rw", "auto_bind", 128, "bool", false, true],
+        ["ro", "all_roles_allocated", 385, "bool", false],
+        ["command", "set_role", 129, "b[8] u8 s", false],
+        ["command", "clear_all_roles", 132, "", false],
+        ["command", "list_roles", 131, "b[12]", false],
+        ["event", "change", 3, "", false]
+      ]
+    ],
+    "ros": [
+      354743340,
+      [
+        ["const", "instance_name", 265, "s", true],
+        ["ro", "status_code", 259, "u16 u16", true],
+        ["rw", "client_variant", 9, "s", true],
+        ["event", "status_code_changed", 4, "u16 u16", true],
+        ["command", "publish_message", 129, "z z s", false],
+        ["command", "subscribe_message", 130, "z s", false]
+      ]
+    ],
+    "rotaryencoder": [
+      284830153,
+      [
+        ["const", "instance_name", 265, "s", true],
+        ["ro", "status_code", 259, "u16 u16", true],
+        ["rw", "client_variant", 9, "s", true],
+        ["event", "status_code_changed", 4, "u16 u16", true],
+        ["rw", "streaming_samples", 3, "u8", false],
+        ["rw", "streaming_interval", 4, "u32", false, 100],
+        ["const", "streaming_preferred_interval", 258, "u32", true],
+        ["ro", "position", 257, "i32", false],
+        ["const", "clicks_per_turn", 384, "u16", false],
+        ["const", "clicker", 385, "bool", true]
+      ]
+    ],
+    "rover": [
+      435474539,
+      [
+        ["const", "instance_name", 265, "s", true],
+        ["ro", "status_code", 259, "u16 u16", true],
+        ["rw", "client_variant", 9, "s", true],
+        ["event", "status_code_changed", 4, "u16 u16", true],
+        ["rw", "streaming_samples", 3, "u8", false],
+        ["rw", "streaming_interval", 4, "u32", false, 100],
+        ["const", "streaming_preferred_interval", 258, "u32", true],
+        ["ro", "kinematics", 257, "i16.16 i16.16 i16.16 i16.16 i16.16", false]
+      ]
+    ],
+    "satelittenavigationsystem": [
+      433938742,
+      [
+        ["const", "instance_name", 265, "s", true],
+        ["ro", "status_code", 259, "u16 u16", true],
+        ["rw", "client_variant", 9, "s", true],
+        ["event", "status_code_changed", 4, "u16 u16", true],
+        ["rw", "streaming_samples", 3, "u8", false],
+        ["rw", "streaming_interval", 4, "u32", false, 100],
+        ["const", "streaming_preferred_interval", 258, "u32", true],
+        ["ro", "position", 257, "u64 i9.23 i9.23 u16.16 i26.6 u16.16", false],
+        ["rw", "enabled", 1, "bool", false],
+        ["event", "inactive", 2, "", false]
+      ]
+    ],
+    "sensoraggregator": [
+      496034245,
+      [
+        ["const", "instance_name", 265, "s", true],
+        ["ro", "status_code", 259, "u16 u16", true],
+        ["rw", "client_variant", 9, "s", true],
+        ["event", "status_code_changed", 4, "u16 u16", true],
+        ["rw", "inputs", 128, "u16 u16 u32 r: b[8] u32 u8 u8 u8 i8", false],
+        ["ro", "num_samples", 384, "u32", false],
+        ["ro", "sample_size", 385, "u8", false],
+        ["rw", "streaming_samples", 129, "u32", false],
+        ["ro", "current_sample", 257, "b", false]
+      ]
+    ],
+    "serial": [
+      297461188,
+      [
+        ["const", "instance_name", 265, "s", true],
+        ["ro", "status_code", 259, "u16 u16", true],
+        ["rw", "client_variant", 9, "s", true],
+        ["event", "status_code_changed", 4, "u16 u16", true],
+        ["rw", "connected", 1, "bool", false],
+        ["ro", "connection_name", 385, "s", true],
+        ["rw", "baud_rate", 128, "u32", false, 115200],
+        ["rw", "data_bits", 129, "u8", false, 8],
+        ["rw", "stop_bits", 130, "u8", false, 1],
+        ["rw", "parity_mode", 131, "u8", false, 0],
+        ["rw", "buffer_size", 132, "u8", false],
+        ["command", "send", 128, "b", false]
+      ]
+    ],
+    "servo": [
+      318542083,
+      [
+        ["const", "instance_name", 265, "s", true],
+        ["ro", "status_code", 259, "u16 u16", true],
+        ["rw", "client_variant", 9, "s", true],
+        ["event", "status_code_changed", 4, "u16 u16", true],
+        ["rw", "angle", 2, "i16.16", false],
+        ["rw", "enabled", 1, "bool", false],
+        ["rw", "offset", 129, "i16.16", false],
+        ["const", "min_angle", 272, "i16.16", false],
+        ["rw", "min_pulse", 131, "u16", true, 500],
+        ["const", "max_angle", 273, "i16.16", false],
+        ["rw", "max_pulse", 133, "u16", true, 2500],
+        ["const", "stall_torque", 384, "u16.16", true],
+        ["const", "response_speed", 385, "u16.16", true],
+        ["ro", "actual_angle", 257, "i16.16", true]
+      ]
+    ],
+    "settings": [
+      285727818,
+      [
+        ["const", "instance_name", 265, "s", true],
+        ["ro", "status_code", 259, "u16 u16", true],
+        ["rw", "client_variant", 9, "s", true],
+        ["event", "status_code_changed", 4, "u16 u16", true],
+        ["command", "get", 128, "s", false],
+        ["command", "set", 129, "z b", false],
+        ["command", "delete", 132, "s", false],
+        ["command", "list_keys", 130, "b[12]", false],
+        ["command", "list", 131, "b[12]", false],
+        ["command", "clear", 133, "", false],
+        ["event", "change", 3, "", false]
+      ]
+    ],
+    "sevensegmentdisplay": [
+      425810167,
+      [
+        ["const", "instance_name", 265, "s", true],
+        ["ro", "status_code", 259, "u16 u16", true],
+        ["rw", "client_variant", 9, "s", true],
+        ["event", "status_code_changed", 4, "u16 u16", true],
+        ["rw", "digits", 2, "b", false],
+        ["rw", "brightness", 1, "u0.16", true],
+        ["rw", "double_dots", 128, "bool", true],
+        ["const", "digit_count", 384, "u8", false],
+        ["const", "decimal_point", 385, "bool", true],
+        ["command", "set_number", 128, "f64", false]
+      ]
+    ],
+    "soilmoisture": [
+      491430835,
+      [
+        ["const", "instance_name", 265, "s", true],
+        ["ro", "status_code", 259, "u16 u16", true],
+        ["rw", "client_variant", 9, "s", true],
+        ["event", "status_code_changed", 4, "u16 u16", true],
+        ["rw", "streaming_samples", 3, "u8", false],
+        ["rw", "streaming_interval", 4, "u32", false, 100],
+        ["const", "streaming_preferred_interval", 258, "u32", true],
+        ["ro", "moisture", 257, "u0.16", false],
+        ["ro", "moisture_error", 262, "u0.16", true],
+        ["const", "variant", 263, "u8", true]
+      ]
+    ],
+    "solenoid": [
+      387392458,
+      [
+        ["const", "instance_name", 265, "s", true],
+        ["ro", "status_code", 259, "u16 u16", true],
+        ["rw", "client_variant", 9, "s", true],
+        ["event", "status_code_changed", 4, "u16 u16", true],
+        ["rw", "pulled", 1, "bool", false],
+        ["const", "variant", 263, "u8", true]
+      ]
+    ],
+    "soundlevel": [
+      346888797,
+      [
+        ["const", "instance_name", 265, "s", true],
+        ["ro", "status_code", 259, "u16 u16", true],
+        ["rw", "client_variant", 9, "s", true],
+        ["event", "status_code_changed", 4, "u16 u16", true],
+        ["rw", "streaming_samples", 3, "u8", false],
+        ["rw", "streaming_interval", 4, "u32", false, 100],
+        ["const", "streaming_preferred_interval", 258, "u32", true],
+        ["ro", "sound_level", 257, "u0.16", false],
+        ["rw", "enabled", 1, "bool", false],
+        ["rw", "loud_threshold", 6, "u0.16", false],
+        ["rw", "quiet_threshold", 5, "u0.16", false],
+        ["event", "loud", 1, "", false],
+        ["event", "quiet", 2, "", false]
+      ]
+    ],
+    "soundplayer": [
+      335795000,
+      [
+        ["const", "instance_name", 265, "s", true],
+        ["ro", "status_code", 259, "u16 u16", true],
+        ["rw", "client_variant", 9, "s", true],
+        ["event", "status_code_changed", 4, "u16 u16", true],
+        ["rw", "volume", 1, "u0.16", true],
+        ["command", "play", 128, "s", false],
+        ["command", "cancel", 129, "", false],
+        ["command", "list_sounds", 130, "b[12]", false]
+      ]
+    ],
+    "soundrecorderwithplayback": [
+      460504912,
+      [
+        ["const", "instance_name", 265, "s", true],
+        ["ro", "status_code", 259, "u16 u16", true],
+        ["rw", "client_variant", 9, "s", true],
+        ["event", "status_code_changed", 4, "u16 u16", true],
+        ["command", "play", 128, "", false],
+        ["command", "record", 129, "u16", false],
+        ["command", "cancel", 130, "", false],
+        ["ro", "status", 384, "u8", false],
+        ["ro", "time", 385, "u16", false],
+        ["rw", "volume", 1, "u0.8", true]
+      ]
+    ],
+    "soundspectrum": [
+      360365086,
+      [
+        ["const", "instance_name", 265, "s", true],
+        ["ro", "status_code", 259, "u16 u16", true],
+        ["rw", "client_variant", 9, "s", true],
+        ["event", "status_code_changed", 4, "u16 u16", true],
+        ["rw", "streaming_samples", 3, "u8", false],
+        ["rw", "streaming_interval", 4, "u32", false, 100],
+        ["const", "streaming_preferred_interval", 258, "u32", true],
+        ["ro", "frequency_bins", 257, "b", false],
+        ["rw", "enabled", 1, "bool", false],
+        ["rw", "fft_pow2_size", 128, "u8", false, 5],
+        ["rw", "min_decibels", 129, "i16", false],
+        ["rw", "max_decibels", 130, "i16", false],
+        ["rw", "smoothing_time_constant", 131, "u0.8", false, 0.8]
+      ]
+    ],
+    "speechsynthesis": [
+      302307733,
+      [
+        ["const", "instance_name", 265, "s", true],
+        ["ro", "status_code", 259, "u16 u16", true],
+        ["rw", "client_variant", 9, "s", true],
+        ["event", "status_code_changed", 4, "u16 u16", true],
+        ["rw", "enabled", 1, "bool", false],
+        ["rw", "lang", 128, "s", true],
+        ["rw", "volume", 129, "u0.8", true, 1],
+        ["rw", "pitch", 130, "u16.16", true, 1],
+        ["rw", "rate", 131, "u16.16", true, 1],
+        ["command", "speak", 128, "s", false],
+        ["command", "cancel", 129, "", false]
+      ]
+    ],
+    "switch": [
+      450008066,
+      [
+        ["const", "instance_name", 265, "s", true],
+        ["ro", "status_code", 259, "u16 u16", true],
+        ["rw", "client_variant", 9, "s", true],
+        ["event", "status_code_changed", 4, "u16 u16", true],
+        ["rw", "streaming_samples", 3, "u8", false],
+        ["rw", "streaming_interval", 4, "u32", false, 100],
+        ["const", "streaming_preferred_interval", 258, "u32", true],
+        ["ro", "active", 257, "bool", false],
+        ["const", "variant", 263, "u8", true],
+        ["event", "on", 1, "", false],
+        ["event", "off", 2, "", false]
+      ]
+    ],
+    "tcp": [
+      457422603,
+      [
+        ["const", "instance_name", 265, "s", true],
+        ["ro", "status_code", 259, "u16 u16", true],
+        ["rw", "client_variant", 9, "s", true],
+        ["event", "status_code_changed", 4, "u16 u16", true],
+        ["command", "open", 128, "b[12]", false]
+      ]
+    ],
+    "temperature": [
+      337754823,
+      [
+        ["const", "instance_name", 265, "s", true],
+        ["ro", "status_code", 259, "u16 u16", true],
+        ["rw", "client_variant", 9, "s", true],
+        ["event", "status_code_changed", 4, "u16 u16", true],
+        ["rw", "streaming_samples", 3, "u8", false],
+        ["rw", "streaming_interval", 4, "u32", false, 100],
+        ["const", "streaming_preferred_interval", 258, "u32", true],
+        ["ro", "temperature", 257, "i22.10", false],
+        ["const", "min_temperature", 260, "i22.10", false],
+        ["const", "max_temperature", 261, "i22.10", false],
+        ["ro", "temperature_error", 262, "u22.10", true],
+        ["const", "variant", 263, "u8", true]
+      ]
+    ],
+    "timeseriesaggregator": [
+      294829516,
+      [
+        ["const", "instance_name", 265, "s", true],
+        ["ro", "status_code", 259, "u16 u16", true],
+        ["rw", "client_variant", 9, "s", true],
+        ["event", "status_code_changed", 4, "u16 u16", true],
+        ["command", "clear", 128, "", false],
+        ["command", "update", 131, "f64 s", false],
+        ["command", "set_window", 132, "u32 s", false],
+        ["command", "set_upload", 133, "bool s", false],
+        ["ro", "now", 384, "u32", false],
+        ["rw", "fast_start", 128, "bool", false, true],
+        ["rw", "default_window", 129, "u32", false, 60000],
+        ["rw", "default_upload", 130, "bool", false, true],
+        ["rw", "upload_unlabelled", 131, "bool", false, true],
+        ["rw", "sensor_watchdog_period", 132, "u32", false]
+      ]
+    ],
+    "trafficlight": [
+      365137307,
+      [
+        ["const", "instance_name", 265, "s", true],
+        ["ro", "status_code", 259, "u16 u16", true],
+        ["rw", "client_variant", 9, "s", true],
+        ["event", "status_code_changed", 4, "u16 u16", true],
+        ["rw", "red", 128, "bool", false],
+        ["rw", "yellow", 129, "bool", false],
+        ["rw", "green", 130, "bool", false]
+      ]
+    ],
+    "tvoc": [
+      312849815,
+      [
+        ["const", "instance_name", 265, "s", true],
+        ["ro", "status_code", 259, "u16 u16", true],
+        ["rw", "client_variant", 9, "s", true],
+        ["event", "status_code_changed", 4, "u16 u16", true],
+        ["rw", "streaming_samples", 3, "u8", false],
+        ["rw", "streaming_interval", 4, "u32", false, 100],
+        ["const", "streaming_preferred_interval", 258, "u32", true],
+        ["ro", "TVOC", 257, "u22.10", false],
+        ["ro", "TVOC_error", 262, "u22.10", true],
+        ["const", "min_TVOC", 260, "u22.10", false],
+        ["const", "max_TVOC", 261, "u22.10", false]
+      ]
+    ],
+    "uniquebrain": [
+      272387813,
+      [
+        ["const", "instance_name", 265, "s", true],
+        ["ro", "status_code", 259, "u16 u16", true],
+        ["rw", "client_variant", 9, "s", true],
+        ["event", "status_code_changed", 4, "u16 u16", true]
+      ]
+    ],
+    "usbbridge": [
+      418781770,
+      [
+        ["const", "instance_name", 265, "s", true],
+        ["ro", "status_code", 259, "u16 u16", true],
+        ["rw", "client_variant", 9, "s", true],
+        ["event", "status_code_changed", 4, "u16 u16", true],
+        ["command", "disable_packets", 128, "", false],
+        ["command", "enable_packets", 129, "", false],
+        ["command", "disable_log", 130, "", false],
+        ["command", "enable_log", 131, "", false]
+      ]
+    ],
+    "uvindex": [
+      527306128,
+      [
+        ["const", "instance_name", 265, "s", true],
+        ["ro", "status_code", 259, "u16 u16", true],
+        ["rw", "client_variant", 9, "s", true],
+        ["event", "status_code_changed", 4, "u16 u16", true],
+        ["rw", "streaming_samples", 3, "u8", false],
+        ["rw", "streaming_interval", 4, "u32", false, 100],
+        ["const", "streaming_preferred_interval", 258, "u32", true],
+        ["ro", "uv_index", 257, "u16.16", false],
+        ["ro", "uv_index_error", 262, "u16.16", true],
+        ["const", "variant", 263, "u8", true]
+      ]
+    ],
+    "vibrationmotor": [
+      406832290,
+      [
+        ["const", "instance_name", 265, "s", true],
+        ["ro", "status_code", 259, "u16 u16", true],
+        ["rw", "client_variant", 9, "s", true],
+        ["event", "status_code_changed", 4, "u16 u16", true],
+        ["command", "vibrate", 128, "r: u8 u0.8", false],
+        ["const", "max_vibrations", 384, "u8", true]
+      ]
+    ],
+    "waterlevel": [
+      343630573,
+      [
+        ["const", "instance_name", 265, "s", true],
+        ["ro", "status_code", 259, "u16 u16", true],
+        ["rw", "client_variant", 9, "s", true],
+        ["event", "status_code_changed", 4, "u16 u16", true],
+        ["rw", "streaming_samples", 3, "u8", false],
+        ["rw", "streaming_interval", 4, "u32", false, 100],
+        ["const", "streaming_preferred_interval", 258, "u32", true],
+        ["ro", "level", 257, "u0.16", false],
+        ["ro", "level_error", 262, "u0.16", true],
+        ["const", "variant", 263, "u8", true]
+      ]
+    ],
+    "weightscale": [
+      525160512,
+      [
+        ["const", "instance_name", 265, "s", true],
+        ["ro", "status_code", 259, "u16 u16", true],
+        ["rw", "client_variant", 9, "s", true],
+        ["event", "status_code_changed", 4, "u16 u16", true],
+        ["rw", "streaming_samples", 3, "u8", false],
+        ["rw", "streaming_interval", 4, "u32", false, 100],
+        ["const", "streaming_preferred_interval", 258, "u32", true],
+        ["ro", "weight", 257, "u16.16", false],
+        ["ro", "weight_error", 262, "u16.16", true],
+        ["rw", "zero_offset", 128, "u16.16", true],
+        ["rw", "gain", 129, "u16.16", true],
+        ["const", "max_weight", 261, "u16.16", true],
+        ["const", "min_weight", 260, "u16.16", true],
+        ["const", "weight_resolution", 264, "u16.16", true],
+        ["const", "variant", 263, "u8", true],
+        ["command", "calibrate_zero_offset", 128, "", false],
+        ["command", "calibrate_gain", 129, "u22.10", false]
+      ]
+    ],
+    "wifi": [
+      413852154,
+      [
+        ["const", "instance_name", 265, "s", true],
+        ["ro", "status_code", 259, "u16 u16", true],
+        ["rw", "client_variant", 9, "s", true],
+        ["event", "status_code_changed", 4, "u16 u16", true],
+        ["command", "last_scan_results", 128, "b[12]", false],
+        ["command", "add_network", 129, "z z", false],
+        ["command", "reconnect", 130, "", false],
+        ["command", "forget_network", 131, "s", false],
+        ["command", "forget_all_networks", 132, "", false],
+        ["command", "set_network_priority", 133, "i16 s", false],
+        ["command", "scan", 134, "", false],
+        ["command", "list_known_networks", 135, "b[12]", false],
+        ["ro", "rssi", 257, "i8", false],
+        ["rw", "enabled", 1, "bool", false],
+        ["ro", "ip_address", 385, "b[16]", false],
+        ["const", "eui_48", 386, "b[6]", false],
+        ["ro", "ssid", 387, "s[32]", false],
+        ["event", "got_ip", 1, "", false],
+        ["event", "lost_ip", 2, "", false],
+        ["event", "scan_complete", 128, "u16 u16", false],
+        ["event", "networks_changed", 129, "", false],
+        ["event", "connection_failed", 130, "s", false]
+      ]
+    ],
+    "winddirection": [
+      409725227,
+      [
+        ["const", "instance_name", 265, "s", true],
+        ["ro", "status_code", 259, "u16 u16", true],
+        ["rw", "client_variant", 9, "s", true],
+        ["event", "status_code_changed", 4, "u16 u16", true],
+        ["rw", "streaming_samples", 3, "u8", false],
+        ["rw", "streaming_interval", 4, "u32", false, 100],
+        ["const", "streaming_preferred_interval", 258, "u32", true],
+        ["ro", "wind_direction", 257, "u16", false],
+        ["ro", "wind_direction_error", 262, "u16", true]
+      ]
+    ],
+    "windspeed": [
+      458824639,
+      [
+        ["const", "instance_name", 265, "s", true],
+        ["ro", "status_code", 259, "u16 u16", true],
+        ["rw", "client_variant", 9, "s", true],
+        ["event", "status_code_changed", 4, "u16 u16", true],
+        ["rw", "streaming_samples", 3, "u8", false],
+        ["rw", "streaming_interval", 4, "u32", false, 100],
+        ["const", "streaming_preferred_interval", 258, "u32", true],
+        ["ro", "wind_speed", 257, "u16.16", false],
+        ["ro", "wind_speed_error", 262, "u16.16", true],
+        ["const", "max_wind_speed", 261, "u16.16", true]
+      ]
+    ],
+    "wssk": [
+      330775038,
+      [
+        ["const", "instance_name", 265, "s", true],
+        ["ro", "status_code", 259, "u16 u16", true],
+        ["rw", "client_variant", 9, "s", true],
+        ["event", "status_code_changed", 4, "u16 u16", true],
+        ["command", "set_streaming", 144, "u16", false],
+        ["command", "ping_device", 145, "b", false],
+        ["command", "ping_cloud", 146, "b", false],
+        ["command", "get_hash", 147, "", false],
+        ["command", "deploy_start", 148, "u32", false],
+        ["command", "deploy_write", 149, "b", false],
+        ["command", "deploy_finish", 150, "", false],
+        ["command", "c2d", 151, "u8 z b", false],
+        ["command", "jacdac_packet", 153, "b", false]
+      ]
+    ]
+  }
+}

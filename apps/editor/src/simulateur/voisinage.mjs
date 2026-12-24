@@ -20,13 +20,23 @@ export function creerVoisinage({
   const canal = ouvrirCanal();
   if (!canal) return null;
   const air = creerAir({ memoire, canal, surChangement });
+  // Once an image: an extension may plug and unplug its modules without a pause.
+  let prevu = false;
+  function redessiner() {
+    if (prevu) return;
+    prevu = true;
+    planifier(() => {
+      prevu = false;
+      surChangement();
+    });
+  }
+  const externes = creerModulesExternes({ memoire, surChangement: redessiner });
   const appareils = creerAppareils({
-    ...{ ouvrirCanal, modules, planifier, surChangement },
+    ...{ ouvrirCanal, modules, externes, planifier, surChangement },
     carte: hexDe(memoire.adresse),
   });
   return {
-    ...{ air, appareils },
+    ...{ air, appareils, externes },
     extensions: creerExtensions({ ...venues, appareils, surChangement }),
-    externes: creerModulesExternes({ memoire, surChangement }),
   };
 }
