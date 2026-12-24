@@ -473,6 +473,7 @@
           services: Object.freeze(services.map((s, i) => creerService(module, i, s))),
           debrancher: () => dire({ action: 'alimenter', module, oui: false }),
           rebrancher: () => dire({ action: 'alimenter', module, oui: true }),
+          // fn(true): plugged again, with its first values; fn(false): unplugged, by the pupil too.
           surBranchement(fn) {
             etat.surBranchement = fonction(fn, 'surBranchement');
           },
@@ -503,11 +504,11 @@
           commande?.surCommande?.(commande.format.lire(octets));
         }
       },
-      branchement({ module, registres, rang: rangLu }) {
+      branchement({ module, oui, registres, rang: rangLu }) {
         for (const [service, numero, lus] of registres) {
           accorder(registreEcrit({ module, service, numero }), lus, rangLu);
         }
-        modules[module - 1].surBranchement?.();
+        modules[module - 1].surBranchement?.(oui);
       },
     };
     return { api, recevoir: (message) => recevoir[message.type]?.(message) };

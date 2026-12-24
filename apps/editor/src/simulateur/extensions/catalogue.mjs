@@ -11,10 +11,18 @@ export const CATALOGUE = Object.freeze(
   typeof __EXTENSIONS__ === 'undefined' ? [] : __EXTENSIONS__.catalogue,
 );
 
-// Where a device shows, and the menu that offers it: 'jacdac', « Modules Jacdac », as soon as it has
-// such a module, its radio with it; else 'voisins', « Appareils voisins ».
+// The menu that offers a device: 'jacdac', « Modules Jacdac », as soon as it has such a module, its
+// radio with it; else 'voisins', « Appareils voisins ».
 export const placeDe = ({ branchements }) =>
   branchements?.includes('jacdac') ? 'jacdac' : 'voisins';
+
+// The title under which a device of the list (appareils.mjs) shows, null for none: that of its menu,
+// but one that has a radio too is a neighbour for a program that uses the radio without jacdac.
+// jacdac, radio: whether the program uses them.
+export function lieuDe({ place, adresse }, { jacdac, radio }) {
+  if (place !== 'jacdac' || jacdac) return place;
+  return radio && adresse ? 'voisins' : null;
+}
 
 const commun = (a = [], b = []) => a.some((nom) => b.includes(nom));
 

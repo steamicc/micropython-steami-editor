@@ -11,6 +11,7 @@ export function PanneauModules({ simulateur, programme, visible, children }) {
       place="jacdac"
       titre={J.titre}
       ajouter={J.ajouter.nom}
+      appareils={simulateur.appareils.filter((a) => a.place === 'jacdac')}
       simulateur={simulateur}
       programme={programme}
       visible={visible}

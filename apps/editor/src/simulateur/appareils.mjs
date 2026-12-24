@@ -45,14 +45,14 @@ export function creerAppareils({
   return {
     // [{ cle, id, numero, nom, adresse, place, ouvert, appareil, ... }], in the order they were
     // added. numero: among those of its kind (id). adresse: of its radio, null as long as it has
-    // none. place: where it shows, placeDe() of extensions/catalogue.mjs.
+    // none. place: placeDe() of extensions/catalogue.mjs, where lieuDe() says where it shows.
     // ouvert: its settings show. appareil: see extensions/appareil.mjs. The same array as long as
     // no device comes, goes or changes one of these.
     get liste() {
       return liste;
     },
     // extension: { id, nom, code }, and what the list keeps with it for the screen (origine). place:
-    // where it shows as long as its code has not said its connections.
+    // that of the menu, as long as its code has not said its connections.
     // surPret(says, cle): what the extension says of itself (extensions/appareil.mjs). Rejects
     // when the modules cannot be loaded.
     async ajouter({ id, nom, code, place = 'voisins', ...reste }, surPret = () => {}) {

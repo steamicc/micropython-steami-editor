@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { estUtile, ordonner, placeDe } from './catalogue.mjs';
+import { estUtile, lieuDe, ordonner, placeDe } from './catalogue.mjs';
 
 const A = { id: 'a', nom: 'A', utile: { modules: ['xiaomi_ble'] } };
 const B = { id: 'b', nom: 'B', utile: { classes: ['Radio'] } };
@@ -33,4 +33,19 @@ test('a device with Jacdac modules is among them, its radio with it; the others 
     (branchements) => placeDe({ branchements }),
   );
   assert.deepEqual(lus, ['voisins', 'jacdac', 'jacdac', 'jacdac', 'voisins']);
+});
+
+test('where a device shows: with both connections, among the modules, else among the neighbours', () => {
+  const deux = { place: 'jacdac', adresse: 'x' };
+  const lieux = (appareil) =>
+    [
+      { jacdac: true, radio: true },
+      { jacdac: true, radio: false },
+      { jacdac: false, radio: true },
+      { jacdac: false, radio: false },
+    ].map((usage) => lieuDe(appareil, usage));
+  assert.deepEqual(lieux(deux), ['jacdac', 'jacdac', 'voisins', null]);
+  assert.deepEqual(lieux({ place: 'jacdac', adresse: null }), ['jacdac', 'jacdac', null, null]);
+  // One of the radio only keeps its title, as long as it is there.
+  assert.deepEqual(lieux({ place: 'voisins', adresse: 'x' }), Array(4).fill('voisins'));
 });

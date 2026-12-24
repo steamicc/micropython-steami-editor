@@ -22,13 +22,14 @@ function Demande({ demande, programme }) {
 
 // A place where the pupil adds devices (placeDe() of catalogue.mjs): its title with « + Ajouter »,
 // then a list, children first, which are <li>, then its devices. ajouter: the name of its button;
-// vide: a sentence when the list is empty. visible: false, nothing is drawn, and what the pupil
-// does there is kept.
+// vide: a sentence when the list is empty; appareils: its devices, some of simulateur.appareils
+// (lieuDe()). visible: false, nothing is drawn, and what the pupil does there is kept.
 export function BlocAppareils({
   place,
   titre,
   ajouter: nomAjouter,
   vide = null,
+  appareils,
   simulateur,
   programme,
   visible,
@@ -55,10 +56,12 @@ export function BlocAppareils({
   if (!visible) return null;
 
   const noms = nomsDesAppareils(tous, V.numerote);
-  const appareils = tous.filter((a) => a.place === place);
   let demande = extensions.depuis === place ? extensions.demande : null;
-  // Removed since.
-  if (demande?.etat === 'ailleurs' && !noms.has(demande.cle)) demande = null;
+  if (demande?.etat === 'ailleurs') {
+    // Removed since, or here all the same.
+    const ici = appareils.some((a) => a.cle === demande.cle);
+    if (ici || !noms.has(demande.cle)) demande = null;
+  }
   const rendreFocus = () => bloc.current?.querySelector('.simu-ajouter')?.focus();
   const fermerAdresse = () => {
     extensions.annuler();

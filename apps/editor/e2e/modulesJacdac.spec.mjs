@@ -140,6 +140,29 @@ test('a servo: added under « Modules Jacdac », its dials follow the program, u
   expect(erreurs).toEqual([]);
 });
 
+test('unplugged: its dials are at rest, with the last value, until it is plugged again', async ({
+  page,
+}) => {
+  await ouvrir(page, BOUCLE);
+  const corps = `module.surBranchement((oui) =>
+      module.services.forEach((_, i) => panneau.changer('bras' + i, { repos: !oui })));`;
+  await ajouter(page, J.ajouter.nom, 'servo.mjs', servo({ corps }));
+  await executer(page);
+  const un = cadran(page, 'Sortie 1');
+  await expect(un).toHaveAttribute('aria-valuetext', '90°', CHARGEMENT);
+  await bouton(page, J.debrancher.nom('Servo')).click();
+  await expect(un).toHaveAttribute('aria-valuetext', E.cadranRepos('90°'));
+  await expect(cadran(page, 'Sortie 2')).toHaveAttribute('aria-valuetext', E.cadranRepos('45,5°'));
+  // Its extension starts again: the module is still unplugged, so are its dials at rest.
+  const choix = page.waitForEvent('filechooser');
+  await bouton(page, E.recharger.nom('Servo')).click();
+  const fichier = { name: 'servo.mjs', mimeType: 'text/javascript' };
+  await (await choix).setFiles({ ...fichier, buffer: Buffer.from(servo({ corps })) });
+  await expect(un).toHaveAttribute('aria-valuetext', E.cadranRepos('0°'));
+  await bouton(page, J.brancher.nom('Servo')).click();
+  await expect(un).toHaveAttribute('aria-valuetext', '90°', { timeout: 10_000 });
+});
+
 test('with the modules of kit A: after them; its second module has its own name and button', async ({
   page,
 }) => {
@@ -243,8 +266,52 @@ test('a device with both connections: once, under « Modules Jacdac », with its
   // The program hears it: the page does not say that there is nobody.
   await expect(page.getByText(V.aucunAutre, { exact: true })).toBeVisible();
   await expect(rangs(page)).toHaveCount(0);
+});
+
+test('a device with both connections, without jacdac: a neighbour for a program with the radio, else hidden', async ({
+  page,
+}) => {
+  await ouvrir(page, `${JACDAC}${RADIO}`);
+  const station = servo({ nom: 'Station', branchements: ['jacdac', 'radio'] });
+  await ajouter(page, J.ajouter.nom, 'station.mjs', station);
+  await expect(rangs(page)).toHaveCount(1);
+  const distance = page.getByLabel(V.distance('Station'), { exact: true });
+  await distance.fill('3');
+
+  // All of it goes there, as it was.
   await remplir(page, RADIO);
-  await expect(page.getByText(V.aucunAutre, { exact: true })).toBeVisible();
+  await onglet(page, 'voisins').click();
+  await expect(rangs(page)).toHaveCount(1);
+  await expect(distance).toHaveValue('3');
+  await expect(cadran(page, 'Sortie 1')).toBeVisible();
+  await bouton(page, J.debrancher.nom('Station')).click();
+  await expect(bouton(page, J.debranche('Station'))).toBeVisible();
+  for (const phrase of [V.aucun, V.aucunAutre]) {
+    await expect(page.getByText(phrase, { exact: true })).toHaveCount(0);
+  }
+
+  await remplir(page, "print('rien')\n");
+  await expect(onglet(page, 'voisins')).toHaveCount(0);
+  await expect(page.locator('.simu-appareil')).toHaveCount(0);
+  await remplir(page, `${JACDAC}${RADIO}`);
+  await expect(page.locator('.simu-appareil'), 'never twice').toHaveCount(1);
+  await onglet(page, 'capteurs').click();
+  await expect(bouton(page, J.debranche('Station'))).toBeVisible();
+
+  // Added from the other menu: it is there, nothing sends the pupil elsewhere.
+  await bouton(page, V.retirer('Station')).click();
+  await remplir(page, RADIO);
+  await onglet(page, 'voisins').click();
+  await ajouter(page, V.ajouter.nom, 'station.mjs', station);
+  await expect(cadran(page, 'Sortie 1')).toBeVisible();
+  await expect(page.locator('.simu-voisins-note:visible')).toHaveCount(0);
+  await bouton(page, V.ajouter.nom).click();
+  await expect(entree(page, 'Station, station.mjs'), 'offered by the other menu').toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await bouton(page, V.retirer('Station')).click();
+  await expect(rangs(page)).toHaveCount(0);
+  await expect(bouton(page, V.ajouter.nom)).toBeFocused();
+  await expect(page.getByText(V.aucun, { exact: true })).toBeVisible();
 });
 
 test('asked for in the other menu: added at its own place, and the page says where', async ({

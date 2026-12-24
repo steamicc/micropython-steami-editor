@@ -487,23 +487,75 @@ test('an event, with its values', async () => {
   );
 });
 
-test('unplugged and plugged again: the extension is told, with the first values', async () => {
+test('unplugged, then plugged again: the extension is told both, with the first values', async () => {
   const b = await banc(`const module = jacdac.brancher({ services: ['servo'] });
     const [s] = module.services;
-    module.surBranchement(() => dire('branche', s.lire('angle')));
+    module.surBranchement((oui) => dire(oui, s.lire('angle')));
     s.changer('angle', 7);
     agir = () => { module.debrancher(); agir = () => module.rebrancher(); };`).pret();
   const { cle } = b.externes.liste[0];
   b.externes.brancher(cle, false);
+  await b.dit([false, 7]);
   b.externes.brancher(cle, true);
-  await b.dit(['branche', 0]);
+  await b.dit([true, 0]);
   b.ecrire(ANGLE, [0, 0, 9, 0]);
+  // By the extension: told too.
   b.appareil.agir('b', null);
-  await attendre(() => !b.externes.liste[0].branche);
+  await b.dit([false, 9]);
+  assert.equal(b.externes.liste[0].branche, false);
   b.appareil.agir('b', null);
-  await attendre(() => b.dits().length === 2);
-  assert.deepEqual(b.dits()[1], ['branche', 0]);
+  await b.dit([true, 0]);
   assert.ok(b.externes.liste[0].branche);
+  assert.equal(b.dits().length, 4, 'nor at the first start');
+});
+
+test('unplugged: told after the writes that waited, and none after it', async () => {
+  const horloge = { t: 0 };
+  const b = await banc(
+    `const module = jacdac.brancher({ services: ['servo'] });
+    module.services[0].surEcriture('angle', (v) => dire(v));
+    module.surBranchement((oui) => dire(oui));`,
+    { horloge },
+  ).pret();
+  const { cle } = b.externes.liste[0];
+  b.externes.enMarche(true);
+  b.ecrire(ANGLE, [0, 0, 1, 0]);
+  b.ecrire(ANGLE, [0, 0, 2, 0]);
+  b.externes.brancher(cle, false);
+  b.ecrire(ANGLE, [0, 0, 3, 0]);
+  b.lire();
+  b.ecrire(ANGLE, [0, 0, 4, 0]);
+  horloge.t = 100;
+  b.externes.enMarche(false);
+  b.externes.brancher(cle, true);
+  b.ecrire(ANGLE, [0, 0, 5, 0]);
+  horloge.t = 200;
+  await b.dit([5]);
+  assert.deepEqual(b.dits(), [[1], [3], [false], [true], [5]]);
+});
+
+test('started again: told that a module is unplugged, when the pupil left it so', async () => {
+  const b = await banc(`const modules = ['A', 'B'].map((nom) => {
+      const module = jacdac.brancher({ nom, services: ['servo'] });
+      module.surBranchement((oui) => dire(nom, oui));
+      return module;
+    });
+    agir = () => modules[0].debrancher();`).pret();
+  b.appareil.agir('b', null);
+  await b.dit(['A', false]);
+  b.externes.brancher(b.externes.liste[1].cle, false);
+  await b.dit(['B', false]);
+  b.appareil.relancer();
+  await b.pret();
+  // A is plugged, as jacdac.brancher() leaves it: nothing to say.
+  await b.dit(['B', false]);
+  assert.deepEqual(b.dits(), [['B', false]]);
+  assert.deepEqual(
+    b.externes.liste.map((m) => m.branche),
+    [true, false],
+  );
+  b.externes.brancher(b.externes.liste[1].cle, true);
+  await b.dit(['B', true]);
 });
 
 test('started again: plugged if it had unplugged itself, not if the pupil did', async () => {

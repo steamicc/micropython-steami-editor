@@ -250,6 +250,21 @@ test('two ids are one module: the same registers, one plug, its events from both
   assert.deepEqual(b.recus(), []);
 });
 
+test('unplugged: what the program wrote just before is told before', () => {
+  const b = banc();
+  b.envoyer(SET | 2, [1]);
+  b.envoyer(SET | 2, [2]);
+  b.donner({ genre: 'retirer', cle: 'ext:1' });
+  assert.deepEqual(b.dits(), [
+    ['registre', 2, [1], true],
+    ['registre', 2, [2], true],
+    ['place', 'modules'],
+  ]);
+  b.envoyer(SET | 2, [3]);
+  b.externes.rendre();
+  assert.deepEqual(b.dits(), []);
+});
+
 test('the last write of a module plugged again is not told as one of the new one', () => {
   const b = banc();
   b.envoyer(SET | 2, [1]);
