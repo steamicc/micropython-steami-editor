@@ -100,6 +100,21 @@ npm run build -w apps/editor    # production build in apps/editor/dist
   screen must show. It counts the others by missing function. Each example that runs needs a scenario. Run it when the pinned examples or the
   simulator change. `.github/workflows/essai-simulateur.yml` runs it every Monday, without
   blocking anything: a red run says that an example which ran no longer does.
+- **Demo for the wiki**: `npm run build:demo -w apps/editor` builds in `apps/editor/dist-demo/` the
+  page that the wiki shows in a frame for a reader without a board: the simulated board, the engine,
+  and nothing else of the editor (`apps/editor/demo/`). It works from any address. The page around
+  it, of the same site and isolated, gives it a program: the messages are in `demo/messages.mjs`. The
+  board is sized from the width, and the wiki sets the height of the frame, border included:
+
+  | Width of the frame | Without sensor | With one sensor | The same, with text |
+  | ------------------ | -------------- | --------------- | ------------------- |
+  | less than 480 px   | 570 px         | 625 px          | 680 px, 735 px      |
+  | 480 px and more    | 470 px         | 470 px          | 470 px, 470 px      |
+
+  Each other sensor asks for 60 px more on a narrow frame. In a frame that is too low, only the text
+  is out of view, and the page scrolls. `e2e/demo.spec.mjs` plays the wiki around the page;
+  `DEMO_CONSTRUITE=<folder>` gives it a page already built.
+
 - **Extensions of the simulator**: the devices of « Appareils voisins » come from a pinned release of
   [`steami-simulator-extensions`](https://github.com/steamicc/steami-simulator-extensions), named in
   `apps/editor/epinglage/extensions.json` (version and sha256). `apps/editor/scripts/extensions.mjs`

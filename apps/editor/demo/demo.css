@@ -1,0 +1,285 @@
+/* The page of the demo, after the sheets of the simulated board. The wiki gives the height of the
+   frame, and the board is sized from the width: it is whole, and the page does not scroll, unless
+   the program writes in a frame that has no room for it. */
+:root {
+  --surface-douce: #eef0f3;
+  --bordure-champ: #7d8592;
+  /* The text on --accent. */
+  --sur-accent: #15171c;
+  /* Behind the board, whose photo is cut out and nearly black: --carte-bord. */
+  --carte-fond: #f4f5f7;
+  --carte-bord: #1a1a1a;
+  /* Of the board: 100 of the 700 pixels of the photo are the reach of a direction of the cross,
+     which is then 37.7 px deep under a finger. */
+  --carte: 264px;
+  color-scheme: light;
+}
+
+:root[data-theme='sombre'] {
+  --fond: #1b1b1d;
+  --surface: #242526;
+  --surface-douce: #323438;
+  --bordure: #44474d;
+  --bordure-champ: #7d8592;
+  --encre: #e8eaed;
+  --gris: #b3b8c1;
+  --accent-texte: #ffbf23;
+  --accent-fond: #4d3c0e;
+  --erreur-encre: #ffb4ab;
+  --console-fond: #101216;
+  --carte-fond: #6f747d;
+  color-scheme: dark;
+}
+
+body {
+  background: var(--surface);
+}
+
+.demo {
+  display: grid;
+  grid-template: 'carte tete' auto 'carte suite' 1fr / auto minmax(0, 1fr);
+  gap: 10px 16px;
+  height: 100vh;
+  padding: 12px;
+}
+
+.demo h1,
+.demo h2,
+.demo p {
+  margin: 0;
+}
+
+/* The state: its buttons on the line of the title, the instruction under it. */
+.demo-tete {
+  grid-area: tete;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.demo-tete h1 {
+  margin-right: auto;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.demo-bouton {
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--bordure-champ);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--encre);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.demo-bouton:hover {
+  background: var(--surface-douce);
+}
+
+.demo-bouton:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* « Relancer »: the only thing to do, once nothing runs. */
+.demo:is([data-etat='arret'], [data-etat='fin'], [data-etat='erreur']) .demo-principal {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--sur-accent);
+}
+
+/* One over the other: the instruction keeps its room (Demo.jsx). */
+.demo-message {
+  display: grid;
+  flex: 1 0 100%;
+  min-height: 42px;
+  font-size: 15px;
+  line-height: 1.4;
+}
+
+.demo-message > * {
+  grid-area: 1 / 1;
+}
+
+.demo-gabarit {
+  visibility: hidden;
+}
+
+.demo-message progress {
+  display: block;
+  width: 100%;
+  max-width: 320px;
+  height: 8px;
+  margin-top: 6px;
+  accent-color: var(--accent-texte);
+}
+
+.demo-carte {
+  --rapport: 700 / 1064;
+  grid-area: carte;
+  align-self: start;
+}
+
+/* Wins over simulateur.css, which sizes it from the height. */
+.demo-carte > .simu-carte {
+  width: var(--carte);
+  max-width: 100%;
+  margin: 0 auto;
+  border-radius: 8px;
+  background: var(--carte-fond);
+}
+
+/* That the board has the keyboard is of no use to a finger. */
+@media (hover: none) {
+  .demo-carte > .simu-carte:focus-visible {
+    outline: none;
+  }
+}
+
+.demo:not([data-etat='marche']) .simu-carte {
+  opacity: 0.45;
+}
+
+/* Under the board and not over it, where there is a mouse and so a keyboard. */
+.demo-carte .simu-carte .simu-clavier,
+.demo-clavier {
+  display: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .demo .demo-clavier {
+    display: block;
+    /* The width of the board, unless there is more room under it. */
+    max-width: 100%;
+    width: var(--carte);
+    margin: 10px auto 0;
+    color: var(--gris);
+    font-size: 12px;
+    line-height: 1.35;
+    text-align: center;
+  }
+}
+
+.demo-suite {
+  grid-area: suite;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+}
+
+.demo-suite .simu-reglages {
+  max-height: none;
+  padding: 0;
+  overflow: visible;
+  font-size: 14px;
+}
+
+/* Nothing to set for this program. */
+.demo-suite .simu-reglages:not(:has(.simu-volet > *)) {
+  display: none;
+}
+
+/* The name and the value above the cursor, that a finger moves over the whole width. */
+.demo-suite .simu-reglage {
+  grid-template: 'nom valeur' auto 'curseur curseur' var(--cible) / minmax(0, 1fr) auto;
+  padding-top: 6px;
+}
+
+.demo-texte {
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  gap: 4px;
+  min-height: 100px;
+}
+
+.demo-texte h2 {
+  color: var(--gris);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.demo-texte pre {
+  flex: 0 1 auto;
+  min-height: 0;
+  margin: 0;
+  padding: 8px 10px;
+  overflow: auto;
+  border-radius: 6px;
+  background: var(--console-fond);
+  color: var(--console-encre);
+  font: 13px / 1.45 var(--police-code);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.demo-reponse {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.demo-reponse input {
+  flex: 1 1 8em;
+  min-width: 0;
+  height: 36px;
+  padding: 0 10px;
+  border: 1px solid var(--bordure-champ);
+  border-radius: 6px;
+  background: var(--surface);
+  color: inherit;
+  /* Smaller, Safari zooms in the page on an iPhone. */
+  font: 16px var(--police);
+}
+
+.demo-reponse input:focus-visible {
+  outline: 2px solid var(--accent-texte);
+  outline-offset: 1px;
+}
+
+/* Without a demo: opened alone, or a failure. */
+.demo-seule {
+  display: grid;
+  place-content: center;
+  min-height: 100vh;
+  padding: 24px;
+  font-size: 16px;
+  line-height: 1.5;
+  text-align: center;
+}
+
+.demo-seule a {
+  color: var(--accent-texte);
+}
+
+/* A finger needs more. */
+@media (pointer: coarse) {
+  .demo-bouton,
+  .demo-reponse input {
+    min-height: 44px;
+  }
+}
+
+@media (max-width: 479px) {
+  .demo {
+    grid-template: 'tete' auto 'carte' auto 'suite' 1fr / minmax(0, 1fr);
+    gap: 8px;
+  }
+
+  .demo .demo-clavier {
+    width: auto;
+  }
+
+  .demo-suite {
+    min-height: auto;
+  }
+
+  .demo-texte pre {
+    max-height: 100px;
+  }
+}

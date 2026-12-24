@@ -2,6 +2,7 @@
 // board alone: each file reached from here is downloaded by its readers.
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
+import { relative } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { Visitor, parseSync } from 'vite';
@@ -16,6 +17,9 @@ const DEPARTS = [
   'moteur.worker.mjs',
 ].map((nom) => `simulateur/${nom}`);
 
+// The page of the demo, which adds the text of a console.
+const DEMO = '../demo/main.jsx';
+
 // The files out of src/simulateur/ that these may use. None of them leads to another one.
 const PERMIS = [
   'analyseur/script.mjs',
@@ -27,6 +31,13 @@ const PERMIS = [
   'textes/simulateur.fr.mjs',
 ];
 const PAQUETS = ['react'];
+const PERMIS_DEMO = [...PERMIS, 'carte/journalTexte.mjs', 'commun.css'].sort();
+const PAQUETS_DEMO = [
+  '@fontsource/inter/latin-400.css',
+  '@fontsource/inter/latin-600.css',
+  'react',
+  'react-dom/client',
+];
 
 // Given by the editor (useSimulateur.js, PanneauSimulateur.jsx): the neighbours of the radio, with
 // their extensions, and what reads a program.
@@ -96,7 +107,7 @@ function suivre(departs) {
       }
       const cible = new URL(lien.replace(/\?.*$/, ''), url);
       assert.ok(existsSync(cible), `${fichier}: ${lien}`);
-      const nom = fileURLToPath(cible).slice(fileURLToPath(SRC).length);
+      const nom = relative(fileURLToPath(SRC), fileURLToPath(cible));
       if (!fichiers.has(nom)) fichiers.set(nom, fichier);
     }
   }
@@ -135,17 +146,30 @@ test('a link that cannot be followed is refused', () => {
     assert.throws(() => liensDe('x.mjs', source), /cannot be followed/, source);
 });
 
+// permis, paquets: what the departures may use out of src/simulateur/ and of demo/.
+function verifierLiens(departs, permis, paquetsPermis) {
+  const { fichiers, paquets } = suivre(departs);
+  const dehors = [...fichiers].filter(([f]) => !/^(?:simulateur|\.\.\/demo)\//.test(f));
+  const imprevus = dehors.filter(([f]) => !permis.includes(f)).map(([f, par]) => `${f} (${par})`);
+  assert.deepEqual(imprevus, [], 'give it to the simulator, or write it in the list');
+  assert.deepEqual(
+    dehors.map(([f]) => f).sort(),
+    permis,
+    'a file of the list is not used any more',
+  );
+  assert.deepEqual([...paquets].sort(), paquetsPermis);
+}
+
 test('the simulator takes from the editor only the files of the list', () => {
-  const { fichiers, paquets } = suivre(DEPARTS);
-  const dehors = [...fichiers].filter(([f]) => !f.startsWith('simulateur/'));
-  const imprevus = dehors.filter(([f]) => !PERMIS.includes(f)).map(([f, par]) => `${f} (${par})`);
-  assert.deepEqual(imprevus, [], 'give it to the simulator, or write it in PERMIS');
-  assert.deepEqual(dehors.map(([f]) => f).sort(), PERMIS, 'a file of PERMIS is not used any more');
-  assert.deepEqual([...paquets].sort(), PAQUETS);
+  verifierLiens(DEPARTS, PERMIS, PAQUETS);
+});
+
+test('the page of the demo takes from the editor only the files of the list', () => {
+  verifierLiens([DEMO], PERMIS_DEMO, PAQUETS_DEMO);
 });
 
 test('the neighbours and the reading of a program are given to the simulator', () => {
-  const { fichiers } = suivre(DEPARTS);
+  const { fichiers } = suivre([...DEPARTS, DEMO]);
   const pris = [...fichiers].filter(([f]) => DONNES.some((d) => d.test(f)));
   assert.deepEqual(
     pris.map(([f, par]) => `${f} (${par})`),

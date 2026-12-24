@@ -4,6 +4,7 @@ package-lock.json
 CHANGELOG.md
 apps/editor/dist/
 apps/editor/dist-partage/
+apps/editor/dist-demo/
 apps/editor/test-results/
 apps/editor/playwright-report/
 apps/editor/moteur/micropython.mjs

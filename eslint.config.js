@@ -31,6 +31,7 @@ module.exports = [
         __EXTENSIONS__: 'readonly',
         __EPINGLES_CARTE__: 'readonly',
         __PARTAGE__: 'readonly',
+        __TAILLES__: 'readonly',
       },
     },
     rules: {
@@ -53,6 +54,7 @@ module.exports = [
       'apps/editor/pyright/pyright.worker.js',
       'apps/editor/dist/**',
       'apps/editor/dist-partage/**',
+      'apps/editor/dist-demo/**',
       'apps/editor/test-results/**',
       'apps/editor/playwright-report/**',
     ],
