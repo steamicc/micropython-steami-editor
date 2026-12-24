@@ -15,6 +15,9 @@ When the pinned firmware moves to another version of MicroPython:
 2. run `./construire.sh`; adapt the patch if it no longer applies;
 3. put the new sha256 in `MOTEUR`, in `scripts/simulateur.mjs`, with the asyncio of that version
    (`VERSION_MICROPYTHON`, `ASYNCIO`);
-4. run `npm run test:simulateur` and, after a build, `npm run essai:simulateur`.
+4. review `NOTICES.txt`: `LDFLAGS=-Wl,-Map=/src/link.map`, given to the second `make`, lists what is
+   linked, and `build-steami/**/*.P` the files of `lib/` that are included;
+5. run `npm run test:simulateur` and, after a build, `npm run essai:simulateur`.
 
-MicroPython is under the MIT licence: see `LICENSE`.
+MicroPython is under the MIT licence: see `LICENSE`. The parts of others that are built into it
+have their notices in `NOTICES.txt`.

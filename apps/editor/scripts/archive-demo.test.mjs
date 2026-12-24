@@ -5,7 +5,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
-import { licencesNpm, lireArchive, paquetsDe, zipDe } from './archive-demo.mjs';
+import {
+  LISEZ_MOI,
+  licencesDuMoteur,
+  licencesNpm,
+  lireArchive,
+  paquetsDe,
+  zipDe,
+} from './archive-demo.mjs';
 
 const FICHIERS = {
   'demo/index.html': '<!doctype html>',
@@ -99,4 +106,19 @@ test('the licence of each package goes along; without one, no archive', async (t
     ],
   );
   await assert.rejects(licencesNpm(['sans'], modules), /sans/);
+});
+
+test('the engine: the licence of MicroPython and the notices of what it was built with', async () => {
+  const licences = await licencesDuMoteur();
+  assert.match(licences['licences/micropython.txt'].toString(), /Damien P\. George/);
+  const tiers = licences['licences/micropython-tiers.txt'].toString();
+  for (const droits of [
+    ...['Russ Cox', 'Paul Sokolovsky', 'Joergen Ibsen', 'Simon Tatham', 'Brad Conte'],
+    ...['micropython-lib contributors', 'Python Software Foundation', 'Lance Ellinghouse'],
+    ...['Emscripten authors', 'Rich Felker', 'Sun Microsystems', 'Arm Limited', 'Doug Lea'],
+    ...['Neither the name of Google, Inc.', 'llvm.org/LICENSE.txt'],
+  ]) {
+    assert.ok(tiers.includes(droits), droits);
+  }
+  for (const nom of Object.keys(licences)) assert.ok(LISEZ_MOI.includes(nom), nom);
 });

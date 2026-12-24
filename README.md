@@ -210,4 +210,5 @@ GPL-3.0-or-later.
 
 The simulator serves [MicroPython](https://github.com/micropython/micropython) and its `asyncio` and
 `uasyncio` modules (`asyncio/core.py` is changed by `apps/editor/scripts/simulateur.mjs`), under the
-MIT license.
+MIT license. The engine also holds parts of others (re1.5, uzlib, micropython-lib, Emscripten, musl):
+their notices are in `apps/editor/moteur/NOTICES.txt`.

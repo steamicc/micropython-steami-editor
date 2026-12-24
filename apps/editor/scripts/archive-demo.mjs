@@ -74,7 +74,15 @@ export async function licencesNpm(paquets, modules = MODULES) {
   return licences;
 }
 
-const LISEZ_MOI = `The simulated STeaMi board for the wiki, https://wiki.steami.cc
+// { path in the archive: text }: MicroPython, then what it was built with.
+export async function licencesDuMoteur(moteur = join(RACINE, 'moteur')) {
+  return {
+    'licences/micropython.txt': await readFile(join(moteur, 'LICENSE')),
+    'licences/micropython-tiers.txt': await readFile(join(moteur, 'NOTICES.txt')),
+  };
+}
+
+export const LISEZ_MOI = `The simulated STeaMi board for the wiki, https://wiki.steami.cc
 
 Source: https://github.com/steamicc/micropython-steami-editor (apps/editor/demo).
 Under GPL-3.0-or-later (LICENSE), with these parts of others:
@@ -84,7 +92,10 @@ Under GPL-3.0-or-later (LICENSE), with these parts of others:
   notice is in that file. asyncio and uasyncio, of MicroPython, and aioble, of micropython-lib, are
   under the MIT license: licences/micropython.txt, and the authors in each file.
 - demo/simulateur/micropython.mjs, micropython.wasm: MicroPython, https://micropython.org, under the
-  MIT license: licences/micropython.txt.
+  MIT license: licences/micropython.txt. Built into them, with their notices in
+  licences/micropython-tiers.txt: re1.5 (BSD-3-Clause), uzlib (Zlib, MIT), SHA-256 of Brad Conte
+  (public domain), modules of micropython-lib (MIT, Python License), Emscripten and musl (MIT),
+  dlmalloc (public domain), compiler-rt of LLVM (Apache-2.0 WITH LLVM-exception).
 - npm packages in demo/assets/ and in outils/lecture.mjs: licences/npm/.
 `;
 
@@ -132,7 +143,7 @@ async function construireContenu() {
     ...outil,
     LICENSE: await readFile(join(RACINE, '../../LICENSE')),
     'licences/README.txt': LISEZ_MOI,
-    'licences/micropython.txt': await readFile(join(RACINE, 'moteur/LICENSE')),
+    ...(await licencesDuMoteur()),
     ...(await licencesNpm(paquetsDe(vus))),
   };
 }
