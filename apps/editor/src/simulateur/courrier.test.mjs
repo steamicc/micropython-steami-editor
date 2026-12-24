@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { SANS_PAGE, creerCourrier, relayer } from './courrier.mjs';
+import { SANS_PAGE, creerCourrier, relayer, relayerModules } from './courrier.mjs';
 
 test('each message of the engine, as the page gets it', () => {
   const recus = [];
@@ -38,4 +38,27 @@ test('relayer: the radio to the air, the room to the memory, and nothing for the
   courrier.son();
   courrier.fin({ fin: 'normale', perdu: false });
   assert.deepEqual(faits, [['annonce', 1], ['lien', 'c1', 2], 'place', 'place']);
+});
+
+test('the modules of the page: what is said of them, even after a stop', () => {
+  const recus = [];
+  const externes = { recevoir: (message) => recus.push(message) };
+  const memoire = { deposerTout() {} };
+  const courrier = creerCourrier((message) => {
+    relayer(message, { memoire, air: null, externes });
+    relayer(message, { memoire, air: null });
+    relayerModules(message, null);
+  });
+  const dit = {
+    ...{ cle: 'ext:1', service: 0, genre: 'registre', code: 2 },
+    ...{ octets: Uint8Array.of(1), duProgramme: true },
+  };
+  courrier.jacdac(dit);
+  courrier.place();
+  courrier.place('modules');
+  courrier.sortie('a');
+  assert.deepEqual(recus, [
+    { type: 'jacdac', ...dit },
+    { type: 'place', quoi: 'modules' },
+  ]);
 });

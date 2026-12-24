@@ -77,6 +77,12 @@ const RESP_ABSENTE = 255;
 export const TAILLE_LIENS = 32 * 1024;
 const TAILLE_CLAVIER = 4096;
 const TAILLE_FRAPPE = 1024; // of one message: a longer text makes several of them
+// The batches of the modules of the page: a larger one makes several messages.
+const TAILLE_MODULES = 16 * 1024;
+const TAILLE_MORCEAU = 4096;
+const PREMIER = 1;
+const DERNIER = 2;
+const AUCUN = Object.freeze([]);
 export const PLACES_NOTES = 256;
 
 const REVEIL = { reveil: true };
@@ -123,6 +129,11 @@ const ECHANGES = disposer({
   ),
   // The messages of the connections (liaison.mjs).
   liens: messages(TAILLE_LIENS, REVEIL),
+
+  // --- The Jacdac modules of the page (modulesExternes.mjs) -----------------------------
+  // The batches of what it asks for, in JSON, cut in messages: PREMIER and DERNIER in the first
+  // byte. A program that starts does not empty it: one may have come just after its start.
+  modules: messages(TAILLE_MODULES, REVEIL),
 
   // --- The buzzer -----------------------------------------------------------------------
   // Its notes: start (time of the page), frequency (Hz, 0: silence) and end (Infinity: until the
@@ -301,6 +312,21 @@ export function creerMemoire({ horloge = horlogeCommune } = {}) {
     deposerTout() {
       e.liens.deposerTout();
       e.clavier.deposerTout();
+      e.modules.deposerTout();
+    },
+    // lot: a batch of modulesExternes.mjs, plain objects, whose bytes may be Uint8Array.
+    deposerModules(lot) {
+      const texte = JSON.stringify(lot, (_, v) => (v instanceof Uint8Array ? [...v] : v));
+      const octets = new TextEncoder().encode(texte);
+      for (let i = 0; i < octets.length; i += TAILLE_MORCEAU) {
+        const fin = i + TAILLE_MORCEAU;
+        const bornes = (i === 0 ? PREMIER : 0) | (fin >= octets.length ? DERNIER : 0);
+        e.modules.deposer(Uint8Array.of(bornes, ...octets.subarray(i, fin)));
+      }
+    },
+    // Those that were not read, once the engine has said that what runs is over.
+    annulerModules() {
+      e.modules.annuler();
     },
     // What is typed for the program, as its sys.stdin gives it.
     taper(texte) {
@@ -417,6 +443,8 @@ export function coteMoteur(tampon) {
   let envoyes = e.affiches.lire();
   let tenus = 0; // the buttons as the engine knows them
   let vu = 0; // the signal when the board last looked at the page
+  const decodeur = new TextDecoder();
+  let morceaux = ''; // of a batch, not all there yet
 
   const changer = (rang, appuye, temps) => {
     tenus ^= 1 << rang;
@@ -506,7 +534,21 @@ export function coteMoteur(tampon) {
     messages: () => e.liens.lireTout().map(decoder),
     // After messages(): the page has others that did not fit, to ask for (deposerTout()).
     // True once for each time that it keeps some.
-    placeAttendue: () => e.liens.attendus(),
+    placeAttendue: () => e.liens.attendus() || e.modules.attendus(),
+    // The batches of the modules of the page since the last call, each one whole
+    // (modulesExternes.mjs); their bytes are arrays. Often called: without any, nothing is made.
+    lotsModules() {
+      if (e.modules.vide()) return AUCUN;
+      const lots = [];
+      for (const morceau of e.modules.lireTout()) {
+        // The former one may have been taken back halfway.
+        if (morceau[0] & PREMIER) morceaux = '';
+        // Never inside a character: a batch has no text but keys.
+        morceaux += decodeur.decode(morceau.subarray(1));
+        if (morceau[0] & DERNIER) lots.push(JSON.parse(morceaux));
+      }
+      return lots;
+    },
 
     // What was typed since the last call: Uint8Array, one after the other. Then whether the
     // page has more, to ask for (deposerTout()).

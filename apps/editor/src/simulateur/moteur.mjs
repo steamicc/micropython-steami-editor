@@ -326,10 +326,10 @@ export async function creerMoteur({ memoire, stockage, charger, courrier }) {
   for (const [chemin, texte] of Object.entries(bibliotheque)) ecrireFichier(mp.FS, chemin, texte);
   mp.runPython('import sys\nsys.path[:] = ["/lib", ".frozen"]\nimport _carte\n_carte.preparer()');
 
-  function demarrer(fichiers, jacdac) {
+  function demarrer(fichiers, jacdac, externes) {
     demarre = true;
     carte = creerCarte({
-      ...{ memoire, stockage, horloge: horlogeCommune, jacdac },
+      ...{ memoire, stockage, horloge: horlogeCommune, jacdac, externes },
       ...{ courrier, sonMuet },
     });
     if (ecrireProjet(mp.FS, fichiers)) ecrireTexte(`${TEXTES.simulateurCodeMachine}\n`);
@@ -352,19 +352,21 @@ export async function creerMoteur({ memoire, stockage, charger, courrier }) {
   }
 
   const finir = () => {
+    carte?.rendreModules();
     paquets.terminer();
     return { fin: echec ? 'erreur' : 'normale', perdu };
   };
 
   return {
     // fichiers: those of a project, [{ nom, contenu }]; jacdac: the modules to plug, that
-    // the page read in them (modulesJacdac.mjs). Runs main.py to its end, then
-    // gives { fin: 'normale' | 'erreur', perdu }; the error is in the output. perdu: the
-    // engine takes no line after it (it broke, or the program restarted the board).
-    executer(fichiers, { jacdac = [] } = {}) {
+    // the page read in them (modulesJacdac.mjs); externes: its own ones, etat() of
+    // modulesExternes.mjs. Runs main.py to its end, then gives { fin: 'normale' | 'erreur',
+    // perdu }; the error is in the output. perdu: the engine takes no line after it (it broke,
+    // or the program restarted the board).
+    executer(fichiers, { jacdac = [], externes = [] } = {}) {
       if (demarre) throw new Error('simulator: an engine runs one program only');
       tenter(() => {
-        demarrer(fichiers, jacdac);
+        demarrer(fichiers, jacdac, externes);
         mp.runPython('import _carte\n_carte.lancer()');
       });
       carte?.finir(!echec && !perdu);
@@ -372,13 +374,15 @@ export async function creerMoteur({ memoire, stockage, charger, courrier }) {
     },
     // Runs what was typed in the console, with the variables of the program, and gives the
     // same as executer(). mode: 'single' (a line or a block, whose value is shown) or 'exec'
-    // (several lines). fichiers, jacdac: those of the board when nothing has run in it yet.
-    commander(texte, { mode = 'single', fichiers = [], jacdac = [] } = {}) {
+    // (several lines). fichiers, jacdac: those of the board when nothing has run in it yet;
+    // externes: the modules of the page as they are now.
+    commander(texte, { mode = 'single', fichiers = [], jacdac = [], externes = [] } = {}) {
       memoire.interrompu(); // one that came after the end of the program
       recevoirFrappes();
       frappes = new Uint8Array(0); // for the program before
       tenter(() => {
-        if (!demarre) demarrer(fichiers, jacdac);
+        if (demarre) carte.accorderModules(externes);
+        else demarrer(fichiers, jacdac, externes);
         mp.globals.set('_commande', texte);
         mp.runPython(`import _carte\n_carte.commander(_commande, '${mode}')`);
       });

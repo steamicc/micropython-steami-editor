@@ -1,0 +1,298 @@
+// The Jacdac modules that the page plugs on the line of the simulated board, beside those of
+// kit A: an extension describes one, changes it while the program runs, and hears what the
+// program writes. The engine answers for them (puces/externes.mjs): the page is never on time.
+//
+// While something runs, the engine is the only judge: what the page asks for goes there in a
+// batch, one at a time, and the copy of the page follows what the engine says, in its order.
+// Meanwhile, the page keeps the last value of each register and the last events. When nothing
+// runs, nothing is sent: the page changes its copy, which goes with the next program or line of
+// the console (etat()). A module stays powered in between, as on the real board.
+//
+// What is asked for:
+//   { genre: 'poser', module }  puts a module there, or starts it again, plugged again for one;
+//                               module: see etat()
+//   { genre: 'retirer', cle }   taken away or unplugged
+//   { genre: 'registre' | 'evenement', cle, service, code, octets }
+import { PLACES_EXTERNES, appareilExterne } from './puces/jacdac.mjs';
+
+const SERVICES_MAX = 8;
+const REGISTRES_MAX = 40;
+const OCTETS_MAX = 236; // the payload of a frame
+const EVENEMENTS_MAX = 64;
+const NUMERO_MAX = 0xfff;
+// As a module of kit A (carte.mjs).
+const IDENTIFICATION_MS = 2000;
+
+const refuser = (raison) => {
+  throw new Error(`jacdac: ${raison}`);
+};
+
+function verifierOctets({ length }) {
+  if (length > OCTETS_MAX) refuser(`${length} bytes, ${OCTETS_MAX} bytes at most`);
+}
+
+function verifierServices(services) {
+  if (services.length < 1 || services.length > SERVICES_MAX) {
+    refuser(`${services.length} services, a module has 1 to ${SERVICES_MAX} services`);
+  }
+  for (const { registres } of services) {
+    if (registres.length > REGISTRES_MAX) {
+      refuser(`${registres.length} registers, ${REGISTRES_MAX} registers at most in a service`);
+    }
+    for (const [numero, octets] of registres) {
+      if (!Number.isInteger(numero) || numero < 0 || numero > NUMERO_MAX) {
+        refuser(`register ${numero}, a number up to ${NUMERO_MAX} is expected`);
+      }
+      verifierOctets(octets);
+    }
+  }
+}
+
+// services: those of a Module (puces/ligneJacdac.mjs) <-> the same, with a Map of registers.
+const enTable = (services) =>
+  services.map(({ classe, registres }) => ({
+    classe,
+    registres: new Map(
+      registres.map(([numero, octets, ecriture]) => [
+        numero,
+        { octets: Uint8Array.from(octets), ecriture },
+      ]),
+    ),
+  }));
+const enListe = (services) =>
+  services.map(({ classe, registres }) => ({
+    classe,
+    registres: [...registres].map(([numero, { octets, ecriture }]) => [numero, octets, ecriture]),
+  }));
+
+// memoire: creerMemoire(). surChangement(): liste changed.
+export function creerModulesExternes({ memoire, surChangement = () => {} }) {
+  const modules = new Map(); // cle -> module, in the order they came
+  let numero = 1;
+  let liste = Object.freeze([]);
+
+  let marche = false; // something runs
+  let enVol = null; // the batch that the engine has not read yet
+  // What waits for the next one: a name -> what is asked for. One that comes again under the same
+  // name keeps its place: a register is there before the event that follows it.
+  const attente = new Map();
+  let evenements = 0; // for their names
+
+  function publier() {
+    liste = Object.freeze(
+      [...modules.values()].map(({ cle, nom, branche, identifie }) =>
+        Object.freeze({ cle, nom, branche, identifie }),
+      ),
+    );
+    surChangement();
+  }
+
+  function deposer() {
+    if (enVol || attente.size === 0) return;
+    enVol = [...attente.values()];
+    attente.clear();
+    memoire.deposerModules(enVol);
+  }
+
+  const registreDe = (cle, service, code) =>
+    modules.get(cle)?.copie[service]?.registres.get(code) ?? null;
+
+  // To the copy of the page, once the engine has read it, or when nothing runs. An event leaves
+  // nothing, nor does a module taken away.
+  function appliquer(demandes) {
+    const rebranches = [];
+    for (const { genre, module, cle, service, code, octets } of demandes) {
+      if (genre === 'registre') {
+        const registre = registreDe(cle, service, code);
+        if (registre) registre.octets = octets;
+      } else if (genre === 'poser') {
+        const m = modules.get(module.cle);
+        if (!m) continue;
+        m.copie = enTable(module.services);
+        m.posee = module.version;
+        if (m.rebranche && m.posee === m.version) {
+          m.rebranche = false;
+          rebranches.push(m);
+        }
+      }
+    }
+    // At the end: what they ask for comes after all this.
+    for (const { surBranchement } of rebranches) surBranchement?.();
+  }
+
+  function demander(nom, demande) {
+    if (!marche) {
+      appliquer([demande]);
+      return;
+    }
+    attente.set(nom, demande);
+    deposer();
+  }
+
+  function oublier(cle) {
+    for (const [nom, demande] of attente) {
+      if ((demande.module ?? demande).cle === cle) attente.delete(nom);
+    }
+  }
+
+  const decrire = ({ cle, appareils, produit, branche }, version, services) => ({
+    ...{ cle, appareils, produit, branche, version, services },
+  });
+
+  // With its first values. What was asked of it before is lost with its power.
+  function poser(m) {
+    m.version += 1;
+    oublier(m.cle);
+    const module = decrire(m, m.version, enListe(m.depart));
+    demander(`poser ${m.cle}`, { genre: 'poser', module });
+  }
+
+  const retirer = (cle) => demander(`retirer ${cle}`, { genre: 'retirer', cle });
+
+  const verifierService = (m, service) => {
+    if (!m.depart[service]) refuser(`no service ${service} in this module`);
+  };
+
+  // What the engine says of a module (courrier.mjs). A module being plugged again or relaunched
+  // is still the former one there: what it says is lost with it.
+  function entendre({ cle, service, genre, code, octets, duProgramme }) {
+    const m = modules.get(cle);
+    if (!m || m.posee !== m.version) return;
+    if (genre === 'registre') {
+      const registre = registreDe(cle, service, code);
+      if (registre) registre.octets = octets;
+      if (duProgramme) m.surEcriture?.(service, code, octets);
+    } else if (genre === 'commande') m.surCommande?.(service, code, octets);
+    else if (genre === 'identifier') {
+      clearTimeout(m.minuterie);
+      m.minuterie = setTimeout(() => {
+        m.identifie = false;
+        publier();
+      }, IDENTIFICATION_MS);
+      m.minuterie.unref?.(); // Node, for the tests: it does not wait for it
+      m.identifie = true;
+      publier();
+    }
+  }
+
+  return {
+    // [{ cle, nom, branche, identifie (it blinks, after identify()) }], in the order they came.
+    // The same array as long as nothing changed.
+    get liste() {
+      return liste;
+    },
+    // services: those of a Module (puces/ligneJacdac.mjs), with their first values. produit: null
+    // for a module that does not say it. appareils:
+    // under how many ids it shows on the bus, one module for the pupil all the same. Gives its
+    // key. Throws 'plein' when there are not enough ids left.
+    // surEcriture(service, numero, octets): the program wrote a register, whose bytes are as
+    // they came, perhaps not as many as before. surCommande(service, commande, octets).
+    // surBranchement(): plugged again, it has its first values.
+    poser(
+      { nom, produit = null, services, appareils = 1 },
+      { surEcriture, surCommande, surBranchement } = {},
+    ) {
+      verifierServices(services);
+      if (!Number.isInteger(appareils) || appareils < 1) {
+        refuser(`${appareils} devices, a module has 1 at least`);
+      }
+      const pris = [...modules.values()].flatMap((m) => m.rangs);
+      const rangs = Array.from({ length: PLACES_EXTERNES }, (_, rang) => rang)
+        .filter((rang) => !pris.includes(rang))
+        .slice(0, appareils);
+      if (rangs.length < appareils) throw new Error('plein');
+      const m = {
+        ...{ cle: `ext:${numero++}`, nom, produit, rangs, appareils: rangs.map(appareilExterne) },
+        ...{ surEcriture, surCommande, surBranchement },
+        ...{ branche: true, identifie: false, minuterie: null, rebranche: false },
+        // depart: its services with their first values; copie: with those of now.
+        ...{ depart: enTable(services), copie: [] },
+        // version grows each time it starts again; posee: that of the copy, the former one until
+        // the engine has read the batch.
+        ...{ version: 0, posee: 0 },
+      };
+      modules.set(m.cle, m);
+      poser(m);
+      publier();
+      return m.cle;
+    },
+    retirer(cle) {
+      const m = modules.get(cle);
+      if (!m) return;
+      clearTimeout(m.minuterie);
+      modules.delete(cle);
+      oublier(cle);
+      retirer(cle);
+      publier();
+    },
+    // Its extension is relaunched: the same ids, plugged or not as it was, with these services.
+    reposer(cle, services) {
+      verifierServices(services);
+      const m = modules.get(cle);
+      if (!m) return;
+      m.depart = enTable(services);
+      m.rebranche = false;
+      poser(m);
+    },
+    // Of a module taken away meanwhile, these three do nothing.
+    changer(cle, service, code, octets) {
+      const m = modules.get(cle);
+      if (!m) return;
+      verifierService(m, service);
+      if (!m.depart[service].registres.has(code)) {
+        refuser(`no register ${code} in the service ${service}`);
+      }
+      verifierOctets(octets);
+      const demande = { genre: 'registre', cle, service, code, octets: Uint8Array.from(octets) };
+      demander(`registre ${cle} ${service} ${code}`, demande);
+    },
+    evenement(cle, service, code, octets) {
+      const m = modules.get(cle);
+      if (!m) return;
+      verifierService(m, service);
+      if (!Number.isInteger(code) || code < 0 || code > 255) refuser(`event ${code}, 0 to 255`);
+      verifierOctets(octets);
+      const gardes = [...attente].filter(([, { genre }]) => genre === 'evenement');
+      if (gardes.length >= EVENEMENTS_MAX) attente.delete(gardes[0][0]);
+      const demande = { genre: 'evenement', cle, service, code, octets: Uint8Array.from(octets) };
+      demander(`evenement ${evenements++}`, demande);
+    },
+    // By the pupil or by the extension.
+    brancher(cle, oui) {
+      const m = modules.get(cle);
+      if (!m || m.branche === oui) return;
+      m.branche = oui;
+      m.rebranche = oui;
+      if (oui) poser(m);
+      else retirer(cle);
+      publier();
+    },
+    // What an engine that starts gets: [{ cle, appareils: [{ id, premiereAnnonce }], produit,
+    // branche, version, services }], a Module (puces/ligneJacdac.mjs) under each of its ids, with
+    // the values of now.
+    etat: () => [...modules.values()].map((m) => decrire(m, m.version, enListe(m.copie))),
+    // A message of the engine: see relayerModules() of courrier.mjs.
+    recevoir(message) {
+      if (message.type !== 'place') {
+        entendre(message);
+        return;
+      }
+      const lot = enVol ?? [];
+      enVol = null;
+      appliquer(lot);
+      deposer();
+    },
+    // Something runs from now on, with the state just given; or nothing runs any more, and the
+    // engine reads nothing until the next time: what it did not read goes to the copy.
+    enMarche(oui) {
+      if (oui === marche) return;
+      marche = oui;
+      if (oui) return;
+      memoire.annulerModules();
+      const restes = [...(enVol ?? []), ...attente.values()];
+      enVol = null;
+      attente.clear();
+      appliquer(restes);
+    },
+  };
+}

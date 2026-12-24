@@ -40,10 +40,10 @@ const PAQUETS_DEMO = [
 ];
 
 // Given by the editor (useSimulateur.js, PanneauSimulateur.jsx): the neighbours of the radio, with
-// their extensions, and what reads a program.
+// their extensions and the Jacdac modules of the page, and what reads a program.
 const DONNES = [
   /^simulateur\/extensions\//,
-  /^simulateur\/(?:AppareilsVoisins\.jsx|(?:air|appareils|voisinage|pair)\.mjs)$/,
+  /^simulateur\/(?:AppareilsVoisins\.jsx|(?:air|appareils|modulesExternes|voisinage|pair)\.mjs)$/,
   /^simulateur\/(?:lecture|capteursUtilises)\.mjs$/,
 ];
 

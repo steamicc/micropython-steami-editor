@@ -1,0 +1,390 @@
+// The modules of the page, with the shared memory for real; the test plays the engine.
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { coteMoteur, creerMemoire } from './memoire.mjs';
+import { creerModulesExternes } from './modulesExternes.mjs';
+import { EMPLACEMENTS, appareilExterne, creerLigneJacdac } from './puces/jacdac.mjs';
+
+const SERVO = 0x12fc9103;
+const ANGLE = 0x02;
+const ACTIF = 0x01;
+
+const servo = (angle = 90) => ({
+  classe: SERVO,
+  registres: [
+    [ANGLE, [0, 0, angle, 0], true],
+    [ACTIF, [0], true],
+    [0x181, [7, 0], false],
+  ],
+});
+
+// appels: what the module of `poser` was told. moteur: the other side of the memory.
+function banc() {
+  const memoire = creerMemoire();
+  const appels = [];
+  const changements = [];
+  const externes = creerModulesExternes({
+    memoire,
+    surChangement: () => changements.push(externes.liste),
+  });
+  const moteur = coteMoteur(memoire.tampon);
+  const b = {
+    ...{ memoire, externes, appels, changements, moteur },
+    poser: (plus = {}) =>
+      externes.poser(
+        { nom: 'Servo', produit: 918447378, services: [servo(), servo()], ...plus },
+        {
+          surEcriture: (...recu) => appels.push(['ecriture', ...recu]),
+          surCommande: (...recu) => appels.push(['commande', ...recu]),
+          surBranchement: () => appels.push(['branchement']),
+        },
+      ),
+    // The engine reads what is there, and says so.
+    lire() {
+      const lots = moteur.lotsModules();
+      lots.forEach(() => externes.recevoir({ type: 'place', quoi: 'modules' }));
+      return lots;
+    },
+    dire: (cle, code, octets, duProgramme = true, plus = {}) =>
+      externes.recevoir({
+        ...{ type: 'jacdac', genre: 'registre', cle, service: 0, code, duProgramme },
+        ...{ octets: Uint8Array.from(octets), ...plus },
+      }),
+    registre(code, service = 0, module = externes.etat()[0]) {
+      const [, octets] = module.services[service].registres.find(([numero]) => numero === code);
+      return [...octets];
+    },
+  };
+  return b;
+}
+
+test('the state given to an engine holds what the program wrote before', () => {
+  const b = banc();
+  const cle = b.poser();
+  b.externes.enMarche(true);
+  b.dire(cle, ANGLE, [0, 0, 12, 0]);
+  // As the bytes come: shorter than the register, or longer.
+  b.dire(cle, ACTIF, [1, 2, 3]);
+  b.externes.enMarche(false);
+  const [module] = b.externes.etat();
+  assert.equal(module.cle, cle);
+  assert.equal(module.produit, 918447378);
+  assert.equal(module.branche, true);
+  assert.deepEqual(
+    module.services.map((s) => s.classe),
+    [SERVO, SERVO],
+  );
+  assert.deepEqual(b.registre(ANGLE), [0, 0, 12, 0]);
+  assert.deepEqual(b.registre(ACTIF), [1, 2, 3]);
+  assert.deepEqual(b.registre(ANGLE, 1), [0, 0, 90, 0]);
+  assert.deepEqual(
+    module.services[0].registres.map(([, , ecriture]) => ecriture),
+    [true, true, false],
+  );
+});
+
+test('a module without a product does not answer for one', () => {
+  const b = banc();
+  b.externes.poser({ nom: 'Servo', services: [servo()] });
+  assert.equal(b.externes.etat()[0].produit, null);
+});
+
+test('without a program, a change goes to the copy and nothing is sent', () => {
+  const b = banc();
+  const cle = b.poser();
+  b.externes.changer(cle, 0, ANGLE, [0, 0, 30, 0]);
+  b.externes.evenement(cle, 0, 1, []);
+  b.externes.brancher(cle, false);
+  b.externes.brancher(cle, true);
+  b.externes.changer(cle, 1, ANGLE, [0, 0, 40, 0]);
+  assert.deepEqual(b.moteur.lotsModules(), []);
+  assert.deepEqual(b.registre(ANGLE), [0, 0, 90, 0]);
+  assert.deepEqual(b.registre(ANGLE, 1), [0, 0, 40, 0]);
+});
+
+test('while a program computes, a hundred changes make one batch with the last value', () => {
+  const b = banc();
+  const cle = b.poser();
+  b.externes.enMarche(true);
+  b.externes.changer(cle, 0, ACTIF, [1]);
+  for (let i = 1; i <= 100; i++) b.externes.changer(cle, 0, ANGLE, [0, 0, i, 0]);
+  assert.deepEqual(
+    b.lire().map((lot) => lot.map((op) => [op.genre, op.code, op.octets])),
+    [[['registre', ACTIF, [1]]]],
+  );
+  assert.deepEqual(b.lire(), [
+    [{ genre: 'registre', cle, service: 0, code: ANGLE, octets: [0, 0, 100, 0] }],
+  ]);
+  assert.deepEqual(b.lire(), []);
+  assert.deepEqual(b.registre(ANGLE), [0, 0, 100, 0]);
+});
+
+test('a change made just after the start reaches the program; one that it never read stays in the copy', () => {
+  const b = banc();
+  const cle = b.poser();
+  b.externes.enMarche(true);
+  b.externes.changer(cle, 0, ANGLE, [0, 0, 1, 0]);
+  b.moteur.demarrer();
+  assert.deepEqual(b.lire()[0][0].octets, [0, 0, 1, 0]);
+
+  // One batch on its way, another one that waits: neither is read.
+  b.externes.changer(cle, 0, ANGLE, [0, 0, 2, 0]);
+  b.externes.changer(cle, 0, ACTIF, [1]);
+  b.externes.changer(cle, 0, ANGLE, [0, 0, 3, 0]);
+  b.dire(cle, ANGLE, [0, 0, 77, 0]);
+  b.externes.enMarche(false);
+  assert.deepEqual(b.registre(ANGLE), [0, 0, 3, 0]);
+  assert.deepEqual(b.registre(ACTIF), [1]);
+  // Nor does the engine, which stays for the console, find it later over a newer value.
+  b.externes.changer(cle, 0, ANGLE, [0, 0, 4, 0]);
+  b.externes.enMarche(true);
+  assert.deepEqual(b.moteur.lotsModules(), []);
+  assert.deepEqual(b.registre(ANGLE), [0, 0, 4, 0]);
+});
+
+test('a batch that was read is in the copy, even when the engine is lost just after', () => {
+  const b = banc();
+  const cle = b.poser();
+  b.externes.enMarche(true);
+  b.externes.changer(cle, 0, ANGLE, [0, 0, 5, 0]);
+  b.lire();
+  b.dire(cle, ANGLE, [0, 0, 6, 0]);
+  b.externes.enMarche(false);
+  assert.deepEqual(b.registre(ANGLE), [0, 0, 6, 0], 'the program wrote after the batch');
+});
+
+test('a batch larger than the queue goes through whole', () => {
+  const b = banc();
+  const registres = Array.from({ length: 40 }, (_, i) => [i + 1, new Array(236).fill(200), true]);
+  b.externes.enMarche(true);
+  const cle = b.poser({
+    services: Array.from({ length: 8 }, () => ({ classe: SERVO, registres })),
+  });
+  let lots = [];
+  for (let i = 0; i < 100 && lots.length === 0; i++) {
+    lots = b.moteur.lotsModules();
+    if (b.moteur.placeAttendue()) b.memoire.deposerTout();
+  }
+  const [[{ genre, module }]] = lots;
+  assert.equal(genre, 'poser');
+  assert.equal(module.cle, cle);
+  assert.equal(module.services.length, 8);
+  assert.deepEqual(module.services[7].registres[39], [40, new Array(236).fill(200), true]);
+});
+
+test('a batch read in part when its program ends does not mix with the next one', () => {
+  const b = banc();
+  const registres = Array.from({ length: 40 }, (_, i) => [i + 1, new Array(236).fill(200), true]);
+  b.externes.enMarche(true);
+  const cle = b.poser({
+    services: Array.from({ length: 8 }, () => ({ classe: SERVO, registres })),
+  });
+  assert.deepEqual(b.moteur.lotsModules(), []);
+  b.externes.enMarche(false);
+  b.externes.enMarche(true);
+  b.externes.changer(cle, 0, 1, [9]);
+  assert.deepEqual(b.lire(), [[{ genre: 'registre', cle, service: 0, code: 1, octets: [9] }]]);
+});
+
+test('the 64 last events are kept, in their order', () => {
+  const b = banc();
+  const cle = b.poser();
+  b.externes.enMarche(true);
+  b.externes.changer(cle, 0, ACTIF, [1]);
+  for (let i = 0; i < 100; i++) b.externes.evenement(cle, 1, i, [i]);
+  b.lire();
+  const [lot] = b.lire();
+  assert.deepEqual(
+    lot.map((op) => [op.genre, op.service, op.code, ...op.octets]),
+    Array.from({ length: 64 }, (_, i) => ['evenement', 1, 36 + i, 36 + i]),
+  );
+});
+
+test('sixteen ids, sorted after those of kit A; the seventeenth is refused; a freed one is taken again', () => {
+  const b = banc();
+  const cles = Array.from({ length: 14 }, () => b.poser());
+  const double = b.poser({ appareils: 2 });
+  const idsDe = (cle) => {
+    const { appareils } = b.externes.etat().find((m) => m.cle === cle);
+    return appareils.map(({ id }) => id);
+  };
+  const ids = b.externes.etat().flatMap(({ cle }) => idsDe(cle));
+  assert.deepEqual(
+    ids.map(([premier]) => premier),
+    Array.from({ length: 16 }, (_, i) => 226 + i),
+  );
+  assert.equal(new Set(ids.map((id) => id.slice(1).join())).size, 16);
+  for (const id of ids) {
+    assert.equal(id.length, 8);
+    assert.ok(id.every((octet) => Number.isInteger(octet) && octet >= 0 && octet <= 255));
+  }
+  assert.throws(() => b.poser(), /^Error: plein$/);
+  assert.equal(b.externes.liste.length, 15);
+  b.externes.retirer(cles[3]);
+  assert.throws(() => b.poser({ appareils: 2 }), /^Error: plein$/);
+  const rendu = b.poser();
+  assert.deepEqual(idsDe(rendu), [ids[3]]);
+  assert.notEqual(rendu, cles[3]);
+  assert.deepEqual(idsDe(double), ids.slice(14));
+});
+
+test('the first announces of the modules of the page are spread, as those of kit A', () => {
+  const debuts = Array.from({ length: 16 }, (_, rang) => appareilExterne(rang).premiereAnnonce);
+  assert.equal(new Set(debuts).size, 16);
+  assert.ok(debuts.every((ms) => ms >= 37 && ms < 518));
+  // Its first byte is over the last one of kit A.
+  let plusGrand = 0;
+  const ligne = creerLigneJacdac({
+    modules: EMPLACEMENTS.map(({ cle }) => cle),
+    lire: () => ({ branche: true, valeur: 0 }),
+    ...{ anneau() {}, identifier() {}, maintenant: () => (plusGrand ? 5000 : 0) },
+  });
+  ligne.ouvrir(1_000_000, 4096);
+  plusGrand = 1;
+  const recus = ligne.lire(4096);
+  for (let i = 0; i < recus.length; i += 12 + recus[i + 2]) {
+    plusGrand = Math.max(plusGrand, recus[i + 4]);
+  }
+  assert.ok(plusGrand > 200 && plusGrand < appareilExterne(0).id[0], `${plusGrand}`);
+});
+
+test('surEcriture is called for the program, not for its own changes', () => {
+  const b = banc();
+  const cle = b.poser();
+  b.externes.enMarche(true);
+  b.externes.changer(cle, 0, ANGLE, [0, 0, 5, 0]);
+  b.lire();
+  b.dire(cle, ANGLE, [0, 0, 5, 0], false);
+  assert.deepEqual(b.appels, []);
+  b.dire(cle, ANGLE, [0, 0, 8, 0]);
+  b.dire(cle, 0x80, [1], true, { genre: 'commande', service: 1 });
+  assert.deepEqual(b.appels, [
+    ['ecriture', 0, ANGLE, Uint8Array.of(0, 0, 8, 0)],
+    ['commande', 1, 0x80, Uint8Array.of(1)],
+  ]);
+  // What is said of a module taken away meanwhile.
+  b.externes.retirer(cle);
+  b.dire(cle, ANGLE, [0, 0, 9, 0]);
+  assert.equal(b.appels.length, 2);
+});
+
+test('unplugged, it stays so for the next program; plugged again, it has its first values, and says so', () => {
+  const b = banc();
+  const cle = b.poser();
+  b.externes.enMarche(true);
+  b.dire(cle, ANGLE, [0, 0, 8, 0]);
+  b.externes.brancher(cle, false);
+  assert.deepEqual(b.lire(), [[{ genre: 'retirer', cle }]]);
+  assert.equal(b.externes.liste[0].branche, false);
+  b.externes.enMarche(false);
+  assert.equal(b.externes.etat()[0].branche, false);
+
+  b.appels.length = 0;
+  b.externes.enMarche(true);
+  b.externes.brancher(cle, true);
+  assert.equal(b.externes.liste[0].branche, true);
+  // What the program wrote before it was unplugged is not told after.
+  b.dire(cle, ANGLE, [0, 0, 8, 0]);
+  assert.deepEqual(b.appels, []);
+  const [[{ genre, module }]] = b.lire();
+  assert.equal(genre, 'poser');
+  assert.equal(module.branche, true);
+  assert.deepEqual(b.registre(ANGLE, 0, module), [0, 0, 90, 0]);
+  assert.deepEqual(b.appels, [['branchement']]);
+  assert.deepEqual(b.registre(ANGLE), [0, 0, 90, 0]);
+  // Already so: nothing.
+  b.externes.brancher(cle, true);
+  assert.deepEqual(b.lire(), []);
+});
+
+test('unplugged and plugged while a program computes: what was asked before is forgotten', () => {
+  const b = banc();
+  const cle = b.poser();
+  b.externes.enMarche(true);
+  b.externes.changer(cle, 0, ACTIF, [1]);
+  for (let i = 0; i < 50; i++) {
+    b.externes.changer(cle, 0, ANGLE, [0, 0, i, 0]);
+    b.externes.brancher(cle, false);
+    b.externes.brancher(cle, true);
+  }
+  b.externes.changer(cle, 1, ANGLE, [0, 0, 7, 0]);
+  b.lire();
+  const [lot] = b.lire();
+  assert.deepEqual(
+    lot.map((op) => op.genre),
+    ['poser', 'registre'],
+  );
+  assert.deepEqual(b.appels, [['branchement']]);
+  assert.deepEqual(b.registre(ANGLE), [0, 0, 90, 0]);
+  assert.deepEqual(b.registre(ANGLE, 1), [0, 0, 7, 0]);
+});
+
+test('relaunched: the same ids, new services, plugged or not as before', () => {
+  const b = banc();
+  const cle = b.poser();
+  const { appareils, version } = b.externes.etat()[0];
+  b.externes.changer(cle, 0, ANGLE, [0, 0, 5, 0]);
+  b.externes.brancher(cle, false);
+  b.externes.reposer(cle, [servo(45)]);
+  const [module] = b.externes.etat();
+  assert.deepEqual(module.appareils, appareils);
+  assert.ok(module.version > version);
+  assert.equal(module.branche, false);
+  assert.equal(module.services.length, 1);
+  assert.deepEqual(b.registre(ANGLE), [0, 0, 45, 0]);
+  assert.deepEqual(b.appels, []);
+});
+
+test('the list: the same while nothing changes; it blinks for two seconds', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const b = banc();
+  const cle = b.poser();
+  const { liste } = b.externes;
+  assert.deepEqual(liste, [{ cle, nom: 'Servo', branche: true, identifie: false }]);
+  b.externes.changer(cle, 0, ANGLE, [0, 0, 5, 0]);
+  assert.equal(b.externes.liste, liste);
+  assert.equal(b.changements.length, 1);
+  b.externes.enMarche(true);
+  b.dire(cle, 0x81, [], true, { genre: 'identifier' });
+  assert.equal(b.externes.liste[0].identifie, true);
+  t.mock.timers.tick(1500);
+  b.dire(cle, 0x81, [], true, { genre: 'identifier' });
+  t.mock.timers.tick(1500);
+  assert.equal(b.externes.liste[0].identifie, true);
+  t.mock.timers.tick(500);
+  assert.equal(b.externes.liste[0].identifie, false);
+  b.externes.retirer(cle);
+  assert.deepEqual(b.changements.at(-1), []);
+});
+
+test('beyond the limits of the line, a clear refusal, and nothing changes', () => {
+  const b = banc();
+  const cle = b.poser();
+  const registre = (numero, taille) => [numero, new Array(taille).fill(0), true];
+  const avec = (registres) => [{ classe: SERVO, registres }];
+  for (const [services, message] of [
+    [[], /1 to 8 services/],
+    [Array.from({ length: 9 }, () => servo()), /1 to 8 services/],
+    [avec(Array.from({ length: 41 }, (_, i) => registre(i, 1))), /40 registers at most/],
+    [avec([registre(1, 237)]), /236 bytes at most/],
+    [avec([registre(0x1000, 1)]), /register 4096/],
+  ]) {
+    assert.throws(() => b.poser({ services }), message);
+    assert.throws(() => b.externes.reposer(cle, services), message);
+  }
+  assert.throws(() => b.poser({ appareils: 0 }), /0 devices/);
+  assert.throws(() => b.externes.changer(cle, 0, ANGLE, new Array(237)), /236 bytes at most/);
+  assert.throws(() => b.externes.changer(cle, 0, 0x55, [1]), /no register 85 in the service 0/);
+  assert.throws(() => b.externes.changer(cle, 2, ANGLE, [1]), /no service 2/);
+  assert.throws(() => b.externes.evenement(cle, 2, 1, []), /no service 2/);
+  assert.throws(() => b.externes.evenement(cle, 0, 256, []), /event 256/);
+  assert.throws(() => b.externes.evenement(cle, 0, 1, new Array(237)), /236 bytes at most/);
+  // Of a module already taken away: nothing.
+  b.externes.changer('ext:99', 0, ANGLE, [1]);
+  b.externes.evenement('ext:99', 0, 1, []);
+  b.externes.brancher('ext:99', false);
+  b.externes.reposer('ext:99', [servo()]);
+  b.externes.retirer('ext:99');
+  assert.equal(b.externes.liste.length, 1);
+  assert.deepEqual(b.registre(ANGLE), [0, 0, 90, 0]);
+});

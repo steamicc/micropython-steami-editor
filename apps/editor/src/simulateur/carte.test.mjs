@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { creerCarte } from './carte.mjs';
 import { SANS_PAGE } from './courrier.mjs';
-import { coteMoteur, creerMemoire } from './memoire.mjs';
+import { coteMoteur, creerMemoire, horlogeCommune } from './memoire.mjs';
+import { trame } from './puces/jacdac.mjs';
 
 const DESCENDANT = 2;
 
@@ -180,4 +181,29 @@ test('a board that scans sleeps until the next event of the air', () => {
   vraie.dormir(vraie.reel() + 1000, () => {});
   const duree = performance.now() - debut;
   assert.ok(duree >= 100 && duree < 400, `${duree} ms`);
+});
+
+test('what a program writes in a module of the page is told while it goes on sleeping', () => {
+  const dits = [];
+  const id = [226, 1, 2, 3, 4, 5, 6, 7];
+  const module = {
+    ...{ cle: 'ext:1', produit: null, branche: true, version: 1 },
+    appareils: [{ id, premiereAnnonce: 37 }],
+    services: [{ classe: 7, registres: [[2, [0], true]] }],
+  };
+  const carte = creerCarte({
+    memoire: coteMoteur(creerMemoire().tampon),
+    horloge: horlogeCommune,
+    externes: [module],
+    courrier: { ...SANS_PAGE, jacdac: ({ octets }) => dits.push(octets[0]) },
+  });
+  const ecrire = (valeur) =>
+    carte.jacdac.ecrire(trame(id, 1, [{ index: 1, commande: 0x2002, charge: [valeur] }]));
+  carte.suivant();
+  ecrire(1);
+  ecrire(2);
+  assert.deepEqual(dits, [1]);
+  assert.ok(dureeDeDormir(carte) < 500);
+  carte.dormir(carte.reel() + 1, () => {});
+  assert.deepEqual(dits, [1, 2]);
 });

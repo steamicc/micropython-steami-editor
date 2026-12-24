@@ -190,6 +190,23 @@ test('messages of any length: none is lost, those that do not fit are asked for'
   assert.equal(moteur.m.attendus(), false);
 });
 
+test('messages not read are taken back by the side that writes', () => {
+  const { page, moteur } = deuxCotes({ m: messages(16) });
+  presqueAuBout(page, 'm');
+  assert.equal(moteur.m.vide(), true);
+  // The second one waits.
+  page.m.deposer(new Uint8Array(10));
+  page.m.deposer(new Uint8Array(11));
+  assert.equal(moteur.m.vide(), false);
+  page.m.annuler();
+  assert.equal(moteur.m.vide(), true);
+  assert.equal(moteur.m.attendus(), false);
+  page.m.deposerTout();
+  assert.deepEqual(moteur.m.lireTout(), []);
+  page.m.deposer(Uint8Array.of(1));
+  assert.deepEqual(moteur.m.lireTout(), [Uint8Array.of(1)]);
+});
+
 test('the last ones of a series: told once, then those that stay', () => {
   const { page, moteur } = deuxCotes({ d: derniers({ places: 4, nombres: 1 }) });
   assert.deepEqual(page.d.lire(), []);

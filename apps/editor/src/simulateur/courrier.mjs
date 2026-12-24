@@ -8,6 +8,11 @@
 //   lien { a, message }     a message of a connection for the board a (liaison.mjs)
 //   place                   a queue that the page fills, of these messages or of the keyboard, has
 //                           room again (deposerTout())
+//   place { quoi: 'modules' }  the engine has read a batch of the modules of the page: what it
+//                           says next comes after it (modulesExternes.mjs)
+//   jacdac { cle, service, genre, code, octets, duProgramme }  of a module of the page, genre
+//                           'registre': a register has these bytes from now on, written by the
+//                           program or by a batch; 'commande'; 'identifier'
 //   son                     there are notes of the buzzer to read (lireNotes())
 //   clavier { attend }      the program looks at the keyboard; attend: it waits for a line
 //   fin { raison, perdu }   what ran is over, raison 'normale' or 'erreur'; perdu: the engine takes
@@ -18,7 +23,10 @@ const DONNEES = {
   sortie: (texte) => ({ texte }),
   annonce: (etat) => ({ etat }),
   lien: (a, message) => ({ a, message }),
-  place: () => ({}),
+  place: (quoi) => (quoi ? { quoi } : {}),
+  jacdac: ({ cle, service, genre, code, octets, duProgramme }) => ({
+    ...{ cle, service, genre, code, octets, duProgramme },
+  }),
   son: () => ({}),
   clavier: (attend) => ({ attend }),
   fin: ({ fin, perdu }) => ({ raison: fin, perdu }),
@@ -37,9 +45,16 @@ export const creerCourrier = (poster) =>
 // An engine without a page.
 export const SANS_PAGE = Object.freeze(creerCourrier(() => {}));
 
-// What any page does with a message, which it may then use too. air: null for a board alone.
-// Not for one that comes after a stop: it is dropped.
-export function relayer(message, { memoire, air }) {
+// Of the modules of the page: also for a message that comes after a stop, for what the program
+// does in its finally. externes: null without them.
+export function relayerModules(message, externes) {
+  if (message.type === 'jacdac' || message.quoi === 'modules') externes?.recevoir(message);
+}
+
+// What any page does with a message, which it may then use too. air, externes: null for a board
+// alone. Not for one that comes after a stop: it is dropped.
+export function relayer(message, { memoire, air, externes = null }) {
+  relayerModules(message, externes);
   if (message.type === 'annonce') air?.publier(message.etat);
   if (message.type === 'lien') air?.transmettre(message.a, message.message);
   if (message.type === 'place') memoire.deposerTout();

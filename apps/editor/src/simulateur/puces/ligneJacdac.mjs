@@ -7,8 +7,8 @@
 // produit is the answer to the product request (0x181), null for a module that does not answer
 // it. ecriture: whether the program may write the register, a const or read-only one is
 // ignored when written. premiereAnnonce, optional: ms from the power to the first announce, 37
-// by default; it is what spreads the modules of a bus. In this interface a service counts from 0; in the frames it is index
-// + 1, 0 being the control service.
+// by default; it is what spreads the modules of a bus. In this interface a service counts from
+// 0; in the frames it is index + 1, 0 being the control service.
 //
 // A behaviour, optional, is what depends on time or on the page. It is an object of
 // - avant(t): before the announces of a module at t, it plugs, unplugs and keeps its
