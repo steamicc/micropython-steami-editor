@@ -11,11 +11,15 @@ const V = TEXTES.simulateurVoisins;
 const E = TEXTES.simulateurExtensions;
 
 // What the pupil waits for, or where the device that they asked for has gone.
-function Demande({ demande, programme }) {
+// radio: that device has one.
+function Demande({ demande, programme, radio }) {
   const { etat, texte, place, nom } = demande;
+  const jacdac = Boolean(programme?.jacdac);
+  const ailleurs = () =>
+    place === 'jacdac' && radio && !jacdac ? E.ailleursOuIci(nom) : E.ailleurs[place](nom, jacdac);
   return (
     <p className="simu-voisins-note" role={etat === 'erreur' ? 'alert' : 'status'}>
-      {etat === 'ailleurs' ? E.ailleurs[place](nom, Boolean(programme?.jacdac)) : texte}
+      {etat === 'ailleurs' ? ailleurs() : texte}
     </p>
   );
 }
@@ -124,7 +128,13 @@ export function BlocAppareils({
           onFermer={fermerAdresse}
         />
       )}
-      {!parAdresse && demande && <Demande demande={demande} programme={programme} />}
+      {!parAdresse && demande && (
+        <Demande
+          demande={demande}
+          programme={programme}
+          radio={tous.some((a) => a.cle === demande.cle && a.adresse)}
+        />
+      )}
       {echec && (
         <p className="simu-voisins-note" role="alert">
           {V.echec}

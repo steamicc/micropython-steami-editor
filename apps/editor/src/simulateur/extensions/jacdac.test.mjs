@@ -558,6 +558,41 @@ test('started again: told that a module is unplugged, when the pupil left it so'
   await b.dit(['B', true]);
 });
 
+test('unplugged before the extension listens: told once it does, unless plugged again since', async () => {
+  // A listens after a wait, B at its button: what comes before is for nobody.
+  const corps = `const [a, b] = ['A', 'B'].map((nom) => jacdac.brancher({ nom, services: ['servo'] }));
+    agir = () => {
+      b.surBranchement((oui) => dire('B', oui));
+      dire('B listens');
+    };
+    await new Promise((r) => setTimeout(r, 60));
+    a.surBranchement(() => dire('replaced'));
+    a.surBranchement((oui) => dire('A', oui));`;
+  const b = await banc(corps, { code: enExtension(corps, 'async') }).pret();
+  const [a, autre] = b.externes.liste.map((m) => m.cle);
+  await pause(20);
+  assert.deepEqual(b.dits(), [], 'plugged: nothing to say');
+  b.externes.brancher(a, false);
+  await b.dit(['A', false]);
+  b.appareil.relancer();
+  await b.pret();
+  await b.dit(['A', false]);
+  b.externes.brancher(a, true);
+  await b.dit(['A', true]);
+  assert.deepEqual(b.dits(), [
+    ['A', false],
+    ['A', true],
+  ]);
+
+  b.externes.brancher(autre, false);
+  b.externes.brancher(autre, true);
+  b.appareil.agir('b', null);
+  await b.dit(['B listens']);
+  b.externes.brancher(autre, false);
+  await b.dit(['B', false]);
+  assert.deepEqual(b.dits().slice(2), [['B listens'], ['B', false]]);
+});
+
 test('started again: plugged if it had unplugged itself, not if the pupil did', async () => {
   const b =
     await banc(`const modules = ['A', 'B', 'C'].map((nom) => jacdac.brancher({ nom, services: ['servo'] }));

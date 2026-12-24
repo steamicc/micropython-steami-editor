@@ -197,6 +197,10 @@ export const TEXTES_SIMULATEUR = {
       voisins: (nom) =>
         `«\u00a0${nom}\u00a0» est un appareil radio\u00a0: il est dans l’onglet Voisins, sous «\u00a0Appareils voisins\u00a0».`,
     },
+    // The same, under « Appareils voisins », for a device with both connections and a program that
+    // uses neither.
+    ailleursOuIci: (nom) =>
+      `«\u00a0${nom}\u00a0» est un appareil radio et un module Jacdac\u00a0: il apparaît ici avec un programme qui utilise la radio, et dans l’onglet Capteurs, sous «\u00a0Modules Jacdac\u00a0», avec un programme qui importe jacdac.`,
     // In the row of a device.
     personnelle: 'Extension personnelle',
     demarrage: 'Démarrage…',

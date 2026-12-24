@@ -312,6 +312,16 @@ test('a device with both connections, without jacdac: a neighbour for a program 
   await expect(rangs(page)).toHaveCount(0);
   await expect(bouton(page, V.ajouter.nom)).toBeFocused();
   await expect(page.getByText(V.aucun, { exact: true })).toBeVisible();
+
+  // Asked for with a program that uses neither, where a neighbour keeps the tab: both ways to it.
+  await ajouter(page, V.ajouter.nom, 'balise.mjs', sansModule('Balise', ['radio']));
+  await remplir(page, "print('rien')\n");
+  await ajouter(page, V.ajouter.nom, 'station.mjs', station);
+  await expect(page.locator('.simu-voisins-note:visible')).toHaveText(E.ailleursOuIci('Station'));
+  await expect(rangs(page)).toHaveCount(1);
+  await remplir(page, RADIO);
+  await expect(page.locator('.simu-voisins-note:visible')).toHaveCount(0);
+  await expect(rangs(page)).toHaveCount(2);
 });
 
 test('asked for in the other menu: added at its own place, and the page says where', async ({

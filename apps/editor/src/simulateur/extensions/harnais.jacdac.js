@@ -458,7 +458,8 @@
         }
         appareilsPris += lue.appareils;
         const module = modules.length + 1;
-        const etat = { services, surBranchement: null };
+        // manque: it was unplugged, and nothing listened.
+        const etat = { services, surBranchement: null, manque: false };
         modules.push(etat);
         dire({
           ...{ action: 'brancher', module, ...lue },
@@ -476,6 +477,9 @@
           // fn(true): plugged again, with its first values; fn(false): unplugged, by the pupil too.
           surBranchement(fn) {
             etat.surBranchement = fonction(fn, 'surBranchement');
+            if (!etat.manque) return;
+            etat.manque = false;
+            queueMicrotask(() => etat.surBranchement(false));
           },
         });
       },
@@ -508,7 +512,9 @@
         for (const [service, numero, lus] of registres) {
           accorder(registreEcrit({ module, service, numero }), lus, rangLu);
         }
-        modules[module - 1].surBranchement?.(oui);
+        const etat = modules[module - 1];
+        etat.manque = !oui && etat.surBranchement === null;
+        etat.surBranchement?.(oui);
       },
     };
     return { api, recevoir: (message) => recevoir[message.type]?.(message) };
