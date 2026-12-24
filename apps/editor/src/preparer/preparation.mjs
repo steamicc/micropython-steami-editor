@@ -42,9 +42,14 @@ import {
 } from '@steamicc/board-connection/micropython-logique';
 import { estSteami } from '@steamicc/board-connection/daplink';
 import { installerDependances } from '@steamicc/board-connection/dependances';
+import { apostrophes, phraseDe } from '../carte/phrases.mjs';
 import { TEXTES } from '../textes/fr.mjs';
 import { configurerRevision } from './revision.mjs';
 import { ETAPES } from './serie.mjs';
+
+// A reason stays in the summary: it names no button.
+const A_REFAIRE = { tache: true };
+const raisonDe = (err) => phraseDe(err?.dit, err?.message, A_REFAIRE);
 
 // The id under which the board shows the errors of this screen.
 export const ID_PREPARER = 'preparer';
@@ -362,14 +367,17 @@ async function preparerUne(numero, deps) {
       const installer = deps.installerFirmware ?? ((id, url) => carte.flasherFirmware(id, url));
       reussi = await installer(ID_PREPARER, epingles.micropython.url);
     } catch (err) {
-      erreur = err?.message ?? null;
+      erreur = raisonDe(err);
     }
     if (!reussi) {
       changer({ installation: false });
       if (!carte.etat.connectee) return perdue('micropython');
       ligne('micropython', { ...vue.lignes.micropython, etat: 'echec' });
       return finir('echec', {
-        raison: erreur ?? carte.etat.erreur ?? TEXTES.raisonMicroPython,
+        raison:
+          erreur ??
+          phraseDe(carte.etat.erreurDite, carte.etat.erreur, A_REFAIRE) ??
+          TEXTES.raisonMicroPython,
         etape: 'micropython',
         versionsApres,
       });
@@ -470,7 +478,7 @@ async function installerPilotes(deps, { numero, ligne, changer, abandonne }) {
   } catch (err) {
     if (!carte.etat.connectee) return { perdue: true };
     ligne('pilotes', { etat: 'echec', version: null });
-    return { echec: TEXTES.raisonPilotes(err?.message ?? TEXTES.raisonInattendue) };
+    return { echec: TEXTES.raisonPilotes(raisonDe(err) ?? TEXTES.raisonInattendue) };
   }
   // A V1c, or a firmware without is_v1ab (it has the drivers).
   if (v1ab !== true) return sansObjet();
@@ -492,7 +500,7 @@ async function installerPilotes(deps, { numero, ligne, changer, abandonne }) {
     changer({ installation: false });
     if (!carte.etat.connectee) return { perdue: true };
     ligne('pilotes', { etat: 'echec', version: null });
-    return { echec: TEXTES.raisonPilotes(err?.message ?? TEXTES.raisonInattendue) };
+    return { echec: TEXTES.raisonPilotes(raisonDe(err) ?? TEXTES.raisonInattendue) };
   }
   changer({ installation: false });
   if (issue === 'arrete') return { perdue: true };
@@ -575,19 +583,6 @@ async function faireBilan(deps, delais, ligne) {
 // untouched. 'transfert': a command failed before the board was known to be gone.
 const PERDUE_AVANT = new Set(['carte-perdue', 'connexion', 'transfert']);
 
-// The texts of the package keep the straight apostrophes of the wiki; the
-// editor shows its own (between two letters only).
-const apostrophes = (texte) =>
-  typeof texte === 'string' ? texte.replace(/(?<=\p{L})'(?=\p{L})/gu, '’') : texte;
-
-// A message of the connection (package, written for the wiki's « Essayer sur
-// la carte ») shown on this screen: with the button of this screen (action),
-// and the apostrophes of the editor.
-export function messageConnexion(texte, action) {
-  if (typeof texte !== 'string') return texte;
-  return apostrophes(texte.replaceAll('« Essayer sur la carte »', `« ${action} »`));
-}
-
 // Runs the radio stack parcours of the package. A DAPLink question cannot
 // come (the DAPLink is the pinned one here): if it does, it is answered
 // « annuler » rather than left waiting. Gives { installee, version,
@@ -639,7 +634,8 @@ async function installerPile(deps, pileLue = () => {}) {
   const raison =
     fin === 'occupe'
       ? TEXTES.raisonPileOccupee
-      : apostrophes(etat.erreur ?? etat.message ?? TEXTES.raisonPile);
+      : // The parcours gives its sentences only, without a code.
+        apostrophes(etat.erreur ?? etat.message ?? TEXTES.raisonPile);
   return { resultat: 'echec', raison, version: null, operateur };
 }
 

@@ -59,10 +59,13 @@ const REINITIALISER =
 const SIGNALER =
   'Signaler le problème sur https://github.com/steamicc/micropython-steami-editor/issues.';
 
-// tache, choisirCarte: see phraseDe() of carte/phrases.mjs.
-const relancer = ({ tache }) => (tache ? 'réessayer' : 'cliquer de nouveau sur « Essayer »');
-const cartePerdue = (_, { tache, choisirCarte }) =>
-  `La carte a été déconnectée : la rebrancher si besoin, puis ${choisirCarte && !tache ? 'choisir « Carte » et ' : ''}${relancer({ tache })}.`;
+// tache, choisirCarte, bouton: see phraseDe() of carte/phrases.mjs.
+const relancer = ({ tache, bouton }) => {
+  if (tache) return 'réessayer';
+  return bouton ? `cliquer sur « ${bouton} »` : 'cliquer de nouveau sur « Essayer »';
+};
+const cartePerdue = (_, { tache, choisirCarte, bouton }) =>
+  `La carte a été déconnectée : la rebrancher si besoin, puis ${choisirCarte && !tache ? 'choisir « Carte » et ' : ''}${relancer({ tache, bouton })}.`;
 
 export const TEXTES = {
   titrePage: 'STeaMi Python : éditeur MicroPython',
@@ -350,8 +353,8 @@ export const TEXTES = {
     'aucun-choix': () => 'Aucune carte choisie.',
     'usb-interdit': () =>
       'Le navigateur interdit l’USB dans cet aperçu : ouvrir la page dans un onglet du navigateur.',
-    'acces-refuse': () =>
-      'Accès à la carte refusé par le système. Sous Linux, il manque sans doute la règle udev de la carte (voir la page « Linux : accès à la carte » ci-dessous). Sinon, un autre onglet ou programme utilise la carte (un autre onglet, un Codespace…) : le fermer, puis réessayer. En attendant, Thonny ou mpremote peuvent lancer le programme.',
+    'acces-refuse': (_, { bouton }) =>
+      `Accès à la carte refusé par le système. Sous Linux, il manque sans doute la règle udev de la carte (voir la page « Linux : accès à la carte » ci-dessous). Sinon, un autre onglet ou programme utilise la carte (un autre onglet, un Codespace…) : le fermer, puis réessayer.${bouton ? '' : ' En attendant, Thonny ou mpremote peuvent lancer le programme.'}`,
     'deja-utilisee': () =>
       'La carte est déjà utilisée par un autre onglet ou un autre programme : le fermer, puis réessayer.',
     'sans-carte': cartePerdue,

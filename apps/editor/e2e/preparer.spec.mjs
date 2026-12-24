@@ -342,9 +342,26 @@ test('the board unplugged during the DAPLink steps: the message names « Reconne
   await bouton(page, 'Commencer la série').click();
   await expect(etapesDaplink(page)).toBeVisible();
   await page.evaluate(() => window.__carte.debrancher());
-  await expect(page.getByText(/La carte a été débranchée/)).toBeVisible();
-  await expect(page.getByText(/Essayer sur la carte/)).toHaveCount(0);
+  await expect(page.getByText(/La carte a été déconnectée/)).toBeVisible();
+  await expect(page.getByText(/« Essayer/)).toHaveCount(0);
   await expect(page.getByText(/cliquer sur « Reconnecter la carte »/)).toBeVisible();
+});
+
+test('access refused by the system: what to do on this screen, and the udev rule', async ({
+  page,
+}) => {
+  await ouvrir(page);
+  await page.evaluate(() => {
+    navigator.usb.requestDevice = async () => {
+      throw new DOMException('Access denied.', 'SecurityError');
+    };
+  });
+  await bouton(page, 'Commencer la série').click();
+  const erreur = page.getByRole('alert');
+  await expect(erreur).toContainText('Accès à la carte refusé par le système.');
+  await expect(erreur).not.toContainText(/\.bin|Arduino|lancer le programme/);
+  await capturer(page, 'acces-refuse');
+  await expect(page.getByRole('link', { name: TEXTES.reglesUdev })).toBeVisible();
 });
 
 test('the summary copied gives the versions before → after (V1c test)', async ({

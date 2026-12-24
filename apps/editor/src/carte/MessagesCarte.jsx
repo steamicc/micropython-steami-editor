@@ -1,10 +1,9 @@
 import { TEXTES } from '../textes/fr.mjs';
 import { BOUCLE_MATERIELLE } from './boucle.mjs';
+import { LienUdev } from './LienUdev.jsx';
 import { phrasesDeLaCarte } from './phrases.mjs';
 import { avertissementFirmware, messagesCarte } from './situation.mjs';
 import { useAvertissementsCarte } from './useCarte.js';
-
-const URL_REGLES_UDEV = 'https://wiki.steami.cc/docs/software/preparer/linux-udev';
 
 // How a message names the button of the left panel.
 const CITE_FICHIERS = `« ${TEXTES.carteLire} »`;
@@ -95,9 +94,7 @@ export function MessagesCarte({ etatCarte, etatSession, choisirCarte, onMontrer,
         )}
         {erreurCarte && etatCarte.raison === 'acces-refuse' && (
           <p className="message-carte">
-            <a href={URL_REGLES_UDEV} target="_blank" rel="noopener noreferrer">
-              {TEXTES.reglesUdev}
-            </a>
+            <LienUdev raison={etatCarte.raison} />
           </p>
         )}
       </div>

@@ -12,23 +12,28 @@ import { TEXTES } from '../textes/fr.mjs';
 import { ID_EDITEUR } from './situation.mjs';
 
 // Our apostrophes, between two letters only: a quoted name keeps its quotes.
-const apostrophes = (texte) => texte?.replace(/(?<=\p{L})'(?=\p{L})/gu, '’') ?? null;
+export const apostrophes = (texte) => texte?.replace(/(?<=\p{L})'(?=\p{L})/gu, '’') ?? null;
 
 // dit: what is said, or null for a sentence that the editor wrote, which stays as it is. texte: the
 //   sentence that came with it, shown when we have none for this code, or for one of its keys (a
 //   newer package).
 // tache: another action than Essayer, which is not the button to use again. choisirCarte:
 //   « Essayer » is for the simulator, chosen by the student after the board was lost (cible.mjs):
-//   « Carte » must be chosen again.
-export function phraseDe(dit, texte, { tache = null, choisirCarte = false } = {}) {
+//   « Carte » must be chosen again. bouton: the button to use again on another screen, where no
+//   program is run.
+export function phraseDe(dit, texte, { tache = null, choisirCarte = false, bouton = null } = {}) {
   if (!dit) return texte ?? null;
   if (!Object.hasOwn(TEXTES.carteDits, dit.code)) return apostrophes(texte);
   try {
-    return TEXTES.carteDits[dit.code](dit.donnees ?? {}, { tache, choisirCarte });
+    return TEXTES.carteDits[dit.code](dit.donnees ?? {}, { tache, choisirCarte, bouton });
   } catch {
     return apostrophes(texte);
   }
 }
+
+// The error of the connection for another screen than the editor, or null. bouton: see phraseDe().
+export const phraseDeConnexion = ({ erreur, erreurDite }, { bouton }) =>
+  phraseDe(erreurDite, erreur, { bouton });
 
 // What is shown of the board: { message, erreur, erreurCarte, progression: { valeur, texte } }.
 // erreurCarte: the error of the connection, when the action has none of its own.

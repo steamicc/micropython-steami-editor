@@ -699,6 +699,7 @@ test('a panel high enough shows the whole header', async ({ page }) => {
   await ouvrirPage(page);
   const montre = trouver(MONTRE);
   await choisir(page, MONTRE);
+  await expect(codeApercu(page)).toBeVisible();
   const zone = apercu(page, montre);
   const groupe = index.groupes.find((g) => g.cle === montre.groupe).nom;
   await expect(zone.getByText(TEXTES.exempleGroupe(groupe))).toBeInViewport({ ratio: 1 });
