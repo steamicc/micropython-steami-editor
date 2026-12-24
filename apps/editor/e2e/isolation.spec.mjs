@@ -5,6 +5,7 @@ import { createServer } from 'node:http';
 import { expect, test } from '@playwright/test';
 import { encoderPartage } from '../src/projet/partage.mjs';
 import { TEXTES } from '../src/textes/fr.mjs';
+import { remplir } from './navigateurs.mjs';
 
 // Asked for, because the configuration blocks the service workers in WebKit.
 test.use({ serviceWorkers: 'allow' });
@@ -25,7 +26,7 @@ function compterChargements(page) {
 // The page is open and stays there: a loop would load it again.
 async function verifierCalme(page, chargements, nombre) {
   await expect(code(page)).toBeVisible();
-  await code(page).fill('print("calme")');
+  await remplir(page, 'print("calme")');
   await page.waitForTimeout(1500);
   await expect(code(page)).toHaveText('print("calme")');
   expect(chargements).toHaveLength(nombre);
