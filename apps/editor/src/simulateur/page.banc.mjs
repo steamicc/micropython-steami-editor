@@ -8,6 +8,7 @@ import { creerCourbes } from '../courbes/donnees.mjs';
 import { FICHIER_PRINCIPAL } from '../projet/projet.mjs';
 import { DOSSIER, verifierDossier } from './banc.mjs';
 import * as LECTURE from './capteursUtilises.mjs';
+import { fermerPieces, modulesDeBanc } from './extensions/piece.banc.mjs';
 import { creerSimulateur } from './simulateur.mjs';
 import { creerVoisinage } from './voisinage.mjs';
 
@@ -15,7 +16,10 @@ export const IMAGE_MS = 16;
 const ATTENTE_MS = 20_000;
 
 const ouvertes = new Set();
-export const quitterTout = () => Promise.all([...ouvertes].map((page) => page.quitter()));
+export async function quitterTout() {
+  await Promise.all([...ouvertes].map((page) => page.quitter()));
+  await fermerPieces();
+}
 
 // A worker of Node, seen as the one of a browser.
 class WorkerDeNavigateur extends EventTarget {
@@ -62,6 +66,19 @@ export function ouvrirPage({ air = null } = {}) {
   const journal = creerJournal({ planifier });
   const { contexte, frequences } = contexteMuet();
   let voisinage = null;
+  let surMessage = () => {};
+  const modules = async () => {
+    const venus = await modulesDeBanc();
+    return {
+      ...venus,
+      ouvrirPiece(depart) {
+        const piece = venus.ouvrirPiece(depart);
+        const ecouter = surMessage;
+        piece.port.addEventListener('message', ({ data }) => ecouter(data));
+        return piece;
+      },
+    };
+  };
   const simulateur = creerSimulateur({
     creerWorker() {
       workers.push(new WorkerDeNavigateur());
@@ -80,6 +97,7 @@ export function ouvrirPage({ air = null } = {}) {
       voisinage = creerVoisinage({
         ...simule,
         ouvrirCanal: () => air && new BroadcastChannel(air),
+        extensions: { modules },
       });
       return voisinage;
     },
@@ -89,6 +107,14 @@ export function ouvrirPage({ air = null } = {}) {
     frequences,
     // The Jacdac modules of the page (modulesExternes.mjs), of a page that has an air.
     externes: voisinage?.externes,
+    // A device of this code (appareils.mjs), once it has started. ecouter(message): of its room.
+    async ajouterAppareil(code, ecouter = () => {}) {
+      surMessage = ecouter;
+      const cle = await voisinage.appareils.ajouter({ id: 'essai', nom: 'Essai', code });
+      const { appareil } = voisinage.appareils.liste.find((a) => a.cle === cle);
+      await appareil.demarree;
+      return appareil;
+    },
     get sortie() {
       return journal.texte.replaceAll('\r', '');
     },

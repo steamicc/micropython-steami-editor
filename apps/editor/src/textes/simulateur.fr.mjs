@@ -197,6 +197,8 @@ export const TEXTES_SIMULATEUR = {
       boucle: 'Extension arrêtée : elle ne répondait plus (une boucle sans fin ?).',
       refus: 'Extension arrêtée : elle a fait une demande refusée.',
       ouverture: 'Extension non démarrée : le navigateur n’a pas pu l’exécuter à part.',
+      chargement:
+        'Extension non démarrée : vérifier la connexion à Internet, puis cliquer sur Relancer.',
     },
     ligne: (numero, message) => `Ligne ${numero} : ${message}`,
     // The panel that an extension describes.
@@ -213,6 +215,7 @@ export const TEXTES_SIMULATEUR = {
     branchementInconnu: (nom, possibles) =>
       `branchement inconnu, « ${nom} » : ${possibles.join(', ')} ${possibles.length > 1 ? 'sont possibles' : 'est possible'}`,
     tropDeSuivis: (max) => `programme.suivreAppel : ${max} fonctions au plus`,
+    jacdacPlein: (max) => `trop de modules Jacdac sur la carte simulée : ${max} au plus`,
     radio: {
       annoncePendantScan: 'La radio écoute : appeler arreterScan() avant annoncer().',
       scanPendantAnnonce: 'La radio annonce : appeler arreterAnnonce() avant scanner().',

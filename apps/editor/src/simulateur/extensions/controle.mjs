@@ -11,6 +11,7 @@ import { TEXTES_SIMULATEUR as TEXTES } from '../../textes/simulateur.fr.mjs';
 
 const T = TEXTES.simulateurExtensions;
 
+// ligne: when it is not that of the whole message.
 export class Refus extends Error {}
 
 // An extension that sends more than this is stopped: at once for RAFALE messages, then
@@ -22,10 +23,10 @@ export const CODE_MAX = 256 * 1024; // bytes
 // The versions of the interface that the harness runs (VERSIONS of harnais.js).
 export const VERSIONS_INTERFACE = Object.freeze([1, 2]);
 // The names of the connections that the editor has (branchements/), those of appareils.mjs.
-export const BRANCHEMENTS_CONNUS = Object.freeze(['radio']);
+export const BRANCHEMENTS_CONNUS = Object.freeze(['radio', 'jacdac']);
 // Those of an extension that does not say them: one of the interface 1.
 export const BRANCHEMENTS_DEFAUT = Object.freeze(['radio']);
-const NOM_MAX = 40;
+export const NOM_MAX = 40;
 const LIBELLE_MAX = 80;
 const TEXTE_MAX = 500;
 const CONTROLES_MAX = 40;
@@ -71,7 +72,7 @@ function texte(valeur, quoi, max = TEXTE_MAX) {
 }
 const texteOuRien = (valeur, quoi, max) => (absent(valeur) ? null : texte(valeur, quoi, max));
 
-function libelle(valeur, quoi, max = LIBELLE_MAX) {
+export function libelle(valeur, quoi, max = LIBELLE_MAX) {
   if (absent(valeur) || (typeof valeur === 'string' && valeur.trim() === '')) {
     throw new Refus(`${quoi} manque`);
   }
@@ -85,14 +86,14 @@ export function nombre(valeur, quoi) {
   return valeur;
 }
 
-function objet(valeur, quoi) {
+export function objet(valeur, quoi) {
   if (typeof valeur !== 'object' || valeur === null || Array.isArray(valeur)) {
     throw new Refus(`${quoi} : un objet est attendu, pas ${montrer(valeur)}`);
   }
   return valeur;
 }
 
-function liste(valeur, quoi, max) {
+export function liste(valeur, quoi, max) {
   if (!Array.isArray(valeur)) throw new Refus(`${quoi} : une liste est attendue`);
   if (valeur.length > max) throw new Refus(`${quoi} : ${valeur.length} éléments, ${max} au plus`);
   return valeur;
@@ -253,6 +254,19 @@ function branchementsDe({ interface: version, branchements }) {
   return [...new Set(Array.from(noms, (nom) => texte(nom, 'branchements', NOM_MAX)))];
 }
 
+// The line of the extension that a message comes from, null when it does not say it.
+export const ligneDe = (data) => entier(data?.ligne);
+
+// fn(), whose Refus gets the line of the part of the message that it reads.
+export function aSaLigne(ligne, fn) {
+  try {
+    return fn();
+  } catch (e) {
+    if (e instanceof Refus) e.ligne = ligne;
+    throw e;
+  }
+}
+
 const MESSAGES = {
   ouverte: () => ({}),
   vivant: () => ({}),
@@ -267,7 +281,17 @@ const MESSAGES = {
     syntaxe: m.syntaxe === true,
   }),
   panneau: (m) => ({ controles: lirePanneau(m.controles) }),
-  changer: (m) => ({ id: texte(m.id, 'id'), champs: objet(m.champs, 'panneau.changer') }),
+  // Those of a turn of the extension, each with its line.
+  changer: (m) => ({
+    // from(): as for the connections, a hole is read too.
+    changements: Array.from(liste(m.changements, 'panneau.changer', CONTROLES_MAX), (c) =>
+      aSaLigne(ligneDe(c), () => ({
+        id: texte(c?.id, 'id'),
+        champs: objet(c.champs, 'panneau.changer'),
+        ligne: ligneDe(c),
+      })),
+    ),
+  }),
   ajouter(m) {
     const { de, texte: contenu, envoye } = objet(m.message, 'panneau.ajouter');
     return {
@@ -285,9 +309,6 @@ const MESSAGES = {
     erreur: texteOuRien(m.erreur, 'la phrase renvoyée par action'),
   }),
 };
-
-// The line of the extension that a message comes from, null when it does not say it.
-export const ligneDe = (data) => entier(data?.ligne);
 
 // A message of the harness (harnais.js), read again: { type, ... }. branchements: those that the
 // device may have, { name: connection }; what one of them is asked for has its name as its type, and

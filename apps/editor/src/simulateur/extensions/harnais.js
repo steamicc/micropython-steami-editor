@@ -9,13 +9,14 @@
 //
 // The radio, and what else ties a device to the board, comes from a connection that the extension
 // asks for (branchements): each one has its part here, self.steamiBranchements[name], in a file of
-// its own (harnais.radio.js) put after this one. It is a function of { demander, dire, depart,
-// outils } that gives { api, recevoir }:
+// its own (harnais.radio.js, harnais.jacdac.js) put after this one. It is a function of { demander,
+// dire, depart, outils, nom } that gives { api, recevoir }:
 // - demander(action, champs): asks its part of the page (branchements/); the promise of the answer,
 //   with the number n of the request;
 // - dire(champs): tells it, without an answer; a failure stops the extension;
 // - depart: what the page gives it at the start;
 // - outils: fonction(fn, name), that refuses what is no function;
+// - nom: that of the extension;
 // - api: what demarrer() receives under its name; recevoir(message): what its part of the page sends.
 (() => {
   // Of the interface: those that it runs (read by scripts/extensions.mjs too).
@@ -49,8 +50,20 @@
     }
     // ligne: where the extension calls, for a message that the page refuses.
     const dire = (type, champs = {}) => {
-      if (!fini) port.postMessage({ type, ligne: ligneDans(new Error().stack), ...champs });
+      const ligne = ligneDans(new Error().stack);
+      envoyerChangements();
+      if (!fini) port.postMessage({ type, ligne, ...champs });
     };
+    // panneau.changer(): those of one turn leave in one message, before any other one. A control
+    // that changes again starts the next message: the page sees each of its values, and an
+    // endless loop of changes is still a flood.
+    const changements = new Map(); // id of a control -> { id, champs, ligne }
+    function envoyerChangements() {
+      if (changements.size === 0) return;
+      const liste = [...changements.values()];
+      changements.clear();
+      if (!fini) port.postMessage({ type: 'changer', ligne: liste[0].ligne, changements: liste });
+    }
     function echouer(e) {
       if (fini || finies.has(e)) return;
       const erreur = e !== null && typeof e === 'object' && 'message' in e ? e : null;
@@ -132,7 +145,15 @@
           connu(id);
           if (champs?.valeur !== undefined) valeurs.set(id, champs.valeur);
           if (listes.has(id)) choisir(id, champs?.liste ?? listes.get(id));
-          dire('changer', { id, champs });
+          if (changements.has(id)) envoyerChangements();
+          // A copy: the extension may write in its object before the message leaves.
+          const change = {
+            id,
+            champs: structuredClone(champs),
+            ligne: ligneDans(new Error().stack),
+          };
+          if (changements.size === 0) queueMicrotask(envoyerChangements);
+          changements.set(id, change);
         },
         lire(id) {
           connu(id);
@@ -154,7 +175,7 @@
     // departs: of the page, { name of a connection: what its part starts with }.
     let equiper;
     const equipe = new Promise((resolve) => (equiper = resolve));
-    function brancher(departs) {
+    function brancher(departs, nomExtension) {
       for (const [nom, depart] of Object.entries(departs)) {
         const branche = steamiBranchements[nom]({
           // Bound: they add nothing to the stacks.
@@ -162,6 +183,7 @@
           dire: dire.bind(null, nom),
           depart,
           outils: { fonction },
+          nom: nomExtension,
         });
         branches.set(nom, branche);
         api[nom] = branche.api;
@@ -224,7 +246,7 @@
       }
       const { interface: version, nom, utile, branchements } = extension;
       dire('pret', { nom, utile, interface: version, branchements });
-      await extension.demarrer(brancher(await equipe));
+      await extension.demarrer(brancher(await equipe, nom));
       dire('demarree');
     } catch (e) {
       echouer(e);

@@ -11,6 +11,10 @@ export const CATALOGUE = Object.freeze(
   typeof __EXTENSIONS__ === 'undefined' ? [] : __EXTENSIONS__.catalogue,
 );
 
+// Those of « Appareils voisins »: a device that only has Jacdac modules is no neighbour.
+export const estVoisin = ({ branchements }) =>
+  branchements.length === 0 || branchements.some((nom) => nom !== 'jacdac');
+
 const commun = (a = [], b = []) => a.some((nom) => b.includes(nom));
 
 const GENRES = ['classes', 'fonctions', 'modules'];

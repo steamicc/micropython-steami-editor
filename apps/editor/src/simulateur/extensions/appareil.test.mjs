@@ -409,6 +409,71 @@ test('every request to the radio keeps the line of the author, the longest ways 
   }
 });
 
+// What the page gets from the room, in order.
+function ecouterPiece(recus) {
+  return (depart) => {
+    const piece = ouvrirPiece(depart);
+    piece.port.addEventListener('message', ({ data }) => recus.push(data));
+    return piece;
+  };
+}
+
+test('the changes of a turn leave in one message, before any other one', async () => {
+  const recus = [];
+  const b = banc(
+    enExtension(`panneau.decrire([...'abc'].map((id) => ({ type: 'ligne', id })).concat({ type: 'journal', id: 'j', nom: 'J' }));
+      const champs = { texte: '1' };
+      panneau.changer('a', champs);
+      champs.texte = '2';
+      panneau.changer('b', champs);
+      panneau.changer('c', { texte: '3' });
+      panneau.ajouter('j', { texte: 'x' });
+      panneau.changer('a', { texte: '4' });
+      panneau.changer('b', { texte: '5' });
+      panneau.changer('a', { texte: '6' });
+      setTimeout(() => { panneau.changer('c', { texte: '7' }); radio.arreterScan(); }, 20);`),
+    { ouvrirPiece: ecouterPiece(recus) },
+  );
+  const suite = () =>
+    recus
+      .slice(recus.findIndex((m) => m.type === 'panneau') + 1)
+      .filter((m) => m.type !== 'demarree')
+      .map(({ type, changements }) =>
+        changements ? changements.map((c) => c.id + c.champs.texte).join() : type,
+      );
+  try {
+    await attendre(() => recus.some((m) => m.type === 'radio'));
+    // Each value of a control is seen: one that changes again is in the next message.
+    assert.deepEqual(suite(), ['a1,b2,c3', 'ajouter', 'a4,b5', 'a6', 'c7', 'radio']);
+    assert.deepEqual(
+      [...'abc'].map((id) => b.controle(id).texte),
+      ['6', '5', '7'],
+    );
+  } finally {
+    b.fermer();
+  }
+});
+
+test('a change refused among others is said with its own line', async () => {
+  assert.deepEqual(
+    await arret(
+      enExtension(`panneau.decrire([{ type: 'ligne', id: 'a' }, { type: 'ligne', id: 'b' }]);
+        panneau.changer('a', { texte: 'A' });
+        panneau.changer('b', { texte: 5 });`),
+    ),
+    {
+      ...{ cause: 'refus', detail: '« b », texte : un texte est attendu, pas 5', ligne: 5 },
+    },
+  );
+  const { cause, detail, ligne } = await arret(
+    enExtension(`panneau.decrire([{ type: 'ligne', id: 'a' }, { type: 'ligne', id: 'b' }]);
+      panneau.changer('a', { texte: 'A' });
+      panneau.changer('b');`),
+  );
+  assert.deepEqual([cause, ligne], ['refus', 5]);
+  assert.match(detail, /panneau.changer : un objet est attendu/);
+});
+
 // A connection that does what its messages say, and its part of the harness, made by the extension.
 const faux = {
   nom: 'faux',

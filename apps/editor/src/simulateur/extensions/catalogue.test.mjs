@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { estUtile, ordonner } from './catalogue.mjs';
+import { estUtile, estVoisin, ordonner } from './catalogue.mjs';
 
 const A = { id: 'a', nom: 'A', utile: { modules: ['xiaomi_ble'] } };
 const B = { id: 'b', nom: 'B', utile: { classes: ['Radio'] } };
@@ -26,4 +26,11 @@ test('the kinds that the program needs come first in the menu, marked', () => {
       ['c', false],
     ],
   );
+});
+
+test('a device that only has Jacdac modules is not a neighbour', () => {
+  const lus = [['radio'], ['jacdac'], ['radio', 'jacdac'], ['jacdac', 'radio'], []].map(
+    (branchements) => estVoisin({ branchements }),
+  );
+  assert.deepEqual(lus, [true, false, true, true, true]);
 });

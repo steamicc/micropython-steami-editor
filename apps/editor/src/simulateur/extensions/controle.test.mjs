@@ -70,6 +70,19 @@ test('the panel: what is refused, said for its author', () => {
   refuse(() => lirePanneau([boucle]), /trop de groupes/);
 });
 
+test('the changes of a turn: each is read again, and says its line', () => {
+  const lire = (changements) => lireMessage({ type: 'changer', changements });
+  const un = { id: 'a', champs: { texte: 'x' }, ligne: 4, autre: 1 };
+  assert.deepEqual(lire([un]).changements, [{ id: 'a', champs: { texte: 'x' }, ligne: 4 }]);
+  refuse(() => lire({ length: 1 }), /une liste/);
+  refuse(() => lire(Array(41).fill(un)), /41 éléments, 40 au plus/);
+  refuse(() => lire([,]), /un texte est attendu/); // eslint-disable-line no-sparse-arrays
+  assert.throws(
+    () => lire([un, { ...un, champs: null, ligne: 7 }]),
+    (e) => e instanceof Refus && e.ligne === 7,
+  );
+});
+
 test('a control changed is checked again, and keeps its kind and what it holds', () => {
   const [groupe, curseur] = lirePanneau([
     { type: 'groupe', id: 'g', nom: 'G', contenu: [{ type: 'ligne', id: 'l' }] },

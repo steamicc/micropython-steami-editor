@@ -7,9 +7,10 @@ import { nomParDefaut } from '../air.mjs';
 import { creerPair } from '../pair.mjs';
 import { IRQ } from '../puces/gatt.mjs';
 import { creerAppareil } from './appareil.mjs';
+import { creerBranchementJacdac as creerJacdac } from './branchements/jacdac.mjs';
 import { creerBranchementRadio } from './branchements/radio.mjs';
 
-const HARNAIS = ['./harnais.js', './harnais.radio.js']
+const HARNAIS = ['./harnais.js', './harnais.radio.js', './harnais.jacdac.js']
   .map((nom) => readFileSync(new URL(nom, import.meta.url), 'utf8'))
   .join('\n');
 
@@ -28,6 +29,12 @@ parentPort.once('message', ({ harnais, port, ...data }) => {
   (0, eval)(harnais);
   self.onmessage({ data, ports: [port] });
 });`;
+
+const chargerTable = async () => {
+  const url = new URL('./servicesJacdac.json', import.meta.url);
+  return JSON.parse(await readFile(url, 'utf8')).services;
+};
+export const creerBranchementJacdac = (options) => creerJacdac({ chargerTable, ...options });
 
 const ouvertes = new Set();
 
@@ -133,5 +140,5 @@ export function poserCarte(services, { canal, adv = Uint8Array.of(2, 0x01, 0x06)
 
 // Those of creerAppareils() (../appareils.mjs), under Node.
 export const modulesDeBanc = async () => ({
-  ...{ creerBranchementRadio, creerAppareil, ouvrirPiece },
+  ...{ creerBranchementRadio, creerBranchementJacdac, creerAppareil, ouvrirPiece },
 });

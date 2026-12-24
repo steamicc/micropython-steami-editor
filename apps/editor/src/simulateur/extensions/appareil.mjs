@@ -4,8 +4,9 @@
 //
 // A connection (branchements/) is { nom, verifier, ouvrir }:
 // - verifier(message): reads again what the extension asks for, or throws a Refus;
-// - ouvrir({ envoyer }) gives { depart, recevoir, arreter, fermer }. envoyer(message): to its part of
-//   the harness, which starts with depart. recevoir(asked): 0 once it is done, or a promise.
+// - ouvrir({ envoyer }) gives { depart, recevoir, demarree, arreter, fermer }. envoyer(message): to
+//   its part of the harness, which starts with depart, or with what this promise gives.
+//   recevoir(asked): 0 once it is done, or a promise. demarree(), optional: demarrer() is over.
 //   arreter(): the extension is stopped, or started again. fermer(): the device is removed.
 // It is opened when the extension says that it asks for it, and kept when it is started again.
 //
@@ -15,7 +16,7 @@
 import { TEXTES_SIMULATEUR as TEXTES } from '../../textes/simulateur.fr.mjs';
 import { argumentDe } from './appels.mjs';
 import { ErreurConnexion } from './connexions.mjs';
-import { Refus, changerControle, creerDebit, ligneDe, lireMessage } from './controle.mjs';
+import { Refus, aSaLigne, changerControle, creerDebit, ligneDe, lireMessage } from './controle.mjs';
 import { refusDe, textesMontres, trouver } from './panneau.mjs';
 
 // It is asked for a sign of life every PING_MS, and stopped after SILENCES of them without an
@@ -105,7 +106,7 @@ export function creerAppareil({
     finirDemarrage();
   }
 
-  // cause: 'erreur', 'boucle', 'refus' or 'ouverture'. detail: for the author.
+  // cause: 'erreur', 'boucle', 'refus', 'ouverture' or 'chargement'. detail: for the author.
   function arreter(cause, detail = null, ligne = null) {
     fermerPiece();
     etat = 'arret';
@@ -137,7 +138,16 @@ export function creerAppareil({
       const sien = (message) => envoyer({ ...message, branchement: nom });
       ouverts.set(nom, branchements[nom].ouvrir({ envoyer: sien }));
     }
-    return Object.fromEntries(noms.map((nom) => [nom, ouverts.get(nom).depart]));
+  }
+
+  // What the extension starts with, once its connections have all of it.
+  function equiper(noms) {
+    Promise.all(noms.map(async (nom) => [nom, await ouverts.get(nom).depart])).then(
+      proteger(essai, (departs) =>
+        envoyer({ type: 'equiper', departs: Object.fromEntries(departs) }),
+      ),
+      proteger(essai, (e) => arreter('chargement', e.message)),
+    );
   }
 
   // What the extension asks of a connection: answered by « fait », with the number of the request.
@@ -192,14 +202,15 @@ export function creerAppareil({
     pret({ nom, utile, branchements: noms }) {
       // Once: the page writes it in its base.
       if (etat !== 'demarrage') throw new Refus(T.messageInattendu);
-      const departs = brancher(noms);
+      brancher(noms);
       etat = 'marche';
-      envoyer({ type: 'equiper', departs });
+      equiper(noms);
       surPret({ nom, utile, branchements: noms });
       redessiner();
     },
     demarree() {
       if (etat !== 'marche') throw new Refus(T.messageInattendu);
+      ouverts.forEach((ouvert) => ouvert.demarree?.());
       finirDemarrage();
     },
     async erreur({ message, syntaxe }, ligne) {
@@ -217,9 +228,13 @@ export function creerAppareil({
       messages = new Map();
       redessiner();
     },
-    changer({ id, champs }) {
-      controle(id);
-      controles = remplacer(controles, id, (c) => changerControle(c, champs));
+    changer({ changements }) {
+      for (const { id, champs, ligne } of changements) {
+        aSaLigne(ligne, () => {
+          controle(id);
+          controles = remplacer(controles, id, (c) => changerControle(c, champs));
+        });
+      }
       redessiner();
     },
     ajouter({ id, message }) {
@@ -286,7 +301,7 @@ export function creerAppareil({
       } catch (e) {
         // Anything else is an error of the editor, that these messages brought: stopped too.
         if (!(e instanceof Refus)) console.error(e);
-        arreter('refus', e.message, ligneDe(data));
+        arreter('refus', e.message, e.ligne ?? ligneDe(data));
       }
     });
     minuterie = setTimeout(

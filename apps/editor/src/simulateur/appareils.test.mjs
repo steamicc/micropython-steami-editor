@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { creerAppareils, nomsDesAppareils } from './appareils.mjs';
+import { creerBranchementJacdac } from './extensions/branchements/jacdac.mjs';
 import { creerBranchementRadio } from './extensions/branchements/radio.mjs';
 import { BRANCHEMENTS_CONNUS } from './extensions/controle.mjs';
 
@@ -22,7 +23,7 @@ function banc(options = {}) {
     carte: CARTE,
     ouvrirCanal: () => new BroadcastChannel(nom),
     surChangement: () => (changements += 1),
-    modules: async () => ({ creerBranchementRadio, creerAppareil }),
+    modules: async () => ({ creerBranchementRadio, creerBranchementJacdac, creerAppareil }),
     ...options,
   });
   const ajouter = (id, surPret) =>

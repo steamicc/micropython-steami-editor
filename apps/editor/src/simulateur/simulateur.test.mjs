@@ -4,6 +4,7 @@ import test from 'node:test';
 import { creerJournal } from '../carte/journal.mjs';
 import * as LECTURE from './capteursUtilises.mjs';
 import { creerCourbes } from '../courbes/donnees.mjs';
+import { creerBranchementJacdac } from './extensions/branchements/jacdac.mjs';
 import { creerBranchementRadio } from './extensions/branchements/radio.mjs';
 import { TEXTES } from '../textes/fr.mjs';
 import { LIMITE_NON_AFFICHE, coteMoteur, horlogeCommune } from './memoire.mjs';
@@ -1042,7 +1043,7 @@ for (const [quoi, options] of Object.entries(SEULES)) {
 test('a device added is a neighbour of the board, and of the other tabs', async () => {
   const ouvrirCanal = canaux();
   const modules = async () => ({
-    creerBranchementRadio,
+    ...{ creerBranchementRadio, creerBranchementJacdac },
     // It asks for its radio at once.
     creerAppareil({ branchements, surPret }) {
       const { depart, fermer } = branchements.radio.ouvrir({ envoyer() {} });

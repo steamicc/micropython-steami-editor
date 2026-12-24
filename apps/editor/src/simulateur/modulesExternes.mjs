@@ -15,11 +15,17 @@
 //   { genre: 'registre' | 'evenement', cle, service, code, octets }
 import { IDENTIFICATION_MS, PLACES_EXTERNES, appareilExterne } from './puces/jacdac.mjs';
 
-const SERVICES_MAX = 8;
-const REGISTRES_MAX = 40;
-const OCTETS_MAX = 236; // the payload of a frame
+// Of a module, of a service, and in bytes the payload of a frame.
+export const LIMITES = Object.freeze({
+  ...{ appareils: PLACES_EXTERNES, services: 8, registres: 40, octets: 236, numero: 0xfff },
+});
 const EVENEMENTS_MAX = 64;
-const NUMERO_MAX = 0xfff;
+const {
+  services: SERVICES_MAX,
+  registres: REGISTRES_MAX,
+  octets: OCTETS_MAX,
+  numero: NUMERO_MAX,
+} = LIMITES;
 
 const refuser = (raison) => {
   throw new Error(`jacdac: ${raison}`);
