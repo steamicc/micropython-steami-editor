@@ -17,6 +17,8 @@ export { crc16, trame } from './ligneJacdac.mjs';
 const LECTURE = 0x101;
 
 const MAINTIEN_MS = 500;
+// A module blinks so long after identify(), one of the page too.
+export const IDENTIFICATION_MS = 2000;
 
 const BAS = 0x01;
 const HAUT = 0x02;

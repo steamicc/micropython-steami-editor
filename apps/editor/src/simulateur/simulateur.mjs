@@ -375,6 +375,8 @@ export function creerSimulateur({
   // What an engine asked to stop still says.
   function recevoirArret(message) {
     relayerModules(message, externes);
+    // The rest of a batch of these modules, larger than its queue.
+    if (message.type === 'place') memoire.deposerTout();
     if (message.type === 'sortie') memoire.accuser(message.texte);
     if (message.type !== 'fin') return;
     clearTimeout(moteur.limite);

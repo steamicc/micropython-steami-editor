@@ -20,6 +20,7 @@ const module = (plus = {}) => ({
       registres: [
         [2, [90], true],
         [3, [7], false],
+        [1, [0], true],
       ],
     },
   ],
@@ -125,6 +126,52 @@ test('every command is told, a write to a const register is not', () => {
     ...[0, 1, 2, 3, 4].map((i) => ['commande', 0x80, [i], true]),
     ['identifier', 0x81, [], true],
   ]);
+});
+
+test('the last write of each register is told in the order of the writes', () => {
+  const b = banc();
+  b.envoyer(SET | 2, [10]);
+  b.envoyer(SET | 2, [20]);
+  b.envoyer(SET | 1, [1]);
+  assert.deepEqual(b.dits(), [['registre', 2, [10], true]]);
+  assert.equal(b.externes.echeance(), 16);
+  b.aller(16);
+  b.externes.suivre();
+  assert.deepEqual(b.dits(), [
+    ['registre', 2, [20], true],
+    ['registre', 1, [1], true],
+  ]);
+  assert.equal(b.externes.echeance(), Infinity);
+  // The first one written again comes after the second one.
+  b.envoyer(SET | 2, [30]);
+  b.envoyer(SET | 1, [0]);
+  b.envoyer(SET | 2, [40]);
+  b.externes.rendre();
+  assert.deepEqual(b.dits(), [
+    ['registre', 1, [0], true],
+    ['registre', 2, [40], true],
+  ]);
+});
+
+test('a command comes after what the program wrote before it, of its module only', () => {
+  const b = banc([
+    module(),
+    module({ cle: 'ext:2', appareils: [{ id: ID2, premiereAnnonce: 400 }] }),
+  ]);
+  b.envoyer(SET | 2, [5], { id: ID2 });
+  b.envoyer(SET | 2, [6], { id: ID2 });
+  b.dits();
+  b.envoyer(SET | 2, [10]);
+  b.envoyer(SET | 2, [20]);
+  b.envoyer(0x80, [1]);
+  assert.deepEqual(b.dits(), [
+    ['registre', 2, [10], true],
+    ['registre', 2, [20], true],
+    ['commande', 0x80, [1], true],
+  ]);
+  b.aller(16);
+  b.externes.suivre();
+  assert.deepEqual(b.dits(), [['registre', 2, [6], true]]);
 });
 
 test('a batch is said to be read, then its changes are told as those of the page', () => {

@@ -20,7 +20,7 @@ import { creerBus } from './puces/bus.mjs';
 import { creerDaplink } from './puces/daplink.mjs';
 import { creerExternes } from './puces/externes.mjs';
 import { creerIsm330dl } from './puces/ism330dl.mjs';
-import { creerLigneJacdac } from './puces/jacdac.mjs';
+import { IDENTIFICATION_MS, creerLigneJacdac } from './puces/jacdac.mjs';
 import { creerLis2mdl } from './puces/lis2mdl.mjs';
 import { creerMcp23009e } from './puces/mcp23009e.mjs';
 import { creerMicro } from './puces/micro.mjs';
@@ -72,8 +72,6 @@ const DESCENDANT = 2;
 const NIVEAUX_FIGES_MS = 50;
 // A callback looks at the buttons this often while it waits.
 const PAS_RAPPEL_MS = 10;
-// A Jacdac module blinks so long after identify().
-const IDENTIFICATION_MS = 2000;
 
 // Late timers are caught up one call at a time, but for this long only: a callback
 // slower than its period leaves time to the program, as the full queue of the board does.

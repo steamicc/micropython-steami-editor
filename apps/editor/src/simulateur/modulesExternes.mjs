@@ -13,15 +13,13 @@
 //                               module: see etat()
 //   { genre: 'retirer', cle }   taken away or unplugged
 //   { genre: 'registre' | 'evenement', cle, service, code, octets }
-import { PLACES_EXTERNES, appareilExterne } from './puces/jacdac.mjs';
+import { IDENTIFICATION_MS, PLACES_EXTERNES, appareilExterne } from './puces/jacdac.mjs';
 
 const SERVICES_MAX = 8;
 const REGISTRES_MAX = 40;
 const OCTETS_MAX = 236; // the payload of a frame
 const EVENEMENTS_MAX = 64;
 const NUMERO_MAX = 0xfff;
-// As a module of kit A (carte.mjs).
-const IDENTIFICATION_MS = 2000;
 
 const refuser = (raison) => {
   throw new Error(`jacdac: ${raison}`);
@@ -153,6 +151,19 @@ export function creerModulesExternes({ memoire, surChangement = () => {} }) {
     if (!m.depart[service]) refuser(`no service ${service} in this module`);
   };
 
+  // The last bytes asked for a register in liste, a batch: undefined when it says nothing of it,
+  // null when the module starts again without this register.
+  function demandee(liste, { cle, service, code }) {
+    const derniere = liste.findLast(
+      (d) =>
+        (d.genre === 'poser' && d.module.cle === cle) ||
+        (d.genre === 'registre' && d.cle === cle && d.service === service && d.code === code),
+    );
+    if (derniere?.genre !== 'poser') return derniere?.octets;
+    const registres = derniere.module.services[service]?.registres ?? [];
+    return registres.find(([numero]) => numero === code)?.[1] ?? null;
+  }
+
   // What the engine says of a module (courrier.mjs). A module being plugged again or relaunched
   // is still the former one there: what it says is lost with it.
   function entendre({ cle, service, genre, code, octets, duProgramme }) {
@@ -161,7 +172,7 @@ export function creerModulesExternes({ memoire, surChangement = () => {} }) {
     if (genre === 'registre') {
       const registre = registreDe(cle, service, code);
       if (registre) registre.octets = octets;
-      if (duProgramme) m.surEcriture?.(service, code, octets);
+      if (duProgramme) m.surEcriture?.(service, code, Uint8Array.from(octets));
     } else if (genre === 'commande') m.surCommande?.(service, code, octets);
     else if (genre === 'identifier') {
       clearTimeout(m.minuterie);
@@ -170,6 +181,7 @@ export function creerModulesExternes({ memoire, surChangement = () => {} }) {
         publier();
       }, IDENTIFICATION_MS);
       m.minuterie.unref?.(); // Node, for the tests: it does not wait for it
+      if (m.identifie) return;
       m.identifie = true;
       publier();
     }
@@ -234,7 +246,7 @@ export function creerModulesExternes({ memoire, surChangement = () => {} }) {
       m.rebranche = false;
       poser(m);
     },
-    // Of a module taken away meanwhile, these three do nothing.
+    // Of a module taken away meanwhile, changer(), evenement() and brancher() do nothing.
     changer(cle, service, code, octets) {
       const m = modules.get(cle);
       if (!m) return;
@@ -245,6 +257,17 @@ export function creerModulesExternes({ memoire, surChangement = () => {} }) {
       verifierOctets(octets);
       const demande = { genre: 'registre', cle, service, code, octets: Uint8Array.from(octets) };
       demander(`registre ${cle} ${service} ${code}`, demande);
+    },
+    // What the program will read there: the value on its way to the engine, if there is one, which
+    // comes after what the program wrote meanwhile. A Uint8Array of its own, null without such a
+    // register or module.
+    lire(cle, service, code) {
+      if (!modules.has(cle)) return null;
+      const registre = { cle, service, code };
+      let octets = demandee([...attente.values()], registre);
+      if (octets === undefined) octets = demandee(enVol ?? [], registre);
+      if (octets === undefined) octets = registreDe(cle, service, code)?.octets;
+      return octets ? Uint8Array.from(octets) : null;
     },
     evenement(cle, service, code, octets) {
       const m = modules.get(cle);

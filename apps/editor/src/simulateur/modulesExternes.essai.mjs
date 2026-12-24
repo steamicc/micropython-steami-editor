@@ -46,7 +46,8 @@ test('a program reads what the page changes while it sleeps', async () => {
   const page = ouvrir();
   const cle = page.poser();
   page.lancer(`${CLASSE}print('debut', servo.angle())
-sleep_ms(400)
+while servo.angle() != 50:
+    sleep_ms(20)
 print('fin', servo.angle())
 `);
   await page.attendreSortie('debut 90\n');

@@ -1224,6 +1224,31 @@ test('after a stop, the modules of the page still hear the program', () => {
   assert.equal(b.angle(), 7, 'nothing runs any more');
 });
 
+test('a batch larger than the queue goes through during a stop, before the last writes', () => {
+  const b = bancModules();
+  const { moteur } = b.demarrer();
+  const worker = b.worker;
+  const cle = b.poser();
+  moteur.lotsModules();
+  worker.envoyer('place', { quoi: 'modules' });
+  b.simulateur.arreter();
+  const gros = Array.from({ length: 40 }, (_, i) => [i + 1, new Array(236).fill(200), true]);
+  b.externes.reposer(cle, [{ classe: 7, registres: gros }]);
+  let lots = [];
+  for (let i = 0; i < 20 && lots.length === 0; i++) {
+    lots = moteur.lotsModules();
+    if (moteur.placeAttendue()) worker.envoyer('place');
+  }
+  assert.equal(lots.length, 1);
+  worker.envoyer('place', { quoi: 'modules' });
+  worker.envoyer('jacdac', {
+    ...{ cle, service: 0, genre: 'registre', code: 2 },
+    ...{ octets: Uint8Array.of(0), duProgramme: true },
+  });
+  worker.envoyer('fin', { raison: 'erreur' });
+  assert.deepEqual([...b.externes.lire(cle, 0, 2)], [0]);
+});
+
 test('an engine ended because it goes on, or broken: the last state stays', (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const b = bancModules();

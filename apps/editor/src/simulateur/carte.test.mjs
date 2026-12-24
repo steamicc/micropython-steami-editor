@@ -202,8 +202,8 @@ test('what a program writes in a module of the page is told while it goes on sle
   carte.suivant();
   ecrire(1);
   ecrire(2);
-  assert.deepEqual(dits, [1]);
-  assert.ok(dureeDeDormir(carte) < 500);
-  carte.dormir(carte.reel() + 1, () => {});
+  // Both, before the end of the sleep: it wakes up for the second one.
+  const fin = carte.reel() + 3000;
+  while (dits.length < 2 && carte.dormir(fin, () => {}));
   assert.deepEqual(dits, [1, 2]);
 });

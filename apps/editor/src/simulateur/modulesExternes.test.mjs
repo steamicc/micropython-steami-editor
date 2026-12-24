@@ -268,6 +268,55 @@ test('surEcriture is called for the program, not for its own changes', () => {
   assert.equal(b.appels.length, 2);
 });
 
+test('lire: what the program will read, asked for or not yet', () => {
+  const b = banc();
+  const cle = b.poser();
+  const lu = () => b.externes.lire(cle, 0, ANGLE)?.[2] ?? null;
+  assert.deepEqual(b.externes.lire(cle, 0, ANGLE), Uint8Array.of(0, 0, 90, 0));
+  assert.equal(b.externes.lire(cle, 0, 0x55), null);
+  assert.equal(b.externes.lire(cle, 2, ANGLE), null);
+  assert.equal(b.externes.lire('ext:99', 0, ANGLE), null);
+  b.externes.enMarche(true);
+  // The program writes 50 while 7 is on its way: 7 comes last.
+  b.externes.changer(cle, 0, ANGLE, [0, 0, 7, 0]);
+  b.dire(cle, ANGLE, [0, 0, 50, 0]);
+  assert.deepEqual(b.appels, [['ecriture', 0, ANGLE, Uint8Array.of(0, 0, 50, 0)]]);
+  assert.equal(lu(), 7);
+  b.externes.changer(cle, 0, ANGLE, [0, 0, 8, 0]);
+  assert.equal(lu(), 8, 'the one that waits, over the one on its way');
+  b.lire();
+  b.lire();
+  assert.equal(lu(), 8);
+  b.dire(cle, ANGLE, [0, 0, 60, 0]);
+  assert.equal(lu(), 60);
+  // Plugged again: its first values, before the engine knows it.
+  b.externes.brancher(cle, false);
+  b.externes.brancher(cle, true);
+  assert.equal(lu(), 90);
+  b.externes.changer(cle, 0, ANGLE, [0, 0, 9, 0]);
+  assert.equal(lu(), 9);
+  b.externes.reposer(cle, [{ classe: SERVO, registres: [[ACTIF, [1], true]] }]);
+  assert.equal(lu(), null);
+});
+
+test('the bytes that it gives are those of who gets them', () => {
+  const b = banc();
+  const recus = [];
+  const services = [servo()];
+  const cle = b.externes.poser(
+    { nom: 'Servo', services },
+    { surEcriture: (_, numero, octets) => recus.push(octets) },
+  );
+  b.externes.enMarche(true);
+  b.dire(cle, ANGLE, [0, 0, 8, 0]);
+  recus[0].fill(1);
+  b.externes.lire(cle, 0, ANGLE).fill(2);
+  b.externes.changer(cle, 0, ACTIF, [1]);
+  b.externes.lire(cle, 0, ACTIF).fill(3);
+  assert.deepEqual([...b.externes.lire(cle, 0, ANGLE)], [0, 0, 8, 0]);
+  assert.deepEqual([...b.externes.lire(cle, 0, ACTIF)], [1]);
+});
+
 test('unplugged, it stays so for the next program; plugged again, it has its first values, and says so', () => {
   const b = banc();
   const cle = b.poser();
@@ -347,8 +396,11 @@ test('the list: the same while nothing changes; it blinks for two seconds', (t) 
   b.externes.enMarche(true);
   b.dire(cle, 0x81, [], true, { genre: 'identifier' });
   assert.equal(b.externes.liste[0].identifie, true);
+  const clignote = b.externes.liste;
   t.mock.timers.tick(1500);
   b.dire(cle, 0x81, [], true, { genre: 'identifier' });
+  assert.equal(b.externes.liste, clignote, 'asked for in a loop, it is told once');
+  assert.equal(b.changements.length, 2);
   t.mock.timers.tick(1500);
   assert.equal(b.externes.liste[0].identifie, true);
   t.mock.timers.tick(500);
