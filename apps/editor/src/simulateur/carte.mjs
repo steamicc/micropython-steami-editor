@@ -11,6 +11,7 @@ import {
   bordDe,
   brocheMcu,
 } from './broches.mjs';
+import { SANS_PAGE } from './courrier.mjs';
 import { creerBme280 } from './puces/bme280.mjs';
 import { creerBle } from './puces/ble.mjs';
 import { creerBq27441 } from './puces/bq27441.mjs';
@@ -88,20 +89,14 @@ const ECART_RADIO_MS = 5;
 
 // stockage: the tampon of creerStockage(), kept from one program to the next; a new one by
 // default. jacdac: the Jacdac modules plugged for the program (modulesJacdac.mjs).
-// annoncer(etat): what the radio of the board advertises from now on, for the other boards
-// (air.mjs), depuis in the time of the page. transmettre(adresse, message): a message of a
-// connection for the board adresse (liaison.mjs). reclamer(): the queue of those that come has
-// room again (placeAttendue() of memoire.mjs). sonner(): the page has notes of the buzzer to
-// read (lireNotes() of memoire.mjs); sonMuet(): a note that it does not play, being muted.
+// courrier: the messages to the page (courrier.mjs); the times of an annonce are those of the page.
+// sonMuet(): a note that the page does not play, being muted.
 export function creerCarte({
   memoire,
   horloge,
   stockage = creerStockage().tampon,
   jacdac = [],
-  annoncer = () => {},
-  transmettre = () => {},
-  reclamer = () => {},
-  sonner = () => {},
+  courrier = SANS_PAGE,
   sonMuet = () => {},
 }) {
   const origine = horloge();
@@ -267,8 +262,8 @@ export function creerCarte({
   // The air, as the page writes it: the other boards, in the time of this board.
   const ble = creerBle({
     maintenant: reel,
-    publier: (etat) => annoncer({ ...etat, depuis: origine + etat.depuis }),
-    transmettre,
+    publier: (etat) => courrier.annonce({ ...etat, depuis: origine + etat.depuis }),
+    transmettre: courrier.lien,
   });
   let irqRadio = false; // the program has a handler
   function suivreAir() {
@@ -276,7 +271,7 @@ export function creerCarte({
       ble.entendre(adresse, distance, etat && { ...etat, depuis: etat.depuis - origine });
     }
     for (const { adresse, message } of memoire.messages()) ble.recevoir(adresse, message);
-    if (memoire.placeAttendue()) reclamer();
+    if (memoire.placeAttendue()) courrier.place();
   }
   // The first event of the radio up to t, null without one; lost without a handler.
   function evenementRadio(t) {
@@ -354,7 +349,7 @@ export function creerCarte({
     dernier.fin = Math.min(dernier.fin, debut);
     sons.push({ debut, fin, hz });
     if (sons.length > SONS_GARDES) sons.shift();
-    if (memoire.noter(origine + debut, hz, origine + fin)) sonner();
+    if (memoire.noter(origine + debut, hz, origine + fin)) courrier.son();
     if (audible(hz) && !memoire.ecoute()) sonMuet();
   }
   const consommation = creerConsommation({

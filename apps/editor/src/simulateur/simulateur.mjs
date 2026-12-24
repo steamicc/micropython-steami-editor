@@ -8,6 +8,7 @@ import { creerAir, hexDe } from './air.mjs';
 import { creerAnalyseur } from './analyseur.mjs';
 import { creerAppareils } from './appareils.mjs';
 import { creerCommandes } from './commandes.mjs';
+import { relayer } from './courrier.mjs';
 import { creerExtensions } from './extensions/extensions.mjs';
 import { HAUTEUR, LARGEUR, creerMemoire, horlogeCommune } from './memoire.mjs';
 import { creerSon } from './son.mjs';
@@ -390,16 +391,8 @@ export function creerSimulateur({
       recevoirArret(message);
       return;
     }
+    relayer(message, { memoire, air });
     switch (message.type) {
-      case 'annonce':
-        air?.publier(message.etat);
-        break;
-      case 'lien':
-        air?.transmettre(message.a, message.message);
-        break;
-      case 'place':
-        memoire.deposerTout();
-        break;
       case 'sortie':
         recus.push(message.texte);
         demanderImage();
