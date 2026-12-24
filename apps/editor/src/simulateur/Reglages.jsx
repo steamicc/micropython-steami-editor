@@ -263,10 +263,13 @@ function ModuleJacdac({ module, simulateur, appuis, tenus, regarder }) {
   );
 }
 
+// identify() lasts longer than a short program.
+const unClignote = ({ modules }) => modules.some(({ identifie }) => identifie);
+
 // The Jacdac modules that the program names, plugged when it starts: each can be unplugged,
 // and set as the real one.
 function ModulesJacdac({ simulateur }) {
-  const [{ modules }, regarder] = useSuivi(simulateur, 'jacdac');
+  const [{ modules }, regarder] = useSuivi(simulateur, 'jacdac', unClignote);
   const { appuis, tenus } = useAppuis(simulateur.appuyerJacdac, simulateur.relacherJacdac);
   if (modules.length === 0) return null;
   return (
