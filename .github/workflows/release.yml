@@ -26,8 +26,9 @@ name: Release
 # Before the release, the job demo builds the archive of the demo for the wiki
 # and tries it in Chromium, Firefox and WebKit. semantic-release attaches it to
 # the editor release as steami-demo-X.Y.Z.zip. Neither the release nor the
-# deployment depends on it: when the job fails, the release goes out without the
-# file, with a warning, and the wiki keeps the previous one.
+# deployment depends on it: when the job fails, or when GitHub refuses the file
+# (publier-release-editeur.sh), the release goes out without the file, with a
+# warning, and the wiki keeps the previous one.
 
 on:
   push:
@@ -183,8 +184,15 @@ jobs:
               exit 1
             fi
             echo "::group::semantic-release in $dir"
-            (cd "$dir" && npx semantic-release)
+            code=0
+            (cd "$dir" && npx semantic-release) || code=$?
             echo "::endgroup::"
+            # A draft, when GitHub refused the archive of the demo: published without it.
+            if [ "$dir" = apps/editor ]; then
+              bash .github/scripts/publier-release-editeur.sh "$code"
+            elif [ "$code" != 0 ]; then
+              exit "$code"
+            fi
           done
 
       # semantic-release tags the released commit: no board-connection tag on
@@ -264,7 +272,7 @@ jobs:
           if gh release view "$TAG" -R "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' | grep -qxF "$fichier"; then
             echo "$TAG has $fichier."
           else
-            echo "::warning title=No demo for the wiki::$TAG was released without $fichier: see the job « Archive of the demo ». The wiki keeps the previous one."
+            echo "::warning title=No demo for the wiki::$TAG was released without $fichier: see the job « Archive of the demo », then the step « Run semantic-release ». The wiki keeps the previous one."
           fi
 
   # Separate job so that only it gets actions: write. One deployment per run,

@@ -129,9 +129,10 @@ npm run build -w apps/editor    # production build in apps/editor/dist
 
   `DEMO_ARCHIVE=<zip>` tries another one, that of a release for example. `release.yml` attaches the
   archive to each `editor-vX.Y.Z` release as `steami-demo-X.Y.Z.zip`, once tried in the three
-  browsers. If it fails, the editor is released and deployed without it, and the run has a warning.
-  One case stops both: GitHub refuses the file four times during the release. The tag is there and
-  the release stays a draft: publish it by hand, then run the failed job again, which deploys.
+  browsers. If it fails, or if GitHub refuses the file, the editor is released and deployed without
+  it, and the run has a warning. When GitHub refuses the file, semantic-release leaves a draft:
+  `.github/scripts/publier-release-editeur.sh` publishes it. If GitHub refuses that too, run the
+  failed job again once it answers: it publishes the draft, then deploys.
 
 - **Extensions of the simulator**: the devices of « Appareils voisins » come from a pinned release of
   [`steami-simulator-extensions`](https://github.com/steamicc/steami-simulator-extensions), named in
