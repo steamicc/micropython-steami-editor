@@ -4,7 +4,6 @@
 import { FICHIER_PRINCIPAL } from '../projet/projet.mjs';
 import { familleDe, nomNonSimule } from '../simulateur/nonSimules.mjs';
 import { TEXTES } from '../textes/fr.mjs';
-import { aideDe, messageDe } from '../verification/message.mjs';
 import { analyserTraceback } from './traceback.mjs';
 
 const T = TEXTES.erreurs;
@@ -182,20 +181,4 @@ export function erreurExpliquee({ traceback, traceConsole, lancement, simulee = 
   if (!conseil) return null;
   const nom = Object.hasOwn(NOMS, type) ? NOMS[type](message) : undefined;
   return { titre, conseil, type, ...(nom && { nom }), lien };
-}
-
-// What to write instead of the unknown name that the error gives, which is in the title: in place
-// of the general advice. inconnu: see deLErreur() of nomsInconnus.mjs, or null.
-export const preciserNom = (explication, inconnu) =>
-  inconnu ? { ...explication, conseil: aideDe(inconnu) } : explication;
-
-// The cause that the checker found in the text, in place of the general advice, when it
-// is the same mistake: the line of MicroPython is the one of the error. With cause
-// « autre » the list of things to check says more, so it stays.
-export function preciser(explication, faute) {
-  const { type, lien } = explication;
-  if (!faute || faute.cause === 'autre' || !lien) return explication;
-  if (type !== 'SyntaxError' && type !== 'IndentationError') return explication;
-  if (faute.ligneMoteur !== lien.ligne) return explication;
-  return { ...explication, conseil: messageDe(faute), lien: { ...lien, ligne: faute.ligne } };
 }

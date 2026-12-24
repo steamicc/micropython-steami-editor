@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { erreurExpliquee, expliquer, preciser, preciserNom } from './explications.mjs';
+import { erreurExpliquee, expliquer } from './explications.mjs';
 
 // The messages are those of MicroPython (MP_ERROR_TEXT in py/), as the stm32 port
 // gives them: MICROPY_ERROR_REPORTING_NORMAL (py/mpconfig.h).
@@ -263,71 +263,12 @@ test('a function that is not simulated asks for the board, not for a correction'
   assert.deepEqual(lire(zero), lire(zero, false));
 });
 
-// The cause found by the checker replaces the general advice, for the same line.
-const FAUTE = { cause: 'ouvert', detail: '(', de: 0, a: 1, ligne: 2, ligneMoteur: 3 };
-const EXPLICATION = {
-  titre: 'T',
-  conseil: 'C',
-  type: 'SyntaxError',
-  lien: { projet: 'p1', fichier: 'main.py', ligne: 3 },
-};
-
-test('preciser: the cause and its line replace the advice and the line', () => {
-  assert.deepEqual(preciser(EXPLICATION, FAUTE), {
-    ...EXPLICATION,
-    conseil: 'Cette parenthèse n’est jamais fermée.',
-    lien: { projet: 'p1', fichier: 'main.py', ligne: 2 },
-  });
-  const decalage = { ...EXPLICATION, type: 'IndentationError' };
-  assert.equal(preciser(decalage, FAUTE).conseil, 'Cette parenthèse n’est jamais fermée.');
-});
-
-test('preciser: not for another line of MicroPython, another type, no link, no mistake', () => {
-  const pas = (explication, faute) => assert.equal(preciser(explication, faute), explication);
-  pas(EXPLICATION, { ...FAUTE, ligneMoteur: 4 });
-  pas({ ...EXPLICATION, type: 'NameError' }, FAUTE);
-  pas({ ...EXPLICATION, lien: null }, FAUTE);
-  pas(EXPLICATION, null);
-  // No cause sure: the list of things to check says more.
-  pas(EXPLICATION, { ...FAUTE, cause: 'autre', detail: null });
-});
-
 test('erreurExpliquee gives the type', () => {
   const r = erreurExpliquee({
     traceback: TRACE('"<stdin>", line 3, in <module>', 'SyntaxError: invalid syntax'),
     lancement: essai,
   });
   assert.equal(r.type, 'SyntaxError');
-});
-
-test('preciserNom: what to write instead of an unknown name', () => {
-  const generale = erreurExpliquee({
-    traceback: TRACE('"<stdin>", line 3, in <module>', "NameError: name 'sleep' isn't defined"),
-    lancement: essai,
-  });
-  assert.equal(generale.nom, 'sleep');
-  for (const [aide, proposition, conseil] of [
-    ['import', 'from time import sleep', 'Il manque peut-être un import : from time import sleep'],
-    ['absent', 'OSError', 'Ce nom n’existe pas dans MicroPython. Utiliser OSError à la place.'],
-    ['proche', 'sleep_ms', 'Peut-être sleep_ms ?'],
-    ['membre', 'on', 'Peut-être on ?'],
-    ['importe', 'Led', 'Peut-être Led ?'],
-  ])
-    assert.deepEqual(preciserNom(generale, { nom: 'sleep', ligne: 3, aide, proposition }), {
-      ...generale,
-      conseil,
-    });
-  const conseilDe = (reste) => preciserNom(generale, { nom: 'x', ligne: 3, ...reste }).conseil;
-  assert.equal(
-    conseilDe({ aide: 'ordinateur', objet: 'time', avant: 't.', proposition: 'chronoMs' }),
-    'Ce nom n’existe pas dans MicroPython. Utiliser t.ticks_ms() à la place : le temps est en millisecondes, pas en secondes. Pour une durée : t.ticks_diff(fin, debut).',
-  );
-  assert.equal(
-    conseilDe({ aide: 'autreCarte', objet: 'machine', avant: 'machine.', proposition: null }),
-    'Ce nom n’existe pas sur cette carte.',
-  );
-  // Nothing better than the general advice.
-  assert.equal(preciserNom(generale, null), generale);
 });
 
 test('a local variable without a value is not an unknown name', () => {

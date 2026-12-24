@@ -4,6 +4,9 @@ import { TEXTES } from '../textes/fr.mjs';
 
 const T = TEXTES.verification;
 
+// The mistake is an unknown name (nomMontre.mjs), which has no line of MicroPython.
+export const estNom = (faute) => faute?.cause === 'nomInconnu';
+
 // The sentence for a name that a module only has elsewhere, or null. nom: null, not to say it again.
 function venuDAilleurs(nom, { aide, objet, avant, proposition }) {
   if (aide === 'autreCarte') return T.nomDAutreCarte(nom, objet);
@@ -23,7 +26,7 @@ export function aideDe(inconnu) {
 
 export function messageDe(faute) {
   const { cause, detail, ligne, objet } = faute;
-  if (cause === 'nomInconnu') {
+  if (estNom(faute)) {
     const ailleurs = venuDAilleurs(detail, faute);
     if (ailleurs) return ailleurs;
     const aide = aideDe(faute);

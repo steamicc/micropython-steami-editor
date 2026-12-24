@@ -8,7 +8,10 @@ Words that the code and its documentation use in one sense only.
   _Present_: it is there; the checker takes any name in it.
 - **Checker**: what reads a program and says where it is wrong. Pyright today, behind an adapter.
 - **Finding**: what a checker says, in our own words: a kind, a place, a name. Not yet what the student sees.
-- **Mistake**: what the student sees, once MicroPython and our rules have decided: one at a time, with its sentence.
+- **Mistake**: what the student sees, once MicroPython and our rules have decided: one at a time, with its sentence. An
+  unknown name is one, when MicroPython takes the program. `apps/editor/src/verification/controle.mjs` gives it complete.
+- **Explanation**: what the console says of the error of a run: a general one at once, then a precise one when the checker
+  or the unknown names know better (`apps/editor/src/erreurs/precision.mjs`).
 - **Unknown name**: a name that nothing gives, neither the program, nor its project, nor the board, surely enough to
   tell the student. One module says it, `apps/editor/src/nomsInconnus/nomsInconnus.mjs`, from the findings of the checker
   or from the error of a run.

@@ -9,10 +9,16 @@ const demande = (contenu = 'pritn(1)\n') => ({
   contenu,
   fichiers: [],
   curseur: null,
+  montree: null,
 });
 
 const PRITN = { nom: 'pritn', de: 0, a: 5, aide: 'proche', proposition: 'print', objet: null };
 const NOMS = { duProgramme: () => [PRITN] };
+// The same, as the mistake to show.
+const FAUTE_PRITN = {
+  ...{ cause: 'nomInconnu', detail: 'pritn', de: 0, a: 5, ligne: 1, ligneMoteur: null },
+  ...{ aide: 'proche', proposition: 'print', objet: null },
+};
 
 // Two engines that answer what the test says, when it says it. noms: the unknown names, there from
 // the start; null: chargements.at(-1) brings them.
@@ -62,11 +68,11 @@ test('a mistake: what the checker found goes to MicroPython, and the names are n
   const [lu, curseur, candidate] = moteur[0].recu;
   assert.deepEqual([lu, curseur, candidate.cause, candidate.de], [texte, 3, 'ouvert', 5]);
   moteur[0].repondre({ faute: FAUTE, enCours: true });
-  assert.deepEqual(await reponse, { faute: FAUTE, enCours: true, noms: [] });
+  assert.deepEqual(await reponse, { faute: FAUTE, enCours: true });
   assert.equal(demandes, 0);
 });
 
-test('a correct program: its unknown names, with their advice', async () => {
+test('a correct program: its unknown name, with its advice, is the mistake', async () => {
   const recus = [];
   const { controle, chercheur, moteur } = banc({
     duProgramme: (...recu) => (recus.push(recu), [PRITN]),
@@ -76,7 +82,7 @@ test('a correct program: its unknown names, with their advice', async () => {
   await tour();
   assert.equal(moteur[0].recu[2], null);
   moteur[0].repondre({ faute: null, enCours: false });
-  assert.deepEqual((await reponse).noms, [PRITN]);
+  assert.deepEqual(await reponse, { faute: FAUTE_PRITN, enCours: false });
   const { nom, contenu, fichiers } = demande();
   assert.deepEqual(recus, [[[INCONNU], { nom, contenu, fichiers }, { max: 20 }]]);
 });
@@ -89,6 +95,37 @@ async function verifier({ controle, chercheur, moteur }) {
   moteur.at(-1).repondre({ faute: null, enCours: false });
   return reponse;
 }
+
+test('one unknown name: the first one, or the one shown while it is still unknown', async () => {
+  // Two on the first line, one on the second.
+  const contenu = 'pritn(foo)\npritn(2)\n';
+  const un = (nom, de) => ({ ...PRITN, nom, de, a: de + nom.length });
+  const noms = [un('pritn', 0), un('foo', 6), un('pritn', 11)];
+  const lire = async (montree, curseur = null) => {
+    const essai = banc({ duProgramme: () => noms });
+    const reponse = essai.controle.verifier({ ...demande(contenu), montree, curseur });
+    essai.chercheur[0].repondre([INCONNU]);
+    await tour();
+    essai.moteur[0].repondre({ faute: null, enCours: false });
+    const { faute, enCours } = await reponse;
+    return [faute.detail, faute.de, faute.ligne, enCours];
+  };
+  const montree = (detail, de) => ({ ...FAUTE_PRITN, detail, de });
+  assert.deepEqual(await lire(null), ['pritn', 0, 1, false]);
+  assert.deepEqual(await lire(montree('foo', 6)), ['foo', 6, 1, false]);
+  assert.deepEqual(await lire(montree('pritn', 11)), ['pritn', 11, 2, false]);
+  assert.deepEqual(await lire(montree('pritn', 12)), ['pritn', 0, 1, false]);
+  assert.deepEqual(await lire(montree('bar', 6)), ['pritn', 0, 1, false]);
+  assert.deepEqual(await lire({ ...FAUTE, de: 6 }), ['pritn', 0, 1, false]);
+  // Being written: the cursor is on its line, whole.
+  for (const [curseur, enCours] of [
+    [0, true],
+    [10, true],
+    [11, false],
+  ])
+    assert.equal((await lire(null, curseur))[3], enCours, curseur);
+  assert.equal((await lire(montree('pritn', 11), 11))[3], true);
+});
 
 test('the names load with the first check, before one is needed', async () => {
   const { controle, chargements } = banc(null);
@@ -103,12 +140,12 @@ test('the names are not there yet: no wait, and those who listen check again onc
   let fois = 0;
   essai.controle.ecouterPret(() => (fois += 1));
   for (let i = 0; i < 2; i += 1)
-    assert.deepEqual(await verifier(essai), { faute: null, enCours: false, noms: [] });
+    assert.deepEqual(await verifier(essai), { faute: null, enCours: false });
   assert.equal(fois, 0);
   essai.chargements.forEach((venir) => venir(NOMS));
   await tour();
   assert.equal(fois, 1);
-  assert.deepEqual((await verifier(essai)).noms, [PRITN]);
+  assert.deepEqual((await verifier(essai)).faute, FAUTE_PRITN);
 });
 
 test('the names could not be loaded: a check that needs them asks again', async () => {
@@ -143,9 +180,9 @@ test('the names break on a text: none, and the next checks work', async (t) => {
       return [PRITN];
     },
   });
-  assert.deepEqual((await verifier(essai)).noms, []);
+  assert.equal((await verifier(essai)).faute, null);
   casse = false;
-  assert.deepEqual((await verifier(essai)).noms, [PRITN]);
+  assert.deepEqual((await verifier(essai)).faute, FAUTE_PRITN);
 });
 
 test('without the checker, MicroPython alone', async () => {
@@ -155,7 +192,7 @@ test('without the checker, MicroPython alone', async () => {
   await tour();
   assert.equal(moteur[0].recu[2], null);
   moteur[0].repondre({ faute: FAUTE, enCours: false });
-  assert.deepEqual(await reponse, { faute: FAUTE, enCours: false, noms: [] });
+  assert.deepEqual(await reponse, { faute: FAUTE, enCours: false });
 });
 
 test('a text that breaks our reading: MicroPython alone, and the next checks work', async () => {

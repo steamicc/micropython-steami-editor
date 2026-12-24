@@ -24,7 +24,7 @@ import { estPython } from '../projet/projet.mjs';
 import { chargeurAide } from '../reference/chargeurs.mjs';
 import { decaler, pose, poser, retirer } from '../reference/pose.mjs';
 import { TEXTES } from '../textes/fr.mjs';
-import { messageDe } from '../verification/message.mjs';
+import { estNom, messageDe } from '../verification/message.mjs';
 import { apresLecture, curseurSuivi } from './curseur.mjs';
 import { ligneAMarquer } from './erreur.mjs';
 
@@ -381,13 +381,12 @@ export function Editeur({
       }
       const { ligne } = montree;
       const message = messageDe(montree);
-      const estNom = montree.cause === 'nomInconnu';
+      const unNom = estNom(montree);
       setFaute((f) =>
-        f?.ligne === ligne && f.message === message ? f : { ligne, message, estNom },
+        f?.ligne === ligne && f.message === message ? f : { ligne, message, estNom: unNom },
       );
       const { annonce: erreur, nomAnnonce } = TEXTES.verification;
-      if (nouvelle && !enReprise.current)
-        setAnnonce((estNom ? nomAnnonce : erreur)(ligne, message));
+      if (nouvelle && !enReprise.current) setAnnonce((unNom ? nomAnnonce : erreur)(ligne, message));
     };
     const charger = () =>
       import('../verification/client.mjs').then(

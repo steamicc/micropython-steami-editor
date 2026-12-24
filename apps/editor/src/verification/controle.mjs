@@ -4,14 +4,16 @@
 // the client of verificateur.mjs; chargeurNoms: the unknown names, see creerChargeurNoms() of
 // reference/chargement.mjs.
 //
-// verifier({ nom, contenu, fichiers, curseur }) -> { faute, enCours, noms }, or null: no
-//   checker, or a more recent request took the place. faute, enCours: see trancher.mjs and
-//   enCours.mjs; noms: the unknown names to show, with what to write instead, see duProgramme()
-//   of nomsInconnus.mjs; empty with a mistake, without the checker, or while they load.
+// verifier({ nom, contenu, fichiers, curseur, montree }) -> { faute, enCours }, or null: no
+//   checker, or a more recent request took the place. faute: the only one to show, or null: the
+//   mistake of trancher.mjs, or else an unknown name (nomMontre.mjs), none without the checker or
+//   while the names load; enCours: it may only be what is not written yet. curseur: null when
+//   nothing is being written; montree: the mistake shown until now, or null.
 // verifierApres(demande) -> the same, for the output: never in the place of what is typed.
 // ecouterPret(fn) -> stop(): fn() when the checker, or the names, get ready after requests
 //   made without them.
 import { DE_NOMS } from './constats.mjs';
+import { nomMontre } from './nomMontre.mjs';
 import { traduire } from './traduire.mjs';
 
 const ESSAIS_MAX = 5;
@@ -51,7 +53,7 @@ export function creerControle({ creerChercheur, moteur, chargeurNoms }) {
     return [];
   }
 
-  async function demander({ nom, contenu, fichiers, curseur }) {
+  async function demander({ nom, contenu, fichiers, curseur, montree = null }) {
     if (numero === 0) chargeurNoms.charger();
     numero += 1;
     const mien = numero;
@@ -61,8 +63,9 @@ export function creerControle({ creerChercheur, moteur, chargeurNoms }) {
     const ecriture = essayer(() => traduire(contenu, constats ?? []), null);
     const reponse = await moteur.verifier(contenu, curseur, ecriture);
     if (mien !== numero || !reponse) return null;
-    if (reponse.faute || !constats) return { ...reponse, noms: [] };
-    return { ...reponse, noms: essayer(() => nomsDe(constats, { nom, contenu, fichiers }), []) };
+    if (reponse.faute || !constats) return reponse;
+    const noms = essayer(() => nomsDe(constats, { nom, contenu, fichiers }), []);
+    return nomMontre(noms, { contenu, curseur, montree });
   }
 
   function verifier(demande) {
