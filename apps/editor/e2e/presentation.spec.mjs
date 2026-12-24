@@ -673,6 +673,78 @@ test.describe('the simulator in mirror', () => {
     await expect(page.locator('.simu-led')).toHaveAttribute('data-couleur', 'rouge');
   });
 
+  // The answer in the colour of the LED: red for Zoe, green for anything else.
+  // The fake board asks at the first line only.
+  const DEMANDE = [
+    "nom = input('Nom ? ')",
+    "print('Bonjour', nom)",
+    'from steami import Led',
+    "Led().on(Led.RED if nom == 'Zoe' else Led.GREEN)",
+  ].join('\n');
+  const led = (page) => page.locator('.simu-led');
+  const champ = (page) => page.locator('.saisie-champ');
+  const attendReponse = (page) =>
+    expect(champ(page)).toHaveAttribute('placeholder', TEXTES.saisieAide.entree);
+
+  test('input(): an answer that the board refuses does not go to the simulator', async ({
+    page,
+  }) => {
+    await enMiroir(page, DEMANDE);
+    await essayer(page);
+    await attendReponse(page);
+    // The board takes no accent (saisie.mjs).
+    await champ(page).fill('Zoé');
+    await champ(page).press('Enter');
+    await expect(champ(page)).toHaveValue('Zoé');
+    await champ(page).fill('Zoe');
+    await champ(page).press('Enter');
+    await expect(sortie(page)).toContainText('Bonjour Zoe');
+    await expect(led(page)).toHaveAttribute('data-couleur', 'rouge');
+  });
+
+  test('input(): an answer given while the simulator loads again is kept for it', async ({
+    page,
+  }) => {
+    await retenirPret(page, 2);
+    await enMiroir(page, "print('un')");
+    await essayer(page);
+    await expect(sortie(page)).toContainText('un');
+    await remplir(page, DEMANDE);
+    await essayer(page);
+    await attendReponse(page);
+    await champ(page).fill('Zoe');
+    await champ(page).press('Enter');
+    await expect(sortie(page)).toContainText('Bonjour Zoe');
+    await expect(led(page)).toHaveAttribute('data-couleur', 'rouge', CHARGEMENT);
+  });
+
+  test('Ctrl-C at input() stops both', async ({ page }) => {
+    await enMiroir(page, DEMANDE);
+    await essayer(page);
+    await attendReponse(page);
+    await champ(page).press('Control+c');
+    await expect(page.locator('.etat-carte')).toHaveText(TEXTES.etatsCarte.connectee);
+    await expect(bouton(page, TEXTES.arreter)).toBeDisabled();
+    await cible(page, 'simulateur').click();
+    await expect(etatSimulateur(page)).toHaveText(TEXTES.simulateurFins.arret);
+  });
+
+  test('Ctrl-D restarts the board; the simulator stops, and follows the next run', async ({
+    page,
+  }) => {
+    await enMiroir(page);
+    await essayer(page);
+    await dessine(page);
+    await expect(page.locator('.etat-carte')).toHaveText(TEXTES.etatsCarte.programme);
+    await champ(page).press('Control+d');
+    await expect(bouton(page, TEXTES.arreter)).toBeDisabled();
+    await essayer(page);
+    await expect(bouton(page, TEXTES.arreter)).toBeEnabled();
+    await expect(panneau(page)).toContainText(TEXTES.miroirLegende);
+    await cible(page, 'simulateur').click();
+    await expect(etatSimulateur(page)).toHaveText(TEXTES.simulateurEnCours);
+  });
+
   test('aimed at the simulator, the board gets nothing', async ({ page }) => {
     await enMiroir(page);
     await cible(page, 'simulateur').click();

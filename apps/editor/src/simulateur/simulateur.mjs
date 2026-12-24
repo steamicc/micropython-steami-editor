@@ -329,10 +329,11 @@ export function creerSimulateur({
   }
 
   function lancer() {
-    const { fichiers } = demande;
+    const { fichiers, reponses } = demande;
     demande = null;
     projet = fichiers;
     envoyer({ type: 'executer' });
+    reponses.forEach(taper);
   }
 
   // In a new engine, the files are those of the last run.
@@ -344,9 +345,12 @@ export function creerSimulateur({
     moteur.worker.postMessage({ ...message, fichiers: projet, jacdac });
   }
 
+  const taper = (texte) => memoire.taper(`${nettoyer(texte)}\n`);
+
   function repondre(texte) {
-    if (etat !== 'execution') return false;
-    memoire.taper(`${nettoyer(texte)}\n`);
+    if (demande) demande.reponses.push(texte);
+    else if (etat === 'execution') taper(texte);
+    else return false;
     return true;
   }
 
@@ -481,7 +485,7 @@ export function creerSimulateur({
     if (!memoire) return;
     analyseur.annuler();
     son.arreter();
-    demande = { fichiers: fichiers.map(({ nom, contenu }) => ({ nom, contenu })) };
+    demande = { fichiers: fichiers.map(({ nom, contenu }) => ({ nom, contenu })), reponses: [] };
     lancement = Object.freeze({
       projet: id,
       fichiers: fichiers.map((f) => f.nom),
@@ -562,11 +566,12 @@ export function creerSimulateur({
     get proposition() {
       return commandes.proposition;
     },
-    // A line for the keyboard of the program, kept until it reads it. false: none runs.
+    // A line for the keyboard of the program, kept until it reads it, even if it still waits
+    // for the engine. false: none runs.
     repondre,
     // What was typed. false: refused, something runs.
     commander(texte, vue) {
-      if (clavier && repondre(texte)) return true;
+      if (etat === 'execution' && clavier) return repondre(texte);
       if (etat !== 'pret' || analyseur.etat.enCours) return false;
       rangerTrace();
       commandes.envoyer(texte, vue);

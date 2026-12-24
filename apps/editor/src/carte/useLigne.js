@@ -6,7 +6,7 @@ import { nettoyer } from './saisie.mjs';
 
 // proposition: the indentation of the next line of a block, { texte }, or null.
 // envoyer(texte, vue): false, or its promise, when the line is refused. The same function at
-// each render.
+// each render. onEnvoyer gives a promise: whether the line was taken.
 export function useLigne(proposition, envoyer) {
   const [ligne, setLigne] = useState({
     historique: HISTORIQUE_VIDE,
@@ -18,9 +18,10 @@ export function useLigne(proposition, envoyer) {
     async (texte, vue) => {
       // Emptied at once, not to lose what is typed while it leaves.
       setLigne((l) => ({ ...l, historique: ajouter(l.historique, texte), texte: '' }));
-      if (await envoyer(texte, vue)) return;
+      if (await envoyer(texte, vue)) return true;
       // Refused: it comes back, unless another one was started.
       setLigne((l) => (l.texte === '' ? { ...l, texte } : l));
+      return false;
     },
     [envoyer],
   );
