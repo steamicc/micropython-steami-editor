@@ -1,17 +1,17 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { TEXTES_SIMULATEUR as TEXTES } from '../../textes/simulateur.fr.mjs';
 import { Croix } from './Appareil.jsx';
-import { estVoisin, ordonner } from './catalogue.mjs';
+import { ordonner, placeDe } from './catalogue.mjs';
 
 const V = TEXTES.simulateurVoisins;
 const E = TEXTES.simulateurExtensions;
 
-// The address of a repository, that a teacher gives. onFermer(): given up, or added.
-export function FormulaireAdresse({ extensions, onFermer }) {
+// The address of a repository, that a teacher gives. place: of the menu (placeDe()). demande: what
+// it waits for. onFermer(): given up, or added.
+export function FormulaireAdresse({ extensions, place, demande, onFermer }) {
   const id = useId();
   const champ = useRef(null);
   const [adresse, setAdresse] = useState('');
-  const { demande } = extensions;
   const erreur = demande?.etat === 'erreur';
   useEffect(() => champ.current.focus(), []);
   return (
@@ -19,7 +19,7 @@ export function FormulaireAdresse({ extensions, onFermer }) {
       className="simu-adresse"
       onSubmit={async (e) => {
         e.preventDefault();
-        if (await extensions.ajouterParAdresse(adresse)) onFermer();
+        if (await extensions.ajouterParAdresse(adresse, place)) onFermer();
         else champ.current?.focus();
       }}
       onKeyDown={(e) => {
@@ -65,8 +65,9 @@ export function FormulaireAdresse({ extensions, onFermer }) {
   );
 }
 
-// What « + Ajouter » lists: the devices of the site, those of the pupil, then how to add one.
-export function actionsDuMenu({ extensions, noms, ajouter, onAdresse, onFichier }) {
+// What « + Ajouter » lists: the devices of the site for this place, those of the pupil, then how to
+// add one.
+export function actionsDuMenu({ extensions, place, noms, ajouter, onAdresse, onFichier }) {
   const libelle = (nom, utile, lieu) => (
     <>
       {nom}
@@ -75,13 +76,18 @@ export function actionsDuMenu({ extensions, noms, ajouter, onAdresse, onFichier 
     </>
   );
   const nomComplet = (nom, utile) => (utile ? V.nomUtile(nom) : nom);
-  const site = ordonner(extensions.catalogue.filter(estVoisin), noms).map(({ id, nom, utile }) => ({
+  const dIci = (entrees) =>
+    ordonner(
+      entrees.filter((e) => placeDe(e) === place),
+      noms,
+    );
+  const site = dIci(extensions.catalogue).map(({ id, nom, utile }) => ({
     cle: id,
     nom: nomComplet(nom, utile),
     libelle: libelle(nom, utile),
     agir: () => ajouter(() => extensions.ajouterDuSite(id)),
   }));
-  const mes = ordonner(extensions.mes.filter(estVoisin), noms).map(({ cle, nom, lieu, utile }) => {
+  const mes = dIci(extensions.mes).map(({ cle, nom, lieu, utile }) => {
     const deux = nom === lieu ? nom : `${nom}, ${lieu}`;
     return {
       cle,

@@ -17,7 +17,7 @@ function banc({ base = new IDBFactory(), telechargerDepot, catalogue = [] } = {}
   let suivant = 1;
   const appareils = {
     liste,
-    async ajouter({ id, nom, code, note, origine }, surPret) {
+    async ajouter({ id, nom, code, note, origine, place }, surPret) {
       const cle = suivant++;
       const appareil = {
         ...{ code, etat: 'marche' },
@@ -27,7 +27,16 @@ function banc({ base = new IDBFactory(), telechargerDepot, catalogue = [] } = {}
           lancements.push(nouveau);
         },
       };
-      liste.push({ cle, id, nom, note, origine, appareil, dire: (dit) => surPret(dit, cle) });
+      liste.push({
+        cle,
+        id,
+        nom,
+        note,
+        origine,
+        place,
+        appareil,
+        dire: (dit) => surPret(dit, cle),
+      });
       return cle;
     },
     modifier: (cle, champs) => Object.assign(liste.find((a) => a.cle === cle) ?? {}, champs),
@@ -200,4 +209,43 @@ test('a base written before the connections is read: those extensions have the r
   assert.deepEqual(a.extensions.mes, [{ ...ancienne, branchements: ['radio'] }]);
   await a.extensions.ajouterGardee(ancienne.cle);
   assert.equal(a.liste[0].appareil.code, '// 1');
+});
+
+test('asked for in the menu of the other place: it goes to its own, and the page says so', async () => {
+  const a = banc();
+  const { extensions, liste } = a;
+  await extensions.ajouterFichier(fichier('t.mjs', '// 1'), 'jacdac');
+  assert.equal(extensions.depuis, 'jacdac');
+  assert.equal(liste[0].place, 'jacdac', 'nobody knows yet');
+  // Its code may never say it, when it has an error: it stays in the menu where it was asked for.
+  assert.deepEqual(extensions.mes[0].branchements, ['jacdac']);
+  liste[0].dire({ nom: 'Balise', utile: {}, branchements: ['radio'] });
+  const { cle } = liste[0];
+  assert.deepEqual(extensions.demande, { etat: 'ailleurs', cle, nom: 'Balise', place: 'voisins' });
+  assert.equal(extensions.depuis, 'jacdac');
+  // Started again: it does not move.
+  extensions.annuler();
+  liste[0].dire({ nom: 'Balise', utile: {}, branchements: ['radio'] });
+  assert.equal(extensions.demande, null);
+
+  // Known from the last time, given again in the other menu: told too.
+  await extensions.ajouterFichier(fichier('t.mjs', '// 1'), 'jacdac');
+  liste.pop().dire({ nom: 'Balise', utile: {}, branchements: ['radio'] });
+  assert.deepEqual([extensions.demande.place, extensions.depuis], ['voisins', 'jacdac']);
+
+  // Its code changes: it goes to the other place.
+  await extensions.ajouterFichier(fichier('t.mjs', '// 2'), 'voisins');
+  assert.equal(liste[1].place, 'voisins');
+  liste[1].dire({ nom: 'Balise', utile: {}, branchements: ['radio', 'jacdac'] });
+  assert.equal(extensions.demande.place, 'jacdac');
+  await extensions.ajouterGardee('fichier:t.mjs');
+  assert.deepEqual([liste[2].place, extensions.depuis], ['jacdac', 'jacdac']);
+  assert.equal(extensions.demande, null);
+});
+
+test('one of the site is at once at the place that the catalogue says', async () => {
+  const catalogue = [{ id: 's', nom: 'Servo', branchements: ['jacdac'] }];
+  const a = banc({ catalogue });
+  await a.extensions.ajouterDuSite('s');
+  assert.equal(a.liste[0].place, 'jacdac');
 });

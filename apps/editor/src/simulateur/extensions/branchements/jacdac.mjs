@@ -246,7 +246,17 @@ export function creerBranchementJacdac({
       modules = [];
     }
 
+    const siens = () => [...modules, ...anciens].map(({ cle }) => cle);
+
     return {
+      // Those of this extension, as in creerModulesExternes().liste, stopped or not.
+      get modules() {
+        return siens().flatMap((cle) => externes.liste.find((m) => m.cle === cle) ?? []);
+      },
+      // By the pupil.
+      brancher(cle, oui) {
+        if (siens().includes(cle)) externes.brancher(cle, oui);
+      },
       // At each start: the table may not have come before.
       get depart() {
         return lireTable().then((services) => ({

@@ -50,6 +50,21 @@ test('the texts shown are those of the page', () => {
   assert.deepEqual(textesMontres(c, 'j', [{ texte: 'un' }, { texte: 'deux' }]), ['un', 'deux']);
 });
 
+test('a dial writes its value as its range asks for, a degree beside its number', () => {
+  const ecrit = (min, max, valeur, unite) => {
+    const c = panneau({ type: 'cadran', id: 'a', nom: 'A', min, max, valeur, unite });
+    assert.equal(refusDe(c, 'a', valeur), 'valeur', 'it only shows');
+    return textesMontres(c, 'a')[0];
+  };
+  assert.equal(ecrit(0, 180, 90, '°'), '90°');
+  assert.equal(ecrit(0, 180, 45.5, '°'), '45,5°');
+  assert.equal(ecrit(-90, 90, -33.33328, '°'), '−33,3°');
+  assert.equal(ecrit(-90, 90, -0.001, '°'), '0°');
+  assert.equal(ecrit(0, 1, 0.256, 'tour'), '0,256 tour');
+  assert.equal(ecrit(0, 5000, 1234.5), '1235');
+  assert.equal(ecrit(0, 1e-200, 0), '0');
+});
+
 test('what the pupil cannot do is refused, and why', () => {
   const c = panneau(
     { type: 'curseur', id: 't', nom: 'T', min: -10, max: 40, pas: 0.1 },

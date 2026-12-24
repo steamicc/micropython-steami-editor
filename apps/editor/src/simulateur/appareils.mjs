@@ -3,6 +3,8 @@
 // (extensions/appareil.mjs). Nothing here knows what a device does. These modules are loaded with
 // the first device: they are not in the page before.
 
+import { placeDe } from './extensions/catalogue.mjs';
+
 const chargerModules = async () => {
   const [radio, jacdac, { creerAppareil }, piece] = await Promise.all([
     import('./extensions/branchements/radio.mjs'),
@@ -41,17 +43,19 @@ export function creerAppareils({
   const quitter = ({ appareil }) => appareil.fermer();
 
   return {
-    // [{ cle, id, numero, nom, adresse, ouvert, appareil, ... }], in the order they were added.
-    // numero: among those of its kind (id). adresse: of its radio, null as long as it has none.
+    // [{ cle, id, numero, nom, adresse, place, ouvert, appareil, ... }], in the order they were
+    // added. numero: among those of its kind (id). adresse: of its radio, null as long as it has
+    // none. place: where it shows, placeDe() of extensions/catalogue.mjs.
     // ouvert: its settings show. appareil: see extensions/appareil.mjs. The same array as long as
     // no device comes, goes or changes one of these.
     get liste() {
       return liste;
     },
-    // extension: { id, nom, code }, and what the list keeps with it for the screen (origine).
+    // extension: { id, nom, code }, and what the list keeps with it for the screen (origine). place:
+    // where it shows as long as its code has not said its connections.
     // surPret(says, cle): what the extension says of itself (extensions/appareil.mjs). Rejects
     // when the modules cannot be loaded.
-    async ajouter({ id, nom, code, ...reste }, surPret = () => {}) {
+    async ajouter({ id, nom, code, place = 'voisins', ...reste }, surPret = () => {}) {
       const venus = await modules();
       if (ferme) return null;
       const { creerAppareil, ouvrirPiece, ligneDeSyntaxe } = venus;
@@ -71,7 +75,7 @@ export function creerAppareils({
         },
         surPret(dit) {
           // With the opening of its radio: a neighbour whose address is not here is a board.
-          modifier(cle, { adresse: appareil.adresse });
+          modifier(cle, { adresse: appareil.adresse, place: placeDe(dit) });
           surPret(dit, cle);
         },
       });
@@ -82,7 +86,7 @@ export function creerAppareils({
       const numero = Math.max(0, ...avant.map((a) => a.numero)) + 1;
       changer([
         ...liste.map((a) => avant.find((b) => b.cle === a.cle) ?? a),
-        { ...reste, cle, id, numero, nom, adresse: null, ouvert: true, appareil },
+        { ...reste, cle, id, numero, nom, adresse: null, place, ouvert: true, appareil },
       ]);
       return cle;
     },

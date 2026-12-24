@@ -2,6 +2,7 @@ import { useId } from 'react';
 import { TEXTES_SIMULATEUR as TEXTES } from '../../textes/simulateur.fr.mjs';
 import { PanneauExtension } from './PanneauExtension.jsx';
 
+const J = TEXTES.simulateurJacdac;
 const V = TEXTES.simulateurVoisins;
 const E = TEXTES.simulateurExtensions;
 
@@ -89,10 +90,56 @@ function Origine({ origine, nom, onRecharger }) {
   );
 }
 
+function Brancher({ appareil, module: { cle, branche }, nom }) {
+  const action = branche ? J.debrancher : J.brancher;
+  return (
+    <button
+      type="button"
+      className="simu-action"
+      aria-label={action.nom(nom)}
+      onClick={() => appareil.brancherModule(cle, !branche)}
+    >
+      {action.texte}
+    </button>
+  );
+}
+
+// The Jacdac modules of a device, each with its button, as those of kit A. seul: the only one, that
+// has the name of the device, already written above. suffixe(name): with the name of the device,
+// when there are two of this kind.
+function Modules({ appareil, seul, nom, suffixe }) {
+  if (seul) {
+    return (
+      <div className="simu-actions">
+        <Brancher appareil={appareil} module={seul} nom={nom} />
+      </div>
+    );
+  }
+  const { modules } = appareil;
+  // The author may give the same name twice.
+  const nomDe = (module) => {
+    const pareils = modules.filter((m) => m.nom === module.nom);
+    return pareils.length > 1 ? V.numerote(module.nom, pareils.indexOf(module) + 1) : module.nom;
+  };
+  return (
+    <ul className="simu-modules">
+      {modules.map((module) => (
+        <li key={module.cle} className="simu-module" data-identifie={module.identifie || undefined}>
+          <p className="simu-module-nom">
+            {module.branche ? nomDe(module) : J.debranche(nomDe(module))}
+          </p>
+          <Brancher appareil={appareil} module={module} nom={suffixe(nomDe(module))} />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 // A device added here: its settings fold, those that its extension describes. voisin: null as long
-// as it has no radio, thus no distance.
+// as it has no radio, thus no distance. nom: the one it has here, with a number when there are two of
+// its kind.
 export function Appareil({
-  appareil: { cle, ouvert, origine, note, appareil },
+  appareil: { cle, nom: nomSimple, ouvert, origine, note, appareil },
   voisin,
   nom,
   simulateur,
@@ -100,8 +147,10 @@ export function Appareil({
   onRetirer,
 }) {
   const id = useId();
+  const { modules } = appareil;
+  const seul = modules.length === 1 && modules[0].nom === nomSimple ? modules[0] : null;
   return (
-    <li className="simu-appareil">
+    <li className="simu-appareil" data-identifie={seul?.identifie || undefined}>
       <div className="simu-appareil-tete">
         <button
           type="button"
@@ -113,7 +162,7 @@ export function Appareil({
           <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
             <path d="M3 1l4 4-4 4" fill="none" stroke="currentColor" strokeWidth="1.6" />
           </svg>
-          {nom}
+          {seul && !seul.branche ? J.debranche(nom) : nom}
         </button>
         {voisin?.connectee && <Connectee id={`${id}-etat`} texte={V.connexion} />}
         <button
@@ -133,6 +182,14 @@ export function Appareil({
         </p>
       )}
       {appareil.etat === 'arret' && <Arret appareil={appareil} nom={nom} />}
+      {modules.length > 0 && (
+        <Modules
+          appareil={appareil}
+          seul={seul}
+          nom={nom}
+          suffixe={(module) => (nom === nomSimple ? module : J.moduleDe(module, nom))}
+        />
+      )}
       {voisin && (
         <div className="simu-reglage">
           <Distance

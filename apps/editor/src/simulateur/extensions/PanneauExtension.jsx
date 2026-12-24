@@ -1,5 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { TEXTES_SIMULATEUR as TEXTES } from '../../textes/simulateur.fr.mjs';
+import { creerAiguille } from './aiguille.mjs';
 import { dedans, valeurEcrite } from './panneau.mjs';
 
 const T = TEXTES.simulateurExtensions;
@@ -204,6 +205,65 @@ const Valeur = ({ c }) => (
   </p>
 );
 
+const sansMouvement = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+// A half circle, from min on the left to max on the right. What is written is the value; the needle
+// goes there at its speed.
+function Cadran({ c }) {
+  const cadre = useRef(null);
+  const trait = useRef(null);
+  const aiguille = useRef(null);
+  const { min, max, valeur, vitesse } = c;
+  const ecrite = valeurEcrite(c);
+  useLayoutEffect(() => {
+    const creee = creerAiguille({
+      dessiner: (part) =>
+        trait.current.setAttribute('transform', `rotate(${Number((180 * part).toFixed(2))} 50 50)`),
+    });
+    aiguille.current = creee;
+    // Folded, in another tab, or scrolled away: not seen.
+    const vue = new IntersectionObserver((vues) => creee.montrer(vues.at(-1).isIntersecting));
+    vue.observe(cadre.current);
+    return () => {
+      vue.disconnect();
+      creee.fermer();
+    };
+  }, []);
+  useLayoutEffect(() => {
+    const etendue = max - min;
+    const allure = vitesse === null || sansMouvement() ? null : vitesse / etendue;
+    aiguille.current.viser((valeur - min) / etendue, allure);
+  }, [min, max, valeur, vitesse]);
+  return (
+    <div
+      ref={cadre}
+      className="ext-cadran"
+      role="meter"
+      aria-label={c.nom}
+      aria-valuemin={min}
+      aria-valuemax={max}
+      aria-valuenow={valeur}
+      aria-valuetext={c.repos ? T.cadranRepos(ecrite) : ecrite}
+      data-repos={c.repos || undefined}
+    >
+      <span>{c.nom}</span>
+      <svg viewBox="0 0 100 58" aria-hidden="true">
+        <path className="ext-cadran-fond" d="M8 50A42 42 0 0 1 92 50" />
+        <path className="ext-cadran-reperes" d="M5 50h6M50 5v6M89 50h6" />
+        <g ref={trait} className="ext-aiguille">
+          <path d="M17 50h33" />
+          <circle cx="50" cy="50" r="5" />
+        </g>
+      </svg>
+      <span>
+        <strong>{ecrite}</strong>
+        {c.repos && ' '}
+        {c.repos && <span className="ext-cadran-repos">{T.repos}</span>}
+      </span>
+    </div>
+  );
+}
+
 // The newest at the bottom, always in view.
 function Journal({ c, appareil }) {
   const id = useId();
@@ -277,6 +337,7 @@ const COMPOSANTS = {
   bouton: Bouton,
   choix: Choix,
   valeur: Valeur,
+  cadran: Cadran,
   journal: Journal,
   ligne: Ligne,
   groupe: Groupe,

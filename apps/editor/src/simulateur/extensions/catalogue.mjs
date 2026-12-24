@@ -1,4 +1,4 @@
-// The devices that a pupil may add to « Appareils voisins »: those of the site, from the
+// The devices that a pupil may add to the simulated board: those of the site, from the
 // pinned release of steamicc/steami-simulator-extensions (scripts/extensions.mjs), known before
 // any of them is loaded, and those that the pupil has added (extensions.mjs).
 //
@@ -11,9 +11,10 @@ export const CATALOGUE = Object.freeze(
   typeof __EXTENSIONS__ === 'undefined' ? [] : __EXTENSIONS__.catalogue,
 );
 
-// Those of « Appareils voisins »: a device that only has Jacdac modules is no neighbour.
-export const estVoisin = ({ branchements }) =>
-  branchements.length === 0 || branchements.some((nom) => nom !== 'jacdac');
+// Where a device shows, and the menu that offers it: 'jacdac', « Modules Jacdac », as soon as it has
+// such a module, its radio with it; else 'voisins', « Appareils voisins ».
+export const placeDe = ({ branchements }) =>
+  branchements?.includes('jacdac') ? 'jacdac' : 'voisins';
 
 const commun = (a = [], b = []) => a.some((nom) => b.includes(nom));
 

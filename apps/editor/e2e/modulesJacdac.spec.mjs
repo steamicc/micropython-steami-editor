@@ -1,0 +1,358 @@
+// The Jacdac modules that extensions bring, as the pupil sees them: under « Modules Jacdac », with
+// their dials (src/simulateur/PanneauModules.jsx, extensions/).
+import { expect, test } from '@playwright/test';
+import { TEXTES } from '../src/textes/fr.mjs';
+import { remplir } from './navigateurs.mjs';
+
+// The simulator needs it (playwright.config.mjs).
+test.use({ serviceWorkers: 'allow' });
+test.setTimeout(90_000);
+const CHARGEMENT = { timeout: 45_000 };
+
+const J = TEXTES.simulateurJacdac;
+const V = TEXTES.simulateurVoisins;
+const E = TEXTES.simulateurExtensions;
+const bouton = (page, name) => page.getByRole('button', { name, exact: true });
+const entree = (page, name) => page.getByRole('menuitem', { name, exact: true });
+const cadran = (page, name) => page.getByRole('meter', { name, exact: true });
+const sortie = (page) => page.getByRole('region', { name: TEXTES.consoleSortie });
+const titre = (page) => page.getByRole('heading', { name: J.titre, exact: true });
+const onglet = (page, nom) => page.getByRole('tab', { name: TEXTES.simulateurOnglets[nom] });
+const rangs = (page) => page.locator('.simu-appareil:visible');
+
+// The class of a servo, that the pinned library does not have yet.
+const CLASSE = `from struct import pack, unpack
+from time import sleep_ms
+from jacdac import Module, Service
+class Bras(Service):
+    CLASS = 0x12FC9103
+class Servo(Module):
+    _SERVICES = (Bras, Bras)
+    _NAME = 'Servo'
+    def _configure(self):  # the library gives the first service of a class
+        self._services[1]._index = self._services[0]._index + 1
+    def angle(self, sortie=0):
+        lu = self._services[sortie].get(0x02) if self._bind() else None
+        return unpack('<i', lu)[0] / 65536 if lu else None
+    def set_angle(self, angle, sortie=0):
+        if self._bind():
+            self._services[sortie].set(0x02, pack('<i', int(angle * 65536)))
+servo = Servo()
+`;
+const BOUCLE = `${CLASSE}while True:
+    servo.set_angle(90)
+    servo.set_angle(45.5, 1)
+    print('angle', servo.angle())
+    sleep_ms(100)
+`;
+const JACDAC = 'import jacdac\n';
+const RADIO = 'import bluetooth\n';
+
+// Two outputs; corps: what more it does with its module, champs: of each dial.
+const servo = ({ corps = '', champs = '', branchements = ['jacdac'], nom = 'Servo' } = {}) =>
+  `export default {
+  interface: 2,
+  nom: '${nom}',
+  branchements: ${JSON.stringify(branchements)},
+  utile: { modules: ['jacdac'] },
+  demarrer({ jacdac, panneau, radio }) {
+    const module = jacdac.brancher({ services: ['servo', 'servo'] });
+    let agir = () => {};
+    panneau.decrire([
+      ...module.services.map((_, i) => ({
+        type: 'cadran', id: 'bras' + i, nom: 'Sortie ' + (i + 1), min: 0, max: 180, unite: '°', ${champs}
+      })),
+      { type: 'bouton', id: 'b', nom: 'Agir', action: () => agir() },
+    ]);
+    module.services.forEach((s, i) =>
+      s.surEcriture('angle', (degres) => panneau.changer('bras' + i, { valeur: degres })));
+    ${corps}
+  },
+};
+`;
+const sansModule = (nom, branchements, utile = {}) =>
+  `export default { interface: 2, nom: '${nom}', branchements: ${JSON.stringify(branchements)},
+  utile: ${JSON.stringify(utile)}, demarrer() {} };\n`;
+
+async function ouvrir(page, programme) {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.addInitScript(() => {
+    window.showOpenFilePicker = undefined;
+  });
+  await page.goto('/');
+  await remplir(page, programme);
+}
+
+// By the menu of this name: J.ajouter.nom, V.ajouter.nom.
+async function ajouter(page, menu, nom, code) {
+  await bouton(page, menu).click(CHARGEMENT);
+  const choix = page.waitForEvent('filechooser');
+  await entree(page, E.parFichier).click();
+  const fichier = { name: nom, mimeType: 'text/javascript', buffer: Buffer.from(code) };
+  await (await choix).setFiles(fichier);
+}
+const executer = (page) => bouton(page, TEXTES.essayer).click();
+
+test('a servo: added under « Modules Jacdac », its dials follow the program, unplugged, removed', async ({
+  page,
+}) => {
+  const erreurs = [];
+  page.on('pageerror', (e) => erreurs.push(e.message));
+  await ouvrir(page, BOUCLE);
+  await expect(titre(page)).toBeVisible(CHARGEMENT);
+  await ajouter(page, J.ajouter.nom, 'servo.mjs', servo());
+  await expect(cadran(page, 'Sortie 1')).toHaveAttribute('aria-valuetext', '0°');
+  await expect(rangs(page).getByRole('slider'), 'no distance').toHaveCount(0);
+  await expect(onglet(page, 'voisins'), 'it is no neighbour').toHaveCount(0);
+
+  await executer(page);
+  await expect(sortie(page)).toContainText('angle 90', CHARGEMENT);
+  const [un, deux] = [cadran(page, 'Sortie 1'), cadran(page, 'Sortie 2')];
+  await expect(un).toHaveAttribute('aria-valuetext', '90°');
+  await expect(un).toHaveAttribute('aria-valuenow', '90');
+  await expect(un).toContainText('90°');
+  await expect(deux).toHaveAttribute('aria-valuetext', '45,5°');
+  // Without a speed, the needle is there at once: upright.
+  await expect(un.locator('.ext-aiguille')).toHaveAttribute('transform', 'rotate(90 50 50)');
+
+  // Its name is written once, with the buttons of the row.
+  await expect(rangs(page).getByText('Servo', { exact: true })).toHaveCount(1);
+  await bouton(page, J.debrancher.nom('Servo')).click();
+  await expect(bouton(page, J.debranche('Servo'))).toBeVisible();
+  await expect(sortie(page)).toContainText('[STeaMi] Servo: not on the Jacdac bus (J01)', {
+    timeout: 10_000,
+  });
+
+  // It stays so at the next run.
+  await bouton(page, TEXTES.arreter).click();
+  await executer(page);
+  await expect(sortie(page)).toContainText('angle None', CHARGEMENT);
+  await expect(sortie(page)).not.toContainText('angle 90');
+  await bouton(page, J.brancher.nom('Servo')).click();
+  await expect(sortie(page)).toContainText('angle 90', { timeout: 10_000 });
+
+  await bouton(page, V.retirer('Servo')).click();
+  await expect(rangs(page)).toHaveCount(0);
+  await expect(bouton(page, J.ajouter.nom)).toBeFocused();
+  await expect(sortie(page)).toContainText(/angle 90[\s\S]*J01[\s\S]*angle None/, {
+    timeout: 10_000,
+  });
+  expect(erreurs).toEqual([]);
+});
+
+test('with the modules of kit A: after them; its second module has its own name and button', async ({
+  page,
+}) => {
+  await ouvrir(
+    page,
+    `${CLASSE}from jacdac import Slider
+curseur = Slider()
+servo.set_angle(90)
+servo.identify()
+print('fait', curseur.position())
+`,
+  );
+  await ajouter(
+    page,
+    J.ajouter.nom,
+    'servo.mjs',
+    servo({ corps: "jacdac.brancher({ nom: 'Module Power', services: ['power'] });" }),
+  );
+  await expect(cadran(page, 'Sortie 1')).toBeVisible();
+  await executer(page);
+  await expect(sortie(page)).toContainText('fait', CHARGEMENT);
+  await expect(page.locator('.simu-module-nom')).toHaveText(['Slider', 'Servo', 'Module Power']);
+  await expect(titre(page)).toHaveCount(1);
+  const module = (nom) => rangs(page).locator('.simu-module', { hasText: nom });
+  await expect(module('Servo')).toHaveAttribute('data-identifie', 'true');
+  await expect(module('Module Power')).not.toHaveAttribute('data-identifie');
+  await expect(module('Servo')).not.toHaveAttribute('data-identifie');
+
+  await bouton(page, J.debrancher.nom('Module Power')).click();
+  await expect(module('Power')).toContainText(J.debranche('Module Power'));
+  await expect(bouton(page, J.debrancher.nom('Servo'))).toBeVisible();
+
+  // A second servo: the buttons say which one.
+  await ajouter(
+    page,
+    J.ajouter.nom,
+    'servo.mjs',
+    servo({ corps: "jacdac.brancher({ nom: 'Module Power', services: ['power'] });" }),
+  );
+  await expect(bouton(page, 'Servo 2')).toBeVisible();
+  await expect(bouton(page, J.debrancher.nom(J.moduleDe('Module Power', 'Servo 2')))).toBeVisible();
+});
+
+test('the two menus: each its own extensions, the useful one first', async ({ page }) => {
+  await ouvrir(page, `${JACDAC}${RADIO}`);
+  await expect(bouton(page, J.ajouter.nom)).toBeVisible(CHARGEMENT);
+  for (const [nom, branchements, utile] of [
+    ['Autre', ['jacdac'], {}],
+    ['Servo', ['jacdac'], { modules: ['jacdac'] }],
+    ['Station', ['jacdac', 'radio'], {}],
+  ]) {
+    await ajouter(page, J.ajouter.nom, `${nom}.mjs`, sansModule(nom, branchements, utile));
+    await expect(bouton(page, nom)).toBeVisible();
+  }
+  await onglet(page, 'voisins').click();
+  await expect(page.getByText(V.aucun, { exact: true })).toBeVisible();
+  await ajouter(page, V.ajouter.nom, 'Balise.mjs', sansModule('Balise', ['radio']));
+  await expect(bouton(page, 'Balise')).toBeVisible();
+
+  const entrees = async (nom) => {
+    await bouton(page, nom).click();
+    const lues = await page
+      .getByRole('menuitem')
+      .evaluateAll((liste) => liste.map((e) => e.getAttribute('aria-label')));
+    await page.keyboard.press('Escape');
+    return lues.filter((lue) => !lue.startsWith('Retirer '));
+  };
+  const voisins = await entrees(V.ajouter.nom);
+  expect(voisins).toContain('Balise, Balise.mjs');
+  for (const nom of ['Autre', 'Servo', 'Station']) {
+    expect(voisins.filter((lue) => lue.startsWith(nom))).toEqual([]);
+  }
+  await onglet(page, 'capteurs').click();
+  expect(await entrees(J.ajouter.nom)).toEqual([
+    V.nomUtile('Servo, Servo.mjs'),
+    'Autre, Autre.mjs',
+    'Station, Station.mjs',
+    E.parAdresse,
+    E.parFichier,
+  ]);
+});
+
+test('a device with both connections: once, under « Modules Jacdac », with its distance', async ({
+  page,
+}) => {
+  await ouvrir(page, `${JACDAC}${RADIO}`);
+  await ajouter(
+    page,
+    J.ajouter.nom,
+    'station.mjs',
+    servo({ nom: 'Station', branchements: ['jacdac', 'radio'] }),
+  );
+  const distance = page.getByLabel(V.distance('Station'), { exact: true });
+  await expect(distance).toBeVisible();
+  await distance.fill('3');
+  await expect(distance).toHaveAttribute('aria-valuetext', V.metres(3));
+  await onglet(page, 'voisins').click();
+  await expect(page.getByText(V.aucun, { exact: true })).toBeVisible();
+  await expect(rangs(page)).toHaveCount(0);
+});
+
+test('asked for in the other menu: added at its own place, and the page says where', async ({
+  page,
+}) => {
+  await ouvrir(page, RADIO);
+  await ajouter(page, V.ajouter.nom, 'servo.mjs', servo());
+  const note = page.locator('.simu-voisins-note:visible');
+  await expect(note).toHaveText(E.ailleurs.jacdac('Servo', false));
+  await expect(rangs(page)).toHaveCount(0);
+  await expect(titre(page), 'the program does not import jacdac').toHaveCount(0);
+
+  await remplir(page, `${RADIO}${JACDAC}`);
+  await expect(rangs(page)).toHaveCount(1);
+  await onglet(page, 'voisins').click();
+  await expect(note).toHaveText(E.ailleurs.jacdac('Servo', true));
+  await onglet(page, 'capteurs').click();
+  await expect(note).toHaveCount(0);
+
+  await ajouter(page, J.ajouter.nom, 'balise.mjs', sansModule('Balise', ['radio']));
+  await expect(note).toHaveText(E.ailleurs.voisins('Balise'));
+  await expect(rangs(page)).toHaveCount(1);
+  await onglet(page, 'voisins').click();
+  await expect(bouton(page, 'Balise')).toBeVisible();
+  await expect(note).toHaveCount(0);
+  // The device is removed: so is the sentence.
+  await bouton(page, V.retirer('Balise')).click();
+  await onglet(page, 'capteurs').click();
+  await expect(note).toHaveCount(0);
+});
+
+test('a program without jacdac: nothing of the modules, even those added before', async ({
+  page,
+}) => {
+  await ouvrir(page, JACDAC);
+  await ajouter(page, J.ajouter.nom, 'servo.mjs', servo());
+  await expect(rangs(page)).toHaveCount(1);
+  await remplir(page, "print('rien')\n");
+  await expect(titre(page)).toHaveCount(0);
+  await expect(bouton(page, J.ajouter.nom)).toHaveCount(0);
+  await expect(rangs(page)).toHaveCount(0);
+  await expect(onglet(page, 'voisins')).toHaveCount(0);
+  await remplir(page, JACDAC);
+  await expect(rangs(page)).toHaveCount(1);
+});
+
+const angleDe = async (page) =>
+  Number(
+    /rotate\(([\d.]+)/.exec(
+      await cadran(page, 'Sortie 1').locator('.ext-aiguille').getAttribute('transform'),
+    )[1],
+  );
+
+test('a dial with a speed: its needle moves by itself, only when it is seen', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.images = 0;
+    const demander = window.requestAnimationFrame;
+    window.requestAnimationFrame = (fn) => {
+      window.images += 1;
+      return demander.call(window, fn);
+    };
+  });
+  await ouvrir(page, JACDAC);
+  const corps = `agir = () => {
+      panneau.changer('bras0', { valeur: 170, repos: true });
+    };`;
+  await ajouter(page, J.ajouter.nom, 'servo.mjs', servo({ champs: 'vitesse: 10,', corps }));
+  const images = () =>
+    page.evaluate(async () => {
+      const avant = window.images;
+      await new Promise((r) => setTimeout(r, 400));
+      return window.images - avant;
+    });
+  await expect(cadran(page, 'Sortie 1')).toBeVisible();
+  await expect.poll(images, 'nothing moves').toBe(0);
+  await bouton(page, 'Agir').click();
+  // The value written is where it goes, at once.
+  await expect(cadran(page, 'Sortie 1')).toHaveAttribute('aria-valuetext', E.cadranRepos('170°'));
+  await expect(cadran(page, 'Sortie 1')).toContainText(E.repos);
+  await expect.poll(() => angleDe(page)).toBeGreaterThan(1);
+  expect(await images()).toBeGreaterThan(3);
+  expect(await angleDe(page)).toBeLessThan(170);
+
+  await bouton(page, 'Servo').click();
+  await expect(cadran(page, 'Sortie 1')).toHaveCount(0);
+  await expect.poll(images, 'folded').toBe(0);
+  const avant = Number(
+    /rotate\(([\d.]+)/.exec(
+      await page.locator('.ext-aiguille').first().getAttribute('transform'),
+    )[1],
+  );
+  await page.waitForTimeout(500);
+  await bouton(page, 'Servo').click();
+  await expect.poll(() => angleDe(page)).toBeGreaterThan(avant + 4);
+});
+
+test('a dial for a reader who wants no motion: the needle is there at once', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await ouvrir(page, JACDAC);
+  const corps = "agir = () => panneau.changer('bras0', { valeur: 170 });";
+  await ajouter(page, J.ajouter.nom, 'servo.mjs', servo({ champs: 'vitesse: 10,', corps }));
+  await bouton(page, 'Agir').click();
+  await expect(cadran(page, 'Sortie 1')).toHaveAttribute('aria-valuetext', '170°');
+  expect(await angleDe(page)).toBe(170);
+});
+
+test('stopped by an error: its row says so, its module stays', async ({ page }) => {
+  await ouvrir(page, JACDAC);
+  const corps = "agir = () => { throw new Error('oh'); };";
+  await ajouter(page, J.ajouter.nom, 'servo.mjs', servo({ corps }));
+  await bouton(page, 'Agir').click();
+  await expect(rangs(page).getByText(E.arrets.erreur, { exact: true })).toBeVisible();
+  await expect(cadran(page, 'Sortie 1')).toHaveCount(0);
+  await expect(bouton(page, J.debrancher.nom('Servo'))).toBeVisible();
+  await bouton(page, E.relancer.nom('Servo')).click();
+  await expect(cadran(page, 'Sortie 2')).toBeVisible();
+});

@@ -267,26 +267,34 @@ function ModuleJacdac({ module, simulateur, appuis, tenus, regarder }) {
 const unClignote = ({ modules }) => modules.some(({ identifie }) => identifie);
 
 // The Jacdac modules that the program names, plugged when it starts: each can be unplugged,
-// and set as the real one.
-function ModulesJacdac({ simulateur }) {
+// and set as the real one. PanneauModules: see Reglages.
+function ModulesJacdac({ simulateur, programme, PanneauModules }) {
   const [{ modules }, regarder] = useSuivi(simulateur, 'jacdac', unClignote);
   const { appuis, tenus } = useAppuis(simulateur.appuyerJacdac, simulateur.relacherJacdac);
-  if (modules.length === 0) return null;
+  const avecAjouts = Boolean(PanneauModules && simulateur.extensions && programme?.jacdac);
+  const liste = modules.map((module) => (
+    <ModuleJacdac
+      key={module.cle}
+      module={module}
+      simulateur={simulateur}
+      appuis={appuis}
+      tenus={tenus}
+      regarder={regarder}
+    />
+  ));
   return (
     <>
-      <h3>{J.titre}</h3>
-      <ul className="simu-modules">
-        {modules.map((module) => (
-          <ModuleJacdac
-            key={module.cle}
-            module={module}
-            simulateur={simulateur}
-            appuis={appuis}
-            tenus={tenus}
-            regarder={regarder}
-          />
-        ))}
-      </ul>
+      {PanneauModules && (
+        <PanneauModules simulateur={simulateur} programme={programme} visible={avecAjouts}>
+          {liste}
+        </PanneauModules>
+      )}
+      {!avecAjouts && liste.length > 0 && (
+        <>
+          <h3>{J.titre}</h3>
+          <ul className="simu-modules">{liste}</ul>
+        </>
+      )}
     </>
   );
 }
@@ -378,12 +386,14 @@ function Onglets({ presents, montre, onChoisir }) {
 // Under the board, a tab for each kind of settings (ongletsReglages.mjs). All stay mounted: an
 // address being typed is not lost, and the devices are read for the program. cle: the project
 // shown; choix, onChoisir: the tab chosen by the user, kept above the layout. PanneauVoisins:
-// AppareilsVoisins, for a simulator that has neighbours (voisinage.mjs). autres: whether the sensors
-// that the program does not use are there, folded; ouvert, onOuvrir: them unfolded.
+// AppareilsVoisins, for a simulator that has neighbours (voisinage.mjs). PanneauModules: the one of
+// that name, for the Jacdac modules that extensions bring, around those of kit A. autres: whether
+// the sensors that the program does not use are there, folded; ouvert, onOuvrir: them unfolded.
 export function Reglages({
   simulateur,
   programme,
   PanneauVoisins = null,
+  PanneauModules = null,
   autres = true,
   cle,
   choix,
@@ -399,7 +409,11 @@ export function Reglages({
   const volets = {
     capteurs: (
       <>
-        <ModulesJacdac simulateur={simulateur} />
+        <ModulesJacdac
+          simulateur={simulateur}
+          programme={programme}
+          PanneauModules={PanneauModules}
+        />
         <Broches simulateur={simulateur} />
         <Capteurs
           simulateur={simulateur}

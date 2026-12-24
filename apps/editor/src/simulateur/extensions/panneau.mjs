@@ -26,8 +26,21 @@ function nombreEcrit({ valeur, pas }) {
   return valeur.toFixed(decimales).replace('.', ',').replace('-', '−');
 }
 
+// That of a dial, as a program may calculate it: to about a thousandth of its range.
+function arrondi({ valeur, min, max }) {
+  const decimales = Math.ceil(3 - Math.log10(max - min));
+  const lisible = Number(valeur.toFixed(Math.min(10, Math.max(0, decimales))));
+  // Not -0.
+  return String(lisible || 0)
+    .replace('.', ',')
+    .replace('-', '−');
+}
+
 // The value of a control, with its unit.
 export function valeurEcrite(c) {
+  if (c.type === 'cadran') {
+    return `${arrondi(c)}${c.unite && c.unite !== '°' ? ' ' : ''}${c.unite ?? ''}`;
+  }
   const valeur = c.type === 'curseur' ? nombreEcrit(c) : c.valeur;
   return [valeur, c.unite].filter((v) => v !== null && v !== undefined && v !== '').join(' ');
 }

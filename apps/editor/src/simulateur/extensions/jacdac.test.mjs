@@ -28,7 +28,6 @@ async function attendre(condition, message = 'not seen') {
   assert.fail(typeof message === 'function' ? message() : message);
 }
 
-// dire(...): in a journal, as JSON.
 // In an extension: retenir() blocks it, until liberer(); a message sent meanwhile is in its mailbox.
 const feu = new Int32Array(new SharedArrayBuffer(4));
 setEnvironmentData('feu', feu);
@@ -39,6 +38,7 @@ function liberer() {
   Atomics.notify(feu, 0);
 }
 
+// dire(...): in a journal, as JSON.
 const enExtension = (corps, champs = '') =>
   `export default { interface: 2, nom: 'Essai', branchements: ['jacdac'], ${champs} demarrer({ jacdac, panneau }) {
 panneau.decrire([{ type: 'journal', id: 'j', nom: 'J' }, { type: 'bouton', id: 'b', nom: 'B', action: () => agir() }]);
@@ -819,4 +819,37 @@ test('the table is not there: said, and asked for again when it is started again
   b.appareil.relancer();
   await b.pret();
   assert.equal(essais, 2, 'kept');
+});
+
+test('the modules of a device, for the page: those of its extension only, unplugged by the pupil', async () => {
+  const corps = `jacdac.brancher({ services: ['servo'] });
+jacdac.brancher({ nom: 'Module Power', services: ['power'], appareils: 2 }); dire('fait');`;
+  const b = banc(corps);
+  await attendre(() => b.appareil.modules.length === 2);
+  b.externes.poser({ nom: 'Autre', services: [{ classe: 1, registres: [] }] });
+  const vus = () => b.appareil.modules.map(({ nom, branche }) => [nom, branche]);
+  assert.deepEqual(vus(), [
+    ['Essai', true],
+    ['Module Power', true],
+  ]);
+  const [, power] = b.appareil.modules;
+  b.appareil.brancherModule(power.cle, false);
+  assert.equal(b.appareil.modules[1].branche, false);
+  // One of another device.
+  b.appareil.brancherModule(b.externes.liste.at(-1).cle, false);
+  assert.equal(b.externes.liste.at(-1).branche, true);
+
+  // Stopped, its modules are still there; started again, what the pupil unplugged stays so.
+  b.appareil.relancer(enExtension("throw new Error('oh');"));
+  await attendre(() => b.appareil.etat === 'arret');
+  assert.deepEqual(vus(), [
+    ['Essai', true],
+    ['Module Power', false],
+  ]);
+  b.appareil.relancer(enExtension(corps));
+  await b.appareil.demarree;
+  assert.deepEqual(vus(), [
+    ['Essai', true],
+    ['Module Power', false],
+  ]);
 });

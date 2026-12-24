@@ -332,6 +332,14 @@ export function creerAppareil({
     get adresse() {
       return ouverts.get('radio')?.depart.adresse ?? null;
     },
+    // Its Jacdac modules, [{ cle, nom, branche, identifie }], stopped or not; and a button of the
+    // pupil for one of them.
+    get modules() {
+      return ouverts.get('jacdac')?.modules ?? [];
+    },
+    brancherModule(cle, oui) {
+      ouverts.get('jacdac')?.brancher(cle, oui);
+    },
     // Why it is stopped, { cause, detail, ligne }, else null.
     get arret() {
       return arret;
