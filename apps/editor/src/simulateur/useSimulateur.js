@@ -7,6 +7,7 @@ import { useLigne } from '../carte/useLigne.js';
 import { creerCourbes } from '../courbes/donnees.mjs';
 import { creerGardees } from './extensions/gardees.mjs';
 import { creerSimulateur } from './simulateur.mjs';
+import { creerVoisinage } from './voisinage.mjs';
 
 const creerWorker = () =>
   new Worker(new URL('./moteur.worker.mjs', import.meta.url), { type: 'module' });
@@ -38,8 +39,13 @@ function obtenir(isolation) {
     courbes,
     isolation,
     base: new URL(`${import.meta.env.BASE_URL}simulateur/`, window.location.href).href,
-    ouvrirCanal,
-    extensions: { lireSite: lireExtensionDuSite, gardees: creerGardees() },
+    chargerLecture: () => import('./capteursUtilises.mjs'),
+    air: (simule) =>
+      creerVoisinage({
+        ...simule,
+        ouvrirCanal,
+        extensions: { lireSite: lireExtensionDuSite, gardees: creerGardees() },
+      }),
   });
   // Silence, and the other tabs hear at once that its board is gone.
   window.addEventListener('pagehide', simulateur.fermer, { once: true });

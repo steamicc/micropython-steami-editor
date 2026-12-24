@@ -1,12 +1,12 @@
 import { useEffect, useId, useRef } from 'react';
-import { TEXTES } from '../textes/fr.mjs';
+import { TEXTES_SIMULATEUR as TEXTES } from '../textes/simulateur.fr.mjs';
 import { ongletVise } from '../disposition/clavierOnglets.mjs';
-import { AppareilsVoisins, useVoisinsVisibles } from './AppareilsVoisins.jsx';
 import { CAPTEURS, cranDe, masseDe, tensionDe } from './capteurs.mjs';
 import { ONGLETS_REGLAGES, ongletMontre, ongletsPresents } from './ongletsReglages.mjs';
 import { couleurAffichee } from './peinture.mjs';
 import { useAppuis, useGestes } from './useAppuis.js';
 import { useSuivi } from './useSuivi.js';
+import { useVoisinsVisibles } from './useVoisinsVisibles.js';
 
 const J = TEXTES.simulateurJacdac;
 
@@ -294,8 +294,9 @@ function ModulesJacdac({ simulateur }) {
 const ID_AUTRES = 'simu-autres';
 
 // The settings of the sensors: first those that the program uses (programme.capteurs, their
-// ids; programme is null when nobody could read it: then all of them show), the others folded.
-function Capteurs({ simulateur, programme, ouvert, onOuvrir }) {
+// ids; programme is null when nobody could read it: then all of them show), the others folded,
+// or not there at all (avecAutres).
+function Capteurs({ simulateur, programme, avecAutres, ouvert, onOuvrir }) {
   const liste = (capteurs) => <Liste capteurs={capteurs} simulateur={simulateur} />;
   if (!programme) {
     return (
@@ -306,7 +307,7 @@ function Capteurs({ simulateur, programme, ouvert, onOuvrir }) {
     );
   }
   const premiers = CAPTEURS.filter((c) => programme.capteurs.includes(c.id));
-  const autres = CAPTEURS.filter((c) => !programme.capteurs.includes(c.id));
+  const autres = avecAutres ? CAPTEURS.filter((c) => !programme.capteurs.includes(c.id)) : [];
   return (
     <>
       {premiers.length > 0 && <h3>{TEXTES.simulateurCapteursUtilises}</h3>}
@@ -376,10 +377,22 @@ function Onglets({ presents, montre, onChoisir }) {
 
 // Under the board, a tab for each kind of settings (ongletsReglages.mjs). All stay mounted: an
 // address being typed is not lost, and the devices are read for the program. cle: the project
-// shown; choix, onChoisir: the tab chosen by the user, kept above the layout.
-export function Reglages({ simulateur, programme, cle, choix, onChoisir, ouvert, onOuvrir }) {
+// shown; choix, onChoisir: the tab chosen by the user, kept above the layout. PanneauVoisins:
+// AppareilsVoisins, for a simulator that has neighbours (voisinage.mjs). autres: whether the sensors
+// that the program does not use are there, folded; ouvert, onOuvrir: them unfolded.
+export function Reglages({
+  simulateur,
+  programme,
+  PanneauVoisins = null,
+  autres = true,
+  cle,
+  choix,
+  onChoisir,
+  ouvert,
+  onOuvrir,
+}) {
   const [stockage, regarder] = useSuivi(simulateur, 'stockage');
-  const voisins = useVoisinsVisibles(simulateur, programme);
+  const voisins = useVoisinsVisibles(simulateur, programme) && Boolean(PanneauVoisins);
   const presents = ongletsPresents({ voisins, stockage: Boolean(stockage) });
   const montre = ongletMontre({ presents, programme, choix, cle });
   const seul = presents.length === 1;
@@ -391,12 +404,15 @@ export function Reglages({ simulateur, programme, cle, choix, onChoisir, ouvert,
         <Capteurs
           simulateur={simulateur}
           programme={programme}
+          avecAutres={autres}
           ouvert={ouvert}
           onOuvrir={onOuvrir}
         />
       </>
     ),
-    voisins: <AppareilsVoisins simulateur={simulateur} programme={programme} visible={voisins} />,
+    voisins: PanneauVoisins && (
+      <PanneauVoisins simulateur={simulateur} programme={programme} visible={voisins} />
+    ),
     stockage: stockage && (
       <Stockage
         simulateur={simulateur}

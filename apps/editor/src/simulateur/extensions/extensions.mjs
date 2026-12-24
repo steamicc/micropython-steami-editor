@@ -1,7 +1,7 @@
 // How an extension comes to « Appareils voisins »: from the site, from the repository whose
 // address the pupil pastes (forges.mjs), or from a file, for its author who writes it. The last
 // two are kept in this browser (gardees.mjs), to be there next time, without a network too.
-import { TEXTES } from '../../textes/fr.mjs';
+import { TEXTES_SIMULATEUR as TEXTES } from '../../textes/simulateur.fr.mjs';
 import { CODE_MAX } from './controle.mjs';
 import { ErreurDepot, lireAdresse, telecharger } from './forges.mjs';
 import { CATALOGUE } from './catalogue.mjs';

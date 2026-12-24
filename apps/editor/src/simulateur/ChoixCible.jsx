@@ -1,4 +1,4 @@
-import { TEXTES } from '../textes/fr.mjs';
+import { TEXTES_SIMULATEUR as TEXTES } from '../textes/simulateur.fr.mjs';
 
 const CIBLES = ['simulateur', 'carte'];
 

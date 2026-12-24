@@ -1,15 +1,12 @@
 // The simulated board as the page sees it: it loads the engine in a worker, runs and
 // stops the programs, and gives their output to a console and curves of its own, apart
 // from those of the board. Without DOM: useSimulateur.js wires it to React.
-import { nettoyer } from '../carte/saisie.mjs';
-import { GARDE } from '../carte/suivi.mjs';
-import { TEXTES } from '../textes/fr.mjs';
-import { creerAir, hexDe } from './air.mjs';
+import { GARDE } from '../carte/garde.mjs';
+import { nettoyer } from '../carte/texteTape.mjs';
+import { TEXTES_SIMULATEUR as TEXTES } from '../textes/simulateur.fr.mjs';
 import { creerAnalyseur } from './analyseur.mjs';
-import { creerAppareils } from './appareils.mjs';
 import { creerCommandes } from './commandes.mjs';
 import { relayer } from './courrier.mjs';
-import { creerExtensions } from './extensions/extensions.mjs';
 import { HAUTEUR, LARGEUR, creerMemoire, horlogeCommune } from './memoire.mjs';
 import { creerSon } from './son.mjs';
 import { CONFIG_DE_DEPART } from './stockage.mjs';
@@ -60,16 +57,16 @@ function traceFinale(sortie) {
   return sortie.slice(debut);
 }
 
-// creerWorker(): a new worker of moteur.worker.mjs; chargerLecture(): capteursUtilises.mjs, or
-// its promise: what the program needs is read there before it runs; base: the absolute URL of
-// the folder simulateur/ of the site. journal, courbes: those of the simulator (creerJournal,
-// creerCourbes). isolation: 'ok', 'cadre' (the page is in a frame) or 'refusee'; without
-// 'ok', nothing is ever loaded. planifier(fn): calls fn at the next frame.
-// delaiChargement: how long a loading may take, delaiArret: a stop, in ms. horloge,
-// minuteur: those of the logic analyser (analyseur.mjs). ouvrirCanal(): a BroadcastChannel to the other tabs, the
-// air of the radio (air.mjs), a new one at each call; null without one: the board is alone.
-// extensions: what creerExtensions() needs of the page (extensions/extensions.mjs), and modules
-// of creerAppareils() under Node. creerContexte(): a new AudioContext, for the buzzer (son.mjs).
+// creerWorker(): a new worker of moteur.worker.mjs; chargerLecture(): { lireProgramme(fichiers) },
+// or its promise: what the program needs, { modulesJacdac } as in capteursUtilises.mjs, asked for
+// before it runs; base: the absolute URL of the folder simulateur/ of the site. journal, courbes:
+// those of the simulator (creerJournal, creerCourbes). isolation: 'ok', 'cadre' (the page is in a
+// frame) or 'refusee'; without 'ok', nothing is ever loaded. planifier(fn): calls fn at the next
+// frame. delaiChargement: how long a loading may take, delaiArret: a stop, in ms. horloge,
+// minuteur: those of the logic analyser (analyseur.mjs). creerContexte(): a new AudioContext, for
+// the buzzer (son.mjs). air({ memoire, planifier, surChangement }): what surrounds the board, that
+// of creerVoisinage() (voisinage.mjs); without it, or when it gives null, the board is alone:
+// neither neighbours nor devices, and extensions is null.
 // The end of the file that the page shows: its last whole lines, in this many bytes.
 const FIN_OCTETS = 2048;
 function finDuFichier(page) {
@@ -84,32 +81,23 @@ export function creerSimulateur({
   courbes,
   isolation,
   base,
+  chargerLecture,
+  air: entourer = () => null,
   planifier = parImage,
   delaiChargement = DELAI_CHARGEMENT_MS,
   delaiArret = DELAI_ARRET_MS,
   horloge,
   minuteur,
-  ouvrirCanal = () => null,
   creerContexte = () => new AudioContext(),
-  chargerLecture = () => import('./capteursUtilises.mjs'),
-  extensions: { modules, ...venues } = {},
 }) {
   // Only an isolated page has SharedArrayBuffer.
   const memoire = isolation === 'ok' ? creerMemoire() : null;
   const son = creerSon({ creerContexte, horloge: horlogeCommune });
-  const canal = memoire && ouvrirCanal();
-  const air = canal && creerAir({ memoire, canal, surChangement: () => publier() });
-  const appareils =
-    air &&
-    creerAppareils({
-      ouvrirCanal,
-      modules,
-      planifier,
-      carte: hexDe(memoire.adresse),
-      surChangement: () => publier(),
-    });
-  const extensions =
-    appareils && creerExtensions({ ...venues, appareils, surChangement: () => publier() });
+  const {
+    air = null,
+    appareils = null,
+    extensions = null,
+  } = (memoire && entourer({ memoire, planifier, surChangement: () => publier() })) ?? {};
   let image = new Uint8Array((LARGEUR * HAUTEUR) / 2);
   let led = Object.freeze({ rouge: false, vert: false, bleu: false });
   let broches = Object.freeze({ entrees: [], analogiques: [], signaux: [] });

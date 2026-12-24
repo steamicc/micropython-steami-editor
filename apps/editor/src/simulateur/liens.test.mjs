@@ -1,0 +1,130 @@
+// What the simulator takes from the rest of the editor. The demo of the wiki shows the simulated
+// board alone: each file reached from here is downloaded by its readers.
+import assert from 'node:assert/strict';
+import { existsSync, readFileSync } from 'node:fs';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { Visitor, parseSync } from 'vite';
+
+const SRC = new URL('../', import.meta.url);
+
+const DEPARTS = [
+  'simulateur.mjs',
+  'CarteSimulee.jsx',
+  'Reglages.jsx',
+  'MessagesSimulateur.jsx',
+  'moteur.worker.mjs',
+].map((nom) => `simulateur/${nom}`);
+
+// The files out of src/simulateur/ that these may use. None of them leads to another one.
+const PERMIS = [
+  'analyseur/script.mjs',
+  'carte/bloc.mjs',
+  'carte/garde.mjs',
+  'carte/texteTape.mjs',
+  'disposition/clavierOnglets.mjs',
+  'projet/principal.mjs',
+  'textes/simulateur.fr.mjs',
+];
+const PAQUETS = ['react'];
+
+// Given by the editor (useSimulateur.js, PanneauSimulateur.jsx): the neighbours of the radio, with
+// their extensions, and what reads a program.
+const DONNES = [
+  /^simulateur\/extensions\//,
+  /^simulateur\/(?:AppareilsVoisins\.jsx|(?:air|appareils|voisinage|pair)\.mjs)$/,
+  /^simulateur\/(?:lecture|capteursUtilises)\.mjs$/,
+];
+
+const texteDe = (noeud) =>
+  noeud?.type === 'TemplateLiteral' && noeud.expressions.length === 0
+    ? noeud.quasis[0].value.cooked
+    : noeud?.value;
+const estAdresseDuModule = (noeud) =>
+  noeud?.type === 'MemberExpression' &&
+  noeud.object.type === 'MetaProperty' &&
+  noeud.property.name === 'url';
+
+// What a file names: import, export from, import('...'), new URL('...', import.meta.url). An
+// import() whose address is only known when it runs is that of the engine, in public/.
+function liensDe(chemin, source) {
+  const { program, errors } = parseSync(chemin, source);
+  assert.deepEqual(errors, [], chemin);
+  const liens = [];
+  const noter = (noeud) => {
+    const lien = texteDe(noeud);
+    if (typeof lien === 'string') liens.push(lien);
+  };
+  const deSource = ({ source: noeud }) => noter(noeud);
+  new Visitor({
+    ImportDeclaration: deSource,
+    ExportNamedDeclaration: deSource,
+    ExportAllDeclaration: deSource,
+    ImportExpression: deSource,
+    NewExpression({ callee, arguments: [adresse, base] }) {
+      if (callee.name === 'URL' && estAdresseDuModule(base)) noter(adresse);
+    },
+  }).visit(program);
+  return liens;
+}
+
+// { fichiers: Map file -> the one that leads to it, paquets }, the files from src/.
+function suivre(departs) {
+  const fichiers = new Map(departs.map((f) => [f, null]));
+  const paquets = new Set();
+  for (const fichier of fichiers.keys()) {
+    if (!/\.(?:mjs|js|jsx)$/.test(fichier)) continue;
+    const url = new URL(fichier, SRC);
+    for (const lien of liensDe(fichier, readFileSync(url, 'utf8'))) {
+      if (!lien.startsWith('.')) {
+        paquets.add(lien);
+        continue;
+      }
+      const cible = new URL(lien.replace(/\?.*$/, ''), url);
+      assert.ok(existsSync(cible), `${fichier}: ${lien}`);
+      const nom = fileURLToPath(cible).slice(fileURLToPath(SRC).length);
+      if (!fichiers.has(nom)) fichiers.set(nom, fichier);
+    }
+  }
+  return { fichiers, paquets };
+}
+
+test('the links of a file: static, on demand, worker, and through export', () => {
+  const source = `
+    import a, { b } from './a.mjs';
+    import './b.css';
+    export { c } from './c.mjs';
+    export * from './d.mjs';
+    export const e = () => import(\`./e.mjs\`);
+    const f = () => new Worker(new URL('./f.mjs', import.meta.url), { type: 'module' });
+    const g = import(new URL('g.mjs', base).href);
+    // import './h.mjs';
+    export const i = () => <p>import './i.mjs'</p>;
+  `;
+  assert.deepEqual(liensDe('x.jsx', source), [
+    './a.mjs',
+    './b.css',
+    './c.mjs',
+    './d.mjs',
+    './e.mjs',
+    './f.mjs',
+  ]);
+});
+
+test('the simulator takes from the editor only the files of the list', () => {
+  const { fichiers, paquets } = suivre(DEPARTS);
+  const dehors = [...fichiers].filter(([f]) => !f.startsWith('simulateur/'));
+  const imprevus = dehors.filter(([f]) => !PERMIS.includes(f)).map(([f, par]) => `${f} (${par})`);
+  assert.deepEqual(imprevus, [], 'give it to the simulator, or write it in PERMIS');
+  assert.deepEqual(dehors.map(([f]) => f).sort(), PERMIS, 'a file of PERMIS is not used any more');
+  assert.deepEqual([...paquets].sort(), PAQUETS);
+});
+
+test('the neighbours and the reading of a program are given to the simulator', () => {
+  const { fichiers } = suivre(DEPARTS);
+  const pris = [...fichiers].filter(([f]) => DONNES.some((d) => d.test(f)));
+  assert.deepEqual(
+    pris.map(([f, par]) => `${f} (${par})`),
+    [],
+  );
+});

@@ -7,7 +7,7 @@
 // silent, until it is started again or removed.
 import { hexDe } from '../air.mjs';
 import { ADV_IND, ERREURS, IRQ_SCAN_RESULT, SCAN_RSP } from '../puces/ble.mjs';
-import { TEXTES } from '../../textes/fr.mjs';
+import { TEXTES_SIMULATEUR as TEXTES } from '../../textes/simulateur.fr.mjs';
 import { argumentDe } from './appels.mjs';
 import { ErreurConnexion, creerConnexions } from './connexions.mjs';
 import { Refus, changerControle, creerDebit, ligneDe, lireMessage } from './controle.mjs';

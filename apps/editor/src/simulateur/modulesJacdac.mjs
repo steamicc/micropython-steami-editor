@@ -2,7 +2,7 @@
 // the kinds that it names, two of a kind when it makes two objects of it or chooses twice;
 // the six of kit A for a program that only lists them with devices(); none for a program
 // that does not import jacdac.
-import { TEXTES } from '../textes/fr.mjs';
+import { TEXTES_SIMULATEUR as TEXTES } from '../textes/simulateur.fr.mjs';
 import { EMPLACEMENTS, GENRES } from './puces/jacdac.mjs';
 
 const PRODUITS = TEXTES.simulateurJacdac.produits;

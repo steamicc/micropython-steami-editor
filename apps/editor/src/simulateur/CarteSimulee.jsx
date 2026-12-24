@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { TEXTES } from '../textes/fr.mjs';
+import { TEXTES_SIMULATEUR as TEXTES } from '../textes/simulateur.fr.mjs';
 import { HAUTEUR, LARGEUR } from './memoire.mjs';
 import { couleurLed, pixelsDe } from './peinture.mjs';
 import { useAppuis, useGestes } from './useAppuis.js';
@@ -170,7 +170,7 @@ function useAffichage(simulateur, toile, loupe) {
 // The board of the simulator: the photo, with its screen, its LED and its buttons.
 // avecPhoto: it can be loaded. actif: false when there is no simulator in this page.
 // loupe: next to it, the screen again at its own size, shown only while presenting
-// (style.css): on the photo, what the program draws is too small for a classroom.
+// (disposition/presentation.css): on the photo, what the program draws is too small for a classroom.
 export function CarteSimulee({ simulateur, avecPhoto, actif, loupe = false }) {
   const toile = useRef(null);
   const grande = useRef(null);

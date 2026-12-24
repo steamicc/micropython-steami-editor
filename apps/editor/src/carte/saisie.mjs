@@ -19,9 +19,11 @@ import { commenceUnBloc, indentationApres, ouvreUnBloc } from './bloc.mjs';
 import { texteErreur } from './tache.mjs';
 import { TEXTES } from '../textes/fr.mjs';
 import { ID_EDITEUR, arreterEssai, texteSansReponse } from './essai.mjs';
+import { GARDE } from './garde.mjs';
 import { listeAncienne } from './passages.mjs';
 import { entreePossible, programmeTourne, saisiePossible } from './situation.mjs';
-import { GARDE, TRACE, redemarrerEtSuivre } from './suivi.mjs';
+import { TRACE, redemarrerEtSuivre } from './suivi.mjs';
+import { nettoyer } from './texteTape.mjs';
 
 const encodeur = new TextEncoder();
 const INVITE = '>>> ';
@@ -46,10 +48,7 @@ const ENTETE_COLLAGE = /paste mode;[^\n]*\n=== $/;
 // The paste is over or lost when the board says nothing for this long (ms).
 const SILENCE_COLLAGE = 1000;
 
-// eslint-disable-next-line no-control-regex
-const CONTROLES = /[\x00-\x08\x0b-\x1f\x7f-\x9f]/g;
-// What the field takes: a pasted Ctrl-D would restart the board.
-export const nettoyer = (texte) => texte.replace(/\r\n?/g, '\n').replace(CONTROLES, '');
+export { nettoyer };
 
 // eslint-disable-next-line no-control-regex
 const HORS_ASCII = /[^\x00-\x7f]/;

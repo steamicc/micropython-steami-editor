@@ -1,4 +1,4 @@
-import { TEXTES } from '../textes/fr.mjs';
+import { TEXTES_SIMULATEUR as TEXTES } from '../textes/simulateur.fr.mjs';
 
 // What the simulator is doing, under the code like what the board is doing
 // (MessagesCarte, which holds it). onReessayer: runs the program again after a failed loading.

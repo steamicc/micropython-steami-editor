@@ -19,7 +19,7 @@ export function pixelsDe(image) {
   return pixels;
 }
 
-// red 1, green 2, blue 4. Keys of TEXTES.simulateurLed, and of style.css.
+// red 1, green 2, blue 4. Keys of TEXTES.simulateurLed, and of simulateur.css.
 export const COULEURS_LED = Object.freeze([
   'eteinte',
   'rouge',

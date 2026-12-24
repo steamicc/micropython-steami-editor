@@ -1,0 +1,101 @@
+/* For any page that shows the simulated board: what simulateur/simulateur.css needs, the colours,
+   the fonts and the sizes, and the classes that the board and its settings share with the
+   editor. Before the other sheets. */
+:root {
+  --fond: #f4f5f7;
+  --surface: #ffffff;
+  --surface-douce: #eef0f3;
+  --bordure: #e1e4ea;
+  --bordure-champ: #d5d9e0;
+  --encre: #15171c;
+  --gris: #5b6270;
+  /* STeaMi yellow, as on steami.cc and the wiki. On white it only reaches 1.7:1:
+     text and focus outlines use --accent-texte (5.1:1), and the text on a
+     yellow fill is dark. */
+  --accent: #ffbf23;
+  --accent-survol: #f2ae0c;
+  --accent-texte: #916700;
+  --accent-fond: #fff5cc;
+  --console-fond: #101216;
+  --console-encre: #e6e8ec;
+  --alerte-fond: #fff4e5;
+  --alerte-encre: #8a3b00;
+  --erreur-encre: #8a1c1c;
+  --police: 'Inter', system-ui, sans-serif;
+  --police-code: 'JetBrains Mono', ui-monospace, monospace;
+  /* The height of the buttons, and of a row of a list. */
+  --cible: 28px;
+  --rangee: 26px;
+  /* The rows of tabs: their yellow underlines are on one line. */
+  --onglets: 33px;
+}
+
+/* A finger needs more. */
+@media (pointer: coarse) {
+  :root {
+    --cible: 36px;
+    --rangee: 36px;
+    --onglets: 41px;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--fond);
+  font-family: var(--police);
+  font-size: 14px;
+  color: var(--encre);
+}
+
+button {
+  font-family: inherit;
+  font-size: inherit;
+}
+
+button:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2px solid var(--accent-texte);
+  outline-offset: 2px;
+}
+
+.sr-seul {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* The tabs of the three rows look the same. */
+.onglet,
+.onglet-bas,
+.onglet-code {
+  flex: none;
+  max-width: min(240px, 100%);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 0 12px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--gris);
+  font: inherit;
+  cursor: pointer;
+}
+
+:is(.onglet, .onglet-bas, .onglet-code)[aria-selected='true'] {
+  border-bottom-color: var(--accent);
+  color: var(--encre);
+  font-weight: 500;
+}
+
+/* Inside: the row of tabs cuts what is out of it. */
+:is(.onglet, .onglet-bas, .onglet-code):focus-visible {
+  outline-offset: -2px;
+}
