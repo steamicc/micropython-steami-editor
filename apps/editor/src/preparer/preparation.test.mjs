@@ -2,14 +2,15 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { test } from 'node:test';
 import { ETAT_INITIAL_PILE, textesPile } from '@steamicc/board-connection/pile-radio';
+import { phraseDe } from '../carte/phrases.mjs';
 import { TEXTES } from '../textes/fr.mjs';
 import { COMMANDE_LECTURE } from './revision.mjs';
 import { creerCopiesZone } from './copiesZone.mjs';
 import { creerSerie } from './serie.mjs';
 import { celluleVersion } from './recapitulatif.mjs';
-import { MESSAGE_DEBRANCHEE, MESSAGE_SANS_CARTE } from '@steamicc/board-connection/carte-logique';
+import { erreurPour } from '@steamicc/board-connection/carte-logique';
+import { dire, texteDe } from '@steamicc/board-connection/dits';
 import {
-  messageConnexion,
   DELAIS_PREPARATION,
   pastillePreparation,
   preparerCarte,
@@ -85,7 +86,8 @@ function fausseCarte(options = {}) {
     async flasherFirmware(id, url) {
       journal.flashs.push(url);
       if (c.flashEchoue) {
-        carte.etat.erreur = 'Le téléversement a échoué.';
+        const erreurDite = dire('echec', { etape: 'televersement', brut: 'Flash error' });
+        Object.assign(carte.etat, { erreur: texteDe(erreurDite), erreurDite });
         return false;
       }
       c.micropython = EPINGLES.micropython.version;
@@ -530,7 +532,7 @@ test('MicroPython flash failed: failure with the reason; unplugged: unfinished a
   const f = fausseCarte({ micropython: 'v0.50.0', flashEchoue: true });
   const r = await preparer(f).resultat;
   assert.equal(r.resultat, 'echec');
-  assert.match(r.raison, /téléversement a échoué/);
+  assert.match(r.raison, /^L’installation de MicroPython a échoué : .* \(Flash error\)$/);
 
   const g = fausseCarte({ micropython: 'v0.50.0' });
   g.carte.flasherFirmware = async () => {
@@ -543,6 +545,28 @@ test('MicroPython flash failed: failure with the reason; unplugged: unfinished a
   assert.equal(s.etape, 'micropython');
   assert.equal(ligne(p.serie).resultat, 'inachevee');
   assert.equal(ligne(p.serie).etape, 'micropython');
+});
+
+test('the reasons of a failure are in the words of the editor', async () => {
+  const f = fausseCarte({ micropython: 'v0.50.0' });
+  const r = await preparer(f, {
+    installerFirmware: async () => {
+      throw erreurPour(dire('flash-en-cours'), 'flash-en-cours');
+    },
+  }).resultat;
+  assert.equal(r.raison, 'Installation en cours : attendre la fin, puis réessayer.');
+
+  const partie = dire('empreinte-bibliotheque', { bibliotheque: 'apds9960', nom: 'a.mpy' });
+  const casser = async () => {
+    throw erreurPour(partie, 'telechargement');
+  };
+  const attendue = TEXTES.raisonPilotes(phraseDe(partie, ''));
+  assert.match(attendue, /n’est pas celui attendu/);
+  const g = avecPilotes(fausseCarte());
+  assert.equal((await preparer(g, { pilotes: casser }).resultat).raison, attendue);
+  // Asking the board its revision.
+  g.repl.estV1ab = casser;
+  assert.equal((await preparer(g, { pilotes: casser }).resultat).raison, attendue);
 });
 
 test('MicroPython silent after its installation: failure', async () => {
@@ -766,21 +790,6 @@ test('a board up to date: nothing installed, « inchangée »', async () => {
   await p.resultat;
   assert.deepEqual(ligne(p.serie).installees, []);
   assert.equal(celluleVersion(ligne(p.serie), 'pile'), '1.20.0 (inchangée)');
-});
-
-test('a message of the connection names the button of this screen, never « Essayer sur la carte » (V1c test)', () => {
-  const debranchee = MESSAGE_DEBRANCHEE;
-  assert.match(debranchee, /« Essayer sur la carte »/);
-  assert.equal(
-    messageConnexion(debranchee, 'Reconnecter la carte'),
-    'La carte a été débranchée : la rebrancher, puis cliquer sur « Reconnecter la carte ».',
-  );
-  assert.equal(
-    messageConnexion(MESSAGE_SANS_CARTE, 'Connecter une carte'),
-    'Aucune carte connectée : cliquer sur « Connecter une carte ».',
-  );
-  assert.equal(messageConnexion("l'accès", 'X'), 'l’accès');
-  assert.equal(messageConnexion(null, 'X'), null);
 });
 
 test('« Laisser telle quelle »: the lines say what was so at its preparation (V1c test)', async () => {

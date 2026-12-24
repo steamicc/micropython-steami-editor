@@ -10,6 +10,8 @@ import { creerRepl } from '@steamicc/board-connection/repl';
 import { sessionOccupee, statutBandeau } from '../carte/situation.mjs';
 import { carteVerifiee } from '../carte/firmware.mjs';
 import { lienSerie } from '../carte/lien.mjs';
+import { LienUdev } from '../carte/LienUdev.jsx';
+import { phraseDeConnexion } from '../carte/phrases.mjs';
 import {
   FIRMWARE,
   PILOTES_V1AB,
@@ -24,12 +26,7 @@ import { CarteEnCours } from './CarteEnCours.jsx';
 import { Recapitulatif } from './Recapitulatif.jsx';
 import { creerCopiesZone } from './copiesZone.mjs';
 import { abonnerPreparation, course, parcours, preparationEnCours } from './course.mjs';
-import {
-  messageConnexion,
-  pastillePreparation,
-  preparerCarte,
-  vueInitiale,
-} from './preparation.mjs';
+import { pastillePreparation, preparerCarte, vueInitiale } from './preparation.mjs';
 import { creerSerie, stockageLocal } from './serie.mjs';
 
 const base = import.meta.env.BASE_URL;
@@ -295,15 +292,14 @@ export function Preparer() {
 
   const absent = webusb ? null : TEXTES.carteInaccessible[navigateur];
   const pastille = pastillePreparation(vue, statutBandeau(etatCarte, etatSession));
-  // The button to use again on this screen, in the message of the package.
+  // The button to use again on this screen, for the message of the connection.
   const action =
     question?.type === 'daplink'
       ? TEXTES.reconnecterCarte
       : etatSerie.commencee
         ? TEXTES.connecterCarte
         : TEXTES.commencerSerie;
-  const erreurConnexion =
-    !etatCarte.connexion && etatCarte.erreur && messageConnexion(etatCarte.erreur, action);
+  const erreurConnexion = !etatCarte.connexion && phraseDeConnexion(etatCarte, { bouton: action });
   // Read at each render: the radio stack parcours and the course re-render it.
   const editeurPrend = !enCours && sessionOccupee(etatSession);
   const connexionPossible =
@@ -394,7 +390,7 @@ export function Preparer() {
           )}
           {erreurConnexion && (!enCours || question?.type === 'daplink') && (
             <p className="preparer-erreur" role="alert">
-              {erreurConnexion}
+              {erreurConnexion} <LienUdev raison={etatCarte.raison} />
             </p>
           )}
         </section>

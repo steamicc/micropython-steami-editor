@@ -13,7 +13,7 @@ import {
   texteDe,
 } from '@steamicc/board-connection';
 import { TEXTES } from '../textes/fr.mjs';
-import { phraseDe, phrasesDeLaCarte } from './phrases.mjs';
+import { phraseDe, phraseDeConnexion, phrasesDeLaCarte } from './phrases.mjs';
 import { ID_EDITEUR } from './situation.mjs';
 import { texteErreur } from './tache.mjs';
 
@@ -74,6 +74,29 @@ test('what to do next: the button, or to try again, and « Carte » when it is t
   const partie = (situation) => phraseDe(dire('deconnectee'), '', situation);
   assert.match(partie(), /« Essayer » pour le relancer\.$/);
   assert.match(partie({ choisirCarte: true }), /« Essayer » pour le relancer, .* « Carte »\.$/);
+});
+
+// « Préparer les cartes »: another screen, with its own button and nothing to run.
+test('the connection, for another screen: its button, and nothing about a program', () => {
+  const lire = (dit) =>
+    phraseDeConnexion({ erreur: texteDe(dit), erreurDite: dit }, { bouton: 'Reconnecter' });
+  const codes = [
+    ...['aucun-choix', 'usb-interdit', 'acces-refuse', 'deja-utilisee', 'sans-carte'],
+    ...['debranchee', 'debranchee-usb', 'transfert', 'flash-en-cours', 'dapjs-introuvable'],
+    ...['daplink-decale', 'echec'],
+  ];
+  for (const code of codes) {
+    const phrase = lire(dire(code, code === 'echec' ? { etape: 'connexion', brut: 'x' } : {}));
+    assert.doesNotMatch(phrase, /Essayer|\.bin|programme\.$|Arduino|choisir/, code);
+  }
+  assert.equal(
+    lire(dire('debranchee')),
+    'La carte a été déconnectée : la rebrancher si besoin, puis cliquer sur « Reconnecter ».',
+  );
+  assert.match(lire(dire('acces-refuse')), /« Linux : accès à la carte ».*puis réessayer\.$/);
+  // In the editor, the program may be run by something else meanwhile.
+  assert.match(phraseDe(dire('acces-refuse'), ''), /Thonny ou mpremote peuvent lancer/);
+  assert.equal(phraseDeConnexion({ erreur: null, erreurDite: null }, { bouton: 'X' }), null);
 });
 
 test('a new code, or a new key: the sentence that came, with our apostrophes', () => {
