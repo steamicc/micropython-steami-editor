@@ -615,6 +615,21 @@
     "page": "Pong",
     "site": "wiki STeaMi"
   },
+  "communication/jacdac-pong-duel": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/parcours/jacdac/demos/pong-duel#le-programme",
+    "page": "Pong à deux",
+    "site": "wiki STeaMi"
+  },
+  "communication/jacdac-pong-moities": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/parcours/jacdac/demos/pong-moities#le-programme",
+    "page": "Pong, chacun sa moitié",
+    "site": "wiki STeaMi"
+  },
+  "communication/jacdac-pong-rond": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/parcours/jacdac/demos/pong-rond#le-programme",
+    "page": "Pong circulaire",
+    "site": "wiki STeaMi"
+  },
   "communication/jacdac-roue-chance": {
     "url": "https://wiki.steami.cc/docs/software/micropython/parcours/jacdac/demos/roue-chance#le-programme",
     "page": "Roue de la chance",

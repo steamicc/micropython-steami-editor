@@ -970,10 +970,15 @@ function verifier(avant, curseur, fiche, fonction) {
   const lignes = apres.split('\n');
   let place = 0;
   for (const ligne of avant.split('\n').filter((l) => l.trim())) {
+    // An import is completed before the comment that ends its line.
+    const [, code, commentaire] = /^(.*?)(\s+#.*)?$/.exec(ligne);
     const n = lignes.findIndex(
       (l, i) =>
         i >= place &&
-        (l === ligne || (/^from .* import /.test(ligne) && l.startsWith(`${ligne}, `))),
+        (l === ligne ||
+          (/^from .* import /.test(ligne) &&
+            l.startsWith(`${code}, `) &&
+            l.endsWith(commentaire ?? ''))),
     );
     assert.ok(n >= 0, `${ou}\nlost: ${ligne}\n-->\n${apres}`);
     place = n + 1;
@@ -983,11 +988,15 @@ function verifier(avant, curseur, fiche, fonction) {
   for (const { nom, code } of resultat.ajouts)
     assert.ok(fin.includes(nom ?? code), `${ou}\n${apres}`);
   // In the body of a function, the object may be made further down the module: the
-  // function reads it when it is called, not when it is defined.
-  const portee = dansUneFonction(apres, resultat.curseur) ? apres : fin;
+  // function reads it when it is called, not when it is defined. The function may also
+  // have made it itself, above the line.
+  const dedans = dansUneFonction(apres, resultat.curseur);
+  const portee = dedans ? apres : fin;
+  const corps = dedans ? fin.slice(fin.lastIndexOf('\ndef ')) : '';
   const besoins = fonction.extrait.matchAll(/\b([a-z_]+)\.[a-z]/g);
   for (const [, nom] of besoins) {
     if (nom !== fiche.variable) continue;
+    if (new RegExp(`^ +${nom} = (\\w+\\.)?\\w+\\(\\)`, 'm').test(corps)) continue;
     const objet = new RegExp(`^([a-z_0-9]+) = (\\w+\\.)?\\w+\\(\\)`, 'm');
     assert.match(portee, objet, ou);
   }
