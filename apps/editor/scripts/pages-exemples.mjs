@@ -24,10 +24,14 @@ const SORTIE = join(RACINE, 'epinglage', 'pages-exemples.json');
 
 export const SITE_WIKI = 'wiki STeaMi';
 const SITE_LAB = 'Wiki@LAB';
-const DOSSIER_WIKI = 'docs/software/micropython/';
+const DOSSIER_DOCS = 'docs/software/';
+const DOSSIER_WIKI = `${DOSSIER_DOCS}micropython/`;
+// The pages for the classroom: outside the folders of the languages.
+const DOSSIER_CLASSE = `${DOSSIER_DOCS}pour-la-classe/`;
 const DOSSIER_BLOCS = 'docs/software/blocs/';
 const DOSSIER_LAB = 'site/docs/inovmicro-exao/';
-export const URL_WIKI = 'https://wiki.steami.cc/docs/software/micropython';
+const URL_DOCS = 'https://wiki.steami.cc/docs/software';
+export const URL_WIKI = `${URL_DOCS}/micropython`;
 const URL_LAB = 'https://wiki.labaixbidouille.com/ressources/inovmicro-exao';
 const EXEMPLES_LAB = /^(?:inovmicro|kit-cyber)\//;
 
@@ -36,12 +40,14 @@ const PROGRAMME = /micropython-steami-sample\/examples\/([^/\s]+\/[^/\s]+)\/main
 
 // The folders of the wiki are named after the classification of the examples
 // (classement.json of the archive): the program of a group is on the page
-// <entry>/<group>, or on a page under it.
+// <entry>/<group>, or on a page under it. These folders are in micropython/, except
+// pour-la-classe/, which is beside it.
 const DOSSIER_ENTREE = {
   apprendre: 'apprendre',
   explorer: 'explorer',
   projet: 'projets',
   parcours: 'parcours',
+  classe: 'pour-la-classe',
 };
 // Groups whose page has another name.
 const DOSSIER_RUBRIQUE = {
@@ -156,11 +162,15 @@ const TITRE_COMMUN = /^Le programme$/;
 
 function adressePage(chemin) {
   const sans = chemin
-    .slice(DOSSIER_WIKI.length)
+    .slice(DOSSIER_DOCS.length)
     .replace(/\.md$/, '')
-    .replace(/(^|\/)index$/, '');
-  return sans ? `${URL_WIKI}/${sans}` : URL_WIKI;
+    .replace(/\/index$/, '');
+  return `${URL_DOCS}/${sans}`;
 }
+
+// The path of a page as the classification names it.
+const cheminDansRubriques = (chemin) =>
+  chemin.slice((chemin.startsWith(DOSSIER_WIKI) ? DOSSIER_WIKI : DOSSIER_DOCS).length);
 
 // The page of an example that no MicroPython page shows: the twin of the page of
 // blocks that shows it, or the page of its group, or the home page.
@@ -173,7 +183,7 @@ function pageDeRepli(id, place, pagesWiki, pagesBlocs) {
     ...jumelles,
     ...(place ? [`${place}/index.md`, `${place}.md`] : []),
     'index.md',
-  ].map((c) => DOSSIER_WIKI + c);
+  ].flatMap((c) => [DOSSIER_WIKI + c, DOSSIER_DOCS + c]);
   const chemin = candidats.find((c) => pagesWiki.has(c));
   return { url: adressePage(chemin), page: titreDePage(pagesWiki.get(chemin)), site: SITE_WIKI };
 }
@@ -193,7 +203,9 @@ export function pagesExemples({ ids, wiki, lab, declarent = new Set(), rubriqueD
   }
   const connus = new Set(ids);
   const pagesWiki = new Map(
-    wiki.filter((f) => f.chemin.startsWith(DOSSIER_WIKI)).map((f) => [f.chemin, f.texte]),
+    wiki
+      .filter((f) => f.chemin.startsWith(DOSSIER_WIKI) || f.chemin.startsWith(DOSSIER_CLASSE))
+      .map((f) => [f.chemin, f.texte]),
   );
   const pagesLab = lab
     .filter((f) => f.chemin.startsWith(DOSSIER_LAB) && !/(^|\/)_/.test(f.chemin))
@@ -231,7 +243,7 @@ export function pagesExemples({ ids, wiki, lab, declarent = new Set(), rubriqueD
     const rang = (p) => {
       const lien = p.norun === undefined ? 1 : 0;
       if (p.site !== SITE_WIKI) return 4 + lien;
-      const chemin = p.chemin.slice(DOSSIER_WIKI.length);
+      const chemin = cheminDansRubriques(p.chemin);
       return (rubrique && dansDossier(chemin, rubrique) ? 0 : 2) + lien;
     };
     const lieux = places.get(id).sort((a, b) => rang(a) - rang(b));
@@ -394,6 +406,7 @@ async function principal(argv) {
     ids,
     wiki: [
       ...(await lireMarkdown(options.wiki, DOSSIER_WIKI)),
+      ...(await lireMarkdown(options.wiki, DOSSIER_CLASSE)),
       ...(await lireMarkdown(options.wiki, DOSSIER_BLOCS)),
     ],
     lab: await lireMarkdown(options.lab, DOSSIER_LAB),
