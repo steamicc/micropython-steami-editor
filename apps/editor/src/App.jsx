@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Bandeau } from './disposition/Bandeau.jsx';
 import { Disposition } from './disposition/Disposition.jsx';
-import { fermesApres, messageAffiche } from './disposition/messages.mjs';
+import { Messages } from './disposition/Messages.jsx';
+import { premierMessage } from './disposition/messages.mjs';
+import { useMessagesProjet } from './disposition/useMessagesProjet.js';
 import { PanneauBas } from './disposition/PanneauBas.jsx';
 import { PanneauGauche } from './disposition/PanneauGauche.jsx';
 import { useFocusDemande, useMiseEnPage } from './disposition/useMiseEnPage.js';
@@ -24,7 +26,6 @@ import {
 } from './carte/situation.mjs';
 import { projetDepuisCarte } from './carte/fichiersCarte.mjs';
 import { URLS, useCarte } from './carte/useCarte.js';
-import { Avis } from './code/Avis.jsx';
 import { DialoguesFichiers } from './code/DialoguesFichiers.jsx';
 import { Editeur } from './code/Editeur.jsx';
 import { ID_VOLET_CODE, Onglets, idOnglet } from './code/Onglets.jsx';
@@ -38,7 +39,6 @@ import { avisCopie, projetApercu, refusEssai } from './exemples/apercu.mjs';
 import { PanneauExemples } from './exemples/PanneauExemples.jsx';
 import { useExemples } from './exemples/useExemples.js';
 import { useErreur } from './erreurs/useErreur.js';
-import { conseilDejaVu, marquerConseilVu } from './projet/conseil.mjs';
 import { useOuverture } from './partage/useOuverture.js';
 import { FICHIER_PRINCIPAL, estPython } from './projet/projet.mjs';
 import { creerAdresse } from './adresse.mjs';
@@ -311,20 +311,11 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
     setErreurConnue({ cible, presente: erreurPresente });
     if (erreurConnue.cible === cible && erreurPresente) miseEnPage.montrerConsole();
   }
-  const [conseilVisible, setConseilVisible] = useState(() => !conseilDejaVu());
-  // A closed message about the project comes back when its cause comes back
-  // (fermesApres), adjusted during the render that sees the cause change.
-  const [fermes, setFermes] = useState({ lectureSeule: false, erreur: false });
-  const causesActuelles = { lectureSeule, etatEnregistrement, idProjet: projet?.id };
-  const [causes, setCauses] = useState(causesActuelles);
-  if (
-    causes.lectureSeule !== lectureSeule ||
-    causes.etatEnregistrement !== etatEnregistrement ||
-    causes.idProjet !== projet?.id
-  ) {
-    setCauses(causesActuelles);
-    setFermes(fermesApres(fermes, causes, causesActuelles));
-  }
+  const messagesProjet = useMessagesProjet({
+    lectureSeule,
+    etatEnregistrement,
+    idProjet: projet?.id,
+  });
 
   // The message of an unreadable link, or of the files a link brought and the
   // editor left out, shows until it is closed or replaced.
@@ -360,19 +351,6 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
       executer: () => fermerMessage(ouverture.reessayer),
     },
   };
-  // One message at a time, in this order; closing one only marks that one as
-  // seen, so the next shows.
-  const quiParle = avis
-    ? 'avis'
-    : avisOuverture
-      ? 'ouverture'
-      : info && infoVue !== info && avisInfo
-        ? 'info'
-        : !lienVu && avisLien
-          ? 'lien'
-          : exemples.introuvable
-            ? 'exemple'
-            : null;
   // It names the Exemples tab: the way to it when its panel is hidden.
   const avisIntrouvable = {
     texte: TEXTES.exempleAdresse,
@@ -387,20 +365,17 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
           },
         },
   };
-  const avisAffiche =
-    { avis, ouverture: avisOuverture, info: avisInfo, lien: avisLien, exemple: avisIntrouvable }[
-      quiParle
-    ] ?? null;
-  // Below the header, a single message: the others wait until it is closed.
-  const message = messageAffiche({
-    avis: Boolean(quiParle),
-    conflit: etatEnregistrement === 'conflit',
-    erreur: etatEnregistrement === 'erreur' && !fermes.erreur,
-    lectureSeule: lectureSeule && !fermes.lectureSeule,
-    conseil: conseilVisible,
+  // A single message: the others wait until it is closed.
+  const message = premierMessage({
+    ...messagesProjet,
+    avis: avis && { avis, fermer: () => setAvis(null) },
+    ouverture: avisOuverture && { avis: avisOuverture, fermer: ouverture.fermer },
+    info: avisInfo && infoVue !== info && { avis: avisInfo, fermer: () => setInfoVue(info) },
+    lien: avisLien && !lienVu && { avis: avisLien, fermer: () => setLienVu(true) },
+    exemple: exemples.introuvable && { avis: avisIntrouvable, fermer: exemples.onIntrouvableVu },
   });
   // A new one under the header takes the place of what « Insérer » said.
-  const enTete = message === 'avis' ? avisAffiche.texte : message;
+  const enTete = message && (message.avis?.texte ?? message.cle);
   const [enTeteVu, setEnTeteVu] = useState(null);
   if (enTete !== enTeteVu) {
     setEnTeteVu(enTete);
@@ -447,17 +422,6 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
     fermer();
     if (dansMessage) miseEnPage.racine.current?.focus();
   }
-
-  function fermerConseil() {
-    marquerConseilVu();
-    fermerMessage(() => setConseilVisible(false));
-  }
-
-  const boutonFermer = (fermer) => (
-    <button type="button" className="bouton bouton-bordure" onClick={() => fermerMessage(fermer)}>
-      {TEXTES.fermerMessage}
-    </button>
-  );
 
   // The controller ignores a change when the project is frozen meanwhile (a
   // conflict found while a dialog was open): say so rather than close silently.
@@ -815,55 +779,12 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
           {ouverture.annonce}
         </p>
       )}
-      <div className={insertion ? 'messages messages-caches' : 'messages'}>
-        {message === 'avis' && (
-          <Avis
-            avis={avisAffiche}
-            onFermer={() =>
-              fermerMessage(() => {
-                if (quiParle === 'avis') setAvis(null);
-                else if (quiParle === 'ouverture') ouverture.fermer();
-                else if (quiParle === 'info') setInfoVue(info);
-                else if (quiParle === 'exemple') exemples.onIntrouvableVu();
-                else setLienVu(true);
-              })
-            }
-          />
-        )}
-        {message === 'conflit' && (
-          <div className="alerte" role="alert">
-            <p>{TEXTES.conflitEnregistrement}</p>
-            <div className="alerte-actions">
-              <button type="button" className="bouton bouton-bordure" onClick={recharger}>
-                {TEXTES.rechargerProjet}
-              </button>
-              <button type="button" className="bouton bouton-bordure" onClick={garderCopie}>
-                {TEXTES.garderCopie}
-              </button>
-            </div>
-          </div>
-        )}
-        {message === 'erreur' && (
-          <div className="alerte" role="alert">
-            <p>{TEXTES.erreurStockage}</p>
-            {boutonFermer(() => setFermes({ ...fermes, erreur: true }))}
-          </div>
-        )}
-        {message === 'lectureSeule' && (
-          <div className="lecture-seule" role="status">
-            <p>{TEXTES.projetOuvertAilleurs}</p>
-            {boutonFermer(() => setFermes({ ...fermes, lectureSeule: true }))}
-          </div>
-        )}
-        {message === 'conseil' && (
-          <div className="conseil" role="note">
-            <p>{TEXTES.conseilPremierLancement}</p>
-            <button type="button" className="bouton bouton-bordure" onClick={fermerConseil}>
-              {TEXTES.conseilFermer}
-            </button>
-          </div>
-        )}
-      </div>
+      <Messages
+        message={message}
+        cache={Boolean(insertion)}
+        onFermer={() => fermerMessage(message.fermer)}
+        conflit={{ recharger, garderCopie }}
+      />
       <div className="corps">
         <Disposition
           presentation={presentation.actif}
