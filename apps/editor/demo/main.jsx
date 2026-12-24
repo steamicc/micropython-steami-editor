@@ -11,6 +11,7 @@ import { creerJournal } from '../src/carte/journalTexte.mjs';
 import { creerSimulateur } from '../src/simulateur/simulateur.mjs';
 import { Demo, HorsDuWiki } from './Demo.jsx';
 import { dansLeWiki } from './messages.mjs';
+import { creerPremierAppui } from './premierAppui.mjs';
 import { creerTelechargement, creerVeille } from './telechargement.mjs';
 
 // Without a byte for so long, the loading has failed.
@@ -65,11 +66,14 @@ function creerDemo() {
     chargerLecture: () => ({ lireProgramme: () => lecture }),
     delaiChargement: CHARGEMENT_MS,
   });
+  const { attendre, appuyer, relacher } = creerPremierAppui(simulateur);
   window.addEventListener('pagehide', simulateur.fermer, { once: true });
   simulateur.preparer();
 
   return {
-    ...{ simulateur, journal, isolation, veille, echouer },
+    ...{ journal, isolation, veille, echouer },
+    // The controller, with the buttons above.
+    simulateur: Object.assign(Object.create(simulateur), { appuyer, relacher }),
     get echec() {
       return echec ?? (simulateur.probleme && 'chargement');
     },
@@ -79,6 +83,7 @@ function creerDemo() {
     lancer(programme) {
       lecture = programme.lecture;
       simulateur.executer(programme);
+      attendre();
     },
     abonner(fn) {
       abonnes.add(fn);

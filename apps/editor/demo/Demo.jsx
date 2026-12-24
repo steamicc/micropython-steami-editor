@@ -32,8 +32,13 @@ export function HorsDuWiki() {
 // The sound of the buzzer, muted at first: a browser plays it after a click only.
 function BoutonSon({ simulateur }) {
   const { sonActif, activerSon, couperSon } = simulateur;
+  const surClic = (e) => {
+    (sonActif ? couperSon : activerSon)();
+    // The mouse or a finger. Pressed with the keyboard, the button keeps it.
+    if (e.detail > 0) donnerClavier();
+  };
   return (
-    <button type="button" className="demo-bouton" onClick={sonActif ? couperSon : activerSon}>
+    <button type="button" className="demo-bouton" onClick={surClic}>
       {sonActif ? TEXTES_SIMULATEUR.simulateurCouperSon : TEXTES_SIMULATEUR.simulateurActiverSon}
     </button>
   );
@@ -77,16 +82,38 @@ function Carte({ simulateur }) {
   );
 }
 
-// What the program writes, its end in view.
+// In pixels: about three lines.
+const PRES_DU_BAS = 60;
+
+// What the program writes, its end in view, unless the reader has gone up to read again.
 function Texte({ texte }) {
   const zone = useRef(null);
+  const suivre = useRef(true);
   useEffect(() => {
-    zone.current.scrollTop = zone.current.scrollHeight;
+    if (suivre.current) zone.current.scrollTop = zone.current.scrollHeight;
   }, [texte]);
+  const haut = useRef(0);
+  const surDefilement = ({ currentTarget: e }) => {
+    const reste = e.scrollHeight - e.scrollTop - e.clientHeight;
+    // On the way down, lines come before the end is reached.
+    suivre.current = reste <= (e.scrollTop > haut.current ? PRES_DU_BAS : 1);
+    haut.current = e.scrollTop;
+  };
+  // Where the scroll is smooth, the next line would cancel its first pixels.
+  const surMolette = ({ currentTarget: e, deltaY }) => {
+    if (deltaY < 0 && e.scrollTop > 0) suivre.current = false;
+  };
   return (
     <section className="demo-texte">
       <h2 id="demo-texte">{TEXTES.texte}</h2>
-      <pre ref={zone} role="region" aria-labelledby="demo-texte" tabIndex={0}>
+      <pre
+        ref={zone}
+        role="region"
+        aria-labelledby="demo-texte"
+        tabIndex={0}
+        onScroll={surDefilement}
+        onWheel={surMolette}
+      >
         {texte}
       </pre>
     </section>

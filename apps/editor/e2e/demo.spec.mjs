@@ -58,6 +58,21 @@ const changeApres = async (cadre, faire) => {
   await faire();
   await expect.poll(() => image(cadre), { timeout: 15_000 }).not.toBe(avant);
 };
+// The game goes on: its screen always changes. The start screen does not.
+const joue = (cadre) =>
+  expect
+    .poll(
+      async () => {
+        const vues = new Set();
+        for (let i = 0; i < 5; i++) {
+          vues.add(await image(cadre));
+          await new Promise((resolve) => setTimeout(resolve, 60));
+        }
+        return vues.size;
+      },
+      { timeout: 15_000 },
+    )
+    .toBeGreaterThan(3);
 // The game is lost: its last screen stays, once the cactus has come.
 async function perdre(cadre) {
   let avant = null;
@@ -154,6 +169,30 @@ test('Dino Steam: Space starts it, lose, play again; the page of the wiki does n
   expect((await recus(page, 'etat')).map((m) => m.etat)).toEqual(['chargement', 'marche']);
 });
 
+test('Dino Steam: Space just after « Simuler », before the program reads the buttons', async ({
+  page,
+}) => {
+  let cadre = await ouvrir(page, 'dino');
+  await expect(etat(cadre, 'chargement')).toBeVisible();
+  await expect(carte(cadre)).toBeFocused();
+  await page.keyboard.press(' ');
+  await enMarche(cadre);
+  await joue(cadre);
+
+  // Also as soon as the page says that the program runs.
+  cadre = await ouvrir(page, 'dino');
+  await enMarche(cadre);
+  await page.keyboard.press(' ');
+  await joue(cadre);
+  await perdre(cadre);
+
+  // And after « Relancer », whose screen was that of the game.
+  await bouton(cadre, DEMO.arreter).click();
+  await bouton(cadre, DEMO.relancer).click();
+  await page.keyboard.press(' ');
+  await joue(cadre);
+});
+
 test('Tab goes out of the frame, by each of its buttons', async ({ page, browserName }) => {
   const cadre = await ouvrir(page, 'boutons');
   await enMarche(cadre);
@@ -199,8 +238,8 @@ test.describe('with a finger', () => {
     const cadre = await ouvrir(page, 'dino', { largeur: 390 });
     await enMarche(cadre);
     const menu = bouton(cadre, SIMU.simulateurBoutons.MENU);
-    await page.waitForTimeout(500);
-    await changeApres(cadre, () => menu.tap());
+    await menu.tap();
+    await joue(cadre);
     await perdre(cadre);
     await changeApres(cadre, () => menu.tap());
     await bouton(cadre, DEMO.arreter).tap();
@@ -258,6 +297,39 @@ test('the button of the sound, for a program that plays some', async ({ page }) 
   await expect(bouton(cadre, SIMU.simulateurCouperSon)).toBeVisible();
   // What the engine says of the sound is for the editor.
   await expect(texte(cadre)).toHaveCount(0);
+  // Space is MENU again after the mouse.
+  await expect(carte(cadre)).toBeFocused();
+  await page.keyboard.press(' ');
+  await expect(bouton(cadre, SIMU.simulateurCouperSon)).toBeVisible();
+  // With the keyboard, the button keeps it.
+  await bouton(cadre, SIMU.simulateurCouperSon).focus();
+  await page.keyboard.press('Enter');
+  await expect(bouton(cadre, SIMU.simulateurActiverSon)).toBeFocused();
+});
+
+test('a program that goes on writing: its beginning can be read again', async ({ page }) => {
+  const cadre = await ouvrir(page, 'lignes');
+  await enMarche(cadre);
+  await expect(texte(cadre)).toContainText('suite 3');
+  const zone = () =>
+    texte(cadre).evaluate((e) => ({
+      haut: e.scrollTop,
+      reste: e.scrollHeight - e.scrollTop - e.clientHeight,
+    }));
+  expect((await zone()).reste).toBeLessThan(2);
+  await texte(cadre).hover();
+  await page.mouse.wheel(0, -200);
+  await expect.poll(async () => (await zone()).reste).toBeGreaterThan(150);
+  await page.waitForTimeout(500); // the end of a smooth scroll
+  const { haut, reste } = await zone();
+  await expect.poll(async () => (await zone()).reste).toBeGreaterThan(reste + 30);
+  expect((await zone()).haut).toBe(haut);
+  // Back at the end, it follows it again.
+  await page.mouse.wheel(0, 5000);
+  await expect.poll(async () => (await zone()).reste).toBeLessThan(2);
+  const fin = (await zone()).haut;
+  await expect.poll(async () => (await zone()).haut).toBeGreaterThan(fin + 30);
+  expect((await zone()).reste).toBeLessThan(2);
 });
 
 test('what a reader downloads: from this site only, and light', async ({ page }) => {

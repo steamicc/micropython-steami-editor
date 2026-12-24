@@ -1,5 +1,7 @@
 // The large files of the engine, read by the page itself: it shows how much has come, and it keeps
-// them for the next engines, as a program may be run again long after the wiki has changed version.
+// them for the next engines. The script of the worker and micropython.mjs are asked for again by each
+// engine: in a page still open once the wiki has changed version, and they have left the cache of the
+// browser, « Relancer » fails, and the wiki offers to load its page again.
 
 async function lire(reponse, surMorceau) {
   const morceaux = [];

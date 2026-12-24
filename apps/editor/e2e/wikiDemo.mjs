@@ -77,6 +77,12 @@ export const PROGRAMMES = {
       "while True:\n    print('Température :', round(t.read(), 1), '°C')\n    sleep_ms(300)\n",
     'Faire glisser Température : le texte change.',
   ),
+  lignes: essai(
+    'lignes',
+    "from time import sleep_ms\nfor i in range(60):\n    print('ligne', i)\nn = 0\n" +
+      "while True:\n    n += 1\n    print('suite', n)\n    sleep_ms(300)\n",
+    'Lire le texte affiché.',
+  ),
   son: essai(
     'son',
     'from time import sleep_ms\nfrom steami import tone\ntone(440, 200)\nsleep_ms(300)\nwhile True:\n    sleep_ms(100)\n',
