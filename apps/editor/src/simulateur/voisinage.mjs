@@ -35,8 +35,10 @@ export function creerVoisinage({
     ...{ ouvrirCanal, modules, externes, planifier, surChangement },
     carte: hexDe(memoire.adresse),
   });
+  const venir = creerExtensions({ ...venues, appareils, surChangement });
   return {
-    ...{ air, appareils, externes },
-    extensions: creerExtensions({ ...venues, appareils, surChangement }),
+    ...{ air, appareils, externes, extensions: venir },
+    // A program starts: the Jacdac modules that it names are plugged (extensions/duSite.mjs).
+    suivreProgramme: venir.suivreProgramme,
   };
 }

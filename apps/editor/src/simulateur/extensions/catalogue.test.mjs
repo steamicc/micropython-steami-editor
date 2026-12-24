@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { estUtile, lieuDe, ordonner, placeDe } from './catalogue.mjs';
+import { estNomme, estUtile, lieuDe, ordonner, placeDe } from './catalogue.mjs';
 
 const A = { id: 'a', nom: 'A', utile: { modules: ['xiaomi_ble'] } };
 const B = { id: 'b', nom: 'B', utile: { classes: ['Radio'] } };
@@ -15,6 +15,24 @@ test('useful: a class of steami or a module that the program names', () => {
   const D = { id: 'd', utile: { fonctions: ['register_services'] } };
   assert.ok(estUtile(D, { modules: [], classes: [], fonctions: ['print', 'register_services'] }));
   assert.ok(!estUtile(D, { modules: ['aioble'], classes: [], fonctions: ['scan'] }));
+});
+
+test('useful: a class that the program takes from jacdac, for a module only', () => {
+  const module = { utile: { classes: ['Servo'] }, branchements: ['jacdac'] };
+  const voisin = { utile: { classes: ['Servo'] }, branchements: ['radio'] };
+  const noms = { classes: [], fonctions: [], modules: ['jacdac'], jacdac: ['Servo', 'devices'] };
+  assert.deepEqual([estUtile(module, noms), estUtile(voisin, noms)], [true, false]);
+  assert.deepEqual([estNomme(module, noms.jacdac), estNomme(voisin, noms.jacdac)], [true, false]);
+  assert.equal(estUtile(module, { ...noms, jacdac: ['Slider'] }), false);
+  // One of a radio too may serve a class of steami.
+  const deux = { utile: { classes: ['Radio'] }, branchements: ['radio', 'jacdac'] };
+  assert.equal(
+    estUtile(deux, { classes: ['Radio'], fonctions: [], modules: [], jacdac: [] }),
+    true,
+  );
+  // For the menu only: such a module is plugged for its class.
+  const large = { utile: { modules: ['jacdac'] }, branchements: ['jacdac'] };
+  assert.deepEqual([estUtile(large, noms), estNomme(large, noms.jacdac)], [true, false]);
 });
 
 test('the kinds that the program needs come first in the menu, marked', () => {

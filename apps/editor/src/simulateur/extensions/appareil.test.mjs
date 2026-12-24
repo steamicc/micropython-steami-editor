@@ -329,10 +329,13 @@ test('demarree comes after demarrer(), even when it is async', async () => {
     b.appareil.demarree.then(() => (demarree = true));
     await attendre(() => b.controle('l'));
     assert.ok(!demarree);
+    assert.equal(b.appareil.enDemarrage, true);
     await b.appareil.demarree;
+    assert.equal(b.appareil.enDemarrage, false);
     assert.equal(b.controle('l').texte, 'fini');
     // Started again, it is another wait.
     b.appareil.relancer();
+    assert.equal(b.appareil.enDemarrage, true);
     demarree = false;
     b.appareil.demarree.then(() => (demarree = true));
     await attendre(() => b.controle('l'));
@@ -348,6 +351,7 @@ test('demarree does not wait for an extension that stops, or that is removed', a
   const retiree = banc(enExtension('return new Promise(() => {});'));
   try {
     await stoppee.appareil.demarree;
+    assert.equal(stoppee.appareil.enDemarrage, false);
     assert.equal(stoppee.appareil.etat, 'arret');
     await attendre(() => retiree.appareil.etat === 'marche');
     const { demarree } = retiree.appareil;

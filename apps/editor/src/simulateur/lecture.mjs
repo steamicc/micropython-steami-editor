@@ -80,6 +80,16 @@ function argumentDe(appel, lire) {
 // The last name of an expression: register_services for aioble.register_services.
 const dernier = (noeud) => (noeud?.name === 'MemberExpression' ? noeud.lastChild : noeud);
 
+// The names that it takes from jacdac, or from one of its files (jacdac_servo): the first one of
+// jacdac.Servo.choose. After an import *, every name that the program does not give itself.
+function nomsDeJacdac(chemins, { portees, modules }, ecrits) {
+  const pris = chemins.map((c) => /^jacdac\w*\.(\w+)/.exec(c)?.[1]).filter(Boolean);
+  const etoile = toutes(portees).some((p) => p.etoiles.some((e) => e.module.startsWith('jacdac')));
+  const siens = (nom) => portees.liaisons.has(nom) || modules.has(nom);
+  const autres = etoile ? ecrits.filter((nom) => !siens(nom)) : [];
+  return [...new Set([...pris, ...autres])];
+}
+
 function lire(contenu) {
   const analyse = analyserTexte(contenu);
   const { arbre, lire: texte } = analyse;
@@ -93,16 +103,18 @@ function lire(contenu) {
     const valeur = n.lastChild.name === 'Number' ? nombreDe(texte(n.lastChild)) : null;
     constantes.set(nom, [...(constantes.get(nom) ?? []), valeur]);
   }
+  const chemins = [
+    ...importes.map(({ chemin }) => chemin),
+    ...membres
+      .map((n) => texte(n).split('.'))
+      .filter(([premier]) => locaux.has(premier))
+      .map(([premier, ...suite]) => [locaux.get(premier), ...suite].join('.')),
+  ];
   return Object.freeze({
     classes: classesDe(analyse),
     modules: [...analyse.modules],
-    chemins: [
-      ...importes.map(({ chemin }) => chemin),
-      ...membres
-        .map((n) => texte(n).split('.'))
-        .filter(([premier]) => locaux.has(premier))
-        .map(([premier, ...suite]) => [locaux.get(premier), ...suite].join('.')),
-    ],
+    chemins,
+    jacdac: nomsDeJacdac(chemins, analyse, tous('VariableName').map(texte)),
     attributs: membres.map((n) => /\.\s*(\w+)$/.exec(texte(n))?.[1]).filter(Boolean),
     noms: new Set(
       noeuds(arbre.topNode, (n) => ['VariableName', 'PropertyName'].includes(n.name)).map(texte),
@@ -128,6 +140,7 @@ let lus = new Map();
 //   classes     those of steami that it names, whatever their name in the program
 //   modules     that it imports, anywhere: aioble for aioble.central
 //   chemins     the dotted names of what it uses of its imports: steami.Steami.vl53l1x
+//   jacdac      the names that it takes from jacdac: Servo for jacdac.Servo()
 //   attributs   the last name of each attribute, of any object: connect for device.connect()
 //   noms        Set of all the names written in the code
 //   appels      [{ nom, sur, argument }], in order: choose, 'KeycapButton', and the first

@@ -27,6 +27,10 @@ const DELAI_CHARGEMENT_MS = 120_000;
 // catches the KeyboardInterrupt) is ended with its engine after this time.
 const DELAI_ARRET_MS = 500;
 
+// The Jacdac modules that a program names are plugged when it starts, by extensions: it does not
+// wait for them longer, once the engine is there. The library says that one is missing (J01).
+const DELAI_MODULES_MS = 3000;
+
 const AUCUN = Object.freeze([]);
 
 const ENTETE_TRACE = 'Traceback (most recent call last):';
@@ -66,8 +70,8 @@ function traceFinale(sortie) {
 // minuteur: those of the logic analyser (analyseur.mjs). creerContexte(): a new AudioContext, for
 // the buzzer (son.mjs). air({ memoire, planifier, surChangement }): what surrounds the board, that
 // of creerVoisinage() (voisinage.mjs); without it, or when it gives null, the board is alone:
-// neither neighbours nor devices nor Jacdac modules of the page (its externes), and extensions is
-// null.
+// neither neighbours nor devices nor Jacdac modules of the page (its externes, and
+// suivreProgramme(), which plugs those that a program names), and extensions is null.
 // The end of the file that the page shows: its last whole lines, in this many bytes.
 const FIN_OCTETS = 2048;
 function finDuFichier(page) {
@@ -99,6 +103,7 @@ export function creerSimulateur({
     appareils = null,
     extensions = null,
     externes = null,
+    suivreProgramme = null,
   } = (memoire && entourer({ memoire, planifier, surChangement: () => publier() })) ?? {};
   let image = new Uint8Array((LARGEUR * HAUTEUR) / 2);
   let led = Object.freeze({ rouge: false, vert: false, bleu: false });
@@ -122,7 +127,9 @@ export function creerSimulateur({
   // for a line.
   let clavier = null;
   let projet = []; // the files of the last run
-  let demande = null; // the project to run once the engine is ready
+  // The project to run once the engine is ready: { fichiers, reponses, pret: its Jacdac modules are
+  // there, or not awaited any more, null as long as they were not asked for }.
+  let demande = null;
   let lecture = null; // what chargerLecture() gave, kept from one engine to the next
   let fin = null;
   let traceback = null;
@@ -208,12 +215,37 @@ export function creerSimulateur({
     });
   }
 
-  // The board is ready: its engine, and the reading of the programs.
+  const lire = (fichiers) =>
+    lecture.lireProgramme(fichiers, { autres: extensions?.classesJacdac ?? AUCUN });
+
+  function demanderModules() {
+    const mienne = demande;
+    const { pret, attendre } = suivreProgramme({
+      projet: lancement.projet,
+      noms: lire(mienne.fichiers).noms,
+    });
+    mienne.pret = pret;
+    if (!pret) attendre.then(() => cesserAttente(mienne));
+  }
+  function cesserAttente(laquelle) {
+    laquelle.pret = true;
+    if (laquelle === demande) ouvrir();
+  }
+
+  // The board is ready: its engine, the reading of the programs, and the Jacdac modules of the one
+  // to run, asked for as soon as it can be read.
   function ouvrir() {
-    if (!moteur?.neuf || !moteur.pret || !lecture || etat !== 'chargement') return;
+    if (!moteur?.neuf || !lecture || etat !== 'chargement') return;
+    if (suivreProgramme && demande?.pret === null) demanderModules();
+    if (!moteur.pret) return;
     clearTimeout(moteur.limite);
-    etat = 'pret';
     dejaCharge = true;
+    if (demande?.pret === false) {
+      const attend = demande;
+      limiter(moteur, DELAI_MODULES_MS, () => cesserAttente(attend));
+      return;
+    }
+    etat = 'pret';
     if (demande) lancer();
     publier();
   }
@@ -331,7 +363,7 @@ export function creerSimulateur({
 
   // In a new engine, the files are those of the last run.
   function envoyer(message) {
-    const { modulesJacdac: jacdac } = lecture.lireProgramme(projet);
+    const { modulesJacdac: jacdac } = lire(projet);
     const venus = externes?.etat() ?? AUCUN;
     etat = 'execution';
     clavier = null;
@@ -449,7 +481,8 @@ export function creerSimulateur({
     publier();
   }
 
-  // Stops what runs at once for the page, or cancels the program that waits for the engine.
+  // Stops what runs at once for the page, or cancels the program that waits for the engine or for
+  // its modules.
   // The engine gets a KeyboardInterrupt, to keep its variables for the console; it is ended
   // when it goes on.
   function arreterProgramme() {
@@ -473,6 +506,7 @@ export function creerSimulateur({
     } else if (demande) {
       demande = null;
       fin = 'arret';
+      ouvrir();
       publier();
     }
   }
@@ -481,7 +515,10 @@ export function creerSimulateur({
     if (!memoire) return;
     analyseur.annuler();
     son.arreter();
-    demande = { fichiers: fichiers.map(({ nom, contenu }) => ({ nom, contenu })), reponses: [] };
+    demande = {
+      fichiers: fichiers.map(({ nom, contenu }) => ({ nom, contenu })),
+      ...{ reponses: [], pret: null },
+    };
     lancement = Object.freeze({
       projet: id,
       fichiers: fichiers.map((f) => f.nom),
@@ -495,11 +532,12 @@ export function creerSimulateur({
     fin = null;
     commande = false;
     commandes.abandonner();
-    if (!moteur?.neuf) {
-      charger();
-      if (etat === 'chargement') limiterChargement(moteur);
-    } else if (etat === 'pret') lancer();
-    else limiterChargement(moteur);
+    if (!moteur?.neuf) charger();
+    else etat = 'chargement';
+    if (etat === 'chargement') {
+      limiterChargement(moteur);
+      ouvrir();
+    }
     publier();
   }
 
@@ -678,9 +716,10 @@ export function creerSimulateur({
     get extensions() {
       return extensions;
     },
-    // cle: of a device of appareils.
-    retirerAppareil(cle) {
-      appareils?.retirer(cle);
+    // cle: of a device of appareils. id: the project that the pupil sees, the last one that ran
+    // without it.
+    retirerAppareil(cle, id = lancement?.projet) {
+      extensions?.retirer(cle, id);
     },
     deplierAppareil(cle, ouvert) {
       appareils?.deplier(cle, ouvert);

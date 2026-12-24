@@ -83,7 +83,12 @@ export function creerAppareil({
   let numero = 0;
   const ouverts = new Map(); // name -> the connection open
   let demarree;
-  let finirDemarrage = () => {};
+  let enDemarrage;
+  let resoudreDemarree;
+  function finirDemarrage() {
+    enDemarrage = false;
+    resoudreDemarree();
+  }
 
   // Once for all the messages of an image: drawn at each one, a slow page would take them
   // slower than creerDebit() counts, and never stop an extension that sends without a pause.
@@ -287,7 +292,8 @@ export function creerAppareil({
     suivis = new Map();
     actions = new Map();
     silences = 0;
-    demarree = new Promise((resolve) => (finirDemarrage = resolve));
+    demarree = new Promise((resolve) => (resoudreDemarree = resolve));
+    enDemarrage = true;
     const n = essai;
     piece = ouvrirPiece({ code });
     const debit = creerDebit();
@@ -327,6 +333,10 @@ export function creerAppareil({
     // removed.
     get demarree() {
       return demarree;
+    },
+    // This promise is not there yet.
+    get enDemarrage() {
+      return enDemarrage;
     },
     // Of its radio, null as long as it has none.
     get adresse() {

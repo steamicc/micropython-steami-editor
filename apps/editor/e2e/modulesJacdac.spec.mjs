@@ -1,5 +1,7 @@
 // The Jacdac modules that extensions bring, as the pupil sees them: under « Modules Jacdac », with
 // their dials (src/simulateur/PanneauModules.jsx, extensions/).
+import { createServer } from 'node:http';
+import { extname } from 'node:path';
 import { expect, test } from '@playwright/test';
 import { TEXTES } from '../src/textes/fr.mjs';
 import { remplir } from './navigateurs.mjs';
@@ -74,12 +76,12 @@ const sansModule = (nom, branchements, utile = {}) =>
   `export default { interface: 2, nom: '${nom}', branchements: ${JSON.stringify(branchements)},
   utile: ${JSON.stringify(utile)}, demarrer() {} };\n`;
 
-async function ouvrir(page, programme) {
+async function ouvrir(page, programme, adresse = '/') {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.addInitScript(() => {
     window.showOpenFilePicker = undefined;
   });
-  await page.goto('/');
+  await page.goto(adresse);
   await remplir(page, programme);
 }
 
@@ -497,3 +499,131 @@ test('stopped by an error: its row says so, its module stays', async ({ page }) 
   await expect(cadran(page, 'Sortie 2')).toBeVisible();
   await expect(bouton(page, 'Servo')).toBeFocused();
 });
+
+// The built site, whose catalogue has a servo too: the pinned one has no Jacdac module. site.code:
+// that of its extension, null for a network that fails; site.lus: how many times it was read.
+async function servirAvecServo(depuis, code) {
+  const site = { code, lus: 0 };
+  const entree = { id: 'servo', nom: 'Servo', branchements: ['jacdac'] };
+  const utile = { classes: ['Servo'], fonctions: [], modules: [] };
+  const ajout = `catalogue:[${JSON.stringify({ ...entree, utile })},`;
+  const serveur = createServer(async (req, res) => {
+    const { pathname } = new URL(req.url, depuis);
+    if (pathname === '/extensions/servo.mjs') {
+      site.lus += 1;
+      if (site.code === null) res.writeHead(503).end();
+      else res.setHeader('Content-Type', 'text/javascript').end(site.code);
+      return;
+    }
+    const reponse = await fetch(new URL(req.url, depuis));
+    const contenu = Buffer.from(await reponse.arrayBuffer());
+    res.writeHead(reponse.status, { 'Content-Type': reponse.headers.get('content-type') ?? '' });
+    const index = extname(pathname) === '.js' && contenu.includes('catalogue:[');
+    res.end(index ? contenu.toString().replaceAll('catalogue:[', ajout) : contenu);
+  });
+  await new Promise((r) => serveur.listen(0, 'localhost', r));
+  site.adresse = `http://localhost:${serveur.address().port}/`;
+  site.fermer = () => {
+    serveur.closeAllConnections();
+    return new Promise((r) => serveur.close(r));
+  };
+  return site;
+}
+const avecSite = test.extend({
+  site: async ({ baseURL }, use) => {
+    const site = await servirAvecServo(baseURL, servo());
+    await use(site);
+    await site.fermer();
+  },
+});
+// One write, which is lost when the module is not there.
+const NOMME = `${CLASSE.replace('servo = Servo()\n', '')}import jacdac
+jacdac.Servo = Servo
+jacdac.Servo().set_angle(90)
+print('fini')
+`;
+
+avecSite(
+  'a module of the site that the program names: there without a click, gone with it, not back once removed',
+  async ({ page, site }) => {
+    await ouvrir(page, NOMME, site.adresse);
+    await executer(page);
+    await expect(sortie(page)).toContainText('fini', CHARGEMENT);
+    await expect(cadran(page, 'Sortie 1')).toHaveAttribute('aria-valuetext', '90°');
+    await expect(sortie(page)).not.toContainText('J01');
+    await expect(rangs(page)).toHaveCount(1);
+
+    // Again: the same one.
+    await executer(page);
+    await expect(sortie(page)).toContainText('fini', CHARGEMENT);
+    await expect(rangs(page)).toHaveCount(1);
+    expect(site.lus).toBe(1);
+
+    // It is there until a program that does not name it is launched.
+    await remplir(page, `${JACDAC}print('rien')\n`);
+    await expect(rangs(page)).toHaveCount(1);
+    await executer(page);
+    await expect(sortie(page)).toContainText('rien', CHARGEMENT);
+    await expect(rangs(page)).toHaveCount(0);
+
+    await remplir(page, NOMME);
+    await executer(page);
+    await expect(rangs(page)).toHaveCount(1, CHARGEMENT);
+    await expect(sortie(page)).toContainText('fini', CHARGEMENT);
+    await bouton(page, V.retirer('Servo')).click();
+    await executer(page);
+    await expect(sortie(page)).toContainText('J01', CHARGEMENT);
+    await expect(sortie(page)).toContainText('fini');
+    await expect(rangs(page)).toHaveCount(0);
+
+    // By hand, it comes back, and stays whatever the program names.
+    await bouton(page, J.ajouter.nom).click();
+    await entree(page, V.nomUtile('Servo')).click();
+    await expect(cadran(page, 'Sortie 1')).toBeVisible();
+    await remplir(page, `${JACDAC}print('rien')\n`);
+    await executer(page);
+    await expect(sortie(page)).toContainText('rien', CHARGEMENT);
+    await expect(rangs(page)).toHaveCount(1);
+  },
+);
+
+avecSite(
+  'a module that cannot be loaded: the page says it, the program runs without it',
+  async ({ page, site }) => {
+    site.code = null;
+    await ouvrir(page, NOMME, site.adresse);
+    await executer(page);
+    await expect(sortie(page)).toContainText('J01', CHARGEMENT);
+    await expect(sortie(page)).toContainText('fini');
+    const absent = page.getByRole('alert').filter({ hasText: E.absent('Servo') });
+    await expect(absent).toBeVisible();
+    await expect(rangs(page)).toHaveCount(0);
+
+    site.code = servo();
+    await executer(page);
+    await expect(cadran(page, 'Sortie 1')).toHaveAttribute('aria-valuetext', '90°', CHARGEMENT);
+    await expect(absent).toHaveCount(0);
+  },
+);
+
+avecSite(
+  'the wait for a module: 3 s at most, and « Arrêter » cancels the run',
+  async ({ page, site }) => {
+    const lent = `export default { interface: 2, nom: 'Servo', branchements: ['jacdac'],
+  demarrer: () => new Promise(() => {}) };`;
+    site.code = lent;
+    await ouvrir(page, "print('un')\n", site.adresse);
+    // The engine is there: only the module is awaited.
+    await executer(page);
+    await expect(sortie(page)).toContainText('un', CHARGEMENT);
+    await remplir(page, NOMME);
+    await executer(page);
+    await expect(rangs(page)).toHaveCount(1, CHARGEMENT);
+    await bouton(page, TEXTES.arreter).click();
+    await expect(page.getByText(TEXTES.simulateurFins.arret)).toBeVisible();
+    await expect(sortie(page)).not.toContainText('J01', { timeout: 100 });
+    await executer(page);
+    await expect(sortie(page)).toContainText('J01', { timeout: 15_000 });
+    await expect(sortie(page)).toContainText('fini');
+  },
+);

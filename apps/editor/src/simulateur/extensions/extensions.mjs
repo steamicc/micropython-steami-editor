@@ -2,8 +2,9 @@
 // address the pupil pastes (forges.mjs), or from a file, for its author who writes it. The last
 // two are kept in this browser (gardees.mjs), to be there next time, without a network too.
 import { TEXTES_SIMULATEUR as TEXTES } from '../../textes/simulateur.fr.mjs';
-import { CATALOGUE, placeDe } from './catalogue.mjs';
+import { CATALOGUE, classesJacdac, placeDe } from './catalogue.mjs';
 import { BRANCHEMENTS_DEFAUT, CODE_MAX } from './controle.mjs';
+import { creerExtensionsDuSite } from './duSite.mjs';
 import { ErreurDepot, lireAdresse, telecharger } from './forges.mjs';
 
 const T = TEXTES.simulateurExtensions;
@@ -18,8 +19,8 @@ const dateDe = (le) => new Date(le).toLocaleDateString('fr-FR');
 const secondesDe = (ms) => Math.ceil(ms / 1000);
 
 // appareils: creerAppareils(). lireSite(id): the text of an extension of the site. gardees:
-// creerGardees(). telechargerDepot: telecharger() of forges.mjs. surChangement(): mes or
-// demande changed.
+// creerGardees(). telechargerDepot: telecharger() of forges.mjs. surChangement(): mes, demande or
+// absents changed.
 export function creerExtensions({
   appareils,
   lireSite,
@@ -28,6 +29,7 @@ export function creerExtensions({
   catalogue = CATALOGUE,
   telechargerDepot = telecharger,
 }) {
+  const duSite = creerExtensionsDuSite({ appareils, lireSite, catalogue, surChangement });
   let mes = Object.freeze([]);
   let demande = null;
   let depuis = null; // the place whose menu made demande
@@ -52,9 +54,11 @@ export function creerExtensions({
 
   // A device of an extension kept. place: of the menu where it was asked for, it shows there until
   // its code runs. note: a sentence in its row.
-  function demarrer({ cle: id, nom, code, genre, lieu, adresse }, place, note = null) {
+  function demarrer(extension, place, note = null) {
+    const { cle: id, nom, code, genre, lieu, adresse, utile, branchements } = extension;
     const origine = Object.freeze({ genre, lieu, adresse });
-    return appareils.ajouter({ id, nom, code, note, origine, place }, (dit, cle) => {
+    const donne = { id, nom, code, note, origine, place, utile, branchements };
+    return appareils.ajouter(donne, (dit, cle) => {
       // Its name is known once its code runs. Taken out of the menu meanwhile: it stays out.
       const actuelle = gardee(id);
       if (actuelle) garder({ ...actuelle, ...dit });
@@ -109,6 +113,8 @@ export function creerExtensions({
   return {
     // The entries of the site (catalogue.mjs).
     catalogue,
+    // The classes of jacdac that they have a module for.
+    classesJacdac: Object.freeze(catalogue.flatMap(classesJacdac)),
     // Those of the pupil, by name: the extensions kept (gardees.mjs). The same array as long as
     // nothing changed.
     get mes() {
@@ -132,14 +138,12 @@ export function creerExtensions({
       return lecture;
     },
 
-    // id: of the catalogue. Rejects when it cannot be loaded.
-    async ajouterDuSite(id) {
-      const entree = catalogue.find((e) => e.id === id);
-      const { nom } = entree;
-      const code = await lireSite(id);
-      await appareils.ajouter({
-        ...{ id, nom, code, note: null, origine: null, place: placeDe(entree) },
-      });
+    // See duSite.mjs. ajouterDuSite(id): of the catalogue; absents: names.
+    ajouterDuSite: duSite.ajouter,
+    suivreProgramme: duSite.suivreProgramme,
+    retirer: duSite.retirer,
+    get absents() {
+      return duSite.absents;
     },
 
     // texte: the address of a repository. Resolves to true once the device is there; else
