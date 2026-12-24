@@ -257,6 +257,34 @@ test('an example nothing shows: twin of its page of blocks, then its group, then
   assert.deepEqual(r['nouveau/essai'], { url: W, page: 'MicroPython', site: 'wiki STeaMi' });
 });
 
+test('the pages for the classroom, outside the languages, are found under their group', () => {
+  const classe = (chemin, titre, corps) => ({
+    chemin: `docs/software/pour-la-classe/${chemin}`,
+    texte: `---\ntitle: ${titre}\n---\n\n${corps}\n`,
+  });
+  const ids = ['exao/pendule', 'exao/seul'];
+  const r = pagesExemples({
+    ids,
+    wiki: [
+      ...BASE,
+      page('explorer/mouvement.md', 'Mouvement', `## Le programme\n\n${bloc(ids[0])}`),
+      classe('exao/index.md', 'ExAO', '# ExAO'),
+      classe('exao/pendule.md', 'Le pendule', `## Le programme\n\n${bloc(ids[0])}`),
+    ],
+    lab: [],
+    rubriqueDe: rubriques({
+      entrees: [{ cle: 'classe', rubriques: [{ cle: 'exao', programmes: ids }] }],
+    }),
+  });
+  const C = 'https://wiki.steami.cc/docs/software/pour-la-classe';
+  assert.deepEqual(r['exao/pendule'], {
+    url: `${C}/exao/pendule#le-programme`,
+    page: 'Le pendule',
+    site: 'wiki STeaMi',
+  });
+  assert.deepEqual(r['exao/seul'], { url: `${C}/exao`, page: 'ExAO', site: 'wiki STeaMi' });
+});
+
 test('rubriques: folder of each group, the variants with their program', () => {
   const places = rubriques({
     entrees: [
