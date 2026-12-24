@@ -10,9 +10,9 @@ import { lireProgramme } from './capteursUtilises.mjs';
 import { coteMoteur, creerMemoire } from './memoire.mjs';
 import { creerMoteur } from './moteur.mjs';
 
-const DOSSIER = new URL('../../public/simulateur/', import.meta.url);
+export const DOSSIER = new URL('../../public/simulateur/', import.meta.url);
 
-function verifierDossier() {
+export function verifierDossier() {
   if (existsSync(new URL('lib.json', DOSSIER))) return;
   throw new Error(
     'apps/editor/public/simulateur/ is missing: run "node scripts/simulateur.mjs" in apps/editor (with SIMULATEUR_LIB=<zip> for local sources), or build the editor',
