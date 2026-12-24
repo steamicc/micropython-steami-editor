@@ -6,7 +6,7 @@ import { nettoyer } from '../carte/texteTape.mjs';
 import { TEXTES_SIMULATEUR as TEXTES } from '../textes/simulateur.fr.mjs';
 import { creerAnalyseur } from './analyseur.mjs';
 import { creerCommandes } from './commandes.mjs';
-import { relayer } from './courrier.mjs';
+import { relayer, relayerModules } from './courrier.mjs';
 import { HAUTEUR, LARGEUR, creerMemoire, horlogeCommune } from './memoire.mjs';
 import { creerSon } from './son.mjs';
 import { CONFIG_DE_DEPART } from './stockage.mjs';
@@ -66,7 +66,8 @@ function traceFinale(sortie) {
 // minuteur: those of the logic analyser (analyseur.mjs). creerContexte(): a new AudioContext, for
 // the buzzer (son.mjs). air({ memoire, planifier, surChangement }): what surrounds the board, that
 // of creerVoisinage() (voisinage.mjs); without it, or when it gives null, the board is alone:
-// neither neighbours nor devices, and extensions is null.
+// neither neighbours nor devices nor Jacdac modules of the page (its externes), and extensions is
+// null.
 // The end of the file that the page shows: its last whole lines, in this many bytes.
 const FIN_OCTETS = 2048;
 function finDuFichier(page) {
@@ -97,6 +98,7 @@ export function creerSimulateur({
     air = null,
     appareils = null,
     extensions = null,
+    externes = null,
   } = (memoire && entourer({ memoire, planifier, surChangement: () => publier() })) ?? {};
   let image = new Uint8Array((LARGEUR * HAUTEUR) / 2);
   let led = Object.freeze({ rouge: false, vert: false, bleu: false });
@@ -277,6 +279,7 @@ export function creerSimulateur({
   function charger() {
     air?.arreter();
     quitter(moteur);
+    externes?.enMarche(false);
     moteur = releve;
     releve = null;
     arretEnCours = false;
@@ -302,6 +305,7 @@ export function creerSimulateur({
     commande = false;
     if (perdu) charger();
     else {
+      externes?.enMarche(false);
       etat = 'pret';
       preparerReleve();
     }
@@ -328,10 +332,15 @@ export function creerSimulateur({
   // In a new engine, the files are those of the last run.
   function envoyer(message) {
     const { modulesJacdac: jacdac } = lecture.lireProgramme(projet);
+    const venus = externes?.etat() ?? AUCUN;
     etat = 'execution';
     clavier = null;
     moteur.neuf = false;
-    moteur.worker.postMessage({ ...message, fichiers: projet, jacdac });
+    moteur.worker.postMessage({
+      ...{ ...message, fichiers: projet, jacdac },
+      ...(venus.length > 0 && { externes: venus }),
+    });
+    externes?.enMarche(true);
   }
 
   const taper = (texte) => memoire.taper(`${nettoyer(texte)}\n`);
@@ -365,12 +374,18 @@ export function creerSimulateur({
 
   // What an engine asked to stop still says.
   function recevoirArret(message) {
+    relayerModules(message, externes);
+    // The rest of a batch of these modules, larger than its queue.
+    if (message.type === 'place') memoire.deposerTout();
     if (message.type === 'sortie') memoire.accuser(message.texte);
     if (message.type !== 'fin') return;
     clearTimeout(moteur.limite);
     arretEnCours = false;
     if (message.perdu) charger();
-    else etat = 'pret';
+    else {
+      externes?.enMarche(false);
+      etat = 'pret';
+    }
     publier();
   }
 
@@ -379,7 +394,7 @@ export function creerSimulateur({
       recevoirArret(message);
       return;
     }
-    relayer(message, { memoire, air });
+    relayer(message, { memoire, air, externes });
     switch (message.type) {
       case 'sortie':
         recus.push(message.texte);

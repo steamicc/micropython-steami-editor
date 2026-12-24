@@ -195,7 +195,15 @@ export const messages = (taille, options) => ({
         deposerTout();
       },
       deposerTout,
-      // Of the side that reads: all of them, in their order.
+      // Takes back all that was not read, while the other side reads nothing.
+      annuler() {
+        enAttente.length = 0;
+        Atomics.store(attendus, 0, 0);
+        Atomics.store(ecrits, 0, Atomics.load(lus, 0));
+      },
+      // Of the side that reads.
+      vide: () => Atomics.load(lus, 0) === Atomics.load(ecrits, 0),
+      // All of them, in their order.
       lireTout() {
         const recus = [];
         let debut = Atomics.load(lus, 0);

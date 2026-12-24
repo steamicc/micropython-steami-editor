@@ -8,6 +8,8 @@
 // for it, { branche, valeur }: 0 to 100 for a slider, a light or a magnet, clicks for a
 // Rotary Button.
 // anneau(cle, pixels, luminosite), identifier(cle): what the modules show. maintenant(): ms.
+// autres: { surEcriture, surCommande, identifier }, those of the modules that the caller plugs
+// itself on the line, as in ligneJacdac.mjs.
 import { creerLigne } from './ligneJacdac.mjs';
 
 export { crc16, trame } from './ligneJacdac.mjs';
@@ -15,6 +17,8 @@ export { crc16, trame } from './ligneJacdac.mjs';
 const LECTURE = 0x101;
 
 const MAINTIEN_MS = 500;
+// A module blinks so long after identify(), one of the page too.
+export const IDENTIFICATION_MS = 2000;
 
 const BAS = 0x01;
 const HAUT = 0x02;
@@ -57,8 +61,8 @@ export const EMPLACEMENTS = Object.freeze(
 );
 
 // 8 bytes, distinct, stable: the first grows with the slot, as the order of devices().
-function idDe(rang) {
-  const id = [0x10 + 0x13 * rang];
+function idDe(rang, premier = 0x10 + 0x13 * rang) {
+  const id = [premier];
   let x = 0x9e3779b1 ^ (rang * 0x85ebca6b);
   for (let i = 1; i < 8; i++) {
     x = (Math.imul(x, 1103515245) + 12345) >>> 0;
@@ -101,6 +105,15 @@ const LECTURES = {
 
 // The first announce after the module is powered: spread up to about 518 ms (measured).
 const premiereAnnonce = (rang) => 37 + ((rang * 167) % 480);
+
+// The places of the modules of the page (modulesExternes.mjs), after those of kit A for the
+// library, which sorts the ids: the last one of kit A starts with 225.
+export const PLACES_EXTERNES = 16;
+const PREMIER_EXTERNE = 226;
+export function appareilExterne(place) {
+  const rang = EMPLACEMENTS.length + place;
+  return { id: idDe(rang, PREMIER_EXTERNE + place), premiereAnnonce: premiereAnnonce(rang) };
+}
 
 function moduleDe({ cle, genre }) {
   const { services, produit } = GENRES[genre];
@@ -208,14 +221,19 @@ function comportementDe({ cle, genre }, { ligne, lire, anneau }) {
   };
 }
 
-export function creerLigneJacdac({ modules, lire, anneau, identifier, maintenant }) {
+export function creerLigneJacdac({ modules, lire, anneau, identifier, maintenant, autres }) {
   const comportements = new Map();
   const ligne = creerLigne({
     maintenant,
-    surEcriture: (cle, service, numero, octets) =>
-      comportements.get(cle).surEcriture(numero, octets),
-    surCommande: () => {},
-    identifier,
+    surEcriture(cle, service, numero, octets) {
+      const comportement = comportements.get(cle);
+      if (comportement) comportement.surEcriture(numero, octets);
+      else autres.surEcriture(cle, service, numero, octets);
+    },
+    surCommande(cle, ...recu) {
+      if (!comportements.has(cle)) autres.surCommande(cle, ...recu);
+    },
+    identifier: (cle) => (comportements.has(cle) ? identifier(cle) : autres.identifier(cle)),
   });
   for (const cle of modules) {
     const emplacement = EMPLACEMENTS.find((e) => e.cle === cle);
@@ -228,11 +246,7 @@ export function creerLigneJacdac({ modules, lire, anneau, identifier, maintenant
   for (const cle of modules) ligne.suivre(cle, maintenant());
 
   return {
-    ouvrir: ligne.ouvrir,
-    fermer: ligne.fermer,
-    disponibles: ligne.disponibles,
-    lire: ligne.lire,
-    ecrire: ligne.ecrire,
+    ...ligne,
     appuyer: (cle, appuye, t) => comportements.get(cle)?.appuyer(appuye, t),
   };
 }

@@ -1,7 +1,8 @@
 // The worker of the simulator: one engine, which runs one program.
-// Received: preparer { tampon, stockage, base }, then executer { fichiers, jacdac }, and
-// commander { texte, mode, fichiers, jacdac } as often as wanted (moteur.mjs). tampon: that of
-// creerMemoire(), stockage: the tampon of its stockage; base: the absolute URL of the folder simulateur/ of the site.
+// Received: preparer { tampon, stockage, base }, then executer { fichiers, jacdac, externes }, and
+// commander { texte, mode, fichiers, jacdac, externes } as often as wanted (moteur.mjs), externes
+// left out when the page has no module of its own. tampon: that of creerMemoire(), stockage: the
+// tampon of its stockage; base: the absolute URL of the folder simulateur/ of the site.
 // Sent: the messages of courrier.mjs; pret, or echec, first, then a fin after each program or line.
 import { confiner } from './confinement.mjs';
 import { creerCourrier } from './courrier.mjs';

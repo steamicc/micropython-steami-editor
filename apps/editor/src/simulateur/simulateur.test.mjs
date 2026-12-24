@@ -7,6 +7,7 @@ import { creerCourbes } from '../courbes/donnees.mjs';
 import { creerBranchementRadio } from './extensions/branchements/radio.mjs';
 import { TEXTES } from '../textes/fr.mjs';
 import { LIMITE_NON_AFFICHE, coteMoteur, horlogeCommune } from './memoire.mjs';
+import { creerModulesExternes } from './modulesExternes.mjs';
 import { creerSimulateur } from './simulateur.mjs';
 import { coteCarte } from './stockage.mjs';
 import { creerVoisinage } from './voisinage.mjs';
@@ -1157,4 +1158,113 @@ test('without isolation, the sound cannot be turned on', () => {
   const b = banc({ isolation: 'cadre', creerContexte: () => assert.fail('a context') });
   b.simulateur.activerSon();
   assert.equal(b.simulateur.sonActif, false);
+});
+
+// The simulated board with a module of the page: what it is told goes to appels.
+function bancModules() {
+  let externes;
+  const b = banc({
+    air(simule) {
+      externes = creerModulesExternes(simule);
+      return { externes };
+    },
+  });
+  const appels = [];
+  const poser = () =>
+    externes.poser(
+      { nom: 'Servo', produit: 1, services: [{ classe: 7, registres: [[2, [90], true]] }] },
+      { surEcriture: (_, numero, octets) => appels.push([numero, ...octets]) },
+    );
+  const ecrire = (cle, valeur) =>
+    b.worker.envoyer('jacdac', {
+      ...{ cle, service: 0, genre: 'registre', code: 2 },
+      ...{ octets: Uint8Array.of(valeur), duProgramme: true },
+    });
+  const angle = () => externes.etat()[0].services[0].registres[0][1][0];
+  return Object.assign(b, { externes, appels, poser, ecrire, angle });
+}
+
+test('the modules of the page go with a program and with a line of the console', () => {
+  const b = bancModules();
+  b.demarrer();
+  assert.equal('externes' in b.worker.recus.at(-1), false, 'none');
+  b.worker.envoyer('fin', { raison: 'normale' });
+  const cle = b.poser();
+  b.simulateur.commander('1');
+  assert.deepEqual(b.workers[0].recus.at(-1).externes, b.externes.etat());
+  // Changed while the line runs: by the shared memory.
+  b.externes.changer(cle, 0, 2, [5]);
+  assert.equal(b.workers[0].moteur.lotsModules()[0][0].cle, cle);
+  b.workers[0].envoyer('fin', { raison: 'normale' });
+  // The engine loaded in advance gets the state of the moment when it starts.
+  assert.equal(b.workers.length, 2);
+  b.externes.changer(cle, 0, 2, [6]);
+  b.demarrer();
+  const { externes } = b.workers[1].recus.at(-1);
+  assert.equal(externes[0].services[0].registres[0][1][0], 6);
+  assert.deepEqual(b.workers[1].moteur.lotsModules(), []);
+});
+
+test('after a stop, the modules of the page still hear the program', () => {
+  const b = bancModules();
+  const cle = b.poser();
+  const worker = b.demarrer();
+  b.simulateur.arreter();
+  b.externes.changer(cle, 0, 2, [5]);
+  worker.moteur.lotsModules();
+  worker.envoyer('place', { quoi: 'modules' });
+  worker.envoyer('jacdac', {
+    ...{ cle, service: 0, genre: 'registre', code: 2 },
+    ...{ octets: Uint8Array.of(0), duProgramme: true },
+  });
+  worker.envoyer('fin', { raison: 'erreur' });
+  assert.deepEqual(b.appels, [[2, 0]]);
+  assert.equal(b.angle(), 0, 'the batch was read before');
+  b.externes.changer(cle, 0, 2, [7]);
+  assert.equal(b.angle(), 7, 'nothing runs any more');
+});
+
+test('a batch larger than the queue goes through during a stop, before the last writes', () => {
+  const b = bancModules();
+  const { moteur } = b.demarrer();
+  const worker = b.worker;
+  const cle = b.poser();
+  moteur.lotsModules();
+  worker.envoyer('place', { quoi: 'modules' });
+  b.simulateur.arreter();
+  const gros = Array.from({ length: 40 }, (_, i) => [i + 1, new Array(236).fill(200), true]);
+  b.externes.reposer(cle, [{ classe: 7, registres: gros }]);
+  let lots = [];
+  for (let i = 0; i < 20 && lots.length === 0; i++) {
+    lots = moteur.lotsModules();
+    if (moteur.placeAttendue()) worker.envoyer('place');
+  }
+  assert.equal(lots.length, 1);
+  worker.envoyer('place', { quoi: 'modules' });
+  worker.envoyer('jacdac', {
+    ...{ cle, service: 0, genre: 'registre', code: 2 },
+    ...{ octets: Uint8Array.of(0), duProgramme: true },
+  });
+  worker.envoyer('fin', { raison: 'erreur' });
+  assert.deepEqual([...b.externes.lire(cle, 0, 2)], [0]);
+});
+
+test('an engine ended because it goes on, or broken: the last state stays', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const b = bancModules();
+  const cle = b.poser();
+  b.demarrer();
+  b.ecrire(cle, 1);
+  b.simulateur.arreter();
+  b.externes.changer(cle, 0, 2, [5]);
+  t.mock.timers.tick(1000);
+  assert.equal(b.angle(), 5, 'never read');
+
+  b.worker.envoyer('pret');
+  b.simulateur.executer(projet('b'));
+  b.ecrire(cle, 8);
+  b.worker.casser('error', 'boum');
+  assert.equal(b.angle(), 8);
+  b.externes.changer(cle, 0, 2, [9]);
+  assert.equal(b.angle(), 9);
 });

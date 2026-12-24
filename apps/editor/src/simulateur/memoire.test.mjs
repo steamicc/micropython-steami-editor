@@ -499,3 +499,24 @@ test('the page is muted at first; its choice stays for the next engines', () => 
   page.ecouter(false);
   assert.equal(coteMoteur(page.tampon).ecoute(), false);
 });
+
+test('the batches of the page wake the engine, which forgets none when its program starts', () => {
+  const page = creerMemoire();
+  const moteur = coteMoteur(page.tampon);
+  assert.equal(moteur.lotsModules(), moteur.lotsModules(), 'nothing is made without a batch');
+  const lot = [{ genre: 'registre', cle: 'ext:1', code: 2, octets: Uint8Array.of(1, 255) }];
+  moteur.regarder();
+  page.deposerModules(lot);
+  const debut = performance.now();
+  moteur.attendre(2000);
+  assert.ok(performance.now() - debut < 1000, 'it wakes up');
+  moteur.demarrer();
+  assert.deepEqual(moteur.lotsModules(), [[{ ...lot[0], octets: [1, 255] }]]);
+  assert.equal(moteur.lotsModules().length, 0);
+  // Taken back by the page, once nothing reads them any more.
+  page.deposerModules(lot);
+  page.annulerModules();
+  assert.equal(moteur.lotsModules().length, 0);
+  page.deposerModules([]);
+  assert.deepEqual(moteur.lotsModules(), [[]]);
+});

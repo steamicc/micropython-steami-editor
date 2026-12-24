@@ -18,8 +18,9 @@ import { creerBq27441 } from './puces/bq27441.mjs';
 import { creerConsommation } from './puces/consommation.mjs';
 import { creerBus } from './puces/bus.mjs';
 import { creerDaplink } from './puces/daplink.mjs';
+import { creerExternes } from './puces/externes.mjs';
 import { creerIsm330dl } from './puces/ism330dl.mjs';
-import { creerLigneJacdac } from './puces/jacdac.mjs';
+import { IDENTIFICATION_MS, creerLigneJacdac } from './puces/jacdac.mjs';
 import { creerLis2mdl } from './puces/lis2mdl.mjs';
 import { creerMcp23009e } from './puces/mcp23009e.mjs';
 import { creerMicro } from './puces/micro.mjs';
@@ -71,8 +72,6 @@ const DESCENDANT = 2;
 const NIVEAUX_FIGES_MS = 50;
 // A callback looks at the buttons this often while it waits.
 const PAS_RAPPEL_MS = 10;
-// A Jacdac module blinks so long after identify().
-const IDENTIFICATION_MS = 2000;
 
 // Late timers are caught up one call at a time, but for this long only: a callback
 // slower than its period leaves time to the program, as the full queue of the board does.
@@ -88,7 +87,8 @@ const NUMERO_RADIO = 999;
 const ECART_RADIO_MS = 5;
 
 // stockage: the tampon of creerStockage(), kept from one program to the next; a new one by
-// default. jacdac: the Jacdac modules plugged for the program (modulesJacdac.mjs).
+// default. jacdac: the Jacdac modules plugged for the program (modulesJacdac.mjs); externes:
+// those of the page, etat() of modulesExternes.mjs.
 // courrier: the messages to the page (courrier.mjs); the times of an annonce are those of the page.
 // sonMuet(): a note that the page does not play, being muted.
 export function creerCarte({
@@ -96,6 +96,7 @@ export function creerCarte({
   horloge,
   stockage = creerStockage().tampon,
   jacdac = [],
+  externes: modulesDeLaPage = [],
   courrier = SANS_PAGE,
   sonMuet = () => {},
 }) {
@@ -111,7 +112,14 @@ export function creerCarte({
     anneau: (cle, pixels, luminosite) => memoire.anneau(cle, pixels, luminosite),
     identifier: (cle) => memoire.identifier(cle, origine + reel() + IDENTIFICATION_MS),
     maintenant: reel,
+    autres: {
+      surEcriture: (...recu) => modulesPage.surEcriture(...recu),
+      surCommande: (...recu) => modulesPage.surCommande(...recu),
+      identifier: (cle) => modulesPage.identifier(cle),
+    },
   });
+  const modulesPage = creerExternes({ ligne: ligneJacdac, memoire, courrier, maintenant: reel });
+  modulesPage.accorder(modulesDeLaPage);
 
   // --- Clock ---------------------------------------------------------------------
   // While a callback runs, the time is the one of its event, and goes on from there:
@@ -271,6 +279,7 @@ export function creerCarte({
       ble.entendre(adresse, distance, etat && { ...etat, depuis: etat.depuis - origine });
     }
     for (const { adresse, message } of memoire.messages()) ble.recevoir(adresse, message);
+    modulesPage.suivre();
     if (memoire.placeAttendue()) courrier.place();
   }
   // The first event of the radio up to t, null without one; lost without a handler.
@@ -408,7 +417,30 @@ export function creerCarte({
     evenements: () => evenements,
     bus: { I2CINT: internes, I2CEXT: externes },
     // machine.UART(1): the Jacdac line (puces/jacdac.mjs).
-    jacdac: ligneJacdac,
+    // The program finds there the modules as the page has them now.
+    jacdac: {
+      ouvrir(baud, taille) {
+        modulesPage.suivre();
+        ligneJacdac.ouvrir(baud, taille);
+      },
+      fermer: ligneJacdac.fermer,
+      disponibles() {
+        modulesPage.suivre();
+        return ligneJacdac.disponibles();
+      },
+      lire(n) {
+        modulesPage.suivre();
+        return ligneJacdac.lire(n);
+      },
+      ecrire(octets) {
+        modulesPage.suivre();
+        ligneJacdac.ecrire(octets);
+      },
+    },
+    // The modules of the page (puces/externes.mjs): those of now, for a line of the console; then
+    // all that it does not know yet of them, before the end of what runs.
+    accorderModules: modulesPage.accorder,
+    rendreModules: modulesPage.rendre,
 
     // The number of a pin, -1 for an unknown name. The same pin has the same number.
     broche(nom) {
@@ -559,7 +591,8 @@ export function creerCarte({
       const m = masque ? null : prochaineMinuterie();
       suivreAir();
       const air = masque || !irqRadio ? null : ble.echeance();
-      const duree = Math.min(fin, m?.echeance ?? Infinity, air ?? Infinity) - reel();
+      const aDire = modulesPage.echeance();
+      const duree = Math.min(fin, m?.echeance ?? Infinity, air ?? Infinity, aDire) - reel();
       if (duree > 0) memoire.attendre(duree);
       return true;
     },
