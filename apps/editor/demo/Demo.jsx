@@ -89,11 +89,15 @@ const PRES_DU_BAS = 60;
 function Texte({ texte }) {
   const zone = useRef(null);
   const suivre = useRef(true);
-  useEffect(() => {
-    if (suivre.current) zone.current.scrollTop = zone.current.scrollHeight;
-  }, [texte]);
   const haut = useRef(0);
+  useEffect(() => {
+    if (!suivre.current) return;
+    zone.current.scrollTop = zone.current.scrollHeight;
+    haut.current = zone.current.scrollTop;
+  }, [texte]);
   const surDefilement = ({ currentTarget: e }) => {
+    // The scroll above, told late: the reader may have started to go up since.
+    if (e.scrollTop === haut.current) return;
     const reste = e.scrollHeight - e.scrollTop - e.clientHeight;
     // On the way down, lines come before the end is reached.
     suivre.current = reste <= (e.scrollTop > haut.current ? PRES_DU_BAS : 1);
