@@ -1,15 +1,20 @@
-// One device of an extension, as the page sees it: its room (piece.js), what its panel shows,
-// and its radio (pair.mjs), which it only reaches through here. Every message of the room goes
-// through controle.mjs first.
+// One device of an extension, as the page sees it: its room (piece.js), what its panel shows, and
+// its connections: what it has of the board, its radio for one, which it only reaches through here.
+// Every message of the room goes through controle.mjs first.
+//
+// A connection (branchements/) is { nom, verifier, ouvrir }:
+// - verifier(message): reads again what the extension asks for, or throws a Refus;
+// - ouvrir({ envoyer }) gives { depart, recevoir, arreter, fermer }. envoyer(message): to its part of
+//   the harness, which starts with depart. recevoir(asked): 0 once it is done, or a promise.
+//   arreter(): the extension is stopped, or started again. fermer(): the device is removed.
+// It is opened when the extension says that it asks for it, and kept when it is started again.
 //
 // The device is stopped, and says why (arret), when its code throws, when it does not answer
-// any more (an endless loop), or when it sends what controle.mjs refuses. It stays on the air,
+// any more (an endless loop), or when it sends what controle.mjs refuses. Its connections stay,
 // silent, until it is started again or removed.
-import { hexDe } from '../air.mjs';
-import { ADV_IND, ERREURS, IRQ_SCAN_RESULT, SCAN_RSP } from '../puces/ble.mjs';
 import { TEXTES_SIMULATEUR as TEXTES } from '../../textes/simulateur.fr.mjs';
 import { argumentDe } from './appels.mjs';
-import { ErreurConnexion, creerConnexions } from './connexions.mjs';
+import { ErreurConnexion } from './connexions.mjs';
 import { Refus, changerControle, creerDebit, ligneDe, lireMessage } from './controle.mjs';
 import { refusDe, textesMontres, trouver } from './panneau.mjs';
 
@@ -20,7 +25,6 @@ const PING_MS = 2000;
 const SILENCES = 3;
 // How long its worker may take to start.
 const OUVERTURE_MS = 30_000;
-const SCAN_US = 30_000;
 
 export const MESSAGES_MAX = 50; // of a list
 const SUIVIS_MAX = 10; // functions of the program: each one is looked for in its text
@@ -47,20 +51,12 @@ function remplacer(controles, id, changer) {
   return change ? Object.freeze(suite) : controles;
 }
 
-// What the author reads when the radio refuses.
-const refusDeLaRadio = (statut) =>
-  ({
-    [ERREURS.annoncePendantScan]: T.radio.annoncePendantScan,
-    [ERREURS.scanPendantAnnonce]: T.radio.scanPendantAnnonce,
-  })[statut] ?? T.radio.refus(statut);
-
-// radio: creerPair(). adresseCarte: the board of this tab. ouvrirPiece, ligneDeSyntaxe: those of
-// piece.js. surChangement(): what the panel shows changed; planifier(fn): calls fn at the next
-// image. surPret({ nom, utile }): what the
-// extension says of itself.
+// branchements: the connections that it may ask for, { name: connection }. ouvrirPiece,
+// ligneDeSyntaxe: those of piece.js. surChangement(): what the panel shows changed; planifier(fn):
+// calls fn at the next image. surPret({ nom, utile, branchements }): what the extension says of
+// itself, its connections being open.
 export function creerAppareil({
-  radio,
-  adresseCarte,
+  branchements,
   code,
   ouvrirPiece,
   ligneDeSyntaxe = async () => null,
@@ -84,7 +80,9 @@ export function creerAppareil({
   let suivis = new Map(); // name of a function of the program -> its argument, as last told
   let actions = new Map(); // number of an action -> { id, valeur, vider }
   let numero = 0;
-  let scan = null; // { reponses } while it scans
+  const ouverts = new Map(); // name -> the connection open
+  let demarree;
+  let finirDemarrage = () => {};
 
   // Once for all the messages of an image: drawn at each one, a slow page would take them
   // slower than creerDebit() counts, and never stop an extension that sends without a pause.
@@ -103,10 +101,8 @@ export function creerAppareil({
     clearTimeout(minuterie);
     piece?.fermer();
     piece = null;
-    scan = null;
-    connexions.oublier();
-    // Active again: the firmware stops what the radio does.
-    radio.agir((ble) => ble.activer(true));
+    ouverts.forEach((ouvert) => ouvert.arreter());
+    finirDemarrage();
   }
 
   // cause: 'erreur', 'boucle', 'refus' or 'ouverture'. detail: for the author.
@@ -125,11 +121,47 @@ export function creerAppareil({
 
   const envoyer = (message) => piece?.port.postMessage(message);
 
-  const connexions = creerConnexions({
-    radio,
-    surNotification: (n, octets) => envoyer({ type: 'notification', n, octets }),
-    surDepart: (lien) => envoyer({ type: 'depart', lien }),
-  });
+  // Those that a former code asked for, and that this one does not, are closed.
+  function brancher(noms) {
+    const inconnu = noms.find((nom) => !Object.hasOwn(branchements, nom));
+    if (inconnu !== undefined) {
+      throw new Refus(T.branchementInconnu(inconnu, Object.keys(branchements)));
+    }
+    for (const [nom, ouvert] of ouverts) {
+      if (noms.includes(nom)) continue;
+      ouvert.fermer();
+      ouverts.delete(nom);
+    }
+    for (const nom of noms) {
+      if (ouverts.has(nom)) continue;
+      const sien = (message) => envoyer({ ...message, branchement: nom });
+      ouverts.set(nom, branchements[nom].ouvrir({ envoyer: sien }));
+    }
+    return Object.fromEntries(noms.map((nom) => [nom, ouverts.get(nom).depart]));
+  }
+
+  // What the extension asks of a connection: answered by « fait », with the number of the request.
+  // Without a number, nobody waits for the answer: a failure stops the device, as a Refus does.
+  function demander({ type, ...demande }, ligne) {
+    if (etat !== 'marche' || !ouverts.has(type)) throw new Refus(T.messageInattendu);
+    const { n } = demande;
+    const fait = proteger(essai, ({ erreur, ...champs }) => {
+      if (n !== null) envoyer({ type: 'fait', n, erreur, ...champs });
+      else if (erreur !== null) arreter('refus', erreur, ligne);
+    });
+    const resultat = ouverts.get(type).recevoir(demande);
+    if (resultat === 0) {
+      fait({ erreur: null });
+      return;
+    }
+    resultat.then(
+      (donne) => fait({ erreur: null, resultat: donne }),
+      (e) => {
+        if (!(e instanceof ErreurConnexion)) console.error(e);
+        fait({ erreur: e.message, finie: Boolean(e.finie) });
+      },
+    );
+  }
 
   function donnerAppels() {
     if (!fichiers) return;
@@ -149,35 +181,6 @@ export function creerAppareil({
     return c;
   }
 
-  // Each gives the status of the radio, 0 when it is done, or a promise (connexions.mjs).
-  const RADIO = {
-    annoncer: ({ donnees, reponse, intervalle }) =>
-      radio.agir((ble) => ble.annoncer(intervalle * 1000, donnees, reponse, false)),
-    arreterAnnonce: () => radio.agir((ble) => ble.annoncer(0, null)),
-    scanner({ reponses }) {
-      scan = { reponses };
-      return radio.agir((ble) => {
-        if (ble.scanne) ble.arreterScan();
-        return ble.scanner(0, SCAN_US, SCAN_US, reponses);
-      });
-    },
-    arreterScan() {
-      // What it heard comes first, the turns of radio.ecouterValeurs() (harnais.js) being short.
-      const statut = radio.agir((ble) => ble.arreterScan());
-      scan = null;
-      return statut;
-    },
-    // As on the board, connecting ends the scan.
-    connecter(demande) {
-      scan = null;
-      return connexions.connecter(demande);
-    },
-    lire: (demande) => connexions.lire(demande),
-    ecrire: (demande) => connexions.ecrire(demande),
-    suivre: (demande, n) => connexions.suivre(demande, n),
-    fermer: (demande) => connexions.fermer(demande),
-  };
-
   const MESSAGES = {
     ouverte() {
       clearTimeout(minuterie);
@@ -186,12 +189,18 @@ export function creerAppareil({
     vivant() {
       silences = 0;
     },
-    pret({ nom, utile }) {
+    pret({ nom, utile, branchements: noms }) {
       // Once: the page writes it in its base.
       if (etat !== 'demarrage') throw new Refus(T.messageInattendu);
+      const departs = brancher(noms);
       etat = 'marche';
-      surPret({ nom, utile });
+      envoyer({ type: 'equiper', departs });
+      surPret({ nom, utile, branchements: noms });
       redessiner();
+    },
+    demarree() {
+      if (etat !== 'marche') throw new Refus(T.messageInattendu);
+      finirDemarrage();
     },
     async erreur({ message, syntaxe }, ligne) {
       arreter('erreur', message, ligne);
@@ -237,21 +246,6 @@ export function creerAppareil({
       }
       redessiner();
     },
-    radio({ action, n, ...demande }) {
-      const fait = proteger(essai, (champs) => envoyer({ type: 'fait', n, ...champs }));
-      const resultat = RADIO[action](demande, n);
-      if (typeof resultat === 'number') {
-        fait({ erreur: resultat === 0 ? null : refusDeLaRadio(resultat) });
-        return;
-      }
-      resultat.then(
-        (donne) => fait({ erreur: null, resultat: donne }),
-        (e) => {
-          if (!(e instanceof ErreurConnexion)) console.error(e);
-          fait({ erreur: e.message, finie: Boolean(e.finie) });
-        },
-      );
-    },
   };
 
   function surveiller() {
@@ -269,20 +263,6 @@ export function creerAppareil({
     );
   }
 
-  radio.ecouter((e) => {
-    const { evenement, donnees } = e;
-    connexions.evenement(e);
-    if (evenement !== IRQ_SCAN_RESULT || !scan) return;
-    const reponse = donnees.typeAnnonce === SCAN_RSP;
-    if (reponse && !scan.reponses) return;
-    const { adresse, rssi, typeAnnonce } = donnees;
-    const connectable = typeAnnonce === ADV_IND;
-    envoyer({
-      type: 'annonce',
-      annonce: { adresse: hexDe(adresse), rssi, reponse, connectable, donnees: donnees.donnees },
-    });
-  });
-
   function demarrer() {
     etat = 'demarrage';
     arret = null;
@@ -292,14 +272,17 @@ export function creerAppareil({
     suivis = new Map();
     actions = new Map();
     silences = 0;
+    demarree = new Promise((resolve) => (finirDemarrage = resolve));
     const n = essai;
-    piece = ouvrirPiece({ code, radio: { adresse: radio.adresse, nom: radio.nom, adresseCarte } });
+    piece = ouvrirPiece({ code });
     const debit = creerDebit();
     piece.port.onmessage = proteger(n, ({ data }) => {
       try {
         debit();
-        const message = lireMessage(data);
-        MESSAGES[message.type](message, ligneDe(data));
+        const message = lireMessage(data, branchements);
+        const { type } = message;
+        if (Object.hasOwn(MESSAGES, type)) MESSAGES[type](message, ligneDe(data));
+        else demander(message, ligneDe(data));
       } catch (e) {
         // Anything else is an error of the editor, that these messages brought: stopped too.
         if (!(e instanceof Refus)) console.error(e);
@@ -324,6 +307,15 @@ export function creerAppareil({
     },
     get code() {
       return code;
+    },
+    // A promise: demarrer() is over, or will never be, the device being stopped, started again or
+    // removed.
+    get demarree() {
+      return demarree;
+    },
+    // Of its radio, null as long as it has none.
+    get adresse() {
+      return ouverts.get('radio')?.depart.adresse ?? null;
     },
     // Why it is stopped, { cause, detail, ligne }, else null.
     get arret() {
@@ -377,6 +369,10 @@ export function creerAppareil({
       demarrer();
       surChangement();
     },
-    fermer: fermerPiece,
+    fermer() {
+      fermerPiece();
+      ouverts.forEach((ouvert) => ouvert.fermer());
+      ouverts.clear();
+    },
   };
 }

@@ -11,7 +11,10 @@
 // The worker is a classic one: Chromium refuses a module worker from a blob in an opaque origin.
 //
 // e2e/extensions.spec.mjs tries the walls in the three browsers.
-import HARNAIS from './harnais.js?raw';
+import HARNAIS_COMMUN from './harnais.js?raw';
+import HARNAIS_RADIO from './harnais.radio.js?raw';
+
+const HARNAIS = [HARNAIS_COMMUN, HARNAIS_RADIO].join('\n');
 
 const POLITIQUE = "default-src 'none'; script-src 'unsafe-inline' blob:; worker-src blob:";
 
@@ -39,7 +42,7 @@ addEventListener('message', ({ data: { harnais, ...depart }, ports }) => {
   new Worker(url).postMessage(depart, ports);
 }, { once: true });`;
 
-// depart: the first message of the harness, { code, radio }. Gives { port, fermer() }: the port
+// depart: the first message of the harness, { code }. Gives { port, fermer() }: the port
 // talks with the harness directly. fermer() ends the worker with its frame.
 export function ouvrirPiece(depart) {
   const iframe = cadre(POLITIQUE, OUVRIR_WORKER);

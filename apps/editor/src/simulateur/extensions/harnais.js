@@ -6,194 +6,30 @@
 // trusts nothing that comes from it (controle.mjs). What an author may use is described in
 // docs/interface.md of steamicc/steami-simulator-extensions; interface.json there and the test
 // contrat.essai.mjs here keep the two in step.
+//
+// The radio, and what else ties a device to the board, comes from a connection that the extension
+// asks for (branchements): each one has its part here, self.steamiBranchements[name], in a file of
+// its own (harnais.radio.js) put after this one. It is a function of { demander, dire, depart,
+// outils } that gives { api, recevoir }:
+// - demander(action, champs): asks its part of the page (branchements/); the promise of the answer,
+//   with the number n of the request;
+// - dire(champs): tells it, without an answer; a failure stops the extension;
+// - depart: what the page gives it at the start;
+// - outils: fonction(fn, name), that refuses what is no function;
+// - api: what demarrer() receives under its name; recevoir(message): what its part of the page sends.
 (() => {
-  const VERSION = 1;
+  // Of the interface: those that it runs (read by scripts/extensions.mjs too).
+  const VERSIONS = [1, 2];
 
-  // A name and a value in an advertisement, the frame of steami.Radio (lib/steami/README.md of
-  // micropython-steami-lib): the name (0x09), then the value (0xff), an int16 or a text. The fake
-  // api of the extensions does the same; interface.json holds the examples that both follow.
-  const TRAME_MAX = 31;
-  const ENTETES = 4; // the length and the type of the two fields
-  const MARQUE_TEXTE = 0x02;
-  const TYPES_NOM = [0x08, 0x09];
-  const DONNEE = 0xff;
+  // The line of the extension is looked for in the stacks: V8 keeps 10 frames, and the harness may
+  // have as many above it.
+  if (Error.stackTraceLimit < 50) Error.stackTraceLimit = 50;
 
-  function octetsDeValeur(valeur) {
-    if (typeof valeur === 'string') {
-      const texte = new TextEncoder().encode(valeur);
-      // Three bytes at least: one or two would be a number.
-      const octets = new Uint8Array(Math.max(3, texte.length + 1));
-      octets[0] = MARQUE_TEXTE;
-      octets.set(texte, 1);
-      return octets;
-    }
-    const nombre = typeof valeur === 'boolean' ? Number(valeur) : valeur;
-    if (typeof nombre !== 'number' || Number.isNaN(nombre)) {
-      throw new Error(`une valeur à annoncer est un nombre ou un texte, pas ${valeur}`);
-    }
-    // As round() of Python: a half goes to the even number.
-    const entier = Math.abs(nombre % 1) === 0.5 ? 2 * Math.round(nombre / 2) : Math.round(nombre);
-    if (entier < -32768 || entier > 32767) {
-      throw new Error(`${valeur} ne peut pas être annoncé : de -32768 à 32767.`);
-    }
-    return Uint8Array.of(entier & 0xff, (entier >> 8) & 0xff);
-  }
-  function trameDe(nom, valeur) {
-    if (typeof nom !== 'string' || nom === '') {
-      throw new Error('radio.annoncerValeur : donner un nom, puis une valeur');
-    }
-    const lettres = new TextEncoder().encode(nom);
-    const octets = octetsDeValeur(valeur);
-    if (ENTETES + lettres.length + octets.length > TRAME_MAX) {
-      const texte = typeof valeur === 'string';
-      const place = TRAME_MAX - ENTETES - (texte ? 1 : octets.length);
-      const pris = lettres.length + (texte ? octets.length - 1 : 0);
-      const quoi = texte ? 'le nom et le texte font' : 'le nom fait';
-      throw new Error(
-        `Trop long : ${quoi} ${pris} octets, ${place} au plus. Une lettre accentuée en prend 2.`,
-      );
-    }
-    const nomme = [lettres.length + 1, 0x09, ...lettres];
-    return Uint8Array.of(...nomme, octets.length + 1, DONNEE, ...octets);
-  }
-
-  const texteDe = (octets) => {
-    try {
-      return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(octets);
-    } catch {
-      return null;
-    }
-  };
-  function valeurDans(octets) {
-    if (!octets) return null;
-    if (octets.length === 1) return (octets[0] << 24) >> 24;
-    if (octets.length === 2) return ((octets[0] | (octets[1] << 8)) << 16) >> 16;
-    if (octets.length < 3 || octets[0] !== MARQUE_TEXTE) return null;
-    let fin = octets.length;
-    while (fin > 1 && octets[fin - 1] === 0) fin -= 1;
-    return texteDe(octets.subarray(1, fin));
-  }
-  // { nom, valeur } of any advertisement; nom null without one, valeur null as value() of
-  // steami.Radio gives None.
-  function lireTrame(trame) {
-    let nom = null;
-    let donnee = null;
-    for (let i = 0; i + 1 < trame.length && trame[i] > 0; i += 1 + trame[i]) {
-      const contenu = trame.subarray(i + 2, i + 1 + trame[i]);
-      if (TYPES_NOM.includes(trame[i + 1])) nom = texteDe(contenu);
-      else if (trame[i + 1] === DONNEE) donnee ??= contenu;
-    }
-    return { nom, valeur: valeurDans(donnee) };
-  }
-
-  // The turns of the radio, which cannot advertise and listen at once. Shorter than those of
-  // steami.Radio (300 ms), and all random: with the same ones, a board and a device that talk at
-  // the same moments did not hear each other for more than 3 s, 75 times an hour.
-  const TOUR_MIN_MS = 80;
-  const TOUR_MAX_MS = 200;
-  const INTERVALLE_MS = 30;
-  // A device silent for longer is heard as a new one: the age of steami.Radio.
-  const SILENCE_MS = 3000;
-
-  const MELANGE =
-    'annoncerValeur() et ecouterValeurs() ne vont pas avec annoncer() et scanner() : arrêter les uns (arreterAnnonce(), arreterScan()) avant les autres.';
-
-  // radio.annoncerValeur() and radio.ecouterValeurs(), above demander(action, champs), the
-  // requests to the radio of the page. Each turn asks for a stop then for a start, without
-  // waiting: the page takes them in order.
-  function creerValeurs(demander, adresseCarte) {
-    let trame = null; // what is announced
-    let surValeur = null;
-    let tour = null; // what the radio does: 'annonce', 'ecoute' or null
-    let minuterie = null; // the end of the turn, when there are two
-    let connexions = 0; // being made: no listening meanwhile
-    const entendus = new Map(); // address -> { dit, t } of the last frame
-
-    const annoncer = () =>
-      demander('annoncer', { donnees: trame, intervalle: INTERVALLE_MS, reponse: null });
-    function passer(suivant) {
-      if (tour === 'annonce') demander('arreterAnnonce');
-      if (tour === 'ecoute') demander('arreterScan');
-      tour = suivant;
-      if (tour === 'annonce') annoncer();
-      if (tour === 'ecoute') demander('scanner', { reponses: false });
-    }
-    function ajuster() {
-      const annonce = trame !== null;
-      const ecoute = surValeur !== null && connexions === 0;
-      const permis = { annonce, ecoute }[tour] ?? false;
-      if (!permis) passer(annonce ? 'annonce' : ecoute ? 'ecoute' : null);
-      if (annonce && ecoute) {
-        // A new value does not make the turn longer.
-        minuterie ??= setTimeout(
-          () => {
-            minuterie = null;
-            passer(tour === 'annonce' ? 'ecoute' : 'annonce');
-            ajuster();
-          },
-          TOUR_MIN_MS + Math.random() * (TOUR_MAX_MS - TOUR_MIN_MS),
-        );
-      } else {
-        clearTimeout(minuterie);
-        minuterie = null;
-      }
-    }
-
-    return {
-      get actives() {
-        return trame !== null || surValeur !== null;
-      },
-      annoncer(nom, valeur) {
-        const nouvelle = trameDe(nom, valeur);
-        if (nouvelle.join() === trame?.join()) return;
-        trame = nouvelle;
-        if (tour === 'annonce') annoncer();
-        else ajuster();
-      },
-      ecouter(fn) {
-        surValeur = fn;
-        entendus.clear();
-        ajuster();
-      },
-      arreterAnnonce() {
-        trame = null;
-        ajuster();
-      },
-      arreterEcoute() {
-        surValeur = null;
-        ajuster();
-      },
-      // fn(): makes a connection.
-      async pendant(fn) {
-        connexions += 1;
-        ajuster();
-        try {
-          return await fn();
-        } finally {
-          connexions -= 1;
-          ajuster();
-        }
-      },
-      // What the page hears. Told when something changes: a board repeats the same frame ten
-      // times a second.
-      entendre({ adresse, donnees, rssi }) {
-        if (!surValeur) return;
-        const { nom, valeur } = lireTrame(donnees);
-        if (nom === null) return;
-        const t = performance.now();
-        const dit = JSON.stringify([nom, valeur, rssi]);
-        const avant = entendus.get(adresse);
-        entendus.set(adresse, { dit, t });
-        if (avant?.dit === dit && t - avant.t <= SILENCE_MS) return;
-        for (const [cle, vu] of entendus) if (t - vu.t > SILENCE_MS) entendus.delete(cle);
-        surValeur({ nom, valeur, rssi, deLaCarte: adresse === adresseCarte });
-      },
-    };
-  }
-
-  // The first message: { code, radio: { adresse, nom, adresseCarte } } and the port of the page.
+  // The first message: { code } and the port of the page.
   self.onmessage = async ({ data, ports: [port] }) => {
     self.onmessage = null;
+    const { steamiBranchements } = self;
+    const branches = new Map(); // name of a connection -> its { api, recevoir }
     let adresse = null; // of the module of the extension, as the stacks write it
     let fini = false;
     const actions = new Map(); // id of a control -> its function
@@ -201,12 +37,7 @@
     const suivis = new Map(); // name of a function of the program -> what listens to it
     const demandes = new Map(); // number -> { resolve, reject, erreur }
     let numero = 0;
-    let surAnnonce = null;
-    // What annoncer() and scanner() have started: not with the values.
-    const octets = { annonce: false, scan: false };
     const listes = new Map(); // id of a control « choix » -> its options
-    const liens = new Map(); // number of a connection -> { fini, surDepart }
-    const notifications = new Map(); // number of the request -> what listens to it
     // The errors of a connection that is over: the board has left, it is no fault of the code.
     const finies = new WeakSet();
 
@@ -242,27 +73,14 @@
     });
 
     // The answer of the page: a promise. The error is made here, for its line.
-    const demander = (action, champs) =>
-      new Promise((resolve, reject) => {
-        numero += 1;
-        demandes.set(numero, { resolve, reject, erreur: new Error() });
-        dire('radio', { action, n: numero, ...champs });
-      });
-
-    const parValeurs = creerValeurs(demander, data.radio.adresseCarte);
-    function verifierSansOctets() {
-      if (octets.annonce || octets.scan) throw new Error(MELANGE);
-    }
-    // quoi: 'annonce' or 'scan'. What was there stays when the radio refuses.
-    async function demanderOctets(quoi, action, champs) {
-      const avant = octets[quoi];
-      octets[quoi] = true;
-      try {
-        await demander(action, champs);
-      } catch (e) {
-        octets[quoi] = avant;
-        throw e;
-      }
+    function demander(branchement, action, champs) {
+      numero += 1;
+      const n = numero;
+      const demande = { erreur: new Error() };
+      const reponse = new Promise((resolve, reject) => Object.assign(demande, { resolve, reject }));
+      demandes.set(n, demande);
+      dire(branchement, { action, n, ...champs });
+      return Object.assign(reponse, { n });
     }
 
     function fonction(fn, nom) {
@@ -302,91 +120,7 @@
       if (![...liste].some((o) => o?.valeur === valeurs.get(id))) valeurs.set(id, '');
     }
 
-    // What radio.connecter() gives, from { lien, max, services } of the page.
-    function lienDe(adresse, { lien, max, services }) {
-      const etat = { fini: false, surDepart: null };
-      liens.set(lien, etat);
-      const demanderAuLien = (action, service, caracteristique, champs) =>
-        demander(action, { lien, service, caracteristique, ...champs });
-      return Object.freeze({
-        adresse,
-        services,
-        lire: (service, caracteristique) => demanderAuLien('lire', service, caracteristique),
-        async ecrire(service, caracteristique, octets, { reponse = null } = {}) {
-          if (!(octets instanceof Uint8Array)) {
-            throw new TypeError('lien.ecrire : un Uint8Array est attendu');
-          }
-          if (octets.length > max) {
-            throw new Error(`Trop long : ${octets.length} octets, ${max} au plus.`);
-          }
-          await demanderAuLien('ecrire', service, caracteristique, { octets, reponse });
-        },
-        async suivre(service, caracteristique, fn) {
-          fonction(fn, 'lien.suivre');
-          const promesse = demanderAuLien('suivre', service, caracteristique);
-          // Before the answer: the first value may come with it.
-          const n = numero;
-          notifications.set(n, fn);
-          try {
-            await promesse;
-          } catch (e) {
-            notifications.delete(n);
-            throw e;
-          }
-        },
-        surDepart(fn) {
-          etat.surDepart = fonction(fn, 'lien.surDepart');
-          if (etat.fini) queueMicrotask(fn);
-        },
-        async fermer() {
-          liens.delete(lien);
-          await demander('fermer', { lien });
-        },
-      });
-    }
-
     const api = {
-      radio: {
-        ...data.radio,
-        async annoncer(donnees, { intervalle = 100, reponse = null } = {}) {
-          if (parValeurs.actives) throw new Error(MELANGE);
-          await demanderOctets('annonce', 'annoncer', { donnees, intervalle, reponse });
-        },
-        annoncerValeur(nom, valeur) {
-          verifierSansOctets();
-          parValeurs.annoncer(nom, valeur);
-        },
-        async arreterAnnonce() {
-          parValeurs.arreterAnnonce();
-          octets.annonce = false;
-          await demander('arreterAnnonce');
-        },
-        async scanner(fn, { reponses = false } = {}) {
-          fonction(fn, 'radio.scanner');
-          if (parValeurs.actives) throw new Error(MELANGE);
-          surAnnonce = fn;
-          await demanderOctets('scan', 'scanner', { reponses });
-        },
-        ecouterValeurs(fn) {
-          fonction(fn, 'radio.ecouterValeurs');
-          verifierSansOctets();
-          parValeurs.ecouter(fn);
-        },
-        async arreterScan() {
-          parValeurs.arreterEcoute();
-          surAnnonce = null;
-          octets.scan = false;
-          await demander('arreterScan');
-        },
-        async connecter(adresse, { delai = 10_000 } = {}) {
-          surAnnonce = null;
-          octets.scan = false;
-          const connexion = await parValeurs.pendant(() =>
-            demander('connecter', { adresse, delai }),
-          );
-          return lienDe(adresse, connexion);
-        },
-      },
       panneau: {
         decrire(liste) {
           actions.clear();
@@ -417,14 +151,28 @@
         },
       },
     };
-    Object.values(api).forEach(Object.freeze);
+    // departs: of the page, { name of a connection: what its part starts with }.
+    let equiper;
+    const equipe = new Promise((resolve) => (equiper = resolve));
+    function brancher(departs) {
+      for (const [nom, depart] of Object.entries(departs)) {
+        const branche = steamiBranchements[nom]({
+          // Bound: they add nothing to the stacks.
+          demander: demander.bind(null, nom),
+          dire: dire.bind(null, nom),
+          depart,
+          outils: { fonction },
+        });
+        branches.set(nom, branche);
+        api[nom] = branche.api;
+      }
+      Object.values(api).forEach(Object.freeze);
+      return Object.freeze(api);
+    }
 
     const recevoir = {
       ping: () => dire('vivant'),
-      annonce({ annonce }) {
-        parValeurs.entendre(annonce);
-        surAnnonce?.(annonce);
-      },
+      equiper: ({ departs }) => equiper(departs),
       appel: ({ nom, valeur }) => suivis.get(nom)?.(valeur),
       // finie: of a connection that is over.
       fait({ n, erreur, resultat, finie }) {
@@ -436,14 +184,6 @@
           demande.reject(Object.assign(demande.erreur, { message: erreur }));
         }
       },
-      notification: ({ n, octets }) => notifications.get(n)?.(octets),
-      depart({ lien }) {
-        const etat = liens.get(lien);
-        liens.delete(lien);
-        if (!etat) return;
-        etat.fini = true;
-        etat.surDepart?.();
-      },
       async action({ id, valeur, n, vider }) {
         valeurs.set(id, valeur);
         const erreur = await actions.get(id)?.(valeur);
@@ -454,7 +194,9 @@
     };
     port.onmessage = async ({ data: message }) => {
       try {
-        await recevoir[message.type]?.(message);
+        const { branchement, type } = message;
+        if (branchement) await branches.get(branchement)?.recevoir(message);
+        else await recevoir[type]?.(message);
       } catch (e) {
         echouer(e);
       }
@@ -475,13 +217,15 @@
       if (typeof extension?.demarrer !== 'function') {
         throw new Error('le fichier doit finir par export default { interface, nom, demarrer }');
       }
-      if (extension.interface !== VERSION) {
+      if (!VERSIONS.includes(extension.interface)) {
         throw new Error(
-          `interface ${extension.interface} demandée par l’extension, l’éditeur a l’interface ${VERSION}`,
+          `interface ${extension.interface} demandée par l’extension, l’éditeur lit les interfaces ${VERSIONS.join(' et ')}`,
         );
       }
-      dire('pret', { nom: extension.nom, utile: extension.utile });
-      await extension.demarrer(Object.freeze(api));
+      const { interface: version, nom, utile, branchements } = extension;
+      dire('pret', { nom, utile, interface: version, branchements });
+      await extension.demarrer(brancher(await equipe));
+      dire('demarree');
     } catch (e) {
       echouer(e);
     }

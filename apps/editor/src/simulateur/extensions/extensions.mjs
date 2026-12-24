@@ -2,7 +2,7 @@
 // address the pupil pastes (forges.mjs), or from a file, for its author who writes it. The last
 // two are kept in this browser (gardees.mjs), to be there next time, without a network too.
 import { TEXTES_SIMULATEUR as TEXTES } from '../../textes/simulateur.fr.mjs';
-import { CODE_MAX } from './controle.mjs';
+import { BRANCHEMENTS_DEFAUT, CODE_MAX } from './controle.mjs';
 import { ErreurDepot, lireAdresse, telecharger } from './forges.mjs';
 import { CATALOGUE } from './catalogue.mjs';
 
@@ -95,7 +95,7 @@ export function creerExtensions({
   }
 
   return {
-    // The entries of the site: [{ id, nom, utile }].
+    // The entries of the site (catalogue.mjs).
     catalogue,
     // Those of the pupil, by name: the extensions kept (gardees.mjs). The same array as long as
     // nothing changed.
@@ -131,6 +131,7 @@ export function creerExtensions({
         const avant = gardee(cle);
         const extension = {
           ...{ cle, genre: 'depot', nom: avant?.nom ?? lieu, utile: avant?.utile ?? {} },
+          branchements: avant?.branchements ?? BRANCHEMENTS_DEFAUT,
           ...{ lieu, adresse: texte.trim(), code, le: Date.now() },
         };
         garder(extension);
@@ -146,6 +147,7 @@ export function creerExtensions({
         const avant = gardee(cle);
         const extension = {
           ...{ cle, genre: 'fichier', nom: avant?.nom ?? nom, utile: avant?.utile ?? {} },
+          branchements: avant?.branchements ?? BRANCHEMENTS_DEFAUT,
           ...{ lieu: nom, adresse: null, code, le: Date.now() },
         };
         garder(extension);

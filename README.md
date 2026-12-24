@@ -138,7 +138,7 @@ npm run build -w apps/editor    # production build in apps/editor/dist
   [`steami-simulator-extensions`](https://github.com/steamicc/steami-simulator-extensions), named in
   `apps/editor/epinglage/extensions.json` (version and sha256). `apps/editor/scripts/extensions.mjs`
   puts them in `apps/editor/public/extensions/` at each dev or build run, and fails when they were
-  made for another version of the interface than that of
+  made for a version of the interface that is not one of those of
   `apps/editor/src/simulateur/extensions/harnais.js`. `EXTENSIONS_LOCALES=<folder or zip>` gives a
   local clone of that repository, or an archive that it built, for a trial; it is refused when `CI`
   is set. `.github/workflows/suivre-extensions.yml` follows the releases, as for the examples.
@@ -146,7 +146,8 @@ npm run build -w apps/editor    # production build in apps/editor/dist
   the French ministry, Codeberg) or from a file. All of them run in a closed room, without access to
   the page, to the projects nor to the network (`extensions/piece.js`), and the page checks all that
   comes out of it (`extensions/controle.mjs`). A change of the interface goes in both repositories:
-  `interface.json` there and `contrat.essai.mjs` here fail when they differ.
+  `contrat.essai.mjs` here fails when the editor lacks something of `interface.json` there, or has
+  more in the same version.
 - **Isolation**: GitHub Pages cannot send the headers that the simulator needs, so a service worker
   (`apps/editor/public/isolation.js`) adds them to the pages and the workers of the site. The first
   visit loads the page twice. It also stays in your browser for `localhost` and the port.

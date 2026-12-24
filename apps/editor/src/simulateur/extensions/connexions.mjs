@@ -1,6 +1,6 @@
 // The Bluetooth connections of a device: what radio.connecter() of an extension asks for
-// (harnais.js), with the client of its radio (../puces/gatt.mjs), whose answers are events. As a
-// phone does, a connection starts by the list of what the other side offers; then its requests
+// (harnais.radio.js), with the client of its radio (../puces/gatt.mjs), whose answers are events.
+// As a phone does, a connection starts by the list of what the other side offers; then its requests
 // go one after the other. An extension names a characteristic by its UUID, never by a handle.
 //
 // A request that fails is an ErreurConnexion, whose message is for the author of the extension
@@ -46,7 +46,7 @@ const CCCD = '2902';
 // Those of every device: its name, its services changed.
 const SERVICES_COMMUNS = ['1800', '1801'];
 
-// The bytes of an UUID, the last one first, as uuid() of controle.mjs writes it.
+// The bytes of an UUID, the last one first, as uuid() of branchements/radio.mjs writes it.
 function texteUuid(octets) {
   const hex = Array.from(octets, (o) => o.toString(16).padStart(2, '0'))
     .reverse()

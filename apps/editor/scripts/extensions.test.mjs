@@ -6,7 +6,7 @@ import test from 'node:test';
 import { strToU8, zipSync } from 'fflate';
 import {
   localesDe,
-  lireVersionInterface,
+  lireVersionsInterface,
   preparerExtensions,
   urlExtensions,
 } from './extensions.mjs';
@@ -39,7 +39,7 @@ async function banc(t, archive = zip()) {
     preparer: (options = {}) =>
       preparerExtensions({
         epinglage: { version: 'v0.1.0', sha256: empreinte(archive) },
-        versionInterface: 1,
+        versions: [1],
         dossier,
         recuperer: async (url) => {
           demandes.push(url);
@@ -59,7 +59,12 @@ test('the pinned archive: its catalogue and its codes, downloaded once', async (
   ]);
   assert.deepEqual(JSON.parse(await b.lire('index.json')), {
     version: 'v0.1.0',
-    catalogue: [{ ...CATALOGUE[0], utile: { classes: ['Radio'], fonctions: [], modules: [] } }],
+    catalogue: [
+      {
+        ...{ ...CATALOGUE[0], utile: { classes: ['Radio'], fonctions: [], modules: [] } },
+        branchements: ['radio'],
+      },
+    ],
   });
   assert.equal(await b.lire('carte-radio.mjs'), 'export default {};\n');
   assert.deepEqual(await b.preparer(), { telecharge: false });
@@ -76,12 +81,20 @@ test('refused: another sha256, no pin yet, another interface, a strange catalogu
     b.preparer({ epinglage: { version: null, sha256: null } }),
     /names no release.*EXTENSIONS_LOCALES/,
   );
-  await assert.rejects(b.preparer({ versionInterface: 2 }), /interface 1, the editor has/);
+  await assert.rejects(b.preparer({ versions: [2] }), /interface 1, the editor has/);
   for (const [fichiers, motif] of [
     [{ 'catalogue.json': '[{"id":"../x","nom":"X"}]' }, /unexpected id/],
     [{ 'catalogue.json': '[{"id":"index","nom":"X"}]' }, /unexpected id/],
     [{ 'catalogue.json': '[{"id":"absent","nom":"X"}]' }, /has no extensions\/absent/],
     [{ 'catalogue.json': '[{"id":"carte-radio"}]' }, /has no name/],
+    [
+      { 'catalogue.json': '[{"id":"carte-radio","nom":"X","branchements":"radio"}]' },
+      /"branchements" is a list/,
+    ],
+    [
+      { 'catalogue.json': '[{"id":"carte-radio","nom":"X","branchements":["radio","x"]}]' },
+      /carte-radio asks for the connection "x", the editor has radio$/,
+    ],
     [{ 'extensions/carte-radio/extension.mjs': ' '.repeat(300_000) }, /bytes at most/],
   ]) {
     const c = await banc(t, zip(fichiers));
@@ -113,6 +126,27 @@ test('EXTENSIONS_LOCALES: a folder or a zip, refused in the workflows', async (t
   assert.deepEqual(await b.preparer(), { telecharge: true });
 });
 
-test('the version of the interface is read in the harness', async () => {
-  assert.equal(await lireVersionInterface(), 1);
+test('the versions of the interface are read in the harness', async () => {
+  assert.deepEqual(await lireVersionsInterface(), [1, 2]);
+});
+
+test('an archive of the interface 1 or 2 is accepted, one of the interface 3 is not', async (t) => {
+  const versions = await lireVersionsInterface();
+  const branchements = [];
+  const de = (version) =>
+    zip({
+      'interface.json': JSON.stringify({ version }),
+      'catalogue.json': JSON.stringify([{ ...CATALOGUE[0], ...(version > 1 && { branchements }) }]),
+    });
+  for (const [version, attendus] of [
+    [1, ['radio']],
+    [2, branchements],
+  ]) {
+    const b = await banc(t, de(version));
+    await b.preparer({ versions });
+    const { catalogue } = JSON.parse(await b.lire('index.json'));
+    assert.deepEqual(catalogue[0].branchements, attendus);
+  }
+  const b = await banc(t, de(3));
+  await assert.rejects(b.preparer({ versions }), /interface 3, the editor has 1 and 2/);
 });

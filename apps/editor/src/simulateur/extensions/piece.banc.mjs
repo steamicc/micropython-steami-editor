@@ -3,11 +3,15 @@
 import { readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { Worker } from 'node:worker_threads';
+import { nomParDefaut } from '../air.mjs';
 import { creerPair } from '../pair.mjs';
 import { IRQ } from '../puces/gatt.mjs';
 import { creerAppareil } from './appareil.mjs';
+import { creerBranchementRadio } from './branchements/radio.mjs';
 
-const HARNAIS = readFileSync(new URL('./harnais.js', import.meta.url), 'utf8');
+const HARNAIS = ['./harnais.js', './harnais.radio.js']
+  .map((nom) => readFileSync(new URL(nom, import.meta.url), 'utf8'))
+  .join('\n');
 
 const VERS_LE_WEB = `
 const { parentPort } = require('node:worker_threads');
@@ -45,6 +49,13 @@ export function ouvrirPiece(depart) {
 // The rooms that a failed test left open.
 export const fermerPieces = () => Promise.all([...ouvertes].map((worker) => worker.terminate()));
 
+// The connections of a device, its radio being there before it is opened: a test looks at it.
+export function brancherRadio({ canal, adresseCarte }) {
+  const radio = creerPair({ canal });
+  const options = { ouvrirCanal: () => canal, adresseCarte, ouvrirPair: () => radio };
+  return { radio, branchements: { radio: creerBranchementRadio(options) } };
+}
+
 const DEMARRAGE_MS = 20_000;
 
 // Adds an extension of the site (public/extensions/, scripts/extensions.mjs) on the air of a
@@ -55,13 +66,11 @@ export async function poserAppareil(id, { air, adresseCarte, fichiers }) {
   const code = await readFile(url, 'utf8').catch(() => {
     throw new Error(`no extension ${id} in public/extensions/: see epinglage/extensions.json`);
   });
-  const radio = creerPair({ canal: new BroadcastChannel(air) });
-  const appareil = creerAppareil({ radio, adresseCarte, code, ouvrirPiece });
+  const ouvrirCanal = () => new BroadcastChannel(air);
+  const branchements = { radio: creerBranchementRadio({ ouvrirCanal, adresseCarte }) };
+  const appareil = creerAppareil({ branchements, code, ouvrirPiece });
   appareil.programme(fichiers);
-  const fermer = () => {
-    appareil.fermer();
-    radio.fermer();
-  };
+  const { fermer } = appareil;
   const limite = Date.now() + DEMARRAGE_MS;
   while (appareil.controles.length === 0) {
     if (appareil.arret || Date.now() > limite) {
@@ -70,7 +79,8 @@ export async function poserAppareil(id, { air, adresseCarte, fichiers }) {
     }
     await new Promise((r) => setTimeout(r, 20));
   }
-  return { adresse: radio.adresse, nom: radio.nom, appareil, fermer };
+  const { adresse } = appareil;
+  return { adresse, nom: nomParDefaut(adresse), appareil, fermer };
 }
 
 // Flags of a characteristic (extmod/modbluetooth.h).
@@ -122,4 +132,6 @@ export function poserCarte(services, { canal, adv = Uint8Array.of(2, 0x01, 0x06)
 }
 
 // Those of creerAppareils() (../appareils.mjs), under Node.
-export const modulesDeBanc = async () => ({ creerPair, creerAppareil, ouvrirPiece });
+export const modulesDeBanc = async () => ({
+  ...{ creerBranchementRadio, creerAppareil, ouvrirPiece },
+});
