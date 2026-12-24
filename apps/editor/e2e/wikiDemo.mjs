@@ -2,13 +2,13 @@
 // that opens the demo in a frame, and the demo under a versioned folder. Served as GitHub Pages does:
 // no header of isolation, compressed, kept 10 minutes by the browser.
 import { readFileSync } from 'node:fs';
-import { readFile, rm } from 'node:fs/promises';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
-import { extname, join, normalize } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { dirname, extname, join, normalize } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { gzipSync } from 'node:zlib';
 import { build } from 'vite';
-import { lireProgramme } from '../src/simulateur/capteursUtilises.mjs';
+import { lireArchive } from '../scripts/archive-demo.mjs';
 
 const RACINE = fileURLToPath(new URL('../', import.meta.url));
 export const DOSSIER_DEMO = '/demo/1.2.3/';
@@ -25,28 +25,33 @@ const TYPES = {
 };
 
 // The page is built here, as `npm run build:demo` does, in a folder of its own: several browsers
-// may do it at the same time. DEMO_CONSTRUITE=<folder>: a page already built, that of an archive.
+// may do it at the same time. DEMO_ARCHIVE=<zip>: the page and the reading of the programs are those
+// of that archive (scripts/archive-demo.mjs), unzipped there. Gives { dossier, lireProgramme, retirer }.
 export async function construireDemo() {
-  const { DEMO_CONSTRUITE } = process.env;
-  if (DEMO_CONSTRUITE) return { dossier: DEMO_CONSTRUITE, retirer: async () => {} };
+  const { DEMO_ARCHIVE } = process.env;
   const dossier = join(RACINE, `../../node_modules/.cache/steami-demo/${process.pid}`);
+  const retirer = () => rm(dossier, { recursive: true, force: true });
+  if (DEMO_ARCHIVE) {
+    for (const [nom, octets] of Object.entries(lireArchive(await readFile(DEMO_ARCHIVE)))) {
+      await mkdir(dirname(join(dossier, nom)), { recursive: true });
+      await writeFile(join(dossier, nom), octets);
+    }
+    const outil = pathToFileURL(join(dossier, 'outils/lecture.mjs')).href;
+    return { dossier: join(dossier, 'demo'), retirer, ...(await import(outil)) };
+  }
   await build({
     configFile: join(RACINE, 'demo/vite.config.mjs'),
     logLevel: 'error',
     build: { outDir: dossier },
   });
-  return { dossier, retirer: () => rm(dossier, { recursive: true, force: true }) };
+  return { dossier, retirer, ...(await import('../demo/lecture.mjs')) };
 }
 
 const exemple = (id) =>
   JSON.parse(readFileSync(join(RACINE, `public/exemples/${id}.json`), 'utf8')).fichiers;
 
-const programme = (id, fichiers, consigne, lecture = {}) => ({
-  ...{ id, fichiers, consigne },
-  lecture: { ...lireProgramme(fichiers), son: false, ...lecture },
-});
-const essai = (id, contenu, consigne, lecture) =>
-  programme(id, [{ nom: 'main.py', contenu }], consigne, lecture);
+const programme = (id, fichiers, consigne) => ({ id, fichiers, consigne });
+const essai = (id, contenu, consigne) => programme(id, [{ nom: 'main.py', contenu }], consigne);
 
 // The three demos of the wiki, with the pinned examples of the editor, then small programs.
 export const PROGRAMMES = {
@@ -87,7 +92,6 @@ export const PROGRAMMES = {
     'son',
     'from time import sleep_ms\nfrom steami import tone\ntone(440, 200)\nsleep_ms(300)\nwhile True:\n    sleep_ms(100)\n',
     'Activer le son, puis relancer.',
-    { son: true },
   ),
 };
 
@@ -148,13 +152,22 @@ function isolation() {
   return avec;
 }
 
+// The programs as the wiki gives them: with what each one uses.
+const lus = (lireProgramme) =>
+  Object.fromEntries(
+    Object.entries(PROGRAMMES).map(([nom, p]) => [
+      nom,
+      { ...p, lecture: lireProgramme(p.fichiers) },
+    ]),
+  );
+
 // repondre(nom, res): may answer in place of the site for a file of the demo; true when it does.
 // Gives { url, servis, fermer }; servis: [{ nom, octets }], what went on the network.
-export async function servirWiki(dossier, { repondre = () => false } = {}) {
+export async function servirWiki({ dossier, lireProgramme }, { repondre = () => false } = {}) {
   const fixes = {
     '/': ['.html', PAGE],
     '/isolation.js': ['.js', isolation()],
-    '/programmes.json': ['.json', JSON.stringify(PROGRAMMES)],
+    '/programmes.json': ['.json', JSON.stringify(lus(lireProgramme))],
   };
   const servis = [];
   const serveur = createServer(async (req, res) => {

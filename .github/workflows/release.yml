@@ -22,6 +22,13 @@ name: Release
 # dispatches deploy.yml once (the site is never deployed on a plain push). The
 # editor bundles the workspace copy of the package, so a package fix only
 # reaches python.steami.cc through a deployment.
+#
+# Before the release, the job demo builds the archive of the demo for the wiki
+# and tries it in Chromium, Firefox and WebKit. semantic-release attaches it to
+# the editor release as steami-demo-X.Y.Z.zip. Neither the release nor the
+# deployment depends on it: when the job fails, or when GitHub refuses the file
+# (publier-release-editeur.sh), the release goes out without the file, with a
+# warning, and the wiki keeps the previous one.
 
 on:
   push:
@@ -36,8 +43,76 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # No secret here: this job runs the npm packages and the browsers.
+  #
+  # Each long step has its own time limit: a step that is too long fails, whereas
+  # a job that is too long is cancelled.
+  demo:
+    name: Archive of the demo
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    continue-on-error: true # the run stays green
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26.15.0
+          cache: npm
+
+      - run: npm ci
+        timeout-minutes: 3
+
+      # Its downloads: the pinned examples, that the tests run in the demo.
+      - name: Build the editor
+        timeout-minutes: 3
+        run: npm run build -w apps/editor
+
+      - name: Build the archive
+        timeout-minutes: 3
+        run: npm run archive:demo -w apps/editor
+
+      - name: Install the three browsers
+        timeout-minutes: 5
+        run: npx playwright install --with-deps chromium firefox webkit
+
+      # The archive itself, unzipped by the tests: a failure in one browser keeps it back.
+      - name: Try the archive in the three browsers
+        timeout-minutes: 12
+        run: |
+          for navigateur in chromium firefox webkit; do
+            echo "::group::$navigateur"
+            E2E_NAVIGATEUR=$navigateur npm run test:demo -w apps/editor
+            echo "::endgroup::"
+          done
+
+      - name: Keep the report of the failed tests
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-demo
+          path: apps/editor/test-results/
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: steami-demo
+          path: apps/editor/dist-demo/steami-demo.zip
+          if-no-files-found: error
+          retention-days: 14
+
+  # !cancelled(): without a status function in the condition, GitHub adds success(),
+  # false as soon as a job before this one has failed. deploy asks for it too, since
+  # success() looks at the jobs before release as well.
   release:
     name: Semantic Release
+    needs: demo
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     outputs:
       editor_tag: ${{ steps.new_editor_release.outputs.tag }}
@@ -81,6 +156,15 @@ jobs:
           "$npm_bin" --version
           node -e 'const [a,b,c]=process.argv[1].split(".").map(Number); process.exit(a>11||(a===11&&(b>5||(b===5&&c>=1)))?0:1)' "$("$npm_bin" --version)"
 
+      # Absent when the job demo has failed: @semantic-release/github then says that the
+      # file cannot be read, and publishes the release without it.
+      - name: Get the archive of the demo
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: steami-demo
+          path: apps/editor/dist-demo
+
       # One run per folder, never in parallel: they share the concurrency
       # group, the tags and the token.
       #
@@ -100,8 +184,15 @@ jobs:
               exit 1
             fi
             echo "::group::semantic-release in $dir"
-            (cd "$dir" && npx semantic-release)
+            code=0
+            (cd "$dir" && npx semantic-release) || code=$?
             echo "::endgroup::"
+            # A draft, when GitHub refused the archive of the demo: published without it.
+            if [ "$dir" = apps/editor ]; then
+              bash .github/scripts/publier-release-editeur.sh "$code"
+            elif [ "$code" != 0 ]; then
+              exit "$code"
+            fi
           done
 
       # semantic-release tags the released commit: no board-connection tag on
@@ -170,6 +261,20 @@ jobs:
           echo "tag=$tag" >>"$GITHUB_OUTPUT"
           if [ -n "$tag" ]; then echo "Released $tag."; else echo "No new editor release."; fi
 
+      - name: Warn when the release has no demo for the wiki
+        if: steps.new_editor_release.outputs.tag != ''
+        continue-on-error: true # a warning never fails the publication
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.new_editor_release.outputs.tag }}
+        run: |
+          fichier="steami-demo-${TAG#editor-v}.zip"
+          if gh release view "$TAG" -R "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' | grep -qxF "$fichier"; then
+            echo "$TAG has $fichier."
+          else
+            echo "::warning title=No demo for the wiki::$TAG was released without $fichier: see the job « Archive of the demo », then the step « Run semantic-release ». The wiki keeps the previous one."
+          fi
+
   # Separate job so that only it gets actions: write. One deployment per run,
   # even when both folders were released.
   #
@@ -181,7 +286,10 @@ jobs:
   deploy:
     name: Deploy the editor
     needs: release
-    if: needs.release.outputs.editor_tag != '' || needs.release.outputs.connection_tag != ''
+    # !cancelled(): see release. Its own success is asked for by name.
+    if: >-
+      ${{ !cancelled() && needs.release.result == 'success' &&
+      (needs.release.outputs.editor_tag != '' || needs.release.outputs.connection_tag != '') }}
     runs-on: ubuntu-latest
     permissions:
       actions: write
