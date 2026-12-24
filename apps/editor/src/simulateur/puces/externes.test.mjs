@@ -153,6 +153,49 @@ test('the last write of each register is told in the order of the writes', () =>
   ]);
 });
 
+// Rounds of a program: { code: register, attente: ms of sleep after it }. The board looks at the
+// page each ms, or when it is time (echeance()).
+for (const [nom, tour] of [
+  ['A D, B D', [[1], [2, 1], [4], [2, 1]]],
+  ['C, A C, B C', [[2, 4], [1], [2, 2], [4], [2, 2]]],
+]) {
+  test(`no register waits for more than 16 ms, whatever is written meanwhile: ${nom}`, () => {
+    const registres = [1, 2, 4].map((code) => [code, [0], true]);
+    const b = banc([module({ services: [{ classe: 7, registres }] })]);
+    let t = 0;
+    let n = 0;
+    const ecrits = new Map(); // code -> { valeur, depuis (the first one not told), rang }
+    const verifier = () => {
+      let rang = -1;
+      for (const [, code, [valeur]] of b.dits()) {
+        const ecrit = ecrits.get(code);
+        assert.equal(valeur, ecrit.valeur, 'the last one');
+        assert.ok(ecrit.rang > rang, `${code} told in its order at ${t} ms`);
+        rang = ecrit.rang;
+        ecrits.delete(code);
+      }
+      for (const [code, { depuis }] of ecrits) {
+        assert.ok(t - depuis < 16, `${code} waits since ${depuis} ms, at ${t} ms`);
+      }
+    };
+    while (t < 1000) {
+      for (const [code, attente = 0] of tour) {
+        n += 1;
+        ecrits.set(code, { valeur: n % 256, depuis: ecrits.get(code)?.depuis ?? t, rang: n });
+        b.envoyer(SET | code, [n % 256]);
+        verifier();
+        for (let ms = 0; ms < attente; ms++) {
+          b.aller(1);
+          t += 1;
+          assert.ok(b.externes.echeance() >= t, 'it does not wake up for nothing');
+          b.externes.suivre();
+          verifier();
+        }
+      }
+    }
+  });
+}
+
 test('a command comes after what the program wrote before it, of its module only', () => {
   const b = banc([
     module(),

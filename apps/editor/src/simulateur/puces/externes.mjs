@@ -5,15 +5,17 @@
 // ligne: that of creerLigneJacdac(). memoire: the side of the engine. courrier: the messages to
 // the page. maintenant(): ms. Without a module nor a batch, nothing is made nor sent.
 
-// A register is told to the page once an image at most, but before a command and at the end.
+// The registers of a module are told to the page once an image at most, all those that changed at
+// once, but before a command and at the end.
 const PERIODE_MS = 16;
 
 export function creerExternes({ ligne, memoire, courrier, maintenant }) {
   const modules = new Map(); // cle -> as etat() of the page gives it
   const surLaLigne = new Map(); // key on the line -> that of the module
-  // For each one, by the name of a register: those that changed since they were told, the last
-  // written at the end; and when each one was told.
-  const attentes = new Map(); // cle -> { aDire: Map, dits: Map }
+  // For each one: the registers that changed since they were told, by their name, the last written
+  // at the end; and when it told some. One time for them all: with one each, a register often
+  // written would hold back the others, or be told out of its order.
+  const attentes = new Map(); // cle -> { aDire: Map, dit: ms }
 
   const clesDe = ({ cle, appareils }) => appareils.map((_, i) => `${cle}/${i}`);
 
@@ -31,24 +33,21 @@ export function creerExternes({ ligne, memoire, courrier, maintenant }) {
   function poser(module) {
     retirer(module.cle);
     modules.set(module.cle, module);
-    attentes.set(module.cle, { aDire: new Map(), dits: new Map() });
+    attentes.set(module.cle, { aDire: new Map(), dit: -Infinity });
     clesDe(module).forEach((cleLigne, i) => {
       surLaLigne.set(cleLigne, module.cle);
       ligne.poser({ ...module, ...module.appareils[i], cle: cleLigne });
     });
   }
 
-  // The registers of a module, in the order they were last written: one that was told too
-  // recently keeps those after it.
-  function dire({ aDire, dits }, tout) {
-    if (aDire.size === 0) return;
+  // The registers of a module, in the order they were last written. tout: without waiting.
+  function dire(attente, tout) {
+    if (attente.aDire.size === 0) return;
     const t = maintenant();
-    for (const [nom, registre] of aDire) {
-      if (!tout && t - (dits.get(nom) ?? -Infinity) < PERIODE_MS) return;
-      aDire.delete(nom);
-      dits.set(nom, t);
-      courrier.jacdac(registre);
-    }
+    if (!tout && t < attente.dit + PERIODE_MS) return;
+    attente.dit = t;
+    for (const registre of attente.aDire.values()) courrier.jacdac(registre);
+    attente.aDire.clear();
   }
 
   // sauf: the key on the line of the one that has it already.
@@ -113,11 +112,8 @@ export function creerExternes({ ligne, memoire, courrier, maintenant }) {
     echeance() {
       let premiere = Infinity;
       if (attentes.size === 0) return premiere;
-      for (const { aDire, dits } of attentes.values()) {
-        if (aDire.size === 0) continue;
-        // Told at least once: otherwise, it would not wait.
-        const [nom] = aDire.keys();
-        premiere = Math.min(premiere, dits.get(nom) + PERIODE_MS);
+      for (const { aDire, dit } of attentes.values()) {
+        if (aDire.size > 0) premiere = Math.min(premiere, dit + PERIODE_MS);
       }
       return premiere;
     },
