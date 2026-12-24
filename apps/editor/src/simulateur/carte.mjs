@@ -541,6 +541,9 @@ export function creerCarte({
     fini() {
       rappel = null;
     },
+    get enRappel() {
+      return rappel !== null;
+    },
 
     // Waits until `fin` (reel()) at most, less when there may be something to do.
     // False: it is over.

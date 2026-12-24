@@ -812,3 +812,24 @@ test('the Bluetooth pairing says that it is not simulated, where the program ask
     texte,
   );
 });
+
+test('a stop that comes while a callback runs is for the program, after it', async () => {
+  const banc = await lancerDansWorker(`from machine import Timer
+from time import sleep_ms
+def rappel(t):
+    print('rappel')
+    sleep_ms(300)
+    print('fini')
+Timer(-1, mode=Timer.ONE_SHOT, period=10, callback=rappel)
+try:
+    while True:
+        sleep_ms(1000)
+finally:
+    print('finally')
+`);
+  await banc.attendreTexte('rappel\n');
+  banc.page.interrompre();
+  await banc.attendreFin();
+  await banc.arreter();
+  assert.match(banc.texte, /^rappel\nfini\nfinally\nTraceback[\s\S]*KeyboardInterrupt: \n$/);
+});

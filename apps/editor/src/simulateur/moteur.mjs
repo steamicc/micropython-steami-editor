@@ -141,10 +141,11 @@ export async function creerMoteur({ memoire, stockage, charger, courrier }) {
   // Called by python/_carte.py, machine.py and time.py. Only whole numbers below 2^31,
   // other numbers, texts and booleans go through: no object to free.
   const pont = fermer({
-    // -2: the page asks for a KeyboardInterrupt.
+    // -2: the page asks for a KeyboardInterrupt. Not in a callback, which would keep it for
+    // itself (python/machine.py) while the program goes on: jacdac has one every 50 ms.
     suivant() {
       paquets.relancer();
-      return memoire.interrompu() ? INTERRUPTION : carte.suivant();
+      return !carte.enRappel && memoire.interrompu() ? INTERRUPTION : carte.suivant();
     },
     fini: () => carte.fini(),
     // The keyboard, for sys.stdin: how many bytes are there, then the first n of them.
