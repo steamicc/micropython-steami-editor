@@ -856,6 +856,40 @@ test('without isolation, no capture', () => {
   assert.equal(b.simulateur.analyse.enCours, false);
 });
 
+// For the mirror (miroir.mjs): the board may ask its question while the engine loads.
+test('an answer given while the program waits for the engine is kept for it', () => {
+  const b = banc();
+  const lire = (worker) =>
+    worker.moteur
+      .frappes()
+      .map((o) => new TextDecoder().decode(o))
+      .join('');
+  assert.equal(b.simulateur.repondre('personne'), false);
+  b.simulateur.executer(projet('a'));
+  assert.equal(b.simulateur.repondre('Zoe'), true);
+  assert.equal(b.simulateur.repondre('12'), true);
+  b.worker.envoyer('pret');
+  assert.deepEqual(b.worker.programmes, ['a']);
+  assert.equal(lire(b.worker), 'Zoe\n12\n');
+  // Stopped before the engine is there: they are not for the next program.
+  b.simulateur.executer(projet('b'));
+  b.simulateur.repondre('perdu');
+  b.simulateur.arreter();
+  b.simulateur.executer(projet('c'));
+  b.worker.envoyer('pret');
+  assert.deepEqual(b.worker.programmes, ['c']);
+  assert.equal(lire(b.worker), '');
+});
+
+test('a line of the console is not an answer for the program that waits for the engine', () => {
+  const b = banc();
+  b.demarrer('a').envoyer('clavier', { attend: true });
+  b.simulateur.executer(projet('b'));
+  assert.equal(b.simulateur.commander('1 + 1'), false);
+  b.worker.envoyer('pret');
+  assert.deepEqual(b.worker.moteur.frappes(), []);
+});
+
 // For the mirror (miroir.mjs): an engine already loaded once in the page is loaded again for
 // each program; a loading that failed, even unasked for, is known.
 test('what the page knows of the loadings: once ready, and a failure', () => {

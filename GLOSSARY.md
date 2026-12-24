@@ -16,3 +16,6 @@ Words that the code and its documentation use in one sense only.
 - **Said** (_dit_): what the package `@steamicc/board-connection` has to tell about the board, as a code and its data,
   without the sentence. `apps/editor/src/carte/phrases.mjs` writes it. Not the reason (_raison_) of an error: its cause,
   to act on it.
+- **Mirror** (_miroir_): while presenting, the simulator runs what the board runs. A run, a send, a stop and an answer that
+  the board has taken go to both; when the board restarts, the simulator stops and waits for the next run. The console
+  stays that of the board. One module says it, `apps/editor/src/simulateur/miroir.mjs`.

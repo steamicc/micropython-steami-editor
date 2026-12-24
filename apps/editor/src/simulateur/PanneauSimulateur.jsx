@@ -38,7 +38,7 @@ function BoutonSon({ simulateur }) {
 // of the bottom panel (enBas), which has its own title. avecPhoto: the page is open, the
 // photo can be loaded. programme, ouvert, onOuvrir: see Reglages; programme is undefined
 // until the program has been read. What it shows lives above the layout.
-// miroir: what the simulator does while presenting (vueMiroir, miroir.mjs), null out of
+// miroir: what the simulator does while presenting (vue(), miroir.mjs), null out of
 // the mirror; arret: the line that tells an error of the simulator alone, or null.
 const MIROIR = {
   suit: TEXTES.miroirLegende,
