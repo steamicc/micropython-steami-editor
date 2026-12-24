@@ -45,22 +45,36 @@ const estAdresseDuModule = (noeud) =>
   noeud.object.type === 'MetaProperty' &&
   noeud.property.name === 'url';
 
-// What a file names: import, export from, import('...'), new URL('...', import.meta.url). An
-// import() whose address is only known when it runs is that of the engine, in public/.
+// new URL('...', base).href: a file of public/, that is not built with the page (the engine).
+const estServi = (noeud) =>
+  noeud.type === 'MemberExpression' &&
+  noeud.object.type === 'NewExpression' &&
+  noeud.object.callee.name === 'URL' &&
+  noeud.object.arguments[1]?.type === 'Identifier';
+
+// What a file names: import, export from, import('...'), new URL('...', import.meta.url). Vite also
+// builds what a computed address may name: such a link is refused, as nobody can follow it here.
 function liensDe(chemin, source) {
   const { program, errors } = parseSync(chemin, source);
   assert.deepEqual(errors, [], chemin);
   const liens = [];
   const noter = (noeud) => {
     const lien = texteDe(noeud);
-    if (typeof lien === 'string') liens.push(lien);
+    assert.equal(typeof lien, 'string', `${chemin}: a computed address cannot be followed`);
+    liens.push(lien);
   };
-  const deSource = ({ source: noeud }) => noter(noeud);
+  const deSource = ({ source: noeud }) => noeud && noter(noeud);
   new Visitor({
     ImportDeclaration: deSource,
     ExportNamedDeclaration: deSource,
     ExportAllDeclaration: deSource,
-    ImportExpression: deSource,
+    ImportExpression: ({ source: noeud }) => estServi(noeud) || noter(noeud),
+    MemberExpression({ object, property }) {
+      assert.ok(
+        object.type !== 'MetaProperty' || !/^glob/.test(property.name),
+        `${chemin}: import.meta.glob cannot be followed`,
+      );
+    },
     NewExpression({ callee, arguments: [adresse, base] }) {
       if (callee.name === 'URL' && estAdresseDuModule(base)) noter(adresse);
     },
@@ -109,6 +123,16 @@ test('the links of a file: static, on demand, worker, and through export', () =>
     './e.mjs',
     './f.mjs',
   ]);
+});
+
+test('a link that cannot be followed is refused', () => {
+  for (const source of [
+    'const a = (nom) => import(`../reference/${nom}.mjs`);',
+    "const a = (b) => import(b ? '../c.mjs' : '../d.mjs');",
+    'const a = (nom) => new URL(`../${nom}.mjs`, import.meta.url);',
+    "const a = import.meta.glob('../reference/*.mjs');",
+  ])
+    assert.throws(() => liensDe('x.mjs', source), /cannot be followed/, source);
 });
 
 test('the simulator takes from the editor only the files of the list', () => {
