@@ -141,10 +141,14 @@ export function creerAppareil({
   }
 
   // What the extension asks of a connection: answered by « fait », with the number of the request.
-  function demander({ type, ...demande }) {
+  // Without a number, nobody waits for the answer: a failure stops the device, as a Refus does.
+  function demander({ type, ...demande }, ligne) {
     if (etat !== 'marche' || !ouverts.has(type)) throw new Refus(T.messageInattendu);
     const { n } = demande;
-    const fait = proteger(essai, (champs) => envoyer({ type: 'fait', n, ...champs }));
+    const fait = proteger(essai, ({ erreur, ...champs }) => {
+      if (n !== null) envoyer({ type: 'fait', n, erreur, ...champs });
+      else if (erreur !== null) arreter('refus', erreur, ligne);
+    });
     const resultat = ouverts.get(type).recevoir(demande);
     if (resultat === 0) {
       fait({ erreur: null });
@@ -278,7 +282,7 @@ export function creerAppareil({
         const message = lireMessage(data, branchements);
         const { type } = message;
         if (Object.hasOwn(MESSAGES, type)) MESSAGES[type](message, ligneDe(data));
-        else demander(message);
+        else demander(message, ligneDe(data));
       } catch (e) {
         // Anything else is an error of the editor, that these messages brought: stopped too.
         if (!(e instanceof Refus)) console.error(e);

@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { lireVersionsInterface } from '../../../scripts/extensions.mjs';
 import {
+  VERSIONS_INTERFACE,
   PAR_SECONDE,
   RAFALE,
   Refus,
@@ -137,6 +139,18 @@ test('the other messages: unknown, or of the wrong shape', () => {
     },
   );
   refuse(() => lireMessage({ type: 'pret', nom: 'A', utile: { classes: 'Radio' } }), /liste/);
+  const pret = (champs) => () => lireMessage({ type: 'pret', nom: 'A', ...champs });
+  for (const version of [undefined, null, 0, 3, '1', piege]) {
+    refuse(
+      pret({ interface: version, branchements: ['radio'] }),
+      /^interface .* : 1 ou 2 attendu$/,
+    );
+  }
+  assert.deepEqual(pret({ interface: 2, branchements: ['a', 'a'] })().branchements, ['a']);
+  // eslint-disable-next-line no-sparse-arrays
+  for (const branchements of [[,], [undefined], ['radio', null]]) {
+    refuse(pret({ interface: 2, branchements }), /^branchements : un texte est attendu, pas /);
+  }
   refuse(() => lireMessage({ type: 'ajouter', id: 'a', message: { texte: 5 } }), /un texte/);
   refuse(
     () => lireMessage({ type: 'ajouter', id: 'a', message: { texte: 'x'.repeat(501) } }),
@@ -146,6 +160,10 @@ test('the other messages: unknown, or of the wrong shape', () => {
   assert.equal(lireMessage({ type: 'erreur', message: {} }).message, '');
   assert.equal(ligneDe({ ligne: 12 }), 12);
   for (const ligne of [0, -1, 1.5, '3', {}, undefined]) assert.equal(ligneDe({ ligne }), null);
+});
+
+test('the page and the harness have the same versions of the interface', async () => {
+  assert.deepEqual(await lireVersionsInterface(), VERSIONS_INTERFACE);
 });
 
 test('the rate: a burst, then so many a second', () => {

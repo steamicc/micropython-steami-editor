@@ -207,6 +207,8 @@ export const TEXTES_SIMULATEUR = {
     controleInconnu: (id) => `aucun contrôle « ${id} » dans le panneau`,
     pasUnJournal: (id) => `aucun journal « ${id} » dans le panneau`,
     messageInattendu: 'message inattendu',
+    interfaceInconnue: (version, possibles) =>
+      `interface ${version} : ${possibles.join(' ou ')} attendu`,
     branchementsManquent: "branchements manque : ['radio']",
     branchementInconnu: (nom, possibles) =>
       `branchement inconnu, « ${nom} » : ${possibles.join(', ')} ${possibles.length > 1 ? 'sont possibles' : 'est possible'}`,

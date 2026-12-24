@@ -13,13 +13,17 @@
 // outils } that gives { api, recevoir }:
 // - demander(action, champs): asks its part of the page (branchements/); the promise of the answer,
 //   with the number n of the request;
-// - dire(champs): tells it, without an answer;
+// - dire(champs): tells it, without an answer; a failure stops the extension;
 // - depart: what the page gives it at the start;
 // - outils: fonction(fn, name), that refuses what is no function;
 // - api: what demarrer() receives under its name; recevoir(message): what its part of the page sends.
 (() => {
   // Of the interface: those that it runs (read by scripts/extensions.mjs too).
   const VERSIONS = [1, 2];
+
+  // The line of the extension is looked for in the stacks: V8 keeps 10 frames, and the harness may
+  // have as many above it.
+  if (Error.stackTraceLimit < 50) Error.stackTraceLimit = 50;
 
   // The first message: { code } and the port of the page.
   self.onmessage = async ({ data, ports: [port] }) => {
@@ -72,10 +76,10 @@
     function demander(branchement, action, champs) {
       numero += 1;
       const n = numero;
-      const reponse = new Promise((resolve, reject) => {
-        demandes.set(n, { resolve, reject, erreur: new Error() });
-        dire(branchement, { action, n, ...champs });
-      });
+      const demande = { erreur: new Error() };
+      const reponse = new Promise((resolve, reject) => Object.assign(demande, { resolve, reject }));
+      demandes.set(n, demande);
+      dire(branchement, { action, n, ...champs });
       return Object.assign(reponse, { n });
     }
 
@@ -153,8 +157,9 @@
     function brancher(departs) {
       for (const [nom, depart] of Object.entries(departs)) {
         const branche = steamiBranchements[nom]({
-          demander: (action, champs) => demander(nom, action, champs),
-          dire: (champs) => dire(nom, champs),
+          // Bound: they add nothing to the stacks.
+          demander: demander.bind(null, nom),
+          dire: dire.bind(null, nom),
           depart,
           outils: { fonction },
         });

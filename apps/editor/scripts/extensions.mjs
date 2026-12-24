@@ -16,7 +16,11 @@ import { readFile, stat } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { unzipSync } from 'fflate';
-import { BRANCHEMENTS_DEFAUT, CODE_MAX } from '../src/simulateur/extensions/controle.mjs';
+import {
+  BRANCHEMENTS_CONNUS,
+  BRANCHEMENTS_DEFAUT,
+  CODE_MAX,
+} from '../src/simulateur/extensions/controle.mjs';
 import {
   dejaLa,
   empreinte,
@@ -48,9 +52,13 @@ function lireUtile({ classes = [], fonctions = [], modules = [] } = {}) {
 }
 
 // An extension of the interface 1 does not say its connections.
-function lireBranchements(noms = BRANCHEMENTS_DEFAUT) {
-  if (!Array.isArray(noms) || noms.some((nom) => !/^\w+$/.test(nom))) {
-    throw new Error('catalogue.json: "branchements" is a list of names');
+function lireBranchements(id, noms = BRANCHEMENTS_DEFAUT) {
+  if (!Array.isArray(noms)) throw new Error(`catalogue.json: ${id}: "branchements" is a list`);
+  for (const nom of noms) {
+    if (BRANCHEMENTS_CONNUS.includes(nom)) continue;
+    throw new Error(
+      `catalogue.json: ${id} asks for the connection ${JSON.stringify(nom)}, the editor has ${BRANCHEMENTS_CONNUS.join(', ')}`,
+    );
   }
   return noms;
 }
@@ -80,7 +88,7 @@ export async function construire({ lire, version, versions }) {
     const code = await texte(`extensions/${id}/extension.mjs`);
     if (Buffer.byteLength(code) > CODE_MAX) throw new Error(`${id}: ${CODE_MAX} bytes at most`);
     catalogue.push({
-      ...{ id, nom, utile: lireUtile(utile), branchements: lireBranchements(branchements) },
+      ...{ id, nom, utile: lireUtile(utile), branchements: lireBranchements(id, branchements) },
     });
     fichiers[`${id}.mjs`] = code;
   }

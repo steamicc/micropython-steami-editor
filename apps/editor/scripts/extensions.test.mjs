@@ -91,6 +91,10 @@ test('refused: another sha256, no pin yet, another interface, a strange catalogu
       { 'catalogue.json': '[{"id":"carte-radio","nom":"X","branchements":"radio"}]' },
       /"branchements" is a list/,
     ],
+    [
+      { 'catalogue.json': '[{"id":"carte-radio","nom":"X","branchements":["radio","x"]}]' },
+      /carte-radio asks for the connection "x", the editor has radio$/,
+    ],
     [{ 'extensions/carte-radio/extension.mjs': ' '.repeat(300_000) }, /bytes at most/],
   ]) {
     const c = await banc(t, zip(fichiers));
@@ -128,7 +132,7 @@ test('the versions of the interface are read in the harness', async () => {
 
 test('an archive of the interface 1 or 2 is accepted, one of the interface 3 is not', async (t) => {
   const versions = await lireVersionsInterface();
-  const branchements = ['radio', 'jacdac'];
+  const branchements = [];
   const de = (version) =>
     zip({
       'interface.json': JSON.stringify({ version }),

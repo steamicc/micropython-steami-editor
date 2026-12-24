@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import test, { after } from 'node:test';
 import { creerPair } from '../pair.mjs';
 import { creerAppareil, MESSAGES_MAX } from './appareil.mjs';
+import { ErreurConnexion } from './connexions.mjs';
 import { trouver } from './panneau.mjs';
 import { brancherRadio, fermerPieces, ouvrirPiece } from './piece.banc.mjs';
 
@@ -368,6 +369,121 @@ test('what the page refuses stops it, with the line of the call', async () => {
   );
   assert.deepEqual([trop.cause, trop.ligne], ['refus', 4]);
   assert.match(trop.detail, /trop de messages/);
+});
+
+test('every request to the radio keeps the line of the author, the longest ways too', async () => {
+  // Those where the radio goes from one of its turns to the other come from deeper in the harness.
+  // A turn of the loop sends three messages: with those before it, each one is the one too many.
+  for (let avant = 0; avant < 3; avant++) {
+    const { detail, ligne } = await arret(
+      enExtension(`${'panneau.decrire([]); '.repeat(avant)}for (;;) {
+        radio.annoncerValeur('a', 1); radio.arreterAnnonce();
+      }`),
+    );
+    assert.match(detail, /trop de messages/);
+    assert.equal(ligne, 4, `${avant} messages before`);
+  }
+  const b = banc(`const envoyer = MessagePort.prototype.postMessage;
+    const vus = [];
+    MessagePort.prototype.postMessage = function (m) {
+      if (m.type === 'radio') vus.push([m.action, m.ligne]);
+      envoyer.call(this, m);
+    };
+    ${enExtension(`panneau.decrire([{ type: 'ligne', id: 'l' }]);
+      const taire = () => {};
+      radio.ecouterValeurs(taire); radio.annoncerValeur('a', 1); radio.arreterScan().catch(taire);
+      radio.ecouterValeurs(taire); radio.arreterAnnonce().catch(taire); radio.annoncerValeur('a', 1);
+      radio.arreterScan().catch(taire); radio.ecouterValeurs(taire); radio.arreterAnnonce().catch(taire);
+      radio.annoncerValeur('a', 2); radio.connecter('c0:00:00:00:00:09').catch(taire);
+      panneau.changer('l', { texte: JSON.stringify(vus) });`)}`);
+  try {
+    await attendre(() => b.appareil.arret || b.controle('l')?.texte);
+    const vus = JSON.parse(b.controle('l').texte);
+    assert.ok(vus.some(([action]) => action === 'connecter'));
+    assert.deepEqual(
+      vus.filter(([, ligne]) => ligne === null),
+      [],
+    );
+  } finally {
+    b.fermer();
+  }
+});
+
+// A connection that does what its messages say, and its part of the harness, made by the extension.
+const faux = {
+  nom: 'faux',
+  verifier: ({ effet }) => ({ effet }),
+  ouvrir: () => ({
+    ...{ depart: {}, arreter() {}, fermer() {} },
+    recevoir({ effet }) {
+      if (effet === 'fait') return 0;
+      if (effet === 'promis') return Promise.resolve(5);
+      return Promise.reject(new ErreurConnexion('Rien ne répond.'));
+    },
+  }),
+};
+const avecFaux = (
+  corps,
+) => `self.steamiBranchements.faux = ({ dire }) => ({ api: { dire }, recevoir() {} });
+  export default { interface: 2, nom: 'Faux', branchements: ['faux'], demarrer({ faux, panneau }) {
+${corps}
+  } };`;
+
+test('what a connection is told has no answer, and a failure stops the device', async () => {
+  const recus = [];
+  const observee = (depart) => {
+    const piece = ouvrirPiece(depart);
+    const { port } = piece;
+    const envoyer = port.postMessage.bind(port);
+    port.postMessage = (m) => {
+      recus.push(m.type);
+      envoyer(m);
+    };
+    return piece;
+  };
+  const options = { branchements: { faux }, ouvrirPiece: observee };
+  const b = banc(
+    avecFaux(`faux.dire({ effet: 'fait' }); faux.dire({ effet: 'promis' });
+      panneau.decrire([{ type: 'ligne', id: 'l' }]);`),
+    options,
+  );
+  try {
+    await attendre(() => b.appareil.arret || b.controle('l'));
+    await b.appareil.demarree;
+    assert.equal(b.appareil.arret, null);
+    assert.deepEqual(recus, ['equiper']);
+  } finally {
+    b.fermer();
+  }
+  assert.deepEqual(await arret(avecFaux("\nfaux.dire({ effet: 'echec' });"), options), {
+    ...{ cause: 'refus', detail: 'Rien ne répond.', ligne: 4 },
+  });
+});
+
+test('hostile: what is sent before pret stops it, started again too', async () => {
+  const avantPret = (message) => `const envoyer = MessagePort.prototype.postMessage;
+    MessagePort.prototype.postMessage = function (m) {
+      if (m.type === 'pret') envoyer.call(this, ${message});
+      envoyer.call(this, m);
+    };
+    ${enExtension('')}`;
+  for (const message of [
+    "{ type: 'demarree' }",
+    "{ type: 'radio', action: 'arreterScan', n: 1 }",
+  ]) {
+    const attendu = { cause: 'refus', detail: 'message inattendu', ligne: null };
+    assert.deepEqual(await arret(avantPret(message)), attendu, message);
+    // Its radio is open already.
+    const b = banc(enExtension(''));
+    try {
+      await b.appareil.demarree;
+      b.appareil.relancer(avantPret(message));
+      await attendre(() => b.appareil.arret);
+      assert.deepEqual(b.appareil.arret, attendu, message);
+    } finally {
+      b.fermer();
+    }
+  }
 });
 
 test('a flood is stopped on a slow page too: the panel is drawn once for many messages', async () => {

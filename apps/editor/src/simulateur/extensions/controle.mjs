@@ -9,6 +9,8 @@
 // A refusal is an error (Refus) whose message is for the author of the extension, in French.
 import { TEXTES_SIMULATEUR as TEXTES } from '../../textes/simulateur.fr.mjs';
 
+const T = TEXTES.simulateurExtensions;
+
 export class Refus extends Error {}
 
 // An extension that sends more than this is stopped: at once for RAFALE messages, then
@@ -17,7 +19,11 @@ export const RAFALE = 300;
 export const PAR_SECONDE = 100;
 
 export const CODE_MAX = 256 * 1024; // bytes
-// The connections (branchements/) of an extension that does not say them: one of the interface 1.
+// The versions of the interface that the harness runs (VERSIONS of harnais.js).
+export const VERSIONS_INTERFACE = Object.freeze([1, 2]);
+// The names of the connections that the editor has (branchements/), those of appareils.mjs.
+export const BRANCHEMENTS_CONNUS = Object.freeze(['radio']);
+// Those of an extension that does not say them: one of the interface 1.
 export const BRANCHEMENTS_DEFAUT = Object.freeze(['radio']);
 const NOM_MAX = 40;
 const LIBELLE_MAX = 80;
@@ -237,10 +243,14 @@ function utiles(valeur) {
 
 // The names of the connections that an extension asks for, each once.
 function branchementsDe({ interface: version, branchements }) {
+  if (!VERSIONS_INTERFACE.includes(version)) {
+    throw new Refus(T.interfaceInconnue(montrer(version), VERSIONS_INTERFACE));
+  }
   if (version === 1) return BRANCHEMENTS_DEFAUT;
-  if (absent(branchements)) throw new Refus(TEXTES.simulateurExtensions.branchementsManquent);
+  if (absent(branchements)) throw new Refus(T.branchementsManquent);
   const noms = liste(branchements, 'branchements', BRANCHEMENTS_MAX);
-  return [...new Set(noms.map((nom) => texte(nom, 'branchements', NOM_MAX)))];
+  // from(): a hole in the list is read too, map() would leave it.
+  return [...new Set(Array.from(noms, (nom) => texte(nom, 'branchements', NOM_MAX)))];
 }
 
 const MESSAGES = {
