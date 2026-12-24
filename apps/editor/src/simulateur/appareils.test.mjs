@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { creerAppareils, nomsDesAppareils } from './appareils.mjs';
-import { creerPair } from './pair.mjs';
+import { creerBranchementRadio } from './extensions/branchements/radio.mjs';
 
 const CARTE = 'c0:00:00:00:00:01';
 
@@ -21,7 +21,7 @@ function banc(options = {}) {
     carte: CARTE,
     ouvrirCanal: () => new BroadcastChannel(nom),
     surChangement: () => (changements += 1),
-    modules: async () => ({ creerPair, creerAppareil }),
+    modules: async () => ({ creerBranchementRadio, creerAppareil }),
     ...options,
   });
   const ajouter = (id, surPret) =>
@@ -38,9 +38,14 @@ test('a device added: unfolded, with its radio and the program shown', async () 
     await b.ajouter('a');
     const [{ cle, ouvert, adresse }] = b.appareils.liste;
     assert.ok(ouvert);
-    assert.equal(b.crees[0].args.adresseCarte, CARTE);
+    assert.equal(adresse, null, 'its code has not asked for a radio yet');
     assert.equal(b.crees[0].args.code, '// a');
-    assert.equal(b.crees[0].args.radio.adresse, adresse);
+    const radio = b.crees[0].args.branchements.radio.ouvrir({ envoyer() {} });
+    assert.equal(radio.depart.adresseCarte, CARTE);
+    b.crees[0].adresse = radio.depart.adresse;
+    b.crees[0].args.surPret({ nom: 'Alpha' });
+    assert.equal(b.appareils.liste[0].adresse, radio.depart.adresse);
+    radio.fermer();
     assert.deepEqual(b.crees[0].lus, [fichiers]);
     b.appareils.programme(fichiers);
     b.appareils.programme([]);

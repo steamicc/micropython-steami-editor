@@ -4,7 +4,7 @@ import test, { after } from 'node:test';
 import { creerPair } from '../pair.mjs';
 import { creerAppareil } from './appareil.mjs';
 import { EN_ATTENTE_MAX, creerConnexions } from './connexions.mjs';
-import { DROITS, fermerPieces, ouvrirPiece, poserCarte } from './piece.banc.mjs';
+import { DROITS, brancherRadio, fermerPieces, ouvrirPiece, poserCarte } from './piece.banc.mjs';
 
 after(fermerPieces);
 
@@ -30,7 +30,9 @@ async function jouer(corps, fn, { avant = '' } = {}) {
   const nom = `connexions-test-${numero++}`;
   const canal = () => new BroadcastChannel(nom);
   const carte = poserCarte(SERVICES, { canal: canal() });
-  const radio = creerPair({ canal: canal() });
+  const { radio, branchements } = brancherRadio({
+    ...{ canal: canal(), adresseCarte: carte.adresse },
+  });
   const code = `${avant}
 export default { interface: 1, nom: 'Essai', demarrer({ radio, panneau }) {
   panneau.decrire([{ type: 'journal', id: 'j', nom: 'J' }]);
@@ -42,7 +44,7 @@ ${corps}
   };
   return essai();
 } };`;
-  const appareil = creerAppareil({ radio, adresseCarte: carte.adresse, code, ouvrirPiece });
+  const appareil = creerAppareil({ branchements, code, ouvrirPiece });
   const textes = () => appareil.messages('j').map((m) => m.texte);
   const etat = () => JSON.stringify([appareil.arret, textes()]);
   const voir = (texte) => attendre(() => textes().includes(texte), etat);

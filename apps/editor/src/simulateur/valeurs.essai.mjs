@@ -1,13 +1,12 @@
 // The values of the extensions (radio.annoncerValeur() and radio.ecouterValeurs(),
-// extensions/harnais.js) with the real steami.Radio, both ways.
+// extensions/harnais.radio.js) with the real steami.Radio, both ways.
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test, { after } from 'node:test';
 import { hexDe } from './air.mjs';
 import { arreterTout, lancerDansWorker, nouvelAir } from './banc.mjs';
 import { creerAppareil } from './extensions/appareil.mjs';
-import { fermerPieces, ouvrirPiece } from './extensions/piece.banc.mjs';
-import { creerPair } from './pair.mjs';
+import { brancherRadio, fermerPieces, ouvrirPiece } from './extensions/piece.banc.mjs';
 
 after(arreterTout);
 after(fermerPieces);
@@ -36,9 +35,10 @@ const CODE = `export default { interface: 1, nom: 'Valeurs', demarrer({ panneau,
 } };`;
 
 async function poser(air, carte) {
-  const radio = creerPair({ canal: new BroadcastChannel(air) });
-  const adresseCarte = hexDe(carte.page.adresse);
-  const appareil = creerAppareil({ radio, adresseCarte, code: CODE, ouvrirPiece });
+  const { branchements } = brancherRadio({
+    ...{ canal: new BroadcastChannel(air), adresseCarte: hexDe(carte.page.adresse) },
+  });
+  const appareil = creerAppareil({ branchements, code: CODE, ouvrirPiece });
   await attendreQue(
     () => appareil.controles.length > 0,
     () => JSON.stringify(appareil.arret),
@@ -47,10 +47,7 @@ async function poser(air, carte) {
     appareil,
     annoncer: (nom, valeur) => appareil.agir('c', JSON.stringify([nom, valeur])),
     entendus: () => appareil.messages('j').map((m) => JSON.parse(m.texte)),
-    fermer() {
-      appareil.fermer();
-      radio.fermer();
-    },
+    fermer: appareil.fermer,
   };
 }
 

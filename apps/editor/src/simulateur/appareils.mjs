@@ -1,15 +1,15 @@
-// The devices that the pupil adds to the neighbourhood of the board: each is a peer on the air
-// of the tabs (pair.mjs) led by the code of an extension, in a closed room
-// (extensions/appareil.mjs). Nothing here knows what a device does. Both modules are loaded
-// with the first device: they are not in the page before.
+// The devices that the pupil adds to the neighbourhood of the board: each is led by the code of
+// an extension, in a closed room, which asks for its connections to the board, the radio for one
+// (extensions/appareil.mjs). Nothing here knows what a device does. These modules are loaded with
+// the first device: they are not in the page before.
 
 const chargerModules = async () => {
-  const [{ creerPair }, { creerAppareil }, piece] = await Promise.all([
-    import('./pair.mjs'),
+  const [{ creerBranchementRadio }, { creerAppareil }, piece] = await Promise.all([
+    import('./extensions/branchements/radio.mjs'),
     import('./extensions/appareil.mjs'),
     import('./extensions/piece.js'),
   ]);
-  return { creerPair, creerAppareil, ...piece };
+  return { creerBranchementRadio, creerAppareil, ...piece };
 };
 
 // ouvrirCanal(): a BroadcastChannel of the air, a new one for each device. carte: the address of
@@ -35,38 +35,38 @@ export function creerAppareils({
   const modifier = (cle, champs) =>
     changer(liste.map((a) => (a.cle === cle ? { ...a, ...champs } : a)));
 
-  function quitter({ appareil, radio }) {
-    appareil.fermer();
-    radio.fermer();
-  }
+  const quitter = ({ appareil }) => appareil.fermer();
 
   return {
     // [{ cle, id, numero, nom, adresse, ouvert, appareil, ... }], in the order they were added.
-    // numero: among those of its kind (id). ouvert: its settings show. appareil: see
-    // extensions/appareil.mjs. The same array as long as no device comes, goes or changes one
-    // of these.
+    // numero: among those of its kind (id). adresse: of its radio, null as long as it has none.
+    // ouvert: its settings show. appareil: see extensions/appareil.mjs. The same array as long as
+    // no device comes, goes or changes one of these.
     get liste() {
       return liste;
     },
     // extension: { id, nom, code }, and what the list keeps with it for the screen (origine).
-    // surPret(says, cle): what the extension says of itself, { nom, utile }. Rejects when the
-    // modules cannot be loaded.
+    // surPret(says, cle): what the extension says of itself (extensions/appareil.mjs). Rejects
+    // when the modules cannot be loaded.
     async ajouter({ id, nom, code, ...reste }, surPret = () => {}) {
-      const { creerPair, creerAppareil, ouvrirPiece, ligneDeSyntaxe } = await modules();
+      const { creerBranchementRadio, creerAppareil, ouvrirPiece, ligneDeSyntaxe } = await modules();
       if (ferme) return null;
       const cle = suivant++;
-      const radio = creerPair({ canal: ouvrirCanal(), horloge });
+      const radio = creerBranchementRadio({ ouvrirCanal, adresseCarte: carte, horloge });
       const appareil = creerAppareil({
         ...{
-          radio,
-          adresseCarte: carte,
+          branchements: { radio },
           code,
           ouvrirPiece,
           ligneDeSyntaxe,
           surChangement,
           planifier,
         },
-        surPret: (dit) => surPret(dit, cle),
+        surPret(dit) {
+          // With the opening of its radio: a neighbour whose address is not here is a board.
+          modifier(cle, { adresse: appareil.adresse });
+          surPret(dit, cle);
+        },
       });
       if (fichiers) appareil.programme(fichiers);
       const pareils = liste.filter((a) => a.id === id);
@@ -75,7 +75,7 @@ export function creerAppareils({
       const numero = Math.max(0, ...avant.map((a) => a.numero)) + 1;
       changer([
         ...liste.map((a) => avant.find((b) => b.cle === a.cle) ?? a),
-        { ...reste, cle, id, numero, nom, adresse: radio.adresse, ouvert: true, appareil, radio },
+        { ...reste, cle, id, numero, nom, adresse: null, ouvert: true, appareil },
       ]);
       return cle;
     },

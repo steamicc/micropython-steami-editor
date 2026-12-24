@@ -81,22 +81,6 @@ test('a control changed is checked again, and keeps its kind and what it holds',
   refuse(() => changerControle(curseur, null), /un objet est attendu/);
 });
 
-test('the radio: 31 bytes at most, an interval of the specification', () => {
-  const annoncer = (champs) =>
-    lireMessage({
-      ...{ type: 'radio', action: 'annoncer', n: 1, intervalle: 100 },
-      ...champs,
-    });
-  const lu = annoncer({ donnees: new Uint8Array(31), reponse: null });
-  assert.deepEqual([lu.action, lu.n, lu.donnees.length, lu.reponse], ['annoncer', 1, 31, null]);
-  refuse(() => annoncer({ donnees: new Uint8Array(32) }), /32 octets, 31 au plus/);
-  refuse(() => annoncer({ donnees: [1, 2] }), /un Uint8Array est attendu/);
-  refuse(() => annoncer({ donnees: new Uint8Array(1), reponse: new Uint8Array(40) }), /40 octets/);
-  refuse(() => annoncer({ donnees: new Uint8Array(1), intervalle: 1 }), /de 20 à/);
-  refuse(() => lireMessage({ type: 'radio', action: 'activer' }), /inconnu/);
-  refuse(() => lireMessage({ type: 'radio', action: 'toString' }), /inconnu/);
-});
-
 test('a list to choose in: its options, each once, and a choice that is one of them', () => {
   const lire = (champs) => lirePanneau([{ type: 'choix', id: 'a', nom: 'A', ...champs }])[0];
   assert.deepEqual([lire({}).liste, lire({}).valeur], [[], '']);
@@ -134,44 +118,6 @@ test('every control may be hidden, and shown again', () => {
   assert.equal(changerControle(cache, { visible: true }).visible, true);
 });
 
-test('the connections: an address, a wait, characteristics by their UUID', () => {
-  const demander = (action, champs) => lireMessage({ type: 'radio', n: 3, action, ...champs });
-  const connecter = (champs) =>
-    demander('connecter', { adresse: 'C0:01:02:03:04:0a', delai: 5000, ...champs });
-  assert.deepEqual(connecter(), {
-    ...{ type: 'radio', action: 'connecter', n: 3, adresse: 'c0:01:02:03:04:0a', delai: 5000 },
-  });
-  for (const adresse of ['', 'c0:01', 5, null, { toString: null }, 'x'.repeat(1e6)]) {
-    refuse(() => connecter({ adresse }), /une adresse est attendue/);
-  }
-  for (const delai of [0, 1e9]) refuse(() => connecter({ delai }), /delai : de 100/);
-  refuse(() => connecter({ delai: 'x' }), /un nombre/);
-
-  const nus = '6e400001-b5a3-f393-e0a9-e50e24dcca9e';
-  const cible = { lien: 1, service: ' 181A ', caracteristique: nus.toUpperCase() };
-  assert.deepEqual(demander('lire', cible), {
-    ...{ type: 'radio', action: 'lire', n: 3, lien: 1, service: '181a', caracteristique: nus },
-  });
-  const long = '00002A6E-0000-1000-8000-00805F9B34FB';
-  assert.equal(demander('suivre', { ...cible, service: long }).service, '2a6e');
-  for (const service of [undefined, 0x181a, '0x181a', '181', 'x'.repeat(1e6), {}]) {
-    refuse(() => demander('lire', { ...cible, service }), /un UUID est attendu/);
-  }
-  // A strange connection is none: the answer says that it is over.
-  for (const lien of [undefined, -1, 1.5, '1', {}]) {
-    assert.equal(demander('fermer', { lien }).lien, null);
-  }
-
-  const ecrire = (octets, reponse) => demander('ecrire', { ...cible, octets, reponse });
-  assert.deepEqual([...ecrire(Uint8Array.of(1, 2)).octets], [1, 2]);
-  assert.deepEqual(
-    [true, false, null, 'x'].map((r) => ecrire(new Uint8Array(1), r).reponse),
-    [true, false, null, null],
-  );
-  refuse(() => ecrire('texte'), /un Uint8Array/);
-  refuse(() => ecrire(new Uint8Array(1e6)), /1000000 octets, 512 au plus/);
-});
-
 test('the other messages: unknown, or of the wrong shape', () => {
   for (const data of [null, undefined, 5, 'ouverte', {}, { type: 'valueOf' }, { type: null }]) {
     refuse(() => lireMessage(data), /inconnu/);
@@ -183,9 +129,13 @@ test('the other messages: unknown, or of the wrong shape', () => {
   refuse(() => lireMessage({ type: 'pret', nom: piege }), /un texte est attendu, pas un objet/);
   refuse(() => lireMessage({ type: 'pret' }), /nom manque/);
   refuse(() => lireMessage({ type: 'pret', nom: 'x'.repeat(41) }), /40 au plus/);
-  assert.deepEqual(lireMessage({ type: 'pret', nom: ' Thermo ', utile: { modules: ['a'] } }), {
-    ...{ type: 'pret', nom: 'Thermo', utile: { classes: [], fonctions: [], modules: ['a'] } },
-  });
+  assert.deepEqual(
+    lireMessage({ type: 'pret', interface: 1, nom: ' Thermo ', utile: { modules: ['a'] } }),
+    {
+      ...{ type: 'pret', nom: 'Thermo', utile: { classes: [], fonctions: [], modules: ['a'] } },
+      branchements: ['radio'],
+    },
+  );
   refuse(() => lireMessage({ type: 'pret', nom: 'A', utile: { classes: 'Radio' } }), /liste/);
   refuse(() => lireMessage({ type: 'ajouter', id: 'a', message: { texte: 5 } }), /un texte/);
   refuse(

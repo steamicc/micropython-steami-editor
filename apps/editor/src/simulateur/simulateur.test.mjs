@@ -4,9 +4,9 @@ import test from 'node:test';
 import { creerJournal } from '../carte/journal.mjs';
 import * as LECTURE from './capteursUtilises.mjs';
 import { creerCourbes } from '../courbes/donnees.mjs';
+import { creerBranchementRadio } from './extensions/branchements/radio.mjs';
 import { TEXTES } from '../textes/fr.mjs';
 import { LIMITE_NON_AFFICHE, coteMoteur, horlogeCommune } from './memoire.mjs';
-import { creerPair } from './pair.mjs';
 import { creerSimulateur } from './simulateur.mjs';
 import { coteCarte } from './stockage.mjs';
 import { creerVoisinage } from './voisinage.mjs';
@@ -1041,8 +1041,13 @@ for (const [quoi, options] of Object.entries(SEULES)) {
 test('a device added is a neighbour of the board, and of the other tabs', async () => {
   const ouvrirCanal = canaux();
   const modules = async () => ({
-    creerPair,
-    creerAppareil: () => ({ programme() {}, fermer() {} }),
+    creerBranchementRadio,
+    // It asks for its radio at once.
+    creerAppareil({ branchements, surPret }) {
+      const { depart, fermer } = branchements.radio.ouvrir({ envoyer() {} });
+      queueMicrotask(() => surPret({ nom: 'X' }));
+      return { adresse: depart.adresse, programme() {}, fermer };
+    },
   });
   const extensions = {
     modules,

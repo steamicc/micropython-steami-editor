@@ -100,7 +100,8 @@ function Origine({ origine, nom, onRecharger }) {
   );
 }
 
-// A device added here: its settings fold, those that its extension describes.
+// A device added here: its settings fold, those that its extension describes. voisin: null as long
+// as it has no radio, thus no distance.
 function Appareil({
   appareil: { cle, ouvert, origine, note, appareil },
   voisin,
@@ -125,7 +126,7 @@ function Appareil({
           </svg>
           {nom}
         </button>
-        {voisin.connectee && <Connectee id={`${id}-etat`} texte={V.connexion} />}
+        {voisin?.connectee && <Connectee id={`${id}-etat`} texte={V.connexion} />}
         <button
           type="button"
           className="simu-retirer"
@@ -143,15 +144,17 @@ function Appareil({
         </p>
       )}
       {appareil.etat === 'arret' && <Arret appareil={appareil} nom={nom} />}
-      <div className="simu-reglage">
-        <Distance
-          voisin={voisin}
-          nom={nom}
-          libelle={V.distanceCourte}
-          simulateur={simulateur}
-          idEtat={`${id}-etat`}
-        />
-      </div>
+      {voisin && (
+        <div className="simu-reglage">
+          <Distance
+            voisin={voisin}
+            nom={nom}
+            libelle={V.distanceCourte}
+            simulateur={simulateur}
+            idEtat={`${id}-etat`}
+          />
+        </div>
+      )}
       <div
         id={id}
         className="simu-appareil-reglages"
@@ -366,11 +369,12 @@ export function AppareilsVoisins({ simulateur, programme, visible }) {
               appareil={appareil}
               // Not heard yet, just after it was added.
               voisin={
-                voisins.find((v) => v.adresse === appareil.adresse) ?? {
+                appareil.adresse &&
+                (voisins.find((v) => v.adresse === appareil.adresse) ?? {
                   adresse: appareil.adresse,
                   distance: DISTANCE_DEFAUT,
                   connectee: false,
-                }
+                })
               }
               nom={noms.get(appareil.cle)}
               simulateur={simulateur}

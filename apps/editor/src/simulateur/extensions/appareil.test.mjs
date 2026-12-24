@@ -4,7 +4,7 @@ import test, { after } from 'node:test';
 import { creerPair } from '../pair.mjs';
 import { creerAppareil, MESSAGES_MAX } from './appareil.mjs';
 import { trouver } from './panneau.mjs';
-import { fermerPieces, ouvrirPiece } from './piece.banc.mjs';
+import { brancherRadio, fermerPieces, ouvrirPiece } from './piece.banc.mjs';
 
 after(fermerPieces);
 
@@ -22,11 +22,13 @@ const enExtension = (corps, champs = '') =>
 
 function banc(code, options = {}) {
   const nom = `extension-test-${numero++}`;
-  const radio = creerPair({ canal: new BroadcastChannel(nom) });
+  const { radio, branchements } = brancherRadio({
+    ...{ canal: new BroadcastChannel(nom), adresseCarte: 'c0:00:00:00:00:01' },
+  });
   const autre = creerPair({ canal: new BroadcastChannel(nom) });
   const pret = [];
   const appareil = creerAppareil({
-    ...{ radio, adresseCarte: 'c0:00:00:00:00:01', code, ouvrirPiece },
+    ...{ branchements, code, ouvrirPiece },
     surPret: (dit) => pret.push(dit),
     ...options,
   });
@@ -74,7 +76,10 @@ test('a cursor, a field with its error, a list, a line: described, then changed'
     await attendre(() => appareil.controles.length === 4);
     assert.equal(appareil.etat, 'marche');
     assert.deepEqual(b.pret, [
-      { nom: 'Essai', utile: { classes: [], fonctions: [], modules: ['x'] } },
+      {
+        ...{ nom: 'Essai', utile: { classes: [], fonctions: [], modules: ['x'] } },
+        branchements: ['radio'],
+      },
     ]);
     appareil.agir('t', 25);
     assert.equal(b.controle('t').valeur, 25, 'at once');
@@ -236,8 +241,6 @@ test('not an extension: no export, another interface, not JavaScript', async () 
     (await arret('export default { nom: "A", demarrer() {} }')).detail,
     /interface undefined/,
   );
-  const futur = await arret('export default { interface: 2, nom: "A", demarrer() {} }');
-  assert.match(futur.detail, /interface 2 demandée par l’extension, l’éditeur a l’interface 1/);
   assert.match(
     (await arret('export default { interface: 1, demarrer() {} }')).detail,
     /nom manque/,
@@ -248,6 +251,107 @@ test('not an extension: no export, another interface, not JavaScript', async () 
   });
   assert.match(texte.detail, /SyntaxError/);
   assert.deepEqual(lignes, ['bonjour tout le monde']);
+});
+
+test('interface 3 is refused', async () => {
+  const { cause, detail } = await arret('export default { interface: 3, nom: "A", demarrer() {} }');
+  assert.equal(cause, 'erreur');
+  assert.match(
+    detail,
+    /interface 3 demandée par l’extension, l’éditeur lit les interfaces 1 et 2$/,
+  );
+});
+
+// An extension of the interface 2 that lists the parts of its api.
+const enVersion2 = (champs) =>
+  `export default { interface: 2, nom: 'Essai', ${champs} demarrer(api) {
+    api.panneau.decrire([{ type: 'ligne', id: 'l', texte: Object.keys(api).sort().join() }]);
+  } };`;
+
+test('an extension of interface 1 has the radio, without asking for it', async () => {
+  // What it would say of its connections means nothing there.
+  for (const champs of ['', "branchements: ['x'],"]) {
+    const b = banc(
+      enExtension("panneau.decrire([{ type: 'ligne', id: 'l', texte: radio.adresse }]);", champs),
+    );
+    try {
+      await attendre(() => b.appareil.arret || b.controle('l'));
+      assert.equal(b.controle('l')?.texte, b.radio.adresse);
+      assert.equal(b.appareil.adresse, b.radio.adresse);
+      assert.deepEqual(b.pret[0].branchements, ['radio']);
+    } finally {
+      b.fermer();
+    }
+  }
+});
+
+test('an extension of interface 2 must say its branchements', async () => {
+  const { cause, detail } = await arret(enVersion2(''));
+  assert.deepEqual([cause, detail], ['refus', "branchements manque : ['radio']"]);
+  assert.match((await arret(enVersion2("branchements: 'radio',"))).detail, /une liste/);
+  for (const [champs, parties] of [
+    ["branchements: ['radio', 'radio'],", 'panneau,programme,radio'],
+    ['branchements: [],', 'panneau,programme'],
+  ]) {
+    const b = banc(enVersion2(champs));
+    try {
+      await attendre(() => b.appareil.arret || b.controle('l'));
+      assert.equal(b.controle('l')?.texte, parties);
+    } finally {
+      b.fermer();
+    }
+  }
+});
+
+test('a connection that does not exist', async () => {
+  for (const nom of ['x', 'toString']) {
+    assert.deepEqual(await arret(enVersion2(`branchements: ['radio', '${nom}'],`)), {
+      ...{ cause: 'refus', detail: `branchement inconnu, « ${nom} » : radio est possible` },
+      ligne: null,
+    });
+  }
+});
+
+test('demarree comes after demarrer(), even when it is async', async () => {
+  const b = banc(`export default { interface: 1, nom: 'Essai', async demarrer({ panneau }) {
+    panneau.decrire([{ type: 'ligne', id: 'l' }]);
+    await new Promise((r) => setTimeout(r, 200));
+    panneau.changer('l', { texte: 'fini' });
+  } };`);
+  try {
+    let demarree = false;
+    b.appareil.demarree.then(() => (demarree = true));
+    await attendre(() => b.controle('l'));
+    assert.ok(!demarree);
+    await b.appareil.demarree;
+    assert.equal(b.controle('l').texte, 'fini');
+    // Started again, it is another wait.
+    b.appareil.relancer();
+    demarree = false;
+    b.appareil.demarree.then(() => (demarree = true));
+    await attendre(() => b.controle('l'));
+    assert.ok(!demarree);
+    await b.appareil.demarree;
+  } finally {
+    b.fermer();
+  }
+});
+
+test('demarree does not wait for an extension that stops, or that is removed', async () => {
+  const stoppee = banc(enExtension("throw new Error('oh');"));
+  const retiree = banc(enExtension('return new Promise(() => {});'));
+  try {
+    await stoppee.appareil.demarree;
+    assert.equal(stoppee.appareil.etat, 'arret');
+    await attendre(() => retiree.appareil.etat === 'marche');
+    const { demarree } = retiree.appareil;
+    assert.ok(demarree instanceof Promise);
+    retiree.appareil.fermer();
+    await demarree;
+  } finally {
+    stoppee.fermer();
+    retiree.fermer();
+  }
 });
 
 test('what the page refuses stops it, with the line of the call', async () => {
@@ -298,7 +402,9 @@ test('hostile: what would cost the page at each message is refused', async () =>
     let port;
     MessagePort.prototype.postMessage = function (m) { port = this; envoyer.call(this, m); };
     ${enExtension(`panneau.decrire([]); ${corps}`)}`;
-  const pret = await arret(vole("envoyer.call(port, { type: 'pret', nom: 'Encore' });"));
+  const pret = await arret(
+    vole("envoyer.call(port, { type: 'pret', interface: 1, nom: 'Encore' });"),
+  );
   assert.deepEqual([pret.cause, pret.detail], ['refus', 'message inattendu']);
   const suivis = await arret(
     vole("for (let i = 0; i < 11; i++) envoyer.call(port, { type: 'suivre', nom: 'f' + i });"),
@@ -423,10 +529,13 @@ test('values: heard in a hidden tab too, where the timers of the page are slow',
 
 test('values: those of the board of the tab are marked', async () => {
   const nom = `extension-test-${numero++}`;
-  const [radio, carte] = [0, 1].map(() => creerPair({ canal: new BroadcastChannel(nom) }));
+  const carte = creerPair({ canal: new BroadcastChannel(nom) });
+  const { radio, branchements } = brancherRadio({
+    ...{ canal: new BroadcastChannel(nom), adresseCarte: carte.adresse },
+  });
   const code = enExtension(`${JOURNAL}
     radio.ecouterValeurs(({ nom, deLaCarte }) => dire(nom, deLaCarte));`);
-  const appareil = creerAppareil({ radio, adresseCarte: carte.adresse, code, ouvrirPiece });
+  const appareil = creerAppareil({ branchements, code, ouvrirPiece });
   try {
     carte.agir((ble) => ble.annoncer(20_000, carteDe('X', null), null, false));
     await attendre(() => appareil.messages('j').length === 1);

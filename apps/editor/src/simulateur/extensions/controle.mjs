@@ -3,7 +3,12 @@
 // numbers and its sizes are bounded, and an extension that sends too much is refused. What
 // passes is plain data, that React shows as text.
 //
+// What a connection of the device is asked for is read again by the connection itself
+// (branchements/), with the same functions.
+//
 // A refusal is an error (Refus) whose message is for the author of the extension, in French.
+import { TEXTES_SIMULATEUR as TEXTES } from '../../textes/simulateur.fr.mjs';
+
 export class Refus extends Error {}
 
 // An extension that sends more than this is stopped: at once for RAFALE messages, then
@@ -12,25 +17,24 @@ export const RAFALE = 300;
 export const PAR_SECONDE = 100;
 
 export const CODE_MAX = 256 * 1024; // bytes
+// The connections (branchements/) of an extension that does not say them: one of the interface 1.
+export const BRANCHEMENTS_DEFAUT = Object.freeze(['radio']);
 const NOM_MAX = 40;
 const LIBELLE_MAX = 80;
 const TEXTE_MAX = 500;
 const CONTROLES_MAX = 40;
 const PROFONDEUR_MAX = 3;
 const UTILES_MAX = 20;
+const BRANCHEMENTS_MAX = 10;
 const CHOIX_MAX = 50; // the options of a list
-const DONNEES_MAX = 31; // of an advertisement
-const VALEUR_MAX = 512; // of a characteristic, as the specification says
-const DELAI_MAX_MS = 30_000; // of a connection
-const INTERVALLE_MAX_MS = 10_240; // of the specification
 
 // An object is never turned into a text: it may hold a toString() of its own.
-function montrer(valeur) {
+export function montrer(valeur) {
   if (typeof valeur === 'object' && valeur !== null) return 'un objet';
   const texte = typeof valeur === 'string' ? `« ${valeur} »` : String(valeur);
   return texte.length > 40 ? `${texte.slice(0, 40)}…` : texte;
 }
-const connu = (table, nom) => typeof nom === 'string' && Object.hasOwn(table, nom);
+export const connu = (table, nom) => typeof nom === 'string' && Object.hasOwn(table, nom);
 
 // A counter that empties with the time. maintenant(): ms. Gives a function that throws
 // for one message too many.
@@ -48,7 +52,7 @@ export function creerDebit(maintenant = () => performance.now()) {
   };
 }
 
-const absent = (valeur) => valeur === undefined || valeur === null;
+export const absent = (valeur) => valeur === undefined || valeur === null;
 
 function texte(valeur, quoi, max = TEXTE_MAX) {
   if (typeof valeur !== 'string') {
@@ -68,7 +72,7 @@ function libelle(valeur, quoi, max = LIBELLE_MAX) {
   return texte(valeur, quoi, max).trim();
 }
 
-function nombre(valeur, quoi) {
+export function nombre(valeur, quoi) {
   if (typeof valeur !== 'number' || !Number.isFinite(valeur)) {
     throw new Refus(`${quoi} : un nombre est attendu, pas ${montrer(valeur)}`);
   }
@@ -88,10 +92,10 @@ function liste(valeur, quoi, max) {
   return valeur;
 }
 
-const entier = (valeur) => (Number.isSafeInteger(valeur) && valeur > 0 ? valeur : null);
+export const entier = (valeur) => (Number.isSafeInteger(valeur) && valeur > 0 ? valeur : null);
 
 // Up to max bytes, a copy.
-function donnees(valeur, quoi, max = DONNEES_MAX) {
+export function donnees(valeur, quoi, max) {
   if (!(valeur instanceof Uint8Array)) throw new Refus(`${quoi} : un Uint8Array est attendu`);
   if (valeur.length > max) {
     throw new Refus(`${quoi} : ${valeur.length} octets, ${max} au plus`);
@@ -231,69 +235,23 @@ function utiles(valeur) {
   };
 }
 
-// The Bluetooth numbers written in 128 bits all end like this.
-const COURT = /^0000([\da-f]{4})-0000-1000-8000-00805f9b34fb$/;
-
-// An UUID as text, in one way of the several ones: '181a', else 128 bits with dashes.
-export function uuid(valeur, quoi) {
-  const lu = typeof valeur === 'string' ? valeur.trim().toLowerCase() : '';
-  if (!/^([\da-f]{4}|[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12})$/.test(lu)) {
-    throw new Refus(
-      `${quoi} : un UUID est attendu, comme '181a' ou '6e400001-b5a3-f393-e0a9-e50e24dcca9e', pas ${montrer(valeur)}`,
-    );
-  }
-  return COURT.exec(lu)?.[1] ?? lu;
+// The names of the connections that an extension asks for, each once.
+function branchementsDe({ interface: version, branchements }) {
+  if (version === 1) return BRANCHEMENTS_DEFAUT;
+  if (absent(branchements)) throw new Refus(TEXTES.simulateurExtensions.branchementsManquent);
+  const noms = liste(branchements, 'branchements', BRANCHEMENTS_MAX);
+  return [...new Set(noms.map((nom) => texte(nom, 'branchements', NOM_MAX)))];
 }
-
-// Of a connection: lien null is one that does not exist.
-const caracteristiqueDe = (m, quoi) => ({
-  lien: entier(m.lien),
-  service: uuid(m.service, `${quoi}, service`),
-  caracteristique: uuid(m.caracteristique, `${quoi}, caracteristique`),
-});
-
-const RADIO = {
-  annoncer(m) {
-    const intervalle = nombre(m.intervalle, 'radio.annoncer, intervalle');
-    if (intervalle < 20 || intervalle > INTERVALLE_MAX_MS) {
-      throw new Refus(`radio.annoncer, intervalle : de 20 à ${INTERVALLE_MAX_MS} ms`);
-    }
-    return {
-      donnees: donnees(m.donnees, 'radio.annoncer'),
-      reponse: absent(m.reponse) ? null : donnees(m.reponse, 'radio.annoncer, reponse'),
-      intervalle,
-    };
-  },
-  arreterAnnonce: () => ({}),
-  scanner: (m) => ({ reponses: Boolean(m.reponses) }),
-  arreterScan: () => ({}),
-  connecter(m) {
-    const adresse = typeof m.adresse === 'string' ? m.adresse.toLowerCase() : '';
-    if (!/^[\da-f]{2}(:[\da-f]{2}){5}$/.test(adresse)) {
-      throw new Refus(
-        `radio.connecter : une adresse est attendue, comme 'c0:01:02:03:04:05', pas ${montrer(m.adresse)}`,
-      );
-    }
-    const delai = nombre(m.delai, 'radio.connecter, delai');
-    if (delai < 100 || delai > DELAI_MAX_MS) {
-      throw new Refus(`radio.connecter, delai : de 100 à ${DELAI_MAX_MS} ms`);
-    }
-    return { adresse, delai };
-  },
-  lire: (m) => caracteristiqueDe(m, 'lien.lire'),
-  ecrire: (m) => ({
-    ...caracteristiqueDe(m, 'lien.ecrire'),
-    octets: donnees(m.octets, 'lien.ecrire', VALEUR_MAX),
-    reponse: typeof m.reponse === 'boolean' ? m.reponse : null,
-  }),
-  suivre: (m) => caracteristiqueDe(m, 'lien.suivre'),
-  fermer: (m) => ({ lien: entier(m.lien) }),
-};
 
 const MESSAGES = {
   ouverte: () => ({}),
   vivant: () => ({}),
-  pret: (m) => ({ nom: libelle(m.nom, 'nom', NOM_MAX), utile: utiles(m.utile) }),
+  pret: (m) => ({
+    nom: libelle(m.nom, 'nom', NOM_MAX),
+    utile: utiles(m.utile),
+    branchements: branchementsDe(m),
+  }),
+  demarree: () => ({}),
   erreur: (m) => ({
     message: typeof m.message === 'string' ? m.message.slice(0, TEXTE_MAX) : '',
     syntaxe: m.syntaxe === true,
@@ -316,18 +274,17 @@ const MESSAGES = {
     n: entier(m.n),
     erreur: texteOuRien(m.erreur, 'la phrase renvoyée par action'),
   }),
-  radio(m) {
-    if (!connu(RADIO, m.action)) throw new Refus('message inconnu');
-    return { action: m.action, n: entier(m.n), ...RADIO[m.action](m) };
-  },
 };
 
 // The line of the extension that a message comes from, null when it does not say it.
 export const ligneDe = (data) => entier(data?.ligne);
 
-// A message of the harness (harnais.js), read again: { type, ... }. Throws a Refus.
-export function lireMessage(data) {
+// A message of the harness (harnais.js), read again: { type, ... }. branchements: those that the
+// device may have, { name: connection }; what one of them is asked for has its name as its type, and
+// n, the number of the request, null without one. Throws a Refus.
+export function lireMessage(data, branchements = {}) {
   const type = data?.type;
-  if (!connu(MESSAGES, type)) throw new Refus('message inconnu');
-  return { type, ...MESSAGES[type](data) };
+  if (connu(MESSAGES, type)) return { type, ...MESSAGES[type](data) };
+  if (!connu(branchements, type)) throw new Refus('message inconnu');
+  return { type, n: entier(data.n), ...branchements[type].verifier(data) };
 }

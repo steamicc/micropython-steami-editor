@@ -5,7 +5,7 @@ import { IDBFactory } from 'fake-indexeddb';
 import { TEXTES } from '../../textes/fr.mjs';
 import { creerExtensions } from './extensions.mjs';
 import { ErreurDepot } from './forges.mjs';
-import { creerGardees } from './gardees.mjs';
+import { creerGardees, NOM_BASE } from './gardees.mjs';
 
 const T = TEXTES.simulateurExtensions;
 const DEPOT = 'https://github.com/prof/thermo';
@@ -55,7 +55,8 @@ test('by an address: added, named by its code, there again in another visit', as
   const [{ nom, origine, appareil, dire }] = a.liste;
   assert.deepEqual([nom, appareil.code], ['github.com/prof/thermo', '// 1']);
   assert.deepEqual(origine, { genre: 'depot', lieu: 'github.com/prof/thermo', adresse: DEPOT });
-  dire({ nom: 'Thermomètre', utile: { modules: ['bluetooth'] } });
+  assert.deepEqual(a.extensions.mes[0].branchements, ['radio'], 'its code has said nothing yet');
+  dire({ nom: 'Thermomètre', utile: { modules: ['bluetooth'] }, branchements: [] });
   assert.equal(a.liste[0].nom, 'Thermomètre');
   assert.equal(a.extensions.mes[0].nom, 'Thermomètre');
   // Its writing in the base.
@@ -66,6 +67,7 @@ test('by an address: added, named by its code, there again in another visit', as
   await b.extensions.preparer();
   const [garde] = b.extensions.mes;
   assert.deepEqual([garde.nom, garde.utile], ['Thermomètre', { modules: ['bluetooth'] }]);
+  assert.deepEqual(garde.branchements, []);
   // Added again: the last version.
   await b.extensions.ajouterGardee(garde.cle);
   assert.deepEqual([b.liste[0].appareil.code, b.liste[0].note], ['// 2', null]);
@@ -175,4 +177,27 @@ test('one of the site; without a base, the extensions stay for the visit', async
   await a.extensions.preparer();
   await a.extensions.ajouterFichier(fichier('t.mjs', '// 1'));
   assert.equal(a.extensions.mes.length, 1);
+});
+
+test('a base written before the connections is read: those extensions have the radio', async () => {
+  const base = new IDBFactory();
+  const ancienne = {
+    ...{ cle: 'fichier:t.mjs', genre: 'fichier', nom: 'Thermo', utile: { classes: ['Radio'] } },
+    ...{ lieu: 't.mjs', adresse: null, code: '// 1', le: 1_797_000_000_000 },
+  };
+  await new Promise((resolve, reject) => {
+    const requete = base.open(NOM_BASE, 1);
+    requete.onerror = reject;
+    requete.onupgradeneeded = () =>
+      requete.result.createObjectStore('extensions', { keyPath: 'cle' }).put(ancienne);
+    requete.onsuccess = () => {
+      requete.result.close();
+      resolve();
+    };
+  });
+  const a = banc({ base });
+  await a.extensions.preparer();
+  assert.deepEqual(a.extensions.mes, [{ ...ancienne, branchements: ['radio'] }]);
+  await a.extensions.ajouterGardee(ancienne.cle);
+  assert.equal(a.liste[0].appareil.code, '// 1');
 });

@@ -1,8 +1,8 @@
 // Puts in public/extensions/ (not versioned, .gitignore) the extensions of the simulator that
 // the site offers, from the release of steamicc/steami-simulator-extensions pinned in
 // epinglage/extensions.json:
-// - index.json: { version, catalogue: [{ id, nom, utile }] }, which vite.config.mjs gives to
-//   the menu;
+// - index.json: { version, catalogue: [{ id, nom, utile, branchements }] }, which vite.config.mjs
+//   gives to the menu;
 // - <id>.mjs: the code of each one, read by the page when it is added;
 // - interface.json: what the extensions may use, for src/simulateur/contrat.essai.mjs;
 // - marque.json: what the folder was built from.
@@ -16,7 +16,7 @@ import { readFile, stat } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { unzipSync } from 'fflate';
-import { CODE_MAX } from '../src/simulateur/extensions/controle.mjs';
+import { BRANCHEMENTS_DEFAUT, CODE_MAX } from '../src/simulateur/extensions/controle.mjs';
 import {
   dejaLa,
   empreinte,
@@ -47,30 +47,41 @@ function lireUtile({ classes = [], fonctions = [], modules = [] } = {}) {
   return { classes, fonctions, modules };
 }
 
-// lire(name): the bytes of a file of the archive, or null. versionInterface: that of the editor.
+// An extension of the interface 1 does not say its connections.
+function lireBranchements(noms = BRANCHEMENTS_DEFAUT) {
+  if (!Array.isArray(noms) || noms.some((nom) => !/^\w+$/.test(nom))) {
+    throw new Error('catalogue.json: "branchements" is a list of names');
+  }
+  return noms;
+}
+
+// lire(name): the bytes of a file of the archive, or null. versions: of the interface, those that
+// the editor has.
 // Gives the files of the folder: { name: text }.
-export async function construire({ lire, version, versionInterface }) {
+export async function construire({ lire, version, versions }) {
   const texte = async (nom) => {
     const octets = await lire(nom);
     if (!octets) throw new Error(`the archive has no ${nom}`);
     return new TextDecoder('utf-8', { fatal: true }).decode(octets);
   };
   const interfaceLue = JSON.parse(await texte('interface.json'));
-  if (interfaceLue.version !== versionInterface) {
+  if (!versions.includes(interfaceLue.version)) {
     throw new Error(
-      `the extensions of ${version} use the interface ${interfaceLue.version}, the editor has the interface ${versionInterface} (src/simulateur/extensions/harnais.js)`,
+      `the extensions of ${version} use the interface ${interfaceLue.version}, the editor has ${versions.join(' and ')} (src/simulateur/extensions/harnais.js)`,
     );
   }
   const catalogue = [];
   const fichiers = {};
-  for (const { id, nom, utile } of JSON.parse(await texte('catalogue.json'))) {
+  for (const { id, nom, utile, branchements } of JSON.parse(await texte('catalogue.json'))) {
     if (!ID.test(id) || RESERVES.includes(id) || `${id}.mjs` in fichiers) {
       throw new Error(`catalogue.json: unexpected id ${JSON.stringify(id)}`);
     }
     if (typeof nom !== 'string' || nom === '') throw new Error(`catalogue.json: ${id} has no name`);
     const code = await texte(`extensions/${id}/extension.mjs`);
     if (Buffer.byteLength(code) > CODE_MAX) throw new Error(`${id}: ${CODE_MAX} bytes at most`);
-    catalogue.push({ id, nom, utile: lireUtile(utile) });
+    catalogue.push({
+      ...{ id, nom, utile: lireUtile(utile), branchements: lireBranchements(branchements) },
+    });
     fichiers[`${id}.mjs`] = code;
   }
   return {
@@ -98,16 +109,16 @@ export async function localesDe(env) {
     : lireArchive(await readFile(chemin));
 }
 
-export async function lireVersionInterface() {
+export async function lireVersionsInterface() {
   const harnais = await readFile(join(RACINE, 'src/simulateur/extensions/harnais.js'), 'utf8');
-  return Number(/const VERSION = (\d+);/.exec(harnais)[1]);
+  return JSON.parse(/const VERSIONS = (\[[\d, ]+\]);/.exec(harnais)[1]);
 }
 
 // Returns { telecharge }. Throws when the download fails, or when the archive is not the pinned
 // one or is refused (the folder is left as it was).
 export async function preparerExtensions({
   epinglage,
-  versionInterface,
+  versions,
   dossier,
   locales = null,
   recuperer = fetch,
@@ -116,7 +127,7 @@ export async function preparerExtensions({
   ecrire,
 }) {
   const poser = async (lire, version, origine) => {
-    const fichiers = await construire({ lire, version, versionInterface });
+    const fichiers = await construire({ lire, version, versions });
     const marque = texteJson({ marque: empreinte(JSON.stringify(origine)) });
     await remplacerDossier(dossier, { ...fichiers, 'marque.json': marque }, ecrire);
     const { catalogue } = JSON.parse(fichiers['index.json']);
@@ -125,7 +136,7 @@ export async function preparerExtensions({
   if (locales) {
     // Its version changes with the code: the browser does not keep the one before.
     const { 'index.json': index, ...codes } = await construire({
-      ...{ lire: locales, version: '', versionInterface },
+      ...{ lire: locales, version: '', versions },
     });
     const version = `local-${empreinte(JSON.stringify([index, codes])).slice(0, 8)}`;
     await poser(locales, version, { version });
@@ -137,7 +148,7 @@ export async function preparerExtensions({
     );
   }
   const pin = lireEpinglage(epinglage, 'extensions.json');
-  const origine = { ...pin, versionInterface, script };
+  const origine = { ...pin, versions, script };
   const marque = texteJson({ marque: empreinte(JSON.stringify(origine)) });
   const nom = `extensions ${pin.version}`;
   if (await dejaLa(dossier, { 'marque.json': marque })) {
@@ -157,14 +168,14 @@ async function principal() {
   if (option === '--verifier') {
     const fichiers = await construire({
       lire: lireArchive(await readFile(archive)),
-      ...{ version: archive, versionInterface: await lireVersionInterface() },
+      ...{ version: archive, versions: await lireVersionsInterface() },
     });
     console.log(`extensions: ${Object.keys(fichiers).join(', ')}`);
     return;
   }
   await preparerExtensions({
     epinglage: JSON.parse(await readFile(join(RACINE, 'epinglage', 'extensions.json'), 'utf8')),
-    versionInterface: await lireVersionInterface(),
+    versions: await lireVersionsInterface(),
     dossier: join(RACINE, 'public', 'extensions'),
     locales: await localesDe(process.env),
     journal: (ligne) => console.log(`extensions: ${ligne}`),
