@@ -2,7 +2,7 @@
   "origine": {
     "depot": "https://github.com/microsoft/jacdac",
     "commit": "0c480fa7d79025f23ec18fd5bcb2f48b3b3056c6",
-    "licence": "MIT, Copyright (c) Microsoft Corporation: see LICENSE-jacdac"
+    "licence": "MIT, Copyright (c) Microsoft Corporation: vendor/LICENSE-jacdac"
   },
   "services": {
     "accelerometer": [

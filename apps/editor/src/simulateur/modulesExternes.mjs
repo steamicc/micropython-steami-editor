@@ -222,7 +222,9 @@ export function creerModulesExternes({ memoire, surChangement = () => {} }) {
       const m = {
         ...{ cle: `ext:${numero++}`, nom, produit, rangs, appareils: rangs.map(appareilExterne) },
         ...{ surEcriture, surCommande, surBranchement },
-        ...{ branche: true, identifie: false, minuterie: null, rebranche: false },
+        // parExtension: who has plugged or unplugged it last.
+        ...{ branche: true, parExtension: false },
+        ...{ identifie: false, minuterie: null, rebranche: false },
         // depart: its services with their first values; copie: with those of now.
         ...{ depart: enTable(services), copie: [] },
         // version grows each time it starts again; posee: that of the copy, the former one until
@@ -243,14 +245,18 @@ export function creerModulesExternes({ memoire, surChangement = () => {} }) {
       retirer(cle);
       publier();
     },
-    // Its extension is relaunched: the same ids, plugged or not as it was, with these services.
+    // Its extension is relaunched: the same ids, with these services. Plugged or not as it was, but
+    // plugged again when it had unplugged itself.
     reposer(cle, services) {
       verifierServices(services);
       const m = modules.get(cle);
       if (!m) return;
       m.depart = enTable(services);
       m.rebranche = false;
+      const revient = !m.branche && m.parExtension;
+      if (revient) m.branche = true;
       poser(m);
+      if (revient) publier();
     },
     // Of a module taken away meanwhile, changer(), evenement() and brancher() do nothing.
     changer(cle, service, code, octets) {
@@ -286,11 +292,12 @@ export function creerModulesExternes({ memoire, surChangement = () => {} }) {
       const demande = { genre: 'evenement', cle, service, code, octets: Uint8Array.from(octets) };
       demander(`evenement ${evenements++}`, demande);
     },
-    // By the pupil or by the extension.
-    brancher(cle, oui) {
+    // By the pupil, or by its extension.
+    brancher(cle, oui, { parExtension = false } = {}) {
       const m = modules.get(cle);
       if (!m || m.branche === oui) return;
       m.branche = oui;
+      m.parExtension = parExtension;
       m.rebranche = oui;
       if (oui) poser(m);
       else retirer(cle);

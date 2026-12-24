@@ -20,7 +20,7 @@ const DEPOT = 'https://github.com/microsoft/jacdac';
 const COMMIT = '0c480fa7d79025f23ec18fd5bcb2f48b3b3056c6';
 const SHA256 = '2aeab2951d4faade61e491b86d3335710f19b8a2606e60ba593591bbac931f2b';
 const SOURCE = `https://raw.githubusercontent.com/microsoft/jacdac/${COMMIT}/dist/services.json`;
-const LICENCE = 'MIT, Copyright (c) Microsoft Corporation: see LICENSE-jacdac';
+const LICENCE = 'MIT, Copyright (c) Microsoft Corporation: vendor/LICENSE-jacdac';
 
 export const SORTIE = new URL('../src/simulateur/extensions/servicesJacdac.json', import.meta.url);
 

@@ -33,6 +33,15 @@ test('the table says where it comes from, and is written as the script does', ()
   assert.equal(ecrireTable(services), texte);
 });
 
+test('the notice of the table is served with the site', async () => {
+  const notice = await readFile(
+    new URL('../public/vendor/LICENSE-jacdac', import.meta.url),
+    'utf8',
+  );
+  assert.match(notice, /^MIT License\n\nCopyright \(c\) Microsoft Corporation\.\n/);
+  assert.match(origine.licence, /vendor\/LICENSE-jacdac/);
+});
+
 test('the formats of the table are those that the tests of the harness try', () => {
   const vus = new Set(Object.values(services).flatMap(([, lignes]) => lignes.map((l) => l[3])));
   assert.deepEqual([...vus].sort(), Object.keys(FORMATS_JACDAC).sort());

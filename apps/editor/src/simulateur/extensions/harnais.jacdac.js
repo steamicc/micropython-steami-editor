@@ -43,27 +43,34 @@
     return Uint8Array.from(valeur);
   }
 
-  // u8, i16.16...: a whole number of bits, divided by 2 ** virgule. u0.16 goes to 1 included.
+  // u8, i16.16...: a whole number of bits, divided by 2 ** virgule. u0.16 goes to 1 included, and
+  // 1 is the whole of an i1.15 too, that holds a little less.
   function partieNombre(signe, entiers, virgule) {
     const bits = entiers + virgule;
     const echelle = !signe && entiers === 0 ? 2 ** bits - 1 : 2 ** virgule;
     const min = signe ? -(2 ** (bits - 1)) : 0;
     const fin = signe ? 2 ** (bits - 1) : 2 ** bits; // the first one too large
-    const montrerNombre = (n) => Math.round(n * 1e4) / 1e4;
+    const fraction = signe ? entiers === 1 : entiers === 0;
+    const plusGrand = 2n ** BigInt(signe ? bits - 1 : bits) - 1n;
+    // For a sentence: a number that is accepted. 64 bits hold more than the numbers of JavaScript do.
+    function montrerMax() {
+      if (fraction) return 1;
+      const max = (fin - Math.max(1, fin / 2 ** 53)) / echelle;
+      return max < 2 ** 30 ? Math.floor(max * 1e4) / 1e4 : max;
+    }
     return {
       taille: bits / 8,
       ecrire(valeur, quoi) {
         verifierNombre(valeur, quoi);
-        let n = Math.round(valeur * echelle);
-        // 1 is the whole of an i1.15 too, that holds a little less.
-        if (signe && entiers === 1 && valeur === 1) n = fin - 1;
-        if (n < min || n >= fin) {
+        const n = Math.round(valeur * echelle);
+        const plein = fraction && n >= fin && valeur <= 1;
+        if (n < min || (n >= fin && !plein)) {
           throw new RangeError(
-            `${quoi} : ${valeur} est hors du format, de ${montrerNombre(min / echelle)} à ${montrerNombre((fin - 1) / echelle)}`,
+            `${quoi} : ${valeur} est hors du format, de ${min / echelle} à ${montrerMax()}`,
           );
         }
         const octets = new Uint8Array(bits / 8);
-        let reste = BigInt.asUintN(bits, BigInt(n));
+        let reste = BigInt.asUintN(bits, plein ? plusGrand : BigInt(n));
         for (let i = 0; i < octets.length; i++) {
           octets[i] = Number(reste & 0xffn);
           reste >>= 8n;
@@ -98,12 +105,7 @@
   const PARTIES = {
     bool: {
       taille: 1,
-      ecrire(valeur, quoi) {
-        if (typeof valeur !== 'boolean') {
-          throw new TypeError(`${quoi} : true ou false est attendu, pas ${montrer(valeur)}`);
-        }
-        return Uint8Array.of(Number(valeur));
-      },
+      ecrire: (valeur, quoi) => Uint8Array.of(Number(vraiOuFaux(valeur, quoi))),
       lire: (octets) => octets[0] !== 0,
     },
     f32: flottant(4),
@@ -259,6 +261,10 @@
     if (typeof valeur === 'object' && valeur !== null && !Array.isArray(valeur)) return valeur;
     throw new TypeError(`${quoi} : un objet est attendu, pas ${montrer(valeur)}`);
   }
+  function vraiOuFaux(valeur, quoi) {
+    if (typeof valeur === 'boolean') return valeur;
+    throw new TypeError(`${quoi} : true ou false est attendu, pas ${montrer(valeur)}`);
+  }
   function entier(valeur, quoi, min, max) {
     if (Number.isInteger(valeur) && valeur >= min && valeur <= max) return valeur;
     throw new TypeError(
@@ -304,41 +310,55 @@
       return lu;
     }
 
-    function deLAuteur({ classe, registres }) {
-      const lus = Object.entries(objet(registres, `${QUOI}, registres`));
+    // Those of a service that the author describes: descriptions, { name: { numero, format } },
+    // under this name of champ. noms: how to say several of them. formatVide: its format when it
+    // says none, undefined when it must.
+    function deLAuteur(descriptions, champ, { noms, max, formatVide }) {
+      const lus = Object.entries(objet(descriptions, `${QUOI}, ${champ}`));
       if (lus.length > limites.registres) {
-        throw new RangeError(`${QUOI} : ${lus.length} registres, ${limites.registres} au plus`);
+        throw new RangeError(`${QUOI} : ${lus.length} ${noms}, ${limites.registres} au plus`);
       }
       const numeros = new Set();
-      const siens = lus.map(([nom, description]) => {
-        const { numero, format, valeur, ecriture = false } = objet(description, nom);
-        entier(numero, `${nom}, numero`, 0, limites.numero);
-        if (numeros.has(numero)) throw new Error(`deux registres ont le numéro ${numero}`);
+      return lus.map(([nom, description]) => {
+        const { numero, format = formatVide, ...reste } = objet(description, nom);
+        entier(numero, `${nom}, numero`, 0, max);
+        if (numeros.has(numero)) throw new Error(`deux ${noms} ont le numéro ${numero}`);
         numeros.add(numero);
-        const registre = { numero, format: formatDe(format || null), ecriture: ecriture === true };
-        if (!registre.format) {
+        const lu = format === '' && formatVide === undefined ? null : formatDe(format);
+        if (!lu) {
           throw new Error(
             `${nom}, format inconnu, ${montrer(format)} : comme u8, i32, u0.16, i16.16, f32, bool, s, z, b, b[4] ou « u8 u16 »`,
           );
         }
-        const { depart } = registre.format;
-        if (valeur !== undefined) registre.octets = ecrire(registre, valeur, nom);
-        else if (depart.length <= limites.octets) registre.octets = depart;
-        else {
-          throw new RangeError(`${nom} : ${depart.length} octets, ${limites.octets} au plus`);
+        if (lu.depart.length > limites.octets) {
+          throw new RangeError(`${nom} : ${lu.depart.length} octets, ${limites.octets} au plus`);
         }
-        return [nom, registre];
+        return [nom, { numero, format: lu }, reste];
       });
+    }
+    function serviceDeLAuteur({ classe, registres, commandes = {}, evenements = {} }) {
+      const siens = deLAuteur(registres, 'registres', {
+        ...{ noms: 'registres', max: limites.numero, formatVide: undefined },
+      }).map(([nom, lu, { valeur, ecriture = false }]) => {
+        const octets = valeur === undefined ? lu.format.depart : ecrire(lu, valeur, nom);
+        return [nom, { ...lu, octets, ecriture: vraiOuFaux(ecriture, `${nom}, ecriture`) }];
+      });
+      // Below the requests about a register, that the board answers itself.
+      const options = { noms: 'commandes', max: limites.numero, formatVide: '' };
       return {
         classe: entier(classe, `${QUOI}, classe`, 1, 0xffffffff),
-        ...{ registres: new Map(siens), commandes: new Map(), evenements: new Map() },
+        registres: new Map(siens),
+        commandes: new Map(deLAuteur(commandes, 'commandes', options)),
+        evenements: new Map(
+          deLAuteur(evenements, 'evenements', { ...options, noms: 'évènements', max: 255 }),
+        ),
       };
     }
 
     function lireService(element) {
       if (typeof element === 'string') return deLaTable({ service: element });
       const service = objet(element, `${QUOI}, services`);
-      return service.classe === undefined ? deLaTable(service) : deLAuteur(service);
+      return service.classe === undefined ? deLaTable(service) : serviceDeLAuteur(service);
     }
 
     return {
@@ -410,7 +430,11 @@
         },
         // One for each register, and for each command: the last one given.
         surEcriture(nom, fn) {
-          registreDe(nom).surEcriture = fonction(fn, 'surEcriture');
+          const registre = registreDe(nom);
+          if (!registre.ecriture) {
+            throw new Error(`le programme ne peut pas écrire le registre « ${nom} »`);
+          }
+          registre.surEcriture = fonction(fn, 'surEcriture');
         },
         surCommande(nom, fn) {
           trouver(commandes, nom, 'commande inconnue').surCommande = fonction(fn, 'surCommande');
@@ -464,17 +488,20 @@
     }
 
     const recevoir = {
-      ecritures({ ecritures }) {
-        // All of them before any function: it may read the others.
-        for (const e of ecritures) accorder(registreEcrit(e), e.lus, e.rang);
-        for (const e of ecritures) {
-          const { surEcriture, format } = registreEcrit(e);
-          surEcriture?.(format.lire(e.octets));
+      // What the program did, in its order.
+      groupe({ faits }) {
+        // All that it wrote before any function: it may read the others.
+        for (const e of faits)
+          if (e.genre === 'ecriture') accorder(registreEcrit(e), e.lus, e.rang);
+        for (const { genre, octets, ...e } of faits) {
+          if (genre === 'ecriture') {
+            const { surEcriture, format } = registreEcrit(e);
+            surEcriture?.(format.lire(octets));
+            continue;
+          }
+          const commande = parNumero(modules[e.module - 1].services[e.service].commandes, e.numero);
+          commande?.surCommande?.(commande.format.lire(octets));
         }
-      },
-      commande({ module, service, commande, octets }) {
-        const connue = parNumero(modules[module - 1].services[service].commandes, commande);
-        connue?.surCommande?.(connue.format.lire(octets));
       },
       branchement({ module, registres, rang: rangLu }) {
         for (const [service, numero, lus] of registres) {

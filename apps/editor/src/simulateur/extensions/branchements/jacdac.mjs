@@ -2,10 +2,10 @@
 // (modulesExternes.mjs), for which the engine answers. What a connection is: appareil.mjs.
 //
 // To the extension:
-//   ecritures { ecritures: [{ module, service, numero, octets, lus, rang }] }  the program wrote
-//     octets, in the order of the last writes; lus: what it would read there now. One message
-//     every GROUPE_MS at most, and one before a command;
-//   commande { module, service, commande, octets }
+//   groupe { faits: [{ genre, module, service, numero, octets, lus, rang }] }  what the program did,
+//     in its order, one message every GROUPE_MS at most. genre: 'ecriture', it wrote these octets in
+//     a register, the last ones between two commands; lus: what it would read there now; 'commande',
+//     without lus nor rang: it sent this one;
 //   branchement { module, registres: [[service, numero, lus]], rang }  plugged again.
 // rang: of the last change of this module that the page has: the extension keeps what it has
 // asked for since.
@@ -47,7 +47,8 @@ function serviceDe(valeur) {
       entre(numero, `${quoi}, numéro`, 0, LIMITES.numero);
       if (vus.has(numero)) throw new Refus(`${quoi} : deux fois le numéro ${numero}`);
       vus.add(numero);
-      return [numero, octetsDe(octets, quoi), ecriture === true];
+      if (typeof ecriture !== 'boolean') throw new Refus(`${quoi} : true ou false est attendu`);
+      return [numero, octetsDe(octets, quoi), ecriture];
     }),
   };
 }
@@ -93,8 +94,12 @@ const DEMANDES = {
 
 // externes: creerModulesExternes(). chargerTable(): the services of servicesJacdac.json, loaded
 // with the first extension that asks for this connection; another one under Node, which does not
-// import a JSON file as Vite does.
-export function creerBranchementJacdac({ externes, chargerTable = chargerServices }) {
+// import a JSON file as Vite does. maintenant(): ms.
+export function creerBranchementJacdac({
+  externes,
+  chargerTable = chargerServices,
+  maintenant = () => performance.now(),
+}) {
   let table = null;
   function lireTable() {
     table ??= chargerTable().catch((e) => {
@@ -110,27 +115,37 @@ export function creerBranchementJacdac({ externes, chargerTable = chargerService
     let modules = [];
     let anciens = [];
 
-    let attente = new Map(); // name of a register -> what the program wrote there, the last at the end
+    // What waits to leave: up to the last command, then the registers written since, the last at
+    // the end: name -> what the program wrote there.
+    let faits = [];
+    const ecrits = new Map();
     let dernier = -Infinity; // when the last message left
     let minuterie = null;
 
-    function envoyerEcritures() {
+    function finirEcritures() {
+      faits.push(...ecrits.values());
+      ecrits.clear();
+    }
+    function envoyerGroupe() {
       clearTimeout(minuterie);
       minuterie = null;
-      if (attente.size === 0) return;
-      const ecritures = [...attente.values()].map(({ m, service, numero, octets }) => ({
-        ...{ module: m.numero, service, numero, octets },
-        ...{ lus: externes.lire(m.cle, service, numero), rang: m.rang },
+      finirEcritures();
+      if (faits.length === 0) return;
+      const partis = faits.map(({ genre, m, service, numero, octets }) => ({
+        ...{ genre, module: m.numero, service, numero, octets },
+        ...(genre === 'ecriture' && {
+          ...{ lus: externes.lire(m.cle, service, numero), rang: m.rang },
+        }),
       }));
-      attente.clear();
-      dernier = performance.now();
-      envoyer({ type: 'ecritures', ecritures });
+      faits = [];
+      dernier = maintenant();
+      envoyer({ type: 'groupe', faits: partis });
     }
     // Called by all that comes too: the timers of a hidden tab are slow.
     function envoyerSiDu() {
-      if (attente.size === 0) return;
-      const reste = dernier + GROUPE_MS - performance.now();
-      if (reste <= 0) envoyerEcritures();
+      if (faits.length + ecrits.size === 0) return;
+      const reste = dernier + GROUPE_MS - maintenant();
+      if (reste <= 0) envoyerGroupe();
       else {
         minuterie ??= setTimeout(() => {
           minuterie = null;
@@ -144,18 +159,19 @@ export function creerBranchementJacdac({ externes, chargerTable = chargerService
       surEcriture(service, numero, octets) {
         if (m.numero === null) return;
         const nom = `${m.numero} ${service} ${numero}`;
-        attente.delete(nom);
-        attente.set(nom, { m, service, numero, octets });
+        ecrits.delete(nom);
+        ecrits.set(nom, { genre: 'ecriture', m, service, numero, octets });
         envoyerSiDu();
       },
-      surCommande(service, commande, octets) {
+      surCommande(service, numero, octets) {
         if (m.numero === null) return;
-        envoyerEcritures();
-        envoyer({ type: 'commande', module: m.numero, service, commande, octets });
+        finirEcritures();
+        faits.push({ genre: 'commande', m, service, numero, octets });
+        envoyerSiDu();
       },
       surBranchement() {
         if (m.numero === null) return;
-        envoyerEcritures();
+        envoyerGroupe();
         const registres = m.services.flatMap(({ registres: siens }, service) =>
           siens.map(([numero]) => [service, numero, externes.lire(m.cle, service, numero)]),
         );
@@ -215,13 +231,15 @@ export function creerBranchementJacdac({ externes, chargerTable = chargerService
       },
       evenement: ({ code, ...demande }) =>
         externes.evenement(cible(demande).cle, demande.service, code, demande.octets),
-      alimenter: ({ module, oui }) => externes.brancher(moduleDe(module).cle, oui),
+      alimenter: ({ module, oui }) =>
+        externes.brancher(moduleDe(module).cle, oui, { parExtension: true }),
     };
 
     function arreter() {
       clearTimeout(minuterie);
       minuterie = null;
-      attente = new Map();
+      faits = [];
+      ecrits.clear();
       dernier = -Infinity;
       for (const m of modules) m.numero = null;
       anciens = [...modules, ...anciens];

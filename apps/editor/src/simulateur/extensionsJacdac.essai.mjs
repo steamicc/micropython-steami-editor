@@ -2,7 +2,7 @@
 // worker, the page (page.banc.mjs), the engine in its own worker, and the library.
 import assert from 'node:assert/strict';
 import test, { afterEach } from 'node:test';
-import { setTimeout as pause } from 'node:timers/promises';
+import { setEnvironmentData } from 'node:worker_threads';
 import { nouvelAir } from './banc.mjs';
 import { trouver } from './extensions/panneau.mjs';
 import { ouvrirPage, quitterTout } from './page.banc.mjs';
@@ -53,27 +53,42 @@ const bras = (appareil, n) => trouver(appareil.controles, `bras${n}`).valeur;
 
 test('an extension blocked for 2 s: its module answers all the same', async () => {
   const page = ouvrir();
+  // Blocked until the page lets it go on: SharedArrayBuffer of this process.
+  const feu = new Int32Array(new SharedArrayBuffer(4));
+  setEnvironmentData('feu', feu);
   const appareil = await page.ajouterAppareil(
     extension(`un.changer('angle', 45.5);
-    agir = () => { const fin = Date.now() + 2000; while (Date.now() < fin); panneau.changer('l', { texte: 'fini' }); };`),
+    const feu = process.getBuiltinModule('node:worker_threads').getEnvironmentData('feu');
+    agir = () => {
+      panneau.changer('l', { texte: 'bloquee' });
+      setTimeout(() => { Atomics.wait(feu, 0, 0); panneau.changer('l', { texte: 'finie' }); });
+    };`),
   );
-  page.lancer(`${CLASSE}print('pret', servo.angle())
+  const ligne = () => trouver(appareil.controles, 'l').texte;
+  try {
+    page.lancer(`${CLASSE}print('pret', servo.angle())
 input()
 debut = ticks_ms()
 lus = []
-for i in range(40):
+while len(lus) < 40 or ticks_diff(ticks_ms(), debut) < 2000:
     lus.append(servo.angle())
     sleep_ms(20)
-print('justes', lus.count(45.5), ticks_diff(ticks_ms(), debut) < 2000)
+print('justes', len(lus) == lus.count(45.5))
 `);
-  await page.attendreSortie('pret 45.5\n');
-  appareil.agir('agir', null);
-  await pause(50); // it loops from now on
-  page.simulateur.repondre('');
-  await page.attendreSortie('justes 40 True\n');
-  assert.equal(trouver(appareil.controles, 'l').texte, '', 'still blocked');
-  await page.attendre(() => trouver(appareil.controles, 'l').texte === 'fini', 'the end');
-  assert.equal(appareil.arret, null);
+    await page.attendreSortie('pret 45.5\n');
+    appareil.agir('agir', null);
+    await page.attendre(() => ligne() === 'bloquee', 'blocked');
+    page.simulateur.repondre('');
+    await page.attendreSortie('justes True\n');
+    assert.equal(ligne(), 'bloquee');
+    Atomics.store(feu, 0, 1);
+    Atomics.notify(feu, 0);
+    await page.attendre(() => ligne() === 'finie', 'the end');
+    assert.equal(appareil.arret, null);
+  } finally {
+    Atomics.store(feu, 0, 1);
+    Atomics.notify(feu, 0);
+  }
 });
 
 test('a program that sweeps two servos does not stop the extension', async () => {

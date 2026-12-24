@@ -2,6 +2,7 @@
 // Node), then what the page makes of it (branchements/jacdac.mjs), on the modules of the page.
 import assert from 'node:assert/strict';
 import test, { afterEach } from 'node:test';
+import { setEnvironmentData } from 'node:worker_threads';
 import { creerModulesExternes } from '../modulesExternes.mjs';
 import { creerAppareil } from './appareil.mjs';
 import { Refus, lireMessage } from './controle.mjs';
@@ -28,6 +29,16 @@ async function attendre(condition, message = 'not seen') {
 }
 
 // dire(...): in a journal, as JSON.
+// In an extension: retenir() blocks it, until liberer(); a message sent meanwhile is in its mailbox.
+const feu = new Int32Array(new SharedArrayBuffer(4));
+setEnvironmentData('feu', feu);
+const RETENIR = `const feu = process.getBuiltinModule('node:worker_threads').getEnvironmentData('feu');
+  const retenir = () => Atomics.wait(feu, 0, 0);`;
+function liberer() {
+  Atomics.store(feu, 0, 1);
+  Atomics.notify(feu, 0);
+}
+
 const enExtension = (corps, champs = '') =>
   `export default { interface: 2, nom: 'Essai', branchements: ['jacdac'], ${champs} demarrer({ jacdac, panneau }) {
 panneau.decrire([{ type: 'journal', id: 'j', nom: 'J' }, { type: 'bouton', id: 'b', nom: 'B', action: () => agir() }]);
@@ -36,31 +47,38 @@ ${corps}
 } };`;
 const LIGNE = 4; // of the first line of corps
 
-function banc(corps, { externes, minuteries, chargerTable, code = enExtension(corps) } = {}) {
+// horloge: { t }, instead of the time, for the groups of writes.
+function banc(corps, { externes, horloge, chargerTable, code = enExtension(corps) } = {}) {
   const lots = [];
   externes ??= creerModulesExternes({
     memoire: { deposerModules: (lot) => lots.push(lot), annulerModules() {} },
   });
-  const envoyes = []; // to the extension, with their time
+  const envoyes = []; // to the extension
   const recus = []; // from it
   const observee = (depart) => {
     const piece = ouvrirPiece(depart);
     const { port } = piece;
     const poster = port.postMessage.bind(port);
     port.postMessage = (m) => {
-      envoyes.push({ ...m, t: performance.now() });
+      envoyes.push(m);
       poster(m);
     };
     port.addEventListener('message', ({ data }) => recus.push(data));
     return piece;
   };
   const branchements = {
-    jacdac: creerBranchementJacdac({ externes, ...(chargerTable && { chargerTable }) }),
+    jacdac: creerBranchementJacdac({
+      externes,
+      ...(chargerTable && { chargerTable }),
+      ...(horloge && { maintenant: () => horloge.t }),
+    }),
   };
-  const appareil = creerAppareil({ branchements, code, ouvrirPiece: observee, ...minuteries });
+  const appareil = creerAppareil({ branchements, code, ouvrirPiece: observee });
   const b = {
     ...{ externes, appareil, envoyes, recus, lots },
     fermer: appareil.fermer,
+    // What the program did, as it leaves for the extension.
+    groupes: () => envoyes.filter((m) => m.type === 'groupe'),
     dits: () => appareil.messages('j').map((m) => JSON.parse(m.texte)),
     // What the engine says: the program wrote, or sent a command.
     ecrire: (code, octets, { service = 0, genre = 'registre', duProgramme = true, cle } = {}) =>
@@ -184,6 +202,72 @@ test('a service that the table does not have', async () => {
   await b.dit([7]);
 });
 
+test('the commands and the events of such a service', async () => {
+  const b = await banc(`
+    const { services: [s] } = jacdac.brancher({ services: [{ classe: 0x1abcdef0,
+      registres: {},
+      commandes: { sonner: { numero: 0x80 }, regler: { numero: 0xfff, format: 'u8 u16' } },
+      evenements: { fini: { numero: 0 }, touche: { numero: 255, format: 'u8' } } }] });
+    s.surCommande('sonner', (v) => dire('sonner', v === undefined));
+    s.surCommande('regler', (v) => dire('regler', v));
+    agir = () => { s.envoyer('fini'); s.envoyer('touche', 5); };`).pret();
+  b.externes.enMarche(true);
+  b.ecrire(0x80, [], { genre: 'commande' });
+  await b.dit(['sonner', true]);
+  b.ecrire(0xfff, [1, 2, 0], { genre: 'commande' });
+  await b.dit(['regler', [1, 2]]);
+  b.appareil.agir('b', null);
+  await attendre(() => b.lots.length === 1);
+  b.lire();
+  await attendre(() => b.lots.length === 2);
+  assert.deepEqual(
+    b.lots.flat().map(({ code, octets }) => [code, [...octets]]),
+    [
+      [0, []],
+      [255, [5]],
+    ],
+  );
+});
+
+test('the numbers: 1 is the whole of a fraction, and the bounds of a sentence are accepted', async () => {
+  const fractions = ['i1.7', 'i1.15', 'i1.31', 'i1.63', 'u0.8', 'u0.16', 'u0.32', 'u0.64'];
+  const autres = [
+    'i8',
+    'u16',
+    'i16.16',
+    'u12.20',
+    'i22.10',
+    'u8.8',
+    'i32.32',
+    'u32.32',
+    'i64',
+    'u64',
+  ];
+  const formats = [...fractions, ...autres];
+  const b = await banc(`const formats = ${JSON.stringify(formats)};
+    const { services: [s] } = jacdac.brancher({ services: [{ classe: 5, registres: Object.fromEntries(
+      formats.map((format, numero) => [format, { numero, format }])) }] });
+    const ecrire = (format, valeur) => {
+      try { s.changer(format, valeur); return s.lire(format); } catch (e) { return e.message; }
+    };
+    for (const f of ${JSON.stringify(fractions)}) dire(...[1, 0.99999, Math.cos(0.005)].map((v) => ecrire(f, v)));
+    dire(ecrire('i1.15', 1.00001), ecrire('i1.15', -1.1));
+    for (const f of formats) {
+      const [, min, max] = / de (\\S+) à (\\S+)$/.exec(ecrire(f, 1e30)).map(Number);
+      dire(min, ecrire(f, min), max, ecrire(f, max));
+    }`).pret();
+  const fractionsLues = b.dits().slice(0, fractions.length);
+  const [refus, ...bornes] = b.dits().slice(fractions.length);
+  fractionsLues.forEach((lues, i) => {
+    for (const lue of lues) assert.ok(lue > 0.99 && lue <= 1, `${fractions[i]}: ${lue}`);
+  });
+  for (const lu of refus) assert.match(lu, /^i1.15 : -?1\.\d+ est hors du format, de -1 à 1$/);
+  bornes.forEach(([min, minLu, max, maxLu], i) => {
+    assert.equal(minLu, min, formats[i]);
+    assert.ok(Math.abs(maxLu - max) < 0.01, `${formats[i]}: ${max}, ${maxLu}`);
+  });
+});
+
 test('what the program writes: decoded, short or long, and what lire() gives', async () => {
   const b = await banc(`const { services: [s] } = jacdac.brancher({ services: ['servo'] });
     for (const nom of ['angle', 'enabled'])
@@ -215,14 +299,15 @@ test('changer(): nothing is sent for the value that is there already', async () 
 test('after a crossing, the extension ends with what the program will read', async () => {
   const b = await banc(`const { services: [s] } = jacdac.brancher({ services: ['servo'] });
     s.surEcriture('angle', (v) => dire(v, s.lire('angle')));
-    agir = () => { s.changer('angle', 7); setTimeout(() => dire(s.lire('angle')), 100); };`).pret();
+    agir = () => { s.changer('angle', 7); agir = () => dire('lu', s.lire('angle')); };`).pret();
   b.externes.enMarche(true);
   // Its 7 waits for the engine; meanwhile the program has written 50.
   b.appareil.agir('b', null);
   await attendre(() => b.lots.length === 1);
   b.ecrire(ANGLE, [0, 0, 50, 0]);
-  await attendre(() => b.dits().length === 2);
-  assert.deepEqual(new Set(b.dits().map(String)), new Set(['50,7', '7']));
+  await b.dit([50, 7]);
+  b.appareil.agir('b', null);
+  await b.dit(['lu', 7]);
   // The engine has read it, then the program writes again.
   b.lire();
   b.ecrire(ANGLE, [0, 0, 60, 0]);
@@ -231,81 +316,154 @@ test('after a crossing, the extension ends with what the program will read', asy
 
 test('a write that crosses the change of the extension on the way does not hide it', async () => {
   // The extension is busy: it asks for 7 when the write of 50 is already in its mailbox.
-  const b = await banc(`const { services: [s] } = jacdac.brancher({ services: ['servo'] });
+  const b = await banc(`${RETENIR}
+    const { services: [s] } = jacdac.brancher({ services: ['servo'] });
     s.surEcriture('angle', (v) => dire(v, s.lire('angle')));
-    agir = () => { dire('occupe'); const fin = Date.now() + 200; while (Date.now() < fin);
-      s.changer('angle', 7); };`).pret();
+    agir = () => { dire('occupe'); retenir(); s.changer('angle', 7); };`).pret();
+  Atomics.store(feu, 0, 0);
   b.appareil.agir('b', null);
   await b.dit(['occupe']);
   b.ecrire(ANGLE, [0, 0, 50, 0]);
+  assert.equal(b.groupes().length, 1);
+  liberer();
   await b.dit([50, 7]);
   await attendre(() => b.registre(ANGLE) === '00000700');
 });
 
 test('the writes come in groups, one every 50 ms at most, in the order of the last ones', async () => {
-  const b = await banc(`const { services: [s] } = jacdac.brancher({ services: ['servo'] });
-    for (const nom of ['angle', 'enabled']) s.surEcriture(nom, (v) => dire(nom, v));`).pret();
-  const groupes = () => b.envoyes.filter((m) => m.type === 'ecritures');
-  const debut = performance.now();
+  const horloge = { t: 0 };
+  const b = await banc(
+    `const { services: [s] } = jacdac.brancher({ services: ['servo'] });
+    for (const nom of ['angle', 'enabled']) s.surEcriture(nom, (v) => dire(nom, v));`,
+    { horloge },
+  ).pret();
   b.ecrire(ACTIF, [1]);
-  assert.equal(groupes().length, 1, 'the first one leaves at once');
+  assert.equal(b.groupes().length, 1, 'the first one leaves at once');
   for (let i = 1; i <= 20; i++) {
     b.ecrire(ACTIF, [1]);
     b.ecrire(ANGLE, [0, 0, i, 0]);
   }
   b.ecrire(ACTIF, [0]);
+  horloge.t = 49;
+  await b.dit(['enabled', true]);
+  assert.equal(b.groupes().length, 1);
+  // The timer of the page.
+  horloge.t = 50;
   await b.dit(['enabled', false]);
   assert.deepEqual(b.dits(), [
     ['enabled', true],
     ['angle', 20],
     ['enabled', false],
   ]);
-  for (let i = 0; i < 30; i++) {
+  assert.equal(b.groupes().length, 2);
+  for (let i = 0; i < 100; i++) {
+    horloge.t += 10;
     b.ecrire(ANGLE, [0, 0, i, 0]);
-    await pause(10);
   }
-  await b.dit(['angle', 29]);
-  const lus = groupes();
-  const limite = (performance.now() - debut) / 50 + 1;
-  assert.ok(lus.length <= limite, `${lus.length} groups, ${limite} at most`);
-  for (let i = 1; i < lus.length; i++) assert.ok(lus[i].t - lus[i - 1].t >= 49);
+  assert.equal(b.groupes().length, 2 + 20);
 });
 
-test('a group leaves with the next message when the timers of the page are slow', async () => {
-  const b = await banc(`const { services: [s] } = jacdac.brancher({ services: ['servo'] });
-    s.surEcriture('angle', (v) => dire(v));`).pret();
-  const { setTimeout: minuterie } = globalThis;
-  const attente = (ms) => new Promise((r) => minuterie(r, ms));
-  try {
-    globalThis.setTimeout = (fn, ms, ...reste) => minuterie(fn, Math.max(ms, 60_000), ...reste);
-    b.ecrire(ANGLE, [0, 0, 1, 0]);
-    b.ecrire(ANGLE, [0, 0, 2, 0]);
-    await attente(70);
-    b.ecrire(ACTIF, [1]);
-    await attente(200);
-    assert.deepEqual(b.dits(), [[1], [2]]);
-  } finally {
-    globalThis.setTimeout = minuterie;
-  }
+test('a group leaves with the next message, without waiting for the timers of the page', async () => {
+  const horloge = { t: 0 };
+  const b = await banc(
+    `const { services: [s] } = jacdac.brancher({ services: ['servo'] });
+    s.surEcriture('angle', (v) => dire(v));`,
+    { horloge },
+  ).pret();
+  b.ecrire(ANGLE, [0, 0, 1, 0]);
+  b.ecrire(ANGLE, [0, 0, 2, 0]);
+  assert.equal(b.groupes().length, 1);
+  horloge.t = 60;
+  b.ecrire(ACTIF, [1]);
+  assert.equal(b.groupes().length, 2);
+  await b.dit([2]);
+  assert.deepEqual(b.dits(), [[1], [2]]);
 });
 
-test('a command: after the writes that came before it, and with its value', async () => {
-  const b =
-    await banc(`const { services: [s, v] } = jacdac.brancher({ services: ['power', 'vibrationmotor'] });
+test('the commands: in the same groups as the writes, in their order, none lost', async () => {
+  const horloge = { t: 0 };
+  const b = await banc(
+    `const { services: [s, v] } = jacdac.brancher({ services: ['power', 'vibrationmotor'] });
     s.surEcriture('allowed', (v) => dire('allowed', v));
-    s.surCommande('shutdown', (v) => dire('shutdown', v === undefined, s.lire('allowed')));
-    v.surCommande('vibrate', (o) => dire('vibrate', [...o]));`).pret();
+    s.surCommande('shutdown', (v) => dire('shutdown', v === undefined));
+    v.surCommande('vibrate', (o) => dire('vibrate', [...o]));`,
+    { horloge },
+  ).pret();
+  const commande = (code, octets, service) =>
+    b.ecrire(code, octets, { genre: 'commande', service });
+  commande(0x80, [1, 1], 1);
+  assert.equal(b.groupes().length, 1, 'the first one leaves at once');
   b.ecrire(ACTIF, [1]);
   b.ecrire(ACTIF, [0]);
-  b.ecrire(0x80, [], { genre: 'commande' });
-  b.ecrire(0x80, [5, 255], { genre: 'commande', service: 1 });
-  b.ecrire(0x99, [], { genre: 'commande', service: 1 });
+  commande(0x80, [], 0);
+  commande(0x80, [], 0);
+  b.ecrire(ACTIF, [1]);
+  commande(0x80, [5, 255], 1);
+  commande(0x99, [], 1);
+  assert.equal(b.groupes().length, 1);
+  horloge.t = 50;
   await b.dit(['vibrate', [5, 255]]);
-  assert.deepEqual(b.dits().slice(0, 3), [
-    ['allowed', true],
+  assert.equal(b.groupes().length, 2);
+  // Of the writes between two commands, the last one of each register.
+  assert.deepEqual(b.dits(), [
+    ['vibrate', [1, 1]],
     ['allowed', false],
-    ['shutdown', true, false],
+    ['shutdown', true],
+    ['shutdown', true],
+    ['allowed', true],
+    ['vibrate', [5, 255]],
   ]);
+});
+
+// The messages that an extension sends to the page while fn(), called every 10 ms, plays the engine.
+async function debitDe(b, ms, fn) {
+  const avant = b.recus.length;
+  const debut = performance.now();
+  let fois = 0;
+  while (performance.now() - debut < ms) {
+    fn(fois);
+    fois += 1;
+    await pause(10);
+  }
+  const secondes = (performance.now() - debut) / 1000;
+  return { fois, parSeconde: (b.recus.length - avant) / secondes };
+}
+const valeursDe = (b) =>
+  b.appareil.controles.filter((c) => c.type === 'valeur').map((c) => c.valeur);
+
+test('eight services, two registers for each control: the extension goes on', async () => {
+  const b = await banc(`const { services } = jacdac.brancher({ services: Array(8).fill('servo') });
+    panneau.decrire(services.map((_, i) => ({ type: 'valeur', id: 'bras' + i, nom: 'Bras' })));
+    services.forEach((s, i) => {
+      const montrer = () => panneau.changer('bras' + i,
+        { valeur: s.lire('enabled') ? s.lire('angle') : 'repos' });
+      s.surEcriture('angle', montrer);
+      s.surEcriture('enabled', montrer);
+    });`).pret();
+  const tous = (angle, actif) => {
+    for (let service = 0; service < 8; service++) {
+      b.ecrire(ANGLE, [0, 0, angle + service, 0], { service });
+      b.ecrire(ACTIF, [actif], { service });
+    }
+  };
+  const { parSeconde } = await debitDe(b, 4000, (i) => tous(i % 90, i % 2));
+  assert.equal(b.appareil.arret, null);
+  assert.ok(parSeconde <= 40, `${parSeconde} messages a second`);
+  tous(100, 1);
+  await attendre(() => valeursDe(b).join() === '100,101,102,103,104,105,106,107');
+});
+
+test('300 commands a second, shown one by one: all heard, and the extension goes on', async () => {
+  const b = await banc(`const { services: [s] } = jacdac.brancher({ services: ['vibrationmotor'] });
+    panneau.decrire([{ type: 'valeur', id: 'v', nom: 'V' }]);
+    let n = 0;
+    s.surCommande('vibrate', () => panneau.changer('v', { valeur: (n += 1) }));`).pret();
+  const { fois, parSeconde } = await debitDe(b, 4000, () => {
+    for (let i = 0; i < 3; i++) b.ecrire(0x80, [1, 2], { genre: 'commande' });
+  });
+  assert.equal(b.appareil.arret, null);
+  assert.ok(parSeconde <= 40, `${parSeconde} messages a second`);
+  await attendre(() => valeursDe(b)[0] === String(3 * fois));
 });
 
 test('an event, with its values', async () => {
@@ -334,7 +492,7 @@ test('unplugged and plugged again: the extension is told, with the first values'
     const [s] = module.services;
     module.surBranchement(() => dire('branche', s.lire('angle')));
     s.changer('angle', 7);
-    agir = () => { module.debrancher(); setTimeout(() => module.rebrancher(), 50); };`).pret();
+    agir = () => { module.debrancher(); agir = () => module.rebrancher(); };`).pret();
   const { cle } = b.externes.liste[0];
   b.externes.brancher(cle, false);
   b.externes.brancher(cle, true);
@@ -342,9 +500,31 @@ test('unplugged and plugged again: the extension is told, with the first values'
   b.ecrire(ANGLE, [0, 0, 9, 0]);
   b.appareil.agir('b', null);
   await attendre(() => !b.externes.liste[0].branche);
+  b.appareil.agir('b', null);
   await attendre(() => b.dits().length === 2);
   assert.deepEqual(b.dits()[1], ['branche', 0]);
   assert.ok(b.externes.liste[0].branche);
+});
+
+test('started again: plugged if it had unplugged itself, not if the pupil did', async () => {
+  const b =
+    await banc(`const modules = ['A', 'B', 'C'].map((nom) => jacdac.brancher({ nom, services: ['servo'] }));
+    agir = () => { modules[0].debrancher(); modules[2].debrancher(); dire('fait'); };`).pret();
+  const branches = () => b.externes.liste.map((m) => m.branche);
+  b.externes.brancher(b.externes.liste[1].cle, false);
+  b.appareil.agir('b', null);
+  await b.dit(['fait']);
+  assert.deepEqual(branches(), [false, false, false]);
+  // The pupil has plugged this one again, then unplugged it.
+  b.externes.brancher(b.externes.liste[2].cle, true);
+  b.externes.brancher(b.externes.liste[2].cle, false);
+  b.appareil.relancer();
+  await b.pret();
+  assert.deepEqual(branches(), [true, false, false]);
+  assert.deepEqual(
+    b.externes.etat().map((m) => m.branche),
+    [true, false, false],
+  );
 });
 
 test('stopped, its modules stay; started again, it takes them back in order', async () => {
@@ -414,6 +594,7 @@ test('what an author may get wrong is an error at his line', async () => {
   const servo = (suite) =>
     lire(`const [s] = jacdac.brancher({ services: ['servo'] }).services; ${suite}`);
   const seul = (registre) => brancher(`[{ classe: 0x1abcdef0, registres: { r: ${registre} } }]`);
+  const paquets = (champ) => brancher(`[{ classe: 0x1abcdef0, registres: {}, ${champ} }]`);
   const essais = [
     [brancher("['servoo']"), /service inconnu, « servoo » : servo \?$/],
     [brancher("['Servo']"), /« Servo » : servo \?$/],
@@ -440,7 +621,7 @@ test('what an author may get wrong is an error at his line', async () => {
     [brancher('[{ classe: 0x1abcdef0 }]'), /registres/],
     [seul("{ format: 'u8' }"), /numero/],
     [seul("{ numero: 0x1000, format: 'u8' }"), /numero/],
-    [seul('{ numero: 1 }'), /format/],
+    [seul('{ numero: 1 }'), /format inconnu, undefined/],
     [seul("{ numero: 1, format: 'u7' }"), /format inconnu, « u7 »/],
     [seul("{ numero: 1, format: 'u3.6' }"), /format inconnu/],
     [seul("{ numero: 1, format: 's u8' }"), /format inconnu/],
@@ -462,9 +643,34 @@ test('what an author may get wrong is an error at his line', async () => {
     [servo("s.lire('constructor');"), /registre inconnu/],
     [servo("s.changer('angle', NaN);"), /angle : un nombre est attendu, pas NaN/],
     [servo("s.changer('angle', '90');"), /angle : un nombre est attendu, pas « 90 »/],
-    [servo("s.changer('angle', 40000);"), /angle : 40000 .*de -32768 à 32768/],
+    [servo("s.changer('angle', 40000);"), /angle : 40000 .*de -32768 à 32767.9999$/],
     [servo("s.changer('enabled', 'oui');"), /enabled : true ou false/],
     [servo("s.changer('actual_angle', 1);"), /« actual_angle » est facultatif/],
+    [
+      servo("s.surEcriture('min_angle', () => {});"),
+      /le programme ne peut pas écrire le registre « min_angle »/,
+    ],
+    [seul("{ numero: 1, format: 'u8', ecriture: 1 }"), /ecriture : true ou false .*pas 1/],
+    [paquets('commandes: { c: { numero: 0x1000 } }'), /c, numero : un entier de 0 à 4095/],
+    [paquets('commandes: { c: {} }'), /c, numero/],
+    [paquets("commandes: { c: { numero: 1, format: 'u7' } }"), /c, format inconnu, « u7 »/],
+    [
+      paquets('commandes: { a: { numero: 1 }, b: { numero: 1 } }'),
+      /deux commandes ont le numéro 1/,
+    ],
+    [paquets('evenements: { e: { numero: 256 } }'), /e, numero : un entier de 0 à 255/],
+    [
+      paquets('evenements: { a: { numero: 1 }, b: { numero: 1 } }'),
+      /deux évènements ont le numéro 1/,
+    ],
+    [paquets("evenements: { e: { numero: 1, format: 'b[237]' } }"), /237 octets, 236 au plus/],
+    [paquets('evenements: 5'), /evenements : un objet/],
+    [
+      paquets(
+        'commandes: Object.fromEntries(Array.from({ length: 41 }, (_, i) => [`c${i}`, { numero: i }]))',
+      ),
+      /41 commandes, 40 au plus/,
+    ],
     [servo("s.surEcriture('angle');"), /une fonction est attendue/],
     [servo("s.surEcriture('angl', () => {});"), /registre inconnu/],
     [servo("s.surCommande('vibrer', () => {});"), /commande inconnue, « vibrer »/],
@@ -527,6 +733,7 @@ test('hostile: each field of what the page receives is read again', () => {
     [service({ registres: [registre(1, 237)] }), /237 octets, 236 au plus/],
     [service({ registres: [[1, 'x', true]] }), /un Uint8Array/],
     [service({ registres: [null] }), /une liste/],
+    [service({ registres: [[1, new Uint8Array(1), 1]] }), /true ou false/],
   ]) {
     refuse({ ...plein, ...champs }, motif);
   }

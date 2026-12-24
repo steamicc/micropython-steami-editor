@@ -22,6 +22,15 @@
   // Of the interface: those that it runs (read by scripts/extensions.mjs too).
   const VERSIONS = [1, 2];
 
+  // Of a control that changes again in the same turn, all controls together: beyond, each change is
+  // sent, and an endless loop is still a flood.
+  const REMPLACEMENTS_MAX = 64;
+  // What the page brings the value of a control back to: put with another change, it would not see
+  // the value of before.
+  const BORNES = ['liste', 'min', 'max'];
+  const estObjet = (champs) =>
+    typeof champs === 'object' && champs !== null && !Array.isArray(champs);
+
   // The line of the extension is looked for in the stacks: V8 keeps 10 frames, and the harness may
   // have as many above it.
   if (Error.stackTraceLimit < 50) Error.stackTraceLimit = 50;
@@ -54,15 +63,42 @@
       envoyerChangements();
       if (!fini) port.postMessage({ type, ligne, ...champs });
     };
-    // panneau.changer(): those of one turn leave in one message, before any other one. A control
-    // that changes again starts the next message: the page sees each of its values, and an
-    // endless loop of changes is still a flood.
+    // panneau.changer(): from the interface 2, those of one turn leave in one message at its end, or
+    // before any other one. A control that changes again puts its fields with those of before.
+    let parTour = false;
     const changements = new Map(); // id of a control -> { id, champs, ligne }
+    let remplacements = 0;
+    let finPrevue = false;
     function envoyerChangements() {
       if (changements.size === 0) return;
       const liste = [...changements.values()];
       changements.clear();
       if (!fini) port.postMessage({ type: 'changer', ligne: liste[0].ligne, changements: liste });
+    }
+    function grouper(id, champs, ligne) {
+      if (!finPrevue) {
+        finPrevue = true;
+        queueMicrotask(() => {
+          finPrevue = false;
+          remplacements = 0;
+          envoyerChangements();
+        });
+      }
+      const avant = changements.get(id)?.champs;
+      // A copy: the extension may write in its object before the message leaves.
+      let suite = structuredClone(champs);
+      if (changements.has(id)) {
+        if (
+          remplacements < REMPLACEMENTS_MAX &&
+          estObjet(avant) &&
+          estObjet(suite) &&
+          !BORNES.some((nom) => nom in suite)
+        ) {
+          remplacements += 1;
+          suite = { ...avant, ...suite };
+        } else envoyerChangements();
+      }
+      changements.set(id, { id, champs: suite, ligne });
     }
     function echouer(e) {
       if (fini || finies.has(e)) return;
@@ -145,15 +181,9 @@
           connu(id);
           if (champs?.valeur !== undefined) valeurs.set(id, champs.valeur);
           if (listes.has(id)) choisir(id, champs?.liste ?? listes.get(id));
-          if (changements.has(id)) envoyerChangements();
-          // A copy: the extension may write in its object before the message leaves.
-          const change = {
-            id,
-            champs: structuredClone(champs),
-            ligne: ligneDans(new Error().stack),
-          };
-          if (changements.size === 0) queueMicrotask(envoyerChangements);
-          changements.set(id, change);
+          const ligne = ligneDans(new Error().stack);
+          if (parTour) grouper(id, champs, ligne);
+          else dire('changer', { changements: [{ id, champs, ligne }] });
         },
         lire(id) {
           connu(id);
@@ -245,6 +275,7 @@
         );
       }
       const { interface: version, nom, utile, branchements } = extension;
+      parTour = version > 1;
       dire('pret', { nom, utile, interface: version, branchements });
       await extension.demarrer(brancher(await equipe, nom));
       dire('demarree');
