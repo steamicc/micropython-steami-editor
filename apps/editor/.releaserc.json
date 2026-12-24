@@ -58,7 +58,13 @@
         "successComment": false,
         "failComment": false,
         "failTitle": false,
-        "releasedLabels": false
+        "releasedLabels": false,
+        "assets": [
+          {
+            "path": "dist-demo/steami-demo.zip",
+            "name": "steami-demo-${nextRelease.version}.zip"
+          }
+        ]
       }
     ]
   ]

@@ -112,8 +112,26 @@ npm run build -w apps/editor    # production build in apps/editor/dist
   | 480 px and more    | 470 px         | 470 px          | 470 px, 470 px      |
 
   Each other sensor asks for 60 px more on a narrow frame. In a frame that is too low, only the text
-  is out of view, and the page scrolls. `e2e/demo.spec.mjs` plays the wiki around the page;
-  `DEMO_CONSTRUITE=<folder>` gives it a page already built.
+  is out of view, and the page scrolls. `e2e/demo.spec.mjs` plays the wiki around the page.
+
+- **Archive of the demo**: `npm run archive:demo -w apps/editor` writes
+  `apps/editor/dist-demo/steami-demo.zip`, what the wiki takes of a release: `demo/` (the page and the
+  engine, to serve at any address), `outils/lecture.mjs` (for Node, in one file:
+  `lireProgramme([{ nom, contenu }])` gives what a program uses, to send with it), the licences, and
+  `SHA256SUMS`. It holds neither version nor date, and the same sources give the same bytes: when the
+  `SHA256SUMS` of two releases are the same, nothing has changed. To try it, after
+  `npm run build -w apps/editor` for the examples:
+
+  ```sh
+  npm run archive:demo -w apps/editor
+  E2E_NAVIGATEUR=webkit npm run test:demo -w apps/editor # or chromium, firefox
+  ```
+
+  `DEMO_ARCHIVE=<zip>` tries another one, that of a release for example. `release.yml` attaches the
+  archive to each `editor-vX.Y.Z` release as `steami-demo-X.Y.Z.zip`, once tried in the three
+  browsers. If it fails, the editor is released and deployed without it, and the run has a warning.
+  One case stops both: GitHub refuses the file four times during the release. The tag is there and
+  the release stays a draft: publish it by hand, then run the failed job again, which deploys.
 
 - **Extensions of the simulator**: the devices of « Appareils voisins » come from a pinned release of
   [`steami-simulator-extensions`](https://github.com/steamicc/steami-simulator-extensions), named in
@@ -175,7 +193,7 @@ semantic-release configuration (`.releaserc.json` in the folder, extending
 | Folder                      | Tags                      | Publication                                                                                                                    |
 | --------------------------- | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
 | `packages/board-connection` | `board-connection-vX.Y.Z` | `@steamicc/board-connection` on npm through npm trusted publishing (GitHub Actions OIDC, no stored npm token), with provenance |
-| `apps/editor`               | `editor-vX.Y.Z`           | GitHub release only: the site is private and never published on npm                                                            |
+| `apps/editor`               | `editor-vX.Y.Z`           | GitHub release only, with `steami-demo-X.Y.Z.zip`: the site is private and never published on npm                              |
 
 Starting points: semantic-release needs a previous tag, otherwise the first release would be 1.0.0.
 The tag `board-connection-v0.2.0` sits on the commit of the former tag `v0.2.0` and continues the

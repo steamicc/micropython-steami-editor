@@ -23,7 +23,7 @@ let demo;
 let site;
 test.beforeAll(async () => {
   demo = await construireDemo();
-  site = await servirWiki(demo.dossier);
+  site = await servirWiki(demo);
 });
 test.afterAll(async () => {
   await site?.fermer();
@@ -333,7 +333,7 @@ test('a program that goes on writing: its beginning can be read again', async ({
 });
 
 test('what a reader downloads: from this site only, and light', async ({ page }) => {
-  const neuf = await servirWiki(demo.dossier);
+  const neuf = await servirWiki(demo);
   const ailleurs = [];
   page.on('request', (demande) => {
     const url = demande.url();
@@ -359,7 +359,7 @@ test('what a reader downloads: from this site only, and light', async ({ page })
 
 test('the loading shows what has come; without the engine, it fails', async ({ page }) => {
   let lib;
-  const lent = await servirWiki(demo.dossier, {
+  const lent = await servirWiki(demo, {
     repondre(nom, res) {
       if (nom !== 'simulateur/lib.json') return false;
       lib = res;
