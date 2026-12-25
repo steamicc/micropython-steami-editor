@@ -132,7 +132,7 @@ test('a click marks the line and shows what the board measured', async ({ page }
   await expect(onglet(page, TEXTES.ongletAnalyseur)).toHaveAttribute('aria-selected', 'true');
   const codes = await codeRecu(page);
   expect(codes).toEqual([
-    MESURES.replace('v = t.read()', '_steami_pt(6); v = t.read(); _steami_pt(-6)'),
+    MESURES.replace('v = t.read()', '_steami_pt(6); v = t.read(); _steami_pt(-6, v)'),
   ]);
 
   // The last byte read is not acknowledged: the end of the reading.
