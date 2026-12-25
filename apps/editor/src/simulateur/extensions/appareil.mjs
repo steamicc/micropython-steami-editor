@@ -389,8 +389,9 @@ export function creerAppareil({
     // Why agir() would do nothing, null when it would do it.
     refus,
     // By the pupil: a value written, a cursor moved, a button pressed (valeur null), one
-    // held (true, then false), a group unfolded, a field sent with its button, which empties it once its text is accepted.
-    // What the panel does not let them do is refused: gives why, else null.
+    // held (true, then false), a group unfolded, a field sent with its button, which empties it
+    // once its text is accepted. What the panel does not let them do is refused: gives why, else
+    // null.
     agir(id, valeur) {
       const raison = refus(id, valeur);
       if (raison) return raison;

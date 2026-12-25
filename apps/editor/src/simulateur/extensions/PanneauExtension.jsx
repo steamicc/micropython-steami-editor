@@ -386,8 +386,12 @@ const Ligne = ({ c }) => (
 );
 
 const COMPOSANTS = {
-  champ: ({ c, appareil }) =>
-    c.bouton ? <Envoi c={c} appareil={appareil} /> : <Champ c={c} appareil={appareil} />,
+  champ: ({ c, appareil, appuis }) =>
+    c.bouton ? (
+      <Envoi c={c} appareil={appareil} appuis={appuis} />
+    ) : (
+      <Champ c={c} appareil={appareil} />
+    ),
   nombre: Nombre,
   curseur: Curseur,
   bouton: Bouton,

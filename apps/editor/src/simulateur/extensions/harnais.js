@@ -49,7 +49,10 @@
     // Of the controls of a panel: id -> their kind, their function, their value, and the options of
     // a « choix ».
     const panneauVide = () => ({
-      ...{ types: new Map(), actions: new Map(), valeurs: new Map(), listes: new Map() },
+      types: new Map(),
+      actions: new Map(),
+      valeurs: new Map(),
+      listes: new Map(),
     });
     let decrit = panneauVide();
     const suivis = new Map(); // name of a function of the program -> what listens to it

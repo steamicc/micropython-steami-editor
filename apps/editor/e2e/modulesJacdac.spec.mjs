@@ -606,6 +606,50 @@ test('a held button: held as long as it is pressed, whatever presses it, and alw
   await expect(dits).toHaveText('bas haut '.repeat(fois + 1).trim());
 });
 
+test('a held button in the options of a field: released too when the field goes', async ({
+  page,
+}) => {
+  const erreurs = [];
+  page.on('pageerror', (e) => erreurs.push(e.message));
+  await ouvrir(page, JACDAC);
+  const code = `export default {
+  interface: 3, nom: 'Options', branchements: ['jacdac'],
+  demarrer({ panneau }) {
+    const dits = [];
+    const action = (appuye) => {
+      dits.push(appuye ? 'bas' : 'haut');
+      panneau.changer('dits', { valeur: dits.join(' ') });
+    };
+    panneau.decrire([
+      { type: 'champ', id: 'champ', nom: 'Message', bouton: 'Envoyer', options: [
+        { type: 'touche', id: 'a', nom: 'Appuyer', action } ] },
+      { type: 'valeur', id: 'dits', nom: 'Dits' },
+      { type: 'bouton', id: 'cacher', nom: 'Cacher',
+        action: () => panneau.changer('champ', { visible: false }) },
+    ]);
+  },
+};
+`;
+  await ajouter(page, J.ajouter.nom, 'options.mjs', code);
+  const touche = bouton(page, 'Appuyer');
+  const dits = rangs(page).locator('.ext-valeur strong');
+  await touche.hover();
+  await page.mouse.down();
+  await expect(touche).toHaveAttribute('aria-pressed', 'true');
+  await expect(dits).toHaveText('bas');
+  await page.mouse.up();
+  await expect(touche).toHaveAttribute('aria-pressed', 'false');
+  await expect(dits).toHaveText('bas haut');
+
+  await page.mouse.down();
+  await expect(dits).toHaveText('bas haut bas');
+  await bouton(page, 'Cacher').evaluate((e) => e.click());
+  await expect(touche).toHaveCount(0);
+  await expect(dits).toHaveText('bas haut bas haut');
+  await page.mouse.up();
+  expect(erreurs).toEqual([]);
+});
+
 test('three buttons on a line; a ring and a strip: drawings with their sentence', async ({
   page,
 }) => {
