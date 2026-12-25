@@ -5,16 +5,19 @@
 //
 //   npm run essai:simulateur [-- --exemples=io/,ecran/ --processus=4]
 //
-// It needs public/exemples and public/simulateur (npm run build -w apps/editor). The exit code
-// is 1 when an example that should run fails or has no scenario, when a scenario names no
-// example of the catalogue, or when ECHECS_ATTENDUS is out of date.
+// It needs public/exemples, public/extensions and public/simulateur (npm run build -w
+// apps/editor). The exit code is 1 when an example that should run fails or has no scenario, when
+// a scenario names no example of the catalogue, or when ECHECS_ATTENDUS is out of date.
 import { readFile, readdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { hexDe } from '../src/simulateur/air.mjs';
 import { charger, lancerDansWorker, nouvelAir } from '../src/simulateur/banc.mjs';
+import { lireProgramme } from '../src/simulateur/capteursUtilises.mjs';
+import { classesJacdac, classesNommees } from '../src/simulateur/extensions/catalogue.mjs';
 import { poserAppareil } from '../src/simulateur/extensions/piece.banc.mjs';
 import { lireProjet } from '../src/simulateur/lecture.mjs';
 import { creerMemoire } from '../src/simulateur/memoire.mjs';
+import { creerModulesExternes } from '../src/simulateur/modulesExternes.mjs';
 import { MOI, jouer, normaliser } from './scenario.mjs';
 import {
   CONNEXIONS,
@@ -165,44 +168,72 @@ export function rapport(resultats) {
 
 const dormir = (ms) => new Promise((resoudre) => setTimeout(resoudre, ms));
 
+// The extensions of a catalogue that bring a Jacdac module that a program names, one for a class.
+function extensionsNommees(fichiers, catalogue) {
+  const { jacdac } = lireProgramme(fichiers).noms;
+  const servies = new Set();
+  return catalogue.filter((entree) => {
+    const nouvelles = classesNommees(entree, jacdac).filter((classe) => !servies.has(classe));
+    nouvelles.forEach((classe) => servies.add(classe));
+    return nouvelles.length > 0;
+  });
+}
+
 // Plays a scenario on a program, and on the programs of the other boards (cartes) that
 // share its air, with the devices that its steps add; it stops as soon as one of them fails.
-// lire(id): an example of the catalogue.
-async function executer(fichiers, { cartes, retards, etapes }, lire) {
-  const seule = Object.keys(cartes).length === 0 && !etapes.some((e) => e.ajouter);
-  const air = seule ? null : nouvelAir();
+// The extensions of the site that bring a Jacdac module that a program names are there before it
+// starts, for its board only. lire(id): an example of the catalogue. site: the extensions,
+// { catalogue (extensions/catalogue.mjs), lireSite(id) }, the published ones without lireSite.
+export async function executer(fichiers, { cartes, retards, etapes }, { lire, site }) {
   const programmes = { [MOI]: fichiers };
   for (const [nom, id] of Object.entries(cartes)) programmes[nom] = (await lire(id)).fichiers;
+  const venues = Object.fromEntries(
+    Object.entries(programmes).map(([nom, f]) => [nom, extensionsNommees(f, site.catalogue)]),
+  );
+  const autres = site.catalogue.flatMap(classesJacdac);
+  const seule =
+    Object.keys(cartes).length === 0 && venues[MOI].length === 0 && !etapes.some((e) => e.ajouter);
+  const air = seule ? null : nouvelAir();
   const pages = Object.fromEntries(Object.keys(programmes).map((nom) => [nom, creerMemoire()]));
+  const externes = Object.fromEntries(
+    Object.entries(pages).map(([nom, page]) => [nom, creerModulesExternes({ memoire: page })]),
+  );
+  const poses = []; // { nom, id, appareil, fermer }
+  let fini = false;
+  // carte: the board that it is beside.
+  async function poser(id, nom, carte) {
+    const pose = await poserAppareil(id, {
+      ...{ air, adresseCarte: hexDe(pages[carte].adresse), externes: externes[carte] },
+      ...{ fichiers: programmes[carte], code: await site.lireSite?.(id) },
+    });
+    if (fini) pose.fermer();
+    else poses.push({ ...pose, nom, id });
+    return pose;
+  }
+  const ajouter = (id, nom) => poser(id, nom, MOI);
+
   const bancs = {};
   const lances = Object.fromEntries(
     Object.entries(programmes).map(([nom, f]) => [
       nom,
       dormir(retards[nom] ?? 0)
-        .then(() => lancerDansWorker(f, { air, page: pages[nom] }))
+        .then(() => Promise.all(venues[nom].map((e) => poser(e.id, e.nom, nom))))
+        .then(() => lancerDansWorker(f, { air, page: pages[nom], externes: externes[nom], autres }))
         .then((banc) => (bancs[nom] = banc)),
     ]),
   );
   const tous = Promise.all(Object.values(lances));
-  const poses = []; // { nom, id, appareil, fermer }
-  let fini = false;
-  const ajouter = async (id, nom) => {
-    const adresseCarte = hexDe(pages[MOI].adresse);
-    const pose = await poserAppareil(id, { air, adresseCarte, fichiers });
-    if (fini) pose.fermer();
-    else poses.push({ ...pose, nom, id });
-    return pose;
-  };
   const arrete = () => poses.find(({ appareil }) => appareil.arret);
   const arreter = async () => {
     fini = true;
-    await tous.catch(() => {});
+    await Promise.allSettled(Object.values(lances));
     poses.forEach(({ fermer }) => fermer());
     await Promise.all(Object.values(bancs).map((banc) => banc.arreter()));
   };
   const echoue = (m) => m.type === 'erreur' || (m.type === 'fin' && m.raison === 'erreur');
   let surveiller;
-  const panne = new Promise((resoudre) => {
+  const panne = new Promise((resoudre, rejeter) => {
+    tous.catch(rejeter); // a board that could not start, even when no step waits for it
     surveiller = setInterval(
       () =>
         (arrete() || Object.values(bancs).some((banc) => banc.messages.some(echoue))) &&
@@ -277,6 +308,7 @@ async function principal() {
     JSON.parse(await readFile(new URL(`exemples/${chemin}.json`, PUBLIC), 'utf8'));
   const machine = nonSimulesDeMachine((await charger()).fichiers['/lib/machine.py']);
   const scenarios = await lireScenarios();
+  const site = JSON.parse(await readFile(new URL('extensions/index.json', PUBLIC), 'utf8'));
 
   const debut = performance.now();
   const { version, exemples } = await lire('index');
@@ -311,7 +343,7 @@ async function principal() {
     }
     const { nom, ...verdict } = juger(
       id,
-      await executer(fichiers, normaliser(scenarios[id] ?? [{ fin: true }]), lire),
+      await executer(fichiers, normaliser(scenarios[id] ?? [{ fin: true }]), { lire, site }),
     );
     return { id, ...verdict, ...(nom && { noms: [nom] }) };
   }

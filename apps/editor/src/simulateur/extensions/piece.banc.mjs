@@ -72,27 +72,38 @@ function lireExtension(id) {
   });
 }
 
-// Adds an extension of the site (public/extensions/, scripts/extensions.mjs), or this code, on the
-// air of a board (nouvelAir() of ../banc.mjs), beside this board (adresseCarte) and its program;
-// its panel is there and its start is over. Gives { adresse, nom, appareil, fermer() }.
-export async function poserAppareil(id, { air, adresseCarte, fichiers, code: sien }) {
-  const code = sien ?? (await lireExtension(id));
+// Adds an extension of the site (public/extensions/, scripts/extensions.mjs) on the air of a
+// board (nouvelAir() of ../banc.mjs), beside this board (adresseCarte) and its program, with its
+// Jacdac modules among those of the page (externes, creerModulesExternes()), if they are given.
+// code: the text of one that is not published. Its start is over, in demarrageMs at most (what it
+// follows of the program has reached it), or an Error says why it is not. Gives { adresse, nom,
+// appareil, fermer() }.
+export async function poserAppareil(
+  id,
+  { air, adresseCarte, externes = null, fichiers, code = null, demarrageMs = DEMARRAGE_MS },
+) {
+  const texte = code ?? (await lireExtension(id));
   const ouvrirCanal = () => new BroadcastChannel(air);
-  const branchements = { radio: creerBranchementRadio({ ouvrirCanal, adresseCarte }) };
-  const appareil = creerAppareil({ branchements, code, ouvrirPiece });
+  const branchements = {
+    radio: creerBranchementRadio({ ouvrirCanal, adresseCarte }),
+    ...(externes && { jacdac: creerBranchementJacdac({ externes }) }),
+  };
+  const appareil = creerAppareil({ branchements, code: texte, ouvrirPiece });
   appareil.programme(fichiers);
   const { fermer } = appareil;
-  const limite = Date.now() + DEMARRAGE_MS;
-  // Its start is over: what it follows of the program has reached it, before any action.
-  while (appareil.controles.length === 0 || appareil.enDemarrage) {
-    if (appareil.arret || Date.now() > limite) {
-      fermer();
-      throw new Error(`extension ${id}: ${appareil.arret?.detail ?? 'not started, or no panel'}`);
-    }
-    await new Promise((r) => setTimeout(r, 20));
+  let minuterie;
+  const limite = new Promise((resoudre) => (minuterie = setTimeout(resoudre, demarrageMs)));
+  await Promise.race([appareil.demarree, limite]);
+  clearTimeout(minuterie);
+  const { arret, enDemarrage, adresse } = appareil;
+  if (arret || enDemarrage) {
+    fermer();
+    const raison = arret
+      ? (arret.detail ?? arret.cause)
+      : `its start is not over after ${demarrageMs} ms`;
+    throw new Error(`extension ${id}: ${raison}`);
   }
-  const { adresse } = appareil;
-  return { adresse, nom: nomParDefaut(adresse), appareil, fermer };
+  return { adresse, nom: adresse && nomParDefaut(adresse), appareil, fermer };
 }
 
 // Flags of a characteristic (extmod/modbluetooth.h).

@@ -3,10 +3,16 @@
 import assert from 'node:assert/strict';
 import test, { afterEach } from 'node:test';
 import { setTimeout as pause } from 'node:timers/promises';
-import { nouvelAir } from './banc.mjs';
+import { executer } from '../../scripts/essai-simulateur.mjs';
+import { arreterTout, lancer, lancerDansWorker, nouvelAir } from './banc.mjs';
+import { fermerPieces, poserAppareil } from './extensions/piece.banc.mjs';
+import { creerMemoire } from './memoire.mjs';
+import { creerModulesExternes } from './modulesExternes.mjs';
 import { ouvrirPage, quitterTout } from './page.banc.mjs';
 
 afterEach(quitterTout);
+afterEach(arreterTout);
+afterEach(fermerPieces);
 
 const ANGLE = 0x02;
 const hex = (id) => id.map((octet) => octet.toString(16).padStart(2, '0')).join('');
@@ -165,4 +171,188 @@ print('revenu', servo.angle(), autre.angle())
   page.externes.brancher(cle, true);
   await page.attendreFin('normale');
   await page.attendreSortie('revenu 90 90\n');
+});
+
+// --- The bench: a program without the page (banc.mjs), and the scenarios (scripts/) -----------
+
+// An extension that a program needs when it names Servo in jacdac: its servo starts at 90 degrees.
+const essai = (corps) => `export default {
+  interface: 3, nom: 'Servo', branchements: ['jacdac'], utile: { classes: ['Servo'] },
+  async demarrer({ jacdac, panneau }) {
+    ${corps}
+  },
+};`;
+const SERVO = essai(`const [bras] = jacdac.brancher({
+      services: [{ service: 'servo', valeurs: { angle: 90 } }],
+    }).services;
+    panneau.decrire([{ type: 'valeur', id: 'bras', nom: 'Bras', valeur: 90 }]);
+    bras.surEcriture('angle', (degres) => panneau.changer('bras', { valeur: degres }));`);
+const CATALOGUE = [
+  { id: 'servo', nom: 'Servo', utile: { classes: ['Servo'] }, branchements: ['jacdac'] },
+];
+// Unlike that of the library, its angle is read too.
+const SERVO_DE_JACDAC = `from struct import pack, unpack
+from time import sleep_ms
+import jacdac
+class Bras(jacdac.Service):
+    CLASS = 0x12FC9103
+class Servo(jacdac.Module):
+    _SERVICES = (Bras,)
+    _NAME = 'Servo'
+    def angle(self):
+        lu = self._services[0].get(${ANGLE}) if self._bind() else None
+        return unpack('<i', lu)[0] // 65536 if lu else None
+    def set_angle(self, angle):
+        if self._bind():
+            self._services[0].set(${ANGLE}, pack('<i', angle * 65536))
+jacdac.Servo = Servo
+servo = jacdac.Servo()
+`;
+const enFichiers = (contenu) => [{ nom: 'main.py', contenu }];
+
+// A scenario on this program, as the trial of the examples plays it. codes: the extensions of the
+// site, by their id; programmes: those of the other boards.
+const jouerEssai = (programme, scenario, { codes = {}, catalogue = [], programmes = {} } = {}) =>
+  executer(
+    enFichiers(programme),
+    { cartes: {}, retards: {}, ...scenario },
+    {
+      lire: async (id) => ({ fichiers: enFichiers(programmes[id]) }),
+      site: { catalogue, lireSite: async (id) => codes[id] },
+    },
+  );
+
+test('the bench: a program and a line of the console find the modules of the page', async () => {
+  const page = creerMemoire();
+  const externes = creerModulesExternes({ memoire: page });
+  const ecritures = [];
+  const cle = externes.poser(
+    { nom: 'Servo', services: [{ classe: 0x12fc9103, registres: [[ANGLE, [90], true]] }] },
+    { surEcriture: (service, numero, octets) => ecritures.push(octets[0]) },
+  );
+  const ici = await lancer(`${CLASSE}print('lu', servo.angle())\nservo.set_angle(33)\n`, {
+    ...{ page, externes },
+  });
+  assert.equal(ici.texte, 'lu 90\n');
+  assert.deepEqual(ecritures, [33]);
+
+  const banc = await lancerDansWorker(`${CLASSE}print('lu', servo.angle())\n`);
+  await banc.attendreFin();
+  assert.match(banc.texte, /J01\)\nlu None\n$/, 'its own modules by default: none');
+  assert.deepEqual(banc.externes.liste, []);
+  await banc.arreter();
+
+  // While it runs, then once it has ended.
+  externes.changer(cle, 0, ANGLE, [44]);
+  const suite = await lancerDansWorker(
+    `${CLASSE}print('lu', servo.angle())
+while servo.angle() != 50:
+    sleep_ms(20)
+servo.set_angle(60)
+`,
+    { page, externes },
+  );
+  assert.equal(suite.externes, externes);
+  await suite.attendreTexte('lu 44\n');
+  externes.changer(cle, 0, ANGLE, [50]);
+  await suite.attendreFin();
+  assert.equal(ecritures.at(-1), 60);
+  externes.changer(cle, 0, ANGLE, [70]);
+  suite.commander("'puis', servo.angle()");
+  await suite.attendreTexte("('puis', 70)\n");
+  await suite.arreter();
+});
+
+test('the bench: a Jacdac extension added by a scenario, its panel set and read', async () => {
+  const anneau = essai(`
+    const [bras] = jacdac.brancher({ services: ['servo'] }).services;
+    panneau.decrire([
+      { type: 'touche', id: 'appui', nom: 'Appuyer',
+        action: (appuye) => bras.changer('angle', appuye ? 45 : 0) },
+      { type: 'leds', id: 'leds', nom: 'Anneau', forme: 'anneau', nombre: 8, luminosite: 0 },
+    ]);
+    bras.surEcriture('angle', (degres) => panneau.changer('leds', { luminosite: degres / 100 }));`);
+  const etapes = [
+    { texte: 'pret' },
+    { ajouter: 'anneau', appareil: 'mien' },
+    { regler: { appui: true }, appareil: 'mien' },
+    { texte: 'appuye' },
+    { regler: { appui: false }, appareil: 'mien' },
+    { montre: { leds: 'Anneau : 8 LED, luminosité 50 %' }, appareil: 'mien' },
+    { fin: true },
+  ];
+  const programme = `${SERVO_DE_JACDAC}print('pret')
+while servo.angle() != 45:
+    sleep_ms(20)
+print('appuye')
+while servo.angle() != 0:
+    sleep_ms(20)
+servo.set_angle(50)
+`;
+  const { panne, scenario, raison } = await jouerEssai(
+    ...[programme, { etapes }, { codes: { anneau } }],
+  );
+  assert.deepEqual([panne, scenario, raison], [undefined, null, 'normale']);
+});
+
+test('the bench: a module that the program names is there before its first line', async () => {
+  const lent = SERVO.replace('const [bras]', 'await new Promise((r) => setTimeout(r, 300));\n$&');
+  const { texte, panne, scenario } = await jouerEssai(
+    `${SERVO_DE_JACDAC}print('lu', servo.angle())\n`,
+    { etapes: [{ fin: true }] },
+    { codes: { servo: lent }, catalogue: CATALOGUE },
+  );
+  assert.deepEqual([texte, panne, scenario], ['lu 90\n', undefined, null]);
+
+  const rien = await jouerEssai(
+    "import jacdac\nfor d in jacdac.devices(): pass\nprint('fini')\n",
+    { etapes: [{ fin: true }] },
+    { codes: { servo: SERVO }, catalogue: CATALOGUE },
+  );
+  assert.doesNotMatch(rien.texte, /Servo/, 'only when it is named');
+});
+
+test('the bench: an extension stopped at its start is an error, with its reason', async () => {
+  const casse = essai("throw new Error('pas de servo');");
+  const programme = `${SERVO_DE_JACDAC}print('lance')\n`;
+  const { texte, panne } = await jouerEssai(
+    programme,
+    // Of the other board: this one is not waited for.
+    { cartes: { autre: 'x' }, etapes: [{ attendre: 100 }, { fin: true, carte: 'autre' }] },
+    { codes: { servo: casse }, catalogue: CATALOGUE, programmes: { x: programme } },
+  );
+  assert.equal(texte, '');
+  assert.equal(panne, 'extension servo: Error: pas de servo');
+
+  const options = { air: nouvelAir(), adresseCarte: 'c0:00:00:00:00:01', fichiers: [] };
+  const externes = creerModulesExternes({ memoire: creerMemoire() });
+  await assert.rejects(
+    poserAppareil('servo', {
+      ...{ ...options, externes, demarrageMs: 500 },
+      code: essai("jacdac.brancher({ services: ['servo'] });\n    await new Promise(() => {});"),
+    }),
+    /^Error: extension servo: its start is not over after 500 ms$/,
+  );
+  assert.deepEqual(externes.liste, [], 'closed, its module with it');
+});
+
+test('two boards of a scenario do not share their modules', async () => {
+  const compter = "print('modules', len(jacdac.devices()))\n";
+  const { texte, panne, scenario } = await jouerEssai(
+    `${SERVO_DE_JACDAC}servo.set_angle(33)\nprint('ecrit')\ninput()\n`,
+    {
+      cartes: { autre: 'x' },
+      retards: { autre: 1500 },
+      etapes: [
+        { texte: 'ecrit' },
+        { texte: 'modules 1\n', carte: 'autre' },
+        { texte: 'lu 90\n', carte: 'autre' },
+      ],
+    },
+    {
+      ...{ codes: { servo: SERVO }, catalogue: CATALOGUE },
+      programmes: { x: `${SERVO_DE_JACDAC}${compter}print('lu', servo.angle())\n` },
+    },
+  );
+  assert.deepEqual([panne, scenario], [undefined, null], texte);
 });
