@@ -77,6 +77,10 @@ test('the defaults and the full buffer told by the board', () => {
   assert.equal(capture.defaut, 'dma');
   assert.equal(capture.pleine, true);
   assert.equal(uneSeule(messages([[3, 10]], { defaut: 2 })).capture.defaut, 'reglage');
+  for (const defaut of ['push', 'length', '1', -1, 1.5, 3, null]) {
+    const { capture } = uneSeule(messages([[3, 10]], { defaut }));
+    assert.equal(capture.defaut, 'reglage', String(defaut));
+  }
 });
 
 test('a wrong count of runs or of points spoils the capture', () => {

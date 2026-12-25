@@ -49,6 +49,7 @@ export function creerReleve({ surCapture, surFin, surEtat }) {
       const { entete, suites, points, recues, fausse } = courante;
       courante = null;
       const entiere = !fausse && recues === message.k && points === entete.n;
+      const connu = Number.isInteger(entete.defaut) && DEFAUTS[entete.defaut] !== undefined;
       surCapture({
         ligne: entete.ligne,
         passage: entete.passage,
@@ -58,8 +59,7 @@ export function creerReleve({ surCapture, surFin, surEtat }) {
           duree: entete.us,
           pleine: Boolean(entete.pleine),
           suites,
-          defaut:
-            entiere && DEFAUTS[entete.defaut] !== undefined ? DEFAUTS[entete.defaut] : 'reglage',
+          defaut: entiere && connu ? DEFAUTS[entete.defaut] : 'reglage',
         },
       });
     } else if (type === 'fin') {

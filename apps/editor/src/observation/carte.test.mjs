@@ -19,13 +19,17 @@ const ISR = 0x40020400;
 // essai, what the test chooses; capter(), a line that reads the bus: it fills the
 // buffer as the DMA would, with noise on the other pins of the port.
 const FAUX = `def _faux():
-    import binascii, builtins, sys
+    import binascii, builtins, sys, time
     bases = (0x58000048, 0x58000060, ${TIM}, ${CCR}, ${ISR}, 0x40020404, 0x40020834)
     regs = builtins.regs = {a: [0] * 16 for a in bases}
     builtins.ptr32 = regs.__getitem__
     class essai:
         libre = 200000
         interrompre = False
+        sans_memoire = 0
+        couper_au_depart = False
+        collectes = 0
+        ns = None
         tampon = None
     builtins.essai = essai
     def capter(suites=()):
@@ -44,7 +48,7 @@ const FAUX = `def _faux():
             return 0x20001000
     class gc:
         def collect():
-            pass
+            essai.collectes += 1
         def mem_free():
             return essai.libre
     b2a = binascii.b2a_base64
@@ -53,7 +57,26 @@ const FAUX = `def _faux():
             if essai.interrompre:
                 essai.interrompre = False
                 raise KeyboardInterrupt
+            if essai.sans_memoire:
+                essai.sans_memoire -= 1
+                raise MemoryError
             return b2a(o)
+    vrai_us, vrai_diff = time.ticks_us, time.ticks_diff
+    class faux_time:
+        def ticks_us():
+            # The first call of an observation is the one that follows the start of the timer.
+            if essai.couper_au_depart:
+                essai.couper_au_depart = False
+                raise KeyboardInterrupt
+            return vrai_us()
+        def ticks_diff(a, b):
+            return vrai_diff(a, b)
+    # The names of the observer, to see what it holds.
+    executer = builtins.exec
+    def exec_espionne(code, ns):
+        essai.ns = ns
+        executer(code, ns)
+    builtins.exec = exec_espionne
     class Steami:
         def begin():
             print('[STeaMi] Board')
@@ -61,7 +84,7 @@ const FAUX = `def _faux():
         pass
     steami.Steami = Steami
     sys.modules.update({'machine': machine, 'uctypes': uctypes, 'gc': gc,
-                        'binascii': faux_binascii, 'steami': steami})
+                        'binascii': faux_binascii, 'steami': steami, 'time': faux_time})
 try:
     _faux()
 finally:
@@ -321,7 +344,28 @@ test('a new installation stops the capture left running', async () => {
   assert.deepEqual((await b.fin()).messages[0], { type: 'fin', passages: 0 });
 });
 
-test('a sending that is interrupted leaves its line, and is done again at the end', async () => {
+const tient = "print(essai.ns['BUF'] is not None)";
+
+test('the buffer is given back as soon as passage 2 is sent', async () => {
+  const b = await ouvrir();
+  await b.installer();
+  const source = `for i in range(3):
+    capter([[3, 5]])
+    print(essai.ns['BUF'] is not None)
+`;
+  // Held while the line of passage 1 and then 2 runs, gone for the third one.
+  const dedans = `for i in range(3):
+    print(essai.ns['BUF'] is not None)
+`;
+  assert.equal((await b.executer(marquer(dedans, [2]))).console, 'True\nTrue\nFalse\n');
+  await b.installer();
+  const r = await b.executer(marquer(source, [2]) + tient);
+  assert.equal(r.console, 'True\nFalse\nFalse\nFalse\n');
+  assert.equal(entetes(r.messages).length, 2);
+  assert.deepEqual((await b.fin()).messages[0], { type: 'fin', passages: 3 });
+});
+
+test('a sending that is interrupted leaves its line, and is given up', async () => {
   const b = await ouvrir();
   await b.installer();
   await b.executer('essai.interrompre = True');
@@ -329,9 +373,64 @@ test('a sending that is interrupted leaves its line, and is done again at the en
   assert.match(r.erreur, /KeyboardInterrupt/);
   assert.equal(r.console, '\n');
   assert.deepEqual(types(r.messages), ['capture']);
+  assert.deepEqual(types((await b.fin()).messages), ['fin']);
   assert.deepEqual(b.captures, []);
-  await b.fin();
+});
+
+test('passage 2 interrupted during its sending gives the buffer back', async () => {
+  const b = await ouvrir();
+  await b.installer();
+  const source = `def f():
+    capter([[3, 5]])
+f()
+essai.interrompre = True
+f()
+`;
+  const r = await b.executer(marquer(source, [2]));
+  assert.match(r.erreur, /KeyboardInterrupt/);
+  assert.equal((await b.executer(tient)).console, 'False\n');
+});
+
+test('a sending that lacked memory is tried again at the end, after a collection', async () => {
+  const b = await ouvrir();
+  await b.installer();
+  await b.executer('essai.sans_memoire = 1');
+  const r = await b.executer(marquer('capter([[3, 7]])\n', [1]));
+  assert.deepEqual([r.erreur, types(r.messages)], [null, ['capture']]);
+  const avant = (await b.executer('print(essai.collectes)')).console;
+  const fin = await b.fin();
+  assert.deepEqual(types(fin.messages), ['capture', 'suites', 'capture_fin', 'fin']);
+  assert.equal((await b.executer('print(essai.collectes)')).console, `${Number(avant) + 1}\n`);
   assert.equal(b.captures[0].capture.points, 7);
+});
+
+test('a sending that lacks memory twice is given up', async () => {
+  const b = await ouvrir();
+  await b.installer();
+  await b.executer('essai.sans_memoire = 100');
+  const source = `for i in range(5):
+    capter([[3, 7]])
+print(essai.ns['BUF'] is not None)
+`;
+  const r = await b.executer(marquer(source, [2]));
+  assert.deepEqual([r.erreur, r.console], [null, 'False\n']);
+  // Two tries for each of the two passages.
+  assert.deepEqual(
+    entetes(r.messages).map((m) => m.passage),
+    [1, 1, 2, 2],
+  );
+  assert.deepEqual(types((await b.fin()).messages), ['fin']);
+});
+
+test('the end stops a capture started just before an interruption', async () => {
+  const b = await ouvrir();
+  await b.installer();
+  await b.executer('essai.couper_au_depart = True');
+  assert.match((await b.executer('_steami_pt(1)')).erreur, /KeyboardInterrupt/);
+  const lit = `print(regs[${TIM}][0], regs[${CCR}][0])`;
+  assert.equal((await b.executer(lit)).console, `1 ${0x3081}\n`);
+  await b.fin();
+  assert.equal((await b.executer(lit)).console, '0 0\n');
 });
 
 test('the end alone, without an observer, does nothing', async () => {

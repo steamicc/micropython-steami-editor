@@ -7,6 +7,9 @@
 // - a mark may run with the memory locked (Timer callback): starting and stopping allocate
 //   nothing, hence viper for the registers, whose addresses are not small integers; only the
 //   sending may fail, and the capture then waits for the next mark;
+// - a sending that lacks memory has two tries (ATTENTE), which a locked memory does not use
+//   up; one that is interrupted is given up;
+// - the buffer is given back when no capture follows, the hardware stopped first;
 // - the DMA is never circular, and its address and length come from the buffer that exists;
 // - a message starts with its type, written by hand: a dict would not keep the order;
 // - errors are kept from the program, but not KeyboardInterrupt.
@@ -20,8 +23,8 @@ from time import ticks_diff, ticks_us
 from uctypes import addressof
 
 BUF = None
-TAILLE = ADRESSE = T0 = US = RESTE = DEFAUT = ARR = LIGNE = PASSAGE = PASSAGES = 0
-EN_COURS = ATTENTE = OCCUPE = FINI = False
+TAILLE = ADRESSE = T0 = US = RESTE = DEFAUT = ARR = LIGNE = PASSAGE = PASSAGES = ATTENTE = 0
+EN_COURS = OCCUPE = FINI = False
 
 @micropython.viper
 def arreter_materiel():
@@ -89,9 +92,19 @@ def compresser(src: ptr8, i: int, n: int, dst: ptr8) -> int:
         i += k
     return i << 8 | j
 
+def liberer():
+    global BUF
+    arreter_materiel()
+    BUF = None
+
 def envoyer():
     global OCCUPE, ATTENTE
+    try:
+        bytearray(16)
+    except MemoryError:
+        return
     OCCUPE = True
+    ATTENTE -= 1
     try:
         n = TAILLE - RESTE
         print('\x1e{"type":"capture","ligne":%d,"passage":%d,"f":%d,"n":%d,"us":%d,"pleine":%d,"defaut":%d}'
@@ -104,17 +117,20 @@ def envoyer():
             k += r >> 1
             print('\x1e{"type":"suites","d":"%s"}' % str(b2a_base64(VUE[:r])[:-1], 'ascii'))
         print('\x1e{"type":"capture_fin","k":%d}' % k)
-        ATTENTE = False
+        ATTENTE = 0
     except KeyboardInterrupt:
+        ATTENTE = 0
         print()
         raise
     except Exception:
         pass
     finally:
         OCCUPE = False
+        if PASSAGE == 2 and not ATTENTE:
+            liberer()
 
 def marque(n):
-    global BUF, ARR, LIGNE, PASSAGE, PASSAGES, EN_COURS, ATTENTE, FINI
+    global ARR, LIGNE, PASSAGE, PASSAGES, EN_COURS, ATTENTE, FINI
     try:
         if n > 0:
             PASSAGES += 1
@@ -123,12 +139,14 @@ def marque(n):
         if EN_COURS:
             EN_COURS = False
             couper()
-            ATTENTE = True
+            ATTENTE = 2
         if ATTENTE:
+            if not n:
+                gc.collect()
             envoyer()
         if n > 0:
             if PASSAGES < 3 and BUF is not None:
-                ATTENTE = False
+                ATTENTE = 0
                 LIGNE = n
                 PASSAGE = PASSAGES
                 ARR = F // (1000000 * PASSAGES) - 1
@@ -136,7 +154,7 @@ def marque(n):
                 EN_COURS = True
         elif not n:
             FINI = True
-            BUF = None
+            liberer()
             print('\x1e{"type":"fin","passages":%d}' % PASSAGES)
     except Exception:
         pass
