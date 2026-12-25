@@ -50,12 +50,12 @@
     "site": "wiki STeaMi"
   },
   "activites/ble-hot-cold": {
-    "url": "https://wiki.steami.cc/docs/software/micropython/projets/plusieurs/ble-hot-cold",
+    "url": "https://wiki.steami.cc/docs/software/micropython/projets/plusieurs/ble-hot-cold#le-programme",
     "page": "Chasse au trésor chaud-froid",
     "site": "wiki STeaMi"
   },
   "activites/ble-room-mapper": {
-    "url": "https://wiki.steami.cc/docs/software/micropython/projets/plusieurs/ble-room-mapper",
+    "url": "https://wiki.steami.cc/docs/software/micropython/projets/plusieurs/ble-room-mapper#le-programme",
     "page": "Relevé du RSSI dans une salle",
     "site": "wiki STeaMi",
     "confirmation": "Efface le fichier du disque USB STeaMi (flash externe du DAPLink) et y écrit le relevé RSSI_MAP.CSV."
@@ -66,7 +66,7 @@
     "site": "wiki STeaMi"
   },
   "activites/ble-steami-adv": {
-    "url": "https://wiki.steami.cc/docs/software/micropython/projets/plusieurs/ble-steami-adv",
+    "url": "https://wiki.steami.cc/docs/software/micropython/projets/plusieurs/ble-steami-adv#le-programme",
     "page": "Réseau de cartes qui partagent leur distance",
     "site": "wiki STeaMi"
   },
@@ -86,7 +86,7 @@
     "site": "wiki STeaMi"
   },
   "activites/ble-trilateration": {
-    "url": "https://wiki.steami.cc/docs/software/micropython/projets/plusieurs/ble-trilateration",
+    "url": "https://wiki.steami.cc/docs/software/micropython/projets/plusieurs/ble-trilateration#le-programme",
     "page": "Positionnement par trilatération",
     "site": "wiki STeaMi"
   },
@@ -127,18 +127,18 @@
     "site": "wiki STeaMi"
   },
   "activites/clap-led": {
-    "url": "https://wiki.steami.cc/docs/software/micropython/projets/objets/clap-led",
+    "url": "https://wiki.steami.cc/docs/software/micropython/projets/objets/clap-led#le-programme",
     "page": "Interrupteur à claquement",
     "site": "wiki STeaMi"
   },
   "activites/demo": {
-    "url": "https://wiki.steami.cc/docs/software/micropython/projets/objets/demo",
+    "url": "https://wiki.steami.cc/docs/software/micropython/projets/objets/demo#le-programme",
     "page": "Le tour de la carte en un programme",
     "site": "wiki STeaMi",
     "essai": "taille"
   },
   "activites/dino-steam": {
-    "url": "https://wiki.steami.cc/docs/software/micropython/projets/jeux/dino-steam",
+    "url": "https://wiki.steami.cc/docs/software/micropython/projets/jeux/dino-steam#le-programme",
     "page": "Dino Steam",
     "site": "wiki STeaMi"
   },
@@ -253,22 +253,22 @@
     "site": "wiki STeaMi"
   },
   "activites/snake": {
-    "url": "https://wiki.steami.cc/docs/software/micropython/projets/jeux/snake",
+    "url": "https://wiki.steami.cc/docs/software/micropython/projets/jeux/snake#le-programme",
     "page": "Snake",
     "site": "wiki STeaMi"
   },
   "activites/sound-meter": {
-    "url": "https://wiki.steami.cc/docs/software/micropython/projets/instruments/sound-meter",
+    "url": "https://wiki.steami.cc/docs/software/micropython/projets/instruments/sound-meter#le-programme",
     "page": "Sonomètre",
     "site": "wiki STeaMi"
   },
   "activites/tic-tac-toe": {
-    "url": "https://wiki.steami.cc/docs/software/micropython/projets/jeux/tic-tac-toe",
+    "url": "https://wiki.steami.cc/docs/software/micropython/projets/jeux/tic-tac-toe#le-programme",
     "page": "Puissance 4",
     "site": "wiki STeaMi"
   },
   "activites/tuner": {
-    "url": "https://wiki.steami.cc/docs/software/micropython/projets/musique/tuner",
+    "url": "https://wiki.steami.cc/docs/software/micropython/projets/musique/tuner#le-programme",
     "page": "Accordeur",
     "site": "wiki STeaMi"
   },
@@ -451,7 +451,7 @@
     "site": "wiki STeaMi"
   },
   "bq27441/tamagotchi": {
-    "url": "https://wiki.steami.cc/docs/software/micropython/projets/objets/tamagotchi",
+    "url": "https://wiki.steami.cc/docs/software/micropython/projets/objets/tamagotchi#le-programme",
     "page": "Le Tamagotchi de la batterie",
     "site": "wiki STeaMi"
   },
@@ -766,6 +766,56 @@
     "page": "Le point de rosée",
     "site": "wiki STeaMi"
   },
+  "exao/acceleration-corps": {
+    "url": "https://wiki.steami.cc/docs/software/micropython",
+    "page": "MicroPython",
+    "site": "wiki STeaMi"
+  },
+  "exao/confort-pieces": {
+    "url": "https://wiki.steami.cc/docs/software/micropython",
+    "page": "MicroPython",
+    "site": "wiki STeaMi"
+  },
+  "exao/ensoleillement": {
+    "url": "https://wiki.steami.cc/docs/software/micropython",
+    "page": "MicroPython",
+    "site": "wiki STeaMi"
+  },
+  "exao/eolienne-levage": {
+    "url": "https://wiki.steami.cc/docs/software/micropython",
+    "page": "MicroPython",
+    "site": "wiki STeaMi"
+  },
+  "exao/eolienne-tours": {
+    "url": "https://wiki.steami.cc/docs/software/micropython",
+    "page": "MicroPython",
+    "site": "wiki STeaMi"
+  },
+  "exao/niveau-sonore": {
+    "url": "https://wiki.steami.cc/docs/software/micropython",
+    "page": "MicroPython",
+    "site": "wiki STeaMi"
+  },
+  "exao/pendule": {
+    "url": "https://wiki.steami.cc/docs/software/micropython",
+    "page": "MicroPython",
+    "site": "wiki STeaMi"
+  },
+  "exao/position-temps": {
+    "url": "https://wiki.steami.cc/docs/software/micropython",
+    "page": "MicroPython",
+    "site": "wiki STeaMi"
+  },
+  "exao/ressort": {
+    "url": "https://wiki.steami.cc/docs/software/micropython",
+    "page": "MicroPython",
+    "site": "wiki STeaMi"
+  },
+  "exao/temps-reaction": {
+    "url": "https://wiki.steami.cc/docs/software/micropython",
+    "page": "MicroPython",
+    "site": "wiki STeaMi"
+  },
   "gc9a01/cube-3d": {
     "url": "https://wiki.steami.cc/docs/software/micropython/explorer/ecran/pilotes/cube-3d",
     "page": "Un cube 3D qui tourne",
@@ -954,7 +1004,7 @@
     "site": "wiki STeaMi"
   },
   "io/melodie": {
-    "url": "https://wiki.steami.cc/docs/software/micropython/projets/musique/melodie",
+    "url": "https://wiki.steami.cc/docs/software/micropython/projets/musique/melodie#le-programme",
     "page": "Trois mélodies",
     "site": "wiki STeaMi"
   },
@@ -969,7 +1019,7 @@
     "site": "wiki STeaMi"
   },
   "io/roi-de-la-montagne": {
-    "url": "https://wiki.steami.cc/docs/software/micropython/projets/musique/roi-de-la-montagne",
+    "url": "https://wiki.steami.cc/docs/software/micropython/projets/musique/roi-de-la-montagne#le-programme",
     "page": "Une mélodie qui accélère",
     "site": "wiki STeaMi"
   },
@@ -984,17 +1034,17 @@
     "site": "wiki STeaMi"
   },
   "ism330dl/falling-blocks": {
-    "url": "https://wiki.steami.cc/docs/software/micropython/projets/jeux/falling-blocks",
+    "url": "https://wiki.steami.cc/docs/software/micropython/projets/jeux/falling-blocks#le-programme",
     "page": "Les blocs qui tombent",
     "site": "wiki STeaMi"
   },
   "ism330dl/maze-game": {
-    "url": "https://wiki.steami.cc/docs/software/micropython/projets/jeux/maze-game",
+    "url": "https://wiki.steami.cc/docs/software/micropython/projets/jeux/maze-game#le-programme",
     "page": "Le labyrinthe à incliner",
     "site": "wiki STeaMi"
   },
   "ism330dl/spirit-level": {
-    "url": "https://wiki.steami.cc/docs/software/micropython/projets/instruments/spirit-level",
+    "url": "https://wiki.steami.cc/docs/software/micropython/projets/instruments/spirit-level#le-programme",
     "page": "Le niveau à bulle",
     "site": "wiki STeaMi"
   },
@@ -1205,7 +1255,7 @@
     "confirmation": "Renomme le fichier du disque USB de la carte en LIS2MDL.CSV, puis y ajoute une ligne de titres et une ligne par seconde pendant 60 secondes : les lignes déjà écrites restent"
   },
   "lis2mdl/metal-detector": {
-    "url": "https://wiki.steami.cc/docs/software/micropython/projets/instruments/metal-detector",
+    "url": "https://wiki.steami.cc/docs/software/micropython/projets/instruments/metal-detector#le-programme",
     "page": "Le détecteur de métaux",
     "site": "wiki STeaMi"
   },
@@ -1220,12 +1270,12 @@
     "site": "wiki STeaMi"
   },
   "mcp23009e/combination-lock": {
-    "url": "https://wiki.steami.cc/docs/software/micropython/projets/objets/combination-lock",
+    "url": "https://wiki.steami.cc/docs/software/micropython/projets/objets/combination-lock#le-programme",
     "page": "La serrure à combinaison",
     "site": "wiki STeaMi"
   },
   "mcp23009e/dpad-piano": {
-    "url": "https://wiki.steami.cc/docs/software/micropython/projets/musique/dpad-piano",
+    "url": "https://wiki.steami.cc/docs/software/micropython/projets/musique/dpad-piano#le-programme",
     "page": "Le piano au D-PAD",
     "site": "wiki STeaMi"
   },
@@ -1240,22 +1290,22 @@
     "site": "wiki STeaMi"
   },
   "mcp23009e/morse-code": {
-    "url": "https://wiki.steami.cc/docs/software/micropython/projets/musique/morse-code",
+    "url": "https://wiki.steami.cc/docs/software/micropython/projets/musique/morse-code#le-programme",
     "page": "Le décodeur Morse",
     "site": "wiki STeaMi"
   },
   "mcp23009e/music-player": {
-    "url": "https://wiki.steami.cc/docs/software/micropython/projets/musique/music-player",
+    "url": "https://wiki.steami.cc/docs/software/micropython/projets/musique/music-player#le-programme",
     "page": "Le lecteur de musique",
     "site": "wiki STeaMi"
   },
   "mcp23009e/reaction-timer": {
-    "url": "https://wiki.steami.cc/docs/software/micropython/projets/jeux/reaction-timer",
+    "url": "https://wiki.steami.cc/docs/software/micropython/projets/jeux/reaction-timer#le-programme",
     "page": "Le chronomètre de réaction",
     "site": "wiki STeaMi"
   },
   "mcp23009e/simon": {
-    "url": "https://wiki.steami.cc/docs/software/micropython/projets/jeux/simon",
+    "url": "https://wiki.steami.cc/docs/software/micropython/projets/jeux/simon#le-programme",
     "page": "Le jeu de Simon",
     "site": "wiki STeaMi"
   },
@@ -1295,132 +1345,132 @@
     "site": "wiki STeaMi"
   },
   "projets/alarme-porte": {
-    "url": "https://wiki.steami.cc/docs/software/micropython/projets/plusieurs/alarme-porte",
+    "url": "https://wiki.steami.cc/docs/software/micropython/projets/plusieurs/alarme-porte#le-programme",
     "page": "Une alarme de porte",
     "site": "wiki STeaMi"
   },
   "projets/badge": {
-    "url": "https://wiki.steami.cc/docs/software/micropython/projets/objets/badge",
+    "url": "https://wiki.steami.cc/docs/software/micropython/projets/objets/badge#le-programme",
     "page": "Un badge animé",
     "site": "wiki STeaMi"
   },
   "projets/bougie": {
-    "url": "https://wiki.steami.cc/docs/software/micropython/projets/objets/bougie",
+    "url": "https://wiki.steami.cc/docs/software/micropython/projets/objets/bougie#le-programme",
     "page": "Une bougie à souffler",
     "site": "wiki STeaMi"
   },
   "projets/boule-magique": {
-    "url": "https://wiki.steami.cc/docs/software/micropython/projets/jeux/boule-magique",
+    "url": "https://wiki.steami.cc/docs/software/micropython/projets/jeux/boule-magique#le-programme",
     "page": "Une boule magique",
     "site": "wiki STeaMi"
   },
   "projets/de": {
-    "url": "https://wiki.steami.cc/docs/software/micropython/projets/jeux/de",
+    "url": "https://wiki.steami.cc/docs/software/micropython/projets/jeux/de#le-programme",
     "page": "Un dé à secouer",
     "site": "wiki STeaMi"
   },
   "projets/epidemie": {
-    "url": "https://wiki.steami.cc/docs/software/micropython/projets/plusieurs/epidemie",
+    "url": "https://wiki.steami.cc/docs/software/micropython/projets/plusieurs/epidemie#le-programme",
     "page": "Simuler une épidémie par radio",
     "site": "wiki STeaMi"
   },
   "projets/etages": {
-    "url": "https://wiki.steami.cc/docs/software/micropython/projets/instruments/etages",
+    "url": "https://wiki.steami.cc/docs/software/micropython/projets/instruments/etages#le-programme",
     "page": "Compter les étages montés",
     "site": "wiki STeaMi"
   },
   "projets/etats-matiere": {
-    "url": "https://wiki.steami.cc/docs/software/micropython/projets/modeles/etats-matiere",
+    "url": "https://wiki.steami.cc/docs/software/micropython/projets/modeles/etats-matiere#le-programme",
     "page": "Solide, liquide, gaz",
     "site": "wiki STeaMi"
   },
   "projets/isolant-phonique": {
-    "url": "https://wiki.steami.cc/docs/software/micropython/projets/instruments/isolant-phonique",
+    "url": "https://wiki.steami.cc/docs/software/micropython/projets/instruments/isolant-phonique#le-programme",
     "page": "Quel matériau arrête le mieux le bruit ?",
     "site": "wiki STeaMi"
   },
   "projets/jeu-de-la-vie": {
-    "url": "https://wiki.steami.cc/docs/software/micropython/projets/modeles/jeu-de-la-vie",
+    "url": "https://wiki.steami.cc/docs/software/micropython/projets/modeles/jeu-de-la-vie#le-programme",
     "page": "Le jeu de la vie",
     "site": "wiki STeaMi"
   },
   "projets/lucioles": {
-    "url": "https://wiki.steami.cc/docs/software/micropython/projets/plusieurs/lucioles",
+    "url": "https://wiki.steami.cc/docs/software/micropython/projets/plusieurs/lucioles#le-programme",
     "page": "Des lucioles qui s'accordent",
     "site": "wiki STeaMi"
   },
   "projets/metronome": {
-    "url": "https://wiki.steami.cc/docs/software/micropython/projets/musique/metronome",
+    "url": "https://wiki.steami.cc/docs/software/micropython/projets/musique/metronome#le-programme",
     "page": "Un métronome",
     "site": "wiki STeaMi"
   },
   "projets/mot-sur-le-front": {
-    "url": "https://wiki.steami.cc/docs/software/micropython/projets/jeux/mot-sur-le-front",
+    "url": "https://wiki.steami.cc/docs/software/micropython/projets/jeux/mot-sur-le-front#le-programme",
     "page": "Deviner le mot sur son front",
     "site": "wiki STeaMi"
   },
   "projets/oeuf-cuillere": {
-    "url": "https://wiki.steami.cc/docs/software/micropython/projets/jeux/oeuf-cuillere",
+    "url": "https://wiki.steami.cc/docs/software/micropython/projets/jeux/oeuf-cuillere#le-programme",
     "page": "La course à l'œuf",
     "site": "wiki STeaMi"
   },
   "projets/patate-chaude": {
-    "url": "https://wiki.steami.cc/docs/software/micropython/projets/plusieurs/patate-chaude",
+    "url": "https://wiki.steami.cc/docs/software/micropython/projets/plusieurs/patate-chaude#le-programme",
     "page": "La patate chaude",
     "site": "wiki STeaMi"
   },
   "projets/pi-au-hasard": {
-    "url": "https://wiki.steami.cc/docs/software/micropython/projets/modeles/pi-au-hasard",
+    "url": "https://wiki.steami.cc/docs/software/micropython/projets/modeles/pi-au-hasard#le-programme",
     "page": "Trouver pi au hasard",
     "site": "wiki STeaMi"
   },
   "projets/pierre-feuille-ciseaux": {
-    "url": "https://wiki.steami.cc/docs/software/micropython/projets/jeux/pierre-feuille-ciseaux",
+    "url": "https://wiki.steami.cc/docs/software/micropython/projets/jeux/pierre-feuille-ciseaux#le-programme",
     "page": "Pierre, feuille, ciseaux",
     "site": "wiki STeaMi"
   },
   "projets/podometre": {
-    "url": "https://wiki.steami.cc/docs/software/micropython/projets/instruments/podometre",
+    "url": "https://wiki.steami.cc/docs/software/micropython/projets/instruments/podometre#le-programme",
     "page": "Un podomètre",
     "site": "wiki STeaMi"
   },
   "projets/quiz-tables": {
-    "url": "https://wiki.steami.cc/docs/software/micropython/projets/jeux/quiz-tables",
+    "url": "https://wiki.steami.cc/docs/software/micropython/projets/jeux/quiz-tables#le-programme",
     "page": "Un quiz des tables de multiplication",
     "site": "wiki STeaMi"
   },
   "projets/respiration": {
-    "url": "https://wiki.steami.cc/docs/software/micropython/projets/objets/respiration",
+    "url": "https://wiki.steami.cc/docs/software/micropython/projets/objets/respiration#le-programme",
     "page": "Une respiration guidée",
     "site": "wiki STeaMi"
   },
   "projets/sept-secondes": {
-    "url": "https://wiki.steami.cc/docs/software/micropython/projets/jeux/sept-secondes",
+    "url": "https://wiki.steami.cc/docs/software/micropython/projets/jeux/sept-secondes#le-programme",
     "page": "Sept secondes, pile",
     "site": "wiki STeaMi"
   },
   "projets/thermometre-mini-maxi": {
-    "url": "https://wiki.steami.cc/docs/software/micropython/projets/instruments/thermometre-mini-maxi",
+    "url": "https://wiki.steami.cc/docs/software/micropython/projets/instruments/thermometre-mini-maxi#le-programme",
     "page": "Un thermomètre mini-maxi",
     "site": "wiki STeaMi"
   },
   "projets/tir-a-la-corde": {
-    "url": "https://wiki.steami.cc/docs/software/micropython/projets/jeux/tir-a-la-corde",
+    "url": "https://wiki.steami.cc/docs/software/micropython/projets/jeux/tir-a-la-corde#le-programme",
     "page": "Un tir à la corde à deux",
     "site": "wiki STeaMi"
   },
   "projets/tortue": {
-    "url": "https://wiki.steami.cc/docs/software/micropython/projets/objets/tortue",
+    "url": "https://wiki.steami.cc/docs/software/micropython/projets/objets/tortue#le-programme",
     "page": "Une tortue qui dessine",
     "site": "wiki STeaMi"
   },
   "projets/tour-de-magie": {
-    "url": "https://wiki.steami.cc/docs/software/micropython/projets/objets/tour-de-magie",
+    "url": "https://wiki.steami.cc/docs/software/micropython/projets/objets/tour-de-magie#le-programme",
     "page": "Un tour de magie",
     "site": "wiki STeaMi"
   },
   "projets/vitesse": {
-    "url": "https://wiki.steami.cc/docs/software/micropython/projets/instruments/vitesse",
+    "url": "https://wiki.steami.cc/docs/software/micropython/projets/instruments/vitesse#le-programme",
     "page": "Mesurer une vitesse sans contact",
     "site": "wiki STeaMi"
   },
@@ -1485,7 +1535,7 @@
     "site": "wiki STeaMi"
   },
   "vl53l1x/parking-sensor": {
-    "url": "https://wiki.steami.cc/docs/software/micropython/projets/instruments/parking-sensor",
+    "url": "https://wiki.steami.cc/docs/software/micropython/projets/instruments/parking-sensor#le-programme",
     "page": "Le radar de recul",
     "site": "wiki STeaMi"
   },
