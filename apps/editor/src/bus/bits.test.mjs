@@ -1,0 +1,324 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { borner, cases, fenetre, schema } from './bits.mjs';
+import { decoderI2c } from './i2c.mjs';
+import { TEXTES_BUS as T } from '../textes/bus.fr.mjs';
+import lecture from './captures/lecture-v1c.json' with { type: 'json' };
+import absente from './captures/absente-v1c.json' with { type: 'json' };
+
+const lus = decoderI2c(lecture);
+const mesures = lus[8];
+
+const partie = (adresse, sens, octets, accuses) => ({
+  adresse,
+  sens,
+  octets,
+  accuses: accuses ?? [true, ...octets.map((_, i) => sens === 'ecriture' || i < octets.length - 1)],
+});
+// As the simulator gives it: no time in it.
+const simule = (parties, plus) => ({
+  bus: 'I2CINT',
+  origine: 'simule',
+  coupe: false,
+  parties,
+  ...plus,
+});
+const refusDonnee = simule([partie(0x76, 'ecriture', [0xf4, 0x25], [true, true, false])]);
+const refusAdresse = decoderI2c(absente)[0];
+
+// What an exchange must keep once drawn and read again.
+const contenu = ({ coupe, douteux, parties }) => ({
+  coupe,
+  douteux: Boolean(douteux),
+  parties: parties.map(({ adresse, sens, octets, accuses }) => ({
+    adresse,
+    sens,
+    octets,
+    accuses,
+  })),
+});
+const relu = (suites) => decoderI2c({ suites, frequence: 1e6 }).map(contenu);
+const textes = (echange) => cases(echange).map((c) => c.texte);
+
+// The levels, one per point.
+const points = (suites) => suites.flatMap(([niveau, n]) => Array(n).fill(niveau));
+// SDA at each rise of SCL from one point to another, the first one being a rise.
+const bitsLus = (suites, [de, a]) => {
+  const p = points(suites);
+  return p.slice(de, a).flatMap((niveau, i) => {
+    const montee = niveau & 1 && (i === 0 || !(p[de + i - 1] & 1));
+    return montee ? [niveau >> 1] : [];
+  });
+};
+
+// Each byte and each bit of the exchange has its place in the signal, where it reads.
+function verifierReperes(echange, { suites, reperes }) {
+  const octets = cases(echange).filter((c) => c.bits);
+  assert.ok(octets.length > 0);
+  assert.equal(Object.keys(reperes).length, octets.length * 10);
+  const p = points(suites);
+  let avant = 0;
+  for (const { partie, rang, bits } of octets) {
+    const [de, a] = reperes[`${partie}:${rang}`];
+    assert.ok(de >= avant && a <= p.length);
+    assert.deepEqual(bitsLus(suites, [de, a]), bits);
+    bits.forEach((bit, i) => {
+      const [debut, fin] = reperes[`${partie}:${rang}:${i}`];
+      assert.ok(debut >= de && fin <= a && fin > debut);
+      assert.ok(p.slice(debut, fin).every((niveau) => niveau === 1 + 2 * bit));
+      assert.ok(!(p[debut - 1] & 1) && !(p[fin] & 1));
+    });
+    avant = a;
+  }
+}
+
+test('the boxes of a reading of 8 bytes', () => {
+  const c = cases(mesures);
+  assert.deepEqual(textes(mesures).slice(0, 5), ['D', '0x76 É', '0xF7', 'D', '0x76 L']);
+  assert.equal(c.at(-1).texte, 'A');
+  assert.equal(c.length, 14);
+  assert.deepEqual(
+    c.map((x) => x.genre),
+    ['debut', 'adresse', 'octet', 'debut', 'adresse', ...Array(8).fill('octet'), 'arret'],
+  );
+  assert.deepEqual(
+    c.slice(0, 6).map((x) => [x.partie, x.rang]),
+    [
+      [0, -1],
+      [0, 0],
+      [0, 1],
+      [1, -1],
+      [1, 0],
+      [1, 1],
+    ],
+  );
+  assert.deepEqual([c.at(-1).partie, c.at(-1).rang], [1, 9]);
+});
+
+test('the nine bits of a byte, the acknowledge at 0', () => {
+  const c = cases(mesures);
+  assert.deepEqual(c[2].bits, [1, 1, 1, 1, 0, 1, 1, 1, 0]);
+  // 0x76, then 0 to write and 1 to read.
+  assert.deepEqual(c[1].bits, [1, 1, 1, 0, 1, 1, 0, 0, 0]);
+  assert.deepEqual(c[4].bits, [1, 1, 1, 0, 1, 1, 0, 1, 0]);
+  assert.ok(c.filter((x) => x.genre === 'debut' || x.genre === 'arret').every((x) => !x.bits));
+});
+
+test('the last byte read is not acknowledged: the end', () => {
+  const dernier = cases(mesures).at(-2);
+  assert.equal(dernier.texte, '0x89 fin');
+  assert.equal(dernier.bits[8], 1);
+  assert.equal(textes(mesures).filter((t) => t.endsWith('fin')).length, 1);
+});
+
+test('the box of the last byte read says that it ends the reading', () => {
+  assert.deepEqual(
+    cases(mesures).flatMap((c, i) => (c.fin ? [i] : [])),
+    [12],
+  );
+  assert.ok(cases(refusDonnee).every((c) => !c.fin));
+});
+
+test('a refusal is not the end of a reading', () => {
+  assert.deepEqual(textes(refusAdresse), ['D', '0x77 É', 'A']);
+  assert.equal(cases(refusAdresse)[1].bits[8], 1);
+  assert.deepEqual(textes(refusDonnee), ['D', '0x76 É', '0xF4', '0x25', 'A']);
+  assert.equal(cases(refusDonnee)[3].bits[8], 1);
+  assert.deepEqual(textes(simule([partie(0x77, 'lecture', [], [false])])), ['D', '0x77 L', 'A']);
+});
+
+test('a cut exchange has no stop', () => {
+  const coupe = simule([partie(0x76, 'ecriture', [0xf7])], { coupe: true });
+  assert.deepEqual(textes(coupe), ['D', '0x76 É', '0xF7']);
+  assert.deepEqual(textes(simule([], { coupe: true })), ['D']);
+});
+
+test('a doubtful exchange and a scan show no byte', () => {
+  const vide = { suites: [], reperes: {} };
+  for (const e of [{ ...mesures, douteux: true }, simule([], { balayage: [0x76] })]) {
+    assert.deepEqual(cases(e), []);
+    assert.deepEqual(schema(e), vide);
+  }
+});
+
+test('the drawing of each exchange reads back as the same one', () => {
+  const echanges = [
+    ...lus,
+    refusAdresse,
+    refusDonnee,
+    // A repeated start to the same address, then to another one.
+    simule([partie(0x76, 'ecriture', [0xf4]), partie(0x76, 'ecriture', [0x00])]),
+    simule([partie(0x76, 'ecriture', [0xff]), partie(0x29, 'lecture', [0x00, 0xff])]),
+    simule([partie(0x77, 'ecriture', [], [false]), partie(0x76, 'lecture', [0x01])]),
+    simule([partie(0x76, 'ecriture', [])]),
+    simule([partie(0x76, 'ecriture', [0xf7])], { coupe: true }),
+    simule([], { coupe: true }),
+  ];
+  for (const e of echanges) assert.deepEqual(relu(schema(e).suites), [contenu(e)]);
+});
+
+test('the drawing marks each byte and each bit', () => {
+  for (const e of [mesures, refusAdresse, refusDonnee]) verifierReperes(e, schema(e));
+});
+
+test('the drawing is regular: it says nothing of the times', () => {
+  assert.deepEqual(schema(mesures), schema(simule(contenu(mesures).parties)));
+  const { reperes } = schema(mesures);
+  const largeurs = Object.keys(reperes)
+    .filter((cle) => cle.split(':').length === 2)
+    .map((cle) => reperes[cle][1] - reperes[cle][0]);
+  assert.equal(new Set(largeurs).size, 1);
+});
+
+test('the window of a measured exchange holds it and no byte of a neighbour', () => {
+  for (const e of lus) {
+    const f = fenetre(lecture, e);
+    assert.deepEqual(relu(f.suites), [contenu(e)]);
+    verifierReperes(e, f);
+    const total = points(f.suites).length;
+    assert.equal(f.duree, (total * 1e6) / lecture.frequence);
+    // The exchange and at most 5 % of it on each side.
+    assert.ok(f.duree >= e.fin - e.debut && f.duree <= (e.fin - e.debut) * 1.1 + 1);
+  }
+});
+
+// Drawings put end to end, as a capture.
+const capture = (...suites) => ({ suites: suites.flat(), frequence: 1e6 });
+
+test('the margin stops before a close neighbour', () => {
+  const long = simule([partie(0x76, 'lecture', Array(20).fill(0x55))]);
+  const c = capture(schema(refusDonnee).suites, schema(long).suites, schema(refusDonnee).suites);
+  const milieu = decoderI2c(c)[1];
+  const f = fenetre(c, milieu);
+  assert.deepEqual(relu(f.suites), [contenu(long)]);
+  // The bus at rest on both sides, and nothing of another exchange.
+  assert.equal(f.suites[0][0], 3);
+  assert.equal(f.suites.at(-1)[0], 3);
+});
+
+test('a window that touches the start or the end of the capture', () => {
+  const [[, repos], ...suite] = schema(refusDonnee).suites;
+  const tout = capture([[3, 1]], suite.slice(0, -1), [[3, 1]]);
+  assert.ok(repos > 1);
+  const [e] = decoderI2c(tout);
+  assert.deepEqual(fenetre(tout, e).suites, tout.suites);
+  // Cut: the capture ends in the middle of the second byte.
+  const { suites, reperes } = schema(refusDonnee);
+  const coupee = capture(enSuites(points(suites).slice(0, reperes['0:2:4'][1])));
+  const [c] = decoderI2c(coupee);
+  assert.equal(c.coupe, true);
+  const f = fenetre(coupee, c);
+  assert.deepEqual(f.suites, coupee.suites);
+  verifierReperes(c, f);
+});
+
+function enSuites(niveaux) {
+  const suites = [];
+  for (const niveau of niveaux) {
+    if (suites.at(-1)?.[0] === niveau) suites.at(-1)[1]++;
+    else suites.push([niveau, 1]);
+  }
+  return suites;
+}
+
+test('no window without times', () => {
+  assert.equal(fenetre(lecture, refusDonnee), null);
+  assert.equal(fenetre(lecture, simule([], { balayage: [0x76], origine: 'mesure' })), null);
+});
+
+test('a doubtful exchange has its signal, without any mark', () => {
+  const f = fenetre(lecture, { ...mesures, douteux: true });
+  assert.deepEqual(f.suites, fenetre(lecture, mesures).suites);
+  assert.deepEqual(f.reperes, {});
+});
+
+test('the texts of the boxes are those of the dictionary', () => {
+  const { debut, arret, ecriture, lecture: lu, fin } = T.cases;
+  assert.deepEqual(textes(mesures).slice(0, 2), [debut, `0x76 ${ecriture}`]);
+  assert.deepEqual(textes(mesures).slice(4, 5), [`0x76 ${lu}`]);
+  assert.deepEqual(textes(mesures).slice(-2), [`0x89 ${fin}`, arret]);
+});
+
+test('an exchange cut just after its start keeps its falling edge', () => {
+  const coupee = capture([
+    [3, 50],
+    [1, 4],
+    [0, 2],
+  ]);
+  const [c] = decoderI2c(coupee);
+  assert.ok(c.fin - c.debut < 10);
+  const f = fenetre(coupee, c);
+  assert.deepEqual(f.suites, [
+    [3, 1],
+    [1, 4],
+    [0, 2],
+  ]);
+});
+
+test('the margin is 5 % of the exchange on each side, when the bus is at rest', () => {
+  const long = simule([partie(0x76, 'lecture', Array(20).fill(0x55))]);
+  const [[, avant], ...suite] = schema(long).suites;
+  const [dernier, apres] = suite.pop();
+  assert.ok(dernier === 3 && avant > 0 && apres > 0);
+  const c = capture([[3, 1000]], suite, [[3, 1000]]);
+  const [e] = decoderI2c(c);
+  const marge = Math.round((e.fin - e.debut) * 0.05);
+  assert.ok(marge > 10);
+  const { suites } = fenetre(c, e);
+  assert.deepEqual(
+    [suites[0], suites.at(-1)],
+    [
+      [3, marge],
+      [3, marge],
+    ],
+  );
+});
+
+test('the window goes through the capture a few times, not once for each byte', () => {
+  const long = simule([partie(0x76, 'lecture', Array(200).fill(0x55))]);
+  const c = capture(schema(long).suites);
+  const [e] = decoderI2c(c);
+  let parcours = 0;
+  const { suites } = c;
+  c.suites = {
+    reduce: (...args) => (parcours++, suites.reduce(...args)),
+    *[Symbol.iterator]() {
+      parcours++;
+      yield* suites;
+    },
+  };
+  verifierReperes(e, fenetre(c, e));
+  assert.ok(parcours <= 5, `${parcours} times`);
+});
+
+test('a long transfer is cut after its first data bytes, on the signal too', () => {
+  const long = simule([
+    partie(0x76, 'ecriture', [0xf7, 0x00]),
+    partie(0x76, 'lecture', Array(20).fill(0x55)),
+  ]);
+  assert.deepEqual(borner(long, 22), { court: long, total: null });
+  const c = capture(schema(long).suites);
+  const [mesure] = decoderI2c(c);
+  const { court, total } = borner(mesure, 5);
+  assert.equal(total, 22);
+  assert.deepEqual(textes(court), [
+    'D',
+    '0x76 É',
+    '0xF7',
+    '0x00',
+    'D',
+    '0x76 L',
+    '0x55',
+    '0x55',
+    '0x55',
+  ]);
+  const f = fenetre(c, court);
+  verifierReperes(court, f);
+  // The window stops with the last byte kept.
+  assert.equal(points(f.suites).length, f.reperes['1:3'][1]);
+});
+
+test('a doubtful exchange is not cut: nothing of it is drawn byte by byte', () => {
+  const long = simule([partie(0x76, 'lecture', Array(100).fill(0x55))], { douteux: true });
+  assert.deepEqual(borner(long, 64), { court: long, total: null });
+});

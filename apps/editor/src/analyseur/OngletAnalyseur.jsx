@@ -47,6 +47,8 @@ export function OngletAnalyseur({ cible, vue, onVue, echanges, observation, barr
               origine="mesure"
               etat={carte.etat}
               messages={carte.messages}
+              // Replaced together with its exchanges, at each passage.
+              capture={observation?.capture}
               vide={observation ? null : T.observerAide}
             />
           )}

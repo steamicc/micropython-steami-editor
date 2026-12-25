@@ -47,11 +47,46 @@ export const TEXTES_BUS = {
   choisir: 'Choisir un échange pour voir ses octets.',
   numero: (n) => `${n}`,
   fois: (n) => `× ${n}`,
-  ecritA: (adresse) => `Écrit à ${adresse}`,
-  luA: (adresse) => `Lu à ${adresse}`,
   aucunOctet: 'aucun octet',
   premiersOctets: (debut, total) => `${debut} … (${total} octets en tout)`,
   adressesPresentes: 'Adresses qui répondent',
+
+  // The boxes of an exchange (bus/bits.mjs): start, stop, the direction after an address, and
+  // the last byte of a reading.
+  cases: { debut: 'D', arret: 'A', ecriture: 'É', lecture: 'L', fin: 'fin' },
+
+  // What shows an exchange bit by bit (analyseur/SignalI2c.jsx).
+  signal: {
+    titre: (numero) => `Échange ${numero}`,
+    octets: 'Octets de l’échange',
+    debut: 'début',
+    arret: 'arrêt',
+    acquitte: 'acquitté',
+    envoye: (octet) => `envoyé ${octet}`,
+    legende: 'D : début · A : arrêt · ✓ : octet acquitté · ✗ : non acquitté',
+    legendeAdresse: 'Octet d’adresse envoyé = adresse × 2 + sens (É, écrire : 0 ; L, lire : 1).',
+    choisir: 'Choisir un octet pour voir ses bits.',
+    enBits: (octet) => `${octet} en bits, dans l’ordre d’envoi`,
+    calcul: (adresse, sens, octet) => `${adresse} × 2 + ${sens} = ${octet}`,
+    bit: (rang, valeur) => `bit ${rang} : ${valeur}`,
+    accuse: 'accusé',
+    accusant: (valeur) => `accusé : ${valeur}`,
+    accuseDonne: 'Accusé à 0 : l’octet est bien reçu.',
+    accuseAbsent: 'Accusé à 1 : personne n’a confirmé la réception.',
+    accuseFin: 'Accusé à 1 : la carte ne demande plus d’octet. Fin normale de la lecture.',
+    lu: 'Un bit se lit sur SDA quand SCL est à 1.',
+    debutDit: 'D, début : SDA descend pendant que SCL est à 1.',
+    arretDit: 'A, arrêt : SDA monte pendant que SCL est à 1.',
+    scl: 'SCL (horloge)',
+    sda: 'SDA (données)',
+    traceMesure: 'Signal mesuré sur les lignes SCL et SDA',
+    traceSchema: 'Schéma des lignes SCL et SDA',
+    schema: 'Schéma dessiné à partir des octets, ce n’est pas une mesure.',
+    mesureSans: 'Signal mesuré sur la carte',
+    mesure: (duree) => `Signal mesuré sur la carte · durée de l’échange : ${duree}`,
+    tronque: (dessines, total) =>
+      `Seuls les ${dessines} premiers octets sont dessinés (${total} en tout).`,
+  },
 
   // The observation of a line (analyseur/Observation.jsx, code/observee.mjs).
   observer: (ligne) => `Essayer et observer la ligne ${ligne}`,

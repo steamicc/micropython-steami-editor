@@ -2777,7 +2777,7 @@ h2.section-titre {
   min-width: 0;
   min-height: 0;
   overflow-y: auto;
-  padding: 8px 12px;
+  padding: 4px 10px;
   border-left: 1px solid var(--bordure);
   font-size: 13px;
 }
@@ -2801,12 +2801,202 @@ h2.section-titre {
   overflow-wrap: anywhere;
 }
 
+/* One paragraph: the height of the panel goes to the bytes and the lines. */
+.echanges-dit {
+  margin-bottom: 4px;
+  line-height: 1.4;
+}
+
+.echanges-titre,
+.echanges-dit .echanges-phrase,
+.echanges-fin {
+  display: inline;
+  margin: 0 6px 0 0;
+  line-height: inherit;
+}
+
+.echanges-titre {
+  font-size: inherit;
+  font-weight: 600;
+}
+
+.echanges-fin {
+  color: var(--gris);
+}
+
+/* The detail takes what the list does not need. */
+@container echanges (min-width: 561px) {
+  .echanges-liste {
+    flex: 0 1 19rem;
+  }
+}
+
+/* An exchange bit by bit (analyseur/SignalI2c.jsx). */
+.signal-cases {
+  position: relative;
+  display: flex;
+  gap: 5px;
+  margin: 0;
+  /* Room for the ring of the chosen one. */
+  padding: 3px;
+  overflow-x: auto;
+  list-style: none;
+  scrollbar-width: thin;
+}
+
+.signal-case {
+  position: relative;
+  flex: none;
+  display: grid;
+  grid-template-columns: auto auto;
+  align-content: start;
+  justify-content: center;
+  column-gap: 4px;
+  min-width: 28px;
+  padding: 1px 6px;
+  border: 1px solid var(--bordure-champ);
+  border-radius: 4px;
+  font-family: var(--police-code);
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.signal-case:hover {
+  background: var(--surface-douce);
+}
+
+/* Not the colour alone: a thicker border. */
+.signal-case[aria-selected='true'] {
+  border-color: var(--accent-texte);
+  background: var(--accent-fond);
+  box-shadow: 0 0 0 2px var(--accent-texte);
+}
+
+.signal-accuse[data-refus] {
+  color: var(--alerte-encre);
+}
+
+.signal-envoye {
+  grid-column: 1 / -1;
+  text-align: center;
+  color: var(--gris);
+  font-size: 11px;
+}
+
+.signal-explication p,
+.signal p.signal-explication,
+.signal-aide {
+  margin: 0 0 6px;
+  line-height: 1.4;
+}
+
+.signal-aide {
+  color: var(--gris);
+  font-size: 12px;
+}
+
+.signal-calcul,
+.signal-bit {
+  font-family: var(--police-code);
+}
+
+.signal-bits {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  margin-bottom: 6px;
+}
+
+.signal-bit {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  color: var(--gris);
+  font-size: 10px;
+}
+
+/* The acknowledge is not one of the eight bits. */
+.signal-bit[data-accuse] {
+  margin-left: 8px;
+}
+
+.signal-bit button {
+  min-width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid var(--bordure-champ);
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--encre);
+  font: 13px var(--police-code);
+  cursor: pointer;
+}
+
+.signal-bit button[aria-pressed='true'] {
+  border-color: var(--accent-texte);
+  background: var(--accent-fond);
+  box-shadow: 0 0 0 2px var(--accent-texte);
+}
+
+.signal-traces {
+  display: flex;
+  margin-bottom: 4px;
+}
+
+/* In front of its line, each name (heights of SignalI2c.jsx). */
+.signal-noms {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  width: 62px;
+  padding-top: 8px;
+  font-size: 11px;
+  line-height: 14px;
+}
+
+.signal-noms span {
+  height: 31px;
+}
+
+.signal-defile {
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+.signal-defile svg {
+  display: block;
+}
+
+.signal-defile text {
+  fill: var(--gris);
+  font: 11px var(--police-code);
+}
+
+.signal-defile .signal-valeur {
+  fill: var(--encre);
+}
+
+.signal-choix {
+  fill: var(--accent-fond);
+  stroke: var(--accent-texte);
+  stroke-width: 1;
+}
+
+.signal-zone {
+  fill: transparent;
+  cursor: pointer;
+}
+
 @container echanges (max-width: 560px) {
   .echanges-corps {
     flex-direction: column;
   }
 
   .echanges-detail {
+    flex: 2;
     border-top: 1px solid var(--bordure);
     border-left: 0;
   }
