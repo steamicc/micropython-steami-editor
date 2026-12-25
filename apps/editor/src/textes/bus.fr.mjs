@@ -1,0 +1,110 @@
+// The strings of the I2C exchanges (src/bus/), in French.
+
+const octets = (n) => `${n} octet${n > 1 ? 's' : ''}`;
+const enumerer = (mots) =>
+  mots.length > 1 ? `${mots.slice(0, -1).join(', ')} et ${mots.at(-1)}` : mots[0];
+// What the register holds, after the sentence that names it.
+const sujet = (texte) => (texte ? ` : ${texte}` : '');
+
+export const TEXTES_BUS = {
+  // Of the dictionary (src/bus/composants.mjs).
+  registres: {
+    identite: 'son numéro d’identité',
+    humidite: 'le réglage de l’humidité',
+    etatMesure: 'son état : mesure en cours ou finie',
+    mesures: 'le réglage des mesures',
+    lanceMesure: 'lance une mesure',
+    donnees: 'les mesures : pression, température, humidité',
+    etalonnage: 'l’étalonnage fait en usine',
+    broches: 'l’état de ses broches, dont les boutons de la croix',
+    directionBroches: 'le sens de ses broches',
+    tiragesBroches: 'les résistances de tirage de ses broches',
+    etatPret: 'son état : mesure prête ou non',
+    distance: 'la distance mesurée',
+    marcheArret: 'le départ et l’arrêt des mesures',
+    etat: 'son état',
+    rotation: 'la rotation',
+    acceleration: 'l’accélération',
+    temperature: 'la température',
+    champ: 'le champ magnétique',
+    tension: 'la tension de la batterie',
+    charge: 'la charge de la batterie',
+    drapeaux: 'les indicateurs de la batterie',
+    version: 'la version de son firmware',
+    configuration: 'la configuration de la carte',
+    erreur: 'son code d’erreur',
+  },
+  pontDaplink: 'pont DAPLink',
+
+  // Who sends to whom, and what, in a few words.
+  carte: 'carte',
+  tousLesAppareils: 'toutes les adresses',
+  acteurs: (de, vers) => `${de} → ${vers}`,
+  entre: (de, autres) => `${de} ↔ ${autres.join(', ')}`,
+  octets,
+  registre: (numero) => `registre ${numero}`,
+  presence: 'présence',
+  reponses: (n) => `${n} réponse${n > 1 ? 's' : ''}`,
+  sansReponse: 'sans réponse',
+  nonAcquitte: 'non acquitté',
+  sansFin: 'sans fin',
+  douteux: 'décodage douteux',
+
+  // A chip that the dictionary names, or only its address.
+  puce: (article, nom, adresse) => `${article}${nom} (${adresse})`,
+  adresse: (adresse) => `l’adresse ${adresse}`,
+  de: (qui) => (qui.startsWith('le ') ? `du ${qui.slice(3)}` : `de ${qui}`),
+  dans: (qui) => (qui.startsWith('l’adresse') ? `à ${qui}` : `dans ${qui}`),
+  au: (qui) => (qui.startsWith('le ') ? `au ${qui.slice(3)}` : `à ${qui}`),
+
+  // The sentences. qui: puce() or adresse(). valeurs: the bytes, or their count.
+  // What the board does, one step after the other.
+  enOrdre: (gestes) => `La carte ${gestes.join(', puis ')}.`,
+  gesteLit(n, qui) {
+    return `lit ${octets(n)} ${this.dans(qui)}`;
+  },
+  gesteEcrit(valeurs, qui) {
+    return `écrit ${valeurs} ${this.dans(qui)}`;
+  },
+  gesteVerifie: (qui) => `vérifie que ${qui} répond`,
+  litRegistre(n, qui, registre, texte) {
+    return texte
+      ? `La carte lit ${octets(n)} ${this.dans(qui)} : ${texte} (registre ${registre}).`
+      : `La carte lit ${octets(n)} dans le registre ${registre} ${this.de(qui)}.`;
+  },
+  litCommande(n, qui, commande, texte) {
+    return texte
+      ? `La carte lit ${octets(n)} ${this.dans(qui)} : ${texte} (commande ${commande}).`
+      : `La carte lit ${octets(n)} en réponse à la commande ${commande} ${this.de(qui)}.`;
+  },
+  ecritPuisLit(valeurs, n, qui) {
+    return `La carte écrit ${valeurs} ${this.dans(qui)}, puis lit ${octets(n)}.`;
+  },
+  ecritRegistre(valeurs, qui, registre, texte) {
+    return texte
+      ? `La carte écrit ${valeurs} ${this.dans(qui)} : ${texte} (registre ${registre}).`
+      : `La carte écrit ${valeurs} dans le registre ${registre} ${this.de(qui)}.`;
+  },
+  designe(qui, registre, texte) {
+    return `La carte désigne le registre ${registre} ${this.de(qui)}${sujet(texte)}.`;
+  },
+  commande(qui, commande, valeurs, texte) {
+    const avec = valeurs ? ` avec ${valeurs}` : '';
+    return `La carte envoie la commande ${commande} ${this.au(qui)}${avec}${sujet(texte)}.`;
+  },
+  personne: (adresse) =>
+    `Personne ne répond à l’adresse ${adresse}. Vérifier l’adresse et le câblage.`,
+  personneSimule: (adresse) =>
+    `Personne ne répond à l’adresse ${adresse} : aucun appareil n’est branché dans le simulateur à cette adresse.`,
+  octetRefuse: (octet, qui) =>
+    `L’octet ${octet}, envoyé ${TEXTES_BUS.au(qui)}, n’a pas été acquitté.`,
+  adresseRefusee: (adresse) =>
+    `L’adresse ${adresse} a été acquittée puis refusée dans le même échange.`,
+  coupe: (quis) => `L’échange avec ${enumerer(quis)} n’a pas de fin dans ce qui a été enregistré.`,
+  balayage: (adresses) => {
+    const qui = adresses.length
+      ? `${enumerer(adresses)} répond${adresses.length > 1 ? 'ent' : ''}`
+      : 'personne ne répond';
+    return `La carte cherche qui est là : ${qui}.`;
+  },
+};
