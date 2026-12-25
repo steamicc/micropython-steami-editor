@@ -54,3 +54,41 @@ test('an active-low interrupt reverses data ready', () => {
   p.ecrire(0x0030, 0x11);
   assert.equal(p.lire(0x0031, 1)[0] & 1, 1, 'not ready: high');
 });
+
+// As set_continuous() of the driver writes it: the calibration of the clock, times the period.
+function reglerPeriode(p, ms) {
+  const [fort, faible] = p.lire(0x00de, 2);
+  const horloge = ((fort << 8) | faible) & 0x3ff;
+  const n = Math.floor((horloge * ms * 43) / 40);
+  p.ecrire(0x006c, n >>> 24, (n >>> 16) & 0xff, (n >>> 8) & 0xff, n & 0xff);
+}
+
+function periodeMesuree(p) {
+  p.ecrire(0x0087, 0x40);
+  let ms = 0;
+  while ((p.lire(0x0031, 1)[0] & 1) === 0 && ms < 2000) {
+    p.attendre(1);
+    ms += 1;
+  }
+  return ms;
+}
+
+test('a calibration of the clock, not zero', () => {
+  const [fort, faible] = puce().lire(0x00de, 2);
+  assert.notEqual(((fort << 8) | faible) & 0x3ff, 0);
+});
+
+test('a measure every inter-measurement period, as the driver writes it', () => {
+  // 38 ms is set_fast(); 20 to 1000 ms are the bounds of set_continuous() in long mode.
+  for (const ms of [15, 20, 38, 55, 105, 505, 1000]) {
+    const p = puce();
+    reglerPeriode(p, ms);
+    assert.equal(periodeMesuree(p), ms);
+  }
+});
+
+test('the default configuration of the driver keeps the period of the simulator', () => {
+  const p = puce();
+  p.ecrire(0x006c, 0x00, 0x00, 0x0f, 0x89);
+  assert.equal(periodeMesuree(p), PERIODE_MS);
+});

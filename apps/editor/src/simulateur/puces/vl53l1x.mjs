@@ -1,6 +1,7 @@
 // The VL53L1X time-of-flight sensor of the board, as the vl53l1x driver of the library uses
-// it: registers of 16-bit addresses, a measure every PERIODE_MS once ranging is on, its
-// result read from RESULT_RANGE_STATUS, then cleared. distance(): millimetres in front of the
+// it: registers of 16-bit addresses, a measure every inter-measurement period (PERIODE_MS
+// with the default configuration of the driver) once ranging is on, its result read from
+// RESULT_RANGE_STATUS, then cleared. distance(): millimetres in front of the
 // board, Infinity when nothing is seen (a status of signal failed, as the real chip gives
 // beyond its range). maintenant(): ms.
 
@@ -11,6 +12,9 @@ const GPIO_HV_MUX_CTRL = 0x0030;
 const GPIO_TIO_HV_STATUS = 0x0031;
 const SYSTEM_INTERRUPT_CLEAR = 0x0086;
 const SYSTEM_START = 0x0087;
+// 32 bits, big-endian: the period, in ticks of the clock that RESULT_OSC_CALIBRATE gives.
+const INTERMEASUREMENT_PERIOD = 0x006c;
+const RESULT_OSC_CALIBRATE = 0x00de;
 const RESULT_RANGE_STATUS = 0x0089;
 // In the block of the result, from RESULT_RANGE_STATUS: the distance, big-endian.
 const DECALAGE_DISTANCE = 13;
@@ -22,6 +26,9 @@ const STATUT_SANS_SIGNAL = 4;
 // Beyond, the real chip sees nothing in a room.
 export const PORTEE_MM = 4000;
 export const PERIODE_MS = 50;
+// Not a value of a real chip: the one for which the period of the default configuration of
+// the driver, 0x0f89, is PERIODE_MS.
+const HORLOGE = 74;
 // The end of the cursor of the panel: nothing in front of the board.
 export const DISTANCE_MAX = 2000;
 
@@ -31,6 +38,7 @@ export function creerVl53l1x({ distance, maintenant }) {
   registres[MODEL_ID + 1] = 0xcc;
   registres[OSC_CALIBRATE_VAL + 1] = 0x01;
   registres[GPIO_HV_MUX_CTRL] = 0x01;
+  registres[RESULT_OSC_CALIBRATE + 1] = HORLOGE;
   let pointeur = 0;
   let enService = true;
   // When ranging started, or since the last measure read.
@@ -44,7 +52,12 @@ export function creerVl53l1x({ distance, maintenant }) {
     registres[RESULT_RANGE_STATUS + DECALAGE_DISTANCE] = valeur >> 8;
     registres[RESULT_RANGE_STATUS + DECALAGE_DISTANCE + 1] = valeur & 0xff;
   };
-  const pret = () => enService && depuis !== null && maintenant() - depuis >= PERIODE_MS;
+  // The inverse of set_continuous(): ticks = floor(HORLOGE * ms * 43 / 40).
+  const periode = () => {
+    const tics = new DataView(registres.buffer).getUint32(INTERMEASUREMENT_PERIOD);
+    return Math.round((tics * 40) / (HORLOGE * 43)) || PERIODE_MS;
+  };
+  const pret = () => enService && depuis !== null && maintenant() - depuis >= periode();
 
   const ecrireRegistre = (registre, valeur) => {
     if (registre === SOFT_RESET) {
@@ -61,7 +74,9 @@ export function creerVl53l1x({ distance, maintenant }) {
     } else if (
       registre === GPIO_TIO_HV_STATUS ||
       registre === MODEL_ID ||
-      registre === MODEL_ID + 1
+      registre === MODEL_ID + 1 ||
+      registre === RESULT_OSC_CALIBRATE ||
+      registre === RESULT_OSC_CALIBRATE + 1
     ) {
       return;
     }
