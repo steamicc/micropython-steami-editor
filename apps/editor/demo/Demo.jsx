@@ -62,7 +62,8 @@ function Message({ etat, consigne, attendReponse, part }) {
   );
 }
 
-// The board, dimmed while nothing runs: some programs show nothing before a button is pressed.
+// The board, dimmed until the program runs and once it is stopped: some programs show nothing before
+// a button is pressed. A program that came to its end leaves its result in full light.
 function Carte({ simulateur }) {
   // A click on a button of the board would give it the keyboard: Space would press it again,
   // instead of MENU. The board keeps the keyboard; Tab still goes to each button.
