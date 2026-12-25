@@ -2995,6 +2995,10 @@ h2.section-titre {
     flex-direction: column;
   }
 
+  .echanges-liste {
+    min-height: var(--rangee);
+  }
+
   .echanges-detail {
     flex: 2;
     border-top: 1px solid var(--bordure);
@@ -3926,10 +3930,33 @@ h2.section-titre {
 
 /* What the observed line put in its variables (analyseur/Valeurs.jsx). */
 .valeurs {
-  flex: none;
+  flex: 0 100 auto;
+  /* One whole line. */
+  min-height: 1.65rem;
+  overflow-y: auto;
   padding: 4px 12px;
   border-bottom: 1px solid var(--bordure);
   font-size: 13px;
+}
+
+.valeurs:focus-visible {
+  outline-offset: -2px;
+}
+
+/* On a low panel, the values scroll first, then what is said of the list: one of its lines
+   stays. */
+.valeurs ~ .echanges {
+  flex: 1 1 calc(var(--rangee) + 3.4rem);
+  min-height: calc(var(--rangee) + 1.3rem);
+}
+
+.valeurs ~ .echanges > [role='status'] {
+  min-height: 1.3rem;
+  overflow-y: auto;
+}
+
+.valeurs ~ .echanges > .echanges-corps {
+  min-height: var(--rangee);
 }
 
 .valeurs p {

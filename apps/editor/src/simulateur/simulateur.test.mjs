@@ -1511,7 +1511,8 @@ test('the exchanges: those of a stopped program still arrive, a new run empties 
 
 test('a line to observe: main.py leaves marked, the project of the page does not', () => {
   const b = banc({ marquage });
-  const observer = { ligne: 2, sortie: true, suite: false, noms: [], lecture: CODE_VALEURS };
+  const attendu = { ligne: 2, sortie: true, suite: false, noms: [], affecte: false };
+  const observer = { ...attendu, lecture: CODE_VALEURS };
   b.simulateur.executer(projet('a()\nb()\n'), { observer: 2 });
   b.worker.envoyer('pret');
   const envoye = () => b.worker.recus.at(-1);
@@ -1551,7 +1552,12 @@ test('a line to observe: every file of the project tells whether code runs after
 test('a line that cannot be marked: the program leaves as it is', () => {
   const b = banc({ marquage });
   b.simulateur.executer(projet('if a\n'), { observer: 1 });
-  assert.deepEqual(b.simulateur.echanges.observe, { ligne: 1, refusee: true, noms: [] });
+  assert.deepEqual(b.simulateur.echanges.observe, {
+    ligne: 1,
+    refusee: true,
+    noms: [],
+    affecte: false,
+  });
   b.worker.envoyer('pret');
   assert.equal(b.worker.recus.at(-1).fichiers[0].contenu, 'if a\n');
   assert.equal(b.worker.recus.at(-1).observer, undefined);
@@ -1560,7 +1566,12 @@ test('a line that cannot be marked: the program leaves as it is', () => {
 test('the page marks the exchanges that a later batch says are of the line', () => {
   const b = banc({ marquage });
   b.simulateur.executer(projet('a = 1\nb()\n'), { observer: 2 });
-  assert.deepEqual(b.simulateur.echanges.observe, { ligne: 2, refusee: false, noms: [] });
+  assert.deepEqual(b.simulateur.echanges.observe, {
+    ligne: 2,
+    refusee: false,
+    noms: [],
+    affecte: false,
+  });
   const { worker } = b;
   worker.envoyer('pret');
   const pendant = { ligne: 2, passage: 1 };
@@ -1600,6 +1611,7 @@ test('the value of the observed line: the last one, with the names that the line
   const b = banc({ marquage });
   b.simulateur.executer(projet('a, b = 1, 2\n'), { observer: 1 });
   assert.deepEqual(b.simulateur.echanges.observe.noms, ['a', 'b']);
+  assert.equal(b.simulateur.echanges.observe.affecte, true);
   assert.equal(b.simulateur.echanges.valeur, null);
   const { worker } = b;
   worker.envoyer('pret');

@@ -15,10 +15,9 @@ const VUES = [
 
 // The Analyseur logique tab, two views: the I2C exchanges of the program, and the free settings
 // (libre: the analyser of the pins). vue ('echanges' or 'libre') is kept by the caller, which
-// outlives the tab. echanges: { liste, oublies, valeur,
-// observe?, sansFin? } of the simulator; marche:
-// its program, 'avant', 'encours' or 'fini'; observation: that of the board (observation.mjs),
-// or null; barre: the properties of BarreObservation.
+// outlives the tab. echanges: { liste, oublies, valeur, observe?, sansFin? } of the simulator;
+// marche: its program, 'avant', 'encours' or 'fini'; observation: that of the board
+// (observation.mjs), or null; barre: the properties of BarreObservation.
 export function OngletAnalyseur(proprietes) {
   const { cible, vue, onVue, echanges, marche, observation, barre, libre } = proprietes;
   const outils = useContext(OutilsOnglet);
@@ -47,6 +46,7 @@ export function OngletAnalyseur(proprietes) {
             <Valeurs
               ligne={observee.ligne}
               noms={observee.noms}
+              affecte={observee.affecte}
               affichee={echanges.valeur}
               derniere={null}
             />

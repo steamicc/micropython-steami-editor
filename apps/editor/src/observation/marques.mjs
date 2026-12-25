@@ -48,6 +48,7 @@ function analyser(source) {
     return bas + 1;
   };
   const instructions = [];
+  const liaisons = []; // the positions that set a simple name
   let erreur = false;
   pythonLanguage.parser.parse(source).iterate({
     enter(n) {
@@ -57,6 +58,7 @@ function analyser(source) {
         const [debut, fin] = [ligneDe(from), ligneDe(to - 1)];
         instructions.push({ name, from, to, debut, fin, noeud: n.node });
       }
+      if (lie(n.node, source)) liaisons.push({ from, ligne: ligneDe(from) });
     },
   });
   // Any del of the source may run before an end mark, through a function (global, nonlocal).
@@ -65,7 +67,7 @@ function analyser(source) {
     if (name !== 'DeleteStatement') continue;
     for (const n of enfants(noeud)) for (const nom of nomsDe(n, source)) supprimes.add(nom);
   }
-  derniere = { source, instructions, supprimes, erreur };
+  derniere = { source, instructions, liaisons, supprimes, erreur };
   return derniere;
 }
 
@@ -93,20 +95,37 @@ function* nomsDe(noeud, source) {
   else if (GROUPES.has(noeud.name)) for (const n of enfants(noeud)) yield* nomsDe(n, source);
 }
 
+// The targets of an assignment or of an update; without « = » (v: int), nothing is assigned.
+function cibles(noeud) {
+  const fils = [...enfants(noeud)];
+  if (noeud.name === 'UpdateStatement') return fils.slice(0, 1);
+  if (noeud.name !== 'AssignStatement') return [];
+  return fils.slice(0, fils.findLastIndex((n) => n.name === 'AssignOp') + 1);
+}
+
+// Whether this node sets a simple name, whether the end mark reads it or not.
+function lie(noeud, source) {
+  const { name } = noeud;
+  if (name === 'NamedExpression' || name === 'ImportStatement') return true;
+  let sur = cibles(noeud);
+  if (name === 'ForStatement') {
+    const fils = [...enfants(noeud)];
+    sur = fils.slice(
+      0,
+      fils.findIndex((n) => n.name === 'in'),
+    );
+  } else if (name === 'WithStatement') {
+    sur = [...enfants(noeud)].filter((n) => n.prevSibling?.name === 'as');
+  }
+  return sur.some((n) => !nomsDe(n, source).next().done);
+}
+
 // The names that these statements set, in the order they are written, but for those that a
 // del names.
 function nomsDesInstructions(sur, { source, supprimes }) {
   const noms = new Set();
-  for (const { name, noeud } of sur) {
-    const fils = [...enfants(noeud)];
-    // Without « = » (v: int), nothing is assigned.
-    let cibles = [];
-    if (name === 'AssignStatement') {
-      cibles = fils.slice(0, fils.findLastIndex((n) => n.name === 'AssignOp') + 1);
-    } else if (name === 'UpdateStatement') {
-      cibles = fils.slice(0, 1);
-    }
-    for (const n of cibles) for (const nom of nomsDe(n, source)) noms.add(nom);
+  for (const { noeud } of sur) {
+    for (const n of cibles(noeud)) for (const nom of nomsDe(n, source)) noms.add(nom);
   }
   return [...noms].filter((nom) => !supprimes.has(nom)).slice(0, VALEURS_MAX);
 }
@@ -117,6 +136,14 @@ export function nomsAffectes(source, ligne) {
   return nomsDesInstructions(
     analyse.instructions.filter((i) => i.debut === ligne),
     analyse,
+  );
+}
+
+// Whether the line sets a simple name: in one of its statements, or in what starts on it.
+function affecteUnNom({ instructions, liaisons }, ligne) {
+  const sur = instructions.filter((i) => i.debut === ligne);
+  return liaisons.some(
+    (l) => l.ligne === ligne || sur.some((i) => l.from >= i.from && l.from < i.to),
   );
 }
 
@@ -147,8 +174,9 @@ export function marquer(source, lignes) {
 
 // The source of main.py marked for this line, for the simulator: { source, ligne: that observed,
 // sortie: whether the line has a mark at its end, suite: suiteApresErreur() of the project,
-// noms: the variables that mark is given, lecture: the Python that writes their values }. null
-// when no line can be marked.
+// noms: the variables that mark is given, affecte: whether the line sets a simple name, even
+// one that the mark is not given, lecture: the Python that writes their values }. null when no
+// line can be marked.
 export function marquage(source, ligne, fichiers = [{ nom: 'main.py', contenu: source }]) {
   const observable = ligneObservable(source, ligne);
   if (!observable.ligne) return null;
@@ -162,6 +190,7 @@ export function marquage(source, ligne, fichiers = [{ nom: 'main.py', contenu: s
     sortie,
     suite: suiteApresErreur(fichiers),
     noms: sortie ? nomsAffectes(source, observee) : [],
+    affecte: affecteUnNom(analyser(source), observee),
     lecture: CODE_VALEURS,
   };
 }

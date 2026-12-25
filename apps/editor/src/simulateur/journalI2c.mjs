@@ -32,7 +32,8 @@ export function marquerPlages(liste, avant, plages) {
 // sending, the last taille of them; oublies: how many before those are lost; plages: see
 // marquerPlages(); sansFin: sent when it changes, true once an end of the observed line was
 // missed, or while a line without an end mark runs; valeur: the last { ligne, passage, textes } of
-// the variables of that line since the last sending. horloge() gives milliseconds. periode:
+// the variables of that line since the last sending, which leaves at once when nothing was sent
+// for a period: the program may then compute for long. horloge() gives milliseconds. periode:
 // between two sendings while the program goes on.
 export function creerJournalI2c({ envoyer, horloge, taille = ECHANGES_GARDES, periode = 100 }) {
   let finis = [];
@@ -50,6 +51,7 @@ export function creerJournalI2c({ envoyer, horloge, taille = ECHANGES_GARDES, pe
   let dite = false; // the sansFin that the page has
   let plages = [];
   let derniereValeur = null; // not sent yet
+  let dernierEnvoi = -Infinity;
 
   function nouveau(bus) {
     const aTemps = horloge() <= terme;
@@ -85,6 +87,7 @@ export function creerJournalI2c({ envoyer, horloge, taille = ECHANGES_GARDES, pe
     finis = [];
     oublies = 0;
     plages = [];
+    dernierEnvoi = horloge();
     envoyer(lot);
   }
 
@@ -165,7 +168,8 @@ export function creerJournalI2c({ envoyer, horloge, taille = ECHANGES_GARDES, pe
     valeur(recue) {
       if (!enAttente()) debut = horloge();
       derniereValeur = recue;
-      relancer();
+      if (horloge() - dernierEnvoi >= periode) expedier();
+      else relancer();
     },
     relancer,
     // The program is about to wait: sends what is due. Gives in how many ms the rest will be,

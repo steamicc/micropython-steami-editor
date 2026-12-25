@@ -516,3 +516,37 @@ f()
   // Nothing to write them with.
   assert.deepEqual(valeurs(lots), []);
 });
+
+test('a value reaches the page before a long computation ends', async () => {
+  const ordre = [];
+  const source = `v = 7
+for i in range(300000):
+    pass
+print('end')
+`;
+  const principal = { nom: 'main.py', contenu: source };
+  const { source: contenu, ...observer } = marquage(source, 1);
+  const { fin, texte } = await lancer([{ ...principal, contenu }], {
+    observer,
+    courrier: {
+      sortie: (recu) => ordre.push(recu),
+      echanges: (lot) => lot.valeur && ordre.push(lot.valeur),
+    },
+  });
+  assert.equal(fin, 'normale', texte);
+  assert.deepEqual(ordre[0], { ligne: 1, passage: 1, textes: ['7'] });
+});
+
+test('a value whose passage is not known is not sent', async () => {
+  const { fin, texte, lots } = await observerLigne(
+    `import micropython
+def f():
+    micropython.heap_lock()
+    v = micropython.heap_unlock()
+f()
+`,
+    4,
+  );
+  assert.equal(fin, 'normale', texte);
+  assert.deepEqual(valeurs(lots), []);
+});

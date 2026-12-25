@@ -446,6 +446,57 @@ test('in the simulator: an observed line that sets no variable says so', async (
   await expect(valeurs(page)).toHaveText(T.sansVariable(1));
 });
 
+test('in the simulator: a variable that is not read is not said absent', async ({ page }) => {
+  await ouvrir(page, {
+    cible: 'simulateur',
+    programme: 'def f():\n    v = 1; return v\nf()\nprint((y := 3))\n',
+  });
+  for (const ligne of [2, 4]) {
+    await curseur(page, ligne);
+    await observer(page, ligne).click();
+    await onglet(page, TEXTES.ongletAnalyseur).click();
+    await expect(valeurs(page)).toHaveText(T.valeurNonLue(ligne));
+  }
+});
+
+// A whole line of the list is on the screen: inside the list, itself inside the window.
+const uneLigneEntiere = (page) =>
+  liste(page).evaluate((ul) => {
+    const l = ul.getBoundingClientRect();
+    return [...ul.children].some((li) => {
+      const r = li.getBoundingClientRect();
+      return r.top >= l.top - 1 && r.bottom <= Math.min(l.bottom, window.innerHeight) + 1;
+    });
+  });
+
+for (const [cas, programme, deborde] of [
+  ['a short value', 'from steami import Temperature\nt = Temperature()\nt.read()\nv = 1\n', false],
+  [
+    'four long values',
+    "from steami import Temperature\nt = Temperature()\nt.read()\na = b = c = d = 'x' * 60\n",
+    true,
+  ],
+]) {
+  test(`in the simulator, on a narrow screen: a line of the list stays with ${cas}`, async ({
+    page,
+  }) => {
+    await ouvrir(page, { cible: 'simulateur', programme });
+    await page.setViewportSize({ width: 390, height: 800 });
+    await curseur(page, 4);
+    await observer(page, 4).click();
+    await onglet(page, TEXTES.ongletAnalyseur).click();
+    await expect(valeurs(page)).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByText('Simulation terminée.')).toBeVisible();
+    await expect.poll(() => uneLigneEntiere(page)).toBe(true);
+    // A tab stop only to scroll.
+    if (!deborde) return expect(valeurs(page)).not.toHaveAttribute('tabindex');
+    await expect(valeurs(page)).toHaveAttribute('tabindex', '0');
+    await valeurs(page).focus();
+    await page.keyboard.press('End');
+    await expect.poll(() => valeurs(page).evaluate((e) => e.scrollTop)).toBeGreaterThan(0);
+  });
+}
+
 test('in the simulator: long values are shown as text, and hold in a narrow screen', async ({
   page,
 }) => {

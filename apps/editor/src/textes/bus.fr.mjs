@@ -121,6 +121,8 @@ export const TEXTES_BUS = {
   derniereValeur: (passage) => `Dernière valeur (${rang(passage)} passage) :`,
   sansVariable: (ligne) =>
     `La ligne ${ligne} ne range rien dans une variable simple : aucune valeur à montrer.`,
+  valeurNonLue: (ligne) => `La valeur rangée par la ligne ${ligne} ne peut pas être montrée.`,
+  valeurs: 'Valeurs de la ligne observée',
   finNonVue:
     'La fin de la ligne n’a pas été vue : des échanges des lignes suivantes peuvent s’y trouver.',
   memoireApres:

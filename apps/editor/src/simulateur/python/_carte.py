@@ -323,9 +323,11 @@ def _marque(n, a=_ABSENT, b=_ABSENT, c=_ABSENT, d=_ABSENT):
             return
         # The line is over before its values are read.
         _pendant(0, 0)
-        if a is not _ABSENT:
+        # Without a passage (the entry had no memory), the value is not sent.
+        passage = _passages.get(-n)
+        if passage and a is not _ABSENT:
             textes = [_texte(v) for v in (a, b, c, d) if v is not _ABSENT]
-            _valeur(-n, _passages.get(-n, 0), *textes)
+            _valeur(-n, passage, *textes)
     except Exception:
         pass
 

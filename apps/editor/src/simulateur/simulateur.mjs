@@ -583,13 +583,15 @@ export function creerSimulateur({
     oublierSortie();
     journal.vider();
     courbes.vider();
-    // observe: the line asked for, whether it could not be marked, and the variables it sets.
+    // observe: the line asked for, whether it could not be marked, the variables that are read at
+    // its end, and whether it sets any.
     const source = projet.find((f) => f.nom === FICHIER_PRINCIPAL)?.contenu ?? '';
     const marquee = observer === null ? null : marquage(source, observer);
     const observe = observer !== null && {
       ligne: observer,
       refusee: !marquee,
       noms: marquee?.noms ?? [],
+      affecte: marquee?.affecte ?? false,
     };
     if (observe || echanges !== SANS_ECHANGES) {
       changerEchanges(observe ? { ...SANS_ECHANGES, observe } : SANS_ECHANGES);
