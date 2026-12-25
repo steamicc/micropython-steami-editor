@@ -1515,12 +1515,12 @@ test('a line to observe: main.py leaves marked, the project of the page does not
   const envoye = () => b.worker.recus.at(-1);
   assert.equal(envoye().fichiers[0].contenu, 'a()\n_steami_pt(2); b(); _steami_pt(-2)\n');
   assert.equal(envoye().fichiers[1].contenu, 'x = 1');
-  assert.deepEqual(envoye().observer, { ligne: 2, sortie: true, suite: false });
+  assert.deepEqual(envoye().observer, { ligne: 2, suite: false });
 
   // Ctrl-D runs it again; what is typed afterwards takes the files as they are.
   b.simulateur.redemarrer();
   b.worker.envoyer('pret');
-  assert.deepEqual(envoye().observer, { ligne: 2, sortie: true, suite: false });
+  assert.deepEqual(envoye().observer, { ligne: 2, suite: false });
   const moteur = b.worker;
   moteur.envoyer('fin', { raison: 'normale' });
   b.worker.envoyer('pret');
@@ -1535,6 +1535,15 @@ test('a line to observe: main.py leaves marked, the project of the page does not
     fichiers: projet('a()\nb()\n').fichiers,
     jacdac: [],
   });
+});
+
+test('a line to observe: every file of the project tells whether code runs after an error', () => {
+  const b = banc({ marquage });
+  const { id, fichiers } = projet('a()\n');
+  const outils = { nom: 'outils.py', contenu: 'from machine import Timer\n' };
+  b.simulateur.executer({ id, fichiers: [...fichiers, outils] }, { observer: 1 });
+  b.worker.envoyer('pret');
+  assert.equal(b.worker.recus.at(-1).observer.suite, true);
 });
 
 test('a line that cannot be marked: the program leaves as it is', () => {
@@ -1567,4 +1576,20 @@ test('the page marks the exchanges that a later batch says are of the line', () 
     [null, pendant, pendant],
   );
   assert.equal(sansFin, true);
+});
+
+test('the lines told by a later batch keep their numbers when exchanges are forgotten', () => {
+  const b = banc();
+  const worker = b.demarrer();
+  const pendant = { ligne: 2, passage: 1 };
+  const marques = () =>
+    b.simulateur.echanges.liste.filter((e) => e.pendant).map(({ numero }) => numero);
+  worker.envoyer('echanges', lot(500, 0, 1));
+  // 501 to 503 are forgotten by the engine; the range starts before and ends after them.
+  worker.envoyer('echanges', { ...lot(2, 3, 504), plages: [{ de: 498, a: 504, pendant }] });
+  assert.equal(b.simulateur.echanges.oublies, 5);
+  assert.deepEqual(marques(), [499, 500, 504]);
+  // Counted from the first one of all, not from the first one kept.
+  worker.envoyer('echanges', { liste: [], oublies: 0, plages: [{ de: 504, a: 505, pendant }] });
+  assert.deepEqual(marques(), [499, 500, 504, 505]);
 });

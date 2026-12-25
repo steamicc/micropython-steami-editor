@@ -4,7 +4,7 @@
 import { GARDE } from '../carte/garde.mjs';
 import { nettoyer } from '../carte/texteTape.mjs';
 import { TEXTES_SIMULATEUR as TEXTES } from '../textes/simulateur.fr.mjs';
-import { marquerPlages } from './journalI2c.mjs';
+import { ECHANGES_GARDES, marquerPlages } from './journalI2c.mjs';
 import { creerAnalyseur } from './analyseur.mjs';
 import { creerCommandes } from './commandes.mjs';
 import { relayer, relayerModules } from './courrier.mjs';
@@ -35,8 +35,6 @@ const DELAI_MODULES_MS = 3000;
 
 const AUCUN = Object.freeze([]);
 
-// The I2C exchanges that the page keeps, the last ones.
-const ECHANGES_GARDES = 500;
 const SANS_ECHANGES = Object.freeze({ liste: AUCUN, oublies: 0 });
 
 const ENTETE_TRACE = 'Traceback (most recent call last):';
@@ -402,7 +400,9 @@ export function creerSimulateur({
   function aExecuter() {
     const principal = projet.find((f) => f.nom === FICHIER_PRINCIPAL);
     const marquee =
-      ligneObservee === null || !principal ? null : marquage(principal.contenu, ligneObservee);
+      ligneObservee === null || !principal
+        ? null
+        : marquage(principal.contenu, ligneObservee, projet);
     if (!marquee) return { fichiers: projet };
     const { source: contenu, ...observer } = marquee;
     return {

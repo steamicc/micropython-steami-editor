@@ -562,12 +562,13 @@ const trace = (ligne, type = 'OSError: [Errno 19] ENODEV') =>
   `Traceback (most recent call last):\r\n  File "<stdin>", line ${ligne}, in <module>\r\n${type}\r\n`;
 
 test('an uncaught error on the observed line: nothing ran after it', async () => {
-  const sansFin = async ({ erreur, passages = 1, source, ligne = 6, arret } = {}) => {
+  const sansFin = async ({ erreur, passages = 1, source, ligne = 6, arret, autre } = {}) => {
     const b = preparer({
       programme: { erreur, ...(arret && { arret }) },
       apres: capture(1, { s: 1, ligne }) + fin(passages),
     });
-    const projet = source ? { ...PROJET, fichiers: [{ nom: 'main.py', contenu: source }] } : PROJET;
+    const depart = source ? { ...PROJET, fichiers: [{ nom: 'main.py', contenu: source }] } : PROJET;
+    const projet = autre ? { ...depart, fichiers: [...depart.fichiers, autre] } : depart;
     b.dependances.delais.programme = 0;
     await b.essayer(projet, ligne);
     assert.ok(b.observation.etat.capture);
@@ -585,5 +586,17 @@ test('an uncaught error on the observed line: nothing ran after it', async () =>
     'with a() as b:\n    c()\n',
   ]) {
     assert.equal(await sansFin({ erreur: trace(2), source, ligne: 2 }), true, source);
+  }
+  for (const contenu of [
+    'try:\n    a()\nfinally:\n    b()\n',
+    'import asyncio\n',
+    'from machine import Timer\n',
+    'broche.irq(handler=f)\n',
+    'micropython.schedule(f, 0)\n',
+    'bouton.callback(f)\n',
+    'import _thread\n',
+  ]) {
+    const autre = { nom: 'outils.py', contenu };
+    assert.equal(await sansFin({ erreur: trace(6), autre }), true, contenu);
   }
 });

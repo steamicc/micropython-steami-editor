@@ -9,6 +9,10 @@ const accusesLus = (n) => [true, ...Array.from({ length: n }, (_, i) => i < n - 
 // most as long. When the end does come, all of them are, told by their numbers to the page.
 const DUREE_SANS_FIN = 50; // ms
 
+// How many exchanges are kept, by a sending as by the page (simulateur.mjs): their numbers
+// (marquerPlages()) are right only if both keep as many.
+export const ECHANGES_GARDES = 500;
+
 // A program that never stops an exchange (writeto(..., False) in a loop) would make it grow
 // without limit: beyond this many parts, it is cut and goes on in another one.
 const PARTIES_MAX = 16;
@@ -28,7 +32,7 @@ export function marquerPlages(liste, avant, plages) {
 // sending, the last taille of them; oublies: how many before those are lost; plages: see
 // marquerPlages(); sansFin: true, sent once an end of the observed line was missed. horloge()
 // gives milliseconds. periode: between two sendings while the program goes on.
-export function creerJournalI2c({ envoyer, horloge, taille = 500, periode = 100 }) {
+export function creerJournalI2c({ envoyer, horloge, taille = ECHANGES_GARDES, periode = 100 }) {
   let finis = [];
   let oublies = 0;
   let debut = 0; // when the first of finis was finished
@@ -123,11 +127,11 @@ export function creerJournalI2c({ envoyer, horloge, taille = 500, periode = 100 
       finir({ ...nouveau(bus), balayage: adresses });
     },
     // The entry of the observed line: { ligne, passage } of the exchanges that start from now
-    // on, for a limited time. avecFin: the line has a mark at its end. null: what ran is over.
-    pendant(ou, avecFin = true) {
-      // The line before was left without its end.
+    // on, for a limited time. null: what ran is over.
+    pendant(ou) {
+      // The line before was left without its end. Not said earlier, even of a line without an
+      // end mark: an uncaught error may still end it (python/_carte.py).
       if (marque) jamaisVue = true;
-      if (ou && !avecFin) jamaisVue = true;
       marque = ou;
       terme = horloge() + DUREE_SANS_FIN;
       entree = total;

@@ -123,7 +123,7 @@ export function creerObservation({ surChangement = () => {} } = {}) {
     courante = {
       ligne: observable.ligne ?? null,
       steami: importeSteami(projet.fichiers),
-      suite: suiteApresErreur(source),
+      suite: suiteApresErreur(projet.fichiers),
       // Whether the header of a capture of the line was received.
       entete: false,
     };

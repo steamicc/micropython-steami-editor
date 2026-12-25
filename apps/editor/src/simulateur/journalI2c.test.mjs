@@ -255,14 +255,6 @@ test('a line whose end is not seen: at its next entry, or when all is over', () 
   assert.deepEqual(envois.at(-1), { liste: [], oublies: 0, sansFin: true });
 });
 
-test('a line that has no mark at its end says so at once', () => {
-  const { journal, envois } = banc();
-  journal.pendant(LIGNE, false);
-  lit(journal, 1);
-  journal.vider();
-  assert.equal(envois[0].sansFin, true);
-});
-
 test('a line that runs for long: nothing says that its end was not seen', () => {
   const { journal, envois, horloge } = banc();
   journal.pendant(LIGNE);

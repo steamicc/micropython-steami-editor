@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { NOM_MARQUE, ligneObservable, marquer, nomPris, marquage } from './marques.mjs';
+import {
+  NOM_MARQUE,
+  ligneObservable,
+  marquer,
+  nomPris,
+  marquage,
+  suiteApresErreur,
+} from './marques.mjs';
 
 const ligne = (source, n) => marquer(source, [n]).split('\n')[n - 1];
 
@@ -89,11 +96,34 @@ test('marquage: the marked source, its line, and whether the line has an end', (
   assert.deepEqual(marquage('a = 1\nwhile True:\n    b()\n', 2), {
     source: 'a = 1\nwhile True:\n    _steami_pt(3); b(); _steami_pt(-3)\n',
     ligne: 3,
-    sortie: true,
     suite: false,
   });
   assert.equal(marquage('with a() as b:\n    c()\n', 2).suite, true);
-  assert.equal(marquage('def f():\n    return 1\n', 2).sortie, false);
+  const autre = [{ nom: 'outils.py', contenu: 'try:\n    a()\nfinally:\n    b()\n' }];
+  assert.equal(marquage('a()\n', 1, autre).suite, true, 'another file of the project');
   assert.equal(marquage('if x\n', 1), null);
   assert.equal(marquage('', 1), null);
+});
+
+test('code may run after an error: a word of any .py file of the project says it', () => {
+  const projet = (contenu, nom = 'outils.py') => [
+    { nom: 'main.py', contenu: 'a()\n' },
+    { nom, contenu },
+  ];
+  for (const contenu of [
+    'try:\n    a()\nexcept OSError:\n    raise\n',
+    'try: a()\nfinally: b()\n',
+    'with a() as b:\n    c()\n',
+    'import asyncio\n',
+    'import uasyncio\n',
+    'from machine import Timer\n',
+    'broche.irq(handler=f)\n',
+    'micropython.schedule(f, 0)\n',
+    'bouton.callback(f)\n',
+    'import _thread\n',
+  ]) {
+    assert.equal(suiteApresErreur(projet(contenu)), true, contenu);
+  }
+  assert.equal(suiteApresErreur(projet('timers = 1\nwithout = 2\n')), false);
+  assert.equal(suiteApresErreur(projet('finally', 'notes.txt')), false, 'not a .py file');
 });

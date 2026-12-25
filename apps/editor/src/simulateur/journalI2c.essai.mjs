@@ -181,9 +181,10 @@ bus.readfrom_mem(0x20, 0x09, 1)
 });
 
 // The line observed, as the page sends it: main.py marked (simulateur.mjs).
-const observerLigne = (source, ligne) => {
-  const { source: marquee, ...pourLeMoteur } = marquage(source, ligne);
-  return observer(marquee, { observer: pourLeMoteur });
+const observerLigne = (source, ligne, autres = []) => {
+  const principal = { nom: 'main.py', contenu: source };
+  const { source: contenu, ...pourLeMoteur } = marquage(source, ligne, [principal, ...autres]);
+  return observer([{ ...principal, contenu }, ...autres], { observer: pourLeMoteur });
 };
 const passages = (echanges) =>
   echanges.map(({ parties, pendant }) => [parties[0].adresse, pendant ?? null]);
@@ -340,4 +341,53 @@ finally:
   );
   assert.equal(fin, 'erreur');
   assert.ok(sansFin(lots));
+});
+
+test('asyncio.gather: another task runs before the error comes up, cautious', async () => {
+  const { fin, texte, lots } = await observerLigne(
+    `import asyncio; from steami import Steami; bus = Steami.i2c()
+async def casse():
+    bus.readfrom_mem(0x77, 0xD0, 1)
+async def autre():
+    bus.readfrom_mem(0x20, 0x09, 1)
+async def principal():
+    await asyncio.gather(casse(), autre())
+asyncio.run(principal())
+`,
+    8,
+  );
+  assert.equal(fin, 'erreur', texte);
+  assert.ok(sansFin(lots));
+});
+
+test('a finally in another file of the project: cautious', async () => {
+  const outils = `def faire(bus):
+    try:
+        bus.readfrom_mem(0x77, 0xD0, 1)
+    finally:
+        bus.readfrom_mem(0x20, 0x09, 1)
+`;
+  const { fin, texte, lots } = await observerLigne(
+    `from steami import Steami; import outils
+outils.faire(Steami.i2c())
+`,
+    2,
+    [{ nom: 'outils.py', contenu: outils }],
+  );
+  assert.equal(fin, 'erreur', texte);
+  assert.ok(sansFin(lots));
+});
+
+test('a line left by return: an uncaught error on it misses no end, a normal return does', async () => {
+  const programme = (adresse) => `from steami import Steami; bus = Steami.i2c()
+def lire():
+    return bus.readfrom_mem(${adresse}, 0xD0, 1)
+lire()
+`;
+  const echec = await observerLigne(programme('0x77'), 3);
+  assert.equal(echec.fin, 'erreur', echec.texte);
+  assert.ok(!sansFin(echec.lots));
+  const normal = await observerLigne(programme('0x76'), 3);
+  assert.equal(normal.fin, 'normale', normal.texte);
+  assert.ok(sansFin(normal.lots));
 });

@@ -210,7 +210,7 @@ export async function creerMoteur({ memoire, stockage, charger, courrier }) {
     },
     // The marks of the observed line, from python/_carte.py. ligne 0: its end.
     pendant(ligne, passage) {
-      if (ligne) journal.pendant({ ligne, passage }, observee.sortie);
+      if (ligne) journal.pendant({ ligne, passage });
       else journal.sortir();
     },
     i2c_ecrire(bus, adresse, ou, n, stop) {
@@ -392,7 +392,7 @@ export async function creerMoteur({ memoire, stockage, charger, courrier }) {
   return {
     // fichiers: those of a project, [{ nom, contenu }]; jacdac: the modules to plug, that
     // the page read in them (modulesJacdac.mjs); externes: its own ones, etat() of
-    // modulesExternes.mjs; observer: { ligne, sortie, suite } of the line that main.py has marks around
+    // modulesExternes.mjs; observer: { ligne, suite } of the line that main.py has marks around
     // (marquage() of observation/marques.mjs). Runs main.py to its end, then gives { fin:
     // 'normale' | 'erreur',
     // perdu }; the error is in the output. perdu: the engine takes no line after it (it broke,
