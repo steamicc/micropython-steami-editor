@@ -134,7 +134,8 @@ npm run build -w apps/editor    # production build in apps/editor/dist
   `.github/scripts/publier-release-editeur.sh` publishes it. If GitHub refuses that too, run the
   failed job again once it answers: it publishes the draft, then deploys.
 
-- **Extensions of the simulator**: the devices of « Appareils voisins » come from a pinned release of
+- **Extensions of the simulator**: the devices of « Appareils voisins » and those of « Modules Jacdac »
+  that are not in kit A come from a pinned release of
   [`steami-simulator-extensions`](https://github.com/steamicc/steami-simulator-extensions), named in
   `apps/editor/epinglage/extensions.json` (version and sha256). `apps/editor/scripts/extensions.mjs`
   puts them in `apps/editor/public/extensions/` at each dev or build run, and fails when they were

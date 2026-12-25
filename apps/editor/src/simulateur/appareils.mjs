@@ -1,7 +1,8 @@
-// The devices that the pupil adds to the neighbourhood of the board: each is led by the code of
-// an extension, in a closed room, which asks for its connections to the board, the radio for one
-// (extensions/appareil.mjs). Nothing here knows what a device does. These modules are loaded with
-// the first device: they are not in the page before.
+// The devices around the board, that the pupil adds or that come alone for a program that names
+// their module (extensions/duSite.mjs): each is led by the code of an extension, in a closed room,
+// which asks for its connections to the board, the radio for one (extensions/appareil.mjs). Nothing
+// here knows what a device does. These modules are loaded with the first device: they are not in
+// the page before.
 
 import { placeDe } from './extensions/catalogue.mjs';
 
