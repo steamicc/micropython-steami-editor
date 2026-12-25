@@ -96,6 +96,29 @@ export function schema(echange) {
   return { suites, reperes };
 }
 
+// { court, total }: the exchange cut after its first max data bytes, and how many it has; total
+// null when whole. A transfer may carry thousands of them.
+export function borner(echange, max) {
+  const total = echange.parties.reduce((somme, p) => somme + p.octets.length, 0);
+  if (total <= max) return { court: echange, total: null };
+  const parties = [];
+  let reste = max;
+  for (const partie of echange.parties) {
+    const n = Math.min(reste, partie.octets.length);
+    parties.push({
+      ...partie,
+      octets: partie.octets.slice(0, n),
+      accuses: partie.accuses.slice(0, n + 1),
+      reperes: partie.reperes?.slice(0, n + 1),
+    });
+    reste -= n;
+    if (n < partie.octets.length) break;
+  }
+  // Measured: the window stops with the last byte kept.
+  const fin = parties.at(-1).reperes?.at(-1)[1];
+  return { court: { ...echange, parties, coupe: true, fin }, total };
+}
+
 // The runs of a capture between two of its points.
 function decouper(suites, de, a) {
   const morceaux = [];

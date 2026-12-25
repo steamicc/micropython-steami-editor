@@ -25,6 +25,11 @@ const choisie = (page) => liste(page).getByRole('option', { selected: true });
 const mesure = (page) =>
   lignes(page).filter({ hasText: 'BME280 → carte' }).filter({ hasText: '8 octets' });
 const vue = (page) => page.locator('.echanges');
+const S = TEXTES_BUS.signal;
+const cases = (page) => page.getByRole('listbox', { name: S.octets }).getByRole('option');
+const caseChoisie = (page) =>
+  page.getByRole('listbox', { name: S.octets }).getByRole('option', { selected: true });
+const marques = (page) => page.locator('.signal-choix');
 
 async function ouvrir(page, { programme, largeur = 1440 } = {}) {
   await page.setViewportSize({ width: largeur, height: 900 });
@@ -55,11 +60,30 @@ test('the tab opens on I²C, then shows the exchanges of the program', async ({ 
   await expect(vue(page)).toContainText(
     'La carte lit 8 octets dans le BME280 (0x76) : les mesures : pression, température, humidité (registre 0xF7).',
   );
-  await expect(vue(page)).toContainText(`${TEXTES_BUS.ecritA('0x76')}`);
-  await expect(vue(page)).toContainText('0xF7');
-  await expect(page.locator('.echanges-octets').last()).toHaveText(
-    /^(0x[0-9A-F]{2} ){7}0x[0-9A-F]{2}$/,
-  );
+  await expect(vue(page)).toContainText(TEXTES_BUS.finDeLecture);
+  // D, the address to write, the register, D, the address to read, 8 bytes, A.
+  await expect(cases(page)).toHaveCount(14);
+  await expect(cases(page).nth(1)).toContainText('0x76 É');
+  await expect(cases(page).nth(1)).toContainText('0xEC');
+  await expect(cases(page).nth(4)).toContainText('0xED');
+  await expect(vue(page)).toContainText(S.legendeAdresse);
+  await expect(page.getByText(S.schema, { exact: true })).toBeVisible();
+  await expect(page.getByRole('img', { name: S.traceSchema })).toBeVisible();
+
+  await cases(page).nth(2).click();
+  await expect(caseChoisie(page)).toContainText('0xF7');
+  await expect(marques(page)).toHaveCount(2);
+  await expect(page.locator('.signal-bits button')).toHaveText([
+    '1',
+    '1',
+    '1',
+    '1',
+    '0',
+    '1',
+    '1',
+    '1',
+    '0',
+  ]);
   // Nothing is measured: no time, no frequency.
   for (const unite of ['µs', 'ms', 'Hz']) await expect(vue(page)).not.toContainText(unite);
 });
@@ -259,7 +283,7 @@ test('at 500 lines the list follows while at its end, and only then', async ({ p
   expect(await reste(page)).toBeGreaterThan(2);
 });
 
-test('a long transfer: the detail draws its first bytes, and says how many', async ({ page }) => {
+test('a long transfer: its first bytes are drawn, and it says how many', async ({ page }) => {
   await ouvrir(page, {
     programme: `from steami import Steami
 Steami.i2c().writeto(0x76, bytes(200))
@@ -268,7 +292,22 @@ Steami.i2c().writeto(0x76, bytes(200))
   await essayer(page);
   const longue = lignes(page).filter({ hasText: '199 octets' });
   await longue.click({ timeout: 30_000 });
-  await expect(page.locator('.echanges-octets')).toHaveText(
-    `${Array(64).fill('0x00').join(' ')} … (200 octets en tout)`,
-  );
+  // D, the address, 64 bytes: the stop is not reached.
+  await expect(cases(page)).toHaveCount(66);
+  await expect(page.getByText(S.tronque(64, 200))).toBeVisible();
+  await expect(page.locator('[data-octet]')).toHaveCount(65);
+});
+
+test('a chosen byte stays chosen while the simulator goes on', async ({ page }) => {
+  await ouvrir(page, { programme: MESURES });
+  await essayer(page);
+  await mesure(page).first().click({ timeout: 30_000 });
+  await cases(page).nth(2).click();
+  const combien = await lignes(page).count();
+  await expect.poll(() => lignes(page).count(), { timeout: 10_000 }).toBeGreaterThan(combien);
+  await expect(caseChoisie(page)).toContainText('0xF7');
+  // Another exchange: no byte is chosen.
+  await lignes(page).first().click();
+  await expect(caseChoisie(page)).toHaveCount(0);
+  await expect(marques(page)).toHaveCount(0);
 });

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cases, fenetre, schema } from './bits.mjs';
+import { borner, cases, fenetre, schema } from './bits.mjs';
 import { decoderI2c } from './i2c.mjs';
 import { TEXTES_BUS as T } from '../textes/bus.fr.mjs';
 import lecture from './captures/lecture-v1c.json' with { type: 'json' };
@@ -281,4 +281,31 @@ test('the window goes through the capture a few times, not once for each byte', 
   };
   verifierReperes(e, fenetre(c, e));
   assert.ok(parcours <= 5, `${parcours} times`);
+});
+
+test('a long transfer is cut after its first data bytes, on the signal too', () => {
+  const long = simule([
+    partie(0x76, 'ecriture', [0xf7, 0x00]),
+    partie(0x76, 'lecture', Array(20).fill(0x55)),
+  ]);
+  assert.deepEqual(borner(long, 22), { court: long, total: null });
+  const c = capture(schema(long).suites);
+  const [mesure] = decoderI2c(c);
+  const { court, total } = borner(mesure, 5);
+  assert.equal(total, 22);
+  assert.deepEqual(textes(court), [
+    'D',
+    '0x76 É',
+    '0xF7',
+    '0x00',
+    'D',
+    '0x76 L',
+    '0x55',
+    '0x55',
+    '0x55',
+  ]);
+  const f = fenetre(c, court);
+  verifierReperes(court, f);
+  // The window stops with the last byte kept.
+  assert.equal(points(f.suites).length, f.reperes['1:3'][1]);
 });

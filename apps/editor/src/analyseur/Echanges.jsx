@@ -1,19 +1,20 @@
 import { Component, memo, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { decrire, hexa, regrouper } from '../bus/phrases.mjs';
 import { TEXTES_BUS as T } from '../textes/bus.fr.mjs';
+import { SignalI2c } from './SignalI2c.jsx';
 
-// The bytes drawn of one part: a transfer may carry thousands of them.
-const OCTETS_DESSINES = 64;
+// The addresses written of a scan.
+const ADRESSES_ECRITES = 64;
 // Pixels from the end of the list under which it is at the bottom.
 const MARGE_DU_BAS = 2;
 
-function octetsEnHexa(octets) {
-  if (!octets.length) return T.aucunOctet;
-  const debut = octets
-    .slice(0, OCTETS_DESSINES)
-    .map((octet) => hexa(octet))
+function adressesEnHexa(adresses) {
+  if (!adresses.length) return T.aucunOctet;
+  const debut = adresses
+    .slice(0, ADRESSES_ECRITES)
+    .map((adresse) => hexa(adresse))
     .join(' ');
-  return octets.length > OCTETS_DESSINES ? T.premiersOctets(debut, octets.length) : debut;
+  return adresses.length > ADRESSES_ECRITES ? T.premiersOctets(debut, adresses.length) : debut;
 }
 
 // Memoized: most lines stay the same from one batch to the next.
@@ -80,42 +81,39 @@ class Suivi extends Component {
   }
 }
 
-// What the chosen exchange says, then its bytes.
-function Detail({ echange }) {
+// What the chosen exchange says, then its bytes and lines. Memoized: the list grows while one
+// is looked at.
+const Detail = memo(function Detail({ echange, numero, capture }) {
   const { phrase, resume, etat } = decrire(echange);
   const { parties, balayage } = echange;
-  // A doubtful decoding shows no byte.
-  if (etat === 'douteux') return <p className="echanges-phrase">{T.illisible}</p>;
+  // The board does not acknowledge the last byte that it reads: no error.
+  const finNormale =
+    etat === 'normal' &&
+    parties.some(({ sens, accuses }) => sens === 'lecture' && accuses.at(-1) === false);
   return (
     <>
-      <p className="echanges-phrase">{phrase ?? resume}</p>
-      <dl>
-        {balayage && (
-          <>
-            <dt>{T.adressesPresentes}</dt>
-            <dd className="echanges-octets">{octetsEnHexa(balayage)}</dd>
-          </>
-        )}
-        {parties.map(({ adresse, sens, octets, accuses }, i) => (
-          <div key={i}>
-            <dt>{(sens === 'lecture' ? T.luA : T.ecritA)(hexa(adresse))}</dt>
-            <dd className="echanges-octets">{octetsEnHexa(octets)}</dd>
-            {/* The board does not acknowledge the last byte that it reads: no error. */}
-            {sens === 'lecture' && etat === 'normal' && accuses.at(-1) === false && (
-              <dd className="echanges-fin">{T.finDeLecture}</dd>
-            )}
-          </div>
-        ))}
-      </dl>
+      <div className="echanges-dit">
+        <h3 className="echanges-titre">{T.signal.titre(numero)}</h3>
+        {/* A doubtful decoding shows no byte. */}
+        <p className="echanges-phrase">{etat === 'douteux' ? T.illisible : (phrase ?? resume)}</p>
+        {finNormale && <p className="echanges-fin">{T.finDeLecture}</p>}
+      </div>
+      {balayage && etat !== 'douteux' && (
+        <dl>
+          <dt>{T.adressesPresentes}</dt>
+          <dd className="echanges-octets">{adressesEnHexa(balayage)}</dd>
+        </dl>
+      )}
+      <SignalI2c echange={echange} capture={capture} />
     </>
   );
-}
+});
 
 // The I2C exchanges of a program, and the one chosen. liste: the last ones (bus/phrases.mjs
 // gives their shape); oublies: how many came before them; origine: 'simule' or 'mesure'; etat:
 // the line that says what they are; messages: what went wrong with them; vide: what to say
-// without any.
-export function Echanges({ liste, oublies, origine, etat, messages = [], vide }) {
+// without any; capture: that of the board, from which the exchanges of liste were decoded.
+export function Echanges({ liste, oublies, origine, etat, messages = [], vide, capture }) {
   // The numbers count the exchanges from the first one, kept or not: that of a line, and
   // that of the last exchange that it gathers.
   const lignes = useMemo(() => {
@@ -212,7 +210,17 @@ export function Echanges({ liste, oublies, origine, etat, messages = [], vide })
             </ul>
           </Suivi>
           <div className="echanges-detail">
-            {montre ? <Detail echange={montre} /> : <p className="echanges-aide">{T.choisir}</p>}
+            {montre ? (
+              <Detail
+                // Another exchange chosen: no byte of it is.
+                key={choix.numero}
+                echange={montre}
+                numero={suit ? choix.numero : lignes[choisie].numero}
+                capture={capture}
+              />
+            ) : (
+              <p className="echanges-aide">{T.choisir}</p>
+            )}
           </div>
         </div>
       )}
