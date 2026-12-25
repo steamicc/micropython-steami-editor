@@ -207,3 +207,144 @@ test('what a program writes in a module of the page is told while it goes on sle
   while (dits.length < 2 && carte.dormir(fin, () => {}));
   assert.deepEqual(dits, [1, 2]);
 });
+
+// The step by step: ten minutes pass for the page while the program is stopped.
+const ARRET = 600_000;
+
+test('a stop of the step by step does not exist for the clock of the program', () => {
+  const { heure, carte } = creer();
+  const avant = carte.temps();
+  carte.figer();
+  heure.t += ARRET;
+  carte.reprendre();
+  assert.equal(carte.temps(), avant);
+  heure.t += 5;
+  assert.equal(carte.temps(), avant + 5);
+});
+
+test('after a stop, a timer comes at its time, and only once', () => {
+  const { heure, carte } = creer();
+  carte.armer(16, 100, false);
+  carte.figer();
+  heure.t += ARRET;
+  carte.reprendre();
+  assert.equal(carte.suivant(), -1);
+  heure.t += 99;
+  assert.equal(carte.suivant(), -1);
+  heure.t += 1;
+  assert.equal(carte.suivant(), 16);
+  carte.fini();
+  assert.equal(carte.suivant(), -1);
+});
+
+test('a button pressed during a stop is seen once, at the time of the stop', () => {
+  const { heure, page, carte, ligne } = creer();
+  heure.t += 10;
+  // Not temps(): a time that was read would be kept, whatever that of the press.
+  const arret = carte.reel();
+  carte.figer();
+  heure.t += 1000;
+  page.appuyer('A');
+  heure.t += ARRET;
+  carte.reprendre();
+  heure.t += 30;
+  assert.equal(carte.suivant(), ligne);
+  assert.equal(carte.temps(), arret);
+  assert.equal(carte.lireBroche(carte.broche('A_BUTTON')), 0);
+  carte.fini();
+  assert.equal(carte.suivant(), -1);
+});
+
+test('two clicks during one stop: an interrupt on both edges gets the four of them', () => {
+  const { heure, page, carte } = creer();
+  const broche = carte.broche('A_BUTTON');
+  const ligne = carte.ecouter(broche, 3);
+  const arret = carte.reel();
+  carte.figer();
+  for (let i = 0; i < 2; i++) {
+    page.appuyer('A');
+    heure.t += 50;
+    page.relacher('A');
+    heure.t += 50;
+  }
+  carte.reprendre();
+  const vus = [];
+  while (carte.suivant() === ligne) {
+    vus.push([carte.lireBroche(broche), carte.temps() - arret]);
+    carte.fini();
+  }
+  assert.deepEqual(vus, [
+    [0, 0],
+    [1, 0],
+    [0, 0],
+    [1, 0],
+  ]);
+});
+
+test('a press at one stop, a release at the next, read later: each has the time of its stop', () => {
+  const { heure, page, carte } = creer();
+  const broche = carte.broche('A_BUTTON');
+  const ligne = carte.ecouter(broche, 3);
+  const arrets = [];
+  // Lines that do not look at the board run between the stops.
+  for (const faire of [() => page.appuyer('A'), () => page.relacher('A'), () => {}]) {
+    heure.t += 1;
+    arrets.push(carte.reel());
+    carte.figer();
+    faire();
+    heure.t += 1000;
+    carte.reprendre();
+  }
+  const vus = [];
+  while (carte.suivant() === ligne) {
+    vus.push([carte.lireBroche(broche), carte.temps()]);
+    carte.fini();
+  }
+  assert.deepEqual(vus, [
+    [0, arrets[0]],
+    [1, arrets[1]],
+  ]);
+  assert.equal(arrets[1] - arrets[0], 61);
+});
+
+for (const [duree, avance] of [
+  [1000, 60],
+  [30, 30],
+]) {
+  test(`a button changed during a stop of ${duree} ms: the clock advances by ${avance} ms`, () => {
+    const { heure, page, carte } = creer();
+    const arret = carte.reel();
+    const arreter = (faire = () => {}) => {
+      carte.figer();
+      faire();
+      heure.t += duree;
+      carte.reprendre();
+    };
+    arreter();
+    assert.equal(carte.reel(), arret);
+    arreter(() => page.appuyer('A'));
+    assert.equal(carte.reel(), arret + avance);
+    // Even when the program has not looked at it yet.
+    arreter();
+    assert.equal(carte.reel(), arret + avance);
+  });
+}
+
+test('a note is silent during a stop, then goes on with what remained of it', () => {
+  const { heure, page, carte } = creer();
+  carte.son(440, 100);
+  heure.t += 30;
+  carte.figer();
+  heure.t += ARRET;
+  carte.reprendre();
+  assert.deepEqual(page.lireNotes(), [
+    { debut: 1000, hz: 440, fin: 1100 },
+    { debut: 1030, hz: 0, fin: Infinity },
+    { debut: 1030 + ARRET, hz: 440, fin: 1100 + ARRET },
+  ]);
+  // Nothing is said again without a note that sounds.
+  heure.t += 100;
+  carte.figer();
+  carte.reprendre();
+  assert.deepEqual(page.lireNotes(), []);
+});

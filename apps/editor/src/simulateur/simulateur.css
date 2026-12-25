@@ -71,13 +71,10 @@
   -webkit-touch-callout: none;
 }
 
-/* The keys of the board, shown while it has the focus, over the bottom of the photo. */
-.simu-clavier {
-  display: none;
-  position: absolute;
-  left: 4%;
-  right: 4%;
-  bottom: 2%;
+/* The keys of the board, shown while it has the focus, over the bottom of the photo; how the
+   buttons work at a stop of the step by step, over its top. */
+.simu-clavier,
+.simu-arret span {
   margin: 0;
   padding: 4px 8px;
   border-radius: 4px;
@@ -87,6 +84,34 @@
   line-height: 1.3;
   text-align: center;
   pointer-events: none;
+}
+
+.simu-clavier {
+  display: none;
+  position: absolute;
+  inset: auto 4% 2%;
+}
+
+/* It does not blink when a line runs between two stops. */
+.simu-arret {
+  position: absolute;
+  inset: 2% 4%;
+  margin: 0;
+  pointer-events: none;
+  visibility: hidden;
+  transition: visibility 0s 200ms;
+}
+
+.simu-arret[data-arrete] {
+  visibility: visible;
+  transition: none;
+}
+
+/* In sight when the view scrolls. */
+.simu-arret span {
+  display: block;
+  position: sticky;
+  top: 4px;
 }
 
 .simu-carte:focus-within .simu-clavier {

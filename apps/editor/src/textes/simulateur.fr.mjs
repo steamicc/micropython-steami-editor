@@ -61,6 +61,8 @@ export const TEXTES_SIMULATEUR = {
   // The simulated board (src/simulateur/CarteSimulee.jsx).
   simulateurCarte: 'Carte STeaMi simulée',
   simulateurClavier: 'Au clavier : A, B, Espace pour MENU, flèches pour la croix.',
+  // At a stop of the step by step.
+  simulateurArretBouton: 'À l’arrêt, un clic garde le bouton enfoncé ; un autre le relâche.',
   simulateurEcran: 'Écran de la carte simulée',
   simulateurBoutons: {
     A: 'Bouton A',

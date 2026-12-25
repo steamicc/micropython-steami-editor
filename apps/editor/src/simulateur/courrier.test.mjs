@@ -65,3 +65,11 @@ test('the modules of the page: what is said of them, even after a stop', () => {
     { type: 'place', quoi: 'modules' },
   ]);
 });
+
+test('a stop of the step by step, as the page gets it', () => {
+  const recus = [];
+  const courrier = creerCourrier((message) => recus.push(message));
+  const pause = { ligne: 2, precedente: 1, variables: [['a', '1']], total: 1 };
+  courrier.pause(pause);
+  assert.deepEqual(recus, [{ type: 'pause', ...pause }]);
+});

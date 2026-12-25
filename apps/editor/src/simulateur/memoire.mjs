@@ -151,7 +151,15 @@ const ECHANGES = disposer({
   // --- The end --------------------------------------------------------------------------
   // The page asks for a KeyboardInterrupt, as Ctrl-C does on the board.
   interruption: mot('moteur', REVEIL),
+
+  // --- The step by step ---------------------------------------------------------------
+  // What the engine stopped on a line waits for: a rank in ORDRES, from 1.
+  ordre: mot('moteur', REVEIL),
+  // The page asks for a stop (1) at the next line. Apart: it does not overwrite an order.
+  pause: mot('moteur'),
 });
+
+const ORDRES = ['etape', 'continuer'];
 
 // The distance of another board until the pupil sets it (m).
 export const DISTANCE_DEFAUT = 1;
@@ -259,6 +267,17 @@ export function creerMemoire({ horloge = horlogeCommune } = {}) {
     // Ctrl-C: the program gets a KeyboardInterrupt when it next looks at the board or waits.
     interrompre() {
       e.interruption.ecrire(1);
+    },
+    // Step by step. ordre: 'etape' (up to the next line) or 'continuer' for a program that is
+    // stopped, 'pause' for one that goes on.
+    ordonner(ordre) {
+      if (ordre === 'pause') {
+        e.pause.ecrire(1);
+        return;
+      }
+      // A pause asked before this order is over.
+      e.pause.ecrire(0);
+      e.ordre.ecrire(rangDe(ORDRES, ordre) + 1);
     },
 
     // The address of the board, 6 bytes, for the whole session.
@@ -494,6 +513,20 @@ export function coteMoteur(tampon) {
 
     // Whether the page has asked for a KeyboardInterrupt since the last call.
     interrompu: () => e.interruption.echanger(0) === 1,
+
+    // Step by step: whether the page has asked for a pause since the last call.
+    pauseDemandee: () => e.pause.lire() === 1 && e.pause.echanger(0) === 1,
+    // Waits for the order of the page: 'etape', 'continuer', or 'arret' once it has asked to
+    // stop, which this takes as interrompu() does.
+    attendreOrdre() {
+      for (;;) {
+        const signal = e.$signal.numero();
+        if (e.interruption.echanger(0) === 1) return 'arret';
+        const ordre = e.ordre.echanger(0);
+        if (ordre) return ORDRES[ordre - 1];
+        e.$signal.attendre(signal);
+      }
+    },
 
     // The address of the board, 6 bytes.
     adresse: () => e.adresse.vue.slice(),

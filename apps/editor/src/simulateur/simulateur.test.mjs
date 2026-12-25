@@ -7,7 +7,7 @@ import { creerCourbes } from '../courbes/donnees.mjs';
 import { creerBranchementJacdac } from './extensions/branchements/jacdac.mjs';
 import { creerBranchementRadio } from './extensions/branchements/radio.mjs';
 import { TEXTES } from '../textes/fr.mjs';
-import { marquage } from '../observation/marques.mjs';
+import { marquage, marquagePas, nomPris } from '../observation/marques.mjs';
 import { CODE_VALEURS } from '../observation/valeurs.mjs';
 import { LIMITE_NON_AFFICHE, coteMoteur, horlogeCommune } from './memoire.mjs';
 import { creerModulesExternes } from './modulesExternes.mjs';
@@ -1625,3 +1625,225 @@ test('the value of the observed line: the last one, with the names that the line
   b.simulateur.executer(projet('a = 1\n'));
   assert.equal(b.simulateur.echanges.valeur, null);
 });
+
+// --- Step by step -------------------------------------------------------------------------
+
+const PROGRAMME = 'a = 1\nb = a + 1\n';
+const pasAPas = (options) => banc({ marquage, marquagePas, nomPris, ...options });
+
+function lancerPas(contenu = PROGRAMME) {
+  const b = pasAPas();
+  b.simulateur.lancerPas(projet(contenu));
+  b.worker.envoyer('pret');
+  return b;
+}
+const arretSur = (worker, ligne, variables = [], precedente = null, total = variables.length) =>
+  worker.envoyer('pause', { ligne, precedente, variables, total });
+
+test('step by step: main.py leaves marked on every line, a plain run as today', () => {
+  const b = lancerPas();
+  const { source, noms, portees, ordre, lecture } = marquagePas(PROGRAMME);
+  const envoye = b.worker.recus.at(-1);
+  assert.deepEqual(envoye, {
+    type: 'executer',
+    fichiers: [{ nom: 'main.py', contenu: source }, projet('').fichiers[1]],
+    jacdac: [],
+    pas: { noms, portees, ordre, lecture },
+  });
+  assert.deepEqual(b.simulateur.pas, {
+    ...{ arrete: false, ligne: null, precedente: null, variables: [], total: 0 },
+  });
+  b.simulateur.executer(projet(PROGRAMME));
+  b.worker.envoyer('pret');
+  assert.deepEqual(b.worker.recus.at(-1), {
+    type: 'executer',
+    fichiers: projet(PROGRAMME).fichiers,
+    jacdac: [],
+  });
+  assert.equal(b.simulateur.pas, null);
+});
+
+test('step by step: a stop says the line and the variables, and what changed', () => {
+  const b = lancerPas();
+  let vues = 0;
+  b.simulateur.abonner(() => vues++);
+  arretSur(b.worker, 1);
+  const premier = b.simulateur.pas;
+  assert.equal(premier.arrete, true);
+  assert.equal(premier.ligne, 1);
+  assert.ok(vues > 0);
+  b.simulateur.etape();
+  assert.equal(b.worker.moteur.attendreOrdre(), 'etape');
+  assert.equal(b.simulateur.pas.arrete, false);
+  assert.notEqual(b.simulateur.pas, premier, 'a frozen object is replaced');
+  assert.ok(Object.isFrozen(b.simulateur.pas));
+  arretSur(b.worker, 2, [['a', '1']], 1);
+  assert.deepEqual(b.simulateur.pas.variables, [{ nom: 'a', texte: '1', change: true }]);
+  assert.equal(b.simulateur.pas.precedente, 1);
+  b.simulateur.continuer();
+  assert.equal(b.worker.moteur.attendreOrdre(), 'continuer');
+  b.simulateur.mettreEnPause();
+  assert.equal(b.worker.moteur.pauseDemandee(), true);
+  arretSur(
+    b.worker,
+    2,
+    [
+      ['a', '1'],
+      ['b', '2'],
+    ],
+    2,
+    40,
+  );
+  assert.deepEqual(b.simulateur.pas.variables, [
+    { nom: 'a', texte: '1', change: false },
+    { nom: 'b', texte: '2', change: true },
+  ]);
+  assert.equal(b.simulateur.pas.total, 40);
+});
+
+test('step by step: an order without a stop to leave does nothing', () => {
+  const b = lancerPas();
+  // An order would take back the pause that is asked.
+  b.simulateur.mettreEnPause();
+  b.simulateur.etape();
+  b.simulateur.continuer();
+  assert.equal(b.worker.moteur.pauseDemandee(), true);
+});
+
+test('step by step: the page is told that the program has left its stop', () => {
+  const b = lancerPas();
+  arretSur(b.worker, 1);
+  let vues = 0;
+  b.simulateur.abonner(() => vues++);
+  b.simulateur.etape();
+  assert.equal(vues, 1);
+});
+
+// What the engine sees of the buttons since the last look: ['+A', '-A'].
+function changements({ worker }) {
+  const vus = [];
+  for (let c; (c = worker.moteur.changement(Infinity));)
+    vus.push(`${c.appuye ? '+' : '-'}${c.bouton}`);
+  return vus;
+}
+const cliquer = ({ simulateur }, nom) => {
+  const tenu = simulateur.appuyer(nom);
+  simulateur.relacher(nom);
+  return tenu;
+};
+
+test('step by step: at a stop, a click holds a button and the next one releases it', () => {
+  const b = lancerPas();
+  // Nothing is stopped yet: a click as ever.
+  assert.equal(cliquer(b, 'A'), true);
+  assert.deepEqual(changements(b), ['+A', '-A']);
+  arretSur(b.worker, 1);
+  let vues = 0;
+  b.simulateur.abonner(() => vues++);
+  assert.equal(cliquer(b, 'A'), true);
+  b.simulateur.appuyerJacdac('KeycapButton1');
+  b.simulateur.relacherJacdac('KeycapButton1');
+  assert.deepEqual(b.simulateur.gardes, ['A', 'KeycapButton1']);
+  assert.equal(vues, 2);
+  assert.deepEqual(changements(b), ['+A', '+KeycapButton1']);
+  // Kept through a step, whatever the focus does (relacher() again).
+  b.simulateur.etape();
+  arretSur(b.worker, 2);
+  b.simulateur.relacher('A');
+  assert.deepEqual(changements(b), []);
+  // Released at the press, not when the finger is lifted.
+  assert.equal(b.simulateur.appuyer('A'), false);
+  assert.deepEqual(changements(b), ['-A']);
+  b.simulateur.relacher('A');
+  // And after « continuer ».
+  b.simulateur.continuer();
+  b.simulateur.appuyerJacdac('KeycapButton1');
+  assert.deepEqual(changements(b), ['-KeycapButton1']);
+  assert.deepEqual(b.simulateur.gardes, []);
+  cliquer(b, 'B');
+  assert.deepEqual(changements(b), ['+B', '-B']);
+});
+
+test('step by step: a button pressed before the stop is released with the finger', () => {
+  const b = lancerPas();
+  b.simulateur.appuyer('A');
+  arretSur(b.worker, 1);
+  b.simulateur.relacher('A');
+  assert.deepEqual(changements(b), ['+A', '-A']);
+});
+
+test('step by step refused: the program that runs is stopped, and the refusal can be left', () => {
+  const b = pasAPas();
+  b.simulateur.executer(projet(PROGRAMME));
+  b.worker.envoyer('pret');
+  assert.equal(b.simulateur.etat, 'execution');
+  b.simulateur.lancerPas(projet('v = (\n'));
+  assert.notEqual(b.simulateur.etat, 'execution');
+  let vues = 0;
+  b.simulateur.abonner(() => vues++);
+  b.simulateur.arreter();
+  assert.equal(b.simulateur.pas, null);
+  assert.ok(vues > 0);
+});
+
+for (const [quoi, faire] of [
+  ['the end of the program', (b) => b.worker.envoyer('fin', { raison: 'normale' })],
+  ['a stop', (b) => b.simulateur.arreter()],
+  ['a reset', (b) => b.simulateur.redemarrer()],
+  ['another program', (b) => b.simulateur.executer(projet('c'))],
+  ['a capture', (b) => b.simulateur.capturer(CAPTURE)],
+  ['a broken engine', (b) => b.worker.casser('error', 'boom')],
+]) {
+  test(`step by step: nothing is left of it after ${quoi}`, (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const b = lancerPas();
+    arretSur(b.worker, 1);
+    const { moteur } = b.worker;
+    cliquer(b, 'A');
+    faire(b);
+    assert.equal(b.simulateur.pas, null);
+    assert.deepEqual(b.simulateur.gardes, []);
+    assert.deepEqual(changements({ worker: { moteur } }), ['+A', '-A']);
+    b.simulateur.annulerCapture();
+  });
+}
+
+test('step by step: nothing is left of it when the engine cannot be loaded', () => {
+  const b = pasAPas();
+  b.simulateur.lancerPas(projet(PROGRAMME));
+  b.worker.envoyer('echec', { message: 'x' });
+  assert.equal(b.simulateur.pas, null);
+});
+
+test('step by step: a stop that the engine says after « Arrêter » is dropped', () => {
+  const b = lancerPas();
+  b.simulateur.arreter();
+  arretSur(b.worker, 1);
+  assert.equal(b.simulateur.pas, null);
+});
+
+test('step by step: another one starts with the buttons released', () => {
+  const b = lancerPas();
+  arretSur(b.worker, 1);
+  cliquer(b, 'A');
+  b.simulateur.lancerPas(projet('c = 1\n'));
+  assert.deepEqual(b.simulateur.gardes, []);
+});
+
+for (const [refus, contenu] of [
+  ['marques', 'v = (\n'],
+  ['marques', '# rien\n'],
+  ['nom', '_steami_pt = 1\n'],
+]) {
+  test(`step by step refused (${refus}) for ${JSON.stringify(contenu)}: nothing runs`, () => {
+    const b = pasAPas();
+    b.simulateur.preparer();
+    b.worker.envoyer('pret');
+    b.simulateur.lancerPas(projet(contenu));
+    assert.deepEqual(b.simulateur.pas, { refus });
+    assert.equal(b.simulateur.etat, 'pret');
+    assert.deepEqual(b.worker.programmes, []);
+    b.simulateur.arreter();
+    assert.equal(b.simulateur.pas, null);
+  });
+}

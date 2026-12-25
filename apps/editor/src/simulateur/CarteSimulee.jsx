@@ -8,6 +8,7 @@ import { usePhoto } from './usePhoto.js';
 // In pixels of the photo, as all the places below.
 const PHOTO = { largeur: 700, hauteur: 1064 };
 const ID_CLAVIER = 'simu-clavier';
+const ID_ARRET = 'simu-arret';
 const ECRAN = { x: 353, y: 363, rayon: 207 };
 const LED = { x: 350, y: 729, rayon: 95 };
 
@@ -120,7 +121,8 @@ function boutonDeTouche(e) {
   return TOUCHES[e.key.length === 1 ? e.key.toLowerCase() : e.key] ?? null;
 }
 
-function Bouton({ nom, styles, tenu, appuis }) {
+// bascule: at a stop of a step by step, a press holds it and the next one releases it.
+function Bouton({ nom, styles, tenu, bascule, appuis }) {
   const gestes = useGestes(nom, appuis);
   return (
     <button
@@ -130,6 +132,7 @@ function Bouton({ nom, styles, tenu, appuis }) {
       aria-label={TEXTES.simulateurBoutons[nom]}
       title={TEXTES.simulateurBoutons[nom]}
       data-tenu={tenu || undefined}
+      aria-pressed={bascule ? tenu : undefined}
       {...gestes}
     >
       <span className="simu-rond" style={styles.rond} />
@@ -180,6 +183,8 @@ export function CarteSimulee({ simulateur, avecPhoto, actif, loupe = false }) {
     if (loupe) grande.current.getContext('2d').drawImage(toile.current, 0, 0);
   }, [loupe]);
   const { appuis, tenus } = useAppuis(simulateur.appuyer, simulateur.relacher);
+  const { gardes } = simulateur;
+  const arrete = Boolean(simulateur.pas?.arrete);
   const photo = usePhoto(avecPhoto);
   // Keys held on the board: a key released elsewhere would leave its button held.
   const touches = useRef(new Map());
@@ -209,7 +214,7 @@ export function CarteSimulee({ simulateur, avecPhoto, actif, loupe = false }) {
       className="simu-carte"
       role="group"
       aria-label={TEXTES.simulateurCarte}
-      aria-describedby={actif ? ID_CLAVIER : undefined}
+      aria-describedby={actif ? `${arrete ? `${ID_ARRET} ` : ''}${ID_CLAVIER}` : undefined}
       tabIndex={actif ? 0 : undefined}
       onKeyDown={actif ? surTouche : undefined}
       onKeyUp={actif ? surTouche : undefined}
@@ -244,8 +249,20 @@ export function CarteSimulee({ simulateur, avecPhoto, actif, loupe = false }) {
       />
       {actif &&
         TOUS.map(({ nom, styles }) => (
-          <Bouton key={nom} nom={nom} styles={styles} tenu={tenus.includes(nom)} appuis={appuis} />
+          <Bouton
+            key={nom}
+            nom={nom}
+            styles={styles}
+            tenu={tenus.includes(nom) || gardes.includes(nom)}
+            bascule={arrete || gardes.includes(nom)}
+            appuis={appuis}
+          />
         ))}
+      {actif && (
+        <p className="simu-arret" id={ID_ARRET} data-arrete={arrete || undefined}>
+          <span>{TEXTES.simulateurArretBouton}</span>
+        </p>
+      )}
       {actif && (
         <p className="simu-clavier" id={ID_CLAVIER}>
           {TEXTES.simulateurClavier}

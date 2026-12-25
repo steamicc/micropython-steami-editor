@@ -3,15 +3,15 @@ import { creerAppuis } from './appuis.mjs';
 
 // Holds buttons for the pointers and the keys, and releases all of them when the window
 // loses the focus and when the buttons go away. appuyer(nom), relacher(nom): those of the
-// controller (simulateur.mjs). Gives { appuis, tenus }: creerAppuis(), the names held.
+// controller (simulateur.mjs), where appuyer() is false for a press that releases the button.
+// Gives { appuis, tenus }: creerAppuis(), the names held.
 export function useAppuis(appuyer, relacher) {
   const [tenus, setTenus] = useState([]);
   const appuis = useMemo(
     () =>
       creerAppuis({
         appuyer(nom) {
-          appuyer(nom);
-          setTenus((noms) => [...noms, nom]);
+          if (appuyer(nom)) setTenus((noms) => [...noms, nom]);
         },
         relacher(nom) {
           relacher(nom);

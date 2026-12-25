@@ -43,9 +43,12 @@ _globaux = {"__name__": "__main__"}
 
 def synchroniser():
     """Run the callbacks of what has happened up to now."""
+    global _pas_actif
     while True:
         numero = _suivant()
         if numero == _INTERRUPTION:
+            # Step by step, no stop any more: the handlers and cleanups of the program run.
+            _pas_actif = False
             raise KeyboardInterrupt
         if numero < 0:
             return
@@ -356,8 +359,136 @@ def observer(ligne, lecture):
     builtins._steami_pt = _marque
 
 
+# Of the step by step. Its marks act only while main.py runs: _pas_actif.
+_pas_marque = steami_sim.pas_marque
+_pas_sortie = steami_sim.pas_sortie
+_pas_actif = False
+_etape = True  # stop at the next line
+_derniere = 0  # the line of the last mark, negative for its end
+# The values that the last end mark was given.
+_va = _vb = _vc = _vd = _ABSENT
+_noms = {}  # "line" -> the names of these values
+_ordre = []  # the names of main.py, in the order to show them
+# Handlers that the program runs itself, as the stack does (python/bluetooth.py): no stop there.
+dans_un_rappel = [0]
+_VARIABLES_MAX = 30
+
+
+def _generateur():
+    yield
+
+
+def _cachee(v):
+    # Modules, functions and classes are not variables to show.
+    t = type(v)
+    return t is type(_generateur) or t.__name__ in (
+        "module",
+        "function",
+        "closure",
+        "bound_method",
+        "type",
+    )
+
+
+def _pas(n, a=_ABSENT, b=_ABSENT, c=_ABSENT, d=_ABSENT):
+    """The mark of the step by step. Always None: a condition is « _steami_pt(n) or (...) »."""
+    global _pas_actif, _etape, _derniere, _va, _vb, _vc, _vd
+    if not _pas_actif:
+        return
+    ordre = 0
+    try:
+        quoi = -1 if dans_un_rappel[0] else _pas_marque(n)
+        if quoi < 0:
+            return
+        precedente = _derniere
+        _derniere = n
+        if quoi == 2:
+            ordre = 2
+        elif n < 0:
+            # One by one: a tuple would be allocated.
+            _va = a
+            _vb = b
+            _vc = c
+            _vd = d
+        else:
+            if quoi == 1 or _etape:
+                ordre = _arreter(precedente)
+                _etape = ordre == 1
+            # Not kept alive after their line.
+            _va = _vb = _vc = _vd = _ABSENT
+    except Exception:
+        pass
+    if ordre == 2:
+        # Once: a program that catches it goes on without stops.
+        _pas_actif = False
+        raise KeyboardInterrupt
+
+
+def _pas_retour(n, v=None):
+    """Around what a return of line n gives: the function of this line is left."""
+    if _pas_actif and not dans_un_rappel[0]:
+        try:
+            _pas_sortie(n)
+        except Exception:
+            pass
+    return v
+
+
+def _arreter(precedente):
+    total = 0
+    try:
+        total = _dire_variables(precedente)
+    except Exception:
+        pass
+    return steami_sim.pas_arreter(abs(precedente), total)
+
+
+def _dire_variables(precedente):
+    """Tell the page the globals of the program, with what the line that ran has set in a
+    function. No code of the program runs. Give how many there are."""
+    locales = {}
+    if precedente < 0:
+        for nom, v in zip(_noms.get(str(-precedente), ()), (_va, _vb, _vc, _vd)):
+            if v is not _ABSENT and _globaux.get(nom, _ABSENT) is not v:
+                locales[nom] = v
+    noms = [n for n in _ordre if n in _globaux or n in locales]
+    # Those that main.py does not name: « from reglages import * ».
+    connus = set(_ordre)
+    noms += sorted(n for n in _globaux if type(n) is str and n not in connus)
+    total = 0
+    for nom in noms:
+        try:
+            v = locales[nom] if nom in locales else _globaux[nom]
+            if nom.startswith("_") or _cachee(v):
+                continue
+            total += 1
+            if total <= _VARIABLES_MAX:
+                steami_sim.pas_variable(nom, _texte(v))
+        except Exception:
+            pass
+    return total
+
+
+def pas_a_pas(noms, ordre, lecture):
+    """main.py has marks on every line: stop before each one, until the page says otherwise.
+    noms: {"line": the names that its end mark gives}; ordre: the names of main.py; lecture:
+    the code that defines _texte(v)."""
+    import builtins
+
+    global _pas_actif, _noms, _ordre, _texte
+    outils = {}
+    exec(lecture, outils)
+    _texte = outils["_texte"]
+    _noms = noms
+    _ordre = ordre
+    builtins._steami_pt = _pas
+    builtins._steami_ptr = _pas_retour
+    _pas_actif = True
+
+
 def lancer():
     """Run main.py, in the current folder."""
+    global _pas_actif
     try:
         with open("main.py") as fichier:
             source = fichier.read()
@@ -366,6 +497,8 @@ def lancer():
         steami_sim.echouer()
         return
     _executer(source, "main.py", "exec")
+    # No stop from the console, nor in the functions of the program that it calls.
+    _pas_actif = False
 
 
 def commander(source, mode):

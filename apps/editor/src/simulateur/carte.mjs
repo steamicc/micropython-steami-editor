@@ -85,6 +85,12 @@ const RETARD_NOTE_MS = 20;
 const NUMERO_RADIO = 999;
 // The events of the radio come at least so far apart while the program does not wait.
 const ECART_RADIO_MS = 5;
+// The board clock stands still during the stops of the step by step, but the libraries wait after a
+// change of a button (20 ms, steami.Buttons) or keep an answer (50 ms, Jacdac): when a button has
+// changed during a stop, the clock goes on this much later, so that the next line sees it.
+const AVANCE_BOUTON_MS = 60;
+// The actions of the panel, whose setting is the time when they were asked.
+const ACTIONS = new Set(['secousse', 'chute', 'tourner', 'claquement']);
 
 // stockage: the tampon of creerStockage(), kept from one program to the next; a new one by
 // default. jacdac: the Jacdac modules plugged for the program (modulesJacdac.mjs); externes:
@@ -100,9 +106,23 @@ export function creerCarte({
   courrier = SANS_PAGE,
   sonMuet = () => {},
 }) {
-  const origine = horloge();
+  // Of reel(), in the time of the page: it advances by what each stop has lasted (figer()).
+  let origine = horloge();
   const tenus = memoire.demarrer();
   const reel = () => horloge() - origine;
+  let gel = null; // the time of the page of figer()
+  // The changes of the buttons up to the last stop, not given yet: { bouton, appuye, evenement
+  // (reel()) }. One made during a stop is of the time of that stop.
+  const changementsDates = [];
+  // The actions of the panel: name -> { brut: as asked, vu: the same in the time of the page as
+  // the board sees it, moved by the stops as its clock is }.
+  const dates = new Map();
+  function dater(action) {
+    const brut = memoire.reglage(action);
+    let date = dates.get(action);
+    if (date?.brut !== brut) dates.set(action, (date = { brut, vu: brut }));
+    return date;
+  }
 
   // --- The Jacdac line, USART1: the modules are powered with the board ----------------
   memoire.jacdac(jacdac);
@@ -241,8 +261,16 @@ export function creerCarte({
     }
   }
 
-  function appliquer({ bouton, appuye, temps: t }) {
-    const evenement = t - origine;
+  // The next change of a button, not later than avant, both in reel(); null without one.
+  function changement(avant, maintenant) {
+    if (changementsDates.length > 0) {
+      return changementsDates[0].evenement <= avant ? changementsDates.shift() : null;
+    }
+    const c = memoire.changement(origine + avant, origine + maintenant);
+    return c && { ...c, evenement: c.temps - origine };
+  }
+
+  function appliquer({ bouton, appuye, evenement }) {
     evenements++;
     if (bouton in BROCHES_BOUTONS) {
       brancher(BROCHES_BOUTONS[bouton], appuye ? 0 : 1, evenement);
@@ -337,9 +365,9 @@ export function creerCarte({
   // The levels follow the buttons, but no callback can run now: it will.
   function suivreBoutons() {
     if (rappel && reel() - rappel.debut < NIVEAUX_FIGES_MS) return;
-    const avant = origine + instant();
-    const maintenant = origine + reel();
-    for (let c; (c = memoire.changement(avant, maintenant));) appliquer(c);
+    const avant = instant();
+    const maintenant = reel();
+    for (let c; (c = changement(avant, maintenant));) appliquer(c);
   }
 
   const reglage = (nom) => memoire.reglage(nom);
@@ -361,13 +389,20 @@ export function creerCarte({
     if (memoire.noter(origine + debut, hz, origine + fin)) courrier.son();
     if (audible(hz) && !memoire.ecoute()) sonMuet();
   }
+  // To the page only, at the time t of reel(): the note that sounds then, or silence.
+  function redire(t, hz, fin) {
+    if (memoire.noter(origine + t, hz, origine + fin)) courrier.son();
+  }
   const consommation = creerConsommation({
     leds: () => bitsLed,
     sonne: () => sonneA(reel()),
   });
   const temperature = () => reglage('temperature');
   // One motion for the two chips that measure it.
-  const mouvement = creerMouvement({ reglage, maintenant: () => origine + reel() });
+  const mouvement = creerMouvement({
+    reglage: (nom) => (ACTIONS.has(nom) ? dater(nom).vu : reglage(nom)),
+    maintenant: () => origine + reel(),
+  });
   const internes = creerBus({
     0x20: croix,
     0x76: creerBme280(reglage),
@@ -392,13 +427,35 @@ export function creerCarte({
   const micro = creerMicro({
     reglage,
     // The time of the buttons is that of the page: the one of the board from it.
-    claquement: () => reglage('claquement') - origine,
+    claquement: () => dater('claquement').vu - origine,
     sons: () => sons,
   });
 
   return {
     reel,
     temps, // for the program only
+    // A stop of the step by step, from figer() to reprendre(): nothing of the program runs, and
+    // this time does not exist for its clock, its timers nor its notes (but AVANCE_BOUTON_MS).
+    figer() {
+      gel = horloge();
+      if (sonneA(reel())) redire(reel(), 0, Infinity);
+    },
+    reprendre() {
+      const repart = horloge();
+      let change = false;
+      for (let c; (c = memoire.changement(Infinity, repart));) {
+        change ||= c.temps >= gel;
+        changementsDates.push({ ...c, evenement: Math.min(c.temps, gel) - origine });
+      }
+      const duree = Math.max(0, repart - gel - (change ? AVANCE_BOUTON_MS : 0));
+      // An action asked during the stop is of then, as a button.
+      for (const action of ACTIONS) {
+        const date = dater(action);
+        date.vu = Math.min(date.vu, gel) + duree;
+      }
+      origine += duree;
+      if (sonneA(reel())) redire(reel(), sons.at(-1).hz, sons.at(-1).fin);
+    },
     // Rows of the screen, from the driver: to the page, and to what the board draws.
     afficher(octets, y) {
       consommation.afficher(octets, y);
@@ -539,9 +596,9 @@ export function creerCarte({
           attentes.delete(ligne);
           return commencer(ligne, evenement);
         }
-        const changement = memoire.changement(origine + limite, origine + maintenant);
-        if (!changement) break;
-        appliquer(changement);
+        const suivante = changement(limite, maintenant);
+        if (!suivante) break;
+        appliquer(suivante);
       }
       // The program runs between two events of the radio, as on the board where they come
       // a few hundred µs apart (an advertisement, then its scan response): the next one

@@ -37,6 +37,11 @@ const AUCUN = Object.freeze([]);
 
 const SANS_ECHANGES = Object.freeze({ liste: AUCUN, oublies: 0, valeur: null });
 
+// Before the first stop of a step by step.
+const PAS_DE_DEPART = Object.freeze({
+  ...{ arrete: false, ligne: null, precedente: null, variables: AUCUN, total: 0 },
+});
+
 const ENTETE_TRACE = 'Traceback (most recent call last):';
 
 // Calls fn at the next frame. A hidden tab has no frames, and its timers are slow: there
@@ -76,7 +81,9 @@ function traceFinale(sortie) {
 // of creerVoisinage() (voisinage.mjs); without it, or when it gives null, the board is alone:
 // neither neighbours nor devices nor Jacdac modules of the page (its externes, and
 // suivreProgramme(), which plugs those that a program names), and extensions is null.
-// marquage(source, ligne): main.py with marks around a line to observe (observation/marques.mjs).
+// marquage(source, ligne): main.py with marks around a line to observe (observation/marques.mjs);
+// marquagePas(source), nomPris(fichiers): of the same module, main.py marked on every line for
+// the step by step, and whether the project already uses the name of the mark.
 // The end of the file that the page shows: its last whole lines, in this many bytes.
 const FIN_OCTETS = 2048;
 function finDuFichier(page) {
@@ -100,6 +107,8 @@ export function creerSimulateur({
   minuteur,
   creerContexte = () => new AudioContext(),
   marquage,
+  marquagePas,
+  nomPris,
 }) {
   // Only an isolated page has SharedArrayBuffer.
   const memoire = isolation === 'ok' ? creerMemoire() : null;
@@ -134,6 +143,9 @@ export function creerSimulateur({
   let clavier = null;
   let projet = []; // the files of lancement
   let ligneObservee = null; // that of main.py to mark when they run, or null
+  let marquePas = null; // what marquagePas() gave of it, when they run step by step
+  let pas = null; // the step by step that runs, or why it was refused; see the getter
+  let gardes = AUCUN; // the buttons held by a click at a stop, until the next one; see the getter
   // projet is to run once the engine is ready: { reponses, pret: its Jacdac modules are there, or not
   // awaited any more, null as long as they were not asked for, renoncer(): they are not awaited any
   // more }.
@@ -292,6 +304,7 @@ export function creerSimulateur({
     moteur = null;
     etat = 'absent';
     echecChargement = true;
+    quitterPas();
     if (demande) {
       probleme = Object.freeze({ cause: 'chargement', message: TEXTES.simulateurEchec });
     }
@@ -368,6 +381,7 @@ export function creerSimulateur({
   // What ran is over. The board stays, for the console, unless its engine is lost.
   function terminer(raison, { perdu = false } = {}) {
     if (!commande) air?.arreter();
+    quitterPas();
     oublierSortie();
     fin = commande ? null : raison;
     commande = false;
@@ -400,16 +414,18 @@ export function creerSimulateur({
   // the console and the page.
   function aExecuter() {
     const principal = projet.find((f) => f.nom === FICHIER_PRINCIPAL);
+    const avec = (contenu) => projet.map((f) => (f === principal ? { ...f, contenu } : f));
+    if (marquePas) {
+      const { source, noms, portees, ordre, lecture } = marquePas;
+      return { fichiers: avec(source), pas: { noms, portees, ordre, lecture } };
+    }
     const marquee =
       ligneObservee === null || !principal
         ? null
         : marquage(principal.contenu, ligneObservee, projet);
     if (!marquee) return { fichiers: projet };
     const { source: contenu, ...observer } = marquee;
-    return {
-      fichiers: projet.map((f) => (f === principal ? { ...f, contenu } : f)),
-      observer,
-    };
+    return { fichiers: avec(contenu), observer };
   }
 
   // In a new engine, the files are those of the last run.
@@ -493,6 +509,12 @@ export function creerSimulateur({
       case 'echanges':
         garderEchanges(message);
         break;
+      case 'pause':
+        if (pas && !pas.refus) {
+          arreterSur(message);
+          publier();
+        }
+        break;
       case 'son':
         son.jouer(memoire.lireNotes());
         break;
@@ -510,6 +532,51 @@ export function creerSimulateur({
         terminer(message.raison, message);
         break;
     }
+  }
+
+  // The engine is stopped before a line.
+  function arreterSur({ ligne, precedente, variables, total }) {
+    const avant = new Map(pas.variables.map(({ nom, texte }) => [nom, texte]));
+    pas = Object.freeze({
+      ...{ arrete: true, ligne, precedente, total },
+      variables: Object.freeze(
+        variables.map(([nom, texte]) =>
+          Object.freeze({ nom, texte, change: avant.get(nom) !== texte }),
+        ),
+      ),
+    });
+  }
+
+  // Leaves the step by step for suite, with the buttons that it held released.
+  function quitterPas(suite = null) {
+    pas = suite;
+    for (const nom of gardes) memoire.relacher(nom);
+    gardes = AUCUN;
+  }
+
+  // At a stop, a finger cannot hold a button while the other hand steps: a press keeps it held, and
+  // the next one releases it, then or later. Whether the button is down after this press.
+  function appuyer(nom) {
+    if (!memoire) return false;
+    const garde = gardes.includes(nom);
+    if (garde) memoire.relacher(nom);
+    else memoire.appuyer(nom);
+    if (garde || pas?.arrete) {
+      gardes = Object.freeze(garde ? gardes.filter((n) => n !== nom) : [...gardes, nom]);
+      publier();
+    }
+    return !garde;
+  }
+  function relacher(nom) {
+    if (!gardes.includes(nom)) memoire?.relacher(nom);
+  }
+
+  // 'etape' or 'continuer', from a stop only.
+  function repartir(ordre) {
+    if (!pas?.arrete) return;
+    memoire.ordonner(ordre);
+    pas = Object.freeze({ ...pas, arrete: false });
+    publier();
   }
 
   // The worker itself broke: it sends nothing more.
@@ -543,6 +610,8 @@ export function creerSimulateur({
   // The engine gets a KeyboardInterrupt, to keep its variables for the console; it is ended
   // when it goes on.
   function arreterProgramme() {
+    const enPas = pas !== null;
+    quitterPas();
     if (etat === 'execution') {
       son.arreter();
       air?.arreter();
@@ -565,12 +634,14 @@ export function creerSimulateur({
       fin = 'arret';
       ouvrir();
       publier();
-    }
+    } else if (enPas) publier();
   }
 
-  function executer({ id, fichiers }, { observer = null } = {}) {
-    if (!memoire) return;
+  // marque: what marquagePas() gave of main.py for a step by step, else null.
+  function partir({ id, fichiers }, observer, marque) {
     ligneObservee = observer;
+    marquePas = marque;
+    quitterPas(marque ? PAS_DE_DEPART : null);
     analyseur.annuler();
     son.arreter();
     projet = fichiers.map(({ nom, contenu }) => ({ nom, contenu }));
@@ -607,6 +678,25 @@ export function creerSimulateur({
       limiterChargement(moteur);
       ouvrir();
     }
+    publier();
+  }
+
+  function executer(programme, { observer = null } = {}) {
+    if (memoire) partir(programme, observer, null);
+  }
+
+  function lancerPas(programme) {
+    if (!memoire) return;
+    const source = programme.fichiers.find((f) => f.nom === FICHIER_PRINCIPAL)?.contenu ?? '';
+    const pris = nomPris(programme.fichiers);
+    const marque = pris ? null : marquagePas(source);
+    if (marque) {
+      partir(programme, null, marque);
+      return;
+    }
+    analyseur.annuler();
+    arreterProgramme();
+    quitterPas(Object.freeze({ refus: pris ? 'nom' : 'marques' }));
     publier();
   }
 
@@ -698,6 +788,7 @@ export function creerSimulateur({
       } else {
         son.arreter();
         rangerTrace();
+        quitterPas();
         charger();
         publier();
       }
@@ -759,12 +850,8 @@ export function creerSimulateur({
       publier();
     },
     // The button of a Keycap Button or a Rotary Button: 'KeycapButton1'...
-    appuyerJacdac(cle) {
-      memoire?.appuyer(cle);
-    },
-    relacherJacdac(cle) {
-      memoire?.relacher(cle);
-    },
+    appuyerJacdac: appuyer,
+    relacherJacdac: relacher,
     // The program uses the radio (steami.Radio, bluetooth, aioble), until the next one starts.
     get radio() {
       return memoire?.radio ?? false;
@@ -850,6 +937,24 @@ export function creerSimulateur({
     // Runs a project, in place of the program or of the capture that runs. observer: the line
     // of main.py whose exchanges tell it (echanges, pendant).
     executer,
+    // The step by step: runs a project as executer(), with a stop before each line of main.py.
+    // Then etape() goes to the next stop and continuer() to the end, from a stop;
+    // mettreEnPause() asks for a stop at the next line.
+    lancerPas,
+    etape: () => repartir('etape'),
+    continuer: () => repartir('continuer'),
+    mettreEnPause() {
+      if (pas && !pas.refus && !pas.arrete) memoire.ordonner('pause');
+    },
+    // null without a step by step. { refus: 'marques' (no line of main.py can be marked) or
+    // 'nom' (the project uses the name of the mark) } when it was refused. Else { arrete (a stop
+    // waits for an order), ligne (before which it stops, or stopped last; null before the first
+    // one), precedente (the line that ran, or null), variables: [{ nom, texte, change (since the
+    // stop before) }], total (more than those of variables when they are too many) }.
+    // Another object at each change.
+    get pas() {
+      return pas;
+    },
     // Stops what runs: a program, or a capture.
     arreter() {
       analyseur.annuler();
@@ -875,14 +980,20 @@ export function creerSimulateur({
     },
     annulerCapture: analyseur.annuler,
 
-    // nom: one of BOUTONS (memoire.mjs).
+    // nom: one of BOUTONS (memoire.mjs). Whether it is down after this press: at a stop of a
+    // step by step, a press holds a button and the next one releases it.
     appuyer(nom) {
-      memoire?.appuyer(nom);
       analyseur.changer(nom, true);
+      return appuyer(nom);
     },
     relacher(nom) {
-      memoire?.relacher(nom);
+      relacher(nom);
       analyseur.changer(nom, false);
+    },
+    // The buttons, of the board and of the Jacdac modules, that a press at a stop holds, whoever
+    // presses them: until the next press, or the end of the step by step.
+    get gardes() {
+      return gardes;
     },
     // capteur: one of capteurs.mjs that is not an action. Kept from one program to the
     // next. undefined in a page that is not isolated.

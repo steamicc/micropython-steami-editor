@@ -303,9 +303,14 @@ test('nothing to mark in a program without a statement', () => {
 });
 
 const pas = (source) => marquagePas(source)?.source;
+// What the marking says of the source itself.
+const sourceEtLignes = (s) => {
+  const { source, lignes } = marquagePas(s);
+  return { source, lignes };
+};
 
 test('step: a condition over several lines has the line of its keyword', () => {
-  assert.deepEqual(marquagePas('if (a and\n    b):\n    c()'), {
+  assert.deepEqual(sourceEtLignes('if (a and\n    b):\n    c()'), {
     source: 'if _steami_pt(1) or ((a and\n    b)):\n    _steami_pt(3); c(); _steami_pt(-3)',
     lignes: [1, 3],
   });
@@ -323,7 +328,7 @@ test('step: a space when the condition touches its keyword', () => {
 });
 
 test('step: a one-line if, while or elif stops once', () => {
-  assert.deepEqual(marquagePas('if x: v = 1'), {
+  assert.deepEqual(sourceEtLignes('if x: v = 1'), {
     source: 'if _steami_pt(1) or (x): v = 1; _steami_pt(-1, v)',
     lignes: [1],
   });
@@ -333,12 +338,12 @@ test('step: a one-line if, while or elif stops once', () => {
   );
   assert.equal(
     pas('if x: return\nelif y: v = 2\nelse: v = 3'),
-    'if _steami_pt(1) or (x): return\nelif _steami_pt(2) or (y): v = 2; _steami_pt(-2, v)\nelse: _steami_pt(3); v = 3; _steami_pt(-3, v)',
+    'if _steami_pt(1) or (x): return _steami_ptr(1)\nelif _steami_pt(2) or (y): v = 2; _steami_pt(-2, v)\nelse: _steami_pt(3); v = 3; _steami_pt(-3, v)',
   );
 });
 
 test('step: a one-line for keeps the mark of its body, not of its header', () => {
-  assert.deepEqual(marquagePas('for i in x: f(i)'), {
+  assert.deepEqual(sourceEtLignes('for i in x: f(i)'), {
     source: 'for i in x: _steami_pt(1); f(i); _steami_pt(-1)',
     lignes: [1],
   });
@@ -367,8 +372,8 @@ test('step: comprehension, lambda and conditional expression are not marked', ()
 });
 
 test('step: a docstring is not marked', () => {
-  assert.deepEqual(marquagePas('"""Doc."""\ndef f():\n    "a" "b"\n    return 1'), {
-    source: '"""Doc."""\ndef f():\n    "a" "b"\n    _steami_pt(4); return 1',
+  assert.deepEqual(sourceEtLignes('"""Doc."""\ndef f():\n    "a" "b"\n    return 1'), {
+    source: '"""Doc."""\ndef f():\n    "a" "b"\n    _steami_pt(4); return _steami_ptr(4, (1))',
     lignes: [4],
   });
   assert.equal(pas('"d"; v = 1'), '"d"; _steami_pt(1); v = 1; _steami_pt(-1, v)');
@@ -383,7 +388,7 @@ def f(n: int):
         n -= 1
 if a:
     pass`;
-  assert.deepEqual(marquagePas(source), {
+  assert.deepEqual(sourceEtLignes(source), {
     source: `@micropython.viper
 def f(n: int):
     for i in range(n):
@@ -400,7 +405,7 @@ if _steami_pt(7) or (a):
 test('step: nothing is marked in an assembler function', () => {
   for (const decorateur of ['@micropython.asm_thumb', '@asm_thumb', '@micropython.asm_rv32']) {
     const source = `${decorateur}\ndef f(r0):\n    mov(r0, 1)\n    label(FIN)\nv = 1`;
-    assert.deepEqual(marquagePas(source), {
+    assert.deepEqual(sourceEtLignes(source), {
       source: `${decorateur}\ndef f(r0):\n    mov(r0, 1)\n    label(FIN)\n_steami_pt(5); v = 1; _steami_pt(-5, v)`,
       lignes: [5],
     });
@@ -426,7 +431,7 @@ test('step: the mark of a range is in its end argument', () => {
 test('step: a constant false condition is not marked', () => {
   for (const faux of ['False', '0', 'None', '(False)', 'DEBUG']) {
     const source = `DEBUG = const(0)\nif ${faux}:\n    a()\nwhile ${faux}:\n    b()`;
-    assert.deepEqual(marquagePas(source).lignes, [1, 3, 5], faux);
+    assert.deepEqual(sourceEtLignes(source).lignes, [1, 3, 5], faux);
     assert.doesNotMatch(marquagePas(source).source, /or \(/, faux);
   }
   assert.match(pas('D = micropython.const(False)\nif D: a()'), /if D: _steami_pt\(2\); a\(\)/);
@@ -434,7 +439,7 @@ test('step: a constant false condition is not marked', () => {
 });
 
 test('step: a condition that starts after its keyword has the line of the keyword', () => {
-  assert.deepEqual(marquagePas('if \\\n  a:\n    b()').lignes, [1, 3]);
+  assert.deepEqual(sourceEtLignes('if \\\n  a:\n    b()').lignes, [1, 3]);
 });
 
 test('step: a line that starts with a string is not a docstring', () => {
@@ -444,4 +449,27 @@ test('step: a line that starts with a string is not a docstring', () => {
 test('step: observing one line is unchanged', () => {
   assert.equal(marquer('if x: v = 1', [1]), 'if x: _steami_pt(1); v = 1; _steami_pt(-1, v)');
   assert.equal(marquer('"d"', [1]), '_steami_pt(1); "d"; _steami_pt(-1)');
+});
+
+test('step: the variables of each line with an end mark, and the names in their order', () => {
+  const marque = marquagePas('b = 0\ndef f(x):\n    z, a = x\n    return z\nf((b, 2))');
+  assert.deepEqual(marque.noms, { 1: ['b'], 3: ['z', 'a'] });
+  assert.deepEqual(marque.ordre, ['b', 'f', 'x', 'z', 'a']);
+  assert.equal(marque.lecture, CODE_VALEURS);
+});
+
+test('step: what a return gives goes through a mark that says the function is left', () => {
+  const source = 'def f(a):\n    if a:\n        return\n    return(a), 2';
+  const marque = marquagePas(source);
+  assert.equal(
+    marque.source,
+    'def f(a):\n    if _steami_pt(2) or (a):\n        _steami_pt(3); return _steami_ptr(3)\n' +
+      '    _steami_pt(4); return _steami_ptr(4, ((a), 2))',
+  );
+  assert.deepEqual(marque.portees, { 2: 1, 3: 1, 4: 1 });
+});
+
+test('step: a return of viper code, whose value may be a native integer, is left as it is', () => {
+  const source = '@micropython.viper\ndef f() -> int:\n    return 1';
+  assert.doesNotMatch(marquagePas(source).source, /_steami_ptr/);
 });
