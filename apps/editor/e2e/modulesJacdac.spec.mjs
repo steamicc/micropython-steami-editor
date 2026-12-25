@@ -419,28 +419,31 @@ test('dials beside each other: level, whatever their names, and as large as the 
   await ouvrir(page, JACDAC);
   const champs = "...(i === 0 && { nom: 'Bras de la pince', repos: true }),";
   await ajouter(page, J.ajouter.nom, 'servo.mjs', servo({ champs }));
-  const boites = async () => {
-    const lues = [];
-    for (const nom of ['Bras de la pince', 'Sortie 2']) {
-      await expect(cadran(page, nom)).toBeVisible();
-      lues.push(await cadran(page, nom).locator('svg').boundingBox());
-    }
-    return lues;
-  };
-  const deNiveau = async () => {
-    const [un, deux] = await boites();
-    expect(deux.x, 'beside').toBeGreaterThan(un.x + un.width);
-    expect(Math.abs(un.y - deux.y)).toBeLessThan(1);
-    return un.width;
+  // Tried again as a whole: while the page changes its layout, the dials are drawn anew and
+  // have no box for a moment.
+  const deNiveau = async (verifierLargeur = () => {}) => {
+    let largeur;
+    await expect(async () => {
+      const [un, deux] = await Promise.all(
+        ['Bras de la pince', 'Sortie 2'].map((nom) =>
+          cadran(page, nom).locator('svg').boundingBox({ timeout: 1000 }),
+        ),
+      );
+      expect(un, 'drawn').not.toBeNull();
+      expect(deux, 'drawn').not.toBeNull();
+      verifierLargeur(un.width);
+      expect(deux.x, 'beside').toBeGreaterThan(un.x + un.width);
+      expect(Math.abs(un.y - deux.y)).toBeLessThan(1);
+      largeur = un.width;
+    }).toPass({ timeout: 15_000 });
+    return largeur;
   };
   const largeur = await deNiveau();
   await bouton(page, TEXTES.presentation).click();
-  await expect.poll(async () => (await boites())[0].width).toBeGreaterThan(largeur * 1.2);
-  await deNiveau();
+  await deNiveau((l) => expect(l).toBeGreaterThan(largeur * 1.2));
   await bouton(page, TEXTES.presentation).click();
   await page.setViewportSize({ width: 390, height: 844 });
-  await expect.poll(async () => (await boites())[0].width).toBeLessThan(largeur);
-  await deNiveau();
+  await deNiveau((l) => expect(l).toBeLessThan(largeur));
 });
 
 test('the form of an address, when the program changes: the focus stays in the code', async ({
