@@ -122,6 +122,12 @@ export async function creerMoteur({ memoire, stockage, charger, courrier }) {
   let demarre = false; // the project is written, the board made
   let perdu = false; // the engine cannot run anything more
   let observee = null; // { ligne, sortie, lecture... } of the line of main.py that is marked
+  // Of the step by step: { ligne, passage } of the line that was entered last, the passages of
+  // the lines, and the variables of the stop that is being told, [[nom, texte]].
+  let courante = null;
+  let enPas = false;
+  const passages = new Map();
+  let variables = [];
 
   // The memory of MicroPython, whose place changes when it grows.
   const octets = (adresse, n) => mp._module.HEAPU8.subarray(adresse, adresse + n);
@@ -215,6 +221,44 @@ export async function creerMoteur({ memoire, stockage, charger, courrier }) {
     },
     valeur(ligne, passage, ...textes) {
       journal.valeur({ ligne, passage, textes });
+    },
+    // The marks of the step by step: n, the line that is entered, or left if negative. Gives -1
+    // in a callback, which never stops, 2 when the page asks to stop, 1 when it asks for a
+    // pause before this line, else 0.
+    pas_marque(n) {
+      if (carte.enRappel) return -1;
+      if (memoire.interrompu()) return 2;
+      // The line before is over.
+      journal.sortir();
+      if (n < 0) return 0;
+      const passage = (passages.get(n) ?? 0) + 1;
+      passages.set(n, passage);
+      courante = { ligne: n, passage };
+      journal.pendant(courante);
+      return memoire.pauseDemandee() ? 1 : 0;
+    },
+    pas_variable(nom, texte) {
+      variables.push([nom, texte]);
+    },
+    // Stops before the line of the last mark, after the line precedente (0: none), until the
+    // page says how to go on: 0 'continuer', 1 'etape', 2 'arret'. All that the program did is
+    // sent first.
+    pas_arreter(precedente, total) {
+      journal.sortir();
+      paquets.vider();
+      journal.expedier();
+      carte.rendreModules();
+      carte.figer();
+      courrier.pause({
+        ...{ ligne: courante.ligne, precedente: precedente || null },
+        ...{ variables, total },
+      });
+      variables = [];
+      const ordre = memoire.attendreOrdre();
+      carte.reprendre();
+      // Again: the time of its exchanges counts from now.
+      journal.pendant(courante);
+      return ['continuer', 'etape', 'arret'].indexOf(ordre);
     },
     i2c_ecrire(bus, adresse, ou, n, stop) {
       const ecrits = octets(ou, n).slice();
@@ -385,6 +429,8 @@ export async function creerMoteur({ memoire, stockage, charger, courrier }) {
   }
 
   const finir = () => {
+    // Step by step, a line without an end mark misses none.
+    if (enPas) journal.sortir();
     journal.pendant(null); // the line left by an error
     carte?.rendreModules();
     paquets.terminer();
@@ -395,12 +441,13 @@ export async function creerMoteur({ memoire, stockage, charger, courrier }) {
   return {
     // fichiers: those of a project, [{ nom, contenu }]; jacdac: the modules to plug, that
     // the page read in them (modulesJacdac.mjs); externes: its own ones, etat() of
-    // modulesExternes.mjs; observer: { ligne, sortie, suite, noms, lecture } of the line that main.py
+    // modulesExternes.mjs; pas: { noms, ordre, lecture } when main.py is marked on every line
+    // for a step by step (marquagePas()); observer: { ligne, sortie, suite, noms, lecture } of the line that main.py
     // has marks around (marquage() of observation/marques.mjs). Runs main.py to its end, then gives { fin:
     // 'normale' | 'erreur',
     // perdu }; the error is in the output. perdu: the engine takes no line after it (it broke,
     // or the program restarted the board).
-    executer(fichiers, { jacdac = [], externes = [], observer = null } = {}) {
+    executer(fichiers, { jacdac = [], externes = [], observer = null, pas = null } = {}) {
       if (demarre) throw new Error('simulator: an engine runs one program only');
       tenter(() => {
         demarrer(fichiers, jacdac, externes);
@@ -411,6 +458,12 @@ export async function creerMoteur({ memoire, stockage, charger, courrier }) {
           // A literal of JSON is one of Python.
           const lecture = JSON.stringify(observee.lecture);
           mp.runPython(`import _carte\n_carte.observer(${finale}, ${lecture})`);
+        }
+        if (pas) {
+          enPas = true;
+          // Literals of JSON are some of Python.
+          const textes = [pas.noms, pas.ordre, pas.lecture].map((v) => JSON.stringify(v));
+          mp.runPython(`import _carte\n_carte.pas_a_pas(${textes})`);
         }
         mp.runPython('import _carte\n_carte.lancer()');
       });

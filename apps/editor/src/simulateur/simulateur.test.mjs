@@ -7,7 +7,7 @@ import { creerCourbes } from '../courbes/donnees.mjs';
 import { creerBranchementJacdac } from './extensions/branchements/jacdac.mjs';
 import { creerBranchementRadio } from './extensions/branchements/radio.mjs';
 import { TEXTES } from '../textes/fr.mjs';
-import { marquage } from '../observation/marques.mjs';
+import { marquage, marquagePas, nomPris } from '../observation/marques.mjs';
 import { CODE_VALEURS } from '../observation/valeurs.mjs';
 import { LIMITE_NON_AFFICHE, coteMoteur, horlogeCommune } from './memoire.mjs';
 import { creerModulesExternes } from './modulesExternes.mjs';
@@ -1625,3 +1625,138 @@ test('the value of the observed line: the last one, with the names that the line
   b.simulateur.executer(projet('a = 1\n'));
   assert.equal(b.simulateur.echanges.valeur, null);
 });
+
+// --- Step by step -------------------------------------------------------------------------
+
+const PROGRAMME = 'a = 1\nb = a + 1\n';
+const pasAPas = (options) => banc({ marquage, marquagePas, nomPris, ...options });
+
+function lancerPas(contenu = PROGRAMME) {
+  const b = pasAPas();
+  b.simulateur.lancerPas(projet(contenu));
+  b.worker.envoyer('pret');
+  return b;
+}
+const arretSur = (worker, ligne, variables = [], precedente = null, total = variables.length) =>
+  worker.envoyer('pause', { ligne, precedente, variables, total });
+
+test('step by step: main.py leaves marked on every line, a plain run as today', () => {
+  const b = lancerPas();
+  const { source, noms, ordre, lecture } = marquagePas(PROGRAMME);
+  const envoye = b.worker.recus.at(-1);
+  assert.deepEqual(envoye, {
+    type: 'executer',
+    fichiers: [{ nom: 'main.py', contenu: source }, projet('').fichiers[1]],
+    jacdac: [],
+    pas: { noms, ordre, lecture },
+  });
+  assert.deepEqual(b.simulateur.pas, {
+    ...{ arrete: false, ligne: null, precedente: null, variables: [], total: 0 },
+  });
+  b.simulateur.executer(projet(PROGRAMME));
+  b.worker.envoyer('pret');
+  assert.deepEqual(b.worker.recus.at(-1), {
+    type: 'executer',
+    fichiers: projet(PROGRAMME).fichiers,
+    jacdac: [],
+  });
+  assert.equal(b.simulateur.pas, null);
+});
+
+test('step by step: a stop says the line and the variables, and what changed', () => {
+  const b = lancerPas();
+  let vues = 0;
+  b.simulateur.abonner(() => vues++);
+  arretSur(b.worker, 1);
+  const premier = b.simulateur.pas;
+  assert.equal(premier.arrete, true);
+  assert.equal(premier.ligne, 1);
+  assert.ok(vues > 0);
+  b.simulateur.etape();
+  assert.equal(b.worker.moteur.attendreOrdre(), 'etape');
+  assert.equal(b.simulateur.pas.arrete, false);
+  assert.notEqual(b.simulateur.pas, premier, 'a frozen object is replaced');
+  assert.ok(Object.isFrozen(b.simulateur.pas));
+  arretSur(b.worker, 2, [['a', '1']], 1);
+  assert.deepEqual(b.simulateur.pas.variables, [{ nom: 'a', texte: '1', change: true }]);
+  assert.equal(b.simulateur.pas.precedente, 1);
+  b.simulateur.continuer();
+  assert.equal(b.worker.moteur.attendreOrdre(), 'continuer');
+  b.simulateur.mettreEnPause();
+  assert.equal(b.worker.moteur.pauseDemandee(), true);
+  arretSur(
+    b.worker,
+    2,
+    [
+      ['a', '1'],
+      ['b', '2'],
+    ],
+    2,
+    40,
+  );
+  assert.deepEqual(b.simulateur.pas.variables, [
+    { nom: 'a', texte: '1', change: false },
+    { nom: 'b', texte: '2', change: true },
+  ]);
+  assert.equal(b.simulateur.pas.total, 40);
+});
+
+test('step by step: an order without a stop to leave does nothing', () => {
+  const b = lancerPas();
+  b.simulateur.etape();
+  b.simulateur.continuer();
+  arretSur(b.worker, 1);
+  // Nothing of them is left for the engine: it gets the next one.
+  b.simulateur.mettreEnPause();
+  assert.equal(b.worker.moteur.pauseDemandee(), false);
+});
+
+for (const [quoi, faire] of [
+  ['the end of the program', (b) => b.worker.envoyer('fin', { raison: 'normale' })],
+  ['a stop', (b) => b.simulateur.arreter()],
+  ['a reset', (b) => b.simulateur.redemarrer()],
+  ['another program', (b) => b.simulateur.executer(projet('c'))],
+  ['a capture', (b) => b.simulateur.capturer(CAPTURE)],
+  ['a broken engine', (b) => b.worker.casser('error', 'boom')],
+]) {
+  test(`step by step: nothing is left of it after ${quoi}`, (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const b = lancerPas();
+    arretSur(b.worker, 1);
+    faire(b);
+    assert.equal(b.simulateur.pas, null);
+    b.simulateur.annulerCapture();
+  });
+}
+
+test('step by step: nothing is left of it when the engine cannot be loaded', () => {
+  const b = pasAPas();
+  b.simulateur.lancerPas(projet(PROGRAMME));
+  b.worker.envoyer('echec', { message: 'x' });
+  assert.equal(b.simulateur.pas, null);
+});
+
+test('step by step: a stop that the engine says after « Arrêter » is dropped', () => {
+  const b = lancerPas();
+  b.simulateur.arreter();
+  arretSur(b.worker, 1);
+  assert.equal(b.simulateur.pas, null);
+});
+
+for (const [refus, contenu] of [
+  ['marques', 'v = (\n'],
+  ['marques', '# rien\n'],
+  ['nom', '_steami_pt = 1\n'],
+]) {
+  test(`step by step refused (${refus}) for ${JSON.stringify(contenu)}: nothing runs`, () => {
+    const b = pasAPas();
+    b.simulateur.preparer();
+    b.worker.envoyer('pret');
+    b.simulateur.lancerPas(projet(contenu));
+    assert.deepEqual(b.simulateur.pas, { refus });
+    assert.equal(b.simulateur.etat, 'pret');
+    assert.deepEqual(b.worker.programmes, []);
+    b.simulateur.arreter();
+    assert.equal(b.simulateur.pas, null);
+  });
+}

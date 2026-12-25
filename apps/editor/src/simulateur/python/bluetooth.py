@@ -8,7 +8,7 @@ from micropython import const
 from uctypes import addressof
 
 import steami_sim
-from _carte import rappels, synchroniser
+from _carte import dans_un_rappel, rappels, synchroniser
 
 FLAG_BROADCAST = const(0x0001)
 FLAG_READ = const(0x0002)
@@ -231,6 +231,7 @@ class BLE:
         # The handler, inside the stack: what it raises is printed, and it is not called again.
         if self._irq is None:
             return 0
+        dans_un_rappel[0] += 1
         try:
             return _entier(self._irq(evenement, donnees))
         except BaseException as erreur:
@@ -240,6 +241,8 @@ class BLE:
             sys.print_exception(erreur)
             self.irq(None)
             return 0
+        finally:
+            dans_un_rappel[0] -= 1
 
     def _lire_pour(self, handle):
         # The stack reads a value to send it: it asks the handler too, for no connection.

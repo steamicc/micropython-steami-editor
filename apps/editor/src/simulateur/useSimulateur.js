@@ -5,7 +5,7 @@ import { useSyncExternalStore } from 'react';
 import { creerJournal } from '../carte/journal.mjs';
 import { useLigne } from '../carte/useLigne.js';
 import { creerCourbes } from '../courbes/donnees.mjs';
-import { marquage } from '../observation/marques.mjs';
+import { marquage, marquagePas, nomPris } from '../observation/marques.mjs';
 import { creerGardees } from './extensions/gardees.mjs';
 import { creerSimulateur } from './simulateur.mjs';
 import { creerVoisinage } from './voisinage.mjs';
@@ -46,6 +46,8 @@ function obtenir(isolation) {
     courbes,
     isolation,
     marquage,
+    marquagePas,
+    nomPris,
     base: new URL(`${import.meta.env.BASE_URL}simulateur/`, window.location.href).href,
     chargerLecture: () => import('./capteursUtilises.mjs'),
     air: (simule) =>
