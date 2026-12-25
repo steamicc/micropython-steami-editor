@@ -88,6 +88,14 @@ export const PROGRAMMES = {
       "while True:\n    n += 1\n    print('suite', n)\n    sleep_ms(300)\n",
     'Lire le texte affiché.',
   ),
+  // The drivers of the library, without the classes of steami.
+  pilotes: essai(
+    'pilotes',
+    'from time import sleep_ms\nfrom machine import I2C\nfrom ism330dl import ISM330DL\n' +
+      "from vl53l1x import VL53L1X\ni2c = I2C('I2CINT')\nimu = ISM330DL(i2c)\nd = VL53L1X(i2c)\n" +
+      "while True:\n    ax, ay, az = imu.acceleration_g()\n    print('d', d.read(), 'g', round(ay))\n    sleep_ms(300)\n",
+    'Faire glisser Distance.',
+  ),
   son: essai(
     'son',
     'from time import sleep_ms\nfrom steami import tone\ntone(440, 200)\nsleep_ms(300)\nwhile True:\n    sleep_ms(100)\n',
