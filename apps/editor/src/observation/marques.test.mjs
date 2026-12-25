@@ -104,6 +104,7 @@ test('marquage: the marked source, its line, and whether the line has an end', (
     sortie: true,
     suite: false,
     noms: [],
+    affecte: false,
     lecture: CODE_VALEURS,
   });
   const affectation = marquage('v = 1', 1);
@@ -197,4 +198,36 @@ test('a name that some del of the program names is never given to the end mark',
     const fin = [-ligne, ...noms].join(', ');
     assert.ok(marquer(source, [ligne]).includes(`${NOM_MARQUE}(${fin})`), source);
   }
+});
+
+test('marquage: whether the line sets a simple name, read by its mark or not', () => {
+  const affecte = (source, ligne = 1) => marquage(source, ligne).affecte;
+  for (const source of [
+    'v = 1',
+    'v += 1',
+    'a, b = t',
+    'data = 1\ndel data',
+    'print((y := 3))',
+    'for i in range(3): pass',
+    'with open(n) as f: pass',
+    'if (y := 3): pass',
+  ]) {
+    assert.equal(affecte(source), true, source);
+  }
+  assert.equal(affecte('def f():\n    v = 1; return v\n', 2), true, 'no end mark');
+  assert.equal(affecte('print(\n    (y := 3))\n'), true, 'a statement of two lines');
+  for (const source of [
+    "print('a')",
+    'a.x = 1',
+    'a[0] += 1',
+    'v: int',
+    'x == 1',
+    'del v',
+    'import time',
+    'from config import SEUIL',
+  ]) {
+    assert.equal(affecte(source), false, source);
+  }
+  // Not what another line sets.
+  assert.equal(affecte('for i in r:\n    print(i)\n', 2), false);
 });

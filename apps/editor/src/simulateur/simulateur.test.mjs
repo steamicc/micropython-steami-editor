@@ -1475,7 +1475,7 @@ test('the exchanges: the last 500 of the batches, and how many are forgotten', (
   b.simulateur.abonnerEchanges(() => appels++);
   const worker = b.demarrer();
   const vides = b.simulateur.echanges;
-  assert.deepEqual(vides, { liste: [], oublies: 0 });
+  assert.deepEqual(vides, { liste: [], oublies: 0, valeur: null });
   b.simulateur.abonner(() => autres++);
 
   worker.envoyer('echanges', lot(300));
@@ -1503,7 +1503,7 @@ test('the exchanges: those of a stopped program still arrive, a new run empties 
   let appels = 0;
   b.simulateur.abonnerEchanges(() => appels++);
   b.simulateur.executer(projet('b'));
-  assert.deepEqual(b.simulateur.echanges, { liste: [], oublies: 0 });
+  assert.deepEqual(b.simulateur.echanges, { liste: [], oublies: 0, valeur: null });
   assert.equal(appels, 1);
   worker.envoyer('echanges', lot(2));
   assert.equal(b.simulateur.echanges.liste.length, 0, 'the engine before is gone');
@@ -1511,7 +1511,8 @@ test('the exchanges: those of a stopped program still arrive, a new run empties 
 
 test('a line to observe: main.py leaves marked, the project of the page does not', () => {
   const b = banc({ marquage });
-  const observer = { ligne: 2, sortie: true, suite: false, noms: [], lecture: CODE_VALEURS };
+  const attendu = { ligne: 2, sortie: true, suite: false, noms: [], affecte: false };
+  const observer = { ...attendu, lecture: CODE_VALEURS };
   b.simulateur.executer(projet('a()\nb()\n'), { observer: 2 });
   b.worker.envoyer('pret');
   const envoye = () => b.worker.recus.at(-1);
@@ -1551,7 +1552,12 @@ test('a line to observe: every file of the project tells whether code runs after
 test('a line that cannot be marked: the program leaves as it is', () => {
   const b = banc({ marquage });
   b.simulateur.executer(projet('if a\n'), { observer: 1 });
-  assert.deepEqual(b.simulateur.echanges.observe, { ligne: 1, refusee: true });
+  assert.deepEqual(b.simulateur.echanges.observe, {
+    ligne: 1,
+    refusee: true,
+    noms: [],
+    affecte: false,
+  });
   b.worker.envoyer('pret');
   assert.equal(b.worker.recus.at(-1).fichiers[0].contenu, 'if a\n');
   assert.equal(b.worker.recus.at(-1).observer, undefined);
@@ -1560,7 +1566,12 @@ test('a line that cannot be marked: the program leaves as it is', () => {
 test('the page marks the exchanges that a later batch says are of the line', () => {
   const b = banc({ marquage });
   b.simulateur.executer(projet('a = 1\nb()\n'), { observer: 2 });
-  assert.deepEqual(b.simulateur.echanges.observe, { ligne: 2, refusee: false });
+  assert.deepEqual(b.simulateur.echanges.observe, {
+    ligne: 2,
+    refusee: false,
+    noms: [],
+    affecte: false,
+  });
   const { worker } = b;
   worker.envoyer('pret');
   const pendant = { ligne: 2, passage: 1 };
@@ -1594,4 +1605,23 @@ test('the lines told by a later batch keep their numbers when exchanges are forg
   // Counted from the first one of all, not from the first one kept.
   worker.envoyer('echanges', { liste: [], oublies: 0, plages: [{ de: 504, a: 505, pendant }] });
   assert.deepEqual(marques(), [499, 500, 504, 505]);
+});
+
+test('the value of the observed line: the last one, with the names that the line sets', () => {
+  const b = banc({ marquage });
+  b.simulateur.executer(projet('a, b = 1, 2\n'), { observer: 1 });
+  assert.deepEqual(b.simulateur.echanges.observe.noms, ['a', 'b']);
+  assert.equal(b.simulateur.echanges.observe.affecte, true);
+  assert.equal(b.simulateur.echanges.valeur, null);
+  const { worker } = b;
+  worker.envoyer('pret');
+  const valeur = (passage) => ({ ligne: 1, passage, textes: ['1', '2'] });
+  worker.envoyer('echanges', { liste: [], oublies: 0, valeur: valeur(1) });
+  worker.envoyer('echanges', { liste: [], oublies: 0, valeur: valeur(2) });
+  // A batch without one keeps it.
+  worker.envoyer('echanges', { liste: [], oublies: 0 });
+  assert.deepEqual(b.simulateur.echanges.valeur, valeur(2));
+  // A run without observation forgets it.
+  b.simulateur.executer(projet('a = 1\n'));
+  assert.equal(b.simulateur.echanges.valeur, null);
 });

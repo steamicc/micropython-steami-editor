@@ -1,5 +1,7 @@
 // The strings of the I2C exchanges (src/bus/), in French.
 
+// 1er, 2e...
+const rang = (n) => (n === 1 ? '1er' : `${n}e`);
 const octets = (n) => `${n} octet${n > 1 ? 's' : ''}`;
 const enumerer = (mots) =>
   mots.length > 1 ? `${mots.slice(0, -1).join(', ')} et ${mots.at(-1)}` : mots[0];
@@ -113,7 +115,14 @@ export const TEXTES_BUS = {
   attente: (ligne) => `En attente de la ligne ${ligne}.`,
   // sansFin: the end of the line was not seen.
   mesure: (ligne, passage, n, sansFin) =>
-    `Mesuré sur la carte · ${sansFin ? 'à partir de' : 'pendant'} la ligne ${ligne}, ${passage === 1 ? '1er' : `${passage}e`} passage · ${n} échange${n > 1 ? 's' : ''}`,
+    `Mesuré sur la carte · ${sansFin ? 'à partir de' : 'pendant'} la ligne ${ligne}, ${rang(passage)} passage · ${n} échange${n > 1 ? 's' : ''}`,
+  // What the observed line put in its variables (analyseur/Valeurs.jsx).
+  valeurApres: (ligne, passage) => `Après la ligne ${ligne} (${rang(passage)} passage) :`,
+  derniereValeur: (passage) => `Dernière valeur (${rang(passage)} passage) :`,
+  sansVariable: (ligne) =>
+    `La ligne ${ligne} ne range rien dans une variable simple : aucune valeur à montrer.`,
+  valeurNonLue: (ligne) => `La valeur rangée par la ligne ${ligne} ne peut pas être montrée.`,
+  valeurs: 'Valeurs de la ligne observée',
   finNonVue:
     'La fin de la ligne n’a pas été vue : des échanges des lignes suivantes peuvent s’y trouver.',
   memoireApres:

@@ -35,7 +35,7 @@ const DELAI_MODULES_MS = 3000;
 
 const AUCUN = Object.freeze([]);
 
-const SANS_ECHANGES = Object.freeze({ liste: AUCUN, oublies: 0 });
+const SANS_ECHANGES = Object.freeze({ liste: AUCUN, oublies: 0, valeur: null });
 
 const ENTETE_TRACE = 'Traceback (most recent call last):';
 
@@ -168,7 +168,7 @@ export function creerSimulateur({
   }
 
   // A batch of the engine (journalI2c.mjs).
-  function garderEchanges({ liste, oublies, plages, sansFin }) {
+  function garderEchanges({ liste, oublies, plages, sansFin, valeur }) {
     const avant = echanges.oublies;
     const tous = marquerPlages(echanges.liste, avant, plages).concat(
       marquerPlages(liste, avant + echanges.liste.length + oublies, plages),
@@ -179,6 +179,7 @@ export function creerSimulateur({
       liste: tous.slice(trop),
       oublies: echanges.oublies + oublies + trop,
       ...(sansFin !== undefined && { sansFin }),
+      ...(valeur && { valeur }),
     });
   }
 
@@ -582,11 +583,15 @@ export function creerSimulateur({
     oublierSortie();
     journal.vider();
     courbes.vider();
-    // observe: the line asked for, and whether it could not be marked.
+    // observe: the line asked for, whether it could not be marked, the variables that are read at
+    // its end, and whether it sets any.
     const source = projet.find((f) => f.nom === FICHIER_PRINCIPAL)?.contenu ?? '';
+    const marquee = observer === null ? null : marquage(source, observer);
     const observe = observer !== null && {
       ligne: observer,
-      refusee: !marquage(source, observer),
+      refusee: !marquee,
+      noms: marquee?.noms ?? [],
+      affecte: marquee?.affecte ?? false,
     };
     if (observe || echanges !== SANS_ECHANGES) {
       changerEchanges(observe ? { ...SANS_ECHANGES, observe } : SANS_ECHANGES);
@@ -824,7 +829,8 @@ export function creerSimulateur({
       return () => abonnes.delete(fn);
     },
     // The I2C exchanges of the program, { liste (the last 500), oublies (how many before
-    // them) }, until the next one starts. The same object as long as nothing changed; its
+    // them), valeur (the last { ligne, passage, textes } of the observed line, or null) },
+    // until the next one starts. The same object as long as nothing changed; its
     // changes are told to abonnerEchanges() only.
     get echanges() {
       return echanges;
