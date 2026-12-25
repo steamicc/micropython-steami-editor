@@ -258,8 +258,15 @@ export async function essayerProjet(
       const fin = await repl.executer(CODE_DOSSIER, { interne: true });
       return fin.arrete || fin.erreur ? fin : null;
     }
-    const observes = observe === null ? outils : { ...outils, repl: observation.envelopper(repl) };
-    return lancerProgramme({ code, fichiers, avant }, deps, observes);
+    // A lost end is looked for with a byte sent to the board (retrouverFin, repl.mjs): not
+    // while a program that reads the keyboard runs.
+    const deLEssai = {
+      ...repl,
+      executer: (texte, options) =>
+        repl.executer(texte, { retrouverFin: !lisLeClavier(projet.fichiers), ...options }),
+    };
+    const pour = observe === null ? deLEssai : observation.envelopper(deLEssai);
+    return lancerProgramme({ code, fichiers, avant }, deps, { ...outils, repl: pour });
   });
   oublier?.();
   // The run ended before the program: stopped, or never started.

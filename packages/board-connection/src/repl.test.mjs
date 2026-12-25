@@ -49,7 +49,9 @@ const decoder = (octets) => new TextDecoder().decode(Uint8Array.from(octets));
 // - octetApres : en raw paste, la carte envoie un octet inattendu après n octets ;
 // - abandonApres : en raw paste, la carte abandonne après n octets (erreur de syntaxe) ;
 // - programme(code) : ce que fait le code reçu, { sortie, erreur }, { infini: ligne }
-//   (imprime sans fin jusqu'à Ctrl-C) ou { bloque: true } (ignore Ctrl-C).
+//   (imprime sans fin jusqu'à Ctrl-C), { bloque: true } (ignore Ctrl-C),
+//   { flux: [parties] } (tel quel, la fin comprise : ce qui reste après un débordement
+//   du DAPLink) ou { flux, puis: [parties], apres: ms } (tourne encore ms de plus).
 function fausseCarte({
   rawPaste = true,
   fenetre = 128,
@@ -128,6 +130,19 @@ function fausseCarte({
     } else if (r.bloque) {
       mode = 'execution';
       execution = { bloque: true };
+    } else if (r.flux) {
+      emettre(...r.flux);
+      mode = 'brut';
+      if (!r.puis) return;
+      mode = 'execution';
+      execution = { bloque: false, recus: [] };
+      setTimeout(() => {
+        if (mode !== 'execution') return;
+        emettre(...r.puis);
+        mode = 'brut';
+        // Ce que le programme n'a pas lu attend le REPL.
+        for (const o of execution.recus) traiter(o);
+      }, r.apres);
     } else {
       finir(r.sortie ?? '', r.erreur ?? '');
     }
@@ -212,7 +227,7 @@ function fausseCarte({
         if (o === 3 && !execution.bloque) {
           execution = null;
           finir('', TRACEBACK_INTERRUPTION);
-        }
+        } else execution.recus?.push(o);
         break;
     }
   }
@@ -240,7 +255,7 @@ function fausseCarte({
   };
 }
 
-const DELAIS_TESTS = { invite: 50, reponse: 500, commande: 2000, arret: 50 };
+const DELAIS_TESTS = { invite: 50, reponse: 500, commande: 2000, arret: 50, silence: 20 };
 
 function replSur(carte, options = {}) {
   const pauses = [];
@@ -257,9 +272,9 @@ function replSur(carte, options = {}) {
 }
 
 // Exécute du code et rassemble la sortie transmise au fil de l'eau.
-async function lancer(repl, code) {
+async function lancer(repl, code, options = {}) {
   const morceaux = [];
-  const r = await repl.executer(code, { surSortie: (t) => morceaux.push(t) });
+  const r = await repl.executer(code, { surSortie: (t) => morceaux.push(t), ...options });
   return { ...r, sortie: morceaux.join(''), morceaux };
 }
 
@@ -380,6 +395,152 @@ test('executer : délai dépassé si MicroPython ne répond pas', async () => {
     return true;
   });
   assert.equal(carte.ecouteurs, 0);
+});
+
+// Le DAPLink remplace par ce texte ce qu'il n'a pas pu garder (page figée) : la fin
+// du programme peut être dedans.
+const PERTE = '<DAPLink:Overflow>\n';
+const sondes = (carte) => {
+  // Après le Ctrl-D qui a lancé le programme.
+  const octets = tousLesOctets(carte.journal.ecritures);
+  return octets.slice(octets.lastIndexOf(4) + 1).filter((o) => o === 1).length;
+};
+const RETROUVER = { retrouverFin: true };
+
+for (const [quoi, flux, attendu] of [
+  ['tout', ['a\n', PERTE], { erreur: null, sortie: `a\n${PERTE}` }],
+  ['les deux \\x04', ['a\n', PERTE, '>'], { erreur: null, sortie: `a\n${PERTE}>` }],
+  ['le premier \\x04', ['a\n', PERTE, [4], '>'], { erreur: null, sortie: `a\n${PERTE}` }],
+  // Le marqueur seul n'est pas un message d'erreur de Python.
+  ['tout après le premier \\x04', ['a\n', [4], PERTE], { erreur: null, sortie: 'a\n' }],
+  [
+    'la fin du traceback',
+    ['a\n', [4], 'Traceback (most recent', PERTE, '>'],
+    { erreur: `Traceback (most recent${PERTE}`, sortie: 'a\n' },
+  ],
+]) {
+  test(`executer : fin perdue dans un débordement (${quoi}), retrouvée`, async () => {
+    const carte = fausseCarte({ programme: () => ({ flux }) });
+    const { repl } = replSur(carte);
+    const r = await lancer(repl, 'x', RETROUVER);
+    assert.deepEqual(
+      { erreur: r.erreur, sortie: r.sortie, arrete: r.arrete, finPerdue: r.finPerdue },
+      { ...attendu, arrete: false, finPerdue: true },
+    );
+    assert.equal(sondes(carte), 1);
+    // La carte sert encore.
+    assert.equal(carte.mode, 'brut');
+  });
+}
+
+test('executer : débordement au milieu, fin reçue : rien n’est demandé à la carte', async () => {
+  const carte = fausseCarte({
+    programme: () => ({ flux: ['a\n', PERTE, 'b\n', [4], [4], '>'] }),
+  });
+  const { repl } = replSur(carte);
+  const r = await lancer(repl, 'x', RETROUVER);
+  assert.deepEqual([r.sortie, r.erreur, r.finPerdue], [`a\n${PERTE}b\n`, null, undefined]);
+  assert.equal(sondes(carte), 0);
+});
+
+test('executer : après un débordement, un programme silencieux qui tourne encore est suivi jusqu’au bout', async () => {
+  const carte = fausseCarte({
+    programme: (code) =>
+      code === 'x'
+        ? { flux: ['a\n', PERTE], puis: ['raw\n', [4], TRACEBACK_ZERO, [4], '>'], apres: 120 }
+        : { sortie: 'suite\n' },
+  });
+  const { repl } = replSur(carte);
+  const r = await lancer(repl, 'x', RETROUVER);
+  assert.deepEqual([r.sortie, r.erreur], [`a\n${PERTE}raw\n`, TRACEBACK_ZERO]);
+  assert.equal(r.finPerdue, undefined);
+  assert.equal(sondes(carte), 1);
+  // La réponse à la demande, arrivée après la fin, n'est pas prise pour la suite.
+  assert.equal((await lancer(repl, 'y', RETROUVER)).sortie, 'suite\n');
+});
+
+test('executer : la réponse perdue à son tour est redemandée', async () => {
+  const carte = fausseCarte({
+    programme: () => ({ flux: ['a\n', PERTE], puis: ['b\n', PERTE], apres: 60 }),
+  });
+  const vraie = carte.ecrire;
+  let premiere = true;
+  carte.ecrire = async (octets) => {
+    // La première demande n'atteint pas le REPL.
+    if (carte.mode === 'execution' && octets.length === 1 && octets[0] === 1 && premiere) {
+      premiere = false;
+      return;
+    }
+    await vraie(octets);
+  };
+  const { repl } = replSur(carte);
+  const r = await lancer(repl, 'x', RETROUVER);
+  assert.equal(premiere, false);
+  assert.equal(r.finPerdue, true);
+  assert.equal(r.sortie, `a\n${PERTE}b\n${PERTE}`);
+});
+
+test('executer : fin perdue, un Timer du programme affiche encore : demandée quand même', async () => {
+  const carte = fausseCarte({ programme: () => ({ flux: ['a\n', PERTE] }) });
+  let livrer;
+  const { repl } = replSur({ ...carte, ecouter: (fn) => carte.ecouter((livrer = fn)) });
+  const fin = lancer(repl, 'x', RETROUVER);
+  const timer = setInterval(() => livrer?.(encodeur.encode('t')), 5);
+  try {
+    assert.equal((await fin).finPerdue, true);
+  } finally {
+    clearInterval(timer);
+  }
+});
+
+test('executer : des débordements sans fin ne remplissent pas l’entrée de la carte', async () => {
+  const carte = fausseCarte({
+    programme: () => ({ flux: ['a\n', PERTE], puis: [], apres: 60000 }),
+  });
+  let livrer;
+  const { repl } = replSur(
+    { ...carte, ecouter: (fn) => carte.ecouter((livrer = fn)) },
+    { delais: { ...DELAIS_TESTS, silence: 1 } },
+  );
+  const fin = lancer(repl, 'x', RETROUVER);
+  await jusqua(() => sondes(carte) === 1);
+  for (let i = 0; i < 130; i++) {
+    livrer(encodeur.encode(PERTE));
+    await new Promise((r) => setTimeout(r, 4));
+  }
+  assert.equal(sondes(carte), 100);
+  assert.equal(await repl.arreter(), true);
+  assert.equal((await fin).arrete, true);
+});
+
+test('executer : sans retrouverFin, rien n’est envoyé à un programme qui lit le clavier', async () => {
+  const carte = fausseCarte({
+    programme: () => ({ flux: ['a\n', PERTE], puis: [[4], [4], '>'], apres: 80 }),
+  });
+  const { repl } = replSur(carte);
+  const r = await lancer(repl, 'x');
+  assert.equal(r.erreur, null);
+  assert.equal(sondes(carte), 0);
+});
+
+test('executer : un programme silencieux sans débordement ne reçoit rien', async () => {
+  const carte = fausseCarte({
+    programme: () => ({ flux: ['a\n'], puis: [[4], [4], '>'], apres: 80 }),
+  });
+  const { repl } = replSur(carte);
+  await lancer(repl, 'x', RETROUVER);
+  assert.equal(sondes(carte), 0);
+});
+
+test('arreter : un programme arrêté pendant qu’on cherche sa fin', async () => {
+  const carte = fausseCarte({
+    programme: () => ({ flux: ['a\n', PERTE], puis: [], apres: 5000 }),
+  });
+  const { repl } = replSur(carte);
+  const fin = lancer(repl, 'x', RETROUVER);
+  await jusqua(() => sondes(carte) === 1);
+  assert.equal(await repl.arreter(), true);
+  assert.equal((await fin).arrete, true);
 });
 
 test('arreter : interrompt un programme sans fin, la sortie arrive pendant qu’il tourne', async () => {

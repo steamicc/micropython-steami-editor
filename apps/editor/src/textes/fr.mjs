@@ -343,6 +343,8 @@ export const TEXTES = {
     'etape-programme': () => 'Programme en cours.',
 
     'programme-termine': () => 'Programme terminé.',
+    'programme-fin-perdue': () =>
+      'Programme terminé, mais la fin de ce qu’il a affiché n’a pas été reçue : un message d’erreur a pu se perdre.',
     'programme-erreur': () =>
       'Le programme s’est arrêté sur une erreur : lire le message dans la console.',
     'programme-arrete': () => 'Programme arrêté.',

@@ -22,6 +22,8 @@ export async function capturer(reglages, dependances) {
         // its timer and DMA in a finally), even during the wait for the trigger.
         const { erreur: trace, arrete } = await repl.executer(scriptCapture(reglages), {
           interne: true,
+          // lireCapture() refuses a capture that is not whole.
+          retrouverFin: true,
           surSortie: (texte) => {
             sortie += typeof texte === 'string' ? texte : new TextDecoder().decode(texte);
           },

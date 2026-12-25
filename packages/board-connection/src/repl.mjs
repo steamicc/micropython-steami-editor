@@ -52,12 +52,14 @@ export const MORCEAU_FICHIER = 3072;
 // Délais (ms). invite : interrompre ; reponse : chaque réponse attendue du
 // protocole ; commande : exécution complète d'une commande interne (montage,
 // écriture, version) ; arret : temps laissé au programme pour s'arrêter
-// après Ctrl-C avant d'abandonner l'attente.
+// après Ctrl-C avant d'abandonner l'attente ; silence : après un débordement
+// du DAPLink, attente sans rien recevoir avant de chercher la fin du programme.
 export const DELAIS = Object.freeze({
   invite: DELAI_INVITE_MS,
   reponse: 5000,
   commande: 10000,
   arret: 1000,
+  silence: 2000,
 });
 
 // Message quand la flash de la carte (/flash) n'a plus de place.
@@ -70,6 +72,12 @@ const CTRL_E = 0x05;
 const INVITE = '>>> ';
 const INVITE_BRUT = 'raw REPL; CTRL-B to exit\r\n>';
 const REDEMARRAGE = 'soft reboot';
+// Écrit par le DAPLink à la place des octets qu'il n'a pas pu garder (512 octets,
+// 44 ms à 115 200 bauds) quand la page ne les lit pas à temps.
+const PERTE = '<DAPLink:Overflow>';
+// Demandes d'invite au plus par programme : elles restent dans l'entrée de la carte
+// (260 octets) tant qu'il tourne et, une fois celle-ci pleine, Ctrl-C n'agirait plus.
+const DEMANDES_MAX = 100;
 
 // Noms acceptés dans /ram : simples, sans dossier, sans guillemet.
 const NOM_FICHIER = /^[A-Za-z0-9_][A-Za-z0-9_.-]*$/;
@@ -507,6 +515,8 @@ export function creerRepl({
   const tampon = new Tampon();
   // Attente en cours (une seule : les opérations passent l'une après l'autre).
   let attente = null;
+  // Recherche d'une fin de programme perdue (guetterFin).
+  let guet = null;
   // Opération en cours, et toutes celles en file (pour arreter()).
   let operation = null;
   const operations = new Set();
@@ -516,6 +526,7 @@ export function creerRepl({
   let rawPaste = null;
 
   function recevoir(octets) {
+    guet?.recevoir(octets);
     tampon.ajouter(octets instanceof Uint8Array ? octets : Uint8Array.from(octets));
     attente?.verifier();
   }
@@ -734,33 +745,141 @@ export function creerRepl({
     if (ok[0] !== 0x4f || ok[1] !== 0x4b) throw erreurProtocole('ok');
   }
 
+  // Un débordement du DAPLink peut emporter les « \x04 » qui finissent un
+  // programme : son attente n'aurait pas de fin. Après un débordement suivi d'un
+  // silence, la carte reçoit un Ctrl-A. De retour au REPL brut, elle répond par son
+  // invite ; sinon l'octet l'attend, sans gêner un programme qui ne lit pas le
+  // clavier, et elle y répondra dès la fin de celui-ci. Une seule demande par
+  // débordement suffit donc. Un Timer peut encore afficher après la fin du programme :
+  // sans silence, la demande part quand même au bout de cinq fois ce délai.
+  function guetterFin() {
+    const motif = octetsDe(PERTE);
+    const vus = new Tampon();
+    let aDemander = false;
+    let limite = 0;
+    let minuterie = null;
+    const cet = {
+      demandes: 0,
+      recevoir(octets) {
+        vus.ajouter(octets);
+        const i = vus.chercher(motif);
+        if (i >= 0 && !aDemander) {
+          aDemander = true;
+          limite = Date.now() + 5 * d.silence;
+        }
+        vus.prendre(Math.max(i + 1, vus.length - motif.length + 1));
+        clearTimeout(minuterie);
+        if (aDemander && cet.demandes < DEMANDES_MAX) {
+          const reste = Math.max(0, limite - Date.now());
+          minuterie = setTimeout(demander, Math.min(d.silence, reste));
+        }
+      },
+      fermer() {
+        clearTimeout(minuterie);
+        if (guet === cet) guet = null;
+      },
+    };
+    function demander() {
+      aDemander = false;
+      cet.demandes++;
+      // Une carte partie est signalée par la lecture de la console.
+      envoyer([CTRL_A]).catch(() => {});
+    }
+    guet = cet;
+    // Déjà arrivé avec l'accusé de fin d'envoi.
+    if (tampon.length) cet.recevoir(tampon.octets);
+    return cet;
+  }
+
+  // lireResultat, sans rester bloqué par une fin perdue : { erreur, finPerdue: true }
+  // quand la carte est revenue à son invite sans que cette fin ait été reçue
+  // entière. erreur : ce qui a été reçu du traceback, ou null s'il s'est perdu ou
+  // s'il est passé dans la sortie.
+  async function lireResultatRetrouve(op, surSortie, delaiSortie) {
+    const invite = octetsDe(INVITE_BRUT);
+    const cherche = guetterFin();
+    try {
+      const resultat = await lireResultat(
+        surSortie,
+        delaiSortie,
+        () => cherche.demandes > 0 && invite,
+      );
+      // Fin reçue après une demande : la réponse arrive ensuite, elle n'est pas à
+      // laisser à l'opération suivante.
+      if (!resultat.finPerdue && !op.arretDemande) {
+        try {
+          for (let i = 0; i < cherche.demandes; i++) {
+            await attendreMotif(INVITE_BRUT, d.arret, 'invite-brut');
+          }
+        } catch (err) {
+          if (!(err instanceof ErreurDelai)) throw err;
+        }
+      }
+      return resultat;
+    } finally {
+      cherche.fermer();
+    }
+  }
+
   // Sortie au fil de l'eau jusqu'au premier « \x04 », puis erreurs jusqu'au
-  // second, puis l'invite « > ».
-  async function lireResultat(surSortie, delaiSortie) {
+  // second, puis l'invite « > ». inviteDemandee() : les octets de l'invite brute si
+  // elle a été demandée (guetterFin). Reçue avant l'un des « \x04 », elle dit que le
+  // programme est fini et que cette fin s'est perdue.
+  async function lireResultat(surSortie, delaiSortie, inviteDemandee = () => false) {
+    // Position de l'invite demandée si elle précède le « \x04 » en k (-1 : aucun).
+    const chercherInvite = (k) => {
+      const invite = inviteDemandee();
+      const i = invite ? tampon.chercher(invite) : -1;
+      return i >= 0 && (k < 0 || i < k) ? i : -1;
+    };
+    // Octets de la fin du tampon qui peuvent commencer cette invite.
+    const debutInvite = () => {
+      const invite = inviteDemandee();
+      if (!invite) return 0;
+      let n = Math.min(invite.length - 1, tampon.length);
+      const o = tampon.octets;
+      while (n > 0 && !invite.subarray(0, n).every((x, j) => o[o.length - n + j] === x)) n--;
+      return n;
+    };
     const decodeur = new TextDecoder('utf-8');
     const transmettre = (octets) => {
       const texte = decodeur.decode(octets, { stream: true });
       if (texte && surSortie) surSortie(texte);
     };
-    await attendreQue(
+    const recu = await attendreQue(
       () => {
         const k = tampon.chercher([CTRL_D]);
+        const i = chercherInvite(k);
+        if (i >= 0) {
+          transmettre(tampon.prendre(i));
+          return 'invite';
+        }
         if (k < 0) {
-          if (tampon.length > 0) transmettre(tampon.prendre(tampon.length));
+          const n = tampon.length - debutInvite();
+          if (n > 0) transmettre(tampon.prendre(n));
           return undefined;
         }
         transmettre(tampon.prendre(k));
         tampon.prendre(1);
-        return true;
+        return 'fin';
       },
       delaiSortie,
       'fin-programme',
     );
     const reste = decodeur.decode();
     if (reste && surSortie) surSortie(reste);
+    if (recu === 'invite') return { erreur: null, finPerdue: true };
+    let finPerdue = false;
     const octetsErreur = await attendreQue(
       () => {
         const k = tampon.chercher([CTRL_D]);
+        const i = chercherInvite(k);
+        if (i >= 0) {
+          finPerdue = true;
+          // Le « > » de la fin du programme, s'il est arrivé.
+          const e = tampon.prendre(i);
+          return e.at(-1) === 0x3e ? e.subarray(0, -1) : e;
+        }
         if (k < 0) return undefined;
         const e = tampon.prendre(k);
         tampon.prendre(1);
@@ -769,13 +888,17 @@ export function creerRepl({
       d.reponse,
       'message-erreur',
     );
+    const texte = new TextDecoder('utf-8').decode(octetsErreur);
+    if (finPerdue) {
+      return { erreur: texte.replaceAll(PERTE, '').trim() ? texte : null, finPerdue };
+    }
+    const erreur = texte === '' ? null : texte;
     await attendreMotif('>', d.reponse, 'invite-brut');
-    const erreur = new TextDecoder('utf-8').decode(octetsErreur);
-    return { erreur: erreur === '' ? null : erreur };
+    return { erreur };
   }
 
   // Exécute du code, la carte étant déjà en REPL brut.
-  async function executerBrut(op, code, surSortie, delaiSortie) {
+  async function executerBrut(op, code, surSortie, delaiSortie, retrouverFin = false) {
     const donnees = octetsDe(code);
     let envoye = false;
     if (rawPaste !== false) {
@@ -783,6 +906,7 @@ export function creerRepl({
       rawPaste = envoye;
     }
     if (!envoye) await envoyerBrut(op, donnees);
+    if (retrouverFin) return lireResultatRetrouve(op, surSortie, delaiSortie);
     return lireResultat(surSortie, delaiSortie);
   }
 
@@ -843,13 +967,17 @@ export function creerRepl({
   // Lance du code en REPL brut. La sortie est transmise au fil de l'eau ;
   // erreur : la partie stderr (traceback), ou null. Sans délai pendant que le
   // programme tourne : arreter() y met fin ({ erreur: null, arrete: true }).
-  function executer(code, { surSortie } = {}) {
+  // retrouverFin : si la fin du programme se perd dans un débordement du DAPLink,
+  // la demander à la carte (guetterFin) ; le résultat porte alors finPerdue: true.
+  // À ne pas demander pour un programme qui lit le clavier (input(), sys.stdin) :
+  // il pourrait recevoir l'octet envoyé.
+  function executer(code, { surSortie, retrouverFin = false } = {}) {
     return enFile(async (op) => {
       try {
         await entrerBrut(op);
-        const { erreur } = await executerBrut(op, code, surSortie, Infinity);
+        const fin = await executerBrut(op, code, surSortie, Infinity, retrouverFin);
         if (op.arretDemande) return { erreur: null, arrete: true };
-        return { erreur, arrete: false };
+        return { ...fin, arrete: false };
       } catch (err) {
         if (err instanceof ArretDemande || (op.arretDemande && err instanceof ErreurLecteur)) {
           return { erreur: null, arrete: true };
