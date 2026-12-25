@@ -37,6 +37,19 @@ const SOURCES = {
     '    def wait_io_event(self, dt):\n        for s, ev in self.poller.ipoll(dt):\n            pass\n',
 };
 
+test('every function in machine code of the text module loses it; without one, an error', () => {
+  const chemin = '/lib/steami_screen/gc9a01.py';
+  const trois = `import micropython\n${VIPER}\n${VIPER}\n${VIPER}`;
+  assert.equal(
+    transformer({ ...SOURCES, [chemin]: trois })[chemin],
+    trois.replaceAll('@micropython.viper\n', ''),
+  );
+  assert.throws(
+    () => transformer({ ...SOURCES, [chemin]: 'import micropython\n' }),
+    /gc9a01\.py.*viper.*found 0 times/,
+  );
+});
+
 test('the two screen modules lose viper, and the rest of them stays', () => {
   const sortie = transformer(SOURCES);
   assert.equal(

@@ -52,8 +52,12 @@ function remplacer(source, ancre, remplacement, chemin) {
 }
 
 // The ARM machine code of these functions does not exist here: the same Python
-// source is compiled as any other.
-const sansViper = (source, chemin) => remplacer(source, '@micropython.viper\n', '', chemin);
+// source is compiled as any other. Their number changes with the library.
+function sansViper(source, chemin) {
+  const ancre = '@micropython.viper\n';
+  if (!source.includes(ancre)) return remplacer(source, ancre, '', chemin);
+  return source.replaceAll(ancre, '');
+}
 
 // The image goes to the page instead of the SPI bus: the JavaScript module
 // steami_sim reads lignes * ((largeur + 1) >> 1) bytes (GS4_HMSB, even x in the high
