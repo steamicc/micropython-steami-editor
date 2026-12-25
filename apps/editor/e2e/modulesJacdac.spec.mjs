@@ -501,7 +501,7 @@ test('stopped by an error: its row says so, its module stays', async ({ page }) 
 });
 
 // The built site, whose catalogue has a servo too: the pinned one has no Jacdac module. site.code:
-// that of its extension, null for a network that fails; site.lus: how many times it was read.
+// that of its extension, null for a network that fails, 'muet' for one that never answers; site.lus: how many times it was read.
 async function servirAvecServo(depuis, code) {
   const site = { code, lus: 0 };
   const entree = { id: 'servo', nom: 'Servo', branchements: ['jacdac'] };
@@ -511,6 +511,7 @@ async function servirAvecServo(depuis, code) {
     const { pathname } = new URL(req.url, depuis);
     if (pathname === '/extensions/servo.mjs') {
       site.lus += 1;
+      if (site.code === 'muet') return;
       if (site.code === null) res.writeHead(503).end();
       else res.setHeader('Content-Type', 'text/javascript').end(site.code);
       return;
@@ -598,6 +599,23 @@ avecSite(
     const absent = page.getByRole('alert').filter({ hasText: E.absent('Servo') });
     await expect(absent).toBeVisible();
     await expect(rangs(page)).toHaveCount(0);
+
+    site.code = servo();
+    await executer(page);
+    await expect(cadran(page, 'Sortie 1')).toHaveAttribute('aria-valuetext', '90°', CHARGEMENT);
+    await expect(absent).toHaveCount(0);
+  },
+);
+
+avecSite(
+  'a network that never answers: the program starts, then the page says it, and tries again',
+  async ({ page, site }) => {
+    site.code = 'muet';
+    await ouvrir(page, NOMME, site.adresse);
+    await executer(page);
+    await expect(sortie(page)).toContainText('J01', CHARGEMENT);
+    const absent = page.getByRole('alert').filter({ hasText: E.absent('Servo') });
+    await expect(absent).toBeVisible({ timeout: 12_000 });
 
     site.code = servo();
     await executer(page);

@@ -114,6 +114,7 @@ test('the names that a program takes from jacdac', () => {
   assert.deepEqual(noms('import jacdac as j\nj.Servo.choose("a").set_angle(3)\n'), ['Servo']);
   assert.deepEqual(noms('from jacdac_servo import Servo\n'), ['Servo']);
   assert.deepEqual(noms('def f():\n    from jacdac import Servo\n', 'import jacdac\n'), ['Servo']);
+  assert.deepEqual(noms('def f():\n    from jacdac import *\n    Servo()\n'), ['Servo']);
   // Any name that the program does not give itself may come from there.
   assert.deepEqual(noms('from jacdac import *\na = 90\nservo = Servo()\nservo.set_angle(a)\n'), [
     'Servo',

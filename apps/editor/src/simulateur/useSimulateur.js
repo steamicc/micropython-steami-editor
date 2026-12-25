@@ -17,10 +17,16 @@ const CANAL_RADIO = 'steami-radio';
 const ouvrirCanal = () =>
   typeof BroadcastChannel === 'function' ? new BroadcastChannel(CANAL_RADIO) : null;
 
+// Beyond, an extension of the site cannot be loaded: a network that accepts the request and sends
+// nothing. It is said, and the next run tries again.
+const DELAI_EXTENSION_MS = 8000;
+
 // The text of an extension of the site (scripts/extensions.mjs), that of its pinned release.
 async function lireExtensionDuSite(id) {
   const { version } = __EXTENSIONS__;
-  const reponse = await fetch(`${import.meta.env.BASE_URL}extensions/${id}.mjs?v=${version}`);
+  const reponse = await fetch(`${import.meta.env.BASE_URL}extensions/${id}.mjs?v=${version}`, {
+    signal: AbortSignal.timeout(DELAI_EXTENSION_MS),
+  });
   if (!reponse.ok) throw new Error(`extension ${id}: ${reponse.status}`);
   return reponse.text();
 }

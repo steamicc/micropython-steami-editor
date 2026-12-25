@@ -126,9 +126,10 @@ export function creerSimulateur({
   // The keyboard, for what runs: null until it looks at it, then { attend }, whether it waits
   // for a line.
   let clavier = null;
-  let projet = []; // the files of the last run
-  // The project to run once the engine is ready: { fichiers, reponses, pret: its Jacdac modules are
-  // there, or not awaited any more, null as long as they were not asked for }.
+  let projet = []; // the files of lancement
+  // projet is to run once the engine is ready: { reponses, pret: its Jacdac modules are there, or not
+  // awaited any more, null as long as they were not asked for, renoncer(): they are not awaited any
+  // more }.
   let demande = null;
   let lecture = null; // what chargerLecture() gave, kept from one engine to the next
   let fin = null;
@@ -220,11 +221,11 @@ export function creerSimulateur({
 
   function demanderModules() {
     const mienne = demande;
-    const { pret, attendre } = suivreProgramme({
+    const { pret, attendre, renoncer } = suivreProgramme({
       projet: lancement.projet,
-      noms: lire(mienne.fichiers).noms,
+      noms: lire(projet).noms,
     });
-    mienne.pret = pret;
+    Object.assign(mienne, { pret, renoncer });
     if (!pret) attendre.then(() => cesserAttente(mienne));
   }
   function cesserAttente(laquelle) {
@@ -242,7 +243,10 @@ export function creerSimulateur({
     dejaCharge = true;
     if (demande?.pret === false) {
       const attend = demande;
-      limiter(moteur, DELAI_MODULES_MS, () => cesserAttente(attend));
+      limiter(moteur, DELAI_MODULES_MS, () => {
+        attend.renoncer();
+        cesserAttente(attend);
+      });
       return;
     }
     etat = 'pret';
@@ -354,9 +358,8 @@ export function creerSimulateur({
   }
 
   function lancer() {
-    const { fichiers, reponses } = demande;
+    const { reponses } = demande;
     demande = null;
-    projet = fichiers;
     envoyer({ type: 'executer' });
     reponses.forEach(taper);
   }
@@ -515,10 +518,8 @@ export function creerSimulateur({
     if (!memoire) return;
     analyseur.annuler();
     son.arreter();
-    demande = {
-      fichiers: fichiers.map(({ nom, contenu }) => ({ nom, contenu })),
-      ...{ reponses: [], pret: null },
-    };
+    projet = fichiers.map(({ nom, contenu }) => ({ nom, contenu }));
+    demande = { reponses: [], pret: null, renoncer: null };
     lancement = Object.freeze({
       projet: id,
       fichiers: fichiers.map((f) => f.nom),

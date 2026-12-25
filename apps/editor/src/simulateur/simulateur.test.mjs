@@ -1275,6 +1275,7 @@ test('an engine ended because it goes on, or broken: the last state stays', (t) 
 function bancNommes({ attendus = ['Servo'], ...options } = {}) {
   const suivis = [];
   const finir = [];
+  const renonces = []; // the projects whose wait ran out
   const b = banc({
     air: () => ({
       extensions: { classesJacdac: ['Servo'] },
@@ -1283,12 +1284,15 @@ function bancNommes({ attendus = ['Servo'], ...options } = {}) {
         if (!noms.jacdac.some((nom) => attendus.includes(nom))) {
           return { pret: true, attendre: Promise.resolve() };
         }
-        return { pret: false, attendre: new Promise((resolve) => finir.push(resolve)) };
+        return {
+          ...{ pret: false, attendre: new Promise((resolve) => finir.push(resolve)) },
+          renoncer: () => renonces.push(id),
+        };
       },
     }),
     ...options,
   });
-  return Object.assign(b, { suivis, finir });
+  return Object.assign(b, { suivis, finir, renonces });
 }
 const SERVO = 'from jacdac import Servo\nServo().set_angle(90)\n';
 
@@ -1322,8 +1326,10 @@ test('after 3 s without its module, counted from the engine, the program starts'
   b.worker.envoyer('pret');
   t.mock.timers.tick(2900);
   assert.equal(b.simulateur.etat, 'chargement');
+  assert.deepEqual(b.renonces, []);
   t.mock.timers.tick(100);
   assert.equal(b.simulateur.etat, 'execution');
+  assert.deepEqual(b.renonces, ['p1']);
   // The module comes at last: nothing more.
   b.finir[0]();
   await Promise.resolve();
@@ -1400,6 +1406,22 @@ test('a stop during the wait cancels the run, and leaves the board ready', async
   assert.deepEqual([b.simulateur.etat, b.worker.programmes], ['pret', []]);
   b.simulateur.executer(projet('a'));
   assert.deepEqual(b.worker.programmes, ['a']);
+});
+
+test('Ctrl-D and the console after a run cancelled during its wait: that run, not the one before', () => {
+  const b = bancNommes({ attendus: ['Servo'] });
+  b.demarrer('a');
+  b.worker.envoyer('fin', { raison: 'normale' });
+  b.worker.envoyer('pret');
+  b.simulateur.executer(projet(SERVO, 'p2'));
+  b.simulateur.arreter();
+  assert.deepEqual([b.simulateur.lancement.projet, b.renonces], ['p2', []]);
+  b.simulateur.commander('1');
+  assert.equal(b.worker.recus.at(-1).fichiers[0].contenu, SERVO);
+  b.simulateur.arreter();
+  b.worker.envoyer('fin', { raison: 'arret' });
+  b.simulateur.redemarrer();
+  assert.deepEqual(b.suivis.at(-1), ['p2', ['Servo']]);
 });
 
 test('a worker that breaks during the wait is a failed loading', async () => {

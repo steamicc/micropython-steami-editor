@@ -81,7 +81,10 @@ function argumentDe(appel, lire) {
 const dernier = (noeud) => (noeud?.name === 'MemberExpression' ? noeud.lastChild : noeud);
 
 // The names that it takes from jacdac, or from one of its files (jacdac_servo): the first one of
-// jacdac.Servo.choose. After an import *, every name that the program does not give itself.
+// jacdac.Servo.choose. After an import *, every name that the file does not give itself.
+// Each file is read alone: a class of another file of the project is taken for one of jacdac when it
+// comes by a second import *, or from a file whose name starts with jacdac. Accepted: a module is
+// plugged for nothing, and a copy of jacdac_servo.py in the project counts.
 function nomsDeJacdac(chemins, { portees, modules }, ecrits) {
   const pris = chemins.map((c) => /^jacdac\w*\.(\w+)/.exec(c)?.[1]).filter(Boolean);
   const etoile = toutes(portees).some((p) => p.etoiles.some((e) => e.module.startsWith('jacdac')));

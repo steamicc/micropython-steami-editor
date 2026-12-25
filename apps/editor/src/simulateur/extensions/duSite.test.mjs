@@ -17,14 +17,18 @@ const CATALOGUE = [
 const tours = () => new Promise(setImmediate);
 
 // The list of devices, whose code says that it has started when the test wants it (demarrer()).
-function banc({ catalogue = CATALOGUE, lireSite = async (id) => `// ${id}` } = {}) {
+// gardees: the extensions kept in this browser.
+function banc({ catalogue = CATALOGUE, lireSite = async (id) => `// ${id}`, gardees = [] } = {}) {
   const crees = [];
   const lus = [];
   const creerAppareil = ({ code, surPret }) => {
     let finir;
     const appareil = {
-      ...{ code, ferme: false, enDemarrage: true, adresse: null },
-      demarree: new Promise((resolve) => (finir = resolve)),
+      ...{ code, ferme: false, adresse: null },
+      relancer() {
+        appareil.enDemarrage = true;
+        appareil.demarree = new Promise((resolve) => (finir = resolve));
+      },
       programme() {},
       fermer() {
         appareil.ferme = true;
@@ -36,6 +40,7 @@ function banc({ catalogue = CATALOGUE, lireSite = async (id) => `// ${id}` } = {
       },
       dire: surPret,
     };
+    appareil.relancer();
     crees.push(appareil);
     return appareil;
   };
@@ -51,7 +56,7 @@ function banc({ catalogue = CATALOGUE, lireSite = async (id) => `// ${id}` } = {
       lus.push(id);
       return lireSite(id);
     },
-    gardees: { lister: async () => [], garder: async () => {}, oublier: async () => {} },
+    gardees: { lister: async () => gardees, garder: async () => {}, oublier: async () => {} },
   });
   // The program of this project, that takes these names from jacdac. pret: at once.
   function lancer(noms, projet = 'p1') {
@@ -61,6 +66,7 @@ function banc({ catalogue = CATALOGUE, lireSite = async (id) => `// ${id}` } = {
       noms: { classes: [], fonctions: [], modules: ['jacdac'], jacdac: noms },
     });
     etat.pret = suivi.pret;
+    etat.renoncer = suivi.renoncer;
     suivi.attendre.then(() => (etat.fini = true));
     return etat;
   }
@@ -140,6 +146,69 @@ test('the module of the pupil, already there: that of the site does not come bes
   assert.equal(lancement.fini, true);
 });
 
+test('a module that the pupil kept, before its code has said anything: that one, awaited', async () => {
+  const mien = {
+    ...{ cle: 'fichier:bras.mjs', genre: 'fichier', nom: 'Bras', lieu: 'bras.mjs', adresse: null },
+    ...{ utile: { classes: ['Servo'] }, branchements: ['jacdac'], code: '// mine', le: 0 },
+  };
+  const b = banc({ gardees: [mien] });
+  await b.extensions.preparer();
+  await b.extensions.ajouterGardee(mien.cle);
+  const lancement = b.lancer(['Servo']);
+  assert.equal(lancement.pret, false);
+  await tours();
+  assert.deepEqual([b.ids(), b.lus], [[mien.cle], []]);
+  b.crees[0].demarrer();
+  await tours();
+  assert.equal(lancement.fini, true);
+});
+
+test('a module of the pupil that only its name tells: that of the site does not come beside it', async () => {
+  const b = banc();
+  const lire = async () => '// mine';
+  await b.extensions.ajouterFichier({ nom: 'mon-servo.mjs', lire }, 'jacdac');
+  const dit = { nom: 'Servo', utile: { modules: ['jacdac'] }, branchements: ['jacdac'] };
+  b.crees[0].dire(dit);
+  assert.equal(b.lancer(['Servo']).pret, false, 'it is starting');
+  await tours();
+  assert.deepEqual(b.ids(), ['fichier:mon-servo.mjs']);
+  // The same name, without a Jacdac module.
+  b.crees[0].dire({ ...dit, branchements: ['radio'] });
+  b.lancer(['Servo']);
+  await tours();
+  assert.deepEqual(b.ids(), ['fichier:mon-servo.mjs', 'servo']);
+});
+
+test('an entry of two classes comes as long as one of them is missing', async () => {
+  const b = banc({ catalogue: [entree('servo', 'Servo', ['Servo', 'Power'])] });
+  const lire = async () => '// mine';
+  await b.extensions.ajouterFichier({ nom: 'mon-servo.mjs', lire }, 'jacdac');
+  b.crees[0].dire({ nom: 'Bras', utile: { classes: ['Servo'] }, branchements: ['jacdac'] });
+  b.lancer(['Servo']);
+  await tours();
+  assert.deepEqual(b.ids(), ['fichier:mon-servo.mjs']);
+  b.lancer(['Servo', 'Power']);
+  await tours();
+  assert.deepEqual(b.ids(), ['fichier:mon-servo.mjs', 'servo']);
+});
+
+test('a device whose start never ends is awaited in vain once, until it is started again', async () => {
+  const b = banc();
+  b.lancer(['Servo']);
+  await tours();
+  // Stopped by the pupil, or launched again, before the end of the wait: it counts still.
+  const deux = b.lancer(['Servo']);
+  assert.equal(deux.pret, false);
+  deux.renoncer();
+  assert.equal(b.lancer(['Servo']).pret, true);
+  b.crees[0].relancer();
+  const trois = b.lancer(['Servo']);
+  assert.equal(trois.pret, false);
+  b.crees[0].demarrer();
+  await tours();
+  assert.equal(trois.fini, true);
+});
+
 test('added alone, it leaves with a program that does not name it; added by hand, it stays', async () => {
   const b = banc();
   b.lancer(['Servo', 'Haptic']);
@@ -180,6 +249,19 @@ test('named no more before it is there: it does not come', async () => {
   venues.slice(1).forEach((venir) => venir('// servo'));
   await tours();
   assert.deepEqual(b.ids(), ['servo']);
+});
+
+test('a load that is not wanted any more is not awaited', async () => {
+  const venues = [];
+  const b = banc({ lireSite: () => new Promise((resolve) => venues.push(resolve)) });
+  b.lancer(['Servo']);
+  b.lancer([]);
+  const lancement = b.lancer(['Servo']);
+  venues[1]('// servo');
+  await tours();
+  b.crees[0].demarrer();
+  await tours();
+  assert.equal(lancement.fini, true);
 });
 
 test('added by hand while it comes alone, or the other way round: one, that stays', async () => {
