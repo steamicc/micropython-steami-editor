@@ -7,7 +7,7 @@ import { readFile } from 'node:fs/promises';
 import test, { after } from 'node:test';
 import { lireVersionsInterface } from '../../scripts/extensions.mjs';
 import { creerAppareil } from './extensions/appareil.mjs';
-import { BRANCHEMENTS_CONNUS, lirePanneau } from './extensions/controle.mjs';
+import { BRANCHEMENTS_CONNUS, Refus, lirePanneau } from './extensions/controle.mjs';
 import { EXEMPLES_JACDAC } from './extensions/formats.banc.mjs';
 import {
   DROITS,
@@ -73,7 +73,7 @@ test('the api of the harness is that of interface.json', async () => {
     assert.equal(appareil.arret, null);
     const parties = new Map(appareil.messages('j').map((m) => [m.de, m.texte.split(',')]));
     // The rest of the file: the other tests. A part that nothing here knows is not left out.
-    const ailleurs = ['version', 'branchements', 'controles', 'valeurs', 'formats'];
+    const ailleurs = ['version', 'branchements', 'controles', 'valeurs', 'formats', 'panneaux'];
     const attendues = Object.keys(INTERFACE).filter((nom) => !ailleurs.includes(nom));
     verifier('parties', [...parties.keys()], attendues);
     for (const partie of attendues) verifier(partie, parties.get(partie), INTERFACE[partie]);
@@ -92,6 +92,22 @@ test('the controls are those of interface.json', () => {
       return true;
     },
   );
+});
+
+// refus: null, or the sentence that the author reads. A Uint8Array is written { "octets": [...] }.
+test('the controls are accepted, or refused, as interface.json says', (t) => {
+  if (!INTERFACE.panneaux) return t.skip('interface.json has no example of a control');
+  const enOctets = (_, v) => (Array.isArray(v?.octets) ? Uint8Array.from(v.octets) : v);
+  for (const { controle, refus } of INTERFACE.panneaux) {
+    let dit = null;
+    try {
+      lirePanneau([JSON.parse(JSON.stringify(controle), enOctets)]);
+    } catch (e) {
+      if (!(e instanceof Refus)) throw e;
+      dit = e.message;
+    }
+    assert.equal(dit, refus, JSON.stringify(controle));
+  }
 });
 
 // Its frames are those of the library: valeurs.essai.mjs asks it for them.
