@@ -164,18 +164,15 @@ async function contenuIntact(dossier) {
 }
 
 // Whether the pinned release takes a driver out of the firmware: 200 yes, 404 no,
-// anything else is an error (a doubt must not drop a driver).
-async function horsDuFirmware(version, dossier, recuperer) {
-  const url = urlNonGele(version, dossier);
-  let reponse;
+// anything else is an error once asked again (a doubt must not drop a driver).
+async function horsDuFirmware(version, dossier, options) {
   try {
-    reponse = await recuperer(url);
+    await lireOctets(urlNonGele(version, dossier), `lib/${dossier}/.not-frozen`, options);
+    return true;
   } catch (err) {
-    throw new Error(`lib/${dossier}/.not-frozen: ${err.message}`);
+    if (err.statut === 404) return false;
+    throw err;
   }
-  if (reponse.status === 404) return false;
-  if (reponse.ok) return true;
-  throw new Error(`lib/${dossier}/.not-frozen: HTTP ${reponse.status}`);
 }
 
 // epinglage: the pinned firmware (firmware.json). Returns { telecharge }. Throws
@@ -185,6 +182,7 @@ export async function preparerBibliotheques({
   dossier,
   recuperer = fetch,
   journal = () => {},
+  attendre,
   script = SCRIPT,
   ecrire,
 }) {
@@ -196,7 +194,7 @@ export async function preparerBibliotheques({
     return { telecharge: false };
   }
 
-  const options = { recuperer, journal };
+  const options = { recuperer, journal, attendre };
   const lireTexte = async (url, quoi) => (await lireOctets(url, quoi, options)).toString('utf8');
   const sommes = await sommesDeLaRelease({ version, sha256 }, options);
 
@@ -204,7 +202,7 @@ export async function preparerBibliotheques({
   const bibliotheques = [];
   const servies = BIBLIOTHEQUES.map((b) => ({ dossier: b, nom: b }));
   for (const pilote of PILOTES_V1AB) {
-    if (await horsDuFirmware(version, pilote.dossier, recuperer)) {
+    if (await horsDuFirmware(version, pilote.dossier, options)) {
       servies.push({ ...pilote, condition: 'v1ab' });
     }
   }

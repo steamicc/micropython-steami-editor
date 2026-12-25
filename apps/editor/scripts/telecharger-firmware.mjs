@@ -188,7 +188,7 @@ export async function lireOctets(url, nom, { recuperer, journal, attendre = pati
       const reponse = await recuperer(url);
       if (reponse.ok) return Buffer.from(await reponse.arrayBuffer());
       definitif = reponse.status < 500;
-      throw new Error(`${url}: HTTP ${reponse.status}`);
+      throw Object.assign(new Error(`${url}: HTTP ${reponse.status}`), { statut: reponse.status });
     } catch (erreur) {
       if (definitif || essai === ESSAIS) throw erreur;
       journal(`${nom}: ${erreur.message}, asked again`);

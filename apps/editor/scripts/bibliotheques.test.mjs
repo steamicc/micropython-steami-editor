@@ -345,7 +345,7 @@ test('a driver: a doubtful answer or a file missing from SHA256SUMS stops the bu
     url === urlNonGele(VERSION, 'apds9960')
       ? { ok: false, status: 500, arrayBuffer: async () => new ArrayBuffer(0) }
       : panne.recuperer(url);
-  await assert.rejects(preparer(dossier, { recuperer }), /apds9960/);
+  await assert.rejects(preparer(dossier, { recuperer }, { attendre: async () => {} }), /apds9960/);
 
   const absent = serveur({
     ...nonGeles(['wsen-pads']),
@@ -356,4 +356,17 @@ test('a driver: a doubtful answer or a file missing from SHA256SUMS stops the bu
     /wsen_pads\.__init__\.mpy: not in the SHA256SUMS/,
   );
   await assert.rejects(readFile(join(dossier, 'index.json')));
+});
+
+test('a driver: the server that fails for a moment is asked again', async (t) => {
+  const dossier = await dossierTemporaire(t);
+  const s = serveur();
+  const adresse = urlNonGele(VERSION, 'apds9960');
+  let pannes = 2;
+  const recuperer = async (url) =>
+    url === adresse && pannes-- > 0 ? { ok: false, status: 503 } : s.recuperer(url);
+  const attentes = [];
+  const attendre = async (ms) => attentes.push(ms);
+  assert.deepEqual(await preparer(dossier, { recuperer }, { attendre }), { telecharge: true });
+  assert.equal(attentes.length, 2);
 });
