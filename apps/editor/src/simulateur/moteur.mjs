@@ -256,6 +256,10 @@ export async function creerMoteur({ memoire, stockage, charger, courrier }) {
     pas_variable(nom, texte) {
       variables.push([nom, texte]);
     },
+    // The button that main.py asks steami.Buttons for.
+    pas_demander(bouton) {
+      carte.demander(bouton);
+    },
     // Stops before the line of the last mark, after the line precedente (0: none), until the
     // page says how to go on: 0 'continuer', 1 'etape', 2 'arret'. All that the program did is
     // sent first.
@@ -264,7 +268,7 @@ export async function creerMoteur({ memoire, stockage, charger, courrier }) {
       paquets.vider();
       journal.expedier();
       carte.rendreModules();
-      carte.figer();
+      carte.figer(pile.map((c) => c.ou.ligne).join());
       const courante = pile.at(-1).ou;
       courrier.pause({
         ...{ ligne: courante.ligne, precedente: precedente || null },

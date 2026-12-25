@@ -290,21 +290,66 @@ function cliqueArretee({ heure, page, carte }, nom = 'A', continuer = false) {
   while (carte.suivant() !== -1) carte.fini();
 }
 // A stop of the step by step: the end of a step, and the start of the next one.
-function arreter({ carte }, continuer = false) {
-  carte.figer();
+// ici: the place of the program; a click is made in cliqueArretee() at the place undefined.
+function arreter({ carte }, ici, continuer = false) {
+  carte.figer(ici);
   carte.reprendre(continuer);
 }
 
-test('a click read by the program is released at the second stop after that step', () => {
+test('a click read by the program is released when it comes back to the line that read it', () => {
   const banc = creer();
   const { carte } = banc;
   const broche = carte.broche('A_BUTTON');
   cliqueArretee(banc);
   assert.equal(carte.lireBroche(broche), 0);
-  arreter(banc); // the end of the step that read it
+  for (const ligne of ['2', '3', '4']) {
+    arreter(banc, ligne);
+    assert.equal(carte.lireBroche(broche), 0);
+  }
+  arreter(banc);
+  assert.equal(carte.lireBroche(broche), 1);
+});
+
+test('a read made in the callback of a pin is not one of the program', () => {
+  const banc = creer();
+  const { carte } = banc;
+  const broche = carte.broche('A_BUTTON');
+  carte.ecouter(broche, 3);
+  carte.figer();
+  banc.page.appuyer('A');
+  banc.page.relacher('A');
+  banc.heure.t += 80;
+  carte.reprendre();
+  carte.suivant();
+  assert.equal(carte.lireBroche(broche), 0);
+  carte.fini();
+  for (let i = 0; i < 3; i++) arreter(banc);
+  assert.equal(carte.lireBroche(broche), 0);
+});
+
+test('a read made for another button of steami.Buttons does not count', () => {
+  const banc = creer();
+  const { carte } = banc;
+  const broche = carte.broche('A_BUTTON');
+  cliqueArretee(banc);
+  carte.demander('UP');
+  assert.equal(carte.lireBroche(broche), 0);
+  arreter(banc);
+  carte.demander('A');
   assert.equal(carte.lireBroche(broche), 0);
   arreter(banc);
   assert.equal(carte.lireBroche(broche), 1);
+});
+
+test('the press and the release of a click are at least 25 ms apart for the program', () => {
+  const banc = creer();
+  const { carte } = banc;
+  const debut = carte.reel();
+  cliqueArretee(banc);
+  assert.equal(carte.reel(), debut);
+  carte.lireBroche(carte.broche('A_BUTTON'));
+  arreter(banc);
+  assert.equal(carte.reel(), debut + 25);
 });
 
 test('a click that the program has not read is kept from stop to stop', () => {
@@ -321,8 +366,8 @@ test('after « continuer », a read does not release a click before its time', (
   const broche = carte.broche('A_BUTTON');
   cliqueArretee(banc, 'A', true);
   assert.equal(carte.lireBroche(broche), 0);
-  arreter(banc, true);
-  arreter(banc, true);
+  arreter(banc, undefined, true);
+  arreter(banc, undefined, true);
   assert.equal(carte.lireBroche(broche), 0);
   heure.t += 200;
   carte.suivant();
@@ -361,7 +406,7 @@ test('a read of the expander releases a click of the D-pad the same way', () => 
   cliqueArretee(banc, 'UP');
   const appuye = gpio();
   assert.notEqual(appuye, repos);
-  arreter(banc);
+  arreter(banc, '2');
   assert.equal(gpio(), appuye);
   arreter(banc);
   assert.equal(gpio(), repos);
