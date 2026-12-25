@@ -584,10 +584,10 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
   const marquer = (aLancer, ligne) => setObservee(ligne && { projet: aLancer.id, ligne });
   function essayerSurCarte(aLancer, ligne = null) {
     if (simule) viser('carte');
-    marquer(aLancer, ligne);
     // Observing, the exchanges stay on screen.
     if (ligne === null) miseEnPage.lancer('carte');
-    surCarte.essayerProjet(aLancer, ligne);
+    // A run that is refused keeps the mark, with its exchanges.
+    surCarte.essayerProjet(aLancer, ligne, () => marquer(aLancer, ligne));
   }
 
   // The last one run in the simulator, for « Réessayer ».

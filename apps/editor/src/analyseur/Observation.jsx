@@ -62,8 +62,9 @@ export function direObservation(etat) {
   const { ligne, passage, phase, capture, echanges, probleme } = etat;
   const messages = [];
   if (probleme) messages.push(T.problemes[probleme](ligne));
+  // One of the two is enough.
   if (echanges.some((e) => e.coupe)) messages.push(T.coupee);
-  if (capture?.pleine) messages.push(T.incomplete);
+  else if (etat.incomplete) messages.push(T.incomplete);
   let dit = null;
   if (echanges.length) dit = T.mesure(ligne, passage, echanges.length);
   else if (phase !== 'finie' && !capture && !probleme) dit = T.attente(ligne);

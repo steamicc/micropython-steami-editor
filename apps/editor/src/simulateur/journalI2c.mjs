@@ -88,11 +88,11 @@ export function creerJournalI2c({ envoyer, horloge, taille = 500, periode = 100 
       }
       finir({ ...nouveau(bus), balayage: adresses });
     },
-    // { ligne, passage } of the exchanges that start from now on; null: not known. borne: the
-    // line says nothing at its end.
-    pendant(ou, borne = false) {
+    // { ligne, passage } of the exchanges that start from now on; null: not known. For a
+    // limited time: a line left by return or by an error says nothing at its end.
+    pendant(ou) {
       marque = ou;
-      terme = borne ? horloge() + DUREE_SANS_FIN : Infinity;
+      terme = horloge() + DUREE_SANS_FIN;
     },
     relancer,
     // The program is about to wait: sends what is due. Gives in how many ms the rest will be,

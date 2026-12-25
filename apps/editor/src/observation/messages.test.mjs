@@ -136,3 +136,50 @@ test('the end drops a piece of a message and gives any other rest', () => {
   assert.equal(filtre.finir(), '');
   assert.equal(filtre.ajouter('b'), 'b');
 });
+
+// The DAPLink loses characters when the page is busy, and puts this in their place.
+const PERDU = '<DAPLink:Overflow>\n';
+
+// Whole, in two pieces cut at every point, in pieces of 62 bytes and letter by letter.
+function partout(tout, attendu, messages = [], pertes = 1) {
+  const decoupes = [[tout], tout.match(/[\s\S]{1,62}/g), [...tout]];
+  for (let i = 1; i < tout.length; i++) decoupes.push([tout.slice(0, i), tout.slice(i)]);
+  for (const morceaux of decoupes) {
+    const recus = [];
+    let perdus = 0;
+    const filtre = creerFiltre(
+      (m) => recus.push(m),
+      () => perdus++,
+    );
+    const texte = morceaux.map((m) => filtre.ajouter(m)).join('') + filtre.finir();
+    const ou = JSON.stringify(morceaux.slice(0, 3));
+    assert.equal(texte, attendu, ou);
+    assert.deepEqual(recus, messages, ou);
+    assert.equal(perdus > 0, pertes > 0, ou);
+  }
+}
+
+test('a message cut by the DAPLink: the rest of it is dropped too', () => {
+  const coupe = `\x1e{"type":"suites","d":"LAA4ADwAMA${PERDU}AAkADAANAA4${PERDU}}\r\n`;
+  partout(`a\r\n${coupe}['0x1e']\r\n`, "a\r\n['0x1e']\r\n");
+  partout(`\x1e{"type":"suites","d":"LAA4${PERDU}ADwA"}\r\nb`, 'b');
+});
+
+test('cut right at its start', () => {
+  for (const debut of ['\x1e', '\x1e{', '\x1e{"ty', '\x1e{"type"']) {
+    partout(`a${debut}${PERDU}AAkA"}\r\nb`, 'ab');
+  }
+});
+
+test('a new message or a traceback ends what is dropped', () => {
+  const coupe = `\x1e{"type":"suites","d":"LAA4${PERDU}`;
+  partout(`${coupe}AAkA${MESSAGE}b`, 'b', [LU]);
+  partout(`${coupe}${MESSAGE}b`, 'b', [LU]);
+  const trace = 'Traceback (most recent call last):\r\nKeyboardInterrupt: \r\n';
+  partout(`${coupe}AAkA${trace}`, trace);
+});
+
+test('the marker outside a message stays in the text of the pupil', () => {
+  const texte = `a${PERDU}b\r\n\x1eabc${PERDU}c\r\n`;
+  partout(texte, texte, [], 0);
+});

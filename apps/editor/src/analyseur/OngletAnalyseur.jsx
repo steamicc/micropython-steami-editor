@@ -39,9 +39,9 @@ export function OngletAnalyseur({ cible, vue, onVue, echanges, observation, barr
           {simule ? (
             <Echanges {...echanges} origine="simule" etat={T.simule} vide={T.vide} />
           ) : (
+            // No key: the status region must stay for its new text to be announced. Another
+            // observation starts with an empty list, which forgets the chosen exchange.
             <Echanges
-              // Another observation: nothing is chosen any more.
-              key={observation?.essai}
               liste={observation?.echanges ?? AUCUN}
               oublies={0}
               origine="mesure"

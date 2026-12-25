@@ -7,7 +7,9 @@
 //   { essai (its number), projet, ligne, phase: 'attente' | 'recue' | 'finie', passage, passages, echanges,
 //     capture, probleme: null | 'memoire' | 'dma' | 'reglage' | 'points' | 'SCL' | 'SDA' |
 //     'vide' | 'jamais' | 'arretee' | 'redemarree' | 'nom' | 'refus' (line not marked) |
-//     'preparation' (observer not installed) | 'perdue' (nothing came back) }
+//     'preparation' (observer not installed) | 'perdue' (nothing came back, or the capture was
+//     lost on the way) | 'sans-capture' (stopped before any capture began), incomplete (the
+//     memory was full, and the end of the line may be missing) }
 import { controler, decoderI2c, ligneBloquee } from '../bus/i2c.mjs';
 import { FICHIER_PRINCIPAL } from '../projet/principal.mjs';
 import { SCRIPT_FIN, scriptInstallation } from './carte.mjs';
@@ -50,6 +52,12 @@ function creerSansTraces() {
   return { ajouter, finir };
 }
 
+// The bus at rest (both lines high) during the last 5 ms of the capture.
+function finAuRepos({ frequence, suites }) {
+  const [niveau, duree] = suites.at(-1) ?? [];
+  return niveau === 3 && duree >= frequence * 0.005;
+}
+
 const sansTraces = (texte) => {
   const filtre = creerSansTraces();
   return filtre.ajouter(texte) + filtre.finir();
@@ -87,9 +95,11 @@ export function creerObservation({ surChangement = () => {} } = {}) {
   // nothing was.
   function abandonner(probleme, pour = jeton) {
     if (pour !== jeton || !etat || etat.phase === 'finie') return;
+    // Stopped before any capture began: the line was perhaps never reached.
+    const raison = probleme === 'arretee' && !courante?.entete ? 'sans-capture' : probleme;
     changer({
       phase: 'finie',
-      probleme: etat.capture ? etat.probleme : (etat.probleme ?? probleme),
+      probleme: etat.capture ? etat.probleme : (etat.probleme ?? raison),
     });
   }
 
@@ -102,6 +112,8 @@ export function creerObservation({ surChangement = () => {} } = {}) {
     courante = {
       ligne: observable.ligne ?? null,
       steami: importeSteami(projet.fichiers),
+      // Whether the header of a capture of the line was received.
+      entete: false,
     };
     poser({
       essai: jeton,
@@ -112,12 +124,15 @@ export function creerObservation({ surChangement = () => {} } = {}) {
       passages: null,
       echanges: [],
       capture: null,
+      incomplete: false,
       probleme: pris ? 'nom' : null,
     });
     return !pris;
   }
 
-  function surCapture({ ligne, passage, capture }) {
+  // aLaFin: received from the command of the end. A line that raised has no mark at its
+  // end: the capture then goes on over the idle bus until the memory is full.
+  function surCapture({ ligne, passage, capture }, aLaFin) {
     if (ligne !== etat.ligne) return;
     const defaut = controler(capture) ?? ligneBloquee(capture);
     const pendant = { ligne, passage };
@@ -127,6 +142,7 @@ export function creerObservation({ surChangement = () => {} } = {}) {
       passage,
       capture,
       echanges,
+      incomplete: capture.pleine && !(aLaFin && finAuRepos(capture)),
       probleme: defaut ?? (echanges.length ? null : 'vide'),
     });
   }
@@ -149,17 +165,31 @@ export function creerObservation({ surChangement = () => {} } = {}) {
       }
       let installation = null; // 'pret' or 'memoire'
       let absent = false;
+      let aLaFin = false;
       const releve = creerReleve({
-        surCapture: (c) => actuelle() && surCapture(c),
+        surCapture: (c) => actuelle() && surCapture(c, aLaFin),
         surFin: ({ passages }) => actuelle() && changer({ passages }),
         surEtat: (e) => (installation = e),
       });
       // A command, with the messages of the board and its lines taken out of what it prints.
-      async function commande(texte, suite) {
-        const filtre = creerFiltre((m) => {
-          if (m.type === 'absent') absent = true;
-          else releve.recevoir(m);
-        });
+      async function commande(texte, suite, installe = false) {
+        const filtre = creerFiltre(
+          (m) => {
+            if (m.type === 'absent') absent = true;
+            else {
+              if (m.type === 'capture' && actuelle() && m.ligne === etat.ligne) {
+                mienne.entete = true;
+              }
+              releve.recevoir(m);
+            }
+          },
+          // Once the program runs, only captures come: one of them is lost.
+          () => {
+            if (installe) return;
+            releve.perdre();
+            if (actuelle() && !etat.capture) changer({ probleme: 'perdue' });
+          },
+        );
         const traces = creerSansTraces();
         const montrer = (t) => t && surSortie?.(t);
         try {
@@ -174,9 +204,8 @@ export function creerObservation({ surChangement = () => {} } = {}) {
       }
 
       try {
-        const fin = await commande(scriptInstallation({ steami: mienne.steami }), {
-          interne: true,
-        });
+        const script = scriptInstallation({ steami: mienne.steami });
+        const fin = await commande(script, { interne: true }, true);
         // Arrêter: the program must not leave.
         if (fin.arrete) {
           abandonner('arretee', pour);
@@ -199,6 +228,7 @@ export function creerObservation({ surChangement = () => {} } = {}) {
       }
       // Not after Arrêter: the board is reset.
       if (marquee && !fin.arrete && actuelle()) {
+        aLaFin = true;
         try {
           await commande(SCRIPT_FIN, { interne: true });
         } catch {
@@ -216,7 +246,7 @@ export function creerObservation({ surChangement = () => {} } = {}) {
   function conclure({ arrete, erreur }, sansMarques, absent) {
     if (etat.phase === 'finie') return;
     if (erreur?.includes('MemoryError')) {
-      changer({ phase: 'finie', probleme: 'memoire' });
+      changer({ phase: 'finie', probleme: etat.capture ? etat.probleme : 'memoire' });
       return;
     }
     const interrompu = arrete || erreur?.includes('KeyboardInterrupt');

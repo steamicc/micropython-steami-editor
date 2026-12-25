@@ -247,3 +247,23 @@ bus.readfrom_mem(0x77, 0xD0, 1)
   moteur.commander(AUTRE);
   assert.deepEqual(passages(echanges()).at(-1), [0x20, null]);
 });
+
+test('a line whose error the program catches: its mark does not go on for long', async () => {
+  const { fin, texte, echanges } = await observerLigne(
+    `from steami import Steami; from time import sleep
+bus = Steami.i2c()
+try:
+    bus.readfrom_mem(0x77, 0xD0, 1)
+except OSError:
+    pass
+sleep(0.2)
+${AUTRE}
+`,
+    4,
+  );
+  assert.equal(fin, 'normale', texte);
+  assert.deepEqual(passages(echanges()).slice(-2), [
+    [0x77, { ligne: 4, passage: 1 }],
+    [0x20, null],
+  ]);
+});

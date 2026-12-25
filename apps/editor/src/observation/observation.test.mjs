@@ -248,7 +248,7 @@ test('Arrêter during the installation: the program does not leave', async () =>
   await arret;
   await essai;
   assert.deepEqual(b.recus, [INSTALLATION]);
-  assert.equal(b.observation.etat.probleme, 'arretee');
+  assert.equal(b.observation.etat.probleme, 'sans-capture');
 });
 
 test('the board restarted: by the program, or by its Reset button', async () => {
@@ -399,4 +399,100 @@ test('a run that never starts leaves no observation', async () => {
   };
   await b.essayer();
   assert.equal(b.observation.etat, null);
+});
+
+// An endless program that prints these texts, then is stopped. Its state before and after.
+async function arrete(sortie) {
+  const b = preparer({ programme: { sortie, arret: true } });
+  const essai = b.essayer();
+  await lance(b.recus);
+  const pendant = b.observation.etat;
+  await arreterEssai(b.session);
+  await essai;
+  return { pendant, apres: b.observation.etat, sortie: b.session.etat.sortie };
+}
+
+test('Arrêter without any capture begun: the line was perhaps not reached', async () => {
+  const { apres } = await arrete(['a\r\n']);
+  assert.equal(apres.probleme, 'sans-capture');
+  assert.equal(apres.phase, 'finie');
+});
+
+// A capture whose second message the DAPLink cut.
+const perdue = (passage) => {
+  const [entete, suites, ...reste] = capture(passage).split(/(?<=\n)/);
+  return `${entete}${suites.slice(0, 20)}<DAPLink:Overflow>\n${suites.slice(40)}${reste.join('')}`;
+};
+
+test('the capture of the first pass lost: that of the second one is shown', async () => {
+  const b = preparer({ programme: { sortie: [perdue(1), capture(2)] } });
+  await b.essayer();
+  assert.equal(b.observation.etat.passage, 2);
+  assert.equal(b.observation.etat.echanges.length, 9);
+  assert.equal(b.observation.etat.probleme, null);
+  assert.equal(b.session.etat.sortie, '');
+});
+
+test('both captures lost in an endless program: said while it runs', async () => {
+  const { pendant, apres, sortie } = await arrete([perdue(1), perdue(2)]);
+  assert.equal(pendant.probleme, 'perdue');
+  assert.deepEqual(pendant.echanges, []);
+  assert.equal(apres.probleme, 'perdue');
+  assert.equal(sortie, '');
+});
+
+test('the second capture lost: the first one stays', async () => {
+  const { apres } = await arrete([capture(1), perdue(2)]);
+  assert.equal(apres.passage, 1);
+  assert.equal(apres.probleme, null);
+  assert.equal(apres.echanges.length, 9);
+});
+
+test('a MemoryError of the program leaves what a shown capture says', async () => {
+  const b = preparer({
+    programme: {
+      sortie: [capture(1)],
+      erreur: 'Traceback (most recent call last):\r\nMemoryError: memory allocation failed\r\n',
+    },
+    apres: fin(1),
+  });
+  await b.essayer();
+  assert.equal(b.observation.etat.probleme, null);
+  assert.equal(b.observation.etat.phase, 'finie');
+  assert.equal(b.observation.etat.echanges.length, 9);
+});
+
+// A full memory: the runs of the board, then the bus at rest for so many points (2 MHz).
+const pleine = (repos, niveau = 3) =>
+  capture(1, { suites: [...lecture.suites, [1, 2], [niveau, repos]], pleine: 1 });
+
+test('a full capture of the end command with the bus at rest misses nothing', async () => {
+  const incomplete = async (scenario) => {
+    const b = preparer(scenario);
+    await b.essayer();
+    assert.ok(b.observation.etat.capture.pleine);
+    return b.observation.etat.incomplete;
+  };
+  // The line raised: its exit mark did not run.
+  assert.equal(await incomplete({ apres: pleine(10000) + fin(1) }), false);
+  assert.equal(await incomplete({ apres: pleine(9999) + fin(1) }), true, 'less than 5 ms');
+  assert.equal(await incomplete({ apres: pleine(10000, 2) + fin(1) }), true, 'a line low');
+  assert.equal(await incomplete({ programme: { sortie: [pleine(10000)] } }), true, 'during');
+});
+
+test('a run that is refused leaves the mark of the one before', async () => {
+  const b = preparer();
+  const departs = [];
+  const essayer = (projet, ligne) =>
+    essayerProjet(projet, b.dependances, {
+      observation: b.observation,
+      ligne,
+      surDepart: () => departs.push(ligne),
+    });
+  await essayer(PROJET, 6);
+  const gros = { nom: 'd.csv', contenu: 'x'.repeat(200_000) };
+  const r = await essayer({ ...PROJET, fichiers: [...PROJET.fichiers, gros] }, 7);
+  assert.equal(r.fin, 'trop-gros');
+  await essayer(PROJET, null);
+  assert.deepEqual(departs, [6, null]);
 });

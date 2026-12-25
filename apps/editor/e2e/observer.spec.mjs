@@ -225,12 +225,43 @@ test('a program that uses the name of the mark cannot be observed', async ({ pag
   await expect(bouton(page, T.observerUneLigne)).toBeDisabled();
 });
 
-test('Arrêter before the capture', async ({ page }) => {
+test('Arrêter before any capture', async ({ page }) => {
   await ouvrir(page, { observation: [] });
   await observerLigne(page);
   await expect(page.getByText(T.attente(6))).toBeVisible();
   await bouton(page, TEXTES.arreter).click();
+  await expect(vue(page).getByText(T.problemes['sans-capture'](6))).toBeVisible();
+});
+
+test('Arrêter in the middle of a capture', async ({ page }) => {
+  const programme = `${MESURES}print('vu')\n`;
+  await ouvrir(page, { programme, observation: MESURE.slice(0, 2) });
+  await observerLigne(page);
+  // The header has arrived once what the board prints after it shows.
+  await onglet(page, TEXTES.ongletConsole).click();
+  await expect(page.getByRole('region', { name: TEXTES.consoleSortie })).toContainText('vu');
+  await onglet(page, TEXTES.ongletAnalyseur).click();
+  await bouton(page, TEXTES.arreter).click();
   await expect(vue(page).getByText(T.problemes.arretee())).toBeVisible();
+});
+
+test('a new observation keeps the status region, and no exchange is chosen', async ({ page }) => {
+  await ouvrir(page, { observation: MESURE });
+  await observerLigne(page);
+  await expect(page.getByText(T.mesure(6, 2, 9))).toBeVisible();
+  await liste(page).getByRole('option').last().click();
+  const etat = vue(page).getByRole('status');
+  await etat.evaluate((e) => (e.dataset.meme = 'oui'));
+  await bouton(page, TEXTES.arreter).click();
+  // Another line, whose capture the fake board never sends: only the new run says it.
+  await curseur(page, 7);
+  await observer(page, 7).click();
+  await expect(etat).toContainText(T.attente(7));
+  await expect(etat).toHaveAttribute('data-meme', 'oui');
+  await bouton(page, TEXTES.arreter).click();
+  await observerLigne(page);
+  await expect(page.getByText(T.mesure(6, 2, 9))).toBeVisible();
+  await expect(liste(page).locator('[aria-selected="true"]')).toHaveCount(0);
 });
 
 test('the same gesture in the simulator marks the exchanges of the line', async ({ page }) => {

@@ -85,13 +85,11 @@ test('the name of the mark is taken when a file of the project has it', () => {
   assert.equal(nomPris([principal, { nom: 'outils.py', contenu: '_steami_pt = 0' }]), true);
 });
 
-test('marquage: the marked source, its line, and whether the line has an end', () => {
+test('marquage: the marked source and its line', () => {
   assert.deepEqual(marquage('a = 1\nwhile True:\n    b()\n', 2), {
     source: 'a = 1\nwhile True:\n    _steami_pt(3); b(); _steami_pt(-3)\n',
     ligne: 3,
-    sortie: true,
   });
-  assert.equal(marquage('def f():\n    return 1\n', 2).sortie, false);
   assert.equal(marquage('if x\n', 1), null);
   assert.equal(marquage('', 1), null);
 });

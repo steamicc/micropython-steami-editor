@@ -84,6 +84,8 @@ export const TEXTES_BUS = {
     redemarree: () => 'La carte a redémarré : la capture est perdue.',
     nom: () => 'Le nom _steami_pt est utilisé dans le projet : observation impossible.',
     arretee: () => 'Le programme a été arrêté avant la fin de la capture.',
+    'sans-capture': (ligne) =>
+      `Arrêt avant toute capture : le programme n’est peut-être pas passé par la ligne ${ligne}.`,
     perdue: () => 'La capture n’a pas été reçue.',
     preparation: () => 'L’observation n’a pas pu être préparée.',
   },
