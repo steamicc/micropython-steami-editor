@@ -709,7 +709,8 @@ export function creerSimulateur({
     reglerDistance(adresse, metres) {
       air?.regler(adresse, metres);
     },
-    // The devices added by the pupil, kept from one program to the next (appareils.mjs, liste).
+    // The devices of the extensions (appareils.mjs, liste): added by the pupil, and kept from one
+    // program to the next, or alone, for the programs that name their module (extensions/duSite.mjs).
     get appareils() {
       return appareils?.liste ?? AUCUN;
     },

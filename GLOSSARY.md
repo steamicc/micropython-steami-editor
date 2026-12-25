@@ -22,3 +22,13 @@ Words that the code and its documentation use in one sense only.
 - **Mirror** (_miroir_): while presenting, the simulator runs what the board runs. A run, a send, a stop and an answer that
   the board has taken go to both; when the board restarts, the simulator stops and waits for the next run. The console
   stays that of the board. One module says it, `apps/editor/src/simulateur/miroir.mjs`.
+- **Extension**: the code, one file, that brings a device to the simulated board: from the site, from the repository of its
+  author or from a file. It runs in a closed room and only has what `interface.json` of its repository says.
+- **Device** (_appareil_): what an extension runs beside the simulated board, with its panel and its connections. One
+  module leads them, `apps/editor/src/simulateur/appareils.mjs`. Not the `appareils` of a Jacdac module: how many
+  identifiers it has on the bus.
+- **Connection** (_branchement_): what ties a device to the board, `radio` or `jacdac`; the extension names those that it
+  asks for.
+- **Jacdac module**: what is plugged on the Jacdac line of the board; never a module of Python. Those of kit A are in the
+  engine; the others (_externes_) are brought by a device and kept by the page,
+  `apps/editor/src/simulateur/modulesExternes.mjs`.

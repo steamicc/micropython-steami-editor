@@ -87,8 +87,8 @@ export const FORMATS_JACDAC = {
   'z z s': ['un', 'deux', 'trois'],
 };
 
-// Values with their bytes, for the documentation of the extensions too: { format, valeur, octets
-// (hexadecimal) }.
+// Values with their bytes: { format, valeur, octets (hexadecimal) }. Those of interface.json, which
+// ../contrat.essai.mjs checks.
 export const EXEMPLES_JACDAC = [
   { format: 'i16.16', valeur: 90, octets: '00005a00' },
   { format: 'i16.16', valeur: 45.5, octets: '00802d00' },

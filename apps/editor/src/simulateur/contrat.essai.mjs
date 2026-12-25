@@ -7,14 +7,17 @@ import { readFile } from 'node:fs/promises';
 import test, { after } from 'node:test';
 import { lireVersionsInterface } from '../../scripts/extensions.mjs';
 import { creerAppareil } from './extensions/appareil.mjs';
-import { lirePanneau } from './extensions/controle.mjs';
+import { BRANCHEMENTS_CONNUS, lirePanneau } from './extensions/controle.mjs';
+import { EXEMPLES_JACDAC } from './extensions/formats.banc.mjs';
 import {
   DROITS,
   brancherRadio,
+  creerBranchementJacdac,
   fermerPieces,
   ouvrirPiece,
   poserCarte,
 } from './extensions/piece.banc.mjs';
+import { creerModulesExternes } from './modulesExternes.mjs';
 
 after(fermerPieces);
 
@@ -26,33 +29,48 @@ const PLUS_ANCIENNE = INTERFACE.version < Math.max(...(await lireVersionsInterfa
 
 function verifier(quoi, editeur, attendus) {
   const communs = PLUS_ANCIENNE ? editeur.filter((nom) => attendus.includes(nom)) : editeur;
-  assert.deepEqual(communs.sort(), attendus, quoi);
+  assert.deepEqual([...communs].sort(), [...attendus].sort(), quoi);
 }
 
-// The interface 1 does not read the last field.
-const ENTETE = `interface: ${INTERFACE.version}, nom: 'Contrat', branchements: ['radio']`;
+const entete = (...branchements) =>
+  `interface: ${INTERFACE.version}, nom: 'Contrat', branchements: ${JSON.stringify(branchements)}`;
+
+// The connection to the Jacdac modules of a page where no program runs.
+function brancherJacdac() {
+  const externes = creerModulesExternes({
+    memoire: { deposerModules() {}, annulerModules() {} },
+  });
+  return { externes, jacdac: creerBranchementJacdac({ externes }) };
+}
+
+test('the connections are those of interface.json', () => {
+  verifier('branchements', BRANCHEMENTS_CONNUS, INTERFACE.branchements);
+});
 
 test('the api of the harness is that of interface.json', async () => {
   const canal = () => new BroadcastChannel('contrat-essai');
   const carte = poserCarte({ '181a': { '2a6e': DROITS.lire } }, { canal: canal() });
   const { branchements } = brancherRadio({ canal: canal(), adresseCarte: carte.adresse });
-  const code = `export default { ${ENTETE}, async demarrer({ ...api }) {
+  const { jacdac } = brancherJacdac();
+  const code = `export default { ${entete('radio', 'jacdac')}, async demarrer({ ...api }) {
     api.panneau.decrire([{ type: 'journal', id: 'j', nom: 'J' }]);
     api.lien = await api.radio.connecter(api.radio.adresseCarte);
+    api.module = api.jacdac.brancher({ services: ['servo'] });
+    [api.service] = api.module.services;
     for (const [partie, contenu] of Object.entries(api)) {
       api.panneau.ajouter('j', { de: partie, texte: Object.keys(contenu).sort().join() });
     }
   } };`;
-  const appareil = creerAppareil({ branchements, code, ouvrirPiece });
+  const appareil = creerAppareil({ branchements: { ...branchements, jacdac }, code, ouvrirPiece });
   try {
-    for (let i = 0; i < 500 && appareil.messages('j').length < 4; i++) {
-      await new Promise((r) => setTimeout(r, 10));
-    }
+    await appareil.demarree;
     assert.equal(appareil.arret, null);
     const parties = new Map(appareil.messages('j').map((m) => [m.de, m.texte.split(',')]));
-    for (const partie of ['radio', 'panneau', 'programme', 'lien']) {
-      verifier(partie, parties.get(partie), INTERFACE[partie]);
-    }
+    // The rest of the file: the other tests. A part that nothing here knows is not left out.
+    const ailleurs = ['version', 'branchements', 'controles', 'valeurs', 'formats'];
+    const attendues = Object.keys(INTERFACE).filter((nom) => !ailleurs.includes(nom));
+    verifier('parties', [...parties.keys()], attendues);
+    for (const partie of attendues) verifier(partie, parties.get(partie), INTERFACE[partie]);
   } finally {
     appareil.fermer();
     carte.fermer();
@@ -72,7 +90,7 @@ test('the controls are those of interface.json', () => {
 
 // Its frames are those of the library: valeurs.essai.mjs asks it for them.
 test('the values are announced as interface.json says', async () => {
-  const code = `export default { ${ENTETE}, demarrer({ panneau, radio }) {
+  const code = `export default { ${entete('radio')}, demarrer({ panneau, radio }) {
     panneau.decrire([{ type: 'champ', id: 'c', nom: 'C', bouton: 'B', action(texte) {
       radio.annoncerValeur(...JSON.parse(texte));
     } }]);
@@ -99,6 +117,43 @@ test('the values are announced as interface.json says', async () => {
       await attendre(() => annonce === octets);
       assert.equal(annonce, octets, `${nom} ${valeur}`);
     }
+  } finally {
+    appareil.fermer();
+  }
+});
+
+// The bytes that the program reads, and the value again in the extension. extensions/jacdac.test.mjs
+// plays a copy of these examples: it runs without public/extensions/.
+test('the formats of the jacdac modules are those of interface.json', async () => {
+  const textes = (exemples) => exemples.map((exemple) => JSON.stringify(exemple));
+  verifier('formats', textes(EXEMPLES_JACDAC), textes(INTERFACE.formats));
+  const { externes, jacdac } = brancherJacdac();
+  const code = `export default { ${entete('jacdac')}, demarrer({ jacdac, panneau }) {
+    const registres = ${JSON.stringify(INTERFACE.formats)}.map(({ format, valeur }, numero) =>
+      ['r' + numero, { numero, format, valeur: valeur.octets ? Uint8Array.from(valeur.octets) : valeur }]);
+    const { services: [service] } = jacdac.brancher({
+      services: [{ classe: 1, registres: Object.fromEntries(registres) }] });
+    panneau.decrire([{ type: 'journal', id: 'j', nom: 'J' }]);
+    for (const [nom] of registres) {
+      const lu = service.lire(nom);
+      const texte = JSON.stringify(lu instanceof Uint8Array ? { octets: [...lu] } : lu);
+      panneau.ajouter('j', { texte });
+    }
+  } };`;
+  const appareil = creerAppareil({ branchements: { jacdac }, code, ouvrirPiece });
+  try {
+    await appareil.demarree;
+    assert.equal(appareil.arret, null);
+    const [{ registres }] = externes.etat()[0].services;
+    const lus = appareil.messages('j').map(({ texte }) => JSON.parse(texte));
+    assert.deepEqual([registres.length, lus.length], Array(2).fill(INTERFACE.formats.length));
+    INTERFACE.formats.forEach(({ format, valeur, octets }, i) => {
+      const quoi = `${format} ${JSON.stringify(valeur)}`;
+      assert.equal(Buffer.from(registres[i][1]).toString('hex'), octets, quoi);
+      // The only one that a format does not hold: written as the greatest one.
+      const attendue = format === 'i1.15' && valeur === 1 ? 1 - 2 ** -15 : valeur;
+      assert.deepEqual(lus[i], attendue, quoi);
+    });
   } finally {
     appareil.fermer();
   }
