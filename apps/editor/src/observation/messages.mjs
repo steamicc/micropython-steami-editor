@@ -2,7 +2,8 @@
 // type, then the end of the line. The filter takes them out of the text to show, with the
 // pieces of those that were cut. When the page is busy, the DAPLink loses characters and
 // puts a marker in their place, with its end of line: what is left of a message cut this way
-// comes on the next lines, and is dropped too.
+// comes on the next lines. A line is dropped only if it can be such a rest: the loss may have
+// taken the end of the message, and the next line is then one of the program.
 const DEBUT = '\x1e';
 // How the board starts a message.
 const RECONNU = '\x1e{"type"';
@@ -30,6 +31,13 @@ function lireMessage(ligne) {
   }
 }
 
+// Whether a line after a cut message can be its end: empty, or closing it, without the brace
+// that opens what a program prints of a dict. A rest may then be shown: better than a value lost.
+function peutFinirUnMessage(ligne) {
+  if (ligne.includes('{') || ligne.length > LONGUEUR_MAX) return false;
+  return ligne === '' || ligne === '\r' || COUPEE.test(ligne) || /\}\r?$/.test(ligne);
+}
+
 // Whether the line, without its separator, is or may become the marker alone.
 const peutEtrePerdu = (suite) => `${PERDU}\r`.startsWith(suite) || suite.startsWith(PERDU);
 
@@ -47,20 +55,22 @@ export function creerFiltre(surMessage, surPerte = () => {}) {
     for (;;) {
       if (jeter) {
         const saut = reste.indexOf('\n');
-        // A new message or a traceback is read as usual.
+        // A new message or a traceback also ends the line.
         const reprises = [reste.indexOf(DEBUT), reste.indexOf(TRACE)].filter(
           (i) => i >= 0 && (saut < 0 || i < saut),
         );
-        if (reprises.length) {
-          jeter = false;
-          reste = reste.slice(Math.min(...reprises));
-        } else if (saut < 0) {
-          // Its end tells whether the dropping goes on.
-          attente = reste.slice(-LONGUEUR_MAX);
+        const fin = reprises.length ? Math.min(...reprises) : saut;
+        const ligne = fin < 0 ? reste : reste.slice(0, fin);
+        // Its end tells; a brace or its length tell at once.
+        if (fin < 0 && !ligne.includes('{') && ligne.length <= LONGUEUR_MAX) {
+          attente = reste;
           return montre;
-        } else {
-          jeter = COUPEE.test(reste.slice(0, saut));
-          reste = reste.slice(saut + 1);
+        }
+        const fini = fin >= 0 && peutFinirUnMessage(ligne);
+        // The marker again: the rest goes on.
+        jeter = fini && fin === saut && COUPEE.test(ligne);
+        if (fini) {
+          reste = reste.slice(fin === saut ? fin + 1 : fin);
           continue;
         }
       }
@@ -111,8 +121,9 @@ export function creerFiltre(surMessage, surPerte = () => {}) {
   }
 
   function finir() {
-    const reste = jeter || estMorceau(attente) ? '' : attente;
+    const reste = (jeter ? peutFinirUnMessage(attente) : estMorceau(attente)) ? '' : attente;
     attente = '';
+    jeter = false;
     return reste;
   }
 

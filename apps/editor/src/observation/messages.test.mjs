@@ -139,6 +139,14 @@ test('the end drops a piece of a message and gives any other rest', () => {
 
 // The DAPLink loses characters when the page is busy, and puts this in their place.
 const PERDU = '<DAPLink:Overflow>\n';
+// Same numbers at each run.
+function hasard(graine) {
+  let x = graine * 7919 + 1;
+  return () => {
+    x = (x * 48271) % 2147483647;
+    return x / 2147483647;
+  };
+}
 
 // Whole, in two pieces cut at every point, in pieces of 62 bytes and letter by letter.
 function partout(tout, attendu, messages = [], pertes = 1) {
@@ -173,13 +181,61 @@ test('cut right at its start', () => {
 
 test('a new message or a traceback ends what is dropped', () => {
   const coupe = `\x1e{"type":"suites","d":"LAA4${PERDU}`;
-  partout(`${coupe}AAkA${MESSAGE}b`, 'b', [LU]);
+  partout(`${coupe}AAkA"}${MESSAGE}b`, 'b', [LU]);
+  partout(`${coupe}AAkA${MESSAGE}b`, 'AAkAb', [LU]);
   partout(`${coupe}${MESSAGE}b`, 'b', [LU]);
   const trace = 'Traceback (most recent call last):\r\nKeyboardInterrupt: \r\n';
-  partout(`${coupe}AAkA${trace}`, trace);
+  partout(`${coupe}AAkA"}${trace}`, trace);
+  partout(`${coupe}21.5${trace}`, `21.5${trace}`);
 });
 
 test('the marker outside a message stays in the text of the pupil', () => {
   const texte = `a${PERDU}b\r\n\x1eabc${PERDU}c\r\n`;
   partout(texte, texte, [], 0);
+});
+
+// A message that lost its end with its end of line: the next line is of the program.
+const SANS_FIN = `\x1e{"type":"capture_fin","k":1${PERDU}`;
+
+test('after a lost message, a line of the program is not eaten', () => {
+  partout(`${SANS_FIN}21.5\r\n22\r\n`, '21.5\r\n22\r\n');
+  partout(`${SANS_FIN}{'t': 21.5}\r\nb`, "{'t': 21.5}\r\nb");
+  partout(`${SANS_FIN}{'t': 1}${PERDU}b`, `{'t': 1}${PERDU}b`);
+  // A print without its end of line, shown when the program ends.
+  partout(`${SANS_FIN}21.5`, '21.5');
+  partout(`${SANS_FIN}21.5${MESSAGE}`, '21.5', [LU]);
+});
+
+test('what can be the end of a message is dropped', () => {
+  for (const fin of ['', '\r', '}', '}\r', 'AAkA"}\r']) partout(`${SANS_FIN}${fin}\nb`, 'b');
+  partout(`${SANS_FIN}AAkA"}`, '');
+});
+
+test('a very long line after a lost message is shown whole, at once', () => {
+  const long = `${'x'.repeat(4096)}}\r\n`;
+  partout(`${SANS_FIN}${long}`, long);
+  const filtre = creerFiltre(() => {});
+  assert.equal(filtre.ajouter(SANS_FIN + long.slice(0, 4097)), long.slice(0, 4097));
+  assert.equal(filtre.ajouter('{'), '{');
+  assert.equal(creerFiltre(() => {}).ajouter(`${SANS_FIN}{'a`), "{'a");
+});
+
+test('a text without any message never loses a character', () => {
+  // Pieces of what a program may print, markers included, drawn and cut at random.
+  const BOUTS = ['a', '21.5', ' ', '\r', '\n', '}', '{', '"', PERDU, '<DAPL', TRACE, '\x1e', 'x'];
+  for (let graine = 1; graine <= 500; graine++) {
+    const alea = hasard(graine);
+    const tirer = (n) => Math.floor(alea() * n);
+    let texte = '';
+    for (let i = tirer(30); i >= 0; i--) texte += BOUTS[tirer(BOUTS.length)];
+    // Without the start of a message.
+    texte = texte.replaceAll('\x1e', '\x1e.');
+    const filtre = creerFiltre(() => assert.fail('no message here'));
+    let montre = '';
+    for (let i = 0, n; i < texte.length; i += n) {
+      n = 1 + tirer(8);
+      montre += filtre.ajouter(texte.slice(i, i + n));
+    }
+    assert.equal(montre + filtre.finir(), texte, `seed ${graine}: ${JSON.stringify(texte)}`);
+  }
 });
