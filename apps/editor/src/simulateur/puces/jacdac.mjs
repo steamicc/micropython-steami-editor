@@ -115,14 +115,19 @@ export function appareilExterne(place) {
   return { id: idDe(rang, PREMIER_EXTERNE + place), premiereAnnonce: premiereAnnonce(rang) };
 }
 
+// That of a place of kit A, whoever answers for it: the engine, or the page.
+export function appareilDuKit(cle) {
+  const rang = EMPLACEMENTS.findIndex((e) => e.cle === cle);
+  if (rang < 0) throw new Error(`jacdac: unknown module ${cle}`);
+  return { id: idDe(rang), premiereAnnonce: premiereAnnonce(rang) };
+}
+
 function moduleDe({ cle, genre }) {
   const { services, produit } = GENRES[genre];
-  const rang = EMPLACEMENTS.findIndex((e) => e.cle === cle);
   return {
     cle,
-    id: idDe(rang),
+    ...appareilDuKit(cle),
     produit,
-    premiereAnnonce: premiereAnnonce(rang),
     branche: false,
     services: services.map((classe) => ({ classe, registres: REGISTRES[classe] })),
   };

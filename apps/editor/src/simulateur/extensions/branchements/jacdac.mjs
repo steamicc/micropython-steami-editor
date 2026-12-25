@@ -3,13 +3,14 @@
 //
 // To the extension:
 //   groupe { faits: [{ genre, module, service, numero, octets, lus, rang }] }  what the program did,
-//     in its order, one message every GROUPE_MS at most. genre: 'ecriture', it wrote these octets in
+//     in its order, one message every groupeMs at most. genre: 'ecriture', it wrote these octets in
 //     a register, the last ones between two commands; lus: what it would read there now; 'commande',
 //     without lus nor rang: it sent this one;
 //   branchement { module, oui, registres: [[service, numero, lus]], rang }  plugged again, with
 //     all its registers; or unplugged, without any, after all that the program wrote before.
 // rang: of the last change of this module that the page has: the extension keeps what it has
 // asked for since.
+// The descriptions of kit A use this connection too, in the page (kitA/jacdacDirect.mjs).
 import { TEXTES_SIMULATEUR as TEXTES } from '../../../textes/simulateur.fr.mjs';
 import { LIMITES } from '../../modulesExternes.mjs';
 import {
@@ -32,7 +33,10 @@ const UINT32_MAX = 0xffffffff;
 // The registers that a message of the extension changes: the harness sends several ones beyond.
 const CHANGEMENTS_MAX = LIMITES.appareils * LIMITES.services;
 
-const chargerServices = async () => (await import('../servicesJacdac.json')).default.services;
+// What the harness refuses beyond.
+export const LIMITES_JACDAC = Object.freeze({
+  ...{ ...LIMITES, nom: NOM_MAX, changements: CHANGEMENTS_MAX },
+});
 
 function entre(valeur, quoi, min, max) {
   if (Number.isInteger(valeur) && valeur >= min && valeur <= max) return valeur;
@@ -104,13 +108,14 @@ const DEMANDES = {
   }),
 };
 
-// externes: creerModulesExternes(). chargerTable(): the services of servicesJacdac.json, loaded
-// with the first extension that asks for this connection; another one under Node, which does not
-// import a JSON file as Vite does. maintenant(): ms. rang: the place reserved for the first module of
-// the device (reserver() of modulesExternes.mjs), null without one.
+// externes: creerModulesExternes(). chargerTable(): a promise of the services of
+// servicesJacdac.json, asked for with the first extension that has this connection, by depart only.
+// groupeMs: with 0, what the program does is told at once. maintenant(): ms. rang: the place reserved
+// for the first module of the device (reserver() of modulesExternes.mjs), null without one.
 export function creerBranchementJacdac({
   externes,
-  chargerTable = chargerServices,
+  chargerTable,
+  groupeMs = GROUPE_MS,
   maintenant = () => performance.now(),
   rang = null,
 }) {
@@ -123,7 +128,8 @@ export function creerBranchementJacdac({
     return table;
   }
 
-  function ouvrir({ envoyer }) {
+  // emplacement: that of its module, for poser() of creerModulesExternes().
+  function ouvrir({ envoyer, emplacement = null }) {
     // Those of this start, then those of the one before that it has not taken back yet:
     // { cle, numero (its place in modules, null for a former one), rang, ...what brancher() said }.
     let modules = [];
@@ -158,7 +164,7 @@ export function creerBranchementJacdac({
     // Called by all that comes too: the timers of a hidden tab are slow.
     function envoyerSiDu() {
       if (faits.length + ecrits.size === 0) return;
-      const reste = dernier + GROUPE_MS - maintenant();
+      const reste = dernier + groupeMs - maintenant();
       if (reste <= 0) envoyerGroupe();
       else {
         minuterie ??= setTimeout(() => {
@@ -199,7 +205,7 @@ export function creerBranchementJacdac({
     function poser(description, place) {
       const m = { ...description, cle: null, numero: null, rang: 0 };
       try {
-        m.cle = externes.poser({ ...description, rang: place }, suivre(m));
+        m.cle = externes.poser({ ...description, emplacement, rang: place }, suivre(m));
       } catch (e) {
         if (e.message === 'plein') throw new Refus(T.jacdacPlein(LIMITES.appareils));
         throw e;
@@ -288,10 +294,7 @@ export function creerBranchementJacdac({
       },
       // At each start: the table may not have come before.
       get depart() {
-        return lireTable().then((services) => ({
-          services,
-          limites: { ...LIMITES, nom: NOM_MAX, changements: CHANGEMENTS_MAX },
-        }));
+        return lireTable().then((services) => ({ services, limites: LIMITES_JACDAC }));
       },
       recevoir({ action, ...demande }) {
         ACTIONS[action](demande);

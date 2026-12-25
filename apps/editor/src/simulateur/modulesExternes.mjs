@@ -1,6 +1,7 @@
 // The Jacdac modules that the page plugs on the line of the simulated board, beside those of
-// kit A: an extension describes one, changes it while the program runs, and hears what the
-// program writes. The engine answers for them (puces/externes.mjs): the page is never on time.
+// kit A that the engine has: an extension, or a file of kitA/, describes one, changes it while the
+// program runs, and hears what the program writes. The engine answers for them
+// (puces/externes.mjs): the page is never on time.
 //
 // While something runs, the engine is the only judge: what the page asks for goes there in a
 // batch, one at a time, and the copy of the page follows what the engine says, in its order.
@@ -13,7 +14,12 @@
 //                               module: see etat()
 //   { genre: 'retirer', cle }   taken away or unplugged
 //   { genre: 'registre' | 'evenement', cle, service, code, octets }
-import { IDENTIFICATION_MS, PLACES_EXTERNES, appareilExterne } from './puces/jacdac.mjs';
+import {
+  IDENTIFICATION_MS,
+  PLACES_EXTERNES,
+  appareilDuKit,
+  appareilExterne,
+} from './puces/jacdac.mjs';
 
 // Of a module, of a service, and in bytes the payload of a frame.
 export const LIMITES = Object.freeze({
@@ -83,6 +89,7 @@ export function creerModulesExternes({ memoire, surChangement = () => {} }) {
   // name keeps its place: a register is there before the event that follows it.
   const attente = new Map();
   let evenements = 0; // for their names
+  let retenue = false; // what is asked for goes in one batch
 
   function publier() {
     liste = Object.freeze(
@@ -94,7 +101,7 @@ export function creerModulesExternes({ memoire, surChangement = () => {} }) {
   }
 
   function deposer() {
-    if (enVol || attente.size === 0) return;
+    if (enVol || retenue || attente.size === 0) return;
     enVol = [...attente.values()];
     attente.clear();
     memoire.deposerModules(enVol);
@@ -103,15 +110,18 @@ export function creerModulesExternes({ memoire, surChangement = () => {} }) {
   const registreDe = (cle, service, code) =>
     modules.get(cle)?.copie[service]?.registres.get(code) ?? null;
 
+  // The first time that this is said: plugged, or not.
+  function direBranchement(m, oui, dire = m.surBranchement) {
+    if (m.alimente === oui) return;
+    m.alimente = oui;
+    dire?.(oui);
+  }
+
   // To the copy of the page, once the engine has read it, or when nothing runs. An event leaves
   // nothing, nor does a module taken away.
   function appliquer(demandes) {
     const dits = []; // [module, plugged]
-    const direBranchement = (m, oui) => {
-      if (m.alimente === oui) return;
-      m.alimente = oui;
-      dits.push([m, oui]);
-    };
+    const noter = (m, oui) => direBranchement(m, oui, () => dits.push([m, oui]));
     for (const { genre, module, cle, service, code, octets } of demandes) {
       if (genre === 'registre') {
         const registre = registreDe(cle, service, code);
@@ -124,13 +134,13 @@ export function creerModulesExternes({ memoire, surChangement = () => {} }) {
         if (m.rebranche && m.posee === m.version) {
           m.rebranche = false;
           // The engine may not have seen it unplugged.
-          direBranchement(m, false);
-          direBranchement(m, true);
+          noter(m, false);
+          noter(m, true);
         }
       } else if (genre === 'retirer') {
         const m = modules.get(cle);
         // Not when its extension, relaunched meanwhile, has it plugged.
-        if (m && (!m.branche || m.rebranche)) direBranchement(m, false);
+        if (m && (!m.branche || m.rebranche)) noter(m, false);
       }
     }
     // At the end: what they ask for comes after all this.
@@ -162,6 +172,21 @@ export function creerModulesExternes({ memoire, surChangement = () => {} }) {
     oublier(m.cle);
     const module = decrire(m, m.version, enListe(m.depart));
     demander(`poser ${m.cle}`, { genre: 'poser', module });
+  }
+
+  // Of kit A, whose code is in the page: told now. What it asks for then leaves in the same batch as
+  // its first values, that the program never reads.
+  function rebrancherDuKit(m) {
+    retenue = true;
+    try {
+      poser(m);
+      m.rebranche = false;
+      direBranchement(m, false);
+      direBranchement(m, true);
+    } finally {
+      retenue = false;
+      deposer();
+    }
   }
 
   const retirer = (cle) => demander(`retirer ${cle}`, { genre: 'retirer', cle });
@@ -225,26 +250,33 @@ export function creerModulesExternes({ memoire, surChangement = () => {} }) {
     // under how many ids it shows on the bus, one module for the pupil all the same. Gives its
     // key. Throws 'plein' when there are not enough ids left. rang: the place of its first id, given
     // by reserver(); when a module is there, or without it, those that are not reserved.
+    // emplacement: of a module of kit A ('Slider1'), its key then, whose id it has: it takes none of
+    // those places.
     // surEcriture(service, numero, octets): the program wrote a register, whose bytes are as
     // they came, perhaps not as many as before. surCommande(service, commande, octets).
     // surBranchement(oui): plugged again, it has its first values; or unplugged, after all that the
     // program wrote before: nothing more comes until it is plugged again. In turn.
     poser(
-      { nom, produit = null, services, appareils = 1, rang = null },
+      { nom, produit = null, services, appareils = 1, rang = null, emplacement = null },
       { surEcriture, surCommande, surBranchement } = {},
     ) {
       verifierServices(services);
       if (!Number.isInteger(appareils) || appareils < 1) {
         refuser(`${appareils} devices, a module has 1 at least`);
       }
-      const libres = placesLibres();
+      const libres = emplacement ? [] : placesLibres();
       const rangs = [
         ...libres.filter((place) => place === rang),
         ...libres.filter((place) => place !== rang && !reserves.has(place)),
       ].slice(0, appareils);
-      if (rangs.length < appareils) throw new Error('plein');
+      if (emplacement) {
+        if (appareils > 1) refuser(`${appareils} devices, a module of kit A has 1`);
+        if (modules.has(emplacement)) refuser(`${emplacement} is taken`);
+      } else if (rangs.length < appareils) throw new Error('plein');
       const m = {
-        ...{ cle: `ext:${numero++}`, nom, produit, rangs, appareils: rangs.map(appareilExterne) },
+        ...{ cle: emplacement ?? `ext:${numero++}`, nom, produit, rangs },
+        duKit: emplacement !== null,
+        appareils: emplacement ? [appareilDuKit(emplacement)] : rangs.map(appareilExterne),
         ...{ surEcriture, surCommande, surBranchement },
         // parExtension: who has plugged or unplugged it last.
         ...{ branche: true, parExtension: false },
@@ -349,7 +381,8 @@ export function creerModulesExternes({ memoire, surChangement = () => {} }) {
       m.branche = oui;
       m.parExtension = parExtension;
       m.rebranche = oui;
-      if (oui) poser(m);
+      if (oui && m.duKit) rebrancherDuKit(m);
+      else if (oui) poser(m);
       else retirer(cle);
       publier();
     },

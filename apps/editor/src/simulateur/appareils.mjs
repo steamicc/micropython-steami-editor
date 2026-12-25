@@ -6,6 +6,10 @@
 
 import { placeDe } from './extensions/catalogue.mjs';
 
+// Not in branchements/jacdac.mjs: the modules of kit A use it without this table.
+const chargerTable = async () =>
+  (await import('./extensions/servicesJacdac.json')).default.services;
+
 const chargerModules = async () => {
   const [radio, jacdac, { creerAppareil }, piece] = await Promise.all([
     import('./extensions/branchements/radio.mjs'),
@@ -13,7 +17,13 @@ const chargerModules = async () => {
     import('./extensions/appareil.mjs'),
     import('./extensions/piece.js'),
   ]);
-  return { ...radio, ...jacdac, creerAppareil, ...piece };
+  return {
+    ...radio,
+    creerBranchementJacdac: (options) =>
+      jacdac.creerBranchementJacdac({ chargerTable, ...options }),
+    creerAppareil,
+    ...piece,
+  };
 };
 
 // ouvrirCanal(): a BroadcastChannel of the air, a new one for each device. carte: the address of

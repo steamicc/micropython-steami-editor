@@ -1,0 +1,82 @@
+// The modules of kit A that the page describes, plugged when a program that names them starts: the
+// others are still in the engine (puces/jacdac.mjs). One that has been played stays until the page
+// closes, unplugged when the program does not name it: its cursor is kept.
+import { nomsDesModules } from '../modulesJacdac.mjs';
+import { EMPLACEMENTS } from '../puces/jacdac.mjs';
+import { jouer } from './jouer.mjs';
+import slider from './slider.mjs';
+
+// By their kind, that of EMPLACEMENTS.
+export const DESCRIPTIONS = Object.freeze({ Slider: slider });
+
+const genreDe = (cle) => EMPLACEMENTS.find((e) => e.cle === cle)?.genre;
+
+// externes: creerModulesExternes(). surChangement(): what the panel of a module shows changed;
+// externes tells itself when one is plugged, unplugged, or blinks.
+export function creerModulesKitA({
+  externes,
+  descriptions = DESCRIPTIONS,
+  surChangement = () => {},
+}) {
+  const joues = new Map(); // key of EMPLACEMENTS -> jouer()
+  let noms = {}; // key -> name, of those of the last program
+  let liste = Object.freeze([]);
+  let lue = null; // externes.liste, when liste was made
+
+  const connait = (genre) => Object.hasOwn(descriptions, genre);
+
+  function changer() {
+    lue = null;
+    surChangement();
+  }
+
+  return {
+    connait,
+    // [{ cle: 'Slider1', genre, nom ('Slider 1' when there are two), branche, identifie, panneau }],
+    // those of the last program, in the order of EMPLACEMENTS. panneau: jouer(). The same array as
+    // long as nothing changed.
+    get liste() {
+      if (lue === externes.liste) return liste;
+      lue = externes.liste;
+      liste = Object.freeze(
+        Object.keys(noms).flatMap((cle) => {
+          const panneau = joues.get(cle);
+          return panneau.modules.map(({ branche, identifie }) =>
+            Object.freeze({
+              cle,
+              genre: genreDe(cle),
+              nom: noms[cle],
+              branche,
+              identifie,
+              panneau,
+            }),
+          );
+        }),
+      );
+      return liste;
+    },
+    // By the pupil.
+    brancher: (cle, oui) => joues.get(cle)?.brancherModule(cle, oui),
+    // Something starts, with the modules cles, in the order of EMPLACEMENTS. neuf: a program, for
+    // which they are all plugged and started afresh; for a line of the console, nothing moves.
+    // Gives those that the engine has to answer for. All is in externes.etat() when it returns.
+    accorder(cles, { neuf }) {
+      const connues = cles.filter((cle) => connait(genreDe(cle)));
+      if (neuf) {
+        const tous = nomsDesModules(cles);
+        noms = Object.fromEntries(connues.map((cle) => [cle, tous[cle]]));
+        for (const [cle, joue] of joues)
+          if (!connues.includes(cle)) joue.brancherModule(cle, false);
+        for (const cle of connues) {
+          if (joues.has(cle)) joues.get(cle).repartir();
+          else {
+            const options = { externes, emplacement: cle, surChangement: changer };
+            joues.set(cle, jouer(descriptions[genreDe(cle)], options));
+          }
+        }
+        changer();
+      }
+      return cles.filter((cle) => !connues.includes(cle));
+    },
+  };
+}
