@@ -182,6 +182,16 @@ test('entry then exit: passage 1 at 1 MHz, passage 2 at 2 MHz, nothing at passag
   assert.deepEqual((await b.fin()).messages, []);
 });
 
+test('a mark of the end given four values sends its capture as before', async () => {
+  const b = await ouvrir();
+  await b.installer();
+  const source = `capter([[3, 7]]); a = b = c = d = 1.5\n`;
+  const r = await b.executer(marquer(source, [1]));
+  assert.equal(r.erreur, null);
+  assert.deepEqual(types(r.messages), ['capture', 'suites', 'capture_fin']);
+  assert.equal(b.captures[0].capture.points, 7);
+});
+
 test('a real capture in the buffer gives back its exchanges', async () => {
   const b = await ouvrir();
   await b.installer();
