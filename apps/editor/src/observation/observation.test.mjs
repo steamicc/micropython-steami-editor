@@ -21,7 +21,7 @@ while True:
 `;
 const PROJET = { id: 'p1', nom: 'T', fichiers: [{ nom: 'main.py', contenu: CODE }] };
 const MARQUEE = marquer(CODE, [6]);
-const INSTALLATION = scriptInstallation({ steami: true });
+const INSTALLATION = scriptInstallation({ steami: true, noms: 1 });
 
 const message = (objet) => `\x1e${JSON.stringify(objet)}\r\n`;
 
@@ -80,7 +80,8 @@ function preparer({
     async ecrireFichierRam() {},
     async executer(code, { surSortie, interne = false } = {}) {
       recus.push(code);
-      if (code === INSTALLATION || code === scriptInstallation({ steami: false })) {
+      // The installation alone defines the mark.
+      if (code.includes('builtins._steami_pt = ')) {
         surSortie?.(installation);
         return (await surInstallation?.()) ?? { erreur: null, arrete: false };
       }
@@ -162,7 +163,7 @@ test('the line that was picked gives the next simple statement', async () => {
 test('a project that does not import steami does not begin the board', async () => {
   const b = preparer();
   await b.essayer({ ...PROJET, fichiers: [{ nom: 'main.py', contenu: 'a = 1\n' }] }, 1);
-  assert.equal(b.recus[0], scriptInstallation({ steami: false }));
+  assert.equal(b.recus[0], scriptInstallation({ steami: false, noms: 1 }));
 });
 
 test('a program in error: the end still leaves, the trace is that of the pupil', async () => {
@@ -599,4 +600,100 @@ test('an uncaught error on the observed line: nothing ran after it', async () =>
     const autre = { nom: 'outils.py', contenu };
     assert.equal(await sansFin({ erreur: trace(6), autre }), true, contenu);
   }
+});
+
+const valeur = (passage, texte, partie) =>
+  message({ type: 'valeur', ligne: 6, passage, v: [texte], ...partie });
+const de = (passage, texte) => ({ passage, textes: [texte] });
+
+test('the installation is told how many variables the line sets', async () => {
+  const b = preparer();
+  const contenu = 'a, b = 1, 2\nprint(a)\n';
+  const projet = { ...PROJET, fichiers: [{ nom: 'main.py', contenu }] };
+  await b.essayer(projet, 1);
+  assert.equal(b.recus[0], scriptInstallation({ steami: false, noms: 2 }));
+  assert.deepEqual(b.observation.etat.noms, ['a', 'b']);
+  assert.equal(b.observation.etat.affecte, true);
+  await b.essayer(projet, 2);
+  assert.equal(b.recus.at(-3), scriptInstallation({ steami: false, noms: 0 }));
+  assert.deepEqual(b.observation.etat.noms, []);
+  assert.equal(b.observation.etat.affecte, false);
+});
+
+test('a line that cannot be marked has no names', async () => {
+  const b = preparer();
+  const contenu = 'x = 1\nif x\n    pass\n';
+  await b.essayer({ ...PROJET, fichiers: [{ nom: 'main.py', contenu }] }, 1);
+  assert.equal(b.observation.etat.noms, null);
+});
+
+test('the value follows the capture shown, the last one is that of the latest passage', async () => {
+  const b = preparer({
+    programme: {
+      sortie: [capture(1), valeur(1, '1'), capture(2), valeur(2, '2'), valeur(7, '7')],
+    },
+    apres: valeur(5, '5') + fin(7),
+  });
+  await b.essayer();
+  const { etat } = b.observation;
+  assert.deepEqual(etat.noms, ['v']);
+  assert.deepEqual(etat.valeur, de(2, '2'));
+  assert.deepEqual(etat.derniere, de(7, '7'), 'never goes back');
+  assert.equal(etat.probleme, null);
+  assert.equal(etat.phase, 'finie');
+  assert.equal(b.session.etat.sortie, '');
+});
+
+test('the value of the first passage stays with its capture', async () => {
+  const b = preparer({
+    programme: {
+      sortie: [capture(1), valeur(1, '1'), capture(2, { pleine: 1 }), valeur(2, '2')],
+    },
+  });
+  await b.essayer();
+  assert.equal(b.observation.etat.passage, 1);
+  assert.deepEqual(b.observation.etat.valeur, de(1, '1'));
+  assert.deepEqual(b.observation.etat.derniere, de(2, '2'));
+});
+
+test('a value that comes before its capture is shown with it', async () => {
+  const b = preparer({ programme: { sortie: [valeur(1, '1')], arret: true } });
+  const essai = b.essayer();
+  await lance(b.recus);
+  const { etat } = b.observation;
+  assert.deepEqual(
+    [etat.phase, etat.probleme, etat.valeur, etat.derniere],
+    ['attente', null, null, de(1, '1')],
+  );
+  await arreterEssai(b.session);
+  await essai;
+  const c = preparer({ programme: { sortie: [valeur(1, '1'), capture(1)] } });
+  await c.essayer();
+  assert.deepEqual(c.observation.etat.valeur, de(1, '1'));
+});
+
+test('a value of another line, or with another number of texts, is ignored', async () => {
+  const b = preparer({
+    programme: {
+      sortie: [
+        capture(1),
+        valeur(1, '1', { ligne: 7 }),
+        valeur(1, '1', { v: [] }),
+        valeur(1, '1', { v: ['1', '2'] }),
+        valeur(1, '1', { v: undefined }),
+      ],
+    },
+  });
+  await b.essayer();
+  assert.equal(b.observation.etat.valeur, null);
+  assert.equal(b.observation.etat.derniere, null);
+});
+
+test('a new observation forgets the values', async () => {
+  const b = preparer({ programme: { sortie: [capture(1), valeur(1, '1')] } });
+  await b.essayer();
+  b.changements.length = 0;
+  await b.essayer(PROJET, 7);
+  assert.equal(b.changements[0].valeur, null);
+  assert.equal(b.changements[0].derniere, null);
 });

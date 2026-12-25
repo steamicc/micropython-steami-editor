@@ -19,7 +19,7 @@ const ISR = 0x40020400;
 // essai, what the test chooses; capter(), a line that reads the bus: it fills the
 // buffer as the DMA would, with noise on the other pins of the port.
 const FAUX = `def _faux():
-    import binascii, builtins, sys, time
+    import binascii, builtins, json, sys, time
     bases = (0x58000048, 0x58000060, ${TIM}, ${CCR}, ${ISR}, 0x40020404, 0x40020834)
     regs = builtins.regs = {a: [0] * 16 for a in bases}
     builtins.ptr32 = regs.__getitem__
@@ -29,6 +29,9 @@ const FAUX = `def _faux():
         sans_memoire = 0
         couper_au_depart = False
         collectes = 0
+        # The clock of ticks_ms, when the test drives it.
+        ms = None
+        couper_envoi = False
         ns = None
         tampon = None
     builtins.essai = essai
@@ -61,7 +64,7 @@ const FAUX = `def _faux():
                 essai.sans_memoire -= 1
                 raise MemoryError
             return b2a(o)
-    vrai_us, vrai_diff = time.ticks_us, time.ticks_diff
+    vrai_us, vrai_ms, vrai_diff = time.ticks_us, time.ticks_ms, time.ticks_diff
     class faux_time:
         def ticks_us():
             # The first call of an observation is the one that follows the start of the timer.
@@ -69,8 +72,17 @@ const FAUX = `def _faux():
                 essai.couper_au_depart = False
                 raise KeyboardInterrupt
             return vrai_us()
+        def ticks_ms():
+            return vrai_ms() if essai.ms is None else essai.ms
         def ticks_diff(a, b):
             return vrai_diff(a, b)
+    ecrire = json.dumps
+    class faux_json:
+        def dumps(o):
+            if essai.couper_envoi:
+                essai.couper_envoi = False
+                raise KeyboardInterrupt
+            return ecrire(o)
     # The names of the observer, to see what it holds.
     executer = builtins.exec
     def exec_espionne(code, ns):
@@ -84,7 +96,8 @@ const FAUX = `def _faux():
         pass
     steami.Steami = Steami
     sys.modules.update({'machine': machine, 'uctypes': uctypes, 'gc': gc,
-                        'binascii': faux_binascii, 'steami': steami, 'time': faux_time})
+                        'binascii': faux_binascii, 'steami': steami, 'time': faux_time,
+                        'json': faux_json})
 try:
     _faux()
 finally:
@@ -120,8 +133,8 @@ async function ouvrir() {
     carte,
     captures,
     executer,
-    installer: ({ steami = false } = {}) =>
-      executer(sansCodeMachine(scriptInstallation({ steami }))),
+    installer: ({ steami = false, noms = 0 } = {}) =>
+      executer(sansCodeMachine(scriptInstallation({ steami, noms }))),
     fin: () => executer(SCRIPT_FIN),
   };
 }
@@ -182,7 +195,7 @@ test('entry then exit: passage 1 at 1 MHz, passage 2 at 2 MHz, nothing at passag
   assert.deepEqual((await b.fin()).messages, []);
 });
 
-test('a mark of the end given four values sends its capture as before', async () => {
+test('without names, a mark of the end given values sends its capture only', async () => {
   const b = await ouvrir();
   await b.installer();
   const source = `capter([[3, 7]]); a = b = c = d = 1.5\n`;
@@ -482,4 +495,194 @@ del _course`);
   const r = await b.executer(marquer('capter([[3, 7]])\n', [1]));
   assert.equal(r.erreur, null);
   assert.deepEqual(types(r.messages), ['capture', 'suites', 'capture_fin']);
+});
+
+const valeurs = (messages) =>
+  messages.filter((m) => m.type === 'valeur').map((m) => [m.passage, ...m.v]);
+
+// 1 ms a passage for `tours` passages of line 3, or `pas` ms.
+const boucle = (tours, affectation, pas = 1) => `essai.ms = 1000
+for i in range(1, ${tours} + 1):
+    ${affectation}
+    essai.ms += ${pas}
+`;
+
+test('values: passages 1 and 2, then the last one at the end', async () => {
+  const b = await ouvrir();
+  await b.installer({ noms: 1 });
+  const r = await b.executer(marquer(boucle(22, 'v = i * 10', 5), [3]));
+  assert.equal(r.erreur, null);
+  assert.deepEqual(valeurs(r.messages), [
+    [1, '10'],
+    [2, '20'],
+  ]);
+  const fin = await b.fin();
+  assert.deepEqual(types(fin.messages), ['valeur', 'fin']);
+  assert.deepEqual(fin.messages[0], { type: 'valeur', ligne: 3, passage: 22, v: ['220'] });
+  assert.deepEqual((await b.fin()).messages, []);
+});
+
+test('values of a loop without a pause: four messages a second at most', async () => {
+  const b = await ouvrir();
+  await b.installer({ noms: 1 });
+  const r = await b.executer(marquer(boucle(1000, 'v = i'), [3]));
+  assert.deepEqual(
+    valeurs(r.messages).map(([passage]) => passage),
+    [1, 2, 252, 502, 752],
+  );
+  assert.deepEqual(valeurs((await b.fin()).messages), [[1000, '1000']]);
+});
+
+test('values that are not simple are not held, and the end sends none', async () => {
+  const b = await ouvrir();
+  await b.installer({ noms: 1 });
+  const r = await b.executer(marquer(boucle(1000, 'v = [i]'), [3]));
+  assert.deepEqual(valeurs(r.messages)[1], [2, '[2]']);
+  assert.equal(valeurs(r.messages).length, 5);
+  const tenues =
+    "print([essai.ns[n] for n in ('VA', 'VB', 'VC', 'VD') if type(essai.ns[n]) is list])";
+  assert.equal((await b.executer(tenues)).console, '[]\n');
+  assert.deepEqual(types((await b.fin()).messages), ['fin']);
+});
+
+test('a value kept is forgotten when the next one is not simple', async () => {
+  const b = await ouvrir();
+  await b.installer({ noms: 1 });
+  await b.executer(marquer(boucle(4, 'v = i if i < 4 else []'), [3]));
+  assert.deepEqual(types((await b.fin()).messages), ['fin']);
+});
+
+test('the four values of a line, whatever they hold', async () => {
+  const b = await ouvrir();
+  await b.installer({ noms: 4 });
+  const source = `class Robot:
+    def __repr__(self):
+        print('repr')
+a, b, c, d = None, 'é"\\\\\\n', 2.5, Robot()
+`;
+  const r = await b.executer(marquer(source, [4]));
+  assert.deepEqual([r.erreur, r.console], [null, '']);
+  assert.deepEqual(valeurs(r.messages), [[1, 'None', `'é"\\\\\\n'`, '2.5', '<Robot>']]);
+});
+
+test('values with the memory locked: no error, no message, the capture as before', async () => {
+  const b = await ouvrir();
+  await b.installer({ noms: 4 });
+  const source = (valeur) => `import micropython
+def ligne(x):
+    a = b = c = d = x
+def rappels():
+    micropython.heap_lock()
+    try:
+        ligne(${valeur})
+        ligne(${valeur})
+        ligne(${valeur})
+    finally:
+        micropython.heap_unlock()
+x = []
+rappels()
+print('ok', essai.ns['OCCUPE'])
+`;
+  const r = await b.executer(marquer(source('7'), [3]));
+  assert.deepEqual([r.erreur, r.console, r.messages], [null, 'ok False\n', []]);
+  // What is kept without memory leaves at the end.
+  const fin = await b.fin();
+  assert.deepEqual(types(fin.messages), ['capture', 'capture_fin', 'valeur', 'fin']);
+  assert.deepEqual(valeurs(fin.messages), [[3, '7', '7', '7', '7']]);
+
+  await b.installer({ noms: 4 });
+  const liste = await b.executer(marquer(source('x'), [3]));
+  assert.deepEqual([liste.erreur, liste.console, liste.messages], [null, 'ok False\n', []]);
+  assert.deepEqual(types((await b.fin()).messages), ['capture', 'capture_fin', 'fin']);
+});
+
+test('interrupted while a value is sent: the line is closed, the error reaches the program', async () => {
+  const b = await ouvrir();
+  await b.installer({ noms: 1 });
+  await b.executer('essai.couper_envoi = True');
+  const r = await b.executer(marquer('v = 1\n', [1]));
+  assert.match(r.erreur, /KeyboardInterrupt/);
+  assert.equal(r.console, '\n');
+  assert.deepEqual(types(r.messages), ['capture', 'capture_fin']);
+  assert.deepEqual(types((await b.fin()).messages), ['fin']);
+});
+
+test('at passage 1, the value follows the capture', async () => {
+  const b = await ouvrir();
+  await b.installer({ noms: 1 });
+  const r = await b.executer(marquer('v = capter([[3, 7]])\n', [1]));
+  assert.deepEqual(types(r.messages), ['capture', 'suites', 'capture_fin', 'valeur']);
+  assert.deepEqual(r.messages.at(-1), { type: 'valeur', ligne: 1, passage: 1, v: ['None'] });
+});
+
+test('a line left by a caught error gives no value, the next one has its number', async () => {
+  const b = await ouvrir();
+  await b.installer({ noms: 1 });
+  const source = `for i in (1, 0, 5):
+    try:
+        v = 10 // i
+    except ZeroDivisionError:
+        pass
+`;
+  const r = await b.executer(marquer(source, [3]));
+  assert.equal(r.erreur, null);
+  assert.deepEqual(valeurs(r.messages), [[1, '10']]);
+  assert.deepEqual(valeurs((await b.fin()).messages), [[3, '2']]);
+});
+
+// A callback that runs while the capture is sent counts a passage, which is not ours.
+test('the passage of a value is that of its own mark', async () => {
+  const b = await ouvrir();
+  await b.installer({ noms: 1 });
+  await b.executer(`def _course():
+    ns = essai.ns
+    vrai = ns['compresser']
+    def compresser(*a):
+        ns['compresser'] = vrai
+        ns['marque'](1)
+        return vrai(*a)
+    ns['compresser'] = compresser
+_course()
+del _course`);
+  const r = await b.executer(marquer('v = capter([[3, 7]])\n', [1]));
+  assert.deepEqual(valeurs(r.messages), [[1, 'None']]);
+});
+
+// _texte() takes time on the board: a loop is only slowed when a message leaves.
+const COMPTE = `def _compte():
+    ns = essai.ns
+    vrai = ns['_texte']
+    essai.textes = 0
+    def compte(v):
+        essai.textes += 1
+        return vrai(v)
+    ns['_texte'] = compte
+_compte()
+del _compte`;
+
+test('the text of a value is made only when a message leaves', async () => {
+  const b = await ouvrir();
+  await b.installer({ noms: 1 });
+  await b.executer(COMPTE);
+  await b.executer(marquer(boucle(1000, 'v = i'), [3]));
+  assert.equal((await b.executer('print(essai.textes)')).console, '5\n');
+});
+
+// A sending that fails is not tried again at each passage.
+test('a sending of a value that lacks memory waits as one that left', async () => {
+  const b = await ouvrir();
+  await b.installer({ noms: 1 });
+  await b.executer(COMPTE);
+  await b.executer(`essai.ns['dumps'] = lambda v: bytearray(1 << 30)`);
+  const r = await b.executer(marquer(boucle(1000, 'v = i'), [3]));
+  assert.deepEqual([r.erreur, valeurs(r.messages)], [null, []]);
+  assert.equal((await b.executer('print(essai.textes)')).console, '5\n');
+});
+
+test('a passage 0 is never sent', async () => {
+  const b = await ouvrir();
+  await b.installer({ noms: 1 });
+  const r = await b.executer('_steami_pt(-3, 1)');
+  assert.deepEqual([r.erreur, r.messages], [null, []]);
+  assert.deepEqual(types((await b.fin()).messages), ['fin']);
 });

@@ -137,3 +137,32 @@ test('a capture closed without the end of the line says so', () => {
   assert.equal(uneSeule([{ ...debut, s: 1 }, ...reste]).capture.sansFin, true);
   assert.equal('sansFin' in uneSeule([{ ...debut, s: 0 }, ...reste]).capture, false);
 });
+
+test('a value: its line, its passage and its texts, even between two chunks', () => {
+  const valeurs = [];
+  const captures = [];
+  const releve = creerReleve({
+    surCapture: (c) => captures.push(c),
+    surFin: () => {},
+    surEtat: () => {},
+    surValeur: (v) => valeurs.push(v),
+  });
+  const bonne = { type: 'valeur', ligne: 6, passage: 3, v: ["'a'", '26.4'] };
+  const [debut, ...reste] = messages([[3, 5]]);
+  for (const message of [debut, bonne, ...reste]) releve.recevoir(message);
+  assert.deepEqual(valeurs, [{ ligne: 6, passage: 3, textes: ["'a'", '26.4'] }]);
+  assert.equal(captures[0].capture.defaut, null);
+  for (const partie of [
+    { v: undefined },
+    { v: '26.4' },
+    { v: [26.4] },
+    { v: [null] },
+    { v: { 0: '1' } },
+    { ligne: '6' },
+    { passage: 1.5 },
+    { passage: 0 },
+  ]) {
+    releve.recevoir({ ...bonne, ...partie });
+  }
+  assert.equal(valeurs.length, 1);
+});

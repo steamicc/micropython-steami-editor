@@ -4,18 +4,21 @@
 // nor React: useCarte.js wires it, and essai.mjs gives its REPL to the run of the package.
 //
 // The state, null without an observation:
-//   { essai (its number), projet, ligne, phase: 'attente' | 'recue' | 'finie', passage, passages, echanges,
-//     rang (of the capture shown), sansFin (the end of its line was not seen), memoireApres (the
-//     program lacked memory after a capture), capture, probleme: null | 'memoire' | 'dma' | 'reglage' | 'points' | 'SCL' | 'SDA' |
-//     'vide' | 'vide-debut' (no
-//     exchange, and the capture stops before the end of the line) | 'jamais' | 'arretee' | 'redemarree' | 'nom' | 'refus' (line not marked) |
-//     'preparation' (observer not installed) | 'perdue' (nothing came back, or the capture was
-//     lost on the way) | 'sans-capture' (stopped before any capture began), incomplete (the
-//     memory was full, and the end of the line may be missing) }
+//   { essai (its number), projet, ligne, phase: 'attente' | 'recue' | 'finie', passage, passages,
+//     echanges, rang (of the capture shown), sansFin (the end of its line was not seen),
+//     memoireApres (the program lacked memory after a capture), noms (the variables read at the
+//     end of the line, null when it cannot be marked), affecte (whether it sets any, read or
+//     not), valeur ({ passage, textes } of the passage of the capture shown, or null), derniere
+//     (that of the latest passage, or null), capture, probleme: null | 'memoire' | 'dma' |
+//     'reglage' | 'points' | 'SCL' | 'SDA' | 'vide' | 'vide-debut' (no exchange, and the capture
+//     stops before the end of the line) | 'jamais' | 'arretee' | 'redemarree' | 'nom' | 'refus'
+//     (line not marked) | 'preparation' (observer not installed) | 'perdue' (nothing came back,
+//     or the capture was lost on the way) | 'sans-capture' (stopped before any capture began),
+//     incomplete (the memory was full, and the end of the line may be missing) }
 import { controler, decoderI2c, ligneBloquee } from '../bus/i2c.mjs';
 import { FICHIER_PRINCIPAL } from '../projet/principal.mjs';
 import { SCRIPT_FIN, scriptInstallation } from './carte.mjs';
-import { ligneObservable, marquer, nomPris, suiteApresErreur } from './marques.mjs';
+import { marquage, marquer, nomPris } from './marques.mjs';
 import { creerFiltre } from './messages.mjs';
 import { creerReleve } from './releve.mjs';
 
@@ -119,18 +122,26 @@ export function creerObservation({ surChangement = () => {} } = {}) {
     jeton++;
     const source = projet.fichiers.find((f) => f.nom === FICHIER_PRINCIPAL)?.contenu ?? '';
     const pris = nomPris(projet.fichiers);
-    const observable = pris ? {} : ligneObservable(source, ligne);
+    // What marques.mjs knows of the line; null when it cannot be marked.
+    const marque = pris ? null : marquage(source, ligne, projet.fichiers);
     courante = {
-      ligne: observable.ligne ?? null,
+      ligne: marque?.ligne ?? null,
       steami: importeSteami(projet.fichiers),
-      suite: suiteApresErreur(projet.fichiers),
+      suite: marque?.suite,
+      noms: marque?.noms.length ?? 0,
       // Whether the header of a capture of the line was received.
       entete: false,
+      // Passage -> value, for those that have a capture.
+      valeurs: {},
     };
     poser({
       essai: jeton,
       projet: projet.id,
-      ligne: observable.ligne ?? ligne,
+      ligne: marque?.ligne ?? ligne,
+      noms: marque?.noms ?? null,
+      affecte: marque?.affecte ?? false,
+      valeur: null,
+      derniere: null,
       phase: pris ? 'finie' : 'attente',
       passage: null,
       passages: null,
@@ -166,9 +177,21 @@ export function creerObservation({ surChangement = () => {} } = {}) {
       phase: etat.phase === 'finie' ? 'finie' : 'recue',
       passage,
       capture,
+      valeur: courante.valeurs[passage] ?? null,
       echanges,
       incomplete: manque && !vide,
       probleme: defaut ?? (vide ? (manque ? 'vide-debut' : 'vide') : null),
+    });
+  }
+
+  function surValeur({ ligne, passage, textes }) {
+    if (ligne !== etat.ligne || textes.length !== etat.noms?.length) return;
+    const valeur = { passage, textes };
+    // It may come before its capture, or after: only the first two passages have one.
+    if (passage <= 2) courante.valeurs[passage] = valeur;
+    changer({
+      valeur: courante.valeurs[etat.passage] ?? null,
+      derniere: etat.derniere?.passage > passage ? etat.derniere : valeur,
     });
   }
 
@@ -195,6 +218,7 @@ export function creerObservation({ surChangement = () => {} } = {}) {
         surCapture: (c) => actuelle() && surCapture(c, aLaFin),
         surFin: ({ passages }) => actuelle() && changer({ passages }),
         surEtat: (e) => (installation = e),
+        surValeur: (v) => actuelle() && surValeur(v),
       });
       // A command, with the messages of the board and its lines taken out of what it prints.
       async function commande(texte, suite, installe = false) {
@@ -208,7 +232,7 @@ export function creerObservation({ surChangement = () => {} } = {}) {
               releve.recevoir(m);
             }
           },
-          // Once the program runs, only captures come: one of them is lost.
+          // Once the program runs, captures and values come: a capture is lost if none is there.
           () => {
             if (installe) return;
             releve.perdre();
@@ -229,7 +253,7 @@ export function creerObservation({ surChangement = () => {} } = {}) {
       }
 
       try {
-        const script = scriptInstallation({ steami: mienne.steami });
+        const script = scriptInstallation({ steami: mienne.steami, noms: mienne.noms });
         const fin = await commande(script, { interne: true, retrouverFin: true }, true);
         // Arrêter: the program must not leave.
         if (fin.arrete) {

@@ -690,3 +690,47 @@ test('another passage: the exchange stays chosen, not its byte', async ({ page }
   await expect(caseChoisie(page)).toHaveCount(0);
   await expect(marques(page)).toHaveCount(0);
 });
+
+const valeur = (passage, texte) => ({ type: 'valeur', ligne: 6, passage, v: [texte] });
+const imprimees = (messages) => messages.map((m) => `\x1e${JSON.stringify(m)}`).join('\r\n');
+const imprimer = (page, texte) => page.evaluate((t) => window.__carte.imprimer(t), texte);
+
+test('on the board: the value of the passage shown, and the latest one', async ({ page }) => {
+  await ouvrir(page, {
+    observation: [...capture(1), valeur(1, '26.4'), ...capture(2), valeur(2, '26.5')],
+  });
+  await observerLigne(page);
+  await expect(valeurs(page)).toHaveText(`${T.valeurApres(6, 2)} v = 26.5`);
+  await imprimer(page, imprimees([valeur(9, '<b>27</b>')]));
+  await expect(valeurs(page).locator('p')).toHaveText([
+    `${T.valeurApres(6, 2)} v = 26.5`,
+    `${T.derniereValeur(9)} v = <b>27</b>`,
+  ]);
+  await expect(valeurs(page).locator('b')).toHaveCount(0);
+  await expect(vue(page).getByRole('status').locator('.valeurs')).toHaveCount(0);
+});
+
+test('on the board: a value that the DAPLink cut leaves nothing in the console', async ({
+  page,
+}) => {
+  await ouvrir(page, { observation: [...capture(1), valeur(1, '26.4')] });
+  await observerLigne(page);
+  await expect(valeurs(page)).toHaveText(`${T.valeurApres(6, 1)} v = 26.4`);
+  const coupee = imprimees([valeur(3, 'abcdefghij')]);
+  await imprimer(page, `${coupee.slice(0, 30)}<DAPLink:Overflow>\r\n${coupee.slice(45)}\r\nvu`);
+  await onglet(page, TEXTES.ongletConsole).click();
+  const sortie = page.getByRole('region', { name: TEXTES.consoleSortie });
+  await expect(sortie).toContainText('vu');
+  for (const morceau of ['valeur', 'ghij', 'Overflow', 'passage']) {
+    await expect(sortie).not.toContainText(morceau);
+  }
+  await onglet(page, TEXTES.ongletAnalyseur).click();
+  await expect(valeurs(page)).toHaveText(`${T.valeurApres(6, 1)} v = 26.4`);
+});
+
+test('on the board: an observed line that sets no variable says so', async ({ page }) => {
+  await ouvrir(page, { programme: "print('a')\n", observation: [] });
+  await curseur(page, 1);
+  await observer(page, 1).click();
+  await expect(valeurs(page)).toHaveText(T.sansVariable(1));
+});

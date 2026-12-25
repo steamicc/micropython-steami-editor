@@ -51,6 +51,15 @@ export function OngletAnalyseur(proprietes) {
               derniere={null}
             />
           )}
+          {!simule && observation?.noms && (
+            <Valeurs
+              ligne={observation.ligne}
+              noms={observation.noms}
+              affecte={observation.affecte}
+              affichee={observation.valeur}
+              derniere={observation.derniere}
+            />
+          )}
           {simule ? (
             // One key for each target: a choice made on one selects nothing on the other.
             <Echanges
