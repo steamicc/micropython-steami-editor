@@ -3,6 +3,7 @@
 // of the package.
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { creerObservation } from '../observation/observation.mjs';
 import { ETAT_INITIAL } from '@steamicc/board-connection/carte';
 import { ErreurLecteur } from '@steamicc/board-connection/carte-logique';
 import {
@@ -543,6 +544,34 @@ test('the start of the program is the Ctrl-D that ends its code', async () => {
   session.retenir({ programmeParti: false });
   await repl.executer('x = 1', { interne: true });
   assert.equal(session.etat.programmeParti, false);
+});
+
+// The DAPLink dropped the end of the program: the board is asked for it (repl.mjs), but
+// a program that reads the keyboard would receive that byte.
+test('a lost end is looked for, unless the program reads the keyboard', async () => {
+  const demander = async (main, observer) => {
+    const { dependances } = preparer();
+    const demandes = [];
+    const { creerRepl } = dependances;
+    dependances.creerRepl = (...args) => {
+      const repl = creerRepl(...args);
+      return {
+        ...repl,
+        executer(code, options) {
+          if (!options.interne) demandes.push([code, options.retrouverFin]);
+          return repl.executer(code, options);
+        },
+      };
+    };
+    const projet = { ...PROJET, fichiers: [{ nom: 'main.py', contenu: main }] };
+    const observation = observer ? creerObservation() : null;
+    await essayerProjet(projet, dependances, { observation, ligne: observer ? 1 : null });
+    return demandes;
+  };
+  assert.deepEqual(await demander('print(1)'), [['print(1)', true]]);
+  assert.deepEqual(await demander('n = input()'), [['n = input()', false]]);
+  // Not marked: the observer of the fake board says nothing.
+  assert.deepEqual(await demander('print(1)', true), [['print(1)', true]]);
 });
 
 test('stopped before the program left: the run is cancelled, not the program stopped', async () => {

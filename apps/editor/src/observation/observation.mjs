@@ -230,7 +230,7 @@ export function creerObservation({ surChangement = () => {} } = {}) {
 
       try {
         const script = scriptInstallation({ steami: mienne.steami });
-        const fin = await commande(script, { interne: true }, true);
+        const fin = await commande(script, { interne: true, retrouverFin: true }, true);
         // Arrêter: the program must not leave.
         if (fin.arrete) {
           abandonner('arretee', pour);
@@ -255,7 +255,7 @@ export function creerObservation({ surChangement = () => {} } = {}) {
       if (marquee && !fin.arrete && actuelle()) {
         aLaFin = true;
         try {
-          await commande(SCRIPT_FIN, { interne: true });
+          await commande(SCRIPT_FIN, { interne: true, retrouverFin: true });
         } catch {
           // The result of the program stays.
         }

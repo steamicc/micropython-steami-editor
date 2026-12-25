@@ -2087,6 +2087,11 @@ test('finirProgramme : arrêté, en erreur, terminé', () => {
     'lance',
     [{ etape: 'fini', message: 'Programme terminé.', messageDit: dire('programme-termine') }],
   ]);
+  // Fin emportée par un débordement du DAPLink : l'affichage est dit incomplet.
+  const perdue = finir({ erreur: null, arrete: false, finPerdue: true });
+  assert.equal(perdue[0], 'lance');
+  assert.deepEqual(perdue[1][0].messageDit, dire('programme-fin-perdue'));
+  assert.equal(finir({ erreur: 'E', arrete: false, finPerdue: true })[0], 'erreur-python');
 });
 
 test('session : une phrase posée sans son dit efface l’ancien', () => {

@@ -586,9 +586,9 @@ async function remettreAZero(repl, session, changer) {
   return ok;
 }
 
-// Affiche la fin d'un programme suivi, { erreur, arrete } (repl.executer), et renvoie
+// Affiche la fin d'un programme suivi, { erreur, arrete, finPerdue } (repl.executer), et renvoie
 // celle de l'action. changer : celui du travail (travaillerSurCarte).
-export function finirProgramme({ erreur, arrete }, changer) {
+export function finirProgramme({ erreur, arrete, finPerdue }, changer) {
   // Arrêté par « Arrêter » ou par un autre bloc : ils affichent la suite.
   if (arrete) return { fin: 'arrete' };
   if (erreur) {
@@ -599,7 +599,8 @@ export function finirProgramme({ erreur, arrete }, changer) {
     });
     return { fin: 'erreur-python' };
   }
-  changer({ etape: 'fini', ...poserMessage(dire('programme-termine')) });
+  const dit = dire(finPerdue ? 'programme-fin-perdue' : 'programme-termine');
+  changer({ etape: 'fini', ...poserMessage(dit) });
   return { fin: 'lance' };
 }
 
