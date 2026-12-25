@@ -2,6 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { controler, decoderI2c, ligneBloquee } from './i2c.mjs';
+import { decrire, regrouper } from './phrases.mjs';
 import lecture from './captures/lecture-v1c.json' with { type: 'json' };
 import premiere from './captures/premiere-v1c.json' with { type: 'json' };
 import absente from './captures/absente-v1c.json' with { type: 'json' };
@@ -119,6 +120,9 @@ test('a scan of the bus', () => {
     e.filter((x) => x.parties[0].accuses[0]).map((x) => x.parties[0].adresse),
     [0x1e, 0x29, 0x3b, 0x55, 0x6b, 0x76],
   );
+  const lignes = regrouper(e);
+  assert.equal(lignes.length, 1);
+  assert.deepEqual(lignes[0].echange.balayage, [0x1e, 0x29, 0x3b, 0x55, 0x6b, 0x76]);
 });
 
 test('the first reading fills the memory and keeps every exchange whole', () => {
@@ -215,6 +219,10 @@ test('a glitch inside an address never makes its exchange vanish', () => {
     assert.ok(e.length >= 112);
     assert.ok(e.some((x) => x.douteux && x.parties.length === 0));
     assert.deepEqual(fausses(e, vrais), []);
+    // The scan stays in one line, which tells nothing.
+    const lignes = regrouper(e);
+    assert.equal(lignes.length, 1);
+    assert.equal(decrire(lignes[0].echange).phrase, null);
   }
 });
 

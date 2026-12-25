@@ -275,3 +275,52 @@ test('cut probes, or probes without a recorded acknowledge, are not a scan', () 
   for (const { parties } of muettes) parties[0].accuses = [];
   assert.equal(regrouper(muettes).length, 8);
 });
+
+// A scan of 112 addresses where 0x1E and 0x76 answer, with some exchanges replaced or added.
+const balayageTrouble = (modifier) => {
+  const liste = sondes(112, (adresse) => [0x1e, 0x76].includes(adresse));
+  modifier(liste);
+  return regrouper(liste);
+};
+const sansPartie = { ...absent, douteux: true, parties: [] };
+const lignesDe = (g) => g.map(({ echange, fois, rang }) => [Boolean(echange.douteux), fois, rang]);
+
+test('a doubtful probe in the middle of a scan makes the whole scan doubtful', () => {
+  const g = balayageTrouble((liste) => (liste[50] = { ...liste[50], douteux: true }));
+  assert.deepEqual(lignesDe(g), [[true, 1, 1]]);
+  assert.deepEqual(g[0].echange.balayage, [0x1e, 0x76]);
+  const d = decrire(g[0].echange);
+  assert.deepEqual([d.phrase, d.etat, d.resume], [null, 'douteux', 'décodage douteux']);
+});
+test('a doubtful exchange without any part does not cut a scan', () => {
+  const g = balayageTrouble((liste) => liste.splice(50, 1, sansPartie, sansPartie));
+  assert.deepEqual(lignesDe(g), [[true, 1, 1]]);
+  assert.equal(decrire(g[0].echange).phrase, null);
+});
+test('a doubtful exchange next to a scan stays on its own line', () => {
+  const apres = balayageTrouble((liste) => liste.push(sansPartie));
+  assert.deepEqual(lignesDe(apres), [
+    [false, 1, 1],
+    [true, 1, 113],
+  ]);
+  const avant = balayageTrouble((liste) => liste.unshift(sansPartie));
+  assert.deepEqual(lignesDe(avant), [
+    [true, 1, 1],
+    [false, 1, 2],
+  ]);
+});
+test('doubtful exchanges do not count among the eight probes of a scan', () => {
+  const liste = sondes(8);
+  liste.splice(4, 1, sansPartie);
+  assert.equal(regrouper(liste).length, 8);
+});
+test('the address read in a doubtful exchange takes no part in the order of a scan', () => {
+  // A glitch makes a reading at a lower address, or merges two probes in one exchange.
+  const fantome = { ...sonde(0x08, true, { douteux: true }) };
+  fantome.parties = [{ ...fantome.parties[0], sens: 'lecture' }];
+  const deux = { ...absent, douteux: true, parties: [...absent.parties, ...absent.parties] };
+  for (const trouble of [fantome, deux]) {
+    const g = balayageTrouble((liste) => liste.splice(50, 1, trouble));
+    assert.deepEqual(lignesDe(g), [[true, 1, 1]]);
+  }
+});

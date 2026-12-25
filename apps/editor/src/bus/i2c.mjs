@@ -48,7 +48,7 @@ export function decoderI2c(capture, { bus = 'I2CINT' } = {}) {
   let point = 0;
   let front = null;
   // Clock pulses without a start, and no stop since: something was missed.
-  let manque = false;
+  let departDouteux = false;
 
   const ouvrir = (douteux) => {
     echange = {
@@ -96,12 +96,12 @@ export function decoderI2c(capture, { bus = 'I2CINT' } = {}) {
         bits.push(niveau & SDA ? 1 : 0);
         if (bits.length === 9) ajouterOctet();
       } else {
-        manque = true;
+        departDouteux = true;
         // The last stop may have been a false one. A shorter low phase is a glitch after it.
         if (phase > 1 && echanges.length) echanges.at(-1).douteux = true;
       }
       // Both lines falling together on an idle bus may be a start that was not sampled.
-      if (!echange && !manque && avant === (SCL | SDA) && niveau === 0) ouvrir(true);
+      if (!echange && !departDouteux && avant === (SCL | SDA) && niveau === 0) ouvrir(true);
     } else if (change & SDA && niveau & SCL) {
       const arret = Boolean(niveau & SDA);
       if (echange) {
@@ -110,14 +110,15 @@ export function decoderI2c(capture, { bus = 'I2CINT' } = {}) {
         if (bits.length !== 1) echange.douteux = true;
         if (arret) {
           // A false stop would leave the rest of its exchange to come.
-          manque = suspect && (echange.parties.length > 0 || bits.length > 1);
+          departDouteux = suspect && (echange.parties.length > 0 || bits.length > 1);
           echange.fin = us(point);
           echange = null;
         }
+      } else if (arret && !suspect) {
+        // A stop on an idle bus: the next start is a sure one again.
+        departDouteux = false;
       }
-      // A stop on an idle bus: the next start is a sure one again.
-      else if (arret && !suspect) manque = false;
-      if (!arret && !echange) ouvrir(suspect || manque);
+      if (!arret && !echange) ouvrir(suspect || departDouteux);
       partie = null;
       bits = [];
       repere = null;
