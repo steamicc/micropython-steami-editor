@@ -59,6 +59,8 @@ export function creerReleve({ surCapture, surFin, surEtat }) {
           duree: entete.us,
           pleine: Boolean(entete.pleine),
           suites,
+          // The end of the line was not seen.
+          ...(entete.s && { sansFin: true }),
           defaut: entiere && connu ? DEFAUTS[entete.defaut] : 'reglage',
         },
       });

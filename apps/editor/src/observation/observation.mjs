@@ -5,7 +5,8 @@
 //
 // The state, null without an observation:
 //   { essai (its number), projet, ligne, phase: 'attente' | 'recue' | 'finie', passage, passages, echanges,
-//     capture, probleme: null | 'memoire' | 'dma' | 'reglage' | 'points' | 'SCL' | 'SDA' |
+//     rang (of the capture shown), sansFin (the end of its line was not seen), memoireApres (the
+//     program lacked memory after a capture), capture, probleme: null | 'memoire' | 'dma' | 'reglage' | 'points' | 'SCL' | 'SDA' |
 //     'vide' | 'vide-debut' (no
 //     exchange, and the capture stops before the end of the line) | 'jamais' | 'arretee' | 'redemarree' | 'nom' | 'refus' (line not marked) |
 //     'preparation' (observer not installed) | 'perdue' (nothing came back, or the capture was
@@ -57,6 +58,15 @@ function creerSansTraces() {
 function finAuRepos({ frequence, suites }) {
   const [niveau, duree] = suites.at(-1) ?? [];
   return niveau === 3 && duree >= frequence * 0.005;
+}
+
+// How much a capture tells: nothing (a defect or no exchange), a part of the line, or all of it.
+const RIEN = 0;
+const PARTIE = 1;
+const TOUT = 2;
+function rangDe(defaut, echanges, manque) {
+  if (defaut || !echanges.length) return RIEN;
+  return manque || echanges.some((e) => e.coupe) ? PARTIE : TOUT;
 }
 
 const sansTraces = (texte) => {
@@ -126,6 +136,9 @@ export function creerObservation({ surChangement = () => {} } = {}) {
       echanges: [],
       capture: null,
       incomplete: false,
+      rang: RIEN,
+      sansFin: false,
+      memoireApres: false,
       probleme: pris ? 'nom' : null,
     });
     return !pris;
@@ -141,7 +154,14 @@ export function creerObservation({ surChangement = () => {} } = {}) {
     const manque = capture.pleine && !(aLaFin && finAuRepos(capture));
     // Without any exchange, a capture that stops too early says nothing of the rest of the line.
     const vide = !defaut && !echanges.length;
+    const rang = rangDe(defaut, echanges, manque);
+    // The first passage holds the preparation of the sensor, and its window is wider: the second
+    // one takes its place only if it tells more, or as much when that is all or nothing.
+    const moins = rang < etat.rang || (rang === etat.rang && rang === PARTIE);
+    if (passage === 2 && etat.capture && moins) return;
     changer({
+      rang,
+      sansFin: Boolean(capture.sansFin),
       phase: etat.phase === 'finie' ? 'finie' : 'recue',
       passage,
       capture,
@@ -250,7 +270,11 @@ export function creerObservation({ surChangement = () => {} } = {}) {
   function conclure({ arrete, erreur }, sansMarques, absent) {
     if (etat.phase === 'finie') return;
     if (erreur?.includes('MemoryError')) {
-      changer({ phase: 'finie', probleme: etat.capture ? etat.probleme : 'memoire' });
+      // The observer holds memory: the program may well run without it.
+      changer({
+        phase: 'finie',
+        ...(etat.capture ? { memoireApres: true } : { probleme: 'memoire' }),
+      });
       return;
     }
     const interrompu = arrete || erreur?.includes('KeyboardInterrupt');

@@ -6,6 +6,9 @@ const enumerer = (mots) =>
 // What the register holds, after the sentence that names it.
 const sujet = (texte) => (texte ? ` : ${texte}` : '');
 
+// What the board does not see.
+const QWIIC = 'Le connecteur Qwiic n’est pas observé.';
+
 export const TEXTES_BUS = {
   // Of the dictionary (src/bus/composants.mjs).
   registres: {
@@ -99,17 +102,23 @@ export const TEXTES_BUS = {
   observerAide:
     'Placer le curseur sur une ligne de main.py, puis observer : ses échanges s’affichent ici.',
   attente: (ligne) => `En attente de la ligne ${ligne}.`,
-  mesure: (ligne, passage, n) =>
-    `Mesuré sur la carte · pendant la ligne ${ligne}, ${passage === 1 ? '1er' : `${passage}e`} passage · ${n} échange${n > 1 ? 's' : ''}`,
+  // sansFin: the end of the line was not seen.
+  mesure: (ligne, passage, n, sansFin) =>
+    `Mesuré sur la carte · ${sansFin ? 'à partir de' : 'pendant'} la ligne ${ligne}, ${passage === 1 ? '1er' : `${passage}e`} passage · ${n} échange${n > 1 ? 's' : ''}`,
+  finNonVue:
+    'La fin de la ligne n’a pas été vue : des échanges des lignes suivantes peuvent s’y trouver.',
+  memoireApres:
+    'Le programme a manqué de mémoire, et l’observation en utilise : essayer ce programme avec Essayer.',
   finDeLecture: 'Fin normale de la lecture',
   illisible: 'Signal trop rapide ou incomplet : octets non affichés.',
   coupee: 'La capture s’arrête au milieu d’un échange.',
   incomplete: 'La liste peut être incomplète : la mémoire de capture était pleine.',
   // What to say of each probleme of observation.mjs.
   problemes: {
-    vide: (ligne) => `Aucun échange I²C pendant la ligne ${ligne}.`,
+    vide: (ligne) =>
+      `Aucun échange sur le bus I²C interne pendant la ligne ${ligne}. ${QWIIC}`,
     'vide-debut': (ligne, ms) =>
-      `Aucun échange I²C au début de la ligne ${ligne} : la capture s’arrête après ${ms} ms.`,
+      `Aucun échange sur le bus I²C interne au début de la ligne ${ligne} : la capture s’arrête après ${ms} ms. ${QWIIC}`,
     jamais: (ligne) => `Le programme n’est pas passé par la ligne ${ligne}.`,
     refus: (ligne) => `La ligne ${ligne} n’a pas été observée.`,
     SCL: () => 'SCL reste à 0 : aucun échange possible. Redémarrer la carte.',

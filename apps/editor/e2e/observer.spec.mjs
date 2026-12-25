@@ -187,7 +187,22 @@ for (const [cas, observation, message, programme = MESURES, ligne = 6] of [
     'a capture without exchanges that stops too early',
     [...capture(1, { suites: [[3, 50000]], pleine: 1 }), fin(1)],
     // 50 000 points at 2 MHz.
-    'Aucun échange I²C au début de la ligne 6 : la capture s’arrête après 25 ms.',
+    T.problemes['vide-debut'](6, 25),
+  ],
+  [
+    'a line whose end was not seen',
+    [...capture(1, { s: 1 }), fin(1)],
+    'La fin de la ligne n’a pas été vue : des échanges des lignes suivantes peuvent s’y trouver.',
+  ],
+  [
+    'a line whose end was not seen, in the line of the state',
+    [...capture(1, { s: 1 }), fin(1)],
+    'Mesuré sur la carte · à partir de la ligne 6, 1er passage · 9 échanges',
+  ],
+  [
+    'nothing on the internal bus, the other one not being observed',
+    [...capture(1, { suites: [[3, 5000]] }), fin(1)],
+    'Aucun échange sur le bus I²C interne pendant la ligne 6. Le connecteur Qwiic n’est pas observé.',
   ],
   ['not enough memory', [{ type: 'memoire' }], T.problemes.memoire()],
   ['a board restarted', [{ type: 'absent' }], T.problemes.redemarree(), UNE_FOIS, 3],

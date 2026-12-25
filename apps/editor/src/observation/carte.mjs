@@ -10,6 +10,8 @@
 // - a sending that lacks memory has two tries (ATTENTE), which a locked memory does not use
 //   up; one that is interrupted is given up;
 // - the buffer is given back when no capture follows, the hardware stopped first;
+// - a capture that a mark of entry or the end closed, not the mark of the end of its line, says
+//   so: what follows the line may be in it;
 // - the DMA is never circular, and its address and length come from the buffer that exists;
 // - a message starts with its type, written by hand: a dict would not keep the order;
 // - errors are kept from the program, but not KeyboardInterrupt.
@@ -24,7 +26,7 @@ from uctypes import addressof
 
 BUF = None
 TAILLE = ADRESSE = T0 = US = RESTE = DEFAUT = ARR = LIGNE = PASSAGE = PASSAGES = ATTENTE = 0
-EN_COURS = OCCUPE = FINI = False
+EN_COURS = OCCUPE = FINI = SANS_FIN = False
 
 @micropython.viper
 def arreter_materiel():
@@ -103,12 +105,15 @@ def envoyer():
         bytearray(16)
     except MemoryError:
         return
+    # A callback that ran meanwhile may have sent it, or may be sending it.
+    if OCCUPE or ATTENTE <= 0:
+        return
     OCCUPE = True
     ATTENTE -= 1
     try:
         n = TAILLE - RESTE
-        print('\x1e{"type":"capture","ligne":%d,"passage":%d,"f":%d,"n":%d,"us":%d,"pleine":%d,"defaut":%d}'
-              % (LIGNE, PASSAGE, F // (ARR + 1), n, US, RESTE == 0, DEFAUT))
+        print('\x1e{"type":"capture","ligne":%d,"passage":%d,"f":%d,"n":%d,"us":%d,"pleine":%d,"defaut":%d,"s":%d}'
+              % (LIGNE, PASSAGE, F // (ARR + 1), n, US, RESTE == 0, DEFAUT, SANS_FIN))
         i = k = 0
         while i < n:
             r = compresser(BUF, i, n, MORCEAU)
@@ -130,7 +135,7 @@ def envoyer():
             liberer()
 
 def marque(n):
-    global ARR, LIGNE, PASSAGE, PASSAGES, EN_COURS, ATTENTE, FINI
+    global ARR, LIGNE, PASSAGE, PASSAGES, EN_COURS, ATTENTE, FINI, SANS_FIN
     try:
         if n > 0:
             PASSAGES += 1
@@ -139,6 +144,7 @@ def marque(n):
         if EN_COURS:
             EN_COURS = False
             couper()
+            SANS_FIN = n >= 0
             ATTENTE = 2
         if ATTENTE:
             if not n:

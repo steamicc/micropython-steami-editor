@@ -448,16 +448,12 @@ test('the second capture lost: the first one stays', async () => {
   assert.equal(apres.echanges.length, 9);
 });
 
-test('a MemoryError of the program leaves what a shown capture says', async () => {
-  const b = preparer({
-    programme: {
-      sortie: [capture(1)],
-      erreur: 'Traceback (most recent call last):\r\nMemoryError: memory allocation failed\r\n',
-    },
-    apres: fin(1),
-  });
+test('a MemoryError after a capture: the exchanges stay, and the memory is said', async () => {
+  const erreur = 'Traceback (most recent call last):\r\nMemoryError: memory allocation failed\r\n';
+  const b = preparer({ programme: { sortie: [capture(1)], erreur }, apres: fin(1) });
   await b.essayer();
   assert.equal(b.observation.etat.probleme, null);
+  assert.equal(b.observation.etat.memoireApres, true);
   assert.equal(b.observation.etat.phase, 'finie');
   assert.equal(b.observation.etat.echanges.length, 9);
 });
@@ -513,4 +509,50 @@ test('a capture without exchanges that stops before the end of the line', async 
   // The whole line, or a bus at rest after a line that raised: nothing is missing.
   assert.deepEqual(await voir({ programme: { sortie: [seule()] } }), ['vide', false]);
   assert.deepEqual(await voir({ apres: seule({ pleine: 1 }) + fin(1) }), ['vide', false]);
+});
+
+// What is shown after these two captures.
+async function montre(premiere, seconde) {
+  const b = preparer({ programme: { sortie: [premiere, seconde] } });
+  await b.essayer();
+  const { passage, probleme, incomplete } = b.observation.etat;
+  return { passage, probleme, incomplete };
+}
+
+// A line of 35 ms: whole in the 50 ms of the first capture, not in the 25 ms of the second.
+test('the second capture replaces the first one only if it tells as much', async () => {
+  const entiere = (p) => capture(p);
+  const partielle = (p) => capture(p, { pleine: 1 });
+  const vide = (p) => capture(p, { suites: [[3, 5000]] });
+  const fausse = (p) => capture(p, { defaut: 1 });
+  const coupee = (p) => capture(p, { suites: lecture.suites.slice(0, 500) });
+  for (const [cas, premiere, seconde, passage] of [
+    ['both whole', entiere, entiere, 2],
+    ['the second one full', entiere, partielle, 1],
+    ['the second one cut', entiere, coupee, 1],
+    ['the second one with a defect', entiere, fausse, 1],
+    ['the second one empty', entiere, vide, 1],
+    ['the first one partial, the second whole', partielle, entiere, 2],
+    ['both partial: the window of the first one is wider', partielle, partielle, 1],
+    ['nothing in either', vide, fausse, 2],
+    ['the first one empty', vide, partielle, 2],
+  ]) {
+    assert.equal((await montre(premiere(1), seconde(2))).passage, passage, cas);
+  }
+  assert.deepEqual(await montre(entiere(1), partielle(2)), {
+    passage: 1,
+    probleme: null,
+    incomplete: false,
+  });
+});
+
+test('a capture whose line was not seen to end says so', async () => {
+  for (const [entete, sansFin] of [
+    [{}, false],
+    [{ s: 1 }, true],
+  ]) {
+    const b = preparer({ programme: { sortie: [capture(1, entete)] } });
+    await b.essayer();
+    assert.equal(b.observation.etat.sansFin, sansFin);
+  }
 });

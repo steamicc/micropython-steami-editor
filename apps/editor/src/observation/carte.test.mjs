@@ -438,3 +438,38 @@ test('the end alone, without an observer, says that there is none', async () => 
   const r = await b.fin();
   assert.deepEqual([r.console, r.erreur, r.messages], ['', null, [{ type: 'absent' }]]);
 });
+
+test('the header tells a capture that a mark of entry or the end closed', async () => {
+  const b = await ouvrir();
+  const sansFin = () => b.captures.splice(0).map((c) => Boolean(c.capture.sansFin));
+  await b.installer();
+  await b.executer(marquer('for i in range(2):\n    capter([[3, 5]])\n', [2]));
+  assert.deepEqual(sansFin(), [false, false], 'the mark of the end');
+  await b.installer();
+  await b.executer(marquer('def f():\n    return capter([[3, 5]])\nf()\nf()\n', [2]));
+  await b.fin();
+  assert.deepEqual(sansFin(), [true, true], 'the next entry, then the end of the program');
+  await b.installer();
+  await b.executer(marquer('v = capter([[3, 5]]) or 1 / 0\n', [1]));
+  await b.fin();
+  assert.deepEqual(sansFin(), [true], 'an error');
+});
+
+// A callback may run when envoyer() allocates, before it says that it is busy.
+test('a mark that runs while a sending starts: the capture leaves once', async () => {
+  const b = await ouvrir();
+  await b.installer();
+  await b.executer(`def _course():
+    ns = essai.ns
+    vrai = bytearray
+    def bytearray_(n):
+        del ns['bytearray']
+        ns['marque'](-1)
+        return vrai(n)
+    ns['bytearray'] = bytearray_
+_course()
+del _course`);
+  const r = await b.executer(marquer('capter([[3, 7]])\n', [1]));
+  assert.equal(r.erreur, null);
+  assert.deepEqual(types(r.messages), ['capture', 'suites', 'capture_fin']);
+});
