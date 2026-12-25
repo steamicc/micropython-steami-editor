@@ -24,7 +24,7 @@ const COMPOSANTS = {
     REG_CALIB_HUM: [0xe1, R.etalonnage],
   }),
   0x20: puce('MCP23009E', {
-    MCP23009_GPIO: [0x09, R.boutons],
+    MCP23009_GPIO: [0x09, R.broches],
     MCP23009_IODIR: [0x00, R.directionBroches],
     MCP23009_GPPU: [0x06, R.tiragesBroches],
   }),
@@ -49,11 +49,16 @@ const COMPOSANTS = {
     },
     { article: 'l’' },
   ),
-  0x1e: puce('LIS2MDL', {
-    LIS2MDL_WHO_AM_I: [0x4f, R.identite],
-    LIS2MDL_STATUS_REG: [0x67, R.etat],
-    LIS2MDL_OUTX_L_REG: [0x68, R.champ],
-  }),
+  // Bit 7 of the register: its driver sets it to read the field, for the auto-increment.
+  0x1e: puce(
+    'LIS2MDL',
+    {
+      LIS2MDL_WHO_AM_I: [0x4f, R.identite],
+      LIS2MDL_STATUS_REG: [0x67, R.etat],
+      LIS2MDL_OUTX_L_REG: [0x68, R.champ],
+    },
+    { masque: 0x7f },
+  ),
   0x55: puce('BQ27441', {
     BQ27441_COMMAND_VOLTAGE: [0x04, R.tension],
     BQ27441_COMMAND_SOC: [0x1c, R.charge],

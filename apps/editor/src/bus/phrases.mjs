@@ -33,29 +33,72 @@ function registreDe(composant, ecrits) {
   };
 }
 
+// The chip at an address, if the dictionary names it, and how to say it.
+function designer(bus, adresse) {
+  const composant = composantA(bus, adresse);
+  const numero = hexa(adresse);
+  return {
+    composant,
+    nom: composant?.nom ?? numero,
+    qui: composant ? T.puce(composant.article, composant.nom, numero) : T.adresse(numero),
+  };
+}
+
 // The first thing that went wrong, as far as it was seen.
-function refusDe(parties, qui) {
+function problemeDe({ bus, origine, parties }) {
+  const acquittees = new Set();
   for (const { adresse, sens, octets, accuses } of parties) {
-    if (accuses[0] === false) return T.adresseRefusee(hexa(adresse));
+    const numero = hexa(adresse);
+    if (accuses[0] === false) {
+      if (acquittees.has(adresse)) {
+        return { etat: 'refus', resume: T.nonAcquitte, phrase: T.adresseRefusee(numero) };
+      }
+      const personne = origine === 'simule' ? T.personneSimule : T.personne;
+      return { etat: 'personne', resume: T.sansReponse, phrase: personne(numero) };
+    }
+    if (accuses[0]) acquittees.add(adresse);
     // In a reading, the board does not acknowledge the last byte: its end.
     if (sens !== 'ecriture') continue;
     const i = octets.findIndex((_, rang) => accuses[rang + 1] === false);
-    if (i >= 0) return T.octetRefuse(hexa(octets[i]), qui);
+    if (i >= 0) {
+      const phrase = T.octetRefuse(hexa(octets[i]), designer(bus, adresse).qui);
+      return { etat: 'refus', resume: T.nonAcquitte, phrase };
+    }
   }
   return null;
+}
+
+// Each part as it was seen, in order, without reading a register in it.
+function gestes(bus, parties) {
+  return T.enOrdre(
+    parties.map(({ adresse, sens, octets }) => {
+      const { qui } = designer(bus, adresse);
+      if (sens === 'lecture') return T.gesteLit(octets.length, qui);
+      return octets.length ? T.gesteEcrit(dire(octets), qui) : T.gesteVerifie(qui);
+    }),
+  );
+}
+
+// A register holds for one address, and is written before it is read.
+function aUnRegistre(parties) {
+  const lecture = parties.findIndex((p) => p.sens === 'lecture');
+  return (
+    parties.every((p) => p.adresse === parties[0].adresse) &&
+    (lecture < 0 || parties.slice(lecture).every((p) => p.sens === 'lecture'))
+  );
 }
 
 function phraseDe(qui, composant, { lecture, ecrits, lus }) {
   const commande = composant?.adressage === 'commande';
   const registre = registreDe(composant, ecrits);
   if (lecture) {
-    if (!ecrits.length) return T.lit(lus.length, qui);
+    if (!ecrits.length) return T.enOrdre([T.gesteLit(lus.length, qui)]);
     if (!registre || registre.valeurs.length) return T.ecritPuisLit(dire(ecrits), lus.length, qui);
     const lit = commande ? 'litCommande' : 'litRegistre';
     return T[lit](lus.length, qui, registre.numero, registre.texte);
   }
-  if (!ecrits.length) return T.verifie(qui);
-  if (!registre) return T.ecrit(dire(ecrits), qui);
+  if (!ecrits.length) return T.enOrdre([T.gesteVerifie(qui)]);
+  if (!registre) return T.enOrdre([T.gesteEcrit(dire(ecrits), qui)]);
   const { numero, valeurs } = registre;
   let { texte } = registre;
   if (commande) return T.commande(qui, numero, dire(valeurs), texte);
@@ -77,7 +120,7 @@ function resumeDe(composant, { lecture, ecrits, lus }) {
 
 // etat: 'normal' | 'personne' | 'refus' | 'coupe' | 'douteux'
 export function decrire(echange) {
-  const { bus, origine, coupe, douteux, parties, balayage } = echange;
+  const { bus, coupe, douteux, parties, balayage } = echange;
   if (balayage) {
     return {
       acteurs: T.acteurs(T.carte, T.tousLesAppareils),
@@ -86,38 +129,54 @@ export function decrire(echange) {
       etat: 'normal',
     };
   }
-  const adresse = parties[0]?.adresse;
-  const composant = composantA(bus, adresse);
-  const numero = adresse === undefined ? '?' : hexa(adresse);
-  const qui = composant ? T.puce(composant.article, composant.nom, numero) : T.adresse(numero);
+  // Without any part, nothing was seen to tell.
+  if (!parties.length) {
+    const etat = (douteux && 'douteux') || (coupe && 'coupe') || 'normal';
+    const resume = { douteux: T.douteux, coupe: T.sansFin, normal: '' }[etat];
+    return { acteurs: T.acteurs(T.carte, '?'), resume, phrase: null, etat };
+  }
+  const adresses = [...new Set(parties.map((p) => p.adresse))];
+  const appareils = adresses.map((adresse) => designer(bus, adresse));
+  const [{ composant, nom, qui }] = appareils;
   const de = (sens) => parties.filter((p) => p.sens === sens);
   const contenu = {
     lecture: de('lecture').length > 0,
     ecrits: de('ecriture').flatMap((p) => p.octets),
     lus: de('lecture').flatMap((p) => p.octets),
   };
-  const nom = composant?.nom ?? numero;
-  const acteurs = contenu.lecture ? T.acteurs(nom, T.carte) : T.acteurs(T.carte, nom);
+  let acteurs = contenu.lecture ? T.acteurs(nom, T.carte) : T.acteurs(T.carte, nom);
+  if (adresses.length > 1) {
+    acteurs = T.entre(
+      T.carte,
+      appareils.map((a) => a.nom),
+    );
+  }
   const dit = (resume, phrase, etat) => ({ acteurs, resume, phrase, etat });
 
   // A doubtful decoding never gives a sentence.
   if (douteux) return dit(T.douteux, null, 'douteux');
-  if (parties[0]?.accuses[0] === false) {
-    const personne = origine === 'simule' ? T.personneSimule : T.personne;
-    return dit(T.sansReponse, personne(numero), 'personne');
+  const probleme = problemeDe(echange);
+  if (probleme) return dit(probleme.resume, probleme.phrase, probleme.etat);
+  if (coupe) {
+    const quis = appareils.map((a) => a.qui);
+    return dit(T.sansFin, T.coupe(quis), 'coupe');
   }
-  const refus = refusDe(parties, qui);
-  if (refus) return dit(T.nonAcquitte, refus, 'refus');
-  if (coupe) return dit(T.sansFin, T.coupe(qui), 'coupe');
+  if (!aUnRegistre(parties)) {
+    const { lecture, ecrits, lus } = contenu;
+    const n = lecture ? lus.length : ecrits.length;
+    return dit(n || lecture ? T.octets(n) : T.presence, gestes(bus, parties), 'normal');
+  }
   return dit(resumeDe(composant, contenu), phraseDe(qui, composant, contenu), 'normal');
 }
 
-// An address alone: what scan() sends to each one.
-const estUneSonde = ({ douteux, parties }) =>
+// An address alone, with its acknowledge: what scan() sends to each one.
+const estUneSonde = ({ coupe, douteux, parties }) =>
+  !coupe &&
   !douteux &&
   parties.length === 1 &&
   parties[0].sens === 'ecriture' &&
-  parties[0].octets.length === 0;
+  parties[0].octets.length === 0 &&
+  typeof parties[0].accuses[0] === 'boolean';
 
 // Where and when an exchange was seen: what a scan keeps.
 const cadre = ({ bus, origine, coupe, pendant }) => ({

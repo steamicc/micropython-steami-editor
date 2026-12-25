@@ -198,3 +198,80 @@ test('a scan keeps where and when it was seen', () => {
     ['I2CEXT', 'mesure', false, pendant],
   );
 });
+
+test('the auto-increment bit of the LIS2MDL', () =>
+  assert.equal(
+    decrire(lire(0x1e, [0xe8], Array(6).fill(0))).phrase,
+    'La carte lit 6 octets dans le LIS2MDL (0x1E) : le champ magnétique (registre 0x68).',
+  ));
+test('the pins of the MCP23009E, not only the buttons', () =>
+  assert.match(
+    decrire(lire(0x20, [0x09], [0xff])).phrase,
+    /l’état de ses broches, dont les boutons de la croix \(registre 0x09\)/,
+  ));
+
+const partie = (adresse, sens, octets, accuses = [true, ...octets.map(() => true)]) => ({
+  adresse,
+  sens,
+  octets,
+  accuses,
+});
+const echange = (...parties) => ({ bus: 'I2CINT', origine: 'mesure', coupe: false, parties });
+
+test('two addresses in one exchange are told part by part, without a register', () => {
+  const d = decrire(echange(partie(0x76, 'ecriture', [0xf7]), partie(0x20, 'lecture', [1])));
+  assert.equal(
+    d.phrase,
+    'La carte écrit 0xF7 dans le BME280 (0x76), puis lit 1 octet dans le MCP23009E (0x20).',
+  );
+  assert.equal(d.acteurs, 'carte ↔ BME280, MCP23009E');
+});
+test('a second address that never answered', () => {
+  const d = decrire(
+    echange(partie(0x76, 'ecriture', [0xf7]), partie(0x42, 'ecriture', [], [false])),
+  );
+  assert.equal(d.etat, 'personne');
+  assert.equal(d.phrase, 'Personne ne répond à l’adresse 0x42. Vérifier l’adresse et le câblage.');
+});
+test('a byte refused by the second address is said to be sent to it', () =>
+  assert.equal(
+    decrire(
+      echange(partie(0x76, 'ecriture', [0xf7]), partie(0x42, 'ecriture', [0x01], [true, false])),
+    ).phrase,
+    'L’octet 0x01, envoyé à l’adresse 0x42, n’a pas été acquitté.',
+  ));
+test('a cut exchange with two addresses names both', () =>
+  assert.equal(
+    decrire({
+      ...echange(partie(0x76, 'ecriture', [0xf7]), partie(0x42, 'lecture', [1])),
+      coupe: true,
+    }).phrase,
+    'L’échange avec le BME280 (0x76) et l’adresse 0x42 n’a pas de fin dans ce qui a été enregistré.',
+  ));
+test('a reading followed by a writing is told in that order', () => {
+  assert.equal(
+    decrire(echange(partie(0x76, 'lecture', [1, 2]), partie(0x76, 'ecriture', [0xf4, 0x25])))
+      .phrase,
+    'La carte lit 2 octets dans le BME280 (0x76), puis écrit 0xF4 0x25 dans le BME280 (0x76).',
+  );
+  assert.equal(
+    decrire(
+      echange(
+        partie(0x76, 'ecriture', [0xf7]),
+        partie(0x76, 'lecture', [1]),
+        partie(0x76, 'ecriture', []),
+      ),
+    ).phrase,
+    'La carte écrit 0xF7 dans le BME280 (0x76), puis lit 1 octet dans le BME280 (0x76), puis vérifie que le BME280 (0x76) répond.',
+  );
+});
+test('no sentence without any part', () => {
+  assert.equal(decrire(echange()).phrase, null);
+  assert.equal(decrire({ ...echange(), coupe: true }).etat, 'coupe');
+});
+test('cut probes, or probes without a recorded acknowledge, are not a scan', () => {
+  assert.equal(regrouper(sondes(8, () => false, { coupe: true })).length, 8);
+  const muettes = sondes(8);
+  for (const { parties } of muettes) parties[0].accuses = [];
+  assert.equal(regrouper(muettes).length, 8);
+});

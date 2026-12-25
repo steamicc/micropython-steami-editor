@@ -16,7 +16,7 @@ export const TEXTES_BUS = {
     lanceMesure: 'lance une mesure',
     donnees: 'les mesures : pression, température, humidité',
     etalonnage: 'l’étalonnage fait en usine',
-    boutons: 'l’état des boutons de la croix',
+    broches: 'l’état de ses broches, dont les boutons de la croix',
     directionBroches: 'le sens de ses broches',
     tiragesBroches: 'les résistances de tirage de ses broches',
     etatPret: 'son état : mesure prête ou non',
@@ -40,6 +40,7 @@ export const TEXTES_BUS = {
   carte: 'carte',
   tousLesAppareils: 'toutes les adresses',
   acteurs: (de, vers) => `${de} → ${vers}`,
+  entre: (de, autres) => `${de} ↔ ${autres.join(', ')}`,
   octets,
   registre: (numero) => `registre ${numero}`,
   presence: 'présence',
@@ -57,9 +58,15 @@ export const TEXTES_BUS = {
   au: (qui) => (qui.startsWith('le ') ? `au ${qui.slice(3)}` : `à ${qui}`),
 
   // The sentences. qui: puce() or adresse(). valeurs: the bytes, or their count.
-  lit(n, qui) {
-    return `La carte lit ${octets(n)} ${this.dans(qui)}.`;
+  // What the board does, one step after the other.
+  enOrdre: (gestes) => `La carte ${gestes.join(', puis ')}.`,
+  gesteLit(n, qui) {
+    return `lit ${octets(n)} ${this.dans(qui)}`;
   },
+  gesteEcrit(valeurs, qui) {
+    return `écrit ${valeurs} ${this.dans(qui)}`;
+  },
+  gesteVerifie: (qui) => `vérifie que ${qui} répond`,
   litRegistre(n, qui, registre, texte) {
     return texte
       ? `La carte lit ${octets(n)} ${this.dans(qui)} : ${texte} (registre ${registre}).`
@@ -72,10 +79,6 @@ export const TEXTES_BUS = {
   },
   ecritPuisLit(valeurs, n, qui) {
     return `La carte écrit ${valeurs} ${this.dans(qui)}, puis lit ${octets(n)}.`;
-  },
-  verifie: (qui) => `La carte vérifie que ${qui} répond.`,
-  ecrit(valeurs, qui) {
-    return `La carte écrit ${valeurs} ${this.dans(qui)}.`;
   },
   ecritRegistre(valeurs, qui, registre, texte) {
     return texte
@@ -97,7 +100,7 @@ export const TEXTES_BUS = {
     `L’octet ${octet}, envoyé ${TEXTES_BUS.au(qui)}, n’a pas été acquitté.`,
   adresseRefusee: (adresse) =>
     `L’adresse ${adresse} a été acquittée puis refusée dans le même échange.`,
-  coupe: (qui) => `L’échange avec ${qui} n’a pas de fin dans ce qui a été enregistré.`,
+  coupe: (quis) => `L’échange avec ${enumerer(quis)} n’a pas de fin dans ce qui a été enregistré.`,
   balayage: (adresses) => {
     const qui = adresses.length
       ? `${enumerer(adresses)} répond${adresses.length > 1 ? 'ent' : ''}`
