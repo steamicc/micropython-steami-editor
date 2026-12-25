@@ -10,8 +10,8 @@ import { brancherRadio, fermerPieces, ouvrirPiece, poserAppareil } from './piece
 
 after(fermerPieces);
 
-// An extension waits for it: Atomics.wait().
-const feu = new Int32Array(new SharedArrayBuffer(4));
+// An extension waits for the first one: Atomics.wait(). It may say with the second one that it does.
+const feu = new Int32Array(new SharedArrayBuffer(8));
 setEnvironmentData('feu', feu);
 
 let numero = 0;
@@ -411,20 +411,18 @@ test('held while the panel goes, and comes back: never left pressed', async () =
       const touche = { type: 'touche', id: 't', nom: 'T',
         action: (appuye) => dire(appuye + '/' + panneau.lire('t')) };
       const suite = { type: 'bouton', id: 'suite', nom: 'S', action() {
-        panneau.changer('l', { texte: 'attend' });
-        setTimeout(() => {
-          Atomics.wait(feu, 0, 0);
-          panneau.decrire([ligne, ${TOUR}]);
-          panneau.decrire([ligne, ${TOUR}, touche]);
-          dire('decrit');
-        });
+        Atomics.store(feu, 1, 1);
+        Atomics.wait(feu, 0, 0);
+        panneau.decrire([ligne, ${TOUR}]);
+        panneau.decrire([ligne, ${TOUR}, touche]);
+        dire('decrit');
       } };
       panneau.decrire([ligne, ${TOUR}, suite, touche]);`),
   );
   try {
     await attendre(() => b.controle('t'));
     b.appareil.agir('suite', null);
-    await attendre(() => b.controle('l').texte === 'attend');
+    await attendre(() => Atomics.load(feu, 1) === 1);
     b.appareil.agir('t', true);
     Atomics.store(feu, 0, 1);
     Atomics.notify(feu, 0);
@@ -436,7 +434,7 @@ test('held while the panel goes, and comes back: never left pressed', async () =
     Atomics.store(feu, 0, 1);
     Atomics.notify(feu, 0);
     b.fermer();
-    Atomics.store(feu, 0, 0); // for the next test
+    feu.fill(0); // for the next test
   }
 });
 
