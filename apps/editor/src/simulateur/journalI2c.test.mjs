@@ -119,19 +119,22 @@ test('relancer() sends what has waited for the period', () => {
   assert.equal(envois.length, 1);
 });
 
-test('before a wait: a long one sends at once, a short one keeps the period', () => {
-  const { journal, envois } = banc();
+test('before a wait: nothing before the period, and when to wake up for it', () => {
+  const { journal, envois, horloge } = banc();
+  assert.equal(journal.avantAttente(), Infinity, 'nothing to send');
   journal.ecrire('I2CINT', 0x76, [1], true, true);
-  journal.avantAttente(5);
+  horloge.t = 40;
+  assert.equal(journal.avantAttente(), 60);
   assert.equal(envois.length, 0);
-  journal.avantAttente(1000);
+  horloge.t = 100;
+  assert.equal(journal.avantAttente(), Infinity);
   assert.equal(envois.length, 1);
 });
 
 test('a wait does not cut an exchange without its stop', () => {
   const { journal, envois, tout } = banc();
   journal.ecrire('I2CINT', 0x76, [0xf7], true, false);
-  journal.avantAttente(1000);
+  journal.avantAttente();
   assert.equal(envois.length, 0);
   journal.lire('I2CINT', 0x76, [1], true);
   assert.deepEqual(
@@ -165,4 +168,26 @@ test('a scan is one exchange; the line of the program is kept while given', () =
     balayage: [0x20, 0x76],
   });
   assert.equal('pendant' in sonde, false);
+});
+
+test('an exchange of more than 16 parts is cut, and goes on in another one', () => {
+  const { journal, tout } = banc();
+  for (let i = 0; i < 40; i++) journal.ecrire('I2CINT', 0x76, [i], true, false);
+  assert.deepEqual(
+    tout().map((e) => [e.coupe, e.parties.length, e.parties[0].octets[0]]),
+    [
+      [true, 16, 0],
+      [true, 16, 16],
+      [true, 8, 32],
+    ],
+  );
+});
+
+test('16 parts with their stop are not cut', () => {
+  const { journal, tout } = banc();
+  for (let i = 0; i < 16; i++) journal.ecrire('I2CINT', 0x76, [i], true, i === 15);
+  assert.deepEqual(
+    tout().map((e) => [e.coupe, e.parties.length]),
+    [[false, 16]],
+  );
 });

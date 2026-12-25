@@ -50,6 +50,7 @@ export const TEXTES_BUS = {
   ecritA: (adresse) => `Écrit à ${adresse}`,
   luA: (adresse) => `Lu à ${adresse}`,
   aucunOctet: 'aucun octet',
+  premiersOctets: (debut, total) => `${debut} … (${total} octets en tout)`,
   adressesPresentes: 'Adresses qui répondent',
 
   // Who sends to whom, and what, in a few words.

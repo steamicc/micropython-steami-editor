@@ -131,3 +131,74 @@ test('with the board as target, only the free settings', async ({ page }) => {
   await expect(bouton(page, TEXTES_BUS.vueEchanges)).toHaveCount(0);
   await expect(bouton(page, TEXTES_BUS.vueLibre)).toHaveCount(0);
 });
+
+// Two readings in turn, so that the lines are not gathered in one.
+const lectures = (attente) => `from steami import Steami
+from time import sleep
+bus = Steami.i2c()
+while True:
+    bus.readfrom_mem(0x76, 0xD0, 1)
+    bus.readfrom_mem(0x20, 0x09, 1)
+${attente}`;
+
+const premierNumero = async (page) => parseInt(await lignes(page).first().textContent(), 10);
+
+test('the detail of the chosen exchange stays once its line is forgotten', async ({ page }) => {
+  await ouvrir(page, { programme: lectures('') });
+  await essayer(page);
+  await expect(lignes(page)).toHaveCount(500, { timeout: 30_000 });
+  await liste(page).focus();
+  await page.keyboard.press('ArrowUp');
+  const phrase = page.locator('.echanges-phrase');
+  await expect(phrase).toBeVisible();
+  const lue = await phrase.textContent();
+  // Far more than 500 exchanges later.
+  const avant = await premierNumero(page);
+  await expect.poll(() => premierNumero(page)).toBeGreaterThan(avant + 2000);
+  await expect(phrase).toHaveText(lue);
+  await expect(choisie(page)).toHaveCount(0);
+  await expect(liste(page)).not.toHaveAttribute('aria-activedescendant');
+
+  await page.keyboard.press('Escape');
+  await expect(phrase).toHaveCount(0);
+  await expect(page.getByText(TEXTES_BUS.choisir)).toBeVisible();
+  await page.keyboard.press('ArrowUp');
+  await expect(phrase).toBeVisible();
+  // Another run: nothing is chosen any more.
+  await bouton(page, TEXTES.arreter).click();
+  await essayer(page);
+  await expect(lignes(page).first()).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText(TEXTES_BUS.choisir)).toBeVisible();
+  await expect(phrase).toHaveCount(0);
+});
+
+test('the list follows its end only while it is there', async ({ page }) => {
+  await ouvrir(page, { programme: lectures('    sleep(0.1)\n') });
+  await essayer(page);
+  await expect.poll(() => lignes(page).count(), { timeout: 30_000 }).toBeGreaterThan(30);
+  await expect(lignes(page).last()).toBeInViewport();
+  // Scrolled up, to read.
+  await liste(page).evaluate((e) => (e.scrollTop = 0));
+  const combien = await lignes(page).count();
+  await expect.poll(() => lignes(page).count()).toBeGreaterThan(combien + 6);
+  expect(await liste(page).evaluate((e) => e.scrollTop)).toBe(0);
+  // Back at the bottom: it follows again.
+  await liste(page).evaluate((e) => (e.scrollTop = e.scrollHeight));
+  const ensuite = await lignes(page).count();
+  await expect.poll(() => lignes(page).count()).toBeGreaterThan(ensuite + 6);
+  await expect(lignes(page).last()).toBeInViewport();
+});
+
+test('a long transfer: the detail draws its first bytes, and says how many', async ({ page }) => {
+  await ouvrir(page, {
+    programme: `from steami import Steami
+Steami.i2c().writeto(0x76, bytes(200))
+`,
+  });
+  await essayer(page);
+  const longue = lignes(page).filter({ hasText: '199 octets' });
+  await longue.click({ timeout: 30_000 });
+  await expect(page.locator('.echanges-octets')).toHaveText(
+    `${Array(64).fill('0x00').join(' ')} … (200 octets en tout)`,
+  );
+});

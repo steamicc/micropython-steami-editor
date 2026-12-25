@@ -2,8 +2,19 @@ import { memo, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { decrire, hexa, regrouper } from '../bus/phrases.mjs';
 import { TEXTES_BUS as T } from '../textes/bus.fr.mjs';
 
-const octetsEnHexa = (octets) =>
-  octets.length ? octets.map((octet) => hexa(octet)).join(' ') : T.aucunOctet;
+// The bytes drawn of one part: a transfer may carry thousands of them.
+const OCTETS_DESSINES = 64;
+// Pixels from the end of the list under which it is at the bottom.
+const MARGE_DU_BAS = 2;
+
+function octetsEnHexa(octets) {
+  if (!octets.length) return T.aucunOctet;
+  const debut = octets
+    .slice(0, OCTETS_DESSINES)
+    .map((octet) => hexa(octet))
+    .join(' ');
+  return octets.length > OCTETS_DESSINES ? T.premiersOctets(debut, octets.length) : debut;
+}
 
 // Memoized: most lines stay the same from one batch to the next.
 const Ligne = memo(function Ligne({ id, echange, fois, numero, dernier, choisie, onChoisir }) {
@@ -66,26 +77,31 @@ export function Echanges({ liste, oublies, origine, etat }) {
     }));
   }, [liste, oublies]);
 
-  // { numero, echange } of the exchange chosen, or null.
+  // { numero, echange } of the exchange chosen, or null. It stays shown once forgotten, with
+  // no line chosen in the list, until the next run.
   const [choix, setChoix] = useState(null);
-  let choisie = -1;
-  if (choix) {
-    if (choix.numero > oublies) {
-      choisie = lignes.findLastIndex((ligne) => ligne.numero <= choix.numero);
-    } else if (lignes[0]?.fois > 1) {
-      // A program that does the same thing again and again: its one line stays chosen.
-      if (JSON.stringify(lignes[0].echange) === JSON.stringify(choix.echange)) choisie = 0;
-    }
-    if (choisie < 0) setChoix(null);
-  }
+  if (choix && liste.length === 0) setChoix(null);
+  const choisie =
+    choix && choix.numero > oublies
+      ? lignes.findLastIndex((ligne) => ligne.numero <= choix.numero)
+      : -1;
+  const suit = choisie < 0;
+  const montre = suit ? choix?.echange : lignes[choisie].echange;
 
   const id = useId();
   const idLigne = (ligne) => `${id}-${ligne.numero}`;
   const listbox = useRef(null);
-  const suit = choisie < 0;
-  // Follows the end of the list as long as nothing is chosen.
+  // The list follows its end while it is there and no line is chosen: a pupil scrolls up to read.
+  const auBas = useRef(true);
+  const surDefilement = ({ currentTarget: e }) => {
+    auBas.current = e.scrollHeight - e.scrollTop - e.clientHeight <= MARGE_DU_BAS;
+  };
+  const versLeBas = () => {
+    if (listbox.current) listbox.current.scrollTop = listbox.current.scrollHeight;
+  };
   useLayoutEffect(() => {
-    if (suit && listbox.current) listbox.current.scrollTop = listbox.current.scrollHeight;
+    if (lignes.length === 0) auBas.current = true;
+    else if (suit && auBas.current) versLeBas();
   }, [suit, lignes]);
   useLayoutEffect(() => {
     listbox.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' });
@@ -93,7 +109,9 @@ export function Echanges({ liste, oublies, origine, etat }) {
 
   function surTouche(e) {
     if (e.ctrlKey || e.altKey || e.metaKey) return;
+    // Back to the end of the list, to follow it again.
     if (e.key === 'Escape') {
+      if (choix) versLeBas();
       setChoix(null);
       return;
     }
@@ -125,6 +143,7 @@ export function Echanges({ liste, oublies, origine, etat }) {
             tabIndex={0}
             className="echanges-liste"
             onKeyDown={surTouche}
+            onScroll={surDefilement}
           >
             {lignes.map((ligne, i) => (
               <Ligne
@@ -141,11 +160,7 @@ export function Echanges({ liste, oublies, origine, etat }) {
             ))}
           </ul>
           <div className="echanges-detail">
-            {suit ? (
-              <p className="echanges-aide">{T.choisir}</p>
-            ) : (
-              <Detail echange={lignes[choisie].echange} />
-            )}
+            {montre ? <Detail echange={montre} /> : <p className="echanges-aide">{T.choisir}</p>}
           </div>
         </div>
       )}

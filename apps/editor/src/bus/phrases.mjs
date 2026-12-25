@@ -80,10 +80,11 @@ function gestes(bus, parties) {
   );
 }
 
-// A register holds for one address, and is written before it is read.
+// A register holds for one address, and is written, in one go, before it is read.
 function aUnRegistre(parties) {
   const lecture = parties.findIndex((p) => p.sens === 'lecture');
   return (
+    parties.filter((p) => p.sens === 'ecriture').length <= 1 &&
     parties.every((p) => p.adresse === parties[0].adresse) &&
     (lecture < 0 || parties.slice(lecture).every((p) => p.sens === 'lecture'))
   );

@@ -4,6 +4,10 @@
 // The board acknowledges each byte that it reads, but the last one: its end.
 const accusesLus = (n) => [true, ...Array.from({ length: n }, (_, i) => i < n - 1)];
 
+// A program that never stops an exchange (writeto(..., False) in a loop) would make it grow
+// without limit: beyond this many parts, it is cut and goes on in another one.
+const PARTIES_MAX = 16;
+
 // envoyer({ liste, oublies }): the exchanges finished since the last sending, the last taille of
 // them; oublies: how many before those are lost. horloge() gives milliseconds. periode: between
 // two sendings while the program goes on.
@@ -45,7 +49,12 @@ export function creerJournalI2c({ envoyer, horloge, taille = 500, periode = 100 
 
   // arret: the stop that ends it. An address that nobody acknowledges ends it too.
   function ajouter(bus, partie, arret) {
-    const echange = ouverts.get(bus) ?? nouveau(bus);
+    let echange = ouverts.get(bus);
+    if (echange?.parties.length === PARTIES_MAX) {
+      finir({ ...echange, coupe: true });
+      echange = undefined;
+    }
+    echange ??= nouveau(bus);
     echange.parties.push(partie);
     if (arret || !partie.accuses[0]) {
       ouverts.delete(bus);
@@ -79,11 +88,11 @@ export function creerJournalI2c({ envoyer, horloge, taille = 500, periode = 100 
       marque = ou;
     },
     relancer,
-    // The program is about to wait for ms: what it has done shows meanwhile. An exchange
-    // without its stop may still be followed.
-    avantAttente(ms) {
-      if (ms >= periode) expedier();
-      else relancer();
+    // The program is about to wait: sends what is due. Gives in how many ms the rest will be,
+    // Infinity without any: the wait must not go past it, for relancer() to send it then.
+    avantAttente() {
+      relancer();
+      return finis.length > 0 ? debut + periode - horloge() : Infinity;
     },
     // What ran is over: all leaves, an exchange without its stop as cut.
     vider() {

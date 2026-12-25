@@ -164,7 +164,7 @@ export async function creerMoteur({ memoire, stockage, charger, courrier }) {
     dormir: (fin) =>
       carte.dormir(fin, () => {
         paquets.vider();
-        journal.avantAttente(fin - carte.reel());
+        return journal.avantAttente();
       }),
     maintenant: () => carte.reel(),
     evenements: () => carte.evenements(),
