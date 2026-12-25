@@ -1,0 +1,129 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { creerReleve } from './releve.mjs';
+import lecture from '../bus/captures/lecture-v1c.json' with { type: 'json' };
+
+// The runs as the board sends them: 2 bytes each, little endian, SDA then SCL then
+// 14 bits of duration; 240 bytes per message.
+function messages(suites, { n, f = 2000000, defaut = 0, pleine = 0, k } = {}) {
+  const octets = [];
+  let points = 0;
+  for (const [niveau, duree] of suites) {
+    points += duree;
+    for (let reste = duree; reste > 0; reste -= 16383) {
+      const mot = (niveau << 14) | Math.min(reste, 16383);
+      octets.push(mot & 255, mot >> 8);
+    }
+  }
+  const morceaux = [];
+  for (let i = 0; i < octets.length; i += 240) {
+    const d = Buffer.from(octets.slice(i, i + 240)).toString('base64');
+    morceaux.push({ type: 'suites', d });
+  }
+  const debut = { type: 'capture', ligne: 6, passage: 2, f, n: n ?? points, us: 14309, pleine };
+  return [{ ...debut, defaut }, ...morceaux, { type: 'capture_fin', k: k ?? octets.length / 2 }];
+}
+
+function relever(recus) {
+  const captures = [];
+  const fins = [];
+  const etats = [];
+  const releve = creerReleve({
+    surCapture: (c) => captures.push(c),
+    surFin: (f) => fins.push(f),
+    surEtat: (e) => etats.push(e),
+  });
+  for (const message of recus) releve.recevoir(message);
+  return { captures, fins, etats };
+}
+
+const uneSeule = (recus) => {
+  const { captures } = relever(recus);
+  assert.equal(captures.length, 1);
+  return captures[0];
+};
+
+test('a whole capture gives back its exact runs', () => {
+  const recus = messages(lecture.suites);
+  assert.ok(recus.length > 3, 'several chunks');
+  assert.deepEqual(uneSeule(recus), {
+    ligne: 6,
+    passage: 2,
+    capture: {
+      frequence: 2000000,
+      points: 28656,
+      duree: 14309,
+      pleine: false,
+      suites: lecture.suites,
+      defaut: null,
+    },
+  });
+});
+
+test('a duration of 40 000 points comes in three runs and makes one', () => {
+  const recus = messages([
+    [3, 40000],
+    [1, 2],
+  ]);
+  assert.equal(recus.at(-1).k, 4);
+  assert.deepEqual(uneSeule(recus).capture.suites, [
+    [3, 40000],
+    [1, 2],
+  ]);
+});
+
+test('the defaults and the full buffer told by the board', () => {
+  const { capture } = uneSeule(messages([[3, 10]], { defaut: 1, pleine: 1 }));
+  assert.equal(capture.defaut, 'dma');
+  assert.equal(capture.pleine, true);
+  assert.equal(uneSeule(messages([[3, 10]], { defaut: 2 })).capture.defaut, 'reglage');
+});
+
+test('a wrong count of runs or of points spoils the capture', () => {
+  const suites = lecture.suites;
+  assert.equal(uneSeule(messages(suites, { k: 3 })).capture.defaut, 'reglage');
+  assert.equal(uneSeule(messages(suites, { n: 28657 })).capture.defaut, 'reglage');
+  const [debut, premier, ...reste] = messages(suites);
+  assert.equal(uneSeule([debut, ...reste]).capture.defaut, 'reglage', 'a missing chunk');
+  assert.equal(
+    uneSeule([debut, premier, premier, ...reste]).capture.defaut,
+    'reglage',
+    'a repeated chunk',
+  );
+  for (const d of ['%%%', 'AQ==', undefined]) {
+    const recus = messages([[3, 1]]);
+    recus[1] = { type: 'suites', d };
+    assert.equal(uneSeule(recus).capture.defaut, 'reglage', String(d));
+  }
+});
+
+test('a capture that never ends is not told', () => {
+  const coupee = messages(lecture.suites).slice(0, -1);
+  assert.deepEqual(relever(coupee).captures, []);
+  // The next one starts over, and the end forgets the one in progress.
+  assert.equal(uneSeule([...coupee, ...messages([[3, 5]])]).capture.points, 5);
+  const fin = { type: 'fin', passages: 2 };
+  assert.deepEqual(relever([...coupee, fin, { type: 'capture_fin', k: 1 }]).captures, []);
+});
+
+test('a header without its numbers, and chunks without a header, are ignored', () => {
+  const [debut, ...reste] = messages([[3, 5]]);
+  assert.deepEqual(relever([{ ...debut, f: 0 }, ...reste]).captures, []);
+  assert.deepEqual(relever([{ ...debut, n: '5' }, ...reste]).captures, []);
+  assert.deepEqual(relever(reste).captures, []);
+});
+
+test('the state of the board, the end, and an unknown type', () => {
+  const [debut, ...reste] = messages([[3, 5]]);
+  const recu = relever([
+    { type: 'pret', n: 50000 },
+    { type: 'memoire' },
+    debut,
+    { type: 'valeur', v: 1 },
+    ...reste,
+    { type: 'fin', passages: 0 },
+  ]);
+  assert.deepEqual(recu.etats, ['pret', 'memoire']);
+  assert.equal(recu.captures[0].capture.defaut, null);
+  assert.deepEqual(recu.fins, [{ passages: 0 }]);
+});

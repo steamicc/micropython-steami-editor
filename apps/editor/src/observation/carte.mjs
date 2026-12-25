@@ -1,0 +1,188 @@
+// The observer that runs on the board: a mark before the observed line starts TIM17, which
+// paces DMA2 channel 7 copying the byte of GPIOB that holds SCL (PB8, bit 0) and SDA (PB9,
+// bit 1) into a buffer; the mark after it stops them and prints the runs of equal levels as
+// messages (messages.mjs, releve.mjs). Registers proven on a V1c and a V1b.
+//
+// What it must keep:
+// - a mark may run with the memory locked (Timer callback): starting and stopping allocate
+//   nothing, hence viper for the registers, whose addresses are not small integers; only the
+//   sending may fail, and the capture then waits for the next mark;
+// - the DMA is never circular, and its address and length come from the buffer that exists;
+// - a message starts with its type, written by hand: a dict would not keep the order;
+// - errors are kept from the program, but not KeyboardInterrupt.
+// The tests run it without its machine code, with lists as registers for ptr32.
+import { NOM_MARQUE } from './marques.mjs';
+
+const OBSERVATEUR = String.raw`import builtins, gc
+from binascii import b2a_base64
+from machine import freq
+from time import ticks_diff, ticks_us
+from uctypes import addressof
+
+BUF = None
+TAILLE = ADRESSE = T0 = US = RESTE = DEFAUT = ARR = LIGNE = PASSAGE = PASSAGES = 0
+EN_COURS = ATTENTE = OCCUPE = FINI = False
+
+@micropython.viper
+def arreter_materiel():
+    r = ptr32(0x58000048)
+    r[0] = r[0] | 7
+    r = ptr32(0x58000060)
+    r[0] = r[0] | 0x40000
+    t = ptr32(0x40014800)
+    t[0] = 0
+    t[3] = 0
+    d = ptr32(0x40020480)
+    d[0] = 0
+
+@micropython.viper
+def partir():
+    global T0
+    arreter_materiel()
+    ptr32(0x40020404)[0] = 0x0F000000
+    d = ptr32(0x40020480)
+    d[2] = int(0x48000411)
+    d[3] = int(ADRESSE)
+    d[1] = int(TAILLE)
+    ptr32(0x40020834)[0] = 0x24
+    d[0] = 0x3081
+    t = ptr32(0x40014800)
+    t[10] = 0
+    t[11] = int(ARR)
+    t[9] = 0
+    t[5] = 1
+    t[3] = 0x100
+    t[0] = 1
+    T0 = ticks_us()
+
+@micropython.viper
+def couper():
+    global US, RESTE, DEFAUT
+    fin = ticks_us()
+    t = ptr32(0x40014800)
+    marche = t[0]
+    t[0] = 0
+    d = ptr32(0x40020480)
+    DEFAUT = 0
+    if marche != 1 or t[3] != 0x100 or t[11] != int(ARR) or ptr32(0x40020834)[0] != 0x24:
+        DEFAUT = 2
+    if d[2] != int(0x48000411) or d[0] != 0x3081:
+        DEFAUT = 2
+    if ptr32(0x40020400)[0] & 0x08000000:
+        DEFAUT = 1
+    RESTE = d[1] & 0xFFFF
+    arreter_materiel()
+    US = ticks_diff(fin, T0)
+
+@micropython.viper
+def compresser(src: ptr8, i: int, n: int, dst: ptr8) -> int:
+    j = 0
+    while i < n and j < 240:
+        v = src[i] & 3
+        k = 1
+        while i + k < n and k < 16383 and src[i + k] & 3 == v:
+            k += 1
+        s = v << 14 | k
+        dst[j] = s
+        dst[j + 1] = s >> 8
+        j += 2
+        i += k
+    return i << 8 | j
+
+def envoyer():
+    global OCCUPE, ATTENTE
+    OCCUPE = True
+    try:
+        n = TAILLE - RESTE
+        print('\x1e{"type":"capture","ligne":%d,"passage":%d,"f":%d,"n":%d,"us":%d,"pleine":%d,"defaut":%d}'
+              % (LIGNE, PASSAGE, F // (ARR + 1), n, US, RESTE == 0, DEFAUT))
+        i = k = 0
+        while i < n:
+            r = compresser(BUF, i, n, MORCEAU)
+            i = r >> 8
+            r &= 255
+            k += r >> 1
+            print('\x1e{"type":"suites","d":"%s"}' % str(b2a_base64(VUE[:r])[:-1], 'ascii'))
+        print('\x1e{"type":"capture_fin","k":%d}' % k)
+        ATTENTE = False
+    except KeyboardInterrupt:
+        print()
+        raise
+    except Exception:
+        pass
+    finally:
+        OCCUPE = False
+
+def marque(n):
+    global BUF, ARR, LIGNE, PASSAGE, PASSAGES, EN_COURS, ATTENTE, FINI
+    try:
+        if n > 0:
+            PASSAGES += 1
+        if FINI or OCCUPE:
+            return
+        if EN_COURS:
+            EN_COURS = False
+            couper()
+            ATTENTE = True
+        if ATTENTE:
+            envoyer()
+        if n > 0:
+            if PASSAGES < 3 and BUF is not None:
+                ATTENTE = False
+                LIGNE = n
+                PASSAGE = PASSAGES
+                ARR = F // (1000000 * PASSAGES) - 1
+                partir()
+                EN_COURS = True
+        elif not n:
+            FINI = True
+            BUF = None
+            print('\x1e{"type":"fin","passages":%d}' % PASSAGES)
+    except Exception:
+        pass
+
+arreter_materiel()
+builtins.${NOM_MARQUE} = marque
+F = freq()[0]
+MORCEAU = bytearray(240)
+VUE = memoryview(MORCEAU)
+gc.collect()
+n = min(50000, gc.mem_free() // 2)
+while n >= 10000:
+    try:
+        BUF = bytearray(n)
+        break
+    except MemoryError:
+        n //= 2
+if BUF is None:
+    print('\x1e{"type":"memoire"}')
+else:
+    TAILLE = len(BUF)
+    ADRESSE = addressof(BUF)
+    print('\x1e{"type":"pret","n":%d}' % TAILLE)
+if STEAMI:
+    try:
+        from steami import Steami
+        Steami.begin()
+    except Exception:
+        pass
+`;
+
+// The code to run before the program. steami: begin the board first, so that finding its
+// revision does not fill the capture of the first line.
+export function scriptInstallation({ steami }) {
+  return `def _installer():
+    exec(compile(r'''${OBSERVATEUR}''', '_obs', 'exec'), {'STEAMI': ${steami ? 'True' : 'False'}})
+try:
+    _installer()
+finally:
+    del _installer
+`;
+}
+
+// The code to run after the program: what waits is sent, and the buffer is given back.
+export const SCRIPT_FIN = `try:
+    ${NOM_MARQUE}(0)
+except NameError:
+    pass
+`;

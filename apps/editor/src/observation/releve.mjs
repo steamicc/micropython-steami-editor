@@ -1,0 +1,72 @@
+// Turns the messages of the observer of the board (carte.mjs) back into captures, for
+// controler() and decoderI2c(). A capture that is not whole is never taken for a good one.
+
+// The defects the board tells by number.
+const DEFAUTS = [null, 'dma', 'reglage'];
+
+// The runs of a chunk: 2 bytes each, little endian, SDA, SCL, then 14 bits of duration.
+// false when the chunk cannot be one.
+function ajouterMorceau(capture, d) {
+  let octets;
+  try {
+    octets = atob(d);
+  } catch {
+    return false;
+  }
+  if (octets.length % 2) return false;
+  for (let i = 0; i < octets.length; i += 2) {
+    const mot = octets.charCodeAt(i) | (octets.charCodeAt(i + 1) << 8);
+    const niveau = mot >> 14;
+    const duree = mot & 0x3fff;
+    if (!duree) return false;
+    capture.points += duree;
+    capture.recues += 1;
+    // The board cuts a long run in several.
+    const derniere = capture.suites.at(-1);
+    if (derniere?.[0] === niveau) derniere[1] += duree;
+    else capture.suites.push([niveau, duree]);
+  }
+  return true;
+}
+
+// surCapture({ ligne, passage, capture }), surFin({ passages }), surEtat('pret' | 'memoire').
+export function creerReleve({ surCapture, surFin, surEtat }) {
+  // The capture whose chunks are coming.
+  let courante = null;
+
+  function recevoir(message) {
+    const { type } = message;
+    if (type === 'pret' || type === 'memoire') surEtat(type);
+    else if (type === 'capture') {
+      const { ligne, passage, f, n, us } = message;
+      const lisible = [ligne, passage, f, n, us].every(Number.isInteger) && f > 0;
+      courante = lisible
+        ? { entete: message, suites: [], points: 0, recues: 0, fausse: false }
+        : null;
+    } else if (type === 'suites' && courante) {
+      if (!ajouterMorceau(courante, message.d)) courante.fausse = true;
+    } else if (type === 'capture_fin' && courante) {
+      const { entete, suites, points, recues, fausse } = courante;
+      courante = null;
+      const entiere = !fausse && recues === message.k && points === entete.n;
+      surCapture({
+        ligne: entete.ligne,
+        passage: entete.passage,
+        capture: {
+          frequence: entete.f,
+          points: entete.n,
+          duree: entete.us,
+          pleine: Boolean(entete.pleine),
+          suites,
+          defaut:
+            entiere && DEFAUTS[entete.defaut] !== undefined ? DEFAUTS[entete.defaut] : 'reglage',
+        },
+      });
+    } else if (type === 'fin') {
+      courante = null;
+      surFin({ passages: message.passages });
+    }
+  }
+
+  return { recevoir };
+}
