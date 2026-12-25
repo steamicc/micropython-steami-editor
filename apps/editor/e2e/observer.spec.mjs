@@ -148,6 +148,8 @@ test('a click marks the line and shows what the board measured', async ({ page }
   await curseur(page, 4);
   await observer(page, 4).click();
   await expect(page.locator('.cm-ligne-observee-numero')).toHaveText('4');
+  // Its program has left: Essayer before that gives the observation up.
+  await expect.poll(async () => (await codeRecu(page)).length).toBe(2);
   await bouton(page, TEXTES.essayer).click();
   await expect(marque(page)).toHaveCount(0);
   await onglet(page, TEXTES.ongletAnalyseur).click();
