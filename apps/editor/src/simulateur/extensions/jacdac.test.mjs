@@ -289,11 +289,123 @@ test('changer(): nothing is sent for the value that is there already', async () 
     s.surEcriture('angle', (v) => { s.changer('angle', v); dire('ecrit'); });
     s.changer('angle', 0); s.changer('angle', 7); s.changer('angle', 7); s.changer('angle', 8);`).pret();
   const changes = () => b.recus.filter((m) => m.action === 'changer').length;
-  assert.equal(changes(), 2);
+  assert.equal(changes(), 1);
   assert.equal(b.registre(ANGLE), '00000800');
   b.ecrire(ANGLE, [0, 0, 9, 0]);
   await b.dit(['ecrit']);
-  assert.equal(changes(), 2);
+  assert.equal(changes(), 1);
+});
+
+// The Jacdac messages of the page, after those of brancher(): the changes of one, or its action.
+const demandesDe = (b) =>
+  b.recus
+    .filter((m) => m.type === 'jacdac' || m.type === 'ajouter')
+    .map(({ action = 'ajouter', changements }) =>
+      changements
+        ? changements.map((c) => `${c.service}.${c.numero}=${[...c.octets].join('')}`).join(' ')
+        : action,
+    );
+
+test('the changes of a turn leave in one message, before any other one', async () => {
+  const b = await banc(`const module = jacdac.brancher({
+      services: Array(2).fill({ service: 'power', valeurs: { current_draw: 0 } }) });
+    const [s, t] = module.services;
+    const compter = (...n) => { s.changer('current_draw', n[0]); t.changer('current_draw', n[1]); };
+    agir = () => {
+      compter(1, 2);
+      s.changer('current_draw', 3);
+      const lu = s.lire('current_draw');
+      s.envoyer('power_status_changed', 1);
+      compter(4, 5);
+      module.debrancher();
+      compter(6, 7);
+      module.rebrancher();
+      compter(8, 9);
+      jacdac.brancher({ services: ['servo'] });
+      compter(10, 11);
+      dire(lu);
+      compter(12, 13);
+      setTimeout(() => compter(14, 15));
+    };`).pret();
+  b.recus.length = 0;
+  b.appareil.agir('b', null);
+  const derniers = '0.257=140 1.257=150';
+  await attendre(
+    () => demandesDe(b).at(-1) === derniers,
+    () => `${JSON.stringify(demandesDe(b))} ${b.appareil.arret?.detail}`,
+  );
+  assert.deepEqual(demandesDe(b), [
+    // The last value of each one, in the order of these.
+    ...['1.257=20 0.257=30', 'evenement', '0.257=40 1.257=50', 'alimenter'],
+    ...['0.257=60 1.257=70', 'alimenter', '0.257=80 1.257=90', 'brancher'],
+    ...['0.257=100 1.257=110', 'ajouter', '0.257=120 1.257=130', derniers],
+  ]);
+  assert.deepEqual(b.dits(), [[3]]);
+  assert.equal(b.registre(0x101, 1), '0f00');
+  // Each change says the line of its own call.
+  const [{ changements, ligne }] = b.recus.filter((m) => m.action === 'changer');
+  assert.deepEqual([ligne, ...changements.map((c) => c.ligne)], [7, 7, 10]);
+});
+
+test('a register changed before a control that is refused: it is changed all the same', async () => {
+  const b = banc(`const { services: [s] } = jacdac.brancher({ services: ['servo'] });
+    s.changer('angle', 7);
+    panneau.changer('b', { nom: 5 });
+    s.changer('angle', 8);`);
+  await attendre(() => b.appareil.arret);
+  const { cause, detail, ligne } = b.appareil.arret;
+  assert.deepEqual([cause, ligne], ['refus', LIGNE + 2]);
+  assert.match(detail, /un texte est attendu/);
+  assert.equal(b.registre(ANGLE), '00000800');
+});
+
+test('a control changed before the register, then refused: the register is changed all the same', async () => {
+  // Refused at the end of the turn, then before it, by a change that cannot be put with it.
+  for (const suite of ['', "panneau.changer('p', { min: 1 });"]) {
+    const b = banc(`panneau.decrire([{ type: 'nombre', id: 'p', nom: 'P', min: 0, max: 9 }]);
+      const { services: [s] } = jacdac.brancher({ services: ['servo'] });
+      panneau.changer('p', { valeur: 1 });
+      s.changer('angle', 7);
+      panneau.changer('p', { nom: 5 });
+      ${suite}`);
+    await attendre(() => b.appareil.arret);
+    const { cause, ligne } = b.appareil.arret;
+    assert.deepEqual([cause, ligne], ['refus', LIGNE + 4], suite);
+    assert.equal(b.registre(ANGLE), '00000700', suite);
+  }
+});
+
+test('several registers changed again in a turn: the program is still heard after it', async () => {
+  const b =
+    await banc(`const { services: [s, t] } = jacdac.brancher({ services: ['servo', 'servo'] });
+    s.surEcriture('angle', (v) => dire(v, s.lire('angle'), t.lire('angle')));
+    s.changer('angle', 1); t.changer('angle', 2); s.changer('angle', 3);`).pret();
+  assert.deepEqual([b.registre(ANGLE), b.registre(ANGLE, 1)], ['00000300', '00000200']);
+  b.ecrire(ANGLE, [0, 0, 9, 0], { service: 1 });
+  b.ecrire(ANGLE, [0, 0, 8, 0]);
+  await b.dit([8, 8, 9]);
+});
+
+test('more changes than a message holds, or than a turn puts together: sent in several', async () => {
+  const b = await banc(`const module = jacdac.brancher({ services: Array(5).fill({ classe: 5,
+      registres: Object.fromEntries(Array.from({ length: 40 }, (_, numero) =>
+        ['r' + numero, { numero, format: 'u8' }])) }) });
+    for (const s of module.services) for (let i = 0; i < 40; i++) s.changer('r' + i, 1 + i);
+    setTimeout(() => { for (let i = 0; i <= 66; i++) module.services[0].changer('r0', 100 + i); });`).pret();
+  const tailles = () =>
+    b.recus.filter((m) => m.action === 'changer').map((m) => m.changements.length);
+  await attendre(() => b.registre(0) === 'a6');
+  assert.deepEqual(tailles(), [128, 72, 1, 1, 1]);
+  assert.equal(b.registre(39, 4), '28');
+  assert.equal(b.appareil.arret, null);
+});
+
+test('an endless loop of changes: stopped at once, at its line', async () => {
+  const { cause, detail, ligne } =
+    await arret(`const { services: [s] } = jacdac.brancher({ services: ['servo'] });
+    for (let i = 0; ; i = (i + 1) % 90) s.changer('angle', i);`);
+  assert.deepEqual([cause, ligne], ['refus', LIGNE + 1]);
+  assert.match(detail, /trop de messages/);
 });
 
 test('after a crossing, the extension ends with what the program will read', async () => {
@@ -451,6 +563,46 @@ test('eight services, two registers for each control: the extension goes on', as
   assert.ok(parSeconde <= 40, `${parSeconde} messages a second`);
   tous(100, 1);
   await attendre(() => valeursDe(b).join() === '100,101,102,103,104,105,106,107');
+});
+
+test('a minute of a program that writes every 10 ms, copied by eight services: it goes on', async (t) => {
+  const horloge = { t: 0 };
+  // The page counts the messages with it; the worker has its own.
+  t.mock.method(performance, 'now', () => horloge.t);
+  const LU = 0x101;
+  const b = await banc(
+    `const { services } = jacdac.brancher({
+      services: Array(8).fill({ service: 'servo', valeurs: { actual_angle: 0 } }) });
+    panneau.decrire(services.map((_, i) => ({ type: 'valeur', id: 'bras' + i, nom: 'Bras' })));
+    services.forEach((s, i) => s.surEcriture('angle', (v) => {
+      s.changer('actual_angle', v);
+      panneau.changer('bras' + i, { valeur: v });
+    }));`,
+    { horloge },
+  ).pret();
+  const avant = b.recus.length;
+  let groupes = b.groupes().length;
+  for (; horloge.t < 60_000 && !b.appareil.arret; horloge.t += 10) {
+    const angle = 1 + ((horloge.t / 10) % 90);
+    for (let service = 0; service < 8; service++) {
+      b.ecrire(ANGLE, [0, 0, angle, 0], { service });
+    }
+    if (b.groupes().length === groupes) continue;
+    // The extension answers within these 10 ms.
+    groupes = b.groupes().length;
+    const { octets, service } = b.groupes().at(-1).faits.at(-1);
+    const voulu = Buffer.from(octets).toString('hex');
+    for (let i = 0; i < 1e5 && b.registre(LU, service) !== voulu && !b.appareil.arret; i++) {
+      await new Promise(setImmediate);
+    }
+  }
+  assert.equal(b.appareil.arret, null, `stopped after ${horloge.t} ms`);
+  assert.ok(groupes > 1000, `${groupes} groups`);
+  const parSeconde = (b.recus.length - avant) / 60;
+  assert.ok(parSeconde <= 50, `${parSeconde} messages a second`);
+  horloge.t += 100;
+  b.ecrire(ANGLE, [0, 0, 100, 0], { service: 7 });
+  await attendre(() => valeursDe(b)[7] === '100' && b.registre(LU, 7) === '00006400');
 });
 
 test('300 commands a second, shown one by one: all heard, and the extension goes on', async () => {
@@ -824,10 +976,19 @@ test('hostile: each field of what the page receives is read again', () => {
   ]) {
     refuse({ ...plein, ...champs }, motif);
   }
-  const changer = {
-    ...{ action: 'changer', module: 1, service: 0, numero: 2, octets: new Uint8Array(4), rang: 1 },
+  const change = {
+    ...{ module: 1, service: 0, numero: 2, octets: new Uint8Array(4), rang: 1, ligne: 4 },
   };
-  assert.equal(lireMessage({ type: 'jacdac', ...changer }, branchement()).rang, 1);
+  const changer = (changements) => ({ action: 'changer', changements });
+  assert.deepEqual(
+    lireMessage({ type: 'jacdac', ...changer([{ ...change, autre: 1 }]) }, branchement()),
+    { type: 'jacdac', n: null, ...changer([change]) },
+  );
+  refuse({ ...change, action: 'changer' }, /une liste/);
+  refuse(changer({ length: 1 }), /une liste/);
+  refuse(changer(Array(129).fill(change)), /129 éléments, 128 au plus/);
+  refuse(changer([,]), /un objet/); // eslint-disable-line no-sparse-arrays
+  refuse(changer([null]), /un objet/);
   for (const [champs, motif] of [
     [{ module: '1' }, /module/],
     [{ service: -1 }, /service/],
@@ -837,7 +998,12 @@ test('hostile: each field of what the page receives is read again', () => {
     [{ octets: new Uint16Array(2) }, /un Uint8Array/],
     [{ rang: NaN }, /rang/],
   ]) {
-    refuse({ ...changer, ...champs }, motif);
+    const mauvais = { ...change, ...champs, ligne: 7 };
+    assert.throws(
+      () => lireMessage({ type: 'jacdac', ...changer([change, mauvais]) }, branchement()),
+      (e) => e instanceof Refus && motif.test(e.message) && e.ligne === 7,
+      `${JSON.stringify(champs)} ${motif}`,
+    );
   }
   const evenement = {
     ...{ action: 'evenement', module: 1, service: 0, code: 1, octets: new Uint8Array(0) },
@@ -857,12 +1023,15 @@ const vole = (corps) => `const envoyer = MessagePort.prototype.postMessage;
 
 test('hostile: what does not go with its modules stops it, not the page', async () => {
   const octets = 'octets: new Uint8Array(1)';
+  const changer = (champs) => `dire({ action: 'changer', ligne: 1, changements: [
+    { module: 1, service: 0, numero: 2, ${octets}, rang: 1, ligne: 2 },
+    { module: 1, service: 0, numero: 2, ${octets}, rang: 2, ligne: 3, ${champs} }] });`;
   const service = `{ classe: 5, registres: [[1, new Uint8Array(1), true]] }`;
   const module = `nom: 'A', produit: null, services: [${service}]`;
-  for (const [corps, motif] of [
-    [`dire({ action: 'changer', module: 2, service: 0, numero: 2, ${octets}, rang: 1 });`, /inatt/],
-    [`dire({ action: 'changer', module: 1, service: 1, numero: 2, ${octets}, rang: 1 });`, /inatt/],
-    [`dire({ action: 'changer', module: 1, service: 0, numero: 9, ${octets}, rang: 1 });`, /inatt/],
+  for (const [corps, motif, ligne = null] of [
+    [changer('module: 2'), /inatt/, 3],
+    [changer('service: 1'), /inatt/, 3],
+    [changer('numero: 9'), /inatt/, 3],
     [`dire({ action: 'evenement', module: 1, service: 5, code: 2, ${octets} });`, /inatt/],
     [`dire({ action: 'alimenter', module: 5, oui: true });`, /inatt/],
     [`dire({ action: 'brancher', module: 1, appareils: 1, ${module} });`, /inatt/],
@@ -871,6 +1040,7 @@ test('hostile: what does not go with its modules stops it, not the page', async 
     const b = banc('', { code: vole(corps) });
     await attendre(() => b.appareil.arret);
     assert.equal(b.appareil.arret.cause, 'refus', corps);
+    assert.equal(b.appareil.arret.ligne, ligne, corps);
     assert.match(b.appareil.arret.detail, motif, corps);
     assert.equal(b.externes.liste.length, 1);
   }

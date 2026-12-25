@@ -293,7 +293,10 @@ test('an extension of interface 1 has the radio, without asking for it', async (
 
 test('an extension of interface 2 must say its branchements', async () => {
   const { cause, detail } = await arret(enVersion2(''));
-  assert.deepEqual([cause, detail], ['refus', "branchements manque : ['radio']"]);
+  assert.deepEqual(
+    [cause, detail],
+    ['refus', "branchements manque : ['jacdac'], ['radio'] ou les deux"],
+  );
   assert.match((await arret(enVersion2("branchements: 'radio',"))).detail, /une liste/);
   for (const [champs, parties] of [
     ["branchements: ['radio', 'radio'],", 'panneau,programme,radio'],

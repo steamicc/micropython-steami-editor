@@ -10,10 +10,11 @@
 // The radio, and what else ties a device to the board, comes from a connection that the extension
 // asks for (branchements): each one has its part here, self.steamiBranchements[name], in a file of
 // its own (harnais.radio.js, harnais.jacdac.js) put after this one. It is a function of { demander,
-// dire, depart, outils, nom } that gives { api, recevoir }:
+// dire, grouper, depart, outils, nom } that gives { api, recevoir }:
 // - demander(action, champs): asks its part of the page (branchements/); the promise of the answer,
 //   with the number n of the request;
 // - dire(champs): tells it, without an answer; a failure stops the extension;
+// - grouper(action, options): the changes of a turn that it tells in one message (creerGroupe());
 // - depart: what the page gives it at the start;
 // - outils: fonction(fn, name), that refuses what is no function;
 // - nom: that of the extension;
@@ -22,8 +23,8 @@
   // Of the interface: those that it runs (read by scripts/extensions.mjs too).
   const VERSIONS = [1, 2];
 
-  // Of a control that changes again in the same turn, all controls together: beyond, each change is
-  // sent, and an endless loop is still a flood.
+  // Of what changes again in the same turn, all controls together, and all registers: beyond, each
+  // change is sent, and an endless loop is still a flood.
   const REMPLACEMENTS_MAX = 64;
   // What the page brings the value of a control back to: put with another change, it would not see
   // the value of before.
@@ -60,45 +61,76 @@
     // ligne: where the extension calls, for a message that the page refuses.
     const dire = (type, champs = {}) => {
       const ligne = ligneDans(new Error().stack);
-      envoyerChangements();
+      enAttente.forEach((groupe) => groupe.partir());
       if (!fini) port.postMessage({ type, ligne, ...champs });
     };
-    // panneau.changer(): from the interface 2, those of one turn leave in one message at its end, or
-    // before any other one. A control that changes again puts its fields with those of before.
-    let parTour = false;
-    const changements = new Map(); // id of a control -> { id, champs, ligne }
-    let remplacements = 0;
-    let finPrevue = false;
-    function envoyerChangements() {
-      if (changements.size === 0) return;
-      const liste = [...changements.values()];
-      changements.clear();
-      if (!fini) port.postMessage({ type: 'changer', ligne: liste[0].ligne, changements: liste });
-    }
-    function grouper(id, champs, ligne) {
-      if (!finPrevue) {
-        finPrevue = true;
-        queueMicrotask(() => {
-          finPrevue = false;
+    // Changes of the same thing, of which the last one is enough: those of one turn leave in one
+    // message at its end, or before any other one, { type, ...champs, changements: [{ ..., ligne }] }.
+    // max: how many a message holds. dernierALaFin: one that comes again goes after the others,
+    // instead of keeping its place.
+    const groupes = [];
+    const enAttente = new Set(); // those that have changes, the first one to have some first
+    function creerGroupe(type, { champs = {}, max = Infinity, dernierALaFin = false } = {}) {
+      const changements = new Map(); // key -> change
+      let remplacements = 0;
+      const groupe = {
+        partir() {
+          // The page may refuse a control, and then hears nothing more: the others leave before.
+          if (groupe === duPanneau) {
+            enAttente.forEach((autre) => autre !== groupe && autre.partir());
+          }
+          const liste = [...changements.values()];
+          changements.clear();
+          enAttente.delete(groupe);
+          if (fini) return;
+          port.postMessage({ type, ligne: liste[0].ligne, ...champs, changements: liste });
+        },
+        finirTour() {
           remplacements = 0;
-          envoyerChangements();
-        });
-      }
-      const avant = changements.get(id)?.champs;
+        },
+        // joindre(avant): this change put with the one that waits under this key, or null, when that
+        // one must leave before.
+        ajouter(cle, change, joindre = () => change) {
+          prevoirFin();
+          const ligne = ligneDans(new Error().stack);
+          let suite = change;
+          if (changements.has(cle)) {
+            const jointe = remplacements < REMPLACEMENTS_MAX ? joindre(changements.get(cle)) : null;
+            if (jointe) {
+              remplacements += 1;
+              suite = jointe;
+              if (dernierALaFin) changements.delete(cle);
+            } else groupe.partir();
+          } else if (changements.size >= max) groupe.partir();
+          changements.set(cle, { ...suite, ligne });
+          enAttente.add(groupe);
+        },
+      };
+      groupes.push(groupe);
+      return groupe;
+    }
+    let finPrevue = false;
+    function prevoirFin() {
+      if (finPrevue) return;
+      finPrevue = true;
+      queueMicrotask(() => {
+        finPrevue = false;
+        enAttente.forEach((groupe) => groupe.partir());
+        groupes.forEach((groupe) => groupe.finirTour());
+      });
+    }
+    // panneau.changer(), from the interface 2. A control that changes again puts its fields with
+    // those of before.
+    let parTour = false;
+    const duPanneau = creerGroupe('changer');
+    function grouper(id, valeur) {
       // A copy: the extension may write in its object before the message leaves.
-      let suite = structuredClone(champs);
-      if (changements.has(id)) {
-        if (
-          remplacements < REMPLACEMENTS_MAX &&
-          estObjet(avant) &&
-          estObjet(suite) &&
-          !BORNES.some((nom) => nom in suite)
-        ) {
-          remplacements += 1;
-          suite = { ...avant, ...suite };
-        } else envoyerChangements();
-      }
-      changements.set(id, { id, champs: suite, ligne });
+      const champs = structuredClone(valeur);
+      duPanneau.ajouter(id, { id, champs }, ({ champs: avant }) =>
+        estObjet(avant) && estObjet(champs) && !BORNES.some((nom) => nom in champs)
+          ? { id, champs: { ...avant, ...champs } }
+          : null,
+      );
     }
     function echouer(e) {
       if (fini || finies.has(e)) return;
@@ -182,9 +214,11 @@
           connu(id);
           if (champs?.valeur !== undefined) valeurs.set(id, champs.valeur);
           if (listes.has(id)) choisir(id, champs?.liste ?? listes.get(id));
-          const ligne = ligneDans(new Error().stack);
-          if (parTour) grouper(id, champs, ligne);
-          else dire('changer', { changements: [{ id, champs, ligne }] });
+          if (parTour) grouper(id, champs);
+          else {
+            const ligne = ligneDans(new Error().stack);
+            dire('changer', { changements: [{ id, champs, ligne }] });
+          }
         },
         lire(id) {
           connu(id);
@@ -212,6 +246,7 @@
           // Bound: they add nothing to the stacks.
           demander: demander.bind(null, nom),
           dire: dire.bind(null, nom),
+          grouper: (action, options) => creerGroupe(nom, { ...options, champs: { action } }),
           depart,
           outils: { fonction },
           nom: nomExtension,

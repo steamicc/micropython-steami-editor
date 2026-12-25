@@ -236,7 +236,7 @@ export const TEXTES_SIMULATEUR = {
     messageInattendu: 'message inattendu',
     interfaceInconnue: (version, possibles) =>
       `interface ${version} : ${possibles.join(' ou ')} attendu`,
-    branchementsManquent: "branchements manque : ['radio']",
+    branchementsManquent: "branchements manque : ['jacdac'], ['radio'] ou les deux",
     branchementInconnu: (nom, possibles) =>
       `branchement inconnu, « ${nom} » : ${possibles.join(', ')} ${possibles.length > 1 ? 'sont possibles' : 'est possible'}`,
     tropDeSuivis: (max) => `programme.suivreAppel : ${max} fonctions au plus`,

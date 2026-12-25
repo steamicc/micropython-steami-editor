@@ -92,7 +92,6 @@ export const creerBranchementRadio = ({
   horloge,
   ouvrirPair = creerPair,
 }) => ({
-  nom: 'radio',
   verifier(m) {
     if (!connu(DEMANDES, m.action)) throw new Refus('message inconnu');
     return { action: m.action, ...DEMANDES[m.action](m) };

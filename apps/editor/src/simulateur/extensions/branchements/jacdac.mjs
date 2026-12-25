@@ -15,10 +15,12 @@ import { LIMITES } from '../../modulesExternes.mjs';
 import {
   NOM_MAX,
   Refus,
+  aSaLigne,
   absent,
   connu,
   donnees,
   libelle,
+  ligneDe,
   liste,
   montrer,
   objet,
@@ -27,6 +29,8 @@ import {
 const T = TEXTES.simulateurExtensions;
 const GROUPE_MS = 50;
 const UINT32_MAX = 0xffffffff;
+// The registers that a message of the extension changes: the harness sends several ones beyond.
+const CHANGEMENTS_MAX = LIMITES.appareils * LIMITES.services;
 
 const chargerServices = async () => (await import('../servicesJacdac.json')).default.services;
 
@@ -75,11 +79,18 @@ const DEMANDES = {
       services: Array.from(services, serviceDe),
     };
   },
+  // Those of a turn of the extension, each with its line.
   changer: (m) => ({
-    ...place(m, 'changer'),
-    numero: entre(m.numero, 'changer, numéro', 0, LIMITES.numero),
-    octets: octetsDe(m.octets, 'changer'),
-    rang: entre(m.rang, 'changer, rang', 1, Number.MAX_SAFE_INTEGER),
+    // from(): a hole in the list is read too.
+    changements: Array.from(liste(m.changements, 'changer', CHANGEMENTS_MAX), (c) =>
+      aSaLigne(ligneDe(c), () => ({
+        ...place(objet(c, 'changer'), 'changer'),
+        numero: entre(c.numero, 'changer, numéro', 0, LIMITES.numero),
+        octets: octetsDe(c.octets, 'changer'),
+        rang: entre(c.rang, 'changer, rang', 1, Number.MAX_SAFE_INTEGER),
+        ligne: ligneDe(c),
+      })),
+    ),
   }),
   evenement: (m) => ({
     ...place(m, 'envoyer'),
@@ -232,10 +243,14 @@ export function creerBranchementJacdac({
           suivre(m).surBranchement(false);
         }
       },
-      changer({ rang, ...demande }) {
-        const m = cible(demande);
-        m.rang = rang;
-        externes.changer(m.cle, demande.service, demande.numero, demande.octets);
+      changer({ changements }) {
+        for (const { octets, rang, ligne, ...demande } of changements) {
+          aSaLigne(ligne, () => {
+            const m = cible(demande);
+            m.rang = rang;
+            externes.changer(m.cle, demande.service, demande.numero, octets);
+          });
+        }
       },
       evenement: ({ code, ...demande }) =>
         externes.evenement(cible(demande).cle, demande.service, code, demande.octets),
@@ -269,7 +284,7 @@ export function creerBranchementJacdac({
       get depart() {
         return lireTable().then((services) => ({
           services,
-          limites: { ...LIMITES, nom: NOM_MAX },
+          limites: { ...LIMITES, nom: NOM_MAX, changements: CHANGEMENTS_MAX },
         }));
       },
       recevoir({ action, ...demande }) {
@@ -288,7 +303,6 @@ export function creerBranchementJacdac({
   }
 
   return {
-    nom: 'jacdac',
     verifier(m) {
       if (!connu(DEMANDES, m.action)) throw new Refus('message inconnu');
       return { action: m.action, ...DEMANDES[m.action](m) };

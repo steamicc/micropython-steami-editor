@@ -393,8 +393,13 @@
   }
 
   self.steamiBranchements ??= {};
-  self.steamiBranchements.jacdac = ({ dire, depart, outils: { fonction }, nom: nomExtension }) => {
+  self.steamiBranchements.jacdac = (outilsDuHarnais) => {
+    const { dire, grouper, depart, nom: nomExtension } = outilsDuHarnais;
+    const { fonction } = outilsDuHarnais.outils;
     const { limites } = depart;
+    // In the order of their last changes: that of rang, and what the program reads last is what the
+    // extension has said last.
+    const changements = grouper('changer', { max: limites.changements, dernierALaFin: true });
     const descriptions = creerDescriptions(depart);
     const modules = []; // in the order of brancher(): the page knows them by their number, from 1
     let appareilsPris = 0;
@@ -422,7 +427,10 @@
           if (octets.join() === registre.octets.join()) return;
           rang += 1;
           Object.assign(registre, { octets, rang });
-          dire({ action: 'changer', module, service, numero: registre.numero, octets, rang });
+          const { numero } = registre;
+          changements.ajouter(`${module} ${service} ${numero}`, {
+            ...{ module, service, numero, octets, rang },
+          });
         },
         lire(nom) {
           const { format, octets } = registreDe(nom);
