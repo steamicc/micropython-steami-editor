@@ -172,6 +172,8 @@ export function creerJournalI2c({ envoyer, horloge, taille = ECHANGES_GARDES, pe
       else relancer();
     },
     relancer,
+    // All that is finished leaves now, whatever the period.
+    expedier,
     // The program is about to wait: sends what is due. Gives in how many ms the rest will be,
     // Infinity without any: the wait must not go past it, for relancer() to send it then.
     avantAttente() {

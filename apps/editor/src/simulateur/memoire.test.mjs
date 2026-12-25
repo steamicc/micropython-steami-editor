@@ -520,3 +520,34 @@ test('the batches of the page wake the engine, which forgets none when its progr
   page.deposerModules([]);
   assert.deepEqual(moteur.lotsModules(), [[]]);
 });
+
+test('step by step: the engine gets the orders of the page, and a stop before them', () => {
+  const page = creerMemoire();
+  const moteur = coteMoteur(page.tampon);
+  page.ordonner('etape');
+  assert.equal(moteur.attendreOrdre(), 'etape');
+  page.ordonner('continuer');
+  assert.equal(moteur.attendreOrdre(), 'continuer');
+  // A stop passes first, and is taken.
+  page.ordonner('etape');
+  page.interrompre();
+  assert.equal(moteur.attendreOrdre(), 'arret');
+  assert.equal(moteur.interrompu(), false);
+  assert.equal(moteur.attendreOrdre(), 'etape');
+});
+
+test('step by step: a pause is asked once, and going on takes it back', () => {
+  const page = creerMemoire();
+  const moteur = coteMoteur(page.tampon);
+  assert.equal(moteur.pauseDemandee(), false);
+  page.ordonner('pause');
+  assert.equal(moteur.pauseDemandee(), true);
+  assert.equal(moteur.pauseDemandee(), false);
+  page.ordonner('continuer');
+  page.ordonner('pause'); // before the engine has read « continuer »
+  assert.equal(moteur.attendreOrdre(), 'continuer');
+  assert.equal(moteur.pauseDemandee(), true);
+  page.ordonner('pause');
+  page.ordonner('etape');
+  assert.equal(moteur.pauseDemandee(), false);
+});

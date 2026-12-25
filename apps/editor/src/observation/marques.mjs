@@ -55,11 +55,13 @@ function analyser(source) {
   const viper = [];
   const assembleur = [];
   const entetes = [];
+  const variables = new Set(); // the names, in the order of their first mention
   let erreur = false;
   pythonLanguage.parser.parse(source).iterate({
     enter(n) {
       const { type, name, from, to } = n;
       if (type.isError) erreur = true;
+      if (name === 'VariableName') variables.add(source.slice(from, to));
       if (SIMPLES.has(name)) {
         const [debut, fin] = [ligneDe(from), ligneDe(to - 1)];
         instructions.push({ name, from, to, debut, fin, noeud: n.node });
@@ -80,7 +82,10 @@ function analyser(source) {
     if (name !== 'DeleteStatement') continue;
     for (const n of enfants(noeud)) for (const nom of nomsDe(n, source)) supprimes.add(nom);
   }
-  derniere = { source, instructions, liaisons, supprimes, viper, assembleur, entetes, erreur };
+  derniere = {
+    ...{ source, instructions, liaisons, supprimes, viper, assembleur, entetes },
+    ...{ variables, erreur },
+  };
   return derniere;
 }
 
@@ -268,7 +273,9 @@ const estTexte = ({ name, noeud }) =>
   !noeud.firstChild.nextSibling;
 
 // The source marked on every line, for the step by step: { source, lignes: those with a mark
-// that stops before them, in order }. null with a syntax error or nothing to mark. The caller
+// that stops before them, in order; noms: { line: the variables that its end mark is given };
+// ordre: the names of the source, in the order of their first mention; lecture: the Python that
+// writes their values }. null with a syntax error or nothing to mark. The caller
 // asks nomPris() first. A condition is marked inside its expression: the mark returns None, so
 // that `_steami_pt(3) or (n < 5)` keeps its value and stops at each turn. A constant false
 // condition is left as it is, and a range() of a for is marked in its end argument.
@@ -299,12 +306,19 @@ export function marquagePas(source) {
     ajouts.push([debut, `${espace}${NOM_MARQUE}(${ligne}) or (`], [apres, ')']);
     conditions.add(ligne);
   }
+  const noms = {};
   // « if x: v = 1 » stops once, in its condition.
   for (const [ligne, sur] of parLigne) {
+    if (!sur.some((i) => SORTIES.has(i.name))) {
+      const affectes = nomsDesInstructions(sur, analyse);
+      if (affectes.length > 0) noms[ligne] = affectes;
+    }
     ajouts.push(...marquesAutour(analyse, ligne, sur, !conditions.has(ligne)));
   }
   const lignes = [...new Set([...conditions, ...parLigne.keys()])].sort((a, b) => a - b);
-  return lignes.length > 0 ? { source: inserer(source, ajouts), lignes } : null;
+  if (lignes.length === 0) return null;
+  const ordre = [...analyse.variables];
+  return { source: inserer(source, ajouts), lignes, noms, ordre, lecture: CODE_VALEURS };
 }
 
 // The source of main.py marked for this line, for the simulator: { source, ligne: that observed,

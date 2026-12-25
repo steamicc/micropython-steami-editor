@@ -100,9 +100,12 @@ export function creerCarte({
   courrier = SANS_PAGE,
   sonMuet = () => {},
 }) {
-  const origine = horloge();
+  // Of reel(), in the time of the page: it advances by what each stop has lasted (figer()).
+  let origine = horloge();
   const tenus = memoire.demarrer();
   const reel = () => horloge() - origine;
+  let gel = null; // the time of the page of figer()
+  let reprise = -Infinity; // reel() at the last stop: what took place during it is of then
 
   // --- The Jacdac line, USART1: the modules are powered with the board ----------------
   memoire.jacdac(jacdac);
@@ -242,7 +245,7 @@ export function creerCarte({
   }
 
   function appliquer({ bouton, appuye, temps: t }) {
-    const evenement = t - origine;
+    const evenement = Math.max(t - origine, reprise);
     evenements++;
     if (bouton in BROCHES_BOUTONS) {
       brancher(BROCHES_BOUTONS[bouton], appuye ? 0 : 1, evenement);
@@ -361,6 +364,10 @@ export function creerCarte({
     if (memoire.noter(origine + debut, hz, origine + fin)) courrier.son();
     if (audible(hz) && !memoire.ecoute()) sonMuet();
   }
+  // To the page only, at the time t of reel(): the note that sounds then, or silence.
+  function redire(t, hz, fin) {
+    if (memoire.noter(origine + t, hz, origine + fin)) courrier.son();
+  }
   const consommation = creerConsommation({
     leds: () => bitsLed,
     sonne: () => sonneA(reel()),
@@ -399,6 +406,18 @@ export function creerCarte({
   return {
     reel,
     temps, // for the program only
+    // A stop of the step by step, from figer() to reprendre(): nothing of the program runs, and
+    // this time does not exist for its clock, its timers nor its notes.
+    figer() {
+      gel = horloge();
+      if (sonneA(reel())) redire(reel(), 0, Infinity);
+    },
+    reprendre() {
+      const arret = gel - origine;
+      origine += horloge() - gel;
+      reprise = arret;
+      if (sonneA(arret)) redire(arret, sons.at(-1).hz, sons.at(-1).fin);
+    },
     // Rows of the screen, from the driver: to the page, and to what the board draws.
     afficher(octets, y) {
       consommation.afficher(octets, y);

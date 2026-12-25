@@ -369,3 +369,19 @@ test('the last value always leaves when what ran is over', () => {
   journal.vider();
   assert.deepEqual(envois.at(-1), { liste: [], oublies: 0, valeur: valeur(4, '6') });
 });
+
+test('expedier(): what is finished leaves at once, an open exchange goes on', () => {
+  const lots = [];
+  const journal = creerJournalI2c({ envoyer: (lot) => lots.push(lot), horloge: () => 0 });
+  journal.ecrire('I2CINT', 0x76, [1], true, true);
+  journal.ecrire('I2CINT', 0x76, [2], true, false);
+  journal.expedier();
+  assert.equal(lots.length, 1);
+  assert.equal(lots[0].liste.length, 1);
+  journal.lire('I2CINT', 0x76, [3], true);
+  journal.vider();
+  assert.deepEqual(
+    lots[1].liste.map((e) => [e.parties.length, e.coupe]),
+    [[2, false]],
+  );
+});
