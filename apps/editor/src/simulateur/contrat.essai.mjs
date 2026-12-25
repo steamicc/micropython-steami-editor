@@ -27,6 +27,10 @@ const INTERFACE = JSON.parse(
 
 const PLUS_ANCIENNE = INTERFACE.version < Math.max(...(await lireVersionsInterface()));
 
+// A file of version 1 names no connection: there was only the radio, and nothing of Jacdac to compare.
+const BRANCHEMENTS = INTERFACE.branchements ?? ['radio'];
+const JACDAC = BRANCHEMENTS.includes('jacdac');
+
 function verifier(quoi, editeur, attendus) {
   const communs = PLUS_ANCIENNE ? editeur.filter((nom) => attendus.includes(nom)) : editeur;
   assert.deepEqual([...communs].sort(), [...attendus].sort(), quoi);
@@ -44,7 +48,7 @@ function brancherJacdac() {
 }
 
 test('the connections are those of interface.json', () => {
-  verifier('branchements', BRANCHEMENTS_CONNUS, INTERFACE.branchements);
+  verifier('branchements', BRANCHEMENTS_CONNUS, BRANCHEMENTS);
 });
 
 test('the api of the harness is that of interface.json', async () => {
@@ -52,11 +56,13 @@ test('the api of the harness is that of interface.json', async () => {
   const carte = poserCarte({ '181a': { '2a6e': DROITS.lire } }, { canal: canal() });
   const { branchements } = brancherRadio({ canal: canal(), adresseCarte: carte.adresse });
   const { jacdac } = brancherJacdac();
-  const code = `export default { ${entete('radio', 'jacdac')}, async demarrer({ ...api }) {
+  const code = `export default { ${entete('radio', ...(JACDAC ? ['jacdac'] : []))}, async demarrer({ ...api }) {
     api.panneau.decrire([{ type: 'journal', id: 'j', nom: 'J' }]);
     api.lien = await api.radio.connecter(api.radio.adresseCarte);
-    api.module = api.jacdac.brancher({ services: ['servo'] });
-    [api.service] = api.module.services;
+    if (api.jacdac) {
+      api.module = api.jacdac.brancher({ services: ['servo'] });
+      [api.service] = api.module.services;
+    }
     for (const [partie, contenu] of Object.entries(api)) {
       api.panneau.ajouter('j', { de: partie, texte: Object.keys(contenu).sort().join() });
     }
@@ -124,7 +130,8 @@ test('the values are announced as interface.json says', async () => {
 
 // The bytes that the program reads, and the value again in the extension. extensions/jacdac.test.mjs
 // plays a copy of these examples: it runs without public/extensions/.
-test('the formats of the jacdac modules are those of interface.json', async () => {
+test('the formats of the jacdac modules are those of interface.json', async (t) => {
+  if (!JACDAC) return t.skip('interface.json has no jacdac connection');
   const textes = (exemples) => exemples.map((exemple) => JSON.stringify(exemple));
   verifier('formats', textes(EXEMPLES_JACDAC), textes(INTERFACE.formats));
   const { externes, jacdac } = brancherJacdac();
