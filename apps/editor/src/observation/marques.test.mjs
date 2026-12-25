@@ -257,6 +257,7 @@ def e():
 
 g = 6
 `;
+  assert.deepEqual(nomsAffectes('@mp.viper\ndef f(p: int):\n    x = p\n', 3), []);
   const lignes = [6, 8, 12, 16, 19, 21];
   assert.deepEqual(
     lignes.map((l) => [l, nomsAffectes(source, l)]),

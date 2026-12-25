@@ -22,7 +22,8 @@
 //   booleans or None, so that nothing of the program is held in memory; they leave at the end;
 // - only an exit that follows an entry tells values: after that of a line entered again before
 //   its end (recursion), the outer exit would give its values with the passage of the inner one.
-//   Two asyncio tasks on the same line may still shift the number of the passage;
+//   Two asyncio tasks on the same line, or an inner passage left by a caught error, may still
+//   shift the number of the passage;
 // - the common case of a loop (passage 3 on, one variable, nothing to send) is done in the mark
 //   itself: a call of a function of the board takes some 20 µs on it;
 // - a brace of a value is written \u007b: a cut message is recognised by the lack of one;

@@ -106,12 +106,11 @@ function cibles(noeud) {
   return fils.slice(0, fils.findLastIndex((n) => n.name === 'AssignOp') + 1);
 }
 
-// @micropython.viper, or viper imported under its name. Not native: its variables are objects.
+// @micropython.viper, whatever the name of the module, or viper alone. Not native: its variables are objects.
 const estViper = (noeud, source) =>
   [...enfants(noeud)].some(
     (d) =>
-      d.name === 'Decorator' &&
-      /^@\s*(?:micropython\s*\.\s*)?viper\b/.test(source.slice(d.from, d.to)),
+      d.name === 'Decorator' && /^@\s*(?:\w+\s*\.\s*)?viper\b/.test(source.slice(d.from, d.to)),
   );
 
 // Whether this node puts a value in a simple name, whether the end mark reads it or not. Not an
