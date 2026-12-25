@@ -146,7 +146,8 @@ const sansParentheses = (noeud) =>
 
 // The end argument of range(...) with one to three plain arguments, or null. MicroPython compiles
 // a for over such a call to a counting loop, which takes floats and big integers that a range
-// object refuses: the mark goes in this argument, which that loop reads first.
+// object refuses: the mark goes in this argument, which that loop reads first. With a step that is
+// not a constant, the start is read before the stop: only the order of the stops changes.
 function finDeRange(noeud, source) {
   const appel = sansParentheses(noeud);
   if (appel.name !== 'CallExpression') return null;
