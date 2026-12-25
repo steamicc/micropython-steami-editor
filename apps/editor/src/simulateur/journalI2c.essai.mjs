@@ -439,3 +439,80 @@ lire()
   );
   assert.equal(dernierSansFin(lots), false);
 });
+
+// The values that the batches told, the last one last.
+const valeurs = (lots) => lots.flatMap((lot) => (lot.valeur ? [lot.valeur] : []));
+
+test('the value that the observed line put in its variable, with its passage', async () => {
+  const { fin, texte, lots } = await observerLigne('for i in range(3):\n    v = i * 2\n', 2);
+  assert.equal(fin, 'normale', texte);
+  assert.deepEqual(valeurs(lots).at(-1), { ligne: 2, passage: 3, textes: ['4'] });
+});
+
+test('a line that fails gives no value, and the error of the program is that of before', async () => {
+  const source = 'v = 1 / 0\n';
+  const sans = await observer(source);
+  const avec = await observerLigne(source, 1);
+  assert.equal(avec.fin, 'erreur');
+  assert.equal(avec.texte, sans.texte);
+  assert.deepEqual(valeurs(avec.lots), []);
+});
+
+test('a local variable is read', async () => {
+  const { fin, texte, lots } = await observerLigne('def f():\n    x = 1\n    return x\nf()\n', 2);
+  assert.equal(fin, 'normale', texte);
+  assert.deepEqual(valeurs(lots).at(-1).textes, ['1']);
+});
+
+test('a line without any variable: no value', async () => {
+  const principal = "print('a')\n";
+  assert.deepEqual(marquage(principal, 1).noms, []);
+  const { fin, texte, lots } = await observerLigne(principal, 1);
+  assert.equal(fin, 'normale', texte);
+  assert.deepEqual(valeurs(lots), []);
+});
+
+test('None is a value, several names keep their order', async () => {
+  const seul = await observerLigne('v = None\n', 1);
+  assert.deepEqual(valeurs(seul.lots).at(-1).textes, ['None']);
+  const plusieurs = await observerLigne("a, b, c, d = None, 'x', 2.5, False\n", 1);
+  assert.deepEqual(valeurs(plusieurs.lots).at(-1).textes, ['None', "'x'", '2.5', 'False']);
+});
+
+test('the observation runs no code of the value and adds no name to the program', async () => {
+  const { fin, texte, lots } = await observerLigne(
+    `class Robot:
+    def __repr__(self):
+        print('called')
+        return 'x'
+r = Robot()
+print([n for n in ('_texte', '_un') if n in globals()])
+`,
+    5,
+  );
+  assert.equal(fin, 'normale', texte);
+  assert.equal(texte.trim(), '[]');
+  assert.deepEqual(valeurs(lots).at(-1).textes, ['<Robot>']);
+});
+
+test('the marks raise nothing with the memory locked, even with four values', async () => {
+  const { fin, texte, lots } = await observerLigne(
+    `import micropython
+def f():
+    micropython.heap_lock()
+    try:
+        a = b = c = d = 'abc'
+        r = 'passed'
+    except MemoryError:
+        r = 'raised'
+    micropython.heap_unlock()
+    print(r)
+f()
+`,
+    5,
+  );
+  assert.equal(fin, 'normale', texte);
+  assert.equal(texte.trim(), 'passed');
+  // Nothing to write them with.
+  assert.deepEqual(valeurs(lots), []);
+});

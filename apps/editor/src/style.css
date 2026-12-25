@@ -3924,6 +3924,24 @@ h2.section-titre {
   margin-left: auto;
 }
 
+/* What the observed line put in its variables (analyseur/Valeurs.jsx). */
+.valeurs {
+  flex: none;
+  padding: 4px 12px;
+  border-bottom: 1px solid var(--bordure);
+  font-size: 13px;
+}
+
+.valeurs p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.valeurs code {
+  font-family: var(--police-code);
+  white-space: pre-wrap;
+}
+
 .echanges-probleme {
   flex: none;
   margin: 0;

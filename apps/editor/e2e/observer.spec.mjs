@@ -423,6 +423,50 @@ lire()
   await expect(vue(page).getByText(T.videLigne(8), { exact: true })).toBeHidden();
 });
 
+const valeurs = (page) => vue(page).locator('.valeurs');
+
+test('in the simulator: what the observed line put in its variable', async ({ page }) => {
+  await ouvrir(page, { cible: 'simulateur', programme: 'for i in range(3):\n    v = i * 2\n' });
+  await curseur(page, 2);
+  await observer(page, 2).click();
+  await onglet(page, TEXTES.ongletAnalyseur).click();
+  await expect(valeurs(page)).toHaveText(`${T.valeurApres(2, 3)} v = 4`, { timeout: 30_000 });
+  // Not announced: it may change four times a second.
+  await expect(vue(page).getByRole('status').locator('.valeurs')).toHaveCount(0);
+  await bouton(page, TEXTES.essayer).click();
+  await onglet(page, TEXTES.ongletAnalyseur).click();
+  await expect(valeurs(page)).toHaveCount(0);
+});
+
+test('in the simulator: an observed line that sets no variable says so', async ({ page }) => {
+  await ouvrir(page, { cible: 'simulateur', programme: "print('a')\n" });
+  await curseur(page, 1);
+  await observer(page, 1).click();
+  await onglet(page, TEXTES.ongletAnalyseur).click();
+  await expect(valeurs(page)).toHaveText(T.sansVariable(1));
+});
+
+test('in the simulator: long values are shown as text, and hold in a narrow screen', async ({
+  page,
+}) => {
+  const programme = "a = b = c = d = '<b>' + 'x' * 60\n";
+  await ouvrir(page, { cible: 'simulateur', programme });
+  await page.setViewportSize({ width: 390, height: 800 });
+  await curseur(page, 1);
+  await observer(page, 1).click();
+  await onglet(page, TEXTES.ongletAnalyseur).click();
+  const texte = `'<b>${'x'.repeat(37)}…`;
+  await expect(valeurs(page).locator('code')).toHaveText(
+    ['a', 'b', 'c', 'd'].map((nom) => `${nom} = ${texte}`),
+    { timeout: 30_000 },
+  );
+  await expect(valeurs(page).locator('b')).toHaveCount(0);
+  const deborde = await page.evaluate(
+    () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+  );
+  expect(deborde).toBe(false);
+});
+
 test('an example shown: it has to be opened before one of its lines is observed', async ({
   page,
 }) => {

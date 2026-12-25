@@ -4,6 +4,7 @@ import { OutilsOnglet } from '../disposition/PanneauBas.jsx';
 import { TEXTES_BUS as T } from '../textes/bus.fr.mjs';
 import { Echanges } from './Echanges.jsx';
 import { BarreObservation, direObservation, direSimulation } from './Observation.jsx';
+import { Valeurs } from './Valeurs.jsx';
 
 const AUCUN = Object.freeze([]);
 
@@ -14,7 +15,8 @@ const VUES = [
 
 // The Analyseur logique tab, two views: the I2C exchanges of the program, and the free settings
 // (libre: the analyser of the pins). vue ('echanges' or 'libre') is kept by the caller, which
-// outlives the tab. echanges: { liste, oublies, observe?, sansFin? } of the simulator; marche:
+// outlives the tab. echanges: { liste, oublies, valeur,
+// observe?, sansFin? } of the simulator; marche:
 // its program, 'avant', 'encours' or 'fini'; observation: that of the board (observation.mjs),
 // or null; barre: the properties of BarreObservation.
 export function OngletAnalyseur(proprietes) {
@@ -23,6 +25,8 @@ export function OngletAnalyseur(proprietes) {
   const simule = cible === 'simulateur';
   const carte = !simule && direObservation(observation);
   const simulation = simule && direSimulation(echanges, marche);
+  // The line observed in the simulator, once marked.
+  const observee = simule && !echanges.observe?.refusee && echanges.observe;
   const choix = (
     <div className="choix-vue" role="group" aria-label={T.vues}>
       {VUES.map(([nom, texte]) => (
@@ -39,6 +43,14 @@ export function OngletAnalyseur(proprietes) {
       {vue === 'echanges' ? (
         <div className="observation-vue">
           <BarreObservation {...barre} />
+          {observee && (
+            <Valeurs
+              ligne={observee.ligne}
+              noms={observee.noms}
+              affichee={echanges.valeur}
+              derniere={null}
+            />
+          )}
           {simule ? (
             // One key for each target: a choice made on one selects nothing on the other.
             <Echanges

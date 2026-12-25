@@ -121,7 +121,7 @@ export async function creerMoteur({ memoire, stockage, charger, courrier }) {
   let echec = false;
   let demarre = false; // the project is written, the board made
   let perdu = false; // the engine cannot run anything more
-  let observee = null; // { ligne, sortie } of the line of main.py that is marked
+  let observee = null; // { ligne, sortie, lecture... } of the line of main.py that is marked
 
   // The memory of MicroPython, whose place changes when it grows.
   const octets = (adresse, n) => mp._module.HEAPU8.subarray(adresse, adresse + n);
@@ -212,6 +212,9 @@ export async function creerMoteur({ memoire, stockage, charger, courrier }) {
     pendant(ligne, passage) {
       if (ligne) journal.pendant({ ligne, passage }, observee.sortie);
       else journal.sortir();
+    },
+    valeur(ligne, passage, ...textes) {
+      journal.valeur({ ligne, passage, textes });
     },
     i2c_ecrire(bus, adresse, ou, n, stop) {
       const ecrits = octets(ou, n).slice();
@@ -392,8 +395,8 @@ export async function creerMoteur({ memoire, stockage, charger, courrier }) {
   return {
     // fichiers: those of a project, [{ nom, contenu }]; jacdac: the modules to plug, that
     // the page read in them (modulesJacdac.mjs); externes: its own ones, etat() of
-    // modulesExternes.mjs; observer: { ligne, sortie, suite } of the line that main.py has marks around
-    // (marquage() of observation/marques.mjs). Runs main.py to its end, then gives { fin:
+    // modulesExternes.mjs; observer: { ligne, sortie, suite, noms, lecture } of the line that main.py
+    // has marks around (marquage() of observation/marques.mjs). Runs main.py to its end, then gives { fin:
     // 'normale' | 'erreur',
     // perdu }; the error is in the output. perdu: the engine takes no line after it (it broke,
     // or the program restarted the board).
@@ -405,7 +408,9 @@ export async function creerMoteur({ memoire, stockage, charger, courrier }) {
         if (observee) {
           // The line that an uncaught error ends for good (python/_carte.py), or 0.
           const finale = observee.suite ? 0 : observee.ligne;
-          mp.runPython(`import _carte\n_carte.observer(${finale})`);
+          // A literal of JSON is one of Python.
+          const lecture = JSON.stringify(observee.lecture);
+          mp.runPython(`import _carte\n_carte.observer(${finale}, ${lecture})`);
         }
         mp.runPython('import _carte\n_carte.lancer()');
       });

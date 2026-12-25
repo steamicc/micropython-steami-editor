@@ -303,25 +303,47 @@ def ouvrir():
 
 _ligne_finale = 0
 
+# An argument that the mark was not given: None is a value.
+_ABSENT = object()
 
-def observer(ligne):
-    """main.py has marks around a line: the exchanges it makes tell its number and passage.
-    ligne: that line when nothing of the program runs after an error raised there, else 0."""
+# Of the observation: the passages of the lines, and _texte(v) of the code given to observer().
+_passages = {}
+_texte = None
+_pendant = steami_sim.pendant
+_valeur = steami_sim.valeur
+
+
+# The mark never raises in the program, even with the memory locked. Not a closure: calling one
+# allocates when what it closes over and its arguments are more than five.
+def _marque(n, a=_ABSENT, b=_ABSENT, c=_ABSENT, d=_ABSENT):
+    try:
+        if n > 0:
+            _passages[n] = _passages.get(n, 0) + 1
+            _pendant(n, _passages[n])
+            return
+        # The line is over before its values are read.
+        _pendant(0, 0)
+        if a is not _ABSENT:
+            textes = [_texte(v) for v in (a, b, c, d) if v is not _ABSENT]
+            _valeur(-n, _passages.get(-n, 0), *textes)
+    except Exception:
+        pass
+
+
+def observer(ligne, lecture):
+    """main.py has marks around a line: the exchanges it makes tell its number and passage, and
+    its end the values of the variables that it sets.
+    ligne: that line when nothing of the program runs after an error raised there, else 0.
+    lecture: the code that defines _texte(v)."""
     import builtins
 
-    global _ligne_finale
+    global _ligne_finale, _texte
     _ligne_finale = ligne
-    pendant = steami_sim.pendant
-    passages = {}
-
-    def marque(n, a=None, b=None, c=None, d=None):
-        if n > 0:
-            passages[n] = passages.get(n, 0) + 1
-            pendant(n, passages[n])
-        else:
-            pendant(0, 0)
-
-    builtins._steami_pt = marque
+    # Apart from the variables of the program.
+    outils = {}
+    exec(lecture, outils)
+    _texte = outils["_texte"]
+    builtins._steami_pt = _marque
 
 
 def lancer():

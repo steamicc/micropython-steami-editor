@@ -310,3 +310,42 @@ test('before a wait, the numbers of a long line are sent without waiting for ano
   assert.equal(envois.length, 2);
   assert.equal(envois[1].plages.length, 1);
 });
+
+const valeur = (passage, texte) => ({ ligne: 1, passage, textes: [texte] });
+
+test('two values before the end of the period: one sending, with the last one', () => {
+  const { journal, envois, horloge } = banc();
+  journal.valeur(valeur(1, '1'));
+  journal.valeur(valeur(2, '2'));
+  assert.equal(envois.length, 0);
+  horloge.t = 100;
+  journal.relancer();
+  assert.deepEqual(envois, [{ liste: [], oublies: 0, valeur: valeur(2, '2') }]);
+  // Said once.
+  horloge.t = 300;
+  journal.relancer();
+  journal.vider();
+  assert.equal(envois.length, 1);
+});
+
+test('before a wait, a value alone says when it is due', () => {
+  const { journal, envois, horloge } = banc();
+  horloge.t = 500;
+  journal.valeur(valeur(1, '1'));
+  horloge.t = 530;
+  assert.equal(journal.avantAttente(), 70);
+  // An exchange that comes meanwhile does not put it off.
+  lit(journal, 1);
+  assert.equal(journal.avantAttente(), 70);
+  horloge.t = 600;
+  journal.avantAttente();
+  assert.equal(envois.length, 1);
+  assert.equal(envois[0].liste.length, 1);
+});
+
+test('the last value always leaves when what ran is over', () => {
+  const { journal, envois } = banc();
+  journal.valeur(valeur(3, '4'));
+  journal.vider();
+  assert.deepEqual(envois, [{ liste: [], oublies: 0, valeur: valeur(3, '4') }]);
+});

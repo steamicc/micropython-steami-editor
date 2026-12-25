@@ -15,7 +15,7 @@
 //                           program or by a batch; 'commande'; 'identifier'
 //   echanges { liste, oublies }  the I2C exchanges finished since the last one, the last of them,
 //                           and how many before those are lost; plages and sansFin: of the
-//                           observed line (journalI2c.mjs)
+//                           observed line, and valeur, what it put in its variables (journalI2c.mjs)
 //   son                     there are notes of the buzzer to read (lireNotes())
 //   clavier { attend }      the program looks at the keyboard; attend: it waits for a line
 //   fin { raison, perdu }   what ran is over, raison 'normale' or 'erreur'; perdu: the engine takes
@@ -30,10 +30,11 @@ const DONNEES = {
   jacdac: ({ cle, service, genre, code, octets, duProgramme }) => ({
     ...{ cle, service, genre, code, octets, duProgramme },
   }),
-  echanges: ({ liste, oublies, plages, sansFin }) => ({
+  echanges: ({ liste, oublies, plages, sansFin, valeur }) => ({
     ...{ liste, oublies },
     ...(plages && { plages }),
     ...(sansFin !== undefined && { sansFin }),
+    ...(valeur && { valeur }),
   }),
   son: () => ({}),
   clavier: (attend) => ({ attend }),

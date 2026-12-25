@@ -28,10 +28,11 @@ export function marquerPlages(liste, avant, plages) {
   });
 }
 
-// envoyer({ liste, oublies, plages?, sansFin? }): the exchanges finished since the last
+// envoyer({ liste, oublies, plages?, sansFin?, valeur? }): the exchanges finished since the last
 // sending, the last taille of them; oublies: how many before those are lost; plages: see
 // marquerPlages(); sansFin: sent when it changes, true once an end of the observed line was
-// missed, or while a line without an end mark runs. horloge() gives milliseconds. periode:
+// missed, or while a line without an end mark runs; valeur: the last { ligne, passage, textes } of
+// the variables of that line since the last sending. horloge() gives milliseconds. periode:
 // between two sendings while the program goes on.
 export function creerJournalI2c({ envoyer, horloge, taille = ECHANGES_GARDES, periode = 100 }) {
   let finis = [];
@@ -48,6 +49,7 @@ export function creerJournalI2c({ envoyer, horloge, taille = ECHANGES_GARDES, pe
   let annoncee = false; // the line that runs has no mark at its end
   let dite = false; // the sansFin that the page has
   let plages = [];
+  let derniereValeur = null; // not sent yet
 
   function nouveau(bus) {
     const aTemps = horloge() <= terme;
@@ -68,7 +70,9 @@ export function creerJournalI2c({ envoyer, horloge, taille = ECHANGES_GARDES, pe
   // A line without an end mark is said to miss it from its entry: the program may go on for
   // ever. Taken back if an uncaught error ends it (sortir()).
   const sansFin = () => jamaisVue || annoncee;
-  const aEnvoyer = () => finis.length > 0 || plages.length > 0 || sansFin() !== dite;
+  // What waits for the period since debut, the time when the first of it came.
+  const enAttente = () => finis.length > 0 || plages.length > 0 || derniereValeur !== null;
+  const aEnvoyer = () => enAttente() || sansFin() !== dite;
 
   function expedier() {
     if (!aEnvoyer()) return;
@@ -76,6 +80,8 @@ export function creerJournalI2c({ envoyer, horloge, taille = ECHANGES_GARDES, pe
     const lot = { liste: finis.slice(trop), oublies: oublies + trop };
     if (plages.length > 0) lot.plages = plages;
     if (sansFin() !== dite) lot.sansFin = dite = sansFin();
+    if (derniereValeur) lot.valeur = derniereValeur;
+    derniereValeur = null;
     finis = [];
     oublies = 0;
     plages = [];
@@ -87,7 +93,7 @@ export function creerJournalI2c({ envoyer, horloge, taille = ECHANGES_GARDES, pe
   }
 
   function finir(echange) {
-    if (finis.length === 0) debut = horloge();
+    if (!enAttente()) debut = horloge();
     finis.push(echange);
     total++;
     // Not at each one: a program may make thousands of them before the next sending.
@@ -145,7 +151,7 @@ export function creerJournalI2c({ envoyer, horloge, taille = ECHANGES_GARDES, pe
     // The end of the line: all since its entry is of it.
     sortir() {
       if (marque && tardif) {
-        if (plages.length === 0 && finis.length === 0) debut = horloge();
+        if (!enAttente()) debut = horloge();
         plages.push({ de: entree, a: total, pendant: marque });
         for (const echange of ouverts.values()) {
           if (tardifs.has(echange)) echange.pendant = marque;
@@ -154,6 +160,12 @@ export function creerJournalI2c({ envoyer, horloge, taille = ECHANGES_GARDES, pe
       marque = null;
       annoncee = false;
       tardif = false;
+    },
+    // What the observed line put in its variables: only the last one is sent.
+    valeur(recue) {
+      if (!enAttente()) debut = horloge();
+      derniereValeur = recue;
+      relancer();
     },
     relancer,
     // The program is about to wait: sends what is due. Gives in how many ms the rest will be,

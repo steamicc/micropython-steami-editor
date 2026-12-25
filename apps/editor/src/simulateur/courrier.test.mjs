@@ -9,12 +9,15 @@ test('each message of the engine, as the page gets it', () => {
   courrier.sortie('a');
   courrier.lien('c1', { type: 'connecter' });
   courrier.clavier(true);
+  const valeur = { ligne: 2, passage: 1, textes: ['1'] };
+  courrier.echanges({ liste: [], oublies: 0, valeur });
   courrier.fin({ fin: 'erreur', perdu: true });
   assert.deepEqual(recus, [
     { type: 'pret' },
     { type: 'sortie', texte: 'a' },
     { type: 'lien', a: 'c1', message: { type: 'connecter' } },
     { type: 'clavier', attend: true },
+    { type: 'echanges', liste: [], oublies: 0, valeur },
     { type: 'fin', raison: 'erreur', perdu: true },
   ]);
   for (const dire of Object.values(SANS_PAGE)) dire({});
