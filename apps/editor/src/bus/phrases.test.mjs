@@ -1,0 +1,200 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { decrire, regrouper } from './phrases.mjs';
+
+const lire = (adresse, registre, octets, plus = {}) => ({
+  bus: 'I2CINT',
+  origine: 'mesure',
+  coupe: false,
+  ...plus,
+  parties: [
+    { adresse, sens: 'ecriture', octets: registre, accuses: [true, ...registre.map(() => true)] },
+    {
+      adresse,
+      sens: 'lecture',
+      octets,
+      accuses: [true, ...octets.map((_, i) => i < octets.length - 1)],
+    },
+  ],
+});
+const ecrire = (adresse, octets, plus = {}) => ({
+  bus: 'I2CINT',
+  origine: 'mesure',
+  coupe: false,
+  ...plus,
+  parties: [{ adresse, sens: 'ecriture', octets, accuses: [true, ...octets.map(() => true)] }],
+});
+const absent = {
+  bus: 'I2CINT',
+  origine: 'mesure',
+  coupe: false,
+  parties: [{ adresse: 0x77, sens: 'ecriture', octets: [], accuses: [false] }],
+};
+
+test('reading the measures of the BME280', () => {
+  const d = decrire(lire(0x76, [0xf7], [0x52, 0x65, 0, 0x80, 0x61, 0, 0x56, 0x89]));
+  assert.equal(d.acteurs, 'BME280 → carte');
+  assert.equal(d.resume, '8 octets');
+  assert.equal(
+    d.phrase,
+    'La carte lit 8 octets dans le BME280 (0x76) : les mesures : pression, température, humidité (registre 0xF7).',
+  );
+  assert.equal(d.etat, 'normal'); // the last byte is never acknowledged: the end of a reading
+});
+test('starting a measure', () =>
+  assert.equal(
+    decrire(ecrire(0x76, [0xf4, 0x25])).phrase,
+    'La carte écrit 0x25 dans le BME280 (0x76) : lance une mesure (registre 0xF4).',
+  ));
+test('nobody at an address', () => {
+  assert.equal(decrire(absent).etat, 'personne');
+  assert.equal(
+    decrire(absent).phrase,
+    'Personne ne répond à l’adresse 0x77. Vérifier l’adresse et le câblage.',
+  );
+  assert.match(
+    decrire({ ...absent, bus: 'I2CEXT', origine: 'simule' }).phrase,
+    /aucun appareil n’est branché dans le simulateur/,
+  );
+});
+test('an unknown register, an unknown chip, a chip outside', () => {
+  assert.equal(
+    decrire(ecrire(0x76, [0x99, 0x12])).phrase,
+    'La carte écrit 0x12 dans le registre 0x99 du BME280 (0x76).',
+  );
+  assert.equal(
+    decrire(ecrire(0x42, [0xf4, 0x12])).phrase,
+    'La carte écrit 0x12 dans le registre 0xF4 de l’adresse 0x42.',
+  );
+  assert.doesNotMatch(decrire({ ...lire(0x29, [0, 0x31], [1]), bus: 'I2CEXT' }).phrase, /VL53L1X/);
+});
+test('registers of 16 bits and the auto-increment bit', () => {
+  assert.match(
+    decrire(lire(0x29, [0x00, 0x89], Array(17).fill(0))).phrase,
+    /la distance mesurée \(registre 0x0089\)/,
+  );
+  assert.match(decrire(lire(0x5f, [0x8f], [0xbc])).phrase, /registre 0x0F/);
+});
+test('a data byte refused, a cut exchange, a doubtful one', () => {
+  const refus = ecrire(0x76, [0xf4, 0x25]);
+  refus.parties[0].accuses[2] = false;
+  assert.equal(decrire(refus).etat, 'refus');
+  assert.equal(decrire(ecrire(0x76, [0xf4], { coupe: true })).etat, 'coupe');
+  const d = decrire(ecrire(0x76, [0xf4, 0x25], { douteux: true }));
+  assert.deepEqual([d.etat, d.phrase], ['douteux', null]);
+});
+test('a check without a byte', () =>
+  assert.equal(decrire(ecrire(0x76, [])).phrase, 'La carte vérifie que le BME280 (0x76) répond.'));
+test('the same readings one after the other make one line, another value does not', () => {
+  const pret = (v) => lire(0x76, [0xf3], [v]);
+  const g = regrouper([pret(0x0c), pret(0x0c), pret(0x04), pret(0x0c)]);
+  assert.deepEqual(
+    g.map(({ fois, rang }) => [fois, rang]),
+    [
+      [2, 1],
+      [1, 3],
+      [1, 4],
+    ],
+  );
+});
+test('a scan of the wires makes one line', () => {
+  const sonde = (adresse, oui) => ({
+    ...absent,
+    parties: [{ adresse, sens: 'ecriture', octets: [], accuses: [oui] }],
+  });
+  const g = regrouper(
+    Array.from({ length: 112 }, (_, i) => sonde(i + 8, [0x1e, 0x76].includes(i + 8))),
+  );
+  assert.equal(g.length, 1);
+  assert.deepEqual(g[0].echange.balayage, [0x1e, 0x76]);
+  assert.equal(
+    decrire(g[0].echange).phrase,
+    'La carte cherche qui est là : 0x1E et 0x76 répondent.',
+  );
+});
+
+const sonde = (adresse, oui, plus = {}) => ({
+  ...absent,
+  ...plus,
+  parties: [{ adresse, sens: 'ecriture', octets: [], accuses: [oui] }],
+});
+const sondes = (nombre, repond = () => false, plus) =>
+  Array.from({ length: nombre }, (_, i) => sonde(i + 8, repond(i + 8), plus));
+
+test('the sentence of a refused byte and of a cut exchange states only what was seen', () => {
+  const refus = ecrire(0x76, [0xf4, 0x25]);
+  refus.parties[0].accuses[2] = false;
+  assert.equal(
+    decrire(refus).phrase,
+    'L’octet 0x25, envoyé au BME280 (0x76), n’a pas été acquitté.',
+  );
+  assert.equal(
+    decrire(ecrire(0x42, [0xf4], { coupe: true })).phrase,
+    'L’échange avec l’adresse 0x42 n’a pas de fin dans ce qui a été enregistré.',
+  );
+});
+test('an address refused at the second part', () => {
+  const e = lire(0x76, [0xf7], [1]);
+  e.parties[1].accuses[0] = false;
+  assert.equal(decrire(e).etat, 'refus');
+  assert.equal(
+    decrire(e).phrase,
+    'L’adresse 0x76 a été acquittée puis refusée dans le même échange.',
+  );
+});
+test('a register that is named without a read, and a read without a register', () => {
+  assert.equal(
+    decrire(ecrire(0x6b, [0x28])).phrase,
+    'La carte désigne le registre 0x28 de l’ISM330DL (0x6B) : l’accélération.',
+  );
+  const seule = lire(0x6b, [], [1, 2]);
+  seule.parties.shift();
+  assert.equal(decrire(seule).phrase, 'La carte lit 2 octets dans l’ISM330DL (0x6B).');
+  assert.equal(decrire(seule).acteurs, 'ISM330DL → carte');
+});
+test('the bridge takes commands', () => {
+  assert.equal(
+    decrire(ecrire(0x3b, [0x02])).phrase,
+    'La carte envoie la commande 0x02 au pont DAPLink (0x3B) : la version de son firmware.',
+  );
+  assert.equal(
+    decrire(ecrire(0x3b, [0x99, 0x01])).phrase,
+    'La carte envoie la commande 0x99 au pont DAPLink (0x3B) avec 0x01.',
+  );
+});
+test('a long writing is counted, not listed', () =>
+  assert.equal(
+    decrire(ecrire(0x42, [0x00, ...Array(32).fill(1)])).phrase,
+    'La carte écrit 32 octets dans le registre 0x00 de l’adresse 0x42.',
+  ));
+test('the same exchange during another passage of a line is another line', () => {
+  const pendant = (passage) => lire(0x76, [0xf3], [4], { pendant: { ligne: 6, passage } });
+  assert.deepEqual(
+    regrouper([pendant(1), pendant(1), pendant(2)]).map(({ fois }) => fois),
+    [2, 1],
+  );
+});
+test('seven probes are not a scan, eight are', () => {
+  assert.equal(regrouper(sondes(7)).length, 7);
+  assert.equal(regrouper(sondes(8)).length, 1);
+});
+test('a scan where nobody answers, then another one', () => {
+  const g = regrouper([...sondes(112), ...sondes(112), ecrire(0x76, [])]);
+  assert.deepEqual(
+    g.map(({ fois, rang }) => [fois, rang]),
+    [
+      [2, 1],
+      [1, 225],
+    ],
+  );
+  assert.deepEqual(g[0].echange.parties, []);
+  assert.equal(decrire(g[0].echange).phrase, 'La carte cherche qui est là : personne ne répond.');
+});
+test('a scan keeps where and when it was seen', () => {
+  const pendant = { ligne: 3, passage: 1 };
+  const [{ echange }] = regrouper(sondes(8, () => false, { bus: 'I2CEXT', pendant }));
+  assert.deepEqual(
+    [echange.bus, echange.origine, echange.coupe, echange.pendant],
+    ['I2CEXT', 'mesure', false, pendant],
+  );
+});

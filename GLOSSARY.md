@@ -33,3 +33,5 @@ Words that the code and its documentation use in one sense only.
 - **Jacdac module**: what is plugged on the Jacdac line of the board; never a module of Python. Those of kit A are in the
   engine; the others (_externes_) are brought by a device and kept by the page,
   `apps/editor/src/simulateur/modulesExternes.mjs`.
+- **Exchange** (_échange_): on a bus, from its start to its stop. The same shape, measured on the board or simulated
+  (`apps/editor/src/bus/phrases.mjs`).

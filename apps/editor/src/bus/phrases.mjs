@@ -1,0 +1,180 @@
+// What an I2C exchange says, and the list of exchanges as it is shown. An exchange is the same,
+// measured on the board or simulated:
+//   { bus: 'I2CINT' | 'I2CEXT', origine: 'mesure' | 'simule', coupe, douteux?,
+//     debut?, fin? (µs, measured only), pendant?: { ligne, passage },
+//     parties: [{ adresse, sens: 'ecriture' | 'lecture', octets, accuses, reperes? }],
+//     balayage?: the addresses that answered a scan(), parties then empty }
+// accuses[0] (and reperes[0]) is that of the address, accuses[i + 1] that of octets[i].
+import { TEXTES_BUS as T } from '../textes/bus.fr.mjs';
+import { composantA } from './composants.mjs';
+
+// Above this, the bytes of a writing are counted, not listed.
+const OCTETS_DITS = 8;
+// Probes in a row, from which they are a scan.
+const SONDES_DU_BALAYAGE = 8;
+
+const hexa = (n, chiffres = 2) => `0x${n.toString(16).toUpperCase().padStart(chiffres, '0')}`;
+const dire = (octets) =>
+  octets.length > OCTETS_DITS
+    ? T.octets(octets.length)
+    : octets.map((octet) => hexa(octet)).join(' ');
+
+// The register or command at the head of what is written, when all its bytes are there.
+function registreDe(composant, ecrits) {
+  const largeur = composant?.adressage === 16 ? 2 : 1;
+  if (ecrits.length < largeur) return null;
+  const tete = ecrits.slice(0, largeur).reduce((n, octet) => n * 256 + octet, 0);
+  const numero = tete & (composant?.masque ?? 0xffff);
+  const connu = Object.values(composant?.registres ?? {}).find(([n]) => n === numero);
+  return {
+    numero: hexa(numero, largeur * 2),
+    texte: connu?.[1],
+    valeurs: ecrits.slice(largeur),
+  };
+}
+
+// The first thing that went wrong, as far as it was seen.
+function refusDe(parties, qui) {
+  for (const { adresse, sens, octets, accuses } of parties) {
+    if (accuses[0] === false) return T.adresseRefusee(hexa(adresse));
+    // In a reading, the board does not acknowledge the last byte: its end.
+    if (sens !== 'ecriture') continue;
+    const i = octets.findIndex((_, rang) => accuses[rang + 1] === false);
+    if (i >= 0) return T.octetRefuse(hexa(octets[i]), qui);
+  }
+  return null;
+}
+
+function phraseDe(qui, composant, { lecture, ecrits, lus }) {
+  const commande = composant?.adressage === 'commande';
+  const registre = registreDe(composant, ecrits);
+  if (lecture) {
+    if (!ecrits.length) return T.lit(lus.length, qui);
+    if (!registre || registre.valeurs.length) return T.ecritPuisLit(dire(ecrits), lus.length, qui);
+    const lit = commande ? 'litCommande' : 'litRegistre';
+    return T[lit](lus.length, qui, registre.numero, registre.texte);
+  }
+  if (!ecrits.length) return T.verifie(qui);
+  if (!registre) return T.ecrit(dire(ecrits), qui);
+  const { numero, valeurs } = registre;
+  let { texte } = registre;
+  if (commande) return T.commande(qui, numero, dire(valeurs), texte);
+  if (!valeurs.length) return T.designe(qui, numero, texte);
+  // The two low bits of ctrl_meas are the mode of the BME280: forced, so one measure starts.
+  if (texte === T.registres.mesures && [1, 2].includes(valeurs[0] & 3)) {
+    texte = T.registres.lanceMesure;
+  }
+  return T.ecritRegistre(dire(valeurs), qui, numero, texte);
+}
+
+function resumeDe(composant, { lecture, ecrits, lus }) {
+  if (lecture) return T.octets(lus.length);
+  const registre = registreDe(composant, ecrits);
+  if (registre?.valeurs.length) return T.octets(registre.valeurs.length);
+  if (registre) return T.registre(registre.numero);
+  return ecrits.length ? T.octets(ecrits.length) : T.presence;
+}
+
+// etat: 'normal' | 'personne' | 'refus' | 'coupe' | 'douteux'
+export function decrire(echange) {
+  const { bus, origine, coupe, douteux, parties, balayage } = echange;
+  if (balayage) {
+    return {
+      acteurs: T.acteurs(T.carte, T.tousLesAppareils),
+      resume: T.reponses(balayage.length),
+      phrase: T.balayage(balayage.map((adresse) => hexa(adresse))),
+      etat: 'normal',
+    };
+  }
+  const adresse = parties[0]?.adresse;
+  const composant = composantA(bus, adresse);
+  const numero = adresse === undefined ? '?' : hexa(adresse);
+  const qui = composant ? T.puce(composant.article, composant.nom, numero) : T.adresse(numero);
+  const de = (sens) => parties.filter((p) => p.sens === sens);
+  const contenu = {
+    lecture: de('lecture').length > 0,
+    ecrits: de('ecriture').flatMap((p) => p.octets),
+    lus: de('lecture').flatMap((p) => p.octets),
+  };
+  const nom = composant?.nom ?? numero;
+  const acteurs = contenu.lecture ? T.acteurs(nom, T.carte) : T.acteurs(T.carte, nom);
+  const dit = (resume, phrase, etat) => ({ acteurs, resume, phrase, etat });
+
+  // A doubtful decoding never gives a sentence.
+  if (douteux) return dit(T.douteux, null, 'douteux');
+  if (parties[0]?.accuses[0] === false) {
+    const personne = origine === 'simule' ? T.personneSimule : T.personne;
+    return dit(T.sansReponse, personne(numero), 'personne');
+  }
+  const refus = refusDe(parties, qui);
+  if (refus) return dit(T.nonAcquitte, refus, 'refus');
+  if (coupe) return dit(T.sansFin, T.coupe(qui), 'coupe');
+  return dit(resumeDe(composant, contenu), phraseDe(qui, composant, contenu), 'normal');
+}
+
+// An address alone: what scan() sends to each one.
+const estUneSonde = ({ douteux, parties }) =>
+  !douteux &&
+  parties.length === 1 &&
+  parties[0].sens === 'ecriture' &&
+  parties[0].octets.length === 0;
+
+// Where and when an exchange was seen: what a scan keeps.
+const cadre = ({ bus, origine, coupe, pendant }) => ({
+  bus,
+  origine,
+  coupe,
+  ...(pendant && { pendant }),
+});
+
+// The probes in a row that start at i, to higher and higher addresses.
+function finDesSondes(echanges, i) {
+  const memeCadre = JSON.stringify(cadre(echanges[i]));
+  let fin = i + 1;
+  while (
+    fin < echanges.length &&
+    estUneSonde(echanges[fin]) &&
+    JSON.stringify(cadre(echanges[fin])) === memeCadre &&
+    echanges[fin].parties[0].adresse > echanges[fin - 1].parties[0].adresse
+  ) {
+    fin++;
+  }
+  return fin;
+}
+
+// The same exchange, whenever it was: everything but its times.
+const signature = (echange) =>
+  JSON.stringify([
+    cadre(echange),
+    Boolean(echange.douteux),
+    echange.balayage,
+    echange.parties.map(({ adresse, sens, octets, accuses }) => [adresse, sens, octets, accuses]),
+  ]);
+
+// The list as it is shown: a scan in one line, then the same exchanges one after the other in one.
+// rang: that of the first one among the exchanges given, from 1.
+export function regrouper(echanges) {
+  const lignes = [];
+  let precedente;
+  for (let i = 0; i < echanges.length;) {
+    let echange = echanges[i];
+    let suivant = i + 1;
+    if (estUneSonde(echange)) {
+      const fin = finDesSondes(echanges, i);
+      if (fin - i >= SONDES_DU_BALAYAGE) {
+        const balayage = echanges
+          .slice(i, fin)
+          .filter(({ parties }) => parties[0].accuses[0])
+          .map(({ parties }) => parties[0].adresse);
+        echange = { ...cadre(echange), parties: [], balayage };
+        suivant = fin;
+      }
+    }
+    const sienne = signature(echange);
+    if (sienne === precedente) lignes.at(-1).fois++;
+    else lignes.push({ echange, fois: 1, rang: i + 1 });
+    precedente = sienne;
+    i = suivant;
+  }
+  return lignes;
+}
