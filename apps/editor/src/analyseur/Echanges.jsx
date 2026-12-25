@@ -1,4 +1,4 @@
-import { memo, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Component, memo, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { decrire, hexa, regrouper } from '../bus/phrases.mjs';
 import { TEXTES_BUS as T } from '../textes/bus.fr.mjs';
 
@@ -35,6 +35,40 @@ const Ligne = memo(function Ligne({ id, echange, fois, numero, dernier, choisie,
     </li>
   );
 });
+
+const versLeBas = (liste) => (liste.scrollTop = liste.scrollHeight);
+
+// Around the list of the lines (liste: its ref). While suit, it follows its end if it was there
+// before the new lines: a pupil scrolls up to read. A class, to measure it before React changes
+// it: the scroll event may come after the new lines, and the browser may move the list
+// meanwhile (scroll anchoring).
+class Suivi extends Component {
+  // The height of the list when it was last seen: a panel made smaller leaves it short of its end.
+  hauteur = 0;
+
+  componentDidMount() {
+    this.suivre(true);
+  }
+
+  getSnapshotBeforeUpdate() {
+    const { scrollTop, scrollHeight, clientHeight } = this.props.liste.current;
+    return scrollHeight - scrollTop - Math.max(clientHeight, this.hauteur) <= MARGE_DU_BAS;
+  }
+
+  componentDidUpdate(avant, etat, etaitEnBas) {
+    this.suivre(etaitEnBas);
+  }
+
+  suivre(enBas) {
+    const liste = this.props.liste.current;
+    if (this.props.suit && enBas) versLeBas(liste);
+    this.hauteur = liste.clientHeight;
+  }
+
+  render() {
+    return this.props.children;
+  }
+}
 
 // What the chosen exchange says, then its bytes.
 function Detail({ echange }) {
@@ -91,18 +125,6 @@ export function Echanges({ liste, oublies, origine, etat }) {
   const id = useId();
   const idLigne = (ligne) => `${id}-${ligne.numero}`;
   const listbox = useRef(null);
-  // The list follows its end while it is there and no line is chosen: a pupil scrolls up to read.
-  const auBas = useRef(true);
-  const surDefilement = ({ currentTarget: e }) => {
-    auBas.current = e.scrollHeight - e.scrollTop - e.clientHeight <= MARGE_DU_BAS;
-  };
-  const versLeBas = () => {
-    if (listbox.current) listbox.current.scrollTop = listbox.current.scrollHeight;
-  };
-  useLayoutEffect(() => {
-    if (lignes.length === 0) auBas.current = true;
-    else if (suit && auBas.current) versLeBas();
-  }, [suit, lignes]);
   useLayoutEffect(() => {
     listbox.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' });
   }, [choix]);
@@ -111,7 +133,7 @@ export function Echanges({ liste, oublies, origine, etat }) {
     if (e.ctrlKey || e.altKey || e.metaKey) return;
     // Back to the end of the list, to follow it again.
     if (e.key === 'Escape') {
-      if (choix) versLeBas();
+      if (choix) versLeBas(listbox.current);
       setChoix(null);
       return;
     }
@@ -135,30 +157,31 @@ export function Echanges({ liste, oublies, origine, etat }) {
         origine === 'simule' && <p className="echanges-vide">{T.vide}</p>
       ) : (
         <div className="echanges-corps">
-          <ul
-            ref={listbox}
-            role="listbox"
-            aria-label={T.liste}
-            aria-activedescendant={suit ? undefined : idLigne(lignes[choisie])}
-            tabIndex={0}
-            className="echanges-liste"
-            onKeyDown={surTouche}
-            onScroll={surDefilement}
-          >
-            {lignes.map((ligne, i) => (
-              <Ligne
-                // The first line changes its number as the oldest are forgotten: the same element.
-                key={i === 0 && oublies > 0 ? 'tete' : ligne.numero}
-                id={idLigne(ligne)}
-                echange={ligne.echange}
-                fois={ligne.fois}
-                numero={ligne.numero}
-                dernier={ligne.dernier}
-                choisie={i === choisie}
-                onChoisir={setChoix}
-              />
-            ))}
-          </ul>
+          <Suivi liste={listbox} suit={suit}>
+            <ul
+              ref={listbox}
+              role="listbox"
+              aria-label={T.liste}
+              aria-activedescendant={suit ? undefined : idLigne(lignes[choisie])}
+              tabIndex={0}
+              className="echanges-liste"
+              onKeyDown={surTouche}
+            >
+              {lignes.map((ligne, i) => (
+                <Ligne
+                  // The first line changes its number as the oldest are forgotten: the same element.
+                  key={i === 0 && oublies > 0 ? 'tete' : ligne.numero}
+                  id={idLigne(ligne)}
+                  echange={ligne.echange}
+                  fois={ligne.fois}
+                  numero={ligne.numero}
+                  dernier={ligne.dernier}
+                  choisie={i === choisie}
+                  onChoisir={setChoix}
+                />
+              ))}
+            </ul>
+          </Suivi>
           <div className="echanges-detail">
             {montre ? <Detail echange={montre} /> : <p className="echanges-aide">{T.choisir}</p>}
           </div>

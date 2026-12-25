@@ -189,6 +189,75 @@ test('the list follows its end only while it is there', async ({ page }) => {
   await expect(lignes(page).last()).toBeInViewport();
 });
 
+// Pixels below what the list shows.
+const reste = (page) => liste(page).evaluate((e) => e.scrollHeight - e.scrollTop - e.clientHeight);
+const plusDeLignes = async (page) => {
+  const combien = await lignes(page).count();
+  await expect.poll(() => lignes(page).count()).toBeGreaterThan(combien + 6);
+};
+const enBas = async (page) => {
+  await plusDeLignes(page);
+  await expect.poll(() => reste(page)).toBeLessThanOrEqual(2);
+};
+
+test('the list judges where it is without waiting for the scroll event', async ({ page }) => {
+  await ouvrir(page, { programme: lectures('    sleep(0.1)\n') });
+  await essayer(page);
+  await expect.poll(() => lignes(page).count(), { timeout: 30_000 }).toBeGreaterThan(30);
+  // Scrolled up, and told at once, in the same task.
+  await liste(page).evaluate((e) => {
+    e.scrollTop = 0;
+    e.dispatchEvent(new Event('scroll'));
+  });
+  await plusDeLignes(page);
+  expect(await liste(page).evaluate((e) => e.scrollTop)).toBe(0);
+  // From now on the page hears of no scroll: as when new lines come before the event.
+  await page.evaluate(() =>
+    document.addEventListener('scroll', (e) => e.stopImmediatePropagation(), true),
+  );
+  await liste(page).evaluate((e) => (e.scrollTop = e.scrollHeight));
+  await enBas(page);
+  // A few pixels up: it stays there.
+  const haut = await liste(page).evaluate((e) => (e.scrollTop -= 8));
+  await plusDeLignes(page);
+  expect(await liste(page).evaluate((e) => e.scrollTop)).toBe(haut);
+});
+
+test('the list still follows after a resize, another tab or another run', async ({ page }) => {
+  await ouvrir(page, { programme: lectures('    sleep(0.1)\n') });
+  await essayer(page);
+  await expect.poll(() => lignes(page).count(), { timeout: 30_000 }).toBeGreaterThan(30);
+  await enBas(page);
+  for (const height of [700, 1000]) {
+    await page.setViewportSize({ width: 1440, height });
+    await enBas(page);
+  }
+  await onglet(page, TEXTES.ongletConsole).click();
+  await onglet(page, TEXTES.ongletAnalyseur).click();
+  await enBas(page);
+  await liste(page).evaluate((e) => (e.scrollTop = 0));
+  await bouton(page, TEXTES.arreter).click();
+  await essayer(page);
+  await expect.poll(() => lignes(page).count(), { timeout: 30_000 }).toBeGreaterThan(30);
+  await enBas(page);
+});
+
+test('at 500 lines the list follows while at its end, and only then', async ({ page }) => {
+  await ouvrir(page, { programme: lectures('') });
+  await essayer(page);
+  await expect(lignes(page)).toHaveCount(500, { timeout: 30_000 });
+  // Thousands of lines forgotten at the top while others come at the bottom.
+  const loin = async () => {
+    const avant = await premierNumero(page);
+    await expect.poll(() => premierNumero(page)).toBeGreaterThan(avant + 3000);
+  };
+  await loin();
+  expect(await reste(page)).toBeLessThanOrEqual(2);
+  await liste(page).evaluate((e) => (e.scrollTop -= 200));
+  await loin();
+  expect(await reste(page)).toBeGreaterThan(2);
+});
+
 test('a long transfer: the detail draws its first bytes, and says how many', async ({ page }) => {
   await ouvrir(page, {
     programme: `from steami import Steami
