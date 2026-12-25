@@ -189,6 +189,92 @@ test('a capture that starts in the middle of an exchange gives nothing before a 
   assert.deepEqual(decoderI2c(tronquee).map(court), intacts.slice(1).map(court));
 });
 
+const contenu = (e) =>
+  JSON.stringify(e.parties.map((p) => [p.adresse, p.sens, p.octets, p.accuses]));
+const certain = (e) => !e.douteux && !e.coupe;
+// Exchanges told as certain that no exchange of the intact capture matches.
+const fausses = (echanges, vrais) =>
+  echanges.filter(
+    (e) =>
+      certain(e) &&
+      !vrais.some((v) => v.debut < e.fin && v.fin > e.debut && contenu(v) === contenu(e)),
+  );
+
+test('a glitch inside an address never makes its exchange vanish', () => {
+  const vrais = decoderI2c(balayage);
+  const k = vrais.findIndex((x) => x.parties[0].adresse === 0x76);
+  for (const rang of [2, 4]) {
+    const points = echantillons(balayage);
+    let i = impulsion(balayage, k, 0, 0);
+    for (let n = 0; n < rang; n++) {
+      while (points[i] & 1) i++;
+      while (!(points[i] & 1)) i++;
+    }
+    points[i + 2] ^= 2;
+    const e = decoderI2c(avec(balayage, points));
+    assert.ok(e.length >= 112);
+    assert.ok(e.some((x) => x.douteux && x.parties.length === 0));
+    assert.deepEqual(fausses(e, vrais), []);
+  }
+});
+
+test('a capture that stops inside an address keeps the cut exchange', () => {
+  const debut = impulsion(lecture, 8, 0, 0);
+  const e = decoderI2c(avec(lecture, echantillons(lecture).slice(0, debut + 10)));
+  assert.equal(e.length, 9);
+  assert.deepEqual([e[8].coupe, e[8].parties], [true, []]);
+});
+
+test('SDA and SCL falling together on an idle bus is a start that may be missed', () => {
+  const points = echantillons(lecture);
+  let i = point(lecture, intacts[2].debut);
+  while (points[i] & 1) points[i++] = 3;
+  points[i] = 0;
+  const e = decoderI2c(avec(lecture, points));
+  assert.deepEqual(douteux(e), seulLeTroisieme);
+});
+
+test('a start that no stop precedes after unexplained clock pulses is doubtful', () => {
+  // The start of the first exchange is lost: its repeated start opens the read alone.
+  const points = echantillons(lecture);
+  for (let i = point(lecture, intacts[0].debut); points[i] & 1; i++) points[i] |= 2;
+  const e = decoderI2c(avec(lecture, points));
+  assert.ok(e[0].douteux);
+  assert.deepEqual(fausses(e, intacts), []);
+});
+
+// The same capture with SDA inverted during one point, without expanding it.
+function* parasites(capture) {
+  for (const [k, [v, n]] of capture.suites.entries()) {
+    for (let i = 0; i < n; i++) {
+      const morceaux = [
+        [v, i],
+        [v ^ 2, 1],
+        [v, n - i - 1],
+      ].filter(([, long]) => long > 0);
+      const suites = capture.suites.toSpliced(k, 1, ...morceaux);
+      // Neighbouring runs of the same level make one run, as on the board.
+      for (let j = Math.min(k + morceaux.length, suites.length - 1); j >= Math.max(k, 1); j--) {
+        if (suites[j][0] === suites[j - 1][0])
+          suites.splice(j - 1, 2, [suites[j][0], suites[j - 1][1] + suites[j][1]]);
+      }
+      yield { ...capture, suites };
+    }
+  }
+}
+
+test('one glitch on SDA, anywhere, never gives a wrong exchange as certain', () => {
+  for (const capture of [lecture, identite]) {
+    const vrais = decoderI2c(capture);
+    let ratees = 0;
+    for (const alteree of parasites(capture)) {
+      if (fausses(decoderI2c(alteree), vrais).length) ratees++;
+    }
+    // The bound is the number measured on these captures.
+    assert.equal(ratees, 0);
+  }
+});
+
 test('the number of points must match the duration that the board measured', () => {
   const capture = { frequence: 2e6, duree: 14309, pleine: false, defaut: null };
   assert.equal(controler({ ...capture, points: 14000 }), 'points');

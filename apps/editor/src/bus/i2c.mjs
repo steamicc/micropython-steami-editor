@@ -22,6 +22,15 @@ export function ligneBloquee({ suites }) {
   return basse(SDA) ? 'SDA' : null;
 }
 
+// A pulse of SDA of a single point that begins or ends while SCL is high: a glitch that reads as a
+// start or a stop.
+function parasite(suites, k) {
+  if (k < 1 || k + 1 >= suites.length || suites[k][1] !== 1) return false;
+  const [avant, niveau, apres] = [suites[k - 1][0], suites[k][0], suites[k + 1][0]];
+  const impulsion = (avant ^ niveau) & SDA && !((avant ^ apres) & SDA);
+  return Boolean(impulsion && niveau & SCL && (avant | apres) & SCL);
+}
+
 // SDA changing while SCL stays high is a start or a stop. A bit is SDA when SCL
 // rises, and each byte takes nine of them, the last one for the acknowledge.
 export function decoderI2c(capture, { bus = 'I2CINT' } = {}) {
@@ -38,6 +47,21 @@ export function decoderI2c(capture, { bus = 'I2CINT' } = {}) {
   let avant = null;
   let point = 0;
   let front = null;
+  // Clock pulses without a start, and no stop since: something was missed.
+  let manque = false;
+
+  const ouvrir = (douteux) => {
+    echange = {
+      bus,
+      origine: 'mesure',
+      coupe: false,
+      douteux,
+      debut: us(point),
+      fin,
+      parties: [],
+    };
+    echanges.push(echange);
+  };
 
   const ajouterOctet = () => {
     const octet = bits.slice(0, 8).reduce((valeur, bit) => valeur * 2 + bit, 0);
@@ -52,11 +76,15 @@ export function decoderI2c(capture, { bus = 'I2CINT' } = {}) {
     bits = [];
   };
 
-  for (const [niveau, n] of capture.suites) {
+  for (const [k, [niveau, n]] of capture.suites.entries()) {
     const change = avant === null ? 0 : avant ^ niveau;
+    // Only the exchanges open at an edge of the glitch: those that a stop closed before are whole.
+    const suspect = parasite(capture.suites, k) || parasite(capture.suites, k - 1);
+    if (suspect && echange) echange.douteux = true;
     if (change & SCL) {
       // A phase of a single point may hide a shorter one that was not sampled.
-      if (echange && front !== null && point - front === 1) echange.douteux = true;
+      const phase = front === null ? null : point - front;
+      if (echange && phase === 1) echange.douteux = true;
       front = point;
       if (!(niveau & SCL)) {
         if (repere) repere[1] = us(point);
@@ -67,7 +95,13 @@ export function decoderI2c(capture, { bus = 'I2CINT' } = {}) {
         if (bits.length === 0) debutOctet = us(point);
         bits.push(niveau & SDA ? 1 : 0);
         if (bits.length === 9) ajouterOctet();
+      } else {
+        manque = true;
+        // The last stop may have been a false one. A shorter low phase is a glitch after it.
+        if (phase > 1 && echanges.length) echanges.at(-1).douteux = true;
       }
+      // Both lines falling together on an idle bus may be a start that was not sampled.
+      if (!echange && !manque && avant === (SCL | SDA) && niveau === 0) ouvrir(true);
     } else if (change & SDA && niveau & SCL) {
       const arret = Boolean(niveau & SDA);
       if (echange) {
@@ -75,30 +109,24 @@ export function decoderI2c(capture, { bus = 'I2CINT' } = {}) {
         // condition: otherwise a pulse is missing, or there is one too many.
         if (bits.length !== 1) echange.douteux = true;
         if (arret) {
+          // A false stop would leave the rest of its exchange to come.
+          manque = suspect && (echange.parties.length > 0 || bits.length > 1);
           echange.fin = us(point);
           echange = null;
         }
       }
-      if (!arret && !echange) {
-        echange = {
-          bus,
-          origine: 'mesure',
-          coupe: false,
-          douteux: false,
-          debut: us(point),
-          fin,
-          parties: [],
-        };
-        echanges.push(echange);
-      }
+      // A stop on an idle bus: the next start is a sure one again.
+      else if (arret && !suspect) manque = false;
+      if (!arret && !echange) ouvrir(suspect || manque);
       partie = null;
       bits = [];
       repere = null;
     }
+    if (suspect && echange) echange.douteux = true;
     avant = niveau;
     point += n;
   }
   if (echange) echange.coupe = true;
-  // Without a whole address byte there is nothing to tell.
-  return echanges.filter((e) => e.parties.length > 0);
+  // Without a whole address byte, only a doubt or a cut is worth telling.
+  return echanges.filter((e) => e.parties.length > 0 || e.douteux || e.coupe);
 }
