@@ -73,10 +73,8 @@ function banc() {
     quand,
     // The engine that runs the program.
     moteur: null,
-    // autres: the other files of the project, which have no stops.
-    lancer(contenu, pas = true, autres = []) {
-      const fichiers = [{ nom: 'main.py', contenu }, ...autres];
-      const projet = { id: 'p', nom: 'p', fichiers };
+    lancer(contenu, pas = true) {
+      const projet = { id: 'p', nom: 'p', fichiers: [{ nom: 'main.py', contenu }] };
       simulateur[pas ? 'lancerPas' : 'executer'](projet);
       b.moteur = workers.find((o) => !o.termine && o === workers.at(-1)) ?? workers[0];
     },
@@ -352,28 +350,6 @@ test('a condition of a while stops at each turn, and keeps its value', async () 
   assert.equal(await b.fin(), '2\n');
 });
 
-test('a button pressed during a stop is seen at the resume, once', async () => {
-  const b = banc();
-  b.lancer(`from machine import Pin
-import time
-appuis = 0
-def vu(p):
-    global appuis
-    appuis += 1
-bouton = Pin('A_BUTTON')
-bouton.irq(handler=vu, trigger=Pin.IRQ_FALLING)
-pass
-time.sleep_ms(100)
-print(appuis, bouton.value())
-`);
-  await jusqua(b, 9);
-  b.simulateur.appuyer('A');
-  await attendre(20);
-  b.simulateur.continuer();
-  assert.equal(await b.fin(), '1 0\n');
-  b.simulateur.relacher('A');
-});
-
 const SOMMEILS = {
   'finally around a sleep': [
     'import time\nn = 7\nwhile True:\n    try:\n        time.sleep(3)\n    finally:\n        n = 8\n',
@@ -416,7 +392,8 @@ for (const [quoi, [programme, ligne, n]] of Object.entries(SOMMEILS)) {
   }
 }
 
-// A click of the mouse on a button of the drawing, while the program is stopped.
+// A click on a button of the drawing, while the program is stopped: the button stays held, and
+// the next click releases it.
 async function cliquer(b, nom) {
   b.simulateur.appuyer(nom);
   await attendre(60);
@@ -424,315 +401,71 @@ async function cliquer(b, nom) {
   await attendre(20);
 }
 
+const BROCHE = 'from machine import Pin\nb = Pin("A_BUTTON")\n';
+const BOUTONS = 'from steami import Buttons\nb = Buttons()\nb.is_pressed("A")\n';
 const SONDES = {
-  'a pin': ['from machine import Pin\nb = Pin("A_BUTTON")\n', 'b.value() == 0', 'A'],
-  'the D-pad': ['from steami import Buttons\nb = Buttons()\n', 'b.is_pressed("UP")', 'UP'],
+  'a pin': [BROCHE, 'b.value() == 0', 'A'],
+  'steami.Buttons': [BOUTONS, 'b.is_pressed("A")', 'A'],
+  'the D-pad': [BOUTONS, 'b.is_pressed("UP")', 'UP'],
   'a keycap of Jacdac': [
-    // Read once before: the first read waits for the module, longer than a click lasts.
+    // Read once before: the first read waits for the module.
     'from jacdac import KeycapButton\nb = KeycapButton()\nb.is_pressed()\n',
     'b.is_pressed()',
     'KeycapButton1',
   ],
 };
 for (const [quoi, [avant, condition, nom]] of Object.entries(SONDES)) {
-  test(`a click during a stop is seen by a program that polls ${quoi}`, async () => {
+  test(`${quoi}: held by a click at a stop, released by one at the next`, async () => {
     const b = banc();
-    const debut = `${avant}import time\nn = 0\ntime.sleep_ms(600)\n`;
-    const boucle = `while n == 0:\n    if ${condition}:\n        n += 1\n    time.sleep_ms(10)\npass\n`;
-    b.lancer(debut + boucle);
-    const si = (debut + boucle).split('\n').findIndex((l) => l.includes('if ')) + 1;
-    await jusqua(b, si);
+    const lignes = Array.from({ length: 6 }, (_, i) => `v${i} = ${condition}\n`).join('');
+    b.lancer(`${avant}${lignes}pass\n`);
+    await jusqua(b, avant.split('\n').length);
     await cliquer(b, nom);
-    // The D-pad is debounced and a module tells its button on its line: a few turns of 10 ms.
-    let pas = await b.etape();
-    let pris = 1;
-    for (; pris < 30 && pas.ligne !== si + 1; pris++) pas = await b.etape();
-    assert.equal(pas.ligne, si + 1, 'the branch is entered');
-  });
-}
-
-// The line that starts with debut, from 1.
-const ligneDe = (source, debut) => source.split('\n').findIndex((l) => l.startsWith(debut)) + 1;
-// Steps until line is shown: how many it took.
-async function jusquaCompter(b, ligne) {
-  let pas = b.simulateur.pas;
-  let pris = 0;
-  for (; pris < 30 && pas.ligne !== ligne; pris++) pas = await b.etape();
-  assert.equal(pas.ligne, ligne);
-  return pris;
-}
-
-const PIN = 'from machine import Pin\nb = Pin("A_BUTTON")\nn = 0\npass\n';
-const PAVE = 'from steami import Buttons\nb = Buttons()\nn = 0\npass\n';
-// A library that reads twice (a debounce): the two reads are in the same step.
-const ANTI_REBOND = {
-  nom: 'antirebond.py',
-  contenu: `from machine import Pin
-import time
-b = Pin("A_BUTTON")
-def appuye():
-    if b.value():
-        return False
-    time.sleep_ms(20)
-    return b.value() == 0
-`,
-};
-// steami.Buttons ignores a change for 20 ms of board time after the one before.
-const BOUTONS = 'from steami import Buttons\nb = Buttons()\nn = b.get_presses("A")\npass\n';
-const DEUX_FOIS = 'from antirebond import appuye\nn = 0\npass\n';
-
-// Each loop, and the steps from the click to its end. The click is made before its first read.
-const BOUCLES = {
-  'while b.value() == 0: n += 1': [PIN, 'while b.value() == 0:\n    n += 1\n', 3],
-  'if, then while b.value() == 0: pass': [
-    PIN,
-    'if b.value() == 0:\n    n += 1\n    while b.value() == 0:\n        pass\n',
-    5,
-  ],
-  'a library that reads twice': [DEUX_FOIS, 'while appuye():\n    n += 1\n', 3],
-  'the D-pad': [PAVE, 'while b.is_pressed("UP"):\n    n += 1\n', 3, 'UP'],
-  'steami.Buttons on A': [BOUTONS, 'while b.is_pressed("A"):\n    n += 1\n', 3],
-  'if, then while on steami.Buttons': [
-    BOUTONS,
-    'if b.is_pressed("A"):\n    n += 1\n    while b.is_pressed("A"):\n        pass\n',
-    5,
-  ],
-  'a loop on was_released()': [BOUTONS, 'while not b.was_released("A"):\n    n += 1\n', 3],
-};
-for (const [quoi, [avant, boucle, pas, nom = 'A']] of Object.entries(BOUCLES)) {
-  test(`a click during a stop, ${quoi}: the loop is left in ${pas} steps`, async () => {
-    const b = banc();
-    const programme = `${avant}${boucle}print(n)\n`;
-    b.lancer(programme, true, [ANTI_REBOND]);
-    await jusqua(b, ligneDe(programme, 'pass'));
+    await b.etape();
     await b.etape();
     await cliquer(b, nom);
-    assert.equal(await jusquaCompter(b, ligneDe(programme, 'print')), pas);
-    assert.equal(valeurs(b.simulateur.pas).n, '1');
-  });
-}
-
-// The body of « while True: », the line where the click is made, the button. The click is counted
-// once, in the first turn that reads the button (at most `pas` steps after the click), and
-// never again.
-const SI_A = 'if b.is_pressed("A"):\n    n += 1\n';
-const CROIX = ['UP', 'DOWN', 'LEFT', 'RIGHT'].map(
-  (nom, i) => `if b.is_pressed("${nom}"):\n    n += ${10 ** i}\n`,
-);
-const TOURS = {
-  'if b.value() == 0': [PIN, 'if b.value() == 0:\n    n += 1\n', 'if', 'A', 1, 2],
-  'a debounce': [
-    PIN,
-    'if b.value() == 0:\n    time.sleep_ms(20)\n    if b.value() == 0:\n        n += 1\n',
-    'if',
-    'A',
-    1,
-    4,
-  ],
-  'a busy debounce': [
-    PIN,
-    'if b.value() == 0:\n    for i in range(3):\n        x = i\n    if b.value() == 0:\n        n += 1\n',
-    'if',
-    'A',
-    1,
-    7,
-  ],
-  'a function that reads, called twice': [
-    `${PIN}def lit():\n    return b.value() == 0\n`,
-    'if lit():\n    time.sleep_ms(20)\n    if lit():\n        n += 1\n',
-    'if',
-    'A',
-    1,
-    6,
-  ],
-  'a print of the level before': [
-    PIN,
-    'print(b.value())\nx = 1\nif b.value() == 0:\n    n += 1\n',
-    'print',
-    'A',
-    1,
-    4,
-  ],
-  'a Timer that reads it too': [
-    `${PIN}from machine import Timer\nt = Timer(-1, period=5, callback=lambda t: b.value())\n`,
-    'time.sleep_ms(6)\nx = 1\ny = 1\nif b.value() == 0:\n    n += 1\n',
-    'time',
-    'A',
-    1,
-    5,
-  ],
-  'Buttons after a sleep': [
-    BOUTONS,
-    `time.sleep_ms(100)\nx = 1\ny = 2\n${SI_A}`,
-    'time',
-    'A',
-    1,
-    5,
-  ],
-  'Buttons before a sleep': [BOUTONS, `${SI_A}time.sleep_ms(100)\n`, 'time', 'A', 1, 4],
-  'Buttons, no sleep': [BOUTONS, `x = 1\n${SI_A}`, 'x', 'A', 1, 3],
-  'Buttons after a loop that does not read': [
-    BOUTONS,
-    `for i in range(3):\n    x = i\n${SI_A}`,
-    'for',
-    'A',
-    1,
-    6,
-  ],
-  'Buttons, MENU tested last': [
-    BOUTONS,
-    `${SI_A}if b.is_pressed("B"):\n    n += 10\nif b.is_pressed("MENU"):\n    n += 100\ntime.sleep_ms(50)\n`,
-    'time',
-    'MENU',
-    100,
-    6,
-  ],
-  'the D-pad, LEFT tested third': [BOUTONS, CROIX.join(''), 'if', 'LEFT', 100, 4],
-  'the D-pad, RIGHT tested last': [BOUTONS, CROIX.join(''), 'if', 'RIGHT', 1000, 5],
-  'the D-pad, if and elif': [
-    BOUTONS,
-    `${CROIX.join('el')}time.sleep_ms(10)\n`,
-    'if',
-    'RIGHT',
-    1000,
-    5,
-  ],
-  'a loop on the names, the last one': [
-    BOUTONS,
-    'for nom in ("A", "B", "UP", "RIGHT"):\n    if b.is_pressed(nom):\n        n += 1\n',
-    'for',
-    'RIGHT',
-    1,
-    6,
-  ],
-};
-for (const [quoi, [avant, corps, ou, nom, n, pas]] of Object.entries(TOURS)) {
-  test(`a click during a stop is counted once in while True: ${quoi}`, async () => {
-    const b = banc();
-    const boucle = corps.replace(/^(?=.)/gm, '    ');
-    const programme = `import time\n${avant}while True:\n${boucle}`;
-    b.lancer(programme);
-    const tete = ligneDe(programme, 'while True');
-    // In the second turn: every line has run once.
-    const clic = tete + corps.split('\n').findIndex((l) => l.trim().startsWith(ou)) + 1;
-    await jusqua(b, clic);
     await b.etape();
-    await jusqua(b, clic);
     await cliquer(b, nom);
-    let pris = 0;
-    for (; pris < 30 && valeurs(b.simulateur.pas).n === '0'; pris++) await b.etape();
-    assert.deepEqual([valeurs(b.simulateur.pas).n, pris], [`${n}`, pas]);
-    for (let i = 0; i < 30; i++) await b.etape();
-    assert.equal(valeurs(b.simulateur.pas).n, `${n}`);
+    await b.etape();
+    await cliquer(b, nom);
+    await b.etape();
+    const vus = valeurs(await b.etape());
+    assert.deepEqual(
+      Array.from({ length: 6 }, (_, i) => vus[`v${i}`]),
+      ['True', 'True', 'False', 'True', 'False', 'False'],
+    );
   });
 }
 
-test('a click during a stop, read by a Timer only: released after a turn of the program', async () => {
+test('a button held at a stop stays held after « continuer », and an interrupt sees it once', async () => {
   const b = banc();
-  const programme = `${PIN}import time
-from machine import Timer
-def h(t):
-    global n
-    n += b.value() == 0
-t = Timer(-1, period=5, callback=h)
-while True:
-    time.sleep_ms(5)
-    x = 1
-`;
-  b.lancer(programme);
-  await jusqua(b, ligneDe(programme, '    x'));
-  await cliquer(b, 'A');
-  for (let i = 0; i < 20; i++) await b.etape();
-  const n = Number(valeurs(b.simulateur.pas).n);
-  assert.ok(n >= 1 && n <= 3, `counted ${n} times`);
-});
-
-test('a click during a stop, an interrupt on the release only: given after a turn', async () => {
-  const b = banc();
-  const programme = `${PIN}def h(p):
-    global n
-    n += 1
-b.irq(h, Pin.IRQ_RISING)
-import time
-while True:
-    x = 1
-    y = time.ticks_ms()
-`;
-  b.lancer(programme);
-  await jusqua(b, ligneDe(programme, '    x'));
-  await cliquer(b, 'A');
-  let pris = 0;
-  for (; pris < 30 && valeurs(b.simulateur.pas).n === '0'; pris++) await b.etape();
-  assert.deepEqual([valeurs(b.simulateur.pas).n, pris], ['1', 5]);
-});
-
-test('an unknown name for steami.Buttons: the error of a plain run', async () => {
-  const programme = `${BOUTONS}b.is_pressed("X")\n`;
-  const textes = [];
-  for (const pas of [false, true]) {
-    const b = banc();
-    b.lancer(programme, pas);
-    if (pas) {
-      await b.arret();
-      b.simulateur.continuer();
-    }
-    await b.fin();
-    textes.push(b.simulateur.traceback);
-  }
-  assert.match(textes[0], /ValueError: unknown button 'X'/);
-  assert.equal(textes[1], textes[0]);
-});
-
-test('two clicks during one stop are two presses for steami.Buttons', async () => {
-  const b = banc();
-  const programme = `${BOUTONS}b.get_presses("A")\nimport time\ntime.sleep_ms(400)\nn = b.get_presses("A")\npass\n`;
-  b.lancer(programme);
-  await jusqua(b, ligneDe(programme, 'time.sleep'));
-  await cliquer(b, 'A');
-  await cliquer(b, 'A');
-  for (let i = 0; i < 2; i++) await b.etape();
-  assert.equal(valeurs(b.simulateur.pas).n, '2');
-});
-
-// The board time hardly moves from a stop to the next: without the release after a read, the
-// loop on a keycap goes on for more than a thousand steps.
-test('a click on a keycap of Jacdac during a stop, a loop on is_pressed()', async () => {
-  const b = banc();
-  const programme = `from jacdac import KeycapButton
-b = KeycapButton()
-b.is_pressed()
-n = 0
+  b.lancer(`${BROCHE}import time
+vus = []
+b.irq(lambda p: vus.append(p.value()), Pin.IRQ_FALLING | Pin.IRQ_RISING)
 pass
-while not b.is_pressed():
-    pass
-while b.is_pressed():
-    n += 1
-print(n)
-`;
-  b.lancer(programme);
-  await jusqua(b, 5);
-  await b.etape();
-  await cliquer(b, 'KeycapButton1');
-  let pas = b.simulateur.pas;
-  let pris = 0;
-  for (; pris < 30 && pas.ligne !== 10; pris++) pas = await b.etape();
-  assert.deepEqual([pas.ligne, pris, valeurs(pas).n], [10, 4, '1']);
+while len(vus) < 2:
+    time.sleep_ms(5)
+print(vus)
+`);
+  await jusqua(b, 6);
+  await cliquer(b, 'A');
+  b.simulateur.continuer();
+  await attendre(300);
+  assert.equal(b.simulateur.fin, null);
+  b.simulateur.appuyer('A');
+  assert.equal(await b.fin(), '[0, 1]\n');
 });
 
 test('two clicks during one stop: an interrupt on both edges gets the four of them', async () => {
   const b = banc();
-  b.lancer(`from machine import Pin
-vus = []
-b = Pin("A_BUTTON")
+  b.lancer(`${BROCHE}vus = []
 b.irq(lambda p: vus.append(p.value()), Pin.IRQ_FALLING | Pin.IRQ_RISING)
 pass
-import time
-time.sleep_ms(400)
+b.value()
 print(vus)
 `);
   await jusqua(b, 5);
-  await cliquer(b, 'A');
-  await cliquer(b, 'A');
+  for (let i = 0; i < 4; i++) await cliquer(b, 'A');
   b.simulateur.continuer();
   assert.equal(await b.fin(), '[0, 1, 0, 1]\n');
 });

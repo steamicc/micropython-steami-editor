@@ -1719,6 +1719,59 @@ test('step by step: the page is told that the program has left its stop', () => 
   assert.equal(vues, 1);
 });
 
+// What the engine sees of the buttons since the last look: ['+A', '-A'].
+function changements({ worker }) {
+  const vus = [];
+  for (let c; (c = worker.moteur.changement(Infinity));)
+    vus.push(`${c.appuye ? '+' : '-'}${c.bouton}`);
+  return vus;
+}
+const cliquer = ({ simulateur }, nom) => {
+  const tenu = simulateur.appuyer(nom);
+  simulateur.relacher(nom);
+  return tenu;
+};
+
+test('step by step: at a stop, a click holds a button and the next one releases it', () => {
+  const b = lancerPas();
+  // Nothing is stopped yet: a click as ever.
+  assert.equal(cliquer(b, 'A'), true);
+  assert.deepEqual(changements(b), ['+A', '-A']);
+  arretSur(b.worker, 1);
+  let vues = 0;
+  b.simulateur.abonner(() => vues++);
+  assert.equal(cliquer(b, 'A'), true);
+  b.simulateur.appuyerJacdac('KeycapButton1');
+  b.simulateur.relacherJacdac('KeycapButton1');
+  assert.deepEqual(b.simulateur.gardes, ['A', 'KeycapButton1']);
+  assert.equal(vues, 2);
+  assert.deepEqual(changements(b), ['+A', '+KeycapButton1']);
+  // Kept through a step, whatever the focus does (relacher() again).
+  b.simulateur.etape();
+  arretSur(b.worker, 2);
+  b.simulateur.relacher('A');
+  assert.deepEqual(changements(b), []);
+  // Released at the press, not when the finger is lifted.
+  assert.equal(b.simulateur.appuyer('A'), false);
+  assert.deepEqual(changements(b), ['-A']);
+  b.simulateur.relacher('A');
+  // And after « continuer ».
+  b.simulateur.continuer();
+  b.simulateur.appuyerJacdac('KeycapButton1');
+  assert.deepEqual(changements(b), ['-KeycapButton1']);
+  assert.deepEqual(b.simulateur.gardes, []);
+  cliquer(b, 'B');
+  assert.deepEqual(changements(b), ['+B', '-B']);
+});
+
+test('step by step: a button pressed before the stop is released with the finger', () => {
+  const b = lancerPas();
+  b.simulateur.appuyer('A');
+  arretSur(b.worker, 1);
+  b.simulateur.relacher('A');
+  assert.deepEqual(changements(b), ['+A', '-A']);
+});
+
 test('step by step refused: the program that runs is stopped, and the refusal can be left', () => {
   const b = pasAPas();
   b.simulateur.executer(projet(PROGRAMME));
@@ -1745,8 +1798,12 @@ for (const [quoi, faire] of [
     t.mock.timers.enable({ apis: ['setTimeout'] });
     const b = lancerPas();
     arretSur(b.worker, 1);
+    const { moteur } = b.worker;
+    cliquer(b, 'A');
     faire(b);
     assert.equal(b.simulateur.pas, null);
+    assert.deepEqual(b.simulateur.gardes, []);
+    assert.deepEqual(changements({ worker: { moteur } }), ['+A', '-A']);
     b.simulateur.annulerCapture();
   });
 }
@@ -1763,6 +1820,14 @@ test('step by step: a stop that the engine says after « Arrêter » is dropped'
   b.simulateur.arreter();
   arretSur(b.worker, 1);
   assert.equal(b.simulateur.pas, null);
+});
+
+test('step by step: another one starts with the buttons released', () => {
+  const b = lancerPas();
+  arretSur(b.worker, 1);
+  cliquer(b, 'A');
+  b.simulateur.lancerPas(projet('c = 1\n'));
+  assert.deepEqual(b.simulateur.gardes, []);
 });
 
 for (const [refus, contenu] of [

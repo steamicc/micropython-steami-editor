@@ -95,14 +95,11 @@ function finDeTrame(octets, debut, n) {
 const octetsDe = (n, taille) => Array.from({ length: taille }, (_, i) => (n >> (8 * i)) & 0xff);
 const memeId = (a, b) => a.every((octet, i) => octet === b[i]);
 
-// surLecture(cle): the program takes a reply of the module cle that says its button is pressed
-// (comportement.ditAppuye()).
-export function creerLigne({ maintenant, surEcriture, surCommande, identifier, surLecture }) {
+export function creerLigne({ maintenant, surEcriture, surCommande, identifier }) {
   let ouverte = false;
   let baud = 9600;
   let capacite = 64;
   let recus = []; // the bytes in the receive buffer
-  let reperes = []; // [{ cle, reste }]: the bytes up to the end of a reply that says pressed
   let enRoute = []; // [{ temps, octets, cle }] in the order of temps: frames on the line
   let etats = [];
   // The time of the step in progress: a module that plugs itself in avant() is plugged then.
@@ -112,15 +109,14 @@ export function creerLigne({ maintenant, surEcriture, surCommande, identifier, s
   const heure = () => ici ?? maintenant();
   const trouver = (cle) => etats.find((e) => e.cle === cle);
 
-  function envoyer(temps, octets, cle, appuye) {
-    const arrivee = { temps: temps + duree(octets.length), octets, cle, appuye };
+  function envoyer(temps, octets, cle) {
+    const arrivee = { temps: temps + duree(octets.length), octets, cle };
     let i = enRoute.length;
     while (i > 0 && enRoute[i - 1].temps > arrivee.temps) i--;
     enRoute.splice(i, 0, arrivee);
   }
 
-  const emettre = (m, temps, paquets, appuye) =>
-    envoyer(temps, trame(m.id, 0, paquets), m.cle, appuye);
+  const emettre = (m, temps, paquets) => envoyer(temps, trame(m.id, 0, paquets), m.cle);
 
   // The registers as the module has them when it starts, copied: the program changes them.
   const registresDe = (module) =>
@@ -194,9 +190,7 @@ export function creerLigne({ maintenant, surEcriture, surCommande, identifier, s
     const numero = commande & 0x0fff;
     const registre = m.registres[service].get(numero);
     if (type === GET) {
-      if (!registre) return;
-      const appuye = m.comportement.ditAppuye?.(service, numero);
-      emettre(m, t, [{ index, commande, charge: [...registre.octets] }], appuye);
+      if (registre) emettre(m, t, [{ index, commande, charge: [...registre.octets] }]);
     } else if (type === SET) {
       if (!registre?.ecriture) return;
       const { ecriture } = m.comportement;
@@ -230,10 +224,9 @@ export function creerLigne({ maintenant, surEcriture, surCommande, identifier, s
     for (const m of etats) suivre(m, t);
     let n = 0;
     while (n < enRoute.length && enRoute[n].temps <= t) n++;
-    for (const { octets, cle, appuye } of enRoute.splice(0, n)) {
+    for (const { octets } of enRoute.splice(0, n)) {
       if (!ouverte) continue;
       for (const octet of octets) if (recus.length < capacite) recus.push(octet);
-      if (appuye) reperes.push({ cle, reste: recus.length });
     }
   }
 
@@ -245,13 +238,11 @@ export function creerLigne({ maintenant, surEcriture, surCommande, identifier, s
       baud = debit;
       capacite = taille;
       recus = [];
-      reperes = [];
     },
     fermer() {
       avancer(maintenant());
       ouverte = false;
       recus = [];
-      reperes = [];
     },
     disponibles() {
       avancer(maintenant());
@@ -260,13 +251,7 @@ export function creerLigne({ maintenant, surEcriture, surCommande, identifier, s
     // At most n bytes of the receive buffer.
     lire(n) {
       avancer(maintenant());
-      const pris = Uint8Array.from(recus.splice(0, n));
-      for (const repere of reperes) {
-        repere.reste -= pris.length;
-        if (repere.reste <= 0) surLecture?.(repere.cle);
-      }
-      reperes = reperes.filter((r) => r.reste > 0);
-      return pris;
+      return Uint8Array.from(recus.splice(0, n));
     },
     // Bytes of the board, from now on.
     ecrire(octets) {

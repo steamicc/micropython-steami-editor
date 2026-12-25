@@ -145,6 +145,7 @@ export function creerSimulateur({
   let ligneObservee = null; // that of main.py to mark when they run, or null
   let marquePas = null; // what marquagePas() gave of it, when they run step by step
   let pas = null; // the step by step that runs, or why it was refused; see the getter
+  let gardes = AUCUN; // the buttons held by a click at a stop, until the next one; see the getter
   // projet is to run once the engine is ready: { reponses, pret: its Jacdac modules are there, or not
   // awaited any more, null as long as they were not asked for, renoncer(): they are not awaited any
   // more }.
@@ -303,7 +304,7 @@ export function creerSimulateur({
     moteur = null;
     etat = 'absent';
     echecChargement = true;
-    pas = null;
+    quitterPas();
     if (demande) {
       probleme = Object.freeze({ cause: 'chargement', message: TEXTES.simulateurEchec });
     }
@@ -380,7 +381,7 @@ export function creerSimulateur({
   // What ran is over. The board stays, for the console, unless its engine is lost.
   function terminer(raison, { perdu = false } = {}) {
     if (!commande) air?.arreter();
-    pas = null;
+    quitterPas();
     oublierSortie();
     fin = commande ? null : raison;
     commande = false;
@@ -546,6 +547,30 @@ export function creerSimulateur({
     });
   }
 
+  // Leaves the step by step for suite, with the buttons that it held released.
+  function quitterPas(suite = null) {
+    pas = suite;
+    for (const nom of gardes) memoire.relacher(nom);
+    gardes = AUCUN;
+  }
+
+  // At a stop, a finger cannot hold a button while the other hand steps: a press keeps it held, and
+  // the next one releases it, then or later. Whether the button is down after this press.
+  function appuyer(nom) {
+    if (!memoire) return false;
+    const garde = gardes.includes(nom);
+    if (garde) memoire.relacher(nom);
+    else memoire.appuyer(nom);
+    if (garde || pas?.arrete) {
+      gardes = Object.freeze(garde ? gardes.filter((n) => n !== nom) : [...gardes, nom]);
+      publier();
+    }
+    return !garde;
+  }
+  function relacher(nom) {
+    if (!gardes.includes(nom)) memoire?.relacher(nom);
+  }
+
   // 'etape' or 'continuer', from a stop only.
   function repartir(ordre) {
     if (!pas?.arrete) return;
@@ -586,7 +611,7 @@ export function creerSimulateur({
   // when it goes on.
   function arreterProgramme() {
     const enPas = pas !== null;
-    pas = null;
+    quitterPas();
     if (etat === 'execution') {
       son.arreter();
       air?.arreter();
@@ -616,7 +641,7 @@ export function creerSimulateur({
   function partir({ id, fichiers }, observer, marque) {
     ligneObservee = observer;
     marquePas = marque;
-    pas = marque ? PAS_DE_DEPART : null;
+    quitterPas(marque ? PAS_DE_DEPART : null);
     analyseur.annuler();
     son.arreter();
     projet = fichiers.map(({ nom, contenu }) => ({ nom, contenu }));
@@ -671,7 +696,7 @@ export function creerSimulateur({
     }
     analyseur.annuler();
     arreterProgramme();
-    pas = Object.freeze({ refus: pris ? 'nom' : 'marques' });
+    quitterPas(Object.freeze({ refus: pris ? 'nom' : 'marques' }));
     publier();
   }
 
@@ -763,7 +788,7 @@ export function creerSimulateur({
       } else {
         son.arreter();
         rangerTrace();
-        pas = null;
+        quitterPas();
         charger();
         publier();
       }
@@ -825,12 +850,8 @@ export function creerSimulateur({
       publier();
     },
     // The button of a Keycap Button or a Rotary Button: 'KeycapButton1'...
-    appuyerJacdac(cle) {
-      memoire?.appuyer(cle);
-    },
-    relacherJacdac(cle) {
-      memoire?.relacher(cle);
-    },
+    appuyerJacdac: appuyer,
+    relacherJacdac: relacher,
     // The program uses the radio (steami.Radio, bluetooth, aioble), until the next one starts.
     get radio() {
       return memoire?.radio ?? false;
@@ -959,14 +980,20 @@ export function creerSimulateur({
     },
     annulerCapture: analyseur.annuler,
 
-    // nom: one of BOUTONS (memoire.mjs).
+    // nom: one of BOUTONS (memoire.mjs). Whether it is down after this press: at a stop of a
+    // step by step, a press holds a button and the next one releases it.
     appuyer(nom) {
-      memoire?.appuyer(nom);
       analyseur.changer(nom, true);
+      return appuyer(nom);
     },
     relacher(nom) {
-      memoire?.relacher(nom);
+      relacher(nom);
       analyseur.changer(nom, false);
+    },
+    // The buttons, of the board and of the Jacdac modules, that a press at a stop holds, whoever
+    // presses them: until the next press, or the end of the step by step.
+    get gardes() {
+      return gardes;
     },
     // capteur: one of capteurs.mjs that is not an action. Kept from one program to the
     // next. undefined in a page that is not isolated.

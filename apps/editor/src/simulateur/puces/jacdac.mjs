@@ -203,8 +203,6 @@ function comportementDe({ cle, genre }, { ligne, lire, anneau }) {
       else if (numero === 0x01) luminosite = octets[0];
       montrerAnneau();
     },
-    // Whether the reply of this register says that the button is pressed.
-    ditAppuye: (service, numero) => service === bouton && numero === LECTURE && etat.appui !== null,
     // The button of a Keycap Button or a Rotary Button, at the time t.
     appuyer(appuye, t) {
       if (bouton < 0) return;
@@ -223,12 +221,10 @@ function comportementDe({ cle, genre }, { ligne, lire, anneau }) {
   };
 }
 
-export function creerLigneJacdac(options) {
-  const { modules, lire, anneau, identifier, maintenant, autres, surLecture } = options;
+export function creerLigneJacdac({ modules, lire, anneau, identifier, maintenant, autres }) {
   const comportements = new Map();
   const ligne = creerLigne({
     maintenant,
-    surLecture,
     surEcriture(cle, service, numero, octets) {
       const comportement = comportements.get(cle);
       if (comportement) comportement.surEcriture(numero, octets);

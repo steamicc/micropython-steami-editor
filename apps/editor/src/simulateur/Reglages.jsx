@@ -165,7 +165,7 @@ function Stockage({ simulateur, stockage, regarder, montre }) {
   );
 }
 
-// A button held while it is pressed, as A and B of the board: the button of a module.
+// A button held as A and B of the board: the button of a module.
 function Appuyer({ cle, nom, appuis, tenu }) {
   const gestes = useGestes(cle, appuis);
   return (
@@ -271,6 +271,7 @@ const unClignote = ({ modules }) => modules.some(({ identifie }) => identifie);
 function ModulesJacdac({ simulateur, programme, PanneauModules }) {
   const [{ modules }, regarder] = useSuivi(simulateur, 'jacdac', unClignote);
   const { appuis, tenus } = useAppuis(simulateur.appuyerJacdac, simulateur.relacherJacdac);
+  const enfonces = [...tenus, ...simulateur.gardes];
   const avecAjouts = Boolean(PanneauModules && simulateur.extensions && programme?.jacdac);
   const liste = modules.map((module) => (
     <ModuleJacdac
@@ -278,7 +279,7 @@ function ModulesJacdac({ simulateur, programme, PanneauModules }) {
       module={module}
       simulateur={simulateur}
       appuis={appuis}
-      tenus={tenus}
+      tenus={enfonces}
       regarder={regarder}
     />
   ));

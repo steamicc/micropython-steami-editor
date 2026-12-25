@@ -374,15 +374,6 @@ dans_un_rappel = [0]
 _VARIABLES_MAX = 30
 
 
-class _Boutons(tuple):
-    """The names of steami.buttons, which look one up at each call: the board is told which. Not a
-    function around the calls, which would add a line to the errors of the program."""
-
-    def index(self, nom):
-        steami_sim.pas_demander(nom)
-        return super().index(nom)
-
-
 def _generateur():
     yield
 
@@ -484,10 +475,7 @@ def pas_a_pas(noms, ordre, lecture):
     the code that defines _texte(v)."""
     import builtins
 
-    from steami import buttons
-
     global _pas_actif, _noms, _ordre, _texte
-    buttons._NAMES = _Boutons(buttons._NAMES)
     outils = {}
     exec(lecture, outils)
     _texte = outils["_texte"]

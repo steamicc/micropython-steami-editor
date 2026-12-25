@@ -138,6 +138,8 @@ export const file = ({ places, nombres: n }, options) => ({
         prevenir();
         return true;
       },
+      // How many have been written: of either side, to compare.
+      ecrits: () => Atomics.load(ecrits, 0),
       // Of the side that reads.
       vide,
       // The oldest one, which stays until retirer(); null without one.

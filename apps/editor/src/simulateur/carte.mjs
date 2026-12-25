@@ -85,21 +85,10 @@ const RETARD_NOTE_MS = 20;
 const NUMERO_RADIO = 999;
 // The events of the radio come at least so far apart while the program does not wait.
 const ECART_RADIO_MS = 5;
-// A button clicked during a stop of the step by step stays pressed for the program until the
-// first of: APPUI_ARRET_MS of its clock after the press was given; the stop before a line that
-// has already read it pressed. So each line of a loop sees the press once, and only once: a
-// chain of tests, a debounce, a loop that waits for the release. The clock stands still during
-// the stops, and hardly moves from one to the next.
-const APPUI_ARRET_MS = 200;
-// steami.Buttons ignores a change for 20 ms after the one before (DEBOUNCE_MS): the changes of a
-// button that is clicked during a stop are at least so far apart, by a move of the clock.
-const ECART_BOUTON_MS = 25;
-// The library of a Jacdac button reuses a reply for 50 ms (_FRESH_MS), which takes many steps
-// to pass: a press given from a stop, then a release after a read, each move the clock of the
-// program by this.
-const REPONSE_GARDEE_MS = 60;
-// The callbacks of the pins have the number of their line; from this one on, the others.
-const LIGNES_IRQ = 16;
+// The board clock stands still during the stops of the step by step, but the libraries wait after a
+// change of a button (20 ms, steami.Buttons) or keep an answer (50 ms, Jacdac): when a button has
+// changed during a stop, the clock goes on this much later, so that the next line sees it.
+const AVANCE_BOUTON_MS = 60;
 // The actions of the panel, whose setting is the time when they were asked.
 const ACTIONS = new Set(['secousse', 'chute', 'tourner', 'claquement']);
 
@@ -121,18 +110,11 @@ export function creerCarte({
   let origine = horloge();
   const tenus = memoire.demarrer();
   const reel = () => horloge() - origine;
-  let gel = null; // the time of the page of figer()
-  let reprise = -Infinity; // reel() at the last stop: what took place during it is of then
-  // The buttons pressed during a stop (APPUI_ARRET_MS): button -> { donne: reel() when the
-  // press was given; lus: the places of the program that read it pressed; tour: the places
-  // passed since the line that read it is not known, null otherwise (suivreTour()); du: the
-  // program came back to one of them; relache: it has been let go, and its release waits }.
-  const clics = new Map();
-  const changes = new Map(); // button -> reel() of its last change
-  let lieu = null; // the place of the program at the last stop, as figer() takes it
-  let demande = null; // the button that the program asks steami.Buttons for, null for all
-  let enPas = false; // from a stop to the next one, not « continuer »
-  let suite = null; // a change of a button that waits for the callback of the one before
+  let gel = null; // at figer(): { temps (of the page), changements (of the buttons, a count) }
+  // A button that changed during the last stop did at the time of the stop: up to repart, the time
+  // of the page at its end, it is reprise, that of reel() at its start.
+  let reprise = 0;
+  let repart = -Infinity;
   // The actions of the panel: name -> { brut: as asked, vu: the same in the time of the page as
   // the board sees it, moved by the stops as its clock is }.
   const dates = new Map();
@@ -151,8 +133,6 @@ export function creerCarte({
     anneau: (cle, pixels, luminosite) => memoire.anneau(cle, pixels, luminosite),
     identifier: (cle) => memoire.identifier(cle, origine + reel() + IDENTIFICATION_MS),
     maintenant: reel,
-    // The library may keep the reply for the lines that follow.
-    surLecture: (cle) => noterLecture((nom) => nom === cle, true),
     autres: {
       surEcriture: (...recu) => modulesPage.surEcriture(...recu),
       surCommande: (...recu) => modulesPage.surCommande(...recu),
@@ -166,7 +146,7 @@ export function creerCarte({
   // While a callback runs, the time is the one of its event, and goes on from there:
   // the program sees when the event took place, not when the simulator told it.
   // It never goes back: an event older than what the program has read takes that time.
-  let rappel = null; // { numero, evenement, debut }
+  let rappel = null; // { evenement, debut }
   let lu = 0; // the last time that the program has read
   const instant = () => (rappel ? rappel.evenement + (reel() - rappel.debut) : reel());
   const temps = () => (lu = instant());
@@ -260,7 +240,6 @@ export function creerCarte({
   const croix = creerMcp23009e({
     surInt: (valeur) => brancher(INT_CROIX, valeur, evenementCroix),
     tirages: TIRAGES_CROIX,
-    surLecture: (appuyees) => noterLecture((nom) => (appuyees >> CROIX[nom]) & 1),
   });
   // It answers until the program holds its reset pin down.
   croix.reset(1);
@@ -283,103 +262,9 @@ export function creerCarte({
     }
   }
 
-  function appliquer(changement) {
-    const { bouton, appuye, temps: t } = changement;
-    const pendantArret = t - origine <= reprise;
-    const clic = clics.get(bouton);
-    if (clic && !appuye && pendantArret) {
-      clic.relache = true;
-      return;
-    }
-    // Pressed again before its release was due: the release first, then the press when the
-    // callback of the release has run, as an interrupt line keeps one event.
-    if (clic?.relache) {
-      espacer(bouton);
-      relacher(bouton, Math.max(t - origine, reprise));
-      suite = changement;
-      return;
-    }
-    if (appuye && pendantArret) {
-      espacer(bouton);
-      const clic = { donne: reel(), lus: new Set(), tour: null, du: false, relache: false };
-      if (relacheEcoutee(bouton)) suivreTour(clic);
-      clics.set(bouton, clic);
-    } else clics.delete(bouton);
-    basculer(bouton, appuye, Math.max(t - origine, reprise));
-  }
-
-  // Moves the clock of the program, for its library to take the next change of a button.
-  // reprise follows: the changes made during the same stop are still of it.
-  function espacer(bouton) {
-    const deLaCarte = bouton in BROCHES_BOUTONS || bouton in CROIX;
-    const depuis = reel() - (changes.get(bouton) ?? -Infinity);
-    const avance = deLaCarte ? Math.max(0, ECART_BOUTON_MS - depuis) : REPONSE_GARDEE_MS;
-    origine -= avance;
-    reprise += avance;
-  }
-
-  // The program has a callback for the release of this button, and none for its press.
-  function relacheEcoutee(bouton) {
-    const nom = BROCHES_BOUTONS[bouton];
-    return [...lignes.values()].some((l) => l.broche.nom === nom && l.fronts === MONTANT);
-  }
-
-  // The line that waits for this click is not known: it is given a whole turn of the program,
-  // up to the first place that it passes twice from now on.
-  function suivreTour(clic) {
-    clic.tour ??= new Set([lieu]);
-  }
-
-  function prochainChangement(avant, maintenant) {
-    const changement = suite ?? memoire.changement(avant, maintenant);
-    suite = null;
-    return changement;
-  }
-
-  // The program has read as pressed the buttons for which appuye() is true. gardee: other lines
-  // may get the same answer, without a read.
-  function noterLecture(appuye, gardee = false) {
-    // Not a callback of a pin: steami.Buttons reads the level there, for a call to come.
-    if (!enPas || (rappel && rappel.numero < LIGNES_IRQ)) return;
-    for (const [bouton, clic] of clics) {
-      if (!appuye(bouton)) continue;
-      if (rappel || gardee) suivreTour(clic);
-      else if (demande === null || demande === bouton) clic.lus.add(lieu);
-    }
-  }
-
-  // The program stops at this place.
-  function passer(ici) {
-    lieu = ici;
-    demande = null;
-    for (const clic of clics.values()) {
-      if (clic.lus.has(lieu) || clic.tour?.has(lieu)) clic.du = true;
-      clic.tour?.add(lieu);
-    }
-    while (relacheDue(-Infinity));
-  }
-
-  function relacher(bouton, evenement) {
-    clics.delete(bouton);
-    basculer(bouton, false, evenement);
-  }
-
-  // The first release that waits and is due at t, given; false without one.
-  function relacheDue(t) {
-    for (const [bouton, { donne, du, relache }] of clics) {
-      if (!relache) continue;
-      const echeance = donne + APPUI_ARRET_MS;
-      if (echeance > t && !du) continue;
-      if (du) espacer(bouton);
-      relacher(bouton, Math.max(Math.min(echeance, instant()), reprise));
-      return true;
-    }
-    return false;
-  }
-
-  function basculer(bouton, appuye, evenement) {
+  function appliquer({ bouton, appuye, temps: t }) {
+    const evenement = t <= repart ? reprise : t - origine;
     evenements++;
-    changes.set(bouton, evenement);
     if (bouton in BROCHES_BOUTONS) {
       brancher(BROCHES_BOUTONS[bouton], appuye ? 0 : 1, evenement);
     } else if (!(bouton in CROIX)) {
@@ -465,7 +350,7 @@ export function creerCarte({
   let radioLibre = true; // the program has waited since
 
   function commencer(numero, evenement) {
-    rappel = { numero, evenement: Math.max(evenement, lu), debut: reel() };
+    rappel = { evenement: Math.max(evenement, lu), debut: reel() };
     evenements++;
     return numero;
   }
@@ -475,8 +360,7 @@ export function creerCarte({
     if (rappel && reel() - rappel.debut < NIVEAUX_FIGES_MS) return;
     const avant = origine + instant();
     const maintenant = origine + reel();
-    for (let c; (c = prochainChangement(avant, maintenant));) appliquer(c);
-    while (relacheDue(instant()));
+    for (let c; (c = memoire.changement(avant, maintenant));) appliquer(c);
   }
 
   const reglage = (nom) => memoire.reglage(nom);
@@ -544,26 +428,23 @@ export function creerCarte({
     reel,
     temps, // for the program only
     // A stop of the step by step, from figer() to reprendre(): nothing of the program runs, and
-    // this time does not exist for its clock, its timers nor its notes. ici: the line where it
-    // stops, with those that called it, as a text.
-    figer(ici) {
-      gel = horloge();
-      passer(ici);
+    // this time does not exist for its clock, its timers nor its notes (but AVANCE_BOUTON_MS).
+    figer() {
+      gel = { temps: horloge(), changements: memoire.changements() };
       if (sonneA(reel())) redire(reel(), 0, Infinity);
     },
-    // continuer: the program goes on without a stop at the next line.
-    reprendre(continuer = false) {
-      enPas = !continuer;
-      const arret = gel - origine;
-      const duree = horloge() - gel;
+    reprendre() {
+      repart = horloge();
+      reprise = gel.temps - origine;
+      let duree = repart - gel.temps;
+      if (memoire.changements() !== gel.changements) duree -= Math.min(duree, AVANCE_BOUTON_MS);
       // An action asked during the stop is of then, as a button.
       for (const action of ACTIONS) {
         const date = dater(action);
-        date.vu = Math.min(date.vu, gel) + duree;
+        date.vu = Math.min(date.vu, gel.temps) + duree;
       }
       origine += duree;
-      reprise = arret;
-      if (sonneA(arret)) redire(arret, sons.at(-1).hz, sons.at(-1).fin);
+      if (sonneA(reel())) redire(reel(), sons.at(-1).hz, sons.at(-1).fin);
     },
     // Rows of the screen, from the driver: to the page, and to what the board draws.
     afficher(octets, y) {
@@ -626,19 +507,8 @@ export function creerCarte({
     ecrireBroche(numero, valeur) {
       varier(broches[numero], () => (broches[numero].sortie = valeur ? 1 : 0));
     },
-    // The program asks steami.Buttons for this button, up to the next stop: the library reads
-    // them all at each call.
-    demander(bouton) {
-      if (!rappel) demande = bouton;
-    },
     // The digital input of an analog pin is off.
-    lireBroche(numero) {
-      const broche = broches[numero];
-      if (broche.mode === ANALOGIQUE) return 0;
-      const valeur = niveau(broche);
-      if (!valeur) noterLecture((nom) => BROCHES_BOUTONS[nom] === broche.nom);
-      return valeur;
-    },
+    lireBroche: (numero) => (broches[numero].mode === ANALOGIQUE ? 0 : niveau(broches[numero])),
     modeBroche: (numero) => broches[numero].mode,
 
     // machine.ADC: whether the pin has one; then its reading, 0 to 4095, which the panel
@@ -716,9 +586,9 @@ export function creerCarte({
           attentes.delete(ligne);
           return commencer(ligne, evenement);
         }
-        const changement = prochainChangement(origine + limite, origine + maintenant);
-        if (changement) appliquer(changement);
-        else if (!relacheDue(limite)) break;
+        const changement = memoire.changement(origine + limite, origine + maintenant);
+        if (!changement) break;
+        appliquer(changement);
       }
       // The program runs between two events of the radio, as on the board where they come
       // a few hundred µs apart (an advertisement, then its scan response): the next one
@@ -769,12 +639,7 @@ export function creerCarte({
       suivreAir();
       const air = masque || !irqRadio ? null : ble.echeance();
       const aDire = modulesPage.echeance();
-      const autres = Math.min(
-        ...[m?.echeance ?? Infinity, air ?? Infinity, aDire, reel() + reveil],
-        ...(masque
-          ? []
-          : [...clics.values()].filter((c) => c.relache).map((c) => c.donne + APPUI_ARRET_MS)),
-      );
+      const autres = Math.min(m?.echeance ?? Infinity, air ?? Infinity, aDire, reel() + reveil);
       const duree = Math.min(fin, autres) - reel();
       if (duree > 0) memoire.attendre(duree);
       return true;
