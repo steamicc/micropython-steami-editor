@@ -18,6 +18,10 @@ export function creerAppuis({ appuyer, relacher }) {
       tenus.delete(nom);
       relacher(nom);
     },
+    // Whoever holds it: the button goes away, and hears none of them any more.
+    lacher(nom) {
+      if (tenus.delete(nom)) relacher(nom);
+    },
     toutRelacher() {
       const noms = [...tenus.keys()];
       tenus.clear();

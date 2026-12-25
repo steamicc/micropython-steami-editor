@@ -41,3 +41,17 @@ test('the page knows which buttons are held', () => {
   appuis.appuyer('A', 1);
   assert.equal(appuis.tient('A'), true);
 });
+
+test('let go: released whoever holds it', () => {
+  const { appuis, vus } = banc();
+  appuis.appuyer('A', 1);
+  appuis.appuyer('A', 'clavier');
+  appuis.appuyer('B', 2);
+  appuis.lacher('A');
+  appuis.lacher('A');
+  // The finger and the key leave after: nothing more.
+  appuis.relacher('A', 1);
+  appuis.relacher('A', 'clavier');
+  assert.deepEqual(vus, ['+A', '+B', '-A']);
+  assert.equal(appuis.tient('A'), false);
+});
