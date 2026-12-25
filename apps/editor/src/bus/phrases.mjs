@@ -124,8 +124,11 @@ function resumeDe(composant, { lecture, ecrits, lus }) {
 export function decrire(echange) {
   const { bus, coupe, douteux, parties, balayage } = echange;
   if (balayage) {
+    const acteurs = T.acteurs(T.carte, T.tousLesAppareils);
+    // A doubtful probe: what answered is not sure, nor that nobody else did.
+    if (douteux) return { acteurs, resume: T.douteux, phrase: null, etat: 'douteux' };
     return {
-      acteurs: T.acteurs(T.carte, T.tousLesAppareils),
+      acteurs,
       resume: T.reponses(balayage.length),
       phrase: T.balayage(balayage.map((adresse) => hexa(adresse))),
       etat: 'normal',
@@ -188,19 +191,42 @@ const cadre = ({ bus, origine, coupe, pendant }) => ({
   ...(pendant && { pendant }),
 });
 
-// The probes in a row that start at i, to higher and higher addresses.
-function finDesSondes(echanges, i) {
+// A doubtful exchange without a data byte may be a probe, or two of them: it does not cut a scan.
+const peutEtreUneSonde = ({ coupe, douteux, parties }) =>
+  !coupe && douteux && parties.every(({ octets }) => octets.length === 0);
+
+// The probes in a row that start at i, to higher and higher addresses. Returns where the last
+// certain one ends, and whether a doubtful one is among them.
+function suiteDeSondes(echanges, i) {
   const memeCadre = JSON.stringify(cadre(echanges[i]));
+  let adresse = echanges[i].parties[0].adresse;
   let fin = i + 1;
-  while (
-    fin < echanges.length &&
-    estUneSonde(echanges[fin]) &&
-    JSON.stringify(cadre(echanges[fin])) === memeCadre &&
-    echanges[fin].parties[0].adresse > echanges[fin - 1].parties[0].adresse
-  ) {
-    fin++;
+  let sures = 1;
+  let douteux = false;
+  let enAttente = false;
+  for (let j = i + 1; j < echanges.length; j++) {
+    const echange = echanges[j];
+    const sure = estUneSonde(echange);
+    if (!sure && !peutEtreUneSonde(echange)) break;
+    // The address of a doubtful exchange may be any: it takes no part in the order.
+    const suivante = sure ? echange.parties[0].adresse : undefined;
+    if (JSON.stringify(cadre(echange)) !== memeCadre || suivante <= adresse) break;
+    adresse = suivante ?? adresse;
+    if (sure) {
+      fin = j + 1;
+      sures++;
+      douteux ||= enAttente;
+    } else enAttente = true;
   }
-  return fin;
+  return { fin, sures, douteux };
+}
+
+// A doubtful probe right beside a scan may be one of its addresses.
+function toucheUnDoute(echanges, i, fin) {
+  const memeCadre = JSON.stringify(cadre(echanges[i]));
+  return [echanges[i - 1], echanges[fin]].some(
+    (voisin) => voisin && peutEtreUneSonde(voisin) && JSON.stringify(cadre(voisin)) === memeCadre,
+  );
 }
 
 // The same exchange, whenever it was: everything but its times.
@@ -221,13 +247,14 @@ export function regrouper(echanges) {
     let echange = echanges[i];
     let suivant = i + 1;
     if (estUneSonde(echange)) {
-      const fin = finDesSondes(echanges, i);
-      if (fin - i >= SONDES_DU_BALAYAGE) {
+      const { fin, sures, douteux } = suiteDeSondes(echanges, i);
+      if (sures >= SONDES_DU_BALAYAGE) {
         const balayage = echanges
           .slice(i, fin)
-          .filter(({ parties }) => parties[0].accuses[0])
+          .filter((e) => estUneSonde(e) && e.parties[0].accuses[0])
           .map(({ parties }) => parties[0].adresse);
-        echange = { ...cadre(echange), parties: [], balayage };
+        const doute = douteux || toucheUnDoute(echanges, i, fin);
+        echange = { ...cadre(echange), parties: [], balayage, ...(doute && { douteux: true }) };
         suivant = fin;
       }
     }
