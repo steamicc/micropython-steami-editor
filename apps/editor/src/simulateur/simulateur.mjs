@@ -10,6 +10,7 @@ import { relayer, relayerModules } from './courrier.mjs';
 import { HAUTEUR, LARGEUR, creerMemoire, horlogeCommune } from './memoire.mjs';
 import { creerSon } from './son.mjs';
 import { CONFIG_DE_DEPART } from './stockage.mjs';
+import { FICHIER_PRINCIPAL } from '../projet/principal.mjs';
 import { decrireSignal } from './signaux.mjs';
 
 // Output given to the console and the curves at each frame, in characters: more would
@@ -76,6 +77,7 @@ function traceFinale(sortie) {
 // of creerVoisinage() (voisinage.mjs); without it, or when it gives null, the board is alone:
 // neither neighbours nor devices nor Jacdac modules of the page (its externes, and
 // suivreProgramme(), which plugs those that a program names), and extensions is null.
+// marquage(source, ligne): main.py with marks around a line to observe (observation/marques.mjs).
 // The end of the file that the page shows: its last whole lines, in this many bytes.
 const FIN_OCTETS = 2048;
 function finDuFichier(page) {
@@ -98,6 +100,7 @@ export function creerSimulateur({
   horloge,
   minuteur,
   creerContexte = () => new AudioContext(),
+  marquage,
 }) {
   // Only an isolated page has SharedArrayBuffer.
   const memoire = isolation === 'ok' ? creerMemoire() : null;
@@ -131,6 +134,7 @@ export function creerSimulateur({
   // for a line.
   let clavier = null;
   let projet = []; // the files of lancement
+  let ligneObservee = null; // that of main.py to mark when they run, or null
   // projet is to run once the engine is ready: { reponses, pret: its Jacdac modules are there, or not
   // awaited any more, null as long as they were not asked for, renoncer(): they are not awaited any
   // more }.
@@ -384,6 +388,20 @@ export function creerSimulateur({
     reponses.forEach(taper);
   }
 
+  // The files as they run: main.py marked around the line to observe. projet stays as it is, for
+  // the console and the page.
+  function aExecuter() {
+    const principal = projet.find((f) => f.nom === FICHIER_PRINCIPAL);
+    const marquee =
+      ligneObservee === null || !principal ? null : marquage(principal.contenu, ligneObservee);
+    if (!marquee) return { fichiers: projet };
+    const { source: contenu, ...observer } = marquee;
+    return {
+      fichiers: projet.map((f) => (f === principal ? { ...f, contenu } : f)),
+      observer,
+    };
+  }
+
   // In a new engine, the files are those of the last run.
   function envoyer(message) {
     const { modulesJacdac: jacdac } = lire(projet);
@@ -392,7 +410,8 @@ export function creerSimulateur({
     clavier = null;
     moteur.neuf = false;
     moteur.worker.postMessage({
-      ...{ ...message, fichiers: projet, jacdac },
+      ...{ ...message, jacdac },
+      ...(message.type === 'executer' ? aExecuter() : { fichiers: projet }),
       ...(venus.length > 0 && { externes: venus }),
     });
     externes?.enMarche(true);
@@ -539,8 +558,9 @@ export function creerSimulateur({
     }
   }
 
-  function executer({ id, fichiers }) {
+  function executer({ id, fichiers }, { observer = null } = {}) {
     if (!memoire) return;
+    ligneObservee = observer;
     analyseur.annuler();
     son.arreter();
     projet = fichiers.map(({ nom, contenu }) => ({ nom, contenu }));
@@ -651,8 +671,9 @@ export function creerSimulateur({
     // Ctrl-D: a new board, which runs the last program again.
     redemarrer() {
       if (!memoire) return;
-      if (lancement) executer({ id: lancement.projet, fichiers: projet });
-      else {
+      if (lancement) {
+        executer({ id: lancement.projet, fichiers: projet }, { observer: ligneObservee });
+      } else {
         son.arreter();
         rangerTrace();
         charger();
@@ -803,7 +824,8 @@ export function creerSimulateur({
       charger();
       publier();
     },
-    // Runs a project, in place of the program or of the capture that runs.
+    // Runs a project, in place of the program or of the capture that runs. observer: the line
+    // of main.py whose exchanges tell it (echanges, pendant).
     executer,
     // Stops what runs: a program, or a capture.
     arreter() {

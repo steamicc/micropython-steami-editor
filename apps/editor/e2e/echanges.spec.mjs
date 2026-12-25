@@ -123,13 +123,14 @@ test('« Réglage libre » shows the analyser, and the choice is kept', async ({
   await expect(page.getByText(TEXTES_BUS.vide)).toBeVisible();
 });
 
-test('with the board as target, only the free settings', async ({ page }) => {
+test('with the board as target, the same two views', async ({ page }) => {
   await installerFausseCarte(page);
   await ouvrir(page);
   await bouton(page, TEXTES.cibles.carte.nom).click();
+  await expect(page.getByText(TEXTES_BUS.observerAide)).toBeVisible();
+  await expect(page.getByText(TEXTES_BUS.simule)).toHaveCount(0);
+  await bouton(page, TEXTES_BUS.vueLibre).click();
   await expect(page.getByText(TEXTES.analyseurVideTexte)).toBeVisible();
-  await expect(bouton(page, TEXTES_BUS.vueEchanges)).toHaveCount(0);
-  await expect(bouton(page, TEXTES_BUS.vueLibre)).toHaveCount(0);
 });
 
 // Two readings in turn, so that the lines are not gathered in one.

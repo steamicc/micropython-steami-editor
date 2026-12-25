@@ -1,0 +1,331 @@
+// The observation of a line of main.py from the Analyseur logique tab: on the board (the fake
+// one prints the messages of the observer) and in the simulator.
+import { expect, test } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
+import absente from '../src/bus/captures/absente-v1c.json' with { type: 'json' };
+import lecture from '../src/bus/captures/lecture-v1c.json' with { type: 'json' };
+import { TEXTES_BUS as T } from '../src/textes/bus.fr.mjs';
+import { TEXTES } from '../src/textes/fr.mjs';
+import { installerFausseCarte } from './fausseCarte.mjs';
+import { remplir } from './navigateurs.mjs';
+
+// The simulator needs it (playwright.config.mjs).
+test.use({ serviceWorkers: 'allow' });
+test.setTimeout(90_000);
+
+const MESURES = `from steami import Temperature
+from time import sleep
+t = Temperature()
+
+while True:
+    v = t.read()
+    sleep(1)
+`;
+
+// A program that ends: what the board says at the end arrives.
+const UNE_FOIS = `from steami import Temperature
+t = Temperature()
+v = t.read()
+`;
+
+// The messages of the observer for one capture.
+function capture(passage, { suites = lecture.suites, ...entete } = {}) {
+  const octets = [];
+  let points = 0;
+  for (const [niveau, duree] of suites) {
+    points += duree;
+    for (let reste = duree; reste > 0; reste -= 16383) {
+      const mot = (niveau << 14) | Math.min(reste, 16383);
+      octets.push(mot & 255, mot >> 8);
+    }
+  }
+  const messages = [
+    {
+      ...{ type: 'capture', ligne: 6, passage, f: lecture.frequence, n: points },
+      // ligne: 3 for UNE_FOIS.
+      ...{ us: Math.round((points * 1e6) / lecture.frequence), pleine: 0, defaut: 0 },
+      ...entete,
+    },
+  ];
+  for (let i = 0; i < octets.length; i += 240) {
+    const d = Buffer.from(octets.slice(i, i + 240)).toString('base64');
+    messages.push({ type: 'suites', d });
+  }
+  messages.push({ type: 'capture_fin', k: octets.length / 2 });
+  return messages;
+}
+const fin = (passages) => ({ type: 'fin', passages });
+const MESURE = [...capture(1), ...capture(2), fin(5)];
+
+const bouton = (page, name) => page.getByRole('button', { name, exact: true });
+const onglet = (page, name) => page.getByRole('tab', { name, exact: true });
+const liste = (page) => page.getByRole('listbox', { name: T.liste });
+const lignes = (page) => liste(page).getByRole('option');
+const marque = (page) => page.getByRole('group', { name: T.ligneObservee });
+const observer = (page, ligne = 6) => bouton(page, T.observer(ligne));
+const vue = (page) => page.locator('.observation-vue');
+const codeRecu = (page) => page.evaluate(() => window.__carte.journal.codes);
+
+// Puts the cursor on a line of the code.
+async function curseur(page, ligne) {
+  await page
+    .locator('.cm-content .cm-line')
+    .nth(ligne - 1)
+    .click();
+}
+
+async function ouvrir(page, { programme = MESURES, cible = 'carte', ...options } = {}) {
+  await installerFausseCarte(page, options);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/');
+  await expect(onglet(page, 'main.py')).toBeVisible();
+  await remplir(page, programme);
+  await bouton(page, TEXTES.cibles[cible].nom).click();
+  await onglet(page, TEXTES.ongletAnalyseur).click();
+}
+
+async function observerLigne(page, ligne = 6) {
+  await curseur(page, ligne);
+  await observer(page).click();
+}
+
+test('the button names the line that would be observed', async ({ page }) => {
+  await ouvrir(page);
+  await expect(bouton(page, T.vueEchanges)).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByText(T.observerAide)).toBeVisible();
+  await curseur(page, 6);
+  await expect(observer(page)).toBeEnabled();
+  await expect(vue(page)).toContainText('v = t.read()');
+  await curseur(page, 3);
+  await expect(observer(page, 3)).toBeVisible();
+  // On « while True: », the first statement that follows.
+  await curseur(page, 5);
+  await expect(observer(page)).toBeEnabled();
+  await expect(marque(page)).toHaveCount(0);
+
+  // Another file: greyed, with why.
+  await bouton(page, TEXTES.ajouterFichier).click();
+  const champ = page.getByRole('textbox', { name: 'Nom du fichier' });
+  await champ.fill('outils.py');
+  await expect(champ).toHaveValue('outils.py');
+  await champ.press('Enter');
+  await expect(onglet(page, 'outils.py')).toHaveAttribute('aria-selected', 'true');
+  await expect(bouton(page, T.observerUneLigne)).toBeDisabled();
+  await expect(bouton(page, T.observerUneLigne)).toHaveAccessibleDescription(T.seulementMain);
+  await expect(page.getByText(T.seulementMain)).toBeVisible();
+});
+
+test('a click marks the line and shows what the board measured', async ({ page }) => {
+  await ouvrir(page, { observation: MESURE });
+  await observerLigne(page);
+  await expect(marque(page)).toHaveText('    v = t.read()');
+  await expect(page.getByText(T.mesure(6, 2, 9))).toBeVisible();
+  await expect(lignes(page)).toHaveCount(7);
+  await expect(onglet(page, TEXTES.ongletAnalyseur)).toHaveAttribute('aria-selected', 'true');
+  const codes = await codeRecu(page);
+  expect(codes).toEqual([
+    MESURES.replace('v = t.read()', '_steami_pt(6); v = t.read(); _steami_pt(-6)'),
+  ]);
+
+  // The last byte read is not acknowledged: the end of the reading.
+  await lignes(page).last().click();
+  await expect(vue(page)).toContainText('La carte lit 8 octets dans le BME280 (0x76)');
+  await expect(vue(page)).toContainText(T.finDeLecture);
+
+  // No message of the board in the console.
+  await onglet(page, TEXTES.ongletConsole).click();
+  const console_ = page.getByRole('region', { name: 'Sortie du programme' });
+  await expect(console_).not.toContainText('capture');
+  await onglet(page, TEXTES.ongletAnalyseur).click();
+  await expect(lignes(page)).toHaveCount(7);
+
+  // The mark follows its line, and goes with Essayer.
+  await curseur(page, 1);
+  await page.keyboard.press('Home');
+  await page.keyboard.press('Enter');
+  await expect(marque(page)).toHaveText('    v = t.read()');
+  await expect(page.locator('.cm-ligne-observee-numero')).toHaveText('7');
+  await curseur(page, 4);
+  await observer(page, 4).click();
+  await expect(page.locator('.cm-ligne-observee-numero')).toHaveText('4');
+  // Its program has left: Essayer before that gives the observation up.
+  await expect.poll(async () => (await codeRecu(page)).length).toBe(2);
+  await bouton(page, TEXTES.essayer).click();
+  await expect(marque(page)).toHaveCount(0);
+  await onglet(page, TEXTES.ongletAnalyseur).click();
+  await expect(page.getByText(T.observerAide)).toBeVisible();
+  await expect(lignes(page)).toHaveCount(0);
+  // Two observations, then the program as it is written.
+  await expect.poll(async () => (await codeRecu(page)).length).toBe(3);
+  expect((await codeRecu(page)).at(-1)).not.toContain('_steami_pt');
+});
+
+const erreur = async (page, texte) => {
+  await page.evaluate((t) => window.__carte.tracer(t), texte);
+};
+
+for (const [cas, observation, message, programme = MESURES, ligne = 6] of [
+  ['nothing on the bus', [...capture(1, { suites: [[3, 5000]] }), fin(1)], T.problemes.vide(6)],
+  ['a line never reached', [fin(0)], T.problemes.jamais(3), UNE_FOIS, 3],
+  ['SDA held low', [...capture(1, { suites: [[1, 5000]] }), fin(1)], T.problemes.SDA()],
+  ['a doubtful capture', [...capture(1, { defaut: 1 }), fin(1)], T.problemes.dma()],
+  [
+    'a window too short',
+    [...capture(1, { suites: lecture.suites.slice(0, 500) }), fin(1)],
+    T.coupee,
+  ],
+  ['a full memory of capture', [...capture(1, { pleine: 1 }), fin(1)], T.incomplete],
+  [
+    'a capture without exchanges that stops too early',
+    [...capture(1, { suites: [[3, 50000]], pleine: 1 }), fin(1)],
+    // 50 000 points at 2 MHz.
+    'Aucun échange I²C au début de la ligne 6 : la capture s’arrête après 25 ms.',
+  ],
+  ['not enough memory', [{ type: 'memoire' }], T.problemes.memoire()],
+  ['a board restarted', [{ type: 'absent' }], T.problemes.redemarree(), UNE_FOIS, 3],
+]) {
+  test(`the message of ${cas}`, async ({ page }) => {
+    await ouvrir(page, { observation, programme });
+    await curseur(page, ligne);
+    await observer(page, ligne).click();
+    await expect(vue(page).getByText(message, { exact: true })).toBeVisible();
+    if (cas.endsWith('too early')) {
+      await expect(vue(page).locator('.echanges-probleme')).toHaveCount(1);
+    }
+  });
+}
+
+test('an address that nobody answers, and the error of the program', async ({ page }) => {
+  await ouvrir(page, {
+    programme: UNE_FOIS,
+    observation: [
+      ...capture(1, { ligne: 3, suites: absente.suites, f: absente.frequence }),
+      fin(1),
+    ],
+  });
+  await erreur(
+    page,
+    'Traceback (most recent call last):\n  File "<stdin>", line 3, in <module>\nOSError: [Errno 19] ENODEV\n',
+  );
+  await curseur(page, 3);
+  await observer(page, 3).click();
+  // The error shows the console; the exchanges are still there.
+  await expect(onglet(page, TEXTES.ongletConsole)).toHaveAttribute('aria-selected', 'true');
+  await onglet(page, TEXTES.ongletAnalyseur).click();
+  await lignes(page).first().click();
+  await expect(vue(page)).toContainText(
+    'Personne ne répond à l’adresse 0x77. Vérifier l’adresse et le câblage.',
+  );
+});
+
+test('a doubtful exchange shows no byte', async ({ page }) => {
+  // A pulse of the clock of a single point, in the middle.
+  const suites = lecture.suites.map((s) => [...s]);
+  const i = suites.findIndex(([niveau, duree], rang) => rang > 40 && niveau & 1 && duree > 1);
+  suites[i][1] = 1;
+  await ouvrir(page, { observation: [...capture(1, { suites }), fin(1)] });
+  await observerLigne(page);
+  await lignes(page).filter({ hasText: 'décodage douteux' }).first().click();
+  await expect(vue(page).getByText(T.illisible, { exact: true })).toBeVisible();
+  await expect(page.locator('.echanges-octets')).toHaveCount(0);
+});
+
+test('a program that uses the name of the mark cannot be observed', async ({ page }) => {
+  await ouvrir(page, { programme: '_steami_pt = 1\n' });
+  await expect(page.getByText(T.problemes.nom())).toBeVisible();
+  await expect(bouton(page, T.observerUneLigne)).toBeDisabled();
+});
+
+test('Arrêter before any capture', async ({ page }) => {
+  await ouvrir(page, { observation: [] });
+  await observerLigne(page);
+  await expect(page.getByText(T.attente(6))).toBeVisible();
+  await bouton(page, TEXTES.arreter).click();
+  await expect(vue(page).getByText(T.problemes['sans-capture'](6))).toBeVisible();
+});
+
+test('Arrêter in the middle of a capture', async ({ page }) => {
+  const programme = `${MESURES}print('vu')\n`;
+  await ouvrir(page, { programme, observation: MESURE.slice(0, 2) });
+  await observerLigne(page);
+  // The header has arrived once what the board prints after it shows.
+  await onglet(page, TEXTES.ongletConsole).click();
+  await expect(page.getByRole('region', { name: TEXTES.consoleSortie })).toContainText('vu');
+  await onglet(page, TEXTES.ongletAnalyseur).click();
+  await bouton(page, TEXTES.arreter).click();
+  await expect(vue(page).getByText(T.problemes.arretee())).toBeVisible();
+});
+
+test('a new observation keeps the status region, and no exchange is chosen', async ({ page }) => {
+  await ouvrir(page, { observation: MESURE });
+  await observerLigne(page);
+  await expect(page.getByText(T.mesure(6, 2, 9))).toBeVisible();
+  await liste(page).getByRole('option').last().click();
+  const etat = vue(page).getByRole('status');
+  await etat.evaluate((e) => (e.dataset.meme = 'oui'));
+  await bouton(page, TEXTES.arreter).click();
+  // Another line, whose capture the fake board never sends: only the new run says it.
+  await curseur(page, 7);
+  await observer(page, 7).click();
+  await expect(etat).toContainText(T.attente(7));
+  await expect(etat).toHaveAttribute('data-meme', 'oui');
+  await bouton(page, TEXTES.arreter).click();
+  await observerLigne(page);
+  await expect(page.getByText(T.mesure(6, 2, 9))).toBeVisible();
+  await expect(liste(page).locator('[aria-selected="true"]')).toHaveCount(0);
+});
+
+test('the same gesture in the simulator marks the exchanges of the line', async ({ page }) => {
+  // An exchange before the line.
+  await ouvrir(page, {
+    cible: 'simulateur',
+    programme: MESURES.replace('t = Temperature()\n', 't = Temperature()\nt.read()\n'),
+  });
+  await curseur(page, 7);
+  await observer(page, 7).click();
+  await expect(marque(page)).toHaveText('    v = t.read()');
+  const siennes = liste(page).locator('[data-observee]');
+  await expect(siennes.first()).toBeVisible({ timeout: 30_000 });
+  await expect(siennes.first()).toContainText(T.pendantLigne(7));
+  // Those of the line of before are not.
+  await expect(lignes(page).first()).not.toHaveAttribute('data-observee');
+  await expect(page.getByText(T.simule)).toBeVisible();
+  for (const unite of ['µs', 'ms', 'Hz']) await expect(liste(page)).not.toContainText(unite);
+});
+
+test('neither the downloaded file nor the sharing link has the marks', async ({ page }) => {
+  await ouvrir(page, { observation: MESURE });
+  await observerLigne(page);
+  await expect(page.getByText(T.mesure(6, 2, 9))).toBeVisible();
+  const telechargement = page.waitForEvent('download');
+  await bouton(page, 'Enregistrer').click();
+  const contenu = await readFile(await (await telechargement).path(), 'utf8');
+  expect(contenu).toContain('v = t.read()');
+  expect(contenu).not.toContain('_steami_pt');
+
+  // The link carries the project: opened, it gives the code as it was written.
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: () => Promise.reject(new Error('refused')) },
+    });
+  });
+  await bouton(page, TEXTES.partagerLien).click();
+  const lien = await page.getByRole('textbox', { name: TEXTES.lienChamp }).inputValue();
+  const autre = await page.context().newPage();
+  await autre.goto(lien);
+  await expect(autre.locator('.cm-content')).toContainText('v = t.read()');
+  await expect(autre.locator('.cm-content')).not.toContainText('_steami_pt');
+});
+
+test('the narrow screen holds the view', async ({ page }) => {
+  await ouvrir(page, { observation: MESURE });
+  await curseur(page, 6);
+  await page.setViewportSize({ width: 400, height: 800 });
+  await expect(observer(page)).toBeInViewport();
+  await observer(page).click();
+  await expect(page.getByText(T.mesure(6, 2, 9))).toBeVisible();
+  const deborde = await page.evaluate(
+    () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+  );
+  expect(deborde).toBe(false);
+});

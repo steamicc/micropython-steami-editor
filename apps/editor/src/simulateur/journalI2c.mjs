@@ -4,6 +4,10 @@
 // The board acknowledges each byte that it reads, but the last one: its end.
 const accusesLus = (n) => [true, ...Array.from({ length: n }, (_, i) => i < n - 1)];
 
+// A line left by return has no mark at its end: its mark does not go on beyond this, as the
+// capture of the board, which lasts at most as long.
+const DUREE_SANS_FIN = 50; // ms
+
 // A program that never stops an exchange (writeto(..., False) in a loop) would make it grow
 // without limit: beyond this many parts, it is cut and goes on in another one.
 const PARTIES_MAX = 16;
@@ -17,12 +21,13 @@ export function creerJournalI2c({ envoyer, horloge, taille = 500, periode = 100 
   let debut = 0; // when the first of finis was finished
   const ouverts = new Map(); // bus -> its exchange that waits for its stop
   let marque = null; // the line of the program that runs, when it is known
+  let terme = Infinity; // when it is over without saying so
 
   const nouveau = (bus) => ({
     bus,
     origine: 'simule',
     coupe: false,
-    ...(marque && { pendant: marque }),
+    ...(marque && horloge() <= terme && { pendant: marque }),
     parties: [],
   });
 
@@ -83,9 +88,11 @@ export function creerJournalI2c({ envoyer, horloge, taille = 500, periode = 100 
       }
       finir({ ...nouveau(bus), balayage: adresses });
     },
-    // { ligne, passage } of the exchanges that start from now on; null: not known.
+    // { ligne, passage } of the exchanges that start from now on; null: not known. For a
+    // limited time: a line left by return or by an error says nothing at its end.
     pendant(ou) {
       marque = ou;
+      terme = horloge() + DUREE_SANS_FIN;
     },
     relancer,
     // The program is about to wait: sends what is due. Gives in how many ms the rest will be,

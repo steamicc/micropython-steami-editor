@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { decrire } from '../bus/phrases.mjs';
+import { marquage } from '../observation/marques.mjs';
 import { lancer } from './banc.mjs';
 
 // Runs a program; gives what lancer() gives, the batches and their exchanges.
@@ -176,4 +177,93 @@ bus.readfrom_mem(0x20, 0x09, 1)
     decrire(echange).phrase,
     'La carte écrit 0xF7 dans le BME280 (0x76), puis écrit 0x09 dans le MCP23009E (0x20), puis lit 1 octet dans le MCP23009E (0x20).',
   );
+});
+
+// The line observed, as the page sends it: main.py marked (simulateur.mjs).
+const observerLigne = (source, ligne) => {
+  const { source: marquee, ...pourLeMoteur } = marquage(source, ligne);
+  return observer(marquee, { observer: pourLeMoteur });
+};
+const passages = (echanges) =>
+  echanges.map(({ parties, pendant }) => [parties[0].adresse, pendant ?? null]);
+const LECTURE = 'bus.readfrom_mem(0x76, 0xD0, 1)';
+const AUTRE = 'bus.readfrom_mem(0x20, 0x09, 1)';
+const PRESENT = 'try:\n    _steami_pt\n    print(True)\nexcept NameError:\n    print(False)\n';
+
+test('the exchanges of the observed line tell it, with its passage, the others do not', async () => {
+  const { fin, texte, echanges } = await observerLigne(
+    `from steami import Steami; bus = Steami.i2c()
+for i in range(2):
+    ${LECTURE}
+    ${AUTRE}
+`,
+    3,
+  );
+  assert.equal(fin, 'normale', texte);
+  const lus = passages(echanges()).filter((_, i) => echanges()[i].parties.length > 1);
+  assert.deepEqual(lus.slice(-4), [
+    [BME280, { ligne: 3, passage: 1 }],
+    [0x20, null],
+    [BME280, { ligne: 3, passage: 2 }],
+    [0x20, null],
+  ]);
+});
+
+test('without an observation, builtins has no name of the mark', async () => {
+  const sans = await observer(PRESENT);
+  assert.equal(sans.texte.trim(), 'False', sans.texte);
+  const avec = await observerLigne(PRESENT, 3);
+  assert.equal(avec.texte.trim(), 'True', avec.texte);
+});
+
+test('a line left by return: its mark does not go on for long', async () => {
+  const { fin, texte, echanges } = await observerLigne(
+    `from steami import Steami; from time import sleep
+bus = Steami.i2c()
+def lire():
+    return ${LECTURE}
+lire()
+sleep(0.2)
+${AUTRE}
+`,
+    4,
+  );
+  assert.equal(fin, 'normale', texte);
+  assert.deepEqual(passages(echanges()).slice(-2), [
+    [BME280, { ligne: 4, passage: 1 }],
+    [0x20, null],
+  ]);
+});
+
+test('a line that fails: what the console runs afterwards is not of it', async () => {
+  const { fin, moteur, echanges } = await observerLigne(
+    `from steami import Steami; bus = Steami.i2c()
+bus.readfrom_mem(0x77, 0xD0, 1)
+`,
+    2,
+  );
+  assert.equal(fin, 'erreur');
+  assert.deepEqual(passages(echanges()).at(-1), [0x77, { ligne: 2, passage: 1 }]);
+  moteur.commander(AUTRE);
+  assert.deepEqual(passages(echanges()).at(-1), [0x20, null]);
+});
+
+test('a line whose error the program catches: its mark does not go on for long', async () => {
+  const { fin, texte, echanges } = await observerLigne(
+    `from steami import Steami; from time import sleep
+bus = Steami.i2c()
+try:
+    bus.readfrom_mem(0x77, 0xD0, 1)
+except OSError:
+    pass
+sleep(0.2)
+${AUTRE}
+`,
+    4,
+  );
+  assert.equal(fin, 'normale', texte);
+  assert.deepEqual(passages(echanges()).slice(-2), [
+    [0x77, { ligne: 4, passage: 1 }],
+    [0x20, null],
+  ]);
 });

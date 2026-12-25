@@ -44,10 +44,11 @@ function demandeDe(programme) {
 // preparer(page): before the engine is loaded; pret(): just before the program runs.
 // page: that of a former run, for what the board keeps (its storage). courrier: functions for
 // other messages than the output (courrier.mjs).
+// observer: that of the message 'executer' (simulateur.mjs), for a program that is marked.
 // Gives { fin, texte, paquets, page, moteur }.
 export async function lancer(
   fichiers,
-  { preparer = () => {}, pret = () => {}, page = creerMemoire(), courrier = {} } = {},
+  { preparer = () => {}, pret = () => {}, page = creerMemoire(), courrier = {}, observer } = {},
 ) {
   preparer(page);
   const paquets = [];
@@ -66,7 +67,7 @@ export async function lancer(
   });
   pret();
   const demande = demandeDe(fichiers);
-  const { fin } = moteur.executer(demande.fichiers, demande);
+  const { fin } = moteur.executer(demande.fichiers, { ...demande, observer });
   return { fin, paquets, texte: paquets.join('').replaceAll('\r', ''), page, moteur };
 }
 

@@ -53,6 +53,45 @@ export const TEXTES_BUS = {
   premiersOctets: (debut, total) => `${debut} … (${total} octets en tout)`,
   adressesPresentes: 'Adresses qui répondent',
 
+  // The observation of a line (analyseur/Observation.jsx, code/observee.mjs).
+  observer: (ligne) => `Essayer et observer la ligne ${ligne}`,
+  observerUneLigne: 'Essayer et observer une ligne',
+  ligneVisee: (ligne) => `Ligne ${ligne} :`,
+  ligneObservee: 'Ligne observée',
+  pendantLigne: (ligne) => `pendant la ligne ${ligne}`,
+  seulementMain: 'Seules les lignes de main.py s’observent.',
+  aucuneInstruction: 'Aucune instruction à observer à partir de cette ligne.',
+  observerAide:
+    'Placer le curseur sur une ligne de main.py, puis observer : ses échanges s’affichent ici.',
+  attente: (ligne) => `En attente de la ligne ${ligne}.`,
+  mesure: (ligne, passage, n) =>
+    `Mesuré sur la carte · pendant la ligne ${ligne}, ${passage === 1 ? '1er' : `${passage}e`} passage · ${n} échange${n > 1 ? 's' : ''}`,
+  finDeLecture: 'Fin normale de la lecture',
+  illisible: 'Signal trop rapide ou incomplet : octets non affichés.',
+  coupee: 'La capture s’arrête au milieu d’un échange.',
+  incomplete: 'La liste peut être incomplète : la mémoire de capture était pleine.',
+  // What to say of each probleme of observation.mjs.
+  problemes: {
+    vide: (ligne) => `Aucun échange I²C pendant la ligne ${ligne}.`,
+    'vide-debut': (ligne, ms) =>
+      `Aucun échange I²C au début de la ligne ${ligne} : la capture s’arrête après ${ms} ms.`,
+    jamais: (ligne) => `Le programme n’est pas passé par la ligne ${ligne}.`,
+    refus: (ligne) => `La ligne ${ligne} n’a pas été observée.`,
+    SCL: () => 'SCL reste à 0 : aucun échange possible. Redémarrer la carte.',
+    SDA: () => 'SDA reste à 0 : aucun échange possible. Redémarrer la carte.',
+    points: () => TEXTES_BUS.illisible,
+    dma: () => TEXTES_BUS.illisible,
+    reglage: () => TEXTES_BUS.illisible,
+    memoire: () => 'Pas assez de mémoire libre pour observer ce programme.',
+    redemarree: () => 'La carte a redémarré : la capture est perdue.',
+    nom: () => 'Le nom _steami_pt est utilisé dans le projet : observation impossible.',
+    arretee: () => 'Le programme a été arrêté avant la fin de la capture.',
+    'sans-capture': (ligne) =>
+      `Arrêt avant toute capture : le programme n’est peut-être pas passé par la ligne ${ligne}.`,
+    perdue: () => 'La capture n’a pas été reçue.',
+    preparation: () => 'L’observation n’a pas pu être préparée.',
+  },
+
   // Who sends to whom, and what, in a few words.
   carte: 'carte',
   tousLesAppareils: 'toutes les adresses',

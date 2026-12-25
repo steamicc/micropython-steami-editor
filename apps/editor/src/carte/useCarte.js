@@ -31,6 +31,7 @@ import { lireDeLaCarte, listerCarte, supprimerDeLaCarte, toutLire } from './fich
 import { carteVerifiee } from './firmware.mjs';
 import { creerJournal, sessionAvecJournal } from './journal.mjs';
 import { creerCourbes } from '../courbes/donnees.mjs';
+import { creerObservation } from '../observation/observation.mjs';
 import { lienSerie } from './lien.mjs';
 import { libererEditeur } from './occupation.mjs';
 import { creerSuiviCarte, relireConnexion, suivreConnexion } from './radio.mjs';
@@ -46,6 +47,15 @@ import { surveillerReset } from './reset.mjs';
 import { useLigne } from './useLigne.js';
 
 const courbes = creerCourbes();
+// The observation of a line of the program (observation.mjs), and who follows it.
+const abonnesObservation = new Set();
+const observation = creerObservation({
+  surChangement: () => abonnesObservation.forEach((fn) => fn()),
+});
+function abonnerObservation(fn) {
+  abonnesObservation.add(fn);
+  return () => abonnesObservation.delete(fn);
+}
 const journal = creerJournal();
 // The serial port of the current connection: cut with it.
 let lien = null;
@@ -133,6 +143,11 @@ export function useCarte() {
     () => session.etat,
     () => SESSION_INITIALE,
   );
+  const observee = useSyncExternalStore(
+    abonnerObservation,
+    () => observation.etat,
+    () => null,
+  );
   const sortie = useSyncExternalStore(
     journal.abonner,
     () => journal.texte,
@@ -147,6 +162,7 @@ export function useCarte() {
     const partie = connecteeAvant.current && !etatCarte.connectee;
     connecteeAvant.current = etatCarte.connectee;
     if (etatCarte.connectee) return;
+    if (partie) observation.abandonner('perdue');
     if (partie || attendLaCarte(etatSession)) signalerPerte(session);
   }, [etatCarte.connectee, etatSession]);
 
@@ -170,7 +186,11 @@ export function useCarte() {
     return () => window.removeEventListener('beforeunload', retenir);
   }, [aFinir]);
 
-  const essayer = useCallback((projet) => essayerProjet(projet, dependances), []);
+  const essayer = useCallback(
+    (projet, ligne = null, surDepart) =>
+      essayerProjet(projet, dependances, { observation, ligne, surDepart }),
+    [],
+  );
   const envoyer = useCallback((projet) => envoyerSurCarte(projet, dependances), []);
   const arreter = useCallback(() => arreterEssai(session), []);
   const connecter = useCallback(async () => {
@@ -223,6 +243,7 @@ export function useCarte() {
     etatCarte,
     etatSession,
     essayerProjet: essayer,
+    observation: observee,
     envoyerProjet: envoyer,
     arreter,
     arretPossible: peutArreterEssai(session),

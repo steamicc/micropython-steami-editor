@@ -1,0 +1,280 @@
+// The observation of a line of the program on the board: the observer is installed
+// (carte.mjs), main.py leaves with marks around the line (marques.mjs), the messages of the
+// board are taken out of the console, then what still waits there is asked for. Neither DOM
+// nor React: useCarte.js wires it, and essai.mjs gives its REPL to the run of the package.
+//
+// The state, null without an observation:
+//   { essai (its number), projet, ligne, phase: 'attente' | 'recue' | 'finie', passage, passages, echanges,
+//     capture, probleme: null | 'memoire' | 'dma' | 'reglage' | 'points' | 'SCL' | 'SDA' |
+//     'vide' | 'vide-debut' (no
+//     exchange, and the capture stops before the end of the line) | 'jamais' | 'arretee' | 'redemarree' | 'nom' | 'refus' (line not marked) |
+//     'preparation' (observer not installed) | 'perdue' (nothing came back, or the capture was
+//     lost on the way) | 'sans-capture' (stopped before any capture began), incomplete (the
+//     memory was full, and the end of the line may be missing) }
+import { controler, decoderI2c, ligneBloquee } from '../bus/i2c.mjs';
+import { FICHIER_PRINCIPAL } from '../projet/principal.mjs';
+import { SCRIPT_FIN, scriptInstallation } from './carte.mjs';
+import { ligneObservable, marquer, nomPris } from './marques.mjs';
+import { creerFiltre } from './messages.mjs';
+import { creerReleve } from './releve.mjs';
+
+// The lines of a traceback that are those of the observer: a program stopped while its
+// capture was being sent. MicroPython prints no source line under them.
+const DE_L_OBSERVATEUR = '  File "_obs", line ';
+
+// The output without these lines, which may arrive in pieces.
+function creerSansTraces() {
+  // The start of a line that may be one of them, not shown yet.
+  let attente = '';
+  let debutDeLigne = true;
+  function ajouter(texte) {
+    let reste = attente + texte;
+    let montre = '';
+    attente = '';
+    while (reste) {
+      const saut = reste.indexOf('\n');
+      const ligne = saut < 0 ? reste : reste.slice(0, saut + 1);
+      const retiree = debutDeLigne && ligne.startsWith(DE_L_OBSERVATEUR);
+      if (saut < 0 && debutDeLigne && (retiree || DE_L_OBSERVATEUR.startsWith(ligne))) {
+        attente = ligne;
+        break;
+      }
+      if (!retiree) montre += ligne;
+      debutDeLigne = saut >= 0;
+      reste = reste.slice(ligne.length);
+    }
+    return montre;
+  }
+  function finir() {
+    const reste = attente.startsWith(DE_L_OBSERVATEUR) ? '' : attente;
+    attente = '';
+    return reste;
+  }
+  return { ajouter, finir };
+}
+
+// The bus at rest (both lines high) during the last 5 ms of the capture.
+function finAuRepos({ frequence, suites }) {
+  const [niveau, duree] = suites.at(-1) ?? [];
+  return niveau === 3 && duree >= frequence * 0.005;
+}
+
+const sansTraces = (texte) => {
+  const filtre = creerSansTraces();
+  return filtre.ajouter(texte) + filtre.finir();
+};
+
+// Whether a file of the project needs steami: the board is then begun before the program,
+// unless the project has a steami of its own.
+const importeSteami = (fichiers) =>
+  !fichiers.some((f) => f.nom === 'steami.py') &&
+  fichiers.some(
+    ({ nom, contenu }) =>
+      nom.endsWith('.py') &&
+      /^[ \t]*(?:from[ \t]+steami\b|import[ \t]+(?:[\w.]+[ \t]*,[ \t]*)*steami\b)/m.test(contenu),
+  );
+
+export function creerObservation({ surChangement = () => {} } = {}) {
+  let etat = null;
+  // What the run under way needs; replaced by the next observation, and by none.
+  let courante = null;
+  let jeton = 0;
+
+  function poser(suivant) {
+    etat = suivant;
+    surChangement();
+  }
+  const changer = (partie) => poser({ ...etat, ...partie });
+
+  function fermer() {
+    jeton++;
+    courante = null;
+    if (etat) poser(null);
+  }
+
+  // The run is over for the observation. What was received stays; else probleme says why
+  // nothing was.
+  function abandonner(probleme, pour = jeton) {
+    if (pour !== jeton || !etat || etat.phase === 'finie') return;
+    // Stopped before any capture began: the line was perhaps never reached.
+    const raison = probleme === 'arretee' && !courante?.entete ? 'sans-capture' : probleme;
+    changer({
+      phase: 'finie',
+      probleme: etat.capture ? etat.probleme : (etat.probleme ?? raison),
+    });
+  }
+
+  // projet: { id, fichiers }. false: the project uses the name of the mark, nothing may leave.
+  function commencer({ ligne, projet }) {
+    jeton++;
+    const source = projet.fichiers.find((f) => f.nom === FICHIER_PRINCIPAL)?.contenu ?? '';
+    const pris = nomPris(projet.fichiers);
+    const observable = pris ? {} : ligneObservable(source, ligne);
+    courante = {
+      ligne: observable.ligne ?? null,
+      steami: importeSteami(projet.fichiers),
+      // Whether the header of a capture of the line was received.
+      entete: false,
+    };
+    poser({
+      essai: jeton,
+      projet: projet.id,
+      ligne: observable.ligne ?? ligne,
+      phase: pris ? 'finie' : 'attente',
+      passage: null,
+      passages: null,
+      echanges: [],
+      capture: null,
+      incomplete: false,
+      probleme: pris ? 'nom' : null,
+    });
+    return !pris;
+  }
+
+  // aLaFin: received from the command of the end. A line that raised has no mark at its
+  // end: the capture then goes on over the idle bus until the memory is full.
+  function surCapture({ ligne, passage, capture }, aLaFin) {
+    if (ligne !== etat.ligne) return;
+    const defaut = controler(capture) ?? ligneBloquee(capture);
+    const pendant = { ligne, passage };
+    const echanges = defaut ? [] : decoderI2c(capture).map((e) => ({ ...e, pendant }));
+    const manque = capture.pleine && !(aLaFin && finAuRepos(capture));
+    // Without any exchange, a capture that stops too early says nothing of the rest of the line.
+    const vide = !defaut && !echanges.length;
+    changer({
+      phase: etat.phase === 'finie' ? 'finie' : 'recue',
+      passage,
+      capture,
+      echanges,
+      incomplete: manque && !vide,
+      probleme: defaut ?? (vide ? (manque ? 'vide-debut' : 'vide') : null),
+    });
+  }
+
+  // The REPL of a run: executer() does the observation around the program, and gives its
+  // end, without what the observer adds to it. Every other command is that of repl.
+  function envelopper(repl) {
+    const mienne = courante;
+    const pour = jeton;
+    if (!mienne) return repl;
+    const actuelle = () => pour === jeton;
+
+    async function executerObserve(code, options = {}) {
+      const { surSortie } = options;
+      if (mienne.ligne === null) {
+        if (actuelle()) changer({ probleme: 'refus' });
+        const fin = await repl.executer(code, options);
+        abandonner('refus', pour);
+        return fin;
+      }
+      let installation = null; // 'pret' or 'memoire'
+      let absent = false;
+      let aLaFin = false;
+      const releve = creerReleve({
+        surCapture: (c) => actuelle() && surCapture(c, aLaFin),
+        surFin: ({ passages }) => actuelle() && changer({ passages }),
+        surEtat: (e) => (installation = e),
+      });
+      // A command, with the messages of the board and its lines taken out of what it prints.
+      async function commande(texte, suite, installe = false) {
+        const filtre = creerFiltre(
+          (m) => {
+            if (m.type === 'absent') absent = true;
+            else {
+              if (m.type === 'capture' && actuelle() && m.ligne === etat.ligne) {
+                mienne.entete = true;
+              }
+              releve.recevoir(m);
+            }
+          },
+          // Once the program runs, only captures come: one of them is lost.
+          () => {
+            if (installe) return;
+            releve.perdre();
+            if (actuelle() && !etat.capture) changer({ probleme: 'perdue' });
+          },
+        );
+        const traces = creerSansTraces();
+        const montrer = (t) => t && surSortie?.(t);
+        try {
+          const fin = await repl.executer(texte, {
+            ...suite,
+            surSortie: (t) => montrer(traces.ajouter(filtre.ajouter(t))),
+          });
+          return fin.erreur ? { ...fin, erreur: sansTraces(fin.erreur) } : fin;
+        } finally {
+          montrer(traces.ajouter(filtre.finir()) + traces.finir());
+        }
+      }
+
+      try {
+        const script = scriptInstallation({ steami: mienne.steami });
+        const fin = await commande(script, { interne: true }, true);
+        // Arrêter: the program must not leave.
+        if (fin.arrete) {
+          abandonner('arretee', pour);
+          return fin;
+        }
+      } catch {
+        // Without an observer, the program runs as it is; a lost link shows with it.
+        installation = null;
+      }
+      const marquee = installation === 'pret';
+      const sansMarques = installation === 'memoire' ? 'memoire' : 'preparation';
+      // Said at once: the program may have no end.
+      if (!marquee && actuelle()) changer({ probleme: sansMarques });
+      let fin;
+      try {
+        fin = await commande(marquee ? marquer(code, [mienne.ligne]) : code, options);
+      } catch (err) {
+        abandonner(marquee ? 'perdue' : sansMarques, pour);
+        throw err;
+      }
+      // Not after Arrêter: the board is reset.
+      if (marquee && !fin.arrete && actuelle()) {
+        aLaFin = true;
+        try {
+          await commande(SCRIPT_FIN, { interne: true });
+        } catch {
+          // The result of the program stays.
+        }
+      }
+      if (actuelle()) conclure(fin, marquee ? null : sansMarques, absent);
+      return fin;
+    }
+
+    return { ...repl, executer: executerObserve };
+  }
+
+  // The program ended: what to say of the observation.
+  function conclure({ arrete, erreur }, sansMarques, absent) {
+    if (etat.phase === 'finie') return;
+    if (erreur?.includes('MemoryError')) {
+      changer({ phase: 'finie', probleme: etat.capture ? etat.probleme : 'memoire' });
+      return;
+    }
+    const interrompu = arrete || erreur?.includes('KeyboardInterrupt');
+    let raison = 'perdue';
+    if (sansMarques) raison = sansMarques;
+    else if (absent) raison = 'redemarree';
+    else if (etat.passages === 0) raison = 'jamais';
+    else if (interrompu) raison = 'arretee';
+    // The line was reached, and the observer gave its sending up.
+    else if (etat.passages > 0) raison = 'memoire';
+    abandonner(raison);
+  }
+
+  return {
+    get etat() {
+      return etat;
+    },
+    // Tells the observations apart, for abandonner().
+    get jeton() {
+      return jeton;
+    },
+    commencer,
+    envelopper,
+    abandonner,
+    fermer,
+  };
+}

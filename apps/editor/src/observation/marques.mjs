@@ -95,6 +95,14 @@ export function marquer(source, lignes) {
   return marquee + source.slice(copie);
 }
 
+// The source marked for this line, for the simulator: { source, ligne: that observed }.
+// null when no line can be marked.
+export function marquage(source, ligne) {
+  const observable = ligneObservable(source, ligne);
+  if (!observable.ligne) return null;
+  return { source: marquer(source, [observable.ligne]), ligne: observable.ligne };
+}
+
 // Whether the project already uses the name of the mark.
 export function nomPris(fichiers) {
   return fichiers.some(({ contenu }) => contenu.includes(NOM_MARQUE));
