@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
-import { NOM_MARQUE, ligneObservable, marquer } from '../observation/marques.mjs';
+import { NOM_MARQUE, ligneObservable, marquagePas, marquer } from '../observation/marques.mjs';
 import { creerCompilateur } from '../verification/compilation.mjs';
 import { charger, lancer } from './banc.mjs';
 
@@ -68,10 +68,34 @@ test('every example compiles with all its lines marked', async () => {
   assert.ok(marques > 1000, `${marques} lines marked`);
 });
 
+// The two ways to mark a whole program.
+const uneAUne = (source, nom) => toutMarquer(source, nom).marquee;
+const pasAPas = (source) => marquagePas(source).source;
+
+// The step by step also marks inside the headers: the lines are still there.
+test('every example compiles when marked for the step by step', async () => {
+  const { loadMicroPython } = await charger();
+  const compiler = creerCompilateur(await loadMicroPython({ stdout() {}, stderr() {} }));
+  const { exemples } = await lire('index.json');
+  let marques = 0;
+  for (const { id } of exemples) {
+    for (const { nom, contenu } of await fichiersDe(id)) {
+      if (!nom.endsWith('.py') || compiler(contenu)) continue;
+      const pas = marquagePas(contenu);
+      if (!pas) continue;
+      const chemin = `${id}: ${nom}`;
+      assert.equal(compiler(pas.source), null, chemin);
+      assert.equal(pas.source.split('\n').length, contenu.split('\n').length, chemin);
+      marques += pas.lignes.length;
+    }
+  }
+  assert.ok(marques > 1000, `${marques} lines marked`);
+});
+
 // main.py run as it is, then marked: what it prints, and how many marks ran.
-async function comparer(fichiers, nom) {
+async function comparer(fichiers, nom, marquerTout = uneAUne) {
   const { contenu } = fichiers.find((f) => f.nom === 'main.py');
-  const { marquee } = toutMarquer(contenu, nom);
+  const marquee = marquerTout(contenu, nom);
   assert.notEqual(marquee, contenu, nom);
   // The board does not give the function yet. It counts its calls, printed after the program.
   const executer = async (principal) => {
@@ -98,6 +122,9 @@ print(len(_appels))
 for (const id of COMPARES) {
   test(`${id} prints the same when marked`, async () => {
     await comparer(await fichiersDe(id), id);
+  });
+  test(`${id} prints the same when marked for the step by step`, async () => {
+    await comparer(await fichiersDe(id), id, pasAPas);
   });
 }
 
@@ -134,4 +161,45 @@ print(list(compter()))
   assert.match(texte, /\[0, 1, 2, 7, 8\]$/);
   // Two calls for each statement that runs, the yields included.
   assert.equal(appels, 18);
+});
+
+// The forms of a header that the examples may not have.
+const FORMES = `"""Doc."""
+def f(x): "doc"; return x
+class A: v = 1
+n = 0
+if(n): print('a')
+elif(n == 0): n = 0
+else: n = 1
+while n < 2: n += 1
+while (m := n - 2):
+    break
+while n := n - 1:
+    pass
+for i in(1, 2): print(i)
+for i in 1, 2:
+    continue
+for a, b in ((1, 2),
+             (3, 4)):
+    print(a, b)
+if (n
+        and n):
+    pass
+elif not n: print(f(n))
+for i in range(2):
+    print([j for j in range(i) if j], (lambda: 1)(), 2 if i else 3)
+for i in range(2): pass
+def g():
+    if (yield 0):
+        pass
+    for v in (yield 1):
+        print(v)
+h = g(); next(h); h.send(1)
+try: h.send((5,))
+except StopIteration: print('stop')
+finally: print(n, i, A.v)
+`;
+
+test('the forms of a header print the same when marked for the step by step', async () => {
+  await comparer([{ nom: 'main.py', contenu: FORMES }], 'forms', pasAPas);
 });

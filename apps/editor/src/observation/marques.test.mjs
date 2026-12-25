@@ -7,6 +7,7 @@ import {
   nomPris,
   nomsAffectes,
   marquage,
+  marquagePas,
   suiteApresErreur,
 } from './marques.mjs';
 import { CODE_VALEURS } from './valeurs.mjs';
@@ -273,4 +274,140 @@ g = 6
   const viper = marquage(source, 6);
   assert.deepEqual([viper.noms, viper.affecte, viper.sortie], [[], true, true]);
   assert.match(viper.source, /_steami_pt\(-6\)/);
+});
+
+for (const [avant, apres] of [
+  [
+    'while n < 5:\n    n += 1',
+    'while _steami_pt(1) or (n < 5):\n    _steami_pt(2); n += 1; _steami_pt(-2, n)',
+  ],
+  [
+    'if a:\n    b()\nelif c:\n    d()',
+    'if _steami_pt(1) or (a):\n    _steami_pt(2); b(); _steami_pt(-2)\nelif _steami_pt(3) or (c):\n    _steami_pt(4); d(); _steami_pt(-4)',
+  ],
+  [
+    'for i in range(3):\n    f(i)',
+    'for i in _steami_pt(1) or (range(3)):\n    _steami_pt(2); f(i); _steami_pt(-2)',
+  ],
+]) {
+  test(`every line marked: ${avant.split('\n')[0]}`, () =>
+    assert.equal(marquagePas(avant).source, apres));
+}
+
+test('nothing to mark with a syntax error', () => assert.equal(marquagePas('v = ('), null));
+
+test('nothing to mark in a program without a statement', () => {
+  assert.equal(marquagePas(''), null);
+  assert.equal(marquagePas('# rien\n'), null);
+  assert.equal(marquagePas('"""Doc."""\n'), null);
+});
+
+const pas = (source) => marquagePas(source)?.source;
+
+test('step: a condition over several lines has the line of its keyword', () => {
+  assert.deepEqual(marquagePas('if (a and\n    b):\n    c()'), {
+    source: 'if _steami_pt(1) or ((a and\n    b)):\n    _steami_pt(3); c(); _steami_pt(-3)',
+    lignes: [1, 3],
+  });
+});
+
+test('step: a space when the condition touches its keyword', () => {
+  assert.equal(
+    pas('if(a):\n    pass\nelif(b):\n    pass'),
+    'if _steami_pt(1) or ((a)):\n    _steami_pt(2); pass; _steami_pt(-2)\nelif _steami_pt(3) or ((b)):\n    _steami_pt(4); pass; _steami_pt(-4)',
+  );
+  assert.equal(
+    pas('for i in(1, 2):\n    break'),
+    'for i in _steami_pt(1) or ((1, 2)):\n    _steami_pt(2); break',
+  );
+});
+
+test('step: a one-line if, while or elif stops once', () => {
+  assert.deepEqual(marquagePas('if x: v = 1'), {
+    source: 'if _steami_pt(1) or (x): v = 1; _steami_pt(-1, v)',
+    lignes: [1],
+  });
+  assert.equal(
+    pas('while x: a(); b()\n'),
+    'while _steami_pt(1) or (x): a(); b(); _steami_pt(-1)\n',
+  );
+  assert.equal(
+    pas('if x: return\nelif y: v = 2\nelse: v = 3'),
+    'if _steami_pt(1) or (x): return\nelif _steami_pt(2) or (y): v = 2; _steami_pt(-2, v)\nelse: _steami_pt(3); v = 3; _steami_pt(-3, v)',
+  );
+});
+
+test('step: a one-line for keeps the mark of its body, not of its header', () => {
+  assert.deepEqual(marquagePas('for i in x: f(i)'), {
+    source: 'for i in x: _steami_pt(1); f(i); _steami_pt(-1)',
+    lignes: [1],
+  });
+});
+
+test('step: walrus, several targets, a tuple without parentheses', () => {
+  assert.equal(
+    pas('while (n := lire()):\n    pass'),
+    'while _steami_pt(1) or ((n := lire())):\n    _steami_pt(2); pass; _steami_pt(-2)',
+  );
+  assert.equal(
+    pas('for a, b in x:\n    pass'),
+    'for a, b in _steami_pt(1) or (x):\n    _steami_pt(2); pass; _steami_pt(-2)',
+  );
+  assert.equal(
+    pas('for i in 1, 2:\n    pass'),
+    'for i in _steami_pt(1) or (1, 2):\n    _steami_pt(2); pass; _steami_pt(-2)',
+  );
+});
+
+test('step: comprehension, lambda and conditional expression are not marked', () => {
+  assert.equal(
+    pas('v = [i for i in r if i]\nf = lambda: 1\nw = a if b else c'),
+    '_steami_pt(1); v = [i for i in r if i]; _steami_pt(-1, v)\n_steami_pt(2); f = lambda: 1; _steami_pt(-2, f)\n_steami_pt(3); w = a if b else c; _steami_pt(-3, w)',
+  );
+});
+
+test('step: a docstring is not marked', () => {
+  assert.deepEqual(marquagePas('"""Doc."""\ndef f():\n    "a" "b"\n    return 1'), {
+    source: '"""Doc."""\ndef f():\n    "a" "b"\n    _steami_pt(4); return 1',
+    lignes: [4],
+  });
+  assert.equal(pas('"d"; v = 1'), '"d"; _steami_pt(1); v = 1; _steami_pt(-1, v)');
+});
+
+test('step: no condition is marked in viper code', () => {
+  const source = `@micropython.viper
+def f(n: int):
+    for i in range(n):
+        if i: pass
+    while n:
+        n -= 1
+if a:
+    pass`;
+  assert.deepEqual(marquagePas(source), {
+    source: `@micropython.viper
+def f(n: int):
+    for i in range(n):
+        if i: _steami_pt(4); pass; _steami_pt(-4)
+    while n:
+        _steami_pt(6); n -= 1; _steami_pt(-6)
+if _steami_pt(7) or (a):
+    _steami_pt(8); pass; _steami_pt(-8)`,
+    lignes: [4, 6, 7, 8],
+  });
+});
+
+// The inline assembler takes its instructions only: a mark would not compile.
+test('step: nothing is marked in an assembler function', () => {
+  for (const decorateur of ['@micropython.asm_thumb', '@asm_thumb', '@micropython.asm_rv32']) {
+    const source = `${decorateur}\ndef f(r0):\n    mov(r0, 1)\n    label(FIN)\nv = 1`;
+    assert.deepEqual(marquagePas(source), {
+      source: `${decorateur}\ndef f(r0):\n    mov(r0, 1)\n    label(FIN)\n_steami_pt(5); v = 1; _steami_pt(-5, v)`,
+      lignes: [5],
+    });
+  }
+});
+
+test('step: observing one line is unchanged', () => {
+  assert.equal(marquer('if x: v = 1', [1]), 'if x: _steami_pt(1); v = 1; _steami_pt(-1, v)');
+  assert.equal(marquer('"d"', [1]), '_steami_pt(1); "d"; _steami_pt(-1)');
 });
