@@ -19,7 +19,8 @@ function adressesEnHexa(adresses) {
 
 // Memoized: most lines stay the same from one batch to the next.
 const Ligne = memo(function Ligne(proprietes) {
-  const { id, echange, fois, numero, dernier, choisie, sansFin, reperes, onChoisir } = proprietes;
+  const { id, echange, fois, numero, dernier, choisie, onChoisir } = proprietes;
+  const { sansFin, reperes, source } = proprietes;
   const { acteurs, resume, etat } = decrire(echange);
   // In the simulator, the exchanges of the observed line stand out. On the board, all are.
   const { origine, pendant } = echange;
@@ -42,6 +43,9 @@ const Ligne = memo(function Ligne(proprietes) {
             {(sansFin ? T.aPartirDeLigne : T.pendantLigne)(pendant.ligne)}
           </span>
         </span>
+      )}
+      {source && pendant && (
+        <span className="echanges-source">{T.ligneEchange(pendant.ligne)}</span>
       )}
       <span className="echanges-acteurs">{acteurs}</span>
       <span className="echanges-resume">{resume}</span>
@@ -117,10 +121,11 @@ const Detail = memo(function Detail({ echange, numero, capture }) {
 // the line that says what they are; messages: what went wrong with them; vide: what to say
 // without any; capture: that of the board, from which the exchanges of liste were decoded;
 // sansFin: the end of the observed line was not seen; reperes: in the simulator, a line is
-// observed, and its exchanges stand out; debut: the list is shown from its start, not followed.
+// observed, and its exchanges stand out; sources: each one says the line that made it; debut: the
+// list is shown from its start, not followed; surChoix(): one has just been chosen, and is in view.
 export function Echanges(proprietes) {
   const { liste, oublies, etat, messages = [], vide, capture, sansFin, reperes } = proprietes;
-  const { debut = false } = proprietes;
+  const { debut = false, sources = false, surChoix } = proprietes;
   // The numbers count the exchanges from the first one, kept or not: that of a line, and
   // that of the last exchange that it gathers.
   const lignes = useMemo(() => {
@@ -158,7 +163,8 @@ export function Echanges(proprietes) {
   const listbox = useRef(null);
   useLayoutEffect(() => {
     listbox.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' });
-  }, [choix]);
+    if (choix) surChoix?.();
+  }, [choix, surChoix]);
 
   function surTouche(e) {
     if (e.ctrlKey || e.altKey || e.metaKey) return;
@@ -220,6 +226,7 @@ export function Echanges(proprietes) {
                   choisie={i === choisie}
                   sansFin={sansFin}
                   reperes={reperes}
+                  source={sources}
                   onChoisir={setChoix}
                 />
               ))}

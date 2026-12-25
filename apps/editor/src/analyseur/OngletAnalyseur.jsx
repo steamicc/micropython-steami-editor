@@ -19,13 +19,13 @@ const VUES = [
 // outlives the tab. echanges: { liste, oublies, valeur, observe?, sansFin? } of the simulator;
 // marche: its program, 'avant', 'encours' or 'fini'; observation: that of the board
 // (observation.mjs), or null; barre: the properties of BarreObservation; pas: those of PasAPas,
-// for the simulator. A step by step takes the place of all below the bar.
+// for the simulator. A step by step, or its end, takes the place of all below the bar.
 export function OngletAnalyseur(proprietes) {
   const { cible, vue, onVue, echanges, marche, observation, barre, libre, pas } = proprietes;
   const outils = useContext(OutilsOnglet);
   const simule = cible === 'simulateur';
   const carte = !simule && direObservation(observation);
-  const enPas = simule && pas.pas && !pas.pas.refus;
+  const enPas = simule && (pas.pas ? !pas.pas.refus : pas.bilan);
   // Where the focus goes when the orders of the step by step go away.
   const lancePas = useRef(null);
   const simulation = simule && direSimulation(echanges, marche);

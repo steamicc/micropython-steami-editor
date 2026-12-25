@@ -2763,6 +2763,7 @@ h2.section-titre {
   margin-left: auto;
 }
 
+.echanges-source,
 .echanges-fois {
   color: var(--gris);
 }
@@ -3935,6 +3936,7 @@ h2.section-titre {
 /* The step by step (analyseur/PasAPas.jsx). Its head is one line, and its orders are above all
    that changes: they do not move under the pointer. */
 .pas {
+  container: pas / inline-size;
   flex: 1;
   min-height: 0;
   display: flex;
@@ -3942,7 +3944,10 @@ h2.section-titre {
   font-size: 13px;
 }
 
-.pas p,
+.pas > p,
+.pas > div > p,
+.pas-variables p,
+.pas-echanges-titre p,
 .pas-absent p {
   margin: 0;
 }
@@ -4017,9 +4022,7 @@ h2.section-titre {
 
 .pas-corps {
   flex: 1;
-  min-height: 0;
   display: flex;
-  flex-wrap: wrap;
   overflow: hidden auto;
   /* On a panel that low, the view scrolls. */
   min-height: 4.5rem;
@@ -4046,10 +4049,11 @@ h2.section-titre {
   }
 }
 
+/* Long values scroll in their box: they do not push the exchanges out. */
 .pas-variables {
-  flex: 1 1 15rem;
+  container: pas-variables / inline-size;
+  flex: 1 1 13rem;
   min-width: 0;
-  max-height: 100%;
   overflow-y: auto;
   padding: 4px 12px;
 }
@@ -4059,7 +4063,7 @@ h2.section-titre {
 }
 
 .pas-variables caption,
-.pas-echanges h3 {
+.pas-echanges-titre h3 {
   margin: 0;
   text-align: left;
   font-size: 13px;
@@ -4077,7 +4081,7 @@ h2.section-titre {
 .pas-variables th code {
   display: block;
   width: max-content;
-  max-width: 11rem;
+  max-width: min(11rem, 40cqw);
   overflow-wrap: anywhere;
 }
 
@@ -4102,13 +4106,37 @@ h2.section-titre {
 .pas-echanges {
   flex: 3 1 18rem;
   min-width: 0;
-  min-height: min(12rem, 100%);
+  min-height: 0;
   display: flex;
   flex-direction: column;
   border-left: 1px solid var(--bordure);
 }
 
+/* One above the other: the exchanges keep their title and a line in view. */
+@container pas (max-width: 540px) {
+  .pas-corps {
+    flex-direction: column;
+  }
+
+  .pas-variables {
+    flex: 0 1 auto;
+    min-height: 2.6rem;
+  }
+
+  .pas-echanges {
+    flex: 1 0 calc(var(--rangee) + 2rem);
+    border-top: 1px solid var(--bordure);
+    border-left: 0;
+  }
+
+  /* What an exchange says needs the whole height: the variables are above, one scroll away. */
+  .pas-echanges:has([aria-selected='true']) {
+    flex-basis: max(100%, 11rem);
+  }
+}
+
 .pas-echanges-titre {
+  flex: none;
   display: flex;
   align-items: baseline;
   gap: 8px;
@@ -4124,32 +4152,21 @@ h2.section-titre {
   display: none;
 }
 
-/* The variables of a step by step that is over, above the list of its exchanges. */
-.pas-reste {
-  flex: 0 1 auto;
-  min-height: 3rem;
-  max-height: 45%;
-  display: flex;
-  overflow: hidden;
-  border-bottom: 1px solid var(--bordure);
-  font-size: 13px;
-}
+/* The panel is low: beside the list as soon as they both hold, and some lines stay in view. */
+@container echanges (min-width: 400px) {
+  .pas-echanges .echanges-corps {
+    flex-direction: row;
+  }
 
-.pas-reste .pas-variables {
-  flex: 1;
-}
+  .pas-echanges .echanges-liste {
+    flex: 1 1 19rem;
+  }
 
-.pas-reste p {
-  margin: 0;
-}
-
-/* Its caption is longer than a small table. */
-.pas-reste table {
-  width: 100%;
-}
-
-.pas-reste td {
-  width: 100%;
+  .pas-echanges .echanges-detail {
+    flex: 1 1 16rem;
+    border-top: 0;
+    border-left: 1px solid var(--bordure);
+  }
 }
 
 /* The mark of the next line of a step by step, in the code. */

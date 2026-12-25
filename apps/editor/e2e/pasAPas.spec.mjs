@@ -2,6 +2,7 @@
 import { expect, test } from '@playwright/test';
 import { TEXTES_BUS as T } from '../src/textes/bus.fr.mjs';
 import { TEXTES } from '../src/textes/fr.mjs';
+import { TEXTES_SIMULATEUR as SIMULATEUR } from '../src/textes/simulateur.fr.mjs';
 import { installerFausseCarte } from './fausseCarte.mjs';
 import { remplir, verifierEnVue } from './navigateurs.mjs';
 
@@ -39,6 +40,8 @@ const variable = (page, nom) =>
       has: page.getByRole('rowheader', { name: nom, exact: true }),
     });
 const liste = (page) => panneau(page).getByRole('listbox', { name: T.liste });
+const titre = (page, ...lignes) =>
+  panneau(page).getByRole('heading', { name: T.echangesLignes(lignes), exact: true });
 const annonce = (page) => panneau(page).getByRole('status').first();
 
 async function ouvrir(page, { programme = PROGRAMME, largeur = 1366, hauteur = 800 } = {}) {
@@ -107,7 +110,7 @@ test('line by line: the next line, the variables, the exchanges of the line', as
   await expect(surlignee(page)).toHaveText('    n += 1');
   await expect(panneau(page)).toContainText('n += 1');
   await expect(variable(page, 'v')).toContainText(T.changee);
-  await expect(panneau(page).getByRole('heading', { name: T.echangesLigne(5) })).toBeVisible();
+  await expect(panneau(page).getByRole('heading', { name: T.echangesLignes([5]) })).toBeVisible();
   // An exchange of the line opens as in the list of a run.
   await liste(page)
     .getByRole('option')
@@ -344,45 +347,97 @@ test('another project on screen: said, and nothing is highlighted', async ({ pag
   await expect(surlignee(page)).toHaveCount(0);
 });
 
-test('after the last line, the variables from before it stay', async ({ page }) => {
-  await lancer(page, { programme: 'a = 2\nb = 3\nc = a * b\n' });
+// The program goes to its end: no order any more.
+async function finDuPas(page, texte = T.finProgramme) {
+  await expect(commandes(page)).toHaveCount(0, { timeout: 30_000 });
+  await onglet(page, TEXTES.ongletAnalyseur).click();
+  await expect(annonce(page)).toHaveText(texte);
+}
+const noms = (page) => panneau(page).getByRole('rowheader');
+const FINIT = `from steami import Temperature
+t = Temperature()
+v = t.read()
+`;
+
+test('the end of the program: the result and the exchanges of its last line', async ({ page }) => {
+  await lancer(page, { programme: FINIT });
   await avancer(page, 2, 3);
   await etape(page).click();
-  await expect(commandes(page)).toHaveCount(0, { timeout: 30_000 });
-  const reste = page.locator('.pas-reste');
-  await expect(reste).toContainText(T.variablesAvant(3));
-  await expect(reste.getByRole('rowheader')).toHaveText(['a', 'b']);
+  await finDuPas(page);
+  await expect(noms(page)).toHaveText(['t', 'v']);
+  await expect(variable(page, 'v')).toContainText(T.changee);
+  await expect(titre(page, 3)).toBeVisible();
+  await liste(page).getByRole('option').first().click();
+  await expect(panneau(page)).toContainText('Échange ');
+  await expect(surlignee(page)).toHaveCount(0);
   // Until the next run.
   await bouton(page, TEXTES.essayer).click();
   await onglet(page, TEXTES.ongletAnalyseur).click();
-  await expect(reste).toHaveCount(0);
+  await expect(panneau(page)).toHaveCount(0);
+  await expect(vue(page).getByRole('option').first()).toBeVisible();
 });
 
-test('after an error, the variables that explain it stay, until a change', async ({ page }) => {
+test('the end after « Continuer »: the final variables', async ({ page }) => {
+  await lancer(page, { programme: 'n = 0\nfor i in range(5):\n    n += i\nfini = n\n' });
+  await commande(page, T.continuer).click();
+  await finDuPas(page);
+  await expect(noms(page)).toHaveText(['n', 'i', 'fini']);
+  await expect(variable(page, 'fini')).toContainText('10');
+  await expect(panneau(page)).toContainText(T.aucunEchangeLigne(4));
+});
+
+test('an error of the program: said, with the variables that explain it', async ({ page }) => {
   await lancer(page, { programme: 'a = 0\nb = 1 / a\n' });
   await avancer(page, 2);
   await etape(page).click();
-  await expect(commandes(page)).toHaveCount(0, { timeout: 30_000 });
-  await onglet(page, TEXTES.ongletAnalyseur).click();
-  const reste = page.locator('.pas-reste');
-  await expect(reste).toContainText(T.variablesAvant(2));
-  await expect(reste.getByRole('rowheader')).toHaveText(['a']);
-  await page.locator('.cm-content .cm-line').first().click();
-  await page.keyboard.type(' ');
-  await expect(reste).toHaveCount(0);
+  await finDuPas(page, T.finErreur);
+  await expect(noms(page)).toHaveText(['a']);
+  await expect(titre(page, 2)).toBeVisible();
 });
 
-test('nothing stays after « Arrêter », nor after the end of « Continuer »', async ({ page }) => {
+for (const [quoi, faire, retour] of [
+  [
+    'a change of main.py',
+    async (page) => {
+      await page.locator('.cm-content .cm-line').first().click();
+      await page.keyboard.type(' ');
+    },
+    (page) => page.keyboard.press('Backspace'),
+  ],
+  [
+    'the board as target',
+    (page) => bouton(page, TEXTES.cibles.carte.nom).click(),
+    (page) => bouton(page, TEXTES.cibles.simulateur.nom).click(),
+  ],
+  [
+    'another project',
+    (page) => bouton(page, TEXTES.nouveau).click(),
+    async (page) => {
+      await page.getByRole('navigation').getByRole('button', { name: TEXTES.ouvrir }).click();
+      const projets = page.getByRole('dialog', { name: TEXTES.ouvrirTitre });
+      await projets.getByRole('listitem').last().getByRole('button').first().click();
+      await expect(page.locator('.cm-content')).toContainText('a = 1');
+    },
+  ],
+]) {
+  test(`the end of the step by step stays until ${quoi}`, async ({ page }) => {
+    await lancer(page, { programme: 'a = 1\nb = 2\n' });
+    await commande(page, T.continuer).click();
+    await finDuPas(page);
+    await faire(page);
+    await expect(panneau(page)).toHaveCount(0);
+    // For good.
+    await retour(page);
+    await expect(onglet(page, TEXTES.ongletAnalyseur)).toBeVisible();
+    await expect(panneau(page)).toHaveCount(0);
+  });
+}
+
+test('nothing stays after « Arrêter »', async ({ page }) => {
   await lancer(page, { programme: 'a = 1\nb = 2\n' });
   await avancer(page, 2);
   await commande(page, TEXTES.arreter).click();
-  await expect(page.locator('.pas-reste')).toHaveCount(0);
-  await bouton(page, T.pasAPas).click();
-  await arretAvant(page, 1);
-  await avancer(page, 2);
-  await commande(page, T.continuer).click();
-  await expect(commandes(page)).toHaveCount(0, { timeout: 30_000 });
-  await expect(page.locator('.pas-reste')).toHaveCount(0);
+  await expect(panneau(page)).toHaveCount(0);
 });
 
 test('inside a function, the view says which variables it does not show', async ({ page }) => {
@@ -397,23 +452,215 @@ r = aire(4)
   await arretAvant(page, 4);
   await expect(panneau(page)).not.toContainText(T.dansFonction);
   await avancer(page, 2);
-  await expect(panneau(page)).toContainText(T.dansFonction);
+  const note = panneau(page).getByText(T.dansFonction);
   await expect(panneau(page)).not.toContainText(T.aucuneVariable);
+  // Above the table, and short.
+  const [n, table] = [await note.boundingBox(), await panneau(page).locator('table').boundingBox()];
+  expect(n.y + n.height).toBeLessThanOrEqual(table.y);
+  const interligne = await note.evaluate((e) => {
+    const plage = document.createRange();
+    plage.selectNodeContents(e);
+    return new Set([...plage.getClientRects()].map((r) => Math.round(r.top))).size;
+  });
+  expect(interligne).toBeLessThanOrEqual(2);
 });
 
-test('exchanges made in a function are not said to be missing', async ({ page }) => {
-  const programme = `from steami import Temperature
-t = Temperature()
+const APPELLE = `from machine import I2C
+i2c = I2C(1)
 def lire():
-    return t.read()
-v = lire()
+    i2c.readfrom_mem(0x76, 0xD0, 1)
+    return i2c.readfrom_mem(0x76, 0xD0, 1)[0]
+v = lire() + i2c.readfrom_mem(0x76, 0xD0, 1)[0]
 a = 1
 `;
-  await lancer(page, { programme });
-  await avancer(page, 2, 5, 4, 6);
-  await expect(panneau(page)).toContainText(T.echangesAilleurs);
-  await expect(panneau(page)).not.toContainText(T.aucunEchangeLigne(5));
+
+test('the exchanges since the stop before, with their lines when there are several', async ({
+  page,
+}) => {
+  await lancer(page, { programme: APPELLE });
+  await avancer(page, 2, 6, 4, 5);
+  await expect(titre(page, 4)).toBeVisible();
+  await expect(liste(page)).not.toContainText('ligne');
+  await avancer(page, 7);
+  await expect(titre(page, 5, 6)).toHaveText('Échanges des lignes 5 et 6');
+  const lignes = liste(page).getByRole('option');
+  await expect(lignes).toHaveCount(2);
+  await expect(lignes.nth(0)).toContainText(T.ligneEchange(5));
+  await expect(lignes.nth(1)).toContainText(T.ligneEchange(6));
 });
+
+test('« Continuer » then « Mettre en pause »: one passage of the last line', async ({ page }) => {
+  const programme = `from machine import I2C
+from time import sleep_ms
+i2c = I2C(1)
+while True:
+    i2c.readfrom_mem(0x76, 0xD0, 1); sleep_ms(400)
+`;
+  await lancer(page, { programme });
+  await commande(page, T.continuer).click();
+  await expect(commande(page, T.mettreEnPause)).toBeVisible();
+  await page.waitForTimeout(1500);
+  await commande(page, T.mettreEnPause).click();
+  await expect(annonce(page)).toHaveText(/Prochaine ligne/);
+  await expect(titre(page, 5)).toBeVisible();
+  await expect(liste(page).getByRole('option')).toHaveCount(1);
+  await expect(panneau(page).getByText(T.nombreEchanges(1))).toBeVisible();
+});
+
+for (const [largeur, hauteur, vues] of [
+  [1366, 768, 3],
+  [1280, 600, 2],
+]) {
+  test(`at ${largeur}x${hauteur}, an exchange chosen leaves lines of the list in view`, async ({
+    page,
+  }) => {
+    await lancer(page, { largeur, hauteur });
+    await expect(bouton(page, 'Compris')).toBeVisible();
+    await avancer(page, 2, 3, 4, 5, 6);
+    const lignes = liste(page).getByRole('option');
+    await lignes.nth(1).click();
+    await expect(panneau(page).locator('.echanges-titre')).toBeVisible();
+    for (let i = 0; i < vues; i++) await enVue(lignes.nth(i));
+    await enVue(panneau(page).locator('.echanges-titre'));
+  });
+}
+
+const LONGUES = `from machine import I2C
+i2c = I2C(1)
+une_liste_des_mesures_de_la_matinee = ['${'a'.repeat(40)}', '${'b'.repeat(40)}']
+x1 = x2 = x3 = x4 = x5 = '${'c'.repeat(60)}'
+i2c.readfrom_mem(0x76, 0xD0, 1)
+`;
+
+test('on a phone, long variables do not push the exchanges of the end out', async ({ page }) => {
+  await lancer(page, { programme: LONGUES, largeur: 390, hauteur: 844 });
+  await expect(bouton(page, 'Compris')).toBeVisible();
+  await commande(page, T.continuer).click();
+  await finDuPas(page);
+  await enVue(titre(page, 5));
+  await enVue(liste(page).getByRole('option').first());
+  // What it says comes in view too.
+  await liste(page).getByRole('option').first().click();
+  await enVue(titre(page, 5));
+  await enVue(panneau(page).locator('.echanges-titre'));
+});
+
+test('a variable that has just changed is shown among many', async ({ page }) => {
+  const nom = Array.from({ length: 40 }, (_, i) => `v${i}`).join(' = ');
+  await lancer(page, { programme: `${nom} = 0\nv35 = 7\nx = 1\n` });
+  await avancer(page, 2);
+  await expect(variable(page, 'v35')).toHaveCount(0);
+  await avancer(page, 3);
+  await expect(variable(page, 'v35')).toContainText(T.changee);
+  await enVue(variable(page, 'v35'));
+  await expect(panneau(page)).toContainText(T.autresVariables(10));
+});
+
+// The buttons of the drawn board while the program is stopped.
+const BOUTONS = `from steami import Buttons
+b = Buttons()
+n = 0
+while True:
+    if b.is_pressed("A"):
+        n += 1
+`;
+const carte = (page) => page.getByRole('group', { name: SIMULATEUR.simulateurCarte });
+const deCarte = (page, nom) =>
+  carte(page).getByRole('button', { name: SIMULATEUR.simulateurBoutons[nom], exact: true });
+const consigne = (page) => page.getByText(SIMULATEUR.simulateurArretBouton);
+const relachee = async (page, nom) => {
+  await expect(deCarte(page, nom)).not.toHaveAttribute('data-tenu');
+};
+
+test('at a stop, a click holds a button until the program has counted it', async ({ page }) => {
+  await ouvrir(page, { programme: BOUTONS });
+  await expect(consigne(page)).toBeHidden();
+  await expect(deCarte(page, 'A')).not.toHaveAttribute('aria-pressed');
+  await bouton(page, T.pasAPas).click();
+  await arretAvant(page, 1);
+  await expect(consigne(page)).toBeVisible();
+  await avancer(page, 2, 3, 4, 5);
+  await expect(deCarte(page, 'A')).toHaveAttribute('aria-pressed', 'false');
+  await deCarte(page, 'A').click();
+  await expect(deCarte(page, 'A')).toHaveAttribute('aria-pressed', 'true');
+  await expect(deCarte(page, 'B')).toHaveAttribute('aria-pressed', 'false');
+  // Held through the steps, whatever the mouse does.
+  await avancer(page, 6, 4);
+  await expect(variable(page, 'n')).toContainText('1');
+  await expect(variable(page, 'n')).toContainText(T.changee);
+  await expect(deCarte(page, 'A')).toHaveAttribute('aria-pressed', 'true');
+  await deCarte(page, 'A').click();
+  await expect(deCarte(page, 'A')).toHaveAttribute('aria-pressed', 'false');
+  await relachee(page, 'A');
+  // The next turn does not count it.
+  await avancer(page, 5, 4);
+  await expect(variable(page, 'n')).toContainText('1');
+});
+
+test('at the keyboard: a key of the board holds a button, and again releases it', async ({
+  page,
+}) => {
+  await lancer(page, { programme: BOUTONS });
+  await avancer(page, 2, 3, 4, 5);
+  await carte(page).focus();
+  await expect(carte(page)).toHaveAccessibleDescription(
+    new RegExp(SIMULATEUR.simulateurArretBouton),
+  );
+  await page.keyboard.press('a');
+  await expect(deCarte(page, 'A')).toHaveAttribute('aria-pressed', 'true');
+  await avancer(page, 6);
+  await expect(deCarte(page, 'A')).toHaveAttribute('aria-pressed', 'true');
+  await carte(page).focus();
+  await page.keyboard.press('a');
+  await expect(deCarte(page, 'A')).toHaveAttribute('aria-pressed', 'false');
+  // On the button itself.
+  await deCarte(page, 'B').focus();
+  await page.keyboard.press('Enter');
+  await expect(deCarte(page, 'B')).toHaveAttribute('aria-pressed', 'true');
+});
+
+for (const [quoi, finir] of [
+  ['« Arrêter »', (page) => commande(page, TEXTES.arreter).click()],
+  ['the end of the program', (page) => commande(page, T.continuer).click()],
+]) {
+  test(`${quoi} releases a held button, and the sentence goes`, async ({ page }) => {
+    await lancer(page, { programme: 'a = 1\nb = 2\n' });
+    await deCarte(page, 'A').click();
+    await expect(deCarte(page, 'A')).toHaveAttribute('aria-pressed', 'true');
+    await finir(page);
+    await expect(commandes(page)).toHaveCount(0, { timeout: 30_000 });
+    await relachee(page, 'A');
+    await expect(deCarte(page, 'A')).not.toHaveAttribute('aria-pressed');
+    await expect(consigne(page)).toBeHidden();
+    await expect(carte(page)).not.toHaveAccessibleDescription(
+      new RegExp(SIMULATEUR.simulateurArretBouton),
+    );
+  });
+}
+
+for (const [largeur, hauteur] of [
+  [1366, 768],
+  [1280, 600],
+  [390, 844],
+]) {
+  test(`at ${largeur}x${hauteur}, the sentence covers no button of the board`, async ({ page }) => {
+    await lancer(page, { largeur, hauteur });
+    if (largeur < 600) await onglet(page, 'Simulateur').click();
+    await expect(consigne(page)).toBeVisible();
+    const boite = await consigne(page).boundingBox();
+    const boutons = carte(page).getByRole('button');
+    await expect(boutons.first()).toBeVisible();
+    for (const b of await boutons.all()) {
+      const autre = await b.boundingBox();
+      const separees =
+        autre.y >= boite.y + boite.height ||
+        autre.y + autre.height <= boite.y ||
+        autre.x >= boite.x + boite.width ||
+        autre.x + autre.width <= boite.x;
+      expect(separees, await b.getAttribute('aria-label')).toBe(true);
+    }
+  });
+}
 
 test('on a laptop screen, the exchanges of the line are counted and read from the first', async ({
   page,

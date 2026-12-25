@@ -132,16 +132,22 @@ export const TEXTES_BUS = {
   },
   variables: 'Variables',
   aucuneVariable: 'Aucune variable pour l’instant.',
-  variablesAvant: (ligne) => `Variables avant la ligne ${ligne}, la dernière du pas à pas`,
-  dansFonction:
-    'Dans une fonction, les paramètres ne sont pas montrés, et les autres variables de la fonction seulement juste après la ligne qui les change.',
+  dansFonction: 'Variables de la fonction : seulement celles qui viennent de changer.',
   changee: 'changée',
   autresVariables: (n) => `… et ${n} autre${n > 1 ? 's' : ''}.`,
-  echangesLigne: (ligne) => `Échanges de la ligne ${ligne}`,
+  // The end of a step by step.
+  finProgramme: 'Fin du programme',
+  finErreur: 'Programme arrêté par une erreur',
+  echangesLignes: (lignes) =>
+    lignes.length === 1
+      ? `Échanges de la ligne ${lignes[0]}`
+      : `Échanges des lignes ${lignes.slice(0, -1).join(', ')} et ${lignes.at(-1)}`,
+  echangesDepuis: 'Échanges depuis l’arrêt précédent',
+  ligneEchange: (ligne) => `ligne ${ligne}`,
   aucunEchangeLigne: (ligne) => `La ligne ${ligne} n’a fait aucun échange I²C.`,
-  echangesAilleurs:
-    'Des échanges I²C ont eu lieu depuis l’arrêt précédent, à une autre ligne (dans une fonction, par exemple). Ils sont dans la liste à la fin du pas à pas.',
-  nombreEchanges: (n) => `${n} échange${n > 1 ? 's' : ''}`,
+  // tronques: some before them are not kept.
+  nombreEchanges: (n, tronques) =>
+    tronques ? `les ${n} derniers échanges` : `${n} échange${n > 1 ? 's' : ''}`,
 
   // What the observed line put in its variables (analyseur/Valeurs.jsx).
   valeurApres: (ligne, passage) => `Après la ligne ${ligne} (${rang(passage)} passage) :`,

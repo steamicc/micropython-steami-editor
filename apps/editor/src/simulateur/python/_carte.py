@@ -371,7 +371,6 @@ _noms = {}  # "line" -> the names of these values
 _ordre = []  # the names of main.py, in the order to show them
 # Handlers that the program runs itself, as the stack does (python/bluetooth.py): no stop there.
 dans_un_rappel = [0]
-_VARIABLES_MAX = 30
 
 
 def _generateur():
@@ -434,18 +433,30 @@ def _pas_retour(n, v=None):
     return v
 
 
-def _arreter(precedente):
-    total = 0
+def _compter_variables(precedente):
     try:
-        total = _dire_variables(precedente)
+        return _dire_variables(precedente)
     except Exception:
-        pass
-    return steami_sim.pas_arreter(abs(precedente), total)
+        return 0
+
+
+def _arreter(precedente):
+    return steami_sim.pas_arreter(abs(precedente), _compter_variables(precedente))
+
+
+def _finir_pas():
+    """main.py is over: the page gets the variables once more, but after « Arrêter »."""
+    global _pas_actif
+    if _pas_actif:
+        # No stop from the console, nor in the functions of the program that it calls.
+        _pas_actif = False
+        steami_sim.pas_finir(abs(_derniere), _compter_variables(_derniere))
 
 
 def _dire_variables(precedente):
     """Tell the page the globals of the program, with what the line that ran has set in a
-    function. No code of the program runs. Give how many there are."""
+    function: the page's side picks those to show. No code of the program runs. Give how many
+    there are."""
     locales = {}
     if precedente < 0:
         for nom, v in zip(_noms.get(str(-precedente), ()), (_va, _vb, _vc, _vd)):
@@ -462,8 +473,7 @@ def _dire_variables(precedente):
             if nom.startswith("_") or _cachee(v):
                 continue
             total += 1
-            if total <= _VARIABLES_MAX:
-                steami_sim.pas_variable(nom, _texte(v))
+            steami_sim.pas_variable(nom, _texte(v))
         except Exception:
             pass
     return total
@@ -488,7 +498,6 @@ def pas_a_pas(noms, ordre, lecture):
 
 def lancer():
     """Run main.py, in the current folder."""
-    global _pas_actif
     try:
         with open("main.py") as fichier:
             source = fichier.read()
@@ -497,8 +506,7 @@ def lancer():
         steami_sim.echouer()
         return
     _executer(source, "main.py", "exec")
-    # No stop from the console, nor in the functions of the program that it calls.
-    _pas_actif = False
+    _finir_pas()
 
 
 def commander(source, mode):

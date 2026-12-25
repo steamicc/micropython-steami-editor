@@ -18,7 +18,8 @@
 //                           observed line, and valeur, what it put in its variables (journalI2c.mjs)
 //   pause { ligne, precedente, variables, total }  the step by step is stopped before the line
 //                           ligne of main.py, after precedente (null at the first one); variables:
-//                           [[nom, texte]], the first ones of total
+//                           [[nom, texte, change]], some of total (variablesPas.mjs)
+//   bilan { precedente, variables, total }  the same, once a step by step is over by itself
 //   son                     there are notes of the buzzer to read (lireNotes())
 //   clavier { attend }      the program looks at the keyboard; attend: it waits for a line
 //   fin { raison, perdu }   what ran is over, raison 'normale' or 'erreur'; perdu: the engine takes
@@ -40,6 +41,7 @@ const DONNEES = {
     ...(valeur && { valeur }),
   }),
   pause: ({ ligne, precedente, variables, total }) => ({ ligne, precedente, variables, total }),
+  bilan: ({ precedente, variables, total }) => ({ precedente, variables, total }),
   son: () => ({}),
   clavier: (attend) => ({ attend }),
   fin: ({ fin, perdu }) => ({ raison: fin, perdu }),

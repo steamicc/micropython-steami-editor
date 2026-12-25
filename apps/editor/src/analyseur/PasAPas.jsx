@@ -1,10 +1,11 @@
 // The step by step of the simulator, in the I²C view: the next line, the orders, the variables
-// and the exchanges of the line that has just run.
+// and the exchanges since the stop before; then the same at the end of the program.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { TEXTES_BUS as T } from '../textes/bus.fr.mjs';
 import { TEXTES } from '../textes/fr.mjs';
 import { Echanges } from './Echanges.jsx';
 import { dansFonction } from './fonction.mjs';
+import { titreDesEchanges } from './lignes.mjs';
 import { sansRepetition } from './touches.mjs';
 
 // A program that stops again sooner is not said to go on: nothing flickers, nothing is read out
@@ -82,14 +83,15 @@ function montrerChangee(boite) {
   }
 }
 
-// titre: its caption; vide: what to say without any.
-function Variables({ variables, total, titre = T.variables, vide = T.aucuneVariable, note }) {
+// enFonction: the line is in a function, whose variables are not all there.
+function Variables({ variables, total, enFonction }) {
   const boite = useRef(null);
   useLayoutEffect(() => montrerChangee(boite.current), [variables]);
   return (
     <div className="pas-variables" ref={boite}>
+      {enFonction && <p className="pas-note">{T.dansFonction}</p>}
       <table>
-        <caption>{titre}</caption>
+        <caption>{T.variables}</caption>
         <tbody>
           {variables.map(({ nom, texte, change }) => (
             <tr key={nom} data-change={change || undefined}>
@@ -105,28 +107,36 @@ function Variables({ variables, total, titre = T.variables, vide = T.aucuneVaria
           ))}
         </tbody>
       </table>
-      {variables.length === 0 && vide && <p>{vide}</p>}
+      {variables.length === 0 && !enFonction && <p>{T.aucuneVariable}</p>}
       {total > variables.length && <p>{T.autresVariables(total - variables.length)}</p>}
-      {note && <p>{note}</p>}
     </div>
   );
 }
 
-// The line that has just run, with its exchanges. ailleurs: it has none, but some were made
-// since the stop before.
-function EchangesDeLaLigne({ ligne, echanges, avant, ailleurs }) {
+// On a narrow screen the variables are above, and what an exchange says would be out of view.
+function montrerEchanges() {
+  const bloc = document.querySelector('.pas-echanges');
+  const cadre = bloc.closest('.pas-corps');
+  cadre.scrollTop += bloc.getBoundingClientRect().top - cadre.getBoundingClientRect().top;
+}
+
+// Of simulateur.pas, or of simulateur.bilan.
+function EchangesDuPas({ precedente, echanges, avant, tronques }) {
+  const { titre, plusieurs } = titreDesEchanges(echanges, precedente);
   return (
     <div className="pas-echanges">
       <div className="pas-echanges-titre">
-        <h3>{T.echangesLigne(ligne)}</h3>
-        {echanges.length > 0 && <p>{T.nombreEchanges(echanges.length)}</p>}
+        <h3>{titre}</h3>
+        {echanges.length > 0 && <p>{T.nombreEchanges(echanges.length, tronques)}</p>}
       </div>
       <Echanges
         // Those of another stop: nothing is chosen.
         key={avant}
         liste={echanges}
         oublies={avant}
-        vide={ailleurs ? T.echangesAilleurs : T.aucunEchangeLigne(ligne)}
+        vide={T.aucunEchangeLigne(precedente)}
+        sources={plusieurs}
+        surChoix={montrerEchanges}
         // The request comes first: the list is read from there.
         debut
       />
@@ -163,12 +173,13 @@ function useOrdres(pas, { onContinuer, onPause }) {
   };
 }
 
-// pas: simulateur.pas, or null. programme: { source (main.py as launched), change (main.py is
-// not that any more, or another project is on screen) }. ailleurs: see EchangesDeLaLigne.
-// reste: the last stop of a step by step whose program is over, or null. It is always there,
-// empty without a step by step: a live region added with its text is not announced.
-export function PasAPas({ pas, programme, ailleurs, reste, onContinuer, onPause, ...ordres }) {
+// pas: simulateur.pas, or null. bilan: simulateur.bilan while it is about main.py as it is, or
+// null. programme: { source (main.py as launched), change (main.py is not that any more, or
+// another project is on screen) }. Its head is always there, empty without a step by step: a live
+// region added with its text is not announced.
+export function PasAPas({ pas, bilan, programme, onContinuer, onPause, ...ordres }) {
   const enPas = pas && !pas.refus ? pas : null;
+  const vu = enPas ?? (pas ? null : bilan);
   const avance = useAvance(enPas ?? { arrete: true, ligne: null });
   const { demandee, ...reprise } = useOrdres(enPas, {
     onContinuer,
@@ -178,49 +189,29 @@ export function PasAPas({ pas, programme, ailleurs, reste, onContinuer, onPause,
   if (pas?.refus) dit = pas.refus === 'nom' ? T.pasRefus.nom() : T.pasRefus.marques;
   else if (enPas && avance) dit = demandee ? T.pauseDemandee : T.programmeAvance;
   else if (enPas) dit = T.prochaineLigne(enPas.ligne);
+  else if (vu) dit = vu.erreur ? T.finErreur : T.finProgramme;
   const code = enPas && !avance && programme?.source.split('\n')[enPas.ligne - 1]?.trim();
-  const enFonction = Boolean(code) && dansFonction(programme.source, enPas.ligne);
+  // At the end, only an error may have left a function.
+  const ligne = enPas ? enPas.ligne : vu?.erreur ? vu.precedente : null;
+  const enFonction = Boolean(ligne && programme) && dansFonction(programme.source, ligne);
   return (
-    <>
-      <div className={pas ? (enPas ? 'pas' : 'pas pas-refuse') : 'pas-absent'}>
-        <div className="pas-tete">
-          <p role="status">{dit}</p>
-          {code && <code>{code}</code>}
-        </div>
-        {enPas && (
-          <Commandes pas={enPas} avance={avance} demandee={demandee} {...reprise} {...ordres} />
-        )}
-        <p className="pas-change" role="status">
-          {enPas && programme?.change ? T.programmeChange : ''}
-        </p>
-        {enPas && (
-          <div className="pas-corps">
-            <Variables
-              variables={enPas.variables}
-              total={enPas.total}
-              vide={enFonction ? null : T.aucuneVariable}
-              note={enFonction ? T.dansFonction : null}
-            />
-            {enPas.precedente !== null && (
-              <EchangesDeLaLigne
-                ligne={enPas.precedente}
-                echanges={enPas.echanges}
-                avant={enPas.avant}
-                ailleurs={ailleurs}
-              />
-            )}
-          </div>
-        )}
+    <div className={vu ? 'pas' : pas ? 'pas pas-refuse' : 'pas-absent'}>
+      <div className="pas-tete">
+        <p role="status">{dit}</p>
+        {code && <code>{code}</code>}
       </div>
-      {!pas && reste?.variables.length > 0 && (
-        <div className="pas-reste">
-          <Variables
-            variables={reste.variables}
-            total={reste.total}
-            titre={T.variablesAvant(reste.ligne)}
-          />
+      {enPas && (
+        <Commandes pas={enPas} avance={avance} demandee={demandee} {...reprise} {...ordres} />
+      )}
+      <p className="pas-change" role="status">
+        {enPas && programme?.change ? T.programmeChange : ''}
+      </p>
+      {vu && (
+        <div className="pas-corps">
+          <Variables variables={vu.variables} total={vu.total} enFonction={enFonction} />
+          {vu.precedente !== null && <EchangesDuPas {...vu} />}
         </div>
       )}
-    </>
+    </div>
   );
 }

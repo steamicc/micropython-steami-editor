@@ -15,12 +15,16 @@ import { fermer, garderObjets } from './confinement.mjs';
 import { creerJournalI2c } from './journalI2c.mjs';
 import { LARGEUR, horlogeCommune } from './memoire.mjs';
 import { creerPaquets } from './paquets.mjs';
+import { creerChoix } from './variablesPas.mjs';
 
 const PROJET = '/projet';
 
 const TAS = 4 * 1024 * 1024; // bytes
 const PILE = 4096;
 const INTERRUPTION = -2; // of suivant(), for python/_carte.py
+
+// Those that a stop of the step by step shows.
+const VARIABLES_MAX = 30;
 
 const SAUT = 10; // the end of a line
 const MASQUE_TICKS = 0x3fffffff; // as on the board
@@ -130,6 +134,7 @@ export async function creerMoteur({ memoire, stockage, charger, courrier }) {
   let enPas = false;
   const passages = new Map();
   let variables = [];
+  const choisirVariables = creerChoix(VARIABLES_MAX);
 
   // The memory of MicroPython, whose place changes when it grows.
   const octets = (adresse, n) => mp._module.HEAPU8.subarray(adresse, adresse + n);
@@ -268,7 +273,7 @@ export async function creerMoteur({ memoire, stockage, charger, courrier }) {
       const courante = pile.at(-1).ou;
       courrier.pause({
         ...{ ligne: courante.ligne, precedente: precedente || null },
-        ...{ variables, total },
+        ...{ variables: choisirVariables(variables), total },
       });
       variables = [];
       const ordre = memoire.attendreOrdre();
@@ -276,6 +281,15 @@ export async function creerMoteur({ memoire, stockage, charger, courrier }) {
       // Again: the time of its exchanges counts from now.
       journal.pendant(courante);
       return ['continuer', 'etape', 'arret'].indexOf(ordre);
+    },
+    // The program is over after the line precedente: what it has done, then its variables.
+    pas_finir(precedente, total) {
+      journal.sortir();
+      journal.vider();
+      courrier.bilan({
+        ...{ precedente: precedente || null },
+        ...{ variables: choisirVariables(variables), total },
+      });
     },
     i2c_ecrire(bus, adresse, ou, n, stop) {
       const ecrits = octets(ou, n).slice();
