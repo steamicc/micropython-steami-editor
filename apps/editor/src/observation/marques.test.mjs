@@ -1,0 +1,86 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { NOM_MARQUE, ligneObservable, marquer, nomPris } from './marques.mjs';
+
+const ligne = (source, n) => marquer(source, [n]).split('\n')[n - 1];
+
+test('a mark before and after the statements of the line', () => {
+  assert.equal(NOM_MARQUE, '_steami_pt');
+  assert.equal(
+    ligne('v = t.read()  # note', 1),
+    '_steami_pt(1); v = t.read(); _steami_pt(-1)  # note',
+  );
+  assert.equal(ligne('a = 1; b = 2', 1), '_steami_pt(1); a = 1; b = 2; _steami_pt(-1)');
+  assert.equal(ligne('v = a;', 1), '_steami_pt(1); v = a; _steami_pt(-1);');
+  assert.equal(ligne('if x: lire()', 1), 'if x: _steami_pt(1); lire(); _steami_pt(-1)');
+  assert.equal(ligne('if x: a(); b()\n', 1), 'if x: _steami_pt(1); a(); b(); _steami_pt(-1)');
+  assert.equal(ligne('global k; k = 1', 1), 'global k; _steami_pt(1); k = 1; _steami_pt(-1)');
+});
+
+test('a statement that leaves the line has the entry mark only', () => {
+  assert.equal(ligne('def f():\n    return t.read()', 2), '    _steami_pt(2); return t.read()');
+  assert.equal(ligne('raise ValueError(1)', 1), '_steami_pt(1); raise ValueError(1)');
+  assert.equal(ligne('while 1:\n    break', 2), '    _steami_pt(2); break');
+  assert.equal(ligne('while 1:\n    continue  # c', 2), '    _steami_pt(2); continue  # c');
+  assert.equal(ligne('def f():\n    v = 1; return v', 2), '    _steami_pt(2); v = 1; return v');
+});
+
+test('a yield is a statement of its own', () => {
+  assert.equal(ligne('def g():\n    yield 1', 2), '    _steami_pt(2); yield 1; _steami_pt(-2)');
+  assert.deepEqual(ligneObservable('def g():\n    yield x\n\nv = 1', 2), { ligne: 2 });
+  assert.deepEqual(ligneObservable('def g():\n    yield from x', 2), { ligne: 2 });
+});
+
+test('a statement over several lines', () => {
+  assert.equal(
+    marquer('v = f(\n  1,\n)\nw = 2', [1]),
+    '_steami_pt(1); v = f(\n  1,\n); _steami_pt(-1)\nw = 2',
+  );
+  assert.equal(marquer('s = """a\nb\n"""', [1]), '_steami_pt(1); s = """a\nb\n"""; _steami_pt(-1)');
+  assert.equal(
+    marquer('v = f(\n); w = 2', [1, 2]),
+    '_steami_pt(1); v = f(\n); _steami_pt(-1); _steami_pt(2); w = 2; _steami_pt(-2)',
+  );
+});
+
+test('several lines marked at once do not move each other', () => {
+  assert.equal(
+    marquer('a = 1\nif a:\n    b = 2\nc = 3', [4, 1, 3, 1]),
+    '_steami_pt(1); a = 1; _steami_pt(-1)\nif a:\n    _steami_pt(3); b = 2; _steami_pt(-3)\n_steami_pt(4); c = 3; _steami_pt(-4)',
+  );
+});
+
+test('the lines of a Windows file are kept', () => {
+  assert.equal(
+    marquer('a = 1  # c\r\nif a:\r\n    b()\r\n', [1, 3]),
+    '_steami_pt(1); a = 1; _steami_pt(-1)  # c\r\nif a:\r\n    _steami_pt(3); b(); _steami_pt(-3)\r\n',
+  );
+  assert.equal(
+    marquer('v = (1,\r\n  2)\r\n', [1]),
+    '_steami_pt(1); v = (1,\r\n  2); _steami_pt(-1)\r\n',
+  );
+  assert.deepEqual(ligneObservable('v = 1\r\n\r\nw = 2\r\n', 2), { ligne: 3 });
+});
+
+test('the line that can be observed', () => {
+  assert.deepEqual(ligneObservable('v = 1', 1), { ligne: 1 });
+  assert.deepEqual(ligneObservable('while True:\n    v = 1', 1), { ligne: 2 });
+  assert.deepEqual(ligneObservable('v = f(\n  1,\n)', 2), { ligne: 1 });
+  assert.deepEqual(ligneObservable('v = f(\n  1,\n)', 3), { ligne: 1 });
+  assert.deepEqual(ligneObservable('s = """a\nb\n"""\nw = 2', 2), { ligne: 1 });
+  assert.deepEqual(ligneObservable('v = f(\n); w = 2', 2), { ligne: 2 });
+  assert.deepEqual(ligneObservable('def f():\n    global k\n    k = 1', 2), { ligne: 3 });
+});
+
+test('a line with nothing to observe, or a program that cannot be read', () => {
+  assert.deepEqual(ligneObservable('v = 1\n\n# fin', 3), { refus: 'aucune' });
+  assert.deepEqual(ligneObservable('', 1), { refus: 'aucune' });
+  assert.deepEqual(ligneObservable('v = (1', 1), { refus: 'syntaxe' });
+  assert.deepEqual(ligneObservable('v = 1\nif v:\nw = 2', 1), { refus: 'syntaxe' });
+});
+
+test('the name of the mark is taken when a file of the project has it', () => {
+  const principal = { nom: 'main.py', contenu: 'print(1)' };
+  assert.equal(nomPris([principal]), false);
+  assert.equal(nomPris([principal, { nom: 'outils.py', contenu: '_steami_pt = 0' }]), true);
+});
