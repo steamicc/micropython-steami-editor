@@ -697,3 +697,11 @@ test('a new observation forgets the values', async () => {
   assert.equal(b.changements[0].valeur, null);
   assert.equal(b.changements[0].derniere, null);
 });
+
+test('the message of a value alone lost on the way: nothing is said of the capture', async () => {
+  const coupe = (texte) => `${texte.slice(0, 30)}<DAPLink:Overflow>\n${texte.slice(45)}`;
+  const b = await arrete([coupe(valeur(3, 'abcdefghij'))]);
+  assert.equal(b.pendant.probleme, null);
+  assert.equal(b.apres.probleme, 'sans-capture');
+  assert.equal(b.sortie, '');
+});

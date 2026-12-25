@@ -239,3 +239,16 @@ test('a text without any message never loses a character', () => {
     assert.equal(montre + filtre.finir(), texte, `seed ${graine}: ${JSON.stringify(texte)}`);
   }
 });
+
+test('a value that holds the first line of a traceback: the message is read whole', () => {
+  const trace = 'Traceback (most recent call last):';
+  for (const texte of [`'${trace}'`, `'${trace}\\n  Fil…`, trace]) {
+    const lu = { type: 'valeur', v: [texte] };
+    const tout = `a\x1e${JSON.stringify(lu)}\r\nb`;
+    for (let i = 0; i <= tout.length; i++) {
+      const recu = filtrer(tout.slice(0, i), tout.slice(i));
+      assert.equal(recu.texte, 'ab', `${texte}, cut at ${i}`);
+      assert.deepEqual(recu.messages, [lu], `${texte}, cut at ${i}`);
+    }
+  }
+});

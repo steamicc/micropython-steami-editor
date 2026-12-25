@@ -309,6 +309,8 @@ _ABSENT = object()
 # Of the observation: the passages of the lines, and _texte(v) of the code given to observer().
 _passages = {}
 _texte = None
+# Whether an entry was marked since the last exit.
+_entree = False
 _pendant = steami_sim.pendant
 _valeur = steami_sim.valeur
 
@@ -316,7 +318,13 @@ _valeur = steami_sim.valeur
 # The mark never raises in the program, even with the memory locked. Not a closure: calling one
 # allocates when what it closes over and its arguments are more than five.
 def _marque(n, a=_ABSENT, b=_ABSENT, c=_ABSENT, d=_ABSENT):
+    global _entree
     try:
+        # Only an exit that follows an entry tells values: after that of a line entered again
+        # before its end (recursion), the outer exit would give its values with the passage of
+        # the inner one. Two asyncio tasks on the same line may still shift that number.
+        entree = _entree
+        _entree = n > 0
         if n > 0:
             _passages[n] = _passages.get(n, 0) + 1
             _pendant(n, _passages[n])
@@ -325,7 +333,7 @@ def _marque(n, a=_ABSENT, b=_ABSENT, c=_ABSENT, d=_ABSENT):
         _pendant(0, 0)
         # Without a passage (the entry had no memory), the value is not sent.
         passage = _passages.get(-n)
-        if passage and a is not _ABSENT:
+        if entree and passage and a is not _ABSENT:
             textes = [_texte(v) for v in (a, b, c, d) if v is not _ABSENT]
             _valeur(-n, passage, *textes)
     except Exception:

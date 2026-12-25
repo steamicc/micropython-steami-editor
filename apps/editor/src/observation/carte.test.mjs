@@ -122,11 +122,16 @@ async function ouvrir() {
   async function executer(code) {
     const debut = recus.length;
     let console = '';
+    // What the board printed, messages included.
+    let brut = '';
     const { erreur } = await repl.executer(code, {
-      surSortie: (texte) => (console += filtre.ajouter(texte)),
+      surSortie: (texte) => {
+        brut += texte;
+        console += filtre.ajouter(texte);
+      },
     });
     console += filtre.finir();
-    return { console: console.replaceAll('\r', ''), erreur, messages: recus.slice(debut) };
+    return { console: console.replaceAll('\r', ''), erreur, messages: recus.slice(debut), brut };
   }
   await executer(FAUX);
   return {
@@ -685,4 +690,114 @@ test('a passage 0 is never sent', async () => {
   const r = await b.executer('_steami_pt(-3, 1)');
   assert.deepEqual([r.erreur, r.messages], [null, []]);
   assert.deepEqual(types((await b.fin()).messages), ['fin']);
+});
+
+test('a line entered again before its end: only the exit that follows an entry tells', async () => {
+  const b = await ouvrir();
+  await b.installer({ noms: 1 });
+  const source = `def f(n):
+    r = 5 if n == 0 else 100 + f(n - 1)
+    return r
+f(1)
+`;
+  const r = await b.executer(marquer(source, [2]));
+  assert.equal(r.erreur, null);
+  // 105 is the value of passage 1, which is not to be told as that of passage 2.
+  assert.deepEqual(valeurs(r.messages), [[2, '5']]);
+  assert.deepEqual(valeurs((await b.fin()).messages), []);
+});
+
+test('an entry while a sending is under way is an entry for the exit that follows', async () => {
+  const b = await ouvrir();
+  await b.installer({ noms: 1 });
+  await b.executer(`essai.ns['OCCUPE'] = True
+_steami_pt(3)
+essai.ns['OCCUPE'] = False`);
+  const r = await b.executer('_steami_pt(-3, 7)');
+  assert.deepEqual(valeurs(r.messages), [[1, '7']]);
+});
+
+test('a value with braces: whole on the page, and no piece of it when its message is cut', async () => {
+  const b = await ouvrir();
+  await b.installer({ noms: 1 });
+  const source = `v = '{"temp": 21.5, "hum": 40}'\n`;
+  const r = await b.executer(marquer(source, [1]));
+  assert.deepEqual(valeurs(r.messages), [[1, `'{"temp": 21.5, "hum": 40}'`]]);
+  const ligne = r.brut.split('\n').find((l) => l.startsWith('\x1e{"type":"valeur"')) + '\n';
+  assert.equal(ligne.indexOf('{', 2), -1);
+  // The DAPLink loses the characters from a to c, its marker in their place. The separator
+  // and the brace that opens the message are those of any message: a loss that takes the one
+  // or leaves the other is not of this test.
+  for (let a = 1; a < ligne.length; a++) {
+    for (let c = Math.max(a + 1, 2); c <= ligne.length; c++) {
+      const filtre = creerFiltre(() => {});
+      const texte = `${ligne.slice(0, a)}<DAPLink:Overflow>\r\n${ligne.slice(c)}vu\r\n`;
+      const montre = filtre.ajouter(texte) + filtre.finir();
+      assert.equal(montre, 'vu\r\n', `${a} to ${c}`);
+    }
+  }
+});
+
+// A call of a function of the board takes some 20 µs on it: none in the common case of a loop.
+test('a number that does not leave yet is kept without any function of the observer', async () => {
+  for (const affectation of ['v = i', 'v = i + 0.5', 'v = i > 2', 'v = None', 'v = [i]']) {
+    const b = await ouvrir();
+    await b.installer({ noms: 1 });
+    await b.executer(`def _espion():
+    ns = essai.ns
+    essai.appels = 0
+    def espion(nom):
+        f = ns[nom]
+        def g(*a):
+            essai.appels += 1
+            return f(*a)
+        ns[nom] = g
+    for nom in ('simple', 'ranger', 'dire', 'envoyer', 'couper'):
+        espion(nom)
+_espion()
+del _espion`);
+    await b.executer(marquer(boucle(1000, affectation), [3]));
+    const appels = Number((await b.executer('print(essai.appels)')).console);
+    // Passages 1 and 2 (capture and value), then the three that send.
+    assert.ok(appels <= 30, `${affectation}: ${appels} calls`);
+  }
+});
+
+test('a number kept by the short way has its line, even if no first passage ended', async () => {
+  const b = await ouvrir();
+  await b.installer({ noms: 1 });
+  const source = `essai.ms = 1000
+for i in range(9):
+    try:
+        v = 10 if i > 3 else 1 // 0
+    except ZeroDivisionError:
+        essai.ms += 1
+`;
+  // The first exit is that of passage 5; then 251 ms pass without any sending.
+  const r = await b.executer(marquer(source, [4]));
+  assert.deepEqual(valeurs(r.messages), [[5, '10']]);
+  const fin = await b.fin();
+  assert.deepEqual(fin.messages[0], { type: 'valeur', ligne: 4, passage: 9, v: ['10'] });
+});
+
+test('the short way with the memory locked: no error, and the last number at the end', async () => {
+  const b = await ouvrir();
+  await b.installer({ noms: 1 });
+  const source = `import micropython
+def ligne(x):
+    v = x
+def rappels():
+    micropython.heap_lock()
+    try:
+        for x in (1, 2, 3, 4, 5):
+            ligne(x)
+    finally:
+        micropython.heap_unlock()
+essai.ms = 1000
+rappels()
+print('ok', essai.ns['OCCUPE'])
+`;
+  const r = await b.executer(marquer(source, [3]));
+  assert.deepEqual([r.erreur, r.console, r.messages], [null, 'ok False\n', []]);
+  assert.deepEqual(valeurs((await b.fin()).messages), [[5, '5']]);
 });

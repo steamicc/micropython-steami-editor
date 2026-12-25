@@ -232,9 +232,10 @@ export function creerObservation({ surChangement = () => {} } = {}) {
               releve.recevoir(m);
             }
           },
-          // Once the program runs, captures and values come: a capture is lost if none is there.
-          () => {
-            if (installe) return;
+          // Once the program runs, captures and values come. A lost value says nothing of
+          // the capture; else one is lost if none is there.
+          (morceau) => {
+            if (installe || morceau.startsWith('\x1e{"type":"valeur"')) return;
             releve.perdre();
             if (actuelle() && !etat.capture) changer({ probleme: 'perdue' });
           },

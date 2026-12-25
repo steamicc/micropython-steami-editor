@@ -20,6 +20,12 @@
 // - values leave for passages 1 and 2, then four times a second at most: the DAPLink loses
 //   characters when the page is busy. Meanwhile the last ones are kept, only if they are numbers,
 //   booleans or None, so that nothing of the program is held in memory; they leave at the end;
+// - only an exit that follows an entry tells values: after that of a line entered again before
+//   its end (recursion), the outer exit would give its values with the passage of the inner one.
+//   Two asyncio tasks on the same line may still shift the number of the passage;
+// - the common case of a loop (passage 3 on, one variable, nothing to send) is done in the mark
+//   itself: a call of a function of the board takes some 20 µs on it;
+// - a brace of a value is written \u007b: a cut message is recognised by the lack of one;
 // - the mark is a function of the module that uses globals: a closure would not run with the
 //   memory locked.
 // The tests run it without its machine code, with lists as registers for ptr32.
@@ -43,8 +49,8 @@ def dire(ligne, p, a, b, c, d):
     # Counted from the try: one that lacks memory is not tried again at each passage.
     ENVOI = ticks_ms()
     try:
-        v = [_texte(x) for x in (a, b, c, d)[:NOMS]]
-        print('\x1e{"type":"valeur","ligne":%d,"passage":%d,"v":%s}' % (ligne, p, dumps(v)))
+        v = dumps([_texte(x) for x in (a, b, c, d)[:NOMS]]).replace('{', '\\u007b')
+        print('\x1e{"type":"valeur","ligne":%d,"passage":%d,"v":%s}' % (ligne, p, v))
         GARDE = 0
     except KeyboardInterrupt:
         GARDE = 0
@@ -59,7 +65,7 @@ def ranger(ligne, p, a, b, c, d):
     OCCUPE = True
     try:
         GARDE = 0
-        if simple(a) and simple(b) and simple(c) and simple(d):
+        if simple(a) and (NOMS < 2 or simple(b) and (NOMS < 3 or simple(c) and (NOMS < 4 or simple(d)))):
             # One by one: a tuple of four would take memory.
             VL = ligne
             VA = a
@@ -83,7 +89,7 @@ from uctypes import addressof
 BUF = None
 TAILLE = ADRESSE = T0 = US = RESTE = DEFAUT = ARR = LIGNE = PASSAGE = PASSAGES = ATTENTE = 0
 GARDE = 0
-EN_COURS = OCCUPE = FINI = SANS_FIN = False
+ENTREE = EN_COURS = OCCUPE = FINI = SANS_FIN = False
 
 @micropython.viper
 def arreter_materiel():
@@ -193,14 +199,41 @@ def envoyer():
 
 # VALEURS
 def marque(n, a=None, b=None, c=None, d=None):
-    global ARR, LIGNE, PASSAGE, PASSAGES, EN_COURS, ATTENTE, FINI, SANS_FIN
+    global ARR, LIGNE, PASSAGE, PASSAGES, EN_COURS, ATTENTE, FINI, SANS_FIN, ENTREE
+    global OCCUPE, GARDE, VA, VL
     try:
+        # A loop, once no capture is left, takes the shortest way: nothing here calls a
+        # function of the observer.
         if n > 0:
             PASSAGES += 1
+            ENTREE = True
+            if PASSAGES > 2 and not EN_COURS and not ATTENTE:
+                return
         # Read now: a callback may count another passage while the capture is sent.
         p = PASSAGES
+        # Whether this mark follows an entry, even one that is ignored below.
+        entree = ENTREE
+        ENTREE = n > 0
         if FINI or OCCUPE:
             return
+        if n < 0 and p > 2 and not EN_COURS and not ATTENTE:
+            if not NOMS:
+                return
+            # What ranger() does for one variable when nothing leaves.
+            if entree and NOMS == 1 and 0 <= ticks_diff(ticks_ms(), ENVOI) < 250:
+                t = type(a)
+                try:
+                    OCCUPE = True
+                    if t is int or t is float or t is bool or a is None:
+                        if VL != -n:
+                            VL = -n
+                        VA = a
+                        GARDE = p
+                    else:
+                        GARDE = 0
+                finally:
+                    OCCUPE = False
+                return
         if EN_COURS:
             EN_COURS = False
             couper()
@@ -219,8 +252,7 @@ def marque(n, a=None, b=None, c=None, d=None):
                 partir()
                 EN_COURS = True
         elif n:
-            # There is no passage 0: an exit may come without its entry.
-            if NOMS and p:
+            if NOMS and entree:
                 ranger(-n, p, a, b, c, d)
         else:
             FINI = True
