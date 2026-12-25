@@ -394,11 +394,18 @@ class I2C:
         synchroniser()
         return [a for a in range(0x08, 0x78) if steami_sim.i2c_repond(self._bus, a)]
 
+    def _ecrire(self, addr, buf):
+        if not steami_sim.i2c_ecrire(self._bus, entier(addr), addressof(buf), len(buf)):
+            raise OSError(_ENODEV)
+
+    def _lire(self, addr, buf):
+        if not steami_sim.i2c_lire(self._bus, entier(addr), addressof(buf), len(_octets(buf))):
+            raise OSError(_ENODEV)
+
     def writeto(self, addr, buf, stop=True):
         buf = _octets(buf)
         synchroniser()
-        if not steami_sim.i2c_ecrire(self._bus, entier(addr), addressof(buf), len(buf)):
-            raise OSError(_ENODEV)
+        self._ecrire(addr, buf)
         return len(buf)
 
     def writevto(self, addr, vector, stop=True):
@@ -406,8 +413,7 @@ class I2C:
 
     def readfrom_into(self, addr, buf, stop=True):
         synchroniser()
-        if not steami_sim.i2c_lire(self._bus, entier(addr), addressof(buf), len(_octets(buf))):
-            raise OSError(_ENODEV)
+        self._lire(addr, buf)
 
     def readfrom(self, addr, nbytes, stop=True):
         buf = bytearray(nbytes)
@@ -418,8 +424,10 @@ class I2C:
         self.writeto(addr, memaddr.to_bytes(addrsize // 8, "big") + _octets(buf))
 
     def readfrom_mem_into(self, addr, memaddr, buf, *, addrsize=8):
-        self.writeto(addr, memaddr.to_bytes(addrsize // 8, "big"))
-        self.readfrom_into(addr, buf)
+        # One transfer on the board: no callback between the register and its data.
+        synchroniser()
+        self._ecrire(addr, memaddr.to_bytes(addrsize // 8, "big"))
+        self._lire(addr, buf)
 
     def readfrom_mem(self, addr, memaddr, nbytes, *, addrsize=8):
         buf = bytearray(nbytes)

@@ -609,6 +609,29 @@ test('after the program, a note that has an end plays up to it, but after an err
   verifierNotes(await notesDe(`${debut}1 / 0\n`, /ZeroDivisionError/), [[440, 0, 0]], 15);
 });
 
+test('a register read is one transfer: no callback between its address and its data', async () => {
+  const { texte, fin } = await lancer(`from machine import I2C, Timer
+import time
+i2c = I2C(1)
+rappels = 0
+def rappel(t):
+    global rappels
+    rappels += 1
+    i2c.readfrom_mem(0x76, 0x88, 1)
+t = Timer(period=1, callback=rappel)
+fausses = 0
+debut = time.ticks_ms()
+while time.ticks_diff(time.ticks_ms(), debut) < 1000:
+    for _ in range(50):
+        if i2c.readfrom_mem(0x76, 0xD0, 1) != b'\\x60':
+            fausses += 1
+t.deinit()
+print(rappels > 100, fausses)
+`);
+  assert.equal(fin, 'normale', texte);
+  assert.deepEqual(lignes(texte), ['True 0']);
+});
+
 test('SPEAKER is heard without tone(): pyb.Timer, machine.PWM', async () => {
   const notes = await notesDe(`from pyb import Pin, Timer
 from machine import PWM
