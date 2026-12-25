@@ -4,49 +4,92 @@
 // The board acknowledges each byte that it reads, but the last one: its end.
 const accusesLus = (n) => [true, ...Array.from({ length: n }, (_, i) => i < n - 1)];
 
-// A line left by return has no mark at its end: its mark does not go on beyond this, as the
-// capture of the board, which lasts at most as long.
+// The end of a line may never come (return, an error): the exchanges that start more than this
+// after its entry are not said to be of it, as with the capture of the board, which lasts at
+// most as long. When the end does come, all of them are, told by their numbers to the page.
 const DUREE_SANS_FIN = 50; // ms
+
+// How many exchanges are kept, by a sending as by the page (simulateur.mjs): their numbers
+// (marquerPlages()) are right only if both keep as many.
+export const ECHANGES_GARDES = 500;
 
 // A program that never stops an exchange (writeto(..., False) in a loop) would make it grow
 // without limit: beyond this many parts, it is cut and goes on in another one.
 const PARTIES_MAX = 16;
 
-// envoyer({ liste, oublies }): the exchanges finished since the last sending, the last taille of
-// them; oublies: how many before those are lost. horloge() gives milliseconds. periode: between
-// two sendings while the program goes on.
-export function creerJournalI2c({ envoyer, horloge, taille = 500, periode = 100 }) {
+// The exchanges of liste with the lines that plages tell: [{ de, a, pendant }], those numbered
+// after de and up to a, counted from 1 in the order they ended. avant: how many before liste.
+export function marquerPlages(liste, avant, plages) {
+  if (!plages) return liste;
+  return liste.map((echange, i) => {
+    const numero = avant + i + 1;
+    const plage = plages.find(({ de, a }) => numero > de && numero <= a);
+    return plage ? { ...echange, pendant: plage.pendant } : echange;
+  });
+}
+
+// envoyer({ liste, oublies, plages?, sansFin? }): the exchanges finished since the last
+// sending, the last taille of them; oublies: how many before those are lost; plages: see
+// marquerPlages(); sansFin: sent when it changes, true once an end of the observed line was
+// missed, or while a line without an end mark runs. horloge() gives milliseconds. periode:
+// between two sendings while the program goes on.
+export function creerJournalI2c({ envoyer, horloge, taille = ECHANGES_GARDES, periode = 100 }) {
   let finis = [];
   let oublies = 0;
   let debut = 0; // when the first of finis was finished
   const ouverts = new Map(); // bus -> its exchange that waits for its stop
   let marque = null; // the line of the program that runs, when it is known
   let terme = Infinity; // when it is over without saying so
+  let total = 0; // exchanges ended since the start
+  let entree = 0; // total at the entry of the line
+  const tardifs = new WeakSet(); // those of the line that started after terme
+  let tardif = false; // one did, since the entry
+  let jamaisVue = false; // an end of the line was missed
+  let annoncee = false; // the line that runs has no mark at its end
+  let dite = false; // the sansFin that the page has
+  let plages = [];
 
-  const nouveau = (bus) => ({
-    bus,
-    origine: 'simule',
-    coupe: false,
-    ...(marque && horloge() <= terme && { pendant: marque }),
-    parties: [],
-  });
+  function nouveau(bus) {
+    const aTemps = horloge() <= terme;
+    const echange = {
+      bus,
+      origine: 'simule',
+      coupe: false,
+      ...(marque && aTemps && { pendant: marque }),
+      parties: [],
+    };
+    if (marque && !aTemps) {
+      tardifs.add(echange);
+      tardif = true;
+    }
+    return echange;
+  }
+
+  // A line without an end mark is said to miss it from its entry: the program may go on for
+  // ever. Taken back if an uncaught error ends it (sortir()).
+  const sansFin = () => jamaisVue || annoncee;
+  const aEnvoyer = () => finis.length > 0 || plages.length > 0 || sansFin() !== dite;
 
   function expedier() {
-    if (finis.length === 0) return;
+    if (!aEnvoyer()) return;
     const trop = Math.max(0, finis.length - taille);
     const lot = { liste: finis.slice(trop), oublies: oublies + trop };
+    if (plages.length > 0) lot.plages = plages;
+    if (sansFin() !== dite) lot.sansFin = dite = sansFin();
     finis = [];
     oublies = 0;
+    plages = [];
     envoyer(lot);
   }
 
   function relancer() {
-    if (finis.length > 0 && horloge() - debut >= periode) expedier();
+    if (aEnvoyer() && horloge() - debut >= periode) expedier();
   }
 
   function finir(echange) {
     if (finis.length === 0) debut = horloge();
     finis.push(echange);
+    total++;
     // Not at each one: a program may make thousands of them before the next sending.
     if (finis.length === 2 * taille) oublies += finis.splice(0, taille).length;
     relancer();
@@ -88,18 +131,36 @@ export function creerJournalI2c({ envoyer, horloge, taille = 500, periode = 100 
       }
       finir({ ...nouveau(bus), balayage: adresses });
     },
-    // { ligne, passage } of the exchanges that start from now on; null: not known. For a
-    // limited time: a line left by return or by an error says nothing at its end.
-    pendant(ou) {
+    // The entry of the observed line: { ligne, passage } of the exchanges that start from now
+    // on, for a limited time. avecFin: the line has a mark at its end. null: what ran is over.
+    pendant(ou, avecFin = true) {
+      // The line before was left without its end.
+      if (marque) jamaisVue = true;
+      annoncee = Boolean(ou) && !avecFin;
       marque = ou;
       terme = horloge() + DUREE_SANS_FIN;
+      entree = total;
+      tardif = false;
+    },
+    // The end of the line: all since its entry is of it.
+    sortir() {
+      if (marque && tardif) {
+        if (plages.length === 0 && finis.length === 0) debut = horloge();
+        plages.push({ de: entree, a: total, pendant: marque });
+        for (const echange of ouverts.values()) {
+          if (tardifs.has(echange)) echange.pendant = marque;
+        }
+      }
+      marque = null;
+      annoncee = false;
+      tardif = false;
     },
     relancer,
     // The program is about to wait: sends what is due. Gives in how many ms the rest will be,
     // Infinity without any: the wait must not go past it, for relancer() to send it then.
     avantAttente() {
       relancer();
-      return finis.length > 0 ? debut + periode - horloge() : Infinity;
+      return aEnvoyer() ? debut + periode - horloge() : Infinity;
     },
     // What ran is over: all leaves, an exchange without its stop as cut.
     vider() {

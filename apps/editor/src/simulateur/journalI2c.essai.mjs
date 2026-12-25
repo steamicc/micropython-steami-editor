@@ -4,6 +4,7 @@ import test from 'node:test';
 import { decrire } from '../bus/phrases.mjs';
 import { marquage } from '../observation/marques.mjs';
 import { lancer } from './banc.mjs';
+import { marquerPlages } from './journalI2c.mjs';
 
 // Runs a program; gives what lancer() gives, the batches and their exchanges.
 async function observer(programme, { surLot, ...options } = {}) {
@@ -180,9 +181,10 @@ bus.readfrom_mem(0x20, 0x09, 1)
 });
 
 // The line observed, as the page sends it: main.py marked (simulateur.mjs).
-const observerLigne = (source, ligne) => {
-  const { source: marquee, ...pourLeMoteur } = marquage(source, ligne);
-  return observer(marquee, { observer: pourLeMoteur });
+const observerLigne = (source, ligne, autres = []) => {
+  const principal = { nom: 'main.py', contenu: source };
+  const { source: contenu, ...pourLeMoteur } = marquage(source, ligne, [principal, ...autres]);
+  return observer([{ ...principal, contenu }, ...autres], { observer: pourLeMoteur });
 };
 const passages = (echanges) =>
   echanges.map(({ parties, pendant }) => [parties[0].adresse, pendant ?? null]);
@@ -266,4 +268,174 @@ ${AUTRE}
     [0x77, { ligne: 4, passage: 1 }],
     [0x20, null],
   ]);
+});
+
+// What the page keeps: the exchanges of the batches, with the lines that their ends tell.
+const gardes = (lots) =>
+  lots.reduce((liste, lot) => marquerPlages(liste.concat(lot.liste), 0, lot.plages), []);
+
+test('a line longer than the limit: all of it, when its end comes, in both passages', async () => {
+  const { fin, texte, lots } = await observerLigne(
+    `from steami import Distance
+d = Distance()
+for i in range(2):
+    v = d.read()
+`,
+    4,
+  );
+  assert.equal(fin, 'normale', texte);
+  const mesures = gardes(lots).filter(({ parties }) =>
+    parties.some((p) => p.sens === 'lecture' && p.octets.length === 17),
+  );
+  assert.deepEqual(
+    mesures.map(({ pendant }) => pendant),
+    [
+      { ligne: 4, passage: 1 },
+      { ligne: 4, passage: 2 },
+    ],
+  );
+  // Not even while the line runs: the page would say it, then take it back, at each turn.
+  assert.ok(
+    lots.every((lot) => !lot.sansFin),
+    JSON.stringify(lots.map((lot) => lot.sansFin)),
+  );
+});
+
+const sansFin = (lots) => lots.some((lot) => lot.sansFin);
+
+test('an uncaught error on the observed line: its end is not missed', async () => {
+  const { fin, lots } = await observerLigne(
+    `from steami import Steami; bus = Steami.i2c()
+bus.readfrom_mem(0x77, 0xD0, 1)
+`,
+    2,
+  );
+  assert.equal(fin, 'erreur');
+  assert.ok(!sansFin(lots));
+});
+
+test('a caught error on the observed line, then an uncaught one later: the end was missed', async () => {
+  const { fin, lots } = await observerLigne(
+    `from steami import Steami; bus = Steami.i2c()
+try:
+    bus.readfrom_mem(0x77, 0xD0, 1)
+except OSError:
+    pass
+bus.readfrom_mem(0x77, 0xD0, 1)
+`,
+    3,
+  );
+  assert.equal(fin, 'erreur');
+  assert.ok(sansFin(lots));
+});
+
+test('an error on the observed line, with code that runs after it: cautious', async () => {
+  const { fin, lots } = await observerLigne(
+    `from steami import Steami; bus = Steami.i2c()
+try:
+    bus.readfrom_mem(0x77, 0xD0, 1)
+finally:
+    bus.readfrom_mem(0x20, 0x09, 1)
+`,
+    3,
+  );
+  assert.equal(fin, 'erreur');
+  assert.ok(sansFin(lots));
+});
+
+test('asyncio.gather: another task runs before the error comes up, cautious', async () => {
+  const { fin, texte, lots } = await observerLigne(
+    `import asyncio; from steami import Steami; bus = Steami.i2c()
+async def casse():
+    bus.readfrom_mem(0x77, 0xD0, 1)
+async def autre():
+    bus.readfrom_mem(0x20, 0x09, 1)
+async def principal():
+    await asyncio.gather(casse(), autre())
+asyncio.run(principal())
+`,
+    8,
+  );
+  assert.equal(fin, 'erreur', texte);
+  assert.ok(sansFin(lots));
+});
+
+test('a finally in another file of the project: cautious', async () => {
+  const outils = `def faire(bus):
+    try:
+        bus.readfrom_mem(0x77, 0xD0, 1)
+    finally:
+        bus.readfrom_mem(0x20, 0x09, 1)
+`;
+  const { fin, texte, lots } = await observerLigne(
+    `from steami import Steami; import outils
+outils.faire(Steami.i2c())
+`,
+    2,
+    [{ nom: 'outils.py', contenu: outils }],
+  );
+  assert.equal(fin, 'erreur', texte);
+  assert.ok(sansFin(lots));
+});
+
+test('a line left by return: an uncaught error on it misses no end, a normal return does', async () => {
+  const programme = (adresse) => `from steami import Steami; bus = Steami.i2c()
+def lire():
+    return bus.readfrom_mem(${adresse}, 0xD0, 1)
+lire()
+`;
+  const echec = await observerLigne(programme('0x77'), 3);
+  assert.equal(echec.fin, 'erreur', echec.texte);
+  // It may have been announced while the line ran.
+  assert.equal(dernierSansFin(echec.lots), false);
+  const normal = await observerLigne(programme('0x76'), 3);
+  assert.equal(normal.fin, 'normale', normal.texte);
+  assert.ok(sansFin(normal.lots));
+});
+
+// The last value of sansFin that the page was told.
+const dernierSansFin = (lots) => lots.findLast((lot) => 'sansFin' in lot)?.sansFin ?? false;
+
+test('a line left by return, then an endless loop: said from the first batch', async () => {
+  let page = null;
+  let debut = null;
+  const principal = `from steami import Steami; from time import sleep_ms; bus = Steami.i2c()
+def lire():
+    return bus.readfrom_mem(0x76, 0xD0, 1)
+def f():
+    lire()
+f()
+while True:
+    bus.readfrom_mem(0x20, 0x09, 1)
+    sleep_ms(20)
+`;
+  const { source, ...pourLeMoteur } = marquage(principal, 3);
+  const { lots } = await observer(source, {
+    observer: pourLeMoteur,
+    preparer: (laPage) => (page = laPage),
+    surLot() {
+      debut ??= Date.now();
+      if (Date.now() - debut >= 500) page.interrompre();
+    },
+  });
+  assert.ok(lots.length > 2, `${lots.length} batches`);
+  assert.equal(lots[0].sansFin, true);
+  assert.equal(dernierSansFin(lots), true);
+});
+
+test('a failing return, sent before its error: taken back', async () => {
+  const { fin, texte, lots } = await observerLigne(
+    `from steami import Steami; from time import sleep_ms; bus = Steami.i2c()
+def lire():
+    return (sleep_ms(200), bus.readfrom_mem(0x77, 0xD0, 1))
+lire()
+`,
+    3,
+  );
+  assert.equal(fin, 'erreur', texte);
+  assert.ok(
+    lots.some((lot) => lot.sansFin === true),
+    'announced while the line runs',
+  );
+  assert.equal(dernierSansFin(lots), false);
 });

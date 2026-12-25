@@ -448,16 +448,12 @@ test('the second capture lost: the first one stays', async () => {
   assert.equal(apres.echanges.length, 9);
 });
 
-test('a MemoryError of the program leaves what a shown capture says', async () => {
-  const b = preparer({
-    programme: {
-      sortie: [capture(1)],
-      erreur: 'Traceback (most recent call last):\r\nMemoryError: memory allocation failed\r\n',
-    },
-    apres: fin(1),
-  });
+test('a MemoryError after a capture: the exchanges stay, and the memory is said', async () => {
+  const erreur = 'Traceback (most recent call last):\r\nMemoryError: memory allocation failed\r\n';
+  const b = preparer({ programme: { sortie: [capture(1)], erreur }, apres: fin(1) });
   await b.essayer();
   assert.equal(b.observation.etat.probleme, null);
+  assert.equal(b.observation.etat.memoireApres, true);
   assert.equal(b.observation.etat.phase, 'finie');
   assert.equal(b.observation.etat.echanges.length, 9);
 });
@@ -513,4 +509,94 @@ test('a capture without exchanges that stops before the end of the line', async 
   // The whole line, or a bus at rest after a line that raised: nothing is missing.
   assert.deepEqual(await voir({ programme: { sortie: [seule()] } }), ['vide', false]);
   assert.deepEqual(await voir({ apres: seule({ pleine: 1 }) + fin(1) }), ['vide', false]);
+});
+
+// What is shown after these two captures.
+async function montre(premiere, seconde) {
+  const b = preparer({ programme: { sortie: [premiere, seconde] } });
+  await b.essayer();
+  const { passage, probleme, incomplete } = b.observation.etat;
+  return { passage, probleme, incomplete };
+}
+
+// A line of 35 ms: whole in the 50 ms of the first capture, not in the 25 ms of the second.
+test('the second capture replaces the first one only if it tells as much', async () => {
+  const entiere = (p) => capture(p);
+  const partielle = (p) => capture(p, { pleine: 1 });
+  const vide = (p) => capture(p, { suites: [[3, 5000]] });
+  const fausse = (p) => capture(p, { defaut: 1 });
+  const coupee = (p) => capture(p, { suites: lecture.suites.slice(0, 500) });
+  for (const [cas, premiere, seconde, passage] of [
+    ['both whole', entiere, entiere, 2],
+    ['the second one full', entiere, partielle, 1],
+    ['the second one cut', entiere, coupee, 1],
+    ['the second one with a defect', entiere, fausse, 1],
+    ['the second one empty', entiere, vide, 1],
+    ['the first one partial, the second whole', partielle, entiere, 2],
+    ['both partial: the window of the first one is wider', partielle, partielle, 1],
+    ['nothing in either', vide, fausse, 2],
+    ['the first one empty', vide, partielle, 2],
+  ]) {
+    assert.equal((await montre(premiere(1), seconde(2))).passage, passage, cas);
+  }
+  assert.deepEqual(await montre(entiere(1), partielle(2)), {
+    passage: 1,
+    probleme: null,
+    incomplete: false,
+  });
+});
+
+test('a capture whose line was not seen to end says so', async () => {
+  for (const [entete, sansFin] of [
+    [{}, false],
+    [{ s: 1 }, true],
+  ]) {
+    const b = preparer({ programme: { sortie: [capture(1, entete)] } });
+    await b.essayer();
+    assert.equal(b.observation.etat.sansFin, sansFin);
+  }
+});
+
+// The traceback of an error that the program does not catch, raised on this line.
+const trace = (ligne, type = 'OSError: [Errno 19] ENODEV') =>
+  `Traceback (most recent call last):\r\n  File "<stdin>", line ${ligne}, in <module>\r\n${type}\r\n`;
+
+test('an uncaught error on the observed line: nothing ran after it', async () => {
+  const sansFin = async ({ erreur, passages = 1, source, ligne = 6, arret, autre } = {}) => {
+    const b = preparer({
+      programme: { erreur, ...(arret && { arret }) },
+      apres: capture(1, { s: 1, ligne }) + fin(passages),
+    });
+    const depart = source ? { ...PROJET, fichiers: [{ nom: 'main.py', contenu: source }] } : PROJET;
+    const projet = autre ? { ...depart, fichiers: [...depart.fichiers, autre] } : depart;
+    b.dependances.delais.programme = 0;
+    await b.essayer(projet, ligne);
+    assert.ok(b.observation.etat.capture);
+    return b.observation.etat.sansFin;
+  };
+  // The programs given here are only those that the page reads: the board is a fake one.
+  assert.equal(await sansFin({ erreur: trace(6) }), false);
+  assert.equal(await sansFin({}), true, 'no error: a caught one, or a return');
+  assert.equal(await sansFin({ erreur: trace(7) }), true, 'another line');
+  assert.equal(await sansFin({ erreur: trace(60) }), true, 'another line');
+  assert.equal(await sansFin({ erreur: trace(6), passages: 2 }), true, 'not the last passage');
+  for (const source of [
+    'try:\n    a()\nfinally:\n    b()\n',
+    'try:\n    a()\nexcept OSError:\n    b()\n    raise\n',
+    'with a() as b:\n    c()\n',
+  ]) {
+    assert.equal(await sansFin({ erreur: trace(2), source, ligne: 2 }), true, source);
+  }
+  for (const contenu of [
+    'try:\n    a()\nfinally:\n    b()\n',
+    'import asyncio\n',
+    'from machine import Timer\n',
+    'broche.irq(handler=f)\n',
+    'micropython.schedule(f, 0)\n',
+    'bouton.callback(f)\n',
+    'import _thread\n',
+  ]) {
+    const autre = { nom: 'outils.py', contenu };
+    assert.equal(await sansFin({ erreur: trace(6), autre }), true, contenu);
+  }
 });

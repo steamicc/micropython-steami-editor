@@ -102,10 +102,14 @@ test('the arrows choose an exchange, which stays chosen while the list grows', a
   await expect(choisie(page)).toHaveAttribute('id', dernier);
   await expect(liste(page)).toHaveAttribute('aria-activedescendant', dernier);
 
+  // A line that another one follows: its « × n » cannot grow any more.
+  await page.keyboard.press('ArrowUp');
+  await expect(choisie(page)).not.toHaveAttribute('id', dernier);
+  const gardee = await choisie(page).getAttribute('id');
   const texte = await choisie(page).textContent();
   const combien = await lignes(page).count();
   await expect.poll(() => lignes(page).count(), { timeout: 10_000 }).toBeGreaterThan(combien);
-  await expect(choisie(page)).toHaveAttribute('id', dernier);
+  await expect(choisie(page)).toHaveAttribute('id', gardee);
   await expect(choisie(page)).toHaveText(texte);
   await expect(choisie(page)).toBeInViewport();
 

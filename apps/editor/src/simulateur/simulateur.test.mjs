@@ -1515,12 +1515,12 @@ test('a line to observe: main.py leaves marked, the project of the page does not
   const envoye = () => b.worker.recus.at(-1);
   assert.equal(envoye().fichiers[0].contenu, 'a()\n_steami_pt(2); b(); _steami_pt(-2)\n');
   assert.equal(envoye().fichiers[1].contenu, 'x = 1');
-  assert.deepEqual(envoye().observer, { ligne: 2 });
+  assert.deepEqual(envoye().observer, { ligne: 2, sortie: true, suite: false });
 
   // Ctrl-D runs it again; what is typed afterwards takes the files as they are.
   b.simulateur.redemarrer();
   b.worker.envoyer('pret');
-  assert.deepEqual(envoye().observer, { ligne: 2 });
+  assert.deepEqual(envoye().observer, { ligne: 2, sortie: true, suite: false });
   const moteur = b.worker;
   moteur.envoyer('fin', { raison: 'normale' });
   b.worker.envoyer('pret');
@@ -1537,10 +1537,59 @@ test('a line to observe: main.py leaves marked, the project of the page does not
   });
 });
 
+test('a line to observe: every file of the project tells whether code runs after an error', () => {
+  const b = banc({ marquage });
+  const { id, fichiers } = projet('a()\n');
+  const outils = { nom: 'outils.py', contenu: 'from machine import Timer\n' };
+  b.simulateur.executer({ id, fichiers: [...fichiers, outils] }, { observer: 1 });
+  b.worker.envoyer('pret');
+  assert.equal(b.worker.recus.at(-1).observer.suite, true);
+});
+
 test('a line that cannot be marked: the program leaves as it is', () => {
   const b = banc({ marquage });
   b.simulateur.executer(projet('if a\n'), { observer: 1 });
+  assert.deepEqual(b.simulateur.echanges.observe, { ligne: 1, refusee: true });
   b.worker.envoyer('pret');
   assert.equal(b.worker.recus.at(-1).fichiers[0].contenu, 'if a\n');
   assert.equal(b.worker.recus.at(-1).observer, undefined);
+});
+
+test('the page marks the exchanges that a later batch says are of the line', () => {
+  const b = banc({ marquage });
+  b.simulateur.executer(projet('a = 1\nb()\n'), { observer: 2 });
+  assert.deepEqual(b.simulateur.echanges.observe, { ligne: 2, refusee: false });
+  const { worker } = b;
+  worker.envoyer('pret');
+  const pendant = { ligne: 2, passage: 1 };
+  const nu = { bus: 'I2CINT', parties: [] };
+  worker.envoyer('echanges', { liste: [nu, nu], oublies: 0 });
+  worker.envoyer('echanges', {
+    liste: [nu],
+    oublies: 0,
+    plages: [{ de: 1, a: 3, pendant }],
+    sansFin: true,
+  });
+  const { liste, sansFin } = b.simulateur.echanges;
+  assert.deepEqual(
+    liste.map((e) => e.pendant ?? null),
+    [null, pendant, pendant],
+  );
+  assert.equal(sansFin, true);
+});
+
+test('the lines told by a later batch keep their numbers when exchanges are forgotten', () => {
+  const b = banc();
+  const worker = b.demarrer();
+  const pendant = { ligne: 2, passage: 1 };
+  const marques = () =>
+    b.simulateur.echanges.liste.filter((e) => e.pendant).map(({ numero }) => numero);
+  worker.envoyer('echanges', lot(500, 0, 1));
+  // 501 to 503 are forgotten by the engine; the range starts before and ends after them.
+  worker.envoyer('echanges', { ...lot(2, 3, 504), plages: [{ de: 498, a: 504, pendant }] });
+  assert.equal(b.simulateur.echanges.oublies, 5);
+  assert.deepEqual(marques(), [499, 500, 504]);
+  // Counted from the first one of all, not from the first one kept.
+  worker.envoyer('echanges', { liste: [], oublies: 0, plages: [{ de: 504, a: 505, pendant }] });
+  assert.deepEqual(marques(), [499, 500, 504, 505]);
 });

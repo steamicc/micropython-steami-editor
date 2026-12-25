@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { decrire, regrouper } from './phrases.mjs';
+import { decrire, memeGeste, regrouper } from './phrases.mjs';
 
 const lire = (adresse, registre, octets, plus = {}) => ({
   bus: 'I2CINT',
@@ -82,6 +82,8 @@ test('a data byte refused, a cut exchange, a doubtful one', () => {
   assert.equal(decrire(ecrire(0x76, [0xf4], { coupe: true })).etat, 'coupe');
   const d = decrire(ecrire(0x76, [0xf4, 0x25], { douteux: true }));
   assert.deepEqual([d.etat, d.phrase], ['douteux', null]);
+  // The address may be wrong too: nobody is named.
+  assert.equal(d.acteurs, 'carte → ?');
 });
 test('a check without a byte', () =>
   assert.equal(decrire(ecrire(0x76, [])).phrase, 'La carte vérifie que le BME280 (0x76) répond.'));
@@ -355,4 +357,15 @@ test('the address read in a doubtful exchange takes no part in the order of a sc
     const g = balayageTrouble((liste) => liste.splice(50, 1, trouble));
     assert.deepEqual(lignesDe(g), [[true, 1, 1]]);
   }
+});
+
+test('the same gesture: address, direction and register, whatever the values', () => {
+  const pression = lire(0x76, [0xf7], [1, 2]);
+  assert.ok(memeGeste(pression, lire(0x76, [0xf7], [3, 4, 5])));
+  assert.ok(memeGeste(ecrire(0x76, [0xf4, 1]), ecrire(0x76, [0xf4, 2])));
+  assert.ok(!memeGeste(pression, lire(0x76, [0xf3], [1, 2])), 'another register');
+  assert.ok(!memeGeste(pression, lire(0x77, [0xf7], [1, 2])), 'another address');
+  assert.ok(!memeGeste(pression, ecrire(0x76, [0xf7])), 'another direction');
+  // Two bytes of register on the VL53L1X.
+  assert.ok(!memeGeste(ecrire(0x29, [0, 0x89]), ecrire(0x29, [0, 0x96])));
 });

@@ -5,7 +5,8 @@
 //
 // The state, null without an observation:
 //   { essai (its number), projet, ligne, phase: 'attente' | 'recue' | 'finie', passage, passages, echanges,
-//     capture, probleme: null | 'memoire' | 'dma' | 'reglage' | 'points' | 'SCL' | 'SDA' |
+//     rang (of the capture shown), sansFin (the end of its line was not seen), memoireApres (the
+//     program lacked memory after a capture), capture, probleme: null | 'memoire' | 'dma' | 'reglage' | 'points' | 'SCL' | 'SDA' |
 //     'vide' | 'vide-debut' (no
 //     exchange, and the capture stops before the end of the line) | 'jamais' | 'arretee' | 'redemarree' | 'nom' | 'refus' (line not marked) |
 //     'preparation' (observer not installed) | 'perdue' (nothing came back, or the capture was
@@ -14,7 +15,7 @@
 import { controler, decoderI2c, ligneBloquee } from '../bus/i2c.mjs';
 import { FICHIER_PRINCIPAL } from '../projet/principal.mjs';
 import { SCRIPT_FIN, scriptInstallation } from './carte.mjs';
-import { ligneObservable, marquer, nomPris } from './marques.mjs';
+import { ligneObservable, marquer, nomPris, suiteApresErreur } from './marques.mjs';
 import { creerFiltre } from './messages.mjs';
 import { creerReleve } from './releve.mjs';
 
@@ -57,6 +58,15 @@ function creerSansTraces() {
 function finAuRepos({ frequence, suites }) {
   const [niveau, duree] = suites.at(-1) ?? [];
   return niveau === 3 && duree >= frequence * 0.005;
+}
+
+// How much a capture tells: nothing (a defect or no exchange), a part of the line, or all of it.
+const RIEN = 0;
+const PARTIE = 1;
+const TOUT = 2;
+function rangDe(defaut, echanges, manque) {
+  if (defaut || !echanges.length) return RIEN;
+  return manque || echanges.some((e) => e.coupe) ? PARTIE : TOUT;
 }
 
 const sansTraces = (texte) => {
@@ -113,6 +123,7 @@ export function creerObservation({ surChangement = () => {} } = {}) {
     courante = {
       ligne: observable.ligne ?? null,
       steami: importeSteami(projet.fichiers),
+      suite: suiteApresErreur(projet.fichiers),
       // Whether the header of a capture of the line was received.
       entete: false,
     };
@@ -126,6 +137,9 @@ export function creerObservation({ surChangement = () => {} } = {}) {
       echanges: [],
       capture: null,
       incomplete: false,
+      rang: RIEN,
+      sansFin: false,
+      memoireApres: false,
       probleme: pris ? 'nom' : null,
     });
     return !pris;
@@ -141,7 +155,14 @@ export function creerObservation({ surChangement = () => {} } = {}) {
     const manque = capture.pleine && !(aLaFin && finAuRepos(capture));
     // Without any exchange, a capture that stops too early says nothing of the rest of the line.
     const vide = !defaut && !echanges.length;
+    const rang = rangDe(defaut, echanges, manque);
+    // The first passage holds the preparation of the sensor, and its window is wider: the second
+    // one takes its place only if it tells more, or as much when that is all or nothing.
+    const moins = rang < etat.rang || (rang === etat.rang && rang === PARTIE);
+    if (passage === 2 && etat.capture && moins) return;
     changer({
+      rang,
+      sansFin: Boolean(capture.sansFin),
       phase: etat.phase === 'finie' ? 'finie' : 'recue',
       passage,
       capture,
@@ -249,8 +270,20 @@ export function creerObservation({ surChangement = () => {} } = {}) {
   // The program ended: what to say of the observation.
   function conclure({ arrete, erreur }, sansMarques, absent) {
     if (etat.phase === 'finie') return;
+    // An error that the program does not catch ended the line: nothing ran after it. Said only
+    // of the capture of the last passage.
+    const finieParErreur =
+      !arrete &&
+      !courante.suite &&
+      etat.passage === etat.passages &&
+      erreur?.includes(`File "<stdin>", line ${etat.ligne}, `);
+    if (etat.capture && finieParErreur) changer({ sansFin: false });
     if (erreur?.includes('MemoryError')) {
-      changer({ phase: 'finie', probleme: etat.capture ? etat.probleme : 'memoire' });
+      // The observer holds memory: the program may well run without it.
+      changer({
+        phase: 'finie',
+        ...(etat.capture ? { memoireApres: true } : { probleme: 'memoire' }),
+      });
       return;
     }
     const interrompu = arrete || erreur?.includes('KeyboardInterrupt');

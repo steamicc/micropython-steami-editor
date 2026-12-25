@@ -131,3 +131,9 @@ test('the state of the board, the end, and an unknown type', () => {
   assert.equal(recu.captures[0].capture.defaut, null);
   assert.deepEqual(recu.fins, [{ passages: 0 }]);
 });
+
+test('a capture closed without the end of the line says so', () => {
+  const [debut, ...reste] = messages([[3, 5]]);
+  assert.equal(uneSeule([{ ...debut, s: 1 }, ...reste]).capture.sansFin, true);
+  assert.equal('sansFin' in uneSeule([{ ...debut, s: 0 }, ...reste]).capture, false);
+});

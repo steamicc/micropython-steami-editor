@@ -1,13 +1,15 @@
 // The observation of a line of main.py: what picks it above the exchanges, and what says
 // what was seen (observation/observation.mjs).
 import { useId } from 'react';
+import { BoutonCarte } from '../carte/BoutonsCarte.jsx';
 import { ligneObservable, nomPris } from '../observation/marques.mjs';
 import { FICHIER_PRINCIPAL } from '../projet/principal.mjs';
 import { TEXTES_BUS as T } from '../textes/bus.fr.mjs';
 
 // The line that « observer » would take, or why there is none. surPrincipal: main.py is on
-// screen, with its cursor on the line curseur.
-function viser(fichiers, source, curseur, surPrincipal) {
+// screen, with its cursor on the line curseur; apercu: an example shows in its place.
+function viser(fichiers, source, curseur, surPrincipal, apercu) {
+  if (apercu) return { ligne: null, raison: T.exempleAObserver };
   if (nomPris(fichiers)) return { ligne: null, raison: T.problemes.nom() };
   if (!surPrincipal) return { ligne: null, raison: T.seulementMain };
   const { ligne, refus } = ligneObservable(source, curseur);
@@ -17,18 +19,13 @@ function viser(fichiers, source, curseur, surPrincipal) {
 }
 
 // fichiers: those of the project; marquee: the line that has the mark, or null; possible:
-// Essayer is. onObserver(ligne).
-export function BarreObservation({
-  fichiers,
-  curseur,
-  surPrincipal,
-  marquee,
-  possible,
-  onObserver,
-}) {
+// Essayer is; absent: the board is out of reach. onObserver(ligne).
+export function BarreObservation(proprietes) {
+  const { fichiers, curseur, surPrincipal, apercu, marquee, possible, absent, onObserver } =
+    proprietes;
   const id = useId();
   const source = fichiers.find((f) => f.nom === FICHIER_PRINCIPAL)?.contenu ?? '';
-  const { ligne, raison } = viser(fichiers, source, curseur, surPrincipal);
+  const { ligne, raison } = viser(fichiers, source, curseur, surPrincipal, apercu);
   return (
     <div className="observation">
       {ligne !== null && (
@@ -42,15 +39,16 @@ export function BarreObservation({
           {raison}
         </p>
       )}
-      <button
-        type="button"
-        className="bouton bouton-principal observation-bouton"
-        disabled={!possible || ligne === null}
+      {/* It keeps the focus while it cannot answer. */}
+      <BoutonCarte
+        className="bouton-principal observation-bouton"
+        inactif={!possible || ligne === null}
+        absent={absent}
         aria-describedby={raison ? id : undefined}
         onClick={() => onObserver(ligne)}
       >
         {ligne === null ? T.observerUneLigne : T.observer(ligne)}
-      </button>
+      </BoutonCarte>
     </div>
   );
 }
@@ -67,8 +65,25 @@ export function direObservation(etat) {
   // One of the two is enough.
   if (echanges.some((e) => e.coupe)) messages.push(T.coupee);
   else if (etat.incomplete) messages.push(T.incomplete);
+  if (etat.sansFin && echanges.length) messages.push(T.finNonVue);
+  if (etat.memoireApres) messages.push(T.memoireApres);
   let dit = null;
-  if (echanges.length) dit = T.mesure(ligne, passage, echanges.length);
+  if (echanges.length) dit = T.mesure(ligne, passage, echanges.length, etat.sansFin);
   else if (phase !== 'finie' && !capture && !probleme) dit = T.attente(ligne);
   return { etat: dit, messages };
+}
+
+// What the view says of the exchanges of the simulator: { vide (without any), messages }.
+export function direSimulation({ liste, oublies, observe, sansFin }, marche) {
+  const messages = [];
+  const vus = liste.some((e) => e.pendant);
+  if (observe?.refusee) messages.push(T.problemes.refus(observe.ligne));
+  // Some may have been forgotten: nothing is said of them then.
+  else if (observe && marche === 'fini' && liste.length && !oublies && !vus) {
+    // Without its end, it may have made some after those that are placed.
+    messages.push((sansFin ? T.ligneNonReperee : T.videLigne)(observe.ligne));
+  }
+  if (sansFin && vus) messages.push(T.finNonVue);
+  const vide = { avant: T.vide, encours: T.videEnCours, fini: T.videFini }[marche];
+  return { vide, messages };
 }

@@ -95,13 +95,30 @@ export function marquer(source, lignes) {
   return marquee + source.slice(copie);
 }
 
-// The source marked for this line, for the simulator: { source, ligne: that observed }.
-// null when no line can be marked.
-export function marquage(source, ligne) {
+// The source of main.py marked for this line, for the simulator: { source, ligne: that observed,
+// sortie: whether the line has a mark at its end, suite: suiteApresErreur() of the project }. null
+// when no line can be marked.
+export function marquage(source, ligne, fichiers = [{ nom: 'main.py', contenu: source }]) {
   const observable = ligneObservable(source, ligne);
   if (!observable.ligne) return null;
-  return { source: marquer(source, [observable.ligne]), ligne: observable.ligne };
+  const marquee = marquer(source, [observable.ligne]);
+  return {
+    source: marquee,
+    ligne: observable.ligne,
+    sortie: marquee.includes(`${NOM_MARQUE}(-${observable.ligne})`),
+    suite: suiteApresErreur(fichiers),
+  };
 }
+
+// What may run code of the program after an error raised by one of its lines: a handler,
+// another task, or a callback before the end mark.
+const APRES_UNE_ERREUR =
+  /\b(?:except|finally|with|u?asyncio|Timer|irq|schedule|callback|_thread|interrupt_on_\w+|watch_changes)\b/;
+
+// Whether a .py file of the project has one of these words, wherever it is: cautious, a word
+// in a comment counts.
+export const suiteApresErreur = (fichiers) =>
+  fichiers.some(({ nom, contenu }) => nom.endsWith('.py') && APRES_UNE_ERREUR.test(contenu));
 
 // Whether the project already uses the name of the mark.
 export function nomPris(fichiers) {
