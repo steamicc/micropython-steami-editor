@@ -1,6 +1,7 @@
 // What the pupil sees of the panel of an extension, and what they can do there: the only place
 // that says it, for the page (PanneauExtension.jsx), the device (appareil.mjs) and the trial
 // of the examples (scripts/scenario.mjs). controles: those of lirePanneau() (controle.mjs).
+import { ledsEcrites } from './leds.mjs';
 
 export function trouver(controles, id) {
   for (const c of controles) {
@@ -52,6 +53,7 @@ export function textesMontres(controles, id, messages = []) {
   if (c.type === 'journal') return messages.length ? messages.map((m) => m.texte) : [c.vide ?? ''];
   if (c.type === 'choix') return c.liste.filter((o) => o.valeur === c.valeur).map((o) => o.nom);
   if (c.type === 'ligne') return [c.texte];
+  if (c.type === 'leds') return [ledsEcrites(c)];
   return [valeurEcrite(c)];
 }
 
@@ -80,6 +82,7 @@ const REFUS = {
     return surUnPas(c, valeur) ? null : 'pas';
   },
   bouton: (c, valeur) => (valeur === null ? null : 'valeur'),
+  touche: (c, valeur) => (typeof valeur === 'boolean' ? null : 'valeur'),
   choix: (c, valeur) => (c.liste.some((o) => o.valeur === valeur) ? null : 'liste'),
   groupe: (c, valeur) => (typeof valeur === 'boolean' ? null : 'valeur'),
 };
@@ -93,6 +96,8 @@ const REFUS = {
 export function refusDe(controles, id, valeur) {
   const c = trouver(controles, id);
   if (!c) return 'inconnu';
-  if (!estMontre(controles, id)) return 'cache';
+  // A held button that was just hidden is released all the same.
+  const relache = c.type === 'touche' && valeur === false;
+  if (!relache && !estMontre(controles, id)) return 'cache';
   return REFUS[c.type] ? REFUS[c.type](c, valeur) : 'valeur';
 }

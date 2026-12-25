@@ -52,6 +52,12 @@ function remplacer(controles, id, changer) {
   return change ? Object.freeze(suite) : controles;
 }
 
+// The held buttons that are held, as they are in the panel.
+const tenues = (controles) =>
+  controles.flatMap((c) =>
+    c.type === 'touche' ? (c.valeur ? [c.id] : []) : tenues(c.contenu ?? c.options ?? []),
+  );
+
 // branchements: the connections that it may ask for, { name: connection }. ouvrirPiece,
 // ligneDeSyntaxe: those of piece.js. surChangement(): what the panel shows changed; planifier(fn):
 // calls fn at the next image. surPret({ nom, utile, branchements }): what the extension says of
@@ -228,7 +234,15 @@ export function creerAppareil({
       redessiner();
     },
     panneau(m) {
+      // A button held stays so in the new panel. One that is no longer there is released: the
+      // harness may not have heard yet that it was pressed.
+      const avant = tenues(controles);
       controles = m.controles;
+      for (const id of avant) {
+        if (trouver(controles, id)?.type === 'touche') {
+          controles = remplacer(controles, id, (c) => ({ ...c, valeur: true }));
+        } else envoyerAction(id, false, { touche: true });
+      }
       erreurs = new Map();
       messages = new Map();
       redessiner();
@@ -267,6 +281,14 @@ export function creerAppareil({
       redessiner();
     },
   };
+
+  // vider: once its text is accepted. touche: of a held button, that another control may replace
+  // while the message is on its way.
+  function envoyerAction(id, valeur, { vider = false, touche = false }) {
+    numero += 1;
+    actions.set(numero, { id, valeur, vider });
+    envoyer({ type: 'action', id, valeur, n: numero, vider, touche });
+  }
 
   function surveiller() {
     minuterie = setTimeout(
@@ -366,17 +388,17 @@ export function creerAppareil({
 
     // Why agir() would do nothing, null when it would do it.
     refus,
-    // By the pupil: a value written, a cursor moved, a button pressed (valeur null), a group
-    // unfolded, a field sent with its button, which empties it once its text is accepted.
+    // By the pupil: a value written, a cursor moved, a button pressed (valeur null), one
+    // held (true, then false), a group unfolded, a field sent with its button, which empties it once its text is accepted.
     // What the panel does not let them do is refused: gives why, else null.
     agir(id, valeur) {
       const raison = refus(id, valeur);
       if (raison) return raison;
-      const vider = Boolean(trouver(controles, id).bouton);
+      const { type, valeur: avant, bouton } = trouver(controles, id);
+      const touche = type === 'touche';
+      if (touche && valeur === avant) return null; // told already
       if (valeur !== null) controles = remplacer(controles, id, (c) => ({ ...c, valeur }));
-      numero += 1;
-      actions.set(numero, { id, valeur, vider });
-      envoyer({ type: 'action', id, valeur, n: numero, vider });
+      envoyerAction(id, valeur, { vider: Boolean(bouton), touche });
       surChangement();
       return null;
     },

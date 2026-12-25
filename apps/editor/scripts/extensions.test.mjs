@@ -127,10 +127,10 @@ test('EXTENSIONS_LOCALES: a folder or a zip, refused in the workflows', async (t
 });
 
 test('the versions of the interface are read in the harness', async () => {
-  assert.deepEqual(await lireVersionsInterface(), [1, 2]);
+  assert.deepEqual(await lireVersionsInterface(), [1, 2, 3]);
 });
 
-test('an archive of the interface 1 or 2 is accepted, one of the interface 3 is not', async (t) => {
+test('an archive of the interface 1, 2 or 3 is accepted, one of the interface 4 is not', async (t) => {
   const versions = await lireVersionsInterface();
   const branchements = [];
   const de = (version) =>
@@ -141,12 +141,13 @@ test('an archive of the interface 1 or 2 is accepted, one of the interface 3 is 
   for (const [version, attendus] of [
     [1, ['radio']],
     [2, branchements],
+    [3, branchements],
   ]) {
     const b = await banc(t, de(version));
     await b.preparer({ versions });
     const { catalogue } = JSON.parse(await b.lire('index.json'));
     assert.deepEqual(catalogue[0].branchements, attendus);
   }
-  const b = await banc(t, de(3));
-  await assert.rejects(b.preparer({ versions }), /interface 3, the editor has 1 and 2/);
+  const b = await banc(t, de(4));
+  await assert.rejects(b.preparer({ versions }), /interface 4, the editor has 1, 2 and 3 \(/);
 });

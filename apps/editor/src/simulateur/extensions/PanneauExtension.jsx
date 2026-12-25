@@ -1,6 +1,8 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { TEXTES_SIMULATEUR as TEXTES } from '../../textes/simulateur.fr.mjs';
+import { useAppuis, useGestes } from '../useAppuis.js';
 import { creerAiguille } from './aiguille.mjs';
+import { ledsDe, ledsEcrites } from './leds.mjs';
 import { dedans, valeurEcrite } from './panneau.mjs';
 
 const T = TEXTES.simulateurExtensions;
@@ -50,7 +52,7 @@ function Champ({ c, appareil }) {
 }
 
 // A field with its button, and the options of what it sends: told with the button, or Enter.
-function Envoi({ c, appareil }) {
+function Envoi({ c, appareil, appuis }) {
   const id = useId();
   const champ = useRef(null);
   const erreur = appareil.erreur(c.id);
@@ -85,7 +87,7 @@ function Envoi({ c, appareil }) {
           {c.aide}
         </p>
       )}
-      <Controles controles={dedans(c)} appareil={appareil} />
+      <Controles controles={dedans(c)} appareil={appareil} appuis={appuis} />
     </form>
   );
 }
@@ -165,6 +167,29 @@ function Bouton({ c, appareil }) {
         type="button"
         className="simu-action ext-bouton"
         onClick={() => appareil.agir(c.id, null)}
+      >
+        {c.nom}
+      </button>
+      {erreur && <Erreur texte={erreur} />}
+    </>
+  );
+}
+
+// Held while it is pressed, as A and B of the board.
+function Touche({ c, appareil, appuis }) {
+  const gestes = useGestes(c.id, appuis);
+  const erreur = appareil.erreur(c.id);
+  // Hidden or gone while it is held: nothing more would release it.
+  useEffect(() => () => appuis.lacher(c.id), [appuis, c.id]);
+  return (
+    <>
+      <button
+        type="button"
+        className="simu-action ext-bouton ext-touche"
+        aria-pressed={c.valeur}
+        // It would take the release of the pointer.
+        onContextMenu={(e) => e.preventDefault()}
+        {...gestes}
       >
         {c.nom}
       </button>
@@ -264,6 +289,37 @@ function Cadran({ c }) {
   );
 }
 
+// What holds the LEDs: a ring, or a bar for each line of a strip.
+function Support({ forme, largeur, hauteur, leds }) {
+  if (forme === 'anneau') {
+    const r = hauteur / 2 - leds[0].y;
+    return <circle cx={largeur / 2} cy={hauteur / 2} r={r} strokeWidth="14" />;
+  }
+  const barres = leds.map(({ x, y }, i) => (y === leds[i - 1]?.y ? `H${x}` : `M${x} ${y}h0`));
+  return <path d={barres.join('')} strokeWidth="18" />;
+}
+
+// One drawing for all of them, as large as their number asks for. Its sentence is read, never
+// announced: a program may change it many times a second.
+const Leds = memo(function Leds({ c }) {
+  const { largeur, hauteur, leds } = ledsDe(c);
+  return (
+    <svg
+      className="ext-leds"
+      width={largeur}
+      height={hauteur}
+      viewBox={`0 0 ${largeur} ${hauteur}`}
+      role="img"
+      aria-label={ledsEcrites(c)}
+    >
+      <Support forme={c.forme} largeur={largeur} hauteur={hauteur} leds={leds} />
+      {leds.map(({ x, y, couleur }, i) => (
+        <circle key={i} className="simu-anneau-led" cx={x} cy={y} r="8" fill={couleur} />
+      ))}
+    </svg>
+  );
+});
+
 // The newest at the bottom, always in view.
 function Journal({ c, appareil }) {
   const id = useId();
@@ -301,7 +357,7 @@ function Journal({ c, appareil }) {
   );
 }
 
-function Groupe({ c, appareil }) {
+function Groupe({ c, appareil, appuis }) {
   const id = useId();
   return (
     <>
@@ -316,7 +372,7 @@ function Groupe({ c, appareil }) {
         {c.nom}
       </button>
       <div id={id} hidden={!c.valeur}>
-        <Controles controles={dedans(c)} appareil={appareil} />
+        <Controles controles={dedans(c)} appareil={appareil} appuis={appuis} />
       </div>
     </>
   );
@@ -335,19 +391,21 @@ const COMPOSANTS = {
   nombre: Nombre,
   curseur: Curseur,
   bouton: Bouton,
+  touche: Touche,
   choix: Choix,
   valeur: Valeur,
   cadran: Cadran,
+  leds: ({ c }) => <Leds c={c} />,
   journal: Journal,
   ligne: Ligne,
   groupe: Groupe,
 };
 
-function Controles({ controles, appareil }) {
+function Controles({ controles, appareil, appuis }) {
   return controles.map((c) => {
     if (!c.visible) return null;
     const Composant = COMPOSANTS[c.type];
-    return <Composant key={c.id} c={c} appareil={appareil} />;
+    return <Composant key={c.id} c={c} appareil={appareil} appuis={appuis} />;
   });
 }
 
@@ -356,6 +414,9 @@ function Controles({ controles, appareil }) {
 export function PanneauExtension({ appareil }) {
   const panneau = useRef(null);
   const actif = useRef(null); // the control that has the focus
+  const appuyer = useCallback((id) => appareil.agir(id, true), [appareil]);
+  const relacher = useCallback((id) => appareil.agir(id, false), [appareil]);
+  const { appuis } = useAppuis(appuyer, relacher);
   // It may hide the control that was just used: the focus stays in the panel, where Tab goes on
   // from.
   useLayoutEffect(() => {
@@ -371,7 +432,7 @@ export function PanneauExtension({ appareil }) {
       onFocus={(e) => (actif.current = e.target)}
       onBlur={() => (actif.current = null)}
     >
-      <Controles controles={appareil.controles} appareil={appareil} />
+      <Controles controles={appareil.controles} appareil={appareil} appuis={appuis} />
     </div>
   );
 }

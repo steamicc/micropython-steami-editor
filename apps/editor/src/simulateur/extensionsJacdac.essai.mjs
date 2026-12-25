@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import test, { afterEach } from 'node:test';
 import { setEnvironmentData } from 'node:worker_threads';
 import { nouvelAir } from './banc.mjs';
+import { ledsDe } from './extensions/leds.mjs';
 import { trouver } from './extensions/panneau.mjs';
 import { ouvrirPage, quitterTout } from './page.banc.mjs';
 
@@ -244,4 +245,71 @@ test('an extension with two connections: radio and jacdac', async () => {
   await page.attendre(() => bras(appareil, 2) === '60', 'the panel');
   appareil.fermer();
   assert.deepEqual(page.externes.liste, []);
+});
+
+// Under other names than those of kit A, whose modules a program brings by naming them.
+const BOUTON_ET_ANNEAU = `import jacdac_keycapbutton as jk
+import jacdac_rgbring as jr
+from time import sleep_ms
+Bouton = getattr(jk, 'Keycap' + 'Button')
+Anneau = getattr(jr, 'Rgb' + 'Ring')
+bouton = Bouton()
+anneau = Anneau()
+`;
+
+test('a held button and a ring of the interface 3', async () => {
+  const page = ouvrir();
+  const appareil = await page.ajouterAppareil(`export default {
+  interface: 3, nom: 'Bouton et anneau', branchements: ['jacdac'],
+  demarrer({ jacdac, panneau }) {
+    const [bouton] = jacdac.brancher({ nom: 'Bouton', services: ['button'] }).services;
+    const [anneau] = jacdac.brancher({ nom: 'Anneau',
+      services: [{ service: 'led', valeurs: { num_pixels: 8, max_power: 200 } }] }).services;
+    let debut = 0;
+    panneau.decrire([
+      { type: 'touche', id: 'appui', nom: 'Appuyer', action(appuye) {
+        bouton.changer('pressure', appuye ? 1 : 0);
+        bouton.changer('pressed', appuye);
+        if (appuye) { debut = Date.now(); bouton.envoyer('down'); }
+        else bouton.envoyer('up', Date.now() - debut);
+      } },
+      { type: 'leds', id: 'leds', nom: 'Anneau', forme: 'anneau', nombre: 8 },
+    ]);
+    anneau.surEcriture('pixels', (valeur) => panneau.changer('leds', { valeur }));
+    anneau.surEcriture('brightness', (luminosite) => panneau.changer('leds', { luminosite }));
+  },
+};`);
+  const leds = () => trouver(appareil.controles, 'leds');
+  page.lancer(`${BOUTON_ET_ANNEAU}print('pret', bouton.get_presses(), bouton.is_pressed())
+input()
+while not bouton.is_pressed():
+    sleep_ms(20)
+print('tenu', bouton.get_presses())
+input()
+while bouton.is_pressed():
+    sleep_ms(20)
+print('lache', bouton.get_presses(), bouton.was_released())
+anneau.set_brightness(100)
+anneau.fill((255, 0, 0))
+input()
+anneau._services[0].set_pixels(bytes((0, 255, 0)))
+`);
+  await page.attendreSortie('pret 0 False\n');
+  appareil.agir('appui', true);
+  page.simulateur.repondre('');
+  await page.attendreSortie('tenu 1\n');
+  appareil.agir('appui', false);
+  page.simulateur.repondre('');
+  await page.attendreSortie('lache 0 True\n');
+  await page.attendre(() => leds().valeur.length === 24, 'the ring');
+  assert.deepEqual([...leds().valeur], Array(8).fill([255, 0, 0]).flat());
+  assert.equal(leds().luminosite, 1);
+  page.simulateur.repondre('');
+  await page.attendreFin('normale');
+  await page.attendre(() => leds().valeur.length === 3, 'one LED');
+  assert.deepEqual(
+    ledsDe(leds()).leds.map(({ couleur }) => couleur),
+    ['rgb(0, 255, 0)', ...Array(7).fill('rgb(0, 0, 0)')],
+  );
+  assert.equal(appareil.arret, null);
 });

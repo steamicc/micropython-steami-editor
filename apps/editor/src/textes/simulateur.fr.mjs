@@ -1,5 +1,7 @@
 // The strings of the simulator (src/simulateur/), in French: apart from the others, so that a page
 // can show it without them. fr.mjs takes them in TEXTES for the editor.
+const OU = new Intl.ListFormat('fr', { type: 'disjunction' }); // 1, 2 ou 3
+
 export const TEXTES_SIMULATEUR = {
   ongletSimulateur: 'Simulateur',
   reessayer: 'Réessayer',
@@ -232,12 +234,14 @@ export const TEXTES_SIMULATEUR = {
     // Of a dial: what it shows is not driven.
     repos: 'au repos',
     cadranRepos: (valeur) => `${valeur}, au repos`,
+    leds: (nom, nombre, pourcent) => `${nom} : ${nombre} LED, luminosité ${pourcent} %`,
     // For its author.
     controleInconnu: (id) => `aucun contrôle « ${id} » dans le panneau`,
     pasUnJournal: (id) => `aucun journal « ${id} » dans le panneau`,
     messageInattendu: 'message inattendu',
     interfaceInconnue: (version, possibles) =>
-      `interface ${version} : ${possibles.join(' ou ')} attendu`,
+      `interface ${version} : ${OU.format(possibles.map(String))} attendu`,
+    toucheDeLEleve: 'elle ne se change pas, c’est l’élève qui appuie',
     branchementsManquent: "branchements manque : ['jacdac'], ['radio'] ou les deux",
     branchementInconnu: (nom, possibles) =>
       `branchement inconnu, « ${nom} » : ${possibles.join(', ')} ${possibles.length > 1 ? 'sont possibles' : 'est possible'}`,

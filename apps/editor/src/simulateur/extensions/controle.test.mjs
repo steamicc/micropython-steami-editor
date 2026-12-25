@@ -143,6 +143,62 @@ test('a dial: a value between two bounds, its speed, at rest or not', () => {
   refuse(() => changerControle(cadran, { valeur: '90' }), /un nombre est attendu/);
 });
 
+test('a held button: released at first, its value belongs to the pupil', () => {
+  const [touche] = lirePanneau([{ type: 'touche', id: 'appui', nom: 'Appuyer', valeur: true }]);
+  assert.deepEqual(touche, {
+    ...{ type: 'touche', id: 'appui', visible: true, nom: 'Appuyer', valeur: false },
+  });
+  const phrase = '« appui », valeur : elle ne se change pas, c’est l’élève qui appuie';
+  for (const valeur of [true, false, null]) {
+    assert.throws(
+      () => changerControle(touche, { valeur }),
+      (e) => e instanceof Refus && e.message === phrase,
+    );
+  }
+  const tenue = changerControle({ ...touche, valeur: true }, { nom: 'Encore' });
+  assert.deepEqual([tenue.nom, tenue.valeur], ['Encore', true]);
+  refuse(() => lirePanneau([{ type: 'touche', id: 'a' }]), /« a », nom manque/);
+});
+
+test('leds: a strip or a ring, their number, their bytes', () => {
+  const lire = (champs) =>
+    lirePanneau([{ type: 'leds', id: 'a', nom: 'A', nombre: 8, ...champs }])[0];
+  assert.deepEqual(lire({}), {
+    ...{ type: 'leds', id: 'a', visible: true, nom: 'A', forme: 'bande', nombre: 8 },
+    ...{ valeur: new Uint8Array(0), luminosite: 1 },
+  });
+  assert.equal(lire({ luminosite: 7 }).luminosite, 1);
+  assert.equal(lire({ luminosite: -1 }).luminosite, 0);
+  assert.equal(lire({ nombre: 300 }).nombre, 300);
+  assert.equal(lire({ forme: 'anneau', nombre: 24 }).nombre, 24);
+
+  // Its value is kept whole, and is not the array of the message.
+  const valeur = Uint8Array.of(1, 2, 3, 4, 5, 6);
+  const bande = lire({ valeur });
+  valeur[0] = 9;
+  const courte = changerControle(bande, { nombre: 1 });
+  assert.deepEqual([...changerControle(courte, { nombre: 2 }).valeur], [1, 2, 3, 4, 5, 6]);
+
+  for (const [champs, phrase] of [
+    [{ nombre: 301 }, '« a », nombre : un entier de 1 à 300 est attendu, pas 301'],
+    [{ nombre: 0 }, '« a », nombre : un entier de 1 à 300 est attendu, pas 0'],
+    [{ nombre: 1.5 }, '« a », nombre : un entier de 1 à 300 est attendu, pas 1.5'],
+    [{ nombre: undefined }, '« a », nombre : un entier de 1 à 300 est attendu, pas undefined'],
+    [{ forme: 'anneau', nombre: 25 }, '« a », nombre : un entier de 1 à 24 est attendu, pas 25'],
+    [{ forme: 'rond' }, '« a », forme inconnue, « rond » : bande, anneau sont possibles'],
+    [{ forme: 'toString' }, '« a », forme inconnue, « toString » : bande, anneau sont possibles'],
+    [{ valeur: [255, 0, 0] }, '« a », valeur : un Uint8Array est attendu'],
+    [{ valeur: new Uint8Array(901) }, '« a », valeur : 901 octets, 900 au plus'],
+    [{ luminosite: 'x' }, '« a », luminosite : un nombre est attendu, pas « x »'],
+  ]) {
+    assert.throws(
+      () => lire(champs),
+      (e) => e instanceof Refus && e.message === phrase,
+      phrase,
+    );
+  }
+});
+
 test('every control may be hidden, and shown again', () => {
   const [ligne, bouton] = lirePanneau([
     { type: 'ligne', id: 'l', visible: false },
@@ -175,10 +231,10 @@ test('the other messages: unknown, or of the wrong shape', () => {
   );
   refuse(() => lireMessage({ type: 'pret', nom: 'A', utile: { classes: 'Radio' } }), /liste/);
   const pret = (champs) => () => lireMessage({ type: 'pret', nom: 'A', ...champs });
-  for (const version of [undefined, null, 0, 3, '1', piege]) {
+  for (const version of [undefined, null, 0, 4, '1', piege]) {
     refuse(
       pret({ interface: version, branchements: ['radio'] }),
-      /^interface .* : 1 ou 2 attendu$/,
+      /^interface .* : 1, 2 ou 3 attendu$/,
     );
   }
   assert.deepEqual(pret({ interface: 2, branchements: ['a', 'a'] })().branchements, ['a']);

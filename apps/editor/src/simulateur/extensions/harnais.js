@@ -21,7 +21,9 @@
 // - api: what demarrer() receives under its name; recevoir(message): what its part of the page sends.
 (() => {
   // Of the interface: those that it runs (read by scripts/extensions.mjs too).
-  const VERSIONS = [1, 2];
+  const VERSIONS = [1, 2, 3];
+  // The controls that came after the first ones: the version that has them.
+  const VERSION_DE = { touche: 3, leds: 3 };
 
   // Of what changes again in the same turn, all controls together, and all registers: beyond, each
   // change is sent, and an endless loop is still a flood.
@@ -43,12 +45,16 @@
     const branches = new Map(); // name of a connection -> its { api, recevoir }
     let adresse = null; // of the module of the extension, as the stacks write it
     let fini = false;
-    const actions = new Map(); // id of a control -> its function
-    const valeurs = new Map(); // id of a control -> its value
+    let version = null; // of the interface, that the extension asks for
+    // Of the controls of a panel: id -> their kind, their function, their value, and the options of
+    // a « choix ».
+    const panneauVide = () => ({
+      ...{ types: new Map(), actions: new Map(), valeurs: new Map(), listes: new Map() },
+    });
+    let decrit = panneauVide();
     const suivis = new Map(); // name of a function of the program -> what listens to it
     const demandes = new Map(); // number -> { resolve, reject, erreur }
     let numero = 0;
-    const listes = new Map(); // id of a control « choix » -> its options
     // The errors of a connection that is over: the board has left, it is no fault of the code.
     const finies = new WeakSet();
 
@@ -169,14 +175,20 @@
       return fn;
     }
     function connu(id) {
-      if (!valeurs.has(id)) throw new Error(`aucun contrôle « ${id} » dans le panneau`);
+      if (!decrit.valeurs.has(id)) throw new Error(`aucun contrôle « ${id} » dans le panneau`);
     }
-    // The controls without their functions, which stay here.
-    function sansActions(liste) {
+    // The controls without their functions, which stay here: in suite, the panel that comes.
+    function sansActions(liste, suite) {
       if (!Array.isArray(liste)) throw new TypeError('panneau.decrire : une liste est attendue');
       return liste.map(({ action, contenu, options, ...champs }) => {
         const { id, type } = champs;
-        if (action !== undefined) actions.set(id, fonction(action, 'action'));
+        if (Object.hasOwn(VERSION_DE, type) && version < VERSION_DE[type]) {
+          const voulue = VERSION_DE[type];
+          throw new Error(
+            `le contrôle « ${type} » demande l’interface ${voulue} : écrire interface: ${voulue}`,
+          );
+        }
+        if (action !== undefined) suite.actions.set(id, fonction(action, 'action'));
         if (id !== undefined) {
           const depart = {
             choix: '',
@@ -184,36 +196,59 @@
             nombre: champs.min ?? 0,
             curseur: champs.min ?? 0,
             cadran: champs.min ?? 0,
+            leds: new Uint8Array(0),
           }[type];
-          valeurs.set(id, type === 'groupe' ? Boolean(champs.ouvert) : (champs.valeur ?? depart));
-          if (type === 'choix') choisir(id, champs.liste ?? []);
+          let valeur = champs.valeur ?? depart;
+          if (type === 'groupe') valeur = Boolean(champs.ouvert);
+          if (type === 'touche') valeur = false; // the pupil presses it, nobody else
+          suite.types.set(id, type);
+          suite.valeurs.set(id, valeur);
+          if (type === 'choix') choisir(suite, id, champs.liste ?? []);
         }
         return {
           ...champs,
-          ...(contenu !== undefined && { contenu: sansActions(contenu) }),
-          ...(options !== undefined && { options: sansActions(options) }),
+          ...(contenu !== undefined && { contenu: sansActions(contenu, suite) }),
+          ...(options !== undefined && { options: sansActions(options, suite) }),
         };
       });
     }
 
     // Nothing is chosen when the value is not in the list, as the page does (controle.mjs).
-    function choisir(id, liste) {
+    function choisir({ listes, valeurs }, id, liste) {
       listes.set(id, liste);
       if (![...liste].some((o) => o?.valeur === valeurs.get(id))) valeurs.set(id, '');
+    }
+
+    // A held button stays held in the panel that comes, as in the page. When it is no longer there,
+    // its release would be told to nobody: its function hears it now.
+    function garderTenues({ types, actions, valeurs }, suite) {
+      for (const [id, type] of types) {
+        if (type !== 'touche' || !valeurs.get(id)) continue;
+        if (suite.types.get(id) === 'touche') suite.valeurs.set(id, true);
+        else {
+          valeurs.set(id, false);
+          actions.get(id)?.(false);
+        }
+      }
     }
 
     const api = {
       panneau: {
         decrire(liste) {
-          actions.clear();
-          valeurs.clear();
-          listes.clear();
-          dire('panneau', { controles: sansActions(liste) });
+          const suite = panneauVide();
+          const controles = sansActions(liste, suite);
+          garderTenues(decrit, suite);
+          decrit = suite;
+          dire('panneau', { controles });
         },
         changer(id, champs) {
           connu(id);
-          if (champs?.valeur !== undefined) valeurs.set(id, champs.valeur);
-          if (listes.has(id)) choisir(id, champs?.liste ?? listes.get(id));
+          const { types, valeurs, listes } = decrit;
+          // The page refuses the value of a held button.
+          if (champs?.valeur !== undefined && types.get(id) !== 'touche') {
+            valeurs.set(id, champs.valeur);
+          }
+          if (listes.has(id)) choisir(decrit, id, champs?.liste ?? listes.get(id));
           if (parTour) grouper(id, champs);
           else {
             const ligne = ligneDans(new Error().stack);
@@ -222,7 +257,7 @@
         },
         lire(id) {
           connu(id);
-          return valeurs.get(id);
+          return decrit.valeurs.get(id);
         },
         ajouter(id, message) {
           connu(id);
@@ -272,11 +307,21 @@
           demande.reject(Object.assign(demande.erreur, { message: erreur }));
         }
       },
-      async action({ id, valeur, n, vider }) {
-        valeurs.set(id, valeur);
+      // touche: of a held button, that may have gone, or been released, meanwhile.
+      async action({ id, valeur, n, vider, touche }) {
+        const { types, actions } = decrit;
+        const estTouche = types.get(id) === 'touche';
+        if (touche !== estTouche || (touche && decrit.valeurs.get(id) === valeur)) {
+          dire('reponse', { n, erreur: null });
+          return;
+        }
+        decrit.valeurs.set(id, valeur);
         const erreur = await actions.get(id)?.(valeur);
         const phrase = typeof erreur === 'string' ? erreur : null;
-        if (vider && phrase === null && valeurs.get(id) === valeur) valeurs.set(id, '');
+        // decrit: the function may have described another panel.
+        if (vider && phrase === null && decrit.valeurs.get(id) === valeur) {
+          decrit.valeurs.set(id, '');
+        }
         dire('reponse', { n, erreur: phrase });
       },
     };
@@ -307,10 +352,11 @@
       }
       if (!VERSIONS.includes(extension.interface)) {
         throw new Error(
-          `interface ${extension.interface} demandée par l’extension, l’éditeur lit les interfaces ${VERSIONS.join(' et ')}`,
+          `interface ${extension.interface} demandée par l’extension, l’éditeur lit les interfaces ${new Intl.ListFormat('fr').format(VERSIONS.map(String))}`,
         );
       }
-      const { interface: version, nom, utile, branchements } = extension;
+      const { nom, utile, branchements } = extension;
+      version = extension.interface;
       parTour = version > 1;
       dire('pret', { nom, utile, interface: version, branchements });
       await extension.demarrer(brancher(await equipe, nom));

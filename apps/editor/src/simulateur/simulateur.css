@@ -611,6 +611,32 @@
   accent-color: var(--accent-texte);
 }
 
+/* Those that follow each other are on the same line. */
+.ext-bouton {
+  margin-right: 8px;
+}
+
+/* A finger that stays on it neither scrolls the page, nor selects its name, nor opens a menu. */
+.ext-touche {
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.ext-leds {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 8px 0 4px;
+  fill: none;
+}
+
+.ext-leds > :first-child {
+  stroke: #222;
+  stroke-linecap: round;
+}
+
 /* Beside each other, as long as there is room. */
 .ext-cadran {
   display: inline-flex;

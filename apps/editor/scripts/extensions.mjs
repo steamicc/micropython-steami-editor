@@ -41,6 +41,7 @@ export const urlExtensions = (version) =>
 
 const ID = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const RESERVES = ['index', 'interface', 'marque'];
+const LISTE = new Intl.ListFormat('en-GB'); // 1, 2 and 3
 
 function lireUtile({ classes = [], fonctions = [], modules = [] } = {}) {
   for (const noms of [classes, fonctions, modules]) {
@@ -75,7 +76,7 @@ export async function construire({ lire, version, versions }) {
   const interfaceLue = JSON.parse(await texte('interface.json'));
   if (!versions.includes(interfaceLue.version)) {
     throw new Error(
-      `the extensions of ${version} use the interface ${interfaceLue.version}, the editor has ${versions.join(' and ')} (src/simulateur/extensions/harnais.js)`,
+      `the extensions of ${version} use the interface ${interfaceLue.version}, the editor has ${LISTE.format(versions.map(String))} (src/simulateur/extensions/harnais.js)`,
     );
   }
   const catalogue = [];

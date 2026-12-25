@@ -259,12 +259,12 @@ test('not an extension: no export, another interface, not JavaScript', async () 
   assert.deepEqual(lignes, ['bonjour tout le monde']);
 });
 
-test('interface 3 is refused', async () => {
-  const { cause, detail } = await arret('export default { interface: 3, nom: "A", demarrer() {} }');
+test('interface 4 is refused', async () => {
+  const { cause, detail } = await arret('export default { interface: 4, nom: "A", demarrer() {} }');
   assert.equal(cause, 'erreur');
   assert.match(
     detail,
-    /interface 3 demandée par l’extension, l’éditeur lit les interfaces 1 et 2$/,
+    /interface 4 demandée par l’extension, l’éditeur lit les interfaces 1, 2 et 3$/,
   );
 });
 
@@ -318,6 +318,162 @@ test('a connection that does not exist', async () => {
       ...{ cause: 'refus', detail: `branchement inconnu, « ${nom} » : radio est possible` },
       ligne: null,
     });
+  }
+});
+
+// An extension of the interface 3. Its list « j » says what the actions received: dire(text).
+const enVersion3 = (corps) => `export default { interface: 3, nom: 'Essai', branchements: [],
+  demarrer({ panneau }) {
+    const dits = [];
+    const dire = (texte) => { dits.push(texte); panneau.changer('l', { texte: dits.join() }); };
+    const ligne = { type: 'ligne', id: 'l' };
+    ${corps}
+} };`;
+// Its answers are all there: a round trip, by the button « tour » of these panels.
+async function dits(b) {
+  const avant = b.controle('l').texte;
+  b.appareil.agir('tour', null);
+  await attendre(() => b.controle('l').texte !== avant, 'no answer');
+  return b
+    .controle('l')
+    .texte.split(',')
+    .filter((texte) => texte !== 'tour');
+}
+const TOUR = "{ type: 'bouton', id: 'tour', nom: 'Tour', action: () => dire('tour') }";
+
+test('a held button: told once down, once up', async () => {
+  const b = banc(
+    enVersion3(`panneau.decrire([ligne, ${TOUR}, { type: 'touche', id: 't', nom: 'T', valeur: true,
+      action: (appuye) => dire(appuye + '/' + panneau.lire('t')) }]);
+      dire('depart ' + panneau.lire('t'));`),
+  );
+  const { appareil } = b;
+  try {
+    await attendre(() => b.controle('l')?.texte);
+    for (const valeur of [true, true, false, false]) {
+      assert.equal(appareil.agir('t', valeur), null);
+      assert.equal(b.controle('t').valeur, valeur, 'at once');
+    }
+    assert.deepEqual(await dits(b), ['depart false', 'true/true', 'false/false']);
+  } finally {
+    b.fermer();
+  }
+});
+
+test('described again while held', async () => {
+  // suite: the second panel, without its line and its button.
+  const essayer = async (suite, gestes) => {
+    const b = banc(
+      enVersion3(`const action = (appuye) => dire('ancienne ' + appuye);
+      const nouvelle = (appuye) => dire('nouvelle ' + appuye);
+      const touche = { type: 'touche', id: 't', nom: 'T', action };
+      const deux = { type: 'bouton', id: 'deux', nom: 'D', action() {
+        panneau.decrire([ligne, ${TOUR}, ${suite}]);
+        dire('decrit');
+      } };
+      panneau.decrire([ligne, ${TOUR}, deux, touche]);`),
+    );
+    try {
+      await attendre(() => b.controle('t'));
+      b.appareil.agir('t', true);
+      b.appareil.agir('deux', null);
+      await attendre(() => !b.controle('deux'));
+      await gestes(b);
+    } finally {
+      b.fermer();
+    }
+  };
+  // The same one, wherever it is now: still held, until it is released.
+  const meme = "{ type: 'touche', id: 't', nom: 'Autre', action: nouvelle }";
+  for (const suite of [meme, `{ type: 'groupe', id: 'g', nom: 'G', contenu: [${meme}] }`]) {
+    await essayer(suite, async (b) => {
+      assert.equal(b.controle('t').valeur, true);
+      assert.equal(b.appareil.agir('t', false), null);
+      assert.deepEqual(await dits(b), ['ancienne true', 'decrit', 'nouvelle false']);
+      assert.equal(b.controle('t').valeur, false);
+    });
+  }
+  // Gone, or another control: the former one is told, once.
+  await essayer("{ type: 'ligne' }", async (b) => {
+    assert.equal(b.appareil.agir('t', false), 'inconnu');
+    assert.deepEqual(await dits(b), ['ancienne true', 'ancienne false', 'decrit']);
+  });
+  await essayer("{ type: 'bouton', id: 't', nom: 'B', action: nouvelle }", async (b) => {
+    assert.equal(b.appareil.agir('t', false), 'valeur');
+    assert.deepEqual(await dits(b), ['ancienne true', 'ancienne false', 'decrit']);
+  });
+});
+
+test('held while the panel goes, and comes back: never left pressed', async () => {
+  // The press crosses the two panels on its way.
+  const b = banc(
+    enVersion3(`const feu = process.getBuiltinModule('node:worker_threads').getEnvironmentData('feu');
+      const touche = { type: 'touche', id: 't', nom: 'T',
+        action: (appuye) => dire(appuye + '/' + panneau.lire('t')) };
+      const suite = { type: 'bouton', id: 'suite', nom: 'S', action() {
+        panneau.changer('l', { texte: 'attend' });
+        setTimeout(() => {
+          Atomics.wait(feu, 0, 0);
+          panneau.decrire([ligne, ${TOUR}]);
+          panneau.decrire([ligne, ${TOUR}, touche]);
+          dire('decrit');
+        });
+      } };
+      panneau.decrire([ligne, ${TOUR}, suite, touche]);`),
+  );
+  try {
+    await attendre(() => b.controle('t'));
+    b.appareil.agir('suite', null);
+    await attendre(() => b.controle('l').texte === 'attend');
+    b.appareil.agir('t', true);
+    Atomics.store(feu, 0, 1);
+    Atomics.notify(feu, 0);
+    await attendre(() => b.controle('l').texte.startsWith('decrit'));
+    const vus = await dits(b);
+    assert.deepEqual(vus, ['decrit', 'true/true', 'false/false']);
+    assert.equal(b.controle('t').valeur, false);
+  } finally {
+    Atomics.store(feu, 0, 1);
+    Atomics.notify(feu, 0);
+    b.fermer();
+    Atomics.store(feu, 0, 0); // for the next test
+  }
+});
+
+test('a control of the interface 3 in an extension of the interface 2', async () => {
+  for (const [type, champs] of [
+    ['leds', "id: 'a', nom: 'A', nombre: 8"],
+    ['touche', "id: 'a', nom: 'A'"],
+  ]) {
+    const { cause, detail, ligne } = await arret(`export default {
+  interface: 2, nom: 'Essai', branchements: [],
+  demarrer({ panneau }) {
+    panneau.decrire([{ type: 'groupe', id: 'g', nom: 'G', contenu: [{ type: '${type}', ${champs} }] }]);
+  },
+};`);
+    assert.equal(cause, 'erreur');
+    assert.equal(
+      detail,
+      `Error: le contrôle « ${type} » demande l’interface 3 : écrire interface: 3`,
+    );
+    assert.equal(ligne, 4);
+  }
+});
+
+test('leds: read whole in the extension, and drawn by the page', async () => {
+  const b = banc(
+    enVersion3(`panneau.decrire([ligne, { type: 'leds', id: 'a', nom: 'A', nombre: 2 }]);
+      dire(panneau.lire('a').length);
+      panneau.changer('a', { valeur: Uint8Array.of(1, 2, 3, 4, 5, 6) });
+      panneau.changer('a', { nombre: 1 });
+      dire(panneau.lire('a').length);`),
+  );
+  try {
+    await attendre(() => b.controle('l')?.texte === '0,6');
+    assert.deepEqual([...b.controle('a').valeur], [1, 2, 3, 4, 5, 6]);
+    assert.equal(b.controle('a').nombre, 1);
+  } finally {
+    b.fermer();
   }
 });
 
