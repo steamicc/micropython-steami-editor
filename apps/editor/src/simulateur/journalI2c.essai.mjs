@@ -293,5 +293,51 @@ for i in range(2):
       { ligne: 4, passage: 2 },
     ],
   );
-  assert.ok(!lots.at(-1).sansFin);
+  // Not even while the line runs: the page would say it, then take it back, at each turn.
+  assert.ok(
+    lots.every((lot) => !lot.sansFin),
+    JSON.stringify(lots.map((lot) => lot.sansFin)),
+  );
+});
+
+const sansFin = (lots) => lots.some((lot) => lot.sansFin);
+
+test('an uncaught error on the observed line: its end is not missed', async () => {
+  const { fin, lots } = await observerLigne(
+    `from steami import Steami; bus = Steami.i2c()
+bus.readfrom_mem(0x77, 0xD0, 1)
+`,
+    2,
+  );
+  assert.equal(fin, 'erreur');
+  assert.ok(!sansFin(lots));
+});
+
+test('a caught error on the observed line, then an uncaught one later: the end was missed', async () => {
+  const { fin, lots } = await observerLigne(
+    `from steami import Steami; bus = Steami.i2c()
+try:
+    bus.readfrom_mem(0x77, 0xD0, 1)
+except OSError:
+    pass
+bus.readfrom_mem(0x77, 0xD0, 1)
+`,
+    3,
+  );
+  assert.equal(fin, 'erreur');
+  assert.ok(sansFin(lots));
+});
+
+test('an error on the observed line, with code that runs after it: cautious', async () => {
+  const { fin, lots } = await observerLigne(
+    `from steami import Steami; bus = Steami.i2c()
+try:
+    bus.readfrom_mem(0x77, 0xD0, 1)
+finally:
+    bus.readfrom_mem(0x20, 0x09, 1)
+`,
+    3,
+  );
+  assert.equal(fin, 'erreur');
+  assert.ok(sansFin(lots));
 });

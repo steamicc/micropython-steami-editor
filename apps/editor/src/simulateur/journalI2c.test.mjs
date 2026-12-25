@@ -263,7 +263,7 @@ test('a line that has no mark at its end says so at once', () => {
   assert.equal(envois[0].sansFin, true);
 });
 
-test('an exchange long after the entry: the end is not seen, until it comes', () => {
+test('a line that runs for long: nothing says that its end was not seen', () => {
   const { journal, envois, horloge } = banc();
   journal.pendant(LIGNE);
   horloge.t = 60;
@@ -272,12 +272,12 @@ test('an exchange long after the entry: the end is not seen, until it comes', ()
   lit(journal, 2);
   horloge.t = 300;
   journal.relancer();
-  assert.equal(envois.at(-1).sansFin, true);
+  assert.equal(envois.length, 1);
   // One still open when the line ends is of it too.
   journal.ecrire('I2CEXT', 0x3c, [0], true, false);
   journal.sortir();
   journal.vider();
-  assert.equal(envois.at(-1).sansFin, false);
+  assert.ok(envois.every((lot) => !('sansFin' in lot)));
   assert.deepEqual(envois.at(-1).liste.map(pendantDe), [LIGNE]);
 });
 

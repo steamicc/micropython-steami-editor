@@ -24,10 +24,10 @@ export function marquerPlages(liste, avant, plages) {
   });
 }
 
-// envoyer({ liste, oublies, plages?, sansFin? }): the exchanges finished since the last sending, the last taille of
-// them; oublies: how many before those are lost; plages: see marquerPlages(); sansFin: sent when
-// it changes, true while the end of the observed line was not seen. horloge() gives milliseconds. periode: between
-// two sendings while the program goes on.
+// envoyer({ liste, oublies, plages?, sansFin? }): the exchanges finished since the last
+// sending, the last taille of them; oublies: how many before those are lost; plages: see
+// marquerPlages(); sansFin: true, sent once an end of the observed line was missed. horloge()
+// gives milliseconds. periode: between two sendings while the program goes on.
 export function creerJournalI2c({ envoyer, horloge, taille = 500, periode = 100 }) {
   let finis = [];
   let oublies = 0;
@@ -59,15 +59,14 @@ export function creerJournalI2c({ envoyer, horloge, taille = 500, periode = 100 
     return echange;
   }
 
-  const sansFin = () => jamaisVue || (marque !== null && tardif);
-  const aEnvoyer = () => finis.length > 0 || plages.length > 0 || sansFin() !== dite;
+  const aEnvoyer = () => finis.length > 0 || plages.length > 0 || jamaisVue !== dite;
 
   function expedier() {
     if (!aEnvoyer()) return;
     const trop = Math.max(0, finis.length - taille);
     const lot = { liste: finis.slice(trop), oublies: oublies + trop };
     if (plages.length > 0) lot.plages = plages;
-    if (sansFin() !== dite) lot.sansFin = dite = sansFin();
+    if (jamaisVue !== dite) lot.sansFin = dite = jamaisVue;
     finis = [];
     oublies = 0;
     plages = [];

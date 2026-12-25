@@ -392,7 +392,7 @@ export async function creerMoteur({ memoire, stockage, charger, courrier }) {
   return {
     // fichiers: those of a project, [{ nom, contenu }]; jacdac: the modules to plug, that
     // the page read in them (modulesJacdac.mjs); externes: its own ones, etat() of
-    // modulesExternes.mjs; observer: { ligne, sortie } of the line that main.py has marks around
+    // modulesExternes.mjs; observer: { ligne, sortie, suite } of the line that main.py has marks around
     // (marquage() of observation/marques.mjs). Runs main.py to its end, then gives { fin:
     // 'normale' | 'erreur',
     // perdu }; the error is in the output. perdu: the engine takes no line after it (it broke,
@@ -402,7 +402,11 @@ export async function creerMoteur({ memoire, stockage, charger, courrier }) {
       tenter(() => {
         demarrer(fichiers, jacdac, externes);
         observee = observer;
-        if (observee) mp.runPython('import _carte\n_carte.observer()');
+        if (observee) {
+          // The line that an uncaught error ends for good (python/_carte.py), or 0.
+          const finale = observee.suite ? 0 : observee.ligne;
+          mp.runPython(`import _carte\n_carte.observer(${finale})`);
+        }
         mp.runPython('import _carte\n_carte.lancer()');
       });
       carte?.finir(!echec && !perdu);

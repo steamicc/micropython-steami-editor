@@ -556,3 +556,34 @@ test('a capture whose line was not seen to end says so', async () => {
     assert.equal(b.observation.etat.sansFin, sansFin);
   }
 });
+
+// The traceback of an error that the program does not catch, raised on this line.
+const trace = (ligne, type = 'OSError: [Errno 19] ENODEV') =>
+  `Traceback (most recent call last):\r\n  File "<stdin>", line ${ligne}, in <module>\r\n${type}\r\n`;
+
+test('an uncaught error on the observed line: nothing ran after it', async () => {
+  const sansFin = async ({ erreur, passages = 1, source, ligne = 6, arret } = {}) => {
+    const b = preparer({
+      programme: { erreur, ...(arret && { arret }) },
+      apres: capture(1, { s: 1, ligne }) + fin(passages),
+    });
+    const projet = source ? { ...PROJET, fichiers: [{ nom: 'main.py', contenu: source }] } : PROJET;
+    b.dependances.delais.programme = 0;
+    await b.essayer(projet, ligne);
+    assert.ok(b.observation.etat.capture);
+    return b.observation.etat.sansFin;
+  };
+  // The programs given here are only those that the page reads: the board is a fake one.
+  assert.equal(await sansFin({ erreur: trace(6) }), false);
+  assert.equal(await sansFin({}), true, 'no error: a caught one, or a return');
+  assert.equal(await sansFin({ erreur: trace(7) }), true, 'another line');
+  assert.equal(await sansFin({ erreur: trace(60) }), true, 'another line');
+  assert.equal(await sansFin({ erreur: trace(6), passages: 2 }), true, 'not the last passage');
+  for (const source of [
+    'try:\n    a()\nfinally:\n    b()\n',
+    'try:\n    a()\nexcept OSError:\n    b()\n    raise\n',
+    'with a() as b:\n    c()\n',
+  ]) {
+    assert.equal(await sansFin({ erreur: trace(2), source, ligne: 2 }), true, source);
+  }
+});

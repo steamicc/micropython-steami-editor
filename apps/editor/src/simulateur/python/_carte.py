@@ -301,10 +301,16 @@ def ouvrir():
     sys.path[:] = ["", ".frozen", "/projet", "/lib"]
 
 
-def observer():
-    """main.py has marks around a line: the exchanges it makes tell its number and passage."""
+_ligne_finale = 0
+
+
+def observer(ligne):
+    """main.py has marks around a line: the exchanges it makes tell its number and passage.
+    ligne: that line when nothing of the program runs after an error raised there, else 0."""
     import builtins
 
+    global _ligne_finale
+    _ligne_finale = ligne
     pendant = steami_sim.pendant
     passages = {}
 
@@ -342,4 +348,14 @@ def _executer(source, nom, mode):
         pass
     except BaseException as erreur:
         sys.print_exception(erreur)
+        if _ligne_finale:
+            _finir_ligne(erreur)
         steami_sim.echouer()
+
+
+def _finir_ligne(erreur):
+    # An error that the program does not catch ends the observed line: its end is not missed.
+    trace = io.StringIO()
+    sys.print_exception(erreur, trace)
+    if 'File "main.py", line {}, '.format(_ligne_finale) in trace.getvalue():
+        steami_sim.pendant(0, 0)

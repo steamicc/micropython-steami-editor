@@ -96,7 +96,8 @@ export function marquer(source, lignes) {
 }
 
 // The source marked for this line, for the simulator: { source, ligne: that observed, sortie:
-// whether the line has a mark at its end }. null when no line can be marked.
+// whether the line has a mark at its end, suite: suiteApresErreur() }. null when no line can be
+// marked.
 export function marquage(source, ligne) {
   const observable = ligneObservable(source, ligne);
   if (!observable.ligne) return null;
@@ -105,8 +106,14 @@ export function marquage(source, ligne) {
     source: marquee,
     ligne: observable.ligne,
     sortie: marquee.includes(`${NOM_MARQUE}(-${observable.ligne})`),
+    suite: suiteApresErreur(source),
   };
 }
+
+// Whether something of the program may still run after an error raised by one of its lines:
+// except, finally or with, anywhere in the source.
+export const suiteApresErreur = (source) =>
+  /^[ \t]*(?:(?:except|finally)\b|(?:async[ \t]+)?with[ \t(])/m.test(source);
 
 // Whether the project already uses the name of the mark.
 export function nomPris(fichiers) {

@@ -90,7 +90,9 @@ test('marquage: the marked source, its line, and whether the line has an end', (
     source: 'a = 1\nwhile True:\n    _steami_pt(3); b(); _steami_pt(-3)\n',
     ligne: 3,
     sortie: true,
+    suite: false,
   });
+  assert.equal(marquage('with a() as b:\n    c()\n', 2).suite, true);
   assert.equal(marquage('def f():\n    return 1\n', 2).sortie, false);
   assert.equal(marquage('if x\n', 1), null);
   assert.equal(marquage('', 1), null);

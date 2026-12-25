@@ -15,7 +15,7 @@
 import { controler, decoderI2c, ligneBloquee } from '../bus/i2c.mjs';
 import { FICHIER_PRINCIPAL } from '../projet/principal.mjs';
 import { SCRIPT_FIN, scriptInstallation } from './carte.mjs';
-import { ligneObservable, marquer, nomPris } from './marques.mjs';
+import { ligneObservable, marquer, nomPris, suiteApresErreur } from './marques.mjs';
 import { creerFiltre } from './messages.mjs';
 import { creerReleve } from './releve.mjs';
 
@@ -123,6 +123,7 @@ export function creerObservation({ surChangement = () => {} } = {}) {
     courante = {
       ligne: observable.ligne ?? null,
       steami: importeSteami(projet.fichiers),
+      suite: suiteApresErreur(source),
       // Whether the header of a capture of the line was received.
       entete: false,
     };
@@ -269,6 +270,14 @@ export function creerObservation({ surChangement = () => {} } = {}) {
   // The program ended: what to say of the observation.
   function conclure({ arrete, erreur }, sansMarques, absent) {
     if (etat.phase === 'finie') return;
+    // An error that the program does not catch ended the line: nothing ran after it. Said only
+    // of the capture of the last passage.
+    const finieParErreur =
+      !arrete &&
+      !courante.suite &&
+      etat.passage === etat.passages &&
+      erreur?.includes(`File "<stdin>", line ${etat.ligne}, `);
+    if (etat.capture && finieParErreur) changer({ sansFin: false });
     if (erreur?.includes('MemoryError')) {
       // The observer holds memory: the program may well run without it.
       changer({
