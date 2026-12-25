@@ -20,6 +20,8 @@ const SIMPLES = new Set([
   'ContinueStatement',
   'YieldStatement',
 ]);
+// The statements with a condition, or with what they go through.
+const ENTETES = new Set(['IfStatement', 'WhileStatement', 'ForStatement']);
 // After one of these, nothing of the line runs any more.
 const SORTIES = new Set([
   'ReturnStatement',
@@ -49,8 +51,10 @@ function analyser(source) {
   };
   const instructions = [];
   const liaisons = []; // the positions that set a simple name
-  // Where viper code is: from and to of the decorated functions.
+  // Where viper code is, and assembler code: from and to of the decorated functions.
   const viper = [];
+  const assembleur = [];
+  const entetes = [];
   let erreur = false;
   pythonLanguage.parser.parse(source).iterate({
     enter(n) {
@@ -60,7 +64,13 @@ function analyser(source) {
         const [debut, fin] = [ligneDe(from), ligneDe(to - 1)];
         instructions.push({ name, from, to, debut, fin, noeud: n.node });
       }
-      if (name === 'DecoratedStatement' && estViper(n.node, source)) viper.push({ from, to });
+      if (name === 'DecoratedStatement') {
+        if (estViper(n.node, source)) viper.push({ from, to });
+        if (estAssembleur(n.node, source)) assembleur.push({ from, to });
+      }
+      if (ENTETES.has(name)) {
+        for (const e of entetesDe(n.node)) entetes.push({ ...e, ligne: ligneDe(e.mot) });
+      }
       if (lie(n.node, source)) liaisons.push({ from, ligne: ligneDe(from) });
     },
   });
@@ -70,7 +80,7 @@ function analyser(source) {
     if (name !== 'DeleteStatement') continue;
     for (const n of enfants(noeud)) for (const nom of nomsDe(n, source)) supprimes.add(nom);
   }
-  derniere = { source, instructions, liaisons, supprimes, viper, erreur };
+  derniere = { source, instructions, liaisons, supprimes, viper, assembleur, entetes, erreur };
   return derniere;
 }
 
@@ -106,12 +116,67 @@ function cibles(noeud) {
   return fils.slice(0, fils.findLastIndex((n) => n.name === 'AssignOp') + 1);
 }
 
+const decorePar = (motif) => (noeud, source) =>
+  [...enfants(noeud)].some((d) => d.name === 'Decorator' && motif.test(source.slice(d.from, d.to)));
 // @micropython.viper, whatever the name of the module, or viper alone. Not native: its variables are objects.
-const estViper = (noeud, source) =>
-  [...enfants(noeud)].some(
-    (d) =>
-      d.name === 'Decorator' && /^@\s*(?:\w+\s*\.\s*)?viper\b/.test(source.slice(d.from, d.to)),
-  );
+const estViper = decorePar(/^@\s*(?:\w+\s*\.\s*)?viper\b/);
+// @micropython.asm_thumb and the other inline assemblers.
+const estAssembleur = decorePar(/^@\s*(?:\w+\s*\.\s*)?asm_\w+/);
+
+const dans = (plages, position) => plages.some((p) => p.from <= position && position < p.to);
+
+// The headers of an if (and of its elif), of a while or of a for: { mot: where its keyword is,
+// boucle: whether it is a for, from, to: the condition, or what the for goes through, noeud: the
+// same when it is one node }.
+function* entetesDe(noeud) {
+  const fils = [...enfants(noeud)].filter((n) => n.name !== 'Comment');
+  for (const [i, { name, from }] of fils.entries()) {
+    if (name !== 'if' && name !== 'elif' && name !== 'while' && name !== 'for') continue;
+    const corps = fils.findIndex((n, j) => j > i && n.name === 'Body');
+    const avant = name === 'for' ? fils.findIndex((n) => n.name === 'in') : i;
+    if (corps < 0 || avant < 0 || corps <= avant + 1) continue;
+    const [premier, dernier] = [fils[avant + 1], fils[corps - 1]];
+    const noeud = premier.from === dernier.from ? premier : null;
+    yield { mot: from, boucle: name === 'for', from: premier.from, to: dernier.to, noeud };
+  }
+}
+
+const sansParentheses = (noeud) =>
+  noeud.name === 'ParenthesizedExpression' ? sansParentheses(noeud.firstChild.nextSibling) : noeud;
+
+// The end argument of range(...) with one to three plain arguments, or null. MicroPython compiles
+// a for over such a call to a counting loop, which takes floats and big integers that a range
+// object refuses: the mark goes in this argument, which that loop reads first. With a step that is
+// not a constant, the start is read before the stop: only the order of the stops changes.
+function finDeRange(noeud, source) {
+  const appel = sansParentheses(noeud);
+  if (appel.name !== 'CallExpression') return null;
+  const { firstChild: nom, lastChild: liste } = appel;
+  if (nom.name !== 'VariableName' || source.slice(nom.from, nom.to) !== 'range') return null;
+  if (nom.nextSibling.name !== 'ArgList') return null;
+  const arguments_ = [[]];
+  for (const n of enfants(liste)) {
+    if (n.name === ',') arguments_.push([]);
+    else if (n.name !== '(' && n.name !== ')' && n.name !== 'Comment') arguments_.at(-1).push(n);
+  }
+  if (arguments_.at(-1).length === 0) arguments_.pop(); // a last comma
+  const { length } = arguments_;
+  if (length < 1 || length > 3 || arguments_.some((a) => a.length !== 1)) return null;
+  return arguments_[length === 1 ? 0 : 1][0];
+}
+
+// The names set to const(False), const(0) or const(None).
+const CONSTANTES_FAUSSES =
+  /^[ \t]*([\p{L}_][\p{L}\p{N}_]*)[ \t]*=[ \t]*(?:micropython[ \t]*\.[ \t]*)?const\([ \t]*(?:False|None|0)[ \t]*\)/gmu;
+
+// A condition that is false as written: MicroPython does not compile what it guards.
+function estFaux(noeud, source, fausses) {
+  const condition = sansParentheses(noeud);
+  const texte = source.slice(condition.from, condition.to);
+  if (condition.name === 'VariableName') return fausses.has(texte);
+  if (condition.name === 'Number') return Number(texte) === 0;
+  return texte === 'False' || texte === 'None';
+}
 
 // Whether this node puts a value in a simple name, whether the end mark reads it or not. Not an
 // import: a module is no value to show.
@@ -138,7 +203,7 @@ function nomsDesInstructions(sur, { source, supprimes, viper }) {
   for (const { noeud, from } of sur) {
     // In viper code a variable may be a native integer: giving it to a function makes an
     // object, which raises with the memory locked.
-    if (viper.some((f) => f.from <= from && from < f.to)) continue;
+    if (dans(viper, from)) continue;
     for (const n of cibles(noeud)) for (const nom of nomsDe(n, source)) noms.add(nom);
   }
   return [...noms].filter((nom) => !supprimes.has(nom)).slice(0, VALEURS_MAX);
@@ -161,21 +226,8 @@ function affecteUnNom({ instructions, liaisons }, ligne) {
   );
 }
 
-// The source with marks around the statements that start on each of these lines, which
-// ligneObservable() gave. A line that is left by return, break... has no mark at its end.
-export function marquer(source, lignes) {
-  const analyse = analyser(source);
-  const { instructions } = analyse;
-  const ajouts = [];
-  for (const ligne of new Set(lignes)) {
-    const sur = instructions.filter((i) => i.debut === ligne);
-    if (sur.length === 0) continue;
-    ajouts.push([sur[0].from, `${NOM_MARQUE}(${ligne}); `]);
-    if (!sur.some((i) => SORTIES.has(i.name))) {
-      const valeurs = [-ligne, ...nomsDesInstructions(sur, analyse)].join(', ');
-      ajouts.push([sur.at(-1).to, `; ${NOM_MARQUE}(${valeurs})`]);
-    }
-  }
+// The source with these texts inserted, each [position, text].
+function inserer(source, ajouts) {
   ajouts.sort(([a], [b]) => a - b);
   let marquee = '';
   let copie = 0;
@@ -184,6 +236,75 @@ export function marquer(source, lignes) {
     copie = position;
   }
   return marquee + source.slice(copie);
+}
+
+// The marks around these statements of one line, the one before them if entree. A line that is
+// left by return, break... has no mark at its end.
+function marquesAutour(analyse, ligne, sur, entree) {
+  const ajouts = entree ? [[sur[0].from, `${NOM_MARQUE}(${ligne}); `]] : [];
+  if (!sur.some((i) => SORTIES.has(i.name))) {
+    const valeurs = [-ligne, ...nomsDesInstructions(sur, analyse)].join(', ');
+    ajouts.push([sur.at(-1).to, `; ${NOM_MARQUE}(${valeurs})`]);
+  }
+  return ajouts;
+}
+
+// The source with marks around the statements that start on each of these lines, which
+// ligneObservable() gave.
+export function marquer(source, lignes) {
+  const analyse = analyser(source);
+  const ajouts = [];
+  for (const ligne of new Set(lignes)) {
+    const sur = analyse.instructions.filter((i) => i.debut === ligne);
+    if (sur.length > 0) ajouts.push(...marquesAutour(analyse, ligne, sur, true));
+  }
+  return inserer(source, ajouts);
+}
+
+// A lone string: a docstring, which does nothing.
+const estTexte = ({ name, noeud }) =>
+  name === 'ExpressionStatement' &&
+  /^(?:Continued)?String$/.test(noeud.firstChild.name) &&
+  !noeud.firstChild.nextSibling;
+
+// The source marked on every line, for the step by step: { source, lignes: those with a mark
+// that stops before them, in order }. null with a syntax error or nothing to mark. The caller
+// asks nomPris() first. A condition is marked inside its expression: the mark returns None, so
+// that `_steami_pt(3) or (n < 5)` keeps its value and stops at each turn. A constant false
+// condition is left as it is, and a range() of a for is marked in its end argument.
+export function marquagePas(source) {
+  const analyse = analyser(source);
+  const { instructions, entetes, viper, assembleur, erreur } = analyse;
+  if (erreur) return null;
+  const parLigne = new Map();
+  for (const i of instructions) {
+    if (estTexte(i) || dans(assembleur, i.from)) continue;
+    if (!parLigne.has(i.debut)) parLigne.set(i.debut, []);
+    parLigne.get(i.debut).push(i);
+  }
+  const ajouts = [];
+  const conditions = new Set(); // the lines that stop in a condition
+  const fausses = new Set([...source.matchAll(CONSTANTES_FAUSSES)].map((m) => m[1]));
+  for (const { ligne, boucle, from, to, noeud } of entetes) {
+    // In viper code, « or » would mix an object and a native integer.
+    if (dans(viper, from)) continue;
+    // A for on one line stops in its body: its header would stop once for the whole loop.
+    if (boucle && parLigne.has(ligne)) continue;
+    // Marked, a constant false condition is no longer one.
+    if (!boucle && noeud && estFaux(noeud, source, fausses)) continue;
+    const fin = boucle && noeud ? finDeRange(noeud, source) : null;
+    const [debut, apres] = fin ? [fin.from, fin.to] : [from, to];
+    // if(x): the name of the mark must not stick to the keyword.
+    const espace = fin || /\s/.test(source[debut - 1]) ? '' : ' ';
+    ajouts.push([debut, `${espace}${NOM_MARQUE}(${ligne}) or (`], [apres, ')']);
+    conditions.add(ligne);
+  }
+  // « if x: v = 1 » stops once, in its condition.
+  for (const [ligne, sur] of parLigne) {
+    ajouts.push(...marquesAutour(analyse, ligne, sur, !conditions.has(ligne)));
+  }
+  const lignes = [...new Set([...conditions, ...parLigne.keys()])].sort((a, b) => a - b);
+  return lignes.length > 0 ? { source: inserer(source, ajouts), lignes } : null;
 }
 
 // The source of main.py marked for this line, for the simulator: { source, ligne: that observed,
