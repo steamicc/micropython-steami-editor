@@ -297,17 +297,29 @@ test('a doubtful exchange without any part does not cut a scan', () => {
   assert.deepEqual(lignesDe(g), [[true, 1, 1]]);
   assert.equal(decrire(g[0].echange).phrase, null);
 });
-test('a doubtful exchange next to a scan stays on its own line', () => {
-  const apres = balayageTrouble((liste) => liste.push(sansPartie));
-  assert.deepEqual(lignesDe(apres), [
-    [false, 1, 1],
+test('a doubtful exchange right after a scan keeps its line, and the scan is doubtful too', () => {
+  const g = balayageTrouble((liste) => liste.push(sansPartie));
+  assert.deepEqual(lignesDe(g), [
+    [true, 1, 1],
     [true, 1, 113],
   ]);
-  const avant = balayageTrouble((liste) => liste.unshift(sansPartie));
-  assert.deepEqual(lignesDe(avant), [
+  assert.equal(decrire(g[0].echange).phrase, null);
+});
+test('a doubtful exchange just before a scan keeps its line, and the scan is doubtful too', () => {
+  const g = balayageTrouble((liste) => liste.unshift(sansPartie));
+  assert.deepEqual(lignesDe(g), [
     [true, 1, 1],
-    [false, 1, 2],
+    [true, 1, 2],
   ]);
+  assert.equal(decrire(g[1].echange).phrase, null);
+});
+test('a doubt that cannot be a probe of the scan leaves it certain', () => {
+  const ailleurs = { ...sansPartie, bus: 'I2CEXT' };
+  const ecriture = ecrire(0x76, [0xf4], { douteux: true });
+  for (const voisin of [ailleurs, ecriture]) {
+    assert.equal(balayageTrouble((liste) => liste.push(voisin))[0].echange.douteux, undefined);
+    assert.equal(balayageTrouble((liste) => liste.unshift(voisin))[1].echange.douteux, undefined);
+  }
 });
 test('doubtful exchanges do not count among the eight probes of a scan', () => {
   const liste = sondes(8);

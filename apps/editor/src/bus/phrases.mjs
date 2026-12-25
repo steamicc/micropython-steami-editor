@@ -219,6 +219,14 @@ function suiteDeSondes(echanges, i) {
   return { fin, sures, douteux };
 }
 
+// A doubtful probe right beside a scan may be one of its addresses.
+function toucheUnDoute(echanges, i, fin) {
+  const memeCadre = JSON.stringify(cadre(echanges[i]));
+  return [echanges[i - 1], echanges[fin]].some(
+    (voisin) => voisin && peutEtreUneSonde(voisin) && JSON.stringify(cadre(voisin)) === memeCadre,
+  );
+}
+
 // The same exchange, whenever it was: everything but its times.
 const signature = (echange) =>
   JSON.stringify([
@@ -243,7 +251,8 @@ export function regrouper(echanges) {
           .slice(i, fin)
           .filter((e) => estUneSonde(e) && e.parties[0].accuses[0])
           .map(({ parties }) => parties[0].adresse);
-        echange = { ...cadre(echange), parties: [], balayage, ...(douteux && { douteux }) };
+        const doute = douteux || toucheUnDoute(echanges, i, fin);
+        echange = { ...cadre(echange), parties: [], balayage, ...(doute && { douteux: true }) };
         suivant = fin;
       }
     }
