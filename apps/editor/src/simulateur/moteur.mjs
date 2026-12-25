@@ -12,6 +12,7 @@ import { TEXTES_SIMULATEUR as TEXTES } from '../textes/simulateur.fr.mjs';
 import { creerCarte } from './carte.mjs';
 import { sansCodeMachine } from './codeMachine.mjs';
 import { fermer, garderObjets } from './confinement.mjs';
+import { creerJournalI2c } from './journalI2c.mjs';
 import { LARGEUR, horlogeCommune } from './memoire.mjs';
 import { creerPaquets } from './paquets.mjs';
 
@@ -89,6 +90,7 @@ export async function creerMoteur({ memoire, stockage, charger, courrier }) {
       memoire.envoye(texte);
     },
   });
+  const journal = creerJournalI2c({ envoyer: courrier.echanges, horloge: horlogeCommune });
   let finDeLigne = true;
   const ecrire = ([octet]) => {
     finDeLigne = octet === SAUT;
@@ -145,6 +147,7 @@ export async function creerMoteur({ memoire, stockage, charger, courrier }) {
     // itself (python/machine.py) while the program goes on: jacdac has one every 50 ms.
     suivant() {
       paquets.relancer();
+      journal.relancer();
       return !carte.enRappel && memoire.interrompu() ? INTERRUPTION : carte.suivant();
     },
     fini: () => carte.fini(),
@@ -158,7 +161,11 @@ export async function creerMoteur({ memoire, stockage, charger, courrier }) {
       frappes = frappes.slice(n);
     },
     clavier_ecouter: (attend) => courrier.clavier(attend),
-    dormir: (fin) => carte.dormir(fin, () => paquets.vider()),
+    dormir: (fin) =>
+      carte.dormir(fin, () => {
+        paquets.vider();
+        return journal.avantAttente();
+      }),
     maintenant: () => carte.reel(),
     evenements: () => carte.evenements(),
     ticks_ms: () => Math.floor(carte.temps()) & MASQUE_TICKS,
@@ -188,11 +195,28 @@ export async function creerMoteur({ memoire, stockage, charger, courrier }) {
     pwm(numero, frequence, rapport) {
       carte.pwm(numero, frequence, rapport);
     },
-    i2c_repond: (bus, adresse) => carte.bus[bus].repond(adresse),
-    i2c_ecrire: (bus, adresse, ou, n) => carte.bus[bus].ecrire(adresse, octets(ou, n).slice()),
-    i2c_lire(bus, adresse, ou, n) {
+    // machine.I2C: each transfer goes to the journal too. stop: whether it ends the exchange.
+    i2c_balayer(bus, ou) {
+      const bits = new Uint8Array(16);
+      const adresses = [];
+      for (let a = 0x08; a < 0x78; a++) {
+        if (!carte.bus[bus].repond(a)) continue;
+        adresses.push(a);
+        bits[a >> 3] |= 1 << (a & 7);
+      }
+      octets(ou, 16).set(bits);
+      journal.balayer(bus, adresses);
+    },
+    i2c_ecrire(bus, adresse, ou, n, stop) {
+      const ecrits = octets(ou, n).slice();
+      const accuse = carte.bus[bus].ecrire(adresse, ecrits);
+      journal.ecrire(bus, adresse, Array.from(ecrits), accuse, stop);
+      return accuse;
+    },
+    i2c_lire(bus, adresse, ou, n, stop) {
       const lus = carte.bus[bus].lire(adresse, n);
       if (lus) octets(ou, n).set(lus);
+      journal.lire(bus, adresse, lus && Array.from(lus), stop);
       return lus !== null;
     },
     // machine.UART(1), the Jacdac line, for python/machine.py.
@@ -354,6 +378,7 @@ export async function creerMoteur({ memoire, stockage, charger, courrier }) {
   const finir = () => {
     carte?.rendreModules();
     paquets.terminer();
+    journal.vider();
     return { fin: echec ? 'erreur' : 'normale', perdu };
   };
 

@@ -578,12 +578,12 @@ export function creerCarte({
     },
 
     // Waits until `fin` (reel()) at most, less when there may be something to do.
-    // False: it is over.
+    // avantAttente() may give the most ms to wait. False: it is over.
     dormir(fin, avantAttente) {
       radioLibre = true;
       const reste = fin - reel();
       if (reste <= 0) return false;
-      avantAttente();
+      const reveil = avantAttente() ?? Infinity;
       if (rappel) {
         memoire.attendre(Math.min(reste, PAS_RAPPEL_MS), false);
         return true;
@@ -592,7 +592,8 @@ export function creerCarte({
       suivreAir();
       const air = masque || !irqRadio ? null : ble.echeance();
       const aDire = modulesPage.echeance();
-      const duree = Math.min(fin, m?.echeance ?? Infinity, air ?? Infinity, aDire) - reel();
+      const autres = Math.min(m?.echeance ?? Infinity, air ?? Infinity, aDire, reel() + reveil);
+      const duree = Math.min(fin, autres) - reel();
       if (duree > 0) memoire.attendre(duree);
       return true;
     },

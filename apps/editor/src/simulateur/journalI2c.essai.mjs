@@ -1,0 +1,179 @@
+// The I2C journal in the real engine, with the drivers of the library.
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { decrire } from '../bus/phrases.mjs';
+import { lancer } from './banc.mjs';
+
+// Runs a program; gives what lancer() gives, the batches and their exchanges.
+async function observer(programme, { surLot, ...options } = {}) {
+  const lots = [];
+  const essai = await lancer(programme, {
+    ...options,
+    courrier: {
+      echanges(lot) {
+        lots.push(lot);
+        surLot?.();
+      },
+    },
+  });
+  return { ...essai, lots, echanges: () => lots.flatMap((lot) => lot.liste) };
+}
+
+const BME280 = 0x76;
+const partiesDe = (echange) =>
+  echange.parties.map(({ adresse, sens, octets }) => ({ adresse, sens, octets }));
+const vide = ({ parties, balayage }) => parties.length === 0 && !balayage;
+
+test('a measure of the BME280: it is started, then read in one exchange', async () => {
+  const { fin, texte, moteur, lots, echanges } = await observer(`from steami import Temperature
+capteur = Temperature()
+capteur.read()
+`);
+  assert.equal(fin, 'normale', texte);
+  const avant = echanges().length;
+  assert.equal(moteur.commander('capteur.read()').fin, 'normale', texte);
+  const second = lots.flatMap((lot) => lot.liste).slice(avant);
+  assert.ok(!second.some(vide), 'no empty exchange');
+  assert.ok(second.every((e) => e.origine === 'simule' && e.bus === 'I2CINT' && !e.coupe));
+
+  const lance = second.findIndex(({ parties: [p] }) => {
+    const [registre, valeur] = p.octets;
+    return p.adresse === BME280 && p.sens === 'ecriture' && registre === 0xf4 && (valeur & 3) === 1;
+  });
+  assert.ok(lance >= 0, JSON.stringify(second));
+  const lu = second.slice(lance).find(({ parties: [p] }) => p.octets[0] === 0xf7);
+  assert.deepEqual(partiesDe(lu)[0], { adresse: BME280, sens: 'ecriture', octets: [0xf7] });
+  assert.equal(lu.parties.length, 2);
+  assert.equal(lu.parties[1].sens, 'lecture');
+  assert.equal(lu.parties[1].octets.length, 8);
+});
+
+test('a scan gives the same list, and one line in the journal', async () => {
+  const { fin, texte, echanges } = await observer(`from steami import Steami
+print(Steami.i2c().scan())
+`);
+  assert.equal(fin, 'normale', texte);
+  const liste = JSON.parse(texte.trim().split('\n').at(-1));
+  assert.deepEqual(liste, [0x1e, 0x20, 0x29, 0x3b, 0x55, 0x6b, 0x76]);
+  const balayages = echanges().filter((e) => e.balayage);
+  assert.equal(balayages.length, 1, JSON.stringify(echanges()));
+  assert.deepEqual(balayages[0].balayage, liste);
+});
+
+test('a missing device raises the same error, and is in the journal', async () => {
+  const { fin, texte, echanges } = await observer(`from steami import Steami
+try:
+    Steami.i2c().readfrom_mem(0x77, 0xD0, 1)
+except OSError as erreur:
+    print(repr(erreur))
+`);
+  assert.equal(fin, 'normale', texte);
+  assert.equal(texte.trim().split('\n').at(-1), 'OSError(19,)');
+  const absents = echanges().filter((e) => e.parties[0]?.adresse === 0x77);
+  assert.deepEqual(
+    absents.map((e) => [e.coupe, e.parties]),
+    [[false, [{ adresse: 0x77, sens: 'ecriture', octets: [], accuses: [false] }]]],
+  );
+});
+
+test('a program that reads without a pause: batches of the last 500', async () => {
+  let debut = null;
+  let page = null;
+  const { lots } = await observer(
+    `from steami import Steami
+bus = Steami.i2c()
+while True:
+    bus.readfrom_mem(0x76, 0xD0, 1)
+`,
+    {
+      preparer: (laPage) => (page = laPage),
+      // As « Arrêter », after a second of exchanges.
+      surLot() {
+        debut ??= Date.now();
+        if (Date.now() - debut >= 900) page.interrompre();
+      },
+    },
+  );
+  assert.ok(lots.length <= 15, `${lots.length} batches`);
+  assert.ok(lots.every((lot) => lot.liste.length <= 500));
+  assert.ok(lots.reduce((n, lot) => n + lot.oublies, 0) > 0);
+});
+
+test('a timer that reads during a long wait: about one batch per 100 ms, nothing lost', async (t) => {
+  const debut = Date.now();
+  const { fin, texte, lots, echanges } = await observer(`from machine import Timer
+from time import sleep
+from steami import Steami
+bus = Steami.i2c()
+n = 0
+def lire(_):
+    global n
+    n += 1
+    bus.readfrom_mem(0x76, 0xF3, 1)
+Timer(period=2, callback=lire)
+sleep(1)
+print(n)
+`);
+  const duree = Date.now() - debut;
+  assert.equal(fin, 'normale', texte);
+  const appels = Number(texte.trim().split('\n').at(-1));
+  assert.ok(appels > 100, `${appels} calls`);
+  t.diagnostic(`${lots.length} batches, ${appels} readings in ${duree} ms`);
+  // The first one, then one per period, and the last one.
+  assert.ok(lots.length <= duree / 100 + 2, `${lots.length} batches in ${duree} ms`);
+  const lues = echanges().filter((e) => e.parties[0]?.octets[0] === 0xf3);
+  assert.equal(lues.length + lots.reduce((n, lot) => n + lot.oublies, 0), appels);
+});
+
+test('what the program did before a long wait does not wait for its end', async () => {
+  let recu = null;
+  const { fin, texte } = await observer(
+    `from steami import Steami
+from time import sleep
+bus = Steami.i2c()
+bus.readfrom_mem(0x76, 0xF3, 1)
+sleep(1)
+`,
+    { surLot: () => (recu ??= Date.now()) },
+  );
+  assert.equal(fin, 'normale', texte);
+  assert.ok(Date.now() - recu >= 700, `${Date.now() - recu} ms before the end`);
+});
+
+test('writings without any stop: exchanges of 16 parts, cut', async () => {
+  const { fin, texte, echanges } = await observer(`from steami import Steami
+bus = Steami.i2c()
+for i in range(100):
+    bus.writeto(0x76, b'\\xd0', False)
+`);
+  assert.equal(fin, 'normale', texte);
+  const coupes = echanges().filter((e) => e.coupe);
+  assert.ok(echanges().every((e) => e.parties.length <= 16));
+  assert.equal(
+    coupes.reduce((n, e) => n + e.parties.length, 0),
+    100,
+  );
+  assert.equal(coupes.length, 7);
+});
+
+test('two addresses in one exchange: each byte is told with its chip', async () => {
+  const { fin, texte, echanges } = await observer(`from steami import Steami
+bus = Steami.i2c()
+bus.writeto(0x76, b'\\xf7', False)
+bus.readfrom_mem(0x20, 0x09, 1)
+`);
+  assert.equal(fin, 'normale', texte);
+  const echange = echanges().at(-1);
+  assert.deepEqual(
+    partiesDe(echange).map(({ adresse, sens }) => [adresse, sens]),
+    [
+      [BME280, 'ecriture'],
+      [0x20, 'ecriture'],
+      [0x20, 'lecture'],
+    ],
+  );
+  assert.equal(
+    decrire(echange).phrase,
+    'La carte écrit 0xF7 dans le BME280 (0x76), puis écrit 0x09 dans le MCP23009E (0x20), puis lit 1 octet dans le MCP23009E (0x20).',
+  );
+});

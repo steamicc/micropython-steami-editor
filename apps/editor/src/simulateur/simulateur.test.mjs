@@ -1458,3 +1458,51 @@ test('a device removed: for the project shown, else for the last one that ran', 
     [3, 'p2'],
   ]);
 });
+
+// --- The I2C exchanges ---------------------------------------------------------------
+
+const lot = (n, oublies = 0, premier = 0) => ({
+  liste: Array.from({ length: n }, (_, i) => ({ numero: premier + i })),
+  oublies,
+});
+
+test('the exchanges: the last 500 of the batches, and how many are forgotten', () => {
+  const b = banc();
+  let appels = 0;
+  let autres = 0;
+  b.simulateur.abonnerEchanges(() => appels++);
+  const worker = b.demarrer();
+  const vides = b.simulateur.echanges;
+  assert.deepEqual(vides, { liste: [], oublies: 0 });
+  b.simulateur.abonner(() => autres++);
+
+  worker.envoyer('echanges', lot(300));
+  const premier = b.simulateur.echanges;
+  assert.equal(premier.liste.length, 300);
+  assert.equal(b.simulateur.echanges, premier, 'the same object while nothing changes');
+  worker.envoyer('echanges', lot(400, 7, 300));
+  const { liste, oublies } = b.simulateur.echanges;
+  assert.equal(liste.length, 500);
+  assert.equal(oublies, 207);
+  assert.equal(liste[0].numero, 200);
+  assert.equal(liste.at(-1).numero, 699);
+  assert.equal(appels, 2);
+  assert.equal(autres, 0, 'the rest of the page is not told of a batch');
+});
+
+test('the exchanges: those of a stopped program still arrive, a new run empties them', () => {
+  const b = banc();
+  const worker = b.demarrer();
+  worker.envoyer('echanges', lot(1));
+  b.simulateur.arreter();
+  worker.envoyer('echanges', lot(2));
+  assert.equal(b.simulateur.echanges.liste.length, 3);
+  worker.envoyer('fin', { raison: 'normale' });
+  let appels = 0;
+  b.simulateur.abonnerEchanges(() => appels++);
+  b.simulateur.executer(projet('b'));
+  assert.deepEqual(b.simulateur.echanges, { liste: [], oublies: 0 });
+  assert.equal(appels, 1);
+  worker.envoyer('echanges', lot(2));
+  assert.equal(b.simulateur.echanges.liste.length, 0, 'the engine before is gone');
+});

@@ -33,6 +33,10 @@ const DELAI_MODULES_MS = 3000;
 
 const AUCUN = Object.freeze([]);
 
+// The I2C exchanges that the page keeps, the last ones.
+const ECHANGES_GARDES = 500;
+const SANS_ECHANGES = Object.freeze({ liste: AUCUN, oublies: 0 });
+
 const ENTETE_TRACE = 'Traceback (most recent call last):';
 
 // Calls fn at the next frame. A hidden tab has no frames, and its timers are slow: there
@@ -143,12 +147,28 @@ export function creerSimulateur({
   let derniers = ''; // the end of the output, where the error is
   let planifie = false;
 
+  // Told apart from the rest: the batches come several times a second.
+  let echanges = SANS_ECHANGES;
+  const abonnesEchanges = new Set();
+
   let version = 0;
   const abonnes = new Set();
 
   function publier() {
     version += 1;
     for (const fn of [...abonnes]) fn();
+  }
+
+  function changerEchanges(suite) {
+    echanges = suite;
+    for (const fn of [...abonnesEchanges]) fn();
+  }
+
+  // A batch of the engine (journalI2c.mjs).
+  function garderEchanges({ liste, oublies }) {
+    const tous = echanges.liste.concat(liste);
+    const trop = Math.max(0, tous.length - ECHANGES_GARDES);
+    changerEchanges({ liste: tous.slice(trop), oublies: echanges.oublies + oublies + trop });
   }
 
   const analyseur = creerAnalyseur({ horloge, minuteur, surChangement: publier });
@@ -413,6 +433,8 @@ export function creerSimulateur({
     // The rest of a batch of these modules, larger than its queue.
     if (message.type === 'place') memoire.deposerTout();
     if (message.type === 'sortie') memoire.accuser(message.texte);
+    // What the program did before the stop.
+    if (message.type === 'echanges') garderEchanges(message);
     if (message.type !== 'fin') return;
     clearTimeout(moteur.limite);
     arretEnCours = false;
@@ -438,6 +460,9 @@ export function creerSimulateur({
       case 'clavier':
         clavier = Object.freeze({ attend: message.attend });
         publier();
+        break;
+      case 'echanges':
+        garderEchanges(message);
         break;
       case 'son':
         son.jouer(memoire.lireNotes());
@@ -528,6 +553,7 @@ export function creerSimulateur({
     oublierSortie();
     journal.vider();
     courbes.vider();
+    if (echanges !== SANS_ECHANGES) changerEchanges(SANS_ECHANGES);
     traceback = null;
     traceConsole = null;
     fin = null;
@@ -758,6 +784,16 @@ export function creerSimulateur({
     abonner(fn) {
       abonnes.add(fn);
       return () => abonnes.delete(fn);
+    },
+    // The I2C exchanges of the program, { liste (the last 500), oublies (how many before
+    // them) }, until the next one starts. The same object as long as nothing changed; its
+    // changes are told to abonnerEchanges() only.
+    get echanges() {
+      return echanges;
+    },
+    abonnerEchanges(fn) {
+      abonnesEchanges.add(fn);
+      return () => abonnesEchanges.delete(fn);
     },
 
     // Loads the engine, once the page has nothing more urgent to do. Nothing happens when

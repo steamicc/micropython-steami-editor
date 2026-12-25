@@ -33,6 +33,7 @@ import { PanneauFichiers } from './code/PanneauFichiers.jsx';
 import { Courbes } from './courbes/Courbes.jsx';
 import { DUREE_DEFAUT } from './courbes/trace.mjs';
 import { Analyseur } from './analyseur/Analyseur.jsx';
+import { OngletAnalyseur } from './analyseur/OngletAnalyseur.jsx';
 import { ECHANTILLONS_DEFAUT, FREQUENCE_DEFAUT } from './analyseur/script.mjs';
 import { Apercu } from './exemples/Apercu.jsx';
 import { avisCopie, projetApercu, refusEssai } from './exemples/apercu.mjs';
@@ -63,6 +64,12 @@ import { TEXTES } from './textes/fr.mjs';
 
 // The messages under the header.
 const SELECTEUR_MESSAGES = '.avis, .alerte, .lecture-seule, .conseil';
+
+// Its own component: a batch of exchanges renders this tab only, not the application.
+function AnalyseurDe({ simulateur, ...proprietes }) {
+  const echanges = useSyncExternalStore(simulateur.abonnerEchanges, () => simulateur.echanges);
+  return <OngletAnalyseur {...proprietes} echanges={echanges} />;
+}
 
 export function App() {
   const [adresse] = useState(() => creerAdresse({ peutQuitterPreparer }));
@@ -149,6 +156,8 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
       declenchement: { broche: 'P5', niveau: 0 },
     },
   });
+  // And the view of its tab, with the simulator.
+  const [vueAnalyseur, setVueAnalyseur] = useState('echanges');
   // And the Exemples tab: its search, its open groups, the example shown.
   const exemples = useExemples(visibles.gauche && prefs.ongletGauche === 'exemples', demande);
   const { apercu } = exemples;
@@ -928,14 +937,22 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
                 />
               }
               analyseur={
-                <Analyseur
-                  key={cible}
-                  {...analyseurVu}
-                  reglages={reglagesAnalyseur[cible]}
-                  onReglages={(reglages) =>
-                    setReglagesAnalyseur((tous) => ({ ...tous, [cible]: reglages }))
+                <AnalyseurDe
+                  simulateur={simulateur}
+                  cible={cible}
+                  vue={vueAnalyseur}
+                  onVue={setVueAnalyseur}
+                  libre={
+                    <Analyseur
+                      key={cible}
+                      {...analyseurVu}
+                      reglages={reglagesAnalyseur[cible]}
+                      onReglages={(reglages) =>
+                        setReglagesAnalyseur((tous) => ({ ...tous, [cible]: reglages }))
+                      }
+                      nomProjet={projet?.nom ?? ''}
+                    />
                   }
-                  nomProjet={projet?.nom ?? ''}
                 />
               }
             />

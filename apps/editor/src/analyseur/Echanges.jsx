@@ -1,0 +1,192 @@
+import { Component, memo, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { decrire, hexa, regrouper } from '../bus/phrases.mjs';
+import { TEXTES_BUS as T } from '../textes/bus.fr.mjs';
+
+// The bytes drawn of one part: a transfer may carry thousands of them.
+const OCTETS_DESSINES = 64;
+// Pixels from the end of the list under which it is at the bottom.
+const MARGE_DU_BAS = 2;
+
+function octetsEnHexa(octets) {
+  if (!octets.length) return T.aucunOctet;
+  const debut = octets
+    .slice(0, OCTETS_DESSINES)
+    .map((octet) => hexa(octet))
+    .join(' ');
+  return octets.length > OCTETS_DESSINES ? T.premiersOctets(debut, octets.length) : debut;
+}
+
+// Memoized: most lines stay the same from one batch to the next.
+const Ligne = memo(function Ligne({ id, echange, fois, numero, dernier, choisie, onChoisir }) {
+  const { acteurs, resume, etat } = decrire(echange);
+  return (
+    <li
+      role="option"
+      id={id}
+      aria-selected={choisie}
+      className="echanges-ligne"
+      data-etat={etat}
+      onClick={() => onChoisir({ numero: dernier, echange })}
+    >
+      <span className="echanges-numero">{T.numero(numero)}</span>
+      <span className="echanges-acteurs">{acteurs}</span>
+      <span className="echanges-resume">{resume}</span>
+      {fois > 1 && <span className="echanges-fois">{T.fois(fois)}</span>}
+    </li>
+  );
+});
+
+const versLeBas = (liste) => (liste.scrollTop = liste.scrollHeight);
+
+// Around the list of the lines (liste: its ref). While suit, it follows its end if it was there
+// before the new lines: a pupil scrolls up to read. A class, to measure it before React changes
+// it: the scroll event may come after the new lines, and the browser may move the list
+// meanwhile (scroll anchoring).
+class Suivi extends Component {
+  // The height of the list when it was last seen: a panel made smaller leaves it short of its end.
+  hauteur = 0;
+
+  componentDidMount() {
+    this.suivre(true);
+  }
+
+  getSnapshotBeforeUpdate() {
+    const { scrollTop, scrollHeight, clientHeight } = this.props.liste.current;
+    return scrollHeight - scrollTop - Math.max(clientHeight, this.hauteur) <= MARGE_DU_BAS;
+  }
+
+  componentDidUpdate(avant, etat, etaitEnBas) {
+    this.suivre(etaitEnBas);
+  }
+
+  suivre(enBas) {
+    const liste = this.props.liste.current;
+    if (this.props.suit && enBas) versLeBas(liste);
+    this.hauteur = liste.clientHeight;
+  }
+
+  render() {
+    return this.props.children;
+  }
+}
+
+// What the chosen exchange says, then its bytes.
+function Detail({ echange }) {
+  const { phrase, resume } = decrire(echange);
+  const { parties, balayage } = echange;
+  return (
+    <>
+      <p className="echanges-phrase">{phrase ?? resume}</p>
+      <dl>
+        {balayage && (
+          <>
+            <dt>{T.adressesPresentes}</dt>
+            <dd className="echanges-octets">{octetsEnHexa(balayage)}</dd>
+          </>
+        )}
+        {parties.map(({ adresse, sens, octets }, i) => (
+          <div key={i}>
+            <dt>{(sens === 'lecture' ? T.luA : T.ecritA)(hexa(adresse))}</dt>
+            <dd className="echanges-octets">{octetsEnHexa(octets)}</dd>
+          </div>
+        ))}
+      </dl>
+    </>
+  );
+}
+
+// The I2C exchanges of a program, and the one chosen. liste: the last ones (bus/phrases.mjs
+// gives their shape); oublies: how many came before them; origine: 'simule' or 'mesure'; etat:
+// the line that says what they are.
+export function Echanges({ liste, oublies, origine, etat }) {
+  // The numbers count the exchanges from the first one, kept or not: that of a line, and
+  // that of the last exchange that it gathers.
+  const lignes = useMemo(() => {
+    const groupes = regrouper(liste);
+    return groupes.map(({ echange, fois, rang }, i) => ({
+      echange,
+      fois,
+      numero: oublies + rang,
+      dernier: oublies + (groupes[i + 1]?.rang ?? liste.length + 1) - 1,
+    }));
+  }, [liste, oublies]);
+
+  // { numero, echange } of the exchange chosen, or null. It stays shown once forgotten, with
+  // no line chosen in the list, until the next run.
+  const [choix, setChoix] = useState(null);
+  if (choix && liste.length === 0) setChoix(null);
+  const choisie =
+    choix && choix.numero > oublies
+      ? lignes.findLastIndex((ligne) => ligne.numero <= choix.numero)
+      : -1;
+  const suit = choisie < 0;
+  const montre = suit ? choix?.echange : lignes[choisie].echange;
+
+  const id = useId();
+  const idLigne = (ligne) => `${id}-${ligne.numero}`;
+  const listbox = useRef(null);
+  useLayoutEffect(() => {
+    listbox.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' });
+  }, [choix]);
+
+  function surTouche(e) {
+    if (e.ctrlKey || e.altKey || e.metaKey) return;
+    // Back to the end of the list, to follow it again.
+    if (e.key === 'Escape') {
+      if (choix) versLeBas(listbox.current);
+      setChoix(null);
+      return;
+    }
+    const fin = lignes.length - 1;
+    const vers = {
+      ArrowUp: suit ? fin : choisie - 1,
+      ArrowDown: suit ? fin : choisie + 1,
+      Home: 0,
+      End: fin,
+    }[e.key];
+    if (vers === undefined) return;
+    e.preventDefault();
+    const ligne = lignes[vers];
+    if (ligne) setChoix({ numero: ligne.dernier, echange: ligne.echange });
+  }
+
+  return (
+    <div className="echanges">
+      {etat && <p className="echanges-etat">{etat}</p>}
+      {liste.length === 0 ? (
+        origine === 'simule' && <p className="echanges-vide">{T.vide}</p>
+      ) : (
+        <div className="echanges-corps">
+          <Suivi liste={listbox} suit={suit}>
+            <ul
+              ref={listbox}
+              role="listbox"
+              aria-label={T.liste}
+              aria-activedescendant={suit ? undefined : idLigne(lignes[choisie])}
+              tabIndex={0}
+              className="echanges-liste"
+              onKeyDown={surTouche}
+            >
+              {lignes.map((ligne, i) => (
+                <Ligne
+                  // The first line changes its number as the oldest are forgotten: the same element.
+                  key={i === 0 && oublies > 0 ? 'tete' : ligne.numero}
+                  id={idLigne(ligne)}
+                  echange={ligne.echange}
+                  fois={ligne.fois}
+                  numero={ligne.numero}
+                  dernier={ligne.dernier}
+                  choisie={i === choisie}
+                  onChoisir={setChoix}
+                />
+              ))}
+            </ul>
+          </Suivi>
+          <div className="echanges-detail">
+            {montre ? <Detail echange={montre} /> : <p className="echanges-aide">{T.choisir}</p>}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

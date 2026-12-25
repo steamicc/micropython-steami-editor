@@ -36,6 +36,23 @@ export const TEXTES_BUS = {
   },
   pontDaplink: 'pont DAPLink',
 
+  // The view of the exchanges (analyseur/).
+  vues: 'Vue de l’analyseur',
+  vueEchanges: 'I²C',
+  vueLibre: 'Réglage libre',
+  liste: 'Échanges I2C',
+  vide: 'Lancer le programme avec Essayer : ses échanges s’affichent ici.',
+  simule:
+    'Échanges du programme avec un capteur simulé. Schéma dessiné à partir des octets, ce n’est pas une mesure.',
+  choisir: 'Choisir un échange pour voir ses octets.',
+  numero: (n) => `${n}`,
+  fois: (n) => `× ${n}`,
+  ecritA: (adresse) => `Écrit à ${adresse}`,
+  luA: (adresse) => `Lu à ${adresse}`,
+  aucunOctet: 'aucun octet',
+  premiersOctets: (debut, total) => `${debut} … (${total} octets en tout)`,
+  adressesPresentes: 'Adresses qui répondent',
+
   // Who sends to whom, and what, in a few words.
   carte: 'carte',
   tousLesAppareils: 'toutes les adresses',

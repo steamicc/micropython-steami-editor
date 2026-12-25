@@ -13,7 +13,8 @@ const OCTETS_DITS = 8;
 // Probes in a row, from which they are a scan.
 const SONDES_DU_BALAYAGE = 8;
 
-const hexa = (n, chiffres = 2) => `0x${n.toString(16).toUpperCase().padStart(chiffres, '0')}`;
+export const hexa = (n, chiffres = 2) =>
+  `0x${n.toString(16).toUpperCase().padStart(chiffres, '0')}`;
 const dire = (octets) =>
   octets.length > OCTETS_DITS
     ? T.octets(octets.length)
@@ -79,10 +80,11 @@ function gestes(bus, parties) {
   );
 }
 
-// A register holds for one address, and is written before it is read.
+// A register holds for one address, and is written, in one go, before it is read.
 function aUnRegistre(parties) {
   const lecture = parties.findIndex((p) => p.sens === 'lecture');
   return (
+    parties.filter((p) => p.sens === 'ecriture').length <= 1 &&
     parties.every((p) => p.adresse === parties[0].adresse) &&
     (lecture < 0 || parties.slice(lecture).every((p) => p.sens === 'lecture'))
   );

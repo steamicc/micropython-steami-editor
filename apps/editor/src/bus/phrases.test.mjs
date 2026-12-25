@@ -248,6 +248,26 @@ test('a cut exchange with two addresses names both', () =>
     }).phrase,
     'L’échange avec le BME280 (0x76) et l’adresse 0x42 n’a pas de fin dans ce qui a été enregistré.',
   ));
+test('two writings to the same address in one exchange are told one after the other', () => {
+  const deux = ecrire(0x76, [0xf7]);
+  deux.parties.push(...ecrire(0x76, [0x09]).parties);
+  const d = decrire(deux);
+  assert.equal(
+    d.phrase,
+    'La carte écrit 0xF7 dans le BME280 (0x76), puis écrit 0x09 dans le BME280 (0x76).',
+  );
+  assert.equal(d.resume, '2 octets');
+});
+
+test('two writings, then a reading, of the same address: no register is read in them', () => {
+  const echange = ecrire(0x76, [0xf7]);
+  echange.parties.push(...lire(0x76, [0x09], [1]).parties);
+  assert.equal(
+    decrire(echange).phrase,
+    'La carte écrit 0xF7 dans le BME280 (0x76), puis écrit 0x09 dans le BME280 (0x76), puis lit 1 octet dans le BME280 (0x76).',
+  );
+});
+
 test('a reading followed by a writing is told in that order', () => {
   assert.equal(
     decrire(echange(partie(0x76, 'lecture', [1, 2]), partie(0x76, 'ecriture', [0xf4, 0x25])))
