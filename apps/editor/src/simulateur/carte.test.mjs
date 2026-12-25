@@ -281,6 +281,32 @@ test('two clicks during one stop: an interrupt on both edges gets the four of th
   ]);
 });
 
+test('a press at one stop, a release at the next, read later: each has the time of its stop', () => {
+  const { heure, page, carte } = creer();
+  const broche = carte.broche('A_BUTTON');
+  const ligne = carte.ecouter(broche, 3);
+  const arrets = [];
+  // Lines that do not look at the board run between the stops.
+  for (const faire of [() => page.appuyer('A'), () => page.relacher('A'), () => {}]) {
+    heure.t += 1;
+    arrets.push(carte.reel());
+    carte.figer();
+    faire();
+    heure.t += 1000;
+    carte.reprendre();
+  }
+  const vus = [];
+  while (carte.suivant() === ligne) {
+    vus.push([carte.lireBroche(broche), carte.temps()]);
+    carte.fini();
+  }
+  assert.deepEqual(vus, [
+    [0, arrets[0]],
+    [1, arrets[1]],
+  ]);
+  assert.equal(arrets[1] - arrets[0], 61);
+});
+
 for (const [duree, avance] of [
   [1000, 60],
   [30, 30],

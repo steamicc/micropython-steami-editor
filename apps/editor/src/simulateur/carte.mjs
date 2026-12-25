@@ -110,11 +110,10 @@ export function creerCarte({
   let origine = horloge();
   const tenus = memoire.demarrer();
   const reel = () => horloge() - origine;
-  let gel = null; // at figer(): { temps (of the page), changements (of the buttons, a count) }
-  // A button that changed during the last stop did at the time of the stop: up to repart, the time
-  // of the page at its end, it is reprise, that of reel() at its start.
-  let reprise = 0;
-  let repart = -Infinity;
+  let gel = null; // the time of the page of figer()
+  // The changes of the buttons up to the last stop, not given yet: { bouton, appuye, evenement
+  // (reel()) }. One made during a stop is of the time of that stop.
+  const changementsDates = [];
   // The actions of the panel: name -> { brut: as asked, vu: the same in the time of the page as
   // the board sees it, moved by the stops as its clock is }.
   const dates = new Map();
@@ -262,8 +261,16 @@ export function creerCarte({
     }
   }
 
-  function appliquer({ bouton, appuye, temps: t }) {
-    const evenement = t <= repart ? reprise : t - origine;
+  // The next change of a button, not later than avant, both in reel(); null without one.
+  function changement(avant, maintenant) {
+    if (changementsDates.length > 0) {
+      return changementsDates[0].evenement <= avant ? changementsDates.shift() : null;
+    }
+    const c = memoire.changement(origine + avant, origine + maintenant);
+    return c && { ...c, evenement: c.temps - origine };
+  }
+
+  function appliquer({ bouton, appuye, evenement }) {
     evenements++;
     if (bouton in BROCHES_BOUTONS) {
       brancher(BROCHES_BOUTONS[bouton], appuye ? 0 : 1, evenement);
@@ -358,9 +365,9 @@ export function creerCarte({
   // The levels follow the buttons, but no callback can run now: it will.
   function suivreBoutons() {
     if (rappel && reel() - rappel.debut < NIVEAUX_FIGES_MS) return;
-    const avant = origine + instant();
-    const maintenant = origine + reel();
-    for (let c; (c = memoire.changement(avant, maintenant));) appliquer(c);
+    const avant = instant();
+    const maintenant = reel();
+    for (let c; (c = changement(avant, maintenant));) appliquer(c);
   }
 
   const reglage = (nom) => memoire.reglage(nom);
@@ -430,18 +437,21 @@ export function creerCarte({
     // A stop of the step by step, from figer() to reprendre(): nothing of the program runs, and
     // this time does not exist for its clock, its timers nor its notes (but AVANCE_BOUTON_MS).
     figer() {
-      gel = { temps: horloge(), changements: memoire.changements() };
+      gel = horloge();
       if (sonneA(reel())) redire(reel(), 0, Infinity);
     },
     reprendre() {
-      repart = horloge();
-      reprise = gel.temps - origine;
-      let duree = repart - gel.temps;
-      if (memoire.changements() !== gel.changements) duree -= Math.min(duree, AVANCE_BOUTON_MS);
+      const repart = horloge();
+      let change = false;
+      for (let c; (c = memoire.changement(Infinity, repart));) {
+        change ||= c.temps >= gel;
+        changementsDates.push({ ...c, evenement: Math.min(c.temps, gel) - origine });
+      }
+      const duree = Math.max(0, repart - gel - (change ? AVANCE_BOUTON_MS : 0));
       // An action asked during the stop is of then, as a button.
       for (const action of ACTIONS) {
         const date = dater(action);
-        date.vu = Math.min(date.vu, gel.temps) + duree;
+        date.vu = Math.min(date.vu, gel) + duree;
       }
       origine += duree;
       if (sonneA(reel())) redire(reel(), sons.at(-1).hz, sons.at(-1).fin);
@@ -586,9 +596,9 @@ export function creerCarte({
           attentes.delete(ligne);
           return commencer(ligne, evenement);
         }
-        const changement = memoire.changement(origine + limite, origine + maintenant);
-        if (!changement) break;
-        appliquer(changement);
+        const suivante = changement(limite, maintenant);
+        if (!suivante) break;
+        appliquer(suivante);
       }
       // The program runs between two events of the radio, as on the board where they come
       // a few hundred µs apart (an advertisement, then its scan response): the next one

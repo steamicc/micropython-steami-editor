@@ -437,6 +437,80 @@ for (const [quoi, [avant, condition, nom]] of Object.entries(SONDES)) {
   });
 }
 
+// Lines that do not look at the board, between the clicks and the line that reads the button.
+for (const [quoi, [avant, condition, nom]] of Object.entries(SONDES)) {
+  test(`${quoi}: read some lines after the clicks`, async () => {
+    const b = banc();
+    b.lancer(`${avant}x = 1
+x = 2
+x = 3
+v = ${condition}
+x = 4
+x = 5
+x = 6
+w = ${condition}
+pass
+`);
+    const n = avant.split('\n').length;
+    // Pressed, then released, a line later; the other way round before the second reading.
+    await jusqua(b, n);
+    await cliquer(b, nom);
+    await b.etape();
+    await cliquer(b, nom);
+    await jusqua(b, n + 4);
+    await cliquer(b, nom);
+    await b.etape();
+    await cliquer(b, nom);
+    await b.etape();
+    await cliquer(b, nom);
+    const { v, w } = valeurs(await jusqua(b, n + 8));
+    assert.deepEqual([v, w], ['False', 'True']);
+  });
+}
+
+test('steami.Buttons counts a release and a press made before plain lines', async () => {
+  const b = banc();
+  b.lancer(`${BOUTONS}n = b.get_presses("A")
+x = 1
+x = 2
+x = 3
+print(n, b.get_presses("A"), b.is_pressed("A"))
+`);
+  await jusqua(b, 4);
+  for (let i = 0; i < 3; i++) {
+    await cliquer(b, 'A');
+    await b.etape();
+  }
+  b.simulateur.continuer();
+  assert.match(await b.fin(), /\n1 1 True\n$/);
+});
+
+test('an interrupt with its own debounce sees a press and a release made before plain lines', async () => {
+  const b = banc();
+  b.lancer(`${BROCHE}import time
+tenu = []
+d = time.ticks_ms()
+def f(p):
+    global d
+    n = time.ticks_ms()
+    if time.ticks_diff(n, d) > 20:
+        d = n
+        tenu.append(p.value() == 0)
+b.irq(f, Pin.IRQ_FALLING | Pin.IRQ_RISING)
+time.sleep_ms(30)
+x = 1
+x = 2
+time.sleep_ms(1)
+print(tenu)
+`);
+  await jusqua(b, 14);
+  await cliquer(b, 'A');
+  await b.etape();
+  await cliquer(b, 'A');
+  b.simulateur.continuer();
+  assert.equal(await b.fin(), '[True, False]\n');
+});
+
 test('a button held at a stop stays held after « continuer », and an interrupt sees it once', async () => {
   const b = banc();
   b.lancer(`${BROCHE}import time

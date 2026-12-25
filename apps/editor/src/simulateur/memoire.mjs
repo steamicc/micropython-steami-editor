@@ -509,9 +509,6 @@ export function coteMoteur(tampon) {
       return null;
     },
 
-    // Another number when a button has changed.
-    changements: () => e.boutons.ecrits(),
-
     reglage: (capteur) => lireReglage(e, capteur),
 
     // Whether the page has asked for a KeyboardInterrupt since the last call.
