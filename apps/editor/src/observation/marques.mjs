@@ -126,7 +126,8 @@ const estAssembleur = decorePar(/^@\s*(?:\w+\s*\.\s*)?asm_\w+/);
 const dans = (plages, position) => plages.some((p) => p.from <= position && position < p.to);
 
 // The headers of an if (and of its elif), of a while or of a for: { mot: where its keyword is,
-// boucle: whether it is a for, from, to: the condition, or what the for goes through }.
+// boucle: whether it is a for, from, to: the condition, or what the for goes through, noeud: the
+// same when it is one node }.
 function* entetesDe(noeud) {
   const fils = [...enfants(noeud)].filter((n) => n.name !== 'Comment');
   for (const [i, { name, from }] of fils.entries()) {
@@ -134,8 +135,46 @@ function* entetesDe(noeud) {
     const corps = fils.findIndex((n, j) => j > i && n.name === 'Body');
     const avant = name === 'for' ? fils.findIndex((n) => n.name === 'in') : i;
     if (corps < 0 || avant < 0 || corps <= avant + 1) continue;
-    yield { mot: from, boucle: name === 'for', from: fils[avant + 1].from, to: fils[corps - 1].to };
+    const [premier, dernier] = [fils[avant + 1], fils[corps - 1]];
+    const noeud = premier.from === dernier.from ? premier : null;
+    yield { mot: from, boucle: name === 'for', from: premier.from, to: dernier.to, noeud };
   }
+}
+
+const sansParentheses = (noeud) =>
+  noeud.name === 'ParenthesizedExpression' ? sansParentheses(noeud.firstChild.nextSibling) : noeud;
+
+// The end argument of range(...) with one to three plain arguments, or null. MicroPython compiles
+// a for over such a call to a counting loop, which takes floats and big integers that a range
+// object refuses: the mark goes in this argument, which that loop reads first.
+function finDeRange(noeud, source) {
+  const appel = sansParentheses(noeud);
+  if (appel.name !== 'CallExpression') return null;
+  const { firstChild: nom, lastChild: liste } = appel;
+  if (nom.name !== 'VariableName' || source.slice(nom.from, nom.to) !== 'range') return null;
+  if (nom.nextSibling.name !== 'ArgList') return null;
+  const arguments_ = [[]];
+  for (const n of enfants(liste)) {
+    if (n.name === ',') arguments_.push([]);
+    else if (n.name !== '(' && n.name !== ')' && n.name !== 'Comment') arguments_.at(-1).push(n);
+  }
+  if (arguments_.at(-1).length === 0) arguments_.pop(); // a last comma
+  const { length } = arguments_;
+  if (length < 1 || length > 3 || arguments_.some((a) => a.length !== 1)) return null;
+  return arguments_[length === 1 ? 0 : 1][0];
+}
+
+// The names set to const(False), const(0) or const(None).
+const CONSTANTES_FAUSSES =
+  /^[ \t]*([\p{L}_][\p{L}\p{N}_]*)[ \t]*=[ \t]*(?:micropython[ \t]*\.[ \t]*)?const\([ \t]*(?:False|None|0)[ \t]*\)/gmu;
+
+// A condition that is false as written: MicroPython does not compile what it guards.
+function estFaux(noeud, source, fausses) {
+  const condition = sansParentheses(noeud);
+  const texte = source.slice(condition.from, condition.to);
+  if (condition.name === 'VariableName') return fausses.has(texte);
+  if (condition.name === 'Number') return Number(texte) === 0;
+  return texte === 'False' || texte === 'None';
 }
 
 // Whether this node puts a value in a simple name, whether the end mark reads it or not. Not an
@@ -230,7 +269,8 @@ const estTexte = ({ name, noeud }) =>
 // The source marked on every line, for the step by step: { source, lignes: those with a mark
 // that stops before them, in order }. null with a syntax error or nothing to mark. The caller
 // asks nomPris() first. A condition is marked inside its expression: the mark returns None, so
-// that `_steami_pt(3) or (n < 5)` keeps its value and stops at each turn.
+// that `_steami_pt(3) or (n < 5)` keeps its value and stops at each turn. A constant false
+// condition is left as it is, and a range() of a for is marked in its end argument.
 export function marquagePas(source) {
   const analyse = analyser(source);
   const { instructions, entetes, viper, assembleur, erreur } = analyse;
@@ -243,14 +283,19 @@ export function marquagePas(source) {
   }
   const ajouts = [];
   const conditions = new Set(); // the lines that stop in a condition
-  for (const { ligne, boucle, from, to } of entetes) {
+  const fausses = new Set([...source.matchAll(CONSTANTES_FAUSSES)].map((m) => m[1]));
+  for (const { ligne, boucle, from, to, noeud } of entetes) {
     // In viper code, « or » would mix an object and a native integer.
     if (dans(viper, from)) continue;
     // A for on one line stops in its body: its header would stop once for the whole loop.
     if (boucle && parLigne.has(ligne)) continue;
+    // Marked, a constant false condition is no longer one.
+    if (!boucle && noeud && estFaux(noeud, source, fausses)) continue;
+    const fin = boucle && noeud ? finDeRange(noeud, source) : null;
+    const [debut, apres] = fin ? [fin.from, fin.to] : [from, to];
     // if(x): the name of the mark must not stick to the keyword.
-    const espace = /\s/.test(source[from - 1]) ? '' : ' ';
-    ajouts.push([from, `${espace}${NOM_MARQUE}(${ligne}) or (`], [to, ')']);
+    const espace = fin || /\s/.test(source[debut - 1]) ? '' : ' ';
+    ajouts.push([debut, `${espace}${NOM_MARQUE}(${ligne}) or (`], [apres, ')']);
     conditions.add(ligne);
   }
   // « if x: v = 1 » stops once, in its condition.

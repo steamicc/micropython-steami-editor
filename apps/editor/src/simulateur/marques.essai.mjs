@@ -203,3 +203,54 @@ finally: print(n, i, A.v)
 test('the forms of a header print the same when marked for the step by step', async () => {
   await comparer([{ nom: 'main.py', contenu: FORMES }], 'forms', pasAPas);
 });
+
+// What a marked range or dead body would change: each case prints what it gives.
+const PARCOURS = `from micropython import const
+DEBUG = const(0)
+a, b, duree = 7, 2, 0.5
+for i in range(a / b): print(i)
+for i in range(a / b):
+    print(i)
+for i in range(duree * 10):
+    print(i)
+for i in range(0, a / b):
+    print(i)
+for i in range(0.5, 3):
+    print(i)
+for i in range(0, 1.5, 1):
+    print(i)
+for i in range(3000000000, 3000000002):
+    print(i)
+for args in (('a',), (3, None)):
+    try:
+        for i in range(args[-1]):
+            print(i)
+    except TypeError as e:
+        print(e)
+def fin(): print('end'); return 2
+def debut(): print('start'); return 0
+for i in range(debut(), fin()):
+    print(i)
+def f():
+    if False:
+        yield 1
+    return 3
+print(f())
+def g():
+    n = 5
+    if DEBUG:
+        n = 1
+    while 0:
+        n = 2
+    print(n)
+g()
+if False:
+    return
+def range(n): return 'mine'
+for i in range(2):
+    print(i)
+`;
+
+test('ranges and dead bodies behave the same when marked for the step by step', async () => {
+  await comparer([{ nom: 'main.py', contenu: PARCOURS }], 'ranges', pasAPas);
+});

@@ -287,7 +287,7 @@ for (const [avant, apres] of [
   ],
   [
     'for i in range(3):\n    f(i)',
-    'for i in _steami_pt(1) or (range(3)):\n    _steami_pt(2); f(i); _steami_pt(-2)',
+    'for i in range(_steami_pt(1) or (3)):\n    _steami_pt(2); f(i); _steami_pt(-2)',
   ],
 ]) {
   test(`every line marked: ${avant.split('\n')[0]}`, () =>
@@ -405,6 +405,40 @@ test('step: nothing is marked in an assembler function', () => {
       lignes: [5],
     });
   }
+});
+
+// for in range() is a counting loop for MicroPython: it must stay one. The mark goes in the end,
+// which that loop reads first.
+test('step: the mark of a range is in its end argument', () => {
+  const en = (entete) => pas(`${entete}\n    pass`).split('\n')[0];
+  assert.equal(en('for i in range(a / b):'), 'for i in range(_steami_pt(1) or (a / b)):');
+  assert.equal(en('for i in range(0, n):'), 'for i in range(0, _steami_pt(1) or (n)):');
+  assert.equal(en('for i in range(a, b, 2,):'), 'for i in range(a, _steami_pt(1) or (b), 2,):');
+  assert.equal(en('for i in((range(n))):'), 'for i in((range(_steami_pt(1) or (n)))):');
+  // Not that loop: the whole is marked.
+  for (const sur of ['range()', 'range(*a)', 'range(a, b, c, d)', 'range(n for n in a)', 'r(3)']) {
+    assert.equal(en(`for i in ${sur}:`), `for i in _steami_pt(1) or (${sur}):`);
+  }
+});
+
+// MicroPython does not compile the body of a condition that is false as written: marked, it
+// would, and a yield or a return there would change the program.
+test('step: a constant false condition is not marked', () => {
+  for (const faux of ['False', '0', 'None', '(False)', 'DEBUG']) {
+    const source = `DEBUG = const(0)\nif ${faux}:\n    a()\nwhile ${faux}:\n    b()`;
+    assert.deepEqual(marquagePas(source).lignes, [1, 3, 5], faux);
+    assert.doesNotMatch(marquagePas(source).source, /or \(/, faux);
+  }
+  assert.match(pas('D = micropython.const(False)\nif D: a()'), /if D: _steami_pt\(2\); a\(\)/);
+  assert.match(pas('D = const(1)\nif D:\n    a()'), /if _steami_pt\(2\) or \(D\):/);
+});
+
+test('step: a condition that starts after its keyword has the line of the keyword', () => {
+  assert.deepEqual(marquagePas('if \\\n  a:\n    b()').lignes, [1, 3]);
+});
+
+test('step: a line that starts with a string is not a docstring', () => {
+  assert.equal(pas('"a", f()'), '_steami_pt(1); "a", f(); _steami_pt(-1)');
 });
 
 test('step: observing one line is unchanged', () => {
