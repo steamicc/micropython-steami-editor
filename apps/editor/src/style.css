@@ -3689,3 +3689,103 @@ h2.section-titre {
     animation: none;
   }
 }
+
+/* The observation of a line (analyseur/Observation.jsx), above the exchanges. */
+.observation-vue {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.observation {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  padding: 4px 12px;
+  border-bottom: 1px solid var(--bordure);
+  font-size: 13px;
+}
+
+.observation p {
+  margin: 0;
+  min-width: 0;
+}
+
+.observation-ligne {
+  flex: 1 1 12ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.observation-ligne code {
+  font-family: var(--police-code);
+}
+
+.observation-raison {
+  flex: 1 1 12ch;
+  color: var(--gris);
+}
+
+.observation-bouton {
+  margin-left: auto;
+}
+
+.echanges-probleme {
+  flex: none;
+  margin: 0;
+  padding: 4px 12px;
+  border-bottom: 1px solid var(--bordure);
+  line-height: 1.4;
+  color: var(--alerte-encre);
+}
+
+.echanges-fin {
+  margin: -4px 0 6px;
+  color: var(--gris);
+}
+
+.echanges-pendant {
+  color: var(--accent-texte);
+}
+
+.echanges-ligne[data-observee] {
+  font-weight: 700;
+}
+
+/* The mark of the observed line, in the margin of the code. */
+.cm-ligne-observee-numero {
+  position: relative;
+}
+
+.cm-ligne-observee-numero::before {
+  content: '◆';
+  position: absolute;
+  left: 2px;
+  color: var(--accent-texte);
+  font-size: 0.8em;
+}
+
+/* The two views and the tools of the free settings on the row of the tabs: when there is no
+   room beside the tabs, they go below them. */
+.barre-bas:has(> .outils-bas > .choix-vue ~ *) {
+  flex-wrap: wrap;
+  height: auto;
+  min-height: var(--onglets);
+}
+
+.outils-bas:has(> .choix-vue ~ *) {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 2px 4px;
+}
+
+.barre-bas:has(> .outils-bas > .choix-vue ~ *) > .onglets-bas {
+  height: var(--onglets);
+}

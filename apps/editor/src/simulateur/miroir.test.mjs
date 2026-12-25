@@ -293,3 +293,18 @@ test('abonner tells what changes what it says', () => {
   b.placer();
   assert.equal(dits, 3);
 });
+
+test('a line observed on the board: the mirror gets the project without any mark', () => {
+  const b = banc();
+  const recus = [];
+  const { executer } = b.simulateur;
+  b.simulateur.executer = (...args) => {
+    recus.push(args);
+    executer(args[0]);
+  };
+  const projet = { id: 'p1', fichiers: [{ nom: 'main.py', contenu: 'a()\n' }] };
+  b.suivie().essayerProjet(projet, 1);
+  assert.deepEqual(b.carte.fait, ['essayer p1 1']);
+  assert.deepEqual(recus, [[projet]]);
+  assert.equal(recus[0][0].fichiers[0].contenu, 'a()\n');
+});

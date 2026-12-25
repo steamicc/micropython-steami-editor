@@ -301,6 +301,23 @@ def ouvrir():
     sys.path[:] = ["", ".frozen", "/projet", "/lib"]
 
 
+def observer():
+    """main.py has marks around a line: the exchanges it makes tell its number and passage."""
+    import builtins
+
+    pendant = steami_sim.pendant
+    passages = {}
+
+    def marque(n):
+        if n > 0:
+            passages[n] = passages.get(n, 0) + 1
+            pendant(n, passages[n])
+        else:
+            pendant(0, 0)
+
+    builtins._steami_pt = marque
+
+
 def lancer():
     """Run main.py, in the current folder."""
     try:

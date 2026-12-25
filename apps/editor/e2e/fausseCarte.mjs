@@ -11,6 +11,9 @@
 // captures: [text] what the capture script (LA:DEBUT in its code) prints, one text
 // per capture (the last one is repeated); dureeCapture (ms) how long it takes.
 // /flash is the one of flash-simulee.mjs, as in the other suites.
+// observation: [messages] of the observer of a line (src/observation/), printed as the board
+// does: 'memoire' or else 'pret' at its installation, 'fin' or 'absent' at the end command,
+// the others by the program that has marks. journal.codes holds that program, marked.
 // The current directory is /flash after every reset, and the RAM disk is gone.
 // A main.py with sys.exit() or raise SystemExit restarts for ever (boardctrl.c):
 // Ctrl-C only acts while it runs, for dureeBoucle (ms, 0: never) at each turn of
@@ -68,6 +71,7 @@ export function installerFausseCarte(page, options = {}) {
     fichiers: {},
     captures: [],
     dureeCapture: 0,
+    observation: [],
     ...options,
   };
   // One script: Playwright does not promise the order of several.
@@ -467,7 +471,19 @@ function simuler(options, creerFlash) {
     return [`${hexa.length ? 'EFFACE\r\n' : ''}${capteurs}${zone}\r\n`];
   }
 
+  // What the board prints of these messages of the observer.
+  const messages = (types, oui = true) =>
+    etat.observation
+      .filter((m) => types.includes(m.type) === oui)
+      .map((m) => `\x1e${JSON.stringify(m)}\r\n`)
+      .join('');
+
   function executer(code) {
+    if (code.includes('builtins._steami_pt = ')) {
+      const installation = messages(['memoire']);
+      return finir(installation || '\x1e{"type":"pret","n":50000}\r\n');
+    }
+    if (code.startsWith('try:\n    _steami_pt(0)')) return finir(messages(['fin', 'absent']));
     if (code.includes('steami.version')) return finir(`${JSON.stringify(etat.version)}\r\n`);
     // Steami.is_v1ab() (repl.estV1ab()): its sensors tell the revision.
     if (code.includes('is_v1ab')) {
@@ -535,7 +551,10 @@ function simuler(options, creerFlash) {
     if (lu && contenuDe(lu) === undefined)
       return finir('', ERREUR_PYTHON.replace(/ZeroDiv.*/, 'OSError: [Errno 2] ENOENT'));
     const imprimee = imprime(code) + (lu ? `${contenuDe(lu)}\r\n` : '');
-    const avant = ajout;
+    const releve = code.includes('_steami_pt(')
+      ? messages(['pret', 'memoire', 'fin', 'absent'], false)
+      : '';
+    const avant = ajout + releve;
     ajout = '';
     const sortie = avant + imprimee;
     if (code.includes('while True')) {

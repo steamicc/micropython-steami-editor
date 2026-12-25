@@ -7,6 +7,7 @@ import { creerCourbes } from '../courbes/donnees.mjs';
 import { creerBranchementJacdac } from './extensions/branchements/jacdac.mjs';
 import { creerBranchementRadio } from './extensions/branchements/radio.mjs';
 import { TEXTES } from '../textes/fr.mjs';
+import { marquage } from '../observation/marques.mjs';
 import { LIMITE_NON_AFFICHE, coteMoteur, horlogeCommune } from './memoire.mjs';
 import { creerModulesExternes } from './modulesExternes.mjs';
 import { creerSimulateur } from './simulateur.mjs';
@@ -1505,4 +1506,41 @@ test('the exchanges: those of a stopped program still arrive, a new run empties 
   assert.equal(appels, 1);
   worker.envoyer('echanges', lot(2));
   assert.equal(b.simulateur.echanges.liste.length, 0, 'the engine before is gone');
+});
+
+test('a line to observe: main.py leaves marked, the project of the page does not', () => {
+  const b = banc({ marquage });
+  b.simulateur.executer(projet('a()\nb()\n'), { observer: 2 });
+  b.worker.envoyer('pret');
+  const envoye = () => b.worker.recus.at(-1);
+  assert.equal(envoye().fichiers[0].contenu, 'a()\n_steami_pt(2); b(); _steami_pt(-2)\n');
+  assert.equal(envoye().fichiers[1].contenu, 'x = 1');
+  assert.deepEqual(envoye().observer, { ligne: 2, sortie: true });
+
+  // Ctrl-D runs it again; what is typed afterwards takes the files as they are.
+  b.simulateur.redemarrer();
+  b.worker.envoyer('pret');
+  assert.deepEqual(envoye().observer, { ligne: 2, sortie: true });
+  const moteur = b.worker;
+  moteur.envoyer('fin', { raison: 'normale' });
+  b.worker.envoyer('pret');
+  b.simulateur.commander('b()');
+  assert.equal(moteur.recus.at(-1).fichiers[0].contenu, 'a()\nb()\n');
+
+  // Essayer: nothing is added.
+  b.simulateur.executer(projet('a()\nb()\n'));
+  b.worker.envoyer('pret');
+  assert.deepEqual(envoye(), {
+    type: 'executer',
+    fichiers: projet('a()\nb()\n').fichiers,
+    jacdac: [],
+  });
+});
+
+test('a line that cannot be marked: the program leaves as it is', () => {
+  const b = banc({ marquage });
+  b.simulateur.executer(projet('if a\n'), { observer: 1 });
+  b.worker.envoyer('pret');
+  assert.equal(b.worker.recus.at(-1).fichiers[0].contenu, 'if a\n');
+  assert.equal(b.worker.recus.at(-1).observer, undefined);
 });

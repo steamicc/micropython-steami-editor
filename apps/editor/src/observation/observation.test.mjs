@@ -1,0 +1,402 @@
+// The observation of a line, with the real sequence of the board connection package
+// (essayerProjet, travaillerSurCarte) over a fake board and a fake REPL, which answers
+// the three commands of an observation as the board does.
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { ETAT_INITIAL } from '@steamicc/board-connection/carte';
+import { creerSession } from '@steamicc/board-connection/deroulement';
+import lecture from '../bus/captures/lecture-v1c.json' with { type: 'json' };
+import { arreterEssai, dependancesEssai, essayerProjet } from '../carte/essai.mjs';
+import { SCRIPT_FIN, scriptInstallation } from './carte.mjs';
+import { marquer } from './marques.mjs';
+import { creerObservation } from './observation.mjs';
+
+const CODE = `from steami import Temperature
+from time import sleep
+t = Temperature()
+
+while True:
+    v = t.read()
+    print(v)
+`;
+const PROJET = { id: 'p1', nom: 'T', fichiers: [{ nom: 'main.py', contenu: CODE }] };
+const MARQUEE = marquer(CODE, [6]);
+const INSTALLATION = scriptInstallation({ steami: true });
+
+const message = (objet) => `\x1e${JSON.stringify(objet)}\r\n`;
+
+// The messages of one capture, as the board prints them.
+function capture(passage, { suites = lecture.suites, ligne = 6, ...entete } = {}) {
+  const octets = [];
+  let points = 0;
+  for (const [niveau, duree] of suites) {
+    points += duree;
+    for (let reste = duree; reste > 0; reste -= 16383) {
+      const mot = (niveau << 14) | Math.min(reste, 16383);
+      octets.push(mot & 255, mot >> 8);
+    }
+  }
+  const messages = [
+    {
+      ...{ type: 'capture', ligne, passage, f: lecture.frequence, n: points },
+      ...{ us: Math.round((points * 1e6) / lecture.frequence), pleine: 0, defaut: 0 },
+      ...entete,
+    },
+  ];
+  for (let i = 0; i < octets.length; i += 240) {
+    const d = Buffer.from(octets.slice(i, i + 240)).toString('base64');
+    messages.push({ type: 'suites', d });
+  }
+  messages.push({ type: 'capture_fin', k: octets.length / 2 });
+  return messages.map(message).join('');
+}
+const fin = (passages) => message({ type: 'fin', passages });
+const PRET = message({ type: 'pret', n: 50000 });
+
+// What the fake REPL does of each command. programme: { sortie: [texts], erreur, arret }:
+// arret, it runs until arreter(). installation and apres: the text they print.
+function preparer({
+  installation = PRET,
+  programme = {},
+  apres = fin(3),
+  surInstallation,
+  surFin,
+} = {}) {
+  const recus = [];
+  let enCours = null;
+  let arretes = false;
+  const repl = {
+    async interrompre() {
+      return true;
+    },
+    async lireVersion() {
+      return 'v0.74.0';
+    },
+    async arreter() {
+      arretes = true;
+      enCours?.({ erreur: null, arrete: true });
+      return true;
+    },
+    async ecrireFichierRam() {},
+    async executer(code, { surSortie, interne = false } = {}) {
+      recus.push(code);
+      if (code === INSTALLATION || code === scriptInstallation({ steami: false })) {
+        surSortie?.(installation);
+        return (await surInstallation?.()) ?? { erreur: null, arrete: false };
+      }
+      if (code === SCRIPT_FIN) {
+        surSortie?.(apres);
+        return (await surFin?.()) ?? { erreur: null, arrete: false };
+      }
+      assert.equal(interne, false, 'the program of the pupil');
+      for (const texte of programme.sortie ?? []) surSortie(texte);
+      if (programme.arret && !arretes) return new Promise((resoudre) => (enCours = resoudre));
+      return { erreur: programme.erreur ?? null, arrete: false };
+    },
+  };
+  const carte = {
+    etat: { ...ETAT_INITIAL, connectee: true },
+    async redemarrer() {},
+    ecouterSerie: () => () => {},
+  };
+  const session = creerSession({ planifier: (fn) => fn() });
+  const dependances = {
+    ...dependancesEssai({
+      carte,
+      session,
+      creerRepl: () => repl,
+      version: 'v0.74.0',
+      urls: { dapjs: '/dap.js', firmware: '/f.bin' },
+    }),
+    delais: { demarrage: 20, relance: 1, redemarrage: 20, programme: 0 },
+  };
+  const changements = [];
+  const observation = creerObservation({ surChangement: () => changements.push(observation.etat) });
+  const essayer = (projet = PROJET, ligne = 6) =>
+    essayerProjet(projet, dependances, { observation, ligne });
+  return { recus, repl, session, dependances, observation, changements, essayer };
+}
+
+// Until the fake program runs.
+const lance = async (recus, code = MARQUEE) => {
+  while (!recus.includes(code)) await new Promise(setImmediate);
+};
+
+test('without an observation, the board gets main.py as it is, in one command', async () => {
+  const b = preparer({ programme: { sortie: ['a\r\n'] } });
+  await essayerProjet(PROJET, b.dependances);
+  assert.deepEqual(b.recus, [CODE]);
+  await essayerProjet(PROJET, b.dependances, { observation: b.observation });
+  assert.deepEqual(b.recus, [CODE, CODE]);
+  assert.equal(b.observation.etat, null);
+});
+
+test('with one: installation, marked source, end, and only the output of the pupil', async () => {
+  const b = preparer({
+    installation: `[STeaMi] Board\r\n${PRET}`,
+    programme: { sortie: ['21.5\r\n', capture(1), '22\r\n'] },
+  });
+  const r = await b.essayer();
+  assert.equal(r.fin, 'lance');
+  assert.deepEqual(b.recus, [INSTALLATION, MARQUEE, SCRIPT_FIN]);
+  assert.equal(b.session.etat.sortie, '[STeaMi] Board\r\n21.5\r\n22\r\n');
+  const { etat } = b.observation;
+  assert.equal(etat.phase, 'finie');
+  assert.equal(etat.ligne, 6);
+  assert.equal(etat.projet, 'p1');
+  assert.equal(etat.passage, 1);
+  assert.equal(etat.passages, 3);
+  assert.equal(etat.probleme, null);
+  assert.equal(etat.echanges.length, 9);
+  assert.ok(etat.echanges.every((e) => e.pendant.ligne === 6 && e.pendant.passage === 1));
+  assert.ok(b.changements.length > 2);
+});
+
+test('the line that was picked gives the next simple statement', async () => {
+  const b = preparer({ programme: { sortie: [capture(1)] } });
+  await b.essayer(PROJET, 5);
+  assert.equal(b.recus[1], MARQUEE);
+  assert.equal(b.observation.etat.ligne, 6);
+});
+
+test('a project that does not import steami does not begin the board', async () => {
+  const b = preparer();
+  await b.essayer({ ...PROJET, fichiers: [{ nom: 'main.py', contenu: 'a = 1\n' }] }, 1);
+  assert.equal(b.recus[0], scriptInstallation({ steami: false }));
+});
+
+test('a program in error: the end still leaves, the trace is that of the pupil', async () => {
+  const trace =
+    'Traceback (most recent call last):\r\n  File "<stdin>", line 6, in <module>\r\nOSError: [Errno 19] ENODEV\r\n';
+  const b = preparer({ programme: { erreur: trace }, apres: capture(1) + fin(1) });
+  const r = await b.essayer();
+  assert.equal(r.fin, 'erreur-python');
+  assert.equal(b.recus.at(-1), SCRIPT_FIN);
+  assert.equal(b.session.etat.traceback, trace);
+  assert.equal(b.observation.etat.echanges.length, 9);
+  assert.equal(b.observation.etat.probleme, null);
+});
+
+test('the lines of the observer are taken out of the traces', async () => {
+  const b = preparer({
+    programme: {
+      sortie: ['x\r\n  Fi', 'le "_obs", li', 'ne 40, in marque\r\n  Fin\r\n'],
+      erreur:
+        'Traceback (most recent call last):\r\n  File "<stdin>", line 6, in <module>\r\n  File "_obs", line 120, in marque\r\n  File "_obs", line 90, in envoyer\r\nKeyboardInterrupt: \r\n',
+    },
+  });
+  await b.essayer();
+  assert.equal(b.session.etat.sortie, 'x\r\n  Fin\r\n');
+  assert.equal(
+    b.session.etat.traceback,
+    'Traceback (most recent call last):\r\n  File "<stdin>", line 6, in <module>\r\nKeyboardInterrupt: \r\n',
+  );
+});
+
+test('passage 2 takes the place of passage 1', async () => {
+  const b = preparer({ programme: { sortie: [capture(1), capture(2)] } });
+  await b.essayer();
+  assert.equal(b.observation.etat.passage, 2);
+  assert.equal(b.observation.etat.echanges.length, 9);
+});
+
+test('a program without an end shows passage 1 while it runs', async () => {
+  const b = preparer({ programme: { sortie: [capture(1)], arret: true } });
+  const essai = b.essayer();
+  await lance(b.recus);
+  assert.equal(b.observation.etat.phase, 'recue');
+  assert.equal(b.observation.etat.passage, 1);
+  await arreterEssai(b.session);
+  await essai;
+});
+
+test('Arrêter in a message: a clean console, « arretee » without a whole capture', async () => {
+  const b = preparer({ programme: { sortie: ['a\r\n', capture(1).slice(0, 200)], arret: true } });
+  const essai = b.essayer();
+  await lance(b.recus);
+  await arreterEssai(b.session);
+  await essai;
+  assert.equal(b.session.etat.sortie, 'a\r\n');
+  assert.equal(b.observation.etat.probleme, 'arretee');
+  assert.equal(b.observation.etat.phase, 'finie');
+  assert.ok(!b.recus.includes(SCRIPT_FIN), 'nothing after the reset of the board');
+});
+
+test('Arrêter after a whole capture keeps it', async () => {
+  const b = preparer({
+    programme: { sortie: [capture(1), capture(2).slice(0, 100)], arret: true },
+  });
+  const essai = b.essayer();
+  await lance(b.recus);
+  await arreterEssai(b.session);
+  await essai;
+  assert.equal(b.observation.etat.probleme, null);
+  assert.equal(b.observation.etat.passage, 1);
+  assert.equal(b.observation.etat.echanges.length, 9);
+  assert.equal(b.session.etat.sortie, '');
+});
+
+test('Arrêter during the installation: the program does not leave', async () => {
+  let repondre;
+  const b = preparer({
+    surInstallation: () => new Promise((resoudre) => (repondre = resoudre)),
+  });
+  const essai = b.essayer();
+  await lance(b.recus, INSTALLATION);
+  const arret = arreterEssai(b.session);
+  repondre({ erreur: null, arrete: true });
+  await arret;
+  await essai;
+  assert.deepEqual(b.recus, [INSTALLATION]);
+  assert.equal(b.observation.etat.probleme, 'arretee');
+});
+
+test('the board restarted: by the program, or by its Reset button', async () => {
+  const doux = preparer({ apres: message({ type: 'absent' }) });
+  await doux.essayer();
+  assert.equal(doux.observation.etat.probleme, 'redemarree');
+
+  // reset.mjs forgets the run it followed.
+  const dur = preparer({ programme: { arret: true } });
+  const essai = dur.essayer();
+  await lance(dur.recus);
+  dur.session.retenir({ lancement: null });
+  assert.equal(dur.observation.etat.probleme, 'redemarree');
+  assert.equal(dur.observation.etat.phase, 'finie');
+  await arreterEssai(dur.session);
+  await essai;
+  assert.equal(dur.observation.etat.probleme, 'redemarree');
+});
+
+test('a line never reached, a capture without any exchange', async () => {
+  const jamais = preparer({ apres: fin(0) });
+  await jamais.essayer();
+  assert.equal(jamais.observation.etat.probleme, 'jamais');
+  assert.equal(jamais.observation.etat.passages, 0);
+
+  const vide = preparer({ programme: { sortie: [capture(1, { suites: [[3, 5000]] })] } });
+  await vide.essayer();
+  assert.equal(vide.observation.etat.probleme, 'vide');
+});
+
+test('a capture that cannot be trusted gives no exchange', async () => {
+  for (const [entete, probleme] of [
+    [{ defaut: 1 }, 'dma'],
+    [{ defaut: 2 }, 'reglage'],
+    [{ us: 100000 }, 'points'],
+    [{ suites: [[1, 5000]] }, 'SDA'],
+    [{ suites: [[2, 5000]] }, 'SCL'],
+  ]) {
+    const b = preparer({ programme: { sortie: [capture(1, entete)] } });
+    await b.essayer();
+    assert.equal(b.observation.etat.probleme, probleme);
+    assert.deepEqual(b.observation.etat.echanges, [], probleme);
+  }
+});
+
+test('not enough memory: for the observer, then for the program', async () => {
+  const b = preparer({ installation: message({ type: 'memoire' }) });
+  await b.essayer();
+  assert.deepEqual(b.recus, [INSTALLATION, CODE]);
+  assert.equal(b.observation.etat.probleme, 'memoire');
+
+  const c = preparer({
+    programme: {
+      erreur: 'Traceback (most recent call last):\r\nMemoryError: memory allocation failed\r\n',
+    },
+    apres: fin(1),
+  });
+  await c.essayer();
+  assert.equal(c.observation.etat.probleme, 'memoire');
+});
+
+test('the sending given up: the line was reached, no capture came', async () => {
+  const b = preparer({ apres: fin(2) });
+  await b.essayer();
+  assert.equal(b.observation.etat.probleme, 'memoire');
+});
+
+test('what prevents the observation is said while the program runs', async () => {
+  const b = preparer({
+    installation: message({ type: 'memoire' }),
+    programme: { arret: true },
+  });
+  const essai = b.essayer();
+  await lance(b.recus, CODE);
+  assert.equal(b.observation.etat.probleme, 'memoire');
+  assert.equal(b.observation.etat.phase, 'attente');
+  await arreterEssai(b.session);
+  await essai;
+  assert.equal(b.observation.etat.probleme, 'memoire');
+});
+
+test('an installation that fails or says nothing: the program runs as it is', async () => {
+  for (const surInstallation of [
+    () => Promise.reject(new Error('timeout')),
+    () => ({ erreur: 'Traceback…', arrete: false }),
+  ]) {
+    const b = preparer({ installation: '', surInstallation, programme: { sortie: ['a\r\n'] } });
+    const r = await b.essayer();
+    assert.equal(r.fin, 'lance');
+    assert.deepEqual(b.recus, [INSTALLATION, CODE]);
+    assert.equal(b.session.etat.sortie, 'a\r\n');
+    assert.equal(b.observation.etat.probleme, 'preparation');
+  }
+});
+
+test('a failure of the end command does not change the result of the program', async () => {
+  const b = preparer({ apres: '', surFin: () => Promise.reject(new Error('timeout')) });
+  const r = await b.essayer();
+  assert.equal(r.fin, 'lance');
+  assert.equal(b.session.etat.erreur, null);
+  assert.equal(b.observation.etat.probleme, 'perdue');
+});
+
+test('another observation, then Essayer: nothing is left of the one before', async () => {
+  const b = preparer({ programme: { sortie: [capture(1)] } });
+  await b.essayer();
+  b.changements.length = 0;
+  await b.essayer(PROJET, 7);
+  assert.equal(b.changements[0].phase, 'attente');
+  assert.deepEqual(b.changements[0].echanges, []);
+  assert.equal(b.changements[0].capture, null);
+  assert.equal(b.changements[0].ligne, 7);
+  // Its capture is of another line: the fake board tells line 6.
+  assert.deepEqual(b.observation.etat.echanges, []);
+  b.recus.length = 0;
+  await essayerProjet(PROJET, b.dependances, { observation: b.observation });
+  assert.equal(b.observation.etat, null);
+  assert.deepEqual(b.recus, [CODE]);
+});
+
+test('the name of the mark taken: nothing leaves', async () => {
+  const b = preparer();
+  const projet = {
+    ...PROJET,
+    fichiers: [...PROJET.fichiers, { nom: 'outils.py', contenu: '_steami_pt = 1\n' }],
+  };
+  const r = await b.essayer(projet);
+  assert.equal(r.fin, 'nom-pris');
+  assert.deepEqual(b.recus, []);
+  assert.equal(b.observation.etat.probleme, 'nom');
+});
+
+test('a syntax error: the program leaves as it is, and tells its error', async () => {
+  const faux = 'x = 1\nif x\n    pass\n';
+  const trace = 'Traceback (most recent call last):\r\nSyntaxError: invalid syntax\r\n';
+  const b = preparer({ programme: { erreur: trace } });
+  const r = await b.essayer({ ...PROJET, fichiers: [{ nom: 'main.py', contenu: faux }] }, 1);
+  assert.equal(r.fin, 'erreur-python');
+  assert.deepEqual(b.recus, [faux]);
+  assert.equal(b.session.etat.traceback, trace);
+  assert.equal(b.observation.etat.probleme, 'refus');
+});
+
+test('a run that never starts leaves no observation', async () => {
+  const b = preparer();
+  b.repl.lireVersion = async () => {
+    throw new Error('lost');
+  };
+  await b.essayer();
+  assert.equal(b.observation.etat, null);
+});

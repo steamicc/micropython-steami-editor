@@ -139,8 +139,9 @@ export function creerMiroir(simulateur) {
     },
     suivre: (carte, { attendReponse }) => ({
       ...carte,
-      essayerProjet(projet) {
-        carte.essayerProjet(projet);
+      // ligne: the board observes it; the simulator of the mirror takes the project as it is.
+      essayerProjet(projet, ...ligne) {
+        carte.essayerProjet(projet, ...ligne);
         lancer(projet);
       },
       envoyerProjet(projet) {

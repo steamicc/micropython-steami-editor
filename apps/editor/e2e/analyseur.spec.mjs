@@ -3,6 +3,7 @@
 import { expect, test } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { ATTENTE_FRONT_S } from '../src/analyseur/script.mjs';
+import { TEXTES_BUS } from '../src/textes/bus.fr.mjs';
 import { TEXTES } from '../src/textes/fr.mjs';
 import { installerFausseCarte } from './fausseCarte.mjs';
 import { agirLiaison } from './menuFichiers.mjs';
@@ -40,6 +41,7 @@ async function ouvrir(page, options = {}) {
   await expect(page.getByRole('tab', { name: 'main.py' })).toBeVisible();
   await viserCarte(page);
   await onglet(page, TEXTES.ongletAnalyseur).click();
+  await bouton(page, TEXTES_BUS.vueLibre).click();
 }
 
 async function capturer(page) {
@@ -185,6 +187,8 @@ test('the tab chosen stays after the page is reloaded', async ({ page }) => {
   await page.reload();
   await expect(onglet(page, TEXTES.ongletAnalyseur)).toHaveAttribute('aria-selected', 'true');
   await viserCarte(page);
+  // The view opens on I²C again.
+  await bouton(page, TEXTES_BUS.vueLibre).click();
   await expect(page.getByRole('heading', { name: TEXTES.analyseurVideTitre })).toBeVisible();
 });
 

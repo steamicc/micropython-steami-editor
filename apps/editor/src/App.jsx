@@ -156,8 +156,11 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
       declenchement: { broche: 'P5', niveau: 0 },
     },
   });
-  // And the view of its tab, with the simulator.
+  // And the view of its tab.
   const [vueAnalyseur, setVueAnalyseur] = useState('echanges');
+  // The line of the cursor in main.py, and the line that is observed, { projet, ligne }.
+  const [ligneCurseur, setLigneCurseur] = useState(1);
+  const [observee, setObservee] = useState(null);
   // And the Exemples tab: its search, its open groups, the example shown.
   const exemples = useExemples(visibles.gauche && prefs.ongletGauche === 'exemples', demande);
   const { apercu } = exemples;
@@ -577,20 +580,28 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
     setAvis({ texte: phrases.join(' '), persistant: lu.ignores.length > 0 });
   }
 
-  function essayerSurCarte(aLancer) {
+  // ligne: the one to observe, which gets the mark; without it, the mark goes.
+  const marquer = (aLancer, ligne) => setObservee(ligne && { projet: aLancer.id, ligne });
+  function essayerSurCarte(aLancer, ligne = null) {
     if (simule) viser('carte');
-    miseEnPage.lancer('carte');
-    surCarte.essayerProjet(aLancer);
+    marquer(aLancer, ligne);
+    // Observing, the exchanges stay on screen.
+    if (ligne === null) miseEnPage.lancer('carte');
+    surCarte.essayerProjet(aLancer, ligne);
   }
 
   // The last one run in the simulator, for « Réessayer ».
   const simuleEnDernier = useRef(null);
-  function essayerDansSimulateur(aLancer) {
+  function essayerDansSimulateur(aLancer, ligne = null) {
     simuleEnDernier.current = aLancer;
-    miseEnPage.lancer('simulateur');
+    marquer(aLancer, ligne);
+    if (ligne === null) miseEnPage.lancer('simulateur');
     liaison.oublierMessages();
-    simulateur.executer(aLancer);
+    simulateur.executer(aLancer, { observer: ligne });
   }
+
+  // The mark is that of the project on screen.
+  const marquee = observee && observee.projet === projet?.id ? observee.ligne : null;
 
   // Where Essayer and Arrêter act.
   const actions = simule
@@ -896,6 +907,11 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
                       erreur={dansLExemple ? null : ligneErreur}
                       onVoirReference={voirReference}
                       echelle={presentation.actif ? presentation.echelle : 1}
+                      observee={marquee}
+                      surLigne={setLigneCurseur}
+                      surObserveeDeplacee={(ligne) =>
+                        setObservee(ligne && { projet: projet.id, ligne })
+                      }
                     />
                   </div>
                 </div>
@@ -942,6 +958,18 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
                   cible={cible}
                   vue={vueAnalyseur}
                   onVue={setVueAnalyseur}
+                  observation={
+                    liaison.observation?.projet === projet?.id ? liaison.observation : null
+                  }
+                  barre={{
+                    fichiers: projet?.fichiers ?? [],
+                    curseur: ligneCurseur,
+                    surPrincipal: nomActif === FICHIER_PRINCIPAL && !apercu,
+                    marquee,
+                    possible: Boolean(projet) && !actions.absent && actions.essayer,
+                    onObserver: (ligne) =>
+                      (simule ? essayerDansSimulateur : essayerSurCarte)(projet, ligne),
+                  }}
                   libre={
                     <Analyseur
                       key={cible}

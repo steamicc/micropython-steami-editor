@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { NOM_MARQUE, ligneObservable, marquer, nomPris } from './marques.mjs';
+import { NOM_MARQUE, ligneObservable, marquer, nomPris, marquage } from './marques.mjs';
 
 const ligne = (source, n) => marquer(source, [n]).split('\n')[n - 1];
 
@@ -83,4 +83,15 @@ test('the name of the mark is taken when a file of the project has it', () => {
   const principal = { nom: 'main.py', contenu: 'print(1)' };
   assert.equal(nomPris([principal]), false);
   assert.equal(nomPris([principal, { nom: 'outils.py', contenu: '_steami_pt = 0' }]), true);
+});
+
+test('marquage: the marked source, its line, and whether the line has an end', () => {
+  assert.deepEqual(marquage('a = 1\nwhile True:\n    b()\n', 2), {
+    source: 'a = 1\nwhile True:\n    _steami_pt(3); b(); _steami_pt(-3)\n',
+    ligne: 3,
+    sortie: true,
+  });
+  assert.equal(marquage('def f():\n    return 1\n', 2).sortie, false);
+  assert.equal(marquage('if x\n', 1), null);
+  assert.equal(marquage('', 1), null);
 });

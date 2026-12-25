@@ -177,7 +177,9 @@ const taille = (fichiers) =>
 // tells what its errors are about (erreurExpliquee), and on which board (its serial
 // number, see oublierAutreCarte in saisie.mjs). projet.confirmation: what an example
 // changes on the board for good, asked before anything is sent.
-export async function essayerProjet(projet, dependances) {
+// observation (observation.mjs), ligne: the line of main.py to observe; without a line, what
+// was observed before is forgotten and main.py leaves as it is.
+export async function essayerProjet(projet, dependances, { observation, ligne = null } = {}) {
   const { carte, session } = dependances;
   // Clicked while the board gives its prompt back after « Arrêter ».
   if (arretEnCours(session)) {
@@ -192,6 +194,7 @@ export async function essayerProjet(projet, dependances) {
   if (carteOccupee({ etatCarte: carte.etat, etatSession: session.etat })) return { fin: 'occupe' };
   // Said before anything leaves: a run would first empty the console.
   const { code, fichiers } = partiesDuProjet(projet);
+  if (ligne === null) observation?.fermer();
   if (!code.trim()) {
     session.retenir({ message: TEXTES.mainVide, erreur: null });
     return { fin: 'vide' };
@@ -200,6 +203,8 @@ export async function essayerProjet(projet, dependances) {
     session.retenir({ message: null, erreur: TEXTES.essaiTropGros(OCTETS_RAM / 1024) });
     return { fin: 'trop-gros' };
   }
+  if (ligne !== null && !observation.commencer({ ligne, projet })) return { fin: 'nom-pris' };
+  const observe = ligne === null ? null : observation.jeton;
   const donnees = projet.fichiers.some((f) => !estPython(f.nom));
   const { bloc, dependances: avec } = avecBibliotheques(projet, dependances);
   const noterLancement = () =>
@@ -226,6 +231,15 @@ export async function essayerProjet(projet, dependances) {
       return avec.epingles();
     },
   };
+  // reset.mjs forgets the run it follows when the board is restarted: nothing comes back.
+  let suivi = false;
+  const oublier =
+    observe === null
+      ? null
+      : session.abonner(() => {
+          if (session.etat.lancement) suivi = true;
+          else if (suivi) observation.abandonner('redemarree', observe);
+        });
   const resultat = await travaillerSurCarte(prise, deps, (outils) => {
     const { repl, jeton, stoppe, installees } = outils;
     // The board is at rest, MicroPython checked (installed if needed), and no program
@@ -237,8 +251,16 @@ export async function essayerProjet(projet, dependances) {
       const fin = await repl.executer(CODE_DOSSIER, { interne: true });
       return fin.arrete || fin.erreur ? fin : null;
     }
-    return lancerProgramme({ code, fichiers, avant }, deps, outils);
+    const observes = observe === null ? outils : { ...outils, repl: observation.envelopper(repl) };
+    return lancerProgramme({ code, fichiers, avant }, deps, observes);
   });
+  oublier?.();
+  // The run ended before the program: stopped, or never started.
+  if (observe !== null && observe === observation.jeton && observation.etat.phase !== 'finie') {
+    if (resultat?.fin === 'arrete' || resultat?.fin === 'abandonne') {
+      observation.abandonner('arretee');
+    } else observation.fermer();
+  }
   // The files other than main.py go in a small RAM disk: too many of them is not a
   // bug to report, as the package says, but something the student can fix.
   if (resultat?.raison === 'disque-plein' && session.etat.erreur) {

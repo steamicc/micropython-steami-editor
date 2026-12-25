@@ -3,20 +3,24 @@ import { createPortal } from 'react-dom';
 import { OutilsOnglet } from '../disposition/PanneauBas.jsx';
 import { TEXTES_BUS as T } from '../textes/bus.fr.mjs';
 import { Echanges } from './Echanges.jsx';
+import { BarreObservation, direObservation } from './Observation.jsx';
+
+const AUCUN = Object.freeze([]);
 
 const VUES = [
   ['echanges', T.vueEchanges],
   ['libre', T.vueLibre],
 ];
 
-// The Analyseur logique tab. With the simulator as target, two views: the I2C exchanges of the
-// program, and the free settings (libre: the analyser of the pins). With the board, only the
-// latter. vue ('echanges' or 'libre') is kept by the caller, which outlives the tab. echanges:
-// { liste, oublies } of the simulator.
-export function OngletAnalyseur({ cible, vue, onVue, echanges, libre }) {
+// The Analyseur logique tab, two views: the I2C exchanges of the program, and the free settings
+// (libre: the analyser of the pins). vue ('echanges' or 'libre') is kept by the caller, which
+// outlives the tab. echanges: { liste, oublies } of the simulator; observation: that of the
+// board (observation.mjs), or null; barre: the properties of BarreObservation.
+export function OngletAnalyseur({ cible, vue, onVue, echanges, observation, barre, libre }) {
   const outils = useContext(OutilsOnglet);
   const simule = cible === 'simulateur';
-  const choix = simule && (
+  const carte = !simule && direObservation(observation);
+  const choix = (
     <div className="choix-vue" role="group" aria-label={T.vues}>
       {VUES.map(([nom, texte]) => (
         <button key={nom} type="button" aria-pressed={nom === vue} onClick={() => onVue(nom)}>
@@ -29,8 +33,24 @@ export function OngletAnalyseur({ cible, vue, onVue, echanges, libre }) {
     <>
       {/* On the row of the tabs: the views keep all the height. */}
       {outils ? createPortal(choix, outils) : choix}
-      {simule && vue === 'echanges' ? (
-        <Echanges {...echanges} origine="simule" etat={T.simule} />
+      {vue === 'echanges' ? (
+        <div className="observation-vue">
+          <BarreObservation {...barre} />
+          {simule ? (
+            <Echanges {...echanges} origine="simule" etat={T.simule} vide={T.vide} />
+          ) : (
+            <Echanges
+              // Another observation: nothing is chosen any more.
+              key={observation?.essai}
+              liste={observation?.echanges ?? AUCUN}
+              oublies={0}
+              origine="mesure"
+              etat={carte.etat}
+              messages={carte.messages}
+              vide={observation ? null : T.observerAide}
+            />
+          )}
+        </div>
       ) : (
         libre
       )}

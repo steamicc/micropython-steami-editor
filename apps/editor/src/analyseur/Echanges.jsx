@@ -19,6 +19,9 @@ function octetsEnHexa(octets) {
 // Memoized: most lines stay the same from one batch to the next.
 const Ligne = memo(function Ligne({ id, echange, fois, numero, dernier, choisie, onChoisir }) {
   const { acteurs, resume, etat } = decrire(echange);
+  // In the simulator, the exchanges of the observed line stand out. On the board, all are.
+  const { origine, pendant } = echange;
+  const observee = origine === 'simule' && pendant;
   return (
     <li
       role="option"
@@ -26,9 +29,16 @@ const Ligne = memo(function Ligne({ id, echange, fois, numero, dernier, choisie,
       aria-selected={choisie}
       className="echanges-ligne"
       data-etat={etat}
+      data-observee={observee ? true : undefined}
       onClick={() => onChoisir({ numero: dernier, echange })}
     >
       <span className="echanges-numero">{T.numero(numero)}</span>
+      {observee && (
+        <span className="echanges-pendant">
+          <span aria-hidden="true">◆</span>
+          <span className="sr-seul">{T.pendantLigne(pendant.ligne)}</span>
+        </span>
+      )}
       <span className="echanges-acteurs">{acteurs}</span>
       <span className="echanges-resume">{resume}</span>
       {fois > 1 && <span className="echanges-fois">{T.fois(fois)}</span>}
@@ -72,8 +82,10 @@ class Suivi extends Component {
 
 // What the chosen exchange says, then its bytes.
 function Detail({ echange }) {
-  const { phrase, resume } = decrire(echange);
+  const { phrase, resume, etat } = decrire(echange);
   const { parties, balayage } = echange;
+  // A doubtful decoding shows no byte.
+  if (etat === 'douteux') return <p className="echanges-phrase">{T.illisible}</p>;
   return (
     <>
       <p className="echanges-phrase">{phrase ?? resume}</p>
@@ -84,10 +96,14 @@ function Detail({ echange }) {
             <dd className="echanges-octets">{octetsEnHexa(balayage)}</dd>
           </>
         )}
-        {parties.map(({ adresse, sens, octets }, i) => (
+        {parties.map(({ adresse, sens, octets, accuses }, i) => (
           <div key={i}>
             <dt>{(sens === 'lecture' ? T.luA : T.ecritA)(hexa(adresse))}</dt>
             <dd className="echanges-octets">{octetsEnHexa(octets)}</dd>
+            {/* The board does not acknowledge the last byte that it reads: no error. */}
+            {sens === 'lecture' && etat === 'normal' && accuses.at(-1) === false && (
+              <dd className="echanges-fin">{T.finDeLecture}</dd>
+            )}
           </div>
         ))}
       </dl>
@@ -97,8 +113,9 @@ function Detail({ echange }) {
 
 // The I2C exchanges of a program, and the one chosen. liste: the last ones (bus/phrases.mjs
 // gives their shape); oublies: how many came before them; origine: 'simule' or 'mesure'; etat:
-// the line that says what they are.
-export function Echanges({ liste, oublies, origine, etat }) {
+// the line that says what they are; messages: what went wrong with them; vide: what to say
+// without any.
+export function Echanges({ liste, oublies, origine, etat, messages = [], vide }) {
   // The numbers count the exchanges from the first one, kept or not: that of a line, and
   // that of the last exchange that it gathers.
   const lignes = useMemo(() => {
@@ -152,9 +169,21 @@ export function Echanges({ liste, oublies, origine, etat }) {
 
   return (
     <div className="echanges">
-      {etat && <p className="echanges-etat">{etat}</p>}
+      {origine === 'simule' ? (
+        <p className="echanges-etat">{etat}</p>
+      ) : (
+        // Always there: a live region added with its text is not announced.
+        <div role="status">
+          {etat && <p className="echanges-etat">{etat}</p>}
+          {messages.map((message) => (
+            <p key={message} className="echanges-probleme">
+              {message}
+            </p>
+          ))}
+        </div>
+      )}
       {liste.length === 0 ? (
-        origine === 'simule' && <p className="echanges-vide">{T.vide}</p>
+        vide && <p className="echanges-vide">{vide}</p>
       ) : (
         <div className="echanges-corps">
           <Suivi liste={listbox} suit={suit}>

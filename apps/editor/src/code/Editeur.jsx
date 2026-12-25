@@ -20,13 +20,14 @@ import {
   lineNumbers,
 } from '@codemirror/view';
 import { tags } from '@lezer/highlight';
-import { estPython } from '../projet/projet.mjs';
+import { FICHIER_PRINCIPAL, estPython } from '../projet/projet.mjs';
 import { chargeurAide } from '../reference/chargeurs.mjs';
 import { decaler, pose, poser, retirer } from '../reference/pose.mjs';
 import { TEXTES } from '../textes/fr.mjs';
 import { estNom, messageDe } from '../verification/message.mjs';
 import { apresLecture, curseurSuivi } from './curseur.mjs';
 import { ligneAMarquer } from './erreur.mjs';
+import { extensionObservee, ligneMarquee, poserObservee } from './observee.mjs';
 
 // Colors of the mockup.
 const COLORATION = HighlightStyle.define([
@@ -157,7 +158,19 @@ const degagement = EditorView.updateListener.of(
   },
 );
 
-function etatPour({ nom, contenu, figee, aide, verification, idAide, surChangement }) {
+// surCurseur(ligne) and surDeplacee(ligne): for main.py only, the line of the cursor, and
+// that of the observed one when a change of the text moves or removes it.
+function suivreLignes(nom, { surCurseur, surDeplacee }) {
+  if (nom !== FICHIER_PRINCIPAL) return [];
+  return EditorView.updateListener.of(({ state, startState, docChanged, selectionSet }) => {
+    if (docChanged || selectionSet) surCurseur(ligneCourante(state));
+    const marquee = ligneMarquee(state);
+    if (docChanged && marquee !== ligneMarquee(startState)) surDeplacee(marquee);
+  });
+}
+const ligneCourante = (etat) => etat.doc.lineAt(etat.selection.main.head).number;
+
+function etatPour({ nom, contenu, figee, aide, verification, idAide, surChangement, lignes }) {
   return EditorState.create({
     doc: contenu,
     extensions: [
@@ -176,6 +189,8 @@ function etatPour({ nom, contenu, figee, aide, verification, idAide, surChangeme
       EditorState.phrases.of(TEXTES.codePhrases),
       syntaxHighlighting(COLORATION),
       ligneErreur,
+      extensionObservee(nom),
+      suivreLignes(nom, lignes),
       pose,
       curseurSuivi,
       degagement,
@@ -202,6 +217,9 @@ export function Editeur({
   onVoirReference = null,
   echelle = 1,
   verifiee = true,
+  observee = null,
+  surLigne = null,
+  surObserveeDeplacee = null,
   ref,
 }) {
   const liste = fichiers.map((f) => f.nom).join('\n');
@@ -219,6 +237,7 @@ export function Editeur({
   const figee = useRef(lectureSeule);
   const rappel = useRef(surModification);
   const description = useRef(idAide);
+  const lignes = useRef({});
   const [aide, setAide] = useState(null);
   const aideDe = useRef(null);
 
@@ -248,6 +267,7 @@ export function Editeur({
 
   useEffect(() => {
     rappel.current = surModification;
+    lignes.current = { surLigne, surObserveeDeplacee };
     voirReference.current = onVoirReference;
     const voir = avecReference ? (cible) => voirReference.current(cible) : null;
     aideDe.current = (nom) => aidePour(nom, fichiers, lectureSeule, voir, aide);
@@ -283,6 +303,10 @@ export function Editeur({
       verification: verificationDe.current(nom),
       idAide: description.current,
       surChangement: (texte) => rappel.current(texte),
+      lignes: {
+        surCurseur: (ligne) => lignes.current.surLigne?.(ligne),
+        surDeplacee: (ligne) => lignes.current.surObserveeDeplacee?.(ligne),
+      },
     });
 
   // Show the file, or follow a change of its text that comes from outside
@@ -340,6 +364,19 @@ export function Editeur({
       if (cle !== nom && !presents.has(cle)) cartes.delete(cle);
     }
   }, [nom, contenu, liste, renommage]);
+
+  // The cursor of main.py when it shows, and the mark of the observed line. After the effect
+  // that shows the file.
+  useEffect(() => {
+    const view = vue.current;
+    if (!view || nom !== FICHIER_PRINCIPAL) return;
+    lignes.current.surLigne?.(ligneCourante(view.state));
+  }, [nom]);
+  useEffect(() => {
+    const view = vue.current;
+    if (!view || nom !== FICHIER_PRINCIPAL || ligneMarquee(view.state) === observee) return;
+    view.dispatch({ effects: poserObservee.of(observee) });
+  }, [observee, nom, contenu]);
 
   useEffect(() => {
     figee.current = lectureSeule;

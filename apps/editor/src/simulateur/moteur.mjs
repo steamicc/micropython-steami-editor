@@ -121,6 +121,7 @@ export async function creerMoteur({ memoire, stockage, charger, courrier }) {
   let echec = false;
   let demarre = false; // the project is written, the board made
   let perdu = false; // the engine cannot run anything more
+  let observee = null; // { ligne, sortie } of the line of main.py that is marked
 
   // The memory of MicroPython, whose place changes when it grows.
   const octets = (adresse, n) => mp._module.HEAPU8.subarray(adresse, adresse + n);
@@ -206,6 +207,10 @@ export async function creerMoteur({ memoire, stockage, charger, courrier }) {
       }
       octets(ou, 16).set(bits);
       journal.balayer(bus, adresses);
+    },
+    // The marks of the observed line, from python/_carte.py. ligne 0: its end.
+    pendant(ligne, passage) {
+      journal.pendant(ligne ? { ligne, passage } : null, !observee.sortie);
     },
     i2c_ecrire(bus, adresse, ou, n, stop) {
       const ecrits = octets(ou, n).slice();
@@ -376,6 +381,7 @@ export async function creerMoteur({ memoire, stockage, charger, courrier }) {
   }
 
   const finir = () => {
+    journal.pendant(null); // the line left by an error
     carte?.rendreModules();
     paquets.terminer();
     journal.vider();
@@ -385,13 +391,17 @@ export async function creerMoteur({ memoire, stockage, charger, courrier }) {
   return {
     // fichiers: those of a project, [{ nom, contenu }]; jacdac: the modules to plug, that
     // the page read in them (modulesJacdac.mjs); externes: its own ones, etat() of
-    // modulesExternes.mjs. Runs main.py to its end, then gives { fin: 'normale' | 'erreur',
+    // modulesExternes.mjs; observer: { ligne, sortie } of the line that main.py has marks around
+    // (marquage() of observation/marques.mjs). Runs main.py to its end, then gives { fin:
+    // 'normale' | 'erreur',
     // perdu }; the error is in the output. perdu: the engine takes no line after it (it broke,
     // or the program restarted the board).
-    executer(fichiers, { jacdac = [], externes = [] } = {}) {
+    executer(fichiers, { jacdac = [], externes = [], observer = null } = {}) {
       if (demarre) throw new Error('simulator: an engine runs one program only');
       tenter(() => {
         demarrer(fichiers, jacdac, externes);
+        observee = observer;
+        if (observee) mp.runPython('import _carte\n_carte.observer()');
         mp.runPython('import _carte\n_carte.lancer()');
       });
       carte?.finir(!echec && !perdu);
