@@ -286,9 +286,12 @@ for i in range(2):
   const mesures = gardes(lots).filter(({ parties }) =>
     parties.some((p) => p.sens === 'lecture' && p.octets.length === 17),
   );
-  assert.deepEqual(mesures.map(({ pendant }) => pendant), [
-    { ligne: 4, passage: 1 },
-    { ligne: 4, passage: 2 },
-  ]);
+  assert.deepEqual(
+    mesures.map(({ pendant }) => pendant),
+    [
+      { ligne: 4, passage: 1 },
+      { ligne: 4, passage: 2 },
+    ],
+  );
   assert.ok(!lots.at(-1).sansFin);
 });

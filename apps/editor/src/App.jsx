@@ -955,6 +955,13 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
               analyseur={
                 <AnalyseurDe
                   simulateur={simulateur}
+                  marche={
+                    (!simulateur.lancement || simulateur.probleme) && !simulateur.arretPossible
+                      ? 'avant'
+                      : simulateur.arretPossible
+                        ? 'encours'
+                        : 'fini'
+                  }
                   cible={cible}
                   vue={vueAnalyseur}
                   onVue={setVueAnalyseur}
@@ -964,9 +971,11 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
                   barre={{
                     fichiers: projet?.fichiers ?? [],
                     curseur: ligneCurseur,
-                    surPrincipal: nomActif === FICHIER_PRINCIPAL && !apercu,
+                    surPrincipal: nomActif === FICHIER_PRINCIPAL,
+                    apercu: Boolean(apercu),
                     marquee,
-                    possible: Boolean(projet) && !actions.absent && actions.essayer,
+                    possible: Boolean(projet) && actions.essayer,
+                    absent: Boolean(actions.absent),
                     onObserver: (ligne) =>
                       (simule ? essayerDansSimulateur : essayerSurCarte)(projet, ligne),
                   }}

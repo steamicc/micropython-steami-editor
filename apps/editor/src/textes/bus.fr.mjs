@@ -45,6 +45,9 @@ export const TEXTES_BUS = {
   vueLibre: 'Réglage libre',
   liste: 'Échanges I2C',
   vide: 'Lancer le programme avec Essayer : ses échanges s’affichent ici.',
+  videEnCours: 'Aucun échange I²C pour l’instant.',
+  videFini: 'Aucun échange I²C pendant ce programme.',
+  videLigne: (ligne) => `Aucun échange I²C pendant la ligne ${ligne}.`,
   simule:
     'Échanges du programme avec un capteur simulé. Schéma dessiné à partir des octets, ce n’est pas une mesure.',
   choisir: 'Choisir un échange pour voir ses octets.',
@@ -97,6 +100,10 @@ export const TEXTES_BUS = {
   ligneVisee: (ligne) => `Ligne ${ligne} :`,
   ligneObservee: 'Ligne observée',
   pendantLigne: (ligne) => `pendant la ligne ${ligne}`,
+  aPartirDeLigne: (ligne) => `à partir de la ligne ${ligne}`,
+  // With the words of the button that opens an example (textes/fr.mjs, exempleOuvrir).
+  exempleAObserver:
+    'Choisir « Ouvrir dans un nouveau projet » pour observer une ligne de l’exemple.',
   seulementMain: 'Seules les lignes de main.py s’observent.',
   aucuneInstruction: 'Aucune instruction à observer à partir de cette ligne.',
   observerAide:
@@ -115,8 +122,7 @@ export const TEXTES_BUS = {
   incomplete: 'La liste peut être incomplète : la mémoire de capture était pleine.',
   // What to say of each probleme of observation.mjs.
   problemes: {
-    vide: (ligne) =>
-      `Aucun échange sur le bus I²C interne pendant la ligne ${ligne}. ${QWIIC}`,
+    vide: (ligne) => `Aucun échange sur le bus I²C interne pendant la ligne ${ligne}. ${QWIIC}`,
     'vide-debut': (ligne, ms) =>
       `Aucun échange sur le bus I²C interne au début de la ligne ${ligne} : la capture s’arrête après ${ms} ms. ${QWIIC}`,
     jamais: (ligne) => `Le programme n’est pas passé par la ligne ${ligne}.`,

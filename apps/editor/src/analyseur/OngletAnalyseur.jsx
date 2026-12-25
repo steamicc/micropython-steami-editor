@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { OutilsOnglet } from '../disposition/PanneauBas.jsx';
 import { TEXTES_BUS as T } from '../textes/bus.fr.mjs';
 import { Echanges } from './Echanges.jsx';
-import { BarreObservation, direObservation } from './Observation.jsx';
+import { BarreObservation, direObservation, direSimulation } from './Observation.jsx';
 
 const AUCUN = Object.freeze([]);
 
@@ -14,12 +14,15 @@ const VUES = [
 
 // The Analyseur logique tab, two views: the I2C exchanges of the program, and the free settings
 // (libre: the analyser of the pins). vue ('echanges' or 'libre') is kept by the caller, which
-// outlives the tab. echanges: { liste, oublies } of the simulator; observation: that of the
-// board (observation.mjs), or null; barre: the properties of BarreObservation.
-export function OngletAnalyseur({ cible, vue, onVue, echanges, observation, barre, libre }) {
+// outlives the tab. echanges: { liste, oublies, observe?, sansFin? } of the simulator; marche:
+// its program, 'avant', 'encours' or 'fini'; observation: that of the board (observation.mjs),
+// or null; barre: the properties of BarreObservation.
+export function OngletAnalyseur(proprietes) {
+  const { cible, vue, onVue, echanges, marche, observation, barre, libre } = proprietes;
   const outils = useContext(OutilsOnglet);
   const simule = cible === 'simulateur';
   const carte = !simule && direObservation(observation);
+  const simulation = simule && direSimulation(echanges, marche);
   const choix = (
     <div className="choix-vue" role="group" aria-label={T.vues}>
       {VUES.map(([nom, texte]) => (
@@ -37,14 +40,24 @@ export function OngletAnalyseur({ cible, vue, onVue, echanges, observation, barr
         <div className="observation-vue">
           <BarreObservation {...barre} />
           {simule ? (
-            <Echanges {...echanges} origine="simule" etat={T.simule} vide={T.vide} />
-          ) : (
-            // No key: the status region must stay for its new text to be announced. Another
-            // observation starts with an empty list, which forgets the chosen exchange.
+            // One key for each target: a choice made on one selects nothing on the other.
             <Echanges
+              key="simulateur"
+              liste={echanges.liste}
+              oublies={echanges.oublies}
+              etat={T.simule}
+              messages={simulation.messages}
+              vide={simulation.vide}
+              sansFin={echanges.sansFin}
+            />
+          ) : (
+            // Not the number of the observation in the key: the status region must stay for its
+            // new text to be announced.
+            <Echanges
+              key="carte"
+              sansFin={observation?.sansFin}
               liste={observation?.echanges ?? AUCUN}
               oublies={0}
-              origine="mesure"
               etat={carte.etat}
               messages={carte.messages}
               // Replaced together with its exchanges, at each passage.

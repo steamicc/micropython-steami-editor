@@ -1,5 +1,5 @@
 import { Component, memo, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { decrire, hexa, regrouper } from '../bus/phrases.mjs';
+import { decrire, hexa, memeGeste, regrouper } from '../bus/phrases.mjs';
 import { TEXTES_BUS as T } from '../textes/bus.fr.mjs';
 import { SignalI2c } from './SignalI2c.jsx';
 
@@ -18,7 +18,8 @@ function adressesEnHexa(adresses) {
 }
 
 // Memoized: most lines stay the same from one batch to the next.
-const Ligne = memo(function Ligne({ id, echange, fois, numero, dernier, choisie, onChoisir }) {
+const Ligne = memo(function Ligne(proprietes) {
+  const { id, echange, fois, numero, dernier, choisie, sansFin, onChoisir } = proprietes;
   const { acteurs, resume, etat } = decrire(echange);
   // In the simulator, the exchanges of the observed line stand out. On the board, all are.
   const { origine, pendant } = echange;
@@ -37,7 +38,9 @@ const Ligne = memo(function Ligne({ id, echange, fois, numero, dernier, choisie,
       {observee && (
         <span className="echanges-pendant">
           <span aria-hidden="true">◆</span>
-          <span className="sr-seul">{T.pendantLigne(pendant.ligne)}</span>
+          <span className="sr-seul">
+            {(sansFin ? T.aPartirDeLigne : T.pendantLigne)(pendant.ligne)}
+          </span>
         </span>
       )}
       <span className="echanges-acteurs">{acteurs}</span>
@@ -110,10 +113,12 @@ const Detail = memo(function Detail({ echange, numero, capture }) {
 });
 
 // The I2C exchanges of a program, and the one chosen. liste: the last ones (bus/phrases.mjs
-// gives their shape); oublies: how many came before them; origine: 'simule' or 'mesure'; etat:
+// gives their shape); oublies: how many came before them; etat:
 // the line that says what they are; messages: what went wrong with them; vide: what to say
-// without any; capture: that of the board, from which the exchanges of liste were decoded.
-export function Echanges({ liste, oublies, origine, etat, messages = [], vide, capture }) {
+// without any; capture: that of the board, from which the exchanges of liste were decoded;
+// sansFin: the end of the observed line was not seen.
+export function Echanges(proprietes) {
+  const { liste, oublies, etat, messages = [], vide, capture, sansFin } = proprietes;
   // The numbers count the exchanges from the first one, kept or not: that of a line, and
   // that of the last exchange that it gathers.
   const lignes = useMemo(() => {
@@ -130,6 +135,15 @@ export function Echanges({ liste, oublies, origine, etat, messages = [], vide, c
   // no line chosen in the list, until the next run.
   const [choix, setChoix] = useState(null);
   if (choix && liste.length === 0) setChoix(null);
+  // Another capture of the board: the choice stays if its number still does the same thing.
+  const [captureVue, setCaptureVue] = useState(capture);
+  if (capture !== captureVue) {
+    setCaptureVue(capture);
+    const ligne =
+      choix && lignes.find((l) => l.numero <= choix.numero && choix.numero <= l.dernier);
+    const garde = ligne && memeGeste(ligne.echange, choix.echange);
+    if (choix) setChoix(garde ? { numero: choix.numero, echange: ligne.echange } : null);
+  }
   const choisie =
     choix && choix.numero > oublies
       ? lignes.findLastIndex((ligne) => ligne.numero <= choix.numero)
@@ -167,19 +181,15 @@ export function Echanges({ liste, oublies, origine, etat, messages = [], vide, c
 
   return (
     <div className="echanges">
-      {origine === 'simule' ? (
-        <p className="echanges-etat">{etat}</p>
-      ) : (
-        // Always there: a live region added with its text is not announced.
-        <div role="status">
-          {etat && <p className="echanges-etat">{etat}</p>}
-          {messages.map((message) => (
-            <p key={message} className="echanges-probleme">
-              {message}
-            </p>
-          ))}
-        </div>
-      )}
+      {/* Always there: a live region added with its text is not announced. */}
+      <div role="status">
+        {etat && <p className="echanges-etat">{etat}</p>}
+        {messages.map((message) => (
+          <p key={message} className="echanges-probleme">
+            {message}
+          </p>
+        ))}
+      </div>
       {liste.length === 0 ? (
         vide && <p className="echanges-vide">{vide}</p>
       ) : (
@@ -204,6 +214,7 @@ export function Echanges({ liste, oublies, origine, etat, messages = [], vide, c
                   numero={ligne.numero}
                   dernier={ligne.dernier}
                   choisie={i === choisie}
+                  sansFin={sansFin}
                   onChoisir={setChoix}
                 />
               ))}

@@ -320,6 +320,98 @@ test('the same gesture in the simulator marks the exchanges of the line', async 
   for (const unite of ['µs', 'ms', 'Hz']) await expect(liste(page)).not.toContainText(unite);
 });
 
+test('Enter on the button: it keeps the focus while the program runs', async ({ page }) => {
+  await ouvrir(page, { observation: MESURE });
+  await curseur(page, 6);
+  await observer(page).focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByText(T.mesure(6, 2, 9))).toBeVisible();
+  await expect(observer(page)).toBeFocused();
+});
+
+test('another passage with other exchanges: nothing is chosen', async ({ page }) => {
+  await ouvrir(page, { observation: capture(1) });
+  await observerLigne(page);
+  await lignes(page).first().click();
+  await expect(page.locator('.signal-cases')).toBeVisible();
+  const passage = capture(2, { suites: absente.suites, f: absente.frequence })
+    .map((m) => `\x1e${JSON.stringify(m)}`)
+    .join('\r\n');
+  await page.evaluate((texte) => window.__carte.imprimer(texte), passage);
+  await expect(page.getByText(T.mesure(6, 2, 2))).toBeVisible();
+  await expect(liste(page).locator('[aria-selected="true"]')).toHaveCount(0);
+  await expect(page.getByText(T.choisir)).toBeVisible();
+});
+
+test('a choice made in the simulator selects nothing on the board', async ({ page }) => {
+  await ouvrir(page, { observation: MESURE });
+  await observerLigne(page);
+  await expect(page.getByText(T.mesure(6, 2, 9))).toBeVisible();
+  await bouton(page, TEXTES.arreter).click();
+  await bouton(page, TEXTES.cibles.simulateur.nom).click();
+  await bouton(page, TEXTES.essayer).click();
+  await onglet(page, TEXTES.ongletAnalyseur).click();
+  await expect(lignes(page).nth(3)).toBeVisible({ timeout: 30_000 });
+  await lignes(page).first().click();
+  await bouton(page, TEXTES.cibles.carte.nom).click();
+  await expect(page.getByText(T.mesure(6, 2, 9))).toBeVisible();
+  await expect(liste(page).locator('[aria-selected="true"]')).toHaveCount(0);
+  await expect(page.getByText(T.choisir)).toBeVisible();
+});
+
+test('the empty view of the simulator says where the program is', async ({ page }) => {
+  await ouvrir(page, { cible: 'simulateur', programme: 'from time import sleep\nsleep(60)\n' });
+  await expect(page.getByText(T.vide, { exact: true })).toBeVisible();
+  await bouton(page, TEXTES.essayer).click();
+  await onglet(page, TEXTES.ongletAnalyseur).click();
+  await expect(page.getByText(T.videEnCours, { exact: true })).toBeVisible();
+  await bouton(page, TEXTES.arreter).click();
+  await expect(page.getByText(T.videFini, { exact: true })).toBeVisible();
+});
+
+test('in the simulator: exchanges, but none of the observed line', async ({ page }) => {
+  const programme = 'from steami import Temperature\nt = Temperature()\nt.read()\nx = 1\n';
+  await ouvrir(page, { cible: 'simulateur', programme });
+  await curseur(page, 4);
+  await observer(page, 4).click();
+  await expect(vue(page).getByText(T.videLigne(4), { exact: true })).toBeVisible({
+    timeout: 30_000,
+  });
+});
+
+test('in the simulator: a line that cannot be marked says so', async ({ page }) => {
+  await ouvrir(page, { cible: 'simulateur', programme: 'x = 1\nif x\n    pass\n' });
+  await curseur(page, 1);
+  await observer(page, 1).click();
+  await onglet(page, TEXTES.ongletAnalyseur).click();
+  await expect(vue(page).getByText(T.problemes.refus(1), { exact: true })).toBeVisible();
+});
+
+test('in the simulator: a line left by return says that its end was not seen', async ({ page }) => {
+  const programme = `from steami import Temperature
+t = Temperature()
+def lire():
+    return t.read()
+lire()
+`;
+  await ouvrir(page, { cible: 'simulateur', programme });
+  await curseur(page, 4);
+  await observer(page, 4).click();
+  await expect(vue(page).getByText(T.finNonVue, { exact: true })).toBeVisible({ timeout: 30_000 });
+  await expect(liste(page).locator('[data-observee]').first()).toContainText(T.aPartirDeLigne(4));
+});
+
+test('an example shown: it has to be opened before one of its lines is observed', async ({
+  page,
+}) => {
+  await ouvrir(page);
+  await onglet(page, TEXTES.ongletExemples).click();
+  await page.getByRole('searchbox', { name: TEXTES.exemplesChercher }).fill('distance');
+  await page.locator('button.exemple').first().click();
+  await expect(vue(page).getByText(T.exempleAObserver)).toBeVisible();
+  await expect(bouton(page, T.observerUneLigne)).toBeDisabled();
+});
+
 test('neither the downloaded file nor the sharing link has the marks', async ({ page }) => {
   await ouvrir(page, { observation: MESURE });
   await observerLigne(page);
