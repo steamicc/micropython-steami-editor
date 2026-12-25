@@ -162,7 +162,8 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
   const [ligneCurseur, setLigneCurseur] = useState(1);
   const [observee, setObservee] = useState(null);
   // The last step by step asked for: { projet, source (main.py then), change (it has changed
-  // since) }.
+  // since), arret (its last stop, null once « Continuer » is given), faits (the exchanges there
+  // were then), ailleurs (the line that ran then has none of those made since the stop before) }.
   const [lancePas, setLancePas] = useState(null);
   // And the Exemples tab: its search, its open groups, the example shown.
   const exemples = useExemples(visibles.gauche && prefs.ongletGauche === 'exemples', demande);
@@ -590,6 +591,12 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
   if (pasIci && !lancePas.change && principal !== lancePas.source) {
     setLancePas({ ...lancePas, change: true });
   }
+  const arret = simulateur.pas?.arrete ? simulateur.pas : null;
+  if (lancePas && arret && arret !== lancePas.arret) {
+    const faits = simulateur.echanges.oublies + simulateur.echanges.liste.length;
+    const ailleurs = !arret.echanges.length && faits > (lancePas.faits ?? 0);
+    setLancePas({ ...lancePas, arret, faits, ailleurs });
+  }
 
   // ligne: the one to observe, which gets the mark; without it, the mark goes.
   const marquer = (aLancer, ligne) => setObservee(ligne && { projet: aLancer.id, ligne });
@@ -610,6 +617,7 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
     if (ligne === null && !pas) miseEnPage.lancer('simulateur');
     liaison.oublierMessages();
     if (!pas) {
+      setLancePas(null);
       simulateur.executer(aLancer, { observer: ligne });
       return;
     }
@@ -620,6 +628,14 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
   // A refusal is about the program as it was: it goes away with a change.
   const { pas } = simulateur;
   const pasVu = pas?.refus && !(pasIci && !lancePas.change) ? null : pas;
+  // The program is over by itself: the variables of its last stop stay, until a change.
+  const fini = simulateur.fin === 'normale' || simulateur.fin === 'erreur';
+  const reste = simule && !pas && fini && pasIci && !lancePas.change ? lancePas.arret : null;
+  // How far it went is not known after « Continuer ».
+  function continuer() {
+    setLancePas((l) => l && { ...l, arret: null });
+    simulateur.continuer();
+  }
   const prochaine =
     simule &&
     pas &&
@@ -1014,9 +1030,11 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
                   }}
                   pas={{
                     pas: pasVu,
-                    programme: lancePas,
+                    programme: lancePas && { ...lancePas, change: lancePas.change || !pasIci },
+                    ailleurs: lancePas?.ailleurs,
+                    reste,
                     onEtape: simulateur.etape,
-                    onContinuer: simulateur.continuer,
+                    onContinuer: continuer,
                     onPause: simulateur.mettreEnPause,
                     onArreter: simulateur.arreter,
                   }}

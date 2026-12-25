@@ -310,3 +310,216 @@ for (const [largeur, hauteur] of [
     }
   });
 }
+
+// The row lies inside all the boxes that cut it, without any scrolling by the test.
+const enVue = (cible) => expect(cible).toBeInViewport({ ratio: 0.95 });
+
+for (const [largeur, hauteur] of [
+  [1366, 768],
+  [390, 844],
+]) {
+  test(`at ${largeur} px: the variable that has just changed is in view`, async ({ page }) => {
+    const debut = 'a = 1\nb = 2\nc = 3\nd = 4\ne = 5\nf = 6\ng = 7\nh = 8\nscore = 0\n';
+    await lancer(page, {
+      programme: `${debut}while True:\n    score += 5\n    a = 2\n`,
+      largeur,
+      hauteur,
+    });
+    await avancer(page, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12);
+    await expect(variable(page, 'score')).toContainText(T.changee);
+    await enVue(variable(page, 'score'));
+    await enVue(etape(page));
+    // Back to the first one.
+    await avancer(page, 10, 11);
+    await avancer(page, 12);
+    await enVue(variable(page, 'score'));
+  });
+}
+
+test('another project on screen: said, and nothing is highlighted', async ({ page }) => {
+  await lancer(page);
+  await avancer(page, 2);
+  await bouton(page, TEXTES.nouveau).click();
+  await expect(panneau(page)).toContainText(T.programmeChange);
+  await expect(surlignee(page)).toHaveCount(0);
+});
+
+test('after the last line, the variables from before it stay', async ({ page }) => {
+  await lancer(page, { programme: 'a = 2\nb = 3\nc = a * b\n' });
+  await avancer(page, 2, 3);
+  await etape(page).click();
+  await expect(commandes(page)).toHaveCount(0, { timeout: 30_000 });
+  const reste = page.locator('.pas-reste');
+  await expect(reste).toContainText(T.variablesAvant(3));
+  await expect(reste.getByRole('rowheader')).toHaveText(['a', 'b']);
+  // Until the next run.
+  await bouton(page, TEXTES.essayer).click();
+  await onglet(page, TEXTES.ongletAnalyseur).click();
+  await expect(reste).toHaveCount(0);
+});
+
+test('after an error, the variables that explain it stay, until a change', async ({ page }) => {
+  await lancer(page, { programme: 'a = 0\nb = 1 / a\n' });
+  await avancer(page, 2);
+  await etape(page).click();
+  await expect(commandes(page)).toHaveCount(0, { timeout: 30_000 });
+  await onglet(page, TEXTES.ongletAnalyseur).click();
+  const reste = page.locator('.pas-reste');
+  await expect(reste).toContainText(T.variablesAvant(2));
+  await expect(reste.getByRole('rowheader')).toHaveText(['a']);
+  await page.locator('.cm-content .cm-line').first().click();
+  await page.keyboard.type(' ');
+  await expect(reste).toHaveCount(0);
+});
+
+test('nothing stays after « Arrêter », nor after the end of « Continuer »', async ({ page }) => {
+  await lancer(page, { programme: 'a = 1\nb = 2\n' });
+  await avancer(page, 2);
+  await commande(page, TEXTES.arreter).click();
+  await expect(page.locator('.pas-reste')).toHaveCount(0);
+  await bouton(page, T.pasAPas).click();
+  await arretAvant(page, 1);
+  await avancer(page, 2);
+  await commande(page, T.continuer).click();
+  await expect(commandes(page)).toHaveCount(0, { timeout: 30_000 });
+  await expect(page.locator('.pas-reste')).toHaveCount(0);
+});
+
+test('inside a function, the view says which variables it does not show', async ({ page }) => {
+  const programme = `def aire(cote):
+    carre = cote * cote
+    return carre
+r = aire(4)
+`;
+  await ouvrir(page, { programme });
+  await bouton(page, T.pasAPas).click();
+  // The def has no stop of its own.
+  await arretAvant(page, 4);
+  await expect(panneau(page)).not.toContainText(T.dansFonction);
+  await avancer(page, 2);
+  await expect(panneau(page)).toContainText(T.dansFonction);
+  await expect(panneau(page)).not.toContainText(T.aucuneVariable);
+});
+
+test('exchanges made in a function are not said to be missing', async ({ page }) => {
+  const programme = `from steami import Temperature
+t = Temperature()
+def lire():
+    return t.read()
+v = lire()
+a = 1
+`;
+  await lancer(page, { programme });
+  await avancer(page, 2, 5, 4, 6);
+  await expect(panneau(page)).toContainText(T.echangesAilleurs);
+  await expect(panneau(page)).not.toContainText(T.aucunEchangeLigne(5));
+});
+
+test('on a laptop screen, the exchanges of the line are counted and read from the first', async ({
+  page,
+}) => {
+  await lancer(page, { hauteur: 768 });
+  await avancer(page, 2, 3, 4, 5, 6);
+  await expect(panneau(page).getByText(/^\d+ échanges$/)).toBeVisible();
+  const lignes = liste(page).getByRole('option');
+  await enVue(lignes.nth(0));
+  await enVue(lignes.nth(1));
+  await enVue(lignes.nth(2));
+});
+
+test('long names leave room to the values', async ({ page }) => {
+  const programme = `temperature_maximale_de_la_journee = 21.5
+une_liste_des_mesures_de_la_matinee_entiere_du_lundi = [1, 2, 3, 4]
+x = 0
+`;
+  await lancer(page, { programme });
+  await avancer(page, 2, 3);
+  const valeur = variable(page, 'temperature_maximale_de_la_journee').getByRole('cell');
+  const boite = await valeur.locator('code').boundingBox();
+  expect(boite.height).toBeLessThan(24);
+});
+
+test('the orders look like the other buttons of the page', async ({ page }) => {
+  await lancer(page);
+  for (const b of [
+    bouton(page, T.pasAPas),
+    commande(page, T.continuer),
+    commande(page, TEXTES.arreter),
+  ]) {
+    await expect(b).toHaveClass(/bouton-bordure/);
+  }
+});
+
+test('« Mettre en pause » during a sleep says that it was heard', async ({ page }) => {
+  const programme = 'from time import sleep\nwhile True:\n    sleep(4)\n';
+  await lancer(page, { programme });
+  await commande(page, T.continuer).click();
+  await expect(annonce(page)).toHaveText(T.programmeAvance);
+  await commande(page, T.mettreEnPause).click();
+  await expect(annonce(page)).toHaveText(T.pauseDemandee);
+  await expect(commande(page, T.mettreEnPause)).toHaveAttribute('aria-disabled', 'true');
+  await expect(annonce(page)).toHaveText(/Prochaine ligne/, { timeout: 15_000 });
+  await expect(commande(page, T.continuer)).not.toHaveAttribute('aria-disabled', 'true');
+});
+
+test('« Continuer » clicked just after a step is not lost', async ({ page }) => {
+  const programme = 'from time import sleep\nwhile True:\n    sleep(0.25)\n';
+  await lancer(page, { programme });
+  await avancer(page, 2, 3);
+  await etape(page).click();
+  await commande(page, T.continuer).click();
+  await expect(commande(page, T.mettreEnPause)).toBeVisible();
+  await page.waitForTimeout(1000);
+  await expect(commande(page, T.mettreEnPause)).toBeVisible();
+});
+
+test('the variables are not read out at each step', async ({ page }) => {
+  await lancer(page, { programme: 'a = 1\nb = 2\n' });
+  await avancer(page, 2);
+  const boite = page.locator('.pas-variables');
+  await expect(boite).toBeVisible();
+  expect(await boite.evaluate((e) => e.closest('[role="status"], [aria-live]'))).toBeNull();
+  await expect(boite.locator('[role="status"], [aria-live]')).toHaveCount(0);
+});
+
+test('a refusal goes away with a change of main.py', async ({ page }) => {
+  await ouvrir(page, { programme: 'if x\n' });
+  await bouton(page, T.pasAPas).click();
+  await expect(annonce(page)).toHaveText(T.pasRefus.marques);
+  await page.locator('.cm-content .cm-line').first().click();
+  await page.keyboard.press('End');
+  await page.keyboard.type(':');
+  await expect(page.locator('.pas-tete p')).toHaveText('');
+});
+
+test('« Réessayer » runs step by step again', async ({ page, browserName }) => {
+  // WebKit does not show page.route the requests of a page with a service worker.
+  test.skip(browserName === 'webkit');
+  let coupe = true;
+  await page.route('**/simulateur/micropython.wasm', (route) =>
+    coupe ? route.abort() : route.continue(),
+  );
+  await ouvrir(page, { programme: 'a = 1\n' });
+  await bouton(page, T.pasAPas).click();
+  const reessayer = bouton(page, TEXTES.reessayer);
+  await expect(reessayer).toBeVisible({ timeout: 30_000 });
+  coupe = false;
+  await reessayer.click();
+  await onglet(page, TEXTES.ongletAnalyseur).click();
+  await arretAvant(page, 1);
+});
+
+test('a « Continuer » kept for a stop that never comes is not given to the next run', async ({
+  page,
+}) => {
+  const programme = 'from time import sleep\nsleep(0.25)\n';
+  await lancer(page, { programme });
+  await avancer(page, 2);
+  await etape(page).click();
+  await commande(page, T.continuer).click();
+  await expect(commandes(page)).toHaveCount(0, { timeout: 30_000 });
+  await bouton(page, T.pasAPas).click();
+  await arretAvant(page, 1);
+  await page.waitForTimeout(1000);
+  await arretAvant(page, 1);
+});

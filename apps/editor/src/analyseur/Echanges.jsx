@@ -117,9 +117,10 @@ const Detail = memo(function Detail({ echange, numero, capture }) {
 // the line that says what they are; messages: what went wrong with them; vide: what to say
 // without any; capture: that of the board, from which the exchanges of liste were decoded;
 // sansFin: the end of the observed line was not seen; reperes: in the simulator, a line is
-// observed, and its exchanges stand out.
+// observed, and its exchanges stand out; debut: the list is shown from its start, not followed.
 export function Echanges(proprietes) {
   const { liste, oublies, etat, messages = [], vide, capture, sansFin, reperes } = proprietes;
+  const { debut = false } = proprietes;
   // The numbers count the exchanges from the first one, kept or not: that of a line, and
   // that of the last exchange that it gathers.
   const lignes = useMemo(() => {
@@ -168,9 +169,11 @@ export function Echanges(proprietes) {
       return;
     }
     const fin = lignes.length - 1;
+    // Where the arrows start without a choice.
+    const depart = debut ? 0 : fin;
     const vers = {
-      ArrowUp: suit ? fin : choisie - 1,
-      ArrowDown: suit ? fin : choisie + 1,
+      ArrowUp: suit ? depart : choisie - 1,
+      ArrowDown: suit ? depart : choisie + 1,
       Home: 0,
       End: fin,
     }[e.key];
@@ -195,7 +198,7 @@ export function Echanges(proprietes) {
         vide && <p className="echanges-vide">{vide}</p>
       ) : (
         <div className="echanges-corps">
-          <Suivi liste={listbox} suit={suit}>
+          <Suivi liste={listbox} suit={suit && !debut}>
             <ul
               ref={listbox}
               role="listbox"

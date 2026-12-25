@@ -123,6 +123,7 @@ export const TEXTES_BUS = {
   mettreEnPause: 'Mettre en pause',
   prochaineLigne: (ligne) => `Prochaine ligne : ${ligne}`,
   programmeAvance: 'Le programme avance jusqu’à la prochaine ligne…',
+  pauseDemandee: 'Pause à la fin de la ligne en cours…',
   programmeChange: 'Le programme a changé : l’affichage suit la version lancée.',
   pasRefus: {
     marques:
@@ -131,10 +132,16 @@ export const TEXTES_BUS = {
   },
   variables: 'Variables',
   aucuneVariable: 'Aucune variable pour l’instant.',
+  variablesAvant: (ligne) => `Variables avant la ligne ${ligne}, la dernière du pas à pas`,
+  dansFonction:
+    'Dans une fonction, les paramètres ne sont pas montrés, et les autres variables de la fonction seulement juste après la ligne qui les change.',
   changee: 'changée',
   autresVariables: (n) => `… et ${n} autre${n > 1 ? 's' : ''}.`,
   echangesLigne: (ligne) => `Échanges de la ligne ${ligne}`,
   aucunEchangeLigne: (ligne) => `La ligne ${ligne} n’a fait aucun échange I²C.`,
+  echangesAilleurs:
+    'Des échanges I²C ont eu lieu depuis l’arrêt précédent, à une autre ligne (dans une fonction, par exemple). Ils sont dans la liste à la fin du pas à pas.',
+  nombreEchanges: (n) => `${n} échange${n > 1 ? 's' : ''}`,
 
   // What the observed line put in its variables (analyseur/Valeurs.jsx).
   valeurApres: (ligne, passage) => `Après la ligne ${ligne} (${rang(passage)} passage) :`,

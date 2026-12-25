@@ -59,7 +59,7 @@ export function BarreObservation(proprietes) {
           <button
             ref={refPas}
             type="button"
-            className="bouton"
+            className="bouton bouton-bordure"
             aria-disabled={sansPas ? 'true' : undefined}
             aria-describedby={sansPas && raison ? id : undefined}
             onKeyDown={sansRepetition}

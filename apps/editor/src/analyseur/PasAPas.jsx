@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { TEXTES_BUS as T } from '../textes/bus.fr.mjs';
 import { TEXTES } from '../textes/fr.mjs';
 import { Echanges } from './Echanges.jsx';
+import { dansFonction } from './fonction.mjs';
 import { sansRepetition } from './touches.mjs';
 
 // A program that stops again sooner is not said to go on: nothing flickers, nothing is read out
@@ -23,7 +24,7 @@ function useAvance({ arrete, ligne }) {
 }
 
 // It stays focusable while it cannot answer.
-function Ordre({ inactif, className = 'bouton', onClick, children }) {
+function Ordre({ inactif, className = 'bouton bouton-bordure', onClick, children }) {
   return (
     <button
       type="button"
@@ -38,8 +39,9 @@ function Ordre({ inactif, className = 'bouton', onClick, children }) {
 }
 
 // retour: the button that starts a step by step, which takes the focus when the orders go away
-// with it.
-function Commandes({ pas, avance, onEtape, onContinuer, onPause, onArreter, retour }) {
+// with it. demandee: a pause has been asked, and the program has not stopped yet.
+function Commandes(proprietes) {
+  const { pas, avance, demandee, onEtape, onContinuer, onPause, onArreter, retour } = proprietes;
   const rangee = useRef(null);
   useLayoutEffect(() => {
     const e = rangee.current;
@@ -54,9 +56,9 @@ function Commandes({ pas, avance, onEtape, onContinuer, onPause, onArreter, reto
         {T.etapeSuivante}
       </Ordre>
       <Ordre
-        className="bouton pas-reprise"
+        className="bouton bouton-bordure pas-reprise"
         // Before the first stop, there is nothing to pause.
-        inactif={pas.ligne === null}
+        inactif={pas.ligne === null || demandee}
         onClick={avance ? onPause : onContinuer}
       >
         {avance && pas.ligne !== null ? T.mettreEnPause : T.continuer}
@@ -66,11 +68,28 @@ function Commandes({ pas, avance, onEtape, onContinuer, onPause, onArreter, reto
   );
 }
 
-function Variables({ variables, total }) {
+// The row that has just changed is brought into view. Only the boxes of the variables move:
+// the orders stay under the pointer.
+function montrerChangee(boite) {
+  const rang = boite.querySelector('tr[data-change]');
+  if (!rang) return;
+  for (const cadre of [boite, boite.closest('.pas-corps')]) {
+    if (!cadre) continue;
+    const { top, bottom } = rang.getBoundingClientRect();
+    const vu = cadre.getBoundingClientRect();
+    if (bottom > vu.bottom) cadre.scrollTop += bottom - vu.bottom;
+    else if (top < vu.top) cadre.scrollTop -= vu.top - top;
+  }
+}
+
+// titre: its caption; vide: what to say without any.
+function Variables({ variables, total, titre = T.variables, vide = T.aucuneVariable, note }) {
+  const boite = useRef(null);
+  useLayoutEffect(() => montrerChangee(boite.current), [variables]);
   return (
-    <div className="pas-variables">
+    <div className="pas-variables" ref={boite}>
       <table>
-        <caption>{T.variables}</caption>
+        <caption>{titre}</caption>
         <tbody>
           {variables.map(({ nom, texte, change }) => (
             <tr key={nom} data-change={change || undefined}>
@@ -86,60 +105,122 @@ function Variables({ variables, total }) {
           ))}
         </tbody>
       </table>
-      {variables.length === 0 && <p>{T.aucuneVariable}</p>}
+      {variables.length === 0 && vide && <p>{vide}</p>}
       {total > variables.length && <p>{T.autresVariables(total - variables.length)}</p>}
+      {note && <p>{note}</p>}
     </div>
   );
 }
 
-// The line that has just run, with its exchanges.
-function EchangesDeLaLigne({ ligne, echanges, avant }) {
+// The line that has just run, with its exchanges. ailleurs: it has none, but some were made
+// since the stop before.
+function EchangesDeLaLigne({ ligne, echanges, avant, ailleurs }) {
   return (
     <div className="pas-echanges">
-      <h3>{T.echangesLigne(ligne)}</h3>
+      <div className="pas-echanges-titre">
+        <h3>{T.echangesLigne(ligne)}</h3>
+        {echanges.length > 0 && <p>{T.nombreEchanges(echanges.length)}</p>}
+      </div>
       <Echanges
         // Those of another stop: nothing is chosen.
         key={avant}
         liste={echanges}
         oublies={avant}
-        vide={T.aucunEchangeLigne(ligne)}
+        vide={ailleurs ? T.echangesAilleurs : T.aucunEchangeLigne(ligne)}
+        // The request comes first: the list is read from there.
+        debut
       />
     </div>
   );
 }
 
+// The orders given while the program cannot take them: « Continuer » is kept for the next stop,
+// a pause is said to be asked. A step is not queued.
+function useOrdres(pas, { onContinuer, onPause }) {
+  // Read only when the program stops: nothing to draw again.
+  const voulu = useRef(false);
+  const [demandee, setDemandee] = useState(false);
+  const arrete = Boolean(pas?.arrete);
+  // That run is over, or another one has started: nothing is kept for it.
+  const perdu = !pas || pas.ligne === null;
+  if (demandee && (arrete || perdu)) setDemandee(false);
+  useEffect(() => {
+    const garde = voulu.current && arrete;
+    if (arrete || perdu) voulu.current = false;
+    if (garde) onContinuer();
+  }, [arrete, perdu, onContinuer]);
+  return {
+    demandee,
+    onContinuer() {
+      if (arrete) onContinuer();
+      else voulu.current = true;
+    },
+    onPause() {
+      voulu.current = false;
+      setDemandee(true);
+      onPause();
+    },
+  };
+}
+
 // pas: simulateur.pas, or null. programme: { source (main.py as launched), change (main.py is
-// not that any more) }. It is always there, empty without a step by step: a live region added
-// with its text is not announced.
-export function PasAPas({ pas, programme, ...ordres }) {
+// not that any more, or another project is on screen) }. ailleurs: see EchangesDeLaLigne.
+// reste: the last stop of a step by step whose program is over, or null. It is always there,
+// empty without a step by step: a live region added with its text is not announced.
+export function PasAPas({ pas, programme, ailleurs, reste, onContinuer, onPause, ...ordres }) {
   const enPas = pas && !pas.refus ? pas : null;
   const avance = useAvance(enPas ?? { arrete: true, ligne: null });
+  const { demandee, ...reprise } = useOrdres(enPas, {
+    onContinuer,
+    onPause,
+  });
   let dit = '';
   if (pas?.refus) dit = pas.refus === 'nom' ? T.pasRefus.nom() : T.pasRefus.marques;
-  else if (enPas) dit = avance ? T.programmeAvance : T.prochaineLigne(enPas.ligne);
+  else if (enPas && avance) dit = demandee ? T.pauseDemandee : T.programmeAvance;
+  else if (enPas) dit = T.prochaineLigne(enPas.ligne);
   const code = enPas && !avance && programme?.source.split('\n')[enPas.ligne - 1]?.trim();
+  const enFonction = Boolean(code) && dansFonction(programme.source, enPas.ligne);
   return (
-    <div className={pas ? (enPas ? 'pas' : 'pas pas-refuse') : 'pas-absent'}>
-      <div className="pas-tete">
-        <p role="status">{dit}</p>
-        {code && <code>{code}</code>}
-      </div>
-      {enPas && <Commandes pas={enPas} avance={avance} {...ordres} />}
-      <p className="pas-change" role="status">
-        {enPas && programme?.change ? T.programmeChange : ''}
-      </p>
-      {enPas && (
-        <div className="pas-corps">
-          <Variables variables={enPas.variables} total={enPas.total} />
-          {enPas.precedente !== null && (
-            <EchangesDeLaLigne
-              ligne={enPas.precedente}
-              echanges={enPas.echanges}
-              avant={enPas.avant}
+    <>
+      <div className={pas ? (enPas ? 'pas' : 'pas pas-refuse') : 'pas-absent'}>
+        <div className="pas-tete">
+          <p role="status">{dit}</p>
+          {code && <code>{code}</code>}
+        </div>
+        {enPas && (
+          <Commandes pas={enPas} avance={avance} demandee={demandee} {...reprise} {...ordres} />
+        )}
+        <p className="pas-change" role="status">
+          {enPas && programme?.change ? T.programmeChange : ''}
+        </p>
+        {enPas && (
+          <div className="pas-corps">
+            <Variables
+              variables={enPas.variables}
+              total={enPas.total}
+              vide={enFonction ? null : T.aucuneVariable}
+              note={enFonction ? T.dansFonction : null}
             />
-          )}
+            {enPas.precedente !== null && (
+              <EchangesDeLaLigne
+                ligne={enPas.precedente}
+                echanges={enPas.echanges}
+                avant={enPas.avant}
+                ailleurs={ailleurs}
+              />
+            )}
+          </div>
+        )}
+      </div>
+      {!pas && reste?.variables.length > 0 && (
+        <div className="pas-reste">
+          <Variables
+            variables={reste.variables}
+            total={reste.total}
+            titre={T.variablesAvant(reste.ligne)}
+          />
         </div>
       )}
-    </div>
+    </>
   );
 }

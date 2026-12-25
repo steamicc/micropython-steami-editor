@@ -4073,6 +4073,14 @@ h2.section-titre {
   font-weight: 400;
 }
 
+/* A long name takes several lines, and leaves room to the values. */
+.pas-variables th code {
+  display: block;
+  width: max-content;
+  max-width: 11rem;
+  overflow-wrap: anywhere;
+}
+
 .pas-variables td {
   padding: 1px 0;
   overflow-wrap: anywhere;
@@ -4100,8 +4108,48 @@ h2.section-titre {
   border-left: 1px solid var(--bordure);
 }
 
-.pas-echanges h3 {
+.pas-echanges-titre {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
   padding: 4px 12px;
+}
+
+.pas-echanges-titre p {
+  color: var(--gris);
+}
+
+/* The list is short there: all its height, until an exchange is chosen. */
+.pas-echanges .echanges-detail:has(> .echanges-aide) {
+  display: none;
+}
+
+/* The variables of a step by step that is over, above the list of its exchanges. */
+.pas-reste {
+  flex: 0 1 auto;
+  min-height: 3rem;
+  max-height: 45%;
+  display: flex;
+  overflow: hidden;
+  border-bottom: 1px solid var(--bordure);
+  font-size: 13px;
+}
+
+.pas-reste .pas-variables {
+  flex: 1;
+}
+
+.pas-reste p {
+  margin: 0;
+}
+
+/* Its caption is longer than a small table. */
+.pas-reste table {
+  width: 100%;
+}
+
+.pas-reste td {
+  width: 100%;
 }
 
 /* The mark of the next line of a step by step, in the code. */
