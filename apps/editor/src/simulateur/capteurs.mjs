@@ -22,6 +22,17 @@ const CRANS_AIMANT = Object.freeze([
   ...Array.from({ length: 51 }, (_, i) => 500 + 50 * i),
 ]);
 
+// The drivers of the library that a program may import without steami, and the classes of steami
+// that read the same sensor. Those of the simulated board, a V1c.
+export const CLASSES_DU_PILOTE = Object.freeze({
+  bme280: ['Temperature', 'Humidity', 'Pressure'],
+  bq27441: ['Battery'],
+  im34dt05: ['Microphone'],
+  ism330dl: ['Accelerometer'],
+  lis2mdl: ['Magnetometer'],
+  vl53l1x: ['Distance'],
+});
+
 // The notch of a value set otherwise: the nearest one.
 export const cranDe = (crans, valeur) =>
   crans.reduce((r, v, i) => (Math.abs(v - valeur) < Math.abs(crans[r] - valeur) ? i : r), 0);

@@ -16,6 +16,30 @@ test('a program uses the sensors whose class of steami it names', () => {
   assert.deepEqual(utilises('from steami import *\nt = Temperature()'), ['temperature']);
 });
 
+test('a program that takes the driver of a sensor uses it, without steami', () => {
+  const inclinaison = ['tangage', 'roulis', 'retourner', 'secousse', 'chute'];
+  const mouvement =
+    'from ism330dl import ISM330DL\nfrom machine import I2C\nISM330DL(I2C("I2CINT"))';
+  assert.deepEqual(utilises(mouvement), inclinaison);
+  assert.deepEqual(utilises('from vl53l1x import VL53L1X'), ['distance']);
+  assert.deepEqual(
+    utilises('from lis2mdl import LIS2MDL'),
+    utilises('from steami import Magnetometer'),
+  );
+  assert.deepEqual(utilises('import im34dt05'), utilises('from steami import Microphone'));
+  assert.deepEqual(utilises('from bq27441 import BQ27441'), ['batterie', 'enCharge']);
+  // Whatever part of the module it imports.
+  assert.deepEqual(utilises('from bme280.const import FILTER_16'), [
+    'temperature',
+    'humidite',
+    'pression',
+  ]);
+  // What it names stays what is written.
+  assert.deepEqual(lire('from vl53l1x import VL53L1X').noms.classes, []);
+  // Neither its name in a text, nor the driver of the screen.
+  assert.deepEqual(utilises('print("vl53l1x")\nimport gc9a01'), []);
+});
+
 test('neither a text, nor a comment, nor a name of the student is a sensor', () => {
   assert.deepEqual(utilises('# from steami import Temperature\nprint("Temperature")'), []);
   assert.deepEqual(utilises('class Temperature:\n    pass\nt = Temperature()'), []);

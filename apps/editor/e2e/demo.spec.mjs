@@ -141,6 +141,15 @@ test('Thermomètre: the cursor changes the screen', async ({ page }) => {
   await expect(texte(cadre)).toHaveCount(0);
 });
 
+test('a program with the drivers of the sensors: their settings too', async ({ page }) => {
+  const cadre = await ouvrir(page, 'pilotes');
+  await expect(texte(cadre)).toContainText('d 500 g 0', CHARGEMENT);
+  await cadre.getByRole('slider', { name: 'Distance' }).fill('100');
+  await expect(texte(cadre)).toContainText('d 100 g 0');
+  await cadre.getByRole('slider', { name: 'Inclinaison gauche / droite' }).fill('90');
+  await expect(texte(cadre)).toContainText(/d 100 g -?1/);
+});
+
 test('Dino Steam: Space starts it, lose, play again; the page of the wiki does not move', async ({
   page,
 }) => {
