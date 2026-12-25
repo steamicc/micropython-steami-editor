@@ -58,8 +58,9 @@ function contexteMuet() {
   return { contexte, frequences };
 }
 
-// air: the name of the one that the pages of a test share (nouvelAir()).
-export function ouvrirPage({ air = null } = {}) {
+// air: the name of the one that the pages of a test share (nouvelAir()). site: { catalogue,
+// lireSite(id) }, the extensions that it offers.
+export function ouvrirPage({ air = null, site = {} } = {}) {
   verifierDossier();
   const workers = [];
   const planifier = (fn) => setTimeout(fn, IMAGE_MS);
@@ -97,7 +98,7 @@ export function ouvrirPage({ air = null } = {}) {
       voisinage = creerVoisinage({
         ...simule,
         ouvrirCanal: () => air && new BroadcastChannel(air),
-        extensions: { modules },
+        extensions: { modules, ...site },
       });
       return voisinage;
     },

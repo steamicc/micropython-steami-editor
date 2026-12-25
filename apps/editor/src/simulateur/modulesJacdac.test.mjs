@@ -59,6 +59,18 @@ test('devices() without a module named: the 6 modules of kit A', () => {
   assert.deepEqual(modules('import jacdac\nbus = jacdac.get_bus()\n'), []);
 });
 
+test('devices() with a module of the catalogue: those named, not those of kit A', () => {
+  const lus = (...textes) => modulesDuProgramme(lireProjet(programme(...textes)), { autres });
+  const autres = ['Servo', 'Haptic'];
+  const liste = 'from jacdac import devices\nprint(devices())\n';
+  assert.deepEqual(lus('from jacdac import Servo, devices\ns = Servo()\ndevices()\n'), []);
+  assert.deepEqual(lus('from jacdac import Servo\ns = Servo()\n', liste), [], 'in another file');
+  assert.deepEqual(lus('from jacdac import Servo, Slider\nSlider()\n', liste), ['Slider1']);
+  assert.equal(lus(liste).length, 6);
+  assert.equal(lus('from jacdac import devices, Relay\ndevices()\n').length, 6, 'not there');
+  assert.equal(lus(`Servo = 3\n${liste}`).length, 6, 'its own name');
+});
+
 test('the names of the panel: a number only when there are two of a kind', () => {
   assert.deepEqual(nomsDesModules(['Slider1', 'Slider2', 'RgbRing1']), {
     Slider1: 'Slider 1',

@@ -60,6 +60,8 @@ export function BlocAppareils({
   if (!visible) return null;
 
   const noms = nomsDesAppareils(tous, V.numerote);
+  // Those of the site come for « Modules Jacdac » only (duSite.mjs).
+  const absents = place === 'jacdac' ? extensions.absents : [];
   let demande = extensions.depuis === place ? extensions.demande : null;
   if (demande?.etat === 'ailleurs') {
     // Removed since, or here all the same.
@@ -79,7 +81,7 @@ export function BlocAppareils({
     fn().catch(() => setEchec(true));
   };
   const retirer = (cle) => {
-    simulateur.retirerAppareil(cle);
+    simulateur.retirerAppareil(cle, programme?.projet);
     // Its button goes away with the focus.
     rendreFocus();
   };
@@ -140,6 +142,11 @@ export function BlocAppareils({
           {V.echec}
         </p>
       )}
+      {absents.map((nom) => (
+        <p key={nom} className="simu-voisins-note" role="alert">
+          {E.absent(nom)}
+        </p>
+      ))}
       {Children.count(children) + appareils.length === 0 ? (
         vide && !echec && !demande && !parAdresse && <p className="simu-voisins-note">{vide}</p>
       ) : (

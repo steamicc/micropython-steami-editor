@@ -142,6 +142,9 @@ npm run build -w apps/editor    # production build in apps/editor/dist
   `apps/editor/src/simulateur/extensions/harnais.js`. `EXTENSIONS_LOCALES=<folder or zip>` gives a
   local clone of that repository, or an archive that it built, for a trial; it is refused when `CI`
   is set. `.github/workflows/suivre-extensions.yml` follows the releases, as for the examples.
+  One that brings Jacdac modules (`branchements`) and names their Python classes in `utile.classes`
+  of `catalogue.json` is plugged alone for a program that takes one of them from `jacdac`; the
+  program waits for it 3 s at most (`extensions/duSite.mjs`).
   A pupil may also add an extension from the repository of its author (GitHub, GitLab, the forge of
   the French ministry, Codeberg) or from a file. All of them run in a closed room, without access to
   the page, to the projects nor to the network (`extensions/piece.js`), and the page checks all that

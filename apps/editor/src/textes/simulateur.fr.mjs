@@ -201,6 +201,9 @@ export const TEXTES_SIMULATEUR = {
     // uses neither.
     ailleursOuIci: (nom) =>
       `«\u00a0${nom}\u00a0» est un appareil radio et un module Jacdac\u00a0: il apparaît ici avec un programme qui utilise la radio, et dans l’onglet Capteurs, sous «\u00a0Modules Jacdac\u00a0», avec un programme qui importe jacdac.`,
+    // Of a Jacdac module of the site that the program names, plugged when it starts.
+    absent: (nom) =>
+      `Impossible de charger le module «\u00a0${nom}\u00a0»\u00a0: vérifier la connexion à Internet, puis relancer le programme.`,
     // In the row of a device.
     personnelle: 'Extension personnelle',
     demarrage: 'Démarrage…',

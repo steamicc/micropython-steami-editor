@@ -1269,3 +1269,192 @@ test('an engine ended because it goes on, or broken: the last state stays', (t) 
   b.externes.changer(cle, 0, 2, [9]);
   assert.equal(b.angle(), 9);
 });
+
+// The simulated board of a page that plugs the modules that a program names: what it is asked
+// (suivis), and the end of each wait (finir). names: those of these programs are waited for.
+function bancNommes({ attendus = ['Servo'], ...options } = {}) {
+  const suivis = [];
+  const finir = [];
+  const renonces = []; // the projects whose wait ran out
+  const b = banc({
+    air: () => ({
+      extensions: { classesJacdac: ['Servo'] },
+      suivreProgramme({ projet: id, noms }) {
+        suivis.push([id, noms.jacdac]);
+        if (!noms.jacdac.some((nom) => attendus.includes(nom))) {
+          return { pret: true, attendre: Promise.resolve() };
+        }
+        return {
+          ...{ pret: false, attendre: new Promise((resolve) => finir.push(resolve)) },
+          renoncer: () => renonces.push(id),
+        };
+      },
+    }),
+    ...options,
+  });
+  return Object.assign(b, { suivis, finir, renonces });
+}
+const SERVO = 'from jacdac import Servo\nServo().set_angle(90)\n';
+
+test('a program that names a module of an extension waits for it', async () => {
+  const b = bancNommes();
+  b.simulateur.executer(projet(SERVO));
+  assert.deepEqual(b.suivis, [['p1', ['Servo']]], 'asked for while the engine loads');
+  b.worker.envoyer('pret');
+  assert.deepEqual([b.simulateur.etat, b.simulateur.arretPossible], ['chargement', true]);
+  assert.equal(b.simulateur.dejaCharge, true, 'the board is there');
+  assert.deepEqual(b.worker.programmes, []);
+  b.finir[0]();
+  await new Promise(setImmediate);
+  assert.equal(b.simulateur.etat, 'execution');
+  assert.deepEqual(b.worker.programmes, [SERVO]);
+  assert.equal(b.suivis.length, 1);
+
+  // There before the engine: no wait after it.
+  b.simulateur.executer(projet(SERVO));
+  b.finir[1]();
+  await new Promise(setImmediate);
+  b.worker.envoyer('pret');
+  assert.deepEqual(b.worker.programmes, [SERVO]);
+});
+
+test('after 3 s without its module, counted from the engine, the program starts', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const b = bancNommes();
+  b.simulateur.executer(projet(SERVO));
+  t.mock.timers.tick(10_000);
+  b.worker.envoyer('pret');
+  t.mock.timers.tick(2900);
+  assert.equal(b.simulateur.etat, 'chargement');
+  assert.deepEqual(b.renonces, []);
+  t.mock.timers.tick(100);
+  assert.equal(b.simulateur.etat, 'execution');
+  assert.deepEqual(b.renonces, ['p1']);
+  // The module comes at last: nothing more.
+  b.finir[0]();
+  await Promise.resolve();
+  t.mock.timers.tick(200_000);
+  assert.deepEqual([b.simulateur.etat, b.worker.programmes], ['execution', [SERVO]]);
+});
+
+test('a program without such a module starts at once, in the call', () => {
+  const b = bancNommes();
+  b.simulateur.preparer();
+  b.worker.envoyer('pret');
+  for (const contenu of ['a', 'from jacdac import Slider\nSlider()\n']) {
+    b.simulateur.executer(projet(contenu));
+    assert.equal(b.simulateur.etat, 'execution');
+    assert.deepEqual(b.worker.programmes, [contenu]);
+    b.worker.envoyer('fin', { raison: 'normale' });
+    b.worker.envoyer('pret');
+  }
+  assert.deepEqual(b.suivis, [
+    ['p1', []],
+    ['p1', ['Slider']],
+  ]);
+});
+
+test('two runs during the wait: one program, the last one', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const b = bancNommes();
+  b.simulateur.preparer();
+  b.worker.envoyer('pret');
+  b.simulateur.executer(projet(SERVO));
+  t.mock.timers.tick(2000);
+  b.simulateur.executer(projet(`${SERVO}# 2\n`, 'p2'));
+  assert.deepEqual(
+    b.suivis.map(([id]) => id),
+    ['p1', 'p2'],
+  );
+  t.mock.timers.tick(2000);
+  b.finir[0]();
+  await new Promise(setImmediate);
+  assert.equal(b.simulateur.etat, 'chargement', 'the wait is that of the second one');
+  t.mock.timers.tick(1000);
+  assert.equal(b.simulateur.etat, 'execution');
+  b.finir[1]();
+  await new Promise(setImmediate);
+  t.mock.timers.tick(200_000);
+  assert.equal(b.workers.length, 1);
+  assert.deepEqual(b.worker.programmes, [`${SERVO}# 2\n`]);
+
+  // Then one that names none.
+  b.worker.envoyer('fin', { raison: 'normale' });
+  b.worker.envoyer('pret');
+  b.simulateur.executer(projet(SERVO));
+  b.simulateur.executer(projet('a'));
+  assert.deepEqual(b.worker.programmes, ['a']);
+  b.finir[2]();
+  await new Promise(setImmediate);
+  assert.deepEqual(b.worker.programmes, ['a']);
+});
+
+test('a stop during the wait cancels the run, and leaves the board ready', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const b = bancNommes();
+  b.simulateur.executer(projet(SERVO));
+  b.worker.envoyer('pret');
+  b.simulateur.repondre('Lina');
+  b.simulateur.arreter();
+  assert.deepEqual(
+    [b.simulateur.etat, b.simulateur.fin, b.simulateur.arretPossible, b.simulateur.saisie],
+    ['pret', 'arret', false, 'possible'],
+  );
+  b.finir[0]();
+  await new Promise(setImmediate);
+  t.mock.timers.tick(200_000);
+  assert.deepEqual([b.simulateur.etat, b.worker.programmes], ['pret', []]);
+  b.simulateur.executer(projet('a'));
+  assert.deepEqual(b.worker.programmes, ['a']);
+});
+
+test('Ctrl-D and the console after a run cancelled during its wait: that run, not the one before', () => {
+  const b = bancNommes({ attendus: ['Servo'] });
+  b.demarrer('a');
+  b.worker.envoyer('fin', { raison: 'normale' });
+  b.worker.envoyer('pret');
+  b.simulateur.executer(projet(SERVO, 'p2'));
+  b.simulateur.arreter();
+  assert.deepEqual([b.simulateur.lancement.projet, b.renonces], ['p2', []]);
+  b.simulateur.commander('1');
+  assert.equal(b.worker.recus.at(-1).fichiers[0].contenu, SERVO);
+  b.simulateur.arreter();
+  b.worker.envoyer('fin', { raison: 'arret' });
+  b.simulateur.redemarrer();
+  assert.deepEqual(b.suivis.at(-1), ['p2', ['Servo']]);
+});
+
+test('a worker that breaks during the wait is a failed loading', async () => {
+  const b = bancNommes();
+  b.simulateur.executer(projet(SERVO));
+  b.worker.envoyer('pret');
+  b.worker.casser('error', 'boum');
+  assert.deepEqual([b.simulateur.etat, b.simulateur.probleme.cause], ['absent', 'chargement']);
+  b.finir[0]();
+  await new Promise(setImmediate);
+  assert.equal(b.simulateur.etat, 'absent');
+});
+
+test('Servo with devices(): not the modules of kit A', () => {
+  const b = bancNommes({ attendus: [] });
+  b.demarrer('from jacdac import Servo, devices\ns = Servo()\nprint(devices())\n');
+  assert.deepEqual(b.worker.recus.at(-1).jacdac, []);
+  b.demarrer('from jacdac import devices\nprint(devices())\n');
+  assert.equal(b.worker.recus.at(-1).jacdac.length, 6);
+});
+
+test('a device removed: for the project shown, else for the last one that ran', () => {
+  const retires = [];
+  const b = banc({
+    air: () => ({ extensions: { retirer: (...args) => retires.push(args) } }),
+  });
+  b.simulateur.retirerAppareil(1);
+  b.demarrer();
+  b.simulateur.retirerAppareil(2);
+  b.simulateur.retirerAppareil(3, 'p2');
+  assert.deepEqual(retires, [
+    [1, undefined],
+    [2, 'p1'],
+    [3, 'p2'],
+  ]);
+});

@@ -184,10 +184,7 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
     isolation,
     ouverte: apresOuverture,
   });
-  const programmeLu = useCapteursUtilises(
-    (exempleVu ?? etatProjet.projet)?.fichiers,
-    apresOuverture,
-  );
+  const programmeLu = useCapteursUtilises(exempleVu ?? etatProjet.projet ?? {}, apresOuverture);
   const [autresCapteurs, setAutresCapteurs] = useState(false);
   const [ongletReglages, setOngletReglages] = useState(null);
   // A board being prepared (#preparer left during its bilan, confirmed): the

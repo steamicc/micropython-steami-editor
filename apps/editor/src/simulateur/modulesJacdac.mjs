@@ -1,15 +1,16 @@
 // The Jacdac modules plugged for a program, decided from its files when it starts: those of
 // the kinds that it names, two of a kind when it makes two objects of it or chooses twice;
 // the six of kit A for a program that only lists them with devices(); none for a program
-// that does not import jacdac.
+// that does not import jacdac. Those that extensions bring: extensions/duSite.mjs.
 import { TEXTES_SIMULATEUR as TEXTES } from '../textes/simulateur.fr.mjs';
 import { EMPLACEMENTS, GENRES } from './puces/jacdac.mjs';
 
 const PRODUITS = TEXTES.simulateurJacdac.produits;
 
-// lus: the files of the program (lireProjet() of lecture.mjs). Gives keys of EMPLACEMENTS, in
-// their order.
-export function modulesDuProgramme(lus) {
+// lus: the files of the program (lireProjet() of lecture.mjs). autres: the classes of the modules
+// that extensions of the site bring: a program that names one does not only list them. Gives keys
+// of EMPLACEMENTS, in their order.
+export function modulesDuProgramme(lus, { autres = [] } = {}) {
   if (!lus.some(({ modules }) => modules.some((m) => m.startsWith('jacdac')))) return [];
   const appels = lus.flatMap((lu) => lu.appels);
   const nombres = {};
@@ -20,7 +21,10 @@ export function modulesDuProgramme(lus) {
     );
     nombres[genre] = Math.min(2, Math.max(1, objets.length));
   }
-  if (Object.keys(nombres).length === 0 && appels.some(({ nom }) => nom === 'devices')) {
+  const nomme =
+    Object.keys(nombres).length > 0 ||
+    lus.some(({ jacdac }) => jacdac.some((nom) => autres.includes(nom)));
+  if (!nomme && appels.some(({ nom }) => nom === 'devices')) {
     for (const genre of Object.keys(GENRES)) nombres[genre] = 1;
   }
   return EMPLACEMENTS.filter(({ genre, numero }) => numero <= (nombres[genre] ?? 0)).map(

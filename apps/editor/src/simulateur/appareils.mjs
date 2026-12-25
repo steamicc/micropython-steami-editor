@@ -46,8 +46,9 @@ export function creerAppareils({
     // [{ cle, id, numero, nom, adresse, place, ouvert, appareil, ... }], in the order they were
     // added. numero: among those of its kind (id). adresse: of its radio, null as long as it has
     // none. place: placeDe() of extensions/catalogue.mjs, where lieuDe() says where it shows.
-    // ouvert: its settings show. appareil: see extensions/appareil.mjs. The same array as long as
-    // no device comes, goes or changes one of these.
+    // branchements, utile: as extensions/catalogue.mjs, those kept with its extension, then what its
+    // code says. ouvert: its settings show. appareil: see extensions/appareil.mjs. The same array as
+    // long as no device comes, goes or changes one of these.
     get liste() {
       return liste;
     },
@@ -75,7 +76,8 @@ export function creerAppareils({
         },
         surPret(dit) {
           // With the opening of its radio: a neighbour whose address is not here is a board.
-          modifier(cle, { adresse: appareil.adresse, place: placeDe(dit) });
+          const { branchements, utile } = dit;
+          modifier(cle, { adresse: appareil.adresse, place: placeDe(dit), branchements, utile });
           surPret(dit, cle);
         },
       });

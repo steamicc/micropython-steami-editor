@@ -61,11 +61,14 @@ test('what a program names, for the devices that it needs', () => {
     classes: ['Radio'],
     fonctions: ['Radio'],
     modules: ['steami'],
+    jacdac: [],
   });
   assert.deepEqual(lire('import aioble').noms, {
-    ...{ classes: [], fonctions: [], modules: ['aioble'] },
+    ...{ classes: [], fonctions: [], modules: ['aioble'], jacdac: [] },
   });
-  assert.deepEqual(lire('print(1)').noms, { classes: [], fonctions: ['print'], modules: [] });
+  assert.deepEqual(lire('print(1)').noms, {
+    ...{ classes: [], fonctions: ['print'], modules: [], jacdac: [] },
+  });
   // Called, whatever the object; not only named, nor in a text.
   assert.deepEqual(
     lire(
@@ -94,5 +97,34 @@ test('a program names the Jacdac modules, and writes the file of the USB drive',
     'from daplink_flash import DaplinkFlash\n',
   ]) {
     assert.deepEqual(lu(contenu), { jacdac: false, fichierUsb: true }, contenu);
+  }
+});
+
+test('the names that a program takes from jacdac', () => {
+  const noms = (...contenus) => lire(...contenus).noms.jacdac;
+  assert.deepEqual(noms('from jacdac import Servo\nServo().set_angle(90)\n'), ['Servo']);
+  assert.deepEqual(noms('from jacdac import (\n    Servo as S,\n    Slider,\n)\n'), [
+    'Servo',
+    'Slider',
+  ]);
+  assert.deepEqual(noms('import jacdac\ns = jacdac.Servo()\nprint(jacdac.devices())\n'), [
+    'Servo',
+    'devices',
+  ]);
+  assert.deepEqual(noms('import jacdac as j\nj.Servo.choose("a").set_angle(3)\n'), ['Servo']);
+  assert.deepEqual(noms('from jacdac_servo import Servo\n'), ['Servo']);
+  assert.deepEqual(noms('def f():\n    from jacdac import Servo\n', 'import jacdac\n'), ['Servo']);
+  assert.deepEqual(noms('def f():\n    from jacdac import *\n    Servo()\n'), ['Servo']);
+  // Any name that the program does not give itself may come from there.
+  assert.deepEqual(noms('from jacdac import *\na = 90\nservo = Servo()\nservo.set_angle(a)\n'), [
+    'Servo',
+  ]);
+  for (const contenu of [
+    '# from jacdac import Servo\nServo()\n',
+    'import jacdac\nprint("jacdac.Servo")\n',
+    'from robot import Servo\nimport jacdac\n',
+    'class Servo:\n    pass\nServo()\n',
+  ]) {
+    assert.deepEqual(noms(contenu), [], contenu);
   }
 });

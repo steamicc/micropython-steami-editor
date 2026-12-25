@@ -4,8 +4,8 @@
 //
 // An entry: { id, nom, utile: { classes, fonctions, modules }, branchements }. branchements: the
 // names of the connections that it asks for (branchements/). utile: the program needs it when
-// it names one of these classes of steami, calls one of these functions or methods, whatever
-// the object, or imports one of these modules.
+// it names one of these classes of steami, or of jacdac for an entry with that connection, calls
+// one of these functions or methods, whatever the object, or imports one of these modules.
 /* global __EXTENSIONS__ */
 export const CATALOGUE = Object.freeze(
   typeof __EXTENSIONS__ === 'undefined' ? [] : __EXTENSIONS__.catalogue,
@@ -24,13 +24,25 @@ export function lieuDe({ place, adresse }, { jacdac, radio }) {
   return radio && adresse ? 'voisins' : null;
 }
 
+// The classes of jacdac that an entry, or a device of the list, brings a module for.
+export const classesJacdac = (entree) =>
+  (placeDe(entree) === 'jacdac' && entree.utile?.classes) || [];
+
+// Those of them that a program names; whether there is one. nommees: noms.jacdac of the program.
+export const classesNommees = (entree, nommees = []) =>
+  classesJacdac(entree).filter((nom) => nommees.includes(nom));
+export const estNomme = (entree, nommees) => classesNommees(entree, nommees).length > 0;
+
 const commun = (a = [], b = []) => a.some((nom) => b.includes(nom));
 
 const GENRES = ['classes', 'fonctions', 'modules'];
 
-// noms: { classes, fonctions, modules } of the program (capteursUtilises.mjs), null when nobody read it.
-export const estUtile = ({ utile }, noms) =>
-  Boolean(noms) && GENRES.some((genre) => commun(utile?.[genre], noms[genre]));
+// noms: { classes, fonctions, modules, jacdac } of the program (capteursUtilises.mjs), null when
+// nobody read it.
+export const estUtile = (entree, noms) =>
+  Boolean(noms) &&
+  (GENRES.some((genre) => commun(entree.utile?.[genre], noms[genre])) ||
+    estNomme(entree, noms.jacdac));
 
 // The entries as the menu shows them: those that the program needs first, marked, in the
 // same order otherwise.
