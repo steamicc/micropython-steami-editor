@@ -51,7 +51,6 @@ test('what is not a message comes out unchanged', () => {
     '\x1e\n',
     '\x1e[1]\n',
     '\x1e{"n": 1}\n',
-    '\x1e{"type": 1\n',
     '\x1e{a}\r\nb',
     '\x1e\x1e',
   ]) {
@@ -63,11 +62,9 @@ test('what is not a message comes out unchanged', () => {
 });
 
 test('a message right after a lone separator is still read', () => {
-  for (const avant of ['\x1e', '\x1e{', '\x1e{"type']) {
-    const { texte, messages } = filtrer(`${avant}${MESSAGE}`);
-    assert.equal(texte, avant, JSON.stringify(avant));
-    assert.deepEqual(messages, [LU]);
-  }
+  const { texte, messages } = filtrer(`\x1e${MESSAGE}`);
+  assert.equal(texte, '\x1e');
+  assert.deepEqual(messages, [LU]);
 });
 
 test('a very long line without an end is not held back', () => {
@@ -81,15 +78,61 @@ test('a very long line without an end is not held back', () => {
   }
 });
 
-test('the end drops the start of a message and gives any other rest', () => {
+// What the whole text shows and reads, cut at every position in turn.
+function partoutCoupe(tout, montre, lus = []) {
+  for (let i = 0; i <= tout.length; i++) {
+    const { texte, messages } = filtrer(tout.slice(0, i), tout.slice(i));
+    assert.equal(texte, montre, `${JSON.stringify(tout)} cut at ${i}`);
+    assert.deepEqual(messages, lus, `${JSON.stringify(tout)} cut at ${i}`);
+  }
+  const lettres = filtrer(...tout);
+  assert.equal(lettres.texte, montre);
+  assert.deepEqual(lettres.messages, lus);
+}
+
+const TRACE = 'Traceback (most recent call last):\r\n  File "main.py"\r\n';
+// A message cut by Stop, more or less far.
+const MORCEAUX = ['\x1e{', '\x1e{"t', '\x1e{"type"', '\x1e{"type": "i2c", "d": [1,'];
+
+test('a cut message followed by a traceback on its line is not shown', () => {
+  for (const morceau of MORCEAUX) partoutCoupe(`a${morceau}${TRACE}`, `a${TRACE}`);
+});
+
+test('a cut message and its end of line are not shown', () => {
+  for (const morceau of MORCEAUX) {
+    partoutCoupe(`a\n${morceau}\r\n${TRACE}`, `a\n${TRACE}`);
+    partoutCoupe(`${morceau}\r\nMPY: soft reboot\r\n`, 'MPY: soft reboot\r\n');
+    partoutCoupe(`${morceau}\nfini\n`, 'fini\n');
+  }
+});
+
+test('a cut message followed by another one is not shown', () => {
+  for (const morceau of MORCEAUX) partoutCoupe(`a${morceau}${MESSAGE}b`, 'ab', [LU]);
+});
+
+test('a line that starts like a message and is not one is not shown', () => {
+  partoutCoupe('\x1e{"type": 1}\nb', 'b');
+});
+
+test('a very long piece of a message is given back', () => {
+  const long = `\x1e{"type": "${'x'.repeat(4096)}`;
+  for (const fin of ['\n', TRACE, MESSAGE]) {
+    const { texte } = filtrer(long, fin);
+    assert.equal(texte, fin === MESSAGE ? long : `${long}${fin}`);
+  }
+});
+
+test('the end drops a piece of a message and gives any other rest', () => {
   assert.equal(filtrer('a\x1e{"type": "i2c", "d').texte, 'a');
-  assert.equal(filtrer('\x1e{"type"').reste, '');
-  for (const reste of ['\x1e', '\x1e{', '\x1e{"ty', '\x1e{"n": 1']) {
+  for (const reste of ['\x1e{', '\x1e{"ty', '\x1e{"type"', '\x1e{"type"\r', '\x1e{\r']) {
+    assert.equal(filtrer(reste).reste, '', JSON.stringify(reste));
+  }
+  for (const reste of ['\x1e', '\x1e{"n": 1', '\x1e{a', '\x1e{"typo']) {
     assert.equal(filtrer(reste).reste, reste);
   }
   const filtre = creerFiltre(() => {});
-  filtre.ajouter('\x1e{');
-  assert.equal(filtre.finir(), '\x1e{');
+  filtre.ajouter('\x1e{a');
+  assert.equal(filtre.finir(), '\x1e{a');
   assert.equal(filtre.finir(), '');
   assert.equal(filtre.ajouter('b'), 'b');
 });

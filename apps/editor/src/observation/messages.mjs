@@ -1,10 +1,20 @@
 // The messages of the board in the output of the console: "\x1e", a JSON object that has a
-// type, then the end of the line. The filter takes them out of the text to show.
+// type, then the end of the line. The filter takes them out of the text to show, with the
+// pieces of those that were cut.
 const DEBUT = '\x1e';
-// Where the output stops at the end of a run, a message cut there is not shown.
+// How the board starts a message.
 const RECONNU = '\x1e{"type"';
+// What MicroPython prints right after what it interrupts, on the same line.
+const TRACE = 'Traceback (most recent call last):';
 // A longer line is not a message: it is not held back any more.
 const LONGUEUR_MAX = 4096;
+
+// Whether a line that is not a message is a piece of one, never shown: it starts like a
+// message, or is nothing but the start of that.
+function estMorceau(ligne) {
+  const debut = ligne.replace(/\r$/, '');
+  return debut.startsWith(RECONNU) || (debut.length > 1 && RECONNU.startsWith(debut));
+}
 
 function lireMessage(ligne) {
   try {
@@ -32,24 +42,30 @@ export function creerFiltre(surMessage) {
       }
       montre += reste.slice(0, debut);
       reste = reste.slice(debut);
-      const fin = reste.indexOf('\n');
-      // A message has no separator in it: one before the end of the line starts again.
+      // The line stops at its end, or at the next separator: a message has none in it.
+      const saut = reste.indexOf('\n');
       const autre = reste.indexOf(DEBUT, 1);
-      if (autre > 0 && (fin < 0 || autre < fin)) {
-        montre += reste.slice(0, autre);
-        reste = reste.slice(autre);
-        continue;
-      }
-      const longueur = (fin < 0 ? reste.length : fin) - 1;
-      const possible = (reste.length === 1 || reste[1] === '{') && longueur <= LONGUEUR_MAX;
-      if (possible && fin < 0) {
+      const fin = autre > 0 && (saut < 0 || autre < saut) ? autre : saut;
+      const ligne = fin < 0 ? reste : reste.slice(0, fin);
+      const trace = ligne.indexOf(TRACE);
+      const avant = trace < 0 ? ligne : ligne.slice(0, trace);
+      const morceau = estMorceau(avant);
+      // A piece of a message also stops at a traceback.
+      const bout = morceau ? avant : ligne;
+      const possible =
+        (morceau || bout.length === 1 || bout[1] === '{') && bout.length - 1 <= LONGUEUR_MAX;
+      if (possible && fin < 0 && bout === reste) {
         attente = reste;
         return montre;
       }
-      const message = possible ? lireMessage(reste.slice(1, fin)) : null;
+      const entiere = fin >= 0 && fin === saut && bout === ligne;
+      const message = possible && entiere ? lireMessage(bout.slice(1)) : null;
       if (message) {
         surMessage(message);
         reste = reste.slice(fin + 1);
+      } else if (possible && morceau) {
+        // Its end of line goes with it.
+        reste = reste.slice(bout === ligne && fin === saut ? fin + 1 : bout.length);
       } else {
         montre += DEBUT;
         reste = reste.slice(1);
@@ -58,7 +74,7 @@ export function creerFiltre(surMessage) {
   }
 
   function finir() {
-    const reste = attente.startsWith(RECONNU) ? '' : attente;
+    const reste = estMorceau(attente) ? '' : attente;
     attente = '';
     return reste;
   }

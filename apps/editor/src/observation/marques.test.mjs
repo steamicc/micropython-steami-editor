@@ -25,6 +25,12 @@ test('a statement that leaves the line has the entry mark only', () => {
   assert.equal(ligne('def f():\n    v = 1; return v', 2), '    _steami_pt(2); v = 1; return v');
 });
 
+test('a yield is a statement of its own', () => {
+  assert.equal(ligne('def g():\n    yield 1', 2), '    _steami_pt(2); yield 1; _steami_pt(-2)');
+  assert.deepEqual(ligneObservable('def g():\n    yield x\n\nv = 1', 2), { ligne: 2 });
+  assert.deepEqual(ligneObservable('def g():\n    yield from x', 2), { ligne: 2 });
+});
+
 test('a statement over several lines', () => {
   assert.equal(
     marquer('v = f(\n  1,\n)\nw = 2', [1]),

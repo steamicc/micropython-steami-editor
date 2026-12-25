@@ -68,22 +68,51 @@ test('every example compiles with all its lines marked', async () => {
   assert.ok(marques > 1000, `${marques} lines marked`);
 });
 
-test('a marked program prints the same', async () => {
-  // On the first line of both runs: the board does not give the function yet.
-  const fonction = `import builtins; builtins.${NOM_MARQUE} = lambda n: None\n`;
-  const executer = async (fichiers, principal) => {
+// main.py run as it is, then marked: what it prints, and how many marks ran.
+async function comparer(fichiers, nom) {
+  const { contenu } = fichiers.find((f) => f.nom === 'main.py');
+  const { marquee } = toutMarquer(contenu, nom);
+  assert.notEqual(marquee, contenu, nom);
+  // The board does not give the function yet. It counts its calls, printed after the program.
+  const executer = async (principal) => {
+    const source = `import builtins; _appels = []; builtins.${NOM_MARQUE} = _appels.append
+${principal}
+print(len(_appels))
+`;
     const { fin, texte } = await lancer(
-      fichiers.map((f) => (f.nom === 'main.py' ? { ...f, contenu: `${fonction}${principal}` } : f)),
+      fichiers.map((f) => (f.nom === 'main.py' ? { ...f, contenu: source } : f)),
     );
-    return { fin, texte };
+    assert.equal(fin, 'normale', `${nom}: ${texte}`);
+    const lignes = texte.trimEnd().split('\n');
+    const appels = Number(lignes.pop());
+    return { texte: lignes.join('\n'), appels };
   };
-  for (const id of COMPARES) {
-    const fichiers = await fichiersDe(id);
-    const { contenu } = fichiers.find((f) => f.nom === 'main.py');
-    const { marquee } = toutMarquer(contenu, id);
-    assert.notEqual(marquee, contenu, id);
-    const attendu = await executer(fichiers, contenu);
-    assert.equal(attendu.fin, 'normale', `${id}: ${attendu.texte}`);
-    assert.deepEqual(await executer(fichiers, marquee), attendu, id);
-  }
+  const attendu = await executer(contenu);
+  const obtenu = await executer(marquee);
+  assert.equal(obtenu.texte, attendu.texte, nom);
+  assert.equal(attendu.appels, 0, nom);
+  assert.ok(obtenu.appels > 0, `${nom}: no mark ran`);
+  return obtenu;
+}
+
+for (const id of COMPARES) {
+  test(`${id} prints the same when marked`, async () => {
+    await comparer(await fichiersDe(id), id);
+  });
+}
+
+test('a marked generator yields the same values', async () => {
+  const contenu = `def compter():
+    n = 0
+    while n < 3:
+        yield n
+        n += 1
+    yield from (7, 8)
+
+print(list(compter()))
+`;
+  const { texte, appels } = await comparer([{ nom: 'main.py', contenu }], 'generator');
+  assert.match(texte, /\[0, 1, 2, 7, 8\]$/);
+  // Two calls for each statement that runs, the yields included.
+  assert.equal(appels, 18);
 });

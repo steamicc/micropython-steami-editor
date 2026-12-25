@@ -17,6 +17,7 @@ const SIMPLES = new Set([
   'PassStatement',
   'BreakStatement',
   'ContinueStatement',
+  'YieldStatement',
 ]);
 // After one of these, nothing of the line runs any more.
 const SORTIES = new Set([
