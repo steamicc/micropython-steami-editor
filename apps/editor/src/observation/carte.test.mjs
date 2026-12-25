@@ -433,8 +433,8 @@ test('the end stops a capture started just before an interruption', async () => 
   assert.equal((await b.executer(lit)).console, '0 0\n');
 });
 
-test('the end alone, without an observer, does nothing', async () => {
+test('the end alone, without an observer, says that there is none', async () => {
   const b = await ouvrir();
   const r = await b.fin();
-  assert.deepEqual([r.console, r.erreur, r.messages], ['', null, []]);
+  assert.deepEqual([r.console, r.erreur, r.messages], ['', null, [{ type: 'absent' }]]);
 });

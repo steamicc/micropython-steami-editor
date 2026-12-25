@@ -68,5 +68,8 @@ export function creerReleve({ surCapture, surFin, surEtat }) {
     }
   }
 
-  return { recevoir };
+  // A message of the capture under way was lost: it will not be told.
+  const perdre = () => (courante = null);
+
+  return { recevoir, perdre };
 }

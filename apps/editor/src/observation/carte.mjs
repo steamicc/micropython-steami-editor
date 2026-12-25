@@ -199,8 +199,9 @@ finally:
 }
 
 // The code to run after the program: what waits is sent, and the buffer is given back.
+// An observer that is not there any more was taken away by a restart of the board.
 export const SCRIPT_FIN = `try:
     ${NOM_MARQUE}(0)
 except NameError:
-    pass
+    print('\\x1e{"type":"absent"}')
 `;
