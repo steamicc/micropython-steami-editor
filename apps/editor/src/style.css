@@ -514,8 +514,9 @@ body,
   gap: 2px;
 }
 
-/* Where Essayer runs the program */
-.choix-cible {
+/* Where Essayer runs the program, and the views of the analyser */
+.choix-cible,
+.choix-vue {
   flex: none;
   display: flex;
   gap: 2px;
@@ -526,7 +527,8 @@ body,
   background: var(--surface-douce);
 }
 
-.choix-cible button {
+.choix-cible button,
+.choix-vue button {
   padding: 0 9px;
   border: 0;
   border-radius: 5px;
@@ -536,7 +538,8 @@ body,
   cursor: pointer;
 }
 
-.choix-cible [aria-pressed='true'] {
+.choix-cible [aria-pressed='true'],
+.choix-vue [aria-pressed='true'] {
   background: var(--surface);
   box-shadow: 0 1px 2px rgb(21 23 28 / 25%);
   font-weight: 600;
@@ -547,7 +550,8 @@ body,
   cursor: default;
 }
 
-.choix-cible button:focus-visible {
+.choix-cible button:focus-visible,
+.choix-vue button:focus-visible {
   outline-offset: 0;
 }
 
@@ -2663,6 +2667,149 @@ h2.section-titre {
 
 .courbes-vide .courbes-vide-autres {
   font-size: 13px;
+}
+
+/* The I2C exchanges of the program (analyseur/Echanges.jsx): the list, then the one chosen,
+   side by side, or one above the other when narrow. */
+.outils-bas > .choix-vue {
+  display: inline-flex;
+  vertical-align: middle;
+}
+
+.echanges {
+  container: echanges / size;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.echanges-etat,
+.echanges-vide,
+.echanges-aide {
+  margin: 0;
+  line-height: 1.4;
+  color: var(--gris);
+}
+
+.echanges-etat {
+  flex: none;
+  padding: 4px 12px;
+  border-bottom: 1px solid var(--bordure);
+  font-size: 12px;
+}
+
+.echanges-vide {
+  padding: 16px 12px;
+  text-align: center;
+}
+
+.echanges-corps {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
+.echanges-liste {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+  font-size: 13px;
+}
+
+.echanges-liste:focus-visible {
+  outline-offset: -2px;
+}
+
+.echanges-ligne {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--rangee);
+  padding: 0 12px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.echanges-ligne:hover {
+  background: var(--surface-douce);
+}
+
+/* Not the colour alone: the bar on the side. */
+.echanges-ligne[aria-selected='true'] {
+  background: var(--accent-fond);
+  box-shadow: inset 3px 0 var(--accent-texte);
+}
+
+.echanges-numero {
+  min-width: 5ch;
+  text-align: right;
+  color: var(--gris);
+  font-variant-numeric: tabular-nums;
+}
+
+.echanges-acteurs {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 500;
+}
+
+.echanges-resume {
+  margin-left: auto;
+}
+
+.echanges-fois {
+  color: var(--gris);
+}
+
+.echanges-ligne:is([data-etat='personne'], [data-etat='refus'], [data-etat='coupe'])
+  .echanges-resume {
+  color: var(--alerte-encre);
+}
+
+.echanges-detail {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 8px 12px;
+  border-left: 1px solid var(--bordure);
+  font-size: 13px;
+}
+
+.echanges-phrase {
+  margin: 0 0 8px;
+  line-height: 1.5;
+}
+
+.echanges-detail dl {
+  margin: 0;
+}
+
+.echanges-detail dt {
+  color: var(--gris);
+}
+
+.echanges-octets {
+  margin: 0 0 6px;
+  font-family: var(--police-code);
+  overflow-wrap: anywhere;
+}
+
+@container echanges (max-width: 560px) {
+  .echanges-corps {
+    flex-direction: column;
+  }
+
+  .echanges-detail {
+    border-top: 1px solid var(--bordure);
+    border-left: 0;
+  }
 }
 
 /* The logic analyser tab (analyseur/Analyseur.jsx). */

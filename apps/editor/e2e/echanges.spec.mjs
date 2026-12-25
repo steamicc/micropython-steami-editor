@@ -1,0 +1,133 @@
+// The I²C view of the Analyseur logique tab: the exchanges of the program in the simulator.
+import { expect, test } from '@playwright/test';
+import { TEXTES_BUS } from '../src/textes/bus.fr.mjs';
+import { TEXTES } from '../src/textes/fr.mjs';
+import { installerFausseCarte } from './fausseCarte.mjs';
+import { remplir } from './navigateurs.mjs';
+
+// The simulator needs it (playwright.config.mjs).
+test.use({ serviceWorkers: 'allow' });
+test.setTimeout(90_000);
+
+const MESURES = `from steami import Temperature
+from time import sleep
+capteur = Temperature()
+while True:
+    capteur.read()
+    sleep(1)
+`;
+
+const bouton = (page, name) => page.getByRole('button', { name, exact: true });
+const onglet = (page, name) => page.getByRole('tab', { name, exact: true });
+const liste = (page) => page.getByRole('listbox', { name: TEXTES_BUS.liste });
+const lignes = (page) => liste(page).getByRole('option');
+const choisie = (page) => liste(page).getByRole('option', { selected: true });
+const mesure = (page) =>
+  lignes(page).filter({ hasText: 'BME280 → carte' }).filter({ hasText: '8 octets' });
+const vue = (page) => page.locator('.echanges');
+
+async function ouvrir(page, { programme, largeur = 1440 } = {}) {
+  await page.setViewportSize({ width: largeur, height: 900 });
+  await page.goto('/');
+  await expect(onglet(page, 'main.py')).toBeVisible();
+  if (programme) await remplir(page, programme);
+  await onglet(page, TEXTES.ongletAnalyseur).click();
+}
+
+async function essayer(page) {
+  await bouton(page, TEXTES.essayer).click();
+  await onglet(page, TEXTES.ongletAnalyseur).click();
+}
+
+test('the tab opens on I²C, then shows the exchanges of the program', async ({ page }) => {
+  await ouvrir(page, { programme: MESURES });
+  await expect(bouton(page, TEXTES_BUS.vueEchanges)).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByText(TEXTES_BUS.vide)).toBeVisible();
+  await expect(liste(page)).toHaveCount(0);
+  await essayer(page);
+  await expect(mesure(page).first()).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText(TEXTES_BUS.vide)).toHaveCount(0);
+  await expect(page.getByText(TEXTES_BUS.simule)).toBeVisible();
+  await expect(page.getByText(TEXTES_BUS.choisir)).toBeVisible();
+
+  await mesure(page).first().click();
+  await expect(choisie(page)).toHaveCount(1);
+  await expect(vue(page)).toContainText(
+    'La carte lit 8 octets dans le BME280 (0x76) : les mesures : pression, température, humidité (registre 0xF7).',
+  );
+  await expect(vue(page)).toContainText(`${TEXTES_BUS.ecritA('0x76')}`);
+  await expect(vue(page)).toContainText('0xF7');
+  await expect(page.locator('.echanges-octets').last()).toHaveText(
+    /^(0x[0-9A-F]{2} ){7}0x[0-9A-F]{2}$/,
+  );
+  // Nothing is measured: no time, no frequency.
+  for (const unite of ['µs', 'ms', 'Hz']) await expect(vue(page)).not.toContainText(unite);
+});
+
+test('the arrows choose an exchange, which stays chosen while the list grows', async ({ page }) => {
+  await ouvrir(page, { programme: MESURES });
+  await essayer(page);
+  await expect(mesure(page).first()).toBeVisible({ timeout: 30_000 });
+  await liste(page).focus();
+  await page.keyboard.press('ArrowUp');
+  await expect(choisie(page)).toHaveCount(1);
+  const dernier = await choisie(page).getAttribute('id');
+  await page.keyboard.press('ArrowUp');
+  await expect(choisie(page)).not.toHaveAttribute('id', dernier);
+  await page.keyboard.press('ArrowDown');
+  await expect(choisie(page)).toHaveAttribute('id', dernier);
+  await expect(liste(page)).toHaveAttribute('aria-activedescendant', dernier);
+
+  const texte = await choisie(page).textContent();
+  const combien = await lignes(page).count();
+  await expect.poll(() => lignes(page).count(), { timeout: 10_000 }).toBeGreaterThan(combien);
+  await expect(choisie(page)).toHaveAttribute('id', dernier);
+  await expect(choisie(page)).toHaveText(texte);
+  await expect(choisie(page)).toBeInViewport();
+
+  await page.keyboard.press('Escape');
+  await expect(choisie(page)).toHaveCount(0);
+  // Nothing chosen: the list follows its end.
+  await expect(lignes(page).last()).toBeInViewport();
+});
+
+test('an endless program that reads without a pause: 500 lines at most', async ({ page }) => {
+  await ouvrir(page, {
+    programme: `from steami import Steami
+bus = Steami.i2c()
+while True:
+    bus.readfrom_mem(0x76, 0xD0, 1)
+    bus.readfrom_mem(0x20, 0x09, 1)
+`,
+  });
+  await essayer(page);
+  await expect(lignes(page)).toHaveCount(500, { timeout: 30_000 });
+  // The older ones are forgotten, and the numbers go on.
+  await expect
+    .poll(async () => parseInt(await lignes(page).first().textContent(), 10))
+    .toBeGreaterThan(2000);
+  await expect(lignes(page)).toHaveCount(500);
+  await bouton(page, TEXTES.arreter).click();
+  await expect(page.getByText(TEXTES.simulateurFins.arret)).toBeVisible();
+});
+
+test('« Réglage libre » shows the analyser, and the choice is kept', async ({ page }) => {
+  await ouvrir(page);
+  await expect(page.getByText(TEXTES.analyseurSimuleVideTexte)).toHaveCount(0);
+  await bouton(page, TEXTES_BUS.vueLibre).click();
+  await expect(page.getByText(TEXTES.analyseurSimuleVideTexte)).toBeVisible();
+  await onglet(page, TEXTES.ongletConsole).click();
+  await onglet(page, TEXTES.ongletAnalyseur).click();
+  await expect(page.getByText(TEXTES.analyseurSimuleVideTexte)).toBeVisible();
+  await bouton(page, TEXTES_BUS.vueEchanges).click();
+  await expect(page.getByText(TEXTES_BUS.vide)).toBeVisible();
+});
+
+test('with the board as target, only the free settings', async ({ page }) => {
+  await installerFausseCarte(page);
+  await ouvrir(page);
+  await bouton(page, TEXTES.cibles.carte.nom).click();
+  await expect(page.getByText(TEXTES.analyseurVideTexte)).toBeVisible();
+  await expect(bouton(page, TEXTES_BUS.vueEchanges)).toHaveCount(0);
+  await expect(bouton(page, TEXTES_BUS.vueLibre)).toHaveCount(0);
+});

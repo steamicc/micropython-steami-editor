@@ -13,7 +13,8 @@ const OCTETS_DITS = 8;
 // Probes in a row, from which they are a scan.
 const SONDES_DU_BALAYAGE = 8;
 
-const hexa = (n, chiffres = 2) => `0x${n.toString(16).toUpperCase().padStart(chiffres, '0')}`;
+export const hexa = (n, chiffres = 2) =>
+  `0x${n.toString(16).toUpperCase().padStart(chiffres, '0')}`;
 const dire = (octets) =>
   octets.length > OCTETS_DITS
     ? T.octets(octets.length)

@@ -1,6 +1,7 @@
 // The Analyseur logique tab while the target is the simulator: it captures the buttons of
 // the simulated board.
 import { expect, test } from '@playwright/test';
+import { TEXTES_BUS } from '../src/textes/bus.fr.mjs';
 import { TEXTES } from '../src/textes/fr.mjs';
 import { installerFausseCarte } from './fausseCarte.mjs';
 import { remplir } from './navigateurs.mjs';
@@ -23,6 +24,8 @@ async function ouvrir(page, { largeur = 1440, programme } = {}) {
   await expect(onglet(page, 'main.py')).toBeVisible();
   if (programme) await remplir(page, programme);
   await onglet(page, TEXTES.ongletAnalyseur).click();
+  // The tab opens on the exchanges (echanges.spec.mjs).
+  await bouton(page, TEXTES_BUS.vueLibre).click();
 }
 
 test('only the pins of the buttons can be observed', async ({ page }) => {
