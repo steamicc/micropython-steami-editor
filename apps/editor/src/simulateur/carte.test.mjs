@@ -240,7 +240,8 @@ test('after a stop, a timer comes at its time, and only once', () => {
 test('a button pressed during a stop is seen once, at the time of the stop', () => {
   const { heure, page, carte, ligne } = creer();
   heure.t += 10;
-  const arret = carte.temps();
+  // Not temps(): a time that was read would be kept, whatever that of the press.
+  const arret = carte.reel();
   carte.figer();
   heure.t += 1000;
   page.appuyer('A');
@@ -252,6 +253,29 @@ test('a button pressed during a stop is seen once, at the time of the stop', () 
   assert.equal(carte.lireBroche(carte.broche('A_BUTTON')), 0);
   carte.fini();
   assert.equal(carte.suivant(), -1);
+});
+
+test('a click during a stop is held a moment, for a program that reads the level', () => {
+  const { heure, page, carte, ligne } = creer();
+  const broche = carte.broche('A_BUTTON');
+  carte.figer();
+  page.appuyer('A');
+  heure.t += 80;
+  page.relacher('A');
+  heure.t += 500;
+  carte.reprendre();
+  // Even when the program computes for a long time before it looks at the board.
+  heure.t += 300;
+  assert.equal(carte.suivant(), ligne);
+  // The wait is from then.
+  carte.fini();
+  assert.equal(carte.lireBroche(broche), 0);
+  heure.t += 199;
+  assert.equal(carte.suivant(), -1);
+  assert.equal(carte.lireBroche(broche), 0);
+  heure.t += 1;
+  assert.equal(carte.suivant(), -1);
+  assert.equal(carte.lireBroche(broche), 1);
 });
 
 test('a note is silent during a stop, then goes on with what remained of it', () => {

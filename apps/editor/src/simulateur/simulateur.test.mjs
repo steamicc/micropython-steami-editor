@@ -1642,13 +1642,13 @@ const arretSur = (worker, ligne, variables = [], precedente = null, total = vari
 
 test('step by step: main.py leaves marked on every line, a plain run as today', () => {
   const b = lancerPas();
-  const { source, noms, ordre, lecture } = marquagePas(PROGRAMME);
+  const { source, noms, portees, ordre, lecture } = marquagePas(PROGRAMME);
   const envoye = b.worker.recus.at(-1);
   assert.deepEqual(envoye, {
     type: 'executer',
     fichiers: [{ nom: 'main.py', contenu: source }, projet('').fichiers[1]],
     jacdac: [],
-    pas: { noms, ordre, lecture },
+    pas: { noms, portees, ordre, lecture },
   });
   assert.deepEqual(b.simulateur.pas, {
     ...{ arrete: false, ligne: null, precedente: null, variables: [], total: 0 },
@@ -1703,12 +1703,34 @@ test('step by step: a stop says the line and the variables, and what changed', (
 
 test('step by step: an order without a stop to leave does nothing', () => {
   const b = lancerPas();
+  // An order would take back the pause that is asked.
+  b.simulateur.mettreEnPause();
   b.simulateur.etape();
   b.simulateur.continuer();
+  assert.equal(b.worker.moteur.pauseDemandee(), true);
+});
+
+test('step by step: the page is told that the program has left its stop', () => {
+  const b = lancerPas();
   arretSur(b.worker, 1);
-  // Nothing of them is left for the engine: it gets the next one.
-  b.simulateur.mettreEnPause();
-  assert.equal(b.worker.moteur.pauseDemandee(), false);
+  let vues = 0;
+  b.simulateur.abonner(() => vues++);
+  b.simulateur.etape();
+  assert.equal(vues, 1);
+});
+
+test('step by step refused: the program that runs is stopped, and the refusal can be left', () => {
+  const b = pasAPas();
+  b.simulateur.executer(projet(PROGRAMME));
+  b.worker.envoyer('pret');
+  assert.equal(b.simulateur.etat, 'execution');
+  b.simulateur.lancerPas(projet('v = (\n'));
+  assert.notEqual(b.simulateur.etat, 'execution');
+  let vues = 0;
+  b.simulateur.abonner(() => vues++);
+  b.simulateur.arreter();
+  assert.equal(b.simulateur.pas, null);
+  assert.ok(vues > 0);
 });
 
 for (const [quoi, faire] of [

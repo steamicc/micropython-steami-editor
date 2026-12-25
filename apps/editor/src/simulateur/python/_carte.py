@@ -43,9 +43,12 @@ _globaux = {"__name__": "__main__"}
 
 def synchroniser():
     """Run the callbacks of what has happened up to now."""
+    global _pas_actif
     while True:
         numero = _suivant()
         if numero == _INTERRUPTION:
+            # Step by step, no stop any more: the handlers and cleanups of the program run.
+            _pas_actif = False
             raise KeyboardInterrupt
         if numero < 0:
             return
@@ -358,6 +361,7 @@ def observer(ligne, lecture):
 
 # Of the step by step. Its marks act only while main.py runs: _pas_actif.
 _pas_marque = steami_sim.pas_marque
+_pas_sortie = steami_sim.pas_sortie
 _pas_actif = False
 _etape = True  # stop at the next line
 _derniere = 0  # the line of the last mark, negative for its end
@@ -420,6 +424,16 @@ def _pas(n, a=_ABSENT, b=_ABSENT, c=_ABSENT, d=_ABSENT):
         raise KeyboardInterrupt
 
 
+def _pas_retour(n, v=None):
+    """Around what a return of line n gives: the function of this line is left."""
+    if _pas_actif and not dans_un_rappel[0]:
+        try:
+            _pas_sortie(n)
+        except Exception:
+            pass
+    return v
+
+
 def _arreter(precedente):
     total = 0
     try:
@@ -468,6 +482,7 @@ def pas_a_pas(noms, ordre, lecture):
     _noms = noms
     _ordre = ordre
     builtins._steami_pt = _pas
+    builtins._steami_ptr = _pas_retour
     _pas_actif = True
 
 

@@ -338,7 +338,7 @@ test('step: a one-line if, while or elif stops once', () => {
   );
   assert.equal(
     pas('if x: return\nelif y: v = 2\nelse: v = 3'),
-    'if _steami_pt(1) or (x): return\nelif _steami_pt(2) or (y): v = 2; _steami_pt(-2, v)\nelse: _steami_pt(3); v = 3; _steami_pt(-3, v)',
+    'if _steami_pt(1) or (x): return _steami_ptr(1)\nelif _steami_pt(2) or (y): v = 2; _steami_pt(-2, v)\nelse: _steami_pt(3); v = 3; _steami_pt(-3, v)',
   );
 });
 
@@ -373,7 +373,7 @@ test('step: comprehension, lambda and conditional expression are not marked', ()
 
 test('step: a docstring is not marked', () => {
   assert.deepEqual(sourceEtLignes('"""Doc."""\ndef f():\n    "a" "b"\n    return 1'), {
-    source: '"""Doc."""\ndef f():\n    "a" "b"\n    _steami_pt(4); return 1',
+    source: '"""Doc."""\ndef f():\n    "a" "b"\n    _steami_pt(4); return _steami_ptr(4, (1))',
     lignes: [4],
   });
   assert.equal(pas('"d"; v = 1'), '"d"; _steami_pt(1); v = 1; _steami_pt(-1, v)');
@@ -456,4 +456,20 @@ test('step: the variables of each line with an end mark, and the names in their 
   assert.deepEqual(marque.noms, { 1: ['b'], 3: ['z', 'a'] });
   assert.deepEqual(marque.ordre, ['b', 'f', 'x', 'z', 'a']);
   assert.equal(marque.lecture, CODE_VALEURS);
+});
+
+test('step: what a return gives goes through a mark that says the function is left', () => {
+  const source = 'def f(a):\n    if a:\n        return\n    return(a), 2';
+  const marque = marquagePas(source);
+  assert.equal(
+    marque.source,
+    'def f(a):\n    if _steami_pt(2) or (a):\n        _steami_pt(3); return _steami_ptr(3)\n' +
+      '    _steami_pt(4); return _steami_ptr(4, ((a), 2))',
+  );
+  assert.deepEqual(marque.portees, { 2: 1, 3: 1, 4: 1 });
+});
+
+test('step: a return of viper code, whose value may be a native integer, is left as it is', () => {
+  const source = '@micropython.viper\ndef f() -> int:\n    return 1';
+  assert.doesNotMatch(marquagePas(source).source, /_steami_ptr/);
 });

@@ -122,9 +122,11 @@ export async function creerMoteur({ memoire, stockage, charger, courrier }) {
   let demarre = false; // the project is written, the board made
   let perdu = false; // the engine cannot run anything more
   let observee = null; // { ligne, sortie, lecture... } of the line of main.py that is marked
-  // Of the step by step: { ligne, passage } of the line that was entered last, the passages of
-  // the lines, and the variables of the stop that is being told, [[nom, texte]].
-  let courante = null;
+  // Of the step by step: the lines that are entered and not left, { portee, ou: { ligne, passage } },
+  // one a function at most, the last one running; the function of each line (marquagePas()); the
+  // passages of the lines; and the variables of the stop that is being told, [[nom, texte]].
+  let pile = [];
+  let portees = {};
   let enPas = false;
   const passages = new Map();
   let variables = [];
@@ -230,12 +232,26 @@ export async function creerMoteur({ memoire, stockage, charger, courrier }) {
       if (memoire.interrompu()) return 2;
       // The line before is over.
       journal.sortir();
-      if (n < 0) return 0;
+      if (n < 0) {
+        if (pile.at(-1)?.ou.ligne === -n) quitter();
+        return 0;
+      }
       const passage = (passages.get(n) ?? 0) + 1;
       passages.set(n, passage);
-      courante = { ligne: n, passage };
-      journal.pendant(courante);
+      const portee = portees[n] ?? 0;
+      // What was entered after the last line of this function is over: an error left it.
+      const rang = pile.findIndex((c) => c.portee === portee);
+      if (rang >= 0) pile.length = rang;
+      pile.push({ portee, ou: { ligne: n, passage } });
+      journal.pendant(pile.at(-1).ou);
       return memoire.pauseDemandee() ? 1 : 0;
+    },
+    // A return of line n: its function is left, the line that called it goes on.
+    pas_sortie(n) {
+      const portee = portees[n] ?? 0;
+      if (carte.enRappel || !portee || pile.at(-1)?.portee !== portee) return;
+      journal.sortir();
+      quitter();
     },
     pas_variable(nom, texte) {
       variables.push([nom, texte]);
@@ -249,6 +265,7 @@ export async function creerMoteur({ memoire, stockage, charger, courrier }) {
       journal.expedier();
       carte.rendreModules();
       carte.figer();
+      const courante = pile.at(-1).ou;
       courrier.pause({
         ...{ ligne: courante.ligne, precedente: precedente || null },
         ...{ variables, total },
@@ -428,6 +445,12 @@ export async function creerMoteur({ memoire, stockage, charger, courrier }) {
     }
   }
 
+  // The running line is over: the exchanges that follow are of the one that called it.
+  function quitter() {
+    pile.pop();
+    if (pile.length > 0) journal.pendant(pile.at(-1).ou);
+  }
+
   const finir = () => {
     // Step by step, a line without an end mark misses none.
     if (enPas) journal.sortir();
@@ -441,7 +464,7 @@ export async function creerMoteur({ memoire, stockage, charger, courrier }) {
   return {
     // fichiers: those of a project, [{ nom, contenu }]; jacdac: the modules to plug, that
     // the page read in them (modulesJacdac.mjs); externes: its own ones, etat() of
-    // modulesExternes.mjs; pas: { noms, ordre, lecture } when main.py is marked on every line
+    // modulesExternes.mjs; pas: { noms, portees, ordre, lecture } when main.py is marked on every line
     // for a step by step (marquagePas()); observer: { ligne, sortie, suite, noms, lecture } of the line that main.py
     // has marks around (marquage() of observation/marques.mjs). Runs main.py to its end, then gives { fin:
     // 'normale' | 'erreur',
@@ -461,6 +484,7 @@ export async function creerMoteur({ memoire, stockage, charger, courrier }) {
         }
         if (pas) {
           enPas = true;
+          portees = pas.portees;
           // Literals of JSON are some of Python.
           const textes = [pas.noms, pas.ordre, pas.lecture].map((v) => JSON.stringify(v));
           mp.runPython(`import _carte\n_carte.pas_a_pas(${textes})`);

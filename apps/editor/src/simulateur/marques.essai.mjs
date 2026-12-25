@@ -99,7 +99,7 @@ async function comparer(fichiers, nom, marquerTout = uneAUne) {
   assert.notEqual(marquee, contenu, nom);
   // The board does not give the function yet. It counts its calls, printed after the program.
   const executer = async (principal) => {
-    const source = `import builtins; _appels = []; builtins.${NOM_MARQUE} = lambda n, a=None, b=None, c=None, d=None: _appels.append(n)
+    const source = `import builtins; _appels = []; builtins.${NOM_MARQUE} = lambda n, a=None, b=None, c=None, d=None: _appels.append(n); builtins.${NOM_MARQUE}r = lambda n, v=None: v
 ${principal}
 print(len(_appels))
 `;

@@ -5,6 +5,8 @@ import { CODE_VALEURS, VALEURS_MAX } from './valeurs.mjs';
 
 // Put in builtins by the board side of the observation.
 export const NOM_MARQUE = '_steami_pt';
+// Of the step by step: around what a return gives.
+const NOM_RETOUR = `${NOM_MARQUE}r`;
 
 const SIMPLES = new Set([
   'AssignStatement',
@@ -56,6 +58,7 @@ function analyser(source) {
   const assembleur = [];
   const entetes = [];
   const variables = new Set(); // the names, in the order of their first mention
+  const fonctions = []; // from, to and first line of each def, the outer ones first
   let erreur = false;
   pythonLanguage.parser.parse(source).iterate({
     enter(n) {
@@ -66,6 +69,7 @@ function analyser(source) {
         const [debut, fin] = [ligneDe(from), ligneDe(to - 1)];
         instructions.push({ name, from, to, debut, fin, noeud: n.node });
       }
+      if (name === 'FunctionDefinition') fonctions.push({ from, to, ligne: ligneDe(from) });
       if (name === 'DecoratedStatement') {
         if (estViper(n.node, source)) viper.push({ from, to });
         if (estAssembleur(n.node, source)) assembleur.push({ from, to });
@@ -84,7 +88,7 @@ function analyser(source) {
   }
   derniere = {
     ...{ source, instructions, liaisons, supprimes, viper, assembleur, entetes },
-    ...{ variables, erreur },
+    ...{ variables, fonctions, erreur },
   };
   return derniere;
 }
@@ -272,10 +276,23 @@ const estTexte = ({ name, noeud }) =>
   /^(?:Continued)?String$/.test(noeud.firstChild.name) &&
   !noeud.firstChild.nextSibling;
 
+// The mark of a return, around what it gives, which is computed before the function is left.
+function marqueRetour(source, ligne, { from, to, noeud }) {
+  const apres = from + 'return'.length;
+  let valeur = noeud.firstChild.nextSibling;
+  while (valeur?.name === 'Comment') valeur = valeur.nextSibling;
+  if (!valeur) return [[apres, ` ${NOM_RETOUR}(${ligne})`]];
+  const espace = valeur.from === apres ? ' ' : '';
+  return [
+    [valeur.from, `${espace}${NOM_RETOUR}(${ligne}, (`],
+    [to, '))'],
+  ];
+}
+
 // The source marked on every line, for the step by step: { source, lignes: those with a mark
 // that stops before them, in order; noms: { line: the variables that its end mark is given };
-// ordre: the names of the source, in the order of their first mention; lecture: the Python that
-// writes their values }. null with a syntax error or nothing to mark. The caller
+// portees: { line in a function: the line of its def }; ordre: the names of the source, in the
+// order of their first mention; lecture: the Python that writes their values }. null with a syntax error or nothing to mark. The caller
 // asks nomPris() first. A condition is marked inside its expression: the mark returns None, so
 // that `_steami_pt(3) or (n < 5)` keeps its value and stops at each turn. A constant false
 // condition is left as it is, and a range() of a for is marked in its end argument.
@@ -307,6 +324,18 @@ export function marquagePas(source) {
     conditions.add(ligne);
   }
   const noms = {};
+  const portees = {};
+  const situer = (ligne, position) => {
+    const f = analyse.fonctions.findLast((d) => d.from <= position && position < d.to);
+    if (f) portees[ligne] = f.ligne;
+  };
+  for (const { ligne, from } of entetes) situer(ligne, from);
+  for (const i of instructions) {
+    situer(i.debut, i.from);
+    // In viper code, what is returned may be a native integer.
+    if (i.name !== 'ReturnStatement' || dans(viper, i.from) || dans(assembleur, i.from)) continue;
+    ajouts.push(...marqueRetour(source, i.debut, i));
+  }
   // « if x: v = 1 » stops once, in its condition.
   for (const [ligne, sur] of parLigne) {
     if (!sur.some((i) => SORTIES.has(i.name))) {
@@ -318,7 +347,8 @@ export function marquagePas(source) {
   const lignes = [...new Set([...conditions, ...parLigne.keys()])].sort((a, b) => a - b);
   if (lignes.length === 0) return null;
   const ordre = [...analyse.variables];
-  return { source: inserer(source, ajouts), lignes, noms, ordre, lecture: CODE_VALEURS };
+  const marquee = inserer(source, ajouts);
+  return { source: marquee, lignes, noms, portees, ordre, lecture: CODE_VALEURS };
 }
 
 // The source of main.py marked for this line, for the simulator: { source, ligne: that observed,

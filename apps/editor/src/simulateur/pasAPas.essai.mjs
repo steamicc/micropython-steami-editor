@@ -371,3 +371,133 @@ print(appuis, bouton.value())
   assert.equal(await b.fin(), '1 0\n');
   b.simulateur.relacher('A');
 });
+
+const SOMMEILS = {
+  'finally around a sleep': [
+    'import time\nn = 7\nwhile True:\n    try:\n        time.sleep(3)\n    finally:\n        n = 8\n',
+    5,
+    '8',
+  ],
+  'except around a sleep': [
+    'import time\nn = 7\ntry:\n    time.sleep(3)\nexcept KeyboardInterrupt:\n    n = 8\n',
+    4,
+    '8',
+  ],
+  'except around input()': [
+    "n = 7\ntry:\n    a = input('nom ? ')\nexcept KeyboardInterrupt:\n    n = 8\n",
+    3,
+    '8',
+  ],
+};
+for (const [quoi, [programme, ligne, n]] of Object.entries(SOMMEILS)) {
+  for (const pause of [false, true]) {
+    const titre = `« Arrêter » in a wait, ${quoi}${pause ? ', a pause asked' : ''}`;
+    test(`${titre}: the engine is kept and the cleanup runs`, async () => {
+      const b = banc();
+      b.lancer(programme);
+      await jusqua(b, ligne);
+      if (pause) {
+        b.simulateur.continuer();
+        await attendre(50);
+        b.simulateur.mettreEnPause();
+      } else b.simulateur.etape();
+      await attendre(100);
+      const [moteur] = b.workers;
+      const debut = performance.now();
+      b.simulateur.arreter();
+      await b.quand(() => b.simulateur.etat === 'pret');
+      assert.ok(performance.now() - debut < 500);
+      assert.equal(moteur.termine, false);
+      b.simulateur.commander('print(n)');
+      await b.quand(() => b.journal.texte.includes(`\n${n}`));
+    });
+  }
+}
+
+// A click of the mouse on a button of the drawing, while the program is stopped.
+async function cliquer(b, nom) {
+  b.simulateur.appuyer(nom);
+  await attendre(60);
+  b.simulateur.relacher(nom);
+  await attendre(20);
+}
+
+const SONDES = {
+  'a pin': ['from machine import Pin\nb = Pin("A_BUTTON")\n', 'b.value() == 0', 'A'],
+  'the D-pad': ['from steami import Buttons\nb = Buttons()\n', 'b.is_pressed("UP")', 'UP'],
+  'a keycap of Jacdac': [
+    // Read once before: the first read waits for the module, longer than a click lasts.
+    'from jacdac import KeycapButton\nb = KeycapButton()\nb.is_pressed()\n',
+    'b.is_pressed()',
+    'KeycapButton1',
+  ],
+};
+for (const [quoi, [avant, condition, nom]] of Object.entries(SONDES)) {
+  test(`a click during a stop is seen by a program that polls ${quoi}`, async () => {
+    const b = banc();
+    const debut = `${avant}import time\nn = 0\ntime.sleep_ms(600)\n`;
+    const boucle = `while n == 0:\n    if ${condition}:\n        n += 1\n    time.sleep_ms(10)\npass\n`;
+    b.lancer(debut + boucle);
+    const si = (debut + boucle).split('\n').findIndex((l) => l.includes('if ')) + 1;
+    await jusqua(b, si);
+    await cliquer(b, nom);
+    // The D-pad is debounced and a module tells its button on its line: a few turns of 10 ms.
+    let pas = await b.etape();
+    let pris = 1;
+    for (; pris < 30 && pas.ligne !== si + 1; pris++) pas = await b.etape();
+    assert.equal(pas.ligne, si + 1, 'the branch is entered');
+  });
+}
+
+test('a shake asked during a long stop is measured at the resume', async () => {
+  const b = banc();
+  b.lancer(`from machine import I2C
+from ism330dl import ISM330DL
+import time
+imu = ISM330DL(I2C(1))
+pass
+fort = 0
+for i in range(20):
+    x, y, z = imu.acceleration_g()
+    fort = max(fort, abs(x))
+    time.sleep_ms(20)
+print(fort > 1)
+`);
+  await jusqua(b, 5);
+  b.simulateur.declencher('secousse');
+  await attendre(1500);
+  b.simulateur.continuer();
+  assert.equal(await b.fin(), 'True\n');
+});
+
+test('the exchanges made after a call in a line are of that line', async () => {
+  const b = banc();
+  b.lancer(`from machine import I2C
+i2c = I2C(1)
+def adresse():
+    return 0x76
+def registre():
+    r = b'\\xd0'
+    if r:
+        pass
+    return r
+i2c.writeto(adresse(), b'\\xd0')
+i2c.writeto(0x76, registre())
+def lit(a):
+    v = i2c.readfrom(a, 1)[0]
+    return v
+if lit(0x76) + i2c.readfrom(0x76, 1)[0] >= 0:
+    pass
+def vide():
+    return
+def ecrit():
+    i2c.writeto(0x76, b'\\xd0')
+vide(); ecrit(); i2c.writeto(0x76, b'\\xd0')
+pass
+`);
+  await jusqua(b, 22);
+  assert.deepEqual(
+    b.simulateur.echanges.liste.map((e) => e.pendant?.ligne),
+    [10, 11, 13, 15, 20, 21],
+  );
+});

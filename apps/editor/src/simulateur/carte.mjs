@@ -85,6 +85,10 @@ const RETARD_NOTE_MS = 20;
 const NUMERO_RADIO = 999;
 // The events of the radio come at least so far apart while the program does not wait.
 const ECART_RADIO_MS = 5;
+// How long a button clicked during a stop of the step by step stays pressed for the program.
+const APPUI_ARRET_MS = 200;
+// The actions of the panel, whose setting is the time when they were asked.
+const ACTIONS = new Set(['secousse', 'chute', 'tourner', 'claquement']);
 
 // stockage: the tampon of creerStockage(), kept from one program to the next; a new one by
 // default. jacdac: the Jacdac modules plugged for the program (modulesJacdac.mjs); externes:
@@ -106,6 +110,19 @@ export function creerCarte({
   const reel = () => horloge() - origine;
   let gel = null; // the time of the page of figer()
   let reprise = -Infinity; // reel() at the last stop: what took place during it is of then
+  // A click made during a stop: a program that reads the level must still find the button
+  // pressed for a moment, so its release waits APPUI_ARRET_MS after the press is given.
+  const appuisArret = new Map(); // button pressed during a stop -> reel() when it was given
+  const relaches = new Map(); // button -> reel() of its release, which waits
+  // The actions of the panel: name -> { brut: as asked, vu: the same in the time of the page as
+  // the board sees it, moved by the stops as its clock is }.
+  const dates = new Map();
+  function dater(action) {
+    const brut = memoire.reglage(action);
+    let date = dates.get(action);
+    if (date?.brut !== brut) dates.set(action, (date = { brut, vu: brut }));
+    return date;
+  }
 
   // --- The Jacdac line, USART1: the modules are powered with the board ----------------
   memoire.jacdac(jacdac);
@@ -245,7 +262,36 @@ export function creerCarte({
   }
 
   function appliquer({ bouton, appuye, temps: t }) {
+    const pendantArret = t - origine <= reprise;
     const evenement = Math.max(t - origine, reprise);
+    if (!appuye && pendantArret && appuisArret.has(bouton)) {
+      relaches.set(bouton, appuisArret.get(bouton) + APPUI_ARRET_MS);
+      appuisArret.delete(bouton);
+      return;
+    }
+    // Pressed again before its release was due.
+    if (relaches.has(bouton)) relacher(bouton, evenement);
+    if (appuye && pendantArret) appuisArret.set(bouton, reel());
+    else appuisArret.delete(bouton);
+    basculer(bouton, appuye, evenement);
+  }
+
+  function relacher(bouton, evenement) {
+    relaches.delete(bouton);
+    basculer(bouton, false, evenement);
+  }
+
+  // The first release that waits and is due at t, given; false without one.
+  function relacheDue(t) {
+    for (const [bouton, echeance] of relaches) {
+      if (echeance > t) continue;
+      relacher(bouton, Math.max(echeance, reprise));
+      return true;
+    }
+    return false;
+  }
+
+  function basculer(bouton, appuye, evenement) {
     evenements++;
     if (bouton in BROCHES_BOUTONS) {
       brancher(BROCHES_BOUTONS[bouton], appuye ? 0 : 1, evenement);
@@ -343,6 +389,7 @@ export function creerCarte({
     const avant = origine + instant();
     const maintenant = origine + reel();
     for (let c; (c = memoire.changement(avant, maintenant));) appliquer(c);
+    while (relacheDue(instant()));
   }
 
   const reglage = (nom) => memoire.reglage(nom);
@@ -374,7 +421,10 @@ export function creerCarte({
   });
   const temperature = () => reglage('temperature');
   // One motion for the two chips that measure it.
-  const mouvement = creerMouvement({ reglage, maintenant: () => origine + reel() });
+  const mouvement = creerMouvement({
+    reglage: (nom) => (ACTIONS.has(nom) ? dater(nom).vu : reglage(nom)),
+    maintenant: () => origine + reel(),
+  });
   const internes = creerBus({
     0x20: croix,
     0x76: creerBme280(reglage),
@@ -399,7 +449,7 @@ export function creerCarte({
   const micro = creerMicro({
     reglage,
     // The time of the buttons is that of the page: the one of the board from it.
-    claquement: () => reglage('claquement') - origine,
+    claquement: () => dater('claquement').vu - origine,
     sons: () => sons,
   });
 
@@ -414,7 +464,13 @@ export function creerCarte({
     },
     reprendre() {
       const arret = gel - origine;
-      origine += horloge() - gel;
+      const duree = horloge() - gel;
+      // An action asked during the stop is of then, as a button.
+      for (const action of ACTIONS) {
+        const date = dater(action);
+        date.vu = Math.min(date.vu, gel) + duree;
+      }
+      origine += duree;
       reprise = arret;
       if (sonneA(arret)) redire(arret, sons.at(-1).hz, sons.at(-1).fin);
     },
@@ -559,8 +615,8 @@ export function creerCarte({
           return commencer(ligne, evenement);
         }
         const changement = memoire.changement(origine + limite, origine + maintenant);
-        if (!changement) break;
-        appliquer(changement);
+        if (changement) appliquer(changement);
+        else if (!relacheDue(limite)) break;
       }
       // The program runs between two events of the radio, as on the board where they come
       // a few hundred µs apart (an advertisement, then its scan response): the next one
@@ -611,7 +667,10 @@ export function creerCarte({
       suivreAir();
       const air = masque || !irqRadio ? null : ble.echeance();
       const aDire = modulesPage.echeance();
-      const autres = Math.min(m?.echeance ?? Infinity, air ?? Infinity, aDire, reel() + reveil);
+      const autres = Math.min(
+        ...[m?.echeance ?? Infinity, air ?? Infinity, aDire, reel() + reveil],
+        ...(masque ? [] : relaches.values()),
+      );
       const duree = Math.min(fin, autres) - reel();
       if (duree > 0) memoire.attendre(duree);
       return true;

@@ -415,8 +415,8 @@ export function creerSimulateur({
     const principal = projet.find((f) => f.nom === FICHIER_PRINCIPAL);
     const avec = (contenu) => projet.map((f) => (f === principal ? { ...f, contenu } : f));
     if (marquePas) {
-      const { source, noms, ordre, lecture } = marquePas;
-      return { fichiers: avec(source), pas: { noms, ordre, lecture } };
+      const { source, noms, portees, ordre, lecture } = marquePas;
+      return { fichiers: avec(source), pas: { noms, portees, ordre, lecture } };
     }
     const marquee =
       ligneObservee === null || !principal
