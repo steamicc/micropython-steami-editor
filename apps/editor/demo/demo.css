@@ -139,7 +139,8 @@ body {
   }
 }
 
-.demo:not([data-etat='marche']) .simu-carte {
+/* Not once the program came to its end: what it has drawn is its result. */
+.demo:not([data-etat='marche'], [data-etat='fin']) .simu-carte {
   opacity: 0.45;
 }
 

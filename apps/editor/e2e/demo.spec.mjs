@@ -282,6 +282,8 @@ test('input(): a field for the answer, then the end', async ({ page }) => {
   await expect(message(cadre)).toHaveText(DEMO.etats.fin);
   await expect(champ).toHaveCount(0);
   await expect.poll(async () => (await recus(page, 'etat')).at(-1)?.etat).toBe('fin');
+  // The result stays in full light, as on a real board.
+  expect(await opacite(cadre)).toBe(1);
 });
 
 test('an error of the program: told in French, its text below', async ({ page }) => {
