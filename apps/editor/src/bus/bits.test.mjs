@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { cases, fenetre, schema } from './bits.mjs';
 import { decoderI2c } from './i2c.mjs';
+import { TEXTES_BUS as T } from '../textes/bus.fr.mjs';
 import lecture from './captures/lecture-v1c.json' with { type: 'json' };
 import absente from './captures/absente-v1c.json' with { type: 'json' };
 
@@ -221,4 +222,63 @@ test('a doubtful exchange has its signal, without any mark', () => {
   const f = fenetre(lecture, { ...mesures, douteux: true });
   assert.deepEqual(f.suites, fenetre(lecture, mesures).suites);
   assert.deepEqual(f.reperes, {});
+});
+
+test('the texts of the boxes are those of the dictionary', () => {
+  const { debut, arret, ecriture, lecture: lu, fin } = T.cases;
+  assert.deepEqual(textes(mesures).slice(0, 2), [debut, `0x76 ${ecriture}`]);
+  assert.deepEqual(textes(mesures).slice(4, 5), [`0x76 ${lu}`]);
+  assert.deepEqual(textes(mesures).slice(-2), [`0x89 ${fin}`, arret]);
+});
+
+test('an exchange cut just after its start keeps its falling edge', () => {
+  const coupee = capture([
+    [3, 50],
+    [1, 4],
+    [0, 2],
+  ]);
+  const [c] = decoderI2c(coupee);
+  assert.ok(c.fin - c.debut < 10);
+  const f = fenetre(coupee, c);
+  assert.deepEqual(f.suites, [
+    [3, 1],
+    [1, 4],
+    [0, 2],
+  ]);
+});
+
+test('the margin is 5 % of the exchange on each side, when the bus is at rest', () => {
+  const long = simule([partie(0x76, 'lecture', Array(20).fill(0x55))]);
+  const [[, avant], ...suite] = schema(long).suites;
+  const [dernier, apres] = suite.pop();
+  assert.ok(dernier === 3 && avant > 0 && apres > 0);
+  const c = capture([[3, 1000]], suite, [[3, 1000]]);
+  const [e] = decoderI2c(c);
+  const marge = Math.round((e.fin - e.debut) * 0.05);
+  assert.ok(marge > 10);
+  const { suites } = fenetre(c, e);
+  assert.deepEqual(
+    [suites[0], suites.at(-1)],
+    [
+      [3, marge],
+      [3, marge],
+    ],
+  );
+});
+
+test('the window goes through the capture a few times, not once for each byte', () => {
+  const long = simule([partie(0x76, 'lecture', Array(200).fill(0x55))]);
+  const c = capture(schema(long).suites);
+  const [e] = decoderI2c(c);
+  let parcours = 0;
+  const { suites } = c;
+  c.suites = {
+    reduce: (...args) => (parcours++, suites.reduce(...args)),
+    *[Symbol.iterator]() {
+      parcours++;
+      yield* suites;
+    },
+  };
+  verifierReperes(e, fenetre(c, e));
+  assert.ok(parcours <= 5, `${parcours} times`);
 });

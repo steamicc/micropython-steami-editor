@@ -53,6 +53,10 @@ export const TEXTES_BUS = {
   premiersOctets: (debut, total) => `${debut} … (${total} octets en tout)`,
   adressesPresentes: 'Adresses qui répondent',
 
+  // The boxes of an exchange (bus/bits.mjs): start, stop, the direction after an address, and
+  // the last byte of a reading.
+  cases: { debut: 'D', arret: 'A', ecriture: 'É', lecture: 'L', fin: 'fin' },
+
   // The observation of a line (analyseur/Observation.jsx, code/observee.mjs).
   observer: (ligne) => `Essayer et observer la ligne ${ligne}`,
   observerUneLigne: 'Essayer et observer une ligne',
