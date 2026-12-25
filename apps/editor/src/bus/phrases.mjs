@@ -140,6 +140,10 @@ export function decrire(echange) {
     const resume = { douteux: T.douteux, coupe: T.sansFin, normal: '' }[etat];
     return { acteurs: T.acteurs(T.carte, '?'), resume, phrase: null, etat };
   }
+  // A doubtful decoding never gives a sentence, and names nobody: its address may be wrong.
+  if (douteux) {
+    return { acteurs: T.acteurs(T.carte, '?'), resume: T.douteux, phrase: null, etat: 'douteux' };
+  }
   const adresses = [...new Set(parties.map((p) => p.adresse))];
   const appareils = adresses.map((adresse) => designer(bus, adresse));
   const [{ composant, nom, qui }] = appareils;
@@ -158,8 +162,6 @@ export function decrire(echange) {
   }
   const dit = (resume, phrase, etat) => ({ acteurs, resume, phrase, etat });
 
-  // A doubtful decoding never gives a sentence.
-  if (douteux) return dit(T.douteux, null, 'douteux');
   const probleme = problemeDe(echange);
   if (probleme) return dit(probleme.resume, probleme.phrase, probleme.etat);
   if (coupe) {

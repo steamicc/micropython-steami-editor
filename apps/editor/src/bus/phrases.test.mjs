@@ -82,6 +82,8 @@ test('a data byte refused, a cut exchange, a doubtful one', () => {
   assert.equal(decrire(ecrire(0x76, [0xf4], { coupe: true })).etat, 'coupe');
   const d = decrire(ecrire(0x76, [0xf4, 0x25], { douteux: true }));
   assert.deepEqual([d.etat, d.phrase], ['douteux', null]);
+  // The address may be wrong too: nobody is named.
+  assert.equal(d.acteurs, 'carte → ?');
 });
 test('a check without a byte', () =>
   assert.equal(decrire(ecrire(0x76, [])).phrase, 'La carte vérifie que le BME280 (0x76) répond.'));
