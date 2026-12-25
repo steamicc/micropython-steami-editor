@@ -236,7 +236,8 @@ test('a doubtful exchange shows no byte', async ({ page }) => {
   await lignes(page).filter({ hasText: 'décodage douteux' }).first().click();
   await expect(vue(page).getByText(T.illisible, { exact: true })).toBeVisible();
   await expect(boites(page)).toHaveCount(0);
-  // The signal stays to be looked at, without any byte on it.
+  // The signal stays to be looked at, without any byte on it, nor a duration.
+  await expect(page.getByText(S.mesureSans, { exact: true })).toBeVisible();
   await expect(page.getByRole('img', { name: S.traceMesure })).toBeVisible();
   await expect(page.locator('[data-octet]')).toHaveCount(0);
 });
@@ -328,6 +329,9 @@ test('neither the downloaded file nor the sharing link has the marks', async ({ 
   await expect(autre.locator('.cm-content')).not.toContainText('_steami_pt');
 });
 
+// Where a rectangle of the drawing is: [x, width].
+const place = (rect) => rect.evaluate((e) => [e.x.baseVal.value, e.width.baseVal.value]);
+
 // The last exchange of the reading: its 8 bytes.
 async function ouvrirMesures(page) {
   await ouvrir(page, { observation: MESURE });
@@ -357,6 +361,10 @@ test('a chosen byte shows its bits and stands out on both lines', async ({ page 
   await cases(page).nth(2).click();
   await expect(caseChoisie(page)).toContainText('0xF7');
   await expect(marques(page)).toHaveCount(2);
+  // On both lines, where the byte is.
+  const zone = await place(page.locator('[data-octet="0:1"]'));
+  expect(await place(marques(page).first())).toEqual(zone);
+  expect(await place(marques(page).last())).toEqual(zone);
   await expect(bits(page)).toHaveText(['1', '1', '1', '1', '0', '1', '1', '1', '0']);
   await expect(vue(page)).toContainText(S.accuseDonne);
   // One bit, narrower on both lines.
@@ -365,6 +373,14 @@ test('a chosen byte shows its bits and stands out on both lines', async ({ page 
   await bits(page).nth(4).click();
   await expect(bits(page).nth(4)).toHaveAttribute('aria-pressed', 'true');
   expect(await largeur()).toBeLessThan(octet / 5);
+  // Over the fifth value written, inside its byte.
+  const [de, large] = await place(marques(page).first());
+  const valeur = Number(await page.locator('.signal-valeur').nth(4).getAttribute('x'));
+  expect(valeur).toBeGreaterThan(de);
+  expect(valeur).toBeLessThan(de + large);
+  const [debut, longueur] = await place(page.locator('[data-octet="0:1"]'));
+  expect(de).toBeGreaterThan(debut);
+  expect(de + large).toBeLessThan(debut + longueur);
 
   // A click on a line chooses the byte.
   await page.locator('[data-octet="1:0"]').click();
@@ -408,4 +424,44 @@ test('the narrow screen holds the view', async ({ page }) => {
     () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
   );
   expect(deborde).toBe(false);
+});
+
+test('a cut exchange has no duration: its end was not seen', async ({ page }) => {
+  await ouvrir(page, {
+    observation: [...capture(1, { suites: lecture.suites.slice(0, 500) }), fin(1)],
+  });
+  await observerLigne(page);
+  await lignes(page).filter({ hasText: 'sans fin' }).click();
+  await expect(page.getByText(S.mesureSans, { exact: true })).toBeVisible();
+  await expect(vue(page)).not.toContainText('durée de l’échange');
+});
+
+test('a byte chosen on the signal comes into view in the row of boxes', async ({ page }) => {
+  await ouvrirMesures(page);
+  const derniere = cases(page).nth(12);
+  await expect(derniere).not.toBeInViewport({ ratio: 1 });
+  await page.locator('[data-octet="1:8"]').click();
+  await expect(derniere).toHaveAttribute('aria-selected', 'true');
+  await expect(derniere).toBeInViewport({ ratio: 1 });
+  // The row does not leave by the top of the detail.
+  const haut = (selecteur) =>
+    page.locator(selecteur).evaluate((e) => e.getBoundingClientRect().top);
+  expect(await haut('.signal-cases')).toBeGreaterThanOrEqual(await haut('.echanges-detail'));
+});
+
+test('another passage: the exchange stays chosen, not its byte', async ({ page }) => {
+  await ouvrir(page, { observation: capture(1) });
+  await observerLigne(page);
+  await lignes(page).last().click();
+  await cases(page).nth(2).click();
+  await bits(page).nth(4).click();
+  await expect(marques(page)).toHaveCount(2);
+  const passage = capture(2)
+    .map((m) => `\x1e${JSON.stringify(m)}`)
+    .join('\r\n');
+  await page.evaluate((texte) => window.__carte.imprimer(texte), passage);
+  await expect(page.getByText(T.mesure(6, 2, 9))).toBeVisible();
+  await expect(cases(page)).toHaveCount(14);
+  await expect(caseChoisie(page)).toHaveCount(0);
+  await expect(marques(page)).toHaveCount(0);
 });

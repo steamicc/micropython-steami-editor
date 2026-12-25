@@ -21,7 +21,8 @@ const bitsDe = (octet, accuse) => [
   accuse ? 0 : 1,
 ];
 
-// [{ genre: 'debut' | 'adresse' | 'octet' | 'arret', texte, bits?: number[9], partie, rang }]
+// [{ genre: 'debut' | 'adresse' | 'octet' | 'arret', texte, bits?: number[9], fin?, partie, rang }]
+// fin: the last byte of a reading, not acknowledged.
 // rang is that of the byte in its part; -1 for its start, after the last byte for the stop.
 // Nothing for a doubtful exchange, whose bytes are not shown, nor for a scan.
 export function cases({ parties, coupe, douteux, balayage }) {
@@ -41,6 +42,7 @@ export function cases({ parties, coupe, douteux, balayage }) {
       const fin = sens === 'lecture' && i === octets.length - 1 && !accuses[i + 1];
       liste.push({
         genre: 'octet',
+        ...(fin && { fin }),
         texte: fin ? `${hexa(octet)} ${T.fin}` : hexa(octet),
         bits: bitsDe(octet, accuses[i + 1]),
         partie,
@@ -100,7 +102,8 @@ export function schema(echange) {
 // null when whole. A transfer may carry thousands of them.
 export function borner(echange, max) {
   const total = echange.parties.reduce((somme, p) => somme + p.octets.length, 0);
-  if (total <= max) return { court: echange, total: null };
+  // Nothing of a doubtful one is drawn byte by byte, and the cut could take the glitch away.
+  if (total <= max || echange.douteux) return { court: echange, total: null };
   const parties = [];
   let reste = max;
   for (const partie of echange.parties) {

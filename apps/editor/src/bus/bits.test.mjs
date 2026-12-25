@@ -111,6 +111,14 @@ test('the last byte read is not acknowledged: the end', () => {
   assert.equal(textes(mesures).filter((t) => t.endsWith('fin')).length, 1);
 });
 
+test('the box of the last byte read says that it ends the reading', () => {
+  assert.deepEqual(
+    cases(mesures).flatMap((c, i) => (c.fin ? [i] : [])),
+    [12],
+  );
+  assert.ok(cases(refusDonnee).every((c) => !c.fin));
+});
+
 test('a refusal is not the end of a reading', () => {
   assert.deepEqual(textes(refusAdresse), ['D', '0x77 É', 'A']);
   assert.equal(cases(refusAdresse)[1].bits[8], 1);
@@ -308,4 +316,9 @@ test('a long transfer is cut after its first data bytes, on the signal too', () 
   verifierReperes(court, f);
   // The window stops with the last byte kept.
   assert.equal(points(f.suites).length, f.reperes['1:3'][1]);
+});
+
+test('a doubtful exchange is not cut: nothing of it is drawn byte by byte', () => {
+  const long = simule([partie(0x76, 'lecture', Array(100).fill(0x55))], { douteux: true });
+  assert.deepEqual(borner(long, 64), { court: long, total: null });
 });

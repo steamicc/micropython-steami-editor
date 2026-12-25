@@ -22,10 +22,8 @@ const HAUTEURS = [
 ];
 const HAUTEUR = 62;
 
-const estFin = ({ texte, bits }) => bits[8] === 1 && texte.endsWith(` ${T.cases.fin}`);
-
 function Case({ id, boite, choisie, onChoisir }) {
-  const { genre, texte, bits } = boite;
+  const { genre, texte, bits, fin } = boite;
   const octet = bits && bits.slice(0, 8).reduce((n, bit) => n * 2 + bit, 0);
   return (
     <li
@@ -39,7 +37,7 @@ function Case({ id, boite, choisie, onChoisir }) {
     >
       <span className="signal-case-texte">{texte}</span>
       {/* A sign, not a colour alone. The last byte read is not acknowledged: nothing wrong. */}
-      {bits && !estFin(boite) && (
+      {bits && !fin && (
         <span className="signal-accuse" data-refus={bits[8] === 1 ? true : undefined}>
           <span aria-hidden="true">{bits[8] ? '✗' : '✓'}</span>
           <span className="sr-seul">{bits[8] ? T.nonAcquitte : S.acquitte}</span>
@@ -59,7 +57,7 @@ function Explication({ boite, adresse, bit, onBit }) {
   }
   const octet = hexa(bits.slice(0, 8).reduce((n, b) => n * 2 + b, 0));
   let accuse = S.accuseDonne;
-  if (bits[8]) accuse = estFin(boite) ? S.accuseFin : S.accuseAbsent;
+  if (bits[8]) accuse = boite.fin ? S.accuseFin : S.accuseAbsent;
   return (
     <div className="signal-explication">
       {genre === 'adresse' && (
@@ -122,8 +120,12 @@ function Traces({ suites, reperes, octets, choisi, nom, onChoisir }) {
     const boite = defile.current;
     if (de === null) return;
     const detail = boite.closest('.echanges-detail');
+    const haut = detail.getBoundingClientRect().top;
     const manque = boite.getBoundingClientRect().bottom - detail.getBoundingClientRect().bottom;
-    if (manque > 0) detail.scrollTop += manque;
+    // Never so far that the row of boxes, where the choice was made, leaves by the top.
+    const rangee = boite.closest('.signal').querySelector('.signal-cases');
+    const marge = rangee ? rangee.getBoundingClientRect().top - haut : manque;
+    if (manque > 0) detail.scrollTop += Math.max(0, Math.min(manque, marge));
     if (de < boite.scrollLeft || a > boite.scrollLeft + boite.clientWidth) {
       boite.scrollLeft = Math.max(0, (de + a - boite.clientWidth) / 2);
     }
@@ -201,6 +203,13 @@ function Traces({ suites, reperes, octets, choisi, nom, onChoisir }) {
   );
 }
 
+// What the lines are, and how long a measured exchange lasted. Without its stop, or doubtful,
+// its end was not seen: it would count the idle time until the end of the capture.
+function direSignal({ origine, coupe, douteux, debut, fin }) {
+  if (origine !== 'mesure') return S.schema;
+  return coupe || douteux ? S.mesureSans : S.mesure(formaterMesure((fin - debut) / 1e6));
+}
+
 // echange: as bus/phrases.mjs reads it; capture: that from which decoderI2c found a measured
 // one.
 export function SignalI2c({ echange, capture }) {
@@ -212,9 +221,13 @@ export function SignalI2c({ echange, capture }) {
     if (!mesure) return schema(court);
     return capture ? fenetre(capture, court) : null;
   }, [echange, court, capture, mesure]);
-  // { partie, rang, bit } of the box chosen, or null.
-  const [choix, setChoix] = useState(null);
+  // { partie, rang, bit } of the box chosen, or null. It holds for the capture it was chosen
+  // in: another passage has other bytes.
+  const [retenu, setRetenu] = useState(null);
+  const choix = retenu && retenu.capture === capture ? retenu : null;
+  const setChoix = (suivant) => setRetenu(suivant && { ...suivant, capture });
   const id = useId();
+  const rangee = useRef(null);
 
   const rang = boites.findIndex((c) => c.partie === choix?.partie && c.rang === choix.rang);
   const boite = boites[rang];
@@ -226,6 +239,17 @@ export function SignalI2c({ echange, capture }) {
     choisi = `${boite.partie}:${boite.rang}`;
     if (choix.bit !== null) choisi += `:${choix.bit}`;
   }
+
+  // The chosen box comes into view in its row, whether it was chosen there or on the lines.
+  // Along the row only.
+  useEffect(() => {
+    const liste = rangee.current;
+    if (rang < 0) return;
+    const { offsetLeft, offsetWidth } = liste.children[rang];
+    if (offsetLeft < liste.scrollLeft) liste.scrollLeft = offsetLeft - 4;
+    const depasse = offsetLeft + offsetWidth - liste.scrollLeft - liste.clientWidth;
+    if (depasse > 0) liste.scrollLeft += depasse + 4;
+  }, [rang]);
 
   function surTouche(e) {
     if (e.ctrlKey || e.altKey || e.metaKey) return;
@@ -239,18 +263,13 @@ export function SignalI2c({ echange, capture }) {
     if (vers === undefined) return;
     e.preventDefault();
     choisir(boites[vers]);
-    // Along its row only.
-    const rangee = e.currentTarget;
-    const { offsetLeft, offsetWidth } = rangee.children[vers];
-    if (offsetLeft < rangee.scrollLeft) rangee.scrollLeft = offsetLeft - 4;
-    const depasse = offsetLeft + offsetWidth - rangee.scrollLeft - rangee.clientWidth;
-    if (depasse > 0) rangee.scrollLeft += depasse + 4;
   }
 
   return (
     <div className="signal">
       {boites.length > 0 && (
         <ul
+          ref={rangee}
           className="signal-cases"
           role="listbox"
           aria-label={S.octets}
@@ -281,9 +300,7 @@ export function SignalI2c({ echange, capture }) {
             nom={mesure ? S.traceMesure : S.traceSchema}
             onChoisir={setChoix}
           />
-          <p className="signal-aide">
-            {mesure ? S.mesure(formaterMesure((echange.fin - echange.debut) / 1e6)) : S.schema}
-          </p>
+          <p className="signal-aide">{direSignal(echange)}</p>
         </>
       )}
       {boites.length > 0 && (

@@ -82,6 +82,7 @@ export const TEXTES_BUS = {
     traceMesure: 'Signal mesuré sur les lignes SCL et SDA',
     traceSchema: 'Schéma des lignes SCL et SDA',
     schema: 'Schéma dessiné à partir des octets, ce n’est pas une mesure.',
+    mesureSans: 'Signal mesuré sur la carte',
     mesure: (duree) => `Signal mesuré sur la carte · durée de l’échange : ${duree}`,
     tronque: (dessines, total) =>
       `Seuls les ${dessines} premiers octets sont dessinés (${total} en tout).`,
