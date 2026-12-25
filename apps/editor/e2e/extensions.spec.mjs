@@ -333,7 +333,7 @@ test('a file: added, opened again with « Recharger », kept after a reload, tak
 
   // With the keyboard: the cross is after its entry.
   await bouton(page, V.ajouter.nom).press('Enter');
-  for (const { nom: nomDuSite } of DU_SITE) {
+  for (const { nom: nomDuSite } of DU_SITE.filter((e) => e.branchements.includes('radio'))) {
     await expect(entree(page, nomDuSite)).toBeFocused();
     await page.keyboard.press('ArrowDown');
   }

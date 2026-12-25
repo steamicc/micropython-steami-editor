@@ -1,5 +1,6 @@
 // The Jacdac modules that extensions bring, as the pupil sees them: under « Modules Jacdac », with
 // their dials (src/simulateur/PanneauModules.jsx, extensions/).
+import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { extname } from 'node:path';
 import { expect, test } from '@playwright/test';
@@ -21,8 +22,11 @@ const sortie = (page) => page.getByRole('region', { name: TEXTES.consoleSortie }
 const titre = (page) => page.getByRole('heading', { name: J.titre, exact: true });
 const onglet = (page, nom) => page.getByRole('tab', { name: TEXTES.simulateurOnglets[nom] });
 const rangs = (page) => page.locator('.simu-appareil:visible');
+const { catalogue: DU_SITE } = JSON.parse(
+  readFileSync(new URL('../public/extensions/index.json', import.meta.url), 'utf8'),
+);
 
-// The class of a servo, that the pinned library does not have yet.
+// The class of a servo, whatever the pinned library has.
 const CLASSE = `from struct import pack, unpack
 from time import sleep_ms
 from jacdac import Module, Service
@@ -241,7 +245,9 @@ test('the two menus: each its own extensions, the useful one first', async ({ pa
     expect(voisins.filter((lue) => lue.startsWith(nom))).toEqual([]);
   }
   await onglet(page, 'capteurs').click();
+  const duSite = DU_SITE.filter((e) => e.branchements.includes('jacdac'));
   expect(await entrees(J.ajouter.nom)).toEqual([
+    ...duSite.map((e) => e.nom),
     V.nomUtile('Servo, Servo.mjs'),
     'Autre, Autre.mjs',
     'Station, Station.mjs',
@@ -500,16 +506,16 @@ test('stopped by an error: its row says so, its module stays', async ({ page }) 
   await expect(bouton(page, 'Servo')).toBeFocused();
 });
 
-// The built site, whose catalogue has a servo too: the pinned one has no Jacdac module. site.code:
+// The built site, whose catalogue has a winch too, a module that the pinned one does not have. site.code:
 // that of its extension, null for a network that fails, 'muet' for one that never answers; site.lus: how many times it was read.
-async function servirAvecServo(depuis, code) {
+async function servirAvecTreuil(depuis, code) {
   const site = { code, lus: 0 };
-  const entree = { id: 'servo', nom: 'Servo', branchements: ['jacdac'] };
-  const utile = { classes: ['Servo'], fonctions: [], modules: [] };
+  const entree = { id: 'treuil', nom: 'Treuil', branchements: ['jacdac'] };
+  const utile = { classes: ['Treuil'], fonctions: [], modules: [] };
   const ajout = `catalogue:[${JSON.stringify({ ...entree, utile })},`;
   const serveur = createServer(async (req, res) => {
     const { pathname } = new URL(req.url, depuis);
-    if (pathname === '/extensions/servo.mjs') {
+    if (pathname === '/extensions/treuil.mjs') {
       site.lus += 1;
       if (site.code === 'muet') return;
       if (site.code === null) res.writeHead(503).end();
@@ -532,15 +538,15 @@ async function servirAvecServo(depuis, code) {
 }
 const avecSite = test.extend({
   site: async ({ baseURL }, use) => {
-    const site = await servirAvecServo(baseURL, servo());
+    const site = await servirAvecTreuil(baseURL, servo({ nom: 'Treuil' }));
     await use(site);
     await site.fermer();
   },
 });
 // One write, which is lost when the module is not there.
-const NOMME = `${CLASSE.replace('servo = Servo()\n', '')}import jacdac
-jacdac.Servo = Servo
-jacdac.Servo().set_angle(90)
+const NOMME = `${CLASSE.replace('servo = Servo()\n', '').replaceAll('Servo', 'Treuil')}import jacdac
+jacdac.Treuil = Treuil
+jacdac.Treuil().set_angle(90)
 print('fini')
 `;
 
@@ -571,7 +577,7 @@ avecSite(
     await executer(page);
     await expect(rangs(page)).toHaveCount(1, CHARGEMENT);
     await expect(sortie(page)).toContainText('fini', CHARGEMENT);
-    await bouton(page, V.retirer('Servo')).click();
+    await bouton(page, V.retirer('Treuil')).click();
     await executer(page);
     await expect(sortie(page)).toContainText('J01', CHARGEMENT);
     await expect(sortie(page)).toContainText('fini');
@@ -579,7 +585,7 @@ avecSite(
 
     // By hand, it comes back, and stays whatever the program names.
     await bouton(page, J.ajouter.nom).click();
-    await entree(page, V.nomUtile('Servo')).click();
+    await entree(page, V.nomUtile('Treuil')).click();
     await expect(cadran(page, 'Sortie 1')).toBeVisible();
     await remplir(page, `${JACDAC}print('rien')\n`);
     await executer(page);
@@ -596,11 +602,11 @@ avecSite(
     await executer(page);
     await expect(sortie(page)).toContainText('J01', CHARGEMENT);
     await expect(sortie(page)).toContainText('fini');
-    const absent = page.getByRole('alert').filter({ hasText: E.absent('Servo') });
+    const absent = page.getByRole('alert').filter({ hasText: E.absent('Treuil') });
     await expect(absent).toBeVisible();
     await expect(rangs(page)).toHaveCount(0);
 
-    site.code = servo();
+    site.code = servo({ nom: 'Treuil' });
     await executer(page);
     await expect(cadran(page, 'Sortie 1')).toHaveAttribute('aria-valuetext', '90°', CHARGEMENT);
     await expect(absent).toHaveCount(0);
@@ -614,10 +620,10 @@ avecSite(
     await ouvrir(page, NOMME, site.adresse);
     await executer(page);
     await expect(sortie(page)).toContainText('J01', CHARGEMENT);
-    const absent = page.getByRole('alert').filter({ hasText: E.absent('Servo') });
+    const absent = page.getByRole('alert').filter({ hasText: E.absent('Treuil') });
     await expect(absent).toBeVisible({ timeout: 12_000 });
 
-    site.code = servo();
+    site.code = servo({ nom: 'Treuil' });
     await executer(page);
     await expect(cadran(page, 'Sortie 1')).toHaveAttribute('aria-valuetext', '90°', CHARGEMENT);
     await expect(absent).toHaveCount(0);
@@ -627,7 +633,7 @@ avecSite(
 avecSite(
   'the wait for a module: 3 s at most, and « Arrêter » cancels the run',
   async ({ page, site }) => {
-    const lent = `export default { interface: 2, nom: 'Servo', branchements: ['jacdac'],
+    const lent = `export default { interface: 2, nom: 'Treuil', branchements: ['jacdac'],
   demarrer: () => new Promise(() => {}) };`;
     site.code = lent;
     await ouvrir(page, "print('un')\n", site.adresse);

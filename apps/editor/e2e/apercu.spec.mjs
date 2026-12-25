@@ -357,6 +357,8 @@ test.describe('on the simulated board', () => {
     await bouton(page, TEXTES.essayer).click();
     await expect(page.locator('.etat-carte')).toHaveText(TEXTES.etatsCarte.programme);
     await bouton(page, TEXTES.exempleFermer).click();
+    // Stopped before the board has it, the run is cancelled: another message.
+    await expect.poll(async () => (await journal(page)).codes.length).toBe(2);
     await bouton(page, TEXTES.arreter).click();
     await expect(page.getByText('Programme arrêté.')).toBeVisible();
   });
