@@ -73,8 +73,10 @@ function banc() {
     quand,
     // The engine that runs the program.
     moteur: null,
-    lancer(contenu, pas = true) {
-      const projet = { id: 'p', nom: 'p', fichiers: [{ nom: 'main.py', contenu }] };
+    // autres: the other files of the project, which have no stops.
+    lancer(contenu, pas = true, autres = []) {
+      const fichiers = [{ nom: 'main.py', contenu }, ...autres];
+      const projet = { id: 'p', nom: 'p', fichiers };
       simulateur[pas ? 'lancerPas' : 'executer'](projet);
       b.moteur = workers.find((o) => !o.termine && o === workers.at(-1)) ?? workers[0];
     },
@@ -448,6 +450,112 @@ for (const [quoi, [avant, condition, nom]] of Object.entries(SONDES)) {
     assert.equal(pas.ligne, si + 1, 'the branch is entered');
   });
 }
+
+// The line that starts with debut, from 1.
+const ligneDe = (source, debut) => source.split('\n').findIndex((l) => l.startsWith(debut)) + 1;
+// Steps until line is shown: how many it took.
+async function jusquaCompter(b, ligne) {
+  let pas = b.simulateur.pas;
+  let pris = 0;
+  for (; pris < 30 && pas.ligne !== ligne; pris++) pas = await b.etape();
+  assert.equal(pas.ligne, ligne);
+  return pris;
+}
+
+const PIN = 'from machine import Pin\nb = Pin("A_BUTTON")\nn = 0\npass\n';
+const PAVE = 'from steami import Buttons\nb = Buttons()\nn = 0\npass\n';
+// A library that reads twice (a debounce): the two reads are in the same step.
+const ANTI_REBOND = {
+  nom: 'antirebond.py',
+  contenu: `from machine import Pin
+import time
+b = Pin("A_BUTTON")
+def appuye():
+    if b.value():
+        return False
+    time.sleep_ms(20)
+    return b.value() == 0
+`,
+};
+const DEUX_FOIS = 'from antirebond import appuye\nn = 0\npass\n';
+
+// Each loop, and the steps from the click to its end. The click is made before its first read.
+const BOUCLES = {
+  'while b.value() == 0: n += 1': [PIN, 'while b.value() == 0:\n    n += 1\n', 3],
+  'if, then while b.value() == 0: pass': [
+    PIN,
+    'if b.value() == 0:\n    n += 1\n    while b.value() == 0:\n        pass\n',
+    3,
+  ],
+  'a library that reads twice': [DEUX_FOIS, 'while appuye():\n    n += 1\n', 3],
+  'the D-pad': [PAVE, 'while b.is_pressed("UP"):\n    n += 1\n', 3],
+};
+for (const [quoi, [avant, boucle, pas]] of Object.entries(BOUCLES)) {
+  test(`a click during a stop, ${quoi}: the loop is left in ${pas} steps`, async () => {
+    const b = banc();
+    const programme = `${avant}${boucle}print(n)\n`;
+    b.lancer(programme, true, [ANTI_REBOND]);
+    await jusqua(b, ligneDe(programme, 'pass'));
+    await b.etape();
+    await cliquer(b, quoi === 'the D-pad' ? 'UP' : 'A');
+    assert.equal(await jusquaCompter(b, ligneDe(programme, 'print')), pas);
+    assert.equal(valeurs(b.simulateur.pas).n, '1');
+  });
+}
+
+test('a click during a stop is counted once by « if b.value() == 0 » in a loop', async () => {
+  const b = banc();
+  const programme = `${PIN}while True:\n    if b.value() == 0:\n        n += 1\n`;
+  b.lancer(programme);
+  const si = ligneDe(programme, '    if');
+  await jusqua(b, si);
+  await cliquer(b, 'A');
+  for (let i = 0; i < 12; i++) await b.etape();
+  assert.equal(valeurs(b.simulateur.pas).n, '1');
+});
+
+// The board time hardly moves from a stop to the next: without the release after a read, the
+// loop on a keycap goes on for more than a thousand steps.
+test('a click on a keycap of Jacdac during a stop, a loop on is_pressed()', async () => {
+  const b = banc();
+  const programme = `from jacdac import KeycapButton
+b = KeycapButton()
+b.is_pressed()
+n = 0
+pass
+while not b.is_pressed():
+    pass
+while b.is_pressed():
+    n += 1
+print(n)
+`;
+  b.lancer(programme);
+  await jusqua(b, 5);
+  await b.etape();
+  await cliquer(b, 'KeycapButton1');
+  let pas = b.simulateur.pas;
+  let pris = 0;
+  for (; pris < 30 && pas.ligne !== 10; pris++) pas = await b.etape();
+  assert.deepEqual([pas.ligne, pris, valeurs(pas).n], [10, 4, '1']);
+});
+
+test('two clicks during one stop: an interrupt on both edges gets the four of them', async () => {
+  const b = banc();
+  b.lancer(`from machine import Pin
+vus = []
+b = Pin("A_BUTTON")
+b.irq(lambda p: vus.append(p.value()), Pin.IRQ_FALLING | Pin.IRQ_RISING)
+pass
+import time
+time.sleep_ms(400)
+print(vus)
+`);
+  await jusqua(b, 5);
+  await cliquer(b, 'A');
+  await cliquer(b, 'A');
+  b.simulateur.continuer();
+  assert.equal(await b.fin(), '[0, 1, 0, 1]\n');
+});
 
 test('a shake asked during a long stop is measured at the resume', async () => {
   const b = banc();

@@ -20,8 +20,9 @@ const INTPOL = 0x02;
 const INTCC = 0x01;
 
 // surInt(niveau): the level of the INT pin has changed. tirages: the pins that the board
-// pulls up itself, a bit each.
-export function creerMcp23009e({ surInt, tirages = 0 }) {
+// pulls up itself, a bit each. surLecture(pins): GPIO is read while these pins are pulled down
+// by their button, a bit each.
+export function creerMcp23009e({ surInt, tirages = 0, surLecture }) {
   const r = new Uint8Array(NB_REGISTRES);
   let appuyees = 0; // pins that a button pulls down
   let enService = false;
@@ -65,6 +66,7 @@ export function creerMcp23009e({ surInt, tirages = 0 }) {
       taille: NB_REGISTRES,
       lireRegistre(registre) {
         const valeur = registre === GPIO ? port() : r[registre];
+        if (registre === GPIO) surLecture?.(appuyees);
         if (registre === (r[IOCON] & INTCC ? INTCAP : GPIO)) effacer();
         return valeur;
       },

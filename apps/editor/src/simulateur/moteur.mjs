@@ -272,7 +272,7 @@ export async function creerMoteur({ memoire, stockage, charger, courrier }) {
       });
       variables = [];
       const ordre = memoire.attendreOrdre();
-      carte.reprendre();
+      carte.reprendre(ordre === 'continuer');
       // Again: the time of its exchanges counts from now.
       journal.pendant(courante);
       return ['continuer', 'etape', 'arret'].indexOf(ordre);

@@ -278,6 +278,120 @@ test('a click during a stop is held a moment, for a program that reads the level
   assert.equal(carte.lireBroche(broche), 1);
 });
 
+// A click of a button while the program is stopped, then the program goes on.
+function cliqueArretee({ heure, page, carte }, nom = 'A', continuer = false) {
+  carte.figer();
+  page.appuyer(nom);
+  heure.t += 80;
+  page.relacher(nom);
+  heure.t += 500;
+  carte.reprendre(continuer);
+  // As value() does: all that has happened, before the level is read.
+  while (carte.suivant() !== -1) carte.fini();
+}
+// A stop of the step by step: the end of a step, and the start of the next one.
+function arreter({ carte }, continuer = false) {
+  carte.figer();
+  carte.reprendre(continuer);
+}
+
+test('a click read by the program is released at the second stop after that step', () => {
+  const banc = creer();
+  const { carte } = banc;
+  const broche = carte.broche('A_BUTTON');
+  cliqueArretee(banc);
+  assert.equal(carte.lireBroche(broche), 0);
+  arreter(banc); // the end of the step that read it
+  assert.equal(carte.lireBroche(broche), 0);
+  arreter(banc);
+  assert.equal(carte.lireBroche(broche), 1);
+});
+
+test('a click that the program has not read is kept from stop to stop', () => {
+  const banc = creer();
+  const broche = banc.carte.broche('A_BUTTON');
+  cliqueArretee(banc);
+  for (let i = 0; i < 5; i++) arreter(banc);
+  assert.equal(banc.carte.lireBroche(broche), 0);
+});
+
+test('after « continuer », a read does not release a click before its time', () => {
+  const banc = creer();
+  const { heure, carte } = banc;
+  const broche = carte.broche('A_BUTTON');
+  cliqueArretee(banc, 'A', true);
+  assert.equal(carte.lireBroche(broche), 0);
+  arreter(banc, true);
+  arreter(banc, true);
+  assert.equal(carte.lireBroche(broche), 0);
+  heure.t += 200;
+  carte.suivant();
+  assert.equal(carte.lireBroche(broche), 1);
+});
+
+test('a mouse button let go long after the program read it releases at once', () => {
+  const banc = creer();
+  const { page, carte } = banc;
+  const broche = carte.broche('A_BUTTON');
+  carte.figer();
+  page.appuyer('A');
+  carte.reprendre();
+  carte.suivant();
+  carte.fini();
+  assert.equal(carte.lireBroche(broche), 0);
+  arreter(banc);
+  arreter(banc);
+  assert.equal(carte.lireBroche(broche), 0); // still held by the mouse
+  carte.figer();
+  banc.heure.t += 500;
+  page.relacher('A');
+  carte.reprendre();
+  carte.suivant();
+  assert.equal(carte.lireBroche(broche), 1);
+});
+
+test('a read of the expander releases a click of the D-pad the same way', () => {
+  const banc = creer();
+  const bus = banc.carte.bus.I2CINT;
+  const gpio = () => {
+    bus.ecrire(0x20, [0x09]);
+    return bus.lire(0x20, 1)[0];
+  };
+  const repos = gpio();
+  cliqueArretee(banc, 'UP');
+  const appuye = gpio();
+  assert.notEqual(appuye, repos);
+  arreter(banc);
+  assert.equal(gpio(), appuye);
+  arreter(banc);
+  assert.equal(gpio(), repos);
+});
+
+test('two clicks during one stop: an interrupt on both edges gets the four of them', () => {
+  const { heure, page, carte } = creer();
+  const broche = carte.broche('A_BUTTON');
+  const ligne = carte.ecouter(broche, 3);
+  const vus = [];
+  const servir = () => {
+    while (carte.suivant() === ligne) {
+      vus.push(carte.lireBroche(broche));
+      carte.fini();
+    }
+  };
+  carte.figer();
+  for (let i = 0; i < 2; i++) {
+    page.appuyer('A');
+    heure.t += 50;
+    page.relacher('A');
+    heure.t += 50;
+  }
+  carte.reprendre();
+  servir();
+  heure.t += 200;
+  servir();
+  assert.deepEqual(vus, [0, 1, 0, 1]);
+});
+
 test('a note is silent during a stop, then goes on with what remained of it', () => {
   const { heure, page, carte } = creer();
   carte.son(440, 100);

@@ -85,8 +85,16 @@ const RETARD_NOTE_MS = 20;
 const NUMERO_RADIO = 999;
 // The events of the radio come at least so far apart while the program does not wait.
 const ECART_RADIO_MS = 5;
-// How long a button clicked during a stop of the step by step stays pressed for the program.
+// A button clicked during a stop of the step by step stays pressed for the program until the
+// first of: APPUI_ARRET_MS of its clock after the press was given; the second stop after a step
+// in which it read the button pressed (the stop that ends that step is the first one). The clock
+// stands still during the stops, and hardly moves from one to the next.
 const APPUI_ARRET_MS = 200;
+const ARRETS_APRES_LECTURE = 2;
+// The library of a Jacdac button reuses a reply for 50 ms (_FRESH_MS), which takes many steps
+// to pass: a press given from a stop, then a release after a read, each move the clock of the
+// program by this.
+const REPONSE_GARDEE_MS = 60;
 // The actions of the panel, whose setting is the time when they were asked.
 const ACTIONS = new Set(['secousse', 'chute', 'tourner', 'claquement']);
 
@@ -110,10 +118,13 @@ export function creerCarte({
   const reel = () => horloge() - origine;
   let gel = null; // the time of the page of figer()
   let reprise = -Infinity; // reel() at the last stop: what took place during it is of then
-  // A click made during a stop: a program that reads the level must still find the button
-  // pressed for a moment, so its release waits APPUI_ARRET_MS after the press is given.
-  const appuisArret = new Map(); // button pressed during a stop -> reel() when it was given
-  const relaches = new Map(); // button -> reel() of its release, which waits
+  // The buttons pressed during a stop (APPUI_ARRET_MS): button -> { donne: reel() when the
+  // press was given; lu: the number of the stop before the step that read it, null until then;
+  // relache: it has been let go, and its release waits }.
+  const clics = new Map();
+  let arrets = 0; // stops up to now
+  let enPas = false; // from a stop to the next one, not « continuer »
+  let suite = null; // a change of a button that waits for the callback of the one before
   // The actions of the panel: name -> { brut: as asked, vu: the same in the time of the page as
   // the board sees it, moved by the stops as its clock is }.
   const dates = new Map();
@@ -132,6 +143,7 @@ export function creerCarte({
     anneau: (cle, pixels, luminosite) => memoire.anneau(cle, pixels, luminosite),
     identifier: (cle) => memoire.identifier(cle, origine + reel() + IDENTIFICATION_MS),
     maintenant: reel,
+    surLecture: (cle) => noterLecture((nom) => nom === cle),
     autres: {
       surEcriture: (...recu) => modulesPage.surEcriture(...recu),
       surCommande: (...recu) => modulesPage.surCommande(...recu),
@@ -239,6 +251,7 @@ export function creerCarte({
   const croix = creerMcp23009e({
     surInt: (valeur) => brancher(INT_CROIX, valeur, evenementCroix),
     tirages: TIRAGES_CROIX,
+    surLecture: (appuyees) => noterLecture((nom) => (appuyees >> CROIX[nom]) & 1),
   });
   // It answers until the program holds its reset pin down.
   croix.reset(1);
@@ -261,31 +274,63 @@ export function creerCarte({
     }
   }
 
-  function appliquer({ bouton, appuye, temps: t }) {
+  function appliquer(changement) {
+    const { bouton, appuye, temps: t } = changement;
     const pendantArret = t - origine <= reprise;
     const evenement = Math.max(t - origine, reprise);
-    if (!appuye && pendantArret && appuisArret.has(bouton)) {
-      relaches.set(bouton, appuisArret.get(bouton) + APPUI_ARRET_MS);
-      appuisArret.delete(bouton);
+    const clic = clics.get(bouton);
+    if (clic && !appuye && pendantArret) {
+      clic.relache = true;
       return;
     }
-    // Pressed again before its release was due.
-    if (relaches.has(bouton)) relacher(bouton, evenement);
-    if (appuye && pendantArret) appuisArret.set(bouton, reel());
-    else appuisArret.delete(bouton);
+    // Pressed again before its release was due: the release first, then the press when the
+    // callback of the release has run, as an interrupt line keeps one event.
+    if (clic?.relache) {
+      relacher(bouton, evenement);
+      suite = changement;
+      return;
+    }
+    if (appuye && pendantArret) {
+      perimerReponse(bouton);
+      clics.set(bouton, { donne: reel(), lu: null, relache: false });
+    } else clics.delete(bouton);
     basculer(bouton, appuye, evenement);
   }
 
+  // Nothing to do for the buttons of the board. reprise follows: the changes made during the
+  // same stop are still of it.
+  function perimerReponse(bouton) {
+    if (bouton in BROCHES_BOUTONS || bouton in CROIX) return;
+    origine -= REPONSE_GARDEE_MS;
+    reprise += REPONSE_GARDEE_MS;
+  }
+
+  function prochainChangement(avant, maintenant) {
+    const changement = suite ?? memoire.changement(avant, maintenant);
+    suite = null;
+    return changement;
+  }
+
+  // The program has read as pressed the buttons for which appuye() is true.
+  function noterLecture(appuye) {
+    if (!enPas) return;
+    for (const [bouton, clic] of clics) if (appuye(bouton)) clic.lu ??= arrets;
+  }
+
   function relacher(bouton, evenement) {
-    relaches.delete(bouton);
+    clics.delete(bouton);
     basculer(bouton, false, evenement);
   }
 
   // The first release that waits and is due at t, given; false without one.
   function relacheDue(t) {
-    for (const [bouton, echeance] of relaches) {
-      if (echeance > t) continue;
-      relacher(bouton, Math.max(echeance, reprise));
+    for (const [bouton, { donne, lu, relache }] of clics) {
+      if (!relache) continue;
+      const echeance = donne + APPUI_ARRET_MS;
+      const lue = lu !== null && arrets >= lu + ARRETS_APRES_LECTURE;
+      if (echeance > t && !lue) continue;
+      if (lue) perimerReponse(bouton);
+      relacher(bouton, Math.max(Math.min(echeance, instant()), reprise));
       return true;
     }
     return false;
@@ -388,7 +433,7 @@ export function creerCarte({
     if (rappel && reel() - rappel.debut < NIVEAUX_FIGES_MS) return;
     const avant = origine + instant();
     const maintenant = origine + reel();
-    for (let c; (c = memoire.changement(avant, maintenant));) appliquer(c);
+    for (let c; (c = prochainChangement(avant, maintenant));) appliquer(c);
     while (relacheDue(instant()));
   }
 
@@ -460,9 +505,13 @@ export function creerCarte({
     // this time does not exist for its clock, its timers nor its notes.
     figer() {
       gel = horloge();
+      arrets++;
+      while (relacheDue(-Infinity));
       if (sonneA(reel())) redire(reel(), 0, Infinity);
     },
-    reprendre() {
+    // continuer: the program goes on without a stop at the next line.
+    reprendre(continuer = false) {
+      enPas = !continuer;
       const arret = gel - origine;
       const duree = horloge() - gel;
       // An action asked during the stop is of then, as a button.
@@ -536,7 +585,13 @@ export function creerCarte({
       varier(broches[numero], () => (broches[numero].sortie = valeur ? 1 : 0));
     },
     // The digital input of an analog pin is off.
-    lireBroche: (numero) => (broches[numero].mode === ANALOGIQUE ? 0 : niveau(broches[numero])),
+    lireBroche(numero) {
+      const broche = broches[numero];
+      if (broche.mode === ANALOGIQUE) return 0;
+      const valeur = niveau(broche);
+      if (!valeur) noterLecture((nom) => BROCHES_BOUTONS[nom] === broche.nom);
+      return valeur;
+    },
     modeBroche: (numero) => broches[numero].mode,
 
     // machine.ADC: whether the pin has one; then its reading, 0 to 4095, which the panel
@@ -614,7 +669,7 @@ export function creerCarte({
           attentes.delete(ligne);
           return commencer(ligne, evenement);
         }
-        const changement = memoire.changement(origine + limite, origine + maintenant);
+        const changement = prochainChangement(origine + limite, origine + maintenant);
         if (changement) appliquer(changement);
         else if (!relacheDue(limite)) break;
       }
@@ -669,7 +724,9 @@ export function creerCarte({
       const aDire = modulesPage.echeance();
       const autres = Math.min(
         ...[m?.echeance ?? Infinity, air ?? Infinity, aDire, reel() + reveil],
-        ...(masque ? [] : relaches.values()),
+        ...(masque
+          ? []
+          : [...clics.values()].filter((c) => c.relache).map((c) => c.donne + APPUI_ARRET_MS)),
       );
       const duree = Math.min(fin, autres) - reel();
       if (duree > 0) memoire.attendre(duree);
