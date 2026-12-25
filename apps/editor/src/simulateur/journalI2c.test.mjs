@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { creerJournalI2c } from './journalI2c.mjs';
+import { creerJournalI2c, marquerPlages } from './journalI2c.mjs';
 
 function banc(options) {
   const envois = [];
@@ -190,4 +190,109 @@ test('16 parts with their stop are not cut', () => {
     tout().map((e) => [e.coupe, e.parties.length]),
     [[false, 16]],
   );
+});
+
+const LIGNE = { ligne: 6, passage: 1 };
+const lit = (journal, n) => journal.ecrire('I2CINT', 0x76, [n], true, true);
+const pendantDe = ({ pendant }) => pendant ?? null;
+
+test('the end of a long line arrives: all since its entry is of it, told by numbers', () => {
+  const { journal, envois, horloge } = banc();
+  lit(journal, 1);
+  journal.pendant(LIGNE);
+  lit(journal, 2);
+  horloge.t = 200; // sent already
+  lit(journal, 3);
+  horloge.t = 210;
+  lit(journal, 4);
+  journal.sortir();
+  lit(journal, 5);
+  journal.vider();
+  const liste = envois.flatMap((lot) => lot.liste);
+  assert.deepEqual(liste.map(pendantDe), [null, LIGNE, null, null, null]);
+  assert.deepEqual(
+    envois.flatMap((lot) => lot.plages ?? []),
+    [{ de: 1, a: 4, pendant: LIGNE }],
+  );
+  assert.deepEqual(marquerPlages(liste, 0, envois.at(-1).plages).map(pendantDe), [
+    null,
+    LIGNE,
+    LIGNE,
+    LIGNE,
+    null,
+  ]);
+  assert.equal(envois.at(-1).sansFin ?? false, false, 'its end was seen');
+});
+
+test('short passages: nothing to tell beside the exchanges', () => {
+  const { journal, envois, horloge } = banc();
+  for (let i = 0; i < 100; i++) {
+    horloge.t = i;
+    journal.pendant({ ligne: 6, passage: i + 1 });
+    lit(journal, i);
+    journal.sortir();
+  }
+  journal.vider();
+  assert.ok(envois.every((lot) => !('plages' in lot) && !('sansFin' in lot)));
+});
+
+test('a line whose end is not seen: at its next entry, or when all is over', () => {
+  for (const fin of [(j) => j.pendant({ ligne: 6, passage: 2 }), (j) => j.pendant(null)]) {
+    const { journal, envois } = banc();
+    journal.pendant(LIGNE);
+    lit(journal, 1);
+    fin(journal);
+    journal.vider();
+    assert.equal(envois.at(-1).sansFin, true);
+  }
+  // Said even without anything else to send.
+  const { journal, envois } = banc();
+  journal.pendant(LIGNE);
+  lit(journal, 1);
+  journal.vider();
+  journal.pendant(null);
+  journal.vider();
+  assert.deepEqual(envois.at(-1), { liste: [], oublies: 0, sansFin: true });
+});
+
+test('a line that has no mark at its end says so at once', () => {
+  const { journal, envois } = banc();
+  journal.pendant(LIGNE, false);
+  lit(journal, 1);
+  journal.vider();
+  assert.equal(envois[0].sansFin, true);
+});
+
+test('an exchange long after the entry: the end is not seen, until it comes', () => {
+  const { journal, envois, horloge } = banc();
+  journal.pendant(LIGNE);
+  horloge.t = 60;
+  journal.ecrire('I2CINT', 0x76, [0xf7], true, false);
+  horloge.t = 200;
+  lit(journal, 2);
+  horloge.t = 300;
+  journal.relancer();
+  assert.equal(envois.at(-1).sansFin, true);
+  // One still open when the line ends is of it too.
+  journal.ecrire('I2CEXT', 0x3c, [0], true, false);
+  journal.sortir();
+  journal.vider();
+  assert.equal(envois.at(-1).sansFin, false);
+  assert.deepEqual(envois.at(-1).liste.map(pendantDe), [LIGNE]);
+});
+
+test('before a wait, the numbers of a long line are sent without waiting for another one', () => {
+  const { journal, envois, horloge } = banc();
+  journal.pendant(LIGNE);
+  horloge.t = 60;
+  lit(journal, 1);
+  horloge.t = 200;
+  journal.relancer();
+  assert.equal(envois.length, 1);
+  journal.sortir();
+  assert.ok(journal.avantAttente() <= 100);
+  horloge.t = 400;
+  journal.avantAttente();
+  assert.equal(envois.length, 2);
+  assert.equal(envois[1].plages.length, 1);
 });

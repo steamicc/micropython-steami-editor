@@ -4,6 +4,7 @@ import test from 'node:test';
 import { decrire } from '../bus/phrases.mjs';
 import { marquage } from '../observation/marques.mjs';
 import { lancer } from './banc.mjs';
+import { marquerPlages } from './journalI2c.mjs';
 
 // Runs a program; gives what lancer() gives, the batches and their exchanges.
 async function observer(programme, { surLot, ...options } = {}) {
@@ -266,4 +267,28 @@ ${AUTRE}
     [0x77, { ligne: 4, passage: 1 }],
     [0x20, null],
   ]);
+});
+
+// What the page keeps: the exchanges of the batches, with the lines that their ends tell.
+const gardes = (lots) =>
+  lots.reduce((liste, lot) => marquerPlages(liste.concat(lot.liste), 0, lot.plages), []);
+
+test('a line longer than the limit: all of it, when its end comes, in both passages', async () => {
+  const { fin, texte, lots } = await observerLigne(
+    `from steami import Distance
+d = Distance()
+for i in range(2):
+    v = d.read()
+`,
+    4,
+  );
+  assert.equal(fin, 'normale', texte);
+  const mesures = gardes(lots).filter(({ parties }) =>
+    parties.some((p) => p.sens === 'lecture' && p.octets.length === 17),
+  );
+  assert.deepEqual(mesures.map(({ pendant }) => pendant), [
+    { ligne: 4, passage: 1 },
+    { ligne: 4, passage: 2 },
+  ]);
+  assert.ok(!lots.at(-1).sansFin);
 });

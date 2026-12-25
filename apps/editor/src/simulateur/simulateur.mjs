@@ -4,6 +4,7 @@
 import { GARDE } from '../carte/garde.mjs';
 import { nettoyer } from '../carte/texteTape.mjs';
 import { TEXTES_SIMULATEUR as TEXTES } from '../textes/simulateur.fr.mjs';
+import { marquerPlages } from './journalI2c.mjs';
 import { creerAnalyseur } from './analyseur.mjs';
 import { creerCommandes } from './commandes.mjs';
 import { relayer, relayerModules } from './courrier.mjs';
@@ -169,10 +170,18 @@ export function creerSimulateur({
   }
 
   // A batch of the engine (journalI2c.mjs).
-  function garderEchanges({ liste, oublies }) {
-    const tous = echanges.liste.concat(liste);
+  function garderEchanges({ liste, oublies, plages, sansFin }) {
+    const avant = echanges.oublies;
+    const tous = marquerPlages(echanges.liste, avant, plages).concat(
+      marquerPlages(liste, avant + echanges.liste.length + oublies, plages),
+    );
     const trop = Math.max(0, tous.length - ECHANGES_GARDES);
-    changerEchanges({ liste: tous.slice(trop), oublies: echanges.oublies + oublies + trop });
+    changerEchanges({
+      ...echanges,
+      liste: tous.slice(trop),
+      oublies: echanges.oublies + oublies + trop,
+      ...(sansFin !== undefined && { sansFin }),
+    });
   }
 
   const analyseur = creerAnalyseur({ horloge, minuteur, surChangement: publier });
@@ -573,7 +582,15 @@ export function creerSimulateur({
     oublierSortie();
     journal.vider();
     courbes.vider();
-    if (echanges !== SANS_ECHANGES) changerEchanges(SANS_ECHANGES);
+    // observe: the line asked for, and whether it could not be marked.
+    const source = projet.find((f) => f.nom === FICHIER_PRINCIPAL)?.contenu ?? '';
+    const observe = observer !== null && {
+      ligne: observer,
+      refusee: !marquage(source, observer),
+    };
+    if (observe || echanges !== SANS_ECHANGES) {
+      changerEchanges(observe ? { ...SANS_ECHANGES, observe } : SANS_ECHANGES);
+    }
     traceback = null;
     traceConsole = null;
     fin = null;

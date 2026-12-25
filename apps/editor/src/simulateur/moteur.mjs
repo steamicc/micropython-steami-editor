@@ -121,7 +121,7 @@ export async function creerMoteur({ memoire, stockage, charger, courrier }) {
   let echec = false;
   let demarre = false; // the project is written, the board made
   let perdu = false; // the engine cannot run anything more
-  let observee = null; // { ligne } of the line of main.py that is marked
+  let observee = null; // { ligne, sortie } of the line of main.py that is marked
 
   // The memory of MicroPython, whose place changes when it grows.
   const octets = (adresse, n) => mp._module.HEAPU8.subarray(adresse, adresse + n);
@@ -210,7 +210,8 @@ export async function creerMoteur({ memoire, stockage, charger, courrier }) {
     },
     // The marks of the observed line, from python/_carte.py. ligne 0: its end.
     pendant(ligne, passage) {
-      journal.pendant(ligne ? { ligne, passage } : null);
+      if (ligne) journal.pendant({ ligne, passage }, observee.sortie);
+      else journal.sortir();
     },
     i2c_ecrire(bus, adresse, ou, n, stop) {
       const ecrits = octets(ou, n).slice();
@@ -391,7 +392,7 @@ export async function creerMoteur({ memoire, stockage, charger, courrier }) {
   return {
     // fichiers: those of a project, [{ nom, contenu }]; jacdac: the modules to plug, that
     // the page read in them (modulesJacdac.mjs); externes: its own ones, etat() of
-    // modulesExternes.mjs; observer: { ligne } of the line that main.py has marks around
+    // modulesExternes.mjs; observer: { ligne, sortie } of the line that main.py has marks around
     // (marquage() of observation/marques.mjs). Runs main.py to its end, then gives { fin:
     // 'normale' | 'erreur',
     // perdu }; the error is in the output. perdu: the engine takes no line after it (it broke,

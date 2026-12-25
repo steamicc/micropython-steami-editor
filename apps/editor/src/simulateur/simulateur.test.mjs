@@ -1515,12 +1515,12 @@ test('a line to observe: main.py leaves marked, the project of the page does not
   const envoye = () => b.worker.recus.at(-1);
   assert.equal(envoye().fichiers[0].contenu, 'a()\n_steami_pt(2); b(); _steami_pt(-2)\n');
   assert.equal(envoye().fichiers[1].contenu, 'x = 1');
-  assert.deepEqual(envoye().observer, { ligne: 2 });
+  assert.deepEqual(envoye().observer, { ligne: 2, sortie: true });
 
   // Ctrl-D runs it again; what is typed afterwards takes the files as they are.
   b.simulateur.redemarrer();
   b.worker.envoyer('pret');
-  assert.deepEqual(envoye().observer, { ligne: 2 });
+  assert.deepEqual(envoye().observer, { ligne: 2, sortie: true });
   const moteur = b.worker;
   moteur.envoyer('fin', { raison: 'normale' });
   b.worker.envoyer('pret');
@@ -1540,7 +1540,31 @@ test('a line to observe: main.py leaves marked, the project of the page does not
 test('a line that cannot be marked: the program leaves as it is', () => {
   const b = banc({ marquage });
   b.simulateur.executer(projet('if a\n'), { observer: 1 });
+  assert.deepEqual(b.simulateur.echanges.observe, { ligne: 1, refusee: true });
   b.worker.envoyer('pret');
   assert.equal(b.worker.recus.at(-1).fichiers[0].contenu, 'if a\n');
   assert.equal(b.worker.recus.at(-1).observer, undefined);
+});
+
+test('the page marks the exchanges that a later batch says are of the line', () => {
+  const b = banc({ marquage });
+  b.simulateur.executer(projet('a = 1\nb()\n'), { observer: 2 });
+  assert.deepEqual(b.simulateur.echanges.observe, { ligne: 2, refusee: false });
+  const { worker } = b;
+  worker.envoyer('pret');
+  const pendant = { ligne: 2, passage: 1 };
+  const nu = { bus: 'I2CINT', parties: [] };
+  worker.envoyer('echanges', { liste: [nu, nu], oublies: 0 });
+  worker.envoyer('echanges', {
+    liste: [nu],
+    oublies: 0,
+    plages: [{ de: 1, a: 3, pendant }],
+    sansFin: true,
+  });
+  const { liste, sansFin } = b.simulateur.echanges;
+  assert.deepEqual(
+    liste.map((e) => e.pendant ?? null),
+    [null, pendant, pendant],
+  );
+  assert.equal(sansFin, true);
 });
