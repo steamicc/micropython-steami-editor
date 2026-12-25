@@ -2,7 +2,7 @@
 // its connections: what it has of the board, its radio for one, which it only reaches through here.
 // Every message of the room goes through controle.mjs first.
 //
-// A connection (branchements/) is { nom, verifier, ouvrir }:
+// A connection (branchements/) is { verifier, ouvrir }, its name being its key in appareils.mjs:
 // - verifier(message): reads again what the extension asks for, or throws a Refus;
 // - ouvrir({ envoyer }) gives { depart, recevoir, demarree, arreter, fermer }. envoyer(message): to
 //   its part of the harness, which starts with depart, or with what this promise gives.

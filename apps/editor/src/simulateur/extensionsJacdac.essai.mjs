@@ -120,6 +120,46 @@ print('ecrits', i > 100)
   assert.ok(recus.length <= 40 * secondes, `${recus.length} messages in ${secondes} s`);
 });
 
+test('eight services that copy what a program writes without a pause: read again, and it goes on', async () => {
+  const page = ouvrir();
+  const appareil = await page.ajouterAppareil(`export default {
+  interface: 2, nom: 'Servos', branchements: ['jacdac'],
+  demarrer({ jacdac, panneau }) {
+    const { services } = jacdac.brancher({
+      services: Array(8).fill({ service: 'servo', valeurs: { actual_angle: 0 } }) });
+    panneau.decrire(services.map((_, i) => ({ type: 'valeur', id: 'bras' + (i + 1), nom: 'Bras' })));
+    services.forEach((s, i) => s.surEcriture('angle', (degres) => {
+      s.changer('actual_angle', degres);
+      panneau.changer('bras' + (i + 1), { valeur: degres });
+    }));
+  },
+};`);
+  page.lancer(`${CLASSE.replace('(Bras, Bras)', '(Bras,) * 8').replace(
+    'self._services[1]._index = self._services[0]._index + 1',
+    `for i in range(8):
+            self._services[i]._index = self._services[0]._index + i`,
+  )}
+debut = ticks_ms()
+i = 0
+while ticks_diff(ticks_ms(), debut) < 6000:
+    for sortie in range(8):
+        servo.set_angle(i % 180, sortie)
+    i += 1
+    sleep_ms(10)
+for sortie in range(8):
+    servo.set_angle(90 + sortie, sortie)
+def lus():
+    return [unpack('<i', s.get(0x101))[0] // 65536 for s in servo._services]
+while lus() != list(range(90, 98)):
+    sleep_ms(50)
+print('lus', lus())
+`);
+  await page.attendreSortie('lus [90, 91, 92, 93, 94, 95, 96, 97]\n');
+  await page.attendreFin('normale');
+  assert.equal(appareil.arret, null);
+  await page.attendre(() => bras(appareil, 8) === '97', 'the panel');
+});
+
 test('a stopped extension leaves its module on the line, with its last values', async () => {
   const page = ouvrir();
   const appareil = await page.ajouterAppareil(
