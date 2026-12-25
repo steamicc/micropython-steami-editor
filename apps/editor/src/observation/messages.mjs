@@ -7,8 +7,9 @@
 const DEBUT = '\x1e';
 // How the board starts a message.
 const RECONNU = '\x1e{"type"';
-// What MicroPython prints right after what it interrupts, on the same line.
-const TRACE = 'Traceback (most recent call last):';
+// What MicroPython prints right after what it interrupts, on the same line. With its end of
+// line: a value of a message may hold these words, never a raw end of line.
+const TRACE = /Traceback \(most recent call last\):\r?\n/;
 // A longer line is not a message: it is not held back any more.
 const LONGUEUR_MAX = 4096;
 const PERDU = '<DAPLink:Overflow>';
@@ -41,7 +42,8 @@ function peutFinirUnMessage(ligne) {
 // Whether the line, without its separator, is or may become the marker alone.
 const peutEtrePerdu = (suite) => `${PERDU}\r`.startsWith(suite) || suite.startsWith(PERDU);
 
-// surMessage(message) is called for each one, surPerte() for each one that the DAPLink cut.
+// surMessage(message) is called for each one, surPerte(start) for each one that the DAPLink
+// cut, with what is left of its start.
 // ajouter(texte) gives the text to show now, finir() what was still held back.
 export function creerFiltre(surMessage, surPerte = () => {}) {
   // Empty, or the start of what may be a message.
@@ -56,7 +58,7 @@ export function creerFiltre(surMessage, surPerte = () => {}) {
       if (jeter) {
         const saut = reste.indexOf('\n');
         // A new message or a traceback also ends the line.
-        const reprises = [reste.indexOf(DEBUT), reste.indexOf(TRACE)].filter(
+        const reprises = [reste.indexOf(DEBUT), reste.search(TRACE)].filter(
           (i) => i >= 0 && (saut < 0 || i < saut),
         );
         const fin = reprises.length ? Math.min(...reprises) : saut;
@@ -86,7 +88,8 @@ export function creerFiltre(surMessage, surPerte = () => {}) {
       const autre = reste.indexOf(DEBUT, 1);
       const fin = autre > 0 && (saut < 0 || autre < saut) ? autre : saut;
       const ligne = fin < 0 ? reste : reste.slice(0, fin);
-      const trace = ligne.indexOf(TRACE);
+      const releve = reste.search(TRACE);
+      const trace = fin < 0 || releve < fin ? releve : -1;
       const avant = trace < 0 ? ligne : ligne.slice(0, trace);
       const coupee = fin >= 0 && fin === saut && trace < 0 && COUPEE.test(ligne);
       // Cut right at its start, a message is nothing but that.
@@ -111,7 +114,7 @@ export function creerFiltre(surMessage, surPerte = () => {}) {
         reste = reste.slice(bout === ligne && fin === saut ? fin + 1 : bout.length);
         if (coupee) {
           jeter = true;
-          surPerte();
+          surPerte(garde);
         }
       } else {
         montre += DEBUT;

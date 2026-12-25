@@ -49,6 +49,8 @@ function analyser(source) {
   };
   const instructions = [];
   const liaisons = []; // the positions that set a simple name
+  // Where viper code is: from and to of the decorated functions.
+  const viper = [];
   let erreur = false;
   pythonLanguage.parser.parse(source).iterate({
     enter(n) {
@@ -58,6 +60,7 @@ function analyser(source) {
         const [debut, fin] = [ligneDe(from), ligneDe(to - 1)];
         instructions.push({ name, from, to, debut, fin, noeud: n.node });
       }
+      if (name === 'DecoratedStatement' && estViper(n.node, source)) viper.push({ from, to });
       if (lie(n.node, source)) liaisons.push({ from, ligne: ligneDe(from) });
     },
   });
@@ -67,7 +70,7 @@ function analyser(source) {
     if (name !== 'DeleteStatement') continue;
     for (const n of enfants(noeud)) for (const nom of nomsDe(n, source)) supprimes.add(nom);
   }
-  derniere = { source, instructions, liaisons, supprimes, erreur };
+  derniere = { source, instructions, liaisons, supprimes, viper, erreur };
   return derniere;
 }
 
@@ -103,6 +106,13 @@ function cibles(noeud) {
   return fils.slice(0, fils.findLastIndex((n) => n.name === 'AssignOp') + 1);
 }
 
+// @micropython.viper, whatever the name of the module, or viper alone. Not native: its variables are objects.
+const estViper = (noeud, source) =>
+  [...enfants(noeud)].some(
+    (d) =>
+      d.name === 'Decorator' && /^@\s*(?:\w+\s*\.\s*)?viper\b/.test(source.slice(d.from, d.to)),
+  );
+
 // Whether this node puts a value in a simple name, whether the end mark reads it or not. Not an
 // import: a module is no value to show.
 function lie(noeud, source) {
@@ -123,9 +133,12 @@ function lie(noeud, source) {
 
 // The names that these statements set, in the order they are written, but for those that a
 // del names.
-function nomsDesInstructions(sur, { source, supprimes }) {
+function nomsDesInstructions(sur, { source, supprimes, viper }) {
   const noms = new Set();
-  for (const { noeud } of sur) {
+  for (const { noeud, from } of sur) {
+    // In viper code a variable may be a native integer: giving it to a function makes an
+    // object, which raises with the memory locked.
+    if (viper.some((f) => f.from <= from && from < f.to)) continue;
     for (const n of cibles(noeud)) for (const nom of nomsDe(n, source)) noms.add(nom);
   }
   return [...noms].filter((nom) => !supprimes.has(nom)).slice(0, VALEURS_MAX);

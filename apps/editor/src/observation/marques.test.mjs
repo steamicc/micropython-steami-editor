@@ -231,3 +231,46 @@ test('marquage: whether the line sets a simple name, read by its mark or not', (
   // Not what another line sets.
   assert.equal(affecte('for i in r:\n    print(i)\n', 2), false);
 });
+
+// In viper code, a variable may be a native integer: giving it to the mark makes an object of
+// it, which raises with the memory locked (seen on a V1b and a V1c).
+test('the mark of the end reads no variable of a viper function', () => {
+  const source = `import micropython
+from micropython import viper
+
+@micropython.viper
+def a(p: int):
+    x = p + 1
+    def b():
+        y = 2
+
+@viper
+def c():
+    z = 3
+
+@micropython.native
+def d():
+    n = 4
+
+def e():
+    f = 5
+
+g = 6
+`;
+  assert.deepEqual(nomsAffectes('@mp.viper\ndef f(p: int):\n    x = p\n', 3), []);
+  const lignes = [6, 8, 12, 16, 19, 21];
+  assert.deepEqual(
+    lignes.map((l) => [l, nomsAffectes(source, l)]),
+    [
+      [6, []],
+      [8, []],
+      [12, []],
+      [16, ['n']],
+      [19, ['f']],
+      [21, ['g']],
+    ],
+  );
+  const viper = marquage(source, 6);
+  assert.deepEqual([viper.noms, viper.affecte, viper.sortie], [[], true, true]);
+  assert.match(viper.source, /_steami_pt\(-6\)/);
+});

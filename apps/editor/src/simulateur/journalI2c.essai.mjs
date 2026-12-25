@@ -550,3 +550,14 @@ f()
   assert.equal(fin, 'normale', texte);
   assert.deepEqual(valeurs(lots), []);
 });
+
+test('a line entered again before its end: only the exit that follows an entry tells', async () => {
+  const source = `def f(n):
+    r = 5 if n == 0 else 100 + f(n - 1)
+    return r
+f(1)
+`;
+  const { fin, texte, lots } = await observerLigne(source, 2);
+  assert.equal(fin, 'normale', texte);
+  assert.deepEqual(valeurs(lots), [{ ligne: 2, passage: 2, textes: ['5'] }]);
+});

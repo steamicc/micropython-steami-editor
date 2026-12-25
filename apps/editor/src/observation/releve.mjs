@@ -1,5 +1,6 @@
 // Turns the messages of the observer of the board (carte.mjs) back into captures, for
-// controler() and decoderI2c(). A capture that is not whole is never taken for a good one.
+// controler() and decoderI2c(), and into values. A capture that is not whole is never taken
+// for a good one.
 
 // The defects the board tells by number.
 const DEFAUTS = [null, 'dma', 'reglage'];
@@ -29,8 +30,9 @@ function ajouterMorceau(capture, d) {
   return true;
 }
 
-// surCapture({ ligne, passage, capture }), surFin({ passages }), surEtat('pret' | 'memoire').
-export function creerReleve({ surCapture, surFin, surEtat }) {
+// surCapture({ ligne, passage, capture }), surFin({ passages }), surEtat('pret' | 'memoire'),
+// surValeur({ ligne, passage, textes }).
+export function creerReleve({ surCapture, surFin, surEtat, surValeur = () => {} }) {
   // The capture whose chunks are coming.
   let courante = null;
 
@@ -64,6 +66,14 @@ export function creerReleve({ surCapture, surFin, surEtat }) {
           defaut: entiere && connu ? DEFAUTS[entete.defaut] : 'reglage',
         },
       });
+    } else if (type === 'valeur') {
+      const { ligne, passage, v } = message;
+      const lisible =
+        [ligne, passage].every(Number.isInteger) &&
+        passage > 0 &&
+        Array.isArray(v) &&
+        v.every((texte) => typeof texte === 'string');
+      if (lisible) surValeur({ ligne, passage, textes: v });
     } else if (type === 'fin') {
       courante = null;
       surFin({ passages: message.passages });

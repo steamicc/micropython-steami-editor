@@ -1,7 +1,9 @@
 // The observer that runs on the board: a mark before the observed line starts TIM17, which
 // paces DMA2 channel 7 copying the byte of GPIOB that holds SCL (PB8, bit 0) and SDA (PB9,
 // bit 1) into a buffer; the mark after it stops them and prints the runs of equal levels as
-// messages (messages.mjs, releve.mjs). Registers proven on a V1c and a V1b.
+// messages (messages.mjs, releve.mjs). Registers proven on a V1c and a V1b. The mark of the end
+// is also given the variables that the line sets: their texts (valeurs.mjs) leave once the
+// capture is sent.
 //
 // What it must keep:
 // - a mark may run with the memory locked (Timer callback): starting and stopping allocate
@@ -14,9 +16,70 @@
 //   so: what follows the line may be in it;
 // - the DMA is never circular, and its address and length come from the buffer that exists;
 // - a message starts with its type, written by hand: a dict would not keep the order;
-// - errors are kept from the program, but not KeyboardInterrupt.
+// - errors are kept from the program, but not KeyboardInterrupt;
+// - values leave for passages 1 and 2, then four times a second at most: the DAPLink loses
+//   characters when the page is busy. Meanwhile the last ones are kept, only if they are numbers,
+//   booleans or None, so that nothing of the program is held in memory; they leave at the end;
+// - only an exit that follows an entry tells values: after that of a line entered again before
+//   its end (recursion), the outer exit would give its values with the passage of the inner one.
+//   Two asyncio tasks on the same line, or an inner passage left by a caught error, may still
+//   shift the number of the passage;
+// - the common case of a loop (passage 3 on, one variable, nothing to send) is done in the mark
+//   itself: a call of a function of the board takes some 20 µs on it;
+// - a brace of a value is written \u007b: a cut message is recognised by the lack of one;
+// - the mark is a function of the module that uses globals: a closure would not run with the
+//   memory locked.
 // The tests run it without its machine code, with lists as registers for ptr32.
 import { NOM_MARQUE } from './marques.mjs';
+import { CODE_VALEURS } from './valeurs.mjs';
+
+// Installed only when the line sets a variable. NOMS: how many.
+const ENVOI_VALEURS = String.raw`from json import dumps
+from time import ticks_ms
+
+# VA to VD, of the line VL and the passage GARDE (0: none): the values that wait to be sent.
+VA = VB = VC = VD = None
+VL = ENVOI = 0
+
+def simple(v):
+    t = type(v)
+    return t is int or t is float or t is bool or v is None
+
+def dire(ligne, p, a, b, c, d):
+    global ENVOI, GARDE
+    # Counted from the try: one that lacks memory is not tried again at each passage.
+    ENVOI = ticks_ms()
+    try:
+        v = dumps([_texte(x) for x in (a, b, c, d)[:NOMS]]).replace('{', '\\u007b')
+        print('\x1e{"type":"valeur","ligne":%d,"passage":%d,"v":%s}' % (ligne, p, v))
+        GARDE = 0
+    except KeyboardInterrupt:
+        GARDE = 0
+        print()
+        raise
+    except Exception:
+        pass
+
+def ranger(ligne, p, a, b, c, d):
+    global OCCUPE, GARDE, VL, VA, VB, VC, VD
+    # A callback must not mix its values with these, nor its message.
+    OCCUPE = True
+    try:
+        GARDE = 0
+        if simple(a) and (NOMS < 2 or simple(b) and (NOMS < 3 or simple(c) and (NOMS < 4 or simple(d)))):
+            # One by one: a tuple of four would take memory.
+            VL = ligne
+            VA = a
+            VB = b
+            VC = c
+            VD = d
+            GARDE = p
+        # FINI: the end, nothing will come after.
+        if p < 3 or FINI or not 0 <= ticks_diff(ticks_ms(), ENVOI) < 250:
+            dire(ligne, p, a, b, c, d)
+    finally:
+        OCCUPE = False
+`;
 
 const OBSERVATEUR = String.raw`import builtins, gc
 from binascii import b2a_base64
@@ -26,7 +89,8 @@ from uctypes import addressof
 
 BUF = None
 TAILLE = ADRESSE = T0 = US = RESTE = DEFAUT = ARR = LIGNE = PASSAGE = PASSAGES = ATTENTE = 0
-EN_COURS = OCCUPE = FINI = SANS_FIN = False
+GARDE = 0
+ENTREE = EN_COURS = OCCUPE = FINI = SANS_FIN = False
 
 @micropython.viper
 def arreter_materiel():
@@ -134,21 +198,51 @@ def envoyer():
         if PASSAGE == 2 and not ATTENTE:
             liberer()
 
+# VALEURS
 def marque(n, a=None, b=None, c=None, d=None):
-    global ARR, LIGNE, PASSAGE, PASSAGES, EN_COURS, ATTENTE, FINI, SANS_FIN
+    global ARR, LIGNE, PASSAGE, PASSAGES, EN_COURS, ATTENTE, FINI, SANS_FIN, ENTREE
+    global OCCUPE, GARDE, VA, VL
     try:
+        # A loop, once no capture is left, takes the shortest way: nothing here calls a
+        # function of the observer.
         if n > 0:
             PASSAGES += 1
+            ENTREE = True
+            if PASSAGES > 2 and not EN_COURS and not ATTENTE:
+                return
+        # Read now: a callback may count another passage while the capture is sent.
+        p = PASSAGES
+        # Whether this mark follows an entry, even one that is ignored below.
+        entree = ENTREE
+        ENTREE = n > 0
         if FINI or OCCUPE:
             return
+        if n < 0 and p > 2 and not EN_COURS and not ATTENTE:
+            if not NOMS:
+                return
+            # What ranger() does for one variable when nothing leaves.
+            if entree and NOMS == 1 and 0 <= ticks_diff(ticks_ms(), ENVOI) < 250:
+                t = type(a)
+                try:
+                    OCCUPE = True
+                    if t is int or t is float or t is bool or a is None:
+                        if VL != -n:
+                            VL = -n
+                        VA = a
+                        GARDE = p
+                    else:
+                        GARDE = 0
+                finally:
+                    OCCUPE = False
+                return
         if EN_COURS:
             EN_COURS = False
             couper()
             SANS_FIN = n >= 0
             ATTENTE = 2
+        if not n and (ATTENTE or GARDE):
+            gc.collect()
         if ATTENTE:
-            if not n:
-                gc.collect()
             envoyer()
         if n > 0:
             if PASSAGES < 3 and BUF is not None:
@@ -158,8 +252,13 @@ def marque(n, a=None, b=None, c=None, d=None):
                 ARR = F // (1000000 * PASSAGES) - 1
                 partir()
                 EN_COURS = True
-        elif not n:
+        elif n:
+            if NOMS and entree:
+                ranger(-n, p, a, b, c, d)
+        else:
             FINI = True
+            if GARDE:
+                ranger(VL, GARDE, VA, VB, VC, VD)
             liberer()
             print('\x1e{"type":"fin","passages":%d}' % PASSAGES)
     except Exception:
@@ -193,10 +292,13 @@ if STEAMI:
 `;
 
 // The code to run before the program. steami: begin the board first, so that finding its
-// revision does not fill the capture of the first line.
-export function scriptInstallation({ steami }) {
+// revision does not fill the capture of the first line. noms: how many variables the mark of
+// the end is given.
+export function scriptInstallation({ steami, noms = 0 }) {
+  const valeurs = noms ? `${CODE_VALEURS}\n${ENVOI_VALEURS}\n` : '';
+  const observateur = OBSERVATEUR.replace('# VALEURS\n', () => valeurs);
   return `def _installer():
-    exec(compile(r'''${OBSERVATEUR}''', '_obs', 'exec'), {'STEAMI': ${steami ? 'True' : 'False'}})
+    exec(compile(r'''${observateur}''', '_obs', 'exec'), {'STEAMI': ${steami ? 'True' : 'False'}, 'NOMS': ${noms}})
 try:
     _installer()
 finally:
