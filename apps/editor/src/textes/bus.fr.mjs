@@ -48,6 +48,8 @@ export const TEXTES_BUS = {
   videEnCours: 'Aucun échange I²C pour l’instant.',
   videFini: 'Aucun échange I²C pendant ce programme.',
   videLigne: (ligne) => `Aucun échange I²C pendant la ligne ${ligne}.`,
+  ligneNonReperee: (ligne) =>
+    `La fin de la ligne ${ligne} n’a pas été vue : ses échanges ne sont pas repérés.`,
   simule:
     'Échanges du programme avec un capteur simulé. Schéma dessiné à partir des octets, ce n’est pas une mesure.',
   choisir: 'Choisir un échange pour voir ses octets.',

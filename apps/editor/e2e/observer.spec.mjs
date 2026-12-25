@@ -401,6 +401,28 @@ lire()
   await expect(liste(page).locator('[data-observee]').first()).toContainText(T.aPartirDeLigne(4));
 });
 
+test('in the simulator: a line whose late exchanges are not placed is not said without any', async ({
+  page,
+}) => {
+  const programme = `from time import sleep_ms
+from steami import Temperature
+t = Temperature()
+def lente():
+    sleep_ms(200)
+    return t.read()
+def lire():
+    return lente()
+lire()
+`;
+  await ouvrir(page, { cible: 'simulateur', programme });
+  await curseur(page, 8);
+  await observer(page, 8).click();
+  await expect(vue(page).getByText(T.ligneNonReperee(8), { exact: true })).toBeVisible({
+    timeout: 30_000,
+  });
+  await expect(vue(page).getByText(T.videLigne(8), { exact: true })).toBeHidden();
+});
+
 test('an example shown: it has to be opened before one of its lines is observed', async ({
   page,
 }) => {
