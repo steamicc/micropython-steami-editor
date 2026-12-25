@@ -163,7 +163,7 @@ for (const [ligne, noms] of [
   ['f(v=1)', []],
   ['import time', []],
   ['if ok: v = 1', ['v']],
-  ['del x; x = 1', ['x']],
+  ['del x; x = 1', []],
   ['a = b = 1; del (a), [c]', ['b']],
   ['self.n += 1', []],
   ['t[i] = x = y', ['x']],
@@ -176,4 +176,25 @@ test('the end mark is given the names', () => {
   assert.equal(marquer('v = t.read()', [1]), '_steami_pt(1); v = t.read(); _steami_pt(-1, v)');
   assert.equal(marquer('print(1)', [1]), '_steami_pt(1); print(1); _steami_pt(-1)');
   assert.equal(marquer('x = 1; return', [1]), '_steami_pt(1); x = 1; return');
+});
+
+test('a name that some del of the program names is never given to the end mark', () => {
+  for (const [source, ligne, noms] of [
+    ['def f():\n    global x\n    del x\nx = 1; f()\n', 4, []],
+    [
+      'def g():\n    y = 0\n    def h():\n        nonlocal y\n        del (y)\n    y = 1; h()\n',
+      6,
+      [],
+    ],
+    ['a = b = c = 1\ndel (a, b)\ndel [c]\n', 1, []],
+    ['x = 1\nif x:\n    del x\n', 1, []],
+    ['t = x = [1]\ndel t[0], x.a\n', 1, ['t', 'x']],
+    // Left out before the cut to four names.
+    ['a, b, c, d, e = lire()\ndel a\n', 1, ['b', 'c', 'd', 'e']],
+  ]) {
+    assert.deepEqual(nomsAffectes(source, ligne), noms, source);
+    assert.deepEqual(marquage(source, ligne).noms, noms, source);
+    const fin = [-ligne, ...noms].join(', ');
+    assert.ok(marquer(source, [ligne]).includes(`${NOM_MARQUE}(${fin})`), source);
+  }
 });

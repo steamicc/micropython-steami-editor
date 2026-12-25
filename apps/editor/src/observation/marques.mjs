@@ -59,7 +59,13 @@ function analyser(source) {
       }
     },
   });
-  derniere = { source, instructions, erreur };
+  // Any del of the source may run before an end mark, through a function (global, nonlocal).
+  const supprimes = new Set();
+  for (const { name, noeud } of instructions) {
+    if (name !== 'DeleteStatement') continue;
+    for (const n of enfants(noeud)) for (const nom of nomsDe(n, source)) supprimes.add(nom);
+  }
+  derniere = { source, instructions, supprimes, erreur };
   return derniere;
 }
 
@@ -87,15 +93,12 @@ function* nomsDe(noeud, source) {
   else if (GROUPES.has(noeud.name)) for (const n of enfants(noeud)) yield* nomsDe(n, source);
 }
 
-// The names that these statements leave bound, in the order they are written.
-function nomsDesInstructions(sur, source) {
+// The names that these statements set, in the order they are written, but for those that a
+// del names.
+function nomsDesInstructions(sur, { source, supprimes }) {
   const noms = new Set();
   for (const { name, noeud } of sur) {
     const fils = [...enfants(noeud)];
-    if (name === 'DeleteStatement') {
-      for (const n of fils) for (const nom of nomsDe(n, source)) noms.delete(nom);
-      continue;
-    }
     // Without « = » (v: int), nothing is assigned.
     let cibles = [];
     if (name === 'AssignStatement') {
@@ -105,29 +108,30 @@ function nomsDesInstructions(sur, source) {
     }
     for (const n of cibles) for (const nom of nomsDe(n, source)) noms.add(nom);
   }
-  return [...noms].slice(0, VALEURS_MAX);
+  return [...noms].filter((nom) => !supprimes.has(nom)).slice(0, VALEURS_MAX);
 }
 
 // The variables that the line sets, VALEURS_MAX at most: those its end mark is given.
 export function nomsAffectes(source, ligne) {
-  const { instructions } = analyser(source);
+  const analyse = analyser(source);
   return nomsDesInstructions(
-    instructions.filter((i) => i.debut === ligne),
-    source,
+    analyse.instructions.filter((i) => i.debut === ligne),
+    analyse,
   );
 }
 
 // The source with marks around the statements that start on each of these lines, which
 // ligneObservable() gave. A line that is left by return, break... has no mark at its end.
 export function marquer(source, lignes) {
-  const { instructions } = analyser(source);
+  const analyse = analyser(source);
+  const { instructions } = analyse;
   const ajouts = [];
   for (const ligne of new Set(lignes)) {
     const sur = instructions.filter((i) => i.debut === ligne);
     if (sur.length === 0) continue;
     ajouts.push([sur[0].from, `${NOM_MARQUE}(${ligne}); `]);
     if (!sur.some((i) => SORTIES.has(i.name))) {
-      const valeurs = [-ligne, ...nomsDesInstructions(sur, source)].join(', ');
+      const valeurs = [-ligne, ...nomsDesInstructions(sur, analyse)].join(', ');
       ajouts.push([sur.at(-1).to, `; ${NOM_MARQUE}(${valeurs})`]);
     }
   }

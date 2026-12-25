@@ -101,6 +101,25 @@ for (const id of COMPARES) {
   });
 }
 
+test('a variable deleted by a function of the program: no error added', async () => {
+  const contenu = `def effacer():
+    global x
+    del x
+
+def dehors():
+    def dedans():
+        nonlocal y
+        del y
+    y = 1; dedans()
+
+x = 1; effacer()
+dehors()
+print('fin')
+`;
+  const { texte } = await comparer([{ nom: 'main.py', contenu }], 'del');
+  assert.equal(texte, 'fin');
+});
+
 test('a marked generator yields the same values', async () => {
   const contenu = `def compter():
     n = 0
