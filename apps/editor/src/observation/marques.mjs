@@ -1,6 +1,7 @@
 // The marks around a line of the program: a call to a function of the board just before and
 // just after what the line does. They add no line: the errors keep their line numbers.
 import { pythonLanguage } from '@codemirror/lang-python';
+import { CODE_VALEURS, VALEURS_MAX } from './valeurs.mjs';
 
 // Put in builtins by the board side of the observation.
 export const NOM_MARQUE = '_steami_pt';
@@ -49,10 +50,12 @@ function analyser(source) {
   const instructions = [];
   let erreur = false;
   pythonLanguage.parser.parse(source).iterate({
-    enter({ type, name, from, to }) {
+    enter(n) {
+      const { type, name, from, to } = n;
       if (type.isError) erreur = true;
       if (SIMPLES.has(name)) {
-        instructions.push({ name, from, to, debut: ligneDe(from), fin: ligneDe(to - 1) });
+        const [debut, fin] = [ligneDe(from), ligneDe(to - 1)];
+        instructions.push({ name, from, to, debut, fin, noeud: n.node });
       }
     },
   });
@@ -72,6 +75,48 @@ export function ligneObservable(source, ligne) {
   return trouvee ? { ligne: trouvee.debut } : { refus: 'aucune' };
 }
 
+// Gathered in a target: not an attribute nor an item, which are not names.
+const GROUPES = new Set(['TupleExpression', 'ArrayExpression', 'ParenthesizedExpression']);
+
+function* enfants(noeud) {
+  for (let n = noeud.firstChild; n; n = n.nextSibling) yield n;
+}
+
+function* nomsDe(noeud, source) {
+  if (noeud.name === 'VariableName') yield source.slice(noeud.from, noeud.to);
+  else if (GROUPES.has(noeud.name)) for (const n of enfants(noeud)) yield* nomsDe(n, source);
+}
+
+// The names that these statements leave bound, in the order they are written.
+function nomsDesInstructions(sur, source) {
+  const noms = new Set();
+  for (const { name, noeud } of sur) {
+    const fils = [...enfants(noeud)];
+    if (name === 'DeleteStatement') {
+      for (const n of fils) for (const nom of nomsDe(n, source)) noms.delete(nom);
+      continue;
+    }
+    // Without « = » (v: int), nothing is assigned.
+    let cibles = [];
+    if (name === 'AssignStatement') {
+      cibles = fils.slice(0, fils.findLastIndex((n) => n.name === 'AssignOp') + 1);
+    } else if (name === 'UpdateStatement') {
+      cibles = fils.slice(0, 1);
+    }
+    for (const n of cibles) for (const nom of nomsDe(n, source)) noms.add(nom);
+  }
+  return [...noms].slice(0, VALEURS_MAX);
+}
+
+// The variables that the line sets, VALEURS_MAX at most: those its end mark is given.
+export function nomsAffectes(source, ligne) {
+  const { instructions } = analyser(source);
+  return nomsDesInstructions(
+    instructions.filter((i) => i.debut === ligne),
+    source,
+  );
+}
+
 // The source with marks around the statements that start on each of these lines, which
 // ligneObservable() gave. A line that is left by return, break... has no mark at its end.
 export function marquer(source, lignes) {
@@ -82,7 +127,8 @@ export function marquer(source, lignes) {
     if (sur.length === 0) continue;
     ajouts.push([sur[0].from, `${NOM_MARQUE}(${ligne}); `]);
     if (!sur.some((i) => SORTIES.has(i.name))) {
-      ajouts.push([sur.at(-1).to, `; ${NOM_MARQUE}(-${ligne})`]);
+      const valeurs = [-ligne, ...nomsDesInstructions(sur, source)].join(', ');
+      ajouts.push([sur.at(-1).to, `; ${NOM_MARQUE}(${valeurs})`]);
     }
   }
   ajouts.sort(([a], [b]) => a - b);
@@ -96,17 +142,23 @@ export function marquer(source, lignes) {
 }
 
 // The source of main.py marked for this line, for the simulator: { source, ligne: that observed,
-// sortie: whether the line has a mark at its end, suite: suiteApresErreur() of the project }. null
+// sortie: whether the line has a mark at its end, suite: suiteApresErreur() of the project,
+// noms: the variables that mark is given, lecture: the Python that writes their values }. null
 // when no line can be marked.
 export function marquage(source, ligne, fichiers = [{ nom: 'main.py', contenu: source }]) {
   const observable = ligneObservable(source, ligne);
   if (!observable.ligne) return null;
-  const marquee = marquer(source, [observable.ligne]);
+  const { ligne: observee } = observable;
+  const marquee = marquer(source, [observee]);
+  // The closing parenthesis or the comma: line 6 is not line 60.
+  const sortie = new RegExp(`${NOM_MARQUE}\\(-${observee}[,)]`).test(marquee);
   return {
     source: marquee,
-    ligne: observable.ligne,
-    sortie: marquee.includes(`${NOM_MARQUE}(-${observable.ligne})`),
+    ligne: observee,
+    sortie,
     suite: suiteApresErreur(fichiers),
+    noms: sortie ? nomsAffectes(source, observee) : [],
+    lecture: CODE_VALEURS,
   };
 }
 

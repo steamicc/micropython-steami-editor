@@ -60,7 +60,7 @@ test('every example compiles with all its lines marked', async () => {
       const { marquee, lignes } = toutMarquer(contenu, chemin);
       assert.equal(compiler(marquee), null, chemin);
       // Without its marks, each line is the one of the program.
-      const sans = marquee.replace(/_steami_pt\(\d+\); |; _steami_pt\(-\d+\)/g, '');
+      const sans = marquee.replace(/_steami_pt\(\d+\); |; _steami_pt\(-\d+(?:, \w+)*\)/g, '');
       assert.equal(sans, contenu, chemin);
       marques += lignes.size;
     }
@@ -75,7 +75,7 @@ async function comparer(fichiers, nom) {
   assert.notEqual(marquee, contenu, nom);
   // The board does not give the function yet. It counts its calls, printed after the program.
   const executer = async (principal) => {
-    const source = `import builtins; _appels = []; builtins.${NOM_MARQUE} = _appels.append
+    const source = `import builtins; _appels = []; builtins.${NOM_MARQUE} = lambda n, a=None, b=None, c=None, d=None: _appels.append(n)
 ${principal}
 print(len(_appels))
 `;

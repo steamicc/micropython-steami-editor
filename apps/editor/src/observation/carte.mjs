@@ -134,7 +134,7 @@ def envoyer():
         if PASSAGE == 2 and not ATTENTE:
             liberer()
 
-def marque(n):
+def marque(n, a=None, b=None, c=None, d=None):
     global ARR, LIGNE, PASSAGE, PASSAGES, EN_COURS, ATTENTE, FINI, SANS_FIN
     try:
         if n > 0:

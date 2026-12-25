@@ -314,7 +314,7 @@ def observer(ligne):
     pendant = steami_sim.pendant
     passages = {}
 
-    def marque(n):
+    def marque(n, a=None, b=None, c=None, d=None):
         if n > 0:
             passages[n] = passages.get(n, 0) + 1
             pendant(n, passages[n])

@@ -8,6 +8,7 @@ import { creerBranchementJacdac } from './extensions/branchements/jacdac.mjs';
 import { creerBranchementRadio } from './extensions/branchements/radio.mjs';
 import { TEXTES } from '../textes/fr.mjs';
 import { marquage } from '../observation/marques.mjs';
+import { CODE_VALEURS } from '../observation/valeurs.mjs';
 import { LIMITE_NON_AFFICHE, coteMoteur, horlogeCommune } from './memoire.mjs';
 import { creerModulesExternes } from './modulesExternes.mjs';
 import { creerSimulateur } from './simulateur.mjs';
@@ -1510,17 +1511,18 @@ test('the exchanges: those of a stopped program still arrive, a new run empties 
 
 test('a line to observe: main.py leaves marked, the project of the page does not', () => {
   const b = banc({ marquage });
+  const observer = { ligne: 2, sortie: true, suite: false, noms: [], lecture: CODE_VALEURS };
   b.simulateur.executer(projet('a()\nb()\n'), { observer: 2 });
   b.worker.envoyer('pret');
   const envoye = () => b.worker.recus.at(-1);
   assert.equal(envoye().fichiers[0].contenu, 'a()\n_steami_pt(2); b(); _steami_pt(-2)\n');
   assert.equal(envoye().fichiers[1].contenu, 'x = 1');
-  assert.deepEqual(envoye().observer, { ligne: 2, sortie: true, suite: false });
+  assert.deepEqual(envoye().observer, observer);
 
   // Ctrl-D runs it again; what is typed afterwards takes the files as they are.
   b.simulateur.redemarrer();
   b.worker.envoyer('pret');
-  assert.deepEqual(envoye().observer, { ligne: 2, sortie: true, suite: false });
+  assert.deepEqual(envoye().observer, observer);
   const moteur = b.worker;
   moteur.envoyer('fin', { raison: 'normale' });
   b.worker.envoyer('pret');
