@@ -6,7 +6,8 @@
 // The state, null without an observation:
 //   { essai (its number), projet, ligne, phase: 'attente' | 'recue' | 'finie', passage, passages, echanges,
 //     capture, probleme: null | 'memoire' | 'dma' | 'reglage' | 'points' | 'SCL' | 'SDA' |
-//     'vide' | 'jamais' | 'arretee' | 'redemarree' | 'nom' | 'refus' (line not marked) |
+//     'vide' | 'vide-debut' (no
+//     exchange, and the capture stops before the end of the line) | 'jamais' | 'arretee' | 'redemarree' | 'nom' | 'refus' (line not marked) |
 //     'preparation' (observer not installed) | 'perdue' (nothing came back, or the capture was
 //     lost on the way) | 'sans-capture' (stopped before any capture began), incomplete (the
 //     memory was full, and the end of the line may be missing) }
@@ -137,13 +138,16 @@ export function creerObservation({ surChangement = () => {} } = {}) {
     const defaut = controler(capture) ?? ligneBloquee(capture);
     const pendant = { ligne, passage };
     const echanges = defaut ? [] : decoderI2c(capture).map((e) => ({ ...e, pendant }));
+    const manque = capture.pleine && !(aLaFin && finAuRepos(capture));
+    // Without any exchange, a capture that stops too early says nothing of the rest of the line.
+    const vide = !defaut && !echanges.length;
     changer({
       phase: etat.phase === 'finie' ? 'finie' : 'recue',
       passage,
       capture,
       echanges,
-      incomplete: capture.pleine && !(aLaFin && finAuRepos(capture)),
-      probleme: defaut ?? (echanges.length ? null : 'vide'),
+      incomplete: manque && !vide,
+      probleme: defaut ?? (vide ? (manque ? 'vide-debut' : 'vide') : null),
     });
   }
 

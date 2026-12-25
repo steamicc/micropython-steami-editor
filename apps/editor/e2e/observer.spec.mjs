@@ -173,6 +173,12 @@ for (const [cas, observation, message, programme = MESURES, ligne = 6] of [
     T.coupee,
   ],
   ['a full memory of capture', [...capture(1, { pleine: 1 }), fin(1)], T.incomplete],
+  [
+    'a capture without exchanges that stops too early',
+    [...capture(1, { suites: [[3, 50000]], pleine: 1 }), fin(1)],
+    // 50 000 points at 2 MHz.
+    'Aucun échange I²C au début de la ligne 6 : la capture s’arrête après 25 ms.',
+  ],
   ['not enough memory', [{ type: 'memoire' }], T.problemes.memoire()],
   ['a board restarted', [{ type: 'absent' }], T.problemes.redemarree(), UNE_FOIS, 3],
 ]) {
@@ -181,6 +187,9 @@ for (const [cas, observation, message, programme = MESURES, ligne = 6] of [
     await curseur(page, ligne);
     await observer(page, ligne).click();
     await expect(vue(page).getByText(message, { exact: true })).toBeVisible();
+    if (cas.endsWith('too early')) {
+      await expect(vue(page).locator('.echanges-probleme')).toHaveCount(1);
+    }
   });
 }
 

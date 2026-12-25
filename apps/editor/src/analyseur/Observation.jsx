@@ -61,7 +61,9 @@ export function direObservation(etat) {
   if (!etat) return { etat: null, messages: [] };
   const { ligne, passage, phase, capture, echanges, probleme } = etat;
   const messages = [];
-  if (probleme) messages.push(T.problemes[probleme](ligne));
+  // How long the capture lasted, in ms: its points, not the time until the marks stopped it.
+  const ms = capture && Math.round((capture.points * 1000) / capture.frequence);
+  if (probleme) messages.push(T.problemes[probleme](ligne, ms));
   // One of the two is enough.
   if (echanges.some((e) => e.coupe)) messages.push(T.coupee);
   else if (etat.incomplete) messages.push(T.incomplete);

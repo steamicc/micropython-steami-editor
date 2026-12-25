@@ -73,6 +73,8 @@ export const TEXTES_BUS = {
   // What to say of each probleme of observation.mjs.
   problemes: {
     vide: (ligne) => `Aucun échange I²C pendant la ligne ${ligne}.`,
+    'vide-debut': (ligne, ms) =>
+      `Aucun échange I²C au début de la ligne ${ligne} : la capture s’arrête après ${ms} ms.`,
     jamais: (ligne) => `Le programme n’est pas passé par la ligne ${ligne}.`,
     refus: (ligne) => `La ligne ${ligne} n’a pas été observée.`,
     SCL: () => 'SCL reste à 0 : aucun échange possible. Redémarrer la carte.',

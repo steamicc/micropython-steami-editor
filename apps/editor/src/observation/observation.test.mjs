@@ -496,3 +496,21 @@ test('a run that is refused leaves the mark of the one before', async () => {
   await essayer(PROJET, null);
   assert.deepEqual(departs, [6, null]);
 });
+
+// The screen of a line may be drawn for longer than the capture: nothing is known of the rest.
+test('a capture without exchanges that stops before the end of the line', async () => {
+  const voir = async (scenario) => {
+    const b = preparer(scenario);
+    await b.essayer();
+    const { probleme, incomplete } = b.observation.etat;
+    return [probleme, incomplete];
+  };
+  const seule = (entete) => capture(1, { suites: [[3, 50000]], ...entete });
+  assert.deepEqual(await voir({ programme: { sortie: [seule({ pleine: 1 })] } }), [
+    'vide-debut',
+    false,
+  ]);
+  // The whole line, or a bus at rest after a line that raised: nothing is missing.
+  assert.deepEqual(await voir({ programme: { sortie: [seule()] } }), ['vide', false]);
+  assert.deepEqual(await voir({ apres: seule({ pleine: 1 }) + fin(1) }), ['vide', false]);
+});
