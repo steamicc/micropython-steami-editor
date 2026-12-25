@@ -1515,12 +1515,12 @@ test('a line to observe: main.py leaves marked, the project of the page does not
   const envoye = () => b.worker.recus.at(-1);
   assert.equal(envoye().fichiers[0].contenu, 'a()\n_steami_pt(2); b(); _steami_pt(-2)\n');
   assert.equal(envoye().fichiers[1].contenu, 'x = 1');
-  assert.deepEqual(envoye().observer, { ligne: 2, suite: false });
+  assert.deepEqual(envoye().observer, { ligne: 2, sortie: true, suite: false });
 
   // Ctrl-D runs it again; what is typed afterwards takes the files as they are.
   b.simulateur.redemarrer();
   b.worker.envoyer('pret');
-  assert.deepEqual(envoye().observer, { ligne: 2, suite: false });
+  assert.deepEqual(envoye().observer, { ligne: 2, sortie: true, suite: false });
   const moteur = b.worker;
   moteur.envoyer('fin', { raison: 'normale' });
   b.worker.envoyer('pret');

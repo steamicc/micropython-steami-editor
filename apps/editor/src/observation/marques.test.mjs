@@ -96,11 +96,13 @@ test('marquage: the marked source, its line, and whether the line has an end', (
   assert.deepEqual(marquage('a = 1\nwhile True:\n    b()\n', 2), {
     source: 'a = 1\nwhile True:\n    _steami_pt(3); b(); _steami_pt(-3)\n',
     ligne: 3,
+    sortie: true,
     suite: false,
   });
   assert.equal(marquage('with a() as b:\n    c()\n', 2).suite, true);
   const autre = [{ nom: 'outils.py', contenu: 'try:\n    a()\nfinally:\n    b()\n' }];
   assert.equal(marquage('a()\n', 1, autre).suite, true, 'another file of the project');
+  assert.equal(marquage('def f():\n    return 1\n', 2).sortie, false);
   assert.equal(marquage('if x\n', 1), null);
   assert.equal(marquage('', 1), null);
 });
@@ -121,6 +123,9 @@ test('code may run after an error: a word of any .py file of the project says it
     'micropython.schedule(f, 0)\n',
     'bouton.callback(f)\n',
     'import _thread\n',
+    'exp.interrupt_on_change(0, f)\n',
+    'exp.interrupt_on_falling(0, f)\n',
+    'exp.watch_changes(0, f)\n',
   ]) {
     assert.equal(suiteApresErreur(projet(contenu)), true, contenu);
   }

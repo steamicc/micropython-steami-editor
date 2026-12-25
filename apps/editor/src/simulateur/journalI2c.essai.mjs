@@ -386,8 +386,56 @@ lire()
 `;
   const echec = await observerLigne(programme('0x77'), 3);
   assert.equal(echec.fin, 'erreur', echec.texte);
-  assert.ok(!sansFin(echec.lots));
+  // It may have been announced while the line ran.
+  assert.equal(dernierSansFin(echec.lots), false);
   const normal = await observerLigne(programme('0x76'), 3);
   assert.equal(normal.fin, 'normale', normal.texte);
   assert.ok(sansFin(normal.lots));
+});
+
+// The last value of sansFin that the page was told.
+const dernierSansFin = (lots) => lots.findLast((lot) => 'sansFin' in lot)?.sansFin ?? false;
+
+test('a line left by return, then an endless loop: said from the first batch', async () => {
+  let page = null;
+  let debut = null;
+  const principal = `from steami import Steami; from time import sleep_ms; bus = Steami.i2c()
+def lire():
+    return bus.readfrom_mem(0x76, 0xD0, 1)
+def f():
+    lire()
+f()
+while True:
+    bus.readfrom_mem(0x20, 0x09, 1)
+    sleep_ms(20)
+`;
+  const { source, ...pourLeMoteur } = marquage(principal, 3);
+  const { lots } = await observer(source, {
+    observer: pourLeMoteur,
+    preparer: (laPage) => (page = laPage),
+    surLot() {
+      debut ??= Date.now();
+      if (Date.now() - debut >= 500) page.interrompre();
+    },
+  });
+  assert.ok(lots.length > 2, `${lots.length} batches`);
+  assert.equal(lots[0].sansFin, true);
+  assert.equal(dernierSansFin(lots), true);
+});
+
+test('a failing return, sent before its error: taken back', async () => {
+  const { fin, texte, lots } = await observerLigne(
+    `from steami import Steami; from time import sleep_ms; bus = Steami.i2c()
+def lire():
+    return (sleep_ms(200), bus.readfrom_mem(0x77, 0xD0, 1))
+lire()
+`,
+    3,
+  );
+  assert.equal(fin, 'erreur', texte);
+  assert.ok(
+    lots.some((lot) => lot.sansFin === true),
+    'announced while the line runs',
+  );
+  assert.equal(dernierSansFin(lots), false);
 });

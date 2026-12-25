@@ -30,8 +30,9 @@ export function marquerPlages(liste, avant, plages) {
 
 // envoyer({ liste, oublies, plages?, sansFin? }): the exchanges finished since the last
 // sending, the last taille of them; oublies: how many before those are lost; plages: see
-// marquerPlages(); sansFin: true, sent once an end of the observed line was missed. horloge()
-// gives milliseconds. periode: between two sendings while the program goes on.
+// marquerPlages(); sansFin: sent when it changes, true once an end of the observed line was
+// missed, or while a line without an end mark runs. horloge() gives milliseconds. periode:
+// between two sendings while the program goes on.
 export function creerJournalI2c({ envoyer, horloge, taille = ECHANGES_GARDES, periode = 100 }) {
   let finis = [];
   let oublies = 0;
@@ -44,6 +45,7 @@ export function creerJournalI2c({ envoyer, horloge, taille = ECHANGES_GARDES, pe
   const tardifs = new WeakSet(); // those of the line that started after terme
   let tardif = false; // one did, since the entry
   let jamaisVue = false; // an end of the line was missed
+  let annoncee = false; // the line that runs has no mark at its end
   let dite = false; // the sansFin that the page has
   let plages = [];
 
@@ -63,14 +65,17 @@ export function creerJournalI2c({ envoyer, horloge, taille = ECHANGES_GARDES, pe
     return echange;
   }
 
-  const aEnvoyer = () => finis.length > 0 || plages.length > 0 || jamaisVue !== dite;
+  // A line without an end mark is said to miss it from its entry: the program may go on for
+  // ever. Taken back if an uncaught error ends it (sortir()).
+  const sansFin = () => jamaisVue || annoncee;
+  const aEnvoyer = () => finis.length > 0 || plages.length > 0 || sansFin() !== dite;
 
   function expedier() {
     if (!aEnvoyer()) return;
     const trop = Math.max(0, finis.length - taille);
     const lot = { liste: finis.slice(trop), oublies: oublies + trop };
     if (plages.length > 0) lot.plages = plages;
-    if (jamaisVue !== dite) lot.sansFin = dite = jamaisVue;
+    if (sansFin() !== dite) lot.sansFin = dite = sansFin();
     finis = [];
     oublies = 0;
     plages = [];
@@ -127,11 +132,11 @@ export function creerJournalI2c({ envoyer, horloge, taille = ECHANGES_GARDES, pe
       finir({ ...nouveau(bus), balayage: adresses });
     },
     // The entry of the observed line: { ligne, passage } of the exchanges that start from now
-    // on, for a limited time. null: what ran is over.
-    pendant(ou) {
-      // The line before was left without its end. Not said earlier, even of a line without an
-      // end mark: an uncaught error may still end it (python/_carte.py).
+    // on, for a limited time. avecFin: the line has a mark at its end. null: what ran is over.
+    pendant(ou, avecFin = true) {
+      // The line before was left without its end.
       if (marque) jamaisVue = true;
+      annoncee = Boolean(ou) && !avecFin;
       marque = ou;
       terme = horloge() + DUREE_SANS_FIN;
       entree = total;
@@ -147,6 +152,7 @@ export function creerJournalI2c({ envoyer, horloge, taille = ECHANGES_GARDES, pe
         }
       }
       marque = null;
+      annoncee = false;
       tardif = false;
     },
     relancer,
