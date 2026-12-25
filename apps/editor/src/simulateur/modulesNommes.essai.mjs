@@ -69,6 +69,38 @@ test('launched as soon as the page is open: the only write of the program moves 
   assert.deepEqual([ids(page), page.externes.liste], [[], []]);
 });
 
+test('a cursor at 60: the first read of each new program, staying there or back again', async () => {
+  // It says its cursor when it is plugged, as docs/interface.md of the extensions asks.
+  const page = ouvrir(
+    async () => `export default {
+  interface: 2, nom: 'Servo', branchements: ['jacdac'], utile: { classes: ['Servo'] },
+  demarrer({ jacdac, panneau }) {
+    const module = jacdac.brancher({ services: ['servo'] });
+    const dire = () => module.services[0].changer('angle', panneau.lire('bras'));
+    panneau.decrire([{ type: 'curseur', id: 'bras', nom: 'Bras', min: 0, max: 180, action: dire }]);
+    module.surBranchement((oui) => oui && dire());
+  },
+};`,
+  );
+  const lire = `${CLASSE}servo = jacdac.Servo()
+servo._bind()
+print('lu', int.from_bytes(servo._services[0].get(0x02), 'little') >> 16)
+`;
+  const lancer = async (programme, sortie) => {
+    page.lancer(programme);
+    await page.attendreFin('normale');
+    await page.attendreSortie(sortie);
+  };
+  await lancer(lire, 'lu 0\n');
+  page.simulateur.appareils[0].appareil.agir('bras', 60);
+  await lancer(`${lire}servo.set_angle(12)\n`, 'lu 60\n');
+  await lancer(lire, 'lu 60\n');
+  await lancer("import jacdac\nprint('rien')\n", 'rien\n');
+  assert.deepEqual(ids(page), []);
+  await lancer(lire, 'lu 60\n');
+  assert.equal(angle(page), 60);
+});
+
 test('an extension that takes too long: the program starts, and its module comes later', async () => {
   const page = ouvrir(async () => servo('await new Promise((r) => setTimeout(r, 6000));'));
   page.simulateur.preparer();

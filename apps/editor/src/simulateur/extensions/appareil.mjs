@@ -32,6 +32,9 @@ const SUIVIS_MAX = 10; // functions of the program: each one is looked for in it
 
 const T = TEXTES.simulateurExtensions;
 
+// The controls whose value is kept when the device leaves, for the next one (reglages(), rendre()).
+const REGLAGES = ['curseur', 'nombre', 'choix'];
+
 // The panel with one control changed; the same one without it.
 function remplacer(controles, id, changer) {
   let change = false;
@@ -56,6 +59,11 @@ function remplacer(controles, id, changer) {
 const tenues = (controles) =>
   controles.flatMap((c) =>
     c.type === 'touche' ? (c.valeur ? [c.id] : []) : tenues(c.contenu ?? c.options ?? []),
+  );
+
+const reglagesDe = (controles) =>
+  controles.flatMap((c) =>
+    REGLAGES.includes(c.type) ? [[c.id, c.valeur]] : reglagesDe(c.contenu ?? c.options ?? []),
   );
 
 // branchements: the connections that it may ask for, { name: connection }. ouvrirPiece,
@@ -87,6 +95,8 @@ export function creerAppareil({
   let suivis = new Map(); // name of a function of the program -> its argument, as last told
   let actions = new Map(); // number of an action -> { id, valeur, vider }
   let numero = 0;
+  let pings = 0;
+  const attendus = new Map(); // number of a ping -> what its answer resolves
   const ouverts = new Map(); // name -> the connection open
   let demarree;
   let enDemarrage;
@@ -114,6 +124,8 @@ export function creerAppareil({
     piece?.fermer();
     piece = null;
     ouverts.forEach((ouvert) => ouvert.arreter());
+    attendus.forEach((resolve) => resolve());
+    attendus.clear();
     finirDemarrage();
   }
 
@@ -207,8 +219,10 @@ export function creerAppareil({
       clearTimeout(minuterie);
       surveiller();
     },
-    vivant() {
+    vivant({ n }) {
       silences = 0;
+      attendus.get(n)?.();
+      attendus.delete(n);
     },
     pret({ nom, utile, branchements: noms }) {
       // Once: the page writes it in its base.
@@ -290,6 +304,15 @@ export function creerAppareil({
     envoyer({ type: 'action', id, valeur, n: numero, vider, touche });
   }
 
+  // A promise: the extension has heard all that was sent, and what it asked for then is done; or it
+  // never will, the device being stopped, started again or removed.
+  function attendreReponse() {
+    pings += 1;
+    const reponse = new Promise((resolve) => attendus.set(pings, resolve));
+    envoyer({ type: 'ping', n: pings });
+    return reponse;
+  }
+
   function surveiller() {
     minuterie = setTimeout(
       proteger(essai, () => {
@@ -340,6 +363,13 @@ export function creerAppareil({
 
   // 'arret' when it does not run, else as refusDe() (panneau.mjs).
   const refus = (id, valeur) => (etat === 'marche' ? refusDe(controles, id, valeur) : 'arret');
+
+  // By the pupil, of a control that takes this value (refusDe()).
+  function donner({ id, type, bouton }, valeur) {
+    if (valeur !== null) controles = remplacer(controles, id, (c) => ({ ...c, valeur }));
+    envoyerAction(id, valeur, { vider: Boolean(bouton), touche: type === 'touche' });
+    surChangement();
+  }
 
   demarrer();
 
@@ -395,13 +425,34 @@ export function creerAppareil({
     agir(id, valeur) {
       const raison = refus(id, valeur);
       if (raison) return raison;
-      const { type, valeur: avant, bouton } = trouver(controles, id);
-      const touche = type === 'touche';
-      if (touche && valeur === avant) return null; // told already
-      if (valeur !== null) controles = remplacer(controles, id, (c) => ({ ...c, valeur }));
-      envoyerAction(id, valeur, { vider: Boolean(bouton), touche });
-      surChangement();
+      const c = trouver(controles, id);
+      if (c.type === 'touche' && valeur === c.valeur) return null; // told already
+      donner(c, valeur);
       return null;
+    },
+    // A new program: its Jacdac modules start afresh, as after a power cut (modulesExternes.mjs).
+    // Its panel stays: the extension hears it, and changes what it must. A promise: it has answered
+    // since, or never will, being stopped; null: nothing to wait for, it is stopped, or without a
+    // module.
+    repartir() {
+      const jacdac = ouverts.get('jacdac');
+      jacdac?.repartir();
+      return etat === 'marche' && jacdac?.modules.length > 0 ? attendreReponse() : null;
+    },
+    // [[id, valeur]]: its cursors, its numbers and its choices, folded or hidden ones too.
+    reglages: () => reglagesDe(controles),
+    // Those of a former device of the same extension, as the pupil would set them again; a value that
+    // is not possible any more is ignored. Folded or hidden, a control gets its own all the same. As
+    // repartir(): null when nothing has changed.
+    rendre(reglages) {
+      if (etat !== 'marche') return null;
+      const changes = reglages.filter(([id, valeur]) => {
+        const c = trouver(controles, id);
+        if (!c || !REGLAGES.includes(c.type) || c.valeur === valeur) return false;
+        return refusDe([{ ...c, visible: true }], id, valeur) === null;
+      });
+      changes.forEach(([id, valeur]) => donner(trouver(controles, id), valeur));
+      return changes.length > 0 ? attendreReponse() : null;
     },
     // A field with a button is being written: told with the button only.
     ecrire(id, valeur) {

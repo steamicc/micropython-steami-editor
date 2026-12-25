@@ -328,7 +328,7 @@ export function aSaLigne(ligne, fn) {
 
 const MESSAGES = {
   ouverte: () => ({}),
-  vivant: () => ({}),
+  vivant: (m) => ({ n: entier(m.n) }),
   pret: (m) => ({
     nom: libelle(m.nom, 'nom', NOM_MAX),
     utile: utiles(m.utile),

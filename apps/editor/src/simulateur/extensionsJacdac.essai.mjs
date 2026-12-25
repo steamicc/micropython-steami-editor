@@ -315,3 +315,46 @@ anneau._services[0].set_pixels(bytes((0, 255, 0)))
   );
   assert.equal(appareil.arret, null);
 });
+
+// As that of the site: at rest until « enabled » is written, and when it is plugged.
+const AU_REPOS = `export default {
+  interface: 2, nom: 'Servo', branchements: ['jacdac'], utile: { classes: ['Servo'] },
+  demarrer({ jacdac, panneau }) {
+    const module = jacdac.brancher({ services: ['servo'] });
+    const [bras] = module.services;
+    panneau.decrire([
+      { type: 'cadran', id: 'bras1', nom: 'Bras', min: 0, max: 180, unite: '°', repos: true }]);
+    bras.surEcriture('angle', (valeur) => panneau.changer('bras1', { valeur }));
+    bras.surEcriture('enabled', (oui) => panneau.changer('bras1', { repos: !oui }));
+    module.surBranchement(() => panneau.changer('bras1', { repos: true }));
+  },
+};`;
+
+test('a servo left at 90: at rest for the next program', async () => {
+  const catalogue = [
+    { id: 'servo', nom: 'Servo', utile: { classes: ['Servo'] }, branchements: ['jacdac'] },
+  ];
+  const classe = CLASSE.replace('(Bras, Bras)', '(Bras,)')
+    .replace(/ {4}def _configure.*\n.*\n/, '')
+    .replace('servo = Servo()', 'import jacdac\njacdac.Servo = Servo\nservo = jacdac.Servo()');
+  for (const aLaMain of [false, true]) {
+    const page = ouvrirPage({
+      air: nouvelAir(),
+      site: { catalogue, lireSite: async () => AU_REPOS },
+    });
+    if (aLaMain) await page.simulateur.extensions.ajouterDuSite('servo');
+    page.lancer(`${classe}servo.set_angle(90)
+servo._services[0].set(0x01, b'\\x01')
+print('lu', servo.angle())
+`);
+    await page.attendreSortie('lu 90.0\n');
+    await page.attendreFin('normale');
+    const cadran = () => trouver(page.simulateur.appareils[0].appareil.controles, 'bras1');
+    await page.attendre(() => cadran().valeur === 90 && !cadran().repos, 'the dial');
+    page.lancer(`${classe}print('lu', servo.angle())\n`);
+    await page.attendreFin('normale');
+    await page.attendreSortie(aLaMain ? 'lu 90.0\n' : 'lu 0.0\n');
+    assert.deepEqual([cadran().valeur, cadran().repos], [90, !aLaMain], `by hand: ${aLaMain}`);
+    assert.equal(page.simulateur.appareils.length, 1);
+  }
+});

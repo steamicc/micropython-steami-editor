@@ -1,11 +1,12 @@
 // The controller with a fake worker, driven as the panel and the engine do.
 import assert from 'node:assert/strict';
-import test from 'node:test';
+import test, { afterEach } from 'node:test';
 import { creerJournal } from '../carte/journal.mjs';
 import * as LECTURE from './capteursUtilises.mjs';
 import { creerCourbes } from '../courbes/donnees.mjs';
 import { creerBranchementJacdac } from './extensions/branchements/jacdac.mjs';
 import { creerBranchementRadio } from './extensions/branchements/radio.mjs';
+import { fermerPieces, modulesDeBanc } from './extensions/piece.banc.mjs';
 import { TEXTES } from '../textes/fr.mjs';
 import { marquage, marquagePas, nomPris } from '../observation/marques.mjs';
 import { CODE_VALEURS } from '../observation/valeurs.mjs';
@@ -18,6 +19,8 @@ import { coteCarte } from './stockage.mjs';
 import { creerVoisinage } from './voisinage.mjs';
 
 const BASE = 'https://exemple.test/simulateur/';
+
+afterEach(fermerPieces);
 
 const projet = (contenu, id = 'p1') => ({
   id,
@@ -2164,4 +2167,111 @@ test('an engine that computes: its last exchanges are read before it is ended', 
   assert.equal(worker.termine, true);
   const octets = b.simulateur.echanges.liste.map((e) => e.parties[0].octets[0]);
   assert.deepEqual(octets, [1, 2]);
+});
+
+// The same page with a real extension of the site: a servo whose angle has a cursor. It says it
+// again when it is plugged, as docs/interface.md of the extensions asks. avant: its first lines.
+function bancCurseur(avant = '') {
+  const code = `${avant}
+    export default { interface: 2, nom: 'Servo', branchements: ['jacdac'],
+      demarrer({ jacdac, panneau }) {
+        const module = jacdac.brancher({ services: ['servo'] });
+        const dire = () => module.services[0].changer('angle', panneau.lire('t'));
+        panneau.decrire([
+          { type: 'curseur', id: 't', nom: 'Angle', min: 0, max: 180, action: dire }]);
+        module.surBranchement((oui) => oui && dire());
+      } };`;
+  const catalogue = [
+    { id: 'servo', nom: 'Servo', utile: { classes: ['Servo'] }, branchements: ['jacdac'] },
+  ];
+  let voisinage;
+  const b = banc({
+    air: (simule) =>
+      (voisinage = creerVoisinage({
+        ...{ ...simule, ouvrirCanal: canaux() },
+        extensions: { modules: modulesDeBanc, catalogue, lireSite: async () => code },
+      })),
+  });
+  // An angle (i16.16) in the state that the engine is given.
+  const angleDe = ([{ services }]) => services[0].registres.find(([numero]) => numero === 2)[1][2];
+  return Object.assign(b, {
+    angleDe,
+    externes: voisinage.externes,
+    appareil: () => b.simulateur.appareils[0].appareil,
+    // Until something else than the timers of the page has run.
+    async jusqua(condition) {
+      const limite = performance.now() + 8000;
+      while (!condition()) {
+        assert.ok(performance.now() < limite, String(condition));
+        await new Promise(setImmediate);
+      }
+    },
+    // This program runs, in a new engine.
+    async lancer(contenu = SERVO) {
+      b.simulateur.executer(projet(contenu));
+      b.worker.envoyer('pret');
+      await this.jusqua(() => b.simulateur.etat === 'execution');
+      return b.worker.recus.findLast((m) => m.type === 'executer').externes;
+    },
+  });
+}
+
+test('the state given to the engine has the value of the cursor from the start', async () => {
+  const b = bancCurseur();
+  assert.equal(b.angleDe(await b.lancer()), 0);
+  b.appareil().agir('t', 60);
+  // The program has written there since.
+  const [{ cle }] = b.externes.liste;
+  const ecrire = (angle) =>
+    b.worker.envoyer('jacdac', {
+      ...{ cle, service: 0, genre: 'registre', code: 2, duProgramme: true },
+      octets: Uint8Array.of(0, 0, angle, 0),
+    });
+  ecrire(12);
+  assert.equal(b.angleDe(await b.lancer()), 60);
+  // It leaves with a program without it, and comes back.
+  assert.equal(await b.lancer('a'), undefined);
+  assert.equal(b.angleDe(await b.lancer()), 60);
+  assert.equal(b.appareil().controles[0].valeur, 60);
+});
+
+test('an extension that never answers: the program starts after 3 s', async (t) => {
+  // It goes on, without a sign of life.
+  const b = bancCurseur(`const envoyer = MessagePort.prototype.postMessage;
+    MessagePort.prototype.postMessage = function (m) {
+      if (m.type !== 'vivant') envoyer.call(this, m);
+    };`);
+  await b.lancer();
+  b.worker.envoyer('fin', { raison: 'normale' });
+  b.worker.envoyer('pret');
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  b.simulateur.executer(projet(SERVO));
+  t.mock.timers.tick(2900);
+  await new Promise(setImmediate);
+  assert.equal(b.simulateur.etat, 'chargement');
+  t.mock.timers.tick(100);
+  assert.equal(b.simulateur.etat, 'execution');
+  // The next one does not wait.
+  b.worker.envoyer('fin', { raison: 'normale' });
+  b.worker.envoyer('pret');
+  b.simulateur.executer(projet(SERVO));
+  assert.equal(b.simulateur.etat, 'execution');
+});
+
+test('a line of the console after a forced stop: the modules do not move', async () => {
+  const b = bancCurseur();
+  await b.lancer();
+  const [{ cle }] = b.externes.liste;
+  b.worker.envoyer('jacdac', {
+    ...{ cle, service: 0, genre: 'registre', code: 2, duProgramme: true },
+    octets: Uint8Array.of(0, 0, 12, 0),
+  });
+  const { version } = b.externes.etat()[0];
+  const { worker } = b;
+  b.simulateur.arreter();
+  worker.envoyer('fin', { raison: 'erreur', perdu: true });
+  b.worker.envoyer('pret');
+  assert.equal(b.simulateur.commander('1'), true);
+  const { type, externes } = b.worker.recus.at(-1);
+  assert.deepEqual([type, b.angleDe(externes), externes[0].version], ['commander', 12, version]);
 });

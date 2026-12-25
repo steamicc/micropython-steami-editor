@@ -273,6 +273,17 @@ export function creerModulesExternes({ memoire, surChangement = () => {} }) {
       poser(m);
       if (revient) publier();
     },
+    // A power cut, for a new program: plugged, whoever had unplugged it, with its first values.
+    // surBranchement() says false then true, or true only when it was unplugged. The events that
+    // wait are lost.
+    repartir(cle) {
+      const m = modules.get(cle);
+      if (!m) return;
+      const revient = !m.branche;
+      Object.assign(m, { branche: true, parExtension: false, rebranche: true });
+      poser(m);
+      if (revient) publier();
+    },
     // Of a module taken away meanwhile, changer(), evenement() and brancher() do nothing.
     changer(cle, service, code, octets) {
       const m = modules.get(cle);
