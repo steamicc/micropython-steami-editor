@@ -1652,6 +1652,7 @@ test('step by step: main.py leaves marked on every line, a plain run as today', 
   });
   assert.deepEqual(b.simulateur.pas, {
     ...{ arrete: false, ligne: null, precedente: null, variables: [], total: 0 },
+    ...{ echanges: [], avant: 0 },
   });
   b.simulateur.executer(projet(PROGRAMME));
   b.worker.envoyer('pret');
@@ -1699,6 +1700,31 @@ test('step by step: a stop says the line and the variables, and what changed', (
     { nom: 'b', texte: '2', change: true },
   ]);
   assert.equal(b.simulateur.pas.total, 40);
+});
+
+test('step by step: a stop keeps the exchanges of the last passage of the line that ran', () => {
+  const b = lancerPas();
+  const echange = (n, ligne, passage) => ({ n, pendant: { ligne, passage } });
+  const envoyer = (...liste) => b.worker.envoyer('echanges', { liste, oublies: 0, plages: [] });
+  envoyer({ n: 1 });
+  arretSur(b.worker, 1);
+  assert.deepEqual([b.simulateur.pas.echanges, b.simulateur.pas.avant], [[], 0]);
+  b.simulateur.continuer();
+  envoyer(echange(2, 1, 1), echange(3, 2, 1), echange(4, 1, 2), { n: 5 }, echange(6, 1, 2));
+  arretSur(b.worker, 2, [], 1);
+  const { echanges, avant } = b.simulateur.pas;
+  assert.deepEqual(
+    echanges.map((e) => e.n),
+    [4, 6],
+  );
+  assert.equal(avant, 3);
+  // What comes while the program runs again is not of this stop.
+  b.simulateur.etape();
+  envoyer(echange(7, 1, 3));
+  assert.equal(b.simulateur.pas.echanges, echanges);
+  // The same line again, without an exchange this time: not those of the passage before.
+  arretSur(b.worker, 1, [], 2);
+  assert.deepEqual(b.simulateur.pas.echanges, []);
 });
 
 test('step by step: an order without a stop to leave does nothing', () => {

@@ -5,6 +5,7 @@ import { BoutonCarte } from '../carte/BoutonsCarte.jsx';
 import { ligneObservable, nomPris } from '../observation/marques.mjs';
 import { FICHIER_PRINCIPAL } from '../projet/principal.mjs';
 import { TEXTES_BUS as T } from '../textes/bus.fr.mjs';
+import { sansRepetition } from './touches.mjs';
 
 // The line that « observer » would take, or why there is none. surPrincipal: main.py is on
 // screen, with its cursor on the line curseur; apercu: an example shows in its place.
@@ -19,13 +20,17 @@ function viser(fichiers, source, curseur, surPrincipal, apercu) {
 }
 
 // fichiers: those of the project; marquee: the line that has the mark, or null; possible:
-// Essayer is; absent: the board is out of reach. onObserver(ligne).
+// Essayer is; absent: the board is out of reach. onObserver(ligne). onPas(): starts a step by
+// step, null for the board; refPas: its button.
 export function BarreObservation(proprietes) {
   const { fichiers, curseur, surPrincipal, apercu, marquee, possible, absent, onObserver } =
     proprietes;
+  const { onPas, refPas } = proprietes;
   const id = useId();
   const source = fichiers.find((f) => f.nom === FICHIER_PRINCIPAL)?.contenu ?? '';
   const { ligne, raison } = viser(fichiers, source, curseur, surPrincipal, apercu);
+  // It runs the whole program: any line of any file may be on screen. Not an example shown.
+  const sansPas = !possible || apercu || nomPris(fichiers);
   return (
     <div className="observation">
       {ligne !== null && (
@@ -39,16 +44,31 @@ export function BarreObservation(proprietes) {
           {raison}
         </p>
       )}
-      {/* It keeps the focus while it cannot answer. */}
-      <BoutonCarte
-        className="bouton-principal observation-bouton"
-        inactif={!possible || ligne === null}
-        absent={absent}
-        aria-describedby={raison ? id : undefined}
-        onClick={() => onObserver(ligne)}
-      >
-        {ligne === null ? T.observerUneLigne : T.observer(ligne)}
-      </BoutonCarte>
+      {/* They keep the focus while they cannot answer. */}
+      <div className="observation-boutons">
+        <BoutonCarte
+          className="bouton-principal"
+          inactif={!possible || ligne === null}
+          absent={absent}
+          aria-describedby={raison ? id : undefined}
+          onClick={() => onObserver(ligne)}
+        >
+          {ligne === null ? T.observerUneLigne : T.observer(ligne)}
+        </BoutonCarte>
+        {onPas && (
+          <button
+            ref={refPas}
+            type="button"
+            className="bouton"
+            aria-disabled={sansPas ? 'true' : undefined}
+            aria-describedby={sansPas && raison ? id : undefined}
+            onKeyDown={sansRepetition}
+            onClick={sansPas ? undefined : onPas}
+          >
+            {T.pasAPas}
+          </button>
+        )}
+      </div>
     </div>
   );
 }
@@ -83,7 +103,7 @@ export function direSimulation({ liste, oublies, observe, sansFin }, marche) {
     // Without its end, it may have made some after those that are placed.
     messages.push((sansFin ? T.ligneNonReperee : T.videLigne)(observe.ligne));
   }
-  if (sansFin && vus) messages.push(T.finNonVue);
+  if (sansFin && vus && observe) messages.push(T.finNonVue);
   const vide = { avant: T.vide, encours: T.videEnCours, fini: T.videFini }[marche];
   return { vide, messages };
 }

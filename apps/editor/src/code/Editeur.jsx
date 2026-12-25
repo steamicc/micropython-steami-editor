@@ -27,7 +27,7 @@ import { TEXTES } from '../textes/fr.mjs';
 import { estNom, messageDe } from '../verification/message.mjs';
 import { apresLecture, curseurSuivi } from './curseur.mjs';
 import { ligneAMarquer } from './erreur.mjs';
-import { extensionObservee, ligneMarquee, poserObservee } from './observee.mjs';
+import { extensionObservee, ligneMarquee, poserObservee, poserProchaine } from './observee.mjs';
 
 // Colors of the mockup.
 const COLORATION = HighlightStyle.define([
@@ -220,6 +220,8 @@ export function Editeur({
   observee = null,
   surLigne = null,
   surObserveeDeplacee = null,
+  // The next line of a step by step, { ligne, variables (another one at each stop) }, or null.
+  prochaine = null,
   ref,
 }) {
   const liste = fichiers.map((f) => f.nom).join('\n');
@@ -377,6 +379,21 @@ export function Editeur({
     if (!view || nom !== FICHIER_PRINCIPAL || ligneMarquee(view.state) === observee) return;
     view.dispatch({ effects: poserObservee.of(observee) });
   }, [observee, nom, contenu]);
+
+  // The next line of a step by step, brought into view at each stop.
+  const ligneProchaine = prochaine?.ligne ?? null;
+  const arret = prochaine?.variables;
+  useEffect(() => {
+    const view = vue.current;
+    if (!view || nom !== FICHIER_PRINCIPAL) return;
+    const effects = [poserProchaine.of(ligneProchaine)];
+    if (ligneProchaine && ligneProchaine <= view.state.doc.lines) {
+      const { from } = view.state.doc.line(ligneProchaine);
+      // Above « Erreur ligne N », which lies over the end of the code.
+      effects.push(EditorView.scrollIntoView(from, { yMargin: 44 }));
+    }
+    view.dispatch({ effects });
+  }, [ligneProchaine, arret, nom, contenu]);
 
   useEffect(() => {
     figee.current = lectureSeule;

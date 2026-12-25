@@ -116,6 +116,26 @@ export const TEXTES_BUS = {
   // sansFin: the end of the line was not seen.
   mesure: (ligne, passage, n, sansFin) =>
     `Mesuré sur la carte · ${sansFin ? 'à partir de' : 'pendant'} la ligne ${ligne}, ${rang(passage)} passage · ${n} échange${n > 1 ? 's' : ''}`,
+  // The step by step in the simulator (analyseur/PasAPas.jsx).
+  pasAPas: 'Pas à pas',
+  etapeSuivante: 'Étape suivante',
+  continuer: 'Continuer',
+  mettreEnPause: 'Mettre en pause',
+  prochaineLigne: (ligne) => `Prochaine ligne : ${ligne}`,
+  programmeAvance: 'Le programme avance jusqu’à la prochaine ligne…',
+  programmeChange: 'Le programme a changé : l’affichage suit la version lancée.',
+  pasRefus: {
+    marques:
+      'Le pas à pas n’a pas pu lire ce programme. L’essayer pour voir s’il contient une erreur.',
+    nom: () => TEXTES_BUS.problemes.nom(),
+  },
+  variables: 'Variables',
+  aucuneVariable: 'Aucune variable pour l’instant.',
+  changee: 'changée',
+  autresVariables: (n) => `… et ${n} autre${n > 1 ? 's' : ''}.`,
+  echangesLigne: (ligne) => `Échanges de la ligne ${ligne}`,
+  aucunEchangeLigne: (ligne) => `La ligne ${ligne} n’a fait aucun échange I²C.`,
+
   // What the observed line put in its variables (analyseur/Valeurs.jsx).
   valeurApres: (ligne, passage) => `Après la ligne ${ligne} (${rang(passage)} passage) :`,
   derniereValeur: (passage) => `Dernière valeur (${rang(passage)} passage) :`,

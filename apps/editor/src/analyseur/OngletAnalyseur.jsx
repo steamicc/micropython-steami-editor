@@ -1,9 +1,10 @@
-import { useContext } from 'react';
+import { useContext, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { OutilsOnglet } from '../disposition/PanneauBas.jsx';
 import { TEXTES_BUS as T } from '../textes/bus.fr.mjs';
 import { Echanges } from './Echanges.jsx';
 import { BarreObservation, direObservation, direSimulation } from './Observation.jsx';
+import { PasAPas } from './PasAPas.jsx';
 import { Valeurs } from './Valeurs.jsx';
 
 const AUCUN = Object.freeze([]);
@@ -17,12 +18,16 @@ const VUES = [
 // (libre: the analyser of the pins). vue ('echanges' or 'libre') is kept by the caller, which
 // outlives the tab. echanges: { liste, oublies, valeur, observe?, sansFin? } of the simulator;
 // marche: its program, 'avant', 'encours' or 'fini'; observation: that of the board
-// (observation.mjs), or null; barre: the properties of BarreObservation.
+// (observation.mjs), or null; barre: the properties of BarreObservation; pas: those of PasAPas,
+// for the simulator. A step by step takes the place of all below the bar.
 export function OngletAnalyseur(proprietes) {
-  const { cible, vue, onVue, echanges, marche, observation, barre, libre } = proprietes;
+  const { cible, vue, onVue, echanges, marche, observation, barre, libre, pas } = proprietes;
   const outils = useContext(OutilsOnglet);
   const simule = cible === 'simulateur';
   const carte = !simule && direObservation(observation);
+  const enPas = simule && pas.pas && !pas.pas.refus;
+  // Where the focus goes when the orders of the step by step go away.
+  const lancePas = useRef(null);
   const simulation = simule && direSimulation(echanges, marche);
   // The line observed in the simulator, once marked.
   const observee = simule && !echanges.observe?.refusee && echanges.observe;
@@ -41,8 +46,9 @@ export function OngletAnalyseur(proprietes) {
       {outils ? createPortal(choix, outils) : choix}
       {vue === 'echanges' ? (
         <div className="observation-vue">
-          <BarreObservation {...barre} />
-          {observee && (
+          <BarreObservation {...barre} refPas={lancePas} />
+          {simule && <PasAPas {...pas} retour={lancePas} />}
+          {!enPas && observee && (
             <Valeurs
               ligne={observee.ligne}
               noms={observee.noms}
@@ -60,7 +66,7 @@ export function OngletAnalyseur(proprietes) {
               derniere={observation.derniere}
             />
           )}
-          {simule ? (
+          {enPas ? null : simule ? (
             // One key for each target: a choice made on one selects nothing on the other.
             <Echanges
               key="simulateur"
@@ -70,6 +76,8 @@ export function OngletAnalyseur(proprietes) {
               messages={simulation.messages}
               vide={simulation.vide}
               sansFin={echanges.sansFin}
+              // A step by step places its exchanges too, without observing any line.
+              reperes={Boolean(echanges.observe)}
             />
           ) : (
             // Not the number of the observation in the key: the status region must stay for its

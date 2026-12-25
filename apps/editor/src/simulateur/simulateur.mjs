@@ -40,6 +40,7 @@ const SANS_ECHANGES = Object.freeze({ liste: AUCUN, oublies: 0, valeur: null });
 // Before the first stop of a step by step.
 const PAS_DE_DEPART = Object.freeze({
   ...{ arrete: false, ligne: null, precedente: null, variables: AUCUN, total: 0 },
+  ...{ echanges: AUCUN, avant: 0 },
 });
 
 const ENTETE_TRACE = 'Traceback (most recent call last):';
@@ -146,6 +147,7 @@ export function creerSimulateur({
   let marquePas = null; // what marquagePas() gave of it, when they run step by step
   let pas = null; // the step by step that runs, or why it was refused; see the getter
   let gardes = AUCUN; // the buttons held by a click at a stop, until the next one; see the getter
+  let vusAuPas = 0; // the exchanges there were at its last stop
   // projet is to run once the engine is ready: { reponses, pret: its Jacdac modules are there, or not
   // awaited any more, null as long as they were not asked for, renoncer(): they are not awaited any
   // more }.
@@ -536,9 +538,19 @@ export function creerSimulateur({
 
   // The engine is stopped before a line.
   function arreterSur({ ligne, precedente, variables, total }) {
+    // Those of the line that ran, since the stop before: its last passage.
+    const { liste, oublies } = echanges;
+    const siens = liste.filter(
+      (e, i) => oublies + i >= vusAuPas && e.pendant?.ligne === precedente,
+    );
+    const dernier = Math.max(0, ...siens.map((e) => e.pendant.passage));
+    const montres = siens.filter((e) => e.pendant.passage === dernier);
+    vusAuPas = oublies + liste.length;
     const avant = new Map(pas.variables.map(({ nom, texte }) => [nom, texte]));
     pas = Object.freeze({
       ...{ arrete: true, ligne, precedente, total },
+      echanges: Object.freeze(montres),
+      avant: montres.length ? oublies + liste.indexOf(montres[0]) : 0,
       variables: Object.freeze(
         variables.map(([nom, texte]) =>
           Object.freeze({ nom, texte, change: avant.get(nom) !== texte }),
@@ -642,6 +654,7 @@ export function creerSimulateur({
     ligneObservee = observer;
     marquePas = marque;
     quitterPas(marque ? PAS_DE_DEPART : null);
+    vusAuPas = 0;
     analyseur.annuler();
     son.arreter();
     projet = fichiers.map(({ nom, contenu }) => ({ nom, contenu }));
@@ -950,7 +963,9 @@ export function creerSimulateur({
     // 'nom' (the project uses the name of the mark) } when it was refused. Else { arrete (a stop
     // waits for an order), ligne (before which it stops, or stopped last; null before the first
     // one), precedente (the line that ran, or null), variables: [{ nom, texte, change (since the
-    // stop before) }], total (more than those of variables when they are too many) }.
+    // stop before) }], total (more than those of variables when they are too many), echanges
+    // (those of the last passage of precedente since the stop before), avant (how many exchanges
+    // came before the first of them) }.
     // Another object at each change.
     get pas() {
       return pas;

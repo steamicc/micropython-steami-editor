@@ -19,11 +19,11 @@ function adressesEnHexa(adresses) {
 
 // Memoized: most lines stay the same from one batch to the next.
 const Ligne = memo(function Ligne(proprietes) {
-  const { id, echange, fois, numero, dernier, choisie, sansFin, onChoisir } = proprietes;
+  const { id, echange, fois, numero, dernier, choisie, sansFin, reperes, onChoisir } = proprietes;
   const { acteurs, resume, etat } = decrire(echange);
   // In the simulator, the exchanges of the observed line stand out. On the board, all are.
   const { origine, pendant } = echange;
-  const observee = origine === 'simule' && pendant;
+  const observee = reperes && origine === 'simule' && pendant;
   return (
     <li
       role="option"
@@ -116,9 +116,10 @@ const Detail = memo(function Detail({ echange, numero, capture }) {
 // gives their shape); oublies: how many came before them; etat:
 // the line that says what they are; messages: what went wrong with them; vide: what to say
 // without any; capture: that of the board, from which the exchanges of liste were decoded;
-// sansFin: the end of the observed line was not seen.
+// sansFin: the end of the observed line was not seen; reperes: in the simulator, a line is
+// observed, and its exchanges stand out.
 export function Echanges(proprietes) {
-  const { liste, oublies, etat, messages = [], vide, capture, sansFin } = proprietes;
+  const { liste, oublies, etat, messages = [], vide, capture, sansFin, reperes } = proprietes;
   // The numbers count the exchanges from the first one, kept or not: that of a line, and
   // that of the last exchange that it gathers.
   const lignes = useMemo(() => {
@@ -215,6 +216,7 @@ export function Echanges(proprietes) {
                   dernier={ligne.dernier}
                   choisie={i === choisie}
                   sansFin={sansFin}
+                  reperes={reperes}
                   onChoisir={setChoix}
                 />
               ))}
