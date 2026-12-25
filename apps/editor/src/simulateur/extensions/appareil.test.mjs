@@ -6,7 +6,7 @@ import { creerPair } from '../pair.mjs';
 import { creerAppareil, MESSAGES_MAX } from './appareil.mjs';
 import { ErreurConnexion } from './connexions.mjs';
 import { trouver } from './panneau.mjs';
-import { brancherRadio, fermerPieces, ouvrirPiece } from './piece.banc.mjs';
+import { brancherRadio, fermerPieces, ouvrirPiece, poserAppareil } from './piece.banc.mjs';
 
 after(fermerPieces);
 
@@ -346,6 +346,32 @@ test('demarree comes after demarrer(), even when it is async', async () => {
     await b.appareil.demarree;
   } finally {
     b.fermer();
+  }
+});
+
+test('the bench gives a device that knows what it follows of the program', async () => {
+  // It asks for the call late, its panel being there: the action would come before the answer.
+  const code = `export default { interface: 1, nom: 'S', async demarrer({ panneau, programme }) {
+    let groupe = 'aucun';
+    panneau.decrire([
+      { type: 'champ', id: 'texte', nom: 'Texte', action: () => {
+        panneau.ajouter('envois', { envoye: true, texte: String(groupe) });
+      } },
+      { type: 'journal', id: 'envois', nom: 'Envois', vide: 'Rien.' },
+    ]);
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    programme.suivreAppel('set_group', (n) => (groupe = n));
+  } };`;
+  const { appareil, fermer } = await poserAppareil('essai', {
+    ...{ air: 'appareil-pose', adresseCarte: 'x', code },
+    fichiers: [{ nom: 'main.py', contenu: 'radio.set_group(4)\n' }],
+  });
+  try {
+    appareil.agir('texte', 'bonjour');
+    await attendre(() => appareil.messages('envois').length > 0);
+    assert.equal(appareil.messages('envois')[0].texte, '4');
+  } finally {
+    fermer();
   }
 });
 
