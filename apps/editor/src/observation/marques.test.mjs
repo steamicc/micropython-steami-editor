@@ -208,8 +208,6 @@ test('marquage: whether the line sets a simple name, read by its mark or not', (
     'a, b = t',
     'data = 1\ndel data',
     'print((y := 3))',
-    'import time',
-    'from config import SEUIL',
     'for i in range(3): pass',
     'with open(n) as f: pass',
     'if (y := 3): pass',
@@ -218,7 +216,16 @@ test('marquage: whether the line sets a simple name, read by its mark or not', (
   }
   assert.equal(affecte('def f():\n    v = 1; return v\n', 2), true, 'no end mark');
   assert.equal(affecte('print(\n    (y := 3))\n'), true, 'a statement of two lines');
-  for (const source of ["print('a')", 'a.x = 1', 'a[0] += 1', 'v: int', 'x == 1', 'del v']) {
+  for (const source of [
+    "print('a')",
+    'a.x = 1',
+    'a[0] += 1',
+    'v: int',
+    'x == 1',
+    'del v',
+    'import time',
+    'from config import SEUIL',
+  ]) {
     assert.equal(affecte(source), false, source);
   }
   // Not what another line sets.

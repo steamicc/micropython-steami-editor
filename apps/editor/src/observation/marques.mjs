@@ -103,10 +103,11 @@ function cibles(noeud) {
   return fils.slice(0, fils.findLastIndex((n) => n.name === 'AssignOp') + 1);
 }
 
-// Whether this node sets a simple name, whether the end mark reads it or not.
+// Whether this node puts a value in a simple name, whether the end mark reads it or not. Not an
+// import: a module is no value to show.
 function lie(noeud, source) {
   const { name } = noeud;
-  if (name === 'NamedExpression' || name === 'ImportStatement') return true;
+  if (name === 'NamedExpression') return true;
   let sur = cibles(noeud);
   if (name === 'ForStatement') {
     const fils = [...enfants(noeud)];
