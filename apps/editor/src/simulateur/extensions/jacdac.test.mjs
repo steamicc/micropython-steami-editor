@@ -359,6 +359,22 @@ test('a register changed before a control that is refused: it is changed all the
   assert.equal(b.registre(ANGLE), '00000800');
 });
 
+test('a control changed before the register, then refused: the register is changed all the same', async () => {
+  // Refused at the end of the turn, then before it, by a change that cannot be put with it.
+  for (const suite of ['', "panneau.changer('p', { min: 1 });"]) {
+    const b = banc(`panneau.decrire([{ type: 'nombre', id: 'p', nom: 'P', min: 0, max: 9 }]);
+      const { services: [s] } = jacdac.brancher({ services: ['servo'] });
+      panneau.changer('p', { valeur: 1 });
+      s.changer('angle', 7);
+      panneau.changer('p', { nom: 5 });
+      ${suite}`);
+    await attendre(() => b.appareil.arret);
+    const { cause, ligne } = b.appareil.arret;
+    assert.deepEqual([cause, ligne], ['refus', LIGNE + 4], suite);
+    assert.equal(b.registre(ANGLE), '00000700', suite);
+  }
+});
+
 test('several registers changed again in a turn: the program is still heard after it', async () => {
   const b =
     await banc(`const { services: [s, t] } = jacdac.brancher({ services: ['servo', 'servo'] });

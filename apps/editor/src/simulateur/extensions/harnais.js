@@ -75,6 +75,10 @@
       let remplacements = 0;
       const groupe = {
         partir() {
+          // The page may refuse a control, and then hears nothing more: the others leave before.
+          if (groupe === duPanneau) {
+            enAttente.forEach((autre) => autre !== groupe && autre.partir());
+          }
           const liste = [...changements.values()];
           changements.clear();
           enAttente.delete(groupe);
