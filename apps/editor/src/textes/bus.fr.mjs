@@ -103,7 +103,7 @@ export const TEXTES_BUS = {
   aPartirDeLigne: (ligne) => `à partir de la ligne ${ligne}`,
   // With the words of the button that opens an example (textes/fr.mjs, exempleOuvrir).
   exempleAObserver:
-    'Choisir « Ouvrir dans un nouveau projet » pour observer une ligne de l’exemple.',
+    'Choisir «\u00a0Ouvrir dans un nouveau projet\u00a0» pour observer une ligne de l’exemple.',
   seulementMain: 'Seules les lignes de main.py s’observent.',
   aucuneInstruction: 'Aucune instruction à observer à partir de cette ligne.',
   observerAide:
@@ -115,7 +115,7 @@ export const TEXTES_BUS = {
   finNonVue:
     'La fin de la ligne n’a pas été vue : des échanges des lignes suivantes peuvent s’y trouver.',
   memoireApres:
-    'Le programme a manqué de mémoire, et l’observation en utilise : essayer ce programme avec Essayer.',
+    'Le programme a manqué de mémoire. L’observation en utilise une partie : le relancer avec «\u00a0Essayer\u00a0».',
   finDeLecture: 'Fin normale de la lecture',
   illisible: 'Signal trop rapide ou incomplet : octets non affichés.',
   coupee: 'La capture s’arrête au milieu d’un échange.',
