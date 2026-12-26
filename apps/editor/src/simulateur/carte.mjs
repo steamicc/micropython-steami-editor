@@ -465,7 +465,12 @@ export function creerCarte({
         change ||= c.temps >= gel;
         changementsDates.push({ ...c, evenement: Math.min(c.temps, gel) - origine });
       }
-      const duree = Math.max(0, repart - gel - (change ? AVANCE_BOUTON_MS : 0));
+      // The modules of the page, at the time of the stop.
+      const arret = repart - gel;
+      origine += arret;
+      change = modulesPage.suivre() || change;
+      origine -= arret;
+      const duree = Math.max(0, arret - (change ? AVANCE_BOUTON_MS : 0));
       // An action asked during the stop is of then, as a button.
       for (const action of ACTIONS) {
         const date = dater(action);

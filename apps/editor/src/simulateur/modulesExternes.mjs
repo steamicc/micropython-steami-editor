@@ -419,6 +419,16 @@ export function creerModulesExternes({ memoire, surChangement = () => {} }) {
       appliquer(lot);
       deposer();
     },
+    // At a stop of the step by step, where the engine reads nothing: all that was asked for since
+    // then goes in one batch, that it reads when it goes on. In two, the next line would see a
+    // button that was pressed then released there as still held.
+    regrouper() {
+      if (!enVol || attente.size === 0) return;
+      memoire.annulerModules();
+      enVol = [...enVol, ...attente.values()];
+      attente.clear();
+      memoire.deposerModules(enVol);
+    },
     // Something runs from now on, with the state just given; or nothing runs any more, and the
     // engine reads nothing until the next time: what it did not read goes to the copy.
     enMarche(oui) {

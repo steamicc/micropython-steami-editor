@@ -728,6 +728,7 @@ export function creerSimulateur({
   // 'etape' or 'continuer', from a stop only.
   function repartir(ordre) {
     if (!pas?.arrete) return;
+    externes.regrouper();
     memoire.ordonner(ordre);
     dernierOrdre = ordre;
     pas = Object.freeze({ ...pas, arrete: false });

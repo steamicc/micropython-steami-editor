@@ -95,9 +95,10 @@ export function creerExternes({ ligne, memoire, courrier, maintenant }) {
         });
       }
     },
-    // The board looks at the page.
+    // The board looks at the page. Whether it told an event, as that of a button.
     suivre() {
       const lots = memoire.lotsModules();
+      let evenement = false;
       for (let i = 0; i < lots.length; i++) {
         // A module that goes away: what the program wrote there comes first.
         for (const { genre, cle } of lots[i]) {
@@ -108,9 +109,13 @@ export function creerExternes({ ligne, memoire, courrier, maintenant }) {
         const t = maintenant();
         // Also what makes the line forget the frames that nobody reads.
         ligne.avancer(t);
-        for (const demande of lots[i]) DEMANDES[demande.genre](demande, t);
+        for (const demande of lots[i]) {
+          DEMANDES[demande.genre](demande, t);
+          evenement ||= demande.genre === 'evenement';
+        }
       }
       if (attentes.size > 0) for (const attente of attentes.values()) dire(attente, false);
+      return evenement;
     },
     // When there is something to tell again, Infinity without anything.
     echeance() {

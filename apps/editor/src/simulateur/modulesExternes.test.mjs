@@ -186,6 +186,33 @@ test('a batch read in part when its program ends does not mix with the next one'
   assert.deepEqual(b.lire(), [[{ genre: 'registre', cle, service: 0, code: 1, octets: [9] }]]);
 });
 
+test('all that is asked for at a stop of the step by step goes in one batch', () => {
+  const b = banc();
+  const cle = b.poser();
+  b.externes.enMarche(true);
+  b.externes.changer(cle, 0, ACTIF, [1]);
+  b.externes.evenement(cle, 0, 1, []);
+  b.externes.changer(cle, 0, ACTIF, [0]);
+  b.externes.evenement(cle, 0, 2, []);
+  b.externes.regrouper();
+  const [lot, ...autres] = b.lire();
+  assert.deepEqual(
+    lot.map((op) => [op.genre, op.code, ...op.octets]),
+    [
+      ['registre', ACTIF, 1],
+      ['evenement', 1],
+      ['registre', ACTIF, 0],
+      ['evenement', 2],
+    ],
+  );
+  assert.deepEqual(autres, []);
+  // Read once: the next one goes at once.
+  b.externes.regrouper();
+  b.externes.changer(cle, 0, ACTIF, [1]);
+  b.externes.regrouper();
+  assert.equal(b.lire().length, 1);
+});
+
 test('the 64 last events are kept, in their order', () => {
   const b = banc();
   const cle = b.poser();
