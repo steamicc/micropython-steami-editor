@@ -13,7 +13,8 @@ const MAINTIEN_MS = 500;
 // The last ones only: the page keeps 64 events for the program, and "down" is one of them.
 const RATTRAPAGE_MAX = 20;
 
-function creerAppui(bouton) {
+// garder(fn): fn for a timer, whose error is then told (jouer.mjs); a room tells it by itself.
+function creerAppui(bouton, garder = (fn) => fn) {
   let debut = null; // of the press, null when it is not held
   let dits = 0; // the holds told
   let minuterie;
@@ -28,10 +29,10 @@ function creerAppui(bouton) {
   }
   function attendre() {
     minuterie = setTimeout(
-      () => {
+      garder(() => {
         rattraper(duree());
         attendre();
-      },
+      }),
       (dits + 1) * MAINTIEN_MS - duree(),
     );
     minuterie.unref?.(); // Node, for the tests: it does not wait for a held button
@@ -68,7 +69,7 @@ export default {
   nom: 'Rotary Button',
   branchements: ['jacdac'],
   utile: { classes: ['RotaryButton'], parObjet: true },
-  demarrer({ jacdac, panneau }) {
+  demarrer({ jacdac, panneau, garder }) {
     const module = jacdac.brancher({
       services: [
         { service: 'rotaryencoder', valeurs: { clicks_per_turn: CRANS_PAR_TOUR } },
@@ -76,7 +77,7 @@ export default {
       ],
     });
     const [molette, bouton] = module.services;
-    const appui = creerAppui(bouton);
+    const appui = creerAppui(bouton, garder);
     let position = 0; // kept as long as the page, as a cursor
     const tourner = (sens) => () => {
       position += sens;

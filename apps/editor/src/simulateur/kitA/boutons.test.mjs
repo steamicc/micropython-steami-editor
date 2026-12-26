@@ -243,3 +243,23 @@ test('the held button is the same in the two descriptions', async () => {
   assert.ok(un);
   assert.equal(autre, un);
 });
+
+for (const genre of ['KeycapButton', 'RotaryButton']) {
+  test(`${genre}: an error in its timer stops it, as one in its other functions`, (t) => {
+    const b = banc(t, genre);
+    const erreurs = t.mock.method(console, 'error', () => {});
+    b.presser(true);
+    b.passer(500);
+    assert.deepEqual(b.dits(), ['down', 'hold 500']);
+    performance.now.mock.mockImplementationOnce(() => {
+      throw new RangeError('no clock');
+    });
+    b.reveiller();
+    assert.deepEqual(b.panneau().arret, {
+      ...{ cause: 'erreur', detail: 'RangeError: no clock', ligne: null },
+    });
+    assert.equal(erreurs.mock.callCount(), 1);
+    b.passer(3000);
+    assert.deepEqual(b.dits(), [], 'its timer is over');
+  });
+}

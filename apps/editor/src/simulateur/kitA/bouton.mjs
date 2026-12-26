@@ -9,7 +9,8 @@ const MAINTIEN_MS = 500;
 // The last ones only: the page keeps 64 events for the program, and "down" is one of them.
 const RATTRAPAGE_MAX = 20;
 
-function creerAppui(bouton) {
+// garder(fn): fn for a timer, whose error is then told (jouer.mjs); a room tells it by itself.
+function creerAppui(bouton, garder = (fn) => fn) {
   let debut = null; // of the press, null when it is not held
   let dits = 0; // the holds told
   let minuterie;
@@ -24,10 +25,10 @@ function creerAppui(bouton) {
   }
   function attendre() {
     minuterie = setTimeout(
-      () => {
+      garder(() => {
         rattraper(duree());
         attendre();
-      },
+      }),
       (dits + 1) * MAINTIEN_MS - duree(),
     );
     minuterie.unref?.(); // Node, for the tests: it does not wait for a held button
@@ -64,9 +65,9 @@ export default {
   nom: 'Keycap Button',
   branchements: ['jacdac'],
   utile: { classes: ['KeycapButton'], parObjet: true },
-  demarrer({ jacdac, panneau }) {
+  demarrer({ jacdac, panneau, garder }) {
     const module = jacdac.brancher({ produit: 926152985, services: ['button'] });
-    const appui = creerAppui(module.services[0]);
+    const appui = creerAppui(module.services[0], garder);
     panneau.decrire([{ type: 'touche', id: 'appuyer', nom: 'Appuyer', action: appui.changer }]);
     // Plugged again, its register is at 0: the pupil may still hold it, and its time starts again.
     module.surBranchement((oui) => {
