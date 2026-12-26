@@ -4,7 +4,9 @@
 import { GARDE } from '../carte/garde.mjs';
 import { nettoyer } from '../carte/texteTape.mjs';
 import { TEXTES_SIMULATEUR as TEXTES } from '../textes/simulateur.fr.mjs';
-import { ECHANGES_GARDES, marquerPlages } from './journalI2c.mjs';
+import { ECHANGES_GARDES } from './journalI2c.mjs';
+import { MESSAGES_GARDES } from './journalSerie.mjs';
+import { ajouterLot } from './journalLots.mjs';
 import { creerAnalyseur } from './analyseur.mjs';
 import { creerCommandes } from './commandes.mjs';
 import { relayer, relayerModules } from './courrier.mjs';
@@ -36,6 +38,8 @@ const DELAI_MODULES_MS = 3000;
 const AUCUN = Object.freeze([]);
 
 const SANS_ECHANGES = Object.freeze({ liste: AUCUN, oublies: 0, valeur: null });
+
+const SANS_MESSAGES = Object.freeze({ liste: AUCUN, oublies: 0 });
 
 // Before the first stop of a step by step.
 const PAS_DE_DEPART = Object.freeze({
@@ -170,6 +174,11 @@ export function creerSimulateur({
   // Told apart from the rest: the batches come several times a second.
   let echanges = SANS_ECHANGES;
   const abonnesEchanges = new Set();
+  // The lines that the program printed: those that have ended, and messages, which also has the
+  // one still open.
+  let finis = SANS_MESSAGES;
+  let messages = SANS_MESSAGES;
+  const abonnesMessages = new Set();
 
   let version = 0;
   const abonnes = new Set();
@@ -184,20 +193,27 @@ export function creerSimulateur({
     for (const fn of [...abonnesEchanges]) fn();
   }
 
+  function changerMessages(suite) {
+    messages = suite;
+    for (const fn of [...abonnesMessages]) fn();
+  }
+
   // A batch of the engine (journalI2c.mjs).
-  function garderEchanges({ liste, oublies, plages, sansFin, valeur }) {
-    const avant = echanges.oublies;
-    const tous = marquerPlages(echanges.liste, avant, plages).concat(
-      marquerPlages(liste, avant + echanges.liste.length + oublies, plages),
-    );
-    const trop = Math.max(0, tous.length - ECHANGES_GARDES);
+  function garderEchanges({ sansFin, valeur, ...lot }) {
     changerEchanges({
       ...echanges,
-      liste: tous.slice(trop),
-      oublies: echanges.oublies + oublies + trop,
+      ...ajouterLot(echanges, lot, ECHANGES_GARDES),
       ...(sansFin !== undefined && { sansFin }),
       ...(valeur && { valeur }),
     });
+  }
+
+  // A batch of the engine (journalSerie.mjs).
+  function garderMessages({ ouvert, ...lot }) {
+    finis = ajouterLot(finis, lot, MESSAGES_GARDES);
+    changerMessages(
+      ouvert ? ajouterLot(finis, { liste: [ouvert], oublies: 0 }, MESSAGES_GARDES) : finis,
+    );
   }
 
   const analyseur = creerAnalyseur({ horloge, minuteur, surChangement: publier });
@@ -485,6 +501,7 @@ export function creerSimulateur({
     if (message.type === 'sortie') memoire.accuser(message.texte);
     // What the program did before the stop.
     if (message.type === 'echanges') garderEchanges(message);
+    if (message.type === 'serie') garderMessages(message);
     if (message.type !== 'fin') return;
     clearTimeout(moteur.limite);
     arretEnCours = false;
@@ -513,6 +530,9 @@ export function creerSimulateur({
         break;
       case 'echanges':
         garderEchanges(message);
+        break;
+      case 'serie':
+        garderMessages(message);
         break;
       case 'pause':
         if (pas && !pas.refus) {
@@ -698,6 +718,8 @@ export function creerSimulateur({
     if (observe || echanges !== SANS_ECHANGES) {
       changerEchanges(observe ? { ...SANS_ECHANGES, observe } : SANS_ECHANGES);
     }
+    finis = SANS_MESSAGES;
+    if (messages !== SANS_MESSAGES) changerMessages(SANS_MESSAGES);
     traceback = null;
     traceConsole = null;
     fin = null;
@@ -957,6 +979,16 @@ export function creerSimulateur({
     abonnerEchanges(fn) {
       abonnesEchanges.add(fn);
       return () => abonnesEchanges.delete(fn);
+    },
+
+    // The lines that the program printed, { liste (the last 500, the one not ended yet
+    // included), oublies }, with the same rules as echanges; told to abonnerMessages() only.
+    get messages() {
+      return messages;
+    },
+    abonnerMessages(fn) {
+      abonnesMessages.add(fn);
+      return () => abonnesMessages.delete(fn);
     },
 
     // Loads the engine, once the page has nothing more urgent to do. Nothing happens when

@@ -13,6 +13,7 @@ import { creerCarte } from './carte.mjs';
 import { sansCodeMachine } from './codeMachine.mjs';
 import { fermer, garderObjets } from './confinement.mjs';
 import { creerJournalI2c } from './journalI2c.mjs';
+import { creerJournalSerie } from './journalSerie.mjs';
 import { LARGEUR, horlogeCommune } from './memoire.mjs';
 import { creerPaquets } from './paquets.mjs';
 import { creerChoix } from './variablesPas.mjs';
@@ -95,6 +96,35 @@ export async function creerMoteur({ memoire, stockage, charger, courrier }) {
     },
   });
   const journal = creerJournalI2c({ envoyer: courrier.echanges, horloge: horlogeCommune });
+  const serie = creerJournalSerie({ envoyer: courrier.serie, horloge: horlogeCommune });
+  // The messages are those of the program while it runs, not of the lines typed afterwards,
+  // and not what the board says of itself: the echo of input(), a traceback (python/_carte.py).
+  let serieEnMarche = false;
+  let serieHors = false;
+  // Both journals follow the observed line, and send at the same moments.
+  const journaux = {
+    pendant(ou, avecFin) {
+      journal.pendant(ou, avecFin);
+      serie.pendant(ou);
+    },
+    sortir() {
+      journal.sortir();
+      serie.sortir();
+    },
+    relancer() {
+      journal.relancer();
+      serie.relancer();
+    },
+    expedier() {
+      journal.expedier();
+      serie.expedier();
+    },
+    vider() {
+      journal.vider();
+      serie.vider();
+    },
+    avantAttente: () => Math.min(journal.avantAttente(), serie.avantAttente()),
+  };
   let finDeLigne = true;
   const ecrire = ([octet]) => {
     finDeLigne = octet === SAUT;
@@ -114,7 +144,10 @@ export async function creerMoteur({ memoire, stockage, charger, courrier }) {
     heapsize: TAS,
     pystack: PILE,
     linebuffer: false,
-    stdout: ecrire,
+    stdout(recu) {
+      ecrire(recu);
+      if (serieEnMarche && !serieHors) serie.octet(recu[0]);
+    },
     stderr: ecrire,
     stdin() {
       throw new Error('no keyboard');
@@ -165,7 +198,7 @@ export async function creerMoteur({ memoire, stockage, charger, courrier }) {
     // itself (python/machine.py) while the program goes on: jacdac has one every 50 ms.
     suivant() {
       paquets.relancer();
-      journal.relancer();
+      journaux.relancer();
       return !carte.enRappel && memoire.interrompu() ? INTERRUPTION : carte.suivant();
     },
     fini: () => carte.fini(),
@@ -182,7 +215,7 @@ export async function creerMoteur({ memoire, stockage, charger, courrier }) {
     dormir: (fin) =>
       carte.dormir(fin, () => {
         paquets.vider();
-        return journal.avantAttente();
+        return journaux.avantAttente();
       }),
     maintenant: () => carte.reel(),
     evenements: () => carte.evenements(),
@@ -227,8 +260,8 @@ export async function creerMoteur({ memoire, stockage, charger, courrier }) {
     },
     // The marks of the observed line, from python/_carte.py. ligne 0: its end.
     pendant(ligne, passage) {
-      if (ligne) journal.pendant({ ligne, passage }, observee.sortie);
-      else journal.sortir();
+      if (ligne) journaux.pendant({ ligne, passage }, observee.sortie);
+      else journaux.sortir();
     },
     valeur(ligne, passage, ...textes) {
       journal.valeur({ ligne, passage, textes });
@@ -240,7 +273,7 @@ export async function creerMoteur({ memoire, stockage, charger, courrier }) {
       if (carte.enRappel) return -1;
       if (memoire.interrompu()) return 2;
       // The line before is over.
-      journal.sortir();
+      journaux.sortir();
       const avant = finisALaMarque;
       finisALaMarque = journal.total();
       if (n < 0) {
@@ -258,14 +291,14 @@ export async function creerMoteur({ memoire, stockage, charger, courrier }) {
       debutDuPrecedent = debutDuDernier;
       debutDuDernier = finisALaMarque;
       pile.push({ portee, ou: { ligne: n, passage }, debut: finisALaMarque });
-      journal.pendant(pile.at(-1).ou);
+      journaux.pendant(pile.at(-1).ou);
       return memoire.pauseDemandee() ? 1 : 0;
     },
     // A return of line n: its function is left, the line that called it goes on.
     pas_sortie(n) {
       const portee = portees[n] ?? 0;
       if (carte.enRappel || !portee || pile.at(-1)?.portee !== portee) return;
-      journal.sortir();
+      journaux.sortir();
       quitter();
     },
     pas_variable(nom, texte) {
@@ -275,9 +308,9 @@ export async function creerMoteur({ memoire, stockage, charger, courrier }) {
     // page says how to go on: 0 'continuer', 1 'etape', 2 'arret'. All that the program did is
     // sent first.
     pas_arreter(precedente, total) {
-      journal.sortir();
+      journaux.sortir();
       paquets.vider();
-      journal.expedier();
+      journaux.expedier();
       carte.rendreModules();
       carte.figer();
       const courante = pile.at(-1).ou;
@@ -289,13 +322,13 @@ export async function creerMoteur({ memoire, stockage, charger, courrier }) {
       const ordre = memoire.attendreOrdre();
       carte.reprendre();
       // Again: the time of its exchanges counts from now.
-      journal.pendant(courante);
+      journaux.pendant(courante);
       return ['continuer', 'etape', 'arret'].indexOf(ordre);
     },
     // The program is over after the line precedente: what it has done, then its variables.
     pas_finir(precedente, total) {
-      journal.sortir();
-      journal.vider();
+      journaux.sortir();
+      journaux.vider();
       courrier.bilan({
         ...{ precedente: precedente || null, debut: debutDuDernier },
         ...{ variables: choisirVariables(variables), total },
@@ -431,6 +464,11 @@ export async function creerMoteur({ memoire, stockage, charger, courrier }) {
     ble_ecrire_distant: (conn, handle, adresse, n, mode) =>
       carte.radio.gatt.ecrireDistant(conn, handle, copie(adresse, n), mode),
     ble_echanger_mtu: (conn) => carte.radio.gatt.echangerMtu(conn),
+    // Around what the board says of itself on stdout, which is no message of the program.
+    serie_hors(hors) {
+      if (hors) serie.couper();
+      serieHors = hors;
+    },
     echouer() {
       echec = true;
     },
@@ -472,16 +510,17 @@ export async function creerMoteur({ memoire, stockage, charger, courrier }) {
   // The running line is over: the exchanges that follow are of the one that called it.
   function quitter() {
     pile.pop();
-    if (pile.length > 0) journal.pendant(pile.at(-1).ou);
+    if (pile.length > 0) journaux.pendant(pile.at(-1).ou);
   }
 
   const finir = () => {
     // Step by step, a line without an end mark misses none.
-    if (enPas) journal.sortir();
-    journal.pendant(null); // the line left by an error
+    serieEnMarche = false;
+    if (enPas) journaux.sortir();
+    journaux.pendant(null); // the line left by an error
     carte?.rendreModules();
     paquets.terminer();
-    journal.vider();
+    journaux.vider();
     return { fin: echec ? 'erreur' : 'normale', perdu };
   };
 
@@ -513,6 +552,7 @@ export async function creerMoteur({ memoire, stockage, charger, courrier }) {
           const textes = [pas.noms, pas.ordre, pas.lecture].map((v) => JSON.stringify(v));
           mp.runPython(`import _carte\n_carte.pas_a_pas(${textes})`);
         }
+        serieEnMarche = true;
         mp.runPython('import _carte\n_carte.lancer()');
       });
       carte?.finir(!echec && !perdu);

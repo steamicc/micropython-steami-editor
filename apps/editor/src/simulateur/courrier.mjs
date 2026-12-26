@@ -16,6 +16,8 @@
 //   echanges { liste, oublies }  the I2C exchanges finished since the last one, the last of them,
 //                           and how many before those are lost; plages and sansFin: of the
 //                           observed line, and valeur, what it put in its variables (journalI2c.mjs)
+//   serie { liste, oublies }  the lines that the program printed since the last one, and plages, as
+//                           echanges; ouvert: the line not ended yet (journalSerie.mjs)
 //   pause { ligne, precedente, debut, variables, total }  the step by step is stopped before the
 //                           line ligne of main.py, after precedente (null at the first one); debut:
 //                           how many exchanges had ended when precedente was last entered;
@@ -40,6 +42,11 @@ const DONNEES = {
     ...(plages && { plages }),
     ...(sansFin !== undefined && { sansFin }),
     ...(valeur && { valeur }),
+  }),
+  serie: ({ liste, oublies, plages, ouvert }) => ({
+    ...{ liste, oublies },
+    ...(plages && { plages }),
+    ...(ouvert && { ouvert }),
   }),
   pause: ({ ligne, precedente, debut, variables, total }) => ({
     ...{ ligne, precedente, debut, variables, total },

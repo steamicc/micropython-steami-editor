@@ -1,0 +1,141 @@
+// What the journals of a program share (journalI2c.mjs, journalSerie.mjs): their items are
+// gathered in batches for the page, and tell the observed line that made them.
+
+// The end of a line may never come (return, an error): the items that start more than this
+// after its entry are not said to be of it, as with the capture of the board, which lasts at
+// most as long. When the end does come, all of them are, told by their numbers to the page.
+const DUREE_SANS_FIN = 50; // ms
+
+// The items of liste with the lines that plages tell: [{ de, a, pendant }], those numbered
+// after de and up to a, counted from 1 in the order they ended. avant: how many before liste.
+export function marquerPlages(liste, avant, plages) {
+  if (!plages) return liste;
+  return liste.map((element, i) => {
+    const numero = avant + i + 1;
+    const plage = plages.find(({ de, a }) => numero > de && numero <= a);
+    return plage ? { ...element, pendant: plage.pendant } : element;
+  });
+}
+
+// What the page keeps after a batch { liste, oublies, plages? } of a journal, from what it
+// kept, { liste, oublies }: the last taille items.
+export function ajouterLot(gardes, { liste, oublies, plages }, taille) {
+  const avant = gardes.oublies;
+  const tous = marquerPlages(gardes.liste, avant, plages).concat(
+    marquerPlages(liste, avant + gardes.liste.length + oublies, plages),
+  );
+  const trop = Math.max(0, tous.length - taille);
+  return { liste: tous.slice(trop), oublies: avant + oublies + trop };
+}
+
+const RIEN = { attend: () => false, presse: () => false, prendre: () => ({}) };
+
+// envoyer({ liste, oublies, plages?, ... }): the items finished since the last sending, the
+// last taille of them; oublies: how many before those are lost; plages: see marquerPlages().
+// annexe: what else a journal sends: attend(), whether something waits for the next sending;
+// presse(), whether to send even with nothing else; prendre(), its fields of the batch.
+// horloge() gives milliseconds. periode: between two sendings while the program goes on.
+export function creerLots({ envoyer, horloge, taille, periode = 100, annexe = RIEN }) {
+  let finis = [];
+  let oublies = 0;
+  let debut = 0; // when the first of what waits came
+  let marque = null; // the line of the program that runs, when it is known
+  let terme = Infinity; // when it is over without saying so
+  let total = 0; // items ended since the start
+  let entree = 0; // total at the entry of the line
+  const tardifs = new WeakSet(); // those of the line that started after terme
+  let tardif = false; // one did, since the entry
+  let plages = [];
+  let dernierEnvoi = -Infinity;
+
+  // What waits for the period since debut.
+  const enAttente = () => finis.length > 0 || plages.length > 0 || annexe.attend();
+  const aEnvoyer = () => enAttente() || annexe.presse();
+  // Before something is added that waits.
+  function attendre() {
+    if (!enAttente()) debut = horloge();
+  }
+
+  function expedier() {
+    if (!aEnvoyer()) return;
+    const trop = Math.max(0, finis.length - taille);
+    const lot = { liste: finis.slice(trop), oublies: oublies + trop };
+    if (plages.length > 0) lot.plages = plages;
+    Object.assign(lot, annexe.prendre());
+    finis = [];
+    oublies = 0;
+    plages = [];
+    dernierEnvoi = horloge();
+    envoyer(lot);
+  }
+
+  function relancer() {
+    if (aEnvoyer() && horloge() - debut >= periode) expedier();
+  }
+
+  return {
+    // The fields that a new item starts with: those of the line that runs.
+    nouveau(bus) {
+      const aTemps = horloge() <= terme;
+      const element = {
+        bus,
+        origine: 'simule',
+        coupe: false,
+        ...(marque && aTemps && { pendant: marque }),
+        parties: [],
+      };
+      if (marque && !aTemps) {
+        tardifs.add(element);
+        tardif = true;
+      }
+      return element;
+    },
+    finir(element) {
+      attendre();
+      finis.push(element);
+      total++;
+      // Not at each one: a program may make thousands of them before the next sending.
+      if (finis.length === 2 * taille) oublies += finis.splice(0, taille).length;
+      relancer();
+    },
+    // How many items have ended since the start: the number of the last one (marquerPlages()).
+    total: () => total,
+    // The line that runs, or null.
+    marque: () => marque,
+    // The entry of the observed line: { ligne, passage } of the items that start from now on,
+    // for a limited time. null: what ran is over.
+    pendant(ou) {
+      marque = ou;
+      terme = horloge() + DUREE_SANS_FIN;
+      entree = total;
+      tardif = false;
+    },
+    // The end of the line: all since its entry is of it. ouverts: the items not finished yet.
+    sortir(ouverts) {
+      if (marque && tardif) {
+        attendre();
+        plages.push({ de: entree, a: total, pendant: marque });
+        for (const element of ouverts) {
+          if (tardifs.has(element)) element.pendant = marque;
+        }
+      }
+      marque = null;
+      tardif = false;
+    },
+    attendre,
+    // What came does not wait for the period when nothing was sent for one.
+    presser() {
+      if (horloge() - dernierEnvoi >= periode) expedier();
+      else relancer();
+    },
+    relancer,
+    // All that is finished leaves now, whatever the period.
+    expedier,
+    // The program is about to wait: sends what is due. Gives in how many ms the rest will be,
+    // Infinity without any: the wait must not go past it, for relancer() to send it then.
+    avantAttente() {
+      relancer();
+      return aEnvoyer() ? debut + periode - horloge() : Infinity;
+    },
+  };
+}
