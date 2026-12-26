@@ -263,6 +263,39 @@ servo.set_angle(60)
   await suite.arreter();
 });
 
+test('the bench: a program that ends or is stopped leaves the modules to the next one', async () => {
+  const page = creerMemoire();
+  const externes = creerModulesExternes({ memoire: page });
+  const cle = externes.poser({
+    nom: 'Servo',
+    services: [{ classe: 0x12fc9103, registres: [[ANGLE, [90], true]] }],
+  });
+  // At once when nothing runs, else once the engine has read it.
+  const changer = (angle) => {
+    externes.changer(cle, 0, ANGLE, [angle]);
+    return externes.etat()[0].services[0].registres[0][1][0];
+  };
+  const fini = await lancerDansWorker("print('fini')\n", { page, externes });
+  await fini.attendreFin();
+  assert.equal(changer(10), 10);
+
+  const suite = await lancerDansWorker(
+    `${CLASSE}print('lu', servo.angle())
+while servo.angle() != 20:
+    sleep_ms(20)
+print('vu')
+input()
+`,
+    { page, externes },
+  );
+  await suite.attendreTexte('lu 10\n');
+  await fini.arreter();
+  assert.equal(changer(20), 10, 'the former one does not stop the modules of this one');
+  await suite.attendreTexte('vu\n');
+  await suite.arreter();
+  assert.equal(changer(30), 30);
+});
+
 test('the bench: a Jacdac extension added by a scenario, its panel set and read', async () => {
   const anneau = essai(`
     const [bras] = jacdac.brancher({ services: ['servo'] }).services;
