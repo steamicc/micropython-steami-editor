@@ -314,6 +314,8 @@ export const TEXTES_BUS = {
         'Réglage du SPI inconnu à la fin de la ligne (SPI fermé, ou SoftSPI) : le signal est montré, sans les octets.',
       rapide: 'Horloge trop rapide pour cette capture : essayer avec baudrate=1_000_000.',
       bits: 'Signal incomplet : le nombre de bits n’est pas un multiple de 8, aucun octet n’est affiché.',
+      signal:
+        'Signal irrégulier : l’horloge ne suit pas le réglage du SPI, aucun octet n’est affiché.',
     },
     // The four lines and the two rows of bytes. A wire has its name and its way.
     signal: {

@@ -16,6 +16,7 @@ import lsb from './captures/spi-lsb-v1c.json' with { type: 'json' };
 import a4MHz from './captures/spi-4mhz-v1c.json' with { type: 'json' };
 import a8MHz from './captures/spi-8mhz-v1c.json' with { type: 'json' };
 import ferme from './captures/spi-ferme-v1c.json' with { type: 'json' };
+import a2MHz from './captures/spi-2mhz-v1c.json' with { type: 'json' };
 
 const SCK = 1;
 const CS = 8;
@@ -127,8 +128,8 @@ test('a clock over half the sampling gives no byte', () => {
 });
 
 test('a clock at half the sampling is read', () => {
-  const [e] = decoder(mode0, { ...mode0.reglage, horloge: 2e6 });
-  assert.equal(hexa(e.parties[0].envoyes), mode0.envoyes);
+  const [e] = decoder(a2MHz);
+  assert.equal(hexa(e.parties[0].envoyes), a2MHz.envoyes);
 });
 
 test('a number of bits that makes no whole bytes is doubtful', () => {
@@ -186,4 +187,133 @@ test('a clock too fast, without the selection', () => {
   const echanges = decoder(enCapture(niveaux, a8MHz));
   assert.deepEqual(etats(echanges), [[false, false, true]]);
   assert.equal(echanges[0].raison, 'rapide');
+});
+
+const HORS = [false, false, false];
+const changer = (capture, change, plus = {}) =>
+  enCapture(change(points(capture)), { ...capture, ...plus });
+
+test('a clock too fast, a selection alone is no exchange', () => {
+  const reglage = a4MHz.reglage;
+  for (const suites of [
+    [
+      [CS, 40],
+      [0, 40],
+      [CS, 40],
+    ],
+    [[0, 40]],
+    // The set-up edge of the clock alone.
+    [
+      [0, 40],
+      [SCK, 40],
+    ],
+  ]) {
+    assert.deepEqual(decoderSpi({ frequence: 4e6, suites }, { reglage }), []);
+  }
+});
+
+test('an inverted selection: the transfer is still told, without selection', () => {
+  const capture = changer(mode0, (n) => n.map((niveau) => niveau ^ CS));
+  const echanges = decoder(capture);
+  assert.deepEqual(lus(echanges), [`${mode0.envoyes}/${mode0.recus}`]);
+  assert.deepEqual(etats(echanges), [HORS]);
+});
+
+test('a selection low for a moment does not hide the other transfers', () => {
+  const avant = changer(sansCs, (n) => [...Array(100).fill(0), ...n]);
+  const echanges = decoder(avant);
+  assert.equal(echanges.map((e) => hexa(e.parties[0].envoyes)).join(), sansCs.envoyes);
+  assert.deepEqual(etats(echanges), [HORS, HORS]);
+  const apres = changer(mode0, (n) => [...n, ...n.map((niveau) => niveau | CS)]);
+  assert.deepEqual(etats(decoder(apres)), [SUR, HORS]);
+  // Without the settings too.
+  assert.deepEqual(
+    decoder(apres, null).map((e) => e.selection),
+    [true, false],
+  );
+});
+
+test('a selection that rises for one point does not cut a transfer', () => {
+  const [e] = decoder(mode0);
+  for (const octet of [2, 3]) {
+    const point = e.parties[0].reperes[octet][0] * 4 + (octet === 2 ? 8 : -1);
+    const capture = changer(mode0, (n) => n.map((v, i) => (i === point ? v | CS : v)), {
+      pleine: true,
+    });
+    assert.deepEqual(lus(decoder(capture)), [`${mode0.envoyes}/${mode0.recus}`]);
+  }
+});
+
+// The first point of each pulse of the clock of mode 0.
+const fronts = (niveaux) =>
+  niveaux.flatMap((niveau, i) => (i && niveau & ~niveaux[i - 1] & SCK ? [i] : []));
+// Mode 0, cut in its last byte by the end of the memory, with one change of its signal.
+const coupee = (change) =>
+  changer(
+    mode0,
+    (n) => {
+      const coupure = fronts(n)[43];
+      change(n, fronts(n));
+      return n.slice(0, coupure);
+    },
+    { pleine: true },
+  );
+
+test('a glitch of the clock gives no byte, even when the end is missing', () => {
+  const changements = [
+    // In the silence before the first byte.
+    (n, f) => (n[f[0] - 10] ^= SCK),
+    // In a pulse of one point.
+    (n, f) => (n[f[10]] ^= SCK),
+    // A pulse that is lost in the middle of a byte, then at its end.
+    (n, f) => n.fill(n[f[11] - 1], f[11], f[11] + 2),
+    (n, f) => n.fill(n[f[15] - 1], f[15], f[15] + 2),
+    // The first pulse of a byte, among bytes sent with no pause.
+    (n, f) => n.fill(n[f[16] - 1], f[16], f[16] + 2),
+  ];
+  for (const change of changements) {
+    const echanges = decoder(coupee(change));
+    assert.deepEqual(etats(echanges), [[true, true, true]], String(change));
+    assert.equal(echanges[0].raison, 'signal');
+    assert.deepEqual(lus(echanges), ['/']);
+  }
+});
+
+test('a pulse lost and another one added do not pass', () => {
+  const capture = changer(mode0, (n) => {
+    const f = fronts(n);
+    n.fill(n[f[11] - 1], f[11], f[11] + 2);
+    n[f[0] - 10] ^= SCK;
+    return n;
+  });
+  assert.equal(decoder(capture)[0].raison, 'signal');
+});
+
+test('settings changed after the transfer give no byte', () => {
+  // As when a line in mode 0 then sets mode 3 up, the selection still low.
+  const capture = changer(mode0, (n) => {
+    const bas = n.map((niveau) => niveau & ~CS);
+    return [...bas, ...Array(80).fill(bas.at(-1) | SCK)];
+  });
+  const echanges = decoder(capture, { ...mode0.reglage, polarite: 1, phase: 1 });
+  assert.deepEqual(lus(echanges), ['/']);
+  assert.equal(echanges[0].douteux, true);
+});
+
+test('a full memory, the clock going to its idle level alone is no exchange', () => {
+  const suites = [
+    [0, 50],
+    [SCK, 500],
+  ];
+  const reglage = { ...mode3.reglage };
+  assert.deepEqual(decoderSpi({ frequence: 4e6, suites, pleine: true }, { reglage }), []);
+});
+
+test('a slow clock without settings nor selection is one transfer', () => {
+  // SoftSPI at 10 kHz: 50 µs for each half period.
+  const suites = [[CS, 200]];
+  for (let i = 0; i < 8; i++) suites.push([CS | SCK, 200], [CS, 200]);
+  const echanges = decoderSpi({ frequence: 4e6, suites }, { reglage: null });
+  assert.equal(echanges.length, 1);
+  assert.equal(echanges[0].raison, 'reglage');
 });

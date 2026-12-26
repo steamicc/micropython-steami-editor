@@ -935,3 +935,33 @@ test('SPI: the same exchanges in a row are one line, whatever their times', () =
   assert.ok(memeGeste(a(0), a(9, [7], [8])));
   assert.ok(!memeGeste(a(0), ecrire(0x76, [1])));
 });
+
+test('SPI: a character cut in two by the end of the memory is left out', () => {
+  const coupes = [...new TextEncoder().encode('étéé')].slice(0, 6);
+  const { phrase } = decrire(spi(coupes, coupes, { coupe: true }));
+  assert.match(
+    phrase,
+    /au moins 6 octets : le texte «.{2}été.{2}»\. .* au moins 6 : le texte «.{2}été.{2}»\./,
+  );
+  assert.match(decrire(spi([0xc3], [0xc3], { coupe: true })).phrase, /0xC3/);
+});
+
+test('SPI: a doubtful exchange right after an I2C probe stays apart', () => {
+  const sonde = {
+    bus: 'I2CEXT',
+    origine: 'mesure',
+    coupe: false,
+    parties: [{ adresse: 0x3c, sens: 'ecriture', octets: [], accuses: [false] }],
+  };
+  const douteux = spi([], [], { douteux: true, raison: 'rapide' });
+  assert.equal(regrouper([sonde, douteux]).length, 2);
+  assert.equal(regrouper([douteux, sonde]).length, 2);
+});
+
+test('SPI: an irregular clock has its own words', () => {
+  const d = decrire(spi([], [], { douteux: true, raison: 'signal' }));
+  assert.equal(
+    d.phrase,
+    'Signal irrégulier : l’horloge ne suit pas le réglage du SPI, aucun octet n’est affiché.',
+  );
+});

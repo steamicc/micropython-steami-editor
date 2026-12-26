@@ -221,11 +221,16 @@ const estUniforme = (octets) =>
   octets.length > 1 && (octets[0] === 0x00 || octets[0] === 0xff) && new Set(octets).size === 1;
 const contenuSpi = (octets) =>
   estUniforme(octets) ? T.spi.tousA(hexa(octets[0])) : contenuDe(octets);
+// As for a serial message, without the character that the cut left unfinished.
+const contenuCoupe = (octets) => {
+  const entiers = sansCaractereCoupe(octets);
+  return contenuSpi(entiers.length ? entiers : octets);
+};
 
 function phraseSpi({ coupe, parties: [{ envoyes, recus }] }) {
   const n = envoyes.length;
   if (coupe) {
-    return n ? T.spi.coupe(n, contenuSpi(envoyes), contenuSpi(recus)) : T.spi.coupeSansOctet;
+    return n ? T.spi.coupe(n, contenuCoupe(envoyes), contenuCoupe(recus)) : T.spi.coupeSansOctet;
   }
   if (!n) return null;
   let recu;
@@ -508,7 +513,7 @@ const cadre = ({ bus, origine, coupe, pendant }) => ({
 
 // A doubtful exchange without a data byte may be a probe, or two of them: it does not cut a scan.
 const peutEtreUneSonde = ({ coupe, douteux, parties }) =>
-  !coupe && douteux && parties.every(({ octets }) => octets.length === 0);
+  !coupe && douteux && parties.every(({ octets }) => octets?.length === 0);
 
 // The probes in a row that start at i, to higher and higher addresses. Returns where the last
 // certain one ends, and whether a doubtful one is among them.
