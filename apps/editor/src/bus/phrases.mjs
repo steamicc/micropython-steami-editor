@@ -230,43 +230,61 @@ const contenuCoupe = (octets) => {
   return contenuSpi(texte ? entiers : octets);
 };
 
-function phraseSpi({ coupe, parties: [{ envoyes, recus }] }) {
+// longue, tenue: of the simulator, whose journal (simulateur/journalSpi.mjs) cuts a long exchange
+// (suite), and shows the one of a selection that is not released, both as cut. It also tells an
+// exchange without the wire (sansFil) and what follows a cut one (reprise).
+function phraseSpi({ parties: [{ envoyes, recus }], origine, sansFil }, cut) {
   const n = envoyes.length;
-  if (coupe) {
+  if (cut) {
     return n ? T.spi.coupe(n, contenuCoupe(envoyes), contenuCoupe(recus)) : T.spi.coupeSansOctet;
   }
   if (!n) return null;
+  const memes = envoyes.every((octet, i) => octet === recus[i]);
   let recu;
+  // No module is simulated: what comes back is from the wire, or nothing.
+  if (origine === 'simule') {
+    recu = memes && !sansFil ? T.spi.memes(n) : T.spi.recoit(n, contenuSpi(recus));
+    if (sansFil) recu += ` ${T.spi.sansFil}`;
+  }
   // Before the comparison: a reading that gets back what it sends is no wire.
-  if (estUniforme(recus)) recu = T.spi.muet(n, hexa(recus[0]));
+  else if (estUniforme(recus)) recu = T.spi.muet(n, hexa(recus[0]));
   // A single 0x00 or 0xFF is what nothing gives: no wire is told from it.
-  else if (
-    envoyes.every((octet, i) => octet === recus[i]) &&
-    (n > 1 || ![0x00, 0xff].includes(recus[0]))
-  ) {
-    recu = T.spi.memes(n);
-  } else recu = T.spi.recoit(n, contenuSpi(recus));
+  else if (memes && (n > 1 || ![0x00, 0xff].includes(recus[0]))) recu = T.spi.memes(n);
+  else recu = T.spi.recoit(n, contenuSpi(recus));
   return `${T.spi.envoie(n, contenuSpi(envoyes))} ${recu}`;
 }
 
-function decrireSpi(echange) {
-  const { coupe, douteux, raison, selection, parties } = echange;
+function decrireSpi(echange, fini) {
+  const { coupe, douteux, raison, selection, parties, origine, suite, reprise } = echange;
   const acteurs = T.entre(T.carte, [T.spi.module]);
   // The sentence of a doubtful one says why it is, nothing of its bytes.
   if (douteux) {
     return { acteurs, resume: T.douteux, phrase: T.spi.raisons[raison] ?? null, etat: 'douteux' };
   }
   const n = parties[0].envoyes.length;
+  const simule = origine === 'simule';
+  // In the simulator, nothing is lost: what is cut goes on, or is not over.
+  const longue = simule && suite;
+  const tenue = simule && coupe && !suite;
+  const perdue = coupe && !simule;
   let resume = n ? T.spi.resume(n) : T.aucunOctet;
-  if (coupe) resume = T.sansFin;
+  if (longue) resume = T.spi.suiteCourte(n);
+  else if (tenue) resume = T.spi.tenueCourte(n);
+  else if (perdue) resume = T.sansFin;
   return {
     acteurs,
     resume,
-    etat: coupe ? 'coupe' : 'normal',
+    etat: perdue ? 'coupe' : 'normal',
     // Only when read, as for a serial message.
     get phrase() {
-      const phrase = phraseSpi(echange);
-      return phrase && selection === false ? `${phrase} ${T.spi.sansSelection}` : phrase;
+      let phrase = phraseSpi(echange, perdue);
+      if (phrase && selection === false) {
+        phrase += ` ${simule ? T.spi.nonSelectionne : T.spi.sansSelection}`;
+      }
+      if (longue) phrase += ` ${T.spi.suite}`;
+      else if (tenue) phrase += ` ${fini ? T.spi.restee : T.spi.tenue}`;
+      if (phrase && reprise) phrase = `${T.spi.reprise} ${phrase}`;
+      return phrase;
     },
   };
 }
@@ -408,11 +426,12 @@ function decrireJacdac(echange) {
 }
 
 // etat: 'normal' | 'personne' | 'refus' | 'coupe' | 'douteux'
-export function decrire(echange) {
+// fini: the program that made it is over (only a held SPI exchange is told otherwise).
+export function decrire(echange, { fini = false } = {}) {
   const { bus, coupe, douteux, parties, balayage } = echange;
   if (bus === 'SERIE') return decrireMessage(echange);
   if (bus === 'JACDAC') return decrireJacdac(echange);
-  if (bus === 'SPIEXT') return decrireSpi(echange);
+  if (bus === 'SPIEXT') return decrireSpi(echange, fini);
   if (balayage) {
     const acteurs = T.acteurs(T.carte, T.tousLesAppareils);
     // A doubtful probe: what answered is not sure, nor that nobody else did.
@@ -571,6 +590,9 @@ const ecrireSignature = (echange) =>
     echange.classe,
     echange.paquet,
     echange.selection,
+    echange.suite,
+    echange.reprise,
+    echange.sansFil,
     echange.raison,
     echange.parties.map(({ adresse, sens, octets, accuses, envoyes, recus }) => [
       adresse,

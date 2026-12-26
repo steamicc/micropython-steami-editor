@@ -987,3 +987,101 @@ test('SPI: a cut transfer of binary data is told with all its bytes', () => {
   );
   assert.equal(coupeDite([0xff, 0xff], [0, 0]), dites('tous à 0xFF', 'tous à 0x00', 2));
 });
+
+const simule = (envoyes, recus, plus) => spi(envoyes, recus, { origine: 'simule', ...plus });
+
+test('SPI: a long simulated exchange goes on in the next one', () => {
+  const d = decrire(simule(STEAMI, STEAMI, { coupe: true, suite: true }));
+  assert.deepEqual([d.etat, d.resume], ['normal', '6 octets, suite au suivant']);
+  assert.equal(
+    d.phrase,
+    `${decrire(spi(STEAMI, STEAMI)).phrase} L’échange est long : la suite est dans le suivant.`,
+  );
+  const hors = decrire(simule([1], [0], { coupe: true, suite: true, selection: false }));
+  assert.match(hors.phrase, /sur P16 n’écoute pas\. L’échange est long/);
+});
+
+test('SPI: a simulated selection that is not released yet is no error', () => {
+  const d = decrire(simule(STEAMI, STEAMI, { coupe: true }));
+  assert.deepEqual([d.etat, d.resume], ['normal', '6 octets, P16 encore à 0']);
+  assert.equal(
+    d.phrase,
+    `${decrire(spi(STEAMI, STEAMI)).phrase} L’échange n’est pas terminé : le programme n’a pas encore remis P16 à 1 (par exemple avec cs.on()).`,
+  );
+});
+
+test('SPI: a simulated exchange without selection', () => {
+  const d = decrire(simule([0x12], [0], { selection: false }));
+  // The page knows P16 only: a module may be selected by another pin.
+  assert.match(
+    d.phrase,
+    /\. P16 n’est pas à 0 : un module dont la sélection est sur P16 n’écoute pas\.$/,
+  );
+  assert.doesNotMatch(d.phrase, /non vu/);
+});
+
+test('SPI: a whole exchange, one that goes on and a held one are three lines', () => {
+  const lignes = regrouper([
+    simule([1], [0], { coupe: true, suite: true }),
+    simule([1], [0], { coupe: true, suite: true }),
+    simule([1], [0], { coupe: true }),
+    simule([1], [0], {}),
+  ]);
+  assert.deepEqual(
+    lignes.map(({ fois }) => fois),
+    [2, 1, 1],
+  );
+});
+
+test('SPI: simulated zeros sent back by the wire are no silent module', () => {
+  for (const octets of [[0, 0, 0, 0], [0]]) {
+    const { phrase } = decrire(simule(octets, octets));
+    assert.match(phrase, /elle en reçoit \d : (les mêmes|le même)\. C’est le cas quand un fil/);
+    assert.doesNotMatch(phrase, /répond/);
+  }
+  // Laid or taken off while P16 was held: only the bytes are told.
+  assert.doesNotMatch(decrire(simule([0, 0, 7], [0, 0, 0])).phrase, /répond|fil|mêmes/);
+  assert.doesNotMatch(decrire(simule([1, 2], [0, 0])).phrase, /répond/);
+});
+
+test('SPI: a simulated exchange without the wire says that nothing is there to answer', () => {
+  const rien =
+    'Aucun module SPI n’est simulé : sans le fil entre P14 et P15, la carte ne reçoit que des zéros.';
+  assert.equal(
+    decrire(simule([0, 0], [0, 0], { sansFil: true })).phrase,
+    `La carte envoie 2 octets : tous à 0x00. En même temps, elle en reçoit 2 : tous à 0x00. ${rien}`,
+  );
+  for (const envoyes of [STEAMI, [0x9f], [0]]) {
+    const recus = envoyes.map(() => 0);
+    const { phrase } = decrire(simule(envoyes, recus, { sansFil: true }));
+    assert.ok(phrase.endsWith(` ${rien}`), phrase);
+    assert.doesNotMatch(phrase, /peut-être|mêmes|le même/);
+  }
+});
+
+test('SPI: the exchange that follows a cut one says so', () => {
+  const d = decrire(simule(STEAMI, STEAMI, { reprise: true }));
+  assert.equal(
+    d.phrase,
+    `C’est la suite de l’échange précédent. ${decrire(spi(STEAMI, STEAMI)).phrase}`,
+  );
+});
+
+test('SPI: once the program is over, a held selection will not be released', () => {
+  const tenu = simule(STEAMI, STEAMI, { coupe: true });
+  const { phrase } = decrire(tenu, { fini: true });
+  assert.equal(
+    phrase,
+    `${decrire(spi(STEAMI, STEAMI)).phrase} L’échange n’a pas été terminé : le programme s’est arrêté sans remettre P16 à 1 (par exemple avec cs.on()).`,
+  );
+  assert.match(decrire(tenu).phrase, /pas encore/);
+});
+
+test('SPI: the wire and the continuation keep lines apart', () => {
+  const lignes = regrouper([
+    simule([0], [0]),
+    simule([0], [0], { sansFil: true }),
+    simule([0], [0], { sansFil: true, reprise: true }),
+  ]);
+  assert.equal(lignes.length, 3);
+});

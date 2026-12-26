@@ -258,10 +258,10 @@ function schemaJacdac(liste) {
   return { suites, reperes };
 }
 
-// The selection falls, then rises unless the exchange is cut; without it, it stays high. A bit is
-// 4 points wide, the data still and the clock away from its idle level in the middle: every mode
-// reads it. Mode 0 without settings.
-function schemaSpi(liste, { selection, coupe, reglage }) {
+// The selection falls (but in a continuation), then rises unless the exchange is cut; without it,
+// it stays high. A bit is 4 points wide, the data still and the clock away from its idle level in
+// the middle: every mode reads it. Mode 0 without settings.
+function schemaSpi(liste, { selection, coupe, reglage, reprise }) {
   const repos = reglage?.polarite ? SCK : 0;
   const choisi = selection === false ? CS : 0;
   const suites = [];
@@ -271,8 +271,9 @@ function schemaSpi(liste, { selection, coupe, reglage }) {
     ajouterSuite(suites, niveau, n);
     point += n;
   };
-  poser(CS | repos, 8);
-  poser(choisi | repos, 4);
+  // What follows a cut exchange has no new selection: it stays as it was.
+  if (!reprise) poser(CS | repos, 8);
+  poser(choisi | repos, reprise ? 12 : 4);
   for (const { bits, bitsRecus, rang } of liste) {
     const cle = `0:${rang}`;
     bits.forEach((bit, i) => {

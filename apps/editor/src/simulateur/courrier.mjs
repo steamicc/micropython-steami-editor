@@ -19,6 +19,8 @@
 //                           observed line, and valeur, what it put in its variables (journalI2c.mjs)
 //   echangesJacdac { liste, oublies }  those of the Jacdac line, and plages, as echanges; fond:
 //                           { liste, oublies } of its background frames, apart (journalJacdac.mjs)
+//   echangesSpi { liste, oublies }  those of SPI(2), and plages, as echanges; ouvert: that of the
+//                           selection still held, or null (journalSpi.mjs)
 //   serie { liste, oublies }  the lines that the program printed since the last one, and plages, as
 //                           echanges; ouvert: the line not ended yet (journalSerie.mjs)
 //   pause { ligne, precedente, debut, variables, total }  the step by step is stopped before the
@@ -51,6 +53,11 @@ const DONNEES = {
     ...{ liste, oublies },
     ...(plages && { plages }),
     ...(fond && { fond }),
+  }),
+  echangesSpi: ({ liste, oublies, plages, ouvert }) => ({
+    ...{ liste, oublies },
+    ...(plages && { plages }),
+    ...(ouvert !== undefined && { ouvert }),
   }),
   serie: ({ liste, oublies, plages, ouvert }) => ({
     ...{ liste, oublies },

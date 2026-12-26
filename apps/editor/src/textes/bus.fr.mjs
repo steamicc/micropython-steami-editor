@@ -47,6 +47,10 @@ const RIEN_SUR_LE_FIL =
 const RIEN_DEMANDE =
   'Si la Console dit «\u00a0not on the Jacdac bus\u00a0», vérifier le branchement du module. Sinon, c’est normal pour une ligne sans module, un appui ou un geste déjà reçu, un identifiant déjà connu ou une mesure prise il y a moins de 50 ms.';
 
+// What the SPI view of the simulator does not show.
+const SPI_SEUL =
+  'Seul SPI(2), le SPI du connecteur (P13 à P16), est montré ici : ni l’écran ni SPI(1).';
+
 const dixiemes = (ms) => ms.toFixed(1).replace('.', ',').replace(',0', '');
 
 // What is said of an observation on any bus.
@@ -96,6 +100,7 @@ export const TEXTES_BUS = {
   vueEchanges: 'I²C',
   vueSerie: 'Série',
   vueJacdac: 'Jacdac',
+  vueSpi: 'SPI',
   vueLibre: 'Réglage libre',
   liste: 'Échanges I2C',
   vide: 'Lancer le programme avec Essayer : ses échanges s’affichent ici.',
@@ -308,6 +313,22 @@ export const TEXTES_BUS = {
       `La carte envoie au moins ${octets(n)} : ${envoye}. En même temps, elle en reçoit au moins ${n} : ${recu}. La fin de l’échange n’a pas été enregistrée.`,
     coupeSansOctet: 'La fin de l’échange n’a pas été enregistrée : aucun octet entier n’a été vu.',
     sansSelection: 'Signal de sélection non vu sur P16.',
+    // In the simulator, which knows P16. Its long exchanges are cut, and that of a selection
+    // that is not released is shown as it is.
+    // Another pin may select a module: the page knows P16 only.
+    nonSelectionne: 'P16 n’est pas à 0 : un module dont la sélection est sur P16 n’écoute pas.',
+    // Without the wire, nothing drives MISO there.
+    sansFil:
+      'Aucun module SPI n’est simulé : sans le fil entre P14 et P15, la carte ne reçoit que des zéros.',
+    reprise: 'C’est la suite de l’échange précédent.',
+    suiteCourte: (n) => `${octets(n)}, suite au suivant`,
+    suite: 'L’échange est long : la suite est dans le suivant.',
+    tenueCourte: (n) => `${octets(n)}, P16 encore à 0`,
+    tenue:
+      'L’échange n’est pas terminé : le programme n’a pas encore remis P16 à 1 (par exemple avec cs.on()).',
+    // The same, once the program is over.
+    restee:
+      'L’échange n’a pas été terminé : le programme s’est arrêté sans remettre P16 à 1 (par exemple avec cs.on()).',
     // Why a doubtful exchange gives no byte, by its raison (bus/spi.mjs).
     raisons: {
       reglage:
@@ -317,8 +338,41 @@ export const TEXTES_BUS = {
       signal:
         'Signal irrégulier : l’horloge ne suit pas le réglage du SPI, aucun octet n’est affiché.',
     },
+    // The view of the exchanges (analyseur/VueSpi.jsx), as the strings of the messages.
+    liste: 'Échanges SPI',
+    simule: 'SPI(2) simulé. Schéma dessiné, ce n’est pas une mesure.',
+    vide: `Lancer le programme avec Essayer : ses échanges SPI s’affichent ici. ${SPI_SEUL}`,
+    videEnCours: `Aucun échange sur SPI(2) pour l’instant. ${SPI_SEUL}`,
+    videFini: `Aucun échange sur SPI(2) pendant ce programme. ${SPI_SEUL}`,
+    videLigne: (ligne) => `Aucun échange sur SPI(2) pendant la ligne ${ligne}. ${SPI_SEUL}`,
+    ligneNonReperee: (ligne) => TEXTES_BUS.ligneNonReperee(ligne),
+    get finNonVue() {
+      return TEXTES_BUS.finNonVue;
+    },
+    choisir: 'Choisir un échange pour voir ses octets.',
+    titre: (numero) => `Échange ${numero}`,
+    // The wire of the simulated board.
+    fil: 'Fil entre P14 et P15',
+    filAide: 'Avec ce fil, la carte reçoit ce qu’elle envoie.',
     // The four lines and the two rows of bytes. A wire has its name and its way.
     signal: {
+      octets: 'Octets envoyés et reçus',
+      choisir: 'Choisir un octet pour voir ses bits.',
+      dit: (envoye, recu) => `envoyé ${envoye}, reçu ${recu}`,
+      envoyeEnBits: (octet) => `${octet} envoyé, en bits, dans l’ordre de passage`,
+      recuEnBits: (octet) => `${octet} reçu, en bits, dans l’ordre de passage`,
+      bitEnvoye: (rang, valeur) => `bit ${rang} envoyé : ${valeur}`,
+      bitRecu: (rang, valeur) => `bit ${rang} reçu : ${valeur}`,
+      sens: 'Envoyé : sur MOSI, de la carte vers le module. Reçu : sur MISO, du module vers la carte.',
+      ensemble: 'À chaque coup d’horloge sur SCK, un bit part et un bit arrive en même temps.',
+      selection: 'CS à 0 : le module est sélectionné.',
+      ordre: (msb) => `Le bit de poids ${msb ? 'fort (7)' : 'faible (0)'} passe en premier.`,
+      // A simulated exchange has no settings.
+      sansReglage:
+        'Schéma avec le réglage de départ du SPI (mode 0, bit 7 en premier) : le simulateur ne tient pas compte de celui du programme.',
+      traceMesure: 'Signal mesuré sur les lignes CS, SCK, MOSI et MISO',
+      traceSchema: 'Schéma des lignes CS, SCK, MOSI et MISO',
+      mesure: (duree) => `Signal mesuré sur la carte · durée de l’échange : ${duree}`,
       cs: 'CS (sélection)',
       sck: 'SCK (horloge)',
       mosi: 'MOSI (carte vers module)',

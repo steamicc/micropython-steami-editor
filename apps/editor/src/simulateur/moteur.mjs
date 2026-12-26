@@ -15,6 +15,7 @@ import { fermer, garderObjets } from './confinement.mjs';
 import { creerJournalI2c } from './journalI2c.mjs';
 import { creerJournalJacdac } from './journalJacdac.mjs';
 import { creerJournalSerie } from './journalSerie.mjs';
+import { creerJournalSpi } from './journalSpi.mjs';
 import { LARGEUR, horlogeCommune } from './memoire.mjs';
 import { creerPaquets } from './paquets.mjs';
 import { creerTemoin } from './retenus.mjs';
@@ -108,6 +109,10 @@ export async function creerMoteur({ memoire, stockage, charger, courrier }) {
     ...{ envoyer: courrier.echanges, horloge: horlogeCommune },
     temoin: creerTemoin(memoire.retenus),
   });
+  const spi = creerJournalSpi({
+    ...{ envoyer: courrier.echangesSpi, horloge: horlogeCommune },
+    temoin: creerTemoin(memoire.retenusSpi),
+  });
   const suivi = creerJournalJacdac({
     ...{ envoyer: courrier.echangesJacdac, horloge: horlogeCommune },
     modules: () => carte.jacdac.modules(),
@@ -131,22 +136,26 @@ export async function creerMoteur({ memoire, stockage, charger, courrier }) {
       journal.pendant(ou, avecFin);
       serie.pendant(ou);
       suivi.pendant(ou);
+      spi.pendant(ou);
     },
     sortir() {
       journal.sortir();
       serie.sortir();
       suivi.sortir();
+      spi.sortir();
     },
     // At a stop.
     expedier() {
       journal.expedier();
       serie.expedier();
       suivi.vider();
+      spi.expedier();
     },
     vider() {
       journal.vider();
       serie.vider();
       suivi.vider();
+      spi.vider();
     },
   };
   let finDeLigne = true;
@@ -224,6 +233,7 @@ export async function creerMoteur({ memoire, stockage, charger, courrier }) {
     suivant() {
       paquets.relancer();
       journal.relancer();
+      spi.relancer();
       suivreJacdac(PERIODE_JACDAC_MS);
       return !carte.enRappel && memoire.interrompu() ? INTERRUPTION : carte.suivant();
     },
@@ -242,7 +252,7 @@ export async function creerMoteur({ memoire, stockage, charger, courrier }) {
       carte.dormir(fin, () => {
         paquets.vider();
         suivreJacdac();
-        return Math.min(journal.avantAttente(), suivi.avantAttente());
+        return Math.min(journal.avantAttente(), spi.avantAttente(), suivi.avantAttente());
       }),
     maintenant: () => carte.reel(),
     evenements: () => carte.evenements(),
@@ -373,6 +383,16 @@ export async function creerMoteur({ memoire, stockage, charger, courrier }) {
       if (lus) octets(ou, n).set(lus);
       journal.lire(bus, adresse, lus && Array.from(lus), stop);
       return lus !== null;
+    },
+    // machine.SPI(2): the n bytes at ou leave, and those read take their place.
+    spi_transferer(ou, n) {
+      const tampon = octets(ou, n);
+      const envoyes = Array.from(tampon);
+      // Read once: the page may lay or take off the wire at any time.
+      const relie = carte.spi.relie();
+      const recus = carte.spi.transferer(envoyes, relie);
+      tampon.set(recus);
+      spi.transferer(envoyes, recus, carte.spi.selectionne(), !relie);
     },
     // machine.UART(1), the Jacdac line, for python/machine.py.
     uart_ouvrir(baud, taille) {
@@ -516,6 +536,7 @@ export async function creerMoteur({ memoire, stockage, charger, courrier }) {
     carte = creerCarte({
       ...{ memoire, stockage, horloge: horlogeCommune, jacdac, externes },
       ...{ courrier, sonMuet },
+      surDeselection: spi.liberer,
       suiviJacdac: { surDepart: suivi.depart, surTrame: suivi.trame },
     });
     if (ecrireProjet(mp.FS, fichiers)) ecrireTexte(`${TEXTES.simulateurCodeMachine}\n`);

@@ -778,3 +778,13 @@ test('SPI: a long transfer is drawn up to its first bytes', () => {
   assert.equal(coupe.fin, mesure.parties[0].reperes[1][1]);
   assert.ok(fenetre(spiMode0, coupe).reperes['0:1:7']);
 });
+
+test('SPI: the drawing of a continuation starts with the selection still low', () => {
+  const debut = (plus) => schema(spiSimule([1], [1], plus)).suites[0];
+  assert.equal(debut({})[0] & CS, CS);
+  assert.equal(debut({ reprise: true })[0] & CS, 0);
+  // Without selection, it stays high.
+  assert.equal(debut({ reprise: true, selection: false })[0] & CS, CS);
+  const { suites } = schema(spiSimule([1], [1], { reprise: true, coupe: true }));
+  assert.ok(suites.every(([niveau]) => !(niveau & CS)));
+});

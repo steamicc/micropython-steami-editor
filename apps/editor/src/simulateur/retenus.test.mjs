@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { creerJournalI2c } from './journalI2c.mjs';
+import { creerJournalSpi } from './journalSpi.mjs';
 import { ajouterLot } from './journalLots.mjs';
 import { coteMoteur, creerMemoire } from './memoire.mjs';
 import { creerReception, creerTemoin } from './retenus.mjs';
@@ -175,4 +176,78 @@ test('a mistyped address, too large for a byte, stays as it was typed', () => {
     page.liste.map((e) => e.parties[0].adresse),
     [0x176, 0x12345678],
   );
+});
+
+test('the SPI exchanges too, from their own memory', () => {
+  const memoire = creerMemoire();
+  const transit = [];
+  const page = { liste: [], oublies: 0 };
+  const journal = creerJournalSpi({
+    envoyer: (lot) => transit.push(lot),
+    horloge: () => 0,
+    temoin: creerTemoin(coteMoteur(memoire.tampon).retenusSpi),
+  });
+  const reception = creerReception({
+    lire: memoire.lireRetenusSpi,
+    garder: (lot) => Object.assign(page, ajouterLot(page, lot, 500)),
+  });
+  journal.pendant({ ligne: 70_000, passage: 3_000_000_000 });
+  journal.transferer([1, 2, 255], [0, 0, 0], false, true);
+  journal.sortir();
+  journal.transferer(Array(300).fill(7), Array(300).fill(9), true);
+  journal.liberer();
+  reception.regarder();
+  assert.equal(transit.length, 0);
+  assert.equal(memoire.lireRetenus().octets.length, 0);
+  assert.equal(page.liste.length, 3);
+  journal.vider();
+  assert.deepEqual(page.liste, transit[0].liste);
+  assert.deepEqual(
+    page.liste.map((e) => [e.sansFil, e.reprise]),
+    [
+      [true, undefined],
+      [undefined, undefined],
+      [undefined, true],
+    ],
+  );
+});
+
+test('a held selection: the page has it before the program computes for ever', () => {
+  const memoire = creerMemoire();
+  const transit = [];
+  let page = { liste: [], oublies: 0 };
+  let ouvert = null;
+  const journal = creerJournalSpi({
+    envoyer: (lot) => transit.push(lot),
+    horloge: () => 0,
+    temoin: creerTemoin(coteMoteur(memoire.tampon).retenusSpi),
+  });
+  const reception = creerReception({
+    lire: memoire.lireRetenusSpi,
+    garder: (lot) => {
+      page = ajouterLot(page, lot, 500);
+      if (lot.ouvert !== undefined) ({ ouvert } = lot);
+    },
+  });
+  const tenu = (envoyes, pendant) => ({
+    ...{ bus: 'SPIEXT', origine: 'simule', coupe: true, selection: true },
+    ...(pendant && { pendant }),
+    parties: [{ sens: 'double', envoyes, recus: envoyes.map(() => 0) }],
+  });
+  journal.transferer([1], [0], true);
+  journal.transferer([2], [0], true);
+  reception.regarder(true);
+  assert.equal(transit.length, 0);
+  assert.deepEqual([page.liste, ouvert], [[], tenu([1, 2])]);
+  journal.liberer();
+  reception.regarder(true);
+  assert.deepEqual([page.liste.length, ouvert], [1, null]);
+  // More than the memory holds: what does not fit leaves by a message.
+  for (let i = 0; i < 3000; i++) journal.transferer([i & 0xff], [0], true);
+  assert.ok(transit.length > 0);
+  for (const lot of transit) reception.recevoir(lot);
+  reception.regarder(true);
+  assert.equal(ouvert.parties[0].envoyes.at(-1), 2999 & 0xff);
+  assert.equal(page.liste.length, 1 + Math.floor(2999 / 256));
+  assert.ok(page.liste.slice(1).every((e) => e.coupe && e.suite));
 });

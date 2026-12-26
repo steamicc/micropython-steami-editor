@@ -183,6 +183,11 @@ export function creerSimulateur({
   const abonnesEchanges = new Set();
   let echangesJacdac = SANS_JACDAC;
   const abonnesJacdac = new Set();
+  // Those that have ended, and echangesSpi, which also has that of a selection still held.
+  let finisSpi = SANS_MESSAGES;
+  let ouvertSpi = null;
+  let echangesSpi = SANS_MESSAGES;
+  const abonnesSpi = new Set();
   // The lines that the program printed: those that have ended, and messages, which also has the
   // one still open.
   let finis = SANS_MESSAGES;
@@ -209,6 +214,11 @@ export function creerSimulateur({
     for (const fn of [...abonnesJacdac]) fn();
   }
 
+  function changerEchangesSpi(suite) {
+    echangesSpi = suite;
+    for (const fn of [...abonnesSpi]) fn();
+  }
+
   function changerMessages(suite) {
     messages = suite;
     for (const fn of [...abonnesMessages]) fn();
@@ -232,17 +242,35 @@ export function creerSimulateur({
     });
   }
 
-  // The exchanges of moteur: its messages, and what it cannot send while it computes.
+  // A batch of the engine (journalSpi.mjs), or what was taken in its memory (retenus.mjs).
+  function garderSpi({ ouvert: suite, ...lot }) {
+    finisSpi = ajouterLot(finisSpi, lot, ECHANGES_GARDES);
+    if (suite !== undefined) ouvertSpi = suite;
+    const tous = ouvertSpi
+      ? ajouterLot(finisSpi, { liste: [ouvertSpi], oublies: 0 }, ECHANGES_GARDES)
+      : finisSpi;
+    changerEchangesSpi(tous);
+  }
+
+  // The exchanges of moteur: its messages, and what it cannot send while it computes. The I2C
+  // ones, then the SPI ones.
   const nouvelleReception = () =>
     creerReception({ lire: memoire?.lireRetenus, garder: garderEchanges });
+  const nouvelleReceptionSpi = () =>
+    creerReception({ lire: memoire?.lireRetenusSpi, garder: garderSpi });
   let reception = nouvelleReception();
+  let receptionSpi = nouvelleReceptionSpi();
+  function regarderRetenus(tout) {
+    reception.regarder(tout);
+    receptionSpi.regarder(tout);
+  }
   let releveRetenus = null; // the timer that looks for them
   function cesserReleve() {
     clearInterval(releveRetenus);
     releveRetenus = null;
   }
   function releverRetenus() {
-    if (etat === 'execution' || arretEnCours) reception.regarder();
+    if (etat === 'execution' || arretEnCours) regarderRetenus();
     else cesserReleve();
   }
 
@@ -430,6 +458,10 @@ export function creerSimulateur({
     externes?.enMarche(false);
     cesserReleve();
     reception = nouvelleReception();
+    receptionSpi = nouvelleReceptionSpi();
+    // What the engine that is left held stays as it was told.
+    finisSpi = echangesSpi;
+    ouvertSpi = null;
     moteur = releve;
     releve = null;
     arretEnCours = false;
@@ -556,6 +588,7 @@ export function creerSimulateur({
     // What the program did before the stop.
     if (message.type === 'echanges') reception.recevoir(message);
     if (message.type === 'echangesJacdac') garderJacdac(message);
+    if (message.type === 'echangesSpi') receptionSpi.recevoir(message);
     if (message.type === 'serie') garderMessages(message);
     if (message.type !== 'fin') return;
     clearTimeout(moteur.limite);
@@ -589,6 +622,9 @@ export function creerSimulateur({
         break;
       case 'echangesJacdac':
         garderJacdac(message);
+        break;
+      case 'echangesSpi':
+        receptionSpi.recevoir(message);
         break;
       case 'serie':
         garderMessages(message);
@@ -687,7 +723,7 @@ export function creerSimulateur({
 
   // The worker itself broke: it sends nothing more.
   function casser(raison) {
-    reception.regarder(true);
+    regarderRetenus(true);
     if (arretEnCours) {
       charger();
       publier();
@@ -732,7 +768,7 @@ export function creerSimulateur({
       etat = 'chargement';
       memoire.interrompre();
       limiter(moteur, delaiArret, () => {
-        reception.regarder(true);
+        regarderRetenus(true);
         charger();
         publier();
       });
@@ -780,6 +816,9 @@ export function creerSimulateur({
       changerEchanges(observe ? { ...SANS_ECHANGES, observe } : SANS_ECHANGES);
     }
     if (echangesJacdac !== SANS_JACDAC) changerEchangesJacdac(SANS_JACDAC);
+    finisSpi = SANS_MESSAGES;
+    ouvertSpi = null;
+    if (echangesSpi !== SANS_MESSAGES) changerEchangesSpi(SANS_MESSAGES);
     finis = SANS_MESSAGES;
     ouvert = null;
     if (messages !== SANS_MESSAGES) changerMessages(SANS_MESSAGES);
@@ -1054,6 +1093,15 @@ export function creerSimulateur({
     abonnerEchangesJacdac(fn) {
       abonnesJacdac.add(fn);
       return () => abonnesJacdac.delete(fn);
+    },
+    // Those of SPI(2), { liste (the last 500), oublies }: subscribe to them with
+    // abonnerEchangesSpi() only.
+    get echangesSpi() {
+      return echangesSpi;
+    },
+    abonnerEchangesSpi(fn) {
+      abonnesSpi.add(fn);
+      return () => abonnesSpi.delete(fn);
     },
 
     // The lines that the program printed, { liste (the last 500, the one not ended yet
