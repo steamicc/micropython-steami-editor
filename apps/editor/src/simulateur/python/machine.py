@@ -1,6 +1,6 @@
 # The machine module of the simulated board, as that of the firmware (stm32).
 import steami_sim
-from uctypes import addressof
+from uctypes import addressof, bytearray_at
 
 from _carte import attendre, entier, rappels, synchroniser
 
@@ -448,14 +448,17 @@ class SoftI2C(I2C):
 
 
 class SPI:
-    # The screen does not go through the bus (show_rows() of its driver), and nothing
-    # else is wired: what is written is lost, and zeros are read.
+    # The screen does not go through SPI(1) (show_rows() of its driver): what is written
+    # there is lost, and zeros are read. SPI(2) is the bus of the edge connector: its transfers
+    # go to the journal, and with a wire between P14 and P15, what is sent comes back.
     MASTER = CONTROLLER = 0
     MSB = 0
     LSB = 128
 
+    _externe = False
+
     def __init__(self, id, *args, **kwargs):
-        _port("SPI", id, {1: 1, "SPIINT": 1, 2: 2, "SPIEXT": 2})
+        self._externe = _port("SPI", id, {1: 1, "SPIINT": 1, 2: 2, "SPIEXT": 2}) == 2
 
     def init(self, *args, **kwargs):
         pass
@@ -463,18 +466,49 @@ class SPI:
     def deinit(self):
         pass
 
+    def _transferer(self, octets):
+        # The bytes of octets leave, and those read take their place.
+        if octets:
+            synchroniser()
+            steami_sim.spi_transferer(addressof(octets), len(octets))
+
     def write(self, buf):
-        len(buf)
+        if self._externe:
+            # Its bytes, also those of a str.
+            self._transferer(bytearray(memoryview(buf)))
+        else:
+            len(buf)
 
     def read(self, nbytes, write=0):
-        return bytes(nbytes)
+        if not self._externe:
+            return bytes(nbytes)
+        buf = bytearray(nbytes)
+        self.readinto(buf, write)
+        return bytes(buf)
 
     def readinto(self, buf, write=0):
-        for i in range(len(buf)):
-            buf[i] = 0
+        if not self._externe:
+            for i in range(len(buf)):
+                buf[i] = 0
+            return
+        if len(buf):
+            buf[0] = buf[0]  # TypeError for bytes, as on the board
+        n = len(bytearray(memoryview(buf)))  # in bytes, whatever its items
+        octets = bytearray(bytes((entier(write) & 0xFF,)) * n)
+        self._transferer(octets)
+        bytearray_at(addressof(buf), n)[:] = octets
 
     def write_readinto(self, write_buf, read_buf):
-        self.readinto(read_buf)
+        envoi = bytearray(memoryview(write_buf))
+        if len(envoi) != len(bytearray(memoryview(read_buf))):
+            raise ValueError("buffers must be the same length")
+        if not self._externe:
+            self.readinto(read_buf)
+            return
+        if envoi:
+            read_buf[0] = read_buf[0]  # TypeError for bytes, before anything leaves
+            self._transferer(envoi)
+            bytearray_at(addressof(read_buf), len(envoi))[:] = envoi
 
 
 class SoftSPI(SPI):

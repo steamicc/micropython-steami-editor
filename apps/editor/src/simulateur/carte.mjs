@@ -36,6 +36,7 @@ const ALTERNATIF = 2;
 const ANALOGIQUE = 3;
 const ENTREE = 0;
 const TIRAGE_HAUT = 1;
+const TIRAGE_BAS = 2;
 
 // The ADC: 12 bits, from 0 to 3.3 V.
 const TENSION_MAX = 3.3;
@@ -61,6 +62,8 @@ const CROIX = { UP: 7, DOWN: 5, LEFT: 6, RIGHT: 4 };
 const TIRAGES_CROIX = 0xf0;
 const RESET_CROIX = 'B1';
 const BUZZER = brocheMcu('SPEAKER');
+// The pin that the programs use to select a chip of SPI2: its NSS, never driven by the firmware.
+const SELECTION = brocheMcu('P16');
 const INT_CROIX = 'B0';
 
 // machine.Pin.IRQ_RISING and IRQ_FALLING, as python/machine.py gives them.
@@ -97,6 +100,7 @@ const ACTIONS = new Set(['secousse', 'chute', 'tourner', 'claquement']);
 // those of the page, etat() of modulesExternes.mjs.
 // courrier: the messages to the page (courrier.mjs); the times of an annonce are those of the page.
 // sonMuet(): a note that the page does not play, being muted.
+// surDeselection(): P16 is not low any more, or was not.
 // suiviJacdac: surDepart() and surTrame() of the Jacdac line (puces/ligneJacdac.mjs).
 export function creerCarte({
   memoire,
@@ -106,6 +110,7 @@ export function creerCarte({
   externes: modulesDeLaPage = [],
   courrier = SANS_PAGE,
   sonMuet = () => {},
+  surDeselection = () => {},
   suiviJacdac = {},
 }) {
   // Of reel(), in the time of the page: it advances by what each stop has lasted (figer()).
@@ -210,6 +215,8 @@ export function creerCarte({
   function varier(broche, changer, evenement) {
     const avant = niveau(broche);
     changer();
+    // An output that starts low keeps the level of the analog pin: told whatever the level.
+    if (broche.nom === SELECTION && !selectionne()) surDeselection();
     const apres = niveau(broche);
     if (apres === avant) return;
     if (broche.mode === SORTIE || broche.mode === SORTIE_DRAIN_OUVERT) {
@@ -227,6 +234,14 @@ export function creerCarte({
       bitsLed = broches.reduce((bits, b) => bits | (niveau(b) ? (LEDS[b.nom] ?? 0) : 0), 0);
       memoire.allumer(bitsLed);
     }
+  }
+
+  // Whether P16 is pulled low: by the program or by a wire to GND. Left alone, it floats.
+  function selectionne() {
+    const broche = brocheNommee(SELECTION);
+    if (broche.mode === SORTIE) return !broche.sortie;
+    if (broche.mode === SORTIE_DRAIN_OUVERT && !broche.sortie) return true;
+    return branches.get(SELECTION) === 0 || broche.tirage === TIRAGE_BAS;
   }
 
   // valeur null: nothing is wired any more.
@@ -476,6 +491,12 @@ export function creerCarte({
     radio,
     evenements: () => evenements,
     bus: { I2CINT: internes, I2CEXT: externes },
+    // SPI2, on the edge connector: the bytes read on MISO (P14) while envoyes leave on MOSI
+    // (P15), themselves with a wire between the two, else zeros. Then whether P16 is low.
+    spi: {
+      transferer: (envoyes) => (reglage('filP14P15') ? [...envoyes] : envoyes.map(() => 0)),
+      selectionne,
+    },
     // machine.UART(1): the Jacdac line (puces/jacdac.mjs).
     // The program finds there the modules as the page has them now.
     jacdac: {

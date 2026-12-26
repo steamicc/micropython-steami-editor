@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { creerJournalI2c } from './journalI2c.mjs';
+import { creerJournalSpi } from './journalSpi.mjs';
 import { ajouterLot } from './journalLots.mjs';
 import { coteMoteur, creerMemoire } from './memoire.mjs';
 import { creerReception, creerTemoin } from './retenus.mjs';
@@ -175,4 +176,30 @@ test('a mistyped address, too large for a byte, stays as it was typed', () => {
     page.liste.map((e) => e.parties[0].adresse),
     [0x176, 0x12345678],
   );
+});
+
+test('the SPI exchanges too, from their own memory', () => {
+  const memoire = creerMemoire();
+  const transit = [];
+  const page = { liste: [], oublies: 0 };
+  const journal = creerJournalSpi({
+    envoyer: (lot) => transit.push(lot),
+    horloge: () => 0,
+    temoin: creerTemoin(coteMoteur(memoire.tampon).retenusSpi),
+  });
+  const reception = creerReception({
+    lire: memoire.lireRetenusSpi,
+    garder: (lot) => Object.assign(page, ajouterLot(page, lot, 500)),
+  });
+  journal.pendant({ ligne: 70_000, passage: 3_000_000_000 });
+  journal.transferer([1, 2, 255], [0, 0, 0], false);
+  journal.sortir();
+  journal.transferer(Array(300).fill(7), Array(300).fill(9), true);
+  journal.liberer();
+  reception.regarder();
+  assert.equal(transit.length, 0);
+  assert.equal(memoire.lireRetenus().octets.length, 0);
+  assert.equal(page.liste.length, 3);
+  journal.vider();
+  assert.deepEqual(page.liste, transit[0].liste);
 });

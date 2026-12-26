@@ -42,6 +42,8 @@ const DEFAUTS = {
   chute: -Infinity,
   tourner: -Infinity,
   claquement: -Infinity,
+  // A wire between P14 (MISO) and P15 (MOSI) of the edge connector (1), or none (0).
+  filP14P15: 0,
   // The pins of the edge connector: a voltage (V), and a wire to GND (1) or not (0).
   ...Object.fromEntries(ANALOGIQUES.map((nom) => [`tension${nom}`, 1.65])),
   ...Object.fromEntries([...A_LA_MASSE, ...Object.keys(PADS)].map((nom) => [`masse${nom}`, 0])),
@@ -85,7 +87,7 @@ const PREMIER = 1;
 const DERNIER = 2;
 const AUCUN = Object.freeze([]);
 export const PLACES_NOTES = 256;
-// Of the I2C exchanges between two sendings: a full one makes a sending.
+// Of the I2C or SPI exchanges between two sendings: a full one makes a sending.
 const TAILLE_RETENUS = 256 * 1024;
 
 const REVEIL = { reveil: true };
@@ -146,6 +148,7 @@ const ECHANGES = disposer({
   // --- The I2C exchanges ----------------------------------------------------------------
   // Those that the next message will have (retenus.mjs): the program may compute for ever first.
   retenus: enCours({ taille: TAILLE_RETENUS }),
+  retenusSpi: enCours({ taille: TAILLE_RETENUS }), // the SPI ones, as those
 
   // --- The output -----------------------------------------------------------------------
   // Characters that the page has displayed (the counter wraps).
@@ -369,7 +372,8 @@ export function creerMemoire({ horloge = horlogeCommune } = {}) {
 
     // capteur: 'temperature' (°C), 'humidite' (%), 'pression' (hPa), 'cap', 'tangage' or
     // 'roulis' (degrees), 'aimant' (µT) (mouvement.mjs)... 'tensionP2' (V) and 'masseP1'
-    // (1 wired to GND, 0 not) for the pins of the edge connector, 'masseP24' for a pad.
+    // (1 wired to GND, 0 not) for the pins of the edge connector, 'masseP24' for a pad,
+    // 'filP14P15' (1 or 0).
     // A change of the attitude stops the board that turns: the pupil holds it again.
     regler(capteur, valeur) {
       ecrireReglage(e, capteur, valeur);
@@ -449,6 +453,8 @@ export function creerMemoire({ horloge = horlogeCommune } = {}) {
 
     // The I2C exchanges that the engine has not sent yet, for creerReception() (retenus.mjs).
     lireRetenus: () => e.retenus.lire(),
+    // The SPI ones.
+    lireRetenusSpi: () => e.retenusSpi.lire(),
 
     // { rouge, vert, bleu }: lit or not.
     lireLed() {
@@ -655,6 +661,7 @@ export function coteMoteur(tampon) {
 
     // { ajouter(octets), oublier(numero) }: the I2C exchanges not sent yet (retenus.mjs).
     retenus: e.retenus,
+    retenusSpi: e.retenusSpi, // the SPI ones (journalSpi.mjs)
 
     // bits: 1 red, 2 green, 4 blue.
     allumer(bits) {

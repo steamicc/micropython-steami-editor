@@ -106,12 +106,18 @@ export async function lancerDansWorker(
     lire: page.lireRetenus,
     garder: (lot) => messages.push({ type: 'echanges', ...lot }),
   });
+  const receptionSpi = creerReception({
+    lire: page.lireRetenusSpi,
+    garder: (lot) => messages.push({ type: 'echangesSpi', ...lot }),
+  });
   const releve = setInterval(() => {
     reception.regarder();
+    receptionSpi.regarder();
     reveiller();
   }, 100);
   worker.on('message', (message) => {
     if (message.type === 'echanges') reception.recevoir(message);
+    else if (message.type === 'echangesSpi') receptionSpi.recevoir(message);
     else messages.push(message);
     relayer(message, { memoire: page, air: relais });
     if (message.type === 'sortie') {

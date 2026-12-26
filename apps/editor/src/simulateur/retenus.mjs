@@ -1,12 +1,14 @@
 // The I2C exchanges that the engine has not sent yet, for the page to have them even if the
 // program then computes for ever: journalI2c.mjs writes them, as bytes, in the memory that both
-// threads see (memoire.mjs), and the page looks there from time to time. What the page takes there
+// threads see (memoire.mjs), and the page looks there from time to time. journalSpi.mjs does the
+// same with the SPI exchanges, in a memory of their own. What the page takes there
 // comes again with the next message, if there is one: the numbers tell it.
 
-const [ECHANGE, AUTRE] = [1, 2]; // of a record
+const [ECHANGE, AUTRE, ECHANGE_SPI] = [1, 2, 3]; // of a record
 const BUS = ['I2CINT', 'I2CEXT'];
 const [COUPE, PENDANT, BALAYAGE, EXTERNE] = [1, 2, 4, 8];
 const [LECTURE, ACCUSE] = [1, 2];
+const SELECTION = 16; // of an SPI exchange, with COUPE and PENDANT
 
 // The board acknowledges each byte that it reads, but the last one: its end.
 export const accusesLus = (n) => [true, ...Array.from({ length: n }, (_, i) => i < n - 1)];
@@ -15,6 +17,22 @@ export const accusesEcrits = (n) => new Array(n + 1).fill(true);
 const ajouterEntier = (octets, n) => {
   octets.push(n & 0xff, (n >> 8) & 0xff, (n >> 16) & 0xff, n >>> 24);
 };
+
+// An exchange of journalSpi.mjs: the bytes sent, then as many received.
+function encoderSpi({ coupe, pendant, selection, parties: [{ envoyes, recus }] }) {
+  const octets = [
+    ECHANGE_SPI,
+    (coupe ? COUPE : 0) | (pendant ? PENDANT : 0) | (selection ? SELECTION : 0),
+  ];
+  if (pendant) {
+    ajouterEntier(octets, pendant.ligne);
+    ajouterEntier(octets, pendant.passage);
+  }
+  ajouterEntier(octets, envoyes.length);
+  for (const octet of envoyes) octets.push(octet);
+  for (const octet of recus) octets.push(octet);
+  return octets;
+}
 
 // An exchange of journalI2c.mjs. Often called: no text here.
 function encoderEchange({ bus, coupe, pendant, balayage, parties }) {
@@ -69,8 +87,26 @@ function decoder(octets) {
       accuses: drapeaux & ACCUSE ? accuses : [false],
     };
   }
+  function echangeSpi() {
+    const drapeaux = un();
+    const debut = {
+      bus: 'SPIEXT',
+      origine: 'simule',
+      coupe: Boolean(drapeaux & COUPE),
+      ...(drapeaux & PENDANT && { pendant: { ligne: entier(), passage: entier() } }),
+      selection: Boolean(drapeaux & SELECTION),
+    };
+    const n = entier();
+    const envoyes = Array.from(suite(n));
+    return { ...debut, parties: [{ sens: 'double', envoyes, recus: Array.from(suite(n)) }] };
+  }
   while (rang < octets.length) {
-    if (un() === AUTRE) {
+    const genre = un();
+    if (genre === ECHANGE_SPI) {
+      lot.liste.push(echangeSpi());
+      continue;
+    }
+    if (genre === AUTRE) {
       const { plage, ...champs } = JSON.parse(new TextDecoder().decode(suite(entier())));
       if (plage) lot.plages.push(plage);
       Object.assign(lot, champs);
@@ -93,7 +129,8 @@ function decoder(octets) {
 
 // Of the engine. zone: retenus of coteMoteur(). Each one but envoye() is false without room.
 export const creerTemoin = (zone) => ({
-  element: (echange) => zone.ajouter(encoderEchange(echange)),
+  element: (echange) =>
+    zone.ajouter((echange.bus === 'SPIEXT' ? encoderSpi : encoderEchange)(echange)),
   plage: (plage) => zone.ajouter(encoderAutre({ plage })),
   autre: (champs) => zone.ajouter(encoderAutre(champs)),
   // All the exchanges up to the number total have left.

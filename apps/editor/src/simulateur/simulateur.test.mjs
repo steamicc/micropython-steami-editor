@@ -1544,6 +1544,33 @@ test('the Jacdac exchanges: the last 500, the background apart, emptied by a new
   assert.equal(appels, 6);
 });
 
+test('the SPI exchanges: the last 500, emptied by a new run; the wire stays', () => {
+  const b = banc();
+  const vide = { liste: [], oublies: 0 };
+  let appels = 0;
+  let autres = 0;
+  b.simulateur.abonnerEchangesSpi(() => appels++);
+  b.simulateur.regler('filP14P15', 1);
+  const worker = b.demarrer();
+  assert.deepEqual(b.simulateur.echangesSpi, vide);
+  b.simulateur.abonner(() => autres++);
+  worker.envoyer('echangesSpi', lot(499));
+  worker.envoyer('echangesSpi', lot(2, 0, 499));
+  const { liste, oublies } = b.simulateur.echangesSpi;
+  assert.deepEqual([liste.length, oublies, liste.at(-1).numero], [500, 1, 500]);
+  assert.deepEqual([appels, autres], [2, 0]);
+  assert.equal(b.simulateur.echanges.liste.length, 0);
+
+  b.simulateur.arreter();
+  worker.envoyer('echangesSpi', lot(1));
+  assert.equal(b.simulateur.echangesSpi.oublies, 2, 'those of a stopped program still arrive');
+  worker.envoyer('fin', { raison: 'normale' });
+  b.simulateur.executer(projet('b'));
+  assert.deepEqual(b.simulateur.echangesSpi, vide);
+  assert.equal(appels, 4);
+  assert.equal(b.simulateur.reglage('filP14P15'), 1);
+});
+
 const lotSerie = (n, oublies = 0, premier = 0, ouvert) => ({
   ...lot(n, oublies, premier),
   ...(ouvert !== undefined && { ouvert: { numero: ouvert } }),
