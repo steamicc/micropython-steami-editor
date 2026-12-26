@@ -439,17 +439,32 @@ test('started afresh: its first values, told unplugged then plugged', () => {
   b.externes.repartir('ext:99');
 });
 
-test('started afresh while unplugged: plugged, told once', () => {
-  for (const parExtension of [false, true]) {
-    const b = banc();
-    const cle = b.poser();
-    b.externes.brancher(cle, false, { parExtension });
-    b.appels.length = 0;
-    b.externes.repartir(cle);
-    assert.deepEqual(b.appels, [['branchement', true]]);
-    assert.equal(b.externes.liste[0].branche, true);
-    assert.equal(b.changements.at(-1)[0].branche, true, 'the panel is told');
-  }
+test('started afresh while unplugged by its extension: plugged, told once', () => {
+  const b = banc();
+  const cle = b.poser();
+  b.externes.brancher(cle, false, { parExtension: true });
+  b.appels.length = 0;
+  b.externes.repartir(cle);
+  assert.deepEqual(b.appels, [['branchement', true]]);
+  assert.equal(b.externes.liste[0].branche, true);
+  assert.equal(b.changements.at(-1)[0].branche, true, 'the panel is told');
+});
+
+test('started afresh while unplugged by the pupil: it stays so until they plug it', () => {
+  const b = banc();
+  const cle = b.poser();
+  b.externes.changer(cle, 0, ANGLE, [0, 0, 7, 0]);
+  b.externes.brancher(cle, false);
+  b.appels.length = 0;
+  for (let i = 0; i < 2; i++) b.externes.repartir(cle);
+  assert.deepEqual(b.appels, []);
+  assert.equal(b.externes.liste[0].branche, false);
+  assert.equal(b.externes.etat()[0].branche, false, 'nor for the engine');
+  b.externes.brancher(cle, true);
+  assert.deepEqual(b.appels, [['branchement', true]]);
+  assert.deepEqual(b.registre(ANGLE), [0, 0, 90, 0], 'its first values');
+  b.externes.repartir(cle);
+  assert.equal(b.externes.liste[0].branche, true);
 });
 
 test('unplugged and plugged while a program computes: what was asked before is forgotten', () => {
