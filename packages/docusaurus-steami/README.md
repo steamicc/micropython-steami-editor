@@ -10,6 +10,7 @@ reader without a board, in a simulated one.
 | `essayer-exemple`     | an Arduino example: « Essayer sur la carte », serial console, « Vérifier la pile radio » |
 | `essayer-micropython` | a MicroPython program: « Simuler », « Essayer sur la carte », console and `>>>` line     |
 | `blocs`               | a program of the sample as blocks, with its code                                         |
+| `ecouteur-radio`      | the radio listener of the cybersecurity kit, in a page                                   |
 | `simuler`             | the « Simuler » button alone                                                             |
 
 The names, comments and sentences are in French, as the sites are.
@@ -26,6 +27,8 @@ packages whose name contains `docusaurus`: do not rename it.
 - What the components read, at the same addresses in each site: `vendor/dapjs-2.3.0/`, `daplink/`,
   `micropython/`, `pile-radio/`, `exemples-arduino/`, `exemples-arduino-sample/`, `blocs/`, and the
   data of its plugins `wiki-croquis-ble`, `wiki-bibliotheques` and `wiki-blocs`.
+- For the radio listener, the plugin `@steamicc/docusaurus-steami/greffon/sonde-ecouteur` in its
+  `plugins`: it reads the two probes the site has fetched (`kit-cyber/ecouteur` of each sample).
 - The version of `@steamicc/board-connection`, a peer dependency: the page has a single board.
 
 ## Install « Simuler » in a site

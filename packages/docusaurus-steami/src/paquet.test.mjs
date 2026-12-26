@@ -21,14 +21,11 @@ test('ce que les sites importent existe, et les tests ne sont pas publiés', asy
   for (const chemin of Object.values(paquet.exports)) {
     await access(new URL(chemin.split('*')[0], racine));
   }
-  // Ce que le composant EcouteurRadio de chaque site prend aux autres, et ses contrôles.
+  // Ce que les contrôles de chaque site lisent, en plus des composants.
   for (const nom of [
-    'essayer-exemple/Encart.jsx',
     'essayer-exemple/logique.mjs',
-    'essayer-exemple/styles.module.css',
     'pile-radio/affichage.mjs',
     'pile-radio/deroulement.mjs',
-    'pile-radio/etat.mjs',
     'blocs/logique.mjs',
     'service-worker/isolation',
   ]) {
