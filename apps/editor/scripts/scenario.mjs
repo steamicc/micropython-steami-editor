@@ -68,6 +68,7 @@
 import { hexDe } from '../src/simulateur/air.mjs';
 import { COULEURS_LED, couleurLed, couleurPixel } from '../src/simulateur/peinture.mjs';
 import { trouver } from '../src/simulateur/extensions/panneau.mjs';
+import { estDuKit } from '../src/simulateur/kitA/gestes.banc.mjs';
 import { HAUTEUR } from '../src/simulateur/memoire.mjs';
 import { decrireSignal } from '../src/simulateur/signaux.mjs';
 
@@ -282,7 +283,7 @@ async function agirSurAppareil(appareil, { appuyer: idBouton, regler = {}, montr
 // was found (vu), the image of its previous { ecran } step and its last image read.
 const suivi = (banc) => ({ banc, lu: 0, vu: -Infinity, reference: null, image: null });
 
-// bancs: { moi, serveur... }, each { page, texte, messages, air } of lancerDansWorker, or the
+// bancs: { moi, serveur... }, each { page, kit, texte, messages, air } of lancerDansWorker, or the
 // promise of one that starts later (retards): a step on it waits for it. pages: the memory of
 // each board (creerMemoire()), for the address of one that has not started yet. One banc alone
 // is moi. ajouter(id, name): adds a device, as poserAppareil() of piece.banc.mjs. Gives null when
@@ -314,7 +315,7 @@ export async function jouer(
     const carte = suivis[etape.carte ?? MOI];
     carte.banc = await carte.banc;
     const { banc } = carte;
-    const { page } = banc;
+    const { page, kit } = banc;
     const regarderImage = () => {
       const nouvelle = page.lireImage();
       if (nouvelle) carte.image = nouvelle;
@@ -369,7 +370,9 @@ export async function jouer(
     } else if (cle === 'relacher') {
       page.relacher(valeur);
     } else if (cle === 'regler') {
-      for (const [capteur, mesure] of Object.entries(valeur)) page.regler(capteur, mesure);
+      for (const [nom, mesure] of Object.entries(valeur)) {
+        (estDuKit(nom) ? kit : page).regler(nom, mesure);
+      }
     } else if (cle === 'declencher') {
       page.declencher(valeur);
     } else if (cle === 'attendre') {
@@ -389,10 +392,10 @@ export async function jouer(
         return decrire(`the file holds ${JSON.stringify(texte().slice(-200))} after ${delai} ms`);
       }
     } else if (cle === 'debrancher' || cle === 'brancher') {
-      page.brancherJacdac(valeur, cle === 'brancher');
+      kit.brancher(valeur, cle === 'brancher');
     } else if (cle === 'anneau') {
       const couleurs = () => {
-        const anneau = page.lireJacdac().modules.find((m) => m.genre === 'RgbRing')?.anneau;
+        const anneau = kit.modules().find((m) => m.anneau)?.anneau;
         if (!anneau) return [];
         return Array.from({ length: anneau.pixels.length / 3 }, (_, i) =>
           couleurPixel(anneau.pixels.slice(3 * i, 3 * i + 3)),

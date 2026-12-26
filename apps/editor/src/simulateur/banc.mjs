@@ -7,8 +7,10 @@ import { Worker } from 'node:worker_threads';
 import { FICHIER_PRINCIPAL } from '../projet/projet.mjs';
 import { creerAir } from './air.mjs';
 import { lireProgramme } from './capteursUtilises.mjs';
-import { SANS_PAGE, relayer } from './courrier.mjs';
+import { creerCourrier, relayer } from './courrier.mjs';
+import { creerGestes } from './kitA/gestes.banc.mjs';
 import { coteMoteur, creerMemoire } from './memoire.mjs';
+import { creerModulesExternes } from './modulesExternes.mjs';
 import { creerMoteur } from './moteur.mjs';
 import { creerReception } from './retenus.mjs';
 
@@ -35,21 +37,30 @@ function enProjet(programme) {
   return Object.entries(textes).map(([nom, contenu]) => ({ nom, contenu }));
 }
 
-// What the engine is asked to run, as the page does (simulateur.mjs).
-function demandeDe(programme) {
+// What the engine is asked to run, as the page does (simulateur.mjs). autres: the classes of jacdac
+// for which the extensions of the site bring a module (modulesDuProgramme()).
+function demandeDe(programme, autres = []) {
   const fichiers = enProjet(programme);
-  return { fichiers, jacdac: lireProgramme(fichiers).modulesJacdac };
+  return { fichiers, jacdac: lireProgramme(fichiers, { autres }).modulesJacdac };
 }
 
 // Runs a program (enProjet) in this thread.
 // preparer(page): before the engine is loaded; pret(): just before the program runs.
 // page: that of a former run, for what the board keeps (its storage). courrier: functions for
-// other messages than the output (courrier.mjs).
+// other messages than the output (courrier.mjs). externes: the modules of the page
+// (modulesExternes.mjs), of the same memory; none by default.
 // observer: that of the message 'executer' (simulateur.mjs), for a program that is marked.
-// Gives { fin, texte, paquets, page, moteur }.
+// Gives { fin, texte, paquets, page, moteur, externes }.
 export async function lancer(
   fichiers,
-  { preparer = () => {}, pret = () => {}, page = creerMemoire(), courrier = {}, observer } = {},
+  {
+    preparer = () => {},
+    pret = () => {},
+    page = creerMemoire(),
+    externes = creerModulesExternes({ memoire: page }),
+    courrier = {},
+    observer,
+  } = {},
 ) {
   preparer(page);
   const paquets = [];
@@ -58,7 +69,7 @@ export async function lancer(
     stockage: page.stockage.tampon,
     charger,
     courrier: {
-      ...SANS_PAGE,
+      ...creerCourrier((message) => relayer(message, { memoire: page, externes })),
       sortie(texte, serie) {
         paquets.push(texte);
         page.accuser(texte);
@@ -69,8 +80,12 @@ export async function lancer(
   });
   pret();
   const demande = demandeDe(fichiers);
-  const { fin } = moteur.executer(demande.fichiers, { ...demande, observer });
-  return { fin, paquets, texte: paquets.join('').replaceAll('\r', ''), page, moteur };
+  const venus = externes.etat();
+  externes.enMarche(true);
+  const { fin } = moteur.executer(demande.fichiers, { ...demande, externes: venus, observer });
+  externes.enMarche(false);
+  const texte = paquets.join('').replaceAll('\r', '');
+  return { fin, paquets, texte, page, moteur, externes };
 }
 
 // The workers of the tests that failed before they ended theirs: they would keep the
@@ -84,19 +99,34 @@ export const nouvelAir = () => `steami-banc-${process.pid}-${airs++}`;
 
 // Runs a program in the real worker, while the test plays the page. air: the name of the
 // air (nouvelAir()) that the boards of the same test share; the bench relays what the radio
-// of the board advertises, as the page does between the tabs.
+// of the board advertises, as the page does between the tabs. externes: as for
+// lancer(); autres: see demandeDe().
 export async function lancerDansWorker(
   fichiers,
-  { accuser = true, page = creerMemoire(), base = DOSSIER.href, air = null } = {},
+  {
+    accuser = true,
+    page = creerMemoire(),
+    externes = creerModulesExternes({ memoire: page }),
+    autres = [],
+    base = DOSSIER.href,
+    air = null,
+  } = {},
 ) {
   verifierDossier();
   const worker = new Worker(new URL('./banc.worker.mjs', import.meta.url));
   ouverts.add(worker);
   const relais = air && creerAir({ memoire: page, canal: new BroadcastChannel(air) });
+  // Once: when this worker is gone, another one may run with the same modules.
+  let marche = false;
+  function arreterModules() {
+    if (marche) externes.enMarche(false);
+    marche = false;
+  }
   worker.on('exit', () => {
     ouverts.delete(worker);
     clearInterval(releve);
     relais?.fermer();
+    arreterModules();
   });
   const messages = [];
   let texte = '';
@@ -119,12 +149,15 @@ export async function lancerDansWorker(
     if (message.type === 'echanges') reception.recevoir(message);
     else if (message.type === 'echangesSpi') receptionSpi.recevoir(message);
     else messages.push(message);
-    relayer(message, { memoire: page, air: relais });
+    relayer(message, { memoire: page, air: relais, externes });
     if (message.type === 'sortie') {
       texte += message.texte.replaceAll('\r', '');
       if (accuser) page.accuser(message.texte);
     }
-    if (message.type === 'fin') relais?.arreter();
+    if (message.type === 'fin') {
+      relais?.arreter();
+      arreterModules();
+    }
     reveiller();
   });
   worker.on('error', (err) => {
@@ -141,8 +174,17 @@ export async function lancerDansWorker(
       await new Promise((resoudre) => (reveiller = resoudre));
     }
   }
+  // With the modules of the page as they are now.
+  function envoyer(message) {
+    worker.postMessage({ ...message, externes: externes.etat() });
+    externes.enMarche(true);
+    marche = true;
+  }
   const banc = {
     page,
+    externes,
+    // The modules of kit A, for the pupil.
+    kit: creerGestes({ page }),
     // creerAir() of air.mjs, null without an air.
     air: relais,
     messages,
@@ -154,7 +196,7 @@ export async function lancerDansWorker(
     attendre,
     attendreFin: () => attendre((m) => m.type === 'fin'),
     // A line typed in the console once the program has ended.
-    commander: (texte, mode = 'single') => worker.postMessage({ type: 'commander', texte, mode }),
+    commander: (texte, mode = 'single') => envoyer({ type: 'commander', texte, mode }),
     // What the thread of the program still has: { noms, code } (banc.worker.mjs).
     etat() {
       worker.postMessage({ type: 'etat' });
@@ -173,6 +215,6 @@ export async function lancerDansWorker(
     await worker.terminate();
     throw new Error(etat.message);
   }
-  worker.postMessage({ type: 'executer', ...demandeDe(fichiers) });
+  envoyer({ type: 'executer', ...demandeDe(fichiers, autres) });
   return banc;
 }

@@ -12,6 +12,7 @@ function fauxBanc() {
   const distances = {};
   const appuis = [];
   const reglages = {};
+  const modules = {};
   let led = { rouge: false, vert: false, bleu: false };
   let image = new Uint8Array(4);
   let nouvelle = null;
@@ -33,19 +34,21 @@ function fauxBanc() {
       declencher: (action) => appuis.push(`!${action}`),
       lireLed: () => led,
       stockage: { contenu: () => new TextEncoder().encode(fichier) },
-      brancherJacdac: (cle, oui) => branches.push(`${oui ? '+' : '-'}${cle}`),
-      lireJacdac: () => ({
-        modules: [
-          { cle: 'Slider1', genre: 'Slider' },
-          { cle: 'RgbRing1', genre: 'RgbRing', anneau: { pixels, luminosite: 26 } },
-        ],
-      }),
       lireImage() {
         const lue = nouvelle;
         nouvelle = null;
         return lue;
       },
     },
+    kit: {
+      regler: (cle, valeur) => (modules[cle] = valeur),
+      brancher: (cle, oui) => branches.push(`${oui ? '+' : '-'}${cle}`),
+      modules: () => [
+        { cle: 'Slider1', anneau: null },
+        { cle: 'RgbRing1', anneau: { pixels, luminosite: 26 } },
+      ],
+    },
+    modules,
     ecrire: (texte) => (banc.texte += texte),
     ajouterAuFichier: (texte) => (fichier += texte),
     branches,
@@ -99,6 +102,18 @@ test('buttons are pressed, held and released; sensors are set; actions start', a
   assert.equal(await jouer(banc, etapes), null);
   assert.deepEqual(banc.appuis, ['+A', '-A', '+B', '-B', '!secousse']);
   assert.deepEqual(banc.reglages, { temperature: 30, humidite: 80 });
+});
+
+test('a module of kit A is set where the kit is, its button and the sensors on the page', async () => {
+  const banc = fauxBanc();
+  const etapes = [
+    { regler: { Slider1: 40, temperature: 30, RotaryButton2: -5 } },
+    { appuyer: 'KeycapButton1' },
+  ];
+  assert.equal(await jouer(banc, etapes), null);
+  assert.deepEqual(banc.modules, { Slider1: 40, RotaryButton2: -5 });
+  assert.deepEqual(banc.reglages, { temperature: 30 });
+  assert.deepEqual(banc.appuis, ['+KeycapButton1', '-KeycapButton1']);
 });
 
 test('the LED and the screen are waited for', async () => {

@@ -75,8 +75,8 @@ print('curseur', round(curseur.position()))
 sleep_ms(1000)
 print('appuis', bouton.get_presses())
 `,
-    async ({ page }) => {
-      page.regler('Slider1', 40);
+    async ({ page, kit }) => {
+      kit.regler('Slider1', 40);
       await pause(200);
       for (let i = 0; i < 3; i++) {
         page.appuyer('KeycapButton1');
@@ -100,7 +100,7 @@ print('pret')
 sleep_ms(5000)
 `);
   await banc.attendreTexte('pret\n');
-  const [module] = banc.page.lireJacdac().modules;
+  const [module] = banc.kit.modules();
   assert.equal(module.nom, 'RGB Ring');
   assert.deepEqual(module.anneau.pixels.slice(3, 9), [0, 0, 0, 0, 255, 0]);
   assert.equal(module.anneau.luminosite, 128);
@@ -121,11 +121,11 @@ while not curseur.is_connected():
     sleep_ms(50)
 print('revenu', curseur.position())
 `,
-    async ({ page }) => {
-      page.regler('Slider1', 100);
-      page.brancherJacdac('Slider1', false);
+    async ({ kit }) => {
+      kit.regler('Slider1', 100);
+      kit.brancher('Slider1', false);
       await pause(3000);
-      page.brancherJacdac('Slider1', true);
+      kit.brancher('Slider1', true);
     },
   );
   assert.equal(
@@ -140,7 +140,9 @@ Slider().identify()
 print('pret')
 `);
   await banc.attendreTexte('pret\n');
-  assert.equal(banc.page.lireJacdac().modules[0].identifie, true);
+  assert.deepEqual(banc.kit.modules(), [
+    { cle: 'Slider1', nom: 'Slider', branche: true, identifie: true, anneau: null },
+  ]);
   await banc.arreter();
 });
 
