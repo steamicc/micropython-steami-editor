@@ -661,7 +661,7 @@ test('unplugged, then plugged again: the extension is told both, with the first 
   assert.equal(b.dits().length, 4, 'nor at the first start');
 });
 
-test('started afresh: all its modules, told in turn before it answers', async () => {
+test('started afresh: told in turn before it answers, but the one that the pupil unplugged', async () => {
   const b = await banc(`const modules = ['A', 'B'].map((nom) => {
       const module = jacdac.brancher({ nom, services: ['servo'] });
       const [s] = module.services;
@@ -679,13 +679,15 @@ test('started afresh: all its modules, told in turn before it answers', async ()
   await b.dit(['B', false, 0]);
   const reponse = b.appareil.repartir();
   assert.equal(b.registre(ANGLE), '00000000', 'at once');
-  assert.equal(b.externes.liste[1].branche, true);
+  assert.equal(b.externes.liste[1].branche, false);
   await reponse;
   assert.deepEqual(b.dits().slice(1), [
     ['A', false, 7],
     ['A', true, 0],
-    ['B', true, 0],
   ]);
+  b.externes.brancher(autre, true);
+  await b.appareil.repartir();
+  assert.equal(b.externes.liste[1].branche, true);
   assert.equal(b.registre(ANGLE, 0, 1), '00003c00', 'what it asks for then');
 
   // Stopped: its modules all the same, and there is no answer to wait for.

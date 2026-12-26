@@ -708,6 +708,43 @@ test('stopped by an error: its row says so, its module stays', async ({ page }) 
   await expect(bouton(page, 'Servo')).toBeFocused();
 });
 
+test('came alone, a module unplugged by the pupil: so at the next program, until they plug it', async ({
+  page,
+}) => {
+  // The servo of the site, with its power module.
+  await ouvrir(
+    page,
+    `from jacdac import Servo
+from time import sleep_ms
+servo = Servo()
+while True:
+    servo.set_angle(90)
+    print('tour')
+    sleep_ms(200)
+`,
+  );
+  const POWER = 'plug in the Jacdac Power module (J05)';
+  await executer(page);
+  await expect(sortie(page)).toContainText('tour', CHARGEMENT);
+  await expect(sortie(page)).not.toContainText('J05');
+  const debrancher = page.getByRole('button', { name: /^Débrancher .*Power/ });
+  const brancher = page.getByRole('button', { name: /^Brancher .*Power/ });
+  await bouton(page, TEXTES.arreter).click();
+  await debrancher.click();
+  await expect(brancher).toBeVisible();
+  for (let i = 0; i < 2; i++) {
+    await executer(page);
+    await expect(sortie(page)).toContainText(POWER, { timeout: 15_000 });
+    await expect(brancher).toBeVisible();
+    await bouton(page, TEXTES.arreter).click();
+  }
+  await brancher.click();
+  await executer(page);
+  await expect(sortie(page)).toContainText('tour', { timeout: 15_000 });
+  await expect(sortie(page)).not.toContainText('J05');
+  await expect(debrancher).toBeVisible();
+});
+
 // The built site, whose catalogue has a winch too, a module that the pinned one does not have. site.code:
 // that of its extension, null for a network that fails, 'muet' for one that never answers; site.lus: how many times it was read.
 async function servirAvecTreuil(depuis, code) {

@@ -282,7 +282,7 @@ export function creerBranchementJacdac({
       brancher(cle, oui) {
         if (siens().includes(cle)) externes.brancher(cle, oui);
       },
-      // A new program: all of them, stopped or not (repartir() of modulesExternes.mjs).
+      // A new program, the extension stopped or not: repartir() of modulesExternes.mjs.
       repartir() {
         siens().forEach((cle) => externes.repartir(cle));
       },
