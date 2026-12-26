@@ -174,7 +174,8 @@ export function indexPile({ release, version, secteurs }, sha256Installation) {
 
 // --- Folders replaced as a whole ---------------------------------------------
 
-const ESSAIS = 3;
+// A 503 of GitHub can last longer than a few seconds: 2, 4, 8, 16, then 32 s between two tries.
+const ESSAIS = 6;
 const ATTENTE_MS = 2000;
 const patienter = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -192,7 +193,7 @@ export async function lireOctets(url, nom, { recuperer, journal, attendre = pati
     } catch (erreur) {
       if (definitif || essai === ESSAIS) throw erreur;
       journal(`${nom}: ${erreur.message}, asked again`);
-      await attendre(essai * ATTENTE_MS);
+      await attendre(ATTENTE_MS * 2 ** (essai - 1));
     }
   }
 }

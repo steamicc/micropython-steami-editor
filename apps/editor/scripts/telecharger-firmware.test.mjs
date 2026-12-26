@@ -411,7 +411,7 @@ test('the pins of the page and the files the radio stack parcours reads agree (s
   assert.equal(index.secteurs, page.pile.secteurs);
 });
 
-test('a network that fails for a moment: asked again, three times at most', async () => {
+test('a network that fails for a moment: asked again for a minute at most', async () => {
   const essayer = async (reponses) => {
     const attentes = [];
     let appels = 0;
@@ -423,12 +423,14 @@ test('a network that fails for a moment: asked again, three times at most', asyn
     const attendre = async (ms) => attentes.push(ms);
     const options = { recuperer, attendre, journal() {} };
     const lu = await lireOctets('https://x.fr/a', 'a', options).then(String, (e) => e.message);
-    return [lu, appels, attentes.length];
+    return [lu, appels, attentes];
   };
   const panne = new TypeError('fetch failed');
-  assert.deepEqual(await essayer([panne, 503, 200]), ['ok', 3, 2]);
-  assert.deepEqual(await essayer([panne, panne, panne, 200]), ['fetch failed', 3, 2]);
-  assert.deepEqual(await essayer([502, 502, 502, 200]), ['https://x.fr/a: HTTP 502', 3, 2]);
+  assert.deepEqual(await essayer([panne, 503, 200]), ['ok', 3, [2000, 4000]]);
+  const minute = [2000, 4000, 8000, 16000, 32000];
+  const six = (r) => [...Array(6).fill(r), 200];
+  assert.deepEqual(await essayer(six(panne)), ['fetch failed', 6, minute]);
+  assert.deepEqual(await essayer(six(502)), ['https://x.fr/a: HTTP 502', 6, minute]);
   // Asking again changes nothing.
-  assert.deepEqual(await essayer([404, 200]), ['https://x.fr/a: HTTP 404', 1, 0]);
+  assert.deepEqual(await essayer([404, 200]), ['https://x.fr/a: HTTP 404', 1, []]);
 });
