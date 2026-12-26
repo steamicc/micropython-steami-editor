@@ -131,6 +131,17 @@ test('an error in a description: caught, the module keeps its last values', (t) 
   ]);
   assert.equal(dites.mock.callCount(), 1);
 
+  // Anything may be thrown.
+  for (const [rien, detail] of [
+    [null, 'null'],
+    ['oh', 'oh'],
+  ]) {
+    const { joue } = banc(() => {
+      throw rien;
+    });
+    assert.equal(joue.arret.detail, detail);
+  }
+
   // At its start, without a module; and what the page refuses, as for an extension.
   const vide = banc(() => {
     throw new TypeError('oh');

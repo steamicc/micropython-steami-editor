@@ -14,7 +14,8 @@ export function jouer(description, { externes, emplacement = null, surChangement
   // An error of ours: its module keeps its last values, and says it to nobody else.
   const tour = creerTour((e) => {
     console.error(e);
-    arret = Object.freeze({ cause: 'erreur', detail: `${e.name}: ${e.message}`, ligne: null });
+    const detail = e instanceof Error ? `${e.name}: ${e.message}` : String(e);
+    arret = Object.freeze({ cause: 'erreur', detail, ligne: null });
     surChangement();
   });
   const { nom } = description;
