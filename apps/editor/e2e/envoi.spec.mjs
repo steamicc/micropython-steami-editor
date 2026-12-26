@@ -6,7 +6,7 @@ import { readFile } from 'node:fs/promises';
 import { TEXTES } from '../src/textes/fr.mjs';
 import { installerFausseCarte } from './fausseCarte.mjs';
 import { agirCarte, agirLiaison, choisirCarte } from './menuFichiers.mjs';
-import { saisir } from './navigateurs.mjs';
+import { remplir, saisir } from './navigateurs.mjs';
 
 const bouton = (page, name) => page.getByRole('button', { name, exact: true });
 const sortie = (page) => page.getByRole('region', { name: 'Sortie du programme' });
@@ -30,7 +30,7 @@ async function ouvrir(page, options) {
 }
 
 async function ecrire(page, code) {
-  await page.locator('.cm-content').fill(code);
+  await remplir(page, code);
 }
 
 async function ajouter(page, nom, code) {

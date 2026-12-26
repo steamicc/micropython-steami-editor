@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { TEXTES } from '../src/textes/fr.mjs';
 import { installerFausseCarte } from './fausseCarte.mjs';
 import { agirFichier } from './menuFichiers.mjs';
-import { fermerOnglet, permettreCopie, saisir, texteColle } from './navigateurs.mjs';
+import { fermerOnglet, permettreCopie, remplir, saisir, texteColle } from './navigateurs.mjs';
 
 const BOUTON_GAUCHE = 'Afficher ou masquer le panneau de gauche';
 const BOUTON_BAS = 'Afficher ou masquer le panneau du bas';
@@ -100,7 +100,7 @@ test.describe('one page', () => {
       'aria-selected',
       'true',
     );
-    await page.locator('.cm-content').fill('import 12 "a"');
+    await remplir(page, 'import 12 "a"');
     await expect(couleurs).toHaveCount(0);
     let ancien = 'mesures.csv';
     for (const [nom, colore] of [
@@ -604,7 +604,7 @@ test('the browser refuses every storage: the page opens, and says that nothing i
   });
   await page.goto('/');
   await expect(page.getByText(TEXTES.erreurStockage)).toBeVisible();
-  await code(page).fill('print(1)');
+  await remplir(page, 'print(1)');
   await expect(code(page)).toHaveText('print(1)');
   await page.getByRole('button', { name: 'Partager le lien' }).click();
   // The link is the way to keep the program: it is copied all the same.

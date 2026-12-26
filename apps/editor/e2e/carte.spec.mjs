@@ -6,7 +6,7 @@ import { encoderPartage } from '../src/projet/partage.mjs';
 import { TEXTES } from '../src/textes/fr.mjs';
 import { installerFausseCarte } from './fausseCarte.mjs';
 import { agirLiaison, choisirCarte } from './menuFichiers.mjs';
-import { permettreCopie, texteColle } from './navigateurs.mjs';
+import { permettreCopie, remplir, texteColle } from './navigateurs.mjs';
 
 const SANS_WEBUSB =
   'Ce navigateur ne sait pas parler à la carte : utiliser Chrome ou Edge. Le simulateur, l’édition, l’enregistrement et le partage restent disponibles.';
@@ -25,7 +25,7 @@ async function ouvrir(page, { webusb = true } = {}) {
 }
 
 async function ecrire(page, code) {
-  await page.locator('.cm-content').fill(code);
+  await remplir(page, code);
 }
 
 const journal = (page) => page.evaluate(() => window.__carte.journal);

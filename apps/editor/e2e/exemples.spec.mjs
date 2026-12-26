@@ -1,7 +1,7 @@
 // The Exemples tab of the left panel. The titles and the numbers come from the
 // index built with the site: another release of the examples changes them.
 import { expect, test } from '@playwright/test';
-import { repondrePendantSaisie } from './navigateurs.mjs';
+import { remplir, repondrePendantSaisie } from './navigateurs.mjs';
 import { LARGEUR_GAUCHE } from '../src/disposition/places.mjs';
 import { CLE_PREFERENCES } from '../src/disposition/preferences.mjs';
 import { chercher, FORMAT_INDEX } from '../src/exemples/catalogue.mjs';
@@ -253,7 +253,7 @@ test('a malformed entry: a message, and the editor stays usable', async ({ page 
   );
   await ouvrir(page);
   await expect(volet(page).getByRole('alert')).toHaveText(TEXTES.exemplesMisAJour);
-  await page.locator('.cm-content').fill('x = 1');
+  await remplir(page, 'x = 1');
   await expect(page.locator('.cm-content')).toContainText('x = 1');
 });
 

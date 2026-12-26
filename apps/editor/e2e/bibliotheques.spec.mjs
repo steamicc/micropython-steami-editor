@@ -4,7 +4,7 @@ import { expect, test } from '@playwright/test';
 import { TEXTES } from '../src/textes/fr.mjs';
 import { installerFausseCarte } from './fausseCarte.mjs';
 import { choisirCarte } from './menuFichiers.mjs';
-import { saisir } from './navigateurs.mjs';
+import { remplir, saisir } from './navigateurs.mjs';
 
 const bouton = (page, name) => page.getByRole('button', { name, exact: true });
 const sortie = (page) => page.getByRole('region', { name: TEXTES.consoleSortie });
@@ -75,7 +75,7 @@ test('Essayer installs, then runs; the second run writes nothing and says nothin
   page,
 }) => {
   await ouvrir(page, { dureeEcriture: 60 });
-  await code(page).fill(PROGRAMME);
+  await remplir(page, PROGRAMME);
   await bouton(page, TEXTES.essayer).click();
   await expect(messages(page)).toContainText(INSTALLATION);
   await expect(pastille(page)).toHaveText(TEXTES.etatsCarte.echange);
@@ -104,7 +104,7 @@ test('the files of the board, once read, show the new folder after an install', 
   page,
 }) => {
   await ouvrir(page, { fichiers: { 'donnees.csv': '1;2' } });
-  await code(page).fill("import jacdac\nwhile True: print('tour')");
+  await remplir(page, "import jacdac\nwhile True: print('tour')");
   await bouton(page, TEXTES.carteLire).click();
   await expect(section(page).getByRole('listitem')).toHaveCount(1);
   await bouton(page, TEXTES.essayer).click();
@@ -122,7 +122,7 @@ test('the files of the board, once read, show the new folder after an install', 
 
 test('Envoyer installs too: the program starts on its own', async ({ page }) => {
   await ouvrir(page);
-  await code(page).fill(PROGRAMME);
+  await remplir(page, PROGRAMME);
   await bouton(page, TEXTES.envoyer).click();
   await attendreInstallation(page);
   await expect(sortie(page)).toHaveText('modules\n', { useInnerText: false });
@@ -144,7 +144,7 @@ test('Envoyer installs too: the program starts on its own', async ({ page }) => 
 
 test('a project with its own jacdac.py installs nothing', async ({ page }) => {
   await ouvrir(page);
-  await code(page).fill(PROGRAMME);
+  await remplir(page, PROGRAMME);
   await bouton(page, TEXTES.ajouterFichier).click();
   await saisir(page.getByRole('textbox', { name: TEXTES.nomDuFichier }), 'jacdac.py');
   await page.keyboard.press('Enter');
@@ -164,7 +164,7 @@ for (const [action, annule, interrompu] of [
 ]) {
   test(`${action}: Arrêter during the install, then it completes`, async ({ page }) => {
     await ouvrir(page, { dureeEcriture: 300 });
-    await code(page).fill(PROGRAMME);
+    await remplir(page, PROGRAMME);
     await bouton(page, action).click();
     await expect(messages(page)).toContainText(INSTALLATION);
     await expect.poll(async () => (await journal(page)).ecritures.length).toBeGreaterThan(1);
@@ -184,7 +184,7 @@ for (const [action, annule, interrompu] of [
   test(`${action}: Arrêter during a download that never ends`, async ({ page }) => {
     await page.route(FICHIERS, () => {}); // no answer
     await ouvrir(page);
-    await code(page).fill(PROGRAMME);
+    await remplir(page, PROGRAMME);
     await bouton(page, action).click();
     await expect(messages(page)).toContainText(INSTALLATION);
     await bouton(page, TEXTES.arreter).click();
@@ -199,13 +199,13 @@ for (const [action, annule, interrompu] of [
     let coupe = true;
     await page.route(INDEX, (r) => (coupe ? r.abort() : r.continue()));
     await ouvrir(page);
-    await code(page).fill("print('simple')");
+    await remplir(page, "print('simple')");
     await bouton(page, action).click();
     await expect(sortie(page)).toHaveText('simple\n', { useInnerText: false });
     await expect(messages(page)).toContainText(TEXTES.programmeTermine);
     const avant = await journal(page);
 
-    await code(page).fill(PROGRAMME);
+    await remplir(page, PROGRAMME);
     await bouton(page, action).click();
     await expect(messages(page)).toContainText(SANS_INDEX);
     expect((await journal(page)).codes).toEqual(avant.codes);
@@ -220,7 +220,7 @@ for (const [action, annule, interrompu] of [
 
   test(`${action}, a full board: the message, and the program does not run`, async ({ page }) => {
     await ouvrir(page, { placeFlash: 8000 });
-    await code(page).fill(PROGRAMME);
+    await remplir(page, PROGRAMME);
     await bouton(page, action).click();
     await expect(messages(page)).toContainText('La mémoire de la carte est pleine');
     const { codes, demarrages } = await journal(page);
@@ -234,7 +234,7 @@ for (const [action, annule, interrompu] of [
 
   test(`${action}: unplugged during the install, then it completes`, async ({ page }) => {
     await ouvrir(page, { dureeEcriture: 200 });
-    await code(page).fill(PROGRAMME);
+    await remplir(page, PROGRAMME);
     await bouton(page, action).click();
     await expect.poll(async () => (await journal(page)).ecritures.length).toBeGreaterThan(1);
     await page.evaluate(() => window.__carte.debrancher());
@@ -255,7 +255,7 @@ for (const [action, annule, interrompu] of [
 
   test(`${action}: MicroPython installed in the same click, then the library`, async ({ page }) => {
     await ouvrir(page, { version: 'v0.1.0' });
-    await code(page).fill(PROGRAMME);
+    await remplir(page, PROGRAMME);
     await bouton(page, action).click();
     const question = page.getByRole('dialog', { name: TEXTES.installationTitre });
     await question.getByRole('button', { name: /^Installer MicroPython/ }).click();
@@ -268,7 +268,7 @@ for (const [action, annule, interrompu] of [
   test(`${action}: Arrêter while the index never comes`, async ({ page }) => {
     await page.route(INDEX, () => {}); // no answer
     await ouvrir(page);
-    await code(page).fill(PROGRAMME);
+    await remplir(page, PROGRAMME);
     await bouton(page, action).click();
     await expect(messages(page)).toContainText('Vérification de la carte…');
     await bouton(page, TEXTES.arreter).click();
@@ -281,7 +281,7 @@ for (const [action, annule, interrompu] of [
   test(`${action}: unplugged while the index never comes`, async ({ page }) => {
     await page.route(INDEX, () => {}); // no answer
     await ouvrir(page);
-    await code(page).fill(PROGRAMME);
+    await remplir(page, PROGRAMME);
     await bouton(page, action).click();
     await expect(messages(page)).toContainText('Vérification de la carte…');
     await page.evaluate(() => window.__carte.debrancher());
@@ -300,7 +300,7 @@ for (const [action, annule, interrompu] of [
       await ouvrir(page);
       await (await index).finished();
       await page.route(FICHIERS, (r) => r.fulfill(reponse));
-      await code(page).fill(PROGRAMME);
+      await remplir(page, PROGRAMME);
       await bouton(page, action).click();
       await expect(messages(page)).toContainText('recharger la page');
       const { codes, demarrages, ecritures } = await journal(page);

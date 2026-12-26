@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { TEXTES } from '../src/textes/fr.mjs';
 import { installerFausseCarte } from './fausseCarte.mjs';
 import { choisirCarte } from './menuFichiers.mjs';
-import { verifierNom } from './navigateurs.mjs';
+import { remplir, verifierNom } from './navigateurs.mjs';
 
 const bouton = (page, name) => page.getByRole('button', { name, exact: true });
 const onglet = (page, name) => page.getByRole('tab', { name, exact: true });
@@ -16,7 +16,7 @@ const imprimer = (page, texte) => page.evaluate((t) => window.__carte.imprimer(t
 
 // A program that runs and prints only what the test injects.
 async function lancer(page) {
-  await page.locator('.cm-content').fill('while True:\n    pass');
+  await remplir(page, 'while True:\n    pass');
   await bouton(page, 'Essayer').click();
   await expect(page.locator('.etat-carte')).toHaveText('Programme en cours');
 }
