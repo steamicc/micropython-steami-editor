@@ -221,3 +221,55 @@ test('the modules of the Jacdac line: their identifiers and the classes of their
   for (let i = 0; i < juste.length; i++) recevoir(juste.slice(0, i) + juste.slice(i + 1));
   assert.equal(tables.length, 1, 'nothing of a message that is altered');
 });
+
+// The runs of the SPI bus: four lines, then 12 bits of duration; its header holds CR1.
+function messagesSpi(mots, cr1 = 0x36c) {
+  const d = Buffer.from(mots.flatMap(([v, n]) => [n & 255, (v << 4) | (n >> 8)])).toString(
+    'base64',
+  );
+  const n = mots.reduce((somme, [, duree]) => somme + duree, 0);
+  const debut = { type: 'capture', ligne: 6, passage: 1, f: 4000000, n, us: 100, pleine: 0 };
+  return [
+    { ...debut, defaut: 0, cr1 },
+    { type: 'suites', d },
+    { type: 'capture_fin', k: mots.length },
+  ];
+}
+
+test('SPI: runs of four lines, cut only at 4095 points', () => {
+  const { capture } = uneSeule(
+    messagesSpi([
+      [15, 4095],
+      [15, 5],
+      [8, 1],
+      [0, 300],
+    ]),
+  );
+  assert.equal(capture.defaut, null);
+  assert.deepEqual(capture.suites, [
+    [15, 4100],
+    [8, 1],
+    [0, 300],
+  ]);
+  const coupee = uneSeule(
+    messagesSpi([
+      [15, 100],
+      [15, 5],
+    ]),
+  );
+  assert.equal(coupee.capture.defaut, 'reglage');
+});
+
+test('SPI: the setting read in CR1, unknown when the SPI is not enabled', () => {
+  const reglage = (cr1) => uneSeule(messagesSpi([[8, 10]], cr1)).capture.reglage;
+  assert.deepEqual(reglage(0x36c), { polarite: 0, phase: 0, msb: true, horloge: 1000000 });
+  assert.deepEqual(reglage(0x36d), { polarite: 0, phase: 1, msb: true, horloge: 1000000 });
+  assert.deepEqual(reglage(0x36e), { polarite: 1, phase: 0, msb: true, horloge: 1000000 });
+  assert.equal(reglage(0x3ec).msb, false);
+  for (let br = 0; br < 8; br++) assert.equal(reglage(0x344 | (br << 3)).horloge, 32000000 >> br);
+  assert.equal(reglage(0), null);
+  assert.equal(reglage(0x36c & ~0x40), null);
+  // A header that lost its number.
+  assert.equal(reglage('0'), null);
+  assert.equal('reglage' in uneSeule(messages([[3, 5]])).capture, false);
+});

@@ -5,7 +5,7 @@
 //
 // The state, null without an observation:
 //   { essai (its number), projet, ligne, phase: 'attente' | 'recue' | 'finie', passage, passages,
-//     bus ('i2c', 'serie' or 'jacdac', that of echanges and of probleme), modules (of the Jacdac
+//     bus ('i2c', 'serie', 'jacdac' or 'spi', that of echanges and of probleme), modules (of the Jacdac
 //     line, those told so far: { [identifier]: classes of their services }), echanges (in
 //     Jacdac, also what is no exchange of the line: background, events), rang (of the capture
 //     shown), sansFin (the end of its line was not seen),
@@ -25,6 +25,7 @@ import { pythonLanguage } from '@codemirror/lang-python';
 import { controler, decoderI2c, ligneBloquee } from '../bus/i2c.mjs';
 import { decoderJacdac } from '../bus/jacdac.mjs';
 import { decoderSerie, finDuProgrammeVue } from '../bus/serie.mjs';
+import { decoderSpi } from '../bus/spi.mjs';
 import { FICHIER_PRINCIPAL } from '../projet/principal.mjs';
 import { SCRIPT_FIN, scriptInstallation } from './carte.mjs';
 import { marquage, marquer, nomPris } from './marques.mjs';
@@ -92,7 +93,7 @@ const controlerJacdac = (capture) => {
 // before their end. finVue: nothing is missing from a full capture that the command of the end
 // brought back. A quiet serial line does not tell it, the program may only be waiting. An idle
 // serial line is high, no line of it can be stuck; a doubt ends its decoding, so what follows is
-// lost.
+// lost. The memory of the SPI bus holds 5 ms: a full one never tells that nothing followed.
 const BUS = {
   i2c: {
     verifier: controler,
@@ -127,6 +128,15 @@ const BUS = {
     enAttente: sansReponse,
     finExigee: true,
   },
+  spi: {
+    verifier: controler,
+    decoder: (capture) => decoderSpi(capture, { reglage: capture.reglage }),
+    // The four lines may stay low: a selection held, a clock that never leaves.
+    bloquee: () => null,
+    finVue: () => false,
+    partiel: (e) => e.coupe || e.douteux,
+    finExigee: true,
+  },
 };
 
 // How much a capture tells: nothing (a defect or no exchange), a part of the line, or all of it.
@@ -146,7 +156,10 @@ function noter(
   const siens = echanges.filter(compte);
   if (!siens.length) return { rang: RIEN, detail: [manque ? 1 : 2] };
   if (!manque && !echanges.some(partiel)) return { rang: TOUT, detail: [] };
-  const octets = siens.flatMap((e) => e.parties).reduce((n, p) => n + p.octets.length, 0);
+  // On the SPI bus, a byte goes each way at the same time: it counts once.
+  const octets = siens
+    .flatMap((e) => e.parties)
+    .reduce((n, p) => n + (p.octets ?? p.envoyes).length, 0);
   const entiers = siens.filter((e) => !partiel(e) && !(manque && enAttente(e)));
   return { rang: PARTIE, detail: [entiers.length, octets] };
 }

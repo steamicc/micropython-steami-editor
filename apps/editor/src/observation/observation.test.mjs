@@ -10,6 +10,8 @@ import lumiere from '../bus/captures/jacdac-lecture-v1c.json' with { type: 'json
 import milieu from '../bus/captures/jacdac-milieu-v1c.json' with { type: 'json' };
 import { trame } from '../simulateur/puces/ligneJacdac.mjs';
 import { TEXTES_BUS } from '../textes/bus.fr.mjs';
+import { decoderSpi } from '../bus/spi.mjs';
+import spiDeux from '../bus/captures/spi-deux-v1c.json' with { type: 'json' };
 import { arreterEssai, dependancesEssai, essayerProjet } from '../carte/essai.mjs';
 import { SCRIPT_FIN, scriptInstallation } from './carte.mjs';
 import { marquer } from './marques.mjs';
@@ -1240,4 +1242,98 @@ test('in Jacdac, which of two captures is shown', async () => {
     const sortie = [captureJacdac(1, ...premiere), captureJacdac(2, ...seconde)];
     assert.equal((await etatJacdac({ sortie })).passage, passage, cas);
   }
+});
+
+// The SPI bus of the connector: four lines, at 4 MHz, with the setting of the SPI.
+const enSpi = surCeBus('spi');
+// CR1 as MicroPython leaves it: mode 0, at 500 kHz, that of the capture of the board.
+function captureSpi(passage, suites, { cr1 = 0x374, ...entete } = {}) {
+  const octets = [];
+  let points = 0;
+  for (const [niveau, duree] of suites) {
+    points += duree;
+    for (let reste = duree; reste > 0; reste -= 4095) {
+      const mot = (niveau << 12) | Math.min(reste, 4095);
+      octets.push(mot & 255, mot >> 8);
+    }
+  }
+  const debut = { type: 'capture', ligne: 6, passage, f: 4000000, n: points };
+  return [
+    { ...debut, us: Math.round(points / 4), pleine: 0, defaut: 0, cr1, ...entete },
+    { type: 'suites', d: Buffer.from(octets).toString('base64') },
+    { type: 'capture_fin', k: octets.length / 2 },
+  ]
+    .map(message)
+    .join('');
+}
+const envoyesDe = (echanges) => echanges.map((e) => e.parties[0].envoyes);
+const etatSpi = async (programme) => {
+  const b = preparer({ programme });
+  await enSpi(b);
+  return b.observation.etat;
+};
+// One exchange of two bytes, and the line that only pulls the selection low.
+const DEUX = spiDeux.suites;
+const SELECTION = [
+  [8, 100],
+  [0, 300],
+];
+
+test('SPI: its script leaves, and the state holds the exchanges of that bus', async () => {
+  const b = preparer({ programme: { sortie: [captureSpi(1, DEUX)] } });
+  await enSpi(b);
+  assert.equal(b.recus[0], scriptInstallation({ steami: true, noms: 1, bus: 'spi' }));
+  const { etat } = b.observation;
+  assert.equal(etat.bus, 'spi');
+  assert.equal(etat.probleme, null);
+  const { reglage } = spiDeux;
+  assert.deepEqual(envoyesDe(etat.echanges), envoyesDe(decoderSpi(spiDeux, { reglage })));
+  assert.deepEqual(etat.echanges[0].reglage, reglage);
+  assert.ok(etat.echanges.every((e) => !e.douteux));
+  assert.equal(etat.echanges[0].bus, 'SPIEXT');
+  assert.deepEqual(etat.echanges[0].pendant, { ligne: 6, passage: 1 });
+});
+
+test('SPI: a selection alone is no exchange', async () => {
+  const etat = await etatSpi({ sortie: [captureSpi(1, SELECTION)] });
+  assert.equal(etat.probleme, 'vide');
+  assert.deepEqual(etat.echanges, []);
+});
+
+test('SPI: with the SPI closed, the exchange is told doubtful', async () => {
+  const etat = await etatSpi({ sortie: [captureSpi(1, DEUX, { cr1: 0 })] });
+  assert.equal(etat.probleme, null);
+  assert.ok(etat.echanges.every((e) => e.douteux && e.raison === 'reglage'));
+});
+
+test('SPI: a full memory misses the end of the line, even after the end command', async () => {
+  const sortie = captureSpi(1, DEUX, { pleine: 1 });
+  const b = preparer({ programme: {}, apres: sortie + fin(1) });
+  await enSpi(b);
+  assert.equal(b.observation.etat.incomplete, true);
+});
+
+test('SPI: the whole second passage replaces a first one that is cut', async () => {
+  // The first capture stops in the middle of the exchange.
+  const coupees = garder(DEUX, Math.floor(spiDeux.points / 2));
+  const sortie = [captureSpi(1, coupees, { pleine: 1 }), captureSpi(2, DEUX)];
+  assert.equal((await etatSpi({ sortie })).passage, 2);
+  const inverse = [captureSpi(1, DEUX), captureSpi(2, coupees, { pleine: 1 })];
+  assert.equal((await etatSpi({ sortie: inverse })).passage, 1);
+});
+
+test('SPI: an error of the line is told as for the other buses', async () => {
+  const erreur = 'Traceback (most recent call last):\n  File "<stdin>", line 6, in <module>\n';
+  const code = `from time import sleep\n\n\n\n\nspi.write(b'a')\n`;
+  const projet = { id: 'p1', nom: 'T', fichiers: [{ nom: 'main.py', contenu: code }] };
+  const b = preparer({
+    programme: { erreur: `${erreur}OSError: 5\n` },
+    apres: captureSpi(1, DEUX, { s: 1 }) + fin(1),
+  });
+  await essayerProjet(projet, b.dependances, {
+    observation: surBus(b.observation, 'spi'),
+    ligne: 6,
+  });
+  assert.equal(b.observation.etat.enErreur, true);
+  assert.equal(b.observation.etat.sansFin, false);
 });

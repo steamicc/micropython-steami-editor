@@ -3,6 +3,10 @@
 // bit 1) into a buffer; the mark after it stops them and prints the runs of equal levels as
 // messages (messages.mjs, releve.mjs). For the serial line the same byte is read for PB10 (RX,
 // bit 0) and PB11 (TX, bit 1), and for the Jacdac line the byte below it, for PB7 (bit 7).
+// For the SPI bus of the connector, two channels take the same number of points: that byte for
+// PB13 to PB15 (SCK, MISO, MOSI), and a second one the byte of GPIOE that holds PE4 (P16, the
+// selection). They are joined in place, one level of four bits (SCK, MISO, MOSI, P16 from bit 0),
+// and CR1 of SPI2, read as the capture stops, leaves with it.
 // Registers proven on a V1c and a V1b. The mark of the end is also given the variables that the
 // line sets: their texts (valeurs.mjs) leave once the capture is sent.
 //
@@ -32,7 +36,10 @@
 //   reason. What fails there is given up: the capture still leaves, and the next one tells them
 //   again. That sending never begins the bus;
 // - the mark is a function of the module that uses globals: a closure would not run with the
-//   memory locked.
+//   memory locked;
+// - for the SPI bus, the levels are joined once, when the capture stops: a sending may be tried
+//   again. A P16 that nothing drives (analog, or port E without its clock) reads low: it is told
+//   high, not selected.
 // The tests run it without its machine code, with lists as registers for ptr32.
 import { NOM_MARQUE } from './marques.mjs';
 import { CODE_VALEURS } from './valeurs.mjs';
@@ -363,15 +370,116 @@ except Exception:
     pass
 `;
 
+// The second channel of the SPI bus: DMA2 channel 6, paced by the compare of TIM17 as the
+// timer starts again, with its request in DMAMUX. Stopped with the rest, and only by this bus.
+const ARRET_SPI = `    d[0] = 0
+    e = ptr32(0x4002046C)
+    e[0] = 0
+`;
+const DEPART_SPI = `    d[0] = 0x3081
+    e = ptr32(0x4002046C)
+    e[2] = int(0x48001010)
+    e[3] = int(ADRESSE2)
+    e[1] = int(TAILLE)
+    ptr32(0x40020830)[0] = 0x23
+    e[0] = 0x3081
+`;
+const REGLAGE_SPI = `    if d[2] != int(0x48000411) or d[0] != 0x3081:
+        DEFAUT = 2
+    e = ptr32(0x4002046C)
+    if e[2] != int(0x48001010) or e[0] != 0x3081 or ptr32(0x40020830)[0] != 0x23:
+        DEFAUT = 2
+`;
+// The points that both channels have taken, the setting of the SPI, then the levels joined.
+const FIN_SPI = `    if e[1] & 0xFFFF > int(RESTE):
+        RESTE = e[1] & 0xFFFF
+    CR1 = ptr32(0x40003800)[0] & 0xFFFF
+    libre = 0
+    if not ptr32(0x5800004C)[0] & 0x10 or ptr32(0x48001000)[0] & 0x300 == 0x300:
+        libre = 8
+    arreter_materiel()
+    reunir(BUF, BUF2, int(TAILLE) - int(RESTE), libre)
+`;
+const REUNIR = `@micropython.viper
+def reunir(p: ptr8, q: ptr8, n: int, libre: int):
+    i = 0
+    while i < n:
+        p[i] = p[i] >> 5 | q[i] >> 1 & 8 | libre
+        i += 1
+
+`;
+// Two buffers: at most half of the free memory for the two, as the one of the other buses.
+const MEMOIRE = `n = min(50000, gc.mem_free() // 2)
+while n >= 10000:
+    try:
+        BUF = bytearray(n)
+        break
+    except MemoryError:
+        n //= 2
+`;
+const MEMOIRE_SPI = `n = min(20000, gc.mem_free() // 4)
+while n >= 5000:
+    try:
+        BUF = bytearray(n)
+        BUF2 = bytearray(n)
+        break
+    except MemoryError:
+        BUF = None
+        n //= 2
+`;
+
+// 4 MHz on both passages: two points for each half of a clock of 1 MHz, and the clock of 4 MHz
+// cannot be read at any frequency of the two channels.
+const OBSERVATEUR_SPI = [
+  ['\nBUF = None\n', '\nBUF = BUF2 = None\n', 1],
+  ['TAILLE = ADRESSE = ', 'ADRESSE2 = CR1 = TAILLE = ADRESSE = ', 1],
+  [
+    '    d[0] = 0\n\n@micropython.viper\ndef partir',
+    `${ARRET_SPI}\n@micropython.viper\ndef partir`,
+    1,
+  ],
+  ['0x0F000000', '0x0FF00000', 1],
+  ['    d[0] = 0x3081\n', DEPART_SPI, 1],
+  [
+    '    t[5] = 1\n    t[3] = 0x100\n',
+    '    t[13] = 0\n    t[5] = 1\n    t[4] = 0\n    t[3] = 0x300\n',
+    1,
+  ],
+  ['@micropython.viper\ndef couper', `${REUNIR}@micropython.viper\ndef couper`, 1],
+  ['global US, RESTE, DEFAUT\n', 'global US, RESTE, DEFAUT, CR1\n', 1],
+  ['t[3] != 0x100', 't[3] != 0x300', 1],
+  ['    if d[2] != int(0x48000411) or d[0] != 0x3081:\n        DEFAUT = 2\n', REGLAGE_SPI, 1],
+  ['& 0x08000000:', '& 0x08800000:', 1],
+  ['    arreter_materiel()\n    US = ', `${FIN_SPI}    US = `, 1],
+  ['v = src[i] & 3\n', 'v = src[i]\n', 1],
+  ['k < 16383 and src[i + k] & 3 == v', 'k < 4095 and src[i + k] == v', 1],
+  ['v << 14 | k', 'v << 12 | k', 1],
+  [
+    '    global BUF\n    arreter_materiel()\n    BUF = None\n',
+    '    global BUF, BUF2\n    arreter_materiel()\n    BUF = BUF2 = None\n',
+    1,
+  ],
+  ['"defaut":%d,"s":%d}', '"defaut":%d,"s":%d,"cr1":%d}', 1],
+  ['DEFAUT, SANS_FIN))', 'DEFAUT, SANS_FIN, CR1))', 1],
+  ['F // (1000000 * PASSAGES) - 1', 'F // 4000000 - 1', 1],
+  [MEMOIRE, MEMOIRE_SPI, 1],
+  [
+    '    ADRESSE = addressof(BUF)\n',
+    '    ADRESSE = addressof(BUF)\n    ADRESSE2 = addressof(BUF2)\n',
+    1,
+  ],
+].reduce(remplacer, OBSERVATEUR);
+
 const OBSERVATEURS = {
   i2c: OBSERVATEUR,
   serie: OBSERVATEUR_SERIE,
   jacdac: OBSERVATEUR_JACDAC,
+  spi: OBSERVATEUR_SPI,
 };
 
 // The code to run before the program. steami: begin the board first, so that finding its
 // revision does not fill the capture of the first line. noms: how many variables the mark of
-// the end is given. bus: 'i2c', 'serie' or 'jacdac', the lines that are captured. jacdac: when
+// the end is given. bus: 'i2c', 'serie', 'jacdac' or 'spi', the lines that are captured. jacdac: when
 // they are those of the Jacdac bus, begin it too.
 export function scriptInstallation({ steami, noms = 0, bus = 'i2c', jacdac = false }) {
   const valeurs = noms ? `${CODE_VALEURS}\n${ENVOI_VALEURS}\n` : '';
