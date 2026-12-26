@@ -13,6 +13,7 @@ import { creerCarte } from './carte.mjs';
 import { sansCodeMachine } from './codeMachine.mjs';
 import { fermer, garderObjets } from './confinement.mjs';
 import { creerJournalI2c } from './journalI2c.mjs';
+import { creerJournalJacdac } from './journalJacdac.mjs';
 import { creerJournalSerie } from './journalSerie.mjs';
 import { LARGEUR, horlogeCommune } from './memoire.mjs';
 import { creerPaquets } from './paquets.mjs';
@@ -24,6 +25,9 @@ const PROJET = '/projet';
 const TAS = 4 * 1024 * 1024; // bytes
 const PILE = 4096;
 const INTERRUPTION = -2; // of suivant(), for python/_carte.py
+
+// How often a program that does not wait has its Jacdac line looked at, for the journal.
+const PERIODE_JACDAC_MS = 20;
 
 // Those that a stop of the step by step shows.
 const VARIABLES_MAX = 30;
@@ -104,27 +108,45 @@ export async function creerMoteur({ memoire, stockage, charger, courrier }) {
     ...{ envoyer: courrier.echanges, horloge: horlogeCommune },
     temoin: creerTemoin(memoire.retenus),
   });
+  const suivi = creerJournalJacdac({
+    ...{ envoyer: courrier.echangesJacdac, horloge: horlogeCommune },
+    modules: () => carte.jacdac.modules(),
+  });
+  let uartOuvert = false; // the program has opened the Jacdac line, once
+  let jacdacVu = -Infinity; // when the line was last looked at for the journal
+  // The library looks at the line every 50 ms, but a program may close it, or not read it.
+  function suivreJacdac(periode = 0) {
+    if (!uartOuvert || horlogeCommune() - jacdacVu < periode) return;
+    carte.jacdac.avancer();
+    suivi.relancer();
+    jacdacVu = horlogeCommune();
+  }
   // The messages are those of the program while it runs, not of the lines typed afterwards,
   // and not what the board says of itself: the echo of input(), a traceback (python/_carte.py).
   let serieEnMarche = false;
   let serieHors = false;
-  // Both journals follow the observed line, and send at the same moments.
+  // The journals follow the observed line, and send at the same moments.
   const journaux = {
     pendant(ou, avecFin) {
       journal.pendant(ou, avecFin);
       serie.pendant(ou);
+      suivi.pendant(ou);
     },
     sortir() {
       journal.sortir();
       serie.sortir();
+      suivi.sortir();
     },
+    // At a stop.
     expedier() {
       journal.expedier();
       serie.expedier();
+      suivi.vider();
     },
     vider() {
       journal.vider();
       serie.vider();
+      suivi.vider();
     },
   };
   let finDeLigne = true;
@@ -202,6 +224,7 @@ export async function creerMoteur({ memoire, stockage, charger, courrier }) {
     suivant() {
       paquets.relancer();
       journal.relancer();
+      suivreJacdac(PERIODE_JACDAC_MS);
       return !carte.enRappel && memoire.interrompu() ? INTERRUPTION : carte.suivant();
     },
     fini: () => carte.fini(),
@@ -218,7 +241,8 @@ export async function creerMoteur({ memoire, stockage, charger, courrier }) {
     dormir: (fin) =>
       carte.dormir(fin, () => {
         paquets.vider();
-        return journal.avantAttente();
+        suivreJacdac();
+        return Math.min(journal.avantAttente(), suivi.avantAttente());
       }),
     maintenant: () => carte.reel(),
     evenements: () => carte.evenements(),
@@ -313,6 +337,7 @@ export async function creerMoteur({ memoire, stockage, charger, courrier }) {
     pas_arreter(precedente, total) {
       journaux.sortir();
       paquets.vider();
+      if (uartOuvert) carte.jacdac.terminer();
       journaux.expedier();
       carte.rendreModules();
       carte.figer();
@@ -351,6 +376,7 @@ export async function creerMoteur({ memoire, stockage, charger, courrier }) {
     },
     // machine.UART(1), the Jacdac line, for python/machine.py.
     uart_ouvrir(baud, taille) {
+      uartOuvert = true;
       carte.jacdac.ouvrir(baud, taille);
     },
     uart_fermer() {
@@ -490,6 +516,7 @@ export async function creerMoteur({ memoire, stockage, charger, courrier }) {
     carte = creerCarte({
       ...{ memoire, stockage, horloge: horlogeCommune, jacdac, externes },
       ...{ courrier, sonMuet },
+      suiviJacdac: { surDepart: suivi.depart, surTrame: suivi.trame },
     });
     if (ecrireProjet(mp.FS, fichiers)) ecrireTexte(`${TEXTES.simulateurCodeMachine}\n`);
     mp.runPython('import _carte\n_carte.ouvrir()');
@@ -521,6 +548,7 @@ export async function creerMoteur({ memoire, stockage, charger, courrier }) {
     // Step by step, a line without an end mark misses none.
     if (enPas) journaux.sortir();
     journaux.pendant(null); // the line left by an error
+    if (uartOuvert) carte.jacdac.terminer();
     carte?.rendreModules();
     paquets.terminer();
     journaux.vider();

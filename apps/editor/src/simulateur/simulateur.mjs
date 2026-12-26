@@ -5,6 +5,7 @@ import { GARDE } from '../carte/garde.mjs';
 import { nettoyer } from '../carte/texteTape.mjs';
 import { TEXTES_SIMULATEUR as TEXTES } from '../textes/simulateur.fr.mjs';
 import { ECHANGES_GARDES } from './journalI2c.mjs';
+import { FONDS_GARDES } from './journalJacdac.mjs';
 import { MESSAGES_GARDES } from './journalSerie.mjs';
 import { ajouterLot } from './journalLots.mjs';
 import { creerAnalyseur } from './analyseur.mjs';
@@ -44,6 +45,8 @@ const AUCUN = Object.freeze([]);
 const SANS_ECHANGES = Object.freeze({ liste: AUCUN, oublies: 0, valeur: null });
 
 const SANS_MESSAGES = Object.freeze({ liste: AUCUN, oublies: 0 });
+
+const SANS_JACDAC = Object.freeze({ ...SANS_MESSAGES, fond: SANS_MESSAGES });
 
 // Before the first stop of a step by step.
 const PAS_DE_DEPART = Object.freeze({
@@ -178,6 +181,8 @@ export function creerSimulateur({
   // Told apart from the rest: the batches come several times a second.
   let echanges = SANS_ECHANGES;
   const abonnesEchanges = new Set();
+  let echangesJacdac = SANS_JACDAC;
+  const abonnesJacdac = new Set();
   // The lines that the program printed: those that have ended, and messages, which also has the
   // one still open.
   let finis = SANS_MESSAGES;
@@ -199,6 +204,11 @@ export function creerSimulateur({
     for (const fn of [...abonnesEchanges]) fn();
   }
 
+  function changerEchangesJacdac(suite) {
+    echangesJacdac = suite;
+    for (const fn of [...abonnesJacdac]) fn();
+  }
+
   function changerMessages(suite) {
     messages = suite;
     for (const fn of [...abonnesMessages]) fn();
@@ -211,6 +221,14 @@ export function creerSimulateur({
       ...ajouterLot(echanges, lot, ECHANGES_GARDES),
       ...(sansFin !== undefined && { sansFin }),
       ...(valeur && { valeur }),
+    });
+  }
+
+  // A batch of the engine (journalJacdac.mjs).
+  function garderJacdac({ fond, ...lot }) {
+    changerEchangesJacdac({
+      ...ajouterLot(echangesJacdac, lot, ECHANGES_GARDES),
+      fond: fond ? ajouterLot(echangesJacdac.fond, fond, FONDS_GARDES) : echangesJacdac.fond,
     });
   }
 
@@ -537,6 +555,7 @@ export function creerSimulateur({
     }
     // What the program did before the stop.
     if (message.type === 'echanges') reception.recevoir(message);
+    if (message.type === 'echangesJacdac') garderJacdac(message);
     if (message.type === 'serie') garderMessages(message);
     if (message.type !== 'fin') return;
     clearTimeout(moteur.limite);
@@ -567,6 +586,9 @@ export function creerSimulateur({
         break;
       case 'echanges':
         reception.recevoir(message);
+        break;
+      case 'echangesJacdac':
+        garderJacdac(message);
         break;
       case 'serie':
         garderMessages(message);
@@ -757,6 +779,7 @@ export function creerSimulateur({
     if (observe || echanges !== SANS_ECHANGES) {
       changerEchanges(observe ? { ...SANS_ECHANGES, observe } : SANS_ECHANGES);
     }
+    if (echangesJacdac !== SANS_JACDAC) changerEchangesJacdac(SANS_JACDAC);
     finis = SANS_MESSAGES;
     ouvert = null;
     if (messages !== SANS_MESSAGES) changerMessages(SANS_MESSAGES);
@@ -1020,6 +1043,17 @@ export function creerSimulateur({
     abonnerEchanges(fn) {
       abonnesEchanges.add(fn);
       return () => abonnesEchanges.delete(fn);
+    },
+
+    // Those of the Jacdac line, { liste (the last 500), oublies, fond: { liste (the last 50),
+    // oublies } }, fond being its background frames, with the same rules as echanges; told to
+    // abonnerEchangesJacdac() only. jacdac is the modules themselves.
+    get echangesJacdac() {
+      return echangesJacdac;
+    },
+    abonnerEchangesJacdac(fn) {
+      abonnesJacdac.add(fn);
+      return () => abonnesJacdac.delete(fn);
     },
 
     // The lines that the program printed, { liste (the last 500, the one not ended yet

@@ -23,6 +23,7 @@ const DEMO = '../demo/main.jsx';
 // The files out of src/simulateur/ that these may use. None of them leads to another one.
 const PERMIS = [
   'analyseur/script.mjs',
+  'bus/jacdac.mjs',
   'carte/bloc.mjs',
   'carte/garde.mjs',
   'carte/texteTape.mjs',

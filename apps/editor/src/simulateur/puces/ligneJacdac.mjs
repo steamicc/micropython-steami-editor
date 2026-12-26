@@ -28,6 +28,10 @@
 // Both get their own Uint8Array: changing it changes nothing in the line.
 // surCommande(cle, service, commande, octets): the program sent a command (below 0x1000).
 // identifier(cle): the program asked a module to identify itself. maintenant(): ms.
+//
+// surTrame(octets, { carte, depart }), optional: a frame is whole on the line, of the board (carte)
+// or of a module, in the order of the line, whether the program reads it or not. depart, of the
+// board only: what surDepart() gave when that frame left.
 
 const CMD = 0x01;
 const ACK = 0x02;
@@ -93,14 +97,24 @@ function finDeTrame(octets, debut, n) {
 }
 
 const octetsDe = (n, taille) => Array.from({ length: taille }, (_, i) => (n >> (8 * i)) & 0xff);
+const enHexa = (id) => Array.from(id, (octet) => octet.toString(16).padStart(2, '0')).join('');
 const memeId = (a, b) => a.every((octet, i) => octet === b[i]);
 
-export function creerLigne({ maintenant, surEcriture, surCommande, identifier }) {
+export function creerLigne({
+  maintenant,
+  surEcriture,
+  surCommande,
+  identifier,
+  surDepart = () => null,
+  surTrame = () => {},
+}) {
   let ouverte = false;
   let baud = 9600;
   let capacite = 64;
   let recus = []; // the bytes in the receive buffer
-  let enRoute = []; // [{ temps, octets, cle }] in the order of temps: frames on the line
+  // [{ temps, octets, cle, trames, dites }] in the order of temps: what is on the line. trames:
+  // what surTrame() gets of it, dites once it has it.
+  let enRoute = [];
   let etats = [];
   // The time of the step in progress: a module that plugs itself in avant() is plugged then.
   let ici = null;
@@ -109,14 +123,23 @@ export function creerLigne({ maintenant, surEcriture, surCommande, identifier })
   const heure = () => ici ?? maintenant();
   const trouver = (cle) => etats.find((e) => e.cle === cle);
 
-  function envoyer(temps, octets, cle) {
-    const arrivee = { temps: temps + duree(octets.length), octets, cle };
+  function envoyer(temps, octets, cle, trames) {
+    const arrivee = { temps: temps + duree(octets.length), octets, cle, trames, dites: false };
     let i = enRoute.length;
     while (i > 0 && enRoute[i - 1].temps > arrivee.temps) i--;
     enRoute.splice(i, 0, arrivee);
   }
 
-  const emettre = (m, temps, paquets) => envoyer(temps, trame(m.id, 0, paquets), m.cle);
+  function emettre(m, temps, paquets) {
+    const octets = trame(m.id, 0, paquets);
+    envoyer(temps, octets, m.cle, [[octets, { carte: false }]]);
+  }
+
+  function dire(arrivee) {
+    if (arrivee.dites) return;
+    arrivee.dites = true;
+    for (const recu of arrivee.trames) surTrame(...recu);
+  }
 
   // The registers as the module has them when it starts, copied: the program changes them.
   const registresDe = (module) =>
@@ -224,9 +247,10 @@ export function creerLigne({ maintenant, surEcriture, surCommande, identifier })
     for (const m of etats) suivre(m, t);
     let n = 0;
     while (n < enRoute.length && enRoute[n].temps <= t) n++;
-    for (const { octets } of enRoute.splice(0, n)) {
+    for (const arrivee of enRoute.splice(0, n)) {
+      dire(arrivee);
       if (!ouverte) continue;
-      for (const octet of octets) if (recus.length < capacite) recus.push(octet);
+      for (const octet of arrivee.octets) if (recus.length < capacite) recus.push(octet);
     }
   }
 
@@ -258,13 +282,15 @@ export function creerLigne({ maintenant, surEcriture, surCommande, identifier })
       const t = maintenant();
       avancer(t);
       const fin = t + duree(octets.length);
-      envoyer(t, Uint8Array.from(octets), null);
+      const trames = [];
+      envoyer(t, Uint8Array.from(octets), null, trames);
       for (let i = 0; i + 12 <= octets.length;) {
         const finTrame = finDeTrame(octets, i, octets.length);
         if (finTrame < 0) {
           i++;
           continue;
         }
+        trames.push([octets.slice(i, finTrame), { carte: true, depart: surDepart() }]);
         recevoir(octets, i, finTrame, fin);
         i = finTrame;
       }
@@ -310,5 +336,14 @@ export function creerLigne({ maintenant, surEcriture, surCommande, identifier })
       if (m) suivre(m, t);
     },
     avancer,
+    // What runs is over, or stops: the frames that have left are told now, without waiting for the
+    // end of the last ones. The program receives them at their time.
+    terminer() {
+      avancer(maintenant());
+      enRoute.forEach(dire);
+    },
+    // { [identifier, 16 hexa digits]: the classes of its services, the first one first }.
+    modules: () =>
+      Object.fromEntries(etats.map((m) => [enHexa(m.id), m.services.map((s) => s.classe)])),
   };
 }

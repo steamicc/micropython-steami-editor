@@ -1,4 +1,13 @@
-import { Component, memo, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import {
+  Component,
+  memo,
+  useCallback,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { decrire, extrait, hexa, memeGeste, regrouper } from '../bus/phrases.mjs';
 import { TEXTES_BUS as T } from '../textes/bus.fr.mjs';
 import { Signal } from './Signal.jsx';
@@ -74,10 +83,21 @@ const Ligne = memo(function Ligne(proprietes) {
 
 const versLeBas = (liste) => (liste.scrollTop = liste.scrollHeight);
 
+// Where the first line in view of a list is: { id, haut }.
+function premiereVue(liste) {
+  const bord = liste.getBoundingClientRect().top;
+  for (const ligne of liste.children) {
+    const { top, bottom } = ligne.getBoundingClientRect();
+    if (bottom > bord) return { id: ligne.id, haut: top - bord };
+  }
+  return null;
+}
+
 // Around the list of the lines (liste: its ref). While suit, it follows its end if it was there
 // before the new lines: a pupil scrolls up to read. A class, to measure it before React changes
 // it: the scroll event may come after the new lines, and the browser may move the list
-// meanwhile (scroll anchoring).
+// meanwhile (scroll anchoring). ancre: the line in view stays where it is while the first ones are
+// forgotten, also where the browser does not do it: for a short list, soon renewed.
 class Suivi extends Component {
   // The height of the list when it was last seen: a panel made smaller leaves it short of its end.
   hauteur = 0;
@@ -87,12 +107,22 @@ class Suivi extends Component {
   }
 
   getSnapshotBeforeUpdate() {
-    const { scrollTop, scrollHeight, clientHeight } = this.props.liste.current;
-    return scrollHeight - scrollTop - Math.max(clientHeight, this.hauteur) <= MARGE_DU_BAS;
+    const liste = this.props.liste.current;
+    const { scrollTop, scrollHeight, clientHeight } = liste;
+    const enBas = scrollHeight - scrollTop - Math.max(clientHeight, this.hauteur) <= MARGE_DU_BAS;
+    return { enBas, vue: this.props.ancre && scrollTop > 0 ? premiereVue(liste) : null };
   }
 
-  componentDidUpdate(avant, etat, etaitEnBas) {
-    this.suivre(etaitEnBas);
+  componentDidUpdate(avant, etat, { enBas, vue }) {
+    if (vue && !(this.props.suit && enBas)) {
+      const liste = this.props.liste.current;
+      const ligne = [...liste.children].find(({ id }) => id === vue.id);
+      if (ligne) {
+        const { top } = ligne.getBoundingClientRect();
+        liste.scrollTop += top - liste.getBoundingClientRect().top - vue.haut;
+      }
+    }
+    this.suivre(enBas);
   }
 
   suivre(enBas) {
@@ -108,19 +138,19 @@ class Suivi extends Component {
 
 // What the chosen exchange says, then its bytes and lines. Memoized: the list grows while one
 // is looked at.
-const Detail = memo(function Detail({ echange, titre, capture }) {
+const Detail = memo(function Detail({ echange, titre, capture, illisible = T.illisible }) {
   const { phrase, resume, etat } = decrire(echange);
   const { parties, balayage } = echange;
   // The board does not acknowledge the last byte that it reads: no error.
   const finNormale =
     etat === 'normal' &&
-    parties.some(({ sens, accuses }) => sens === 'lecture' && accuses.at(-1) === false);
+    parties.some(({ sens, accuses }) => sens === 'lecture' && accuses?.at(-1) === false);
   return (
     <>
       <div className="echanges-dit">
         <h3 className="echanges-titre">{titre}</h3>
-        {/* A doubtful decoding shows no byte. */}
-        <p className="echanges-phrase">{etat === 'douteux' ? T.illisible : (phrase ?? resume)}</p>
+        {/* A doubtful decoding shows no byte, but for a Jacdac frame. */}
+        <p className="echanges-phrase">{etat === 'douteux' ? illisible : (phrase ?? resume)}</p>
         {finNormale && <p className="echanges-fin">{T.finDeLecture}</p>}
       </div>
       {balayage && etat !== 'douteux' && (
@@ -134,18 +164,11 @@ const Detail = memo(function Detail({ echange, titre, capture }) {
   );
 });
 
-// The I2C exchanges of a program, or its serial messages, and the one chosen. liste: the last
-// ones (bus/phrases.mjs gives their shape); oublies: how many came before them; etat: the line
-// that says what they are; messages: what went wrong with them; vide: what to say without any;
-// capture: that of the board, from which the exchanges of liste were decoded; sansFin: the end of the observed line was not seen; reperes: in the simulator, a line is
-// observed, and its exchanges stand out; sources: each one says the line that made it; debut: the
-// list is shown from its start, not followed; surChoix(): one has just been chosen, and is in view;
-// mots: what names the list and its lines, for the messages.
-export function Echanges(proprietes) {
-  const { liste, oublies, etat, messages = [], vide, capture, sansFin, reperes } = proprietes;
-  const { debut = false, sources = false, surChoix, mots = MOTS } = proprietes;
-  // The numbers count the exchanges from the first one, kept or not: that of a line, and
-  // that of the last exchange that it gathers.
+// The lines of a list of exchanges and the one chosen among them. The numbers count the exchanges
+// from the first one, kept or not: numero is that of a line, dernier that of the last exchange that
+// it gathers. choix: { numero, echange } of the exchange chosen, or null. It stays shown once
+// forgotten (montre), with no line chosen in the list (choisie: -1), until the next run.
+function useLignes({ liste, oublies }, capture) {
   const lignes = useMemo(() => {
     const groupes = regrouper(liste);
     return groupes.map(({ echange, fois, rang }, i) => ({
@@ -156,8 +179,6 @@ export function Echanges(proprietes) {
     }));
   }, [liste, oublies]);
 
-  // { numero, echange } of the exchange chosen, or null. It stays shown once forgotten, with
-  // no line chosen in the list, until the next run.
   const [choix, setChoix] = useState(null);
   if (choix && liste.length === 0) setChoix(null);
   // Another capture of the board: the choice stays if its number still does the same thing.
@@ -173,14 +194,26 @@ export function Echanges(proprietes) {
     choix && choix.numero > oublies
       ? lignes.findLastIndex((ligne) => ligne.numero <= choix.numero)
       : -1;
-  const suit = choisie < 0;
-  const montre = suit ? choix?.echange : lignes[choisie].echange;
+  return {
+    ...{ lignes, oublies, choix, setChoix, choisie },
+    montre: choisie < 0 ? choix?.echange : lignes[choisie].echange,
+    numero: choisie < 0 ? choix?.numero : lignes[choisie].numero,
+  };
+}
 
+// The list itself. suivi: what useLignes() gave; onChoisir(choix), or null; nom: its name; montre:
+// the detail shows its choice, and not that of another list; debut, ancre, sansFin, reperes,
+// sources, surChoix: as Echanges and Suivi.
+function Liste(proprietes) {
+  const { suivi, onChoisir, nom, montre = true, debut = false, ancre = false } = proprietes;
+  const { sansFin, reperes, sources = false, surChoix } = proprietes;
+  const { lignes, oublies, choix, choisie } = suivi;
+  const suit = choisie < 0;
   const id = useId();
   const idLigne = (ligne) => `${id}-${ligne.numero}`;
   const listbox = useRef(null);
   useLayoutEffect(() => {
-    listbox.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' });
+    listbox.current.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' });
     if (choix) surChoix?.();
   }, [choix, surChoix]);
 
@@ -189,7 +222,7 @@ export function Echanges(proprietes) {
     // Back to the end of the list, to follow it again.
     if (e.key === 'Escape') {
       if (choix) versLeBas(listbox.current);
-      setChoix(null);
+      onChoisir(null);
       return;
     }
     const fin = lignes.length - 1;
@@ -204,9 +237,134 @@ export function Echanges(proprietes) {
     if (vers === undefined) return;
     e.preventDefault();
     const ligne = lignes[vers];
-    if (ligne) setChoix({ numero: ligne.dernier, echange: ligne.echange });
+    if (ligne) onChoisir({ numero: ligne.dernier, echange: ligne.echange });
   }
 
+  return (
+    <Suivi liste={listbox} suit={suit && !debut} ancre={ancre}>
+      <ul
+        ref={listbox}
+        role="listbox"
+        aria-label={nom}
+        aria-activedescendant={suit || !montre ? undefined : idLigne(lignes[choisie])}
+        tabIndex={0}
+        className="echanges-liste"
+        onKeyDown={surTouche}
+      >
+        {lignes.map((ligne, i) => (
+          <Ligne
+            // The first line changes its number as the oldest are forgotten: the same element.
+            key={i === 0 && oublies > 0 ? 'tete' : ligne.numero}
+            id={idLigne(ligne)}
+            echange={ligne.echange}
+            fois={ligne.fois}
+            numero={ligne.numero}
+            dernier={ligne.dernier}
+            choisie={montre && i === choisie}
+            sansFin={sansFin}
+            reperes={reperes}
+            source={sources}
+            onChoisir={onChoisir}
+          />
+        ))}
+      </ul>
+    </Suivi>
+  );
+}
+
+// On a narrow and low panel, the detail is below what shows of the lists: its sentence comes into
+// view with a choice, and this many pixels of it at least.
+const DETAIL_VU = 48;
+
+const SANS_FOND = Object.freeze({ liste: Object.freeze([]), oublies: 0 });
+
+// The I2C exchanges of a program, its serial messages or its Jacdac exchanges, and the one chosen.
+// liste: the last ones (bus/phrases.mjs gives their shape); oublies: how many came before them;
+// etat: the line that says what they are; messages: what went wrong with them; vide: what to say
+// without any; capture: that of the board, from which the exchanges of liste were decoded; sansFin:
+// the end of the observed line was not seen; reperes: in the simulator, a line is observed, and its
+// exchanges stand out; sources: each one says the line that made it; debut: the list is shown from
+// its start, not followed; surChoix(): one has just been chosen, and is in view; mots: what names
+// the list and its lines, for the other buses; fond: { liste, oublies } of the background frames of
+// Jacdac, under the list in a part that opens, or null.
+export function Echanges(proprietes) {
+  const { liste, oublies, etat, messages = [], vide, capture, sansFin, reperes } = proprietes;
+  const { debut = false, sources = false, surChoix, mots = MOTS, fond = null } = proprietes;
+  const echanges = useLignes({ liste, oublies }, capture);
+  const deFond = useLignes(fond ?? SANS_FOND, capture);
+  const [ouvert, setOuvert] = useState(false);
+  const idFond = useId();
+  // The detail is of the background while something is chosen there. The exchange chosen before is
+  // kept meanwhile.
+  const surFond = Boolean(ouvert && deFond.montre);
+  const { montre, numero, choix } = surFond ? deFond : echanges;
+  const { setChoix: choisirFond } = deFond;
+  const { setChoix: choisirEchange } = echanges;
+  // Another choice among the exchanges, whatever the background shows. The same function from one
+  // batch to the next: the lines are memoized.
+  const choisir = useCallback(
+    (choisi) => {
+      choisirFond(null);
+      choisirEchange(choisi);
+    },
+    [choisirFond, choisirEchange],
+  );
+
+  const corps = useRef(null);
+  const choixVu = montre && `${surFond}-${choix.numero}`;
+  useLayoutEffect(() => {
+    if (!choixVu) return;
+    const detail = corps.current.querySelector('.echanges-detail');
+    // Another choice is read from its sentence, wherever the one before was looked at.
+    detail.scrollTop = 0;
+    if (!corps.current.querySelector('.echanges-colonne')) return;
+    const { top, bottom } = corps.current.getBoundingClientRect();
+    const haut = detail.getBoundingClientRect().top;
+    const dit = detail.querySelector('.echanges-dit').getBoundingClientRect().bottom;
+    const manque = Math.max(haut + DETAIL_VU, dit) - bottom;
+    // Never so far that its start leaves by the top.
+    corps.current.scrollTop += Math.max(0, Math.min(manque, haut - top));
+  }, [choixVu]);
+
+  const principale = liste.length > 0 && (
+    <Liste
+      suivi={echanges}
+      onChoisir={choisir}
+      nom={mots.liste}
+      montre={!surFond}
+      {...{ debut, sansFin, reperes, sources, surChoix }}
+    />
+  );
+  const texteVide = vide && <p className="echanges-vide">{vide}</p>;
+  const colonne = fond && (
+    <div className="echanges-colonne">
+      {principale || texteVide}
+      <button
+        type="button"
+        className="echanges-fond"
+        aria-expanded={ouvert}
+        aria-controls={ouvert ? idFond : undefined}
+        onClick={() => {
+          if (ouvert) choisirFond(null);
+          setOuvert(!ouvert);
+        }}
+      >
+        <span aria-hidden="true">{ouvert ? '▾' : '▸'}</span>{' '}
+        {mots.fond.titre(fond.oublies + fond.liste.length)}
+      </button>
+      {ouvert && (
+        <div id={idFond} className="echanges-fond-ouvert">
+          {fond.liste.length > 0 ? (
+            <Liste suivi={deFond} onChoisir={choisirFond} nom={mots.fond.liste} ancre />
+          ) : (
+            <p className="echanges-vide">{mots.fond.vide}</p>
+          )}
+        </div>
+      )}
+    </div>
+  );
+  let aide = mots.choisir;
+  if (fond && liste.length === 0) aide = mots.fond.choisir;
   return (
     <div className="echanges">
       {/* Always there: a live region added with its text is not announced. */}
@@ -218,51 +376,27 @@ export function Echanges(proprietes) {
           </p>
         ))}
       </div>
-      {liste.length === 0 ? (
-        vide && <p className="echanges-vide">{vide}</p>
+      {liste.length === 0 && !fond ? (
+        texteVide
       ) : (
-        <div className="echanges-corps">
-          <Suivi liste={listbox} suit={suit && !debut}>
-            <ul
-              ref={listbox}
-              role="listbox"
-              aria-label={mots.liste}
-              aria-activedescendant={suit ? undefined : idLigne(lignes[choisie])}
-              tabIndex={0}
-              className="echanges-liste"
-              onKeyDown={surTouche}
-            >
-              {lignes.map((ligne, i) => (
-                <Ligne
-                  // The first line changes its number as the oldest are forgotten: the same element.
-                  key={i === 0 && oublies > 0 ? 'tete' : ligne.numero}
-                  id={idLigne(ligne)}
-                  echange={ligne.echange}
-                  fois={ligne.fois}
-                  numero={ligne.numero}
-                  dernier={ligne.dernier}
-                  choisie={i === choisie}
-                  sansFin={sansFin}
-                  reperes={reperes}
-                  source={sources}
-                  onChoisir={setChoix}
+        <div ref={corps} className="echanges-corps">
+          {colonne || principale}
+          {(liste.length > 0 || (ouvert && fond.liste.length > 0)) && (
+            <div className="echanges-detail">
+              {montre ? (
+                <Detail
+                  // Another exchange chosen: no byte of it is.
+                  key={choixVu}
+                  echange={montre}
+                  titre={surFond ? mots.fond.trame(numero) : mots.titre(numero)}
+                  capture={capture}
+                  illisible={mots.illisible}
                 />
-              ))}
-            </ul>
-          </Suivi>
-          <div className="echanges-detail">
-            {montre ? (
-              <Detail
-                // Another exchange chosen: no byte of it is.
-                key={choix.numero}
-                echange={montre}
-                titre={mots.titre(suit ? choix.numero : lignes[choisie].numero)}
-                capture={capture}
-              />
-            ) : (
-              <p className="echanges-aide">{mots.choisir}</p>
-            )}
-          </div>
+              ) : (
+                <p className="echanges-aide">{aide}</p>
+              )}
+            </div>
+          )}
         </div>
       )}
     </div>

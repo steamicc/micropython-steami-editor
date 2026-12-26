@@ -38,6 +38,10 @@ const PROBLEMES = {
   preparation: () => 'L’observation n’a pas pu être préparée.',
 };
 
+// Why a line that uses a Jacdac module may put nothing on the wire.
+const RIEN_SUR_LE_FIL =
+  'Certains appels n’envoient rien : was_pressed() lit un appui déjà reçu, et une mesure de moins de 50 ms est réutilisée.';
+
 // What is said of an observation on either bus.
 const OBSERVATION = {
   // True before the line as during it: the board says nothing until its end.
@@ -82,6 +86,7 @@ export const TEXTES_BUS = {
   vues: 'Vue de l’analyseur',
   vueEchanges: 'I²C',
   vueSerie: 'Série',
+  vueJacdac: 'Jacdac',
   vueLibre: 'Réglage libre',
   liste: 'Échanges I2C',
   vide: 'Lancer le programme avec Essayer : ses échanges s’affichent ici.',
@@ -481,6 +486,78 @@ export const TEXTES_BUS = {
       valeur: 'valeur',
       remplissage: 'remplissage',
       octet: 'octet',
+    },
+
+    // The view of the exchanges (analyseur/VueJacdac.jsx), as the strings of the messages.
+    liste: 'Échanges Jacdac',
+    simule:
+      'Échanges du programme avec des modules Jacdac simulés. Schéma dessiné à partir des octets, ce n’est pas une mesure.',
+    vide: 'Lancer le programme avec Essayer : ses échanges avec les modules Jacdac s’affichent ici.',
+    videEnCours: 'Aucun échange avec un module Jacdac pour l’instant.',
+    videFini: `Aucun échange avec un module Jacdac pendant ce programme. ${RIEN_SUR_LE_FIL}`,
+    videLigne: (ligne) =>
+      `Aucun échange avec un module Jacdac pendant la ligne ${ligne}. ${RIEN_SUR_LE_FIL}`,
+    ligneNonReperee: (ligne) => TEXTES_BUS.ligneNonReperee(ligne),
+    get finNonVue() {
+      return TEXTES_BUS.finNonVue;
+    },
+    // On the board, for now.
+    pasSurLaCarte:
+      'Les échanges Jacdac se voient seulement dans le simulateur : la carte ne les capture pas encore.',
+    choisir: 'Choisir un échange pour voir ses trames.',
+    illisible: 'Trame illisible : ses octets sont donnés tels quels, sans valeur.',
+    titre: (numero) => `Échange ${numero}`,
+    // The background frames, under the list.
+    fond: {
+      titre: (n) => `Trafic de fond : ${n ? `${n} trame${n > 1 ? 's' : ''}` : 'aucune trame'}`,
+      liste: 'Trames du trafic de fond',
+      vide: 'Aucune trame pour l’instant.',
+      choisir: 'Choisir une trame pour voir ses octets.',
+      trame: (numero) => `Trame de fond ${numero}`,
+    },
+    // What shows an exchange bit by bit (analyseur/BusJacdac.jsx).
+    signal: {
+      data: 'DATA',
+      octets: 'Contenu des trames',
+      choisir: 'Choisir une case pour voir ses bits.',
+      // By the genre of the exchange: its first frame, then the one that answers it.
+      trames: {
+        lecture: ['Question', 'Réponse'],
+        ecriture: ['Écriture', 'Accusé'],
+        commande: ['Commande', 'Accusé'],
+        evenement: ['Événement'],
+        fond: ['Trame'],
+      },
+      dit: {
+        controle:
+          'Contrôle (CRC) : un nombre calculé à partir des autres octets. S’il est faux, la trame est abîmée.',
+        taille:
+          'Taille : combien d’octets suivent, pour les paquets au début de la trame, pour la valeur au début d’un paquet.',
+        drapeaux:
+          'Drapeaux : ils disent si la trame est une demande, si elle attend un accusé, si elle va à plusieurs modules.',
+        module:
+          'Module : l’identifiant, unique, du module qui reçoit ou envoie la trame. Dans une diffusion, le service visé.',
+        service:
+          'Service : son rang dans le module. 0 est le service de contrôle, 63 un accusé de réception.',
+        commande:
+          'Commande : 0x1… pour lire, 0x2… pour écrire, 0x8… pour un événement, puis un numéro. Dans un accusé, le contrôle de la trame reçue.',
+        valeur: 'Valeur : un nombre part en commençant par son octet de poids faible.',
+        remplissage:
+          'Remplissage : des octets sans valeur, pour finir le paquet sur un multiple de 4.',
+        octet: 'Rien ne dit à quoi sert cet octet.',
+      },
+      // n bytes of the total ones of the value, or of the frame; mesure: they are on the drawing.
+      omis(n, total, deLaValeur, mesure) {
+        const s = n > 1 ? 's' : '';
+        const nePas = `${n} des ${total} octets de la ${deLaValeur ? 'valeur' : 'trame'} ${n > 1 ? 'ne sont' : 'n’est'} pas`;
+        return `${nePas} ${mesure ? `montré${s} bit par bit` : `dessiné${s}`}.`;
+      },
+      ordre: 'Les bits partent du plus faible (0) au plus fort (7), comme sur la voie série.',
+      accord: 'Pas d’horloge : la carte et les modules connaissent d’avance la durée d’un bit.',
+      legende:
+        'Un seul fil sert dans les deux sens : chacun parle à son tour. Un long niveau bas ouvre et ferme chaque trame.',
+      traceMesure: 'Signal mesuré sur la ligne DATA',
+      traceSchema: 'Schéma de la ligne DATA',
     },
   },
 };

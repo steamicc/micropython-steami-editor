@@ -6,6 +6,7 @@ import { Echanges } from './Echanges.jsx';
 import { BarreObservation, direObservation, direSimulation } from './Observation.jsx';
 import { PasAPas, useSuiviDuPas } from './PasAPas.jsx';
 import { Valeurs } from './Valeurs.jsx';
+import { VueJacdac } from './VueJacdac.jsx';
 import { VueSerie } from './VueSerie.jsx';
 
 const AUCUN = Object.freeze([]);
@@ -13,6 +14,7 @@ const AUCUN = Object.freeze([]);
 const VUES = [
   ['echanges', T.vueEchanges],
   ['serie', T.vueSerie],
+  ['jacdac', T.vueJacdac],
   ['libre', T.vueLibre],
 ];
 
@@ -23,9 +25,14 @@ const SUR_CARTE = {
   serie: { bus: 'serie', textes: T.serie, mots: T.serie },
 };
 
-// The Analyseur logique tab, three views: the I2C exchanges of the program, its serial messages
-// (VueSerie.jsx shows those of the simulator, given in messages) and the free settings (libre: the analyser of
-// the pins). vue ('echanges', 'serie' or 'libre') is kept by the caller, which outlives the tab.
+// The views of the simulator that are not that of the I2C exchanges.
+const SIMULEES = { serie: VueSerie, jacdac: VueJacdac };
+
+// The Analyseur logique tab, four views: the I2C exchanges of the program, its serial messages, its
+// Jacdac exchanges (VueSerie.jsx and VueJacdac.jsx show those of the simulator, given in messages
+// and jacdac; the board does not capture the Jacdac line) and the free settings (libre: the
+// analyser of the pins). vue ('echanges', 'serie', 'jacdac' or 'libre') is kept by the caller, which
+// outlives the tab.
 // echanges: { liste, oublies, valeur, observe?, sansFin? } of the simulator;
 // marche: its program, 'avant', 'encours' or 'fini'; observation: that of the board
 // (observation.mjs), or null, shown in the view of its bus only; barre: the properties of
@@ -33,7 +40,7 @@ const SUR_CARTE = {
 // for the simulator. A step by step, or its end, takes the place of all below the bar.
 export function OngletAnalyseur(proprietes) {
   const { cible, vue, onVue, echanges, marche, observation, barre, libre, pas } = proprietes;
-  const { messages } = proprietes;
+  const { messages, jacdac } = proprietes;
   const outils = useContext(OutilsOnglet);
   const simule = cible === 'simulateur';
   const surCarte = !simule && SUR_CARTE[vue];
@@ -45,13 +52,13 @@ export function OngletAnalyseur(proprietes) {
   const lancePas = useRef(null);
   // Here, not in PasAPas: an order given stays while another view shows.
   const suivi = useSuiviDuPas(pas.pas, pas);
-  // The way back from the Série view: to the first order, or without any to the view button.
+  // The way back from the Série and Jacdac views: to the first order, or without any to the view
+  // button.
   const versLePas = useRef(false);
   const premierOrdre = useRef(null);
   const boutonEchanges = useRef(null);
-  const boutonSerie = useRef(null);
-  const boutons = { echanges: boutonEchanges, serie: boutonSerie };
-  const auBoutonSerie = useCallback(() => boutonSerie.current?.focus(), []);
+  const boutonDeLaVue = useRef(null);
+  const auBoutonDeLaVue = useCallback(() => boutonDeLaVue.current?.focus(), []);
   useLayoutEffect(() => {
     if (!versLePas.current || vue !== 'echanges') return;
     versLePas.current = false;
@@ -65,7 +72,7 @@ export function OngletAnalyseur(proprietes) {
       {VUES.map(([nom, texte]) => (
         <button
           key={nom}
-          ref={boutons[nom]}
+          ref={nom === 'echanges' ? boutonEchanges : nom === vue ? boutonDeLaVue : undefined}
           type="button"
           aria-pressed={nom === vue}
           onClick={() => onVue(nom)}
@@ -75,23 +82,29 @@ export function OngletAnalyseur(proprietes) {
       ))}
     </div>
   );
+  const VueSimulee = simule && SIMULEES[vue];
   return (
     <>
       {/* On the row of the tabs: the views keep all the height. */}
       {outils ? createPortal(choix, outils) : choix}
-      {simule && vue === 'serie' ? (
-        <VueSerie
+      {VueSimulee ? (
+        <VueSimulee
+          // Of its own: a choice made in one view selects nothing in the other.
+          key={vue}
           barre={barre}
           echanges={echanges}
           messages={messages}
+          jacdac={jacdac}
           marche={marche}
           pas={pas.pas}
           retour={() => {
             versLePas.current = true;
             onVue('echanges');
           }}
-          repli={auBoutonSerie}
+          repli={auBoutonDeLaVue}
         />
+      ) : vue === 'jacdac' ? (
+        <p className="echanges-vide">{T.jacdac.pasSurLaCarte}</p>
       ) : vue !== 'libre' ? (
         <div className="observation-vue">
           <BarreObservation

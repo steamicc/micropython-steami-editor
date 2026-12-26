@@ -17,6 +17,8 @@
 //   echanges { liste, oublies }  the I2C exchanges finished since the last one, the last of them,
 //                           and how many before those are lost; plages and sansFin: of the
 //                           observed line, and valeur, what it put in its variables (journalI2c.mjs)
+//   echangesJacdac { liste, oublies }  those of the Jacdac line, and plages, as echanges; fond:
+//                           { liste, oublies } of its background frames, apart (journalJacdac.mjs)
 //   serie { liste, oublies }  the lines that the program printed since the last one, and plages, as
 //                           echanges; ouvert: the line not ended yet (journalSerie.mjs)
 //   pause { ligne, precedente, debut, variables, total }  the step by step is stopped before the
@@ -44,6 +46,11 @@ const DONNEES = {
     ...(plages && { plages }),
     ...(sansFin !== undefined && { sansFin }),
     ...(valeur && { valeur }),
+  }),
+  echangesJacdac: ({ liste, oublies, plages, fond }) => ({
+    ...{ liste, oublies },
+    ...(plages && { plages }),
+    ...(fond && { fond }),
   }),
   serie: ({ liste, oublies, plages, ouvert }) => ({
     ...{ liste, oublies },

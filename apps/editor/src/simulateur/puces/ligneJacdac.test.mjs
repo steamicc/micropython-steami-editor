@@ -58,7 +58,8 @@ const servos = (surcharge = {}) => ({
 // A line with `modules` posed, on an open UART; aller(ms) moves the clock.
 function ligne(modules = [servos()]) {
   let t = 0;
-  const dit = { ecritures: [], commandes: [], identifies: [] };
+  const dit = { ecritures: [], commandes: [], identifies: [], trames: [] };
+  let departs = 0;
   const l = creerLigne({
     maintenant: () => t,
     surEcriture: (...args) =>
@@ -66,6 +67,8 @@ function ligne(modules = [servos()]) {
     surCommande: (...args) =>
       dit.commandes.push(args.map((a) => (a instanceof Uint8Array ? [...a] : a))),
     identifier: (cle) => dit.identifies.push(cle),
+    surDepart: () => ++departs,
+    surTrame: (octets, de) => dit.trames.push({ ...decoder(octets)[0], ...de }),
   });
   for (const m of modules) l.poser(m);
   l.ouvrir(1000000, 1 << 16);
@@ -362,4 +365,92 @@ test('avant and apres run around the announces of a plugged module', () => {
     ['avant', 200],
     ['apres', 200],
   ]);
+});
+
+const dites = (b) => b.dit.trames.map((f) => [f.carte, f.paquets[0].index, f.paquets[0].commande]);
+
+test('each frame of the board and of the modules is told once it is on the line, in its order', () => {
+  const b = ligne();
+  b.aller(600);
+  b.l.avancer(600);
+  assert.deepEqual(dites(b).splice(0), [
+    [false, 0, 0],
+    [false, 0, 0],
+  ]);
+  b.dit.trames.length = 0;
+  b.envoyer(1, 0x1000 | 0x02);
+  assert.deepEqual(dites(b), [], 'not on the line yet');
+  b.aller(600.5);
+  b.l.avancer(600.5);
+  assert.deepEqual(dites(b), [[true, 1, 0x1002]]);
+  assert.equal(b.dit.trames[0].depart, 1);
+  b.aller(700);
+  b.lire();
+  b.l.avancer(700);
+  assert.deepEqual(dites(b), [
+    [true, 1, 0x1002],
+    [false, 1, 0x1002],
+  ]);
+  assert.equal(b.dit.trames[1].depart, undefined);
+});
+
+test('several frames in one write: each one is told, bytes of none are not', () => {
+  const b = ligne([]);
+  const une = trame(ID, CMD, [{ index: 1, commande: 0x1101, charge: [] }]);
+  const deux = trame(ID, 0, [{ index: 0, commande: 0, charge: [1, 0, 0, 0] }]);
+  b.l.ecrire(Uint8Array.of(...une, 1, 2, ...deux));
+  b.l.ecrire(Uint8Array.of(83, 84));
+  b.aller(10);
+  b.lire = () => b.l.lire(1 << 20);
+  b.lire();
+  assert.deepEqual(dites(b), [
+    [true, 1, 0x1101],
+    [true, 0, 0],
+  ]);
+  assert.deepEqual(
+    b.dit.trames.map((f) => f.depart),
+    [1, 2],
+  );
+});
+
+test('the frames are told when the receive buffer is full, and once the UART is closed', () => {
+  const b = ligne();
+  b.l.ouvrir(1000000, 4);
+  b.aller(600);
+  b.l.avancer(600);
+  assert.equal(b.l.disponibles(), 4);
+  assert.equal(b.dit.trames.length, 2);
+  b.envoyer(1, 0x1000 | 0x02);
+  b.l.fermer();
+  b.aller(700);
+  b.l.avancer(700);
+  assert.deepEqual(dites(b).slice(2), [
+    [true, 1, 0x1002],
+    [false, 1, 0x1002],
+  ]);
+});
+
+test('terminer() tells the frames that are still on their way, once', () => {
+  const b = ligne();
+  b.aller(600);
+  b.l.avancer(600);
+  b.dit.trames.length = 0;
+  b.envoyer(1, 0x1000 | 0x02);
+  b.l.terminer();
+  const attendues = [
+    [true, 1, 0x1002],
+    [false, 1, 0x1002],
+  ];
+  assert.deepEqual(dites(b), attendues);
+  assert.deepEqual(b.lire().length, 2, 'the program has not received them earlier');
+  b.aller(700);
+  assert.equal(b.lire().length, 2, 'it still receives them');
+  assert.deepEqual(dites(b), attendues);
+});
+
+test('the table of the modules: the classes of the services by identifier, as they are now', () => {
+  const b = ligne();
+  assert.deepEqual(b.l.modules(), { '0102030405060708': [SERVO, SERVO] });
+  b.l.poser(servos({ cle: 'autre', id: [9, 2, 3, 4, 5, 6, 7, 8], branche: false }));
+  assert.deepEqual(Object.keys(b.l.modules()), ['0102030405060708', '0902030405060708']);
 });

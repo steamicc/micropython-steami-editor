@@ -2827,9 +2827,53 @@ h2.section-titre {
 
 /* The detail takes what the list does not need. */
 @container echanges (min-width: 561px) {
-  .echanges-liste {
+  .echanges-corps > .echanges-liste,
+  .echanges-colonne:not(:last-child) {
     flex: 0 1 19rem;
   }
+}
+
+/* The list, and under it the background frames of Jacdac, that open. */
+.echanges-colonne {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+}
+
+.echanges-colonne > .echanges-liste,
+.echanges-fond-ouvert {
+  min-height: var(--rangee);
+}
+
+.echanges-fond {
+  flex: none;
+  min-height: var(--rangee);
+  padding: 0 12px;
+  border: 0;
+  border-top: 1px solid var(--bordure);
+  background: none;
+  color: var(--encre);
+  font-size: 13px;
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.echanges-fond:hover {
+  background: var(--surface-douce);
+}
+
+.echanges-fond:focus-visible {
+  outline-offset: -2px;
+}
+
+.echanges-fond-ouvert {
+  flex: 1;
+  display: flex;
+  border-top: 1px solid var(--bordure);
 }
 
 /* The text of a serial message, in its line: it gives way, and keeps its spaces. */
@@ -2888,6 +2932,42 @@ h2.section-titre {
   border-color: var(--accent-texte);
   background: var(--accent-fond);
   box-shadow: 0 0 0 2px var(--accent-texte);
+}
+
+/* A row for each frame, its name in front of it. */
+.signal-trames {
+  display: grid;
+  /* As wide as the longest name, in any font. */
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 4px;
+  align-items: center;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+li.signal-trame {
+  display: contents;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.signal-trame > .signal-cases {
+  font-weight: 400;
+}
+
+/* What the box holds, over it. */
+.signal-nom {
+  grid-column: 1 / -1;
+  text-align: center;
+  color: var(--gris);
+  font-family: var(--police);
+  font-size: 11px;
+}
+
+.signal-nom + .signal-case-texte {
+  grid-column: 1 / -1;
+  text-align: center;
 }
 
 .signal-accuse[data-refus] {
@@ -2966,7 +3046,7 @@ h2.section-titre {
   margin-bottom: 4px;
 }
 
-/* In front of its line, each name (heights of BusI2c.jsx and BusSerie.jsx). */
+/* In front of its line, each name (heights of BusI2c.jsx, BusSerie.jsx and BusJacdac.jsx). */
 .signal-noms {
   flex: none;
   display: flex;
@@ -3021,6 +3101,30 @@ h2.section-titre {
 @container echanges (max-width: 560px) {
   .echanges-corps {
     flex-direction: column;
+  }
+
+  /* On a low panel, the lists keep a few lines and the detail its first ones: all of it scrolls. */
+  .echanges-corps:has(> .echanges-colonne) {
+    overflow-y: auto;
+    /* The lists change all the time: the browser would move it to follow one of their lines. */
+    overflow-anchor: none;
+  }
+
+  .echanges-colonne {
+    min-height: calc(2 * var(--rangee) + 1px);
+    overflow: visible;
+  }
+
+  .echanges-colonne:has(> .echanges-fond-ouvert) {
+    min-height: calc(5 * var(--rangee) + 2px);
+  }
+
+  .echanges-colonne > .echanges-fond-ouvert {
+    flex: 3;
+  }
+
+  .echanges-colonne ~ .echanges-detail {
+    min-height: 7rem;
   }
 
   .echanges-liste {
@@ -3920,7 +4024,7 @@ h2.section-titre {
   flex-direction: column;
 }
 
-/* The step by step, told in the view that does not show it (analyseur/VueSerie.jsx). Its
+/* The step by step, told in the views that do not show it (analyseur/VueSimulee.jsx). Its
    status region is there without it, and takes no room. */
 .pas-ailleurs {
   flex: none;
@@ -4337,7 +4441,7 @@ h2.section-titre {
   font-size: 0.8em;
 }
 
-/* The two views and the tools of the free settings on the row of the tabs: when there is no
+/* The views and the tools of the free settings on the row of the tabs: when there is no
    room beside the tabs, they go below them. */
 .barre-bas:has(> .outils-bas > .choix-vue ~ *) {
   flex-wrap: wrap;

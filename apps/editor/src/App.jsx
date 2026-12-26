@@ -69,11 +69,14 @@ const SELECTEUR_MESSAGES = '.avis, .alerte, .lecture-seule, .conseil';
 function AnalyseurDe({ simulateur, ...proprietes }) {
   const echanges = useSyncExternalStore(simulateur.abonnerEchanges, () => simulateur.echanges);
   // Read only while they show: their batches draw nothing in the other views.
-  const serie = proprietes.vue === 'serie' && proprietes.cible === 'simulateur';
+  const vue = proprietes.cible === 'simulateur' ? proprietes.vue : null;
   const messages = useSyncExternalStore(simulateur.abonnerMessages, () =>
-    serie ? simulateur.messages : null,
+    vue === 'serie' ? simulateur.messages : null,
   );
-  return <OngletAnalyseur {...proprietes} echanges={echanges} messages={messages} />;
+  const jacdac = useSyncExternalStore(simulateur.abonnerEchangesJacdac, () =>
+    vue === 'jacdac' ? simulateur.echangesJacdac : null,
+  );
+  return <OngletAnalyseur {...proprietes} {...{ echanges, messages, jacdac }} />;
 }
 
 export function App() {
