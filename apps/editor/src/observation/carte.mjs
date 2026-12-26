@@ -6,7 +6,9 @@
 // For the SPI bus of the connector, two channels take the same number of points: that byte for
 // PB13 to PB15 (SCK, MISO, MOSI), and a second one the byte of GPIOE that holds PE4 (P16, the
 // selection). They are joined in place, one level of four bits (SCK, MISO, MOSI, P16 from bit 0),
-// and CR1 of SPI2, read as the capture stops, leaves with it.
+// and CR1 of SPI2, read as the capture starts and as it stops, leaves with it: a line left by
+// return or by an error has no mark of its end, and the SPI may be closed or set again before
+// the capture stops.
 // Registers proven on a V1c and a V1b. The mark of the end is also given the variables that the
 // line sets: their texts (valeurs.mjs) leave once the capture is sent.
 //
@@ -432,7 +434,12 @@ while n >= 5000:
 // cannot be read at any frequency of the two channels.
 const OBSERVATEUR_SPI = [
   ['\nBUF = None\n', '\nBUF = BUF2 = None\n', 1],
-  ['TAILLE = ADRESSE = ', 'ADRESSE2 = CR1 = TAILLE = ADRESSE = ', 1],
+  ['TAILLE = ADRESSE = ', 'ADRESSE2 = CR1 = CR1_DEBUT = TAILLE = ADRESSE = ', 1],
+  [
+    '    global T0\n    arreter_materiel()\n',
+    '    global T0, CR1_DEBUT\n    arreter_materiel()\n    CR1_DEBUT = ptr32(0x40003800)[0] & 0xFFFF\n',
+    1,
+  ],
   [
     '    d[0] = 0\n\n@micropython.viper\ndef partir',
     `${ARRET_SPI}\n@micropython.viper\ndef partir`,
@@ -459,8 +466,8 @@ const OBSERVATEUR_SPI = [
     '    global BUF, BUF2\n    arreter_materiel()\n    BUF = BUF2 = None\n',
     1,
   ],
-  ['"defaut":%d,"s":%d}', '"defaut":%d,"s":%d,"cr1":%d}', 1],
-  ['DEFAUT, SANS_FIN))', 'DEFAUT, SANS_FIN, CR1))', 1],
+  ['"defaut":%d,"s":%d}', '"defaut":%d,"s":%d,"cr1":%d,"cr1_debut":%d}', 1],
+  ['DEFAUT, SANS_FIN))', 'DEFAUT, SANS_FIN, CR1, CR1_DEBUT))', 1],
   ['F // (1000000 * PASSAGES) - 1', 'F // 4000000 - 1', 1],
   [MEMOIRE, MEMOIRE_SPI, 1],
   [

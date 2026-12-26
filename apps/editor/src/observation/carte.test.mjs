@@ -1523,3 +1523,39 @@ test('SPI: the two buffers are given back after passage 2, and at the end', asyn
   await b.fin();
   assert.equal((await b.executer(rendus)).console, 'True True\n');
 });
+
+test('SPI: a line left by return keeps its setting when the SPI is closed or set again after', async () => {
+  const reglee = { polarite: 0, phase: 0, msb: true, horloge: 1000000 };
+  for (const [avant, dedans, apres, attendu] of [
+    [0x36c, 0x36c, 0x36c, reglee],
+    // spi.deinit() at the end of the program.
+    [0x36c, 0x36c, 0, reglee],
+    // The line opens the SPI.
+    [0, 0x36c, 0x36c, reglee],
+    // Set again after the line, or by the line itself: which of the two is not known.
+    [0x36c, 0x36c, 0x3ec, null],
+    [0x36d, 0x36c, 0x36c, null],
+  ]) {
+    const b = await ouvrirSpi();
+    const source = `def lire():
+    return poser(${dedans}) or capterSpi([[${REPOS}, 40]])
+def poser(cr1):
+    regs[${CR1}][0] = cr1
+poser(${avant})
+lire()
+poser(${apres})
+`;
+    const r = await b.executer(marquer(source, [2]));
+    assert.equal(r.erreur, null);
+    await b.fin();
+    const [{ capture }] = b.captures;
+    assert.equal(capture.sansFin, true);
+    assert.deepEqual(capture.reglage, attendu, `${avant} ${dedans} ${apres}`);
+  }
+});
+
+test('SPI: the setting of a line that ends is the one read at its end', async () => {
+  const b = await ouvrirSpi();
+  await b.executer(marquer(`${posee(0x36d)}${posee(0x36c)}capterSpi([[${REPOS}, 40]])\n`, [2]));
+  assert.equal(b.captures[0].capture.reglage.phase, 0);
+});

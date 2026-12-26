@@ -273,3 +273,20 @@ test('SPI: the setting read in CR1, unknown when the SPI is not enabled', () => 
   assert.equal(reglage('0'), null);
   assert.equal('reglage' in uneSeule(messages([[3, 5]])).capture, false);
 });
+
+test('SPI: without the end of the line, only a setting that both readings allow', () => {
+  const lu = (entete) => {
+    const [debut, ...reste] = messagesSpi([[8, 10]]);
+    return uneSeule([{ ...debut, ...entete }, ...reste]).capture.reglage;
+  };
+  const sans = (cr1_debut, cr1) => lu({ s: 1, cr1_debut, cr1 });
+  const reglee = lu({ cr1: 0x36c });
+  assert.deepEqual(sans(0x36c, 0x36c), reglee);
+  assert.deepEqual(sans(0x36c, 0), reglee);
+  assert.deepEqual(sans(0, 0x36c), reglee);
+  assert.equal(sans(0, 0), null);
+  assert.equal(sans(0x36c, 0x3ec), null);
+  assert.equal(sans(0x36d, 0x36c), null);
+  // The end of the line was seen: what was set before it does not matter.
+  assert.deepEqual(lu({ s: 0, cr1_debut: 0x3ec, cr1: 0x36c }), reglee);
+});
