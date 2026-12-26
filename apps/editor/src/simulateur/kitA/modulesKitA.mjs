@@ -4,12 +4,16 @@
 import { nomsDesModules } from '../modulesJacdac.mjs';
 import { EMPLACEMENTS } from '../puces/jacdac.mjs';
 import aimant from './aimant.mjs';
+import bouton from './bouton.mjs';
 import { jouer } from './jouer.mjs';
 import lumiere from './lumiere.mjs';
+import rotatif from './rotatif.mjs';
 import slider from './slider.mjs';
 
 // By their kind, that of EMPLACEMENTS.
 export const DESCRIPTIONS = Object.freeze({
+  KeycapButton: bouton,
+  RotaryButton: rotatif,
   Slider: slider,
   LightSensor: lumiere,
   MagnetSensor: aimant,
@@ -44,7 +48,8 @@ export function creerModulesKitA({
     const options = { externes, emplacement: cle, surChangement: changer };
     joues.set(cle, jouer(descriptions[genreDe(cle)], options));
   }
-  const curseurDe = (cle) => joues.get(cle)?.controles.find(({ type }) => type === 'curseur');
+  const controleDe = (cle, voulu) => joues.get(cle)?.controles.find(({ type }) => type === voulu);
+  const curseurDe = (cle) => controleDe(cle, 'curseur');
 
   return {
     connait,
@@ -80,6 +85,12 @@ export function creerModulesKitA({
       if (curseur) joues.get(cle).agir(curseur.id, valeur);
     },
     reglage: (cle) => curseurDe(cle)?.valeur,
+    // Its button, held or released, even once no program names it. False: it has none here.
+    presser(cle, appuye) {
+      const touche = controleDe(cle, 'touche');
+      if (touche) joues.get(cle).agir(touche.id, appuye);
+      return Boolean(touche);
+    },
     // Something starts, with the modules cles, in the order of EMPLACEMENTS. neuf: a program, for
     // which they are all plugged and started afresh, one that an error has stopped being played
     // again from its start; for a line of the console, nothing moves.

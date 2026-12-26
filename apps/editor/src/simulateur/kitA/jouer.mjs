@@ -21,8 +21,11 @@ export function jouer(description, { externes, emplacement = null, surChangement
   const { nom } = description;
   const jacdac = creerJacdacDirect({ externes, tour, nom, emplacement });
   const { api: panneau, vue } = creerPanneauDirect({ tour, surChangement });
+  // For the timers of a description: garder(fn) is fn, whose error stops the description as one of
+  // its other functions. A room does it by itself, and does not give it.
+  const garder = (fn) => () => tour.jouer(fn);
   tour.jouer(() => {
-    description.demarrer(Object.freeze({ jacdac: jacdac.api, panneau }));
+    description.demarrer(Object.freeze({ jacdac: jacdac.api, panneau, garder }));
   });
 
   // As a device (extensions/appareil.mjs).

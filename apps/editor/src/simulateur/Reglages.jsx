@@ -225,7 +225,13 @@ function ModuleJacdac({ module, simulateur, appuis, tenus, regarder }) {
       {(branche ? J.debrancher : J.brancher).texte}
     </button>
   );
-  if (module.panneau) return <ModuleKitA module={module}>{brancher}</ModuleKitA>;
+  if (module.panneau) {
+    return (
+      <ModuleKitA module={module} simulateur={simulateur}>
+        {brancher}
+      </ModuleKitA>
+    );
+  }
   return (
     <li className="simu-module" data-identifie={identifie || undefined}>
       <p className="simu-module-nom">{branche ? nom : J.debranche(nom)}</p>

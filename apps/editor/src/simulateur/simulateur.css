@@ -808,6 +808,20 @@
   margin-top: 0;
 }
 
+.simu-reglages .simu-module > .ext-valeur {
+  margin: 4px 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.simu-module > .ext-valeur strong {
+  font-weight: inherit;
+}
+
+/* The line has its own gaps. */
+.simu-actions > .ext-bouton {
+  margin: 0;
+}
+
 /* Under .simu-reglages, so that they win over its p { margin: 0 }. */
 .simu-reglages .simu-module-nom {
   margin-top: 4px;

@@ -156,6 +156,22 @@ export function creerModulesExternes({ memoire, surChangement = () => {} }) {
     deposer();
   }
 
+  // Of too many events, the first of those that come most often goes: a button held while the
+  // program does not look says so each half second, and was pressed once.
+  function faireDeLaPlace() {
+    const memes = new Map(); // of one kind -> their names, the first ones first
+    let total = 0;
+    for (const [nom, { genre, cle, service, code }] of attente) {
+      if (genre !== 'evenement') continue;
+      const sorte = `${cle} ${service} ${code}`;
+      memes.set(sorte, [...(memes.get(sorte) ?? []), nom]);
+      total += 1;
+    }
+    if (total < EVENEMENTS_MAX) return;
+    const [premier] = [...memes.values()].reduce((a, b) => (b.length > a.length ? b : a));
+    attente.delete(premier);
+  }
+
   function oublier(cle) {
     for (const [nom, demande] of attente) {
       if ((demande.module ?? demande).cle === cle) attente.delete(nom);
@@ -372,8 +388,7 @@ export function creerModulesExternes({ memoire, surChangement = () => {} }) {
       verifierService(m, service);
       if (!Number.isInteger(code) || code < 0 || code > 255) refuser(`event ${code}, 0 to 255`);
       verifierOctets(octets);
-      const gardes = [...attente].filter(([, { genre }]) => genre === 'evenement');
-      if (gardes.length >= EVENEMENTS_MAX) attente.delete(gardes[0][0]);
+      faireDeLaPlace();
       const demande = { genre: 'evenement', cle, service, code, octets: Uint8Array.from(octets) };
       demander(`evenement ${evenements++}`, demande);
     },
@@ -403,6 +418,16 @@ export function creerModulesExternes({ memoire, surChangement = () => {} }) {
       enVol = null;
       appliquer(lot);
       deposer();
+    },
+    // At a stop of the step by step, where the engine reads nothing: all that was asked for since
+    // then goes in one batch, that it reads when it goes on. In two, the next line would see a
+    // button that was pressed then released there as still held.
+    regrouper() {
+      if (!enVol || attente.size === 0) return;
+      memoire.annulerModules();
+      enVol = [...enVol, ...attente.values()];
+      attente.clear();
+      memoire.deposerModules(enVol);
     },
     // Something runs from now on, with the state just given; or nothing runs any more, and the
     // engine reads nothing until the next time: what it did not read goes to the copy.

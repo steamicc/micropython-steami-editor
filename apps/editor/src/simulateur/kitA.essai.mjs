@@ -24,7 +24,19 @@ const GESTE_MS = 2000 / PAR_SECONDE;
 
 // By kind: its file, and what the pupil does with its panel, [id, value].
 const de0a100 = (id) => Array.from({ length: 101 }, (_, v) => [id, v]);
+const PRESSION = [
+  ['appuyer', true],
+  ['appuyer', false],
+];
 const JEUX = {
+  KeycapButton: { fichier: 'bouton.mjs', gestes: PRESSION },
+  RotaryButton: {
+    fichier: 'rotatif.mjs',
+    gestes: [
+      ...['gauche', 'gauche', 'droite', 'droite', 'droite'].map((sens) => [sens, null]),
+      ...PRESSION,
+    ],
+  },
   Slider: { fichier: 'slider.mjs', gestes: de0a100('position') },
   LightSensor: { fichier: 'lumiere.mjs', gestes: de0a100('lumiere') },
   MagnetSensor: { fichier: 'aimant.mjs', gestes: de0a100('force') },
@@ -296,4 +308,58 @@ print('enfin', round(a.strength()), a.was_detected())
   simulateur.regler('MagnetSensor1', 18);
   await page.attendreFin('normale');
   await page.attendreSortie('enfin 18 False\n');
+});
+
+const ENTETE_BOUTONS = `from jacdac import KeycapButton, RotaryButton
+from time import sleep_ms, ticks_diff, ticks_ms
+`;
+
+test('three short presses while a program computes: all counted', async () => {
+  const page = await ouvrir();
+  const { simulateur } = page;
+  page.lancer(`${ENTETE_BOUTONS}b = KeycapButton()
+print('pret', b.get_presses())
+debut = ticks_ms()
+while ticks_diff(ticks_ms(), debut) < 1500:
+    pass
+print('calcul fini')
+sleep_ms(200)
+print('appuis', b.get_presses(), b.is_pressed(), b.get_presses())
+`);
+  await page.attendreSortie('pret 0\n');
+  for (let i = 0; i < 3; i++) {
+    simulateur.appuyerJacdac('KeycapButton1');
+    await new Promise((r) => setTimeout(r, 30));
+    simulateur.relacherJacdac('KeycapButton1');
+    await new Promise((r) => setTimeout(r, 30));
+  }
+  assert.doesNotMatch(page.sortie, /calcul fini/, 'pressed too late');
+  await page.attendreFin('normale');
+  await page.attendreSortie('appuis 3 False 0\n');
+});
+
+test('two buttons held together: each its own', async () => {
+  const page = await ouvrir();
+  const { simulateur } = page;
+  page.lancer(`${ENTETE_BOUTONS}a, b = KeycapButton(), RotaryButton()
+vus = []
+print('pret', a.is_pressed(), b.is_pressed())
+while len(vus) < 5:
+    lu = (a.is_pressed(), b.is_pressed())
+    if not vus or lu != vus[-1]:
+        vus.append(lu)
+        print('vu', *lu)
+    sleep_ms(10)
+print('appuis', a.get_presses(), b.get_presses())
+`);
+  await page.attendreSortie('vu False False\n');
+  simulateur.appuyerJacdac('KeycapButton1');
+  await page.attendreSortie('vu True False\n');
+  simulateur.appuyerJacdac('RotaryButton1');
+  await page.attendreSortie('vu True True\n');
+  simulateur.relacherJacdac('KeycapButton1');
+  await page.attendreSortie('vu False True\n');
+  simulateur.relacherJacdac('RotaryButton1');
+  await page.attendreFin('normale');
+  await page.attendreSortie('appuis 1 1\n');
 });

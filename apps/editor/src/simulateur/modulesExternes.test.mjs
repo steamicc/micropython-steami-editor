@@ -186,6 +186,33 @@ test('a batch read in part when its program ends does not mix with the next one'
   assert.deepEqual(b.lire(), [[{ genre: 'registre', cle, service: 0, code: 1, octets: [9] }]]);
 });
 
+test('all that is asked for at a stop of the step by step goes in one batch', () => {
+  const b = banc();
+  const cle = b.poser();
+  b.externes.enMarche(true);
+  b.externes.changer(cle, 0, ACTIF, [1]);
+  b.externes.evenement(cle, 0, 1, []);
+  b.externes.changer(cle, 0, ACTIF, [0]);
+  b.externes.evenement(cle, 0, 2, []);
+  b.externes.regrouper();
+  const [lot, ...autres] = b.lire();
+  assert.deepEqual(
+    lot.map((op) => [op.genre, op.code, ...op.octets]),
+    [
+      ['registre', ACTIF, 1],
+      ['evenement', 1],
+      ['registre', ACTIF, 0],
+      ['evenement', 2],
+    ],
+  );
+  assert.deepEqual(autres, []);
+  // Read once: the next one goes at once.
+  b.externes.regrouper();
+  b.externes.changer(cle, 0, ACTIF, [1]);
+  b.externes.regrouper();
+  assert.equal(b.lire().length, 1);
+});
+
 test('the 64 last events are kept, in their order', () => {
   const b = banc();
   const cle = b.poser();
@@ -197,6 +224,23 @@ test('the 64 last events are kept, in their order', () => {
   assert.deepEqual(
     lot.map((op) => [op.genre, op.service, op.code, ...op.octets]),
     Array.from({ length: 64 }, (_, i) => ['evenement', 1, 36 + i, 36 + i]),
+  );
+});
+
+test('too many events: the first of those that come most often is lost', () => {
+  const b = banc();
+  const cle = b.poser();
+  b.externes.enMarche(true);
+  b.externes.changer(cle, 0, ACTIF, [1]);
+  // A press, then a button held for a long time.
+  for (const code of [1, 2, 1]) b.externes.evenement(cle, 1, code, []);
+  for (let i = 0; i < 100; i++) b.externes.evenement(cle, 1, 0x81, [i]);
+  b.externes.evenement(cle, 1, 2, []);
+  b.lire();
+  const [lot] = b.lire();
+  assert.deepEqual(
+    lot.map((op) => [op.code, ...op.octets]),
+    [[1], [2], [1], ...Array.from({ length: 60 }, (_, i) => [0x81, 40 + i]), [2]],
   );
 });
 

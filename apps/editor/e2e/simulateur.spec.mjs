@@ -1003,6 +1003,67 @@ while True:
   await expect(appuyer).toHaveAttribute('aria-pressed', 'false');
 });
 
+test('the button of a Jacdac module: released with the focus, the page or its row', async ({
+  page,
+}) => {
+  const J = TEXTES.simulateurJacdac;
+  const PROGRAMME = `from time import sleep_ms
+from jacdac import KeycapButton
+b = KeycapButton()
+avant = None
+while True:
+    tenu = b.is_pressed()
+    if tenu != avant:
+        print('tenu' if tenu else 'libre')
+        avant = tenu
+    sleep_ms(20)
+`;
+  await ouvrir(page, { programme: PROGRAMME });
+  await essayer(page);
+  const appuyer = bouton(page, J.appuyer.nom('Keycap Button'));
+  await expect(sortie(page)).toContainText(/libre\s*$/, CHARGEMENT);
+  const relache = async () => {
+    await expect(appuyer).toHaveAttribute('aria-pressed', 'false');
+    await expect(sortie(page)).toContainText(/tenu\s+libre\s*$/);
+  };
+  const tenu = async () => {
+    await expect(appuyer).toHaveAttribute('aria-pressed', 'true');
+    await expect(sortie(page)).toContainText(/tenu\s*$/);
+  };
+
+  await appuyer.focus();
+  await page.keyboard.down('Space');
+  await tenu();
+  await bouton(page, J.debrancher.nom('Keycap Button')).focus();
+  await relache();
+  await page.keyboard.up('Space');
+
+  await appuyer.hover();
+  await page.mouse.down();
+  await tenu();
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'hidden', { value: true, configurable: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+    delete document.hidden;
+  });
+  await relache();
+  await page.mouse.up();
+
+  // Held by the mouse, while a program that has no module starts.
+  await remplir(page, "print('rien')");
+  await appuyer.hover();
+  await page.mouse.down();
+  await tenu();
+  await bouton(page, TEXTES.essayer).evaluate((e) => e.click());
+  await expect(sortie(page)).toContainText('rien', CHARGEMENT);
+  await expect(appuyer).toHaveCount(0);
+  await page.mouse.up();
+  await remplir(page, PROGRAMME);
+  await essayer(page);
+  await expect(appuyer).toHaveAttribute('aria-pressed', 'false', CHARGEMENT);
+  await expect(sortie(page)).toHaveText(/^\s*libre\s*$/, CHARGEMENT);
+});
+
 // Wherever a module lives, in the engine or in the page: its row does not move the others.
 for (const [largeur, attendues] of [
   [1280, [67.84, 130.69, 95.84, 99.84, 99.84, 171.84]],
