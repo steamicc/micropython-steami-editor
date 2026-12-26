@@ -368,6 +368,7 @@ function bancNeuf() {
     });
   }
   return Object.assign(b, neufs, {
+    armer,
     // The program of this project, whose device n comes and starts.
     async amener(noms, n, projet) {
       const lancement = b.lancer(noms, projet);
@@ -475,4 +476,32 @@ test('its settings given back: the program waits for the extension', async () =>
   b.crees[1].repondre();
   await tours();
   assert.deepEqual([un.fini, deux.fini], [true, true]);
+});
+
+test('one whose start never ends: its answer is awaited all the same when it starts afresh', async () => {
+  const b = bancNeuf();
+  const un = b.lancer(['Servo']);
+  await tours();
+  un.renoncer();
+  b.armer(0);
+  b.muets.add(0);
+  const deux = b.lancer(['Servo']);
+  assert.deepEqual([deux.pret, b.departs], [false, [0]]);
+  b.crees[0].repondre();
+  await tours();
+  assert.equal(deux.fini, true);
+});
+
+test('started again by the pupil while a program waits for its answer: its new start is awaited', async () => {
+  const b = bancNeuf();
+  await b.amener(['Servo'], 0);
+  b.muets.add(0);
+  const lancement = b.lancer(['Servo']);
+  b.crees[0].relancer();
+  b.crees[0].repondre(); // as fermerPiece() of appareil.mjs does
+  await tours();
+  assert.equal(lancement.fini, false);
+  b.crees[0].demarrer();
+  await tours();
+  assert.equal(lancement.fini, true);
 });

@@ -2186,6 +2186,7 @@ function bancCurseur(avant = '') {
   ];
   let voisinage;
   const b = banc({
+    ...{ marquage, marquagePas, nomPris },
     air: (simule) =>
       (voisinage = creerVoisinage({
         ...{ ...simule, ouvrirCanal: canaux() },
@@ -2207,8 +2208,8 @@ function bancCurseur(avant = '') {
       }
     },
     // This program runs, in a new engine.
-    async lancer(contenu = SERVO) {
-      b.simulateur.executer(projet(contenu));
+    async lancer(contenu = SERVO, partir = b.simulateur.executer) {
+      partir(projet(contenu));
       b.worker.envoyer('pret');
       await this.jusqua(() => b.simulateur.etat === 'execution');
       return b.worker.recus.findLast((m) => m.type === 'executer').externes;
@@ -2233,6 +2234,35 @@ test('the state given to the engine has the value of the cursor from the start',
   assert.equal(await b.lancer('a'), undefined);
   assert.equal(b.angleDe(await b.lancer()), 60);
   assert.equal(b.appareil().controles[0].valeur, 60);
+});
+
+test('step by step, with a line observed, by Ctrl-D: afresh too; a capture moves nothing', async () => {
+  const b = bancCurseur();
+  await b.lancer();
+  b.appareil().agir('t', 60);
+  const { simulateur } = b;
+  const [{ cle }] = b.externes.liste;
+  const ecrire = () => {
+    b.worker.envoyer('jacdac', {
+      ...{ cle, service: 0, genre: 'registre', code: 2, duProgramme: true },
+      octets: Uint8Array.of(0, 0, 12, 0),
+    });
+    assert.equal(b.angleDe(b.externes.etat()), 12);
+  };
+  for (const partir of [
+    simulateur.lancerPas,
+    (p) => simulateur.executer(p, { observer: 1 }),
+    simulateur.redemarrer,
+  ]) {
+    ecrire();
+    assert.equal(b.angleDe(await b.lancer(SERVO, partir)), 60);
+  }
+  ecrire();
+  b.worker.envoyer('fin', { raison: 'normale' });
+  const avant = b.externes.etat();
+  simulateur.capturer(CAPTURE);
+  simulateur.annulerCapture();
+  assert.deepEqual(b.externes.etat(), avant);
 });
 
 test('an extension that never answers: the program starts after 3 s', async (t) => {

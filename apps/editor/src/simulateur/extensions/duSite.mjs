@@ -114,16 +114,21 @@ export function creerExtensionsDuSite({ appareils, lireSite, catalogue, surChang
     );
   }
 
-  // The devices to wait for, among those that these names need: they start, or have not answered.
+  // What a program waits for, of a device: its start, then its answer. One whose start never ends
+  // answers all the same. A promise, null when there is nothing to wait for any more.
+  function attente(appareil) {
+    if (appareil.enDemarrage && !sansFin.has(appareil.demarree)) return appareil.demarree;
+    return muets.has(appareil) ? null : (reponses.get(appareil) ?? null);
+  }
+  // The devices to wait for, among those that these names need.
   const attendus = (nommees) =>
     appareils.liste
       .filter((a) => estNomme(decrite(a), nommees))
       .map((a) => a.appareil)
-      .filter((a) => (a.enDemarrage ? !sansFin.has(a.demarree) : reponses.has(a) && !muets.has(a)));
-  // Once it runs and has answered, or never will: a program that names it need not wait any more.
+      .filter(attente);
+  // Again after each one: the pupil may start it again meanwhile.
   async function repondu(appareil) {
-    if (appareil?.enDemarrage) await appareil.demarree;
-    await reponses.get(appareil);
+    while (appareil && attente(appareil)) await attente(appareil);
   }
   const demarre = (un) =>
     un.venue.then(
