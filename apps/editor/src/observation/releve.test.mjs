@@ -285,6 +285,16 @@ test('SPI: without the end of the line, only a setting that both readings allow'
   assert.deepEqual(sans(0x36c, 0), reglee);
   assert.deepEqual(sans(0, 0x36c), reglee);
   assert.equal(sans(0, 0), null);
+  // Opened and not used when the capture starts: set, but not enabled yet.
+  assert.deepEqual(sans(0x32c, 0x36c), reglee);
+  assert.deepEqual(sans(0x32c, 0), reglee);
+  assert.deepEqual(sans(0x32c, 0x32c), reglee);
+  assert.equal(sans(0x32c, 0x3ec), null);
+  assert.equal(sans(0x32c, 0x36e), null);
+  // At the end, only an enabled SPI counts: set again without a transfer, it has sent nothing.
+  assert.deepEqual(sans(0x32c, 0x3ac), reglee);
+  assert.equal(sans(0, 0x32c), null);
+  assert.equal(lu({ s: 0, cr1_debut: 0x32c, cr1: 0x32c }), null);
   assert.equal(sans(0x36c, 0x3ec), null);
   assert.equal(sans(0x36d, 0x36c), null);
   // The end of the line was seen: what was set before it does not matter.

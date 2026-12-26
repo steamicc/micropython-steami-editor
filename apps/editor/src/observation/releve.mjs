@@ -11,9 +11,10 @@ const BITS_DUREE_SPI = 12;
 const DEFAUTS = [null, 'dma', 'reglage'];
 
 // The setting of the SPI, from its register CR1 (the clock of its bus is 64 MHz), or null when
-// it is not enabled: closed by the program, or SoftSPI.
-function lireReglage(cr1) {
-  if (!Number.isInteger(cr1) || !(cr1 & 0x40)) return null;
+// it is not enabled: closed by the program (CR1 is then 0), or SoftSPI. ouvert: an SPI that is
+// set and not enabled yet counts too, the first transfer enables it.
+function lireReglage(cr1, ouvert = false) {
+  if (!Number.isInteger(cr1) || !(ouvert ? cr1 : cr1 & 0x40)) return null;
   return {
     polarite: (cr1 >> 1) & 1,
     phase: cr1 & 1,
@@ -24,11 +25,13 @@ function lireReglage(cr1) {
 
 // The setting of the bytes of a capture. It is read in CR1 as the capture starts and as it stops.
 // The end of the line not seen, the second reading may be long after it: the SPI closed (or
-// opened by the line) leaves one reading to trust, two different settings leave none.
+// opened by the line) leaves one reading to trust, two different settings leave none. The first
+// reading may be before any transfer of the program; the second one, which follows the line,
+// counts only for an SPI that is enabled.
 function reglageDe({ s, cr1, cr1_debut }) {
   const fin = lireReglage(cr1);
   if (!s) return fin;
-  const debut = lireReglage(cr1_debut);
+  const debut = lireReglage(cr1_debut, true);
   if (!debut || !fin) return fin ?? debut;
   return Object.keys(fin).every((cle) => fin[cle] === debut[cle]) ? fin : null;
 }
