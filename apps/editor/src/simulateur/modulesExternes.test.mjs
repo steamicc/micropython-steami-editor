@@ -200,6 +200,23 @@ test('the 64 last events are kept, in their order', () => {
   );
 });
 
+test('too many events: the first of those that come most often is lost', () => {
+  const b = banc();
+  const cle = b.poser();
+  b.externes.enMarche(true);
+  b.externes.changer(cle, 0, ACTIF, [1]);
+  // A press, then a button held for a long time.
+  for (const code of [1, 2, 1]) b.externes.evenement(cle, 1, code, []);
+  for (let i = 0; i < 100; i++) b.externes.evenement(cle, 1, 0x81, [i]);
+  b.externes.evenement(cle, 1, 2, []);
+  b.lire();
+  const [lot] = b.lire();
+  assert.deepEqual(
+    lot.map((op) => [op.code, ...op.octets]),
+    [[1], [2], [1], ...Array.from({ length: 60 }, (_, i) => [0x81, 40 + i]), [2]],
+  );
+});
+
 test('sixteen ids, sorted after those of kit A; the seventeenth is refused; a freed one is taken again', () => {
   const b = banc();
   const cles = Array.from({ length: 14 }, () => b.poser());
