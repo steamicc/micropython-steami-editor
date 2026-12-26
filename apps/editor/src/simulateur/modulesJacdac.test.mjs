@@ -31,6 +31,10 @@ test('two when it makes two objects of a kind or chooses twice; never more', () 
     modules('from jacdac import Slider\na = Slider(0)\nb = Slider (1)\nc = Slider(2)\n'),
     ['Slider1', 'Slider2'],
   );
+  assert.deepEqual(modules('from jacdac import Slider as S\na = S(0)\nb = S(1)\n'), [
+    'Slider1',
+    'Slider2',
+  ]);
 });
 
 test('the other files of the project count, not the comments nor the texts', () => {

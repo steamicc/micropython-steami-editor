@@ -162,6 +162,9 @@ test('the objects that a program makes of a class', () => {
   assert.equal(compter(`${haptic}Haptic(0)\nHaptic(1)\nHaptic(2)`), 2, 'two at most');
   assert.equal(compter(`${haptic}t = [Haptic(i) for i in range(2)]`), 1);
   assert.equal(compter(haptic), 1, 'being written');
+  const h = 'from jacdac import Haptic as H\n';
+  assert.equal(compter(`${h}a = H(0)\nb = H.choose("b")`), 2, 'under another name');
+  assert.equal(compter(`${h}H(0)`, 'def H(n):\n    pass\nH(1)'), 1, 'in its file only');
   assert.equal(compter('import jacdac\n# jacdac.Haptic(0)') ?? 0, 0);
   assert.equal(compter('def Haptic(n):\n    pass\nHaptic(0)') ?? 0, 0, 'not of jacdac');
 });
