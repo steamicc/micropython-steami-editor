@@ -130,7 +130,10 @@ test('two sliders: each its cursor, their numbers', () => {
   b.regler('Slider1', 40);
   b.regler('Slider2', 60);
   assert.deepEqual([b.octets('Slider1'), b.octets('Slider2')], ['0066', '0099']);
-  const vus = () => b.kit.liste.map(({ cle, genre, nom }) => [cle, genre, nom]);
+  const vus = () =>
+    b.kit.liste
+      .filter(({ genre }) => genre === 'Slider')
+      .map(({ cle, genre, nom }) => [cle, genre, nom]);
   assert.deepEqual(vus(), [
     ['Slider1', 'Slider', 'Slider 1'],
     ['Slider2', 'Slider', 'Slider 2'],
@@ -345,4 +348,84 @@ test('a magnet already there: plugged again, it says active again', (t) => {
   dits();
   b.kit.brancher('MagnetSensor1', true);
   assert.deepEqual([dits(), b.octets('MagnetSensor1')], [[], '0000']);
+});
+
+const [PIXELS, LUMINOSITE, PUISSANCE, NOMBRE] = [0x02, 0x01, 0x07, 0x182];
+const ROUGE = Array(8).fill([255, 0, 0]).flat();
+const ETEINT = Array(24).fill(0);
+
+// A program writes a register of the ring, as the engine tells it.
+const ecrire = (b, code, octets, cle = 'RgbRing1') =>
+  b.externes.recevoir({
+    ...{ cle, service: 0, genre: 'registre', code },
+    ...{ octets: Uint8Array.from(octets), duProgramme: true },
+  });
+// What its row shows: its bytes, and its brightness in %.
+function anneau(b, cle = 'RgbRing1') {
+  const [{ type, forme, nombre, valeur, luminosite }] = b.panneau(cle).controles;
+  assert.deepEqual([type, forme, nombre], ['leds', 'anneau', 8]);
+  return [[...valeur], Math.round(100 * luminosite)];
+}
+const lue = (b, code, cle = 'RgbRing1') =>
+  Buffer.from(b.externes.lire(cle, 0, code)).toString('hex');
+
+test('the ring: its first values', () => {
+  const b = banc();
+  const { reste, etat } = b.lancer(['RgbRing1']);
+  assert.deepEqual(reste, []);
+  const [{ produit, services }] = etat;
+  assert.equal(produit, null, 'it does not say its product');
+  assert.equal(services.length, 1);
+  assert.equal(services[0].classe, 0x1609d4f0);
+  assert.deepEqual(
+    services[0].registres.map(([n, octets, e]) => [n, Buffer.from(octets).toString('hex'), e]),
+    [
+      [PIXELS, '00'.repeat(24), true],
+      [LUMINOSITE, '64', true],
+      [PUISSANCE, '4b00', true],
+      [NOMBRE, '0800', false],
+    ],
+  );
+  assert.deepEqual(anneau(b), [ETEINT, 39]);
+});
+
+test('red, then another program: dark when it starts', () => {
+  const b = banc();
+  b.lancer(['RgbRing1', 'RgbRing2']);
+  ecrire(b, LUMINOSITE, [255]);
+  ecrire(b, PIXELS, ROUGE);
+  assert.deepEqual(anneau(b), [ROUGE, 100]);
+  assert.deepEqual(anneau(b, 'RgbRing2'), [ETEINT, 39], 'the other ring');
+  // The program is over: it still shows, for a line of the console too.
+  b.externes.enMarche(false);
+  b.lancer(['RgbRing1', 'RgbRing2'], false);
+  assert.deepEqual(anneau(b), [ROUGE, 100]);
+  const { etat } = b.lancer(['RgbRing1', 'RgbRing2']);
+  assert.deepEqual(anneau(b), [ETEINT, 39]);
+  assert.deepEqual([...etat[0].services[0].registres[0][1]], ETEINT);
+});
+
+test('the ring unplugged: dark, and plugged again with its first values', () => {
+  const b = banc();
+  b.lancer(['RgbRing1']);
+  b.externes.enMarche(false);
+  ecrire(b, LUMINOSITE, [255]);
+  ecrire(b, PIXELS, ROUGE);
+  b.kit.brancher('RgbRing1', false);
+  assert.deepEqual(anneau(b), [ETEINT, 0]);
+  b.kit.brancher('RgbRing1', true);
+  assert.deepEqual(anneau(b), [ETEINT, 39]);
+  assert.deepEqual([lue(b, PIXELS), lue(b, LUMINOSITE)], ['00'.repeat(24), '64']);
+});
+
+test('what a program writes itself: 3 bytes stay 3; an empty brightness: 0 %', () => {
+  const b = banc();
+  b.lancer(['RgbRing1']);
+  ecrire(b, PIXELS, ROUGE);
+  ecrire(b, PIXELS, [0, 255, 0]);
+  assert.equal(lue(b, PIXELS), '00ff00');
+  assert.deepEqual(anneau(b), [[0, 255, 0], 39]);
+  ecrire(b, LUMINOSITE, []);
+  assert.equal(lue(b, LUMINOSITE), '');
+  assert.deepEqual(anneau(b), [[0, 255, 0], 0]);
 });

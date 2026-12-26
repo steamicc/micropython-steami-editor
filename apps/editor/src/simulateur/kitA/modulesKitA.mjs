@@ -4,6 +4,7 @@
 import { nomsDesModules } from '../modulesJacdac.mjs';
 import { EMPLACEMENTS } from '../puces/jacdac.mjs';
 import aimant from './aimant.mjs';
+import anneau from './anneau.mjs';
 import bouton from './bouton.mjs';
 import { jouer } from './jouer.mjs';
 import lumiere from './lumiere.mjs';
@@ -17,6 +18,7 @@ export const DESCRIPTIONS = Object.freeze({
   Slider: slider,
   LightSensor: lumiere,
   MagnetSensor: aimant,
+  RgbRing: anneau,
 });
 
 // undefined for a sensor of the board.

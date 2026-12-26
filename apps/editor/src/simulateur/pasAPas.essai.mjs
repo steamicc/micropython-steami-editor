@@ -917,3 +917,27 @@ sleep_ms(60); print('c', c.position())
   const texte = (await b.fin()).replace(/^\[STeaMi\].*\n/m, '');
   assert.equal(texte, 'a 0\nb 60\nc nan\n');
 });
+
+test('a ring that the page answers for: at the stop after a line, what the line wrote', async () => {
+  const b = banc();
+  b.lancer(`from jacdac import RgbRing
+anneau = RgbRing()
+anneau.set_brightness(100)
+anneau.fill((255, 0, 0))
+anneau.fill((0, 255, 0)); anneau.fill((0, 0, 255))
+d = 1
+`);
+  const premiere = () => {
+    const [{ panneau }] = b.simulateur.jacdac.modules;
+    return [...panneau.controles[0].valeur.slice(0, 3)];
+  };
+  let pas = await b.arret();
+  while (pas.ligne < 5) pas = await b.etape();
+  await attendre(50);
+  assert.deepEqual(premiere(), [255, 0, 0]);
+  pas = await b.etape();
+  assert.equal(pas.ligne, 6);
+  await attendre(50);
+  assert.deepEqual(premiere(), [0, 0, 255]);
+  b.simulateur.arreter();
+});
