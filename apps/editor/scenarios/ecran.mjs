@@ -1,5 +1,11 @@
 // Scenarios of the screen examples: the drawings are checked by the screen changing, the
 // programs that react to the board by what they print and by how the screen follows.
+// The faces of ecran/visages after the first one, HAPPY.
+const GALERIE = [
+  ...['SAD', 'SURPRISED', 'SLEEPING', 'ANGRY', 'LOVE', 'NEUTRAL', 'WINK', 'JOY', 'SILLY'],
+  ...['CONFUSED', 'COOL', 'SKULL', 'YES', 'NO', 'HEART', 'SOURIRE'],
+];
+
 export default {
   // Draws once, then ends.
   'ecran/couleurs': [{ ecran: 'change' }, { fin: true }],
@@ -57,33 +63,16 @@ export default {
   'ecran/visages': [
     { texte: 'Bouton A : visage suivant' },
     { ecran: 'change' },
-    { appuyer: 'A' },
-    { texte: 'SAD' },
-    { ecran: 'change' },
-    { appuyer: 'A' },
-    { texte: 'SURPRISED' },
-    { ecran: 'change' },
-    { appuyer: 'A' },
-    { texte: 'SLEEPING' },
-    { ecran: 'change' },
-    { appuyer: 'A' },
-    { texte: 'ANGRY' },
-    { ecran: 'change' },
-    { appuyer: 'A' },
-    { texte: 'LOVE' },
-    { ecran: 'change' },
-    { appuyer: 'A' },
-    { texte: 'SOURIRE' },
-    { ecran: 'change' },
+    ...GALERIE.flatMap((nom) => [{ appuyer: 'A' }, { texte: nom }, { ecran: 'change' }]),
     { appuyer: 'A' }, // wraps to the first
     { texte: 'HAPPY' },
     { appuyer: 'B' }, // back before the first: the last
     { texte: 'SOURIRE' },
     { appuyer: 'B' },
-    { texte: 'LOVE' },
+    { texte: 'HEART' },
     { ecran: 'change' },
     { appuyer: 'B' },
-    { texte: 'ANGRY' },
+    { texte: 'NO' },
     { ecran: 'change' },
   ],
 };

@@ -5,6 +5,10 @@
 // 2 s, hence the longer delays after it. A press is counted only once the program has bound
 // its module (its first call), and choose() takes a first reading before it waits for a
 // move: the steps wait for that.
+//
+// The Servo module is that of the extension of the site, which plugs its Power module too:
+// { ajouter: 'servo' } names it, then its dials are read. An example that names a module that
+// nobody simulates is here only when the pupil can still do something without it: { sans }.
 export default {
   // No module plugged: the line gives back what the board sends.
   'communication/jacdac': [{ texte: "Relu : b'STeaMi'" }, { fin: true }],
@@ -292,4 +296,154 @@ export default {
     { regler: { MagnetSensor1: 50 } },
     { anneau: 'eteinte' },
   ],
+
+  // --- The Servo module --------------------------------------------------------------
+
+  'communication/jacdac-servo': [
+    { ajouter: 'servo', appareil: 'servo' },
+    { texte: 'Angle : 0' },
+    { montre: { bras1: 0 }, appareil: 'servo' },
+    { texte: 'Angle : 90' },
+    { montre: { bras1: 90 }, appareil: 'servo' },
+    { texte: 'Angle : 180' },
+    { montre: { bras1: 180 }, appareil: 'servo' },
+    { fin: true, delai: 15000 },
+  ],
+  // A car goes under the open gate, which closes behind it; the next one comes while the gate
+  // goes down: it opens again.
+  'communication/jacdac-barriere': [
+    { ajouter: 'servo', appareil: 'barriere' },
+    { anneau: 'rouge' },
+    { montre: { bras1: 0 }, appareil: 'barriere' },
+    { attendre: 1000 },
+    { appuyer: 'KeycapButton1' },
+    { anneau: 'verte' },
+    { montre: { bras1: 90 }, appareil: 'barriere' },
+    { regler: { LightSensor1: 10 } },
+    { attendre: 300 },
+    { regler: { LightSensor1: 50 } },
+    { anneau: 'rouge' },
+    { regler: { LightSensor1: 10 } },
+    { anneau: 'verte' },
+    { montre: { bras1: 90 }, appareil: 'barriere' },
+    { regler: { LightSensor1: 50 } },
+    { anneau: 'rouge' },
+    { montre: { bras1: 0 }, appareil: 'barriere' },
+  ],
+  // The arm is driven, learns a gesture (up, then down), and makes it again by itself.
+  // The slider stops just under 100 %: 179 degrees.
+  'communication/jacdac-bras': [
+    { ajouter: 'servo', appareil: 'bras' },
+    { anneau: 'bleue' },
+    { regler: { Slider1: 50 } },
+    { montre: { bras1: 90, bras2: 90 }, appareil: 'bras' },
+    { regler: { RotaryButton1: 5 } },
+    { montre: { bras2: 135 }, appareil: 'bras' },
+    { appuyer: 'KeycapButton1' },
+    { anneau: 'rouge' },
+    { regler: { Slider1: 100 } },
+    { montre: { bras1: 179 }, appareil: 'bras' },
+    { attendre: 500 },
+    { regler: { Slider1: 0 } },
+    { montre: { bras1: 0 }, appareil: 'bras' },
+    { attendre: 500 },
+    { appuyer: 'KeycapButton1' },
+    { anneau: 'verte' },
+    { montre: { bras1: 179, bras2: 135 }, appareil: 'bras' },
+    { montre: { bras1: 0 }, appareil: 'bras' },
+    { montre: { bras1: 179 }, appareil: 'bras' },
+  ],
+
+  // --- Without a module that is not simulated ----------------------------------------
+
+  // The magnet is the key; the alarm refuses to watch an object that has no module.
+  'communication/jacdac-antivol': {
+    sans: ['Accelerometer', 'Haptic'],
+    etapes: [
+      { anneau: 'verte' },
+      { attendre: 1500 },
+      { regler: { MagnetSensor1: 50 } },
+      { anneau: 'rouge' }, // orange
+      { ecran: 'change' },
+      { anneau: 'verte', delai: 8000 },
+    ],
+  },
+  // It says that a module is missing, rather than nothing; A pauses, then goes on.
+  'communication/jacdac-canne': {
+    sans: ['Haptic', 'SonarSensor'],
+    etapes: [
+      { ecran: 'change' },
+      { ecran: 'fige' },
+      { appuyer: 'A' },
+      { ecran: 'change' },
+      { ecran: 'fige' },
+      { appuyer: 'A' },
+      { ecran: 'change' },
+    ],
+  },
+  // By day, the lamp stays off; in the dark, the ring counts the 5 s of the slider at the left.
+  'communication/jacdac-minuterie': {
+    sans: ['Relay'],
+    etapes: [
+      { ecran: 'change' },
+      { attendre: 1000 },
+      { regler: { LightSensor1: 100 } },
+      { ecran: 'fige' },
+      { appuyer: 'KeycapButton1' },
+      { ecran: 'change' },
+      { ecran: 'change' },
+      { anneau: 'eteinte', delai: 1000 },
+      { regler: { LightSensor1: 0 } },
+      { ecran: 'fige' },
+      { appuyer: 'KeycapButton1' },
+      { anneau: 'jaune' },
+      { anneau: ['jaune', 'eteinte'] },
+      { anneau: 'eteinte', delai: 8000 },
+    ],
+  },
+  // The window stays closed; the slider sets the temperature asked for, on the screen.
+  'communication/jacdac-serre': {
+    sans: ['EnvSensor'],
+    etapes: [
+      { ajouter: 'servo', appareil: 'fenetre' },
+      { anneau: 'bleue' },
+      { montre: { bras1: 0 }, appareil: 'fenetre' },
+      { ecran: 'fige' },
+      { regler: { Slider1: 100 } },
+      { ecran: 'change' },
+    ],
+  },
+  // The rope is on the strip, but the screen says who wins: 15 presses more than the other one,
+  // not 14.
+  'communication/jacdac-tir-corde': {
+    sans: ['RgbStrip'],
+    etapes: [
+      ...Array.from({ length: 4 }, () => ({ ecran: 'change' })), // 3, 2, 1, TIREZ !
+      ...Array.from({ length: 14 }, () => ({ appuyer: 'KeycapButton1' })),
+      { ecran: 'fige' },
+      { appuyer: 'KeycapButton1' },
+      { ecran: 'change' },
+      { attendre: 2500 },
+      { appuyer: 'RotaryButton1' },
+      { ecran: 'change' },
+    ],
+  },
+  // Once the treasure is found, the screen stays the same until the press, even without magnet.
+  'communication/jacdac-tresor-aveugle': {
+    sans: ['Haptic'],
+    etapes: [
+      { ecran: 'change' },
+      { ecran: 'fige' },
+      { regler: { MagnetSensor1: 50 } },
+      { ecran: 'change' },
+      { ecran: 'fige' },
+      { regler: { MagnetSensor1: 90 } },
+      { ecran: 'change' },
+      { regler: { MagnetSensor1: 0 } },
+      { attendre: 500 },
+      { ecran: 'fige' },
+      { appuyer: 'KeycapButton1' },
+      { ecran: 'change' },
+    ],
+  },
 };
