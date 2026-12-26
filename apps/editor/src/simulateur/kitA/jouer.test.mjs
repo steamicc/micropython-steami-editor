@@ -249,6 +249,29 @@ test('the panel: what the pupil may do, a button held, a sentence under a contro
   assert.equal(joue.controles[1].contenu[0].valeur, 5);
 });
 
+test('described again while a button is held: as in the room of an extension', () => {
+  const recus = [];
+  let decrire;
+  const touche = (id, nom = id) => ({
+    ...{ type: 'touche', id, nom, action: (appuye) => recus.push([nom, appuye]) },
+  });
+  const b = banc(({ panneau }) => {
+    decrire = panneau.decrire;
+    decrire([touche('t'), touche('u')]);
+  });
+  const { joue } = b;
+  joue.agir('t', true);
+  joue.agir('u', true);
+  recus.length = 0;
+  // One is still there, the other one is another control now.
+  decrire([touche('t', 'suite'), { type: 'bouton', id: 'u', nom: 'u' }]);
+  assert.deepEqual(recus.splice(0), [['u', false]]);
+  assert.equal(joue.controles[0].valeur, true);
+  assert.equal(joue.agir('t', false), null);
+  assert.deepEqual(recus.splice(0), [['suite', false]]);
+  assert.equal(joue.arret, null);
+});
+
 test('a turn: what a change brings leaves with it; an error in what leaves is said once', () => {
   const dits = [];
   const erreurs = [];

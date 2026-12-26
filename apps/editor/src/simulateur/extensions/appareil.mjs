@@ -17,7 +17,7 @@ import { TEXTES_SIMULATEUR as TEXTES } from '../../textes/simulateur.fr.mjs';
 import { argumentDe } from './appels.mjs';
 import { ErreurConnexion } from './connexions.mjs';
 import { Refus, aSaLigne, changerControle, creerDebit, ligneDe, lireMessage } from './controle.mjs';
-import { refusDe, remplacer, textesMontres, trouver } from './panneau.mjs';
+import { refusDe, remplacer, tenues, textesMontres, trouver } from './panneau.mjs';
 
 // It is asked for a sign of life every PING_MS, and stopped after SILENCES of them without an
 // answer. Counted, not timed: a computer that wakes up, or a hidden tab whose timers are
@@ -34,13 +34,6 @@ const T = TEXTES.simulateurExtensions;
 
 // The controls whose value is kept when the device leaves, for the next one (reglages(), rendre()).
 const REGLAGES = ['curseur', 'nombre', 'choix'];
-
-// The held buttons that are held, as they are in the panel.
-const tenues = (controles) =>
-  controles.flatMap((c) =>
-    c.type === 'touche' ? (c.valeur ? [c.id] : []) : tenues(c.contenu ?? c.options ?? []),
-  );
-
 const reglagesDe = (controles) =>
   controles.flatMap((c) =>
     REGLAGES.includes(c.type) ? [[c.id, c.valeur]] : reglagesDe(c.contenu ?? c.options ?? []),
