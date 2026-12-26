@@ -806,7 +806,7 @@ for (const [cas, observation, message] of [
   [
     'nothing sent',
     [...captureSerie(1, { suites: [[3, 236]] }), fin(1)],
-    'Aucun message sur la voie série pendant la ligne 1.',
+    'Aucun message de la carte vers l’ordinateur pendant la ligne 1.',
   ],
   [
     'a line that raised before printing',

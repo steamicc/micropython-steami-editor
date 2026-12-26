@@ -32,14 +32,15 @@ const PROBLEMES = {
   nom: () => 'Le nom _steami_pt est utilisé dans le projet : observation impossible.',
   arretee: () => 'Le programme a été arrêté avant la fin de la capture.',
   'sans-capture': (ligne) =>
-    `Arrêt avant toute capture : le programme n’est peut-être pas passé par la ligne ${ligne}.`,
+    `Arrêt avant toute capture : le programme n’est peut-être pas allé au bout de la ligne ${ligne}.`,
   perdue: () => 'La capture n’a pas été reçue.',
   preparation: () => 'L’observation n’a pas pu être préparée.',
 };
 
 // What is said of an observation on either bus.
 const OBSERVATION = {
-  attente: (ligne) => `En attente de la ligne ${ligne}.`,
+  // True before the line as during it: the board says nothing until its end.
+  attente: (ligne) => `En attente de la fin de la ligne ${ligne}.`,
   incomplete: 'La liste peut être incomplète : la mémoire de capture était pleine.',
   memoireApres:
     'Le programme a manqué de mémoire. L’observation en utilise une partie : le relancer avec «\u00a0Essayer\u00a0».',
@@ -289,12 +290,13 @@ export const TEXTES_BUS = {
       'La liste s’arrête à un décodage douteux : la suite de la voie série n’a pas été lue.',
     problemes: {
       ...PROBLEMES,
-      vide: (ligne) => `Aucun message sur la voie série pendant la ligne ${ligne}.`,
+      // Another UART of the board is not observed.
+      vide: (ligne) => `Aucun message de la carte vers l’ordinateur pendant la ligne ${ligne}.`,
       'vide-debut': (ligne, ms) =>
-        `Aucun message sur la voie série au début de la ligne ${ligne} : la capture s’arrête après ${ms} ms.`,
+        `Aucun message de la carte vers l’ordinateur au début de la ligne ${ligne} : la capture s’arrête après ${ms} ms.`,
     },
     // The view of the messages (analyseur/VueSerie.jsx), as the strings of the exchanges.
-    liste: 'Messages de la ligne série',
+    liste: 'Messages de la voie série',
     simule:
       'Messages du programme simulé. Schéma dessiné à partir des octets, ce n’est pas une mesure.',
     vide: 'Lancer le programme avec Essayer : ses messages s’affichent ici.',

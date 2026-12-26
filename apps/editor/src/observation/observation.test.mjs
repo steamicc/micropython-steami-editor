@@ -954,5 +954,8 @@ test('in serial, no message speaks of the I2C bus, of its lines nor of a sensor'
   for (const phrase of phrases) {
     assert.doesNotMatch(phrase, /I²C|SCL|SDA|capteur|câblage|échange|\bbus\b/);
   }
-  assert.equal(S.problemes.vide(3), 'Aucun message sur la voie série pendant la ligne 3.');
+  assert.equal(
+    S.problemes.vide(3),
+    'Aucun message de la carte vers l’ordinateur pendant la ligne 3.',
+  );
 });
