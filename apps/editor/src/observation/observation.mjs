@@ -5,7 +5,8 @@
 //
 // The state, null without an observation:
 //   { essai (its number), projet, ligne, phase: 'attente' | 'recue' | 'finie', passage, passages,
-//     echanges, rang (of the capture shown), sansFin (the end of its line was not seen),
+//     bus ('i2c' or 'serie', that of echanges and of probleme), echanges, rang (of the capture
+//     shown), sansFin (the end of its line was not seen),
 //     memoireApres (the program lacked memory after a capture), noms (the variables read at the
 //     end of the line, null when it cannot be marked), affecte (whether it sets any, read or
 //     not), valeur ({ passage, textes } of the passage of the capture shown, or null), derniere
@@ -16,6 +17,7 @@
 //     or the capture was lost on the way) | 'sans-capture' (stopped before any capture began),
 //     incomplete (the memory was full, and the end of the line may be missing) }
 import { controler, decoderI2c, ligneBloquee } from '../bus/i2c.mjs';
+import { decoderSerie } from '../bus/serie.mjs';
 import { FICHIER_PRINCIPAL } from '../projet/principal.mjs';
 import { SCRIPT_FIN, scriptInstallation } from './carte.mjs';
 import { marquage, marquer, nomPris } from './marques.mjs';
@@ -57,19 +59,34 @@ function creerSansTraces() {
   return { ajouter, finir };
 }
 
-// The bus at rest (both lines high) during the last 5 ms of the capture.
-function finAuRepos({ frequence, suites }) {
-  const [niveau, duree] = suites.at(-1) ?? [];
-  return niveau === 3 && duree >= frequence * 0.005;
+// What differs from one bus to the other. repos: the bits that are high at rest. An idle serial
+// line is high, no line of it can be stuck; a doubt ends its decoding, so what follows is lost.
+const BUS = {
+  i2c: { decoder: decoderI2c, bloquee: ligneBloquee, repos: 3, partiel: (e) => e.coupe },
+  serie: {
+    decoder: decoderSerie,
+    bloquee: () => null,
+    repos: 2, // TX alone: RX is what the computer sends.
+    partiel: (e) => e.coupe || e.douteux,
+  },
+};
+
+// The bus at rest during the last 5 ms of the capture.
+function finAuRepos({ frequence, suites }, repos) {
+  let duree = 0;
+  for (let i = suites.length - 1; i >= 0 && (suites[i][0] & repos) === repos; i--) {
+    duree += suites[i][1];
+  }
+  return duree >= frequence * 0.005;
 }
 
 // How much a capture tells: nothing (a defect or no exchange), a part of the line, or all of it.
 const RIEN = 0;
 const PARTIE = 1;
 const TOUT = 2;
-function rangDe(defaut, echanges, manque) {
+function rangDe(defaut, echanges, manque, partiel) {
   if (defaut || !echanges.length) return RIEN;
-  return manque || echanges.some((e) => e.coupe) ? PARTIE : TOUT;
+  return manque || echanges.some(partiel) ? PARTIE : TOUT;
 }
 
 const sansTraces = (texte) => {
@@ -117,8 +134,9 @@ export function creerObservation({ surChangement = () => {} } = {}) {
     });
   }
 
-  // projet: { id, fichiers }. false: the project uses the name of the mark, nothing may leave.
-  function commencer({ ligne, projet }) {
+  // projet: { id, fichiers }. bus: the one observed, until the next observation.
+  // false: the project uses the name of the mark, nothing may leave.
+  function commencer({ ligne, projet, bus = 'i2c' }) {
     jeton++;
     const source = projet.fichiers.find((f) => f.nom === FICHIER_PRINCIPAL)?.contenu ?? '';
     const pris = nomPris(projet.fichiers);
@@ -126,6 +144,7 @@ export function creerObservation({ surChangement = () => {} } = {}) {
     const marque = pris ? null : marquage(source, ligne, projet.fichiers);
     courante = {
       ligne: marque?.ligne ?? null,
+      bus,
       steami: importeSteami(projet.fichiers),
       suite: marque?.suite,
       noms: marque?.noms.length ?? 0,
@@ -137,6 +156,7 @@ export function creerObservation({ surChangement = () => {} } = {}) {
     poser({
       essai: jeton,
       projet: projet.id,
+      bus,
       ligne: marque?.ligne ?? ligne,
       noms: marque?.noms ?? null,
       affecte: marque?.affecte ?? false,
@@ -160,14 +180,15 @@ export function creerObservation({ surChangement = () => {} } = {}) {
   // end: the capture then goes on over the idle bus until the memory is full.
   function surCapture({ ligne, passage, capture }, aLaFin) {
     if (ligne !== etat.ligne) return;
-    const defaut = controler(capture) ?? ligneBloquee(capture);
+    const { decoder, bloquee, repos, partiel } = BUS[courante.bus];
+    const defaut = controler(capture) ?? bloquee(capture);
     const pendant = { ligne, passage };
-    const echanges = defaut ? [] : decoderI2c(capture).map((e) => ({ ...e, pendant }));
-    const manque = capture.pleine && !(aLaFin && finAuRepos(capture));
+    const echanges = defaut ? [] : decoder(capture).map((e) => ({ ...e, pendant }));
+    const manque = capture.pleine && !(aLaFin && finAuRepos(capture, repos));
     // Without any exchange, a capture that stops too early says nothing of the rest of the line.
     const vide = !defaut && !echanges.length;
-    const rang = rangDe(defaut, echanges, manque);
-    // The first passage holds the preparation of the sensor, and its window is wider: the second
+    const rang = rangDe(defaut, echanges, manque, partiel);
+    // The first passage holds the preparation of the sensor, and its I2C window is wider: the second
     // one takes its place only if it tells more, or as much when that is all or nothing.
     const moins = rang < etat.rang || (rang === etat.rang && rang === PARTIE);
     if (passage === 2 && etat.capture && moins) return;
@@ -254,7 +275,8 @@ export function creerObservation({ surChangement = () => {} } = {}) {
       }
 
       try {
-        const script = scriptInstallation({ steami: mienne.steami, noms: mienne.noms });
+        const { steami, noms, bus } = mienne;
+        const script = scriptInstallation({ steami, noms, bus });
         const fin = await commande(script, { interne: true, retrouverFin: true }, true);
         // Arrêter: the program must not leave.
         if (fin.arrete) {

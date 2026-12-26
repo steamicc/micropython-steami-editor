@@ -1,11 +1,12 @@
 // Turns the messages of the observer of the board (carte.mjs) back into captures, for
-// controler() and decoderI2c(), and into values. A capture that is not whole is never taken
+// controler() and the decoder of the observed bus, and into values. A capture that is not whole is never taken
 // for a good one.
 
 // The defects the board tells by number.
 const DEFAUTS = [null, 'dma', 'reglage'];
 
-// The runs of a chunk: 2 bytes each, little endian, SDA, SCL, then 14 bits of duration.
+// The runs of a chunk: 2 bytes each, little endian, the level of the two lines (SDA, SCL, or
+// TX, RX), then 14 bits of duration.
 // false when the chunk cannot be one.
 function ajouterMorceau(capture, d) {
   let octets;

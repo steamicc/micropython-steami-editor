@@ -22,6 +22,7 @@ while True:
 const PROJET = { id: 'p1', nom: 'T', fichiers: [{ nom: 'main.py', contenu: CODE }] };
 const MARQUEE = marquer(CODE, [6]);
 const INSTALLATION = scriptInstallation({ steami: true, noms: 1 });
+const INSTALLATION_SERIE = scriptInstallation({ steami: true, noms: 1, bus: 'serie' });
 
 const message = (objet) => `\x1e${JSON.stringify(objet)}\r\n`;
 
@@ -704,4 +705,122 @@ test('the message of a value alone lost on the way: nothing is said of the captu
   assert.equal(b.pendant.probleme, null);
   assert.equal(b.apres.probleme, 'sans-capture');
   assert.equal(b.sortie, '');
+});
+
+// The two lines while the board sends this text at 115200, sampled at 1 MHz; rx: the level of
+// PB10 meanwhile. repos: the idle time after it, in points.
+function envoi(texte, { rx = 1, repos = 100 } = {}) {
+  const suites = [[rx | 2, 100]];
+  let fin = 100;
+  let points = 100;
+  const poser = (tx, duree) => {
+    const niveau = rx | (tx << 1);
+    fin += duree;
+    const n = Math.round(fin) - points;
+    points += n;
+    if (suites.at(-1)[0] === niveau) suites.at(-1)[1] += n;
+    else suites.push([niveau, n]);
+  };
+  for (const octet of Buffer.from(texte)) {
+    for (const bit of [0, ...Array.from({ length: 8 }, (_, k) => (octet >> k) & 1), 1]) {
+      poser(bit, 1e6 / 115200);
+    }
+  }
+  if (repos) poser(1, repos);
+  return suites;
+}
+// The messages of a serial capture: its points are microseconds.
+const captureSerie = (passage, suites, entete) => {
+  const points = suites.reduce((somme, [, n]) => somme + n, 0);
+  return capture(passage, { suites, f: 1e6, us: points, ...entete });
+};
+// An observation started on this bus, as essayerProjet() starts it.
+const surBus = (observation, bus) =>
+  Object.create(observation, {
+    commencer: { value: (partie) => observation.commencer({ ...partie, bus }) },
+  });
+const enSerie = (b) =>
+  essayerProjet(PROJET, b.dependances, {
+    observation: surBus(b.observation, 'serie'),
+    ligne: 6,
+  });
+const octetsDe = (echanges) =>
+  echanges.map((e) => Buffer.from(e.parties[0].octets).toString('utf8'));
+
+test('in serial: its script leaves, and the state holds the messages of that bus', async () => {
+  const b = preparer({
+    programme: { sortie: [captureSerie(1, envoi('21.5\r\n'))] },
+  });
+  await enSerie(b);
+  assert.equal(b.recus[0], INSTALLATION_SERIE);
+  const { etat } = b.observation;
+  assert.equal(etat.bus, 'serie');
+  assert.equal(etat.probleme, null);
+  assert.deepEqual(octetsDe(etat.echanges), ['21.5\r\n']);
+  assert.deepEqual(etat.echanges[0].pendant, { ligne: 6, passage: 1 });
+  assert.equal(etat.echanges[0].bus, 'SERIE');
+});
+
+test('the bus is that of I2C by default, and each observation has its own', async () => {
+  const b = preparer({ programme: { sortie: [capture(1)] } });
+  await b.essayer();
+  assert.equal(b.recus[0], INSTALLATION);
+  assert.equal(b.observation.etat.bus, 'i2c');
+  b.observation.commencer({ ligne: 6, projet: PROJET, bus: 'serie' });
+  assert.equal(b.observation.etat.bus, 'serie');
+  assert.deepEqual(b.observation.etat.echanges, []);
+});
+
+test('in serial, an idle line has no message, and no line is stuck', async () => {
+  // Both high, then PB10 low all along: the board only listens on it.
+  for (const niveau of [3, 2]) {
+    const b = preparer({ programme: { sortie: [captureSerie(1, [[niveau, 500]])] } });
+    await enSerie(b);
+    assert.equal(b.observation.etat.probleme, 'vide');
+    assert.deepEqual(b.observation.etat.echanges, []);
+  }
+});
+
+test('in serial, a capture that cannot be trusted gives no message', async () => {
+  const b = preparer({
+    programme: { sortie: [captureSerie(1, envoi('a\r\n'), { defaut: 1 })] },
+  });
+  await enSerie(b);
+  assert.equal(b.observation.etat.probleme, 'dma');
+  assert.deepEqual(b.observation.etat.echanges, []);
+});
+
+test('in serial, a full capture of the end command with TX at rest misses nothing', async () => {
+  // PB10 moves during the last 5 ms: only TX tells.
+  const suites = [...envoi('a\r\n', { repos: 3000 }), [2, 3000]];
+  const b = preparer({ apres: captureSerie(1, suites, { pleine: 1 }) + fin(1) });
+  await enSerie(b);
+  assert.equal(b.observation.etat.incomplete, false);
+  assert.deepEqual(octetsDe(b.observation.etat.echanges), ['a\r\n']);
+  const court = preparer({
+    apres: capture(1, { suites: envoi('a\r\n', { repos: 3000 }), pleine: 1 }) + fin(1),
+  });
+  await enSerie(court);
+  assert.equal(court.observation.etat.incomplete, true);
+});
+
+test('in serial, a capture whose line was not seen to end says so', async () => {
+  const b = preparer({
+    programme: { sortie: [captureSerie(1, envoi('a\r\n'), { s: 1 })] },
+  });
+  await enSerie(b);
+  assert.equal(b.observation.etat.sansFin, true);
+});
+
+test('in serial, a doubt leaves a part only: it does not take the place of the whole', async () => {
+  // The second byte starts and never stops.
+  const douteuse = [...envoi('a', { repos: 0 }), [1, 200], [3, 100]];
+  const b = preparer({
+    programme: {
+      sortie: [captureSerie(1, envoi('a\r\n')), captureSerie(2, douteuse)],
+    },
+  });
+  await enSerie(b);
+  assert.equal(b.observation.etat.passage, 1);
+  assert.deepEqual(octetsDe(b.observation.etat.echanges), ['a\r\n']);
 });

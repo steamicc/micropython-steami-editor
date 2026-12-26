@@ -2,7 +2,10 @@
 // machine code: the registers are lists, and a line of the program plays the DMA.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { decoderI2c } from '../bus/i2c.mjs';
+import { decoderSerie } from '../bus/serie.mjs';
+import bonjour from '../bus/captures/serie-bonjour-v1c.json' with { type: 'json' };
 import { ouvrirCarteReelle } from '../carte/replReel.mjs';
 import { sansCodeMachine } from '../simulateur/codeMachine.mjs';
 import lecture from '../bus/captures/lecture-v1c.json' with { type: 'json' };
@@ -34,11 +37,13 @@ const FAUX = `def _faux():
         couper_envoi = False
         ns = None
         tampon = None
+        # The first of the two bits of the port that are read.
+        bit = 0
     builtins.essai = essai
     def capter(suites=()):
         i = 0
         for v, n in suites:
-            essai.tampon[i:i + n] = bytes([v | 0xfc]) * n
+            essai.tampon[i:i + n] = bytes([v << essai.bit | (0xff ^ 3 << essai.bit)]) * n
             i += n
         regs[${CCR}][1] -= i
     builtins.capter = capter
@@ -138,8 +143,10 @@ async function ouvrir() {
     carte,
     captures,
     executer,
-    installer: ({ steami = false, noms = 0 } = {}) =>
-      executer(sansCodeMachine(scriptInstallation({ steami, noms }))),
+    installer: async ({ steami = false, noms = 0, bus } = {}) => {
+      await executer(`essai.bit = ${bus === 'serie' ? 2 : 0}`);
+      return executer(sansCodeMachine(scriptInstallation({ steami, noms, bus })));
+    },
     fin: () => executer(SCRIPT_FIN),
   };
 }
@@ -800,4 +807,87 @@ print('ok', essai.ns['OCCUPE'])
   const r = await b.executer(marquer(source, [3]));
   assert.deepEqual([r.erreur, r.console, r.messages], [null, 'ok False\n', []]);
   assert.deepEqual(valeurs((await b.fin()).messages), [[5, '5']]);
+});
+
+// The script of the I2C bus as it was before the serial line (66313d2).
+const EMPREINTES_I2C = {
+  true: [
+    '870cc0a2962dd7a8ebdb6dde3d9f4068efb3745f5da31397f34ff004547980ca',
+    '75e0cf05a89bf7d11765c8b75270efeeda43267f5008a16a83f96069d6474444',
+    '0b7e157b95c3a3b8a89f2a013eeeeb4ae8fa9dbe75c911a7ed5dfa1adb957bae',
+    'f6a2aa6ba4da48bbccacb7f1d93e55a88825f1337c77e581a26cad9d26e1c23f',
+    'dd0777ef4e4ab6184c06b11f3fff6fd6069d3850e6a942dc722110f6fecc8797',
+  ],
+  false: [
+    'ea3712c436626676f67d0b0f28b6e0a9ca935631bd8857e925796705dda971ab',
+    '6a733554e9c27671cde3d6b9f31a1d1639ee3688586da75ffb1637bfb76ceabf',
+    '6d8b97a8ff7b6425a240d874b6701c093fd159c80afd3ca742f6d018118a329a',
+    '892261e39a6ae2b774e34a65a1ece7095c8e99409f559c553be30409ac53d4ab',
+    'd9b6ec29d78cf692b9c82af50434bd18dddc0eb64c1cc7ef4e183d62f5e61a3e',
+  ],
+};
+
+test('the script of the I2C bus has not changed, by default or named', () => {
+  for (const steami of [true, false]) {
+    for (const [noms, empreinte] of EMPREINTES_I2C[steami].entries()) {
+      for (const bus of [undefined, 'i2c']) {
+        const script = scriptInstallation({ steami, noms, bus });
+        assert.equal(createHash('sha256').update(script).digest('hex'), empreinte);
+      }
+    }
+  }
+});
+
+test('the serial script keeps PB10 and PB11, at 1 MHz on both passages, and nothing else differs', () => {
+  for (const noms of [0, 2]) {
+    const i2c = scriptInstallation({ steami: true, noms }).split('\n');
+    const serie = scriptInstallation({ steami: true, noms, bus: 'serie' }).split('\n');
+    assert.equal(serie.length, i2c.length);
+    assert.deepEqual(
+      serie.filter((ligne, i) => ligne !== i2c[i]).map((ligne) => ligne.trim()),
+      [
+        'v = src[i] >> 2 & 3',
+        'while i + k < n and k < 16383 and src[i + k] >> 2 & 3 == v:',
+        'ARR = F // 1000000 - 1',
+      ],
+    );
+  }
+});
+
+test('in serial, both passages at 1 MHz give the two lines of the port', async () => {
+  const b = await ouvrir();
+  await b.installer({ bus: 'serie' });
+  const source = `for i in range(3):
+    capter([[3, 100], [1, 9], [2, 8], [0, 7]])
+    print(regs[${TIM}][11])
+`;
+  const r = await b.executer(marquer(source, [2]));
+  assert.equal(r.erreur, null);
+  assert.equal(r.console, '63\n63\n63\n');
+  assert.deepEqual(
+    entetes(r.messages).map((m) => [m.passage, m.f, m.n]),
+    [
+      [1, 1000000, 124],
+      [2, 1000000, 124],
+    ],
+  );
+  for (const { capture } of b.captures) {
+    assert.deepEqual(capture.suites, [
+      [3, 100],
+      [1, 9],
+      [2, 8],
+      [0, 7],
+    ]);
+  }
+});
+
+test('a real serial capture in the buffer gives back its message', async () => {
+  const b = await ouvrir();
+  await b.installer({ bus: 'serie' });
+  const r = await b.executer(marquer(`capter(${JSON.stringify(bonjour.suites)})\n`, [1]));
+  assert.equal(r.erreur, null);
+  const [{ capture }] = b.captures;
+  assert.equal(capture.defaut, null);
+  assert.deepEqual(capture.suites, bonjour.suites);
+  assert.deepEqual(decoderSerie(capture), decoderSerie(bonjour));
 });

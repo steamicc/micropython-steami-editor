@@ -1,7 +1,8 @@
 // The observer that runs on the board: a mark before the observed line starts TIM17, which
 // paces DMA2 channel 7 copying the byte of GPIOB that holds SCL (PB8, bit 0) and SDA (PB9,
 // bit 1) into a buffer; the mark after it stops them and prints the runs of equal levels as
-// messages (messages.mjs, releve.mjs). Registers proven on a V1c and a V1b. The mark of the end
+// messages (messages.mjs, releve.mjs). For the serial line the same byte is read for PB10 (RX,
+// bit 0) and PB11 (TX, bit 1). Registers proven on a V1c and a V1b. The mark of the end
 // is also given the variables that the line sets: their texts (valeurs.mjs) leave once the
 // capture is sent.
 //
@@ -291,12 +292,27 @@ if STEAMI:
         pass
 `;
 
+// The text with its target replaced, which it must hold this many times.
+function remplacer(texte, [cible, par, fois]) {
+  const morceaux = texte.split(cible);
+  if (morceaux.length !== fois + 1) throw new Error(`observer: ${cible}`);
+  return morceaux.join(par);
+}
+
+// The two bits of the byte that are kept, and 1 MHz on both passages: enough at 115200.
+const OBSERVATEUR_SERIE = [
+  ['src[i] & 3', 'src[i] >> 2 & 3', 1],
+  ['src[i + k] & 3', 'src[i + k] >> 2 & 3', 1],
+  ['F // (1000000 * PASSAGES) - 1', 'F // 1000000 - 1', 1],
+].reduce(remplacer, OBSERVATEUR);
+
 // The code to run before the program. steami: begin the board first, so that finding its
 // revision does not fill the capture of the first line. noms: how many variables the mark of
-// the end is given.
-export function scriptInstallation({ steami, noms = 0 }) {
+// the end is given. bus: 'i2c' or 'serie', the lines that are captured.
+export function scriptInstallation({ steami, noms = 0, bus = 'i2c' }) {
   const valeurs = noms ? `${CODE_VALEURS}\n${ENVOI_VALEURS}\n` : '';
-  const observateur = OBSERVATEUR.replace('# VALEURS\n', () => valeurs);
+  const texte = bus === 'serie' ? OBSERVATEUR_SERIE : OBSERVATEUR;
+  const observateur = texte.replace('# VALEURS\n', () => valeurs);
   return `def _installer():
     exec(compile(r'''${observateur}''', '_obs', 'exec'), {'STEAMI': ${steami ? 'True' : 'False'}, 'NOMS': ${noms}})
 try:
