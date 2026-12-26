@@ -5,7 +5,9 @@
 //
 // The state, null without an observation:
 //   { essai (its number), projet, ligne, phase: 'attente' | 'recue' | 'finie', passage, passages,
-//     bus ('i2c' or 'serie', that of echanges and of probleme), echanges, rang (of the capture
+//     bus ('i2c', 'serie' or 'jacdac', that of echanges and of probleme), modules (of the Jacdac
+//     line, those told so far: { [identifier]: classes of their services }), echanges (in
+//     Jacdac, also what is no exchange of the line: background, events), rang (of the capture
 //     shown), sansFin (the end of its line was not seen),
 //     memoireApres (the program lacked memory after a capture), noms (the variables read at the
 //     end of the line, null when it cannot be marked), affecte (whether it sets any, read or
@@ -17,6 +19,7 @@
 //     or the capture was lost on the way) | 'sans-capture' (stopped before any capture began),
 //     incomplete (the memory was full, and the end of the line may be missing) }
 import { controler, decoderI2c, ligneBloquee } from '../bus/i2c.mjs';
+import { decoderJacdac } from '../bus/jacdac.mjs';
 import { decoderSerie, finDuProgrammeVue } from '../bus/serie.mjs';
 import { FICHIER_PRINCIPAL } from '../projet/principal.mjs';
 import { SCRIPT_FIN, scriptInstallation } from './carte.mjs';
@@ -65,10 +68,20 @@ function finAuRepos({ frequence, suites }) {
   return niveau === 3 && duree >= frequence * 0.005;
 }
 
-// What differs from one bus to the other. finVue: nothing is missing from a full capture that the
-// command of the end brought back. A quiet serial line does not tell it, the program may only be
-// waiting. An idle serial line is high, no line of it can be stuck; a doubt ends its decoding, so
-// what follows is lost.
+// Of the exchanges of the Jacdac line, those that the board made. A doubtful frame may be one. A
+// frame that the end of the line cuts is not: the board sends its own whole before it goes on.
+const DE_LA_CARTE = ['lecture', 'ecriture', 'commande'];
+const parLaCarte = (e) => DE_LA_CARTE.includes(e.genre) || Boolean(e.douteux);
+// The flag, in the fourth byte of a frame, of a request that wants an acknowledge.
+const ACCUSE_DEMANDE = 2;
+const sansReponse = ({ genre, parties: [demande, reponse] }) =>
+  !reponse && (genre === 'lecture' || Boolean(demande.octets[3] & ACCUSE_DEMANDE));
+
+// What differs from one bus to the other. compte: the exchanges that are of the line, all of them
+// by default. enAttente: those that a full memory may have cut before their end. finVue: nothing
+// is missing from a full capture that the command of the end brought back. A quiet serial line
+// does not tell it, the program may only be waiting. An idle serial line is high, no line of it
+// can be stuck; a doubt ends its decoding, so what follows is lost.
 const BUS = {
   i2c: {
     decoder: decoderI2c,
@@ -86,6 +99,18 @@ const BUS = {
     // Left by an error, a line has in its capture what other lines sent.
     finExigee: true,
   },
+  jacdac: {
+    decoder: decoderJacdac,
+    bloquee: () => null,
+    // Never seen: between two requests of the same line, the library may wait for longer than a
+    // capture (a sensor to wake, a module that does not answer), and the frames of the modules
+    // come at any time.
+    finVue: () => false,
+    partiel: (e) => e.coupe || e.douteux,
+    compte: parLaCarte,
+    enAttente: sansReponse,
+    finExigee: true,
+  },
 };
 
 // How much a capture tells: nothing (a defect or no exchange), a part of the line, or all of it.
@@ -94,13 +119,14 @@ const PARTIE = 1;
 const TOUT = 2;
 // { rang, detail }, detail: what tells apart two captures of the same rank, the greatest first.
 // Without anything: a defect, then no exchange at the start of the line, then none in it. A part:
-// the whole messages, then the bytes.
-function noter(defaut, echanges, manque, partiel) {
+// the whole messages, then the bytes. echanges: those of the line.
+function noter(defaut, echanges, manque, { partiel, enAttente = () => false }) {
   if (defaut) return { rang: RIEN, detail: [0] };
   if (!echanges.length) return { rang: RIEN, detail: [manque ? 1 : 2] };
   if (!manque && !echanges.some(partiel)) return { rang: TOUT, detail: [] };
   const octets = echanges.flatMap((e) => e.parties).reduce((n, p) => n + p.octets.length, 0);
-  return { rang: PARTIE, detail: [echanges.filter((e) => !partiel(e)).length, octets] };
+  const entiers = echanges.filter((e) => !partiel(e) && !(manque && enAttente(e)));
+  return { rang: PARTIE, detail: [entiers.length, octets] };
 }
 
 // Whether the second capture leaves the first one shown. The first one holds the preparation of
@@ -119,15 +145,18 @@ const sansTraces = (texte) => {
   return filtre.ajouter(texte) + filtre.finir();
 };
 
-// Whether a file of the project needs steami: the board is then begun before the program,
-// unless the project has a steami of its own.
-const importeSteami = (fichiers) =>
-  !fichiers.some((f) => f.nom === 'steami.py') &&
-  fichiers.some(
-    ({ nom, contenu }) =>
-      nom.endsWith('.py') &&
-      /^[ \t]*(?:from[ \t]+steami\b|import[ \t]+(?:[\w.]+[ \t]*,[ \t]*)*steami\b)/m.test(contenu),
+// Whether a file of the project needs a library: the board or the bus is then begun before the
+// program, unless the project has a file of that name. motif: the modules of the library.
+const importe = (fichiers, bibliotheque, motif = bibliotheque) => {
+  const ligne = new RegExp(
+    `^[ \\t]*(?:from[ \\t]+${motif}\\b|import[ \\t]+(?:[\\w.]+[ \\t]*,[ \\t]*)*${motif}\\b)`,
+    'm',
   );
+  return (
+    !fichiers.some((f) => f.nom === `${bibliotheque}.py`) &&
+    fichiers.some(({ nom, contenu }) => nom.endsWith('.py') && ligne.test(contenu))
+  );
+};
 
 export function creerObservation({ surChangement = () => {} } = {}) {
   let etat = null;
@@ -170,7 +199,8 @@ export function creerObservation({ surChangement = () => {} } = {}) {
     courante = {
       ligne: marque?.ligne ?? null,
       bus,
-      steami: importeSteami(projet.fichiers),
+      steami: importe(projet.fichiers, 'steami'),
+      jacdac: importe(projet.fichiers, 'jacdac', 'jacdac(?:_\\w+)?'),
       suite: marque?.suite,
       noms: marque?.noms.length ?? 0,
       // Whether the header of a capture of the line was received.
@@ -190,6 +220,7 @@ export function creerObservation({ surChangement = () => {} } = {}) {
       phase: pris ? 'finie' : 'attente',
       passage: null,
       passages: null,
+      modules: {},
       echanges: [],
       capture: null,
       incomplete: false,
@@ -205,14 +236,18 @@ export function creerObservation({ surChangement = () => {} } = {}) {
   // end: the capture then goes on over the idle bus until the memory is full.
   function surCapture({ ligne, passage, capture }, aLaFin) {
     if (ligne !== etat.ligne) return;
-    const { decoder, bloquee, finVue, partiel, finExigee } = BUS[courante.bus];
+    const regles = BUS[courante.bus];
+    const { decoder, bloquee, finVue, compte = () => true, finExigee } = regles;
     const defaut = controler(capture) ?? bloquee(capture);
     const pendant = { ligne, passage };
-    const echanges = defaut ? [] : decoder(capture).map((e) => ({ ...e, pendant }));
+    const echanges = defaut
+      ? []
+      : decoder(capture, { modules: etat.modules }).map((e) => ({ ...e, pendant }));
+    const siens = echanges.filter(compte);
     const manque = capture.pleine && !(aLaFin && finVue(capture));
     // Without any exchange, a capture that stops too early says nothing of the rest of the line.
-    const vide = !defaut && !echanges.length;
-    const note = { ...noter(defaut, echanges, manque, partiel), sansFin: Boolean(capture.sansFin) };
+    const vide = !defaut && !siens.length;
+    const note = { ...noter(defaut, siens, manque, regles), sansFin: Boolean(capture.sansFin) };
     if (passage === 2 && etat.capture && garderPremiere(courante.note, note, finExigee)) return;
     courante.note = note;
     changer({
@@ -263,6 +298,7 @@ export function creerObservation({ surChangement = () => {} } = {}) {
         surFin: ({ passages }) => actuelle() && changer({ passages }),
         surEtat: (e) => (installation = e),
         surValeur: (v) => actuelle() && surValeur(v),
+        surModules: (table) => actuelle() && changer({ modules: { ...etat.modules, ...table } }),
       });
       // A command, with the messages of the board and its lines taken out of what it prints.
       async function commande(texte, suite, installe = false) {
@@ -277,7 +313,8 @@ export function creerObservation({ surChangement = () => {} } = {}) {
             }
           },
           // Once the program runs, captures and values come. A lost value says nothing of
-          // the capture; else one is lost if none is there.
+          // the capture; else one is lost if none is there. So is it said for the modules, until
+          // their capture comes: the loss may have gone on over its header.
           (morceau) => {
             if (installe || morceau.startsWith('\x1e{"type":"valeur"')) return;
             releve.perdre();
@@ -298,8 +335,8 @@ export function creerObservation({ surChangement = () => {} } = {}) {
       }
 
       try {
-        const { steami, noms, bus } = mienne;
-        const script = scriptInstallation({ steami, noms, bus });
+        const { steami, noms, bus, jacdac } = mienne;
+        const script = scriptInstallation({ steami, noms, bus, jacdac });
         const fin = await commande(script, { interne: true, retrouverFin: true }, true);
         // Arrêter: the program must not leave.
         if (fin.arrete) {

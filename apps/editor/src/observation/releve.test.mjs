@@ -191,3 +191,30 @@ test('two runs of the same level in a row give no capture, unless the first is t
   const deux = [{ ...entete, n: 150 }, premier, suite, { type: 'capture_fin', k: 2 }];
   assert.equal(uneSeule(deux).capture.defaut, 'reglage');
 });
+
+test('the modules of the Jacdac line: their identifiers and the classes of their services', () => {
+  const tables = [];
+  const releve = creerReleve({
+    surCapture: () => {},
+    surFin: () => {},
+    surEtat: () => {},
+    surModules: (table) => tables.push(table),
+  });
+  const recevoir = (m) => releve.recevoir({ type: 'modules', m });
+  recevoir('e031165675cb77ef:17dc9a1c;5bed000000000001:1473a263,f7dc9a1c;5bed000000000002:');
+  assert.deepEqual(tables, [
+    {
+      e031165675cb77ef: [0x17dc9a1c],
+      '5bed000000000001': [0x1473a263, 0xf7dc9a1c],
+      '5bed000000000002': [],
+    },
+  ]);
+  for (const m of [
+    ...[undefined, null, 3, {}, '', ';', 'e031165675cb77ef', 'e031:17dc9a1c'],
+    ...['e031165675cb77ef:17dc9a1c;', 'e031165675cb77ef:17dc9a1c,', 'e031165675cb77ef:g'],
+    'e031165675cb77ef:17dc9a1c17',
+  ]) {
+    recevoir(m);
+  }
+  assert.equal(tables.length, 1, 'nothing of a message that is altered');
+});
