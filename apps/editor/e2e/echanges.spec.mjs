@@ -974,3 +974,209 @@ test('with the board as target, the Jacdac view says what observing shows', asyn
   await expect(fond(page)).toHaveCount(0);
   await expect(bouton(page, TEXTES_BUS.pasAPas)).toHaveCount(0);
 });
+
+// --- The SPI view -------------------------------------------------------------------------------
+
+const SPI = TEXTES_BUS.spi;
+const echangesSpi = (page) => page.getByRole('listbox', { name: SPI.liste, exact: true });
+const lignesSpi = (page) => echangesSpi(page).getByRole('option');
+const octetsSpi = (page) => page.getByRole('listbox', { name: SPI.signal.octets });
+const fil = (page) => page.getByRole('checkbox', { name: SPI.fil });
+
+async function ouvrirSpi(page, options) {
+  await ouvrir(page, options);
+  await bouton(page, TEXTES_BUS.vueSpi).click();
+}
+async function essayerSpi(page) {
+  await essayer(page);
+  await expect(bouton(page, TEXTES_BUS.vueSpi)).toHaveAttribute('aria-pressed', 'true');
+}
+
+const MOT = `from machine import SPI, Pin
+spi = SPI(2)
+cs = Pin("P16", Pin.OUT, value=1)
+cs.off()
+spi.write(b'STeaMi')
+cs.on()
+print('fin')
+`;
+
+for (const largeur of [1366, 390]) {
+  test(`at ${largeur} px, with the keyboard: the wire, an SPI exchange, its bytes and bits`, async ({
+    page,
+  }) => {
+    await ouvrirSpi(page, { programme: MOT, largeur });
+    await expect(page.getByText(SPI.vide)).toBeVisible();
+    await expect(page.getByText(SPI.filAide)).toBeVisible();
+    await expect(fil(page)).not.toBeChecked();
+    await expect(bouton(page, TEXTES_BUS.pasAPas)).toHaveCount(0);
+    for (const nom of ['vueEchanges', 'vueSerie', 'vueJacdac', 'vueSpi', 'vueLibre']) {
+      await expect(bouton(page, TEXTES_BUS[nom])).toBeInViewport({ ratio: 1 });
+    }
+    await sansDebordement(page);
+    await fil(page).focus();
+    await page.keyboard.press('Space');
+    await expect(fil(page)).toBeChecked();
+    await essayerSpi(page);
+    await expect(lignesSpi(page)).toHaveCount(1, { timeout: 30_000 });
+    await expect(lignesSpi(page)).toContainText('6 octets dans chaque sens');
+    await expect(page.getByText(SPI.simule)).toBeVisible();
+    // The wire is kept, and shown again after another view.
+    await bouton(page, TEXTES_BUS.vueEchanges).click();
+    await expect(fil(page)).toHaveCount(0);
+    await bouton(page, TEXTES_BUS.vueSpi).click();
+    await expect(fil(page)).toBeChecked();
+
+    await echangesSpi(page).focus();
+    await page.keyboard.press('Home');
+    await expect(phrase(page)).toContainText('les mêmes');
+    // One column for each byte: what is sent above what is received, the rows named.
+    await expect(page.locator('.signal-entetes span')).toHaveText([
+      SPI.signal.envoye,
+      SPI.signal.recu,
+    ]);
+    const colonnes = octetsSpi(page).getByRole('option');
+    await expect(colonnes).toHaveCount(6);
+    await expect(colonnes.first()).toHaveAccessibleName(SPI.signal.dit('0x53 S', '0x53 S'));
+    const [haut, bas] = await Promise.all(
+      ['.signal-case-texte', '.signal-recu'].map((c) => colonnes.first().locator(c).boundingBox()),
+    );
+    expect(bas.y).toBeGreaterThanOrEqual(haut.y + haut.height - 1);
+    await expect(page.locator('.signal-noms span')).toHaveText([
+      SPI.signal.cs,
+      SPI.signal.sck,
+      SPI.signal.mosi,
+      SPI.signal.miso,
+    ]);
+    await expect(page.getByRole('img', { name: SPI.signal.traceSchema })).toBeVisible();
+
+    await octetsSpi(page).focus();
+    await page.keyboard.press('Home');
+    await expect(colonnes.first()).toHaveAttribute('aria-selected', 'true');
+    await expect(bits(page)).toHaveCount(16);
+    await expect(bits(page).first()).toHaveAccessibleName('bit 7 envoyé : 0');
+    await expect(bits(page).nth(8)).toHaveAccessibleName('bit 7 reçu : 0');
+    await expect(page.locator('.signal-valeur')).toHaveCount(16);
+    await bits(page).nth(1).focus();
+    await page.keyboard.press('Enter');
+    // One pulse of the clock moves a bit each way.
+    await expect(bits(page).nth(1)).toHaveAttribute('aria-pressed', 'true');
+    await expect(bits(page).nth(9)).toHaveAttribute('aria-pressed', 'true');
+    await expect(vue(page)).toContainText(SPI.signal.sansReglage);
+    for (const unite of ['µs', 'ms', 'Hz']) await expect(vue(page)).not.toContainText(unite);
+    await sansDebordement(page);
+  });
+}
+
+test('at 390 px, a choice shows its sentence on a low panel', async ({ page }) => {
+  await ouvrirSpi(page, { programme: MOT, largeur: 390 });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await essayerSpi(page);
+  await lignesSpi(page).first().click({ timeout: 30_000 });
+  // The panel is low: the start of the sentence, at least.
+  await verifierEnVue(page.locator('.echanges-titre'));
+  // Room for two lines of the list, whatever is above it.
+  const rangee = (await lignesSpi(page).first().boundingBox()).height;
+  expect((await echangesSpi(page).boundingBox()).height).toBeGreaterThanOrEqual(2 * rangee - 1);
+  await sansDebordement(page);
+});
+
+test('the SPI view says what it shows, and nothing of the screen or of SPI(1)', async ({
+  page,
+}) => {
+  await ouvrirSpi(page, {
+    programme: `from machine import SPI
+SPI(1).write(b'ecran')
+print('fin')
+`,
+  });
+  await essayerSpi(page);
+  await expect(page.getByText(SPI.videFini)).toBeVisible({ timeout: 30_000 });
+  await expect(lignesSpi(page)).toHaveCount(0);
+});
+
+test('a long SPI transfer goes on in the next exchange, its first bytes drawn', async ({
+  page,
+}) => {
+  await ouvrirSpi(page, {
+    programme: `from machine import SPI
+SPI(2).write(bytes(300))
+print('fin')
+`,
+  });
+  await essayerSpi(page);
+  await expect(lignesSpi(page)).toHaveCount(2, { timeout: 30_000 });
+  await lignesSpi(page).first().click();
+  await expect(lignesSpi(page).first()).toContainText(SPI.suiteCourte(256));
+  await expect(phrase(page)).toContainText(SPI.suite);
+  await expect(vue(page)).toContainText(S.tronque(64, 256));
+  await expect(octetsSpi(page).getByRole('option')).toHaveCount(64);
+});
+
+test('a selection never released is shown, and said so', async ({ page }) => {
+  await ouvrirSpi(page, {
+    programme: `from machine import SPI, Pin
+from time import sleep_ms
+spi = SPI(2)
+Pin("P16", Pin.OUT, value=0)
+while True:
+    spi.write(b'a')
+    sleep_ms(100)
+`,
+  });
+  await essayerSpi(page);
+  await expect(lignesSpi(page)).toHaveCount(1, { timeout: 30_000 });
+  await lignesSpi(page).first().click();
+  await expect(phrase(page)).toContainText(SPI.tenue);
+  // It grows while it is looked at, and stays chosen.
+  const lue = await phrase(page).textContent();
+  await expect(phrase(page)).not.toHaveText(lue);
+  await expect(phrase(page)).toContainText(SPI.tenue);
+  await expect(lignesSpi(page).first()).toHaveAttribute('aria-selected', 'true');
+});
+
+test('an SPI loop without a pause: the view answers', async ({ page }) => {
+  await ouvrirSpi(page, {
+    programme: `from machine import SPI
+spi = SPI(2)
+n = 0
+while True:
+    n += 1
+    spi.write(str(n))
+`,
+  });
+  await essayerSpi(page);
+  await expect(lignesSpi(page)).toHaveCount(500, { timeout: 30_000 });
+  await lignesSpi(page).first().click();
+  await bouton(page, TEXTES_BUS.vueEchanges).click();
+  await bouton(page, TEXTES_BUS.vueSpi).click();
+  await expect(fil(page)).toBeVisible();
+  await bouton(page, TEXTES.arreter).click();
+  await expect(page.getByText(TEXTES.simulateurFins.arret)).toBeVisible();
+});
+
+test('an observed line: its SPI exchanges stand out', async ({ page }) => {
+  await ouvrirSpi(page, {
+    programme: `from machine import SPI
+spi = SPI(2)
+spi.write(b'a')
+spi.write(b'b')
+`,
+  });
+  await page.locator('.cm-line').nth(2).click();
+  await bouton(page, TEXTES_BUS.observer(3)).click();
+  await onglet(page, TEXTES.ongletAnalyseur).click();
+  await expect(lignesSpi(page)).toHaveCount(2, { timeout: 30_000 });
+  await expect(lignesSpi(page).first()).toHaveAttribute('data-observee', 'true');
+  await expect(lignesSpi(page).nth(1)).not.toHaveAttribute('data-observee');
+});
+
+test('with the board as target, there is no SPI view', async ({ page }) => {
+  await installerFausseCarte(page);
+  await ouvrirSpi(page);
+  await bouton(page, TEXTES.cibles.carte.nom).click();
+  await expect(bouton(page, TEXTES_BUS.vueSpi)).toHaveCount(0);
+  await expect(bouton(page, TEXTES_BUS.vueEchanges)).toHaveAttribute('aria-pressed', 'true');
+  await bouton(page, TEXTES.cibles.simulateur.nom).click();
+  await expect(bouton(page, TEXTES_BUS.vueSpi)).toHaveAttribute('aria-pressed', 'true');
+});

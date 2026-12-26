@@ -987,3 +987,44 @@ test('SPI: a cut transfer of binary data is told with all its bytes', () => {
   );
   assert.equal(coupeDite([0xff, 0xff], [0, 0]), dites('tous à 0xFF', 'tous à 0x00', 2));
 });
+
+const simule = (envoyes, recus, plus) => spi(envoyes, recus, { origine: 'simule', ...plus });
+
+test('SPI: a long simulated exchange goes on in the next one', () => {
+  const d = decrire(simule(STEAMI, STEAMI, { coupe: true, suite: true }));
+  assert.deepEqual([d.etat, d.resume], ['normal', '6 octets, suite au suivant']);
+  assert.equal(
+    d.phrase,
+    `${decrire(spi(STEAMI, STEAMI)).phrase} L’échange est long : la suite est dans le suivant.`,
+  );
+  const hors = decrire(simule([1], [0], { coupe: true, suite: true, selection: false }));
+  assert.match(hors.phrase, /aucun module n’est sélectionné\. L’échange est long/);
+});
+
+test('SPI: a simulated selection that is not released yet is no error', () => {
+  const d = decrire(simule(STEAMI, STEAMI, { coupe: true }));
+  assert.deepEqual([d.etat, d.resume], ['normal', '6 octets, P16 encore à 0']);
+  assert.equal(
+    d.phrase,
+    `${decrire(spi(STEAMI, STEAMI)).phrase} L’échange n’est pas terminé : le programme n’a pas encore remis P16 à 1 (par exemple avec cs.on()).`,
+  );
+});
+
+test('SPI: a simulated exchange without selection', () => {
+  const d = decrire(simule([0x12], [0], { selection: false }));
+  assert.match(d.phrase, /\. P16 n’est pas à 0 : aucun module n’est sélectionné\.$/);
+  assert.doesNotMatch(d.phrase, /non vu/);
+});
+
+test('SPI: a whole exchange, one that goes on and a held one are three lines', () => {
+  const lignes = regrouper([
+    simule([1], [0], { coupe: true, suite: true }),
+    simule([1], [0], { coupe: true, suite: true }),
+    simule([1], [0], { coupe: true }),
+    simule([1], [0], {}),
+  ]);
+  assert.deepEqual(
+    lignes.map(({ fois }) => fois),
+    [2, 1, 1],
+  );
+});

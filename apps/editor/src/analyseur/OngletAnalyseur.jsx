@@ -8,6 +8,7 @@ import { PasAPas, useSuiviDuPas } from './PasAPas.jsx';
 import { Valeurs } from './Valeurs.jsx';
 import { VueJacdac } from './VueJacdac.jsx';
 import { VueSerie } from './VueSerie.jsx';
+import { VueSpi } from './VueSpi.jsx';
 import { direObservation } from './direObservation.mjs';
 import { separerFond } from './fond.mjs';
 
@@ -17,8 +18,11 @@ const VUES = [
   ['echanges', T.vueEchanges],
   ['serie', T.vueSerie],
   ['jacdac', T.vueJacdac],
+  ['spi', T.vueSpi],
   ['libre', T.vueLibre],
 ];
+// The bus of the connector is not observed on the board: its view is that of the simulator only.
+const SIMULEE_SEULE = 'spi';
 
 // The observation of the board in each view: its bus, its words, and those of its list
 // (Echanges.jsx has those of the exchanges).
@@ -39,22 +43,25 @@ function listerObservation(echanges, capture, probleme) {
 }
 
 // The views of the simulator that are not that of the I2C exchanges.
-const SIMULEES = { serie: VueSerie, jacdac: VueJacdac };
+const SIMULEES = { serie: VueSerie, jacdac: VueJacdac, spi: VueSpi };
 
-// The Analyseur logique tab, four views: the I2C exchanges of the program, its serial messages, its
-// Jacdac exchanges (VueSerie.jsx and VueJacdac.jsx show those of the simulator, given in messages
-// and jacdac) and the free settings (libre: the analyser of the pins). vue ('echanges', 'serie',
-// 'jacdac' or 'libre') is kept by the caller, which outlives the tab.
+// The Analyseur logique tab, five views: the I2C exchanges of the program, its serial messages, its
+// Jacdac exchanges, its SPI ones (VueSerie.jsx, VueJacdac.jsx and VueSpi.jsx show those of the
+// simulator, given in messages, jacdac and spi; fil and onFil: the wire of the SPI view) and the
+// free settings (libre: the analyser of the pins). vue ('echanges', 'serie', 'jacdac', 'spi' or
+// 'libre') is kept by the caller, which outlives the tab. With the board as target there is no SPI
+// view: that of the I2C exchanges shows in its place.
 // echanges: { liste, oublies, valeur, observe?, sansFin? } of the simulator;
 // marche: its program, 'avant', 'encours' or 'fini'; observation: that of the board
 // (observation.mjs), or null, shown in the view of its bus only; barre: the properties of
 // BarreObservation, whose onObserver(ligne, bus) gets the bus of the view; pas: those of PasAPas,
 // for the simulator. A step by step, or its end, takes the place of all below the bar.
 export function OngletAnalyseur(proprietes) {
-  const { cible, vue, onVue, echanges, marche, observation, barre, libre, pas } = proprietes;
-  const { messages, jacdac } = proprietes;
+  const { cible, onVue, echanges, marche, observation, barre, libre, pas } = proprietes;
+  const { messages, jacdac, spi, fil, onFil } = proprietes;
   const outils = useContext(OutilsOnglet);
   const simule = cible === 'simulateur';
+  const vue = !simule && proprietes.vue === SIMULEE_SEULE ? 'echanges' : proprietes.vue;
   const surCarte = !simule && SUR_CARTE[vue];
   // An observation of the other bus shows nothing of itself here.
   const vu = surCarte && observation?.bus === surCarte.bus ? observation : null;
@@ -84,7 +91,7 @@ export function OngletAnalyseur(proprietes) {
   const observee = simule && !echanges.observe?.refusee && echanges.observe;
   const choix = (
     <div className="choix-vue" role="group" aria-label={T.vues}>
-      {VUES.map(([nom, texte]) => (
+      {VUES.filter(([nom]) => simule || nom !== SIMULEE_SEULE).map(([nom, texte]) => (
         <button
           key={nom}
           ref={nom === 'echanges' ? boutonEchanges : nom === vue ? boutonDeLaVue : undefined}
@@ -110,6 +117,9 @@ export function OngletAnalyseur(proprietes) {
           echanges={echanges}
           messages={messages}
           jacdac={jacdac}
+          spi={spi}
+          fil={fil}
+          onFil={onFil}
           marche={marche}
           pas={pas.pas}
           retour={() => {

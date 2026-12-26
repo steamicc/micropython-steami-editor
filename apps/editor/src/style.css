@@ -2934,6 +2934,35 @@ h2.section-titre {
   box-shadow: 0 0 0 2px var(--accent-texte);
 }
 
+/* Two rows of bytes, one column for each: what is sent above what is received (BusSpi.jsx). */
+.signal-colonnes {
+  display: flex;
+  align-items: flex-start;
+  gap: 2px;
+}
+
+.signal-colonnes > .signal-cases {
+  flex: 1;
+  min-width: 0;
+}
+
+.signal-colonnes .signal-case {
+  grid-template-columns: auto;
+  line-height: 20px;
+}
+
+/* In front of its row, each name: the padding and the border of a box above the first one. */
+.signal-entetes {
+  display: flex;
+  flex-direction: column;
+  padding: 5px 4px 3px 0;
+  /* The columns that scroll go under it. */
+  border-right: 1px solid var(--bordure-champ);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 20px;
+}
+
 /* A row for each frame, its name in front of it. */
 .signal-trames {
   display: grid;
@@ -3067,6 +3096,44 @@ li.signal-trame {
   padding-top: 26px;
 }
 
+/* Four lines, as high as those of BusSpi.jsx: their names take two rows of text. */
+.signal-noms[data-voies='4'] {
+  width: 96px;
+  padding-top: 13px;
+  line-height: 13px;
+}
+
+.signal-noms[data-voies='4'] span {
+  display: flex;
+  align-items: center;
+  height: 32px;
+}
+
+/* The wire of the SPI view (VueSpi.jsx). */
+.spi-fil {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 8px;
+  padding: 2px 12px;
+  border-bottom: 1px solid var(--bordure);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.spi-fil label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--rangee);
+  cursor: pointer;
+}
+
+.spi-fil span {
+  color: var(--gris);
+}
+
 .signal-defile {
   flex: 1;
   min-width: 0;
@@ -3108,6 +3175,20 @@ li.signal-trame {
     overflow-y: auto;
     /* The lists change all the time: the browser would move it to follow one of their lines. */
     overflow-anchor: none;
+  }
+
+  /* The same without a background: the SPI view, whose wire takes a row. */
+  .echanges-corps[data-defile] {
+    overflow-y: auto;
+    overflow-anchor: none;
+  }
+
+  .echanges-corps[data-defile] > .echanges-liste {
+    min-height: calc(2 * var(--rangee));
+  }
+
+  .echanges-corps[data-defile] > .echanges-detail {
+    min-height: 7rem;
   }
 
   .echanges-colonne {

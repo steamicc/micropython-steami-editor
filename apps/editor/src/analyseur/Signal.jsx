@@ -1,6 +1,6 @@
 // An exchange or a serial message bit by bit: its boxes, the chosen byte in bits, and its lines,
 // measured on the board or drawn (bus/bits.mjs). The box or bit chosen stands out everywhere.
-// What differs from one bus to the other: BusI2c.jsx, BusSerie.jsx and BusJacdac.jsx.
+// What differs from one bus to the other: BusI2c.jsx, BusSerie.jsx, BusJacdac.jsx and BusSpi.jsx.
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { borner, cases, decouper, fenetre, schema } from '../bus/bits.mjs';
 import { TEXTES_BUS as T } from '../textes/bus.fr.mjs';
@@ -8,11 +8,12 @@ import { COULEURS_VOIES } from './Analyseur.jsx';
 import { I2C } from './BusI2c.jsx';
 import { BUS_JACDAC } from './BusJacdac.jsx';
 import { SERIE } from './BusSerie.jsx';
+import { BUS_SPI } from './BusSpi.jsx';
 import { formaterMesure } from './unites.mjs';
 
 const S = T.signal;
 
-const BUS = { SERIE, JACDAC: BUS_JACDAC };
+const BUS = { SERIE, JACDAC: BUS_JACDAC, SPIEXT: BUS_SPI };
 
 // The data bytes drawn of an exchange: a transfer may carry thousands of them.
 const OCTETS_DESSINES = 64;
@@ -53,9 +54,9 @@ function morceler(noms, zones, total) {
   }));
 }
 
-// The lines of bus (BusI2c.jsx, BusSerie.jsx, BusJacdac.jsx). reperes: those of bits.mjs; place:
-// the two points of what stands out, or null; valeurs: [[key of reperes, bit]], written on the
-// lines; zones: the boxes that have a place on them, { cle, choix, texte, de, a }; trames: the
+// The lines of bus (BusI2c.jsx, BusSerie.jsx, BusJacdac.jsx, BusSpi.jsx). reperes: those of bits.mjs; place:
+// the two points of what stands out, or null; valeurs: [[key of reperes, bit, y?]], written on
+// the lines, at bus.yValeurs without y; zones: the boxes that have a place on them, { cle, choix, texte, de, a }; trames: the
 // names of the frames, for a bus that has several ones on its single line, each in its colour, or
 // null.
 function Traces({ bus, suites, reperes, place, valeurs, zones, trames, nom, onChoisir }) {
@@ -77,6 +78,7 @@ function Traces({ bus, suites, reperes, place, valeurs, zones, trames, nom, onCh
     });
   }, [bus, suites, x, cles]);
 
+  const hauteur = bus.hauteur ?? HAUTEUR;
   const defile = useRef(null);
   // The byte chosen comes into view: along the lines, and with them in the detail, whose panel
   // is often short. Not scrollIntoView, which would also move what is around the panel.
@@ -112,7 +114,7 @@ function Traces({ bus, suites, reperes, place, valeurs, zones, trames, nom, onCh
         ))}
       </div>
       <div ref={defile} className="signal-defile" tabIndex={0} role="group" aria-label={nom}>
-        <svg role="img" aria-label={nom} width={x(total) + 1} height={HAUTEUR}>
+        <svg role="img" aria-label={nom} width={x(total) + 1} height={hauteur}>
           {place &&
             bus.voies.map(({ nom, haut, bas }) => (
               <rect
@@ -157,19 +159,19 @@ function Traces({ bus, suites, reperes, place, valeurs, zones, trames, nom, onCh
                 x={x(de)}
                 y="0"
                 width={x(a) - x(de)}
-                height={HAUTEUR}
+                height={hauteur}
                 onClick={() => onChoisir(choix)}
               />
             </g>
           ))}
-          {valeurs.map(([cle, valeur]) => {
+          {valeurs.map(([cle, valeur, y = bus.yValeurs]) => {
             const [de, a] = reperes[cle];
             return (
               <text
-                key={cle}
+                key={`${cle}:${y}`}
                 className="signal-valeur"
                 x={x((de + a) / 2)}
-                y={bus.yValeurs}
+                y={y}
                 textAnchor="middle"
               >
                 {valeur}
@@ -231,7 +233,8 @@ export function Signal({ echange, capture }) {
     if (!places) return [];
     const [de, a] = places;
     const choisie = { partie: c.partie, rang: c.rang, bit: null };
-    return [{ cle: `${c.partie}:${c.rang}`, choix: choisie, texte: c.texte, de, a }];
+    const texte = bus.zonesSansTexte ? null : c.texte;
+    return [{ cle: `${c.partie}:${c.rang}`, choix: choisie, texte, de, a }];
   });
   let place = null;
   if (boite) {
@@ -284,44 +287,58 @@ export function Signal({ echange, capture }) {
     </li>
   );
 
+  const liste = boites.length > 0 && (
+    <ul
+      ref={rangee}
+      className={noms ? 'signal-trames' : 'signal-cases'}
+      role="listbox"
+      aria-label={bus.octets}
+      aria-orientation="horizontal"
+      aria-activedescendant={boite ? idCase(boite) : undefined}
+      tabIndex={0}
+      onKeyDown={surTouche}
+    >
+      {noms
+        ? noms.map((nom, partie) => (
+            <li key={nom} role="presentation" className="signal-trame">
+              <span aria-hidden="true" style={{ color: COULEURS_VOIES[partie] }}>
+                {nom}
+              </span>
+              {/* No stop of the keyboard, that a browser makes of what scrolls. */}
+              <ul
+                role="group"
+                aria-label={nom}
+                className="signal-cases"
+                tabIndex={-1}
+                onFocus={() => rangee.current.focus({ preventScroll: true })}
+              >
+                {boites.filter((c) => c.partie === partie).map(option)}
+              </ul>
+            </li>
+          ))
+        : boites.map(option)}
+    </ul>
+  );
+
   return (
     <div className="signal">
-      {boites.length > 0 && (
-        <ul
-          ref={rangee}
-          className={noms ? 'signal-trames' : 'signal-cases'}
-          role="listbox"
-          aria-label={bus.octets}
-          aria-orientation="horizontal"
-          aria-activedescendant={boite ? idCase(boite) : undefined}
-          tabIndex={0}
-          onKeyDown={surTouche}
-        >
-          {noms
-            ? noms.map((nom, partie) => (
-                <li key={nom} role="presentation" className="signal-trame">
-                  <span aria-hidden="true" style={{ color: COULEURS_VOIES[partie] }}>
-                    {nom}
-                  </span>
-                  {/* No stop of the keyboard, that a browser makes of what scrolls. */}
-                  <ul
-                    role="group"
-                    aria-label={nom}
-                    className="signal-cases"
-                    tabIndex={-1}
-                    onFocus={() => rangee.current.focus({ preventScroll: true })}
-                  >
-                    {boites.filter((c) => c.partie === partie).map(option)}
-                  </ul>
-                </li>
-              ))
-            : boites.map(option)}
-        </ul>
+      {liste && bus.entetes ? (
+        // The names of the rows stay while the columns scroll.
+        <div className="signal-colonnes">
+          <div className="signal-entetes" aria-hidden="true">
+            {bus.entetes.map((entete) => (
+              <span key={entete}>{entete}</span>
+            ))}
+          </div>
+          {liste}
+        </div>
+      ) : (
+        liste
       )}
       {total !== null && (
         <p className="signal-aide">
           {S.tronque(
-            court.parties.reduce((n, p) => n + p.octets.length, 0),
+            court.parties.reduce((n, p) => n + (p.octets ?? p.envoyes).length, 0),
             total,
           )}
         </p>

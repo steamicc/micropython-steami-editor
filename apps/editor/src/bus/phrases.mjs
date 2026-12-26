@@ -230,9 +230,11 @@ const contenuCoupe = (octets) => {
   return contenuSpi(texte ? entiers : octets);
 };
 
-function phraseSpi({ coupe, parties: [{ envoyes, recus }] }) {
+// longue, tenue: of the simulator, whose journal (simulateur/journalSpi.mjs) cuts a long exchange
+// (suite), and shows the one of a selection that is not released, both as cut.
+function phraseSpi({ parties: [{ envoyes, recus }] }, cut) {
   const n = envoyes.length;
-  if (coupe) {
+  if (cut) {
     return n ? T.spi.coupe(n, contenuCoupe(envoyes), contenuCoupe(recus)) : T.spi.coupeSansOctet;
   }
   if (!n) return null;
@@ -250,23 +252,35 @@ function phraseSpi({ coupe, parties: [{ envoyes, recus }] }) {
 }
 
 function decrireSpi(echange) {
-  const { coupe, douteux, raison, selection, parties } = echange;
+  const { coupe, douteux, raison, selection, parties, origine, suite } = echange;
   const acteurs = T.entre(T.carte, [T.spi.module]);
   // The sentence of a doubtful one says why it is, nothing of its bytes.
   if (douteux) {
     return { acteurs, resume: T.douteux, phrase: T.spi.raisons[raison] ?? null, etat: 'douteux' };
   }
   const n = parties[0].envoyes.length;
+  const simule = origine === 'simule';
+  // In the simulator, nothing is lost: what is cut goes on, or is not over.
+  const longue = simule && suite;
+  const tenue = simule && coupe && !suite;
+  const perdue = coupe && !simule;
   let resume = n ? T.spi.resume(n) : T.aucunOctet;
-  if (coupe) resume = T.sansFin;
+  if (longue) resume = T.spi.suiteCourte(n);
+  else if (tenue) resume = T.spi.tenueCourte(n);
+  else if (perdue) resume = T.sansFin;
   return {
     acteurs,
     resume,
-    etat: coupe ? 'coupe' : 'normal',
+    etat: perdue ? 'coupe' : 'normal',
     // Only when read, as for a serial message.
     get phrase() {
-      const phrase = phraseSpi(echange);
-      return phrase && selection === false ? `${phrase} ${T.spi.sansSelection}` : phrase;
+      let phrase = phraseSpi(echange, perdue);
+      if (phrase && selection === false) {
+        phrase += ` ${simule ? T.spi.nonSelectionne : T.spi.sansSelection}`;
+      }
+      if (longue) phrase += ` ${T.spi.suite}`;
+      else if (tenue) phrase += ` ${T.spi.tenue}`;
+      return phrase;
     },
   };
 }
@@ -571,6 +585,7 @@ const ecrireSignature = (echange) =>
     echange.classe,
     echange.paquet,
     echange.selection,
+    echange.suite,
     echange.raison,
     echange.parties.map(({ adresse, sens, octets, accuses, envoyes, recus }) => [
       adresse,

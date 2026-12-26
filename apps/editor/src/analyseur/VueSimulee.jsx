@@ -1,5 +1,5 @@
-// What the Série and Jacdac views of the simulator share (VueSerie.jsx, VueJacdac.jsx): a list of
-// what the program sent, with the observation of a line as in the I²C view, without the step by
+// What the Série, Jacdac and SPI views of the simulator share (VueSerie.jsx, VueJacdac.jsx,
+// VueSpi.jsx): a list of what the program sent, with the observation of a line as in the I²C view, without the step by
 // step.
 import { useLayoutEffect, useRef } from 'react';
 import { TEXTES_BUS as T } from '../textes/bus.fr.mjs';
@@ -27,9 +27,9 @@ function RetourAuPas({ onClick, repli }) {
 
 // venus: { liste, oublies, fond? }, what the program sent; mots: their words, those of
 // TEXTES_BUS.serie; the rest: see OngletAnalyseur. retour(): to the I²C view, where the step by step
-// is; repli(): the focus to the button of this view.
+// is; repli(): the focus to the button of this view. commande: what the view can set, or nothing.
 export function VueSimulee(proprietes) {
-  const { barre, echanges, venus, mots, marche, pas, retour, repli } = proprietes;
+  const { barre, echanges, venus, mots, marche, pas, retour, repli, commande } = proprietes;
   const { observe, sansFin, valeur } = echanges;
   const dit = direSimulation({ ...venus, observe, sansFin }, marche, mots);
   // Not hidden: a program that stands still says so here too.
@@ -43,6 +43,7 @@ export function VueSimulee(proprietes) {
         </p>
         {enPas && <RetourAuPas onClick={retour} repli={repli} />}
       </div>
+      {commande}
       {observe && !observe.refusee && (
         <Valeurs
           ligne={observe.ligne}
@@ -62,6 +63,8 @@ export function VueSimulee(proprietes) {
         reperes={Boolean(observe)}
         mots={mots}
         fond={venus.fond}
+        // What the view can set takes of the height of the list.
+        defile={Boolean(commande)}
       />
     </div>
   );

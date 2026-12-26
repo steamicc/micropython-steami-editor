@@ -286,10 +286,12 @@ const SANS_FOND = Object.freeze({ liste: Object.freeze([]), oublies: 0 });
 // exchanges stand out; sources: each one says the line that made it; debut: the list is shown from
 // its start, not followed; surChoix(): one has just been chosen, and is in view; mots: what names
 // the list and its lines, for the other buses; fond: { liste, oublies } of the background frames of
-// Jacdac, under the list in a part that opens, or null.
+// Jacdac, under the list in a part that opens, or null; defile: on a narrow and low panel, the list
+// keeps some lines and all of it scrolls, as with a background.
 export function Echanges(proprietes) {
   const { liste, oublies, etat, messages = [], vide, capture, sansFin, reperes } = proprietes;
   const { debut = false, sources = false, surChoix, mots = MOTS, fond = null } = proprietes;
+  const { defile = false } = proprietes;
   const echanges = useLignes({ liste, oublies }, capture);
   const deFond = useLignes(fond ?? SANS_FOND, capture);
   const [ouvert, setOuvert] = useState(false);
@@ -317,7 +319,7 @@ export function Echanges(proprietes) {
     const detail = corps.current.querySelector('.echanges-detail');
     // Another choice is read from its sentence, wherever the one before was looked at.
     detail.scrollTop = 0;
-    if (!corps.current.querySelector('.echanges-colonne')) return;
+    if (!corps.current.matches('[data-defile], :has(> .echanges-colonne)')) return;
     const { top, bottom } = corps.current.getBoundingClientRect();
     const haut = detail.getBoundingClientRect().top;
     const dit = detail.querySelector('.echanges-dit').getBoundingClientRect().bottom;
@@ -379,7 +381,7 @@ export function Echanges(proprietes) {
       {liste.length === 0 && !fond ? (
         texteVide
       ) : (
-        <div ref={corps} className="echanges-corps">
+        <div ref={corps} className="echanges-corps" data-defile={defile || undefined}>
           {colonne || principale}
           {(liste.length > 0 || (ouvert && fond.liste.length > 0)) && (
             <div className="echanges-detail">

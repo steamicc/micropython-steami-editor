@@ -76,7 +76,18 @@ function AnalyseurDe({ simulateur, ...proprietes }) {
   const jacdac = useSyncExternalStore(simulateur.abonnerEchangesJacdac, () =>
     vue === 'jacdac' ? simulateur.echangesJacdac : null,
   );
-  return <OngletAnalyseur {...proprietes} {...{ echanges, messages, jacdac }} />;
+  const spi = useSyncExternalStore(simulateur.abonnerEchangesSpi, () =>
+    vue === 'spi' ? simulateur.echangesSpi : null,
+  );
+  return (
+    <OngletAnalyseur
+      {...proprietes}
+      {...{ echanges, messages, jacdac, spi }}
+      // The simulator tells a change of its settings to the application, which renders this.
+      fil={simulateur.reglage('filP14P15')}
+      onFil={(valeur) => simulateur.regler('filP14P15', valeur)}
+    />
+  );
 }
 
 export function App() {
