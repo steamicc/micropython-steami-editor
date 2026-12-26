@@ -310,13 +310,14 @@ const OBSERVATEUR_SERIE = [
 ].reduce(remplacer, OBSERVATEUR);
 
 // The modules on the Jacdac line, from the library that the program uses:
-// "<identifier>:<class>,<class>;...", in hexa. Four by message, for its length and its memory.
+// "<identifier>:<class>,<class>;...", in hexa, with all their digits, so
+// that a lost one shows. Four by message, for its length and its memory.
 const ENVOI_MODULES = String.raw`def dire_modules():
     try:
         bus = getattr(sys.modules.get('jacdac'), '_bus', None)
         if bus is None:
             return
-        m = ['%s:%s' % (d.id.hex(), ','.join(['%x' % c for c in d.services])) for d in bus.devices()]
+        m = ['%s:%s' % (d.id.hex(), ','.join(['%08x' % c for c in d.services])) for d in bus.devices()]
         for i in range(0, len(m), 4):
             print('\x1e{"type":"modules","m":"%s"}' % ';'.join(m[i:i + 4]))
     except Exception:

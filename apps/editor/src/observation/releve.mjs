@@ -38,7 +38,7 @@ function ajouterMorceau(capture, d) {
 }
 
 // A module of the Jacdac line: its identifier, then the classes of its services, in hexa.
-const MODULE = /^([0-9a-f]{16}):((?:[0-9a-f]{1,8}(?:,[0-9a-f]{1,8})*)?)$/;
+const MODULE = /^([0-9a-f]{16}):((?:[0-9a-f]{8}(?:,[0-9a-f]{8})*)?)$/;
 
 // { [identifier]: classes }, or null when the text cannot be one of the board.
 function lireModules(texte) {

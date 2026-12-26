@@ -976,6 +976,7 @@ const COMMANDE = deModule(CMD, 1, 0x80);
 const ANNONCE = deModule(0, 0, 0, [3, 3, 0, 0, 0x1c, 0x9a, 0xdc, 0x17]);
 const EVENEMENT = deModule(0, 1, 0x8101);
 const FAUSSE = REPONSE.map((octet, i) => (i === 0 ? octet ^ 1 : octet));
+const ANNONCE_FAUSSE = deModule(0, 0, 0, Array(28).fill(3)).map((o, i) => (i === 5 ? o ^ 1 : o));
 const MODULES = message({ type: 'modules', m: `${LUMIERE}:17dc9a1c` });
 
 function ligne(trames, repos = 800) {
@@ -1032,6 +1033,13 @@ test('the Jacdac bus is begun first only for a project that imports the library'
     ['from jacdac_rgbring import RgbRing\n', null, true],
     ['if 1:\n    import jacdac_slider\n', null, true],
     ['import capteurs\n', { nom: 'capteurs.py', contenu: 'import jacdac\n' }, true],
+    ['import time as t, jacdac as j\n', null, true],
+    ['import time; import jacdac\n', null, true],
+    ['try: from jacdac import Slider\nexcept ImportError: pass\n', null, true],
+    ['import time, \\\n    jacdac\n', null, true],
+    ['"""\nimport jacdac\n"""\n', null, false],
+    ['import time as jacdac\n', null, false],
+    ['from capteurs import jacdac\n', { nom: 'capteurs.py', contenu: '' }, false],
     ['import jacdac\n', { nom: 'jacdac.py', contenu: '' }, false],
     ['import jacdac_slider\n', { nom: 'jacdac.py', contenu: '' }, false],
     ['import jacdacs\n', null, false],
@@ -1091,6 +1099,45 @@ test('the modules of a passage add to those that are known', async () => {
   assert.deepEqual(b.observation.etat.modules, {});
 });
 
+test('the modules told at the second passage name the exchanges of the first one', async () => {
+  const lecture1 = captureJacdac(1, [QUESTION, REPONSE]);
+  const perdue = `${MODULES.slice(0, 30)}<DAPLink:Overflow>\r\n${MODULES.slice(40)}`;
+  const etat = await etatJacdac({
+    sortie: [perdue + lecture1, MODULES + captureJacdac(2, [ANNONCE])],
+  });
+  assert.deepEqual([etat.passage, genres(etat)], [1, ['lecture 2']]);
+  assert.equal(etat.echanges[0].classe, CLASSE);
+  assert.deepEqual(etat.echanges[0].pendant, { ligne: 6, passage: 1 });
+});
+
+// The library sends a frame with the interrupts off: the clock of the board then misses one
+// millisecond or two, and the capture none of its points.
+test('in Jacdac, a clock that lost milliseconds does not make the capture wrong', async () => {
+  const pixels = Array.from({ length: 225 }, (_, i) => i);
+  const bande = deModule(CMD | ACK, 1, 0x81, [...pixels, 0]);
+  const suites = ligne([bande]);
+  const us = Math.round(suites.reduce((n, [, duree]) => n + duree, 0) / 4);
+  assert.ok(us > 2000);
+  for (const entete of [{}, { pleine: 1 }]) {
+    for (const perdues of [0, 1000, 2000]) {
+      const envoi = { suites, f: 4e6, us: us - perdues, ...entete };
+      const etat = await etatJacdac({ sortie: [capture(1, envoi)] });
+      assert.deepEqual([etat.probleme, genres(etat)], [null, ['commande 1']], `${perdues}`);
+    }
+  }
+  // Points that are missing are still a hole.
+  const troue = { suites, f: 4e6, us: us + 1000 };
+  assert.equal((await etatJacdac({ sortie: [capture(1, troue)] })).probleme, 'points');
+});
+
+test('in serial, more points than the clock measured are still a defect', async () => {
+  const b = preparer({
+    programme: { sortie: [capture(1, { suites: [[3, 5000]], f: 1e6, us: 4000 })] },
+  });
+  await surCeBus('serie')(b);
+  assert.equal(b.observation.etat.probleme, 'points');
+});
+
 test('in Jacdac, a line held low all along is not stuck', async () => {
   for (const niveau of [0, 1]) {
     const sortie = [capture(1, { suites: [[niveau, 5000]], f: 4e6, us: 1250 })];
@@ -1117,13 +1164,35 @@ test('in Jacdac, each kind of request of the board is an exchange of the line', 
   }
 });
 
-// It may be a request of the board: that nothing was asked cannot be said.
-test('in Jacdac, a doubtful frame alone does not make a line without exchange', async () => {
-  const etat = await etatJacdac({ sortie: [captureJacdac(1, [FAUSSE])] });
-  assert.deepEqual([etat.probleme, etat.rang], [null, 1]);
-  assert.equal(etat.echanges[0].douteux, true);
+test('in Jacdac, a doubtful frame is no exchange of the line, and makes it a part', async () => {
+  for (const [entete, probleme] of [
+    [{}, 'vide'],
+    [{ pleine: 1 }, 'vide-debut'],
+  ]) {
+    const etat = await etatJacdac({ sortie: [captureJacdac(1, [FAUSSE], entete)] });
+    assert.deepEqual([etat.probleme, etat.rang], [probleme, 0]);
+    assert.equal(etat.echanges[0].douteux, true);
+  }
   const avecLecture = await etatJacdac({ sortie: [captureJacdac(1, [QUESTION, FAUSSE])] });
   assert.deepEqual([avecLecture.probleme, avecLecture.rang], [null, 1]);
+});
+
+// The bytes of such a frame are not proven: they are not told as a request of the board.
+test('in Jacdac, a frame that the end of the capture cuts', async () => {
+  const coupee = (trames, entete) => {
+    const suites = ligne(trames, 0);
+    // Without the end of the last frame, nor the break after it.
+    suites.length -= 12;
+    const us = Math.round(suites.reduce((n, [, duree]) => n + duree, 0) / 4);
+    return capture(1, { suites, f: 4e6, us, ...entete });
+  };
+  const seule = await etatJacdac({ sortie: [coupee([QUESTION], { pleine: 1 })] });
+  assert.deepEqual([seule.probleme, seule.rang], ['vide-debut', 0]);
+  assert.equal(seule.echanges[0].coupe, true);
+  // The board sends its own whole before its line ends: this one is of a module.
+  const apres = await etatJacdac({ sortie: [coupee([QUESTION, REPONSE, ANNONCE])] });
+  assert.deepEqual(genres(apres), ['lecture 2', 'fond 1']);
+  assert.deepEqual([apres.echanges[1].coupe, apres.probleme, apres.rang], [true, null, 2]);
 });
 
 // 1 capture in 25. The board waits for the end of such a frame before its own.
@@ -1159,6 +1228,11 @@ test('in Jacdac, which of two captures is shown', async () => {
       1,
     ],
     ['background is not counted', [[COMMANDE], pleine], [[COMMANDE, ANNONCE, ANNONCE], pleine], 1],
+    ['a damaged announce, then the question', [[ANNONCE_FAUSSE], pleine], [[QUESTION], pleine], 2],
+    ['a damaged announce, then a write', [[ANNONCE_FAUSSE], pleine], [[REGLAGE], pleine], 2],
+    ['an exchange, then a damaged announce', [[COMMANDE], pleine], [[ANNONCE_FAUSSE], pleine], 1],
+    ['a part, then the whole', [[QUESTION, FAUSSE]], [[QUESTION, REPONSE]], 2],
+    ['the whole, then a part', [[QUESTION, REPONSE]], [[QUESTION, REPONSE, FAUSSE]], 1],
     ['more exchanges', [[QUESTION], pleine], [[QUESTION, REPONSE], pleine], 2],
     ['both whole', [[QUESTION, REPONSE]], [[QUESTION, REPONSE]], 2],
     ['left by an error', [[QUESTION, REPONSE]], [[QUESTION, REPONSE], { s: 1 }], 1],

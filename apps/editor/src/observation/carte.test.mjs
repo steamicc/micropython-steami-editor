@@ -938,7 +938,7 @@ if essai.echec == 'import':
 class Device:
     def __init__(self, rang, n):
         self.id = bytes([0xe0, 0x31, 0x16, 0x65, 0x75, 0xcb, 0x77, rang])
-        self.services = tuple([0xf7dc9a1c + i for i in range(n)])
+        self.services = tuple([essai.classe + i for i in range(n)])
 class Bus:
     def devices(self):
         if essai.echec == 'devices':
@@ -967,6 +967,7 @@ essai.journal = []
 essai.echec = None
 essai.erreur = MemoryError()
 essai.appareils = [1, 2]
+essai.classe = 0xf7dc9a1c
 ${reglages}`);
   return b;
 }
@@ -1119,6 +1120,14 @@ test('thirty modules of six services, and one of many: several messages, none to
   const attendus = [...Array(30).fill(6), 58, 0].map((n, i) => [moduleDe(i), servicesDe(n)]);
   assert.deepEqual(b.modules, Object.fromEntries(attendus));
   assert.equal(b.captures.length, 1);
+});
+
+test('a class of a module leaves with its eight digits', async () => {
+  const b = await ouvrirJacdac('essai.appareils = [2]\nessai.classe = 0x00000abc');
+  await b.installer(JACDAC);
+  const r = await b.executer(marquer('capter([[1, 7]])\n', [1]));
+  assert.equal(r.messages[0].m, `${moduleDe(0)}:00000abc,00000abd`);
+  assert.deepEqual(b.modules, { [moduleDe(0)]: [0xabc, 0xabd] });
 });
 
 test('no module on the line: no message of them', async () => {

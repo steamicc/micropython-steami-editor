@@ -212,9 +212,12 @@ test('the modules of the Jacdac line: their identifiers and the classes of their
   for (const m of [
     ...[undefined, null, 3, {}, '', ';', 'e031165675cb77ef', 'e031:17dc9a1c'],
     ...['e031165675cb77ef:17dc9a1c;', 'e031165675cb77ef:17dc9a1c,', 'e031165675cb77ef:g'],
-    'e031165675cb77ef:17dc9a1c17',
+    ...['e031165675cb77ef:17dc9a1c17', 'e031165675cb77ef:7dc9a1c'],
   ]) {
     recevoir(m);
   }
+  // One character lost anywhere, without the mark of the DAPLink.
+  const juste = 'e031165675cb77ef:17dc9a1c;5bed000000000001:1473a263,f7dc9a1c';
+  for (let i = 0; i < juste.length; i++) recevoir(juste.slice(0, i) + juste.slice(i + 1));
   assert.equal(tables.length, 1, 'nothing of a message that is altered');
 });
