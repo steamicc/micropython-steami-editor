@@ -181,3 +181,17 @@ while True:
   await banc.arreter();
   assert.deepEqual(etats(), ['normal', 'personne', 'personne', 'personne']);
 });
+
+test('a module that talks while the board is being made: the program runs', async (t) => {
+  // A slow computer: the time jumps at each of its first readings.
+  const lire = performance.now.bind(performance);
+  let retard = 0;
+  const pret = () =>
+    t.mock.method(performance, 'now', () => lire() + (retard = Math.min(retard + 40, 400)));
+  const { fin, texte } = await lancer(
+    "from jacdac import MagnetSensor\naimant = MagnetSensor()\nprint('fini')\n",
+    { preparer: (page) => page.regler('MagnetSensor1', 80), pret },
+  );
+  assert.equal(fin, 'normale', texte);
+  assert.equal(texte, 'fini\n');
+});

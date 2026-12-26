@@ -537,7 +537,11 @@ export async function creerMoteur({ memoire, stockage, charger, courrier }) {
       ...{ memoire, stockage, horloge: horlogeCommune, jacdac, externes },
       ...{ courrier, sonMuet },
       surDeselection: spi.liberer,
-      suiviJacdac: { surDepart: suivi.depart, surTrame: suivi.trame },
+      suiviJacdac: {
+        surDepart: suivi.depart,
+        // A module may talk while the board is being made: nothing listens yet.
+        surTrame: (...recu) => carte && suivi.trame(...recu),
+      },
     });
     if (ecrireProjet(mp.FS, fichiers)) ecrireTexte(`${TEXTES.simulateurCodeMachine}\n`);
     mp.runPython('import _carte\n_carte.ouvrir()');
