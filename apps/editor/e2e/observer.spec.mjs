@@ -8,6 +8,7 @@ import vraies from '../src/bus/captures/jacdac-observations-v1b.json' with { typ
 import sansReponse from '../src/bus/captures/jacdac-sans-reponse-v1c.json' with { type: 'json' };
 import lecture from '../src/bus/captures/lecture-v1c.json' with { type: 'json' };
 import bonjour from '../src/bus/captures/serie-bonjour-v1c.json' with { type: 'json' };
+import spi from '../src/bus/captures/spi-observations-v1c.json' with { type: 'json' };
 import { decoderI2c } from '../src/bus/i2c.mjs';
 import { decoderSerie } from '../src/bus/serie.mjs';
 import { TEXTES_BUS as T } from '../src/textes/bus.fr.mjs';
@@ -1164,4 +1165,128 @@ test('in Jacdac, the board lost after a capture', async ({ page }) => {
   await page.evaluate(() => window.__carte.debrancher());
   await onglet(page, TEXTES.ongletAnalyseur).click();
   await expect(lignesJacdac(page)).toHaveCount(1);
+});
+
+// The SPI bus of the board, in the SPI view, with what a V1c sent.
+const SPI = T.spi;
+const echangesSpi = (page) => page.getByRole('listbox', { name: SPI.liste, exact: true });
+const lignesSpi = (page) => echangesSpi(page).getByRole('option');
+const octetsSpi = (page) => page.getByRole('listbox', { name: SPI.signal.octets });
+const DU_SPI = '0x48001010';
+
+// Observes the line of one of these programs.
+async function observerSpi(page, { programme, ligne, messages }, largeur = 1366) {
+  await ouvrir(page, { programme, observation: messages });
+  await bouton(page, T.vueSpi).click();
+  await curseur(page, ligne);
+  await page.setViewportSize({ width: largeur, height: largeur < 500 ? 844 : 768 });
+  await observer(page, ligne).click();
+}
+const problemesSpi = (page) => vue(page).locator('.echanges-probleme');
+
+// The only exchange of the list is chosen, once the capture is told.
+async function choisirSpi(page, { ligne }, sansFin = false) {
+  await expect(page.getByText(SPI.mesure(ligne, 1, 1, sansFin), { exact: true })).toBeVisible();
+  await expect(lignesSpi(page)).toHaveCount(1);
+  await lignesSpi(page).click();
+}
+
+for (const largeur of [1366, 390]) {
+  test(`in SPI at ${largeur} px: an exchange measured, its bytes, its bits and its times`, async ({
+    page,
+  }) => {
+    await observerSpi(page, spi.lecture, largeur);
+    await choisirSpi(page, spi.lecture);
+    await expect(problemesSpi(page)).toHaveCount(0);
+    expect((await observateurs(page)).map((c) => c.includes(DU_SPI))).toEqual([true]);
+    // No wire of the simulator, no step by step.
+    await expect(page.getByRole('checkbox', { name: SPI.fil })).toHaveCount(0);
+    await expect(bouton(page, T.pasAPas)).toHaveCount(0);
+
+    await expect(phrase(page)).toContainText('La carte envoie 3 octets : ');
+    await expect(page.locator('.echanges-titre')).toBeInViewport({ ratio: 0.9 });
+    await expect(vue(page).locator('.signal-entetes span')).toHaveText([
+      SPI.signal.envoye,
+      SPI.signal.recu,
+    ]);
+    const colonnes = octetsSpi(page).getByRole('option');
+    await expect(colonnes).toHaveCount(3);
+    await colonnes.first().click();
+    await expect(bits(page)).toHaveCount(16);
+    await expect(vue(page)).toContainText(SPI.signal.ordre(true));
+    await expect(vue(page)).not.toContainText(SPI.signal.sansReglage);
+    await expect(page.getByRole('img', { name: SPI.signal.traceMesure })).toBeVisible();
+    for (const nom of ['cs', 'sck', 'mosi', 'miso'])
+      await expect(vue(page).locator('.signal-noms')).toContainText(SPI.signal[nom]);
+    await expect(vue(page)).toContainText(/Signal mesuré sur la carte · durée de l’échange : \d/);
+    await sansDebordement(page);
+  });
+
+  test(`in SPI at ${largeur} px: no selection seen`, async ({ page }) => {
+    await observerSpi(page, spi.sansSelection, largeur);
+    await choisirSpi(page, spi.sansSelection);
+    await expect(phrase(page)).toContainText(SPI.sansSelection);
+    await expect(phrase(page)).toContainText('le texte');
+    await expect(octetsSpi(page).getByRole('option')).toHaveCount(3);
+    await sansDebordement(page);
+  });
+
+  for (const [cas, nom, raison] of [
+    ['a clock too fast', 'rapide', 'rapide'],
+    ['a closed SPI', 'ferme', 'reglage'],
+  ]) {
+    test(`in SPI at ${largeur} px: ${cas}, the signal without the bytes`, async ({ page }) => {
+      await observerSpi(page, spi[nom], largeur);
+      await choisirSpi(page, spi[nom]);
+      await expect(lignesSpi(page)).toContainText(T.douteux);
+      await expect(phrase(page)).toHaveText(SPI.raisons[raison]);
+      // Also on the low panel of a narrow screen: the start of the sentence, at least.
+      await expect(page.locator('.echanges-titre')).toBeInViewport({ ratio: 0.9 });
+      await expect(octetsSpi(page)).toHaveCount(0);
+      await expect(page.getByRole('img', { name: SPI.signal.traceMesure })).toBeVisible();
+      await expect(vue(page)).toContainText(S.mesureSans);
+      await sansDebordement(page);
+    });
+  }
+
+  test(`in SPI at ${largeur} px: a line that exchanges nothing`, async ({ page }) => {
+    await observerSpi(page, spi.selectionSeule, largeur);
+    await expect(problemesSpi(page)).toHaveText([SPI.problemes.vide(4)]);
+    await expect(echangesSpi(page)).toHaveCount(0);
+    await sansDebordement(page);
+  });
+
+  test(`in SPI at ${largeur} px: a transfer longer than the capture`, async ({ page }) => {
+    await observerSpi(page, spi.long, largeur);
+    await choisirSpi(page, spi.long);
+    await expect(problemesSpi(page)).toHaveText([SPI.coupee]);
+    await expect(phrase(page)).toContainText('La carte envoie au moins 613 octets');
+    await expect(octetsSpi(page).getByRole('option')).toHaveCount(64);
+    await sansDebordement(page);
+  });
+
+  test(`in SPI at ${largeur} px: a line left by return`, async ({ page }) => {
+    await observerSpi(page, spi.retour, largeur);
+    await choisirSpi(page, spi.retour, true);
+    await expect(problemesSpi(page)).toHaveText([SPI.incomplete(5), SPI.finNonVue]);
+    await expect(octetsSpi(page).getByRole('option')).toHaveCount(3);
+    await sansDebordement(page);
+  });
+}
+
+test('in SPI: what to do before an observation, and each view keeps its own', async ({ page }) => {
+  await ouvrir(page, { programme: spi.lecture.programme, observation: spi.lecture.messages });
+  await bouton(page, T.vueSpi).click();
+  await sansObservation(page, SPI.observerAide);
+  await observerLigne(page, spi.lecture.ligne);
+  await expect(lignesSpi(page)).toHaveCount(1);
+  await bouton(page, T.vueJacdac).click();
+  await sansObservation(page, J.observerAide);
+  await bouton(page, TEXTES.cibles.simulateur.nom).click();
+  await bouton(page, T.vueSpi).click();
+  await expect(page.getByRole('checkbox', { name: SPI.fil })).toBeVisible();
+  await expect(lignesSpi(page)).toHaveCount(0);
+  await bouton(page, TEXTES.cibles.carte.nom).click();
+  await expect(bouton(page, T.vueSpi)).toHaveAttribute('aria-pressed', 'true');
+  await expect(lignesSpi(page)).toHaveCount(1);
 });

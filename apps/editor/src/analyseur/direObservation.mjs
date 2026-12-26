@@ -53,7 +53,7 @@ function direPleine(etat, vus, ms, mots) {
 }
 
 // { etat (the line that tells what the list is), messages }. etat of observation.mjs, or null.
-// mots: TEXTES_BUS, or its serie or jacdac.
+// mots: TEXTES_BUS, or its serie, jacdac or spi.
 export function direObservation(etat, mots = T) {
   if (!etat) return { etat: null, messages: [] };
   const { ligne, passage, phase, capture, echanges, probleme } = etat;
@@ -71,7 +71,11 @@ export function direObservation(etat, mots = T) {
   }
   // One of the two is enough.
   if (mots.coupee && echanges.some((e) => e.coupe)) messages.push(mots.coupee);
-  else if (mots.incomplete && etat.incomplete) messages.push(mots.incomplete);
+  else if (mots.incomplete && etat.incomplete) {
+    // Of the SPI bus, whose capture is short, it tells how long it lasted.
+    const { incomplete } = mots;
+    messages.push(typeof incomplete === 'function' ? incomplete(ms) : incomplete);
+  }
   if (mots.apresDouteux && echanges.some((e) => e.douteux)) messages.push(mots.apresDouteux);
   if (pleine) messages.push(...direPleine(etat, liste, ms, mots));
   if (etat.sansFin && liste.length) messages.push(mots.finNonVue);

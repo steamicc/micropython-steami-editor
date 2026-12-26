@@ -53,6 +53,10 @@ const SPI_SEUL =
 
 const dixiemes = (ms) => ms.toFixed(1).replace('.', ',').replace(',0', '');
 
+// The capture of the SPI bus of the board is not sure.
+const SPI_PAS_SUR = () =>
+  'La capture n’est pas sûre : rien n’est montré. Observer de nouveau la ligne.';
+
 // What is said of an observation on any bus.
 const OBSERVATION = {
   // True before the line as during it: the board says nothing until its end.
@@ -329,10 +333,33 @@ export const TEXTES_BUS = {
     // The same, once the program is over.
     restee:
       'L’échange n’a pas été terminé : le programme s’est arrêté sans remettre P16 à 1 (par exemple avec cs.on()).',
+    // The observation of a line on the board (analyseur/direObservation.mjs).
+    ...OBSERVATION,
+    observerAide:
+      'Placer le curseur sur une ligne de main.py, puis observer : les octets que la carte échange avec SPI(2) (P13 à P16) pendant cette ligne s’affichent ici. L’écran et SPI(1) ne sont pas observés.',
+    mesure: (ligne, passage, n, sansFin) => TEXTES_BUS.mesure(ligne, passage, n, sansFin),
+    // ms: how long the capture lasted. The exchanges listed may well be all those of the line.
+    incomplete: (ms) =>
+      `La mémoire de capture était pleine au bout de ${dixiemes(ms)} ms : un échange fait ensuite n’est pas dans la liste.`,
+    get coupee() {
+      return TEXTES_BUS.coupee;
+    },
+    problemes: {
+      ...PROBLEMES,
+      // The selection alone is no exchange. Another pin than P13 to P15 is not seen.
+      vide: (ligne) =>
+        `Aucun échange sur SPI(2) pendant la ligne ${ligne} : aucun coup d’horloge sur P13. Vérifier que la ligne échange des octets avec SPI(2), sur P13 à P15, par exemple avec spi.write(). cs.off() seul n’en échange aucun.`,
+      'vide-debut': (ligne, ms) =>
+        `Aucun échange sur SPI(2) pendant les ${dixiemes(ms)} premières ms de la ligne ${ligne} : la capture ne va pas plus loin, sa mémoire est pleine.`,
+      points: SPI_PAS_SUR,
+      dma: SPI_PAS_SUR,
+      reglage: SPI_PAS_SUR,
+    },
     // Why a doubtful exchange gives no byte, by its raison (bus/spi.mjs).
     raisons: {
+      // Also when the two readings of the setting, at the start and at the end, differ.
       reglage:
-        'Réglage du SPI inconnu à la fin de la ligne (SPI fermé, ou SoftSPI) : le signal est montré, sans les octets.',
+        'Réglage du SPI non connu (SPI fermé, réglage changé pendant la capture, ou SoftSPI) : le signal est montré, sans les octets.',
       rapide: 'Horloge trop rapide pour cette capture : essayer avec baudrate=1_000_000.',
       bits: 'Signal incomplet : le nombre de bits n’est pas un multiple de 8, aucun octet n’est affiché.',
       signal:

@@ -21,8 +21,6 @@ const VUES = [
   ['spi', T.vueSpi],
   ['libre', T.vueLibre],
 ];
-// The bus of the connector is not observed on the board: its view is that of the simulator only.
-const SIMULEE_SEULE = 'spi';
 
 // The observation of the board in each view: its bus, its words, and those of its list
 // (Echanges.jsx has those of the exchanges).
@@ -30,6 +28,7 @@ const SUR_CARTE = {
   echanges: { bus: 'i2c', textes: T },
   serie: { bus: 'serie', textes: T.serie, mots: T.serie },
   jacdac: { bus: 'jacdac', textes: T.jacdac, mots: T.jacdac },
+  spi: { bus: 'spi', textes: T.spi, mots: T.spi },
 };
 
 const RIEN = Object.freeze({ liste: AUCUN, fond: null });
@@ -49,19 +48,17 @@ const SIMULEES = { serie: VueSerie, jacdac: VueJacdac, spi: VueSpi };
 // Jacdac exchanges, its SPI ones (VueSerie.jsx, VueJacdac.jsx and VueSpi.jsx show those of the
 // simulator, given in messages, jacdac and spi; fil and onFil: the wire of the SPI view) and the
 // free settings (libre: the analyser of the pins). vue ('echanges', 'serie', 'jacdac', 'spi' or
-// 'libre') is kept by the caller, which outlives the tab. With the board as target there is no SPI
-// view: that of the I2C exchanges shows in its place.
+// 'libre') is kept by the caller, which outlives the tab.
 // echanges: { liste, oublies, valeur, observe?, sansFin? } of the simulator;
 // marche: its program, 'avant', 'encours' or 'fini'; observation: that of the board
 // (observation.mjs), or null, shown in the view of its bus only; barre: the properties of
 // BarreObservation, whose onObserver(ligne, bus) gets the bus of the view; pas: those of PasAPas,
 // for the simulator. A step by step, or its end, takes the place of all below the bar.
 export function OngletAnalyseur(proprietes) {
-  const { cible, onVue, echanges, marche, observation, barre, libre, pas } = proprietes;
+  const { cible, vue, onVue, echanges, marche, observation, barre, libre, pas } = proprietes;
   const { messages, jacdac, spi, fil, onFil } = proprietes;
   const outils = useContext(OutilsOnglet);
   const simule = cible === 'simulateur';
-  const vue = !simule && proprietes.vue === SIMULEE_SEULE ? 'echanges' : proprietes.vue;
   const surCarte = !simule && SUR_CARTE[vue];
   // An observation of the other bus shows nothing of itself here.
   const vu = surCarte && observation?.bus === surCarte.bus ? observation : null;
@@ -91,7 +88,7 @@ export function OngletAnalyseur(proprietes) {
   const observee = simule && !echanges.observe?.refusee && echanges.observe;
   const choix = (
     <div className="choix-vue" role="group" aria-label={T.vues}>
-      {VUES.filter(([nom]) => simule || nom !== SIMULEE_SEULE).map(([nom, texte]) => (
+      {VUES.map(([nom, texte]) => (
         <button
           key={nom}
           ref={nom === 'echanges' ? boutonEchanges : nom === vue ? boutonDeLaVue : undefined}
@@ -182,6 +179,9 @@ export function OngletAnalyseur(proprietes) {
               capture={vu?.capture}
               vide={vu ? null : surCarte.textes.observerAide}
               mots={surCarte.mots}
+              // Its columns are tall: on a narrow and low panel, the choice scrolls to its
+              // sentence.
+              defile={vue === 'spi'}
             />
           )}
         </div>

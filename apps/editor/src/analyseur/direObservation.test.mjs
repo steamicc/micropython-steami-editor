@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import vraies from '../bus/captures/jacdac-observations-v1b.json' with { type: 'json' };
+import spi from '../bus/captures/spi-observations-v1c.json' with { type: 'json' };
 import { creerObservation } from '../observation/observation.mjs';
 import { trame } from '../simulateur/puces/ligneJacdac.mjs';
 import { TEXTES_BUS as T } from '../textes/bus.fr.mjs';
@@ -11,10 +12,10 @@ const J = T.jacdac;
 const imprimer = (messages) => messages.map((m) => `\x1e${JSON.stringify(m)}\r\n`).join('');
 
 // The state after a program whose observer sent these messages.
-async function observer({ programme = 'x = 1\n', ligne, messages, erreur = null }) {
+async function observer({ programme = 'x = 1\n', ligne, messages, erreur = null, bus = 'jacdac' }) {
   const observation = creerObservation();
   const projet = { id: 'p', fichiers: [{ nom: 'main.py', contenu: programme }] };
-  assert.ok(observation.commencer({ ligne, projet, bus: 'jacdac' }));
+  assert.ok(observation.commencer({ ligne, projet, bus }));
   const reponses = [
     { sortie: imprimer([{ type: 'pret', n: 50000 }]) },
     { sortie: imprimer(messages), erreur },
@@ -262,4 +263,77 @@ test('waiting for the line, then the words of the other buses as before', () => 
     partie.echanges = [{ ...echange, coupe: true }];
     assert.deepEqual(direObservation(partie, mots).messages, [mots.coupee]);
   }
+});
+
+// The SPI bus, with what a V1c sent.
+const S = T.spi;
+const observerSpi = (nom, plus) => observer({ ...spi[nom], bus: 'spi', ...plus });
+const direSpi = async (nom, plus) => direObservation(await observerSpi(nom, plus), S);
+const leve = (ligne) => ({
+  erreur: `Traceback (most recent call last):\r\n  File "<stdin>", line ${ligne}, in <module>\r\nZeroDivisionError: divide by zero\r\n`,
+});
+
+test('SPI: a whole exchange, with nothing to add', async () => {
+  for (const nom of ['lecture', 'sansSelection', 'rapide', 'ferme']) {
+    const { ligne } = spi[nom];
+    assert.deepEqual(await direSpi(nom), { etat: S.mesure(ligne, 1, 1, false), messages: [] }, nom);
+  }
+  assert.match(S.mesure(6, 1, 1), /^Mesuré sur la carte .* ligne 6, 1er passage · 1 échange$/);
+});
+
+test('SPI: the selection alone is no exchange, the clock did not move', async () => {
+  const { messages } = await direSpi('selectionSeule');
+  assert.deepEqual(messages, [S.problemes.vide(spi.selectionSeule.ligne)]);
+  for (const mot of [/aucun coup d’horloge sur P13/, /SPI\(2\)/, /P13 à P15/, /cs\.off\(\)/])
+    assert.match(messages[0], mot);
+});
+
+test('SPI: nothing in a capture that stops before the end of the line', async () => {
+  const { ligne } = spi.attente;
+  const { messages } = await direSpi('attente');
+  assert.deepEqual(messages, [S.problemes['vide-debut'](ligne, 5)]);
+  assert.match(messages[0], /les 5 premières ms de la ligne 5/);
+  // The number of points of the capture, not a fixed time.
+  assert.match(S.problemes['vide-debut'](1, 3.75), /les 3,8 premières ms/);
+});
+
+test('SPI: a line that raised has its whole exchange, the end of the memory said calmly', async () => {
+  const etat = await observerSpi('erreur', leve(spi.erreur.ligne));
+  assert.ok(etat.incomplete && etat.enErreur);
+  const { messages } = direObservation(etat, S);
+  assert.deepEqual(messages, [S.incomplete(5)]);
+  assert.match(messages[0], /5 ms/);
+  assert.doesNotMatch(messages[0], /incompl|perdu|erreur/i);
+});
+
+test('SPI: a line left by return', async () => {
+  const { messages } = await direSpi('retour');
+  assert.deepEqual(messages, [S.incomplete(5), S.finNonVue]);
+});
+
+test('SPI: a transfer longer than the capture', async () => {
+  const { messages } = await direSpi('long');
+  assert.deepEqual(messages, [S.coupee]);
+});
+
+test('SPI: a capture that is not sure, and the other causes, in words of this bus', async () => {
+  const messages = spi.lecture.messages.map((m) =>
+    m.type === 'capture' ? { ...m, defaut: 1 } : m,
+  );
+  assert.deepEqual((await direSpi('lecture', { messages })).messages, [S.problemes.dma()]);
+  const causes = [
+    'memoire dma reglage points vide vide-debut jamais arretee redemarree nom refus',
+    'preparation perdue sans-capture',
+  ];
+  for (const cause of causes.join(' ').split(' ')) {
+    const phrase = S.problemes[cause](3, 5);
+    assert.ok(phrase, cause);
+    assert.doesNotMatch(phrase, /SCL|SDA|I²C|I2C/, cause);
+  }
+  for (const mot of [S.observerAide, S.attente(3), S.memoireApres]) assert.ok(mot);
+});
+
+test('SPI: a setting that is not known may also be one that changed', () => {
+  assert.match(S.raisons.reglage, /fermé/);
+  assert.match(S.raisons.reglage, /réglage changé/);
 });
