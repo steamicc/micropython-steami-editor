@@ -16,6 +16,7 @@ import { creerJournalI2c } from './journalI2c.mjs';
 import { creerJournalSerie } from './journalSerie.mjs';
 import { LARGEUR, horlogeCommune } from './memoire.mjs';
 import { creerPaquets } from './paquets.mjs';
+import { creerTemoin } from './retenus.mjs';
 import { creerChoix } from './variablesPas.mjs';
 
 const PROJET = '/projet';
@@ -99,7 +100,10 @@ export async function creerMoteur({ memoire, stockage, charger, courrier }) {
     // A packet without any text left to send.
     apres: () => serie.expedier(),
   });
-  const journal = creerJournalI2c({ envoyer: courrier.echanges, horloge: horlogeCommune });
+  const journal = creerJournalI2c({
+    ...{ envoyer: courrier.echanges, horloge: horlogeCommune },
+    temoin: creerTemoin(memoire.retenus),
+  });
   // The messages are those of the program while it runs, not of the lines typed afterwards,
   // and not what the board says of itself: the echo of input(), a traceback (python/_carte.py).
   let serieEnMarche = false;

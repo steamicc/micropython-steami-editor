@@ -6,6 +6,7 @@ import { A_LA_MASSE, ANALOGIQUES, BORD, PADS } from './broches.mjs';
 import {
   derniers,
   disposer,
+  enCours,
   file,
   instantanes,
   messages,
@@ -84,6 +85,8 @@ const PREMIER = 1;
 const DERNIER = 2;
 const AUCUN = Object.freeze([]);
 export const PLACES_NOTES = 256;
+// Of the I2C exchanges between two sendings: a full one makes a sending.
+const TAILLE_RETENUS = 256 * 1024;
 
 const REVEIL = { reveil: true };
 const ECHANGES = disposer({
@@ -139,6 +142,10 @@ const ECHANGES = disposer({
   // Its notes: start (time of the page), frequency (Hz, 0: silence) and end (Infinity: until the
   // next one).
   notes: derniers({ places: PLACES_NOTES, nombres: 3 }),
+
+  // --- The I2C exchanges ----------------------------------------------------------------
+  // Those that the next message will have (retenus.mjs): the program may compute for ever first.
+  retenus: enCours({ taille: TAILLE_RETENUS }),
 
   // --- The output -----------------------------------------------------------------------
   // Characters that the page has displayed (the counter wraps).
@@ -440,6 +447,9 @@ export function creerMemoire({ horloge = horlogeCommune } = {}) {
       return e.notes.lire().map(([debut, hz, fin]) => ({ debut, hz, fin }));
     },
 
+    // The I2C exchanges that the engine has not sent yet, for creerReception() (retenus.mjs).
+    lireRetenus: () => e.retenus.lire(),
+
     // { rouge, vert, bleu }: lit or not.
     lireLed() {
       const bits = e.led.lire();
@@ -642,6 +652,9 @@ export function coteMoteur(tampon) {
     },
     // The page plays the sound of the buzzer.
     ecoute: () => e.ecoute.lire() === 1,
+
+    // { ajouter(octets), oublier(numero) }: the I2C exchanges not sent yet (retenus.mjs).
+    retenus: e.retenus,
 
     // bits: 1 red, 2 green, 4 blue.
     allumer(bits) {

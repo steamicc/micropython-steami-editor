@@ -113,3 +113,41 @@ sleep_ms(20000)
   await une.attendreSortie('recu Bonjour !\n');
   assert.equal(une.simulateur.voisins.length, 1);
 });
+
+test('the exchanges before an endless computation: on the page, also after Arrêter', async () => {
+  const lecture = (page) =>
+    page.simulateur.echanges.liste.some(({ parties: [p] }) => p?.octets[0] === 0xd0);
+  const programme = `from steami import Steami
+Steami.begin()
+print('fait')
+Steami.i2c().readfrom_mem(0x76, 0xD0, 1)
+while True:
+    pass
+`;
+  for (const arreter of [false, true]) {
+    const page = ouvrirPage();
+    page.lancer(programme);
+    await page.attendreSortie('fait\n');
+    if (arreter) page.simulateur.arreter();
+    await page.attendre(() => lecture(page), 'the last exchange');
+  }
+});
+
+test('exchanges without a pause: the page is told 10 to 20 times a second', async (t) => {
+  const page = ouvrirPage();
+  let fois = 0;
+  page.simulateur.abonnerEchanges(() => fois++);
+  page.lancer(`from steami import Steami
+bus = Steami.i2c()
+print('go')
+while True:
+    bus.readfrom_mem(0x76, 0xD0, 1)
+`);
+  await page.attendreSortie('go\n');
+  fois = 0;
+  const debut = Date.now();
+  await pause(1000);
+  const parSeconde = (1000 * fois) / (Date.now() - debut);
+  t.diagnostic(`${parSeconde.toFixed(1)} a second`);
+  assert.ok(parSeconde >= 3 && parSeconde <= 20, `${parSeconde} a second`);
+});

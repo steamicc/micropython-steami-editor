@@ -11,6 +11,7 @@ import { creerAnalyseur } from './analyseur.mjs';
 import { creerCommandes } from './commandes.mjs';
 import { relayer, relayerModules } from './courrier.mjs';
 import { HAUTEUR, LARGEUR, creerMemoire, horlogeCommune } from './memoire.mjs';
+import { creerReception } from './retenus.mjs';
 import { creerSon } from './son.mjs';
 import { CONFIG_DE_DEPART } from './stockage.mjs';
 import { FICHIER_PRINCIPAL } from '../projet/principal.mjs';
@@ -30,6 +31,9 @@ const DELAI_CHARGEMENT_MS = 120_000;
 // A program asked to stop that goes on (it computes without looking at the board, or it
 // catches the KeyboardInterrupt) is ended with its engine after this time.
 const DELAI_ARRET_MS = 500;
+
+// How often the page looks for the I2C exchanges that a long computation retains.
+const PERIODE_RETENUS_MS = 100;
 
 // The Jacdac modules that a program names are plugged when it starts, by extensions: it does not
 // wait for them longer, once the engine is there. The library says that one is missing (J01).
@@ -208,6 +212,20 @@ export function creerSimulateur({
       ...(sansFin !== undefined && { sansFin }),
       ...(valeur && { valeur }),
     });
+  }
+
+  // The exchanges of moteur: its messages, and what it cannot send while it computes.
+  const nouvelleReception = () =>
+    creerReception({ lire: memoire?.lireRetenus, garder: garderEchanges });
+  let reception = nouvelleReception();
+  let releveRetenus = null; // the timer that looks for them
+  function cesserReleve() {
+    clearInterval(releveRetenus);
+    releveRetenus = null;
+  }
+  function releverRetenus() {
+    if (etat === 'execution' || arretEnCours) reception.regarder();
+    else cesserReleve();
   }
 
   // A batch of the engine (journalSerie.mjs). They come with each packet of the console: the
@@ -392,6 +410,8 @@ export function creerSimulateur({
     air?.arreter();
     quitter(moteur);
     externes?.enMarche(false);
+    cesserReleve();
+    reception = nouvelleReception();
     moteur = releve;
     releve = null;
     arretEnCours = false;
@@ -472,6 +492,9 @@ export function creerSimulateur({
       ...(venus.length > 0 && { externes: venus }),
     });
     externes?.enMarche(true);
+    if (releveRetenus) return;
+    releveRetenus = setInterval(releverRetenus, PERIODE_RETENUS_MS);
+    releveRetenus.unref?.(); // Node, for the tests
   }
 
   const taper = (texte) => memoire.taper(`${nettoyer(texte)}\n`);
@@ -513,7 +536,7 @@ export function creerSimulateur({
       if (message.serie) garderMessages(message.serie);
     }
     // What the program did before the stop.
-    if (message.type === 'echanges') garderEchanges(message);
+    if (message.type === 'echanges') reception.recevoir(message);
     if (message.type === 'serie') garderMessages(message);
     if (message.type !== 'fin') return;
     clearTimeout(moteur.limite);
@@ -543,7 +566,7 @@ export function creerSimulateur({
         publier();
         break;
       case 'echanges':
-        garderEchanges(message);
+        reception.recevoir(message);
         break;
       case 'serie':
         garderMessages(message);
@@ -642,6 +665,7 @@ export function creerSimulateur({
 
   // The worker itself broke: it sends nothing more.
   function casser(raison) {
+    reception.regarder(true);
     if (arretEnCours) {
       charger();
       publier();
@@ -686,6 +710,7 @@ export function creerSimulateur({
       etat = 'chargement';
       memoire.interrompre();
       limiter(moteur, delaiArret, () => {
+        reception.regarder(true);
         charger();
         publier();
       });
@@ -965,6 +990,7 @@ export function creerSimulateur({
     couperSon: () => reglerSon(false),
     // The tab closes: silence, and its board and its devices leave the air.
     fermer() {
+      cesserReleve();
       reglerSon(false);
       appareils?.fermer();
       air?.fermer();
