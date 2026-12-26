@@ -637,6 +637,24 @@ test('neither of two can be loaded: its name is told once', async () => {
   assert.deepEqual(b.extensions.absents, ['Haptic']);
 });
 
+test('the first of two cannot be loaded: the other one comes, the next program has both', async () => {
+  let lectures = 0;
+  const b = banc({
+    catalogue: PAR_OBJET,
+    async lireSite() {
+      lectures += 1;
+      if (lectures === 1) throw new Error('offline');
+      return '';
+    },
+  });
+  b.lancer(['Haptic'], 'p1', { Haptic: 2 });
+  await tours();
+  assert.deepEqual([b.ids(), b.extensions.absents], [['haptic'], ['Haptic']]);
+  b.lancer(['Haptic'], 'p1', { Haptic: 2 });
+  await tours();
+  assert.deepEqual([b.ids(), b.extensions.absents], [['haptic', 'haptic'], []]);
+});
+
 test('the settings of two of them: to the first one those of the first', async () => {
   const b = bancNeuf({ catalogue: PAR_OBJET });
   const amener = async (nombre, ...nouveaux) => {

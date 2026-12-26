@@ -155,6 +155,10 @@ test('the place of a device: kept when it stops before it plugs its module, give
     await jacdac(b);
     await jacdac(b);
     await b.ajouter('b');
+    assert.deepEqual(
+      b.appareils.liste.map((a) => a.rang),
+      [0, 1, null],
+    );
     const [un, deux, voisin] = [0, 1, 2].map((n) => ouvrir(b, n));
     un.arreter();
     deux.recevoir(MODULE);
@@ -183,4 +187,25 @@ test('a device that could not be loaded keeps no place', async () => {
   const b = banc({ externes, modules: () => Promise.reject(new Error('network')) });
   await assert.rejects(jacdac(b), /network/);
   assert.equal(externes.reserver(), 0);
+});
+
+test('one place left for two devices: the first one has it, the other one is told', async () => {
+  const externes = creerModulesExternes({ memoire: creerMemoire() });
+  const b = banc({ externes });
+  try {
+    externes.poser({ nom: 'N', appareils: 15, services: MODULE.services });
+    await jacdac(b);
+    await jacdac(b);
+    const [un, deux] = [0, 1].map((n) => ouvrir(b, n));
+    assert.throws(() => deux.recevoir(MODULE), /16/);
+    un.recevoir(MODULE);
+    assert.equal(rangs(externes).at(-1), 15);
+    // It starts again once the first one has gone.
+    b.appareils.retirer(b.appareils.liste[0].cle);
+    deux.arreter();
+    deux.recevoir(MODULE);
+    assert.equal(rangs(externes).at(-1), 15);
+  } finally {
+    b.appareils.fermer();
+  }
 });
