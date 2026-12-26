@@ -160,6 +160,7 @@ export function creerSimulateur({
   // for a line.
   let clavier = null;
   let projet = []; // the files of lancement
+  let accorde = projet; // those for which the modules of kit A were plugged last
   let ligneObservee = null; // that of main.py to mark when they run, or null
   let marquePas = null; // what marquagePas() gave of it, when they run step by step
   let pas = null; // the step by step that runs, or why it was refused; see the getter
@@ -542,8 +543,11 @@ export function creerSimulateur({
     etat = 'execution';
     clavier = null;
     moteur.neuf = false;
-    // Those that are left are for the engine.
-    const jacdac = kit.accorder(modulesJacdac, { neuf: message.type === 'executer' });
+    // For a line of the console too, when its program was cancelled before it started. Those that
+    // are left are for the engine.
+    const neuf = message.type === 'executer' || projet !== accorde;
+    accorde = projet;
+    const jacdac = kit.accorder(modulesJacdac, { neuf });
     const venus = externes.etat();
     moteur.worker.postMessage({
       ...{ ...message, jacdac },
