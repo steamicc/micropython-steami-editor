@@ -258,7 +258,7 @@ async function jusqua(b, ligne) {
 
 test('neither modules, functions nor classes, and no code runs to show a value', async () => {
   const b = banc();
-  b.lancer(`import time, asyncio
+  b.lancer(`import time, asyncio, sys
 from time import sleep
 class Robot:
     def __repr__(self):
@@ -641,6 +641,66 @@ while True:
     pas = await b.arret();
   }
   assert.deepEqual(lignesDes(pas), [5]);
+});
+
+// After « continuer », to the end: the exchanges of the last passage of the last line.
+const REGISTRE = 'i2c.readfrom_mem(0x76, 0xD0, 1)[0]';
+for (const [quoi, programme, attendus] of [
+  ['that made none', `for n in range(5):\n    x = ${REGISTRE} if n == 1 else n\n`, []],
+  ['that made one', `for n in range(5):\n    x = ${REGISTRE} if n != 1 else n\n`, [4]],
+  ['that called a function', `def lire():\n    return ${REGISTRE}\nv = lire()\n`, [4]],
+  [
+    'that called a function twice, in a loop',
+    `def lire():\n    a = ${REGISTRE}\n    return a\nfor n in range(3):\n    v = lire() + ${REGISTRE} + lire()\n`,
+    [4, 7, 4],
+  ],
+  [
+    'that calls itself',
+    `def f(n):\n    x = ${REGISTRE} if n else f(n + 1)\n    return x\nv = f(0)\n`,
+    [4],
+  ],
+  [
+    'where a generator goes on',
+    `def g():\n    a = yield ${REGISTRE}; b = ${REGISTRE}\n    yield b\ns = g()\nu = next(s)\nv = next(s)\n`,
+    [8],
+  ],
+]) {
+  test(`the end after « continuer », last passage of a line ${quoi}`, async () => {
+    const b = banc();
+    b.lancer(`from machine import I2C\ni2c = I2C(1)\n${programme}`);
+    await b.arret();
+    b.simulateur.continuer();
+    await b.fin();
+    assert.deepEqual(lignesDes(b.simulateur.bilan), attendus);
+  });
+}
+
+test('« continuer » from a function: the whole passage of the line that called it', async () => {
+  const b = banc();
+  b.lancer(APPEL.replace('w = 1\n', ''));
+  await jusqua(b, 5);
+  b.simulateur.continuer();
+  await b.fin();
+  assert.deepEqual(lignesDes(b.simulateur.bilan), [4, 5, 6]);
+  assert.equal(b.simulateur.bilan.avant, 0);
+});
+
+test('a pause long after the last exchange of a line: that one is not shown', async () => {
+  const b = banc();
+  b.lancer(`from machine import I2C
+import time
+i2c = I2C(1)
+n = 0
+while True:
+    x = i2c.readfrom(0x76, 1) if n == 2 else time.sleep_ms(10); n += 1
+`);
+  await jusqua(b, 6);
+  b.simulateur.continuer();
+  await b.quand(() => b.simulateur.echanges.liste.length > 0);
+  await attendre(100);
+  b.simulateur.mettreEnPause();
+  // Before the line, its last passage is over; before the condition, it is too.
+  assert.deepEqual(lignesDes(await b.arret()), []);
 });
 
 test('the end of the program tells its last line: variables and exchanges', async () => {

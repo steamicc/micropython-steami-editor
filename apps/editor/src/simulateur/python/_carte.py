@@ -380,7 +380,7 @@ def _generateur():
 def _cachee(v):
     # Modules, functions and classes are not variables to show.
     t = type(v)
-    return t is type(_generateur) or t.__name__ in (
+    return t is _Sys or t is type(_generateur) or t.__name__ in (
         "module",
         "function",
         "closure",

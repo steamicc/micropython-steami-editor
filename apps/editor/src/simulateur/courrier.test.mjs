@@ -69,9 +69,9 @@ test('the modules of the page: what is said of them, even after a stop', () => {
 test('a stop of the step by step, as the page gets it', () => {
   const recus = [];
   const courrier = creerCourrier((message) => recus.push(message));
-  const pause = { ligne: 2, precedente: 1, variables: [['a', '1', true]], total: 1 };
+  const pause = { ligne: 2, precedente: 1, debut: 3, variables: [['a', '1', true]], total: 1 };
   courrier.pause(pause);
-  const bilan = { precedente: 2, variables: [], total: 0 };
+  const bilan = { precedente: 2, debut: 0, variables: [], total: 0 };
   courrier.bilan(bilan);
   assert.deepEqual(recus, [
     { type: 'pause', ...pause },

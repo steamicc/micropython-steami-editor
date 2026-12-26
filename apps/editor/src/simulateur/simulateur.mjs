@@ -548,17 +548,17 @@ export function creerSimulateur({
 
   // What the page shows of a step by step at a stop, or at its end: what the engine says, with the
   // exchanges since the stop before. After a step, all of them, whichever line made them; after
-  // « continuer », those of the last passage of the line that has just run.
-  function depuisLArret({ precedente, variables, total }) {
+  // « continuer », those of the last passage of the line that has just run (debut: how many there
+  // were before it), with those of the functions that it called.
+  function depuisLArret({ precedente, debut, variables, total }) {
     const { liste, oublies } = echanges;
-    let montres = liste.slice(Math.max(0, vusAuPas - oublies));
-    if (dernierOrdre === 'continuer') {
-      const siens = montres.filter((e) => e.pendant?.ligne === precedente);
-      const dernier = siens.at(-1)?.pendant.passage;
-      montres = siens.filter((e) => e.pendant.passage === dernier);
-    }
+    const apresContinuer = dernierOrdre === 'continuer';
+    const depuis = apresContinuer ? debut : vusAuPas;
+    let montres = liste.slice(Math.max(0, depuis - oublies));
+    // After the end of that line, others may come that no line made.
+    if (apresContinuer) montres = montres.filter((e) => e.pendant);
     const avant = montres.length ? oublies + liste.indexOf(montres[0]) : 0;
-    const tronques = montres.length > 0 && oublies > vusAuPas && avant === oublies;
+    const tronques = montres.length > 0 && oublies > depuis && avant === oublies;
     vusAuPas = oublies + liste.length;
     return {
       ...{ precedente, total, avant, tronques, echanges: Object.freeze(montres) },

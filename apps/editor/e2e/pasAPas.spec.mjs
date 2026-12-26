@@ -386,6 +386,41 @@ test('the end after « Continuer »: the final variables', async ({ page }) => {
   await expect(panneau(page)).toContainText(T.aucunEchangeLigne(4));
 });
 
+test('the end after « Continuer »: the exchanges of the function that the last line called', async ({
+  page,
+}) => {
+  const programme = APPELLE.replace(/v = [^]*/, 'v = lire()\n');
+  await lancer(page, { programme });
+  await commande(page, T.continuer).click();
+  await finDuPas(page);
+  await expect(variable(page, 'v')).toContainText(T.changee);
+  await expect(titre(page, 4, 5)).toBeVisible();
+  await expect(liste(page).getByRole('option')).toHaveCount(2);
+});
+
+test('the end after « Continuer »: no exchange of an older turn', async ({ page }) => {
+  const lecture = 'i2c.readfrom_mem(0x76, 0xD0, 1)';
+  const programme = `from machine import I2C\ni2c = I2C(1)\nfor n in range(5):\n    x = ${lecture} if n == 1 else n\n`;
+  await lancer(page, { programme });
+  await commande(page, T.continuer).click();
+  await finDuPas(page);
+  await expect(panneau(page)).toContainText(T.aucunEchangeLigne(4));
+});
+
+test('an error of the program: the console shows it, the view keeps what explains it', async ({
+  page,
+}) => {
+  await lancer(page, { programme: 'a = 0\nb = 1 / a\n' });
+  await commande(page, T.continuer).click();
+  // The message comes first, as for any program.
+  await expect(onglet(page, 'Console')).toHaveAttribute('aria-selected', 'true', {
+    timeout: 30_000,
+  });
+  await onglet(page, TEXTES.ongletAnalyseur).click();
+  await expect(annonce(page)).toHaveText(T.finErreur);
+  await expect(variable(page, 'a')).toBeVisible();
+});
+
 test('an error of the program: said, with the variables that explain it', async ({ page }) => {
   await lancer(page, { programme: 'a = 0\nb = 1 / a\n' });
   await avancer(page, 2);
@@ -543,6 +578,46 @@ test('on a phone, long variables do not push the exchanges of the end out', asyn
   await liste(page).getByRole('option').first().click();
   await enVue(titre(page, 5));
   await enVue(panneau(page).locator('.echanges-titre'));
+});
+
+test('on a phone, the variables take the room of the exchanges that are not there', async ({
+  page,
+}) => {
+  const programme = 'c = 1\ns = 2\ni = 3\nmoy = 4\nv = 5\n';
+  await lancer(page, { programme, largeur: 390, hauteur: 844 });
+  await expect(bouton(page, 'Compris')).toBeVisible();
+  await commande(page, T.continuer).click();
+  await finDuPas(page);
+  for (const nom of ['c', 's']) await enVue(variable(page, nom));
+  // Part of the next one: the others are a scroll away.
+  await expect(variable(page, 'i')).toBeInViewport();
+  await enVue(panneau(page).getByText(T.aucunEchangeLigne(5)));
+});
+
+test('on a small laptop screen, the lines say who talks to whom beside the detail', async ({
+  page,
+}) => {
+  const programme = APPELLE.replace('i2c = I2C(1)', 'i2c = I2C(1); capteur_salle = 21.5');
+  await lancer(page, { programme, largeur: 1280, hauteur: 600 });
+  await avancer(page, 2, 6, 4, 5, 7);
+  await expect(titre(page, 5, 6)).toBeVisible();
+  const lignes = liste(page).getByRole('option');
+  await lignes.first().click();
+  await expect(panneau(page).locator('.echanges-titre')).toBeVisible();
+  for (const acteurs of await lignes.locator('.echanges-acteurs').all()) {
+    expect(await acteurs.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);
+  }
+  // A name of that length holds on one line.
+  const nom = panneau(page).getByRole('rowheader', { name: 'capteur_salle' }).locator('code');
+  expect((await nom.boundingBox()).height).toBeLessThan(24);
+});
+
+test('two variables that have just changed are both in view when they can be', async ({ page }) => {
+  const noms = Array.from({ length: 24 }, (_, i) => `v${i}`).join(' = ');
+  await lancer(page, { programme: `${noms} = 0\nv19 = 1; v21 = 2\npass\n` });
+  await avancer(page, 2, 3);
+  await enVue(variable(page, 'v19'));
+  await enVue(variable(page, 'v21'));
 });
 
 test('a variable that has just changed is shown among many', async ({ page }) => {

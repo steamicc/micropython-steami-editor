@@ -69,11 +69,17 @@ function Commandes(proprietes) {
   );
 }
 
-// The row that has just changed is brought into view. Only the boxes of the variables move:
-// the orders stay under the pointer.
-function montrerChangee(boite) {
-  const rang = boite.querySelector('tr[data-change]');
-  if (!rang) return;
+// The rows that have just changed are brought into view, or the first one when they do not hold
+// together. Only the boxes of the variables move: the orders stay under the pointer.
+function montrerChangees(boite) {
+  const rangs = boite.querySelectorAll('tr[data-change]');
+  if (rangs.length === 0) return;
+  const [premier, dernier] = [rangs[0], rangs[rangs.length - 1]];
+  const hauteur = dernier.getBoundingClientRect().bottom - premier.getBoundingClientRect().top;
+  if (hauteur <= boite.clientHeight) montrerRang(dernier, boite);
+  montrerRang(premier, boite);
+}
+function montrerRang(rang, boite) {
   for (const cadre of [boite, boite.closest('.pas-corps')]) {
     if (!cadre) continue;
     const { top, bottom } = rang.getBoundingClientRect();
@@ -86,7 +92,7 @@ function montrerChangee(boite) {
 // enFonction: the line is in a function, whose variables are not all there.
 function Variables({ variables, total, enFonction }) {
   const boite = useRef(null);
-  useLayoutEffect(() => montrerChangee(boite.current), [variables]);
+  useLayoutEffect(() => montrerChangees(boite.current), [variables]);
   return (
     <div className="pas-variables" ref={boite}>
       {enFonction && <p className="pas-note">{T.dansFonction}</p>}

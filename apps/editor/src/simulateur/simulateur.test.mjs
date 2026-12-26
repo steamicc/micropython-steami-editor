@@ -1638,8 +1638,14 @@ function lancerPas(contenu = PROGRAMME) {
   b.worker.envoyer('pret');
   return b;
 }
-const arretSur = (worker, ligne, variables = [], precedente = null, total = variables.length) =>
-  worker.envoyer('pause', { ligne, precedente, variables, total });
+const arretSur = (
+  worker,
+  ligne,
+  variables = [],
+  precedente = null,
+  total = variables.length,
+  debut = 0,
+) => worker.envoyer('pause', { ligne, precedente, debut, variables, total });
 
 test('step by step: main.py leaves marked on every line, a plain run as today', () => {
   const b = lancerPas();
@@ -1735,15 +1741,21 @@ test('step by step: after « continuer », those of the last passage of the line
   b.simulateur.continuer();
   envoyerEchanges(
     b,
-    ...[echange(2, 1, 1), echange(3, 2, 1), echange(4, 1, 2), echange(5), echange(6, 1, 2)],
+    ...[echange(2, 1, 1), echange(3, 2, 1), echange(4, 1, 2), echange(5), echange(6, 3, 1)],
   );
-  arretSur(b.worker, 2, [], 1);
+  // Its last passage has called line 3.
+  arretSur(b.worker, 2, [], 1, 0, 2);
   assert.deepEqual([numeros(b.simulateur.pas), b.simulateur.pas.avant], [[4, 6], 2]);
   // The next one is a step again.
   b.simulateur.etape();
   envoyerEchanges(b, echange(7, 3, 1), echange(8, 2, 2));
   arretSur(b.worker, 1, [], 2);
   assert.deepEqual(numeros(b.simulateur.pas), [7, 8]);
+  // A last passage without any: not those of an older one.
+  b.simulateur.continuer();
+  envoyerEchanges(b, echange(9, 1, 3));
+  arretSur(b.worker, 2, [], 1, 0, 8);
+  assert.deepEqual([numeros(b.simulateur.pas), b.simulateur.pas.avant], [[], 0]);
 });
 
 test('step by step: more exchanges in a step than are kept', () => {
@@ -1758,7 +1770,7 @@ test('step by step: more exchanges in a step than are kept', () => {
 });
 
 const finirSur = (b, raison = 'normale', precedente = 2) => {
-  b.worker.envoyer('bilan', { precedente, variables: [['a', '2', true]], total: 1 });
+  b.worker.envoyer('bilan', { precedente, debut: 0, variables: [['a', '2', true]], total: 1 });
   b.worker.envoyer('fin', { raison });
 };
 

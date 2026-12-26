@@ -132,7 +132,8 @@ export const TEXTES_BUS = {
   },
   variables: 'Variables',
   aucuneVariable: 'Aucune variable pour l’instant.',
-  dansFonction: 'Variables de la fonction : seulement celles qui viennent de changer.',
+  dansFonction:
+    'Dans la fonction : seulement les variables qu’un «\u00a0=\u00a0» vient de changer.',
   changee: 'changée',
   autresVariables: (n) => `… et ${n} autre${n > 1 ? 's' : ''}.`,
   // The end of a step by step.

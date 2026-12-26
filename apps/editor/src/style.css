@@ -4081,7 +4081,7 @@ h2.section-titre {
 .pas-variables th code {
   display: block;
   width: max-content;
-  max-width: min(11rem, 40cqw);
+  max-width: min(11rem, 50cqw);
   overflow-wrap: anywhere;
 }
 
@@ -4129,6 +4129,16 @@ h2.section-titre {
     border-left: 0;
   }
 
+  /* Without any exchange, one line says it: the rest is for the variables. */
+  .pas-echanges:has(.echanges-vide) {
+    flex-basis: 3rem;
+  }
+
+  .pas-echanges .echanges-vide {
+    padding: 0 12px;
+    text-align: left;
+  }
+
   /* What an exchange says needs the whole height: the variables are above, one scroll away. */
   .pas-echanges:has([aria-selected='true']) {
     flex-basis: max(100%, 11rem);
@@ -4159,6 +4169,7 @@ h2.section-titre {
   }
 
   .pas-echanges .echanges-liste {
+    container: pas-liste / inline-size;
     flex: 1 1 19rem;
   }
 
@@ -4166,6 +4177,22 @@ h2.section-titre {
     flex: 1 1 16rem;
     border-top: 0;
     border-left: 1px solid var(--bordure);
+  }
+}
+
+/* Who talks to whom comes first: the detail says how many bytes. */
+@container pas-liste (max-width: 340px) {
+  .pas-echanges .echanges-ligne {
+    gap: 6px;
+    padding-inline: 8px;
+  }
+
+  .pas-echanges .echanges-numero {
+    min-width: 2ch;
+  }
+
+  .pas-echanges .echanges-ligne[data-etat='normal'] .echanges-resume {
+    display: none;
   }
 }
 
