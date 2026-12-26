@@ -222,16 +222,19 @@ export function decrire(echange) {
 }
 
 // What an exchange does, whatever the values it carries: who, which way, which register.
+// A serial message has no register: all of them do the same, whatever their text.
 const geste = ({ bus, parties, balayage }) =>
-  JSON.stringify([
-    bus,
-    Boolean(balayage),
-    parties.map(({ adresse, sens, octets }) => [
-      adresse,
-      sens,
-      sens === 'ecriture' ? registreDe(composantA(bus, adresse), octets)?.numero : null,
-    ]),
-  ]);
+  bus === 'SERIE'
+    ? bus
+    : JSON.stringify([
+        bus,
+        Boolean(balayage),
+        parties.map(({ adresse, sens, octets }) => [
+          adresse,
+          sens,
+          sens === 'ecriture' ? registreDe(composantA(bus, adresse), octets)?.numero : null,
+        ]),
+      ]);
 export const memeGeste = (a, b) => geste(a) === geste(b);
 
 // An address alone, with its acknowledge: what scan() sends to each one.

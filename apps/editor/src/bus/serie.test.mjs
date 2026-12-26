@@ -112,34 +112,108 @@ test('a stop bit at 0: doubtful', () => {
   assert.deepEqual(m.parties[0].octets, [0x61]);
 });
 
-test('the doubt covers its message only, and reading starts again after an idle', () => {
+test('a doubt ends the decoding, the messages already closed stay sure', () => {
   const avant = points('un\r\n');
   const faux = points('ab\r\n', { sansArret: [0] });
-  const apres = points('deux\r\n');
-  const [sur, douteux, suivant] = decoderSerie(capture([...avant, ...faux, ...apres]));
-  assert.deepEqual(
-    [sur, douteux, suivant].map((m) => m.douteux),
-    [false, true, false],
-  );
+  const c = capture([...avant, ...faux, ...points('deux\r\n')]);
+  const [sur, douteux, ...reste] = decoderSerie(c);
+  assert.equal(reste.length, 0);
+  assert.deepEqual(etats(c), [SUR, DOUTEUX]);
   assert.equal(Buffer.from(sur.parties[0].octets).toString(), 'un\r\n');
   assert.deepEqual(douteux.parties[0].octets, []);
-  assert.ok(douteux.fin > douteux.debut);
-  assert.equal(Buffer.from(suivant.parties[0].octets).toString(), 'deux\r\n');
+  // From its first falling edge to the end of the capture.
+  assert.deepEqual([douteux.debut, douteux.fin], [avant.length + 100, c.duree]);
 });
 
-test('an idle shorter than ten bits does not resynchronise', () => {
-  const c = signal('abcd\r\n', { sansArret: [0], ecartOctets: 5 });
-  assert.deepEqual(etats(c), [DOUTEUX]);
-  assert.deepEqual(decoderSerie(c)[0].parties[0].octets, []);
+test('nothing after a doubt, neither after the end of the program nor after a pause', () => {
+  const erreur = [
+    ...points('a\r\n\x04Trace', { sansArret: [0] }),
+    ...Array(100).fill(1),
+    ...points('back\r\n'),
+  ];
+  assert.deepEqual(etats(capture(erreur)), [DOUTEUX]);
+  const ligne = [...points('ab', { sansArret: [0] }), ...points(' 21\r\n')];
+  assert.deepEqual(etats(capture(ligne)), [DOUTEUX]);
 });
 
-test('a capture that starts in a character is doubtful up to an idle', () => {
+// Where the bit of this rank (0 the start) of the byte i starts, in bytes without any gap.
+const debutDuBit = (i, rang) => Math.round(100 + (10 * i + rang) * (1e6 / 115200));
+const inverser = (niveaux, point) => niveaux.map((v, i) => (i === point ? 1 - v : v));
+
+test('one point flipped in the middle of a bit makes its message doubtful', () => {
+  const niveaux = points('ok\r\nA\r\n');
+  // Each of the ten bits of the A, up to the middle of its stop bit.
+  for (let rang = 0; rang < 10; rang++) {
+    const c = capture(inverser(niveaux, debutDuBit(4, rang) + 3));
+    assert.deepEqual(etats(c), [SUR, DOUTEUX], `bit ${rang}`);
+    const [sur, douteux] = decoderSerie(c);
+    assert.equal(Buffer.from(sur.parties[0].octets).toString(), 'ok\r\n');
+    assert.deepEqual(douteux.parties[0].octets, []);
+    assert.equal(douteux.fin, c.duree);
+  }
+  // Read high in its middle, the start bit is damaged, not a glitch on an idle line.
+  const milieu = Math.floor(debutDuBit(4, 0) + 0.5 * (1e6 / 115200));
+  assert.deepEqual(etats(capture(inverser(niveaux, milieu))), [SUR, DOUTEUX]);
+});
+
+test('RX changes nothing', () => {
+  for (const niveaux of [
+    points('ok\r\nA\r\n'),
+    inverser(points('ok\r\nA\r\n'), debutDuBit(4, 3)),
+  ]) {
+    const c = capture(niveaux);
+    let graine = 1;
+    const suites = [];
+    for (const niveau of niveaux) {
+      graine = (graine * 48271) % 2147483647;
+      suites.push([(graine & 1 ? RX : 0) | (niveau ? TX : 0), 1]);
+    }
+    assert.deepEqual(decoderSerie({ ...c, suites }), decoderSerie(c));
+  }
+});
+
+test('no false alarm on random messages, at any sampling phase, with a clock 3 % off', () => {
+  let graine = 7;
+  const hasard = (n) => (graine = (graine * 48271) % 2147483647) % n;
+  for (let essai = 0; essai < 300; essai++) {
+    const frequence = essai % 2 ? 2e6 : 1e6;
+    const bit = frequence / (115200 * [0.97, 1, 1.03][essai % 3]);
+    const phase = hasard(1000) / 1000;
+    const octets = Array.from({ length: 1 + hasard(20) }, () => hasard(256)).map((o) =>
+      o === 4 ? 10 : o,
+    );
+    // The bits on the line, with up to two idle ones between bytes.
+    const bits = octets.flatMap((octet) => [
+      0,
+      ...Array.from({ length: 8 }, (_, k) => (octet >> k) & 1),
+      1,
+      ...Array(hasard(3)).fill(1),
+    ]);
+    const niveaux = Array.from({ length: Math.ceil((bits.length + 30) * bit) }, (_, i) => {
+      const rang = Math.floor((i + phase) / bit) - 15;
+      return bits[rang] ?? 1;
+    });
+    const messages = decoderSerie(capture(niveaux, { frequence }));
+    const dit = `${essai} ${octets}`;
+    assert.deepEqual(
+      messages.map((m) => m.parties[0].octets),
+      enMessages(octets),
+      dit,
+    );
+    assert.ok(
+      messages.every((m) => !m.douteux && !m.coupe),
+      dit,
+    );
+  }
+});
+
+test('a capture that starts in a character is doubtful to its end', () => {
   const debut = points('U\r\n');
   // From the middle of the start bit of the first byte.
   const c = capture([...debut.slice(104), ...points('ok\r\n')]);
-  assert.deepEqual(etats(c), [DOUTEUX, SUR]);
-  assert.deepEqual(decoderSerie(c)[0].parties[0].octets, []);
-  assert.equal(textes(c)[1], 'ok\r\n');
+  assert.deepEqual(etats(c), [DOUTEUX]);
+  const [m] = decoderSerie(c);
+  assert.deepEqual([m.parties[0].octets, m.debut, m.fin], [[], 0, c.duree]);
 });
 
 test('a line held at 0 is one doubtful message without a byte', () => {
@@ -154,8 +228,15 @@ test('the capture ends in a character: cut', () => {
   const c = capture(niveaux.slice(0, -140));
   assert.deepEqual(textes(c), ['a\r\n', 'b']);
   assert.deepEqual(etats(c), [SUR, COUPE]);
-  // Before the middle of a start bit, the line still low.
-  assert.deepEqual(etats(capture([1, 1, 1, 0, 0])), [COUPE]);
+  // Its window goes to the end of the capture, which shows what was received of the byte.
+  assert.equal(decoderSerie(c).at(-1).fin, c.duree);
+});
+
+test('a low at the very end, before the middle of a start bit, is no message of its own', () => {
+  assert.deepEqual(decoderSerie(capture([1, 1, 1, 0, 0])), []);
+  assert.deepEqual(etats(capture([...points('a\r\n'), 0, 0])), [SUR]);
+  // But it may be the next byte of a line that has not ended.
+  assert.deepEqual(etats(capture([...points('a'), 0, 0])), [COUPE]);
 });
 
 test('a full capture cuts the line that has not ended, not a finished one', () => {

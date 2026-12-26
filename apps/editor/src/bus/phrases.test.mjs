@@ -467,3 +467,9 @@ test('the same serial messages one after the other make one line', () => {
   // Without any byte, it is not the probe of a scan.
   assert.equal(regrouper([message([])]).length, 1);
 });
+test('two serial messages are the same gesture, whatever their text', () => {
+  assert.ok(memeGeste(message('1\r\n'), message('22\r\n')));
+  assert.ok(memeGeste(message('a'), message([], { coupe: true })));
+  assert.ok(!memeGeste(message([0xf7]), ecrire(0x76, [0xf7])));
+  assert.ok(!memeGeste(ecrire(0x76, [0xf7]), message([0xf7])));
+});

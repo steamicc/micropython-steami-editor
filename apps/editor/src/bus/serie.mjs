@@ -18,7 +18,8 @@ function niveauxDeTx({ suites }) {
 }
 
 // 8N1: a start bit at 0, eight bits from the lightest one, a stop bit at 1. Each bit is read in
-// its middle, counted from the falling edge of the start.
+// its middle, counted from the falling edge of the start. A doubt ends the decoding: nothing
+// tells where the next byte starts, nor what a byte read further on would be.
 export function decoderSerie(capture, { debit = 115200 } = {}) {
   const tx = niveauxDeTx(capture);
   const bit = capture.frequence / debit;
@@ -27,7 +28,8 @@ export function decoderSerie(capture, { debit = 115200 } = {}) {
   // The message whose end of line has not come.
   let message = null;
 
-  const ouvrir = (de, a) => {
+  // Its end is that of the capture, until a byte gives it one.
+  const ouvrir = (de) => {
     message ??=
       messages[
         messages.push({
@@ -36,73 +38,76 @@ export function decoderSerie(capture, { debit = 115200 } = {}) {
           coupe: false,
           douteux: false,
           debut: us(de),
-          fin: us(Math.min(a, tx.length)),
+          fin: us(tx.length),
           parties: [{ sens: 'ecriture', octets: [], reperes: [] }],
         }) - 1
       ];
     return message;
   };
+  // Doubtful or cut: up to the end of the capture, which shows the byte that explains it.
+  const marquer = (marque, de) => Object.assign(ouvrir(de), { [marque]: true, fin: us(tx.length) });
 
-  // The point that follows an idle of ten bits: nothing inside a byte lasts so long.
-  const apresUnRepos = (de) => {
-    let hauts = 0;
-    for (let i = de; i < tx.length; i++) {
-      hauts = tx[i] ? hauts + 1 : 0;
-      if (hauts >= 10 * bit) return i + 1;
+  // A glitch is over before the middle of the start bit, and the line then stays high for the
+  // rest of that bit. A damaged start falls again.
+  const retombe = (de) => {
+    const haut = tx.indexOf(1, de);
+    return haut >= 0 && tx.subarray(haut, Math.ceil(de + bit)).includes(0);
+  };
+  // Whether a level that starts between these two points lasts less than half a bit.
+  const tropBref = (de, a) => {
+    for (let debut = de, i = de + 1; i < tx.length && debut <= a; i++) {
+      if (tx[i] === tx[i - 1]) continue;
+      if (i - debut < bit / 2) return true;
+      debut = i;
     }
-    return tx.length;
+    return false;
   };
 
-  let i = 0;
-  // Started in the middle of a byte: nothing tells where the next one starts.
-  if (tx.length && !tx[0]) {
-    i = apresUnRepos(0);
-    ouvrir(0, i).douteux = true;
-    message = null;
-  }
-
-  while (i < tx.length) {
-    // A falling edge.
-    if (tx[i] || !tx[i - 1]) {
-      i++;
-      continue;
+  // Started in the middle of a byte.
+  if (tx.length && !tx[0]) marquer('douteux', 0);
+  else {
+    for (let i = 1; i < tx.length; i++) {
+      // A falling edge.
+      if (tx[i] || !tx[i - 1]) continue;
+      const milieu = (rang) => Math.floor(i + (rang + 0.5) * bit);
+      // Too late to tell a start from a glitch: only a line that has not ended can be cut here.
+      if (milieu(0) >= tx.length) {
+        if (message && !tx[tx.length - 1]) marquer('coupe', i);
+        break;
+      }
+      const haut = tx[milieu(0)];
+      if (haut && !retombe(i)) continue;
+      const arret = milieu(9);
+      const entier = arret < tx.length;
+      if (haut || tropBref(i, Math.min(arret, tx.length - 1)) || (entier && !tx[arret])) {
+        marquer('douteux', i);
+        message = null;
+        break;
+      }
+      if (!entier) {
+        marquer('coupe', i);
+        break;
+      }
+      let octet = 0;
+      for (let k = 0; k < 8; k++) octet |= tx[milieu(k + 1)] << k;
+      if (octet === FIN_DU_PROGRAMME) {
+        message = null;
+        break;
+      }
+      // The stop bit ends where the next start falls, when the clock of the sender is a bit fast.
+      let fin = arret;
+      while (fin < i + 10 * bit && fin < tx.length && tx[fin]) fin++;
+      const repere = [us(i), us(Math.min(fin, i + 10 * bit))];
+      const { octets, reperes } = ouvrir(i).parties[0];
+      octets.push(octet);
+      reperes.push(repere);
+      message.fin = repere[1];
+      if (octet === FIN_DE_LIGNE) message = null;
+      i = arret;
     }
-    const milieu = (rang) => Math.floor(i + (rang + 0.5) * bit);
-    // A glitch is over before the middle of the start bit.
-    if (tx[Math.min(milieu(0), tx.length - 1)]) {
-      i++;
-      continue;
-    }
-    const arret = milieu(9);
-    if (arret >= tx.length) {
-      ouvrir(i, tx.length).coupe = true;
-      break;
-    }
-    if (!tx[arret]) {
-      ouvrir(i, arret).douteux = true;
-      message = null;
-      i = apresUnRepos(arret);
-      continue;
-    }
-    let octet = 0;
-    for (let k = 0; k < 8; k++) octet |= tx[milieu(k + 1)] << k;
-    if (octet === FIN_DU_PROGRAMME) {
-      message = null;
-      break;
-    }
-    // The stop bit ends where the next start falls, when the clock of the sender is a bit fast.
-    let fin = arret;
-    while (fin < i + 10 * bit && fin < tx.length && tx[fin]) fin++;
-    const repere = [us(i), us(Math.min(fin, i + 10 * bit))];
-    const { octets, reperes } = ouvrir(i, fin).parties[0];
-    octets.push(octet);
-    reperes.push(repere);
-    message.fin = repere[1];
-    if (octet === FIN_DE_LIGNE) message = null;
-    i = arret + 1;
   }
   // A full memory stopped the capture: the rest of the line may be missing.
-  if (capture.pleine && message) message.coupe = true;
+  if (capture.pleine && message) marquer('coupe');
   return messages;
 }
 
