@@ -23,8 +23,11 @@ const PIECE_MS = 5000;
 const GESTE_MS = 2000 / PAR_SECONDE;
 
 // By kind: its file, and what the pupil does with its panel, [id, value].
+const de0a100 = (id) => Array.from({ length: 101 }, (_, v) => [id, v]);
 const JEUX = {
-  Slider: { fichier: 'slider.mjs', gestes: Array.from({ length: 101 }, (_, v) => ['position', v]) },
+  Slider: { fichier: 'slider.mjs', gestes: de0a100('position') },
+  LightSensor: { fichier: 'lumiere.mjs', gestes: de0a100('lumiere') },
+  MagnetSensor: { fichier: 'aimant.mjs', gestes: de0a100('force') },
 };
 
 const nouveauxExternes = () => creerModulesExternes({ memoire: creerMemoire() });
@@ -265,4 +268,32 @@ print('fini')
     }),
     [['normal', '59,8 %', `${demande} répond 59,8 %.`], sans, sans, sans],
   );
+});
+
+test('a magnet already there when a program starts: read at once, active again once plugged', async () => {
+  const page = await ouvrir();
+  const { simulateur } = page;
+  page.lancer('from jacdac import MagnetSensor\nMagnetSensor()\n');
+  await page.attendreFin('normale');
+  simulateur.regler('MagnetSensor1', 50);
+  page.lancer(`from jacdac import MagnetSensor
+from time import sleep_ms
+a = MagnetSensor()
+print('lu', round(a.strength()), a.is_detected(), a.was_detected())
+while not a.was_detected():
+    sleep_ms(20)
+print('puis', round(a.strength()), a.is_detected())
+while a.is_detected():
+    sleep_ms(20)
+sleep_ms(100)  # the library keeps a reading 50 ms
+print('enfin', round(a.strength()), a.was_detected())
+`);
+  await page.attendreSortie('lu 50 True False\n');
+  simulateur.brancherJacdac('MagnetSensor1', false);
+  await new Promise((r) => setTimeout(r, 200));
+  simulateur.brancherJacdac('MagnetSensor1', true);
+  await page.attendreSortie('puis 50 True\n');
+  simulateur.regler('MagnetSensor1', 18);
+  await page.attendreFin('normale');
+  await page.attendreSortie('enfin 18 False\n');
 });

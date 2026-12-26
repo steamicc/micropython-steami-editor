@@ -251,3 +251,96 @@ test('with those of the engine: the order of the kit', () => {
     ['KeycapButton2', 'Slider1', 'Slider2', 'RgbRing1'],
   );
 });
+
+test('the light: 50 % at first', () => {
+  const b = banc();
+  const { etat } = b.lancer(['LightSensor1']);
+  assert.deepEqual(octetsDans(etat, 'LightSensor1'), [true, '0080']);
+  assert.equal(b.kit.reglage('LightSensor1'), 50);
+  b.externes.enMarche(false);
+  for (const [lumiere, attendus] of [
+    [25, '0040'],
+    [100, 'ffff'],
+    [0, '0000'],
+  ]) {
+    b.kit.regler('LightSensor1', lumiere);
+    assert.equal(b.octets('LightSensor1'), attendus, `${lumiere}`);
+  }
+  for (let v = 0; v <= 100; v++) {
+    b.kit.regler('LightSensor1', v);
+    const lus = b.externes.lire('LightSensor1', 0, POSITION);
+    assert.equal(lus[0] + 256 * lus[1], Math.round((v / 100) * 65535), `${v}`);
+  }
+  const [{ produit, services }] = b.externes.etat();
+  assert.equal(produit, 1017391393);
+  assert.deepEqual(
+    services.map(({ classe, registres }) => [classe, registres.map(([n, , e]) => [n, e])]),
+    [[0x17dc9a1c, [[POSITION, false]]]],
+  );
+  // Then where the pupil has left it, plugged again or for a new program.
+  b.kit.regler('LightSensor1', 25);
+  b.kit.brancher('LightSensor1', false);
+  b.kit.brancher('LightSensor1', true);
+  assert.equal(b.octets('LightSensor1'), '0040');
+  assert.deepEqual(octetsDans(b.lancer(['LightSensor1']).etat, 'LightSensor1'), [true, '0040']);
+});
+
+// The events of the modules from now on, taken away once read: ['active', 'inactive'...].
+function evenements(t, { externes }) {
+  const { mock } = t.mock.method(externes, 'evenement');
+  return () => {
+    const dits = mock.calls.map(({ arguments: [, service, code, octets] }) => {
+      assert.deepEqual([service, octets.length], [0, 0]);
+      return { 1: 'active', 2: 'inactive' }[code];
+    });
+    mock.resetCalls();
+    return dits;
+  };
+}
+
+test('the magnet: negative, its events at the threshold', (t) => {
+  const b = banc();
+  const dits = evenements(t, b);
+  const { etat } = b.lancer(['MagnetSensor1']);
+  assert.deepEqual(octetsDans(etat, 'MagnetSensor1'), [true, '0000']);
+  assert.equal(b.kit.reglage('MagnetSensor1'), 0);
+  const lue = () => Buffer.from(b.octets('MagnetSensor1'), 'hex').readInt16LE();
+  for (let v = 0; v <= 100; v++) {
+    b.kit.regler('MagnetSensor1', v);
+    assert.equal(lue(), 0 - Math.round((v / 100) * 32767), `${v}`);
+    assert.deepEqual(dits(), v === 19 ? ['active'] : [], `${v}`);
+  }
+  b.kit.regler('MagnetSensor1', 50);
+  assert.equal(b.octets('MagnetSensor1'), '00c0');
+  b.kit.regler('MagnetSensor1', 19);
+  assert.deepEqual(dits(), []);
+  b.kit.regler('MagnetSensor1', 18);
+  b.kit.regler('MagnetSensor1', 0);
+  assert.deepEqual(dits(), ['inactive']);
+  const [{ produit, services }] = b.externes.etat();
+  assert.equal(produit, 1018441315);
+  assert.deepEqual(
+    services.map(({ classe, registres }) => [classe, registres.map(([n, , e]) => [n, e])]),
+    [[0x12fe180f, [[POSITION, false]]]],
+  );
+});
+
+test('a magnet already there: plugged again, it says active again', (t) => {
+  const b = banc();
+  const dits = evenements(t, b);
+  b.lancer(['MagnetSensor1']);
+  b.kit.regler('MagnetSensor1', 50);
+  assert.deepEqual(dits(), ['active']);
+  const { etat } = b.lancer(['MagnetSensor1']);
+  assert.deepEqual(octetsDans(etat, 'MagnetSensor1'), [true, '00c0']);
+  dits();
+  b.kit.brancher('MagnetSensor1', false);
+  b.kit.brancher('MagnetSensor1', true);
+  assert.deepEqual(dits(), ['active']);
+  // Taken away while it is unplugged.
+  b.kit.brancher('MagnetSensor1', false);
+  b.kit.regler('MagnetSensor1', 0);
+  dits();
+  b.kit.brancher('MagnetSensor1', true);
+  assert.deepEqual([dits(), b.octets('MagnetSensor1')], [[], '0000']);
+});

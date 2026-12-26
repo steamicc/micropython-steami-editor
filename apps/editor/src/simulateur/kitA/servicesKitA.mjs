@@ -3,4 +3,13 @@
 // The whole table is only loaded with an extension.
 export const SERVICES_KIT_A = Object.freeze({
   potentiometer: [522667846, [['ro', 'position', 257, 'u0.16', false]]],
+  lightlevel: [400333340, [['ro', 'light_level', 257, 'u0.16', false]]],
+  magneticfieldlevel: [
+    318642191,
+    [
+      ['ro', 'strength', 257, 'i1.15', false],
+      ['event', 'active', 1, '', false],
+      ['event', 'inactive', 2, '', false],
+    ],
+  ],
 });

@@ -59,7 +59,7 @@ function kitDe(externes) {
 // other messages than the output (courrier.mjs). externes: the modules of the page
 // (modulesExternes.mjs), of the same memory; none by default.
 // observer: that of the message 'executer' (simulateur.mjs), for a program that is marked.
-// Gives { fin, texte, paquets, page, moteur, externes }.
+// Gives { fin, texte, paquets, page, moteur, externes, kit }, kit as for lancerDansWorker().
 export async function lancer(
   fichiers,
   {
@@ -89,13 +89,14 @@ export async function lancer(
   });
   pret();
   const demande = demandeDe(fichiers);
-  const jacdac = kitDe(externes).accorder(demande.jacdac, { neuf: true });
+  const kit = kitDe(externes);
+  const jacdac = kit.accorder(demande.jacdac, { neuf: true });
   const venus = externes.etat();
   externes.enMarche(true);
   const { fin } = moteur.executer(demande.fichiers, { jacdac, externes: venus, observer });
   externes.enMarche(false);
   const texte = paquets.join('').replaceAll('\r', '');
-  return { fin, paquets, texte, page, moteur, externes };
+  return { fin, paquets, texte, page, moteur, externes, kit: creerGestes({ page, kit }) };
 }
 
 // The workers of the tests that failed before they ended theirs: they would keep the
