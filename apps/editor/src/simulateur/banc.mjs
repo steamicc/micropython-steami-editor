@@ -39,7 +39,7 @@ function enProjet(programme) {
 
 // What the engine is asked to run, as the page does (simulateur.mjs). autres: the classes of jacdac
 // for which the extensions of the site bring a module (modulesDuProgramme()).
-function demandeDe(programme, autres) {
+function demandeDe(programme, autres = []) {
   const fichiers = enProjet(programme);
   return { fichiers, jacdac: lireProgramme(fichiers, { autres }).modulesJacdac };
 }
@@ -48,7 +48,7 @@ function demandeDe(programme, autres) {
 // preparer(page): before the engine is loaded; pret(): just before the program runs.
 // page: that of a former run, for what the board keeps (its storage). courrier: functions for
 // other messages than the output (courrier.mjs). externes: the modules of the page
-// (modulesExternes.mjs), of the same memory; none by default. autres: see demandeDe().
+// (modulesExternes.mjs), of the same memory; none by default.
 // observer: that of the message 'executer' (simulateur.mjs), for a program that is marked.
 // Gives { fin, texte, paquets, page, moteur, externes }.
 export async function lancer(
@@ -58,7 +58,6 @@ export async function lancer(
     pret = () => {},
     page = creerMemoire(),
     externes = creerModulesExternes({ memoire: page }),
-    autres = [],
     courrier = {},
     observer,
   } = {},
@@ -80,7 +79,7 @@ export async function lancer(
     },
   });
   pret();
-  const demande = demandeDe(fichiers, autres);
+  const demande = demandeDe(fichiers);
   const venus = externes.etat();
   externes.enMarche(true);
   const { fin } = moteur.executer(demande.fichiers, { ...demande, externes: venus, observer });
@@ -100,8 +99,8 @@ export const nouvelAir = () => `steami-banc-${process.pid}-${airs++}`;
 
 // Runs a program in the real worker, while the test plays the page. air: the name of the
 // air (nouvelAir()) that the boards of the same test share; the bench relays what the radio
-// of the board advertises, as the page does between the tabs. externes, autres: as for
-// lancer().
+// of the board advertises, as the page does between the tabs. externes: as for
+// lancer(); autres: see demandeDe().
 export async function lancerDansWorker(
   fichiers,
   {

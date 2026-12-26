@@ -211,11 +211,15 @@ servo = jacdac.Servo()
 const enFichiers = (contenu) => [{ nom: 'main.py', contenu }];
 
 // A scenario on this program, as the trial of the examples plays it. codes: the extensions of the
-// site, by their id; programmes: those of the other boards.
-const jouerEssai = (programme, scenario, { codes = {}, catalogue = [], programmes = {} } = {}) =>
+// site, by their id; programmes: those of the other boards. A busy machine has the time to follow.
+const jouerEssai = (
+  programme,
+  { cartes = {}, retards = {}, etapes },
+  { codes = {}, catalogue = [], programmes = {} } = {},
+) =>
   executer(
     enFichiers(programme),
-    { cartes: {}, retards: {}, ...scenario },
+    { cartes, retards, etapes: etapes.map((etape) => ({ delai: 25_000, ...etape })) },
     {
       lire: async (id) => ({ fichiers: enFichiers(programmes[id]) }),
       site: { catalogue, lireSite: async (id) => codes[id] },
@@ -296,6 +300,29 @@ input()
   assert.equal(changer(30), 30);
 });
 
+test('the bench: in the thread of the test too, an extension answers what the program writes', async () => {
+  const page = creerMemoire();
+  const externes = creerModulesExternes({ memoire: page });
+  const angle = () => externes.etat()[0].services[0].registres[0][1][0];
+  const cle = externes.poser(
+    { nom: 'Servo', services: [{ classe: 0x12fc9103, registres: [[ANGLE, [90], true]] }] },
+    { surEcriture: (service, numero, [ecrit]) => externes.changer(cle, 0, ANGLE, [ecrit + 1]) },
+  );
+  const { texte } = await lancer(
+    `${CLASSE}servo.set_angle(33)
+for _ in range(100):
+    if servo.angle() == 34:
+        break
+    sleep_ms(20)
+print('lu', servo.angle())
+`,
+    { page, externes },
+  );
+  assert.equal(texte, 'lu 34\n');
+  externes.changer(cle, 0, ANGLE, [50]);
+  assert.equal(angle(), 50, 'at once: nothing runs any more');
+});
+
 test('the bench: a Jacdac extension added by a scenario, its panel set and read', async () => {
   const anneau = essai(`
     const [bras] = jacdac.brancher({ services: ['servo'] }).services;
@@ -338,11 +365,11 @@ test('the bench: a module that the program names is there before its first line'
   assert.deepEqual([texte, panne, scenario], ['lu 90\n', undefined, null]);
 
   const rien = await jouerEssai(
-    "import jacdac\nfor d in jacdac.devices(): pass\nprint('fini')\n",
+    "import jacdac\nprint('modules', len(jacdac.devices()))\n",
     { etapes: [{ fin: true }] },
     { codes: { servo: SERVO }, catalogue: CATALOGUE },
   );
-  assert.doesNotMatch(rien.texte, /Servo/, 'only when it is named');
+  assert.match(rien.texte, /^modules 6$/m, 'only when it is named: those of kit A');
 });
 
 test('the bench: an extension stopped at its start is an error, with its reason', async () => {
@@ -367,6 +394,18 @@ test('the bench: an extension stopped at its start is an error, with its reason'
     /^Error: extension servo: its start is not over after 500 ms$/,
   );
   assert.deepEqual(externes.liste, [], 'closed, its module with it');
+});
+
+test('the bench: an extension that shows no panel is there once its start is over', async () => {
+  const externes = creerModulesExternes({ memoire: creerMemoire() });
+  const { appareil, fermer } = await poserAppareil('servo', {
+    ...{ air: nouvelAir(), adresseCarte: 'c0:00:00:00:00:01', fichiers: [], externes },
+    code: essai("jacdac.brancher({ services: ['servo'] });"),
+  });
+  assert.deepEqual(appareil.controles, []);
+  assert.equal(externes.liste.length, 1);
+  fermer();
+  assert.deepEqual(externes.liste, []);
 });
 
 test('two boards of a scenario do not share their modules', async () => {
