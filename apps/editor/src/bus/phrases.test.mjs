@@ -910,7 +910,7 @@ test('SPI: a long transfer is counted, a simulated one is told the same way', ()
     'La carte envoie 300 octets : des octets qui ne forment pas un texte. En même temps, elle en reçoit 300 : les mêmes. C’est le cas quand un fil relie P14 et P15.',
   );
   assert.equal(
-    decrire(spi(STEAMI, STEAMI, { origine: 'simulation' })).phrase,
+    decrire(spi(STEAMI, STEAMI, { origine: 'simule' })).phrase,
     decrire(spi(STEAMI, STEAMI)).phrase,
   );
   const vide = decrire(spi([], []));

@@ -634,7 +634,7 @@ const CS = 8;
 const spi = (capture) => decoderSpi(capture, { reglage: capture.reglage });
 const spiSimule = (envoyes, recus, plus) => ({
   bus: 'SPIEXT',
-  origine: 'simulation',
+  origine: 'simule',
   selection: true,
   coupe: false,
   ...plus,
