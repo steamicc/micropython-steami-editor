@@ -197,15 +197,18 @@ semantic-release configuration (`.releaserc.json` in the folder, extending
 `main` runs them one after the other, and each one only looks at the commits that touch its folder.
 `feat` gives a minor version, `fix`, `perf` and `refactor` a patch.
 
-| Folder                      | Tags                      | Publication                                                                                                                    |
-| --------------------------- | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| `packages/board-connection` | `board-connection-vX.Y.Z` | `@steamicc/board-connection` on npm through npm trusted publishing (GitHub Actions OIDC, no stored npm token), with provenance |
-| `apps/editor`               | `editor-vX.Y.Z`           | GitHub release only, with `steami-demo-X.Y.Z.zip`: the site is private and never published on npm                              |
+| Folder                       | Tags                       | Publication                                                                                                                    |
+| ---------------------------- | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `packages/board-connection`  | `board-connection-vX.Y.Z`  | `@steamicc/board-connection` on npm through npm trusted publishing (GitHub Actions OIDC, no stored npm token), with provenance |
+| `packages/docusaurus-steami` | `docusaurus-steami-vX.Y.Z` | `@steamicc/docusaurus-steami` on npm, in the same way                                                                          |
+| `apps/editor`                | `editor-vX.Y.Z`            | GitHub release only, with `steami-demo-X.Y.Z.zip`: the site is private and never published on npm                              |
 
 Starting points: semantic-release needs a previous tag, otherwise the first release would be 1.0.0.
 The tag `board-connection-v0.2.0` sits on the commit of the former tag `v0.2.0` and continues the
 package series; the old tags `v0.0.0`, `v0.1.0` and `v0.2.0` stay as history. Never delete the
-starting tags. The versions stay below 1.0.0 for now.
+starting tags. For a new package, publish an empty `0.0.0` by hand, declare `release.yml` as its
+trusted publisher on npm, push `<name>-v0.0.0`, then add its folder to the loop of `release.yml`.
+The versions stay below 1.0.0 for now.
 
 ## License
 
