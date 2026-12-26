@@ -272,8 +272,8 @@ function Liste(proprietes) {
   );
 }
 
-// On a narrow and low panel, the detail is below what shows of the lists: this many pixels of it,
-// its first lines, come into view with a choice.
+// On a narrow and low panel, the detail is below what shows of the lists: its sentence comes into
+// view with a choice, and this many pixels of it at least.
 const DETAIL_VU = 48;
 
 const SANS_FOND = Object.freeze({ liste: Object.freeze([]), oublies: 0 });
@@ -313,10 +313,17 @@ export function Echanges(proprietes) {
   const corps = useRef(null);
   const choixVu = montre && `${surFond}-${choix.numero}`;
   useLayoutEffect(() => {
-    if (!choixVu || !corps.current?.querySelector('.echanges-colonne')) return;
-    const bas = corps.current.getBoundingClientRect().bottom;
-    const detail = corps.current.querySelector('.echanges-detail').getBoundingClientRect().top;
-    corps.current.scrollTop += Math.max(0, detail + DETAIL_VU - bas);
+    if (!choixVu) return;
+    const detail = corps.current.querySelector('.echanges-detail');
+    // Another choice is read from its sentence, wherever the one before was looked at.
+    detail.scrollTop = 0;
+    if (!corps.current.querySelector('.echanges-colonne')) return;
+    const { top, bottom } = corps.current.getBoundingClientRect();
+    const haut = detail.getBoundingClientRect().top;
+    const dit = detail.querySelector('.echanges-dit').getBoundingClientRect().bottom;
+    const manque = Math.max(haut + DETAIL_VU, dit) - bottom;
+    // Never so far that its start leaves by the top.
+    corps.current.scrollTop += Math.max(0, Math.min(manque, haut - top));
   }, [choixVu]);
 
   const principale = liste.length > 0 && (

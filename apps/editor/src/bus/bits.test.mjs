@@ -597,3 +597,25 @@ test('of a long Jacdac value, the first bytes alone have their bits; the header 
   // Short enough: the same as without a limit.
   assert.deepEqual(cases(jdLecture, 24), cases(jdLecture));
 });
+
+test('a long frame that is wrong is bounded too: its first bytes, and how many others it has', () => {
+  const charge = Array.from({ length: 236 }, (_, i) => i);
+  const octets = [
+    ...fabriquer(Uint8Array.of(0xe0, 0x31, 0, 0, 0, 0, 0, 1), 0, [
+      { index: 1, commande: 0x1002, charge },
+    ]),
+  ];
+  octets[60] ^= 1;
+  for (const coupe of [false, true]) {
+    const [e] = enEchanges([{ octets, juste: false, coupe }], { origine: 'simule' });
+    const boites = cases(e, 24);
+    assert.equal(boites.length, 24);
+    assert.ok(boites.every((c) => c.genre === 'octet'));
+    assert.deepEqual(
+      boites.map((c) => c.omis),
+      [...Array(23).fill(undefined), octets.length - 24],
+    );
+    assert.equal(cases(e).length, octets.length);
+    assert.ok(cases(e).every((c) => !c.omis));
+  }
+});

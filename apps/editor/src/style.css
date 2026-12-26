@@ -2936,26 +2936,23 @@ h2.section-titre {
 
 /* A row for each frame, its name in front of it. */
 .signal-trames {
+  display: grid;
+  /* As wide as the longest name, in any font. */
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 4px;
+  align-items: center;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
 li.signal-trame {
-  display: flex;
-  align-items: center;
+  display: contents;
   font-size: 12px;
   font-weight: 600;
 }
 
-.signal-trame > span {
-  flex: none;
-  width: 62px;
-}
-
 .signal-trame > .signal-cases {
-  flex: 1;
-  min-width: 0;
   font-weight: 400;
 }
 
@@ -3109,6 +3106,8 @@ li.signal-trame {
   /* On a low panel, the lists keep a few lines and the detail its first ones: all of it scrolls. */
   .echanges-corps:has(> .echanges-colonne) {
     overflow-y: auto;
+    /* The lists change all the time: the browser would move it to follow one of their lines. */
+    overflow-anchor: none;
   }
 
   .echanges-colonne {

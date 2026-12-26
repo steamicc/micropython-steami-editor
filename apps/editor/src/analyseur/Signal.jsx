@@ -302,7 +302,14 @@ export function Signal({ echange, capture }) {
                   <span aria-hidden="true" style={{ color: COULEURS_VOIES[partie] }}>
                     {nom}
                   </span>
-                  <ul role="group" aria-label={nom} className="signal-cases">
+                  {/* No stop of the keyboard, that a browser makes of what scrolls. */}
+                  <ul
+                    role="group"
+                    aria-label={nom}
+                    className="signal-cases"
+                    tabIndex={-1}
+                    onFocus={() => rangee.current.focus({ preventScroll: true })}
+                  >
                     {boites.filter((c) => c.partie === partie).map(option)}
                   </ul>
                 </li>
@@ -318,6 +325,11 @@ export function Signal({ echange, capture }) {
           )}
         </p>
       )}
+      {bus.omis?.(boites, court).map((phrase, i) => (
+        <p key={i} className="signal-aide">
+          {phrase}
+        </p>
+      ))}
       {trace && (
         <>
           <Traces

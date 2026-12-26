@@ -1,4 +1,4 @@
-// The Jacdac view of the Analyseur logique tab: the echanges of the program of the simulator with
+// The Jacdac view of the Analyseur logique tab: the exchanges of the program of the simulator with
 // the modules of the Jacdac line, and the background frames under them.
 import { useMemo } from 'react';
 import { TEXTES_BUS as T } from '../textes/bus.fr.mjs';

@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import test, { after } from 'node:test';
 import { Worker } from 'node:worker_threads';
+import { decrire } from '../bus/phrases.mjs';
 import { creerJournal } from '../carte/journal.mjs';
 import { creerCourbes } from '../courbes/donnees.mjs';
 import { marquage, marquagePas, nomPris } from '../observation/marques.mjs';
@@ -861,4 +862,39 @@ test('« continuer » over a loop that prints does not send a batch at each pass
   assert.equal((await b.fin()).length, 5000);
   const lots = b.workers[0].recus.filter((m) => m.type === 'serie').length;
   assert.ok(lots < 500, `${lots} batches`);
+});
+
+test('a module that does not answer: every question of a line is there at the stop after it', async () => {
+  const b = banc();
+  b.lancer(`from jacdac import LightSensor, RgbRing
+from time import sleep_ms
+capteur = LightSensor()
+anneau = RgbRing()
+a = capteur.light_level()
+sleep_ms(60); b = capteur.light_level()
+sleep_ms(60); c = capteur.light_level()
+anneau.fill((1, 2, 3))
+d = 1
+`);
+  const muettes = () =>
+    b.simulateur.echangesJacdac.liste.map(decrire).filter(({ etat }) => etat === 'personne').length;
+  let pas = await b.arret();
+  while (pas.ligne < 6) pas = await b.etape();
+  assert.equal(muettes(), 0);
+  b.simulateur.brancherJacdac('LightSensor1', false);
+  // The library asks three times, then once: it waits no more for a module that is silent.
+  for (const [ligne, attendues] of [
+    [7, 3],
+    [8, 4],
+    [9, 4],
+  ]) {
+    pas = await b.etape();
+    assert.equal(pas.ligne, ligne);
+    await attendre(50);
+    assert.equal(muettes(), attendues, `at the stop before line ${ligne}`);
+  }
+  // A write whose acknowledge is on its way at the stop has it.
+  const derniere = b.simulateur.echangesJacdac.liste.at(-1);
+  assert.deepEqual([derniere.genre, derniere.parties.length], ['ecriture', 2]);
+  b.simulateur.arreter();
 });

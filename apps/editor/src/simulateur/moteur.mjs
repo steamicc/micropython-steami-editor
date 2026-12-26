@@ -137,10 +137,11 @@ export async function creerMoteur({ memoire, stockage, charger, courrier }) {
       serie.sortir();
       suivi.sortir();
     },
+    // At a stop.
     expedier() {
       journal.expedier();
       serie.expedier();
-      suivi.expedier();
+      suivi.vider();
     },
     vider() {
       journal.vider();

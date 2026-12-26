@@ -546,8 +546,9 @@ export const TEXTES_BUS = {
           'Remplissage : des octets sans valeur, pour finir le paquet sur un multiple de 4.',
         octet: 'Rien ne dit à quoi sert cet octet.',
       },
-      omis: (n, montres) =>
-        `La valeur a ${octets(n)} : seuls les ${montres} premiers sont montrés bit par bit.`,
+      // n bytes of the total ones of the value, or of the frame; mesure: they are on the drawing.
+      omis: (n, total, deLaValeur, mesure) =>
+        `${n} des ${total} octets de la ${deLaValeur ? 'valeur' : 'trame'} ne sont pas ${mesure ? 'montrés bit par bit' : 'dessinés'}.`,
       ordre: 'Les bits partent du plus faible (0) au plus fort (7), comme sur la voie série.',
       accord: 'Pas d’horloge : la carte et les modules connaissent d’avance la durée d’un bit.',
       legende:

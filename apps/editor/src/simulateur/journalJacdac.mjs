@@ -111,7 +111,8 @@ export function creerJournalJacdac({
       const reponse = parRang.size > 0 ? derniere + SANS_REPONSE_MS - horloge() : Infinity;
       return Math.min(lots.avantAttente(), reponse);
     },
-    // What ran is over: all leaves, a question without its reply as it is.
+    // What ran is over, or stops: all leaves, a question without its reply as it is. The line has
+    // told all its frames before (terminer() of puces/ligneJacdac.mjs): no reply is on its way.
     vider() {
       assembleur.finir();
       lots.expedier();

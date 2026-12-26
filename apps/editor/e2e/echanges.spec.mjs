@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test';
 import { TEXTES_BUS } from '../src/textes/bus.fr.mjs';
 import { TEXTES } from '../src/textes/fr.mjs';
 import { installerFausseCarte } from './fausseCarte.mjs';
-import { remplir } from './navigateurs.mjs';
+import { remplir, verifierEnVue } from './navigateurs.mjs';
 
 // The simulator needs it (playwright.config.mjs).
 test.use({ serviceWorkers: 'allow' });
@@ -700,6 +700,108 @@ for (const largeur of [1366, 390]) {
   });
 }
 
+const KIT = `from time import sleep
+from jacdac import KeycapButton, LightSensor, MagnetSensor, RgbRing, RotaryButton, Slider
+capteur = LightSensor()
+modules = [m() for m in (KeycapButton, MagnetSensor, RgbRing, RotaryButton, Slider)]
+print([m.is_connected() for m in modules])
+while True:
+    capteur.light_level()
+    sleep(1)
+`;
+
+for (const [largeur, hauteur] of [
+  [1366, 768],
+  [390, 844],
+]) {
+  test(`at ${largeur} px, a choice shows its sentence, whatever was looked at before`, async ({
+    page,
+  }) => {
+    await ouvrirJacdac(page, { programme: KIT, largeur });
+    await page.setViewportSize({ width: largeur, height: hauteur });
+    await essayerJacdac(page);
+    await expect(lignesJacdac(page).nth(1)).toBeVisible({ timeout: 30_000 });
+    const detail = page.locator('.echanges-detail');
+    // The box of the value, whose bits are far below the sentence.
+    const regarderLaValeur = async () => {
+      await contenu(page).getByRole('option').last().click();
+      await detail.evaluate((e) => (e.scrollTop = e.scrollHeight));
+      await expect.poll(() => detail.evaluate((e) => e.scrollTop)).toBeGreaterThan(20);
+      await expect(phrase(page)).not.toBeInViewport();
+    };
+    await lignesJacdac(page).first().click();
+    await verifierEnVue(phrase(page));
+    await regarderLaValeur();
+    await lignesJacdac(page).nth(1).click();
+    await verifierEnVue(phrase(page));
+    await regarderLaValeur();
+    await fond(page).click();
+    await expect(lignesDeFond(page).nth(1)).toBeVisible();
+    await lignesDeFond(page).nth(1).click();
+    await expect(phrase(page)).toContainText('nnonce');
+    await verifierEnVue(phrase(page));
+  });
+}
+
+test('on a narrow panel, the detail of a choice stays in view while frames keep coming', async ({
+  page,
+}) => {
+  await ouvrirJacdac(page, { programme: KIT, largeur: 390 });
+  await essayerJacdac(page);
+  await fond(page).click({ timeout: 30_000 });
+  // The oldest ones are forgotten at each batch.
+  await expect.poll(() => nombreDeFond(page), { timeout: 30_000 }).toBeGreaterThan(55);
+  const corps = page.locator('.echanges-corps');
+  await lignesDeFond(page).nth(45).click();
+  const choisi = await corps.evaluate((e) => e.scrollTop);
+  expect(choisi).toBeGreaterThan(0);
+  const avant = await nombreDeFond(page);
+  await expect.poll(() => nombreDeFond(page), { timeout: 15_000 }).toBeGreaterThan(avant + 12);
+  expect(await corps.evaluate((e) => e.scrollTop)).toBe(choisi);
+  await expect(phrase(page)).toBeInViewport();
+});
+
+for (const largeur of [1366, 390]) {
+  test(`at ${largeur} px, the names of the frames are beside their boxes, and no stop of the keyboard`, async ({
+    page,
+  }) => {
+    await ouvrirJacdac(page, {
+      programme: `from jacdac import KeycapButton
+bouton = KeycapButton()
+bouton.identify()
+`,
+      largeur,
+    });
+    await essayerJacdac(page);
+    await lignesJacdac(page).first().click({ timeout: 30_000 });
+    const rangee = trame(page, 'Commande');
+    await expect(rangee).toBeVisible();
+    // The longest names, whatever the font of the browser.
+    for (const nom of ['Commande', 'Événement']) {
+      const ecart = await rangee.evaluate((boites, texte) => {
+        const nom = boites.previousElementSibling;
+        nom.textContent = texte;
+        const mots = document.createRange();
+        mots.selectNodeContents(nom);
+        return boites.getBoundingClientRect().left - mots.getBoundingClientRect().right;
+      }, nom);
+      expect(ecart, nom).toBeGreaterThanOrEqual(0);
+    }
+
+    // A row wider than the panel is no control.
+    await rangee.evaluate((e) => {
+      e.style.maxWidth = '120px';
+    });
+    expect(await rangee.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeGreaterThan(0);
+    await contenu(page).focus();
+    await page.keyboard.press('Tab');
+    await expect(page.getByRole('group', { name: JACDAC.signal.traceSchema })).toBeFocused();
+    // A click on a box leaves the focus to the list, for its arrows.
+    await rangee.getByRole('option').first().click();
+    await expect(contenu(page)).toBeFocused();
+  });
+}
+
 test('the background stays usable while its frames keep coming', async ({ page }) => {
   await ouvrirJacdac(page, {
     programme: `from time import sleep
@@ -799,8 +901,11 @@ anneau._services[0].set_pixels(bytes(range(225)))
   await longue.click({ timeout: 30_000 });
   await expect(trame(page, 'Écriture').getByRole('option')).toHaveCount(9);
   await expect(trame(page, 'Accusé').getByRole('option')).toHaveCount(7);
+  // Without any box chosen: the drawing alone would look whole.
+  const omis = page.getByText('201 des 225 octets de la valeur ne sont pas dessinés.');
+  await expect(omis).toBeVisible();
   await contenu(page).getByRole('option').filter({ hasText: '75 couleurs' }).click();
-  await expect(page.getByText(JACDAC.signal.omis(225, 24))).toBeVisible();
+  await expect(omis).toHaveCount(1);
   await expect(bits(page)).toHaveCount(240);
   await expect(page.locator('.signal-valeur')).toHaveCount(240);
   await sansDebordement(page);
