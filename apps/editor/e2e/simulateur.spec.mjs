@@ -1003,6 +1003,25 @@ while True:
   await expect(appuyer).toHaveAttribute('aria-pressed', 'false');
 });
 
+// Wherever a module lives, in the engine or in the page: its row does not move the others.
+for (const [largeur, attendues] of [
+  [1280, [67.84, 130.69, 95.84, 99.84, 99.84, 171.84]],
+  [390, [103.84, 202.69, 117.84, 133.84, 133.84, 171.84]],
+]) {
+  test(`the rows of kit A keep their height, ${largeur} px wide`, async ({ page }) => {
+    await ouvrir(page, { largeur, programme: 'from jacdac import devices\ndevices()\n' });
+    await essayer(page);
+    const lignes = page.locator('.simu-module');
+    await expect(lignes).toHaveCount(6, CHARGEMENT);
+    const hauteurs = await lignes.evaluateAll((lis) =>
+      lis.map((li) => li.getBoundingClientRect().height),
+    );
+    hauteurs.forEach((hauteur, i) => {
+      expect(Math.abs(hauteur - attendues[i]), `row ${i + 1}: ${hauteur}`).toBeLessThan(1);
+    });
+  });
+}
+
 test('a Jacdac module that identify() makes blink stops, also after the end of the program', async ({
   page,
 }) => {
