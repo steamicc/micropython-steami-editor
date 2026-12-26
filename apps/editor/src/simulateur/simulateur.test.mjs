@@ -1510,6 +1510,109 @@ test('the exchanges: those of a stopped program still arrive, a new run empties 
   assert.equal(b.simulateur.echanges.liste.length, 0, 'the engine before is gone');
 });
 
+const lotSerie = (n, oublies = 0, premier = 0, ouvert) => ({
+  ...lot(n, oublies, premier),
+  ...(ouvert !== undefined && { ouvert: { numero: ouvert } }),
+});
+
+test('the messages: the last 500, with the line that is still open', () => {
+  const b = banc();
+  let appels = 0;
+  let autres = 0;
+  b.simulateur.abonnerMessages(() => appels++);
+  const worker = b.demarrer();
+  assert.deepEqual(b.simulateur.messages, { liste: [], oublies: 0 });
+  b.simulateur.abonner(() => autres++);
+  const numeros = () => b.simulateur.messages.liste.map(({ numero }) => numero);
+
+  worker.envoyer('serie', lotSerie(0, 0, 0, 0));
+
+  b.image();
+  const premier = b.simulateur.messages;
+  assert.deepEqual(numeros(), [0]);
+  assert.equal(b.simulateur.messages, premier, 'the same object while nothing changes');
+  worker.envoyer('serie', lotSerie(2, 0, 0, 2));
+  b.image();
+  assert.deepEqual(numeros(), [0, 1, 2]);
+  worker.envoyer('serie', lotSerie(498, 0, 2, 500));
+  b.image();
+  assert.equal(b.simulateur.messages.liste.length, 500);
+  assert.equal(b.simulateur.messages.oublies, 1);
+  assert.equal(numeros().at(-1), 500);
+  worker.envoyer('serie', lotSerie(1, 7, 500));
+  b.image();
+  assert.equal(b.simulateur.messages.liste.length, 500);
+  assert.equal(b.simulateur.messages.oublies, 8);
+  assert.equal(numeros().at(-1), 500);
+  assert.equal(appels, 4);
+  assert.equal(autres, 0);
+  assert.equal(b.simulateur.echanges.liste.length, 0);
+});
+
+test('the messages: those of a stopped program still arrive, a new run empties them', () => {
+  const b = banc();
+  const worker = b.demarrer();
+  worker.envoyer('serie', lotSerie(1));
+  b.image();
+  b.simulateur.arreter();
+  worker.envoyer('serie', lotSerie(2));
+  b.image();
+  assert.equal(b.simulateur.messages.liste.length, 3);
+  worker.envoyer('fin', { raison: 'normale' });
+  let appels = 0;
+  b.simulateur.abonnerMessages(() => appels++);
+  b.simulateur.executer(projet('b'));
+  assert.deepEqual(b.simulateur.messages, { liste: [], oublies: 0 });
+  assert.equal(appels, 1);
+  worker.envoyer('serie', lotSerie(2));
+  b.image();
+  assert.equal(b.simulateur.messages.liste.length, 0, 'the engine before is gone');
+});
+
+test('the messages that a later batch says are of the line', () => {
+  const b = banc();
+  const worker = b.demarrer();
+  const pendant = { ligne: 2, passage: 1 };
+  worker.envoyer('serie', lotSerie(2));
+  b.image();
+  worker.envoyer('serie', { ...lotSerie(1, 0, 2), plages: [{ de: 1, a: 3, pendant }] });
+  b.image();
+  assert.deepEqual(
+    b.simulateur.messages.liste.map((m) => m.pendant ?? null),
+    [null, pendant, pendant],
+  );
+});
+
+test('the messages that come with a packet of the output, also once stopped', () => {
+  const b = banc();
+  const worker = b.demarrer();
+  worker.envoyer('sortie', { texte: '0\n', serie: lotSerie(1) });
+  b.simulateur.arreter();
+  worker.envoyer('sortie', { texte: '1\n', serie: lotSerie(1, 0, 1) });
+  b.toutAfficher();
+  assert.equal(b.simulateur.messages.liste.length, 2);
+});
+
+test('the messages: told to the page once a frame, however many batches come', () => {
+  const b = banc();
+  const worker = b.demarrer();
+  b.toutAfficher();
+  let appels = 0;
+  b.simulateur.abonnerMessages(() => appels++);
+  for (let i = 0; i < 50; i++) worker.envoyer('serie', lotSerie(1, 0, i));
+  assert.equal(appels, 0);
+  b.image();
+  assert.equal(appels, 1);
+  assert.equal(b.simulateur.messages.liste.length, 50);
+  // A run that starts empties them at once, and the frame that was asked for says no more.
+  worker.envoyer('serie', lotSerie(1, 0, 50));
+  b.simulateur.executer(projet('b'));
+  assert.equal(appels, 2);
+  b.toutAfficher();
+  assert.equal(appels, 2);
+  assert.deepEqual(b.simulateur.messages, { liste: [], oublies: 0 });
+});
+
 test('a line to observe: main.py leaves marked, the project of the page does not', () => {
   const b = banc({ marquage });
   const attendu = { ligne: 2, sortie: true, suite: false, noms: [], affecte: false };

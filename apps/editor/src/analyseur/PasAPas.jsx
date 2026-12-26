@@ -25,9 +25,11 @@ function useAvance({ arrete, ligne }) {
 }
 
 // It stays focusable while it cannot answer.
-function Ordre({ inactif, className = 'bouton bouton-bordure', onClick, children }) {
+function Ordre(proprietes) {
+  const { ref, inactif, className = 'bouton bouton-bordure', onClick, children } = proprietes;
   return (
     <button
+      ref={ref}
       type="button"
       className={className}
       aria-disabled={inactif || undefined}
@@ -40,9 +42,11 @@ function Ordre({ inactif, className = 'bouton bouton-bordure', onClick, children
 }
 
 // retour: the button that starts a step by step, which takes the focus when the orders go away
-// with it. demandee: a pause has been asked, and the program has not stopped yet.
+// with it; premier: the first order, for the focus that comes back from another view.
+// demandee: a pause has been asked, and the program has not stopped yet.
 function Commandes(proprietes) {
   const { pas, avance, demandee, onEtape, onContinuer, onPause, onArreter, retour } = proprietes;
+  const { premier } = proprietes;
   const rangee = useRef(null);
   useLayoutEffect(() => {
     const e = rangee.current;
@@ -53,7 +57,7 @@ function Commandes(proprietes) {
   }, [retour]);
   return (
     <div className="pas-commandes" ref={rangee}>
-      <Ordre className="bouton bouton-principal" inactif={avance} onClick={onEtape}>
+      <Ordre ref={premier} className="bouton bouton-principal" inactif={avance} onClick={onEtape}>
         {T.etapeSuivante}
       </Ordre>
       <Ordre
@@ -179,18 +183,23 @@ function useOrdres(pas, { onContinuer, onPause }) {
   };
 }
 
+// What a step by step keeps while its view does not show: whether the program is said to run,
+// and the orders that wait for its stop. pas: simulateur.pas, or null. To call where it outlives
+// PasAPas, which takes what it gives as suivi.
+export function useSuiviDuPas(pas, { onContinuer, onPause }) {
+  const enPas = pas && !pas.refus ? pas : null;
+  const avance = useAvance(enPas ?? { arrete: true, ligne: null });
+  return { avance, ...useOrdres(enPas, { onContinuer, onPause }) };
+}
+
 // pas: simulateur.pas, or null. bilan: simulateur.bilan while it is about main.py as it is, or
 // null. programme: { source (main.py as launched), change (main.py is not that any more, or
 // another project is on screen) }. Its head is always there, empty without a step by step: a live
 // region added with its text is not announced.
-export function PasAPas({ pas, bilan, programme, onContinuer, onPause, ...ordres }) {
+export function PasAPas({ pas, bilan, programme, suivi, ...ordres }) {
   const enPas = pas && !pas.refus ? pas : null;
   const vu = enPas ?? (pas ? null : bilan);
-  const avance = useAvance(enPas ?? { arrete: true, ligne: null });
-  const { demandee, ...reprise } = useOrdres(enPas, {
-    onContinuer,
-    onPause,
-  });
+  const { avance, demandee, ...reprise } = suivi;
   let dit = '';
   if (pas?.refus) dit = pas.refus === 'nom' ? T.pasRefus.nom() : T.pasRefus.marques;
   else if (enPas && avance) dit = demandee ? T.pauseDemandee : T.programmeAvance;
@@ -207,7 +216,7 @@ export function PasAPas({ pas, bilan, programme, onContinuer, onPause, ...ordres
         {code && <code>{code}</code>}
       </div>
       {enPas && (
-        <Commandes pas={enPas} avance={avance} demandee={demandee} {...reprise} {...ordres} />
+        <Commandes pas={enPas} avance={avance} demandee={demandee} {...ordres} {...reprise} />
       )}
       <p className="pas-change" role="status">
         {enPas && programme?.change ? T.programmeChange : ''}

@@ -1,16 +1,18 @@
-// An I2C exchange cut into what the view shows of it: its boxes, and the levels of its two lines
-// with the place of each byte and bit. Pure functions, no UI. Levels and suites as in i2c.mjs.
-// Of a serial message (serie.mjs), only the boxes.
+// An I2C exchange or a serial message cut into what the view shows of it: its boxes, and the
+// levels of its lines with the place of each byte and bit. Pure functions, no UI. Levels and
+// suites as in i2c.mjs; of a serial message (serie.mjs), TX alone.
 //
-// A key of reperes is `partie:rang` for a byte, rang 0 being the address, and `partie:rang:bit`
-// for one of its nine bits. A byte goes from the first rise of SCL to the fall after the ninth
-// pulse, a bit is the time during which SCL is high.
+// A key of reperes is `partie:rang` for a byte and `partie:rang:bit` for one of its bits.
+// I2C: rang 0 is the address, a byte has nine bits, it goes from the first rise of SCL to the
+// fall after the ninth pulse, a bit is the time during which SCL is high. Serial: rang is that of
+// the byte, which has ten bits of the same width, from the start to the stop.
 import { TEXTES_BUS } from '../textes/bus.fr.mjs';
 import { hexa } from './phrases.mjs';
-import { caracteres } from './serie.mjs';
+import { caracteres, montrer } from './serie.mjs';
 
 const SCL = 1;
 const SDA = 2;
+const TX = 2;
 
 const T = TEXTES_BUS.cases;
 
@@ -30,10 +32,18 @@ const bitsSerie = (octet) => [0, ...Array.from({ length: 8 }, (_, i) => (octet >
 function casesDuMessage(octets) {
   let rang = 0;
   return caracteres(octets).map((c) => {
-    const texte =
-      c.texte === null ? hexa(c.octets[0]) : (TEXTES_BUS.caracteres[c.texte] ?? c.texte);
+    const brut = c.texte === null;
+    const texte = brut ? hexa(c.octets[0]) : (TEXTES_BUS.caracteres[c.texte] ?? montrer(c.texte));
     const bits = c.octets.map(bitsSerie);
-    const boite = { genre: 'caractere', texte, octets: c.octets, bits, partie: 0, rang };
+    const boite = {
+      genre: 'caractere',
+      texte,
+      octets: c.octets,
+      bits,
+      partie: 0,
+      rang,
+      ...(brut && { brut }),
+    };
     rang += c.octets.length;
     return boite;
   });
@@ -43,7 +53,8 @@ function casesDuMessage(octets) {
 // fin: the last byte of a reading, not acknowledged.
 // rang is that of the byte in its part; -1 for its start, after the last byte for the stop.
 // Nothing for a doubtful exchange, whose bytes are not shown, nor for a scan.
-// A serial message: [{ genre: 'caractere', texte, octets, bits: number[10][], partie: 0, rang }].
+// A serial message: [{ genre: 'caractere', texte, octets, bits: number[10][], partie: 0, rang,
+// brut? }], brut for a byte that is not of a text.
 export function cases({ bus, parties, coupe, douteux, balayage }) {
   if (douteux || balayage) return [];
   if (bus === 'SERIE') return casesDuMessage(parties[0].octets);
@@ -79,15 +90,50 @@ export function cases({ bus, parties, coupe, douteux, balayage }) {
   return liste;
 }
 
-// { suites, reperes }: a regular drawing of the exchange, without any time.
+// A run added to suites, one with the last one at the same level.
+function ajouterSuite(suites, niveau, n) {
+  if (suites.at(-1)?.[0] === niveau) suites.at(-1)[1] += n;
+  else suites.push([niveau, n]);
+}
+
+// The ten bits of the byte at rang, between its two marks.
+function marquerOctet(reperes, rang, de, a) {
+  const largeur = (a - de) / 10;
+  reperes[`0:${rang}`] = [de, a];
+  for (let i = 0; i < 10; i++) {
+    reperes[`0:${rang}:${i}`] = [de + i * largeur, de + (i + 1) * largeur];
+  }
+}
+
+// TX at rest before and after, the bytes back to back.
+function schemaDuMessage(liste) {
+  const suites = [];
+  const reperes = {};
+  let point = 0;
+  const poser = (bit, n) => {
+    ajouterSuite(suites, bit ? TX : 0, n);
+    point += n;
+  };
+  poser(1, 8);
+  for (const { bits, rang } of liste) {
+    bits.forEach((octet, k) => {
+      marquerOctet(reperes, rang + k, point, point + 40);
+      for (const bit of octet) poser(bit, 4);
+    });
+  }
+  poser(1, 8);
+  return { suites, reperes };
+}
+
+// { suites, reperes }: a regular drawing of the exchange or of the message, without any time.
 export function schema(echange) {
   const liste = cases(echange);
+  if (echange.bus === 'SERIE') return schemaDuMessage(liste);
   const suites = [];
   const reperes = {};
   let point = 0;
   const poser = (niveau, n) => {
-    if (suites.at(-1)?.[0] === niveau) suites.at(-1)[1] += n;
-    else suites.push([niveau, n]);
+    ajouterSuite(suites, niveau, n);
     point += n;
   };
 
@@ -118,12 +164,31 @@ export function schema(echange) {
   return { suites, reperes };
 }
 
+// The first max bytes of a serial message, fewer not to cut inside a character.
+function bornerMessage(message, max) {
+  const [partie] = message.parties;
+  let n = 0;
+  for (const { octets } of caracteres(partie.octets)) {
+    if (n + octets.length > max) break;
+    n += octets.length;
+  }
+  const court = {
+    ...partie,
+    octets: partie.octets.slice(0, n),
+    reperes: partie.reperes?.slice(0, n),
+  };
+  // Measured: the window stops with the last byte kept.
+  const fin = court.reperes?.at(-1)?.[1];
+  return { ...message, parties: [court], coupe: true, fin };
+}
+
 // { court, total }: the exchange cut after its first max data bytes, and how many it has; total
 // null when whole. A transfer may carry thousands of them.
 export function borner(echange, max) {
   const total = echange.parties.reduce((somme, p) => somme + p.octets.length, 0);
   // Nothing of a doubtful one is drawn byte by byte, and the cut could take the glitch away.
   if (total <= max || echange.douteux) return { court: echange, total: null };
+  if (echange.bus === 'SERIE') return { court: bornerMessage(echange, max), total };
   const parties = [];
   let reste = max;
   for (const partie of echange.parties) {
@@ -154,12 +219,12 @@ function decouper(suites, de, a) {
   return morceaux;
 }
 
-// How many points, taken from the first of these runs and up to marge, have the bus at rest:
-// beyond, another exchange is on it.
-function auRepos(suites, marge) {
+// How many points, taken from the first of these runs and up to marge, have the lines at rest:
+// beyond, another exchange or message is on them.
+function auRepos(suites, marge, repos) {
   let points = 0;
   for (const [niveau, n] of suites) {
-    if (niveau !== (SCL | SDA) || points >= marge) break;
+    if (niveau !== repos || points >= marge) break;
     points += n;
   }
   return Math.min(points, marge);
@@ -181,28 +246,33 @@ function hauts(suites) {
   return liste;
 }
 
-// { suites, reperes, duree }: what was measured of an exchange that decoderI2c found in this
-// capture, with a margin on each side; duree in µs, that of what is given. null without times.
-export function fenetre(capture, echange) {
-  if (echange.debut === undefined) return null;
-  const enPoints = (us) => Math.round((us * capture.frequence) / 1e6);
-  const [debut, fin] = [enPoints(echange.debut), enPoints(echange.fin)];
-  const total = capture.suites.reduce((somme, [, n]) => somme + n, 0);
-  // A point at least: the start of a very short exchange is an edge that needs the level before.
-  const marge = Math.max(1, Math.round((fin - debut) * MARGE));
-  const avant = auRepos(decouper(capture.suites, 0, debut).reverse(), marge);
-  const apres = auRepos(decouper(capture.suites, fin, total), marge);
-  const de = debut - avant;
-  const a = fin + apres;
+// The runs of TX alone: what comes on RX is not drawn.
+function deTx(suites) {
+  const liste = [];
+  for (const [niveau, n] of suites) ajouterSuite(liste, niveau & TX, n);
+  return liste;
+}
 
-  const suites = decouper(capture.suites, de, a);
-  // The bits of a byte read while SCL is high. The bytes come in order: one pass for all.
+// The marks of the bytes of a measured message, those of decoderSerie.
+function reperesDuMessage(message, enPoint) {
+  const reperes = {};
+  for (const { octets, rang } of cases(message)) {
+    for (let k = rang; k < rang + octets.length; k++) {
+      marquerOctet(reperes, k, ...message.parties[0].reperes[k].map(enPoint));
+    }
+  }
+  return reperes;
+}
+
+// The marks of a measured exchange: the bits of a byte are read while SCL is high.
+function reperesDeLEchange(echange, suites, enPoint) {
+  // The bytes come in order: one pass for all.
   const impulsions = hauts(suites);
   let k = 0;
   const reperes = {};
   for (const { bits, partie, rang } of cases(echange)) {
     if (!bits) continue;
-    const [montee, descente] = echange.parties[partie].reperes[rang].map((us) => enPoints(us) - de);
+    const [montee, descente] = echange.parties[partie].reperes[rang].map(enPoint);
     const cle = `${partie}:${rang}`;
     reperes[cle] = [montee, descente];
     while (k < impulsions.length && impulsions[k][0] < montee) k++;
@@ -210,5 +280,31 @@ export function fenetre(capture, echange) {
       reperes[`${cle}:${i}`] = impulsions[k];
     }
   }
+  return reperes;
+}
+
+// { suites, reperes, duree }: what was measured of an exchange that decoderI2c found in this
+// capture, or of a message that decoderSerie found, with a margin on each side; duree in µs,
+// that of what is given. null without times.
+export function fenetre(capture, echange) {
+  if (echange.debut === undefined) return null;
+  const serie = echange.bus === 'SERIE';
+  const lignes = serie ? deTx(capture.suites) : capture.suites;
+  const repos = serie ? TX : SCL | SDA;
+  const enPoints = (us) => Math.round((us * capture.frequence) / 1e6);
+  const [debut, fin] = [enPoints(echange.debut), enPoints(echange.fin)];
+  const total = lignes.reduce((somme, [, n]) => somme + n, 0);
+  // A point at least: the start of a very short exchange is an edge that needs the level before.
+  const marge = Math.max(1, Math.round((fin - debut) * MARGE));
+  const avant = auRepos(decouper(lignes, 0, debut).reverse(), marge, repos);
+  const apres = auRepos(decouper(lignes, fin, total), marge, repos);
+  const de = debut - avant;
+  const a = fin + apres;
+
+  const suites = decouper(lignes, de, a);
+  const enPoint = (us) => enPoints(us) - de;
+  const reperes = serie
+    ? reperesDuMessage(echange, enPoint)
+    : reperesDeLEchange(echange, suites, enPoint);
   return { suites, reperes, duree: ((a - de) * 1e6) / capture.frequence };
 }

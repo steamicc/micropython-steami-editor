@@ -94,16 +94,17 @@ export function direObservation(etat) {
 }
 
 // What the view says of the exchanges of the simulator: { vide (without any), messages }.
-export function direSimulation({ liste, oublies, observe, sansFin }, marche) {
+// mots: TEXTES_BUS, or its serie for the messages of the serial line.
+export function direSimulation({ liste, oublies, observe, sansFin }, marche, mots = T) {
   const messages = [];
   const vus = liste.some((e) => e.pendant);
   if (observe?.refusee) messages.push(T.problemes.refus(observe.ligne));
   // Some may have been forgotten: nothing is said of them then.
   else if (observe && marche === 'fini' && liste.length && !oublies && !vus) {
     // Without its end, it may have made some after those that are placed.
-    messages.push((sansFin ? T.ligneNonReperee : T.videLigne)(observe.ligne));
+    messages.push((sansFin ? mots.ligneNonReperee : mots.videLigne)(observe.ligne));
   }
-  if (sansFin && vus && observe) messages.push(T.finNonVue);
-  const vide = { avant: T.vide, encours: T.videEnCours, fini: T.videFini }[marche];
+  if (sansFin && vus && observe) messages.push(mots.finNonVue);
+  const vide = { avant: mots.vide, encours: mots.videEnCours, fini: mots.videFini }[marche];
   return { vide, messages };
 }

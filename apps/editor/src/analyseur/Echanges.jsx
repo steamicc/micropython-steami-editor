@@ -1,12 +1,14 @@
 import { Component, memo, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { decrire, hexa, memeGeste, regrouper } from '../bus/phrases.mjs';
+import { decrire, extrait, hexa, memeGeste, regrouper } from '../bus/phrases.mjs';
 import { TEXTES_BUS as T } from '../textes/bus.fr.mjs';
-import { SignalI2c } from './SignalI2c.jsx';
+import { Signal } from './Signal.jsx';
 
 // The addresses written of a scan.
 const ADRESSES_ECRITES = 64;
 // Pixels from the end of the list under which it is at the bottom.
 const MARGE_DU_BAS = 2;
+// The words of the list of exchanges; TEXTES_BUS.serie has those of the messages.
+const MOTS = { liste: T.liste, choisir: T.choisir, titre: T.signal.titre };
 
 function adressesEnHexa(adresses) {
   if (!adresses.length) return T.aucunOctet;
@@ -15,6 +17,17 @@ function adressesEnHexa(adresses) {
     .map((adresse) => hexa(adresse))
     .join(' ');
   return adresses.length > ADRESSES_ECRITES ? T.premiersOctets(debut, adresses.length) : debut;
+}
+
+function Extrait({ echange }) {
+  const { texte, note } = extrait(echange);
+  if (note) return <span className="echanges-note">{texte}</span>;
+  // Isolated: a text read from right to left does not move what follows it.
+  return (
+    <span className="echanges-texte">
+      <bdi>{texte}</bdi>
+    </span>
+  );
 }
 
 // Memoized: most lines stay the same from one batch to the next.
@@ -47,7 +60,12 @@ const Ligne = memo(function Ligne(proprietes) {
       {source && pendant && (
         <span className="echanges-source">{T.ligneEchange(pendant.ligne)}</span>
       )}
-      <span className="echanges-acteurs">{acteurs}</span>
+      {/* A serial message: its text is what one looks for, and its way never changes. */}
+      {echange.bus === 'SERIE' ? (
+        <Extrait echange={echange} />
+      ) : (
+        <span className="echanges-acteurs">{acteurs}</span>
+      )}
       <span className="echanges-resume">{resume}</span>
       {fois > 1 && <span className="echanges-fois">{T.fois(fois)}</span>}
     </li>
@@ -90,7 +108,7 @@ class Suivi extends Component {
 
 // What the chosen exchange says, then its bytes and lines. Memoized: the list grows while one
 // is looked at.
-const Detail = memo(function Detail({ echange, numero, capture }) {
+const Detail = memo(function Detail({ echange, titre, capture }) {
   const { phrase, resume, etat } = decrire(echange);
   const { parties, balayage } = echange;
   // The board does not acknowledge the last byte that it reads: no error.
@@ -100,7 +118,7 @@ const Detail = memo(function Detail({ echange, numero, capture }) {
   return (
     <>
       <div className="echanges-dit">
-        <h3 className="echanges-titre">{T.signal.titre(numero)}</h3>
+        <h3 className="echanges-titre">{titre}</h3>
         {/* A doubtful decoding shows no byte. */}
         <p className="echanges-phrase">{etat === 'douteux' ? T.illisible : (phrase ?? resume)}</p>
         {finNormale && <p className="echanges-fin">{T.finDeLecture}</p>}
@@ -111,21 +129,21 @@ const Detail = memo(function Detail({ echange, numero, capture }) {
           <dd className="echanges-octets">{adressesEnHexa(balayage)}</dd>
         </dl>
       )}
-      <SignalI2c echange={echange} capture={capture} />
+      <Signal echange={echange} capture={capture} />
     </>
   );
 });
 
-// The I2C exchanges of a program, and the one chosen. liste: the last ones (bus/phrases.mjs
-// gives their shape); oublies: how many came before them; etat:
-// the line that says what they are; messages: what went wrong with them; vide: what to say
-// without any; capture: that of the board, from which the exchanges of liste were decoded;
-// sansFin: the end of the observed line was not seen; reperes: in the simulator, a line is
+// The I2C exchanges of a program, or its serial messages, and the one chosen. liste: the last
+// ones (bus/phrases.mjs gives their shape); oublies: how many came before them; etat: the line
+// that says what they are; messages: what went wrong with them; vide: what to say without any;
+// capture: that of the board, from which the exchanges of liste were decoded; sansFin: the end of the observed line was not seen; reperes: in the simulator, a line is
 // observed, and its exchanges stand out; sources: each one says the line that made it; debut: the
-// list is shown from its start, not followed; surChoix(): one has just been chosen, and is in view.
+// list is shown from its start, not followed; surChoix(): one has just been chosen, and is in view;
+// mots: what names the list and its lines, for the messages.
 export function Echanges(proprietes) {
   const { liste, oublies, etat, messages = [], vide, capture, sansFin, reperes } = proprietes;
-  const { debut = false, sources = false, surChoix } = proprietes;
+  const { debut = false, sources = false, surChoix, mots = MOTS } = proprietes;
   // The numbers count the exchanges from the first one, kept or not: that of a line, and
   // that of the last exchange that it gathers.
   const lignes = useMemo(() => {
@@ -208,7 +226,7 @@ export function Echanges(proprietes) {
             <ul
               ref={listbox}
               role="listbox"
-              aria-label={T.liste}
+              aria-label={mots.liste}
               aria-activedescendant={suit ? undefined : idLigne(lignes[choisie])}
               tabIndex={0}
               className="echanges-liste"
@@ -238,11 +256,11 @@ export function Echanges(proprietes) {
                 // Another exchange chosen: no byte of it is.
                 key={choix.numero}
                 echange={montre}
-                numero={suit ? choix.numero : lignes[choisie].numero}
+                titre={mots.titre(suit ? choix.numero : lignes[choisie].numero)}
                 capture={capture}
               />
             ) : (
-              <p className="echanges-aide">{T.choisir}</p>
+              <p className="echanges-aide">{mots.choisir}</p>
             )}
           </div>
         </div>

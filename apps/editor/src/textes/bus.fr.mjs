@@ -44,6 +44,7 @@ export const TEXTES_BUS = {
   // The view of the exchanges (analyseur/).
   vues: 'Vue de l’analyseur',
   vueEchanges: 'I²C',
+  vueSerie: 'Série',
   vueLibre: 'Réglage libre',
   liste: 'Échanges I2C',
   vide: 'Lancer le programme avec Essayer : ses échanges s’affichent ici.',
@@ -67,7 +68,8 @@ export const TEXTES_BUS = {
   // The box of a serial character that has no glyph of its own.
   caracteres: { ' ': 'espace', '\r': '\\r', '\n': '\\n', '\t': '\\t' },
 
-  // What shows an exchange bit by bit (analyseur/SignalI2c.jsx).
+  // What shows an exchange or a message bit by bit (analyseur/Signal.jsx).
+  // Those that say « échange » are replaced by those of serie, for the messages.
   signal: {
     titre: (numero) => `Échange ${numero}`,
     octets: 'Octets de l’échange',
@@ -264,7 +266,52 @@ export const TEXTES_BUS = {
 
   // A serial message. contenu: texte(), pasUnTexte() or nothing.
   serie: {
-    texte: (texte) => `le texte «\u00a0${texte}\u00a0»`,
+    // The view of the messages (analyseur/VueSerie.jsx), as the strings of the exchanges.
+    liste: 'Messages de la ligne série',
+    simule:
+      'Messages du programme simulé. Schéma dessiné à partir des octets, ce n’est pas une mesure.',
+    vide: 'Lancer le programme avec Essayer : ses messages s’affichent ici.',
+    videEnCours: 'Aucun message pour l’instant.',
+    videFini: 'Aucun message pendant ce programme.',
+    videLigne: (ligne) => `Aucun message pendant la ligne ${ligne}.`,
+    ligneNonReperee: (ligne) =>
+      `La fin de la ligne ${ligne} n’a pas été vue : ses messages ne sont pas repérés.`,
+    finNonVue:
+      'La fin de la ligne n’a pas été vue : des messages des lignes suivantes peuvent s’y trouver.',
+    choisir: 'Choisir un message pour voir ses caractères.',
+    titre: (numero) => `Message ${numero}`,
+    // A step by step goes on while this view shows.
+    pasArrete: (ligne) => `Pas à pas en cours : le programme est arrêté avant la ligne ${ligne}.`,
+    pasAvance: 'Pas à pas en cours : le programme avance.',
+    revenirAuPas: 'Revenir au pas à pas',
+    signal: {
+      octets: 'Caractères du message',
+      choisir: 'Choisir un caractère pour voir ses bits.',
+      enBits: (octet) => `${octet} en bits, dans l’ordre d’envoi`,
+      depart: 'départ',
+      arret: 'arrêt',
+      departDit: (valeur) => `bit de départ : ${valeur}`,
+      arretDit: (valeur) => `bit d’arrêt : ${valeur}`,
+      pasUnCaractere: 'pas un caractère',
+      cadre: 'Chaque octet part avec un bit de départ à 0 et finit par un bit d’arrêt à 1.',
+      ordre: 'Les bits partent du plus faible (0) au plus fort (7) : c’est l’inverse de l’I²C.',
+      accord:
+        'Pas d’horloge : la carte et l’ordinateur se sont mis d’accord sur 115\u202f200 bits par seconde.',
+      tx: 'TX (carte vers ordinateur)',
+      traceMesure: 'Signal mesuré sur la ligne TX',
+      traceSchema: 'Schéma de la ligne TX',
+      mesure: (duree) => `Signal mesuré sur la carte · durée du message : ${duree}`,
+    },
+
+    // The line of the list of an empty message.
+    videCourt: 'ligne vide',
+    espaces: (n) => `${n} espace${n > 1 ? 's' : ''}`,
+    // A long message of the simulator, cut: what its line and its sentence say.
+    suiteCourte: 'suite au message suivant',
+    suite: (n, contenu) =>
+      `La carte envoie ${octets(n)} : ${contenu}. Ce message est long : la suite est dans le message suivant.`,
+    // Isolated (U+2068, U+2069): a text read from right to left does not move the sentence.
+    texte: (texte) => `le texte «\u00a0\u2068${texte}\u2069\u00a0»`,
     // valeurs: the bytes, or '' when there are too many.
     pasUnTexte: (n, valeurs) =>
       (n > 1 ? 'des octets qui ne forment pas un texte' : 'un octet qui n’est pas un texte') +

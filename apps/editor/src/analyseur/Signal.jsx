@@ -1,10 +1,12 @@
-// An exchange bit by bit: its boxes, the chosen byte in bits, and its two lines, measured on the
-// board or drawn (bus/bits.mjs). The box or bit chosen stands out everywhere.
+// An exchange or a serial message bit by bit: its boxes, the chosen byte in bits, and its lines,
+// measured on the board or drawn (bus/bits.mjs). The box or bit chosen stands out everywhere.
+// What differs from one bus to the other: BusI2c.jsx and BusSerie.jsx.
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { borner, cases, fenetre, schema } from '../bus/bits.mjs';
-import { hexa } from '../bus/phrases.mjs';
 import { TEXTES_BUS as T } from '../textes/bus.fr.mjs';
 import { COULEURS_VOIES } from './Analyseur.jsx';
+import { I2C } from './BusI2c.jsx';
+import { SERIE } from './BusSerie.jsx';
 import { formaterMesure } from './unites.mjs';
 
 const S = T.signal;
@@ -14,82 +16,16 @@ const OCTETS_DESSINES = 64;
 // Pixels of a byte on the lines, and the most of a whole drawing.
 const LARGEUR_OCTET = 150;
 const LARGEUR_MAX = 20000;
-// The height of each line on the drawing, high and low level; the two names are placed by
-// style.css (.signal-noms).
-const HAUTEURS = [
-  { nom: 'SCL', masque: 1, haut: 16, bas: 28 },
-  { nom: 'SDA', masque: 2, haut: 47, bas: 59 },
-];
 const HAUTEUR = 62;
+// Pixels left before the start of a chosen byte too wide to be seen whole.
+const MARGE_DU_CHOIX = 4;
 
-function Case({ id, boite, choisie, onChoisir }) {
-  const { genre, texte, bits, fin } = boite;
-  const octet = bits && bits.slice(0, 8).reduce((n, bit) => n * 2 + bit, 0);
-  return (
-    <li
-      role="option"
-      id={id}
-      aria-selected={choisie}
-      aria-label={bits ? undefined : genre === 'debut' ? S.debut : S.arret}
-      className="signal-case"
-      data-genre={genre}
-      onClick={onChoisir}
-    >
-      <span className="signal-case-texte">{texte}</span>
-      {/* A sign, not a colour alone. The last byte read is not acknowledged: nothing wrong. */}
-      {bits && !fin && (
-        <span className="signal-accuse" data-refus={bits[8] === 1 ? true : undefined}>
-          <span aria-hidden="true">{bits[8] ? '✗' : '✓'}</span>
-          <span className="sr-seul">{bits[8] ? T.nonAcquitte : S.acquitte}</span>
-        </span>
-      )}
-      {genre === 'adresse' && <span className="signal-envoye">{S.envoye(hexa(octet))}</span>}
-    </li>
-  );
-}
-
-// The chosen box told in words: for a byte, its eight bits and the acknowledge.
-function Explication({ boite, adresse, bit, onBit }) {
-  if (!boite) return <p className="signal-aide">{S.choisir}</p>;
-  const { genre, bits } = boite;
-  if (!bits) {
-    return <p className="signal-explication">{genre === 'debut' ? S.debutDit : S.arretDit}</p>;
-  }
-  const octet = hexa(bits.slice(0, 8).reduce((n, b) => n * 2 + b, 0));
-  let accuse = S.accuseDonne;
-  if (bits[8]) accuse = boite.fin ? S.accuseFin : S.accuseAbsent;
-  return (
-    <div className="signal-explication">
-      {genre === 'adresse' && (
-        <p className="signal-calcul">{S.calcul(hexa(adresse), bits[7], octet)}</p>
-      )}
-      <p>{S.enBits(octet)}</p>
-      <div className="signal-bits">
-        {bits.map((valeur, i) => (
-          <span key={i} className="signal-bit" data-accuse={i === 8 ? true : undefined}>
-            <span aria-hidden="true">{i === 8 ? S.accuse : 7 - i}</span>
-            <button
-              type="button"
-              aria-pressed={bit === i}
-              aria-label={i === 8 ? S.accusant(valeur) : S.bit(7 - i, valeur)}
-              onClick={() => onBit(bit === i ? null : i)}
-            >
-              {valeur}
-            </button>
-          </span>
-        ))}
-      </div>
-      <p>{accuse}</p>
-      <p className="signal-aide">{S.lu}</p>
-    </div>
-  );
-}
-
-// The two lines. reperes: those of bits.mjs; choisi: the key of the byte or bit that stands
-// out, or null; octets: the boxes that have a place on the lines.
-function Traces({ suites, reperes, octets, choisi, nom, onChoisir }) {
+// The lines of bus (BusI2c.jsx, BusSerie.jsx). reperes: those of bits.mjs; place: the two points
+// of what stands out, or null; valeurs: [[key of reperes, bit]], written on the lines; zones:
+// the boxes that have a place on them, { cle, choix, texte, de, a }.
+function Traces({ bus, suites, reperes, place, valeurs, zones, nom, onChoisir }) {
   const total = suites.reduce((somme, [, n]) => somme + n, 0);
-  const premier = octets.length ? reperes[`${octets[0].partie}:${octets[0].rang}`] : null;
+  const premier = zones.length ? reperes[zones[0].cle] : null;
   const echelle = Math.min(
     premier ? LARGEUR_OCTET / (premier[1] - premier[0]) : 600 / total,
     LARGEUR_MAX / total,
@@ -97,7 +33,7 @@ function Traces({ suites, reperes, octets, choisi, nom, onChoisir }) {
   const x = (point) => Math.round(point * echelle * 10) / 10;
   const courbes = useMemo(
     () =>
-      HAUTEURS.map(({ masque, haut, bas }) => {
+      bus.voies.map(({ masque, haut, bas }) => {
         let point = 0;
         return suites
           .map(([niveau, n]) => {
@@ -108,11 +44,10 @@ function Traces({ suites, reperes, octets, choisi, nom, onChoisir }) {
           })
           .join(' ');
       }),
-    [suites, echelle],
+    [bus, suites, echelle],
   );
 
   const defile = useRef(null);
-  const place = choisi ? reperes[choisi] : null;
   // The byte chosen comes into view: along the lines, and with them in the detail, whose panel
   // is often short. Not scrollIntoView, which would also move what is around the panel.
   const [de, a] = place ? [x(place[0]), x(place[1])] : [null, null];
@@ -127,31 +62,35 @@ function Traces({ suites, reperes, octets, choisi, nom, onChoisir }) {
     const marge = rangee ? rangee.getBoundingClientRect().top - haut : manque;
     if (manque > 0) detail.scrollTop += Math.max(0, Math.min(manque, marge));
     if (de < boite.scrollLeft || a > boite.scrollLeft + boite.clientWidth) {
-      boite.scrollLeft = Math.max(0, (de + a - boite.clientWidth) / 2);
+      // Wider than what is seen, its start: centred, its start bit would be out of view.
+      const large = a - de > boite.clientWidth;
+      boite.scrollLeft = Math.max(
+        0,
+        large ? de - MARGE_DU_CHOIX : (de + a - boite.clientWidth) / 2,
+      );
     }
   }, [de, a]);
 
-  // The bits of the chosen byte, written over SDA.
-  const octetChoisi = choisi?.split(':').slice(0, 2).join(':');
-  const boite = octets.find((c) => `${c.partie}:${c.rang}` === octetChoisi);
-
   return (
     <div className="signal-traces">
-      <div className="signal-noms">
-        <span style={{ color: COULEURS_VOIES[0] }}>{S.scl}</span>
-        <span style={{ color: COULEURS_VOIES[1] }}>{S.sda}</span>
+      <div className="signal-noms" data-voies={bus.voies.length}>
+        {bus.voies.map(({ nom }, i) => (
+          <span key={nom} style={{ color: COULEURS_VOIES[i] }}>
+            {nom}
+          </span>
+        ))}
       </div>
       <div ref={defile} className="signal-defile" tabIndex={0} role="group" aria-label={nom}>
         <svg role="img" aria-label={nom} width={x(total) + 1} height={HAUTEUR}>
           {place &&
-            HAUTEURS.map(({ nom, haut }) => (
+            bus.voies.map(({ nom, haut, bas }) => (
               <rect
                 key={nom}
                 className="signal-choix"
                 x={x(place[0])}
                 y={haut - 3}
                 width={x(place[1]) - x(place[0])}
-                height={18}
+                height={bas - haut + 6}
               />
             ))}
           {courbes.map((points, i) => (
@@ -163,34 +102,30 @@ function Traces({ suites, reperes, octets, choisi, nom, onChoisir }) {
               strokeWidth="1.5"
             />
           ))}
-          {octets.map(({ partie, rang, texte }) => {
-            const cle = `${partie}:${rang}`;
+          {zones.map(({ cle, choix, texte, de, a }) => (
+            <g key={cle}>
+              <text x={x((de + a) / 2)} y="10" textAnchor="middle">
+                {texte}
+              </text>
+              <rect
+                data-octet={cle}
+                className="signal-zone"
+                x={x(de)}
+                y="0"
+                width={x(a) - x(de)}
+                height={HAUTEUR}
+                onClick={() => onChoisir(choix)}
+              />
+            </g>
+          ))}
+          {valeurs.map(([cle, valeur]) => {
             const [de, a] = reperes[cle];
             return (
-              <g key={cle}>
-                <text x={x((de + a) / 2)} y="10" textAnchor="middle">
-                  {texte}
-                </text>
-                <rect
-                  data-octet={cle}
-                  className="signal-zone"
-                  x={x(de)}
-                  y="0"
-                  width={x(a) - x(de)}
-                  height={HAUTEUR}
-                  onClick={() => onChoisir({ partie, rang, bit: null })}
-                />
-              </g>
-            );
-          })}
-          {boite?.bits.slice(0, 8).map((valeur, i) => {
-            const [de, a] = reperes[`${octetChoisi}:${i}`];
-            return (
               <text
-                key={i}
+                key={cle}
                 className="signal-valeur"
                 x={x((de + a) / 2)}
-                y="41"
+                y={bus.yValeurs}
                 textAnchor="middle"
               >
                 {valeur}
@@ -205,14 +140,15 @@ function Traces({ suites, reperes, octets, choisi, nom, onChoisir }) {
 
 // What the lines are, and how long a measured exchange lasted. Without its stop, or doubtful,
 // its end was not seen: it would count the idle time until the end of the capture.
-function direSignal({ origine, coupe, douteux, debut, fin }) {
+function direSignal(bus, { origine, coupe, douteux, debut, fin }) {
   if (origine !== 'mesure') return S.schema;
-  return coupe || douteux ? S.mesureSans : S.mesure(formaterMesure((fin - debut) / 1e6));
+  return coupe || douteux ? S.mesureSans : bus.mesure(formaterMesure((fin - debut) / 1e6));
 }
 
-// echange: as bus/phrases.mjs reads it; capture: that from which decoderI2c found a measured
-// one.
-export function SignalI2c({ echange, capture }) {
+// echange: as bus/phrases.mjs reads it; capture: that from which decoderI2c or decoderSerie
+// found a measured one.
+export function Signal({ echange, capture }) {
+  const bus = echange.bus === 'SERIE' ? SERIE : I2C;
   const { court, total } = useMemo(() => borner(echange, OCTETS_DESSINES), [echange]);
   const boites = useMemo(() => cases(court), [court]);
   const mesure = echange.origine === 'mesure';
@@ -229,16 +165,36 @@ export function SignalI2c({ echange, capture }) {
   const id = useId();
   const rangee = useRef(null);
 
-  const rang = boites.findIndex((c) => c.partie === choix?.partie && c.rang === choix.rang);
+  const contient = (c) => {
+    const n = c.octets?.length ?? 1;
+    return c.partie === choix?.partie && choix.rang >= c.rang && choix.rang < c.rang + n;
+  };
+  const rang = boites.findIndex(contient);
   const boite = boites[rang];
   const idCase = (c) => `${id}-${c.partie}-${c.rang}`;
   const choisir = ({ partie, rang }) => setChoix({ partie, rang, bit: null });
-  const octets = boites.filter((c) => c.bits && trace?.reperes[`${c.partie}:${c.rang}`]);
-  let choisi = null;
-  if (boite?.bits) {
-    choisi = `${boite.partie}:${boite.rang}`;
-    if (choix.bit !== null) choisi += `:${choix.bit}`;
+  // The first and last byte of a box on the lines, those that have their marks.
+  const bornes = (c) => {
+    const [de, a] = [bus.rangs(c)[0], bus.rangs(c).at(-1)].map(
+      (n) => trace?.reperes[`${c.partie}:${n}`],
+    );
+    return de && a ? [de[0], a[1]] : null;
+  };
+  const zones = boites.flatMap((c) => {
+    const places = bornes(c);
+    if (!places) return [];
+    const [de, a] = places;
+    const choisie = { partie: c.partie, rang: c.rang, bit: null };
+    return [{ cle: `${c.partie}:${c.rang}`, choix: choisie, texte: c.texte, de, a }];
+  });
+  let place = null;
+  if (boite) {
+    place =
+      choix.bit === null
+        ? bornes(boite)
+        : (trace?.reperes[`${choix.partie}:${choix.rang}:${choix.bit}`] ?? null);
   }
+  const valeurs = boite ? bus.valeurs(boite).filter(([cle]) => trace?.reperes[cle]) : [];
 
   // The chosen box comes into view in its row, whether it was chosen there or on the lines.
   // Along the row only.
@@ -272,52 +228,55 @@ export function SignalI2c({ echange, capture }) {
           ref={rangee}
           className="signal-cases"
           role="listbox"
-          aria-label={S.octets}
+          aria-label={bus.octets}
           aria-orientation="horizontal"
           aria-activedescendant={boite ? idCase(boite) : undefined}
           tabIndex={0}
           onKeyDown={surTouche}
         >
           {boites.map((c) => (
-            <Case
+            <li
               key={idCase(c)}
               id={idCase(c)}
-              boite={c}
-              choisie={c === boite}
-              onChoisir={() => choisir(c)}
-            />
+              role="option"
+              aria-selected={c === boite}
+              aria-label={bus.nomDeCase(c)}
+              className="signal-case"
+              data-genre={c.genre}
+              onClick={() => choisir(c)}
+            >
+              <bus.Case boite={c} />
+            </li>
           ))}
         </ul>
       )}
-      {total !== null && <p className="signal-aide">{S.tronque(OCTETS_DESSINES, total)}</p>}
+      {total !== null && (
+        <p className="signal-aide">
+          {S.tronque(
+            court.parties.reduce((n, p) => n + p.octets.length, 0),
+            total,
+          )}
+        </p>
+      )}
       {trace && (
         <>
           <Traces
+            bus={bus}
             suites={trace.suites}
             reperes={trace.reperes}
-            octets={octets}
-            choisi={choisi}
-            nom={mesure ? S.traceMesure : S.traceSchema}
+            place={place}
+            valeurs={valeurs}
+            zones={zones}
+            nom={mesure ? bus.traceMesure : bus.traceSchema}
             onChoisir={setChoix}
           />
-          <p className="signal-aide">{direSignal(echange)}</p>
+          <p className="signal-aide">{direSignal(bus, echange)}</p>
         </>
       )}
       {boites.length > 0 && (
-        <Explication
-          boite={boite}
-          adresse={boite && court.parties[boite.partie]?.adresse}
-          bit={choix?.bit ?? null}
-          onBit={(bit) => setChoix({ ...choix, bit })}
-        />
+        <bus.Explication boite={boite} court={court} choix={choix} onChoisir={setChoix} />
       )}
-      {boites.length > 0 && (
-        <p className="signal-aide">
-          {S.legende}
-          <br />
-          {S.legendeAdresse}
-        </p>
-      )}
+      {boites.length > 0 && bus.legende}
     </div>
   );
 }

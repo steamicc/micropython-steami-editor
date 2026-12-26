@@ -9,7 +9,7 @@
 //   { sens: 'ecriture', octets, reperes? }, reperes[i] that of octets[i].
 import { TEXTES_BUS as T } from '../textes/bus.fr.mjs';
 import { composantA } from './composants.mjs';
-import { caracteres, sansCaractereCoupe } from './serie.mjs';
+import { caracteres, montrer, sansCaractereCoupe } from './serie.mjs';
 
 // Above this, the bytes of a writing are counted, not listed.
 const OCTETS_DITS = 8;
@@ -17,6 +17,9 @@ const OCTETS_DITS = 8;
 const SONDES_DU_BALAYAGE = 8;
 // Above this, the text of a serial message is shortened.
 const CARACTERES_DITS = 40;
+// The bytes read for the line of a message in the list, far more than it shows.
+const OCTETS_DE_L_EXTRAIT = 200;
+const ESPACE = 0x20;
 
 export const hexa = (n, chiffres = 2) =>
   `0x${n.toString(16).toUpperCase().padStart(chiffres, '0')}`;
@@ -125,9 +128,10 @@ function resumeDe(composant, { lecture, ecrits, lus }) {
   return ecrits.length ? T.octets(ecrits.length) : T.presence;
 }
 
-// What the bytes before the end of line are: a text, or not.
+// What the bytes before the end of line are: a text, spaces alone, or not a text.
 function contenuDe(corps) {
   if (!corps.length) return '';
+  if (corps.every((octet) => octet === ESPACE)) return T.serie.espaces(corps.length);
   const lus = caracteres(corps);
   if (lus.some((c) => c.texte === null)) {
     const valeurs = corps.length > OCTETS_DITS ? '' : dire(corps);
@@ -135,12 +139,45 @@ function contenuDe(corps) {
   }
   // A tab or a return is written as in Python.
   const signes = lus.map(({ texte }) => ('\r\n\t'.includes(texte) ? T.caracteres[texte] : texte));
-  const court = signes.slice(0, CARACTERES_DITS).join('');
+  const court = montrer(signes.slice(0, CARACTERES_DITS).join(''));
   return T.serie.texte(signes.length > CARACTERES_DITS ? `${court}…` : court);
 }
 
-function phraseDuMessage(octets, coupe) {
+// A simulated message that is cut was too long: it goes on in the next one, which the
+// simulator opens with the byte that made the cut (simulateur/journalSerie.mjs).
+const continueApres = ({ coupe, origine }) => coupe && origine === 'simule';
+
+// What the line of a serial message in the list says: { texte, note }. Its text, without its
+// end of line, the other controls as in Python, the bytes of no text in hexa; shortened by the
+// style. note: texte is not of the program, it says that there is no text to show.
+export function extrait(message) {
+  const { coupe, douteux, parties } = message;
+  const [{ octets }] = parties;
+  if (douteux) return { texte: '', note: false };
+  const suivi = continueApres(message);
+  // Where the end of line starts.
+  let fin = octets.length;
+  if (!suivi && octets[fin - 1] === 0x0a) fin--;
+  if (!suivi && octets[fin - 1] === 0x0d) fin--;
+  if (!fin) return { texte: coupe ? '' : T.serie.videCourt, note: !coupe };
+  if (octets.every((octet, i) => i >= fin || octet === ESPACE)) {
+    return { texte: T.serie.espaces(fin), note: true };
+  }
+  const long = fin > OCTETS_DE_L_EXTRAIT;
+  let corps = octets.slice(0, Math.min(fin, OCTETS_DE_L_EXTRAIT));
+  if (long || (coupe && !suivi)) corps = sansCaractereCoupe(corps);
+  const signes = caracteres(corps).map(({ texte, octets: [premier] }) => {
+    if (texte === null) return hexa(premier);
+    return '\r\n\t'.includes(texte) ? T.caracteres[texte] : texte;
+  });
+  return { texte: `${montrer(signes.join(''))}${long ? '…' : ''}`, note: false };
+}
+
+function phraseDuMessage(message) {
+  const [{ octets }] = message.parties;
   const n = octets.length;
+  if (continueApres(message)) return T.serie.suite(n, contenuDe(octets));
+  const { coupe } = message;
   let corps = coupe ? sansCaractereCoupe(octets) : octets;
   let fin = '';
   if (corps.at(-1) === 0x0a) {
@@ -153,14 +190,22 @@ function phraseDuMessage(octets, coupe) {
   return corps.length ? T.serie.envoie(n, contenuDe(corps), fin) : T.serie.ligneVide(n, fin);
 }
 
-function decrireMessage({ coupe, douteux, parties: [{ octets }] }) {
+function decrireMessage(message) {
+  const { coupe, douteux, parties } = message;
   const acteurs = T.acteurs(T.carte, T.ordinateur);
   if (douteux) return { acteurs, resume: T.douteux, phrase: null, etat: 'douteux' };
+  const suivi = continueApres(message);
+  const sansFin = coupe && !suivi;
+  let resume = T.octets(parties[0].octets.length);
+  if (suivi) resume = T.serie.suiteCourte;
   return {
     acteurs,
-    resume: coupe ? T.sansFin : T.octets(octets.length),
-    phrase: phraseDuMessage(octets, coupe),
-    etat: coupe ? 'coupe' : 'normal',
+    resume: sansFin ? T.sansFin : resume,
+    etat: sansFin ? 'coupe' : 'normal',
+    // Only when read: the list asks for the rest of hundreds of long messages.
+    get phrase() {
+      return phraseDuMessage(message);
+    },
   };
 }
 
@@ -292,8 +337,18 @@ function toucheUnDoute(echanges, i, fin) {
   );
 }
 
+// The signatures of the messages already seen: they are long to write, and no message changes
+// once given (the line that is not ended comes as a new one with each batch).
+const signatures = new WeakMap();
+
 // The same exchange, whenever it was: everything but its times.
-const signature = (echange) =>
+function signature(echange) {
+  if (echange.bus !== 'SERIE') return ecrireSignature(echange);
+  if (!signatures.has(echange)) signatures.set(echange, ecrireSignature(echange));
+  return signatures.get(echange);
+}
+
+const ecrireSignature = (echange) =>
   JSON.stringify([
     cadre(echange),
     Boolean(echange.douteux),

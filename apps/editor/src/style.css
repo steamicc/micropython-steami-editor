@@ -2832,7 +2832,23 @@ h2.section-titre {
   }
 }
 
-/* An exchange bit by bit (analyseur/SignalI2c.jsx). */
+/* The text of a serial message, in its line: it gives way, and keeps its spaces. */
+.echanges-texte {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: pre;
+  font-family: var(--police-code);
+  font-weight: 500;
+}
+
+/* In place of a text, there is none to show: not in the code font, and slanted. */
+.echanges-note {
+  font-style: italic;
+  color: var(--gris);
+}
+
+/* An exchange or a message bit by bit (analyseur/Signal.jsx). */
 .signal-cases {
   position: relative;
   display: flex;
@@ -2917,9 +2933,14 @@ h2.section-titre {
   font-size: 10px;
 }
 
-/* The acknowledge is not one of the eight bits. */
-.signal-bit[data-accuse] {
+/* The acknowledge, the start and the stop are not of the eight bits. */
+.signal-bit[data-accuse],
+.signal-bit[data-cadre='arret'] {
   margin-left: 8px;
+}
+
+.signal-bit[data-cadre='depart'] {
+  margin-right: 8px;
 }
 
 .signal-bit button {
@@ -2945,7 +2966,7 @@ h2.section-titre {
   margin-bottom: 4px;
 }
 
-/* In front of its line, each name (heights of SignalI2c.jsx). */
+/* In front of its line, each name (heights of BusI2c.jsx and BusSerie.jsx). */
 .signal-noms {
   flex: none;
   display: flex;
@@ -2958,6 +2979,12 @@ h2.section-titre {
 
 .signal-noms span {
   height: 31px;
+}
+
+/* One line alone: its longer name is beside the middle of it. */
+.signal-noms[data-voies='1'] {
+  width: 84px;
+  padding-top: 26px;
 }
 
 .signal-defile {
@@ -3891,6 +3918,26 @@ h2.section-titre {
   min-height: 0;
   display: flex;
   flex-direction: column;
+}
+
+/* The step by step, told in the view that does not show it (analyseur/VueSerie.jsx). Its
+   status region is there without it, and takes no room. */
+.pas-ailleurs {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  padding: 0 12px;
+  font-size: 13px;
+}
+
+.pas-ailleurs p {
+  margin: 0;
+}
+
+.pas-ailleurs button {
+  margin-bottom: 4px;
 }
 
 .observation {

@@ -68,7 +68,12 @@ const SELECTEUR_MESSAGES = '.avis, .alerte, .lecture-seule, .conseil';
 // Its own component: a batch of exchanges renders this tab only, not the application.
 function AnalyseurDe({ simulateur, ...proprietes }) {
   const echanges = useSyncExternalStore(simulateur.abonnerEchanges, () => simulateur.echanges);
-  return <OngletAnalyseur {...proprietes} echanges={echanges} />;
+  // Read only while they show: their batches draw nothing in the other views.
+  const serie = proprietes.vue === 'serie' && proprietes.cible === 'simulateur';
+  const messages = useSyncExternalStore(simulateur.abonnerMessages, () =>
+    serie ? simulateur.messages : null,
+  );
+  return <OngletAnalyseur {...proprietes} echanges={echanges} messages={messages} />;
 }
 
 export function App() {

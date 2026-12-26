@@ -2,9 +2,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { borner, cases, fenetre, schema } from './bits.mjs';
 import { decoderI2c } from './i2c.mjs';
+import { decoderSerie } from './serie.mjs';
 import { TEXTES_BUS as T } from '../textes/bus.fr.mjs';
 import lecture from './captures/lecture-v1c.json' with { type: 'json' };
 import absente from './captures/absente-v1c.json' with { type: 'json' };
+import bonjour from './captures/serie-bonjour-v1c.json' with { type: 'json' };
 
 const lus = decoderI2c(lecture);
 const mesures = lus[8];
@@ -358,4 +360,87 @@ test('a doubtful serial message has no box, a cut one has those it received', ()
   assert.deepEqual(cases(message([0x61], { douteux: true })), []);
   assert.deepEqual(cases(message([0x61], { coupe: true })).length, 1);
   assert.deepEqual(cases(message([], { coupe: true })), []);
+});
+
+// TX (mask 2) at the middle of each bit of a byte of a serial message.
+const lusSerie = (suites, reperes, rang) => {
+  const p = points(suites);
+  return Array.from({ length: 10 }, (_, i) => {
+    const [de, a] = reperes[`0:${rang}:${i}`];
+    return p[Math.floor((de + a) / 2)] & 2 ? 1 : 0;
+  });
+};
+const dixBits = (octet) => [0, ...Array.from({ length: 8 }, (_, i) => (octet >> i) & 1), 1];
+
+// The ten bits of each byte, of equal width, between the marks of their byte.
+function verifierSerie(echange, { suites, reperes }) {
+  const { octets } = echange.parties[0];
+  assert.equal(Object.keys(reperes).length, octets.length * 11);
+  let avant = 0;
+  octets.forEach((octet, rang) => {
+    const [de, a] = reperes[`0:${rang}`];
+    assert.ok(de >= avant && a > de);
+    const largeur = (a - de) / 10;
+    for (let i = 0; i < 10; i++) {
+      const [debut, fin] = reperes[`0:${rang}:${i}`];
+      assert.ok(Math.abs(debut - (de + i * largeur)) < 1e-6, `start of ${rang}:${i}`);
+      assert.ok(Math.abs(fin - debut - largeur) < 1e-6, `width of ${rang}:${i}`);
+    }
+    assert.deepEqual(lusSerie(suites, reperes, rang), dixBits(octet));
+    avant = a;
+  });
+}
+
+test('the drawing of a serial message: TX alone, at rest before and after', () => {
+  const echange = message([0xc3, 0x89, 0x0d, 0x0a], { origine: 'simule' });
+  const trace = schema(echange);
+  verifierSerie(echange, trace);
+  assert.ok(trace.suites.every(([niveau]) => niveau === 0 || niveau === 2));
+  assert.equal(trace.suites[0][0], 2);
+  assert.equal(trace.suites.at(-1)[0], 2);
+  // What is drawn reads back as the same bytes.
+  const [relue] = decoderSerie({ suites: trace.suites, frequence: 4 * 115200 });
+  assert.deepEqual(relue.parties[0].octets, echange.parties[0].octets);
+});
+
+test('a long serial message is cut between two characters', () => {
+  const long = message([...Array(63).fill(0x61), 0xc3, 0x89, 0x62], { origine: 'simule' });
+  const { court, total } = borner(long, 64);
+  assert.equal(total, 66);
+  assert.equal(court.parties[0].octets.length, 63);
+  assert.equal(court.coupe, true);
+  assert.equal(cases(court).length, 63);
+  assert.deepEqual(borner(long, 66), { court: long, total: null });
+});
+
+test('the window of a measured serial message, whatever RX does', () => {
+  const [mesure] = decoderSerie(bonjour);
+  const f = fenetre(bonjour, mesure);
+  verifierSerie(mesure, f);
+  assert.ok(f.suites.every(([niveau]) => niveau === 0 || niveau === 2));
+  assert.equal(f.suites[0][0], 2);
+  assert.equal(f.suites.at(-1)[0], 2);
+  // A margin on each side of the message.
+  assert.ok(f.reperes['0:0'][0] > 0);
+  assert.ok(f.reperes[`0:${mesure.parties[0].octets.length - 1}`][1] < points(f.suites).length);
+  assert.ok(f.duree >= mesure.fin - mesure.debut);
+  // RX (mask 1) at 0 all along: the same window.
+  const sansRx = { ...bonjour, suites: enSuites(points(bonjour.suites).map((n) => n & 2)) };
+  assert.deepEqual(fenetre(sansRx, mesure), f);
+});
+
+test('a long measured serial message stops its window with the last byte drawn', () => {
+  const [mesure] = decoderSerie(bonjour);
+  const { court } = borner(mesure, 4);
+  assert.equal(court.parties[0].reperes.length, 4);
+  assert.equal(court.fin, mesure.parties[0].reperes[3][1]);
+  verifierSerie(court, fenetre(bonjour, court));
+});
+
+test('the box of an invisible character shows its code', () => {
+  const boites = cases(message([...Buffer.from('a\u202E\u00A0👨\u200D👩')]));
+  assert.deepEqual(
+    boites.map((c) => c.texte),
+    ['a', 'U+202E', 'U+00A0', '👨', 'U+200D', '👩'],
+  );
 });
