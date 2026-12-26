@@ -467,9 +467,9 @@ export const TEXTES_BUS = {
     message: (service, commande) =>
       `Message à tous les modules qui ont ce service : ${service}${commande && ` (commande ${commande})`}.`,
     isolee: 'trame isolée',
-    // Also a second reply to a question asked twice: the question was seen, but waits no more.
+    // Its question may be before the capture, or have had its reply already (asked twice).
     sansDemande: (qui) =>
-      `${majuscule(qui)} envoie une trame qui ne répond à aucune demande en attente.`,
+      `${majuscule(qui)} envoie une trame qui ne répond à aucune demande encore en attente dans ce qui a été vu.`,
     // The boxes of a frame (bus/bits.mjs).
     cases: {
       controle: 'contrôle (CRC)',

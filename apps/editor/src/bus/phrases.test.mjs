@@ -755,7 +755,7 @@ test('the background of the Jacdac line', () => {
   assert.equal(seule.resume, 'trame isolée');
   assert.equal(
     seule.phrase,
-    'Le capteur de lumière (module e031) envoie une trame qui ne répond à aucune demande en attente.',
+    'Le capteur de lumière (module e031) envoie une trame qui ne répond à aucune demande encore en attente dans ce qui a été vu.',
   );
 });
 test('a doubtful or cut Jacdac frame gives no sentence, no name and no value', () => {
