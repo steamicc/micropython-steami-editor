@@ -1,11 +1,17 @@
 {
   "name": "@steamicc/docusaurus-steami",
   "version": "0.0.0-development",
-  "description": "What the Docusaurus sites about the STeaMi board share: the « Simuler » button, which runs a MicroPython program in a simulated board.",
+  "description": "What the Docusaurus sites about the STeaMi board share: the bar under a program, that tries it on the board or in a simulated one.",
   "license": "GPL-3.0-or-later",
   "type": "module",
   "exports": {
     "./simuler": "./src/simuler/index.jsx",
+    "./essayer-exemple": "./src/essayer-exemple/index.jsx",
+    "./essayer-exemple/*": "./src/essayer-exemple/*",
+    "./essayer-micropython": "./src/essayer-micropython/index.jsx",
+    "./pile-radio/*": "./src/pile-radio/*",
+    "./blocs": "./src/blocs/index.jsx",
+    "./blocs/*": "./src/blocs/*",
     "./greffon/simuler": "./src/greffon/simuler.cjs",
     "./essais": "./src/essais/index.mjs",
     "./service-worker/*": "./src/service-worker/*.js"
@@ -24,6 +30,7 @@
   "peerDependencies": {
     "@docusaurus/core": "^3.10.0",
     "@docusaurus/theme-common": "^3.10.0",
+    "@steamicc/board-connection": "*",
     "react": "^19.0.0"
   },
   "peerDependenciesMeta": {

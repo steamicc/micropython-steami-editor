@@ -19,7 +19,20 @@ test('le paquet est public, publié avec provenance, depuis ce dépôt', () => {
 
 test('ce que les sites importent existe, et les tests ne sont pas publiés', async () => {
   for (const chemin of Object.values(paquet.exports)) {
-    await access(new URL(chemin.replace('*', 'isolation'), racine));
+    await access(new URL(chemin.split('*')[0], racine));
+  }
+  // Ce que le composant EcouteurRadio de chaque site prend aux autres, et ses contrôles.
+  for (const nom of [
+    'essayer-exemple/Encart.jsx',
+    'essayer-exemple/logique.mjs',
+    'essayer-exemple/styles.module.css',
+    'pile-radio/affichage.mjs',
+    'pile-radio/deroulement.mjs',
+    'pile-radio/etat.mjs',
+    'blocs/logique.mjs',
+    'service-worker/isolation',
+  ]) {
+    await access(new URL(import.meta.resolve(`${paquet.name}/${nom}`)));
   }
   await access(new URL(paquet.bin['steami-recuperer-demo'], racine), constants.X_OK);
   assert.ok(paquet.files.includes('!**/*.test.mjs'));

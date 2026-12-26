@@ -2,8 +2,15 @@
 
 What the [Docusaurus](https://docusaurus.io) sites about the [STeaMi](https://www.steami.cc/) board
 share: the [STeaMi wiki](https://wiki.steami.cc) and the wiki of the
-[LAB](https://wiki.labaixbidouille.com). Today, the « Simuler » button: the program of a code block
-runs in a simulated board, in the page, for a reader without a board.
+[LAB](https://wiki.labaixbidouille.com): the bar under a program, that tries it on the board or, for a
+reader without a board, in a simulated one.
+
+| Import                | What it shows                                                                            |
+| --------------------- | ---------------------------------------------------------------------------------------- |
+| `essayer-exemple`     | an Arduino example: « Essayer sur la carte », serial console, « Vérifier la pile radio » |
+| `essayer-micropython` | a MicroPython program: « Simuler », « Essayer sur la carte », console and `>>>` line     |
+| `blocs`               | a program of the sample as blocks, with its code                                         |
+| `simuler`             | the « Simuler » button alone                                                             |
 
 The names, comments and sentences are in French, as the sites are.
 
@@ -16,7 +23,10 @@ packages whose name contains `docusaurus`: do not rename it.
   repository, whose archive `steami-demo-X.Y.Z.zip` holds the page of the simulated board.
 - `static/isolation.js`: a copy of `service-worker/isolation` (see below).
 - Its programs, their instructions, and the test scenarios.
-- The bar of buttons around a program, with its styles.
+- What the components read, at the same addresses in each site: `vendor/dapjs-2.3.0/`, `daplink/`,
+  `micropython/`, `pile-radio/`, `exemples-arduino/`, `exemples-arduino-sample/`, `blocs/`, and the
+  data of its plugins `wiki-croquis-ble`, `wiki-bibliotheques` and `wiki-blocs`.
+- The version of `@steamicc/board-connection`, a peer dependency: the page has a single board.
 
 ## Install « Simuler » in a site
 

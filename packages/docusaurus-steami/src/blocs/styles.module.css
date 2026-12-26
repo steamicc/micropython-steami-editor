@@ -1,0 +1,65 @@
+/* Onglets Blocs | MicroPython : mêmes jetons visuels que le sélecteur de
+   langage (BasculeLangage). */
+.corps {
+  padding-top: 0.75rem;
+}
+
+.onglets {
+  display: inline-flex;
+  margin: 0 1rem 0.75rem;
+  border: 1px solid var(--ifm-color-emphasis-300);
+  border-radius: 999px;
+  overflow: hidden;
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+.onglet {
+  padding: 0.25rem 0.9rem;
+  border: 0;
+  font: inherit;
+  cursor: pointer;
+  color: var(--ifm-font-color-base);
+  background: var(--ifm-background-surface-color);
+}
+
+.onglet + .onglet {
+  border-left: 1px solid var(--ifm-color-emphasis-300);
+}
+
+.onglet:hover {
+  background: var(--ifm-color-emphasis-200);
+}
+
+.onglet:focus-visible {
+  outline: 2px solid var(--ifm-color-primary-darkest);
+  outline-offset: -2px;
+}
+
+.actif,
+.actif:hover {
+  color: var(--ifm-color-black);
+  background: var(--ifm-color-primary);
+  font-weight: var(--ifm-font-weight-semibold);
+}
+
+.panneauImage {
+  padding: 0 1rem 1rem;
+}
+
+.image {
+  max-width: 100%;
+  height: auto;
+}
+
+/* Code MicroPython : même bloc que sur les pages MicroPython, pleine largeur du
+   cadre, séparé du sélecteur par un filet. */
+.panneauCode {
+  border-top: 1px solid var(--ifm-color-emphasis-300);
+}
+
+.panneauCode > :global(.theme-code-block) {
+  margin: 0;
+  border-radius: 0 0 var(--ifm-global-radius) var(--ifm-global-radius);
+  box-shadow: none;
+}

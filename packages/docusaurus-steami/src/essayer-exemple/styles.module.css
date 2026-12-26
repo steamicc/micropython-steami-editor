@@ -1,0 +1,323 @@
+.essayer,
+.exempleAvecCode {
+  margin: 1rem 0;
+  border: 1px solid var(--ifm-color-emphasis-300);
+  border-radius: var(--ifm-global-radius);
+  background: var(--ifm-background-surface-color);
+}
+
+.essayer {
+  padding: 0.75rem 1rem;
+}
+
+.telechargement {
+  margin: 0;
+}
+
+.controles {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  align-items: flex-start;
+}
+
+.barreCommandes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+}
+
+.details {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  align-items: flex-start;
+  margin-top: 0.5rem;
+}
+
+.detailsVide {
+  display: contents;
+}
+
+.bouton {
+  padding: 0.4rem 1rem;
+  border: 1px solid var(--ifm-color-primary);
+  border-radius: var(--ifm-global-radius);
+  background: var(--ifm-color-primary);
+  color: var(--ifm-color-black);
+  font: inherit;
+  cursor: pointer;
+}
+
+.bouton:hover:not(:disabled) {
+  background: var(--ifm-color-primary-dark);
+}
+
+.bouton:disabled,
+.boutonSecondaire:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.boutons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+/* Au-dessus d'un programme (barre, pile radio, questions) : des boutons bas, la barre reste
+   collée en haut de la page. */
+.barreCommandes :is(.bouton, .boutonSecondaire, .accesConsole),
+:is(.controles, .boutons, .encart) :is(.bouton, .boutonSecondaire) {
+  padding: 0.2rem 0.75rem;
+  font-size: 0.9rem;
+  line-height: 1.6;
+}
+
+/* Assez hauts pour le doigt. */
+@media (pointer: coarse) {
+  .barreCommandes :is(.bouton, .boutonSecondaire, .accesConsole),
+  :is(.controles, .boutons, .encart) :is(.bouton, .boutonSecondaire) {
+    padding: 0.45rem 0.85rem;
+  }
+}
+
+/* Même forme que .bouton, sans fond : action secondaire. Texte à la couleur
+   du thème, lisible en clair comme en sombre. */
+.boutonSecondaire {
+  padding: 0.4rem 1rem;
+  border: 1px solid var(--ifm-color-primary-darkest);
+  border-radius: var(--ifm-global-radius);
+  background: transparent;
+  color: var(--ifm-font-color-base);
+  font: inherit;
+  cursor: pointer;
+}
+
+[data-theme='dark'] .boutonSecondaire {
+  border-color: var(--ifm-color-primary);
+}
+
+.boutonSecondaire:hover:not(:disabled) {
+  background: var(--ifm-color-emphasis-100);
+}
+
+.messages {
+  width: 100%;
+}
+
+.statut,
+.erreur {
+  margin: 0;
+}
+
+/* Contraste d'au moins 4,5:1 (WCAG AA) : --ifm-color-danger n'y arrive pas. */
+.erreur {
+  color: var(--ifm-color-danger-darkest);
+}
+
+[data-theme='dark'] .erreur {
+  color: var(--ifm-color-danger-lighter);
+}
+
+.console,
+.consoleSeule {
+  width: 100%;
+  max-height: 16rem;
+  overflow: auto;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--ifm-color-emphasis-300);
+  border-radius: var(--ifm-global-radius);
+  background: var(--ifm-color-emphasis-100);
+  color: var(--ifm-font-color-base);
+  font-family: var(--ifm-font-family-monospace);
+  font-size: 0.85rem;
+}
+
+.console {
+  margin: 0;
+}
+
+/* Indicateurs d'activité : état de la carte et voyant série. */
+.indicateurs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.25rem;
+  font-size: 0.9rem;
+}
+
+.etatCarte {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0;
+}
+
+/* Pastille : couleurs d'Infima, qui changent avec le thème. Le libellé à
+   côté dit toujours l'état ; la bordure la détache du fond clair ou sombre. */
+.pastille,
+.voyant {
+  display: inline-block;
+  flex: none;
+  width: 0.7rem;
+  height: 0.7rem;
+  border: 1px solid var(--ifm-color-emphasis-600);
+  border-radius: 50%;
+}
+
+/* Déconnectée : pastille creuse, la forme aussi change. */
+.pastille[data-statut='deconnectee'] {
+  background: transparent;
+}
+
+/* Connexion en cours : pleine mais neutre, ni l'état déconnecté ni un
+   état de la carte connectée. */
+.pastille[data-statut='connexion'] {
+  background: var(--ifm-color-emphasis-400);
+}
+
+.pastille[data-statut='connectee'] {
+  background: var(--ifm-color-info);
+}
+
+.pastille[data-statut='televersement'] {
+  background: var(--ifm-color-warning);
+}
+
+.pastille[data-statut='programme'] {
+  background: var(--ifm-color-success);
+}
+
+/* Voyant série : éteint au repos, bref éclat à chaque signal d'activité. */
+.voyant {
+  background: var(--ifm-color-emphasis-200);
+}
+
+.voyant[data-actif='oui'] {
+  animation: clignoter 150ms ease-out;
+}
+
+@keyframes clignoter {
+  from {
+    background: var(--ifm-color-success);
+    box-shadow: 0 0 0.3rem var(--ifm-color-success);
+  }
+
+  to {
+    background: var(--ifm-color-emphasis-200);
+  }
+}
+
+/* Sans animation : le voyant reste allumé dès que des données sont arrivées. */
+@media (prefers-reduced-motion: reduce) {
+  .voyant[data-actif='oui'] {
+    animation: none;
+    background: var(--ifm-color-success);
+  }
+}
+
+.progression {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  font-variant-numeric: tabular-nums;
+}
+
+.barre {
+  flex: 1;
+  max-width: 20rem;
+  height: 0.75rem;
+  accent-color: var(--ifm-color-primary);
+}
+
+/* Question ou étapes à suivre : bandeau d'avertissement du thème. */
+.encart {
+  width: 100%;
+  padding: 0.75rem 1rem;
+  border-left: 4px solid var(--ifm-color-warning-dark);
+  border-radius: var(--ifm-global-radius);
+  background: var(--ifm-color-warning-contrast-background);
+  color: var(--ifm-color-warning-contrast-foreground);
+}
+
+.encart:focus {
+  outline: 2px solid var(--ifm-color-primary);
+  outline-offset: 2px;
+}
+
+.encart p {
+  margin: 0 0 0.5rem;
+}
+
+.etapes {
+  margin: 0 0 0.5rem;
+}
+
+.exempleAvecCode {
+  padding: 0;
+}
+
+.exempleAvecCode > .controles {
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid var(--ifm-color-emphasis-300);
+}
+
+.exempleAvecCode > .barreCommandes {
+  position: sticky;
+  top: var(--ifm-navbar-height);
+  z-index: 2;
+  padding: 0.55rem 1rem;
+  border-bottom: 1px solid var(--ifm-color-emphasis-300);
+  border-radius: var(--ifm-global-radius) var(--ifm-global-radius) 0 0;
+  background: var(--ifm-background-surface-color);
+}
+
+.exempleAvecCode > .details {
+  margin-top: 0;
+  padding: 0.6rem 1rem;
+  border-bottom: 1px solid var(--ifm-color-emphasis-300);
+}
+
+.codeReplie > summary {
+  padding: 0.5rem 0.75rem;
+  cursor: pointer;
+}
+
+.codeExemple > :global(.theme-code-block),
+.codeReplie > :global(.theme-code-block) {
+  margin: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.codeExemple:last-child,
+.codeExemple:last-child > :global(.theme-code-block) {
+  border-radius: 0 0 var(--ifm-global-radius) var(--ifm-global-radius);
+}
+
+.exempleAvecCode > .console {
+  border-width: 1px 0 0;
+  border-radius: 0 0 var(--ifm-global-radius) var(--ifm-global-radius);
+  scroll-margin-top: calc(var(--ifm-navbar-height) + 4.5rem);
+}
+
+.consoleSeule {
+  margin: 0.5rem 0 0;
+}
+
+.accesConsole {
+  padding: 0.4rem 0.5rem;
+  border: 0;
+  background: transparent;
+  color: var(--ifm-color-primary-darkest);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+[data-theme='dark'] .accesConsole {
+  color: var(--ifm-color-primary);
+}
