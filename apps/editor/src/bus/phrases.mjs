@@ -221,10 +221,13 @@ const estUniforme = (octets) =>
   octets.length > 1 && (octets[0] === 0x00 || octets[0] === 0xff) && new Set(octets).size === 1;
 const contenuSpi = (octets) =>
   estUniforme(octets) ? T.spi.tousA(hexa(octets[0])) : contenuDe(octets);
-// As for a serial message, without the character that the cut left unfinished.
+// As for a serial message, without the character that the cut left unfinished, but only when
+// what is left is a text: in binary data, such a last byte is a byte like the others.
 const contenuCoupe = (octets) => {
+  if (estUniforme(octets)) return contenuSpi(octets);
   const entiers = sansCaractereCoupe(octets);
-  return contenuSpi(entiers.length ? entiers : octets);
+  const texte = entiers.length && caracteres(entiers).every((c) => c.texte !== null);
+  return contenuSpi(texte ? entiers : octets);
 };
 
 function phraseSpi({ coupe, parties: [{ envoyes, recus }] }) {

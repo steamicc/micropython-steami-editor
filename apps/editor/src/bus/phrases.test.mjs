@@ -965,3 +965,25 @@ test('SPI: an irregular clock has its own words', () => {
     'Signal irrégulier : l’horloge ne suit pas le réglage du SPI, aucun octet n’est affiché.',
   );
 });
+
+const coupeDite = (envoyes, recus) => decrire(spi(envoyes, recus, { coupe: true })).phrase;
+const dites = (envoye, recu, n) =>
+  `La carte envoie au moins ${n} octets : ${envoye}. En même temps, elle en reçoit au moins ${n} : ${recu}. La fin de l’échange n’a pas été enregistrée.`;
+const binaire = (valeurs) => `des octets qui ne forment pas un texte (${valeurs})`;
+
+test('SPI: a cut transfer of binary data is told with all its bytes', () => {
+  // A last byte that could start a character is an ordinary one in binary data.
+  assert.equal(
+    coupeDite([0, 0, 0xc3], [0xff, 0xff, 0xe2]),
+    dites(binaire('0x00 0x00 0xC3'), binaire('0xFF 0xFF 0xE2'), 3),
+  );
+  assert.equal(
+    coupeDite([0x9f, 0, 0, 0], [0, 0, 0, 0xef]),
+    dites(binaire('0x9F 0x00 0x00 0x00'), binaire('0x00 0x00 0x00 0xEF'), 4),
+  );
+  assert.equal(
+    coupeDite([0x01, 0xc3], [0x80, 0xc3]),
+    dites(binaire('0x01 0xC3'), binaire('0x80 0xC3'), 2),
+  );
+  assert.equal(coupeDite([0xff, 0xff], [0, 0]), dites('tous à 0xFF', 'tous à 0x00', 2));
+});

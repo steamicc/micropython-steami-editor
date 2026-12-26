@@ -317,3 +317,52 @@ test('a slow clock without settings nor selection is one transfer', () => {
   assert.equal(echanges.length, 1);
   assert.equal(echanges[0].raison, 'reglage');
 });
+
+// The levels with P16 high from the clock edge a to the clock edge b.
+const deselectionne = (niveaux, a, b) => {
+  const f = niveaux.flatMap((v, i) => (i && (v ^ niveaux[i - 1]) & SCK ? [i] : []));
+  return niveaux.map((v, i) => (i >= f[a] && i < f[b] ? v | CS : v));
+};
+
+test('a selection that rises for a while is heard, whatever the other lines do', () => {
+  // At 2 MHz nearly every run of the four lines lasts one point.
+  for (const [a, b] of [
+    [4, 12],
+    [20, 28],
+  ]) {
+    const echanges = decoder(changer(a2MHz, (n) => deselectionne(n, a, b)));
+    assert.ok(echanges.length && echanges.every((e) => e.douteux && e.raison === 'bits'));
+  }
+});
+
+// Mode 0 with one more period of the clock of wait before the byte of this rank.
+const retarde = (niveaux, rang) => {
+  const i = fronts(niveaux)[8 * rang];
+  return [...niveaux.slice(0, i), ...Array(4).fill(niveaux[i - 1]), ...niveaux.slice(i)];
+};
+
+test('a byte that waits one period of the clock does not spoil a whole exchange', () => {
+  for (const rang of [1, 2, 5]) {
+    const echanges = decoder(changer(mode0, (n) => retarde(n, rang)));
+    assert.deepEqual(lus(echanges), [`${mode0.envoyes}/${mode0.recus}`]);
+    assert.deepEqual(etats(echanges), [SUR]);
+  }
+});
+
+test('a pulse lost at the start of the second byte, in a short cut transfer', () => {
+  // Cut after 17 or 24 pulses of the clock: two bytes and a bit, or three bytes.
+  for (const impulsions of [17, 24]) {
+    const capture = changer(
+      mode0,
+      (n) => {
+        const f = fronts(n);
+        n.fill(n[f[8] - 1], f[8], f[8] + 2);
+        return n.slice(0, f[impulsions - 1] + 3);
+      },
+      { pleine: true },
+    );
+    const echanges = decoder(capture);
+    assert.deepEqual(etats(echanges), [[true, true, true]], String(impulsions));
+    assert.equal(echanges[0].raison, 'signal');
+  }
+});

@@ -18,13 +18,20 @@ export const CS = 8;
 const SILENCE = 20e-6;
 
 // A program does not deselect for one point only: a level of the selection that lasts no longer
-// is a glitch, and is not heard.
+// is a glitch, and is not heard. It may last over several runs, as the other lines move.
 function sansParasites(suites) {
+  const entendues = [];
   let selection = suites[0]?.[0] & CS;
-  return suites.map(([niveau, n], i) => {
-    if (n > 1 || !i) selection = niveau & CS;
-    return [(niveau & ~CS) | selection, n];
-  });
+  for (let i = 0; i < suites.length;) {
+    // The runs during which the selection stays at this level, and for how long it does.
+    const niveau = suites[i][0] & CS;
+    let fin = i;
+    let tenue = 0;
+    while (fin < suites.length && (suites[fin][0] & CS) === niveau) tenue += suites[fin++][1];
+    if (tenue > 1 || !i) selection = niveau;
+    for (; i < fin; i++) entendues.push([(suites[i][0] & ~CS) | selection, suites[i][1]]);
+  }
+  return entendues;
 }
 
 // The silence that ends a transfer, in points. Without the settings, the clock may be slow
@@ -99,22 +106,22 @@ function impulsions(changes, polarite) {
 }
 
 // Whether the pulses do not follow a clock that stays demi points at each level: a glitch, or a
-// lost pulse. Within a byte it does not wait; between two it may, but never less than that. One
-// single wait of exactly a lost pulse, among bytes sent with no pause, is one.
-function irregulier(impulsions, demi) {
+// lost pulse. Within a byte it does not wait; between two it may, but never less than that. In a
+// cut transfer, whose pulses cannot be counted, one single wait of exactly a lost pulse is one.
+// The very first pulse of a transfer, when it is lost, leaves no wait and cannot be seen.
+function irregulier(impulsions, demi, coupe) {
   const egal = (points) => Math.abs(points - demi) < 1;
   const pauses = [];
-  let enchaines = 0;
   for (let i = 0; i < impulsions.length; i++) {
     const [debut, fin] = impulsions[i];
     if (!egal(fin.point - debut.point)) return true;
     if (!i) continue;
     const attente = debut.point - impulsions[i - 1][1].point;
-    if (egal(attente)) enchaines += i % 8 ? 0 : 1;
-    else if (i % 8 || attente < demi) return true;
-    else pauses.push(attente);
+    if (egal(attente)) continue;
+    if (i % 8 || attente < demi) return true;
+    pauses.push(attente);
   }
-  return enchaines > 1 && pauses.length === 1 && Math.abs(pauses[0] - 3 * demi) < 1;
+  return coupe && pauses.length === 1 && Math.abs(pauses[0] - 3 * demi) < 1;
 }
 
 const octet = (bits, msb) =>
@@ -155,7 +162,8 @@ export function decoderSpi(capture, { reglage = null } = {}) {
 
     let raison = connu;
     if (!raison && !coupe && bits.length % 8) raison = 'bits';
-    if (!raison && irregulier(bits, capture.frequence / (2 * reglage.horloge))) raison = 'signal';
+    if (!raison && irregulier(bits, capture.frequence / (2 * reglage.horloge), coupe))
+      raison = 'signal';
     const envoyes = [];
     const recus = [];
     const reperes = [];
