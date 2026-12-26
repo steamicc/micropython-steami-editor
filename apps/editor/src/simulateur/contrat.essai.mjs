@@ -95,8 +95,7 @@ test('the controls are those of interface.json', () => {
 });
 
 // refus: null, or the sentence that the author reads. A Uint8Array is written { "octets": [...] }.
-test('the controls are accepted, or refused, as interface.json says', (t) => {
-  if (!INTERFACE.panneaux) return t.skip('interface.json has no example of a control');
+test('the controls of interface.json: accepted and refused alike', () => {
   const enOctets = (_, v) => (Array.isArray(v?.octets) ? Uint8Array.from(v.octets) : v);
   for (const { controle, refus } of INTERFACE.panneaux) {
     let dit = null;
@@ -108,6 +107,9 @@ test('the controls are accepted, or refused, as interface.json says', (t) => {
     }
     assert.equal(dit, refus, JSON.stringify(controle));
   }
+  const acceptes = INTERFACE.panneaux.filter(({ refus }) => refus === null);
+  const types = new Set(acceptes.map(({ controle }) => controle.type));
+  for (const type of ['touche', 'leds']) assert.ok(types.has(type), `no accepted ${type}`);
 });
 
 // Its frames are those of the library: valeurs.essai.mjs asks it for them.
