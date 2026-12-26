@@ -31,6 +31,7 @@ export function creerJournalI2c({
   let dite = false; // the sansFin that the page has
   let derniereValeur = null; // not sent yet
   let notee = false; // the sansFin that temoin has, or the page
+  let relue = false; // the page may have read another sansFin than dite in temoin
 
   // A line without an end mark is said to miss it from its entry: the program may go on for
   // ever. Taken back if an uncaught error ends it (sortir()).
@@ -43,7 +44,8 @@ export function creerJournalI2c({
       presse: () => sansFin() !== dite,
       prendre() {
         const champs = {};
-        if (sansFin() !== dite) champs.sansFin = dite = notee = sansFin();
+        if (relue || sansFin() !== dite) champs.sansFin = dite = notee = sansFin();
+        relue = false;
         if (derniereValeur) champs.valeur = derniereValeur;
         derniereValeur = null;
         return champs;
@@ -55,6 +57,7 @@ export function creerJournalI2c({
   function noterSansFin() {
     if (sansFin() === notee) return;
     notee = sansFin();
+    relue = true;
     if (!temoin.autre({ sansFin: notee })) lots.expedier();
   }
 
@@ -125,6 +128,8 @@ export function creerJournalI2c({
     vider() {
       for (const echange of ouverts.values()) finir({ ...echange, coupe: true });
       ouverts.clear();
+      // Said again even if nothing else waits: no message comes after this one.
+      if (relue) dite = null;
       lots.expedier();
     },
   };

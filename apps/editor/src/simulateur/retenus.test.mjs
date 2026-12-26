@@ -141,3 +141,38 @@ test('the observed line: its late end, its missing end and its value are taken t
   assert.deepEqual(recus.at(-1).valeur, { ...ligne, textes: ["'é'"] });
   assert.equal(recus.at(-1).sansFin, true);
 });
+
+for (const [cas, fin] of [
+  ['the end of the program', ({ journal }) => journal.vider()],
+  [
+    'the next message',
+    ({ journal, horloge }) => {
+      for (horloge.t = 200; horloge.t < 500; horloge.t += 150) lit(journal, 2);
+    },
+  ],
+])
+  test(`an end said to be missing, then taken back: ${cas} tells it`, () => {
+    const b = banc();
+    lit(b.journal, 1);
+    b.journal.expedier();
+    b.livrer();
+    b.journal.pendant({ ligne: 6, passage: 1 }, false);
+    b.reception.regarder(true);
+    assert.equal(b.recus.at(-1).sansFin, true);
+    b.journal.sortir(); // an uncaught error, before the page looks again
+    fin(b);
+    b.livrer();
+    const dits = b.recus.map((lot) => lot.sansFin).filter((v) => v !== undefined);
+    assert.equal(dits.at(-1), false);
+  });
+
+test('a mistyped address, too large for a byte, stays as it was typed', () => {
+  const { journal, reception, page } = banc();
+  journal.ecrire('I2CINT', 0x176, [1], false, true);
+  journal.lire('I2CINT', 0x12345678, null, true);
+  reception.regarder(true);
+  assert.deepEqual(
+    page.liste.map((e) => e.parties[0].adresse),
+    [0x176, 0x12345678],
+  );
+});

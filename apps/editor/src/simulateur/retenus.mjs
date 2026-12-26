@@ -32,7 +32,8 @@ function encoderEchange({ bus, coupe, pendant, balayage, parties }) {
   if (balayage) octets.push(balayage.length, ...balayage);
   octets.push(parties.length);
   for (const { adresse, sens, octets: siens, accuses } of parties) {
-    octets.push(adresse, (sens === 'lecture' ? LECTURE : 0) | (accuses[0] ? ACCUSE : 0));
+    ajouterEntier(octets, adresse); // a mistyped one may be large
+    octets.push((sens === 'lecture' ? LECTURE : 0) | (accuses[0] ? ACCUSE : 0));
     ajouterEntier(octets, siens.length);
     for (const octet of siens) octets.push(octet);
   }
@@ -58,7 +59,7 @@ function decoder(octets) {
   const entier = () => (un() | (un() << 8) | (un() << 16) | (un() << 24)) >>> 0;
   const suite = (n) => octets.subarray(rang, (rang += n));
   function partie() {
-    const adresse = un();
+    const adresse = entier();
     const drapeaux = un();
     const siens = Array.from(suite(entier()));
     const lue = Boolean(drapeaux & LECTURE);
