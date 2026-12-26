@@ -80,8 +80,8 @@ jobs:
           retention-days: 14
 
       # What npm would publish: the sources, without the tests.
-      - name: List the files of the package
-        run: npm pack --dry-run -w packages/board-connection
+      - name: List the files of the packages
+        run: npm pack --dry-run -w packages/board-connection -w packages/docusaurus-steami
 
   # The same end-to-end tests in the other engines. Not in the job ci, whose name
   # is the required check: they run beside it.

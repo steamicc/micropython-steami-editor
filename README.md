@@ -6,9 +6,10 @@ MicroPython editor for the [STeaMi](https://www.steami.cc/) board, served at
 
 ## Packages
 
-| Package                                                   | Role                                                                                         |
-| --------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| [`@steamicc/board-connection`](packages/board-connection) | Talk to the board over WebUSB: DAPLink, serial port, MicroPython raw REPL, firmware install. |
+| Package                                                     | Role                                                                                         |
+| ----------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| [`@steamicc/board-connection`](packages/board-connection)   | Talk to the board over WebUSB: DAPLink, serial port, MicroPython raw REPL, firmware install. |
+| [`@steamicc/docusaurus-steami`](packages/docusaurus-steami) | What the Docusaurus sites about the board share: the « Simuler » button.                     |
 
 ## Development
 

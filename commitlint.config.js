@@ -16,6 +16,7 @@ module.exports = {
       [
         // Packages and applications.
         'connection',
+        'docusaurus',
         'editor',
         'partage',
         'simulator',
