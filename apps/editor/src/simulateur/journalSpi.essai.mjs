@@ -231,3 +231,118 @@ ${suite}`);
     await essai.arreter();
   });
 }
+
+// What the page shows from the messages of a worker: the ended ones, then the held one.
+const montres = (messages) => {
+  const lots = messages.filter((m) => m.type === 'echangesSpi');
+  const ouvert = lots.at(-1)?.ouvert;
+  return lots.flatMap((lot) => lot.liste).concat(ouvert ? [ouvert] : []);
+};
+
+for (const [nom, programme] of [
+  [
+    'waits, P16 never released',
+    "while True:\n    cs.off()\n    spi.write(b'abc')\n    time.sleep_ms(200)\n",
+  ],
+  ['computes for ever', "cs.off()\nspi.write(b'abc')\nwhile True:\n    pass\n"],
+  ['computes in one instruction', "cs.off()\nspi.write(b'abc')\nsum(range(10**9))\n"],
+]) {
+  test(
+    `a held selection, then a program that ${nom}: on the page`,
+    { timeout: 20000 },
+    async () => {
+      const essai = await lancerDansWorker(`from machine import SPI, Pin
+import time
+spi = SPI(2)
+cs = Pin("P16", Pin.OUT, value=1)
+print('pret')
+${programme}`);
+      await essai.attendreTexte('pret');
+      const debut = Date.now();
+      await essai.attendre((m) => m.type === 'echangesSpi' && m.ouvert);
+      assert.ok(Date.now() - debut < 2000, `${Date.now() - debut} ms`);
+      const [premier] = montres(essai.messages);
+      assert.deepEqual([premier.coupe, premier.selection], [true, true]);
+      assert.deepEqual(premier.parties[0].envoyes.slice(0, 3), octets('abc'));
+      await essai.arreter();
+    },
+  );
+}
+
+test('the selection is never released: its exchange ends as cut', async () => {
+  const { echanges, lots } = await observer(`from machine import SPI, Pin
+spi = SPI(2)
+Pin("P16", Pin.OUT, value=0)
+spi.write(b'ab')
+`);
+  assert.deepEqual(
+    echanges().map((e) => [e.coupe, e.suite]),
+    [[true, undefined]],
+  );
+  assert.equal(lots.at(-1).ouvert, null);
+});
+
+for (const ligne of [6, 7]) {
+  test(`line ${ligne} observed within a selection: the exchange is of it`, async () => {
+    const { source, ...marques } = marquage(
+      `from machine import SPI, Pin
+spi = SPI(2)
+cs = Pin("P16", Pin.OUT, value=1)
+
+cs.off()
+spi.write(b'\\x9f')
+r = spi.read(3)
+cs.on()
+`,
+      ligne,
+    );
+    const { echanges } = await observer(source, { observer: marques });
+    assert.deepEqual(
+      echanges().map((e) => [e.parties[0].envoyes, e.pendant]),
+      [[[0x9f, 0, 0, 0], { ligne, passage: 1 }]],
+    );
+  });
+}
+
+test('a long loop with P16 held: batches, not one message a transfer', async () => {
+  const debut = Date.now();
+  const { lots, echanges } = await observer(`from machine import SPI, Pin
+spi = SPI(2)
+Pin("P16", Pin.OUT, value=0)
+for i in range(20000):
+    spi.write(b'a')
+`);
+  const duree = Date.now() - debut;
+  assert.ok(lots.length < 100 + duree / 50, `${lots.length} batches in ${duree} ms`);
+  assert.equal(echanges().length, Math.ceil(20000 / 256));
+});
+
+test('after deinit(), SPI(2) raises as on the board, until it is set up again', async () => {
+  const { texte, echanges } = await observer(`from machine import SPI, SoftSPI, Pin
+spi = SPI(2)
+autre = SPI("SPIEXT")
+spi.deinit()
+for essai in (
+    lambda: spi.write(b'a'),
+    lambda: autre.read(1),
+    lambda: spi.readinto(bytearray(1)),
+    lambda: spi.write_readinto(b'a', bytearray(1)),
+):
+    try:
+        essai()
+    except OSError as erreur:
+        print(erreur.errno)
+spi.init()
+spi.write(b'b')
+spi.deinit()
+SPI(2).write(b'c')
+for bus in (SPI(1), SoftSPI(sck=Pin("P13"), mosi=Pin("P15"), miso=Pin("P14"))):
+    bus.deinit()
+    bus.write(b'd')
+`);
+  assert.equal(texte, '16\n'.repeat(4));
+  assert.deepEqual(
+    echanges().map((e) => e.parties[0].envoyes),
+    [octets('b'), octets('c')],
+  );
+});

@@ -121,6 +121,15 @@ export function creerLots({
       }
       return element;
     },
+    // The line that runs adds to an item started before it: the item is of that line.
+    completer(element) {
+      if (!marque) return;
+      if (horloge() <= terme) element.pendant = marque;
+      else {
+        tardifs.set(element, marque);
+        tardif = true;
+      }
+    },
     finir(element) {
       attendre();
       finis.push(element);

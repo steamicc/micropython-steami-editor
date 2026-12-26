@@ -1571,6 +1571,24 @@ test('the SPI exchanges: the last 500, emptied by a new run; the wire stays', ()
   assert.equal(b.simulateur.reglage('filP14P15'), 1);
 });
 
+test('the SPI exchange of a held selection is the last one, and stays when the engine is lost', () => {
+  const b = banc();
+  const worker = b.demarrer();
+  const numeros = () => b.simulateur.echangesSpi.liste.map((e) => e.numero);
+  worker.envoyer('echangesSpi', { ...lot(1), ouvert: { numero: 'ouvert' } });
+  assert.deepEqual(numeros(), [0, 'ouvert']);
+  worker.envoyer('echangesSpi', { ...lot(0), ouvert: { numero: 'suite' } });
+  assert.deepEqual(numeros(), [0, 'suite']);
+  worker.envoyer('echangesSpi', { ...lot(1, 0, 1), ouvert: null });
+  assert.deepEqual(numeros(), [0, 1]);
+  worker.envoyer('echangesSpi', { ...lot(0), ouvert: { numero: 'ouvert' } });
+  // The engine breaks: what it held stays, also when another one says what it has.
+  worker.casser('error', 'boum');
+  assert.deepEqual(numeros(), [0, 1, 'ouvert']);
+  b.simulateur.executer(projet('b'));
+  assert.deepEqual(numeros(), []);
+});
+
 const lotSerie = (n, oublies = 0, premier = 0, ouvert) => ({
   ...lot(n, oublies, premier),
   ...(ouvert !== undefined && { ouvert: { numero: ouvert } }),

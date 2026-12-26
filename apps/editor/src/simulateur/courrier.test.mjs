@@ -20,6 +20,7 @@ test('each message of the engine, as the page gets it', () => {
   courrier.echangesJacdac({ liste: [], oublies: 0, plages: [], fond });
   courrier.echangesSpi({ liste: [], oublies: 1 });
   courrier.echangesSpi({ liste: [], oublies: 0, plages: [] });
+  courrier.echangesSpi({ liste: [], oublies: 0, ouvert: null });
   courrier.fin({ fin: 'erreur', perdu: true });
   assert.deepEqual(recus, [
     { type: 'pret' },
@@ -35,6 +36,7 @@ test('each message of the engine, as the page gets it', () => {
     { type: 'echangesJacdac', liste: [], oublies: 0, plages: [], fond },
     { type: 'echangesSpi', liste: [], oublies: 1 },
     { type: 'echangesSpi', liste: [], oublies: 0, plages: [] },
+    { type: 'echangesSpi', liste: [], oublies: 0, ouvert: null },
     { type: 'fin', raison: 'erreur', perdu: true },
   ]);
   for (const dire of Object.values(SANS_PAGE)) dire({});

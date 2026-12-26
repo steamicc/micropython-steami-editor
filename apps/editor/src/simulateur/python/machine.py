@@ -4,6 +4,7 @@ from uctypes import addressof, bytearray_at
 
 from _carte import attendre, entier, rappels, synchroniser
 
+_EBUSY = 16
 _ENODEV = 19
 
 # --- Not simulated yet ---
@@ -456,18 +457,25 @@ class SPI:
     LSB = 128
 
     _externe = False
+    # SPI(2) after deinit(): one peripheral, whatever the object.
+    _ferme = False
 
     def __init__(self, id, *args, **kwargs):
         self._externe = _port("SPI", id, {1: 1, "SPIINT": 1, 2: 2, "SPIEXT": 2}) == 2
+        self.init()
 
     def init(self, *args, **kwargs):
-        pass
+        if self._externe:
+            SPI._ferme = False
 
     def deinit(self):
-        pass
+        if self._externe:
+            SPI._ferme = True
 
     def _transferer(self, octets):
         # The bytes of octets leave, and those read take their place.
+        if SPI._ferme:
+            raise OSError(_EBUSY)  # as on the board
         if octets:
             synchroniser()
             steami_sim.spi_transferer(addressof(octets), len(octets))

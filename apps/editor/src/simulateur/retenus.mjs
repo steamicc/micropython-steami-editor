@@ -4,11 +4,11 @@
 // same with the SPI exchanges, in a memory of their own. What the page takes there
 // comes again with the next message, if there is one: the numbers tell it.
 
-const [ECHANGE, AUTRE, ECHANGE_SPI] = [1, 2, 3]; // of a record
+const [ECHANGE, AUTRE, ECHANGE_SPI, OUVERT_SPI] = [1, 2, 3, 4]; // of a record
 const BUS = ['I2CINT', 'I2CEXT'];
 const [COUPE, PENDANT, BALAYAGE, EXTERNE] = [1, 2, 4, 8];
 const [LECTURE, ACCUSE] = [1, 2];
-const SELECTION = 16; // of an SPI exchange, with COUPE and PENDANT
+const [SELECTION, SUITE] = [16, 32]; // of an SPI exchange, with COUPE and PENDANT
 
 // The board acknowledges each byte that it reads, but the last one: its end.
 export const accusesLus = (n) => [true, ...Array.from({ length: n }, (_, i) => i < n - 1)];
@@ -18,11 +18,17 @@ const ajouterEntier = (octets, n) => {
   octets.push(n & 0xff, (n >> 8) & 0xff, (n >> 16) & 0xff, n >>> 24);
 };
 
-// An exchange of journalSpi.mjs: the bytes sent, then as many received.
-function encoderSpi({ coupe, pendant, selection, parties: [{ envoyes, recus }] }) {
+// An exchange of journalSpi.mjs: the bytes sent, then as many received. genre: ECHANGE_SPI, or
+// OUVERT_SPI for that of a selection still held, of which only the last record counts.
+function encoderSpi(echange, genre = ECHANGE_SPI) {
+  const { coupe, suite, pendant, selection, parties } = echange;
+  const [{ envoyes, recus }] = parties;
   const octets = [
-    ECHANGE_SPI,
-    (coupe ? COUPE : 0) | (pendant ? PENDANT : 0) | (selection ? SELECTION : 0),
+    genre,
+    (coupe ? COUPE : 0) |
+      (suite ? SUITE : 0) |
+      (pendant ? PENDANT : 0) |
+      (selection ? SELECTION : 0),
   ];
   if (pendant) {
     ajouterEntier(octets, pendant.ligne);
@@ -69,7 +75,8 @@ function encoderAutre(champs) {
   return octets;
 }
 
-// Gives the batch that the engine would have sent, but for plages and oublies, always there.
+// Gives the batch that the engine would have sent, but for plages and oublies, always there, and
+// for ouvert, there only when the memory tells something of it.
 function decoder(octets) {
   const lot = { liste: [], oublies: 0, plages: [] };
   let rang = 0;
@@ -93,6 +100,7 @@ function decoder(octets) {
       bus: 'SPIEXT',
       origine: 'simule',
       coupe: Boolean(drapeaux & COUPE),
+      ...(drapeaux & SUITE && { suite: true }),
       ...(drapeaux & PENDANT && { pendant: { ligne: entier(), passage: entier() } }),
       selection: Boolean(drapeaux & SELECTION),
     };
@@ -104,6 +112,11 @@ function decoder(octets) {
     const genre = un();
     if (genre === ECHANGE_SPI) {
       lot.liste.push(echangeSpi());
+      lot.ouvert = null; // the held one, if any, has ended
+      continue;
+    }
+    if (genre === OUVERT_SPI) {
+      lot.ouvert = echangeSpi();
       continue;
     }
     if (genre === AUTRE) {
@@ -130,7 +143,8 @@ function decoder(octets) {
 // Of the engine. zone: retenus of coteMoteur(). Each one but envoye() is false without room.
 export const creerTemoin = (zone) => ({
   element: (echange) =>
-    zone.ajouter((echange.bus === 'SPIEXT' ? encoderSpi : encoderEchange)(echange)),
+    zone.ajouter(echange.bus === 'SPIEXT' ? encoderSpi(echange) : encoderEchange(echange)),
+  ouvert: (echange) => zone.ajouter(encoderSpi(echange, OUVERT_SPI)),
   plage: (plage) => zone.ajouter(encoderAutre({ plage })),
   autre: (champs) => zone.ajouter(encoderAutre(champs)),
   // All the exchanges up to the number total have left.
@@ -139,7 +153,8 @@ export const creerTemoin = (zone) => ({
 
 // Nobody reads what waits.
 export const SANS_TEMOIN = Object.freeze({
-  ...{ element: () => true, plage: () => true, autre: () => true, envoye() {} },
+  ...{ element: () => true, ouvert: () => true, plage: () => true, autre: () => true },
+  envoye() {},
 });
 
 // Of the page, for one engine. lire(): lireRetenus() of creerMemoire(); garder(lot): what the page
@@ -158,7 +173,8 @@ export function creerReception({ lire, garder }) {
       connus = Math.max(connus, envoyes);
       const liste = lot.liste.slice(Math.max(0, deja - lot.oublies));
       const oublies = Math.max(0, lot.oublies - deja);
-      const autre = lot.plages || lot.valeur || lot.sansFin !== undefined;
+      const autre =
+        lot.plages || lot.valeur || lot.sansFin !== undefined || lot.ouvert !== undefined;
       if (liste.length > 0 || oublies > 0 || autre) garder({ ...lot, liste, oublies });
     },
     // Called from time to time: takes what has waited since the last call, or all of it. What

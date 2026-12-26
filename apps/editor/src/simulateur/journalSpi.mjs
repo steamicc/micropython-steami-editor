@@ -1,7 +1,8 @@
 // The exchanges of SPI(2), the bus of the edge connector, gathered in batches for the page. Each
 // has the shape that src/bus/phrases.mjs reads, without any time: nothing is measured here. As on
 // the board, what is sent while the chip stays selected (P16 low) is one exchange; without the
-// selection, each transfer is one.
+// selection, each transfer is one. The exchange of a selection that is held has not ended: it is
+// told apart, as cut, for the pupil who never releases P16 to see it.
 import { ECHANGES_GARDES } from './journalI2c.mjs';
 import { creerLots } from './journalLots.mjs';
 import { SANS_TEMOIN } from './retenus.mjs';
@@ -10,8 +11,10 @@ import { SANS_TEMOIN } from './retenus.mjs';
 // A screen is written by many kB, and P16 may stay low for ever.
 export const OCTETS_MAX = 256;
 
-// envoyer({ liste, oublies, plages? }): as creerLots(). temoin: creerTemoin() of retenus.mjs, which
-// has what waits for the next sending: the program may then compute for long.
+// envoyer({ liste, oublies, plages?, ouvert }): as creerLots(); ouvert: the exchange of the
+// selection that is held, as it is, or null. temoin: creerTemoin() of retenus.mjs, which has what
+// waits for the next sending, and the held one at each transfer: the program may then compute for
+// ever.
 export function creerJournalSpi({
   envoyer,
   horloge,
@@ -19,14 +22,43 @@ export function creerJournalSpi({
   periode,
   temoin = SANS_TEMOIN,
 }) {
-  const lots = creerLots({ envoyer, horloge, taille, periode, temoin });
   let ouvert = null; // the exchange of the selection that is held
+  let change = false; // ouvert has something that the page has not
+  const lots = creerLots({
+    ...{ envoyer, horloge, taille, periode, temoin },
+    annexe: {
+      attend: () => change,
+      presse: () => false,
+      prendre() {
+        change = false;
+        if (!ouvert) return { ouvert: null };
+        // A copy: it goes on.
+        const [{ sens, envoyes, recus }] = ouvert.parties;
+        const partie = { sens, envoyes: envoyes.slice(), recus: recus.slice() };
+        return { ouvert: { ...ouvert, coupe: true, parties: [partie] } };
+      },
+    },
+  });
 
-  function liberer() {
-    if (!ouvert) return;
+  // ouvert has changed. temoin takes it first: it may be the last thing that the engine can do.
+  function noter() {
+    lots.attendre();
+    change = true;
+    if (!temoin.ouvert({ ...ouvert, coupe: true })) lots.expedier();
+    lots.relancer();
+  }
+
+  // The held exchange ends, cut or not.
+  function finir(coupe = false) {
     const echange = ouvert;
     ouvert = null;
+    change = false;
+    echange.coupe = coupe;
     lots.finir(echange);
+  }
+
+  function liberer() {
+    if (ouvert) finir();
   }
 
   return {
@@ -34,14 +66,18 @@ export function creerJournalSpi({
     transferer(envoyes, recus, selection) {
       let debut = 0;
       while (debut < envoyes.length) {
+        // Full: it goes on in the next one (suite).
         if (ouvert?.parties[0].envoyes.length === OCTETS_MAX) {
-          ouvert.coupe = true;
-          liberer();
+          ouvert.suite = true;
+          finir(true);
         }
-        ouvert ??= Object.assign(lots.nouveau('SPIEXT'), {
-          selection,
-          parties: [{ sens: 'double', envoyes: [], recus: [] }],
-        });
+        if (ouvert) lots.completer(ouvert);
+        else {
+          ouvert = Object.assign(lots.nouveau('SPIEXT'), {
+            selection,
+            parties: [{ sens: 'double', envoyes: [], recus: [] }],
+          });
+        }
         const [partie] = ouvert.parties;
         const fin = debut + OCTETS_MAX - partie.envoyes.length;
         partie.envoyes.push(...envoyes.slice(debut, fin));
@@ -49,20 +85,21 @@ export function creerJournalSpi({
         debut = fin;
       }
       if (!selection) liberer();
+      else if (ouvert) noter();
     },
     // P16 is not low any more.
     liberer,
     // The observed line, as that of journalI2c.mjs.
     pendant: lots.pendant,
     sortir() {
-      lots.sortir(ouvert ? [ouvert] : []);
+      if (lots.sortir(ouvert ? [ouvert] : []) && ouvert) noter();
     },
     relancer: lots.relancer,
     expedier: lots.expedier,
     avantAttente: lots.avantAttente,
-    // What ran is over: all leaves, also the exchange of a selection still held.
+    // What ran is over: all leaves, the exchange of a selection still held as cut.
     vider() {
-      liberer();
+      if (ouvert) finir(true);
       lots.expedier();
     },
   };

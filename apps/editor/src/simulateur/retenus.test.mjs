@@ -203,3 +203,43 @@ test('the SPI exchanges too, from their own memory', () => {
   journal.vider();
   assert.deepEqual(page.liste, transit[0].liste);
 });
+
+test('a held selection: the page has it before the program computes for ever', () => {
+  const memoire = creerMemoire();
+  const transit = [];
+  let page = { liste: [], oublies: 0 };
+  let ouvert = null;
+  const journal = creerJournalSpi({
+    envoyer: (lot) => transit.push(lot),
+    horloge: () => 0,
+    temoin: creerTemoin(coteMoteur(memoire.tampon).retenusSpi),
+  });
+  const reception = creerReception({
+    lire: memoire.lireRetenusSpi,
+    garder: (lot) => {
+      page = ajouterLot(page, lot, 500);
+      if (lot.ouvert !== undefined) ({ ouvert } = lot);
+    },
+  });
+  const tenu = (envoyes, pendant) => ({
+    ...{ bus: 'SPIEXT', origine: 'simule', coupe: true, selection: true },
+    ...(pendant && { pendant }),
+    parties: [{ sens: 'double', envoyes, recus: envoyes.map(() => 0) }],
+  });
+  journal.transferer([1], [0], true);
+  journal.transferer([2], [0], true);
+  reception.regarder(true);
+  assert.equal(transit.length, 0);
+  assert.deepEqual([page.liste, ouvert], [[], tenu([1, 2])]);
+  journal.liberer();
+  reception.regarder(true);
+  assert.deepEqual([page.liste.length, ouvert], [1, null]);
+  // More than the memory holds: what does not fit leaves by a message.
+  for (let i = 0; i < 3000; i++) journal.transferer([i & 0xff], [0], true);
+  assert.ok(transit.length > 0);
+  for (const lot of transit) reception.recevoir(lot);
+  reception.regarder(true);
+  assert.equal(ouvert.parties[0].envoyes.at(-1), 2999 & 0xff);
+  assert.equal(page.liste.length, 1 + Math.floor(2999 / 256));
+  assert.ok(page.liste.slice(1).every((e) => e.coupe && e.suite));
+});

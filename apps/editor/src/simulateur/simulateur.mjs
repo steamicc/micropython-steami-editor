@@ -183,6 +183,9 @@ export function creerSimulateur({
   const abonnesEchanges = new Set();
   let echangesJacdac = SANS_JACDAC;
   const abonnesJacdac = new Set();
+  // Those that have ended, and echangesSpi, which also has that of a selection still held.
+  let finisSpi = SANS_MESSAGES;
+  let ouvertSpi = null;
   let echangesSpi = SANS_MESSAGES;
   const abonnesSpi = new Set();
   // The lines that the program printed: those that have ended, and messages, which also has the
@@ -239,9 +242,14 @@ export function creerSimulateur({
     });
   }
 
-  // A batch of the engine (journalSpi.mjs).
-  function garderSpi(lot) {
-    changerEchangesSpi(ajouterLot(echangesSpi, lot, ECHANGES_GARDES));
+  // A batch of the engine (journalSpi.mjs), or what was taken in its memory (retenus.mjs).
+  function garderSpi({ ouvert: suite, ...lot }) {
+    finisSpi = ajouterLot(finisSpi, lot, ECHANGES_GARDES);
+    if (suite !== undefined) ouvertSpi = suite;
+    const tous = ouvertSpi
+      ? ajouterLot(finisSpi, { liste: [ouvertSpi], oublies: 0 }, ECHANGES_GARDES)
+      : finisSpi;
+    changerEchangesSpi(tous);
   }
 
   // The exchanges of moteur: its messages, and what it cannot send while it computes. The I2C
@@ -451,6 +459,9 @@ export function creerSimulateur({
     cesserReleve();
     reception = nouvelleReception();
     receptionSpi = nouvelleReceptionSpi();
+    // What the engine that is left held stays as it was told.
+    finisSpi = echangesSpi;
+    ouvertSpi = null;
     moteur = releve;
     releve = null;
     arretEnCours = false;
@@ -805,6 +816,8 @@ export function creerSimulateur({
       changerEchanges(observe ? { ...SANS_ECHANGES, observe } : SANS_ECHANGES);
     }
     if (echangesJacdac !== SANS_JACDAC) changerEchangesJacdac(SANS_JACDAC);
+    finisSpi = SANS_MESSAGES;
+    ouvertSpi = null;
     if (echangesSpi !== SANS_MESSAGES) changerEchangesSpi(SANS_MESSAGES);
     finis = SANS_MESSAGES;
     ouvert = null;

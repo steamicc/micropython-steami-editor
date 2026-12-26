@@ -44,10 +44,10 @@ test('what ran is over with the selection held: its exchange leaves', () => {
   const { journal, liste } = banc();
   journal.transferer([1], [1], true);
   journal.vider();
-  assert.deepEqual(liste(), [echange(true, [1], [1])]);
+  assert.deepEqual(liste(), [echange(true, [1], [1], true)], 'cut: P16 was never released');
   journal.transferer([2], [2], true);
   journal.vider();
-  assert.deepEqual(liste().at(-1), echange(true, [2], [2]));
+  assert.deepEqual(liste().at(-1), echange(true, [2], [2], true));
 });
 
 test('a long one is cut, and goes on in another one', () => {
@@ -56,11 +56,11 @@ test('a long one is cut, and goes on in another one', () => {
   journal.transferer(octets, octets, false);
   journal.vider();
   assert.deepEqual(
-    liste().map((e) => [e.coupe, e.parties[0].envoyes.length, e.parties[0].recus.length]),
+    liste().map((e) => [e.coupe, e.suite, e.parties[0].envoyes.length, e.parties[0].recus.length]),
     [
-      [true, OCTETS_MAX, OCTETS_MAX],
-      [true, OCTETS_MAX, OCTETS_MAX],
-      [false, 1, 1],
+      [true, true, OCTETS_MAX, OCTETS_MAX],
+      [true, true, OCTETS_MAX, OCTETS_MAX],
+      [false, undefined, 1, 1],
     ],
   );
   assert.deepEqual(
@@ -74,8 +74,8 @@ test('a selection held for ever: its exchanges leave as they are full', () => {
   for (let i = 0; i <= OCTETS_MAX; i++) journal.transferer([i & 0xff], [0], true);
   journal.expedier();
   assert.deepEqual(
-    liste().map((e) => [e.coupe, e.selection, e.parties[0].envoyes.length]),
-    [[true, true, OCTETS_MAX]],
+    liste().map((e) => [e.coupe, e.suite, e.selection, e.parties[0].envoyes.length]),
+    [[true, true, true, OCTETS_MAX]],
   );
 });
 
@@ -100,4 +100,48 @@ test('without a pause, batches every 100 ms with the last ones', () => {
   }
   assert.ok(lots.length >= 19 && lots.length <= 21, `${lots.length} batches`);
   assert.ok(lots.every((lot) => lot.liste.length <= 500));
+});
+
+test('a selection that is held is told apart, as cut, until it is released', () => {
+  const { journal, horloge, lots, liste } = banc();
+  journal.transferer([1], [0], true);
+  horloge.t = 100;
+  journal.relancer();
+  assert.deepEqual(lots.at(-1).ouvert, echange(true, [1], [0], true));
+  journal.transferer([2], [0], true);
+  journal.expedier();
+  assert.deepEqual(lots.at(-1).ouvert, echange(true, [1, 2], [0, 0], true));
+  assert.deepEqual(liste(), [], 'it is not one that has ended');
+  journal.liberer();
+  journal.expedier();
+  assert.deepEqual(liste(), [echange(true, [1, 2], [0, 0])]);
+  assert.equal(lots.at(-1).ouvert, null);
+});
+
+test('the observed line that adds to a held selection: its exchange is of it', () => {
+  const { journal, liste } = banc();
+  journal.transferer([0x9f], [0], true);
+  journal.pendant({ ligne: 7, passage: 1 });
+  journal.transferer([0], [0], true);
+  journal.sortir();
+  journal.liberer();
+  journal.transferer([1], [0], true);
+  journal.pendant({ ligne: 7, passage: 2 });
+  journal.sortir();
+  journal.vider();
+  assert.deepEqual(
+    liste().map((e) => e.pendant),
+    [{ ligne: 7, passage: 1 }, undefined],
+  );
+});
+
+test('a long observed line adds to a held selection: told at its end', () => {
+  const { journal, horloge, lots } = banc();
+  journal.transferer([1], [0], true);
+  journal.pendant({ ligne: 7, passage: 1 });
+  horloge.t = 500;
+  journal.transferer([2], [0], true);
+  journal.sortir();
+  journal.expedier();
+  assert.deepEqual(lots.at(-1).ouvert.pendant, { ligne: 7, passage: 1 });
 });
