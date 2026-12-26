@@ -27,6 +27,11 @@ packages whose name contains `docusaurus`: do not rename it.
 - What the components read, at the same addresses in each site: `vendor/dapjs-2.3.0/`, `daplink/`,
   `micropython/`, `pile-radio/`, `exemples-arduino/`, `exemples-arduino-sample/`, `blocs/`, and the
   data of its plugins `wiki-croquis-ble`, `wiki-bibliotheques` and `wiki-blocs`.
+- For the MicroPython libraries that « Essayer sur la carte » installs, the plugin
+  `@steamicc/docusaurus-steami/greffon/bibliotheques` in its `plugins`, and the script that fetches
+  their files into `static/micropython/lib/`, which checks them with
+  `node node_modules/@steamicc/docusaurus-steami/src/outils/bibliotheques-micropython.mjs` (the
+  commands are at the top of the file).
 - For the radio listener, the plugin `@steamicc/docusaurus-steami/greffon/sonde-ecouteur` in its
   `plugins`: it reads the two probes the site has fetched (`kit-cyber/ecouteur` of each sample).
 - The version of `@steamicc/board-connection`, a peer dependency: the page has a single board.
