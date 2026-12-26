@@ -144,7 +144,7 @@ capteur.light_level()
 service = capteur._services[0]
 question = jacdac.pack_frame(capteur._device.id, 1, service._index, 0x1101)
 for i in range(10000):
-    bus._uart.write(question)
+    getattr(bus, "_port", bus)._uart.write(question)
 `;
 
 test('10 000 readings without a pause: the last 500, the other lists intact', async () => {

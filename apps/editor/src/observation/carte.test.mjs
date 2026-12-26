@@ -4,7 +4,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { decoderI2c } from '../bus/i2c.mjs';
+import { decoderJacdac } from '../bus/jacdac.mjs';
 import { decoderSerie } from '../bus/serie.mjs';
+import lumiere from '../bus/captures/jacdac-lecture-v1c.json' with { type: 'json' };
 import bonjour from '../bus/captures/serie-bonjour-v1c.json' with { type: 'json' };
 import { ouvrirCarteReelle } from '../carte/replReel.mjs';
 import { sansCodeMachine } from '../simulateur/codeMachine.mjs';
@@ -37,13 +39,13 @@ const FAUX = `def _faux():
         couper_envoi = False
         ns = None
         tampon = None
-        # The first of the two bits of the port that are read.
+        # The first of the bits of the port that are read.
         bit = 0
     builtins.essai = essai
     def capter(suites=()):
         i = 0
         for v, n in suites:
-            essai.tampon[i:i + n] = bytes([v << essai.bit | (0xff ^ 3 << essai.bit)]) * n
+            essai.tampon[i:i + n] = bytes([(v << essai.bit | (0xff & ~(3 << essai.bit))) & 0xff]) * n
             i += n
         regs[${CCR}][1] -= i
     builtins.capter = capter
@@ -109,12 +111,14 @@ finally:
     del _faux
 `;
 
-async function ouvrir() {
-  const carte = await ouvrirCarteReelle();
+async function ouvrir({ fichiers } = {}) {
+  const carte = await ouvrirCarteReelle({ fichiers });
   const repl = carte.brancher();
   const recus = [];
   const captures = [];
+  const modules = {};
   const releve = creerReleve({
+    surModules: (table) => Object.assign(modules, table),
     surCapture: (c) => captures.push(c),
     surFin: (fin) => recus.push({ type: 'releve_fin', ...fin }),
     surEtat: () => {},
@@ -142,10 +146,11 @@ async function ouvrir() {
   return {
     carte,
     captures,
+    modules,
     executer,
-    installer: async ({ steami = false, noms = 0, bus } = {}) => {
-      await executer(`essai.bit = ${bus === 'serie' ? 2 : 0}`);
-      return executer(sansCodeMachine(scriptInstallation({ steami, noms, bus })));
+    installer: async ({ steami = false, noms = 0, bus, jacdac } = {}) => {
+      await executer(`essai.bit = ${{ serie: 2, jacdac: 7 }[bus] ?? 0}`);
+      return executer(sansCodeMachine(scriptInstallation({ steami, noms, bus, jacdac })));
     },
     fin: () => executer(SCRIPT_FIN),
   };
@@ -890,4 +895,309 @@ test('a real serial capture in the buffer gives back its message', async () => {
   assert.equal(capture.defaut, null);
   assert.deepEqual(capture.suites, bonjour.suites);
   assert.deepEqual(decoderSerie(capture), decoderSerie(bonjour));
+});
+
+// The script of the serial line as it was before the Jacdac bus (041a182).
+const EMPREINTES_SERIE = {
+  true: [
+    '1b7b3bb81639764cf3ab89962d5c43d8aef78014e2cbe3348a6b43ffd923c5aa',
+    '51fc34cd604f548189288654d135f0f8db352413d8c12ba324e82f80b35e28a5',
+    '2b185aecfdc8e5a437ef233e75542dcade52125ea52f115cd9fac1f128b09cea',
+    '5fccef2742e0d8dbea767c3d14a7d366ea24fe502e4ec7ab5ff59158bab6549e',
+    '6059faaf15dd386c13420314dab1a14dfafa0589c1b9c96b5ce678aeb70d090a',
+  ],
+  false: [
+    '1e19bf29642e05af1bcb0d922facba5a7c9aa5bcff50bc747f9f05cb5b3a45c3',
+    '30455abe7a2ceff860cf6cd96a0f1622bad5dcf27c5176f66d2b62e099a2d867',
+    'cc62eb415f7ca1b727ed1747c2578c94e21b407186f828c93864a04c4cbb87d6',
+    'cc1f4881596f4f280ccc47b32e4fcedaf9b85d4ac4fae507fb01b09749ccd295',
+    '3f5f097da6ccf8f4bca52a569fd652afd8b3654728967cd617f287549902e3b0',
+  ],
+};
+
+test('the script of the serial line has not changed, and only the Jacdac bus is begun', () => {
+  for (const steami of [true, false]) {
+    for (const [noms, empreinte] of EMPREINTES_SERIE[steami].entries()) {
+      for (const jacdac of [undefined, false, true]) {
+        const script = scriptInstallation({ steami, noms, bus: 'serie', jacdac });
+        assert.equal(createHash('sha256').update(script).digest('hex'), empreinte);
+        const i2c = scriptInstallation({ steami, noms, bus: 'i2c', jacdac });
+        assert.equal(createHash('sha256').update(i2c).digest('hex'), EMPREINTES_I2C[steami][noms]);
+      }
+    }
+  }
+});
+
+// The port of the library: a file of its own, which tells that its native code is not there.
+const PORT = `print('[STeaMi] Jacdac: native code not loadable (J03)')\n`;
+// A jacdac library whose bus and failures the test chooses: essai.echec, 'import' or 'bus', and
+// the error that it raises then. Each number of essai.appareils is a module that has so many
+// services.
+const BIBLIOTHEQUE = `__import__('jacdac_port_stm32wb')
+essai.journal.append('import')
+if essai.echec == 'import':
+    raise essai.erreur
+class Device:
+    def __init__(self, rang, n):
+        self.id = bytes([0xe0, 0x31, 0x16, 0x65, 0x75, 0xcb, 0x77, rang])
+        self.services = tuple([essai.classe + i for i in range(n)])
+class Bus:
+    def devices(self):
+        if essai.echec == 'devices':
+            raise essai.erreur
+        return [Device(i, n) for i, n in enumerate(essai.appareils)]
+_bus = None
+def get_bus():
+    global _bus
+    if _bus is None:
+        _bus = Bus()
+        essai.journal.append('bus')
+        print('[STeaMi] bus')
+        if essai.echec == 'bus':
+            raise essai.erreur
+    return _bus
+def __getattr__(nom):
+    raise AttributeError(nom)
+`;
+
+async function ouvrirJacdac(reglages = '') {
+  const b = await ouvrir({
+    fichiers: { '/lib/jacdac.py': BIBLIOTHEQUE, '/lib/jacdac_port_stm32wb.py': PORT },
+  });
+  await b.executer(`import sys
+sys.path.append('/lib')
+del sys
+essai.journal = []
+essai.echec = None
+essai.erreur = MemoryError()
+essai.appareils = [1, 2]
+essai.classe = 0xf7dc9a1c
+${reglages}`);
+  return b;
+}
+const JACDAC = { bus: 'jacdac', jacdac: true };
+const moduleDe = (rang) => `e031166575cb77${rang.toString(16).padStart(2, '0')}`;
+const servicesDe = (n) => Array.from({ length: n }, (_, i) => 0xf7dc9a1c + i);
+
+test('the Jacdac script reads PB7 at 4 MHz on both passages, from the low byte of the port', () => {
+  const script = scriptInstallation({ steami: true, bus: 'jacdac' });
+  const fois = (texte) => script.split(texte).length - 1;
+  assert.equal(fois('0x48000410'), 2);
+  assert.equal(fois('0x48000411'), 0);
+  assert.equal(fois('v = src[i] >> 7\n'), 1);
+  assert.equal(fois('src[i + k] >> 7 == v:'), 1);
+  assert.equal(fois('ARR = F // 4000000 - 1'), 1);
+  assert.equal(fois('get_bus'), 0, 'the bus is begun only when asked');
+  assert.equal(scriptInstallation({ steami: true, ...JACDAC }).split('get_bus').length, 2);
+});
+
+test('in Jacdac, both passages at 4 MHz give the level of the line', async () => {
+  const b = await ouvrir();
+  await b.installer({ bus: 'jacdac' });
+  const source = `for i in range(3):
+    capter([[1, 100], [0, 9], [1, 20000]])
+    print(regs[${TIM}][11])
+`;
+  const r = await b.executer(marquer(source, [2]));
+  assert.equal(r.erreur, null);
+  assert.equal(r.console, '15\n15\n15\n');
+  // Without the library, nothing is told of the modules.
+  assert.deepEqual(new Set(types(r.messages)), new Set(['capture', 'suites', 'capture_fin']));
+  assert.deepEqual(
+    b.captures.map((c) => [c.passage, c.capture.frequence, c.capture.defaut, c.capture.suites]),
+    [1, 2].map((passage) => [
+      passage,
+      4000000,
+      null,
+      [
+        [1, 100],
+        [0, 9],
+        [1, 20000],
+      ],
+    ]),
+  );
+});
+
+test('a real Jacdac capture in the buffer gives back its exchanges', async () => {
+  const b = await ouvrir();
+  await b.installer({ bus: 'jacdac' });
+  const r = await b.executer(marquer(`capter(${JSON.stringify(lumiere.suites)})\n`, [1]));
+  assert.equal(r.erreur, null);
+  const [{ capture }] = b.captures;
+  assert.deepEqual(capture.suites, lumiere.suites);
+  assert.deepEqual(decoderJacdac(capture), decoderJacdac(lumiere));
+});
+
+test('the Jacdac bus is begun after the buffer and the board, and says nothing', async () => {
+  const b = await ouvrirJacdac();
+  const r = await b.installer({ ...JACDAC, steami: true });
+  assert.equal(r.erreur, null);
+  assert.equal(r.console, '[STeaMi] Board\n');
+  assert.ok(r.brut.indexOf('"pret"') < r.brut.indexOf('Board'));
+  const suite = await b.executer(`import jacdac
+print(essai.journal, jacdac._bus is not None)
+del jacdac`);
+  assert.equal(suite.console, "['import', 'bus'] True\n", 'print is back, the bus is begun');
+});
+
+test('the start of the Jacdac bus comes after what the board is begun with', async () => {
+  const b = await ouvrirJacdac(`import sys
+def _begin():
+    essai.journal.append('board')
+sys.modules['steami'].Steami.begin = _begin
+del sys, _begin`);
+  await b.installer({ ...JACDAC, steami: true });
+  const { console } = await b.executer("print(essai.ns['BUF'] is not None, essai.journal)");
+  assert.equal(console, "True ['board', 'import', 'bus']\n");
+});
+
+test('the Jacdac bus is not begun unless asked, nor by the messages of the modules', async () => {
+  const b = await ouvrirJacdac();
+  await b.installer({ bus: 'jacdac' });
+  const r = await b.executer(marquer('capter([[1, 7]])\nprint(essai.journal)\n', [1]));
+  assert.equal(r.console, '[]\n');
+  assert.deepEqual(types(r.messages), ['capture', 'suites', 'capture_fin']);
+  // Imported by the program, which has not used it.
+  const importee = await ouvrirJacdac();
+  await importee.installer({ bus: 'jacdac' });
+  const source = 'import jacdac\ncapter([[1, 7]])\nprint(essai.journal, jacdac._bus)\n';
+  const s = await importee.executer(marquer(source, [2]));
+  assert.match(s.console, /\['import'\] None\n$/);
+  assert.deepEqual(types(s.messages), ['capture', 'suites', 'capture_fin']);
+});
+
+test('a start of the Jacdac bus that fails leaves the program its own', async () => {
+  for (const echec of ['import', 'bus']) {
+    for (const erreur of ['MemoryError()', 'OSError(5)', 'ImportError("x")']) {
+      const b = await ouvrirJacdac(`essai.echec = '${echec}'\nessai.erreur = ${erreur}`);
+      const r = await b.installer(JACDAC);
+      assert.deepEqual([r.erreur, r.console], [null, ''], `${echec} ${erreur}`);
+      assert.equal(r.messages[0].type, 'pret');
+      // The library is read again, and its bus begun, as without the observer.
+      const source = `essai.echec = None
+del essai.journal[:]
+import jacdac
+jacdac.get_bus()
+capter([[1, 7]])
+print(essai.journal)
+`;
+      const p = await b.executer(marquer(source, [5]));
+      assert.equal(p.erreur, null);
+      assert.match(p.console, /J03[\s\S]*\[STeaMi\] bus\n\['import', 'bus'\]\n$/);
+      // Without memory for the library, the buffer is given back: the program needs both.
+      const memoire = erreur === 'MemoryError()';
+      assert.equal(r.messages.at(-1).type, memoire ? 'memoire' : 'pret');
+      assert.equal(b.captures.length, memoire ? 0 : 1);
+    }
+  }
+});
+
+test('a start of the Jacdac bus that is interrupted: print is back', async () => {
+  const b = await ouvrirJacdac(`essai.echec = 'bus'\nessai.erreur = KeyboardInterrupt()`);
+  assert.match((await b.installer(JACDAC)).erreur, /KeyboardInterrupt/);
+  assert.equal((await b.executer('print("ok")')).console, 'ok\n');
+});
+
+test('without the library, the start of the Jacdac bus fails quietly', async () => {
+  const b = await ouvrir();
+  const r = await b.installer(JACDAC);
+  assert.deepEqual([r.erreur, r.console, r.messages], [null, '', [{ type: 'pret', n: 50000 }]]);
+});
+
+test('the modules leave before each capture', async () => {
+  const b = await ouvrirJacdac();
+  await b.installer(JACDAC);
+  const source = 'for i in range(3):\n    capter([[1, 7]])\n';
+  const r = await b.executer(marquer(source, [2]));
+  const passage = ['modules', 'capture', 'suites', 'capture_fin'];
+  assert.deepEqual(types(r.messages), [...passage, ...passage]);
+  assert.deepEqual(b.modules, { [moduleDe(0)]: servicesDe(1), [moduleDe(1)]: servicesDe(2) });
+});
+
+test('thirty modules of six services, and one of many: several messages, none too long', async () => {
+  const b = await ouvrirJacdac('essai.appareils = [6] * 30 + [58, 0]');
+  await b.installer(JACDAC);
+  const r = await b.executer(marquer('capter([[1, 7]])\n', [1]));
+  const lignes = r.brut.split(/\r?\n/).filter((l) => l.startsWith('\x1e{"type":"modules"'));
+  assert.ok(lignes.length > 1);
+  assert.ok(Math.max(...lignes.map((l) => l.length)) < 2048);
+  const attendus = [...Array(30).fill(6), 58, 0].map((n, i) => [moduleDe(i), servicesDe(n)]);
+  assert.deepEqual(b.modules, Object.fromEntries(attendus));
+  assert.equal(b.captures.length, 1);
+});
+
+test('a class of a module leaves with its eight digits', async () => {
+  const b = await ouvrirJacdac('essai.appareils = [2]\nessai.classe = 0x00000abc');
+  await b.installer(JACDAC);
+  const r = await b.executer(marquer('capter([[1, 7]])\n', [1]));
+  assert.equal(r.messages[0].m, `${moduleDe(0)}:00000abc,00000abd`);
+  assert.deepEqual(b.modules, { [moduleDe(0)]: [0xabc, 0xabd] });
+});
+
+test('no module on the line: no message of them', async () => {
+  const b = await ouvrirJacdac('essai.appareils = []');
+  await b.installer(JACDAC);
+  const r = await b.executer(marquer('capter([[1, 7]])\n', [1]));
+  assert.deepEqual(types(r.messages), ['capture', 'suites', 'capture_fin']);
+});
+
+test('modules that cannot be told: the capture leaves all the same, at the first try', async () => {
+  for (const erreur of ['MemoryError()', 'OSError(5)']) {
+    const b = await ouvrirJacdac(`essai.erreur = ${erreur}`);
+    await b.installer(JACDAC);
+    await b.executer("essai.echec = 'devices'");
+    const r = await b.executer(marquer('capter([[1, 7]])\n', [1]));
+    assert.deepEqual([r.erreur, r.console], [null, '']);
+    assert.deepEqual(types(r.messages), ['capture', 'suites', 'capture_fin']);
+  }
+});
+
+test('interrupted while the modules are told: the line is closed, the capture given up', async () => {
+  const b = await ouvrirJacdac('essai.erreur = KeyboardInterrupt()');
+  await b.installer(JACDAC);
+  await b.executer("essai.echec = 'devices'");
+  const r = await b.executer(marquer('capter([[1, 7]])\n', [1]));
+  assert.match(r.erreur, /KeyboardInterrupt/);
+  assert.equal(r.console, '\n');
+  assert.deepEqual(r.messages, []);
+  const fin = await b.fin();
+  assert.deepEqual(types(fin.messages), ['fin']);
+});
+
+test('in Jacdac with the memory locked: no error, all of it leaves at the end', async () => {
+  const b = await ouvrirJacdac();
+  await b.installer(JACDAC);
+  const source = `import micropython
+def ligne():
+    x = 1
+def rappels():
+    micropython.heap_lock()
+    try:
+        ligne()
+        ligne()
+    finally:
+        micropython.heap_unlock()
+rappels()
+print('ok', essai.ns['OCCUPE'])
+`;
+  const r = await b.executer(marquer(source, [3]));
+  assert.deepEqual([r.erreur, r.console, r.messages], [null, 'ok False\n', []]);
+  const fin = await b.fin();
+  assert.deepEqual(types(fin.messages), ['modules', 'capture', 'capture_fin', 'fin']);
+});
+
+test('a message of the modules that the DAPLink cuts shows no piece of it', async () => {
+  const b = await ouvrirJacdac();
+  await b.installer(JACDAC);
+  const r = await b.executer(marquer('capter([[1, 7]])\n', [1]));
+  const ligne = r.brut.split('\n').find((l) => l.startsWith('\x1e{"type":"modules"')) + '\n';
+  assert.equal(ligne.indexOf('{', 2), -1);
+  for (let a = 1; a < ligne.length; a++) {
+    for (let c = Math.max(a + 1, 2); c <= ligne.length; c++) {
+      const filtre = creerFiltre(() => {});
+      const texte = `${ligne.slice(0, a)}<DAPLink:Overflow>\r\n${ligne.slice(c)}vu\r\n`;
+      const montre = filtre.ajouter(texte) + filtre.finir();
+      assert.equal(montre, 'vu\r\n', `${a} to ${c}`);
+    }
+  }
 });

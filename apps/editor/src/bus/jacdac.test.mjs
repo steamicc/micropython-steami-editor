@@ -231,6 +231,15 @@ test('a reading: the question and its reply make one exchange', () => {
   assert.equal('modules' in e, false);
 });
 
+test('a measured reply says how long after its question it came, whatever is between', () => {
+  const [e] = decoderJacdac(lecture, { modules });
+  const [avant, apres] = enTrames(lecture);
+  assert.equal(e.delai, apres.debut - avant.fin);
+  assert.ok(e.delai > 100 && e.delai < 1000, `${e.delai} µs`);
+  const [seule] = decoderJacdac(sansReponse, { modules });
+  assert.equal('delai' in seule, false);
+});
+
 test('a question without its reply', () => {
   const [e, ...reste] = decoderJacdac(sansReponse, { modules });
   assert.equal(reste.length, 0);
@@ -522,7 +531,10 @@ test('a simulated exchange has no time', () => {
   }));
   const [simule] = enEchanges(datees, { origine: 'simule' });
   assert.equal(simule.origine, 'simule');
-  assert.deepEqual(['debut' in simule, 'fin' in simule], [false, false]);
+  assert.deepEqual(
+    ['debut', 'fin', 'delai'].filter((nom) => nom in simule),
+    [],
+  );
   assert.ok(simule.parties.every((p) => !('reperes' in p)));
   const [mesure] = enEchanges(datees);
   assert.deepEqual([mesure.origine, mesure.debut, mesure.fin], ['mesure', 0, 2]);

@@ -148,7 +148,7 @@ const estAnnonce = ({ index, commande }) => index === CONTROLE && commande === 0
 // again, when the board sent DEMANDES_APRES others since, or at the end.
 // The repeats of an event are left out: the first one is given at once.
 //
-// echange: { bus: 'JACDAC', origine, coupe, douteux?, debut?, fin?, classe, genre, paquet?,
+// echange: { bus: 'JACDAC', origine, coupe, douteux?, debut?, fin?, delai?, classe, genre, paquet?,
 //   parties }.
 // genre: 'lecture' | 'ecriture' | 'commande' | 'evenement' | 'fond', the last one for what is no
 // exchange of the board: an announce, a broadcast, a frame that answers nothing seen, and one
@@ -156,6 +156,8 @@ const estAnnonce = ({ index, commande }) => index === CONTROLE && commande === 0
 // A frame of a module may hold several packets: it is then in each exchange that one of them makes
 // or completes. paquet: of an event or a background frame, the rank in paquets() of the packet it
 // is about, when it is not the first one.
+// delai: measured, the µs between the end of the first frame and the start of the one that answers
+// it; other frames may have gone by meanwhile.
 // parties: [{ adresse, sens, octets, reperes? }], one for each frame, all its bytes. adresse is
 // the identifier in the frame, 16 hexa digits, and sens 'ecriture' for a request of the board to
 // a module, 'lecture' for any other frame; both are null for a wrong or cut one.
@@ -187,13 +189,17 @@ export function creerAssembleur({ modules = {}, origine = 'mesure', surEchange }
   };
 
   const donner = ({ genre, trames, classe = null, rang: sien = rang, paquet, marques }) => {
-    const { debut } = trames[0];
+    const [{ debut, fin }, reponse] = trames;
     const echange = {
       bus: 'JACDAC',
       origine,
       coupe: false,
       ...marques,
-      ...(origine === 'mesure' && debut !== undefined && { debut, fin: trames.at(-1).fin }),
+      ...(origine === 'mesure' &&
+        debut !== undefined && {
+          ...{ debut, fin: trames.at(-1).fin },
+          ...(reponse && { delai: reponse.debut - fin }),
+        }),
       classe,
       genre,
       ...(paquet && { paquet }),

@@ -4390,6 +4390,11 @@ li.signal-trame {
 .valeurs ~ .echanges > [role='status'] {
   min-height: 1.3rem;
   overflow-y: auto;
+  /* While some of it is hidden below, a shadow tells it: the first layer goes with the text and
+     covers the second one at its end. */
+  background:
+    linear-gradient(transparent, var(--surface) 60%) bottom / 100% 20px no-repeat local,
+    linear-gradient(transparent, rgb(21 23 28 / 28%)) bottom / 100% 10px no-repeat scroll;
 }
 
 .valeurs ~ .echanges > .echanges-corps {
