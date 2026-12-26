@@ -669,6 +669,28 @@ test('the list: the same while nothing changes; it blinks for two seconds', (t) 
   assert.deepEqual(b.changements.at(-1), []);
 });
 
+test('started afresh while it blinks: it does not blink any more', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const b = banc();
+  const cle = b.poser();
+  const clignoter = () => {
+    b.externes.enMarche(true);
+    b.dire(cle, 0x81, [], true, { genre: 'identifier' });
+    assert.equal(b.externes.liste[0].identifie, true);
+    b.externes.enMarche(false);
+  };
+  clignoter();
+  t.mock.timers.tick(1500);
+  b.externes.repartir(cle);
+  assert.equal(b.externes.liste[0].identifie, false);
+  // The end of the former one is not that of the next one.
+  clignoter();
+  t.mock.timers.tick(1000);
+  assert.equal(b.externes.liste[0].identifie, true);
+  t.mock.timers.tick(1000);
+  assert.equal(b.externes.liste[0].identifie, false);
+});
+
 test('beyond the limits of the line, a clear refusal, and nothing changes', () => {
   const b = banc();
   const cle = b.poser();

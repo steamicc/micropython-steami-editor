@@ -336,9 +336,11 @@ export function creerModulesExternes({ memoire, surChangement = () => {} }) {
       const m = modules.get(cle);
       if (!m || (!m.branche && !m.parExtension)) return;
       const revient = !m.branche;
-      Object.assign(m, { branche: true, parExtension: false, rebranche: true });
+      const eteint = m.identifie;
+      clearTimeout(m.minuterie);
+      Object.assign(m, { branche: true, parExtension: false, rebranche: true, identifie: false });
       poser(m);
-      if (revient) publier();
+      if (revient || eteint) publier();
     },
     // Of a module taken away meanwhile, changer(), evenement() and brancher() do nothing.
     changer(cle, service, code, octets) {
