@@ -72,6 +72,8 @@ const enListe = (services) =>
 // memoire: creerMemoire(). surChangement(): liste changed.
 export function creerModulesExternes({ memoire, surChangement = () => {} }) {
   const modules = new Map(); // cle -> module, in the order they came
+  // The places kept for a device, whose module may not be there yet.
+  const reserves = new Set();
   let numero = 1;
   let liste = Object.freeze([]);
 
@@ -204,6 +206,14 @@ export function creerModulesExternes({ memoire, surChangement = () => {} }) {
     }
   }
 
+  // The places where there is no module, in order.
+  function placesLibres() {
+    const pris = [...modules.values()].flatMap((m) => m.rangs);
+    return Array.from({ length: PLACES_EXTERNES }, (_, rang) => rang).filter(
+      (rang) => !pris.includes(rang),
+    );
+  }
+
   return {
     // [{ cle, nom, branche, identifie (it blinks, after identify()) }], in the order they came.
     // The same array as long as nothing changed.
@@ -213,23 +223,25 @@ export function creerModulesExternes({ memoire, surChangement = () => {} }) {
     // services: those of a Module (puces/ligneJacdac.mjs), with their first values. produit: null
     // for a module that does not say it. appareils:
     // under how many ids it shows on the bus, one module for the pupil all the same. Gives its
-    // key. Throws 'plein' when there are not enough ids left.
+    // key. Throws 'plein' when there are not enough ids left. rang: the place of its first id, given
+    // by reserver(); when a module is there, or without it, those that are not reserved.
     // surEcriture(service, numero, octets): the program wrote a register, whose bytes are as
     // they came, perhaps not as many as before. surCommande(service, commande, octets).
     // surBranchement(oui): plugged again, it has its first values; or unplugged, after all that the
     // program wrote before: nothing more comes until it is plugged again. In turn.
     poser(
-      { nom, produit = null, services, appareils = 1 },
+      { nom, produit = null, services, appareils = 1, rang = null },
       { surEcriture, surCommande, surBranchement } = {},
     ) {
       verifierServices(services);
       if (!Number.isInteger(appareils) || appareils < 1) {
         refuser(`${appareils} devices, a module has 1 at least`);
       }
-      const pris = [...modules.values()].flatMap((m) => m.rangs);
-      const rangs = Array.from({ length: PLACES_EXTERNES }, (_, rang) => rang)
-        .filter((rang) => !pris.includes(rang))
-        .slice(0, appareils);
+      const libres = placesLibres();
+      const rangs = [
+        ...libres.filter((place) => place === rang),
+        ...libres.filter((place) => place !== rang && !reserves.has(place)),
+      ].slice(0, appareils);
       if (rangs.length < appareils) throw new Error('plein');
       const m = {
         ...{ cle: `ext:${numero++}`, nom, produit, rangs, appareils: rangs.map(appareilExterne) },
@@ -249,6 +261,18 @@ export function creerModulesExternes({ memoire, surChangement = () => {} }) {
       poser(m);
       publier();
       return m.cle;
+    },
+    // Keeps a place for a module to come: the lowest one above auDessusDe, else the lowest one. The
+    // ids are in the order of the places, as X(0) then X(1) for a program. Null: none is left.
+    reserver(auDessusDe = -1) {
+      const libres = placesLibres().filter((place) => !reserves.has(place));
+      const rang = libres.find((place) => place > auDessusDe) ?? libres[0] ?? null;
+      if (rang !== null) reserves.add(rang);
+      return rang;
+    },
+    // rang: given by reserver(), null too.
+    liberer(rang) {
+      reserves.delete(rang);
     },
     retirer(cle) {
       const m = modules.get(cle);

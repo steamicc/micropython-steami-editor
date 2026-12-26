@@ -1,12 +1,14 @@
 // The extensions of the site on the simulated board: added by the pupil, or alone, for a program
-// that names one of their Jacdac modules. One that the pupil adds stays. One added alone leaves with
-// the first program that does not name it any more, and does not come back for a project once the
+// that names one of their Jacdac modules: two of them when it makes two objects, for one that says
+// so (utile.parObjet). One that the pupil adds stays. One added alone leaves with the first program
+// that does not need it any more, the last one first, and does not come back for a project once the
 // pupil has removed it there.
 //
 // The modules of one added alone start afresh with each program (« Essayer » or Ctrl-D, not a line of
 // the console): what the former program wrote is gone, and what the pupil set stays. When it leaves,
 // its cursors, its numbers and its choices are kept as long as the page is open, for the next one,
-// whatever the project. Nothing moves for one that the pupil added.
+// whatever the project: with two of them, those of the first one for the first one. Nothing moves
+// for one that the pupil added.
 //
 // Those that come from an address or from a file are never added alone: their code comes from
 // elsewhere, the pupil chooses it (extensions.mjs).
@@ -16,14 +18,20 @@ import { classesNommees, estNomme, placeDe } from './catalogue.mjs';
 // catalogue.mjs. surChangement(): absents changed.
 export function creerExtensionsDuSite({ appareils, lireSite, catalogue, surChangement }) {
   // One that comes, or one added alone that is there: { entree, cle (null until it is in the list),
-  // voulu (false: it is not to come any more), venue (a promise: it is in the list) }.
+  // voulu (false: it is not to come any more), venue (a promise: it is in the list), regle (it has
+  // had the settings that it was to get) }.
   const enRoute = new Set();
-  const seuls = new Map(); // id -> the last one added alone, removed since perhaps
-  const retires = new Map(); // project -> Set of the ids that the pupil has removed there
+  const seuls = new Set(); // those added alone, in their order in the list
+  // project -> Map: id -> { restent, sur }: the pupil has removed one there, restent stayed when the
+  // last program needed sur of them.
+  const retires = new Map();
+  let besoins = new Map(); // id -> how many of them the last program needs, whatever was removed
   // The starts (appareil.demarree) that a program has awaited in vain: some never end, their module
   // plugged all the same. Another one when the device is started again.
   const sansFin = new WeakSet();
-  const ranges = new Map(); // id -> reglages() of the one that left, until they are given back
+  // « id place » -> reglages() of the one that left, until they are given back. place: from 0, among
+  // those of this id added alone.
+  const ranges = new Map();
   // appareil -> the last answer awaited, a promise, until it comes: its modules have started afresh,
   // or its settings were given back.
   const reponses = new Map();
@@ -59,11 +67,21 @@ export function creerExtensionsDuSite({ appareils, lireSite, catalogue, surChang
     });
   }
 
+  const seulsDe = (id) => [...seuls].filter((un) => un.entree.id === id);
+  function rangement(un) {
+    const { id } = un.entree;
+    // That of the first one when the pupil has asked for it while it came.
+    return `${id} ${Math.max(0, seulsDe(id).indexOf(un))}`;
+  }
+
   function partir(un) {
+    const ou = rangement(un);
+    seuls.delete(un);
+    un.voulu = false;
     const { appareil } = trouver(un.cle) ?? {};
     if (!appareil) return;
     // Else it leaves before it has got those of the one before.
-    if (!ranges.has(un.entree.id)) ranges.set(un.entree.id, appareil.reglages?.() ?? []);
+    if (un.regle || !ranges.has(ou)) ranges.set(ou, appareil.reglages?.() ?? []);
     appareils.retirer(un.cle);
   }
 
@@ -72,17 +90,21 @@ export function creerExtensionsDuSite({ appareils, lireSite, catalogue, surChang
     const { appareil } = trouver(un.cle) ?? {};
     // Started again meanwhile, it has another promise.
     while (appareil?.enDemarrage) await appareil.demarree;
-    const { id } = un.entree;
-    if (!ranges.has(id) || !trouver(un.cle)) return;
-    const reglages = ranges.get(id);
-    ranges.delete(id);
+    if (!trouver(un.cle)) return;
+    un.regle = true;
+    const ou = rangement(un);
+    if (!ranges.has(ou)) return;
+    const reglages = ranges.get(ou);
+    ranges.delete(ou);
     noterReponse(appareil, appareil.rendre?.(reglages));
   }
 
-  async function amener(un) {
+  // avant: another one that comes, to be in the list before.
+  async function amener(un, avant) {
     const { id, nom } = un.entree;
     try {
       const code = await lireSite(id);
+      await avant?.venue.catch(() => {});
       un.cle = await appareils.ajouter({
         ...{ id, nom, code, note: null, origine: null, place: placeDe(un.entree) },
       });
@@ -91,25 +113,24 @@ export function creerExtensionsDuSite({ appareils, lireSite, catalogue, surChang
       enRoute.delete(un);
     }
   }
-  function venir(entree) {
-    const un = { entree, cle: null, voulu: true, venue: null };
+  function venir(entree, avant = null) {
+    const un = { entree, cle: null, voulu: true, venue: null, regle: false };
     enRoute.add(un);
-    un.venue = amener(un);
+    un.venue = amener(un, avant);
     return un;
   }
 
   function venirSeul(entree) {
     const { id, nom } = entree;
-    const un = venir(entree);
-    seuls.set(id, un);
+    const un = venir(entree, seulsDe(id).at(-1));
+    seuls.add(un);
     // First of all: who waits for its start also waits for the answer.
     un.venue.then(
       () => rendreReglages(un),
       () => {
         // Not when it is awaited by the pupil since, who is told by the menu.
-        if (seuls.get(id) !== un) return;
-        seuls.delete(id);
-        changerAbsents([...absents, nom]);
+        if (!seuls.delete(un)) return;
+        if (!absents.includes(nom)) changerAbsents([...absents, nom]);
       },
     );
   }
@@ -130,6 +151,16 @@ export function creerExtensionsDuSite({ appareils, lireSite, catalogue, surChang
   async function repondu(appareil) {
     while (appareil && attente(appareil)) await attente(appareil);
   }
+
+  // How many modules of this entry a program needs for this class, that it names.
+  const besoinDe = ({ utile }, classe, nombres) =>
+    utile.parObjet ? Math.min(2, nombres[classe] ?? 1) : 1;
+  // Without those that the pupil has removed in this project; one for a new object comes.
+  function voulus(projet, { id }, besoin) {
+    const { restent, sur } = retires.get(projet)?.get(id) ?? { restent: 0, sur: 0 };
+    return Math.min(besoin, restent) + Math.max(0, besoin - sur);
+  }
+
   const demarre = (un) =>
     un.venue.then(
       () => repondu(trouver(un.cle)?.appareil),
@@ -146,29 +177,34 @@ export function creerExtensionsDuSite({ appareils, lireSite, catalogue, surChang
     ajouter(id) {
       const entree = entreeDe(id);
       changerAbsents(absents.filter((nom) => nom !== entree.nom));
-      const seul = seuls.get(id);
-      if (!seul || !enRoute.has(seul)) return venir(entree).venue;
+      const seul = seulsDe(id).find((un) => enRoute.has(un));
+      if (!seul) return venir(entree).venue;
       // It was coming alone, not shown yet: that one.
-      seuls.delete(id);
+      seuls.delete(seul);
       return seul.venue;
     },
-    // A program of this project starts: noms, what it names (capteursUtilises.mjs). The modules that
-    // it does not name leave at once, those of the others that came alone start afresh. Gives { pret,
-    // attendre, renoncer }: pret, those that it names are there and have answered since; else
-    // attendre, a promise that never rejects: they have, or never will. renoncer(): the program
-    // starts without waiting any more, nor will the next ones for these.
-    suivreProgramme({ projet, noms }) {
+    // A program of this project starts: noms, what it names, nombres, compterObjets() of it
+    // (capteursUtilises.mjs), none without it. The modules that it does not need leave at once, those
+    // of the others that came alone start afresh. Gives { pret, attendre, renoncer }: pret, those that
+    // it names are there and have answered since; else attendre, a promise that never rejects: they
+    // have, or never will. renoncer(): the program starts without waiting any more, nor will the next
+    // ones for these.
+    suivreProgramme({ projet, noms, nombres = {} }) {
       changerAbsents([]);
-      const voulues = catalogue.filter(
-        (e) => estNomme(e, noms.jacdac) && !retires.get(projet)?.has(e.id),
-      );
-      for (const [id, un] of seuls) {
-        if (voulues.includes(un.entree)) continue;
-        seuls.delete(id);
-        un.voulu = false;
-        partir(un);
+      // Those that it needs, by class: [[class, how many]].
+      const parClasse = (entree) =>
+        classesNommees(entree, noms.jacdac).map((c) => [c, besoinDe(entree, c, nombres)]);
+      besoins = new Map();
+      for (const entree of catalogue) {
+        const besoin = Math.max(0, ...parClasse(entree).map(([, n]) => n));
+        besoins.set(entree.id, besoin);
+        // The last one first: the places of the others do not move.
+        seulsDe(entree.id)
+          .slice(voulus(projet, entree, besoin))
+          .toReversed()
+          .forEach(partir);
       }
-      for (const un of seuls.values()) {
+      for (const un of seuls) {
         const { appareil } = trouver(un.cle) ?? {};
         noterReponse(appareil, appareil?.repartir?.());
       }
@@ -177,9 +213,13 @@ export function creerExtensionsDuSite({ appareils, lireSite, catalogue, surChang
         ...appareils.liste.map(decrite),
         ...[...enRoute].filter((un) => un.voulu).map((un) => un.entree),
       ];
-      for (const entree of voulues) {
-        const servies = new Set(presents().flatMap((e) => classesNommees(e, noms.jacdac)));
-        if (!classesNommees(entree, noms.jacdac).every((c) => servies.has(c))) venirSeul(entree);
+      for (const entree of catalogue) {
+        const ici = presents();
+        const manquent = parClasse(entree).map(
+          ([classe, n]) =>
+            voulus(projet, entree, n) - ici.filter((e) => estNomme(e, [classe])).length,
+        );
+        for (let n = Math.max(0, ...manquent); n > 0; n--) venirSeul(entree);
       }
       const attentes = [
         ...[...enRoute].filter((un) => un.voulu && estNomme(un.entree, noms.jacdac)).map(demarre),
@@ -200,10 +240,12 @@ export function creerExtensionsDuSite({ appareils, lireSite, catalogue, surChang
     retirer(cle, projet) {
       const { id } = trouver(cle) ?? {};
       appareils.retirer(cle);
-      // One of two of the same kind: the pupil still wants the other one.
-      if (!entreeDe(id) || appareils.liste.some((a) => a.id === id)) return;
-      if (!retires.has(projet)) retires.set(projet, new Set());
-      retires.get(projet).add(id);
+      for (const un of seuls) if (un.cle === cle) seuls.delete(un);
+      if (!entreeDe(id)) return;
+      if (!retires.has(projet)) retires.set(projet, new Map());
+      const sur = Math.max(1, besoins.get(id) ?? 0);
+      const restent = Math.min(sur, appareils.liste.filter((a) => a.id === id).length);
+      retires.get(projet).set(id, { restent, sur });
     },
   };
 }

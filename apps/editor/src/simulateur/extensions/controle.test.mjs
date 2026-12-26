@@ -276,3 +276,14 @@ test('the rate: a burst, then so many a second', () => {
   for (let i = 0; i < PAR_SECONDE; i++) debit();
   refuse(debit, /trop de messages/);
 });
+
+test('one module for each object: true, or nothing', () => {
+  const parObjet = (valeur) => () =>
+    lireMessage({ type: 'pret', interface: 1, nom: 'A', utile: { parObjet: valeur } });
+  assert.deepEqual(parObjet(true)().utile, {
+    ...{ classes: [], fonctions: [], modules: [], parObjet: true },
+  });
+  assert.equal('parObjet' in parObjet(undefined)().utile, false);
+  refuse(parObjet('oui'), /^utile\.parObjet : true est attendu, pas « oui »$/);
+  refuse(parObjet(false), /^utile\.parObjet : true est attendu/);
+});

@@ -228,6 +228,60 @@ test('sixteen ids, sorted after those of kit A; the seventeenth is refused; a fr
   assert.deepEqual(idsDe(double), ids.slice(14));
 });
 
+// The rank of the ids of a module of the page.
+const rangsDe = (b, cle) =>
+  b.externes
+    .etat()
+    .find((m) => m.cle === cle)
+    .appareils.map(({ id }) => id[0] - 226);
+
+test('places reserved: the order of the numbers, whoever starts first', () => {
+  const b = banc();
+  const un = b.externes.reserver();
+  const deux = b.externes.reserver(un);
+  assert.deepEqual([un, deux], [0, 1]);
+  const second = b.poser({ rang: deux });
+  const autre = b.poser();
+  const premier = b.poser({ rang: un });
+  assert.deepEqual(
+    [premier, second, autre].map((cle) => rangsDe(b, cle)),
+    [[0], [1], [2]],
+  );
+  // Taken by another module of the same device: as without a place.
+  assert.deepEqual(rangsDe(b, b.poser({ rang: un })), [3]);
+  // Its place waits for it.
+  b.externes.retirer(premier);
+  assert.deepEqual(rangsDe(b, b.poser()), [4]);
+  assert.deepEqual(rangsDe(b, b.poser({ rang: un, appareils: 2 })), [0, 5]);
+});
+
+test('a place freed below is not taken by the second one', () => {
+  const { externes } = banc();
+  const [un, deux] = [externes.reserver(), externes.reserver()];
+  externes.liberer(un);
+  assert.equal(externes.reserver(deux), 2, 'above');
+  for (let rang = 3; rang < 16; rang++) assert.equal(externes.reserver(deux), rang);
+  assert.equal(externes.reserver(deux), 0, 'the lowest one, when there is none above');
+  assert.equal(externes.reserver(), null);
+  externes.liberer(null);
+  assert.equal(externes.reserver(), null);
+});
+
+test('a place where a module is cannot be reserved', () => {
+  const b = banc();
+  b.poser();
+  assert.equal(b.externes.reserver(), 1);
+});
+
+test('without a place reserved: the others are skipped, and count', () => {
+  const b = banc();
+  const rangs = Array.from({ length: 15 }, () => b.externes.reserver());
+  assert.deepEqual(rangsDe(b, b.poser()), [15]);
+  assert.throws(() => b.poser(), /^Error: plein$/);
+  b.externes.liberer(rangs[4]);
+  assert.deepEqual(rangsDe(b, b.poser()), [4]);
+});
+
 test('the first announces of the modules of the page are spread, as those of kit A', () => {
   const debuts = Array.from({ length: 16 }, (_, rang) => appareilExterne(rang).premiereAnnonce);
   assert.equal(new Set(debuts).size, 16);

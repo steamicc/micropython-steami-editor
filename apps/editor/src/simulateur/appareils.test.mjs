@@ -4,6 +4,8 @@ import { creerAppareils, nomsDesAppareils } from './appareils.mjs';
 import { creerBranchementJacdac } from './extensions/branchements/jacdac.mjs';
 import { creerBranchementRadio } from './extensions/branchements/radio.mjs';
 import { BRANCHEMENTS_CONNUS } from './extensions/controle.mjs';
+import { creerMemoire } from './memoire.mjs';
+import { creerModulesExternes } from './modulesExternes.mjs';
 
 const CARTE = 'c0:00:00:00:00:01';
 
@@ -129,4 +131,56 @@ test('the page closes: every device ends, and one that was loading does not star
   await enRoute;
   assert.equal(b.crees.length, 1);
   assert.ok(b.crees[0].ferme);
+});
+
+// The rank of the only id of the modules plugged, in the order they came.
+const rangs = (externes) => externes.etat().map(({ appareils: [{ id }] }) => id[0] - 226);
+const MODULE = {
+  ...{ action: 'brancher', module: 1, nom: 'M', produit: null, appareils: 1 },
+  services: [{ classe: 1, registres: [] }],
+};
+// A device under « Modules Jacdac », whose code plugs a module when the test wants it: ouvrir().
+const jacdac = (b, id = 'a') =>
+  b.appareils.ajouter({ id, nom: 'Alpha', code: '', place: 'jacdac' });
+function ouvrir(b, n) {
+  const ouvert = b.crees[n].args.branchements.jacdac.ouvrir({ envoyer() {} });
+  b.crees[n].fermer = ouvert.fermer;
+  return ouvert;
+}
+
+test('the place of a device: kept when it stops before it plugs its module, given back when it is removed', async () => {
+  const externes = creerModulesExternes({ memoire: creerMemoire() });
+  const b = banc({ externes });
+  try {
+    await jacdac(b);
+    await jacdac(b);
+    await b.ajouter('b');
+    const [un, deux, voisin] = [0, 1, 2].map((n) => ouvrir(b, n));
+    un.arreter();
+    deux.recevoir(MODULE);
+    voisin.recevoir(MODULE);
+    assert.deepEqual(rangs(externes), [1, 2], 'the neighbour has none kept');
+    // Started again, with another module than before.
+    un.recevoir(MODULE);
+    un.arreter();
+    un.recevoir({ ...MODULE, nom: 'N' });
+    assert.deepEqual(rangs(externes), [1, 2, 0]);
+    un.recevoir({ ...MODULE, module: 2 });
+    assert.deepEqual(rangs(externes), [1, 2, 0, 3], 'its second module');
+    // The first one leaves: the next one is after the other one, as its number.
+    b.appareils.retirer(b.appareils.liste[0].cle);
+    await jacdac(b);
+    ouvrir(b, 3).recevoir(MODULE);
+    assert.deepEqual(rangs(externes), [1, 2, 3]);
+    assert.equal(externes.reserver(), 0, 'given back');
+  } finally {
+    b.appareils.fermer();
+  }
+});
+
+test('a device that could not be loaded keeps no place', async () => {
+  const externes = creerModulesExternes({ memoire: creerMemoire() });
+  const b = banc({ externes, modules: () => Promise.reject(new Error('network')) });
+  await assert.rejects(jacdac(b), /network/);
+  assert.equal(externes.reserver(), 0);
 });

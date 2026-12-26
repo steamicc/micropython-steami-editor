@@ -71,6 +71,19 @@ test('the pinned archive: its catalogue and its codes, downloaded once', async (
   assert.equal(b.demandes.length, 1);
 });
 
+test('one module for each object: said in the catalogue, only when it is so', async (t) => {
+  const avec = (utile) => zip({ 'catalogue.json': JSON.stringify([{ ...CATALOGUE[0], utile }]) });
+  const b = await banc(t, avec({ classes: ['Haptic'], parObjet: true }));
+  await b.preparer();
+  assert.deepEqual(JSON.parse(await b.lire('index.json')).catalogue[0].utile, {
+    ...{ classes: ['Haptic'], fonctions: [], modules: [], parObjet: true },
+  });
+  for (const parObjet of ['oui', false, null]) {
+    const c = await banc(t, avec({ classes: ['Haptic'], parObjet }));
+    await assert.rejects(c.preparer(), /carte-radio: "utile.parObjet" is true, or is not there/);
+  }
+});
+
 test('refused: another sha256, no pin yet, another interface, a strange catalogue', async (t) => {
   const b = await banc(t);
   await assert.rejects(

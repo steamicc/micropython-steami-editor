@@ -58,11 +58,12 @@ function banc({ catalogue = CATALOGUE, lireSite = async (id) => `// ${id}`, gard
     },
     gardees: { lister: async () => gardees, garder: async () => {}, oublier: async () => {} },
   });
-  // The program of this project, that takes these names from jacdac. pret: at once.
-  function lancer(noms, projet = 'p1') {
+  // The program of this project, that takes these names from jacdac. nombres: the objects that it
+  // makes of them. pret: at once.
+  function lancer(noms, projet = 'p1', nombres = undefined) {
     const etat = { pret: null, fini: false };
     const suivi = extensions.suivreProgramme({
-      projet,
+      ...{ projet, nombres },
       noms: { classes: [], fonctions: [], modules: ['jacdac'], jacdac: noms },
     });
     etat.pret = suivi.pret;
@@ -345,8 +346,8 @@ test('the classes of the Jacdac modules of the site', () => {
 
 // The same, whose devices start afresh (repartir), and have a cursor t. Those of the list muets keep
 // their answers until the test gives them: repondre(). arretes: they are stopped.
-function bancNeuf() {
-  const b = banc();
+function bancNeuf(options) {
+  const b = banc(options);
   const { crees } = b;
   const neufs = { departs: [], rendus: [], muets: new Set(), arretes: new Set() };
   // The device n, that has just come, as the page has it.
@@ -404,6 +405,17 @@ test('coming alone, then asked for by the pupil: added by hand', async () => {
   await lancement;
   b.lancer(['Servo']);
   assert.deepEqual([b.ids(), b.departs], [['servo'], []]);
+});
+
+test('coming alone, then asked for by the pupil: it has its settings all the same', async () => {
+  const b = bancNeuf();
+  await b.amener(['Servo'], 0);
+  b.crees[0].curseur = 60;
+  b.lancer([]);
+  const lancement = b.amener(['Servo'], 1);
+  b.extensions.ajouterDuSite('servo');
+  await lancement;
+  assert.deepEqual(b.rendus, [[1, [['t', 60]]]]);
 });
 
 test('the program waits for the answer of an extension that starts afresh', async () => {
@@ -509,4 +521,184 @@ test('started again by the pupil while a program waits for its answer: its new s
   b.crees[0].demarrer();
   await tours();
   assert.equal(lancement.fini, true);
+});
+
+// One module for each object, as Haptic; and one for all of them.
+const PAR_OBJET = CATALOGUE.map((e) =>
+  e.id === 'haptic' ? { ...e, utile: { ...e.utile, parObjet: true } } : e,
+);
+
+test('two objects: two modules, for one that says so', async () => {
+  for (const [catalogue, nombre, attendus] of [
+    [PAR_OBJET, 2, ['haptic', 'haptic']],
+    [CATALOGUE, 2, ['haptic']],
+    [PAR_OBJET, 3, ['haptic', 'haptic']],
+    [PAR_OBJET, 1, ['haptic']],
+  ]) {
+    const b = banc({ catalogue });
+    const lancement = b.lancer(['Haptic'], 'p1', { Haptic: nombre });
+    assert.equal(lancement.pret, false);
+    await tours();
+    assert.deepEqual(b.ids(), attendus);
+    b.crees[0].demarrer();
+    await tours();
+    assert.equal(lancement.fini, attendus.length === 1, 'both are awaited');
+    b.crees.at(-1).demarrer();
+    await tours();
+    assert.equal(lancement.fini, true);
+    // The same ones for the next program.
+    assert.equal(b.lancer(['Haptic'], 'p1', { Haptic: nombre }).pret, true);
+    await tours();
+    assert.equal(b.crees.length, attendus.length);
+  }
+});
+
+test('one added by hand, two objects: one more comes', async () => {
+  const b = banc({ catalogue: PAR_OBJET });
+  await b.extensions.ajouterDuSite('haptic');
+  b.lancer(['Haptic'], 'p1', { Haptic: 2 });
+  await tours();
+  assert.deepEqual(b.ids(), ['haptic', 'haptic']);
+  // Asked for by the pupil while two are coming alone: one of these.
+  const c = banc({ catalogue: PAR_OBJET });
+  c.lancer(['Haptic'], 'p1', { Haptic: 2 });
+  await c.extensions.ajouterDuSite('haptic');
+  await tours();
+  assert.deepEqual(c.ids(), ['haptic', 'haptic']);
+  c.lancer([]);
+  assert.deepEqual(c.ids(), ['haptic'], 'that of the pupil stays');
+});
+
+test('one of two removed: one comes back in this project, two in another one', async () => {
+  const b = banc({ catalogue: PAR_OBJET });
+  const deux = async (projet, nombre = 2) => {
+    b.lancer([], projet);
+    b.lancer(['Haptic'], projet, { Haptic: nombre });
+    await tours();
+    return b.ids().length;
+  };
+  assert.equal(await deux('p1'), 2);
+  b.extensions.retirer(b.cleDe('haptic'), 'p1');
+  b.lancer(['Haptic'], 'p1', { Haptic: 2 });
+  await tours();
+  assert.equal(b.ids().length, 1, 'the other one stays, alone');
+  assert.equal(await deux('p1'), 1);
+  assert.equal(await deux('p2'), 2);
+  assert.equal(await deux('p1', 1), 1, 'one object: the one that the pupil has kept');
+  b.extensions.retirer(b.cleDe('haptic'), 'p1');
+  assert.equal(await deux('p1', 1), 0);
+  assert.equal(await deux('p1'), 1, 'for the object that is new');
+});
+
+test('one object less: the last one that came alone leaves', async () => {
+  const b = bancNeuf({ catalogue: PAR_OBJET });
+  b.lancer(['Haptic'], 'p1', { Haptic: 2 });
+  await tours();
+  b.armer(0);
+  b.armer(1);
+  b.crees.forEach((a) => a.demarrer());
+  await tours();
+  b.lancer(['Haptic'], 'p1', { Haptic: 1 });
+  assert.deepEqual(
+    b.crees.map((a) => a.ferme),
+    [false, true],
+  );
+  assert.deepEqual(b.departs, [0], 'gone before the others start afresh');
+  // One by hand beside it does not make it leave.
+  await b.extensions.ajouterDuSite('haptic');
+  b.lancer(['Haptic'], 'p1', { Haptic: 1 });
+  assert.equal(b.ids().length, 2);
+});
+
+test('two of them: numbered in the order they were asked for, whichever is loaded first', async () => {
+  const venues = [];
+  const b = banc({
+    catalogue: PAR_OBJET,
+    lireSite: () => new Promise((resolve) => venues.push(resolve)),
+  });
+  b.lancer(['Haptic'], 'p1', { Haptic: 2 });
+  venues[1]('// second');
+  await tours();
+  venues[0]('// first');
+  await tours();
+  assert.deepEqual(
+    b.appareils.liste.map((a) => [a.numero, a.appareil.code]),
+    [
+      [1, '// first'],
+      [2, '// second'],
+    ],
+  );
+});
+
+test('neither of two can be loaded: its name is told once', async () => {
+  const b = banc({ catalogue: PAR_OBJET, lireSite: () => Promise.reject(new Error('offline')) });
+  b.lancer(['Haptic'], 'p1', { Haptic: 2 });
+  await tours();
+  assert.deepEqual(b.extensions.absents, ['Haptic']);
+});
+
+test('the settings of two of them: to the first one those of the first', async () => {
+  const b = bancNeuf({ catalogue: PAR_OBJET });
+  const amener = async (nombre, ...nouveaux) => {
+    b.lancer(['Haptic'], 'p1', { Haptic: nombre });
+    await tours();
+    nouveaux.forEach(b.armer);
+    // The last one is ready first.
+    for (const n of nouveaux.toReversed()) {
+      b.crees[n].demarrer();
+      await tours();
+    }
+  };
+  await amener(2, 0, 1);
+  b.crees[0].curseur = 60;
+  b.crees[1].curseur = 5;
+  b.lancer([]);
+  await amener(2, 2, 3);
+  assert.deepEqual(b.rendus.splice(0), [
+    [3, [['t', 5]]],
+    [2, [['t', 60]]],
+  ]);
+  // The second one alone leaves, then comes back.
+  b.crees[2].curseur = 61;
+  b.crees[3].curseur = 6;
+  await amener(1);
+  await amener(2, 4);
+  assert.deepEqual(b.rendus.splice(0), [[4, [['t', 6]]]]);
+  // One of them only comes back: the settings of the other one wait for it.
+  b.crees[4].curseur = 7;
+  b.lancer([]);
+  await amener(1, 5);
+  await amener(2, 6);
+  assert.deepEqual(b.rendus.splice(0), [
+    [5, [['t', 61]]],
+    [6, [['t', 7]]],
+  ]);
+});
+
+test('the first of two removed before it has its settings: the other one keeps its own', async () => {
+  const b = bancNeuf({ catalogue: PAR_OBJET });
+  const deux = async () => {
+    b.lancer(['Haptic'], 'p1', { Haptic: 2 });
+    await tours();
+    const n = b.crees.length;
+    b.armer(n - 2);
+    b.armer(n - 1);
+  };
+  await deux();
+  b.crees[0].curseur = 60;
+  b.crees[1].curseur = 5;
+  b.lancer([]);
+  await deux();
+  b.crees[3].demarrer();
+  await tours();
+  b.extensions.retirer(b.cleDe('haptic'), 'p2');
+  b.crees[3].curseur = 9;
+  b.rendus.length = 0;
+  b.lancer([]);
+  b.lancer(['Haptic'], 'p1', { Haptic: 1 });
+  await tours();
+  b.armer(4);
+  b.crees[4].demarrer();
+  await tours();
+  assert.deepEqual(b.rendus, [[4, [['t', 9]]]]);
 });
