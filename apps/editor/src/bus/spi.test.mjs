@@ -1,4 +1,4 @@
-// The captures were taken on a real V1c, with MicroPython and nothing on the connector: MISO
+// The captures were taken on real boards, with MicroPython and nothing on the connector: MISO
 // floats. Each one holds the settings of the SPI and the bytes that the program sent and received.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -16,6 +16,7 @@ import lsb from './captures/spi-lsb-v1c.json' with { type: 'json' };
 import a4MHz from './captures/spi-4mhz-v1c.json' with { type: 'json' };
 import a8MHz from './captures/spi-8mhz-v1c.json' with { type: 'json' };
 import ferme from './captures/spi-ferme-v1c.json' with { type: 'json' };
+import micro from './captures/spi-micro-v1b.json' with { type: 'json' };
 import a2MHz from './captures/spi-2mhz-v1c.json' with { type: 'json' };
 
 const SCK = 1;
@@ -263,8 +264,8 @@ test('a glitch of the clock gives no byte, even when the end is missing', () => 
   const changements = [
     // In the silence before the first byte.
     (n, f) => (n[f[0] - 10] ^= SCK),
-    // In a pulse of one point.
-    (n, f) => (n[f[10]] ^= SCK),
+    // Between two pulses of a byte, that become a longer one.
+    (n, f) => n.fill(n[f[10]], f[10] + 2, f[11]),
     // A pulse that is lost in the middle of a byte, then at its end.
     (n, f) => n.fill(n[f[11] - 1], f[11], f[11] + 2),
     (n, f) => n.fill(n[f[15] - 1], f[15], f[15] + 2),
@@ -365,4 +366,43 @@ test('a pulse lost at the start of the second byte, in a short cut transfer', ()
     assert.deepEqual(etats(echanges), [[true, true, true]], String(impulsions));
     assert.equal(echanges[0].raison, 'signal');
   }
+});
+
+test('the microphone runs: points taken a little late do not hide the bytes', () => {
+  // An edge of the clock is seen one point late: one point then three, where there are two.
+  const echanges = decoder(micro);
+  assert.deepEqual(lus(echanges), [`${micro.envoyes}/${micro.recus}`]);
+  assert.deepEqual(etats(echanges), [SUR]);
+});
+
+test('an edge seen one point late or early keeps the bytes, whichever it is', () => {
+  const f = fronts(points(mode0));
+  for (let i = 0; i < 48; i++) {
+    for (const [ou, dit] of [
+      [f[i], 'leading edge late'],
+      [f[i] - 1, 'leading edge early'],
+      [f[i] + 2, 'trailing edge late'],
+      [f[i] + 1, 'trailing edge early'],
+    ]) {
+      const echanges = decoder(changer(mode0, (n) => ((n[ou] ^= SCK), n)));
+      assert.deepEqual(lus(echanges), [`${mode0.envoyes}/${mode0.recus}`], `${dit}, ${i}`);
+      assert.deepEqual(etats(echanges), [SUR], `${dit}, ${i}`);
+    }
+  }
+});
+
+test('a pulse lost at the start of a byte, with an edge seen late or early beside it', () => {
+  for (const change of [
+    (n, f) => n.fill(n[f[16] - 1], f[16], f[17] + 1),
+    (n, f) => n.fill(n[f[16] - 1], f[16], f[17]).fill(n[f[17]], f[17] - 1, f[17]),
+  ]) {
+    assert.equal(decoder(coupee(change))[0].raison, 'signal', String(change));
+  }
+});
+
+test('at half the sampling, a late point is not told from a lost pulse', () => {
+  const f = fronts(points(a2MHz));
+  const echanges = decoder(changer(a2MHz, (n) => ((n[f[4] + 1] ^= SCK), n)));
+  assert.equal(echanges[0].douteux, true);
+  assert.deepEqual(lus(echanges), ['/']);
 });
