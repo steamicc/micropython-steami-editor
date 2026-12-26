@@ -184,8 +184,10 @@ def _saisie(invite=""):
     ligne = sys.modules["sys"].stdin.readline()[:-1]
     # The echo is that of the terminal, not a message of the program.
     steami_sim.serie_hors(True)
-    print(ligne)
-    steami_sim.serie_hors(False)
+    try:
+        print(ligne)
+    finally:
+        steami_sim.serie_hors(False)
     return ligne
 
 
@@ -527,7 +529,10 @@ def _executer(source, nom, mode):
     except BaseException as erreur:
         # The traceback is not a message of the program.
         steami_sim.serie_hors(True)
-        sys.print_exception(erreur)
+        try:
+            sys.print_exception(erreur)
+        finally:
+            steami_sim.serie_hors(False)
         if _ligne_finale:
             _finir_ligne(erreur)
         steami_sim.echouer()

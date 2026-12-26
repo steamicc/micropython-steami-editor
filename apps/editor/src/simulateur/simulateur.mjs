@@ -177,6 +177,8 @@ export function creerSimulateur({
   // The lines that the program printed: those that have ended, and messages, which also has the
   // one still open.
   let finis = SANS_MESSAGES;
+  let ouvert = null;
+  let messagesPrevus = false; // the next frame tells them
   let messages = SANS_MESSAGES;
   const abonnesMessages = new Set();
 
@@ -208,12 +210,20 @@ export function creerSimulateur({
     });
   }
 
-  // A batch of the engine (journalSerie.mjs).
-  function garderMessages({ ouvert, ...lot }) {
+  // A batch of the engine (journalSerie.mjs). They come with each packet of the console: the
+  // page is told once a frame, as for the console.
+  function garderMessages({ ouvert: suite = null, ...lot }) {
     finis = ajouterLot(finis, lot, MESSAGES_GARDES);
-    changerMessages(
-      ouvert ? ajouterLot(finis, { liste: [ouvert], oublies: 0 }, MESSAGES_GARDES) : finis,
-    );
+    ouvert = suite;
+    if (messagesPrevus) return;
+    messagesPrevus = true;
+    planifier(() => {
+      messagesPrevus = false;
+      const tous = ouvert
+        ? ajouterLot(finis, { liste: [ouvert], oublies: 0 }, MESSAGES_GARDES)
+        : finis;
+      if (tous !== messages) changerMessages(tous);
+    });
   }
 
   const analyseur = creerAnalyseur({ horloge, minuteur, surChangement: publier });
@@ -498,7 +508,10 @@ export function creerSimulateur({
     relayerModules(message, externes);
     // The rest of a batch of these modules, larger than its queue.
     if (message.type === 'place') memoire.deposerTout();
-    if (message.type === 'sortie') memoire.accuser(message.texte);
+    if (message.type === 'sortie') {
+      memoire.accuser(message.texte);
+      if (message.serie) garderMessages(message.serie);
+    }
     // What the program did before the stop.
     if (message.type === 'echanges') garderEchanges(message);
     if (message.type === 'serie') garderMessages(message);
@@ -522,6 +535,7 @@ export function creerSimulateur({
     switch (message.type) {
       case 'sortie':
         recus.push(message.texte);
+        if (message.serie) garderMessages(message.serie);
         demanderImage();
         break;
       case 'clavier':
@@ -719,6 +733,7 @@ export function creerSimulateur({
       changerEchanges(observe ? { ...SANS_ECHANGES, observe } : SANS_ECHANGES);
     }
     finis = SANS_MESSAGES;
+    ouvert = null;
     if (messages !== SANS_MESSAGES) changerMessages(SANS_MESSAGES);
     traceback = null;
     traceConsole = null;

@@ -86,17 +86,20 @@ function ecrireProjet(FS, fichiers) {
 // do not reach the next one. Then it stays there for the lines typed in the console.
 export async function creerMoteur({ memoire, stockage, charger, courrier }) {
   const { loadMicroPython, fichiers: bibliotheque } = await charger();
+  const serie = creerJournalSerie({ envoyer: courrier.serie, horloge: horlogeCommune });
   const paquets = creerPaquets({
     horloge: horlogeCommune,
     // Nothing of the page ends it: the changes of the buttons wait, with their time.
     attendre: (ms) => memoire.attendre(ms, false),
     envoyer(texte) {
-      courrier.sortie(texte);
+      // The serial list has what the console has.
+      courrier.sortie(texte, serie.prendre());
       memoire.envoye(texte);
     },
+    // A packet without any text left to send.
+    apres: () => serie.expedier(),
   });
   const journal = creerJournalI2c({ envoyer: courrier.echanges, horloge: horlogeCommune });
-  const serie = creerJournalSerie({ envoyer: courrier.serie, horloge: horlogeCommune });
   // The messages are those of the program while it runs, not of the lines typed afterwards,
   // and not what the board says of itself: the echo of input(), a traceback (python/_carte.py).
   let serieEnMarche = false;
@@ -111,10 +114,6 @@ export async function creerMoteur({ memoire, stockage, charger, courrier }) {
       journal.sortir();
       serie.sortir();
     },
-    relancer() {
-      journal.relancer();
-      serie.relancer();
-    },
     expedier() {
       journal.expedier();
       serie.expedier();
@@ -123,7 +122,6 @@ export async function creerMoteur({ memoire, stockage, charger, courrier }) {
       journal.vider();
       serie.vider();
     },
-    avantAttente: () => Math.min(journal.avantAttente(), serie.avantAttente()),
   };
   let finDeLigne = true;
   const ecrire = ([octet]) => {
@@ -144,9 +142,10 @@ export async function creerMoteur({ memoire, stockage, charger, courrier }) {
     heapsize: TAS,
     pystack: PILE,
     linebuffer: false,
+    // To the journal first: the byte may send a packet.
     stdout(recu) {
-      ecrire(recu);
       if (serieEnMarche && !serieHors) serie.octet(recu[0]);
+      ecrire(recu);
     },
     stderr: ecrire,
     stdin() {
@@ -198,7 +197,7 @@ export async function creerMoteur({ memoire, stockage, charger, courrier }) {
     // itself (python/machine.py) while the program goes on: jacdac has one every 50 ms.
     suivant() {
       paquets.relancer();
-      journaux.relancer();
+      journal.relancer();
       return !carte.enRappel && memoire.interrompu() ? INTERRUPTION : carte.suivant();
     },
     fini: () => carte.fini(),
@@ -215,7 +214,7 @@ export async function creerMoteur({ memoire, stockage, charger, courrier }) {
     dormir: (fin) =>
       carte.dormir(fin, () => {
         paquets.vider();
-        return journaux.avantAttente();
+        return journal.avantAttente();
       }),
     maintenant: () => carte.reel(),
     evenements: () => carte.evenements(),
@@ -514,8 +513,8 @@ export async function creerMoteur({ memoire, stockage, charger, courrier }) {
   }
 
   const finir = () => {
-    // Step by step, a line without an end mark misses none.
     serieEnMarche = false;
+    // Step by step, a line without an end mark misses none.
     if (enPas) journaux.sortir();
     journaux.pendant(null); // the line left by an error
     carte?.rendreModules();

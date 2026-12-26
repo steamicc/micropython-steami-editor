@@ -12,6 +12,8 @@ test('each message of the engine, as the page gets it', () => {
   const valeur = { ligne: 2, passage: 1, textes: ['1'] };
   courrier.echanges({ liste: [], oublies: 0, valeur });
   courrier.serie({ liste: [], oublies: 0 });
+  courrier.sortie('b', { liste: [], oublies: 2 });
+  courrier.sortie('c', null);
   courrier.serie({ liste: [], oublies: 1, plages: [], ouvert: {} });
   courrier.fin({ fin: 'erreur', perdu: true });
   assert.deepEqual(recus, [
@@ -21,6 +23,8 @@ test('each message of the engine, as the page gets it', () => {
     { type: 'clavier', attend: true },
     { type: 'echanges', liste: [], oublies: 0, valeur },
     { type: 'serie', liste: [], oublies: 0 },
+    { type: 'sortie', texte: 'b', serie: { liste: [], oublies: 2 } },
+    { type: 'sortie', texte: 'c' },
     { type: 'serie', liste: [], oublies: 1, plages: [], ouvert: {} },
     { type: 'fin', raison: 'erreur', perdu: true },
   ]);

@@ -16,12 +16,18 @@ const CADRES_CACHES =
 // "./": a file js.py of the project (python/_carte.py).
 const CADRES_LIB = /^( {2}File ")(?:\/lib|\.)\//gm;
 
-// envoyer(texte) sends one packet; horloge() gives milliseconds; attendre(ms) waits with
+// The text of the output as the board would have written it; also for the messages of the
+// serial line (journalSerie.mjs).
+export const commeSurLaCarte = (texte) =>
+  texte.replace(CADRES_CACHES, '').replace(CADRES_LIB, '$1');
+
+// envoyer(texte) sends one packet, and apres() is called after each one, even without any text
+// left to send; horloge() gives milliseconds; attendre(ms) waits with
 // the processor at rest.
 // A text without a line end leaves with the next wait, or the next relancer() after 16 ms.
 // It stays hidden if the program computes for ever first: the engine writes byte after
 // byte, and does not say where a print() ends.
-export function creerPaquets({ envoyer, horloge, attendre }) {
+export function creerPaquets({ envoyer, horloge, attendre, apres = () => {} }) {
   const octets = new Uint8Array(TAILLE);
   // A character cut between two packets waits in the decoder for its end.
   const decodeur = new TextDecoder();
@@ -37,13 +43,13 @@ export function creerPaquets({ envoyer, horloge, attendre }) {
   }
 
   function envoyerTout(dernier = false) {
-    const texte = decodeur
-      .decode(octets.subarray(0, taille), { stream: !dernier })
-      .replace(CADRES_CACHES, '')
-      .replace(CADRES_LIB, '$1');
+    const texte = commeSurLaCarte(
+      decodeur.decode(octets.subarray(0, taille), { stream: !dernier }),
+    );
     taille = 0;
     envois++;
     if (texte) envoyer(texte);
+    apres();
   }
 
   function vider() {

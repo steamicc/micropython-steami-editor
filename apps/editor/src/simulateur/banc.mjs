@@ -58,9 +58,10 @@ export async function lancer(
     charger,
     courrier: {
       ...SANS_PAGE,
-      sortie(texte) {
+      sortie(texte, serie) {
         paquets.push(texte);
         page.accuser(texte);
+        if (serie) courrier.serie?.(serie);
       },
       ...courrier,
     },

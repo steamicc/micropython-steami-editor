@@ -41,18 +41,14 @@ test('one message a line, with the \\r that the board adds before each \\n', () 
 });
 
 test('an unfinished line is told apart, then completed in the same message', () => {
-  const { journal, envois, horloge, ecrire } = banc();
+  const { journal, envois, ecrire } = banc();
   ecrire('a');
-  assert.equal(journal.avantAttente(), 100);
-  horloge.t = 100;
-  journal.relancer();
+  journal.expedier();
   assert.deepEqual(envois[0].liste, []);
   assert.equal(texteDe(envois[0].ouvert), 'a');
   // Nothing new: nothing is sent.
-  horloge.t = 300;
-  journal.relancer();
+  journal.expedier();
   assert.equal(envois.length, 1);
-  assert.equal(journal.avantAttente(), Infinity);
   ecrire('b\n');
   journal.expedier();
   assert.equal(envois.length, 2);
@@ -62,19 +58,26 @@ test('an unfinished line is told apart, then completed in the same message', () 
   assert.equal(texteDe(envois[0].ouvert), 'a');
 });
 
-test('the unfinished line goes with each batch, and ends with what ran, not cut', () => {
-  const { journal, envois, ecrire, tout } = banc();
-  ecrire('x\ny');
+test('nothing leaves by the time alone: it goes with the packets of the console', () => {
+  const { envois, horloge, ecrire } = banc();
+  ecrire('a\n');
+  horloge.t = 10_000;
+  ecrire('b\n');
+  assert.deepEqual(envois, []);
+});
+
+test('a frame of the simulator is dropped, one of a driver is named as on the board', () => {
+  const { journal, envois, ecrire } = banc();
+  ecrire('  File "/lib/time.py", line 3');
   journal.expedier();
-  assert.deepEqual(envois[0].liste.map(texteDe), ['x\r\n']);
-  assert.equal(texteDe(envois[0].ouvert), 'y');
-  assert.deepEqual(
-    tout().map((m) => [texteDe(m), m.coupe]),
-    [
-      ['x\r\n', false],
-      ['y', false],
-    ],
-  );
+  ecrire(', in sleep\n');
+  journal.expedier();
+  // The page had its start: it is told that no line is open.
+  assert.equal(envois.length, 2);
+  assert.deepEqual([envois[1].liste, envois[1].ouvert], [[], undefined]);
+  ecrire('  File "/lib/bme280/device.py", line 4\n');
+  journal.expedier();
+  assert.deepEqual(envois[2].liste.map(texteDe), ['  File "bme280/device.py", line 4\r\n']);
 });
 
 test('couper() ends the line that is open', () => {

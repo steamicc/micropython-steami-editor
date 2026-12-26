@@ -3,7 +3,8 @@
 //
 //   pret                    the engine is loaded
 //   echec { message }       it cannot be
-//   sortie { texte }        what the program prints; the page acknowledges it (accuser())
+//   sortie { texte, serie? }  what the program prints; the page acknowledges it (accuser()). serie:
+//                           the batch of serie that goes with this packet
 //   annonce { etat }        what the radio advertises from now on (air.mjs)
 //   lien { a, message }     a message of a connection for the board a (liaison.mjs)
 //   place                   a queue that the page fills, of these messages or of the keyboard, has
@@ -30,7 +31,8 @@
 const DONNEES = {
   pret: () => ({}),
   echec: (message) => ({ message }),
-  sortie: (texte) => ({ texte }),
+  // In one message: a program that prints without pause sends no more of them.
+  sortie: (texte, serie) => ({ texte, ...(serie && { serie: DONNEES.serie(serie) }) }),
   annonce: (etat) => ({ etat }),
   lien: (a, message) => ({ a, message }),
   place: (quoi) => (quoi ? { quoi } : {}),

@@ -1,6 +1,7 @@
 // The lines that the program prints on the serial line, gathered in batches for the page: one
 // message a line, with the bytes that the board sends. Nothing is measured: no time, no rate.
 import { creerLots } from './journalLots.mjs';
+import { commeSurLaCarte } from './paquets.mjs';
 
 // How many messages are kept, by a sending as by the page (simulateur.mjs).
 export const MESSAGES_GARDES = 500;
@@ -13,14 +14,25 @@ const [LF, CR] = [10, 13];
 // In UTF-8, not the first byte of a character: at most 3 follow the first one.
 const suite = (octet) => (octet & 0xc0) === 0x80;
 
-// envoyer({ liste, oublies, plages?, ouvert? }): as creerLots(); ouvert: the line that is not
-// ended yet, with each batch as long as there is one.
-export function creerJournalSerie({ envoyer, horloge, taille = MESSAGES_GARDES, periode }) {
+// The bytes of a line, without its end, as the board would have written it (paquets.mjs, as for
+// the console): null for one that it does not write. A byte a character, to keep any of them.
+function ligneDeLaCarte(octets) {
+  let texte = '';
+  for (const octet of octets) texte += String.fromCharCode(octet);
+  const rendu = commeSurLaCarte(`${texte}\n`);
+  if (rendu === `${texte}\n`) return octets;
+  return rendu ? Array.from(rendu.slice(0, -1), (c) => c.charCodeAt(0)) : null;
+}
+
+// envoyer({ liste, oublies, plages?, ouvert? }): as creerLots(), but nothing leaves by the time
+// alone: prendre() is called with each packet of the console, so the list has all that the
+// console has. ouvert: the line that is not ended yet, with each batch as long as there is one.
+export function creerJournalSerie({ envoyer, horloge, taille = MESSAGES_GARDES }) {
   let ouvert = null;
   let change = false; // ouvert has something that the page has not
 
   const lots = creerLots({
-    ...{ envoyer, horloge, taille, periode },
+    ...{ envoyer, horloge, taille, periode: Infinity },
     annexe: {
       attend: () => change,
       presse: () => false,
@@ -64,19 +76,34 @@ export function creerJournalSerie({ envoyer, horloge, taille = MESSAGES_GARDES, 
       if (longueur >= MESSAGE_MAX && (coupable || longueur >= MESSAGE_MAX + 3)) {
         finir(true);
       }
-      if (octet === LF) ajouter(CR);
-      ajouter(octet);
-      if (octet === LF) finir();
+      if (octet !== LF) return ajouter(octet);
+      const [partie] = ouvert?.parties ?? [];
+      if (partie) {
+        const octets = ligneDeLaCarte(partie.octets);
+        if (!octets) {
+          // The page may have its start: the next batch says that no line is open.
+          ouvert = null;
+          change = true;
+          return;
+        }
+        partie.octets = octets;
+      }
+      ajouter(CR);
+      ajouter(LF);
+      finir();
     },
     // The line that is open ends here: what follows is another message.
     couper() {
       if (ouvert) finir();
     },
     pendant: lots.pendant,
-    sortir: () => lots.sortir(ouvert ? [ouvert] : []),
-    relancer: lots.relancer,
+    // The lines that the end of the line marks may have left already: told at once.
+    sortir() {
+      lots.sortir(ouvert ? [ouvert] : []);
+      lots.expedier();
+    },
+    prendre: lots.prendre,
     expedier: lots.expedier,
-    avantAttente: lots.avantAttente,
     // What ran is over: all leaves, an unfinished line as it is.
     vider() {
       if (ouvert) finir();

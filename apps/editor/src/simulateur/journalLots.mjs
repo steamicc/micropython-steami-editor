@@ -56,8 +56,9 @@ export function creerLots({ envoyer, horloge, taille, periode = 100, annexe = RI
     if (!enAttente()) debut = horloge();
   }
 
-  function expedier() {
-    if (!aEnvoyer()) return;
+  // The batch of what waits, or null: it is then the caller that sends it.
+  function prendre() {
+    if (!aEnvoyer()) return null;
     const trop = Math.max(0, finis.length - taille);
     const lot = { liste: finis.slice(trop), oublies: oublies + trop };
     if (plages.length > 0) lot.plages = plages;
@@ -66,7 +67,12 @@ export function creerLots({ envoyer, horloge, taille, periode = 100, annexe = RI
     oublies = 0;
     plages = [];
     dernierEnvoi = horloge();
-    envoyer(lot);
+    return lot;
+  }
+
+  function expedier() {
+    const lot = prendre();
+    if (lot) envoyer(lot);
   }
 
   function relancer() {
@@ -129,6 +135,7 @@ export function creerLots({ envoyer, horloge, taille, periode = 100, annexe = RI
       else relancer();
     },
     relancer,
+    prendre,
     // All that is finished leaves now, whatever the period.
     expedier,
     // The program is about to wait: sends what is due. Gives in how many ms the rest will be,

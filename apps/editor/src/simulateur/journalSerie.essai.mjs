@@ -1,9 +1,11 @@
 // The serial journal in the real engine: what the program prints.
 import assert from 'node:assert/strict';
-import test from 'node:test';
+import test, { after } from 'node:test';
 import { marquage } from '../observation/marques.mjs';
-import { lancer } from './banc.mjs';
+import { arreterTout, lancer, lancerDansWorker } from './banc.mjs';
 import { ajouterLot } from './journalLots.mjs';
+
+after(arreterTout);
 
 // Runs a program; gives what lancer() gives and the batches, then what the page would keep.
 async function observer(programme, options = {}) {
@@ -93,5 +95,72 @@ test('the messages of the observed line tell it', async () => {
   assert.deepEqual(
     essai.messages().map((m) => m.pendant ?? null),
     [null, { ligne: 2, passage: 1 }, null],
+  );
+});
+
+// What the page got of a program that runs for ever, once its console has shown extrait.
+async function sansFinirAvec(programme, extrait) {
+  const banc = await lancerDansWorker(programme);
+  await banc.attendreTexte(extrait);
+  // The serial batch follows the packet of the console at once.
+  await new Promise((resoudre) => setTimeout(resoudre, 300));
+  // With the packets of the output, or alone.
+  const messages = banc.messages.flatMap((m) => (m.type === 'serie' ? m : m.serie)?.liste ?? []);
+  await banc.arreter();
+  return messages.map(texteDe).join('').replaceAll('\r', '');
+}
+
+test('what the console got before an endless computation, the list got too', async () => {
+  const seul = await sansFinirAvec('print("calcul")\nwhile True:\n    pass\n', 'calcul');
+  assert.equal(seul, 'calcul\n');
+  const plusieurs = await sansFinirAvec(
+    'for i in range(30):\n    print(i)\nwhile True:\n    pass\n',
+    '29\n',
+  );
+  assert.equal(plusieurs, Array.from({ length: 30 }, (_, i) => `${i}\n`).join(''));
+});
+
+// The tracebacks that a program or a callback prints, with frames of the simulator.
+const TRACES = `import sys
+from time import sleep, sleep_ms
+from machine import Timer
+try:
+    sleep("a")
+except TypeError as erreur:
+    sys.print_exception(erreur)
+
+def rate(_):
+    sleep("b")
+
+Timer(period=1, mode=Timer.ONE_SHOT, callback=rate)
+sleep_ms(50)
+print("fin")
+`;
+
+test('the frames of the simulator are not sent, as in the console', async () => {
+  const essai = await observer(TRACES);
+  assert.equal(essai.fin, 'normale', essai.texte);
+  const recu = textes(essai).join('').replaceAll('\r', '');
+  assert.equal(recu.split('Traceback').length, 3, recu);
+  assert.ok(!recu.includes('/lib/'), recu);
+  assert.equal(recu, essai.texte);
+});
+
+test('a traceback printed by the observed line: its messages tell it', async () => {
+  const source = `import sys
+from time import sleep
+try:
+    sleep("a")
+except TypeError as erreur:
+    sys.print_exception(erreur)
+print("apres")
+`;
+  const { source: contenu, ...pourLeMoteur } = marquage(source, 6);
+  const essai = await observer(contenu, { observer: pourLeMoteur });
+  const marques = essai.messages().map((m) => Boolean(m.pendant));
+  assert.ok(marques.length > 2, JSON.stringify(textes(essai)));
+  assert.deepEqual(
+    marques,
+    marques.map((_, i) => i < marques.length - 1),
   );
 });
