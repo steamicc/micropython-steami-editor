@@ -98,9 +98,11 @@ npm run build -w apps/editor    # production build in apps/editor/dist
   After a build, `npm run essai:simulateur` runs each example that only uses simulated functions
   from start to end: its scenario in `apps/editor/scenarios/` presses the buttons, sets the
   sensors, adds the virtual devices (an extension, below) and says what the console, the LED and the
-  screen must show. It counts the others by missing function. Each example that runs needs a scenario. Run it when the pinned examples or the
-  simulator change. `.github/workflows/essai-simulateur.yml` runs it every Monday, without
-  blocking anything: a red run says that an example which ran no longer does.
+  screen must show. It counts the others by missing function, or by the Jacdac module that nobody
+  simulates. Each example that runs needs a scenario; one that is worth playing without its module
+  says so (`sans`). Run it when the pinned examples or the simulator change.
+  `.github/workflows/essai-simulateur.yml` runs it every Monday, without blocking anything: a red
+  run says that an example which ran no longer does.
 - **Demo for the wiki**: `npm run build:demo -w apps/editor` builds in `apps/editor/dist-demo/` the
   page that the wiki shows in a frame for a reader without a board: the simulated board, the engine,
   and nothing else of the editor (`apps/editor/demo/`). It works from any address. The page around

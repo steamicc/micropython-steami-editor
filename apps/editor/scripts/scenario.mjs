@@ -43,7 +43,8 @@
 //   { ajouter: 'thermometre-xiaomi', appareil: 'thermo' }
 //                              adds this extension (public/extensions/) beside the board of
 //                              the example, as the pupil from « + Ajouter »; thermo is its
-//                              name for the next steps
+//                              name for the next steps. An extension that brings a Jacdac
+//                              module that the program names is there already: this names it
 //   { regler: { temperature: 25 }, appareil: 'thermo' }
 //                              the controls of its panel, by their id: a cursor, a number, a
 //                              text, an option by its valeur; a text with a button is sent;
@@ -54,7 +55,8 @@
 //   { montre: { temperature: '21,5 °C' }, appareil: 'thermo' }
 //                              waits until its panel shows these texts, each in the control of
 //                              this id: a value with its unit, a line, one message at least of a
-//                              list, the option chosen
+//                              list, the option chosen. A number: the value of a cursor, of a
+//                              dial, exactly ('0°' is also in '90°')
 // A step that waits fails after `delai` ms (5000 by default), or its own: { texte, delai }.
 //
 // Several boards talk by radio: the scenario is then { cartes, etapes }. cartes names the
@@ -65,6 +67,9 @@
 // after the others, as a pupil starts the server first: a step on it waits for its start. A step
 // on a device waits for no board: retards also lets the pupil set a device before the program.
 // A list of steps alone is a scenario of one board.
+//
+// { sans: ['EnvSensor'], etapes } does without this Jacdac module, named by the program and not
+// simulated: it checks what is left to see. It fails the day the module is simulated.
 import { hexDe } from '../src/simulateur/air.mjs';
 import { COULEURS_LED, couleurLed, couleurPixel } from '../src/simulateur/peinture.mjs';
 import { trouver } from '../src/simulateur/extensions/panneau.mjs';
@@ -153,12 +158,13 @@ export function cleDe(etape) {
   return cle;
 }
 
-// { cartes, etapes } of a scenario (a list of steps, or that object), or an Error that says
-// what is wrong with it.
+// { cartes, retards, sans, etapes } of a scenario (a list of steps, or that object), or an
+// Error that says what is wrong with it.
 export function normaliser(scenario) {
   const {
     cartes = {},
     retards = {},
+    sans = [],
     etapes,
   } = Array.isArray(scenario) ? { etapes: scenario } : scenario;
   if (!Array.isArray(etapes) || etapes.length === 0) throw new Error('a scenario with no step');
@@ -195,7 +201,7 @@ export function normaliser(scenario) {
       }
     }
   }
-  return { cartes, retards, etapes };
+  return { cartes, retards, sans, etapes };
 }
 
 // The scenarios of a group of boards, one for each example tried: roles gives the example of
@@ -265,7 +271,11 @@ const RAISONS = {
 // The pupil on the panel of a device, or what he sees there: null, or what fails.
 async function agirSurAppareil(appareil, { appuyer: idBouton, regler = {}, montre = {} }, delai) {
   for (const [id, texte] of Object.entries(montre)) {
-    const vu = () => appareil.textes(id).some((t) => t.includes(texte));
+    const lue = () => appareil.textes(id).length > 0 && trouver(appareil.controles, id).valeur;
+    const vu = () =>
+      typeof texte === 'number'
+        ? lue() === texte
+        : appareil.textes(id).some((t) => t.includes(texte));
     if (!(await attendre(vu, delai))) {
       return `${id} shows ${JSON.stringify(appareil.textes(id))} after ${delai} ms`;
     }

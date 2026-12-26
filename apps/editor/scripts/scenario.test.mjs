@@ -271,11 +271,13 @@ test('a scenario of several boards: the others by name, each step on one of them
   assert.deepEqual(normaliser([{ fin: true }]), {
     cartes: {},
     retards: {},
+    sans: [],
     etapes: [{ fin: true }],
   });
   const scenario = {
     cartes: { serveur: 'kit-cyber/ch04-serveur' },
     retards: { moi: 2000 },
+    sans: ['Relay'],
     etapes: [{ texte: 'a', carte: 'serveur' }, { distance: { serveur: 2 } }],
   };
   assert.deepEqual(normaliser(scenario), scenario);
@@ -518,6 +520,23 @@ test('what a device shows is waited for, and a control that is not shown yet', a
   );
   assert.deepEqual(appuis, ['connecter']);
   assert.throws(() => normaliser([{ montre: { t: '1' } }]), /montre needs appareil/);
+});
+
+test('a number in montre is the value itself, not a part of the text', async () => {
+  const cadran = { type: 'cadran', id: 'bras', nom: 'Bras', min: 0, max: 180, unite: '°' };
+  const appareil = fauxPanneau([{ ...cadran, valeur: 90 }], () => {});
+  const montrer = (bras) =>
+    jouer(
+      fauxBanc(),
+      [
+        { ajouter: 'servo', appareil: 'servo' },
+        { montre: { bras }, appareil: 'servo', delai: 60 },
+      ],
+      { ajouter: async () => ({ appareil }) },
+    );
+  assert.equal(await montrer('0°'), null);
+  assert.match(await montrer(0), /bras shows \["90°"\] after 60 ms/);
+  assert.equal(await montrer(90), null);
 });
 
 test('a device is set before a board that starts later', async () => {

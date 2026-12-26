@@ -376,6 +376,26 @@ test('the bench: a module that the program names is there before its first line'
   assert.match(rien.texte, /^modules 6$/m, 'only when it is named: those of kit A');
 });
 
+test('the bench: a scenario names the extension that the program brought, to read it', async () => {
+  const servo = essai(`
+    const [bras] = jacdac.brancher({ services: ['servo'] }).services;
+    panneau.decrire([{ type: 'cadran', id: 'bras', nom: 'Bras', min: 0, max: 180 }]);
+    bras.surEcriture('angle', (valeur) => panneau.changer('bras', { valeur }));`);
+  const { panne, scenario, texte } = await jouerEssai(
+    `${SERVO_DE_JACDAC}servo.set_angle(120)\nprint('servos', len(jacdac.devices()))\n`,
+    {
+      etapes: [
+        { ajouter: 'servo', appareil: 'mien' },
+        { montre: { bras: 120 }, appareil: 'mien' },
+        { fin: true },
+      ],
+    },
+    { codes: { servo }, catalogue: CATALOGUE },
+  );
+  assert.deepEqual([panne, scenario], [undefined, null]);
+  assert.match(texte, /^servos 1$/m, 'not a second one');
+});
+
 test('the bench: an extension stopped at its start is an error, with its reason', async () => {
   const casse = essai("throw new Error('pas de servo');");
   const programme = `${SERVO_DE_JACDAC}print('lance')\n`;
