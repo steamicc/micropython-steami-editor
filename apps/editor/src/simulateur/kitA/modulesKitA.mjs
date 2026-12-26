@@ -3,11 +3,17 @@
 // closes, unplugged when the program does not name it: its cursor is kept.
 import { nomsDesModules } from '../modulesJacdac.mjs';
 import { EMPLACEMENTS } from '../puces/jacdac.mjs';
+import aimant from './aimant.mjs';
 import { jouer } from './jouer.mjs';
+import lumiere from './lumiere.mjs';
 import slider from './slider.mjs';
 
 // By their kind, that of EMPLACEMENTS.
-export const DESCRIPTIONS = Object.freeze({ Slider: slider });
+export const DESCRIPTIONS = Object.freeze({
+  Slider: slider,
+  LightSensor: lumiere,
+  MagnetSensor: aimant,
+});
 
 // undefined for a sensor of the board.
 export const genreDe = (cle) => EMPLACEMENTS.find((e) => e.cle === cle)?.genre;

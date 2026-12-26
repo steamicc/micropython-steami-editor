@@ -47,13 +47,14 @@ const genres = ({ liste }) => liste.map((e) => e.genre);
 const trames = ({ fond }) => fond.oublies + fond.liste.length;
 
 test('a reading of the light sensor: the value of the panel, with its module', async () => {
-  const essai = await observer(
-    `from jacdac import LightSensor
+  const programme = `from jacdac import LightSensor
 capteur = LightSensor()
 print(round(capteur.light_level()))
-`,
-    { ligne: 3, preparer: (page) => page.regler('LightSensor1', 60) },
-  );
+`;
+  // Its cursor is there once a program has named it.
+  const { page, externes, kit } = await lancer(programme);
+  kit.regler('LightSensor1', 60);
+  const essai = await observer(programme, { ligne: 3, page, externes });
   assert.equal(essai.texte, '60\n');
   assert.deepEqual(genres(essai), ['lecture']);
   const [{ resume, phrase, acteurs }] = essai.dits;
@@ -172,7 +173,7 @@ while True:
     sleep(1)
 `);
   await banc.attendreTexte('pret');
-  banc.page.brancherJacdac('LightSensor1', false);
+  banc.kit.brancher('LightSensor1', false);
   const etats = () =>
     garder(banc.messages.filter((m) => m.type === 'echangesJacdac')).jacdac.liste.map(
       (e) => decrire(e).etat,
