@@ -6,25 +6,31 @@ import { Echanges } from './Echanges.jsx';
 import { BarreObservation, direObservation, direSimulation } from './Observation.jsx';
 import { PasAPas } from './PasAPas.jsx';
 import { Valeurs } from './Valeurs.jsx';
+import { VueSerie } from './VueSerie.jsx';
 
 const AUCUN = Object.freeze([]);
 
 const VUES = [
   ['echanges', T.vueEchanges],
+  ['serie', T.vueSerie],
   ['libre', T.vueLibre],
 ];
 
-// The Analyseur logique tab, two views: the I2C exchanges of the program, and the free settings
-// (libre: the analyser of the pins). vue ('echanges' or 'libre') is kept by the caller, which
-// outlives the tab. echanges: { liste, oublies, valeur, observe?, sansFin? } of the simulator;
+// The Analyseur logique tab, three views: the I2C exchanges of the program, its serial messages
+// (VueSerie.jsx; messages: those of the simulator) and the free settings (libre: the analyser of
+// the pins). vue ('echanges', 'serie' or 'libre') is kept by the caller, which outlives the tab. echanges: { liste, oublies, valeur, observe?, sansFin? } of the simulator;
 // marche: its program, 'avant', 'encours' or 'fini'; observation: that of the board
 // (observation.mjs), or null; barre: the properties of BarreObservation; pas: those of PasAPas,
 // for the simulator. A step by step, or its end, takes the place of all below the bar.
 export function OngletAnalyseur(proprietes) {
   const { cible, vue, onVue, echanges, marche, observation, barre, libre, pas } = proprietes;
+  const { messages } = proprietes;
   const outils = useContext(OutilsOnglet);
   const simule = cible === 'simulateur';
   const carte = !simule && direObservation(observation);
+  // The serial line of the board is not read yet: its view is for the simulator.
+  const vues = VUES.filter(([nom]) => simule || nom !== 'serie');
+  const montree = vues.some(([nom]) => nom === vue) ? vue : 'echanges';
   const enPas = simule && (pas.pas ? !pas.pas.refus : pas.bilan);
   // Where the focus goes when the orders of the step by step go away.
   const lancePas = useRef(null);
@@ -33,8 +39,8 @@ export function OngletAnalyseur(proprietes) {
   const observee = simule && !echanges.observe?.refusee && echanges.observe;
   const choix = (
     <div className="choix-vue" role="group" aria-label={T.vues}>
-      {VUES.map(([nom, texte]) => (
-        <button key={nom} type="button" aria-pressed={nom === vue} onClick={() => onVue(nom)}>
+      {vues.map(([nom, texte]) => (
+        <button key={nom} type="button" aria-pressed={nom === montree} onClick={() => onVue(nom)}>
           {texte}
         </button>
       ))}
@@ -44,7 +50,16 @@ export function OngletAnalyseur(proprietes) {
     <>
       {/* On the row of the tabs: the views keep all the height. */}
       {outils ? createPortal(choix, outils) : choix}
-      {vue === 'echanges' ? (
+      {montree === 'serie' ? (
+        <VueSerie
+          barre={barre}
+          echanges={echanges}
+          messages={messages}
+          marche={marche}
+          pas={pas.pas}
+          retour={() => onVue('echanges')}
+        />
+      ) : montree === 'echanges' ? (
         <div className="observation-vue">
           <BarreObservation {...barre} refPas={lancePas} />
           {simule && <PasAPas {...pas} retour={lancePas} />}

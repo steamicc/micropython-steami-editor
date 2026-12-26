@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { decrire, memeGeste, regrouper } from './phrases.mjs';
+import { decrire, extrait, memeGeste, regrouper } from './phrases.mjs';
 
 const lire = (adresse, registre, octets, plus = {}) => ({
   bus: 'I2CINT',
@@ -472,4 +472,18 @@ test('two serial messages are the same gesture, whatever their text', () => {
   assert.ok(memeGeste(message('a'), message([], { coupe: true })));
   assert.ok(!memeGeste(message([0xf7]), ecrire(0x76, [0xf7])));
   assert.ok(!memeGeste(ecrire(0x76, [0xf7]), message([0xf7])));
+});
+
+test('the extract of a serial message is its text, without its end of line', () => {
+  assert.equal(extrait(message('Été 21\r\n')), 'Été 21');
+  assert.equal(extrait(message('a  b\tc')), 'a  b\\tc');
+  assert.equal(extrait(message('\r\n')), 'ligne vide');
+  assert.equal(extrait({ ...message('x'), parties: [{ octets: [0x61, 0xff] }] }), 'a0xFF');
+  assert.equal(extrait(message('x'.repeat(80) + '\r\n')), 'x'.repeat(80));
+  // A cut may leave a character unfinished: it is not shown.
+  assert.equal(
+    extrait({ ...message('', { coupe: true }), parties: [{ octets: [0x61, 0xc3] }] }),
+    'a',
+  );
+  assert.equal(extrait(message('secret', { douteux: true })), '');
 });

@@ -139,6 +139,22 @@ function contenuDe(corps) {
   return T.serie.texte(signes.length > CARACTERES_DITS ? `${court}…` : court);
 }
 
+// The text of a serial message in short, for its line of the list: without its end of line,
+// the other controls as in Python, the bytes of no text in hexa. Shortened by the style.
+export function extrait({ coupe, douteux, parties: [{ octets }] }) {
+  if (douteux) return '';
+  const corps = coupe ? sansCaractereCoupe(octets) : [...octets];
+  if (corps.at(-1) === 0x0a) corps.pop();
+  if (corps.at(-1) === 0x0d) corps.pop();
+  if (!corps.length) return coupe ? '' : T.serie.videCourt;
+  return caracteres(corps)
+    .map(({ texte, octets: [premier] }) => {
+      if (texte === null) return hexa(premier);
+      return '\r\n\t'.includes(texte) ? T.caracteres[texte] : texte;
+    })
+    .join('');
+}
+
 function phraseDuMessage(octets, coupe) {
   const n = octets.length;
   let corps = coupe ? sansCaractereCoupe(octets) : octets;
