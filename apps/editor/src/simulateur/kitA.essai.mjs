@@ -10,6 +10,7 @@ import test, { afterEach } from 'node:test';
 import { decrire } from '../bus/phrases.mjs';
 import { nouvelAir } from './banc.mjs';
 import { creerAppareil } from './extensions/appareil.mjs';
+import { PAR_SECONDE } from './extensions/controle.mjs';
 import { creerBranchementJacdac, ouvrirPiece } from './extensions/piece.banc.mjs';
 import { creerMemoire } from './memoire.mjs';
 import { creerModulesExternes } from './modulesExternes.mjs';
@@ -18,6 +19,8 @@ import { ouvrirPage, quitterTout } from './page.banc.mjs';
 afterEach(quitterTout);
 
 const PIECE_MS = 5000;
+// Two messages of an extension, its change and its answer to a ping, at the pace that the page takes.
+const GESTE_MS = 2000 / PAR_SECONDE;
 
 // By kind: its file, and what the pupil does with its panel, [id, value].
 const JEUX = {
@@ -93,7 +96,10 @@ async function releverEnPiece(code, gestes) {
     });
   try {
     await aTemps(appareil.demarree);
-    return await relever(appareil, externes, gestes, () => aTemps(vivant()));
+    return await relever(appareil, externes, gestes, async () => {
+      await aTemps(vivant());
+      await new Promise((r) => setTimeout(r, GESTE_MS));
+    });
   } finally {
     appareil.fermer();
   }
