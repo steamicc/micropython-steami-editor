@@ -164,7 +164,13 @@ test('the Jacdac modules that the program names go with it', () => {
   const b = banc();
   b.simulateur.executer(projet('from jacdac import Slider\ns = Slider()\n'));
   b.worker.envoyer('pret');
-  assert.deepEqual(b.worker.recus.at(-1).jacdac, ['Slider1']);
+  // The page answers for it: the engine has no module of its own.
+  const { jacdac, externes } = b.worker.recus.at(-1);
+  assert.deepEqual(jacdac, []);
+  assert.deepEqual(
+    externes.map(({ cle, branche, services }) => [cle, branche, services[0].registres]),
+    [['Slider1', true, [[0x101, Uint8Array.of(0, 0), false]]]],
+  );
 });
 
 test('a program waits for its reading, loaded once for all the engines', async () => {
@@ -680,9 +686,11 @@ test('the storage: nothing to show on a prepared board, then the file and the zo
 test('the Jacdac modules of the program: plugged, set and pressed from the page', () => {
   const b = banc();
   assert.deepEqual(b.simulateur.jacdac, { modules: [] });
-  const { moteur } = b.demarrer();
+  const PROGRAMME = 'from jacdac import KeycapButton, Slider\nKeycapButton()\nSlider()\n';
+  const { moteur, recus } = b.demarrer(PROGRAMME);
   moteur.demarrer();
-  moteur.jacdac(['KeycapButton1', 'Slider1']);
+  assert.deepEqual(recus.at(-1).jacdac, ['KeycapButton1']);
+  moteur.jacdac(['KeycapButton1']);
   const { jacdac } = b.simulateur;
   assert.deepEqual(
     jacdac.modules.map((m) => [m.nom, m.branche]),
@@ -696,10 +704,13 @@ test('the Jacdac modules of the program: plugged, set and pressed from the page'
   b.simulateur.abonner(() => appels++);
   b.simulateur.brancherJacdac('Slider1', false);
   assert.equal(appels, 1);
-  assert.equal(moteur.moduleJacdac('Slider1').branche, false);
   assert.equal(b.simulateur.jacdac.modules[1].branche, false);
-  b.simulateur.regler('Slider1', 70);
-  assert.equal(moteur.moduleJacdac('Slider1').valeur, 70);
+  b.simulateur.regler('Slider1', 60);
+  assert.equal(appels, 2);
+  assert.equal(b.simulateur.reglage('Slider1'), 60);
+  b.simulateur.brancherJacdac('KeycapButton1', false);
+  assert.equal(moteur.moduleJacdac('KeycapButton1').branche, false);
+  b.simulateur.brancherJacdac('KeycapButton1', true);
   b.simulateur.appuyerJacdac('KeycapButton1');
   b.simulateur.relacherJacdac('KeycapButton1');
   assert.deepEqual(
@@ -709,6 +720,63 @@ test('the Jacdac modules of the program: plugged, set and pressed from the page'
       ['KeycapButton1', false],
     ],
   );
+});
+
+test('a module of kit A set while nothing runs, or unplugged: what the next program finds', () => {
+  const b = banc();
+  const PROGRAMME = 'from jacdac import Slider\nSlider()\n';
+  const lu = (worker) => {
+    const [{ branche, services }] = worker.recus.at(-1).externes;
+    return [branche, ...services[0].registres[0][1]];
+  };
+  const premier = b.demarrer(PROGRAMME);
+  b.simulateur.brancherJacdac('Slider1', false);
+  b.simulateur.regler('Slider1', 60);
+  premier.envoyer('fin', { raison: 'normale' });
+  // A line of the console: nothing moves.
+  b.simulateur.commander('1');
+  assert.deepEqual([premier.recus.at(-1).type, lu(premier)[0]], ['commander', false]);
+  premier.envoyer('fin', { raison: 'normale' });
+  assert.deepEqual(lu(b.demarrer(PROGRAMME)), [true, 0, 0x99]);
+  assert.equal(b.simulateur.jacdac.modules[0].branche, true);
+  // One that does not name it: its row leaves, its cursor stays.
+  b.demarrer('a');
+  assert.deepEqual(b.simulateur.jacdac, { modules: [] });
+  assert.equal(b.simulateur.reglage('Slider1'), 60);
+});
+
+test('a program cancelled while its engine loads: its modules of kit A are there for the console', () => {
+  const b = banc();
+  let worker; // that of the board: the next one is loaded after the first line
+  const annuler = (contenu) => {
+    b.simulateur.executer(projet(contenu));
+    b.simulateur.arreter();
+    ({ worker } = b);
+    worker.envoyer('pret');
+    assert.equal(b.simulateur.etat, 'pret');
+  };
+  const taper = () => {
+    b.simulateur.commander('1');
+    const { type, externes = [] } = worker.recus.at(-1);
+    assert.equal(type, 'commander');
+    worker.envoyer('fin', { raison: 'normale' });
+    return externes.filter(({ branche }) => branche).map(({ cle }) => cle);
+  };
+  annuler('from jacdac import Slider\nSlider()\n');
+  assert.deepEqual(taper(), ['Slider1']);
+  assert.deepEqual(
+    b.simulateur.jacdac.modules.map(({ nom }) => nom),
+    ['Slider'],
+  );
+  // The next lines move nothing.
+  b.simulateur.brancherJacdac('Slider1', false);
+  assert.deepEqual(taper(), []);
+  // Another one, cancelled too: the board has its modules, not those of the one before.
+  annuler('from jacdac import Slider\nSlider(0), Slider(1)\n');
+  assert.deepEqual(taper(), ['Slider1', 'Slider2']);
+  annuler('a');
+  assert.deepEqual(taper(), []);
+  assert.deepEqual(b.simulateur.jacdac, { modules: [] });
 });
 
 test('buttons and settings reach the program, whenever they change', () => {
@@ -1464,7 +1532,9 @@ test('Servo with devices(): not the modules of kit A', () => {
   b.demarrer('from jacdac import Servo, devices\ns = Servo()\nprint(devices())\n');
   assert.deepEqual(b.worker.recus.at(-1).jacdac, []);
   b.demarrer('from jacdac import devices\nprint(devices())\n');
-  assert.equal(b.worker.recus.at(-1).jacdac.length, 6);
+  // Those of the engine and those of the page.
+  const { jacdac, externes } = b.worker.recus.at(-1);
+  assert.equal(jacdac.length + externes.length, 6);
 });
 
 test('a device removed: for the project shown, else for the last one that ran', () => {

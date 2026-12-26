@@ -2,18 +2,27 @@
 // their module (extensions/duSite.mjs): each is led by the code of an extension, in a closed room,
 // which asks for its connections to the board, the radio for one (extensions/appareil.mjs). Nothing
 // here knows what a device does. These modules are loaded with the first device: they are not in
-// the page before.
+// the page before, but for the Jacdac connection, that kit A uses too.
 
+import { creerBranchementJacdac } from './extensions/branchements/jacdac.mjs';
 import { placeDe } from './extensions/catalogue.mjs';
 
+// Not in branchements/jacdac.mjs: the modules of kit A use it without this table.
+const chargerTable = async () =>
+  (await import('./extensions/servicesJacdac.json')).default.services;
+
 const chargerModules = async () => {
-  const [radio, jacdac, { creerAppareil }, piece] = await Promise.all([
+  const [radio, { creerAppareil }, piece] = await Promise.all([
     import('./extensions/branchements/radio.mjs'),
-    import('./extensions/branchements/jacdac.mjs'),
     import('./extensions/appareil.mjs'),
     import('./extensions/piece.js'),
   ]);
-  return { ...radio, ...jacdac, creerAppareil, ...piece };
+  return {
+    ...radio,
+    creerBranchementJacdac: (options) => creerBranchementJacdac({ chargerTable, ...options }),
+    creerAppareil,
+    ...piece,
+  };
 };
 
 // ouvrirCanal(): a BroadcastChannel of the air, a new one for each device. carte: the address of

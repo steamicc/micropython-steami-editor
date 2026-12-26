@@ -803,6 +803,11 @@
   border-bottom: 1px solid var(--bordure);
 }
 
+/* As close to its name as the settings of the board, not as in the panel of an extension. */
+.simu-module > .ext-curseur {
+  margin-top: 0;
+}
+
 /* Under .simu-reglages, so that they win over its p { margin: 0 }. */
 .simu-reglages .simu-module-nom {
   margin-top: 4px;

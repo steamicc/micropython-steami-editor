@@ -392,8 +392,9 @@
     };
   }
 
-  self.steamiBranchements ??= {};
-  self.steamiBranchements.jacdac = (outilsDuHarnais) => {
+  // globalThis: the page loads this file too, for the modules of kit A (kitA/jacdacDirect.mjs).
+  globalThis.steamiBranchements ??= {};
+  globalThis.steamiBranchements.jacdac = (outilsDuHarnais) => {
     const { dire, grouper, depart, nom: nomExtension } = outilsDuHarnais;
     const { fonction } = outilsDuHarnais.outils;
     const { limites } = depart;

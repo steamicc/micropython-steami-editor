@@ -116,6 +116,7 @@ export function creerLigne({
   // what surTrame() gets of it, dites once it has it.
   let enRoute = [];
   let etats = [];
+  const connus = new Map(); // identifier -> the classes of its services, those that left included
   // The time of the step in progress: a module that plugs itself in avant() is plugged then.
   let ici = null;
 
@@ -309,6 +310,10 @@ export function creerLigne({
         registres: registresDe(module),
       };
       etats.push(m);
+      connus.set(
+        enHexa(m.id),
+        m.services.map((s) => s.classe),
+      );
       if (module.branche) allumer(m);
     },
     // The frames that already arrived stay on the line, as when a module is unplugged.
@@ -342,8 +347,8 @@ export function creerLigne({
       avancer(maintenant());
       enRoute.forEach(dire);
     },
-    // { [identifier, 16 hexa digits]: the classes of its services, the first one first }.
-    modules: () =>
-      Object.fromEntries(etats.map((m) => [enHexa(m.id), m.services.map((s) => s.classe)])),
+    // { [identifier, 16 hexa digits]: the classes of its services, the first one first }. Also of
+    // the modules taken away, as one of the page that is unplugged: the program may still ask them.
+    modules: () => Object.fromEntries(connus),
   };
 }

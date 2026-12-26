@@ -282,6 +282,42 @@ test('without a place reserved: the others are skipped, and count', () => {
   assert.deepEqual(rangsDe(b, b.poser()), [4]);
 });
 
+test('a module of kit A has its own id, and takes none of the sixteen places', () => {
+  const idDuMoteur = (cle) => {
+    // As the engine announces it.
+    let t = 0;
+    const ligne = creerLigneJacdac({
+      ...{ modules: [cle], lire: () => ({ branche: true, valeur: 0 }) },
+      ...{ anneau() {}, identifier() {}, maintenant: () => t },
+    });
+    ligne.ouvrir(1_000_000, 4096);
+    t = 1000;
+    return [...ligne.lire(4096).slice(4, 12)];
+  };
+  const slider = { nom: 'Slider', services: [servo()], emplacement: 'Slider1' };
+  const etatDe = (b, cle) => b.externes.etat().find((m) => m.cle === cle);
+  for (const avant of [0, 16]) {
+    const b = banc();
+    const poserSeize = () => Array.from({ length: 16 }, () => b.poser());
+    if (avant) poserSeize();
+    assert.equal(b.externes.poser(slider), 'Slider1', 'its key is its place');
+    if (!avant) poserSeize();
+    assert.deepEqual(
+      etatDe(b, 'Slider1').appareils.map(({ id }) => id),
+      [idDuMoteur('Slider1')],
+    );
+    assert.equal(b.externes.liste.length, 17);
+    assert.throws(() => b.poser(), /^Error: plein$/);
+    assert.throws(() => b.externes.poser(slider), /Slider1 is taken/);
+    b.externes.poser({ ...slider, emplacement: 'Slider2' });
+    assert.deepEqual(etatDe(b, 'Slider2').appareils[0].id, idDuMoteur('Slider2'));
+  }
+  const b = banc();
+  assert.throws(() => b.externes.poser({ ...slider, emplacement: 'Slider3' }), /unknown module/);
+  assert.throws(() => b.externes.poser({ ...slider, appareils: 2 }), /2 devices/);
+  assert.deepEqual(b.externes.liste, []);
+});
+
 test('the first announces of the modules of the page are spread, as those of kit A', () => {
   const debuts = Array.from({ length: 16 }, (_, rang) => appareilExterne(rang).premiereAnnonce);
   assert.equal(new Set(debuts).size, 16);
@@ -492,6 +528,41 @@ test('unplugged and plugged while a program computes: what was asked before is f
   assert.deepEqual(b.registre(ANGLE, 1), [0, 0, 7, 0]);
 });
 
+test('a module of kit A plugged again: what it asks for then leaves with its first values', () => {
+  const b = banc();
+  const dits = [];
+  const cle = b.externes.poser(
+    { nom: 'Slider', services: [servo()], emplacement: 'Slider1' },
+    {
+      surBranchement(oui) {
+        dits.push(oui);
+        if (oui) b.externes.changer('Slider1', 0, ANGLE, [0, 0, 60, 0]);
+      },
+    },
+  );
+  const genres = (lots) => lots.map((lot) => lot.map(({ genre }) => genre));
+  b.externes.enMarche(true);
+  b.externes.brancher(cle, false);
+  b.lire();
+  assert.deepEqual(dits.splice(0), [false]);
+  b.externes.brancher(cle, true);
+  assert.deepEqual(genres(b.lire()), [['poser', 'registre']]);
+  assert.deepEqual(dits.splice(0), [true], 'once');
+  assert.deepEqual(b.registre(ANGLE), [0, 0, 60, 0]);
+  // Before the engine has read that it was unplugged.
+  b.externes.brancher(cle, false);
+  b.externes.brancher(cle, true);
+  assert.deepEqual(genres([...b.lire(), ...b.lire()]), [['retirer'], ['poser', 'registre']]);
+  assert.deepEqual(dits.splice(0), [false, true]);
+  assert.deepEqual(b.registre(ANGLE), [0, 0, 60, 0]);
+  // When nothing runs.
+  b.externes.enMarche(false);
+  b.externes.brancher(cle, false);
+  b.externes.brancher(cle, true);
+  assert.deepEqual(dits, [false, true], 'each once');
+  assert.deepEqual(b.registre(ANGLE), [0, 0, 60, 0]);
+});
+
 test('relaunched: the same ids, new services, plugged or not as before', () => {
   const b = banc();
   const cle = b.poser();
@@ -596,6 +667,28 @@ test('the list: the same while nothing changes; it blinks for two seconds', (t) 
   assert.equal(b.externes.liste[0].identifie, false);
   b.externes.retirer(cle);
   assert.deepEqual(b.changements.at(-1), []);
+});
+
+test('started afresh while it blinks: it does not blink any more', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const b = banc();
+  const cle = b.poser();
+  const clignoter = () => {
+    b.externes.enMarche(true);
+    b.dire(cle, 0x81, [], true, { genre: 'identifier' });
+    assert.equal(b.externes.liste[0].identifie, true);
+    b.externes.enMarche(false);
+  };
+  clignoter();
+  t.mock.timers.tick(1500);
+  b.externes.repartir(cle);
+  assert.equal(b.externes.liste[0].identifie, false);
+  // The end of the former one is not that of the next one.
+  clignoter();
+  t.mock.timers.tick(1000);
+  assert.equal(b.externes.liste[0].identifie, true);
+  t.mock.timers.tick(1000);
+  assert.equal(b.externes.liste[0].identifie, false);
 });
 
 test('beyond the limits of the line, a clear refusal, and nothing changes', () => {

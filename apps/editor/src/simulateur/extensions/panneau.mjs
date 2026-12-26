@@ -1,6 +1,7 @@
 // What the pupil sees of the panel of an extension, and what they can do there: the only place
-// that says it, for the page (PanneauExtension.jsx), the device (appareil.mjs) and the trial
-// of the examples (scripts/scenario.mjs). controles: those of lirePanneau() (controle.mjs).
+// that says it, for the page (PanneauExtension.jsx), the device (appareil.mjs), a module of kit A
+// (kitA/panneauDirect.mjs) and the trial of the examples (scripts/scenario.mjs). controles: those
+// of lirePanneau() (controle.mjs).
 import { ledsEcrites } from './leds.mjs';
 
 export function trouver(controles, id) {
@@ -10,6 +11,32 @@ export function trouver(controles, id) {
   }
   return null;
 }
+
+// The panel with one control changed; the same one without it.
+export function remplacer(controles, id, changer) {
+  let change = false;
+  const suite = controles.map((c) => {
+    if (c.id === id) {
+      change = true;
+      return Object.freeze(changer(c));
+    }
+    for (const cle of ['contenu', 'options']) {
+      const dedans = c[cle] && remplacer(c[cle], id, changer);
+      if (dedans && dedans !== c[cle]) {
+        change = true;
+        return Object.freeze({ ...c, [cle]: dedans });
+      }
+    }
+    return c;
+  });
+  return change ? Object.freeze(suite) : controles;
+}
+
+// The held buttons that are held, as they are in the panel.
+export const tenues = (controles) =>
+  controles.flatMap((c) =>
+    c.type === 'touche' ? (c.valeur ? [c.id] : []) : tenues(c.contenu ?? c.options ?? []),
+  );
 
 // The controls drawn under this one: those of a group once it is unfolded, the options of a
 // field that has a button.

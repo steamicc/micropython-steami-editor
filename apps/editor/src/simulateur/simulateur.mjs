@@ -11,7 +11,9 @@ import { ajouterLot } from './journalLots.mjs';
 import { creerAnalyseur } from './analyseur.mjs';
 import { creerCommandes } from './commandes.mjs';
 import { relayer, relayerModules } from './courrier.mjs';
+import { creerModulesKitA, enOrdre, genreDe } from './kitA/modulesKitA.mjs';
 import { HAUTEUR, LARGEUR, creerMemoire, horlogeCommune } from './memoire.mjs';
+import { creerModulesExternes } from './modulesExternes.mjs';
 import { creerReception } from './retenus.mjs';
 import { creerSon } from './son.mjs';
 import { CONFIG_DE_DEPART } from './stockage.mjs';
@@ -91,8 +93,8 @@ function traceFinale(sortie) {
 // minuteur: those of the logic analyser (analyseur.mjs). creerContexte(): a new AudioContext, for
 // the buzzer (son.mjs). air({ memoire, planifier, surChangement }): what surrounds the board, that
 // of creerVoisinage() (voisinage.mjs); without it, or when it gives null, the board is alone:
-// neither neighbours nor devices nor Jacdac modules of the page (its externes, and
-// suivreProgramme(), which plugs those that a program names), and extensions is null.
+// neither neighbours nor devices nor modules of extensions (suivreProgramme() plugs those that a
+// program names), and extensions is null. Its externes, if it has them, are those of kit A too.
 // marquage(source, ligne): main.py with marks around a line to observe (observation/marques.mjs);
 // marquagePas(source), nomPris(fichiers): of the same module, main.py marked on every line for
 // the step by step, and whether the project already uses the name of the mark.
@@ -129,15 +131,19 @@ export function creerSimulateur({
     air = null,
     appareils = null,
     extensions = null,
-    externes = null,
+    externes = memoire && creerModulesExternes({ memoire, surChangement: () => publier() }),
     suivreProgramme = null,
   } = (memoire && entourer({ memoire, planifier, surChangement: () => publier() })) ?? {};
+  // The modules of kit A for which the page answers; the others are in the engine.
+  const kit = memoire && creerModulesKitA({ externes, surChangement: () => publier() });
+  const estDeLaPage = (cle) => Boolean(kit?.connait(genreDe(cle)));
   let image = new Uint8Array((LARGEUR * HAUTEUR) / 2);
   let led = Object.freeze({ rouge: false, vert: false, bleu: false });
   let broches = Object.freeze({ entrees: [], analogiques: [], signaux: [] });
   let stockage = null;
   let versionStockage = -1;
   let jacdac = Object.freeze({ modules: [] });
+  let jacdacVus = { duMoteur: '[]', deLaPage: kit?.liste }; // what it was made of
 
   let etat = 'absent';
   let probleme = memoire
@@ -154,6 +160,7 @@ export function creerSimulateur({
   // for a line.
   let clavier = null;
   let projet = []; // the files of lancement
+  let accorde = projet; // those for which the modules of kit A were plugged last
   let ligneObservee = null; // that of main.py to mark when they run, or null
   let marquePas = null; // what marquagePas() gave of it, when they run step by step
   let pas = null; // the step by step that runs, or why it was refused; see the getter
@@ -456,7 +463,7 @@ export function creerSimulateur({
   function charger() {
     air?.arreter();
     quitter(moteur);
-    externes?.enMarche(false);
+    externes.enMarche(false);
     cesserReleve();
     reception = nouvelleReception();
     receptionSpi = nouvelleReceptionSpi();
@@ -489,7 +496,7 @@ export function creerSimulateur({
     commande = false;
     if (perdu) charger();
     else {
-      externes?.enMarche(false);
+      externes.enMarche(false);
       etat = 'pret';
       preparerReleve();
     }
@@ -532,17 +539,22 @@ export function creerSimulateur({
 
   // In a new engine, the files are those of the last run.
   function envoyer(message) {
-    const { modulesJacdac: jacdac } = lire(projet);
-    const venus = externes?.etat() ?? AUCUN;
+    const { modulesJacdac } = lire(projet);
     etat = 'execution';
     clavier = null;
     moteur.neuf = false;
+    // For a line of the console too, when its program was cancelled before it started. Those that
+    // are left are for the engine.
+    const neuf = message.type === 'executer' || projet !== accorde;
+    accorde = projet;
+    const jacdac = kit.accorder(modulesJacdac, { neuf });
+    const venus = externes.etat();
     moteur.worker.postMessage({
       ...{ ...message, jacdac },
       ...(message.type === 'executer' ? aExecuter() : { fichiers: projet }),
       ...(venus.length > 0 && { externes: venus }),
     });
-    externes?.enMarche(true);
+    externes.enMarche(true);
     if (releveRetenus) return;
     releveRetenus = setInterval(releverRetenus, PERIODE_RETENUS_MS);
     releveRetenus.unref?.(); // Node, for the tests
@@ -596,7 +608,7 @@ export function creerSimulateur({
     arretEnCours = false;
     if (message.perdu) charger();
     else {
-      externes?.enMarche(false);
+      externes.enMarche(false);
       etat = 'pret';
     }
     publier();
@@ -993,16 +1005,27 @@ export function creerSimulateur({
       stockage = neuf ? null : Object.freeze({ nom, taille, fin: finDuFichier(page), config });
       return stockage;
     },
-    // The Jacdac modules of the program (memoire.mjs, lireJacdac()): { modules: [{ cle, genre,
-    // nom, branche, identifie, anneau }] }, until the next program starts. The same object as
-    // long as nothing changed.
+    // The Jacdac modules of the program: { modules: [{ cle, genre, nom, branche, identifie }] },
+    // with anneau for those of the engine (memoire.mjs, lireJacdac()), and panneau for those of the
+    // page (kitA/modulesKitA.mjs), until the next program starts. The same object as long as
+    // nothing changed.
     get jacdac() {
-      const lu = memoire?.lireJacdac();
-      if (lu && JSON.stringify(lu) !== JSON.stringify(jacdac)) jacdac = Object.freeze(lu);
+      if (!memoire) return jacdac;
+      const { modules } = memoire.lireJacdac();
+      const duMoteur = JSON.stringify(modules);
+      const deLaPage = kit.liste;
+      if (duMoteur !== jacdacVus.duMoteur || deLaPage !== jacdacVus.deLaPage) {
+        jacdacVus = { duMoteur, deLaPage };
+        jacdac = Object.freeze({ modules: enOrdre([...modules, ...deLaPage]) });
+      }
       return jacdac;
     },
     // cle: of a module ('Slider1'), plugged or not.
     brancherJacdac(cle, branche) {
+      if (estDeLaPage(cle)) {
+        kit.brancher(cle, branche);
+        return;
+      }
       memoire?.brancherJacdac(cle, branche);
       publier();
     },
@@ -1195,6 +1218,10 @@ export function creerSimulateur({
     // next. undefined in a page that is not isolated.
     regler(capteur, valeur) {
       if (!memoire) return;
+      if (estDeLaPage(capteur)) {
+        kit.regler(capteur, valeur);
+        return;
+      }
       memoire.regler(capteur, valeur);
       publier();
     },
@@ -1202,6 +1229,6 @@ export function creerSimulateur({
     declencher(action) {
       memoire?.declencher(action);
     },
-    reglage: (capteur) => memoire?.reglage(capteur),
+    reglage: (capteur) => (estDeLaPage(capteur) ? kit.reglage(capteur) : memoire?.reglage(capteur)),
   };
 }

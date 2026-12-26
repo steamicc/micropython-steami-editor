@@ -898,3 +898,22 @@ d = 1
   assert.deepEqual([derniere.genre, derniere.parties.length], ['ecriture', 2]);
   b.simulateur.arreter();
 });
+
+test('a module that the page answers for, set or unplugged at a stop: the next line has it', async () => {
+  const b = banc();
+  b.lancer(`from jacdac import Slider
+from time import sleep_ms
+c = Slider()
+print('a', round(c.position()))
+sleep_ms(60); print('b', round(c.position()))
+sleep_ms(60); print('c', c.position())
+`);
+  let pas = await b.arret();
+  while (pas.ligne < 5) pas = await b.etape();
+  b.simulateur.regler('Slider1', 60);
+  await b.etape();
+  b.simulateur.brancherJacdac('Slider1', false);
+  b.simulateur.continuer();
+  const texte = (await b.fin()).replace(/^\[STeaMi\].*\n/m, '');
+  assert.equal(texte, 'a 0\nb 60\nc nan\n');
+});
