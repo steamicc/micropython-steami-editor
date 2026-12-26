@@ -923,7 +923,7 @@ rang = capteur._services[0]._index
 i = 0
 while True:
     i = (i + 1) % 2
-    bus._uart.write(jacdac.pack_frame(capteur._device.id, 1, rang, 0x1101 + 0x80 * i))
+    getattr(bus, '_port', bus)._uart.write(jacdac.pack_frame(capteur._device.id, 1, rang, 0x1101 + 0x80 * i))
 `,
     largeur: 1366,
   });

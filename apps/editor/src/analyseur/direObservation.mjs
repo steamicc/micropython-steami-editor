@@ -34,7 +34,7 @@ function dureeDeLaLigne({ duree, sansFin }, ms) {
 // without the background. A line may hold several requests, far from each other.
 function direPleine(etat, vus, ms, mots) {
   const { passage, passages, captures, derniere, incomplete, enErreur, capture } = etat;
-  const messages = enErreur ? [mots.enErreur] : [];
+  const messages = [];
   const lue = vus.some(estLue);
   const duree = mots.duree(ms);
   if (incomplete) {
@@ -60,6 +60,9 @@ export function direObservation(etat, mots = T) {
   // The background frames of Jacdac are not in the list.
   const { liste } = separerFond({ liste: echanges });
   const messages = [];
+  const pleine = mots.pleine && (probleme ? probleme === 'vide-debut' : etat.incomplete);
+  // The cause first: the rest may be out of view on a narrow screen.
+  if (pleine && etat.enErreur) messages.push(mots.enErreur);
   // How long the capture lasted, in ms: its points, not the time until the marks stopped it.
   const ms = capture && (capture.points * 1000) / capture.frequence;
   if (probleme) {
@@ -70,9 +73,7 @@ export function direObservation(etat, mots = T) {
   if (mots.coupee && echanges.some((e) => e.coupe)) messages.push(mots.coupee);
   else if (mots.incomplete && etat.incomplete) messages.push(mots.incomplete);
   if (mots.apresDouteux && echanges.some((e) => e.douteux)) messages.push(mots.apresDouteux);
-  if (mots.pleine && (probleme ? probleme === 'vide-debut' : etat.incomplete)) {
-    messages.push(...direPleine(etat, liste, ms, mots));
-  }
+  if (pleine) messages.push(...direPleine(etat, liste, ms, mots));
   if (etat.sansFin && liste.length) messages.push(mots.finNonVue);
   if (etat.memoireApres) messages.push(mots.memoireApres);
   let dit = null;

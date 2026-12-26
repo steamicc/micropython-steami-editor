@@ -338,8 +338,8 @@ const OBSERVATEUR_JACDAC = [
 
 // The search for the modules takes 600 ms, more than a capture: the bus is begun before the
 // program. What the library says of it is not for the pupil. When it fails, the library is
-// forgotten: the program would else find a bus that is half begun. When it lacks memory, the
-// program would too: the buffer is given back.
+// forgotten, with its other files: the program would else find a bus that is half begun. When
+// it lacks memory, the program would too: the buffer is given back.
 const DEPART_JACDAC = String.raw`def commencer():
     vrai = print
     fait = False
@@ -351,8 +351,9 @@ const DEPART_JACDAC = String.raw`def commencer():
     finally:
         builtins.print = vrai
         if not fait:
-            for nom in ('jacdac', 'jacdac_native'):
-                sys.modules.pop(nom, None)
+            for nom in list(sys.modules):
+                if nom.startswith('jacdac'):
+                    sys.modules.pop(nom)
 try:
     commencer()
 except MemoryError:

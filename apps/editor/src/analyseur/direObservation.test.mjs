@@ -126,7 +126,7 @@ test('a line that raised after its reading: its error, not a loop', async () => 
     erreur:
       'Traceback (most recent call last):\r\n  File "<stdin>", line 3, in <module>\r\nOSError: x',
   });
-  assert.deepEqual(messages, [J.problemes['vide-debut'](3, 12.5), J.enErreur]);
+  assert.deepEqual(messages, [J.enErreur, J.problemes['vide-debut'](3, 12.5)]);
   // Stopped by hand: no error of the program.
   const arretee = await direVraie('erreur', {
     erreur: erreur.replace('ZeroDivisionError: divide by zero', 'KeyboardInterrupt: '),
@@ -142,7 +142,9 @@ test('nothing for the line, with or without a background frame', async () => {
 test('nothing went by: the module may not be plugged, and the Console tells it', () => {
   for (const cas of ['vide', 'vide-evenement']) {
     const texte = J.problemes[cas](3);
-    assert.match(texte, /Console dit « not on the Jacdac bus »/);
+    assert.match(texte, /Console dit «\u00a0not on the Jacdac bus\u00a0»/);
+    // device_id() is known without a frame.
+    assert.match(texte, /un identifiant déjà connu/);
     assert.ok(texte.indexOf('Console') < texte.indexOf('normal'), texte);
   }
 });

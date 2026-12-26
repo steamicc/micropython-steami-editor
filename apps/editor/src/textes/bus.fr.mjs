@@ -45,7 +45,7 @@ const RIEN_SUR_LE_FIL =
 // The same, once the line of the board has run. The words in English are those that the library
 // prints. First what there is to do.
 const RIEN_DEMANDE =
-  'Si la Console dit « not on the Jacdac bus », vérifier le branchement du module. Sinon, c’est normal pour une ligne sans module, un appui ou un geste déjà reçu, ou une mesure prise il y a moins de 50 ms.';
+  'Si la Console dit «\u00a0not on the Jacdac bus\u00a0», vérifier le branchement du module. Sinon, c’est normal pour une ligne sans module, un appui ou un geste déjà reçu, un identifiant déjà connu ou une mesure prise il y a moins de 50 ms.';
 
 const dixiemes = (ms) => ms.toFixed(1).replace('.', ',').replace(',0', '');
 

@@ -928,10 +928,12 @@ test('the script of the serial line has not changed, and only the Jacdac bus is 
   }
 });
 
+// The port of the library: a file of its own, which tells that its native code is not there.
+const PORT = `print('[STeaMi] Jacdac: native code not loadable (J03)')\n`;
 // A jacdac library whose bus and failures the test chooses: essai.echec, 'import' or 'bus', and
 // the error that it raises then. Each number of essai.appareils is a module that has so many
 // services.
-const BIBLIOTHEQUE = `print('[STeaMi] Jacdac: native code not loadable (J03)')
+const BIBLIOTHEQUE = `__import__('jacdac_port_stm32wb')
 essai.journal.append('import')
 if essai.echec == 'import':
     raise essai.erreur
@@ -959,7 +961,9 @@ def __getattr__(nom):
 `;
 
 async function ouvrirJacdac(reglages = '') {
-  const b = await ouvrir({ fichiers: { '/lib/jacdac.py': BIBLIOTHEQUE } });
+  const b = await ouvrir({
+    fichiers: { '/lib/jacdac.py': BIBLIOTHEQUE, '/lib/jacdac_port_stm32wb.py': PORT },
+  });
   await b.executer(`import sys
 sys.path.append('/lib')
 del sys
