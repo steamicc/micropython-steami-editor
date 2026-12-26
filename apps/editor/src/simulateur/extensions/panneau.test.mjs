@@ -107,3 +107,23 @@ test('what the pupil cannot do is refused, and why', () => {
   for (const [id, valeur, refus] of cas)
     assert.equal(refusDe(c, id, valeur), refus, `${id} ${valeur}`);
 });
+
+test('a held button: true or false, and always released', () => {
+  const touche = { type: 'touche', id: 't', nom: 'T' };
+  const montree = panneau(touche);
+  assert.equal(refusDe(montree, 't', true), null);
+  assert.equal(refusDe(montree, 't', false), null);
+  assert.equal(refusDe(montree, 't', null), 'valeur');
+  assert.equal(refusDe(montree, 't', 1), 'valeur');
+  const repliee = { type: 'groupe', id: 'g', nom: 'G', contenu: [touche] };
+  for (const cachee of [panneau({ ...touche, visible: false }), panneau(repliee)]) {
+    assert.equal(refusDe(cachee, 't', true), 'cache');
+    assert.equal(refusDe(cachee, 't', false), null);
+  }
+});
+
+test('leds: their sentence, and they only show', () => {
+  const c = panneau({ type: 'leds', id: 'a', nom: 'Anneau', forme: 'anneau', nombre: 8 });
+  assert.deepEqual(textesMontres(c, 'a'), ['Anneau : 8 LED, luminosité 100 %']);
+  assert.equal(refusDe(c, 'a', new Uint8Array(24)), 'valeur');
+});

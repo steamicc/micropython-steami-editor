@@ -21,7 +21,7 @@ export const PAR_SECONDE = 100;
 
 export const CODE_MAX = 256 * 1024; // bytes
 // The versions of the interface that the harness runs (VERSIONS of harnais.js).
-export const VERSIONS_INTERFACE = Object.freeze([1, 2]);
+export const VERSIONS_INTERFACE = Object.freeze([1, 2, 3]);
 // The names of the connections that the editor has (branchements/), those of appareils.mjs.
 export const BRANCHEMENTS_CONNUS = Object.freeze(['radio', 'jacdac']);
 // Those of an extension that does not say them: one of the interface 1.
@@ -34,6 +34,8 @@ const PROFONDEUR_MAX = 3;
 const UTILES_MAX = 20;
 const BRANCHEMENTS_MAX = 10;
 const CHOIX_MAX = 50; // the options of a list
+const LEDS_MAX = { bande: 300, anneau: 24 }; // by their shape
+const OCTETS_LEDS_MAX = 3 * LEDS_MAX.bande;
 
 // An object is never turned into a text: it may hold a toString() of its own.
 export function montrer(valeur) {
@@ -153,7 +155,8 @@ function optionsDe(c, ou) {
   });
 }
 
-// What each kind of control keeps of its description. dedans(list): the controls inside.
+// What each kind of control keeps of its description. dedans(list): the controls inside. avant: the
+// control that changes, undefined when it is described.
 const CONTROLES = {
   champ: (c, ou, dedans) => ({
     nom: libelle(c.nom, `${ou}, nom`),
@@ -175,6 +178,11 @@ const CONTROLES = {
     unite: unite(c, ou),
   }),
   bouton: (c, ou) => ({ nom: libelle(c.nom, `${ou}, nom`) }),
+  // valeur: true while the pupil holds it.
+  touche: (c, ou, dedans, avant) => ({
+    nom: libelle(c.nom, `${ou}, nom`),
+    valeur: avant?.valeur ?? false,
+  }),
   // valeur: '' when nothing is chosen, or when what was chosen is no longer in the list.
   choix(c, ou) {
     const options = optionsDe(c, ou);
@@ -198,6 +206,28 @@ const CONTROLES = {
     vitesse: absent(c.vitesse) ? null : positif(c.vitesse, `${ou}, vitesse`),
     repos: vraiOuFaux(c.repos, `${ou}, repos`),
   }),
+  // valeur: 3 bytes for each LED, red, green, blue; kept whole when nombre changes.
+  leds(c, ou) {
+    const forme = absent(c.forme) ? 'bande' : c.forme;
+    if (!connu(LEDS_MAX, forme)) {
+      const formes = Object.keys(LEDS_MAX).join(', ');
+      throw new Refus(`${ou}, forme inconnue, ${montrer(forme)} : ${formes} sont possibles`);
+    }
+    const max = LEDS_MAX[forme];
+    if (!Number.isInteger(c.nombre) || c.nombre < 1 || c.nombre > max) {
+      throw new Refus(
+        `${ou}, nombre : un entier de 1 à ${max} est attendu, pas ${montrer(c.nombre)}`,
+      );
+    }
+    const luminosite = absent(c.luminosite) ? 1 : nombre(c.luminosite, `${ou}, luminosite`);
+    return {
+      nom: libelle(c.nom, `${ou}, nom`),
+      forme,
+      nombre: c.nombre,
+      valeur: donnees(c.valeur ?? new Uint8Array(0), `${ou}, valeur`, OCTETS_LEDS_MAX),
+      luminosite: Math.min(1, Math.max(0, luminosite)),
+    };
+  },
   journal: (c, ou) => ({
     nom: libelle(c.nom, `${ou}, nom`),
     vide: texteOuRien(c.vide, `${ou}, vide`),
@@ -252,7 +282,11 @@ export function changerControle(controle, champs) {
   const { contenu, options } = controle;
   const { type, id } = controle;
   const change = { ...controle, ...objet(champs, 'panneau.changer'), type, id };
-  const lu = CONTROLES[type](change, `« ${id} »`, () => contenu ?? options);
+  const ou = `« ${id} »`;
+  if (type === 'touche' && champs.valeur !== undefined) {
+    throw new Refus(`${ou}, valeur : ${T.toucheDeLEleve}`);
+  }
+  const lu = CONTROLES[type](change, ou, () => contenu ?? options, controle);
   return Object.freeze({ ...commun(change), ...lu });
 }
 

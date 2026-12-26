@@ -489,6 +489,208 @@ test('a dial for a reader who wants no motion: the needle is there at once', asy
   expect(await angleDe(page)).toBe(170);
 });
 
+// The controls of the interface 3. The line « Dits » says what the held buttons told: down, up...
+const COMMANDES = `export default {
+  interface: 3, nom: 'Commandes', branchements: ['jacdac'],
+  demarrer({ panneau }) {
+    const dits = [];
+    const action = (appuye) => {
+      dits.push(appuye ? 'bas' : 'haut');
+      panneau.changer('dits', { valeur: dits.join(' ') });
+    };
+    const montrer = (visible) => () => panneau.changer('a', { visible });
+    panneau.decrire([
+      { type: 'touche', id: 'a', nom: 'Appuyer', action },
+      { type: 'touche', id: 'b', nom: 'Gauche' },
+      { type: 'bouton', id: 'c', nom: 'Droite' },
+      { type: 'valeur', id: 'dits', nom: 'Dits' },
+      { type: 'bouton', id: 'cacher', nom: 'Cacher', action: montrer(false) },
+      { type: 'bouton', id: 'montrer', nom: 'Montrer', action: montrer(true) },
+      { type: 'groupe', id: 'g', nom: 'Plus', ouvert: true, contenu: [
+        { type: 'touche', id: 'dedans', nom: 'Dedans', action } ] },
+      { type: 'leds', id: 'anneau', nom: 'Anneau', forme: 'anneau', nombre: 8,
+        valeur: Uint8Array.of(255, 0, 0, 0, 255, 0) },
+      { type: 'leds', id: 'bande', nom: 'Bande', nombre: 60, luminosite: 0.5 },
+    ]);
+  },
+};
+`;
+
+test('a held button: held as long as it is pressed, whatever presses it, and always released', async ({
+  page,
+}) => {
+  await ouvrir(page, JACDAC);
+  await ajouter(page, J.ajouter.nom, 'commandes.mjs', COMMANDES);
+  const touche = bouton(page, 'Appuyer');
+  const dits = rangs(page).locator('.ext-valeur strong');
+  await expect(touche).toHaveAttribute('aria-pressed', 'false');
+  let fois = 0;
+  const tenir = async (quoi, appuyer, lacher, cible = touche) => {
+    const avant = 'bas haut '.repeat(fois);
+    await test.step(quoi, async () => {
+      await appuyer();
+      await expect(cible).toHaveAttribute('aria-pressed', 'true');
+      await expect(dits).toHaveText(`${avant}bas`);
+      await lacher();
+      await expect(dits).toHaveText(`${avant}bas haut`);
+    });
+    fois += 1;
+  };
+  const relachee = () => expect(touche).toHaveAttribute('aria-pressed', 'false');
+  const souris = async (cible = touche) => {
+    await cible.hover();
+    await page.mouse.down();
+  };
+  const activer = (nom) => bouton(page, nom).evaluate((e) => e.click());
+
+  await tenir('the mouse', souris, () => page.mouse.up());
+  await relachee();
+  await tenir('the pointer goes out', souris, () => page.mouse.move(5, 5));
+  await page.mouse.up();
+  for (const cle of ['Space', 'Enter']) {
+    await touche.focus();
+    await tenir(
+      cle,
+      () => page.keyboard.down(cle),
+      () => page.keyboard.up(cle),
+    );
+    await relachee();
+  }
+  await tenir(
+    'the focus goes',
+    () => page.keyboard.down('Space'),
+    () => bouton(page, 'Montrer').focus(),
+  );
+  await relachee();
+  await page.keyboard.up('Space');
+  await tenir('the window is no longer the active one', souris, () =>
+    page.evaluate(() => window.dispatchEvent(new Event('blur'))),
+  );
+  await relachee();
+  await page.mouse.up();
+  await tenir('the page is hidden', souris, () =>
+    page.evaluate(() => {
+      Object.defineProperty(document, 'hidden', { value: true, configurable: true });
+      document.dispatchEvent(new Event('visibilitychange'));
+      delete document.hidden;
+    }),
+  );
+  await relachee();
+  await page.mouse.up();
+  await tenir('the extension hides it', souris, () => activer('Cacher'));
+  await expect(touche).toHaveCount(0);
+  await page.mouse.up();
+  await activer('Montrer');
+  await relachee();
+  const dedans = bouton(page, 'Dedans');
+  await tenir(
+    'its group is folded',
+    () => souris(dedans),
+    () => activer('Plus'),
+    dedans,
+  );
+  await expect(dedans).toHaveCount(0);
+  await page.mouse.up();
+
+  // A screen reader: a click alone.
+  const duree = await touche.evaluate(async (e) => {
+    const attendre = async (valeur) => {
+      while (e.getAttribute('aria-pressed') !== valeur) await new Promise(requestAnimationFrame);
+      return performance.now();
+    };
+    e.click();
+    const debut = await attendre('true');
+    return (await attendre('false')) - debut;
+  });
+  expect(duree).toBeGreaterThan(80);
+  await expect(dits).toHaveText('bas haut '.repeat(fois + 1).trim());
+});
+
+test('a held button in the options of a field: released too when the field goes', async ({
+  page,
+}) => {
+  const erreurs = [];
+  page.on('pageerror', (e) => erreurs.push(e.message));
+  await ouvrir(page, JACDAC);
+  const code = `export default {
+  interface: 3, nom: 'Options', branchements: ['jacdac'],
+  demarrer({ panneau }) {
+    const dits = [];
+    const action = (appuye) => {
+      dits.push(appuye ? 'bas' : 'haut');
+      panneau.changer('dits', { valeur: dits.join(' ') });
+    };
+    panneau.decrire([
+      { type: 'champ', id: 'champ', nom: 'Message', bouton: 'Envoyer', options: [
+        { type: 'touche', id: 'a', nom: 'Appuyer', action } ] },
+      { type: 'valeur', id: 'dits', nom: 'Dits' },
+      { type: 'bouton', id: 'cacher', nom: 'Cacher',
+        action: () => panneau.changer('champ', { visible: false }) },
+    ]);
+  },
+};
+`;
+  await ajouter(page, J.ajouter.nom, 'options.mjs', code);
+  const touche = bouton(page, 'Appuyer');
+  const dits = rangs(page).locator('.ext-valeur strong');
+  await touche.hover();
+  await page.mouse.down();
+  await expect(touche).toHaveAttribute('aria-pressed', 'true');
+  await expect(dits).toHaveText('bas');
+  await page.mouse.up();
+  await expect(touche).toHaveAttribute('aria-pressed', 'false');
+  await expect(dits).toHaveText('bas haut');
+
+  await page.mouse.down();
+  await expect(dits).toHaveText('bas haut bas');
+  await bouton(page, 'Cacher').evaluate((e) => e.click());
+  await expect(touche).toHaveCount(0);
+  await expect(dits).toHaveText('bas haut bas haut');
+  await page.mouse.up();
+  expect(erreurs).toEqual([]);
+});
+
+test('three buttons on a line; a ring and a strip: drawings with their sentence', async ({
+  page,
+}) => {
+  await ouvrir(page, JACDAC);
+  await ajouter(page, J.ajouter.nom, 'commandes.mjs', COMMANDES);
+  await expect(bouton(page, 'Appuyer')).toBeVisible();
+  await expect(async () => {
+    const boites = await Promise.all(
+      ['Appuyer', 'Gauche', 'Droite'].map((nom) =>
+        bouton(page, nom).boundingBox({ timeout: 1000 }),
+      ),
+    );
+    for (const i of [1, 2]) {
+      const [avant, boite] = [boites[i - 1], boites[i]];
+      expect(Math.abs(boite.y - avant.y)).toBeLessThan(1);
+      expect(boite.x - avant.x - avant.width).toBeCloseTo(8, 0);
+    }
+  }).toPass({ timeout: 15_000 });
+
+  const image = (nom, ...reste) =>
+    rangs(page).getByRole('img', { name: E.leds(nom, ...reste), exact: true });
+  const [anneau, bande] = [image('Anneau', 8, 100), image('Bande', 60, 50)];
+  const leds = anneau.locator('.simu-anneau-led');
+  await expect(leds).toHaveCount(8);
+  await expect(leds.nth(0)).toHaveAttribute('fill', 'rgb(255, 0, 0)');
+  await expect(leds.nth(1)).toHaveAttribute('fill', 'rgb(0, 255, 0)');
+  await expect(leds.nth(2)).toHaveAttribute('fill', 'rgb(0, 0, 0)');
+  await expect(bande.locator('.simu-anneau-led')).toHaveCount(60);
+  for (const dessin of [anneau, bande]) {
+    expect(await dessin.evaluate((e) => e.closest('[aria-live], [role=log]')), 'silent').toBeNull();
+  }
+  // The strip fits in the panel, on a phone too.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(async () => {
+    const [boite, cadre] = await Promise.all(
+      [bande, rangs(page)].map((e) => e.boundingBox({ timeout: 1000 })),
+    );
+    expect(boite.x + boite.width).toBeLessThanOrEqual(cadre.x + cadre.width + 1);
+  }).toPass({ timeout: 15_000 });
+});
+
 test('stopped by an error: its row says so, its module stays', async ({ page }) => {
   await ouvrir(page, JACDAC);
   const corps = "agir = () => { throw new Error('oh'); };";
