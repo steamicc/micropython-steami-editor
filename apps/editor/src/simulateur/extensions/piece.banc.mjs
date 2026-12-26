@@ -65,24 +65,29 @@ export function brancherRadio({ canal, adresseCarte }) {
 
 const DEMARRAGE_MS = 20_000;
 
-// Adds an extension of the site (public/extensions/, scripts/extensions.mjs) on the air of a
-// board (nouvelAir() of ../banc.mjs), beside this board (adresseCarte) and its program; its
-// panel is there. Gives { adresse, nom, appareil, fermer() }.
-export async function poserAppareil(id, { air, adresseCarte, fichiers }) {
+function lireExtension(id) {
   const url = new URL(`../../../public/extensions/${id}.mjs`, import.meta.url);
-  const code = await readFile(url, 'utf8').catch(() => {
+  return readFile(url, 'utf8').catch(() => {
     throw new Error(`no extension ${id} in public/extensions/: see epinglage/extensions.json`);
   });
+}
+
+// Adds an extension of the site (public/extensions/, scripts/extensions.mjs), or this code, on the
+// air of a board (nouvelAir() of ../banc.mjs), beside this board (adresseCarte) and its program;
+// its panel is there and its start is over. Gives { adresse, nom, appareil, fermer() }.
+export async function poserAppareil(id, { air, adresseCarte, fichiers, code: sien }) {
+  const code = sien ?? (await lireExtension(id));
   const ouvrirCanal = () => new BroadcastChannel(air);
   const branchements = { radio: creerBranchementRadio({ ouvrirCanal, adresseCarte }) };
   const appareil = creerAppareil({ branchements, code, ouvrirPiece });
   appareil.programme(fichiers);
   const { fermer } = appareil;
   const limite = Date.now() + DEMARRAGE_MS;
-  while (appareil.controles.length === 0) {
+  // Its start is over: what it follows of the program has reached it, before any action.
+  while (appareil.controles.length === 0 || appareil.enDemarrage) {
     if (appareil.arret || Date.now() > limite) {
       fermer();
-      throw new Error(`extension ${id}: ${appareil.arret?.detail ?? 'no panel'}`);
+      throw new Error(`extension ${id}: ${appareil.arret?.detail ?? 'not started, or no panel'}`);
     }
     await new Promise((r) => setTimeout(r, 20));
   }
