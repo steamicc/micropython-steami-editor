@@ -1,13 +1,15 @@
-import { useCallback, useContext, useLayoutEffect, useRef } from 'react';
+import { useCallback, useContext, useLayoutEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { OutilsOnglet } from '../disposition/PanneauBas.jsx';
 import { TEXTES_BUS as T } from '../textes/bus.fr.mjs';
 import { Echanges } from './Echanges.jsx';
-import { BarreObservation, direObservation, direSimulation } from './Observation.jsx';
+import { BarreObservation, direSimulation } from './Observation.jsx';
 import { PasAPas, useSuiviDuPas } from './PasAPas.jsx';
 import { Valeurs } from './Valeurs.jsx';
 import { VueJacdac } from './VueJacdac.jsx';
 import { VueSerie } from './VueSerie.jsx';
+import { direObservation } from './direObservation.mjs';
+import { separerFond } from './fond.mjs';
 
 const AUCUN = Object.freeze([]);
 
@@ -23,16 +25,26 @@ const VUES = [
 const SUR_CARTE = {
   echanges: { bus: 'i2c', textes: T },
   serie: { bus: 'serie', textes: T.serie, mots: T.serie },
+  jacdac: { bus: 'jacdac', textes: T.jacdac, mots: T.jacdac },
 };
+
+const RIEN = Object.freeze({ liste: AUCUN, fond: null });
+
+// What to list of an observation of the board: its exchanges, and the background frames of Jacdac.
+// These only of a capture that was read: they would be said absent from another one.
+function listerObservation(echanges, capture, probleme) {
+  if (!capture) return RIEN;
+  const lue = !probleme || probleme.startsWith('vide');
+  return lue ? separerFond({ liste: echanges, oublies: 0 }) : RIEN;
+}
 
 // The views of the simulator that are not that of the I2C exchanges.
 const SIMULEES = { serie: VueSerie, jacdac: VueJacdac };
 
 // The Analyseur logique tab, four views: the I2C exchanges of the program, its serial messages, its
 // Jacdac exchanges (VueSerie.jsx and VueJacdac.jsx show those of the simulator, given in messages
-// and jacdac; the board does not capture the Jacdac line) and the free settings (libre: the
-// analyser of the pins). vue ('echanges', 'serie', 'jacdac' or 'libre') is kept by the caller, which
-// outlives the tab.
+// and jacdac) and the free settings (libre: the analyser of the pins). vue ('echanges', 'serie',
+// 'jacdac' or 'libre') is kept by the caller, which outlives the tab.
 // echanges: { liste, oublies, valeur, observe?, sansFin? } of the simulator;
 // marche: its program, 'avant', 'encours' or 'fini'; observation: that of the board
 // (observation.mjs), or null, shown in the view of its bus only; barre: the properties of
@@ -47,6 +59,9 @@ export function OngletAnalyseur(proprietes) {
   // An observation of the other bus shows nothing of itself here.
   const vu = surCarte && observation?.bus === surCarte.bus ? observation : null;
   const carte = surCarte && direObservation(vu, surCarte.textes);
+  // The same lists as long as the capture shown is the same.
+  const { echanges: vus, capture, probleme } = vu ?? {};
+  const listes = useMemo(() => listerObservation(vus, capture, probleme), [vus, capture, probleme]);
   const enPas = simule && (pas.pas ? !pas.pas.refus : pas.bilan);
   // Where the focus goes when the orders of the step by step go away.
   const lancePas = useRef(null);
@@ -103,8 +118,6 @@ export function OngletAnalyseur(proprietes) {
           }}
           repli={auBoutonDeLaVue}
         />
-      ) : vue === 'jacdac' ? (
-        <p className="echanges-vide">{T.jacdac.pasSurLaCarte}</p>
       ) : vue !== 'libre' ? (
         <div className="observation-vue">
           <BarreObservation
@@ -150,8 +163,9 @@ export function OngletAnalyseur(proprietes) {
             <Echanges
               key={`carte-${surCarte.bus}`}
               sansFin={vu?.sansFin}
-              liste={vu?.echanges ?? AUCUN}
+              liste={listes.liste}
               oublies={0}
+              fond={vue === 'jacdac' ? listes.fond : null}
               etat={carte.etat}
               messages={carte.messages}
               // Replaced together with its exchanges, at each passage.

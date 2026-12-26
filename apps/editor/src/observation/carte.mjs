@@ -2,9 +2,9 @@
 // paces DMA2 channel 7 copying the byte of GPIOB that holds SCL (PB8, bit 0) and SDA (PB9,
 // bit 1) into a buffer; the mark after it stops them and prints the runs of equal levels as
 // messages (messages.mjs, releve.mjs). For the serial line the same byte is read for PB10 (RX,
-// bit 0) and PB11 (TX, bit 1). Registers proven on a V1c and a V1b. The mark of the end
-// is also given the variables that the line sets: their texts (valeurs.mjs) leave once the
-// capture is sent.
+// bit 0) and PB11 (TX, bit 1), and for the Jacdac line the byte below it, for PB7 (bit 7).
+// Registers proven on a V1c and a V1b. The mark of the end is also given the variables that the
+// line sets: their texts (valeurs.mjs) leave once the capture is sent.
 //
 // What it must keep:
 // - a mark may run with the memory locked (Timer callback): starting and stopping allocate
@@ -28,6 +28,9 @@
 // - the common case of a loop (passage 3 on, one variable, nothing to send) is done in the mark
 //   itself: a call of a function of the board takes some 20 µs on it;
 // - a brace of a value is written \u007b: a cut message is recognised by the lack of one;
+// - for the Jacdac line, the modules leave before each capture, as a flat text for the same
+//   reason. What fails there is given up: the capture still leaves, and the next one tells them
+//   again. That sending never begins the bus;
 // - the mark is a function of the module that uses globals: a closure would not run with the
 //   memory locked.
 // The tests run it without its machine code, with lists as registers for ptr32.
@@ -306,13 +309,74 @@ const OBSERVATEUR_SERIE = [
   ['F // (1000000 * PASSAGES) - 1', 'F // 1000000 - 1', 1],
 ].reduce(remplacer, OBSERVATEUR);
 
+// The modules on the Jacdac line, from the library that the program uses:
+// "<identifier>:<class>,<class>;...", in hexa, with all their digits, so
+// that a lost one shows. Four by message, for its length and its memory.
+const ENVOI_MODULES = String.raw`def dire_modules():
+    try:
+        bus = getattr(sys.modules.get('jacdac'), '_bus', None)
+        if bus is None:
+            return
+        m = ['%s:%s' % (d.id.hex(), ','.join(['%08x' % c for c in d.services])) for d in bus.devices()]
+        for i in range(0, len(m), 4):
+            print('\x1e{"type":"modules","m":"%s"}' % ';'.join(m[i:i + 4]))
+    except Exception:
+        pass
+
+`;
+
+// The level of PB7, and 4 MHz on both passages: a bit lasts 1 µs.
+const OBSERVATEUR_JACDAC = [
+  ['import builtins, gc\n', 'import builtins, gc, sys\n', 1],
+  ['0x48000411', '0x48000410', 2],
+  ['src[i] & 3', 'src[i] >> 7', 1],
+  ['src[i + k] & 3', 'src[i + k] >> 7', 1],
+  ['F // (1000000 * PASSAGES) - 1', 'F // 4000000 - 1', 1],
+  ['def envoyer():\n', `${ENVOI_MODULES}def envoyer():\n`, 1],
+  ['        n = TAILLE - RESTE\n', '        dire_modules()\n        n = TAILLE - RESTE\n', 1],
+].reduce(remplacer, OBSERVATEUR);
+
+// The search for the modules takes 600 ms, more than a capture: the bus is begun before the
+// program. What the library says of it is not for the pupil. When it fails, the library is
+// forgotten, with its other files: the program would else find a bus that is half begun. When
+// it lacks memory, the program would too: the buffer is given back.
+const DEPART_JACDAC = String.raw`def commencer():
+    vrai = print
+    fait = False
+    try:
+        builtins.print = lambda *a, **k: None
+        import jacdac
+        jacdac.get_bus()
+        fait = True
+    finally:
+        builtins.print = vrai
+        if not fait:
+            for nom in list(sys.modules):
+                if nom.startswith('jacdac'):
+                    sys.modules.pop(nom)
+try:
+    commencer()
+except MemoryError:
+    liberer()
+    print('\x1e{"type":"memoire"}')
+except Exception:
+    pass
+`;
+
+const OBSERVATEURS = {
+  i2c: OBSERVATEUR,
+  serie: OBSERVATEUR_SERIE,
+  jacdac: OBSERVATEUR_JACDAC,
+};
+
 // The code to run before the program. steami: begin the board first, so that finding its
 // revision does not fill the capture of the first line. noms: how many variables the mark of
-// the end is given. bus: 'i2c' or 'serie', the lines that are captured.
-export function scriptInstallation({ steami, noms = 0, bus = 'i2c' }) {
+// the end is given. bus: 'i2c', 'serie' or 'jacdac', the lines that are captured. jacdac: when
+// they are those of the Jacdac bus, begin it too.
+export function scriptInstallation({ steami, noms = 0, bus = 'i2c', jacdac = false }) {
   const valeurs = noms ? `${CODE_VALEURS}\n${ENVOI_VALEURS}\n` : '';
-  const texte = bus === 'serie' ? OBSERVATEUR_SERIE : OBSERVATEUR;
-  const observateur = texte.replace('# VALEURS\n', () => valeurs);
+  const depart = bus === 'jacdac' && jacdac ? DEPART_JACDAC : '';
+  const observateur = OBSERVATEURS[bus].replace('# VALEURS\n', () => valeurs) + depart;
   return `def _installer():
     exec(compile(r'''${observateur}''', '_obs', 'exec'), {'STEAMI': ${steami ? 'True' : 'False'}, 'NOMS': ${noms}})
 try:

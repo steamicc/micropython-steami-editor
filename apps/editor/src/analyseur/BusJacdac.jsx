@@ -3,6 +3,7 @@
 import { dire } from '../bus/phrases.mjs';
 import { TEXTES_BUS } from '../textes/bus.fr.mjs';
 import { OctetsEnBits, rangsDesOctets, valeursDesBits } from './OctetsEnBits.jsx';
+import { formaterMesure } from './unites.mjs';
 
 const T = TEXTES_BUS.jacdac;
 const S = T.signal;
@@ -59,7 +60,8 @@ export const BUS_JACDAC = {
   octets: S.octets,
   traceMesure: S.traceMesure,
   traceSchema: S.traceSchema,
-  mesure: TEXTES_BUS.signal.mesure,
+  mesure: (duree, { genre, delai }) =>
+    S.mesure(duree, { genre, delai: delai === undefined ? null : formaterMesure(delai / 1e6) }),
   nomDeCase: () => undefined,
   max: OCTETS_DE_LA_VALEUR,
   omis: direOmis,

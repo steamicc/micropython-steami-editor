@@ -184,9 +184,10 @@ function Traces({ bus, suites, reperes, place, valeurs, zones, trames, nom, onCh
 
 // What the lines are, and how long a measured exchange lasted. Without its stop, or doubtful,
 // its end was not seen: it would count the idle time until the end of the capture.
-function direSignal(bus, { origine, coupe, douteux, debut, fin }) {
+function direSignal(bus, echange) {
+  const { origine, coupe, douteux, debut, fin } = echange;
   if (origine !== 'mesure') return S.schema;
-  return coupe || douteux ? S.mesureSans : bus.mesure(formaterMesure((fin - debut) / 1e6));
+  return coupe || douteux ? S.mesureSans : bus.mesure(formaterMesure((fin - debut) / 1e6), echange);
 }
 
 // echange: as bus/phrases.mjs reads it; capture: that from which decoderI2c or decoderSerie

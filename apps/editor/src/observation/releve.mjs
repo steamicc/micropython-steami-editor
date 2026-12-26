@@ -9,7 +9,7 @@ const DUREE_MAX = 0x3fff;
 const DEFAUTS = [null, 'dma', 'reglage'];
 
 // The runs of a chunk: 2 bytes each, little endian, the level of the two lines (SDA, SCL, or
-// TX, RX), then 14 bits of duration.
+// TX, RX, or that of the Jacdac line alone), then 14 bits of duration.
 // false when the chunk cannot be one.
 function ajouterMorceau(capture, d) {
   let octets;
@@ -37,9 +37,31 @@ function ajouterMorceau(capture, d) {
   return true;
 }
 
+// A module of the Jacdac line: its identifier, then the classes of its services, in hexa.
+const MODULE = /^([0-9a-f]{16}):((?:[0-9a-f]{8}(?:,[0-9a-f]{8})*)?)$/;
+
+// { [identifier]: classes }, or null when the text cannot be one of the board.
+function lireModules(texte) {
+  if (typeof texte !== 'string') return null;
+  const lus = texte.split(';').map((un) => MODULE.exec(un));
+  if (lus.includes(null)) return null;
+  return Object.fromEntries(
+    lus.map(([, id, classes]) => [
+      id,
+      classes ? classes.split(',').map((classe) => parseInt(classe, 16)) : [],
+    ]),
+  );
+}
+
 // surCapture({ ligne, passage, capture }), surFin({ passages }), surEtat('pret' | 'memoire'),
-// surValeur({ ligne, passage, textes }).
-export function creerReleve({ surCapture, surFin, surEtat, surValeur = () => {} }) {
+// surValeur({ ligne, passage, textes }), surModules({ [identifier]: classes of its services }).
+export function creerReleve({
+  surCapture,
+  surFin,
+  surEtat,
+  surValeur = () => {},
+  surModules = () => {},
+}) {
   // The capture whose chunks are coming.
   let courante = null;
 
@@ -81,6 +103,9 @@ export function creerReleve({ surCapture, surFin, surEtat, surValeur = () => {} 
         Array.isArray(v) &&
         v.every((texte) => typeof texte === 'string');
       if (lisible) surValeur({ ligne, passage, textes: v });
+    } else if (type === 'modules') {
+      const table = lireModules(message.m);
+      if (table) surModules(table);
     } else if (type === 'fin') {
       courante = null;
       surFin({ passages: message.passages });
