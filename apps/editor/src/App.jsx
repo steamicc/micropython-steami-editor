@@ -161,6 +161,9 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
   // The line of the cursor in main.py, and the line that is observed, { projet, ligne }.
   const [ligneCurseur, setLigneCurseur] = useState(1);
   const [observee, setObservee] = useState(null);
+  // The last step by step asked for: { projet, source (main.py then), change (it has changed
+  // since), clos (its end is not to be shown any more) }.
+  const [lancePas, setLancePas] = useState(null);
   // And the Exemples tab: its search, its open groups, the example shown.
   const exemples = useExemples(visibles.gauche && prefs.ongletGauche === 'exemples', demande);
   const { apercu } = exemples;
@@ -580,6 +583,19 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
     setAvis({ texte: phrases.join(' '), persistant: lu.ignores.length > 0 });
   }
 
+  // What the step by step shows is about main.py as it was launched: a change of it is not
+  // undone.
+  const principal = projet?.fichiers.find((f) => f.nom === FICHIER_PRINCIPAL)?.contenu;
+  const pasIci = Boolean(lancePas) && lancePas.projet === projet?.id;
+  if (pasIci && !lancePas.change && principal !== lancePas.source) {
+    setLancePas((l) => ({ ...l, change: true }));
+  }
+  // Its end is shown until such a change, another project or the board.
+  const pasVisible = simule && pasIci && !lancePas.change;
+  if (lancePas && !lancePas.clos && simulateur.bilan && !pasVisible) {
+    setLancePas((l) => ({ ...l, clos: true }));
+  }
+
   // ligne: the one to observe, which gets the mark; without it, the mark goes.
   const marquer = (aLancer, ligne) => setObservee(ligne && { projet: aLancer.id, ligne });
   function essayerSurCarte(aLancer, ligne = null) {
@@ -590,15 +606,36 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
     surCarte.essayerProjet(aLancer, ligne, () => marquer(aLancer, ligne));
   }
 
-  // The last one run in the simulator, for « Réessayer ».
+  // The last one run in the simulator, { aLancer, pas }, for « Réessayer ».
   const simuleEnDernier = useRef(null);
-  function essayerDansSimulateur(aLancer, ligne = null) {
-    simuleEnDernier.current = aLancer;
+  // pas: step by step, the exchanges stay on screen as when observing.
+  function essayerDansSimulateur(aLancer, ligne = null, { pas = false } = {}) {
+    simuleEnDernier.current = { aLancer, pas };
     marquer(aLancer, ligne);
-    if (ligne === null) miseEnPage.lancer('simulateur');
+    if (ligne === null && !pas) miseEnPage.lancer('simulateur');
     liaison.oublierMessages();
-    simulateur.executer(aLancer, { observer: ligne });
+    if (!pas) {
+      setLancePas(null);
+      simulateur.executer(aLancer, { observer: ligne });
+      return;
+    }
+    const source = aLancer.fichiers.find((f) => f.nom === FICHIER_PRINCIPAL)?.contenu ?? '';
+    setLancePas({ projet: aLancer.id, source, change: false });
+    simulateur.lancerPas(aLancer);
   }
+  // A refusal is about the program as it was: it goes away with a change.
+  const { pas } = simulateur;
+  const pasVu = pas?.refus && !(pasIci && !lancePas.change) ? null : pas;
+  const prochaine =
+    simule &&
+    pas &&
+    !pas.refus &&
+    pas.ligne !== null &&
+    pasIci &&
+    !lancePas.change &&
+    simulateur.lancement?.projet === projet.id
+      ? pas
+      : null;
 
   // The mark is that of the project on screen.
   const marquee = observee && observee.projet === projet?.id ? observee.ligne : null;
@@ -670,8 +707,8 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
     <MessagesSimulateur
       simulateur={simulateur}
       onReessayer={() => {
-        const dernier = simuleEnDernier.current;
-        essayerDansSimulateur(dernier?.id === projet?.id ? projet : dernier);
+        const { aLancer, pas: enPas } = simuleEnDernier.current ?? { aLancer: projet };
+        essayerDansSimulateur(aLancer.id === projet?.id ? projet : aLancer, null, { pas: enPas });
         miseEnPage.donnerFocus('perdu');
       }}
     />
@@ -912,6 +949,7 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
                       surObserveeDeplacee={(ligne) =>
                         setObservee(ligne && { projet: projet.id, ligne })
                       }
+                      prochaine={prochaine}
                     />
                   </div>
                 </div>
@@ -978,6 +1016,16 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
                     absent: Boolean(actions.absent),
                     onObserver: (ligne) =>
                       (simule ? essayerDansSimulateur : essayerSurCarte)(projet, ligne),
+                    onPas: simule ? () => essayerDansSimulateur(projet, null, { pas: true }) : null,
+                  }}
+                  pas={{
+                    pas: pasVu,
+                    programme: lancePas && { ...lancePas, change: lancePas.change || !pasIci },
+                    bilan: pasVisible && !lancePas.clos ? simulateur.bilan : null,
+                    onEtape: simulateur.etape,
+                    onContinuer: simulateur.continuer,
+                    onPause: simulateur.mettreEnPause,
+                    onArreter: simulateur.arreter,
                   }}
                   libre={
                     <Analyseur

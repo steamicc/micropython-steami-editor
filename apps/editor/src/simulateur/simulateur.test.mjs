@@ -10,6 +10,7 @@ import { TEXTES } from '../textes/fr.mjs';
 import { marquage, marquagePas, nomPris } from '../observation/marques.mjs';
 import { CODE_VALEURS } from '../observation/valeurs.mjs';
 import { LIMITE_NON_AFFICHE, coteMoteur, horlogeCommune } from './memoire.mjs';
+import { ECHANGES_GARDES } from './journalI2c.mjs';
 import { creerModulesExternes } from './modulesExternes.mjs';
 import { creerSimulateur } from './simulateur.mjs';
 import { coteCarte } from './stockage.mjs';
@@ -1637,8 +1638,14 @@ function lancerPas(contenu = PROGRAMME) {
   b.worker.envoyer('pret');
   return b;
 }
-const arretSur = (worker, ligne, variables = [], precedente = null, total = variables.length) =>
-  worker.envoyer('pause', { ligne, precedente, variables, total });
+const arretSur = (
+  worker,
+  ligne,
+  variables = [],
+  precedente = null,
+  total = variables.length,
+  debut = 0,
+) => worker.envoyer('pause', { ligne, precedente, debut, variables, total });
 
 test('step by step: main.py leaves marked on every line, a plain run as today', () => {
   const b = lancerPas();
@@ -1652,6 +1659,7 @@ test('step by step: main.py leaves marked on every line, a plain run as today', 
   });
   assert.deepEqual(b.simulateur.pas, {
     ...{ arrete: false, ligne: null, precedente: null, variables: [], total: 0 },
+    ...{ echanges: [], avant: 0, tronques: false },
   });
   b.simulateur.executer(projet(PROGRAMME));
   b.worker.envoyer('pret');
@@ -1677,7 +1685,7 @@ test('step by step: a stop says the line and the variables, and what changed', (
   assert.equal(b.simulateur.pas.arrete, false);
   assert.notEqual(b.simulateur.pas, premier, 'a frozen object is replaced');
   assert.ok(Object.isFrozen(b.simulateur.pas));
-  arretSur(b.worker, 2, [['a', '1']], 1);
+  arretSur(b.worker, 2, [['a', '1', true]], 1);
   assert.deepEqual(b.simulateur.pas.variables, [{ nom: 'a', texte: '1', change: true }]);
   assert.equal(b.simulateur.pas.precedente, 1);
   b.simulateur.continuer();
@@ -1688,8 +1696,8 @@ test('step by step: a stop says the line and the variables, and what changed', (
     b.worker,
     2,
     [
-      ['a', '1'],
-      ['b', '2'],
+      ['a', '1', false],
+      ['b', '2', true],
     ],
     2,
     40,
@@ -1699,6 +1707,116 @@ test('step by step: a stop says the line and the variables, and what changed', (
     { nom: 'b', texte: '2', change: true },
   ]);
   assert.equal(b.simulateur.pas.total, 40);
+});
+
+const echange = (n, ligne, passage) => ({ n, ...(ligne && { pendant: { ligne, passage } }) });
+const envoyerEchanges = (b, ...liste) =>
+  b.worker.envoyer('echanges', { liste, oublies: 0, plages: [] });
+const numeros = ({ echanges }) => echanges.map((e) => e.n);
+
+test('step by step: after a step, all the exchanges since the stop before', () => {
+  const b = lancerPas();
+  envoyerEchanges(b, echange(1));
+  arretSur(b.worker, 1);
+  assert.deepEqual([numeros(b.simulateur.pas), b.simulateur.pas.avant], [[1], 0]);
+  b.simulateur.etape();
+  envoyerEchanges(b, echange(2, 4, 1), echange(3), echange(4, 1, 1));
+  arretSur(b.worker, 2, [], 1);
+  const { echanges, avant, tronques } = b.simulateur.pas;
+  assert.deepEqual([numeros(b.simulateur.pas), avant, tronques], [[2, 3, 4], 1, false]);
+  // What comes while the program runs again is not of this stop.
+  b.simulateur.etape();
+  envoyerEchanges(b, echange(5, 1, 3));
+  assert.equal(b.simulateur.pas.echanges, echanges);
+  arretSur(b.worker, 1, [], 2);
+  assert.deepEqual(numeros(b.simulateur.pas), [5]);
+  b.simulateur.etape();
+  arretSur(b.worker, 1, [], 2);
+  assert.deepEqual(numeros(b.simulateur.pas), []);
+});
+
+test('step by step: after « continuer », those of the last passage of the line that ran', () => {
+  const b = lancerPas();
+  arretSur(b.worker, 1);
+  b.simulateur.continuer();
+  envoyerEchanges(
+    b,
+    ...[echange(2, 1, 1), echange(3, 2, 1), echange(4, 1, 2), echange(5), echange(6, 3, 1)],
+  );
+  // Its last passage has called line 3.
+  arretSur(b.worker, 2, [], 1, 0, 2);
+  assert.deepEqual([numeros(b.simulateur.pas), b.simulateur.pas.avant], [[4, 6], 2]);
+  // The next one is a step again.
+  b.simulateur.etape();
+  envoyerEchanges(b, echange(7, 3, 1), echange(8, 2, 2));
+  arretSur(b.worker, 1, [], 2);
+  assert.deepEqual(numeros(b.simulateur.pas), [7, 8]);
+  // A last passage without any: not those of an older one.
+  b.simulateur.continuer();
+  envoyerEchanges(b, echange(9, 1, 3));
+  arretSur(b.worker, 2, [], 1, 0, 8);
+  assert.deepEqual([numeros(b.simulateur.pas), b.simulateur.pas.avant], [[], 0]);
+});
+
+test('step by step: more exchanges in a step than are kept', () => {
+  const b = lancerPas();
+  arretSur(b.worker, 1);
+  b.simulateur.etape();
+  const n = ECHANGES_GARDES + 20;
+  envoyerEchanges(b, ...Array.from({ length: n }, (_, i) => echange(i, 1, 1)));
+  arretSur(b.worker, 2, [], 1);
+  const { echanges, avant, tronques } = b.simulateur.pas;
+  assert.deepEqual([echanges.length, avant, tronques], [ECHANGES_GARDES, 20, true]);
+});
+
+const finirSur = (b, raison = 'normale', precedente = 2) => {
+  b.worker.envoyer('bilan', { precedente, debut: 0, variables: [['a', '2', true]], total: 1 });
+  b.worker.envoyer('fin', { raison });
+};
+
+test('step by step: the end keeps the last variables and exchanges, until the next run', () => {
+  const b = lancerPas();
+  arretSur(b.worker, 2, [], 1);
+  b.simulateur.etape();
+  envoyerEchanges(b, echange(1, 2, 1));
+  finirSur(b);
+  assert.equal(b.simulateur.pas, null);
+  const { bilan } = b.simulateur;
+  assert.deepEqual(bilan, {
+    ...{ erreur: false, precedente: 2, total: 1, avant: 0, tronques: false },
+    echanges: [echange(1, 2, 1)],
+    variables: [{ nom: 'a', texte: '2', change: true }],
+  });
+  assert.ok(Object.isFrozen(bilan));
+  // A line typed in the console is not another run.
+  b.simulateur.commander('a');
+  b.worker.envoyer('fin', { raison: 'normale' });
+  assert.equal(b.simulateur.bilan, bilan);
+  b.simulateur.executer(projet('c'));
+  assert.equal(b.simulateur.bilan, null);
+});
+
+test('step by step: an end by an error, and an engine that says nothing of its end', () => {
+  const b = lancerPas();
+  arretSur(b.worker, 2, [], 1);
+  b.simulateur.etape();
+  finirSur(b, 'erreur');
+  assert.equal(b.simulateur.bilan.erreur, true);
+  const c = lancerPas();
+  c.worker.envoyer('fin', { raison: 'normale' });
+  assert.equal(c.simulateur.bilan, null);
+});
+
+test('step by step: nothing of the end after « Arrêter », a refusal or a plain run', () => {
+  const b = lancerPas();
+  arretSur(b.worker, 1);
+  b.simulateur.arreter();
+  finirSur(b);
+  assert.equal(b.simulateur.bilan, null);
+  const c = lancerPas();
+  finirSur(c);
+  c.simulateur.lancerPas(projet('v = (\n'));
+  assert.equal(c.simulateur.bilan, null);
 });
 
 test('step by step: an order without a stop to leave does nothing', () => {

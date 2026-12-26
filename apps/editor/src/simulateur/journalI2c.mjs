@@ -140,6 +140,8 @@ export function creerJournalI2c({ envoyer, horloge, taille = ECHANGES_GARDES, pe
       }
       finir({ ...nouveau(bus), balayage: adresses });
     },
+    // How many exchanges have ended since the start: the number of the last one (marquerPlages()).
+    total: () => total,
     // The entry of the observed line: { ligne, passage } of the exchanges that start from now
     // on, for a limited time. avecFin: the line has a mark at its end. null: what ran is over.
     pendant(ou, avecFin = true) {

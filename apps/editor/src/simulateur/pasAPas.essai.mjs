@@ -258,7 +258,7 @@ async function jusqua(b, ligne) {
 
 test('neither modules, functions nor classes, and no code runs to show a value', async () => {
   const b = banc();
-  b.lancer(`import time, asyncio
+  b.lancer(`import time, asyncio, sys
 from time import sleep
 class Robot:
     def __repr__(self):
@@ -291,8 +291,8 @@ test('thirty variables at most, in the order of the program, and how many there 
   await b.arret();
   b.simulateur.continuer();
   await b.fin();
-  b.lancer(`${noms.map((nom) => `${nom} = 0`).join('\n')}\npass\n`);
-  const pas = await jusqua(b, 41);
+  b.lancer(`${noms.map((nom) => `${nom} = 0`).join('\n')}\npass\npass\n`);
+  const pas = await jusqua(b, 42);
   assert.equal(pas.total, 40);
   assert.deepEqual(
     pas.variables.map((v) => v.nom),
@@ -595,4 +595,236 @@ pass
     b.simulateur.echanges.liste.map((e) => e.pendant?.ligne),
     [10, 11, 13, 15, 20, 21],
   );
+});
+
+const lignesDes = (pas) => pas.echanges.map((e) => e.pendant?.ligne);
+// Three exchanges, two of them in a function that line 6 calls.
+const APPEL = `from machine import I2C
+i2c = I2C(1)
+def lire():
+    i2c.writeto(0x76, b'\\xd0')
+    return i2c.readfrom(0x76, 1)[0]
+v = lire(); i2c.writeto(0x76, b'\\xd0')
+w = 1
+`;
+
+test('a step shows all the exchanges since the stop before, whichever line made them', async () => {
+  const b = banc();
+  b.lancer(APPEL);
+  await jusqua(b, 6);
+  assert.deepEqual(lignesDes(await b.etape()), []);
+  assert.deepEqual(lignesDes(await b.etape()), [4]);
+  const pas = await b.etape();
+  assert.equal(pas.ligne, 7);
+  assert.deepEqual(lignesDes(pas), [5, 6]);
+  assert.equal(pas.avant, 1);
+});
+
+test('after « continuer », only the last passage of the line that has just run', async () => {
+  const b = banc();
+  b.lancer(`from machine import I2C
+import time
+i2c = I2C(1)
+while True:
+    i2c.writeto(0x76, b'\\xd0'); time.sleep_ms(20)
+    time.sleep_ms(1)
+`);
+  await jusqua(b, 5);
+  b.simulateur.continuer();
+  await attendre(300);
+  b.simulateur.mettreEnPause();
+  let pas = await b.arret();
+  while (pas.precedente !== 5) {
+    b.simulateur.continuer();
+    await attendre(5);
+    b.simulateur.mettreEnPause();
+    pas = await b.arret();
+  }
+  assert.deepEqual(lignesDes(pas), [5]);
+});
+
+// After « continuer », to the end: the exchanges of the last passage of the last line.
+const REGISTRE = 'i2c.readfrom_mem(0x76, 0xD0, 1)[0]';
+for (const [quoi, programme, attendus] of [
+  ['that made none', `for n in range(5):\n    x = ${REGISTRE} if n == 1 else n\n`, []],
+  ['that made one', `for n in range(5):\n    x = ${REGISTRE} if n != 1 else n\n`, [4]],
+  ['that called a function', `def lire():\n    return ${REGISTRE}\nv = lire()\n`, [4]],
+  [
+    'that called a function twice, in a loop',
+    `def lire():\n    a = ${REGISTRE}\n    return a\nfor n in range(3):\n    v = lire() + ${REGISTRE} + lire()\n`,
+    [4, 7, 4],
+  ],
+  [
+    'that calls itself',
+    `def f(n):\n    x = ${REGISTRE} if n else f(n + 1)\n    return x\nv = f(0)\n`,
+    [4],
+  ],
+  [
+    'where a generator goes on',
+    `def g():\n    a = yield ${REGISTRE}; b = ${REGISTRE}\n    yield b\ns = g()\nu = next(s)\nv = next(s)\n`,
+    [8],
+  ],
+]) {
+  test(`the end after « continuer », last passage of a line ${quoi}`, async () => {
+    const b = banc();
+    b.lancer(`from machine import I2C\ni2c = I2C(1)\n${programme}`);
+    await b.arret();
+    b.simulateur.continuer();
+    await b.fin();
+    assert.deepEqual(lignesDes(b.simulateur.bilan), attendus);
+  });
+}
+
+test('« continuer » from a function: the whole passage of the line that called it', async () => {
+  const b = banc();
+  b.lancer(APPEL.replace('w = 1\n', ''));
+  await jusqua(b, 5);
+  b.simulateur.continuer();
+  await b.fin();
+  assert.deepEqual(lignesDes(b.simulateur.bilan), [4, 5, 6]);
+  assert.equal(b.simulateur.bilan.avant, 0);
+});
+
+test('a pause long after the last exchange of a line: that one is not shown', async () => {
+  const b = banc();
+  b.lancer(`from machine import I2C
+import time
+i2c = I2C(1)
+n = 0
+while True:
+    x = i2c.readfrom(0x76, 1) if n == 2 else time.sleep_ms(10); n += 1
+`);
+  await jusqua(b, 6);
+  b.simulateur.continuer();
+  await b.quand(() => b.simulateur.echanges.liste.length > 0);
+  await attendre(100);
+  b.simulateur.mettreEnPause();
+  // Before the line, its last passage is over; before the condition, it is too.
+  assert.deepEqual(lignesDes(await b.arret()), []);
+});
+
+test('the end of the program tells its last line: variables and exchanges', async () => {
+  const b = banc();
+  b.lancer(`${APPEL}x = i2c.readfrom(0x76, 1)[0] > 0\n`);
+  await jusqua(b, 8);
+  assert.equal(b.simulateur.bilan, null);
+  b.simulateur.etape();
+  await b.fin();
+  const { bilan } = b.simulateur;
+  assert.equal(b.simulateur.pas, null);
+  assert.deepEqual([bilan.erreur, bilan.precedente, lignesDes(bilan)], [false, 8, [8]]);
+  assert.equal(valeurs(bilan).x, 'True');
+  assert.deepEqual(
+    bilan.variables.filter((v) => v.change).map((v) => v.nom),
+    ['x'],
+  );
+});
+
+test('the end after « continuer »: the final variables', async () => {
+  const b = banc();
+  b.lancer('n = 0\nfor i in range(5):\n    n += i\nfini = n\n');
+  await b.arret();
+  b.simulateur.continuer();
+  await b.fin();
+  assert.deepEqual(valeurs(b.simulateur.bilan), { n: '10', i: '4', fini: '10' });
+  assert.equal(b.simulateur.bilan.precedente, 4);
+});
+
+test('the end tells the globals, not what a function that is over had set', async () => {
+  const b = banc();
+  b.lancer(`n = 0
+def g():
+    for i in range(3):
+        yield i
+        n = 100 + i
+for v in g():
+    print(v)
+`);
+  await b.arret();
+  b.simulateur.continuer();
+  await b.fin();
+  assert.deepEqual(valeurs(b.simulateur.bilan), { n: '0', v: '2' });
+});
+
+for (const [quoi, fin, erreur] of [
+  ['an error', '1 / 0', true],
+  ['sys.exit()', 'import sys; sys.exit()', false],
+]) {
+  test(`the end by ${quoi}, in a function: what was known then`, async () => {
+    const b = banc();
+    b.lancer(`from machine import I2C
+i2c = I2C(1)
+def f():
+    global a
+    a = 2
+    i2c.writeto(0x76, b'\\xd0'); ${fin}
+f()
+`);
+    await jusqua(b, 6);
+    b.simulateur.etape();
+    await b.quand(() => b.simulateur.fin !== null);
+    const { bilan } = b.simulateur;
+    assert.deepEqual([bilan.erreur, bilan.precedente, lignesDes(bilan)], [erreur, 6, [6]]);
+    assert.equal(valeurs(bilan).a, '2');
+  });
+}
+
+for (const [quoi, programme] of [
+  ['', BOUCLE],
+  [', by a program that cleans up', 'try:\n    while True:\n        pass\nfinally:\n    n = 1\n'],
+]) {
+  test(`« Arrêter » tells nothing of the end${quoi}`, async () => {
+    const b = banc();
+    b.lancer(programme);
+    await b.arret();
+    await b.etape();
+    b.simulateur.arreter();
+    await b.quand(() => b.simulateur.etat === 'pret');
+    assert.equal(b.simulateur.bilan, null);
+    assert.ok(!b.moteur.recus.some((m) => m.type === 'bilan'));
+  });
+}
+
+test('a variable that has just changed is among the thirty', async () => {
+  const b = banc();
+  const noms = Array.from({ length: 40 }, (_, i) => `v${i}`);
+  b.lancer(`${noms.join(' = ')} = 0
+v35 = 7
+pass
+`);
+  await b.arret();
+  await b.etape();
+  let pas = await b.etape();
+  assert.deepEqual(
+    pas.variables.map((v) => v.nom),
+    [...noms.slice(0, 29), 'v35'],
+  );
+  assert.equal(pas.variables.at(-1).change, true);
+  assert.equal(pas.total, 40);
+  b.simulateur.etape();
+  await b.fin();
+  // Back to the first thirty: v29 has not changed.
+  pas = b.simulateur.bilan;
+  assert.deepEqual(
+    pas.variables.map((v) => v.nom),
+    noms.slice(0, 30),
+  );
+  assert.ok(pas.variables.every((v) => !v.change));
+});
+
+test('hundreds of variables: a step stays short', async () => {
+  const b = banc();
+  b.lancer(`d = {'v%d' % i: [i] * 8 for i in range(600)}
+globals().update(d)
+${'x = 1\n'.repeat(12)}v599 = 0
+pass
+`);
+  await b.arret();
+  await b.etape();
+  await b.etape();
+  const debut = performance.now();
+  for (let i = 0; i < 11; i++) await b.etape();
+  const duree = (performance.now() - debut) / 11;
+  // About 30 on a laptop.
+  assert.ok(duree < 200, `${duree} ms`);
 });

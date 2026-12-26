@@ -2763,6 +2763,7 @@ h2.section-titre {
   margin-left: auto;
 }
 
+.echanges-source,
 .echanges-fois {
   color: var(--gris);
 }
@@ -3924,8 +3925,293 @@ h2.section-titre {
   color: var(--gris);
 }
 
-.observation-bouton {
+.observation-boutons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px 8px;
   margin-left: auto;
+}
+
+/* The step by step (analyseur/PasAPas.jsx). Its head is one line, and its orders are above all
+   that changes: they do not move under the pointer. */
+.pas {
+  container: pas / inline-size;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  font-size: 13px;
+}
+
+.pas > p,
+.pas > div > p,
+.pas-variables p,
+.pas-echanges-titre p,
+.pas-absent p {
+  margin: 0;
+}
+
+.pas-refuse {
+  flex: none;
+}
+
+.pas-refuse .pas-tete p {
+  white-space: normal;
+}
+
+.pas .pas-tete {
+  flex: none;
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  padding: 4px 12px 0;
+  /* With or without the code of the line. */
+  height: 24px;
+  line-height: 20px;
+  white-space: nowrap;
+}
+
+.pas-refuse .pas-tete {
+  height: auto;
+  padding-block: 4px;
+  color: var(--alerte-encre);
+}
+
+.pas .pas-tete p {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 600;
+}
+
+.pas .pas-tete code {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-family: var(--police-code);
+}
+
+.pas-commandes {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  padding: 4px 12px;
+  border-bottom: 1px solid var(--bordure);
+}
+
+.pas-commandes [aria-disabled='true'] {
+  opacity: 0.55;
+  cursor: default;
+}
+
+/* The width of the longer of its two names. */
+.pas-reprise {
+  min-width: 11em;
+  justify-content: center;
+}
+
+.pas-change:not(:empty) {
+  flex: none;
+  padding: 4px 12px;
+  border-bottom: 1px solid var(--bordure);
+  color: var(--alerte-encre);
+}
+
+.pas-corps {
+  flex: 1;
+  display: flex;
+  overflow: hidden auto;
+  /* On a panel that low, the view scrolls. */
+  min-height: 4.5rem;
+}
+
+.observation-vue:has(> .pas) {
+  overflow: hidden auto;
+}
+
+/* A narrow screen holds the two buttons on one row only without the text of the line, that
+   the first one names: the exchanges keep their room. It is still read out. */
+@media (max-width: 600px) {
+  .observation:has(.observation-boutons > :nth-child(2)) .observation-ligne {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  /* Why a line cannot be observed matters less than a step by step that runs. */
+  .observation:has(+ .pas) .observation-raison {
+    display: none;
+  }
+}
+
+/* Long values scroll in their box: they do not push the exchanges out. */
+.pas-variables {
+  container: pas-variables / inline-size;
+  flex: 1 1 13rem;
+  min-width: 0;
+  overflow-y: auto;
+  padding: 4px 12px;
+}
+
+.pas-variables table {
+  border-collapse: collapse;
+}
+
+.pas-variables caption,
+.pas-echanges-titre h3 {
+  margin: 0;
+  text-align: left;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.pas-variables th {
+  padding: 1px 12px 1px 0;
+  text-align: left;
+  vertical-align: top;
+  font-weight: 400;
+}
+
+/* A long name takes several lines, and leaves room to the values. */
+.pas-variables th code {
+  display: block;
+  width: max-content;
+  max-width: min(11rem, 50cqw);
+  overflow-wrap: anywhere;
+}
+
+.pas-variables td {
+  padding: 1px 0;
+  overflow-wrap: anywhere;
+}
+
+.pas-variables code {
+  font-family: var(--police-code);
+  white-space: pre-wrap;
+}
+
+.pas-variables [data-change] {
+  font-weight: 700;
+}
+
+.pas-variables p {
+  color: var(--gris);
+}
+
+.pas-echanges {
+  flex: 3 1 18rem;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  border-left: 1px solid var(--bordure);
+}
+
+/* One above the other: the exchanges keep their title and a line in view. */
+@container pas (max-width: 540px) {
+  .pas-corps {
+    flex-direction: column;
+  }
+
+  .pas-variables {
+    flex: 0 1 auto;
+    min-height: 2.6rem;
+  }
+
+  .pas-echanges {
+    flex: 1 0 calc(var(--rangee) + 2rem);
+    border-top: 1px solid var(--bordure);
+    border-left: 0;
+  }
+
+  /* Without any exchange, one line says it: the rest is for the variables. */
+  .pas-echanges:has(.echanges-vide) {
+    flex-basis: 3rem;
+  }
+
+  .pas-echanges .echanges-vide {
+    padding: 0 12px;
+    text-align: left;
+  }
+
+  /* What an exchange says needs the whole height: the variables are above, one scroll away. */
+  .pas-echanges:has([aria-selected='true']) {
+    flex-basis: max(100%, 11rem);
+  }
+}
+
+.pas-echanges-titre {
+  flex: none;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 4px 12px;
+}
+
+.pas-echanges-titre p {
+  color: var(--gris);
+}
+
+/* The list is short there: all its height, until an exchange is chosen. */
+.pas-echanges .echanges-detail:has(> .echanges-aide) {
+  display: none;
+}
+
+/* The panel is low: beside the list as soon as they both hold, and some lines stay in view. */
+@container echanges (min-width: 400px) {
+  .pas-echanges .echanges-corps {
+    flex-direction: row;
+  }
+
+  .pas-echanges .echanges-liste {
+    container: pas-liste / inline-size;
+    flex: 1 1 19rem;
+  }
+
+  .pas-echanges .echanges-detail {
+    flex: 1 1 16rem;
+    border-top: 0;
+    border-left: 1px solid var(--bordure);
+  }
+}
+
+/* Who talks to whom comes first: the detail says how many bytes. */
+@container pas-liste (max-width: 340px) {
+  .pas-echanges .echanges-ligne {
+    gap: 6px;
+    padding-inline: 8px;
+  }
+
+  .pas-echanges .echanges-numero {
+    min-width: 2ch;
+  }
+
+  .pas-echanges .echanges-ligne[data-etat='normal'] .echanges-resume {
+    display: none;
+  }
+}
+
+/* The mark of the next line of a step by step, in the code. */
+.cm-content .cm-line.cm-ligne-pas {
+  background: rgb(29 78 216 / 14%);
+  box-shadow: inset 3px 0 #1d4ed8;
+}
+
+.cm-ligne-pas-numero {
+  position: relative;
+}
+
+.cm-ligne-pas-numero::before {
+  content: '▶';
+  position: absolute;
+  left: 2px;
+  color: #1d4ed8;
+  font-size: 0.7em;
 }
 
 /* What the observed line put in its variables (analyseur/Valeurs.jsx). */

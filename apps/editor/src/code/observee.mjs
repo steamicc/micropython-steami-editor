@@ -1,5 +1,6 @@
-// The line of main.py that is observed (observation/): a mark in the margin, which stays with
-// its line while the program is changed, and goes away with it.
+// The lines of main.py that are shown. The observed one (observation/): a mark in the margin,
+// which stays with its line while the program is changed, and goes away with it. The next one
+// of a step by step: highlighted until the first change of the text.
 import { RangeSet, StateEffect, StateField } from '@codemirror/state';
 import { Decoration, EditorView, GutterMarker, gutterLineClass } from '@codemirror/view';
 import { FICHIER_PRINCIPAL } from '../projet/principal.mjs';
@@ -61,7 +62,41 @@ const champ = StateField.define({
   ],
 });
 
-export const extensionObservee = (nom) => (nom === FICHIER_PRINCIPAL ? champ : []);
+// The number of the next line of the step by step, or null.
+export const poserProchaine = StateEffect.define();
+
+const prochaineDansLaMarge = new (class extends GutterMarker {
+  elementClass = 'cm-ligne-pas-numero';
+})();
+const surLaProchaine = Decoration.line({ class: 'cm-ligne-pas' });
+
+// null, or the start of the next line.
+const prochaine = StateField.define({
+  create: () => null,
+  update(position, tr) {
+    // Not that of the program that runs any more.
+    let suivante = tr.docChanged ? null : position;
+    for (const e of tr.effects) {
+      if (!e.is(poserProchaine)) continue;
+      const n = e.value;
+      suivante = n && n <= tr.state.doc.lines ? tr.state.doc.line(n).from : null;
+    }
+    return suivante;
+  },
+  provide: (f) => [
+    EditorView.decorations.from(f, (position) =>
+      position === null ? Decoration.none : Decoration.set(surLaProchaine.range(position)),
+    ),
+    gutterLineClass.from(f, (position) =>
+      position === null ? RangeSet.empty : RangeSet.of(prochaineDansLaMarge.range(position)),
+    ),
+  ],
+});
+
+// Whether a next line is highlighted in this state.
+export const aProchaine = (etat) => (etat.field(prochaine, false) ?? null) !== null;
+
+export const extensionObservee = (nom) => (nom === FICHIER_PRINCIPAL ? [champ, prochaine] : []);
 
 // The number of the marked line of this state, or null.
 export function ligneMarquee(etat) {

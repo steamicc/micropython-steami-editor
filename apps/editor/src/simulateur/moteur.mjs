@@ -15,12 +15,16 @@ import { fermer, garderObjets } from './confinement.mjs';
 import { creerJournalI2c } from './journalI2c.mjs';
 import { LARGEUR, horlogeCommune } from './memoire.mjs';
 import { creerPaquets } from './paquets.mjs';
+import { creerChoix } from './variablesPas.mjs';
 
 const PROJET = '/projet';
 
 const TAS = 4 * 1024 * 1024; // bytes
 const PILE = 4096;
 const INTERRUPTION = -2; // of suivant(), for python/_carte.py
+
+// Those that a stop of the step by step shows.
+const VARIABLES_MAX = 30;
 
 const SAUT = 10; // the end of a line
 const MASQUE_TICKS = 0x3fffffff; // as on the board
@@ -122,14 +126,19 @@ export async function creerMoteur({ memoire, stockage, charger, courrier }) {
   let demarre = false; // the project is written, the board made
   let perdu = false; // the engine cannot run anything more
   let observee = null; // { ligne, sortie, lecture... } of the line of main.py that is marked
-  // Of the step by step: the lines that are entered and not left, { portee, ou: { ligne, passage } },
-  // one a function at most, the last one running; the function of each line (marquagePas()); the
-  // passages of the lines; and the variables of the stop that is being told, [[nom, texte]].
+  // Of the step by step: the lines that are entered and not left, { portee, ou: { ligne, passage },
+  // debut: how many exchanges had ended then }, one a function at most, the last one running; debut
+  // of the line of the last mark, and how many had ended at that mark; the function of each line
+  // (marquagePas()); the passages of the lines; and the variables of the stop that is being told, [[nom, texte]].
   let pile = [];
+  let debutDuDernier = 0;
+  let finisALaMarque = 0;
+  let debutDuPrecedent = 0; // of the mark before that one
   let portees = {};
   let enPas = false;
   const passages = new Map();
   let variables = [];
+  const choisirVariables = creerChoix(VARIABLES_MAX);
 
   // The memory of MicroPython, whose place changes when it grows.
   const octets = (adresse, n) => mp._module.HEAPU8.subarray(adresse, adresse + n);
@@ -232,7 +241,11 @@ export async function creerMoteur({ memoire, stockage, charger, courrier }) {
       if (memoire.interrompu()) return 2;
       // The line before is over.
       journal.sortir();
+      const avant = finisALaMarque;
+      finisALaMarque = journal.total();
       if (n < 0) {
+        // Not in pile: a generator that goes on, or a function that called itself.
+        debutDuDernier = pile.findLast((c) => c.ou.ligne === -n)?.debut ?? avant;
         if (pile.at(-1)?.ou.ligne === -n) quitter();
         return 0;
       }
@@ -242,7 +255,9 @@ export async function creerMoteur({ memoire, stockage, charger, courrier }) {
       // What was entered after the last line of this function is over: an error left it.
       const rang = pile.findIndex((c) => c.portee === portee);
       if (rang >= 0) pile.length = rang;
-      pile.push({ portee, ou: { ligne: n, passage } });
+      debutDuPrecedent = debutDuDernier;
+      debutDuDernier = finisALaMarque;
+      pile.push({ portee, ou: { ligne: n, passage }, debut: finisALaMarque });
       journal.pendant(pile.at(-1).ou);
       return memoire.pauseDemandee() ? 1 : 0;
     },
@@ -267,8 +282,8 @@ export async function creerMoteur({ memoire, stockage, charger, courrier }) {
       carte.figer();
       const courante = pile.at(-1).ou;
       courrier.pause({
-        ...{ ligne: courante.ligne, precedente: precedente || null },
-        ...{ variables, total },
+        ...{ ligne: courante.ligne, precedente: precedente || null, debut: debutDuPrecedent },
+        ...{ variables: choisirVariables(variables), total },
       });
       variables = [];
       const ordre = memoire.attendreOrdre();
@@ -276,6 +291,15 @@ export async function creerMoteur({ memoire, stockage, charger, courrier }) {
       // Again: the time of its exchanges counts from now.
       journal.pendant(courante);
       return ['continuer', 'etape', 'arret'].indexOf(ordre);
+    },
+    // The program is over after the line precedente: what it has done, then its variables.
+    pas_finir(precedente, total) {
+      journal.sortir();
+      journal.vider();
+      courrier.bilan({
+        ...{ precedente: precedente || null, debut: debutDuDernier },
+        ...{ variables: choisirVariables(variables), total },
+      });
     },
     i2c_ecrire(bus, adresse, ou, n, stop) {
       const ecrits = octets(ou, n).slice();

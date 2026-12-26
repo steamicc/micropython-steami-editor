@@ -16,9 +16,11 @@
 //   echanges { liste, oublies }  the I2C exchanges finished since the last one, the last of them,
 //                           and how many before those are lost; plages and sansFin: of the
 //                           observed line, and valeur, what it put in its variables (journalI2c.mjs)
-//   pause { ligne, precedente, variables, total }  the step by step is stopped before the line
-//                           ligne of main.py, after precedente (null at the first one); variables:
-//                           [[nom, texte]], the first ones of total
+//   pause { ligne, precedente, debut, variables, total }  the step by step is stopped before the
+//                           line ligne of main.py, after precedente (null at the first one); debut:
+//                           how many exchanges had ended when precedente was last entered;
+//                           variables: [[nom, texte, change]], some of total (variablesPas.mjs)
+//   bilan { precedente, debut, variables, total }  the same, once a step by step is over by itself
 //   son                     there are notes of the buzzer to read (lireNotes())
 //   clavier { attend }      the program looks at the keyboard; attend: it waits for a line
 //   fin { raison, perdu }   what ran is over, raison 'normale' or 'erreur'; perdu: the engine takes
@@ -39,7 +41,10 @@ const DONNEES = {
     ...(sansFin !== undefined && { sansFin }),
     ...(valeur && { valeur }),
   }),
-  pause: ({ ligne, precedente, variables, total }) => ({ ligne, precedente, variables, total }),
+  pause: ({ ligne, precedente, debut, variables, total }) => ({
+    ...{ ligne, precedente, debut, variables, total },
+  }),
+  bilan: ({ precedente, debut, variables, total }) => ({ precedente, debut, variables, total }),
   son: () => ({}),
   clavier: (attend) => ({ attend }),
   fin: ({ fin, perdu }) => ({ raison: fin, perdu }),

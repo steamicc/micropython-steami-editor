@@ -40,6 +40,7 @@ const SANS_ECHANGES = Object.freeze({ liste: AUCUN, oublies: 0, valeur: null });
 // Before the first stop of a step by step.
 const PAS_DE_DEPART = Object.freeze({
   ...{ arrete: false, ligne: null, precedente: null, variables: AUCUN, total: 0 },
+  ...{ echanges: AUCUN, avant: 0, tronques: false },
 });
 
 const ENTETE_TRACE = 'Traceback (most recent call last):';
@@ -146,6 +147,10 @@ export function creerSimulateur({
   let marquePas = null; // what marquagePas() gave of it, when they run step by step
   let pas = null; // the step by step that runs, or why it was refused; see the getter
   let gardes = AUCUN; // the buttons held by a click at a stop, until the next one; see the getter
+  let bilan = null; // how it ended; see the getter
+  let bilanRecu = null; // that of the program that is about to end
+  let vusAuPas = 0; // the exchanges there were at its last stop
+  let dernierOrdre = 'etape'; // how it left that stop
   // projet is to run once the engine is ready: { reponses, pret: its Jacdac modules are there, or not
   // awaited any more, null as long as they were not asked for, renoncer(): they are not awaited any
   // more }.
@@ -515,6 +520,9 @@ export function creerSimulateur({
           publier();
         }
         break;
+      case 'bilan':
+        if (pas && !pas.refus) bilanRecu = depuisLArret(message);
+        break;
       case 'son':
         son.jouer(memoire.lireNotes());
         break;
@@ -529,22 +537,40 @@ export function creerSimulateur({
           journal.retirerFin(traceback);
           courbes.retirerFin(traceback);
         }
+        if (bilanRecu) {
+          bilan = Object.freeze({ ...bilanRecu, erreur: message.raison === 'erreur' });
+          bilanRecu = null;
+        }
         terminer(message.raison, message);
         break;
     }
   }
 
-  // The engine is stopped before a line.
-  function arreterSur({ ligne, precedente, variables, total }) {
-    const avant = new Map(pas.variables.map(({ nom, texte }) => [nom, texte]));
-    pas = Object.freeze({
-      ...{ arrete: true, ligne, precedente, total },
+  // What the page shows of a step by step at a stop, or at its end: what the engine says, with the
+  // exchanges since the stop before. After a step, all of them, whichever line made them; after
+  // « continuer », those of the last passage of the line that has just run (debut: how many there
+  // were before it), with those of the functions that it called.
+  function depuisLArret({ precedente, debut, variables, total }) {
+    const { liste, oublies } = echanges;
+    const apresContinuer = dernierOrdre === 'continuer';
+    const depuis = apresContinuer ? debut : vusAuPas;
+    let montres = liste.slice(Math.max(0, depuis - oublies));
+    // After the end of that line, others may come that no line made.
+    if (apresContinuer) montres = montres.filter((e) => e.pendant);
+    const avant = montres.length ? oublies + liste.indexOf(montres[0]) : 0;
+    const tronques = montres.length > 0 && oublies > depuis && avant === oublies;
+    vusAuPas = oublies + liste.length;
+    return {
+      ...{ precedente, total, avant, tronques, echanges: Object.freeze(montres) },
       variables: Object.freeze(
-        variables.map(([nom, texte]) =>
-          Object.freeze({ nom, texte, change: avant.get(nom) !== texte }),
-        ),
+        variables.map(([nom, texte, change]) => Object.freeze({ nom, texte, change })),
       ),
-    });
+    };
+  }
+
+  // The engine is stopped before a line.
+  function arreterSur(message) {
+    pas = Object.freeze({ arrete: true, ligne: message.ligne, ...depuisLArret(message) });
   }
 
   // Leaves the step by step for suite, with the buttons that it held released.
@@ -575,6 +601,7 @@ export function creerSimulateur({
   function repartir(ordre) {
     if (!pas?.arrete) return;
     memoire.ordonner(ordre);
+    dernierOrdre = ordre;
     pas = Object.freeze({ ...pas, arrete: false });
     publier();
   }
@@ -612,6 +639,7 @@ export function creerSimulateur({
   function arreterProgramme() {
     const enPas = pas !== null;
     quitterPas();
+    bilanRecu = null;
     if (etat === 'execution') {
       son.arreter();
       air?.arreter();
@@ -642,6 +670,9 @@ export function creerSimulateur({
     ligneObservee = observer;
     marquePas = marque;
     quitterPas(marque ? PAS_DE_DEPART : null);
+    bilan = null;
+    vusAuPas = 0;
+    dernierOrdre = 'etape';
     analyseur.annuler();
     son.arreter();
     projet = fichiers.map(({ nom, contenu }) => ({ nom, contenu }));
@@ -697,6 +728,7 @@ export function creerSimulateur({
     analyseur.annuler();
     arreterProgramme();
     quitterPas(Object.freeze({ refus: pris ? 'nom' : 'marques' }));
+    bilan = null;
     publier();
   }
 
@@ -950,10 +982,18 @@ export function creerSimulateur({
     // 'nom' (the project uses the name of the mark) } when it was refused. Else { arrete (a stop
     // waits for an order), ligne (before which it stops, or stopped last; null before the first
     // one), precedente (the line that ran, or null), variables: [{ nom, texte, change (since the
-    // stop before) }], total (more than those of variables when they are too many) }.
+    // stop before) }], total (more than those of variables when they are too many), echanges
+    // (those since the stop before, each with the line that made it; after continuer(), those of
+    // the last passage of precedente), avant (how many exchanges came before the first of them),
+    // tronques (some before that one are lost) }.
     // Another object at each change.
     get pas() {
       return pas;
+    },
+    // How the last step by step ended, by itself and not by a stop: { erreur, precedente,
+    // variables, total, echanges, avant, tronques } as those of pas. Until the next run.
+    get bilan() {
+      return bilan;
     },
     // Stops what runs: a program, or a capture.
     arreter() {

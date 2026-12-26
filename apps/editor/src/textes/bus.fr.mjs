@@ -116,6 +116,40 @@ export const TEXTES_BUS = {
   // sansFin: the end of the line was not seen.
   mesure: (ligne, passage, n, sansFin) =>
     `Mesuré sur la carte · ${sansFin ? 'à partir de' : 'pendant'} la ligne ${ligne}, ${rang(passage)} passage · ${n} échange${n > 1 ? 's' : ''}`,
+  // The step by step in the simulator (analyseur/PasAPas.jsx).
+  pasAPas: 'Pas à pas',
+  etapeSuivante: 'Étape suivante',
+  continuer: 'Continuer',
+  mettreEnPause: 'Mettre en pause',
+  prochaineLigne: (ligne) => `Prochaine ligne : ${ligne}`,
+  programmeAvance: 'Le programme avance jusqu’à la prochaine ligne…',
+  pauseDemandee: 'Pause à la fin de la ligne en cours…',
+  programmeChange: 'Le programme a changé : l’affichage suit la version lancée.',
+  pasRefus: {
+    marques:
+      'Le pas à pas n’a pas pu lire ce programme. L’essayer pour voir s’il contient une erreur.',
+    nom: () => TEXTES_BUS.problemes.nom(),
+  },
+  variables: 'Variables',
+  aucuneVariable: 'Aucune variable pour l’instant.',
+  dansFonction:
+    'Dans la fonction : seulement les variables qu’un «\u00a0=\u00a0» vient de changer.',
+  changee: 'changée',
+  autresVariables: (n) => `… et ${n} autre${n > 1 ? 's' : ''}.`,
+  // The end of a step by step.
+  finProgramme: 'Fin du programme',
+  finErreur: 'Programme arrêté par une erreur',
+  echangesLignes: (lignes) =>
+    lignes.length === 1
+      ? `Échanges de la ligne ${lignes[0]}`
+      : `Échanges des lignes ${lignes.slice(0, -1).join(', ')} et ${lignes.at(-1)}`,
+  echangesDepuis: 'Échanges depuis l’arrêt précédent',
+  ligneEchange: (ligne) => `ligne ${ligne}`,
+  aucunEchangeEtape: 'Aucun échange I²C à cette étape.',
+  // tronques: some before them are not kept.
+  nombreEchanges: (n, tronques) =>
+    tronques ? `les ${n} derniers échanges` : `${n} échange${n > 1 ? 's' : ''}`,
+
   // What the observed line put in its variables (analyseur/Valeurs.jsx).
   valeurApres: (ligne, passage) => `Après la ligne ${ligne} (${rang(passage)} passage) :`,
   derniereValeur: (passage) => `Dernière valeur (${rang(passage)} passage) :`,
