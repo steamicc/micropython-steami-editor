@@ -1,6 +1,5 @@
 // Tests du service worker qui isole les pages (isolation.js) et de ses deux versions de
 // retrait, lancés hors d'un navigateur. Le jour d'un retrait, voir le README.
-// Lancer : npm test
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';

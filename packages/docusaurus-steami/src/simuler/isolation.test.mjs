@@ -1,5 +1,4 @@
 // Tests de l'isolation d'une page du site, avec de fausses fenêtres.
-// Lancer : node --test src/components/Simuler/isolation.test.mjs
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
