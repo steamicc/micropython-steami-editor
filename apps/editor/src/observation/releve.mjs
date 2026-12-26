@@ -1,6 +1,9 @@
 // Turns the messages of the observer of the board (carte.mjs) back into captures, for
-// controler() and the decoder of the observed bus, and into values. A capture that is not whole is never taken
-// for a good one.
+// controler() and the decoder of the observed bus, and into values. A capture that is not whole is
+// never taken for a good one.
+
+// The longest run the board writes in one piece: 14 bits.
+const DUREE_MAX = 0x3fff;
 
 // The defects the board tells by number.
 const DEFAUTS = [null, 'dma', 'reglage'];
@@ -19,14 +22,17 @@ function ajouterMorceau(capture, d) {
   for (let i = 0; i < octets.length; i += 2) {
     const mot = octets.charCodeAt(i) | (octets.charCodeAt(i + 1) << 8);
     const niveau = mot >> 14;
-    const duree = mot & 0x3fff;
+    const duree = mot & DUREE_MAX;
     if (!duree) return false;
     capture.points += duree;
     capture.recues += 1;
-    // The board cuts a long run in several.
     const derniere = capture.suites.at(-1);
-    if (derniere?.[0] === niveau) derniere[1] += duree;
-    else capture.suites.push([niveau, duree]);
+    if (derniere?.[0] === niveau) {
+      // The board cuts a run only at the longest duration: else a level was altered on the way.
+      if (capture.precedente !== DUREE_MAX) return false;
+      derniere[1] += duree;
+    } else capture.suites.push([niveau, duree]);
+    capture.precedente = duree;
   }
   return true;
 }

@@ -166,3 +166,28 @@ test('a value: its line, its passage and its texts, even between two chunks', ()
   }
   assert.equal(valeurs.length, 1);
 });
+
+// The board cuts a run only at the longest duration: else a level was altered on the way.
+test('two runs of the same level in a row give no capture, unless the first is the longest', () => {
+  const defauts = (suites) => uneSeule(messages(suites)).capture.defaut;
+  const mot = (niveau, duree) => {
+    const m = (niveau << 14) | duree;
+    return [m & 255, m >> 8];
+  };
+  const brut = (...mots) => {
+    const d = Buffer.from(mots.flat()).toString('base64');
+    const n = mots.reduce((somme, [a, b]) => somme + ((a | (b << 8)) & 0x3fff), 0);
+    const [entete] = messages([], { n });
+    return [entete, { type: 'suites', d }, { type: 'capture_fin', k: mots.length }];
+  };
+  // 40000 points: cut in three, at the longest duration.
+  assert.equal(defauts([[3, 40000]]), null);
+  assert.equal(uneSeule(brut(mot(3, 100), mot(3, 50))).capture.defaut, 'reglage');
+  assert.equal(uneSeule(brut(mot(3, 16383), mot(3, 50))).capture.defaut, null);
+  assert.equal(uneSeule(brut(mot(3, 16383), mot(3, 50), mot(3, 5))).capture.defaut, 'reglage');
+  // Over two messages.
+  const [entete, premier] = brut(mot(1, 100));
+  const suite = brut(mot(1, 50))[1];
+  const deux = [{ ...entete, n: 150 }, premier, suite, { type: 'capture_fin', k: 2 }];
+  assert.equal(uneSeule(deux).capture.defaut, 'reglage');
+});

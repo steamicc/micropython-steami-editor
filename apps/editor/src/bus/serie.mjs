@@ -20,11 +20,12 @@ function niveauxDeTx({ suites }) {
 // 8N1: a start bit at 0, eight bits from the lightest one, a stop bit at 1. Each bit is read in
 // its middle, counted from the falling edge of the start. A doubt ends the decoding: nothing
 // tells where the next byte starts, nor what a byte read further on would be.
-export function decoderSerie(capture, { debit = 115200 } = {}) {
+function lire(capture, debit) {
   const tx = niveauxDeTx(capture);
   const bit = capture.frequence / debit;
   const us = (point) => (point * 1e6) / capture.frequence;
   const messages = [];
+  let finVue = false;
   // The message whose end of line has not come.
   let message = null;
 
@@ -92,6 +93,7 @@ export function decoderSerie(capture, { debit = 115200 } = {}) {
       for (let k = 0; k < 8; k++) octet |= tx[milieu(k + 1)] << k;
       if (octet === FIN_DU_PROGRAMME) {
         message = null;
+        finVue = true;
         break;
       }
       // The stop bit ends where the next start falls, when the clock of the sender is a bit fast.
@@ -108,8 +110,14 @@ export function decoderSerie(capture, { debit = 115200 } = {}) {
   }
   // A full memory stopped the capture: the rest of the line may be missing.
   if (capture.pleine && message) marquer('coupe');
-  return messages;
+  return { messages, finVue };
 }
+
+export const decoderSerie = (capture, { debit = 115200 } = {}) => lire(capture, debit).messages;
+
+// Whether the capture holds the 0x04 that the raw REPL writes as soon as the program ends. After a
+// doubt it is not looked for.
+export const finDuProgrammeVue = (capture, { debit = 115200 } = {}) => lire(capture, debit).finVue;
 
 // The bytes cut after each end of line.
 export function enMessages(octets) {
@@ -136,7 +144,7 @@ function largeur(octet) {
 }
 
 // The character that these bytes are, or null.
-function lire(octets) {
+function caractere(octets) {
   let texte;
   try {
     texte = UTF8.decode(Uint8Array.from(octets));
@@ -164,7 +172,7 @@ export function caracteres(octets) {
   for (let i = 0; i < octets.length;) {
     const n = largeur(octets[i]);
     const siens = octets.slice(i, i + n);
-    const texte = n && siens.length === n ? lire(siens) : null;
+    const texte = n && siens.length === n ? caractere(siens) : null;
     liste.push({ texte, octets: texte === null ? [octets[i]] : siens });
     i += texte === null ? 1 : n;
   }

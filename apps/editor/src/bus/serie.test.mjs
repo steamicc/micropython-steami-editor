@@ -1,7 +1,7 @@
 // serie-bonjour-v1c.json was taken on a real V1c: print("Bonjour"), with PB10 and PB11 only.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { caracteres, decoderSerie, enMessages } from './serie.mjs';
+import { caracteres, decoderSerie, enMessages, finDuProgrammeVue } from './serie.mjs';
 import bonjour from './captures/serie-bonjour-v1c.json' with { type: 'json' };
 
 const RX = 1;
@@ -312,4 +312,15 @@ test('what is not a character is given byte by byte', () => {
     caracteres([0xc3, 0x41]).map((c) => c.texte),
     [null, 'A'],
   );
+});
+
+test('the end of the program is seen at its 0x04, unless a doubt came before', () => {
+  assert.equal(finDuProgrammeVue(signal('ok\r\n\x04Traceback')), true);
+  assert.equal(finDuProgrammeVue(signal('\x04')), true);
+  assert.equal(finDuProgrammeVue(signal('ok\r\n')), false);
+  assert.equal(finDuProgrammeVue(bonjour), false);
+  assert.equal(finDuProgrammeVue(signal('a\x04', { sansArret: [0] })), false);
+  // Cut in the middle of the 0x04.
+  const entier = points('\x04');
+  assert.equal(finDuProgrammeVue(capture(entier.slice(0, 140), { pleine: true })), false);
 });
