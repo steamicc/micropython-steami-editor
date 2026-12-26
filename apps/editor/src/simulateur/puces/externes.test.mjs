@@ -106,6 +106,17 @@ test('a register that the program writes is told once each 16 ms, with its last 
   assert.deepEqual(b.dits(), []);
 });
 
+test('a write to a module of kit A is told at once: the program may never wait again', () => {
+  const b = banc([module({ cle: 'RgbRing1' })]);
+  for (const n of [1, 2, 3]) b.envoyer(SET | 2, [n]);
+  assert.deepEqual(b.dits(), [
+    ['registre', 2, [1], true],
+    ['registre', 2, [2], true],
+    ['registre', 2, [3], true],
+  ]);
+  assert.equal(b.externes.echeance(), Infinity);
+});
+
 test('all that remains is told before the end', () => {
   const b = banc();
   b.envoyer(SET | 2, [1]);

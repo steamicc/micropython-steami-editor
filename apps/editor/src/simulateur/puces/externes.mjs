@@ -4,10 +4,14 @@
 //
 // ligne: that of creerLigneJacdac(). memoire: the side of the engine. courrier: the messages to
 // the page. maintenant(): ms. Without a module nor a batch, nothing is made nor sent.
+import { EMPLACEMENTS } from './jacdac.mjs';
 
 // The registers of a module are told to the page once an image at most, all those that changed at
 // once, but before a command and at the end.
 const PERIODE_MS = 16;
+// What the program writes to a module of kit A is told at once: it may never wait again
+// (while True: pass), and what waits would never leave.
+const sansAttendre = (cle) => EMPLACEMENTS.some((e) => e.cle === cle);
 
 export function creerExternes({ ligne, memoire, courrier, maintenant }) {
   const modules = new Map(); // cle -> as etat() of the page gives it
@@ -135,7 +139,7 @@ export function creerExternes({ ligne, memoire, courrier, maintenant }) {
     surEcriture(cleLigne, service, code, octets) {
       const cle = surLaLigne.get(cleLigne);
       changer(cle, service, code, octets, { duProgramme: true, sauf: cleLigne });
-      dire(attentes.get(cle), false);
+      dire(attentes.get(cle), sansAttendre(cle));
     },
     surCommande(cleLigne, service, code, octets) {
       const cle = surLaLigne.get(cleLigne);
