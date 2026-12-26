@@ -2,14 +2,43 @@
 // controler() and the decoder of the observed bus, and into values. A capture that is not whole is
 // never taken for a good one.
 
-// The longest run the board writes in one piece: 14 bits.
-const DUREE_MAX = 0x3fff;
+// The bits of the duration in the word of a run, after those of its level. The SPI bus has four
+// lines: 12 bits of duration, else 14.
+const BITS_DUREE = 14;
+const BITS_DUREE_SPI = 12;
 
 // The defects the board tells by number.
 const DEFAUTS = [null, 'dma', 'reglage'];
 
-// The runs of a chunk: 2 bytes each, little endian, the level of the two lines (SDA, SCL, or
-// TX, RX, or that of the Jacdac line alone), then 14 bits of duration.
+// The setting of the SPI, from its register CR1 (the clock of its bus is 64 MHz), or null when
+// it is not enabled: closed by the program (CR1 is then 0), or SoftSPI. ouvert: an SPI that is
+// set and not enabled yet counts too, the first transfer enables it.
+function lireReglage(cr1, ouvert = false) {
+  if (!Number.isInteger(cr1) || !(ouvert ? cr1 : cr1 & 0x40)) return null;
+  return {
+    polarite: (cr1 >> 1) & 1,
+    phase: cr1 & 1,
+    msb: !(cr1 & 0x80),
+    horloge: 32e6 >> ((cr1 >> 3) & 7),
+  };
+}
+
+// The setting of the bytes of a capture. It is read in CR1 as the capture starts and as it stops.
+// The end of the line not seen, the second reading may be long after it: the SPI closed (or
+// opened by the line) leaves one reading to trust, two different settings leave none. The first
+// reading may be before any transfer of the program; the second one, which follows the line,
+// counts only for an SPI that is enabled.
+function reglageDe({ s, cr1, cr1_debut }) {
+  const fin = lireReglage(cr1);
+  if (!s) return fin;
+  const debut = lireReglage(cr1_debut, true);
+  if (!debut || !fin) return fin ?? debut;
+  return Object.keys(fin).every((cle) => fin[cle] === debut[cle]) ? fin : null;
+}
+
+// The runs of a chunk: 2 bytes each, little endian, the level of the lines (SDA, SCL, or
+// TX, RX, or that of the Jacdac line alone, or SCK, MISO, MOSI and the selection), then the
+// duration.
 // false when the chunk cannot be one.
 function ajouterMorceau(capture, d) {
   let octets;
@@ -19,17 +48,19 @@ function ajouterMorceau(capture, d) {
     return false;
   }
   if (octets.length % 2) return false;
+  const { bits } = capture;
+  const dureeMax = (1 << bits) - 1;
   for (let i = 0; i < octets.length; i += 2) {
     const mot = octets.charCodeAt(i) | (octets.charCodeAt(i + 1) << 8);
-    const niveau = mot >> 14;
-    const duree = mot & DUREE_MAX;
+    const niveau = mot >> bits;
+    const duree = mot & dureeMax;
     if (!duree) return false;
     capture.points += duree;
     capture.recues += 1;
     const derniere = capture.suites.at(-1);
     if (derniere?.[0] === niveau) {
       // The board cuts a run only at the longest duration: else a level was altered on the way.
-      if (capture.precedente !== DUREE_MAX) return false;
+      if (capture.precedente !== dureeMax) return false;
       derniere[1] += duree;
     } else capture.suites.push([niveau, duree]);
     capture.precedente = duree;
@@ -71,8 +102,10 @@ export function creerReleve({
     else if (type === 'capture') {
       const { ligne, passage, f, n, us } = message;
       const lisible = [ligne, passage, f, n, us].every(Number.isInteger) && f > 0;
+      // Only the header of the SPI bus holds CR1.
+      const bits = 'cr1' in message ? BITS_DUREE_SPI : BITS_DUREE;
       courante = lisible
-        ? { entete: message, suites: [], points: 0, recues: 0, fausse: false }
+        ? { entete: message, bits, suites: [], points: 0, recues: 0, fausse: false }
         : null;
     } else if (type === 'suites' && courante) {
       if (!ajouterMorceau(courante, message.d)) courante.fausse = true;
@@ -92,6 +125,7 @@ export function creerReleve({
           suites,
           // The end of the line was not seen.
           ...(entete.s && { sansFin: true }),
+          ...('cr1' in entete && { reglage: reglageDe(entete) }),
           defaut: entiere && connu ? DEFAUTS[entete.defaut] : 'reglage',
         },
       });

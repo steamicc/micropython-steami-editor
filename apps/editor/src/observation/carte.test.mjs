@@ -6,6 +6,10 @@ import { createHash } from 'node:crypto';
 import { decoderI2c } from '../bus/i2c.mjs';
 import { decoderJacdac } from '../bus/jacdac.mjs';
 import { decoderSerie } from '../bus/serie.mjs';
+import { decoderSpi } from '../bus/spi.mjs';
+import spiDeux from '../bus/captures/spi-deux-v1c.json' with { type: 'json' };
+import spiMode0 from '../bus/captures/spi-mode0-v1c.json' with { type: 'json' };
+import spiMode3 from '../bus/captures/spi-mode3-v1c.json' with { type: 'json' };
 import lumiere from '../bus/captures/jacdac-lecture-v1c.json' with { type: 'json' };
 import bonjour from '../bus/captures/serie-bonjour-v1c.json' with { type: 'json' };
 import { ouvrirCarteReelle } from '../carte/replReel.mjs';
@@ -19,14 +23,25 @@ import { creerReleve } from './releve.mjs';
 const TIM = 0x40014800;
 const CCR = 0x40020480;
 const ISR = 0x40020400;
+// What the SPI bus adds: the second DMA channel and its request, CR1 of SPI2, the clock of
+// port E and the modes of its pins.
+const CS_CANAL = 0x4002046c;
+const CS_MUX = 0x40020830;
+const CR1 = 0x40003800;
+const HORLOGES = 0x5800004c;
+const MODES_E = 0x48001000;
 
 // In the builtins: regs, the registers by base address (ptr32 gives the list);
 // essai, what the test chooses; capter(), a line that reads the bus: it fills the
 // buffer as the DMA would, with noise on the other pins of the port.
 const FAUX = `def _faux():
     import binascii, builtins, json, sys, time
-    bases = (0x58000048, 0x58000060, ${TIM}, ${CCR}, ${ISR}, 0x40020404, 0x40020834)
+    bases = (0x58000048, 0x58000060, ${TIM}, ${CCR}, ${ISR}, 0x40020404, 0x40020834,
+             ${CS_CANAL}, ${CS_MUX}, ${CR1}, ${HORLOGES}, ${MODES_E})
     regs = builtins.regs = {a: [0] * 16 for a in bases}
+    # P16 is an output, as after Pin('P16', Pin.OUT).
+    regs[${HORLOGES}][0] = 0x10
+    regs[${MODES_E}][0] = 0x100
     builtins.ptr32 = regs.__getitem__
     class essai:
         libre = 200000
@@ -49,6 +64,18 @@ const FAUX = `def _faux():
             i += n
         regs[${CCR}][1] -= i
     builtins.capter = capter
+    # A line that uses the SPI bus: a level is SCK, MISO, MOSI and P16, from bit 0. The two
+    # channels fill their buffers, with noise on the other pins of each port.
+    def capterSpi(suites=(), cs=None):
+        a, b = essai.ns['BUF'], essai.ns['BUF2']
+        i = 0
+        for v, n in suites:
+            a[i:i + n] = bytes([(v & 7) << 5 | 0x1f]) * n
+            b[i:i + n] = bytes([(v >> 3) << 4 | 0xef]) * n
+            i += n
+        regs[${CCR}][1] -= i
+        regs[${CS_CANAL}][1] -= i if cs is None else cs
+    builtins.capterSpi = capterSpi
     class machine:
         def freq():
             return (64000000,) * 4
@@ -1200,4 +1227,350 @@ test('a message of the modules that the DAPLink cuts shows no piece of it', asyn
       assert.equal(montre, 'vu\r\n', `${a} to ${c}`);
     }
   }
+});
+
+// Without and with the start of the Jacdac bus, for each count of variables.
+const EMPREINTES_JACDAC = {
+  true: [
+    [
+      '08514d22949e03c9b3f712cc6188d4891b20f849daed49ac2f1012df3f00f4aa',
+      'b5836533be0c09696410af3e40e45404227ddb7158d430b647baa5cba43c3214',
+    ],
+    [
+      'b77bfdf7c661512852ca82a66ac38e5f54541c5ce63a9fc285749c940357f71e',
+      '67f4e0ab2e43dc96de4ed9d4478e377d125b97b41cb2771074abb2c474217817',
+    ],
+    [
+      '95021be9210fbd715440ef2e48ead7f9108b7ce725151eb46e640383cebae352',
+      '3748438e2d29482072f1d6dcce44b8949398fe8a4958189fb7f40b26065e9458',
+    ],
+    [
+      'ff087d8dac6f81a728f18e141f466eeac44cdcba280beb934cb1c21e830cc24d',
+      '191aa09352fc3eeff6002cd33fca8818ef990b952badeee7a9ced9ea519f4584',
+    ],
+    [
+      '41e1e9d2ca01acada9efc86e8b3b60d8704a3db0a6259de30124900370c08c72',
+      '20e579238ff3acb7a81a4dac1c6c232363412f6c84537d87dce23d434d928a9c',
+    ],
+  ],
+  false: [
+    [
+      '4da93926f936214657ac40b8b12955974e73e5ea9c94d98529e15fd259497e1d',
+      'cf60e8e332dd401f31033c1e3d05f271c548c0cd3d2eaab06bf37f86a24fa0bf',
+    ],
+    [
+      '74b1aab54b82d08b24f210a0f7faaca027ce0adda924121a0a228bb5bd6a236d',
+      '8d76754b9ea2e5b1b3dfef918adfcd5e7cfa4c9d672b267e52cef505dea3c7d0',
+    ],
+    [
+      'dfe5bf0d8c59bf2a031bf891032a9f8478d9706c9917efcba3eec84bccc4f621',
+      '1b9d0480b33d3bda118e87853fcfdba22aa85512594e05b05871bfa175602af1',
+    ],
+    [
+      '14ddc42ef2641d191db02baa8bda7bb668aef1a1a0f9a4aa06b6925a08f6fe05',
+      '3b85f342c32dc8ba5eb57286ec2778902eba11a80cb2483f60f7466b20fe61d3',
+    ],
+    [
+      'b30e01757d2b20960bcc733e40fa8e15d69fd5e789934183dc127ea934610188',
+      '511f55115ff09d079672c343da798904a14479c478a8b81d1dc2243ada5a1251',
+    ],
+  ],
+};
+
+test('the script of the Jacdac line has not changed', () => {
+  for (const steami of [true, false]) {
+    for (const [noms, paire] of EMPREINTES_JACDAC[steami].entries()) {
+      for (const [i, jacdac] of [false, true].entries()) {
+        const script = scriptInstallation({ steami, noms, bus: 'jacdac', jacdac });
+        assert.equal(createHash('sha256').update(script).digest('hex'), paire[i]);
+      }
+    }
+  }
+});
+
+// The SPI bus of the connector: two ports, two channels.
+const SPI = { bus: 'spi' };
+const ouvrirSpi = async () => {
+  const b = await ouvrir();
+  await b.installer(SPI);
+  return b;
+};
+// The level of an idle bus in mode 0: the selection high, the rest low.
+const REPOS = 8;
+const posee = (cr1) => `regs[${CR1}][0] = ${cr1}\n`;
+const ligne = (suites, cr1 = 0x36c) =>
+  marquer(`${posee(cr1)}capterSpi(${JSON.stringify(suites)})\n`, [2]);
+const quiets = `print(regs[${TIM}][0], regs[${TIM}][3], regs[${CCR}][0], regs[${CS_CANAL}][0])`;
+const tailles = "print(len(essai.ns['BUF']), len(essai.ns['BUF2']))";
+
+test('the SPI script reads SCK, MISO and MOSI on port B and P16 on port E, at 4 MHz', () => {
+  const script = scriptInstallation({ steami: true, ...SPI });
+  const fois = (texte) => script.split(texte).length - 1;
+  assert.equal(fois('int(0x48000411)'), 2);
+  assert.equal(fois('int(0x48001010)'), 2);
+  assert.equal(fois('ARR = F // 4000000 - 1'), 1);
+  assert.equal(fois('t[3] = 0x300\n'), 1);
+  for (const bus of ['i2c', 'serie', 'jacdac']) {
+    assert.doesNotMatch(scriptInstallation({ steami: true, bus }), /4002046C|48001010|BUF2/, bus);
+  }
+});
+
+test('SPI: two buffers of 20 000 points, less or none when memory is short', async () => {
+  const b = await ouvrir();
+  assert.deepEqual((await b.installer(SPI)).messages, [{ type: 'pret', n: 20000 }]);
+  assert.equal((await b.executer(tailles)).console, '20000 20000\n');
+  // Half of the free memory at most, for the two of them.
+  await b.executer('essai.libre = 60000');
+  assert.deepEqual((await b.installer(SPI)).messages, [{ type: 'pret', n: 15000 }]);
+  await b.executer('essai.libre = 15000');
+  assert.deepEqual((await b.installer(SPI)).messages, [{ type: 'memoire' }]);
+  const r = await b.executer(marquer('print("ok")\n', [1]));
+  assert.deepEqual([r.console, r.erreur, r.messages], ['ok\n', null, []]);
+});
+
+test('SPI: the two buffers are halved when the second one cannot be made', async () => {
+  const b = await ouvrir();
+  await b.executer(`def _petit():
+    import builtins
+    vrai = bytearray
+    essai.faits = 0
+    def bytearray_(n):
+        if n >= 10000:
+            essai.faits += 1
+            if essai.faits == 2:
+                raise MemoryError
+        return vrai(n)
+    builtins.bytearray = bytearray_
+_petit()
+del _petit`);
+  assert.deepEqual((await b.installer(SPI)).messages, [{ type: 'pret', n: 10000 }]);
+  assert.equal((await b.executer(tailles)).console, '10000 10000\n');
+});
+
+test('SPI: both channels run during the line, and all of it is stopped after', async () => {
+  const b = await ouvrirSpi();
+  const source = `def voir():
+    t, d, e = regs[${TIM}], regs[${CCR}], regs[${CS_CANAL}]
+    print(t[11], t[13], t[3], d[0], e[0], e[1], regs[${CS_MUX}][0], regs[0x40020404][0])
+for i in range(3):
+    voir()
+print(regs[${TIM}][0], regs[${TIM}][3], regs[${CCR}][0], regs[${CS_CANAL}][0])
+`;
+  const r = await b.executer(marquer(source, [5]));
+  assert.equal(r.erreur, null);
+  const enCours = `15 0 768 12417 12417 20000 35 ${0x0ff00000}\n`;
+  const [premier, second, , apres] = r.console.split('\n');
+  assert.equal(`${premier}\n`, enCours);
+  assert.equal(`${second}\n`, enCours);
+  assert.equal(apres, '0 0 0 0');
+  assert.deepEqual(
+    entetes(r.messages).map((m) => [m.passage, m.f, m.defaut]),
+    [
+      [1, 4000000, 0],
+      [2, 4000000, 0],
+    ],
+  );
+});
+
+test('SPI: the two ports are joined in one level of four lines, with the setting', async () => {
+  const b = await ouvrirSpi();
+  const suites = Array.from({ length: 300 }, (_, i) => [(i * 7) % 16, 1 + (i % 5)]);
+  const r = await b.executer(ligne(suites));
+  assert.equal(r.erreur, null);
+  assert.ok(types(r.messages).filter((t) => t === 'suites').length > 1, 'several chunks');
+  const [{ capture }] = b.captures;
+  assert.equal(capture.defaut, null);
+  assert.deepEqual(capture.suites, suites);
+  assert.deepEqual(capture.reglage, { polarite: 0, phase: 0, msb: true, horloge: 1000000 });
+});
+
+test('SPI: real captures of the board give back their exchanges', async () => {
+  for (const reelle of [spiMode0, spiMode3, spiDeux]) {
+    const b = await ouvrirSpi();
+    const { polarite, phase, horloge } = reelle.reglage;
+    // The divider of the clock: 32 MHz >> BR.
+    const br = Math.log2(32e6 / horloge);
+    const r = await b.executer(ligne(reelle.suites, 0x344 | (br << 3) | (polarite << 1) | phase));
+    assert.equal(r.erreur, null);
+    const [{ capture }] = b.captures;
+    assert.deepEqual(capture.suites, reelle.suites);
+    assert.deepEqual(capture.reglage, reelle.reglage);
+    assert.deepEqual(
+      decoderSpi(capture, { reglage: capture.reglage }),
+      decoderSpi(reelle, { reglage: reelle.reglage }),
+    );
+  }
+});
+
+test('SPI: a run longer than 12 bits is cut, and a full memory is told', async () => {
+  const b = await ouvrirSpi();
+  await b.executer(
+    ligne([
+      [REPOS, 15000],
+      [REPOS | 1, 5000],
+    ]),
+  );
+  const [{ capture }] = b.captures;
+  assert.equal(capture.pleine, true);
+  assert.equal(capture.defaut, null);
+  assert.deepEqual(capture.suites, [
+    [REPOS, 15000],
+    [REPOS | 1, 5000],
+  ]);
+});
+
+test('SPI: only the points that both channels have taken are kept', async () => {
+  for (const [a, cs] of [
+    [100, 99],
+    [99, 100],
+  ]) {
+    const b = await ouvrirSpi();
+    await b.executer(marquer(`capterSpi([[${REPOS}, ${a}]], cs=${cs})\n`, [1]));
+    assert.deepEqual(b.captures[0].capture.suites, [[REPOS, 99]]);
+    assert.equal(b.captures[0].capture.defaut, null);
+  }
+});
+
+test('SPI: a P16 that nothing drives is not a selection', async () => {
+  for (const [reglage, niveau] of [
+    ['', 1],
+    // An input, that something else drives.
+    [`regs[${MODES_E}][0] = 0\n`, 1],
+    // An analog pin, as after a reset, and a port that was never used: both read as low.
+    [`regs[${MODES_E}][0] = 0x300\n`, 1 | REPOS],
+    [`regs[${HORLOGES}][0] = 0\n`, 1 | REPOS],
+  ]) {
+    const b = await ouvrirSpi();
+    await b.executer(marquer(`${reglage}capterSpi([[1, 40]])\n`, [reglage ? 2 : 1]));
+    assert.deepEqual(b.captures[0].capture.suites, [[niveau, 40]], reglage);
+  }
+});
+
+test('SPI: a setting of either channel changed during the line, or an error, is told', async () => {
+  for (const [touche, defaut] of [
+    [`regs[${TIM}][3] = 0x100`, 2],
+    [`regs[${CS_MUX}][0] = 0`, 2],
+    [`regs[${CS_CANAL}][2] = 0`, 2],
+    [`regs[${CS_CANAL}][0] = 0`, 2],
+    [`regs[${CCR}][2] = 0`, 2],
+    [`regs[${ISR}][0] = 1 << 23`, 1],
+    [`regs[${ISR}][0] = 1 << 27`, 1],
+  ]) {
+    const b = await ouvrirSpi();
+    const r = await b.executer(marquer(`${touche}\n`, [1]));
+    assert.equal(r.messages[0]?.defaut, defaut, touche);
+  }
+});
+
+test('SPI: a sending tried again keeps the levels and the setting of the line', async () => {
+  const b = await ouvrirSpi();
+  await b.executer('essai.sans_memoire = 1');
+  const source = `${posee(0x36f)}capterSpi([[5, 30], [10, 20]])
+`;
+  const r = await b.executer(marquer(source, [2]) + posee(0));
+  assert.deepEqual([r.erreur, types(r.messages)], [null, ['capture']]);
+  await b.fin();
+  const [{ capture }] = b.captures;
+  assert.deepEqual(capture.suites, [
+    [5, 30],
+    [10, 20],
+  ]);
+  assert.deepEqual(capture.reglage, { polarite: 1, phase: 1, msb: true, horloge: 1000000 });
+});
+
+test('SPI: a line that fails stops the capture, and it is sent after the end', async () => {
+  const b = await ouvrirSpi();
+  const source = `def absent():
+    capterSpi([[${REPOS}, 50]])
+    raise OSError(5)
+v = absent()
+`;
+  const r = await b.executer(marquer(source, [4]));
+  assert.match(r.erreur, /OSError/);
+  assert.deepEqual(r.messages, []);
+  assert.deepEqual(types((await b.fin()).messages), ['capture', 'suites', 'capture_fin', 'fin']);
+  assert.equal(b.captures[0].capture.points, 50);
+  assert.equal((await b.executer(quiets)).console, '0 0 0 0\n');
+});
+
+test('SPI: with the memory locked, no error, and the capture leaves at the end', async () => {
+  const b = await ouvrirSpi();
+  const source = `import micropython
+def ligne():
+    x = 1
+def rappels():
+    micropython.heap_lock()
+    try:
+        ligne()
+    finally:
+        micropython.heap_unlock()
+rappels()
+`;
+  const r = await b.executer(marquer(source, [3]) + quiets);
+  assert.deepEqual([r.erreur, r.console, r.messages], [null, '0 0 0 0\n', []]);
+  assert.deepEqual(types((await b.fin()).messages), ['capture', 'capture_fin', 'fin']);
+});
+
+test('SPI: the two buffers are given back after passage 2, and at the end', async () => {
+  const b = await ouvrirSpi();
+  const rendus = "print(essai.ns['BUF'] is None, essai.ns['BUF2'] is None)";
+  const source = `for i in range(2):
+    capterSpi([[${REPOS}, 5]])
+`;
+  const r = await b.executer(marquer(source, [2]) + rendus);
+  assert.equal(r.console, 'True True\n');
+  await b.installer(SPI);
+  await b.fin();
+  assert.equal((await b.executer(rendus)).console, 'True True\n');
+});
+
+test('SPI: a line left by return or by an error keeps its setting, closed or set again after', async () => {
+  const reglee = { polarite: 0, phase: 0, msb: true, horloge: 1000000 };
+  // An SPI that is opened and not used yet is not enabled: the first transfer does that.
+  for (const [avant, dedans, apres, attendu] of [
+    [0x32c, 0x36c, 0x36c, reglee],
+    // spi.deinit() at the end of the program.
+    [0x32c, 0x36c, 0, reglee],
+    [0x36c, 0x36c, 0, reglee],
+    // The line opens the SPI.
+    [0, 0x36c, 0x36c, reglee],
+    // Set again after the line, and not used.
+    [0x32c, 0x36c, 0x3ac, reglee],
+    // Set again and used, or set by the line itself: which of the two is not known.
+    [0x32c, 0x36c, 0x3ec, null],
+    [0x32c, 0x36c, 0x36e, null],
+    [0x36c, 0x36c, 0x3ec, null],
+    [0x36d, 0x36c, 0x36c, null],
+  ]) {
+    for (const sortie of ['return', 'raise']) {
+      const b = await ouvrirSpi();
+      const source = `def lire():
+    ${sortie} sortir()
+def sortir():
+    poser(${dedans})
+    capterSpi([[${REPOS}, 40]])
+    return OSError(5)
+def poser(cr1):
+    regs[${CR1}][0] = cr1
+poser(${avant})
+try:
+    lire()
+except OSError:
+    pass
+poser(${apres})
+`;
+      const r = await b.executer(marquer(source, [2]));
+      assert.equal(r.erreur, null);
+      await b.fin();
+      const [{ capture }] = b.captures;
+      assert.equal(capture.sansFin, true);
+      assert.deepEqual(capture.reglage, attendu, `${sortie} ${avant} ${dedans} ${apres}`);
+    }
+  }
+});
+
+test('SPI: the setting of a line that ends is the one read at its end', async () => {
+  const b = await ouvrirSpi();
+  await b.executer(marquer(`${posee(0x36d)}${posee(0x36c)}capterSpi([[${REPOS}, 40]])\n`, [2]));
+  assert.equal(b.captures[0].capture.reglage.phase, 0);
 });

@@ -1209,12 +1209,12 @@ spi.write(b'b')
   await expect(lignesSpi(page).nth(1)).not.toHaveAttribute('data-observee');
 });
 
-test('with the board as target, there is no SPI view', async ({ page }) => {
+test('with the board as target, the SPI view says what observing shows', async ({ page }) => {
   await installerFausseCarte(page);
   await ouvrirSpi(page);
   await bouton(page, TEXTES.cibles.carte.nom).click();
-  await expect(bouton(page, TEXTES_BUS.vueSpi)).toHaveCount(0);
-  await expect(bouton(page, TEXTES_BUS.vueEchanges)).toHaveAttribute('aria-pressed', 'true');
-  await bouton(page, TEXTES.cibles.simulateur.nom).click();
   await expect(bouton(page, TEXTES_BUS.vueSpi)).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByText(SPI.observerAide, { exact: true })).toBeVisible();
+  await expect(fil(page)).toHaveCount(0);
+  await expect(lignesSpi(page)).toHaveCount(0);
 });

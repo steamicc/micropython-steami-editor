@@ -874,7 +874,7 @@ test('SPI: a doubtful exchange says why, and nothing of its bytes', () => {
   const dites = {
     rapide: 'Horloge trop rapide pour cette capture : essayer avec baudrate=1_000_000.',
     reglage:
-      'Réglage du SPI inconnu à la fin de la ligne (SPI fermé, ou SoftSPI) : le signal est montré, sans les octets.',
+      'Réglage du SPI non connu (SPI fermé, réglage changé pendant la capture, ou SoftSPI) : le signal est montré, sans les octets.',
     bits: 'Signal incomplet : le nombre de bits n’est pas un multiple de 8, aucun octet n’est affiché.',
   };
   for (const [raison, phrase] of Object.entries(dites)) {

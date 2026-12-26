@@ -106,33 +106,52 @@ function impulsions(changes, polarite) {
 }
 
 // Whether the pulses do not follow a clock that stays demi points at each level: a glitch, or a
-// lost pulse. Within a byte it does not wait; between two it may, but never less than that. In a
-// cut transfer, whose pulses cannot be counted, one single wait of exactly a lost pulse is one.
+// lost pulse. While the microphone runs, the capture takes some points late: an edge may then be
+// seen one point off, which the next level gives back. With one point only at each level, it
+// could not be told from a lost pulse. Within a byte the clock does not wait; between two it may,
+// but never less than that. In a cut transfer, whose pulses cannot be counted, one single wait
+// that may be a lost pulse is one.
 // The very first pulse of a transfer, when it is lost, leaves no wait and cannot be seen.
 function irregulier(impulsions, demi, coupe) {
-  const egal = (points) => Math.abs(points - demi) < 1;
+  const ecart = demi >= 2 ? 1 : 0;
+  const proche = (points, attendus) => Math.abs(points - attendus) < 1 + ecart;
   const pauses = [];
+  // Where the first edge of the byte should be, from its other edges: it may be one of those off.
+  let bas = 0;
+  let haut = 0;
+  // An edge of the byte, at its rang: is there a place of the first one that suits them all?
+  const suit = (point, rang) => {
+    bas = Math.max(bas, point - rang * demi - ecart);
+    haut = Math.min(haut, point - rang * demi + ecart);
+    return haut - bas > -1;
+  };
   for (let i = 0; i < impulsions.length; i++) {
-    const [debut, fin] = impulsions[i];
-    if (!egal(fin.point - debut.point)) return true;
-    if (!i) continue;
-    const attente = debut.point - impulsions[i - 1][1].point;
-    if (egal(attente)) continue;
-    if (i % 8 || attente < demi) return true;
-    pauses.push(attente);
+    const [debut, fin] = impulsions[i].map(({ point }) => point);
+    const rang = 2 * (i % 8);
+    if (!rang) {
+      const attente = i ? debut - impulsions[i - 1][1].point : demi;
+      if (attente <= demi - 1 - ecart) return true;
+      if (!proche(attente, demi)) pauses.push(attente);
+      [bas, haut] = [-Infinity, Infinity];
+    }
+    if (!suit(debut, rang) || !suit(fin, rang + 1)) return true;
   }
-  return coupe && pauses.length === 1 && Math.abs(pauses[0] - 3 * demi) < 1;
+  return coupe && pauses.length === 1 && proche(pauses[0], 3 * demi);
 }
 
 const octet = (bits, msb) =>
   (msb ? bits : bits.toReversed()).reduce((valeur, bit) => valeur * 2 + bit, 0);
 
+// Under two points for each period of the clock, its pulses are lost. frequence: that of the
+// capture.
+export const tropRapide = (reglage, frequence) => reglage.horloge * 2 > frequence;
+
 // reglage: { polarite, phase, msb, horloge (Hz) } of the SPI, or null when it is not known.
 export function decoderSpi(capture, { reglage = null } = {}) {
   const total = capture.suites.reduce((somme, [, n]) => somme + n, 0);
   const us = (point) => (point * 1e6) / capture.frequence;
-  // Under two points for each period of the clock, its pulses are lost: nothing is read.
-  const connu = !reglage ? 'reglage' : reglage.horloge * 2 > capture.frequence ? 'rapide' : null;
+  // Of a clock too fast, nothing is read.
+  const connu = !reglage ? 'reglage' : tropRapide(reglage, capture.frequence) ? 'rapide' : null;
   const suites = sansParasites(capture.suites);
   const silence = silenceDe(suites, capture.frequence, reglage);
   // A clock that is too fast may seem still: the data lines then tell that something goes on.

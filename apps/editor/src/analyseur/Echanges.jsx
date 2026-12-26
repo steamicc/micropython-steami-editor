@@ -54,6 +54,7 @@ const Ligne = memo(function Ligne(proprietes) {
       aria-selected={choisie}
       className="echanges-ligne"
       data-etat={etat}
+      data-bus={echange.bus}
       data-observee={observee ? true : undefined}
       onClick={() => onChoisir({ numero: dernier, echange })}
     >
@@ -150,8 +151,11 @@ const Detail = memo(function Detail(proprietes) {
     <>
       <div className="echanges-dit">
         <h3 className="echanges-titre">{titre}</h3>
-        {/* A doubtful decoding shows no byte, but for a Jacdac frame. */}
-        <p className="echanges-phrase">{etat === 'douteux' ? illisible : (phrase ?? resume)}</p>
+        {/* A doubtful decoding shows no byte, but for a Jacdac frame. That of the SPI bus says
+            why. */}
+        <p className="echanges-phrase">
+          {etat === 'douteux' && !echange.raison ? illisible : (phrase ?? resume)}
+        </p>
         {finNormale && <p className="echanges-fin">{T.finDeLecture}</p>}
       </div>
       {balayage && etat !== 'douteux' && (
