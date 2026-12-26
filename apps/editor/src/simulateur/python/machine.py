@@ -5,6 +5,7 @@ from uctypes import addressof, bytearray_at
 from _carte import attendre, entier, rappels, synchroniser
 
 _EBUSY = 16
+_EIO = 5
 _ENODEV = 19
 
 # --- Not simulated yet ---
@@ -476,9 +477,10 @@ class SPI:
         # The bytes of octets leave, and those read take their place.
         if SPI._ferme:
             raise OSError(_EBUSY)  # as on the board
-        if octets:
-            synchroniser()
-            steami_sim.spi_transferer(addressof(octets), len(octets))
+        if not octets:
+            raise OSError(_EIO)  # as on the board: nothing to transfer
+        synchroniser()
+        steami_sim.spi_transferer(addressof(octets), len(octets))
 
     def write(self, buf):
         if self._externe:
@@ -515,8 +517,8 @@ class SPI:
             return
         if envoi:
             read_buf[0] = read_buf[0]  # TypeError for bytes, before anything leaves
-            self._transferer(envoi)
-            bytearray_at(addressof(read_buf), len(envoi))[:] = envoi
+        self._transferer(envoi)
+        bytearray_at(addressof(read_buf), len(envoi))[:] = envoi
 
 
 class SoftSPI(SPI):

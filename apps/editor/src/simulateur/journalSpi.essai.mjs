@@ -106,8 +106,6 @@ for essai in (
         essai()
     except (TypeError, ValueError) as erreur:
         print(type(erreur).__name__, erreur if isinstance(erreur, ValueError) else "")
-spi.write(b'')
-print(spi.read(0))
 spi.write('é')
 `);
   assert.equal(
@@ -118,11 +116,40 @@ spi.write('é')
       'TypeError ',
       'TypeError ',
       'ValueError buffers must be the same length',
-      "b''",
       '',
     ].join('\n'),
   );
   assert.deepEqual(echanges().map(lus), [[false, [0xc3, 0xa9], [0, 0]]]);
+});
+
+test('an empty transfer of SPI(2) raises OSError 5, as on the board', async () => {
+  const { texte, lots } = await observer(
+    `from machine import SPI, SoftSPI, Pin
+spi = SPI(2)
+for essai in (
+    lambda: spi.write(b''),
+    lambda: spi.read(0),
+    lambda: spi.readinto(bytearray(0)),
+    lambda: spi.write_readinto(b'', bytearray(0)),
+):
+    try:
+        essai()
+    except OSError as erreur:
+        print(erreur.errno)
+# After deinit(), the closed bus is told first.
+spi.deinit()
+try:
+    spi.write(b'')
+except OSError as erreur:
+    print(erreur.errno)
+for bus in (SPI(1), SoftSPI(sck=Pin("P13"), mosi=Pin("P15"), miso=Pin("P14"))):
+    bus.write(b'')
+    print(bus.read(0))
+`,
+    { fil: true },
+  );
+  assert.equal(texte, `${'5\n'.repeat(4)}16\n${"b''\n".repeat(2)}`);
+  assert.deepEqual(lots, []);
 });
 
 test('an array of larger items: its bytes', async () => {
