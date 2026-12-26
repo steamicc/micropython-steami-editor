@@ -704,8 +704,15 @@ export function creerSimulateur({
   // Leaves the step by step for suite, with the buttons that it held released.
   function quitterPas(suite = null) {
     pas = suite;
-    for (const nom of gardes) memoire.relacher(nom);
+    for (const nom of gardes) presser(nom, false);
     gardes = AUCUN;
+  }
+
+  // nom: a button of the board, or the key of a Jacdac module, that the page may answer for.
+  function presser(nom, appuye) {
+    if (kit.presser(nom, appuye)) return;
+    if (appuye) memoire.appuyer(nom);
+    else memoire.relacher(nom);
   }
 
   // At a stop, a finger cannot hold a button while the other hand steps: a press keeps it held, and
@@ -713,8 +720,7 @@ export function creerSimulateur({
   function appuyer(nom) {
     if (!memoire) return false;
     const garde = gardes.includes(nom);
-    if (garde) memoire.relacher(nom);
-    else memoire.appuyer(nom);
+    presser(nom, !garde);
     if (garde || pas?.arrete) {
       gardes = Object.freeze(garde ? gardes.filter((n) => n !== nom) : [...gardes, nom]);
       publier();
@@ -722,7 +728,7 @@ export function creerSimulateur({
     return !garde;
   }
   function relacher(nom) {
-    if (!gardes.includes(nom)) memoire?.relacher(nom);
+    if (memoire && !gardes.includes(nom)) presser(nom, false);
   }
 
   // 'etape' or 'continuer', from a stop only.

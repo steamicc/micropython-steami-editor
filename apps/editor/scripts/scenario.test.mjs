@@ -42,6 +42,8 @@ function fauxBanc() {
     },
     kit: {
       regler: (cle, valeur) => (modules[cle] = valeur),
+      appuyer: (cle) => appuis.push(`kit +${cle}`),
+      relacher: (cle) => appuis.push(`kit -${cle}`),
       brancher: (cle, oui) => branches.push(`${oui ? '+' : '-'}${cle}`),
       modules: () => [
         { cle: 'Slider1', anneau: null },
@@ -104,16 +106,22 @@ test('buttons are pressed, held and released; sensors are set; actions start', a
   assert.deepEqual(banc.reglages, { temperature: 30, humidite: 80 });
 });
 
-test('a module of kit A is set where the kit is, its button and the sensors on the page', async () => {
+test('a module of kit A is set and pressed where the kit is, the sensors and the buttons on the page', async () => {
   const banc = fauxBanc();
   const etapes = [
     { regler: { Slider1: 40, temperature: 30, RotaryButton2: -5 } },
     { appuyer: 'KeycapButton1' },
+    { appuyer: 'A' },
+    { tenir: 'RotaryButton1' },
+    { relacher: 'RotaryButton1' },
   ];
   assert.equal(await jouer(banc, etapes), null);
   assert.deepEqual(banc.modules, { Slider1: 40, RotaryButton2: -5 });
   assert.deepEqual(banc.reglages, { temperature: 30 });
-  assert.deepEqual(banc.appuis, ['+KeycapButton1', '-KeycapButton1']);
+  assert.deepEqual(banc.appuis, [
+    ...['kit +KeycapButton1', 'kit -KeycapButton1', '+A', '-A'],
+    ...['kit +RotaryButton1', 'kit -RotaryButton1'],
+  ]);
 });
 
 test('the LED and the screen are waited for', async () => {

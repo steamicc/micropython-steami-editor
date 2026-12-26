@@ -687,10 +687,14 @@ test('the Jacdac modules of the program: plugged, set and pressed from the page'
   const b = banc();
   assert.deepEqual(b.simulateur.jacdac, { modules: [] });
   const PROGRAMME = 'from jacdac import KeycapButton, Slider\nKeycapButton()\nSlider()\n';
-  const { moteur, recus } = b.demarrer(PROGRAMME);
+  const worker = b.demarrer(PROGRAMME);
+  const { moteur, recus } = worker;
   moteur.demarrer();
-  assert.deepEqual(recus.at(-1).jacdac, ['KeycapButton1']);
-  moteur.jacdac(['KeycapButton1']);
+  assert.deepEqual(recus.at(-1).jacdac, []);
+  assert.deepEqual(
+    recus.at(-1).externes.map(({ cle }) => cle),
+    ['KeycapButton1', 'Slider1'],
+  );
   const { jacdac } = b.simulateur;
   assert.deepEqual(
     jacdac.modules.map((m) => [m.nom, m.branche]),
@@ -708,18 +712,22 @@ test('the Jacdac modules of the program: plugged, set and pressed from the page'
   b.simulateur.regler('Slider1', 60);
   assert.equal(appels, 2);
   assert.equal(b.simulateur.reglage('Slider1'), 60);
+  // What the engine gets of it with a line of the console.
+  const bouton = () => {
+    b.simulateur.commander('1');
+    const [{ cle, branche, services }] = recus.at(-1).externes;
+    worker.envoyer('fin', { raison: 'normale' });
+    return [cle, branche, ...services[0].registres[0][1]];
+  };
+  worker.envoyer('fin', { raison: 'normale' });
   b.simulateur.brancherJacdac('KeycapButton1', false);
-  assert.equal(moteur.moduleJacdac('KeycapButton1').branche, false);
+  assert.deepEqual(bouton(), ['KeycapButton1', false, 0, 0]);
   b.simulateur.brancherJacdac('KeycapButton1', true);
-  b.simulateur.appuyerJacdac('KeycapButton1');
+  assert.equal(b.simulateur.appuyerJacdac('KeycapButton1'), true);
+  assert.deepEqual(bouton(), ['KeycapButton1', true, 0xff, 0xff]);
   b.simulateur.relacherJacdac('KeycapButton1');
-  assert.deepEqual(
-    [moteur.changement(Infinity), moteur.changement(Infinity)].map((c) => [c.bouton, c.appuye]),
-    [
-      ['KeycapButton1', true],
-      ['KeycapButton1', false],
-    ],
-  );
+  assert.deepEqual(bouton(), ['KeycapButton1', true, 0, 0]);
+  assert.equal(moteur.changement(Infinity), null, 'not a button of the board');
 });
 
 test('a module of kit A set while nothing runs, or unplugged: what the next program finds', () => {

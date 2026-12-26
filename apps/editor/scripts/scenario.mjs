@@ -228,10 +228,14 @@ export function groupe(roles, etapes, retards = {}) {
   };
 }
 
-async function appuyer(page, bouton) {
-  page.appuyer(bouton);
+// Who has this button, or this setting: a module of kit A, or the board.
+const pourQui = ({ page, kit }, nom) => (estDuKit(nom) ? kit : page);
+
+async function appuyer(banc, bouton) {
+  const cible = pourQui(banc, bouton);
+  cible.appuyer(bouton);
   await dormir(APPUI_MS);
-  page.relacher(bouton);
+  cible.relacher(bouton);
 }
 
 const memeImage = (a, b) => a.length === b.length && a.every((octet, i) => octet === b[i]);
@@ -347,7 +351,7 @@ export async function jouer(
       if (!(await lire(valeur))) return decrire(`not seen in ${delai} ms`);
     } else if (cle === 'appuyer') {
       await reagir();
-      await appuyer(page, valeur);
+      await appuyer(banc, valeur);
     } else if (cle === 'repeter') {
       const { jusqua, remplacer = {}, reponse } = etape;
       const debut = carte.lu;
@@ -358,7 +362,7 @@ export async function jouer(
       for (const [rangBouton, bouton] of boutons.entries()) {
         const faux = Object.hasOwn(remplacer, bouton);
         await reagir();
-        await appuyer(page, faux ? remplacer[bouton] : bouton);
+        await appuyer(banc, faux ? remplacer[bouton] : bouton);
         if (reponse && !(await lire(reponse))) {
           return decrire(`${reponse} not seen ${delai} ms after press ${rangBouton + 1}`);
         }
@@ -366,12 +370,12 @@ export async function jouer(
       }
     } else if (cle === 'tenir') {
       await reagir();
-      page.appuyer(valeur);
+      pourQui(banc, valeur).appuyer(valeur);
     } else if (cle === 'relacher') {
-      page.relacher(valeur);
+      pourQui(banc, valeur).relacher(valeur);
     } else if (cle === 'regler') {
       for (const [nom, mesure] of Object.entries(valeur)) {
-        (estDuKit(nom) ? kit : page).regler(nom, mesure);
+        pourQui(banc, nom).regler(nom, mesure);
       }
     } else if (cle === 'declencher') {
       page.declencher(valeur);

@@ -7,6 +7,8 @@ import { creerModulesExternes } from '../modulesExternes.mjs';
 import { DESCRIPTIONS, creerModulesKitA, enOrdre } from './modulesKitA.mjs';
 
 const POSITION = 0x101;
+// The other kinds are for the engine, whoever answers for them in the page.
+const SEUL = { descriptions: { Slider: DESCRIPTIONS.Slider } };
 
 function banc(options = {}) {
   let changements = 0;
@@ -87,7 +89,7 @@ test('a new program: plugged, its cursor and its register at 60', () => {
 });
 
 test('a line of the console: nothing moves', () => {
-  const b = banc();
+  const b = banc(SEUL);
   // Before any program.
   assert.deepEqual(b.lancer(['KeycapButton1', 'Slider1'], false), {
     reste: ['KeycapButton1'],
@@ -121,7 +123,7 @@ test('a program without jacdac in between: the cursor is still at 60', () => {
 });
 
 test('two sliders: each its cursor, their numbers', () => {
-  const b = banc();
+  const b = banc(SEUL);
   const { reste } = b.lancer(['KeycapButton1', 'Slider1', 'Slider2', 'RgbRing1']);
   assert.deepEqual(reste, ['KeycapButton1', 'RgbRing1'], 'those of the engine');
   b.externes.enMarche(false);

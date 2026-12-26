@@ -75,13 +75,13 @@ print('curseur', round(curseur.position()))
 sleep_ms(1000)
 print('appuis', bouton.get_presses())
 `,
-    async ({ page, kit }) => {
+    async ({ kit }) => {
       kit.regler('Slider1', 40);
       await pause(200);
       for (let i = 0; i < 3; i++) {
-        page.appuyer('KeycapButton1');
+        kit.appuyer('KeycapButton1');
         await pause(30);
-        page.relacher('KeycapButton1');
+        kit.relacher('KeycapButton1');
         await pause(30);
       }
     },

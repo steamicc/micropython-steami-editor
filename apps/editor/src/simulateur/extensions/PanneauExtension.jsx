@@ -167,6 +167,7 @@ function Bouton({ c, appareil }) {
       <button
         type="button"
         className="simu-action ext-bouton"
+        aria-label={c.dit}
         onClick={() => appareil.agir(c.id, null)}
       >
         {c.nom}
@@ -187,6 +188,7 @@ function Touche({ c, appareil, appuis }) {
       <button
         type="button"
         className="simu-action ext-bouton ext-touche"
+        aria-label={c.dit}
         aria-pressed={c.valeur}
         // It would take the release of the pointer.
         onContextMenu={(e) => e.preventDefault()}
@@ -407,7 +409,7 @@ const COMPOSANTS = {
 };
 
 // nommer(control): { nom }, for a row that shows several panels (kitA/ModuleKitA.jsx): what is said
-// in place of the name that its description gives.
+// in place of the name that its description gives; { dit }, of a button: said only, not written.
 export function Controles({ controles, appareil, appuis, nommer = null }) {
   return controles.map((c) => {
     if (!c.visible) return null;
