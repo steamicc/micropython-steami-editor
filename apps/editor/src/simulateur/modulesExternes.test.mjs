@@ -553,7 +553,13 @@ test('a module of kit A plugged again: what it asks for then leaves with its fir
   b.externes.brancher(cle, false);
   b.externes.brancher(cle, true);
   assert.deepEqual(genres([...b.lire(), ...b.lire()]), [['retirer'], ['poser', 'registre']]);
-  assert.deepEqual(dits, [false, true]);
+  assert.deepEqual(dits.splice(0), [false, true]);
+  assert.deepEqual(b.registre(ANGLE), [0, 0, 60, 0]);
+  // When nothing runs.
+  b.externes.enMarche(false);
+  b.externes.brancher(cle, false);
+  b.externes.brancher(cle, true);
+  assert.deepEqual(dits, [false, true], 'each once');
   assert.deepEqual(b.registre(ANGLE), [0, 0, 60, 0]);
 });
 

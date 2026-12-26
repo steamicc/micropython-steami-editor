@@ -178,9 +178,9 @@ export function creerModulesExternes({ memoire, surChangement = () => {} }) {
   // its first values, that the program never reads.
   function rebrancherDuKit(m) {
     retenue = true;
+    m.rebranche = false; // said here, not by appliquer()
     try {
       poser(m);
-      m.rebranche = false;
       direBranchement(m, false);
       direBranchement(m, true);
     } finally {
