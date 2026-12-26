@@ -12,6 +12,8 @@
     "./pile-radio/*": "./src/pile-radio/*",
     "./blocs": "./src/blocs/index.jsx",
     "./blocs/*": "./src/blocs/*",
+    "./ecouteur-radio": "./src/ecouteur-radio/index.jsx",
+    "./greffon/sonde-ecouteur": "./src/greffon/sonde-ecouteur.cjs",
     "./greffon/simuler": "./src/greffon/simuler.cjs",
     "./essais": "./src/essais/index.mjs",
     "./service-worker/*": "./src/service-worker/*.js"
@@ -22,7 +24,8 @@
   "files": [
     "bin",
     "src",
-    "!**/*.test.mjs"
+    "!**/*.test.mjs",
+    "!src/ecouteur-radio/radio_msg.json"
   ],
   "engines": {
     "node": ">=20.18.0"
