@@ -22,8 +22,8 @@ export function creerExtensionsDuSite({ appareils, lireSite, catalogue, surChang
   // had the settings that it was to get), rang (its place in ranges when it came) }.
   const enRoute = new Set();
   const seuls = new Set(); // those added alone, in their order in the list
-  // project -> Map: id -> { restent, sur }: the pupil has removed one there, restent stayed when the
-  // last program needed sur of them.
+  // project -> Map: id -> { restent, dontSeuls, sur }: the pupil has removed one there, restent stayed,
+  // dontSeuls of them added alone, when the last program needed sur of them.
   const retires = new Map();
   let besoins = new Map(); // id -> how many of them the last program needs, whatever was removed
   // The starts (appareil.demarree) that a program has awaited in vain: some never end, their module
@@ -162,6 +162,15 @@ export function creerExtensionsDuSite({ appareils, lireSite, catalogue, surChang
     const { restent, sur } = retires.get(projet)?.get(id) ?? { restent: 0, sur: 0 };
     return Math.min(besoin, restent) + Math.max(0, besoin - sur);
   }
+  // How many of those added alone stay: one added by hand since does not make them leave.
+  function seulsVoulus(projet, { id }, besoin) {
+    const { dontSeuls, sur } = retires.get(projet)?.get(id) ?? { dontSeuls: 0, sur: 0 };
+    const parLaMain = nombreDe(id) - seulsDe(id).length;
+    return Math.max(
+      Math.min(besoin, dontSeuls) + Math.max(0, besoin - sur),
+      voulus(projet, { id }, besoin) - parLaMain,
+    );
+  }
 
   const demarre = (un) =>
     un.venue.then(
@@ -202,7 +211,7 @@ export function creerExtensionsDuSite({ appareils, lireSite, catalogue, surChang
         besoins.set(entree.id, besoin);
         // The last one first: the places of the others do not move.
         seulsDe(entree.id)
-          .slice(voulus(projet, entree, besoin))
+          .slice(seulsVoulus(projet, entree, besoin))
           .toReversed()
           .forEach(partir);
       }
@@ -247,7 +256,7 @@ export function creerExtensionsDuSite({ appareils, lireSite, catalogue, surChang
       if (!retires.has(projet)) retires.set(projet, new Map());
       const sur = Math.max(1, besoins.get(id) ?? 0);
       const restent = Math.min(sur, nombreDe(id));
-      retires.get(projet).set(id, { restent, sur });
+      retires.get(projet).set(id, { restent, dontSeuls: seulsDe(id).length, sur });
     },
   };
 }

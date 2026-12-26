@@ -774,3 +774,35 @@ test('one of two removed while the other one is loading: the other one stays', a
   await tours();
   assert.deepEqual([b.ids(), venues.length], [['haptic'], 2]);
 });
+
+test('one by hand, the one beside it removed: it does not come back from another project', async () => {
+  const b = banc({ catalogue: PAR_OBJET });
+  const deux = async (projet) => {
+    b.lancer(['Haptic'], projet, { Haptic: 2 });
+    await tours();
+    return b.ids().length;
+  };
+  await b.extensions.ajouterDuSite('haptic');
+  const main = b.cleDe('haptic');
+  assert.equal(await deux('p1'), 2);
+  b.extensions.retirer(b.appareils.liste[1].cle, 'p1');
+  assert.equal(await deux('p2'), 2);
+  assert.equal(await deux('p1'), 1);
+  // Without the one by hand, one comes alone, and stays.
+  b.extensions.retirer(main, 'p2');
+  assert.equal(await deux('p1'), 1);
+  const { cle } = b.appareils.liste[0];
+  assert.equal(await deux('p1'), 1);
+  assert.equal(b.appareils.liste[0].cle, cle);
+});
+
+test('one of two removed, one added by hand: the one that came alone stays', async () => {
+  const b = banc({ catalogue: PAR_OBJET });
+  b.lancer(['Haptic'], 'p1', { Haptic: 2 });
+  await tours();
+  b.extensions.retirer(b.cleDe('haptic'), 'p1');
+  await b.extensions.ajouterDuSite('haptic');
+  b.lancer(['Haptic'], 'p1', { Haptic: 2 });
+  await tours();
+  assert.deepEqual([b.ids().length, b.crees[1].ferme], [2, false]);
+});
