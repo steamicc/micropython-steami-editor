@@ -16,9 +16,9 @@ name: Release
 # job proves who it is with its GitHub OIDC token (id-token: write); the
 # package gets a provenance attestation. Nothing is pushed to main.
 #
-# After a new board-connection release, the App dispatches the wiki bot
+# After a new release of a package, the App dispatches the wiki bot
 # suivre-connexion, which pins the new version in wiki_steami (it also runs
-# daily on a cron). Other release lines do not trigger it.
+# daily on a cron). The wiki of the LAB follows both packages with Dependabot.
 #
 # After a new editor release or a new board-connection release, the deploy job
 # dispatches deploy.yml once (the site is never deployed on a plain push). The
@@ -119,7 +119,8 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       editor_tag: ${{ steps.new_editor_release.outputs.tag }}
-      connection_tag: ${{ steps.new_release.outputs.tag }}
+      connection_tag: ${{ steps.new_release.outputs.connection }}
+      docusaurus_tag: ${{ steps.new_release.outputs.docusaurus }}
     permissions:
       contents: write
       issues: write
@@ -198,62 +199,17 @@ jobs:
             fi
           done
 
-      # semantic-release tags the released commit: no board-connection tag on
-      # HEAD means no new package version, and nothing to pin downstream.
-      - name: Detect a new board-connection release
+      # semantic-release tags the released commit: no tag of a package on HEAD
+      # means no new version of it, and nothing to pin downstream.
+      - name: Detect the new releases of the packages
         id: new_release
         run: |
           git fetch --tags --quiet origin
-          tag=$(git tag --points-at HEAD --list 'board-connection-v*' | head -n 1)
-          echo "tag=$tag" >>"$GITHUB_OUTPUT"
-          if [ -n "$tag" ]; then echo "Released $tag."; else echo "No new board-connection release."; fi
-
-      # The registry takes a few seconds to answer the new version as latest:
-      # dispatched at once, the bot read the previous one and pinned nothing
-      # (board-connection-v0.3.0). Wait for it, at most about 2 min; on
-      # timeout, dispatch anyway and let the cron catch up.
-      - name: Wait for npm to serve the new version
-        if: steps.new_release.outputs.tag != ''
-        env:
-          TAG: ${{ steps.new_release.outputs.tag }}
-        run: |
-          attendue=${TAG#board-connection-v}
-          for _ in $(seq 1 24); do
-            latest=$(npm view @steamicc/board-connection@latest version --prefer-online 2>/dev/null || true)
-            if [ "$latest" = "$attendue" ]; then
-              echo "npm serves $attendue as latest."
-              exit 0
-            fi
-            sleep 5
+          for paquet in connection:board-connection docusaurus:docusaurus-steami; do
+            tag=$(git tag --points-at HEAD --list "${paquet#*:}-v*" | head -n 1)
+            echo "${paquet%%:*}=$tag" >>"$GITHUB_OUTPUT"
+            if [ -n "$tag" ]; then echo "Released $tag."; else echo "No new ${paquet#*:} release."; fi
           done
-          echo "::warning::npm still serves '${latest:-nothing}' as latest instead of $attendue: the wiki bot may pin nothing until its cron."
-
-      - name: Token for the downstream bots
-        id: downstream_token
-        if: steps.new_release.outputs.tag != ''
-        continue-on-error: true # without a token, warn and let the crons take over
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
-        with:
-          client-id: ${{ secrets.RELEASE_APP_ID }}
-          private-key: ${{ secrets.RELEASE_APP_SECRET }}
-          owner: steamicc
-          repositories: wiki_steami
-          permission-actions: write
-
-      # The wiki bot reads the latest npm version itself: no input to pass.
-      - name: Trigger the wiki follow-up bot
-        if: steps.new_release.outputs.tag != ''
-        continue-on-error: true # a failed dispatch never fails the publication
-        env:
-          GH_TOKEN: ${{ steps.downstream_token.outputs.token }}
-          TOKEN_OUTCOME: ${{ steps.downstream_token.outcome }}
-        run: |
-          if [ "$TOKEN_OUTCOME" != success ]; then
-            echo "::warning::App token unavailable: the wiki bot will run on its cron."
-            exit 0
-          fi
-          gh workflow run suivre-connexion.yml -R steamicc/wiki_steami \
-            || echo "::warning::Bot suivre-connexion.yml of steamicc/wiki_steami not dispatched: its cron will take over."
 
       # Same detection for the site: an editor-v* tag on HEAD is a new release.
       - name: Detect a new editor release
@@ -277,6 +233,65 @@ jobs:
           else
             echo "::warning title=No demo for the wiki::$TAG was released without $fichier: see the job « Archive of the demo », then the step « Run semantic-release ». The wiki keeps the previous one."
           fi
+
+  # Separate job: the deployment of the editor does not wait for npm.
+  follow:
+    name: Tell the wiki
+    needs: release
+    # !cancelled(): see release. Its own success is asked for by name.
+    if: >-
+      ${{ !cancelled() && needs.release.result == 'success' &&
+      (needs.release.outputs.connection_tag != '' || needs.release.outputs.docusaurus_tag != '') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions: {}
+    steps:
+      # The registry takes a few minutes to answer the new version as latest
+      # (« Your package is being processed »): dispatched at once, the bot would
+      # read the previous one and pin nothing. On timeout, dispatch anyway and let
+      # the cron catch up.
+      - name: Wait for npm to serve the new versions
+        env:
+          TAGS: ${{ needs.release.outputs.connection_tag }} ${{ needs.release.outputs.docusaurus_tag }}
+        run: |
+          fin=$((SECONDS + 600))
+          for tag in $TAGS; do
+            paquet=@steamicc/${tag%-v*}
+            attendue=${tag##*-v}
+            until latest=$(npm view "$paquet@latest" version --prefer-online 2>/dev/null || true); [ "$latest" = "$attendue" ]; do
+              if [ "$SECONDS" -ge "$fin" ]; then
+                echo "::warning::npm still serves '${latest:-nothing}' as latest instead of $attendue for $paquet: the wiki bot may pin nothing until its cron."
+                continue 2
+              fi
+              sleep 10
+            done
+            echo "npm serves $paquet $attendue as latest."
+          done
+
+      - name: Token for the wiki bot
+        id: downstream_token
+        continue-on-error: true # without a token, warn and let the cron take over
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ secrets.RELEASE_APP_ID }}
+          private-key: ${{ secrets.RELEASE_APP_SECRET }}
+          owner: steamicc
+          repositories: wiki_steami
+          permission-actions: write
+
+      # The wiki bot reads the latest npm versions itself: no input to pass.
+      - name: Trigger the wiki follow-up bot
+        continue-on-error: true # a failed dispatch never fails the publication
+        env:
+          GH_TOKEN: ${{ steps.downstream_token.outputs.token }}
+          TOKEN_OUTCOME: ${{ steps.downstream_token.outcome }}
+        run: |
+          if [ "$TOKEN_OUTCOME" != success ]; then
+            echo "::warning::App token unavailable: the wiki bot will run on its cron."
+            exit 0
+          fi
+          gh workflow run suivre-connexion.yml -R steamicc/wiki_steami \
+            || echo "::warning::Bot suivre-connexion.yml of steamicc/wiki_steami not dispatched: its cron will take over."
 
   # Separate job so that only it gets actions: write. One deployment per run,
   # even when both folders were released.
