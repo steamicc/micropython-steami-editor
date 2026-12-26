@@ -5,7 +5,7 @@ import { encoderPartage } from '../src/projet/partage.mjs';
 import { TEXTES } from '../src/textes/fr.mjs';
 import { installerFausseCarte } from './fausseCarte.mjs';
 import { agirFichier, choisirCarte } from './menuFichiers.mjs';
-import { verifierEnVue } from './navigateurs.mjs';
+import { remplir, verifierEnVue } from './navigateurs.mjs';
 
 const T = TEXTES.erreurs;
 const bouton = (page, name) => page.getByRole('button', { name, exact: true });
@@ -139,7 +139,7 @@ test('a program stopped, or that ends by itself: nothing to explain', async ({ p
   await expect(page.getByText('Programme arrêté.')).toBeVisible();
   await expect(encart(page)).toHaveCount(0);
   // raise KeyboardInterrupt, in the program itself.
-  await page.locator('.cm-content').fill("print('fin')");
+  await remplir(page, "print('fin')");
   await tracer(page, ['"<stdin>", line 1, in <module>'], 'KeyboardInterrupt: ');
   await essayer(page);
   await expect(sortie(page)).toContainText('KeyboardInterrupt');
@@ -187,7 +187,7 @@ test('the file changed since the run: no error, whatever is gone', async ({ page
   await expect(voir(page, 'capteurs.py', 4)).toBeVisible();
   // The line is gone: the file opens.
   await page.getByRole('tab', { name: 'capteurs.py' }).click();
-  await page.locator('.cm-content').fill('SEUIL = 3');
+  await remplir(page, 'SEUIL = 3');
   await page.getByRole('tab', { name: 'main.py' }).click();
   await voir(page, 'capteurs.py', 4).click();
   await expect(page.getByRole('tab', { name: 'capteurs.py' })).toHaveAttribute(

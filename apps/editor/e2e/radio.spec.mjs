@@ -4,6 +4,7 @@ import { expect, test } from '@playwright/test';
 import { TEXTES } from '../src/textes/fr.mjs';
 import { installerFausseCarte } from './fausseCarte.mjs';
 import { agirLiaison, choisirCarte } from './menuFichiers.mjs';
+import { remplir } from './navigateurs.mjs';
 
 const STEAMI = '0839000012345678';
 // DAPLink 2026-11-25.3, older than the pinned one.
@@ -20,7 +21,7 @@ async function ouvrir(page) {
   await page.goto('/');
   await expect(page.getByRole('tab', { name: 'main.py' })).toBeVisible();
   await choisirCarte(page);
-  await page.locator('.cm-content').fill("print('bonjour')");
+  await remplir(page, "print('bonjour')");
 }
 
 test('an older DAPLink, then an older radio stack: the lines, and Essayer goes on', async ({

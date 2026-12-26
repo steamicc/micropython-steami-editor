@@ -6,7 +6,7 @@ import { CLE_PREFERENCES } from '../src/disposition/preferences.mjs';
 import { encoderPartage } from '../src/projet/partage.mjs';
 import { installerFausseCarte } from './fausseCarte.mjs';
 import { choisirCarte } from './menuFichiers.mjs';
-import { saisir, verifierEnVue } from './navigateurs.mjs';
+import { remplir, saisir, verifierEnVue } from './navigateurs.mjs';
 
 const bouton = (page, name) => page.getByRole('button', { name, exact: true });
 const champ = (page) => page.locator('.saisie-champ');
@@ -56,7 +56,7 @@ async function deuxMessages(page, options) {
     ...options,
   });
   await page.goto('/');
-  await page.locator('.cm-content').fill('');
+  await remplir(page, '');
   await bouton(page, TEXTES.envoyer).click();
   await expect(page.locator('.message-carte')).toHaveCount(2);
   await expect(page.locator('.messages-carte')).toContainText('Programme terminé.');

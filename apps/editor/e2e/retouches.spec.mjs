@@ -4,6 +4,7 @@ import { encoderPartage } from '../src/projet/partage.mjs';
 import { TEXTES } from '../src/textes/fr.mjs';
 import { agirCarte, choisirCarte } from './menuFichiers.mjs';
 import { installerFausseCarte } from './fausseCarte.mjs';
+import { remplir } from './navigateurs.mjs';
 
 const bouton = (page, name) => page.getByRole('button', { name, exact: true });
 const onglet = (page, name) => page.getByRole('tab', { name, exact: true });
@@ -81,7 +82,7 @@ test('a folder of the board is aligned with its files, even with a short name', 
 test('the legend of a figure leaves its plot free', async ({ page }) => {
   await installerFausseCarte(page);
   await page.goto('/');
-  await page.locator('.cm-content').fill('while True:\n    pass');
+  await remplir(page, 'while True:\n    pass');
   await choisirCarte(page);
   await bouton(page, TEXTES.essayer).click();
   await expect(page.locator('.etat-carte')).toHaveText(TEXTES.etatsCarte.programme);

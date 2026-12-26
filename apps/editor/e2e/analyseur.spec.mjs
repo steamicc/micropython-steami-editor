@@ -7,7 +7,7 @@ import { TEXTES_BUS } from '../src/textes/bus.fr.mjs';
 import { TEXTES } from '../src/textes/fr.mjs';
 import { installerFausseCarte } from './fausseCarte.mjs';
 import { agirLiaison } from './menuFichiers.mjs';
-import { verifierNom } from './navigateurs.mjs';
+import { remplir, verifierNom } from './navigateurs.mjs';
 
 const bouton = (page, name) => page.getByRole('button', { name, exact: true });
 const onglet = (page, name) => page.getByRole('tab', { name, exact: true });
@@ -199,7 +199,7 @@ test('while a program runs: Capturer is disabled and the text says to stop it fi
   await onglet(page, TEXTES.ongletConsole).click();
   await agirLiaison(page, 'connecter');
   await expect(page.locator('.etat-carte')).toHaveText('Carte connectée');
-  await page.locator('.cm-content').fill("while True: print('tour')");
+  await remplir(page, "while True: print('tour')");
   await bouton(page, 'Essayer').click();
   await expect(page.getByRole('region', { name: 'Sortie du programme' })).toContainText('tour');
   await onglet(page, TEXTES.ongletAnalyseur).click();

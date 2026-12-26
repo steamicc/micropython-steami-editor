@@ -5,7 +5,7 @@ import { CLE_PREFERENCES } from '../src/disposition/preferences.mjs';
 import { TEXTES } from '../src/textes/fr.mjs';
 import { installerFausseCarte } from './fausseCarte.mjs';
 import { agirCarte, agirFichier, choisirCarte } from './menuFichiers.mjs';
-import { saisir } from './navigateurs.mjs';
+import { remplir, saisir } from './navigateurs.mjs';
 
 const MONTRE = 'ecran/montre';
 const bouton = (page, name) => page.getByRole('button', { name, exact: true });
@@ -659,7 +659,7 @@ test('700 px: another project opened closes the panel, the focus goes to its cod
   page,
 }) => {
   await ouvrir(page, 700);
-  await code(page).fill('x = 1');
+  await remplir(page, 'x = 1');
   await basculeGauche(page).click();
   await expect(dessus(page)).toHaveCount(1);
   await bouton(page, TEXTES.nouveau).click();
@@ -749,7 +749,7 @@ test('700 px: nothing of the curves shows through an open panel', async ({ page 
   await installerFausseCarte(page);
   await ouvrir(page, 700);
   await onglet(page, TEXTES.ongletCourbes).click();
-  await code(page).fill('while True:\n    pass');
+  await remplir(page, 'while True:\n    pass');
   await choisirCarte(page);
   await bouton(page, TEXTES.essayer).click();
   await expect(page.locator('.etat-carte')).toHaveText(TEXTES.etatsCarte.programme);
