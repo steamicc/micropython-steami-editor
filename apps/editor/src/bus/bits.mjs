@@ -1,11 +1,13 @@
 // An I2C exchange cut into what the view shows of it: its boxes, and the levels of its two lines
 // with the place of each byte and bit. Pure functions, no UI. Levels and suites as in i2c.mjs.
+// Of a serial message (serie.mjs), only the boxes.
 //
 // A key of reperes is `partie:rang` for a byte, rang 0 being the address, and `partie:rang:bit`
 // for one of its nine bits. A byte goes from the first rise of SCL to the fall after the ninth
 // pulse, a bit is the time during which SCL is high.
 import { TEXTES_BUS } from '../textes/bus.fr.mjs';
 import { hexa } from './phrases.mjs';
+import { caracteres } from './serie.mjs';
 
 const SCL = 1;
 const SDA = 2;
@@ -21,12 +23,30 @@ const bitsDe = (octet, accuse) => [
   accuse ? 0 : 1,
 ];
 
+// The ten bits of a serial byte, as sent: start, the lightest first, stop.
+const bitsSerie = (octet) => [0, ...Array.from({ length: 8 }, (_, i) => (octet >> i) & 1), 1];
+
+// One box for each character, rang being that of its first byte.
+function casesDuMessage(octets) {
+  let rang = 0;
+  return caracteres(octets).map((c) => {
+    const texte =
+      c.texte === null ? hexa(c.octets[0]) : (TEXTES_BUS.caracteres[c.texte] ?? c.texte);
+    const bits = c.octets.map(bitsSerie);
+    const boite = { genre: 'caractere', texte, octets: c.octets, bits, partie: 0, rang };
+    rang += c.octets.length;
+    return boite;
+  });
+}
+
 // [{ genre: 'debut' | 'adresse' | 'octet' | 'arret', texte, bits?: number[9], fin?, partie, rang }]
 // fin: the last byte of a reading, not acknowledged.
 // rang is that of the byte in its part; -1 for its start, after the last byte for the stop.
 // Nothing for a doubtful exchange, whose bytes are not shown, nor for a scan.
-export function cases({ parties, coupe, douteux, balayage }) {
+// A serial message: [{ genre: 'caractere', texte, octets, bits: number[10][], partie: 0, rang }].
+export function cases({ bus, parties, coupe, douteux, balayage }) {
   if (douteux || balayage) return [];
+  if (bus === 'SERIE') return casesDuMessage(parties[0].octets);
   const liste = [];
   const debut = (partie) => ({ genre: 'debut', texte: T.debut, partie, rang: -1 });
   parties.forEach(({ adresse, sens, octets, accuses }, partie) => {

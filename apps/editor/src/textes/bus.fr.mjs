@@ -1,4 +1,4 @@
-// The strings of the I2C exchanges (src/bus/), in French.
+// The strings of the I2C exchanges and of the serial messages (src/bus/), in French.
 
 // 1er, 2e...
 const rang = (n) => (n === 1 ? '1er' : `${n}e`);
@@ -64,6 +64,8 @@ export const TEXTES_BUS = {
   // The boxes of an exchange (bus/bits.mjs): start, stop, the direction after an address, and
   // the last byte of a reading.
   cases: { debut: 'D', arret: 'A', ecriture: 'É', lecture: 'L', fin: 'fin' },
+  // The box of a serial character that has no glyph of its own.
+  caracteres: { ' ': 'espace', '\r': '\\r', '\n': '\\n', '\t': '\\t' },
 
   // What shows an exchange bit by bit (analyseur/SignalI2c.jsx).
   signal: {
@@ -189,6 +191,7 @@ export const TEXTES_BUS = {
 
   // Who sends to whom, and what, in a few words.
   carte: 'carte',
+  ordinateur: 'ordinateur',
   tousLesAppareils: 'toutes les adresses',
   acteurs: (de, vers) => `${de} → ${vers}`,
   entre: (de, autres) => `${de} ↔ ${autres.join(', ')}`,
@@ -257,5 +260,20 @@ export const TEXTES_BUS = {
       ? `${enumerer(adresses)} répond${adresses.length > 1 ? 'ent' : ''}`
       : 'personne ne répond';
     return `La carte cherche qui est là : ${qui}.`;
+  },
+
+  // A serial message. contenu: texte(), pasUnTexte() or nothing.
+  serie: {
+    texte: (texte) => `le texte «\u00a0${texte}\u00a0»`,
+    // valeurs: the bytes, or '' when there are too many.
+    pasUnTexte: (n, valeurs) =>
+      (n > 1 ? 'des octets qui ne forment pas un texte' : 'un octet qui n’est pas un texte') +
+      (valeurs && ` (${valeurs})`),
+    envoie: (n, contenu, fin) =>
+      `La carte envoie ${octets(n)} : ${contenu}, ${fin ? `puis la fin de ligne (${fin})` : 'sans fin de ligne'}.`,
+    ligneVide: (n, fin) =>
+      `La carte envoie ${octets(n)} : une ligne vide, avec la fin de ligne (${fin}).`,
+    coupe: (n, contenu) =>
+      `La carte envoie au moins ${octets(n)}${contenu && ` : ${contenu}`}. La fin du message n’a pas été enregistrée.`,
   },
 };

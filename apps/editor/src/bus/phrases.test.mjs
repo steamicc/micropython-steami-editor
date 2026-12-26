@@ -369,3 +369,101 @@ test('the same gesture: address, direction and register, whatever the values', (
   // Two bytes of register on the VL53L1X.
   assert.ok(!memeGeste(ecrire(0x29, [0, 0x89]), ecrire(0x29, [0, 0x96])));
 });
+
+const message = (texte, plus) => ({
+  bus: 'SERIE',
+  origine: 'mesure',
+  coupe: false,
+  ...plus,
+  parties: [{ sens: 'ecriture', octets: [...Buffer.from(texte)] }],
+});
+const phraseDuMessage = (texte, plus) => decrire(message(texte, plus)).phrase;
+
+test('a serial message: its bytes, its text, its end of line', () => {
+  const d = decrire(message('Bonjour\r\n'));
+  assert.deepEqual([d.acteurs, d.resume, d.etat], ['carte → ordinateur', '9 octets', 'normal']);
+  assert.equal(
+    d.phrase,
+    'La carte envoie 9 octets : le texte «\u00a0Bonjour\u00a0», puis la fin de ligne (\\r\\n).',
+  );
+  assert.equal(phraseDuMessage('Bonjour\r\n', { origine: 'simule' }), d.phrase);
+});
+test('a serial message without an end of line', () => {
+  assert.equal(
+    phraseDuMessage('a'),
+    'La carte envoie 1 octet : le texte «\u00a0a\u00a0», sans fin de ligne.',
+  );
+  assert.match(phraseDuMessage('a\n'), /2 octets : .*, puis la fin de ligne \(\\n\)\./);
+});
+test('an empty line', () => {
+  assert.equal(
+    phraseDuMessage('\r\n'),
+    'La carte envoie 2 octets : une ligne vide, avec la fin de ligne (\\r\\n).',
+  );
+  assert.equal(
+    phraseDuMessage('\n'),
+    'La carte envoie 1 octet : une ligne vide, avec la fin de ligne (\\n).',
+  );
+});
+test('a tab or a lone return in a text is written as in Python', () =>
+  assert.match(phraseDuMessage('a\tb\rc\r\n'), /le texte «\u00a0a\\tb\\rc\u00a0»/));
+test('bytes that are not a text are listed, not turned into characters', () => {
+  assert.equal(
+    phraseDuMessage([0xff, 0x00]),
+    'La carte envoie 2 octets : des octets qui ne forment pas un texte (0xFF 0x00), sans fin de ligne.',
+  );
+  assert.equal(
+    phraseDuMessage([0xff, 13, 10]),
+    'La carte envoie 3 octets : un octet qui n’est pas un texte (0xFF), puis la fin de ligne (\\r\\n).',
+  );
+  assert.equal(
+    phraseDuMessage(Array(20).fill(0xff)),
+    'La carte envoie 20 octets : des octets qui ne forment pas un texte, sans fin de ligne.',
+  );
+});
+test('a text of more than 40 characters is shortened, counted in characters', () => {
+  assert.match(phraseDuMessage('é'.repeat(40)), /«\u00a0é{40}\u00a0»/);
+  assert.match(phraseDuMessage('😀'.repeat(41)), /164 octets : le texte «\u00a0(😀){40}…\u00a0»/u);
+});
+test('a cut serial message states only what was seen', () => {
+  const d = decrire(message('Bon', { coupe: true }));
+  assert.deepEqual([d.etat, d.resume], ['coupe', 'sans fin']);
+  assert.equal(
+    d.phrase,
+    'La carte envoie au moins 3 octets : le texte «\u00a0Bon\u00a0». La fin du message n’a pas été enregistrée.',
+  );
+  // The cut fell in the middle of a character, or between the two bytes of the end of line.
+  for (const octets of [
+    [0x42, 0xc3],
+    [0x42, 0x0d],
+  ]) {
+    assert.match(phraseDuMessage(octets, { coupe: true }), /2 octets : le texte «\u00a0B\u00a0»\./);
+  }
+  assert.equal(
+    phraseDuMessage([0xc3], { coupe: true }),
+    'La carte envoie au moins 1 octet. La fin du message n’a pas été enregistrée.',
+  );
+  assert.equal(phraseDuMessage([], { coupe: true }), null);
+});
+test('a doubtful serial message has no text and no sentence', () => {
+  const d = decrire(message('Bon', { douteux: true }));
+  assert.deepEqual(
+    [d.etat, d.phrase, d.resume, d.acteurs],
+    ['douteux', null, 'décodage douteux', 'carte → ordinateur'],
+  );
+});
+test('the same serial messages one after the other make one line', () => {
+  const liste = [message('a\r\n'), message('a\r\n'), message('b\r\n')];
+  liste.push(message([], { douteux: true }), message([], { coupe: true }));
+  assert.deepEqual(
+    regrouper(liste).map(({ fois, rang }) => [fois, rang]),
+    [
+      [2, 1],
+      [1, 3],
+      [1, 4],
+      [1, 5],
+    ],
+  );
+  // Without any byte, it is not the probe of a scan.
+  assert.equal(regrouper([message([])]).length, 1);
+});
