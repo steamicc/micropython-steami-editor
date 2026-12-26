@@ -20,7 +20,7 @@ module.exports = [
     },
   },
   {
-    files: ['apps/**/*.jsx', 'apps/**/src/**/*.js'],
+    files: ['apps/**/*.jsx', 'apps/**/src/**/*.js', 'packages/**/*.jsx'],
     plugins: { react, 'react-hooks': reactHooks },
     languageOptions: {
       parserOptions: { ecmaFeatures: { jsx: true } },
@@ -41,7 +41,7 @@ module.exports = [
     },
   },
   {
-    files: ['*.config.js', '.validate-branch-namerc.js'],
+    files: ['*.config.js', '.validate-branch-namerc.js', '**/*.cjs'],
     languageOptions: { sourceType: 'commonjs' },
   },
   {

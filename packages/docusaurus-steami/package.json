@@ -1,0 +1,54 @@
+{
+  "name": "@steamicc/docusaurus-steami",
+  "version": "0.0.0-development",
+  "description": "What the Docusaurus sites about the STeaMi board share: the « Simuler » button, which runs a MicroPython program in a simulated board.",
+  "license": "GPL-3.0-or-later",
+  "type": "module",
+  "exports": {
+    "./simuler": "./src/simuler/index.jsx",
+    "./greffon/simuler": "./src/greffon/simuler.cjs",
+    "./essais": "./src/essais/index.mjs",
+    "./service-worker/*": "./src/service-worker/*.js"
+  },
+  "bin": {
+    "steami-recuperer-demo": "bin/steami-recuperer-demo.sh"
+  },
+  "files": [
+    "bin",
+    "src",
+    "!**/*.test.mjs"
+  ],
+  "engines": {
+    "node": ">=20.18.0"
+  },
+  "peerDependencies": {
+    "@docusaurus/core": "^3.10.0",
+    "@docusaurus/theme-common": "^3.10.0",
+    "react": "^19.0.0"
+  },
+  "peerDependenciesMeta": {
+    "@docusaurus/core": {
+      "optional": true
+    },
+    "@docusaurus/theme-common": {
+      "optional": true
+    }
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/steamicc/micropython-steami-editor.git",
+    "directory": "packages/docusaurus-steami"
+  },
+  "homepage": "https://github.com/steamicc/micropython-steami-editor/tree/main/packages/docusaurus-steami#readme",
+  "bugs": "https://github.com/steamicc/micropython-steami-editor/issues",
+  "keywords": [
+    "steami",
+    "micropython",
+    "docusaurus",
+    "simulator"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  }
+}

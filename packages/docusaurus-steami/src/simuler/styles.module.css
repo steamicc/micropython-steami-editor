@@ -1,0 +1,54 @@
+.messages p {
+  margin: 0;
+}
+
+.echec {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+/* Le cadre de la carte simulée, sur toute la largeur du bloc. */
+.zone {
+  position: relative;
+  container-type: inline-size;
+  border-bottom: 1px solid var(--ifm-color-emphasis-300);
+}
+
+.zone:focus {
+  outline: none;
+}
+
+.attente {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  margin: 0;
+}
+
+/* Hauteurs mesurées par l'éditeur (son README) : la page de démo tient sans défiler. */
+.cadre {
+  display: block;
+  width: 100%;
+  height: 470px;
+  border: 0;
+}
+
+.cadre[data-prete='non'] {
+  opacity: 0;
+}
+
+/* Étroit : la carte, puis 60 px par capteur, moins cinq pour le premier. */
+@container (max-width: 479px) {
+  .cadre {
+    height: calc(570px + max(0px, var(--capteurs) * 60px - 5px));
+  }
+}
+
+.lecture {
+  width: 0.7em;
+  height: 0.7em;
+  margin-right: 0.4em;
+}
