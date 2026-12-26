@@ -547,8 +547,11 @@ export const TEXTES_BUS = {
         octet: 'Rien ne dit à quoi sert cet octet.',
       },
       // n bytes of the total ones of the value, or of the frame; mesure: they are on the drawing.
-      omis: (n, total, deLaValeur, mesure) =>
-        `${n} des ${total} octets de la ${deLaValeur ? 'valeur' : 'trame'} ne sont pas ${mesure ? 'montrés bit par bit' : 'dessinés'}.`,
+      omis(n, total, deLaValeur, mesure) {
+        const s = n > 1 ? 's' : '';
+        const nePas = `${n} des ${total} octets de la ${deLaValeur ? 'valeur' : 'trame'} ${n > 1 ? 'ne sont' : 'n’est'} pas`;
+        return `${nePas} ${mesure ? `montré${s} bit par bit` : `dessiné${s}`}.`;
+      },
       ordre: 'Les bits partent du plus faible (0) au plus fort (7), comme sur la voie série.',
       accord: 'Pas d’horloge : la carte et les modules connaissent d’avance la durée d’un bit.',
       legende:
