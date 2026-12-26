@@ -30,7 +30,8 @@ async function observer({ programme = 'x = 1\n', ligne, messages, erreur = null 
   await repl.executer(programme, {});
   return observation.etat;
 }
-const direVraie = async (nom) => direObservation(await observer(vraies[nom]), J);
+const direVraie = async (nom, plus) =>
+  direObservation(await observer({ ...vraies[nom], ...plus }), J);
 
 // Levels at 4 MHz.
 const REPOS = [1, 400];
@@ -89,8 +90,48 @@ test('the first call of a sensor: only its preparation, and how to see its readi
   assert.deepEqual(await direVraie('uneFois'), {
     // The background frame of the capture is not counted.
     etat: J.mesure(3, 1, 1),
-    messages: [J.pleine('12,5'), J.enBoucle],
+    // The board told how long the line lasted: 213.32 ms.
+    messages: [J.pleine('12,5', 213), J.enBoucle],
   });
+  assert.match(J.pleine('12,5', 213), /^La ligne a duré au moins 213 ms/);
+});
+
+test('the reading is there: no advice of a loop, only that the line went on', async () => {
+  assert.deepEqual(await direVraie('alim'), {
+    etat: J.mesure(3, 1, 1),
+    messages: [J.pleine('12,5', 16)],
+  });
+});
+
+test('a line that raised after its reading: its error, not a loop', async () => {
+  const erreur = [
+    'Traceback (most recent call last):',
+    '  File "<stdin>", line 8, in <module>',
+    '  File "<stdin>", line 7, in f',
+    'ZeroDivisionError: divide by zero',
+    '',
+  ].join('\r\n');
+  assert.deepEqual(await direVraie('erreur', { erreur }), {
+    etat: J.mesure(7, 1, 1),
+    messages: [J.enErreur],
+  });
+  // An error elsewhere is not said of the line. How long it lasted is not known.
+  const ailleurs = erreur.replace('line 7', 'line 5');
+  assert.deepEqual((await direVraie('erreur', { erreur: ailleurs })).messages, [
+    J.pleine('12,5'),
+    J.finNonVue,
+  ]);
+  // Before any reading: what the end of the capture leaves out, but still no loop.
+  const { messages } = await direVraie('attente', {
+    erreur:
+      'Traceback (most recent call last):\r\n  File "<stdin>", line 3, in <module>\r\nOSError: x',
+  });
+  assert.deepEqual(messages, [J.problemes['vide-debut'](3, 12.5), J.enErreur]);
+  // Stopped by hand: no error of the program.
+  const arretee = await direVraie('erreur', {
+    erreur: erreur.replace('ZeroDivisionError: divide by zero', 'KeyboardInterrupt: '),
+  });
+  assert.ok(!arretee.messages.includes(J.enErreur));
 });
 
 test('nothing for the line, with or without a background frame', async () => {
@@ -98,12 +139,22 @@ test('nothing for the line, with or without a background frame', async () => {
   assert.deepEqual(await direVraie('absent'), { etat: null, messages: [J.problemes.vide(3)] });
 });
 
+test('nothing went by: the module may not be plugged, and the Console tells it', () => {
+  for (const cas of ['vide', 'vide-evenement']) {
+    const texte = J.problemes[cas](3);
+    assert.match(texte, /Console dit « not on the Jacdac bus »/);
+    assert.ok(texte.indexOf('Console') < texte.indexOf('normal'), texte);
+  }
+});
+
 test('nothing before the memory was full: the request may have left after', async () => {
   assert.deepEqual(await direVraie('attente'), {
     etat: null,
-    messages: [J.problemes['vide-debut'](3, 12.5), J.enBoucle],
+    messages: [J.problemes['vide-debut'](3, 12.5), J.enBoucleSiModule],
   });
   assert.match(J.problemes['vide-debut'](3, 12.5), /12,5 ms/);
+  // The line may be a sleep_ms().
+  assert.match(J.enBoucleSiModule, /^Si la ligne interroge un module/);
 });
 
 test('a second try already made is not advised', async () => {
@@ -116,6 +167,15 @@ test('a second try already made is not advised', async () => {
   assert.deepEqual(messages, [J.problemes['vide-debut'](1, 12.5)]);
 });
 
+test('a second try that is not kept counts too, while the program runs', async () => {
+  const sansReponse = remplir([REPOS, ...surLeFil(question)]);
+  const une = capture(sansReponse, { pleine: 1 });
+  const { messages } = await dire(une);
+  assert.deepEqual(messages, [J.sansReponse('12,5'), J.enBoucle]);
+  const deux = await dire([...une, ...capture(sansReponse, { passage: 2, pleine: 1 })]);
+  assert.deepEqual(deux, { etat: J.mesure(1, 1, 1), messages: [J.sansReponse('12,5')] });
+});
+
 test('a doubtful frame: never said that nothing went by', async () => {
   const suites = [REPOS, ...surLeFil(abimee), REPOS];
   assert.deepEqual(await dire([...capture(suites), fin(1)]), {
@@ -126,7 +186,19 @@ test('a doubtful frame: never said that nothing went by', async () => {
     assert.doesNotMatch(texte, /rien/i);
   }
   const { messages } = await dire([...capture(remplir(suites), { pleine: 1 }), fin(1)]);
-  assert.deepEqual(messages, [J.problemes['vide-debut'](1, 12.5), J.apresDouteux, J.enBoucle]);
+  assert.deepEqual(messages, [
+    J.problemes['vide-debut'](1, 12.5),
+    J.apresDouteux,
+    J.enBoucleSiModule,
+  ]);
+  assert.match(J.problemes['vide-douteux'](1), /recommencer l’observation/i);
+  // Beside an event, which is in the list: only a request is missing.
+  const evenementAvant = [REPOS, ...surLeFil(evenement), ...suites];
+  assert.deepEqual(await dire([...capture(evenementAvant), fin(1)]), {
+    etat: J.mesure(1, 1, 1),
+    messages: [J.problemes['vide-douteux'](1), J.apresDouteux],
+  });
+  assert.doesNotMatch(J.problemes['vide-douteux'](1), /échange/);
   // Beside an exchange too: it may be of the line.
   const avec = await dire([...capture([...suites, ...surLeFil(question), REPOS]), fin(1)]);
   assert.deepEqual(avec, { etat: J.mesure(1, 1, 1), messages: [J.apresDouteux] });

@@ -9,6 +9,8 @@
 //     line, those told so far: { [identifier]: classes of their services }), echanges (in
 //     Jacdac, also what is no exchange of the line: background, events), rang (of the capture
 //     shown), sansFin (the end of its line was not seen),
+//     captures (the passage of the latest capture received of the line, shown or not, 0 without any),
+//     enErreur (an error of the program ended the line in the passage shown),
 //     memoireApres (the program lacked memory after a capture), noms (the variables read at the
 //     end of the line, null when it cannot be marked), affecte (whether it sets any, read or
 //     not), valeur ({ passage, textes } of the passage of the capture shown, or null), derniere
@@ -257,6 +259,8 @@ export function creerObservation({ surChangement = () => {} } = {}) {
       incomplete: false,
       rang: RIEN,
       sansFin: false,
+      captures: 0,
+      enErreur: false,
       memoireApres: false,
       probleme: pris ? 'nom' : null,
     });
@@ -289,13 +293,17 @@ export function creerObservation({ surChangement = () => {} } = {}) {
     const note = { ...noter(defaut, echanges, manque, regles), sansFin: Boolean(capture.sansFin) };
     // Without any exchange, a capture that stops too early says nothing of the rest of the line.
     const vide = !defaut && note.rang === RIEN;
-    if (passage === 2 && etat.capture && garderPremiere(courante.note, note, finExigee)) return;
+    if (passage === 2 && etat.capture && garderPremiere(courante.note, note, finExigee)) {
+      changer({ captures: passage });
+      return;
+    }
     courante.note = note;
     changer({
       rang: note.rang,
       sansFin: note.sansFin,
       phase: etat.phase === 'finie' ? 'finie' : 'recue',
       passage,
+      captures: passage,
       capture,
       valeur: courante.valeurs[passage] ?? null,
       echanges,
@@ -425,7 +433,8 @@ export function creerObservation({ surChangement = () => {} } = {}) {
       !courante.suite &&
       etat.passage === etat.passages &&
       erreur?.includes(`File "<stdin>", line ${etat.ligne}, `);
-    if (etat.capture && finieParErreur) changer({ sansFin: false });
+    const interrompu = arrete || erreur?.includes('KeyboardInterrupt');
+    if (etat.capture && finieParErreur) changer({ sansFin: false, enErreur: !interrompu });
     if (erreur?.includes('MemoryError')) {
       // The observer holds memory: the program may well run without it.
       changer({
@@ -434,7 +443,6 @@ export function creerObservation({ surChangement = () => {} } = {}) {
       });
       return;
     }
-    const interrompu = arrete || erreur?.includes('KeyboardInterrupt');
     let raison = 'perdue';
     if (sansMarques) raison = sansMarques;
     else if (absent) raison = 'redemarree';

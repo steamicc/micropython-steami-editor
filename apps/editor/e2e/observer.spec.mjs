@@ -1004,9 +1004,18 @@ for (const largeur of [1366, 390]) {
     await observerJacdac(page, vraies.uneFois, largeur);
     await expect(page.getByText(J.mesure(3, 1, 1), { exact: true })).toBeVisible();
     await expect(vue(page).locator('.echanges-probleme')).toHaveText([
-      J.pleine('12,5'),
+      J.pleine('12,5', 213),
       J.enBoucle,
     ]);
+    // Where the messages do not all show, a shadow at the bottom tells that there are more.
+    const suite = await vue(page)
+      .getByRole('status')
+      .evaluate((region) => ({
+        cachee: region.scrollHeight > region.clientHeight,
+        ombre: getComputedStyle(region).backgroundImage.includes('gradient'),
+      }));
+    if (largeur === 390) expect(suite.cachee).toBe(true);
+    if (suite.cachee) expect(suite.ombre).toBe(true);
     await expect(lignesJacdac(page)).toHaveCount(1);
     await expect(lignesJacdac(page)).toBeInViewport();
     await expect(fond(page)).toHaveText(/1 trame$/);
@@ -1049,13 +1058,13 @@ for (const [cas, essai, messages, etatDuFond] of [
   [
     'a capture full before any request',
     vraies.attente,
-    [J.problemes['vide-debut'](3, 12.5), J.enBoucle],
+    [J.problemes['vide-debut'](3, 12.5), J.enBoucleSiModule],
     /1 trame$/,
   ],
   [
     'a doubtful frame alone',
     { ...vraies.attente, messages: illisible },
-    [J.problemes['vide-debut'](3, 12.5), J.apresDouteux, J.enBoucle],
+    [J.problemes['vide-debut'](3, 12.5), J.apresDouteux, J.enBoucleSiModule],
     /1 trame$/,
   ],
   [
@@ -1073,6 +1082,23 @@ for (const [cas, essai, messages, etatDuFond] of [
       await expect(vue(page)).not.toContainText(mot);
   });
 }
+
+test('in Jacdac, a line that raised after its reading: the error, not a loop', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.addEventListener('DOMContentLoaded', () =>
+      window.__carte.tracer(
+        'Traceback (most recent call last):\r\n  File "<stdin>", line 8, in <module>\r\n  File "<stdin>", line 7, in f\r\nZeroDivisionError: divide by zero\r\n',
+      ),
+    );
+  });
+  await observerJacdac(page, vraies.erreur);
+  // The page shows the error in the Console by itself.
+  await expect(onglet(page, TEXTES.ongletConsole)).toHaveAttribute('aria-selected', 'true');
+  await onglet(page, TEXTES.ongletAnalyseur).click();
+  await expect(page.getByText(J.mesure(7, 1, 1), { exact: true })).toBeVisible();
+  await expect(vue(page).locator('.echanges-probleme')).toHaveText([J.enErreur]);
+  await expect(lignesJacdac(page)).toContainText('18,5 °C');
+});
 
 test('in Jacdac, an unreadable frame gives its bytes only', async ({ page }) => {
   await observerJacdac(page, { ...vraies.attente, messages: illisible });

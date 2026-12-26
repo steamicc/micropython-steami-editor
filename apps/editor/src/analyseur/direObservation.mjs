@@ -1,4 +1,5 @@
 // What the view says of the observation of a line on the board (observation/observation.mjs).
+import { paquets } from '../bus/jacdac.mjs';
 import { decrire } from '../bus/phrases.mjs';
 import { TEXTES_BUS as T } from '../textes/bus.fr.mjs';
 import { separerFond } from './fond.mjs';
@@ -9,17 +10,45 @@ function nature(echanges) {
   return echanges.some((e) => e.genre === 'evenement') ? 'evenement' : null;
 }
 
+// The registers that the library reads to prepare a module, or that only tell its state: the number
+// of its LEDs (0x081, 0x182), the state that every service has (0x103).
+const DE_PREPARATION = [0x081, 0x182, 0x103];
+
+// Whether an exchange has the answer to a reading that the program may have asked for.
+function estLue(echange) {
+  const { genre, classe, parties } = echange;
+  // The service 0 is the module itself.
+  if (genre !== 'lecture' || classe === 0 || decrire(echange).etat !== 'normal') return false;
+  const [{ commande }] = paquets(parties[0].octets);
+  return !DE_PREPARATION.includes(commande & 0x0fff);
+}
+
+// How long the line lasted, in whole ms, when the board told it and it is longer than the capture
+// (ms), or null. The clock of the board may miss some time, never add any.
+function dureeDeLaLigne({ duree, sansFin }, ms) {
+  const entiers = Math.floor(duree / 1000);
+  return !sansFin && entiers > ms ? entiers : null;
+}
+
 // What a capture of the Jacdac line that filled the memory leaves to say, vus being its exchanges
 // without the background. A line may hold several requests, far from each other.
-function direPleine({ passage, passages, derniere, incomplete }, vus, ms, mots) {
-  const messages = [];
+function direPleine(etat, vus, ms, mots) {
+  const { passage, passages, captures, derniere, incomplete, enErreur, capture } = etat;
+  const messages = enErreur ? [mots.enErreur] : [];
+  const lue = vus.some(estLue);
   const duree = mots.duree(ms);
   if (incomplete) {
     const attendue = vus.some((e) => decrire(e).etat === 'personne');
-    messages.push(attendue ? mots.sansReponse(duree) : mots.pleine(duree));
+    if (attendue) messages.push(mots.sansReponse(duree));
+    // After an error, the capture went on over a line that had ended.
+    else if (!enErreur || !lue) messages.push(mots.pleine(duree, dureeDeLaLigne(capture, ms)));
   }
-  // Two passages at most are captured.
-  if (Math.max(passage, passages, derniere?.passage ?? 0) < 2) messages.push(mots.enBoucle);
+  // Another passage would show more only if the reading is not there and no error stops the loop
+  // before. Two passages at most are captured.
+  const vusPasser = Math.max(passage, passages, captures, derniere?.passage ?? 0);
+  if (vusPasser < 2 && !enErreur && !lue) {
+    messages.push(incomplete ? mots.enBoucle : mots.enBoucleSiModule);
+  }
   return messages;
 }
 

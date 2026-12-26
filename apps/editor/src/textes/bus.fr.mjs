@@ -42,9 +42,10 @@ const PROBLEMES = {
 const RIEN_SUR_LE_FIL =
   'Certains appels n’envoient rien : was_pressed() lit un appui déjà reçu, et une mesure de moins de 50 ms est réutilisée.';
 
-// The same, once the line of the board has run.
+// The same, once the line of the board has run. The words in English are those that the library
+// prints. First what there is to do.
 const RIEN_DEMANDE =
-  'C’est normal si elle lit un appui ou un geste déjà reçu, ou une mesure prise il y a moins de 50 ms.';
+  'Si la Console dit « not on the Jacdac bus », vérifier le branchement du module. Sinon, c’est normal pour une ligne sans module, un appui ou un geste déjà reçu, ou une mesure prise il y a moins de 50 ms.';
 
 const dixiemes = (ms) => ms.toFixed(1).replace('.', ',').replace(',0', '');
 
@@ -520,7 +521,8 @@ export const TEXTES_BUS = {
       vide: (ligne) => `Rien n’a circulé pour la ligne ${ligne}. ${RIEN_DEMANDE}`,
       'vide-evenement': (ligne) =>
         `La carte n’a rien demandé aux modules pendant la ligne ${ligne}. ${RIEN_DEMANDE}`,
-      'vide-douteux': (ligne) => `Aucun échange lisible pendant la ligne ${ligne}.`,
+      'vide-douteux': (ligne) =>
+        `Aucune demande lisible de la carte pendant la ligne ${ligne}. Recommencer l’observation.`,
       // Not seen, but a frame that is wrong or cut may be one.
       'vide-debut': (ligne, ms) =>
         `Aucune demande vue pour la ligne ${ligne} : la capture s’arrête après ${dixiemes(ms)} ms, une demande a pu partir ensuite.`,
@@ -528,14 +530,21 @@ export const TEXTES_BUS = {
     // With a doubtful frame, wherever it is.
     apresDouteux:
       'Au moins une trame est illisible, de la carte ou d’un module : elle est dans le trafic de fond.',
-    // With a capture that filled the memory. duree: that of the capture.
+    // With a capture that filled the memory. duree: that of the capture; ligneMs: that of the
+    // line, null when it is not known.
     duree: dixiemes,
-    pleine: (duree) =>
-      `La capture s’arrête après ${duree} ms : si la ligne a duré plus longtemps, la suite n’est pas montrée.`,
+    pleine: (duree, ligneMs = null) =>
+      ligneMs
+        ? `La ligne a duré au moins ${ligneMs} ms et la capture s’arrête après ${duree} ms : la suite n’est pas montrée.`
+        : `La capture s’arrête après ${duree} ms : si la ligne a duré plus longtemps, la suite n’est pas montrée.`,
     sansReponse: (duree) =>
       `La capture s’arrête après ${duree} ms sans la réponse attendue. Si elle s’est perdue, la carte la redemande 30 ms plus tard : le module n’est pas forcément en panne.`,
     enBoucle:
       'Le premier appel prépare souvent le module. Dans une boucle, le deuxième passage est souvent plus complet.',
+    // Without any request seen: the line may not be about a module.
+    enBoucleSiModule:
+      'Si la ligne interroge un module, le deuxième passage dans une boucle est souvent plus complet.',
+    enErreur: 'La ligne s’est arrêtée sur une erreur, écrite dans la Console.',
     choisir: 'Choisir un échange pour voir ses trames.',
     illisible: 'Trame illisible : ses octets sont donnés tels quels, sans valeur.',
     titre: (numero) => `Échange ${numero}`,
