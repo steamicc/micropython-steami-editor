@@ -436,3 +436,11 @@ test('a long measured serial message stops its window with the last byte drawn',
   assert.equal(court.fin, mesure.parties[0].reperes[3][1]);
   verifierSerie(court, fenetre(bonjour, court));
 });
+
+test('the box of an invisible character shows its code', () => {
+  const boites = cases(message([...Buffer.from('a\u202E\u00A0👨\u200D👩')]));
+  assert.deepEqual(
+    boites.map((c) => c.texte),
+    ['a', 'U+202E', 'U+00A0', '👨', 'U+200D', '👩'],
+  );
+});

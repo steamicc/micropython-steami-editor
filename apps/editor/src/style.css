@@ -2842,6 +2842,12 @@ h2.section-titre {
   font-weight: 500;
 }
 
+/* In place of a text, there is none to show: not in the code font, and slanted. */
+.echanges-note {
+  font-style: italic;
+  color: var(--gris);
+}
+
 /* An exchange or a message bit by bit (analyseur/Signal.jsx). */
 .signal-cases {
   position: relative;

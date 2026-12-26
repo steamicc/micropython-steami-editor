@@ -19,6 +19,17 @@ function adressesEnHexa(adresses) {
   return adresses.length > ADRESSES_ECRITES ? T.premiersOctets(debut, adresses.length) : debut;
 }
 
+function Extrait({ echange }) {
+  const { texte, note } = extrait(echange);
+  if (note) return <span className="echanges-note">{texte}</span>;
+  // Isolated: a text read from right to left does not move what follows it.
+  return (
+    <span className="echanges-texte">
+      <bdi>{texte}</bdi>
+    </span>
+  );
+}
+
 // Memoized: most lines stay the same from one batch to the next.
 const Ligne = memo(function Ligne(proprietes) {
   const { id, echange, fois, numero, dernier, choisie, onChoisir } = proprietes;
@@ -51,7 +62,7 @@ const Ligne = memo(function Ligne(proprietes) {
       )}
       {/* A serial message: its text is what one looks for, and its way never changes. */}
       {echange.bus === 'SERIE' ? (
-        <span className="echanges-texte">{extrait(echange)}</span>
+        <Extrait echange={echange} />
       ) : (
         <span className="echanges-acteurs">{acteurs}</span>
       )}
@@ -123,11 +134,10 @@ const Detail = memo(function Detail({ echange, titre, capture }) {
   );
 });
 
-// The I2C exchanges of a program, or its serial messages, and the one chosen. liste: the last ones (bus/phrases.mjs
-// gives their shape); oublies: how many came before them; etat:
-// the line that says what they are; messages: what went wrong with them; vide: what to say
-// without any; capture: that of the board, from which the exchanges of liste were decoded;
-// sansFin: the end of the observed line was not seen; reperes: in the simulator, a line is
+// The I2C exchanges of a program, or its serial messages, and the one chosen. liste: the last
+// ones (bus/phrases.mjs gives their shape); oublies: how many came before them; etat: the line
+// that says what they are; messages: what went wrong with them; vide: what to say without any;
+// capture: that of the board, from which the exchanges of liste were decoded; sansFin: the end of the observed line was not seen; reperes: in the simulator, a line is
 // observed, and its exchanges stand out; sources: each one says the line that made it; debut: the
 // list is shown from its start, not followed; surChoix(): one has just been chosen, and is in view;
 // mots: what names the list and its lines, for the messages.

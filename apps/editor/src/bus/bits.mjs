@@ -8,7 +8,7 @@
 // the byte, which has ten bits of the same width, from the start to the stop.
 import { TEXTES_BUS } from '../textes/bus.fr.mjs';
 import { hexa } from './phrases.mjs';
-import { caracteres } from './serie.mjs';
+import { caracteres, montrer } from './serie.mjs';
 
 const SCL = 1;
 const SDA = 2;
@@ -32,10 +32,18 @@ const bitsSerie = (octet) => [0, ...Array.from({ length: 8 }, (_, i) => (octet >
 function casesDuMessage(octets) {
   let rang = 0;
   return caracteres(octets).map((c) => {
-    const texte =
-      c.texte === null ? hexa(c.octets[0]) : (TEXTES_BUS.caracteres[c.texte] ?? c.texte);
+    const brut = c.texte === null;
+    const texte = brut ? hexa(c.octets[0]) : (TEXTES_BUS.caracteres[c.texte] ?? montrer(c.texte));
     const bits = c.octets.map(bitsSerie);
-    const boite = { genre: 'caractere', texte, octets: c.octets, bits, partie: 0, rang };
+    const boite = {
+      genre: 'caractere',
+      texte,
+      octets: c.octets,
+      bits,
+      partie: 0,
+      rang,
+      ...(brut && { brut }),
+    };
     rang += c.octets.length;
     return boite;
   });
@@ -45,7 +53,8 @@ function casesDuMessage(octets) {
 // fin: the last byte of a reading, not acknowledged.
 // rang is that of the byte in its part; -1 for its start, after the last byte for the stop.
 // Nothing for a doubtful exchange, whose bytes are not shown, nor for a scan.
-// A serial message: [{ genre: 'caractere', texte, octets, bits: number[10][], partie: 0, rang }].
+// A serial message: [{ genre: 'caractere', texte, octets, bits: number[10][], partie: 0, rang,
+// brut? }], brut for a byte that is not of a text.
 export function cases({ bus, parties, coupe, douteux, balayage }) {
   if (douteux || balayage) return [];
   if (bus === 'SERIE') return casesDuMessage(parties[0].octets);

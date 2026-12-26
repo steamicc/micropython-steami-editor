@@ -146,6 +146,18 @@ function lire(octets) {
   return /\p{Cc}/u.test(texte) && !CONTROLES_DITS.includes(texte) ? null : texte;
 }
 
+// What would be seen as nothing, or would turn the sentence around it: the format characters
+// and the other spaces. A joiner or a tag inside an emoji is part of it.
+const INVISIBLES =
+  /(?<![\p{Extended_Pictographic}\p{Emoji_Modifier}\uFE0F])\u200D|\u200D(?!\p{Extended_Pictographic})|(?<!\u{1F3F4}[\u{E0020}-\u{E007E}]*)[\u{E0020}-\u{E007F}]|(?! |\u200D|[\u{E0020}-\u{E007F}])[\p{Cf}\p{Z}]/gu;
+
+// The text with those written as codes: U+202E.
+export const montrer = (texte) =>
+  texte.replace(
+    INVISIBLES,
+    (signe) => `U+${signe.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')}`,
+  );
+
 // [{ texte, octets }], texte null for a byte that is not of a text.
 export function caracteres(octets) {
   const liste = [];

@@ -384,14 +384,14 @@ test('a serial message: its bytes, its text, its end of line', () => {
   assert.deepEqual([d.acteurs, d.resume, d.etat], ['carte → ordinateur', '9 octets', 'normal']);
   assert.equal(
     d.phrase,
-    'La carte envoie 9 octets : le texte «\u00a0Bonjour\u00a0», puis la fin de ligne (\\r\\n).',
+    'La carte envoie 9 octets : le texte «\u00a0\u2068Bonjour\u2069\u00a0», puis la fin de ligne (\\r\\n).',
   );
   assert.equal(phraseDuMessage('Bonjour\r\n', { origine: 'simule' }), d.phrase);
 });
 test('a serial message without an end of line', () => {
   assert.equal(
     phraseDuMessage('a'),
-    'La carte envoie 1 octet : le texte «\u00a0a\u00a0», sans fin de ligne.',
+    'La carte envoie 1 octet : le texte «\u00a0\u2068a\u2069\u00a0», sans fin de ligne.',
   );
   assert.match(phraseDuMessage('a\n'), /2 octets : .*, puis la fin de ligne \(\\n\)\./);
 });
@@ -406,7 +406,7 @@ test('an empty line', () => {
   );
 });
 test('a tab or a lone return in a text is written as in Python', () =>
-  assert.match(phraseDuMessage('a\tb\rc\r\n'), /le texte «\u00a0a\\tb\\rc\u00a0»/));
+  assert.match(phraseDuMessage('a\tb\rc\r\n'), /le texte «\u00a0\u2068a\\tb\\rc\u2069\u00a0»/));
 test('bytes that are not a text are listed, not turned into characters', () => {
   assert.equal(
     phraseDuMessage([0xff, 0x00]),
@@ -422,22 +422,28 @@ test('bytes that are not a text are listed, not turned into characters', () => {
   );
 });
 test('a text of more than 40 characters is shortened, counted in characters', () => {
-  assert.match(phraseDuMessage('é'.repeat(40)), /«\u00a0é{40}\u00a0»/);
-  assert.match(phraseDuMessage('😀'.repeat(41)), /164 octets : le texte «\u00a0(😀){40}…\u00a0»/u);
+  assert.match(phraseDuMessage('é'.repeat(40)), /«\u00a0\u2068é{40}\u2069\u00a0»/);
+  assert.match(
+    phraseDuMessage('😀'.repeat(41)),
+    /164 octets : le texte «\u00a0\u2068(😀){40}…\u2069\u00a0»/u,
+  );
 });
 test('a cut serial message states only what was seen', () => {
   const d = decrire(message('Bon', { coupe: true }));
   assert.deepEqual([d.etat, d.resume], ['coupe', 'sans fin']);
   assert.equal(
     d.phrase,
-    'La carte envoie au moins 3 octets : le texte «\u00a0Bon\u00a0». La fin du message n’a pas été enregistrée.',
+    'La carte envoie au moins 3 octets : le texte «\u00a0\u2068Bon\u2069\u00a0». La fin du message n’a pas été enregistrée.',
   );
   // The cut fell in the middle of a character, or between the two bytes of the end of line.
   for (const octets of [
     [0x42, 0xc3],
     [0x42, 0x0d],
   ]) {
-    assert.match(phraseDuMessage(octets, { coupe: true }), /2 octets : le texte «\u00a0B\u00a0»\./);
+    assert.match(
+      phraseDuMessage(octets, { coupe: true }),
+      /2 octets : le texte «\u00a0\u2068B\u2069\u00a0»\./,
+    );
   }
   assert.equal(
     phraseDuMessage([0xc3], { coupe: true }),
@@ -475,15 +481,69 @@ test('two serial messages are the same gesture, whatever their text', () => {
 });
 
 test('the extract of a serial message is its text, without its end of line', () => {
-  assert.equal(extrait(message('Été 21\r\n')), 'Été 21');
-  assert.equal(extrait(message('a  b\tc')), 'a  b\\tc');
-  assert.equal(extrait(message('\r\n')), 'ligne vide');
-  assert.equal(extrait({ ...message('x'), parties: [{ octets: [0x61, 0xff] }] }), 'a0xFF');
-  assert.equal(extrait(message('x'.repeat(80) + '\r\n')), 'x'.repeat(80));
+  const texte = (t, plus) => ({ texte: t, note: false, ...plus });
+  assert.deepEqual(extrait(message('Été 21\r\n')), texte('Été 21'));
+  assert.deepEqual(extrait(message('a  b\tc')), texte('a  b\\tc'));
+  assert.deepEqual(extrait(message('ligne vide')), texte('ligne vide'));
+  assert.deepEqual(extrait({ ...message('x'), parties: [{ octets: [0x61, 0xff] }] }), {
+    texte: 'a0xFF',
+    note: false,
+  });
+  assert.deepEqual(extrait(message('x'.repeat(80) + '\r\n')), texte('x'.repeat(80)));
   // A cut may leave a character unfinished: it is not shown.
+  const coupe = { ...message('', { coupe: true }), parties: [{ octets: [0x61, 0xc3] }] };
+  assert.deepEqual(extrait(coupe), texte('a'));
+  assert.deepEqual(extrait(message('secret', { douteux: true })), texte(''));
+});
+test('an empty line or spaces alone are told by a note', () => {
+  assert.deepEqual(extrait(message('\r\n')), { texte: 'ligne vide', note: true });
+  assert.deepEqual(extrait(message(' \r\n')), { texte: '1 espace', note: true });
+  assert.deepEqual(extrait(message('   \r\n')), { texte: '3 espaces', note: true });
+  assert.match(phraseDuMessage('   \r\n'), /5 octets : 3 espaces, puis la fin de ligne/);
+});
+test('the extract of a long message is that of its start, never cutting a character', () => {
+  const { texte } = extrait(message(`a${'é'.repeat(500)}\r\n`));
+  assert.equal(texte, `a${'é'.repeat(99)}…`);
+});
+test('invisible characters and special spaces are written as codes', () => {
+  const caches = 'a\u200Bb\u202Ec\u00A0d\u202Fe\u2028f\uFEFF\u200D';
+  const dit = 'aU+200BbU+202EcU+00A0dU+202FeU+2028fU+FEFFU+200D';
+  assert.equal(extrait(message(caches)).texte, dit);
+  assert.ok(phraseDuMessage(caches).includes(`\u2068${dit}\u2069`));
+});
+test('an emoji joined to another one stays whole', () => {
+  // A family, a woman astronaut with a skin tone, a rainbow flag, the flag of Scotland.
+  const emojis = '👨\u200D👩\u200D👧 👩🏽\u200D🚀 🏳️\u200D🌈 🏴󠁧󠁢󠁳󠁣󠁴󠁿';
+  assert.equal(extrait(message(emojis)).texte, emojis);
+  assert.equal(extrait(message('a\u200D👧')).texte, 'aU+200D👧');
+});
+test('a simulated message that is cut goes on in the next one', () => {
+  const d = decrire(message('Bon', { coupe: true, origine: 'simule' }));
+  assert.deepEqual([d.etat, d.resume], ['normal', 'suite au message suivant']);
   assert.equal(
-    extrait({ ...message('', { coupe: true }), parties: [{ octets: [0x61, 0xc3] }] }),
-    'a',
+    d.phrase,
+    'La carte envoie 3 octets : le texte «\u00a0\u2068Bon\u2069\u00a0». Ce message est long : la suite est dans le message suivant.',
   );
-  assert.equal(extrait(message('secret', { douteux: true })), '');
+  // All its bytes are there: a lone head of character, or a return, is one of them.
+  const octets = (liste) => ({
+    ...message('', { coupe: true, origine: 'simule' }),
+    parties: [{ sens: 'ecriture', octets: liste }],
+  });
+  assert.equal(extrait(octets([0x61, 0xc3])).texte, 'a0xC3');
+  assert.match(decrire(octets([0x61, 0x0d])).phrase, /\u2068a\\r\u2069/);
+});
+test('a message already seen is not read again to gather the lines', () => {
+  let lues = 0;
+  const liste = ['a', 'b'].map((texte) => {
+    const m = message(texte);
+    const { octets } = m.parties[0];
+    octets.toJSON = () => {
+      lues++;
+      return [...octets];
+    };
+    return m;
+  });
+  regrouper(liste);
+  assert.equal(regrouper(liste).length, 2);
+  assert.equal(lues, 2);
 });

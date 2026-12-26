@@ -17,6 +17,8 @@ const OCTETS_DESSINES = 64;
 const LARGEUR_OCTET = 150;
 const LARGEUR_MAX = 20000;
 const HAUTEUR = 62;
+// Pixels left before the start of a chosen byte too wide to be seen whole.
+const MARGE_DU_CHOIX = 4;
 
 // The lines of bus (BusI2c.jsx, BusSerie.jsx). reperes: those of bits.mjs; place: the two points
 // of what stands out, or null; valeurs: [[key of reperes, bit]], written on the lines; zones:
@@ -60,7 +62,12 @@ function Traces({ bus, suites, reperes, place, valeurs, zones, nom, onChoisir })
     const marge = rangee ? rangee.getBoundingClientRect().top - haut : manque;
     if (manque > 0) detail.scrollTop += Math.max(0, Math.min(manque, marge));
     if (de < boite.scrollLeft || a > boite.scrollLeft + boite.clientWidth) {
-      boite.scrollLeft = Math.max(0, (de + a - boite.clientWidth) / 2);
+      // Wider than what is seen, its start: centred, its start bit would be out of view.
+      const large = a - de > boite.clientWidth;
+      boite.scrollLeft = Math.max(
+        0,
+        large ? de - MARGE_DU_CHOIX : (de + a - boite.clientWidth) / 2,
+      );
     }
   }, [de, a]);
 

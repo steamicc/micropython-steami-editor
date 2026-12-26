@@ -292,6 +292,7 @@ export const TEXTES_BUS = {
       arret: 'arrêt',
       departDit: (valeur) => `bit de départ : ${valeur}`,
       arretDit: (valeur) => `bit d’arrêt : ${valeur}`,
+      pasUnCaractere: 'pas un caractère',
       cadre: 'Chaque octet part avec un bit de départ à 0 et finit par un bit d’arrêt à 1.',
       ordre: 'Les bits partent du plus faible (0) au plus fort (7) : c’est l’inverse de l’I²C.',
       accord:
@@ -304,7 +305,13 @@ export const TEXTES_BUS = {
 
     // The line of the list of an empty message.
     videCourt: 'ligne vide',
-    texte: (texte) => `le texte «\u00a0${texte}\u00a0»`,
+    espaces: (n) => `${n} espace${n > 1 ? 's' : ''}`,
+    // A long message of the simulator, cut: what its line and its sentence say.
+    suiteCourte: 'suite au message suivant',
+    suite: (n, contenu) =>
+      `La carte envoie ${octets(n)} : ${contenu}. Ce message est long : la suite est dans le message suivant.`,
+    // Isolated (U+2068, U+2069): a text read from right to left does not move the sentence.
+    texte: (texte) => `le texte «\u00a0\u2068${texte}\u2069\u00a0»`,
     // valeurs: the bytes, or '' when there are too many.
     pasUnTexte: (n, valeurs) =>
       (n > 1 ? 'des octets qui ne forment pas un texte' : 'un octet qui n’est pas un texte') +

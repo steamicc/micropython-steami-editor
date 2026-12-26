@@ -11,7 +11,10 @@ function Case({ boite }) {
   return (
     <>
       <span className="signal-case-texte">{boite.texte}</span>
-      <span className="signal-envoye">{boite.octets.map((octet) => hexa(octet)).join(' ')}</span>
+      {/* A byte of no text is already written above. */}
+      <span className="signal-envoye">
+        {boite.brut ? S.pasUnCaractere : boite.octets.map((octet) => hexa(octet)).join(' ')}
+      </span>
     </>
   );
 }
@@ -33,7 +36,8 @@ function Explication({ boite, choix, onChoisir }) {
         return (
           <Fragment key={rang}>
             <p>{S.enBits(hexa(boite.octets[k]))}</p>
-            <div className="signal-bits">
+            {/* Named: the rows of a character of several bytes have buttons of the same names. */}
+            <div className="signal-bits" role="group" aria-label={S.enBits(hexa(boite.octets[k]))}>
               {bits.map((valeur, i) => {
                 const choisi = choix.rang === rang && choix.bit === i;
                 return (

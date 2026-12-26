@@ -357,7 +357,7 @@ for (const largeur of [1366, 390]) {
     await messages(page).focus();
     await page.keyboard.press('Home');
     await expect(vue(page)).toContainText(SERIE.titre(1));
-    await expect(vue(page)).toContainText('le texte « Été 21 »');
+    await expect(vue(page)).toContainText('le texte «\u00a0\u2068Été 21\u2069\u00a0»');
     // É, t, é, space, 2, 1, \r, \n.
     await expect(caracteres(page)).toHaveCount(8);
     await expect(caracteres(page).first()).toContainText('É');
@@ -450,6 +450,114 @@ test('a step by step that stands still is told in Série, and nothing of it is l
   await bouton(page, SERIE.revenirAuPas).click();
   await expect(page.getByText(TEXTES_BUS.prochaineLigne(2))).toBeVisible();
   await expect(bouton(page, TEXTES_BUS.etapeSuivante)).toBeVisible();
+});
+
+test('a line too long for one message: it goes on in the next one', async ({ page }) => {
+  await ouvrirSerie(page, { programme: 'print("x" * 1500)\n' });
+  await essayerSerie(page);
+  await expect(lignesSerie(page)).toHaveCount(2, { timeout: 30_000 });
+  await expect(lignesSerie(page).first()).toContainText(SERIE.suiteCourte);
+  await lignesSerie(page).first().click();
+  await expect(vue(page)).toContainText('la suite est dans le message suivant');
+  await expect(vue(page)).not.toContainText('n’a pas été enregistrée');
+});
+
+test('empty lines, spaces and characters that are not seen are written out', async ({ page }) => {
+  await ouvrirSerie(page, {
+    programme:
+      'print()\nprint("ligne vide")\nprint("   ")\nprint("a\\u202eb\\xa0c")\nprint("\\x00é")\n',
+  });
+  await essayerSerie(page);
+  const l = lignesSerie(page);
+  await expect(l).toHaveCount(5, { timeout: 30_000 });
+  const style = (texte) =>
+    texte.evaluate((e) => [getComputedStyle(e).fontStyle, getComputedStyle(e).fontFamily]);
+  const [penche, police] = await style(l.nth(0).getByText(SERIE.videCourt));
+  expect(penche).toBe('italic');
+  expect(await style(l.nth(1).getByText(SERIE.videCourt))).not.toContain(police);
+  await expect(l.nth(2)).toContainText(SERIE.espaces(3));
+  await expect(l.nth(3)).toContainText('aU+202EbU+00A0c');
+  await l.nth(3).click();
+  await expect(vue(page)).toContainText('aU+202EbU+00A0c');
+  await expect(caracteres(page).nth(1)).toContainText('U+202E');
+  // A byte that is not of a text: written once.
+  await l.nth(4).click();
+  const octet = caracteres(page).first();
+  await expect(octet).toContainText(SERIE.signal.pasUnCaractere);
+  expect((await octet.textContent()).split('0x00')).toHaveLength(2);
+  // Each row of bits of a character of two bytes has its name.
+  await caracteres(page).nth(1).click();
+  for (const nom of ['0xC3', '0xA9']) {
+    await expect(
+      page.getByRole('group', { name: SERIE.signal.enBits(nom) }).getByRole('button'),
+    ).toHaveCount(10);
+  }
+});
+
+test('at 390 px, a character wider than the drawing shows its start', async ({ page }) => {
+  await ouvrirSerie(page, { programme: 'print("😀")\n', largeur: 390 });
+  await essayerSerie(page);
+  await lignesSerie(page).click({ timeout: 30_000 });
+  await caracteres(page).first().click();
+  const bord = async () => {
+    const [choix, defile] = await Promise.all(
+      ['.signal-choix', '.signal-defile'].map((s) => page.locator(s).boundingBox()),
+    );
+    expect(choix.width).toBeGreaterThan(defile.width);
+    return choix.x - defile.x;
+  };
+  await expect.poll(bord).toBeGreaterThanOrEqual(0);
+  expect(await bord()).toBeLessThan(20);
+});
+
+const auClavier = async (page, nom) => {
+  await bouton(page, nom).focus();
+  await page.keyboard.press('Enter');
+};
+
+async function pasAPas(page, programme) {
+  await ouvrirSerie(page, { programme, largeur: 1366 });
+  await bouton(page, TEXTES_BUS.vueEchanges).click();
+  await bouton(page, TEXTES_BUS.pasAPas).click();
+  await onglet(page, TEXTES.ongletAnalyseur).click();
+  await expect(page.getByText(TEXTES_BUS.prochaineLigne(1))).toBeVisible({ timeout: 30_000 });
+  await bouton(page, TEXTES_BUS.etapeSuivante).click();
+  await expect(page.getByText(TEXTES_BUS.prochaineLigne(2))).toBeVisible();
+}
+
+test('the focus is not lost with « Revenir au pas à pas »', async ({ page }) => {
+  await pasAPas(page, 'from time import sleep\nsleep(3)\n');
+  await auClavier(page, TEXTES_BUS.vueSerie);
+  await auClavier(page, SERIE.revenirAuPas);
+  await expect(bouton(page, TEXTES_BUS.etapeSuivante)).toBeFocused();
+  // It leaves with the program while it has the focus.
+  await auClavier(page, TEXTES_BUS.continuer);
+  await auClavier(page, TEXTES_BUS.vueSerie);
+  await bouton(page, SERIE.revenirAuPas).focus();
+  await expect(bouton(page, SERIE.revenirAuPas)).toHaveCount(0, { timeout: 15_000 });
+  await expect(bouton(page, TEXTES_BUS.vueSerie)).toBeFocused();
+});
+
+test('« Continuer » given to a running step is kept while another view shows', async ({ page }) => {
+  await pasAPas(page, 'from time import sleep\nsleep(2)\nprint("fin")\n');
+  // At once: the step is not said to run yet.
+  await bouton(page, TEXTES_BUS.etapeSuivante).click();
+  await bouton(page, TEXTES_BUS.continuer).click();
+  await bouton(page, TEXTES_BUS.vueSerie).click();
+  await expect(lignesSerie(page)).toHaveCount(1, { timeout: 15_000 });
+  await expect(bouton(page, SERIE.revenirAuPas)).toHaveCount(0);
+});
+
+test('a pause asked is still said after the other views', async ({ page }) => {
+  await pasAPas(page, 'from time import sleep\nsleep(8)\nprint("fin")\n');
+  await bouton(page, TEXTES_BUS.etapeSuivante).click();
+  await bouton(page, TEXTES_BUS.mettreEnPause).click();
+  await expect(page.getByText(TEXTES_BUS.pauseDemandee)).toBeVisible();
+  await bouton(page, TEXTES_BUS.vueSerie).click();
+  await bouton(page, TEXTES_BUS.vueLibre).click();
+  await bouton(page, TEXTES_BUS.vueEchanges).click();
+  await expect(page.getByText(TEXTES_BUS.pauseDemandee)).toBeVisible({ timeout: 100 });
+  await expect(page.getByText(TEXTES_BUS.prochaineLigne(3))).toBeVisible({ timeout: 15_000 });
 });
 
 test('with the board as target, no Série view', async ({ page }) => {

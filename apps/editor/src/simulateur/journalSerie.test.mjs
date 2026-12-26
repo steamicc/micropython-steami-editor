@@ -100,6 +100,19 @@ test('an endless line is cut, never inside a character', () => {
   assert.equal(second.coupe, false);
 });
 
+// What the view says of a cut message holds: it never leaves without what follows it.
+test('a cut message leaves with its continuation, even stopped right after the cut', () => {
+  const { journal, envois, ecrire } = banc();
+  ecrire(`${'x'.repeat(MESSAGE_MAX)}y`);
+  journal.expedier();
+  const [{ liste, ouvert }] = envois;
+  assert.deepEqual(
+    liste.map((m) => m.coupe),
+    [true],
+  );
+  assert.equal(texteDe(ouvert), 'y');
+});
+
 test('a line of exactly the limit is not cut before its end', () => {
   const { ecrire, tout } = banc();
   ecrire(`${'x'.repeat(MESSAGE_MAX)}\n`);
