@@ -257,7 +257,7 @@ test.describe('the list', () => {
 
   test('a word that nobody knows stays as it is: Enter goes to the next line', async ({ page }) => {
     await ecrire(page, '');
-    const mots = ['x = age', 'x = son', 'x = val', 'on', 'x = image'];
+    const mots = ['x = age', 'x = prix', 'x = val', 'on', 'x = image'];
     const entiers = ['pass', 'break', 'continue', 'return', 'else'];
     for (const ligne of [...mots, ...entiers]) {
       // As a student types: the list has the time to come after each letter.
