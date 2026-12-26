@@ -387,6 +387,10 @@ test('in the simulator: a line that cannot be marked says so', async ({ page }) 
   await ouvrir(page, { cible: 'simulateur', programme: 'x = 1\nif x\n    pass\n' });
   await curseur(page, 1);
   await observer(page, 1).click();
+  // The error opens the Console: before it, the page would leave the tab chosen here.
+  await expect(page.getByRole('group', { name: TEXTES.erreurExplication })).toBeVisible({
+    timeout: 30_000,
+  });
   await onglet(page, TEXTES.ongletAnalyseur).click();
   await expect(vue(page).getByText(T.problemes.refus(1), { exact: true })).toBeVisible();
 });
