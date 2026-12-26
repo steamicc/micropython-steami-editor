@@ -149,6 +149,11 @@ export function creerExtensionsDuSite({ appareils, lireSite, catalogue, surChang
     while (appareil && attente(appareil)) await attente(appareil);
   }
 
+  // How many of this id are there, or come.
+  const nombreDe = (id) =>
+    appareils.liste.filter((a) => a.id === id).length +
+    [...enRoute].filter((un) => un.voulu && un.entree.id === id).length;
+
   // How many modules of this entry a program needs for this class, that it names.
   const besoinDe = ({ utile }, classe, nombres) =>
     utile.parObjet ? Math.min(2, nombres[classe] ?? 1) : 1;
@@ -241,7 +246,7 @@ export function creerExtensionsDuSite({ appareils, lireSite, catalogue, surChang
       if (!entreeDe(id)) return;
       if (!retires.has(projet)) retires.set(projet, new Map());
       const sur = Math.max(1, besoins.get(id) ?? 0);
-      const restent = Math.min(sur, appareils.liste.filter((a) => a.id === id).length);
+      const restent = Math.min(sur, nombreDe(id));
       retires.get(projet).set(id, { restent, sur });
     },
   };

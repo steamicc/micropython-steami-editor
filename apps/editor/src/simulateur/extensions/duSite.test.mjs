@@ -758,3 +758,19 @@ test('the first of two removed before the other one starts: this one has its own
     [5, [['t', 5]]],
   ]);
 });
+
+test('one of two removed while the other one is loading: the other one stays', async () => {
+  const venues = [];
+  const lireSite = () => new Promise((resolve) => venues.push(resolve));
+  const b = banc({ catalogue: PAR_OBJET, lireSite });
+  b.lancer(['Haptic'], 'p1', { Haptic: 2 });
+  venues[0]('// first');
+  await tours();
+  b.extensions.retirer(b.cleDe('haptic'), 'p1');
+  venues[1]('// second');
+  await tours();
+  assert.deepEqual(b.ids(), ['haptic']);
+  b.lancer(['Haptic'], 'p1', { Haptic: 2 });
+  await tours();
+  assert.deepEqual([b.ids(), venues.length], [['haptic'], 2]);
+});
