@@ -2,10 +2,12 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { borner, cases, fenetre, schema } from './bits.mjs';
 import { decoderI2c } from './i2c.mjs';
+import { decoderJacdac, enEchanges } from './jacdac.mjs';
 import { decoderSerie } from './serie.mjs';
 import { TEXTES_BUS as T } from '../textes/bus.fr.mjs';
 import lecture from './captures/lecture-v1c.json' with { type: 'json' };
 import absente from './captures/absente-v1c.json' with { type: 'json' };
+import jacdac from './captures/jacdac-lecture-v1c.json' with { type: 'json' };
 import bonjour from './captures/serie-bonjour-v1c.json' with { type: 'json' };
 
 const lus = decoderI2c(lecture);
@@ -443,4 +445,106 @@ test('the box of an invisible character shows its code', () => {
     boites.map((c) => c.texte),
     ['a', 'U+202E', 'U+00A0', '👨', 'U+200D', '👩'],
   );
+});
+
+const JD_LUMIERE = { e031165675cb77ef: [0x17dc9a1c] };
+const [jdLecture] = decoderJacdac(jacdac, { modules: JD_LUMIERE });
+
+test('the boxes of the two frames of a Jacdac reading', () => {
+  const boites = cases(jdLecture);
+  const question = boites.filter((c) => c.partie === 0);
+  const reponse = boites.filter((c) => c.partie === 1);
+  assert.deepEqual(
+    question.map((c) => [c.genre, c.rang, c.octets.length]),
+    [
+      ['controle', 0, 2],
+      ['taille', 2, 1],
+      ['drapeaux', 3, 1],
+      ['module', 4, 8],
+      ['taille', 12, 1],
+      ['service', 13, 1],
+      ['commande', 14, 2],
+    ],
+  );
+  assert.deepEqual(
+    question.slice(1).map((c) => c.texte),
+    ['4', '0x01', 'e031', '0', '1', '0x1101'],
+  );
+  assert.deepEqual(
+    reponse.slice(7).map((c) => [c.genre, c.nom, c.texte, c.rang, c.octets.length]),
+    [
+      ['valeur', 'valeur', '60,9 %', 16, 2],
+      ['remplissage', 'remplissage', '0x00 0x00', 18, 2],
+    ],
+  );
+  // Every byte is in one box.
+  for (const [k, liste] of [question, reponse].entries()) {
+    assert.deepEqual(
+      liste.flatMap((c) => c.octets),
+      jdLecture.parties[k].octets,
+    );
+  }
+});
+
+test('the bits of a Jacdac byte, as sent: start, the lightest first, stop', () => {
+  const [commande] = cases(jdLecture).filter((c) => c.genre === 'commande');
+  assert.deepEqual(commande.octets, [0x01, 0x11]);
+  assert.deepEqual(commande.bits, [
+    [0, 1, 0, 0, 0, 0, 0, 0, 0, 1],
+    [0, 1, 0, 0, 0, 1, 0, 0, 0, 1],
+  ]);
+});
+
+test('a wrong or cut Jacdac frame shows its bytes, and nothing that they would mean', () => {
+  const { octets } = jdLecture.parties[1];
+  for (const coupe of [false, true]) {
+    const [e] = enEchanges([{ octets, juste: false, coupe }], { modules: JD_LUMIERE });
+    const boites = cases(e);
+    assert.equal(boites.length, octets.length);
+    assert.ok(boites.every((c) => c.genre === 'octet' && /^0x[0-9A-F]{2}$/.test(c.texte)));
+  }
+});
+
+// The marks of a Jacdac exchange are where its bits have their level.
+function verifierJacdac(echange, { suites, reperes }) {
+  const p = points(suites);
+  assert.ok(suites.every(([niveau]) => niveau === 0 || niveau === 1));
+  echange.parties.forEach(({ octets }, partie) =>
+    octets.forEach((octet, rang) => {
+      assert.ok(reperes[`${partie}:${rang}`]);
+      const bits = [0, ...Array.from({ length: 8 }, (_, k) => (octet >> k) & 1), 1];
+      bits.forEach((bit, i) => {
+        const [de, a] = reperes[`${partie}:${rang}:${i}`];
+        assert.equal(p[Math.floor(de + (a - de) * 0.4)], bit, `${partie}:${rang}:${i}`);
+      });
+    }),
+  );
+}
+
+test('the drawing of a simulated Jacdac exchange reads back as the same frames', () => {
+  const trames = jdLecture.parties.map(({ octets }) => ({ octets, juste: true, coupe: false }));
+  const [simule] = enEchanges(trames, { modules: JD_LUMIERE, origine: 'simule' });
+  const trace = schema(simule);
+  verifierJacdac(simule, trace);
+  assert.equal('duree' in trace, false);
+  const [relu] = decoderJacdac({ suites: trace.suites, frequence: 4e6 }, { modules: JD_LUMIERE });
+  assert.deepEqual(
+    relu.parties.map((p) => p.octets),
+    simule.parties.map((p) => p.octets),
+  );
+  assert.equal(fenetre(jacdac, simule), null);
+});
+
+test('the window of a measured Jacdac exchange, whatever the other lines do', () => {
+  const f = fenetre(jacdac, jdLecture);
+  verifierJacdac(jdLecture, f);
+  assert.equal(f.suites[0][0], 1);
+  assert.equal(f.suites.at(-1)[0], 1);
+  assert.ok(f.duree >= jdLecture.fin - jdLecture.debut);
+  const autres = { ...jacdac, suites: jacdac.suites.map(([niveau, n]) => [niveau | 2, n]) };
+  assert.deepEqual(fenetre(autres, jdLecture), f);
+});
+
+test('a Jacdac exchange is never shortened: its frames are short', () => {
+  assert.deepEqual(borner(jdLecture, 4), { court: jdLecture, total: null });
 });

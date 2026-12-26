@@ -33,7 +33,11 @@ Words that the code and its documentation use in one sense only.
 - **Jacdac module**: what is plugged on the Jacdac line of the board; never a module of Python. Those of kit A are in the
   engine; the others (_externes_) are brought by a device and kept by the page,
   `apps/editor/src/simulateur/modulesExternes.mjs`.
-- **Exchange** (_échange_): on a bus, from its start to its stop. The same shape, measured on the board or simulated
+- **Exchange** (_échange_): on an I2C bus, from its start to its stop; on the Jacdac line, a question and its reply, a
+  write and its acknowledge, a command, or an event with its repeats. The same shape, measured on the board or simulated
   (`apps/editor/src/bus/phrases.mjs`).
+- **Frame** (_trame_): on the Jacdac line, the bytes between two breaks, with the identifier of a module and a CRC. One or
+  two make an exchange (`apps/editor/src/bus/jacdac.mjs`).
+- **Background** (_fond_): the Jacdac frames that are no exchange of the board, as the announces and the broadcasts.
 - **Message** (_message_): on the serial line, up to its end of line. The same shape as an exchange, read by
   `apps/editor/src/bus/serie.mjs`.

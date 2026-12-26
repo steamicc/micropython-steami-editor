@@ -1,4 +1,4 @@
-// What an I2C exchange or a serial message says, and the list of them as it is shown. An
+// What an exchange or a serial message says, and the list of them as it is shown. An
 // exchange is the same, measured on the board or simulated:
 //   { bus: 'I2CINT' | 'I2CEXT', origine: 'mesure' | 'simule', coupe, douteux?,
 //     debut?, fin? (µs, measured only), pendant?: { ligne, passage },
@@ -7,9 +7,13 @@
 // accuses[0] (and reperes[0]) is that of the address, accuses[i + 1] that of octets[i].
 // A serial message (bus/serie.mjs) has bus 'SERIE' and one part without address nor accuses:
 //   { sens: 'ecriture', octets, reperes? }, reperes[i] that of octets[i].
+// A Jacdac exchange (bus/jacdac.mjs) has bus 'JACDAC', a genre, the classe of its service, and
+// one part for each frame, with all its bytes.
 import { TEXTES_BUS as T } from '../textes/bus.fr.mjs';
 import { composantA } from './composants.mjs';
+import { moduleDe, paquets } from './jacdac.mjs';
 import { caracteres, montrer, sansCaractereCoupe } from './serie.mjs';
+import { serviceDe, texteDeLaCommande, valeurDe, valeurDeLEvenement } from './servicesJacdac.mjs';
 
 // Above this, the bytes of a writing are counted, not listed.
 const OCTETS_DITS = 8;
@@ -23,7 +27,7 @@ const ESPACE = 0x20;
 
 export const hexa = (n, chiffres = 2) =>
   `0x${n.toString(16).toUpperCase().padStart(chiffres, '0')}`;
-const dire = (octets) =>
+export const dire = (octets) =>
   octets.length > OCTETS_DITS
     ? T.octets(octets.length)
     : octets.map((octet) => hexa(octet)).join(' ');
@@ -209,10 +213,146 @@ function decrireMessage(message) {
   };
 }
 
+// The flags of a Jacdac frame.
+const ACCUSE_DEMANDE = 0x02;
+const A_UNE_CLASSE = 0x04;
+const CLASSE_CONTROLE = 0;
+
+// A module says its service, but for the control one, which all of them have.
+function designerModule(classe, id) {
+  const court = id.slice(0, 4);
+  const service = classe === CLASSE_CONTROLE ? null : serviceDe(classe);
+  return {
+    nom: service ? `${service.nom} ${court}` : T.jacdac.module(court),
+    qui: service
+      ? T.jacdac.service(service.article, service.nom, court)
+      : `le ${T.jacdac.module(court)}`,
+    // Without its identifier.
+    sujet: service ? `${service.article}${service.nom}` : `le ${T.jacdac.module(court)}`,
+  };
+}
+
+// A value in a sentence: a word is quoted, bytes without any meaning are listed or counted.
+const valeurDite = (valeur, octets) => {
+  if (!valeur) return dire(octets) || T.octets(0);
+  return valeur.mot ? T.jacdac.mot(valeur.texte) : valeur.texte;
+};
+
+// The value of a packet of an exchange, when it is one of the register asked or written.
+export function valeurDuPaquet({ genre, classe, parties }, { index, commande, charge }) {
+  if (genre !== 'lecture' && genre !== 'ecriture') return null;
+  const [demande] = paquets(parties[0].octets);
+  if (index !== demande.index || commande !== demande.commande) return null;
+  return valeurDe(classe, commande & 0x0fff, charge);
+}
+
+function decrireFond({ classe, parties: [{ adresse, octets }] }) {
+  const J = T.jacdac;
+  const [paquet] = paquets(octets);
+  if (octets[3] & A_UNE_CLASSE) {
+    const appel = classe === CLASSE_CONTROLE && paquet?.commande === 0;
+    const nom = serviceDe(classe)?.nom ?? hexa(classe, 8);
+    return {
+      acteurs: T.acteurs('?', J.tous),
+      resume: J.diffusion,
+      phrase: appel ? J.appel : J.message(nom, paquet ? hexa(paquet.commande) : ''),
+    };
+  }
+  const { nom, qui } = designerModule(classe, adresse);
+  if (paquet?.index === 0 && paquet.commande === 0) {
+    const { charge } = paquet;
+    const services = [];
+    for (let i = 4; i + 4 <= charge.length; i += 4) {
+      const sienne = [3, 2, 1, 0].reduce((n, k) => n * 256 + charge[i + k], 0);
+      services.push(serviceDe(sienne)?.nom ?? hexa(sienne, 8));
+    }
+    return {
+      acteurs: T.acteurs(nom, J.tous),
+      resume: J.annonce,
+      phrase: services.length ? J.presence(qui, services) : J.presenceSansService,
+    };
+  }
+  return { acteurs: T.acteurs(nom, T.carte), resume: J.isolee, phrase: J.sansDemande(qui) };
+}
+
+function decrireJacdac(echange) {
+  const { genre, classe, coupe, douteux, origine, parties } = echange;
+  const J = T.jacdac;
+  if (coupe || douteux) {
+    const [resume, etat] = coupe ? [T.sansFin, 'coupe'] : [T.douteux, 'douteux'];
+    return { acteurs: T.acteurs('?', '?'), resume, phrase: null, etat };
+  }
+  if (genre === 'fond') return { ...decrireFond(echange), etat: 'normal' };
+
+  const { octets } = parties[0];
+  const service = serviceDe(classe);
+  const { nom, qui, sujet } = designerModule(classe, moduleDe(octets));
+  const [{ index, commande, charge }, ...autres] = paquets(octets);
+  // A number means nothing without the service that it is of.
+  const du = (quoi) => (classe === null ? J.duService(quoi, index) : quoi);
+
+  if (genre === 'evenement') {
+    const code = commande & 0xff;
+    const texte = service?.evenements[code]?.texte ?? du(J.evenement(hexa(code)));
+    const valeur = valeurDeLEvenement(classe, code, charge);
+    return {
+      acteurs: T.acteurs(nom, T.carte),
+      resume: valeur?.texte ?? texte,
+      phrase: J.annonceDe(sujet, texte, valeur && valeurDite(valeur)),
+      etat: 'normal',
+    };
+  }
+
+  const numero = commande & 0x0fff;
+  const registre = service?.registres[numero];
+  const registreDit = registre?.texte ?? du(J.registre(hexa(numero)));
+  const reponse = parties[1] && paquets(parties[1].octets);
+
+  if (genre === 'lecture') {
+    const acteurs = T.acteurs(nom, T.carte);
+    const demande = J.demande(qui, registreDit);
+    if (!reponse) {
+      const suite = origine === 'simule' ? J.pasDeReponse : J.reponseNonVue;
+      return { acteurs, resume: T.sansReponse, phrase: `${demande} ${suite}`, etat: 'personne' };
+    }
+    const paquet = reponse.find((p) => p.index === index && p.commande === commande);
+    const valeur = valeurDuPaquet(echange, paquet);
+    const phrases = [demande, J.repond(valeurDite(valeur, paquet.charge))];
+    if (valeur && registre.note) phrases.push(registre.note);
+    return {
+      acteurs,
+      resume: valeur?.texte ?? T.octets(paquet.charge.length),
+      phrase: phrases.join(' '),
+      etat: 'normal',
+    };
+  }
+
+  let resume;
+  let phrase;
+  if (autres.length) {
+    resume = J.paquets(autres.length + 1);
+    phrase = J.envoiePaquets(qui, resume);
+  } else if (genre === 'ecriture') {
+    const valeur = valeurDuPaquet(echange, { index, commande, charge });
+    resume = valeur?.texte ?? T.octets(charge.length);
+    phrase = J.regle(qui, registreDit, valeurDite(valeur, charge));
+  } else {
+    resume = texteDeLaCommande(classe, commande, charge) ?? du(J.commande(hexa(commande)));
+    const valeurs = texteDeLaCommande(classe, commande, charge) ? '' : dire(charge);
+    phrase = J.envoieCommande(qui, resume, valeurs);
+  }
+  const acteurs = T.acteurs(T.carte, nom);
+  if (reponse) return { acteurs, resume, phrase: `${phrase} ${J.accuse}`, etat: 'normal' };
+  if (!(octets[3] & ACCUSE_DEMANDE)) return { acteurs, resume, phrase, etat: 'normal' };
+  const suite = origine === 'simule' ? J.pasDAccuse : J.accuseNonVu;
+  return { acteurs, resume: J.sansAccuse, phrase: `${phrase} ${suite}`, etat: 'personne' };
+}
+
 // etat: 'normal' | 'personne' | 'refus' | 'coupe' | 'douteux'
 export function decrire(echange) {
   const { bus, coupe, douteux, parties, balayage } = echange;
   if (bus === 'SERIE') return decrireMessage(echange);
+  if (bus === 'JACDAC') return decrireJacdac(echange);
   if (balayage) {
     const acteurs = T.acteurs(T.carte, T.tousLesAppareils);
     // A doubtful probe: what answered is not sure, nor that nobody else did.
@@ -266,20 +406,33 @@ export function decrire(echange) {
   return dit(resumeDe(composant, contenu), phraseDe(qui, composant, contenu), 'normal');
 }
 
+// Of a Jacdac exchange: its module, and the command of its first frame, without the counter of an
+// event. A wrong or cut one does nothing that is known.
+function gesteJacdac({ bus, genre, coupe, douteux, parties: [{ adresse, octets }] }) {
+  if (coupe || douteux) return JSON.stringify([bus, null]);
+  const demandes = paquets(octets).map(({ index, commande }) => [
+    index,
+    genre === 'evenement' ? commande & 0x80ff : commande,
+  ]);
+  return JSON.stringify([bus, genre, adresse, demandes]);
+}
+
 // What an exchange does, whatever the values it carries: who, which way, which register.
 // A serial message has no register: all of them do the same, whatever their text.
-const geste = ({ bus, parties, balayage }) =>
-  bus === 'SERIE'
-    ? bus
-    : JSON.stringify([
-        bus,
-        Boolean(balayage),
-        parties.map(({ adresse, sens, octets }) => [
-          adresse,
-          sens,
-          sens === 'ecriture' ? registreDe(composantA(bus, adresse), octets)?.numero : null,
-        ]),
-      ]);
+function geste(echange) {
+  const { bus, parties, balayage } = echange;
+  if (bus === 'SERIE') return bus;
+  if (bus === 'JACDAC') return gesteJacdac(echange);
+  return JSON.stringify([
+    bus,
+    Boolean(balayage),
+    parties.map(({ adresse, sens, octets }) => [
+      adresse,
+      sens,
+      sens === 'ecriture' ? registreDe(composantA(bus, adresse), octets)?.numero : null,
+    ]),
+  ]);
+}
 export const memeGeste = (a, b) => geste(a) === geste(b);
 
 // An address alone, with its acknowledge: what scan() sends to each one.
@@ -353,6 +506,7 @@ const ecrireSignature = (echange) =>
     cadre(echange),
     Boolean(echange.douteux),
     echange.balayage,
+    echange.classe,
     echange.parties.map(({ adresse, sens, octets, accuses }) => [adresse, sens, octets, accuses]),
   ]);
 

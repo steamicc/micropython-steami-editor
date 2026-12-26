@@ -1,10 +1,11 @@
-// The strings of the I2C exchanges and of the serial messages (src/bus/), in French.
+// The strings of the I2C and Jacdac exchanges and of the serial messages (src/bus/), in French.
 
 // 1er, 2e...
 const rang = (n) => (n === 1 ? '1er' : `${n}e`);
 const octets = (n) => `${n} octet${n > 1 ? 's' : ''}`;
 const enumerer = (mots) =>
   mots.length > 1 ? `${mots.slice(0, -1).join(', ')} et ${mots.at(-1)}` : mots[0];
+const majuscule = (texte) => texte[0].toUpperCase() + texte.slice(1);
 // What the register holds, after the sentence that names it.
 const sujet = (texte) => (texte ? ` : ${texte}` : '');
 
@@ -351,5 +352,132 @@ export const TEXTES_BUS = {
       `La carte envoie ${octets(n)} : une ligne vide, avec la fin de ligne (${fin}).`,
     coupe: (n, contenu) =>
       `La carte envoie au moins ${octets(n)}${contenu && ` : ${contenu}`}. La fin du message n’a pas été enregistrée.`,
+  },
+
+  // The exchanges of the Jacdac line. qui: service() or module().
+  jacdac: {
+    // Of the dictionary (src/bus/servicesJacdac.mjs): the article and the name of a service.
+    services: {
+      controle: ['le ', 'service de contrôle'],
+      accelerometre: ['l’', 'accéléromètre'],
+      temperature: ['le ', 'capteur de température'],
+      humidite: ['le ', 'capteur d’humidité'],
+      vibreur: ['le ', 'vibreur'],
+      bouton: ['le ', 'bouton'],
+      lumiere: ['le ', 'capteur de lumière'],
+      lumiereReflechie: ['le ', 'capteur de lumière réfléchie'],
+      aimant: ['le ', 'capteur magnétique'],
+      humiditeDuSol: ['le ', 'capteur d’humidité du sol'],
+      alimentation: ['le ', 'module d’alimentation'],
+      relais: ['le ', 'relais'],
+      led: ['l’', 'éclairage à LED'],
+      ruban: ['le ', 'ruban de LED'],
+      codeur: ['le ', 'bouton rotatif'],
+      servo: ['le ', 'servomoteur'],
+      potentiometre: ['le ', 'potentiomètre'],
+      distance: ['le ', 'capteur de distance'],
+    },
+    registres: {
+      mesure: 'sa mesure',
+      etat: 'son état',
+      mode: 'son mode',
+      produit: 'son identifiant de produit',
+      pression: 'sa pression',
+      position: 'sa position',
+      luminosite: 'sa luminosité',
+      leds: 'ses LED',
+      courant: 'son courant maximal',
+      nombreDeLed: 'son nombre de LED',
+      moteur: 'son moteur',
+      angle: 'son angle',
+    },
+    evenements: {
+      etat: 'un changement d’état',
+      appui: 'un appui',
+      relachement: 'un relâchement',
+      appuiMaintenu: 'un appui maintenu',
+      aimantLa: 'l’arrivée d’un aimant',
+      aimantParti: 'le départ d’un aimant',
+      inclinaison: 'une inclinaison',
+      retournement: 'un retournement',
+      chute: 'une chute libre',
+      secousse: 'une secousse',
+      force: (g) => `une force de ${g} g`,
+    },
+    // The values that are words, by their number.
+    mots: {
+      etats: { 0: 'prêt', 1: 'en préparation', 2: 'en étalonnage', 3: 'en veille' },
+      veille: { 0: 'en veille', 1: 'en mesure' },
+      actif: { 0: 'désactivé', 1: 'activé' },
+      alimentation: {
+        0: 'sortie coupée',
+        1: 'sortie alimentée',
+        2: 'surcharge',
+        3: 'un autre module alimente déjà',
+      },
+    },
+    code: (n) => `code ${n}`,
+    couleurs: (n) => `${n} couleur${n > 1 ? 's' : ''}`,
+    crans: (n) => `${n} cran${Math.abs(n) > 1 ? 's' : ''}`,
+    axes: 'Ces axes sont ceux du module : ceux du programme peuvent être différents.',
+    // The commands.
+    demandeServices: 'une demande d’annonce',
+    identification: 'l’ordre de se signaler',
+    vibration: (ms, force) => `une vibration de ${ms} ms à ${force}`,
+    finVibration: 'l’arrêt de la vibration',
+    affichage(n) {
+      return `l’affichage de ${this.couleurs(n)}`;
+    },
+    programme: 'un programme lumineux',
+
+    // Who sends to whom. id: the first four digits of the identifier of a module.
+    module: (id) => `module ${id}`,
+    service: (article, nom, id) => `${article}${nom} (module ${id})`,
+    tous: 'tous',
+    // The sentences. quoi: the register, in words or by its number.
+    registre: (numero) => `le registre ${numero}`,
+    commande: (numero) => `commande ${numero}`,
+    evenement: (numero) => `l’événement ${numero}`,
+    duService: (quoi, index) => `${quoi} du service ${index}`,
+    mot: (texte) => `«\u00a0${texte}\u00a0»`,
+    demande: (qui, quoi) => `La carte demande ${quoi} ${TEXTES_BUS.au(qui)}.`,
+    repond: (valeur) => `Le module répond ${valeur}.`,
+    reponseNonVue: 'La réponse du module n’a pas été vue.',
+    pasDeReponse: 'Le module ne répond pas.',
+    regle: (qui, quoi, valeur) => `La carte règle ${qui} : ${quoi}, ${valeur}.`,
+    accuse: 'Le module accuse réception.',
+    accuseNonVu: 'L’accusé de réception du module n’a pas été vu.',
+    pasDAccuse: 'Le module n’accuse pas réception.',
+    sansAccuse: 'sans accusé',
+    envoieCommande: (qui, quoi, valeurs) =>
+      `La carte envoie une commande ${TEXTES_BUS.au(qui)} : ${quoi}${valeurs && `, ${valeurs}`}.`,
+    paquets: (n) => `${n} paquets`,
+    envoiePaquets: (qui, paquets) => `La carte envoie ${paquets} ${TEXTES_BUS.au(qui)}.`,
+    annonceDe: (qui, quoi, valeur) =>
+      `${majuscule(qui)} annonce ${quoi}${valeur ? ` : ${valeur}` : ''}.`,
+    // What goes on the line beside the exchanges of the board.
+    annonce: 'annonce',
+    presence: (qui, services) =>
+      `${majuscule(qui)} annonce sa présence et ses services : ${enumerer(services)}.`,
+    presenceSansService:
+      'Annonce sans service, comme celle que la carte envoie toutes les demi-secondes.',
+    diffusion: 'diffusion',
+    appel: 'Demande à tous les modules d’annoncer leur présence.',
+    message: (service, commande) =>
+      `Message à tous les modules qui ont ce service : ${service}${commande && ` (commande ${commande})`}.`,
+    isolee: 'trame isolée',
+    sansDemande: (qui) => `${majuscule(qui)} envoie une trame qui ne répond à aucune demande vue.`,
+    // The boxes of a frame (bus/bits.mjs).
+    cases: {
+      controle: 'contrôle (CRC)',
+      taille: 'taille',
+      drapeaux: 'drapeaux',
+      module: 'module',
+      service: 'service',
+      commande: 'commande',
+      valeur: 'valeur',
+      remplissage: 'remplissage',
+      octet: 'octet',
+    },
   },
 };

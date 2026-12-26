@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { enEchanges } from './jacdac.mjs';
 import { decrire, extrait, memeGeste, regrouper } from './phrases.mjs';
+import { trame as fabriquer } from '../simulateur/puces/ligneJacdac.mjs';
 
 const lire = (adresse, registre, octets, plus = {}) => ({
   bus: 'I2CINT',
@@ -546,4 +548,213 @@ test('a message already seen is not read again to gather the lines', () => {
   regrouper(liste);
   assert.equal(regrouper(liste).length, 2);
   assert.equal(lues, 2);
+});
+
+const LUMIERE = 'e031165675cb77ef';
+const jdModules = {
+  [LUMIERE]: [0x17dc9a1c],
+  c0a4dacde50f2392: [0x1609d4f0],
+  '837a000000000001': [0x183fc4a2],
+  '5bed000000000001': [0x1473a263],
+  acce000000000001: [0x1f140409],
+};
+const CMD = 1;
+const ACK = 2;
+const idDe = (hexa) => Uint8Array.from(Buffer.from(hexa, 'hex'));
+const jdPaquets = (id, drapeaux, liste) => ({
+  octets: [...fabriquer(idDe(id), drapeaux, liste)],
+  juste: true,
+  coupe: false,
+});
+const jd = (id, drapeaux, commande, charge = [], index = 1) =>
+  jdPaquets(id, drapeaux, [{ index, commande, charge }]);
+const jdAccuse = ({ octets }, id) => jd(id, 0, octets[0] | (octets[1] << 8), [], 0x3f);
+const jacdac = (trames, plus) => enEchanges(trames, { modules: jdModules, ...plus });
+const direJacdac = (trames, plus) => decrire(jacdac(trames, plus)[0]);
+const LED = 'c0a4dacde50f2392';
+
+test('a Jacdac reading: who asks what, and the value of the reply', () => {
+  const d = direJacdac([jd(LUMIERE, CMD, 0x1101), jd(LUMIERE, 0, 0x1101, [0x0e, 0xed])]);
+  assert.deepEqual(
+    [d.acteurs, d.resume, d.etat],
+    ['capteur de lumière e031 → carte', '92,6 %', 'normal'],
+  );
+  assert.equal(
+    d.phrase,
+    'La carte demande sa mesure au capteur de lumière (module e031). Le module répond 92,6 %.',
+  );
+});
+test('a Jacdac reading whose value is a word', () => {
+  const d = direJacdac([jd(LUMIERE, CMD, 0x1103), jd(LUMIERE, 0, 0x1103, [3, 0, 0, 0])]);
+  assert.equal(d.resume, 'en veille');
+  assert.match(d.phrase, /demande son état .* Le module répond «\u00a0en veille\u00a0»\.$/);
+});
+test('a Jacdac question whose reply was not seen', () => {
+  const d = direJacdac([jd(LUMIERE, CMD, 0x1101)]);
+  assert.deepEqual([d.resume, d.etat], ['sans réponse', 'personne']);
+  assert.equal(
+    d.phrase,
+    'La carte demande sa mesure au capteur de lumière (module e031). La réponse du module n’a pas été vue.',
+  );
+  // Nothing hides from the simulator.
+  const simule = direJacdac([jd(LUMIERE, CMD, 0x1101)], { origine: 'simule' });
+  assert.match(simule.phrase, /Le module ne répond pas\.$/);
+});
+test('a Jacdac write, acknowledged or not', () => {
+  const ecriture = jd(LED, CMD | ACK, 0x2001, [26]);
+  const accusee = direJacdac([ecriture, jdAccuse(ecriture, LED)]);
+  assert.deepEqual(
+    [accusee.acteurs, accusee.resume, accusee.etat],
+    ['carte → éclairage à LED c0a4', '10,2 %', 'normal'],
+  );
+  assert.equal(
+    accusee.phrase,
+    'La carte règle l’éclairage à LED (module c0a4) : sa luminosité, 10,2 %. Le module accuse réception.',
+  );
+  const seule = direJacdac([ecriture]);
+  assert.deepEqual([seule.resume, seule.etat], ['sans accusé', 'personne']);
+  assert.match(seule.phrase, /10,2 %\. L’accusé de réception du module n’a pas été vu\.$/);
+  // None was asked for: none is missing.
+  const sansDemande = direJacdac([jd(LED, CMD, 0x2001, [26])]);
+  assert.equal(sansDemande.etat, 'normal');
+  assert.match(sansDemande.phrase, /10,2 %\.$/);
+});
+test('the colours of a ring', () => {
+  const pixels = jd(LED, CMD | ACK, 0x2002, Array(24).fill(9));
+  const d = direJacdac([pixels, jdAccuse(pixels, LED)]);
+  assert.equal(d.resume, '8 couleurs');
+  assert.match(
+    d.phrase,
+    /^La carte règle l’éclairage à LED \(module c0a4\) : ses LED, 8 couleurs\./,
+  );
+});
+test('a Jacdac command without a reply', () => {
+  const id = '837a000000000001';
+  const d = direJacdac([jd(id, CMD, 0x80, [25, 255])]);
+  assert.deepEqual([d.acteurs, d.etat], ['carte → vibreur 837a', 'normal']);
+  assert.equal(
+    d.phrase,
+    'La carte envoie une commande au vibreur (module 837a) : une vibration de 200 ms à 100 %.',
+  );
+  assert.match(direJacdac([jd(id, CMD, 0x80)]).phrase, / : l’arrêt de la vibration\.$/);
+  assert.match(direJacdac([jd(id, CMD, 0x99, [1])]).phrase, / : commande 0x99, 0x01\.$/);
+});
+test('a command to the control service names the module alone', () => {
+  const d = direJacdac([jd(LUMIERE, CMD, 0x81, [], 0)]);
+  assert.equal(d.phrase, 'La carte envoie une commande au module e031 : l’ordre de se signaler.');
+});
+test('a Jacdac event', () => {
+  const d = direJacdac([jd('5bed000000000001', 0, 0x8501)]);
+  assert.deepEqual([d.acteurs, d.resume, d.etat], ['bouton 5bed → carte', 'un appui', 'normal']);
+  assert.equal(d.phrase, 'Le bouton annonce un appui.');
+  const secousse = direJacdac([jd('acce000000000001', 0, 0x818b)]);
+  assert.equal(secousse.phrase, 'L’accéléromètre annonce une secousse.');
+  const etat = direJacdac([jd('5bed000000000001', 0, 0x8104, [3, 0, 0, 0])]);
+  assert.equal(etat.phrase, 'Le bouton annonce un changement d’état : «\u00a0en veille\u00a0».');
+  const inconnu = direJacdac([jd('5bed000000000001', 0, 0x8155)]);
+  assert.equal(inconnu.phrase, 'Le bouton annonce l’événement 0x55.');
+});
+test('the axes of the accelerometer are said to be those of the module', () => {
+  const id = 'acce000000000001';
+  const forces = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xf0, 0xff];
+  const { phrase } = direJacdac([jd(id, CMD, 0x1101), jd(id, 0, 0x1101, forces)]);
+  assert.match(phrase, /répond x 0 g, y 0 g, z -1 g\. Ces axes sont ceux du module/);
+});
+test('a Jacdac register, a service or a module that is not known', () => {
+  assert.equal(
+    direJacdac([jd(LUMIERE, CMD, 0x1155), jd(LUMIERE, 0, 0x1155, [1, 2])]).phrase,
+    'La carte demande le registre 0x155 au capteur de lumière (module e031). Le module répond 0x01 0x02.',
+  );
+  const inconnu = 'abcd000000000001';
+  const d = direJacdac([jd(inconnu, CMD, 0x1101), jd(inconnu, 0, 0x1101, [1, 2])]);
+  assert.deepEqual([d.acteurs, d.resume], ['module abcd → carte', '2 octets']);
+  assert.equal(
+    d.phrase,
+    'La carte demande le registre 0x101 du service 1 au module abcd. Le module répond 0x01 0x02.',
+  );
+  assert.equal(
+    direJacdac([jd(inconnu, CMD, 0x2101, [7])]).phrase,
+    'La carte règle le module abcd : le registre 0x101 du service 1, 0x07.',
+  );
+  assert.equal(
+    direJacdac([jd(inconnu, 0, 0x8501)]).phrase,
+    'Le module abcd annonce l’événement 0x01 du service 1.',
+  );
+  // Too few bytes for the format: no value is made up.
+  const court = direJacdac([jd(LUMIERE, CMD, 0x1101), jd(LUMIERE, 0, 0x1101, [7])]);
+  assert.match(court.phrase, /Le module répond 0x07\.$/);
+});
+test('several packets in a frame of the board are counted, not told', () => {
+  const vide = { index: 1, commande: 0x1101, charge: [] };
+  const d = decrire(jacdac([jdPaquets(LUMIERE, CMD, [vide, vide])])[0]);
+  assert.equal(d.phrase, 'La carte envoie 2 paquets au module e031.');
+});
+test('the background of the Jacdac line', () => {
+  const annonce = jd(LUMIERE, 0, 0, [1, 3, 0, 0, 0x1c, 0x9a, 0xdc, 0x17, 1, 0, 0, 0x12], 0);
+  const d = direJacdac([annonce]);
+  assert.deepEqual([d.acteurs, d.resume], ['module e031 → tous', 'annonce']);
+  assert.equal(
+    d.phrase,
+    'Le module e031 annonce sa présence et ses services : capteur de lumière et 0x12000001.',
+  );
+  const client = direJacdac([jd('1221000000000001', 0, 0, [1, 0x0f, 1, 0], 0)]);
+  assert.equal(client.resume, 'annonce');
+  assert.match(client.phrase, /^Annonce sans service, comme celle que la carte envoie/);
+  const arret = direJacdac([jd('5ac9a41faaaaaaaa', CMD | 4, 0x80, [], 0x3d)]);
+  assert.deepEqual([arret.acteurs, arret.resume], ['? → tous', 'diffusion']);
+  assert.equal(
+    arret.phrase,
+    'Message à tous les modules qui ont ce service : module d’alimentation (commande 0x80).',
+  );
+  const appel = direJacdac([jd('00000000aaaaaaaa', CMD | 4, 0, [], 0x3d)]);
+  assert.equal(appel.phrase, 'Demande à tous les modules d’annoncer leur présence.');
+  const seule = direJacdac([jd(LUMIERE, 0, 0x1101, [1, 2])]);
+  assert.equal(seule.resume, 'trame isolée');
+  assert.equal(
+    seule.phrase,
+    'Le capteur de lumière (module e031) envoie une trame qui ne répond à aucune demande vue.',
+  );
+});
+test('a doubtful or cut Jacdac frame gives no sentence, no name and no value', () => {
+  const bonne = jd(LUMIERE, 0, 0x1101, [0x0e, 0xed]);
+  const fausse = direJacdac([{ ...bonne, juste: false }]);
+  assert.deepEqual(fausse, {
+    acteurs: '? → ?',
+    resume: 'décodage douteux',
+    phrase: null,
+    etat: 'douteux',
+  });
+  const coupee = direJacdac([{ ...bonne, juste: false, coupe: true }]);
+  assert.deepEqual(coupee, { acteurs: '? → ?', resume: 'sans fin', phrase: null, etat: 'coupe' });
+});
+test('the same Jacdac exchanges in a row make one line, another value a new one', () => {
+  const lecture = (valeur) => [jd(LUMIERE, CMD, 0x1101), jd(LUMIERE, 0, 0x1101, [valeur, 0xed])];
+  const lignes = regrouper(jacdac([...lecture(1), ...lecture(1), ...lecture(2)]));
+  assert.deepEqual(
+    lignes.map(({ fois, rang }) => [fois, rang]),
+    [
+      [2, 1],
+      [1, 3],
+    ],
+  );
+});
+test('the same Jacdac gesture, whatever its value', () => {
+  const une = (...trames) => jacdac(trames)[0];
+  const lecture = une(jd(LUMIERE, CMD, 0x1101), jd(LUMIERE, 0, 0x1101, [1, 2]));
+  assert.ok(memeGeste(lecture, une(jd(LUMIERE, CMD, 0x1101))));
+  assert.ok(!memeGeste(lecture, une(jd(LUMIERE, CMD, 0x1103))));
+  assert.ok(!memeGeste(lecture, une(jd(LED, CMD, 0x1101))));
+  assert.ok(memeGeste(une(jd(LED, CMD, 0x2001, [1])), une(jd(LED, CMD, 0x2001, [2]))));
+  // The counter of an event is not part of it.
+  const bouton = '5bed000000000001';
+  assert.ok(memeGeste(une(jd(bouton, 0, 0x8501)), une(jd(bouton, 0, 0x8601))));
+  assert.ok(!memeGeste(une(jd(bouton, 0, 0x8501)), une(jd(bouton, 0, 0x8502))));
+  const fausse = une({ ...jd(LUMIERE, CMD, 0x1101), juste: false });
+  assert.ok(!memeGeste(lecture, fausse));
+});
+test('a module that is known from now on starts a new line', () => {
+  const trames = [jd(LUMIERE, CMD, 0x1101), jd(LUMIERE, 0, 0x1101, [1, 2])];
+  const [avant] = jacdac(trames, { modules: {} });
+  const [apres] = jacdac(trames);
+  assert.equal(regrouper([avant, avant, apres]).length, 2);
 });
