@@ -54,6 +54,7 @@ const Ligne = memo(function Ligne(proprietes) {
       aria-selected={choisie}
       className="echanges-ligne"
       data-etat={etat}
+      data-bus={echange.bus}
       data-observee={observee ? true : undefined}
       onClick={() => onChoisir({ numero: dernier, echange })}
     >

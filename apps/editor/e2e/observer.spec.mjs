@@ -1274,6 +1274,103 @@ for (const largeur of [1366, 390]) {
   });
 }
 
+// A real capture changed: what its header says.
+const avecEntete = (observation, entete) => ({
+  ...observation,
+  messages: observation.messages.map((m) => (m.type === 'capture' ? { ...m, ...entete } : m)),
+});
+
+// A real capture, in which the program waits, the module selected, before its first byte.
+function attendreAvantHorloge(observation, attente) {
+  const [entete, suites, fin, ...reste] = observation.messages;
+  const lus = Buffer.from(suites.d, 'base64');
+  const mots = [];
+  let attendu = false;
+  for (let i = 0; i < lus.length; i += 2) {
+    const mot = lus.readUInt16LE(i);
+    const niveau = mot >> 12;
+    // The first run with the selection low.
+    let duree = mot & 4095;
+    if (!attendu && !(niveau & 8)) {
+      attendu = true;
+      duree += attente;
+    }
+    for (; duree > 0; duree -= 4095) mots.push((niveau << 12) | Math.min(duree, 4095));
+  }
+  const ecrits = Buffer.alloc(2 * mots.length);
+  mots.forEach((mot, i) => ecrits.writeUInt16LE(mot, 2 * i));
+  return {
+    ...observation,
+    messages: [
+      { ...entete, n: entete.n + attente, us: entete.us + Math.round((attente * 1e6) / entete.f) },
+      { ...suites, d: ecrits.toString('base64') },
+      { ...fin, k: mots.length },
+      ...reste,
+    ],
+  };
+}
+
+const defile = (page) => vue(page).locator('.signal-defile');
+
+for (const largeur of [1366, 390]) {
+  test(`in SPI at ${largeur} px: a line that raised before any exchange`, async ({ page }) => {
+    const trace = `Traceback (most recent call last):\r\n  File "<stdin>", line 5, in <module>\r\nOSError: 16\r\n`;
+    await page.addInitScript((t) => {
+      window.addEventListener('DOMContentLoaded', () => window.__carte.tracer(t));
+    }, trace);
+    await observerSpi(page, spi.fermePuisEcrit, largeur);
+    await expect(onglet(page, TEXTES.ongletConsole)).toHaveAttribute('aria-selected', 'true');
+    await onglet(page, TEXTES.ongletAnalyseur).click();
+    await expect(problemesSpi(page)).toHaveText([SPI.problemes['vide-debut-erreur'](5, 5)]);
+    await sansDebordement(page);
+  });
+
+  test(`in SPI at ${largeur} px: a read with a clock too fast to be seen`, async ({ page }) => {
+    await observerSpi(page, spi.lectureRapide, largeur);
+    await expect(problemesSpi(page)).toHaveText([SPI.problemes['vide-rapide'](4)]);
+    await expect(echangesSpi(page)).toHaveCount(0);
+    await sansDebordement(page);
+  });
+
+  test(`in SPI at ${largeur} px: a long signal without bytes is drawn wide`, async ({ page }) => {
+    // The setting not known: 613 bytes, 20 000 points.
+    const ferme = avecEntete(spi.long, { cr1: 0 });
+    await observerSpi(page, ferme, largeur);
+    await choisirSpi(page, ferme);
+    await expect(phrase(page)).toHaveText(SPI.raisons.reglage);
+    // 4 pixels for a point, so that the clock is not a solid band.
+    const large = await defile(page).evaluate((e) => e.scrollWidth);
+    expect(large).toBeGreaterThanOrEqual(4 * 19000);
+    await sansDebordement(page);
+  });
+
+  test(`in SPI at ${largeur} px: a clock that starts late is in view`, async ({ page }) => {
+    // Its selection falls in the capture: the wait is part of the exchange.
+    const tardive = attendreAvantHorloge(avecEntete(spi.ferme, { cr1: 876 }), 15000);
+    await observerSpi(page, tardive, largeur);
+    await choisirSpi(page, tardive);
+    await expect(octetsSpi(page).getByRole('option')).toHaveCount(3);
+    const premier = vue(page).locator('.signal-zone').first();
+    await expect(premier).toBeAttached();
+    await expect
+      .poll(async () => {
+        const [cadre, octet] = [await defile(page).boundingBox(), await premier.boundingBox()];
+        return octet.x >= cadre.x && octet.x < cadre.x + cadre.width;
+      })
+      .toBe(true);
+    // The fall of the selection is to the left.
+    expect(await defile(page).evaluate((e) => e.scrollLeft)).toBeGreaterThan(1000);
+  });
+}
+
+test('in SPI at 1366 px: the list names the module in full', async ({ page }) => {
+  await observerSpi(page, spi.lecture);
+  await expect(lignesSpi(page)).toHaveCount(1);
+  const acteurs = lignesSpi(page).locator('.echanges-acteurs');
+  await expect(acteurs).toContainText(SPI.module);
+  expect(await acteurs.evaluate((e) => e.scrollWidth - e.clientWidth)).toBe(0);
+});
+
 test('in SPI: what to do before an observation, and each view keeps its own', async ({ page }) => {
   await ouvrir(page, { programme: spi.lecture.programme, observation: spi.lecture.messages });
   await bouton(page, T.vueSpi).click();

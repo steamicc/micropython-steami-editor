@@ -1,6 +1,7 @@
 // What the view says of the observation of a line on the board (observation/observation.mjs).
 import { paquets } from '../bus/jacdac.mjs';
 import { decrire } from '../bus/phrases.mjs';
+import { tropRapide } from '../bus/spi.mjs';
 import { TEXTES_BUS as T } from '../textes/bus.fr.mjs';
 import { separerFond } from './fond.mjs';
 
@@ -8,6 +9,16 @@ import { separerFond } from './fond.mjs';
 function nature(echanges) {
   if (echanges.some((e) => e.douteux)) return 'douteux';
   return echanges.some((e) => e.genre === 'evenement') ? 'evenement' : null;
+}
+
+// Why the line may have no exchange, when the words of the bus tell that case apart, or null.
+function cas({ probleme, enErreur, capture, echanges }, { problemes }) {
+  const dit = (nom) => Boolean(problemes[`${probleme}-${nom}`]);
+  if (enErreur && dit('erreur')) return 'erreur';
+  // Of the SPI bus, whose capture holds its setting.
+  const reglage = capture?.reglage;
+  if (reglage && tropRapide(reglage, capture.frequence) && dit('rapide')) return 'rapide';
+  return nature(echanges);
 }
 
 // The registers that the library reads to prepare a module, or that only tell its state: the number
@@ -67,7 +78,7 @@ export function direObservation(etat, mots = T) {
   const ms = capture && (capture.points * 1000) / capture.frequence;
   if (probleme) {
     const { problemes } = mots;
-    messages.push((problemes[`${probleme}-${nature(echanges)}`] ?? problemes[probleme])(ligne, ms));
+    messages.push((problemes[`${probleme}-${cas(etat, mots)}`] ?? problemes[probleme])(ligne, ms));
   }
   // One of the two is enough.
   if (mots.coupee && echanges.some((e) => e.coupe)) messages.push(mots.coupee);

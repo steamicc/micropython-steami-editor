@@ -57,6 +57,11 @@ const dixiemes = (ms) => ms.toFixed(1).replace('.', ',').replace(',0', '');
 const SPI_PAS_SUR = () =>
   'La capture n’est pas sûre : rien n’est montré. Observer de nouveau la ligne.';
 
+// The clock of SPI(2) is set too fast to be seen: without a change of MISO or MOSI, as for a
+// reading, an exchange leaves no trace.
+const SPI_TROP_VITE =
+  'L’horloge est réglée trop vite pour cette capture : un échange peut passer sans être vu. Essayer avec baudrate=1_000_000.';
+
 // What is said of an observation on any bus.
 const OBSERVATION = {
   // True before the line as during it: the board says nothing until its end.
@@ -338,9 +343,10 @@ export const TEXTES_BUS = {
     observerAide:
       'Placer le curseur sur une ligne de main.py, puis observer : les octets que la carte échange avec SPI(2) (P13 à P16) pendant cette ligne s’affichent ici. L’écran et SPI(1) ne sont pas observés.',
     mesure: (ligne, passage, n, sansFin) => TEXTES_BUS.mesure(ligne, passage, n, sansFin),
-    // ms: how long the capture lasted. The exchanges listed may well be all those of the line.
+    // ms: how long the capture lasted. The exchanges listed may well be all those of the line,
+    // and nothing tells whether there was another one after it, even after an error.
     incomplete: (ms) =>
-      `La mémoire de capture était pleine au bout de ${dixiemes(ms)} ms : un échange fait ensuite n’est pas dans la liste.`,
+      `La mémoire de capture était pleine au bout de ${dixiemes(ms)} ms : s’il y a eu un autre échange ensuite, il n’est pas dans la liste.`,
     get coupee() {
       return TEXTES_BUS.coupee;
     },
@@ -351,6 +357,13 @@ export const TEXTES_BUS = {
         `Aucun échange sur SPI(2) pendant la ligne ${ligne} : aucun coup d’horloge sur P13. Vérifier que la ligne échange des octets avec SPI(2), sur P13 à P15, par exemple avec spi.write(). cs.off() seul n’en échange aucun.`,
       'vide-debut': (ligne, ms) =>
         `Aucun échange sur SPI(2) pendant les ${dixiemes(ms)} premières ms de la ligne ${ligne} : la capture ne va pas plus loin, sa mémoire est pleine.`,
+      // The error may have come long after the capture: nothing is said of what followed it.
+      'vide-debut-erreur': (ligne, ms) =>
+        `La ligne ${ligne} s’est arrêtée sur une erreur, écrite dans la Console. Aucun échange sur SPI(2) n’a été vu pendant les ${dixiemes(ms)} premières ms : commencer par corriger cette erreur.`,
+      'vide-rapide': (ligne) =>
+        `Aucun échange sur SPI(2) vu pendant la ligne ${ligne}. ${SPI_TROP_VITE}`,
+      'vide-debut-rapide': (ligne, ms) =>
+        `Aucun échange sur SPI(2) vu pendant les ${dixiemes(ms)} premières ms de la ligne ${ligne}. ${SPI_TROP_VITE}`,
       points: SPI_PAS_SUR,
       dma: SPI_PAS_SUR,
       reglage: SPI_PAS_SUR,

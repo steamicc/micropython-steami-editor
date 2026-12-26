@@ -302,8 +302,38 @@ test('SPI: a line that raised has its whole exchange, the end of the memory said
   assert.ok(etat.incomplete && etat.enErreur);
   const { messages } = direObservation(etat, S);
   assert.deepEqual(messages, [S.incomplete(5)]);
-  assert.match(messages[0], /5 ms/);
+  // A later exchange is not said to exist: there may have been one, past the capture.
+  assert.match(messages[0], /5 ms : s’il y a eu un autre échange ensuite/);
   assert.doesNotMatch(messages[0], /incompl|perdu|erreur/i);
+});
+
+test('SPI: a line that raised before any exchange says it stopped on an error', async () => {
+  // What both boards sent for a write on a closed SPI.
+  const { ligne } = spi.fermePuisEcrit;
+  const erreur = `Traceback (most recent call last):\r\n  File "<stdin>", line ${ligne}, in <module>\r\nOSError: 16\r\n`;
+  const etat = await observerSpi('fermePuisEcrit', { erreur });
+  assert.ok(etat.enErreur && etat.probleme === 'vide-debut');
+  const { messages } = direObservation(etat, S);
+  assert.deepEqual(messages, [S.problemes['vide-debut-erreur'](ligne, 5)]);
+  assert.match(messages[0], /arrêtée sur une erreur, écrite dans la Console/);
+  assert.match(messages[0], /Aucun échange sur SPI\(2\).*5 premières ms/);
+  assert.doesNotMatch(messages[0], /mémoire/);
+});
+
+test('SPI: nothing seen with a clock too fast for the capture says so', async () => {
+  // A read at 4 MHz: nothing moves but the selection.
+  const { ligne } = spi.lectureRapide;
+  const { messages } = await direSpi('lectureRapide');
+  assert.deepEqual(messages, [S.problemes['vide-rapide'](ligne)]);
+  assert.match(messages[0], /trop vite pour cette capture.*baudrate=1_000_000/);
+  assert.doesNotMatch(messages[0], /aucun coup d’horloge/);
+  // The same with a full memory: 5 ms of still lines, the SPI set at 4 MHz.
+  const pleine = spi.fermePuisEcrit.messages.map((m) =>
+    m.type === 'capture' ? { ...m, cr1: 860 } : m,
+  );
+  assert.deepEqual((await direSpi('fermePuisEcrit', { messages: pleine })).messages, [
+    S.problemes['vide-debut-rapide'](spi.fermePuisEcrit.ligne, 5),
+  ]);
 });
 
 test('SPI: a line left by return', async () => {
@@ -322,7 +352,8 @@ test('SPI: a capture that is not sure, and the other causes, in words of this bu
   );
   assert.deepEqual((await direSpi('lecture', { messages })).messages, [S.problemes.dma()]);
   const causes = [
-    'memoire dma reglage points vide vide-debut jamais arretee redemarree nom refus',
+    'memoire dma reglage points vide vide-debut vide-rapide vide-debut-rapide jamais arretee',
+    'vide-debut-erreur redemarree nom refus',
     'preparation perdue sans-capture',
   ];
   for (const cause of causes.join(' ').split(' ')) {

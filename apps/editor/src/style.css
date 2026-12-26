@@ -2763,6 +2763,16 @@ h2.section-titre {
   margin-left: auto;
 }
 
+/* The summary of an SPI exchange is long: it goes under the two that speak, whole. */
+.echanges-ligne[data-bus='SPIEXT'] {
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+
+.echanges-ligne[data-bus='SPIEXT'] .echanges-acteurs {
+  flex: none;
+}
+
 .echanges-source,
 .echanges-fois {
   color: var(--gris);

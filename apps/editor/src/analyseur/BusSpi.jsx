@@ -70,6 +70,16 @@ function Explication({ boite, court, choix, onChoisir }) {
 const desBits = ({ partie, rang }, bits, y) =>
   bits.map((bit, i) => [`${partie}:${rang}:${i}`, bit, y]);
 
+// The first point where the clock moves, or null.
+function premierFront(suites) {
+  let point = 0;
+  for (const [i, [niveau, n]] of suites.entries()) {
+    if (i && (niveau ^ suites[i - 1][0]) & SCK) return point;
+    point += n;
+  }
+  return null;
+}
+
 export const BUS_SPI = {
   voies: [
     { nom: S.cs, masque: CS, haut: 18, bas: 40 },
@@ -78,6 +88,9 @@ export const BUS_SPI = {
     { nom: S.miso, masque: MISO, haut: 114, bas: 136 },
   ],
   hauteur: 142,
+  // Pixels of a point of a signal without bytes: a clock of 1 MHz stays 2 points at each level.
+  parPoint: 4,
+  depart: premierFront,
   // A byte over its place would be taken for the value of CS.
   zonesSansTexte: true,
   octets: S.octets,

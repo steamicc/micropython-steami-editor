@@ -62,10 +62,15 @@ function morceler(noms, zones, total) {
 function Traces({ bus, suites, reperes, place, valeurs, zones, trames, nom, onChoisir }) {
   const total = suites.reduce((somme, [, n]) => somme + n, 0);
   const premier = zones.length ? reperes[zones[0].cle] : null;
-  const echelle = Math.min(
-    premier ? LARGEUR_OCTET / (premier[1] - premier[0]) : 600 / total,
-    LARGEUR_MAX / total,
-  );
+  // Without bytes, a long signal of a bus with a clock is not squeezed into one solid band: its
+  // drawing is wider, and scrolls.
+  const echelle =
+    !premier && bus.parPoint
+      ? Math.max(600 / total, bus.parPoint)
+      : Math.min(
+          premier ? LARGEUR_OCTET / (premier[1] - premier[0]) : 600 / total,
+          LARGEUR_MAX / total,
+        );
   const x = useCallback((point) => Math.round(point * echelle * 10) / 10, [echelle]);
   const morceaux = trames && morceler(trames, zones, total);
   // Of each frame, or of each line: their colour is that of their rank.
@@ -102,6 +107,16 @@ function Traces({ bus, suites, reperes, place, valeurs, zones, trames, nom, onCh
       );
     }
   }, [de, a]);
+
+  // The first byte of a bus that may wait a long time before it (else its first pulse of the
+  // clock) is in view when the drawing opens.
+  const depart = bus.depart ? (zones[0]?.de ?? bus.depart(suites)) : null;
+  useEffect(() => {
+    const boite = defile.current;
+    if (depart !== null && x(depart) >= boite.clientWidth) {
+      boite.scrollLeft = x(depart) - boite.clientWidth / 4;
+    }
+  }, [depart, x]);
 
   return (
     <div className="signal-traces">

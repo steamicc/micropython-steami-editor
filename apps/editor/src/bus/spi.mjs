@@ -142,12 +142,16 @@ function irregulier(impulsions, demi, coupe) {
 const octet = (bits, msb) =>
   (msb ? bits : bits.toReversed()).reduce((valeur, bit) => valeur * 2 + bit, 0);
 
+// Under two points for each period of the clock, its pulses are lost. frequence: that of the
+// capture.
+export const tropRapide = (reglage, frequence) => reglage.horloge * 2 > frequence;
+
 // reglage: { polarite, phase, msb, horloge (Hz) } of the SPI, or null when it is not known.
 export function decoderSpi(capture, { reglage = null } = {}) {
   const total = capture.suites.reduce((somme, [, n]) => somme + n, 0);
   const us = (point) => (point * 1e6) / capture.frequence;
-  // Under two points for each period of the clock, its pulses are lost: nothing is read.
-  const connu = !reglage ? 'reglage' : reglage.horloge * 2 > capture.frequence ? 'rapide' : null;
+  // Of a clock too fast, nothing is read.
+  const connu = !reglage ? 'reglage' : tropRapide(reglage, capture.frequence) ? 'rapide' : null;
   const suites = sansParasites(capture.suites);
   const silence = silenceDe(suites, capture.frequence, reglage);
   // A clock that is too fast may seem still: the data lines then tell that something goes on.
