@@ -4,15 +4,18 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { creerMemoire } from '../memoire.mjs';
 import { creerModulesExternes } from '../modulesExternes.mjs';
-import { DESCRIPTIONS, creerModulesKitA } from './modulesKitA.mjs';
+import { DESCRIPTIONS, creerModulesKitA, enOrdre } from './modulesKitA.mjs';
 
 const POSITION = 0x101;
 
-function banc() {
+function banc(options = {}) {
   let changements = 0;
   const memoire = creerMemoire();
   const externes = creerModulesExternes({ memoire });
-  const kit = creerModulesKitA({ externes, surChangement: () => (changements += 1) });
+  const kit = creerModulesKitA({
+    ...{ externes, surChangement: () => (changements += 1) },
+    ...options,
+  });
   const panneau = (cle) => kit.liste.find((m) => m.cle === cle).panneau;
   return {
     ...{ externes, kit, panneau },
@@ -186,4 +189,65 @@ test('each description says what it is, and gives a module to its places', () =>
       [null, null],
     );
   }
+});
+
+test('set by the key of the module, as the others', () => {
+  const b = banc();
+  b.kit.regler('Slider1', 60); // not there yet: nothing to set
+  assert.equal(b.kit.reglage('Slider1'), undefined);
+  b.lancer(['Slider1', 'Slider2']);
+  b.kit.regler('Slider2', 60);
+  assert.deepEqual([b.kit.reglage('Slider1'), b.kit.reglage('Slider2')], [0, 60]);
+  assert.equal(b.curseur('Slider2'), 60);
+});
+
+test('after an error, a new program plays the description again: cursor and register at 0', (t) => {
+  t.mock.method(console, 'error', () => {});
+  const { Slider } = DESCRIPTIONS;
+  let casse = false;
+  const b = banc({
+    descriptions: {
+      Slider: {
+        ...Slider,
+        demarrer({ jacdac, panneau }) {
+          const decrire = ([curseur]) =>
+            panneau.decrire([
+              {
+                ...curseur,
+                action(v) {
+                  curseur.action(v);
+                  if (casse) throw new Error('oh');
+                },
+              },
+            ]);
+          Slider.demarrer({ jacdac, panneau: { ...panneau, decrire } });
+        },
+      },
+    },
+  });
+  b.lancer(['Slider1']);
+  casse = true;
+  b.kit.regler('Slider1', 60);
+  casse = false;
+  const { panneau } = b.kit.liste[0];
+  assert.equal(panneau.arret.detail, 'Error: oh');
+  b.kit.regler('Slider1', 40);
+  assert.equal(b.kit.reglage('Slider1'), 60, 'stopped');
+  b.lancer(['Slider1'], false);
+  assert.equal(b.kit.liste[0].panneau, panneau, 'a line of the console: nothing moves');
+  const { etat } = b.lancer(['Slider1']);
+  assert.deepEqual(octetsDans(etat, 'Slider1'), [true, '0000']);
+  assert.equal(etat.length, 1);
+  assert.equal(b.kit.liste[0].panneau.arret, null);
+  assert.equal(b.kit.reglage('Slider1'), 0);
+  b.kit.regler('Slider1', 40);
+  assert.equal(b.octets('Slider1'), '0066');
+});
+
+test('with those of the engine: the order of the kit', () => {
+  const cles = ['RgbRing1', 'KeycapButton2', 'Slider2', 'Slider1'].map((cle) => ({ cle }));
+  assert.deepEqual(
+    enOrdre(cles).map(({ cle }) => cle),
+    ['KeycapButton2', 'Slider1', 'Slider2', 'RgbRing1'],
+  );
 });

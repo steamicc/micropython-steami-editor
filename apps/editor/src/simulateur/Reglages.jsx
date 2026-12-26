@@ -4,6 +4,7 @@ import { ongletVise } from '../disposition/clavierOnglets.mjs';
 import { CAPTEURS, cranDe, masseDe, tensionDe } from './capteurs.mjs';
 import { ONGLETS_REGLAGES, ongletMontre, ongletsPresents } from './ongletsReglages.mjs';
 import { couleurAffichee } from './peinture.mjs';
+import { ModuleKitA } from './kitA/ModuleKitA.jsx';
 import { Led } from './Led.jsx';
 import { useAppuis, useGestes } from './useAppuis.js';
 import { useSuivi } from './useSuivi.js';
@@ -211,6 +212,20 @@ function Anneau({ nom, anneau: { pixels, luminosite } }) {
 function ModuleJacdac({ module, simulateur, appuis, tenus, regarder }) {
   const { cle, genre, nom, branche, identifie } = module;
   const curseur = J.curseurs[genre];
+  const brancher = (
+    <button
+      type="button"
+      className="simu-action"
+      aria-label={(branche ? J.debrancher : J.brancher).nom(nom)}
+      onClick={() => {
+        simulateur.brancherJacdac(cle, !branche);
+        regarder();
+      }}
+    >
+      {(branche ? J.debrancher : J.brancher).texte}
+    </button>
+  );
+  if (module.panneau) return <ModuleKitA module={module}>{brancher}</ModuleKitA>;
   return (
     <li className="simu-module" data-identifie={identifie || undefined}>
       <p className="simu-module-nom">{branche ? nom : J.debranche(nom)}</p>
@@ -248,17 +263,7 @@ function ModuleJacdac({ module, simulateur, appuis, tenus, regarder }) {
         {['KeycapButton', 'RotaryButton'].includes(genre) && (
           <Appuyer cle={cle} nom={nom} appuis={appuis} tenu={tenus.includes(cle)} />
         )}
-        <button
-          type="button"
-          className="simu-action"
-          aria-label={(branche ? J.debrancher : J.brancher).nom(nom)}
-          onClick={() => {
-            simulateur.brancherJacdac(cle, !branche);
-            regarder();
-          }}
-        >
-          {(branche ? J.debrancher : J.brancher).texte}
-        </button>
+        {brancher}
       </div>
     </li>
   );

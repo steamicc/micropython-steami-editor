@@ -48,6 +48,18 @@ const DONNES = [
   /^simulateur\/(?:lecture|capteursUtilises)\.mjs$/,
 ];
 
+// What the modules of kit A (simulateur/kitA/) take from the extensions, described as they are.
+const POUR_LE_KIT = [
+  'simulateur/extensions/PanneauExtension.jsx',
+  'simulateur/extensions/aiguille.mjs',
+  'simulateur/extensions/branchements/jacdac.mjs',
+  'simulateur/extensions/controle.mjs',
+  'simulateur/extensions/harnais.jacdac.js',
+  'simulateur/extensions/leds.mjs',
+  'simulateur/extensions/panneau.mjs',
+  'simulateur/modulesExternes.mjs',
+];
+
 const texteDe = (noeud) =>
   noeud?.type === 'TemplateLiteral' && noeud.expressions.length === 0
     ? noeud.quasis[0].value.cooked
@@ -172,8 +184,14 @@ test('the page of the demo takes from the editor only the files of the list', ()
 test('the neighbours and the reading of a program are given to the simulator', () => {
   const { fichiers } = suivre([...DEPARTS, DEMO]);
   const pris = [...fichiers].filter(([f]) => DONNES.some((d) => d.test(f)));
+  const imprevus = pris.filter(([f]) => !POUR_LE_KIT.includes(f));
   assert.deepEqual(
-    pris.map(([f, par]) => `${f} (${par})`),
+    imprevus.map(([f, par]) => `${f} (${par})`),
     [],
+  );
+  assert.deepEqual(
+    pris.map(([f]) => f).sort(),
+    POUR_LE_KIT,
+    'a file of the list is not used any more',
   );
 });

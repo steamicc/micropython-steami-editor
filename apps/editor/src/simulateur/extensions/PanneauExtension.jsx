@@ -406,11 +406,14 @@ const COMPOSANTS = {
   groupe: Groupe,
 };
 
-function Controles({ controles, appareil, appuis }) {
+// nommer(control): { nom }, for a row that shows several panels (kitA/ModuleKitA.jsx): what is said
+// in place of the name that its description gives.
+export function Controles({ controles, appareil, appuis, nommer = null }) {
   return controles.map((c) => {
     if (!c.visible) return null;
     const Composant = COMPOSANTS[c.type];
-    return <Composant key={c.id} c={c} appareil={appareil} appuis={appuis} />;
+    const dit = nommer ? { ...c, ...nommer(c) } : c;
+    return <Composant key={c.id} c={dit} appareil={appareil} appuis={appuis} />;
   });
 }
 

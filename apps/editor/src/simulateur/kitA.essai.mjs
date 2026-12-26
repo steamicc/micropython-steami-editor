@@ -3,7 +3,7 @@
 //
 // The first tests are also what refuses a description that never ends: in the page it would hold
 // the tab, and no timeout of a test stops it. Each one is played in a worker first, and nothing here
-// imports kitA/ before that.
+// plays it in this thread before that.
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test, { afterEach } from 'node:test';
@@ -119,7 +119,7 @@ test('a description that never ends is refused: at its start, or in a function',
   );
 });
 
-// Imports kitA/: only what has come back from its room is played here.
+// Only what has come back from its room is played here.
 async function chargerKitA() {
   assert.equal(enPiece.size, Object.keys(JEUX).length, 'a description did not run in its room');
   return { ...(await import('./kitA/modulesKitA.mjs')), ...(await import('./kitA/jouer.mjs')) };
@@ -145,27 +145,14 @@ test('each description runs in the room of an extension too, with the same bytes
   }
 });
 
-// A page whose program starts with these modules of kit A, as simulateur.mjs will do it. The
-// program names no class of the kit: the engine would plug its own.
+// The page of the editor: a program that names a module of kit A brings it.
 async function ouvrir() {
-  const { creerModulesKitA } = await chargerKitA();
-  const page = ouvrirPage({ air: nouvelAir() });
-  const kit = creerModulesKitA({ externes: page.externes });
-  return Object.assign(page, {
-    kit,
-    lancerAvec(cles, programme) {
-      assert.deepEqual(kit.accorder(cles, { neuf: true }), []);
-      page.lancer(`import jacdac
-from time import sleep_ms, ticks_diff, ticks_ms
-Curseur = getattr(jacdac, 'Sli' + 'der')
-${programme}`);
-    },
-    regler(cle, v) {
-      const { panneau } = kit.liste.find((m) => m.cle === cle);
-      assert.equal(panneau.agir('position', v), null);
-    },
-  });
+  await chargerKitA();
+  return ouvrirPage({ air: nouvelAir() });
 }
+const ENTETE = `from jacdac import Slider, devices
+from time import sleep_ms, ticks_diff, ticks_ms
+`;
 
 const EXTENSION = `export default {
   interface: 2, nom: 'Potard', branchements: ['jacdac'],
@@ -176,15 +163,11 @@ const EXTENSION = `export default {
 
 test('an extension added first does not change the order of devices()', async () => {
   const page = await ouvrir();
-  const PROGRAMME = "getattr(jacdac, 'dev' + 'ices')()\nprint('fini')\n";
-  const ids = async () => {
-    page.lancerAvec(['Slider1', 'Slider2'], PROGRAMME);
-    await page.attendreFin('normale');
-    await page.attendreSortie('fini\n');
-    return page.sortie.match(/^[0-9a-f]{16}/gm);
-  };
   await page.ajouterAppareil(EXTENSION);
-  const lus = await ids();
+  page.lancer(`${ENTETE}devices()\nSlider(0), Slider(1)\nprint('fini')\n`);
+  await page.attendreFin('normale');
+  await page.attendreSortie('fini\n');
+  const lus = page.sortie.match(/^[0-9a-f]{16}/gm);
   const attendus = page.externes
     .etat()
     .map(({ cle, appareils: [{ id }] }) => [cle, Buffer.from(id).toString('hex')]);
@@ -198,35 +181,34 @@ test('an extension added first does not change the order of devices()', async ()
 test('Slider(0) is « Slider 1 », with an extension already there', async () => {
   const page = await ouvrir();
   await page.ajouterAppareil(EXTENSION);
-  page.kit.accorder(['Slider1', 'Slider2'], { neuf: true });
-  page.regler('Slider1', 20);
-  page.regler('Slider2', 60);
-  page.lancerAvec(
-    ['Slider1', 'Slider2'],
-    `curseurs = [Curseur(i) for i in range(3)]
+  const { simulateur } = page;
+  page.lancer(`${ENTETE}Slider(0), Slider(1)\n`);
+  await page.attendreFin('normale');
+  simulateur.regler('Slider1', 20);
+  simulateur.regler('Slider2', 60);
+  page.lancer(`${ENTETE}Slider(0), Slider(1)
+curseurs = [Slider(i) for i in range(3)]
 print('lus', [round(c.position()) for c in curseurs])
 while round(curseurs[0].position()) != 40:
     sleep_ms(20)
 print('puis', [round(c.position()) for c in curseurs])
-`,
-  );
+`);
   await page.attendreSortie('lus [20, 60, 80]\n');
   assert.deepEqual(
-    page.kit.liste.map(({ nom }) => nom),
+    simulateur.jacdac.modules.map(({ nom }) => nom),
     ['Slider 1', 'Slider 2'],
   );
-  page.regler('Slider1', 40);
+  simulateur.regler('Slider1', 40);
   await page.attendreFin('normale');
   await page.attendreSortie('puis [40, 60, 80]\n');
 });
 
 test('unplugged, then plugged again while a program reads: never 0, the cursor is at 60', async () => {
   const page = await ouvrir();
-  page.kit.accorder(['Slider1'], { neuf: true });
-  page.regler('Slider1', 60);
-  page.lancerAvec(
-    ['Slider1'],
-    `c = Curseur()
+  page.lancer(`${ENTETE}Slider()\n`);
+  await page.attendreFin('normale');
+  page.simulateur.regler('Slider1', 60);
+  page.lancer(`${ENTETE}c = Slider()
 print('pret', round(c.position()))
 vus = set()
 fois = 0
@@ -237,67 +219,44 @@ while ticks_diff(ticks_ms(), debut) < 8000:
         vus.add(bytes(lu))
         fois += 1
 print('vus', fois > 50, sorted(vus))
-`,
-  );
+`);
   await page.attendreSortie('pret 60\n');
   for (let i = 0; i < 40; i++) {
-    page.kit.brancher('Slider1', false);
+    page.simulateur.brancherJacdac('Slider1', false);
     await new Promise((r) => setTimeout(r, 40));
-    page.kit.brancher('Slider1', true);
+    page.simulateur.brancherJacdac('Slider1', true);
     await new Promise((r) => setTimeout(r, 120));
   }
   await page.attendreFin('normale');
   await page.attendreSortie("vus True [b'\\x00\\x99']\n");
 });
 
-// Read, then unplugged and asked again, by the program itself. nom: the class, as it writes it.
-const LU_PUIS_DEBRANCHE = (nom) => `c = ${nom}()
+test('the exchanges of the line: as with the Slider that the engine had', async () => {
+  const page = await ouvrir();
+  const { simulateur } = page;
+  const PROGRAMME = `${ENTETE}c = Slider()
 print('lu', round(c.position()))
 sleep_ms(400)
 c.position()
 print('fini')
 `;
-
-test('the exchanges of the line: the same ones as with the Slider of the engine', async () => {
-  const ENTETE = 'import jacdac\nfrom jacdac import Slider\nfrom time import sleep_ms\n';
-  const parLaPage = await ouvrir();
-  const parLeMoteur = ouvrirPage({ air: nouvelAir() });
-  const releves = [];
-  for (const [page, lancer, regler, debrancher] of [
-    [
-      parLeMoteur,
-      () => parLeMoteur.lancer(ENTETE + LU_PUIS_DEBRANCHE('Slider')),
-      () => parLeMoteur.simulateur.regler('Slider1', 60),
-      () => parLeMoteur.simulateur.brancherJacdac('Slider1', false),
-    ],
-    [
-      parLaPage,
-      () => parLaPage.lancerAvec(['Slider1'], LU_PUIS_DEBRANCHE('Curseur')),
-      () => {
-        parLaPage.kit.accorder(['Slider1'], { neuf: true });
-        parLaPage.regler('Slider1', 60);
-      },
-      () => parLaPage.kit.brancher('Slider1', false),
-    ],
-  ]) {
-    regler();
-    lancer();
-    await page.attendreSortie('lu 60\n');
-    debrancher();
-    await page.attendreFin('normale');
-    await page.attendreSortie('fini\n');
-    const { liste } = page.simulateur.echangesJacdac;
-    releves.push(
-      liste.map((e) => {
-        const { etat, resume, phrase, acteurs } = decrire(e);
-        return [e.genre, e.classe, etat, resume, phrase, acteurs];
-      }),
-    );
-  }
-  const [moteur, page] = releves;
+  page.lancer(PROGRAMME);
+  await page.attendreSortie('fini\n');
+  await page.attendreFin('normale');
+  simulateur.regler('Slider1', 60);
+  page.lancer(PROGRAMME);
+  await page.attendreSortie('lu 60\n');
+  // The program still asks it.
+  simulateur.brancherJacdac('Slider1', false);
+  await page.attendreFin('normale');
+  await page.attendreSortie('fini\n');
+  const demande = 'La carte demande sa position au potentiomètre (module 5c51). Le module';
+  const sans = ['personne', 'sans réponse', `${demande} ne répond pas.`];
   assert.deepEqual(
-    moteur.map(([genre, , etat]) => [genre, etat]),
-    [['lecture', 'normal'], ...Array(3).fill(['lecture', 'personne'])],
+    simulateur.echangesJacdac.liste.map((e) => {
+      const { etat, resume, phrase } = decrire(e);
+      return [etat, resume, phrase];
+    }),
+    [['normal', '59,8 %', `${demande} répond 59,8 %.`], sans, sans, sans],
   );
-  assert.deepEqual(page, moteur);
 });

@@ -9,7 +9,12 @@ import slider from './slider.mjs';
 // By their kind, that of EMPLACEMENTS.
 export const DESCRIPTIONS = Object.freeze({ Slider: slider });
 
-const genreDe = (cle) => EMPLACEMENTS.find((e) => e.cle === cle)?.genre;
+// undefined for a sensor of the board.
+export const genreDe = (cle) => EMPLACEMENTS.find((e) => e.cle === cle)?.genre;
+
+// Those of the engine and those of the page, as one list.
+const rangDe = ({ cle }) => EMPLACEMENTS.findIndex((e) => e.cle === cle);
+export const enOrdre = (modules) => [...modules].sort((a, b) => rangDe(a) - rangDe(b));
 
 // externes: creerModulesExternes(). surChangement(): what the panel of a module shows changed;
 // externes tells itself when one is plugged, unplugged, or blinks.
@@ -29,6 +34,11 @@ export function creerModulesKitA({
     lue = null;
     surChangement();
   }
+  function poser(cle) {
+    const options = { externes, emplacement: cle, surChangement: changer };
+    joues.set(cle, jouer(descriptions[genreDe(cle)], options));
+  }
+  const curseurDe = (cle) => joues.get(cle)?.controles.find(({ type }) => type === 'curseur');
 
   return {
     connait,
@@ -58,8 +68,15 @@ export function creerModulesKitA({
     },
     // By the pupil.
     brancher: (cle, oui) => joues.get(cle)?.brancherModule(cle, oui),
+    // Its cursor, which it has once a program has named it.
+    regler(cle, valeur) {
+      const curseur = curseurDe(cle);
+      if (curseur) joues.get(cle).agir(curseur.id, valeur);
+    },
+    reglage: (cle) => curseurDe(cle)?.valeur,
     // Something starts, with the modules cles, in the order of EMPLACEMENTS. neuf: a program, for
-    // which they are all plugged and started afresh; for a line of the console, nothing moves.
+    // which they are all plugged and started afresh, one that an error has stopped being played
+    // again from its start; for a line of the console, nothing moves.
     // Gives those that the engine has to answer for. All is in externes.etat() when it returns.
     accorder(cles, { neuf }) {
       const connues = cles.filter((cle) => connait(genreDe(cle)));
@@ -69,10 +86,11 @@ export function creerModulesKitA({
         for (const [cle, joue] of joues)
           if (!connues.includes(cle)) joue.brancherModule(cle, false);
         for (const cle of connues) {
-          if (joues.has(cle)) joues.get(cle).repartir();
+          const joue = joues.get(cle);
+          if (joue && !joue.arret) joue.repartir();
           else {
-            const options = { externes, emplacement: cle, surChangement: changer };
-            joues.set(cle, jouer(descriptions[genreDe(cle)], options));
+            joue?.fermer();
+            poser(cle);
           }
         }
         changer();
