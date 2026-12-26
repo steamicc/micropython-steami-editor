@@ -22,7 +22,8 @@
 // A main.py with machine.reset() loops the same way, but prints nothing between
 // two turns (main.c), raises the reset flag of the core, and empties the buffer.
 // daplinkAncien: it has neither the reset nor the version command, and says
-// nothing. daplink: { numero, date } of its version command (0x9F).
+// nothing. daplink: { numero, date } of its version command (0x9F),
+// the one of epinglage/daplink.json by default (DAPLINK_EPINGLE).
 // numeroSerie: of the USB device ('simulee', not a STeaMi, by default).
 // radio: { fus, pile } ([major, minor, sub] each) that stm.rfcore_fw_version
 // gives; null: a MicroPython without it. journal.radios: its readings;
@@ -43,8 +44,13 @@
 // lines of the console end on: the text of a Python error, '' for none) }.
 // journal.commandes: what the normal REPL ran. journal.melanges: bytes received where a board would take them for something
 // else (a file command while a program runs).
+import epinglageDaplink from '../epinglage/daplink.json' with { type: 'json' };
 import epinglage from '../epinglage/firmware.json' with { type: 'json' };
+import { firmwareDaplink } from '../scripts/telecharger-firmware.mjs';
 import { creerFlash } from '../../../packages/board-connection/essais/flash-simulee.mjs';
+
+const { numero, date } = firmwareDaplink(epinglageDaplink);
+export const DAPLINK_EPINGLE = { numero, date };
 
 export function installerFausseCarte(page, options = {}) {
   const reglages = {
@@ -59,7 +65,7 @@ export function installerFausseCarte(page, options = {}) {
     dureeDemarrage: 300,
     dureeBoucle: 10,
     daplinkAncien: false,
-    daplink: { numero: 5, date: 20261129 },
+    daplink: DAPLINK_EPINGLE,
     numeroSerie: 'simulee',
     radio: null,
     dureeRadio: 0,

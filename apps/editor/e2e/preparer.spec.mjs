@@ -3,14 +3,14 @@
 // radio stack is tested in src/preparer/preparation.test.mjs and in the
 // package).
 import { expect, test } from '@playwright/test';
+import epinglageDaplink from '../epinglage/daplink.json' with { type: 'json' };
 import epinglage from '../epinglage/firmware.json' with { type: 'json' };
 import { TEXTES } from '../src/textes/fr.mjs';
-import { installerFausseCarte } from './fausseCarte.mjs';
+import { DAPLINK_EPINGLE, installerFausseCarte } from './fausseCarte.mjs';
 import { permettreCopie, texteColle } from './navigateurs.mjs';
 
 const STEAMI = '0839000012345678';
 const AUTRE_STEAMI = '0839000087654321';
-const DAPLINK_EPINGLE = { numero: 5, date: 20261129 };
 const DAPLINK_ANCIEN = { numero: 3, date: 20261125 };
 const RADIO_A_JOUR = { fus: [1, 2, 0], pile: [1, 20, 0] };
 const CAPTURES = process.env.CAPTURES_PREPARER;
@@ -44,7 +44,9 @@ test('a board up to date: ready without any flash, in the summary', async ({ pag
   await expect(resultat(page)).toHaveText('Carte prête.');
   expect((await journal(page)).flashs).toHaveLength(0);
   const lignes = page.locator('.lignes-preparation');
-  await expect(lignes.locator('[data-ligne="daplink"]')).toContainText('à jour (2026-11-29.5)');
+  await expect(lignes.locator('[data-ligne="daplink"]')).toContainText(
+    `à jour (${epinglageDaplink.release})`,
+  );
   await expect(lignes.locator('[data-ligne="pile"]')).toContainText('à jour (1.20.0)');
   await expect(lignes.locator('[data-ligne="micropython"]')).toContainText('à jour');
   await expect(lignes.locator('[data-ligne="revision"]')).toContainText('à jour (131)');
@@ -164,7 +166,9 @@ test('an older DAPLink: guided steps, nothing else, then the same board goes on'
   await bouton(page, 'Reconnecter la carte').click();
   await expect(resultat(page)).toHaveText('Carte prête.');
   expect((await journal(page)).flashs).toHaveLength(1);
-  await expect(ligneRecap(page, STEAMI)).toContainText('2026-11-25.3 → 2026-11-29.5');
+  await expect(ligneRecap(page, STEAMI)).toContainText(
+    `2026-11-25.3 → ${epinglageDaplink.release}`,
+  );
   await expect(ligneRecap(page, STEAMI)).toContainText('prête');
 });
 
@@ -374,7 +378,7 @@ test('the summary copied gives the versions before → after (V1c test)', async 
   await expect(resultat(page)).toHaveText('Carte prête.');
   await bouton(page, 'Copier').click();
   expect(await texteColle(context)).toBe(
-    `${STEAMI} : prête (DAPLink 2026-11-29.5 (inchangée), pile radio 1.20.0 (inchangée), MicroPython v0.50.0 → ${epinglage.version}, révision 131 (inchangée), pilotes V1a/V1b sans objet)\n`,
+    `${STEAMI} : prête (DAPLink ${epinglageDaplink.release} (inchangée), pile radio 1.20.0 (inchangée), MicroPython v0.50.0 → ${epinglage.version}, révision 131 (inchangée), pilotes V1a/V1b sans objet)\n`,
   );
 });
 
