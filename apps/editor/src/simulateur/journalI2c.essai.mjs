@@ -1,10 +1,12 @@
 // The I2C journal in the real engine, with the drivers of the library.
 import assert from 'node:assert/strict';
-import test from 'node:test';
+import test, { afterEach } from 'node:test';
 import { decrire } from '../bus/phrases.mjs';
 import { marquage } from '../observation/marques.mjs';
-import { lancer } from './banc.mjs';
+import { arreterTout, lancer, lancerDansWorker } from './banc.mjs';
 import { marquerPlages } from './journalI2c.mjs';
+
+afterEach(arreterTout);
 
 // Runs a program; gives what lancer() gives, the batches and their exchanges.
 async function observer(programme, { surLot, ...options } = {}) {
@@ -561,3 +563,31 @@ f(1)
   assert.equal(fin, 'normale', texte);
   assert.deepEqual(valeurs(lots), [{ ligne: 2, passage: 2, textes: ['5'] }]);
 });
+
+// In its worker, a program that never gives the hand back once it has made its last exchange.
+const SONDE = `from steami import Steami
+Steami.begin()
+bus = Steami.i2c()
+for i in range(100):
+    bus.writeto(0x20, b'\\x09')
+bus.readfrom_mem(0x76, 0xD0, 1)
+print('fait')
+`;
+for (const [nom, suite] of [
+  ['computes', 'while True:\n    pass\n'],
+  ['prints', 'while True:\n    print(1)\n'],
+  ['computes in one instruction', 'sum(range(10**9))\n'],
+]) {
+  test(`the last exchange of a burst, then a program that ${nom}: soon on the page`, async (t) => {
+    const essai = await lancerDansWorker(SONDE + suite);
+    await essai.attendreTexte('fait');
+    const debut = Date.now();
+    const derniere = ({ parties: [p] }) => p?.adresse === BME280 && p.octets[0] === 0xd0;
+    await essai.attendre((m) => m.type === 'echanges' && m.liste.some(derniere));
+    t.diagnostic(`${Date.now() - debut} ms`);
+    // 200 ms, and a busy machine.
+    assert.ok(Date.now() - debut < 1000, `${Date.now() - debut} ms`);
+    const lues = essai.messages.filter((m) => m.type === 'echanges').flatMap((m) => m.liste);
+    assert.equal(lues.filter(({ parties: [p] }) => p?.octets[0] === 0x09).length, 100);
+  });
+}

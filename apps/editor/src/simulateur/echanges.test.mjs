@@ -5,7 +5,7 @@ import test from 'node:test';
 import { Worker } from 'node:worker_threads';
 import * as SORTES from './echanges.mjs';
 
-const { derniers, disposer, file, instantanes, messages, mot, nombres, octets } = SORTES;
+const { derniers, disposer, enCours, file, instantanes, messages, mot, nombres, octets } = SORTES;
 
 const deuxCotes = (declarations) => {
   const disposition = disposer(declarations);
@@ -305,4 +305,42 @@ test('two threads: a queue and messages lose nothing, nor change their order', a
   await finir();
   assert.equal(total, 2 * N);
   assert.equal(page.faux.lire(), 0);
+});
+
+test('what is in progress: added bit by bit, read whole at any time, then forgotten', () => {
+  const { page, moteur } = deuxCotes({ a: enCours({ taille: 4 }) });
+  assert.deepEqual(page.a.lire(), { version: 0, avant: 0, octets: new Uint8Array(0) });
+  assert.equal(moteur.a.ajouter([1, 2]), true);
+  assert.equal(moteur.a.ajouter([3, 4, 5]), false);
+  assert.equal(moteur.a.ajouter([3]), true);
+  const lu = page.a.lire();
+  assert.deepEqual([...lu.octets], [1, 2, 3]);
+  moteur.a.oublier(7);
+  const suite = page.a.lire();
+  assert.deepEqual([suite.avant, suite.octets.length], [7, 0]);
+  assert.notEqual(suite.version, lu.version);
+  moteur.a.ajouter([9]);
+  assert.deepEqual([...page.a.lire().octets], [9]);
+  assert.deepEqual([...lu.octets], [1, 2, 3], 'a copy');
+});
+
+test('two threads: what is in progress is never mixed with what came before', async () => {
+  const { page, finir } = await autreFil(
+    `{ fini: mot('moteur'), a: enCours({ taille: 4096 }) }`,
+    `for (let i = 1; e.fini.lire() === 0; i++) {
+      e.a.oublier(i);
+      for (let n = 0; n < 40; n++) e.a.ajouter(new Array(100).fill(i % 256));
+    }`,
+  );
+  const fin = performance.now() + 500;
+  let [lues, melees] = [0, 0];
+  while (performance.now() < fin) {
+    const lu = page.a.lire();
+    if (!lu?.octets.length) continue;
+    lues += 1;
+    if (lu.octets.length % 100 || !lu.octets.every((v) => v === lu.avant % 256)) melees += 1;
+  }
+  await finir();
+  assert.ok(lues > 0, 'read at least once');
+  assert.equal(melees, 0);
 });

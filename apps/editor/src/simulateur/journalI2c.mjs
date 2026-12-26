@@ -1,11 +1,9 @@
 // The I2C exchanges of the program, gathered in batches for the page. Each has the shape that
 // src/bus/phrases.mjs reads, without any time: nothing is measured here.
 import { creerLots } from './journalLots.mjs';
+import { SANS_TEMOIN, accusesEcrits, accusesLus } from './retenus.mjs';
 
 export { marquerPlages } from './journalLots.mjs';
-
-// The board acknowledges each byte that it reads, but the last one: its end.
-const accusesLus = (n) => [true, ...Array.from({ length: n }, (_, i) => i < n - 1)];
 
 // How many exchanges are kept, by a sending as by the page (simulateur.mjs): their numbers
 // (marquerPlages()) are right only if both keep as many.
@@ -19,26 +17,35 @@ const PARTIES_MAX = 16;
 // it changes, true once an end of the observed line was missed, or while a line without an end
 // mark runs; valeur: the last { ligne, passage, textes } of the variables of that line since the
 // last sending, which leaves at once when nothing was sent for a period: the program may then
-// compute for long.
-export function creerJournalI2c({ envoyer, horloge, taille = ECHANGES_GARDES, periode }) {
+// compute for long. temoin: creerTemoin() of retenus.mjs, which has what waits for the next sending.
+export function creerJournalI2c({
+  envoyer,
+  horloge,
+  taille = ECHANGES_GARDES,
+  periode,
+  temoin = SANS_TEMOIN,
+}) {
   const ouverts = new Map(); // bus -> its exchange that waits for its stop
   let jamaisVue = false; // an end of the line was missed
   let annoncee = false; // the line that runs has no mark at its end
   let dite = false; // the sansFin that the page has
   let derniereValeur = null; // not sent yet
+  let notee = false; // the sansFin that temoin has, or the page
+  let relue = false; // the page may have read another sansFin than dite in temoin
 
   // A line without an end mark is said to miss it from its entry: the program may go on for
   // ever. Taken back if an uncaught error ends it (sortir()).
   const sansFin = () => jamaisVue || annoncee;
 
   const lots = creerLots({
-    ...{ envoyer, horloge, taille, periode },
+    ...{ envoyer, horloge, taille, periode, temoin },
     annexe: {
       attend: () => derniereValeur !== null,
       presse: () => sansFin() !== dite,
       prendre() {
         const champs = {};
-        if (sansFin() !== dite) champs.sansFin = dite = sansFin();
+        if (relue || sansFin() !== dite) champs.sansFin = dite = notee = sansFin();
+        relue = false;
         if (derniereValeur) champs.valeur = derniereValeur;
         derniereValeur = null;
         return champs;
@@ -46,6 +53,13 @@ export function creerJournalI2c({ envoyer, horloge, taille = ECHANGES_GARDES, pe
     },
   });
   const { finir, nouveau } = lots;
+
+  function noterSansFin() {
+    if (sansFin() === notee) return;
+    notee = sansFin();
+    relue = true;
+    if (!temoin.autre({ sansFin: notee })) lots.expedier();
+  }
 
   // arret: the stop that ends it. An address that nobody acknowledges ends it too.
   function ajouter(bus, partie, arret) {
@@ -66,7 +80,7 @@ export function creerJournalI2c({ envoyer, horloge, taille = ECHANGES_GARDES, pe
     // accuse: whether a chip answered at the address; without it, no byte is sent.
     ecrire(bus, adresse, octets, accuse, stop) {
       const envoyes = accuse ? octets : [];
-      const accuses = [accuse, ...envoyes.map(() => true)];
+      const accuses = accuse ? accusesEcrits(envoyes.length) : [false];
       ajouter(bus, { adresse, sens: 'ecriture', octets: envoyes, accuses }, stop);
     },
     // octets: null when nobody answers.
@@ -92,17 +106,20 @@ export function creerJournalI2c({ envoyer, horloge, taille = ECHANGES_GARDES, pe
       if (lots.marque()) jamaisVue = true;
       annoncee = Boolean(ou) && !avecFin;
       lots.pendant(ou);
+      noterSansFin();
     },
     // The end of the line: all since its entry is of it.
     sortir() {
       lots.sortir(ouverts.values());
       annoncee = false;
+      noterSansFin();
     },
     // What the observed line put in its variables: only the last one is sent.
     valeur(recue) {
       lots.attendre();
       derniereValeur = recue;
       lots.presser();
+      if (derniereValeur && !temoin.autre({ valeur: recue })) lots.expedier();
     },
     relancer: lots.relancer,
     expedier: lots.expedier,
@@ -111,6 +128,8 @@ export function creerJournalI2c({ envoyer, horloge, taille = ECHANGES_GARDES, pe
     vider() {
       for (const echange of ouverts.values()) finir({ ...echange, coupe: true });
       ouverts.clear();
+      // Said again even if nothing else waits: no message comes after this one.
+      if (relue) dite = null;
       lots.expedier();
     },
   };

@@ -262,6 +262,44 @@ export const derniers = ({ places, nombres: n }, options) => ({
   },
 });
 
+// What the engine has not sent yet, for the page to read when it wants, even while the engine
+// computes: bytes added one after the other, until all are forgotten. taille: how many fit.
+export const enCours = ({ taille }, options) => ({
+  ...{ vie: 'moteur', ...options },
+  // version: odd while the bytes are being forgotten. avant: a number that goes with them.
+  zones: {
+    version: ['mots', 1],
+    avant: ['mots', 1],
+    ecrits: ['mots', 1],
+    zone: ['octets', taille],
+  },
+  ouvrir: ({ version, avant, ecrits, zone }) => ({
+    // Of the side that writes. False when there is no room.
+    ajouter(octets) {
+      const debut = ecrits[0];
+      if (debut + octets.length > taille) return false;
+      zone.set(octets, debut);
+      Atomics.store(ecrits, 0, debut + octets.length);
+      return true;
+    },
+    oublier(numero) {
+      Atomics.add(version, 0, 1);
+      Atomics.store(avant, 0, numero);
+      Atomics.store(ecrits, 0, 0);
+      Atomics.add(version, 0, 1);
+    },
+    // Of the side that reads: { version, avant, octets }, a copy; null while they are being
+    // forgotten.
+    lire() {
+      const lue = Atomics.load(version, 0);
+      if (lue & 1) return null;
+      const numero = Atomics.load(avant, 0);
+      const octets = zone.slice(0, Atomics.load(ecrits, 0));
+      return Atomics.load(version, 0) === lue ? { version: lue, avant: numero, octets } : null;
+    },
+  }),
+});
+
 function reprendreZones(vues, avant) {
   for (const [nom, vue] of Object.entries(vues)) {
     if (!(vue instanceof Int32Array)) vue.set(avant[nom]);

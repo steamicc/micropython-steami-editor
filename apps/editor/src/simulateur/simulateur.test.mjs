@@ -10,8 +10,9 @@ import { TEXTES } from '../textes/fr.mjs';
 import { marquage, marquagePas, nomPris } from '../observation/marques.mjs';
 import { CODE_VALEURS } from '../observation/valeurs.mjs';
 import { LIMITE_NON_AFFICHE, coteMoteur, horlogeCommune } from './memoire.mjs';
-import { ECHANGES_GARDES } from './journalI2c.mjs';
+import { ECHANGES_GARDES, creerJournalI2c } from './journalI2c.mjs';
 import { creerModulesExternes } from './modulesExternes.mjs';
+import { creerTemoin } from './retenus.mjs';
 import { creerSimulateur } from './simulateur.mjs';
 import { coteCarte } from './stockage.mjs';
 import { creerVoisinage } from './voisinage.mjs';
@@ -2068,3 +2069,21 @@ for (const [refus, contenu] of [
     assert.equal(b.simulateur.pas, null);
   });
 }
+
+test('an engine that computes: its last exchanges are read before it is ended', async () => {
+  const b = banc({ delaiArret: 10 });
+  const worker = b.demarrer();
+  const { retenus } = worker.moteur;
+  const journal = creerJournalI2c({
+    ...{ envoyer: (lot) => worker.envoyer('echanges', lot), horloge: horlogeCommune },
+    temoin: creerTemoin(retenus),
+  });
+  journal.ecrire('I2CINT', 0x76, [1], true, true);
+  journal.expedier();
+  journal.ecrire('I2CINT', 0x76, [2], true, true);
+  b.simulateur.arreter();
+  await new Promise((resoudre) => setTimeout(resoudre, 50));
+  assert.equal(worker.termine, true);
+  const octets = b.simulateur.echanges.liste.map((e) => e.parties[0].octets[0]);
+  assert.deepEqual(octets, [1, 2]);
+});

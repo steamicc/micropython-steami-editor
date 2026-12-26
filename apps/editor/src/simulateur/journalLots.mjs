@@ -1,6 +1,8 @@
 // What the journals of a program share (journalI2c.mjs, journalSerie.mjs): their items are
 // gathered in batches for the page, and tell the observed line that made them.
 
+import { SANS_TEMOIN } from './retenus.mjs';
+
 // The end of a line may never come (return, an error): the items that start more than this
 // after its entry are not said to be of it, as with the capture of the board, which lasts at
 // most as long. When the end does come, all of them are, told by their numbers to the page.
@@ -37,7 +39,16 @@ const RIEN = { attend: () => false, presse: () => false, prendre: () => ({}) };
 // annexe: what else a journal sends: attend(), whether something waits for the next sending;
 // presse(), whether to send even with nothing else; prendre(), its fields of the batch.
 // horloge() gives milliseconds. periode: between two sendings of what waits.
-export function creerLots({ envoyer, horloge, taille, periode = PERIODE, annexe = RIEN }) {
+// temoin: told of what waits as it comes: element(e), plage(p), false when it has no room for it,
+// which then leaves at once; envoye(total), all that ended up to total has left.
+export function creerLots({
+  envoyer,
+  horloge,
+  taille,
+  periode = PERIODE,
+  annexe = RIEN,
+  temoin = SANS_TEMOIN,
+}) {
   let finis = [];
   let oublies = 0;
   let debut = 0; // when the first of what waits came
@@ -69,6 +80,7 @@ export function creerLots({ envoyer, horloge, taille, periode = PERIODE, annexe 
     oublies = 0;
     plages = [];
     dernierEnvoi = horloge();
+    temoin.envoye(total);
     return lot;
   }
 
@@ -105,6 +117,7 @@ export function creerLots({ envoyer, horloge, taille, periode = PERIODE, annexe 
       // Not at each one: a program may make thousands of them before the next sending.
       if (finis.length === 2 * taille) oublies += finis.splice(0, taille).length;
       relancer();
+      if (finis.length > 0 && !temoin.element(element)) expedier();
     },
     // How many items have ended since the start: the number of the last one (marquerPlages()).
     total: () => total,
@@ -124,10 +137,12 @@ export function creerLots({ envoyer, horloge, taille, periode = PERIODE, annexe 
       const aDire = Boolean(marque && tardif);
       if (aDire) {
         attendre();
-        plages.push({ de: entree, a: total, pendant: marque });
+        const plage = { de: entree, a: total, pendant: marque };
+        plages.push(plage);
         for (const element of ouverts) {
           if (tardifs.has(element)) element.pendant = marque;
         }
+        if (!temoin.plage(plage)) expedier();
       }
       marque = null;
       tardif = false;

@@ -10,6 +10,7 @@ import { lireProgramme } from './capteursUtilises.mjs';
 import { SANS_PAGE, relayer } from './courrier.mjs';
 import { coteMoteur, creerMemoire } from './memoire.mjs';
 import { creerMoteur } from './moteur.mjs';
+import { creerReception } from './retenus.mjs';
 
 export const DOSSIER = new URL('../../public/simulateur/', import.meta.url);
 
@@ -94,13 +95,24 @@ export async function lancerDansWorker(
   const relais = air && creerAir({ memoire: page, canal: new BroadcastChannel(air) });
   worker.on('exit', () => {
     ouverts.delete(worker);
+    clearInterval(releve);
     relais?.fermer();
   });
   const messages = [];
   let texte = '';
   let reveiller = () => {};
+  // As the page (simulateur.mjs): the exchanges that a computation retains come as messages too.
+  const reception = creerReception({
+    lire: page.lireRetenus,
+    garder: (lot) => messages.push({ type: 'echanges', ...lot }),
+  });
+  const releve = setInterval(() => {
+    reception.regarder();
+    reveiller();
+  }, 100);
   worker.on('message', (message) => {
-    messages.push(message);
+    if (message.type === 'echanges') reception.recevoir(message);
+    else messages.push(message);
     relayer(message, { memoire: page, air: relais });
     if (message.type === 'sortie') {
       texte += message.texte.replaceAll('\r', '');

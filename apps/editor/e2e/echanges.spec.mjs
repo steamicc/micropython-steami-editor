@@ -88,6 +88,17 @@ test('the tab opens on I²C, then shows the exchanges of the program', async ({ 
   for (const unite of ['µs', 'ms', 'Hz']) await expect(vue(page)).not.toContainText(unite);
 });
 
+test('the exchanges before an endless computation are shown', async ({ page }) => {
+  const programme = `from steami import Temperature
+Temperature().read()
+while True:
+    pass
+`;
+  await ouvrir(page, { programme });
+  await essayer(page);
+  await expect(mesure(page).first()).toBeVisible({ timeout: 30_000 });
+});
+
 test('the arrows choose an exchange, which stays chosen while the list grows', async ({ page }) => {
   await ouvrir(page, { programme: MESURES });
   await essayer(page);
