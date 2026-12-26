@@ -872,10 +872,7 @@ test('in serial, a doubt leaves a part only: it does not take the place of the w
 });
 
 // A passage left by an error, whose capture holds the text of another line.
-test('at equal rank, the second capture does not replace one that saw its end', async () => {
-  const i2c = preparer({ programme: { sortie: [capture(1), capture(2, { s: 1 })] } });
-  await i2c.essayer();
-  assert.deepEqual([i2c.observation.etat.passage, i2c.observation.etat.sansFin], [1, false]);
+test('in serial, at equal rank, the second capture does not replace one that saw its end', async () => {
   for (const [premiere, seconde, passage] of [
     [{}, {}, 2],
     [{}, { s: 1 }, 1],
@@ -931,4 +928,11 @@ test('of two partial captures, the one with more whole messages, then more bytes
     await enSerie(b);
     assert.equal(b.observation.etat.passage, passage, cas);
   }
+});
+
+// A sensor that no longer answers: its exchange is what the pupil looks for.
+test('in I2C, the second capture left by an error still takes the place of the first', async () => {
+  const b = preparer({ programme: { sortie: [capture(1), capture(2, { s: 1 })] } });
+  await b.essayer();
+  assert.deepEqual([b.observation.etat.passage, b.observation.etat.sansFin], [2, true]);
 });

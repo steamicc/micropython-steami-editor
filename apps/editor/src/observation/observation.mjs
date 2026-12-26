@@ -75,12 +75,16 @@ const BUS = {
     bloquee: ligneBloquee,
     finVue: finAuRepos,
     partiel: (e) => e.coupe,
+    // The exchange that failed, of a sensor that no longer answers, is what is looked for.
+    finExigee: false,
   },
   serie: {
     decoder: decoderSerie,
     bloquee: () => null,
     finVue: finDuProgrammeVue,
     partiel: (e) => e.coupe || e.douteux,
+    // Left by an error, a line has in its capture what other lines sent.
+    finExigee: true,
   },
 };
 
@@ -101,13 +105,12 @@ function noter(defaut, echanges, manque, partiel) {
 
 // Whether the second capture leaves the first one shown. The first one holds the preparation of
 // the sensor, and its I2C window is wider: the second one takes its place only if it tells more,
-// or as much when that is all or nothing, and not if it alone did not see its line end: it was
-// left by an error, and holds what other lines did.
-function garderPremiere(premiere, seconde) {
+// or as much when that is all or nothing; finExigee: and not if it alone did not see its line end.
+function garderPremiere(premiere, seconde, finExigee) {
   if (premiere.rang !== seconde.rang) return seconde.rang < premiere.rang;
   const i = premiere.detail.findIndex((n, k) => n !== seconde.detail[k]);
   if (premiere.rang === RIEN && i >= 0) return seconde.detail[i] < premiere.detail[i];
-  if (!premiere.sansFin && seconde.sansFin) return true;
+  if (finExigee && !premiere.sansFin && seconde.sansFin) return true;
   return premiere.rang === PARTIE && !(i >= 0 && seconde.detail[i] > premiere.detail[i]);
 }
 
@@ -202,7 +205,7 @@ export function creerObservation({ surChangement = () => {} } = {}) {
   // end: the capture then goes on over the idle bus until the memory is full.
   function surCapture({ ligne, passage, capture }, aLaFin) {
     if (ligne !== etat.ligne) return;
-    const { decoder, bloquee, finVue, partiel } = BUS[courante.bus];
+    const { decoder, bloquee, finVue, partiel, finExigee } = BUS[courante.bus];
     const defaut = controler(capture) ?? bloquee(capture);
     const pendant = { ligne, passage };
     const echanges = defaut ? [] : decoder(capture).map((e) => ({ ...e, pendant }));
@@ -210,7 +213,7 @@ export function creerObservation({ surChangement = () => {} } = {}) {
     // Without any exchange, a capture that stops too early says nothing of the rest of the line.
     const vide = !defaut && !echanges.length;
     const note = { ...noter(defaut, echanges, manque, partiel), sansFin: Boolean(capture.sansFin) };
-    if (passage === 2 && etat.capture && garderPremiere(courante.note, note)) return;
+    if (passage === 2 && etat.capture && garderPremiere(courante.note, note, finExigee)) return;
     courante.note = note;
     changer({
       rang: note.rang,
