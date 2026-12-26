@@ -221,10 +221,11 @@ function comportementDe({ cle, genre }, { ligne, lire, anneau }) {
   };
 }
 
-export function creerLigneJacdac({ modules, lire, anneau, identifier, maintenant, autres }) {
+export function creerLigneJacdac({ modules, lire, anneau, identifier, autres, ...options }) {
   const comportements = new Map();
+  const { maintenant } = options;
   const ligne = creerLigne({
-    maintenant,
+    ...options,
     surEcriture(cle, service, numero, octets) {
       const comportement = comportements.get(cle);
       if (comportement) comportement.surEcriture(numero, octets);

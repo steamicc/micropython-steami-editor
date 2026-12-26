@@ -579,3 +579,293 @@ test('with the board as target, the Série view says what observing shows', asyn
   await expect(page.getByText(SERIE.observerAide, { exact: true })).toBeVisible();
   await expect(lignesSerie(page)).toHaveCount(0);
 });
+
+// --- The Jacdac view --------------------------------------------------------------------------
+
+const JACDAC = TEXTES_BUS.jacdac;
+const echangesJacdac = (page) => page.getByRole('listbox', { name: JACDAC.liste, exact: true });
+const lignesJacdac = (page) => echangesJacdac(page).getByRole('option');
+const contenu = (page) => page.getByRole('listbox', { name: JACDAC.signal.octets });
+const trame = (page, nom) => contenu(page).getByRole('group', { name: nom, exact: true });
+const fond = (page) => page.getByRole('button', { name: /^Trafic de fond : / });
+const tramesDeFond = (page) => page.getByRole('listbox', { name: JACDAC.fond.liste });
+const lignesDeFond = (page) => tramesDeFond(page).getByRole('option');
+const nombreDeFond = async (page) => parseInt((await fond(page).textContent()).split(': ')[1], 10);
+const phrase = (page) => page.locator('.echanges-phrase');
+
+async function ouvrirJacdac(page, options) {
+  await ouvrir(page, options);
+  await bouton(page, TEXTES_BUS.vueJacdac).click();
+}
+async function essayerJacdac(page) {
+  await essayer(page);
+  await expect(bouton(page, TEXTES_BUS.vueJacdac)).toHaveAttribute('aria-pressed', 'true');
+}
+
+const LUMIERE = `from time import sleep
+from jacdac import LightSensor
+capteur = LightSensor()
+while True:
+    print(capteur.light_level())
+    sleep(1)
+`;
+
+for (const largeur of [1366, 390]) {
+  test(`at ${largeur} px, with the keyboard: a Jacdac reading, the bits of its value, the background`, async ({
+    page,
+  }) => {
+    await ouvrirJacdac(page, { programme: LUMIERE, largeur });
+    await expect(page.getByText(JACDAC.vide)).toBeVisible();
+    await expect(fond(page)).toHaveCount(0);
+    await expect(bouton(page, TEXTES_BUS.pasAPas)).toHaveCount(0);
+    // The four views are all in the page.
+    for (const nom of ['vueEchanges', 'vueSerie', 'vueJacdac', 'vueLibre']) {
+      await expect(bouton(page, TEXTES_BUS[nom])).toBeInViewport({ ratio: 1 });
+    }
+    await sansDebordement(page);
+    await essayerJacdac(page);
+    await expect(lignesJacdac(page).first()).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByText(JACDAC.simule)).toBeVisible();
+
+    await echangesJacdac(page).focus();
+    await page.keyboard.press('Home');
+    await expect(phrase(page)).toHaveText(
+      /^La carte demande sa mesure au capteur de lumière \(module [0-9a-f]{4}\)\. Le module répond [\d,]+ %\.$/,
+    );
+    const lue = await phrase(page).textContent();
+    const valeur = lue.match(/répond (.*)\.$/)[1];
+    // A question, its reply: a row and a colour for each, and their names.
+    await expect(trame(page, 'Question').getByRole('option')).toHaveCount(7);
+    await expect(trame(page, 'Réponse').getByRole('option')).toHaveCount(9);
+    await expect(page.locator('.signal-defile .signal-trame')).toHaveText(['Question', 'Réponse']);
+    const couleurs = await page
+      .locator('.signal-defile polyline')
+      .evaluateAll((l) => l.map((e) => e.getAttribute('stroke')));
+    expect(new Set(couleurs).size).toBe(2);
+    await expect(page.locator('.signal-noms')).toHaveText(JACDAC.signal.data);
+    await expect(page.getByText(S.schema, { exact: true })).toBeVisible();
+
+    // From the last box, the padding, to the one before: the value.
+    await contenu(page).focus();
+    await page.keyboard.press('End');
+    await page.keyboard.press('ArrowLeft');
+    const choisie = contenu(page).getByRole('option', { selected: true });
+    await expect(choisie).toContainText(`valeur ${valeur}`);
+    await expect(choisie).toBeInViewport();
+    await expect(vue(page)).toContainText(JACDAC.signal.dit.valeur);
+    await expect(bits(page)).toHaveCount(20);
+    await expect(page.locator('.signal-valeur')).toHaveCount(20);
+    await expect(marques(page)).toHaveCount(1);
+    await bits(page).nth(1).focus();
+    await page.keyboard.press('Enter');
+    await expect(bits(page).nth(1)).toHaveAttribute('aria-pressed', 'true');
+    // Nothing is measured.
+    for (const unite of ['µs', 'ms', 'Hz', 'bits par seconde']) {
+      await expect(vue(page)).not.toContainText(unite);
+    }
+    await sansDebordement(page);
+
+    // The background: closed, then opened, its frames told, then closed again.
+    await expect(fond(page)).toHaveAttribute('aria-expanded', 'false');
+    await expect(tramesDeFond(page)).toHaveCount(0);
+    await fond(page).focus();
+    await page.keyboard.press('Enter');
+    await expect(fond(page)).toHaveAttribute('aria-expanded', 'true');
+    await expect(fond(page)).toBeFocused();
+    await expect(phrase(page)).toHaveText(lue);
+    await page.keyboard.press('Tab');
+    await expect(tramesDeFond(page)).toBeFocused();
+    await page.keyboard.press('Home');
+    await expect(vue(page)).toContainText(/Trame de fond \d+/);
+    await expect(phrase(page)).not.toHaveText(lue);
+    await expect(trame(page, 'Trame')).toBeVisible();
+    await expect(trame(page, 'Question')).toHaveCount(0);
+    // Not two choices at once.
+    await expect(page.locator('.echanges-ligne[aria-selected="true"]')).toHaveCount(1);
+    await expect(lignesDeFond(page).filter({ hasText: 'annonce' }).first()).toBeVisible();
+    await sansDebordement(page);
+    await fond(page).focus();
+    await page.keyboard.press('Enter');
+    await expect(tramesDeFond(page)).toHaveCount(0);
+    await expect(phrase(page)).toHaveText(lue);
+    await expect(fond(page)).toBeFocused();
+
+    // A new run empties all, and nothing is chosen.
+    await bouton(page, TEXTES.arreter).click();
+    await remplir(page, 'print("autre")\n');
+    await essayerJacdac(page);
+    await expect(page.getByText(JACDAC.videFini)).toBeVisible({ timeout: 30_000 });
+    await expect(fond(page)).toHaveText(/aucune trame/);
+    await expect(phrase(page)).toHaveCount(0);
+  });
+}
+
+test('the background stays usable while its frames keep coming', async ({ page }) => {
+  await ouvrirJacdac(page, {
+    programme: `from time import sleep
+from jacdac import KeycapButton, LightSensor, MagnetSensor, RgbRing, RotaryButton, Slider
+modules = [m() for m in (KeycapButton, LightSensor, MagnetSensor, RgbRing, RotaryButton, Slider)]
+print([m.is_connected() for m in modules])
+while True:
+    sleep(1)
+`,
+    largeur: 1366,
+  });
+  await essayerJacdac(page);
+  await fond(page).click({ timeout: 30_000 });
+  // More than the list keeps: the first ones are forgotten.
+  await expect.poll(() => nombreDeFond(page), { timeout: 30_000 }).toBeGreaterThan(55);
+  await expect(lignesDeFond(page)).toHaveCount(50);
+  // Nothing chosen: it follows its end. Scrolled up, the line in view stays where it is.
+  await expect(lignesDeFond(page).last()).toBeInViewport();
+  const lue = await tramesDeFond(page).evaluate((liste) => {
+    liste.scrollTop -= 200;
+    const haut = liste.getBoundingClientRect().top;
+    const ligne = [...liste.children].find((e) => e.getBoundingClientRect().top >= haut);
+    ligne.dataset.essai = 'vue';
+    return ligne.getBoundingClientRect().top - haut;
+  });
+  const place = () =>
+    page
+      .locator('[data-essai]')
+      .evaluate((e) => e.getBoundingClientRect().top - e.parentElement.getBoundingClientRect().top);
+  const avant = await nombreDeFond(page);
+  await expect.poll(() => nombreDeFond(page), { timeout: 15_000 }).toBeGreaterThan(avant + 12);
+  expect(Math.abs((await place()) - lue)).toBeLessThan(2);
+
+  // Chosen, then forgotten: its detail stays, and the focus too.
+  await tramesDeFond(page).focus();
+  await page.keyboard.press('Home');
+  const dite = await phrase(page).textContent();
+  const ensuite = await nombreDeFond(page);
+  await expect.poll(() => nombreDeFond(page), { timeout: 15_000 }).toBeGreaterThan(ensuite + 12);
+  await expect(phrase(page)).toHaveText(dite);
+  await expect(tramesDeFond(page)).toBeFocused();
+  // Back to nothing chosen.
+  await page.keyboard.press('Escape');
+  await expect(phrase(page)).toHaveCount(0);
+});
+
+test('the Jacdac exchanges of the observed line stand out; the calls that send nothing', async ({
+  page,
+}) => {
+  await ouvrirJacdac(page, {
+    programme: `from time import sleep
+from jacdac import KeycapButton, LightSensor
+capteur = LightSensor()
+bouton = KeycapButton()
+a = capteur.light_level()
+sleep(0.2)
+b = capteur.light_level()
+c = bouton.was_pressed()
+`,
+    largeur: 1366,
+  });
+  const observer = async (ligne, lignes) => {
+    await page
+      .locator('.cm-content .cm-line')
+      .nth(ligne - 1)
+      .click();
+    await bouton(page, TEXTES_BUS.observer(ligne)).click();
+    await onglet(page, TEXTES.ongletAnalyseur).click();
+    await expect(lignesJacdac(page)).toHaveCount(lignes, { timeout: 30_000 });
+  };
+  await observer(5, 2);
+  const reperees = lignesJacdac(page).filter({ hasText: '◆' });
+  await expect(reperees).toHaveCount(1);
+  await expect(reperees).toHaveText(/^1/);
+  await expect(page.getByRole('group', { name: TEXTES_BUS.valeurs })).toContainText('a = ');
+  // The same reading twice, of no line: gathered in one.
+  await observer(8, 1);
+  await expect(lignesJacdac(page)).toContainText(TEXTES_BUS.fois(2));
+  await expect(reperees).toHaveCount(0);
+  await expect(page.getByText(JACDAC.videLigne(8))).toBeVisible();
+  expect(JACDAC.videLigne(8)).toContain('was_pressed()');
+});
+
+test('a long Jacdac frame: its header whole, its first bytes drawn, and how many are not', async ({
+  page,
+}) => {
+  await ouvrirJacdac(page, {
+    programme: `from jacdac import RgbRing
+anneau = RgbRing()
+anneau.fill((1, 2, 3))
+anneau._services[0].set_pixels(bytes(range(225)))
+`,
+    largeur: 390,
+  });
+  await essayerJacdac(page);
+  const longue = lignesJacdac(page).filter({ hasText: '75 couleurs' });
+  await longue.click({ timeout: 30_000 });
+  await expect(trame(page, 'Écriture').getByRole('option')).toHaveCount(9);
+  await expect(trame(page, 'Accusé').getByRole('option')).toHaveCount(7);
+  await contenu(page).getByRole('option').filter({ hasText: '75 couleurs' }).click();
+  await expect(page.getByText(JACDAC.signal.omis(225, 24))).toBeVisible();
+  await expect(bits(page)).toHaveCount(240);
+  await expect(page.locator('.signal-valeur')).toHaveCount(240);
+  await sansDebordement(page);
+});
+
+test('an endless loop on the Jacdac line: the page answers, the background pushes nothing out', async ({
+  page,
+}) => {
+  await ouvrirJacdac(page, {
+    programme: `import jacdac
+bus = jacdac.get_bus()
+capteur = jacdac.LightSensor()
+capteur.light_level()
+rang = capteur._services[0]._index
+i = 0
+while True:
+    i = (i + 1) % 2
+    bus._uart.write(jacdac.pack_frame(capteur._device.id, 1, rang, 0x1101 + 0x80 * i))
+`,
+    largeur: 1366,
+  });
+  await essayerJacdac(page);
+  // The same ones in a row make one line: not always 500.
+  await expect.poll(() => lignesJacdac(page).count(), { timeout: 30_000 }).toBeGreaterThan(400);
+  const numero = async () => parseInt(await lignesJacdac(page).first().textContent(), 10);
+  const avant = await numero();
+  await expect.poll(numero).toBeGreaterThan(avant + 500);
+  await lignesJacdac(page).last().click();
+  await expect(phrase(page)).toBeVisible();
+  await fond(page).click();
+  await expect(lignesDeFond(page).first()).toBeVisible();
+  await bouton(page, TEXTES.arreter).click();
+  await expect(page.getByText(TEXTES.simulateurFins.arret)).toBeVisible();
+});
+
+test('a step by step that stands still is told in Jacdac too', async ({ page }) => {
+  await ouvrir(page, {
+    programme: `from jacdac import LightSensor
+a = LightSensor().light_level()
+print(a)
+`,
+    largeur: 1366,
+  });
+  await bouton(page, TEXTES_BUS.pasAPas).click();
+  await onglet(page, TEXTES.ongletAnalyseur).click();
+  for (const ligne of [1, 2]) {
+    await expect(page.getByText(TEXTES_BUS.prochaineLigne(ligne))).toBeVisible({ timeout: 30_000 });
+    await bouton(page, TEXTES_BUS.etapeSuivante).click();
+  }
+  await expect(page.getByText(TEXTES_BUS.prochaineLigne(3))).toBeVisible({ timeout: 30_000 });
+  await auClavier(page, TEXTES_BUS.vueJacdac);
+  await expect(page.getByText(SERIE.pasArrete(3))).toBeVisible();
+  await expect(bouton(page, TEXTES_BUS.etapeSuivante)).toHaveCount(0);
+  await expect(lignesJacdac(page)).toHaveCount(1);
+  await auClavier(page, SERIE.revenirAuPas);
+  await expect(bouton(page, TEXTES_BUS.etapeSuivante)).toBeFocused();
+});
+
+test('with the board as target, the Jacdac view says that the simulator shows it', async ({
+  page,
+}) => {
+  await installerFausseCarte(page);
+  await ouvrirJacdac(page, { largeur: 390 });
+  await bouton(page, TEXTES.cibles.carte.nom).click();
+  await expect(page.getByText(JACDAC.pasSurLaCarte)).toBeVisible();
+  await bouton(page, TEXTES_BUS.vueEchanges).click();
+  await expect(page.getByText(TEXTES_BUS.observerAide)).toBeVisible();
+});

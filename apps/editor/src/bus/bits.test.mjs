@@ -575,3 +575,25 @@ test('the window of a measured Jacdac exchange, whatever the other lines do', ()
 test('a Jacdac exchange is never shortened: its frames are short', () => {
   assert.deepEqual(borner(jdLecture, 4), { court: jdLecture, total: null });
 });
+
+test('of a long Jacdac value, the first bytes alone have their bits; the header has them all', () => {
+  const charge = Array.from({ length: 225 }, (_, i) => i);
+  const id = Uint8Array.of(0xe0, 0x31, 0, 0, 0, 0, 0, 1);
+  const octets = [...fabriquer(id, 3, [{ index: 1, commande: 0x2002, charge }])];
+  const [e] = enEchanges([{ octets, juste: true, coupe: false }], { origine: 'simule' });
+  assert.deepEqual(borner(e, 64), { court: e, total: null });
+  const boites = cases(e, 24);
+  assert.deepEqual(
+    boites.flatMap((c) => c.octets),
+    octets,
+  );
+  const [valeur] = boites.filter((c) => c.genre === 'valeur');
+  assert.deepEqual([valeur.bits.length, valeur.omis], [24, 201]);
+  assert.ok(boites.every((c) => c === valeur || (c.bits.length === c.octets.length && !c.omis)));
+  const { suites, reperes } = schema(e, 24);
+  assert.ok(reperes['0:39'] && !reperes['0:40'], 'the header, then 24 bytes of the value');
+  assert.ok(reperes[`0:${octets.length - 1}`], 'and what comes after it');
+  assert.ok(suites.length < 500);
+  // Short enough: the same as without a limit.
+  assert.deepEqual(cases(jdLecture, 24), cases(jdLecture));
+});

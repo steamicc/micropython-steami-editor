@@ -55,8 +55,9 @@ function casesDuMessage(octets) {
 // The boxes of a frame, all its bytes. genre: 'controle', 'taille', 'drapeaux', 'module', then for
 // each packet 'taille', 'service', 'commande', 'valeur' and 'remplissage', these two when there is
 // some. A wrong or cut frame has one box for each byte, 'octet': nothing tells what they are. So
-// do the bytes of a right one that make no packet, when a size goes past its end.
-function casesDeLaTrame(echange, partie) {
+// do the bytes of a right one that make no packet, when a size goes past its end. A value has the
+// bits of its first max bytes only, and omis says how many others it has.
+function casesDeLaTrame(echange, partie, max) {
   const { octets } = echange.parties[partie];
   const liste = [];
   let rang = 0;
@@ -72,7 +73,8 @@ function casesDeLaTrame(echange, partie) {
           n * 2,
         ),
       octets: siens,
-      bits: siens.map(bitsSerie),
+      bits: (genre === 'valeur' ? siens.slice(0, max) : siens).map(bitsSerie),
+      ...(genre === 'valeur' && n > max && { omis: n - max }),
       partie,
       rang,
     });
@@ -114,10 +116,13 @@ function casesDeLaTrame(echange, partie) {
 // Nothing for a doubtful exchange, whose bytes are not shown, nor for a scan.
 // A serial message: [{ genre: 'caractere', texte, octets, bits: number[10][], partie: 0, rang,
 // brut? }], brut for a byte that is not of a text. A Jacdac exchange: [{ genre, nom, texte,
-// octets, bits: number[10][], partie, rang }], nom being what the box holds (casesDeLaTrame).
-export function cases(echange) {
+// octets, bits: number[10][], omis?, partie, rang }], nom being what the box holds, and max how
+// many bytes of a value have their bits (casesDeLaTrame).
+export function cases(echange, max = Infinity) {
   const { bus, parties, coupe, douteux, balayage } = echange;
-  if (bus === 'JACDAC') return parties.flatMap((_, partie) => casesDeLaTrame(echange, partie));
+  if (bus === 'JACDAC') {
+    return parties.flatMap((_, partie) => casesDeLaTrame(echange, partie, max));
+  }
   if (douteux || balayage) return [];
   if (bus === 'SERIE') return casesDuMessage(parties[0].octets);
   const liste = [];
@@ -218,9 +223,10 @@ function schemaJacdac(liste) {
   return { suites, reperes };
 }
 
-// { suites, reperes }: a regular drawing of the exchange or of the message, without any time.
-export function schema(echange) {
-  const liste = cases(echange);
+// { suites, reperes }: a regular drawing of the exchange or of the message, without any time. max:
+// that of cases(), the other bytes of a value are not drawn.
+export function schema(echange, max) {
+  const liste = cases(echange, max);
   if (echange.bus === 'SERIE') return schemaDuMessage(liste);
   if (echange.bus === 'JACDAC') return schemaJacdac(liste);
   const suites = [];
@@ -304,7 +310,7 @@ export function borner(echange, max) {
 }
 
 // The runs of a capture between two of its points.
-function decouper(suites, de, a) {
+export function decouper(suites, de, a) {
   const morceaux = [];
   let point = 0;
   for (const [niveau, n] of suites) {

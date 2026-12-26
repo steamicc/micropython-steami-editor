@@ -1511,6 +1511,39 @@ test('the exchanges: those of a stopped program still arrive, a new run empties 
   assert.equal(b.simulateur.echanges.liste.length, 0, 'the engine before is gone');
 });
 
+test('the Jacdac exchanges: the last 500, the background apart, emptied by a new run', () => {
+  const b = banc();
+  const vide = { liste: [], oublies: 0, fond: { liste: [], oublies: 0 } };
+  let appels = 0;
+  let autres = 0;
+  b.simulateur.abonnerEchangesJacdac(() => appels++);
+  const worker = b.demarrer();
+  assert.deepEqual(b.simulateur.echangesJacdac, vide);
+  b.simulateur.abonner(() => autres++);
+  worker.envoyer('echangesJacdac', lot(499));
+  worker.envoyer('echangesJacdac', { ...lot(0), fond: lot(50) });
+  const premier = b.simulateur.echangesJacdac;
+  assert.equal(b.simulateur.echangesJacdac, premier, 'the same object while nothing changes');
+  worker.envoyer('echangesJacdac', { ...lot(2, 0, 499), fond: lot(7, 100, 50) });
+  const { liste, oublies, fond } = b.simulateur.echangesJacdac;
+  assert.deepEqual([liste.length, oublies, liste.at(-1).numero], [500, 1, 500]);
+  assert.deepEqual([fond.liste.length, fond.oublies, fond.liste.at(-1).numero], [50, 107, 56]);
+  assert.deepEqual([appels, autres], [3, 0]);
+  assert.equal(b.simulateur.echanges.liste.length, 0);
+  assert.equal(b.simulateur.messages.liste.length, 0);
+
+  const pendant = { ligne: 2, passage: 1 };
+  worker.envoyer('echangesJacdac', { ...lot(0), plages: [{ de: 500, a: 501, pendant }] });
+  assert.deepEqual(b.simulateur.echangesJacdac.liste.at(-1).pendant, pendant);
+  b.simulateur.arreter();
+  worker.envoyer('echangesJacdac', lot(1));
+  assert.equal(b.simulateur.echangesJacdac.oublies, 2, 'those of a stopped program still arrive');
+  worker.envoyer('fin', { raison: 'normale' });
+  b.simulateur.executer(projet('b'));
+  assert.deepEqual(b.simulateur.echangesJacdac, vide);
+  assert.equal(appels, 6);
+});
+
 const lotSerie = (n, oublies = 0, premier = 0, ouvert) => ({
   ...lot(n, oublies, premier),
   ...(ouvert !== undefined && { ouvert: { numero: ouvert } }),

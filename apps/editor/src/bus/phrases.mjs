@@ -493,13 +493,13 @@ function toucheUnDoute(echanges, i, fin) {
   );
 }
 
-// The signatures of the messages already seen: they are long to write, and no message changes
-// once given (the line that is not ended comes as a new one with each batch).
+// The signatures of the messages and Jacdac exchanges already seen: they are long to write, and
+// none changes once given (the line that is not ended comes as a new one with each batch).
 const signatures = new WeakMap();
 
 // The same exchange, whenever it was: everything but its times.
 function signature(echange) {
-  if (echange.bus !== 'SERIE') return ecrireSignature(echange);
+  if (echange.bus !== 'SERIE' && echange.bus !== 'JACDAC') return ecrireSignature(echange);
   if (!signatures.has(echange)) signatures.set(echange, ecrireSignature(echange));
   return signatures.get(echange);
 }

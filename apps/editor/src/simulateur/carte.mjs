@@ -97,6 +97,7 @@ const ACTIONS = new Set(['secousse', 'chute', 'tourner', 'claquement']);
 // those of the page, etat() of modulesExternes.mjs.
 // courrier: the messages to the page (courrier.mjs); the times of an annonce are those of the page.
 // sonMuet(): a note that the page does not play, being muted.
+// suiviJacdac: surDepart() and surTrame() of the Jacdac line (puces/ligneJacdac.mjs).
 export function creerCarte({
   memoire,
   horloge,
@@ -105,6 +106,7 @@ export function creerCarte({
   externes: modulesDeLaPage = [],
   courrier = SANS_PAGE,
   sonMuet = () => {},
+  suiviJacdac = {},
 }) {
   // Of reel(), in the time of the page: it advances by what each stop has lasted (figer()).
   let origine = horloge();
@@ -132,6 +134,7 @@ export function creerCarte({
     anneau: (cle, pixels, luminosite) => memoire.anneau(cle, pixels, luminosite),
     identifier: (cle) => memoire.identifier(cle, origine + reel() + IDENTIFICATION_MS),
     maintenant: reel,
+    ...suiviJacdac,
     autres: {
       surEcriture: (...recu) => modulesPage.surEcriture(...recu),
       surCommande: (...recu) => modulesPage.surCommande(...recu),
@@ -493,6 +496,10 @@ export function creerCarte({
         modulesPage.suivre();
         ligneJacdac.ecrire(octets);
       },
+      // For what follows the line (suiviJacdac), without a word to the page.
+      avancer: () => ligneJacdac.avancer(reel()),
+      terminer: ligneJacdac.terminer,
+      modules: ligneJacdac.modules,
     },
     // The modules of the page (puces/externes.mjs): those of now, for a line of the console; then
     // all that it does not know yet of them, before the end of what runs.

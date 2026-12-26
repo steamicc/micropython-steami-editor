@@ -1,5 +1,5 @@
-// What the journals of a program share (journalI2c.mjs, journalSerie.mjs): their items are
-// gathered in batches for the page, and tell the observed line that made them.
+// What the journals of a program share (journalI2c.mjs, journalSerie.mjs, journalJacdac.mjs):
+// their items are gathered in batches for the page, and tell the observed line that made them.
 
 import { SANS_TEMOIN } from './retenus.mjs';
 
@@ -41,6 +41,8 @@ const RIEN = { attend: () => false, presse: () => false, prendre: () => ({}) };
 // horloge() gives milliseconds. periode: between two sendings of what waits.
 // temoin: told of what waits as it comes: element(e), plage(p), false when it has no room for it,
 // which then leaves at once; envoye(total), all that ended up to total has left.
+// unParUn: the items may end in another order than they started, or without having been given by
+// nouveau(): those of a line are told one by one, not by all that ended since its entry.
 export function creerLots({
   envoyer,
   horloge,
@@ -48,6 +50,7 @@ export function creerLots({
   periode = PERIODE,
   annexe = RIEN,
   temoin = SANS_TEMOIN,
+  unParUn = false,
 }) {
   let finis = [];
   let oublies = 0;
@@ -56,8 +59,9 @@ export function creerLots({
   let terme = Infinity; // when it is over without saying so
   let total = 0; // items ended since the start
   let entree = 0; // total at the entry of the line
-  const tardifs = new WeakSet(); // those of the line that started after terme
+  const tardifs = new WeakMap(); // those that started after terme, with their line
   let tardif = false; // one did, since the entry
+  let numeros = []; // unParUn: [{ de, a }], those of the line that did, and have ended
   let plages = [];
   let dernierEnvoi = -Infinity;
 
@@ -89,6 +93,13 @@ export function creerLots({
     if (lot) envoyer(lot);
   }
 
+  // The last item that ended is of the line. Of those that are forgotten, nothing is kept.
+  function numeroter() {
+    if (numeros.at(-1)?.a === total - 1) numeros.at(-1).a = total;
+    else numeros.push({ de: total - 1, a: total });
+    if (numeros[0].a <= total - taille) numeros.shift();
+  }
+
   function relancer() {
     if (aEnvoyer() && horloge() - debut >= periode) expedier();
   }
@@ -105,7 +116,7 @@ export function creerLots({
         parties: [],
       };
       if (marque && !aTemps) {
-        tardifs.add(element);
+        tardifs.set(element, marque);
         tardif = true;
       }
       return element;
@@ -114,6 +125,7 @@ export function creerLots({
       attendre();
       finis.push(element);
       total++;
+      if (unParUn && marque && tardifs.get(element) === marque) numeroter();
       // Not at each one: a program may make thousands of them before the next sending.
       if (finis.length === 2 * taille) oublies += finis.splice(0, taille).length;
       relancer();
@@ -130,6 +142,7 @@ export function creerLots({
       terme = horloge() + DUREE_SANS_FIN;
       entree = total;
       tardif = false;
+      numeros = [];
     },
     // The end of the line: all since its entry is of it. ouverts: the items not finished yet.
     // Gives whether the page has to be told, with a new plage.
@@ -137,12 +150,15 @@ export function creerLots({
       const aDire = Boolean(marque && tardif);
       if (aDire) {
         attendre();
-        const plage = { de: entree, a: total, pendant: marque };
-        plages.push(plage);
+        const siennes = unParUn ? numeros : [{ de: entree, a: total }];
+        const nouvelles = siennes.map((plage) => ({ ...plage, pendant: marque }));
+        plages.push(...nouvelles);
         for (const element of ouverts) {
-          if (tardifs.has(element)) element.pendant = marque;
+          if (unParUn ? tardifs.get(element) === marque : tardifs.has(element)) {
+            element.pendant = marque;
+          }
         }
-        if (!temoin.plage(plage)) expedier();
+        for (const plage of nouvelles) if (!temoin.plage(plage)) expedier();
       }
       marque = null;
       tardif = false;

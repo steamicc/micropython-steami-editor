@@ -15,6 +15,9 @@ test('each message of the engine, as the page gets it', () => {
   courrier.sortie('b', { liste: [], oublies: 2 });
   courrier.sortie('c', null);
   courrier.serie({ liste: [], oublies: 1, plages: [], ouvert: {} });
+  courrier.echangesJacdac({ liste: [], oublies: 0 });
+  const fond = { liste: [], oublies: 3 };
+  courrier.echangesJacdac({ liste: [], oublies: 0, plages: [], fond });
   courrier.fin({ fin: 'erreur', perdu: true });
   assert.deepEqual(recus, [
     { type: 'pret' },
@@ -26,6 +29,8 @@ test('each message of the engine, as the page gets it', () => {
     { type: 'sortie', texte: 'b', serie: { liste: [], oublies: 2 } },
     { type: 'sortie', texte: 'c' },
     { type: 'serie', liste: [], oublies: 1, plages: [], ouvert: {} },
+    { type: 'echangesJacdac', liste: [], oublies: 0 },
+    { type: 'echangesJacdac', liste: [], oublies: 0, plages: [], fond },
     { type: 'fin', raison: 'erreur', perdu: true },
   ]);
   for (const dire of Object.values(SANS_PAGE)) dire({});
