@@ -19,7 +19,7 @@ import { classesNommees, estNomme, placeDe } from './catalogue.mjs';
 export function creerExtensionsDuSite({ appareils, lireSite, catalogue, surChangement }) {
   // One that comes, or one added alone that is there: { entree, cle (null until it is in the list),
   // voulu (false: it is not to come any more), venue (a promise: it is in the list), regle (it has
-  // had the settings that it was to get) }.
+  // had the settings that it was to get), rang (its place in ranges when it came) }.
   const enRoute = new Set();
   const seuls = new Set(); // those added alone, in their order in the list
   // project -> Map: id -> { restent, sur }: the pupil has removed one there, restent stayed when the
@@ -68,14 +68,10 @@ export function creerExtensionsDuSite({ appareils, lireSite, catalogue, surChang
   }
 
   const seulsDe = (id) => [...seuls].filter((un) => un.entree.id === id);
-  function rangement(un) {
-    const { id } = un.entree;
-    // That of the first one when the pupil has asked for it while it came.
-    return `${id} ${Math.max(0, seulsDe(id).indexOf(un))}`;
-  }
+  const rangDe = (un) => seulsDe(un.entree.id).indexOf(un);
 
   function partir(un) {
-    const ou = rangement(un);
+    const ou = `${un.entree.id} ${un.regle ? rangDe(un) : un.rang}`;
     seuls.delete(un);
     un.voulu = false;
     const { appareil } = trouver(un.cle) ?? {};
@@ -92,7 +88,7 @@ export function creerExtensionsDuSite({ appareils, lireSite, catalogue, surChang
     while (appareil?.enDemarrage) await appareil.demarree;
     if (!trouver(un.cle)) return;
     un.regle = true;
-    const ou = rangement(un);
+    const ou = `${un.entree.id} ${un.rang}`;
     if (!ranges.has(ou)) return;
     const reglages = ranges.get(ou);
     ranges.delete(ou);
@@ -114,7 +110,7 @@ export function creerExtensionsDuSite({ appareils, lireSite, catalogue, surChang
     }
   }
   function venir(entree, avant = null) {
-    const un = { entree, cle: null, voulu: true, venue: null, regle: false };
+    const un = { entree, cle: null, voulu: true, venue: null, regle: false, rang: 0 };
     enRoute.add(un);
     un.venue = amener(un, avant);
     return un;
@@ -124,6 +120,7 @@ export function creerExtensionsDuSite({ appareils, lireSite, catalogue, surChang
     const { id, nom } = entree;
     const un = venir(entree, seulsDe(id).at(-1));
     seuls.add(un);
+    un.rang = rangDe(un);
     // First of all: who waits for its start also waits for the answer.
     un.venue.then(
       () => rendreReglages(un),

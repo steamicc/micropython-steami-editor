@@ -702,3 +702,59 @@ test('the first of two removed before it has its settings: the other one keeps i
   await tours();
   assert.deepEqual(b.rendus, [[4, [['t', 9]]]]);
 });
+
+// Two of them, whose settings (60 for the first one, 5 for the other) wait for the next ones.
+async function deuxRanges() {
+  const b = bancNeuf({ catalogue: PAR_OBJET });
+  b.lancer(['Haptic'], 'p1', { Haptic: 2 });
+  await tours();
+  for (const [n, curseur] of [60, 5].entries()) {
+    b.armer(n);
+    b.crees[n].demarrer();
+    b.crees[n].curseur = curseur;
+  }
+  await tours();
+  b.lancer([]);
+  return b;
+}
+
+test('two that come, one of them asked for by the pupil meanwhile: each one has its settings', async () => {
+  const b = await deuxRanges();
+  b.lancer(['Haptic'], 'p1', { Haptic: 2 });
+  await b.extensions.ajouterDuSite('haptic');
+  await tours();
+  for (const n of [3, 2]) {
+    b.armer(n);
+    b.crees[n].demarrer();
+    await tours();
+  }
+  assert.deepEqual(b.rendus, [
+    [3, [['t', 5]]],
+    [2, [['t', 60]]],
+  ]);
+});
+
+test('the first of two removed before the other one starts: this one has its own settings', async () => {
+  const b = await deuxRanges();
+  // Two come, the first one starts, then the pupil removes it.
+  const retirerLePremier = async () => {
+    b.lancer(['Haptic'], 'p1', { Haptic: 2 });
+    await tours();
+    const n = b.crees.length - 2;
+    b.armer(n);
+    b.armer(n + 1);
+    b.crees[n].demarrer();
+    await tours();
+    b.extensions.retirer(b.cleDe('haptic'), 'p2');
+  };
+  await retirerLePremier();
+  // The other one leaves without them: they wait for the next one at its place.
+  b.lancer([]);
+  await retirerLePremier();
+  b.crees[5].demarrer();
+  await tours();
+  assert.deepEqual(b.rendus, [
+    [2, [['t', 60]]],
+    [5, [['t', 5]]],
+  ]);
+});
