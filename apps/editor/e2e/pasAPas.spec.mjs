@@ -102,7 +102,7 @@ test('line by line: the next line, the variables, the exchanges of the line', as
   await avancer(page, 4);
   await expect(variable(page, 'n')).toContainText('0');
   await expect(variable(page, 'n')).toContainText(T.changee);
-  await expect(panneau(page)).toContainText(T.aucunEchangeLigne(3));
+  await expect(panneau(page)).toContainText(T.aucunEchangeEtape);
   await avancer(page, 5);
   await expect(variable(page, 'n')).not.toContainText(T.changee);
 
@@ -122,7 +122,7 @@ test('line by line: the next line, the variables, the exchanges of the line', as
   await avancer(page, 7);
   await expect(variable(page, 'n')).toContainText('1');
   await expect(variable(page, 'n')).toContainText(T.changee);
-  await expect(panneau(page)).toContainText(T.aucunEchangeLigne(6));
+  await expect(panneau(page)).toContainText(T.aucunEchangeEtape);
   await expect(liste(page)).toHaveCount(0);
 });
 
@@ -383,7 +383,7 @@ test('the end after « Continuer »: the final variables', async ({ page }) => {
   await finDuPas(page);
   await expect(noms(page)).toHaveText(['n', 'i', 'fini']);
   await expect(variable(page, 'fini')).toContainText('10');
-  await expect(panneau(page)).toContainText(T.aucunEchangeLigne(4));
+  await expect(panneau(page)).toContainText(T.aucunEchangeEtape);
 });
 
 test('the end after « Continuer »: the exchanges of the function that the last line called', async ({
@@ -404,7 +404,7 @@ test('the end after « Continuer »: no exchange of an older turn', async ({ pag
   await lancer(page, { programme });
   await commande(page, T.continuer).click();
   await finDuPas(page);
-  await expect(panneau(page)).toContainText(T.aucunEchangeLigne(4));
+  await expect(panneau(page)).toContainText(T.aucunEchangeEtape);
 });
 
 test('an error of the program: the console shows it, the view keeps what explains it', async ({
@@ -591,7 +591,7 @@ test('on a phone, the variables take the room of the exchanges that are not ther
   for (const nom of ['c', 's']) await enVue(variable(page, nom));
   // Part of the next one: the others are a scroll away.
   await expect(variable(page, 'i')).toBeInViewport();
-  await enVue(panneau(page).getByText(T.aucunEchangeLigne(5)));
+  await enVue(panneau(page).getByText(T.aucunEchangeEtape));
 });
 
 test('on a small laptop screen, the lines say who talks to whom beside the detail', async ({

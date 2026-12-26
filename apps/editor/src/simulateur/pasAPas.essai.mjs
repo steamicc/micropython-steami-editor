@@ -730,6 +730,22 @@ test('the end after « continuer »: the final variables', async () => {
   assert.equal(b.simulateur.bilan.precedente, 4);
 });
 
+test('the end tells the globals, not what a function that is over had set', async () => {
+  const b = banc();
+  b.lancer(`n = 0
+def g():
+    for i in range(3):
+        yield i
+        n = 100 + i
+for v in g():
+    print(v)
+`);
+  await b.arret();
+  b.simulateur.continuer();
+  await b.fin();
+  assert.deepEqual(valeurs(b.simulateur.bilan), { n: '0', v: '2' });
+});
+
 for (const [quoi, fin, erreur] of [
   ['an error', '1 / 0', true],
   ['sys.exit()', 'import sys; sys.exit()', false],

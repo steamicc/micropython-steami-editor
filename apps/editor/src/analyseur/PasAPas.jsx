@@ -140,7 +140,7 @@ function EchangesDuPas({ precedente, echanges, avant, tronques }) {
         key={avant}
         liste={echanges}
         oublies={avant}
-        vide={T.aucunEchangeLigne(precedente)}
+        vide={T.aucunEchangeEtape}
         sources={plusieurs}
         surChoix={montrerEchanges}
         // The request comes first: the list is read from there.

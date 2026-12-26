@@ -444,13 +444,14 @@ def _arreter(precedente):
     return steami_sim.pas_arreter(abs(precedente), _compter_variables(precedente))
 
 
-def _finir_pas():
-    """main.py is over: the page gets the variables once more, but after « Arrêter »."""
+def _finir_pas(au_bout):
+    """main.py is over: the page gets the variables once more, but after « Arrêter ».
+    au_bout: it ran to its end. Else, it may have stopped in a function: with its names."""
     global _pas_actif
     if _pas_actif:
         # No stop from the console, nor in the functions of the program that it calls.
         _pas_actif = False
-        steami_sim.pas_finir(abs(_derniere), _compter_variables(_derniere))
+        steami_sim.pas_finir(abs(_derniere), _compter_variables(0 if au_bout else _derniere))
 
 
 def _dire_variables(precedente):
@@ -505,8 +506,7 @@ def lancer():
         sys.print_exception(erreur)
         steami_sim.echouer()
         return
-    _executer(source, "main.py", "exec")
-    _finir_pas()
+    _finir_pas(_executer(source, "main.py", "exec"))
 
 
 def commander(source, mode):
@@ -515,8 +515,10 @@ def commander(source, mode):
 
 
 def _executer(source, nom, mode):
+    """Give whether the code ran to its end."""
     try:
         exec(compile(source, nom, mode), _globaux)
+        return True
     except SystemExit:
         pass
     except BaseException as erreur:
@@ -524,6 +526,7 @@ def _executer(source, nom, mode):
         if _ligne_finale:
             _finir_ligne(erreur)
         steami_sim.echouer()
+    return False
 
 
 def _finir_ligne(erreur):

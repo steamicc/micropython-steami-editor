@@ -145,7 +145,7 @@ export const TEXTES_BUS = {
       : `Échanges des lignes ${lignes.slice(0, -1).join(', ')} et ${lignes.at(-1)}`,
   echangesDepuis: 'Échanges depuis l’arrêt précédent',
   ligneEchange: (ligne) => `ligne ${ligne}`,
-  aucunEchangeLigne: (ligne) => `La ligne ${ligne} n’a fait aucun échange I²C.`,
+  aucunEchangeEtape: 'Aucun échange I²C à cette étape.',
   // tronques: some before them are not kept.
   nombreEchanges: (n, tronques) =>
     tronques ? `les ${n} derniers échanges` : `${n} échange${n > 1 ? 's' : ''}`,
