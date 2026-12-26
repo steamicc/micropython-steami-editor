@@ -41,7 +41,8 @@ export function creerModulesKitA({
       liste = Object.freeze(
         Object.keys(noms).flatMap((cle) => {
           const panneau = joues.get(cle);
-          return panneau.modules.map(({ branche, identifie }) =>
+          // Not played yet: this may be read while accorder() works.
+          return (panneau?.modules ?? []).map(({ branche, identifie }) =>
             Object.freeze({
               cle,
               genre: genreDe(cle),

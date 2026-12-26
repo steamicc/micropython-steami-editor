@@ -162,6 +162,18 @@ test('the list: the same as long as nothing changes, its row stays until the nex
   assert.equal(b.octets('Slider1'), '0099', 'plugged again: where its cursor is');
 });
 
+test('the list may be read at each change, while a program starts', () => {
+  const lues = [];
+  let kit = null;
+  const lire = () => kit && lues.push(kit.liste.map(({ cle }) => cle).join());
+  const externes = creerModulesExternes({ memoire: creerMemoire(), surChangement: lire });
+  kit = creerModulesKitA({ externes, surChangement: lire });
+  kit.accorder(['Slider1', 'Slider2'], { neuf: true });
+  assert.equal(lues.at(-1), 'Slider1,Slider2');
+  kit.accorder(['Slider2'], { neuf: true });
+  assert.equal(lues.at(-1), 'Slider2');
+});
+
 test('each description says what it is, and gives a module to its places', () => {
   for (const [genre, { nom, branchements, utile, demarrer }] of Object.entries(DESCRIPTIONS)) {
     assert.equal(typeof demarrer, 'function', nom);
