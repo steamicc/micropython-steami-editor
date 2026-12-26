@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { borner, cases, fenetre, schema } from './bits.mjs';
+import { borner, cases, decouper, fenetre, schema } from './bits.mjs';
 import { decoderI2c } from './i2c.mjs';
 import { decoderJacdac, enEchanges } from './jacdac.mjs';
 import { decoderSerie } from './serie.mjs';
@@ -10,6 +10,12 @@ import lecture from './captures/lecture-v1c.json' with { type: 'json' };
 import absente from './captures/absente-v1c.json' with { type: 'json' };
 import jacdac from './captures/jacdac-lecture-v1c.json' with { type: 'json' };
 import bonjour from './captures/serie-bonjour-v1c.json' with { type: 'json' };
+import spiMode0 from './captures/spi-mode0-v1c.json' with { type: 'json' };
+import spiMode3 from './captures/spi-mode3-v1c.json' with { type: 'json' };
+import spiLigne from './captures/spi-ligne-v1c.json' with { type: 'json' };
+import spiDeux from './captures/spi-deux-v1c.json' with { type: 'json' };
+import spi8MHz from './captures/spi-8mhz-v1c.json' with { type: 'json' };
+import { decoderSpi } from './spi.mjs';
 
 const lus = decoderI2c(lecture);
 const mesures = lus[8];
@@ -618,4 +624,157 @@ test('a long frame that is wrong is bounded too: its first bytes, and how many o
     assert.equal(cases(e).length, octets.length);
     assert.ok(cases(e).every((c) => !c.omis));
   }
+});
+
+// An exchange of the SPI bus: two rows of bytes, sent and received, on the same clock.
+const SCK = 1;
+const MISO = 2;
+const MOSI = 4;
+const CS = 8;
+const spi = (capture) => decoderSpi(capture, { reglage: capture.reglage });
+const spiSimule = (envoyes, recus, plus) => ({
+  bus: 'SPIEXT',
+  origine: 'simule',
+  selection: true,
+  coupe: false,
+  ...plus,
+  parties: [{ sens: 'double', envoyes, recus }],
+});
+const reglage = (polarite, phase, msb = true) => ({ polarite, phase, msb, horloge: 1e6 });
+
+test('SPI: a box for each byte, with what is sent and what is received', () => {
+  const boites = cases(spiSimule([0x53, 0x05], [0x00, 0x41]));
+  assert.deepEqual(
+    boites.map(({ genre, partie, rang, texte, recu }) => [genre, partie, rang, texte, recu]),
+    [
+      ['octet', 0, 0, '0x53', '0x00'],
+      ['octet', 0, 1, '0x05', '0x41'],
+    ],
+  );
+  assert.deepEqual(
+    boites.map(({ signe, signeRecu }) => [signe, signeRecu]),
+    [
+      ['S', undefined],
+      [undefined, 'A'],
+    ],
+  );
+  // The heaviest bit first, as they go.
+  assert.deepEqual(boites[0].bits, [0, 1, 0, 1, 0, 0, 1, 1]);
+  assert.deepEqual(boites[1].bitsRecus, [0, 1, 0, 0, 0, 0, 0, 1]);
+  const [lourd] = cases(spiSimule([0x05], [0x80], { reglage: reglage(0, 0, false) }));
+  assert.deepEqual(lourd.bits, [1, 0, 1, 0, 0, 0, 0, 0]);
+  assert.deepEqual(lourd.bitsRecus, [0, 0, 0, 0, 0, 0, 0, 1]);
+  assert.deepEqual(cases(spiSimule([], [], { douteux: true })), []);
+});
+
+test('SPI: the drawing reads back as the same bytes, in every mode', () => {
+  const envoyes = [0x53, 0x00, 0xff, 0xa5];
+  const recus = [0x01, 0x80, 0x5a, 0xff];
+  for (const [polarite, phase, msb] of [
+    [0, 0, true],
+    [0, 1, true],
+    [1, 0, true],
+    [1, 1, false],
+  ]) {
+    for (const selection of [true, false]) {
+      const r = reglage(polarite, phase, msb);
+      const { suites, reperes } = schema(spiSimule(envoyes, recus, { selection, reglage: r }));
+      // At 4 MHz, as a capture: a clock of 1 MHz.
+      const [e, ...reste] = decoderSpi({ suites, frequence: 4e6 }, { reglage: r });
+      assert.equal(reste.length, 0);
+      assert.deepEqual([e.parties[0].envoyes, e.parties[0].recus], [envoyes, recus]);
+      assert.equal(e.selection, selection);
+      // At rest at both ends: the clock at its idle level, nothing selected.
+      for (const [niveau] of [suites[0], suites.at(-1)]) {
+        assert.equal(niveau & (SCK | CS), CS | (polarite ? SCK : 0));
+      }
+      for (let rang = 0; rang < 4; rang++) {
+        const [de, a] = reperes[`0:${rang}`];
+        assert.deepEqual([de, a], [reperes[`0:${rang}:0`][0], reperes[`0:${rang}:7`][1]]);
+        for (let i = 0; i < 8; i++) {
+          const [montee, descente] = reperes[`0:${rang}:${i}`];
+          const [niveau] = decouper(suites, montee, descente)[0];
+          const bit = msb ? 7 - i : i;
+          assert.equal(Boolean(niveau & SCK), !polarite, 'the clock is away from its idle level');
+          assert.equal(Boolean(niveau & MOSI), Boolean((envoyes[rang] >> bit) & 1));
+          assert.equal(Boolean(niveau & MISO), Boolean((recus[rang] >> bit) & 1));
+        }
+      }
+    }
+  }
+});
+
+test('SPI: a simulated exchange without settings is drawn in mode 0, and has no window', () => {
+  const e = spiSimule([0x53], [0x00]);
+  const { reperes, suites } = schema(e);
+  assert.ok(reperes['0:0:7']);
+  assert.equal(suites[0][0], CS);
+  assert.equal(fenetre(spiMode0, e), null);
+});
+
+// The pulses of the clock of each byte: eight, and they give the byte back.
+function verifierSpi(echange, { suites, reperes }, reglage) {
+  const { envoyes } = echange.parties[0];
+  envoyes.forEach((octet, rang) => {
+    const bits = Array.from({ length: 8 }, (_, i) => {
+      const [de, a] = reperes[`0:${rang}:${i}`];
+      // The level of the data around the edge that reads.
+      const front = reglage.phase ? a : de;
+      return decouper(suites, front - 1, front)[0][0] & MOSI ? 1 : 0;
+    });
+    assert.equal(parseInt(bits.join(''), 2), octet);
+    assert.deepEqual(reperes[`0:${rang}`], [reperes[`0:${rang}:0`][0], reperes[`0:${rang}:7`][1]]);
+  });
+}
+
+test('SPI: the window of a measured exchange, with the place of each bit', () => {
+  for (const capture of [spiMode0, spiMode3, spiLigne]) {
+    const [e] = spi(capture);
+    const f = fenetre(capture, e);
+    verifierSpi(e, f, capture.reglage);
+    assert.ok(f.duree >= e.fin - e.debut);
+  }
+  // The selection falls and rises in the window, with a level at rest on each side.
+  const [e] = spi(spiMode0);
+  const { suites } = fenetre(spiMode0, e);
+  assert.deepEqual([suites[0][0] & CS, suites[1][0] & CS, suites.at(-1)[0] & CS], [CS, 0, CS]);
+});
+
+test('SPI: the margin of a window stops at the next selection', () => {
+  const [premier, second] = spi(spiDeux);
+  for (const e of [premier, second]) {
+    const { suites } = fenetre(spiDeux, e);
+    const chutes = suites.filter(([niveau], i) => i && !(niveau & CS) && suites[i - 1][0] & CS);
+    assert.equal(chutes.length, 1);
+    verifierSpi(e, fenetre(spiDeux, e), spiDeux.reglage);
+  }
+});
+
+test('SPI: a doubtful exchange shows its signal, without any byte', () => {
+  const [e] = spi(spi8MHz);
+  assert.deepEqual(cases(e), []);
+  const f = fenetre(spi8MHz, e);
+  assert.deepEqual(f.reperes, {});
+  assert.ok(f.suites.length > 2);
+});
+
+test('SPI: a long transfer is drawn up to its first bytes', () => {
+  const octets = Array.from({ length: 300 }, (_, i) => i % 256);
+  const long = spiSimule(octets, octets);
+  const { court, total } = borner(long, 64);
+  assert.equal(total, 300);
+  assert.equal(court.coupe, true);
+  assert.deepEqual(
+    [court.parties[0].envoyes.length, court.parties[0].recus.length, cases(court).length],
+    [64, 64, 64],
+  );
+  // Cut: the selection does not rise.
+  assert.equal(schema(court).suites.at(-1)[0] & CS, 0);
+  const short = spiSimule([1], [2]);
+  assert.deepEqual(borner(short, 64), { court: short, total: null });
+  const [mesure] = spi(spiMode0);
+  const coupe = borner(mesure, 2).court;
+  assert.equal(coupe.parties[0].reperes.length, 2);
+  assert.equal(coupe.fin, mesure.parties[0].reperes[1][1]);
+  assert.ok(fenetre(spiMode0, coupe).reperes['0:1:7']);
 });

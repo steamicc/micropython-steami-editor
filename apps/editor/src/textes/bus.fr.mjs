@@ -1,4 +1,4 @@
-// The strings of the I2C and Jacdac exchanges and of the serial messages (src/bus/), in French.
+// The strings of the I2C, SPI and Jacdac exchanges and of the serial messages (src/bus/), in French.
 
 // 1er, 2e...
 const rang = (n) => (n === 1 ? '1er' : `${n}e`);
@@ -289,6 +289,43 @@ export const TEXTES_BUS = {
       ? `${enumerer(adresses)} répond${adresses.length > 1 ? 'ent' : ''}`
       : 'personne ne répond';
     return `La carte cherche qui est là : ${qui}.`;
+  },
+
+  // An exchange of the SPI bus: a byte goes each way at the same time. contenu: tousA(),
+  // serie.texte(), serie.pasUnTexte() or serie.espaces().
+  spi: {
+    module: 'module',
+    resume: (n) => `${octets(n)} dans chaque sens`,
+    envoie: (n, contenu) => `La carte envoie ${octets(n)} : ${contenu}.`,
+    tousA: (valeur) => `tous à ${valeur}`,
+    recoit: (n, contenu) => `En même temps, elle en reçoit ${n} : ${contenu}.`,
+    memes: (n) =>
+      `En même temps, elle en reçoit ${n} : ${n > 1 ? 'les mêmes' : 'le même'}. C’est le cas quand un fil relie P14 et P15.`,
+    // Nothing tells a module that is silent from a line that nothing holds.
+    muet: (n, valeur) =>
+      `En même temps, elle en reçoit ${n}. Tous les octets reçus valent ${valeur} : le module ne répond peut-être pas, ou rien n’est branché.`,
+    coupe: (n, envoye, recu) =>
+      `La carte envoie au moins ${octets(n)} : ${envoye}. En même temps, elle en reçoit au moins ${n} : ${recu}. La fin de l’échange n’a pas été enregistrée.`,
+    coupeSansOctet: 'La fin de l’échange n’a pas été enregistrée : aucun octet entier n’a été vu.',
+    sansSelection: 'Signal de sélection non vu sur P16.',
+    // Why a doubtful exchange gives no byte, by its raison (bus/spi.mjs).
+    raisons: {
+      reglage:
+        'Réglage du SPI inconnu à la fin de la ligne (SPI fermé, ou SoftSPI) : le signal est montré, sans les octets.',
+      rapide: 'Horloge trop rapide pour cette capture : essayer avec baudrate=1_000_000.',
+      bits: 'Signal incomplet : le nombre de bits n’est pas un multiple de 8, aucun octet n’est affiché.',
+      signal:
+        'Signal irrégulier : l’horloge ne suit pas le réglage du SPI, aucun octet n’est affiché.',
+    },
+    // The four lines and the two rows of bytes. A wire has its name and its way.
+    signal: {
+      cs: 'CS (sélection)',
+      sck: 'SCK (horloge)',
+      mosi: 'MOSI (carte vers module)',
+      miso: 'MISO (module vers carte)',
+      envoye: 'Envoyé',
+      recu: 'Reçu',
+    },
   },
 
   // A serial message. contenu: texte(), pasUnTexte() or nothing.
