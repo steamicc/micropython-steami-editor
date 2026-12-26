@@ -65,6 +65,7 @@ export function VueSimulee(proprietes) {
         fond={venus.fond}
         // What the view can set takes of the height of the list.
         defile={Boolean(commande)}
+        fini={marche !== 'encours'}
       />
     </div>
   );

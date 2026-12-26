@@ -138,8 +138,9 @@ class Suivi extends Component {
 
 // What the chosen exchange says, then its bytes and lines. Memoized: the list grows while one
 // is looked at.
-const Detail = memo(function Detail({ echange, titre, capture, illisible = T.illisible }) {
-  const { phrase, resume, etat } = decrire(echange);
+const Detail = memo(function Detail(proprietes) {
+  const { echange, titre, capture, illisible = T.illisible, fini } = proprietes;
+  const { phrase, resume, etat } = decrire(echange, { fini });
   const { parties, balayage } = echange;
   // The board does not acknowledge the last byte that it reads: no error.
   const finNormale =
@@ -287,11 +288,12 @@ const SANS_FOND = Object.freeze({ liste: Object.freeze([]), oublies: 0 });
 // its start, not followed; surChoix(): one has just been chosen, and is in view; mots: what names
 // the list and its lines, for the other buses; fond: { liste, oublies } of the background frames of
 // Jacdac, under the list in a part that opens, or null; defile: on a narrow and low panel, the list
-// keeps some lines and all of it scrolls, as with a background.
+// keeps some lines and all of it scrolls, as with a background; fini: the program that made them is
+// over.
 export function Echanges(proprietes) {
   const { liste, oublies, etat, messages = [], vide, capture, sansFin, reperes } = proprietes;
   const { debut = false, sources = false, surChoix, mots = MOTS, fond = null } = proprietes;
-  const { defile = false } = proprietes;
+  const { defile = false, fini = false } = proprietes;
   const echanges = useLignes({ liste, oublies }, capture);
   const deFond = useLignes(fond ?? SANS_FOND, capture);
   const [ouvert, setOuvert] = useState(false);
@@ -393,6 +395,7 @@ export function Echanges(proprietes) {
                   titre={surFond ? mots.fond.trame(numero) : mots.titre(numero)}
                   capture={capture}
                   illisible={mots.illisible}
+                  fini={fini}
                 />
               ) : (
                 <p className="echanges-aide">{aide}</p>

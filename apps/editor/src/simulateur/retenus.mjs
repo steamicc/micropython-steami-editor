@@ -8,7 +8,8 @@ const [ECHANGE, AUTRE, ECHANGE_SPI, OUVERT_SPI] = [1, 2, 3, 4]; // of a record
 const BUS = ['I2CINT', 'I2CEXT'];
 const [COUPE, PENDANT, BALAYAGE, EXTERNE] = [1, 2, 4, 8];
 const [LECTURE, ACCUSE] = [1, 2];
-const [SELECTION, SUITE] = [16, 32]; // of an SPI exchange, with COUPE and PENDANT
+// Of an SPI exchange, with COUPE and PENDANT.
+const [SELECTION, SUITE, SANS_FIL, REPRISE] = [16, 32, 64, 128];
 
 // The board acknowledges each byte that it reads, but the last one: its end.
 export const accusesLus = (n) => [true, ...Array.from({ length: n }, (_, i) => i < n - 1)];
@@ -21,14 +22,16 @@ const ajouterEntier = (octets, n) => {
 // An exchange of journalSpi.mjs: the bytes sent, then as many received. genre: ECHANGE_SPI, or
 // OUVERT_SPI for that of a selection still held, of which only the last record counts.
 function encoderSpi(echange, genre = ECHANGE_SPI) {
-  const { coupe, suite, pendant, selection, parties } = echange;
+  const { coupe, suite, pendant, selection, sansFil, reprise, parties } = echange;
   const [{ envoyes, recus }] = parties;
   const octets = [
     genre,
     (coupe ? COUPE : 0) |
       (suite ? SUITE : 0) |
       (pendant ? PENDANT : 0) |
-      (selection ? SELECTION : 0),
+      (selection ? SELECTION : 0) |
+      (sansFil ? SANS_FIL : 0) |
+      (reprise ? REPRISE : 0),
   ];
   if (pendant) {
     ajouterEntier(octets, pendant.ligne);
@@ -103,6 +106,8 @@ function decoder(octets) {
       ...(drapeaux & SUITE && { suite: true }),
       ...(drapeaux & PENDANT && { pendant: { ligne: entier(), passage: entier() } }),
       selection: Boolean(drapeaux & SELECTION),
+      ...(drapeaux & SANS_FIL && { sansFil: true }),
+      ...(drapeaux & REPRISE && { reprise: true }),
     };
     const n = entier();
     const envoyes = Array.from(suite(n));

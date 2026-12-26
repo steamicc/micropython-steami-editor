@@ -63,21 +63,29 @@ export function creerJournalSpi({
 
   return {
     // envoyes, recus: the bytes of one transfer, as many of each. selection: P16 is low.
-    transferer(envoyes, recus, selection) {
+    // sansFil: nothing linked P14 and P15; an exchange says so if that held for all its bytes.
+    transferer(envoyes, recus, selection, sansFil = false) {
       let debut = 0;
+      let reprise = ouvert?.parties[0].envoyes.length === OCTETS_MAX;
       while (debut < envoyes.length) {
         // Full: it goes on in the next one (suite).
         if (ouvert?.parties[0].envoyes.length === OCTETS_MAX) {
           ouvert.suite = true;
           finir(true);
         }
-        if (ouvert) lots.completer(ouvert);
-        else {
+        if (ouvert) {
+          lots.completer(ouvert);
+          if (!sansFil) delete ouvert.sansFil;
+        } else {
           ouvert = Object.assign(lots.nouveau('SPIEXT'), {
             selection,
+            ...(sansFil && { sansFil }),
+            // It follows the one that was full: the selection did not change in between.
+            ...(reprise && { reprise }),
             parties: [{ sens: 'double', envoyes: [], recus: [] }],
           });
         }
+        reprise = true; // if there is more, it is for the next one
         const [partie] = ouvert.parties;
         const fin = debut + OCTETS_MAX - partie.envoyes.length;
         partie.envoyes.push(...envoyes.slice(debut, fin));

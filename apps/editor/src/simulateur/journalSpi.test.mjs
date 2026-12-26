@@ -145,3 +145,45 @@ test('a long observed line adds to a held selection: told at its end', () => {
   journal.expedier();
   assert.deepEqual(lots.at(-1).ouvert.pendant, { ligne: 7, passage: 1 });
 });
+
+test('what follows a cut exchange is told as its continuation', () => {
+  for (const selection of [true, false]) {
+    const { journal, liste } = banc();
+    const octets = Array(2 * OCTETS_MAX + 1).fill(1);
+    journal.transferer(octets, octets, selection);
+    journal.liberer();
+    journal.transferer([2], [2], selection);
+    journal.vider();
+    assert.deepEqual(
+      liste().map((e) => e.reprise),
+      [undefined, true, true, undefined],
+    );
+  }
+  // Cut at the end of a transfer: the next transfer of the selection goes on.
+  const { journal, liste } = banc();
+  const plein = Array(OCTETS_MAX).fill(1);
+  journal.transferer(plein, plein, true);
+  journal.transferer([2], [2], true);
+  journal.vider();
+  assert.deepEqual(
+    liste().map((e) => e.reprise),
+    [undefined, true],
+  );
+});
+
+test('an exchange without the wire at any of its transfers says so', () => {
+  const { journal, liste } = banc();
+  journal.transferer([1], [0], true, true);
+  journal.transferer([2], [0], true, true);
+  journal.liberer();
+  journal.transferer([1], [0], true, true);
+  journal.transferer([2], [2], true, false);
+  journal.liberer();
+  journal.transferer([1], [1], true, false);
+  journal.transferer([2], [0], true, true);
+  journal.vider();
+  assert.deepEqual(
+    liste().map((e) => e.sansFil),
+    [true, undefined, undefined],
+  );
+});

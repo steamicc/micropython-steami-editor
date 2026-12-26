@@ -192,7 +192,7 @@ test('the SPI exchanges too, from their own memory', () => {
     garder: (lot) => Object.assign(page, ajouterLot(page, lot, 500)),
   });
   journal.pendant({ ligne: 70_000, passage: 3_000_000_000 });
-  journal.transferer([1, 2, 255], [0, 0, 0], false);
+  journal.transferer([1, 2, 255], [0, 0, 0], false, true);
   journal.sortir();
   journal.transferer(Array(300).fill(7), Array(300).fill(9), true);
   journal.liberer();
@@ -202,6 +202,14 @@ test('the SPI exchanges too, from their own memory', () => {
   assert.equal(page.liste.length, 3);
   journal.vider();
   assert.deepEqual(page.liste, transit[0].liste);
+  assert.deepEqual(
+    page.liste.map((e) => [e.sansFil, e.reprise]),
+    [
+      [true, undefined],
+      [undefined, undefined],
+      [undefined, true],
+    ],
+  );
 });
 
 test('a held selection: the page has it before the program computes for ever', () => {

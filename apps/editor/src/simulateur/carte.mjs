@@ -494,7 +494,8 @@ export function creerCarte({
     // SPI2, on the edge connector: the bytes read on MISO (P14) while envoyes leave on MOSI
     // (P15), themselves with a wire between the two, else zeros. Then whether P16 is low.
     spi: {
-      transferer: (envoyes) => (reglage('filP14P15') ? [...envoyes] : envoyes.map(() => 0)),
+      relie: () => Boolean(reglage('filP14P15')),
+      transferer: (envoyes, relie) => (relie ? [...envoyes] : envoyes.map(() => 0)),
       selectionne,
     },
     // machine.UART(1): the Jacdac line (puces/jacdac.mjs).

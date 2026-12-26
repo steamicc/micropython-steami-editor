@@ -1007,7 +1007,8 @@ for (const largeur of [1366, 390]) {
   }) => {
     await ouvrirSpi(page, { programme: MOT, largeur });
     await expect(page.getByText(SPI.vide)).toBeVisible();
-    await expect(page.getByText(SPI.filAide)).toBeVisible();
+    // True with the box ticked or not.
+    await expect(page.getByText('Avec ce fil, la carte reçoit ce qu’elle envoie.')).toBeVisible();
     await expect(fil(page)).not.toBeChecked();
     await expect(bouton(page, TEXTES_BUS.pasAPas)).toHaveCount(0);
     for (const nom of ['vueEchanges', 'vueSerie', 'vueJacdac', 'vueSpi', 'vueLibre']) {
@@ -1111,6 +1112,9 @@ print('fin')
   await expect(phrase(page)).toContainText(SPI.suite);
   await expect(vue(page)).toContainText(S.tronque(64, 256));
   await expect(octetsSpi(page).getByRole('option')).toHaveCount(64);
+  await expect(phrase(page)).not.toContainText(SPI.reprise);
+  await lignesSpi(page).nth(1).click();
+  await expect(phrase(page)).toContainText(SPI.reprise);
 });
 
 test('a selection never released is shown, and said so', async ({ page }) => {
@@ -1133,6 +1137,40 @@ while True:
   await expect(phrase(page)).not.toHaveText(lue);
   await expect(phrase(page)).toContainText(SPI.tenue);
   await expect(lignesSpi(page).first()).toHaveAttribute('aria-selected', 'true');
+  // Stopped: nothing more will come.
+  await bouton(page, TEXTES.arreter).click();
+  await expect(phrase(page)).toContainText(SPI.restee);
+  await expect(phrase(page)).not.toContainText(SPI.tenue);
+});
+
+test('a module selected by another pin than P16: only P16 is spoken of', async ({ page }) => {
+  await ouvrirSpi(page, {
+    programme: `from machine import SPI, Pin
+cs = Pin("P8", Pin.OUT, value=1)
+cs.off()
+SPI(2).write(b'deux')
+cs.on()
+`,
+  });
+  await essayerSpi(page);
+  await lignesSpi(page).first().click({ timeout: 30_000 });
+  await expect(phrase(page)).toContainText(SPI.nonSelectionne);
+  await expect(phrase(page)).toContainText(SPI.sansFil);
+});
+
+test('zeros read with the wire: it is not said that no module answers', async ({ page }) => {
+  await ouvrirSpi(page, {
+    programme: `from machine import SPI, Pin
+cs = Pin("P16", Pin.OUT, value=0)
+SPI(2).read(4)
+cs.on()
+`,
+  });
+  await fil(page).check();
+  await essayerSpi(page);
+  await lignesSpi(page).first().click({ timeout: 30_000 });
+  await expect(phrase(page)).toContainText('les mêmes');
+  await expect(phrase(page)).not.toContainText('répond');
 });
 
 test('an SPI loop without a pause: the view answers', async ({ page }) => {

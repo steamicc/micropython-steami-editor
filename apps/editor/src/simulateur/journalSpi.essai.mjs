@@ -43,7 +43,7 @@ test('write, read, readinto and write_readinto: without the wire, zeros are read
     "b'\\x00\\x00'\nb'\\x00'\nbytearray(b'\\x00\\x00')\nb'\\x00\\x00\\x00\\x00\\x00\\x00'\n",
   );
   assert.deepEqual(echanges()[0], {
-    ...{ bus: 'SPIEXT', origine: 'simule', coupe: false, selection: false },
+    ...{ bus: 'SPIEXT', origine: 'simule', coupe: false, selection: false, sansFil: true },
     parties: [{ sens: 'double', envoyes: octets('ab'), recus: [0, 0] }],
   });
   assert.deepEqual(echanges().map(lus), [
@@ -59,6 +59,7 @@ test('with the wire between P14 and P15, each byte sent comes back', async () =>
   const { texte, echanges } = await observer(QUATRE, { fil: true });
   assert.equal(texte, "b'\\x00\\x00'\nb'\\x9f'\nbytearray(b'\\xff\\xff')\nb'STeaMi'\n");
   assert.deepEqual(echanges().map(lus).at(-1), [false, octets('STeaMi'), octets('STeaMi')]);
+  assert.ok(echanges().every((e) => !e.sansFil));
 });
 
 test('the wire stays from one run to the next, until it is taken off', async () => {

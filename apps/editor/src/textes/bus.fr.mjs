@@ -315,12 +315,20 @@ export const TEXTES_BUS = {
     sansSelection: 'Signal de sélection non vu sur P16.',
     // In the simulator, which knows P16. Its long exchanges are cut, and that of a selection
     // that is not released is shown as it is.
-    nonSelectionne: 'P16 n’est pas à 0 : aucun module n’est sélectionné.',
+    // Another pin may select a module: the page knows P16 only.
+    nonSelectionne: 'P16 n’est pas à 0 : un module dont la sélection est sur P16 n’écoute pas.',
+    // Without the wire, nothing drives MISO there.
+    sansFil:
+      'Aucun module SPI n’est simulé : sans le fil entre P14 et P15, la carte ne reçoit que des zéros.',
+    reprise: 'C’est la suite de l’échange précédent.',
     suiteCourte: (n) => `${octets(n)}, suite au suivant`,
     suite: 'L’échange est long : la suite est dans le suivant.',
     tenueCourte: (n) => `${octets(n)}, P16 encore à 0`,
     tenue:
       'L’échange n’est pas terminé : le programme n’a pas encore remis P16 à 1 (par exemple avec cs.on()).',
+    // The same, once the program is over.
+    restee:
+      'L’échange n’a pas été terminé : le programme s’est arrêté sans remettre P16 à 1 (par exemple avec cs.on()).',
     // Why a doubtful exchange gives no byte, by its raison (bus/spi.mjs).
     raisons: {
       reglage:
@@ -345,7 +353,7 @@ export const TEXTES_BUS = {
     titre: (numero) => `Échange ${numero}`,
     // The wire of the simulated board.
     fil: 'Fil entre P14 et P15',
-    filAide: 'La carte reçoit ce qu’elle envoie.',
+    filAide: 'Avec ce fil, la carte reçoit ce qu’elle envoie.',
     // The four lines and the two rows of bytes. A wire has its name and its way.
     signal: {
       octets: 'Octets envoyés et reçus',

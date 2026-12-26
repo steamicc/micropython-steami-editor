@@ -388,9 +388,11 @@ export async function creerMoteur({ memoire, stockage, charger, courrier }) {
     spi_transferer(ou, n) {
       const tampon = octets(ou, n);
       const envoyes = Array.from(tampon);
-      const recus = carte.spi.transferer(envoyes);
+      // Read once: the page may lay or take off the wire at any time.
+      const relie = carte.spi.relie();
+      const recus = carte.spi.transferer(envoyes, relie);
       tampon.set(recus);
-      spi.transferer(envoyes, recus, carte.spi.selectionne());
+      spi.transferer(envoyes, recus, carte.spi.selectionne(), !relie);
     },
     // machine.UART(1), the Jacdac line, for python/machine.py.
     uart_ouvrir(baud, taille) {
