@@ -461,6 +461,11 @@ test('its settings are given back when it comes back, those of each one', async 
   assert.deepEqual(b.rendus, [[3, [['t', 60]]]]);
   await b.amener(['Servo', 'Haptic'], 4);
   assert.deepEqual(b.rendus.slice(1), [[4, [['t', 5]]]]);
+  // Moved since: the last value, not the one that it was given.
+  b.crees[3].curseur = 90;
+  b.lancer([]);
+  await b.amener(['Servo'], 5);
+  assert.deepEqual(b.rendus.slice(2), [[5, [['t', 90]]]]);
 });
 
 test('its settings given back: the program waits for the extension', async () => {
