@@ -11,7 +11,7 @@ import { ajouterLot } from './journalLots.mjs';
 import { creerAnalyseur } from './analyseur.mjs';
 import { creerCommandes } from './commandes.mjs';
 import { relayer, relayerModules } from './courrier.mjs';
-import { creerModulesKitA, enOrdre, genreDe } from './kitA/modulesKitA.mjs';
+import { creerModulesKitA, genreDe } from './kitA/modulesKitA.mjs';
 import { HAUTEUR, LARGEUR, creerMemoire, horlogeCommune } from './memoire.mjs';
 import { creerModulesExternes } from './modulesExternes.mjs';
 import { creerReception } from './retenus.mjs';
@@ -134,7 +134,7 @@ export function creerSimulateur({
     externes = memoire && creerModulesExternes({ memoire, surChangement: () => publier() }),
     suivreProgramme = null,
   } = (memoire && entourer({ memoire, planifier, surChangement: () => publier() })) ?? {};
-  // The modules of kit A for which the page answers; the others are in the engine.
+  // The modules of kit A, for which the page answers as for those of the extensions.
   // What the engine says of them is looked at once an image, as what the program draws (useSuivi.js):
   // a program may light a ring hundreds of times a second.
   let ditParLeMoteur = false;
@@ -150,14 +150,13 @@ export function creerSimulateur({
       }
     },
   };
-  const estDeLaPage = (cle) => Boolean(kit?.connait(genreDe(cle)));
+  const estDuKit = (cle) => genreDe(cle) !== undefined;
   let image = new Uint8Array((LARGEUR * HAUTEUR) / 2);
   let led = Object.freeze({ rouge: false, vert: false, bleu: false });
   let broches = Object.freeze({ entrees: [], analogiques: [], signaux: [] });
   let stockage = null;
   let versionStockage = -1;
-  let jacdac = Object.freeze({ modules: [] });
-  let jacdacVus = { duMoteur: '[]', deLaPage: kit?.liste }; // what it was made of
+  let jacdac = Object.freeze({ modules: kit?.liste ?? AUCUN });
 
   let etat = 'absent';
   let probleme = memoire
@@ -557,14 +556,13 @@ export function creerSimulateur({
     etat = 'execution';
     clavier = null;
     moteur.neuf = false;
-    // For a line of the console too, when its program was cancelled before it started. Those that
-    // are left are for the engine.
+    // For a line of the console too, when its program was cancelled before it started.
     const neuf = message.type === 'executer' || projet !== accorde;
     accorde = projet;
-    const jacdac = kit.accorder(modulesJacdac, { neuf });
+    kit.accorder(modulesJacdac, { neuf });
     const venus = externes.etat();
     moteur.worker.postMessage({
-      ...{ ...message, jacdac },
+      ...message,
       ...(message.type === 'executer' ? aExecuter() : { fichiers: projet }),
       ...(venus.length > 0 && { externes: venus }),
     });
@@ -722,10 +720,10 @@ export function creerSimulateur({
     gardes = AUCUN;
   }
 
-  // nom: a button of the board, or the key of a Jacdac module, that the page may answer for.
+  // nom: a button of the board, or the key of a module of kit A.
   function presser(nom, appuye) {
-    if (kit.presser(nom, appuye)) return;
-    if (appuye) memoire.appuyer(nom);
+    if (estDuKit(nom)) kit.presser(nom, appuye);
+    else if (appuye) memoire.appuyer(nom);
     else memoire.relacher(nom);
   }
 
@@ -1027,28 +1025,15 @@ export function creerSimulateur({
       return stockage;
     },
     // The Jacdac modules of the program: { modules: [{ cle, genre, nom, branche, identifie }] },
-    // with anneau for those of the engine (memoire.mjs, lireJacdac()), and panneau for those of the
-    // page (kitA/modulesKitA.mjs), until the next program starts. The same object as long as
+    // with panneau (kitA/modulesKitA.mjs), until the next program starts. The same object as long as
     // nothing changed.
     get jacdac() {
-      if (!memoire) return jacdac;
-      const { modules } = memoire.lireJacdac();
-      const duMoteur = JSON.stringify(modules);
-      const deLaPage = kit.liste;
-      if (duMoteur !== jacdacVus.duMoteur || deLaPage !== jacdacVus.deLaPage) {
-        jacdacVus = { duMoteur, deLaPage };
-        jacdac = Object.freeze({ modules: enOrdre([...modules, ...deLaPage]) });
-      }
+      if (kit && kit.liste !== jacdac.modules) jacdac = Object.freeze({ modules: kit.liste });
       return jacdac;
     },
     // cle: of a module ('Slider1'), plugged or not.
     brancherJacdac(cle, branche) {
-      if (estDeLaPage(cle)) {
-        kit.brancher(cle, branche);
-        return;
-      }
-      memoire?.brancherJacdac(cle, branche);
-      publier();
+      kit?.brancher(cle, branche);
     },
     // The button of a Keycap Button or a Rotary Button: 'KeycapButton1'...
     appuyerJacdac: appuyer,
@@ -1239,7 +1224,7 @@ export function creerSimulateur({
     // next. undefined in a page that is not isolated.
     regler(capteur, valeur) {
       if (!memoire) return;
-      if (estDeLaPage(capteur)) {
+      if (estDuKit(capteur)) {
         kit.regler(capteur, valeur);
         return;
       }
@@ -1250,6 +1235,6 @@ export function creerSimulateur({
     declencher(action) {
       memoire?.declencher(action);
     },
-    reglage: (capteur) => (estDeLaPage(capteur) ? kit.reglage(capteur) : memoire?.reglage(capteur)),
+    reglage: (capteur) => (estDuKit(capteur) ? kit?.reglage(capteur) : memoire?.reglage(capteur)),
   };
 }

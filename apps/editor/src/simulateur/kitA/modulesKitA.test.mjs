@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { creerMemoire } from '../memoire.mjs';
 import { creerModulesExternes } from '../modulesExternes.mjs';
+import { EMPLACEMENTS } from '../puces/jacdac.mjs';
 import { DESCRIPTIONS, creerModulesKitA, enOrdre } from './modulesKitA.mjs';
 
 const POSITION = 0x101;
@@ -194,6 +195,23 @@ test('each description says what it is, and gives a module to its places', () =>
       [null, null],
     );
   }
+});
+
+test('every place of kit A has its description', () => {
+  const genres = Object.keys(DESCRIPTIONS);
+  assert.equal(genres.length, 6);
+  assert.deepEqual(
+    EMPLACEMENTS.map(({ cle }) => cle),
+    genres.flatMap((genre) => [`${genre}1`, `${genre}2`]),
+  );
+  const b = banc();
+  const cles = EMPLACEMENTS.map(({ cle }) => cle);
+  const { reste, etat } = b.lancer(cles);
+  assert.deepEqual(reste, []);
+  assert.deepEqual(
+    etat.map(({ cle, branche }) => [cle, branche]),
+    cles.map((cle) => [cle, true]),
+  );
 });
 
 test('set by the key of the module, as the others', () => {

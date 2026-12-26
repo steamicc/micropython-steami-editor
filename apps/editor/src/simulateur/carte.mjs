@@ -20,7 +20,7 @@ import { creerBus } from './puces/bus.mjs';
 import { creerDaplink } from './puces/daplink.mjs';
 import { creerExternes } from './puces/externes.mjs';
 import { creerIsm330dl } from './puces/ism330dl.mjs';
-import { IDENTIFICATION_MS, creerLigneJacdac } from './puces/jacdac.mjs';
+import { creerLigne } from './puces/ligneJacdac.mjs';
 import { creerLis2mdl } from './puces/lis2mdl.mjs';
 import { creerMcp23009e } from './puces/mcp23009e.mjs';
 import { creerMicro } from './puces/micro.mjs';
@@ -96,8 +96,7 @@ const AVANCE_BOUTON_MS = 60;
 const ACTIONS = new Set(['secousse', 'chute', 'tourner', 'claquement']);
 
 // stockage: the tampon of creerStockage(), kept from one program to the next; a new one by
-// default. jacdac: the Jacdac modules plugged for the program (modulesJacdac.mjs); externes:
-// those of the page, etat() of modulesExternes.mjs.
+// default. externes: the Jacdac modules, all of them of the page, etat() of modulesExternes.mjs.
 // courrier: the messages to the page (courrier.mjs); the times of an annonce are those of the page.
 // sonMuet(): a note that the page does not play, being muted.
 // surDeselection(): P16 is not low any more, or was not.
@@ -106,7 +105,6 @@ export function creerCarte({
   memoire,
   horloge,
   stockage = creerStockage().tampon,
-  jacdac = [],
   externes: modulesDeLaPage = [],
   courrier = SANS_PAGE,
   sonMuet = () => {},
@@ -132,19 +130,12 @@ export function creerCarte({
   }
 
   // --- The Jacdac line, USART1: the modules are powered with the board ----------------
-  memoire.jacdac(jacdac);
-  const ligneJacdac = creerLigneJacdac({
-    modules: jacdac,
-    lire: (cle) => memoire.moduleJacdac(cle),
-    anneau: (cle, pixels, luminosite) => memoire.anneau(cle, pixels, luminosite),
-    identifier: (cle) => memoire.identifier(cle, origine + reel() + IDENTIFICATION_MS),
+  const ligneJacdac = creerLigne({
     maintenant: reel,
     ...suiviJacdac,
-    autres: {
-      surEcriture: (...recu) => modulesPage.surEcriture(...recu),
-      surCommande: (...recu) => modulesPage.surCommande(...recu),
-      identifier: (cle) => modulesPage.identifier(cle),
-    },
+    surEcriture: (...recu) => modulesPage.surEcriture(...recu),
+    surCommande: (...recu) => modulesPage.surCommande(...recu),
+    identifier: (cle) => modulesPage.identifier(cle),
   });
   const modulesPage = creerExternes({ ligne: ligneJacdac, memoire, courrier, maintenant: reel });
   modulesPage.accorder(modulesDeLaPage);
@@ -261,10 +252,6 @@ export function creerCarte({
   // It answers until the program holds its reset pin down.
   croix.reset(1);
   for (const nom of tenus) if (nom in CROIX) croix.appuyer(CROIX[nom], true);
-  // The button of a Jacdac module, held when the program starts.
-  for (const nom of tenus) {
-    if (!(nom in CROIX || nom in BROCHES_BOUTONS)) ligneJacdac.appuyer(nom, true, 0);
-  }
 
   // The wires to GND of the panel, on the pins of the edge connector and on the pads: read
   // when the program looks at the board. Only their changes act.
@@ -292,8 +279,6 @@ export function creerCarte({
     evenements++;
     if (bouton in BROCHES_BOUTONS) {
       brancher(BROCHES_BOUTONS[bouton], appuye ? 0 : 1, evenement);
-    } else if (!(bouton in CROIX)) {
-      ligneJacdac.appuyer(bouton, appuye, evenement);
     } else {
       evenementCroix = evenement;
       croix.appuyer(CROIX[bouton], appuye);
@@ -503,7 +488,7 @@ export function creerCarte({
       transferer: (envoyes, relie) => (relie ? [...envoyes] : envoyes.map(() => 0)),
       selectionne,
     },
-    // machine.UART(1): the Jacdac line (puces/jacdac.mjs).
+    // machine.UART(1): the Jacdac line (puces/ligneJacdac.mjs).
     // The program finds there the modules as the page has them now.
     jacdac: {
       ouvrir(baud, taille) {

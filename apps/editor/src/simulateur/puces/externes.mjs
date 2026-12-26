@@ -2,7 +2,7 @@
 // it reads the batches of the page and tells it what becomes of the registers. A module that has
 // several ids is as many ones on the line, which hold the same registers.
 //
-// ligne: that of creerLigneJacdac(). memoire: the side of the engine. courrier: the messages to
+// ligne: creerLigne() of ligneJacdac.mjs. memoire: the side of the engine. courrier: the messages to
 // the page. maintenant(): ms. Without a module nor a batch, nothing is made nor sent.
 import { EMPLACEMENTS } from './jacdac.mjs';
 
@@ -135,7 +135,7 @@ export function creerExternes({ ligne, memoire, courrier, maintenant }) {
       for (const attente of attentes.values()) dire(attente, true);
     },
 
-    // Those of the line (creerLigneJacdac(), autres).
+    // Those of the line (creerLigne()).
     surEcriture(cleLigne, service, code, octets) {
       const cle = surLaLigne.get(cleLigne);
       changer(cle, service, code, octets, { duProgramme: true, sauf: cleLigne });

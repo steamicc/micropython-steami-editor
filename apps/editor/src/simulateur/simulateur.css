@@ -834,11 +834,6 @@
   font-weight: 600;
 }
 
-.simu-reglages .simu-crans {
-  margin: 4px 0;
-  font-variant-numeric: tabular-nums;
-}
-
 /* The modules of a device: the name and its button on one line, under the name of the device. */
 .simu-appareil > .simu-modules {
   margin: 0;
@@ -881,18 +876,7 @@
   }
 }
 
-.simu-anneau {
-  display: block;
-  width: 96px;
-  height: 96px;
-  margin: 4px 0;
-}
-
-.simu-anneau > circle:first-child {
-  stroke: #1c1f26;
-}
-
-/* The glow: half of the stroke is around the LED. */
+/* A LED of a ring or of a strip (Led.jsx). The glow: half of the stroke is around the LED. */
 .simu-anneau-led {
   stroke-width: 4;
   stroke-opacity: 0.4;

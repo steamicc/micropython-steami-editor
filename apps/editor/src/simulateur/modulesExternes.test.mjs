@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { coteMoteur, creerMemoire } from './memoire.mjs';
 import { creerModulesExternes } from './modulesExternes.mjs';
-import { EMPLACEMENTS, appareilExterne, creerLigneJacdac } from './puces/jacdac.mjs';
+import { EMPLACEMENTS, appareilDuKit, appareilExterne } from './puces/jacdac.mjs';
 
 const SERVO = 0x12fc9103;
 const ANGLE = 0x02;
@@ -327,17 +327,9 @@ test('without a place reserved: the others are skipped, and count', () => {
 });
 
 test('a module of kit A has its own id, and takes none of the sixteen places', () => {
-  const idDuMoteur = (cle) => {
-    // As the engine announces it.
-    let t = 0;
-    const ligne = creerLigneJacdac({
-      ...{ modules: [cle], lire: () => ({ branche: true, valeur: 0 }) },
-      ...{ anneau() {}, identifier() {}, maintenant: () => t },
-    });
-    ligne.ouvrir(1_000_000, 4096);
-    t = 1000;
-    return [...ligne.lire(4096).slice(4, 12)];
-  };
+  // They give the order of devices(): never to change.
+  const ID_SLIDER_1 = [0x5c, 0x51, 0x8f, 0x68, 0x5f, 0xae, 0x1a, 0x75];
+  const ID_SLIDER_2 = [0x6f, 0x26, 0x2c, 0xde, 0xd4, 0x35, 0xdd, 0x6b];
   const slider = { nom: 'Slider', services: [servo()], emplacement: 'Slider1' };
   const etatDe = (b, cle) => b.externes.etat().find((m) => m.cle === cle);
   for (const avant of [0, 16]) {
@@ -348,13 +340,13 @@ test('a module of kit A has its own id, and takes none of the sixteen places', (
     if (!avant) poserSeize();
     assert.deepEqual(
       etatDe(b, 'Slider1').appareils.map(({ id }) => id),
-      [idDuMoteur('Slider1')],
+      [ID_SLIDER_1],
     );
     assert.equal(b.externes.liste.length, 17);
     assert.throws(() => b.poser(), /^Error: plein$/);
     assert.throws(() => b.externes.poser(slider), /Slider1 is taken/);
     b.externes.poser({ ...slider, emplacement: 'Slider2' });
-    assert.deepEqual(etatDe(b, 'Slider2').appareils[0].id, idDuMoteur('Slider2'));
+    assert.deepEqual(etatDe(b, 'Slider2').appareils[0].id, ID_SLIDER_2);
   }
   const b = banc();
   assert.throws(() => b.externes.poser({ ...slider, emplacement: 'Slider3' }), /unknown module/);
@@ -367,18 +359,7 @@ test('the first announces of the modules of the page are spread, as those of kit
   assert.equal(new Set(debuts).size, 16);
   assert.ok(debuts.every((ms) => ms >= 37 && ms < 518));
   // Its first byte is over the last one of kit A.
-  let plusGrand = 0;
-  const ligne = creerLigneJacdac({
-    modules: EMPLACEMENTS.map(({ cle }) => cle),
-    lire: () => ({ branche: true, valeur: 0 }),
-    ...{ anneau() {}, identifier() {}, maintenant: () => (plusGrand ? 5000 : 0) },
-  });
-  ligne.ouvrir(1_000_000, 4096);
-  plusGrand = 1;
-  const recus = ligne.lire(4096);
-  for (let i = 0; i < recus.length; i += 12 + recus[i + 2]) {
-    plusGrand = Math.max(plusGrand, recus[i + 4]);
-  }
+  const plusGrand = Math.max(...EMPLACEMENTS.map(({ cle }) => appareilDuKit(cle).id[0]));
   assert.ok(plusGrand > 200 && plusGrand < appareilExterne(0).id[0], `${plusGrand}`);
 });
 
