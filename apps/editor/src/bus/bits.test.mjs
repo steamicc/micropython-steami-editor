@@ -4,6 +4,7 @@ import { borner, cases, fenetre, schema } from './bits.mjs';
 import { decoderI2c } from './i2c.mjs';
 import { decoderJacdac, enEchanges } from './jacdac.mjs';
 import { decoderSerie } from './serie.mjs';
+import { crc16, trame as fabriquer } from '../simulateur/puces/ligneJacdac.mjs';
 import { TEXTES_BUS as T } from '../textes/bus.fr.mjs';
 import lecture from './captures/lecture-v1c.json' with { type: 'json' };
 import absente from './captures/absente-v1c.json' with { type: 'json' };
@@ -483,6 +484,32 @@ test('the boxes of the two frames of a Jacdac reading', () => {
       liste.flatMap((c) => c.octets),
       jdLecture.parties[k].octets,
     );
+  }
+});
+
+test('a packet longer than its right frame: its bytes are still shown, one by one', () => {
+  const id = [0xab, 0xcd, 0, 0, 0, 0, 0, 1];
+  const court = { index: 1, commande: 0x1101, charge: [7] };
+  const long = { index: 1, commande: 0x1103, charge: [1, 2, 3, 4] };
+  for (const [paquets, taille, avant] of [
+    [[long], 12, []],
+    [[court, long], 20, ['taille', 'service', 'commande', 'valeur', 'remplissage']],
+  ]) {
+    const octets = [...fabriquer(Uint8Array.from(id), 0, paquets)];
+    octets[taille] = 200;
+    const crc = crc16(octets, 2, octets.length);
+    octets.splice(0, 2, crc & 0xff, crc >> 8);
+    const [e] = enEchanges([{ octets, juste: true, coupe: false }]);
+    const boites = cases(e);
+    assert.deepEqual(
+      boites.flatMap((c) => c.octets),
+      octets,
+    );
+    assert.deepEqual(
+      boites.slice(4).map((c) => c.genre),
+      [...avant, ...Array(8).fill('octet')],
+    );
+    assert.ok(schema(e).reperes[`0:${octets.length - 1}`]);
   }
 });
 

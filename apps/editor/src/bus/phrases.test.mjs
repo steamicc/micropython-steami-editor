@@ -684,6 +684,49 @@ test('a Jacdac register, a service or a module that is not known', () => {
   const court = direJacdac([jd(LUMIERE, CMD, 0x1101), jd(LUMIERE, 0, 0x1101, [7])]);
   assert.match(court.phrase, /Le module répond 0x07\.$/);
 });
+test('a class that is announced but not known: a number still goes with its service', () => {
+  const id = '5bed000000000002';
+  const dite = (...trames) => direJacdac(trames, { modules: { [id]: [0x12345678] } }).phrase;
+  assert.match(dite(jd(id, CMD, 0x1101)), /^La carte demande le registre 0x101 du service 1 au /);
+  assert.match(dite(jd(id, CMD, 0x99)), / : commande 0x99 du service 1\.$/);
+  assert.equal(dite(jd(id, 0, 0x8501)), 'Le module 5bed annonce l’événement 0x01 du service 1.');
+});
+test('the sign of a magnet, which the program does not get, is explained', () => {
+  const id = 'a687000000000001';
+  const trames = [jd(id, CMD, 0x1101), jd(id, 0, 0x1101, [0x00, 0xc0])];
+  const { resume, phrase } = direJacdac(trames, { modules: { [id]: [0x12fe180f] } });
+  assert.equal(resume, '-50 %');
+  assert.match(
+    phrase,
+    / Le module répond -50 %\. Le signe indique le pôle de l’aimant : le programme reçoit la valeur sans signe\.$/,
+  );
+});
+test('several packets in a frame of a module: each exchange tells its own', () => {
+  const id = '5bed000000000001';
+  const appui = { index: 1, commande: 0x8101, charge: [] };
+  const relachement = { index: 1, commande: 0x8202, charge: [9, 0, 0, 0] };
+  const rapport = { index: 1, commande: 0x1101, charge: [0xff, 0xff] };
+  const [lecture, evenement] = jacdac([
+    jd(id, CMD, 0x1101),
+    jdPaquets(id, 0, [appui, rapport]),
+  ]).map(decrire);
+  assert.match(lecture.phrase, /Le module répond 100 %\.$/);
+  assert.equal(evenement.phrase, 'Le bouton annonce un appui.');
+
+  const deux = jacdac([jdPaquets(id, 0, [appui, relachement])]);
+  assert.deepEqual(
+    deux.map((e) => decrire(e).phrase),
+    ['Le bouton annonce un appui.', 'Le bouton annonce un relâchement.'],
+  );
+  // They have the same bytes, and are not the same.
+  assert.equal(regrouper(deux).length, 2);
+  assert.ok(!memeGeste(...deux));
+  assert.ok(memeGeste(deux[1], jacdac([jd(id, 0, 0x8302, [1, 0, 0, 0])])[0]));
+
+  const presence = { index: 0, commande: 0, charge: [1, 3, 0, 0, 0x63, 0xa2, 0x73, 0x14] };
+  const [, annonce] = jacdac([jdPaquets(id, 0, [appui, presence])]).map(decrire);
+  assert.equal(annonce.phrase, 'Le module 5bed annonce sa présence et ses services : bouton.');
+});
 test('several packets in a frame of the board are counted, not told', () => {
   const vide = { index: 1, commande: 0x1101, charge: [] };
   const d = decrire(jacdac([jdPaquets(LUMIERE, CMD, [vide, vide])])[0]);
@@ -712,7 +755,7 @@ test('the background of the Jacdac line', () => {
   assert.equal(seule.resume, 'trame isolée');
   assert.equal(
     seule.phrase,
-    'Le capteur de lumière (module e031) envoie une trame qui ne répond à aucune demande vue.',
+    'Le capteur de lumière (module e031) envoie une trame qui ne répond à aucune demande en attente.',
   );
 });
 test('a doubtful or cut Jacdac frame gives no sentence, no name and no value', () => {

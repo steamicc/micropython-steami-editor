@@ -156,9 +156,9 @@ const SERVICES = {
   }),
   0x17dc9a1c: capteur('lumiere', 'u0.16', pourcent),
   0x126c4cb2: capteur('lumiereReflechie', 'u0.16', pourcent),
-  // The sign tells the pole.
   0x12fe180f: service('aimant', {
-    registres: mesure('i1.15', pourcent),
+    // The sign tells the pole; the library takes it off.
+    registres: { 0x101: { ...membre(R.mesure, 'i1.15', pourcent), note: T.pole } },
     evenements: { 0x01: membre(E.aimantLa, ''), 0x02: membre(E.aimantParti, '') },
   }),
   0x1d4aa3b3: capteur('humiditeDuSol', 'u0.16', pourcent),

@@ -67,6 +67,7 @@ export function enTrames({ frequence, suites }) {
     }
     point += n;
   }
+  const dernierHaut = niveaux.lastIndexOf(1);
   const longues = pauses.filter(([de, a]) => a - de > PAUSE_US * T);
 
   // The bytes that start between two points. Each one is taken again from the edge of its start
@@ -76,8 +77,8 @@ export function enTrames({ frequence, suites }) {
     const reperes = [];
     for (let i = de; i < a; i++) {
       if (niveaux[i] || !niveaux[i - 1] || niveaux[i + Math.floor(PARASITE_US * T)]) continue;
-      // The capture stops in this byte.
-      if (i + 9 * T > niveaux.length) break;
+      // The capture stops in this byte, or in a break that is still too short to be told from it.
+      if (i + 9 * T > niveaux.length || i > dernierHaut) break;
       let octet = 0;
       for (let k = 0; k < 8; k++) octet |= niveaux[Math.floor(i + (1.25 + k) * T)] << k;
       const arret = Math.floor(i + 9.25 * T);
@@ -136,6 +137,10 @@ export const moduleDe = (octets) =>
 // command whoever sent it: the power modules send some.
 const venueDeLaCarte = (octets) => (octets[3] & (CMD | DIFFUSION)) === CMD;
 
+// The packets of a module. The command of an acknowledge is a CRC: any number.
+const estEvenement = ({ index, commande }) => index !== INDEX_ACK && (commande & EVENEMENT) !== 0;
+const estAnnonce = ({ index, commande }) => index === CONTROLE && commande === 0;
+
 // Puts the frames together, one after the other: trame(t) for each, finir() at the end.
 // surEchange(echange, rang) gets each exchange once, when it is complete: in the order of
 // completion, since a question that waits holds back nothing; rang is that of its first frame
@@ -143,10 +148,14 @@ const venueDeLaCarte = (octets) => (octets[3] & (CMD | DIFFUSION)) === CMD;
 // again, when the board sent DEMANDES_APRES others since, or at the end.
 // The repeats of an event are left out: the first one is given at once.
 //
-// echange: { bus: 'JACDAC', origine, coupe, douteux?, debut?, fin?, classe, genre, parties }.
+// echange: { bus: 'JACDAC', origine, coupe, douteux?, debut?, fin?, classe, genre, paquet?,
+//   parties }.
 // genre: 'lecture' | 'ecriture' | 'commande' | 'evenement' | 'fond', the last one for what is no
 // exchange of the board: an announce, a broadcast, a frame that answers nothing seen, and one
 // that is wrong or cut. classe: that of the service, 0 for the control one, null if not known.
+// A frame of a module may hold several packets: it is then in each exchange that one of them makes
+// or completes. paquet: of an event or a background frame, the rank in paquets() of the packet it
+// is about, when it is not the first one.
 // parties: [{ adresse, sens, octets, reperes? }], one for each frame, all its bytes. adresse is
 // the identifier in the frame, 16 hexa digits, and sens 'ecriture' for a request of the board to
 // a module, 'lecture' for any other frame; both are null for a wrong or cut one.
@@ -177,7 +186,7 @@ export function creerAssembleur({ modules = {}, origine = 'mesure', surEchange }
     };
   };
 
-  const donner = ({ genre, trames, classe = null, rang: sien = rang, marques }) => {
+  const donner = ({ genre, trames, classe = null, rang: sien = rang, paquet, marques }) => {
     const { debut } = trames[0];
     const echange = {
       bus: 'JACDAC',
@@ -187,6 +196,7 @@ export function creerAssembleur({ modules = {}, origine = 'mesure', surEchange }
       ...(origine === 'mesure' && debut !== undefined && { debut, fin: trames.at(-1).fin }),
       classe,
       genre,
+      ...(paquet && { paquet }),
       parties: trames.map(partieDe),
     };
     surEchange(echange, sien);
@@ -222,22 +232,21 @@ export function creerAssembleur({ modules = {}, origine = 'mesure', surEchange }
     else donner({ genre, trames: [t], classe });
   }
 
-  // Whether this frame is the reply or the acknowledge of a waiting request, then given.
+  // Whether this frame has the reply or the acknowledge of waiting requests, then given.
   function repond(t, id, liste) {
     const cles = liste.map((paquet) => cleDeReponse(id, paquet));
-    const attendue = attendues.find((a) => cles.includes(a.cle));
-    if (!attendue) return false;
-    attendue.trames.push(t);
-    rendre((a) => a === attendue);
-    return true;
+    const servies = attendues.filter((a) => cles.includes(a.cle));
+    for (const { trames } of servies) trames.push(t);
+    rendre((a) => servies.includes(a));
+    return servies.length > 0;
   }
 
-  function evenement(t, id, { index, commande }) {
+  function evenement(t, id, { index, commande }, paquet) {
     const cle = `${id}:${index}`;
     const vus = evenements.get(cle) ?? [];
     if (vus.includes(commande)) return;
     evenements.set(cle, [...vus, commande].slice(-EVENEMENTS_GARDES));
-    donner({ genre: 'evenement', trames: [t], classe: classeDe(id, index) });
+    donner({ genre: 'evenement', trames: [t], classe: classeDe(id, index), paquet });
   }
 
   // The number of announces since the start goes down when a module restarts: it then counts its
@@ -253,20 +262,25 @@ export function creerAssembleur({ modules = {}, origine = 'mesure', surEchange }
   function trame(t) {
     const { octets, juste, coupe } = t;
     rang++;
-    const fond = (classe, marques) => donner({ genre: 'fond', trames: [t], classe, marques });
-    if (!juste) return fond(null, coupe ? { coupe } : { douteux: true });
+    const fond = (classe, plus) => donner({ genre: 'fond', trames: [t], classe, ...plus });
+    if (!juste) return fond(null, { marques: coupe ? { coupe } : { douteux: true } });
     // For a class of modules, which is then in the place of the identifier.
     if (octets[3] & DIFFUSION) return fond((seize(octets, 4) | (seize(octets, 6) << 16)) >>> 0);
     const id = moduleDe(octets);
     const liste = paquets(octets);
-    const [premier] = liste;
-    if (!premier) return fond(null);
+    if (!liste.length) return fond(null);
     if (octets[3] & CMD) return demande(t, id, liste);
-    if (premier.index !== INDEX_ACK && premier.commande & EVENEMENT) {
-      return evenement(t, id, premier);
-    }
-    if (premier.index === CONTROLE && premier.commande === 0) annonce(id, premier.charge);
-    if (!repond(t, id, liste)) fond(classeDe(id, premier.index));
+
+    // The reply first: an event in the same frame, new or repeated, must not hide it.
+    const repondu = repond(t, id, liste);
+    // At most one background exchange for the frame: its announce, or else what answers nothing.
+    const deFond =
+      liste.find(estAnnonce) ?? (repondu ? null : liste.find((paquet) => !estEvenement(paquet)));
+    liste.forEach((paquet, i) => {
+      if (estAnnonce(paquet)) annonce(id, paquet.charge);
+      if (estEvenement(paquet)) evenement(t, id, paquet, i);
+      else if (paquet === deFond) fond(classeDe(id, paquet.index), { paquet: i });
+    });
   }
 
   return { trame, finir: () => rendre(() => true) };

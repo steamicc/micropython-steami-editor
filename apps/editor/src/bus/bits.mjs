@@ -54,7 +54,8 @@ function casesDuMessage(octets) {
 
 // The boxes of a frame, all its bytes. genre: 'controle', 'taille', 'drapeaux', 'module', then for
 // each packet 'taille', 'service', 'commande', 'valeur' and 'remplissage', these two when there is
-// some. A wrong or cut frame has one box for each byte, 'octet': nothing tells what they are.
+// some. A wrong or cut frame has one box for each byte, 'octet': nothing tells what they are. So
+// do the bytes of a right one that make no packet, when a size goes past its end.
 function casesDeLaTrame(echange, partie) {
   const { octets } = echange.parties[partie];
   const liste = [];
@@ -92,8 +93,7 @@ function casesDeLaTrame(echange, partie) {
       .map((o) => o.toString(16).padStart(2, '0'))
       .join(''),
   );
-  const suite = paquets(octets);
-  suite.forEach((paquet, i) => {
+  for (const paquet of paquets(octets)) {
     const { index, charge } = paquet;
     poser('taille', 1, `${charge.length}`);
     poser('service', 1, `${index}`);
@@ -101,9 +101,10 @@ function casesDeLaTrame(echange, partie) {
     if (charge.length) {
       poser('valeur', charge.length, valeurDuPaquet(echange, paquet)?.texte ?? dire(charge));
     }
-    const reste = (suite[i + 1]?.rang ?? octets.length) - rang;
+    const reste = Math.min(-charge.length & 3, octets.length - rang);
     if (reste) poser('remplissage', reste, dire(octets.slice(rang, rang + reste)));
-  });
+  }
+  while (rang < octets.length) poser('octet', 1);
   return liste;
 }
 

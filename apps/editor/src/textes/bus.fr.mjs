@@ -420,6 +420,7 @@ export const TEXTES_BUS = {
     couleurs: (n) => `${n} couleur${n > 1 ? 's' : ''}`,
     crans: (n) => `${n} cran${Math.abs(n) > 1 ? 's' : ''}`,
     axes: 'Ces axes sont ceux du module : ceux du programme peuvent être différents.',
+    pole: 'Le signe indique le pôle de l’aimant : le programme reçoit la valeur sans signe.',
     // The commands.
     demandeServices: 'une demande d’annonce',
     identification: 'l’ordre de se signaler',
@@ -466,7 +467,9 @@ export const TEXTES_BUS = {
     message: (service, commande) =>
       `Message à tous les modules qui ont ce service : ${service}${commande && ` (commande ${commande})`}.`,
     isolee: 'trame isolée',
-    sansDemande: (qui) => `${majuscule(qui)} envoie une trame qui ne répond à aucune demande vue.`,
+    // Also a second reply to a question asked twice: the question was seen, but waits no more.
+    sansDemande: (qui) =>
+      `${majuscule(qui)} envoie une trame qui ne répond à aucune demande en attente.`,
     // The boxes of a frame (bus/bits.mjs).
     cases: {
       controle: 'contrôle (CRC)',

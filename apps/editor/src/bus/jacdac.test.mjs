@@ -22,6 +22,17 @@ const idDe = (hexa) => Uint8Array.from(Buffer.from(hexa, 'hex'));
 const octets = (id, drapeaux, index, commande, charge = []) => [
   ...fabriquer(idDe(id), drapeaux, [{ index, commande, charge }]),
 ];
+const plusieurs = (id, ...liste) => ({
+  octets: [
+    ...fabriquer(
+      idDe(id),
+      0,
+      liste.map(([index, commande, charge = []]) => ({ index, commande, charge })),
+    ),
+  ],
+  juste: true,
+  coupe: false,
+});
 const juste = (...de) => ({ octets: octets(...de), juste: true, coupe: false });
 const crcDe = ({ octets: [bas, haut] }) => bas | (haut << 8);
 
@@ -156,6 +167,22 @@ test('a frame whole but for its last break is right, and not cut', () => {
   const liste = [octets(LUMIERE, 0, 1, MESURE, [1, 2])];
   const [t] = enTrames(signal(liste, { fin: 100 + 13.5 + 57 + 200 + 5 }));
   assert.deepEqual([t.juste, t.coupe], [true, false]);
+});
+
+test('a capture that stops anywhere in the last break of a frame: the frame alone, right', () => {
+  const liste = [octets(LUMIERE, 0, 1, MESURE, [1, 2])];
+  // Its last break starts here.
+  const pause = 100 + 13.5 + 57 + 200 + 1;
+  for (const frequence of [4e6, 8e6]) {
+    for (let us = 0.25; us < 14; us += 0.25) {
+      const trames = enTrames(signal(liste, { frequence, fin: pause + us }));
+      assert.deepEqual(
+        trames.map((t) => [t.juste, t.coupe, t.octets]),
+        [[true, false, liste[0]]],
+        `${frequence} Hz, ${us} µs`,
+      );
+    }
+  }
 });
 
 test('a line at rest, held low or not there gives nothing', () => {
@@ -312,6 +339,90 @@ test('two events are two exchanges, even with a late repeat of the first', () =>
 test('a module that restarts counts its events from the start again', () => {
   const echanges = enEchanges([evenement(1), annonce(15), annonce(1), evenement(1)]);
   assert.equal(echanges.filter((e) => e.genre === 'evenement').length, 2);
+});
+
+// A module may put several packets in a frame: the library reads each of them.
+const APPUI = [1, 0x8101];
+const RELACHEMENT = [1, 0x8202, [9, 0, 0, 0]];
+const RAPPORT = [1, MESURE, [0xff, 0xff]];
+const resumer = (echanges) => echanges.map((e) => [e.genre, e.parties.length, e.paquet ?? 0]);
+
+test('a reply and an event in one frame: a whole reading and the event, whatever their order', () => {
+  for (const [paquets, rang] of [
+    [[APPUI, RAPPORT], 0],
+    [[RAPPORT, APPUI], 1],
+  ]) {
+    const echanges = enEchanges([question(BOUTON), plusieurs(BOUTON, ...paquets)], { modules });
+    assert.deepEqual(resumer(echanges), [
+      ['lecture', 2, 0],
+      ['evenement', 1, rang],
+    ]);
+    assert.equal(echanges[1].classe, 0x1473a263);
+  }
+});
+
+test('an acknowledge and an event in one frame, whatever their order', () => {
+  const ecriture = reglage(1, BOUTON);
+  const accord = [0x3f, crcDe(ecriture)];
+  for (const [paquets, rang] of [
+    [[APPUI, accord], 0],
+    [[accord, APPUI], 1],
+  ]) {
+    assert.deepEqual(resumer(enEchanges([ecriture, plusieurs(BOUTON, ...paquets)])), [
+      ['ecriture', 2, 0],
+      ['evenement', 1, rang],
+    ]);
+  }
+});
+
+test('the reply in the frame of a repeated event is not lost', () => {
+  const trames = [plusieurs(BOUTON, APPUI), question(BOUTON), plusieurs(BOUTON, APPUI, RAPPORT)];
+  assert.deepEqual(resumer(enEchanges(trames)), [
+    ['evenement', 1, 0],
+    ['lecture', 2, 0],
+  ]);
+});
+
+test('each event of a frame is an exchange, its repeats left out', () => {
+  const deux = plusieurs(BOUTON, APPUI, RELACHEMENT);
+  assert.deepEqual(resumer(enEchanges([deux, deux, plusieurs(BOUTON, RELACHEMENT)])), [
+    ['evenement', 1, 0],
+    ['evenement', 1, 1],
+  ]);
+});
+
+test('an announce and another packet in one frame', () => {
+  const presence = [0, 0, [3, 3, 0, 0, 0x63, 0xa2, 0x73, 0x14]];
+  assert.deepEqual(resumer(enEchanges([plusieurs(BOUTON, presence, APPUI)])), [
+    ['fond', 1, 0],
+    ['evenement', 1, 1],
+  ]);
+  assert.deepEqual(resumer(enEchanges([question(BOUTON), plusieurs(BOUTON, RAPPORT, presence)])), [
+    ['lecture', 2, 0],
+    ['fond', 1, 1],
+  ]);
+  // A restart that a second packet tells is seen too.
+  const redemarre = [0, 0, [1, 3, 0, 0]];
+  const trames = [annonce(9), evenement(1), plusieurs(BOUTON, RAPPORT, redemarre), evenement(1)];
+  const genres = enEchanges(trames).map((e) => e.genre);
+  assert.equal(genres.filter((genre) => genre === 'evenement').length, 2);
+});
+
+test('packets that answer nothing are one background frame', () => {
+  const trame = plusieurs(BOUTON, APPUI, RAPPORT, [1, 0x1103, [0, 0, 0, 0]]);
+  assert.deepEqual(resumer(enEchanges([trame])), [
+    ['evenement', 1, 0],
+    ['fond', 1, 1],
+  ]);
+});
+
+test('one frame that answers two questions completes both', () => {
+  const autre = juste(BOUTON, CMD, 1, 0x1103);
+  const deux = plusieurs(BOUTON, RAPPORT, [1, 0x1103, [0, 0, 0, 0]]);
+  assert.deepEqual(resumer(enEchanges([question(BOUTON), autre, deux])), [
+    ['lecture', 2, 0],
+    ['lecture', 2, 0],
+  ]);
 });
 
 test('a wrong or cut frame names no module and joins no exchange', () => {

@@ -37,7 +37,7 @@ Words that the code and its documentation use in one sense only.
   write and its acknowledge, a command, or an event with its repeats. The same shape, measured on the board or simulated
   (`apps/editor/src/bus/phrases.mjs`).
 - **Frame** (_trame_): on the Jacdac line, the bytes between two breaks, with the identifier of a module and a CRC. One or
-  two make an exchange (`apps/editor/src/bus/jacdac.mjs`).
+  two make an exchange; one that holds several packets may be in several (`apps/editor/src/bus/jacdac.mjs`).
 - **Background** (_fond_): the Jacdac frames that are no exchange of the board, as the announces and the broadcasts.
 - **Message** (_message_): on the serial line, up to its end of line. The same shape as an exchange, read by
   `apps/editor/src/bus/serie.mjs`.
