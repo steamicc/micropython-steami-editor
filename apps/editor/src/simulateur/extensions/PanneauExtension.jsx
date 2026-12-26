@@ -2,6 +2,7 @@ import { memo, useCallback, useEffect, useId, useLayoutEffect, useRef, useState 
 import { TEXTES_SIMULATEUR as TEXTES } from '../../textes/simulateur.fr.mjs';
 import { useAppuis, useGestes } from '../useAppuis.js';
 import { creerAiguille } from './aiguille.mjs';
+import { Led } from '../Led.jsx';
 import { ledsDe, ledsEcrites } from './leds.mjs';
 import { dedans, valeurEcrite } from './panneau.mjs';
 
@@ -293,10 +294,10 @@ function Cadran({ c }) {
 function Support({ forme, largeur, hauteur, leds }) {
   if (forme === 'anneau') {
     const r = hauteur / 2 - leds[0].y;
-    return <circle cx={largeur / 2} cy={hauteur / 2} r={r} strokeWidth="14" />;
+    return <circle cx={largeur / 2} cy={hauteur / 2} r={r} strokeWidth="22" />;
   }
   const barres = leds.map(({ x, y }, i) => (y === leds[i - 1]?.y ? `H${x}` : `M${x} ${y}h0`));
-  return <path d={barres.join('')} strokeWidth="18" />;
+  return <path d={barres.join('')} strokeWidth="22" />;
 }
 
 // One drawing for all of them, as large as their number asks for. Its sentence is read, never
@@ -314,7 +315,7 @@ const Leds = memo(function Leds({ c }) {
     >
       <Support forme={c.forme} largeur={largeur} hauteur={hauteur} leds={leds} />
       {leds.map(({ x, y, couleur }, i) => (
-        <circle key={i} className="simu-anneau-led" cx={x} cy={y} r="8" fill={couleur} />
+        <Led key={i} x={x} y={y} couleur={couleur} />
       ))}
     </svg>
   );

@@ -4,6 +4,7 @@ import { ongletVise } from '../disposition/clavierOnglets.mjs';
 import { CAPTEURS, cranDe, masseDe, tensionDe } from './capteurs.mjs';
 import { ONGLETS_REGLAGES, ongletMontre, ongletsPresents } from './ongletsReglages.mjs';
 import { couleurAffichee } from './peinture.mjs';
+import { Led } from './Led.jsx';
 import { useAppuis, useGestes } from './useAppuis.js';
 import { useSuivi } from './useSuivi.js';
 import { useVoisinsVisibles } from './useVoisinsVisibles.js';
@@ -198,9 +199,9 @@ function Anneau({ nom, anneau: { pixels, luminosite } }) {
       role="img"
       aria-label={J.anneau(nom, luminosite)}
     >
-      <circle cx="50" cy="50" r="36" fill="none" strokeWidth="14" />
+      <circle cx="50" cy="50" r="36" fill="none" strokeWidth="22" />
       {leds.map(({ x, y, couleur }, i) => (
-        <circle key={i} className="simu-anneau-led" cx={x} cy={y} r="8" fill={couleur} />
+        <Led key={i} x={x} y={y} couleur={couleur} />
       ))}
     </svg>
   );

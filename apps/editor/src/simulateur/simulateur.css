@@ -352,9 +352,21 @@
   cursor: pointer;
 }
 
-.simu-action:active,
-.simu-action[aria-pressed='true'] {
+.simu-action:active {
   background: var(--accent-fond);
+}
+
+/* Held as a key: raised, then down and lit. */
+.simu-action[aria-pressed] {
+  border-color: var(--bordure-champ);
+  box-shadow: 0 2px 0 var(--bordure-champ);
+}
+
+.simu-action[aria-pressed='true'] {
+  transform: translateY(2px);
+  border-color: var(--accent-survol);
+  background: var(--accent);
+  box-shadow: none;
 }
 
 .simu-action:focus-visible {
@@ -628,12 +640,12 @@
   display: block;
   max-width: 100%;
   height: auto;
-  margin: 8px 0 4px;
+  margin: 12px 0 8px;
   fill: none;
 }
 
 .ext-leds > :first-child {
-  stroke: #222;
+  stroke: #1c1f26;
   stroke-linecap: round;
 }
 
@@ -852,12 +864,18 @@
 }
 
 .simu-anneau > circle:first-child {
-  stroke: #222;
+  stroke: #1c1f26;
 }
 
+/* The glow: half of the stroke is around the LED. */
 .simu-anneau-led {
-  stroke: #555;
-  stroke-width: 1;
+  stroke-width: 4;
+  stroke-opacity: 0.4;
+}
+
+.simu-anneau-led[data-eteinte] {
+  fill: #2b2f38;
+  stroke: none;
 }
 
 /* At the bottom */

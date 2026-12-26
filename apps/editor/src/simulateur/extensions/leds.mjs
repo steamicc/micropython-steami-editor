@@ -5,10 +5,10 @@ import { couleurAffichee } from '../peinture.mjs';
 
 const T = TEXTES.simulateurExtensions;
 
-// In the unit of the drawing, where a LED has a radius of 8.
+// In the unit of the drawing, where a LED has a radius of 9 with its glow (Led.jsx).
 const PAS = 20; // from one to the next
 const PAR_LIGNE = 20;
-const LIGNE = 24;
+const LIGNE = 28;
 const RAYON_MIN = 36; // of a ring: that of the kit A, with its 8 LEDs
 const MARGE = 14; // around it
 

@@ -282,9 +282,11 @@ test('a held button and a ring of the interface 3', async () => {
   const leds = () => trouver(appareil.controles, 'leds');
   page.lancer(`${BOUTON_ET_ANNEAU}print('pret', bouton.get_presses(), bouton.is_pressed())
 input()
-while not bouton.is_pressed():
+appuis = 0
+while not (appuis and bouton.is_pressed()):  # the register may come before the event
+    appuis += bouton.get_presses()
     sleep_ms(20)
-print('tenu', bouton.get_presses())
+print('tenu', appuis)
 input()
 while bouton.is_pressed():
     sleep_ms(20)
