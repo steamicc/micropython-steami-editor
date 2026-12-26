@@ -525,14 +525,49 @@
     "page": "Connecteur Jacdac (USART1)",
     "site": "wiki STeaMi"
   },
+  "communication/jacdac-accelerometre": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/parcours/jacdac/accelerometre#le-programme",
+    "page": "L'accéléromètre Jacdac",
+    "site": "wiki STeaMi"
+  },
   "communication/jacdac-aimant": {
     "url": "https://wiki.steami.cc/docs/software/micropython/parcours/jacdac/aimant#le-programme",
     "page": "Le capteur d'aimant Jacdac",
     "site": "wiki STeaMi"
   },
+  "communication/jacdac-alimentation": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/parcours/jacdac/power#le-programme",
+    "page": "Le module d'alimentation Jacdac",
+    "site": "wiki STeaMi"
+  },
   "communication/jacdac-anneau": {
     "url": "https://wiki.steami.cc/docs/software/micropython/parcours/jacdac/anneau#le-programme",
     "page": "L'anneau de LED Jacdac",
+    "site": "wiki STeaMi"
+  },
+  "communication/jacdac-antivol": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/parcours/jacdac/demos/antivol#le-programme",
+    "page": "Antivol",
+    "site": "wiki STeaMi"
+  },
+  "communication/jacdac-arrosage": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/parcours/jacdac/demos/arrosage#le-programme",
+    "page": "Arrosage automatique",
+    "site": "wiki STeaMi"
+  },
+  "communication/jacdac-baguette": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/parcours/jacdac/demos/baguette#le-programme",
+    "page": "Baguette magique",
+    "site": "wiki STeaMi"
+  },
+  "communication/jacdac-bande": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/parcours/jacdac/bande#le-programme",
+    "page": "Le ruban de LED avec Jacdac",
+    "site": "wiki STeaMi"
+  },
+  "communication/jacdac-barriere": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/parcours/jacdac/demos/barriere#le-programme",
+    "page": "Barrière de parking",
     "site": "wiki STeaMi"
   },
   "communication/jacdac-boite-rythmes": {
@@ -550,9 +585,29 @@
     "page": "Le bouton rotatif",
     "site": "wiki STeaMi"
   },
+  "communication/jacdac-bras": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/parcours/jacdac/demos/bras#le-programme",
+    "page": "Bras robot",
+    "site": "wiki STeaMi"
+  },
+  "communication/jacdac-canne": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/parcours/jacdac/demos/canne#le-programme",
+    "page": "Canne vibrante",
+    "site": "wiki STeaMi"
+  },
+  "communication/jacdac-chasse-soleil": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/parcours/jacdac/demos/chasse-soleil#le-programme",
+    "page": "Chasse au soleil",
+    "site": "wiki STeaMi"
+  },
   "communication/jacdac-chasse-tresor": {
     "url": "https://wiki.steami.cc/docs/software/micropython/parcours/jacdac/demos/chasse-tresor#le-programme",
     "page": "Chasse au trésor avec des modules Jacdac",
+    "site": "wiki STeaMi"
+  },
+  "communication/jacdac-code-barres": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/parcours/jacdac/demos/code-barres#le-programme",
+    "page": "Lecteur de code à barres",
     "site": "wiki STeaMi"
   },
   "communication/jacdac-coffre-fort": {
@@ -570,14 +625,39 @@
     "page": "Le curseur Jacdac",
     "site": "wiki STeaMi"
   },
+  "communication/jacdac-cuve": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/parcours/jacdac/demos/cuve#le-programme",
+    "page": "Cuve d'eau de pluie",
+    "site": "wiki STeaMi"
+  },
+  "communication/jacdac-de": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/parcours/jacdac/demos/de#le-programme",
+    "page": "Dé à secouer",
+    "site": "wiki STeaMi"
+  },
   "communication/jacdac-deux-boutons": {
     "url": "https://wiki.steami.cc/docs/software/micropython/parcours/jacdac/plusieurs-modules#en-appuyant--choose",
     "page": "Plusieurs modules du même type",
     "site": "wiki STeaMi"
   },
+  "communication/jacdac-environnement": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/parcours/jacdac/environnement#le-programme",
+    "page": "Le capteur de température et d'humidité Jacdac",
+    "site": "wiki STeaMi"
+  },
+  "communication/jacdac-humidite-sol": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/parcours/jacdac/humidite-sol#le-programme",
+    "page": "Le capteur d'humidité du sol Jacdac",
+    "site": "wiki STeaMi"
+  },
   "communication/jacdac-lampe-animee": {
     "url": "https://wiki.steami.cc/docs/software/micropython/parcours/jacdac/demos/lampe-animee#le-programme",
     "page": "Lampe animée",
+    "site": "wiki STeaMi"
+  },
+  "communication/jacdac-ligne": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/parcours/jacdac/ligne#le-programme",
+    "page": "Le capteur de ligne Jacdac",
     "site": "wiki STeaMi"
   },
   "communication/jacdac-lumiere": {
@@ -595,14 +675,34 @@
     "page": "Mélangeur de couleurs",
     "site": "wiki STeaMi"
   },
+  "communication/jacdac-minuterie": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/parcours/jacdac/demos/minuterie#le-programme",
+    "page": "Minuterie d'escalier",
+    "site": "wiki STeaMi"
+  },
   "communication/jacdac-modules": {
     "url": "https://wiki.steami.cc/docs/software/micropython/parcours/jacdac#lister-les-modules",
     "page": "Lister les modules",
     "site": "wiki STeaMi"
   },
+  "communication/jacdac-niveau": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/parcours/jacdac/demos/niveau#le-programme",
+    "page": "Niveau à bulle",
+    "site": "wiki STeaMi"
+  },
+  "communication/jacdac-oeuf": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/parcours/jacdac/demos/oeuf#le-programme",
+    "page": "L'œuf à porter",
+    "site": "wiki STeaMi"
+  },
   "communication/jacdac-partition": {
     "url": "https://wiki.steami.cc/docs/software/micropython/parcours/jacdac/demos/partition#le-programme",
     "page": "Partition à deux mains",
+    "site": "wiki STeaMi"
+  },
+  "communication/jacdac-plante": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/parcours/jacdac/demos/plante#le-programme",
+    "page": "Plante qui a soif",
     "site": "wiki STeaMi"
   },
   "communication/jacdac-plug-and-play": {
@@ -630,14 +730,44 @@
     "page": "Pong circulaire",
     "site": "wiki STeaMi"
   },
+  "communication/jacdac-radar": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/parcours/jacdac/demos/radar#le-programme",
+    "page": "Radar de recul",
+    "site": "wiki STeaMi"
+  },
+  "communication/jacdac-relais": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/parcours/jacdac/relais#le-programme",
+    "page": "Le relais Jacdac",
+    "site": "wiki STeaMi"
+  },
   "communication/jacdac-roue-chance": {
     "url": "https://wiki.steami.cc/docs/software/micropython/parcours/jacdac/demos/roue-chance#le-programme",
     "page": "Roue de la chance",
     "site": "wiki STeaMi"
   },
+  "communication/jacdac-serre": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/parcours/jacdac/demos/serre#le-programme",
+    "page": "Serre automatique",
+    "site": "wiki STeaMi"
+  },
+  "communication/jacdac-servo": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/parcours/jacdac/servo#le-programme",
+    "page": "Les servomoteurs avec Jacdac",
+    "site": "wiki STeaMi"
+  },
   "communication/jacdac-simon": {
     "url": "https://wiki.steami.cc/docs/software/micropython/parcours/jacdac/demos/simon#le-programme",
     "page": "Simon avec des modules Jacdac",
+    "site": "wiki STeaMi"
+  },
+  "communication/jacdac-soleil": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/parcours/jacdac/soleil#le-programme",
+    "page": "Le capteur solaire Jacdac",
+    "site": "wiki STeaMi"
+  },
+  "communication/jacdac-sonar": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/parcours/jacdac/sonar#le-programme",
+    "page": "Le capteur de distance Jacdac",
     "site": "wiki STeaMi"
   },
   "communication/jacdac-telecran": {
@@ -650,9 +780,34 @@
     "page": "Thérémine avec des modules Jacdac",
     "site": "wiki STeaMi"
   },
+  "communication/jacdac-thermometre-aiguille": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/parcours/jacdac/demos/thermometre-aiguille#le-programme",
+    "page": "Thermomètre à aiguille",
+    "site": "wiki STeaMi"
+  },
+  "communication/jacdac-tir-corde": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/parcours/jacdac/demos/tir-corde#le-programme",
+    "page": "Tir à la corde",
+    "site": "wiki STeaMi"
+  },
+  "communication/jacdac-tresor-aveugle": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/parcours/jacdac/demos/tresor-aveugle#le-programme",
+    "page": "Trésor à l'aveugle",
+    "site": "wiki STeaMi"
+  },
   "communication/jacdac-un-deux-trois-soleil": {
     "url": "https://wiki.steami.cc/docs/software/micropython/parcours/jacdac/demos/un-deux-trois-soleil#le-programme",
     "page": "1, 2, 3, soleil",
+    "site": "wiki STeaMi"
+  },
+  "communication/jacdac-ventilation": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/parcours/jacdac/demos/ventilation#le-programme",
+    "page": "Ventilation automatique",
+    "site": "wiki STeaMi"
+  },
+  "communication/jacdac-vibreur": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/parcours/jacdac/vibreur#le-programme",
+    "page": "Le vibreur Jacdac",
     "site": "wiki STeaMi"
   },
   "communication/jacdac-vote": {
@@ -752,8 +907,8 @@
     "site": "wiki STeaMi"
   },
   "ecran/visages": {
-    "url": "https://wiki.steami.cc/docs/software/micropython/explorer/ecran/widgets/visages",
-    "page": "Visages",
+    "url": "https://wiki.steami.cc/docs/software/micropython/explorer/ecran/widgets/visages#un-dessin-personnel",
+    "page": "Un dessin personnel",
     "site": "wiki STeaMi"
   },
   "environnement/meteo": {
@@ -767,6 +922,16 @@
     "site": "wiki STeaMi"
   },
   "exao/acceleration-corps": {
+    "url": "https://wiki.steami.cc/docs/software/micropython",
+    "page": "MicroPython",
+    "site": "wiki STeaMi"
+  },
+  "exao/agitation-nuit": {
+    "url": "https://wiki.steami.cc/docs/software/micropython",
+    "page": "MicroPython",
+    "site": "wiki STeaMi"
+  },
+  "exao/chambre-nuit": {
     "url": "https://wiki.steami.cc/docs/software/micropython",
     "page": "MicroPython",
     "site": "wiki STeaMi"
@@ -791,7 +956,17 @@
     "page": "MicroPython",
     "site": "wiki STeaMi"
   },
+  "exao/isolation-maquette": {
+    "url": "https://wiki.steami.cc/docs/software/micropython",
+    "page": "MicroPython",
+    "site": "wiki STeaMi"
+  },
   "exao/niveau-sonore": {
+    "url": "https://wiki.steami.cc/docs/software/micropython",
+    "page": "MicroPython",
+    "site": "wiki STeaMi"
+  },
+  "exao/panneau-oriente": {
     "url": "https://wiki.steami.cc/docs/software/micropython",
     "page": "MicroPython",
     "site": "wiki STeaMi"
@@ -807,6 +982,11 @@
     "site": "wiki STeaMi"
   },
   "exao/ressort": {
+    "url": "https://wiki.steami.cc/docs/software/micropython",
+    "page": "MicroPython",
+    "site": "wiki STeaMi"
+  },
+  "exao/station-meteo": {
     "url": "https://wiki.steami.cc/docs/software/micropython",
     "page": "MicroPython",
     "site": "wiki STeaMi"
