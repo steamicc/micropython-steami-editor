@@ -20,7 +20,7 @@ const QWIIC = 'Le connecteur Qwiic n’est pas observé.';
 const PROBLEMES = {
   vide: (ligne) => `Aucun échange sur le bus I²C interne pendant la ligne ${ligne}. ${QWIIC}`,
   'vide-debut': (ligne, ms) =>
-    `Aucun échange sur le bus I²C interne au début de la ligne ${ligne} : la capture s’arrête après ${ms} ms. ${QWIIC}`,
+    `Aucun échange sur le bus I²C interne au début de la ligne ${ligne} : la capture s’arrête après ${Math.round(ms)} ms. ${QWIIC}`,
   jamais: (ligne) => `Le programme n’est pas passé par la ligne ${ligne}.`,
   refus: (ligne) => `La ligne ${ligne} n’a pas été observée.`,
   SCL: () => 'SCL reste à 0 : aucun échange possible. Redémarrer la carte.',
@@ -42,17 +42,25 @@ const PROBLEMES = {
 const RIEN_SUR_LE_FIL =
   'Certains appels n’envoient rien : was_pressed() lit un appui déjà reçu, et une mesure de moins de 50 ms est réutilisée.';
 
-// What is said of an observation on either bus.
+// The same, once the line of the board has run.
+const RIEN_DEMANDE =
+  'C’est normal si elle lit un appui ou un geste déjà reçu, ou une mesure prise il y a moins de 50 ms.';
+
+const dixiemes = (ms) => ms.toFixed(1).replace('.', ',').replace(',0', '');
+
+// What is said of an observation on any bus.
 const OBSERVATION = {
   // True before the line as during it: the board says nothing until its end.
   attente: (ligne) => `En attente de la fin de la ligne ${ligne}.`,
-  incomplete: 'La liste peut être incomplète : la mémoire de capture était pleine.',
   memoireApres:
     'Le programme a manqué de mémoire. L’observation en utilise une partie : le relancer avec «\u00a0Essayer\u00a0».',
 };
 
+const INCOMPLETE = 'La liste peut être incomplète : la mémoire de capture était pleine.';
+
 export const TEXTES_BUS = {
   ...OBSERVATION,
+  incomplete: INCOMPLETE,
   // Of the dictionary (src/bus/composants.mjs).
   registres: {
     identite: 'son numéro d’identité',
@@ -285,7 +293,8 @@ export const TEXTES_BUS = {
   // A serial message. contenu: texte(), pasUnTexte() or nothing.
   serie: {
     ...OBSERVATION,
-    // The observation of a line on the board (analyseur/Observation.jsx).
+    incomplete: INCOMPLETE,
+    // The observation of a line on the board (analyseur/direObservation.mjs).
     observerAide:
       'Placer le curseur sur une ligne de main.py, puis observer : les caractères que la carte envoie à l’ordinateur pendant cette ligne s’affichent ici.',
     mesure: (ligne, passage, n, sansFin) =>
@@ -299,7 +308,7 @@ export const TEXTES_BUS = {
       // Another UART of the board is not observed.
       vide: (ligne) => `Aucun message de la carte vers l’ordinateur pendant la ligne ${ligne}.`,
       'vide-debut': (ligne, ms) =>
-        `Aucun message de la carte vers l’ordinateur au début de la ligne ${ligne} : la capture s’arrête après ${ms} ms.`,
+        `Aucun message de la carte vers l’ordinateur au début de la ligne ${ligne} : la capture s’arrête après ${Math.round(ms)} ms.`,
     },
     // The view of the messages (analyseur/VueSerie.jsx), as the strings of the exchanges.
     liste: 'Messages de la voie série',
@@ -501,9 +510,32 @@ export const TEXTES_BUS = {
     get finNonVue() {
       return TEXTES_BUS.finNonVue;
     },
-    // On the board, for now.
-    pasSurLaCarte:
-      'Les échanges Jacdac se voient seulement dans le simulateur : la carte ne les capture pas encore.',
+    // The observation of a line on the board (analyseur/direObservation.mjs).
+    ...OBSERVATION,
+    observerAide:
+      'Placer le curseur sur une ligne de main.py, puis observer : ses échanges avec les modules Jacdac s’affichent ici.',
+    mesure: (...mesure) => TEXTES_BUS.mesure(...mesure),
+    problemes: {
+      ...PROBLEMES,
+      vide: (ligne) => `Rien n’a circulé pour la ligne ${ligne}. ${RIEN_DEMANDE}`,
+      'vide-evenement': (ligne) =>
+        `La carte n’a rien demandé aux modules pendant la ligne ${ligne}. ${RIEN_DEMANDE}`,
+      'vide-douteux': (ligne) => `Aucun échange lisible pendant la ligne ${ligne}.`,
+      // Not seen, but a frame that is wrong or cut may be one.
+      'vide-debut': (ligne, ms) =>
+        `Aucune demande vue pour la ligne ${ligne} : la capture s’arrête après ${dixiemes(ms)} ms, une demande a pu partir ensuite.`,
+    },
+    // With a doubtful frame, wherever it is.
+    apresDouteux:
+      'Au moins une trame est illisible, de la carte ou d’un module : elle est dans le trafic de fond.',
+    // With a capture that filled the memory. duree: that of the capture.
+    duree: dixiemes,
+    pleine: (duree) =>
+      `La capture s’arrête après ${duree} ms : si la ligne a duré plus longtemps, la suite n’est pas montrée.`,
+    sansReponse: (duree) =>
+      `La capture s’arrête après ${duree} ms sans la réponse attendue. Si elle s’est perdue, la carte la redemande 30 ms plus tard : le module n’est pas forcément en panne.`,
+    enBoucle:
+      'Le premier appel prépare souvent le module. Dans une boucle, le deuxième passage est souvent plus complet.',
     choisir: 'Choisir un échange pour voir ses trames.',
     illisible: 'Trame illisible : ses octets sont donnés tels quels, sans valeur.',
     titre: (numero) => `Échange ${numero}`,
@@ -511,7 +543,7 @@ export const TEXTES_BUS = {
     fond: {
       titre: (n) => `Trafic de fond : ${n ? `${n} trame${n > 1 ? 's' : ''}` : 'aucune trame'}`,
       liste: 'Trames du trafic de fond',
-      vide: 'Aucune trame pour l’instant.',
+      vide: 'Aucune trame.',
       choisir: 'Choisir une trame pour voir ses octets.',
       trame: (numero) => `Trame de fond ${numero}`,
     },
@@ -557,6 +589,13 @@ export const TEXTES_BUS = {
       legende:
         'Un seul fil sert dans les deux sens : chacun parle à son tour. Un long niveau bas ouvre et ferme chaque trame.',
       traceMesure: 'Signal mesuré sur la ligne DATA',
+      // delai: between the question or the writing and what answers it, or null.
+      mesure(duree, { genre, delai }) {
+        const quoi = delai === null ? 'de la trame' : 'de l’échange';
+        const reponse = genre === 'lecture' ? 'la réponse' : 'l’accusé';
+        const attente = delai === null ? '' : ` · délai avant ${reponse} : ${delai}`;
+        return `Signal mesuré sur la carte · durée ${quoi} : ${duree}${attente}`;
+      },
       traceSchema: 'Schéma de la ligne DATA',
     },
   },

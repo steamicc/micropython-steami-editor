@@ -964,13 +964,13 @@ print(a)
   await expect(bouton(page, TEXTES_BUS.etapeSuivante)).toBeFocused();
 });
 
-test('with the board as target, the Jacdac view says that the simulator shows it', async ({
-  page,
-}) => {
+test('with the board as target, the Jacdac view says what observing shows', async ({ page }) => {
   await installerFausseCarte(page);
   await ouvrirJacdac(page, { largeur: 390 });
   await bouton(page, TEXTES.cibles.carte.nom).click();
-  await expect(page.getByText(JACDAC.pasSurLaCarte)).toBeVisible();
-  await bouton(page, TEXTES_BUS.vueEchanges).click();
-  await expect(page.getByText(TEXTES_BUS.observerAide)).toBeVisible();
+  await expect(bouton(page, TEXTES_BUS.vueJacdac)).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByText(JACDAC.observerAide, { exact: true })).toBeVisible();
+  await expect(lignesJacdac(page)).toHaveCount(0);
+  await expect(fond(page)).toHaveCount(0);
+  await expect(bouton(page, TEXTES_BUS.pasAPas)).toHaveCount(0);
 });

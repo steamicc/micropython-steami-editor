@@ -4,6 +4,8 @@ import { expect, test } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { formaterMesure } from '../src/analyseur/unites.mjs';
 import absente from '../src/bus/captures/absente-v1c.json' with { type: 'json' };
+import vraies from '../src/bus/captures/jacdac-observations-v1b.json' with { type: 'json' };
+import sansReponse from '../src/bus/captures/jacdac-sans-reponse-v1c.json' with { type: 'json' };
 import lecture from '../src/bus/captures/lecture-v1c.json' with { type: 'json' };
 import bonjour from '../src/bus/captures/serie-bonjour-v1c.json' with { type: 'json' };
 import { decoderI2c } from '../src/bus/i2c.mjs';
@@ -940,4 +942,200 @@ test('in serial, on a narrow screen with the keyboard only', async ({ page }) =>
     () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
   );
   expect(deborde).toBe(false);
+});
+
+// The Jacdac line of the board, in the Jacdac view, with what a V1b sent.
+const J = T.jacdac;
+const listeJacdac = (page) => page.getByRole('listbox', { name: J.liste, exact: true });
+const lignesJacdac = (page) => listeJacdac(page).getByRole('option');
+const fond = (page) => page.getByRole('button', { name: /^Trafic de fond : / });
+const lignesDeFond = (page) =>
+  page.getByRole('listbox', { name: J.fond.liste }).getByRole('option');
+const phrase = (page) => page.locator('.echanges-phrase');
+const DU_JACDAC = 'src[i] >> 7';
+
+const sansDebordement = async (page) =>
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+    ),
+  ).toBe(false);
+
+// Observes the line of one of these programs.
+async function observerJacdac(page, { programme, ligne, messages }, largeur = 1440) {
+  await ouvrir(page, { programme, observation: messages });
+  await bouton(page, T.vueJacdac).click();
+  await curseur(page, ligne);
+  await page.setViewportSize({ width: largeur, height: largeur < 500 ? 844 : 768 });
+  await observer(page, ligne).click();
+  // The library is installed on the board first.
+  await expect
+    .poll(async () => (await codeRecu(page)).length, { timeout: 60_000 })
+    .toBeGreaterThan(0);
+}
+
+for (const largeur of [1366, 390]) {
+  test(`in Jacdac at ${largeur} px: the reading of a sensor, its times and its value`, async ({
+    page,
+  }) => {
+    await observerJacdac(page, vraies.boucle, largeur);
+    await expect(page.getByText(J.mesure(5, 2, 1), { exact: true })).toBeVisible();
+    await expect(vue(page).locator('.echanges-probleme')).toHaveCount(0);
+    await expect(bouton(page, T.pasAPas)).toHaveCount(0);
+    await expect(valeurs(page)).toContainText('v = 18.541016');
+    await expect(fond(page)).toHaveText(/aucune trame/);
+    expect((await observateurs(page)).map((c) => c.includes(DU_JACDAC))).toEqual([true]);
+
+    await lignesJacdac(page).click();
+    await expect(phrase(page)).toHaveText(
+      'La carte demande sa mesure au capteur de température (module 8738). Le module répond 18,5 °C.',
+    );
+    await expect(page.locator('.signal-defile .signal-trame')).toHaveText(['Question', 'Réponse']);
+    await expect(page.getByRole('img', { name: J.signal.traceMesure })).toBeVisible();
+    await expect(vue(page)).toContainText(
+      /Signal mesuré sur la carte · durée de l’échange : 1,01\d ms · délai avant la réponse : \d{3},\d µs/,
+    );
+    await sansDebordement(page);
+  });
+
+  test(`in Jacdac at ${largeur} px: the first call of a sensor, and the background`, async ({
+    page,
+  }) => {
+    await observerJacdac(page, vraies.uneFois, largeur);
+    await expect(page.getByText(J.mesure(3, 1, 1), { exact: true })).toBeVisible();
+    await expect(vue(page).locator('.echanges-probleme')).toHaveText([
+      J.pleine('12,5'),
+      J.enBoucle,
+    ]);
+    await expect(lignesJacdac(page)).toHaveCount(1);
+    await expect(lignesJacdac(page)).toBeInViewport();
+    await expect(fond(page)).toHaveText(/1 trame$/);
+    await lignesJacdac(page).click();
+    await expect(phrase(page)).toContainText('« en mesure »');
+    await expect(phrase(page)).toBeInViewport();
+    await expect(vue(page)).toContainText(' · délai avant l’accusé : ');
+    await fond(page).click();
+    await lignesDeFond(page).click();
+    await expect(phrase(page)).toContainText('annonce sa présence et ses services');
+    await expect(vue(page)).toContainText('Signal mesuré sur la carte · durée de la trame : 35');
+    await expect(vue(page)).not.toContainText('délai avant');
+    await sansDebordement(page);
+  });
+}
+
+// The frame of this capture with a wrong byte: two runs of different lengths change places.
+const illisible = (() => {
+  const messages = structuredClone(vraies.attente.messages);
+  const suites = messages.find((m) => m.type === 'suites');
+  const octets = Buffer.from(suites.d, 'base64');
+  const durees = Array.from({ length: octets.length / 2 }, (_, i) => octets.readUInt16LE(2 * i));
+  const k = durees.findIndex(
+    (mot, i) => i > 20 && mot >> 14 && (mot & 16383) >= 8 && (mot & 16383) < 30,
+  );
+  // One bit less at 1, one more at 0.
+  octets.writeUInt16LE(durees[k] - 4, 2 * k);
+  octets.writeUInt16LE(durees[k + 1] + 4, 2 * k + 2);
+  suites.d = octets.toString('base64');
+  return messages;
+})();
+const QUESTION_SEULE = [
+  ...capture(1, { suites: sansReponse.suites, ligne: 3, f: 4e6, us: 34710, pleine: 1 }),
+  fin(1),
+];
+
+for (const [cas, essai, messages, etatDuFond] of [
+  ['nothing on the wire', vraies.geste, [J.problemes.vide(6)], /aucune trame/],
+  ['nothing but the background', vraies.absent, [J.problemes.vide(3)], /1 trame$/],
+  [
+    'a capture full before any request',
+    vraies.attente,
+    [J.problemes['vide-debut'](3, 12.5), J.enBoucle],
+    /1 trame$/,
+  ],
+  [
+    'a doubtful frame alone',
+    { ...vraies.attente, messages: illisible },
+    [J.problemes['vide-debut'](3, 12.5), J.apresDouteux, J.enBoucle],
+    /1 trame$/,
+  ],
+  [
+    'a question whose reply was not seen',
+    { ...vraies.uneFois, messages: QUESTION_SEULE },
+    [J.sansReponse('12,5'), J.enBoucle],
+    /aucune trame/,
+  ],
+]) {
+  test(`in Jacdac, the messages of ${cas}`, async ({ page }) => {
+    await observerJacdac(page, essai);
+    await expect(vue(page).locator('.echanges-probleme')).toHaveText(messages);
+    await expect(fond(page)).toHaveText(etatDuFond);
+    for (const mot of ['I²C', 'Qwiic', 'voie série'])
+      await expect(vue(page)).not.toContainText(mot);
+  });
+}
+
+test('in Jacdac, an unreadable frame gives its bytes only', async ({ page }) => {
+  await observerJacdac(page, { ...vraies.attente, messages: illisible });
+  await fond(page).click();
+  await expect(lignesDeFond(page)).toContainText(T.douteux);
+  await lignesDeFond(page).click();
+  await expect(phrase(page)).toHaveText(J.illisible);
+  await expect(vue(page).getByText(S.mesureSans, { exact: true })).toBeVisible();
+});
+
+test('in Jacdac, a capture that is not sure counts no frame', async ({ page }) => {
+  const messages = vraies.uneFois.messages.map((m) =>
+    m.type === 'capture' ? { ...m, defaut: 1 } : m,
+  );
+  await observerJacdac(page, { ...vraies.uneFois, messages });
+  await expect(vue(page).locator('.echanges-probleme')).toHaveText([T.problemes.dma()]);
+  await expect(fond(page)).toHaveCount(0);
+});
+
+test('in Jacdac: another view, another target, another line, another bus', async ({ page }) => {
+  await observerJacdac(page, vraies.boucle);
+  await expect(lignesJacdac(page)).toHaveCount(1);
+  await lignesJacdac(page).click();
+  for (const [nom, mots] of [
+    [T.vueEchanges, T],
+    [T.vueSerie, T.serie],
+  ]) {
+    await bouton(page, nom).click();
+    await sansObservation(page, mots.observerAide);
+    await expect(fond(page)).toHaveCount(0);
+  }
+  await bouton(page, T.vueJacdac).click();
+  await expect(lignesJacdac(page)).toHaveCount(1);
+
+  await bouton(page, TEXTES.cibles.simulateur.nom).click();
+  await expect(page.getByText(J.vide, { exact: true })).toBeVisible();
+  await expect(lignesJacdac(page)).toHaveCount(0);
+  await expect(valeurs(page)).toHaveCount(0);
+  await bouton(page, TEXTES.cibles.carte.nom).click();
+  await expect(page.getByText(J.mesure(5, 2, 1), { exact: true })).toBeVisible();
+
+  // Another line, whose capture does not come: nothing stays of the one before.
+  await page.evaluate(() => window.__carte.changer({ observation: [] }));
+  await curseur(page, 6);
+  await observer(page, 6).click();
+  await expect(vue(page).locator('.echanges-probleme')).toHaveCount(1);
+  await expect(lignesJacdac(page)).toHaveCount(0);
+  await expect(fond(page)).toHaveCount(0);
+
+  const serie = [...captureSerie(6), fin(1)];
+  await page.evaluate((observation) => window.__carte.changer({ observation }), serie);
+  await bouton(page, T.vueSerie).click();
+  await observer(page, 6).click();
+  await expect(messages(page)).toHaveCount(1);
+  await bouton(page, T.vueJacdac).click();
+  await sansObservation(page, J.observerAide);
+  await expect(fond(page)).toHaveCount(0);
+});
+
+test('in Jacdac, the board lost after a capture', async ({ page }) => {
+  await observerJacdac(page, vraies.boucle);
+  await expect(lignesJacdac(page)).toHaveCount(1);
+  await page.evaluate(() => window.__carte.debrancher());
+  await onglet(page, TEXTES.ongletAnalyseur).click();
+  await expect(lignesJacdac(page)).toHaveCount(1);
 });

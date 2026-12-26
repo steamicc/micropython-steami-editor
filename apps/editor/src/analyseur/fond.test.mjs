@@ -22,3 +22,9 @@ test('already apart, as the simulator gives: the same, with what is forgotten of
   assert.equal(fond, venu.fond);
   assert.equal(oublies, 3);
 });
+
+test('a wrong or cut frame of a capture is with the background', () => {
+  const douteuse = { genre: 'fond', douteux: true };
+  const { liste, fond } = separerFond({ liste: [douteuse, a], oublies: 0 });
+  assert.deepEqual([liste, fond.liste], [[a], [douteuse]]);
+});
