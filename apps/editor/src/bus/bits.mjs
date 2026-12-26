@@ -258,9 +258,9 @@ function schemaJacdac(liste) {
   return { suites, reperes };
 }
 
-// The selection falls (but in a continuation), then rises unless the exchange is cut; without it, it stays high. A bit is
-// 4 points wide, the data still and the clock away from its idle level in the middle: every mode
-// reads it. Mode 0 without settings.
+// The selection falls (but in a continuation), then rises unless the exchange is cut; without it,
+// it stays high. A bit is 4 points wide, the data still and the clock away from its idle level in
+// the middle: every mode reads it. Mode 0 without settings.
 function schemaSpi(liste, { selection, coupe, reglage, reprise }) {
   const repos = reglage?.polarite ? SCK : 0;
   const choisi = selection === false ? CS : 0;
