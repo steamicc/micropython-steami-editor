@@ -7,6 +7,15 @@ import { EMPLACEMENTS, GENRES } from './puces/jacdac.mjs';
 
 const PRODUITS = TEXTES.simulateurJacdac.produits;
 
+// How many modules the objects that a program makes of a class need, once it names it. appels: those
+// of its files (lireProjet() of lecture.mjs).
+export function nombreDObjets(appels, classe) {
+  const objets = appels.filter(
+    ({ nom, sur }) => nom === classe || (nom === 'choose' && sur === classe),
+  );
+  return Math.min(2, Math.max(1, objets.length));
+}
+
 // lus: the files of the program (lireProjet() of lecture.mjs). autres: the classes of the modules
 // that extensions of the site bring: a program that names one does not only list them. Gives keys
 // of EMPLACEMENTS, in their order.
@@ -16,10 +25,7 @@ export function modulesDuProgramme(lus, { autres = [] } = {}) {
   const nombres = {};
   for (const genre of Object.keys(GENRES)) {
     if (!lus.some(({ noms }) => noms.has(genre))) continue;
-    const objets = appels.filter(
-      ({ nom, sur }) => nom === genre || (nom === 'choose' && sur === genre),
-    );
-    nombres[genre] = Math.min(2, Math.max(1, objets.length));
+    nombres[genre] = nombreDObjets(appels, genre);
   }
   const nomme =
     Object.keys(nombres).length > 0 ||

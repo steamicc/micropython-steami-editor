@@ -6,6 +6,8 @@
 // names of the connections that it asks for (branchements/). utile: the program needs it when
 // it names one of these classes of steami, or of jacdac for an entry with that connection, calls
 // one of these functions or methods, whatever the object, or imports one of these modules.
+// utile.parObjet: true for a module that serves one object, a program that makes two of them needs
+// two (duSite.mjs); else it is not there.
 /* global __EXTENSIONS__ */
 export const CATALOGUE = Object.freeze(
   typeof __EXTENSIONS__ === 'undefined' ? [] : __EXTENSIONS__.catalogue,

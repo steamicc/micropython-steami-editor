@@ -43,13 +43,16 @@ const ID = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const RESERVES = ['index', 'interface', 'marque'];
 const LISTE = new Intl.ListFormat('en-GB'); // 1, 2 and 3
 
-function lireUtile({ classes = [], fonctions = [], modules = [] } = {}) {
+function lireUtile(id, { classes = [], fonctions = [], modules = [], parObjet } = {}) {
   for (const noms of [classes, fonctions, modules]) {
     if (!Array.isArray(noms) || noms.some((nom) => !/^\w+$/.test(nom))) {
       throw new Error('catalogue.json: "utile" holds lists of names');
     }
   }
-  return { classes, fonctions, modules };
+  if (parObjet !== undefined && parObjet !== true) {
+    throw new Error(`catalogue.json: ${id}: "utile.parObjet" is true, or is not there`);
+  }
+  return { classes, fonctions, modules, ...(parObjet && { parObjet }) };
 }
 
 // An extension of the interface 1 does not say its connections.
@@ -89,7 +92,7 @@ export async function construire({ lire, version, versions }) {
     const code = await texte(`extensions/${id}/extension.mjs`);
     if (Buffer.byteLength(code) > CODE_MAX) throw new Error(`${id}: ${CODE_MAX} bytes at most`);
     catalogue.push({
-      ...{ id, nom, utile: lireUtile(utile), branchements: lireBranchements(id, branchements) },
+      ...{ id, nom, utile: lireUtile(id, utile), branchements: lireBranchements(id, branchements) },
     });
     fichiers[`${id}.mjs`] = code;
   }

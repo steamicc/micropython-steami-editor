@@ -99,6 +99,9 @@ function lire(contenu) {
   const tous = (nom) => noeuds(arbre.topNode, (n) => n.name === nom);
   const importes = tous('ImportStatement').flatMap((n) => imports(n, texte));
   const locaux = new Map(importes.map(({ local, chemin }) => [local, chemin]));
+  // A name taken from jacdac: that of the library, whatever its name here.
+  const nomDe = (n) =>
+    (n.name === 'VariableName' && /^jacdac\w*\.(\w+)$/.exec(locaux.get(texte(n)))?.[1]) || texte(n);
   const membres = tous('MemberExpression');
   const constantes = new Map();
   for (const n of tous('AssignStatement').filter((a) => a.firstChild.name === 'VariableName')) {
@@ -126,8 +129,8 @@ function lire(contenu) {
       const appelee = n.firstChild;
       const objet = appelee.name === 'MemberExpression' ? dernier(appelee.firstChild) : null;
       return {
-        nom: texte(dernier(appelee)),
-        sur: ['VariableName', 'PropertyName'].includes(objet?.name) ? texte(objet) : null,
+        nom: nomDe(dernier(appelee)),
+        sur: ['VariableName', 'PropertyName'].includes(objet?.name) ? nomDe(objet) : null,
         argument: argumentDe(n, texte),
       };
     }),
@@ -147,7 +150,8 @@ let lus = new Map();
 //   attributs   the last name of each attribute, of any object: connect for device.connect()
 //   noms        Set of all the names written in the code
 //   appels      [{ nom, sur, argument }], in order: choose, 'KeycapButton', and the first
-//               argument for KeycapButton.choose(4): { nombre }, { nom } or null
+//               argument for KeycapButton.choose(4): { nombre }, { nom } or null; a name taken
+//               from jacdac is that of the library
 //   constantes  Map name -> what it is given, [integer, or null for anything else]
 export function lireProjet(fichiers) {
   const avant = lus;

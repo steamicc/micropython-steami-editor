@@ -84,7 +84,7 @@ function traceFinale(sortie) {
 
 // creerWorker(): a new worker of moteur.worker.mjs; chargerLecture(): { lireProgramme(fichiers) },
 // or its promise: what the program needs, { modulesJacdac } as in capteursUtilises.mjs, asked for
-// before it runs; base: the absolute URL of the folder simulateur/ of the site. journal, courbes:
+// before it runs, and compterObjets(fichiers) of the same module, if it has it; base: the absolute URL of the folder simulateur/ of the site. journal, courbes:
 // those of the simulator (creerJournal, creerCourbes). isolation: 'ok', 'cadre' (the page is in a
 // frame) or 'refusee'; without 'ok', nothing is ever loaded. planifier(fn): calls fn at the next
 // frame. delaiChargement: how long a loading may take, delaiArret: a stop, in ms. horloge,
@@ -363,6 +363,7 @@ export function creerSimulateur({
     const { pret, attendre, renoncer } = suivreProgramme({
       projet: lancement.projet,
       noms: lire(projet).noms,
+      nombres: lecture.compterObjets?.(projet),
     });
     Object.assign(mienne, { pret, renoncer });
     if (!pret) attendre.then(() => cesserAttente(mienne));

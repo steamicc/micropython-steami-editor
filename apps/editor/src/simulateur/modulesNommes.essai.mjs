@@ -2,6 +2,7 @@
 // but the browser (page.banc.mjs): « Essayer » at once, on a page that has loaded nothing yet.
 import assert from 'node:assert/strict';
 import test, { afterEach } from 'node:test';
+import { setEnvironmentData } from 'node:worker_threads';
 import { nouvelAir } from './banc.mjs';
 import { trouver } from './extensions/panneau.mjs';
 import { ouvrirPage, quitterTout } from './page.banc.mjs';
@@ -129,4 +130,57 @@ test('an extension that cannot be loaded: the program starts, and the library sa
   await page.attendreSortie(J01);
   assert.deepEqual(page.simulateur.extensions.absents, ['Servo']);
   assert.deepEqual(ids(page), []);
+});
+
+test('the number of the panel is that of the program', async () => {
+  // Each one has the angle of its cursor, once feux lets it plug its module.
+  const code = `export default {
+  interface: 2, nom: 'Servo', branchements: ['jacdac'],
+  utile: { classes: ['Servo'], parObjet: true },
+  async demarrer({ jacdac, panneau }) {
+    const feux = process.getBuiltinModule('node:worker_threads').getEnvironmentData('feux');
+    const n = Atomics.add(feux, 0, 1);
+    while (Atomics.load(feux, 1 + n) === 0) await new Promise((r) => setTimeout(r, 5));
+    const module = jacdac.brancher({ services: ['servo'] });
+    const dire = () => module.services[0].changer('angle', panneau.lire('bras'));
+    panneau.decrire([{ type: 'curseur', id: 'bras', nom: 'Bras', min: 0, max: 180, action: dire }]);
+    module.surBranchement((oui) => oui && dire());
+  },
+};`;
+  const programme = `${CLASSE}servos = [jacdac.Servo(0), jacdac.Servo(1)]
+for servo in servos:
+    servo._bind()
+    print('lu', int.from_bytes(servo._services[0].get(0x02), 'little') >> 16)
+`;
+  const catalogue = [{ ...CATALOGUE[0], utile: { classes: ['Servo'], parObjet: true } }];
+  for (const ordre of [
+    [0, 1],
+    [1, 0],
+  ]) {
+    const feux = new Int32Array(new SharedArrayBuffer(12));
+    setEnvironmentData('feux', feux);
+    const page = ouvrirPage({ air: nouvelAir(), site: { catalogue, lireSite: async () => code } });
+    const { simulateur } = page;
+    page.lancer(programme);
+    await page.attendre(() => simulateur.appareils.length === 2, 'the two devices');
+    await page.attendre(() => feux[0] === 2, 'their rooms');
+    for (const n of ordre) {
+      const avant = page.externes.liste.length;
+      feux[1 + n] = 1;
+      await page.attendre(() => page.externes.liste.length === avant + 1, 'its module');
+    }
+    await page.attendreFin('normale');
+    await page.attendreSortie('lu 0\nlu 0\n');
+    const angles = new Map([
+      [1, 60],
+      [2, 120],
+    ]);
+    for (const { numero, appareil } of simulateur.appareils) {
+      appareil.agir('bras', angles.get(numero));
+    }
+    page.lancer(programme);
+    await page.attendreSortie('lu 60\nlu 120\n');
+    await page.attendreFin('normale');
+    await page.quitter();
+  }
 });

@@ -1325,6 +1325,23 @@ test('a program that names a module of an extension waits for it', async () => {
   assert.deepEqual(b.worker.programmes, [SERVO]);
 });
 
+test('the objects that a program makes of each class go with its names', () => {
+  const demandes = [];
+  const air = () => ({
+    extensions: { classesJacdac: ['Servo'] },
+    suivreProgramme(demande) {
+      demandes.push(demande.nombres);
+      return { pret: true, attendre: Promise.resolve() };
+    },
+  });
+  const deux = `${SERVO}Servo(output=2)\n`;
+  banc({ air }).simulateur.executer(projet(deux));
+  // That of the demo does not count them.
+  const chargerLecture = () => ({ lireProgramme: LECTURE.lireProgramme });
+  banc({ air, chargerLecture }).simulateur.executer(projet(deux));
+  assert.deepEqual(demandes, [{ Servo: 2 }, undefined]);
+});
+
 test('after 3 s without its module, counted from the engine, the program starts', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const b = bancNommes();

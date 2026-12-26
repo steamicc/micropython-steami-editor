@@ -106,11 +106,13 @@ const DEMANDES = {
 
 // externes: creerModulesExternes(). chargerTable(): the services of servicesJacdac.json, loaded
 // with the first extension that asks for this connection; another one under Node, which does not
-// import a JSON file as Vite does. maintenant(): ms.
+// import a JSON file as Vite does. maintenant(): ms. rang: the place reserved for the first module of
+// the device (reserver() of modulesExternes.mjs), null without one.
 export function creerBranchementJacdac({
   externes,
   chargerTable = chargerServices,
   maintenant = () => performance.now(),
+  rang = null,
 }) {
   let table = null;
   function lireTable() {
@@ -194,10 +196,10 @@ export function creerBranchementJacdac({
       },
     });
 
-    function poser(description) {
+    function poser(description, place) {
       const m = { ...description, cle: null, numero: null, rang: 0 };
       try {
-        m.cle = externes.poser(description, suivre(m));
+        m.cle = externes.poser({ ...description, rang: place }, suivre(m));
       } catch (e) {
         if (e.message === 'plein') throw new Refus(T.jacdacPlein(LIMITES.appareils));
         throw e;
@@ -234,7 +236,7 @@ export function creerBranchementJacdac({
         } else {
           // Its code has changed: those that follow are not the same ones either.
           oublierAnciens();
-          m = poser({ nom, produit, appareils, services });
+          m = poser({ nom, produit, appareils, services }, numero === 1 ? rang : null);
         }
         m.numero = numero;
         modules.push(m);

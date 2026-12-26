@@ -3,7 +3,7 @@
 // apart from the page.
 import { CAPTEURS, CLASSES_DU_PILOTE } from './capteurs.mjs';
 import { lireProjet } from './lecture.mjs';
-import { modulesDuProgramme } from './modulesJacdac.mjs';
+import { modulesDuProgramme, nombreDObjets } from './modulesJacdac.mjs';
 
 const MODULES_RADIO = ['aioble', 'bluetooth', 'ubluetooth'];
 
@@ -32,4 +32,13 @@ export function lireProgramme(fichiers, { autres } = {}) {
       modules.includes('daplink_flash'),
     noms: { classes, fonctions, modules, jacdac: tous((lu) => lu.jacdac) },
   };
+}
+
+// fichiers: as lireProgramme(). Gives, for each name that it takes from jacdac, how many modules its
+// objects need when each one has its own: { Haptic: 2 }, 2 at most (extensions/duSite.mjs).
+export function compterObjets(fichiers) {
+  const lus = lireProjet(fichiers);
+  const appels = lus.flatMap((lu) => lu.appels);
+  const noms = new Set(lus.flatMap((lu) => lu.jacdac));
+  return Object.fromEntries([...noms].map((nom) => [nom, nombreDObjets(appels, nom)]));
 }
