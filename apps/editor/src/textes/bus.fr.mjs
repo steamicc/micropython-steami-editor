@@ -8,10 +8,46 @@ const enumerer = (mots) =>
 // What the register holds, after the sentence that names it.
 const sujet = (texte) => (texte ? ` : ${texte}` : '');
 
+// Which run of which line a capture of the board is of.
+const mesuree = (ligne, passage, sansFin) =>
+  `Mesuré sur la carte · ${sansFin ? 'à partir de' : 'pendant'} la ligne ${ligne}, ${rang(passage)} passage`;
+
 // What the board does not see.
 const QWIIC = 'Le connecteur Qwiic n’est pas observé.';
 
+// What to say of each probleme of observation.mjs.
+const PROBLEMES = {
+  vide: (ligne) => `Aucun échange sur le bus I²C interne pendant la ligne ${ligne}. ${QWIIC}`,
+  'vide-debut': (ligne, ms) =>
+    `Aucun échange sur le bus I²C interne au début de la ligne ${ligne} : la capture s’arrête après ${ms} ms. ${QWIIC}`,
+  jamais: (ligne) => `Le programme n’est pas passé par la ligne ${ligne}.`,
+  refus: (ligne) => `La ligne ${ligne} n’a pas été observée.`,
+  SCL: () => 'SCL reste à 0 : aucun échange possible. Redémarrer la carte.',
+  SDA: () => 'SDA reste à 0 : aucun échange possible. Redémarrer la carte.',
+  points: () => TEXTES_BUS.illisible,
+  dma: () => TEXTES_BUS.illisible,
+  reglage: () => TEXTES_BUS.illisible,
+  memoire: () => 'Pas assez de mémoire libre pour observer ce programme.',
+  redemarree: () => 'La carte a redémarré : la capture est perdue.',
+  nom: () => 'Le nom _steami_pt est utilisé dans le projet : observation impossible.',
+  arretee: () => 'Le programme a été arrêté avant la fin de la capture.',
+  'sans-capture': (ligne) =>
+    `Arrêt avant toute capture : le programme n’est peut-être pas allé au bout de la ligne ${ligne}.`,
+  perdue: () => 'La capture n’a pas été reçue.',
+  preparation: () => 'L’observation n’a pas pu être préparée.',
+};
+
+// What is said of an observation on either bus.
+const OBSERVATION = {
+  // True before the line as during it: the board says nothing until its end.
+  attente: (ligne) => `En attente de la fin de la ligne ${ligne}.`,
+  incomplete: 'La liste peut être incomplète : la mémoire de capture était pleine.',
+  memoireApres:
+    'Le programme a manqué de mémoire. L’observation en utilise une partie : le relancer avec «\u00a0Essayer\u00a0».',
+};
+
 export const TEXTES_BUS = {
+  ...OBSERVATION,
   // Of the dictionary (src/bus/composants.mjs).
   registres: {
     identite: 'son numéro d’identité',
@@ -116,10 +152,9 @@ export const TEXTES_BUS = {
   aucuneInstruction: 'Aucune instruction à observer à partir de cette ligne.',
   observerAide:
     'Placer le curseur sur une ligne de main.py, puis observer : ses échanges s’affichent ici.',
-  attente: (ligne) => `En attente de la ligne ${ligne}.`,
   // sansFin: the end of the line was not seen.
   mesure: (ligne, passage, n, sansFin) =>
-    `Mesuré sur la carte · ${sansFin ? 'à partir de' : 'pendant'} la ligne ${ligne}, ${rang(passage)} passage · ${n} échange${n > 1 ? 's' : ''}`,
+    `${mesuree(ligne, passage, sansFin)} · ${n} échange${n > 1 ? 's' : ''}`,
   // The step by step in the simulator (analyseur/PasAPas.jsx).
   pasAPas: 'Pas à pas',
   etapeSuivante: 'Étape suivante',
@@ -163,33 +198,10 @@ export const TEXTES_BUS = {
   valeurs: 'Valeurs de la ligne observée',
   finNonVue:
     'La fin de la ligne n’a pas été vue : des échanges des lignes suivantes peuvent s’y trouver.',
-  memoireApres:
-    'Le programme a manqué de mémoire. L’observation en utilise une partie : le relancer avec «\u00a0Essayer\u00a0».',
   finDeLecture: 'Fin normale de la lecture',
   illisible: 'Signal trop rapide ou incomplet : octets non affichés.',
   coupee: 'La capture s’arrête au milieu d’un échange.',
-  incomplete: 'La liste peut être incomplète : la mémoire de capture était pleine.',
-  // What to say of each probleme of observation.mjs.
-  problemes: {
-    vide: (ligne) => `Aucun échange sur le bus I²C interne pendant la ligne ${ligne}. ${QWIIC}`,
-    'vide-debut': (ligne, ms) =>
-      `Aucun échange sur le bus I²C interne au début de la ligne ${ligne} : la capture s’arrête après ${ms} ms. ${QWIIC}`,
-    jamais: (ligne) => `Le programme n’est pas passé par la ligne ${ligne}.`,
-    refus: (ligne) => `La ligne ${ligne} n’a pas été observée.`,
-    SCL: () => 'SCL reste à 0 : aucun échange possible. Redémarrer la carte.',
-    SDA: () => 'SDA reste à 0 : aucun échange possible. Redémarrer la carte.',
-    points: () => TEXTES_BUS.illisible,
-    dma: () => TEXTES_BUS.illisible,
-    reglage: () => TEXTES_BUS.illisible,
-    memoire: () => 'Pas assez de mémoire libre pour observer ce programme.',
-    redemarree: () => 'La carte a redémarré : la capture est perdue.',
-    nom: () => 'Le nom _steami_pt est utilisé dans le projet : observation impossible.',
-    arretee: () => 'Le programme a été arrêté avant la fin de la capture.',
-    'sans-capture': (ligne) =>
-      `Arrêt avant toute capture : le programme n’est peut-être pas passé par la ligne ${ligne}.`,
-    perdue: () => 'La capture n’a pas été reçue.',
-    preparation: () => 'L’observation n’a pas pu être préparée.',
-  },
+  problemes: PROBLEMES,
 
   // Who sends to whom, and what, in a few words.
   carte: 'carte',
@@ -266,8 +278,25 @@ export const TEXTES_BUS = {
 
   // A serial message. contenu: texte(), pasUnTexte() or nothing.
   serie: {
+    ...OBSERVATION,
+    // The observation of a line on the board (analyseur/Observation.jsx).
+    observerAide:
+      'Placer le curseur sur une ligne de main.py, puis observer : les caractères que la carte envoie à l’ordinateur pendant cette ligne s’affichent ici.',
+    mesure: (ligne, passage, n, sansFin) =>
+      `${mesuree(ligne, passage, sansFin)} · ${n} message${n > 1 ? 's' : ''}`,
+    coupee: 'La capture s’arrête au milieu d’un message.',
+    // Nothing tells where the next byte starts.
+    apresDouteux:
+      'La liste s’arrête à un décodage douteux : la suite de la voie série n’a pas été lue.',
+    problemes: {
+      ...PROBLEMES,
+      // Another UART of the board is not observed.
+      vide: (ligne) => `Aucun message de la carte vers l’ordinateur pendant la ligne ${ligne}.`,
+      'vide-debut': (ligne, ms) =>
+        `Aucun message de la carte vers l’ordinateur au début de la ligne ${ligne} : la capture s’arrête après ${ms} ms.`,
+    },
     // The view of the messages (analyseur/VueSerie.jsx), as the strings of the exchanges.
-    liste: 'Messages de la ligne série',
+    liste: 'Messages de la voie série',
     simule:
       'Messages du programme simulé. Schéma dessiné à partir des octets, ce n’est pas une mesure.',
     vide: 'Lancer le programme avec Essayer : ses messages s’affichent ici.',

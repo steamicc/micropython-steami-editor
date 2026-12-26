@@ -187,8 +187,8 @@ export function useCarte() {
   }, [aFinir]);
 
   const essayer = useCallback(
-    (projet, ligne = null, surDepart) =>
-      essayerProjet(projet, dependances, { observation, ligne, surDepart }),
+    (projet, ligne = null, surDepart, bus) =>
+      essayerProjet(projet, dependances, { observation, ligne, bus, surDepart }),
     [],
   );
   const envoyer = useCallback((projet) => envoyerSurCarte(projet, dependances), []);

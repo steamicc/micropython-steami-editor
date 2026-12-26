@@ -5,7 +5,8 @@
 //
 // The state, null without an observation:
 //   { essai (its number), projet, ligne, phase: 'attente' | 'recue' | 'finie', passage, passages,
-//     echanges, rang (of the capture shown), sansFin (the end of its line was not seen),
+//     bus ('i2c' or 'serie', that of echanges and of probleme), echanges, rang (of the capture
+//     shown), sansFin (the end of its line was not seen),
 //     memoireApres (the program lacked memory after a capture), noms (the variables read at the
 //     end of the line, null when it cannot be marked), affecte (whether it sets any, read or
 //     not), valeur ({ passage, textes } of the passage of the capture shown, or null), derniere
@@ -16,6 +17,7 @@
 //     or the capture was lost on the way) | 'sans-capture' (stopped before any capture began),
 //     incomplete (the memory was full, and the end of the line may be missing) }
 import { controler, decoderI2c, ligneBloquee } from '../bus/i2c.mjs';
+import { decoderSerie, finDuProgrammeVue } from '../bus/serie.mjs';
 import { FICHIER_PRINCIPAL } from '../projet/principal.mjs';
 import { SCRIPT_FIN, scriptInstallation } from './carte.mjs';
 import { marquage, marquer, nomPris } from './marques.mjs';
@@ -63,13 +65,53 @@ function finAuRepos({ frequence, suites }) {
   return niveau === 3 && duree >= frequence * 0.005;
 }
 
+// What differs from one bus to the other. finVue: nothing is missing from a full capture that the
+// command of the end brought back. A quiet serial line does not tell it, the program may only be
+// waiting. An idle serial line is high, no line of it can be stuck; a doubt ends its decoding, so
+// what follows is lost.
+const BUS = {
+  i2c: {
+    decoder: decoderI2c,
+    bloquee: ligneBloquee,
+    finVue: finAuRepos,
+    partiel: (e) => e.coupe,
+    // The exchange that failed, of a sensor that no longer answers, is what is looked for.
+    finExigee: false,
+  },
+  serie: {
+    decoder: decoderSerie,
+    bloquee: () => null,
+    finVue: finDuProgrammeVue,
+    partiel: (e) => e.coupe || e.douteux,
+    // Left by an error, a line has in its capture what other lines sent.
+    finExigee: true,
+  },
+};
+
 // How much a capture tells: nothing (a defect or no exchange), a part of the line, or all of it.
 const RIEN = 0;
 const PARTIE = 1;
 const TOUT = 2;
-function rangDe(defaut, echanges, manque) {
-  if (defaut || !echanges.length) return RIEN;
-  return manque || echanges.some((e) => e.coupe) ? PARTIE : TOUT;
+// { rang, detail }, detail: what tells apart two captures of the same rank, the greatest first.
+// Without anything: a defect, then no exchange at the start of the line, then none in it. A part:
+// the whole messages, then the bytes.
+function noter(defaut, echanges, manque, partiel) {
+  if (defaut) return { rang: RIEN, detail: [0] };
+  if (!echanges.length) return { rang: RIEN, detail: [manque ? 1 : 2] };
+  if (!manque && !echanges.some(partiel)) return { rang: TOUT, detail: [] };
+  const octets = echanges.flatMap((e) => e.parties).reduce((n, p) => n + p.octets.length, 0);
+  return { rang: PARTIE, detail: [echanges.filter((e) => !partiel(e)).length, octets] };
+}
+
+// Whether the second capture leaves the first one shown. The first one holds the preparation of
+// the sensor, and its I2C window is wider: the second one takes its place only if it tells more,
+// or as much when that is all or nothing; finExigee: and not if it alone did not see its line end.
+function garderPremiere(premiere, seconde, finExigee) {
+  if (premiere.rang !== seconde.rang) return seconde.rang < premiere.rang;
+  const i = premiere.detail.findIndex((n, k) => n !== seconde.detail[k]);
+  if (premiere.rang === RIEN && i >= 0) return seconde.detail[i] < premiere.detail[i];
+  if (finExigee && !premiere.sansFin && seconde.sansFin) return true;
+  return premiere.rang === PARTIE && !(i >= 0 && seconde.detail[i] > premiere.detail[i]);
 }
 
 const sansTraces = (texte) => {
@@ -117,8 +159,9 @@ export function creerObservation({ surChangement = () => {} } = {}) {
     });
   }
 
-  // projet: { id, fichiers }. false: the project uses the name of the mark, nothing may leave.
-  function commencer({ ligne, projet }) {
+  // projet: { id, fichiers }. bus: the one observed, until the next observation.
+  // false: the project uses the name of the mark, nothing may leave.
+  function commencer({ ligne, projet, bus = 'i2c' }) {
     jeton++;
     const source = projet.fichiers.find((f) => f.nom === FICHIER_PRINCIPAL)?.contenu ?? '';
     const pris = nomPris(projet.fichiers);
@@ -126,6 +169,7 @@ export function creerObservation({ surChangement = () => {} } = {}) {
     const marque = pris ? null : marquage(source, ligne, projet.fichiers);
     courante = {
       ligne: marque?.ligne ?? null,
+      bus,
       steami: importeSteami(projet.fichiers),
       suite: marque?.suite,
       noms: marque?.noms.length ?? 0,
@@ -137,6 +181,7 @@ export function creerObservation({ surChangement = () => {} } = {}) {
     poser({
       essai: jeton,
       projet: projet.id,
+      bus,
       ligne: marque?.ligne ?? ligne,
       noms: marque?.noms ?? null,
       affecte: marque?.affecte ?? false,
@@ -160,20 +205,19 @@ export function creerObservation({ surChangement = () => {} } = {}) {
   // end: the capture then goes on over the idle bus until the memory is full.
   function surCapture({ ligne, passage, capture }, aLaFin) {
     if (ligne !== etat.ligne) return;
-    const defaut = controler(capture) ?? ligneBloquee(capture);
+    const { decoder, bloquee, finVue, partiel, finExigee } = BUS[courante.bus];
+    const defaut = controler(capture) ?? bloquee(capture);
     const pendant = { ligne, passage };
-    const echanges = defaut ? [] : decoderI2c(capture).map((e) => ({ ...e, pendant }));
-    const manque = capture.pleine && !(aLaFin && finAuRepos(capture));
+    const echanges = defaut ? [] : decoder(capture).map((e) => ({ ...e, pendant }));
+    const manque = capture.pleine && !(aLaFin && finVue(capture));
     // Without any exchange, a capture that stops too early says nothing of the rest of the line.
     const vide = !defaut && !echanges.length;
-    const rang = rangDe(defaut, echanges, manque);
-    // The first passage holds the preparation of the sensor, and its window is wider: the second
-    // one takes its place only if it tells more, or as much when that is all or nothing.
-    const moins = rang < etat.rang || (rang === etat.rang && rang === PARTIE);
-    if (passage === 2 && etat.capture && moins) return;
+    const note = { ...noter(defaut, echanges, manque, partiel), sansFin: Boolean(capture.sansFin) };
+    if (passage === 2 && etat.capture && garderPremiere(courante.note, note, finExigee)) return;
+    courante.note = note;
     changer({
-      rang,
-      sansFin: Boolean(capture.sansFin),
+      rang: note.rang,
+      sansFin: note.sansFin,
       phase: etat.phase === 'finie' ? 'finie' : 'recue',
       passage,
       capture,
@@ -254,7 +298,8 @@ export function creerObservation({ surChangement = () => {} } = {}) {
       }
 
       try {
-        const script = scriptInstallation({ steami: mienne.steami, noms: mienne.noms });
+        const { steami, noms, bus } = mienne;
+        const script = scriptInstallation({ steami, noms, bus });
         const fin = await commande(script, { interne: true, retrouverFin: true }, true);
         // Arrêter: the program must not leave.
         if (fin.arrete) {
