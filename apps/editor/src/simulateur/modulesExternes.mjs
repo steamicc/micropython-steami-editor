@@ -347,16 +347,16 @@ export function creerModulesExternes({ memoire, surChangement = () => {} }) {
     // A power cut, for a new program: plugged, with its first values, even when its extension had
     // unplugged it. surBranchement() says false then true, or true only when it was unplugged. The
     // events that wait are lost. One that the pupil has unplugged stays so until they plug it again,
-    // but for kit A.
-    repartir(cle) {
+    // unless revient: the program before did not name it.
+    repartir(cle, { revient = false } = {}) {
       const m = modules.get(cle);
-      if (!m || (!m.branche && !m.parExtension && !m.duKit)) return;
-      const revient = !m.branche;
+      if (!m || (!m.branche && !m.parExtension && !revient)) return;
+      const debranche = !m.branche;
       const eteint = m.identifie;
       clearTimeout(m.minuterie);
       Object.assign(m, { branche: true, parExtension: false, rebranche: true, identifie: false });
       poser(m);
-      if (revient || eteint) publier();
+      if (debranche || eteint) publier();
     },
     // Of a module taken away meanwhile, changer(), evenement() and brancher() do nothing.
     changer(cle, service, code, octets) {

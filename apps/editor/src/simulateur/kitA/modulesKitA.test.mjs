@@ -71,22 +71,42 @@ test('the slider: its bytes at each position', () => {
   );
 });
 
-test('a new program: plugged, its cursor and its register at 60', () => {
+test('a new program: started afresh, its cursor and its register at 60', () => {
   const b = banc();
   b.lancer(['Slider1']);
   b.regler('Slider1', 60);
   const [{ version }] = b.externes.etat();
-  let { reste, etat } = b.lancer(['Slider1']);
+  const { reste, etat } = b.lancer(['Slider1']);
   assert.deepEqual(reste, []);
   assert.deepEqual(octetsDans(etat, 'Slider1'), [true, '0099']);
   assert.ok(etat[0].version > version, 'powered again');
-  // Left unplugged by the pupil, who moved it meanwhile.
+});
+
+test('unplugged by the pupil: so at each program that names it, until they plug it', () => {
+  const b = banc();
+  b.lancer(['Slider1', 'Slider2']);
   b.kit.brancher('Slider1', false);
-  b.regler('Slider1', 40);
-  assert.equal(b.kit.liste[0].branche, false);
-  ({ etat } = b.lancer(['Slider1']));
+  b.regler('Slider1', 40); // moved meanwhile
+  const branches = () => b.kit.liste.map(({ branche }) => branche);
+  for (let i = 0; i < 2; i++) {
+    const { etat } = b.lancer(['Slider1', 'Slider2']);
+    assert.deepEqual(
+      [octetsDans(etat, 'Slider1')[0], octetsDans(etat, 'Slider2')[0]],
+      [false, true],
+    );
+    assert.deepEqual(branches(), [false, true]);
+  }
+  b.externes.enMarche(false);
+  b.kit.brancher('Slider1', true);
+  assert.equal(b.octets('Slider1'), '0066', 'where its cursor is');
+  b.lancer(['Slider1', 'Slider2']);
+  assert.deepEqual(branches(), [true, true]);
+  // Unplugged, then a program that does not name it: it comes back plugged.
+  b.kit.brancher('Slider1', false);
+  b.lancer(['Slider2']);
+  const { etat } = b.lancer(['Slider1', 'Slider2']);
   assert.deepEqual(octetsDans(etat, 'Slider1'), [true, '0066']);
-  assert.deepEqual([b.curseur('Slider1'), b.kit.liste[0].branche], [40, true]);
+  assert.deepEqual(branches(), [true, true]);
 });
 
 test('a line of the console: nothing moves', () => {
