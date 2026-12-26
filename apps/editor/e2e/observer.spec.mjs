@@ -5,7 +5,9 @@ import { readFile } from 'node:fs/promises';
 import { formaterMesure } from '../src/analyseur/unites.mjs';
 import absente from '../src/bus/captures/absente-v1c.json' with { type: 'json' };
 import lecture from '../src/bus/captures/lecture-v1c.json' with { type: 'json' };
+import bonjour from '../src/bus/captures/serie-bonjour-v1c.json' with { type: 'json' };
 import { decoderI2c } from '../src/bus/i2c.mjs';
+import { decoderSerie } from '../src/bus/serie.mjs';
 import { TEXTES_BUS as T } from '../src/textes/bus.fr.mjs';
 import { TEXTES } from '../src/textes/fr.mjs';
 import { installerFausseCarte } from './fausseCarte.mjs';
@@ -94,7 +96,7 @@ async function ouvrir(page, { programme = MESURES, cible = 'carte', ...options }
 
 async function observerLigne(page, ligne = 6) {
   await curseur(page, ligne);
-  await observer(page).click();
+  await observer(page, ligne).click();
 }
 
 test('the button names the line that would be observed', async ({ page }) => {
@@ -733,4 +735,209 @@ test('on the board: an observed line that sets no variable says so', async ({ pa
   await curseur(page, 1);
   await observer(page, 1).click();
   await expect(valeurs(page)).toHaveText(T.sansVariable(1));
+});
+
+// The serial line of the board, in the Série view.
+const ligneSerie = T.serie.liste;
+const messages = (page) => page.getByRole('listbox', { name: ligneSerie }).getByRole('option');
+const signal = T.serie.signal;
+const caracteres = (page) => page.getByRole('listbox', { name: signal.octets }).getByRole('option');
+
+// The messages of the observer for one capture of the two serial lines, at 1 MHz.
+const captureSerie = (ligne, { suites = bonjour.suites, ...entete } = {}) => {
+  const points = suites.reduce((somme, [, n]) => somme + n, 0);
+  return capture(1, { ligne, suites, f: 1e6, us: points, ...entete });
+};
+const BONJOUR = [...captureSerie(1), fin(1)];
+const UN_MESSAGE = 'print("Bonjour")\n';
+
+// What a V1c printed for line 2 of `v = 21` then `print("Été", v)`.
+const ETE = [
+  { type: 'capture', ligne: 2, passage: 1, f: 1000000, n: 1191, us: 1177, pleine: 0, defaut: 0 },
+  {
+    type: 'suites',
+    d: 'W8AJQBHAI0AawAhACcARQAnAGkASwBpACMAJQBrACUAIwAlAEcAjQBrACUAJwBFACcAIQAnACUAawDRACcARQBjAEkAIwBJAEcARQAnACUAIwBpAEsARQBLACUAJwAhAEsAiQAnAEUAJwAlACcAiQM/A',
+  },
+  { type: 'capture_fin', k: 57 },
+  { type: 'fin', passages: 1 },
+];
+
+async function ouvrirSerie(page, options) {
+  await ouvrir(page, { programme: UN_MESSAGE, observation: BONJOUR, ...options });
+  await bouton(page, T.vueSerie).click();
+}
+
+const observateurs = (page) => page.evaluate(() => window.__carte.journal.observateurs);
+const DE_LA_SERIE = 'src[i] >> 2 & 3';
+
+test('in serial: the message measured, a character chosen and its bits', async ({ page }) => {
+  await ouvrirSerie(page);
+  await expect(page.getByText(T.serie.observerAide, { exact: true })).toBeVisible();
+  await observerLigne(page, 1);
+  await expect(page.getByText(T.serie.mesure(1, 1, 1), { exact: true })).toBeVisible();
+  await expect(messages(page)).toHaveCount(1);
+  await expect(messages(page)).toContainText('Bonjour');
+  await expect(page.locator('.cm-ligne-observee')).toHaveText('print("Bonjour")');
+  expect((await observateurs(page)).map((c) => c.includes(DE_LA_SERIE))).toEqual([true]);
+
+  await messages(page).click();
+  await expect(vue(page)).toContainText('La carte envoie 9 octets');
+  const [{ debut, fin: finDuMessage }] = decoderSerie(bonjour);
+  const duree = formaterMesure((finDuMessage - debut) / 1e6);
+  await expect(page.getByText(signal.mesure(duree), { exact: true })).toBeVisible();
+  await expect(page.getByRole('img', { name: signal.traceMesure })).toBeVisible();
+  await expect(vue(page)).toContainText(signal.tx);
+  await caracteres(page).first().click();
+  await expect(caracteres(page).first()).toContainText('B');
+  // 0x42 from its lightest bit, between its start and its stop.
+  await expect(bits(page)).toHaveText(['0', '0', '1', '0', '0', '0', '0', '1', '0', '1']);
+  await expect(marques(page)).toHaveCount(1);
+  await expect(vue(page)).toContainText(signal.accord);
+});
+
+test('in serial: what a board printed for a text with accents', async ({ page }) => {
+  await ouvrirSerie(page, { programme: 'v = 21\nprint("Été", v)\n', observation: ETE });
+  await observerLigne(page, 2);
+  await expect(page.getByText(T.serie.mesure(2, 1, 1), { exact: true })).toBeVisible();
+  await expect(messages(page)).toContainText('Été 21');
+});
+
+for (const [cas, observation, message] of [
+  [
+    'nothing sent',
+    [...captureSerie(1, { suites: [[3, 236]] }), fin(1)],
+    'Aucun message sur la voie série pendant la ligne 1.',
+  ],
+  [
+    'a line that raised before printing',
+    [...captureSerie(1, { suites: [[3, 28801]], s: 1 }), fin(1)],
+    T.serie.problemes.vide(1),
+  ],
+  [
+    'nothing sent when the memory is full',
+    [...captureSerie(1, { suites: [[3, 50000]], pleine: 1 }), fin(1)],
+    T.serie.problemes['vide-debut'](1, 50),
+  ],
+  [
+    'a message cut',
+    [...captureSerie(1, { suites: bonjour.suites.slice(0, 20), pleine: 1 }), fin(1)],
+    T.serie.coupee,
+  ],
+  [
+    'a doubtful message',
+    [
+      ...captureSerie(1, {
+        suites: [
+          [1, 100],
+          [3, 100],
+        ],
+      }),
+      fin(1),
+    ],
+    T.serie.apresDouteux,
+  ],
+  ['a line never reached', [fin(0)], T.problemes.jamais(1)],
+]) {
+  test(`in serial, the message of ${cas}`, async ({ page }) => {
+    await ouvrirSerie(page, { observation });
+    await observerLigne(page, 1);
+    await expect(vue(page).getByText(message, { exact: true })).toBeVisible();
+    await expect(vue(page)).not.toContainText('I²C');
+  });
+}
+
+// The view shows nothing of an observation: only its help.
+async function sansObservation(page, aide) {
+  await expect(vue(page).getByText(aide, { exact: true })).toBeVisible();
+  await expect(vue(page).getByRole('status')).toHaveText('');
+  await expect(vue(page).getByRole('listbox')).toHaveCount(0);
+  await expect(valeurs(page)).toHaveCount(0);
+}
+
+test('each view shows the observations of its own bus, I²C first', async ({ page }) => {
+  await ouvrir(page, { observation: MESURE });
+  await observerLigne(page);
+  await expect(lignes(page)).toHaveCount(7);
+  await bouton(page, T.vueSerie).click();
+  await sansObservation(page, T.serie.observerAide);
+  await bouton(page, T.vueEchanges).click();
+  await expect(lignes(page)).toHaveCount(7);
+
+  await bouton(page, TEXTES.arreter).click();
+  await bouton(page, T.vueSerie).click();
+  const serie = [...captureSerie(6), fin(1)];
+  await page.evaluate((observation) => window.__carte.changer({ observation }), serie);
+  await observerLigne(page);
+  await expect(messages(page)).toHaveCount(1);
+  await bouton(page, T.vueEchanges).click();
+  await sansObservation(page, T.observerAide);
+  await bouton(page, T.vueSerie).click();
+  await expect(messages(page)).toHaveCount(1);
+  expect((await observateurs(page)).map((c) => c.includes(DE_LA_SERIE))).toEqual([false, true]);
+});
+
+test('another view while the observation runs: nothing is lost', async ({ page }) => {
+  await ouvrir(page, { observation: [] });
+  await bouton(page, T.vueSerie).click();
+  await observerLigne(page);
+  await expect(page.getByText(T.serie.attente(6), { exact: true })).toBeVisible();
+  await bouton(page, T.vueEchanges).click();
+  await sansObservation(page, T.observerAide);
+  // The capture arrives while the other view shows.
+  await imprimer(page, imprimees(captureSerie(6)));
+  await bouton(page, T.vueLibre).click();
+  await bouton(page, T.vueSerie).click();
+  await expect(page.getByText(T.serie.mesure(6, 1, 1), { exact: true })).toBeVisible();
+  await expect(messages(page)).toHaveCount(1);
+});
+
+test('in serial, the board lost before and after a capture', async ({ page }) => {
+  await ouvrir(page, { observation: [] });
+  await bouton(page, T.vueSerie).click();
+  await observerLigne(page);
+  await expect(page.getByText(T.serie.attente(6))).toBeVisible();
+  await page.evaluate(() => window.__carte.debrancher());
+  await onglet(page, TEXTES.ongletAnalyseur).click();
+  await expect(vue(page).getByText(T.problemes.perdue(), { exact: true })).toBeVisible();
+  await bouton(page, T.vueEchanges).click();
+  await sansObservation(page, T.observerAide);
+
+  await page.evaluate(
+    (observation) => {
+      window.__carte.rebrancher();
+      window.__carte.changer({ observation });
+    },
+    [...captureSerie(6), fin(1)],
+  );
+  await bouton(page, T.vueSerie).click();
+  await observerLigne(page);
+  await expect(messages(page)).toHaveCount(1);
+  await page.evaluate(() => window.__carte.debrancher());
+  await onglet(page, TEXTES.ongletAnalyseur).click();
+  await expect(messages(page)).toHaveCount(1);
+});
+
+test('in serial, on a narrow screen with the keyboard only', async ({ page }) => {
+  await ouvrir(page, { programme: UN_MESSAGE, observation: BONJOUR });
+  await page.setViewportSize({ width: 390, height: 800 });
+  await bouton(page, T.vueSerie).focus();
+  await page.keyboard.press('Enter');
+  await page.locator('.cm-content').focus();
+  await page.keyboard.press('Control+Home');
+  await observer(page, 1).focus();
+  await page.keyboard.press('Enter');
+  await expect(messages(page)).toHaveCount(1);
+  await page.getByRole('listbox', { name: ligneSerie }).focus();
+  await page.keyboard.press('ArrowUp');
+  await page.getByRole('listbox', { name: signal.octets }).focus();
+  await page.keyboard.press('Home');
+  await expect(bits(page)).toHaveCount(10);
+  await bits(page).nth(2).focus();
+  await page.keyboard.press('Enter');
+  await expect(bits(page).nth(2)).toHaveAttribute('aria-pressed', 'true');
+  await expect(marques(page)).toHaveCount(1);
+  const deborde = await page.evaluate(
+    () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+  );
+  expect(deborde).toBe(false);
 });

@@ -177,13 +177,14 @@ const taille = (fichiers) =>
 // tells what its errors are about (erreurExpliquee), and on which board (its serial
 // number, see oublierAutreCarte in saisie.mjs). projet.confirmation: what an example
 // changes on the board for good, asked before anything is sent.
-// observation (observation.mjs), ligne: the line of main.py to observe; without a line, what
+// observation (observation.mjs), ligne: the line of main.py to observe, on bus ('i2c' by
+// default, or 'serie'); without a line, what
 // was observed before is forgotten and main.py leaves as it is.
 // surDepart() when the run is not refused: what was observed has just been replaced.
 export async function essayerProjet(
   projet,
   dependances,
-  { observation, ligne = null, surDepart } = {},
+  { observation, ligne = null, bus, surDepart } = {},
 ) {
   const { carte, session } = dependances;
   // Clicked while the board gives its prompt back after « Arrêter ».
@@ -208,7 +209,7 @@ export async function essayerProjet(
     return { fin: 'trop-gros' };
   }
   if (ligne === null) observation?.fermer();
-  const pris = ligne !== null && !observation.commencer({ ligne, projet });
+  const pris = ligne !== null && !observation.commencer({ ligne, projet, bus });
   surDepart?.();
   if (pris) return { fin: 'nom-pris' };
   const observe = ligne === null ? null : observation.jeton;

@@ -16,22 +16,30 @@ const VUES = [
   ['libre', T.vueLibre],
 ];
 
+// The observation of the board in each view: its bus, its words, and those of its list
+// (Echanges.jsx has those of the exchanges).
+const SUR_CARTE = {
+  echanges: { bus: 'i2c', textes: T },
+  serie: { bus: 'serie', textes: T.serie, mots: T.serie },
+};
+
 // The Analyseur logique tab, three views: the I2C exchanges of the program, its serial messages
-// (VueSerie.jsx; messages: those of the simulator) and the free settings (libre: the analyser of
+// (VueSerie.jsx shows those of the simulator, given in messages) and the free settings (libre: the analyser of
 // the pins). vue ('echanges', 'serie' or 'libre') is kept by the caller, which outlives the tab.
 // echanges: { liste, oublies, valeur, observe?, sansFin? } of the simulator;
 // marche: its program, 'avant', 'encours' or 'fini'; observation: that of the board
-// (observation.mjs), or null; barre: the properties of BarreObservation; pas: those of PasAPas,
+// (observation.mjs), or null, shown in the view of its bus only; barre: the properties of
+// BarreObservation, whose onObserver(ligne, bus) gets the bus of the view; pas: those of PasAPas,
 // for the simulator. A step by step, or its end, takes the place of all below the bar.
 export function OngletAnalyseur(proprietes) {
   const { cible, vue, onVue, echanges, marche, observation, barre, libre, pas } = proprietes;
   const { messages } = proprietes;
   const outils = useContext(OutilsOnglet);
   const simule = cible === 'simulateur';
-  const carte = !simule && direObservation(observation);
-  // The serial line of the board is not read yet: its view is for the simulator.
-  const vues = VUES.filter(([nom]) => simule || nom !== 'serie');
-  const montree = vues.some(([nom]) => nom === vue) ? vue : 'echanges';
+  const surCarte = !simule && SUR_CARTE[vue];
+  // An observation of the other bus shows nothing of itself here.
+  const vu = surCarte && observation?.bus === surCarte.bus ? observation : null;
+  const carte = surCarte && direObservation(vu, surCarte.textes);
   const enPas = simule && (pas.pas ? !pas.pas.refus : pas.bilan);
   // Where the focus goes when the orders of the step by step go away.
   const lancePas = useRef(null);
@@ -45,7 +53,7 @@ export function OngletAnalyseur(proprietes) {
   const boutons = { echanges: boutonEchanges, serie: boutonSerie };
   const auBoutonSerie = useCallback(() => boutonSerie.current?.focus(), []);
   useLayoutEffect(() => {
-    if (!versLePas.current || montree !== 'echanges') return;
+    if (!versLePas.current || vue !== 'echanges') return;
     versLePas.current = false;
     (premierOrdre.current ?? boutonEchanges.current)?.focus();
   });
@@ -54,12 +62,12 @@ export function OngletAnalyseur(proprietes) {
   const observee = simule && !echanges.observe?.refusee && echanges.observe;
   const choix = (
     <div className="choix-vue" role="group" aria-label={T.vues}>
-      {vues.map(([nom, texte]) => (
+      {VUES.map(([nom, texte]) => (
         <button
           key={nom}
           ref={boutons[nom]}
           type="button"
-          aria-pressed={nom === montree}
+          aria-pressed={nom === vue}
           onClick={() => onVue(nom)}
         >
           {texte}
@@ -71,7 +79,7 @@ export function OngletAnalyseur(proprietes) {
     <>
       {/* On the row of the tabs: the views keep all the height. */}
       {outils ? createPortal(choix, outils) : choix}
-      {montree === 'serie' ? (
+      {simule && vue === 'serie' ? (
         <VueSerie
           barre={barre}
           echanges={echanges}
@@ -84,9 +92,13 @@ export function OngletAnalyseur(proprietes) {
           }}
           repli={auBoutonSerie}
         />
-      ) : montree === 'echanges' ? (
+      ) : vue !== 'libre' ? (
         <div className="observation-vue">
-          <BarreObservation {...barre} refPas={lancePas} />
+          <BarreObservation
+            {...barre}
+            onObserver={(ligne) => barre.onObserver(ligne, surCarte?.bus)}
+            refPas={lancePas}
+          />
           {simule && <PasAPas {...pas} suivi={suivi} retour={lancePas} premier={premierOrdre} />}
           {!enPas && observee && (
             <Valeurs
@@ -97,13 +109,13 @@ export function OngletAnalyseur(proprietes) {
               derniere={null}
             />
           )}
-          {!simule && observation?.noms && (
+          {vu?.noms && (
             <Valeurs
-              ligne={observation.ligne}
-              noms={observation.noms}
-              affecte={observation.affecte}
-              affichee={observation.valeur}
-              derniere={observation.derniere}
+              ligne={vu.ligne}
+              noms={vu.noms}
+              affecte={vu.affecte}
+              affichee={vu.valeur}
+              derniere={vu.derniere}
             />
           )}
           {enPas ? null : simule ? (
@@ -123,15 +135,16 @@ export function OngletAnalyseur(proprietes) {
             // Not the number of the observation in the key: the status region must stay for its
             // new text to be announced.
             <Echanges
-              key="carte"
-              sansFin={observation?.sansFin}
-              liste={observation?.echanges ?? AUCUN}
+              key={`carte-${surCarte.bus}`}
+              sansFin={vu?.sansFin}
+              liste={vu?.echanges ?? AUCUN}
               oublies={0}
               etat={carte.etat}
               messages={carte.messages}
               // Replaced together with its exchanges, at each passage.
-              capture={observation?.capture}
-              vide={observation ? null : T.observerAide}
+              capture={vu?.capture}
+              vide={vu ? null : surCarte.textes.observerAide}
+              mots={surCarte.mots}
             />
           )}
         </div>

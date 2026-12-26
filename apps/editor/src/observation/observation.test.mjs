@@ -6,6 +6,7 @@ import test from 'node:test';
 import { ETAT_INITIAL } from '@steamicc/board-connection/carte';
 import { creerSession } from '@steamicc/board-connection/deroulement';
 import lecture from '../bus/captures/lecture-v1c.json' with { type: 'json' };
+import { TEXTES_BUS } from '../textes/bus.fr.mjs';
 import { arreterEssai, dependancesEssai, essayerProjet } from '../carte/essai.mjs';
 import { SCRIPT_FIN, scriptInstallation } from './carte.mjs';
 import { marquer } from './marques.mjs';
@@ -935,4 +936,23 @@ test('in I2C, the second capture left by an error still takes the place of the f
   const b = preparer({ programme: { sortie: [capture(1), capture(2, { s: 1 })] } });
   await b.essayer();
   assert.deepEqual([b.observation.etat.passage, b.observation.etat.sansFin], [2, true]);
+});
+
+// Those that a serial observation can give: no line of it is stuck.
+const PROBLEMES_EN_SERIE = [
+  ...['memoire', 'dma', 'reglage', 'points', 'vide', 'vide-debut', 'jamais', 'arretee'],
+  ...['redemarree', 'nom', 'refus', 'preparation', 'perdue', 'sans-capture'],
+];
+
+test('in serial, no message speaks of the I2C bus, of its lines nor of a sensor', () => {
+  const S = TEXTES_BUS.serie;
+  const phrases = [
+    ...PROBLEMES_EN_SERIE.map((cle) => S.problemes[cle](3, 25)),
+    ...[S.observerAide, S.attente(3), S.mesure(3, 1, 2), S.coupee, S.incomplete],
+    ...[S.finNonVue, S.memoireApres, S.apresDouteux],
+  ];
+  for (const phrase of phrases) {
+    assert.doesNotMatch(phrase, /I²C|SCL|SDA|capteur|câblage|échange|\bbus\b/);
+  }
+  assert.equal(S.problemes.vide(3), 'Aucun message sur la voie série pendant la ligne 3.');
 });

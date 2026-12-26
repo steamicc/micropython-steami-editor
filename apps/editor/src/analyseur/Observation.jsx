@@ -74,22 +74,23 @@ export function BarreObservation(proprietes) {
 }
 
 // What the view says of an observation on the board: { etat (the line that tells what the
-// list is), messages }. etat of observation.mjs, or null.
-export function direObservation(etat) {
+// list is), messages }. etat of observation.mjs, or null. mots: TEXTES_BUS, or its serie.
+export function direObservation(etat, mots = T) {
   if (!etat) return { etat: null, messages: [] };
   const { ligne, passage, phase, capture, echanges, probleme } = etat;
   const messages = [];
   // How long the capture lasted, in ms: its points, not the time until the marks stopped it.
   const ms = capture && Math.round((capture.points * 1000) / capture.frequence);
-  if (probleme) messages.push(T.problemes[probleme](ligne, ms));
+  if (probleme) messages.push(mots.problemes[probleme](ligne, ms));
   // One of the two is enough.
-  if (echanges.some((e) => e.coupe)) messages.push(T.coupee);
-  else if (etat.incomplete) messages.push(T.incomplete);
-  if (etat.sansFin && echanges.length) messages.push(T.finNonVue);
-  if (etat.memoireApres) messages.push(T.memoireApres);
+  if (echanges.some((e) => e.coupe)) messages.push(mots.coupee);
+  else if (etat.incomplete) messages.push(mots.incomplete);
+  if (mots.apresDouteux && echanges.some((e) => e.douteux)) messages.push(mots.apresDouteux);
+  if (etat.sansFin && echanges.length) messages.push(mots.finNonVue);
+  if (etat.memoireApres) messages.push(mots.memoireApres);
   let dit = null;
-  if (echanges.length) dit = T.mesure(ligne, passage, echanges.length, etat.sansFin);
-  else if (phase !== 'finie' && !capture && !probleme) dit = T.attente(ligne);
+  if (echanges.length) dit = mots.mesure(ligne, passage, echanges.length, etat.sansFin);
+  else if (phase !== 'finie' && !capture && !probleme) dit = mots.attente(ligne);
   return { etat: dit, messages };
 }
 

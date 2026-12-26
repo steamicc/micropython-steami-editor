@@ -603,12 +603,13 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
 
   // ligne: the one to observe, which gets the mark; without it, the mark goes.
   const marquer = (aLancer, ligne) => setObservee(ligne && { projet: aLancer.id, ligne });
-  function essayerSurCarte(aLancer, ligne = null) {
+  // bus: the one observed, that of the view of the analyser.
+  function essayerSurCarte(aLancer, ligne = null, bus) {
     if (simule) viser('carte');
     // Observing, the exchanges stay on screen.
     if (ligne === null) miseEnPage.lancer('carte');
     // A run that is refused keeps the mark, with its exchanges.
-    surCarte.essayerProjet(aLancer, ligne, () => marquer(aLancer, ligne));
+    surCarte.essayerProjet(aLancer, ligne, () => marquer(aLancer, ligne), bus);
   }
 
   // The last one run in the simulator, { aLancer, pas }, for « Réessayer ».
@@ -1019,8 +1020,10 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
                     marquee,
                     possible: Boolean(projet) && actions.essayer,
                     absent: Boolean(actions.absent),
-                    onObserver: (ligne) =>
-                      (simule ? essayerDansSimulateur : essayerSurCarte)(projet, ligne),
+                    onObserver: (ligne, bus) =>
+                      simule
+                        ? essayerDansSimulateur(projet, ligne)
+                        : essayerSurCarte(projet, ligne, bus),
                     onPas: simule ? () => essayerDansSimulateur(projet, null, { pas: true }) : null,
                   }}
                   pas={{

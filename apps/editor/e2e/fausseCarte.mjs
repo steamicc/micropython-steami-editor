@@ -33,7 +33,8 @@
 // The normal REPL follows shared/readline/readline.c
 // and shared/runtime/pyexec.c: only the characters from 32 to 126 are kept.
 // window.__carte: { journal: { codes, flashs, connexions, lectures, ecritures, empreintes,
-// demarrages, melanges, commandes, resets, captures, capturesFinies }, fichiers() (what /flash holds), dossier()
+// demarrages, melanges, commandes, resets, captures, capturesFinies,
+// observateurs (the scripts that install the observer of a line) }, fichiers() (what /flash holds), dossier()
 // (the current directory), debrancher(),
 // rebrancher(), echouer() (the program that runs ends on a Python error),
 // finir() (main.py ends), changer(options) (another board, or the same one
@@ -111,6 +112,7 @@ function simuler(options, creerFlash) {
     zones: [],
     captures: 0,
     capturesFinies: 0,
+    observateurs: [],
   };
   const encodeur = new TextEncoder();
   const appareil = {
@@ -480,6 +482,7 @@ function simuler(options, creerFlash) {
 
   function executer(code) {
     if (code.includes('builtins._steami_pt = ')) {
+      journal.observateurs.push(code);
       const installation = messages(['memoire']);
       return finir(installation || '\x1e{"type":"pret","n":50000}\r\n');
     }

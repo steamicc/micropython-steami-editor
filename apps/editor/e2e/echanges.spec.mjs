@@ -560,11 +560,11 @@ test('a pause asked is still said after the other views', async ({ page }) => {
   await expect(page.getByText(TEXTES_BUS.prochaineLigne(3))).toBeVisible({ timeout: 15_000 });
 });
 
-test('with the board as target, no Série view', async ({ page }) => {
+test('with the board as target, the Série view says what observing shows', async ({ page }) => {
   await installerFausseCarte(page);
   await ouvrirSerie(page);
   await bouton(page, TEXTES.cibles.carte.nom).click();
-  await expect(bouton(page, TEXTES_BUS.vueSerie)).toHaveCount(0);
-  await expect(bouton(page, TEXTES_BUS.vueEchanges)).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.getByText(TEXTES_BUS.observerAide)).toBeVisible();
+  await expect(bouton(page, TEXTES_BUS.vueSerie)).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByText(SERIE.observerAide, { exact: true })).toBeVisible();
+  await expect(lignesSerie(page)).toHaveCount(0);
 });

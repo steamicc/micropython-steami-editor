@@ -574,6 +574,18 @@ test('a lost end is looked for, unless the program reads the keyboard', async ()
   assert.deepEqual(await demander('print(1)', true), [['print(1)', true]]);
 });
 
+test('the bus of the view goes to the observation, I2C without one', async () => {
+  for (const [bus, attendu] of [
+    ['serie', 'serie'],
+    [undefined, 'i2c'],
+  ]) {
+    const observation = creerObservation();
+    const { dependances } = preparer();
+    await essayerProjet(PROJET, dependances, { observation, ligne: 1, bus });
+    assert.equal(observation.etat.bus, attendu);
+  }
+});
+
 test('stopped before the program left: the run is cancelled, not the program stopped', async () => {
   for (const [programmeParti, message] of [
     [false, 'Essai annulé.'],
