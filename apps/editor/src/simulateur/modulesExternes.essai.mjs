@@ -208,6 +208,8 @@ class Servo(jacdac.Module):
 jacdac.Servo = Servo
 servo = jacdac.Servo()
 `;
+// The boards and the extensions that a scenario left there: how many.
+const restes = async () => (await arreterTout()).length + (await fermerPieces()).length;
 const enFichiers = (contenu) => [{ nom: 'main.py', contenu }];
 
 // A scenario on this program, as the trial of the examples plays it. codes: the extensions of the
@@ -360,9 +362,11 @@ test('the bench: a module that the program names is there before its first line'
   const { texte, panne, scenario } = await jouerEssai(
     `${SERVO_DE_JACDAC}print('lu', servo.angle())\n`,
     { etapes: [{ fin: true }] },
-    { codes: { servo: lent }, catalogue: CATALOGUE },
+    // One for a class: this other one, that has no code, is not asked for.
+    { codes: { servo: lent }, catalogue: [...CATALOGUE, { ...CATALOGUE[0], id: 'autre' }] },
   );
   assert.deepEqual([texte, panne, scenario], ['lu 90\n', undefined, null]);
+  assert.equal(await restes(), 0);
 
   const rien = await jouerEssai(
     "import jacdac\nprint('modules', len(jacdac.devices()))\n",
@@ -383,6 +387,16 @@ test('the bench: an extension stopped at its start is an error, with its reason'
   );
   assert.equal(texte, '');
   assert.equal(panne, 'extension servo: Error: pas de servo');
+
+  // Nor does the other board, that was to start later, stay there.
+  const seule = await jouerEssai(
+    programme,
+    { cartes: { autre: 'x' }, retards: { autre: 500 }, etapes: [{ fin: true }] },
+    { codes: { servo: casse }, catalogue: CATALOGUE, programmes: { x: 'input()\n' } },
+  );
+  assert.equal(seule.panne, 'extension servo: Error: pas de servo');
+  await pause(1500);
+  assert.equal(await restes(), 0);
 
   const options = { air: nouvelAir(), adresseCarte: 'c0:00:00:00:00:01', fichiers: [] };
   const externes = creerModulesExternes({ memoire: creerMemoire() });
@@ -410,8 +424,13 @@ test('the bench: an extension that shows no panel is there once its start is ove
 
 test('two boards of a scenario do not share their modules', async () => {
   const compter = "print('modules', len(jacdac.devices()))\n";
+  // Nor their programs: it follows that of its own board.
+  const servo = SERVO.replace(
+    /bras\.surEcriture/,
+    "programme.suivreAppel('abs', (n) => n && bras.changer('angle', Number(n)));\n$&",
+  ).replace('panneau }', 'panneau, programme }');
   const { texte, panne, scenario } = await jouerEssai(
-    `${SERVO_DE_JACDAC}servo.set_angle(33)\nprint('ecrit')\ninput()\n`,
+    `${SERVO_DE_JACDAC}servo.set_angle(abs(33))\nprint('ecrit')\ninput()\n`,
     {
       cartes: { autre: 'x' },
       retards: { autre: 1500 },
@@ -422,7 +441,7 @@ test('two boards of a scenario do not share their modules', async () => {
       ],
     },
     {
-      ...{ codes: { servo: SERVO }, catalogue: CATALOGUE },
+      ...{ codes: { servo }, catalogue: CATALOGUE },
       programmes: { x: `${SERVO_DE_JACDAC}${compter}print('lu', servo.angle())\n` },
     },
   );

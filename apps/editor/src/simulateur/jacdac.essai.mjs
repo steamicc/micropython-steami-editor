@@ -140,7 +140,9 @@ Slider().identify()
 print('pret')
 `);
   await banc.attendreTexte('pret\n');
-  assert.equal(banc.kit.modules()[0].identifie, true);
+  assert.deepEqual(banc.kit.modules(), [
+    { cle: 'Slider1', nom: 'Slider', branche: true, identifie: true, anneau: null },
+  ]);
   await banc.arreter();
 });
 
