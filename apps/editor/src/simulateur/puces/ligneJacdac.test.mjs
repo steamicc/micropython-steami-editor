@@ -454,3 +454,12 @@ test('the table of the modules: the classes of the services by identifier, as th
   b.l.poser(servos({ cle: 'autre', id: [9, 2, 3, 4, 5, 6, 7, 8], branche: false }));
   assert.deepEqual(Object.keys(b.l.modules()), ['0102030405060708', '0902030405060708']);
 });
+
+test('the table of the modules keeps one that is taken away, as it was last', () => {
+  const b = ligne();
+  b.l.retirer('bras');
+  assert.deepEqual(b.l.modules(), { '0102030405060708': [SERVO, SERVO] });
+  const { services } = servos();
+  b.l.poser(servos({ services: services.slice(1) }));
+  assert.deepEqual(b.l.modules(), { '0102030405060708': [SERVO] });
+});

@@ -7,6 +7,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test, { afterEach } from 'node:test';
+import { decrire } from '../bus/phrases.mjs';
 import { nouvelAir } from './banc.mjs';
 import { creerAppareil } from './extensions/appareil.mjs';
 import { creerBranchementJacdac, ouvrirPiece } from './extensions/piece.banc.mjs';
@@ -20,7 +21,7 @@ const PIECE_MS = 5000;
 
 // By kind: its file, and what the pupil does with its panel, [id, value].
 const JEUX = {
-  Slider: { fichier: 'slider.mjs', gestes: [0, 1, 40, 60, 99, 100].map((v) => ['position', v]) },
+  Slider: { fichier: 'slider.mjs', gestes: Array.from({ length: 101 }, (_, v) => ['position', v]) },
 };
 
 const nouveauxExternes = () => creerModulesExternes({ memoire: creerMemoire() });
@@ -247,4 +248,56 @@ print('vus', fois > 50, sorted(vus))
   }
   await page.attendreFin('normale');
   await page.attendreSortie("vus True [b'\\x00\\x99']\n");
+});
+
+// Read, then unplugged and asked again, by the program itself. nom: the class, as it writes it.
+const LU_PUIS_DEBRANCHE = (nom) => `c = ${nom}()
+print('lu', round(c.position()))
+sleep_ms(400)
+c.position()
+print('fini')
+`;
+
+test('the exchanges of the line: the same ones as with the Slider of the engine', async () => {
+  const ENTETE = 'import jacdac\nfrom jacdac import Slider\nfrom time import sleep_ms\n';
+  const parLaPage = await ouvrir();
+  const parLeMoteur = ouvrirPage({ air: nouvelAir() });
+  const releves = [];
+  for (const [page, lancer, regler, debrancher] of [
+    [
+      parLeMoteur,
+      () => parLeMoteur.lancer(ENTETE + LU_PUIS_DEBRANCHE('Slider')),
+      () => parLeMoteur.simulateur.regler('Slider1', 60),
+      () => parLeMoteur.simulateur.brancherJacdac('Slider1', false),
+    ],
+    [
+      parLaPage,
+      () => parLaPage.lancerAvec(['Slider1'], LU_PUIS_DEBRANCHE('Curseur')),
+      () => {
+        parLaPage.kit.accorder(['Slider1'], { neuf: true });
+        parLaPage.regler('Slider1', 60);
+      },
+      () => parLaPage.kit.brancher('Slider1', false),
+    ],
+  ]) {
+    regler();
+    lancer();
+    await page.attendreSortie('lu 60\n');
+    debrancher();
+    await page.attendreFin('normale');
+    await page.attendreSortie('fini\n');
+    const { liste } = page.simulateur.echangesJacdac;
+    releves.push(
+      liste.map((e) => {
+        const { etat, resume, phrase, acteurs } = decrire(e);
+        return [e.genre, e.classe, etat, resume, phrase, acteurs];
+      }),
+    );
+  }
+  const [moteur, page] = releves;
+  assert.deepEqual(
+    moteur.map(([genre, , etat]) => [genre, etat]),
+    [['lecture', 'normal'], ...Array(3).fill(['lecture', 'personne'])],
+  );
+  assert.deepEqual(page, moteur);
 });
