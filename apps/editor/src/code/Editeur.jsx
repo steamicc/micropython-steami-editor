@@ -27,7 +27,13 @@ import { TEXTES } from '../textes/fr.mjs';
 import { estNom, messageDe } from '../verification/message.mjs';
 import { apresLecture, curseurSuivi } from './curseur.mjs';
 import { ligneAMarquer } from './erreur.mjs';
-import { extensionObservee, ligneMarquee, poserObservee, poserProchaine } from './observee.mjs';
+import {
+  aProchaine,
+  extensionObservee,
+  ligneMarquee,
+  poserObservee,
+  poserProchaine,
+} from './observee.mjs';
 
 // Colors of the mockup.
 const COLORATION = HighlightStyle.define([
@@ -386,6 +392,9 @@ export function Editeur({
   useEffect(() => {
     const view = vue.current;
     if (!view || nom !== FICHIER_PRINCIPAL) return;
+    // Nothing to show nor to take away: no transaction. This effect also runs after a change of
+    // the text, and there Firefox lost the text that had just been put (page.fill() in e2e/).
+    if (ligneProchaine === null && !aProchaine(view.state)) return;
     const effects = [poserProchaine.of(ligneProchaine)];
     if (ligneProchaine && ligneProchaine <= view.state.doc.lines) {
       const { from } = view.state.doc.line(ligneProchaine);

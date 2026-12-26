@@ -93,6 +93,9 @@ const prochaine = StateField.define({
   ],
 });
 
+// Whether a next line is highlighted in this state.
+export const aProchaine = (etat) => (etat.field(prochaine, false) ?? null) !== null;
+
 export const extensionObservee = (nom) => (nom === FICHIER_PRINCIPAL ? [champ, prochaine] : []);
 
 // The number of the marked line of this state, or null.
