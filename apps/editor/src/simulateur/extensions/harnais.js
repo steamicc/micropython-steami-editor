@@ -297,7 +297,8 @@
     }
 
     const recevoir = {
-      ping: () => dire('vivant'),
+      // n: that of a ping whose answer the page waits for: all that it sent before has been heard.
+      ping: ({ n }) => dire('vivant', { n }),
       equiper: ({ departs }) => equiper(departs),
       appel: ({ nom, valeur }) => suivis.get(nom)?.(valeur),
       // finie: of a connection that is over.

@@ -342,3 +342,171 @@ test('one that cannot be loaded: the wait is over, its name is told until the ne
 test('the classes of the Jacdac modules of the site', () => {
   assert.deepEqual(banc().extensions.classesJacdac, ['Servo', 'Haptic']);
 });
+
+// The same, whose devices start afresh (repartir), and have a cursor t. Those of the list muets keep
+// their answers until the test gives them: repondre(). arretes: they are stopped.
+function bancNeuf() {
+  const b = banc();
+  const { crees } = b;
+  const neufs = { departs: [], rendus: [], muets: new Set(), arretes: new Set() };
+  // The device n, that has just come, as the page has it.
+  function armer(n) {
+    const appareil = crees[n];
+    const reponses = [];
+    Object.assign(appareil, {
+      ...{ curseur: 0, repondre: () => reponses.splice(0, 1).forEach((repondre) => repondre()) },
+      repartir() {
+        neufs.departs.push(n);
+        if (neufs.arretes.has(n)) return null;
+        return neufs.muets.has(n) ? new Promise((r) => reponses.push(r)) : Promise.resolve();
+      },
+      reglages: () => [['t', appareil.curseur]],
+      rendre(reglages) {
+        neufs.rendus.push([n, reglages]);
+        return neufs.muets.has(n) ? new Promise((r) => reponses.push(r)) : null;
+      },
+    });
+  }
+  return Object.assign(b, neufs, {
+    armer,
+    // The program of this project, whose device n comes and starts.
+    async amener(noms, n, projet) {
+      const lancement = b.lancer(noms, projet);
+      await tours();
+      armer(n);
+      crees[n].demarrer();
+      await tours();
+      return lancement;
+    },
+  });
+}
+
+test('added alone, its modules start afresh with each program; added by hand, they do not', async () => {
+  const b = bancNeuf();
+  await b.amener(['Servo'], 0);
+  assert.deepEqual(b.departs, [], 'it has just come');
+  b.lancer(['Servo']);
+  assert.deepEqual(b.departs, [0], 'in the call: before the state of the modules is read');
+  b.lancer(['Servo'], 'p2');
+  assert.deepEqual(b.departs, [0, 0]);
+
+  const c = bancNeuf();
+  await c.extensions.ajouterDuSite('servo');
+  await c.amener(['Servo'], 0);
+  assert.equal(c.lancer(['Servo']).pret, true);
+  assert.deepEqual(c.departs, []);
+});
+
+test('coming alone, then asked for by the pupil: added by hand', async () => {
+  const b = bancNeuf();
+  const lancement = b.amener(['Servo'], 0);
+  b.extensions.ajouterDuSite('servo');
+  await lancement;
+  b.lancer(['Servo']);
+  assert.deepEqual([b.ids(), b.departs], [['servo'], []]);
+});
+
+test('the program waits for the answer of an extension that starts afresh', async () => {
+  const b = bancNeuf();
+  await b.amener(['Servo'], 0);
+  b.muets.add(0);
+  const lancement = b.lancer(['Servo']);
+  await tours();
+  assert.deepEqual([lancement.pret, lancement.fini], [false, false]);
+  b.crees[0].repondre();
+  await tours();
+  assert.equal(lancement.fini, true);
+});
+
+test('an extension that does not answer is awaited once', async () => {
+  const b = bancNeuf();
+  await b.amener(['Servo'], 0);
+  b.muets.add(0);
+  const un = b.lancer(['Servo']);
+  assert.equal(un.pret, false);
+  un.renoncer();
+  assert.equal(b.lancer(['Servo']).pret, true);
+  assert.deepEqual(b.departs, [0, 0], 'afresh all the same');
+  b.crees[0].repondre();
+  await tours();
+  assert.equal(b.lancer(['Servo']).pret, true, 'an answer to the one before the last');
+  b.crees[0].repondre();
+  b.crees[0].repondre();
+  await tours();
+  assert.equal(b.lancer(['Servo']).pret, false);
+});
+
+test('stopped by an error: its modules start afresh, and nobody waits', async () => {
+  const b = bancNeuf();
+  await b.amener(['Servo'], 0);
+  b.arretes.add(0);
+  assert.equal(b.lancer(['Servo']).pret, true);
+  assert.deepEqual(b.departs, [0]);
+});
+
+test('its settings are given back when it comes back, those of each one', async () => {
+  const b = bancNeuf();
+  await b.amener(['Servo'], 0);
+  await b.amener(['Servo', 'Haptic'], 1);
+  assert.deepEqual(b.rendus, [], 'none at first');
+  b.crees[0].curseur = 60;
+  b.crees[1].curseur = 5;
+  b.lancer([]);
+  assert.deepEqual(b.ids(), []);
+  // From another project; one that leaves again before it has started loses nothing.
+  b.lancer(['Servo'], 'p2');
+  await tours();
+  b.lancer([], 'p2');
+  await b.amener(['Servo'], 3, 'p2');
+  assert.deepEqual(b.rendus, [[3, [['t', 60]]]]);
+  await b.amener(['Servo', 'Haptic'], 4);
+  assert.deepEqual(b.rendus.slice(1), [[4, [['t', 5]]]]);
+  // Moved since: the last value, not the one that it was given.
+  b.crees[3].curseur = 90;
+  b.lancer([]);
+  await b.amener(['Servo'], 5);
+  assert.deepEqual(b.rendus.slice(2), [[5, [['t', 90]]]]);
+});
+
+test('its settings given back: the program waits for the extension', async () => {
+  const b = bancNeuf();
+  await b.amener(['Servo'], 0);
+  b.lancer([]);
+  b.muets.add(1);
+  const un = await b.amener(['Servo'], 1);
+  assert.deepEqual([b.rendus.length, un.pret, un.fini], [1, false, false]);
+  const deux = b.lancer(['Servo']);
+  assert.equal(deux.pret, false);
+  b.crees[1].repondre();
+  b.crees[1].repondre();
+  await tours();
+  assert.deepEqual([un.fini, deux.fini], [true, true]);
+});
+
+test('one whose start never ends: its answer is awaited all the same when it starts afresh', async () => {
+  const b = bancNeuf();
+  const un = b.lancer(['Servo']);
+  await tours();
+  un.renoncer();
+  b.armer(0);
+  b.muets.add(0);
+  const deux = b.lancer(['Servo']);
+  assert.deepEqual([deux.pret, b.departs], [false, [0]]);
+  b.crees[0].repondre();
+  await tours();
+  assert.equal(deux.fini, true);
+});
+
+test('started again by the pupil while a program waits for its answer: its new start is awaited', async () => {
+  const b = bancNeuf();
+  await b.amener(['Servo'], 0);
+  b.muets.add(0);
+  const lancement = b.lancer(['Servo']);
+  b.crees[0].relancer();
+  b.crees[0].repondre(); // as fermerPiece() of appareil.mjs does
+  await tours();
+  assert.equal(lancement.fini, false);
+  b.crees[0].demarrer();
+  await tours();
+  assert.equal(lancement.fini, true);
+});

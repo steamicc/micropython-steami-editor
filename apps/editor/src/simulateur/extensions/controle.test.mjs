@@ -253,6 +253,13 @@ test('the other messages: unknown, or of the wrong shape', () => {
   for (const ligne of [0, -1, 1.5, '3', {}, undefined]) assert.equal(ligneDe({ ligne }), null);
 });
 
+test('a sign of life: with the number of what it answers, if there is one', () => {
+  assert.equal(lireMessage({ type: 'vivant', n: 3 }).n, 3);
+  for (const n of [undefined, null, 0, 1.5, '3', {}]) {
+    assert.equal(lireMessage({ type: 'vivant', n }).n, null);
+  }
+});
+
 test('the page and the harness have the same versions of the interface', async () => {
   assert.deepEqual(await lireVersionsInterface(), VERSIONS_INTERFACE);
 });

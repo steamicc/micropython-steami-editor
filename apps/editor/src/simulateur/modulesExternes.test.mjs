@@ -357,6 +357,47 @@ test('unplugged, it stays so for the next program; plugged again, it has its fir
   assert.deepEqual(b.lire(), []);
 });
 
+test('started afresh: its first values, told unplugged then plugged', () => {
+  const b = banc();
+  const cle = b.poser();
+  b.externes.enMarche(true);
+  b.dire(cle, ANGLE, [0, 0, 12, 0]);
+  b.externes.changer(cle, 1, ANGLE, [0, 0, 7, 0]);
+  b.externes.evenement(cle, 0, 1, []);
+  b.externes.enMarche(false);
+  b.appels.length = 0;
+  const [{ appareils, version }] = b.externes.etat();
+  b.externes.repartir(cle);
+  assert.deepEqual(b.registre(ANGLE), [0, 0, 90, 0]);
+  assert.deepEqual(b.registre(ANGLE, 1), [0, 0, 90, 0]);
+  assert.deepEqual(b.appels, [
+    ['branchement', false],
+    ['branchement', true],
+  ]);
+  const [module] = b.externes.etat();
+  assert.deepEqual([module.appareils, module.branche], [appareils, true]);
+  assert.ok(module.version > version, 'the engine takes it for another one');
+  // The next program does not get the event.
+  b.externes.enMarche(true);
+  assert.deepEqual(b.lire(), []);
+  b.dire(cle, ANGLE, [0, 0, 3, 0]);
+  assert.equal(b.appels.length, 3, 'heard');
+  b.externes.repartir('ext:99');
+});
+
+test('started afresh while unplugged: plugged, told once', () => {
+  for (const parExtension of [false, true]) {
+    const b = banc();
+    const cle = b.poser();
+    b.externes.brancher(cle, false, { parExtension });
+    b.appels.length = 0;
+    b.externes.repartir(cle);
+    assert.deepEqual(b.appels, [['branchement', true]]);
+    assert.equal(b.externes.liste[0].branche, true);
+    assert.equal(b.changements.at(-1)[0].branche, true, 'the panel is told');
+  }
+});
+
 test('unplugged and plugged while a program computes: what was asked before is forgotten', () => {
   const b = banc();
   const cle = b.poser();

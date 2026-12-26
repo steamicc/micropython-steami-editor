@@ -661,6 +661,64 @@ test('unplugged, then plugged again: the extension is told both, with the first 
   assert.equal(b.dits().length, 4, 'nor at the first start');
 });
 
+test('started afresh: all its modules, told in turn before it answers', async () => {
+  const b = await banc(`const modules = ['A', 'B'].map((nom) => {
+      const module = jacdac.brancher({ nom, services: ['servo'] });
+      const [s] = module.services;
+      module.surBranchement((oui) => {
+        dire(nom, oui, s.lire('angle'));
+        if (oui && nom === 'B') s.changer('angle', 60);
+      });
+      return module;
+    });
+    modules[0].services[0].changer('angle', 7);
+    agir = () => { modules[0].debrancher(); throw new Error('oh'); };`).pret();
+  const [a, autre] = b.externes.liste.map((m) => m.cle);
+  await attendre(() => b.registre(ANGLE) === '00000700');
+  b.externes.brancher(autre, false);
+  await b.dit(['B', false, 0]);
+  const reponse = b.appareil.repartir();
+  assert.equal(b.registre(ANGLE), '00000000', 'at once');
+  assert.equal(b.externes.liste[1].branche, true);
+  await reponse;
+  assert.deepEqual(b.dits().slice(1), [
+    ['A', false, 7],
+    ['A', true, 0],
+    ['B', true, 0],
+  ]);
+  assert.equal(b.registre(ANGLE, 0, 1), '00003c00', 'what it asks for then');
+
+  // Stopped: its modules all the same, and there is no answer to wait for.
+  b.ecrire(ANGLE, [0, 0, 9, 0], { cle: a });
+  b.appareil.agir('b', null);
+  await attendre(() => b.appareil.arret);
+  assert.equal(b.externes.liste[0].branche, false);
+  assert.equal(b.appareil.repartir(), null);
+  assert.equal(b.externes.liste[0].branche, true);
+  assert.deepEqual([b.registre(ANGLE), b.registre(ANGLE, 0, 1)], ['00000000', '00000000']);
+});
+
+test('started afresh: without a module, nothing to wait for; stopped meanwhile, the wait ends', async () => {
+  const sans = await banc('').pret();
+  assert.equal(sans.appareil.repartir(), null);
+  const b = await banc(`${RETENIR}
+    jacdac.brancher({ services: ['servo'] });
+    agir = () => { dire('blocked'); setTimeout(retenir); };`).pret();
+  Atomics.store(feu, 0, 0);
+  b.appareil.agir('b', null);
+  await b.dit(['blocked']);
+  await pause(20);
+  let finies = 0;
+  b.appareil.repartir().then(() => (finies += 1));
+  b.appareil.repartir().then(() => (finies += 1));
+  await pause(50);
+  assert.equal(finies, 0);
+  b.appareil.relancer();
+  await pause(0);
+  assert.equal(finies, 2);
+  liberer();
+});
+
 test('unplugged: told after the writes that waited, and none after it', async () => {
   const horloge = { t: 0 };
   const b = await banc(

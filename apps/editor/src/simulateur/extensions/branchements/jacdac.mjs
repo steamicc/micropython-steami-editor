@@ -280,6 +280,10 @@ export function creerBranchementJacdac({
       brancher(cle, oui) {
         if (siens().includes(cle)) externes.brancher(cle, oui);
       },
+      // A new program: all of them, stopped or not (repartir() of modulesExternes.mjs).
+      repartir() {
+        siens().forEach((cle) => externes.repartir(cle));
+      },
       // At each start: the table may not have come before.
       get depart() {
         return lireTable().then((services) => ({

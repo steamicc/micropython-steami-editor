@@ -1,8 +1,15 @@
 // The extensions of the site on the simulated board: added by the pupil, or alone, for a program
 // that names one of their Jacdac modules. One that the pupil adds stays. One added alone leaves with
 // the first program that does not name it any more, and does not come back for a project once the
-// pupil has removed it there. Those that come from an address or from a file are never added alone:
-// their code comes from elsewhere, the pupil chooses it (extensions.mjs).
+// pupil has removed it there.
+//
+// The modules of one added alone start afresh with each program (« Essayer » or Ctrl-D, not a line of
+// the console): what the former program wrote is gone, and what the pupil set stays. When it leaves,
+// its cursors, its numbers and its choices are kept as long as the page is open, for the next one,
+// whatever the project. Nothing moves for one that the pupil added.
+//
+// Those that come from an address or from a file are never added alone: their code comes from
+// elsewhere, the pupil chooses it (extensions.mjs).
 import { classesNommees, estNomme, placeDe } from './catalogue.mjs';
 
 // appareils: creerAppareils(). lireSite(id): the text of an extension of the site. catalogue: see
@@ -16,6 +23,13 @@ export function creerExtensionsDuSite({ appareils, lireSite, catalogue, surChang
   // The starts (appareil.demarree) that a program has awaited in vain: some never end, their module
   // plugged all the same. Another one when the device is started again.
   const sansFin = new WeakSet();
+  const ranges = new Map(); // id -> reglages() of the one that left, until they are given back
+  // appareil -> the last answer awaited, a promise, until it comes: its modules have started afresh,
+  // or its settings were given back.
+  const reponses = new Map();
+  // Those whose answer was awaited in vain: not any more, until the last one comes. That of a device
+  // started again comes at once.
+  const muets = new WeakSet();
   let absents = Object.freeze([]);
 
   const entreeDe = (id) => catalogue.find((e) => e.id === id);
@@ -32,6 +46,37 @@ export function creerExtensionsDuSite({ appareils, lireSite, catalogue, surChang
     if (suite.length === absents.length) return;
     absents = Object.freeze(suite);
     surChangement();
+  }
+
+  // reponse: null when there is nothing to wait for.
+  function noterReponse(appareil, reponse) {
+    if (!reponse) return;
+    reponses.set(appareil, reponse);
+    reponse.then(() => {
+      if (reponses.get(appareil) !== reponse) return;
+      reponses.delete(appareil);
+      muets.delete(appareil);
+    });
+  }
+
+  function partir(un) {
+    const { appareil } = trouver(un.cle) ?? {};
+    if (!appareil) return;
+    // Else it leaves before it has got those of the one before.
+    if (!ranges.has(un.entree.id)) ranges.set(un.entree.id, appareil.reglages?.() ?? []);
+    appareils.retirer(un.cle);
+  }
+
+  // Once it is in the list.
+  async function rendreReglages(un) {
+    const { appareil } = trouver(un.cle) ?? {};
+    // Started again meanwhile, it has another promise.
+    while (appareil?.enDemarrage) await appareil.demarree;
+    const { id } = un.entree;
+    if (!ranges.has(id) || !trouver(un.cle)) return;
+    const reglages = ranges.get(id);
+    ranges.delete(id);
+    noterReponse(appareil, appareil.rendre?.(reglages));
   }
 
   async function amener(un) {
@@ -57,25 +102,37 @@ export function creerExtensionsDuSite({ appareils, lireSite, catalogue, surChang
     const { id, nom } = entree;
     const un = venir(entree);
     seuls.set(id, un);
-    un.venue.catch(() => {
-      // Not when it is awaited by the pupil since, who is told by the menu.
-      if (seuls.get(id) !== un) return;
-      seuls.delete(id);
-      changerAbsents([...absents, nom]);
-    });
+    // First of all: who waits for its start also waits for the answer.
+    un.venue.then(
+      () => rendreReglages(un),
+      () => {
+        // Not when it is awaited by the pupil since, who is told by the menu.
+        if (seuls.get(id) !== un) return;
+        seuls.delete(id);
+        changerAbsents([...absents, nom]);
+      },
+    );
   }
 
-  // The starts to wait for, of the devices that these names need.
-  const demarrages = (nommees) =>
+  // What a program waits for, of a device: its start, then its answer. One whose start never ends
+  // answers all the same. A promise, null when there is nothing to wait for any more.
+  function attente(appareil) {
+    if (appareil.enDemarrage && !sansFin.has(appareil.demarree)) return appareil.demarree;
+    return muets.has(appareil) ? null : (reponses.get(appareil) ?? null);
+  }
+  // The devices to wait for, among those that these names need.
+  const attendus = (nommees) =>
     appareils.liste
-      .filter((a) => a.appareil.enDemarrage && estNomme(decrite(a), nommees))
-      .map((a) => a.appareil.demarree)
-      .filter((demarree) => !sansFin.has(demarree));
-
-  // Once it runs, or never will: a program that names it need not wait any more.
+      .filter((a) => estNomme(decrite(a), nommees))
+      .map((a) => a.appareil)
+      .filter(attente);
+  // Again after each one: the pupil may start it again meanwhile.
+  async function repondu(appareil) {
+    while (appareil && attente(appareil)) await attente(appareil);
+  }
   const demarre = (un) =>
     un.venue.then(
-      () => trouver(un.cle)?.appareil.demarree,
+      () => repondu(trouver(un.cle)?.appareil),
       () => {},
     );
 
@@ -96,9 +153,10 @@ export function creerExtensionsDuSite({ appareils, lireSite, catalogue, surChang
       return seul.venue;
     },
     // A program of this project starts: noms, what it names (capteursUtilises.mjs). The modules that
-    // it does not name leave at once. Gives { pret, attendre, renoncer }: pret, those that it names
-    // are there; else attendre, a promise that never rejects: they are, or will never be.
-    // renoncer(): the program starts without waiting any more, nor will the next ones for these.
+    // it does not name leave at once, those of the others that came alone start afresh. Gives { pret,
+    // attendre, renoncer }: pret, those that it names are there and have answered since; else
+    // attendre, a promise that never rejects: they have, or never will. renoncer(): the program
+    // starts without waiting any more, nor will the next ones for these.
     suivreProgramme({ projet, noms }) {
       changerAbsents([]);
       const voulues = catalogue.filter(
@@ -108,7 +166,11 @@ export function creerExtensionsDuSite({ appareils, lireSite, catalogue, surChang
         if (voulues.includes(un.entree)) continue;
         seuls.delete(id);
         un.voulu = false;
-        if (un.cle !== null) appareils.retirer(un.cle);
+        partir(un);
+      }
+      for (const un of seuls.values()) {
+        const { appareil } = trouver(un.cle) ?? {};
+        noterReponse(appareil, appareil?.repartir?.());
       }
       // Any device that has such a module does, that of the pupil too.
       const presents = () => [
@@ -121,12 +183,17 @@ export function creerExtensionsDuSite({ appareils, lireSite, catalogue, surChang
       }
       const attentes = [
         ...[...enRoute].filter((un) => un.voulu && estNomme(un.entree, noms.jacdac)).map(demarre),
-        ...demarrages(noms.jacdac),
+        ...attendus(noms.jacdac).map(repondu),
       ];
       return {
         pret: attentes.length === 0,
         attendre: Promise.all(attentes).then(() => {}),
-        renoncer: () => demarrages(noms.jacdac).forEach((demarree) => sansFin.add(demarree)),
+        renoncer() {
+          for (const appareil of attendus(noms.jacdac)) {
+            if (appareil.enDemarrage) sansFin.add(appareil.demarree);
+            if (reponses.has(appareil)) muets.add(appareil);
+          }
+        },
       };
     },
     // cle: of a device, of the site or not, removed by the pupil, for this project.

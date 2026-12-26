@@ -147,6 +147,62 @@ test('a list to choose in, and a control hidden: the extension reads what the pa
   }
 });
 
+test('its settings: the cursors, the numbers and the choices, given back to another one', async () => {
+  const code = enExtension(`const action = (id) => (v) => panneau.ajouter('j', { texte: id + v });
+    panneau.decrire([
+      { type: 'journal', id: 'j', nom: 'J' },
+      { type: 'curseur', id: 't', nom: 'T', min: 0, max: 100, action: action('t') },
+      { type: 'champ', id: 'nom', nom: 'Nom', bouton: 'Envoyer', options: [
+        { type: 'nombre', id: 'n', nom: 'N', min: 0, max: 9, action: action('n') }] },
+      { type: 'groupe', id: 'g', nom: 'G', contenu: [
+        { type: 'choix', id: 'c', nom: 'C', liste: [{ valeur: 'a', nom: 'A' }, { valeur: 'b', nom: 'B' }],
+          valeur: 'a', action: action('c') },
+        { type: 'curseur', id: 'u', nom: 'U', min: 0, max: 5, action: action('u') }] },
+      { type: 'cadran', id: 'd', nom: 'D', min: 0, max: 5, valeur: 3 },
+    ]);`);
+  const un = banc(code);
+  const autre = banc(code);
+  try {
+    assert.equal(un.appareil.rendre([['t', 5]]), null, 'not started');
+    await Promise.all([un.appareil.demarree, autre.appareil.demarree]);
+    assert.deepEqual(un.appareil.reglages(), [
+      ['t', 0],
+      ['n', 0],
+      ['c', 'a'],
+      ['u', 0],
+    ]);
+    un.appareil.agir('t', 60);
+    un.appareil.agir('nom', 'Lina');
+    un.appareil.agir('g', true);
+    un.appareil.agir('c', 'b');
+    const reglages = un.appareil.reglages();
+    // Those of the group too, folded there; those that have not changed are not told.
+    await autre.appareil.rendre(reglages);
+    assert.equal(autre.controle('t').valeur, 60);
+    assert.deepEqual([autre.controle('c').valeur, autre.controle('nom').valeur], ['b', '']);
+    assert.deepEqual(
+      autre.appareil.messages('j').map((m) => m.texte),
+      ['t60', 'cb'],
+    );
+    assert.equal(autre.appareil.rendre(reglages), null, 'nothing to change');
+    // What is not possible any more.
+    const faux = [
+      ['absent', 5],
+      ['t', 101],
+      ['n', 1.5],
+      ['c', 'z'],
+      ['nom', 'Zoe'],
+      ['d', 1],
+    ];
+    assert.equal(autre.appareil.rendre(faux), null);
+    assert.equal(autre.controle('t').valeur, 60);
+    assert.equal(autre.appareil.arret, null);
+  } finally {
+    un.fermer();
+    autre.fermer();
+  }
+});
+
 test('the list keeps the last messages', async () => {
   const b = banc(
     enExtension(`panneau.decrire([{ type: 'journal', id: 'j', nom: 'J' }]);
