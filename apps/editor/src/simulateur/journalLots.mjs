@@ -5,6 +5,8 @@
 // after its entry are not said to be of it, as with the capture of the board, which lasts at
 // most as long. When the end does come, all of them are, told by their numbers to the page.
 const DUREE_SANS_FIN = 50; // ms
+// Between two sendings while the program goes on.
+const PERIODE = 100; // ms
 
 // The items of liste with the lines that plages tell: [{ de, a, pendant }], those numbered
 // after de and up to a, counted from 1 in the order they ended. avant: how many before liste.
@@ -34,8 +36,8 @@ const RIEN = { attend: () => false, presse: () => false, prendre: () => ({}) };
 // last taille of them; oublies: how many before those are lost; plages: see marquerPlages().
 // annexe: what else a journal sends: attend(), whether something waits for the next sending;
 // presse(), whether to send even with nothing else; prendre(), its fields of the batch.
-// horloge() gives milliseconds. periode: between two sendings while the program goes on.
-export function creerLots({ envoyer, horloge, taille, periode = 100, annexe = RIEN }) {
+// horloge() gives milliseconds. periode: between two sendings of what waits.
+export function creerLots({ envoyer, horloge, taille, periode = PERIODE, annexe = RIEN }) {
   let finis = [];
   let oublies = 0;
   let debut = 0; // when the first of what waits came
@@ -117,8 +119,10 @@ export function creerLots({ envoyer, horloge, taille, periode = 100, annexe = RI
       tardif = false;
     },
     // The end of the line: all since its entry is of it. ouverts: the items not finished yet.
+    // Gives whether the page has to be told, with a new plage.
     sortir(ouverts) {
-      if (marque && tardif) {
+      const aDire = Boolean(marque && tardif);
+      if (aDire) {
         attendre();
         plages.push({ de: entree, a: total, pendant: marque });
         for (const element of ouverts) {
@@ -127,6 +131,12 @@ export function creerLots({ envoyer, horloge, taille, periode = 100, annexe = RI
       }
       marque = null;
       tardif = false;
+      return aDire;
+    },
+    // For a journal that does not send by the time alone: what waits leaves now, unless
+    // something left less than a period ago.
+    signaler() {
+      if (horloge() - dernierEnvoi >= PERIODE) expedier();
     },
     attendre,
     // What came does not wait for the period when nothing was sent for one.

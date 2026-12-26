@@ -160,3 +160,22 @@ test('the lines of the observed line tell it, also when its end comes late', () 
     [{ de: 1, a: 3, pendant }],
   );
 });
+
+test('the end of the observed line sends nothing, but lines told late, once a period', () => {
+  const { journal, envois, horloge, ecrire } = banc();
+  const passer = (passage, duree, texte) => {
+    journal.pendant({ ligne: 2, passage });
+    horloge.t += duree;
+    ecrire(texte);
+    journal.sortir();
+  };
+  // A line that goes on, printed by each pass.
+  for (let i = 1; i <= 100; i++) passer(i, 1, '.');
+  assert.deepEqual(envois, []);
+  // Each pass too long to be told without its end.
+  journal.couper();
+  for (let i = 101; i <= 110; i++) passer(i, 60, 'x\n');
+  assert.ok(envois.length >= 1 && envois.length <= 6, `${envois.length} sendings`);
+  journal.expedier();
+  assert.equal(envois.flatMap((lot) => lot.plages ?? []).length, 10);
+});

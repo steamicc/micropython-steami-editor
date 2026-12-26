@@ -164,3 +164,12 @@ print("apres")
     marques.map((_, i) => i < marques.length - 1),
   );
 });
+
+test('an observed line in a loop does not send a batch at each pass', async () => {
+  const source = 'for i in range(5000):\n    print(".", end="")\n';
+  const { source: contenu, ...pourLeMoteur } = marquage(source, 2);
+  const essai = await observer(contenu, { observer: pourLeMoteur });
+  assert.equal(essai.fin, 'normale', essai.texte.slice(-500));
+  assert.equal(textes(essai).join(''), '.'.repeat(5000));
+  assert.ok(essai.lots.length < 500, `${essai.lots.length} batches`);
+});

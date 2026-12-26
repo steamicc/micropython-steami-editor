@@ -97,10 +97,10 @@ export function creerJournalSerie({ envoyer, horloge, taille = MESSAGES_GARDES }
       if (ouvert) finir();
     },
     pendant: lots.pendant,
-    // The lines that the end of the line marks may have left already: told at once.
+    // The lines that the end of the line marks may have left already: told soon. Not at each
+    // end: a line may be run thousands of times a second.
     sortir() {
-      lots.sortir(ouvert ? [ouvert] : []);
-      lots.expedier();
+      if (lots.sortir(ouvert ? [ouvert] : [])) lots.signaler();
     },
     prendre: lots.prendre,
     expedier: lots.expedier,

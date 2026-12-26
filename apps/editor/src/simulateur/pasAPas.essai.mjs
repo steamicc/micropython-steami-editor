@@ -828,3 +828,37 @@ pass
   // About 30 on a laptop.
   assert.ok(duree < 200, `${duree} ms`);
 });
+
+const texteDesMessages = ({ messages }) =>
+  messages.liste
+    .map((m) => String.fromCharCode(...m.parties[0].octets))
+    .join('')
+    .replaceAll('\r', '');
+
+test('the message of the line that has just run is there at each stop', async () => {
+  const b = banc();
+  b.lancer('for i in range(3):\n    print(".", end="")\n    print(i)\n');
+  let pas = await b.arret();
+  const attendus = { 2: '.', 3: '0\n' };
+  let attendu = '';
+  while (pas.ligne) {
+    pas = await b.etape();
+    attendu += attendus[pas.precedente] ?? '';
+    if (attendu.endsWith('0\n')) attendus[3] = '1\n';
+    // Time for the page to draw it: the program stands still.
+    await attendre(20);
+    assert.equal(texteDesMessages(b.simulateur), attendu, `before line ${pas.ligne}`);
+    if (attendu.endsWith('1\n')) break;
+  }
+  assert.equal(attendu, '.0\n.1\n');
+});
+
+test('« continuer » over a loop that prints does not send a batch at each pass', async () => {
+  const b = banc();
+  b.lancer('for i in range(5000):\n    print(".", end="")\n');
+  await b.arret();
+  b.simulateur.continuer();
+  assert.equal((await b.fin()).length, 5000);
+  const lots = b.workers[0].recus.filter((m) => m.type === 'serie').length;
+  assert.ok(lots < 500, `${lots} batches`);
+});
