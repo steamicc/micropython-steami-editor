@@ -801,3 +801,137 @@ test('a module that is known from now on starts a new line', () => {
   const [apres] = jacdac(trames);
   assert.equal(regrouper([avant, avant, apres]).length, 2);
 });
+
+// An exchange of the SPI bus (bus/spi.mjs): one byte each way at the same time.
+const texteEnOctets = (texte) => [...Buffer.from(texte)];
+const spi = (envoyes, recus, { selection = true, ...plus } = {}) => ({
+  bus: 'SPIEXT',
+  origine: 'mesure',
+  selection,
+  coupe: false,
+  ...plus,
+  parties: [{ sens: 'double', envoyes, recus, reperes: [] }],
+});
+const STEAMI = texteEnOctets('STeaMi');
+const TEXTE = 'le texte «\u00a0\u2068STeaMi\u2069\u00a0»';
+
+test('SPI: a readable text sent, other bytes received', () => {
+  const d = decrire(spi(STEAMI, [1, 2, 3, 4, 5, 6]));
+  assert.deepEqual(
+    [d.acteurs, d.resume, d.etat],
+    ['carte ↔ module', '6 octets dans chaque sens', 'normal'],
+  );
+  assert.equal(
+    d.phrase,
+    `La carte envoie 6 octets : ${TEXTE}. En même temps, elle en reçoit 6 : des octets qui ne forment pas un texte (0x01 0x02 0x03 0x04 0x05 0x06).`,
+  );
+  assert.equal(
+    decrire(spi([0x9f], [0x41])).phrase,
+    'La carte envoie 1 octet : un octet qui n’est pas un texte (0x9F). En même temps, elle en reçoit 1 : le texte «\u00a0\u2068A\u2069\u00a0».',
+  );
+});
+
+test('SPI: the bytes received are those sent', () => {
+  assert.equal(
+    decrire(spi(STEAMI, STEAMI)).phrase,
+    `La carte envoie 6 octets : ${TEXTE}. En même temps, elle en reçoit 6 : les mêmes. C’est le cas quand un fil relie P14 et P15.`,
+  );
+  assert.match(decrire(spi([0x41], [0x41])).phrase, /elle en reçoit 1 : le même\./);
+});
+
+test('SPI: all the bytes received at 0x00 or at 0xFF', () => {
+  for (const [octet, dit] of [
+    [0x00, '0x00'],
+    [0xff, '0xFF'],
+  ]) {
+    assert.equal(
+      decrire(spi(STEAMI, Array(6).fill(octet))).phrase,
+      `La carte envoie 6 octets : ${TEXTE}. En même temps, elle en reçoit 6. Tous les octets reçus valent ${dit} : le module ne répond peut-être pas, ou rien n’est branché.`,
+    );
+    // A reading: what is sent says nothing, and receiving the same is no wire.
+    assert.equal(
+      decrire(spi([octet, octet], [octet, octet])).phrase,
+      `La carte envoie 2 octets : tous à ${dit}. En même temps, elle en reçoit 2. Tous les octets reçus valent ${dit} : le module ne répond peut-être pas, ou rien n’est branché.`,
+    );
+  }
+});
+
+test('SPI: a single byte at 0x00 or 0xFF is no hint of anything', () => {
+  for (const octet of [0x00, 0xff]) {
+    assert.doesNotMatch(decrire(spi([0x9f], [octet])).phrase, /Tous|fil/);
+    assert.doesNotMatch(decrire(spi([octet], [octet])).phrase, /Tous|fil|même\./);
+  }
+});
+
+test('SPI: the selection not seen', () => {
+  const d = decrire(spi([0x12, 0x34], [0x56, 0x78], { selection: false }));
+  assert.match(d.phrase, /\. Signal de sélection non vu sur P16\.$/);
+  assert.equal(d.etat, 'normal');
+  assert.doesNotMatch(decrire(spi([0x12], [0x56])).phrase, /P16/);
+});
+
+test('SPI: a doubtful exchange says why, and nothing of its bytes', () => {
+  const dites = {
+    rapide: 'Horloge trop rapide pour cette capture : essayer avec baudrate=1_000_000.',
+    reglage:
+      'Réglage du SPI inconnu à la fin de la ligne (SPI fermé, ou SoftSPI) : le signal est montré, sans les octets.',
+    bits: 'Signal incomplet : le nombre de bits n’est pas un multiple de 8, aucun octet n’est affiché.',
+  };
+  for (const [raison, phrase] of Object.entries(dites)) {
+    for (const selection of [true, false]) {
+      // Even given bytes, none is told.
+      const d = decrire(spi(STEAMI, STEAMI, { selection, douteux: true, raison }));
+      assert.deepEqual(
+        [d.phrase, d.etat, d.resume],
+        [phrase, 'douteux', 'décodage douteux'],
+        raison,
+      );
+    }
+  }
+});
+
+test('SPI: a cut transfer tells what was seen of it, without any hint', () => {
+  const d = decrire(spi([0x53, 0x54], [0, 0], { coupe: true }));
+  assert.deepEqual([d.etat, d.resume], ['coupe', 'sans fin']);
+  assert.equal(
+    d.phrase,
+    'La carte envoie au moins 2 octets : le texte «\u00a0\u2068ST\u2069\u00a0». En même temps, elle en reçoit au moins 2 : tous à 0x00. La fin de l’échange n’a pas été enregistrée.',
+  );
+  assert.equal(
+    decrire(spi([], [], { coupe: true })).phrase,
+    'La fin de l’échange n’a pas été enregistrée : aucun octet entier n’a été vu.',
+  );
+});
+
+test('SPI: a long transfer is counted, a simulated one is told the same way', () => {
+  const longue = Array.from({ length: 300 }, (_, i) => i % 256);
+  assert.equal(
+    decrire(spi(longue, longue)).phrase,
+    'La carte envoie 300 octets : des octets qui ne forment pas un texte. En même temps, elle en reçoit 300 : les mêmes. C’est le cas quand un fil relie P14 et P15.',
+  );
+  assert.equal(
+    decrire(spi(STEAMI, STEAMI, { origine: 'simulation' })).phrase,
+    decrire(spi(STEAMI, STEAMI)).phrase,
+  );
+  const vide = decrire(spi([], []));
+  assert.deepEqual([vide.resume, vide.phrase, vide.etat], ['aucun octet', null, 'normal']);
+});
+
+test('SPI: the same exchanges in a row are one line, whatever their times', () => {
+  const a = (debut, envoyes = [1], recus = [0]) => spi(envoyes, recus, { debut, fin: debut + 1 });
+  const lignes = regrouper([
+    a(0),
+    a(10),
+    a(20, [2]),
+    a(30, [2], [3]),
+    spi([2], [3], { selection: false }),
+    spi([], [], { douteux: true, raison: 'rapide' }),
+    spi([], [], { douteux: true, raison: 'bits' }),
+  ]);
+  assert.deepEqual(
+    lignes.map(({ fois }) => fois),
+    [2, 1, 1, 1, 1, 1],
+  );
+  assert.ok(memeGeste(a(0), a(9, [7], [8])));
+  assert.ok(!memeGeste(a(0), ecrire(0x76, [1])));
+});

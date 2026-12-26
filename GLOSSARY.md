@@ -34,8 +34,14 @@ Words that the code and its documentation use in one sense only.
   engine; the others (_externes_) are brought by a device and kept by the page,
   `apps/editor/src/simulateur/modulesExternes.mjs`.
 - **Exchange** (_échange_): on an I2C bus, from its start to its stop; on the Jacdac line, a question and its reply, a
-  write and its acknowledge, a command, or an event with its repeats. The same shape, measured on the board or simulated
+  write and its acknowledge, a command, or an event with its repeats; on the SPI bus of the connector, what goes both
+  ways while the selection is low. The same shape, measured on the board or simulated
   (`apps/editor/src/bus/phrases.mjs`).
+- **Selection** (_sélection_): on the SPI bus, the wire that the program holds low while it talks to a module, on P16
+  here; an address does not name the module, as it does in I2C. Without it seen, an exchange is one transfer: what the
+  clock carries until it stays still (`apps/editor/src/bus/spi.mjs`).
+- **Sent** and **received** (_envoyé_, _reçu_): on the SPI bus, a byte goes from the board to the module on MOSI while
+  another one comes back on MISO, at the same time. An exchange has as many of one as of the other.
 - **Frame** (_trame_): on the Jacdac line, the bytes between two breaks, with the identifier of a module and a CRC. One or
   two make an exchange; one that holds several packets may be in several (`apps/editor/src/bus/jacdac.mjs`).
 - **Background** (_fond_): the Jacdac frames that are no exchange of the board, as the announces and the broadcasts.

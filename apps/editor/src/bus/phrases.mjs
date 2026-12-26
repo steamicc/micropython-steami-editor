@@ -10,6 +10,8 @@
 // A Jacdac exchange (bus/jacdac.mjs) has bus 'JACDAC', a genre, the classe of its service, and
 // one part for each frame, with all its bytes; paquet, when it is there, is the rank of the packet
 // it is about.
+// An SPI exchange (bus/spi.mjs) has bus 'SPIEXT', selection, raison when doubtful, and one part:
+//   { sens: 'double', envoyes, recus, reperes? }, a byte each way at the same time.
 import { TEXTES_BUS as T } from '../textes/bus.fr.mjs';
 import { composantA } from './composants.mjs';
 import { moduleDe, paquets } from './jacdac.mjs';
@@ -214,6 +216,53 @@ function decrireMessage(message) {
   };
 }
 
+// Of one way of an SPI exchange. A run of 0x00 or 0xFF is often what is sent to read.
+const estUniforme = (octets) =>
+  octets.length > 1 && (octets[0] === 0x00 || octets[0] === 0xff) && new Set(octets).size === 1;
+const contenuSpi = (octets) =>
+  estUniforme(octets) ? T.spi.tousA(hexa(octets[0])) : contenuDe(octets);
+
+function phraseSpi({ coupe, parties: [{ envoyes, recus }] }) {
+  const n = envoyes.length;
+  if (coupe) {
+    return n ? T.spi.coupe(n, contenuSpi(envoyes), contenuSpi(recus)) : T.spi.coupeSansOctet;
+  }
+  if (!n) return null;
+  let recu;
+  // Before the comparison: a reading that gets back what it sends is no wire.
+  if (estUniforme(recus)) recu = T.spi.muet(n, hexa(recus[0]));
+  // A single 0x00 or 0xFF is what nothing gives: no wire is told from it.
+  else if (
+    envoyes.every((octet, i) => octet === recus[i]) &&
+    (n > 1 || ![0x00, 0xff].includes(recus[0]))
+  ) {
+    recu = T.spi.memes(n);
+  } else recu = T.spi.recoit(n, contenuSpi(recus));
+  return `${T.spi.envoie(n, contenuSpi(envoyes))} ${recu}`;
+}
+
+function decrireSpi(echange) {
+  const { coupe, douteux, raison, selection, parties } = echange;
+  const acteurs = T.entre(T.carte, [T.spi.module]);
+  // The sentence of a doubtful one says why it is, nothing of its bytes.
+  if (douteux) {
+    return { acteurs, resume: T.douteux, phrase: T.spi.raisons[raison] ?? null, etat: 'douteux' };
+  }
+  const n = parties[0].envoyes.length;
+  let resume = n ? T.spi.resume(n) : T.aucunOctet;
+  if (coupe) resume = T.sansFin;
+  return {
+    acteurs,
+    resume,
+    etat: coupe ? 'coupe' : 'normal',
+    // Only when read, as for a serial message.
+    get phrase() {
+      const phrase = phraseSpi(echange);
+      return phrase && selection === false ? `${phrase} ${T.spi.sansSelection}` : phrase;
+    },
+  };
+}
+
 // The flags of a Jacdac frame.
 const ACCUSE_DEMANDE = 0x02;
 const A_UNE_CLASSE = 0x04;
@@ -355,6 +404,7 @@ export function decrire(echange) {
   const { bus, coupe, douteux, parties, balayage } = echange;
   if (bus === 'SERIE') return decrireMessage(echange);
   if (bus === 'JACDAC') return decrireJacdac(echange);
+  if (bus === 'SPIEXT') return decrireSpi(echange);
   if (balayage) {
     const acteurs = T.acteurs(T.carte, T.tousLesAppareils);
     // A doubtful probe: what answered is not sure, nor that nobody else did.
@@ -421,10 +471,11 @@ function gesteJacdac({ bus, genre, paquet = 0, coupe, douteux, parties: [{ adres
 }
 
 // What an exchange does, whatever the values it carries: who, which way, which register.
-// A serial message has no register: all of them do the same, whatever their text.
+// A serial message has no register: all of them do the same, whatever their text. Nor has an SPI
+// exchange, whose module is not named.
 function geste(echange) {
   const { bus, parties, balayage } = echange;
-  if (bus === 'SERIE') return bus;
+  if (bus === 'SERIE' || bus === 'SPIEXT') return bus;
   if (bus === 'JACDAC') return gesteJacdac(echange);
   return JSON.stringify([
     bus,
@@ -511,7 +562,16 @@ const ecrireSignature = (echange) =>
     echange.balayage,
     echange.classe,
     echange.paquet,
-    echange.parties.map(({ adresse, sens, octets, accuses }) => [adresse, sens, octets, accuses]),
+    echange.selection,
+    echange.raison,
+    echange.parties.map(({ adresse, sens, octets, accuses, envoyes, recus }) => [
+      adresse,
+      sens,
+      octets,
+      accuses,
+      envoyes,
+      recus,
+    ]),
   ]);
 
 // The list as it is shown: a scan in one line, then the same exchanges one after the other in one.

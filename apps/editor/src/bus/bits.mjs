@@ -1,16 +1,19 @@
 // An exchange or a serial message cut into what the view shows of it: its boxes, and the levels
 // of its lines with the place of each byte and bit. Pure functions, no UI. Levels and suites as in
 // i2c.mjs; of a serial message (serie.mjs), TX alone; of a Jacdac exchange (jacdac.mjs), its one
-// wire.
+// wire; of an SPI exchange (spi.mjs), its four lines.
 //
 // A key of reperes is `partie:rang` for a byte and `partie:rang:bit` for one of its bits.
 // I2C: rang 0 is the address, a byte has nine bits, it goes from the first rise of SCL to the
 // fall after the ninth pulse, a bit is the time during which SCL is high. Serial and Jacdac: rang
-// is that of the byte, which has ten bits of the same width, from the start to the stop.
+// is that of the byte, which has ten bits of the same width, from the start to the stop. SPI: rang is
+// that of the byte, the one sent and the one received at once; it has eight bits, a bit is a pulse
+// of the clock, and the byte goes from the first edge of the clock to the last one.
 import { TEXTES_BUS } from '../textes/bus.fr.mjs';
 import { paquets } from './jacdac.mjs';
 import { dire, hexa, valeurDuPaquet } from './phrases.mjs';
 import { caracteres, montrer } from './serie.mjs';
+import { CS, MISO, MOSI, SCK } from './spi.mjs';
 
 const SCL = 1;
 const SDA = 2;
@@ -50,6 +53,29 @@ function casesDuMessage(octets) {
     rang += c.octets.length;
     return boite;
   });
+}
+
+// The eight bits of an SPI byte, in the order in which they go.
+const bitsSpi = (octet, msb) =>
+  Array.from({ length: 8 }, (_, i) => (octet >> (msb ? 7 - i : i)) & 1);
+
+// The character of a byte that has one to show beside its value.
+const signeDe = (octet) => (octet > 0x20 && octet < 0x7f ? String.fromCharCode(octet) : undefined);
+
+// One box for each byte, what is sent and what is received together: their two rows line up.
+function casesSpi({ parties: [{ envoyes, recus }], reglage }) {
+  const msb = reglage?.msb ?? true;
+  return envoyes.map((octet, rang) => ({
+    genre: 'octet',
+    texte: hexa(octet),
+    recu: hexa(recus[rang]),
+    signe: signeDe(octet),
+    signeRecu: signeDe(recus[rang]),
+    bits: bitsSpi(octet, msb),
+    bitsRecus: bitsSpi(recus[rang], msb),
+    partie: 0,
+    rang,
+  }));
 }
 
 // The boxes of a frame, all its bytes. genre: 'controle', 'taille', 'drapeaux', 'module', then for
@@ -120,6 +146,8 @@ function casesDeLaTrame(echange, partie, max) {
 // fin: the last byte of a reading, not acknowledged.
 // rang is that of the byte in its part; -1 for its start, after the last byte for the stop.
 // Nothing for a doubtful exchange, whose bytes are not shown, nor for a scan.
+// An SPI exchange: [{ genre: 'octet', texte, recu, signe?, signeRecu?, bits: number[8],
+// bitsRecus: number[8], partie: 0, rang }], texte and bits being those of the byte sent.
 // A serial message: [{ genre: 'caractere', texte, octets, bits: number[10][], partie: 0, rang,
 // brut? }], brut for a byte that is not of a text. A Jacdac exchange: [{ genre, nom, texte,
 // octets, bits: number[10][], omis?, partie, rang }], nom being what the box holds, and max how
@@ -131,6 +159,7 @@ export function cases(echange, max = Infinity) {
   }
   if (douteux || balayage) return [];
   if (bus === 'SERIE') return casesDuMessage(parties[0].octets);
+  if (bus === 'SPIEXT') return casesSpi(echange);
   const liste = [];
   const debut = (partie) => ({ genre: 'debut', texte: T.debut, partie, rang: -1 });
   parties.forEach(({ adresse, sens, octets, accuses }, partie) => {
@@ -229,12 +258,46 @@ function schemaJacdac(liste) {
   return { suites, reperes };
 }
 
+// The selection falls, then rises unless the exchange is cut; without it, it stays high. A bit is
+// 4 points wide, the data still and the clock away from its idle level in the middle: every mode
+// reads it. Mode 0 without settings.
+function schemaSpi(liste, { selection, coupe, reglage }) {
+  const repos = reglage?.polarite ? SCK : 0;
+  const choisi = selection === false ? CS : 0;
+  const suites = [];
+  const reperes = {};
+  let point = 0;
+  const poser = (niveau, n) => {
+    ajouterSuite(suites, niveau, n);
+    point += n;
+  };
+  poser(CS | repos, 8);
+  poser(choisi | repos, 4);
+  for (const { bits, bitsRecus, rang } of liste) {
+    const cle = `0:${rang}`;
+    bits.forEach((bit, i) => {
+      const donnees = choisi | (bit ? MOSI : 0) | (bitsRecus[i] ? MISO : 0);
+      poser(donnees | repos, 1);
+      reperes[`${cle}:${i}`] = [point, point + 2];
+      poser(donnees | (repos ^ SCK), 2);
+      poser(donnees | repos, 1);
+    });
+    reperes[cle] = [reperes[`${cle}:0`][0], reperes[`${cle}:7`][1]];
+  }
+  if (!coupe) {
+    poser(choisi | repos, 4);
+    poser(CS | repos, 8);
+  }
+  return { suites, reperes };
+}
+
 // { suites, reperes }: a regular drawing of the exchange or of the message, without any time. max:
 // that of cases(), the other bytes of a value are not drawn.
 export function schema(echange, max) {
   const liste = cases(echange, max);
   if (echange.bus === 'SERIE') return schemaDuMessage(liste);
   if (echange.bus === 'JACDAC') return schemaJacdac(liste);
+  if (echange.bus === 'SPIEXT') return schemaSpi(liste, echange);
   const suites = [];
   const reperes = {};
   let point = 0;
@@ -288,11 +351,27 @@ function bornerMessage(message, max) {
   return { ...message, parties: [court], coupe: true, fin };
 }
 
+// The first max bytes of an SPI exchange, in each way.
+function bornerSpi(echange, max) {
+  const [partie] = echange.parties;
+  const total = partie.envoyes.length;
+  if (total <= max || echange.douteux) return { court: echange, total: null };
+  const court = {
+    ...partie,
+    envoyes: partie.envoyes.slice(0, max),
+    recus: partie.recus.slice(0, max),
+    reperes: partie.reperes?.slice(0, max),
+  };
+  const fin = court.reperes?.at(-1)?.[1];
+  return { court: { ...echange, parties: [court], coupe: true, fin }, total };
+}
+
 // { court, total }: the exchange cut after its first max data bytes, and how many it has; total
 // null when whole. A transfer may carry thousands of them, but a Jacdac frame 252 at most: its
 // exchange stays whole, as a cut one would lose its meaning.
 export function borner(echange, max) {
   if (echange.bus === 'JACDAC') return { court: echange, total: null };
+  if (echange.bus === 'SPIEXT') return bornerSpi(echange, max);
   const total = echange.parties.reduce((somme, p) => somme + p.octets.length, 0);
   // Nothing of a doubtful one is drawn byte by byte, and the cut could take the glitch away.
   if (total <= max || echange.douteux) return { court: echange, total: null };
@@ -327,12 +406,12 @@ export function decouper(suites, de, a) {
   return morceaux;
 }
 
-// How many points, taken from the first of these runs and up to marge, have the lines at rest:
-// beyond, another exchange or message is on them.
-function auRepos(suites, marge, repos) {
+// How many points, taken from the first of these runs and up to marge, have the lines of masque at
+// rest: beyond, another exchange or message is on them.
+function auRepos(suites, marge, repos, masque = -1) {
   let points = 0;
   for (const [niveau, n] of suites) {
-    if (niveau !== repos || points >= marge) break;
+    if ((niveau & masque) !== repos || points >= marge) break;
     points += n;
   }
   return Math.min(points, marge);
@@ -402,9 +481,33 @@ function reperesDeLEchange(echange, suites, enPoint) {
   return reperes;
 }
 
-// { suites, reperes, duree }: what was measured of an exchange that decoderI2c or decoderJacdac
-// found in this capture, or of a message that decoderSerie found, with a margin on each side; duree
-// in µs, that of what is given. null without times.
+// The marks of the bytes of a measured SPI exchange: two edges of the clock for each bit, from the
+// first edge of the byte to its last one.
+function reperesSpi({ parties: [partie] }, suites, enPoint) {
+  const fronts = [];
+  let point = 0;
+  for (const [i, [niveau, n]] of suites.entries()) {
+    if (i && (niveau ^ suites[i - 1][0]) & SCK) fronts.push(point);
+    point += n;
+  }
+  const reperes = {};
+  // The bytes come in order: one pass for all.
+  let k = 0;
+  partie.reperes.forEach((repere, rang) => {
+    const [de, a] = repere.map(enPoint);
+    const cle = `0:${rang}`;
+    reperes[cle] = [de, a];
+    while (k < fronts.length && fronts[k] < de) k++;
+    for (let i = 0; i < 8 && fronts[k + 1] <= a; i++, k += 2) {
+      reperes[`${cle}:${i}`] = [fronts[k], fronts[k + 1]];
+    }
+  });
+  return reperes;
+}
+
+// { suites, reperes, duree }: what was measured of an exchange that decoderI2c, decoderSpi or
+// decoderJacdac found in this capture, or of a message that decoderSerie found, with a margin on
+// each side; duree in µs, that of what is given. null without times.
 export function fenetre(capture, echange) {
   if (echange.debut === undefined) return null;
   // The line of a bus that has a single one: at rest, it is high.
@@ -416,14 +519,22 @@ export function fenetre(capture, echange) {
   const total = lignes.reduce((somme, [, n]) => somme + n, 0);
   // A point at least: the start of a very short exchange is an edge that needs the level before.
   const marge = Math.max(1, Math.round((fin - debut) * MARGE));
-  const avant = auRepos(decouper(lignes, 0, debut).reverse(), marge, repos);
-  const apres = auRepos(decouper(lignes, fin, total), marge, repos);
+  // At rest, the clock and the selection of SPI are as right beside the exchange; its data lines
+  // may hold any level.
+  const points = (morceaux) =>
+    echange.bus === 'SPIEXT'
+      ? auRepos(morceaux, marge, morceaux[0]?.[0] & (SCK | CS), SCK | CS)
+      : auRepos(morceaux, marge, repos);
+  const avant = points(decouper(lignes, 0, debut).reverse());
+  const apres = points(decouper(lignes, fin, total));
   const de = debut - avant;
   const a = fin + apres;
 
   const suites = decouper(lignes, de, a);
   const enPoint = (us) => enPoints(us) - de;
   const marquer = { SERIE: reperesDuMessage, JACDAC: reperesDesTrames }[echange.bus];
-  const reperes = marquer ? marquer(echange, enPoint) : reperesDeLEchange(echange, suites, enPoint);
+  let reperes;
+  if (echange.bus === 'SPIEXT') reperes = reperesSpi(echange, suites, enPoint);
+  else reperes = marquer ? marquer(echange, enPoint) : reperesDeLEchange(echange, suites, enPoint);
   return { suites, reperes, duree: ((a - de) * 1e6) / capture.frequence };
 }
