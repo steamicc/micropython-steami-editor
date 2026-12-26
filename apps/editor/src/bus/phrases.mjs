@@ -1,17 +1,22 @@
-// What an I2C exchange says, and the list of exchanges as it is shown. An exchange is the same,
-// measured on the board or simulated:
+// What an I2C exchange or a serial message says, and the list of them as it is shown. An
+// exchange is the same, measured on the board or simulated:
 //   { bus: 'I2CINT' | 'I2CEXT', origine: 'mesure' | 'simule', coupe, douteux?,
 //     debut?, fin? (µs, measured only), pendant?: { ligne, passage },
 //     parties: [{ adresse, sens: 'ecriture' | 'lecture', octets, accuses, reperes? }],
 //     balayage?: the addresses that answered a scan(), parties then empty }
 // accuses[0] (and reperes[0]) is that of the address, accuses[i + 1] that of octets[i].
+// A serial message (bus/serie.mjs) has bus 'SERIE' and one part without address nor accuses:
+//   { sens: 'ecriture', octets, reperes? }, reperes[i] that of octets[i].
 import { TEXTES_BUS as T } from '../textes/bus.fr.mjs';
 import { composantA } from './composants.mjs';
+import { caracteres, sansCaractereCoupe } from './serie.mjs';
 
 // Above this, the bytes of a writing are counted, not listed.
 const OCTETS_DITS = 8;
 // Probes in a row, from which they are a scan.
 const SONDES_DU_BALAYAGE = 8;
+// Above this, the text of a serial message is shortened.
+const CARACTERES_DITS = 40;
 
 export const hexa = (n, chiffres = 2) =>
   `0x${n.toString(16).toUpperCase().padStart(chiffres, '0')}`;
@@ -120,9 +125,49 @@ function resumeDe(composant, { lecture, ecrits, lus }) {
   return ecrits.length ? T.octets(ecrits.length) : T.presence;
 }
 
+// What the bytes before the end of line are: a text, or not.
+function contenuDe(corps) {
+  if (!corps.length) return '';
+  const lus = caracteres(corps);
+  if (lus.some((c) => c.texte === null)) {
+    const valeurs = corps.length > OCTETS_DITS ? '' : dire(corps);
+    return T.serie.pasUnTexte(corps.length, valeurs);
+  }
+  // A tab or a return is written as in Python.
+  const signes = lus.map(({ texte }) => ('\r\n\t'.includes(texte) ? T.caracteres[texte] : texte));
+  const court = signes.slice(0, CARACTERES_DITS).join('');
+  return T.serie.texte(signes.length > CARACTERES_DITS ? `${court}…` : court);
+}
+
+function phraseDuMessage(octets, coupe) {
+  const n = octets.length;
+  let corps = coupe ? sansCaractereCoupe(octets) : octets;
+  let fin = '';
+  if (corps.at(-1) === 0x0a) {
+    const avecRetour = corps.at(-2) === 0x0d;
+    fin = avecRetour ? '\r\n' : '\n';
+    corps = corps.slice(0, avecRetour ? -2 : -1);
+    fin = [...fin].map((signe) => T.caracteres[signe]).join('');
+  } else if (coupe && corps.at(-1) === 0x0d) corps = corps.slice(0, -1);
+  if (coupe) return n ? T.serie.coupe(n, contenuDe(corps)) : null;
+  return corps.length ? T.serie.envoie(n, contenuDe(corps), fin) : T.serie.ligneVide(n, fin);
+}
+
+function decrireMessage({ coupe, douteux, parties: [{ octets }] }) {
+  const acteurs = T.acteurs(T.carte, T.ordinateur);
+  if (douteux) return { acteurs, resume: T.douteux, phrase: null, etat: 'douteux' };
+  return {
+    acteurs,
+    resume: coupe ? T.sansFin : T.octets(octets.length),
+    phrase: phraseDuMessage(octets, coupe),
+    etat: coupe ? 'coupe' : 'normal',
+  };
+}
+
 // etat: 'normal' | 'personne' | 'refus' | 'coupe' | 'douteux'
 export function decrire(echange) {
   const { bus, coupe, douteux, parties, balayage } = echange;
+  if (bus === 'SERIE') return decrireMessage(echange);
   if (balayage) {
     const acteurs = T.acteurs(T.carte, T.tousLesAppareils);
     // A doubtful probe: what answered is not sure, nor that nobody else did.
@@ -177,16 +222,19 @@ export function decrire(echange) {
 }
 
 // What an exchange does, whatever the values it carries: who, which way, which register.
+// A serial message has no register: all of them do the same, whatever their text.
 const geste = ({ bus, parties, balayage }) =>
-  JSON.stringify([
-    bus,
-    Boolean(balayage),
-    parties.map(({ adresse, sens, octets }) => [
-      adresse,
-      sens,
-      sens === 'ecriture' ? registreDe(composantA(bus, adresse), octets)?.numero : null,
-    ]),
-  ]);
+  bus === 'SERIE'
+    ? bus
+    : JSON.stringify([
+        bus,
+        Boolean(balayage),
+        parties.map(({ adresse, sens, octets }) => [
+          adresse,
+          sens,
+          sens === 'ecriture' ? registreDe(composantA(bus, adresse), octets)?.numero : null,
+        ]),
+      ]);
 export const memeGeste = (a, b) => geste(a) === geste(b);
 
 // An address alone, with its acknowledge: what scan() sends to each one.
@@ -196,7 +244,7 @@ const estUneSonde = ({ coupe, douteux, parties }) =>
   parties.length === 1 &&
   parties[0].sens === 'ecriture' &&
   parties[0].octets.length === 0 &&
-  typeof parties[0].accuses[0] === 'boolean';
+  typeof parties[0].accuses?.[0] === 'boolean';
 
 // Where and when an exchange was seen: what a scan keeps.
 const cadre = ({ bus, origine, coupe, pendant }) => ({

@@ -35,3 +35,5 @@ Words that the code and its documentation use in one sense only.
   `apps/editor/src/simulateur/modulesExternes.mjs`.
 - **Exchange** (_échange_): on a bus, from its start to its stop. The same shape, measured on the board or simulated
   (`apps/editor/src/bus/phrases.mjs`).
+- **Message** (_message_): on the serial line, up to its end of line. The same shape as an exchange, read by
+  `apps/editor/src/bus/serie.mjs`.

@@ -322,3 +322,40 @@ test('a doubtful exchange is not cut: nothing of it is drawn byte by byte', () =
   const long = simule([partie(0x76, 'lecture', Array(100).fill(0x55))], { douteux: true });
   assert.deepEqual(borner(long, 64), { court: long, total: null });
 });
+
+const message = (octets, plus) => ({
+  bus: 'SERIE',
+  origine: 'mesure',
+  coupe: false,
+  ...plus,
+  parties: [{ sens: 'ecriture', octets }],
+});
+
+test('a serial message has one box for each character, with its bytes', () => {
+  const c = cases(message([0xc3, 0x89, 0x74, 0x20, 0xff, 0x0d, 0x0a]));
+  assert.deepEqual(
+    c.map((x) => [x.texte, x.octets, x.partie, x.rang]),
+    [
+      ['É', [0xc3, 0x89], 0, 0],
+      ['t', [0x74], 0, 2],
+      ['espace', [0x20], 0, 3],
+      ['0xFF', [0xff], 0, 4],
+      ['\\r', [0x0d], 0, 5],
+      ['\\n', [0x0a], 0, 6],
+    ],
+  );
+  assert.ok(c.every((x) => x.genre === 'caractere'));
+});
+test('the bits of each byte: start at 0, the lightest first, stop at 1', () => {
+  const [e, t] = cases(message([0xc3, 0x89, 0x74]));
+  assert.deepEqual(t.bits, [[0, 0, 0, 1, 0, 1, 1, 1, 0, 1]]);
+  assert.deepEqual(e.bits, [
+    [0, 1, 1, 0, 0, 0, 0, 1, 1, 1],
+    [0, 1, 0, 0, 1, 0, 0, 0, 1, 1],
+  ]);
+});
+test('a doubtful serial message has no box, a cut one has those it received', () => {
+  assert.deepEqual(cases(message([0x61], { douteux: true })), []);
+  assert.deepEqual(cases(message([0x61], { coupe: true })).length, 1);
+  assert.deepEqual(cases(message([], { coupe: true })), []);
+});
