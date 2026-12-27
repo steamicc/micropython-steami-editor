@@ -88,6 +88,22 @@ test('the tab opens on I²C, then shows the exchanges of the program', async ({ 
   for (const unite of ['µs', 'ms', 'Hz']) await expect(vue(page)).not.toContainText(unite);
 });
 
+test('narrow: a byte chosen again comes back into view', async ({ page }) => {
+  await ouvrir(page, { programme: `from steami import Temperature\nTemperature().read()\n` });
+  await essayer(page);
+  await expect(mesure(page).first()).toBeVisible({ timeout: 30_000 });
+  await mesure(page).first().click();
+  await page.setViewportSize({ width: 390, height: 844 });
+  const rangee = page.getByRole('listbox', { name: S.octets });
+  const recul = () => rangee.evaluate((e) => e.scrollLeft);
+  await rangee.focus();
+  await page.keyboard.press('End');
+  await expect.poll(recul).toBeGreaterThan(50);
+  await rangee.evaluate((e) => (e.scrollLeft = 0));
+  await page.keyboard.press('End');
+  await expect.poll(recul).toBeGreaterThan(50);
+});
+
 test('the exchanges before an endless computation are shown', async ({ page }) => {
   const programme = `from steami import Temperature
 Temperature().read()

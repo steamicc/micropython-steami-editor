@@ -105,6 +105,10 @@ function aUnRegistre(parties) {
   );
 }
 
+// One byte written alone to a chip that is not in the dictionary: a register to read later, a
+// command, or a value. Nothing tells.
+const octetInconnu = (composant, { valeurs }) => !composant && !valeurs.length;
+
 function phraseDe(qui, composant, { lecture, ecrits, lus }) {
   const commande = composant?.adressage === 'commande';
   const registre = registreDe(composant, ecrits);
@@ -115,7 +119,9 @@ function phraseDe(qui, composant, { lecture, ecrits, lus }) {
     return T[lit](lus.length, qui, registre.numero, registre.texte);
   }
   if (!ecrits.length) return T.enOrdre([T.gesteVerifie(qui)]);
-  if (!registre) return T.enOrdre([T.gesteEcrit(dire(ecrits), qui)]);
+  if (!registre || octetInconnu(composant, registre)) {
+    return T.enOrdre([T.gesteEcrit(dire(ecrits), qui)]);
+  }
   const { numero, valeurs } = registre;
   let { texte } = registre;
   if (commande) return T.commande(qui, numero, dire(valeurs), texte);
@@ -131,7 +137,7 @@ function resumeDe(composant, { lecture, ecrits, lus }) {
   if (lecture) return T.octets(lus.length);
   const registre = registreDe(composant, ecrits);
   if (registre?.valeurs.length) return T.octets(registre.valeurs.length);
-  if (registre) return T.registre(registre.numero);
+  if (registre && !octetInconnu(composant, registre)) return T.registre(registre.numero);
   return ecrits.length ? T.octets(ecrits.length) : T.presence;
 }
 
