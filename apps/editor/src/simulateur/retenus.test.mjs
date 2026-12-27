@@ -254,7 +254,7 @@ test('a held selection: the page has it before the program computes for ever', (
 });
 
 test('the I2C exchanges without their stop, on both buses, until they have it', () => {
-  const { journal, reception, livrer, recus, page } = banc();
+  const { journal, reception, horloge, livrer, recus, page } = banc();
   const ouverts = () => recus.at(-1).ouverts;
   journal.ecrire('I2CINT', 0x76, [0xf7], true, false);
   journal.ecrire('I2CEXT', 0x3c, [1], true, false);
@@ -269,7 +269,8 @@ test('the I2C exchanges without their stop, on both buses, until they have it', 
       [true, [1]],
     ],
   );
-  // A message says them too: the memory is then empty.
+  // A message says them too, once they are open for a period: the memory is then empty.
+  horloge.t = 100;
   journal.expedier();
   livrer();
   assert.deepEqual(Object.keys(ouverts()).sort(), ['I2CEXT', 'I2CINT']);
@@ -282,6 +283,34 @@ test('the I2C exchanges without their stop, on both buses, until they have it', 
   livrer();
   assert.equal(page.liste.at(-1).coupe, true);
   assert.equal(page.liste.length, 3);
+});
+
+test('an I2C exchange that has just started: in no message, but still in the memory', () => {
+  const { journal, reception, horloge, transit, livrer, recus } = banc();
+  lit(journal, 1);
+  horloge.t = 200;
+  journal.ecrire('I2CINT', 0x76, [0xf7], true, false);
+  journal.relancer();
+  assert.deepEqual(
+    transit.map((lot) => [lot.liste.length, 'ouverts' in lot]),
+    [[1, false]],
+  );
+  livrer();
+  // The program then computes for ever.
+  reception.regarder(true);
+  assert.deepEqual(recus.at(-1).ouverts.I2CINT.parties[0].octets, [0xf7]);
+});
+
+test('open I2C exchanges larger than the memory: they leave by a message, whole', () => {
+  const { journal, reception, livrer, recus } = banc();
+  journal.ecrire('I2CINT', 0x76, Array(300_000).fill(7), true, false);
+  livrer();
+  assert.equal(recus.at(-1).ouverts.I2CINT.parties[0].octets.length, 300_000);
+  for (let i = 0; i < 16; i++) journal.ecrire('I2CEXT', 0x3c, Array(2100).fill(i), true, false);
+  livrer();
+  reception.regarder(true);
+  const vus = recus.findLast((lot) => lot.ouverts?.I2CEXT).ouverts.I2CEXT;
+  assert.equal(vus.parties.length, 16);
 });
 
 function bancSerie() {
@@ -350,4 +379,36 @@ test('text without any end of line: each cut message once, by the memory then by
   b.reception.regarder(true);
   const total = b.page.liste.reduce((n, m) => n + m.parties[0].octets.length, 0);
   assert.equal(total + b.texte(b.page.ouvert).length, 203_000);
+});
+
+test('a selection that has just started: not told as held by a message, but in the memory', () => {
+  const memoire = creerMemoire();
+  const horloge = { t: 0 };
+  const transit = [];
+  const recus = [];
+  const journal = creerJournalSpi({
+    envoyer: (lot) => transit.push(lot),
+    horloge: () => horloge.t,
+    temoin: creerTemoin(coteMoteur(memoire.tampon).retenusSpi),
+  });
+  const reception = creerReception({
+    lire: memoire.lireRetenusSpi,
+    garder: (lot) => recus.push(lot),
+  });
+  journal.transferer([1], [0], false);
+  horloge.t = 90;
+  journal.transferer([2], [0], true);
+  horloge.t = 110;
+  journal.relancer();
+  assert.deepEqual(
+    transit.map((lot) => [lot.liste.length, lot.ouvert]),
+    [[1, null]],
+  );
+  transit.forEach(reception.recevoir);
+  // The program then computes for ever, or waits.
+  reception.regarder(true);
+  assert.deepEqual(recus.at(-1).ouvert.parties[0].envoyes, [2]);
+  horloge.t = 210;
+  assert.equal(journal.avantAttente(), Infinity);
+  assert.deepEqual(transit.at(-1).ouvert.parties[0].envoyes, [2]);
 });

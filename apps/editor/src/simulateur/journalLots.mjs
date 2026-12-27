@@ -8,7 +8,7 @@ import { SANS_TEMOIN } from './retenus.mjs';
 // most as long. When the end does come, all of them are, told by their numbers to the page.
 const DUREE_SANS_FIN = 50; // ms
 // Between two sendings while the program goes on.
-const PERIODE = 100; // ms
+export const PERIODE = 100; // ms
 
 // The items of liste with the lines that plages tell: [{ de, a, pendant }], those numbered
 // after de and up to a, counted from 1 in the order they ended. avant: how many before liste.
