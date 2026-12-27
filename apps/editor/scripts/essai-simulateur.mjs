@@ -98,8 +98,8 @@ export function modulesManquants(fichiers, { fichiersLib, catalogue }) {
 // --- What a run says ---------------------------------------------------------------
 
 // The error of a run, or null. A traceback counts even when the program goes on: that of a
-// callback. So does a component that does not answer (E10 of steami): the program goes on with
-// a wrong value.
+// callback. So does a component that does not answer (E10 of steami), the program goes on with a
+// wrong value, and a Power module that is missing (J05 of jacdac), its simulated modules go on.
 function erreurDe({ raison, texte, panne, scenario }) {
   if (panne) return panne;
   const lignes = texte.split('\n');
@@ -108,7 +108,7 @@ function erreurDe({ raison, texte, panne, scenario }) {
     const erreur = lignes.slice(trace + 1).find((l) => l && !l.startsWith(' '));
     return erreur ?? lignes[trace];
   }
-  const absent = lignes.find((l) => l.startsWith('[STeaMi] ') && l.endsWith('(E10)'));
+  const absent = lignes.find((l) => /^\[STeaMi\] .*\((E10|J05)\)$/.test(l));
   if (absent) return absent;
   if (raison === 'erreur') return lignes.filter(Boolean).at(-1) ?? 'no message';
   return scenario ?? null;

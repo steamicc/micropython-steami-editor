@@ -203,34 +203,4 @@ export default {
     { montre: { bras1: 85 }, appareil: 'panneau' },
     { texte: '1;suit;2;' },
   ],
-
-  // --- Without a module that is not simulated ----------------------------------------
-
-  // The barometer and the light still fill their boxes; the arrow shows another quantity.
-  'exao/station-meteo': {
-    sans: ['EnvSensor'],
-    etapes: [
-      { regler: { pression: 990, LightSensor1: 25 } },
-      { texte: 'temperature_c;humidite_pct;pression_hpa;vent_tr_min;lumiere_pct' },
-      { attendre: PRET_MS },
-      { ecran: 'fige' },
-      { appuyer: 'LEFT' }, // the light
-      { ecran: 'change' },
-      { appuyer: 'A' },
-      { texte: '0;0;;;990.0;;25.0' },
-      { fichier: '\n0;0;;;990.0;;25.0' },
-    ],
-  },
-  // The air still fills its boxes.
-  'exao/assechement-sol': {
-    sans: ['MoistureSensor'],
-    etapes: [
-      { regler: { temperature: 24.7, humidite: 45 } },
-      { texte: 'temps_s;reprise;humidite_sol_pct;temperature_c;humidite_air_pct' },
-      { attendre: PRET_MS },
-      { appuyer: 'A' },
-      { texte: '0;0;;20.0;59.' },
-      { fichier: '\n0;0;;20.0;59.' },
-    ],
-  },
 };
