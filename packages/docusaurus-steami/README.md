@@ -38,6 +38,15 @@ packages whose name contains `docusaurus`: do not rename it.
   tools of `src/outils/blocs/` run from the root of the site: `generer.sh <interfaces>` makes
   `static/blocs/` again, `verifier.mjs` checks it against the pages. A block shown by `bloc` carries the
   class `steami-bloc`, for the rules of the site (margins, display).
+- For the code blocks of its pages, in `remarkPlugins` and in this order:
+  `@steamicc/docusaurus-steami/remark/code-file` (fills a block marked `file=` with a fetched file;
+  options `ligneVersion` and `conseil`), `…/remark/micropython-run` (gives a `python` block its bar;
+  option `modulesParPrefixe` for a site that does not fetch `micropython-steami-lib`) and
+  `…/remark/exemple-encadre`. Each reads the root of the site from the file it is given.
+- For « Vérifier la pile radio » under the sketches that use Bluetooth: the plugin
+  `@steamicc/docusaurus-steami/greffon/croquis-ble` in its `plugins`, and in its `prebuild`, after
+  the sketches are fetched, `node node_modules/@steamicc/docusaurus-steami/src/outils/croquis-ble.mjs`,
+  which writes `src/data/croquis-ble.json`.
 - For the radio listener, the plugin `@steamicc/docusaurus-steami/greffon/sonde-ecouteur` in its
   `plugins`: it reads the two probes the site has fetched (`kit-cyber/ecouteur` of each sample).
 - The version of `@steamicc/board-connection`, a peer dependency: the page has a single board.
