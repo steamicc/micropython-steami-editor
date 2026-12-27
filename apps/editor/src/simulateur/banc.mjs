@@ -53,19 +53,32 @@ function kitDe(externes) {
   return kits.get(externes);
 }
 
+// A time that only the program moves on: a wait lasts what was asked, whatever else the machine
+// does meanwhile. Each look at the clock takes 1 µs, so that a program may wait in a loop.
+export function creerHorlogeSimulee() {
+  let t = 0;
+  return {
+    horloge: () => (t += 0.001),
+    // The memory of the engine, which waits in this time.
+    suivre: (memoire) => ({ ...memoire, attendre: (ms) => void (t += Math.max(0, ms)) }),
+  };
+}
+
 // Runs a program (enProjet) in this thread.
 // preparer(page): before the engine is loaded; pret(): just before the program runs.
 // page: that of a former run, for what the board keeps (its storage). courrier: functions for
 // other messages than the output (courrier.mjs). externes: the modules of the page
 // (modulesExternes.mjs), of the same memory; none by default.
 // observer: that of the message 'executer' (simulateur.mjs), for a program that is marked.
+// temps: creerHorlogeSimulee(), for what depends on the time; the real one by default.
 // Gives { fin, texte, paquets, page, moteur, externes, kit }, kit as for lancerDansWorker().
 export async function lancer(
   fichiers,
   {
     preparer = () => {},
     pret = () => {},
-    page = creerMemoire(),
+    temps,
+    page = creerMemoire({ horloge: temps?.horloge }),
     externes = creerModulesExternes({ memoire: page }),
     courrier = {},
     observer,
@@ -74,7 +87,8 @@ export async function lancer(
   preparer(page);
   const paquets = [];
   const moteur = await creerMoteur({
-    memoire: coteMoteur(page.tampon),
+    memoire: temps ? temps.suivre(coteMoteur(page.tampon)) : coteMoteur(page.tampon),
+    horloge: temps?.horloge,
     stockage: page.stockage.tampon,
     charger,
     courrier: {

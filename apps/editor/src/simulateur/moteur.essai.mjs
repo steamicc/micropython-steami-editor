@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test, { after } from 'node:test';
-import { arreterTout, lancer, lancerDansWorker } from './banc.mjs';
+import { arreterTout, creerHorlogeSimulee, lancer, lancerDansWorker } from './banc.mjs';
 import { PALETTE } from './palette.mjs';
 import { TEXTES } from '../textes/fr.mjs';
 import { messageNonSimule } from './nonSimules.mjs';
@@ -523,10 +523,11 @@ print(ticks_diff(ticks_ms(), t) < 1000)
   }
 });
 
-// The notes of a program that the page hears: [hz, start in ms from the first one, length].
+// The notes of a program that the page hears, in the simulated time: [hz, start in ms from the first one, length].
 async function notesDe(programme, sortie = /^$/) {
   let recu;
   const { texte, page } = await lancer(programme, {
+    temps: creerHorlogeSimulee(),
     preparer: (p) => {
       recu = p;
       p.ecouter(true);
@@ -543,8 +544,8 @@ async function notesDe(programme, sortie = /^$/) {
     ])
     .filter(([hz]) => hz > 0);
 }
-// Within ms: the program is not alone on the machine.
-function verifierNotes(notes, attendues, ms = 8) {
+// Within ms: the clock of the board counts whole ones.
+function verifierNotes(notes, attendues, ms = 2) {
   assert.deepEqual(
     notes.map(([hz]) => hz),
     attendues.map(([hz]) => hz),
@@ -589,24 +590,20 @@ sleep_ms(40)
 tone(600)
 sleep_ms(40)
 `);
-  verifierNotes(
-    notes,
-    [
-      [440, 0, 40],
-      [501, 80, 40],
-      [600, 120, 40],
-    ],
-    15,
-  );
+  verifierNotes(notes, [
+    [440, 0, 40],
+    [501, 80, 40],
+    [600, 120, 40],
+  ]);
 });
 
 test('after the program, a note that has an end plays up to it, but after an error or a reset', async () => {
   const debut = 'from steami import tone\ntone(440, 500)\n';
   verifierNotes(await notesDe(debut), [[440, 0, 500]]);
   verifierNotes(await notesDe(`${debut}raise SystemExit\n`), [[440, 0, 500]]);
-  verifierNotes(await notesDe('from steami import tone\ntone(440)\n'), [[440, 0, 0]], 15);
-  verifierNotes(await notesDe(`${debut}import machine\nmachine.reset()\n`), [[440, 0, 0]], 15);
-  verifierNotes(await notesDe(`${debut}1 / 0\n`, /ZeroDivisionError/), [[440, 0, 0]], 15);
+  verifierNotes(await notesDe('from steami import tone\ntone(440)\n'), [[440, 0, 0]]);
+  verifierNotes(await notesDe(`${debut}import machine\nmachine.reset()\n`), [[440, 0, 0]]);
+  verifierNotes(await notesDe(`${debut}1 / 0\n`, /ZeroDivisionError/), [[440, 0, 0]]);
 });
 
 test('a register read is one transfer: no callback between its address and its data', async () => {
@@ -656,16 +653,12 @@ sleep_ms(40)
 machine.Pin('SPEAKER', machine.Pin.OUT)
 sleep_ms(40)
 `);
-  verifierNotes(
-    notes,
-    [
-      [440, 0, 40],
-      [880, 80, 40],
-      [1000, 160, 40],
-      [1000, 240, 40],
-    ],
-    15,
-  );
+  verifierNotes(notes, [
+    [440, 0, 40],
+    [880, 80, 40],
+    [1000, 160, 40],
+    [1000, 240, 40],
+  ]);
 });
 
 test('notes played by a timer keep its rhythm', async () => {

@@ -565,58 +565,70 @@ test('eight services, two registers for each control: the extension goes on', as
   await attendre(() => valeursDe(b).join() === '100,101,102,103,104,105,106,107');
 });
 
-test('a minute of a program that writes every 10 ms, copied by eight services: it goes on', async (t) => {
-  const horloge = { t: 0 };
-  // The page counts the messages with it; the worker has its own.
-  t.mock.method(performance, 'now', () => horloge.t);
-  const LU = 0x101;
-  const b = await banc(
-    `const { services } = jacdac.brancher({
+// 2 s of computation alone on a machine, 13 s on a loaded one: more than the limit of npm test.
+const LONG = { timeout: 60_000 };
+
+test(
+  'a minute of a program that writes every 10 ms, copied by eight services: it goes on',
+  LONG,
+  async (t) => {
+    const horloge = { t: 0 };
+    // The page counts the messages with it; the worker has its own.
+    t.mock.method(performance, 'now', () => horloge.t);
+    const LU = 0x101;
+    const b = await banc(
+      `const { services } = jacdac.brancher({
       services: Array(8).fill({ service: 'servo', valeurs: { actual_angle: 0 } }) });
     panneau.decrire(services.map((_, i) => ({ type: 'valeur', id: 'bras' + i, nom: 'Bras' })));
     services.forEach((s, i) => s.surEcriture('angle', (v) => {
       s.changer('actual_angle', v);
       panneau.changer('bras' + i, { valeur: v });
     }));`,
-    { horloge },
-  ).pret();
-  const avant = b.recus.length;
-  let groupes = b.groupes().length;
-  for (; horloge.t < 60_000 && !b.appareil.arret; horloge.t += 10) {
-    const angle = 1 + ((horloge.t / 10) % 90);
-    for (let service = 0; service < 8; service++) {
-      b.ecrire(ANGLE, [0, 0, angle, 0], { service });
+      { horloge },
+    ).pret();
+    const avant = b.recus.length;
+    let groupes = b.groupes().length;
+    for (; horloge.t < 60_000 && !b.appareil.arret; horloge.t += 10) {
+      const angle = 1 + ((horloge.t / 10) % 90);
+      for (let service = 0; service < 8; service++) {
+        b.ecrire(ANGLE, [0, 0, angle, 0], { service });
+      }
+      if (b.groupes().length === groupes) continue;
+      // The extension answers within these 10 ms.
+      groupes = b.groupes().length;
+      const { octets, service } = b.groupes().at(-1).faits.at(-1);
+      const voulu = Buffer.from(octets).toString('hex');
+      for (let i = 0; i < 1e5 && b.registre(LU, service) !== voulu && !b.appareil.arret; i++) {
+        await new Promise(setImmediate);
+      }
     }
-    if (b.groupes().length === groupes) continue;
-    // The extension answers within these 10 ms.
-    groupes = b.groupes().length;
-    const { octets, service } = b.groupes().at(-1).faits.at(-1);
-    const voulu = Buffer.from(octets).toString('hex');
-    for (let i = 0; i < 1e5 && b.registre(LU, service) !== voulu && !b.appareil.arret; i++) {
-      await new Promise(setImmediate);
-    }
-  }
-  assert.equal(b.appareil.arret, null, `stopped after ${horloge.t} ms`);
-  assert.ok(groupes > 1000, `${groupes} groups`);
-  const parSeconde = (b.recus.length - avant) / 60;
-  assert.ok(parSeconde <= 50, `${parSeconde} messages a second`);
-  horloge.t += 100;
-  b.ecrire(ANGLE, [0, 0, 100, 0], { service: 7 });
-  await attendre(() => valeursDe(b)[7] === '100' && b.registre(LU, 7) === '00006400');
-});
+    assert.equal(b.appareil.arret, null, `stopped after ${horloge.t} ms`);
+    assert.ok(groupes > 1000, `${groupes} groups`);
+    const parSeconde = (b.recus.length - avant) / 60;
+    assert.ok(parSeconde <= 50, `${parSeconde} messages a second`);
+    horloge.t += 100;
+    b.ecrire(ANGLE, [0, 0, 100, 0], { service: 7 });
+    await attendre(() => valeursDe(b)[7] === '100' && b.registre(LU, 7) === '00006400');
+  },
+);
 
-test('300 commands a second, shown one by one: all heard, and the extension goes on', async () => {
-  const b = await banc(`const { services: [s] } = jacdac.brancher({ services: ['vibrationmotor'] });
+test(
+  '300 commands a second, shown one by one: all heard, and the extension goes on',
+  LONG,
+  async () => {
+    const b =
+      await banc(`const { services: [s] } = jacdac.brancher({ services: ['vibrationmotor'] });
     panneau.decrire([{ type: 'valeur', id: 'v', nom: 'V' }]);
     let n = 0;
     s.surCommande('vibrate', () => panneau.changer('v', { valeur: (n += 1) }));`).pret();
-  const { fois, parSeconde } = await debitDe(b, 4000, () => {
-    for (let i = 0; i < 3; i++) b.ecrire(0x80, [1, 2], { genre: 'commande' });
-  });
-  assert.equal(b.appareil.arret, null);
-  assert.ok(parSeconde <= 40, `${parSeconde} messages a second`);
-  await attendre(() => valeursDe(b)[0] === String(3 * fois));
-});
+    const { fois, parSeconde } = await debitDe(b, 4000, () => {
+      for (let i = 0; i < 3; i++) b.ecrire(0x80, [1, 2], { genre: 'commande' });
+    });
+    assert.equal(b.appareil.arret, null);
+    assert.ok(parSeconde <= 40, `${parSeconde} messages a second`);
+    await attendre(() => valeursDe(b)[0] === String(3 * fois));
+  },
+);
 
 test('an event, with its values', async () => {
   const b = banc(`const { services: [s, m] } = jacdac.brancher({ services: ['servo', 'power'] });

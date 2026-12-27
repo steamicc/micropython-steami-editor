@@ -6,7 +6,13 @@ import { CLE_SECOURS, cleSecours, creerControleur } from './controleur.mjs';
 import { FauxLocks } from './fauxLocks.mjs';
 import { ouvrirStockage } from './stockage.mjs';
 
-const attendre = (ms = 25) => new Promise((r) => setTimeout(r, ms));
+// The base of the tests (fake-indexeddb) goes on by turns of the event loop, not by the clock:
+// a loaded machine makes few of them in 25 ms. Hence both.
+const TOURS = 200;
+async function attendre(ms = 25) {
+  await new Promise((r) => setTimeout(r, ms));
+  for (let i = 0; i < TOURS; i++) await new Promise(setImmediate);
+}
 
 // Fake timers: nothing fires until avancer() is called.
 function fauxMinuteurs() {

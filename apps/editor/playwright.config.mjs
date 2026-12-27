@@ -76,6 +76,9 @@ const reglageEssai = ecrireReglage('reglage.json', {
   joursJournaux: 1,
 });
 
+// A build takes a few seconds, and minutes when GitHub is slow to give what a new pin asks for.
+const CONSTRUCTION_MS = 300_000;
+
 export default defineConfig({
   forbidOnly: !!process.env.CI,
   testDir: './e2e',
@@ -108,7 +111,7 @@ export default defineConfig({
       env: { PARTAGE_REGLAGE: reglageFerme },
       url: URL_EDITEUR,
       reuseExistingServer: !process.env.CI,
-      timeout: 120_000,
+      timeout: CONSTRUCTION_MS,
     },
     ...(PREMIER_SEUL
       ? []
@@ -120,7 +123,7 @@ export default defineConfig({
             env: { PARTAGE_REGLAGE: reglageEssai, EDITEUR_SORTIE: 'dist-partage' },
             url: URL_EDITEUR_PARTAGE,
             reuseExistingServer: false,
-            timeout: 120_000,
+            timeout: CONSTRUCTION_MS,
           },
           {
             command: 'node ../partage/src/principal.mjs',

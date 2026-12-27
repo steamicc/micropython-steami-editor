@@ -636,11 +636,15 @@ while True:
     const page = await context.newPage();
     await ouvrir(page, {
       largeur: 700,
+      // Not wait_for_press(): it drops a tap made before the call, and « pret » shows before it.
       programme: `from steami import Buttons
+from time import sleep_ms
 b = Buttons()
 b.begin()
 print('pret')
-print('appui', b.wait_for_press())
+while not b.was_pressed('UP'):
+    sleep_ms(10)
+print('appui UP')
 `,
     });
     await essayer(page);
