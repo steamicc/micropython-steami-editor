@@ -2582,7 +2582,8 @@ h2.section-titre {
   color: var(--gris);
 }
 
-/* One paragraph: the height of the panel goes to the exchanges. */
+/* The problems are one paragraph, under the state: the height of the panel goes to the
+   exchanges. */
 .echanges > [role='status']:not(:empty) {
   padding: 4px 12px;
   border-bottom: 1px solid var(--bordure);
@@ -2590,7 +2591,7 @@ h2.section-titre {
   line-height: 1.4;
 }
 
-.echanges > [role='status'] > p {
+.echanges > [role='status'] > .echanges-probleme {
   display: inline;
   margin-right: 6px;
 }
@@ -4196,8 +4197,7 @@ li.signal-trame {
   padding: 0 12px 4px;
 }
 
-/* In the note, not above it: nothing shows there while the rows scroll. */
-.pas-variables > :first-child {
+.pas-variables h3 {
   padding-top: 4px;
 }
 
@@ -4205,7 +4205,7 @@ li.signal-trame {
   border-collapse: collapse;
 }
 
-.pas-variables caption,
+.pas-variables h3,
 .pas-echanges-titre h3 {
   margin: 0;
   text-align: left;
@@ -4246,7 +4246,7 @@ li.signal-trame {
   color: var(--gris);
 }
 
-/* In sight whatever the rows. */
+/* Under the title, then in sight whatever the rows. */
 .pas-variables .pas-note {
   position: sticky;
   top: 0;
@@ -4271,6 +4271,11 @@ li.signal-trame {
   .pas-variables {
     flex: 0 1 auto;
     min-height: 2.6rem;
+  }
+
+  /* The note on two lines, and a whole row under it. */
+  .pas-variables:has(> .pas-note) {
+    min-height: 3.8rem;
   }
 
   .pas-echanges {

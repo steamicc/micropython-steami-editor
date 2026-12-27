@@ -1081,6 +1081,18 @@ test('in Jacdac at 1440x900, two lines of the list hold under two messages', asy
   const ligne = (await lignesJacdac(page).boundingBox()).height;
   const place = await listeJacdac(page).evaluate((e) => e.clientHeight);
   expect(place).toBeGreaterThanOrEqual(2 * ligne);
+  // The messages start a line under the state, and follow each other there.
+  const [etat, un, deux] = await vue(page)
+    .locator('.echanges > [role=status] > p')
+    .evaluateAll((ps) =>
+      ps.map((p) => {
+        const rects = [...p.getClientRects()];
+        return { gauche: rects[0].left, haut: rects[0].top, bas: rects.at(-1).bottom };
+      }),
+    );
+  expect(un.gauche).toBe(etat.gauche);
+  expect(un.haut).toBeGreaterThanOrEqual(etat.bas - 2);
+  expect(deux.haut).toBeLessThan(un.bas);
 });
 
 // The frame of this capture with a wrong byte: two runs of different lengths change places.
