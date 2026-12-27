@@ -513,6 +513,7 @@ export const TEXTES = {
   courbesExemples: [
     { code: 'print(t.read())', texte: 'une courbe' },
     { code: 'print("temp:", t.read())', texte: 'un graphique nommé « temp »' },
+    { code: 'print("Distance :", d, "mm")', texte: 'un graphique « Distance (mm) »' },
     { code: 'print(a.read())', texte: 'x, y et z sur un graphique' },
   ],
   courbesVideAutres: 'Les autres lignes de texte restent dans la console.',

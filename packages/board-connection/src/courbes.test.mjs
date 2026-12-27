@@ -248,3 +248,24 @@ test('the marks of a table count neither as graphs nor when lines go', () => {
   assert.equal(a.v.at(-1), 24);
   assert.equal(a.v.length, c.etat.lignes.length);
 });
+
+test('after a table that went ahead of the clock, the time still advances', () => {
+  let t = 1000;
+  const c = faire({ maintenant: () => t });
+  c.ajouter('temps_ms;a\n0;1\n5000;2\n');
+  for (const arrivee of [1100, 1600, 2100]) {
+    t = arrivee;
+    c.ajouter('temp: 21\n');
+  }
+  assert.deepEqual(
+    c.etat.lignes.map((l) => l.t),
+    [1000, 6000, 6000, 6500, 7000],
+  );
+  t = 2600;
+  c.ajouter('0;3\n');
+  assert.equal(c.etat.lignes.at(-1).t, 7500);
+  c.vider();
+  t = 3000;
+  c.ajouter('temp: 21\n');
+  assert.equal(c.etat.debut, 3000);
+});

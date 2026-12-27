@@ -35,7 +35,8 @@ function derniere({ t, v }, a) {
 
 // Of the window { de, a } (fenetre) of a store of curves (courbes.mjs): [{ nom, titre, description,
 // bornes: { min, max } or null, temps, series: [{ nom, titre, derniere, morceaux }] }].
-// titre of a series: null when it repeats the one of its figure (print("temp:", t)). temps: the
+// titre of a series: null when it repeats the one of its figure (print("temp:", t)), or is only a
+// rank, alone (print(t)). temps: the
 // start and the middle of the window, empty when it has no duration. Series and graphs that only
 // have values after a (arrived during a pause) are left out.
 export function figuresDesCourbes(etat, { de, a }) {
@@ -52,13 +53,13 @@ export function figuresDesCourbes(etat, { de, a }) {
       nom: g.nom,
       titre: g.nom || TEXTES_FIGURES.sansNom,
       description: TEXTES_FIGURES.description(
-        series.map((s) => nomDeColonne({ graphique: g.nom, serie: s.nom })),
+        series.map((s) => nomDeColonne({ graphique: g.nom, serie: s.nom }, series.length === 1)),
       ),
       bornes: bornes && { min: borne(bornes.min, ecart), max: borne(bornes.max, ecart) },
       temps,
       series: series.map((s) => ({
         nom: s.nom,
-        titre: series.length === 1 && s.nom === g.nom ? null : s.nom,
+        titre: series.length === 1 && (s.nom === g.nom || g.nom === '') ? null : s.nom,
         derniere: derniere(s, a),
         morceaux: bornes ? polylignes(s, { de, a, ...bornes, ruptures }) : [],
       })),

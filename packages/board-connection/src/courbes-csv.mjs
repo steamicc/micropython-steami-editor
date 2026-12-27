@@ -3,8 +3,9 @@
 
 const BOM = '\uFEFF';
 
-export function nomDeColonne({ graphique, serie }) {
-  if (graphique === '') return serie;
+// Values without a name have ranks, from 1; seule: there is only one of them.
+export function nomDeColonne({ graphique, serie }, seule = false) {
+  if (graphique === '') return seule ? 'valeur' : `valeur ${serie}`;
   return graphique === serie ? graphique : `${graphique}.${serie}`;
 }
 
@@ -22,19 +23,21 @@ function cellule(valeur) {
 export function csvDesCourbes(etat) {
   const colonnes = [];
   const index = new Map();
+  const cle = ({ graphique, serie }) => `${graphique}\0${serie}`;
   for (const { valeurs } of etat.lignes) {
     for (const v of valeurs) {
-      const nom = nomDeColonne(v);
-      if (!index.has(nom)) {
-        index.set(nom, colonnes.length);
-        colonnes.push(nom);
+      if (!index.has(cle(v))) {
+        index.set(cle(v), colonnes.length);
+        colonnes.push(v);
       }
     }
   }
-  let texte = `${BOM}${['temps (s)', ...colonnes.map(champ)].join(';')}\r\n`;
+  const seule = colonnes.filter((c) => c.graphique === '').length === 1;
+  const noms = colonnes.map((c) => champ(nomDeColonne(c, seule)));
+  let texte = `${BOM}${['temps (s)', ...noms].join(';')}\r\n`;
   for (const { t, valeurs } of etat.lignes) {
     const cases = new Array(colonnes.length).fill('');
-    for (const v of valeurs) cases[index.get(nomDeColonne(v))] = cellule(v.valeur);
+    for (const v of valeurs) cases[index.get(cle(v))] = cellule(v.valeur);
     const temps = ((t - etat.debut) / 1000).toFixed(3).replace('.', ',');
     texte += `${[temps, ...cases].join(';')}\r\n`;
   }

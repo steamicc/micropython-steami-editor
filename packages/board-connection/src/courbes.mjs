@@ -33,6 +33,7 @@ export function creerCourbes({
   let entete = null; // of the table that the program prints (lireEntete)
   let origine = null; // when the time of the table was 0, and the last time read
   let tempsLu = 0;
+  let avance = 0; // how far a table, printed all at once, went ahead of the clock
   let version = 0;
   let planifie = false;
   const abonnes = new Set();
@@ -108,8 +109,10 @@ export function creerCourbes({
 
   function ligne(brut, arrivee) {
     const texte = brut.replace(CONTROLE, '');
-    // The times never go back (courbes-trace.mjs): a table may have gone ahead of the clock.
-    let t = Math.max(arrivee, etat.lignes.at(-1)?.t ?? arrivee);
+    // The times never go back (courbes-trace.mjs). What comes after a table that went ahead of the
+    // clock follows it, at its own pace.
+    avance = Math.max(avance, (etat.lignes.at(-1)?.t ?? arrivee) - arrivee);
+    let t = arrivee + avance;
     let lues = lireLigne(texte);
     if (!lues) {
       const rangee = lireTableau(texte, entete);
@@ -263,6 +266,7 @@ export function creerCourbes({
       queue = [];
       entete = null;
       origine = null;
+      avance = 0;
       etat = vide();
       publier();
     },

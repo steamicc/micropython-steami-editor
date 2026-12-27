@@ -146,6 +146,21 @@ test('Télécharger gives a CSV named after the project', async ({ page }) => {
   expect(texte.slice(1).split('\r\n')[0]).toBe('temps (s);temp;accel.x;accel.y;accel.z');
 });
 
+test('a line written for a reader, with its units, is plotted', async ({ page }) => {
+  await onglet(page, TEXTES.ongletCourbes).click();
+  await lancer(page);
+  await imprimer(page, 'Température : 21.5 °C, humidité : 40 %');
+  await imprimer(page, 'Temps restant : 5 essais');
+  await imprimer(page, 'Température : 21.7 °C, humidité : 41 %');
+  await expect(page.getByRole('figure')).toHaveCount(2);
+  await expect(valeurs(figure(page, 'Température (°C)'))).toHaveText('21,7');
+  await expect(valeurs(figure(page, 'humidité (%)'))).toHaveText('41');
+  const telechargement = page.waitForEvent('download');
+  await bouton(page, TEXTES.courbesTelecharger).click();
+  const texte = await readFile(await (await telechargement).path(), 'utf8');
+  expect(texte.slice(1).split('\r\n')[0]).toBe('temps (s);Température (°C);humidité (%)');
+});
+
 test('values printed while the console is shown, or the panel hidden, are plotted', async ({
   page,
 }) => {

@@ -29,7 +29,7 @@ test('the csv holds one column per value and one row per line', () => {
 test('NaN is an empty cell and exponents are kept', () => {
   const etat = {
     debut: 5,
-    lignes: [{ t: 5, valeurs: [v('', 'a', NaN), v('', 'b', 1e-7)] }],
+    lignes: [{ t: 5, valeurs: [v('a', 'a', NaN), v('b', 'b', 1e-7)] }],
   };
   assert.equal(csvDesCourbes(etat), '\uFEFFtemps (s);a;b\r\n0,000;;1e-7\r\n');
 });
@@ -61,4 +61,23 @@ test('the texts of a table have their column, quoted when they must be', () => {
     lignes: [{ t: 0, valeurs: [texte('lieu', 'cour 2.b'), texte('n', 'a"b'), v('db', 'db', 1.5)] }],
   };
   assert.equal(csvDesCourbes(etat), '\uFEFFtemps (s);lieu;n;db\r\n0,000;cour 2.b;"a""b";1,5\r\n');
+});
+
+test('the column of a value without a name', () => {
+  const seul = { debut: 0, lignes: [{ t: 0, valeurs: [v('', '1', 5)] }] };
+  assert.equal(csvDesCourbes(seul), '\uFEFFtemps (s);valeur\r\n0,000;5\r\n');
+  // One line with one value, another with two: the first is the same curve.
+  const deux = {
+    debut: 0,
+    lignes: [...seul.lignes, { t: 10, valeurs: [v('', '1', 6), v('', '2', 7)] }],
+  };
+  assert.equal(
+    csvDesCourbes(deux),
+    '\uFEFFtemps (s);valeur 1;valeur 2\r\n0,000;5;\r\n0,010;6;7\r\n',
+  );
+});
+
+test('a curve named like the values without a name keeps its own column', () => {
+  const etat = { debut: 0, lignes: [{ t: 0, valeurs: [v('', '1', 5), v('valeur', 'valeur', 6)] }] };
+  assert.equal(csvDesCourbes(etat), '\uFEFFtemps (s);valeur;valeur\r\n0,000;5;6\r\n');
 });
