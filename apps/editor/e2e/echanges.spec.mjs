@@ -316,23 +316,26 @@ test('a choice does not outlive its run, made again while another view shows', a
 });
 
 test('a choice does not outlive its run, made again by Ctrl-D in the console', async ({ page }) => {
-  await ouvrir(page, { programme: `${tours(60)}print('fini')\n` });
+  await ouvrir(page, {
+    programme: `${tours(60)}from time import ticks_us\nprint('fini', ticks_us())\n`,
+  });
   await essayer(page);
   await expect.poll(() => lignes(page).count(), { timeout: 30_000 }).toBeGreaterThan(100);
   await lignes(page).nth(2).click();
   await expect(choisie(page)).toHaveCount(1);
   await onglet(page, TEXTES.ongletConsole).click();
   const sortie = page.getByRole('region', { name: TEXTES.consoleSortie });
-  await expect(sortie).toContainText('fini');
+  await expect(sortie).toContainText(/fini \d+/);
+  const premiere = (await sortie.textContent()).trim();
   await page.getByRole('textbox', { name: TEXTES.saisieEtiquetteSimulateur }).press('Control+d');
-  // Emptied by the new run, then written again.
-  await expect(sortie).not.toContainText('fini');
-  await expect(sortie).toContainText('fini', { timeout: 30_000 });
+  // Written again by the new run, at another time.
+  await expect(sortie).not.toContainText(premiere);
+  await expect(sortie).toContainText(/fini \d+/, { timeout: 30_000 });
   await onglet(page, TEXTES.ongletAnalyseur).click();
   await sansChoixEtEnBas(page);
 });
 
-// An item chosen while it is open, which ends two seconds later, then is forgotten.
+// An item chosen while it is open, which ends some seconds later, then is forgotten.
 const OUVERTS = {
   I2C: {
     vue: TEXTES_BUS.vueEchanges,
@@ -343,7 +346,7 @@ from time import sleep
 bus = Steami.i2c()
 bus.readfrom_mem(0x20, 0x09, 1)
 bus.writeto(0x76, b'\\xD0', False)
-sleep(3)
+sleep(5)
 bus.readfrom(0x76, 1)
 sleep(3)
 while True:
@@ -359,7 +362,7 @@ while True:
     programme: `from time import sleep
 print('un')
 print('debut', end='')
-sleep(3)
+sleep(5)
 print(' suite')
 sleep(3)
 n = 0
@@ -378,7 +381,7 @@ for (const [quoi, { vue: nom, mots, fini, programme }] of Object.entries(OUVERTS
     await bouton(page, nom).click();
     await essayer(page);
     await expect(items(page)).toHaveCount(2, { timeout: 30_000 });
-    await items(page).last().click();
+    await items(page).nth(1).click();
     await expect(phrase(page)).toBeVisible();
     await expect(phrase(page)).not.toContainText(fini);
   };
@@ -391,7 +394,7 @@ for (const [quoi, { vue: nom, mots, fini, programme }] of Object.entries(OUVERTS
     page,
   }) => {
     await choisirOuvert(page);
-    await expect(phrase(page)).toContainText(fini);
+    await expect(phrase(page)).toContainText(fini, { timeout: 15_000 });
     await oubliee(page);
     await expect(phrase(page)).toContainText(fini);
   });
@@ -402,7 +405,7 @@ for (const [quoi, { vue: nom, mots, fini, programme }] of Object.entries(OUVERTS
     await choisirOuvert(page);
     await bouton(page, TEXTES_BUS.vueSpi).click();
     await expect(phrase(page)).toHaveCount(0);
-    await page.waitForTimeout(3500);
+    await page.waitForTimeout(5500);
     await bouton(page, nom).click();
     await expect(phrase(page)).toContainText(fini);
     await oubliee(page);
@@ -414,7 +417,7 @@ for (const [quoi, { vue: nom, mots, fini, programme }] of Object.entries(OUVERTS
   }) => {
     await choisirOuvert(page);
     await bouton(page, TEXTES_BUS.vueSpi).click();
-    await page.waitForTimeout(14_000);
+    await page.waitForTimeout(16_000);
     await bouton(page, nom).click();
     await expect(items(page)).toHaveCount(500);
     await expect(page.getByText(mots.choisir)).toBeVisible();
@@ -466,6 +469,9 @@ test('at 390 px, the sentence of a choice stays in view once its line is forgott
   await essayer(page);
   await expect(lignes(page).nth(20)).toBeAttached({ timeout: 30_000 });
   await page.setViewportSize({ width: 390, height: 844 });
+  // Laid out for that size: WebKit moves the view for some time.
+  const contenu = () => page.locator('.observation-vue').evaluate((e) => e.scrollHeight);
+  await expect.poll(contenu).toBeLessThan(200);
   await liste(page).focus();
   await page.keyboard.press('ArrowUp');
   await verifierEnVue(page.locator('.echanges-phrase'));
