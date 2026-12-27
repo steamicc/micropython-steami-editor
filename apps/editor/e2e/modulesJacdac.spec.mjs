@@ -745,6 +745,53 @@ while True:
   await expect(debrancher).toBeVisible();
 });
 
+test('two objects of a class, two modules: each its own, one unplugged leaves the other', async ({
+  page,
+}) => {
+  // The relay of the site, which comes alone: one module for each object.
+  await ouvrir(
+    page,
+    `from jacdac import Relay
+from time import sleep_ms
+lampe = Relay(0)
+pompe = Relay(1)
+while True:
+    lampe.on()
+    pompe.off()
+    print('etats', lampe.is_on(), pompe.is_on())
+    sleep_ms(200)
+`,
+  );
+  await executer(page);
+  await expect(sortie(page)).toContainText('etats True False', CHARGEMENT);
+  const module = (nom) => page.getByRole('group', { name: nom, exact: true });
+  const [ferme, ouvert] = [/Contact fermé/, /Contact ouvert/];
+  const etats = () =>
+    Promise.all(
+      ['Relay 1', 'Relay 2'].map(async (nom) => ferme.test(await module(nom).textContent())),
+    );
+  await expect.poll(async () => (await etats()).sort()).toEqual([false, true]);
+  const [un, autre] = (await etats())[0] ? ['Relay 1', 'Relay 2'] : ['Relay 2', 'Relay 1'];
+
+  // The one that is closed goes: the other object keeps its own module, still open.
+  await bouton(page, J.debrancher.nom(un)).click();
+  await expect(sortie(page)).toContainText('etats False False', { timeout: 10_000 });
+  await expect(module(un)).not.toContainText(ferme);
+  await expect(module(autre)).toContainText(ouvert);
+  await expect(bouton(page, J.debrancher.nom(autre))).toBeVisible();
+  await bouton(page, J.brancher.nom(un)).click();
+  await expect(module(un)).toContainText(ferme, { timeout: 10_000 });
+  await expect(module(autre)).toContainText(ouvert);
+  await bouton(page, TEXTES.arreter).click();
+
+  // One object left in the program: one module.
+  await remplir(page, "from jacdac import Relay\nlampe = Relay()\nprint('allumee', lampe.on())\n");
+  await executer(page);
+  await expect(sortie(page)).toContainText('allumee', CHARGEMENT);
+  await expect(module('Relay 2')).toHaveCount(0);
+  await expect(bouton(page, J.debrancher.nom('Relay'))).toBeVisible();
+});
+
 // The built site, whose catalogue has a winch too, a module that the pinned one does not have. site.code:
 // that of its extension, null for a network that fails, 'muet' for one that never answers; site.lus: how many times it was read.
 async function servirAvecTreuil(depuis, code) {
