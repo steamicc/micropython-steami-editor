@@ -99,7 +99,10 @@ export async function creerMoteur({
   horloge = horlogeCommune,
 }) {
   const { loadMicroPython, fichiers: bibliotheque } = await charger();
-  const serie = creerJournalSerie({ envoyer: courrier.serie, horloge });
+  const serie = creerJournalSerie({
+    ...{ envoyer: courrier.serie, horloge },
+    temoin: creerTemoin(memoire.retenusSerie),
+  });
   const paquets = creerPaquets({
     horloge,
     // Nothing of the page ends it: the changes of the buttons wait, with their time.
@@ -123,6 +126,7 @@ export async function creerMoteur({
   const suivi = creerJournalJacdac({
     ...{ envoyer: courrier.echangesJacdac, horloge },
     modules: () => carte.jacdac.modules(),
+    temoin: creerTemoin(memoire.retenusJacdac),
   });
   let uartOuvert = false; // the program has opened the Jacdac line, once
   let jacdacVu = -Infinity; // when the line was last looked at for the journal

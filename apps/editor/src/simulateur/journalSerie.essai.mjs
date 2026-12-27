@@ -173,3 +173,23 @@ test('an observed line in a loop does not send a batch at each pass', async () =
   assert.equal(textes(essai).join(''), '.'.repeat(5000));
   assert.ok(essai.lots.length < 500, `${essai.lots.length} batches`);
 });
+
+test('text without its end of line, then an endless computation: in the list', async () => {
+  const banc = await lancerDansWorker(
+    "print('é', end='')\nprint('b', end='')\nwhile True:\n    pass\n",
+  );
+  const { ouvert } = await banc.attendre((m) => m.type === 'serie' && m.ouvert);
+  assert.equal(texteDe(ouvert), 'éb');
+  await banc.arreter();
+});
+
+for (const ligne of [1, 2]) {
+  test(`a line of text printed by two lines, line ${ligne} observed: it is of it`, async () => {
+    const { source, ...marques } = marquage('print("a", end="")\nprint("b")\n', ligne);
+    const essai = await observer(source, { observer: marques });
+    assert.deepEqual(
+      essai.messages().map((m) => [texteDe(m), m.pendant]),
+      [['ab\r\n', { ligne, passage: 1 }]],
+    );
+  });
+}

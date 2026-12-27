@@ -2401,3 +2401,19 @@ test('a line of the console after a forced stop: the modules do not move', async
   const { type, externes } = b.worker.recus.at(-1);
   assert.deepEqual([type, b.angleDe(externes), externes[0].version], ['commander', 12, version]);
 });
+
+test('an I2C exchange without its stop: the last of the list, until a message says it ended', () => {
+  const b = banc();
+  const worker = b.demarrer();
+  const numeros = () => b.simulateur.echanges.liste.map((e) => e.numero);
+  worker.envoyer('echanges', { ...lot(1), ouverts: { I2CINT: { numero: 'ouvert' } } });
+  assert.deepEqual(numeros(), [0, 'ouvert']);
+  worker.envoyer('echanges', lot(1, 0, 1));
+  assert.deepEqual(numeros(), [0, 1]);
+  worker.envoyer('echanges', { ...lot(0), ouverts: { I2CEXT: { numero: 'ouvert' } } });
+  // The engine breaks: it stays, and a new run empties the list.
+  worker.casser('error', 'boum');
+  assert.deepEqual(numeros(), [0, 1, 'ouvert']);
+  b.simulateur.executer(projet('b'));
+  assert.deepEqual(numeros(), []);
+});

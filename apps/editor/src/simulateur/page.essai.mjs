@@ -151,3 +151,29 @@ while True:
   t.diagnostic(`${parSeconde.toFixed(1)} a second`);
   assert.ok(parSeconde >= 3 && parSeconde <= 20, `${parSeconde} a second`);
 });
+
+test('what an endless computation retains of each bus is on the page', async () => {
+  const page = ouvrirPage();
+  page.lancer(`from steami import Steami
+from jacdac import KeycapButton
+bouton = KeycapButton()
+print('fait')
+bouton.identify()
+Steami.i2c().writeto(0x76, b'\\xd0', False)
+print('sans fin', end='')
+while True:
+    pass
+`);
+  await page.attendreSortie('fait\n');
+  const { simulateur } = page;
+  const dernier = ({ liste }) => liste.at(-1);
+  await page.attendre(() => dernier(simulateur.echanges)?.coupe, 'the I2C exchange');
+  await page.attendre(
+    () => dernier(simulateur.echangesJacdac)?.genre === 'commande',
+    'the Jacdac command',
+  );
+  await page.attendre(
+    () => dernier(simulateur.messages)?.parties[0].octets.length === 8,
+    'the text without its end',
+  );
+});

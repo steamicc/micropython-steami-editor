@@ -15,7 +15,8 @@
 //                           'registre': a register has these bytes from now on, written by the
 //                           program or by a batch; 'commande'; 'identifier'
 //   echanges { liste, oublies }  the I2C exchanges finished since the last one, the last of them,
-//                           and how many before those are lost; plages and sansFin: of the
+//                           and how many before those are lost; ouverts: { bus: the one that waits
+//                           for its stop }, if there is one; plages and sansFin: of the
 //                           observed line, and valeur, what it put in its variables (journalI2c.mjs)
 //   echangesJacdac { liste, oublies }  those of the Jacdac line, and plages, as echanges; fond:
 //                           { liste, oublies } of its background frames, apart (journalJacdac.mjs)
@@ -43,8 +44,9 @@ const DONNEES = {
   jacdac: ({ cle, service, genre, code, octets, duProgramme }) => ({
     ...{ cle, service, genre, code, octets, duProgramme },
   }),
-  echanges: ({ liste, oublies, plages, sansFin, valeur }) => ({
+  echanges: ({ liste, oublies, plages, ouverts, sansFin, valeur }) => ({
     ...{ liste, oublies },
+    ...(ouverts && { ouverts }),
     ...(plages && { plages }),
     ...(sansFin !== undefined && { sansFin }),
     ...(valeur && { valeur }),

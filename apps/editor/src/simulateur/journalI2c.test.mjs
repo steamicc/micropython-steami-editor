@@ -385,3 +385,29 @@ test('expedier(): what is finished leaves at once, an open exchange goes on', ()
     [[2, false]],
   );
 });
+
+test('a writing open at the entry of a long line, that the line does not touch: not of it', () => {
+  const { journal, envois, horloge, tout } = banc();
+  journal.ecrire('I2CINT', 0x76, [1], true, false);
+  journal.pendant(LIGNE);
+  horloge.t = 60;
+  journal.balayer('I2CINT', [0x76]);
+  journal.sortir();
+  const liste = tout();
+  assert.deepEqual(marquerPlages(liste, 0, envois.at(-1).plages).map(pendantDe), [null, LIGNE]);
+});
+
+for (const [quoi, attente] of [
+  ['short', 0],
+  ['long', 60],
+])
+  test(`a ${quoi} line that goes on with an open exchange: it is of the line`, () => {
+    const { journal, envois, horloge, tout } = banc();
+    journal.ecrire('I2CINT', 0x76, [0xf7], true, false);
+    journal.pendant(LIGNE);
+    horloge.t = attente;
+    journal.lire('I2CINT', 0x76, [1], true);
+    journal.sortir();
+    const liste = tout();
+    assert.deepEqual(marquerPlages(liste, 0, envois.at(-1).plages).map(pendantDe), [LIGNE]);
+  });

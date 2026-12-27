@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import test, { afterEach } from 'node:test';
 import { decrire } from '../bus/phrases.mjs';
 import { marquage } from '../observation/marques.mjs';
-import { arreterTout, lancer, lancerDansWorker } from './banc.mjs';
+import { arreterTout, creerHorlogeSimulee, lancer, lancerDansWorker } from './banc.mjs';
 import { marquerPlages } from './journalI2c.mjs';
 
 afterEach(arreterTout);
@@ -183,10 +183,10 @@ bus.readfrom_mem(0x20, 0x09, 1)
 });
 
 // The line observed, as the page sends it: main.py marked (simulateur.mjs).
-const observerLigne = (source, ligne, autres = []) => {
+const observerLigne = (source, ligne, autres = [], options = {}) => {
   const principal = { nom: 'main.py', contenu: source };
   const { source: contenu, ...pourLeMoteur } = marquage(source, ligne, [principal, ...autres]);
-  return observer([{ ...principal, contenu }, ...autres], { observer: pourLeMoteur });
+  return observer([{ ...principal, contenu }, ...autres], { observer: pourLeMoteur, ...options });
 };
 const passages = (echanges) =>
   echanges.map(({ parties, pendant }) => [parties[0].adresse, pendant ?? null]);
@@ -591,3 +591,53 @@ for (const [nom, suite] of [
     assert.equal(lues.filter(({ parties: [p] }) => p?.octets[0] === 0x09).length, 100);
   });
 }
+
+test('two asyncio tasks on the same line: each value with its own passage', async () => {
+  const { fin, texte, lots } = await observerLigne(
+    `import asyncio
+async def attendre(ms, v):
+    await asyncio.sleep_ms(ms)
+    return v
+async def tache(ms, nom):
+    v = await attendre(ms, nom)
+    print(nom)
+async def principal():
+    await asyncio.gather(tache(300, 'a'), tache(600, 'b'))
+asyncio.run(principal())
+`,
+    6,
+    [],
+    { temps: creerHorlogeSimulee() },
+  );
+  assert.equal(fin, 'normale', texte);
+  assert.deepEqual(valeurs(lots), [
+    { ligne: 6, passage: 1, textes: ["'a'"] },
+    { ligne: 6, passage: 2, textes: ["'b'"] },
+  ]);
+});
+
+test('a value set just after a sending, then an endless computation: soon on the page', async () => {
+  const source = `from time import sleep_ms
+for v in (1, 2, 3):
+    w = v
+    sleep_ms(20)
+while True:
+    pass
+`;
+  const { source: contenu, ...observer } = marquage(source, 3);
+  const essai = await lancerDansWorker(contenu, { observer });
+  await essai.attendre((m) => m.valeur?.textes[0] === '3');
+});
+
+test('an exchange without its stop, then an endless computation: on the page, as cut', async () => {
+  const essai = await lancerDansWorker(`from steami import Steami
+Steami.i2c().writeto(0x76, b'\\xd0', False)
+while True:
+    pass
+`);
+  const { ouverts } = await essai.attendre((m) => m.type === 'echanges' && m.ouverts?.I2CINT);
+  assert.equal(ouverts.I2CINT.coupe, true);
+  assert.deepEqual(partiesDe(ouverts.I2CINT), [
+    { adresse: BME280, sens: 'ecriture', octets: [0xd0] },
+  ]);
+});
