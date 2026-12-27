@@ -186,6 +186,14 @@ test('a message in which a callback printed: its rest is dropped', () => {
   partout('\x1e{"type":"valeur","v":["2tic\r\n22\r\n', '22\r\n', [], 0);
 });
 
+test('a message in which a callback printed without an end of line: nothing else is dropped', () => {
+  const abime = '\x1e{"type":"valeur","ligne":3,"passage":.9,"v":["2"]}\r\n';
+  // At once: the program waits for the keyboard.
+  assert.equal(creerFiltre(() => {}).ajouter(`${abime}Nom ? `), 'Nom ? ');
+  partout(`${abime}\r\nMenu\r\n`, '\r\nMenu\r\n', [], 0);
+  partout(`${abime} "b": 2}\r\n`, ' "b": 2}\r\n', [], 0);
+});
+
 test('cut right at its start', () => {
   for (const debut of ['\x1e', '\x1e{', '\x1e{"ty', '\x1e{"type"']) {
     partout(`a${debut}${PERDU}AAkA"}\r\nb`, 'ab');

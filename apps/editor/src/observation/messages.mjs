@@ -113,8 +113,9 @@ export function creerFiltre(surMessage, surPerte = () => {}) {
         // Its end of line goes with it.
         reste = reste.slice(bout === ligne && fin === saut ? fin + 1 : bout.length);
         // A line that ends without the marker: a callback of the program (hard Timer) printed in
-        // the message, whose rest comes next.
-        jeter = bout === ligne && fin === saut;
+        // the message, whose rest comes next. Not after its last brace: that callback printed no
+        // end of line.
+        jeter = bout === ligne && fin === saut && !/\}\r?$/.test(ligne);
         if (coupee) surPerte(garde);
       } else {
         montre += DEBUT;
