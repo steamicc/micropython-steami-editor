@@ -403,7 +403,7 @@ function decrireJacdac(echange) {
     const paquet = rapports.at(-1);
     const valeur = valeurDuPaquet(echange, paquet);
     const dites = rapports.map((p) => valeurDite(valeurDuPaquet(echange, p), p.charge));
-    const phrases = [demande, J.repond([...new Set(dites)])];
+    const phrases = [demande, J.repond(dites.filter((dite, i) => dite !== dites[i - 1]))];
     if (valeur && registre.note) phrases.push(registre.note);
     return {
       acteurs,

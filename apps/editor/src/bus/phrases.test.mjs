@@ -592,6 +592,8 @@ test('two reports of the same register in one frame: both are said, the last one
   assert.match(d.phrase, /Le module répond 25 %, puis 50 %\.$/);
   assert.equal(d.resume, '50 %');
   assert.match(deux([0, 0x40], [0, 0x40]).phrase, /Le module répond 25 %\.$/);
+  const retour = deux([0, 0x40], [0, 0x80], [0, 0x40]);
+  assert.match(retour.phrase, /Le module répond 25 %, puis 50 %, puis 25 %\.$/);
 });
 
 test('a Jacdac reading: who asks what, and the value of the reply', () => {
