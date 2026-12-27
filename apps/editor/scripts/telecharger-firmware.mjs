@@ -16,7 +16,7 @@
 // (pile-radio.mjs: index.json; lireFirmwareEpingle: firmware.json).
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, readdir, rename, rm, utimes, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -179,9 +179,56 @@ const ESSAIS = 6;
 const ATTENTE_MS = 2000;
 const patienter = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-// The bytes at this address. nom: what is downloaded, for the journal. Asked again when the
-// network, or the server, fails: often for a moment only.
-export async function lireOctets(url, nom, { recuperer, journal, attendre = patienter }) {
+// The kept downloads: the folder named by TELECHARGEMENTS, none without it. The CI keeps it from
+// one run to the next, so that a build does not depend on a hundred answers of GitHub. A file is
+// named by its address, which always holds a version, a tag or a commit: what it gives does not
+// change. The date of a file is the one of its last use: the CI removes the old ones.
+const nomGarde = (url) => empreinte(url);
+
+async function lireGarde(reserve, url, sha256) {
+  if (!reserve) return null;
+  const chemin = join(reserve, nomGarde(url));
+  const octets = await lireSiPresent(chemin);
+  if (!octets || (sha256 && empreinte(octets) !== sha256)) return null;
+  const maintenant = new Date();
+  await utimes(chemin, maintenant, maintenant);
+  return octets;
+}
+
+async function garder(reserve, url, octets) {
+  if (!reserve) return;
+  await mkdir(reserve, { recursive: true });
+  const chemin = join(reserve, nomGarde(url));
+  // Written beside, then renamed: two builds may share the folder.
+  const provisoire = `${chemin}.${process.pid}.part`;
+  await writeFile(provisoire, octets);
+  await rename(provisoire, chemin);
+}
+
+// The bytes at this address, kept or downloaded. nom: what is downloaded, for the journal. Asked
+// again when the network, or the server, fails: often for a moment only. sha256: the pinned one,
+// when there is one; other bytes are an error, and are never kept.
+export async function lireOctets(
+  url,
+  nom,
+  { recuperer, journal, attendre = patienter, reserve = process.env.TELECHARGEMENTS },
+  sha256 = null,
+) {
+  const garde = await lireGarde(reserve, url, sha256);
+  if (garde) {
+    journal(`${nom}: from the kept downloads`);
+    return garde;
+  }
+  const octets = await demander(url, nom, { recuperer, journal, attendre });
+  const recue = empreinte(octets);
+  if (sha256 && recue !== sha256) {
+    throw new Error(`${nom}: sha256 ${recue} differs from the pinned ${sha256}`);
+  }
+  await garder(reserve, url, octets);
+  return octets;
+}
+
+async function demander(url, nom, { recuperer, journal, attendre }) {
   journal(`${nom}: downloading ${url}`);
   for (let essai = 1; ; essai += 1) {
     let definitif = false;
@@ -198,14 +245,7 @@ export async function lireOctets(url, nom, { recuperer, journal, attendre = pati
   }
 }
 
-export async function telecharger(url, sha256, nom, options) {
-  const octets = await lireOctets(url, nom, options);
-  const recue = empreinte(octets);
-  if (recue !== sha256) {
-    throw new Error(`${nom}: sha256 ${recue} differs from the pinned ${sha256}`);
-  }
-  return octets;
-}
+export const telecharger = (url, sha256, nom, options) => lireOctets(url, nom, options, sha256);
 
 // Hash of a script and of the files that it imports itself: the output depends on
 // their rules and constants, not only on the pin. Not further: the texts of the

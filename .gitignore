@@ -12,4 +12,6 @@ apps/editor/public/simulateur/
 apps/editor/public/extensions/
 # Written beside, then renamed (scripts/telecharger-firmware.mjs).
 apps/editor/public/*.part/
+# The kept downloads of the CI (TELECHARGEMENTS, scripts/telecharger-firmware.mjs).
+.telechargements/
 __pycache__/

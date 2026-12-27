@@ -45,6 +45,10 @@ examples pinned in `apps/editor/epinglage/exemples.json`, built into `apps/edito
 and with the extensions of the simulator pinned in `apps/editor/epinglage/extensions.json`, put in
 `apps/editor/public/extensions/`.
 
+With `TELECHARGEMENTS=<folder>`, what these scripts download is kept in this folder and used again,
+for example by several worktrees. The CI keeps such a folder from one run to the next, so that a bad
+moment of GitHub does not make it fail.
+
 ## Sharing service
 
 [`apps/partage`](apps/partage) is the small service that keeps the encrypted copies of the projects
