@@ -1,0 +1,7 @@
+/* Bloc isolé en ligne, centré sur la ligne. La hauteur (en em, fixée par le
+   composant) suit la taille du texte ; la largeur suit, sans déformation. */
+.bloc {
+  width: auto;
+  max-width: none;
+  vertical-align: middle;
+}

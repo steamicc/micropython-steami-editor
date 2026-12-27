@@ -11,6 +11,7 @@ reader without a board, in a simulated one.
 | `essayer-micropython` | a MicroPython program: « Simuler », « Essayer sur la carte », console and `>>>` line     |
 | `blocs`               | a program of the sample as blocks, with its code                                         |
 | `ecouteur-radio`      | the radio listener of the cybersecurity kit, in a page                                   |
+| `bloc`                | one block of the editor, in a sentence or a table                                        |
 | `simuler`             | the « Simuler » button alone                                                             |
 
 The names, comments and sentences are in French, as the sites are.
@@ -32,6 +33,11 @@ packages whose name contains `docusaurus`: do not rename it.
   their files into `static/micropython/lib/`, which checks them with
   `node node_modules/@steamicc/docusaurus-steami/src/outils/bibliotheques-micropython.mjs` (the
   commands are at the top of the file).
+- For the blocks: the plugin `@steamicc/docusaurus-steami/greffon/blocs` in its `plugins`, and in its
+  `package.json` the folder of its pages with blocks, `"steami": { "pagesBlocs": "docs/…" }`. The
+  tools of `src/outils/blocs/` run from the root of the site: `generer.sh <interfaces>` makes
+  `static/blocs/` again, `verifier.mjs` checks it against the pages. A block shown by `bloc` carries the
+  class `steami-bloc`, for the rules of the site (margins, display).
 - For the radio listener, the plugin `@steamicc/docusaurus-steami/greffon/sonde-ecouteur` in its
   `plugins`: it reads the two probes the site has fetched (`kit-cyber/ecouteur` of each sample).
 - The version of `@steamicc/board-connection`, a peer dependency: the page has a single board.

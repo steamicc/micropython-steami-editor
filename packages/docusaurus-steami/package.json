@@ -12,10 +12,13 @@
     "./pile-radio/*": "./src/pile-radio/*",
     "./blocs": "./src/blocs/index.jsx",
     "./blocs/*": "./src/blocs/*",
+    "./bloc": "./src/bloc/index.jsx",
     "./ecouteur-radio": "./src/ecouteur-radio/index.jsx",
     "./greffon/bibliotheques": "./src/greffon/bibliotheques.cjs",
+    "./greffon/blocs": "./src/greffon/blocs.cjs",
     "./greffon/sonde-ecouteur": "./src/greffon/sonde-ecouteur.cjs",
     "./outils/*": "./src/outils/*",
+    "./sample/*": "./src/sample/*",
     "./greffon/simuler": "./src/greffon/simuler.cjs",
     "./essais": "./src/essais/index.mjs",
     "./service-worker/*": "./src/service-worker/*.js"
@@ -62,5 +65,13 @@
   "publishConfig": {
     "access": "public",
     "provenance": true
+  },
+  "devDependencies": {
+    "@docusaurus/utils": "3.10.2",
+    "@mdx-js/mdx": "3.1.1",
+    "@slorber/remark-comment": "1.0.0",
+    "remark-directive": "3.0.1",
+    "remark-frontmatter": "5.0.0",
+    "remark-gfm": "4.0.1"
   }
 }
