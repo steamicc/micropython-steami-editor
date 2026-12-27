@@ -25,6 +25,7 @@ const choisie = (page) => liste(page).getByRole('option', { selected: true });
 const mesure = (page) =>
   lignes(page).filter({ hasText: 'BME280 → carte' }).filter({ hasText: '8 octets' });
 const vue = (page) => page.locator('.echanges');
+const phrase = (page) => page.locator('.echanges-phrase');
 const S = TEXTES_BUS.signal;
 const cases = (page) => page.getByRole('listbox', { name: S.octets }).getByRole('option');
 const caseChoisie = (page) =>
@@ -375,7 +376,6 @@ while True:
 };
 for (const [quoi, { vue: nom, mots, fini, programme }] of Object.entries(OUVERTS)) {
   const items = (page) => page.getByRole('listbox', { name: mots.liste }).getByRole('option');
-  const phrase = (page) => page.locator('.echanges-phrase');
   const choisirOuvert = async (page) => {
     await ouvrir(page, { programme });
     await bouton(page, nom).click();
@@ -422,6 +422,127 @@ for (const [quoi, { vue: nom, mots, fini, programme }] of Object.entries(OUVERTS
     await expect(items(page)).toHaveCount(500);
     await expect(page.getByText(mots.choisir)).toBeVisible();
     await expect(phrase(page)).toHaveCount(0);
+  });
+}
+
+const POUR_TOUJOURS = `while True:
+    bus.readfrom_mem(0x20, 0x09, 1)
+    bus.readfrom_mem(0x20, 0x08, 1)
+`;
+
+test('the open exchange stays chosen when the other bus ends one before it', async ({ page }) => {
+  await ouvrir(page, {
+    programme: `from machine import I2C
+from time import sleep
+bus = I2C(1)
+autre = I2C(3)
+bus.readfrom_mem(0x20, 0x09, 1)
+bus.writeto(0x76, b'\\xD0', False)
+sleep(5)
+try:
+    autre.readfrom(0x50, 1)
+except OSError:
+    pass
+sleep(4)
+bus.readfrom(0x76, 1)
+sleep(3)
+${POUR_TOUJOURS}    sleep(0.004)
+`,
+  });
+  await essayer(page);
+  await expect(lignes(page)).toHaveCount(2, { timeout: 30_000 });
+  await lignes(page).nth(1).click();
+  await expect(phrase(page)).toContainText('BME280');
+  await expect(lignes(page)).toHaveCount(3, { timeout: 15_000 });
+  await expect(choisie(page)).toContainText('BME280');
+  await expect(choisie(page).locator('.echanges-numero')).toHaveText(TEXTES_BUS.numero(3));
+  await expect(page.locator('.echanges-titre')).toHaveText(TEXTES_BUS.signal.titre(3));
+  await bouton(page, TEXTES_BUS.vueSerie).click();
+  await bouton(page, TEXTES_BUS.vueEchanges).click();
+  await expect(choisie(page)).toContainText('BME280');
+  const fini = 'La carte lit 1 octet dans le BME280';
+  await expect(phrase(page)).toContainText(fini, { timeout: 15_000 });
+  await expect(choisie(page)).toHaveCount(0, { timeout: 40_000 });
+  await expect(phrase(page)).toContainText(fini);
+});
+
+test('an open exchange whose end is lost among many others is not chosen any more', async ({
+  page,
+}) => {
+  await ouvrir(page, {
+    programme: `from steami import Steami
+from time import sleep
+bus = Steami.i2c()
+bus.readfrom_mem(0x20, 0x09, 1)
+bus.writeto(0x76, b'\\xD0', False)
+sleep(5)
+bus.readfrom(0x76, 1)
+${POUR_TOUJOURS}`,
+  });
+  await essayer(page);
+  await expect(lignes(page)).toHaveCount(2, { timeout: 30_000 });
+  await lignes(page).nth(1).click();
+  await expect(phrase(page)).toContainText('pas de fin');
+  await expect(lignes(page)).toHaveCount(500, { timeout: 30_000 });
+  await expect(choisie(page)).toHaveCount(0);
+  // Its end, if the page had the time to see it; else nothing. Never that it has none.
+  await expect(phrase(page).filter({ hasText: 'pas de fin' })).toHaveCount(0);
+});
+
+// What is over, though it looks as if it could go on.
+const FINIS = {
+  'the prompt of an input()': {
+    ...{ vue: TEXTES_BUS.vueSerie, mots: TEXTES_BUS.serie, dit: 'Nom ?', reponse: 'Ada' },
+    programme: `from time import sleep
+nom = input('Nom ? ')
+sleep(4)
+n = 0
+while True:
+    print(n)
+    n += 1
+    sleep(0.004)
+`,
+  },
+  'an exchange cut because it is too long': {
+    ...{ vue: TEXTES_BUS.vueEchanges, mots: TEXTES_BUS, dit: 'BME280' },
+    programme: `from steami import Steami
+from time import sleep
+bus = Steami.i2c()
+for _ in range(16):
+    bus.writeto(0x76, b'\\xD0', False)
+bus.readfrom(0x76, 1)
+sleep(4)
+${POUR_TOUJOURS}    sleep(0.004)
+`,
+  },
+};
+for (const [quoi, { vue: nom, mots, dit, reponse, programme }] of Object.entries(FINIS)) {
+  test(`${quoi}: chosen, then forgotten, it is there again after another view`, async ({
+    page,
+  }) => {
+    await ouvrir(page, { programme });
+    await bouton(page, nom).click();
+    await essayer(page);
+    const items = page.getByRole('listbox', { name: mots.liste }).getByRole('option');
+    await expect(items.first()).toBeVisible({ timeout: 30_000 });
+    if (reponse) {
+      await onglet(page, TEXTES.ongletConsole).click();
+      const saisie = page.getByRole('textbox', { name: TEXTES.saisieEtiquetteSimulateur });
+      await saisie.fill(reponse);
+      await saisie.press('Enter');
+      await onglet(page, TEXTES.ongletAnalyseur).click();
+    }
+    await expect.poll(() => items.count()).toBeGreaterThan(1);
+    await items.first().click();
+    await expect(phrase(page)).toContainText(dit);
+    const lue = await phrase(page).textContent();
+    await expect(items.and(page.locator('[aria-selected=true]'))).toHaveCount(0, {
+      timeout: 40_000,
+    });
+    await bouton(page, TEXTES_BUS.vueSpi).click();
+    await expect(phrase(page)).toHaveCount(0);
+    await bouton(page, nom).click();
+    await expect(phrase(page)).toHaveText(lue);
   });
 }
 
@@ -854,7 +975,6 @@ const fond = (page) => page.getByRole('button', { name: /^Trafic de fond : / });
 const tramesDeFond = (page) => page.getByRole('listbox', { name: JACDAC.fond.liste });
 const lignesDeFond = (page) => tramesDeFond(page).getByRole('option');
 const nombreDeFond = async (page) => parseInt((await fond(page).textContent()).split(': ')[1], 10);
-const phrase = (page) => page.locator('.echanges-phrase');
 
 async function ouvrirJacdac(page, options) {
   await ouvrir(page, options);

@@ -1689,6 +1689,33 @@ test('the SPI exchange of a held selection is the last one, and stays when the e
   assert.deepEqual(numeros(), []);
 });
 
+test('the items that are open say after how many, those that have ended say nothing', () => {
+  const b = banc();
+  const worker = b.demarrer();
+  const marques = (quoi) => b.simulateur[quoi].liste.map((e) => e.ouvertApres);
+  const tenus = { I2CINT: { numero: 'a' }, I2CEXT: { numero: 'b' } };
+  worker.envoyer('echanges', { ...lot(1), ouverts: tenus });
+  assert.deepEqual(marques('echanges'), [undefined, 1, 1]);
+  worker.envoyer('echanges', { ...lot(1, 0, 1), ouverts: { I2CINT: tenus.I2CINT } });
+  assert.deepEqual(marques('echanges'), [undefined, undefined, 2]);
+  worker.envoyer('echangesSpi', { ...lot(1, 4), ouvert: { numero: 'ouvert' } });
+  assert.deepEqual(marques('echangesSpi'), [undefined, 5]);
+  worker.envoyer('serie', { ...lot(0), ouvert: { numero: 'ouvert' } });
+  b.image();
+  assert.deepEqual(marques('messages'), [0]);
+  worker.envoyer('serie', lot(1));
+  b.image();
+  assert.deepEqual(marques('messages'), [undefined]);
+  // The engine breaks: what it held will not go on, before the exchanges of the console.
+  worker.casser('error', 'boum');
+  b.simulateur.commander('1');
+  b.worker.envoyer('pret');
+  b.worker.envoyer('echanges', lot(1));
+  b.worker.envoyer('echangesSpi', { ...lot(1), ouvert: null });
+  assert.deepEqual(marques('echanges'), [undefined, undefined, undefined, undefined]);
+  assert.deepEqual(marques('echangesSpi'), [undefined, undefined, undefined]);
+});
+
 const lotSerie = (n, oublies = 0, premier = 0, ouvert) => ({
   ...lot(n, oublies, premier),
   ...(ouvert !== undefined && { ouvert: { numero: ouvert } }),

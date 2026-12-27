@@ -249,14 +249,21 @@ export function creerSimulateur({
     for (const fn of [...abonnesMessages]) fn();
   }
 
+  // finis and the items still open after them, each with how many ended before (bus/phrases.mjs).
+  function avecOuverts(finis, tenus, taille) {
+    const ouvertApres = finis.oublies + finis.liste.length;
+    const liste = tenus.map((e) => ({ ...e, ouvertApres }));
+    return ajouterLot(finis, { liste, oublies: 0 }, taille);
+  }
+  const tenusI2c = () => Object.values(ouvertsI2c).filter(Boolean);
+
   // A batch of the engine (journalI2c.mjs), or what was taken in its memory (retenus.mjs).
   function garderEchanges({ sansFin, valeur, ouverts, ...lot }) {
     finisI2c = ajouterLot(finisI2c, lot, ECHANGES_GARDES);
     ouvertsI2c = { ...ouvertsI2c, ...ouverts };
-    const tenus = Object.values(ouvertsI2c).filter(Boolean);
     changerEchanges({
       ...echanges,
-      ...ajouterLot(finisI2c, { liste: tenus, oublies: 0 }, ECHANGES_GARDES),
+      ...avecOuverts(finisI2c, tenusI2c(), ECHANGES_GARDES),
       ...(sansFin !== undefined && { sansFin }),
       ...(valeur && { valeur }),
     });
@@ -274,10 +281,7 @@ export function creerSimulateur({
   function garderSpi({ ouvert: suite, ...lot }) {
     finisSpi = ajouterLot(finisSpi, lot, ECHANGES_GARDES);
     if (suite !== undefined) ouvertSpi = suite;
-    const tous = ouvertSpi
-      ? ajouterLot(finisSpi, { liste: [ouvertSpi], oublies: 0 }, ECHANGES_GARDES)
-      : finisSpi;
-    changerEchangesSpi(tous);
+    changerEchangesSpi(ouvertSpi ? avecOuverts(finisSpi, [ouvertSpi], ECHANGES_GARDES) : finisSpi);
   }
 
   // The exchanges and the lines of text of moteur: its messages, and what it cannot send while it
@@ -317,9 +321,7 @@ export function creerSimulateur({
     messagesPrevus = true;
     planifier(() => {
       messagesPrevus = false;
-      const tous = ouvert
-        ? ajouterLot(finis, { liste: [ouvert], oublies: 0 }, MESSAGES_GARDES)
-        : finis;
+      const tous = ouvert ? avecOuverts(finis, [ouvert], MESSAGES_GARDES) : finis;
       if (tous !== messages) changerMessages(tous);
     });
   }
@@ -493,10 +495,12 @@ export function creerSimulateur({
     externes.enMarche(false);
     cesserReleve();
     receptions = nouvellesReceptions();
-    // What the engine that is left held stays as it was told.
-    finisI2c = { liste: echanges.liste, oublies: echanges.oublies };
+    // What the engine that is left held stays as it was told, and will not go on.
+    finisI2c = ajouterLot(finisI2c, { liste: tenusI2c(), oublies: 0 }, ECHANGES_GARDES);
     ouvertsI2c = SANS_OUVERTS;
-    finisSpi = echangesSpi;
+    if (ouvertSpi) {
+      finisSpi = ajouterLot(finisSpi, { liste: [ouvertSpi], oublies: 0 }, ECHANGES_GARDES);
+    }
     ouvertSpi = null;
     moteur = releve;
     releve = null;

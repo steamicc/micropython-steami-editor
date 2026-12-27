@@ -12,6 +12,8 @@
 // it is about.
 // An SPI exchange (bus/spi.mjs) has bus 'SPIEXT', selection, raison when doubtful, and one part:
 //   { sens: 'double', envoyes, recus, reperes? }, a byte each way at the same time.
+// In the simulator, the page adds ouvertApres to an item that is still open, which comes after those
+// that have ended: how many they are.
 import { TEXTES_BUS as T } from '../textes/bus.fr.mjs';
 import { composantA } from './composants.mjs';
 import { moduleDe, paquets } from './jacdac.mjs';
@@ -160,13 +162,15 @@ function contenuDe(corps) {
 // simulator opens with the byte that made the cut (simulateur/journalSerie.mjs).
 const continueApres = ({ coupe, origine }) => coupe && origine === 'simule';
 
-// Whether an item of the simulator may still go on: another object then takes its place. A serial
-// message waits for the end of its line, an exchange is said cut meanwhile. What was too long is
-// over: the next one goes on.
-export function enCours({ bus, origine, coupe, suite, parties }) {
-  if (origine !== 'simule') return false;
-  if (bus === 'SERIE') return !coupe && parties[0].octets.at(-1) !== 0x0a;
-  return Boolean(coupe) && !suite;
+// Whether an item still goes on: another object then takes its place.
+export const enCours = ({ ouvertApres }) => ouvertApres !== undefined;
+
+// What an open item has become in a later list: { numero, echange } of the first one of its bus after
+// those that had ended before it, itself or its end. null when that one may be forgotten.
+export function suiteDe({ bus, ouvertApres }, { liste, oublies }) {
+  if (ouvertApres < oublies) return null;
+  const rang = liste.findIndex((e, i) => i >= ouvertApres - oublies && e.bus === bus);
+  return rang < 0 ? null : { numero: oublies + rang + 1, echange: liste[rang] };
 }
 
 // What the line of a serial message in the list says: { texte, note }. Its text, without its
@@ -623,7 +627,8 @@ const ecrireSignature = (echange) =>
   ]);
 
 // The list as it is shown: a scan in one line, then the same exchanges one after the other in one.
-// rang: that of the first one among the exchanges given, from 1.
+// rang: that of the first one among the exchanges given, from 1. echange: the open one, if it is
+// among them.
 export function regrouper(echanges) {
   const lignes = [];
   let precedente;
@@ -643,8 +648,10 @@ export function regrouper(echanges) {
       }
     }
     const sienne = signature(echange);
-    if (sienne === precedente) lignes.at(-1).fois++;
-    else lignes.push({ echange, fois: 1, rang: i + 1 });
+    if (sienne === precedente) {
+      lignes.at(-1).fois++;
+      if (enCours(echange)) lignes.at(-1).echange = echange;
+    } else lignes.push({ echange, fois: 1, rang: i + 1 });
     precedente = sienne;
     i = suivant;
   }
