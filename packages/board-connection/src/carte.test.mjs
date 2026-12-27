@@ -1077,6 +1077,37 @@ test('carte déjà autorisée : sans getDevices, la fenêtre de choix s’ouvre'
   }
 });
 
+test('carte choisie par la page : ni appareils autorisés, ni fenêtre de choix', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  journal = [];
+  pannes = {};
+  choix = 0;
+  const autre = { vendorId: VENDOR_ID_DAPLINK, serialNumber: 'autre', async close() {} };
+  autorises = async () => [autre];
+  const desabonner = abonner(() => {});
+  await carte.connecter('A', undefined, { choisir: async () => appareil });
+  assert.equal(choix, 0);
+  assert.equal(carte.etat.connectee, true);
+  assert.equal(derniere.transport.device, appareil);
+  assert.equal(carte.numeroSerie, appareil.serialNumber);
+  await quitter(t, desabonner);
+});
+
+test('carte choisie par la page : le refus du choix est dit comme les autres', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const desabonner = abonner(() => {});
+  await carte.connecter('A', undefined, {
+    choisir: async () => {
+      throw Object.assign(new Error('No device selected.'), { name: 'NotFoundError' });
+    },
+  });
+  assert.equal(carte.etat.connectee, false);
+  assert.equal(carte.etat.occupee, false);
+  assert.equal(carte.etat.raison, 'aucun-choix');
+  desabonner();
+  t.mock.timers.tick(DELAI_LIBERATION_MS);
+});
+
 // --- Lecture série brute, écriture, firmware, version du DAPLink ------------
 
 const MESSAGE_SANS_CARTE = 'Aucune carte connectée : cliquer sur « Essayer sur la carte ».';
