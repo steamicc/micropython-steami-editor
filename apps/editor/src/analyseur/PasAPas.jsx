@@ -80,16 +80,19 @@ function montrerChangees(boite) {
   if (rangs.length === 0) return;
   const [premier, dernier] = [rangs[0], rangs[rangs.length - 1]];
   const hauteur = dernier.getBoundingClientRect().bottom - premier.getBoundingClientRect().top;
-  if (hauteur <= boite.clientHeight) montrerRang(dernier, boite);
+  if (hauteur <= boite.clientHeight - hauteurNote(boite)) montrerRang(dernier, boite);
   montrerRang(premier, boite);
 }
+// The note stays over the rows that scroll.
+const hauteurNote = (boite) => boite.querySelector('.pas-note')?.offsetHeight ?? 0;
 function montrerRang(rang, boite) {
   for (const cadre of [boite, boite.closest('.pas-corps')]) {
     if (!cadre) continue;
     const { top, bottom } = rang.getBoundingClientRect();
     const vu = cadre.getBoundingClientRect();
+    const haut = vu.top + (cadre === boite ? hauteurNote(boite) : 0);
     if (bottom > vu.bottom) cadre.scrollTop += bottom - vu.bottom;
-    else if (top < vu.top) cadre.scrollTop -= vu.top - top;
+    else if (top < haut) cadre.scrollTop -= haut - top;
   }
 }
 
@@ -185,12 +188,15 @@ function useOrdres(pas, { onContinuer, onPause }) {
 
 // What a step by step keeps while its view does not show: whether the program is said to run,
 // and the orders that wait for its stop. pas: simulateur.pas, or null. To call where it outlives
-// PasAPas, which takes what it gives as suivi.
+// the tab of PasAPas, which takes what it gives as suivi.
 export function useSuiviDuPas(pas, { onContinuer, onPause }) {
   const enPas = pas && !pas.refus ? pas : null;
   const avance = useAvance(enPas ?? { arrete: true, ligne: null });
   return { avance, ...useOrdres(enPas, { onContinuer, onPause }) };
 }
+
+// What ends the program without an error, wherever it is.
+const SORTIE = /\bSystemExit\b|\b(exit|reset|deepsleep)\s*\(/;
 
 // pas: simulateur.pas, or null. bilan: simulateur.bilan while it is about main.py as it is, or
 // null. programme: { source (main.py as launched), change (main.py is not that any more, or
@@ -205,12 +211,23 @@ export function PasAPas({ pas, bilan, programme, suivi, ...ordres }) {
   else if (enPas && avance) dit = demandee ? T.pauseDemandee : T.programmeAvance;
   else if (enPas) dit = T.prochaineLigne(enPas.ligne);
   else if (vu) dit = vu.erreur ? T.finErreur : T.finProgramme;
-  const code = enPas && !avance && programme?.source.split('\n')[enPas.ligne - 1]?.trim();
-  // At the end, only an error may have left a function.
-  const ligne = enPas ? enPas.ligne : vu?.erreur ? vu.precedente : null;
+  const texteDe = (n) => programme?.source.split('\n')[n - 1] ?? '';
+  const code = enPas && !avance && texteDe(enPas.ligne).trim();
+  // At the end, only an error or an exit may have left a function.
+  const sorti = vu && (vu.erreur || SORTIE.test(texteDe(vu.precedente)));
+  const ligne = enPas ? enPas.ligne : sorti ? vu.precedente : null;
   const enFonction = Boolean(ligne && programme) && dansFonction(programme.source, ligne);
+  // On a narrow and low panel, the bar above leaves its room to the step by step, once.
+  const racine = useRef(null);
+  const commence = Boolean(enPas);
+  useLayoutEffect(() => {
+    if (!commence) return;
+    const cadre = racine.current.parentElement;
+    cadre.scrollTop +=
+      racine.current.getBoundingClientRect().top - cadre.getBoundingClientRect().top;
+  }, [commence]);
   return (
-    <div className={vu ? 'pas' : pas ? 'pas pas-refuse' : 'pas-absent'}>
+    <div ref={racine} className={vu ? 'pas' : pas ? 'pas pas-refuse' : 'pas-absent'}>
       <div className="pas-tete">
         <p role="status">{dit}</p>
         {code && <code>{code}</code>}

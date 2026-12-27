@@ -500,6 +500,47 @@ r = aire(4)
   expect(interligne).toBeLessThanOrEqual(2);
 });
 
+for (const [largeur, hauteur] of [
+  [1366, 768],
+  [390, 844],
+]) {
+  test(`at ${largeur} px, in a function: its note stays over the rows that scroll`, async ({
+    page,
+  }) => {
+    const debut = Array.from({ length: 8 }, (_, i) => `v${i} = ${i}`).join('\n');
+    const programme = `def aire(cote):\n    carre = cote * cote\n    z = 1\n    return carre\n${debut}\nr = aire(4)\n`;
+    await ouvrir(page, { programme, largeur, hauteur });
+    await bouton(page, T.pasAPas).click();
+    await arretAvant(page, 5);
+    await avancer(page, 6, 7, 8, 9, 10, 11, 12, 13, 2, 3, 4);
+    const note = panneau(page).getByText(T.dansFonction);
+    await enVue(note);
+    await enVue(variable(page, 'z'));
+    await page.locator('.pas-variables').evaluate((e) => (e.scrollTop = e.scrollHeight));
+    await enVue(note);
+  });
+}
+
+test('sys.exit() in a function: the end says what its variables are', async ({ page }) => {
+  const programme = 'import sys\ndef f():\n    a = 2; sys.exit()\nn = 1\nf()\n';
+  await lancer(page, { programme });
+  await avancer(page, 4, 5, 3);
+  await etape(page).click();
+  await finDuPas(page);
+  await expect(panneau(page).getByText(T.dansFonction)).toBeVisible();
+});
+
+test('on a phone, the exchanges of a step are told under many variables', async ({ page }) => {
+  const debut = Array.from({ length: 8 }, (_, i) => `v${i} = ${i}`).join('\n');
+  const programme = `from machine import I2C\ni2c = I2C(1)\n${debut}\nx = i2c.readfrom_mem(0x76, 0xD0, 1)\ny = 1\n`;
+  await lancer(page, { programme, largeur: 390, hauteur: 844 });
+  await expect(bouton(page, 'Compris')).toBeVisible();
+  await avancer(page, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12);
+  await enVue(variable(page, 'x'));
+  await enVue(titre(page, 11));
+  await enVue(panneau(page).getByText(T.nombreEchanges(1)));
+});
+
 const APPELLE = `from machine import I2C
 i2c = I2C(1)
 def lire():
@@ -718,22 +759,27 @@ for (const [largeur, hauteur] of [
   [1280, 600],
   [390, 844],
 ]) {
-  test(`at ${largeur}x${hauteur}, the sentence covers no button of the board`, async ({ page }) => {
+  test(`at ${largeur}x${hauteur}, the sentences cover no button of the board`, async ({ page }) => {
     await lancer(page, { largeur, hauteur });
     if (largeur < 600) await onglet(page, 'Simulateur').click();
     await expect(consigne(page)).toBeVisible();
-    const boite = await consigne(page).boundingBox();
     const boutons = carte(page).getByRole('button');
     await expect(boutons.first()).toBeVisible();
-    for (const b of await boutons.all()) {
-      const autre = await b.boundingBox();
-      const separees =
-        autre.y >= boite.y + boite.height ||
-        autre.y + autre.height <= boite.y ||
-        autre.x >= boite.x + boite.width ||
-        autre.x + autre.width <= boite.x;
-      expect(separees, await b.getAttribute('aria-label')).toBe(true);
-    }
+    // The keys of the board too, told while it has the focus.
+    await carte(page).focus();
+    const clavier = page.getByText(SIMULATEUR.simulateurClavier);
+    await expect(clavier).toBeVisible();
+    const boites = [await consigne(page).boundingBox(), await clavier.boundingBox()];
+    for (const boite of boites)
+      for (const b of await boutons.all()) {
+        const autre = await b.boundingBox();
+        const separees =
+          autre.y >= boite.y + boite.height ||
+          autre.y + autre.height <= boite.y ||
+          autre.x >= boite.x + boite.width ||
+          autre.x + autre.width <= boite.x;
+        expect(separees, await b.getAttribute('aria-label')).toBe(true);
+      }
   });
 }
 
