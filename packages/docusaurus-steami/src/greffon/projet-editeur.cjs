@@ -4,6 +4,9 @@
  * deflate-raw(JSON { v: 1, nom, fichiers: [[nom, contenu], ...] }), lu par
  * apps/editor/src/projet/partage.mjs de steamicc/micropython-steami-editor.
  * Préparé au build : le navigateur n'a qu'un lien à suivre.
+ *
+ * Écrit à part de l'éditeur, qui compresse dans le navigateur, sans pouvoir attendre ici :
+ * apps/editor/src/projet/lienDuWiki.test.mjs ouvre ces liens avec l'éditeur et compare les limites.
  */
 const zlib = require('node:zlib');
 
@@ -22,4 +25,4 @@ function encoderProjet(nom, code, fichiers = []) {
   return encode.length + 'projet='.length > LIMITE_LIEN ? null : encode;
 }
 
-module.exports = { encoderProjet, LIMITE_LIEN };
+module.exports = { encoderProjet, LIMITE_LIEN, LONGUEUR_MAX_NOM };
