@@ -288,6 +288,83 @@ test('the chosen exchange is there again after another view and another tab', as
   await expect(choisie(page)).toHaveCount(0);
 });
 
+test('a choice does not outlive its run, made again while another view shows', async ({ page }) => {
+  const tours = (n) => `from steami import Steami
+bus = Steami.i2c()
+for i in range(${n}):
+    bus.readfrom_mem(0x76, 0xD0, 1)
+    bus.readfrom_mem(0x20, 0x09, 1)
+`;
+  await ouvrir(page, { programme: tours(4) });
+  await essayer(page);
+  await expect.poll(() => lignes(page).count(), { timeout: 30_000 }).toBeGreaterThan(6);
+  await lignes(page).nth(2).click();
+  await expect(choisie(page)).toHaveCount(1);
+  await bouton(page, TEXTES_BUS.vueSerie).click();
+  await remplir(page, tours(60));
+  await essayer(page);
+  await expect(page.getByText(TEXTES_BUS.serie.videFini)).toBeVisible({ timeout: 30_000 });
+  await bouton(page, TEXTES_BUS.vueEchanges).click();
+  await expect.poll(() => lignes(page).count()).toBeGreaterThan(100);
+  await expect(choisie(page)).toHaveCount(0);
+  await expect(page.getByText(TEXTES_BUS.choisir)).toBeVisible();
+  await expect.poll(() => reste(page)).toBeLessThanOrEqual(2);
+});
+
+// Chooses the last line, and waits until it is forgotten.
+async function choisirPuisOublier(page) {
+  await ouvrir(page, { programme: lectures('') });
+  await essayer(page);
+  await expect(lignes(page)).toHaveCount(500, { timeout: 30_000 });
+  await liste(page).focus();
+  await page.keyboard.press('ArrowUp');
+  await expect(page.locator('.echanges-phrase')).toBeVisible();
+  await expect(choisie(page)).toHaveCount(0, { timeout: 30_000 });
+}
+
+test('a choice whose line is forgotten is there again after another view', async ({ page }) => {
+  await choisirPuisOublier(page);
+  const titre = await page.locator('.echanges-titre').textContent();
+  await bouton(page, TEXTES_BUS.vueSerie).click();
+  await expect(page.locator('.echanges-titre')).toHaveCount(0);
+  await bouton(page, TEXTES_BUS.vueEchanges).click();
+  await expect(page.locator('.echanges-titre')).toHaveText(titre);
+});
+
+for (const [depart, ou] of [
+  [40, 'leaves the list where it was scrolled'],
+  [0, 'goes back to the end from the start of the list'],
+]) {
+  test(`the line of the choice is forgotten: Escape ${ou}`, async ({ page }) => {
+    await choisirPuisOublier(page);
+    await bouton(page, TEXTES.arreter).click();
+    await expect(page.getByText(TEXTES.simulateurFins.arret)).toBeVisible();
+    await liste(page).evaluate((e, y) => (e.scrollTop = y), depart);
+    await liste(page).focus();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.echanges-phrase')).toHaveCount(0);
+    if (depart) expect(await liste(page).evaluate((e) => e.scrollTop)).toBe(depart);
+    else await expect.poll(() => reste(page)).toBeLessThanOrEqual(2);
+  });
+}
+
+test('at 390 px, the sentence of a choice stays in view once its line is forgotten', async ({
+  page,
+}) => {
+  await ouvrir(page, { programme: lectures('    sleep(0.008)\n') });
+  await essayer(page);
+  await expect(lignes(page).nth(20)).toBeAttached({ timeout: 30_000 });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await liste(page).focus();
+  await page.keyboard.press('ArrowUp');
+  await verifierEnVue(page.locator('.echanges-phrase'));
+  const hauteur = () => vue(page).evaluate((e) => e.clientHeight);
+  const avant = await hauteur();
+  await expect(choisie(page)).toHaveCount(0, { timeout: 40_000 });
+  await verifierEnVue(page.locator('.echanges-phrase'));
+  expect(await hauteur()).toBe(avant);
+});
+
 // Pixels below what the list shows.
 const reste = (page) => liste(page).evaluate((e) => e.scrollHeight - e.scrollTop - e.clientHeight);
 const plusDeLignes = async (page) => {

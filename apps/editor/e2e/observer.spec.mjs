@@ -676,6 +676,22 @@ for (const [largeur, hauteur] of [
   });
 }
 
+test('a run in the simulator leaves the choice made on the board', async ({ page }) => {
+  await ouvrir(page, { observation: MESURE });
+  await observerLigne(page);
+  await expect(page.getByText(T.mesure(6, 2, 9), { exact: true })).toBeVisible();
+  await lignes(page).last().click();
+  const phrase = page.locator('.echanges-phrase');
+  const dite = await phrase.textContent();
+  await bouton(page, TEXTES.cibles.simulateur.nom).click();
+  await bouton(page, TEXTES.essayer).click();
+  await onglet(page, TEXTES.ongletAnalyseur).click();
+  await expect(lignes(page).nth(4)).toBeVisible({ timeout: 30_000 });
+  await bouton(page, TEXTES.arreter).click();
+  await bouton(page, TEXTES.cibles.carte.nom).click();
+  await expect(phrase).toHaveText(dite);
+});
+
 test('the line keeps its number when lines come above it', async ({ page }) => {
   await ouvrir(page, { observation: MESURE });
   await observerLigne(page);

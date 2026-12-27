@@ -88,11 +88,13 @@ const Ligne = memo(function Ligne(proprietes) {
 
 const versLeBas = (liste) => (liste.scrollTop = liste.scrollHeight);
 
-// Whether the chosen line of a list is out of its view.
-function estDefilee(liste) {
-  const ligne = liste.querySelector('[aria-selected="true"]')?.getBoundingClientRect();
+// Whether the chosen line of a list is out of its view. choisie: its index, -1 once forgotten: the
+// list is then at its start, unless it was scrolled.
+function estDefilee(liste, choisie) {
+  const ligne = liste.children[choisie]?.getBoundingClientRect();
+  if (!ligne) return liste.scrollTop > 0;
   const { top, bottom } = liste.getBoundingClientRect();
-  return Boolean(ligne) && (ligne.bottom <= top || ligne.top >= bottom);
+  return ligne.bottom <= top || ligne.top >= bottom;
 }
 
 // Where the first line in view of a list is: { id, haut }.
@@ -196,8 +198,9 @@ function useLignes({ liste, oublies }, capture, garde = null) {
     }));
   }, [liste, oublies]);
 
-  // The choice stays if its number still does the same thing.
+  // The choice stays if its number still does the same thing, or is forgotten.
   const retrouver = (ancien) => {
+    if (ancien && ancien.numero <= oublies) return ancien;
     const ligne =
       ancien && lignes.find((l) => l.numero <= ancien.numero && ancien.numero <= l.dernier);
     const meme = ligne && memeGeste(ligne.echange, ancien.echange);
@@ -247,7 +250,7 @@ function Liste(proprietes) {
     // Back to the end of the list, to follow it again; but not when it was scrolled away from the
     // choice, to read something else.
     if (e.key === 'Escape') {
-      if (choix && !estDefilee(listbox.current)) versLeBas(listbox.current);
+      if (choix && !estDefilee(listbox.current, choisie)) versLeBas(listbox.current);
       onChoisir(null);
       return;
     }
