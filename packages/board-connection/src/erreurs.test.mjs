@@ -36,6 +36,19 @@ for (const [type, message, titre, conseil] of [
   ['ImportError', "can't import name Scren", /: Scren$/, /orthographe/],
   ['ValueError', 'invalid syntax for integer with base 10', /Valeur refusée/, /int\(\)/],
   ['ZeroDivisionError', 'divide by zero', /Division par zéro/, /ne vaut pas zéro/],
+  ['IndexError', 'list index out of range', /^Indice en dehors de la liste$/, /de 0 à 2/],
+  ['IndexError', 'str index out of range', /^Indice en dehors du texte$/, /de 0 à 2/],
+  ['IndexError', 'string index out of range', /^Indice en dehors du texte$/, /len\(\)/],
+  // Aussi '{} {}'.format(1) (py/objstr.c).
+  ['IndexError', 'tuple index out of range', /^Indice en dehors du tuple$/, /format\(\)/],
+  ['IndexError', 'index out of range', /^Indice trop grand ou trop petit$/, /de 0 à 2/],
+  ['IndexError', 'bytearray index out of range', /^Indice trop grand/, /de 0 à 2/],
+  ['IndexError', 'pop from empty list', /^Rien à retirer/, /len\(\)/],
+  ['IndexError', 'empty', /^Rien à retirer/, /len\(\)/],
+  ['KeyError', 'temperature', /^Clé absente : temperature$/, /orthographe.*\bin\b/],
+  ['KeyError', '3', /^Clé absente : 3$/, /texte et un nombre/],
+  ['KeyError', 'popitem(): dictionary is empty', /^Rien à retirer/, /len\(\)/],
+  ['KeyError', 'pop from an empty set', /^Rien à retirer/, /len\(\)/],
   [
     'MemoryError',
     'memory allocation failed, allocating 512 bytes',
@@ -70,6 +83,20 @@ for (const [message, titre] of [
     assert.ok(r.conseil);
   });
 }
+
+test('une clé trop longue est coupée dans le titre, et une clé vide a un titre', () => {
+  assert.equal(
+    expliquer({ type: 'KeyError', message: 'a'.repeat(60) }).titre,
+    `Clé absente : ${'a'.repeat(39)}…`,
+  );
+  assert.equal(expliquer({ type: 'KeyError', message: '' }).titre, 'Clé absente');
+});
+
+test('une IndexError du programme, avec son texte à lui : le texte', () => {
+  const r = expliquer({ type: 'IndexError', message: 'mesure 12 absente' });
+  assert.match(r.titre, /IndexError/);
+  assert.match(r.conseil, /mesure 12 absente/);
+});
 
 test('une OSError avec un texte : le texte, sans cause inventée', () => {
   const r = expliquer({ type: 'OSError', message: 'BLE not active' });

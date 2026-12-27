@@ -78,6 +78,30 @@ export const TEXTES_ERREURS = Object.freeze({
     conseil:
       'Vérifier que la valeur fait partie de celles que la fonction accepte. Pour int() et float(), le texte doit contenir seulement un nombre.',
   },
+  indice: {
+    // Les objets que nomme la carte ; sansObjet pour les autres.
+    titre: {
+      list: 'Indice en dehors de la liste',
+      str: 'Indice en dehors du texte',
+      string: 'Indice en dehors du texte',
+      tuple: 'Indice en dehors du tuple',
+    },
+    sansObjet: 'Indice trop grand ou trop petit',
+    conseil:
+      'Vérifier le nombre placé entre crochets. Les indices commencent à 0 : trois éléments ont les indices de 0 à 2. len() donne le nombre d’éléments.',
+    format: 'Si la ligne utilise format(), vérifier qu’il reçoit une valeur par paire d’accolades.',
+  },
+  vide: {
+    titre: 'Rien à retirer : il n’y a plus d’élément',
+    conseil:
+      'Vérifier qu’il reste au moins un élément avant d’en retirer un : len() en donne le nombre, et un test avec if permet d’éviter ce cas.',
+  },
+  cle: {
+    titre: (cle) => `Clé absente : ${cle}`,
+    sansCle: 'Clé absente',
+    conseil:
+      "Vérifier l’orthographe de la clé, majuscules comprises, et qu’elle est ajoutée au dictionnaire plus haut. Un texte et un nombre sont deux clés différentes : '3' n’est pas 3. Un test avec if et in permet de savoir si une clé existe.",
+  },
   zero: {
     titre: 'Division par zéro',
     conseil:
@@ -193,6 +217,9 @@ const APPEL = /^(?!format string|string argument).*\bargument/;
 const NOM_SEUL = /^[A-Za-z_]\w*$/;
 const nomDeLImport = (message) => /^can't import name (.+)$/.exec(message)?.[1];
 
+// Retirer un élément de ce qui est vide : py/objlist.c, objdeque.c, objdict.c et objset.c.
+const VIDE = /^(?:empty|pop from (?:an )?empty \w+|popitem\(\): dictionary is empty)$/;
+
 const CAS = {
   SyntaxError: (T) => T.syntaxe,
   IndentationError: (T) => T.decalage,
@@ -226,6 +253,25 @@ const CAS = {
     };
   },
   ValueError: (T) => T.valeur,
+  IndexError(T, message) {
+    if (VIDE.test(message)) return T.vide;
+    const [phrase, objet] = /^(?:(\w+) )?index out of range$/.exec(message) ?? [];
+    if (phrase === undefined) return generique(T, 'IndexError', message);
+    const connu = objet !== undefined && Object.hasOwn(T.indice.titre, objet);
+    return {
+      titre: connu ? T.indice.titre[objet] : T.indice.sansObjet,
+      // '{} {}'.format(1) donne ce message aussi (py/objstr.c).
+      conseil: objet === 'tuple' ? `${T.indice.conseil} ${T.indice.format}` : T.indice.conseil,
+    };
+  },
+  // Le message est la clé, sans guillemets (py/objdict.c).
+  KeyError(T, message) {
+    if (VIDE.test(message)) return T.vide;
+    return {
+      titre: message ? T.cle.titre(court(message)) : T.cle.sansCle,
+      conseil: T.cle.conseil,
+    };
+  },
   ZeroDivisionError: (T) => T.zero,
   OSError: systeme,
   MemoryError: (T) => T.memoire,
