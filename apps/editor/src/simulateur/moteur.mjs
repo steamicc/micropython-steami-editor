@@ -349,7 +349,6 @@ export async function creerMoteur({ memoire, stockage, charger, courrier }) {
       paquets.vider();
       if (uartOuvert) carte.jacdac.terminer();
       journaux.expedier();
-      carte.rendreModules();
       carte.figer();
       const courante = pile.at(-1).ou;
       courrier.pause({
@@ -574,7 +573,6 @@ export async function creerMoteur({ memoire, stockage, charger, courrier }) {
     if (enPas) journaux.sortir();
     journaux.pendant(null); // the line left by an error
     if (uartOuvert) carte.jacdac.terminer();
-    carte?.rendreModules();
     paquets.terminer();
     journaux.vider();
     return { fin: echec ? 'erreur' : 'normale', perdu };

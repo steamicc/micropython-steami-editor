@@ -87,43 +87,23 @@ const registre = (octets, code = 2) => ({
   ...{ code, octets },
 });
 
-test('a register that the program writes is told once each 16 ms, with its last value', () => {
+test('what the program writes is told at once, in its order: it may never wait again', () => {
   const b = banc();
-  b.envoyer(SET | 2, [1]);
-  b.envoyer(SET | 2, [2]);
-  b.aller(5);
-  b.envoyer(SET | 2, [3]);
-  b.externes.suivre();
-  assert.deepEqual(b.dits(), [['registre', 2, [1], true]]);
-  assert.equal(b.externes.echeance(), 16);
-  b.aller(11);
-  b.externes.suivre();
-  assert.deepEqual(b.dits(), [['registre', 2, [3], true]]);
-  assert.equal(b.externes.echeance(), Infinity);
-  b.externes.suivre();
-  assert.deepEqual(b.dits(), []);
-});
-
-test('a write to a module of kit A is told at once: the program may never wait again', () => {
-  const b = banc([module({ cle: 'RgbRing1' })]);
   for (const n of [1, 2, 3]) b.envoyer(SET | 2, [n]);
+  b.envoyer(SET | 1, [1]);
+  b.envoyer(0x80, [4]);
+  b.envoyer(SET | 2, [5]);
   assert.deepEqual(b.dits(), [
     ['registre', 2, [1], true],
     ['registre', 2, [2], true],
     ['registre', 2, [3], true],
+    ['registre', 1, [1], true],
+    ['commande', 0x80, [4], true],
+    ['registre', 2, [5], true],
   ]);
-  assert.equal(b.externes.echeance(), Infinity);
-});
-
-test('all that remains is told before the end', () => {
-  const b = banc();
-  b.envoyer(SET | 2, [1]);
-  b.envoyer(SET | 2, [2]);
-  b.externes.rendre();
-  assert.deepEqual(b.dits(), [
-    ['registre', 2, [1], true],
-    ['registre', 2, [2], true],
-  ]);
+  b.aller(100);
+  b.externes.suivre();
+  assert.deepEqual(b.dits(), [], 'only once');
 });
 
 test('every command is told, a write to a const register is not', () => {
@@ -135,95 +115,6 @@ test('every command is told, a write to a const register is not', () => {
     ...[0, 1, 2, 3, 4].map((i) => ['commande', 0x80, [i], true]),
     ['identifier', 0x81, [], true],
   ]);
-});
-
-test('the last write of each register is told in the order of the writes', () => {
-  const b = banc();
-  b.envoyer(SET | 2, [10]);
-  b.envoyer(SET | 2, [20]);
-  b.envoyer(SET | 1, [1]);
-  assert.deepEqual(b.dits(), [['registre', 2, [10], true]]);
-  assert.equal(b.externes.echeance(), 16);
-  b.aller(16);
-  b.externes.suivre();
-  assert.deepEqual(b.dits(), [
-    ['registre', 2, [20], true],
-    ['registre', 1, [1], true],
-  ]);
-  assert.equal(b.externes.echeance(), Infinity);
-  // The first one written again comes after the second one.
-  b.envoyer(SET | 2, [30]);
-  b.envoyer(SET | 1, [0]);
-  b.envoyer(SET | 2, [40]);
-  b.externes.rendre();
-  assert.deepEqual(b.dits(), [
-    ['registre', 1, [0], true],
-    ['registre', 2, [40], true],
-  ]);
-});
-
-// Rounds of a program: { code: register, attente: ms of sleep after it }. The board looks at the
-// page each ms, or when it is time (echeance()).
-for (const [nom, tour] of [
-  ['A D, B D', [[1], [2, 1], [4], [2, 1]]],
-  ['C, A C, B C', [[2, 4], [1], [2, 2], [4], [2, 2]]],
-]) {
-  test(`no register waits for more than 16 ms, whatever is written meanwhile: ${nom}`, () => {
-    const registres = [1, 2, 4].map((code) => [code, [0], true]);
-    const b = banc([module({ services: [{ classe: 7, registres }] })]);
-    let t = 0;
-    let n = 0;
-    const ecrits = new Map(); // code -> { valeur, depuis (the first one not told), rang }
-    const verifier = () => {
-      let rang = -1;
-      for (const [, code, [valeur]] of b.dits()) {
-        const ecrit = ecrits.get(code);
-        assert.equal(valeur, ecrit.valeur, 'the last one');
-        assert.ok(ecrit.rang > rang, `${code} told in its order at ${t} ms`);
-        rang = ecrit.rang;
-        ecrits.delete(code);
-      }
-      for (const [code, { depuis }] of ecrits) {
-        assert.ok(t - depuis < 16, `${code} waits since ${depuis} ms, at ${t} ms`);
-      }
-    };
-    while (t < 1000) {
-      for (const [code, attente = 0] of tour) {
-        n += 1;
-        ecrits.set(code, { valeur: n % 256, depuis: ecrits.get(code)?.depuis ?? t, rang: n });
-        b.envoyer(SET | code, [n % 256]);
-        verifier();
-        for (let ms = 0; ms < attente; ms++) {
-          b.aller(1);
-          t += 1;
-          assert.ok(b.externes.echeance() >= t, 'it does not wake up for nothing');
-          b.externes.suivre();
-          verifier();
-        }
-      }
-    }
-  });
-}
-
-test('a command comes after what the program wrote before it, of its module only', () => {
-  const b = banc([
-    module(),
-    module({ cle: 'ext:2', appareils: [{ id: ID2, premiereAnnonce: 400 }] }),
-  ]);
-  b.envoyer(SET | 2, [5], { id: ID2 });
-  b.envoyer(SET | 2, [6], { id: ID2 });
-  b.dits();
-  b.envoyer(SET | 2, [10]);
-  b.envoyer(SET | 2, [20]);
-  b.envoyer(0x80, [1]);
-  assert.deepEqual(b.dits(), [
-    ['registre', 2, [10], true],
-    ['registre', 2, [20], true],
-    ['commande', 0x80, [1], true],
-  ]);
-  b.aller(16);
-  b.externes.suivre();
-  assert.deepEqual(b.dits(), [['registre', 2, [6], true]]);
 });
 
 test('a batch is said to be read, then its changes are told as those of the page', () => {
@@ -259,28 +150,19 @@ test('two ids are one module: the same registers, one plug, its events from both
   assert.deepEqual(b.recus(), []);
 });
 
-test('unplugged: what the program wrote just before is told before', () => {
+test('unplugged: what the program writes then is not told', () => {
   const b = banc();
-  b.envoyer(SET | 2, [1]);
-  b.envoyer(SET | 2, [2]);
   b.donner({ genre: 'retirer', cle: 'ext:1' });
-  assert.deepEqual(b.dits(), [
-    ['registre', 2, [1], true],
-    ['registre', 2, [2], true],
-    ['place', 'modules'],
-  ]);
+  assert.deepEqual(b.dits(), [['place', 'modules']]);
   b.envoyer(SET | 2, [3]);
-  b.externes.rendre();
   assert.deepEqual(b.dits(), []);
 });
 
-test('the last write of a module plugged again is not told as one of the new one', () => {
+test('plugged again: it has its first values', () => {
   const b = banc();
   b.envoyer(SET | 2, [1]);
-  b.envoyer(SET | 2, [2]);
   b.dits();
   b.donner({ genre: 'poser', module: module({ version: 2 }) });
-  b.externes.rendre();
   assert.deepEqual(b.dits(), [['place', 'modules']]);
   b.envoyer(GET | 2);
   assert.deepEqual(b.recus(), [[226, 1, GET | 2, 90]]);

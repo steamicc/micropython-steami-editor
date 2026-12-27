@@ -516,7 +516,6 @@ export function creerCarte({
     // The modules of the page (puces/externes.mjs): those of now, for a line of the console; then
     // all that it does not know yet of them, before the end of what runs.
     accorderModules: modulesPage.accorder,
-    rendreModules: modulesPage.rendre,
 
     // The number of a pin, -1 for an unknown name. The same pin has the same number.
     broche(nom) {
@@ -667,8 +666,7 @@ export function creerCarte({
       const m = masque ? null : prochaineMinuterie();
       suivreAir();
       const air = masque || !irqRadio ? null : ble.echeance();
-      const aDire = modulesPage.echeance();
-      const autres = Math.min(m?.echeance ?? Infinity, air ?? Infinity, aDire, reel() + reveil);
+      const autres = Math.min(m?.echeance ?? Infinity, air ?? Infinity, reel() + reveil);
       const duree = Math.min(fin, autres) - reel();
       if (duree > 0) memoire.attendre(duree);
       return true;
