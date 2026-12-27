@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Modale } from '../code/Dialogues.jsx';
-import { telechargerOctets } from '../telechargement.mjs';
+import { telechargerOctets } from '@steamicc/board-connection/telechargement';
 import { TEXTES } from '../textes/fr.mjs';
 import { phraseDe } from './phrases.mjs';
 import { lireFichiersCarte, zipFichiersCarte } from './sauvegarde.mjs';

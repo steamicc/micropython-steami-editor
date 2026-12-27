@@ -2,7 +2,7 @@
 // en CSV » and « Nouvelle série » (confirmed).
 import { useState } from 'react';
 import { DialogueConfirmation } from '../code/Dialogues.jsx';
-import { telechargerOctets } from '../telechargement.mjs';
+import { telechargerOctets } from '@steamicc/board-connection/telechargement';
 import { TEXTES } from '../textes/fr.mjs';
 import { celluleVersion, libelle, versCsv, versTexte } from './recapitulatif.mjs';
 import { ETAPES } from './serie.mjs';

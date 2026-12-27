@@ -20,7 +20,7 @@ export { LIMITE_LIGNES, creerJournal } from './journalTexte.mjs';
 //   error of its last line, or null;
 // - lancement: the last project run on the board (essayerProjet), or null.
 // surOubli(): the REPL of a connection is forgotten.
-// courbes: the store of the curves (courbes/donnees.mjs), fed by the output of
+// courbes: the store of the curves (courbes.mjs of @steamicc/board-connection), fed by the output of
 // the program only, never by what the editor writes in the journal itself.
 export function sessionAvecJournal(session, journal, { surOubli = () => {}, courbes = null } = {}) {
   return Object.create(session, {

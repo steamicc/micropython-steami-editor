@@ -83,6 +83,18 @@ test('one figure per graph, its curves and their last values; text adds nothing'
   await expect(page.getByRole('figure')).toHaveCount(2);
 });
 
+test('a table: its head names the graphs, its time places the values', async ({ page }) => {
+  await onglet(page, TEXTES.ongletCourbes).click();
+  await lancer(page);
+  await imprimer(page, 'essai;temps_ms;distance_mm');
+  await imprimer(page, '1;0;120');
+  await imprimer(page, '1;4000;180');
+  await expect(page.getByRole('figure')).toHaveCount(1);
+  await expect(valeurs(figure(page, 'distance_mm'))).toHaveText(['180']);
+  await bouton(page, TEXTES.courbesDurees.tout).click();
+  await expect(figure(page, 'distance_mm')).toContainText('il y a 4 s');
+});
+
 test('Pause freezes the figures, Reprendre shows what came meanwhile', async ({ page }) => {
   await onglet(page, TEXTES.ongletCourbes).click();
   await lancer(page);

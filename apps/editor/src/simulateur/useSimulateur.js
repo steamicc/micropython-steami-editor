@@ -4,7 +4,7 @@
 import { useSyncExternalStore } from 'react';
 import { creerJournal } from '../carte/journal.mjs';
 import { useLigne } from '../carte/useLigne.js';
-import { creerCourbes } from '../courbes/donnees.mjs';
+import { creerCourbes } from '@steamicc/board-connection/courbes';
 import { marquage, marquagePas, nomPris } from '../observation/marques.mjs';
 import { creerGardees } from './extensions/gardees.mjs';
 import { creerSimulateur } from './simulateur.mjs';

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DUREES, DUREE_DEFAUT, fenetre, echelle, polylignes } from './trace.mjs';
+import { DUREES, DUREE_DEFAUT, fenetre, echelle, polylignes } from './courbes-trace.mjs';
 
 const serie = (t, v) => ({ nom: 'x', t, v });
 const nbPoints = (l) => l.reduce((n, s) => n + s.split(' ').length, 0);
@@ -106,4 +106,12 @@ test('polylignes: echelle absente ou invalide', () => {
 
 test('fenetre: duree inconnue = defaut', () => {
   assert.deepEqual(fenetre({ debut: 0, fin: 50000, duree: 'zzz' }), { de: 20000, a: 50000 });
+});
+
+test('two runs are two pieces', () => {
+  const s = serie([0, 500, 501, 1000], [1, 2, 3, 4]);
+  const vue = { de: 0, a: 1000, min: 0, max: 5 };
+  assert.equal(polylignes(s, vue).length, 1);
+  assert.equal(polylignes(s, { ...vue, ruptures: [501] }).length, 2);
+  assert.equal(polylignes(s, { ...vue, ruptures: [] }).length, 1);
 });

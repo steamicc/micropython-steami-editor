@@ -1,6 +1,8 @@
 // The page of the demo (demo/) as a reader of the wiki uses it, with the real engine: a page of the
 // same site around it, isolated by a service worker, gives it the programs (wikiDemo.mjs).
 import { expect, test } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
+import { TEXTES_COURBES } from '../../../packages/docusaurus-steami/src/courbes/textes.mjs';
 import { TEXTES as DEMO } from '../demo/textes.fr.mjs';
 import { TEXTES_SIMULATEUR as SIMU } from '../src/textes/simulateur.fr.mjs';
 import { PROGRAMMES, DOSSIER_DEMO, construireDemo, servirWiki } from './wikiDemo.mjs';
@@ -304,6 +306,32 @@ test('an error of the program: told in French, its text below', async ({ page })
   await expect(explication).toContainText('Ligne 2 : Nom inconnu : temperature');
   await expect(explication).toContainText('orthographe');
   await expect.poll(async () => (await recus(page, 'etat')).at(-1)?.etat).toBe('erreur');
+});
+
+test('the values of a table: their curve, folded, and the CSV', async ({ page }) => {
+  const cadre = await ouvrir(page, 'mesures');
+  await expect(message(cadre)).toHaveText(DEMO.etats.fin, CHARGEMENT);
+  const titre = cadre.getByText(TEXTES_COURBES.titre, { exact: true });
+  await expect(titre).toBeVisible();
+  await expect(cadre.getByRole('figure')).toHaveCount(0);
+  await titre.click();
+  const figure = cadre.getByRole('figure', { name: 'distance_mm', exact: true });
+  await expect(figure.locator('.courbes-serie-valeur')).toHaveText('461');
+  await expect(figure).toContainText('il y a 1 s');
+  const telechargement = page.waitForEvent('download');
+  await bouton(cadre, TEXTES_COURBES.telecharger).click();
+  const texteDuFichier = await readFile(await (await telechargement).path(), 'utf8');
+  expect(texteDuFichier.split('\r\n').slice(0, 3)).toEqual([
+    '\uFEFFtemps (s);temps_ms;distance_mm',
+    '0,000;0;100',
+    '0,050;50;101',
+  ]);
+});
+
+test('a program that prints no number: no curves', async ({ page }) => {
+  const cadre = await ouvrir(page, 'erreur');
+  await expect(message(cadre)).toHaveText(DEMO.etats.erreur, CHARGEMENT);
+  await expect(cadre.getByText(TEXTES_COURBES.titre, { exact: true })).toHaveCount(0);
 });
 
 test('the button of the sound, for a program that plays some', async ({ page }) => {

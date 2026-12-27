@@ -19,7 +19,7 @@ import {
   partage,
   useCopiesSupprimees,
 } from '../partage/DialoguePartage.jsx';
-import { telechargerOctets } from '../telechargement.mjs';
+import { telechargerOctets } from '@steamicc/board-connection/telechargement';
 
 // Downloads the project: main.py alone as a .py, otherwise a .zip.
 const telecharger = (projet) => telechargerOctets(pourTelechargement(projet));

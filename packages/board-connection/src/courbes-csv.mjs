@@ -1,6 +1,5 @@
 // The curves as a CSV a French spreadsheet opens directly: ';' separator,
 // decimal comma, CRLF line ends and a BOM so the accents survive.
-import { nomDeTelechargement } from '../projet/archive.mjs';
 
 const BOM = '\uFEFF';
 
@@ -16,6 +15,7 @@ function champ(texte) {
 }
 
 function cellule(valeur) {
+  if (typeof valeur === 'string') return champ(valeur);
   return Number.isNaN(valeur) ? '' : String(valeur).replace('.', ',');
 }
 
@@ -39,8 +39,4 @@ export function csvDesCourbes(etat) {
     texte += `${[temps, ...cases].join(';')}\r\n`;
   }
   return texte;
-}
-
-export function nomDuCsv(nomProjet) {
-  return nomDeTelechargement(`${nomProjet}-courbes`, 'csv');
 }

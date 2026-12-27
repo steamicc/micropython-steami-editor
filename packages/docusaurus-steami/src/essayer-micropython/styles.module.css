@@ -33,6 +33,15 @@
   margin: 0;
 }
 
+/* Les courbes, sous la console : ce que demande figure.css. */
+.courbes {
+  padding: 0.4rem 0.75rem;
+  --gris: var(--ifm-color-emphasis-800);
+  --police-code: var(--ifm-font-family-monospace);
+  --bordure-champ: var(--ifm-color-emphasis-500);
+  --surface-douce: var(--ifm-color-emphasis-200);
+}
+
 /* « Ouvrir dans STeaMi Python · Vittascience » : à droite des boutons, ou dessous quand la place
    manque. Soulignés : la couleur seule ne dit pas que ce sont des liens. */
 .ouvrirDans {

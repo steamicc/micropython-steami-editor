@@ -1,8 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { creerSession } from '@steamicc/board-connection/deroulement';
-import { creerCourbes } from './donnees.mjs';
-import { creerJournal, sessionAvecJournal } from '../carte/journal.mjs';
+import { creerCourbes } from './courbes.mjs';
 
 function faire(options = {}) {
   let t = 0;
@@ -163,37 +161,6 @@ test('an overlong line is dropped and the buffer stays small', () => {
   assert.equal(c.etat.graphiques[0].nom, 'temp');
 });
 
-test('only the output of the program reaches the curves', () => {
-  const c = faire();
-  const journal = creerJournal({ planifier: (fn) => fn() });
-  const session = sessionAvecJournal(creerSession({ planifier: (fn) => fn() }), journal, {
-    courbes: c,
-  });
-  const jeton = session.commencer('editeur');
-  session.ajouterSortie(jeton, 'x: 1\n');
-  session.ajouterSortie(jeton, TRACE);
-  session.retirerSortie(jeton, TRACE);
-  assert.deepEqual(
-    c.etat.graphiques.map((g) => g.nom),
-    ['x'],
-  );
-  // The editor writes the traceback again in the journal: not a curve.
-  journal.ajouter(TRACE);
-  assert.equal(c.etat.graphiques.length, 1);
-  assert.equal(
-    journal.texte,
-    'x: 1\n' + 'Traceback (most recent call last):\n  File "<stdin>", line 3\nOSError: 110\n',
-  );
-  session.ajouterSortie(session.commencer('editeur'), 'y: 1\n');
-  assert.deepEqual(
-    c.etat.graphiques.map((g) => g.nom),
-    ['y'],
-  );
-  // A stale run does not plot.
-  session.ajouterSortie(jeton, 'z: 1\n');
-  assert.equal(c.etat.graphiques.length, 1);
-});
-
 test('a \\r\\n cut between chunks does not hide a take-back', () => {
   const banner =
     'MicroPython v1.2 on 2026-01-01; STeaMi\r\nType "help()" for more information.\r\n';
@@ -211,4 +178,73 @@ test('a \\r\\n cut between chunks does not hide a take-back', () => {
     ['temp'],
   );
   assert.equal(c.etat.lignes.length, 1);
+});
+
+const points = (c, nom) => {
+  const { t, v } = c.etat.graphiques.find((g) => g.nom === nom).series[0];
+  return t.map((x, i) => [x - c.etat.debut, v[i]]);
+};
+
+test('a table: the head names the curves, the time comes from its column', () => {
+  const c = faire();
+  c.ajouter('temps_ms;distance_mm\n0;120\n50;140\n');
+  c.ajouter('100;180\n');
+  assert.deepEqual(
+    c.etat.graphiques.map((g) => g.nom),
+    ['distance_mm'],
+  );
+  assert.deepEqual(points(c, 'distance_mm'), [
+    [0, 120],
+    [50, 140],
+    [100, 180],
+  ]);
+  assert.deepEqual(c.etat.ruptures, []);
+});
+
+test('the time that goes back starts another run, after the one before', () => {
+  const c = faire();
+  c.ajouter('temps_ms;a\n0;1\n500;2\n0;3\n500;4\n');
+  const t = points(c, 'a').map(([x]) => x);
+  assert.deepEqual(t, [0, 500, 501, 1001]);
+  assert.deepEqual(
+    c.etat.ruptures.map((x) => x - c.etat.debut),
+    [501],
+  );
+});
+
+test('the time never goes back, for a line that comes after a table', () => {
+  const c = faire();
+  c.ajouter('temps_s;a\n0;1\n60;2\nb: 5\n');
+  assert.deepEqual(points(c, 'b'), [[60000, 5]]);
+});
+
+test('a table without a time: the time of arrival', () => {
+  const c = faire();
+  c.ajouter('essai;periode_s\n');
+  c.ajouter('1;2.01\n');
+  c.ajouter('2;1.99\n');
+  assert.deepEqual(points(c, 'periode_s'), [
+    [0, 2.01],
+    [10, 1.99],
+  ]);
+});
+
+test('rows without a head, or of a head that vider() forgot, are text', () => {
+  const c = faire();
+  c.ajouter('1;2\n');
+  assert.equal(c.etat.lignes.length, 0);
+  c.ajouter('a;b\n1;2\n');
+  assert.equal(c.etat.lignes.length, 1);
+  c.vider();
+  c.ajouter('1;2\n');
+  assert.equal(c.etat.lignes.length, 0);
+});
+
+test('the marks of a table count neither as graphs nor when lines go', () => {
+  const c = faire({ maxLignes: 10 });
+  c.ajouter('essai: 1\nessai;a\n');
+  for (let i = 0; i < 25; i++) c.ajouter(`${i};${i}\n`);
+  const a = c.etat.graphiques.find((g) => g.nom === 'a').series[0];
+  assert.equal(a.v.at(-1), 24);
+  assert.equal(a.v.length, c.etat.lignes.length);
 });

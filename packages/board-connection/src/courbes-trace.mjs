@@ -50,7 +50,11 @@ export function echelle(series, { de, a }) {
 
 const arrondi = (n) => Math.round(n * 10) / 10;
 
-export function polylignes(serie, { de, a, min, max, largeur = 1000, hauteur = 100 }) {
+// ruptures: the times at which the curve is cut (courbes.mjs), in order.
+export function polylignes(
+  serie,
+  { de, a, min, max, ruptures = [], largeur = 1000, hauteur = 100 },
+) {
   const demi = max / 2 - min / 2;
   if (!(demi > 0) || !Number.isFinite(demi)) return [];
   const morceaux = [];
@@ -82,7 +86,12 @@ export function polylignes(serie, { de, a, min, max, largeur = 1000, hauteur = 1
   };
 
   const { t, v } = serie;
+  let coupe = 0; // the next cut
   for (let i = premier(t, de); i < t.length && t[i] <= a; i++) {
+    if (t[i] >= ruptures[coupe]) {
+      finir();
+      while (t[i] >= ruptures[coupe]) coupe++;
+    }
     if (!Number.isFinite(v[i])) {
       finir();
       continue;

@@ -497,7 +497,7 @@ export const TEXTES = {
   courbesPause: 'Pause',
   courbesReprendre: 'Reprendre',
   courbesDuree: 'Durée affichée',
-  // Keys: the ids of DUREES (courbes/trace.mjs).
+  // Keys: the ids of DUREES (courbes-trace.mjs of @steamicc/board-connection).
   courbesDurees: { '10s': '10 s', '30s': '30 s', '1min': '1 min', tout: 'Tout' },
   courbesNote:
     'Temps relevé à l’arrivée dans le navigateur : pour un temps précis, l’imprimer avec les valeurs.',
@@ -505,7 +505,6 @@ export const TEXTES = {
     'En pause : les valeurs qui arrivent sont gardées et s’afficheront à la reprise.',
   courbesTelecharger: 'Télécharger les courbes (CSV)',
   courbesEffacer: 'Effacer les courbes',
-  courbesSansNom: 'valeurs',
   courbesVideTitre: 'Aucune valeur reçue',
   courbesVideTexte:
     'Pour tracer une courbe, le programme imprime des nombres, une ligne par mesure. Lancer le programme avec « Essayer » : les courbes se dessinent au fur et à mesure.',
@@ -517,12 +516,6 @@ export const TEXTES = {
   courbesVideAutres: 'Les autres lignes de texte restent dans la console.',
   courbesIgnores:
     'Au-delà de 8 graphiques ou de 6 courbes par graphique, les valeurs ne sont pas tracées.',
-  courbesIlYa: (s) => `il y a ${s} s`,
-  courbesFin: 'dernière valeur',
-  courbesDescription: (noms) =>
-    noms.length === 1
-      ? `Courbe ${noms[0]}`
-      : `Courbes ${noms.slice(0, -1).join(', ')} et ${noms.at(-1)}`,
   erreurExplication: 'Explication de l’erreur',
   erreurVoir: (fichier, ligne) => `Voir la ligne ${ligne} de ${fichier}`,
   // What a Python error means (explications.mjs). The cause is never sure: what to

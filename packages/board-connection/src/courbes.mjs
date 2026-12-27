@@ -1,7 +1,7 @@
 // The values printed by a program, kept over time for the curves. Fed by the
 // same output chunks as the console journal, but with its own limits.
-import { texteConsole } from '@steamicc/board-connection/deroulement';
-import { LONGUEUR_MAX_LIGNE, lireLigne } from './lignes.mjs';
+import { texteConsole } from './deroulement.mjs';
+import { LONGUEUR_MAX_LIGNE, lireEntete, lireLigne, lireTableau } from './courbes-lignes.mjs';
 
 const parImage = (fn) =>
   (typeof requestAnimationFrame === 'function' ? requestAnimationFrame : setTimeout)(fn);
@@ -15,7 +15,8 @@ const CONTROLE = /[\x00-\x08\x0a-\x1f\x7f]/g;
 const MARGE = 16;
 const LIGNES_REPRISES = 64;
 
-const vide = () => ({ debut: null, lignes: [], graphiques: [], ignores: false });
+// ruptures: the times at which another run of a table starts: no line is drawn from one to the other.
+const vide = () => ({ debut: null, lignes: [], graphiques: [], ruptures: [], ignores: false });
 
 export function creerCourbes({
   maintenant = () => performance.now(),
@@ -29,6 +30,9 @@ export function creerCourbes({
   let retenu = false; // a final \r, maybe the start of \r\n
   let ignorer = false; // the rest of an overlong line, up to its end
   let queue = []; // the last lines: { texte, ligne }, to take them back
+  let entete = null; // of the table that the program prints (lireEntete)
+  let origine = null; // when the time of the table was 0, and the last time read
+  let tempsLu = 0;
   let version = 0;
   let planifie = false;
   const abonnes = new Set();
@@ -70,7 +74,8 @@ export function creerCourbes({
     const retirees = etat.lignes.splice(0, n);
     const parSerie = new Map();
     for (const { valeurs } of retirees) {
-      for (const { graphique, serie: nom } of valeurs) {
+      for (const { graphique, serie: nom, horsCourbe } of valeurs) {
+        if (horsCourbe) continue;
         const cle = `${graphique}\0${nom}`;
         parSerie.set(cle, (parSerie.get(cle) ?? 0) + 1);
       }
@@ -88,14 +93,47 @@ export function creerCourbes({
     etat.graphiques = etat.graphiques.filter((g) => g.series.length > 0);
   }
 
-  function ligne(texte, t) {
-    const lues = lireLigne(texte.replace(CONTROLE, ''));
-    if (!lues) return null;
+  // Where the row of a table goes: at the time it tells, which may come long after the measures,
+  // all rows at once. A time that goes back starts another run, just after the one before.
+  function placer(temps, t) {
+    if (temps === null) return t;
+    if (origine === null) origine = t - temps;
+    else if (temps < tempsLu) {
+      origine = Math.max(t, etat.lignes.length > 0 ? etat.lignes.at(-1).t + 1 : t) - temps;
+      etat.ruptures.push(origine + temps);
+    }
+    tempsLu = temps;
+    return origine + temps;
+  }
+
+  function ligne(brut, arrivee) {
+    const texte = brut.replace(CONTROLE, '');
+    // The times never go back (courbes-trace.mjs): a table may have gone ahead of the clock.
+    let t = Math.max(arrivee, etat.lignes.at(-1)?.t ?? arrivee);
+    let lues = lireLigne(texte);
+    if (!lues) {
+      const rangee = lireTableau(texte, entete);
+      if (!rangee) {
+        const lue = lireEntete(texte);
+        if (lue) {
+          entete = lue;
+          origine = null;
+        }
+        return null;
+      }
+      t = Math.max(placer(rangee.temps, t), etat.lignes.at(-1)?.t ?? -Infinity);
+      lues = rangee.valeurs;
+    }
     // One value per series on a line: the last one.
     const dernieres = new Map();
     for (const l of lues) dernieres.set(`${l.graphique}\0${l.serie}`, l);
     const valeurs = [];
+    let traces = 0;
     for (const l of dernieres.values()) {
+      if (l.horsCourbe) {
+        valeurs.push(l);
+        continue;
+      }
       const s = serie(l.graphique, l.serie);
       if (!s) {
         etat.ignores = true;
@@ -104,8 +142,9 @@ export function creerCourbes({
       s.t.push(t);
       s.v.push(l.valeur);
       valeurs.push(l);
+      traces += 1;
     }
-    if (valeurs.length === 0) return null;
+    if (traces === 0) return null;
     if (etat.debut === null) etat.debut = t;
     const ajoutee = { t, valeurs };
     etat.lignes.push(ajoutee);
@@ -145,7 +184,8 @@ export function creerCourbes({
     // Trimmed away with its points already: nothing to take back.
     if (etat.lignes.at(-1) !== l) return;
     etat.lignes.pop();
-    for (const { graphique, serie: nom } of l.valeurs) {
+    for (const { graphique, serie: nom, horsCourbe } of l.valeurs) {
+      if (horsCourbe) continue;
       const g = etat.graphiques.find((x) => x.nom === graphique);
       const s = g?.series.find((x) => x.nom === nom);
       if (!s || s.v.length === 0) continue;
@@ -221,6 +261,8 @@ export function creerCourbes({
       retenu = false;
       ignorer = false;
       queue = [];
+      entete = null;
+      origine = null;
       etat = vide();
       publier();
     },

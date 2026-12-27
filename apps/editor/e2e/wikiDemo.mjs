@@ -76,6 +76,11 @@ export const PROGRAMMES = {
     'Répondre aux questions.',
   ),
   erreur: essai('erreur', "print('avant')\nprint(temperature)\n", 'Lire le texte affiché.'),
+  mesures: essai(
+    'mesures',
+    "print('temps_ms;distance_mm')\nfor i in range(20):\n    print(i * 50, 100 + i * i, sep=';')\n",
+    'Regarder les courbes.',
+  ),
   bavard: essai(
     'bavard',
     'from steami import Temperature\nfrom time import sleep_ms\nt = Temperature()\nt.begin()\n' +

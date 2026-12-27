@@ -17,6 +17,8 @@ export const TEXTES = {
   // The line of the program first: the reader has it above, in the page of the wiki.
   erreur: ({ fichier, ligne }, titre) =>
     `Ligne ${ligne}${fichier === 'main.py' ? '' : ` de ${fichier}`} : ${titre}`,
+  // The file of the curves, « mesures-courbes.csv ».
+  fichierCourbes: 'mesures',
   attendReponse: 'Le programme attend une réponse : l’écrire en bas, puis « Envoyer ».',
   reponse: 'Réponse',
   envoyer: 'Envoyer',

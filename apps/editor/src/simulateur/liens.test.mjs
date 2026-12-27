@@ -45,8 +45,10 @@ const PAQUETS_DEMO = [
   '@fontsource/inter/latin-400.css',
   '@fontsource/inter/latin-600.css',
   '@steamicc/board-connection/bloc',
+  '@steamicc/board-connection/courbes',
   '@steamicc/board-connection/erreurs',
   '@steamicc/board-connection/traceback',
+  '@steamicc/docusaurus-steami/courbes',
   'react',
   'react-dom/client',
 ];
