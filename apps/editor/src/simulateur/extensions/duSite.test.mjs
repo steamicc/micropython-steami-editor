@@ -340,6 +340,65 @@ test('one that cannot be loaded: the wait is over, its name is told until the ne
   assert.deepEqual([b.extensions.absents, b.ids()], [[], ['servo']]);
 });
 
+// A power module, that goes with a relay and a servo.
+const power = { ...entree('power', 'Power', ['PowerModule']) };
+power.utile.avec = ['Servo', 'Relay'];
+const AVEC_POWER = [
+  entree('servo', 'Servo', ['Servo']),
+  entree('relay', 'Relay', ['Relay']),
+  power,
+];
+
+test('a module that goes with others comes once with them, awaited, and leaves with the last one', async () => {
+  const b = banc({ catalogue: AVEC_POWER });
+  const lancement = b.lancer(['Servo', 'Relay']);
+  await tours();
+  assert.deepEqual(b.ids(), ['servo', 'relay', 'power']);
+  b.crees[0].demarrer();
+  b.crees[1].demarrer();
+  await tours();
+  assert.equal(lancement.fini, false);
+  b.crees[2].demarrer();
+  await tours();
+  assert.equal(lancement.fini, true);
+  b.lancer(['Relay']);
+  await tours();
+  assert.deepEqual(b.ids(), ['relay', 'power']);
+  b.lancer(['PowerModule']);
+  await tours();
+  assert.deepEqual(b.ids(), ['power']);
+  b.lancer([]);
+  assert.deepEqual(b.ids(), []);
+});
+
+test('a module that goes with others: also with that of the pupil, not beside another of its class', async () => {
+  const b = banc({ catalogue: AVEC_POWER });
+  const lire = async () => '// mine';
+  await b.extensions.ajouterFichier({ nom: 'mon-relais.mjs', lire }, 'jacdac');
+  b.crees[0].dire({ nom: 'Relais', utile: { classes: ['Relay'] }, branchements: ['jacdac'] });
+  b.lancer(['Relay']);
+  await tours();
+  assert.deepEqual(b.ids(), ['fichier:mon-relais.mjs', 'power']);
+  b.crees[0].dire({
+    ...{ nom: 'Relais', branchements: ['jacdac'] },
+    utile: { classes: ['Relay', 'PowerModule'] },
+  });
+  b.lancer([]);
+  b.lancer(['Relay']);
+  await tours();
+  assert.deepEqual(b.ids(), ['fichier:mon-relais.mjs']);
+});
+
+test('a module that goes with others, removed by the pupil: it does not come back for this project', async () => {
+  const b = banc({ catalogue: AVEC_POWER });
+  b.lancer(['Relay']);
+  await tours();
+  b.extensions.retirer(b.cleDe('power'), 'p1');
+  b.lancer(['Relay']);
+  await tours();
+  assert.deepEqual(b.ids(), ['relay']);
+});
+
 test('the classes of the Jacdac modules of the site', () => {
   assert.deepEqual(banc().extensions.classesJacdac, ['Servo', 'Haptic']);
 });

@@ -1,8 +1,8 @@
 // The extensions of the site on the simulated board: added by the pupil, or alone, for a program
 // that names one of their Jacdac modules: two of them when it makes two objects, for one that says
-// so (utile.parObjet). One that the pupil adds stays. One added alone leaves with the first program
-// that does not need it any more, the last one first, and does not come back for a project once the
-// pupil has removed it there.
+// so (utile.parObjet). Those that go with these modules (utile.avec) come too. One that the pupil
+// adds stays. One added alone leaves with the first program that does not need it any more, the last
+// one first, and does not come back for a project once the pupil has removed it there.
 //
 // The modules of one added alone start afresh with each program (« Essayer » or Ctrl-D, not a line of
 // the console): what the former program wrote is gone, and what the pupil set stays. When it leaves,
@@ -12,7 +12,7 @@
 //
 // Those that come from an address or from a file are never added alone: their code comes from
 // elsewhere, the pupil chooses it (extensions.mjs).
-import { classesNommees, estNomme, placeDe } from './catalogue.mjs';
+import { avecCompagnons, classesNommees, estNomme, placeDe } from './catalogue.mjs';
 
 // appareils: creerAppareils(). lireSite(id): the text of an extension of the site. catalogue: see
 // catalogue.mjs. surChangement(): absents changed.
@@ -202,9 +202,10 @@ export function creerExtensionsDuSite({ appareils, lireSite, catalogue, surChang
     // ones for these.
     suivreProgramme({ projet, noms, nombres = {} }) {
       changerAbsents([]);
+      const nommees = avecCompagnons(catalogue, noms.jacdac);
       // Those that it needs, by class: [[class, how many]].
       const parClasse = (entree) =>
-        classesNommees(entree, noms.jacdac).map((c) => [c, besoinDe(entree, c, nombres)]);
+        classesNommees(entree, nommees).map((c) => [c, besoinDe(entree, c, nombres)]);
       besoins = new Map();
       for (const entree of catalogue) {
         const besoin = Math.max(0, ...parClasse(entree).map(([, n]) => n));
@@ -233,14 +234,14 @@ export function creerExtensionsDuSite({ appareils, lireSite, catalogue, surChang
         for (let n = Math.max(0, ...manquent); n > 0; n--) venirSeul(entree);
       }
       const attentes = [
-        ...[...enRoute].filter((un) => un.voulu && estNomme(un.entree, noms.jacdac)).map(demarre),
-        ...attendus(noms.jacdac).map(repondu),
+        ...[...enRoute].filter((un) => un.voulu && estNomme(un.entree, nommees)).map(demarre),
+        ...attendus(nommees).map(repondu),
       ];
       return {
         pret: attentes.length === 0,
         attendre: Promise.all(attentes).then(() => {}),
         renoncer() {
-          for (const appareil of attendus(noms.jacdac)) {
+          for (const appareil of attendus(nommees)) {
             if (appareil.enDemarrage) sansFin.add(appareil.demarree);
             if (reponses.has(appareil)) muets.add(appareil);
           }

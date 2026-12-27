@@ -8,6 +8,8 @@
 // one of these functions or methods, whatever the object, or imports one of these modules.
 // utile.parObjet: true for a module that serves one object, a program that makes two of them needs
 // two (duSite.mjs); else it is not there.
+// utile.avec: the classes of jacdac whose modules this one goes with, as a power module with a relay;
+// else it is not there.
 /* global __EXTENSIONS__ */
 export const CATALOGUE = Object.freeze(
   typeof __EXTENSIONS__ === 'undefined' ? [] : __EXTENSIONS__.catalogue,
@@ -37,6 +39,19 @@ export const estNomme = (entree, nommees) => classesNommees(entree, nommees).len
 
 const commun = (a = [], b = []) => a.some((nom) => b.includes(nom));
 
+// Whether a module goes with one of a class that the program names.
+const accompagne = (entree, nommees = []) =>
+  placeDe(entree) === 'jacdac' && commun(entree.utile?.avec, nommees);
+
+// These names, and the classes of the modules that go with them: a program that names Relay needs a
+// module for PowerModule too.
+export const avecCompagnons = (catalogue, nommees = []) => [
+  ...new Set([
+    ...nommees,
+    ...catalogue.filter((e) => accompagne(e, nommees)).flatMap(classesJacdac),
+  ]),
+];
+
 const GENRES = ['classes', 'fonctions', 'modules'];
 
 // noms: { classes, fonctions, modules, jacdac } of the program (capteursUtilises.mjs), null when
@@ -44,7 +59,8 @@ const GENRES = ['classes', 'fonctions', 'modules'];
 export const estUtile = (entree, noms) =>
   Boolean(noms) &&
   (GENRES.some((genre) => commun(entree.utile?.[genre], noms[genre])) ||
-    estNomme(entree, noms.jacdac));
+    estNomme(entree, noms.jacdac) ||
+    accompagne(entree, noms.jacdac));
 
 // The entries as the menu shows them: those that the program needs first, marked, in the
 // same order otherwise.

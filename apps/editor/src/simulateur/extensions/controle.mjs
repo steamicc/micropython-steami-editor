@@ -292,7 +292,7 @@ export function changerControle(controle, champs) {
 
 function utiles(valeur) {
   if (absent(valeur)) return {};
-  const { classes, fonctions, modules, parObjet } = objet(valeur, 'utile');
+  const { classes, fonctions, modules, parObjet, avec } = objet(valeur, 'utile');
   if (!absent(parObjet) && parObjet !== true) {
     throw new Refus(`utile.parObjet : true est attendu, pas ${montrer(parObjet)}`);
   }
@@ -302,6 +302,7 @@ function utiles(valeur) {
     fonctions: noms(fonctions, 'utile.fonctions'),
     modules: noms(modules, 'utile.modules'),
     ...(parObjet && { parObjet }),
+    ...(!absent(avec) && { avec: noms(avec, 'utile.avec') }),
   };
 }
 
