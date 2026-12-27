@@ -22,6 +22,11 @@ re-exports all of them.
   the program (see below).
 - `historique`, `bloc`: a line `>>>` for the reader: the lines typed before (↑ and ↓), the
   indentation of a block (pure functions, no field).
+- `courbes`: the numbers that a program prints, kept over time (`creerCourbes`), with `courbes-lignes`
+  (what is a number to plot: `temp: 21.5`, `0.1, 0.2`, or a table `temps_s;temperature_c` and its
+  rows), `courbes-trace` (window, scale, polylines), `courbes-figures` (what to show of a graph) and
+  `courbes-csv`.
+- `telechargement`: gives a file made in the page to the browser.
 - `traceback`: reads a MicroPython traceback (type, message, file and line of the program).
 - `dits`: what each message says, as a code and its data, and its French sentence (see below).
 - `resynchro`: recovery of a DAPLink that lost sync with the host.

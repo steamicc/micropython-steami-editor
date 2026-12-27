@@ -99,3 +99,42 @@ export function lireLigne(ligne) {
   if (texte.startsWith('@Graph:')) return lireGraph(texte.slice('@Graph:'.length));
   return LIGNE_NOMMEE.test(texte) ? lireNommees(texte) : lireSansNom(texte);
 }
+
+// A table, as the programs that fill a CSV file print it: a head (`temps_s;distance_mm`), then
+// rows of as many cells (`0;312`).
+const TITRE = /^[\p{L}_][^;"]*$/u;
+// The columns that say which row it is, not a measure.
+const REPERES = new Set(['serie', 'essai', 'point', 'reprise']);
+const MS = { temps_ms: 1, temps_s: 1000 };
+
+// The head of a table: { noms, temps }, or null. temps: { rang, ms }, the column that holds the
+// time of the row; in the last column, it is what the program measures.
+export function lireEntete(ligne) {
+  if (ligne.length > LONGUEUR_MAX_LIGNE) return null;
+  const noms = ligne.split(';').map((nom) => nom.trim());
+  if (noms.length < 2 || !noms.every((nom) => TITRE.test(nom))) return null;
+  const rang = noms.slice(0, -1).findIndex((nom) => Object.hasOwn(MS, nom));
+  return { noms, temps: rang < 0 ? null : { rang, ms: MS[noms[rang]] } };
+}
+
+// A row of the table of this head: { temps, valeurs }, or null. temps: in milliseconds, null
+// without a column for it. valeurs: as lireLigne, one graph per column; horsCourbe: a mark, a text
+// or the time, for the CSV only.
+export function lireTableau(ligne, entete) {
+  if (!entete || ligne.length > LONGUEUR_MAX_LIGNE) return null;
+  const cases = ligne.split(';').map((texte) => texte.trim());
+  if (cases.length !== entete.noms.length || cases.includes('')) return null;
+  const valeurs = cases.map((texte, i) => {
+    const nom = entete.noms[i];
+    const nombre = SEUL.test(texte);
+    const horsCourbe = !nombre || REPERES.has(nom) || i === entete.temps?.rang;
+    return {
+      ...{ graphique: nom, serie: nom, valeur: nombre ? enNombre(texte) : texte },
+      ...(horsCourbe && { horsCourbe }),
+    };
+  });
+  if (valeurs.every((v) => v.horsCourbe)) return null;
+  if (!entete.temps) return { temps: null, valeurs };
+  const temps = valeurs[entete.temps.rang].valeur * entete.temps.ms;
+  return Number.isFinite(temps) ? { temps, valeurs } : null;
+}

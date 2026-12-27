@@ -36,6 +36,7 @@ import {
   lireDependances,
   modeVittascience,
 } from './logique.mjs';
+import { creerCourbes } from '@steamicc/board-connection/courbes';
 import { creerRepl } from '@steamicc/board-connection/repl';
 import {
   ETAT_INITIAL_PILE,
@@ -60,6 +61,8 @@ import {
   statutPastille,
   texteConsole,
 } from '@steamicc/board-connection/deroulement';
+import Courbes from '../courbes/index.jsx';
+import { sessionAvecCourbes } from '../courbes/session.mjs';
 import { commander, etatSaisie } from './commande.mjs';
 import { explicationDe } from './explication.mjs';
 import Saisie from './Saisie.jsx';
@@ -71,6 +74,9 @@ import styles from './styles.module.css';
 // Session de la page (deroulement.mjs) : elle vit aussi longtemps que
 // l'onglet ; PileRadio lit son état occupé.
 const session = sessionMicroPython;
+// Les nombres qu'affiche le programme de cette session.
+const courbes = creerCourbes();
+const sessionDuProgramme = sessionAvecCourbes(session, courbes);
 
 const nouveauRepl = () =>
   creerRepl({
@@ -316,7 +322,7 @@ function Controles({
       {
         carte,
         creerRepl: nouveauRepl,
-        session,
+        session: sessionDuProgramme,
         demander: session.demander,
         epingles: () => epingles(urls),
         urls: { dapjs: urls.dapjs, firmware: urls.firmware },
@@ -495,6 +501,15 @@ function Controles({
         />
       )}
       {montrerConsole && <Explication traceback={etat.traceback} fichiers={fichiers} />}
+      {montrerConsole && (
+        <div className={styles.courbes}>
+          <Courbes
+            courbes={courbes}
+            nom={exemple?.split('/').at(-1) ?? 'mesures'}
+            classeBouton={communs.boutonSecondaire}
+          />
+        </div>
+      )}
     </>
   );
 }

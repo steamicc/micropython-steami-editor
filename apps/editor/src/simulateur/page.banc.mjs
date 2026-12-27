@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { setTimeout as pause } from 'node:timers/promises';
 import { Worker } from 'node:worker_threads';
 import { creerJournal } from '../carte/journal.mjs';
-import { creerCourbes } from '../courbes/donnees.mjs';
+import { creerCourbes } from '@steamicc/board-connection/courbes';
 import { FICHIER_PRINCIPAL } from '../projet/projet.mjs';
 import { DOSSIER, verifierDossier } from './banc.mjs';
 import * as LECTURE from './capteursUtilises.mjs';

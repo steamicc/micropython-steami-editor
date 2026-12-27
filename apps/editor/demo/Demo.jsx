@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import Courbes from '@steamicc/docusaurus-steami/courbes';
 import { CarteSimulee } from '../src/simulateur/CarteSimulee.jsx';
 import { Reglages } from '../src/simulateur/Reglages.jsx';
 import { TEXTES_SIMULATEUR } from '../src/textes/simulateur.fr.mjs';
@@ -282,6 +283,7 @@ export function Demo({ demo }) {
         )}
         {texte && <Texte texte={texte} />}
         <Explication simulateur={simulateur} />
+        <Courbes courbes={demo.courbes} nom={TEXTES.fichierCourbes} classeBouton="demo-bouton" />
         {attendReponse && <Reponse simulateur={simulateur} />}
       </div>
     </main>

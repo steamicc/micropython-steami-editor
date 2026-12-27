@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { csvDesCourbes, nomDuCsv } from './csv.mjs';
+import { csvDesCourbes } from './courbes-csv.mjs';
 
 const v = (graphique, serie, valeur) => ({ graphique, serie, valeur });
 
@@ -54,6 +54,11 @@ test('a name with a separator, a quote or a line end is quoted', () => {
   );
 });
 
-test('the file is named after the project', () => {
-  assert.equal(nomDuCsv('Mesures de la salle'), 'Mesures de la salle-courbes.csv');
+test('the texts of a table have their column, quoted when they must be', () => {
+  const texte = (nom, valeur) => ({ ...v(nom, nom, valeur), horsCourbe: true });
+  const etat = {
+    debut: 0,
+    lignes: [{ t: 0, valeurs: [texte('lieu', 'cour 2.b'), texte('n', 'a"b'), v('db', 'db', 1.5)] }],
+  };
+  assert.equal(csvDesCourbes(etat), '\uFEFFtemps (s);lieu;n;db\r\n0,000;cour 2.b;"a""b";1,5\r\n');
 });

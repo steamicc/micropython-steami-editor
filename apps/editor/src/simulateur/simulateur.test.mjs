@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import test, { afterEach } from 'node:test';
 import { creerJournal } from '../carte/journal.mjs';
 import * as LECTURE from './capteursUtilises.mjs';
-import { creerCourbes } from '../courbes/donnees.mjs';
+import { creerCourbes } from '@steamicc/board-connection/courbes';
 import { creerBranchementJacdac } from './extensions/branchements/jacdac.mjs';
 import { creerBranchementRadio } from './extensions/branchements/radio.mjs';
 import { fermerPieces, modulesDeBanc } from './extensions/piece.banc.mjs';

@@ -30,7 +30,7 @@ import { envoyerSurCarte } from './envoi.mjs';
 import { lireDeLaCarte, listerCarte, supprimerDeLaCarte, toutLire } from './fichiersCarte.mjs';
 import { carteVerifiee } from './firmware.mjs';
 import { creerJournal, sessionAvecJournal } from './journal.mjs';
-import { creerCourbes } from '../courbes/donnees.mjs';
+import { creerCourbes } from '@steamicc/board-connection/courbes';
 import { creerObservation } from '../observation/observation.mjs';
 import { lienSerie } from './lien.mjs';
 import { libererEditeur } from './occupation.mjs';

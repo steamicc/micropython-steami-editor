@@ -31,7 +31,7 @@ import { Editeur } from './code/Editeur.jsx';
 import { ID_VOLET_CODE, Onglets, idOnglet } from './code/Onglets.jsx';
 import { PanneauFichiers } from './code/PanneauFichiers.jsx';
 import { Courbes } from './courbes/Courbes.jsx';
-import { DUREE_DEFAUT } from './courbes/trace.mjs';
+import { DUREE_DEFAUT } from '@steamicc/board-connection/courbes-trace';
 import { Analyseur } from './analyseur/Analyseur.jsx';
 import { OngletAnalyseur } from './analyseur/OngletAnalyseur.jsx';
 import { ECHANTILLONS_DEFAUT, FREQUENCE_DEFAUT } from './analyseur/script.mjs';
@@ -59,7 +59,7 @@ import { useCapteursUtilises } from './simulateur/useCapteursUtilises.js';
 import { useCible } from './simulateur/useCible.js';
 import { useMiroir } from './simulateur/useMiroir.js';
 import { useSimulateur } from './simulateur/useSimulateur.js';
-import { telechargerOctets } from './telechargement.mjs';
+import { telechargerOctets } from '@steamicc/board-connection/telechargement';
 import { TEXTES } from './textes/fr.mjs';
 
 // The messages under the header.

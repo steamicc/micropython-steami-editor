@@ -24,7 +24,7 @@ import {
 import { OutilsOnglet } from '../disposition/PanneauBas.jsx';
 import { BoutonIcone, Icone } from '../interface/Icone.jsx';
 import { BOUTON_DE, BROCHES_SIMULEES } from '../simulateur/analyseur.mjs';
-import { telechargerOctets } from '../telechargement.mjs';
+import { telechargerOctets } from '@steamicc/board-connection/telechargement';
 import { TEXTES } from '../textes/fr.mjs';
 
 // One colour per channel, in the order of the pins.

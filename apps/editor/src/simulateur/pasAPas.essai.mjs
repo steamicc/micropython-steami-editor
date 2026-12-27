@@ -4,7 +4,7 @@ import test, { after } from 'node:test';
 import { Worker } from 'node:worker_threads';
 import { decrire } from '../bus/phrases.mjs';
 import { creerJournal } from '../carte/journal.mjs';
-import { creerCourbes } from '../courbes/donnees.mjs';
+import { creerCourbes } from '@steamicc/board-connection/courbes';
 import { marquage, marquagePas, nomPris } from '../observation/marques.mjs';
 import { DOSSIER, verifierDossier } from './banc.mjs';
 import * as LECTURE from './capteursUtilises.mjs';

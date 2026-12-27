@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { LONGUEUR_MAX_LIGNE, lireLigne } from './lignes.mjs';
+import { LONGUEUR_MAX_LIGNE, lireEntete, lireLigne, lireTableau } from './courbes-lignes.mjs';
 
 const nu = (...valeurs) =>
   valeurs.map((valeur, i) => ({ graphique: '', serie: String(i + 1), valeur }));
@@ -171,4 +171,55 @@ test('the parts of a dotted @Graph name are trimmed', () => {
   assert.deepEqual(lireLigne('@Graph:Temp. air:21.5|'), [
     { graphique: 'Temp', serie: 'air', valeur: 21.5 },
   ]);
+});
+
+const col = (nom, valeur) => ({ graphique: nom, serie: nom, valeur });
+const repere = (nom, valeur) => ({ ...col(nom, valeur), horsCourbe: true });
+
+test('a line of names separated by semicolons is the head of a table', () => {
+  assert.deepEqual(lireEntete('temps_s;reprise;temperature_c').noms, [
+    'temps_s',
+    'reprise',
+    'temperature_c',
+  ]);
+  assert.deepEqual(lireEntete(' essai ; humidité (%) ').noms, ['essai', 'humidité (%)']);
+  for (const texte of ['temperature', '1;2', 'a;', ';a', 'a;1', 'a; ;b', 'x'.repeat(200) + ';b']) {
+    assert.equal(lireEntete(texte), null, texte);
+  }
+});
+
+test('the time of a table: temps_s or temps_ms, before a measure', () => {
+  assert.deepEqual(lireEntete('temps_ms;distance_mm').temps, { rang: 0, ms: 1 });
+  assert.deepEqual(lireEntete('serie;temps_s;dedans_c').temps, { rang: 1, ms: 1000 });
+  // The last column is the measure: a reaction time.
+  assert.equal(lireEntete('essai;signal;temps_ms').temps, null);
+  assert.equal(lireEntete('essai;passages;periode_s').temps, null);
+});
+
+test('a row: one graph per measure; the marks and the texts are not curves', () => {
+  const entete = lireEntete('serie;mode;temps_s;angle;gauche_pct');
+  assert.deepEqual(lireTableau('2;suivi;30;45;61.5', entete), {
+    temps: 30000,
+    valeurs: [
+      repere('serie', 2),
+      repere('mode', 'suivi'),
+      repere('temps_s', 30),
+      col('angle', 45),
+      col('gauche_pct', 61.5),
+    ],
+  });
+});
+
+test('a row that is not of the table, or that has no measure, is text', () => {
+  const entete = lireEntete('essai;lieu;niveau_db');
+  for (const ligne of ['1;2', '1;2;3;4', 'bonjour', '1;cour;fort', '1;cour;', '1, 2, 3']) {
+    assert.equal(lireTableau(ligne, entete), null, ligne);
+  }
+  assert.equal(lireTableau('1;cour;nan', entete).valeurs[2].valeur, NaN);
+  assert.equal(lireTableau('1;cour;55', null), null);
+});
+
+test('a row without its time is not placed', () => {
+  assert.equal(lireTableau('nan;12', lireEntete('temps_s;a')), null);
+  assert.equal(lireTableau('x;12', lireEntete('temps_s;a')), null);
 });

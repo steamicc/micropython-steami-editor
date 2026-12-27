@@ -32,6 +32,7 @@
     "@fontsource/jetbrains-mono": "5.3.1",
     "@lezer/highlight": "1.2.5",
     "@steamicc/board-connection": "*",
+    "@steamicc/docusaurus-steami": "*",
     "fflate": "0.8.4",
     "idb": "8.0.4",
     "react": "19.3.1",

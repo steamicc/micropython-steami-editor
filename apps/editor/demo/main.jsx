@@ -7,6 +7,7 @@ import '@fontsource/inter/latin-600.css';
 import '../src/commun.css';
 import '../src/simulateur/simulateur.css';
 import './demo.css';
+import { creerCourbes } from '@steamicc/board-connection/courbes';
 import { creerJournal } from '../src/carte/journalTexte.mjs';
 import { creerSimulateur } from '../src/simulateur/simulateur.mjs';
 import { Demo, HorsDuWiki } from './Demo.jsx';
@@ -19,14 +20,12 @@ const SILENCE_MS = 20_000;
 // The watch above decides, not the controller: a slow loading goes on.
 const CHARGEMENT_MS = 60 * 60_000;
 
-// What is missing in the demo: the controller fills it.
-const SANS_COURBES = { ajouter() {}, vider() {}, retirerFin() {} };
-
 // Everything that a demo needs, out of React: it starts before the wiki answers.
 function creerDemo() {
   const base = new URL('simulateur/', document.baseURI).href;
   const isolation = globalThis.crossOriginIsolated ? 'ok' : 'refusee';
   const journal = creerJournal();
+  const courbes = creerCourbes();
   const abonnes = new Set();
   let echec = isolation === 'ok' ? null : 'isolation';
   const publier = () => abonnes.forEach((fn) => fn());
@@ -61,7 +60,7 @@ function creerDemo() {
       );
       return worker;
     },
-    ...{ journal, courbes: SANS_COURBES, isolation, base },
+    ...{ journal, courbes, isolation, base },
     // Read before, by the wiki.
     chargerLecture: () => ({ lireProgramme: () => lecture }),
     delaiChargement: CHARGEMENT_MS,
@@ -71,7 +70,7 @@ function creerDemo() {
   simulateur.preparer();
 
   return {
-    ...{ journal, isolation, veille, echouer },
+    ...{ journal, courbes, isolation, veille, echouer },
     // The controller, with the buttons above.
     simulateur: Object.assign(Object.create(simulateur), { appuyer, relacher }),
     get echec() {
