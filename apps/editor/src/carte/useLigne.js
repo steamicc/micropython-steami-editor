@@ -1,7 +1,13 @@
 // The line typed in the console, and the ones before it. Above the layout, like the output:
 // hiding the console unmounts its field.
 import { useCallback, useState } from 'react';
-import { HISTORIQUE_VIDE, ajouter, descendre, monter, proposer } from './historique.mjs';
+import {
+  HISTORIQUE_VIDE,
+  ajouter,
+  descendre,
+  monter,
+  proposer,
+} from '@steamicc/board-connection/historique';
 import { nettoyer } from './saisie.mjs';
 
 // proposition: the indentation of the next line of a block, { texte }, or null.

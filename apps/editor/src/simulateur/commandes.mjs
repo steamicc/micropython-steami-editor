@@ -1,6 +1,6 @@
 // The lines typed in the console for the simulated board: shown as its prompt shows them,
 // and gathered when they make a block, as the REPL of MicroPython does.
-import { commenceUnBloc, indentationApres } from '../carte/bloc.mjs';
+import { commenceUnBloc, indentationApres } from '@steamicc/board-connection/bloc';
 import { nettoyer } from '../carte/texteTape.mjs';
 
 // ecrire(texte): to the console. lancer(texte, mode): runs it (commander() of moteur.mjs).

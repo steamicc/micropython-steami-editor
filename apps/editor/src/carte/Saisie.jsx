@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef } from 'react';
+import { indentationApres, reculDeNiveau } from '@steamicc/board-connection/bloc';
 import { TEXTES } from '../textes/fr.mjs';
 import { BoutonCarte } from './BoutonsCarte.jsx';
-import { indentationApres, reculDeNiveau } from './bloc.mjs';
 
 // Beyond, the field scrolls.
 const LIGNES_MAX = 6;

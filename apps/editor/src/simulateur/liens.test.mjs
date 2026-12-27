@@ -24,14 +24,17 @@ const DEMO = '../demo/main.jsx';
 const PERMIS = [
   'analyseur/script.mjs',
   'bus/jacdac.mjs',
-  'carte/bloc.mjs',
   'carte/garde.mjs',
   'carte/texteTape.mjs',
   'disposition/clavierOnglets.mjs',
   'projet/principal.mjs',
   'textes/simulateur.fr.mjs',
 ];
-const PAQUETS = ['@steamicc/board-connection/traceback', 'react'];
+const PAQUETS = [
+  '@steamicc/board-connection/bloc',
+  '@steamicc/board-connection/traceback',
+  'react',
+];
 const PERMIS_DEMO = [
   ...PERMIS,
   'carte/journalTexte.mjs',
@@ -41,6 +44,7 @@ const PERMIS_DEMO = [
 const PAQUETS_DEMO = [
   '@fontsource/inter/latin-400.css',
   '@fontsource/inter/latin-600.css',
+  '@steamicc/board-connection/bloc',
   '@steamicc/board-connection/erreurs',
   '@steamicc/board-connection/traceback',
   'react',

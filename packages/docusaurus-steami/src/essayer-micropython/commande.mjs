@@ -4,6 +4,7 @@
 // La commande passe par le REPL brut du paquet, comme les programmes : compile()
 // en mode 'single' fait afficher la valeur d'une expression, comme le REPL.
 // Plusieurs lignes passent en mode 'exec', qui les accepte toutes.
+import { commenceUnBloc, indentationApres } from '@steamicc/board-connection/bloc';
 import { messageFrancais } from '@steamicc/board-connection/carte-logique';
 import {
   estOccupee,
@@ -35,10 +36,8 @@ export function echo(texte) {
 // vide termine.
 export function suiteDeBloc(texte) {
   const derniere = texte.slice(texte.lastIndexOf('\n') + 1);
-  const marge = /^\s*/.exec(derniere)[0];
-  if (/:\s*(#.*)?$/.test(derniere)) return `\n${marge}    `;
-  if (texte.includes('\n') && derniere.trim() !== '') return `\n${marge}`;
-  return null;
+  const dansUnBloc = texte.includes('\n') && derniere.trim() !== '';
+  return dansUnBloc || commenceUnBloc(derniere) ? `\n${indentationApres(derniere)}` : null;
 }
 
 // Pourquoi la ligne ne peut rien envoyer, ou 'prete'.

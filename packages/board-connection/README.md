@@ -20,6 +20,8 @@ re-exports all of them.
   host words in `etapesDaplink(libelles)`: `telecharger`, `derniereEtape`, `depannage`.
 - `erreurs`: what a Python error means, for a beginner: a title and some advice, with the line of
   the program (see below).
+- `historique`, `bloc`: a line `>>>` for the reader: the lines typed before (↑ and ↓), the
+  indentation of a block (pure functions, no field).
 - `traceback`: reads a MicroPython traceback (type, message, file and line of the program).
 - `dits`: what each message says, as a code and its data, and its French sentence (see below).
 - `resynchro`: recovery of a DAPLink that lost sync with the host.

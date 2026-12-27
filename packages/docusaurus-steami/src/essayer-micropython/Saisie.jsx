@@ -1,6 +1,8 @@
 // Ligne « >>> » sous la console : commander la carte sans quitter la page
 // (commande.mjs). Le texte et les commandes précédentes sont ceux de ce bloc.
 import React, { useLayoutEffect, useRef, useState } from 'react';
+import { indentationApres, reculDeNiveau } from '@steamicc/board-connection/bloc';
+import { HISTORIQUE_VIDE, ajouter, descendre, monter } from '@steamicc/board-connection/historique';
 import communs from '../essayer-exemple/styles.module.css';
 import { suiteDeBloc } from './commande.mjs';
 import styles from './styles.module.css';
@@ -18,12 +20,13 @@ const LIGNES_MAX = 6;
 // interrompre() : arrête la commande en cours.
 export default function Saisie({ etat, dansLeBloc, envoyer, interrompre }) {
   const [texte, setTexte] = useState('');
-  const historique = useRef([]);
-  const rang = useRef(0);
+  const historique = useRef(HISTORIQUE_VIDE);
   const champ = useRef(null);
   // Texte mis dans le champ par une touche : le curseur va à la fin.
   const alaFin = useRef(false);
   const prete = etat === 'prete';
+  // Pendant une commande, la suivante peut déjà s'écrire.
+  const modifiable = prete || etat === 'commande';
 
   useLayoutEffect(() => {
     if (!alaFin.current) return;
@@ -40,32 +43,48 @@ export default function Saisie({ etat, dansLeBloc, envoyer, interrompre }) {
   function valider() {
     if (!prete || !texte.trim()) return;
     const commande = texte.trimEnd();
-    if (historique.current.at(-1) !== commande) historique.current.push(commande);
-    rang.current = historique.current.length;
+    historique.current = ajouter(historique.current, commande);
     setTexte('');
     void envoyer(commande).then((partie) => {
       if (!partie) setTexte((actuel) => actuel || commande);
     });
   }
 
-  function parcourir(pas) {
-    const suivant = rang.current + pas;
-    if (suivant < 0 || suivant > historique.current.length) return;
-    rang.current = suivant;
-    remplacer(historique.current[suivant] ?? '');
+  function parcourir(aller) {
+    const suite = aller(historique.current, texte);
+    historique.current = suite.historique;
+    remplacer(suite.texte);
+  }
+
+  // Dans le champ lui-même : le curseur reste où la touche l'a mis.
+  function changer(element, nouveau, debut, fin) {
+    element.setRangeText(nouveau, debut, fin, 'end');
+    setTexte(element.value);
   }
 
   function surTouche(evenement) {
-    const { key, shiftKey, ctrlKey, currentTarget } = evenement;
+    const { key, shiftKey, ctrlKey, altKey, metaKey, currentTarget } = evenement;
     if (evenement.nativeEvent.isComposing) return;
     if (key === 'Enter' && !shiftKey) {
       evenement.preventDefault();
-      if (!prete && etat !== 'commande') return;
+      if (!modifiable) return;
       const { selectionStart, selectionEnd, value } = currentTarget;
       const aLaFin = selectionStart === value.length && selectionEnd === value.length;
       const suite = aLaFin ? suiteDeBloc(value) : null;
       if (suite === null) valider();
       else remplacer(value + suite);
+    } else if (key === 'Enter' && modifiable) {
+      evenement.preventDefault();
+      const { selectionStart, selectionEnd, value } = currentTarget;
+      const avant = value.slice(0, selectionStart);
+      const suite = `\n${indentationApres(avant.slice(avant.lastIndexOf('\n') + 1))}`;
+      changer(currentTarget, suite, selectionStart, selectionEnd);
+    } else if (key === 'Backspace' && modifiable && !ctrlKey && !altKey && !metaKey) {
+      const { selectionStart, selectionEnd, value } = currentTarget;
+      const recul = reculDeNiveau(value.slice(0, selectionStart));
+      if (selectionStart !== selectionEnd || !recul) return;
+      evenement.preventDefault();
+      changer(currentTarget, '', selectionStart - recul, selectionStart);
     } else if (key === 'c' && ctrlKey && etat === 'commande') {
       if (currentTarget.selectionStart === currentTarget.selectionEnd) interrompre();
     } else if ((key === 'ArrowUp' || key === 'ArrowDown') && !shiftKey && !ctrlKey) {
@@ -75,7 +94,7 @@ export default function Saisie({ etat, dansLeBloc, envoyer, interrompre }) {
       const reste = monte ? value.slice(0, selectionStart) : value.slice(selectionEnd);
       if (reste.includes('\n')) return;
       evenement.preventDefault();
-      parcourir(monte ? -1 : 1);
+      if (modifiable) parcourir(monte ? monter : descendre);
     }
   }
 
@@ -85,7 +104,7 @@ export default function Saisie({ etat, dansLeBloc, envoyer, interrompre }) {
         {'>>>'}
       </span>
       {/* En lecture seule plutôt que désactivé : le focus reste dans le champ. Pendant une
-          commande, la suivante peut déjà s'écrire ; Entrée attend la fin. */}
+          commande, Entrée attend la fin. */}
       <textarea
         ref={champ}
         className={styles.champ}
@@ -95,7 +114,7 @@ export default function Saisie({ etat, dansLeBloc, envoyer, interrompre }) {
         spellCheck={false}
         autoComplete="off"
         autoCapitalize="off"
-        readOnly={!prete && etat !== 'commande'}
+        readOnly={!modifiable}
         value={texte}
         onChange={(evenement) => setTexte(evenement.target.value)}
         onKeyDown={surTouche}
