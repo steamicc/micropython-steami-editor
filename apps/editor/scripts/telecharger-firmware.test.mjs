@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, rm, stat, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -16,6 +16,7 @@ import {
   preparerDaplink,
   preparerFirmware,
   preparerPileRadio,
+  telecharger,
   urlDaplink,
   urlFirmware,
   urlPile,
@@ -433,4 +434,39 @@ test('a network that fails for a moment: asked again for a minute at most', asyn
   assert.deepEqual(await essayer(six(502)), ['https://x.fr/a: HTTP 502', 6, minute]);
   // Asking again changes nothing.
   assert.deepEqual(await essayer([404, 200]), ['https://x.fr/a: HTTP 404', 1, []]);
+});
+
+test('the kept downloads: asked once, checked, dated by their last use', async (t) => {
+  const reserve = await mkdtemp(join(tmpdir(), 'telechargements-'));
+  t.after(() => rm(reserve, { recursive: true }));
+  const url = 'https://x.fr/v1/a.py';
+  const { recuperer, appels } = fauxFetch(CONTENU);
+  const options = { recuperer, journal() {}, reserve };
+  const lire = () => telecharger(url, EPINGLAGE.sha256, 'a.py', options);
+  assert.deepEqual(await lire(), CONTENU);
+  const [nom, ...autres] = await readdir(reserve);
+  assert.deepEqual(autres, []);
+  const garde = join(reserve, nom);
+  await utimes(garde, new Date(0), new Date(0));
+  assert.deepEqual(await lire(), CONTENU);
+  assert.equal(appels.length, 1);
+  assert.ok((await stat(garde)).mtimeMs > Date.now() - 60000);
+  // A damaged file is downloaded again, and replaced.
+  await writeFile(garde, 'autre');
+  assert.deepEqual(await lire(), CONTENU);
+  assert.equal(appels.length, 2);
+  assert.deepEqual(await readFile(garde), CONTENU);
+  // Another address is another file, even with the same name.
+  await telecharger('https://x.fr/v2/a.py', EPINGLAGE.sha256, 'a.py', options);
+  assert.equal(appels.length, 3);
+});
+
+test('the kept downloads: neither an error nor other bytes than the pinned ones', async (t) => {
+  const reserve = await mkdtemp(join(tmpdir(), 'telechargements-'));
+  t.after(() => rm(reserve, { recursive: true }));
+  const lire = (options) =>
+    telecharger('https://x.fr/a', EPINGLAGE.sha256, 'a', { journal() {}, reserve, ...options });
+  await assert.rejects(lire(fauxFetch(Buffer.from('autre'))), /differs from the pinned/);
+  await assert.rejects(lire(fauxFetch(CONTENU, { status: 404 })), /HTTP 404/);
+  assert.deepEqual(await readdir(reserve), []);
 });

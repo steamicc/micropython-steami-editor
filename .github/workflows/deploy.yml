@@ -51,9 +51,18 @@ jobs:
 
       - run: npm ci
 
+      # What the build downloads, as the CI of main kept it.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .telechargements
+          key: telechargements-${{ hashFiles('apps/editor/epinglage/*.json', 'apps/editor/scripts/simulateur.mjs') }}
+          restore-keys: telechargements-
+
       # Downloads the pinned firmware and the pinned examples (sha256 checked),
       # builds the catalogue of examples, then the site.
       - name: Build the editor
+        env:
+          TELECHARGEMENTS: ${{ github.workspace }}/.telechargements
         run: npm run build -w apps/editor
 
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1

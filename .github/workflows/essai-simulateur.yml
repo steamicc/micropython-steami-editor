@@ -46,8 +46,17 @@ jobs:
 
       - run: npm ci
 
+      # What the build downloads, as the CI of main kept it.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .telechargements
+          key: telechargements-${{ hashFiles('apps/editor/epinglage/*.json', 'apps/editor/scripts/simulateur.mjs') }}
+          restore-keys: telechargements-
+
       # Puts the pinned examples and the simulator in public/.
       - name: Build the editor
+        env:
+          TELECHARGEMENTS: ${{ github.workspace }}/.telechargements
         run: npm run build -w apps/editor
 
       - name: Run the examples

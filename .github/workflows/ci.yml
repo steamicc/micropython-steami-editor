@@ -49,8 +49,21 @@ jobs:
       - name: Try the image of the sharing service
         run: apps/partage/scripts/essai-image.sh
 
+      # What the build downloads, kept by address: only what a new pin asks for is downloaded.
+      # The other jobs and workflows only read it.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .telechargements
+          key: telechargements-${{ hashFiles('apps/editor/epinglage/*.json', 'apps/editor/scripts/simulateur.mjs') }}
+          restore-keys: telechargements-
+
       - name: Build the editor
-        run: npm run build -w apps/editor
+        env:
+          TELECHARGEMENTS: ${{ github.workspace }}/.telechargements
+        run: |
+          npm run build -w apps/editor
+          # This build has just dated what it used.
+          find .telechargements -type f -mtime +7 -delete
 
       # The archive that release.yml attaches to a release, twice: the wiki needs the same
       # sources to give the same bytes. The end-to-end tests below run in it.
@@ -110,10 +123,19 @@ jobs:
 
       - run: npm ci
 
+      # What the build downloads, as the CI of main kept it.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .telechargements
+          key: telechargements-${{ hashFiles('apps/editor/epinglage/*.json', 'apps/editor/scripts/simulateur.mjs') }}
+          restore-keys: telechargements-
+
       - name: Install the browser
         run: npx playwright install --with-deps "$E2E_NAVIGATEUR"
 
       - name: End-to-end tests
+        env:
+          TELECHARGEMENTS: ${{ github.workspace }}/.telechargements
         run: npm run test:e2e -w apps/editor
 
       # What the page showed when a test failed: some fail here only.

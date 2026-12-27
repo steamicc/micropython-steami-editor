@@ -69,9 +69,18 @@ jobs:
       - run: npm ci
         timeout-minutes: 3
 
+      # What the build downloads, as the CI of main kept it.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .telechargements
+          key: telechargements-${{ hashFiles('apps/editor/epinglage/*.json', 'apps/editor/scripts/simulateur.mjs') }}
+          restore-keys: telechargements-
+
       # Its downloads: the pinned examples, that the tests run in the demo.
       - name: Build the editor
         timeout-minutes: 3
+        env:
+          TELECHARGEMENTS: ${{ github.workspace }}/.telechargements
         run: npm run build -w apps/editor
 
       - name: Build the archive
