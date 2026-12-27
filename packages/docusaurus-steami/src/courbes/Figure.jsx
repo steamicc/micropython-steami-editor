@@ -60,8 +60,8 @@ export default function Figure({ figure }) {
         )}
       </svg>
       <div className="courbes-temps" aria-hidden="true">
-        {temps.map((texte) => (
-          <span key={texte}>{texte}</span>
+        {temps.map((texte, i) => (
+          <span key={i}>{texte}</span>
         ))}
         <span className="courbes-temps-fin">{TEXTES_FIGURES.fin}</span>
       </div>
