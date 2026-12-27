@@ -495,7 +495,7 @@ test('executer : fin perdue, un Timer du programme affiche encore : demandée qu
 
 test('executer : des débordements sans fin ne remplissent pas l’entrée de la carte', async () => {
   const carte = fausseCarte({
-    programme: () => ({ flux: ['a\n', PERTE], puis: [], apres: 60000 }),
+    programme: () => ({ flux: ['a\n', PERTE], puis: [], apres: 5000 }),
   });
   let livrer;
   const { repl } = replSur(
@@ -1204,6 +1204,73 @@ test('empreintesLib : une seule commande, null pour un fichier absent', async ()
     carte.journal.codes[0],
     /^def _empreintes\(\):\n( .*\n)+try:\n {4}_empreintes\(\)\nfinally:\n {4}del _empreintes\n$/,
   );
+});
+
+// Page figée : la réponse à une commande dépasse les 512 octets du DAPLink.
+const EMPREINTE = 'a'.repeat(64);
+const REPONSE_EMPREINTES = JSON.stringify({ 'a.mpy': EMPREINTE });
+for (const [quoi, flux] of [
+  ['la fin avec', [REPONSE_EMPREINTES.slice(0, 20), PERTE]],
+  [
+    'la fin reçue',
+    [REPONSE_EMPREINTES.slice(0, 20), PERTE, REPONSE_EMPREINTES.slice(50), [4], [4], '>'],
+  ],
+]) {
+  test(`une réponse perdue dans un débordement (${quoi}) est redemandée`, async () => {
+    let appels = 0;
+    const carte = fausseCarte({
+      programme: () => (appels++ ? { sortie: REPONSE_EMPREINTES } : { flux }),
+    });
+    const { repl } = replSur(carte);
+    assert.deepEqual(await repl.empreintesLib(['a.mpy']), { 'a.mpy': EMPREINTE });
+    assert.equal(carte.journal.codes.length, 2);
+    assert.equal(carte.journal.codes[0], carte.journal.codes[1]);
+    assert.equal(carte.journal.redemarrages, 0);
+  });
+}
+
+test('une réponse toujours perdue : trois essais, puis le message le dit, sans parler de Reset', async () => {
+  const carte = fausseCarte({ programme: () => ({ flux: ['{', PERTE] }) });
+  const { repl } = replSur(carte);
+  await assert.rejects(repl.empreintesLib(['a.mpy']), (err) => {
+    assert.deepEqual(err.dit, dire('reponse-perdue', { action: 'lire-bibliotheques' }));
+    assert.equal(err.raison, 'autre');
+    assert.doesNotMatch(err.message, /Reset/);
+    return true;
+  });
+  assert.equal(carte.journal.codes.length, 3);
+});
+
+test('réponse perdue d’une commande qui change la carte : jamais envoyée deux fois', async () => {
+  const carte = fausseCarte({ programme: () => ({ flux: [PERTE] }) });
+  const { repl } = replSur(carte);
+  await assert.rejects(repl.supprimerFichier('/flash/a.py'), (err) => {
+    assert.deepEqual(err.dit, dire('reponse-perdue', { action: 'supprimer', nom: '/flash/a.py' }));
+    return true;
+  });
+  assert.equal(carte.journal.codes.length, 1);
+});
+
+test('le message d’erreur de la carte perdu dans un débordement n’est pas montré', async () => {
+  let appels = 0;
+  const carte = fausseCarte({
+    programme: () =>
+      appels++ ? { sortie: '"v0.29.0"' } : { flux: [[4], 'Traceback (most', PERTE, [4], '>'] },
+  });
+  const { repl } = replSur(carte);
+  assert.equal(await repl.lireVersion(), 'v0.29.0');
+});
+
+test('arrêt demandé après une réponse perdue : la commande n’est pas renvoyée', async () => {
+  const carte = fausseCarte({
+    programme: () => ({ flux: ['{', PERTE], puis: [[4], [4], '>'], apres: 5000 }),
+  });
+  const { repl } = replSur(carte);
+  const lecture = assert.rejects(repl.empreintesLib(['a.mpy']), ArretDemande);
+  await jusqua(() => carte.journal.codes.length === 1 && sondes(carte) === 1);
+  assert.equal(await repl.arreter(), true);
+  await lecture;
+  assert.equal(carte.journal.codes.length, 1);
 });
 
 test('empreintesLib : noms refusés et liste vide sans rien envoyer', async () => {
