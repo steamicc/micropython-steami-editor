@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { enEchanges } from './jacdac.mjs';
-import { decrire, extrait, memeGeste, regrouper } from './phrases.mjs';
+import { decrire, enCours, extrait, memeGeste, regrouper } from './phrases.mjs';
 import { trame as fabriquer } from '../simulateur/puces/ligneJacdac.mjs';
 
 const lire = (adresse, registre, octets, plus = {}) => ({
@@ -577,6 +577,22 @@ const jdAccuse = ({ octets }, id) => jd(id, 0, octets[0] | (octets[1] << 8), [],
 const jacdac = (trames, plus) => enEchanges(trames, { modules: jdModules, ...plus });
 const direJacdac = (trames, plus) => decrire(jacdac(trames, plus)[0]);
 const LED = 'c0a4dacde50f2392';
+
+test('what may still go on, in the simulator only', () => {
+  const serie = (octets, plus) =>
+    enCours({ bus: 'SERIE', origine: 'simule', parties: [{ octets }], ...plus });
+  assert.equal(serie([0x61]), true);
+  assert.equal(serie([0x61, 0x0d, 0x0a]), false);
+  assert.equal(serie([0x61], { coupe: true }), false);
+  assert.equal(serie([0x61], { origine: 'mesure' }), false);
+  const spi = { bus: 'SPIEXT', origine: 'simule', coupe: true, parties: [] };
+  assert.equal(enCours(spi), true);
+  assert.equal(enCours({ ...spi, suite: true }), false);
+  const i2c = { bus: 'I2CINT', origine: 'simule', coupe: true, parties: [] };
+  assert.equal(enCours(i2c), true);
+  assert.equal(enCours({ ...i2c, coupe: false }), false);
+  assert.equal(enCours({ ...i2c, origine: 'mesure' }), false);
+});
 
 test('two reports of the same register in one frame: both are said, the last one is kept', () => {
   const deux = (...valeurs) =>

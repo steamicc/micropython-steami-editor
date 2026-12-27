@@ -288,13 +288,20 @@ test('the chosen exchange is there again after another view and another tab', as
   await expect(choisie(page)).toHaveCount(0);
 });
 
-test('a choice does not outlive its run, made again while another view shows', async ({ page }) => {
-  const tours = (n) => `from steami import Steami
+const tours = (n) => `from steami import Steami
 bus = Steami.i2c()
 for i in range(${n}):
     bus.readfrom_mem(0x76, 0xD0, 1)
     bus.readfrom_mem(0x20, 0x09, 1)
 `;
+async function sansChoixEtEnBas(page) {
+  await expect.poll(() => lignes(page).count(), { timeout: 30_000 }).toBeGreaterThan(100);
+  await expect(choisie(page)).toHaveCount(0);
+  await expect(page.getByText(TEXTES_BUS.choisir)).toBeVisible();
+  await expect.poll(() => reste(page)).toBeLessThanOrEqual(2);
+}
+
+test('a choice does not outlive its run, made again while another view shows', async ({ page }) => {
   await ouvrir(page, { programme: tours(4) });
   await essayer(page);
   await expect.poll(() => lignes(page).count(), { timeout: 30_000 }).toBeGreaterThan(6);
@@ -305,11 +312,115 @@ for i in range(${n}):
   await essayer(page);
   await expect(page.getByText(TEXTES_BUS.serie.videFini)).toBeVisible({ timeout: 30_000 });
   await bouton(page, TEXTES_BUS.vueEchanges).click();
-  await expect.poll(() => lignes(page).count()).toBeGreaterThan(100);
-  await expect(choisie(page)).toHaveCount(0);
-  await expect(page.getByText(TEXTES_BUS.choisir)).toBeVisible();
-  await expect.poll(() => reste(page)).toBeLessThanOrEqual(2);
+  await sansChoixEtEnBas(page);
 });
+
+test('a choice does not outlive its run, made again by Ctrl-D in the console', async ({ page }) => {
+  await ouvrir(page, { programme: `${tours(60)}print('fini')\n` });
+  await essayer(page);
+  await expect.poll(() => lignes(page).count(), { timeout: 30_000 }).toBeGreaterThan(100);
+  await lignes(page).nth(2).click();
+  await expect(choisie(page)).toHaveCount(1);
+  await onglet(page, TEXTES.ongletConsole).click();
+  const sortie = page.getByRole('region', { name: TEXTES.consoleSortie });
+  await expect(sortie).toContainText('fini');
+  await page.getByRole('textbox', { name: TEXTES.saisieEtiquetteSimulateur }).press('Control+d');
+  // Emptied by the new run, then written again.
+  await expect(sortie).not.toContainText('fini');
+  await expect(sortie).toContainText('fini', { timeout: 30_000 });
+  await onglet(page, TEXTES.ongletAnalyseur).click();
+  await sansChoixEtEnBas(page);
+});
+
+// An item chosen while it is open, which ends two seconds later, then is forgotten.
+const OUVERTS = {
+  I2C: {
+    vue: TEXTES_BUS.vueEchanges,
+    mots: TEXTES_BUS,
+    fini: 'La carte lit 1 octet dans le BME280',
+    programme: `from steami import Steami
+from time import sleep
+bus = Steami.i2c()
+bus.readfrom_mem(0x20, 0x09, 1)
+bus.writeto(0x76, b'\\xD0', False)
+sleep(3)
+bus.readfrom(0x76, 1)
+sleep(3)
+while True:
+    bus.readfrom_mem(0x20, 0x09, 1)
+    bus.readfrom_mem(0x20, 0x08, 1)
+    sleep(0.004)
+`,
+  },
+  serial: {
+    vue: TEXTES_BUS.vueSerie,
+    mots: TEXTES_BUS.serie,
+    fini: 'debut suite',
+    programme: `from time import sleep
+print('un')
+print('debut', end='')
+sleep(3)
+print(' suite')
+sleep(3)
+n = 0
+while True:
+    print(n)
+    n += 1
+    sleep(0.004)
+`,
+  },
+};
+for (const [quoi, { vue: nom, mots, fini, programme }] of Object.entries(OUVERTS)) {
+  const items = (page) => page.getByRole('listbox', { name: mots.liste }).getByRole('option');
+  const phrase = (page) => page.locator('.echanges-phrase');
+  const choisirOuvert = async (page) => {
+    await ouvrir(page, { programme });
+    await bouton(page, nom).click();
+    await essayer(page);
+    await expect(items(page)).toHaveCount(2, { timeout: 30_000 });
+    await items(page).last().click();
+    await expect(phrase(page)).toBeVisible();
+    await expect(phrase(page)).not.toContainText(fini);
+  };
+  const oubliee = (page) =>
+    expect(items(page).and(page.locator('[aria-selected=true]'))).toHaveCount(0, {
+      timeout: 40_000,
+    });
+
+  test(`${quoi}, chosen while open: its end stays said once its line is forgotten`, async ({
+    page,
+  }) => {
+    await choisirOuvert(page);
+    await expect(phrase(page)).toContainText(fini);
+    await oubliee(page);
+    await expect(phrase(page)).toContainText(fini);
+  });
+
+  test(`${quoi}, chosen while open: still chosen when it ends behind another view`, async ({
+    page,
+  }) => {
+    await choisirOuvert(page);
+    await bouton(page, TEXTES_BUS.vueSpi).click();
+    await expect(phrase(page)).toHaveCount(0);
+    await page.waitForTimeout(3500);
+    await bouton(page, nom).click();
+    await expect(phrase(page)).toContainText(fini);
+    await oubliee(page);
+    await expect(phrase(page)).toContainText(fini);
+  });
+
+  test(`${quoi}, chosen while open: not said without end when it is forgotten behind another view`, async ({
+    page,
+  }) => {
+    await choisirOuvert(page);
+    await bouton(page, TEXTES_BUS.vueSpi).click();
+    await page.waitForTimeout(14_000);
+    await bouton(page, nom).click();
+    await expect(items(page)).toHaveCount(500);
+    await expect(page.getByText(mots.choisir)).toBeVisible();
+    await expect(phrase(page)).toHaveCount(0);
+  });
+}
 
 // Chooses the last line, and waits until it is forgotten.
 async function choisirPuisOublier(page) {

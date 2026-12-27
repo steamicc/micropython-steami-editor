@@ -84,6 +84,7 @@ function AnalyseurDe({ simulateur, ...proprietes }) {
     <OngletAnalyseur
       {...proprietes}
       {...{ echanges, messages, jacdac, spi }}
+      lancement={simulateur.lancement}
       // The simulator tells a change of its settings to the application, which renders this.
       fil={simulateur.reglage('filP14P15')}
       onFil={(valeur) => simulateur.regler('filP14P15', valeur)}
@@ -178,7 +179,7 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
   });
   // And the view of its tab.
   const [vueAnalyseur, setVueAnalyseur] = useState('echanges');
-  // The exchange chosen in each of them, by `${cible}-${vue}`.
+  // The exchange chosen in each of them.
   const [choixAnalyseur] = useState(() => new Map());
   // The line of the cursor in main.py, and the line that is observed: { projet, cible (where it
   // is), depart (its number then), ligne (now) }.
@@ -620,13 +621,8 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
   }
 
   // ligne: the one to observe, which gets the mark; without it, the mark goes.
-  // The exchanges chosen in the views of this target were those of the run before.
-  function marquer(aLancer, ligne, cible) {
+  const marquer = (aLancer, ligne, cible) =>
     setObservee(ligne && { projet: aLancer.id, cible, depart: ligne, ligne });
-    for (const cle of choixAnalyseur.keys()) {
-      if (cle.startsWith(`${cible}-`)) choixAnalyseur.delete(cle);
-    }
-  }
   // bus: the one observed, that of the view of the analyser.
   function essayerSurCarte(aLancer, ligne = null, bus) {
     if (simule) viser('carte');

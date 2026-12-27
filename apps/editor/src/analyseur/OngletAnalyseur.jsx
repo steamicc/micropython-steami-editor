@@ -61,7 +61,9 @@ const SIMULEES = { serie: VueSerie, jacdac: VueJacdac, spi: VueSpi };
 // (observation.mjs), or null, shown in the view of its bus only; barre: the properties of
 // BarreObservation, whose onObserver(ligne, bus) gets the bus of the view; pas: those of PasAPas,
 // for the simulator; marque: { cible, depart, ligne }, where the line observed there, which was
-// depart, is now, or null; choix: a Map where each view keeps its choice. A step by step, or its end, takes the place of all below the bar.
+// depart, is now, or null; choix: a Map where each view keeps its choice; lancement: the run of the
+// simulator, another object for each. A step by step, or its end, takes the place of all below the
+// bar.
 export function OngletAnalyseur(proprietes) {
   const {
     cible,
@@ -89,7 +91,9 @@ export function OngletAnalyseur(proprietes) {
     ...proprietes.echanges,
     observe: observe && suivreLigne(observe, marque, cible),
   };
-  const garde = { choix: gardes, cle: `${cible}-${vue}` };
+  // A choice holds for one run, however the next one is started.
+  const essai = simule ? proprietes.lancement : observation?.essai;
+  const garde = { choix: gardes, cle: `${cible}-${vue}`, essai };
   // The same lists as long as the capture shown is the same.
   const { echanges: vus, capture, probleme } = vu ?? {};
   const listes = useMemo(() => listerObservation(vus, capture, probleme), [vus, capture, probleme]);

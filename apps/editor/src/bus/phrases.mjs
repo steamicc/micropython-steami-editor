@@ -160,6 +160,15 @@ function contenuDe(corps) {
 // simulator opens with the byte that made the cut (simulateur/journalSerie.mjs).
 const continueApres = ({ coupe, origine }) => coupe && origine === 'simule';
 
+// Whether an item of the simulator may still go on: another object then takes its place. A serial
+// message waits for the end of its line, an exchange is said cut meanwhile. What was too long is
+// over: the next one goes on.
+export function enCours({ bus, origine, coupe, suite, parties }) {
+  if (origine !== 'simule') return false;
+  if (bus === 'SERIE') return !coupe && parties[0].octets.at(-1) !== 0x0a;
+  return Boolean(coupe) && !suite;
+}
+
 // What the line of a serial message in the list says: { texte, note }. Its text, without its
 // end of line, the other controls as in Python, the bytes of no text in hexa; shortened by the
 // style. note: texte is not of the program, it says that there is no text to show.

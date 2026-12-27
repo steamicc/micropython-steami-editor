@@ -475,6 +475,30 @@ test.describe('the simulator in mirror', () => {
     await expect(etatSimulateur(page)).toHaveText(TEXTES.simulateurFins.arret);
   });
 
+  test('the exchange chosen in the simulator is forgotten with the run of the mirror', async ({
+    page,
+  }) => {
+    const tours = (n) =>
+      `from steami import Steami\nbus = Steami.i2c()\nfor i in range(${n}):\n    bus.readfrom_mem(0x76, 0xD0, 1)\n    bus.readfrom_mem(0x20, 0x09, 1)\nprint('fini')\n`;
+    const lignes = page.locator('.echanges-liste > li');
+    const analyseur = page.getByRole('tab', { name: TEXTES.ongletAnalyseur, exact: true });
+    await enMiroir(page, tours(4));
+    await cible(page, 'simulateur').click();
+    await essayer(page);
+    await analyseur.click();
+    await expect(lignes).toHaveCount(8, CHARGEMENT);
+    await lignes.nth(2).click();
+    await expect(page.locator('.echanges-phrase')).toBeVisible();
+    await cible(page, 'carte').click();
+    await remplir(page, tours(60));
+    await essayer(page);
+    await expect(panneau(page)).toContainText(TEXTES.miroirLegende);
+    await cible(page, 'simulateur').click();
+    await analyseur.click();
+    await expect(lignes).toHaveCount(120, CHARGEMENT);
+    await expect(page.locator('.echanges-phrase')).toHaveCount(0);
+  });
+
   // The engine is loaded again after each program: a run at once still goes to it. That
   // reload is made slow here (its « pret » held back), to be sure the run comes during it.
   test('Essayer, Arrêter, Essayer at once: both runs go to the simulator too', async ({ page }) => {
