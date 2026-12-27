@@ -78,6 +78,10 @@ const PERTE = '<DAPLink:Overflow>';
 // Demandes d'invite au plus par programme : elles restent dans l'entrée de la carte
 // (260 octets) tant qu'il tourne et, une fois celle-ci pleine, Ctrl-C n'agirait plus.
 const DEMANDES_MAX = 100;
+// Commandes qui ne font que lire (clés d'ACTIONS, dits.mjs) : une réponse perdue dans un
+// débordement se redemande sans risque. Les autres ont peut-être déjà changé la carte.
+const LECTURES = new Set(['lire', 'lister', 'lire-bibliotheques', 'lire-version', 'lire-revision']);
+const ESSAIS_LECTURE = 3;
 
 // Noms acceptés dans /ram : simples, sans dossier, sans guillemet.
 const NOM_FICHIER = /^[A-Za-z0-9_][A-Za-z0-9_.-]*$/;
@@ -804,9 +808,9 @@ export function creerRepl({
         delaiSortie,
         () => cherche.demandes > 0 && invite,
       );
-      // Fin reçue après une demande : la réponse arrive ensuite, elle n'est pas à
-      // laisser à l'opération suivante.
-      if (!resultat.finPerdue && !op.arretDemande) {
+      // La réponse à chaque demande (l'invite) n'est pas à laisser à la suite, qui la
+      // prendrait pour la sienne : elle arrive après la fin, ou la remplace.
+      if (!op.arretDemande) {
         try {
           for (let i = 0; i < cherche.demandes; i++) {
             await attendreMotif(INVITE_BRUT, d.arret, 'invite-brut');
@@ -916,16 +920,31 @@ export function creerRepl({
   // disque en RAM). refusPlein : « OSError 13 » veut dire la même chose, car le
   // FAT de la carte répond EACCES quand il n'a plus de place pour créer un
   // dossier ou agrandir celui qui reçoit le fichier.
+  // Une réponse perdue dans un débordement du DAPLink (page figée) est redemandée si la
+  // commande ne fait que lire ; sinon, ou après trois essais, l'erreur dit qu'elle s'est
+  // perdue : la carte, elle, répond.
   async function commande(op, code, quoi, { plein, refusPlein = false } = {}) {
-    let sortie = '';
-    const { erreur } = await executerBrut(
-      op,
-      code,
-      (t) => {
-        sortie += t;
-      },
-      d.commande,
-    );
+    const lecture = LECTURES.has(quoi.action);
+    let sortie;
+    let erreur;
+    for (let essai = 1; ; essai++) {
+      sortie = '';
+      const fin = await executerBrut(
+        op,
+        code,
+        (t) => {
+          sortie += t;
+        },
+        d.commande,
+        true,
+      );
+      erreur = fin.erreur;
+      const perdue =
+        fin.finPerdue || erreur?.includes(PERTE) || (lecture && sortie.includes(PERTE));
+      if (!perdue) break;
+      verifierArret(op);
+      if (!lecture || essai === ESSAIS_LECTURE) throw erreurPour(dire('reponse-perdue', quoi));
+    }
     if (erreur) {
       const ligne = derniereLigne(erreur);
       if (refusPlein && /OSError: (13|\[Errno 13\])(?!\d)/.test(ligne)) {

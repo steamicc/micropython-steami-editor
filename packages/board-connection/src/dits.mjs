@@ -184,6 +184,9 @@ const PHRASES = {
   // Dialogue avec MicroPython (repl.mjs).
   'sans-reponse': ({ attente }) =>
     `MicroPython ne répond pas (attente de ${TEXTES_ATTENTES[attente]}) : appuyer sur le bouton Reset de la carte, puis réessayer.`,
+  // La carte répond, sa réponse n'est pas arrivée entière : Reset n'y changerait rien.
+  'reponse-perdue': ({ action, nom }) =>
+    `La réponse de la carte s'est perdue en route (${TEXTES_ACTIONS[action](nom)}) : réessayer.`,
   'reponse-inattendue': ({ quoi, octet }) =>
     `Réponse inattendue de MicroPython (${TEXTES_REPONSES[quoi](octet)}) : appuyer sur le bouton Reset de la carte, puis réessayer.`,
 

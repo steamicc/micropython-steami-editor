@@ -413,6 +413,8 @@ export const TEXTES = {
 
     'sans-reponse': ({ attente }) =>
       `MicroPython ne répond pas (attente de ${ATTENTES_CARTE[attente]()}) : appuyer sur le bouton Reset de la carte, puis réessayer.`,
+    'reponse-perdue': ({ action, nom }) =>
+      `La réponse de la carte s’est perdue au moment ${ACTIONS_CARTE[action](nom)} : réessayer.`,
     'reponse-inattendue': ({ quoi, octet }) =>
       `Réponse inattendue de MicroPython (${REPONSES_CARTE[quoi](octet)}) : appuyer sur le bouton Reset de la carte, puis réessayer.`,
 

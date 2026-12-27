@@ -30,6 +30,7 @@ const EXEMPLES = {
   'nom-refuse': { nom: 'a' },
   'nom-refuse-ram': { nom: 'a' },
   'sans-reponse': { attente: 'invite' },
+  'reponse-perdue': FICHIER,
   'reponse-inattendue': { quoi: 'octet', octet: 7 },
 };
 
