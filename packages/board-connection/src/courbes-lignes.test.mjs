@@ -223,3 +223,86 @@ test('a row without its time is not placed', () => {
   assert.equal(lireTableau('nan;12', lireEntete('temps_s;a')), null);
   assert.equal(lireTableau('x;12', lireEntete('temps_s;a')), null);
 });
+
+test('a named value with its unit: the unit goes with the name', () => {
+  assert.deepEqual(lireLigne('Température : 21.5 °C'), [col('Température (°C)', 21.5)]);
+  assert.deepEqual(lireLigne('Distance: 123 mm'), [col('Distance (mm)', 123)]);
+  assert.deepEqual(lireLigne('Angle: 12.5°'), [col('Angle (°)', 12.5)]);
+  assert.deepEqual(lireLigne('accel.x: 0.02 g'), [
+    { graphique: 'accel (g)', serie: 'x', valeur: 0.02 },
+  ]);
+  assert.ok(Number.isNaN(lireLigne('Distance : nan mm')[0].valeur));
+});
+
+test('a unit written after the name, between parentheses', () => {
+  assert.deepEqual(lireLigne('Température (°C) : 21.5'), [col('Température (°C)', 21.5)]);
+  assert.deepEqual(lireLigne('Humidité (%): 40'), [col('Humidité (%)', 40)]);
+});
+
+test('a name may have several words, with or without a unit', () => {
+  assert.deepEqual(lireLigne('Temps de réaction : 250 ms'), [col('Temps de réaction (ms)', 250)]);
+  assert.deepEqual(lireLigne('Appuis sur A : 3'), [col('Appuis sur A', 3)]);
+  assert.deepEqual(lireLigne("Humidité  de l'air: 40 %"), [col("Humidité de l'air (%)", 40)]);
+});
+
+test('several values with units on a line', () => {
+  const attendu = [col('P (hPa)', 1013.2), col('T (°C)', 21.5)];
+  for (const ligne of [
+    'P : 1013.2 hPa  T : 21.5 °C',
+    'P: 1013.2 hPa, T: 21.5°C',
+    'P: 1013.2 hPa | T: 21.5 °C',
+    'P: 1013.2 hPa ; T: 21.5 °C',
+    'P: 1013.2 hPa - T: 21.5 °C',
+  ]) {
+    assert.deepEqual(lireLigne(ligne), attendu, ligne);
+  }
+  assert.deepEqual(lireLigne('x: 1 y: 2 z: 3 g'), [col('x', 1), col('y', 2), col('z (g)', 3)]);
+});
+
+test('a name that looks like a unit is a name', () => {
+  assert.deepEqual(lireLigne('t: 1 s: 2'), [col('t', 1), col('s', 2)]);
+  assert.deepEqual(lireLigne('t: 1 s : 2 mm'), [col('t', 1), col('s (mm)', 2)]);
+});
+
+test('a single number with its unit', () => {
+  assert.deepEqual(lireLigne('21.5 °C'), [col('valeur (°C)', 21.5)]);
+  assert.deepEqual(lireLigne('-40 dBm'), [col('valeur (dBm)', -40)]);
+});
+
+test('sentences and numbered names stay text', () => {
+  for (const ligne of [
+    'Il fait 21.5 °C, avec 40 % d’humidité.',
+    'Tour 3 : 12 ms', // one graph per turn otherwise
+    'Génération 4 : 12 cellules',
+    'Mémoire libre : 1200 octets',
+    'Distance : 12 mm, trop près',
+    'Erreur : 5 essais',
+    'Nom : A1',
+    'Heure : 12:30',
+    'Départ dans 5 s',
+    '12 cases',
+    '21.5 °C, 40 %',
+    'état : info',
+    ': 12 mm',
+    'T: 21 °C 40',
+  ]) {
+    assert.equal(lireLigne(ligne), null, ligne);
+  }
+});
+
+test('long lines with units are rejected fast', () => {
+  for (const ligne of [
+    `${'a: 1111 mm '.repeat(18)}!`,
+    `${'mot '.repeat(49)}!`,
+    `${'a b c: 1 s '.repeat(18)}!`,
+    `${'a'.repeat(199)}!`,
+    `a${' '.repeat(198)}!`,
+    `a:${' '.repeat(197)}!`,
+    `a: 1${' '.repeat(195)}!`,
+  ]) {
+    const avant = performance.now();
+    assert.equal(lireLigne(ligne), null, ligne);
+    const duree = performance.now() - avant;
+    assert.ok(duree < 50, `${duree.toFixed(0)} ms for ${ligne}`);
+  }
+});

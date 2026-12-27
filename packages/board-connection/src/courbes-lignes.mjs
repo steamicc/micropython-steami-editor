@@ -1,6 +1,7 @@
 // Reads one line printed by a program (MicroPython `print`) as numbers to plot.
 // A line is either all named pairs (`temp: 21.5 accel.x: 0.1`) or all unnamed
-// numbers (`21.5`, `1, 2`, `(1, 2)`, `[1, 2]`, `(7,)`); a mix is plain text.
+// numbers (`21.5`, `1, 2`, `(1, 2)`, `[1, 2]`, `(7,)`); a mix is plain text. The
+// pairs may be written for a reader: `Temps de réaction : 250 ms`, `21.5 °C`.
 export const LONGUEUR_MAX_LIGNE = 200;
 
 // Python float literal, or what print gives for nan and infinities. Each
@@ -16,6 +17,50 @@ const SEPARATEUR = '(?:\\s*,\\s*|\\s+)';
 const LIGNE_NOMMEE = new RegExp(`^${PAIRE}(?:${SEPARATEUR}${PAIRE})*$`);
 const UNE_PAIRE = new RegExp(`(${NOM})\\s*:\\s*(${NOMBRE})(?=[\\s,]|$)`, 'g');
 const SEUL = new RegExp(`^${NOMBRE}$`);
+
+// The units that may follow a number. A closed list: any word there would turn
+// sentences into measures (`Erreur : 5 essais`).
+const UNITES = [
+  ...['°C', '°F', 'C', 'F', 'K', '%', 'hPa', 'kPa', 'Pa', 'mbar', 'bar'],
+  ...['mm', 'cm', 'm', 'km', 'µm', 'mm/s', 'cm/s', 'm/s', 'km/h', 'm/s²', 'm/s2'],
+  ...['g', 'mg', 'kg', 'N', '°', 'deg', 'rad', '°/s', 'deg/s', 'dps', 'rad/s', 'tr/min', 'rpm'],
+  ...['µs', 'us', 'ms', 's', 'min', 'h', 'Hz', 'kHz', 'MHz', 'bpm', 'dB', 'dBm', 'dBFS'],
+  ...[
+    'uV',
+    'µV',
+    'mV',
+    'V',
+    'uA',
+    'µA',
+    'mA',
+    'A',
+    'mAh',
+    'Ah',
+    'uW',
+    'µW',
+    'mW',
+    'W',
+    'mWh',
+    'Wh',
+  ],
+  ...['J', 'kJ', 'ohm', 'ohms', 'Ω', 'kΩ', 'uT', 'µT', 'mT', 'T', 'G', 'lx', 'lux', 'ppm', 'ppb'],
+  ...['µg/m³', 'ug/m3', 'L', 'mL', 'pH', 'px'],
+];
+const UNITE = `(?:${[...UNITES].sort((a, b) => b.length - a.length).join('|')})`;
+// Words, none starting with a digit: `Tour 3 : 12 ms` would be one graph per turn.
+const MOT = "[\\p{L}_][\\p{L}\\p{N}_'’\\-]*";
+const NOM_LONG = `${MOT}(?:(?:\\s+|\\.)${MOT})*`;
+const ENTRE_MESURES = '(?:\\s*[,;|]\\s*|\\s+-\\s+|\\s+|$)';
+// One measure, from where the one before ends. A unit is not one when a colon
+// follows: in `t: 1 s: 2`, s is the next name.
+const MESURE = new RegExp(
+  `(${NOM_LONG})(?:\\s*\\((${UNITE})\\))?\\s*:\\s*(${NOMBRE})` +
+    `(?:\\s*(${UNITE})(?=[\\s,;|]|$)(?!\\s*:))?${ENTRE_MESURES}`,
+  'uy',
+);
+const SEUL_AVEC_UNITE = new RegExp(`^(${NOMBRE})\\s*(${UNITE})$`);
+// Of a single number with its unit, in the figure and in the CSV.
+const SANS_NOM = 'valeur';
 
 function enNombre(texte) {
   return texte.endsWith('nan') || texte.endsWith('inf') ? NaN : Number(texte);
@@ -37,6 +82,31 @@ function decouperNom(nom) {
   const graphique = point < 0 ? nom : nom.slice(0, point).trim();
   const serie = point < 0 ? nom : nom.slice(point + 1).trim();
   return serie === '' ? null : { graphique, serie };
+}
+
+// Null unless the whole line is measures.
+function lireMesures(ligne) {
+  const seul = SEUL_AVEC_UNITE.exec(ligne);
+  if (seul) {
+    const nom = `${SANS_NOM} (${seul[2]})`;
+    return [{ graphique: nom, serie: nom, valeur: enNombre(seul[1]) }];
+  }
+  const resultat = [];
+  MESURE.lastIndex = 0;
+  while (MESURE.lastIndex < ligne.length) {
+    const lue = MESURE.exec(ligne);
+    if (!lue) return null;
+    const [, nom, avant, nombre, apres] = lue;
+    const { graphique, serie } = decouperNom(nom.replace(/\s+/g, ' '));
+    const unite = avant ?? apres;
+    const avecUnite = (texte) => (unite ? `${texte} (${unite})` : texte);
+    resultat.push({
+      graphique: avecUnite(graphique),
+      serie: nom.includes('.') ? serie : avecUnite(serie),
+      valeur: enNombre(nombre),
+    });
+  }
+  return resultat;
 }
 
 function lireSansNom(ligne) {
@@ -97,7 +167,8 @@ export function lireLigne(ligne) {
   const texte = ligne.trim();
   if (texte === '') return null;
   if (texte.startsWith('@Graph:')) return lireGraph(texte.slice('@Graph:'.length));
-  return LIGNE_NOMMEE.test(texte) ? lireNommees(texte) : lireSansNom(texte);
+  if (LIGNE_NOMMEE.test(texte)) return lireNommees(texte);
+  return lireSansNom(texte) ?? lireMesures(texte);
 }
 
 // A table, as the programs that fill a CSV file print it: a head (`temps_s;distance_mm`), then

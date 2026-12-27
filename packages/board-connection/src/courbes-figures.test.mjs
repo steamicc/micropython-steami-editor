@@ -33,9 +33,19 @@ test('one figure per graph, with its scale, its times and the last values', () =
 test('values without a name, a single time, no number', () => {
   const [f] = figuresDesCourbes(etatDe('nan'), { de: 1000, a: 1000 });
   assert.equal(f.titre, 'valeurs');
+  assert.equal(f.description, 'Courbe valeur');
   assert.equal(f.bornes, null);
   assert.deepEqual(f.temps, []);
-  assert.deepEqual(f.series, [{ nom: '1', titre: '1', derniere: '', morceaux: [] }]);
+  assert.deepEqual(f.series, [{ nom: '1', titre: null, derniere: '', morceaux: [] }]);
+});
+
+test('several values without a name keep their ranks', () => {
+  const [f] = figuresDesCourbes(etatDe('1, 2'), { de: 1000, a: 1000 });
+  assert.equal(f.description, 'Courbes valeur 1 et valeur 2');
+  assert.deepEqual(
+    f.series.map((s) => s.titre),
+    ['1', '2'],
+  );
 });
 
 test('what came after the window is left out', () => {
