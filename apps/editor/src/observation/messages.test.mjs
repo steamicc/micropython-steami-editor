@@ -173,6 +173,27 @@ test('a message cut by the DAPLink: the rest of it is dropped too', () => {
   partout(`\x1e{"type":"suites","d":"LAA4${PERDU}ADwA"}\r\nb`, 'b');
 });
 
+// A hard Timer runs during the sending. Its text is lost with the start of the message.
+test('a message in which a callback printed: its rest is dropped', () => {
+  for (const [debut, reste] of [
+    ['\x1e{"type":"valeur","ligne":3,"passage":9,"v":["2', '1.5"]}'],
+    ['\x1e{"type":"suites","d":"LAA4', 'ADwA"}'],
+    ['\x1e{"type":"capture_fin","k":1}', ''],
+  ]) {
+    partout(`a\r\n${debut}tic\r\n${reste}\r\n22\r\n${MESSAGE}b`, 'a\r\n22\r\nb', [LU], 0);
+  }
+  // What cannot be a rest is of the program.
+  partout('\x1e{"type":"valeur","v":["2tic\r\n22\r\n', '22\r\n', [], 0);
+});
+
+test('a message in which a callback printed without an end of line: nothing else is dropped', () => {
+  const abime = '\x1e{"type":"valeur","ligne":3,"passage":.9,"v":["2"]}\r\n';
+  // At once: the program waits for the keyboard.
+  assert.equal(creerFiltre(() => {}).ajouter(`${abime}Nom ? `), 'Nom ? ');
+  partout(`${abime}\r\nMenu\r\n`, '\r\nMenu\r\n', [], 0);
+  partout(`${abime} "b": 2}\r\n`, ' "b": 2}\r\n', [], 0);
+});
+
 test('cut right at its start', () => {
   for (const debut of ['\x1e', '\x1e{', '\x1e{"ty', '\x1e{"type"']) {
     partout(`a${debut}${PERDU}AAkA"}\r\nb`, 'ab');

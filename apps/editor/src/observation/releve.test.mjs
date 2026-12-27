@@ -274,6 +274,23 @@ test('SPI: the setting read in CR1, unknown when the SPI is not enabled', () => 
   assert.equal('reglage' in uneSeule(messages([[3, 5]])).capture, false);
 });
 
+// The clock of 4 MHz is not seen at 4 MHz: only its setting tells that it may have run.
+test('SPI: closed by its line, too fast to be seen: the setting before the line', () => {
+  const lu = (entete, mots = [[0, 50]]) => {
+    const [debut, ...reste] = messagesSpi(mots);
+    return uneSeule([{ ...debut, s: 0, cr1: 0, ...entete }, ...reste]).capture.reglage;
+  };
+  assert.equal(lu({ cr1_debut: 0x35c })?.horloge, 4000000);
+  assert.equal(lu({ cr1_debut: 0x344 })?.horloge, 32000000);
+  // Slower, its clock would show: the line exchanged nothing.
+  assert.equal(lu({ cr1_debut: 0x364 }), null);
+  assert.equal(lu({ cr1_debut: 0 }), null);
+  // A clock is seen: the line may have set the SPI again.
+  const horloge = Array.from({ length: 32 }, (_, i) => [i % 2, 2]);
+  assert.equal(lu({ cr1_debut: 0x35c }, horloge), null);
+  assert.equal(lu({ cr1_debut: 0x35c, cr1: 0x36c }).horloge, 1000000);
+});
+
 test('SPI: without the end of the line, only a setting that both readings allow', () => {
   const lu = (entete) => {
     const [debut, ...reste] = messagesSpi([[8, 10]]);

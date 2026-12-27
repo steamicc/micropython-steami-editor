@@ -94,10 +94,12 @@ function analyser(source) {
 }
 
 // The line to observe for the line that was picked: itself, the first line of the statement
-// that goes over it, or that of the next statement.
+// that goes over it, or that of the next statement. A docstring does nothing: marked, it would not
+// be one any more.
 export function ligneObservable(source, ligne) {
-  const { instructions, erreur } = analyser(source);
+  const { instructions: toutes, erreur } = analyser(source);
   if (erreur) return { refus: 'syntaxe' };
+  const instructions = toutes.filter((i) => !estTexte(i));
   const trouvee =
     instructions.find((i) => i.debut === ligne) ??
     instructions.find((i) => i.debut < ligne && ligne <= i.fin) ??
@@ -264,7 +266,7 @@ export function marquer(source, lignes) {
   const analyse = analyser(source);
   const ajouts = [];
   for (const ligne of new Set(lignes)) {
-    const sur = analyse.instructions.filter((i) => i.debut === ligne);
+    const sur = analyse.instructions.filter((i) => i.debut === ligne && !estTexte(i));
     if (sur.length > 0) ajouts.push(...marquesAutour(analyse, ligne, sur, true));
   }
   return inserer(source, ajouts);

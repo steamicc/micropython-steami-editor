@@ -226,6 +226,91 @@ test('a glitch inside an address never makes its exchange vanish', () => {
   }
 });
 
+// Where SDA falls while SCL stays high, inside an exchange.
+function* reprises(capture, points) {
+  for (const { debut, fin } of decoderI2c(capture)) {
+    for (let i = point(capture, debut) + 1; i < point(capture, fin); i++) {
+      if (points[i - 1] === 3 && points[i] === 1) yield i;
+    }
+  }
+}
+
+test('the high phase of SCL around a repeated start, lost as a whole, is doubtful', () => {
+  for (const capture of [lecture, premiere, identite]) {
+    const vrais = decoderI2c(capture);
+    const intacte = echantillons(capture);
+    let vues = 0;
+    for (const reprise of reprises(capture, intacte)) {
+      const points = [...intacte];
+      for (let i = reprise; points[i] & 1; i++) points[i] &= ~1;
+      for (let i = reprise - 1; points[i] & 1; i--) points[i] &= ~1;
+      const e = decoderI2c(avec(capture, points));
+      assert.deepEqual(fausses(e, vrais), []);
+      assert.equal(e.filter((x) => x.douteux).length, 1);
+      vues++;
+    }
+    assert.equal(vues, vrais.filter((e) => e.parties.length === 2).length);
+  }
+});
+
+test('a glitch of SCL on the idle bus, before the first start, leaves its exchange sure', () => {
+  for (const capture of [lecture, identite, absente]) {
+    const vrais = decoderI2c(capture);
+    const intacte = echantillons(capture);
+    // Right before the start, the glitch hides when SDA fell.
+    for (let i = 1; i < point(capture, vrais[0].debut) - 1; i++) {
+      const points = [...intacte];
+      points[i] ^= 1;
+      const e = decoderI2c(avec(capture, points));
+      assert.deepEqual(e.map(contenu), vrais.map(contenu));
+      assert.ok(!e[0].douteux, `at the point ${i}`);
+    }
+  }
+});
+
+test('a glitch of SCL after an exchange still makes it doubtful', () => {
+  const vrais = decoderI2c(premiere);
+  const points = echantillons(premiere);
+  // A false stop inside the long reading, then a low phase of a single point.
+  assert.deepEqual(points.slice(18555, 18559), [1, 2, 2, 3]);
+  points[18556] ^= 1;
+  const e = decoderI2c(avec(premiere, points));
+  assert.deepEqual(fausses(e, vrais), []);
+});
+
+// A whole writing at 100 kHz, sampled at 2 MHz, whose last byte is refused.
+function ecritureRefusee(adresse, octets) {
+  const points = Array(100).fill(3);
+  const pendant = (niveau, n) => points.push(...Array(n).fill(niveau));
+  pendant(1, 10);
+  const envoyes = [adresse * 2, ...octets];
+  for (const [i, octet] of envoyes.entries()) {
+    const refus = i === envoyes.length - 1 ? 1 : 0;
+    for (const bit of [...octet.toString(2).padStart(8, '0')].map(Number).concat(refus)) {
+      pendant(bit * 2, 10);
+      pendant(bit * 2 + 1, 10);
+    }
+  }
+  pendant(0, 10);
+  pendant(1, 10);
+  pendant(3, 100);
+  return avec({ frequence: 2_000_000 }, points);
+}
+
+test('a refused writing that holds the address of a reading is sure when its clock is whole', () => {
+  // 0x77 is 0x3B * 2 + 1, and the letter w.
+  for (const octets of [
+    [0x11, 0x77, 0x69, 0x6b],
+    [0x11, 0x69, 0x77],
+  ]) {
+    const [e, ...autres] = decoderI2c(ecritureRefusee(0x3b, octets));
+    assert.equal(autres.length, 0);
+    assert.deepEqual(court(e), [[0x3b, 'e', ...octets]]);
+    assert.equal(e.douteux, false);
+    assert.match(decrire(e).phrase, /n’a pas été acquitté/);
+  }
+});
+
 test('a capture that stops inside an address keeps the cut exchange', () => {
   const debut = impulsion(lecture, 8, 0, 0);
   const e = decoderI2c(avec(lecture, echantillons(lecture).slice(0, debut + 10)));

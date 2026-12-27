@@ -8,6 +8,7 @@ import { creerSession } from '@steamicc/board-connection/deroulement';
 import lecture from '../bus/captures/lecture-v1c.json' with { type: 'json' };
 import lumiere from '../bus/captures/jacdac-lecture-v1c.json' with { type: 'json' };
 import milieu from '../bus/captures/jacdac-milieu-v1c.json' with { type: 'json' };
+import { direObservation } from '../analyseur/direObservation.mjs';
 import { trame } from '../simulateur/puces/ligneJacdac.mjs';
 import { TEXTES_BUS } from '../textes/bus.fr.mjs';
 import { decoderSpi } from '../bus/spi.mjs';
@@ -70,6 +71,8 @@ function preparer({
   surFin,
 } = {}) {
   const recus = [];
+  // How long the commands of the observation may be silent.
+  const silences = [];
   let enCours = null;
   let arretes = false;
   const repl = {
@@ -85,18 +88,21 @@ function preparer({
       return true;
     },
     async ecrireFichierRam() {},
-    async executer(code, { surSortie, interne = false } = {}) {
+    async executer(code, { surSortie, interne = false, silenceMax, attendreEncore } = {}) {
       recus.push(code);
       // The installation alone defines the mark.
       if (code.includes('builtins._steami_pt = ')) {
+        silences.push(silenceMax);
         surSortie?.(installation);
-        return (await surInstallation?.()) ?? { erreur: null, arrete: false };
+        return (await surInstallation?.(attendreEncore)) ?? { erreur: null, arrete: false };
       }
       if (code === SCRIPT_FIN) {
+        silences.push(silenceMax);
         surSortie?.(apres);
-        return (await surFin?.()) ?? { erreur: null, arrete: false };
+        return (await surFin?.(attendreEncore)) ?? { erreur: null, arrete: false };
       }
       assert.equal(interne, false, 'the program of the pupil');
+      assert.equal(silenceMax, undefined, 'the program of the pupil may be silent');
       for (const texte of programme.sortie ?? []) surSortie(texte);
       if (programme.arret && !arretes) return new Promise((resoudre) => (enCours = resoudre));
       return { erreur: programme.erreur ?? null, arrete: false };
@@ -122,7 +128,7 @@ function preparer({
   const observation = creerObservation({ surChangement: () => changements.push(observation.etat) });
   const essayer = (projet = PROJET, ligne = 6) =>
     essayerProjet(projet, dependances, { observation, ligne });
-  return { recus, repl, session, dependances, observation, changements, essayer };
+  return { recus, silences, repl, session, dependances, observation, changements, essayer };
 }
 
 // Until the fake program runs.
@@ -358,6 +364,61 @@ test('a failure of the end command does not change the result of the program', a
   assert.equal(r.fin, 'lance');
   assert.equal(b.session.etat.erreur, null);
   assert.equal(b.observation.etat.probleme, 'perdue');
+});
+
+test('the installation and the end have a time limit, the program none', async () => {
+  const b = preparer({ programme: { sortie: [capture(1)] } });
+  await b.essayer();
+  assert.deepEqual(b.silences, [10000, 10000]);
+  // The board said that it was ready, then its start took too long: the observer is whole.
+  const c = preparer({
+    surInstallation: () => Promise.reject(new Error('timeout')),
+    programme: { sortie: [capture(1)] },
+  });
+  await c.essayer();
+  assert.deepEqual(c.recus, [INSTALLATION, MARQUEE, SCRIPT_FIN]);
+  assert.equal(c.observation.etat.probleme, null);
+  assert.equal(c.observation.etat.echanges.length, 9);
+});
+
+test('after a Reset, the main.py of the board may be silent for longer', async () => {
+  for (const commande of ['surInstallation', 'surFin']) {
+    const vus = [];
+    const b = preparer({
+      programme: { sortie: [capture(1)] },
+      [commande]: (attendreEncore) => {
+        vus.push(attendreEncore());
+        // What reset.mjs does once the core has restarted.
+        b.session.retenir({ message: null, erreur: null, lancement: null });
+        vus.push(attendreEncore());
+        return { erreur: null, arrete: true };
+      },
+    });
+    await b.essayer();
+    assert.deepEqual(vus, [false, true], commande);
+    assert.equal(b.observation.etat.phase, 'finie');
+  }
+});
+
+test('Arrêter during the end command: the error of the program is still told', async () => {
+  let repondre;
+  const erreur = 'Traceback (most recent call last):\r\n  File "<stdin>", line 6\r\nOSError: 5\r\n';
+  const b = preparer({
+    programme: { erreur },
+    surFin: () => new Promise((resoudre) => (repondre = resoudre)),
+  });
+  const essai = b.essayer();
+  await lance(b.recus, SCRIPT_FIN);
+  // As on the board: the command ends first, then the reset is over.
+  b.repl.arreter = async () => {
+    repondre({ erreur: null, arrete: true });
+    await essai;
+    return true;
+  };
+  assert.equal(await arreterEssai(b.session), true);
+  assert.equal(b.session.etat.traceback, erreur);
+  assert.match(b.session.etat.message, /arrêté sur une erreur/);
+  assert.equal(b.session.etat.messageDit.code, 'programme-erreur');
 });
 
 test('another observation, then Essayer: nothing is left of the one before', async () => {
@@ -1304,6 +1365,15 @@ test('SPI: with the SPI closed, the exchange is told doubtful', async () => {
   const etat = await etatSpi({ sortie: [captureSpi(1, DEUX, { cr1: 0 })] });
   assert.equal(etat.probleme, null);
   assert.ok(etat.echanges.every((e) => e.douteux && e.raison === 'reglage'));
+});
+
+test('SPI: closed by its line, a clock too fast is not said absent', async () => {
+  const entete = { cr1: 0, cr1_debut: 0x35c };
+  const etat = await etatSpi({ sortie: [captureSpi(1, SELECTION, entete)] });
+  assert.equal(etat.probleme, 'vide');
+  assert.deepEqual(direObservation(etat, TEXTES_BUS.spi).messages, [
+    TEXTES_BUS.spi.problemes['vide-rapide'](6),
+  ]);
 });
 
 test('SPI: a full memory misses the end of the line, even after the end command', async () => {

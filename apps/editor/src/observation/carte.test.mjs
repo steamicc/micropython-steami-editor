@@ -432,14 +432,14 @@ test('the buffer is given back as soon as passage 2 is sent', async () => {
   assert.deepEqual((await b.fin()).messages[0], { type: 'fin', passages: 3 });
 });
 
-test('a sending that is interrupted leaves its line, and is given up', async () => {
+test('a sending that is interrupted leaves nothing in the console, and is given up', async () => {
   const b = await ouvrir();
   await b.installer();
   await b.executer('essai.interrompre = True');
   const r = await b.executer(marquer('capter([[3, 7]])\n', [1]));
   assert.match(r.erreur, /KeyboardInterrupt/);
-  assert.equal(r.console, '\n');
-  assert.deepEqual(types(r.messages), ['capture']);
+  assert.equal(r.console, '');
+  assert.deepEqual(types(r.messages), ['capture', 'coupe']);
   assert.deepEqual(types((await b.fin()).messages), ['fin']);
   assert.deepEqual(b.captures, []);
 });
@@ -640,14 +640,14 @@ print('ok', essai.ns['OCCUPE'])
   assert.deepEqual(types((await b.fin()).messages), ['capture', 'capture_fin', 'fin']);
 });
 
-test('interrupted while a value is sent: the line is closed, the error reaches the program', async () => {
+test('interrupted while a value is sent: nothing in the console, the error reaches the program', async () => {
   const b = await ouvrir();
   await b.installer({ noms: 1 });
   await b.executer('essai.couper_envoi = True');
   const r = await b.executer(marquer('v = 1\n', [1]));
   assert.match(r.erreur, /KeyboardInterrupt/);
-  assert.equal(r.console, '\n');
-  assert.deepEqual(types(r.messages), ['capture', 'capture_fin']);
+  assert.equal(r.console, '');
+  assert.deepEqual(types(r.messages), ['capture', 'capture_fin', 'coupe']);
   assert.deepEqual(types((await b.fin()).messages), ['fin']);
 });
 
@@ -841,25 +841,25 @@ print('ok', essai.ns['OCCUPE'])
   assert.deepEqual(valeurs((await b.fin()).messages), [[5, '5']]);
 });
 
-// The script of the I2C bus as it was before the serial line (66313d2).
+// Of the script of the I2C bus, to be changed only on purpose.
 const EMPREINTES_I2C = {
   true: [
-    '870cc0a2962dd7a8ebdb6dde3d9f4068efb3745f5da31397f34ff004547980ca',
-    '75e0cf05a89bf7d11765c8b75270efeeda43267f5008a16a83f96069d6474444',
-    '0b7e157b95c3a3b8a89f2a013eeeeb4ae8fa9dbe75c911a7ed5dfa1adb957bae',
-    'f6a2aa6ba4da48bbccacb7f1d93e55a88825f1337c77e581a26cad9d26e1c23f',
-    'dd0777ef4e4ab6184c06b11f3fff6fd6069d3850e6a942dc722110f6fecc8797',
+    '1de35bd524568ee52c2ce8360136216702a2c6619c4830d7cb801aa3968fc7cf',
+    'b1beef82f311b97f19534d2fc445b35674d703454f6933c43aab20a7f2b5acce',
+    '494bba0692b2c36fcb22dbf1c1f0d391e0b22ad7923c6ce5c023596c499aab24',
+    '5c8c119c5b653a203a3b23db131f67c00253b81e44e5003294b4ab962d8f970d',
+    '5eb6f1e387c81813a5efe04170607a448d145687b0832f852ceb1a69705ffdf0',
   ],
   false: [
-    'ea3712c436626676f67d0b0f28b6e0a9ca935631bd8857e925796705dda971ab',
-    '6a733554e9c27671cde3d6b9f31a1d1639ee3688586da75ffb1637bfb76ceabf',
-    '6d8b97a8ff7b6425a240d874b6701c093fd159c80afd3ca742f6d018118a329a',
-    '892261e39a6ae2b774e34a65a1ece7095c8e99409f559c553be30409ac53d4ab',
-    'd9b6ec29d78cf692b9c82af50434bd18dddc0eb64c1cc7ef4e183d62f5e61a3e',
+    '1d5bf2452482a6acd04ceba34936f92ea90df05776e1d83a5111f9d3fe2dff44',
+    'd911ba8f67caa631486ae79864172fec977bfc003e389b67cc1df1a14b5eadc5',
+    '52a23d32f978260e96c7273273dac4ce52d4276272c73f18643cf8816bb7b747',
+    'c6688bf3ffa962dd093caf221fad71cdc6df7992b67f2a2100313aca6dea9599',
+    '643957b0e7a04b5723e83fee016a4ce7122459c051ef3b77077b45f47295ef4f',
   ],
 };
 
-test('the script of the I2C bus has not changed, by default or named', () => {
+test('the script of the I2C bus is the one expected, by default or named', () => {
   for (const steami of [true, false]) {
     for (const [noms, empreinte] of EMPREINTES_I2C[steami].entries()) {
       for (const bus of [undefined, 'i2c']) {
@@ -924,21 +924,21 @@ test('a real serial capture in the buffer gives back its message', async () => {
   assert.deepEqual(decoderSerie(capture), decoderSerie(bonjour));
 });
 
-// The script of the serial line as it was before the Jacdac bus (041a182).
+// Of the script of the serial line.
 const EMPREINTES_SERIE = {
   true: [
-    '1b7b3bb81639764cf3ab89962d5c43d8aef78014e2cbe3348a6b43ffd923c5aa',
-    '51fc34cd604f548189288654d135f0f8db352413d8c12ba324e82f80b35e28a5',
-    '2b185aecfdc8e5a437ef233e75542dcade52125ea52f115cd9fac1f128b09cea',
-    '5fccef2742e0d8dbea767c3d14a7d366ea24fe502e4ec7ab5ff59158bab6549e',
-    '6059faaf15dd386c13420314dab1a14dfafa0589c1b9c96b5ce678aeb70d090a',
+    '646fa9a13bb2a178ca2fc35cf394ab40d428f135c809102f623e0e8d013339e1',
+    '935a88b8609aa36bf76cc9e21ab89563b901b2843e5e869abf6f504096226664',
+    '95f4644347c179373adb921bba1cf54cc210e9ba7748c22539cf957bca507a70',
+    '312cc6266eaa9acad8fe8465d6fafc8206059a54ee6dbe170af0d1eb5f129874',
+    'aa9679122d1ea0bd95bf2f406e7c48a800c8e41fa834fed17fe5b339f4aced22',
   ],
   false: [
-    '1e19bf29642e05af1bcb0d922facba5a7c9aa5bcff50bc747f9f05cb5b3a45c3',
-    '30455abe7a2ceff860cf6cd96a0f1622bad5dcf27c5176f66d2b62e099a2d867',
-    'cc62eb415f7ca1b727ed1747c2578c94e21b407186f828c93864a04c4cbb87d6',
-    'cc1f4881596f4f280ccc47b32e4fcedaf9b85d4ac4fae507fb01b09749ccd295',
-    '3f5f097da6ccf8f4bca52a569fd652afd8b3654728967cd617f287549902e3b0',
+    'ebb9b1947a8aed6df6cab807aa09e4bb2d5f79eb8ca06c5dd47a3b72465ec0f2',
+    '74d60c80bee6b325e9702381c3922634b06b530fe1ed4d961ca6a6980dd104ed',
+    '3e6902deb4a4263c73d37750b0a64d35f31d2389458db2e274edd1af66c64c73',
+    'f682963458c66e9975cb8139cb64dd7c8cef6c30a79caddfa6a4d8a367946fcb',
+    '0e70f00b8a95036dcd19bc5f7a2fea0d7b93f3f72f8df1532086c18017167c33',
   ],
 };
 
@@ -1179,14 +1179,14 @@ test('modules that cannot be told: the capture leaves all the same, at the first
   }
 });
 
-test('interrupted while the modules are told: the line is closed, the capture given up', async () => {
+test('interrupted while the modules are told: nothing in the console, the capture given up', async () => {
   const b = await ouvrirJacdac('essai.erreur = KeyboardInterrupt()');
   await b.installer(JACDAC);
   await b.executer("essai.echec = 'devices'");
   const r = await b.executer(marquer('capter([[1, 7]])\n', [1]));
   assert.match(r.erreur, /KeyboardInterrupt/);
-  assert.equal(r.console, '\n');
-  assert.deepEqual(r.messages, []);
+  assert.equal(r.console, '');
+  assert.deepEqual(types(r.messages), ['coupe']);
   const fin = await b.fin();
   assert.deepEqual(types(fin.messages), ['fin']);
 });
@@ -1233,46 +1233,46 @@ test('a message of the modules that the DAPLink cuts shows no piece of it', asyn
 const EMPREINTES_JACDAC = {
   true: [
     [
-      '08514d22949e03c9b3f712cc6188d4891b20f849daed49ac2f1012df3f00f4aa',
-      'b5836533be0c09696410af3e40e45404227ddb7158d430b647baa5cba43c3214',
+      'c939cbdb07f83fe9b9693d1b7c4f5e8ed5bad0d314d0851fd92b042018d3d644',
+      '1be2750206fcfe3dd0fb6b4e86cf5879d56d3c191c5891d643094f683c240086',
     ],
     [
-      'b77bfdf7c661512852ca82a66ac38e5f54541c5ce63a9fc285749c940357f71e',
-      '67f4e0ab2e43dc96de4ed9d4478e377d125b97b41cb2771074abb2c474217817',
+      'f7478ba924cc9b145767dba1962a86dfe11ea90339e9216f4b5b31e39870ad9d',
+      '408144641a098a2764dfc41641d1cb86a6e559851ae27fccb0440ca9ec934f4e',
     ],
     [
-      '95021be9210fbd715440ef2e48ead7f9108b7ce725151eb46e640383cebae352',
-      '3748438e2d29482072f1d6dcce44b8949398fe8a4958189fb7f40b26065e9458',
+      'ffffe680f4d6e5847869a018aa772df68b2ca89d26c38cb221dbd8a1d8114a24',
+      '6ebf945a2bbfe84ce41f050a198265e8c113a5f53be7c4dc4f7122b98dabf1a8',
     ],
     [
-      'ff087d8dac6f81a728f18e141f466eeac44cdcba280beb934cb1c21e830cc24d',
-      '191aa09352fc3eeff6002cd33fca8818ef990b952badeee7a9ced9ea519f4584',
+      '1f17ec6c06545ff1a761f8100614261a8336f4e94d0d329eb48e20d5f29ccbd7',
+      '02c9a621c0e562d084f5fdefd706b88f902a828d799133efb91bd4bd4feb4370',
     ],
     [
-      '41e1e9d2ca01acada9efc86e8b3b60d8704a3db0a6259de30124900370c08c72',
-      '20e579238ff3acb7a81a4dac1c6c232363412f6c84537d87dce23d434d928a9c',
+      '0f9d9b9279b129ceeeb733d090c06aa545e4cdcbe11a0252d870b6b80e7d7538',
+      '4652e652b92729ddb99ea037fcde1a5afd21e33d113616d8321ff87af166ea76',
     ],
   ],
   false: [
     [
-      '4da93926f936214657ac40b8b12955974e73e5ea9c94d98529e15fd259497e1d',
-      'cf60e8e332dd401f31033c1e3d05f271c548c0cd3d2eaab06bf37f86a24fa0bf',
+      'dfa78f67bc5f65d051a495f6c3fe595cfe2dbf44f6df6d81b24c2489af0e04a4',
+      '9d3f69a453f19381fb912e92d11b16719bc5499b23c7a3fbebda4e41dfac2046',
     ],
     [
-      '74b1aab54b82d08b24f210a0f7faaca027ce0adda924121a0a228bb5bd6a236d',
-      '8d76754b9ea2e5b1b3dfef918adfcd5e7cfa4c9d672b267e52cef505dea3c7d0',
+      '0ffc285e6af2b953125f4a6c3a8732e43e255b0fb8d2392c24fa7cc34b29bf2e',
+      'a8229068439cb7dd80d253686390143684046673b1ea0a70581fa8df6aa1d239',
     ],
     [
-      'dfe5bf0d8c59bf2a031bf891032a9f8478d9706c9917efcba3eec84bccc4f621',
-      '1b9d0480b33d3bda118e87853fcfdba22aa85512594e05b05871bfa175602af1',
+      'c6105dd7c1c03639a35476228140339ad2c7df19bf0a8cd3298c7fd505bc9eee',
+      '4f2c97f2363850da5e5e5a89f1c8e09970aee3550bf3f0aa58b576e643d8fd77',
     ],
     [
-      '14ddc42ef2641d191db02baa8bda7bb668aef1a1a0f9a4aa06b6925a08f6fe05',
-      '3b85f342c32dc8ba5eb57286ec2778902eba11a80cb2483f60f7466b20fe61d3',
+      '19946bf4a306ce48cf4d0b59bc97f6fa865b767a20751208b800883702eed180',
+      '11e836eac840b42341e7e96bb1e8a0ff737a505853bb59d74c4c1e9fe149a160',
     ],
     [
-      'b30e01757d2b20960bcc733e40fa8e15d69fd5e789934183dc127ea934610188',
-      '511f55115ff09d079672c343da798904a14479c478a8b81d1dc2243ada5a1251',
+      '50e2e503d58ac87c96c9f6d48159e90443c31e66dd35f32bcbb54d2913c6f20d',
+      'bcfa7517cf790256955271d02abb39924bb96cf58d916641ba94af0519cf355a',
     ],
   ],
 };

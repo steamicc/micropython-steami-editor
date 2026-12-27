@@ -8,6 +8,7 @@ import {
   signalerDeconnexion,
   travaillerSurCarte,
 } from '@steamicc/board-connection/deroulement';
+import { dire, texteDe } from '@steamicc/board-connection/dits';
 import { BLOCS_RAM, creerRepl } from '@steamicc/board-connection/repl';
 import { estPython } from '../projet/projet.mjs';
 import { TEXTES } from '../textes/fr.mjs';
@@ -409,6 +410,11 @@ export async function arreterEssai(session, { delai } = {}) {
   if (vientDeDemarrer(session.etat) && !(await laisserDemarrer(session, delai))) return null;
   if (boucleSeule(session)) return arreterBoucle(session);
   const arretee = await arreter({ session });
+  // The program had already ended on an error, and the last messages of an observation were awaited.
+  if (arretee && !tache && session.etat.traceback) {
+    const dit = dire('programme-erreur');
+    session.changer(jeton, { message: texteDe(dit), messageDit: dit });
+  }
   // Read after the stop: the code may have left meanwhile. Unknown: "stopped".
   if (arretee && session.etat.programmeParti === false) {
     session.changer(jeton, { message: tache ? TEXTES.actionAnnulee : TEXTES.essaiAnnule });

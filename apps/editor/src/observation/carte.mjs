@@ -17,7 +17,8 @@
 //   nothing, hence viper for the registers, whose addresses are not small integers; only the
 //   sending may fail, and the capture then waits for the next mark;
 // - a sending that lacks memory has two tries (ATTENTE), which a locked memory does not use
-//   up; one that is interrupted is given up;
+//   up; one that is interrupted is given up, with a last message: it closes a line left open and,
+//   unlike an empty print, leaves nothing in the console;
 // - the buffer is given back when no capture follows, the hardware stopped first;
 // - a capture that a mark of entry or the end closed, not the mark of the end of its line, says
 //   so: what follows the line may be in it;
@@ -68,7 +69,7 @@ def dire(ligne, p, a, b, c, d):
         GARDE = 0
     except KeyboardInterrupt:
         GARDE = 0
-        print()
+        print('\x1e{"type":"coupe"}')
         raise
     except Exception:
         pass
@@ -202,7 +203,7 @@ def envoyer():
         ATTENTE = 0
     except KeyboardInterrupt:
         ATTENTE = 0
-        print()
+        print('\x1e{"type":"coupe"}')
         raise
     except Exception:
         pass
