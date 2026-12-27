@@ -8,6 +8,11 @@
 // It needs public/exemples, public/extensions and public/simulateur (npm run build -w
 // apps/editor). The exit code is 1 when an example that should run fails or has no scenario, when
 // a scenario names no example of the catalogue, or when ECHECS_ATTENDUS is out of date.
+//
+// An example that names a Jacdac module that neither kit A nor an extension of the site gives, and
+// that has no scenario, is not run: it is listed with its modules. When one that does something
+// without them has a scenario, this one says so ({ sans, etapes }, scenario.mjs). Both lists come
+// from the program: the day the module exists, the example fails until its scenario uses it.
 import { readFile, readdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { hexDe } from '../src/simulateur/air.mjs';
@@ -18,6 +23,7 @@ import { poserAppareil } from '../src/simulateur/extensions/piece.banc.mjs';
 import { lireProjet } from '../src/simulateur/lecture.mjs';
 import { creerMemoire } from '../src/simulateur/memoire.mjs';
 import { creerModulesExternes } from '../src/simulateur/modulesExternes.mjs';
+import { EMPLACEMENTS } from '../src/simulateur/puces/jacdac.mjs';
 import { MOI, jouer, normaliser } from './scenario.mjs';
 import {
   CONNEXIONS,
@@ -75,6 +81,16 @@ export function fonctionsManquantes(fichiers, machine) {
   return [...new Set(noms.filter(Boolean))].sort();
 }
 
+// The Jacdac modules that a program names and that nobody can plug here, sorted. fichiersLib: those
+// of the library of the simulator, that has a file for each module; catalogue: the extensions.
+export function modulesManquants(fichiers, { fichiersLib, catalogue }) {
+  const servies = [...EMPLACEMENTS.map(({ genre }) => genre), ...catalogue.flatMap(classesJacdac)];
+  const estModule = (nom) =>
+    /^[A-Z]/.test(nom) && Object.hasOwn(fichiersLib, `/lib/jacdac_${nom.toLowerCase()}.py`);
+  const { jacdac } = lireProgramme(fichiers).noms;
+  return jacdac.filter((nom) => estModule(nom) && !servies.includes(nom)).sort();
+}
+
 // --- What a run says ---------------------------------------------------------------
 
 // The error of a run, or null. A traceback counts even when the program goes on: that of a
@@ -129,14 +145,17 @@ function parFonction(manques) {
   );
 }
 
-// resultats: [{ id, verdict, … }], those of juger() with noms for 'manque', and 'autre' with
-// revisions for an example that is not for the V1c.
+// resultats: [{ id, verdict, … }], those of juger() with noms for 'manque', 'autre' with
+// revisions for an example that is not for the V1c, and 'module' with modules for one that waits
+// for them. sans: the modules that a scenario does without.
 export function rapport(resultats) {
   const de = (verdict) => resultats.filter((r) => r.verdict === verdict);
-  const [echecs, attendus, manques, autres] = ['echec', 'attendu', 'manque', 'autre'].map(de);
+  const [echecs, attendus, manques, autres, modules] = [
+    ...['echec', 'attendu', 'manque', 'autre', 'module'],
+  ].map(de);
   const parties = [
     [
-      `${resultats.length} examples: ${de('reussi').length} passed, ${echecs.length} failed, ${attendus.length} failed as expected, ${manques.length} not simulated, ${autres.length} not for the V1c`,
+      `${resultats.length} examples: ${de('reussi').length} passed, ${echecs.length} failed, ${attendus.length} failed as expected, ${manques.length} not simulated, ${modules.length} without their module, ${autres.length} not for the V1c`,
     ],
   ];
   const partie = (titre, lignes) => {
@@ -156,6 +175,16 @@ export function rapport(resultats) {
       `  ${nom}: ${ids.length}, ${seule}`,
       `    ${ids.join(', ')}`,
     ]),
+  );
+  partie(
+    'Jacdac module not simulated, not run:',
+    modules.map((r) => `  ${r.id} (${r.modules.join(', ')})`),
+  );
+  partie(
+    'Passed without a Jacdac module that is not simulated:',
+    de('reussi')
+      .filter((r) => r.sans?.length)
+      .map((r) => `  ${r.id} (${r.sans.join(', ')})`),
   );
   partie(
     'Not for the V1c, not run:',
@@ -182,8 +211,9 @@ function extensionsNommees(fichiers, catalogue) {
 // Plays a scenario on a program, and on the programs of the other boards (cartes) that
 // share its air, with the devices that its steps add; it stops as soon as one of them fails.
 // The extensions of the site that bring a Jacdac module that a program names are there before it
-// starts, for its board only. lire(id): an example of the catalogue. site: the extensions,
-// { catalogue (extensions/catalogue.mjs), lireSite(id) }, the published ones without lireSite.
+// starts, for its board only: { ajouter } names the one that is there. lire(id): an example of the
+// catalogue. site: the extensions, { catalogue (extensions/catalogue.mjs), lireSite(id) }, the
+// published ones without lireSite.
 export async function executer(fichiers, { cartes, retards, etapes }, { lire, site }) {
   const programmes = { [MOI]: fichiers };
   for (const [nom, id] of Object.entries(cartes)) programmes[nom] = (await lire(id)).fichiers;
@@ -198,7 +228,7 @@ export async function executer(fichiers, { cartes, retards, etapes }, { lire, si
   const externes = Object.fromEntries(
     Object.entries(pages).map(([nom, page]) => [nom, creerModulesExternes({ memoire: page })]),
   );
-  const poses = []; // { nom, id, appareil, fermer }
+  const poses = []; // { nom, id, carte, appareil, fermer }
   let fini = false;
   // carte: the board that it is beside.
   async function poser(id, nom, carte) {
@@ -207,10 +237,14 @@ export async function executer(fichiers, { cartes, retards, etapes }, { lire, si
       ...{ fichiers: programmes[carte], code: await site.lireSite?.(id) },
     });
     if (fini) pose.fermer();
-    else poses.push({ ...pose, nom, id });
+    else poses.push({ ...pose, nom, id, carte });
     return pose;
   }
-  const ajouter = (id, nom) => poser(id, nom, MOI);
+  async function ajouter(id, nom) {
+    if (!venues[MOI].some((e) => e.id === id)) return poser(id, nom, MOI);
+    await lances[MOI];
+    return poses.find((pose) => pose.id === id && pose.carte === MOI);
+  }
 
   const bancs = {};
   const lances = Object.fromEntries(
@@ -306,7 +340,8 @@ async function principal() {
   const { debuts, processus } = lireOptions(process.argv.slice(2));
   const lire = async (chemin) =>
     JSON.parse(await readFile(new URL(`exemples/${chemin}.json`, PUBLIC), 'utf8'));
-  const machine = nonSimulesDeMachine((await charger()).fichiers['/lib/machine.py']);
+  const fichiersLib = (await charger()).fichiers;
+  const machine = nonSimulesDeMachine(fichiersLib['/lib/machine.py']);
   const scenarios = await lireScenarios();
   const site = JSON.parse(await readFile(new URL('extensions/index.json', PUBLIC), 'utf8'));
 
@@ -338,14 +373,20 @@ async function principal() {
     const noms = fonctionsManquantes(fichiers, machine);
     if (noms.length > 0) return { id, verdict: 'manque', noms };
     const attendu = Object.hasOwn(ECHECS_ATTENDUS, id);
+    const modules = modulesManquants(fichiers, { fichiersLib, catalogue: site.catalogue });
     if (!attendu && !Object.hasOwn(scenarios, id)) {
+      if (modules.length > 0) return { id, verdict: 'module', modules };
       return { id, verdict: 'echec', erreur: 'no scenario in apps/editor/scenarios/' };
     }
-    const { nom, ...verdict } = juger(
-      id,
-      await executer(fichiers, normaliser(scenarios[id] ?? [{ fin: true }]), { lire, site }),
-    );
-    return { id, ...verdict, ...(nom && { noms: [nom] }) };
+    const scenario = normaliser(scenarios[id] ?? [{ fin: true }]);
+    const { sans } = scenario;
+    const venu = sans.find((module) => !modules.includes(module));
+    if (venu) {
+      const erreur = `its scenario does without ${venu}, that is simulated now or not named`;
+      return { id, verdict: 'echec', erreur };
+    }
+    const { nom, ...verdict } = juger(id, await executer(fichiers, scenario, { lire, site }));
+    return { id, sans, ...verdict, ...(nom && { noms: [nom] }) };
   }
   const file = choisis.map((exemple, i) => ({ exemple, i }));
   const ranges = [];

@@ -9,6 +9,7 @@ import {
   fonctionsManquantes,
   juger,
   lireScenarios,
+  modulesManquants,
   nonSimulesDeMachine,
   rapport,
 } from './essai-simulateur.mjs';
@@ -82,6 +83,28 @@ test('the names of machine come from the machine.py of the simulator', () => {
     'class _NonSimule:\n    pass\n\nPWM = _NonSimule("PWM")\nmem8 = _NonSimule("mem8")\n';
   assert.deepEqual(nonSimulesDeMachine(source), ['PWM', 'mem8']);
   assert.throws(() => nonSimulesDeMachine('class Pin:\n    pass\n'), /machine\.py/);
+});
+
+test('the Jacdac modules that nobody plugs: neither kit A nor an extension of the site', () => {
+  const fichiersLib = {
+    ...{ '/lib/jacdac_servo.py': '', '/lib/jacdac_relay.py': '', '/lib/jacdac_envsensor.py': '' },
+    ...{ '/lib/jacdac_slider.py': '', '/lib/jacdac_sensor.py': '' },
+  };
+  const programme = projet(
+    'from jacdac import EnvSensor, Relay, Servo, Slider, Unknown, get_bus, sensor\n',
+  );
+  const servo = { id: 'servo', branchements: ['jacdac'], utile: { classes: ['Servo'] } };
+  const manquants = (catalogue) => modulesManquants(programme, { fichiersLib, catalogue });
+  assert.deepEqual(manquants([servo]), ['EnvSensor', 'Relay']);
+  // The day the module exists, the example does not wait for it any more.
+  assert.deepEqual(
+    manquants([servo, { ...servo, utile: { classes: ['EnvSensor', 'Relay'] } }]),
+    [],
+  );
+  assert.deepEqual(
+    modulesManquants(projet('from steami import Servo\n'), { fichiersLib, catalogue: [] }),
+    [],
+  );
 });
 
 const TRACE = 'Traceback (most recent call last):\n  File "main.py", line 3, in <module>\n';
@@ -184,12 +207,14 @@ test('the report counts each missing function, and the examples that only miss i
     { id: 'io/panne', verdict: 'echec', erreur: 'ValueError: x' },
     { id: 'a/natif', verdict: 'attendu', erreur: 'SyntaxError: y', raison: 'ARM code' },
     { id: 'ssd1327/b', verdict: 'autre', revisions: ['V1a', 'V1b'] },
+    { id: 'j/relais', verdict: 'module', modules: ['Relay'] },
+    { id: 'j/serre', verdict: 'reussi', sans: ['EnvSensor'] },
     { id: 'r/deux', verdict: 'manque', noms: ['Distance', 'Radio'] },
     { id: 'r/un', verdict: 'manque', noms: ['Radio'] },
   ]);
   assert.equal(
     texte,
-    `6 examples: 1 passed, 1 failed, 1 failed as expected, 2 not simulated, 1 not for the V1c
+    `8 examples: 2 passed, 1 failed, 1 failed as expected, 2 not simulated, 1 without their module, 1 not for the V1c
 
 Failed:
   io/panne: ValueError: x
@@ -202,6 +227,12 @@ Not simulated, by missing function (examples that use it, those that only miss i
     r/deux, r/un
   Distance: 1, 0
     r/deux
+
+Jacdac module not simulated, not run:
+  j/relais (Relay)
+
+Passed without a Jacdac module that is not simulated:
+  j/serre (EnvSensor)
 
 Not for the V1c, not run:
   ssd1327/b (V1a, V1b)
