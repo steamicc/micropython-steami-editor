@@ -22,7 +22,9 @@ export function ModuleKitA({ module, simulateur, children }) {
       <Controles
         controles={controles.filter((c) => !estBouton(c))}
         appareil={panneau}
-        nommer={({ type }) => (type === 'curseur' ? { nom: J.curseurs[genre](nom) } : null)}
+        nommer={({ type }) =>
+          type === 'curseur' ? { nom: J.curseurs[genre](nom) } : type === 'leds' ? { nom } : null
+        }
       />
       <div className="simu-actions">
         <Controles

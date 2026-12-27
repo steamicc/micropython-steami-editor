@@ -100,6 +100,8 @@ print('pret')
 sleep_ms(5000)
 `);
   await banc.attendreTexte('pret\n');
+  // Shown an image later at most.
+  await banc.attendre(() => banc.kit.modules()[0].anneau.pixels.some(Boolean));
   const [module] = banc.kit.modules();
   assert.equal(module.nom, 'RGB Ring');
   assert.deepEqual(module.anneau.pixels.slice(3, 9), [0, 0, 0, 0, 255, 0]);

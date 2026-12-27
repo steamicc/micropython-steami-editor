@@ -822,6 +822,12 @@
   margin: 0;
 }
 
+.simu-module > .ext-leds {
+  width: 96px;
+  height: 96px;
+  margin: 4px 0;
+}
+
 /* Under .simu-reglages, so that they win over its p { margin: 0 }. */
 .simu-reglages .simu-module-nom {
   margin-top: 4px;

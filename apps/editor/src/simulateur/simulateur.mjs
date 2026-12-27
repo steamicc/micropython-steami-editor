@@ -135,7 +135,21 @@ export function creerSimulateur({
     suivreProgramme = null,
   } = (memoire && entourer({ memoire, planifier, surChangement: () => publier() })) ?? {};
   // The modules of kit A for which the page answers; the others are in the engine.
-  const kit = memoire && creerModulesKitA({ externes, surChangement: () => publier() });
+  // What the engine says of them is looked at once an image, as what the program draws (useSuivi.js):
+  // a program may light a ring hundreds of times a second.
+  let ditParLeMoteur = false;
+  const kit =
+    memoire && creerModulesKitA({ externes, surChangement: () => !ditParLeMoteur && publier() });
+  const ecoutes = externes && {
+    recevoir(message) {
+      ditParLeMoteur = true;
+      try {
+        externes.recevoir(message);
+      } finally {
+        ditParLeMoteur = false;
+      }
+    },
+  };
   const estDeLaPage = (cle) => Boolean(kit?.connait(genreDe(cle)));
   let image = new Uint8Array((LARGEUR * HAUTEUR) / 2);
   let led = Object.freeze({ rouge: false, vert: false, bleu: false });
@@ -591,7 +605,7 @@ export function creerSimulateur({
 
   // What an engine asked to stop still says.
   function recevoirArret(message) {
-    relayerModules(message, externes);
+    relayerModules(message, ecoutes);
     // The rest of a batch of these modules, larger than its queue.
     if (message.type === 'place') memoire.deposerTout();
     if (message.type === 'sortie') {
@@ -619,7 +633,7 @@ export function creerSimulateur({
       recevoirArret(message);
       return;
     }
-    relayer(message, { memoire, air, externes });
+    relayer(message, { memoire, air, externes: ecoutes });
     switch (message.type) {
       case 'sortie':
         recus.push(message.texte);

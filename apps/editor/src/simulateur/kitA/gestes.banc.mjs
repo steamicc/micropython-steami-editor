@@ -14,6 +14,16 @@ function tourner(kit, cle, position) {
   for (let n = Math.abs(crans); n > 0; n--) panneau.agir(crans < 0 ? 'gauche' : 'droite', null);
 }
 
+// What the row of a RGB Ring shows: 3 bytes for each LED, 0 for those that are not written.
+function anneauDe({ controles }) {
+  const leds = controles.find(({ type }) => type === 'leds');
+  if (!leds) return null;
+  return {
+    pixels: Array.from({ length: 3 * leds.nombre }, (_, i) => leds.valeur[i] ?? 0),
+    luminosite: Math.round(255 * leds.luminosite),
+  };
+}
+
 // page: creerMemoire(), for those of the engine. kit: creerModulesKitA().
 export const creerGestes = ({ page, kit }) => ({
   // valeur: 0 to 100, or the position of a Rotary Button, in clicks.
@@ -30,7 +40,7 @@ export const creerGestes = ({ page, kit }) => ({
   // luminosite (0 to 255) } or null }].
   modules: () =>
     enOrdre([...page.lireJacdac().modules, ...kit.liste]).map(
-      ({ cle, nom, branche, identifie, anneau = null }) => ({
+      ({ cle, nom, branche, identifie, panneau, anneau = panneau ? anneauDe(panneau) : null }) => ({
         ...{ cle, nom, branche, identifie, anneau },
       }),
     ),

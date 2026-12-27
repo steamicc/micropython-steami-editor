@@ -22,7 +22,15 @@ const PIECE_MS = 5000;
 // Two messages of an extension, its change and its answer to a ping, at the pace that the page takes.
 const GESTE_MS = 2000 / PAR_SECONDE;
 
-// By kind: its file, and what the pupil does with its panel, [id, value].
+// What a program writes in the first service of a module, as the engine tells it.
+function programme(externes, [code, octets]) {
+  const [{ cle }] = externes.liste;
+  const dit = { cle, service: 0, genre: 'registre', code, duProgramme: true };
+  externes.recevoir({ ...dit, octets: Uint8Array.from(octets) });
+}
+
+// By kind: its file, and what the pupil does with its panel, [id, value], or the program with its
+// registers, [programme, [number, bytes]].
 const de0a100 = (id) => Array.from({ length: 101 }, (_, v) => [id, v]);
 const PRESSION = [
   ['appuyer', true],
@@ -40,6 +48,16 @@ const JEUX = {
   Slider: { fichier: 'slider.mjs', gestes: de0a100('position') },
   LightSensor: { fichier: 'lumiere.mjs', gestes: de0a100('lumiere') },
   MagnetSensor: { fichier: 'aimant.mjs', gestes: de0a100('force') },
+  RgbRing: {
+    fichier: 'anneau.mjs',
+    gestes: [
+      [2, Array.from({ length: 24 }, (_, i) => 10 * i)],
+      [1, [255]],
+      [2, [0, 255, 0]],
+      [1, []],
+      [7, [60, 0]],
+    ].map((ecrit) => [programme, ecrit]),
+  },
 };
 
 const nouveauxExternes = () => creerModulesExternes({ memoire: creerMemoire() });
@@ -56,6 +74,12 @@ const registresDe = (externes) =>
       ),
   );
 
+// What its LEDs show.
+const ledsDe = ({ controles }) =>
+  controles
+    .filter(({ type }) => type === 'leds')
+    .map(({ valeur, luminosite }) => [[...valeur], luminosite]);
+
 // The registers once it is there, after each gesture, and started afresh after the last one.
 // joue: an appareil, or jouer(). fini(): all that was asked for has been done.
 async function relever(joue, externes, gestes, fini = async () => {}) {
@@ -63,12 +87,13 @@ async function relever(joue, externes, gestes, fini = async () => {}) {
   const noter = async (quoi) => {
     await fini();
     assert.equal(joue.arret, null, joue.arret?.detail);
-    releves.push([quoi, registresDe(externes)]);
+    releves.push([quoi, registresDe(externes), ledsDe(joue)]);
   };
   await noter('start');
   for (const [id, valeur] of gestes) {
-    assert.equal(joue.agir(id, valeur), null);
-    await noter(`${id} ${valeur}`);
+    if (id === programme) programme(externes, valeur);
+    else assert.equal(joue.agir(id, valeur), null);
+    await noter(`${id.name ?? id} ${valeur}`);
   }
   externes.liste.forEach(({ cle }) => externes.repartir(cle));
   await noter('a new program');
@@ -80,7 +105,7 @@ async function releverEnPiece(code, gestes) {
   const externes = nouveauxExternes();
   let port;
   const appareil = creerAppareil({
-    branchements: { jacdac: creerBranchementJacdac({ externes }) },
+    branchements: { jacdac: creerBranchementJacdac({ externes, groupeMs: 0 }) },
     code,
     ouvrirPiece(depart) {
       const piece = ouvrirPiece(depart);
@@ -156,12 +181,13 @@ test('each description runs in the room of an extension too, with the same bytes
     // There, the module also has the registers of its service that kit A does not answer for.
     const memes = enPiece
       .get(genre)
-      .map(([quoi, lus], i) => [
+      .map(([quoi, lus, leds], i) => [
         quoi,
         Object.fromEntries(Object.keys(ici[i][1]).map((nom) => [nom, lus[nom]])),
+        leds,
       ]);
     assert.deepEqual(memes, ici);
-    const distincts = new Set(ici.map(([, lus]) => JSON.stringify(lus)));
+    const distincts = new Set(ici.map(([, ...lus]) => JSON.stringify(lus)));
     assert.ok(distincts.size > 1, `${genre}: its gestures change nothing`);
   }
 });
@@ -362,4 +388,93 @@ print('appuis', a.get_presses(), b.get_presses())
   simulateur.relacherJacdac('RotaryButton1');
   await page.attendreFin('normale');
   await page.attendreSortie('appuis 1 1\n');
+});
+
+const ANNEAU = `from jacdac import RgbRing
+from time import sleep_ms, ticks_diff, ticks_ms
+anneau = RgbRing()
+`;
+const ETEINT = Array(8).fill([0, 0, 0]);
+// The colour of each LED that the page shows, and the brightness in %.
+function montre({ simulateur }) {
+  const [{ panneau }] = simulateur.jacdac.modules;
+  const [{ nombre, valeur, luminosite }] = panneau.controles;
+  const couleurs = Array.from({ length: nombre }, (_, i) =>
+    [0, 1, 2].map((canal) => valeur[3 * i + canal] ?? 0),
+  );
+  return [couleurs, Math.round(100 * luminosite)];
+}
+
+test('red, then another program: dark when it starts, before it writes', async () => {
+  const page = await ouvrir();
+  page.lancer(`${ANNEAU}anneau.set_brightness(100)\nanneau.fill((255, 0, 0))\n`);
+  await page.attendreFin('normale');
+  assert.deepEqual(montre(page), [Array(8).fill([255, 0, 0]), 100]);
+  page.lancer(`${ANNEAU}print('pret')\ninput()\nanneau.fill((0, 0, 255))\n`);
+  await page.attendre(() => page.simulateur.etat === 'execution');
+  assert.deepEqual(montre(page), [ETEINT, 39]);
+  await page.attendreSortie('pret\n');
+  assert.deepEqual(montre(page), [ETEINT, 39]);
+  page.simulateur.repondre('');
+  await page.attendreFin('normale');
+  assert.deepEqual(montre(page), [Array(8).fill([0, 0, 255]), 10]);
+});
+
+test('what a program writes itself: 3 bytes stay 3, the other LEDs are dark', async () => {
+  const page = await ouvrir();
+  page.lancer(`${ANNEAU}anneau.fill((255, 0, 0))
+led = anneau._services[0]
+led.set_pixels(bytes((0, 255, 0)))
+print('lus', led.get(0x02))
+led.set(0x01, b'')
+print('puis', led.get(0x01))
+`);
+  await page.attendreFin('normale');
+  await page.attendreSortie("lus b'\\x00\\xff\\x00'\npuis b''\n");
+  assert.deepEqual(montre(page), [[[0, 255, 0], ...ETEINT.slice(1)], 0]);
+});
+
+test('lit, then a program that never waits: the last colour is shown', async () => {
+  const page = await ouvrir();
+  page.lancer(`${ANNEAU}anneau.set_brightness(100)
+for i in range(20):
+    anneau.fill((i, 0, 0))
+anneau.fill((0, 0, 255))
+print('pret')
+while True:
+    pass
+`);
+  await page.attendreSortie('pret\n');
+  await page.attendre(() => montre(page)[0][0][2] === 255, 'the last colour');
+  assert.deepEqual(montre(page), [Array(8).fill([0, 0, 255]), 100]);
+});
+
+test('an animation of 50 images a second: the last one is shown', async (t) => {
+  const page = await ouvrir();
+  const { simulateur } = page;
+  // As the panel, which looks at it once an image: the whole page is not told of each one.
+  const vues = new Set();
+  const veille = setInterval(() => {
+    if (simulateur.jacdac.modules.length === 0) return;
+    const [rouge, vert] = montre(page)[0][0];
+    if (rouge) vues.add(vert);
+  }, 5);
+  t.after(() => clearInterval(veille));
+  let publications = 0;
+  await page.attendre(() => simulateur.etat !== 'chargement', 'loaded');
+  simulateur.abonner(() => (publications += 1));
+  page.lancer(`${ANNEAU}anneau.clear()
+debut = ticks_ms()
+for i in range(100):
+    anneau.fill((255, i, 0))
+    sleep_ms(max(0, 20 * (i + 1) - ticks_diff(ticks_ms(), debut)))
+print('duree', ticks_diff(ticks_ms(), debut))
+`);
+  await page.attendreFin('normale');
+  await page.attendreSortie('duree ');
+  assert.deepEqual(montre(page), [Array(8).fill([255, 99, 0]), 10]);
+  t.diagnostic(`${vues.size} images of 100 came to the page, ${/duree \d+/.exec(page.sortie)}`);
+  // Never more than one in 16 ms, never one that waits for the end.
+  assert.ok(vues.size > 10, `${vues.size} images`);
+  assert.ok(publications < 20, `the page told ${publications} times`);
 });

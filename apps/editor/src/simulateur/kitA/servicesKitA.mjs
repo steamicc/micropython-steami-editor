@@ -28,4 +28,13 @@ export const SERVICES_KIT_A = Object.freeze({
       ['const', 'clicks_per_turn', 384, 'u16', false],
     ],
   ],
+  led: [
+    369743088,
+    [
+      ['rw', 'pixels', 2, 'b', false],
+      ['rw', 'brightness', 1, 'u0.8', false, 0.05],
+      ['rw', 'max_power', 7, 'u16', true, 200],
+      ['const', 'num_pixels', 386, 'u16', false],
+    ],
+  ],
 });
