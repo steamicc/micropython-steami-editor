@@ -2,13 +2,14 @@ import {
   Component,
   memo,
   useCallback,
+  useEffect,
   useId,
   useLayoutEffect,
   useMemo,
   useRef,
   useState,
 } from 'react';
-import { decrire, extrait, hexa, memeGeste, regrouper } from '../bus/phrases.mjs';
+import { decrire, enCours, extrait, hexa, memeGeste, regrouper } from '../bus/phrases.mjs';
 import { TEXTES_BUS as T } from '../textes/bus.fr.mjs';
 import { Signal } from './Signal.jsx';
 
@@ -67,9 +68,7 @@ const Ligne = memo(function Ligne(proprietes) {
       {observee && (
         <span className="echanges-pendant">
           <span aria-hidden="true">◆</span>
-          <span className="sr-seul">
-            {(sansFin ? T.aPartirDeLigne : T.pendantLigne)(pendant.ligne)}
-          </span>
+          <span className="sr-seul">{(sansFin ? T.aPartirDeLigne : T.pendantLigne)(reperes)}</span>
         </span>
       )}
       {source && pendant && (
@@ -88,6 +87,15 @@ const Ligne = memo(function Ligne(proprietes) {
 });
 
 const versLeBas = (liste) => (liste.scrollTop = liste.scrollHeight);
+
+// Whether the chosen line of a list is out of its view. choisie: its index, -1 once forgotten: the
+// list is then at its start, unless it was scrolled.
+function estDefilee(liste, choisie) {
+  const ligne = liste.children[choisie]?.getBoundingClientRect();
+  if (!ligne) return liste.scrollTop > 0;
+  const { top, bottom } = liste.getBoundingClientRect();
+  return ligne.bottom <= top || ligne.top >= bottom;
+}
 
 // Where the first line in view of a list is: { id, haut }.
 function premiereVue(liste) {
@@ -177,8 +185,10 @@ const Detail = memo(function Detail(proprietes) {
 // The lines of a list of exchanges and the one chosen among them. The numbers count the exchanges
 // from the first one, kept or not: numero is that of a line, dernier that of the last exchange that
 // it gathers. choix: { numero, echange } of the exchange chosen, or null. It stays shown once
-// forgotten (montre), with no line chosen in the list (choisie: -1), until the next run.
-function useLignes({ liste, oublies }, capture) {
+// forgotten (montre), with no line chosen in the list (choisie: -1), until the next run. garde:
+// { choix, cle, essai }, a Map that outlives the list, where it keeps its choice, and what tells its
+// run from another; or null.
+function useLignes({ liste, oublies }, capture, garde = null) {
   const lignes = useMemo(() => {
     const groupes = regrouper(liste);
     return groupes.map(({ echange, fois, rang }, i) => ({
@@ -189,16 +199,45 @@ function useLignes({ liste, oublies }, capture) {
     }));
   }, [liste, oublies]);
 
-  const [choix, setChoix] = useState(null);
+  // What the open exchange chosen has become. The other I2C bus may have taken its number: the open
+  // ones come after those that have ended.
+  const suite = ({ numero, echange }) => {
+    const sien = liste[numero - oublies - 1];
+    return sien?.bus === echange.bus ? sien : null;
+  };
+  // The choice stays if its number still does the same thing, or is forgotten. In the simulator, one
+  // chosen while it was open has gone on: it is known by its number alone, and its end is not known
+  // once it is forgotten.
+  const retrouver = ({ numero, echange }) => {
+    const ouvert = enCours(echange);
+    if (ouvert) {
+      const sien = suite({ numero, echange });
+      return sien && { numero, echange: sien };
+    }
+    if (numero <= oublies) return { numero, echange };
+    const ligne = lignes.find((l) => l.numero <= numero && numero <= l.dernier);
+    const meme = ligne && memeGeste(ligne.echange, echange);
+    return meme ? { numero, echange: ligne.echange } : null;
+  };
+  const { choix: gardes, cle, essai } = garde ?? {};
+  const [choix, setChoix] = useState(() => {
+    const ancien = gardes?.get(cle);
+    return ancien && ancien.essai === essai ? retrouver(ancien) : null;
+  });
+  // What it has become, for when it is forgotten: apart from the choice, which nobody has made again.
+  const [suivi, setSuivi] = useState(null);
+  const vu = suivi?.choix === choix ? suivi?.echange : choix?.echange;
+  const devenu = vu && enCours(vu) && suite(choix);
+  if (devenu && devenu !== vu) setSuivi({ choix, echange: devenu });
+  useEffect(() => {
+    gardes?.set(cle, choix && { numero: choix.numero, echange: vu, essai });
+  }, [gardes, cle, essai, choix, vu]);
   if (choix && liste.length === 0) setChoix(null);
-  // Another capture of the board: the choice stays if its number still does the same thing.
+  // Another capture of the board.
   const [captureVue, setCaptureVue] = useState(capture);
   if (capture !== captureVue) {
     setCaptureVue(capture);
-    const ligne =
-      choix && lignes.find((l) => l.numero <= choix.numero && choix.numero <= l.dernier);
-    const garde = ligne && memeGeste(ligne.echange, choix.echange);
-    if (choix) setChoix(garde ? { numero: choix.numero, echange: ligne.echange } : null);
+    if (choix) setChoix(retrouver(choix));
   }
   const choisie =
     choix && choix.numero > oublies
@@ -206,7 +245,7 @@ function useLignes({ liste, oublies }, capture) {
       : -1;
   return {
     ...{ lignes, oublies, choix, setChoix, choisie },
-    montre: choisie < 0 ? choix?.echange : lignes[choisie].echange,
+    montre: choisie < 0 ? vu : lignes[choisie].echange,
     numero: choisie < 0 ? choix?.numero : lignes[choisie].numero,
   };
 }
@@ -229,9 +268,10 @@ function Liste(proprietes) {
 
   function surTouche(e) {
     if (e.ctrlKey || e.altKey || e.metaKey) return;
-    // Back to the end of the list, to follow it again.
+    // Back to the end of the list, to follow it again; but not when it was scrolled away from the
+    // choice, to read something else.
     if (e.key === 'Escape') {
-      if (choix) versLeBas(listbox.current);
+      if (choix && !estDefilee(listbox.current, choisie)) versLeBas(listbox.current);
       onChoisir(null);
       return;
     }
@@ -285,6 +325,14 @@ function Liste(proprietes) {
 // On a narrow and low panel, the detail is below what shows of the lists: its sentence comes into
 // view with a choice, and this many pixels of it at least.
 const DETAIL_VU = 48;
+function montrerLeDit(cadre, detail) {
+  const { top, bottom } = cadre.getBoundingClientRect();
+  const haut = detail.getBoundingClientRect().top;
+  const dit = detail.querySelector('.echanges-dit').getBoundingClientRect().bottom;
+  const manque = Math.max(haut + DETAIL_VU, dit) - bottom;
+  // Never so far that its start leaves by the top.
+  cadre.scrollTop += Math.max(0, Math.min(manque, haut - top));
+}
 
 const SANS_FOND = Object.freeze({ liste: Object.freeze([]), oublies: 0 });
 
@@ -292,18 +340,18 @@ const SANS_FOND = Object.freeze({ liste: Object.freeze([]), oublies: 0 });
 // liste: the last ones (bus/phrases.mjs gives their shape); oublies: how many came before them;
 // etat: the line that says what they are; messages: what went wrong with them; vide: what to say
 // without any; capture: that of the board, from which the exchanges of liste were decoded; sansFin:
-// the end of the observed line was not seen; reperes: in the simulator, a line is observed, and its
+// the end of the observed line was not seen; reperes: in the simulator, the line that is observed: its
 // exchanges stand out; sources: each one says the line that made it; debut: the list is shown from
 // its start, not followed; surChoix(): one has just been chosen, and is in view; mots: what names
 // the list and its lines, for the other buses; fond: { liste, oublies } of the background frames of
 // Jacdac, under the list in a part that opens, or null; defile: on a narrow and low panel, the list
 // keeps some lines and all of it scrolls, as with a background; fini: the program that made them is
-// over.
+// over; garde: see useLignes.
 export function Echanges(proprietes) {
   const { liste, oublies, etat, messages = [], vide, capture, sansFin, reperes } = proprietes;
   const { debut = false, sources = false, surChoix, mots = MOTS, fond = null } = proprietes;
-  const { defile = false, fini = false } = proprietes;
-  const echanges = useLignes({ liste, oublies }, capture);
+  const { defile = false, fini = false, garde } = proprietes;
+  const echanges = useLignes({ liste, oublies }, capture, garde);
   const deFond = useLignes(fond ?? SANS_FOND, capture);
   const [ouvert, setOuvert] = useState(false);
   const idFond = useId();
@@ -330,14 +378,19 @@ export function Echanges(proprietes) {
     const detail = corps.current.querySelector('.echanges-detail');
     // Another choice is read from its sentence, wherever the one before was looked at.
     detail.scrollTop = 0;
-    if (!corps.current.matches('[data-defile], :has(> .echanges-colonne)')) return;
-    const { top, bottom } = corps.current.getBoundingClientRect();
-    const haut = detail.getBoundingClientRect().top;
-    const dit = detail.querySelector('.echanges-dit').getBoundingClientRect().bottom;
-    const manque = Math.max(haut + DETAIL_VU, dit) - bottom;
-    // Never so far that its start leaves by the top.
-    corps.current.scrollTop += Math.max(0, Math.min(manque, haut - top));
+    if (corps.current.matches('[data-defile], :has(> .echanges-colonne)')) {
+      montrerLeDit(corps.current, detail);
+    }
   }, [choixVu]);
+  // On a narrow and low panel, the view scrolls too (style.css): what is above the lists leaves
+  // the room to them and to the detail.
+  useLayoutEffect(() => {
+    const cadre = corps.current?.closest('.observation-vue > .echanges')?.parentElement;
+    if (!choix || !cadre) return;
+    cadre.scrollTop +=
+      corps.current.getBoundingClientRect().top - cadre.getBoundingClientRect().top;
+    montrerLeDit(cadre, corps.current.querySelector('.echanges-detail'));
+  }, [choix]);
 
   const principale = liste.length > 0 && (
     <Liste

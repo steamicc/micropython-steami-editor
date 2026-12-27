@@ -1,8 +1,13 @@
-// Whether a line of a program is inside a function, from the indentation of the lines around it.
+// What the text of a program tells about one of its lines.
+
+// What ends the program without an error; not the method of an object, as c.reset().
+const SORTIE = /\bSystemExit\b|(^|[^.\w])((sys|machine)\.)?(exit|reset|deepsleep)\s*\(/;
+export const sortDuProgramme = (ligne) => SORTIE.test(ligne);
 
 const retrait = (ligne) => ligne.length - ligne.trimStart().length;
 
-// numero: of the line, from 1.
+// Whether a line is inside a function, from the indentation of the lines around it. numero: of
+// the line, from 1.
 export function dansFonction(source, numero) {
   const lignes = source.split('\n');
   let sous = retrait(lignes[numero - 1] ?? '');

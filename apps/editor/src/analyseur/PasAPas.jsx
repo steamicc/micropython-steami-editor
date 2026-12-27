@@ -1,10 +1,10 @@
 // The step by step of the simulator, in the I²C view: the next line, the orders, the variables
 // and the exchanges since the stop before; then the same at the end of the program.
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { TEXTES_BUS as T } from '../textes/bus.fr.mjs';
 import { TEXTES } from '../textes/fr.mjs';
 import { Echanges } from './Echanges.jsx';
-import { dansFonction } from './fonction.mjs';
+import { dansFonction, sortDuProgramme } from './fonction.mjs';
 import { titreDesEchanges } from './lignes.mjs';
 import { sansRepetition } from './touches.mjs';
 
@@ -79,29 +79,39 @@ function montrerChangees(boite) {
   const rangs = boite.querySelectorAll('tr[data-change]');
   if (rangs.length === 0) return;
   const [premier, dernier] = [rangs[0], rangs[rangs.length - 1]];
-  const hauteur = dernier.getBoundingClientRect().bottom - premier.getBoundingClientRect().top;
-  if (hauteur <= boite.clientHeight) montrerRang(dernier, boite);
+  const { bottom } = dernier.getBoundingClientRect();
+  const hauteur = bottom - premier.getBoundingClientRect().top;
+  // With the title, when they hold under it. On a narrow screen the view is lower than the box.
+  const vue = (boite.closest('.observation-vue') ?? boite).getBoundingClientRect();
+  const fond = Math.min(boite.getBoundingClientRect().bottom, vue.bottom);
+  if (bottom + boite.scrollTop <= fond) boite.scrollTop = 0;
+  if (hauteur <= boite.clientHeight - hauteurNote(boite)) montrerRang(dernier, boite);
   montrerRang(premier, boite);
 }
+// The note stays over the rows that scroll.
+const hauteurNote = (boite) => boite.querySelector('.pas-note')?.offsetHeight ?? 0;
 function montrerRang(rang, boite) {
   for (const cadre of [boite, boite.closest('.pas-corps')]) {
     if (!cadre) continue;
     const { top, bottom } = rang.getBoundingClientRect();
     const vu = cadre.getBoundingClientRect();
+    const haut = vu.top + (cadre === boite ? hauteurNote(boite) : 0);
     if (bottom > vu.bottom) cadre.scrollTop += bottom - vu.bottom;
-    else if (top < vu.top) cadre.scrollTop -= vu.top - top;
+    else if (top < haut) cadre.scrollTop -= haut - top;
   }
 }
 
 // enFonction: the line is in a function, whose variables are not all there.
 function Variables({ variables, total, enFonction }) {
   const boite = useRef(null);
+  const titre = useId();
   useLayoutEffect(() => montrerChangees(boite.current), [variables]);
   return (
     <div className="pas-variables" ref={boite}>
+      {/* Not a caption: the note goes between the title and the rows, and stays over them. */}
+      <h3 id={titre}>{T.variables}</h3>
       {enFonction && <p className="pas-note">{T.dansFonction}</p>}
-      <table>
-        <caption>{T.variables}</caption>
+      <table aria-labelledby={titre}>
         <tbody>
           {variables.map(({ nom, texte, change }) => (
             <tr key={nom} data-change={change || undefined}>
@@ -185,7 +195,7 @@ function useOrdres(pas, { onContinuer, onPause }) {
 
 // What a step by step keeps while its view does not show: whether the program is said to run,
 // and the orders that wait for its stop. pas: simulateur.pas, or null. To call where it outlives
-// PasAPas, which takes what it gives as suivi.
+// the tab of PasAPas, which takes what it gives as suivi.
 export function useSuiviDuPas(pas, { onContinuer, onPause }) {
   const enPas = pas && !pas.refus ? pas : null;
   const avance = useAvance(enPas ?? { arrete: true, ligne: null });
@@ -205,12 +215,23 @@ export function PasAPas({ pas, bilan, programme, suivi, ...ordres }) {
   else if (enPas && avance) dit = demandee ? T.pauseDemandee : T.programmeAvance;
   else if (enPas) dit = T.prochaineLigne(enPas.ligne);
   else if (vu) dit = vu.erreur ? T.finErreur : T.finProgramme;
-  const code = enPas && !avance && programme?.source.split('\n')[enPas.ligne - 1]?.trim();
-  // At the end, only an error may have left a function.
-  const ligne = enPas ? enPas.ligne : vu?.erreur ? vu.precedente : null;
+  const texteDe = (n) => programme?.source.split('\n')[n - 1] ?? '';
+  const code = enPas && !avance && texteDe(enPas.ligne).trim();
+  // At the end, only an error or an exit may have left a function.
+  const sorti = vu && (vu.erreur || sortDuProgramme(texteDe(vu.precedente)));
+  const ligne = enPas ? enPas.ligne : sorti ? vu.precedente : null;
   const enFonction = Boolean(ligne && programme) && dansFonction(programme.source, ligne);
+  // On a narrow and low panel, the bar above leaves its room to the step by step, once.
+  const racine = useRef(null);
+  const commence = Boolean(enPas);
+  useLayoutEffect(() => {
+    if (!commence) return;
+    const cadre = racine.current.parentElement;
+    cadre.scrollTop +=
+      racine.current.getBoundingClientRect().top - cadre.getBoundingClientRect().top;
+  }, [commence]);
   return (
-    <div className={vu ? 'pas' : pas ? 'pas pas-refuse' : 'pas-absent'}>
+    <div ref={racine} className={vu ? 'pas' : pas ? 'pas pas-refuse' : 'pas-absent'}>
       <div className="pas-tete">
         <p role="status">{dit}</p>
         {code && <code>{code}</code>}

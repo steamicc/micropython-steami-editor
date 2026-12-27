@@ -89,7 +89,8 @@
 .simu-clavier {
   display: none;
   position: absolute;
-  inset: auto 4% 2%;
+  inset: auto 4% 0;
+  padding-block: 2px;
 }
 
 /* It does not blink when a line runs between two stops. */

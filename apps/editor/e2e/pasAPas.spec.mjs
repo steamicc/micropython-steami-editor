@@ -489,8 +489,11 @@ r = aire(4)
   await avancer(page, 2);
   const note = panneau(page).getByText(T.dansFonction);
   await expect(panneau(page)).not.toContainText(T.aucuneVariable);
-  // Above the table, and short.
-  const [n, table] = [await note.boundingBox(), await panneau(page).locator('table').boundingBox()];
+  // Under the title, above the rows, and short.
+  const n = await note.boundingBox();
+  const nom = await panneau(page).getByRole('heading', { name: T.variables }).boundingBox();
+  const table = await panneau(page).getByRole('table', { name: T.variables }).boundingBox();
+  expect(nom.y + nom.height).toBeLessThanOrEqual(n.y);
   expect(n.y + n.height).toBeLessThanOrEqual(table.y);
   const interligne = await note.evaluate((e) => {
     const plage = document.createRange();
@@ -498,6 +501,54 @@ r = aire(4)
     return new Set([...plage.getClientRects()].map((r) => Math.round(r.top))).size;
   });
   expect(interligne).toBeLessThanOrEqual(2);
+});
+
+for (const [largeur, hauteur] of [
+  [1366, 768],
+  [390, 844],
+]) {
+  test(`at ${largeur} px, in a function: its note stays over the rows that scroll`, async ({
+    page,
+  }) => {
+    const debut = Array.from({ length: 8 }, (_, i) => `v${i} = ${i}`).join('\n');
+    const programme = `def aire(cote):\n    carre = cote * cote\n    z = 1\n    return carre\n${debut}\nr = aire(4)\n`;
+    await ouvrir(page, { programme, largeur, hauteur });
+    await bouton(page, T.pasAPas).click();
+    await arretAvant(page, 5);
+    await avancer(page, 6, 7, 8, 9, 10, 11, 12, 13, 2, 3, 4);
+    const note = panneau(page).getByText(T.dansFonction);
+    // On a phone the row takes the place of the title.
+    if (largeur > 600) await enVue(panneau(page).getByRole('heading', { name: T.variables }));
+    await enVue(note);
+    await enVue(variable(page, 'z'));
+    // Not under the note.
+    const [n, z] = [await note.boundingBox(), await variable(page, 'z').boundingBox()];
+    expect(z.y).toBeGreaterThanOrEqual(n.y + n.height - 1);
+    // What the line before has set is not there any more: what the note says.
+    await expect(variable(page, 'carre')).toHaveCount(0);
+    await page.locator('.pas-variables').evaluate((e) => (e.scrollTop = e.scrollHeight));
+    await enVue(note);
+  });
+}
+
+test('sys.exit() in a function: the end says what its variables are', async ({ page }) => {
+  const programme = 'import sys\ndef f():\n    a = 2; sys.exit()\nn = 1\nf()\n';
+  await lancer(page, { programme });
+  await avancer(page, 4, 5, 3);
+  await etape(page).click();
+  await finDuPas(page);
+  await expect(panneau(page).getByText(T.dansFonction)).toBeVisible();
+});
+
+test('on a phone, the exchanges of a step are told under many variables', async ({ page }) => {
+  const debut = Array.from({ length: 8 }, (_, i) => `v${i} = ${i}`).join('\n');
+  const programme = `from machine import I2C\ni2c = I2C(1)\n${debut}\nx = i2c.readfrom_mem(0x76, 0xD0, 1)\ny = 1\n`;
+  await lancer(page, { programme, largeur: 390, hauteur: 844 });
+  await expect(bouton(page, 'Compris')).toBeVisible();
+  await avancer(page, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12);
+  await verifierEnVue(titre(page, 11));
+  await verifierEnVue(liste(page).getByRole('option').first());
+  await enVue(variable(page, 'x'));
 });
 
 const APPELLE = `from machine import I2C
@@ -718,22 +769,27 @@ for (const [largeur, hauteur] of [
   [1280, 600],
   [390, 844],
 ]) {
-  test(`at ${largeur}x${hauteur}, the sentence covers no button of the board`, async ({ page }) => {
+  test(`at ${largeur}x${hauteur}, the sentences cover no button of the board`, async ({ page }) => {
     await lancer(page, { largeur, hauteur });
     if (largeur < 600) await onglet(page, 'Simulateur').click();
     await expect(consigne(page)).toBeVisible();
-    const boite = await consigne(page).boundingBox();
     const boutons = carte(page).getByRole('button');
     await expect(boutons.first()).toBeVisible();
-    for (const b of await boutons.all()) {
-      const autre = await b.boundingBox();
-      const separees =
-        autre.y >= boite.y + boite.height ||
-        autre.y + autre.height <= boite.y ||
-        autre.x >= boite.x + boite.width ||
-        autre.x + autre.width <= boite.x;
-      expect(separees, await b.getAttribute('aria-label')).toBe(true);
-    }
+    // The keys of the board too, told while it has the focus.
+    await carte(page).focus();
+    const clavier = page.getByText(SIMULATEUR.simulateurClavier);
+    await expect(clavier).toBeVisible();
+    const boites = [await consigne(page).boundingBox(), await clavier.boundingBox()];
+    for (const boite of boites)
+      for (const b of await boutons.all()) {
+        const autre = await b.boundingBox();
+        const separees =
+          autre.y >= boite.y + boite.height ||
+          autre.y + autre.height <= boite.y ||
+          autre.x >= boite.x + boite.width ||
+          autre.x + autre.width <= boite.x;
+        expect(separees, await b.getAttribute('aria-label')).toBe(true);
+      }
   });
 }
 

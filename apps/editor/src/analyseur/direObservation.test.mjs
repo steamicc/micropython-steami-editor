@@ -176,7 +176,21 @@ test('a second try that is not kept counts too, while the program runs', async (
   const { messages } = await dire(une);
   assert.deepEqual(messages, [J.sansReponse('12,5'), J.enBoucle]);
   const deux = await dire([...une, ...capture(sansReponse, { passage: 2, pleine: 1 })]);
-  assert.deepEqual(deux, { etat: J.mesure(1, 1, 1), messages: [J.sansReponse('12,5')] });
+  // No third passage is captured: only another observation may show the reply.
+  assert.deepEqual(deux, {
+    etat: J.mesure(1, 1, 1),
+    messages: [J.sansReponse('12,5'), J.observerDeNouveau],
+  });
+});
+
+test('the number of LEDs: read to prepare a ring, unless the line asks for it', async () => {
+  const lire = trame(MODULE, 1, [{ index: 1, commande: 0x1182, charge: [] }]);
+  const douze = trame(MODULE, 0, [{ index: 1, commande: 0x1182, charge: [12, 0] }]);
+  const suites = remplir([REPOS, ...surLeFil([...lire]), ...surLeFil([...douze])]);
+  const etat = await observer({ ligne: 1, messages: capture(suites, { pleine: 1 }) });
+  const messages = (programme) => direObservation(etat, J, programme).messages;
+  assert.deepEqual(messages('anneau.fill((9, 0, 0))\n'), [J.pleine('12,5'), J.enBoucle]);
+  assert.deepEqual(messages('print(anneau.num_pixels())\n'), [J.pleine('12,5')]);
 });
 
 test('a doubtful frame: never said that nothing went by', async () => {
@@ -250,6 +264,13 @@ test('waiting for the line, then the words of the other buses as before', () => 
   const etat = { ligne: 4, passage: null, phase: 'attente', capture: null, echanges: [] };
   assert.deepEqual(direObservation(etat, J), { etat: J.attente(4), messages: [] });
   assert.deepEqual(direObservation(null, J), { etat: null, messages: [] });
+  // The program may wait for its user, before that line or in it.
+  const question = direObservation(etat, J, "nom = input('Nom ? ')\n\n\nprint(nom)\n").etat;
+  assert.equal(question, J.attente(4, true));
+  assert.match(
+    question,
+    /ligne 4\. Si le programme attend une réponse, la taper dans la Console\.$/,
+  );
   const pleine = { ...etat, phase: 'recue', capture: { points: 49999, frequence: 2e6 } };
   for (const [mots, debut] of [
     [T, 'Aucun échange sur le bus I²C interne au début de la ligne 4 : '],

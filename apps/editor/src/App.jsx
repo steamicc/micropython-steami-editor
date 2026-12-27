@@ -60,6 +60,7 @@ import { useCible } from './simulateur/useCible.js';
 import { useMiroir } from './simulateur/useMiroir.js';
 import { useSimulateur } from './simulateur/useSimulateur.js';
 import { telechargerOctets } from '@steamicc/board-connection/telechargement';
+import { useSuiviDuPas } from './analyseur/PasAPas.jsx';
 import { TEXTES } from './textes/fr.mjs';
 
 // The messages under the header.
@@ -83,6 +84,7 @@ function AnalyseurDe({ simulateur, ...proprietes }) {
     <OngletAnalyseur
       {...proprietes}
       {...{ echanges, messages, jacdac, spi }}
+      lancement={simulateur.lancement}
       // The simulator tells a change of its settings to the application, which renders this.
       fil={simulateur.reglage('filP14P15')}
       onFil={(valeur) => simulateur.regler('filP14P15', valeur)}
@@ -177,7 +179,10 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
   });
   // And the view of its tab.
   const [vueAnalyseur, setVueAnalyseur] = useState('echanges');
-  // The line of the cursor in main.py, and the line that is observed, { projet, ligne }.
+  // The exchange chosen in each of them.
+  const [choixAnalyseur] = useState(() => new Map());
+  // The line of the cursor in main.py, and the line that is observed: { projet, cible (where it
+  // is), depart (its number then), ligne (now) }.
   const [ligneCurseur, setLigneCurseur] = useState(1);
   const [observee, setObservee] = useState(null);
   // The last step by step asked for: { projet, source (main.py then), change (it has changed
@@ -616,14 +621,15 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
   }
 
   // ligne: the one to observe, which gets the mark; without it, the mark goes.
-  const marquer = (aLancer, ligne) => setObservee(ligne && { projet: aLancer.id, ligne });
+  const marquer = (aLancer, ligne, cible) =>
+    setObservee(ligne && { projet: aLancer.id, cible, depart: ligne, ligne });
   // bus: the one observed, that of the view of the analyser.
   function essayerSurCarte(aLancer, ligne = null, bus) {
     if (simule) viser('carte');
     // Observing, the exchanges stay on screen.
     if (ligne === null) miseEnPage.lancer('carte');
     // A run that is refused keeps the mark, with its exchanges.
-    surCarte.essayerProjet(aLancer, ligne, () => marquer(aLancer, ligne), bus);
+    surCarte.essayerProjet(aLancer, ligne, () => marquer(aLancer, ligne, 'carte'), bus);
   }
 
   // The last one run in the simulator, { aLancer, pas }, for « Réessayer ».
@@ -631,7 +637,7 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
   // pas: step by step, the exchanges stay on screen as when observing.
   function essayerDansSimulateur(aLancer, ligne = null, { pas = false } = {}) {
     simuleEnDernier.current = { aLancer, pas };
-    marquer(aLancer, ligne);
+    marquer(aLancer, ligne, 'simulateur');
     if (ligne === null && !pas) miseEnPage.lancer('simulateur');
     liaison.oublierMessages();
     if (!pas) {
@@ -646,6 +652,11 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
   // A refusal is about the program as it was: it goes away with a change.
   const { pas } = simulateur;
   const pasVu = pas?.refus && !(pasIci && !lancePas.change) ? null : pas;
+  // Above the tab, where an order given stays while another one shows.
+  const suiviDuPas = useSuiviDuPas(pasVu, {
+    onContinuer: simulateur.continuer,
+    onPause: simulateur.mettreEnPause,
+  });
   const prochaine =
     simule &&
     pas &&
@@ -658,7 +669,8 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
       : null;
 
   // The mark is that of the project on screen.
-  const marquee = observee && observee.projet === projet?.id ? observee.ligne : null;
+  const marque = observee && observee.projet === projet?.id ? observee : null;
+  const marquee = marque && marque.ligne;
 
   // Where Essayer and Arrêter act.
   const actions = simule
@@ -966,9 +978,7 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
                       echelle={presentation.actif ? presentation.echelle : 1}
                       observee={marquee}
                       surLigne={setLigneCurseur}
-                      surObserveeDeplacee={(ligne) =>
-                        setObservee(ligne && { projet: projet.id, ligne })
-                      }
+                      surObserveeDeplacee={(ligne) => setObservee((o) => ligne && { ...o, ligne })}
                       prochaine={prochaine}
                     />
                   </div>
@@ -1023,6 +1033,8 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
                   cible={cible}
                   vue={vueAnalyseur}
                   onVue={setVueAnalyseur}
+                  choix={choixAnalyseur}
+                  marque={marque}
                   observation={
                     liaison.observation?.projet === projet?.id ? liaison.observation : null
                   }
@@ -1042,6 +1054,7 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
                   }}
                   pas={{
                     pas: pasVu,
+                    suivi: suiviDuPas,
                     programme: lancePas && { ...lancePas, change: lancePas.change || !pasIci },
                     bilan: pasVisible && !lancePas.clos ? simulateur.bilan : null,
                     onEtape: simulateur.etape,
