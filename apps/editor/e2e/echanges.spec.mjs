@@ -933,7 +933,12 @@ while True:
   const numero = async () => parseInt(await lignesJacdac(page).first().textContent(), 10);
   const avant = await numero();
   await expect.poll(numero).toBeGreaterThan(avant + 500);
-  await lignesJacdac(page).last().click();
+  // Pressed on a line, released once the list has moved on: that line is chosen all the same.
+  const presse = await numero();
+  await lignesJacdac(page).last().hover();
+  await page.mouse.down();
+  await expect.poll(numero).toBeGreaterThan(presse + 100);
+  await page.mouse.up();
   await expect(phrase(page)).toBeVisible();
   await fond(page).click();
   await expect(lignesDeFond(page).first()).toBeVisible();
