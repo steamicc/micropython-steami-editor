@@ -9,7 +9,7 @@ import {
   useRef,
   useState,
 } from 'react';
-import { decrire, enCours, extrait, hexa, memeGeste, regrouper } from '../bus/phrases.mjs';
+import { decrire, enCours, extrait, hexa, memeGeste, regrouper, suiteDe } from '../bus/phrases.mjs';
 import { TEXTES_BUS as T } from '../textes/bus.fr.mjs';
 import { Signal } from './Signal.jsx';
 
@@ -199,21 +199,10 @@ function useLignes({ liste, oublies }, capture, garde = null) {
     }));
   }, [liste, oublies]);
 
-  // What the open exchange chosen has become. The other I2C bus may have taken its number: the open
-  // ones come after those that have ended.
-  const suite = ({ numero, echange }) => {
-    const sien = liste[numero - oublies - 1];
-    return sien?.bus === echange.bus ? sien : null;
-  };
-  // The choice stays if its number still does the same thing, or is forgotten. In the simulator, one
-  // chosen while it was open has gone on: it is known by its number alone, and its end is not known
-  // once it is forgotten.
+  // The choice stays if its number still does the same thing, or is forgotten. One that was open has
+  // gone on, maybe with another number.
   const retrouver = ({ numero, echange }) => {
-    const ouvert = enCours(echange);
-    if (ouvert) {
-      const sien = suite({ numero, echange });
-      return sien && { numero, echange: sien };
-    }
+    if (enCours(echange)) return suiteDe(echange, { liste, oublies });
     if (numero <= oublies) return { numero, echange };
     const ligne = lignes.find((l) => l.numero <= numero && numero <= l.dernier);
     const meme = ligne && memeGeste(ligne.echange, echange);
@@ -224,14 +213,18 @@ function useLignes({ liste, oublies }, capture, garde = null) {
     const ancien = gardes?.get(cle);
     return ancien && ancien.essai === essai ? retrouver(ancien) : null;
   });
-  // What it has become, for when it is forgotten: apart from the choice, which nobody has made again.
+  // What an open one has become, vu: apart from the choice, which nobody has made again. Without its
+  // end, nothing true can be said of it: it is not chosen any more.
   const [suivi, setSuivi] = useState(null);
-  const vu = suivi?.choix === choix ? suivi?.echange : choix?.echange;
-  const devenu = vu && enCours(vu) && suite(choix);
-  if (devenu && devenu !== vu) setSuivi({ choix, echange: devenu });
+  const vu = suivi?.choix === choix ? suivi.vu : choix;
+  if (vu && enCours(vu.echange)) {
+    const devenu = retrouver(vu);
+    if (!devenu) setChoix(null);
+    else if (devenu.echange !== vu.echange) setSuivi({ choix, vu: devenu });
+  }
   useEffect(() => {
-    gardes?.set(cle, choix && { numero: choix.numero, echange: vu, essai });
-  }, [gardes, cle, essai, choix, vu]);
+    gardes?.set(cle, vu && { ...vu, essai });
+  }, [gardes, cle, essai, vu]);
   if (choix && liste.length === 0) setChoix(null);
   // Another capture of the board.
   const [captureVue, setCaptureVue] = useState(capture);
@@ -240,13 +233,11 @@ function useLignes({ liste, oublies }, capture, garde = null) {
     if (choix) setChoix(retrouver(choix));
   }
   const choisie =
-    choix && choix.numero > oublies
-      ? lignes.findLastIndex((ligne) => ligne.numero <= choix.numero)
-      : -1;
+    vu && vu.numero > oublies ? lignes.findLastIndex((ligne) => ligne.numero <= vu.numero) : -1;
   return {
     ...{ lignes, oublies, choix, setChoix, choisie },
-    montre: choisie < 0 ? vu : lignes[choisie].echange,
-    numero: choisie < 0 ? choix?.numero : lignes[choisie].numero,
+    montre: choisie < 0 ? vu?.echange : lignes[choisie].echange,
+    numero: choisie < 0 ? vu?.numero : lignes[choisie].numero,
   };
 }
 
