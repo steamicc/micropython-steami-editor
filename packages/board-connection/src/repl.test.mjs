@@ -566,6 +566,22 @@ test('executer : silenceMax, levée après un silence, pas avant, et la suite re
   assert.equal((await bavard).arrete, true);
 });
 
+test('executer : attendreEncore, le silence dure tant qu’il le dit', async () => {
+  const carte = fausseCarte({ programme: () => ({ bloque: true }) });
+  const { repl } = replSur(carte);
+  let encore = true;
+  let finie = false;
+  const muet = repl
+    .executer('muet', { silenceMax: 40, attendreEncore: () => encore })
+    .finally(() => (finie = true));
+  muet.catch(() => {});
+  await new Promise((r) => setTimeout(r, 300));
+  assert.equal(finie, false);
+  assert.equal(carte.mode, 'execution');
+  encore = false;
+  await assert.rejects(muet, ErreurDelai);
+});
+
 test('arreter : interrompt un programme sans fin, la sortie arrive pendant qu’il tourne', async () => {
   const carte = fausseCarte({ programme: () => ({ infini: 'tic\r\n' }) });
   const { repl } = replSur(carte);

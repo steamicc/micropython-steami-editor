@@ -537,7 +537,8 @@ export function creerRepl({
 
   // Attend que verifier() renvoie autre chose que undefined ; verifier est
   // rappelée à chaque arrivée d'octets. Délai infini : seul arreter() y met fin.
-  // Un délai { silence: ms } repart à chaque arrivée d'octets.
+  // Un délai { silence: ms, encore } repart à chaque arrivée d'octets, et à son terme tant que
+  // encore() est vrai.
   function attendreQue(verifier, delai, quoi) {
     return new Promise((resoudre, rejeter) => {
       if (operation?.annulee) {
@@ -555,7 +556,10 @@ export function creerRepl({
       const armer = () => {
         clearTimeout(minuterie);
         if (Number.isFinite(ms)) {
-          minuterie = setTimeout(() => finir(rejeter, erreurDelai(quoi)), ms);
+          minuterie = setTimeout(() => {
+            if (delai.encore?.()) armer();
+            else finir(rejeter, erreurDelai(quoi));
+          }, ms);
         }
       };
       const cette = {
@@ -1000,11 +1004,17 @@ export function creerRepl({
   // silenceMax (ms) : lève une ErreurDelai si la carte n'envoie rien pendant ce temps ; le
   // code peut alors encore tourner, l'opération suivante l'interrompt. Pour un code dont on
   // connaît la durée, pas pour le programme du lecteur.
-  function executer(code, { surSortie, retrouverFin = false, silenceMax = Infinity } = {}) {
+  // attendreEncore() : demandée au bout de ce silence ; vrai, l'attente continue (la carte a
+  // redémarré, par exemple, et c'est son propre programme qui tourne).
+  function executer(
+    code,
+    { surSortie, retrouverFin = false, silenceMax = Infinity, attendreEncore } = {},
+  ) {
+    const delaiSortie = { silence: silenceMax, encore: attendreEncore };
     return enFile(async (op) => {
       try {
         await entrerBrut(op);
-        const fin = await executerBrut(op, code, surSortie, { silence: silenceMax }, retrouverFin);
+        const fin = await executerBrut(op, code, surSortie, delaiSortie, retrouverFin);
         if (op.arretDemande) return { erreur: null, arrete: true };
         return { ...fin, arrete: false };
       } catch (err) {
