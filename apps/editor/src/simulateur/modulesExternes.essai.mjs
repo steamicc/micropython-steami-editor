@@ -269,6 +269,30 @@ servo.set_angle(60)
   await suite.arreter();
 });
 
+test('the bench: the last value written before an endless computation is told', async () => {
+  const page = creerMemoire();
+  const externes = creerModulesExternes({ memoire: page });
+  const ecritures = [];
+  externes.poser(
+    { nom: 'Servo', services: [{ classe: 0x12fc9103, registres: [[ANGLE, [90], true]] }] },
+    { surEcriture: (service, numero, octets) => ecritures.push(octets[0]) },
+  );
+  const banc = await lancerDansWorker(
+    `${CLASSE}for angle in range(40):
+    servo.set_angle(angle)
+print('calcul')
+while True:
+    pass
+`,
+    { page, externes },
+  );
+  await banc.attendreTexte('calcul\n');
+  await new Promise((resoudre) => setTimeout(resoudre, 300));
+  const dites = [...ecritures]; // before the stop
+  await banc.arreter();
+  assert.equal(dites.at(-1), 39);
+});
+
 test('the bench: a program that ends or is stopped leaves the modules to the next one', async () => {
   const page = creerMemoire();
   const externes = creerModulesExternes({ memoire: page });

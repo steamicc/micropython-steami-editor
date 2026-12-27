@@ -4,22 +4,12 @@
 //
 // ligne: creerLigne() of ligneJacdac.mjs. memoire: the side of the engine. courrier: the messages to
 // the page. maintenant(): ms. Without a module nor a batch, nothing is made nor sent.
-import { EMPLACEMENTS } from './jacdac.mjs';
-
-// The registers of a module are told to the page once an image at most, all those that changed at
-// once, but before a command and at the end.
-const PERIODE_MS = 16;
-// What the program writes to a module of kit A is told at once: it may never wait again
-// (while True: pass), and what waits would never leave.
-const sansAttendre = (cle) => EMPLACEMENTS.some((e) => e.cle === cle);
-
+//
+// Every change is told at once: the program may never wait again (while True: pass), and what waits
+// would never leave. The page groups them for the extensions (extensions/branchements/jacdac.mjs).
 export function creerExternes({ ligne, memoire, courrier, maintenant }) {
   const modules = new Map(); // cle -> as etat() of the page gives it
   const surLaLigne = new Map(); // key on the line -> that of the module
-  // For each one: the registers that changed since they were told, by their name, the last written
-  // at the end; and when it told some. One time for them all: with one each, a register often
-  // written would hold back the others, or be told out of its order.
-  const attentes = new Map(); // cle -> { aDire: Map, dit: ms }
 
   const clesDe = ({ cle, appareils }) => appareils.map((_, i) => `${cle}/${i}`);
 
@@ -31,27 +21,15 @@ export function creerExternes({ ligne, memoire, courrier, maintenant }) {
       surLaLigne.delete(cleLigne);
     }
     modules.delete(cle);
-    attentes.delete(cle);
   }
 
   function poser(module) {
     retirer(module.cle);
     modules.set(module.cle, module);
-    attentes.set(module.cle, { aDire: new Map(), dit: -Infinity });
     clesDe(module).forEach((cleLigne, i) => {
       surLaLigne.set(cleLigne, module.cle);
       ligne.poser({ ...module, ...module.appareils[i], cle: cleLigne });
     });
-  }
-
-  // The registers of a module, in the order they were last written. tout: without waiting.
-  function dire(attente, tout) {
-    if (attente.aDire.size === 0) return;
-    const t = maintenant();
-    if (!tout && t < attente.dit + PERIODE_MS) return;
-    attente.dit = t;
-    for (const registre of attente.aDire.values()) courrier.jacdac(registre);
-    attente.aDire.clear();
   }
 
   // sauf: the key on the line of the one that has it already.
@@ -61,11 +39,7 @@ export function creerExternes({ ligne, memoire, courrier, maintenant }) {
     for (const cleLigne of clesDe(module)) {
       if (cleLigne !== sauf) ligne.changer(cleLigne, service, code, octets);
     }
-    const registre = { cle, service, genre: 'registre', code, octets, duProgramme };
-    const { aDire } = attentes.get(cle);
-    const nom = `${service} ${code}`;
-    aDire.delete(nom);
-    aDire.set(nom, registre);
+    courrier.jacdac({ cle, service, genre: 'registre', code, octets, duProgramme });
   }
 
   const DEMANDES = {
@@ -104,10 +78,6 @@ export function creerExternes({ ligne, memoire, courrier, maintenant }) {
       const lots = memoire.lotsModules();
       let evenement = false;
       for (let i = 0; i < lots.length; i++) {
-        // A module that goes away: what the program wrote there comes first.
-        for (const { genre, cle } of lots[i]) {
-          if (genre === 'retirer' && attentes.has(cle)) dire(attentes.get(cle), true);
-        }
         // Before all that comes of it: the page knows in which order.
         courrier.place('modules');
         const t = maintenant();
@@ -118,33 +88,16 @@ export function creerExternes({ ligne, memoire, courrier, maintenant }) {
           evenement ||= demande.genre === 'evenement';
         }
       }
-      if (attentes.size > 0) for (const attente of attentes.values()) dire(attente, false);
       return evenement;
-    },
-    // When there is something to tell again, Infinity without anything.
-    echeance() {
-      let premiere = Infinity;
-      if (attentes.size === 0) return premiere;
-      for (const { aDire, dit } of attentes.values()) {
-        if (aDire.size > 0) premiere = Math.min(premiere, dit + PERIODE_MS);
-      }
-      return premiere;
-    },
-    // All that was not told yet: what runs is over.
-    rendre() {
-      for (const attente of attentes.values()) dire(attente, true);
     },
 
     // Those of the line (creerLigne()).
     surEcriture(cleLigne, service, code, octets) {
       const cle = surLaLigne.get(cleLigne);
       changer(cle, service, code, octets, { duProgramme: true, sauf: cleLigne });
-      dire(attentes.get(cle), sansAttendre(cle));
     },
     surCommande(cleLigne, service, code, octets) {
       const cle = surLaLigne.get(cleLigne);
-      // It may use what was written just before.
-      dire(attentes.get(cle), true);
       courrier.jacdac({ cle, service, genre: 'commande', code, octets, duProgramme: true });
     },
     identifier(cleLigne) {
