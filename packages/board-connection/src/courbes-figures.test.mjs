@@ -30,6 +30,15 @@ test('one figure per graph, with its scale, its times and the last values', () =
   );
 });
 
+test('the same duration has the same text, whenever the program started', () => {
+  // 950 ms, but 949.9999… or 950.0000…1 once added to the time of the page.
+  const textes = [0, 0.1, 1234.1, 5678.3, 98765.4321].map((debut) => {
+    const [f] = figuresDesCourbes(etatDe('a: 1'), { de: 1000 + debut, a: 1000 + debut + 950 });
+    return f?.temps[0];
+  });
+  assert.deepEqual(new Set(textes), new Set(['il y a 1 s']));
+});
+
 test('values without a name, a single time, no number', () => {
   const [f] = figuresDesCourbes(etatDe('nan'), { de: 1000, a: 1000 });
   assert.equal(f.titre, 'valeurs');
