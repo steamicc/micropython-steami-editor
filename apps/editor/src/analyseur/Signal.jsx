@@ -59,7 +59,7 @@ function morceler(noms, zones, total) {
 // the lines, at bus.yValeurs without y; zones: the boxes that have a place on them, { cle, choix, texte, de, a }; trames: the
 // names of the frames, for a bus that has several ones on its single line, each in its colour, or
 // null.
-function Traces({ bus, suites, reperes, place, valeurs, zones, trames, nom, onChoisir }) {
+function Traces({ bus, suites, reperes, place, valeurs, zones, trames, nom, choix, onChoisir }) {
   const total = suites.reduce((somme, [, n]) => somme + n, 0);
   const premier = zones.length ? reperes[zones[0].cle] : null;
   // Without bytes, a long signal of a bus with a clock is not squeezed into one solid band: its
@@ -86,7 +86,8 @@ function Traces({ bus, suites, reperes, place, valeurs, zones, trames, nom, onCh
   const hauteur = bus.hauteur ?? HAUTEUR;
   const defile = useRef(null);
   // The byte chosen comes into view: along the lines, and with them in the detail, whose panel
-  // is often short. Not scrollIntoView, which would also move what is around the panel.
+  // is often short. Not scrollIntoView, which would also move what is around the panel. Also when
+  // the same one is chosen again: choix is then another object.
   const [de, a] = place ? [x(place[0]), x(place[1])] : [null, null];
   useEffect(() => {
     const boite = defile.current;
@@ -106,7 +107,7 @@ function Traces({ bus, suites, reperes, place, valeurs, zones, trames, nom, onCh
         large ? de - MARGE_DU_CHOIX : (de + a - boite.clientWidth) / 2,
       );
     }
-  }, [de, a]);
+  }, [de, a, choix]);
 
   // The first byte of a bus that may wait a long time before it (else its first pulse of the
   // clock) is in view when the drawing opens.
@@ -261,7 +262,7 @@ export function Signal({ echange, capture }) {
   const valeurs = boite ? bus.valeurs(boite).filter(([cle]) => trace?.reperes[cle]) : [];
 
   // The chosen box comes into view in its row, whether it was chosen there or on the lines.
-  // Along the row only.
+  // Along the row only. Also when the same one is chosen again (retenu).
   useEffect(() => {
     const choisie = rang < 0 ? null : rangee.current.querySelector('[aria-selected="true"]');
     if (!choisie) return;
@@ -269,7 +270,7 @@ export function Signal({ echange, capture }) {
     if (offsetLeft < liste.scrollLeft) liste.scrollLeft = offsetLeft - 4;
     const depasse = offsetLeft + offsetWidth - liste.scrollLeft - liste.clientWidth;
     if (depasse > 0) liste.scrollLeft += depasse + 4;
-  }, [rang]);
+  }, [rang, retenu]);
 
   function surTouche(e) {
     if (e.ctrlKey || e.altKey || e.metaKey) return;
@@ -374,6 +375,7 @@ export function Signal({ echange, capture }) {
             zones={zones}
             trames={noms}
             nom={mesure ? bus.traceMesure : bus.traceSchema}
+            choix={choix}
             onChoisir={setChoix}
           />
           <p className="signal-aide">{direSignal(bus, echange)}</p>

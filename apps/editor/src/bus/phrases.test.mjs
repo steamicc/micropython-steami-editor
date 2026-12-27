@@ -156,6 +156,11 @@ test('a register that is named without a read, and a read without a register', (
   assert.equal(decrire(seule).phrase, 'La carte lit 2 octets dans l’ISM330DL (0x6B).');
   assert.equal(decrire(seule).acteurs, 'ISM330DL → carte');
 });
+test('one byte alone, to a chip that is not known: nothing says that it is a register', () => {
+  const { phrase, resume } = decrire(ecrire(0x42, [0x28]));
+  assert.equal(phrase, 'La carte écrit 0x28 à l’adresse 0x42.');
+  assert.equal(resume, '1 octet');
+});
 test('the bridge takes commands', () => {
   assert.equal(
     decrire(ecrire(0x3b, [0x02])).phrase,
