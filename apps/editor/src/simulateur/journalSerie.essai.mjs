@@ -178,8 +178,8 @@ test('text without its end of line, then an endless computation: in the list', a
   const banc = await lancerDansWorker(
     "print('é', end='')\nprint('b', end='')\nwhile True:\n    pass\n",
   );
-  const { ouvert } = await banc.attendre((m) => m.type === 'serie' && m.ouvert);
-  assert.equal(texteDe(ouvert), 'éb');
+  // Its start may come first, alone.
+  await banc.attendre((m) => m.type === 'serie' && m.ouvert && texteDe(m.ouvert) === 'éb');
   await banc.arreter();
 });
 
