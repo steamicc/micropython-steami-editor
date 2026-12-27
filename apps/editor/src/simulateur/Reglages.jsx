@@ -3,10 +3,7 @@ import { TEXTES_SIMULATEUR as TEXTES } from '../textes/simulateur.fr.mjs';
 import { ongletVise } from '../disposition/clavierOnglets.mjs';
 import { CAPTEURS, cranDe, masseDe, tensionDe } from './capteurs.mjs';
 import { ONGLETS_REGLAGES, ongletMontre, ongletsPresents } from './ongletsReglages.mjs';
-import { couleurAffichee } from './peinture.mjs';
 import { ModuleKitA } from './kitA/ModuleKitA.jsx';
-import { Led } from './Led.jsx';
-import { useAppuis, useGestes } from './useAppuis.js';
 import { useSuivi } from './useSuivi.js';
 import { useVoisinsVisibles } from './useVoisinsVisibles.js';
 
@@ -167,111 +164,24 @@ function Stockage({ simulateur, stockage, regarder, montre }) {
   );
 }
 
-// A button held as A and B of the board: the button of a module.
-function Appuyer({ cle, nom, appuis, tenu }) {
-  const gestes = useGestes(cle, appuis);
-  return (
-    <button
-      type="button"
-      className="simu-action"
-      aria-label={J.appuyer.nom(nom)}
-      aria-pressed={tenu}
-      {...gestes}
-    >
-      {J.appuyer.texte}
-    </button>
-  );
-}
-
-// The 8 LEDs, clockwise from the top, at the brightness that the program sets.
-function Anneau({ nom, anneau: { pixels, luminosite } }) {
-  const leds = Array.from({ length: pixels.length / 3 }, (_, i) => {
-    const angle = (2 * Math.PI * i) / (pixels.length / 3);
-    return {
-      x: 50 + 36 * Math.sin(angle),
-      y: 50 - 36 * Math.cos(angle),
-      couleur: couleurAffichee(pixels.slice(3 * i, 3 * i + 3), luminosite),
-    };
-  });
-  return (
-    <svg
-      className="simu-anneau"
-      viewBox="0 0 100 100"
-      role="img"
-      aria-label={J.anneau(nom, luminosite)}
-    >
-      <circle cx="50" cy="50" r="36" fill="none" strokeWidth="22" />
-      {leds.map(({ x, y, couleur }, i) => (
-        <Led key={i} x={x} y={y} couleur={couleur} />
-      ))}
-    </svg>
-  );
-}
-
 // regarder(): to show at once a module plugged or unplugged while no program runs.
-function ModuleJacdac({ module, simulateur, appuis, tenus, regarder }) {
-  const { cle, genre, nom, branche, identifie } = module;
-  const curseur = J.curseurs[genre];
-  const brancher = (
-    <button
-      type="button"
-      className="simu-action"
-      aria-label={(branche ? J.debrancher : J.brancher).nom(nom)}
-      onClick={() => {
-        simulateur.brancherJacdac(cle, !branche);
-        regarder();
-      }}
-    >
-      {(branche ? J.debrancher : J.brancher).texte}
-    </button>
-  );
-  if (module.panneau) {
-    return (
-      <ModuleKitA module={module} simulateur={simulateur}>
-        {brancher}
-      </ModuleKitA>
-    );
-  }
+function ModuleJacdac({ module, simulateur, regarder }) {
+  const { cle, nom, branche } = module;
+  const geste = branche ? J.debrancher : J.brancher;
   return (
-    <li className="simu-module" data-identifie={identifie || undefined}>
-      <p className="simu-module-nom">{branche ? nom : J.debranche(nom)}</p>
-      {curseur && (
-        <Reglage
-          capteur={{
-            id: cle,
-            nom: curseur(nom),
-            min: 0,
-            max: 100,
-            pas: 1,
-            valeur: J.pourcent,
-          }}
-          simulateur={simulateur}
-        />
-      )}
-      {genre === 'RotaryButton' && <p className="simu-crans">{J.crans(simulateur.reglage(cle))}</p>}
-      {genre === 'RgbRing' && <Anneau nom={nom} anneau={module.anneau} />}
-      <div className="simu-actions">
-        {genre === 'RotaryButton' &&
-          [
-            [J.gauche, -1],
-            [J.droite, 1],
-          ].map(([texte, sens]) => (
-            <button
-              key={sens}
-              type="button"
-              className="simu-action"
-              aria-label={texte.nom(nom)}
-              onClick={() => simulateur.regler(cle, simulateur.reglage(cle) + sens)}
-            >
-              {texte.texte}
-            </button>
-          ))}
-        {['KeycapButton', 'RotaryButton'].includes(genre) && (
-          <Appuyer cle={cle} nom={nom} appuis={appuis} tenu={tenus.includes(cle)} />
-        )}
-        {brancher}
-      </div>
-    </li>
+    <ModuleKitA module={module} simulateur={simulateur}>
+      <button
+        type="button"
+        className="simu-action"
+        aria-label={geste.nom(nom)}
+        onClick={() => {
+          simulateur.brancherJacdac(cle, !branche);
+          regarder();
+        }}
+      >
+        {geste.texte}
+      </button>
+    </ModuleKitA>
   );
 }
 
@@ -282,18 +192,9 @@ const unClignote = ({ modules }) => modules.some(({ identifie }) => identifie);
 // and set as the real one. PanneauModules: see Reglages.
 function ModulesJacdac({ simulateur, programme, PanneauModules }) {
   const [{ modules }, regarder] = useSuivi(simulateur, 'jacdac', unClignote);
-  const { appuis, tenus } = useAppuis(simulateur.appuyerJacdac, simulateur.relacherJacdac);
-  const enfonces = [...tenus, ...simulateur.gardes];
   const avecAjouts = Boolean(PanneauModules && simulateur.extensions && programme?.jacdac);
   const liste = modules.map((module) => (
-    <ModuleJacdac
-      key={module.cle}
-      module={module}
-      simulateur={simulateur}
-      appuis={appuis}
-      tenus={enfonces}
-      regarder={regarder}
-    />
+    <ModuleJacdac key={module.cle} module={module} simulateur={simulateur} regarder={regarder} />
   ));
   return (
     <>

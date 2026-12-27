@@ -189,10 +189,11 @@ test('a module that talks while the board is being made: the program runs', asyn
   let retard = 0;
   const pret = () =>
     t.mock.method(performance, 'now', () => lire() + (retard = Math.min(retard + 40, 400)));
-  const { fin, texte } = await lancer(
-    "from jacdac import MagnetSensor\naimant = MagnetSensor()\nprint('fini')\n",
-    { preparer: (page) => page.regler('MagnetSensor1', 80), pret },
-  );
+  const PROGRAMME = "from jacdac import MagnetSensor\naimant = MagnetSensor()\nprint('fini')\n";
+  const { kit, page, externes } = await lancer(PROGRAMME);
+  kit.regler('MagnetSensor1', 80);
+  page.renouveler();
+  const { fin, texte } = await lancer(PROGRAMME, { page, externes, pret });
   assert.equal(fin, 'normale', texte);
   assert.equal(texte, 'fini\n');
 });

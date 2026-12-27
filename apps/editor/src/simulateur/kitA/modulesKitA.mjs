@@ -1,6 +1,5 @@
-// The modules of kit A that the page describes, plugged when a program that names them starts: the
-// others are still in the engine (puces/jacdac.mjs). One that has been played stays until the page
-// closes, unplugged when the program does not name it: its cursor is kept.
+// The modules of kit A, plugged when a program that names them starts. One that has been played stays
+// until the page closes, unplugged when the program does not name it: its cursor is kept.
 import { nomsDesModules } from '../modulesJacdac.mjs';
 import { EMPLACEMENTS } from '../puces/jacdac.mjs';
 import aimant from './aimant.mjs';
@@ -24,7 +23,7 @@ export const DESCRIPTIONS = Object.freeze({
 // undefined for a sensor of the board.
 export const genreDe = (cle) => EMPLACEMENTS.find((e) => e.cle === cle)?.genre;
 
-// Those of the engine and those of the page, as one list.
+// modules: [{ cle }], in the order of EMPLACEMENTS.
 const rangDe = ({ cle }) => EMPLACEMENTS.findIndex((e) => e.cle === cle);
 export const enOrdre = (modules) => [...modules].sort((a, b) => rangDe(a) - rangDe(b));
 
@@ -96,7 +95,7 @@ export function creerModulesKitA({
     // Something starts, with the modules cles, in the order of EMPLACEMENTS. neuf: a program, for
     // which they are all plugged and started afresh, one that an error has stopped being played
     // again from its start; for a line of the console, nothing moves.
-    // Gives those that the engine has to answer for. All is in externes.etat() when it returns.
+    // Gives those that have no description. All is in externes.etat() when it returns.
     accorder(cles, { neuf }) {
       const connues = cles.filter((cle) => connait(genreDe(cle)));
       if (neuf) {

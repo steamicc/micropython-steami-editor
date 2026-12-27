@@ -23,7 +23,7 @@ export function modulesDuProgramme(lus, { autres = [] } = {}) {
   if (!lus.some(({ modules }) => modules.some((m) => m.startsWith('jacdac')))) return [];
   const appels = lus.flatMap((lu) => lu.appels);
   const nombres = {};
-  for (const genre of Object.keys(GENRES)) {
+  for (const genre of GENRES) {
     if (!lus.some(({ noms }) => noms.has(genre))) continue;
     nombres[genre] = nombreDObjets(appels, genre);
   }
@@ -31,7 +31,7 @@ export function modulesDuProgramme(lus, { autres = [] } = {}) {
     Object.keys(nombres).length > 0 ||
     lus.some(({ jacdac }) => jacdac.some((nom) => autres.includes(nom)));
   if (!nomme && appels.some(({ nom }) => nom === 'devices')) {
-    for (const genre of Object.keys(GENRES)) nombres[genre] = 1;
+    for (const genre of GENRES) nombres[genre] = 1;
   }
   return EMPLACEMENTS.filter(({ genre, numero }) => numero <= (nombres[genre] ?? 0)).map(
     ({ cle }) => cle,

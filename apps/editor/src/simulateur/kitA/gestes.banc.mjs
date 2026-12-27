@@ -1,6 +1,5 @@
-// What a pupil does with the modules of kit A and sees of them, for the tests and the scenarios:
-// wherever these modules live, a test asks for them here.
-import { enOrdre, genreDe } from './modulesKitA.mjs';
+// What a pupil does with the modules of kit A and sees of them, for the tests and the scenarios.
+import { genreDe } from './modulesKitA.mjs';
 
 // cle: 'Slider1', 'RotaryButton2'... A sensor of the panel is not one.
 export const estDuKit = (cle) => genreDe(cle) !== undefined;
@@ -24,24 +23,20 @@ function anneauDe({ controles }) {
   };
 }
 
-// page: creerMemoire(), for those of the engine. kit: creerModulesKitA().
-export const creerGestes = ({ page, kit }) => ({
+// kit: creerModulesKitA().
+export const creerGestes = (kit) => ({
   // valeur: 0 to 100, or the position of a Rotary Button, in clicks.
   regler(cle, valeur) {
     if (genreDe(cle) === 'RotaryButton') tourner(kit, cle, valeur);
-    else if (kit.connait(genreDe(cle))) kit.regler(cle, valeur);
-    else page.regler(cle, valeur);
+    else kit.regler(cle, valeur);
   },
   appuyer: (cle) => kit.presser(cle, true),
   relacher: (cle) => kit.presser(cle, false),
-  brancher: (cle, oui) =>
-    kit.connait(genreDe(cle)) ? kit.brancher(cle, oui) : page.brancherJacdac(cle, oui),
+  brancher: kit.brancher,
   // Those of the program: [{ cle, nom, branche, identifie (it blinks), anneau: { pixels,
   // luminosite (0 to 255) } or null }].
   modules: () =>
-    enOrdre([...page.lireJacdac().modules, ...kit.liste]).map(
-      ({ cle, nom, branche, identifie, panneau, anneau = panneau ? anneauDe(panneau) : null }) => ({
-        ...{ cle, nom, branche, identifie, anneau },
-      }),
-    ),
+    kit.liste.map(({ cle, nom, branche, identifie, panneau }) => ({
+      ...{ cle, nom, branche, identifie, anneau: anneauDe(panneau) },
+    })),
 });

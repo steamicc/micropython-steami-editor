@@ -15,14 +15,9 @@ import {
   octets,
 } from './echanges.mjs';
 import { decoder, encoder } from './liaison.mjs';
-import { nomsDesModules } from './modulesJacdac.mjs';
-import { EMPLACEMENTS } from './puces/jacdac.mjs';
 import { creerStockage } from './stockage.mjs';
 
 export const BOUTONS = Object.freeze(['A', 'B', 'MENU', 'UP', 'DOWN', 'LEFT', 'RIGHT']);
-// The buttons of the Jacdac modules, which go through the same queue.
-const BOUTONS_JACDAC = ['KeycapButton1', 'KeycapButton2', 'RotaryButton1', 'RotaryButton2'];
-const TOUCHES = [...BOUTONS, ...BOUTONS_JACDAC];
 
 // The actions (secousse, chute) keep the time of their last button.
 const DEFAUTS = {
@@ -47,12 +42,6 @@ const DEFAUTS = {
   // The pins of the edge connector: a voltage (V), and a wire to GND (1) or not (0).
   ...Object.fromEntries(ANALOGIQUES.map((nom) => [`tension${nom}`, 1.65])),
   ...Object.fromEntries([...A_LA_MASSE, ...Object.keys(PADS)].map((nom) => [`masse${nom}`, 0])),
-  // The Jacdac modules: their cursor (%), the position of a Rotary Button (clicks).
-  ...Object.fromEntries(
-    EMPLACEMENTS.filter(({ genre }) => !['KeycapButton', 'RgbRing'].includes(genre)).map(
-      ({ cle, genre }) => [cle, genre === 'LightSensor' ? 50 : 0],
-    ),
-  ),
 };
 const CAPTEURS = Object.keys(DEFAUTS);
 
@@ -69,9 +58,6 @@ const REGLAGES = CAPTEURS.filter((nom) => !estFil(nom));
 // The signal of a pin of the edge connector: frequency (Hz, 0 when there is none), duty cycle
 // (0 to 1), and the time of the page until which it holds.
 const PAR_SIGNAL = 3;
-// A RGB Ring: 8 pixels of 3 bytes, then the brightness.
-const PAR_ANNEAU = 25;
-const ANNEAUX = EMPLACEMENTS.filter(({ genre }) => genre === 'RgbRing').map(({ cle }) => cle);
 export const NB_VOISINS = 16;
 const DONNEES_MAX = 31;
 const RESP_ABSENTE = 255;
@@ -102,17 +88,10 @@ const ECHANGES = disposer({
   signaux: nombres(PAR_SIGNAL * BORD.length, 'programme'),
   // It has turned the radio on (1) or not (0).
   radio: mot('programme'),
-  // Its Jacdac modules (EMPLACEMENTS of puces/jacdac.mjs), a bit each; until when each one
-  // blinks (time of the page), after identify(); the RGB Rings.
-  jacdac: mot('programme'),
-  identifies: nombres(EMPLACEMENTS.length, 'programme'),
-  anneaux: octets(PAR_ANNEAU * ANNEAUX.length, 'programme'),
 
   // --- What the pupil sets --------------------------------------------------------------
   reglages: nombres(REGLAGES.length, 'session'),
   fils: nombres(FILS.length, 'session', REVEIL),
-  // The Jacdac modules that they have unplugged, a bit each: a program finds them all plugged.
-  debranches: mot('programme', REVEIL),
   // The page plays the sound of the buzzer (1) or is muted (0).
   ecoute: mot('session'),
 
@@ -209,9 +188,6 @@ function rangDe(liste, nom) {
   return rang;
 }
 
-const CLES_JACDAC = EMPLACEMENTS.map(({ cle }) => cle);
-const rangJacdac = (cle) => rangDe(CLES_JACDAC, cle);
-
 const ATTITUDE = ['cap', 'tangage', 'roulis'];
 
 // The side of the page. The buffer serves one engine: renouveler() before the next.
@@ -230,7 +206,7 @@ export function creerMemoire({ horloge = horlogeCommune } = {}) {
   const stockage = creerStockage();
 
   function changerBouton(nom, appuye) {
-    const rang = rangDe(TOUCHES, nom);
+    const rang = rangDe(BOUTONS, nom);
     const bit = 1 << rang;
     if (!!(e.tenus.lire() & bit) === appuye) return;
     if (appuye) e.tenus.lever(bit);
@@ -365,8 +341,7 @@ export function creerMemoire({ horloge = horlogeCommune } = {}) {
       }
     },
 
-    // nom: one of BOUTONS, or the button of a Jacdac module ('KeycapButton1',
-    // 'RotaryButton2'). Nothing happens when it is already so.
+    // nom: one of BOUTONS. Nothing happens when it is already so.
     appuyer: (nom) => changerBouton(nom, true),
     relacher: (nom) => changerBouton(nom, false),
 
@@ -406,39 +381,6 @@ export function creerMemoire({ horloge = horlogeCommune } = {}) {
         if (frequence > 0 && maintenant < jusqua) signaux.push({ broche, frequence, rapport });
       });
       return { entrees: marquees(e.entrees.lire()), analogiques: marquees(e.lues.lire()), signaux };
-    },
-
-    // The Jacdac modules of the program, in the order of EMPLACEMENTS: [{ cle, genre, nom,
-    // branche, identifie (it blinks), anneau ({ pixels, luminosite } for a RGB Ring) }].
-    // maintenant: the time of the page.
-    lireJacdac(maintenant = horloge()) {
-      const presents = e.jacdac.lire();
-      const debranches = e.debranches.lire();
-      const emplacements = EMPLACEMENTS.filter((_, rang) => presents & (1 << rang));
-      const noms = nomsDesModules(emplacements.map(({ cle }) => cle));
-      const modules = emplacements.map(({ cle, genre }) => {
-        const rang = rangJacdac(cle);
-        const module = {
-          cle,
-          genre,
-          nom: noms[cle],
-          branche: !(debranches & (1 << rang)),
-          identifie: maintenant < e.identifies.vue[rang],
-        };
-        if (genre === 'RgbRing') {
-          const debut = PAR_ANNEAU * ANNEAUX.indexOf(cle);
-          const anneau = e.anneaux.vue.slice(debut, debut + PAR_ANNEAU);
-          module.anneau = { pixels: [...anneau.subarray(0, 24)], luminosite: anneau[24] };
-        }
-        return module;
-      });
-      return { modules };
-    },
-    // cle: of EMPLACEMENTS; plugged (branche true) or not.
-    brancherJacdac(cle, branche) {
-      const bit = 1 << rangJacdac(cle);
-      if (branche) e.debranches.baisser(bit);
-      else e.debranches.lever(bit);
     },
 
     // The page plays the sound of the buzzer, or is muted, as at first.
@@ -483,7 +425,7 @@ export function coteMoteur(tampon) {
 
   const changer = (rang, appuye, temps) => {
     tenus ^= 1 << rang;
-    return { bouton: TOUCHES[rang], appuye, temps };
+    return { bouton: BOUTONS[rang], appuye, temps };
   };
 
   return {
@@ -497,7 +439,7 @@ export function coteMoteur(tampon) {
       e.liens.vider();
       // After the queue: a change made meanwhile is in one or in both, never in none.
       tenus = e.tenus.lire();
-      return TOUCHES.filter((_, rang) => tenus & (1 << rang));
+      return BOUTONS.filter((_, rang) => tenus & (1 << rang));
     },
 
     // The next change of a button, not later than avant, as { bouton, appuye, temps };
@@ -516,7 +458,7 @@ export function coteMoteur(tampon) {
       // The queue was too short: the buttons whose last change did not fit in it.
       if (e.deborde.echanger(0)) {
         const ecart = tenus ^ e.tenus.lire();
-        const rang = TOUCHES.findIndex((_, i) => ecart & (1 << i));
+        const rang = BOUTONS.findIndex((_, i) => ecart & (1 << i));
         if (rang >= 0) {
           e.deborde.ecrire(1); // perhaps not the only one
           return changer(rang, !(tenus & (1 << rang)), Math.min(avant, maintenant));
@@ -603,28 +545,6 @@ export function coteMoteur(tampon) {
     // page has more, to ask for (deposerTout()).
     frappes: () => e.clavier.lireTout(),
     frappesAttendues: () => e.clavier.attendus(),
-
-    // The Jacdac modules of the program: keys of EMPLACEMENTS.
-    jacdac(cles) {
-      e.jacdac.ecrire(cles.reduce((bits, cle) => bits | (1 << rangJacdac(cle)), 0));
-    },
-    // What the page sets for a module: { branche, valeur }, its cursor (%) or the position
-    // of a Rotary Button (clicks).
-    moduleJacdac(cle) {
-      return {
-        branche: !(e.debranches.lire() & (1 << rangJacdac(cle))),
-        valeur: CAPTEURS.includes(cle) ? lireReglage(e, cle) : 0,
-      };
-    },
-    // A RGB Ring shows pixels (24 bytes) at luminosite (u0.8).
-    anneau(cle, pixels, luminosite) {
-      const debut = PAR_ANNEAU * ANNEAUX.indexOf(cle);
-      e.anneaux.poser([...pixels.subarray(0, 24), luminosite], debut);
-    },
-    // A module blinks until jusqua, a time of the page.
-    identifier(cle, jusqua) {
-      e.identifies.poser([jusqua], rangJacdac(cle));
-    },
 
     // The board looks at the page: before it reads anything of it, so that a change made
     // meanwhile still wakes up attendre().

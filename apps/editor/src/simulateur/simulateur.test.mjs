@@ -155,7 +155,6 @@ test('a run asked during the loading starts when the engine is ready', () => {
   assert.deepEqual(b.worker.recus.at(-1), {
     type: 'executer',
     fichiers: projet('a').fichiers,
-    jacdac: [],
   });
   assert.equal(b.simulateur.lancement.projet, 'p1');
 });
@@ -164,9 +163,8 @@ test('the Jacdac modules that the program names go with it', () => {
   const b = banc();
   b.simulateur.executer(projet('from jacdac import Slider\ns = Slider()\n'));
   b.worker.envoyer('pret');
-  // The page answers for it: the engine has no module of its own.
-  const { jacdac, externes } = b.worker.recus.at(-1);
-  assert.deepEqual(jacdac, []);
+  const { externes, ...reste } = b.worker.recus.at(-1);
+  assert.deepEqual(Object.keys(reste), ['type', 'fichiers']);
   assert.deepEqual(
     externes.map(({ cle, branche, services }) => [cle, branche, services[0].registres]),
     [['Slider1', true, [[0x101, Uint8Array.of(0, 0), false]]]],
@@ -690,7 +688,6 @@ test('the Jacdac modules of the program: plugged, set and pressed from the page'
   const worker = b.demarrer(PROGRAMME);
   const { moteur, recus } = worker;
   moteur.demarrer();
-  assert.deepEqual(recus.at(-1).jacdac, []);
   assert.deepEqual(
     recus.at(-1).externes.map(({ cle }) => cle),
     ['KeycapButton1', 'Slider1'],
@@ -1538,11 +1535,9 @@ test('a worker that breaks during the wait is a failed loading', async () => {
 test('Servo with devices(): not the modules of kit A', () => {
   const b = bancNommes({ attendus: [] });
   b.demarrer('from jacdac import Servo, devices\ns = Servo()\nprint(devices())\n');
-  assert.deepEqual(b.worker.recus.at(-1).jacdac, []);
+  assert.equal('externes' in b.worker.recus.at(-1), false);
   b.demarrer('from jacdac import devices\nprint(devices())\n');
-  // Those of the engine and those of the page.
-  const { jacdac, externes } = b.worker.recus.at(-1);
-  assert.equal(jacdac.length + externes.length, 6);
+  assert.equal(b.worker.recus.at(-1).externes.length, 6);
 });
 
 test('a device removed: for the project shown, else for the last one that ran', () => {
@@ -1817,7 +1812,6 @@ test('a line to observe: main.py leaves marked, the project of the page does not
   assert.deepEqual(envoye(), {
     type: 'executer',
     fichiers: projet('a()\nb()\n').fichiers,
-    jacdac: [],
   });
 });
 
@@ -1934,7 +1928,6 @@ test('step by step: main.py leaves marked on every line, a plain run as today', 
   assert.deepEqual(envoye, {
     type: 'executer',
     fichiers: [{ nom: 'main.py', contenu: source }, projet('').fichiers[1]],
-    jacdac: [],
     pas: { noms, portees, ordre, lecture },
   });
   assert.deepEqual(b.simulateur.pas, {
@@ -1946,7 +1939,6 @@ test('step by step: main.py leaves marked on every line, a plain run as today', 
   assert.deepEqual(b.worker.recus.at(-1), {
     type: 'executer',
     fichiers: projet(PROGRAMME).fichiers,
-    jacdac: [],
   });
   assert.equal(b.simulateur.pas, null);
 });
@@ -2131,7 +2123,9 @@ const cliquer = ({ simulateur }, nom) => {
 };
 
 test('step by step: at a stop, a click holds a button and the next one releases it', () => {
-  const b = lancerPas();
+  const b = lancerPas(`from jacdac import KeycapButton\n${PROGRAMME}`);
+  // The button of a module, which the page plays: held or not.
+  const module = () => b.simulateur.jacdac.modules[0].panneau.controles[0].valeur;
   // Nothing is stopped yet: a click as ever.
   assert.equal(cliquer(b, 'A'), true);
   assert.deepEqual(changements(b), ['+A', '-A']);
@@ -2142,8 +2136,8 @@ test('step by step: at a stop, a click holds a button and the next one releases 
   b.simulateur.appuyerJacdac('KeycapButton1');
   b.simulateur.relacherJacdac('KeycapButton1');
   assert.deepEqual(b.simulateur.gardes, ['A', 'KeycapButton1']);
-  assert.equal(vues, 2);
-  assert.deepEqual(changements(b), ['+A', '+KeycapButton1']);
+  assert.equal(vues, 3, 'the module says its own too');
+  assert.deepEqual([changements(b), module()], [['+A'], true]);
   // Kept through a step, whatever the focus does (relacher() again).
   b.simulateur.etape();
   arretSur(b.worker, 2);
@@ -2156,7 +2150,7 @@ test('step by step: at a stop, a click holds a button and the next one releases 
   // And after « continuer ».
   b.simulateur.continuer();
   b.simulateur.appuyerJacdac('KeycapButton1');
-  assert.deepEqual(changements(b), ['-KeycapButton1']);
+  assert.deepEqual([changements(b), module()], [[], false]);
   assert.deepEqual(b.simulateur.gardes, []);
   cliquer(b, 'B');
   assert.deepEqual(changements(b), ['+B', '-B']);

@@ -38,15 +38,15 @@ function enProjet(programme) {
   return Object.entries(textes).map(([nom, contenu]) => ({ nom, contenu }));
 }
 
-// What the engine is asked to run, as the page does (simulateur.mjs). autres: the classes of jacdac
-// for which the extensions of the site bring a module (modulesDuProgramme()).
+// What is asked to run, as the page does (simulateur.mjs), with its modules of kit A (jacdac).
+// autres: the classes of jacdac for which the extensions of the site bring a module
+// (modulesDuProgramme()).
 function demandeDe(programme, autres = []) {
   const fichiers = enProjet(programme);
   return { fichiers, jacdac: lireProgramme(fichiers, { autres }).modulesJacdac };
 }
 
-// The modules of kit A that the page answers for, the same ones for all the programs that run with
-// these modules of the page.
+// The modules of kit A, the same ones for all the programs that run with these modules of the page.
 const kits = new WeakMap();
 function kitDe(externes) {
   if (!kits.has(externes)) kits.set(externes, creerModulesKitA({ externes }));
@@ -90,13 +90,13 @@ export async function lancer(
   pret();
   const demande = demandeDe(fichiers);
   const kit = kitDe(externes);
-  const jacdac = kit.accorder(demande.jacdac, { neuf: true });
+  kit.accorder(demande.jacdac, { neuf: true });
   const venus = externes.etat();
   externes.enMarche(true);
-  const { fin } = moteur.executer(demande.fichiers, { jacdac, externes: venus, observer });
+  const { fin } = moteur.executer(demande.fichiers, { externes: venus, observer });
   externes.enMarche(false);
   const texte = paquets.join('').replaceAll('\r', '');
-  return { fin, paquets, texte, page, moteur, externes, kit: creerGestes({ page, kit }) };
+  return { fin, paquets, texte, page, moteur, externes, kit: creerGestes(kit) };
 }
 
 // The workers of the tests that failed before they ended theirs: they would keep the
@@ -189,8 +189,8 @@ export async function lancerDansWorker(
   // With the modules of the page as they are now.
   function envoyer({ jacdac = [], ...message }) {
     const neuf = message.type === 'executer';
-    const reste = kit.accorder(jacdac, { neuf });
-    worker.postMessage({ ...message, jacdac: reste, externes: externes.etat() });
+    kit.accorder(jacdac, { neuf });
+    worker.postMessage({ ...message, externes: externes.etat() });
     externes.enMarche(true);
     marche = true;
   }
@@ -198,7 +198,7 @@ export async function lancerDansWorker(
     page,
     externes,
     // The modules of kit A, for the pupil.
-    kit: creerGestes({ page, kit }),
+    kit: creerGestes(kit),
     // creerAir() of air.mjs, null without an air.
     air: relais,
     messages,

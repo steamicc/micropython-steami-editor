@@ -1,7 +1,6 @@
-// The Jacdac modules that the page plugs on the line of the simulated board, beside those of
-// kit A that the engine has: an extension, or a file of kitA/, describes one, changes it while the
-// program runs, and hears what the program writes. The engine answers for them
-// (puces/externes.mjs): the page is never on time.
+// The Jacdac modules that the page plugs on the line of the simulated board: an extension, or a
+// file of kitA/, describes one, changes it while the program runs, and hears what the program writes.
+// The engine answers for them (puces/externes.mjs): the page is never on time.
 //
 // While something runs, the engine is the only judge: what the page asks for goes there in a
 // batch, one at a time, and the copy of the page follows what the engine says, in its order.

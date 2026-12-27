@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { creerExternes } from './externes.mjs';
-import { creerLigneJacdac, trame } from './jacdac.mjs';
+import { creerLigne, trame } from './ligneJacdac.mjs';
 
 const CMD = 0x01;
 const SET = 0x2000;
@@ -32,13 +32,11 @@ function banc(modules = [module()]) {
   let lots = [];
   const AUCUN = [];
   const dits = [];
-  const ligne = creerLigneJacdac({
-    ...{ modules: [], lire() {}, anneau() {}, identifier() {}, maintenant: () => t },
-    autres: {
-      surEcriture: (...recu) => externes.surEcriture(...recu),
-      surCommande: (...recu) => externes.surCommande(...recu),
-      identifier: (...recu) => externes.identifier(...recu),
-    },
+  const ligne = creerLigne({
+    maintenant: () => t,
+    surEcriture: (...recu) => externes.surEcriture(...recu),
+    surCommande: (...recu) => externes.surCommande(...recu),
+    identifier: (...recu) => externes.identifier(...recu),
   });
   const externes = creerExternes({
     ligne,
