@@ -12,6 +12,7 @@ import { creerFlash } from '../essais/flash-simulee.mjs';
 import { ErreurLecteur } from './carte-logique.mjs';
 import {
   ArretDemande,
+  ErreurDelai,
   TEXTE_FLASH_PLEINE,
   DELAI_INVITE_MS,
   PAQUET,
@@ -541,6 +542,28 @@ test('arreter : un programme arrêté pendant qu’on cherche sa fin', async () 
   await jusqua(() => sondes(carte) === 1);
   assert.equal(await repl.arreter(), true);
   assert.equal((await fin).arrete, true);
+});
+
+test('executer : silenceMax, levée après un silence, pas avant, et la suite reprend la main', async () => {
+  const carte = fausseCarte({
+    programme: (code) =>
+      code === 'lent'
+        ? { flux: ['a'], puis: ['b\r\n', [4], [4], '>'], apres: 5000 }
+        : code === 'bavard'
+          ? { infini: 'tic\r\n' }
+          : { sortie: 'ok\r\n' },
+  });
+  const { repl } = replSur(carte);
+  await assert.rejects(repl.executer('lent', { silenceMax: 40 }), ErreurDelai);
+  assert.equal(carte.mode, 'execution', 'le code tourne encore');
+  assert.equal((await lancer(repl, 'print("ok")')).sortie, 'ok\r\n', 'il est interrompu');
+  // Une carte qui envoie n'est pas silencieuse.
+  let finie = false;
+  const bavard = repl.executer('bavard', { silenceMax: 200 }).finally(() => (finie = true));
+  await new Promise((r) => setTimeout(r, 500));
+  assert.equal(finie, false);
+  await repl.arreter();
+  assert.equal((await bavard).arrete, true);
 });
 
 test('arreter : interrompt un programme sans fin, la sortie arrive pendant qu’il tourne', async () => {

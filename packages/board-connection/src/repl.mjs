@@ -537,12 +537,14 @@ export function creerRepl({
 
   // Attend que verifier() renvoie autre chose que undefined ; verifier est
   // rappelée à chaque arrivée d'octets. Délai infini : seul arreter() y met fin.
+  // Un délai { silence: ms } repart à chaque arrivée d'octets.
   function attendreQue(verifier, delai, quoi) {
     return new Promise((resoudre, rejeter) => {
       if (operation?.annulee) {
         rejeter(new ArretDemande());
         return;
       }
+      const ms = delai.silence ?? delai;
       let minuterie = null;
       const finir = (fn, valeur) => {
         if (attente !== cette) return;
@@ -550,8 +552,15 @@ export function creerRepl({
         clearTimeout(minuterie);
         fn(valeur);
       };
+      const armer = () => {
+        clearTimeout(minuterie);
+        if (Number.isFinite(ms)) {
+          minuterie = setTimeout(() => finir(rejeter, erreurDelai(quoi)), ms);
+        }
+      };
       const cette = {
         verifier() {
+          if (ms !== delai) armer();
           let r;
           try {
             r = verifier();
@@ -566,9 +575,7 @@ export function creerRepl({
         },
       };
       attente = cette;
-      if (Number.isFinite(delai)) {
-        minuterie = setTimeout(() => finir(rejeter, erreurDelai(quoi)), delai);
-      }
+      armer();
       cette.verifier();
     });
   }
@@ -990,11 +997,14 @@ export function creerRepl({
   // la demander à la carte (guetterFin) ; le résultat porte alors finPerdue: true.
   // À ne pas demander pour un programme qui lit le clavier (input(), sys.stdin) :
   // il pourrait recevoir l'octet envoyé.
-  function executer(code, { surSortie, retrouverFin = false } = {}) {
+  // silenceMax (ms) : lève une ErreurDelai si la carte n'envoie rien pendant ce temps ; le
+  // code peut alors encore tourner, l'opération suivante l'interrompt. Pour un code dont on
+  // connaît la durée, pas pour le programme du lecteur.
+  function executer(code, { surSortie, retrouverFin = false, silenceMax = Infinity } = {}) {
     return enFile(async (op) => {
       try {
         await entrerBrut(op);
-        const fin = await executerBrut(op, code, surSortie, Infinity, retrouverFin);
+        const fin = await executerBrut(op, code, surSortie, { silence: silenceMax }, retrouverFin);
         if (op.arretDemande) return { erreur: null, arrete: true };
         return { ...fin, arrete: false };
       } catch (err) {
