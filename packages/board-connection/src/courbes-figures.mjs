@@ -20,8 +20,9 @@ function borne(n, ecart) {
   return virgule(Number(n.toFixed(decimales)));
 }
 
+// In whole ms first: a rest of computation would choose between 0,9 and 1 for 950 ms.
 function secondes(ms) {
-  const s = ms / 1000;
+  const s = Math.round(ms) / 1000;
   return virgule(s >= 10 ? Math.round(s) : Math.round(s * 10) / 10);
 }
 
