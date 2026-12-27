@@ -84,6 +84,24 @@ test('one module for each object: said in the catalogue, only when it is so', as
   }
 });
 
+test('the modules that it goes with: said in the catalogue, a list of names', async (t) => {
+  const archive = (avec) =>
+    zip({
+      'catalogue.json': JSON.stringify([
+        { ...CATALOGUE[0], utile: { classes: ['PowerModule'], avec } },
+      ]),
+    });
+  const b = await banc(t, archive(['Relay']));
+  await b.preparer();
+  assert.deepEqual(JSON.parse(await b.lire('index.json')).catalogue[0].utile, {
+    ...{ classes: ['PowerModule'], fonctions: [], modules: [], avec: ['Relay'] },
+  });
+  for (const avec of ['Relay', [1.5]]) {
+    const c = await banc(t, archive(avec));
+    await assert.rejects(c.preparer(), /"utile" holds lists of names/);
+  }
+});
+
 test('refused: another sha256, no pin yet, another interface, a strange catalogue', async (t) => {
   const b = await banc(t);
   await assert.rejects(

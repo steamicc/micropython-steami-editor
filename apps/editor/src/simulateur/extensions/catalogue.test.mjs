@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { estNomme, estUtile, lieuDe, ordonner, placeDe } from './catalogue.mjs';
+import { avecCompagnons, estNomme, estUtile, lieuDe, ordonner, placeDe } from './catalogue.mjs';
 
 const A = { id: 'a', nom: 'A', utile: { modules: ['xiaomi_ble'] } };
 const B = { id: 'b', nom: 'B', utile: { classes: ['Radio'] } };
@@ -33,6 +33,21 @@ test('useful: a class that the program takes from jacdac, for a module only', ()
   // For the menu only: such a module is plugged for its class.
   const large = { utile: { modules: ['jacdac'] }, branchements: ['jacdac'] };
   assert.deepEqual([estUtile(large, noms), estNomme(large, noms.jacdac)], [true, false]);
+});
+
+test('a module that goes with others: useful with their classes, that bring its own', () => {
+  const power = {
+    utile: { classes: ['PowerModule'], avec: ['Relay'] },
+    branchements: ['jacdac'],
+  };
+  const noms = { classes: [], fonctions: [], modules: ['jacdac'], jacdac: ['Relay', 'Slider'] };
+  assert.equal(estUtile(power, noms), true);
+  assert.equal(estNomme(power, noms.jacdac), false);
+  assert.equal(estUtile(power, { ...noms, jacdac: ['Slider'] }), false);
+  assert.deepEqual(avecCompagnons([C, power], noms.jacdac), ['Relay', 'Slider', 'PowerModule']);
+  assert.deepEqual(avecCompagnons([C, power], ['Slider']), ['Slider']);
+  assert.deepEqual(avecCompagnons([power], undefined), []);
+  assert.deepEqual(avecCompagnons([{ ...power, branchements: ['radio'] }], ['Relay']), ['Relay']);
 });
 
 test('the kinds that the program needs come first in the menu, marked', () => {

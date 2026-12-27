@@ -18,7 +18,11 @@ import { fileURLToPath } from 'node:url';
 import { hexDe } from '../src/simulateur/air.mjs';
 import { charger, lancerDansWorker, nouvelAir } from '../src/simulateur/banc.mjs';
 import { lireProgramme } from '../src/simulateur/capteursUtilises.mjs';
-import { classesJacdac, classesNommees } from '../src/simulateur/extensions/catalogue.mjs';
+import {
+  avecCompagnons,
+  classesJacdac,
+  classesNommees,
+} from '../src/simulateur/extensions/catalogue.mjs';
 import { poserAppareil } from '../src/simulateur/extensions/piece.banc.mjs';
 import { lireProjet } from '../src/simulateur/lecture.mjs';
 import { creerMemoire } from '../src/simulateur/memoire.mjs';
@@ -197,9 +201,10 @@ export function rapport(resultats) {
 
 const dormir = (ms) => new Promise((resoudre) => setTimeout(resoudre, ms));
 
-// The extensions of a catalogue that bring a Jacdac module that a program names, one for a class.
+// The extensions of a catalogue that bring a Jacdac module that a program names, one for a class, and
+// those that go with them (utile.avec).
 function extensionsNommees(fichiers, catalogue) {
-  const { jacdac } = lireProgramme(fichiers).noms;
+  const jacdac = avecCompagnons(catalogue, lireProgramme(fichiers).noms.jacdac);
   const servies = new Set();
   return catalogue.filter((entree) => {
     const nouvelles = classesNommees(entree, jacdac).filter((classe) => !servies.has(classe));

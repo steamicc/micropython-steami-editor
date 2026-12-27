@@ -286,4 +286,9 @@ test('one module for each object: true, or nothing', () => {
   assert.equal('parObjet' in parObjet(undefined)().utile, false);
   refuse(parObjet('oui'), /^utile\.parObjet : true est attendu, pas « oui »$/);
   refuse(parObjet(false), /^utile\.parObjet : true est attendu/);
+  const avec = (valeur) => () =>
+    lireMessage({ type: 'pret', interface: 1, nom: 'A', utile: { avec: valeur } });
+  assert.deepEqual(avec(['Relay'])().utile.avec, ['Relay']);
+  assert.equal('avec' in avec(undefined)().utile, false);
+  refuse(avec('Relay'), /^utile\.avec/);
 });
