@@ -185,6 +185,10 @@ const patienter = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 // change. The date of a file is the one of its last use: the CI removes the old ones.
 const nomGarde = (url) => empreinte(url);
 
+// Only for the real network: the tests give a fake one, whose answers must never be kept there.
+const RESEAU = fetch;
+const reserveDe = (recuperer) => (recuperer === RESEAU ? process.env.TELECHARGEMENTS : undefined);
+
 async function lireGarde(reserve, url, sha256) {
   if (!reserve) return null;
   const chemin = join(reserve, nomGarde(url));
@@ -211,7 +215,7 @@ async function garder(reserve, url, octets) {
 export async function lireOctets(
   url,
   nom,
-  { recuperer, journal, attendre = patienter, reserve = process.env.TELECHARGEMENTS },
+  { recuperer, journal, attendre = patienter, reserve = reserveDe(recuperer) },
   sha256 = null,
 ) {
   const garde = await lireGarde(reserve, url, sha256);
