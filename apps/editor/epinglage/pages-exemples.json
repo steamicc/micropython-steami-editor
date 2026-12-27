@@ -928,9 +928,10 @@
     "confirmation": "Nomme le fichier du disque USB ACCEL.CSV et y ajoute 100 lignes par série après un appui sur A ; avec le bouton B tenu au démarrage, efface d'abord son contenu"
   },
   "exao/agitation-nuit": {
-    "url": "https://wiki.steami.cc/docs/software/pour-la-classe/exao",
-    "page": "Expérimenter avec la carte (ExAO)",
-    "site": "wiki STeaMi"
+    "url": "https://wiki.steami.cc/docs/software/pour-la-classe/exao/chambre-nuit#bracelet-programme",
+    "page": "Envoyer le programme",
+    "site": "wiki STeaMi",
+    "essai": "taille"
   },
   "exao/arrosage": {
     "url": "https://wiki.steami.cc/docs/software/pour-la-classe/exao/arrosage#à-blanc-sans-une-goutte-deau",
@@ -945,14 +946,15 @@
     "confirmation": "Nomme le fichier du disque USB SOL.CSV et y ajoute une ligne toutes les 10 minutes après un appui sur A ; avec le bouton B tenu au démarrage, efface d'abord son contenu"
   },
   "exao/chambre-nuit": {
-    "url": "https://wiki.steami.cc/docs/software/pour-la-classe/exao",
-    "page": "Expérimenter avec la carte (ExAO)",
+    "url": "https://wiki.steami.cc/docs/software/pour-la-classe/exao/chambre-nuit#preparer",
+    "page": "Préparer la carte",
     "site": "wiki STeaMi"
   },
   "exao/confort-pieces": {
-    "url": "https://wiki.steami.cc/docs/software/pour-la-classe/exao",
-    "page": "Expérimenter avec la carte (ExAO)",
-    "site": "wiki STeaMi"
+    "url": "https://wiki.steami.cc/docs/software/pour-la-classe/exao/confort-pieces#pour-aller-plus-loin",
+    "page": "Pour aller plus loin",
+    "site": "wiki STeaMi",
+    "essai": "taille"
   },
   "exao/ensoleillement": {
     "url": "https://wiki.steami.cc/docs/software/pour-la-classe/exao/ensoleillement#premier-essai",
@@ -985,9 +987,10 @@
     "confirmation": "Nomme le fichier du disque USB ISOLE.CSV et y ajoute une ligne toutes les 10 secondes après un appui sur A ; avec le bouton B tenu au démarrage, efface d'abord son contenu"
   },
   "exao/niveau-sonore": {
-    "url": "https://wiki.steami.cc/docs/software/pour-la-classe/exao",
-    "page": "Expérimenter avec la carte (ExAO)",
-    "site": "wiki STeaMi"
+    "url": "https://wiki.steami.cc/docs/software/pour-la-classe/exao/niveau-sonore#le-programme",
+    "page": "Où et quand y a-t-il du bruit ?",
+    "site": "wiki STeaMi",
+    "essai": "taille"
   },
   "exao/panneau-oriente": {
     "url": "https://wiki.steami.cc/docs/software/pour-la-classe/exao/panneau-oriente#premier-essai",
