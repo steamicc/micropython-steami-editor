@@ -470,3 +470,26 @@ test('the kept downloads: neither an error nor other bytes than the pinned ones'
   await assert.rejects(lire(fauxFetch(CONTENU, { status: 404 })), /HTTP 404/);
   assert.deepEqual(await readdir(reserve), []);
 });
+
+test('the kept downloads: TELECHARGEMENTS is for the real network, never for a fake one', async (t) => {
+  const { TELECHARGEMENTS } = process.env;
+  const reserve = await mkdtemp(join(tmpdir(), 'telechargements-'));
+  t.after(async () => {
+    if (TELECHARGEMENTS === undefined) delete process.env.TELECHARGEMENTS;
+    else process.env.TELECHARGEMENTS = TELECHARGEMENTS;
+    await rm(reserve, { recursive: true });
+  });
+  process.env.TELECHARGEMENTS = reserve;
+  // A data: address: the real fetch, without the network.
+  const url = 'data:,vrai';
+  const lire = (recuperer) => lireOctets(url, 'a', { recuperer, journal() {} }).then(String);
+  const faux = async () => new Response('faux');
+  assert.equal(await lire(faux), 'faux');
+  assert.deepEqual(await readdir(reserve), []);
+  assert.equal(await lire(fetch), 'vrai');
+  assert.equal((await readdir(reserve)).length, 1);
+  assert.equal(await lire(faux), 'faux');
+  // Also when the global fetch is the fake one.
+  t.mock.method(globalThis, 'fetch', faux);
+  assert.equal(await lire(fetch), 'faux');
+});

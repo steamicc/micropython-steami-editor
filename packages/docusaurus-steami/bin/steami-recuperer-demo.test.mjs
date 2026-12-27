@@ -89,6 +89,7 @@ async function site(t) {
       const env = { ...process.env };
       delete env.CI;
       delete env.DEMO_ARCHIVE;
+      delete env.FORCER_DEMO;
       Object.assign(env, {
         PATH: `${path.join(tmp, 'bin')}${path.delimiter}${env.PATH}`,
         ...{ FAUX_CURL_JOURNAL: journal, FAUX_CURL_ARCHIVE: distante },
