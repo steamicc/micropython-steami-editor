@@ -398,9 +398,12 @@ function decrireJacdac(echange) {
       const suite = origine === 'simule' ? J.pasDeReponse : J.reponseNonVue;
       return { acteurs, resume: T.sansReponse, phrase: `${demande} ${suite}`, etat: 'personne' };
     }
-    const paquet = reponse.find((p) => p.index === index && p.commande === commande);
+    // The frame may have several reports of the register: the program gets the last one.
+    const rapports = reponse.filter((p) => p.index === index && p.commande === commande);
+    const paquet = rapports.at(-1);
     const valeur = valeurDuPaquet(echange, paquet);
-    const phrases = [demande, J.repond(valeurDite(valeur, paquet.charge))];
+    const dites = rapports.map((p) => valeurDite(valeurDuPaquet(echange, p), p.charge));
+    const phrases = [demande, J.repond([...new Set(dites)])];
     if (valeur && registre.note) phrases.push(registre.note);
     return {
       acteurs,

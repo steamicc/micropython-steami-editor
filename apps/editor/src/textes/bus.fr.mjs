@@ -65,7 +65,9 @@ const SPI_TROP_VITE =
 // What is said of an observation on any bus.
 const OBSERVATION = {
   // True before the line as during it: the board says nothing until its end.
-  attente: (ligne) => `En attente de la fin de la ligne ${ligne}.`,
+  // question: the program has an input(), and nothing tells whether it waits there.
+  attente: (ligne, question = false) =>
+    `En attente de la fin de la ligne ${ligne}.${question ? ' Si le programme attend une réponse, la taper dans la Console.' : ''}`,
   memoireApres:
     'Le programme a manqué de mémoire. L’observation en utilise une partie : le relancer avec «\u00a0Essayer\u00a0».',
 };
@@ -200,8 +202,7 @@ export const TEXTES_BUS = {
   },
   variables: 'Variables',
   aucuneVariable: 'Aucune variable pour l’instant.',
-  dansFonction:
-    'Dans la fonction : seulement les variables qu’un «\u00a0=\u00a0» vient de changer.',
+  dansFonction: 'Dans la fonction : variables changées par «\u00a0=\u00a0».',
   changee: 'changée',
   autresVariables: (n) => `… et ${n} autre${n > 1 ? 's' : ''}.`,
   // The end of a step by step.
@@ -588,7 +589,8 @@ export const TEXTES_BUS = {
     duService: (quoi, index) => `${quoi} du service ${index}`,
     mot: (texte) => `«\u00a0${texte}\u00a0»`,
     demande: (qui, quoi) => `La carte demande ${quoi} ${TEXTES_BUS.au(qui)}.`,
-    repond: (valeur) => `Le module répond ${valeur}.`,
+    // More than one: the module gave the register again in the same frame.
+    repond: (valeurs) => `Le module répond ${valeurs.join(', puis ')}.`,
     reponseNonVue: 'La réponse du module n’a pas été vue.',
     pasDeReponse: 'Le module ne répond pas.',
     regle: (qui, quoi, valeur) => `La carte règle ${qui} : ${quoi}, ${valeur}.`,
@@ -670,6 +672,8 @@ export const TEXTES_BUS = {
         : `La capture s’arrête après ${duree} ms : si la ligne a duré plus longtemps, la suite n’est pas montrée.`,
     sansReponse: (duree) =>
       `La capture s’arrête après ${duree} ms sans la réponse attendue. Si elle s’est perdue, la carte la redemande 30 ms plus tard : le module n’est pas forcément en panne.`,
+    // The same at the second passage, the last one that is captured.
+    observerDeNouveau: 'Observer de nouveau la ligne pour voir la réponse.',
     enBoucle:
       'Le premier appel prépare souvent le module. Dans une boucle, le deuxième passage est souvent plus complet.',
     // Without any request seen: the line may not be about a module.
@@ -717,6 +721,9 @@ export const TEXTES_BUS = {
         remplissage:
           'Remplissage : des octets sans valeur, pour finir le paquet sur un multiple de 4.',
         octet: 'Rien ne dit à quoi sert cet octet.',
+        // In a frame that is right.
+        depasse:
+          'Octet hors d’un paquet entier : la taille annoncée pour ce paquet dépasse la fin de la trame.',
       },
       // n bytes of the total ones of the value, or of the frame; mesure: they are on the drawing.
       omis(n, total, deLaValeur, mesure) {

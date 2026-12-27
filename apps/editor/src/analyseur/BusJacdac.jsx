@@ -29,12 +29,13 @@ function Case({ boite }) {
   );
 }
 
-function Explication({ boite, choix, onChoisir }) {
+function Explication({ boite, court, choix, onChoisir }) {
   if (!boite) return <p className="signal-aide">{S.choisir}</p>;
   const { genre } = boite;
+  const depasse = genre === 'octet' && !court.coupe && !court.douteux;
   return (
     <div className="signal-explication">
-      <p>{S.dit[genre]}</p>
+      <p>{S.dit[depasse ? 'depasse' : genre]}</p>
       <OctetsEnBits boite={boite} choix={choix} onChoisir={onChoisir} />
       <p>{U.cadre}</p>
       <p>{S.ordre}</p>
