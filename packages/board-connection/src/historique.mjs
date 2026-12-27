@@ -1,6 +1,6 @@
-// The lines typed in the console, as pure functions on { lignes, position,
-// brouillon }. position: index of the line shown, lignes.length when none is;
-// brouillon: what was being typed before going up.
+// Les lignes tapées à la console « >>> », en fonctions pures sur { lignes, position, brouillon }.
+// position : rang de la ligne montrée, lignes.length quand il n'y en a pas ; brouillon : ce qui
+// était en cours de frappe avant de remonter.
 export const LIMITE_HISTORIQUE = 100;
 
 export const HISTORIQUE_VIDE = Object.freeze({
@@ -9,7 +9,7 @@ export const HISTORIQUE_VIDE = Object.freeze({
   brouillon: '',
 });
 
-// A line was sent. Empty lines and repeats of the last one are not kept.
+// Une ligne est partie. Ni les lignes vides ni la répétition de la dernière ne sont gardées.
 export function ajouter({ lignes }, ligne) {
   const suivantes =
     ligne.trim() === '' || ligne === lignes.at(-1)
@@ -18,8 +18,7 @@ export function ajouter({ lignes }, ligne) {
   return { lignes: suivantes, position: suivantes.length, brouillon: '' };
 }
 
-// ↑ and ↓: { historique, texte }, the text to show in the field. texte: the
-// one shown now.
+// ↑ et ↓ : { historique, texte }, le texte à montrer dans le champ. texte : celui du moment.
 export function monter(historique, texte) {
   const { lignes, position } = historique;
   if (position === 0) return { historique, texte };
@@ -39,9 +38,9 @@ export function descendre(historique, texte) {
   };
 }
 
-// The field, { historique, texte, proposition }, once the indentation proposed
-// is this one: { texte }, or null out of a block. What was typed before it came
-// goes after it; left alone in the field, it leaves with the block.
+// Le champ, { historique, texte, proposition }, une fois proposé ce décalage : { texte }, ou null
+// hors d'un bloc. Ce qui a été tapé avant son arrivée se place après lui ; resté seul dans le
+// champ, il part avec le bloc.
 export function proposer(saisie, proposition) {
   const reste = saisie.proposition?.texte === saisie.texte ? '' : saisie.texte;
   const devant = proposition && !/^\s|\n/.test(reste) ? proposition.texte : '';

@@ -60,6 +60,8 @@ test('un bloc attend une ligne vide', () => {
   assert.equal(suiteDeBloc('for i in range(3):\n    print(i)'), '\n    ');
   assert.equal(suiteDeBloc('for i in range(3):\n    if i:'), '\n        ');
   assert.equal(suiteDeBloc('for i in range(3):\n    print(i)\n    '), null);
+  // Des deux-points dans un commentaire n'ouvrent pas de bloc.
+  assert.equal(suiteDeBloc('x = 1  # à noter :'), null);
 });
 
 test('le résultat suit la sortie du programme', async () => {

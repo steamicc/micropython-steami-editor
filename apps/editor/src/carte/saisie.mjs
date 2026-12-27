@@ -15,7 +15,7 @@
 //
 // While a program of the editor runs, a line goes to its keyboard (input()), which echoes it.
 import { ErreurLecteur } from '@steamicc/board-connection/carte-logique';
-import { commenceUnBloc, indentationApres, ouvreUnBloc } from './bloc.mjs';
+import { commenceUnBloc, indentationApres, ouvreUnBloc } from '@steamicc/board-connection/bloc';
 import { texteErreur } from './tache.mjs';
 import { TEXTES } from '../textes/fr.mjs';
 import { ID_EDITEUR, arreterEssai, texteSansReponse } from './essai.mjs';
