@@ -8,7 +8,7 @@
 // <EssayerMicroPython id="…" code="…" fichiers='[{"nom":"pins.py","contenu":"…"}]'
 //   confirmation="…" exemple="<page>/<exemple>" dependances='["jacdac"]'
 //   simulation='{"consigne":"…","lecture":{…}}' />
-import React, { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import BrowserOnly from '@docusaurus/BrowserOnly';
 import LienWiki from '../wiki/LienWiki.jsx';
 import useBaseUrl from '@docusaurus/useBaseUrl';
@@ -28,6 +28,7 @@ import {
 } from '@steamicc/board-connection/micropython-logique';
 import {
   annexesPourVittascience,
+  consoleGardee,
   dependancesPour,
   lienEditeur,
   lienProjet,
@@ -350,8 +351,11 @@ function Controles({
     // Sans défilement : la page est déjà revenue à sa position (Encart).
     essayerRef.current?.focus({ preventScroll: true });
   }, [occupee, encart, etapesDaplink, etat.etape, etatCarte.connectee]);
-  const montrerConsole =
-    actif && (etat.sortie !== '' || etat.traceback !== null || etat.etape === 'programme');
+  // Retenu d'un rendu à l'autre : l'étape seule ne dit pas si un programme a tourné.
+  const [gardee, setGardee] = useState(false);
+  const aGarder = consoleGardee(gardee, { actif, etape: etat.etape });
+  if (aGarder !== gardee) setGardee(aGarder);
+  const montrerConsole = actif && (etat.sortie !== '' || etat.traceback !== null || aGarder);
 
   const afficherProgression = installation && etatCarte.occupee;
   const aDesDetails = Boolean(
