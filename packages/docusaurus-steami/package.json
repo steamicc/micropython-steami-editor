@@ -24,6 +24,7 @@
     "./remark/code-file": "./src/remark/code-file.cjs",
     "./remark/exemple-encadre": "./src/remark/exemple-encadre.cjs",
     "./remark/micropython-run": "./src/remark/micropython-run.cjs",
+    "./remark/texte-images": "./src/remark/texte-images.cjs",
     "./outils/*": "./src/outils/*",
     "./sample/*": "./src/sample/*",
     "./greffon/simuler": "./src/greffon/simuler.cjs",

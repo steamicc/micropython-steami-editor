@@ -44,6 +44,9 @@ packages whose name contains `docusaurus`: do not rename it.
   options `ligneVersion` and `conseil`), `…/remark/micropython-run` (gives a `python` block its bar;
   option `modulesParPrefixe` for a site that does not fetch `micropython-steami-lib`) and
   `…/remark/exemple-encadre`. Each reads the root of the site from the file it is given.
+- For the alternative text of its Markdown images, `@steamicc/docusaurus-steami/remark/texte-images`
+  in `remarkPlugins`: Docusaurus escapes this text once too often, and an apostrophe is written
+  `&amp;#39;` in the page.
 - For « Vérifier la pile radio » under the sketches that use Bluetooth: the plugin
   `@steamicc/docusaurus-steami/greffon/croquis-ble` in its `plugins`, and in its `prebuild`, after
   the sketches are fetched, `node node_modules/@steamicc/docusaurus-steami/src/outils/croquis-ble.mjs`,
