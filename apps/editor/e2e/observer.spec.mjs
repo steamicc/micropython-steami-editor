@@ -502,6 +502,7 @@ for (const [cas, programme, deborde] of [
     await expect(valeurs(page)).toHaveAttribute('tabindex', '0');
     // A click, not focus(): in WebKit the caret would stay in the editor, and End with it.
     await valeurs(page).click();
+    await expect(valeurs(page)).toBeFocused();
     await page.keyboard.press('End');
     await expect.poll(() => valeurs(page).evaluate((e) => e.scrollTop)).toBeGreaterThan(0);
   });

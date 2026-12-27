@@ -65,6 +65,14 @@ if grep -E '\.test\.|/@steamicc(/|$)' <<<"$FICHIERS"; then
 fi
 echo "utilisateur $UTILISATEUR, ni test ni paquet @steamicc"
 
+# Docker Hub sometimes answers 502 for a moment.
+docker image inspect "$STORE_IMAGE" >/dev/null 2>&1 ||
+  for pause in 5 20 0; do
+    if docker pull -q "$STORE_IMAGE"; then break; fi
+    [ "$pause" != 0 ] || echec "l'image du stockage n'a pas pu être téléchargée"
+    sleep "$pause"
+  done
+
 docker network create "$RESEAU" >/dev/null
 docker run -d --name "$STOCKAGE" --network "$RESEAU" -v /data -p 127.0.0.1::7070 \
   -e ROOT_ACCESS_KEY="$ACCES" -e ROOT_SECRET_KEY="$SECRET" \

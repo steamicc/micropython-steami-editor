@@ -90,11 +90,18 @@ function ecrireProjet(FS, fichiers) {
 // of the output.
 // An engine runs one program only: its files, its modules and its messages said once
 // do not reach the next one. Then it stays there for the lines typed in the console.
-export async function creerMoteur({ memoire, stockage, charger, courrier }) {
+// horloge: the time of the page and of the engine; memoire.attendre() waits in that time.
+export async function creerMoteur({
+  memoire,
+  stockage,
+  charger,
+  courrier,
+  horloge = horlogeCommune,
+}) {
   const { loadMicroPython, fichiers: bibliotheque } = await charger();
-  const serie = creerJournalSerie({ envoyer: courrier.serie, horloge: horlogeCommune });
+  const serie = creerJournalSerie({ envoyer: courrier.serie, horloge });
   const paquets = creerPaquets({
-    horloge: horlogeCommune,
+    horloge,
     // Nothing of the page ends it: the changes of the buttons wait, with their time.
     attendre: (ms) => memoire.attendre(ms, false),
     envoyer(texte) {
@@ -106,25 +113,25 @@ export async function creerMoteur({ memoire, stockage, charger, courrier }) {
     apres: () => serie.expedier(),
   });
   const journal = creerJournalI2c({
-    ...{ envoyer: courrier.echanges, horloge: horlogeCommune },
+    ...{ envoyer: courrier.echanges, horloge },
     temoin: creerTemoin(memoire.retenus),
   });
   const spi = creerJournalSpi({
-    ...{ envoyer: courrier.echangesSpi, horloge: horlogeCommune },
+    ...{ envoyer: courrier.echangesSpi, horloge },
     temoin: creerTemoin(memoire.retenusSpi),
   });
   const suivi = creerJournalJacdac({
-    ...{ envoyer: courrier.echangesJacdac, horloge: horlogeCommune },
+    ...{ envoyer: courrier.echangesJacdac, horloge },
     modules: () => carte.jacdac.modules(),
   });
   let uartOuvert = false; // the program has opened the Jacdac line, once
   let jacdacVu = -Infinity; // when the line was last looked at for the journal
   // The library looks at the line every 50 ms, but a program may close it, or not read it.
   function suivreJacdac(periode = 0) {
-    if (!uartOuvert || horlogeCommune() - jacdacVu < periode) return;
+    if (!uartOuvert || horloge() - jacdacVu < periode) return;
     carte.jacdac.avancer();
     suivi.relancer();
-    jacdacVu = horlogeCommune();
+    jacdacVu = horloge();
   }
   // The messages are those of the program while it runs, not of the lines typed afterwards,
   // and not what the board says of itself: the echo of input(), a traceback (python/_carte.py).
@@ -533,7 +540,7 @@ export async function creerMoteur({ memoire, stockage, charger, courrier }) {
   function demarrer(fichiers, externes) {
     demarre = true;
     carte = creerCarte({
-      ...{ memoire, stockage, horloge: horlogeCommune, externes },
+      ...{ memoire, stockage, horloge, externes },
       ...{ courrier, sonMuet },
       surDeselection: spi.liberer,
       suiviJacdac: {
