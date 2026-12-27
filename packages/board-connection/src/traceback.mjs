@@ -1,24 +1,26 @@
-// Reads the Python error that the board prints (mp_obj_print_exception in
-// py/obj.c): a header, one line per frame, the most recent one last, then
-// "Type: message". MicroPython has no chained exceptions (py/vm.c), but a program
-// may print traces of its own: the last one counts.
-import { FICHIER_PRINCIPAL } from '../projet/projet.mjs';
+// Lit l'erreur Python que la carte affiche (mp_obj_print_exception dans py/obj.c) : un
+// en-tête, une ligne par appel, le plus récent à la fin, puis « Type: message ». MicroPython
+// n'enchaîne pas les exceptions (py/vm.c), mais un programme peut afficher des traces : la
+// dernière compte.
+
+// Le fichier que l'hôte exécute, donné au REPL : « <stdin> » dans une trace.
+export const FICHIER_PRINCIPAL = 'main.py';
 
 const ENTETE = 'Traceback (most recent call last):\n';
-// The name of the block is missing for a syntax error (py/parse.c).
+// Le nom du bloc manque pour une erreur de syntaxe (py/parse.c).
 const CADRE = /^ +File "(.*)", line (\d+)(?:, in .*)?$/;
 const ERREUR = /^([^\s:]+):(?: ([\s\S]*))?$/;
-// The header is only printed with a frame. An error that comes before any code
-// runs (no memory left to read the program) has none.
+// L'en-tête ne vient qu'avec un appel. Une erreur survenue avant toute exécution (plus de
+// mémoire pour lire le programme) n'en a pas.
 const SANS_TRACE = /^\w*(?:Error|Interrupt): [^\n]*\n?$/;
 
-// The file of the project that the board calls `chemin`, or null. Its folder
-// counts: steami/device.py, a module of the board, is not device.py.
+// Le fichier du projet que la carte appelle « chemin », ou null. Son dossier compte :
+// steami/device.py, un module de la carte, n'est pas device.py.
 function fichierDuProjet(chemin, fichiers, dossiers) {
   const coupe = chemin.lastIndexOf('/');
   if (!dossiers.includes(chemin.slice(0, Math.max(coupe, 0)))) return null;
   const nom = chemin.slice(coupe + 1);
-  // /flash is FAT: Capteurs.py and capteurs.py are the same file.
+  // /flash est en FAT : Capteurs.py et capteurs.py sont le même fichier.
   return (
     fichiers.find((f) => f === nom) ??
     fichiers.find((f) => f.toLowerCase() === nom.toLowerCase()) ??
@@ -26,11 +28,11 @@ function fichierDuProjet(chemin, fichiers, dossiers) {
   );
 }
 
-// texte: a whole error; it comes in pieces from the board, so the caller waits for
-// its end. Gives { fichier, ligne, type, message }, or null without an error.
-// fichier and ligne: the last frame in a file of the project, null without one.
-// stdin: the file that "<stdin>" is, null for none (a line typed in the console).
-// dossiers: the folders where the files of the project are on the board.
+// texte : une erreur entière ; la carte l'envoie par morceaux, l'appelant en attend la fin.
+// Renvoie { fichier, ligne, type, message }, ou null sans erreur.
+// fichier et ligne : le dernier appel dans un fichier du projet, null sans lui.
+// stdin : le fichier que désigne « <stdin> », null pour aucun (une ligne tapée à la console).
+// dossiers : là où sont les fichiers du projet sur la carte.
 export function analyserTraceback(
   texte,
   fichiersDuProjet = [],

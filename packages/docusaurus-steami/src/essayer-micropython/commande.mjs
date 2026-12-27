@@ -11,7 +11,8 @@ import {
   traduireMessageCarte,
 } from '@steamicc/board-connection/deroulement';
 
-const FICHIER = '<console>';
+// Nom de la commande dans une trace.
+export const FICHIER = '<console>';
 
 // Un texte JSON est aussi un littéral Python, accents compris.
 export function codeCommande(texte) {

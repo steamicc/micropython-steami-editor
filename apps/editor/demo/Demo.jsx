@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { CarteSimulee } from '../src/simulateur/CarteSimulee.jsx';
 import { Reglages } from '../src/simulateur/Reglages.jsx';
 import { TEXTES_SIMULATEUR } from '../src/textes/simulateur.fr.mjs';
 import { etatDe, messageDe, texteAffiche } from './etats.mjs';
 import { direEchec, direEtat, direPrete, lireMessage } from './messages.mjs';
+import { creerExplicationsDuSimulateur } from '../src/erreurs/duSimulateur.mjs';
 import { TEXTES } from './textes.fr.mjs';
 
 const dire = (message) => window.parent.postMessage(message, window.location.origin);
@@ -122,6 +123,27 @@ function Texte({ texte }) {
         {texte}
       </pre>
     </section>
+  );
+}
+
+// The sentences of the package: the wiki has neither project nor editor.
+const { erreurExpliquee } = creerExplicationsDuSimulateur();
+
+// What the error means, under the text that ends with it.
+function Explication({ simulateur: { traceback, lancement } }) {
+  const erreur = useMemo(
+    () => erreurExpliquee({ traceback, lancement, simulee: true }),
+    [traceback, lancement],
+  );
+  if (!erreur) return null;
+  const { titre, conseil, lien, nonSimule } = erreur;
+  return (
+    <div className="demo-explication">
+      <p>
+        <strong>{lien && !nonSimule ? TEXTES.erreur(lien, titre) : titre}</strong>
+      </p>
+      <p>{conseil}</p>
+    </div>
   );
 }
 
@@ -259,6 +281,7 @@ export function Demo({ demo }) {
           </div>
         )}
         {texte && <Texte texte={texte} />}
+        <Explication simulateur={simulateur} />
         {attendReponse && <Reponse simulateur={simulateur} />}
       </div>
     </main>

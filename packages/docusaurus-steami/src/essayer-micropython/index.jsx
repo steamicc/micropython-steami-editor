@@ -61,6 +61,7 @@ import {
   texteConsole,
 } from '@steamicc/board-connection/deroulement';
 import { commander, etatSaisie } from './commande.mjs';
+import { explicationDe } from './explication.mjs';
 import Saisie from './Saisie.jsx';
 import useSimuler, { fermerSimulation } from '../simuler/index.jsx';
 import demo from '@site/demo.json';
@@ -211,6 +212,27 @@ function Console({ sortie, traceback, consoleRef, avecCode, avecSaisie }) {
       {texteConsole(sortie)}
       {traceback && <span className={styles.traceback}>{texteConsole(traceback)}</span>}
     </pre>
+  );
+}
+
+// Ce que veut dire l'erreur affichée au-dessus, dans la console (explication.mjs).
+function Explication({ traceback, fichiers }) {
+  const explication = explicationDe(traceback, fichiers);
+  return (
+    // Toujours là : une région ajoutée avec son texte n'est pas annoncée.
+    <div aria-live="polite">
+      {explication && (
+        <div className={styles.explication}>
+          <p>
+            <strong>
+              {explication.lieu && `${explication.lieu} : `}
+              {explication.titre}
+            </strong>
+          </p>
+          <p>{explication.conseil}</p>
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -472,6 +494,7 @@ function Controles({
           interrompre={() => void interrompreCommande()}
         />
       )}
+      {montrerConsole && <Explication traceback={etat.traceback} fichiers={fichiers} />}
     </>
   );
 }
