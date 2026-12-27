@@ -616,6 +616,37 @@ asyncio.run(principal())
   ]);
 });
 
+for (const [nom, autres] of [
+  ['25 tasks cancelled meanwhile', 'delais()'],
+  ['25 other tasks in it', '*[releve(1000 + i) for i in range(25)]'],
+]) {
+  test(`a task that stays in the line, with ${nom}: its value is told`, async () => {
+    const { fin, texte, lots } = await observerLigne(
+      `import asyncio
+async def mesurer(ms):
+    await asyncio.sleep_ms(ms)
+    return ms
+async def releve(ms):
+    v = await mesurer(ms)
+async def delais():
+    for i in range(25):
+        try:
+            await asyncio.wait_for_ms(releve(500), 20)
+        except asyncio.TimeoutError:
+            pass
+async def principal():
+    await asyncio.gather(releve(3000), ${autres})
+asyncio.run(principal())
+`,
+      6,
+      [],
+      { temps: creerHorlogeSimulee() },
+    );
+    assert.equal(fin, 'normale', texte);
+    assert.deepEqual(valeurs(lots).at(-1), { ligne: 6, passage: 1, textes: ['3000'] });
+  });
+}
+
 test('a value set just after a sending, then an endless computation: soon on the page', async () => {
   const source = `from time import sleep_ms
 for v in (1, 2, 3):

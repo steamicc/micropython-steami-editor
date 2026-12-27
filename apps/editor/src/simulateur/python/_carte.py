@@ -325,6 +325,7 @@ _texte = None
 # The passage of the last entry of each asyncio task without its exit, None being what runs in no
 # task.
 _entrees = {}
+_entrees_max = 20  # beyond, it is looked for those that will never have their exit
 _pendant = steami_sim.pendant
 _valeur = steami_sim.valeur
 
@@ -332,6 +333,7 @@ _valeur = steami_sim.valeur
 # The mark never raises in the program, even with the memory locked. Not a closure: calling one
 # allocates when what it closes over and its arguments are more than five.
 def _marque(n, a=_ABSENT, b=_ABSENT, c=_ABSENT, d=_ABSENT):
+    global _entrees_max
     try:
         # Only an exit that follows an entry of the same task tells values: after that of a line
         # entered again before its end (recursion), the outer exit would give its values with the
@@ -339,11 +341,16 @@ def _marque(n, a=_ABSENT, b=_ABSENT, c=_ABSENT, d=_ABSENT):
         tache = _asyncio.cur_task
         if n > 0:
             _entrees.pop(tache, 0)
-            if len(_entrees) > 20:  # tasks that were cancelled in the line
-                _entrees.clear()
             _passages[n] = _passages.get(n, 0) + 1
             _pendant(n, _passages[n])
             _entrees[tache] = _passages[n]
+            if len(_entrees) > _entrees_max:
+                # Those of the tasks that were cancelled in the line. Not at each entry: many
+                # living tasks may be in it.
+                for t in list(_entrees):
+                    if t is not None and t.done():
+                        del _entrees[t]
+                _entrees_max = 2 * len(_entrees) + 20
             return
         # The line is over before its values are read.
         _pendant(0, 0)
