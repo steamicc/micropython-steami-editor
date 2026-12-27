@@ -135,3 +135,15 @@ export function dependancesPour(noms, index, base, recuperer = (...a) => globalT
   }));
   return [...importees, ...pilotes];
 }
+
+/**
+ * La console d'un bloc reste-t-elle, même vide ? Oui dès que son programme a tourné, jusqu'au
+ * prochain essai : la ligne « >>> » sert après un programme qui n'a rien affiché.
+ * gardee : la réponse d'avant ; actif : ce bloc a la carte ; etape : celle de la session.
+ */
+export function consoleGardee(gardee, { actif, etape }) {
+  if (!actif) return false;
+  if (etape === 'programme') return true;
+  // Arrêt en cours ou programme fini : rien de neuf. Toute autre étape ouvre un nouvel essai.
+  return (etape === 'arret' || etape === 'fini') && gardee;
+}

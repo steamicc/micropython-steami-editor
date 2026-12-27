@@ -7,6 +7,7 @@ import { installerDependances } from '@steamicc/board-connection/dependances';
 import {
   URL_VITTASCIENCE,
   annexesPourVittascience,
+  consoleGardee,
   dependancesPour,
   lienEditeur,
   lienProjet,
@@ -200,4 +201,19 @@ test('fichier changé ou retiré par un déploiement : recharger la page ; panne
   ]) {
     assert.match(await messageInstallation(panne), /vérifier la connexion/);
   }
+});
+
+test('la console reste après un programme qui n’a rien affiché', () => {
+  const suivre = (etapes, actif = true) =>
+    etapes.reduce((gardee, etape) => consoleGardee(gardee, { actif, etape }), false);
+  // Arrêté par le lecteur, ou fini seul : la ligne « >>> » sert encore.
+  assert.equal(suivre(['connexion', 'programme', 'arret', 'fini']), true);
+  assert.equal(suivre(['connexion', 'programme', 'fini']), true);
+  // Un essai qui n'a rien lancé ne montre pas une console vide.
+  assert.equal(suivre(['connexion', 'fini']), false);
+  // Le nouvel essai repart sans console, jusqu'à son programme.
+  assert.equal(suivre(['programme', 'fini', 'connexion']), false);
+  assert.equal(suivre(['programme', 'fini', 'connexion', 'question']), false);
+  // Un autre bloc a pris la carte.
+  assert.equal(suivre(['programme', 'fini'], false), false);
 });
