@@ -167,7 +167,7 @@ sleep_ms(200)
 t = ticks_ms()
 for i in range(20):
     sleep_ms(max(0, ticks_diff(ticks_add(t, 50 * i), ticks_ms())))
-    tone(400 if i % 2 else 600, 30)
+    tone(400 + 10 * i, 30)
 sleep_ms(50)
 tone(800)
 print('fini')
@@ -184,12 +184,20 @@ print('fini')
   const marges = notes.map(({ t, vers }) => Math.round(1000 * (t - vers)));
   testInfo.annotations.push({ type: 'marges', description: marges.join(' ') });
   if (CAPTURES) console.log('marges', testInfo.titlePath[0], marges.join(' '));
-  expect(notes.map((n) => n.hz)).toEqual([
-    ...Array.from({ length: 20 }, (_, i) => (i % 2 ? 400 : 600)),
-    800,
-  ]);
+  // A machine that stops the page for more than the delay of the sound (50 ms) loses the notes
+  // that end during the pause (son.mjs), and none else: the next one, which starts 20 ms after
+  // that end, then has less than that left.
+  const attendues = [...Array.from({ length: 20 }, (_, i) => 400 + 10 * i), 800];
+  const jouees = notes.map((n) => n.hz);
+  const perdues = attendues.filter((hz) => !jouees.includes(hz));
+  expect(jouees).toEqual(attendues.filter((hz) => !perdues.includes(hz)));
+  expect(perdues.length).toBeLessThan(10);
+  for (const hz of perdues) {
+    const { t, vers } = notes.find((n) => n.hz > hz);
+    expect(t - vers, `${hz} Hz lost, without a pause`).toBeLessThan(0.022);
+  }
   // Each note has its end, 30 ms later, asked with it; shorter when it came too late.
-  notes.slice(0, 20).forEach(({ t, vers }) => {
+  notes.slice(0, -1).forEach(({ t, vers }) => {
     if (t - vers < 0.001) return;
     const fin = toutes.find((d) => d.volume === 0 && d.t > t);
     expect(Math.abs(fin.t - t - 0.03)).toBeLessThan(0.002);

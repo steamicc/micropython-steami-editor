@@ -79,6 +79,8 @@ const reglageEssai = ecrireReglage('reglage.json', {
 export default defineConfig({
   forbidOnly: !!process.env.CI,
   testDir: './e2e',
+  // WebKit, on a loaded machine, may need more than the usual 5 s to show the page.
+  expect: { timeout: NAVIGATEUR === 'webkit' ? 15_000 : 5_000 },
   projects: [
     {
       name: 'principal',

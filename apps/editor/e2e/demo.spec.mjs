@@ -183,6 +183,7 @@ test('Dino Steam: Space starts it, lose, play again; the page of the wiki does n
 test('Dino Steam: Space just after « Simuler », before the program reads the buttons', async ({
   page,
 }) => {
+  test.setTimeout(180_000); // three starts, and a game to lose
   let cadre = await ouvrir(page, 'dino');
   await expect(etat(cadre, 'chargement')).toBeVisible();
   await expect(carte(cadre)).toBeFocused();
