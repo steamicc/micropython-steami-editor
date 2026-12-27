@@ -48,6 +48,12 @@ packages whose name contains `docusaurus`: do not rename it.
   `@steamicc/docusaurus-steami/greffon/croquis-ble` in its `plugins`, and in its `prebuild`, after
   the sketches are fetched, `node node_modules/@steamicc/docusaurus-steami/src/outils/croquis-ble.mjs`,
   which writes `src/data/croquis-ble.json`.
+- In its `prebuild`, run from the root of the site, the scripts of `src/outils/` that fetch what is
+  pinned: `fetch-firmwares.sh` (`micropython.json`, `daplink.json`, `pile-radio.json`),
+  `fetch-micropython-sample.sh` (`exemples-micropython-sample.json`) and
+  `fetch-arduino-examples.sh [bibliotheque|sample]` (`exemples-arduino.json`,
+  `exemples-arduino-sample.json`). Each checks the SHA-256 it is given and leaves the site as it was
+  when something fails.
 - Two checks, run from the root of the site: `node
 node_modules/@steamicc/docusaurus-steami/src/outils/check-local-assets.mjs` (the images and media
   that the pages name exist under `static/`, are not ignored by Git, and have the extension of their

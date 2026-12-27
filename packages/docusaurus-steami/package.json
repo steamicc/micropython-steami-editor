@@ -37,6 +37,7 @@
     "bin",
     "src",
     "!**/*.test.mjs",
+    "!src/outils/tests",
     "!src/ecouteur-radio/radio_msg.json"
   ],
   "engines": {
