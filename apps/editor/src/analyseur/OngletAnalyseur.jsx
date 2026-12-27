@@ -4,13 +4,14 @@ import { OutilsOnglet } from '../disposition/PanneauBas.jsx';
 import { TEXTES_BUS as T } from '../textes/bus.fr.mjs';
 import { Echanges } from './Echanges.jsx';
 import { BarreObservation, direSimulation } from './Observation.jsx';
-import { PasAPas, useSuiviDuPas } from './PasAPas.jsx';
+import { PasAPas } from './PasAPas.jsx';
 import { Valeurs } from './Valeurs.jsx';
 import { VueJacdac } from './VueJacdac.jsx';
 import { VueSerie } from './VueSerie.jsx';
 import { VueSpi } from './VueSpi.jsx';
 import { direObservation } from './direObservation.mjs';
 import { separerFond } from './fond.mjs';
+import { FICHIER_PRINCIPAL } from '../projet/principal.mjs';
 
 const AUCUN = Object.freeze([]);
 
@@ -41,6 +42,12 @@ function listerObservation(echanges, capture, probleme) {
   return lue ? separerFond({ liste: echanges, oublies: 0 }) : RIEN;
 }
 
+// The line of an observation, as it is numbered now that others may have come above it.
+const suivreLigne = (observation, marque, cible) =>
+  marque?.cible === cible && marque.depart === observation.ligne
+    ? { ...observation, ligne: marque.ligne }
+    : observation;
+
 // The views of the simulator that are not that of the I2C exchanges.
 const SIMULEES = { serie: VueSerie, jacdac: VueJacdac, spi: VueSpi };
 
@@ -53,24 +60,42 @@ const SIMULEES = { serie: VueSerie, jacdac: VueJacdac, spi: VueSpi };
 // marche: its program, 'avant', 'encours' or 'fini'; observation: that of the board
 // (observation.mjs), or null, shown in the view of its bus only; barre: the properties of
 // BarreObservation, whose onObserver(ligne, bus) gets the bus of the view; pas: those of PasAPas,
-// for the simulator. A step by step, or its end, takes the place of all below the bar.
+// for the simulator; marque: { cible, depart, ligne }, where the line observed there, which was
+// depart, is now, or null; choix: a Map where each view keeps its choice. A step by step, or its end, takes the place of all below the bar.
 export function OngletAnalyseur(proprietes) {
-  const { cible, vue, onVue, echanges, marche, observation, barre, libre, pas } = proprietes;
+  const {
+    cible,
+    vue,
+    onVue,
+    marche,
+    observation,
+    barre,
+    libre,
+    pas,
+    marque,
+    choix: gardes,
+  } = proprietes;
   const { messages, jacdac, spi, fil, onFil } = proprietes;
   const outils = useContext(OutilsOnglet);
   const simule = cible === 'simulateur';
   const surCarte = !simule && SUR_CARTE[vue];
   // An observation of the other bus shows nothing of itself here.
-  const vu = surCarte && observation?.bus === surCarte.bus ? observation : null;
-  const carte = surCarte && direObservation(vu, surCarte.textes);
+  const vu =
+    surCarte && observation?.bus === surCarte.bus ? suivreLigne(observation, marque, cible) : null;
+  const programme = barre.fichiers.find((f) => f.nom === FICHIER_PRINCIPAL)?.contenu;
+  const carte = surCarte && direObservation(vu, surCarte.textes, programme);
+  const { observe } = proprietes.echanges;
+  const echanges = {
+    ...proprietes.echanges,
+    observe: observe && suivreLigne(observe, marque, cible),
+  };
+  const garde = { choix: gardes, cle: `${cible}-${vue}` };
   // The same lists as long as the capture shown is the same.
   const { echanges: vus, capture, probleme } = vu ?? {};
   const listes = useMemo(() => listerObservation(vus, capture, probleme), [vus, capture, probleme]);
   const enPas = simule && (pas.pas ? !pas.pas.refus : pas.bilan);
   // Where the focus goes when the orders of the step by step go away.
   const lancePas = useRef(null);
-  // Here, not in PasAPas: an order given stays while another view shows.
-  const suivi = useSuiviDuPas(pas.pas, pas);
   // The way back from the Série and Jacdac views: to the first order, or without any to the view
   // button.
   const versLePas = useRef(false);
@@ -119,6 +144,7 @@ export function OngletAnalyseur(proprietes) {
           onFil={onFil}
           marche={marche}
           pas={pas.pas}
+          garde={garde}
           retour={() => {
             versLePas.current = true;
             onVue('echanges');
@@ -132,7 +158,7 @@ export function OngletAnalyseur(proprietes) {
             onObserver={(ligne) => barre.onObserver(ligne, surCarte?.bus)}
             refPas={lancePas}
           />
-          {simule && <PasAPas {...pas} suivi={suivi} retour={lancePas} premier={premierOrdre} />}
+          {simule && <PasAPas {...pas} retour={lancePas} premier={premierOrdre} />}
           {!enPas && observee && (
             <Valeurs
               ligne={observee.ligne}
@@ -162,13 +188,15 @@ export function OngletAnalyseur(proprietes) {
               vide={simulation.vide}
               sansFin={echanges.sansFin}
               // A step by step places its exchanges too, without observing any line.
-              reperes={Boolean(echanges.observe)}
+              reperes={echanges.observe?.ligne}
+              garde={garde}
             />
           ) : (
             // Not the number of the observation in the key: the status region must stay for its
             // new text to be announced.
             <Echanges
               key={`carte-${surCarte.bus}`}
+              garde={garde}
               sansFin={vu?.sansFin}
               liste={listes.liste}
               oublies={0}

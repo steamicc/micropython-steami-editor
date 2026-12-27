@@ -245,6 +245,49 @@ test('the list follows its end only while it is there', async ({ page }) => {
   await expect(lignes(page).last()).toBeInViewport();
 });
 
+test('Escape leaves the list where it was scrolled away from the choice', async ({ page }) => {
+  await ouvrir(page, { programme: lectures('    sleep(0.1)\n') });
+  await essayer(page);
+  await expect.poll(() => lignes(page).count(), { timeout: 30_000 }).toBeGreaterThan(30);
+  await liste(page).focus();
+  await page.keyboard.press('ArrowUp');
+  await liste(page).evaluate((e) => (e.scrollTop = 0));
+  await page.keyboard.press('Escape');
+  await expect(choisie(page)).toHaveCount(0);
+  const combien = await lignes(page).count();
+  await expect.poll(() => lignes(page).count()).toBeGreaterThan(combien + 6);
+  expect(await liste(page).evaluate((e) => e.scrollTop)).toBe(0);
+});
+
+test('the chosen exchange is there again after another view and another tab', async ({ page }) => {
+  await ouvrir(page, { programme: MESURES });
+  await essayer(page);
+  await expect(mesure(page).first()).toBeVisible({ timeout: 30_000 });
+  await mesure(page).first().click();
+  const id = await choisie(page).locator('.echanges-numero').textContent();
+  const dite = await page.locator('.echanges-phrase').textContent();
+  const encore = async () => {
+    await expect(choisie(page).locator('.echanges-numero')).toHaveText(id);
+    await expect(page.locator('.echanges-phrase')).toHaveText(dite);
+  };
+  await bouton(page, TEXTES_BUS.vueSerie).click();
+  await expect(page.locator('.echanges-phrase')).toHaveCount(0);
+  await bouton(page, TEXTES_BUS.vueEchanges).click();
+  await encore();
+  await onglet(page, 'Console').click();
+  await onglet(page, TEXTES.ongletAnalyseur).click();
+  await encore();
+  // Another program, run meanwhile: its exchange of that number does something else.
+  await bouton(page, TEXTES.arreter).click();
+  await remplir(page, 'from machine import I2C\nI2C(1).readfrom_mem(0x76, 0xD0, 1)\n');
+  await bouton(page, TEXTES_BUS.vueSerie).click();
+  await essayer(page);
+  await expect(page.getByText(TEXTES_BUS.serie.videFini)).toBeVisible({ timeout: 30_000 });
+  await bouton(page, TEXTES_BUS.vueEchanges).click();
+  await expect(lignes(page)).toHaveCount(1);
+  await expect(choisie(page)).toHaveCount(0);
+});
+
 // Pixels below what the list shows.
 const reste = (page) => liste(page).evaluate((e) => e.scrollHeight - e.scrollTop - e.clientHeight);
 const plusDeLignes = async (page) => {
@@ -575,6 +618,16 @@ test('« Continuer » given to a running step is kept while another view shows',
   await expect(bouton(page, SERIE.revenirAuPas)).toHaveCount(0);
 });
 
+test('« Continuer » given to a running step is kept while another tab shows', async ({ page }) => {
+  await pasAPas(page, 'from time import sleep\nsleep(3)\nprint("fin")\n');
+  await bouton(page, TEXTES_BUS.etapeSuivante).click();
+  await bouton(page, TEXTES_BUS.continuer).click();
+  await onglet(page, 'Courbes').click();
+  await expect(bouton(page, TEXTES.arreter).first()).toBeDisabled({ timeout: 15_000 });
+  await onglet(page, 'Console').click();
+  await expect(page.getByRole('tabpanel').last()).toContainText('fin');
+});
+
 test('a pause asked is still said after the other views', async ({ page }) => {
   await pasAPas(page, 'from time import sleep\nsleep(8)\nprint("fin")\n');
   await bouton(page, TEXTES_BUS.etapeSuivante).click();
@@ -769,11 +822,17 @@ test('on a narrow panel, the detail of a choice stays in view while frames keep 
   await expect.poll(() => nombreDeFond(page), { timeout: 30_000 }).toBeGreaterThan(55);
   const corps = page.locator('.echanges-corps');
   await lignesDeFond(page).nth(45).click();
-  const choisi = await corps.evaluate((e) => e.scrollTop);
+  // The view, or the lists in it.
+  const defilement = () =>
+    corps.evaluate((e) => e.scrollTop + e.closest('.observation-vue').scrollTop);
+  const place = async () => (await phrase(page).boundingBox()).y;
+  const [choisi, lue] = [await defilement(), await place()];
   expect(choisi).toBeGreaterThan(0);
+  await expect(phrase(page)).toBeInViewport();
   const avant = await nombreDeFond(page);
   await expect.poll(() => nombreDeFond(page), { timeout: 15_000 }).toBeGreaterThan(avant + 12);
-  expect(await corps.evaluate((e) => e.scrollTop)).toBe(choisi);
+  expect(await defilement()).toBe(choisi);
+  expect(Math.abs((await place()) - lue)).toBeLessThan(1);
   await expect(phrase(page)).toBeInViewport();
 });
 

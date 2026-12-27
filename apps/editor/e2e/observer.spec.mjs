@@ -11,10 +11,11 @@ import bonjour from '../src/bus/captures/serie-bonjour-v1c.json' with { type: 'j
 import spi from '../src/bus/captures/spi-observations-v1c.json' with { type: 'json' };
 import { decoderI2c } from '../src/bus/i2c.mjs';
 import { decoderSerie } from '../src/bus/serie.mjs';
+import { crc16, trame } from '../src/simulateur/puces/ligneJacdac.mjs';
 import { TEXTES_BUS as T } from '../src/textes/bus.fr.mjs';
 import { TEXTES } from '../src/textes/fr.mjs';
 import { installerFausseCarte } from './fausseCarte.mjs';
-import { remplir } from './navigateurs.mjs';
+import { remplir, verifierEnVue } from './navigateurs.mjs';
 
 // The simulator needs it (playwright.config.mjs).
 test.use({ serviceWorkers: 'allow' });
@@ -661,6 +662,40 @@ test('the narrow screen holds the view', async ({ page }) => {
   expect(deborde).toBe(false);
 });
 
+for (const [largeur, hauteur] of [
+  [375, 800],
+  [390, 844],
+]) {
+  test(`at ${largeur} px, the sentence of the chosen exchange is in view`, async ({ page }) => {
+    await ouvrir(page, { observation: MESURE });
+    await observerLigne(page);
+    await page.setViewportSize({ width: largeur, height: hauteur });
+    await lignes(page).last().click();
+    await verifierEnVue(lignes(page).last());
+    await verifierEnVue(page.locator('.echanges-phrase'));
+  });
+}
+
+test('the line keeps its number when lines come above it', async ({ page }) => {
+  await ouvrir(page, { observation: MESURE });
+  await observerLigne(page);
+  await expect(page.getByText(T.mesure(6, 2, 9), { exact: true })).toBeVisible();
+  await curseur(page, 1);
+  await page.keyboard.press('Home');
+  await page.keyboard.type('a = 1\nb = 2\n');
+  await expect(marque(page)).toHaveText('    v = t.read()');
+  await expect(page.getByText(T.mesure(8, 2, 9), { exact: true })).toBeVisible();
+});
+
+test('waiting for a program that may wait for an answer: where to type it', async ({ page }) => {
+  await ouvrir(page, {
+    programme: "nom = input('Nom ? ')\nwhile True:\n    print(nom)\n",
+    observation: [],
+  });
+  await observerLigne(page, 3);
+  await expect(page.getByText(T.attente(3, true), { exact: true })).toBeVisible();
+});
+
 test('a cut exchange has no duration: its end was not seen', async ({ page }) => {
   await ouvrir(page, {
     observation: [...capture(1, { suites: lecture.suites.slice(0, 500) }), fin(1)],
@@ -1027,7 +1062,8 @@ for (const largeur of [1366, 390]) {
     await expect(fond(page)).toHaveText(/1 trame$/);
     await lignesJacdac(page).click();
     await expect(phrase(page)).toContainText('« en mesure »');
-    await expect(phrase(page)).toBeInViewport();
+    await verifierEnVue(phrase(page));
+    await verifierEnVue(lignesJacdac(page));
     await expect(vue(page)).toContainText(' · délai avant l’accusé : ');
     await fond(page).click();
     await lignesDeFond(page).click();
@@ -1037,6 +1073,15 @@ for (const largeur of [1366, 390]) {
     await sansDebordement(page);
   });
 }
+
+test('in Jacdac at 1440x900, two lines of the list hold under two messages', async ({ page }) => {
+  await observerJacdac(page, vraies.uneFois);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(vue(page).locator('.echanges-probleme')).toHaveCount(2);
+  const ligne = (await lignesJacdac(page).boundingBox()).height;
+  const place = await listeJacdac(page).evaluate((e) => e.clientHeight);
+  expect(place).toBeGreaterThanOrEqual(2 * ligne);
+});
 
 // The frame of this capture with a wrong byte: two runs of different lengths change places.
 const illisible = (() => {
@@ -1113,6 +1158,33 @@ test('in Jacdac, an unreadable frame gives its bytes only', async ({ page }) => 
   await lignesDeFond(page).click();
   await expect(phrase(page)).toHaveText(J.illisible);
   await expect(vue(page).getByText(S.mesureSans, { exact: true })).toBeVisible();
+});
+
+test('in Jacdac, a packet longer than its frame: its bytes say why they are not read', async ({
+  page,
+}) => {
+  const octets = [
+    ...trame([1, 2, 3, 4, 5, 6, 7, 8], 0, [{ index: 1, commande: 0x1101, charge: [] }]),
+  ];
+  octets[12] = 9;
+  const crc = crc16(octets, 2, octets.length);
+  octets.splice(0, 2, crc & 255, crc >> 8);
+  const bits = octets.flatMap((octet) =>
+    [0, ...Array.from({ length: 8 }, (_, i) => (octet >> i) & 1), 1].map((bit) => [bit, 4]),
+  );
+  // No two runs of the same level in a row, as the board sends them.
+  const suites = [];
+  for (const [niveau, n] of [[1, 400], [0, 48], [1, 160], ...bits, [1, 8], [0, 48], [1, 400]]) {
+    if (suites.at(-1)?.[0] === niveau) suites.at(-1)[1] += n;
+    else suites.push([niveau, n]);
+  }
+  const us = suites.reduce((somme, [, n]) => somme + n, 0) / 4;
+  const messages = [...capture(1, { suites, ligne: 1, f: 4e6, us }), fin(1)];
+  await observerJacdac(page, { programme: 'x = 1\n', ligne: 1, messages });
+  await fond(page).click();
+  await lignesDeFond(page).click();
+  await page.getByRole('listbox', { name: J.signal.octets }).getByRole('option').last().click();
+  await expect(page.getByText(J.signal.dit.depasse, { exact: true })).toBeVisible();
 });
 
 test('in Jacdac, a capture that is not sure counts no frame', async ({ page }) => {

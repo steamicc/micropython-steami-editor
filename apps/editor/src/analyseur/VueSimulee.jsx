@@ -29,7 +29,7 @@ function RetourAuPas({ onClick, repli }) {
 // TEXTES_BUS.serie; the rest: see OngletAnalyseur. retour(): to the I²C view, where the step by step
 // is; repli(): the focus to the button of this view. commande: what the view can set, or nothing.
 export function VueSimulee(proprietes) {
-  const { barre, echanges, venus, mots, marche, pas, retour, repli, commande } = proprietes;
+  const { barre, echanges, venus, mots, marche, pas, retour, repli, commande, garde } = proprietes;
   const { observe, sansFin, valeur } = echanges;
   const dit = direSimulation({ ...venus, observe, sansFin }, marche, mots);
   // Not hidden: a program that stands still says so here too.
@@ -60,7 +60,8 @@ export function VueSimulee(proprietes) {
         messages={dit.messages}
         vide={dit.vide}
         sansFin={sansFin}
-        reperes={Boolean(observe)}
+        reperes={observe?.ligne}
+        garde={garde}
         mots={mots}
         fond={venus.fond}
         // What the view can set takes of the height of the list.
