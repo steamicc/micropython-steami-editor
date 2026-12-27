@@ -13,7 +13,9 @@
     "./blocs": "./src/blocs/index.jsx",
     "./blocs/*": "./src/blocs/*",
     "./ecouteur-radio": "./src/ecouteur-radio/index.jsx",
+    "./greffon/bibliotheques": "./src/greffon/bibliotheques.cjs",
     "./greffon/sonde-ecouteur": "./src/greffon/sonde-ecouteur.cjs",
+    "./outils/*": "./src/outils/*",
     "./greffon/simuler": "./src/greffon/simuler.cjs",
     "./essais": "./src/essais/index.mjs",
     "./service-worker/*": "./src/service-worker/*.js"
