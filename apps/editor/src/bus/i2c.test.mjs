@@ -226,6 +226,48 @@ test('a glitch inside an address never makes its exchange vanish', () => {
   }
 });
 
+// Where SDA falls while SCL stays high, inside an exchange.
+function* reprises(capture, points) {
+  for (const { debut, fin } of decoderI2c(capture)) {
+    for (let i = point(capture, debut) + 1; i < point(capture, fin); i++) {
+      if (points[i - 1] === 3 && points[i] === 1) yield i;
+    }
+  }
+}
+
+test('the high phase of SCL around a repeated start, lost as a whole, is doubtful', () => {
+  for (const capture of [lecture, premiere, identite]) {
+    const vrais = decoderI2c(capture);
+    const intacte = echantillons(capture);
+    let vues = 0;
+    for (const reprise of reprises(capture, intacte)) {
+      const points = [...intacte];
+      for (let i = reprise; points[i] & 1; i++) points[i] &= ~1;
+      for (let i = reprise - 1; points[i] & 1; i--) points[i] &= ~1;
+      const e = decoderI2c(avec(capture, points));
+      assert.deepEqual(fausses(e, vrais), []);
+      assert.equal(e.filter((x) => x.douteux).length, 1);
+      vues++;
+    }
+    assert.equal(vues, vrais.filter((e) => e.parties.length === 2).length);
+  }
+});
+
+test('a glitch of SCL on the idle bus, before the first start, leaves its exchange sure', () => {
+  for (const capture of [lecture, identite, absente]) {
+    const vrais = decoderI2c(capture);
+    const intacte = echantillons(capture);
+    // Right before the start, the glitch hides when SDA fell.
+    for (let i = 1; i < point(capture, vrais[0].debut) - 1; i++) {
+      const points = [...intacte];
+      points[i] ^= 1;
+      const e = decoderI2c(avec(capture, points));
+      assert.deepEqual(e.map(contenu), vrais.map(contenu));
+      assert.ok(!e[0].douteux, `at the point ${i}`);
+    }
+  }
+});
+
 test('a capture that stops inside an address keeps the cut exchange', () => {
   const debut = impulsion(lecture, 8, 0, 0);
   const e = decoderI2c(avec(lecture, echantillons(lecture).slice(0, debut + 10)));
