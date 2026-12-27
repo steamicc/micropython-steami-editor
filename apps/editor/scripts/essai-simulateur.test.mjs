@@ -145,6 +145,13 @@ test('a component that does not answer is a failure, not one that the V1c does n
   assert.equal(juger('io/led', { raison: null, texte: v1ab }).verdict, 'reussi');
 });
 
+test('a Power module that is missing is a failure, the simulated modules go on without it', () => {
+  const ligne = '[STeaMi] Relay: plug in the Jacdac Power module (J05)';
+  assert.deepEqual(juger('a', { raison: null, texte: `Contact\n${ligne}\nContact\n` }), {
+    ...{ verdict: 'echec', erreur: ligne },
+  });
+});
+
 test('a scenario that fails is a failure, after an error of the program', () => {
   const scenario = 'step 2 {"texte":"ok"}: not seen in 5000 ms';
   assert.deepEqual(juger('io/led', { raison: null, texte: '', scenario }), {
