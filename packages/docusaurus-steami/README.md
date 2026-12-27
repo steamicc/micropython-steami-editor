@@ -13,6 +13,7 @@ reader without a board, in a simulated one.
 | `ecouteur-radio`      | the radio listener of the cybersecurity kit, in a page                                   |
 | `bloc`                | one block of the editor, in a sentence or a table                                        |
 | `simuler`             | the « Simuler » button alone                                                             |
+| `release-tabs`        | `ReleaseTabs`, `Release`, `ReleaseValue`: what depends on the series of the board        |
 
 The names, comments and sentences are in French, as the sites are.
 
@@ -47,6 +48,13 @@ packages whose name contains `docusaurus`: do not rename it.
   `@steamicc/docusaurus-steami/greffon/croquis-ble` in its `plugins`, and in its `prebuild`, after
   the sketches are fetched, `node node_modules/@steamicc/docusaurus-steami/src/outils/croquis-ble.mjs`,
   which writes `src/data/croquis-ble.json`.
+- Two checks, run from the root of the site: `node
+node_modules/@steamicc/docusaurus-steami/src/outils/check-local-assets.mjs` (the images and media
+  that the pages name exist under `static/`, are not ignored by Git, and have the extension of their
+  content), and `node node_modules/@steamicc/docusaurus-steami/src/controles/site.mjs` (nothing
+  in the sources that an isolated page would block, and `isolation.js` in place, before and after
+  the build). The site sets the second in its `package.json`: `"steami": { "isolation": { "dossiers",
+"permis", "conseil", "retrait" } }`, all optional (see the top of the file).
 - For the radio listener, the plugin `@steamicc/docusaurus-steami/greffon/sonde-ecouteur` in its
   `plugins`: it reads the two probes the site has fetched (`kit-cyber/ecouteur` of each sample).
 - The version of `@steamicc/board-connection`, a peer dependency: the page has a single board.

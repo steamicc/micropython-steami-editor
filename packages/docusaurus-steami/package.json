@@ -14,6 +14,8 @@
     "./blocs/*": "./src/blocs/*",
     "./bloc": "./src/bloc/index.jsx",
     "./ecouteur-radio": "./src/ecouteur-radio/index.jsx",
+    "./release-tabs": "./src/release-tabs/index.jsx",
+    "./controles/*": "./src/controles/*",
     "./greffon/bibliotheques": "./src/greffon/bibliotheques.cjs",
     "./greffon/blocs": "./src/greffon/blocs.cjs",
     "./greffon/croquis-ble": "./src/greffon/croquis-ble.cjs",
