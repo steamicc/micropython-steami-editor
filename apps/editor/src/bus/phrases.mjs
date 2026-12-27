@@ -166,11 +166,15 @@ const continueApres = ({ coupe, origine }) => coupe && origine === 'simule';
 export const enCours = ({ ouvertApres }) => ouvertApres !== undefined;
 
 // What an open item has become in a later list: { numero, echange } of the first one of its bus after
-// those that had ended before it, itself or its end. null when that one may be forgotten.
-export function suiteDe({ bus, ouvertApres }, { liste, oublies }) {
-  if (ouvertApres < oublies) return null;
-  const rang = liste.findIndex((e, i) => i >= ouvertApres - oublies && e.bus === bus);
-  return rang < 0 ? null : { numero: oublies + rang + 1, echange: liste[rang] };
+// those that had ended before it, itself or its end. null when that one may be forgotten: only one
+// that is open and does the same thing is then taken for it.
+export function suiteDe(ouvert, { liste, oublies }) {
+  const debut = ouvert.ouvertApres - oublies;
+  const rang = liste.findIndex((e, i) => i >= debut && e.bus === ouvert.bus);
+  const echange = liste[rang];
+  if (!echange) return null;
+  if (debut < 0 && !(enCours(echange) && memeGeste(echange, ouvert))) return null;
+  return { numero: oublies + rang + 1, echange };
 }
 
 // What the line of a serial message in the list says: { texte, note }. Its text, without its

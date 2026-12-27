@@ -489,6 +489,41 @@ ${POUR_TOUJOURS}`,
   await expect(phrase(page).filter({ hasText: 'pas de fin' })).toHaveCount(0);
 });
 
+test('the open exchange stays chosen among many others of the other bus', async ({ page }) => {
+  await ouvrir(page, {
+    programme: `from machine import I2C
+from time import sleep
+bus = I2C(1)
+autre = I2C(3)
+bus.writeto(0x76, b'\\xD0', False)
+sleep(4)
+while True:
+    for adresse in (0x50, 0x51):
+        try:
+            autre.readfrom(adresse, 1)
+        except OSError:
+            pass
+`,
+  });
+  await essayer(page);
+  await expect(lignes(page)).toHaveCount(1, { timeout: 30_000 });
+  await lignes(page).first().click();
+  await expect(phrase(page)).toContainText('BME280');
+  await expect(lignes(page)).toHaveCount(500, { timeout: 30_000 });
+  const numero = page.locator('.echanges-titre');
+  const reste = async () => {
+    const avant = await numero.textContent();
+    await expect(numero).not.toHaveText(avant);
+    await expect(choisie(page)).toContainText('BME280');
+    await expect(phrase(page)).toContainText('pas de fin');
+  };
+  await reste();
+  await bouton(page, TEXTES_BUS.vueSerie).click();
+  await expect(phrase(page)).toHaveCount(0);
+  await bouton(page, TEXTES_BUS.vueEchanges).click();
+  await reste();
+});
+
 // What is over, though it looks as if it could go on.
 const FINIS = {
   'the prompt of an input()': {

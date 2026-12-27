@@ -611,6 +611,25 @@ test('what an open item has become: the first one of its bus among those that ca
   assert.equal(suite(ouvert, [a('avant'), b('autre')]), null);
 });
 
+test('an open item is still there after many of the other bus, as long as nothing of its own ended', () => {
+  const partie = (adresse) => ({
+    adresse,
+    sens: 'ecriture',
+    octets: [0xd0],
+    accuses: [true, true],
+  });
+  const faire = (bus, adresse, plus) => ({ bus, parties: [partie(adresse)], ...plus });
+  const ouvert = faire('I2CINT', 0x76, { ouvertApres: 1 });
+  const autre = faire('I2CEXT', 0x50);
+  const tenu = { ...ouvert, ouvertApres: 902 };
+  const suite = (...liste) => suiteDe(ouvert, { liste, oublies: 900 });
+  assert.deepEqual(suite(autre, autre, tenu), { numero: 903, echange: tenu });
+  // Its bus has ended one since: the open one is another one.
+  assert.equal(suite(autre, faire('I2CINT', 0x76), tenu), null);
+  assert.equal(suite(autre, autre, faire('I2CINT', 0x20, { ouvertApres: 902 })), null);
+  assert.equal(suite(autre, autre), null);
+});
+
 test('the open item among the same ones: their line is about it', () => {
   const fini = { bus: 'SERIE', origine: 'simule', parties: [{ octets: [0x3f] }] };
   const ouvert = { ...fini, ouvertApres: 1 };

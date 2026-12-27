@@ -502,6 +502,8 @@ export function creerSimulateur({
       finisSpi = ajouterLot(finisSpi, { liste: [ouvertSpi], oublies: 0 }, ECHANGES_GARDES);
     }
     ouvertSpi = null;
+    if (ouvert) finis = ajouterLot(finis, { liste: [ouvert], oublies: 0 }, MESSAGES_GARDES);
+    ouvert = null;
     moteur = releve;
     releve = null;
     arretEnCours = false;

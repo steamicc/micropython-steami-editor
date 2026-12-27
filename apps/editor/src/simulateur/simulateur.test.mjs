@@ -1716,6 +1716,25 @@ test('the items that are open say after how many, those that have ended say noth
   assert.deepEqual(marques('echangesSpi'), [undefined, undefined, undefined]);
 });
 
+test('the line of text that is open stays when the engine is lost, before those of the console', () => {
+  const b = banc();
+  const worker = b.demarrer();
+  worker.envoyer('serie', lotSerie(1, 0, 0, 'ouvert'));
+  b.image();
+  worker.casser('error', 'boum');
+  b.simulateur.commander('1');
+  b.worker.envoyer('pret');
+  b.worker.envoyer('serie', lotSerie(1, 0, 1));
+  b.image();
+  assert.deepEqual(b.simulateur.messages.liste, [
+    { numero: 0 },
+    { numero: 'ouvert' },
+    { numero: 1 },
+  ]);
+  b.simulateur.executer(projet('b'));
+  assert.deepEqual(b.simulateur.messages.liste, []);
+});
+
 const lotSerie = (n, oublies = 0, premier = 0, ouvert) => ({
   ...lot(n, oublies, premier),
   ...(ouvert !== undefined && { ouvert: { numero: ouvert } }),
