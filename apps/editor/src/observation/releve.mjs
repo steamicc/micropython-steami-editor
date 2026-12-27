@@ -1,6 +1,7 @@
 // Turns the messages of the observer of the board (carte.mjs) back into captures, for
 // controler() and the decoder of the observed bus, and into values. A capture that is not whole is
 // never taken for a good one.
+import { decoderSpi, tropRapide } from '../bus/spi.mjs';
 
 // The bits of the duration in the word of a run, after those of its level. The SPI bus has four
 // lines: 12 bits of duration, else 14.
@@ -28,10 +29,15 @@ function lireReglage(cr1, ouvert = false) {
 // opened by the line) leaves one reading to trust, two different settings leave none. The first
 // reading may be before any transfer of the program; the second one, which follows the line,
 // counts only for an SPI that is enabled.
-function reglageDe({ s, cr1, cr1_debut }) {
+// A line that closes the SPI itself may have set it again: the first reading gives no byte. But when
+// no clock is seen and that reading is too fast for the capture, it says why.
+function reglageDe({ s, cr1, cr1_debut, f }, suites) {
   const fin = lireReglage(cr1);
-  if (!s) return fin;
   const debut = lireReglage(cr1_debut, true);
+  if (!s) {
+    if (fin || !debut || !tropRapide(debut, f)) return fin;
+    return decoderSpi({ frequence: f, suites }).length ? null : debut;
+  }
   if (!debut || !fin) return fin ?? debut;
   return Object.keys(fin).every((cle) => fin[cle] === debut[cle]) ? fin : null;
 }
@@ -125,7 +131,7 @@ export function creerReleve({
           suites,
           // The end of the line was not seen.
           ...(entete.s && { sansFin: true }),
-          ...('cr1' in entete && { reglage: reglageDe(entete) }),
+          ...('cr1' in entete && { reglage: reglageDe(entete, suites) }),
           defaut: entiere && connu ? DEFAUTS[entete.defaut] : 'reglage',
         },
       });
