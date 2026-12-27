@@ -47,6 +47,7 @@ const Ligne = memo(function Ligne(proprietes) {
   // In the simulator, the exchanges of the observed line stand out. On the board, all are.
   const { origine, pendant } = echange;
   const observee = reperes && origine === 'simule' && pendant;
+  const choisir = () => onChoisir({ numero: dernier, echange });
   return (
     <li
       role="option"
@@ -56,7 +57,11 @@ const Ligne = memo(function Ligne(proprietes) {
       data-etat={etat}
       data-bus={echange.bus}
       data-observee={observee ? true : undefined}
-      onClick={() => onChoisir({ numero: dernier, echange })}
+      // Chosen as soon as it is pressed: the list may move on before the release, and no line would
+      // get the click. A tap sends both; a finger that scrolls, none. A click alone comes from a
+      // screen reader.
+      onMouseDown={(e) => e.button === 0 && choisir()}
+      onClick={(e) => e.detail === 0 && choisir()}
     >
       <span className="echanges-numero">{T.numero(numero)}</span>
       {observee && (
