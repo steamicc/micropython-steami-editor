@@ -40,7 +40,11 @@ re-exports all of them.
 
 DAP.js is not bundled: the page must serve `dap.umd.js` itself, by default at
 `/vendor/dapjs-2.3.0/dap.umd.js`. Another URL can be given as the optional second argument of
-`carte.connecter(id, urlDapjs)`.
+`carte.connecter(id, urlDapjs)`. It is not loaded when the page already has the global `DAPjs`.
+
+By default, `connecter` takes the only board already allowed for the site, or opens the browser's window.
+A page with its own choice of the board, or that connects again without a click, gives the USB device:
+`carte.connecter(id, undefined, { choisir: async () => device })`.
 
 ## Python errors
 

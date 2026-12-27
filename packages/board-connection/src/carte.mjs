@@ -414,8 +414,18 @@ async function carteAutorisee() {
   }
 }
 
+// La seule carte déjà autorisée, sinon celle que le lecteur choisit dans la fenêtre du navigateur.
+async function choisirCarte() {
+  return (
+    (await carteAutorisee()) ??
+    (await navigator.usb.requestDevice({ filters: [{ vendorId: VENDOR_ID_DAPLINK }] }))
+  );
+}
+
 // id : l'exemple sous lequel on a cliqué, qui affichera une éventuelle erreur.
-async function connecter(id, urlDapjs = URL_DAPJS) {
+// choisir : donne l'appareil USB à ouvrir, pour une page qui a sa propre fenêtre de choix
+// (l'éditeur MakeCode) ou qui se reconnecte sans clic.
+async function connecter(id, urlDapjs = URL_DAPJS, { choisir = choisirCarte } = {}) {
   if (dap || etat.occupee) return;
   appareilPerdu = null;
   // Tampon, console et messages sont ceux de la connexion précédente.
@@ -427,11 +437,7 @@ async function connecter(id, urlDapjs = URL_DAPJS) {
   try {
     // Choix de la carte d'abord : requestDevice doit suivre de près le clic
     // de l'utilisateur.
-    appareil =
-      (await carteAutorisee()) ??
-      (await navigator.usb.requestDevice({
-        filters: [{ vendorId: VENDOR_ID_DAPLINK }],
-      }));
+    appareil = await choisir();
     // Une libération pas encore finie garde l'interface USB : on l'attend.
     await liberation;
     await chargerDapjs(urlDapjs);
