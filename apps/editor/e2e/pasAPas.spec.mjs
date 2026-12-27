@@ -546,9 +546,9 @@ test('on a phone, the exchanges of a step are told under many variables', async 
   await lancer(page, { programme, largeur: 390, hauteur: 844 });
   await expect(bouton(page, 'Compris')).toBeVisible();
   await avancer(page, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12);
+  await verifierEnVue(titre(page, 11));
+  await verifierEnVue(liste(page).getByRole('option').first());
   await enVue(variable(page, 'x'));
-  await enVue(titre(page, 11));
-  await enVue(panneau(page).getByText(T.nombreEchanges(1)));
 });
 
 const APPELLE = `from machine import I2C

@@ -4,7 +4,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { TEXTES_BUS as T } from '../textes/bus.fr.mjs';
 import { TEXTES } from '../textes/fr.mjs';
 import { Echanges } from './Echanges.jsx';
-import { dansFonction } from './fonction.mjs';
+import { dansFonction, sortDuProgramme } from './fonction.mjs';
 import { titreDesEchanges } from './lignes.mjs';
 import { sansRepetition } from './touches.mjs';
 
@@ -202,9 +202,6 @@ export function useSuiviDuPas(pas, { onContinuer, onPause }) {
   return { avance, ...useOrdres(enPas, { onContinuer, onPause }) };
 }
 
-// What ends the program without an error, wherever it is.
-const SORTIE = /\bSystemExit\b|\b(exit|reset|deepsleep)\s*\(/;
-
 // pas: simulateur.pas, or null. bilan: simulateur.bilan while it is about main.py as it is, or
 // null. programme: { source (main.py as launched), change (main.py is not that any more, or
 // another project is on screen) }. Its head is always there, empty without a step by step: a live
@@ -221,7 +218,7 @@ export function PasAPas({ pas, bilan, programme, suivi, ...ordres }) {
   const texteDe = (n) => programme?.source.split('\n')[n - 1] ?? '';
   const code = enPas && !avance && texteDe(enPas.ligne).trim();
   // At the end, only an error or an exit may have left a function.
-  const sorti = vu && (vu.erreur || SORTIE.test(texteDe(vu.precedente)));
+  const sorti = vu && (vu.erreur || sortDuProgramme(texteDe(vu.precedente)));
   const ligne = enPas ? enPas.ligne : sorti ? vu.precedente : null;
   const enFonction = Boolean(ligne && programme) && dansFonction(programme.source, ligne);
   // On a narrow and low panel, the bar above leaves its room to the step by step, once.

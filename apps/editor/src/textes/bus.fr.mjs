@@ -203,7 +203,7 @@ export const TEXTES_BUS = {
   variables: 'Variables',
   aucuneVariable: 'Aucune variable pour l’instant.',
   dansFonction:
-    'Dans une fonction\u00a0: seules les variables que la ligne a modifiées par «\u00a0=\u00a0».',
+    'Variables de la fonction\u00a0: seules celles qu’un «\u00a0=\u00a0» vient de changer.',
   changee: 'changée',
   autresVariables: (n) => `… et ${n} autre${n > 1 ? 's' : ''}.`,
   // The end of a step by step.
