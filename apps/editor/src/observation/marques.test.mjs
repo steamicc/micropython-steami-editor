@@ -85,6 +85,17 @@ test('the line that can be observed', () => {
   assert.deepEqual(ligneObservable('def f():\n    global k\n    k = 1', 2), { ligne: 3 });
 });
 
+test('a docstring is not observed: the next statement is, and it stays the first of its body', () => {
+  assert.deepEqual(ligneObservable('def f():\n    """a\n    b"""\n    return 1', 3), { ligne: 4 });
+  assert.deepEqual(ligneObservable('"""Doc."""\nv = 1', 1), { ligne: 2 });
+  assert.deepEqual(ligneObservable('v = 1\n"fin"', 2), { refus: 'aucune' });
+  assert.equal(
+    marquer('"""Doc."""; v = 1', [1]),
+    '"""Doc."""; _steami_pt(1); v = 1; _steami_pt(-1, v)',
+  );
+  assert.equal(marquer('"""Doc."""\nv = 1', [1]), '"""Doc."""\nv = 1');
+});
+
 test('a line with nothing to observe, or a program that cannot be read', () => {
   assert.deepEqual(ligneObservable('v = 1\n\n# fin', 3), { refus: 'aucune' });
   assert.deepEqual(ligneObservable('', 1), { refus: 'aucune' });
@@ -448,7 +459,7 @@ test('step: a line that starts with a string is not a docstring', () => {
 
 test('step: observing one line is unchanged', () => {
   assert.equal(marquer('if x: v = 1', [1]), 'if x: _steami_pt(1); v = 1; _steami_pt(-1, v)');
-  assert.equal(marquer('"d"', [1]), '_steami_pt(1); "d"; _steami_pt(-1)');
+  assert.equal(marquer('"d", 1', [1]), '_steami_pt(1); "d", 1; _steami_pt(-1)');
 });
 
 test('step: the variables of each line with an end mark, and the names in their order', () => {
