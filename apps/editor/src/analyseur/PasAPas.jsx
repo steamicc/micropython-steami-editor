@@ -1,6 +1,6 @@
 // The step by step of the simulator, in the I²C view: the next line, the orders, the variables
 // and the exchanges since the stop before; then the same at the end of the program.
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { TEXTES_BUS as T } from '../textes/bus.fr.mjs';
 import { TEXTES } from '../textes/fr.mjs';
 import { Echanges } from './Echanges.jsx';
@@ -79,7 +79,12 @@ function montrerChangees(boite) {
   const rangs = boite.querySelectorAll('tr[data-change]');
   if (rangs.length === 0) return;
   const [premier, dernier] = [rangs[0], rangs[rangs.length - 1]];
-  const hauteur = dernier.getBoundingClientRect().bottom - premier.getBoundingClientRect().top;
+  const { bottom } = dernier.getBoundingClientRect();
+  const hauteur = bottom - premier.getBoundingClientRect().top;
+  // With the title, when they hold under it. On a narrow screen the view is lower than the box.
+  const vue = (boite.closest('.observation-vue') ?? boite).getBoundingClientRect();
+  const fond = Math.min(boite.getBoundingClientRect().bottom, vue.bottom);
+  if (bottom + boite.scrollTop <= fond) boite.scrollTop = 0;
   if (hauteur <= boite.clientHeight - hauteurNote(boite)) montrerRang(dernier, boite);
   montrerRang(premier, boite);
 }
@@ -99,12 +104,14 @@ function montrerRang(rang, boite) {
 // enFonction: the line is in a function, whose variables are not all there.
 function Variables({ variables, total, enFonction }) {
   const boite = useRef(null);
+  const titre = useId();
   useLayoutEffect(() => montrerChangees(boite.current), [variables]);
   return (
     <div className="pas-variables" ref={boite}>
+      {/* Not a caption: the note goes between the title and the rows, and stays over them. */}
+      <h3 id={titre}>{T.variables}</h3>
       {enFonction && <p className="pas-note">{T.dansFonction}</p>}
-      <table>
-        <caption>{T.variables}</caption>
+      <table aria-labelledby={titre}>
         <tbody>
           {variables.map(({ nom, texte, change }) => (
             <tr key={nom} data-change={change || undefined}>

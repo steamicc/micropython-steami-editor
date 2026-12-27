@@ -489,8 +489,11 @@ r = aire(4)
   await avancer(page, 2);
   const note = panneau(page).getByText(T.dansFonction);
   await expect(panneau(page)).not.toContainText(T.aucuneVariable);
-  // Above the table, and short.
-  const [n, table] = [await note.boundingBox(), await panneau(page).locator('table').boundingBox()];
+  // Under the title, above the rows, and short.
+  const n = await note.boundingBox();
+  const nom = await panneau(page).getByRole('heading', { name: T.variables }).boundingBox();
+  const table = await panneau(page).getByRole('table', { name: T.variables }).boundingBox();
+  expect(nom.y + nom.height).toBeLessThanOrEqual(n.y);
   expect(n.y + n.height).toBeLessThanOrEqual(table.y);
   const interligne = await note.evaluate((e) => {
     const plage = document.createRange();
@@ -514,8 +517,15 @@ for (const [largeur, hauteur] of [
     await arretAvant(page, 5);
     await avancer(page, 6, 7, 8, 9, 10, 11, 12, 13, 2, 3, 4);
     const note = panneau(page).getByText(T.dansFonction);
+    // On a phone the row takes the place of the title.
+    if (largeur > 600) await enVue(panneau(page).getByRole('heading', { name: T.variables }));
     await enVue(note);
     await enVue(variable(page, 'z'));
+    // Not under the note.
+    const [n, z] = [await note.boundingBox(), await variable(page, 'z').boundingBox()];
+    expect(z.y).toBeGreaterThanOrEqual(n.y + n.height - 1);
+    // What the line before has set is not there any more: what the note says.
+    await expect(variable(page, 'carre')).toHaveCount(0);
     await page.locator('.pas-variables').evaluate((e) => (e.scrollTop = e.scrollHeight));
     await enVue(note);
   });
