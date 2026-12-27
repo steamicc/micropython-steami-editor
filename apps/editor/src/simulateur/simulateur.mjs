@@ -35,7 +35,7 @@ const DELAI_CHARGEMENT_MS = 120_000;
 // catches the KeyboardInterrupt) is ended with its engine after this time.
 const DELAI_ARRET_MS = 500;
 
-// How often the page looks for the I2C exchanges that a long computation retains.
+// How often the page looks for what a long computation retains.
 const PERIODE_RETENUS_MS = 100;
 
 // The Jacdac modules that a program names are plugged when it starts, by extensions: it does not
@@ -45,6 +45,8 @@ const DELAI_MODULES_MS = 3000;
 const AUCUN = Object.freeze([]);
 
 const SANS_ECHANGES = Object.freeze({ liste: AUCUN, oublies: 0, valeur: null });
+
+const SANS_OUVERTS = Object.freeze({ I2CINT: null, I2CEXT: null });
 
 const SANS_MESSAGES = Object.freeze({ liste: AUCUN, oublies: 0 });
 
@@ -199,6 +201,9 @@ export function creerSimulateur({
   let planifie = false;
 
   // Told apart from the rest: the batches come several times a second.
+  // Those that have ended, by bus the one that waits for its stop, and echanges, with both.
+  let finisI2c = SANS_MESSAGES;
+  let ouvertsI2c = SANS_OUVERTS;
   let echanges = SANS_ECHANGES;
   const abonnesEchanges = new Set();
   let echangesJacdac = SANS_JACDAC;
@@ -244,11 +249,14 @@ export function creerSimulateur({
     for (const fn of [...abonnesMessages]) fn();
   }
 
-  // A batch of the engine (journalI2c.mjs).
-  function garderEchanges({ sansFin, valeur, ...lot }) {
+  // A batch of the engine (journalI2c.mjs), or what was taken in its memory (retenus.mjs).
+  function garderEchanges({ sansFin, valeur, ouverts, ...lot }) {
+    finisI2c = ajouterLot(finisI2c, lot, ECHANGES_GARDES);
+    ouvertsI2c = { ...ouvertsI2c, ...ouverts };
+    const tenus = Object.values(ouvertsI2c).filter(Boolean);
     changerEchanges({
       ...echanges,
-      ...ajouterLot(echanges, lot, ECHANGES_GARDES),
+      ...ajouterLot(finisI2c, { liste: tenus, oublies: 0 }, ECHANGES_GARDES),
       ...(sansFin !== undefined && { sansFin }),
       ...(valeur && { valeur }),
     });
@@ -272,18 +280,24 @@ export function creerSimulateur({
     changerEchangesSpi(tous);
   }
 
-  // The exchanges of moteur: its messages, and what it cannot send while it computes. The I2C
-  // ones, then the SPI ones.
-  const nouvelleReception = () =>
-    creerReception({ lire: memoire?.lireRetenus, garder: garderEchanges });
-  const nouvelleReceptionSpi = () =>
-    creerReception({ lire: memoire?.lireRetenusSpi, garder: garderSpi });
-  let reception = nouvelleReception();
-  let receptionSpi = nouvelleReceptionSpi();
+  // The exchanges and the lines of text of moteur: its messages, and what it cannot send while it
+  // computes.
+  const nouvellesReceptions = () => ({
+    i2c: creerReception({ lire: memoire?.lireRetenus, garder: garderEchanges }),
+    spi: creerReception({ lire: memoire?.lireRetenusSpi, garder: garderSpi }),
+    jacdac: creerReception({ lire: memoire?.lireRetenusJacdac, garder: garderJacdac }),
+    serie: creerReception({ lire: memoire?.lireRetenusSerie, garder: garderMessages }),
+  });
+  let receptions = nouvellesReceptions();
   function regarderRetenus(tout) {
-    reception.regarder(tout);
-    receptionSpi.regarder(tout);
+    for (const reception of Object.values(receptions)) reception.regarder(tout);
   }
+  // A message without an open item says that there is none.
+  function recevoirI2c({ ouverts, ...lot }) {
+    const aDire = ouverts || Object.values(ouvertsI2c).some(Boolean);
+    receptions.i2c.recevoir({ ...lot, ...(aDire && { ouverts: { ...SANS_OUVERTS, ...ouverts } }) });
+  }
+  const recevoirSerie = (lot) => receptions.serie.recevoir({ ouvert: null, ...lot });
   let releveRetenus = null; // the timer that looks for them
   function cesserReleve() {
     clearInterval(releveRetenus);
@@ -294,11 +308,11 @@ export function creerSimulateur({
     else cesserReleve();
   }
 
-  // A batch of the engine (journalSerie.mjs). They come with each packet of the console: the
-  // page is told once a frame, as for the console.
-  function garderMessages({ ouvert: suite = null, ...lot }) {
+  // A batch of the engine (journalSerie.mjs), or what was taken in its memory. They come with each
+  // packet of the console: the page is told once a frame, as for the console.
+  function garderMessages({ ouvert: suite, ...lot }) {
     finis = ajouterLot(finis, lot, MESSAGES_GARDES);
-    ouvert = suite;
+    if (suite !== undefined) ouvert = suite;
     if (messagesPrevus) return;
     messagesPrevus = true;
     planifier(() => {
@@ -478,9 +492,10 @@ export function creerSimulateur({
     quitter(moteur);
     externes.enMarche(false);
     cesserReleve();
-    reception = nouvelleReception();
-    receptionSpi = nouvelleReceptionSpi();
+    receptions = nouvellesReceptions();
     // What the engine that is left held stays as it was told.
+    finisI2c = { liste: echanges.liste, oublies: echanges.oublies };
+    ouvertsI2c = SANS_OUVERTS;
     finisSpi = echangesSpi;
     ouvertSpi = null;
     moteur = releve;
@@ -608,13 +623,13 @@ export function creerSimulateur({
     if (message.type === 'place') memoire.deposerTout();
     if (message.type === 'sortie') {
       memoire.accuser(message.texte);
-      if (message.serie) garderMessages(message.serie);
+      if (message.serie) recevoirSerie(message.serie);
     }
     // What the program did before the stop.
-    if (message.type === 'echanges') reception.recevoir(message);
-    if (message.type === 'echangesJacdac') garderJacdac(message);
-    if (message.type === 'echangesSpi') receptionSpi.recevoir(message);
-    if (message.type === 'serie') garderMessages(message);
+    if (message.type === 'echanges') recevoirI2c(message);
+    if (message.type === 'echangesJacdac') receptions.jacdac.recevoir(message);
+    if (message.type === 'echangesSpi') receptions.spi.recevoir(message);
+    if (message.type === 'serie') recevoirSerie(message);
     if (message.type !== 'fin') return;
     clearTimeout(moteur.limite);
     arretEnCours = false;
@@ -635,7 +650,7 @@ export function creerSimulateur({
     switch (message.type) {
       case 'sortie':
         recus.push(message.texte);
-        if (message.serie) garderMessages(message.serie);
+        if (message.serie) recevoirSerie(message.serie);
         demanderImage();
         break;
       case 'clavier':
@@ -643,16 +658,16 @@ export function creerSimulateur({
         publier();
         break;
       case 'echanges':
-        reception.recevoir(message);
+        recevoirI2c(message);
         break;
       case 'echangesJacdac':
-        garderJacdac(message);
+        receptions.jacdac.recevoir(message);
         break;
       case 'echangesSpi':
-        receptionSpi.recevoir(message);
+        receptions.spi.recevoir(message);
         break;
       case 'serie':
-        garderMessages(message);
+        recevoirSerie(message);
         break;
       case 'pause':
         if (pas && !pas.refus) {
@@ -691,7 +706,7 @@ export function creerSimulateur({
   // « continuer », those of the last passage of the line that has just run (debut: how many there
   // were before it), with those of the functions that it called.
   function depuisLArret({ precedente, debut, variables, total }) {
-    const { liste, oublies } = echanges;
+    const { liste, oublies } = finisI2c;
     const apresContinuer = dernierOrdre === 'continuer';
     const depuis = apresContinuer ? debut : vusAuPas;
     let montres = liste.slice(Math.max(0, depuis - oublies));
@@ -844,6 +859,8 @@ export function creerSimulateur({
       noms: marquee?.noms ?? [],
       affecte: marquee?.affecte ?? false,
     };
+    finisI2c = SANS_MESSAGES;
+    ouvertsI2c = SANS_OUVERTS;
     if (observe || echanges !== SANS_ECHANGES) {
       changerEchanges(observe ? { ...SANS_ECHANGES, observe } : SANS_ECHANGES);
     }

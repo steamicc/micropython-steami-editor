@@ -284,6 +284,7 @@ export function creerLigne({
       avancer(t);
       const fin = t + duree(octets.length);
       const trames = [];
+      let sansReponse = false;
       envoyer(t, Uint8Array.from(octets), null, trames);
       for (let i = 0; i + 12 <= octets.length;) {
         const finTrame = finDeTrame(octets, i, octets.length);
@@ -293,8 +294,11 @@ export function creerLigne({
         }
         trames.push([octets.slice(i, finTrame), { carte: true, depart: surDepart() }]);
         recevoir(octets, i, finTrame, fin);
+        // A command: the program may compute for ever without looking at the line again.
+        sansReponse ||= (octets[i + 3] & (CMD | ACK)) === CMD && octets[i + 15] >> 4 === 0;
         i = finTrame;
       }
+      if (sansReponse) for (const arrivee of enRoute) if (arrivee.temps <= fin) dire(arrivee);
     },
     // Puts a module on the line, powered if module.branche; its behaviour is optional.
     poser(module, comportement = {}) {

@@ -8,7 +8,7 @@ import { SANS_TEMOIN } from './retenus.mjs';
 // most as long. When the end does come, all of them are, told by their numbers to the page.
 const DUREE_SANS_FIN = 50; // ms
 // Between two sendings while the program goes on.
-const PERIODE = 100; // ms
+export const PERIODE = 100; // ms
 
 // The items of liste with the lines that plages tell: [{ de, a, pendant }], those numbered
 // after de and up to a, counted from 1 in the order they ended. avant: how many before liste.
@@ -41,8 +41,6 @@ const RIEN = { attend: () => false, presse: () => false, prendre: () => ({}) };
 // horloge() gives milliseconds. periode: between two sendings of what waits.
 // temoin: told of what waits as it comes: element(e), plage(p), false when it has no room for it,
 // which then leaves at once; envoye(total), all that ended up to total has left.
-// unParUn: the items may end in another order than they started, or without having been given by
-// nouveau(): those of a line are told one by one, not by all that ended since its entry.
 export function creerLots({
   envoyer,
   horloge,
@@ -50,7 +48,6 @@ export function creerLots({
   periode = PERIODE,
   annexe = RIEN,
   temoin = SANS_TEMOIN,
-  unParUn = false,
 }) {
   let finis = [];
   let oublies = 0;
@@ -58,10 +55,9 @@ export function creerLots({
   let marque = null; // the line of the program that runs, when it is known
   let terme = Infinity; // when it is over without saying so
   let total = 0; // items ended since the start
-  let entree = 0; // total at the entry of the line
   const tardifs = new WeakMap(); // those that started after terme, with their line
   let tardif = false; // one did, since the entry
-  let numeros = []; // unParUn: [{ de, a }], those of the line that did, and have ended
+  let numeros = []; // [{ de, a }], those of the line that have ended
   let plages = [];
   let dernierEnvoi = -Infinity;
 
@@ -93,6 +89,9 @@ export function creerLots({
     if (lot) envoyer(lot);
   }
 
+  // Whether an item is of the line that runs, even if it is not told yet.
+  const estDeLaLigne = (element) => element.pendant === marque || tardifs.get(element) === marque;
+
   // The last item that ended is of the line. Of those that are forgotten, nothing is kept.
   function numeroter() {
     if (numeros.at(-1)?.a === total - 1) numeros.at(-1).a = total;
@@ -121,9 +120,9 @@ export function creerLots({
       }
       return element;
     },
-    // The line that runs adds to an item started before it: the item is of that line.
+    // The line that runs adds to an item started before it: the item is of that line. Often called.
     completer(element) {
-      if (!marque) return;
+      if (!marque || estDeLaLigne(element)) return;
       if (horloge() <= terme) element.pendant = marque;
       else {
         tardifs.set(element, marque);
@@ -134,7 +133,7 @@ export function creerLots({
       attendre();
       finis.push(element);
       total++;
-      if (unParUn && marque && tardifs.get(element) === marque) numeroter();
+      if (marque && estDeLaLigne(element)) numeroter();
       // Not at each one: a program may make thousands of them before the next sending.
       if (finis.length === 2 * taille) oublies += finis.splice(0, taille).length;
       relancer();
@@ -149,23 +148,19 @@ export function creerLots({
     pendant(ou) {
       marque = ou;
       terme = horloge() + DUREE_SANS_FIN;
-      entree = total;
       tardif = false;
       numeros = [];
     },
-    // The end of the line: all since its entry is of it. ouverts: the items not finished yet.
+    // The end of the line: all its items are told. ouverts: the items not finished yet.
     // Gives whether the page has to be told, with a new plage.
     sortir(ouverts) {
       const aDire = Boolean(marque && tardif);
       if (aDire) {
         attendre();
-        const siennes = unParUn ? numeros : [{ de: entree, a: total }];
-        const nouvelles = siennes.map((plage) => ({ ...plage, pendant: marque }));
+        const nouvelles = numeros.map((plage) => ({ ...plage, pendant: marque }));
         plages.push(...nouvelles);
         for (const element of ouverts) {
-          if (unParUn ? tardifs.get(element) === marque : tardifs.has(element)) {
-            element.pendant = marque;
-          }
+          if (tardifs.get(element) === marque) element.pendant = marque;
         }
         for (const plage of nouvelles) if (!temoin.plage(plage)) expedier();
       }

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { creerJournalI2c } from './journalI2c.mjs';
+import { creerJournalSerie } from './journalSerie.mjs';
 import { creerJournalSpi } from './journalSpi.mjs';
 import { ajouterLot } from './journalLots.mjs';
 import { coteMoteur, creerMemoire } from './memoire.mjs';
@@ -250,4 +251,164 @@ test('a held selection: the page has it before the program computes for ever', (
   assert.equal(ouvert.parties[0].envoyes.at(-1), 2999 & 0xff);
   assert.equal(page.liste.length, 1 + Math.floor(2999 / 256));
   assert.ok(page.liste.slice(1).every((e) => e.coupe && e.suite));
+});
+
+test('the I2C exchanges without their stop, on both buses, until they have it', () => {
+  const { journal, reception, horloge, livrer, recus, page } = banc();
+  const ouverts = () => recus.at(-1).ouverts;
+  journal.ecrire('I2CINT', 0x76, [0xf7], true, false);
+  journal.ecrire('I2CEXT', 0x3c, [1], true, false);
+  journal.lire('I2CINT', 0x76, null, false); // nobody any more: it ends
+  journal.ecrire('I2CINT', 0x20, [9], true, false);
+  reception.regarder();
+  assert.equal(page.liste.length, 1);
+  assert.deepEqual(
+    [ouverts().I2CINT, ouverts().I2CEXT].map((e) => [e.coupe, e.parties[0].octets]),
+    [
+      [true, [9]],
+      [true, [1]],
+    ],
+  );
+  // A message says them too, once they are open for a period: the memory is then empty.
+  horloge.t = 100;
+  journal.expedier();
+  livrer();
+  assert.deepEqual(Object.keys(ouverts()).sort(), ['I2CEXT', 'I2CINT']);
+  journal.lire('I2CINT', 0x20, [0], true);
+  reception.regarder(true);
+  assert.deepEqual(ouverts(), { I2CINT: null });
+  assert.equal(page.liste.length, 2);
+  journal.vider();
+  assert.equal('ouverts' in recus.at(-1), true);
+  livrer();
+  assert.equal(page.liste.at(-1).coupe, true);
+  assert.equal(page.liste.length, 3);
+});
+
+test('an I2C exchange that has just started: in no message, but still in the memory', () => {
+  const { journal, reception, horloge, transit, livrer, recus } = banc();
+  lit(journal, 1);
+  horloge.t = 200;
+  journal.ecrire('I2CINT', 0x76, [0xf7], true, false);
+  journal.relancer();
+  assert.deepEqual(
+    transit.map((lot) => [lot.liste.length, 'ouverts' in lot]),
+    [[1, false]],
+  );
+  livrer();
+  // The program then computes for ever.
+  reception.regarder(true);
+  assert.deepEqual(recus.at(-1).ouverts.I2CINT.parties[0].octets, [0xf7]);
+});
+
+test('open I2C exchanges larger than the memory: they leave by a message, whole', () => {
+  const { journal, reception, livrer, recus } = banc();
+  journal.ecrire('I2CINT', 0x76, Array(300_000).fill(7), true, false);
+  livrer();
+  assert.equal(recus.at(-1).ouverts.I2CINT.parties[0].octets.length, 300_000);
+  for (let i = 0; i < 16; i++) journal.ecrire('I2CEXT', 0x3c, Array(2100).fill(i), true, false);
+  livrer();
+  reception.regarder(true);
+  const vus = recus.findLast((lot) => lot.ouverts?.I2CEXT).ouverts.I2CEXT;
+  assert.equal(vus.parties.length, 16);
+});
+
+function bancSerie() {
+  const memoire = creerMemoire();
+  const transit = [];
+  const page = { liste: [], oublies: 0, ouvert: null };
+  const horloge = { t: 0 };
+  const journal = creerJournalSerie({
+    envoyer: (lot) => transit.push(lot),
+    horloge: () => horloge.t,
+    temoin: creerTemoin(coteMoteur(memoire.tampon).retenusSerie),
+  });
+  const reception = creerReception({
+    lire: memoire.lireRetenusSerie,
+    garder(lot) {
+      Object.assign(page, ajouterLot(page, lot, 500));
+      if (lot.ouvert !== undefined) page.ouvert = lot.ouvert;
+    },
+  });
+  const texte = (m) => m && String.fromCharCode(...m.parties[0].octets);
+  return {
+    ...{ journal, transit, reception, horloge, page, texte },
+    ecrire: (t) => Array.from(t, (c) => journal.octet(c.charCodeAt(0))),
+    livrer: () => transit.splice(0).forEach((lot) => reception.recevoir({ ouvert: null, ...lot })),
+  };
+}
+
+test('a line of text without its end, with the line of the program that added to it last', () => {
+  const b = bancSerie();
+  b.ecrire('ab');
+  b.journal.pendant({ ligne: 2, passage: 1 });
+  b.ecrire('c');
+  b.horloge.t = 60;
+  b.ecrire('d');
+  b.reception.regarder(true);
+  assert.equal(b.texte(b.page.ouvert), 'abcd');
+  assert.deepEqual(b.page.ouvert.pendant, { ligne: 2, passage: 1 });
+  b.journal.sortir();
+  // The console takes it: what follows is added to it.
+  b.journal.expedier();
+  b.livrer();
+  b.ecrire('e');
+  b.reception.regarder(true);
+  assert.equal(b.texte(b.page.ouvert), 'abcde');
+  b.ecrire('\n');
+  b.journal.expedier();
+  b.livrer();
+  assert.deepEqual([b.page.liste.map(b.texte), b.page.ouvert], [['abcde\r\n'], null]);
+});
+
+test('text without any end of line: each cut message once, by the memory then by a message', () => {
+  const b = bancSerie();
+  b.ecrire('x'.repeat(3000));
+  assert.equal(b.transit.length, 0);
+  b.reception.regarder(true);
+  const vus = () => [b.page.liste.map((m) => [m.coupe, b.texte(m).length]), b.texte(b.page.ouvert)];
+  const attendu = [[[true, 1024], [true, 1024]], 'x'.repeat(952)]; // prettier-ignore
+  assert.deepEqual(vus(), attendu);
+  b.journal.expedier();
+  b.livrer();
+  assert.deepEqual(vus(), attendu);
+  // More than the memory holds.
+  b.ecrire('y'.repeat(200_000));
+  assert.ok(b.transit.length > 0);
+  b.livrer();
+  b.reception.regarder(true);
+  const total = b.page.liste.reduce((n, m) => n + m.parties[0].octets.length, 0);
+  assert.equal(total + b.texte(b.page.ouvert).length, 203_000);
+});
+
+test('a selection that has just started: not told as held by a message, but in the memory', () => {
+  const memoire = creerMemoire();
+  const horloge = { t: 0 };
+  const transit = [];
+  const recus = [];
+  const journal = creerJournalSpi({
+    envoyer: (lot) => transit.push(lot),
+    horloge: () => horloge.t,
+    temoin: creerTemoin(coteMoteur(memoire.tampon).retenusSpi),
+  });
+  const reception = creerReception({
+    lire: memoire.lireRetenusSpi,
+    garder: (lot) => recus.push(lot),
+  });
+  journal.transferer([1], [0], false);
+  horloge.t = 90;
+  journal.transferer([2], [0], true);
+  horloge.t = 110;
+  journal.relancer();
+  assert.deepEqual(
+    transit.map((lot) => [lot.liste.length, lot.ouvert]),
+    [[1, null]],
+  );
+  transit.forEach(reception.recevoir);
+  // The program then computes for ever, or waits.
+  reception.regarder(true);
+  assert.deepEqual(recus.at(-1).ouvert.parties[0].envoyes, [2]);
+  horloge.t = 210;
+  assert.equal(journal.avantAttente(), Infinity);
+  assert.deepEqual(transit.at(-1).ouvert.parties[0].envoyes, [2]);
 });

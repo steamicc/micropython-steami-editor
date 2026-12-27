@@ -128,6 +128,8 @@ const ECHANGES = disposer({
   // Those that the next message will have (retenus.mjs): the program may compute for ever first.
   retenus: enCours({ taille: TAILLE_RETENUS }),
   retenusSpi: enCours({ taille: TAILLE_RETENUS }), // the SPI ones, as those
+  retenusJacdac: enCours({ taille: TAILLE_RETENUS }), // the Jacdac ones
+  retenusSerie: enCours({ taille: TAILLE_RETENUS }), // the text printed on the serial line
 
   // --- The output -----------------------------------------------------------------------
   // Characters that the page has displayed (the counter wraps).
@@ -397,6 +399,9 @@ export function creerMemoire({ horloge = horlogeCommune } = {}) {
     lireRetenus: () => e.retenus.lire(),
     // The SPI ones.
     lireRetenusSpi: () => e.retenusSpi.lire(),
+    // The Jacdac ones, and the messages of the serial line.
+    lireRetenusJacdac: () => e.retenusJacdac.lire(),
+    lireRetenusSerie: () => e.retenusSerie.lire(),
 
     // { rouge, vert, bleu }: lit or not.
     lireLed() {
@@ -582,6 +587,8 @@ export function coteMoteur(tampon) {
     // { ajouter(octets), oublier(numero) }: the I2C exchanges not sent yet (retenus.mjs).
     retenus: e.retenus,
     retenusSpi: e.retenusSpi, // the SPI ones (journalSpi.mjs)
+    retenusJacdac: e.retenusJacdac, // journalJacdac.mjs
+    retenusSerie: e.retenusSerie, // journalSerie.mjs
 
     // bits: 1 red, 2 green, 4 blue.
     allumer(bits) {

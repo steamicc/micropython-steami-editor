@@ -4,7 +4,7 @@
 // selection, each transfer is one. The exchange of a selection that is held has not ended: it is
 // told apart, as cut, for the pupil who never releases P16 to see it.
 import { ECHANGES_GARDES } from './journalI2c.mjs';
-import { creerLots } from './journalLots.mjs';
+import { PERIODE, creerLots } from './journalLots.mjs';
 import { SANS_TEMOIN } from './retenus.mjs';
 
 // The bytes of an exchange, in each direction: a longer one is cut, and goes on in another one.
@@ -12,7 +12,7 @@ import { SANS_TEMOIN } from './retenus.mjs';
 export const OCTETS_MAX = 256;
 
 // envoyer({ liste, oublies, plages?, ouvert }): as creerLots(); ouvert: the exchange of the
-// selection that is held, as it is, or null. temoin: creerTemoin() of retenus.mjs, which has what
+// selection that has been held for a period, as it is, or null. temoin: creerTemoin() of retenus.mjs, which has what
 // waits for the next sending, and the held one at each transfer: the program may then compute for
 // ever.
 export function creerJournalSpi({
@@ -23,15 +23,22 @@ export function creerJournalSpi({
   temoin = SANS_TEMOIN,
 }) {
   let ouvert = null; // the exchange of the selection that is held
+  let depuis = 0; // when it started
   let change = false; // ouvert has something that the page has not
   const lots = creerLots({
-    ...{ envoyer, horloge, taille, periode, temoin },
+    ...{ horloge, taille, periode, temoin },
+    envoyer(lot) {
+      envoyer(lot);
+      // temoin has just been emptied: it takes again the one that the batch does not have.
+      if (ouvert && !lot.ouvert) noter();
+    },
     annexe: {
       attend: () => change,
       presse: () => false,
       prendre() {
         change = false;
-        if (!ouvert) return { ouvert: null };
+        // One that has just started will soon be released.
+        if (!ouvert || horloge() - depuis < (periode ?? PERIODE)) return { ouvert: null };
         // A copy: it goes on.
         const [{ sens, envoyes, recus }] = ouvert.parties;
         const partie = { sens, envoyes: envoyes.slice(), recus: recus.slice() };
@@ -77,6 +84,7 @@ export function creerJournalSpi({
           lots.completer(ouvert);
           if (!sansFil) delete ouvert.sansFil;
         } else {
+          depuis = horloge();
           ouvert = Object.assign(lots.nouveau('SPIEXT'), {
             selection,
             ...(sansFil && { sansFil }),

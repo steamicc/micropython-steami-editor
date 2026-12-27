@@ -5,6 +5,7 @@
 import { creerAssembleur } from '../bus/jacdac.mjs';
 import { ECHANGES_GARDES } from './journalI2c.mjs';
 import { creerLots } from './journalLots.mjs';
+import { SANS_TEMOIN } from './retenus.mjs';
 
 // How many background frames are kept, by a sending as by the page (simulateur.mjs).
 export const FONDS_GARDES = 50;
@@ -17,18 +18,20 @@ const CMD = 1; // the flag of a request
 
 // envoyer({ liste, oublies, plages?, fond? }): as creerLots(); fond: { liste, oublies } of the
 // background frames since the last sending. modules(): the table of creerAssembleur(), read when a
-// frame needs it.
+// frame needs it. temoin: creerTemoin() of retenus.mjs, which has the exchanges that wait for the
+// next sending, not the background.
 export function creerJournalJacdac({
   envoyer,
   horloge,
   modules,
   taille = ECHANGES_GARDES,
   periode,
+  temoin = SANS_TEMOIN,
 }) {
   let fonds = [];
   let fondsOublies = 0;
   const lots = creerLots({
-    ...{ envoyer, horloge, taille, periode, unParUn: true },
+    ...{ envoyer, horloge, taille, periode, temoin },
     annexe: {
       attend: () => fonds.length > 0,
       presse: () => false,

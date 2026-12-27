@@ -125,7 +125,7 @@ export const nouvelAir = () => `steami-banc-${process.pid}-${airs++}`;
 // Runs a program in the real worker, while the test plays the page. air: the name of the
 // air (nouvelAir()) that the boards of the same test share; the bench relays what the radio
 // of the board advertises, as the page does between the tabs. externes: as for
-// lancer(); autres: see demandeDe().
+// lancer(), as observer; autres: see demandeDe().
 export async function lancerDansWorker(
   fichiers,
   {
@@ -133,6 +133,7 @@ export async function lancerDansWorker(
     page = creerMemoire(),
     externes = creerModulesExternes({ memoire: page }),
     autres = [],
+    observer,
     base = DOSSIER.href,
     air = null,
   } = {},
@@ -157,23 +158,35 @@ export async function lancerDansWorker(
   const messages = [];
   let texte = '';
   let reveiller = () => {};
-  // As the page (simulateur.mjs): the exchanges that a computation retains come as messages too.
-  const reception = creerReception({
-    lire: page.lireRetenus,
-    garder: (lot) => messages.push({ type: 'echanges', ...lot }),
-  });
-  const receptionSpi = creerReception({
-    lire: page.lireRetenusSpi,
-    garder: (lot) => messages.push({ type: 'echangesSpi', ...lot }),
-  });
+  // As the page (simulateur.mjs): what a computation retains comes as messages too.
+  const recevoirPar = (type, lire) =>
+    creerReception({ lire, garder: (lot) => messages.push({ type, ...lot }) });
+  let paquet = null; // that of the output whose serial batch is being received
+  const receptions = {
+    echanges: recevoirPar('echanges', page.lireRetenus),
+    echangesSpi: recevoirPar('echangesSpi', page.lireRetenusSpi),
+    echangesJacdac: recevoirPar('echangesJacdac', page.lireRetenusJacdac),
+    serie: creerReception({
+      lire: page.lireRetenusSerie,
+      garder(lot) {
+        if (paquet) paquet.serie = lot;
+        else messages.push({ type: 'serie', ...lot });
+      },
+    }),
+  };
   const releve = setInterval(() => {
-    reception.regarder();
-    receptionSpi.regarder();
+    for (const reception of Object.values(receptions)) reception.regarder();
     reveiller();
   }, 100);
   worker.on('message', (message) => {
-    if (message.type === 'echanges') reception.recevoir(message);
-    else if (message.type === 'echangesSpi') receptionSpi.recevoir(message);
+    const { serie } = message;
+    if (serie) {
+      paquet = { ...message };
+      receptions.serie.recevoir({ ouvert: null, ...serie });
+      messages.push(paquet);
+      paquet = null;
+    } else if (message.type === 'serie') receptions.serie.recevoir({ ouvert: null, ...message });
+    else if (receptions[message.type]) receptions[message.type].recevoir(message);
     else messages.push(message);
     relayer(message, { memoire: page, air: relais, externes });
     if (message.type === 'sortie') {
@@ -243,6 +256,6 @@ export async function lancerDansWorker(
     await worker.terminate();
     throw new Error(etat.message);
   }
-  envoyer({ type: 'executer', ...demandeDe(fichiers, autres) });
+  envoyer({ type: 'executer', ...demandeDe(fichiers, autres), observer });
   return banc;
 }

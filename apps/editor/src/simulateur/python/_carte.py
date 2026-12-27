@@ -222,12 +222,17 @@ def _erreurs_de_la_carte(fonction):
     return appeler
 
 
+_asyncio = None  # the core of the asyncio of the board, which knows the task that runs
+
+
 def preparer():
+    global _asyncio
     import builtins
     import os
 
     for nom in _MODULES:
         __import__(nom)
+    _asyncio = sys.modules["asyncio.core"]
     # These names always give the module of the engine, whose waits are busy loops.
     sys.modules["utime"] = sys.modules["time"]
     sys.modules["umachine"] = sys.modules["machine"]
@@ -317,8 +322,10 @@ _ABSENT = object()
 # Of the observation: the passages of the lines, and _texte(v) of the code given to observer().
 _passages = {}
 _texte = None
-# Whether an entry was marked since the last exit.
-_entree = False
+# The passage of the last entry of each asyncio task without its exit, None being what runs in no
+# task.
+_entrees = {}
+_entrees_max = 20  # beyond, it is looked for those that will never have their exit
 _pendant = steami_sim.pendant
 _valeur = steami_sim.valeur
 
@@ -326,22 +333,30 @@ _valeur = steami_sim.valeur
 # The mark never raises in the program, even with the memory locked. Not a closure: calling one
 # allocates when what it closes over and its arguments are more than five.
 def _marque(n, a=_ABSENT, b=_ABSENT, c=_ABSENT, d=_ABSENT):
-    global _entree
+    global _entrees_max
     try:
-        # Only an exit that follows an entry tells values: after that of a line entered again
-        # before its end (recursion), the outer exit would give its values with the passage of
-        # the inner one. Two asyncio tasks on the same line may still shift that number.
-        entree = _entree
-        _entree = n > 0
+        # Only an exit that follows an entry of the same task tells values: after that of a line
+        # entered again before its end (recursion), the outer exit would give its values with the
+        # passage of the inner one.
+        tache = _asyncio.cur_task
         if n > 0:
+            _entrees.pop(tache, 0)
             _passages[n] = _passages.get(n, 0) + 1
             _pendant(n, _passages[n])
+            _entrees[tache] = _passages[n]
+            if len(_entrees) > _entrees_max:
+                # Those of the tasks that were cancelled in the line. Not at each entry: many
+                # living tasks may be in it.
+                for t in list(_entrees):
+                    if t is not None and t.done():
+                        del _entrees[t]
+                _entrees_max = 2 * len(_entrees) + 20
             return
         # The line is over before its values are read.
         _pendant(0, 0)
         # Without a passage (the entry had no memory), the value is not sent.
-        passage = _passages.get(-n)
-        if entree and passage and a is not _ABSENT:
+        passage = _entrees.pop(tache, 0)
+        if passage and a is not _ABSENT:
             textes = [_texte(v) for v in (a, b, c, d) if v is not _ABSENT]
             _valeur(-n, passage, *textes)
     except Exception:

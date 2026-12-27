@@ -197,3 +197,18 @@ test('a module that talks while the board is being made: the program runs', asyn
   assert.equal(fin, 'normale', texte);
   assert.equal(texte, 'fini\n');
 });
+
+for (const [nom, module, appel, genre] of [
+  ['a reading', 'LightSensor', 'light_level', 'lecture'],
+  ['a command, whose frame has just left', 'KeycapButton', 'identify', 'commande'],
+]) {
+  test(`${nom}, then an endless computation: on the page`, async () => {
+    const banc = await lancerDansWorker(`from jacdac import ${module}
+${module}().${appel}()
+while True:
+    pass
+`);
+    await banc.attendre((m) => m.type === 'echangesJacdac' && m.liste.at(-1)?.genre === genre);
+    await banc.arreter();
+  });
+}

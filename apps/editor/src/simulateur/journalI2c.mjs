@@ -1,6 +1,6 @@
 // The I2C exchanges of the program, gathered in batches for the page. Each has the shape that
 // src/bus/phrases.mjs reads, without any time: nothing is measured here.
-import { creerLots } from './journalLots.mjs';
+import { PERIODE, creerLots } from './journalLots.mjs';
 import { SANS_TEMOIN, accusesEcrits, accusesLus } from './retenus.mjs';
 
 export { marquerPlages } from './journalLots.mjs';
@@ -13,7 +13,9 @@ export const ECHANGES_GARDES = 500;
 // without limit: beyond this many parts, it is cut and goes on in another one.
 const PARTIES_MAX = 16;
 
-// envoyer({ liste, oublies, plages?, sansFin?, valeur? }): as creerLots(); sansFin: sent when
+// envoyer({ liste, oublies, plages?, ouverts?, sansFin?, valeur? }): as creerLots(); ouverts:
+// { bus: the exchange that has waited for its stop for a period, as cut }, with each batch as long
+// as there is one; sansFin: sent when
 // it changes, true once an end of the observed line was missed, or while a line without an end
 // mark runs; valeur: the last { ligne, passage, textes } of the variables of that line since the
 // last sending, which leaves at once when nothing was sent for a period: the program may then
@@ -26,6 +28,8 @@ export function creerJournalI2c({
   temoin = SANS_TEMOIN,
 }) {
   const ouverts = new Map(); // bus -> its exchange that waits for its stop
+  const depuis = new Map(); // bus -> when that exchange started
+  let plein = false; // temoin has no room for one of them: they leave at once
   let jamaisVue = false; // an end of the line was missed
   let annoncee = false; // the line that runs has no mark at its end
   let dite = false; // the sansFin that the page has
@@ -38,12 +42,25 @@ export function creerJournalI2c({
   const sansFin = () => jamaisVue || annoncee;
 
   const lots = creerLots({
-    ...{ envoyer, horloge, taille, periode, temoin },
+    ...{ horloge, taille, periode, temoin },
+    envoyer(lot) {
+      envoyer(lot);
+      // temoin has just been emptied: it takes again those that the batch does not have.
+      for (const [bus, ouvert] of ouverts) if (!lot.ouverts?.[bus]) noter(ouvert);
+    },
     annexe: {
-      attend: () => derniereValeur !== null,
+      attend: () => plein || derniereValeur !== null,
       presse: () => sansFin() !== dite,
       prendre() {
         const champs = {};
+        for (const [bus, ouvert] of ouverts) {
+          // One that has just started will soon have its stop.
+          if (!plein && horloge() - depuis.get(bus) < (periode ?? PERIODE)) continue;
+          // A copy: it goes on.
+          const copie = { ...ouvert, coupe: true, parties: ouvert.parties.slice() };
+          champs.ouverts = { ...champs.ouverts, [bus]: copie };
+        }
+        plein = false;
         if (relue || sansFin() !== dite) champs.sansFin = dite = notee = sansFin();
         relue = false;
         if (derniereValeur) champs.valeur = derniereValeur;
@@ -61,19 +78,34 @@ export function creerJournalI2c({
     if (!temoin.autre({ sansFin: notee })) lots.expedier();
   }
 
+  // It may be the last thing that the program does on the bus.
+  function noter(ouvert) {
+    if (temoin.ouvert(ouvert)) return;
+    plein = true;
+    lots.expedier();
+  }
+
   // arret: the stop that ends it. An address that nobody acknowledges ends it too.
   function ajouter(bus, partie, arret) {
     let echange = ouverts.get(bus);
     if (echange?.parties.length === PARTIES_MAX) {
-      finir({ ...echange, coupe: true });
+      ouverts.delete(bus);
+      finir(Object.assign(echange, { coupe: true }));
       echange = undefined;
     }
-    echange ??= nouveau(bus);
+    if (echange) lots.completer(echange);
+    else {
+      echange = nouveau(bus);
+      if (!arret) depuis.set(bus, horloge());
+    }
     echange.parties.push(partie);
     if (arret || !partie.accuses[0]) {
       ouverts.delete(bus);
       finir(echange);
-    } else ouverts.set(bus, echange);
+    } else {
+      ouverts.set(bus, echange);
+      noter(echange);
+    }
   }
 
   return {
@@ -95,7 +127,7 @@ export function creerJournalI2c({
         ouverts.delete(bus);
         finir(ouvert);
       }
-      finir({ ...nouveau(bus), balayage: adresses });
+      finir(Object.assign(nouveau(bus), { balayage: adresses }));
     },
     // How many exchanges have ended since the start: the number of the last one (marquerPlages()).
     total: lots.total,
@@ -108,9 +140,8 @@ export function creerJournalI2c({
       lots.pendant(ou);
       noterSansFin();
     },
-    // The end of the line: all since its entry is of it.
     sortir() {
-      lots.sortir(ouverts.values());
+      if (lots.sortir(ouverts.values())) for (const ouvert of ouverts.values()) noter(ouvert);
       annoncee = false;
       noterSansFin();
     },
@@ -126,8 +157,9 @@ export function creerJournalI2c({
     avantAttente: lots.avantAttente,
     // What ran is over: all leaves, an exchange without its stop as cut.
     vider() {
-      for (const echange of ouverts.values()) finir({ ...echange, coupe: true });
+      const restes = [...ouverts.values()];
       ouverts.clear();
+      for (const echange of restes) finir(Object.assign(echange, { coupe: true }));
       // Said again even if nothing else waits: no message comes after this one.
       if (relue) dite = null;
       lots.expedier();
