@@ -742,8 +742,13 @@ test('a module of kit A set while nothing runs, or unplugged: what the next prog
   b.simulateur.commander('1');
   assert.deepEqual([premier.recus.at(-1).type, lu(premier)[0]], ['commander', false]);
   premier.envoyer('fin', { raison: 'normale' });
+  // Nor does the next program plug it: the pupil does.
+  const second = b.demarrer(PROGRAMME);
+  assert.equal(lu(second)[0], false);
+  assert.equal(b.simulateur.jacdac.modules[0].branche, false);
+  second.envoyer('fin', { raison: 'normale' });
+  b.simulateur.brancherJacdac('Slider1', true);
   assert.deepEqual(lu(b.demarrer(PROGRAMME)), [true, 0, 0x99]);
-  assert.equal(b.simulateur.jacdac.modules[0].branche, true);
   // One that does not name it: its row leaves, its cursor stays.
   b.demarrer('a');
   assert.deepEqual(b.simulateur.jacdac, { modules: [] });
@@ -778,6 +783,8 @@ test('a program cancelled while its engine loads: its modules of kit A are there
   assert.deepEqual(taper(), []);
   // Another one, cancelled too: the board has its modules, not those of the one before.
   annuler('from jacdac import Slider\nSlider(0), Slider(1)\n');
+  assert.deepEqual(taper(), ['Slider2'], 'the first one is still unplugged');
+  b.simulateur.brancherJacdac('Slider1', true);
   assert.deepEqual(taper(), ['Slider1', 'Slider2']);
   annuler('a');
   assert.deepEqual(taper(), []);

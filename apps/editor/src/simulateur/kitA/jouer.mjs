@@ -47,8 +47,9 @@ export function jouer(description, { externes, emplacement = null, surChangement
     brancherModule(cle, oui) {
       if (jacdac.cles().includes(cle)) externes.brancher(cle, oui);
     },
-    // A new program: plugged, with its first values, then those of its cursors.
-    repartir: () => jacdac.cles().forEach(externes.repartir),
+    // A new program: its first values, then those of its cursors. options: see repartir() of
+    // modulesExternes.mjs.
+    repartir: (options) => jacdac.cles().forEach((cle) => externes.repartir(cle, options)),
     fermer: jacdac.fermer,
   };
 }

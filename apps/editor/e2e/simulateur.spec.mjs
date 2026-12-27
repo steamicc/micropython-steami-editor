@@ -956,6 +956,11 @@ while True:
     timeout: 10_000,
   });
   await expect(page.getByText(J.debranche('Slider'), { exact: true })).toBeVisible();
+  // It stays so at the next run, until it is plugged.
+  await bouton(page, TEXTES.arreter).click();
+  await essayer(page);
+  await expect(sortie(page)).toContainText('appuis 0 curseur absent', { timeout: 10_000 });
+  await expect(page.getByText(J.debranche('Slider'), { exact: true })).toBeVisible();
   await bouton(page, J.brancher.nom('Slider')).click();
   await expect(sortie(page)).toContainText(/curseur absent[\s\S]*curseur 40/, { timeout: 10_000 });
 

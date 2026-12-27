@@ -93,19 +93,21 @@ export function creerModulesKitA({
       return Boolean(touche);
     },
     // Something starts, with the modules cles, in the order of EMPLACEMENTS. neuf: a program, for
-    // which they are all plugged and started afresh, one that an error has stopped being played
-    // again from its start; for a line of the console, nothing moves.
+    // which they are all started afresh, one that an error has stopped being played again from its
+    // start; one that the pupil has unplugged stays so, as long as each program names it. For a
+    // line of the console, nothing moves.
     // Gives those that have no description. All is in externes.etat() when it returns.
     accorder(cles, { neuf }) {
       const connues = cles.filter((cle) => connait(genreDe(cle)));
       if (neuf) {
         const tous = nomsDesModules(cles);
+        const avant = noms;
         noms = Object.fromEntries(connues.map((cle) => [cle, tous[cle]]));
         for (const [cle, joue] of joues)
           if (!connues.includes(cle)) joue.brancherModule(cle, false);
         for (const cle of connues) {
           const joue = joues.get(cle);
-          if (joue && !joue.arret) joue.repartir();
+          if (joue && !joue.arret) joue.repartir({ revient: !Object.hasOwn(avant, cle) });
           else {
             joue?.fermer();
             poser(cle);
