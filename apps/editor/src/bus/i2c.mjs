@@ -39,9 +39,16 @@ function parasiteScl(suites, k) {
 
 // Whether this writing holds a repeated start that was not seen, the high phase of SCL around it
 // being lost: the bits stay aligned, the address of the reading passes for a byte written, and the
-// last byte read, which the board refuses, for one that the component refuses.
-const repriseManquee = ({ adresse, sens, octets, accuses }) =>
-  sens === 'ecriture' && !accuses.at(-1) && octets.includes(adresse * 2 + 1);
+// last byte read, which the board refuses, for one that the component refuses. SCL then seems low
+// before that address for longer than one of its periods (1.5 at least on the captures, where it is
+// 0.8 at most between two bytes). A byte lasts for 8 periods and the high phase of the ninth.
+const repriseManquee = ({ adresse, sens, octets, accuses, reperes }) =>
+  sens === 'ecriture' &&
+  !accuses.at(-1) &&
+  octets.some((octet, i) => {
+    const [debut, fin] = reperes[i + 1];
+    return octet === adresse * 2 + 1 && debut - reperes[i][1] > (fin - debut) / 8;
+  });
 
 // SDA changing while SCL stays high is a start or a stop. A bit is SDA when SCL
 // rises, and each byte takes nine of them, the last one for the acknowledge.
@@ -107,7 +114,8 @@ export function decoderI2c(capture, { bus = 'I2CINT' } = {}) {
         if (bits.length === 0) debutOctet = us(point);
         bits.push(niveau & SDA ? 1 : 0);
         if (bits.length === 9) ajouterOctet();
-      } else if (!parasiteScl(capture.suites, k)) {
+      } else if (echanges.length || !parasiteScl(capture.suites, k)) {
+        // After an exchange, even a single point may be what is left of its clock.
         departDouteux = true;
         // The last stop may have been a false one. A shorter low phase is a glitch after it.
         if (phase > 1 && echanges.length) echanges.at(-1).douteux = true;
