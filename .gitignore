@@ -12,3 +12,4 @@ apps/editor/public/simulateur/
 apps/editor/public/extensions/
 # Written beside, then renamed (scripts/telecharger-firmware.mjs).
 apps/editor/public/*.part/
+__pycache__/
