@@ -40,7 +40,7 @@ const DE_L_OBSERVATEUR = '  File "_obs", line ';
 // given up: the program, or its result, must not wait for it. Both work or send all along: the
 // longest silence is that of the start of the board and of its bus, about 1 s.
 const SILENCE_MAX = 10000;
-const DE_L_EDITEUR = { interne: true, retrouverFin: true, silenceMax: SILENCE_MAX };
+const OPTIONS_EDITEUR = { interne: true, retrouverFin: true, silenceMax: SILENCE_MAX };
 
 // The output without these lines, which may arrive in pieces.
 function creerSansTraces() {
@@ -402,10 +402,15 @@ export function creerObservation({ surChangement = () => {} } = {}) {
         }
       }
 
+      // After a Reset of the board, the main.py saved on it runs, for as long as it likes.
+      const deLEditeur = {
+        ...OPTIONS_EDITEUR,
+        attendreEncore: () => actuelle() && etat.phase === 'finie',
+      };
       try {
         const { steami, noms, bus, jacdac } = mienne;
         const script = scriptInstallation({ steami, noms, bus, jacdac });
-        const fin = await commande(script, DE_L_EDITEUR, true);
+        const fin = await commande(script, deLEditeur, true);
         // Arrêter: the program must not leave.
         if (fin.arrete) {
           abandonner('arretee', pour);
@@ -431,7 +436,7 @@ export function creerObservation({ surChangement = () => {} } = {}) {
       if (marquee && !fin.arrete && actuelle()) {
         aLaFin = true;
         try {
-          await commande(SCRIPT_FIN, DE_L_EDITEUR);
+          await commande(SCRIPT_FIN, deLEditeur);
         } catch {
           // The result of the program stays.
         }

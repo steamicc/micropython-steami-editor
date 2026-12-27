@@ -88,18 +88,18 @@ function preparer({
       return true;
     },
     async ecrireFichierRam() {},
-    async executer(code, { surSortie, interne = false, silenceMax } = {}) {
+    async executer(code, { surSortie, interne = false, silenceMax, attendreEncore } = {}) {
       recus.push(code);
       // The installation alone defines the mark.
       if (code.includes('builtins._steami_pt = ')) {
         silences.push(silenceMax);
         surSortie?.(installation);
-        return (await surInstallation?.()) ?? { erreur: null, arrete: false };
+        return (await surInstallation?.(attendreEncore)) ?? { erreur: null, arrete: false };
       }
       if (code === SCRIPT_FIN) {
         silences.push(silenceMax);
         surSortie?.(apres);
-        return (await surFin?.()) ?? { erreur: null, arrete: false };
+        return (await surFin?.(attendreEncore)) ?? { erreur: null, arrete: false };
       }
       assert.equal(interne, false, 'the program of the pupil');
       assert.equal(silenceMax, undefined, 'the program of the pupil may be silent');
@@ -379,6 +379,25 @@ test('the installation and the end have a time limit, the program none', async (
   assert.deepEqual(c.recus, [INSTALLATION, MARQUEE, SCRIPT_FIN]);
   assert.equal(c.observation.etat.probleme, null);
   assert.equal(c.observation.etat.echanges.length, 9);
+});
+
+test('after a Reset, the main.py of the board may be silent for longer', async () => {
+  for (const commande of ['surInstallation', 'surFin']) {
+    const vus = [];
+    const b = preparer({
+      programme: { sortie: [capture(1)] },
+      [commande]: (attendreEncore) => {
+        vus.push(attendreEncore());
+        // What reset.mjs does once the core has restarted.
+        b.session.retenir({ message: null, erreur: null, lancement: null });
+        vus.push(attendreEncore());
+        return { erreur: null, arrete: true };
+      },
+    });
+    await b.essayer();
+    assert.deepEqual(vus, [false, true], commande);
+    assert.equal(b.observation.etat.phase, 'finie');
+  }
 });
 
 test('Arrêter during the end command: the error of the program is still told', async () => {
