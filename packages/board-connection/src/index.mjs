@@ -3,6 +3,7 @@
 export * from './carte.mjs';
 export * from './carte-logique.mjs';
 export * from './daplink.mjs';
+export * from './erreurs.mjs';
 export * from './etapes-daplink.mjs';
 export * from './dependances.mjs';
 export * from './deroulement.mjs';
@@ -14,6 +15,7 @@ export * from './pile-radio-operateur.mjs';
 export * from './radio-repl.mjs';
 export * from './repl.mjs';
 export * from './resynchro.mjs';
+export * from './traceback.mjs';
 // Deux modules exportent estOccupee : à la racine, il reste celui de
 // deroulement, et celui de la pile radio s'appelle estOccupeePile.
 export { estOccupee } from './deroulement.mjs';

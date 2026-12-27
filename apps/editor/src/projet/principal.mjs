@@ -1,2 +1,2 @@
 // The file that runs, in a project as on the board.
-export const FICHIER_PRINCIPAL = 'main.py';
+export { FICHIER_PRINCIPAL } from '@steamicc/board-connection/traceback';

@@ -17,7 +17,7 @@ const DEPARTS = [
   'moteur.worker.mjs',
 ].map((nom) => `simulateur/${nom}`);
 
-// The page of the demo, which adds the text of a console.
+// The page of the demo, which adds the text of a console and what an error means.
 const DEMO = '../demo/main.jsx';
 
 // The files out of src/simulateur/ that these may use. None of them leads to another one.
@@ -31,11 +31,18 @@ const PERMIS = [
   'projet/principal.mjs',
   'textes/simulateur.fr.mjs',
 ];
-const PAQUETS = ['react'];
-const PERMIS_DEMO = [...PERMIS, 'carte/journalTexte.mjs', 'commun.css'].sort();
+const PAQUETS = ['@steamicc/board-connection/traceback', 'react'];
+const PERMIS_DEMO = [
+  ...PERMIS,
+  'carte/journalTexte.mjs',
+  'commun.css',
+  'erreurs/duSimulateur.mjs',
+].sort();
 const PAQUETS_DEMO = [
   '@fontsource/inter/latin-400.css',
   '@fontsource/inter/latin-600.css',
+  '@steamicc/board-connection/erreurs',
+  '@steamicc/board-connection/traceback',
   'react',
   'react-dom/client',
 ];

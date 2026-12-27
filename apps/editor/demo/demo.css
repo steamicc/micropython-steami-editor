@@ -218,6 +218,14 @@ body {
   white-space: pre-wrap;
 }
 
+.demo-explication {
+  flex: none;
+  padding: 6px 10px;
+  border-left: 4px solid var(--erreur-encre);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
 .demo-reponse {
   display: flex;
   flex-wrap: wrap;

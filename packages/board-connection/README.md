@@ -18,6 +18,9 @@ re-exports all of them.
 - `etapes-daplink`: the steps of the guided DAPLink update (the browser cannot flash it), as
   pieces of text (`{ texte }`, `{ fort }`, `{ code }`, `{ lien, texte }`) that each host renders;
   host words in `etapesDaplink(libelles)`: `telecharger`, `derniereEtape`, `depannage`.
+- `erreurs`: what a Python error means, for a beginner: a title and some advice, with the line of
+  the program (see below).
+- `traceback`: reads a MicroPython traceback (type, message, file and line of the program).
 - `dits`: what each message says, as a code and its data, and its French sentence (see below).
 - `resynchro`: recovery of a DAPLink that lost sync with the host.
 - `repl`: the MicroPython raw REPL over the serial port.
@@ -31,6 +34,21 @@ re-exports all of them.
 DAP.js is not bundled: the page must serve `dap.umd.js` itself, by default at
 `/vendor/dapjs-2.3.0/dap.umd.js`. Another URL can be given as the optional second argument of
 `carte.connecter(id, urlDapjs)`.
+
+## Python errors
+
+```js
+import { creerExplications } from '@steamicc/board-connection/erreurs';
+
+const { erreurExpliquee } = creerExplications();
+erreurExpliquee({ traceback, lancement: { fichiers: ['main.py'], enMemoire: true } });
+// { titre: 'Division par zéro', conseil: 'Vérifier que…', type, lien: { fichier: 'main.py', ligne: 3 } }
+```
+
+It gives `null` when there is nothing to explain: no error, or a program that was stopped. `lien` is
+`null` when the error is not in a file of the program. The sentences suit any page; a host with its
+own words (names of buttons, another language) gives `creerExplications()` an object with the keys of
+`TEXTES_ERREURS`.
 
 ## Reason codes
 

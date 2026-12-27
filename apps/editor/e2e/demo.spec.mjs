@@ -300,6 +300,9 @@ test('an error of the program: told in French, its text below', async ({ page })
   await expect(message(cadre)).toHaveText(DEMO.etats.erreur, CHARGEMENT);
   await expect(texte(cadre)).toContainText('avant');
   await expect(texte(cadre)).toContainText("NameError: name 'temperature' isn't defined");
+  const explication = cadre.locator('.demo-explication');
+  await expect(explication).toContainText('Ligne 2 : Nom inconnu : temperature');
+  await expect(explication).toContainText('orthographe');
   await expect.poll(async () => (await recus(page, 'etat')).at(-1)?.etat).toBe('erreur');
 });
 

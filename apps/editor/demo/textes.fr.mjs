@@ -14,6 +14,9 @@ export const TEXTES = {
     erreur: 'Le programme s’est arrêté sur une erreur. Relancer pour recommencer.',
   },
   texte: 'Texte affiché par le programme',
+  // The line of the program first: the reader has it above, in the page of the wiki.
+  erreur: ({ fichier, ligne }, titre) =>
+    `Ligne ${ligne}${fichier === 'main.py' ? '' : ` de ${fichier}`} : ${titre}`,
   attendReponse: 'Le programme attend une réponse : l’écrire en bas, puis « Envoyer ».',
   reponse: 'Réponse',
   envoyer: 'Envoyer',

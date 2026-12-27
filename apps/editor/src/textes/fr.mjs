@@ -1,5 +1,6 @@
 // All the strings of the interface, in French, those of the simulator in simulateur.fr.mjs. A
 // translation is other files with the same keys.
+import { TEXTES_ERREURS } from '@steamicc/board-connection/erreurs';
 import { TEXTES_SIMULATEUR } from './simulateur.fr.mjs';
 
 // Program given to every new project (uses the Screen API of the firmware).
@@ -526,60 +527,16 @@ export const TEXTES = {
   erreurVoir: (fichier, ligne) => `Voir la ligne ${ligne} de ${fichier}`,
   // What a Python error means (explications.mjs). The cause is never sure: what to
   // check, not what is wrong.
+  // The sentences of the package, but those that name the project or a button of the editor.
   erreurs: {
-    arret: 'Programme arrêté',
-    fin: 'Programme terminé',
-    syntaxe: {
-      titre: 'Erreur d’écriture du code',
-      conseil:
-        'Vérifier la ligne indiquée et celle d’avant : les deux-points après if, for, while ou def, les parenthèses et les guillemets à fermer, le décalage de quatre espaces sous les deux-points.',
-      sansLigne:
-        'Vérifier les deux-points après if, for, while ou def, les parenthèses et les guillemets à fermer, le décalage de quatre espaces sous les deux-points.',
-    },
-    decalage: {
-      titre: 'Décalage incorrect au début d’une ligne',
-      conseil:
-        'Vérifier les espaces au début de la ligne : les lignes d’un même bloc ont toutes le même décalage, quatre espaces de plus que la ligne qui finit par deux-points.',
-    },
-    nom: {
-      titre: (nom) => `Nom inconnu : ${nom}`,
-      conseil: (nom) =>
-        `Vérifier l’orthographe de « ${nom} », majuscules comprises, et qu’il est créé ou importé plus haut. Si c’est un texte, le mettre entre guillemets.`,
-    },
-    nomSeul: {
-      titre: 'Nom inconnu',
-      conseil:
-        'Vérifier l’orthographe des noms, majuscules comprises, et qu’ils sont créés ou importés plus haut.',
-    },
-    locale: {
-      titre: 'Variable utilisée avant d’avoir une valeur',
-      conseil:
-        'Vérifier que la fonction donne une valeur à la variable avant de s’en servir. Si la variable est créée hors de la fonction, commencer la fonction par global et le nom de la variable.',
-    },
-    appel: {
-      titre: 'Appel de fonction incorrect',
-      conseil:
-        'Vérifier les valeurs placées entre les parenthèses : leur nombre, leur ordre, leur nom et leur type.',
-    },
-    operation: {
-      titre: 'Opération impossible avec ces valeurs',
-      conseil:
-        'Vérifier le type de chaque valeur : par exemple, un texte et un nombre ne s’additionnent pas. str() donne un texte, int() et float() donnent un nombre.',
-    },
+    ...TEXTES_ERREURS,
     attribut: {
-      titre: (nom) => `Nom inconnu après un point : ${nom}`,
-      conseil:
-        'Vérifier l’orthographe du nom placé après le point, majuscules comprises, et que ce qui est devant le point est le bon objet.',
+      ...TEXTES_ERREURS.attribut,
       conseilModule:
         'Vérifier l’orthographe du nom placé après le point, majuscules comprises. Vérifier aussi qu’aucun fichier du projet ne porte le nom d’un module de la carte : il prendrait sa place.',
     },
-    module: {
-      titre: (nom) => `Module absent de la carte : ${nom}`,
-      conseil:
-        'Vérifier l’orthographe du module, majuscules comprises. Les modules faits pour un ordinateur, comme numpy ou pygame, n’existent pas sur la carte.',
-    },
     importe: {
-      titre: (nom) => `Nom introuvable dans le module : ${nom}`,
+      ...TEXTES_ERREURS.importe,
       conseil:
         'Vérifier l’orthographe du nom importé, majuscules comprises. Vérifier aussi qu’aucun fichier du projet ne porte le nom d’un module de la carte : il prendrait sa place.',
     },
@@ -589,49 +546,10 @@ export const TEXTES = {
       'La carte ne trouve pas le fichier main.py : « Essayer » l’exécute sans l’y copier. Placer ce qui sert à plusieurs fichiers dans un autre fichier du projet, puis importer cet autre fichier.',
     perdu: (fichier) =>
       `La carte ne trouve pas le fichier ${fichier} en ce moment. Un redémarrage efface les fichiers copiés par « Essayer ». Relancer le projet avec « Essayer », ou le garder sur la carte avec « Envoyer sur la carte ».`,
-    valeur: {
-      titre: 'Valeur refusée',
-      conseil:
-        'Vérifier que la valeur fait partie de celles que la fonction accepte. Pour int() et float(), le texte doit contenir seulement un nombre.',
-    },
-    zero: {
-      titre: 'Division par zéro',
-      conseil:
-        'Vérifier que le nombre placé après /, // ou % ne vaut pas zéro. Un test avec if permet d’éviter ce cas.',
-    },
-    memoire: {
-      titre: 'Mémoire de la carte pleine',
-      conseil:
-        'Garder moins de données à la fois : listes, textes, images. Vérifier aussi qu’une liste ne grandit pas sans fin dans une boucle.',
-    },
-    avecCode: (titre, code) => `${titre} (code ${code})`,
-    muet: {
-      titre: 'Un composant ne répond pas',
-      conseil:
-        'Vérifier le branchement du composant, son adresse et les broches utilisées. S’il fait partie de la carte, vérifier que ce modèle de carte le possède, puis relancer le programme.',
-    },
-    // ENODEV: a component that is missing, or a path outside the disks of the
-    // board (open('/mesures/a.csv'), os.listdir('/ram') after a restart).
-    introuvable: { titre: 'Composant absent ou chemin introuvable' },
-    chemin: 'Si le programme ouvre un fichier, vérifier aussi son chemin.',
     absent: {
-      titre: 'Fichier introuvable',
+      ...TEXTES_ERREURS.absent,
       conseil:
         'Vérifier le nom du fichier, avec son extension et ses majuscules, et qu’il est bien dans le projet ou sur la carte.',
-    },
-    systeme: {
-      titre: 'La carte n’a pas pu faire cette opération',
-      conseil:
-        'Vérifier les fichiers et les composants utilisés par la ligne indiquée, puis relancer le programme.',
-      sansLigne:
-        'Vérifier les fichiers et les composants utilisés par le programme ou par la commande, puis réessayer.',
-    },
-    autre: {
-      titre: (type) => `Erreur signalée par Python : ${type}`,
-      message: (message) => `Message de la carte : « ${message} ».`,
-      sansMessage: 'La carte ne donne pas de détail.',
-      conseil: 'Vérifier la ligne indiquée.',
-      sansLigne: 'Vérifier la dernière fonction appelée et les valeurs qui lui sont données.',
     },
   },
   disposition: 'Disposition',
