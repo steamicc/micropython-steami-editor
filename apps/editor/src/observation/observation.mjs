@@ -36,6 +36,12 @@ import { creerReleve } from './releve.mjs';
 // capture was being sent. MicroPython prints no source line under them.
 const DE_L_OBSERVATEUR = '  File "_obs", line ';
 
+// Without a word of the board for so long, in ms, the installation or the command of the end is
+// given up: the program, or its result, must not wait for it. Both work or send all along: the
+// longest silence is that of the start of the board and of its bus, about 1 s.
+const SILENCE_MAX = 10000;
+const DE_L_EDITEUR = { interne: true, retrouverFin: true, silenceMax: SILENCE_MAX };
+
 // The output without these lines, which may arrive in pieces.
 function creerSansTraces() {
   // The start of a line that may be one of them, not shown yet.
@@ -399,15 +405,16 @@ export function creerObservation({ surChangement = () => {} } = {}) {
       try {
         const { steami, noms, bus, jacdac } = mienne;
         const script = scriptInstallation({ steami, noms, bus, jacdac });
-        const fin = await commande(script, { interne: true, retrouverFin: true }, true);
+        const fin = await commande(script, DE_L_EDITEUR, true);
         // Arrêter: the program must not leave.
         if (fin.arrete) {
           abandonner('arretee', pour);
           return fin;
         }
       } catch {
-        // Without an observer, the program runs as it is; a lost link shows with it.
-        installation = null;
+        // Without an observer, the program runs as it is; a lost link shows with it. Once the
+        // board has said that it is ready, the observer is whole: only the start of the board or of
+        // its bus was given up.
       }
       const marquee = installation === 'pret';
       const sansMarques = installation === 'memoire' ? 'memoire' : 'preparation';
@@ -424,7 +431,7 @@ export function creerObservation({ surChangement = () => {} } = {}) {
       if (marquee && !fin.arrete && actuelle()) {
         aLaFin = true;
         try {
-          await commande(SCRIPT_FIN, { interne: true, retrouverFin: true });
+          await commande(SCRIPT_FIN, DE_L_EDITEUR);
         } catch {
           // The result of the program stays.
         }
