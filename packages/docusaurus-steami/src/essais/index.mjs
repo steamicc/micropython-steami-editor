@@ -11,9 +11,8 @@
 //   jouer({ page, carte })   le programme est en marche ; carte : creerCarte(), plus bas
 //   finit: true              le programme se termine seul, pendant ou après jouer (facultatif)
 // deblocage : phrase ajoutée au journal d'un échec, pour qui ne connaît pas ces essais.
+import { changements } from './changements.mjs';
 import { ouvrirRelais } from './relais.mjs';
-
-const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** La carte simulée d'un bloc, dans son cadre. */
 function creerCarte(bloc, expect) {
@@ -36,20 +35,7 @@ function creerCarte(bloc, expect) {
         )
         .toBe(true),
     // L'écran change sans cesse : la partie est en cours.
-    bouge: () =>
-      expect
-        .poll(
-          async () => {
-            const vues = new Set();
-            for (let i = 0; i < 5; i += 1) {
-              vues.add(await image());
-              await pause(60);
-            }
-            return vues.size;
-          },
-          { timeout: 15_000 },
-        )
-        .toBeGreaterThan(3),
+    bouge: () => expect.poll(() => changements(image), { timeout: 15_000 }).toBeGreaterThan(3),
     // L'écran ne change plus : la partie est perdue.
     async fige() {
       let avant = null;
