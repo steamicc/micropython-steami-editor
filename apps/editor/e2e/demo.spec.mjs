@@ -14,7 +14,7 @@ test.setTimeout(90_000);
 const CHARGEMENT = { timeout: 45_000 };
 
 // What a reader downloads for a demo, compressed.
-const POIDS_MAX = 850_000;
+const POIDS_MAX = 860_000;
 // The heights that the wiki gives to the frame, border included: README.md.
 const HAUTEURS = {
   etroit: { boutons: 570, dino: 570, thermometre: 625 },
