@@ -118,12 +118,41 @@ function lireBlocs(dossier) {
   return { manifeste: liste, codes, blocsIsoles: lireBlocsIsoles(dossier) };
 }
 
+/**
+ * Programmes qui ont une version MakeCode : { "<page>/<exemple>": { largeur, hauteur } }, la taille
+ * de leur image. Leur code n'y est pas, pour ne pas le charger dans toutes les pages : le composant
+ * lit static/blocs/makecode/<page>__<exemple>.ts à la demande. Manifeste absent : aucun.
+ */
+function lireMakeCode(dossier) {
+  const manifeste = path.join(dossier, 'makecode', 'manifeste.json');
+  if (!fs.existsSync(manifeste)) return {};
+  const { programmes } = JSON.parse(fs.readFileSync(manifeste, 'utf-8'));
+  return Object.fromEntries(
+    Object.keys(programmes).map((sample) => {
+      if (!SAMPLE_VALIDE.test(sample)) {
+        throw new Error(`${manifeste} : clé « ${sample} » invalide, attendu <page>/<exemple>`);
+      }
+      const base = path.join(dossier, 'makecode', fichierBlocs(sample));
+      for (const fichier of [`${base}.svg`, `${base}.ts`]) {
+        if (!fs.existsSync(fichier)) {
+          throw new Error(`${fichier} manquant (déclaré dans ${manifeste})`);
+        }
+      }
+      const taille = tailleSvg(fs.readFileSync(`${base}.svg`, 'utf-8'));
+      if (!(taille.largeur > 0 && taille.hauteur > 0)) {
+        throw new Error(`${base}.svg : attributs width et height de <svg> manquants`);
+      }
+      return [sample, taille];
+    }),
+  );
+}
+
 module.exports = function pluginBlocs(context) {
   const dossier = path.join(context.siteDir, 'static', 'blocs');
   return {
     name: 'wiki-blocs',
     async loadContent() {
-      return lireBlocs(dossier);
+      return { ...lireBlocs(dossier), makecode: lireMakeCode(dossier) };
     },
     async contentLoaded({ content, actions }) {
       actions.setGlobalData(content);
@@ -134,6 +163,7 @@ module.exports = function pluginBlocs(context) {
   };
 };
 module.exports.lireBlocs = lireBlocs;
+module.exports.lireMakeCode = lireMakeCode;
 module.exports.fichierBlocs = fichierBlocs;
 module.exports.SAMPLE_VALIDE = SAMPLE_VALIDE;
 module.exports.lireBlocsIsoles = lireBlocsIsoles;

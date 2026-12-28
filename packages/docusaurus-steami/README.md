@@ -9,7 +9,7 @@ reader without a board, in a simulated one.
 | --------------------- | ---------------------------------------------------------------------------------------- |
 | `essayer-exemple`     | an Arduino example: « Essayer sur la carte », serial console, « Vérifier la pile radio » |
 | `essayer-micropython` | a MicroPython program: « Simuler », « Essayer sur la carte », console and `>>>` line     |
-| `blocs`               | a program of the sample as blocks, with its code                                         |
+| `blocs`               | a program of the sample as blocks, with its code, in Vittascience or MakeCode            |
 | `courbes`             | the curves of the numbers a program prints, folded, and their CSV                        |
 | `ecouteur-radio`      | the radio listener of the cybersecurity kit, in a page                                   |
 | `bloc`                | one block of the editor, in a sentence or a table                                        |
@@ -40,6 +40,12 @@ packages whose name contains `docusaurus`: do not rename it.
   tools of `src/outils/blocs/` run from the root of the site: `generer.sh <interfaces>` makes
   `static/blocs/` again, `verifier.mjs` checks it against the pages. A block shown by `bloc` carries the
   class `steami-bloc`, for the rules of the site (margins, display).
+- For the same programs in MakeCode: `node node_modules/@steamicc/docusaurus-steami/src/outils/makecode/generer.mjs`,
+  from the root of the site, makes `static/blocs/makecode/` again (image, JavaScript and
+  `manifeste.json`) from the examples of <https://makecode.steami.cc>; it needs `@playwright/test`
+  and its Chromium. Without this folder, `blocs` shows Vittascience only. « Essayer sur la carte »
+  compiles in a hidden frame, `compile.html` of the MakeCode site; the code blocks need
+  `typescript` in `additionalLanguages` of Prism.
 - For the code blocks of its pages, in `remarkPlugins` and in this order:
   `@steamicc/docusaurus-steami/remark/code-file` (fills a block marked `file=` with a fetched file;
   options `ligneVersion` and `conseil`), `…/remark/micropython-run` (gives a `python` block its bar;

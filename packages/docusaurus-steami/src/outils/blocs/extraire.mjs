@@ -125,6 +125,12 @@ function samplesCites(page) {
   );
 }
 
+/** Noms des samples cités par les pages Blocs, triés, sans lire leurs programmes. */
+export function programmesCites(racine) {
+  const pages = pagesMarkdown(path.join(racine, pagesBlocs(racine)), racine);
+  return [...new Set(pages.flatMap(samplesCites))].sort();
+}
+
 /**
  * Programmes des samples cités par les pages Blocs, triés par sample :
  * [{ sample, fichier, page, source, code, empreinte }] (page : première page
