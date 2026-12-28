@@ -4,7 +4,8 @@ name: Release
 # after the other, each with its own tag series (see README, "Releases"):
 # packages/board-connection tags board-connection-vX.Y.Z, creates its GitHub
 # release and publishes @steamicc/board-connection on npm;
-# packages/docusaurus-steami does the same for @steamicc/docusaurus-steami. The
+# packages/docusaurus-steami and packages/partage do the same for
+# @steamicc/docusaurus-steami and @steamicc/partage. The
 # commits are filtered by folder (semantic-release-monorepo). apps/editor tags
 # editor-vX.Y.Z and only creates a GitHub release (the site is private, never
 # published on npm). Add a folder to the loop below to give it its own release
@@ -20,9 +21,9 @@ name: Release
 # suivre-connexion, which pins the new version in wiki_steami (it also runs
 # daily on a cron). The wiki of the LAB follows both packages with Dependabot.
 #
-# After a new editor release or a new board-connection release, the deploy job
-# dispatches deploy.yml once (the site is never deployed on a plain push). The
-# editor bundles the workspace copy of the package, so a package fix only
+# After a new editor release or a new release of board-connection or partage, the
+# deploy job dispatches deploy.yml once (the site is never deployed on a plain push).
+# The editor bundles the workspace copy of these packages, so a package fix only
 # reaches python.steami.cc through a deployment.
 #
 # Before the release, the job demo builds the archive of the demo for the wiki
@@ -130,6 +131,7 @@ jobs:
       editor_tag: ${{ steps.new_editor_release.outputs.tag }}
       connection_tag: ${{ steps.new_release.outputs.connection }}
       docusaurus_tag: ${{ steps.new_release.outputs.docusaurus }}
+      partage_tag: ${{ steps.new_release.outputs.partage }}
     permissions:
       contents: write
       issues: write
@@ -189,7 +191,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ steps.generate_token.outputs.token }}
         run: |
-          for dir in packages/board-connection packages/docusaurus-steami apps/editor; do
+          for dir in packages/board-connection packages/docusaurus-steami packages/partage apps/editor; do
             prefix=$(node -e 'console.log(JSON.parse(require("fs").readFileSync(process.argv[1] + "/.releaserc.json", "utf8")).tagFormat.split(/\x24\{version/)[0])' "$dir")
             git fetch --tags --quiet origin
             if [ -z "$prefix" ] || [ -z "$(git tag --list "${prefix}*")" ]; then
@@ -214,7 +216,7 @@ jobs:
         id: new_release
         run: |
           git fetch --tags --quiet origin
-          for paquet in connection:board-connection docusaurus:docusaurus-steami; do
+          for paquet in connection:board-connection docusaurus:docusaurus-steami partage:partage; do
             tag=$(git tag --points-at HEAD --list "${paquet#*:}-v*" | head -n 1)
             echo "${paquet%%:*}=$tag" >>"$GITHUB_OUTPUT"
             if [ -n "$tag" ]; then echo "Released $tag."; else echo "No new ${paquet#*:} release."; fi
@@ -307,7 +309,7 @@ jobs:
   #
   # The github-pages environment accepts runs on the branch main and on the
   # tags editor-v*. With a new editor tag, deploy.yml runs on that tag. With
-  # only a new board-connection tag, deploy.yml runs on main (a board-connection
+  # only a new tag of a package, deploy.yml runs on main (a package
   # tag would be refused by the environment) and checks out that tag, which is
   # the release commit of this run.
   deploy:
@@ -316,7 +318,8 @@ jobs:
     # !cancelled(): see release. Its own success is asked for by name.
     if: >-
       ${{ !cancelled() && needs.release.result == 'success' &&
-      (needs.release.outputs.editor_tag != '' || needs.release.outputs.connection_tag != '') }}
+      (needs.release.outputs.editor_tag != '' || needs.release.outputs.connection_tag != '' ||
+      needs.release.outputs.partage_tag != '') }}
     runs-on: ubuntu-latest
     permissions:
       actions: write
@@ -325,12 +328,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           EDITOR_TAG: ${{ needs.release.outputs.editor_tag }}
-          CONNECTION_TAG: ${{ needs.release.outputs.connection_tag }}
+          PACKAGE_TAG: ${{ needs.release.outputs.connection_tag || needs.release.outputs.partage_tag }}
         run: |
           if [ -n "$EDITOR_TAG" ]; then
             echo "Deploying $EDITOR_TAG."
             gh workflow run deploy.yml -R "$GITHUB_REPOSITORY" --ref "$EDITOR_TAG" -f ref="$EDITOR_TAG"
           else
-            echo "Deploying $CONNECTION_TAG (workflow run on main)."
-            gh workflow run deploy.yml -R "$GITHUB_REPOSITORY" --ref main -f ref="$CONNECTION_TAG"
+            echo "Deploying $PACKAGE_TAG (workflow run on main)."
+            gh workflow run deploy.yml -R "$GITHUB_REPOSITORY" --ref main -f ref="$PACKAGE_TAG"
           fi

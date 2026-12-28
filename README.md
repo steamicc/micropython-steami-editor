@@ -177,7 +177,7 @@ npm run build -w apps/editor    # production build in apps/editor/dist
 
 - **DAP.js**: the WebUSB DAPLink library is vendored in `apps/editor/public/vendor/` (see License).
 - **Deployment**: `.github/workflows/deploy.yml` builds and publishes the site. It runs after each
-  new `editor-vX.Y.Z` or `board-connection-vX.Y.Z` release (dispatched by `release.yml`, once per
+  new `editor-vX.Y.Z`, `board-connection-vX.Y.Z` or `partage-vX.Y.Z` release (dispatched by `release.yml`, once per
   run even when both are released), never on a plain push, or by hand from the Actions tab
   (workflow "Deploy", input `ref`: `main` by default). The site bundles the workspace copy of
   `@steamicc/board-connection`, so a package release must redeploy it. With a new editor tag the
@@ -208,6 +208,7 @@ semantic-release configuration (`.releaserc.json` in the folder, extending
 | ---------------------------- | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
 | `packages/board-connection`  | `board-connection-vX.Y.Z`  | `@steamicc/board-connection` on npm through npm trusted publishing (GitHub Actions OIDC, no stored npm token), with provenance |
 | `packages/docusaurus-steami` | `docusaurus-steami-vX.Y.Z` | `@steamicc/docusaurus-steami` on npm, in the same way                                                                          |
+| `packages/partage`           | `partage-vX.Y.Z`           | `@steamicc/partage` on npm, in the same way                                                                                    |
 | `apps/editor`                | `editor-vX.Y.Z`            | GitHub release only, with `steami-demo-X.Y.Z.zip`: the site is private and never published on npm                              |
 
 Starting points: semantic-release needs a previous tag, otherwise the first release would be 1.0.0.
