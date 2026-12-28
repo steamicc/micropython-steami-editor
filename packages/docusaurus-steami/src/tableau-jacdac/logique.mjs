@@ -19,6 +19,8 @@ export const TEXTES = Object.freeze({
   question: 'Installer le programme universel ?',
   effacement:
     'Il remplace le programme de la carte et MicroPython, et efface les fichiers enregistrés sur la carte. MicroPython se réinstalle ensuite.',
+  vues: { titre: 'Affichage', dessins: 'Dessins', courbes: 'Courbes' },
+  temps: ['il y a 30 s', 'maintenant'],
   telechargement: 'Le programme universel n’a pas pu être téléchargé. Vérifier l’accès à Internet.',
 });
 
@@ -39,6 +41,30 @@ export const peutInstaller = ({ connectee, actif }) => connectee && actif === fa
 /** Le texte d'une valeur, sans retour à la ligne entre un axe, son nombre et son unité. */
 export const insecable = (texte) =>
   texte.replace(/\b([xyz]) (?=-?\d)/g, '$1\u00a0').replace(/(\d) (?=[^\d\s])/g, '$1\u00a0');
+
+export const VUES = ['dessins', 'courbes'];
+const CLE_VUE = 'steami-tableau-jacdac-vue';
+
+// Le navigateur peut refuser de garder ou de rendre : le tableau s'en passe.
+/** La vue de la dernière visite, ou les dessins. */
+export function vueGardee(stockage) {
+  try {
+    const vue = stockage().getItem(CLE_VUE);
+    return VUES.includes(vue) ? vue : VUES[0];
+  } catch {
+    return VUES[0];
+  }
+}
+export function garderVue(vue, stockage) {
+  try {
+    stockage().setItem(CLE_VUE, vue);
+  } catch {
+    // Elle vaut pour cette visite.
+  }
+}
+
+/** Une phrase, plus longue qu'un nombre et son unité, s'écrit plus petit. */
+export const estLong = (texte) => texte.length > 14;
 
 // À la connexion, la carte peut redémarrer : son programme ne parle pas tout de suite.
 export const PATIENCE_MS = 1500;

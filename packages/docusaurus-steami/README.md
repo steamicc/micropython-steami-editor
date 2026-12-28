@@ -5,18 +5,18 @@ share: the [STeaMi wiki](https://wiki.steami.cc) and the wiki of the
 [LAB](https://wiki.labaixbidouille.com): the bar under a program, that tries it on the board or, for a
 reader without a board, in a simulated one.
 
-| Import                | What it shows                                                                                 |
-| --------------------- | --------------------------------------------------------------------------------------------- |
-| `essayer-exemple`     | an Arduino example: « Essayer sur la carte », serial console, « Vérifier la pile radio »      |
-| `essayer-micropython` | a MicroPython program: « Simuler », « Essayer sur la carte », console and `>>>` line          |
-| `blocs`               | a program of the sample as blocks, with its code, in Vittascience or MakeCode                 |
-| `selon`               | what a page says for Vittascience or for MakeCode, following the choice of `blocs`            |
-| `courbes`             | the curves of the numbers a program prints, folded, and their CSV                             |
-| `ecouteur-radio`      | the radio listener of the cybersecurity kit, in a page                                        |
-| `tableau-jacdac`      | the Jacdac modules plugged on the board and their live values, whatever program talks to them |
-| `bloc`                | one block of the editor, in a sentence or a table                                             |
-| `simuler`             | the « Simuler » button alone                                                                  |
-| `release-tabs`        | `ReleaseTabs`, `Release`, `ReleaseValue`: what depends on the series of the board             |
+| Import                | What it shows                                                                                                                            |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `essayer-exemple`     | an Arduino example: « Essayer sur la carte », serial console, « Vérifier la pile radio »                                                 |
+| `essayer-micropython` | a MicroPython program: « Simuler », « Essayer sur la carte », console and `>>>` line                                                     |
+| `blocs`               | a program of the sample as blocks, with its code, in Vittascience or MakeCode                                                            |
+| `selon`               | what a page says for Vittascience or for MakeCode, following the choice of `blocs`                                                       |
+| `courbes`             | the curves of the numbers a program prints, folded, and their CSV                                                                        |
+| `ecouteur-radio`      | the radio listener of the cybersecurity kit, in a page                                                                                   |
+| `tableau-jacdac`      | the Jacdac modules plugged on the board and their live values, as drawings that follow them or as curves, whatever program talks to them |
+| `bloc`                | one block of the editor, in a sentence or a table                                                                                        |
+| `simuler`             | the « Simuler » button alone                                                                                                             |
+| `release-tabs`        | `ReleaseTabs`, `Release`, `ReleaseValue`: what depends on the series of the board                                                        |
 
 The names, comments and sentences are in French, as the sites are.
 

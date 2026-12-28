@@ -5,12 +5,17 @@ import { carte } from '@steamicc/board-connection/carte';
 import { creerLienJacdac } from '@steamicc/board-connection/jacdac-lien';
 import { creerModulesJacdac } from '@steamicc/board-connection/jacdac-modules';
 import { creerAnnonce } from './logique.mjs';
+import { creerHistorique } from './mesures.mjs';
 
 const AUCUN = [];
 const table = creerModulesJacdac();
 const abonnes = new Set();
+// Noté quelle que soit la vue : passer aux courbes ne perd rien.
+export const historique = creerHistorique();
+table.abonner(() => historique.noter(table.modules));
 const annonce = creerAnnonce({
   dire() {
+    historique.marcher(annonce.actif !== false);
     for (const fn of [...abonnes]) fn();
   },
 });
