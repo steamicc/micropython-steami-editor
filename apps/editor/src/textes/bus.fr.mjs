@@ -565,6 +565,9 @@ export const TEXTES_BUS = {
     liste: 'Échanges Jacdac',
     simule:
       'Échanges du programme avec des modules Jacdac simulés. Schéma dessiné à partir des octets, ce n’est pas une mesure.',
+    // Of the board, read while its program runs (analyseur/EchangesReels.jsx).
+    reels:
+      'Échanges du programme avec les vrais modules, lus dans la mémoire de la carte ; quelques-uns peuvent manquer. Schéma dessiné à partir des octets, ce n’est pas une mesure.',
     vide: 'Lancer le programme avec Essayer : ses échanges avec les modules Jacdac s’affichent ici.',
     videEnCours: 'Aucun échange avec un module Jacdac pour l’instant.',
     videFini: `Aucun échange avec un module Jacdac pendant ce programme. ${RIEN_SUR_LE_FIL}`,

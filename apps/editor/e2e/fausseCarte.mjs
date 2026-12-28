@@ -737,6 +737,8 @@ function simuler(options, creerFlash) {
   let resetCoeur = false;
   // The DAPLink turns its SWD pins off at the end of a flash.
   let swdCoupe = false;
+  const memoire = new Map(); // address -> word
+  let surEcriture = null;
   class ADI {
     async readDP(registre) {
       if (!branchee) throw new Error('transferIn: the device was disconnected');
@@ -748,6 +750,14 @@ function simuler(options, creerFlash) {
       const valeur = resetCoeur ? 1 << 25 : 0;
       resetCoeur = false;
       return valeur;
+    }
+    // The memory of the board (carte.accederMemoire): window.__carte.memoire.
+    async readBlock(adresse, nombre) {
+      return Uint32Array.from({ length: nombre }, (_, i) => memoire.get(adresse + 4 * i) ?? 0);
+    }
+    async writeBlock(adresse, mots) {
+      mots.forEach((mot, i) => memoire.set(adresse + 4 * i, mot));
+      surEcriture?.(adresse);
     }
   }
 
@@ -762,6 +772,9 @@ function simuler(options, creerFlash) {
   });
   window.__carte = {
     journal,
+    memoire,
+    // fn(address): after each write of the page in the memory.
+    ecouterMemoire: (fn) => (surEcriture = fn),
     // Printed at once by a program that runs, otherwise added to what the next
     // program prints first.
     imprimer(texte) {

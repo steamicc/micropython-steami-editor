@@ -43,7 +43,7 @@ export const PREFERENCES_PRESENTATION_DEFAUT = Object.freeze({
 });
 
 const PANNEAUX = ['gauche', 'bas', 'droite'];
-export const ONGLETS_BAS = ['simulateur', 'console', 'courbes', 'analyseur'];
+export const ONGLETS_BAS = ['simulateur', 'console', 'courbes', 'modules', 'analyseur'];
 export const ONGLETS_GAUCHE = ['fichiers', 'exemples', 'reference'];
 
 function copieDefaut(defaut) {

@@ -27,6 +27,21 @@ const REGISTRES = {
 // These two hold nothing to read: what the program asks for.
 const COMMANDES = { 0x183fc4a2: 0x80, 0x126f00e0: 0x81 };
 
+// The module of the kit carries its chip a quarter turn round and upside down: the program gets the
+// axes of the module held with its text readable, as the library gives them.
+const ACCELEROMETRE = 0x1f140409;
+function axesDroits(octets) {
+  if (octets.length < 12) return octets;
+  const lus = new DataView(Uint8Array.from(octets).buffer);
+  const [x, y, z] = [0, 4, 8].map((i) => lus.getInt32(i, true));
+  const droits = new DataView(new ArrayBuffer(12));
+  [-y, x, -z].forEach((v, i) => droits.setInt32(4 * i, v, true));
+  return new Uint8Array(droits.buffer);
+}
+
+// The packets kept of a module that has not announced itself yet.
+const ATTENTE_MAX = 32;
+
 // A module that is silent for this long is gone: it announces itself every 500 ms.
 export const ABSENCE_MODULE_MS = 2000;
 // No frame at all tells nothing of the modules: a program that waits reads none.
@@ -44,10 +59,12 @@ function couleursDe(octets) {
   return liste;
 }
 
-// trame(octets): the next frame. vider(): another program, another board.
+// trame(octets): the next frame. vider(): another board. repartir(): another program on the same
+// one: the modules stay, unless they do not announce themselves again, without what they told.
 // modules: [{ id, court, services: [{ index, classe, nom, valeur, evenement }] }], in the order
 // they came, another array at each change; court: the first four digits of the identifier, as the
 // analyser gives them. valeur: { texte, couleurs? } or null, couleurs those of LEDs, for CSS.
+// classes: those of each module, for who reads the frames too.
 // evenement: { texte, numero } or null, numero another one at each event.
 export function creerModulesJacdac({
   maintenant = () => performance.now(),
@@ -66,7 +83,11 @@ export function creerModulesJacdac({
     const registres = REGISTRES[classe] ?? MESURE;
     const textes = registres
       .filter((registre) => lus.has(registre))
-      .map((registre) => valeurDe(classe, registre, lus.get(registre))?.texte)
+      .map((registre) => {
+        const octets = lus.get(registre);
+        const droits = classe === ACCELEROMETRE ? axesDroits(octets) : octets;
+        return valeurDe(classe, registre, droits)?.texte;
+      })
       .filter(Boolean);
     let valeur = null;
     if (textes.length) valeur = { texte: textes.join(', ') };
@@ -116,6 +137,10 @@ export function creerModulesJacdac({
     module.classes = classes;
     module.etats = new Map();
     demander();
+    // What came before, as a value that the program writes only once.
+    const attente = [...module.attente.values()];
+    module.attente.clear();
+    for (const [deLaCarte, p] of attente) paquet(module, deLaCarte, p);
   }
 
   function garder(etat, registre, charge) {
@@ -131,8 +156,14 @@ export function creerModulesJacdac({
       return;
     }
     const classe = module.classes[index - 1];
-    // Before its announce, nothing says what the module is.
-    if (index === INDEX_ACK || classe === undefined) return;
+    if (index === INDEX_ACK) return;
+    if (classe === undefined) {
+      // Before its announce, nothing says what the module is: the last packet of each kind waits.
+      const cle = `${deLaCarte} ${index} ${commande}`;
+      if (!module.classes.length && (module.attente.has(cle) || module.attente.size < ATTENTE_MAX))
+        module.attente.set(cle, [deLaCarte, { index, commande, charge: Array.from(charge) }]);
+      return;
+    }
     const etat = etatDe(module.etats, index);
     const registre = commande & 0x0fff;
     if (!deLaCarte && commande & EVENEMENT) {
@@ -170,8 +201,10 @@ export function creerModulesJacdac({
       if (!(drapeaux & DIFFUSION)) {
         const id = moduleDe(octets);
         const deLaCarte = Boolean(drapeaux & CMD);
-        if (!connus.has(id))
-          connus.set(id, { id, classes: [], etats: new Map(), annonces: 0, vu: horloge });
+        if (!connus.has(id)) {
+          const vide = { classes: [], etats: new Map(), attente: new Map(), annonces: 0 };
+          connus.set(id, { id, ...vide, vu: horloge });
+        }
         const module = connus.get(id);
         if (!deLaCarte) module.vu = horloge;
         for (const p of paquets(octets)) paquet(module, deLaCarte, p);
@@ -187,12 +220,22 @@ export function creerModulesJacdac({
       derniere = null;
       if (modules.length) demander();
     },
+    repartir() {
+      for (const module of connus.values()) {
+        Object.assign(module, { etats: new Map(), attente: new Map(), annonces: 0, vu: horloge });
+      }
+      if (modules.length) demander();
+    },
     abonner(fn) {
       abonnes.add(fn);
       return () => abonnes.delete(fn);
     },
     get modules() {
       return modules;
+    },
+    // { [id]: classes of its services }, of now: modules waits for the next publication.
+    get classes() {
+      return Object.fromEntries([...connus.values()].map(({ id, classes }) => [id, classes]));
     },
   };
 }

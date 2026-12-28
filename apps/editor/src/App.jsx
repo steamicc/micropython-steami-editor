@@ -15,9 +15,11 @@ import { BoutonsCarte } from './carte/BoutonsCarte.jsx';
 import { Console } from './carte/Console.jsx';
 import { Encart } from './carte/Encart.jsx';
 import { MessagesCarte } from './carte/MessagesCarte.jsx';
+import { ModulesJacdac } from './carte/ModulesJacdac.jsx';
 import { Aide, ID_CARTE, PastilleCarte } from './carte/PanneauCarte.jsx';
 import { SectionCarte } from './carte/SectionCarte.jsx';
 import {
+  aFinirAvantDeFermer,
   avertissementFirmware,
   etatBoutons,
   etatSaisie,
@@ -210,6 +212,9 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
     connectee,
   });
   const simule = cible === 'simulateur';
+  // The real modules are those of the board: the simulator has its own, beside its board.
+  const ongletsBas = miseEnPage.ongletsBas.filter((onglet) => !simule || onglet !== 'modules');
+  const ongletBas = ongletsBas.includes(miseEnPage.ongletBas) ? miseEnPage.ongletBas : 'console';
   // Nothing of the engine before the editor is there. The mirror asks for it at once.
   const apresOuverture = useApresOuverture(Boolean(etatProjet.projet));
   useEffect(() => {
@@ -877,7 +882,7 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
           echelle={presentation.echelle}
           prefs={prefs}
           places={places}
-          ongletBas={miseEnPage.ongletBas}
+          ongletBas={ongletBas}
           agrandi={agrandi}
           onFermerDessus={() => miseEnPage.fermerDessus('bascule')}
           refDessus={miseEnPage.refDessus}
@@ -990,8 +995,8 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
           }
           bas={
             <PanneauBas
-              onglets={miseEnPage.ongletsBas}
-              onglet={miseEnPage.ongletBas}
+              onglets={ongletsBas}
+              onglet={ongletBas}
               onChoisir={miseEnPage.choisirBas}
               agrandi={agrandi}
               onAgrandir={miseEnPage.agrandir}
@@ -1020,6 +1025,7 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
                   onPause={(pause) => setPausesCourbes((p) => ({ ...p, [cible]: pause }))}
                 />
               }
+              modules={<ModulesJacdac etatCarte={etatCarte} etatSession={etatSession} />}
               analyseur={
                 <AnalyseurDe
                   simulateur={simulateur}
@@ -1031,6 +1037,10 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
                         : 'fini'
                   }
                   cible={cible}
+                  carteLibre={{
+                    connectee: etatCarte.connectee,
+                    libre: !aFinirAvantDeFermer(etatSession),
+                  }}
                   vue={vueAnalyseur}
                   onVue={setVueAnalyseur}
                   choix={choixAnalyseur}

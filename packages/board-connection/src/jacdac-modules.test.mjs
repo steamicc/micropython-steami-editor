@@ -59,6 +59,13 @@ test('a module shows as soon as it announces itself, without a value', () => {
   ]);
 });
 
+test('the classes of the modules are known at once', () => {
+  const table = creerModulesJacdac({ maintenant: () => 0, planifier: () => {} });
+  table.trame(annonce(CURSEUR, [CODEUR, BOUTON]));
+  assert.deepEqual(table.modules, []);
+  assert.deepEqual(table.classes, { [CURSEUR]: [CODEUR, BOUTON] });
+});
+
 test('the board, without a service, is not a module', () => {
   const table = creerTable();
   table.trame(annonce(CARTE, []));
@@ -87,6 +94,44 @@ test('the values that the program writes', () => {
     'rgb(0, 0, 255)',
   ]);
   assert.match(valeurs(table)[0][2], /^l’affichage de|^un programme/);
+});
+
+test('a value written once, before the announce, is not lost', () => {
+  const table = creerTable();
+  table.trame(regle(CURSEUR, 1, 2, [0, 0, 255]));
+  table.trame(regle(CURSEUR, 1, 2, [255, 0, 0]));
+  assert.deepEqual(table.modules, []);
+  table.trame(annonce(CURSEUR, [LED]));
+  assert.deepEqual(table.modules[0].services[0].valeur.couleurs, ['rgb(255, 0, 0)']);
+});
+
+test('the axes of the accelerometer are those that the program gets', () => {
+  const table = creerTable();
+  const g = (v) => quatre(Math.round(v * 2 ** 20) >>> 0);
+  table.trame(annonce(CURSEUR, [0x1f140409]));
+  table.trame(mesure(CURSEUR, 1, [...g(-0.15), ...g(-0.01), ...g(0.96)]));
+  assert.deepEqual(valeurs(table), [['x 0,01 g, y -0,15 g, z -0,96 g']]);
+});
+
+test('another program keeps the modules, not their values', () => {
+  const table = creerTable();
+  table.trame(annonce(CURSEUR, [POTENTIOMETRE]));
+  table.trame(mesure(CURSEUR, 1, [0, 0x80]));
+  table.repartir();
+  assert.deepEqual(valeurs(table), [[null]]);
+  table.trame(mesure(CURSEUR, 1, [0, 0x40]));
+  assert.deepEqual(valeurs(table), [['25 %']]);
+});
+
+test('a module that does not come back in another program goes', () => {
+  const table = creerTable();
+  table.trame(annonce(CURSEUR, [POTENTIOMETRE]));
+  table.repartir();
+  for (let t = 0; t <= ABSENCE_MODULE_MS; t += 500) {
+    table.avancer(500);
+    table.trame(annonce(CARTE, []));
+  }
+  assert.deepEqual(table.modules, []);
 });
 
 test('a question of the program, or a write that is not its value, changes nothing', () => {
