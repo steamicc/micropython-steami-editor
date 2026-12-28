@@ -117,6 +117,7 @@ jobs:
     needs: tri
     if: needs.tri.outputs.e2e != 'false'
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -143,8 +144,20 @@ jobs:
           key: telechargements-${{ hashFiles('apps/editor/epinglage/*.json', 'apps/editor/scripts/simulateur.mjs') }}
           restore-keys: telechargements-
 
+      # A download that stalls would hold the whole pull request: three tries of three minutes.
+      # The packages of the system as root, for timeout to be able to stop apt.
       - name: Install the browser
-        run: npx playwright install --with-deps "$E2E_NAVIGATEUR"
+        run: |
+          essayer() {
+            for essai in 1 2 3; do
+              "$@" && return
+              echo "::warning::Try $essai of the installation failed"
+              sudo dpkg --configure -a
+            done
+            return 1
+          }
+          essayer sudo env "PATH=$PATH" timeout -k 10 180 npx playwright install-deps "$E2E_NAVIGATEUR"
+          essayer timeout -k 10 180 npx playwright install "$E2E_NAVIGATEUR"
 
       # The demo is tested in the archive of a release, which the job checks builds too, with the
       # same bytes. The other browsers test the page as built.
