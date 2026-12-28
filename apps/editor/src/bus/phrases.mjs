@@ -18,7 +18,12 @@ import { TEXTES_BUS as T } from '../textes/bus.fr.mjs';
 import { composantA } from './composants.mjs';
 import { moduleDe, paquets } from './jacdac.mjs';
 import { caracteres, montrer, sansCaractereCoupe } from './serie.mjs';
-import { serviceDe, texteDeLaCommande, valeurDe, valeurDeLEvenement } from './servicesJacdac.mjs';
+import {
+  serviceDe,
+  texteDeLaCommande,
+  valeurDe,
+  valeurDeLEvenement,
+} from '@steamicc/board-connection/jacdac-services';
 
 // Above this, the bytes of a writing are counted, not listed.
 const OCTETS_DITS = 8;

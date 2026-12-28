@@ -1,12 +1,11 @@
 // The services of the Jacdac modules that the library drives, and what their registers, commands
 // and events hold. The numbers and the formats are those of the Jacdac specification, which the
-// tests compare with src/simulateur/extensions/servicesJacdac.json.
+// tests of the editor compare with its src/simulateur/extensions/servicesJacdac.json.
 //
 // A format is a list of types: u16 (an integer), i12.20 (20 bits after the point), u0.16 (0 to 1),
 // bool, b (any bytes). It starts with « r: » when it is repeated.
-import { TEXTES_BUS } from '../textes/bus.fr.mjs';
+import { TEXTES_JACDAC as T } from './jacdac-textes.mjs';
 
-const T = TEXTES_BUS.jacdac;
 const R = T.registres;
 const E = T.evenements;
 const M = T.mots;
@@ -193,6 +192,7 @@ const SERVICES = {
     },
   }),
   0x1f274746: service('potentiometre', { registres: mesure('u0.16', pourcent, R.position) }),
+  0x1e9778c5: capteur('ph', 'u4.12', ([v]) => `pH ${nombre(v)}`),
   0x141a6b8a: capteur('distance', 'u16.16', ([v]) => `${nombre(v * 100)} cm`),
 };
 

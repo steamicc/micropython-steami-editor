@@ -1,0 +1,165 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { ABSENCE_MODULE_MS, creerModulesJacdac } from './jacdac-modules.mjs';
+import { crc16 } from './jacdac-trames.mjs';
+
+const CURSEUR = '0102030405060708';
+const CARTE = 'aabbccddeeff0011';
+const POTENTIOMETRE = 0x1f274746;
+const BOUTON = 0x1473a263;
+const CODEUR = 0x10fa29c9;
+const LED = 0x1609d4f0;
+const SERVO = 0x12fc9103;
+const RUBAN = 0x126f00e0;
+
+const deux = (n) => [n & 0xff, (n >> 8) & 0xff];
+const quatre = (n) => [...deux(n & 0xffff), ...deux(n >>> 16)];
+
+// liste: [service, command, bytes] of each packet.
+function trame(id, drapeaux, ...liste) {
+  const donnees = liste.flatMap(([index, commande, charge]) => {
+    const vide = Array((4 - (charge.length % 4)) % 4).fill(0);
+    return [charge.length, index, ...deux(commande), ...charge, ...vide];
+  });
+  const suite = [donnees.length, drapeaux, ...id.match(/../g).map((h) => parseInt(h, 16))];
+  const octets = Uint8Array.from([0, 0, ...suite, ...donnees]);
+  octets.set(deux(crc16(octets, 2)));
+  return octets;
+}
+const annonce = (id, classes, nombre = 15) =>
+  trame(id, 0, [0, 0, [0x10 | nombre, 3, 1, 0, ...classes.flatMap(quatre)]]);
+const mesure = (id, index, octets) => trame(id, 0, [index, 0x1101, octets]);
+const regle = (id, index, registre, octets) => trame(id, 1, [index, 0x2000 | registre, octets]);
+
+function creerTable() {
+  let t = 0;
+  const table = creerModulesJacdac({ maintenant: () => t, planifier: (fn) => fn() });
+  return Object.assign(table, { avancer: (ms) => (t += ms) });
+}
+const valeurs = (table) =>
+  table.modules.map(({ services }) => services.map(({ valeur }) => valeur?.texte ?? null));
+
+test('a module shows as soon as it announces itself, without a value', () => {
+  const table = creerTable();
+  table.trame(annonce(CURSEUR, [POTENTIOMETRE]));
+  assert.deepEqual(table.modules, [
+    {
+      id: CURSEUR,
+      court: '0102',
+      services: [
+        {
+          index: 1,
+          classe: POTENTIOMETRE,
+          nom: 'Potentiomètre',
+          valeur: null,
+          evenement: null,
+        },
+      ],
+    },
+  ]);
+});
+
+test('the board, without a service, is not a module', () => {
+  const table = creerTable();
+  table.trame(annonce(CARTE, []));
+  assert.deepEqual(table.modules, []);
+});
+
+test('the values that the program reads, for each service', () => {
+  const table = creerTable();
+  table.trame(annonce(CURSEUR, [CODEUR, BOUTON]));
+  table.trame(mesure(CURSEUR, 1, [12, 0, 0, 0]));
+  assert.deepEqual(valeurs(table), [['12 crans', null]]);
+  table.trame(mesure(CURSEUR, 2, [0xff, 0xff]));
+  assert.deepEqual(valeurs(table), [['12 crans', '100 %']]);
+});
+
+test('the values that the program writes', () => {
+  const table = creerTable();
+  table.trame(annonce(CURSEUR, [SERVO, LED, RUBAN]));
+  table.trame(regle(CURSEUR, 1, 2, [0, 0, 90, 0]));
+  table.trame(regle(CURSEUR, 1, 1, [1]));
+  table.trame(regle(CURSEUR, 2, 2, [255, 0, 0, 0, 0, 255]));
+  table.trame(trame(CURSEUR, 1, [3, 0x81, [0xd0, 0xc0, 2, 1, 2, 3, 4, 5, 6, 0xd5, 0]]));
+  assert.deepEqual(valeurs(table)[0].slice(0, 2), ['90°, activé', '2 couleurs']);
+  assert.deepEqual(table.modules[0].services[1].valeur.couleurs, [
+    'rgb(255, 0, 0)',
+    'rgb(0, 0, 255)',
+  ]);
+  assert.match(valeurs(table)[0][2], /^l’affichage de|^un programme/);
+});
+
+test('a question of the program, or a write that is not its value, changes nothing', () => {
+  const table = creerTable();
+  table.trame(annonce(CURSEUR, [POTENTIOMETRE]));
+  table.trame(trame(CURSEUR, 1, [1, 0x1101, []]));
+  table.trame(regle(CURSEUR, 1, 3, [255]));
+  assert.deepEqual(valeurs(table), [[null]]);
+});
+
+test('an event counts once, and again after a restart of the module', () => {
+  const table = creerTable();
+  const appui = trame(CURSEUR, 0, [1, 0x8101, []]);
+  table.trame(annonce(CURSEUR, [BOUTON]));
+  for (let i = 0; i < 3; i++) table.trame(appui);
+  const { evenement } = table.modules[0].services[0];
+  assert.equal(evenement.texte, 'un appui');
+  table.trame(annonce(CURSEUR, [BOUTON], 1));
+  table.trame(appui);
+  assert.equal(table.modules[0].services[0].evenement.numero, evenement.numero + 1);
+});
+
+test('a service that is not known shows with its number', () => {
+  const table = creerTable();
+  table.trame(annonce(CURSEUR, [0x13ac1234]));
+  table.trame(mesure(CURSEUR, 1, [1, 2]));
+  assert.equal(table.modules[0].services[0].nom, 'Service 0x13ac1234');
+  assert.deepEqual(valeurs(table), [[null]]);
+});
+
+test('a module unplugged goes, while the others speak', () => {
+  const table = creerTable();
+  table.trame(annonce(CURSEUR, [POTENTIOMETRE]));
+  for (let t = 0; t <= ABSENCE_MODULE_MS; t += 500) {
+    assert.equal(table.modules.length, 1);
+    table.avancer(500);
+    table.trame(annonce(CARTE, []));
+  }
+  assert.deepEqual(table.modules, []);
+});
+
+test('a program that waits for long loses no module', () => {
+  const table = creerTable();
+  table.trame(annonce(CURSEUR, [POTENTIOMETRE]));
+  table.trame(mesure(CURSEUR, 1, [0, 0x80]));
+  table.avancer(60_000);
+  table.trame(annonce(CARTE, []));
+  assert.deepEqual(valeurs(table), [['50 %']]);
+});
+
+test('a wrong frame is left out', () => {
+  const table = creerTable();
+  const abimee = annonce(CURSEUR, [POTENTIOMETRE]);
+  abimee[14] ^= 1;
+  table.trame(abimee);
+  table.trame(new Uint8Array(3));
+  assert.deepEqual(table.modules, []);
+});
+
+test('it tells a change only, and many at once', () => {
+  let faire = null;
+  let fois = 0;
+  const table = creerModulesJacdac({ maintenant: () => 0, planifier: (fn) => (faire = fn) });
+  table.abonner(() => fois++);
+  table.trame(annonce(CURSEUR, [POTENTIOMETRE]));
+  table.trame(mesure(CURSEUR, 1, [1, 2]));
+  faire();
+  assert.equal(fois, 1);
+  faire = null;
+  table.trame(annonce(CURSEUR, [POTENTIOMETRE]));
+  table.trame(mesure(CURSEUR, 1, [1, 2]));
+  assert.equal(faire, null);
+  table.vider();
+  faire();
+  assert.deepEqual(table.modules, []);
+});

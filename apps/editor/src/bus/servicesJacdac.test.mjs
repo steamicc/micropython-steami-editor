@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { serviceDe, valeurDe } from './servicesJacdac.mjs';
+import { serviceDe, valeurDe } from '@steamicc/board-connection/jacdac-services';
 import table from '../simulateur/extensions/servicesJacdac.json' with { type: 'json' };
 
 const CONTROLE = 0;
@@ -24,6 +24,7 @@ const LUS = {
   0x12fc9103: [],
   0x1f274746: [0x101],
   0x141a6b8a: [0x101, 0x103],
+  0x1e9778c5: [0x101, 0x103],
 };
 const ECRITS = {
   0x1f140409: [0x001],
@@ -33,6 +34,7 @@ const ECRITS = {
   0x126c4cb2: [0x001],
   0x1d4aa3b3: [0x001],
   0x141a6b8a: [0x001],
+  0x1e9778c5: [0x001],
   0x183fe656: [0x001],
   0x1609d4f0: [0x001, 0x002, 0x007],
   0x126f00e0: [0x001, 0x007, 0x081],
@@ -44,8 +46,8 @@ const INTENSITE = 0x001;
 const classes = Object.keys(LUS).map(Number);
 const deLaTable = (classe) => Object.values(table.services).find(([c]) => c === classe)[1];
 
-test('the 17 services of the library, and the control one', () => {
-  assert.equal(classes.length, 18);
+test('the 18 services of the library, and the control one', () => {
+  assert.equal(classes.length, 19);
   for (const classe of classes) {
     const service = serviceDe(classe);
     assert.ok(service.nom, `0x${classe.toString(16)}`);
@@ -99,6 +101,7 @@ const VALEURS = [
   ['magnet, one pole', 0x12fe180f, 0x101, [0x00, 0xc0], '-50 %'],
   ['rotary, back', 0x10fa29c9, 0x101, [0xfd, 0xff, 0xff, 0xff], '-3 crans'],
   ['rotary, one', 0x10fa29c9, 0x101, [1, 0, 0, 0], '1 cran'],
+  ['pH', 0x1e9778c5, 0x101, [0x00, 0x72], 'pH 7,1'],
   ['distance', 0x141a6b8a, 0x101, [0x9a, 0x59, 0, 0], '35 cm'],
   ['relay', 0x183fe656, 0x001, [1], 'activé'],
   ['power', 0x1fa4c95a, 0x181, [2], 'surcharge'],

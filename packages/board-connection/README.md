@@ -26,6 +26,8 @@ re-exports all of them.
   (what is a number to plot: `temp: 21.5`, `0.1, 0.2`, `Température : 21.5 °C`, or a table
   `temps_s;temperature_c` and its rows), `courbes-trace` (window, scale, polylines), `courbes-figures` (what to show of a graph) and
   `courbes-csv`.
+- `jacdac-lien`, `jacdac-modules`: the Jacdac modules plugged on the board, while its program runs
+  (see below); `jacdac-services`, `jacdac-trames` and `jacdac-textes` read the frames.
 - `telechargement`: gives a file made in the page to the browser.
 - `traceback`: reads a MicroPython traceback (type, message, file and line of the program).
 - `dits`: what each message says, as a code and its data, and its French sentence (see below).
@@ -275,6 +277,32 @@ await carte.accederMemoire(({ ecrire }) => ecrire(adresse, new Uint32Array([0, 1
 multiple of 4. `fn` holds the USB port, and the serial port waits for it: keep it short. The call rejects
 without a board, during a download, or when an exchange fails; the next call opens the debug port again.
 The program may have restarted between two calls: check what is read.
+
+## Jacdac modules
+
+A program that uses Jacdac leaves the frames of the line in a buffer of its memory. The link reads
+them, and the table keeps the modules and their last values:
+
+```js
+import { carte } from '@steamicc/board-connection/carte';
+import { creerLienJacdac } from '@steamicc/board-connection/jacdac-lien';
+import { creerModulesJacdac } from '@steamicc/board-connection/jacdac-modules';
+
+const table = creerModulesJacdac();
+const lien = creerLienJacdac({
+  acceder: carte.accederMemoire,
+  surTrame: table.trame,
+  surDepart: table.vider,
+  surEtat: (actif) => {}, // frames come, or no more
+});
+table.abonner(() => console.log(table.modules));
+lien.demarrer(); // then arreter(): it shares the USB port with the console
+```
+
+A module is `{ id, court, services }`, a service `{ index, classe, nom, valeur, evenement }`. `valeur`
+is `null` as long as the program neither reads nor drives the service. MicroPython has this buffer
+from the release of the firmware that holds the base of `jacdac`, and MakeCode since its Jacdac
+blocks. The frame it finds first may be old: the link leaves out what waited in the queue.
 
 ## Radio stack
 

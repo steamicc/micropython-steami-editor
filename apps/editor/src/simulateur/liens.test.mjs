@@ -32,6 +32,7 @@ const PERMIS = [
 ];
 const PAQUETS = [
   '@steamicc/board-connection/bloc',
+  '@steamicc/board-connection/jacdac-trames',
   '@steamicc/board-connection/traceback',
   'react',
 ];
@@ -47,6 +48,7 @@ const PAQUETS_DEMO = [
   '@steamicc/board-connection/bloc',
   '@steamicc/board-connection/courbes',
   '@steamicc/board-connection/erreurs',
+  '@steamicc/board-connection/jacdac-trames',
   '@steamicc/board-connection/traceback',
   '@steamicc/docusaurus-steami/courbes',
   'react',

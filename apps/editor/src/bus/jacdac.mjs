@@ -6,7 +6,9 @@
 // a byte can make. Its bytes: CRC (2), size of the packets (1), flags (1), identifier of the
 // module (8), then the packets, each with its size (1), its service (1), its command (2) and its
 // data, filled up to a multiple of four.
-import { crc16 } from '../simulateur/puces/ligneJacdac.mjs';
+import { estJuste, moduleDe, paquets, seize } from '@steamicc/board-connection/jacdac-trames';
+
+export { moduleDe, paquets };
 
 // The level of the wire, in those of the capture.
 const LIGNE = 1;
@@ -21,8 +23,6 @@ const FIN_US = 40;
 const CMD = 0x01;
 const ACK = 0x02;
 const DIFFUSION = 0x04;
-const EN_TETE = 12;
-const TETE_DE_PAQUET = 4;
 const CONTROLE = 0;
 const INDEX_ACK = 0x3f;
 const GET = 0x1000;
@@ -34,16 +34,6 @@ const EVENEMENT = 0x8000;
 const DEMANDES_APRES = 4;
 // The last events of a service, enough for the late repeats of an older one.
 const EVENEMENTS_GARDES = 8;
-
-const seize = (octets, i) => octets[i] | (octets[i + 1] << 8);
-
-function estJuste(octets) {
-  return (
-    octets.length >= EN_TETE + TETE_DE_PAQUET &&
-    octets.length === EN_TETE + octets[2] &&
-    seize(octets, 0) === crc16(octets, 2, octets.length)
-  );
-}
 
 // [{ octets, juste, coupe, debut, fin, reperes }], µs: a frame between two breaks, from the start
 // of the first one to the end of the second. juste: whole, with its CRC. coupe: the end of the
@@ -112,26 +102,6 @@ export function enTrames({ frequence, suites }) {
   });
   return trames;
 }
-
-// The packets of a right frame: { index, commande, charge, rang }, rang that of its first byte.
-export function paquets(octets) {
-  const liste = [];
-  for (let p = EN_TETE; p + TETE_DE_PAQUET <= octets.length;) {
-    const donnees = p + TETE_DE_PAQUET;
-    const fin = donnees + octets[p];
-    if (fin > octets.length) break;
-    const charge = octets.slice(donnees, fin);
-    liste.push({ index: octets[p + 1], commande: seize(octets, p + 2), charge, rang: p });
-    p = donnees + ((octets[p] + 3) & ~3);
-  }
-  return liste;
-}
-
-export const moduleDe = (octets) =>
-  octets
-    .slice(4, EN_TETE)
-    .map((octet) => octet.toString(16).padStart(2, '0'))
-    .join('');
 
 // Who sent a right frame, as far as it says. A frame for a class of modules has the flag of a
 // command whoever sent it: the power modules send some.

@@ -1,4 +1,5 @@
 // The strings of the I2C, SPI and Jacdac exchanges and of the serial messages (src/bus/), in French.
+import { TEXTES_JACDAC } from '@steamicc/board-connection/jacdac-textes';
 
 // 1er, 2e...
 const rang = (n) => (n === 1 ? '1er' : `${n}e`);
@@ -504,80 +505,8 @@ export const TEXTES_BUS = {
 
   // The exchanges of the Jacdac line. qui: service() or module().
   jacdac: {
-    // Of the dictionary (src/bus/servicesJacdac.mjs): the article and the name of a service.
-    services: {
-      controle: ['le ', 'service de contrôle'],
-      accelerometre: ['l’', 'accéléromètre'],
-      temperature: ['le ', 'capteur de température'],
-      humidite: ['le ', 'capteur d’humidité'],
-      vibreur: ['le ', 'vibreur'],
-      bouton: ['le ', 'bouton'],
-      lumiere: ['le ', 'capteur de lumière'],
-      lumiereReflechie: ['le ', 'capteur de lumière réfléchie'],
-      aimant: ['le ', 'capteur magnétique'],
-      humiditeDuSol: ['le ', 'capteur d’humidité du sol'],
-      alimentation: ['le ', 'module d’alimentation'],
-      relais: ['le ', 'relais'],
-      led: ['l’', 'éclairage à LED'],
-      ruban: ['le ', 'ruban de LED'],
-      codeur: ['le ', 'bouton rotatif'],
-      servo: ['le ', 'servomoteur'],
-      potentiometre: ['le ', 'potentiomètre'],
-      distance: ['le ', 'capteur de distance'],
-    },
-    registres: {
-      mesure: 'sa mesure',
-      etat: 'son état',
-      mode: 'son mode',
-      produit: 'son identifiant de produit',
-      pression: 'sa pression',
-      position: 'sa position',
-      luminosite: 'sa luminosité',
-      leds: 'ses LED',
-      courant: 'son courant maximal',
-      nombreDeLed: 'son nombre de LED',
-      moteur: 'son moteur',
-      angle: 'son angle',
-    },
-    evenements: {
-      etat: 'un changement d’état',
-      appui: 'un appui',
-      relachement: 'un relâchement',
-      appuiMaintenu: 'un appui maintenu',
-      aimantLa: 'l’arrivée d’un aimant',
-      aimantParti: 'le départ d’un aimant',
-      inclinaison: 'une inclinaison',
-      retournement: 'un retournement',
-      chute: 'une chute libre',
-      secousse: 'une secousse',
-      force: (g) => `une force de ${g} g`,
-    },
-    // The values that are words, by their number.
-    mots: {
-      etats: { 0: 'prêt', 1: 'en préparation', 2: 'en étalonnage', 3: 'en veille' },
-      veille: { 0: 'en veille', 1: 'en mesure' },
-      actif: { 0: 'désactivé', 1: 'activé' },
-      alimentation: {
-        0: 'sortie coupée',
-        1: 'sortie alimentée',
-        2: 'surcharge',
-        3: 'un autre module alimente déjà',
-      },
-    },
-    code: (n) => `code ${n}`,
-    couleurs: (n) => `${n} couleur${n > 1 ? 's' : ''}`,
-    crans: (n) => `${n} cran${Math.abs(n) > 1 ? 's' : ''}`,
-    axes: 'Ces axes sont ceux du module : ceux du programme peuvent être différents.',
-    pole: 'Le signe indique le pôle de l’aimant : le programme reçoit la valeur sans signe.',
-    // The commands.
-    demandeServices: 'une demande d’annonce',
-    identification: 'l’ordre de se signaler',
-    vibration: (ms, force) => `une vibration de ${ms} ms à ${force}`,
-    finVibration: 'l’arrêt de la vibration',
-    affichage(n) {
-      return `l’affichage de ${this.couleurs(n)}`;
-    },
-    programme: 'un programme lumineux',
+    // The names of the services, of their registers and of their events.
+    ...TEXTES_JACDAC,
 
     // Who sends to whom. id: the first four digits of the identifier of a module.
     module: (id) => `module ${id}`,

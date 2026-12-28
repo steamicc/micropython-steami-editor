@@ -33,6 +33,10 @@
 // or of a module, in the order of the line, whether the program reads it or not. depart, of the
 // board only: what surDepart() gave when that frame left.
 
+import { crc16 } from '@steamicc/board-connection/jacdac-trames';
+
+export { crc16 };
+
 const CMD = 0x01;
 const ACK = 0x02;
 const CLASSE = 0x04;
@@ -57,15 +61,6 @@ const ECART_COPIES_MS = 20;
 const DELAI_REPONSE_MS = 1;
 // The bits of a byte on the line: start, 8 data, stop.
 const BITS_PAR_OCTET = 10;
-
-export function crc16(octets, debut, fin) {
-  let c = 0xffff;
-  for (let i = debut; i < fin; i++) {
-    c ^= octets[i] << 8;
-    for (let k = 0; k < 8; k++) c = c & 0x8000 ? ((c << 1) ^ 0x1021) & 0xffff : (c << 1) & 0xffff;
-  }
-  return c;
-}
 
 // A frame: id, 8 bytes; paquets: [{ index, commande, charge }].
 export function trame(id, flags, paquets) {
