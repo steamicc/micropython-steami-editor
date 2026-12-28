@@ -25,7 +25,7 @@ const POURCENT = echelle([0, 100], '\u00a0%');
 // ou null. echelle : absente quand il n'y a rien à tracer.
 const SERVICES = {
   0x1609d4f0: { genre: 'led', lire: ({ couleurs }) => couleurs ?? null },
-  0x126f00e0: { genre: 'ruban', lire: () => 1 },
+  0x126f00e0: { genre: 'ruban', lire: ({ couleurs }) => (couleurs?.length ? couleurs : null) },
   0x1f274746: { genre: 'curseur', lire: nombre, echelle: POURCENT },
   0x10fa29c9: {
     genre: 'rotatif',
@@ -111,6 +111,16 @@ export const partDe = (valeur, { min, max }) =>
 export function bulleDe([x, y]) {
   const norme = Math.max(1, Math.hypot(x, y));
   return [-x / norme, -y / norme];
+}
+
+/**
+ * Les couleurs des LED du dessin d'un ruban, max au plus : prises d'un bout à l'autre s'il y en a
+ * davantage. Une couleur seule est celle de tout le ruban.
+ */
+export function repartir(couleurs, max) {
+  const n = couleurs.length;
+  if (n > 1 && n <= max) return couleurs;
+  return Array.from({ length: max }, (_, i) => couleurs[Math.round((i * (n - 1)) / (max - 1))]);
 }
 
 export const cleDe = (module, service) => `${module.id} ${service.index}`;

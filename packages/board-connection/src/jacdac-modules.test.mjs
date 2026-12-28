@@ -96,6 +96,33 @@ test('the values that the program writes', () => {
   assert.match(valeurs(table)[0][2], /^l’affichage de|^un programme/);
 });
 
+test('the colours of a strip follow the program', () => {
+  const table = creerTable();
+  const afficher = (...couleurs) =>
+    table.trame(
+      trame(CURSEUR, 1, [1, 0x81, [0xd0, 0xc0, couleurs.length / 3, ...couleurs, 0xd5, 0]]),
+    );
+  const couleurs = () => table.modules[0].services[0].valeur.couleurs;
+  table.trame(annonce(CURSEUR, [RUBAN]));
+  afficher(255, 0, 0, 0, 0, 255);
+  assert.deepEqual(couleurs(), ['rgb(255, 0, 0)', 'rgb(0, 0, 255)']);
+  // The text does not change, the colours do.
+  afficher(0, 255, 0, 0, 255, 0);
+  assert.deepEqual(couleurs(), ['rgb(0, 255, 0)', 'rgb(0, 255, 0)']);
+  const avant = table.modules;
+  afficher(0, 255, 0, 0, 255, 0);
+  assert.equal(table.modules, avant);
+  // One colour for the whole strip.
+  table.trame(trame(CURSEUR, 1, [1, 0x81, [0xd0, 0xc1, 255, 140, 0, 0xd5, 0]]));
+  assert.deepEqual(table.modules[0].services[0].valeur, {
+    texte: 'l’affichage de 1 couleur',
+    couleurs: ['rgb(255, 140, 0)'],
+  });
+  // Another light program, which this page does not read.
+  table.trame(trame(CURSEUR, 1, [1, 0x81, [0xd1, 0xc1, 9, 9, 9]]));
+  assert.equal(couleurs(), undefined);
+});
+
 test('a value written once, before the announce, is not lost', () => {
   const table = creerTable();
   table.trame(regle(CURSEUR, 1, 2, [0, 0, 255]));
