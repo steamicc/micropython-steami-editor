@@ -20,6 +20,12 @@ test('the device type, through Control()', () => {
   assert.equal(p.mot(0x00), 0x0421);
 });
 
+test('the control status: ready and unsealed', () => {
+  const p = puce();
+  p.controle(0x0000);
+  assert.equal(p.mot(0x00), 0x0080, 'INITCOMP, without SS');
+});
+
 test('the words of the panel: charge, voltage, current, capacities, temperature', () => {
   const p = puce();
   assert.equal(p.mot(0x1c), 80);
