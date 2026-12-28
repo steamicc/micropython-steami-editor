@@ -228,7 +228,8 @@ export function creerModulesJacdac({
       if (derniere !== null) horloge += Math.min(t - derniere, TROU_MAX_MS);
       derniere = t;
       const drapeaux = octets[3];
-      if (drapeaux & CMD) parole = horloge;
+      // Not those to a class of modules: the power modules send some, all the time.
+      if (drapeaux & CMD && !(drapeaux & DIFFUSION)) parole = horloge;
       // To a class of modules: it names none.
       if (!(drapeaux & DIFFUSION)) {
         const id = moduleDe(octets);

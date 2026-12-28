@@ -160,6 +160,19 @@ test('a program that reads no more is told, though frames still come', () => {
   assert.equal(table.muet, false);
 });
 
+test('what the power modules tell each other is not the program', () => {
+  const table = creerTable();
+  table.trame(annonce(CURSEUR, [POTENTIOMETRE, RUBAN]));
+  table.trame(mesure(CURSEUR, 1, [0, 128]));
+  // « shutdown », to all the power modules, as seen on kit B: 64 in 32 s.
+  const ALIMENTATIONS = '5ac9a41faaaaaaaa';
+  for (let t = 0; t <= MUTISME_MS; t += 500) {
+    laisser(table, 500);
+    table.trame(trame(ALIMENTATIONS, 5, [0x3d, 0x80, []]));
+  }
+  assert.equal(table.muet, true);
+});
+
 test('a program that only wrote may rest: its values are still right', () => {
   const table = creerTable();
   table.trame(annonce(CURSEUR, [POTENTIOMETRE, RUBAN]));
