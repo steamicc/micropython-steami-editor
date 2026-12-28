@@ -5,8 +5,10 @@
 import { estFenetrePrincipale } from '../carte/navigateur.mjs';
 
 // How long a first visit waits for the service worker, then for the reload. After that
-// the application opens without isolation; the next visit will have it.
-const ATTENTE_MS = 2000;
+// the application opens without isolation; the next visit will have it. A browser that refuses
+// the service worker says so at once: only a slow one is waited for. Firefox, on a loaded
+// machine, took up to 7 s.
+const ATTENTE_MS = 10_000;
 const ATTENTE_RECHARGEMENT_MS = 5000;
 
 // Says that this page has already been reloaded. In the state of the history: it needs no
