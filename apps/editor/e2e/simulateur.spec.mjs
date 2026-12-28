@@ -1083,7 +1083,9 @@ for (const [largeur, attendues] of [
   test(`the rows of kit A keep their height, ${largeur} px wide`, async ({ page }) => {
     await ouvrir(page, { largeur, programme: 'from jacdac import devices\ndevices()\n' });
     await essayer(page);
-    const lignes = page.locator('.simu-module');
+    // In their final place: once the program has been read, new rows replace the first ones, which
+    // measure 0 if they leave the page just before they are measured.
+    const lignes = page.locator('.simu-voisins > .simu-module');
     await expect(lignes).toHaveCount(6, CHARGEMENT);
     const hauteurs = await lignes.evaluateAll((lis) =>
       lis.map((li) => li.getBoundingClientRect().height),
