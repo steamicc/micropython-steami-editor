@@ -19,6 +19,10 @@ test('la phrase suit la carte, son programme et ses modules', () => {
   assert.equal(note(true, true, 0), TEXTES.aucunModule);
   assert.equal(note(true, true, 3), null);
   assert.equal(note(true, false, 3), TEXTES.arrete);
+  const muet = (reste) => noteDe({ connectee: true, actif: true, nombre: 3, muet: true, ...reste });
+  assert.equal(muet(), TEXTES.muet);
+  assert.equal(muet({ actif: false }), TEXTES.arrete);
+  assert.equal(muet({ nombre: 0 }), TEXTES.aucunModule);
 });
 
 test('installer est proposé seulement quand aucun programme ne parle aux modules', () => {

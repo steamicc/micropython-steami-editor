@@ -12,6 +12,7 @@ export const TEXTES = Object.freeze({
   aucunModule: 'Le programme de la carte est prêt. Brancher un module Jacdac pour le voir ici.',
   arrete:
     'Le programme de la carte ne parle plus aux modules : ce sont les dernières valeurs reçues.',
+  muet: 'Le programme ne lit plus les modules depuis 10 secondes : il attend, ou il est arrêté. Ce sont les dernières valeurs reçues.',
   pasLu: 'non utilisé par le programme',
   evenement: (texte) => `Dernier événement : ${texte}`,
   module: (court) => `module ${court}`,
@@ -27,10 +28,12 @@ export const TEXTES = Object.freeze({
 /**
  * La phrase au-dessus des modules, ou null quand ils parlent d'eux-mêmes.
  * actif : des trames arrivent ; null tant qu'on ne sait pas.
+ * muet : il en arrive encore, mais le programme ne lit plus rien, comme après Ctrl-C.
  */
-export function noteDe({ connectee, actif, nombre }) {
+export function noteDe({ connectee, actif, nombre, muet = false }) {
   if (!connectee) return TEXTES.sansCarte;
-  if (actif) return nombre ? null : TEXTES.aucunModule;
+  if (actif && nombre) return muet ? TEXTES.muet : null;
+  if (actif) return TEXTES.aucunModule;
   if (nombre) return TEXTES.arrete;
   return actif === null ? TEXTES.recherche : TEXTES.sansProgramme;
 }

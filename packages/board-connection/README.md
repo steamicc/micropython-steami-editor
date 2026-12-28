@@ -295,13 +295,15 @@ const lien = creerLienJacdac({
   surDepart: table.repartir, // table.vider: another board
   surEtat: (actif) => {}, // frames come, or no more
 });
-table.abonner(() => console.log(table.modules));
+table.abonner(() => console.log(table.modules, table.muet));
 lien.demarrer(); // then arreter(): it shares the USB port with the console
 ```
 
 A module is `{ id, court, services }`, a service `{ index, classe, nom, valeur, evenement }`. `valeur`
 is `null` as long as the program neither reads nor drives the service; else it is
-`{ texte, couleurs? }`, with the colours of the LEDs for a LED module and for a strip. MicroPython has this buffer
+`{ texte, couleurs? }`, with the colours of the LEDs for a LED module and for a strip. `muet` is true when
+the program has read modules and asks them nothing for ten seconds: it waits, or was stopped by Ctrl-C,
+after which frames still come. MicroPython has this buffer
 from the release of the firmware that holds the base of `jacdac`, and MakeCode since its Jacdac
 blocks. The frame it finds first may be old: the link leaves out what waited in the queue.
 

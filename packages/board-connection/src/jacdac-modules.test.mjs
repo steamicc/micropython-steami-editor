@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { ABSENCE_MODULE_MS, creerModulesJacdac } from './jacdac-modules.mjs';
+import { ABSENCE_MODULE_MS, MUTISME_MS, creerModulesJacdac } from './jacdac-modules.mjs';
 import { crc16 } from './jacdac-trames.mjs';
 
 const CURSEUR = '0102030405060708';
@@ -121,6 +121,51 @@ test('the colours of a strip follow the program', () => {
   // Another light program, which this page does not read.
   table.trame(trame(CURSEUR, 1, [1, 0x81, [0xd1, 0xc1, 9, 9, 9]]));
   assert.equal(couleurs(), undefined);
+});
+
+// The modules and the board go on announcing themselves, as after Ctrl-C.
+function laisser(table, ms) {
+  for (let t = 0; t < ms; t += 500) {
+    table.avancer(500);
+    table.trame(annonce(CURSEUR, [POTENTIOMETRE, RUBAN]));
+    table.trame(annonce(CARTE, []));
+  }
+}
+
+test('a program that reads no more is told, though frames still come', () => {
+  const table = creerTable();
+  table.trame(annonce(CURSEUR, [POTENTIOMETRE, RUBAN]));
+  table.trame(mesure(CURSEUR, 1, [0, 128]));
+  let dits = 0;
+  table.abonner(() => dits++);
+  laisser(table, MUTISME_MS);
+  assert.equal(table.muet, false);
+  laisser(table, 1000);
+  assert.equal(table.muet, true);
+  assert.equal(dits, 1);
+  assert.equal(valeurs(table)[0][0], '50 %');
+  // It reads again, the same value.
+  table.trame(mesure(CURSEUR, 1, [0, 128]));
+  assert.equal(table.muet, false);
+  assert.equal(dits, 2);
+  // Then only drives the strip: it still speaks.
+  for (let i = 0; i < 4; i++) {
+    laisser(table, MUTISME_MS / 2);
+    table.trame(trame(CURSEUR, 1, [2, 0x81, [0xd0, 0xc0, 1, i, 0, 0, 0xd5, 0]]));
+    assert.equal(table.muet, false);
+  }
+  laisser(table, MUTISME_MS + 500);
+  assert.equal(table.muet, true);
+  table.repartir();
+  assert.equal(table.muet, false);
+});
+
+test('a program that only wrote may rest: its values are still right', () => {
+  const table = creerTable();
+  table.trame(annonce(CURSEUR, [POTENTIOMETRE, RUBAN]));
+  table.trame(trame(CURSEUR, 1, [2, 0x81, [0xd0, 0xc0, 1, 255, 0, 0, 0xd5, 0]]));
+  laisser(table, 2 * MUTISME_MS);
+  assert.equal(table.muet, false);
 });
 
 test('a value written once, before the announce, is not lost', () => {

@@ -58,6 +58,9 @@ export const ABSENCE_MODULE_MS = 2000;
 // No frame at all tells nothing of the modules: a program that waits reads none.
 const TROU_MAX_MS = 500;
 const CADENCE_MS = 100;
+// A program that has read modules and asks them nothing for this long is over, or waits. After
+// Ctrl-C, MicroPython goes on announcing the board, as the modules do: frames still come.
+export const MUTISME_MS = 10000;
 
 const majuscule = (texte) => texte.charAt(0).toUpperCase() + texte.slice(1);
 const hexa = (classe) => `0x${classe.toString(16).padStart(8, '0')}`;
@@ -77,6 +80,8 @@ function couleursDe(octets) {
 // analyser gives them. valeur: { texte, couleurs? } or null, couleurs those of LEDs, for CSS.
 // classes: those of each module, for who reads the frames too.
 // evenement: { texte, numero } or null, numero another one at each event.
+// muet: values were read, and the program asks nothing any more: they may be old. A program that
+// only writes is never muet: a module keeps what it was told.
 export function creerModulesJacdac({
   maintenant = () => performance.now(),
   planifier = (fn) => setTimeout(fn, CADENCE_MS),
@@ -87,6 +92,8 @@ export function creerModulesJacdac({
   let derniere = null;
   let numero = 0;
   let planifie = false;
+  let parole = 0; // when the program last read, wrote or asked something, on that clock
+  let muet = false;
   const abonnes = new Set();
 
   const vueDuService = (classe, i, { lus, commande, evenement }) => {
@@ -120,6 +127,10 @@ export function creerModulesJacdac({
     for (const fn of [...abonnes]) fn();
   }
 
+  const seTait = () =>
+    horloge - parole > MUTISME_MS &&
+    [...connus.values()].some(({ etats }) => [...etats.values()].some(({ lu }) => lu));
+
   function demander() {
     if (planifie) return;
     planifie = true;
@@ -128,7 +139,7 @@ export function creerModulesJacdac({
 
   function etatDe(etats, index) {
     if (!etats.has(index)) {
-      etats.set(index, { lus: new Map(), commande: null, evenement: null, vu: null });
+      etats.set(index, { lus: new Map(), commande: null, evenement: null, vu: null, lu: false });
     }
     return etats.get(index);
   }
@@ -191,7 +202,12 @@ export function creerModulesJacdac({
       };
       demander();
     } else if ((commande & 0xf000) === (deLaCarte ? SET : GET)) {
-      if ((REGISTRES[classe] ?? MESURE).includes(registre)) garder(etat, registre, charge);
+      if (!(REGISTRES[classe] ?? MESURE).includes(registre)) return;
+      if (!deLaCarte) {
+        etat.lu = true;
+        parole = horloge; // a value may come without being asked each time
+      }
+      garder(etat, registre, charge);
     } else if (deLaCarte && commande === COMMANDES[classe]) {
       const octets = Array.from(charge);
       const texte = texteDeLaCommande(classe, commande, octets);
@@ -212,6 +228,7 @@ export function creerModulesJacdac({
       if (derniere !== null) horloge += Math.min(t - derniere, TROU_MAX_MS);
       derniere = t;
       const drapeaux = octets[3];
+      if (drapeaux & CMD) parole = horloge;
       // To a class of modules: it names none.
       if (!(drapeaux & DIFFUSION)) {
         const id = moduleDe(octets);
@@ -229,13 +246,19 @@ export function creerModulesJacdac({
         connus.delete(id);
         if (classes.length) demander();
       }
+      if (seTait() !== muet) {
+        muet = !muet;
+        demander();
+      }
     },
     vider() {
       connus = new Map();
       derniere = null;
+      muet = false;
       if (modules.length) demander();
     },
     repartir() {
+      muet = false;
       for (const module of connus.values()) {
         Object.assign(module, { etats: new Map(), attente: new Map(), annonces: 0, vu: horloge });
       }
@@ -247,6 +270,9 @@ export function creerModulesJacdac({
     },
     get modules() {
       return modules;
+    },
+    get muet() {
+      return muet;
     },
     // { [id]: classes of its services }, of now: modules waits for the next publication.
     get classes() {

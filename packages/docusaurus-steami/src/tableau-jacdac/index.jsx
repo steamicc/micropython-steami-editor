@@ -244,7 +244,7 @@ function Tableau() {
     () => ETAT_INITIAL,
   );
   const { connectee, occupee, erreur, raison, progression, dernierClic } = etat;
-  const { modules, actif } = useSuivi({ connectee, libre: !occupee });
+  const { modules, actif, muet } = useSuivi({ connectee, libre: !occupee });
   const [question, setQuestion] = useState(false);
   const [vue, setVue] = useState(() => vueGardee(() => window.localStorage));
   const boutonRef = useRef(null);
@@ -308,7 +308,7 @@ function Tableau() {
       <div aria-live="polite">
         {!envoi && (
           <Annonce illustree={!connectee || (actif === true && !modules.length)} gris={connectee}>
-            {noteDe({ connectee, actif, nombre: modules.length })}
+            {noteDe({ connectee, actif, nombre: modules.length, muet })}
           </Annonce>
         )}
         {erreur && dernierClic === ID && <p className={communs.erreur}>{erreur}</p>}

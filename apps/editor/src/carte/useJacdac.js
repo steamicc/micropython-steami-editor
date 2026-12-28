@@ -56,9 +56,10 @@ function useLien({ connectee, libre }) {
 
 export function useModulesJacdac(carteLibre) {
   const modules = useSyncExternalStore(table.abonner, () => table.modules);
+  const muet = useSyncExternalStore(table.abonner, () => table.muet);
   const enMarche = useSyncExternalStore(abonnerActif, () => actif);
   useLien(carteLibre);
-  return { modules, actif: enMarche };
+  return { modules, actif: enMarche, muet };
 }
 
 // { liste, oublies, fond, essai } (echangesReels.mjs).

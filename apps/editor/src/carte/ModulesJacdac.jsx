@@ -31,9 +31,10 @@ function Service({ service: { nom, valeur, evenement } }) {
 }
 
 // What there is to say beside the modules, or null.
-function noteDe({ connectee, actif, modules, ancien }) {
+function noteDe({ connectee, actif, modules, ancien, muet }) {
   if (!connectee) return T.sansCarte;
-  if (actif) return modules.length ? null : T.aucunModule;
+  if (actif && modules.length) return muet ? T.muet : null;
+  if (actif) return T.aucunModule;
   if (ancien) return T.firmwareAncien;
   if (modules.length) return T.arrete;
   return actif === null ? T.recherche : T.sansProgramme;
@@ -42,12 +43,12 @@ function noteDe({ connectee, actif, modules, ancien }) {
 // The « Modules Jacdac » tab of the board: the real modules, and what the program reads of them or
 // asks them. Read only.
 export function ModulesJacdac({ etatCarte: { connectee }, etatSession }) {
-  const { modules, actif } = useModulesJacdac({
+  const { modules, actif, muet } = useModulesJacdac({
     connectee,
     libre: !aFinirAvantDeFermer(etatSession),
   });
   const ancien = Boolean(etatSession.installationReportee);
-  const note = noteDe({ connectee, actif, modules, ancien });
+  const note = noteDe({ connectee, actif, modules, ancien, muet });
   return (
     <section className="modules-jacdac" aria-label={T.titre}>
       <p className="modules-note" role="status">
