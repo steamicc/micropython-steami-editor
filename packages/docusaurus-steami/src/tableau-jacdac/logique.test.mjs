@@ -1,6 +1,15 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { PATIENCE_MS, TEXTES, creerAnnonce, insecable, noteDe, peutInstaller } from './logique.mjs';
+import {
+  PATIENCE_MS,
+  TEXTES,
+  creerAnnonce,
+  garderVue,
+  insecable,
+  noteDe,
+  peutInstaller,
+  vueGardee,
+} from './logique.mjs';
 
 test('la phrase suit la carte, son programme et ses modules', () => {
   const note = (connectee, actif, nombre) => noteDe({ connectee, actif, nombre });
@@ -25,6 +34,24 @@ test('un axe reste avec son nombre et son unité', () => {
     'x\u00a00,01\u00a0g, y\u00a0-0,15\u00a0g, z\u00a0-0,96\u00a0g',
   );
   assert.equal(insecable('18,1 °C'), '18,1\u00a0°C');
+});
+
+test('la vue choisie revient, sinon les dessins', () => {
+  const garde = new Map();
+  const stockage = () => ({
+    getItem: (cle) => garde.get(cle) ?? null,
+    setItem: (cle, valeur) => garde.set(cle, valeur),
+  });
+  assert.equal(vueGardee(stockage), 'dessins');
+  garderVue('courbes', stockage);
+  assert.equal(vueGardee(stockage), 'courbes');
+  garderVue('autre', stockage);
+  assert.equal(vueGardee(stockage), 'dessins');
+  const refuse = () => {
+    throw new Error('SecurityError');
+  };
+  garderVue('courbes', refuse);
+  assert.equal(vueGardee(refuse), 'dessins');
 });
 
 function annonceEssayee() {
