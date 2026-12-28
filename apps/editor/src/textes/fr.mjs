@@ -509,6 +509,7 @@ export const TEXTES = {
       'La carte n’exécute aucun programme qui utilise Jacdac. En lancer un avec Essayer : les modules branchés s’affichent ici.',
     aucunModule: 'Le programme utilise Jacdac, mais aucun module branché ne répond.',
     arrete: 'Le programme ne communique plus avec les modules : dernières valeurs reçues.',
+    muet: 'Le programme ne lit plus les modules depuis 10 secondes : il attend, ou il est arrêté. Dernières valeurs reçues.',
     firmwareAncien:
       'Le firmware MicroPython de la carte est trop ancien pour montrer les modules. Essayer propose de le mettre à jour.',
   },

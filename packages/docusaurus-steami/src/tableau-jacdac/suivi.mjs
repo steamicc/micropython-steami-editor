@@ -31,12 +31,17 @@ const lien = creerLienJacdac({
   surEtat: annonce.noter,
 });
 
-/** { modules, actif } ; libre : la carte ne reçoit pas de programme, la lire ne gêne rien. */
+/** { modules, actif, muet } ; libre : la carte ne reçoit pas de programme, la lire ne gêne rien. */
 export function useSuivi({ connectee, libre }) {
   const modules = useSyncExternalStore(
     table.abonner,
     () => table.modules,
     () => AUCUN,
+  );
+  const muet = useSyncExternalStore(
+    table.abonner,
+    () => table.muet,
+    () => false,
   );
   const enMarche = useSyncExternalStore(
     abonnerActif,
@@ -54,5 +59,5 @@ export function useSuivi({ connectee, libre }) {
     table.vider();
     annonce.oublier();
   }, [connectee, libre]);
-  return { modules, actif: enMarche };
+  return { modules, actif: enMarche, muet };
 }
