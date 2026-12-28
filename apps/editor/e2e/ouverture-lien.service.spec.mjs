@@ -2,13 +2,7 @@
 // keeps or removes the link of the address, and what leaves the browser.
 import { expect, test } from '@playwright/test';
 import { compresserProjet } from '../src/projet/partage.mjs';
-import {
-  chiffrer,
-  deriver,
-  empreinte,
-  tirerJeton,
-  tirerSlug,
-} from '../src/partage/chiffrement.mjs';
+import { chiffrer, deriver, empreinte, tirerJeton, tirerSlug } from '@steamicc/partage/chiffrement';
 import { TEXTES } from '../src/textes/fr.mjs';
 import { saisir } from './navigateurs.mjs';
 

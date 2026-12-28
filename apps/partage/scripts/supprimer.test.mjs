@@ -6,7 +6,7 @@ import { once } from 'node:events';
 import { fileURLToPath } from 'node:url';
 import { extraireSlug, supprimerCopie } from './supprimer.mjs';
 import { creerStockageMemoire } from '../src/stockageMemoire.mjs';
-import { deriver } from '../../editor/src/partage/chiffrement.mjs';
+import { deriver } from '@steamicc/partage/chiffrement';
 
 const SLUG = 'AbCdEfGhIjKlMnOpQrStUv';
 const LIEN = `https://python.steami.cc/#p=${SLUG}`;

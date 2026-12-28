@@ -7,8 +7,8 @@ import { pourTelechargement } from '../projet/archive.mjs';
 import { cleSecours, creerControleur } from '../projet/controleur.mjs';
 import { ErreurPartage, lireProjetCompresse } from '../projet/partage.mjs';
 import { ouvrirStockage } from '../projet/stockage.mjs';
-import { dechiffrer, deriver, empreinte, slugValide } from './chiffrement.mjs';
-import { ouvrirCopies } from './copies.mjs';
+import { dechiffrer, deriver, empreinte, slugValide } from '@steamicc/partage/chiffrement';
+import { ouvrirCopies } from '@steamicc/partage/copies';
 import {
   creerPartage,
   envoyerCopie,
@@ -16,7 +16,7 @@ import {
   supprimerCopie,
   supprimerCopiesDuProjet,
 } from './operations.mjs';
-import { ErreurService } from './service.mjs';
+import { ErreurService } from '@steamicc/partage/service';
 
 const projetDe = (contenu = 'print("21,5 °C 🌡")\n', id = 'p1') => ({
   id,
@@ -65,6 +65,20 @@ const refusees = {
 async function lire(client, { id, slug }) {
   return lireProjetCompresse(await dechiffrer(slug, client.rangees.get(id).octets));
 }
+
+// --- the base of the copies ---
+
+test('they live in their own base: the one of the projects does not hold them', async () => {
+  const fabrique = new IDBFactory();
+  const copies = await ouvrirCopies(fabrique);
+  await copies.garder({ id: 'a', projet: 'p1', creeLe: 1, etat: 'en-ligne' });
+  const projets = await ouvrirStockage(fabrique);
+  assert.deepEqual(await projets.lister(), []);
+  assert.deepEqual((await fabrique.databases()).map((b) => b.name).sort(), [
+    'steami-copies',
+    'steami-editeur',
+  ]);
+});
 
 // --- the four operations ---
 

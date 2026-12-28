@@ -5,10 +5,10 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Modale } from '../code/Dialogues.jsx';
 import { decoderPartage, encoderPartage, LIMITE_LIEN } from '../projet/partage.mjs';
 import { TEXTES } from '../textes/fr.mjs';
-import { ouvrirCopies } from './copies.mjs';
-import { adresseDeCopie } from './lien.mjs';
+import { ouvrirCopies } from '@steamicc/partage/copies';
+import { adresseDeCopie } from '@steamicc/partage/lien';
 import { creerPartage } from './operations.mjs';
-import { creerClient } from './service.mjs';
+import { creerClient } from '@steamicc/partage/service';
 
 const T = TEXTES.partage;
 

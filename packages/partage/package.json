@@ -1,0 +1,39 @@
+{
+  "name": "@steamicc/partage",
+  "version": "0.0.0-development",
+  "description": "Encrypted short links to the projects of the STeaMi editors: encryption, client of partage.steami.cc, list of the copies.",
+  "license": "GPL-3.0-or-later",
+  "type": "module",
+  "exports": {
+    "./*": "./src/*.mjs"
+  },
+  "files": [
+    "src",
+    "!src/**/*.test.mjs"
+  ],
+  "engines": {
+    "node": ">=20.18.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/steamicc/micropython-steami-editor.git",
+    "directory": "packages/partage"
+  },
+  "homepage": "https://github.com/steamicc/micropython-steami-editor/tree/main/packages/partage#readme",
+  "bugs": "https://github.com/steamicc/micropython-steami-editor/issues",
+  "keywords": [
+    "steami",
+    "makecode",
+    "micropython"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
+  "dependencies": {
+    "idb": "8.0.4"
+  },
+  "devDependencies": {
+    "fake-indexeddb": "6.2.9"
+  }
+}

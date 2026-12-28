@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { compresserProjet } from '../projet/partage.mjs';
 import { TEXTES } from '../textes/fr.mjs';
-import { chiffrer, deriver, tirerSlug } from './chiffrement.mjs';
+import { chiffrer, deriver, tirerSlug } from '@steamicc/partage/chiffrement';
 import { avisOuverture, creerOuverture, lireCopie } from './ouverture.mjs';
-import { ErreurService } from './service.mjs';
+import { ErreurService } from '@steamicc/partage/service';
 
 const T = TEXTES.partage.ouverture;
 const FICHIERS = [{ nom: 'main.py', contenu: 'print("21,5 °C")\n' }];

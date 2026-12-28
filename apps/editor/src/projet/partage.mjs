@@ -4,6 +4,7 @@
 //
 // Fragment format: `projet=<base64url>` of
 // deflate-raw(JSON { v: 1, nom, fichiers: [[nom, contenu], ...] }).
+import { comprimer, decomprimer, ErreurFormat } from '@steamicc/partage/compression';
 import { TEXTES } from '../textes/fr.mjs';
 import {
   avecMain,
@@ -32,12 +33,11 @@ const illisible = () => new ErreurPartage(TEXTES.lienIllisible, 'illisible');
 const tropGrand = () => new ErreurPartage(TEXTES.lienIllisible, 'trop-grand');
 const nonPartageable = () => new ErreurPartage(TEXTES.lienTropLong, 'trop-grand');
 
-export class ErreurPartage extends Error {
+export class ErreurPartage extends ErreurFormat {
   // code: 'illisible' | 'trop-grand' | 'version'
   constructor(message, code) {
-    super(message);
+    super(code, message);
     this.name = 'ErreurPartage';
-    this.code = code;
   }
 }
 
@@ -55,29 +55,6 @@ function depuisBase64Url(texte) {
   return Uint8Array.from(binaire, (c) => c.charCodeAt(0));
 }
 
-async function passerPar(flux, octets, limite = Infinity) {
-  const lecteur = new Blob([octets]).stream().pipeThrough(flux).getReader();
-  const morceaux = [];
-  let total = 0;
-  for (;;) {
-    const { done, value } = await lecteur.read();
-    if (done) break;
-    total += value.length;
-    if (total > limite) {
-      lecteur.cancel().catch(() => {});
-      throw tropGrand();
-    }
-    morceaux.push(value);
-  }
-  const sortie = new Uint8Array(total);
-  let pos = 0;
-  for (const m of morceaux) {
-    sortie.set(m, pos);
-    pos += m.length;
-  }
-  return sortie;
-}
-
 // The compressed form of a project, shared by the long links (`#projet=`) and
 // the encrypted copies: deflate-raw of the JSON v1. It is refused here whatever
 // the receiver would refuse when opening: bounds on the JSON itself, in bytes
@@ -92,7 +69,7 @@ export async function compresserProjet(projet) {
     }),
   );
   if (json.length > TAILLE_MAX_DECOMPRESSE) throw nonPartageable();
-  return passerPar(new CompressionStream('deflate-raw'), json);
+  return comprimer(json);
 }
 
 export async function encoderPartage(projet) {
@@ -144,14 +121,10 @@ function fichiersValides(fichiers) {
 export async function lireProjetCompresse(octets) {
   let donnees;
   try {
-    const clair = await passerPar(
-      new DecompressionStream('deflate-raw'),
-      octets,
-      TAILLE_MAX_DECOMPRESSE,
-    );
+    const clair = await decomprimer(octets, TAILLE_MAX_DECOMPRESSE);
     donnees = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(clair));
   } catch (e) {
-    throw e instanceof ErreurPartage ? e : illisible();
+    throw e.code === 'trop-grand' ? tropGrand() : illisible();
   }
   if (!donnees || typeof donnees !== 'object' || typeof donnees.v !== 'number') {
     throw illisible();

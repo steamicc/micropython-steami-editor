@@ -5,7 +5,7 @@ import { once } from 'node:events';
 import { realpathSync } from 'node:fs';
 import { createInterface } from 'node:readline/promises';
 import { fileURLToPath } from 'node:url';
-import { deriver } from '../../editor/src/partage/chiffrement.mjs';
+import { deriver } from '@steamicc/partage/chiffrement';
 import { lireConfigurationS3 } from '../src/configuration.mjs';
 import { creerStockageS3 } from '../src/stockageS3.mjs';
 

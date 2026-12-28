@@ -4,7 +4,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { TEXTES } from '../textes/fr.mjs';
 import { avisOuverture, creerOuverture } from './ouverture.mjs';
-import { creerClient } from './service.mjs';
+import { creerClient } from '@steamicc/partage/service';
 
 const client = __PARTAGE__ ? creerClient({ adresse: __PARTAGE__.adresse }) : null;
 
