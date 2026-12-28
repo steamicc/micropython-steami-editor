@@ -13,6 +13,7 @@
     "./blocs": "./src/blocs/index.jsx",
     "./blocs/*": "./src/blocs/*",
     "./bloc": "./src/bloc/index.jsx",
+    "./selon": "./src/selon/index.jsx",
     "./courbes": "./src/courbes/index.jsx",
     "./courbes/figure": "./src/courbes/Figure.jsx",
     "./ecouteur-radio": "./src/ecouteur-radio/index.jsx",

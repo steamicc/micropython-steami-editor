@@ -1,0 +1,4 @@
+/* Les boutons seuls, alignés sur le texte de la page. */
+.seul > * {
+  margin-left: 0;
+}

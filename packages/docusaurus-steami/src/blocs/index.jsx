@@ -7,12 +7,13 @@
 // Le choix vaut pour toutes les pages (makecode.mjs). confirmation="…" (facultatif) : ce que le
 // programme modifie durablement, demandé avant de le lancer. Données : manifestes et codes publiés
 // par greffon/blocs.cjs ; un sample absent du manifeste fait échouer le build.
-import React, { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import CodeBlock from '@theme/CodeBlock';
 import useBaseUrl from '@docusaurus/useBaseUrl';
 import { usePluginData } from '@docusaurus/useGlobalData';
 import EssayerMicroPython from '../essayer-micropython/index.jsx';
 import MakeCode from './MakeCode.jsx';
+import Selecteur from './Selecteur.jsx';
 import {
   ONGLETS,
   entreeDuManifeste,
@@ -20,10 +21,9 @@ import {
   ongletInitial,
   proprietesEssai,
 } from './logique.mjs';
-import { EDITEURS, creerChoix } from './makecode.mjs';
+import { EDITEURS } from './makecode.mjs';
+import { choix, useEditeur } from './editeur.mjs';
 import styles from './styles.module.css';
-
-const choix = creerChoix();
 
 // Au rendu serveur, l'effet de mise en page n'existe pas.
 const useEffetVisible = typeof window === 'undefined' ? useEffect : useLayoutEffect;
@@ -48,35 +48,13 @@ function useCodeMakeCode(adresse, voulu) {
   return code;
 }
 
-function Selecteur({ nom, boutons, choisi, surChoix, classe, attributs }) {
-  return (
-    <div className={`${styles.onglets} ${classe ?? ''}`} aria-label={nom} {...attributs?.liste}>
-      {boutons.map(({ id, libelle }) => (
-        <button
-          key={id}
-          type="button"
-          className={`${styles.onglet} ${choisi === id ? styles.actif : ''}`}
-          onClick={(evenement) => surChoix(id, evenement)}
-          {...attributs?.bouton(id)}
-        >
-          {libelle}
-        </button>
-      ))}
-    </div>
-  );
-}
-
 export default function Blocs({ sample, alt, confirmation }) {
   const donnees = usePluginData('wiki-blocs');
   const { code } = entreeDuManifeste(donnees, sample);
   if (!alt) {
     throw new Error(`<Blocs sample="${sample}"> : l'attribut alt est obligatoire.`);
   }
-  const editeur = useSyncExternalStore(
-    choix.abonner,
-    () => choix.editeur,
-    () => 'vittascience',
-  );
+  const editeur = useEditeur();
   const taille = donnees.makecode?.[sample];
   const makecode = Boolean(taille) && editeur === 'makecode';
   const fichier = fichierBlocs(sample);

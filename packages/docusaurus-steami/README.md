@@ -10,6 +10,7 @@ reader without a board, in a simulated one.
 | `essayer-exemple`     | an Arduino example: « Essayer sur la carte », serial console, « Vérifier la pile radio » |
 | `essayer-micropython` | a MicroPython program: « Simuler », « Essayer sur la carte », console and `>>>` line     |
 | `blocs`               | a program of the sample as blocks, with its code, in Vittascience or MakeCode            |
+| `selon`               | what a page says for Vittascience or for MakeCode, following the choice of `blocs`       |
 | `courbes`             | the curves of the numbers a program prints, folded, and their CSV                        |
 | `ecouteur-radio`      | the radio listener of the cybersecurity kit, in a page                                   |
 | `bloc`                | one block of the editor, in a sentence or a table                                        |
