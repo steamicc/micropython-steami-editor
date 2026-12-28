@@ -220,6 +220,17 @@ test('a module provided by the project is the one of the project', () => {
   assert.deepEqual(de({ 'main.py': 'import jacdac', 'jacdac.txt': '' }), ['jacdac']);
 });
 
+// The firmware may hold the base of a library, jacdac.mpy: the release then lists the
+// drivers only.
+test('the name of a library counts, even when none of its files has it', () => {
+  const index = { bibliotheques: [{ nom: 'jacdac', fichiers: [{ nom: 'jacdac_slider.mpy' }] }] };
+  const de = (fichiers) => bibliothequesDuProjet(projet(fichiers), index);
+  assert.deepEqual(de({ 'main.py': 'from jacdac import Slider' }), ['jacdac']);
+  assert.deepEqual(de({ 'main.py': 'import jacdac_slider' }), ['jacdac']);
+  assert.deepEqual(de({ 'main.py': 'import jacdac', 'jacdac.py': '' }), []);
+  assert.deepEqual(de({ 'main.py': 'import time' }), []);
+});
+
 test('every Python file counts, the others do not; each library once, in the order of the index', () => {
   const de = (fichiers) => bibliothequesDuProjet(projet(fichiers), INDEX);
   assert.deepEqual(de({ 'main.py': 'import aide', 'aide.py': 'import jacdac' }), ['jacdac']);
