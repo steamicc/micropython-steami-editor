@@ -6,6 +6,8 @@ export * from './daplink.mjs';
 export * from './bloc.mjs';
 export * from './erreurs.mjs';
 export * from './historique.mjs';
+export * from './jacdac-lien.mjs';
+export * from './jacdac-modules.mjs';
 export * from './etapes-daplink.mjs';
 export * from './dependances.mjs';
 export * from './courbes.mjs';
