@@ -68,6 +68,22 @@ test('?exemple= on a first visit: the preview of the example opens', async ({ pa
   expect(chargements[1]).toContain('?exemple=ecran/montre');
 });
 
+// A loaded machine or a slow network: opened too early, the page would have no simulator.
+test('a service worker slow to come: the page waits for it, and is isolated', async ({ page }) => {
+  const chargements = compterChargements(page);
+  await page.addInitScript(() => {
+    const { register } = ServiceWorkerContainer.prototype;
+    ServiceWorkerContainer.prototype.register = async function (...parametres) {
+      await new Promise((r) => setTimeout(r, 3000));
+      return register.apply(this, parametres);
+    };
+  });
+  await page.goto('/');
+  await expect(code(page)).toBeVisible({ timeout: 15_000 });
+  expect(await isolee(page)).toBe(true);
+  expect(chargements).toHaveLength(2);
+});
+
 // What a browser may do with the service worker; each one opens the page, without a loop.
 const REFUS = {
   'refuses it': () => {
@@ -86,6 +102,8 @@ for (const [nom, script] of Object.entries(REFUS)) {
     const chargements = compterChargements(page);
     await page.addInitScript(script);
     await page.goto('/');
+    // The one that never answers is waited for.
+    await expect(code(page)).toBeVisible({ timeout: 20_000 });
     await verifierCalme(page, chargements, 1);
     expect(await isolee(page)).toBe(false);
   });
