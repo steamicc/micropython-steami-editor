@@ -33,6 +33,8 @@ let reponseVersion = null;
 let dhcsr = 0;
 // CTRL/STAT du port de débogage : accusés d'alimentation levés par défaut.
 let ctrlStat = 0xf0000000;
+// Mémoire de la carte vue par le faux ADI (accederMemoire).
+const ram = new Map();
 // Écouteurs posés sur navigator.usb (événement « disconnect »).
 const ecouteursUsb = {};
 
@@ -247,6 +249,33 @@ class FauxADI {
   readMem32(adresse) {
     journal.push(`lire ${adresse.toString(16)}`);
     return this.proxy.commande('adi', async () => dhcsr);
+  }
+
+  // Mémoire de la carte, mot par mot. Comme l'AHB-AP, l'adresse revient au
+  // début du kilo-octet à la fin de celui-ci.
+  adresse(debut, rang) {
+    return debut - (debut % 1024) + ((debut + 4 * rang) % 1024);
+  }
+
+  verifierMemoire() {
+    if (pannes.memoire) throw new Error(pannes.memoire);
+    if (!this.proxy.protocoleSwd) throw new Error('Transfer response NO_ACK');
+  }
+
+  readBlock(adresse, nombre) {
+    journal.push(`lire ${adresse.toString(16)} x${nombre}`);
+    return this.proxy.commande('adi', async () => {
+      this.verifierMemoire();
+      return Uint32Array.from({ length: nombre }, (_, i) => ram.get(this.adresse(adresse, i)) ?? 0);
+    });
+  }
+
+  writeBlock(adresse, mots) {
+    journal.push(`ecrire ${adresse.toString(16)} x${mots.length}`);
+    return this.proxy.commande('adi', async () => {
+      this.verifierMemoire();
+      mots.forEach((mot, i) => ram.set(this.adresse(adresse, i), mot));
+    });
   }
 
   writeDP(registre, valeur) {
@@ -1731,6 +1760,96 @@ test('reset du cœur : null sans carte, pendant un flash, ou si le SWD échoue',
   journal = [];
   assert.equal(await carte.lireResetCoeur(), null);
   assert.deepEqual(journal, []);
+  attenteFlash = null;
+  finirFlash();
+  await televersement;
+  await quitter(t, desabonner);
+});
+
+const OUVERTURE_MEMOIRE = ['lire dp 0', 'dp 0=30', 'dp 8=0', `dp 4=${0x50000000}`, 'lire dp 4'];
+
+test('mémoire : lue et écrite entre deux lectures série, le débogage reste alimenté', async (t) => {
+  const desabonner = await demarrer(t);
+  journal = [];
+  await carte.accederMemoire(({ ecrire }) => ecrire(0x20001000, new Uint32Array([7, 8, 9])));
+  assert.deepEqual(journal, [...OUVERTURE_MEMOIRE, 'ecrire 20001000 x3']);
+  derniere.emettre('bonjour\n');
+  journal = [];
+  const mots = await carte.accederMemoire(({ lire }) => lire(0x20001004, 2));
+  assert.deepEqual([...mots], [8, 9]);
+  assert.deepEqual(
+    journal.filter((ligne) => ligne !== 'serialRead'),
+    ['lire 20001004 x2'],
+  );
+  t.mock.timers.tick(PAUSE_LECTURE_MS);
+  await attendre();
+  assert.deepEqual(carte.etat.lignes, ['bonjour']);
+  assert.deepEqual(derniere.chevauchements, []);
+  await quitter(t, desabonner);
+});
+
+test('mémoire : un bloc est coupé à la fin du kilo-octet', async (t) => {
+  const desabonner = await demarrer(t);
+  const mots = Uint32Array.from({ length: 300 }, (_, i) => i + 1);
+  journal = [];
+  const relus = await carte.accederMemoire(async ({ lire, ecrire }) => {
+    await ecrire(0x200013f8, mots);
+    return lire(0x200013f8, 300);
+  });
+  assert.deepEqual(relus, mots);
+  assert.equal(ram.get(0x20001400), 3);
+  assert.deepEqual(
+    journal.filter((ligne) => ligne.startsWith('ecrire')),
+    ['ecrire 200013f8 x2', 'ecrire 20001400 x256', 'ecrire 20001800 x42'],
+  );
+  await quitter(t, desabonner);
+});
+
+test('mémoire : le port est rouvert après un flash, un redémarrage, une lecture du reset ou une panne', async (t) => {
+  const desabonner = await demarrer(t);
+  const lire = () => carte.accederMemoire((memoire) => memoire.lire(0x20001000, 1));
+  await lire();
+
+  await carte.televerser('A', bin);
+  journal = [];
+  await lire();
+  assert.ok(journal.includes('send 0x2'));
+
+  for (const coupure of [() => carte.redemarrer(), () => carte.lireResetCoeur()]) {
+    await coupure();
+    journal = [];
+    await lire();
+    assert.ok(journal.includes(`dp 4=${0x50000000}`));
+  }
+
+  pannes.memoire = 'Transfer response FAULT';
+  await assert.rejects(lire(), /FAULT/);
+  pannes = {};
+  journal = [];
+  await lire();
+  assert.ok(journal.includes(`dp 4=${0x50000000}`));
+  // Une panne de la mémoire ne fait pas perdre la console.
+  assert.equal(carte.etat.connectee, true);
+  assert.deepEqual(derniere.chevauchements, []);
+  await quitter(t, desabonner);
+});
+
+test('mémoire : refusée sans carte, pendant un flash, et si le débogage reste sans alimentation', async (t) => {
+  const lire = () => carte.accederMemoire((memoire) => memoire.lire(0x20001000, 1));
+  await assert.rejects(lire(), { raison: 'sans-carte' });
+  const desabonner = await demarrer(t);
+
+  ctrlStat = 0;
+  await assert.rejects(lire(), /not powered/);
+  ctrlStat = 0xf0000000;
+
+  let finirFlash;
+  attenteFlash = new Promise((resolve) => {
+    finirFlash = resolve;
+  });
+  const televersement = carte.televerser('A', bin);
+  await attendre();
+  await assert.rejects(lire(), { raison: 'flash-en-cours' });
   attenteFlash = null;
   finirFlash();
   await televersement;
