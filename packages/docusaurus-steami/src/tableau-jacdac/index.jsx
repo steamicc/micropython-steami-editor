@@ -11,7 +11,7 @@ import Encart from '../essayer-exemple/Encart.jsx';
 import { EtatCarte, Progression } from '../essayer-exemple/index.jsx';
 import { URL_REGLES_UDEV } from '../essayer-exemple/logique.mjs';
 import LienWiki from '../wiki/LienWiki.jsx';
-import { PROGRAMME_UNIVERSEL, TEXTES as T, noteDe, peutInstaller } from './logique.mjs';
+import { PROGRAMME_UNIVERSEL, TEXTES as T, insecable, noteDe, peutInstaller } from './logique.mjs';
 import { useSuivi } from './suivi.mjs';
 import communs from '../essayer-exemple/styles.module.css';
 import styles from './styles.module.css';
@@ -36,7 +36,7 @@ function Service({ service: { nom, valeur, evenement } }) {
       <dt>{nom}</dt>
       <dd>
         <span className={valeur ? styles.valeur : styles.detail}>
-          {valeur ? valeur.texte : T.pasLu}
+          {valeur ? insecable(valeur.texte) : T.pasLu}
         </span>
         {valeur?.couleurs && (
           <span className={styles.couleurs} aria-hidden="true">

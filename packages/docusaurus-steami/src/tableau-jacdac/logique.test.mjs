@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { TEXTES, noteDe, peutInstaller } from './logique.mjs';
+import { PATIENCE_MS, TEXTES, creerAnnonce, insecable, noteDe, peutInstaller } from './logique.mjs';
 
 test('la phrase suit la carte, son programme et ses modules', () => {
   const note = (connectee, actif, nombre) => noteDe({ connectee, actif, nombre });
@@ -17,4 +17,55 @@ test('installer est proposé seulement quand aucun programme ne parle aux module
   assert.equal(peutInstaller({ connectee: true, actif: null }), false);
   assert.equal(peutInstaller({ connectee: true, actif: true }), false);
   assert.equal(peutInstaller({ connectee: false, actif: false }), false);
+});
+
+test('un axe reste avec son nombre et son unité', () => {
+  assert.equal(
+    insecable('x 0,01 g, y -0,15 g, z -0,96 g'),
+    'x\u00a00,01\u00a0g, y\u00a0-0,15\u00a0g, z\u00a0-0,96\u00a0g',
+  );
+  assert.equal(insecable('18,1 °C'), '18,1\u00a0°C');
+});
+
+function annonceEssayee() {
+  let attente = null;
+  const dits = [];
+  const annonce = creerAnnonce({
+    dire: () => dits.push(annonce.actif),
+    programmer: (fn, ms) => {
+      assert.equal(ms, PATIENCE_MS);
+      attente = fn;
+      return 1;
+    },
+    annuler: () => {
+      attente = null;
+    },
+  });
+  return { annonce, dits, passer: () => attente?.() };
+}
+
+test('un programme qui démarre n’est pas annoncé absent', () => {
+  const { annonce, dits, passer } = annonceEssayee();
+  annonce.noter(false);
+  assert.equal(annonce.actif, null);
+  annonce.noter(true);
+  passer();
+  assert.deepEqual(dits, [true]);
+});
+
+test('sans programme, l’absence est dite après l’attente, puis un arrêt tout de suite', () => {
+  const { annonce, dits, passer } = annonceEssayee();
+  annonce.noter(false);
+  passer();
+  annonce.noter(true);
+  annonce.noter(false);
+  assert.deepEqual(dits, [false, true, false]);
+});
+
+test('une carte débranchée pendant l’attente ne laisse rien', () => {
+  const { annonce, dits, passer } = annonceEssayee();
+  annonce.noter(false);
+  annonce.oublier();
+  passer();
+  assert.deepEqual(dits, []);
 });

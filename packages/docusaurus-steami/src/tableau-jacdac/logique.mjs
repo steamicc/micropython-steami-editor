@@ -35,3 +35,36 @@ export function noteDe({ connectee, actif, nombre }) {
 
 /** Installer est proposé quand rien ne parle aux modules, jamais par-dessus un programme qui marche. */
 export const peutInstaller = ({ connectee, actif }) => connectee && actif === false;
+
+/** Le texte d'une valeur, sans retour à la ligne entre un axe, son nombre et son unité. */
+export const insecable = (texte) =>
+  texte.replace(/\b([xyz]) (?=-?\d)/g, '$1\u00a0').replace(/(\d) (?=[^\d\s])/g, '$1\u00a0');
+
+// À la connexion, la carte peut redémarrer : son programme ne parle pas tout de suite.
+export const PATIENCE_MS = 1500;
+
+/**
+ * Ce que l'on sait du programme : dire(null, true ou false). Le premier « non » attend, pour ne pas
+ * proposer d'effacer la carte pendant que son programme démarre.
+ */
+export function creerAnnonce({ dire, programmer = setTimeout, annuler = clearTimeout }) {
+  let actif = null;
+  let attente = null;
+  function changer(nouveau) {
+    annuler(attente);
+    attente = null;
+    if (nouveau === actif) return;
+    actif = nouveau;
+    dire();
+  }
+  return {
+    get actif() {
+      return actif;
+    },
+    oublier: () => changer(null),
+    noter(nouveau) {
+      if (nouveau || actif !== null) changer(nouveau);
+      else attente ??= programmer(() => changer(false), PATIENCE_MS);
+    },
+  };
+}

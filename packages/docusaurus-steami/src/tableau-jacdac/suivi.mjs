@@ -4,16 +4,16 @@ import { useEffect, useSyncExternalStore } from 'react';
 import { carte } from '@steamicc/board-connection/carte';
 import { creerLienJacdac } from '@steamicc/board-connection/jacdac-lien';
 import { creerModulesJacdac } from '@steamicc/board-connection/jacdac-modules';
+import { creerAnnonce } from './logique.mjs';
 
 const AUCUN = [];
 const table = creerModulesJacdac();
-let actif = null;
 const abonnes = new Set();
-function dire(nouveau) {
-  if (nouveau === actif) return;
-  actif = nouveau;
-  for (const fn of [...abonnes]) fn();
-}
+const annonce = creerAnnonce({
+  dire() {
+    for (const fn of [...abonnes]) fn();
+  },
+});
 function abonnerActif(fn) {
   abonnes.add(fn);
   return () => abonnes.delete(fn);
@@ -23,7 +23,7 @@ const lien = creerLienJacdac({
   acceder: carte.accederMemoire,
   surTrame: table.trame,
   surDepart: table.repartir,
-  surEtat: dire,
+  surEtat: annonce.noter,
 });
 
 /** { modules, actif } ; libre : la carte ne reçoit pas de programme, la lire ne gêne rien. */
@@ -35,7 +35,7 @@ export function useSuivi({ connectee, libre }) {
   );
   const enMarche = useSyncExternalStore(
     abonnerActif,
-    () => actif,
+    () => annonce.actif,
     () => null,
   );
   useEffect(() => {
@@ -47,7 +47,7 @@ export function useSuivi({ connectee, libre }) {
   useEffect(() => {
     if (connectee && libre) return;
     table.vider();
-    dire(null);
+    annonce.oublier();
   }, [connectee, libre]);
   return { modules, actif: enMarche };
 }
