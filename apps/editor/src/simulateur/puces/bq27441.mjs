@@ -20,6 +20,8 @@ const SOUS_COMMANDES = {
   EXIT_RESIM: 0x0044,
 };
 const DEVICE_ID = 0x0421;
+// INITCOMP: the gauge has started, unsealed. The driver waits for it before a configuration.
+const STATUS_INITCOMP = 1 << 7;
 
 const FLAG_FC = 1 << 9;
 const FLAG_BAT_DET = 1 << 3;
@@ -90,7 +92,8 @@ export function creerBq27441({ etat }) {
     if (configuration) flags |= FLAG_CFGUPMODE;
 
     if (sousCommande === SOUS_COMMANDES.DEVICE_TYPE) mot(CONTROL, DEVICE_ID);
-    else mot(CONTROL, 0); // CONTROL_STATUS: unsealed, and every other answer.
+    else if (sousCommande === SOUS_COMMANDES.CONTROL_STATUS) mot(CONTROL, STATUS_INITCOMP);
+    else mot(CONTROL, 0);
     mot(0x02, dixiemesKelvin);
     mot(0x04, tension);
     mot(0x06, flags);
