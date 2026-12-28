@@ -10,6 +10,9 @@
 // firmware (flasherFirmware), lit la version du DAPLink (lireVersionDaplink)
 // et redémarre la carte (redemarrer).
 //
+// L'éditeur MakeCode lit et écrit la mémoire de la carte (accederMemoire) pour
+// échanger des messages Jacdac avec le programme qui tourne.
+//
 // Port série : une boucle sur dap.serialRead(), pas startSerialRead() de
 // DAP.js. Mesuré sur la V1c : son événement EVENT_SERIAL_DATA décode lui-même
 // l'UTF-8 (les octets bruts sont perdus) et startSerialRead(10) lit au plus
@@ -94,6 +97,8 @@ const ecouteursSerie = new Set();
 
 let dap = null;
 let peripherique = null;
+// Accès à la mémoire ouvert (accederMemoire) : { courant, adi }, null sinon.
+let memoire = null;
 let boucle = null; // lecture série en cours (demarrerSerie), null si arrêtée
 // Fin de la dernière commande USB de la connexion : la suivante l'attend.
 let file = Promise.resolve();
@@ -529,6 +534,8 @@ async function flasher(id, obtenirDonnees) {
     oublierActivite();
     changer({ programmeActif: null, lignes: [], activite: 0, progression: 0 });
     flashEnCours = true;
+    // Le flash coupe le port SWD.
+    memoire = null;
     try {
       await executer(courant, () => flasherFlux(courant, donnees));
     } finally {
@@ -642,19 +649,30 @@ async function rouvrirSwd(courant) {
   await courant.selectProtocol(PORT_SWD);
 }
 
-// S_RESET_ST, ou null si le débogage n'est pas alimenté. Rejette si le SWD
-// échoue.
-async function lireDrapeauReset(courant) {
-  // Pas adi.connect() : il attend l'accusé d'alimentation sans délai
-  // maximal et bloquerait la console si la carte ne répondait pas.
+// Demande l'alimentation du débogage. Pas adi.connect() : il attend l'accusé
+// sans délai maximal et bloquerait la console si la carte ne répondait pas.
+async function alimenterDebogage(courant) {
   const adi = new window.DAPjs.ADI(courant);
   await adi.readDP(DP_ABORT);
   await adi.writeDP(DP_ABORT, ABORT_EFFACER);
   await adi.writeDP(DP_SELECT, 0);
   await adi.writeDP(DP_CTRL_STAT, DEMANDE_ALIMENTATION);
+  return adi;
+}
+
+async function debogageAlimente(adi) {
+  const etat = await adi.readDP(DP_CTRL_STAT);
+  return (etat & ACCUSE_ALIMENTATION) >>> 0 === ACCUSE_ALIMENTATION;
+}
+
+// S_RESET_ST, ou null si le débogage n'est pas alimenté. Rejette si le SWD
+// échoue.
+async function lireDrapeauReset(courant) {
+  // L'alimentation est coupée à la fin : accederMemoire devra la redemander.
+  memoire = null;
+  const adi = await alimenterDebogage(courant);
   try {
-    const etat = await adi.readDP(DP_CTRL_STAT);
-    if ((etat & ACCUSE_ALIMENTATION) >>> 0 !== ACCUSE_ALIMENTATION) return null;
+    if (!(await debogageAlimente(adi))) return null;
     return ((await adi.readMem32(DHCSR)) & S_RESET_ST) !== 0;
   } finally {
     await adi.writeDP(DP_CTRL_STAT, 0);
@@ -681,6 +699,72 @@ async function lireResetCoeur() {
   }
 }
 
+// L'incrément automatique d'adresse du port de débogage revient au début du
+// kilo-octet, et DAP.js n'écrit l'adresse qu'une fois par bloc : un bloc ne
+// doit pas franchir cette frontière.
+const PAGE_MEMOIRE = 1024;
+
+// [adresse, premier mot, nombre de mots] de chaque bloc.
+function blocsMemoire(adresse, nombre) {
+  const blocs = [];
+  for (let fait = 0; fait < nombre;) {
+    const debut = adresse + 4 * fait;
+    const taille = Math.min(nombre - fait, (PAGE_MEMOIRE - (debut % PAGE_MEMOIRE)) / 4);
+    blocs.push([debut, fait, taille]);
+    fait += taille;
+  }
+  return blocs;
+}
+
+async function ouvrirMemoire(courant) {
+  const adi = await alimenterDebogage(courant);
+  if (!(await debogageAlimente(adi))) throw new Error('Debug port not powered');
+  return { courant, adi };
+}
+
+// Lit et écrit la mémoire de la carte par SWD, pendant que son programme
+// tourne. fn({ lire, ecrire }) passe dans la file des commandes USB : elle doit
+// être courte, la console attend. lire(adresse, nombre) donne un Uint32Array,
+// ecrire(adresse, mots) écrit un Uint32Array ; l'adresse est un multiple de 4.
+// Renvoie ce que fn renvoie. Le débogage reste alimenté d'un appel à l'autre.
+// Rejette sans carte, pendant un flash, ou si un échange échoue : l'appel
+// suivant rouvre alors le port. Le programme peut avoir redémarré entre deux
+// appels : à l'appelant de vérifier ce qu'il lit.
+async function accederMemoire(fn) {
+  const courant = dap;
+  verifierEcriture(courant);
+  return executerSansAttendre(courant, async () => {
+    if (memoire?.courant !== courant) {
+      try {
+        memoire = await ouvrirMemoire(courant);
+      } catch {
+        await rouvrirSwd(courant);
+        memoire = await ouvrirMemoire(courant);
+      }
+    }
+    const { adi } = memoire;
+    try {
+      return await fn({
+        async lire(adresse, nombre) {
+          const mots = new Uint32Array(nombre);
+          for (const [debut, rang, taille] of blocsMemoire(adresse, nombre)) {
+            mots.set(await adi.readBlock(debut, taille), rang);
+          }
+          return mots;
+        },
+        async ecrire(adresse, mots) {
+          for (const [debut, rang, taille] of blocsMemoire(adresse, mots.length)) {
+            await adi.writeBlock(debut, mots.slice(rang, rang + taille));
+          }
+        },
+      });
+    } catch (err) {
+      memoire = null;
+      throw err;
+    }
+  });
+}
+
 // Version du DAPLink STeaMi ({ numero, date }), par sa commande vendeur 0x9F.
 // null sans carte, pendant un flash, sur une erreur ou une réponse inconnue
 // (DAPLink d'origine) : ne rejette jamais.
@@ -695,7 +779,10 @@ async function redemarrer() {
   if (!courant) throw erreurPour(dire('sans-carte'), 'sans-carte');
   if (flashEnCours) throw erreurPour(dire('flash-en-cours'), 'flash-en-cours');
   try {
-    await executerSansAttendre(courant, () => courant.reset());
+    await executerSansAttendre(courant, () => {
+      memoire = null;
+      return courant.reset();
+    });
   } catch (err) {
     throw francaise(err, 'redemarrage');
   }
@@ -723,6 +810,7 @@ export const carte = {
   lireVersionDaplink,
   lireReponseVersionDaplink,
   lireResetCoeur,
+  accederMemoire,
   redemarrer,
   deconnecter,
   abonner,

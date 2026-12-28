@@ -261,6 +261,21 @@ it followed, as `essayer` does.
 something to do on the board just before the program gives it as `avant()`. If it resolves to
 `{ erreur, arrete }`, the program is not run and this is its end.
 
+## Memory of the board
+
+`carte.accederMemoire(fn)` reads and writes the memory of the board through the debug port, while its
+program runs. The MakeCode editor exchanges Jacdac frames with the program this way:
+
+```js
+const [mot] = await carte.accederMemoire(({ lire }) => lire(0x2002fffc, 1));
+await carte.accederMemoire(({ ecrire }) => ecrire(adresse, new Uint32Array([0, 1])));
+```
+
+`lire(adresse, nombre)` gives a `Uint32Array` and `ecrire(adresse, mots)` takes one; an address is a
+multiple of 4. `fn` holds the USB port, and the serial port waits for it: keep it short. The call rejects
+without a board, during a download, or when an exchange fails; the next call opens the debug port again.
+The program may have restarted between two calls: check what is read.
+
 ## Radio stack
 
 The radio stack (BLE firmware of the STM32WB55 coprocessor) is checked and installed through the
