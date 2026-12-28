@@ -182,7 +182,8 @@ page is final. In this order:
    was from the start: the container platform pulls it without an account.
 8. **Container** (serverless containers): the image of step 7, **0.14 vCPU, 256 MB**, minimum **0**,
    maximum **1** instance, concurrency **30** (the number of places of the service), the `S3_*`
-   variables (secret key as a secret), `ORIGINES` left to its default. Port **8080**, public access,
+   variables (secret key as a secret), `ORIGINES` set to
+   `https://python.steami.cc,https://makecode.steami.cc` (the two editors). Port **8080**, public access,
    HTTPS connections only. `GET /sante` must answer `{"pret": true}`; if it stays `false`, the service
    cannot list the bucket: see the line `stockage en panne` of the logs. Create, read and delete a copy
    too: a key that cannot write shows only there.
@@ -202,7 +203,7 @@ page is final. In this order:
     ```
 
     Add the origin that the preview prints (`http://localhost:4173`) to the `ORIGINES` of the container,
-    **for this trial only**: `https://python.steami.cc,http://localhost:4173`. Create a link, open it in a
+    **for this trial only**, after those of the two editors. Create a link, open it in a
     private window, delete it from the dialog, and remove another one with `supprimer.mjs`.
 
 13. **Check the bucket and the logs of the platform**. In the bucket: the copies, and an empty mark for
@@ -213,7 +214,7 @@ page is final. In this order:
     `supprimer.mjs`). The information page says that the logs of the host can hold the IP address and
     the number of the copy, never the link nor the program: if the real logs differ, turn off what is
     too much, or correct that sentence in `packages/partage/src/page.mjs`.
-14. **Remove the localhost origin** from `ORIGINES` (back to its default), and check that the local build
+14. **Remove the localhost origin** from `ORIGINES` (the two editors stay), and check that the local build
     is refused.
 15. **Opinion of the DPO** on the processing (hosting in France, no account, no cookie, addresses
     seen during a request) and on the **final** information page (`partage-et-donnees.html` of the local
@@ -237,7 +238,7 @@ page is final. In this order:
 ## Watching the service
 
 The workflow `surveiller-partage` runs `scripts/surveiller.mjs` twice a day. It checks that the service
-answers, reads its store, accepts the editor, and that its certificate has 14 days left at least. It creates
+answers, reads its store, accepts the two editors (python.steami.cc and makecode.steami.cc), and that its certificate has 14 days left at least. It creates
 nothing, so it does not see a key that can no longer write. When it fails, GitHub writes to the last person who
 changed its schedule. Then look at the state and the logs of the container ([Logs](#logs)).
 
@@ -261,7 +262,9 @@ from zero, as at each start.
 
 ## Going back
 
-Two ways, from the lighter one. Both outside class hours if it can wait.
+Two ways, from the lighter one. Both outside class hours if it can wait. MakeCode uses the same service: the
+first way stops its creations too, and the second one has its own setting there, `pxt-steami/editor/sharing.json`
+of [makecode-steami](https://github.com/steamicc/makecode-steami).
 
 - **Stop only the creations**, when that is enough (cost, abuse): set `CREATIONS` to `fermees` in the
   variables of the container, which needs neither a new image nor a pull request. Every creation is then
