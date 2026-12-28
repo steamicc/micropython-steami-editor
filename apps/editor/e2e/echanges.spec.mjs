@@ -200,12 +200,18 @@ ${attente}`;
 
 const premierNumero = async (page) => parseInt(await lignes(page).first().textContent(), 10);
 
+// Chooses the first line of a loop without a pause: it has ended. The last one may still be open,
+// when the engine was held up; it is given up at once if more than 500 exchanges hide its end.
+const choisirUnFini = async (page) => {
+  await liste(page).focus();
+  await page.keyboard.press('Home');
+};
+
 test('the detail of the chosen exchange stays once its line is forgotten', async ({ page }) => {
   await ouvrir(page, { programme: lectures('') });
   await essayer(page);
   await expect(lignes(page)).toHaveCount(500, { timeout: 30_000 });
-  await liste(page).focus();
-  await page.keyboard.press('ArrowUp');
+  await choisirUnFini(page);
   const phrase = page.locator('.echanges-phrase');
   await expect(phrase).toBeVisible();
   const lue = await phrase.textContent();
@@ -219,7 +225,7 @@ test('the detail of the chosen exchange stays once its line is forgotten', async
   await page.keyboard.press('Escape');
   await expect(phrase).toHaveCount(0);
   await expect(page.getByText(TEXTES_BUS.choisir)).toBeVisible();
-  await page.keyboard.press('ArrowUp');
+  await choisirUnFini(page);
   await expect(phrase).toBeVisible();
   // Another run: nothing is chosen any more.
   await bouton(page, TEXTES.arreter).click();
@@ -581,13 +587,12 @@ for (const [quoi, { vue: nom, mots, dit, reponse, programme }] of Object.entries
   });
 }
 
-// Chooses the last line, and waits until it is forgotten.
+// Chooses a line, and waits until it is forgotten.
 async function choisirPuisOublier(page) {
   await ouvrir(page, { programme: lectures('') });
   await essayer(page);
   await expect(lignes(page)).toHaveCount(500, { timeout: 30_000 });
-  await liste(page).focus();
-  await page.keyboard.press('ArrowUp');
+  await choisirUnFini(page);
   await expect(page.locator('.echanges-phrase')).toBeVisible();
   await expect(choisie(page)).toHaveCount(0, { timeout: 30_000 });
 }
