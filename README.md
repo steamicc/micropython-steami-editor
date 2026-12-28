@@ -24,7 +24,8 @@ npm run format:check
 ```
 
 The end-to-end tests of the editor run on the built site, with a simulated board. CI runs them in
-Chromium (job `ci`), in Firefox and in WebKit, the engine of Safari (jobs `e2e`):
+Chromium, in Firefox and in WebKit, the engine of Safari, each in four parts (jobs `e2e`; the job
+`ci`, the required check, waits for them all):
 
 ```bash
 npx playwright install chromium firefox webkit      # once; WebKit may ask for --with-deps
