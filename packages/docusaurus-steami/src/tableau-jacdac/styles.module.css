@@ -1,0 +1,118 @@
+.tableau {
+  margin: 1.25rem 0;
+  padding: 1rem;
+  border: 1px solid var(--ifm-color-emphasis-300);
+  border-radius: var(--ifm-global-radius);
+  background: var(--ifm-background-surface-color);
+}
+
+.barre {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+}
+
+/* La question d'installation, ou la barre d'envoi, ne touche pas les boutons. */
+.barre + div:not([aria-live]) {
+  margin-top: 0.75rem;
+}
+
+.note {
+  margin: 0.75rem 0 0;
+}
+
+.note:empty {
+  display: none;
+}
+
+.modules {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 0.75rem;
+  margin: 0.75rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.modules[data-arretes] {
+  opacity: 0.7;
+}
+
+.module {
+  display: flex;
+  flex-direction: column;
+  /* La marge que le thème met entre les éléments d'une liste. */
+  margin: 0 !important;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--ifm-color-emphasis-300);
+  border-radius: var(--ifm-global-radius);
+}
+
+.module dl {
+  flex: 1;
+  margin: 0;
+}
+
+.service + .service {
+  margin-top: 0.5rem;
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--ifm-color-emphasis-200);
+}
+
+.service dt {
+  margin: 0;
+  font-size: 0.85rem;
+}
+
+.service dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.valeur {
+  font-size: 1.35rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.detail,
+.evenement {
+  font-size: 0.8rem;
+  color: var(--ifm-color-emphasis-700);
+}
+
+.module > .detail {
+  margin: 0.4rem 0 0;
+}
+
+.evenement {
+  display: block;
+  animation: evenement 1s ease-out;
+}
+
+@keyframes evenement {
+  from {
+    background: var(--ifm-color-warning-contrast-background);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .evenement {
+    animation: none;
+  }
+}
+
+.couleurs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 0.3rem;
+}
+
+.couleurs span {
+  width: 14px;
+  height: 14px;
+  border: 1px solid var(--ifm-color-emphasis-500);
+  border-radius: 50%;
+}
