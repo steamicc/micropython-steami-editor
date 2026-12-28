@@ -63,3 +63,27 @@
   border-radius: 0 0 var(--ifm-global-radius) var(--ifm-global-radius);
   box-shadow: none;
 }
+
+/* Affichage à gauche, éditeur à droite ; l'un sous l'autre s'ils ne tiennent pas. */
+.choix {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+
+.note {
+  margin: 0;
+  padding: 0 1rem 0.75rem;
+}
+
+/* La carte de MakeCode est plus haute que large, et ses capteurs s'affichent dessous. */
+.simulateur {
+  display: block;
+  width: 100%;
+  max-width: 420px;
+  height: 520px;
+  margin: 0.5rem auto 0;
+  border: 0;
+  /* Le fond de MakeCode, en thème sombre aussi. */
+  background: #fff;
+}

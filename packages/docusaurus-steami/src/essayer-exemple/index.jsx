@@ -68,6 +68,8 @@ const PileRadio = lazy(() => import('../pile-radio/index.jsx'));
 // confirmation : sans bouton « Téléverser », la question « Lancer quand même »
 // n'existe pas ; ce qui est modifié reste dit avant le lien.
 function Telechargement({ id, source, href, confirmation }) {
+  // Un programme MakeCode n'a pas de .bin tout prêt : son lien l'ouvre dans l'éditeur.
+  if (!href) return null;
   return (
     <>
       {confirmation && (
@@ -139,7 +141,21 @@ export function Progression({ progression, libelle = 'Progression du téléverse
   );
 }
 
-function Controles({ id, source, href, confirmation, children }) {
+// Aussi la barre d'un programme MakeCode (../blocs/MakeCode.jsx), qui donne alors :
+// obtenir : rend les octets à écrire sur la carte (défaut : le .bin de href) ;
+// apresReponse : appelé quand le lecteur a répondu « Lancer quand même » ;
+// simuler : { bouton, panneau } de la carte simulée ; liens : à droite de la barre.
+export function Controles({
+  id,
+  source,
+  href,
+  confirmation,
+  obtenir = () => telechargerExemple(href),
+  apresReponse,
+  simuler,
+  liens,
+  children,
+}) {
   const croquisBle = usePluginData('wiki-croquis-ble');
   const etat = useSyncExternalStore(
     carte.abonner,
@@ -261,6 +277,7 @@ function Controles({ id, source, href, confirmation, children }) {
     const libre = !carte.etat.occupee && !estOccupee(relaisPile.etat);
     const suite = suiteReponse(reponse, libre);
     setEtape(suite.etape);
+    if (suite.televerser) apresReponse?.();
     if (suite.televerser) void essayer();
     // Rien ne démarre : aucun changement d'état ne rendra le focus, qui
     // retomberait sur la page quand l'encart disparaît.
@@ -288,7 +305,7 @@ function Controles({ id, source, href, confirmation, children }) {
       });
       if (!carte.etat.connectee) return;
     }
-    await carte.televerser(id, () => telechargerExemple(href));
+    await carte.televerser(id, obtenir);
   }
 
   // « Plus tard » retire l'encart, qui avait le focus : il revient sur
@@ -324,10 +341,12 @@ function Controles({ id, source, href, confirmation, children }) {
     <>
       <div className={styles.barreCommandes}>
         <div className={styles.boutons}>
+          {simuler?.bouton}
           <button
             ref={essayerRef}
             type="button"
-            className={styles.bouton}
+            // Un seul bouton plein par bloc : « Simuler », quand il est là.
+            className={simuler ? styles.boutonSecondaire : styles.bouton}
             disabled={occupee}
             onClick={surClicEssayer}
           >
@@ -352,6 +371,7 @@ function Controles({ id, source, href, confirmation, children }) {
           {statutEtat !== 'deconnectee' && <EtatCarte statut={statutEtat} />}
           {voyantVisible(etat, id) && <VoyantSerie activite={etat.activite} />}
         </div>
+        {liens}
       </div>
       <div className={aDesDetails ? styles.details : styles.detailsVide}>
         {afficherConfirmation && (
@@ -394,6 +414,7 @@ function Controles({ id, source, href, confirmation, children }) {
           </LimiteChargement>
         )}
       </div>
+      {simuler?.panneau}
       <BlocCode>{children}</BlocCode>
       {montrerConsole && (
         // Région nommée et accessible au clavier pour défiler ; pas role="log",

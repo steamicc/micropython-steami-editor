@@ -7,9 +7,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 
-const { lireBlocs, lireBlocsIsoles, fichierBlocs, fichierBloc, TYPE_VALIDE } = createRequire(
-  import.meta.url,
-)('./blocs.cjs');
+const { lireBlocs, lireBlocsIsoles, lireMakeCode, fichierBlocs, fichierBloc, TYPE_VALIDE } =
+  createRequire(import.meta.url)('./blocs.cjs');
 
 function dossier(fichiers) {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), 'blocs-'));
@@ -102,5 +101,44 @@ test('lireBlocsIsoles : JSON invalide, clé invalide, image manquante ou sans ta
     () =>
       lireBlocsIsoles(dossier({ 'blocs-isoles.json': '{"x_y":{}}', 'bloc__x_y.svg': '<svg/>' })),
     /bloc__x_y\.svg : attributs width et height/,
+  );
+});
+
+function dossierMakeCode(fichiers) {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'blocs-'));
+  fs.renameSync(dossier(fichiers), path.join(d, 'makecode'));
+  return d;
+}
+
+test('lireMakeCode : sans manifeste, aucun programme', () => {
+  assert.deepEqual(lireMakeCode(dossier({})), {});
+});
+
+test('lireMakeCode : la taille de chaque image, sans le code', () => {
+  const d = dossierMakeCode({
+    'manifeste.json': '{"programmes":{"a/b":{"sample":"v1.0.0"}}}',
+    'a__b.ts': 'let a = 1\n',
+    'a__b.svg': '<svg width="120" height="48.5"/>',
+  });
+  assert.deepEqual(lireMakeCode(d), { 'a/b': { largeur: 120, hauteur: 48.5 } });
+});
+
+test('lireMakeCode : code absent, image sans taille ou nom invalide font échouer', () => {
+  const manifeste = '{"programmes":{"a/b":{}}}';
+  const svg = '<svg width="1" height="1"/>';
+  assert.throws(
+    () => lireMakeCode(dossierMakeCode({ 'manifeste.json': manifeste, 'a__b.svg': svg })),
+    /a__b\.ts manquant/,
+  );
+  assert.throws(
+    () =>
+      lireMakeCode(
+        dossierMakeCode({ 'manifeste.json': manifeste, 'a__b.ts': '', 'a__b.svg': '<svg/>' }),
+      ),
+    /width et height/,
+  );
+  assert.throws(
+    () => lireMakeCode(dossierMakeCode({ 'manifeste.json': '{"programmes":{"../a":{}}}' })),
+    /invalide/,
   );
 });
