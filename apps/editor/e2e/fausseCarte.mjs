@@ -89,8 +89,8 @@ export function installerFausseCarte(page, options = {}) {
 
 // /flash/lib: the files "lib/<name>" of fichiers(), whose content is a string of
 // bytes (one character each), not text. A program that imports jacdac, or a module of
-// this library, ends on an ImportError when neither the RAM disk, /flash nor /flash/lib
-// has it.
+// this library, ends on an ImportError when neither the RAM disk, /flash, /flash/lib nor
+// the firmware, which holds the base of the library, has it.
 
 // Runs in the page: nothing from this module is visible here.
 function simuler(options, creerFlash) {
@@ -178,11 +178,15 @@ function simuler(options, creerFlash) {
         o.toString(16).padStart(2, '0'),
       ).join(''),
   });
+  const FIGES = ['', '_byteport', '_choose', '_devices', '_native', '_port_stm32wb', '_sensor'];
   // The first module of jacdac that is nowhere: the error of its import, or ''.
   const importRate = (code) => {
     for (const [, module] of code.matchAll(/^\s*(?:import|from) (jacdac\w*)/gm)) {
       const la =
-        ram.has(`${module}.py`) || flash.reel(`${module}.py`) || flash.reel(`lib/${module}.mpy`);
+        FIGES.includes(module.slice('jacdac'.length)) ||
+        ram.has(`${module}.py`) ||
+        flash.reel(`${module}.py`) ||
+        flash.reel(`lib/${module}.mpy`);
       if (!la) return `ImportError: no module named '${module}'`;
     }
     return '';
