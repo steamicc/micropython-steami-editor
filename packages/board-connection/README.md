@@ -292,7 +292,7 @@ const table = creerModulesJacdac();
 const lien = creerLienJacdac({
   acceder: carte.accederMemoire,
   surTrame: table.trame,
-  surDepart: table.vider,
+  surDepart: table.repartir, // table.vider: another board
   surEtat: (actif) => {}, // frames come, or no more
 });
 table.abonner(() => console.log(table.modules));

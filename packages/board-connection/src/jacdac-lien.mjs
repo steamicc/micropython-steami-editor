@@ -31,8 +31,11 @@ const ANCIENNES = 11;
 
 // Nothing to read: time before the next look.
 export const PAUSE_JACDAC_MS = 10;
-// No buffer, or no answer of the board: time before the next search.
-export const RECHERCHE_JACDAC_MS = 1000;
+// No buffer: time before the next search. Short: until it is found, the board drops its frames, and
+// a program may write a value only once.
+export const RECHERCHE_JACDAC_MS = 100;
+// No answer of the board: time before the next try.
+export const ERREUR_JACDAC_MS = 1000;
 // No frame for this long: the program is over, or waits, or its buffer is at the other place.
 // Modules and the board announce themselves every 500 ms.
 export const SILENCE_JACDAC_MS = 3000;
@@ -169,7 +172,7 @@ export function creerLienJacdac({
           dire(false);
           oublier();
         }
-        pause = zone ? RECHERCHE_JACDAC_MS / 4 : RECHERCHE_JACDAC_MS;
+        pause = zone ? ERREUR_JACDAC_MS / 4 : ERREUR_JACDAC_MS;
       }
       if (pause && boucle === jeton) await attendre(pause);
     }
