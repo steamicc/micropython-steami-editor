@@ -229,6 +229,8 @@ test('a line typed in the console runs on the simulated board', async ({ page })
   await expect(sortie(page)).toHaveText('go\n>>> x + 1\n42\n', { useInnerText: false });
   await taper('from steami import Led; Led().on(Led.RED)');
   await expect(led(page)).toHaveAttribute('data-couleur', 'rouge');
+  // Lit a little before the line ends, and the next one is refused until then.
+  await expect(bouton(page, TEXTES.arreter)).toHaveAttribute('aria-disabled', 'true');
 
   // A block, whose next line is proposed with its indentation.
   await taper('for i in range(2):');
