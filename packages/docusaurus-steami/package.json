@@ -17,6 +17,7 @@
     "./courbes": "./src/courbes/index.jsx",
     "./courbes/figure": "./src/courbes/Figure.jsx",
     "./ecouteur-radio": "./src/ecouteur-radio/index.jsx",
+    "./tableau-jacdac": "./src/tableau-jacdac/index.jsx",
     "./release-tabs": "./src/release-tabs/index.jsx",
     "./controles/*": "./src/controles/*",
     "./greffon/bibliotheques": "./src/greffon/bibliotheques.cjs",
