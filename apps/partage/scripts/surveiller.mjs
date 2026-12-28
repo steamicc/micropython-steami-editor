@@ -7,7 +7,8 @@ import { setTimeout as attendre } from 'node:timers/promises';
 import { connect } from 'node:tls';
 import { fileURLToPath } from 'node:url';
 
-const ORIGINE = 'https://python.steami.cc';
+// The two editors: those of the variable ORIGINES of the container.
+const ORIGINES = ['https://python.steami.cc', 'https://makecode.steami.cc'];
 const JOUR = 24 * 60 * 60 * 1000;
 // Let's Encrypt certificates last 90 days and are renewed about 30 days before the end.
 const JOURS_CERTIFICAT = 14;
@@ -38,9 +39,9 @@ export async function surveiller({
   pause = attendre,
   maintenant = Date.now,
 }) {
-  const demander = (chemin) =>
+  const demander = (chemin, origine = ORIGINES[0]) =>
     fetch(`${adresse}${chemin}`, {
-      headers: { Origin: ORIGINE },
+      headers: { Origin: origine },
       signal: AbortSignal.timeout(DELAI),
     });
 
@@ -55,14 +56,14 @@ export async function surveiller({
   }
 
   // A number that nobody has: the answer needs the store.
-  async function lecture() {
-    const reponse = await demander(`/v1/copies/${randomBytes(16).toString('hex')}`);
+  async function lecture(origine) {
+    const reponse = await demander(`/v1/copies/${randomBytes(16).toString('hex')}`, origine);
     const { erreur } = await reponse.json();
     if (reponse.status !== 404 || erreur !== 'absente') {
       return `lecture : réponse ${reponse.status} ${erreur} au lieu de 404 absente`;
     }
-    const permise = reponse.headers.get('Access-Control-Allow-Origin') === ORIGINE;
-    return permise ? null : `lecture : ${ORIGINE} n’est pas une origine permise`;
+    const permise = reponse.headers.get('Access-Control-Allow-Origin') === origine;
+    return permise ? null : `lecture : ${origine} n’est pas une origine permise`;
   }
 
   async function validite() {
@@ -83,8 +84,9 @@ export async function surveiller({
 
   const manques = [];
   // In this order: the first one wakes the service up.
-  for (const [nom, essai] of Object.entries({ sante, lecture })) {
-    manques.push(await verifier(nom, essai));
+  manques.push(await verifier('sante', sante));
+  for (const origine of ORIGINES) {
+    manques.push(await verifier(`lecture depuis ${origine}`, () => lecture(origine)));
   }
   manques.push(await validite().catch((e) => `certificat : ${e.code ?? e.message}`));
   return manques.filter(Boolean);

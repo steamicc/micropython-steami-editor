@@ -1,7 +1,7 @@
 name: Watch the sharing service
 
 # Checks https://partage.steami.cc twice a day, before the morning and the afternoon
-# classes: awake, able to read its store, open to the editor, certificate far from its end.
+# classes: awake, able to read its store, open to the two editors, certificate far from its end.
 # Nothing is created in the store. A failure turns the run red: GitHub then writes to the
 # last person who changed the schedule below. What to do: apps/partage/README.md, "Watching
 # the service". GitHub stops schedules after 60 days without any activity in the repository.
