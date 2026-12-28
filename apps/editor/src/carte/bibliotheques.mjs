@@ -141,14 +141,19 @@ function modulesImportes(contenu) {
 const moduleDe = (nom) => nom.replace(/\.[^.]+$/, '');
 
 // The names of the libraries of the index that a project { fichiers: [{ nom,
-// contenu }] } needs: one of their modules is imported by a .py file, and no file
-// of the project provides it. The drivers (a condition) are not counted.
+// contenu }] } needs: the library or one of its modules is imported by a .py file, and
+// no file of the project provides it. The name of the library may be in none of its
+// files: its base is then in the firmware. The drivers (a condition) are not counted.
 export function bibliothequesDuProjet(projet, index) {
   const programmes = projet.fichiers.filter((f) => estPython(f.nom));
   const importes = new Set(programmes.flatMap((f) => [...modulesImportes(f.contenu)]));
   for (const { nom } of programmes) importes.delete(moduleDe(nom));
   return index.bibliotheques
-    .filter((b) => !b.condition && b.fichiers.some((f) => importes.has(moduleDe(f.nom))))
+    .filter(
+      (b) =>
+        !b.condition &&
+        (importes.has(b.nom) || b.fichiers.some((f) => importes.has(moduleDe(f.nom)))),
+    )
     .map((b) => b.nom);
 }
 
