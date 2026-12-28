@@ -7,6 +7,7 @@ const NOMS = {
   simulateur: TEXTES.ongletSimulateur,
   console: TEXTES.ongletConsole,
   courbes: TEXTES.ongletCourbes,
+  modules: TEXTES.ongletModules,
   analyseur: TEXTES.ongletAnalyseur,
 };
 const idOnglet = (onglet) => `onglet-bas-${onglet}`;
@@ -26,8 +27,8 @@ function Agrandir({ agrandi, onAgrandir }) {
 // null outside the panel): the console keeps all its height for the output.
 export const OutilsOnglet = createContext(null);
 
-// The bottom panel: the simulator in a narrow window, the console, the curves and the
-// logic analyser, one tab shown at a time (onglets: their ids, onglet: that one). Only
+// The bottom panel: the simulator in a narrow window, the console, the curves, the
+// Jacdac modules of the board and the logic analyser, one tab shown at a time (onglets: their ids, onglet: that one). Only
 // the active one is mounted; what they show lives above the layout (useCarte,
 // useSimulateur), so switching loses nothing. Arrow keys move between the tabs (roving
 // tabindex, selection follows the focus). agrandi: it has the room of the code too
@@ -41,9 +42,10 @@ export function PanneauBas({
   simulateur,
   console: laConsole,
   courbes,
+  modules,
   analyseur,
 }) {
-  const volets = { simulateur, console: laConsole, courbes, analyseur };
+  const volets = { simulateur, console: laConsole, courbes, modules, analyseur };
   const liste = useRef(null);
   const [outils, setOutils] = useState(null);
 

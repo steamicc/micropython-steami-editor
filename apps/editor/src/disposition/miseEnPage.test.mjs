@@ -57,7 +57,7 @@ test('the simulator is on the right of the code, and its button hides it', () =>
   const depart = creer(LARGE);
   assert.equal(regles.vueDe(depart).places.droite, 'cote');
   assert.equal(regles.vueDe(depart).visibles.droite, true);
-  assert.deepEqual(regles.vueDe(depart).ongletsBas, ['console', 'courbes', 'analyseur']);
+  assert.deepEqual(regles.vueDe(depart).ongletsBas, ['console', 'courbes', 'modules', 'analyseur']);
   const cache = regles.basculer(depart, 'droite');
   assert.equal(cache.prefs.droite, false);
   assert.equal(regles.vueDe(cache).places.droite, 'masque');

@@ -496,6 +496,22 @@ export const TEXTES = {
   ongletConsole: 'Console',
   ongletCourbes: 'Courbes',
   ongletAnalyseur: 'Analyseur logique',
+  ongletModules: 'Modules Jacdac',
+  // The real modules (carte/ModulesJacdac.jsx).
+  modulesJacdac: {
+    titre: 'Modules Jacdac branchés',
+    module: (id) => `module ${id}`,
+    pasLu: 'non utilisé par le programme',
+    evenement: (texte) => `Dernier événement : ${texte}`,
+    sansCarte: 'Connecter la carte pour voir ses modules Jacdac.',
+    recherche: 'Recherche des modules…',
+    sansProgramme:
+      'La carte n’exécute aucun programme qui utilise Jacdac. En lancer un avec Essayer : les modules branchés s’affichent ici.',
+    aucunModule: 'Le programme utilise Jacdac, mais aucun module branché ne répond.',
+    arrete: 'Le programme ne communique plus avec les modules : dernières valeurs reçues.',
+    firmwareAncien:
+      'Le firmware MicroPython de la carte est trop ancien pour montrer les modules. Essayer propose de le mettre à jour.',
+  },
   courbesPause: 'Pause',
   courbesReprendre: 'Reprendre',
   courbesDuree: 'Durée affichée',
