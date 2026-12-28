@@ -2,7 +2,7 @@
 // Les couleurs qui changent avec le thème sont des variables (styles.module.css) ; ce qui bouge
 // passe par « style », pour glisser d'une valeur à la suivante.
 import React, { useId } from 'react';
-import { partDe } from './mesures.mjs';
+import { bulleDe, partDe } from './mesures.mjs';
 import styles from './styles.module.css';
 
 const JAUNE = 'var(--dessin-jaune)';
@@ -214,16 +214,15 @@ const Servo = ({ mesure }) => (
   </>
 );
 
-function Accelerometre({ mesure: [x, y] }) {
-  // La bulle ne sort pas du niveau.
-  const reduire = 21 / Math.max(1, Math.hypot(x, y));
+function Accelerometre({ mesure }) {
+  const [x, y] = bulleDe(mesure);
   return (
     <>
       <circle cx="60" cy="48" r="43" fill={SOMBRE} />
       <path d="M96 24A43 43 0 0 1 28 77A48 48 0 0 0 96 24Z" fill={SOMBRE_OMBRE} />
       <circle cx="60" cy="48" r="34" fill="#c3e01f" />
       <circle cx="60" cy="48" r="15" {...trait('#8fae0c', 3)} />
-      <g style={{ transform: `translate(${60 + x * reduire}px, ${48 - y * reduire}px)` }}>
+      <g style={{ transform: `translate(${60 + 21 * x}px, ${48 + 21 * y}px)` }}>
         <circle r="11" fill="#e9f98e" />
         <ellipse cx="-3" cy="-4" rx="4" ry="2.6" fill="#fff" />
       </g>

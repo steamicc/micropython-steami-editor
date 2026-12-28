@@ -4,6 +4,7 @@ import { serviceDe, valeurDe } from '@steamicc/board-connection/jacdac-services'
 import { TEXTES_JACDAC } from '@steamicc/board-connection/jacdac-textes';
 import {
   DUREE_MS,
+  bulleDe,
   creerHistorique,
   echelleDe,
   genreDe,
@@ -66,6 +67,15 @@ test('l’échelle est fixe, ou s’agrandit par bonds', () => {
   assert.equal(echelleDe(RELAIS, [1]).texte, null);
   assert.equal(partDe(45, { min: -90, max: 90 }), 0.75);
   assert.equal(partDe(200, { min: 0, max: 100 }), 1);
+});
+
+test('la bulle va vers le côté haut, sans sortir du niveau', () => {
+  assert.ok(bulleDe([0, 0, -1]).every((v) => v === 0));
+  const [droite] = bulleDe([-0.7, 0, -0.7]); // bord gauche en bas
+  assert.equal(droite, 0.7);
+  const [, bas] = bulleDe([0, 0.7, -0.7]); // bord bas en bas
+  assert.equal(bas, -0.7);
+  assert.deepEqual(bulleDe([-3, 4, 0]), [0.6, -0.8]);
 });
 
 function historiqueEssaye() {

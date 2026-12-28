@@ -103,6 +103,16 @@ export function echelleDe(classe, valeurs) {
 export const partDe = (valeur, { min, max }) =>
   Math.min(1, Math.max(0, (valeur - min) / (max - min)));
 
+/**
+ * Où va la bulle de l'accéléromètre, vue de face : [x, y] vers la droite et vers le bas, 1 au plus.
+ * Elle monte vers le côté haut : bord gauche en bas (x = -1 g), elle part à droite ; bord bas en
+ * bas (y = 1 g), elle part en haut.
+ */
+export function bulleDe([x, y]) {
+  const norme = Math.max(1, Math.hypot(x, y));
+  return [-x / norme, -y / norme];
+}
+
 export const cleDe = (module, service) => `${module.id} ${service.index}`;
 
 /**
