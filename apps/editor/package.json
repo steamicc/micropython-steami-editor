@@ -33,8 +33,8 @@
     "@lezer/highlight": "1.2.5",
     "@steamicc/board-connection": "*",
     "@steamicc/docusaurus-steami": "*",
+    "@steamicc/partage": "*",
     "fflate": "0.8.4",
-    "idb": "8.0.4",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "react-resizable-panels": "4.27.5"

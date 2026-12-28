@@ -56,7 +56,7 @@ is read, then answers 503 `comptage` if the count is not over. Other requests ne
 
 `0x01 | nonce (12 bytes) | AES-256-GCM(deflate-raw(JSON v1))`, authenticated with `0x01 | id`.
 Keys and number are derived from the slug with HKDF-SHA-256: see
-[`apps/editor/src/partage/chiffrement.mjs`](../editor/src/partage/chiffrement.mjs), the only
+[`packages/partage/src/chiffrement.mjs`](../../packages/partage/src/chiffrement.mjs), the only
 definition. The service only checks the size (29 bytes at least, 1 MiB at most).
 
 ## Lease
@@ -212,7 +212,7 @@ page is final. In this order:
     the address of the container, not the one of the client (but the address of the computer that runs
     `supprimer.mjs`). The information page says that the logs of the host can hold the IP address and
     the number of the copy, never the link nor the program: if the real logs differ, turn off what is
-    too much, or correct that sentence in `apps/editor/src/partage/page.mjs`.
+    too much, or correct that sentence in `packages/partage/src/page.mjs`.
 14. **Remove the localhost origin** from `ORIGINES` (back to its default), and check that the local build
     is refused.
 15. **Opinion of the DPO** on the processing (hosting in France, no account, no cookie, addresses

@@ -98,7 +98,7 @@ jobs:
 
       # What npm would publish: the sources, without the tests.
       - name: List the files of the packages
-        run: npm pack --dry-run -w packages/board-connection -w packages/docusaurus-steami
+        run: npm pack --dry-run -w packages/board-connection -w packages/docusaurus-steami -w packages/partage
 
   # The same end-to-end tests in the other engines. Not in the job ci, whose name
   # is the required check: they run beside it.

@@ -4,13 +4,14 @@
 // rescue save can carry them.
 //
 // A copy: { id, slug, jeton, projet, creeLe, etat: 'attente' | 'en-ligne' },
-// `projet` being the id of its project. `projetSupprime: true` is added to those
+// `projet` being the id of its project, with its name in `nom` when the editor gives one
+// (see envoyerCopie). `projetSupprime: true` is added to those
 // to delete after their project, until the service has deleted them.
 //
 // When a project is deleted, what the student chose for its copies is recorded
 // too. Another tab may still be sending one: kept after the deletion, that copy
 // could not tell otherwise whether it has to be deleted or forgotten.
-import { ouvrirBase } from '../projet/stockage.mjs';
+import { ouvrirBase } from './base.mjs';
 
 const NOM_BASE = 'steami-copies';
 const MAGASIN = 'copies';
@@ -61,6 +62,10 @@ export async function ouvrirCopies(indexedDB = globalThis.indexedDB, delai = 500
     // The most recent first.
     async duProjet(idProjet) {
       return plusRecentes(await base.getAllFromIndex(MAGASIN, 'projet', idProjet));
+    },
+    // Those of every project, the most recent first.
+    async toutes() {
+      return plusRecentes(await base.getAll(MAGASIN));
     },
     async oublier(id) {
       await base.delete(MAGASIN, id);
@@ -120,6 +125,12 @@ export function creerCopiesDePage(ouvrir) {
 
   return {
     duProjet,
+    toutes: () =>
+      lire(
+        (b) => b.toutes(),
+        () => true,
+        (ecrite, c) => ecrite.etat === c.etat,
+      ),
     aSupprimer: () =>
       lire(
         (b) => b.aSupprimer(),

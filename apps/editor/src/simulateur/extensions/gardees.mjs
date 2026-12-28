@@ -1,6 +1,6 @@
 // The extensions that the pupil has added, kept in this browser with their code, in a base of
 // their own: that of the projects does not change. In memory only when the browser refuses it.
-import { ouvrirBase } from '../../projet/stockage.mjs';
+import { ouvrirBase } from '@steamicc/partage/base';
 import { BRANCHEMENTS_DEFAUT } from './controle.mjs';
 
 export const NOM_BASE = 'steami-extensions';

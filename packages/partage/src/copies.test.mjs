@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import 'fake-indexeddb/auto';
 import { IDBFactory } from 'fake-indexeddb';
-import { ouvrirStockage } from '../projet/stockage.mjs';
 import { ouvrirCopies } from './copies.mjs';
 
 const copie = (id, projet, creeLe = 1, etat = 'en-ligne') => ({
@@ -53,16 +52,18 @@ test('the copies to delete after their project are marked, and found without it'
   );
 });
 
-test('they live in their own base: the one of the projects does not hold them', async () => {
-  const fabrique = new IDBFactory();
-  const copies = await ouvrirCopies(fabrique);
-  await copies.garder(copie('a', 'p1'));
-  const projets = await ouvrirStockage(fabrique);
-  assert.deepEqual(await projets.lister(), []);
-  assert.deepEqual((await fabrique.databases()).map((b) => b.name).sort(), [
-    'steami-copies',
-    'steami-editeur',
-  ]);
+test('the copies of every project come back together, the most recent first', async () => {
+  const copies = await ouvrirCopies(new IDBFactory());
+  await copies.garder({ ...copie('a', 'p1', 1), nom: 'Un' });
+  await copies.garder({ ...copie('b', 'p2', 2), nom: 'Deux' });
+  await copies.marquerProjet('p1');
+  assert.deepEqual(
+    (await copies.toutes()).map((c) => [c.nom, c.projetSupprime]),
+    [
+      ['Deux', undefined],
+      ['Un', true],
+    ],
+  );
 });
 
 test('a refused or blocked base rejects, without waiting for ever', async () => {
