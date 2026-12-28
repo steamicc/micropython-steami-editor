@@ -22,11 +22,29 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 2 # the merge commit and its parents, for the step tri
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26.15.0
           cache: npm
+
+      # The end-to-end tests take half an hour: a pull request whose files cannot change the
+      # editor goes without them (apps/editor/scripts/tri-e2e.mjs). The choice is made in the
+      # job, not with paths: at the top, for the required check to always report. On main,
+      # everything runs. HEAD^1 is the base of the pull request.
+      - name: Choose whether to run the end-to-end tests
+        id: tri
+        env:
+          EVENEMENT: ${{ github.event_name }}
+        run: |
+          set -o pipefail
+          if [ "$EVENEMENT" = pull_request ]; then
+            git diff --name-only --no-renames -z HEAD^1 HEAD |
+              node apps/editor/scripts/tri-e2e.mjs >>"$GITHUB_OUTPUT"
+          else
+            echo e2e=true >>"$GITHUB_OUTPUT"
+          fi
 
       - run: npm ci
 
@@ -79,9 +97,11 @@ jobs:
         run: npm run test:simulateur
 
       - name: Install Chromium for the end-to-end tests
+        if: steps.tri.outputs.e2e != 'false'
         run: npx playwright install --with-deps chromium
 
       - name: End-to-end tests
+        if: steps.tri.outputs.e2e != 'false'
         env:
           DEMO_ARCHIVE: ${{ github.workspace }}/apps/editor/dist-demo/steami-demo.zip
         run: npm run test:e2e -w apps/editor
@@ -100,10 +120,37 @@ jobs:
       - name: List the files of the packages
         run: npm pack --dry-run -w packages/board-connection -w packages/docusaurus-steami -w packages/partage
 
+  # The same choice, before the jobs e2e start.
+  tri:
+    name: e2e needed
+    runs-on: ubuntu-latest
+    outputs:
+      e2e: ${{ steps.tri.outputs.e2e }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+
+      - name: Choose whether to run the end-to-end tests
+        id: tri
+        env:
+          EVENEMENT: ${{ github.event_name }}
+        run: |
+          set -o pipefail
+          if [ "$EVENEMENT" = pull_request ]; then
+            git diff --name-only --no-renames -z HEAD^1 HEAD |
+              node apps/editor/scripts/tri-e2e.mjs >>"$GITHUB_OUTPUT"
+          else
+            echo e2e=true >>"$GITHUB_OUTPUT"
+          fi
+
   # The same end-to-end tests in the other engines. Not in the job ci, whose name
   # is the required check: they run beside it.
   e2e:
     name: e2e (${{ matrix.navigateur }})
+    needs: tri
+    if: needs.tri.outputs.e2e != 'false'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false

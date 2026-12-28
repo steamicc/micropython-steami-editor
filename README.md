@@ -33,6 +33,10 @@ E2E_NAVIGATEUR=firefox npm run test:e2e -w apps/editor
 E2E_NAVIGATEUR=webkit npm run test:e2e -w apps/editor
 ```
 
+A pull request that cannot change the editor (documentation, other workflows, image and scripts of
+the sharing service, components of the wikis) goes without them: `apps/editor/scripts/tri-e2e.mjs`
+lists these paths, and any other path runs the tests. On `main`, they always run.
+
 Firefox and Safari have no WebUSB: the simulated board adds it, so that the rest of the page is
 tested there too, and the tests "without WebUSB" of `carte.spec.mjs` show the page as it really is
 in these browsers. What the browsers do differently (clipboard, names of the downloads) is in
