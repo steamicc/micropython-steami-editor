@@ -1703,6 +1703,13 @@ h2.section-titre {
     flex: 1 1 0;
     min-width: 0;
     height: var(--onglets);
+    /* Those that do not fit are a swipe away. */
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .onglets-bas > .onglet-bas {
+    flex: none;
   }
 
   .barre-bas > .outils-bas:not(:empty) {
@@ -1738,10 +1745,16 @@ h2.section-titre {
   }
 }
 
-/* The four tabs, the button of the sound and the one that enlarges, on a phone. */
-@media (max-width: 480px) {
+/* Five tabs beside the tools of the analyser; on a phone, beside the button of the sound and the
+   one that enlarges. */
+@media (max-width: 760px) {
   .onglets-bas > .onglet-bas {
+    padding-inline: 5px;
+  }
+
+  .outils-bas > .choix-vue button {
     padding-inline: 7px;
+    white-space: nowrap;
   }
 }
 

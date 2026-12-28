@@ -496,7 +496,7 @@ export const TEXTES = {
   ongletConsole: 'Console',
   ongletCourbes: 'Courbes',
   ongletAnalyseur: 'Analyseur logique',
-  ongletModules: 'Modules Jacdac',
+  ongletModules: 'Jacdac',
   // The real modules (carte/ModulesJacdac.jsx).
   modulesJacdac: {
     titre: 'Modules Jacdac branchés',

@@ -19,6 +19,7 @@ import { ModulesJacdac } from './carte/ModulesJacdac.jsx';
 import { Aide, ID_CARTE, PastilleCarte } from './carte/PanneauCarte.jsx';
 import { SectionCarte } from './carte/SectionCarte.jsx';
 import {
+  aFinirAvantDeFermer,
   avertissementFirmware,
   etatBoutons,
   etatSaisie,
@@ -1036,6 +1037,10 @@ function VueEditeur({ adresse, etatProjet, vus, onVus, visee, onVisee }) {
                         : 'fini'
                   }
                   cible={cible}
+                  carteLibre={{
+                    connectee: etatCarte.connectee,
+                    libre: !aFinirAvantDeFermer(etatSession),
+                  }}
                   vue={vueAnalyseur}
                   onVue={setVueAnalyseur}
                   choix={choixAnalyseur}

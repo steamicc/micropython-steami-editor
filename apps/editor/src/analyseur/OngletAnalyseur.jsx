@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { OutilsOnglet } from '../disposition/PanneauBas.jsx';
 import { TEXTES_BUS as T } from '../textes/bus.fr.mjs';
 import { Echanges } from './Echanges.jsx';
+import { EchangesReels } from './EchangesReels.jsx';
 import { BarreObservation, direSimulation } from './Observation.jsx';
 import { PasAPas } from './PasAPas.jsx';
 import { Valeurs } from './Valeurs.jsx';
@@ -58,7 +59,7 @@ const SIMULEES = { serie: VueSerie, jacdac: VueJacdac, spi: VueSpi };
 // 'libre') is kept by the caller, which outlives the tab.
 // echanges: { liste, oublies, valeur, observe?, sansFin? } of the simulator;
 // marche: its program, 'avant', 'encours' or 'fini'; observation: that of the board
-// (observation.mjs), or null, shown in the view of its bus only; barre: the properties of
+// (observation.mjs), or null, shown in the view of its bus only; carteLibre: of EchangesReels; barre: the properties of
 // BarreObservation, whose onObserver(ligne, bus) gets the bus of the view; pas: those of PasAPas,
 // for the simulator; marque: { cible, depart, ligne }, where the line observed there, which was
 // depart, is now, or null; choix: a Map where each view keeps its choice; lancement: the run of the
@@ -195,6 +196,8 @@ export function OngletAnalyseur(proprietes) {
               reperes={echanges.observe?.ligne}
               garde={garde}
             />
+          ) : vue === 'jacdac' && !vu ? (
+            <EchangesReels carteLibre={proprietes.carteLibre} choix={gardes} />
           ) : (
             // Not the number of the observation in the key: the status region must stay for its
             // new text to be announced.

@@ -1,6 +1,6 @@
 import { TEXTES } from '../textes/fr.mjs';
 import { aFinirAvantDeFermer } from './situation.mjs';
-import { useModulesJacdac } from './useModulesJacdac.js';
+import { useModulesJacdac } from './useJacdac.js';
 
 const T = TEXTES.modulesJacdac;
 

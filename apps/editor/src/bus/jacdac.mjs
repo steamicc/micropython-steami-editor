@@ -118,6 +118,7 @@ const estAnnonce = ({ index, commande }) => index === CONTROLE && commande === 0
 // again, when the board sent DEMANDES_APRES others since, or at the end.
 // The repeats of an event are left out: the first one is given at once.
 //
+// origine: 'mesure', 'simule' or 'carte' (read in the memory of the board, without any time).
 // echange: { bus: 'JACDAC', origine, coupe, douteux?, debut?, fin?, delai?, classe, genre, paquet?,
 //   parties }.
 // genre: 'lecture' | 'ecriture' | 'commande' | 'evenement' | 'fond', the last one for what is no

@@ -1,5 +1,6 @@
-// The « Modules Jacdac » tab of the board: what the frames in its memory tell.
+// The « Jacdac » tab of the board and the Jacdac view of the analyser: what the frames in its memory tell.
 import { expect, test } from '@playwright/test';
+import { TEXTES_BUS } from '../src/textes/bus.fr.mjs';
 import { TEXTES } from '../src/textes/fr.mjs';
 import { trame } from '../src/simulateur/puces/ligneJacdac.mjs';
 import { installerFausseCarte } from './fausseCarte.mjs';
@@ -43,12 +44,17 @@ test.beforeEach(async ({ page }) => {
   await expect(page.getByRole('tab', { name: 'main.py' })).toBeVisible();
 });
 
-test('the tab is that of the board, not of the simulator', async ({ page }) => {
-  await expect(page.getByRole('tab', { name: TEXTES.ongletConsole })).toBeVisible();
-  await expect(onglet(page)).toHaveCount(0);
-  await choisirCarte(page);
-  await onglet(page).click();
-  await expect(panneau(page)).toContainText(T.sansCarte);
+test.describe(() => {
+  // The simulator, the first target, needs the isolation.
+  test.use({ serviceWorkers: 'allow' });
+
+  test('the tab is that of the board, not of the simulator', async ({ page }) => {
+    await expect(page.getByRole('tab', { name: TEXTES.ongletConsole })).toBeVisible();
+    await expect(onglet(page)).toHaveCount(0);
+    await choisirCarte(page);
+    await onglet(page).click();
+    await expect(panneau(page)).toContainText(T.sansCarte);
+  });
 });
 
 test('the modules show with the values of the program, until it stops', async ({ page }) => {
@@ -86,4 +92,22 @@ test('a board that leaves takes its modules with it', async ({ page }) => {
   await page.evaluate(() => window.__carte.debrancher());
   await expect(panneau(page)).toContainText(T.sansCarte);
   await expect(panneau(page).getByRole('listitem')).toHaveCount(0);
+});
+
+test('the analyser lists the real exchanges, and the background apart', async ({ page }) => {
+  await choisirCarte(page);
+  await page.getByRole('button', { name: 'Essayer', exact: true }).click();
+  await page.getByRole('tab', { name: TEXTES.ongletAnalyseur, exact: true }).click();
+  await page.getByRole('button', { name: TEXTES_BUS.vueJacdac, exact: true }).click();
+  const J = TEXTES_BUS.jacdac;
+  await expect(page.getByText(J.observerAide)).toBeVisible();
+  await lancerJacdac(page, [
+    annonce(CURSEUR, 0x1f274746),
+    trame(CURSEUR, 1, [{ index: 1, commande: 0x1101, charge: [] }]),
+    trame(CURSEUR, 0, [{ index: 1, commande: 0x1101, charge: [0xff, 0x7f] }]),
+  ]);
+  await expect(page.getByText(J.reels)).toBeVisible();
+  const liste = page.getByRole('listbox', { name: J.liste });
+  await liste.getByRole('option').last().click();
+  await expect(page.locator('.echanges-phrase')).toContainText('50 %');
 });

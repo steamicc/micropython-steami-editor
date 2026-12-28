@@ -28,8 +28,8 @@ function Agrandir({ agrandi, onAgrandir }) {
 export const OutilsOnglet = createContext(null);
 
 // The bottom panel: the simulator in a narrow window, the console, the curves, the
-// Jacdac modules of the board and the logic analyser, one tab shown at a time (onglets: their ids, onglet: that one). Only
-// the active one is mounted; what they show lives above the layout (useCarte,
+// Jacdac modules of the board and the logic analyser, one tab shown at a time (onglets: their ids,
+// onglet: that one). Only the active one is mounted; what they show lives above the layout (useCarte,
 // useSimulateur), so switching loses nothing. Arrow keys move between the tabs (roving
 // tabindex, selection follows the focus). agrandi: it has the room of the code too
 // (Disposition.jsx).
