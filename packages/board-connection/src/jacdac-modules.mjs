@@ -39,6 +39,10 @@ function axesDroits(octets) {
   return new Uint8Array(droits.buffer);
 }
 
+// What a MakeCode program announces for the board itself: that it is the one that runs the program,
+// its log, the roles of its modules. The board is not a module.
+const DE_LA_CARTE = new Set([0x103c4ee5, 0x12dc1fca, 0x1e4b7e66]);
+
 // The packets kept of a module that has not announced itself yet.
 const ATTENTE_MAX = 32;
 
@@ -100,7 +104,7 @@ export function creerModulesJacdac({
   function publier() {
     planifie = false;
     modules = [...connus.values()]
-      .filter(({ classes }) => classes.length)
+      .filter(({ classes }) => classes.some((classe) => !DE_LA_CARTE.has(classe)))
       .map(({ id, classes, etats }) => ({
         id,
         court: id.slice(0, 4),

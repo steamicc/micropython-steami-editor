@@ -162,6 +162,17 @@ test('a service that is not known shows with its number', () => {
   assert.deepEqual(valeurs(table), [[null]]);
 });
 
+test('the board that a MakeCode program announces is not a module', () => {
+  const table = creerTable();
+  table.trame(annonce(CARTE, [0x103c4ee5, 0x12dc1fca, 0x1e4b7e66]));
+  assert.deepEqual(table.modules, []);
+  table.trame(annonce(CURSEUR, [POTENTIOMETRE]));
+  assert.deepEqual(
+    table.modules.map(({ id }) => id),
+    [CURSEUR],
+  );
+});
+
 test('a module unplugged goes, while the others speak', () => {
   const table = creerTable();
   table.trame(annonce(CURSEUR, [POTENTIOMETRE]));
