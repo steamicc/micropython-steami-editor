@@ -2,7 +2,7 @@
 // Les couleurs qui changent avec le thème sont des variables (styles.module.css) ; ce qui bouge
 // passe par « style », pour glisser d'une valeur à la suivante.
 import React, { useId } from 'react';
-import { bulleDe, partDe } from './mesures.mjs';
+import { bulleDe, partDe, repartir } from './mesures.mjs';
 import styles from './styles.module.css';
 
 const JAUNE = 'var(--dessin-jaune)';
@@ -67,16 +67,20 @@ function Led({ mesure }) {
   );
 }
 
+// Sans mesure, un programme lumineux dont on ne connaît pas les couleurs, ou aucun : LED éteintes.
 const Ruban = ({ mesure }) => (
   <>
     <rect x="6" y="36" width="108" height="24" rx="12" fill={SOMBRE} />
-    {suite(5, (i) => (
-      <g key={i} transform={`translate(${26 + 17 * i} 48)`}>
-        {mesure && <circle r="13" fill={JAUNE} opacity="0.28" />}
-        <rect x="-7" y="-7" width="14" height="14" rx="3" fill={BLANC} />
-        <circle r="4.6" fill={mesure ? JAUNE : GRIS_OMBRE} />
-      </g>
-    ))}
+    {repartir(mesure, 8).map((couleur, i, { length }) => {
+      const eteinte = couleur === ETEINTE;
+      return (
+        <g key={i} transform={`translate(${60 + 12.4 * (i - (length - 1) / 2)} 48)`}>
+          {!eteinte && <circle r="10" fill={couleur} opacity="0.28" />}
+          <rect x="-5.5" y="-7" width="11" height="14" rx="3" fill={BLANC} />
+          <circle r="4.6" fill={eteinte ? GRIS_OMBRE : couleur} />
+        </g>
+      );
+    })}
   </>
 );
 
@@ -401,7 +405,7 @@ const Inconnu = () => (
 // repos : ce que montre un module dont la valeur n'est pas connue.
 const DESSINS = {
   led: { Forme: Led, repos: [] },
-  ruban: { Forme: Ruban, repos: 0 },
+  ruban: { Forme: Ruban, repos: suite(8, () => ETEINTE) },
   curseur: { Forme: Curseur, repos: 50 },
   rotatif: { Forme: Rotatif, repos: 0 },
   temperature: { Forme: Temperature, repos: 20 },

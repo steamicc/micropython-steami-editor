@@ -81,11 +81,19 @@ const service = (cle, { registres = {}, commandes = {}, evenements = {} } = {}) 
 const capteur = (cle, format, dire) =>
   service(cle, { registres: { ...VEILLE, ...mesure(format, dire) } });
 
-// setall with one colour for each LED, then show: what the library sends to a strip.
+// The bytes of the colours, three for each, of the light programs that are read here, or null for
+// another one: setall, then show, with one colour for each LED (the libraries) or one for the whole
+// strip (the explorer of MakeCode).
+export function couleursDuRuban(octets) {
+  const debut = { 0xc0: 3, 0xc1: 2 }[octets[1]];
+  const n = octets[1] === 0xc1 ? 1 : octets[2];
+  if (octets[0] !== 0xd0 || !debut || octets.length !== debut + 3 * n + 2) return null;
+  return octets.slice(debut, debut + 3 * n);
+}
+
 function programmeDuRuban([octets]) {
-  const n = octets[2];
-  const connu = octets[0] === 0xd0 && octets[1] === 0xc0 && octets.length === 3 * n + 5;
-  return connu ? T.affichage(n) : T.programme;
+  const couleurs = couleursDuRuban(octets);
+  return couleurs ? T.affichage(couleurs.length / 3) : T.programme;
 }
 
 // Steps of [units of 8 ms, strength].

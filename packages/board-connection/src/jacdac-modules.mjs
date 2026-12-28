@@ -1,7 +1,13 @@
 // The Jacdac modules that frames tell of (jacdac-lien.mjs): who is there, and the last value of
 // each of their services. A module announces itself; its values are those that the program reads or
 // writes: the others are not known.
-import { serviceDe, texteDeLaCommande, valeurDe, valeurDeLEvenement } from './jacdac-services.mjs';
+import {
+  couleursDuRuban,
+  serviceDe,
+  texteDeLaCommande,
+  valeurDe,
+  valeurDeLEvenement,
+} from './jacdac-services.mjs';
 import { estJuste, moduleDe, paquets } from './jacdac-trames.mjs';
 
 const CMD = 0x01;
@@ -25,7 +31,8 @@ const REGISTRES = {
   0x1fa4c95a: [0x181], // power
 };
 // These two hold nothing to read: what the program asks for.
-const COMMANDES = { 0x183fc4a2: 0x80, 0x126f00e0: 0x81 };
+const RUBAN = 0x126f00e0;
+const COMMANDES = { 0x183fc4a2: 0x80, [RUBAN]: 0x81 };
 
 // The module of the kit carries its chip a quarter turn round and upside down: the program gets the
 // axes of the module held with its text readable, as the library gives them.
@@ -95,7 +102,7 @@ export function creerModulesJacdac({
       .filter(Boolean);
     let valeur = null;
     if (textes.length) valeur = { texte: textes.join(', ') };
-    else if (commande) valeur = { texte: commande };
+    else if (commande) valeur = { ...commande };
     if (valeur && classe === LED) valeur.couleurs = couleursDe(lus.get(COULEURS));
     const nom = service ? majuscule(service.nom) : `Service ${hexa(classe)}`;
     return { index: i + 1, classe, nom, valeur, evenement };
@@ -186,11 +193,15 @@ export function creerModulesJacdac({
     } else if ((commande & 0xf000) === (deLaCarte ? SET : GET)) {
       if ((REGISTRES[classe] ?? MESURE).includes(registre)) garder(etat, registre, charge);
     } else if (deLaCarte && commande === COMMANDES[classe]) {
-      const texte = texteDeLaCommande(classe, commande, Array.from(charge));
-      if (texte && texte !== etat.commande) {
-        etat.commande = texte;
-        demander();
-      }
+      const octets = Array.from(charge);
+      const texte = texteDeLaCommande(classe, commande, octets);
+      if (!texte) return;
+      const couleurs = classe === RUBAN ? couleursDuRuban(octets) : null;
+      const demandee = couleurs ? { texte, couleurs: couleursDe(couleurs) } : { texte };
+      // The same text may come with other colours.
+      if (JSON.stringify(demandee) === JSON.stringify(etat.commande)) return;
+      etat.commande = demandee;
+      demander();
     }
   }
 

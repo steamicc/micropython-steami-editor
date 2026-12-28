@@ -10,6 +10,7 @@ import {
   genreDe,
   mesureDe,
   partDe,
+  repartir,
   seTrace,
 } from './mesures.mjs';
 
@@ -76,6 +77,13 @@ test('la bulle va vers le côté haut, sans sortir du niveau', () => {
   const [, bas] = bulleDe([0, 0.7, -0.7]); // bord bas en bas
   assert.equal(bas, -0.7);
   assert.deepEqual(bulleDe([-3, 4, 0]), [0.6, -0.8]);
+});
+
+test('un long ruban se dessine d’un bout à l’autre', () => {
+  assert.deepEqual(repartir(['a', 'b'], 8), ['a', 'b']);
+  assert.deepEqual(repartir(['a'], 3), ['a', 'a', 'a']);
+  const couleurs = Array.from({ length: 32 }, (_, i) => i);
+  assert.deepEqual(repartir(couleurs, 3), [0, 16, 31]);
 });
 
 function historiqueEssaye() {
