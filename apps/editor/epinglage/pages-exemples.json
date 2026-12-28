@@ -700,6 +700,11 @@
     "page": "Partition à deux mains",
     "site": "wiki STeaMi"
   },
+  "communication/jacdac-ph": {
+    "url": "https://wiki.steami.cc/docs/software/micropython/parcours/jacdac/ph#le-programme",
+    "page": "Le capteur de pH Jacdac",
+    "site": "wiki STeaMi"
+  },
   "communication/jacdac-plante": {
     "url": "https://wiki.steami.cc/docs/software/micropython/parcours/jacdac/demos/plante#le-programme",
     "page": "Plante qui a soif",
