@@ -260,7 +260,10 @@ function recevoir(courant, octets, decodeur) {
   if (dap !== courant) return;
   signalerActivite(octets.length);
   const texte = decodeur.decode(octets, { stream: true });
-  if (texte && tampon.ajouter(texte).length) planifierLignes();
+  if (texte) {
+    tampon.ajouter(texte);
+    planifierLignes();
+  }
   for (const fn of [...ecouteursSerie]) {
     // Un écouteur en erreur ne doit pas arrêter la lecture de la console.
     try {

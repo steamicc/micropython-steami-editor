@@ -148,6 +148,18 @@ export function peutDeconnecter({ occupee, connectee }) {
 
 // Tampon de lignes pour la console série : le flux arrive par morceaux
 // arbitraires, on ne rend que des lignes complètes.
+// Une ligne plus longue est coupée : un texte sans retour à la ligne grossirait sans limite.
+export const LONGUEUR_LIGNE_MAX = 2000;
+
+function couperLigne(ligne) {
+  if (ligne.length <= LONGUEUR_LIGNE_MAX) return [ligne];
+  const parties = [];
+  for (let i = 0; i < ligne.length; i += LONGUEUR_LIGNE_MAX) {
+    parties.push(ligne.slice(i, i + LONGUEUR_LIGNE_MAX));
+  }
+  return parties;
+}
+
 export class TamponLignes {
   #maxLignes;
   #lignes = [];
@@ -159,7 +171,7 @@ export class TamponLignes {
 
   // Ajoute un morceau de texte et renvoie les lignes qu'il vient de compléter.
   ajouter(texte) {
-    const morceaux = (this.#reste + texte).split('\n');
+    const morceaux = (this.#reste + texte).split('\n').flatMap(couperLigne);
     this.#reste = morceaux.pop();
     this.#lignes.push(...morceaux);
     if (this.#lignes.length > this.#maxLignes) {
@@ -173,8 +185,9 @@ export class TamponLignes {
     this.#reste = '';
   }
 
+  // Les lignes complètes, puis la ligne en cours si elle a du texte (print(x, end=' ')).
   get lignes() {
-    return [...this.#lignes];
+    return this.#reste ? [...this.#lignes, this.#reste] : [...this.#lignes];
   }
 }
 
