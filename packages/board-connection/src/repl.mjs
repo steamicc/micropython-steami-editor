@@ -1330,6 +1330,13 @@ export function creerRepl({
     }
   }
 
+  // Cesse d'attendre la fin d'une opération, sauf si une autre a déjà pris sa place.
+  function abandonner(op) {
+    if (operation !== op) return;
+    op.annulee = true;
+    attente?.annuler(new ArretDemande());
+  }
+
   // Arrête le programme en cours (Ctrl-C) et les opérations en file, puis
   // remet MicroPython à zéro (remettreAZero). Renvoie true si la carte est
   // revenue au repos sur « >>> », false si elle n'a pas répondu (programme
@@ -1345,12 +1352,13 @@ export function creerRepl({
       await envoyer('\x03\x03');
       if (courante && !(await dansLeDelai(courante.promesse, d.arret))) {
         // Le programme ignore Ctrl-C : on cesse de l'attendre.
-        courante.annulee = true;
-        attente?.annuler(new ArretDemande());
+        abandonner(courante);
         await dansLeDelai(courante.promesse, d.arret);
       }
     } catch (err) {
       remise.catch(() => {});
+      // Ctrl-C n'est pas parti : le programme peut tourner sans fin, et la file attendrait avec lui.
+      if (courante) abandonner(courante);
       throw err;
     }
     return remise;

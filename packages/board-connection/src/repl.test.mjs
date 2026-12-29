@@ -610,6 +610,30 @@ test('arreter : un programme qui ignore Ctrl-C ne bloque pas executer', async ()
   assert.equal(carte.journal.redemarrages, 0);
 });
 
+test('arreter : un Ctrl-C qui ne part pas ne bloque pas la commande suivante', async () => {
+  const carte = fausseCarte({
+    programme: (code) => (code.includes('while') ? { infini: 'tic\r\n' } : { sortie: 'ok\r\n' }),
+  });
+  const vraie = carte.ecrire;
+  let panne = false;
+  carte.ecrire = async (octets) => {
+    if (panne) {
+      panne = false;
+      throw new Error('Bad status for 8 -> 0');
+    }
+    await vraie(octets);
+  };
+  const { repl } = replSur(carte);
+  const execution = repl.executer('while True: print("tic")');
+  await jusqua(() => carte.mode === 'execution');
+  panne = true;
+  await assert.rejects(repl.arreter(), /Bad status/);
+  assert.deepEqual(await execution, { erreur: null, arrete: true });
+  // La remise à zéro, déjà en file, a arrêté le programme : la suite passe.
+  assert.deepEqual(await repl.executer('print("ok")'), { erreur: null, arrete: false });
+  assert.equal(carte.ecouteurs, 0);
+});
+
 test('arreter : false si MicroPython ne répond pas (programme Arduino)', async () => {
   const carte = fausseCarte({ arduino: true });
   const { repl } = replSur(carte);
