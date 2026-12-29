@@ -104,13 +104,14 @@ class TestFetchFirmwares(unittest.TestCase):
         )
 
     def run_script(self, **extra):
-        env = dict(
-            os.environ,
-            FIRMWARES_URL_BASE=f"file://{self.base}",
-            BIBLIOTHEQUES_URL_BASE=f"file://{self.bib_base}",
-            PILE_RADIO_URL_BASE=f"file://{self.pile_base}",
+        env = {
+            **os.environ,
+            "FIRMWARES_URL_BASE": f"file://{self.base}",
+            "BIBLIOTHEQUES_URL_BASE": f"file://{self.bib_base}",
+            "PILE_RADIO_URL_BASE": f"file://{self.pile_base}",
+            "REPRISES": "0",
             **extra,
-        )
+        }
         return subprocess.run(
             ["bash", "paquet/outils/fetch-firmwares.sh"],
             cwd=self.work,
@@ -409,6 +410,48 @@ class TestFetchFirmwares(unittest.TestCase):
         res = self.run_script()
         self.assertNotEqual(res.returncode, 0)
         self.assertIn("wsen_pads.device.mpy", res.stderr)
+        self.assertFalse((self.work / "static/micropython").exists())
+
+    def depot_git(self, source, depot, tag):
+        """Dépôt git local, étiqueté, qui contient les fichiers de `source`."""
+        chemin = self.tmp / "git" / "steamicc" / f"{depot}.git"
+        shutil.copytree(source, chemin)
+        identite = ["-c", "user.name=t", "-c", "user.email=t@example.org", "-c", "commit.gpgsign=false"]
+        for commande in (
+            ["init", "-q"],
+            ["add", "-A"],
+            [*identite, "commit", "-q", "-m", "x"],
+            ["-c", "tag.gpgsign=false", "tag", tag],
+        ):
+            subprocess.run(["git", *commande], cwd=chemin, check=True, capture_output=True)
+
+    def lancer_avec_git(self):
+        return self.run_script(
+            BIBLIOTHEQUES_URL_BASE="",
+            PILE_RADIO_URL_BASE="",
+            DEPOTS_GIT_BASE=f"file://{self.tmp / 'git'}",
+            REPRISES="4",
+            ATTENTE_REPRISE="0",
+        )
+
+    def test_fichiers_des_depots_lus_dans_un_clone_git(self):
+        pads = {"wsen_pads/device.mpy": b"M\x06device"}
+        self.sortir_du_firmware("wsen-pads", pads)
+        self.depot_git(self.paquet.parents[2], "micropython-steami-lib", MPY_VERSION)
+        self.depot_git(self.pile_dir.parent, "DapLink-EasyFlash", PILE_RELEASE)
+        res = self.lancer_avec_git()
+        self.assertEqual(res.returncode, 0, res.stderr)
+        index = json.loads((self.lib() / "index.json").read_text())
+        self.assertEqual([b["nom"] for b in index["bibliotheques"]], ["jacdac", "wsen_pads"])
+        self.assertEqual(
+            (self.work / "static/pile-radio/installation.hex").read_bytes(), INSTALLATION
+        )
+
+    def test_clone_git_impossible_est_retente_puis_echoue(self):
+        res = self.lancer_avec_git()
+        self.assertNotEqual(res.returncode, 0)
+        self.assertEqual(res.stderr.count("nouvel essai"), 4)
+        self.assertIn(f"micropython-steami-lib introuvable au tag {MPY_VERSION}", res.stderr)
         self.assertFalse((self.work / "static/micropython").exists())
 
     def test_forcer_retelecharge(self):
