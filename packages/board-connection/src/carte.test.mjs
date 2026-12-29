@@ -1859,6 +1859,31 @@ test('mémoire : lue et écrite entre deux lectures série, le débogage reste a
   await quitter(t, desabonner);
 });
 
+test('mémoire : des accès enchaînés ne retardent pas une console pleine', async (t) => {
+  const desabonner = await demarrer(t);
+  const recus = [];
+  const retirer = carte.ecouterSerie((octets) => recus.push(...octets));
+  // Ce qui attend dans le DAPLink au début de chaque accès, si le programme écrit sans cesse :
+  // quatre lectures pleines pendant chacun.
+  const envoyes = Uint8Array.from({ length: 20 * 4 * PAQUET }, (_, i) => i % 251);
+  const retards = [];
+  for (let i = 0; i < 20; i += 1) {
+    await carte.accederMemoire(async ({ lire }) => {
+      retards.push(derniere.enAttente.length);
+      derniere.emettreOctets(envoyes.subarray(i * 4 * PAQUET, (i + 1) * 4 * PAQUET));
+      await lire(0x20001000, 1);
+    });
+    // La boucle de lecture sort de sa pause, comme pendant une vraie rafale.
+    t.mock.timers.tick(PAUSE_LECTURE_MS);
+  }
+  assert.ok(Math.max(...retards) <= 4 * PAQUET, `en attente : ${retards}`);
+  await attendre();
+  assert.deepEqual(recus, [...envoyes], 'tous les octets, dans l’ordre');
+  assert.deepEqual(derniere.chevauchements, []);
+  retirer();
+  await quitter(t, desabonner);
+});
+
 test('mémoire : un bloc est coupé à la fin du kilo-octet', async (t) => {
   const desabonner = await demarrer(t);
   const mots = Uint32Array.from({ length: 300 }, (_, i) => i + 1);

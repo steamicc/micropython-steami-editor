@@ -297,14 +297,19 @@ function pause(lecture) {
 function demarrerSerie() {
   const courant = dap;
   const decodeur = new TextDecoder('utf-8');
-  const lecture = { arret: false, reveil: null, minuterie: null, fin: null };
+  const lecture = { arret: false, reveil: null, minuterie: null, fin: null, enRetard: false };
+  // Une lecture, à appeler dans la file des commandes. Pleine, d'autres octets attendent sans doute.
+  lecture.lire = async () => {
+    const donnees = await courant.serialRead();
+    const octets = donnees ? new Uint8Array(donnees) : null;
+    lecture.enRetard = octets?.length >= PAQUET_SERIE;
+    if (octets?.length) recevoir(courant, octets, decodeur);
+    return Boolean(octets?.length);
+  };
   lecture.fin = (async () => {
     try {
       while (!lecture.arret && dap === courant) {
-        const donnees = await executer(courant, () => courant.serialRead());
-        const octets = donnees ? new Uint8Array(donnees) : null;
-        if (octets?.length) recevoir(courant, octets, decodeur);
-        else await pause(lecture);
+        if (!(await executer(courant, lecture.lire))) await pause(lecture);
       }
     } catch (err) {
       if (!lecture.arret) perdre(courant, francaise(err, 'console'));
@@ -743,6 +748,21 @@ function blocsMemoire(adresse, nombre) {
   return blocs;
 }
 
+// Lectures de la console, au plus, avant un accès à la mémoire : de quoi vider deux fois les 512
+// octets que garde le DAPLink.
+const RATTRAPAGE_MAX = 16;
+
+// Un accès à la mémoire prend plusieurs échanges USB. Si les accès s'enchaînent, une seule lecture de
+// la console entre deux ne suit pas un port série plein, et le DAPLink perd des caractères : lire
+// d'abord ce qui attend.
+async function rattraperConsole(courant) {
+  const lecture = boucle;
+  for (let i = 0; i < RATTRAPAGE_MAX; i += 1) {
+    if (!lecture?.enRetard || lecture.arret || dap !== courant) return;
+    await lecture.lire();
+  }
+}
+
 async function ouvrirMemoire(courant) {
   const adi = await alimenterDebogage(courant);
   if (!(await debogageAlimente(adi))) throw new Error('Debug port not powered');
@@ -761,6 +781,7 @@ async function accederMemoire(fn) {
   const courant = dap;
   verifierEcriture(courant);
   return executerSansAttendre(courant, async () => {
+    await rattraperConsole(courant);
     if (memoire?.courant !== courant) {
       try {
         memoire = await ouvrirMemoire(courant);
