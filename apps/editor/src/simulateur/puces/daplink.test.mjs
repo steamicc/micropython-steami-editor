@@ -67,7 +67,7 @@ test('a bad name is refused: lower case, a dot, a space first, a wrong length', 
   for (const nom of ['temp    csv', 'TE.P    CSV', ' TEMP   CSV']) {
     const p = puce();
     p.commande(0x03, ...nom.split('').map((c) => c.charCodeAt(0)));
-    assert.equal(p.erreur(), 0x40, nom);
+    assert.equal(p.erreur(), 0x02, nom);
     assert.equal(p.page.lire().nom, null);
   }
   const p = puce();
@@ -113,11 +113,11 @@ test('a full file: FILE_FULL, kept until the erase', () => {
   p.stockage.ajouter(new Uint8Array(TAILLE_FICHIER).fill(0x30));
   p.ecrireDonnees('x');
   p.attendre(6);
-  assert.equal(p.erreur(), 0x20);
+  assert.equal(p.erreur(), 0x04);
   p.ecrireDonnees('x');
   p.attendre(6);
   p.commande(0x80);
-  assert.equal(p.erreur(), 0x20, 'still there after another command');
+  assert.equal(p.erreur(), 0x04, 'still there after another command');
   assert.equal(p.page.lire().taille, TAILLE_FICHIER);
 });
 

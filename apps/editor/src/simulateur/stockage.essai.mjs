@@ -69,17 +69,20 @@ print(f.clear(), f.is_empty(), ticks_diff(ticks_ms(), debut) >= 400)
 });
 
 test('a bad name is refused by the chip, as on the board', async () => {
+  // The later releases of the library raise OSError here, once they have read the error.
   const { texte, page } = await lancer(`
 from daplink_bridge import DaplinkBridge
 from daplink_flash import DaplinkFlash
-from daplink_bridge.const import ERROR_BAD_PARAM
 from machine import I2C
 pont = DaplinkBridge(I2C(1))
-DaplinkFlash(pont).set_filename('A.B', 'CSV')
-pont._wait_busy()
-print(hex(pont.read_error()))
+try:
+    DaplinkFlash(pont).set_filename('A.B', 'CSV')
+    pont._wait_busy()
+    print(hex(pont.read_error()))
+except OSError as erreur:
+    print('0x2' if '0x02' in str(erreur) else erreur)
 `);
-  assert.equal(texte, '0x40\n');
+  assert.equal(texte, '0x2\n');
   assert.equal(page.stockage.lire().nom, null);
 });
 

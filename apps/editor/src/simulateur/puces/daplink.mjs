@@ -26,8 +26,8 @@ const IDENTITE = 0x4c;
 const STATUS_VERSION = 0x01;
 const STATUS_BUSY = 0x80;
 const MAUVAIS_PARAMETRE = 0x01;
-const FICHIER_PLEIN = 0x20;
-const MAUVAIS_NOM = 0x40;
+const FICHIER_PLEIN = 0x04;
+const MAUVAIS_NOM = 0x02;
 const ECHEC = 0x80;
 
 // The answer of GET_VERSION: 'STM1', then the release and its date, little-endian.
