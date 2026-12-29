@@ -864,11 +864,13 @@ test('activité série : au plus un signal par intervalle, remise à zéro au t�
   assert.equal(carte.etat.activite, 0);
 
   let notifications = 0;
-  const espion = abonner(() => {
+  let { activite } = carte.etat;
+  const espion = abonner((etat) => {
+    if (etat.activite === activite) return; // la console, à chaque paquet
+    activite = etat.activite;
     notifications += 1;
   });
-  // Vingt paquets en 95 ms, un par lecture (sans fin de ligne : la console
-  // ne change pas).
+  // Vingt paquets en 95 ms, un par lecture.
   for (let i = 0; i < 20; i++) {
     connexion.emettre('a');
     await lire(t);
@@ -1186,6 +1188,17 @@ test('console : texte décodé avec les accents, lu de suite tant que des octets
   assert.deepEqual(carte.etat.lignes, lignes);
   assert.equal(derniere.enAttente.length, 0);
   await quitter(t, desabonner);
+});
+
+test('console : un texte sans retour à la ligne s’affiche', async (t) => {
+  const quitterA = await demarrer(t);
+  derniere.emettre('21 ');
+  await lire(t);
+  assert.deepEqual(carte.etat.lignes, ['21 ']);
+  derniere.emettre('22 ');
+  await lire(t);
+  assert.deepEqual(carte.etat.lignes, ['21 22 ']);
+  await quitter(t, quitterA);
 });
 
 test('console : lecture série en échec, carte perdue avec un message en français', async (t) => {

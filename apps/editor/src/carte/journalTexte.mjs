@@ -6,8 +6,7 @@
 export const LIMITE_SORTIE = 100_000; // characters
 export const texteConsole = (texte) => texte.replace(/\r\n?/g, '\n');
 
-// As many lines as TamponLignes of that package. Its class is not used here: it only gives
-// complete lines, and an output without a line end must show too.
+// As many lines as TamponLignes of that package. Its class is not used here: it cuts long lines.
 export const LIMITE_LIGNES = 2000;
 
 // Keeps the end of a long output, from the start of a line when possible. The
