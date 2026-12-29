@@ -1203,6 +1203,58 @@ test('console : lecture série en échec, carte perdue avec un message en franç
   await finir(t, desabonner);
 });
 
+test('sans série : le port série n’est pas lu, même après un téléversement du même composant', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  journal = [];
+  const desabonner = abonner(() => {});
+  await carte.connecter('tableau', undefined, { serie: false });
+  await lire(t);
+  assert.equal(carte.etat.connectee, true);
+  assert.equal(derniere.lectures, 0);
+  assert.ok(!journal.includes('bauds 115200'), 'le débit choisi par l’autre logiciel reste');
+  await carte.televerser('tableau', bin);
+  await lire(t);
+  assert.equal(carte.etat.programmeActif, 'tableau');
+  assert.equal(derniere.lectures, 0);
+  await quitter(t, desabonner);
+});
+
+test('sans série : un écouteur ou un autre composant fait lire le port série', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  const desabonner = abonner(() => {});
+  await carte.connecter('tableau', undefined, { serie: false });
+  const recus = [];
+  journal = [];
+  const retirer = carte.ecouterSerie((octets) => recus.push(...octets));
+  derniere.emettre('ok');
+  await lire(t);
+  assert.deepEqual(recus, [111, 107]);
+  assert.deepEqual(journal, ['bauds 115200', 'serialRead']);
+  retirer();
+  await carte.deconnecter();
+
+  await carte.connecter('tableau', undefined, { serie: false });
+  await lire(t);
+  assert.equal(derniere.lectures, 0);
+  await carte.televerser('A', bin);
+  derniere.emettre('bonjour\n');
+  await lire(t);
+  assert.deepEqual(carte.etat.lignes, ['bonjour']);
+  assert.deepEqual(derniere.chevauchements, []);
+  await quitter(t, desabonner);
+});
+
+test('sans série : un écouteur posé avant la connexion garde la lecture', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  const desabonner = abonner(() => {});
+  const retirer = carte.ecouterSerie(() => {});
+  await carte.connecter('tableau', undefined, { serie: false });
+  await lire(t);
+  assert.ok(derniere.lectures > 0);
+  retirer();
+  await quitter(t, desabonner);
+});
+
 test('écriture série : transmise à serialWrite, refusée sans carte', async (t) => {
   // Avant toute connexion.
   await assert.rejects(carte.ecrireSerie(new Uint8Array([0x03])), {

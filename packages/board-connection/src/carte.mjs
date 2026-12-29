@@ -100,6 +100,10 @@ let peripherique = null;
 // Accès à la mémoire ouvert (accederMemoire) : { courant, adi }, null sinon.
 let memoire = null;
 let boucle = null; // lecture série en cours (demarrerSerie), null si arrêtée
+// Composant qui a connecté la carte sans lire son port série (connecter), null si la page le
+// lit. Lire vide la file que le DAPLink partage avec le port série de l'ordinateur : un autre
+// logiciel y perdrait des caractères (issue #662).
+let sansSerie = null;
 // Fin de la dernière commande USB de la connexion : la suivante l'attend.
 let file = Promise.resolve();
 // Rejetée quand la connexion est perdue ou fermée (voir executerSansAttendre).
@@ -306,6 +310,18 @@ function demarrerSerie() {
   boucle = lecture;
 }
 
+// Un composant a besoin du port série d'une carte connectée sans lui : le lire désormais. Pas
+// pendant un flash, dont la fin relance la lecture.
+function lireDesormais() {
+  if (sansSerie === null) return;
+  sansSerie = null;
+  if (!dap) return;
+  const courant = dap;
+  // Avant la première lecture : la file garde l'ordre. Un échec se verra à cette lecture.
+  executer(courant, () => courant.setSerialBaudrate(BAUDS)).catch(() => {});
+  if (!flashEnCours) demarrerSerie();
+}
+
 // Arrête une boucle de lecture : réveille sa pause, et renvoie la promesse de
 // sa fin (après la lecture en cours, s'il y en a une). Ne rejette jamais.
 function arreterBoucle(lecture) {
@@ -430,7 +446,9 @@ async function choisirCarte() {
 // id : l'exemple sous lequel on a cliqué, qui affichera une éventuelle erreur.
 // choisir : donne l'appareil USB à ouvrir, pour une page qui a sa propre fenêtre de choix
 // (l'éditeur MakeCode) ou qui se reconnecte sans clic.
-async function connecter(id, urlDapjs = URL_DAPJS, { choisir = choisirCarte } = {}) {
+// serie : false pour un composant qui ne montre rien du port série. Il reste alors à
+// l'ordinateur, jusqu'à ce qu'un autre composant le lise ou téléverse un programme.
+async function connecter(id, urlDapjs = URL_DAPJS, { choisir = choisirCarte, serie = true } = {}) {
   if (dap || etat.occupee) return;
   appareilPerdu = null;
   // Tampon, console et messages sont ceux de la connexion précédente.
@@ -463,14 +481,17 @@ async function connecter(id, urlDapjs = URL_DAPJS, { choisir = choisirCarte } = 
       if (progressionChangee(etat.progression, progression)) changer({ progression });
     });
     await nouvelle.connect();
-    await nouvelle.setSerialBaudrate(BAUDS);
+    // Un composant de la page écoute déjà : il a besoin de la lecture.
+    sansSerie = serie || ecouteursSerie.size > 0 ? null : id;
+    // Sinon, le débit choisi par l'autre logiciel reste aussi.
+    if (sansSerie === null) await nouvelle.setSerialBaudrate(BAUDS);
     file = Promise.resolve();
     perte = nouvellePerte();
     dap = nouvelle;
     peripherique = appareil;
     ecouterDeconnexion();
     changer({ connectee: true });
-    demarrerSerie();
+    if (sansSerie === null) demarrerSerie();
   } catch (err) {
     // Connexion à moitié ouverte : la refermer, sinon l'interface reste prise
     // et la tentative suivante croit la carte utilisée par un autre onglet.
@@ -523,6 +544,8 @@ async function flasher(id, obtenirDonnees) {
   if (!dap || etat.occupee) return false;
   const courant = dap;
   let reussi = false;
+  // La console de cet autre composant montre ce que son programme écrit.
+  if (id !== sansSerie) lireDesormais();
   changer({ occupee: true, erreur: null, raison: null, dernierClic: id });
   try {
     const donnees = await obtenirDonnees();
@@ -549,7 +572,7 @@ async function flasher(id, obtenirDonnees) {
     // Carte débranchée entre-temps : perdre() a déjà posé le message.
     if (dap === courant) changer(poserErreur(francaise(err, 'televersement')));
   } finally {
-    if (dap === courant && !boucle) demarrerSerie();
+    if (dap === courant && !boucle && sansSerie === null) demarrerSerie();
     // Réussi ou non, la barre de progression disparaît.
     apresOperation({ progression: null });
   }
@@ -607,6 +630,7 @@ function verifierEcriture(courant) {
 // console est lue. Renvoie la fonction qui retire l'écouteur.
 function ecouterSerie(fn) {
   ecouteursSerie.add(fn);
+  lireDesormais();
   return () => {
     ecouteursSerie.delete(fn);
   };

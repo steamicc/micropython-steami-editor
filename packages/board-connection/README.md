@@ -48,6 +48,11 @@ By default, `connecter` takes the only board already allowed for the site, or op
 A page with its own choice of the board, or that connects again without a click, gives the USB device:
 `carte.connecter(id, undefined, { choisir: async () => device })`.
 
+`connecter` also reads the serial port, for the console. DAPLink gives each character once: another
+program that reads the serial port of the computer would miss some. A component that shows nothing of
+it passes `{ serie: false }`: the port is then read only once another component listens to it
+(`ecouterSerie`) or sends a program.
+
 ## Python errors
 
 ```js
