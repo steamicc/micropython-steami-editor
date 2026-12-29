@@ -1633,6 +1633,7 @@ test('bibliothèques, hors ligne : message en français, rien d’écrit, progra
 });
 
 test('Arrêter pendant l’installation des bibliothèques : programme non lancé, l’essai suivant complète', async () => {
+  const commencee = differee();
   const ecriture = differee();
   let bloquer = true;
   const { journal, dependances, session, repl } = preparer({
@@ -1640,6 +1641,7 @@ test('Arrêter pendant l’installation des bibliothèques : programme non lanc�
     versions: ['v0.29.0', 'v0.29.0'],
     ecritureLib: async (nom) => {
       if (!bloquer || nom !== 'jacdac_slider.mpy') return;
+      commencee.resoudre();
       await ecriture.promesse;
       throw new ArretDemande();
     },
@@ -1650,7 +1652,9 @@ test('Arrêter pendant l’installation des bibliothèques : programme non lanc�
     return arreterRepl();
   };
   const fin = essayer({ ...BLOC, dependances: [JACDAC()] }, dependances);
-  await tic(10);
+  // Pas une durée : avant d'écrire, l'empreinte SHA-256 des fichiers se calcule hors du fil
+  // principal. Un arrêt plus tôt tomberait pendant le téléchargement, où rien n'est écrit.
+  await commencee.promesse;
   assert.equal(session.etat.etape, 'dependances');
   assert.equal(await arreter(dependances), true);
   assert.equal((await fin).fin, 'arrete');
